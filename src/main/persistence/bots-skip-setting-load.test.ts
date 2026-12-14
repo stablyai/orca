@@ -36,6 +36,16 @@ const profile = (settings: Record<string, unknown>) => ({
   workspaceSession: {}
 })
 
+it('opens old profiles on Needs you and remembers an explicit choice to show all items', async () => {
+  writeDataFile(profile({}))
+  const store = createStore()
+  expect(store.getSettings().botItemsNeedsYouOnly).toBe(true)
+  store.updateSettings({ botItemsNeedsYouOnly: false })
+  await store.flushAsync()
+  await closeTestStores()
+  expect(createStore().getSettings().botItemsNeedsYouOnly).toBe(false)
+})
+
 it.each([{ botsEnabled: true }, {}])(
   'brings bots back for a profile stuck on the old skip flag with Enable bots on (%o)',
   async (enabled) => {

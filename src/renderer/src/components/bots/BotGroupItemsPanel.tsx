@@ -1,6 +1,7 @@
 import React, { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { ListChecks } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useAppStore } from '@/store'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 import { useBotGroups } from '@/lib/bot-group-list'
@@ -64,7 +65,9 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const members = useBotGroupMembers(group, heldKey)
   const [scope, setScopeState] = useState<BotGroupItemsScope>('group')
   const [botIds, setBotIds] = useState<readonly string[] | null>(null)
-  const [needsYouOnly, setNeedsYouOnly] = useState(false)
+  const defaultNeedsYou = useAppStore((s) => s.settings?.botItemsNeedsYouOnly !== false)
+  const [pickedNeedsYou, setNeedsYouOnly] = useState<boolean | null>(null)
+  const needsYouOnly = pickedNeedsYou ?? defaultNeedsYou
   // Keyed on session IDs so new chat posts/previews do not recompute filters or lists.
   const groupChatIdsKey = botGroupSessionIds([group, ...(group.threads ?? [])]).join('\n')
   const groupChatIds = useMemo(

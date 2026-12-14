@@ -151,7 +151,12 @@ function BotActivityTab({
   const now = useBotNow(bot)
   const items = useBotItems(bot)
   const read = items.read
-  const [filter, setFilterState] = useState<BotItemFilter>(BOT_ITEM_NO_FILTER)
+  const defaultNeedsYou = useAppStore((s) => s.settings?.botItemsNeedsYouOnly !== false)
+  const [pickedFilter, setFilterState] = useState<BotItemFilter | null>(null)
+  const filter = useMemo(
+    () => pickedFilter ?? { ...BOT_ITEM_NO_FILTER, needsYou: defaultNeedsYou },
+    [pickedFilter, defaultNeedsYou]
+  )
   // The row Back returns focus to; another filter shows other rows.
   const [returnTo, setReturnTo] = useState<string | null>(null)
   const setFilter = (next: BotItemFilter): void => {

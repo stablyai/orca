@@ -7,6 +7,8 @@ export type BotsGlobalSettings = {
    * The first-bot card's Skip turns this off too, so Enable bots is the one switch that brings them back.
    */
   botsEnabled?: boolean
+  /** Open bot and group Items with Needs you only, unless turned off. */
+  botItemsNeedsYouOnly?: boolean
   /** Legacy preference kept optional for backwards compatibility with existing settings files. */
   skipNewHomeChatConfirm?: boolean
   /** Remove access (Share dialog and People panel) removes without asking, once the owner ticked Don't ask again. */

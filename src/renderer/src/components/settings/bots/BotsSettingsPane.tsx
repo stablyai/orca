@@ -59,6 +59,17 @@ export function BotsSettingsPane({
     <div className="space-y-10">
       <div>
         {enableRow}
+        {enabled ? (
+          <SettingsSwitchRow
+            label={t('settings.bots.itemsNeedsYouOnly', 'Open Items with Needs you only')}
+            description={t(
+              'settings.bots.itemsNeedsYouOnlyDescription',
+              'Applies to bots and groups. Clearing the filter shows all items until you reopen the list.'
+            )}
+            checked={settings.botItemsNeedsYouOnly !== false}
+            onChange={(checked) => updateSettings({ botItemsNeedsYouOnly: checked })}
+          />
+        ) : null}
         {enabled && sharingOffered ? (
           <SettingsSwitchRow
             label={t('settings.bots.askRemoveAccess', 'Ask before removing access')}

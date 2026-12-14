@@ -10,6 +10,7 @@ import {
   botItemStaleDays,
   type BotItemFilter
 } from '../../../src/shared/bots/bot-item-groups'
+import { useBotItemsFilter } from './use-bot-items-default'
 import { usePhonePanelNeedsYouAsks } from './items/phone-needs-you-asks'
 import type { BotItem } from '../../../src/shared/bots/bot-items'
 import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
@@ -106,7 +107,8 @@ export function MobileBotPanel(props: {
   const automations = useBotPanelAutomations(props, pager, showToast)
   const [sheet, setSheet] = useState<BotItemSheet | null>(null)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
-  const [filter, setFilter] = useState<BotItemFilter>(BOT_ITEM_NO_FILTER)
+  const [needsYouOnly, setNeedsYouOnly] = useBotItemsFilter(tab === 'items' ? props.open : null)
+  const filter = { ...BOT_ITEM_NO_FILTER, needsYou: needsYouOnly }
   const [boxHeight, setBoxHeight] = useState(0)
   const now = useNow(60_000, props.shown)
 
@@ -142,7 +144,7 @@ export function MobileBotPanel(props: {
   // A filter shows other items, so it starts a new selection.
   const changeFilter = (next: BotItemFilter) => {
     setSelected(new Set())
-    setFilter(next)
+    setNeedsYouOnly(next.needsYou)
   }
   const staleDays = botItemStaleDays(bot.itemsStale)
   const tree = usePhoneBotChatTree({

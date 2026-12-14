@@ -10,6 +10,9 @@ import { MobileBotGroupItems } from './MobileBotGroupItems'
 import { holdNeedsYouAnswer } from './items/needs-you-held-answers'
 import { needsYouAskKey, needsYouItemKey, type PhoneAsk } from './items/phone-needs-you-asks'
 
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: { getItem: async () => null }
+}))
 vi.mock('react-native', () => ({
   View: 'View',
   Text: 'Text',
@@ -381,12 +384,12 @@ it.each([false, true])(
     })
     await flush()
     expect(text()).toContain('Nothing needs you')
-    if (filter) {
+    if (!filter) {
       act(() => renderer.root.findByProps({ accessibilityLabel: 'Filter items' }).props.onPress())
       act(() =>
         renderer.root
           .findByProps({ accessibilityLabel: 'Needs you only' })
-          .props.onValueChange(true)
+          .props.onValueChange(false)
       )
       act(() => renderer.root.findByProps({ label: 'Done' }).props.onPress())
     }
@@ -579,7 +582,7 @@ it('scopes to the group by default and shows outside group and Home Chat sources
   expect(text()).toContain('Harbor question')
   expect(text()).not.toContain('Home Chat')
   expect(text()).not.toContain('Rotate staging API keys')
-  expect(renderer.root.findByProps({ accessibilityLabel: 'Filter items' }).props.active).toBe(false)
+  expect(renderer.root.findByProps({ accessibilityLabel: 'Filter items' }).props.active).toBe(true)
 
   // Switch scope to Everywhere via the filter sheet.
   act(() => renderer.root.findByProps({ accessibilityLabel: 'Filter items' }).props.onPress())

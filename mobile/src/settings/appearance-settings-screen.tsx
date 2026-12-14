@@ -1,4 +1,6 @@
 import { useRouter } from 'expo-router'
+import { useBotItemsDefault } from '../bots/use-bot-items-default'
+import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { ListRow } from '../components/list/ListGroup'
 import {
   setMobileAppearancePreference,
@@ -37,6 +39,8 @@ export default function AppearanceSettingsScreen() {
   const router = useRouter()
   const preference = useMobileAppearancePreference()
   const usageDisplay = useUsagePercentageDisplay()
+  const { needsYou, setNeedsYou } = useBotItemsDefault()
+  const itemsLabel = t('settings.appearance.itemsNeedsYouOnly', 'Open Items with Needs you only')
 
   return (
     <SettingsScreen
@@ -80,6 +84,24 @@ export default function AppearanceSettingsScreen() {
             onPress={() => setUsagePercentageDisplay(value)}
           />
         ))}
+      </SettingsSection>
+
+      <SettingsSection
+        footer={t(
+          'settings.appearance.itemsNeedsYouOnlyDescription',
+          'Applies to bots and groups on this phone. Clear the filter to see all items until you reopen the list.'
+        )}
+      >
+        <ListRow
+          title={itemsLabel}
+          accessory={
+            <MobileSwitch
+              accessibilityLabel={itemsLabel}
+              value={needsYou}
+              onValueChange={setNeedsYou}
+            />
+          }
+        />
       </SettingsSection>
 
       <UiLanguageSettingsSection />

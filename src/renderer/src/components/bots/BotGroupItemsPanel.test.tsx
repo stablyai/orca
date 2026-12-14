@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { setBotHostListing } from '@/lib/bot-catalog-snapshot'
 import { publishBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { useAppStore } from '@/store'
+import { createGlobalSettingsFixture } from '../../../../shared/settings/global-settings-test-fixture'
 import {
   ItemChip,
   NativeChatBotItemNoteRow
@@ -127,6 +128,10 @@ vi.mock('./use-bot-group-items', () => ({
     }
   }
 }))
+
+beforeEach(() => {
+  useAppStore.setState({ settings: createGlobalSettingsFixture({ botItemsNeedsYouOnly: false }) })
+})
 
 afterEach(() => {
   mockedGroups = []
