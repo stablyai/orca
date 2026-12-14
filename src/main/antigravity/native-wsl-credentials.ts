@@ -11,6 +11,7 @@ const CONFLICT =
   'The native Antigravity credential changed during selection; refresh before retrying.'
 const CONFLICT_EXIT = 3
 const PUBLISHED_CONFLICT_EXIT = 4
+const PRE_PUBLISH_EXIT = 5
 
 // agy inside WSL always uses its file store (it detects WSL like isAntigravityFileStorageHost) and
 // reads the unified login only while AGY_UNIFIED_LOGIN allows it and its session flag exists.
@@ -73,14 +74,14 @@ check_src() {
   fi
   [ "$current" = "$expected" ] || exit ${CONFLICT_EXIT}
 }
-if [ "$3" = unified ]; then [ "$unified" = 1 ] || exit 1; dst="$cli/antigravity-oauth-token-unified"; else dst="$cli/antigravity-oauth-token"; fi
+if [ "$3" = unified ]; then [ "$unified" = 1 ] || exit ${PRE_PUBLISH_EXIT}; dst="$cli/antigravity-oauth-token-unified"; else dst="$cli/antigravity-oauth-token"; fi
 dst_before=-
 if [ "$dst" != "$f" ]; then
   if [ -L "$dst" ] || { [ -e "$dst" ] && [ ! -f "$dst" ]; }; then
-    exit 1
+    exit ${PRE_PUBLISH_EXIT}
   elif [ -f "$dst" ]; then
     dst_before=$(digest "$dst")
-    [ -n "$dst_before" ] || exit 1
+    [ -n "$dst_before" ] || exit ${PRE_PUBLISH_EXIT}
   fi
 fi
 check_src
@@ -98,7 +99,7 @@ if [ "$dst" != "$f" ]; then
   trap 'rm -f -- "$tmp" "$tmp.link" "$tmpflag"; if [ -n "$displaced" ]; then if [ -n "$published" ] || { [ -z "$moved" ] && [ ! -s "$displaced" ]; } || ln -T -- "$displaced" "$dst" 2>/dev/null || [ -e "$dst" ] || [ -L "$dst" ]; then rm -f -- "$displaced"; fi; fi' EXIT
   trap 'exit 130' HUP INT TERM
   cat > "$tmp"
-  [ "$(digest "$tmp")" = "$2" ] || exit 1
+  [ "$(digest "$tmp")" = "$2" ] || exit ${PRE_PUBLISH_EXIT}
   chmod 600 "$tmp"
   if [ "$dst_before" = - ]; then
     ln -T -- "$tmp" "$dst" 2>/dev/null || exit ${CONFLICT_EXIT}
@@ -138,7 +139,7 @@ trap 'rm -f -- "$tmp" "$tmp.link"; if [ -n "$displaced" ]; then if [ -n "$publis
 trap 'exit 130' HUP INT TERM
 cat > "$tmp"
 # Why: a cut-off stdin must never replace a login with a partial or empty file.
-[ "$(digest "$tmp")" = "$2" ] || exit 1
+[ "$(digest "$tmp")" = "$2" ] || exit ${PRE_PUBLISH_EXIT}
 chmod 600 "$tmp"
 if [ "$current" = - ]; then
   ln -T -- "$tmp" "$f" 2>/dev/null || exit ${CONFLICT_EXIT}
@@ -227,6 +228,9 @@ export function createAntigravityWslCredentialBackend(
       }
       if (result.code === PUBLISHED_CONFLICT_EXIT && !result.timedOut) {
         throw markPublishedError(new Error(CONFLICT))
+      }
+      if (result.code === PRE_PUBLISH_EXIT && !result.timedOut) {
+        throw new Error(`Antigravity could not update its credential file in ${label}.`)
       }
       if (result.code !== 0 || result.timedOut) {
         // Why: any failure but the pre-publish conflict may follow the link, so refresh anyway.
