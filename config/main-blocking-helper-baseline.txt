@@ -1413,6 +1413,7 @@
 1 src/main/wsl/filesystem/wsl-unc-delete.ts
 1 src/main/wsl/history/wsl-fish-history-cleanup.ts
 1 src/main/wsl/host-lifecycle/wsl-host-account-migration.ts # per user Connect of an unpinned host after a mismatch: one root wsl.exe transport; its only sync step is the cached wsl.exe existsSync
+1 src/main/wsl/host-lifecycle/wsl-host-automation-wake-store.ts # writeFileAtomically replaces the same file's own writeFileSync (sync-fs row 2 -> 1): one small JSON save per host connect, 15-min relearn, forget or due wake, never per keystroke or stream chunk
 3 src/main/wsl/host-lifecycle/wsl-host-connector.ts
 6 src/main/wsl/host-lifecycle/wsl-host-kept-for-peers.ts
 2 src/main/wsl/host-lifecycle/wsl-host-removal.ts
