@@ -5,6 +5,12 @@ import type { WorkspaceHookOwner } from '../../../../shared/workspace-setup/hook
 import type { SetupDecision, SetupTrustMismatch } from '../../../../shared/worktree/create-types'
 import type { ApprovedSetupHashes } from '../../../../shared/worktree/creation/approved-setup-hashes'
 import { resolveHookCommandSourcePolicy } from '../../../../shared/workspace-setup/hooks/hook-command-source-policy'
+import {
+  isShebangLine,
+  scriptDeclaresPosixShell,
+  stripLeadingShebangLine
+} from '../../../../shared/workspace-setup/setup-script-shebang'
+import type { SetupScriptRunner } from '../../../workspace-hooks/worktree-runner-script'
 import { parseOrcaYaml } from '../../../../shared/workspace-setup/orca-yaml'
 import { hashOrcaHookTrustContent } from '../../../workspace-hooks/created-worktree-setup-trust'
 
@@ -115,50 +121,87 @@ export async function resolveTrustedCompanionSetupSteps(args: {
   return { steps }
 }
 
-/** Combine an optional anchor setup script with companion repo setup scripts in one runner script. */
+/** Chain the repos' setup scripts in one runner, each in its own scope so `exit 0` ends only its repo. */
 export function buildChainedTaskFolderSetupScript(args: {
   anchorScript: string | undefined
   companionSteps: readonly CompanionSetupStep[]
-  platform?: NodeJS.Platform
+  resolveRunner: (script: string) => SetupScriptRunner
 }): string | undefined {
-  const { anchorScript, companionSteps, platform = process.platform } = args
+  const { anchorScript, companionSteps } = args
   if (companionSteps.length === 0) {
     return anchorScript
   }
+  const anchor = anchorScript?.trim() ? anchorScript : undefined
+  const scripts = [...(anchor ? [anchor] : []), ...companionSteps.map((step) => step.script)]
+  // One runner serves every repo, so a script without a shell line keeps them all on the default shell.
+  const runner = args.resolveRunner(
+    scripts.find((script) => !scriptDeclaresPosixShell(script)) ?? scripts[0]
+  )
+  if (runner.family === 'posix') {
+    return chainPosixSteps(anchor, companionSteps, runner.toShellPath)
+  }
+  // A bare "#!" makes the cmd runner refuse with its explanation before any repo's setup starts.
+  return scripts.some(isShebangLine) ? '#!' : chainWindowsCmdSteps(anchor, companionSteps)
+}
 
-  const blocks: string[] = []
-  if (anchorScript?.trim()) {
-    blocks.push(anchorScript)
+function chainWindowsCmdSteps(
+  anchorScript: string | undefined,
+  companionSteps: readonly CompanionSetupStep[]
+): string {
+  const calls: string[] = []
+  const subroutines: string[] = []
+  const addSubroutine = (...lines: string[]): void => {
+    const label = `:orca_setup_repo_${subroutines.length + 1}`
+    calls.push(`call ${label}`)
+    subroutines.push([label, ...lines, 'goto :eof'].join('\r\n'))
   }
 
+  if (anchorScript) {
+    addSubroutine(anchorScript)
+  }
   for (const step of companionSteps) {
-    if (platform === 'win32') {
-      blocks.push(
-        [
-          `echo ==^> [${escapeWindowsCmdEchoText(step.displayName)}] Running setup script`,
-          'setlocal',
-          `pushd ${windowsCmdQuote(step.checkoutPath)} || exit /b 1`,
-          `set "ORCA_ROOT_PATH=${sanitizeWindowsCmdEnvValue(step.sourcePath)}"`,
-          `set "ORCA_WORKTREE_PATH=${sanitizeWindowsCmdEnvValue(step.checkoutPath)}"`,
-          step.script,
-          'popd',
-          'endlocal'
-        ].join('\r\n')
-      )
-    } else {
-      blocks.push(
-        [
-          `printf '\\n==> [%s] Running setup script\\n' ${shellSingleQuote(step.displayName)}`,
-          '(',
-          `  cd ${shellSingleQuote(step.checkoutPath)} || exit 1`,
-          `  export ORCA_ROOT_PATH=${shellSingleQuote(step.sourcePath)}`,
-          `  export ORCA_WORKTREE_PATH=${shellSingleQuote(step.checkoutPath)}`,
-          step.script,
-          ')'
-        ].join('\n')
-      )
-    }
+    calls.push(`echo ==^> [${escapeWindowsCmdEchoText(step.displayName)}] Running setup script`)
+    addSubroutine(
+      'setlocal',
+      `pushd ${windowsCmdQuote(step.checkoutPath)} || exit /b 1`,
+      `set "ORCA_ROOT_PATH=${sanitizeWindowsCmdEnvValue(step.sourcePath)}"`,
+      `set "ORCA_WORKTREE_PATH=${sanitizeWindowsCmdEnvValue(step.checkoutPath)}"`,
+      step.script,
+      'popd',
+      'endlocal'
+    )
   }
+  return [...calls, 'goto :eof', ...subroutines].join('\r\n')
+}
 
-  return blocks.join(platform === 'win32' ? '\r\n' : '\n\n')
+function chainPosixSteps(
+  anchorScript: string | undefined,
+  companionSteps: readonly CompanionSetupStep[],
+  toShellPath: SetupScriptRunner['toShellPath']
+): string {
+  const anchorBody = stripLeadingShebangLine(anchorScript ?? '')
+  // The runner picks its shell and options from the first line.
+  const shebang = anchorScript
+    ? anchorScript.slice(0, anchorScript.length - anchorBody.length).trimEnd()
+    : '#!/usr/bin/env bash'
+  const blocks = shebang ? [shebang] : []
+  if (anchorScript) {
+    // Bash rejects an empty ( ), so a comment-only script needs the no-op.
+    blocks.push(['(', '  :', anchorBody, ')'].join('\n'))
+  }
+  for (const step of companionSteps) {
+    const checkoutPath = shellSingleQuote(toShellPath(step.checkoutPath))
+    blocks.push(
+      [
+        `printf '\\n==> [%s] Running setup script\\n' ${shellSingleQuote(step.displayName)}`,
+        '(',
+        `  cd ${checkoutPath} || exit 1`,
+        `  export ORCA_ROOT_PATH=${shellSingleQuote(toShellPath(step.sourcePath))}`,
+        `  export ORCA_WORKTREE_PATH=${checkoutPath}`,
+        step.script,
+        ')'
+      ].join('\n')
+    )
+  }
+  return blocks.join('\n\n')
 }
