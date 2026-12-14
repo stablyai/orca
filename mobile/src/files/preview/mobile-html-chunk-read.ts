@@ -100,7 +100,6 @@ export async function readMobileHtmlFileViaChunks(
           return lastPage?.key === key && sameStat(lastPage.stat, current) ? lastPage.content : null
         },
         onChunk(bytes) {
-          abortWhenStale()
           // A terminal artifact was refused before any byte was seen, so check it is text here.
           const end = Math.min(bytes.byteLength, BINARY_PROBE_BYTES - probed)
           if (end > 0 && bytes.subarray(0, end).includes(0)) {
