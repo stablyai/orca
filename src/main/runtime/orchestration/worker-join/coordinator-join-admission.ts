@@ -13,7 +13,11 @@ import {
 } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { WORKER_JOIN_ERROR_CODES as CODES } from '../../../../shared/orchestration/worker-join/worker-join-methods'
 import { writeHostSettings } from '../db/hosts/host-registry-store'
-import { ensureHostLeases, leaseJoinedPoolPods } from '../hosts/host-liveness-hooks'
+import {
+  ensureHostLeases,
+  leaseJoinedPoolPods,
+  recheckHostLease
+} from '../hosts/host-liveness-hooks'
 import { checkJoinLink, releaseJoinLink, consumeJoinLink } from './join-link-store'
 import {
   activeMemberByInstallation,
@@ -49,9 +53,12 @@ export function createJoinAdmitter(
         hello.environmentId,
         hello.credential
       )
-      return worker
-        ? { ok: true, tunnelId: worker.tunnelId, environmentId: worker.environmentId }
-        : { ok: false, code: CODES.linkInvalid }
+      if (!worker) {
+        return { ok: false, code: CODES.linkInvalid }
+      }
+      // A recreated pod resumes under the same environment: its lease learns the new incarnation now.
+      recheckHostLease(runtime, worker.environmentId)
+      return { ok: true, tunnelId: worker.tunnelId, environmentId: worker.environmentId }
     }
     // A join only claims its installation id: it may replace a member that is gone, never a live one.
     const previous = activeMemberByInstallation(

@@ -1,5 +1,6 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { COORDINATOR_HOST_ID } from '../../../../shared/orchestration/hosts/host-registry-contract'
+import { readHostIncarnation } from '../../hosts/host-incarnation'
 
 /** Where a job runs, as placed: every call there is fenced to this pairing. */
 export type JobTarget = {
@@ -23,6 +24,8 @@ export type JobTerminalCalls = {
   /** Waits up to timeoutMs for the command to end. */
   waitExit(handle: string, timeoutMs: number): Promise<{ exited: boolean; exitCode: number | null }>
   tail(handle: string, lines: number): Promise<string[]>
+  /** The host's incarnation as it answers now, never a cached lease's. */
+  incarnation(): Promise<string | null>
 }
 
 // Room for the answer after a remote wait that ran its full time.
@@ -99,7 +102,8 @@ function localCalls(runtime: OrcaRuntimeService): JobTerminalCalls {
         async () => tailOf(await runtime.readTerminal(handle, { limit: lines })),
         () => runtime.showTerminal(handle),
         lines
-      )
+      ),
+    incarnation: async () => readHostIncarnation()
   }
 }
 
@@ -163,7 +167,14 @@ function remoteCalls(runtime: OrcaRuntimeService, target: JobTarget): JobTermina
         async () =>
           field(await call('terminal.show', { terminal: handle }, CALL_MARGIN_MS), 'terminal'),
         lines
+      ),
+    incarnation: async () => {
+      const incarnation = field(
+        await call('status.get', undefined, CALL_MARGIN_MS),
+        'hostIncarnation'
       )
+      return typeof incarnation === 'string' ? incarnation : null
+    }
   }
 }
 

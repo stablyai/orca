@@ -8,6 +8,7 @@ import {
 } from '../db/hosts/host-job-store'
 import type { HostJobState } from '../../../../shared/orchestration/hosts/host-job-contract'
 import { readHostLeases } from './host-lease-states'
+import { recheckHostLease } from './host-liveness-hooks'
 import { noteRoomFreed } from './host-placement-wait'
 import { endJobSeed } from './host-job-seed-state'
 
@@ -80,20 +81,58 @@ export function settleHostJob(
   }
 }
 
-/** The job's host is gone for it: lost or left, or restarted under another incarnation. */
+/** The job's host is gone for it: lost or left. */
 export function hostGoneReason(runtime: OrcaRuntimeService, job: StoredHostJob): string | null {
   const lease = readHostLeases(runtime).get(job.environmentId)
-  if (!lease) {
+  return lease && (lease.state === 'lost' || lease.state === 'left')
+    ? `${job.hostName} is ${lease.state}`
+    : null
+}
+
+/** Liveness saw the job's host under another incarnation than the one its terminal was made in. */
+function leaseSaysRestarted(runtime: OrcaRuntimeService, job: StoredHostJob): boolean {
+  const incarnation = readHostLeases(runtime).get(job.environmentId)?.hostIncarnation ?? null
+  return job.hostIncarnation !== null && incarnation !== null && incarnation !== job.hostIncarnation
+}
+
+/**
+ * Asks the host whether the job's terminal is really gone: a lease can lag a recreated pod. Not gone
+ * while the host still runs the job's incarnation, or while the terminal still runs there (the
+ * job then takes the host's current incarnation). Null when the host did not answer.
+ */
+async function terminalGoneOnHost(
+  runtime: OrcaRuntimeService,
+  job: StoredHostJob,
+  terminal: string
+): Promise<boolean | null> {
+  const calls = jobTerminalCalls(runtime, job)
+  try {
+    const current = await calls.incarnation()
+    if (current === null || current === job.hostIncarnation) {
+      recheckHostLease(runtime, job.environmentId)
+      return false
+    }
+    const exit = await calls.waitExit(terminal, 1).catch((error: unknown) => {
+      if (errorCode(error) === 'timeout') {
+        return { exited: false }
+      }
+      throw error
+    })
+    if (exit.exited) {
+      return true
+    }
+    updateHostJob(runtime.getOrchestrationDb(), job.jobId, {
+      state: 'running',
+      hostIncarnation: current
+    })
+    return false
+  } catch (error) {
+    if (error instanceof JobHostChangedError || errorCode(error) === 'terminal_not_found') {
+      return true
+    }
+    noteHostJobError(runtime.getOrchestrationDb(), job.jobId, errorText(error))
     return null
   }
-  if (lease.state === 'lost' || lease.state === 'left') {
-    return `${job.hostName} is ${lease.state}`
-  }
-  const restarted =
-    job.hostIncarnation !== null &&
-    lease.hostIncarnation !== null &&
-    lease.hostIncarnation !== job.hostIncarnation
-  return restarted ? `${job.hostName} restarted; its terminals are gone` : null
 }
 
 /** Waits once on a running job (up to waitMs) and records what it learned. */
@@ -110,9 +149,24 @@ export async function checkHostJob(
     settleHostJob(runtime, job.jobId, { state: 'lost', error: gone })
     return 'settled'
   }
+  if (leaseSaysRestarted(runtime, job)) {
+    const restarted = await terminalGoneOnHost(runtime, job, job.terminal)
+    if (restarted === null) {
+      return 'failed'
+    }
+    if (restarted) {
+      settleHostJob(runtime, job.jobId, {
+        state: 'lost',
+        error: `${job.hostName} restarted; its terminals are gone`
+      })
+      return 'settled'
+    }
+  }
   if (job.hostIncarnation === null) {
-    // The first incarnation liveness saw after the create is the one the terminal lives in.
-    const incarnation = readHostLeases(runtime).get(job.environmentId)?.hostIncarnation
+    // Asked of the host: a lease can still hold the incarnation before a pod was recreated.
+    const incarnation = await jobTerminalCalls(runtime, job)
+      .incarnation()
+      .catch(() => null)
     if (incarnation) {
       updateHostJob(runtime.getOrchestrationDb(), job.jobId, {
         state: 'running',

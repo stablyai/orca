@@ -15,7 +15,6 @@ import {
   failedBeforeSending,
   serverNeverAnswered
 } from '../federation/remote-owned/remote-owned-answers'
-import { readHostLeases } from './host-lease-states'
 import { ensureHostLeases } from './host-liveness-hooks'
 import { listRegisteredHosts } from './host-registry'
 import { jobGatewayEnv } from './credential-gateway/gateway-job-env'
@@ -124,19 +123,17 @@ async function sendJobCreate(runtime: OrcaRuntimeService, jobId: string): Promis
   }
   try {
     const env = job.environmentId === COORDINATOR_HOST_ID ? null : await jobGatewayEnv(runtime, job)
-    const terminal = await jobTerminalCalls(runtime, job).create({
+    const calls = jobTerminalCalls(runtime, job)
+    const terminal = await calls.create({
       worktree: job.worktree,
       command,
       title: `job: ${job.command}`.slice(0, 60),
       jobId,
       ...(env ? { env } : {})
     })
-    const lease = readHostLeases(runtime).get(job.environmentId)
-    updateHostJob(db, jobId, {
-      state: 'running',
-      terminal,
-      hostIncarnation: lease?.hostIncarnation ?? null
-    })
+    // The host's own answer: the lease can still hold a recreated pod's old incarnation.
+    const hostIncarnation = await calls.incarnation().catch(() => null)
+    updateHostJob(db, jobId, { state: 'running', terminal, hostIncarnation })
     ensureHostLeases(runtime)
     return 'ongoing'
   } catch (error) {

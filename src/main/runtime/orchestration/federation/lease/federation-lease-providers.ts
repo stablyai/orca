@@ -7,6 +7,7 @@ export class FederationLeaseProviders {
   private readonly evidenceScopes = new Set<() => ReadonlySet<string>>()
   private readonly busyServers = new Set<() => ReadonlySet<string>>()
   private readonly joinedServers = new Set<() => ReadonlySet<string>>()
+  private readonly rechecks = new Set<string>()
 
   registerAway(provider: () => ReadonlyMap<string, FederationAwayReason>): () => void {
     this.away.add(provider)
@@ -34,6 +35,18 @@ export class FederationLeaseProviders {
 
   joinedServerIds(): Set<string> {
     return idsOf(this.joinedServers)
+  }
+
+  /** A host probed on the next tick whatever its work: a pod that reconnected may be a recreated one. */
+  recheck(environmentId: string): void {
+    this.rechecks.add(environmentId)
+  }
+
+  /** The hosts asked to be rechecked since the last call; each is asked once. */
+  takeRechecks(): Set<string> {
+    const ids = new Set(this.rechecks)
+    this.rechecks.clear()
+    return ids
   }
 
   /** Evidence is asked only for hosts in a registered scope or matching the name pattern, never by default. */

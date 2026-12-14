@@ -17,15 +17,21 @@ export function addDoubtedServers(db: OrchestrationDb, servers: Map<string, stri
 
 /** Adds to `servers` the hosts without work that still need a probe: a pool member suspended or
  *  parked is written away at once (it is not dialled), never left live; one its pool no longer holds
- *  is dialled until it answers; a joined one with no lease yet is leased now, before any work; and
- *  when `idleDue`, every live or away host, so one that went away is found and one that answers is seen. */
+ *  is dialled until it answers; a joined one with no lease yet, or one asked to be rechecked (a pod
+ *  that reconnected), is probed now, before any work; and when `idleDue`, every live or away host,
+ *  so one that went away is found and one that answers is seen. */
 export function addQuietServers(
   db: OrchestrationDb,
-  providers: Pick<FederationLeaseProviders, 'poolAwayIds' | 'joinedServerIds'>,
+  providers: Pick<FederationLeaseProviders, 'poolAwayIds' | 'joinedServerIds' | 'takeRechecks'>,
   servers: Map<string, string | null>,
   idleDue: boolean
 ): void {
   const poolAway = providers.poolAwayIds()
+  for (const environmentId of providers.takeRechecks()) {
+    if (!servers.has(environmentId)) {
+      servers.set(environmentId, readServerLease(db, environmentId)?.environmentName ?? null)
+    }
+  }
   for (const environmentId of providers.joinedServerIds()) {
     if (!servers.has(environmentId) && !readServerLease(db, environmentId)) {
       servers.set(environmentId, null)

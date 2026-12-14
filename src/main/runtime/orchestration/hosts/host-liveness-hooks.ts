@@ -124,6 +124,17 @@ export function forgetHostLease(runtime: LivenessRuntime, environmentId: string)
   }
 }
 
+/** Liveness probes this host now (e.g. its pod reconnected, maybe recreated), so its lease's
+ *  incarnation is current at once rather than at the next idle probe. */
+export function recheckHostLease(runtime: LivenessRuntime, environmentId: string): void {
+  const monitor = monitorOf(runtime)
+  const recheck = bound<string>(isRecord(monitor) ? monitor.providers : undefined, 'recheck')
+  if (recheck) {
+    recheck(environmentId)
+    leaseHooks(runtime).ensure?.(true)
+  }
+}
+
 /** Starts liveness's probe loop now (e.g. a job just started on a server it was not watching). */
 export function ensureHostLeases(runtime: LivenessRuntime): void {
   installHostLivenessHooks(runtime)
