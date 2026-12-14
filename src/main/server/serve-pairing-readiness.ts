@@ -18,7 +18,8 @@ export async function buildServePairingReadiness(
   const pairingAddress =
     options.pairingAddress ||
     (options.mobilePairing && boundEndpoint
-      ? await getDefaultPairingAddress(new URL(boundEndpoint).hostname)
+      ? // Interface discovery can throw (ERR_SYSTEM_ERROR); readiness must still publish.
+        await getDefaultPairingAddress(new URL(boundEndpoint).hostname).catch(() => null)
       : null)
   const advertised = boundEndpoint
     ? resolveAdvertisedPairingEndpoint(boundEndpoint, pairingAddress)
