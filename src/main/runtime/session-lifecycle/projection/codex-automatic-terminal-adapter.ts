@@ -4,6 +4,8 @@ import {
   type AgentProviderSessionMetadata
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { nextAutomaticAccountSwitchState } from '../../../../shared/settings/host-owned-settings'
 import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
 import type { CodexPaneAccountRecord } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
 import { isCodexHistorySharedAcrossAccounts } from '../../../codex-accounts/runtime-home/routing/codex-history-sharing'
@@ -14,14 +16,21 @@ import type {
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
+import { hostCooldownAccountKey } from '../../../providers/accounts/next-account-resolution'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { AutomaticTerminalRuntime } from './automatic-terminal-adapters'
 import { readAgentPaneForeground } from './agent-pane-foreground-read'
 
 type CodexSettings = Parameters<typeof isCodexHistorySharedAcrossAccounts>[0] &
-  Parameters<typeof hostSelectionId>[1]
+  Parameters<typeof hostSelectionId>[1] &
+  Pick<GlobalSettings, 'accountCooldowns'>
 export type CodexAutomaticTerminalRuntime = Omit<AutomaticTerminalRuntime, 'store'> & {
-  readonly store: () => { getSettings(): CodexSettings } | undefined
+  readonly store: () =>
+    | {
+        getSettings(): CodexSettings
+        updateSettings?(patch: Pick<GlobalSettings, 'accountCooldowns'>): void
+      }
+    | undefined
   codexPaneAccount(ptyId: string): CodexPaneAccountRecord | null
   /** The home a host-account Codex launches in; null is ~/.codex, undefined unknown. */
   codexLaunchHome?(): string | null | undefined
@@ -72,6 +81,26 @@ export function createCodexAutomaticTerminalAdapter(
       return isCodexHistorySharedAcrossAccounts(settings())
     },
     limit: detectCodexTerminalUsageLimit,
+    noteOffHostLimit: (accountId, resetAt, now) => {
+      const store = rt.store()
+      if (!store?.updateSettings) {
+        return
+      }
+      const settings = store.getSettings()
+      const key = hostCooldownAccountKey('codex', accountId)
+      if ((settings.accountCooldowns?.codex?.[key] ?? 0) >= resetAt) {
+        return
+      }
+      const { accountCooldowns } = nextAutomaticAccountSwitchState(
+        settings,
+        'codex',
+        key,
+        resetAt,
+        [],
+        now
+      )
+      store.updateSettings({ accountCooldowns })
+    },
     hostAccount: () => hostSelectionId('codex', settings()),
     get paneForKey() {
       return rt.isCodexPaneAccountsWarm && !rt.isCodexPaneAccountsWarm()

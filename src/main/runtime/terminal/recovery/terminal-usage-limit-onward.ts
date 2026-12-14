@@ -233,11 +233,15 @@ export async function moveTerminalPaneIfSpent(args: {
   const target = terminal.hostAccount()
   const cooldowns = deps.readCooldowns(adapter.provider)
   const now = deps.now()
+  // Claude and Codex cooldowns cover a whole login, so a cooling selected login is no target.
+  const targetSpent =
+    (adapter.provider === 'claude' || adapter.provider === 'codex') &&
+    isTerminalAccountSpent(adapter, target, cooldowns, now)
   const spent =
     target !== account &&
     (args.canMove?.() ?? true) &&
     (args.acknowledgedSwitch || isTerminalAccountSpent(adapter, account, cooldowns, now)) &&
-    (adapter.provider !== 'claude' || !isTerminalAccountSpent(adapter, target, cooldowns, now))
+    !targetSpent
   let live = true
   const currentMove = () => live && (args.canMove?.() ?? true)
   const move = () =>
