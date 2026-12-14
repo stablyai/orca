@@ -27,7 +27,10 @@ import {
   type AntigravityHistoryIndex
 } from './antigravity-history-prompt'
 import { antigravitySessionOrigin } from '../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
-import { antigravityAcpSessionMetadataPath } from './session-scanner-antigravity-paths'
+import {
+  antigravityAcpSessionMetadataPath,
+  isAntigravitySessionSlotTranscriptPath
+} from './session-scanner-antigravity-paths'
 
 function isDeterministicMetadataReadMiss(error: unknown): boolean {
   if (error instanceof NodeFileReadTooLargeError || error instanceof NodeFileNotRegularError) {
@@ -151,14 +154,10 @@ export function createAntigravityWorkspaceResolver(
   const acpCwds = new Map<string, Promise<string | null>>()
 
   async function loadWorkspaceIndex(historyPath: string): Promise<AntigravityWorkspaceIndex> {
-    const fingerprint = options?.fingerprintMetadata
-      ? await options.fingerprintMetadata(historyPath)
-      : null
-    if (fingerprint !== null) {
-      const cached = options?.indexCache?.get(historyPath, fingerprint)
-      if (cached) {
-        return cached
-      }
+    const fingerprint = (await options?.fingerprintMetadata?.(historyPath)) ?? null
+    const cached = fingerprint !== null ? options?.indexCache?.get(historyPath, fingerprint) : null
+    if (cached) {
+      return cached
     }
     let readFailed = false
     const onReadError = (): void => {
@@ -289,6 +288,9 @@ export function createAntigravityWorkspaceResolver(
         return cwd
           ? { ...session, cwd }
           : enrichFromSummary(session, historyPath, EMPTY_ALREADY_RESOLVED)
+      }
+      if (isAntigravitySessionSlotTranscriptPath(session.filePath)) {
+        return enrichFromSummary(session, historyPath, EMPTY_ALREADY_RESOLVED)
       }
       const resolvedIndex = await getWorkspaceIndex(historyPath)
       const targetSession =

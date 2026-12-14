@@ -22,6 +22,10 @@ import {
   normalizeRuntimePathForComparison
 } from '../../../shared/file-access/cross-platform-path'
 import { antigravityChatBrainDir } from '../../antigravity/antigravity-chat-home'
+import {
+  antigravitySessionSlotRoots,
+  isAntigravityConversationOwnedByChat
+} from '../../antigravity/antigravity-session-slot-lookup'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import {
   sessionDeleteAgentSource,
@@ -34,6 +38,7 @@ import {
   antigravityConversationIdFromTranscriptPath,
   antigravitySiblingTranscriptPath
 } from '../scanners/antigravity/session-scanner-antigravity-paths'
+import { ANTIGRAVITY_SESSION_SLOT_SOURCE } from '../scanners/antigravity/session-scanner-antigravity-sources'
 import { subagentTranscriptsDirFor } from '../scanners/claude/session-scanner-subagent-transcripts'
 import { isInsideGrokAgentHostStore } from '../scanners/grok/session-scanner-grok-agent-host-paths'
 import type { AiVaultScanOptions } from '../session-scanner-types'
@@ -96,7 +101,10 @@ export function validateAiVaultSessionDeleteTarget(
       ? {
           includeAntigravityIdeSessions: true,
           ...(args.rootOptions === undefined && hasAppEnvironment()
-            ? { antigravityChatBrainDir: antigravityChatBrainDir(getProfileUserDataPath()) }
+            ? {
+                antigravityChatBrainDir: antigravityChatBrainDir(getProfileUserDataPath()),
+                antigravitySessionSlotsDirs: antigravitySessionSlotRoots(getProfileUserDataPath())
+              }
             : {}),
           ...args.rootOptions
         }
@@ -106,12 +114,27 @@ export function validateAiVaultSessionDeleteTarget(
     .filter((rootDir) => rootDir.trim().length > 0)
     .map((rootDir) => resolve(rootDir))
   // Match companion roots to this transcript's host, including WSL distros.
-  const matchedRoot = roots.find((root) => isPathInsideOrEqual(root, resolvedPath))
+  let matchedRoot = roots.find((root) => isPathInsideOrEqual(root, resolvedPath))
+  let deleteSource = source
+  if (!matchedRoot && agent === 'antigravity') {
+    const slotRoot = (rootOptions.antigravitySessionSlotsDirs ?? [])
+      .filter((r) => r.trim().length > 0)
+      .map((r) => resolve(r))
+      .find((r) => isPathInsideOrEqual(r, resolvedPath))
+    if (slotRoot) {
+      const slotConvId = antigravityConversationIdFromTranscriptPath(resolvedPath)
+      if (slotConvId && isAntigravityConversationOwnedByChat(slotConvId)) {
+        return rejected(agent, 'session-in-use')
+      }
+      matchedRoot = slotRoot
+      deleteSource = ANTIGRAVITY_SESSION_SLOT_SOURCE
+    }
+  }
   if (!matchedRoot) {
     return rejected(agent, 'path-outside-known-roots')
   }
   // Deletion must accept only paths the scanner could discover.
-  if (!isDiscoverableSessionFile(source, matchedRoot, resolvedPath)) {
+  if (!isDiscoverableSessionFile(deleteSource, matchedRoot, resolvedPath)) {
     return rejected(agent, 'undiscoverable-path')
   }
 
@@ -121,7 +144,16 @@ export function validateAiVaultSessionDeleteTarget(
   }
 
   if (agent === 'antigravity') {
-    const plan = antigravityDeletePlan(resolvedPath, matchedRoot, args.sessionId)
+    const convDir = antigravityConversationDirFromTranscriptPath(resolvedPath)
+    const brainRoot =
+      deleteSource === ANTIGRAVITY_SESSION_SLOT_SOURCE
+        ? convDir
+          ? dirname(convDir)
+          : ''
+        : matchedRoot
+    const plan = brainRoot
+      ? antigravityDeletePlan(resolvedPath, brainRoot, args.sessionId)
+      : { allowed: false as const, reason: 'no-session-directory' as const }
     if (!plan.allowed) {
       return rejected(agent, plan.reason)
     }

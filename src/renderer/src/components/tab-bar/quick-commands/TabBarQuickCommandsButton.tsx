@@ -213,6 +213,7 @@ export function TabBarQuickCommandsButton({
             open={editor !== null}
             mode={editor?.mode ?? 'add'}
             command={editor?.command ?? createTerminalQuickCommandDraft({ type: 'repo', repoId })}
+            hostId={editor?.hostId}
             repos={editorRepos}
             agentPromptMaxLength={editorPromptMaxLength}
             onOpenChange={(open) => !open && setEditor(null)}

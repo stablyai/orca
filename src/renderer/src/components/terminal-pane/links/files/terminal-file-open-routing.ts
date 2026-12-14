@@ -305,7 +305,7 @@ export function openDetectedFilePath(
       })
     }
 
-    const opened = openLinkedFileInEditor(
+    const opened = await openLinkedFileInEditor(
       {
         filePath: mappedFilePath,
         relativePath,

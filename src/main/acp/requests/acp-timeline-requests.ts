@@ -1,5 +1,9 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import {
+  formatToolInput,
+  truncateToolDetail
+} from '../../../shared/native-chat/tools/native-chat-tool-summary'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import {
   pendingAcpResolution,
@@ -15,12 +19,15 @@ import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import type { RequestPermissionRequest } from '../generated/acp-protocol.generated'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
-  isAgentJournalPromptIntent
+  isAgentJournalPromptIntent,
+  type AgentJournalToolCallItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 
+/** `call` reads the running call the request names; it fills a request that carries only its id. */
 export function acpPermissionPresentation(
   params: unknown,
-  description?: string
+  description?: string,
+  call?: () => AgentJournalToolCallItem | undefined
 ): AcpRequestPresentation {
   // Runtime parsing already reported dropped fields.
   const request = readAcpPermissionRequest(params, () => {})
@@ -36,12 +43,18 @@ export function acpPermissionPresentationFromRequest(
   description?: string
 ): AcpRequestPresentation {
   const { toolCall, options } = request
+  const idOnly =
+    !toolCall.title &&
+    !toolCall.name &&
+    (toolCall.rawInput === undefined || toolCall.rawInput === null)
+  const announced = idOnly ? call?.() : undefined
   return {
     body: {
       kind: 'approval',
-      title: toolCall.title ?? 'Permission requested',
+      title: announced ? `Allow ${announced.name}?` : (toolCall.title ?? 'Permission requested'),
+      ...(announced ? { toolName: announced.name } : {}),
       ...(description ? { description } : {}),
-      detail: null,
+      detail: announced ? toolInputDetail(announced.input) : null,
       options: options.map((option) => ({
         id: option.optionId,
         label: option.name,
@@ -108,6 +121,23 @@ export function acpSteerReadRequest(
     : null
 }
 
+function toolInputDetail(input: unknown): string | null {
+  const detail = truncateToolDetail(formatToolInput(input))
+  return detail === '' || detail === '{}' || detail === '[]' ? null : detail
+}
+
+/** The running call a request names, with its whole input; undefined once it settled or its turn ended. */
+function runningCall(
+  tools: AcpToolTimeline,
+  callId: string | undefined
+): AgentJournalToolCallItem | undefined {
+  if (!callId) {
+    return undefined
+  }
+  const body = tools.callState(callId)?.body
+  return body ? tools.wholeCall(callId, body) : undefined
+}
+
 export function translateAcpRequest(
   method: string,
   params: unknown,
@@ -171,7 +201,9 @@ export function translateAcpRequest(
   }
   const presentation =
     options.dialect.request?.(method, params) ??
-    (method === 'session/request_permission' ? acpPermissionPresentation(params) : undefined) ??
+    (method === 'session/request_permission'
+      ? acpPermissionPresentation(params, undefined, () => runningCall(options.tools, callId))
+      : undefined) ??
     (method === ACP_FORM_ELICITATION_METHOD
       ? isAcpUrlElicitation(params)
         ? acpUrlElicitationPresentation(params)

@@ -8,7 +8,6 @@ import type { ExternalConversationHost } from '../external-conversations/externa
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import {
   buildConnectorAsker,
-  deliverLarkAnswer,
   notifyLarkDispatchFailed,
   openLarkGroupThread,
   type ActiveLarkTurnUi
@@ -22,10 +21,10 @@ import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouter } from './lark-ro
 import type { LarkStateStore } from './lark-state-store'
 import {
   activateTurnStatusCard,
-  deletePendingStatusCard,
-  recallAnsweredTurnCards,
+  bindStatusCardDrainerCallbacks,
+  patchLiveStatusCard,
   releaseTurnSlot,
-  sweepOrphanLarkStatusCards
+  settleTurnEndStatusCard
 } from './lark-status-cards'
 
 export { larkReplyAccount } from './lark-reply-drainer'
@@ -69,10 +68,7 @@ export class LarkBridge {
       getBotNameForApp: deps.getBotNameForApp,
       replyJournal: deps.replyJournal,
       replyInThreadDisabled: this.replyInThreadDisabled,
-      recallStatusCard: (client, externalId, deliveryIds) =>
-        recallAnsweredTurnCards(this.turns, client, externalId, deliveryIds, deps.stateStore),
-      sweepOrphanStatusCards: (journal, client, appId) =>
-        sweepOrphanLarkStatusCards(this.turns, deps.stateStore, journal, client, appId),
+      ...bindStatusCardDrainerCallbacks(this.turns, deps.stateStore),
       retryBaseMs: deps.outboxRetryBaseMs
     })
   }
@@ -286,7 +282,13 @@ export class LarkBridge {
         canStop: true,
         stopValue: { action: 'stop', externalId }
       })
-      await client.patchCardMessage(cardTurn.statusMessageId, card).catch(() => undefined)
+      await patchLiveStatusCard(
+        client,
+        this.deps.stateStore,
+        cardTurn.appId,
+        cardTurn.statusMessageId,
+        card
+      )
       return
     }
     if (event.kind === 'turn-ended') {
@@ -294,21 +296,18 @@ export class LarkBridge {
       if (queue.length === 0) {
         this.turns.delete(externalId)
       }
-      if (ended.statusMessageId) {
-        const cardId = ended.statusMessageId
-        ended.statusMessageId = undefined
-        await deletePendingStatusCard(client, this.deps.stateStore, ended.appId, cardId)
-      }
-      // Outbox-answered turns deliver via drainReplies(); deliver directly only for non-outboxed turns.
-      const markdown = !event.stateOnly ? event.lastAssistantMessage?.trim() : undefined
-      if (markdown) {
-        const tookSec = Math.max(1, Math.round((this.now() - ended.startedAt) / 1_000))
-        await deliverLarkAnswer(client, ended, markdown, `${ended.botName} · Took ${tookSec}s`, {
-          replyInThreadDisabled: this.replyInThreadDisabled
-        }).catch((error: unknown) =>
-          console.warn('[lark-bridge] direct turn-end delivery failed', error)
-        )
-      }
+      await settleTurnEndStatusCard({
+        client,
+        stateStore: this.deps.stateStore,
+        turn: ended,
+        stateOnly: Boolean(event.stateOnly),
+        markdown: event.lastAssistantMessage?.trim(),
+        nowMs: this.now(),
+        replyInThreadDisabled: this.replyInThreadDisabled,
+        drainOutbox: this.deps.replyJournal?.()
+          ? () => void this.drainer.drain(ended.appId)
+          : undefined
+      })
     }
   }
 }
