@@ -1,5 +1,7 @@
 import { resolveThroughBarrelReexports } from './barrel-reexport-resolver'
 import {
+  isModuleFileExactlyOnDisk,
+  isModuleFilePath,
   joinWorktreePath,
   resolveFirstExistingCandidatePaths,
   toModuleStartTarget
@@ -18,7 +20,8 @@ import {
 import { findLanguageImportMatch, pythonPackageImportsName } from './language-import-match'
 import type { LanguageImportMatch } from './language-import-resolvers'
 import { resolvePackageSiblingDefinitions } from './package-sibling-resolver'
-import { isPythonSubmodulePath, stripPythonTripleQuotedStrings } from './polyglot-import-resolvers'
+import { stripPythonTripleQuotedStrings } from './polyglot-import-resolvers'
+import { resolvePythonFromImport } from './python-from-import-resolver'
 import type { DefinitionSearchHost, SymbolDefinitionTarget } from './symbol-definition-resolver'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
 
@@ -43,11 +46,13 @@ export type ResolveDirectImportParams = {
 }
 
 const MAX_MULTI_CANDIDATE_FILES = 8
+const MAX_PYTHON_REEXPORT_DEPTH = 4
 const PYTHON_PACKAGE_INIT_PATH = /(?:^|\/)__init__\.py$/
 
 /** Resolves a symbol directly via local imports, barrel re-exports, Rust/PHP modules, or Go package siblings (no workspace ripgrep). */
 export async function resolveDirectImportDefinitions(
-  params: ResolveDirectImportParams
+  params: ResolveDirectImportParams,
+  pythonReexportDepth = 0
 ): Promise<SymbolDefinitionTarget[]> {
   const {
     worktreePath,
@@ -137,7 +142,15 @@ export async function resolveDirectImportDefinitions(
       family === 'python' &&
       localImport.specifier.startsWith('.') &&
       (!resolvedImport || PYTHON_PACKAGE_INIT_PATH.test(resolvedImport.relativePath)) &&
-      !(targetContent && pythonPackageImportsName(targetContent, localImport.importedName))
+      !(
+        targetContent &&
+        resolvedImport &&
+        pythonPackageImportsName(
+          targetContent,
+          localImport.importedName,
+          resolvedImport.relativePath
+        )
+      )
     ) {
       const subSpecifier = localImport.specifier.endsWith('.')
         ? `${localImport.specifier}${localImport.importedName}`
@@ -168,7 +181,16 @@ export async function resolveDirectImportDefinitions(
   }
   // Plain hover never retries a name its explicit import already bound.
   if (langImport && !langImport.isWildcard && !(params.passive && localImport)) {
-    const langHits = await resolveLanguageImportCandidates(langImport, params)
+    const { pythonSubmoduleCandidates } = langImport
+    const langHits = pythonSubmoduleCandidates
+      ? await resolvePythonFromImport(
+          { ...langImport, pythonSubmoduleCandidates },
+          params,
+          pythonReexportDepth < MAX_PYTHON_REEXPORT_DEPTH
+            ? (reexport) => resolveDirectImportDefinitions(reexport, pythonReexportDepth + 1)
+            : null
+        )
+      : await resolveLanguageImportCandidates(langImport, params)
     if (signal?.aborted || langHits.length > 0) {
       return langHits
     }
@@ -205,6 +227,7 @@ async function resolveLanguageImportCandidates(
   params: ResolveDirectImportParams
 ): Promise<SymbolDefinitionTarget[]> {
   const { worktreePath, family, signal, host } = params
+  const { importedName } = langImport
   const fallbackGrammarId: TreeSitterGrammarId | null =
     family === 'php' || family === 'cpp' ? family : null
   const candidates = langImport.candidates.slice(0, params.passive ? MAX_PASSIVE_PROBES : undefined)
@@ -218,7 +241,6 @@ async function resolveLanguageImportCandidates(
     const limit = Math.min(flags.length, candidates.length)
     const maxReads = params.passive ? 1 : MAX_MULTI_CANDIDATE_FILES
     let checked = 0
-    let pythonModuleFallback: SymbolDefinitionTarget | null = null
     for (let i = 0; i < limit && checked < maxReads; i += 1) {
       if (signal?.aborted) {
         return []
@@ -228,6 +250,13 @@ async function resolveLanguageImportCandidates(
       }
       const filePath = absList[i]
       const relPath = candidates[i]
+      if (langImport.isModuleTarget && isModuleFilePath(family, relPath, importedName)) {
+        if (await isModuleFileExactlyOnDisk(family, worktreePath, relPath, host.listDir)) {
+          return signal?.aborted ? [] : [toModuleStartTarget({ filePath, relativePath: relPath })]
+        }
+        // A case-insensitive alias of the module file (`Expr.rs` for `expr.rs`), not a file of its own.
+        continue
+      }
       const grammarId = resolveGrammarForFile(relPath)?.id ?? fallbackGrammarId
       if (!grammarId) {
         continue
@@ -240,22 +269,15 @@ async function resolveLanguageImportCandidates(
       if (!fileData || fileData.isBinary || fileData.content.length > MAX_PARSE_BYTES) {
         continue
       }
-      const sites = await params.findDefs(grammarId, fileData.content, langImport.importedName)
+      const sites = await params.findDefs(grammarId, fileData.content, importedName)
       if (signal?.aborted) {
         return []
       }
       if (sites.length > 0) {
         return sites.map((site) => ({ filePath, relativePath: relPath, ...site }))
       }
-      if (
-        family === 'python' &&
-        !pythonModuleFallback &&
-        isPythonSubmodulePath(relPath, langImport.importedName)
-      ) {
-        pythonModuleFallback = toModuleStartTarget({ filePath, relativePath: relPath })
-      }
     }
-    return signal?.aborted ? [] : pythonModuleFallback ? [pythonModuleFallback] : []
+    return []
   }
 
   const resolved = await resolveFirstExistingCandidatePaths(
@@ -283,7 +305,7 @@ async function resolveLanguageImportCandidates(
   ) {
     return []
   }
-  const sites = await params.findDefs(grammarId, fileData.content, langImport.importedName)
+  const sites = await params.findDefs(grammarId, fileData.content, importedName)
   if (sites.length > 0) {
     return sites.map((site) => ({ ...resolved, ...site }))
   }

@@ -2,24 +2,27 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createGlobalSettingsFixture } from '../../../../shared/settings/global-settings-test-fixture'
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { getDefaultSettings, getDefaultUIState } from '../../../../shared/orca-profiles/constants'
 import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { useAppStore } from '../../store/index'
 import type { AgentCliUpdateHost } from '../../store/slices/runtime-host-updates/agent-cli-updates'
+import type { PreloadWindowKind } from '../../../../shared/window-ownership/window-identity-arguments'
+import { useWorkspaceCleanupRunStore } from '../../components/workspace-cleanup/removal/run/workspace-cleanup-run-store'
+import { makeFacetCandidate } from '../../components/workspace-cleanup/query/workspace-cleanup-facet.test.fixture'
 import { AppNotificationCards } from './AppNotificationCards'
 // Keep cold module transformation outside the DOM assertion timeout.
 import '../../components/agent-cli-update/AgentCliUpdateCard'
 
 vi.mock('../../components/star-nag/StarNagCard', () => ({
-  StarNagCard: () => null
+  StarNagCard: () => <div data-testid="star-nag-mounted" />
 }))
 vi.mock('../../components/unexpected-signout/UnexpectedSignoutCard', () => ({
-  UnexpectedSignoutCard: () => null
+  UnexpectedSignoutCard: () => <div data-testid="unexpected-signout-mounted" />
 }))
 vi.mock(
   '../../components/terminal-pane/provider-notices/codex-settings/CodexSharedSettingsNoticeCard',
   () => ({
-    CodexSharedSettingsNoticeCard: () => null
+    CodexSharedSettingsNoticeCard: () => <div data-testid="codex-shared-settings-mounted" />
   })
 )
 
@@ -33,26 +36,62 @@ const CODEX_UPDATE = {
   runnable: true
 }
 
-const cardsEl = (activeView: TopLevelView = 'terminal') => (
-  <AppNotificationCards
-    activeView={activeView}
-    shouldMountUpdateCard={false}
-    chatUiHereCornerCardOpen={false}
-    onChatUiHereCornerCardClose={() => {}}
-  />
-)
-const renderCards = (activeView: TopLevelView = 'terminal') => render(cardsEl(activeView))
+function setWindowKind(kind: PreloadWindowKind | undefined): void {
+  const existingApi = Reflect.get(window, 'api')
+  const apiRecord =
+    typeof existingApi === 'object' && existingApi !== null ? { ...existingApi } : {}
+  if (kind === undefined) {
+    Reflect.deleteProperty(apiRecord, 'ownership')
+    Reflect.deleteProperty(apiRecord, 'ui')
+    Reflect.set(window, 'api', apiRecord)
+    return
+  }
+  Reflect.set(window, 'api', {
+    ...apiRecord,
+    ui: { set: vi.fn(async () => {}) },
+    ownership: {
+      windowKey: kind === 'main' ? 'main' : `${kind}-1`,
+      windowKind: kind
+    }
+  })
+}
+
+type RenderCardsOptions = {
+  activeView?: TopLevelView
+  shouldMountUpdateCard?: boolean
+  chatUiHereCornerCardOpen?: boolean
+}
+
+const cardsEl = (options: TopLevelView | RenderCardsOptions = 'terminal') => {
+  const resolved: RenderCardsOptions =
+    typeof options === 'string' ? { activeView: options } : options
+  return (
+    <AppNotificationCards
+      activeView={resolved.activeView ?? 'terminal'}
+      shouldMountUpdateCard={resolved.shouldMountUpdateCard ?? false}
+      chatUiHereCornerCardOpen={resolved.chatUiHereCornerCardOpen ?? false}
+      onChatUiHereCornerCardClose={() => {}}
+    />
+  )
+}
+
+const renderCards = (options: TopLevelView | RenderCardsOptions = 'terminal') =>
+  render(cardsEl(options))
 
 describe('AppNotificationCards AgentCliUpdateCard', () => {
   beforeEach(() => {
     window.localStorage.clear()
+    setWindowKind('main')
     useAppStore.setState(initial, true)
+    useWorkspaceCleanupRunStore.setState({ run: null, minimized: false })
   })
 
   afterEach(() => {
     cleanup()
     window.localStorage.clear()
+    setWindowKind(undefined)
     useAppStore.setState(initial, true)
+    useWorkspaceCleanupRunStore.setState({ run: null, minimized: false })
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })
@@ -152,6 +191,9 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
     expect(screen.getByRole('complementary', { name: 'Agent CLI updates' }).textContent).toContain(
       'Updating 1 of 1 CLI'
     )
+    // Acting on Update persists the offered keys immediately so other windows clear stale offers.
+    const saved = JSON.parse(window.localStorage.getItem('orca.agentCliUpdateCard.v1') ?? 'null')
+    expect(saved?.seen).toEqual(['\ncodex\n0.115.0'])
     expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy()
 
     act(() => {
@@ -173,6 +215,111 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
 
     await waitFor(() => {
       expect(screen.queryByRole('complementary', { name: 'Agent CLI updates' })).toBeNull()
+    })
+  })
+  it.each<PreloadWindowKind>(['workspace', 'project', 'bot', 'tab'])(
+    'omits all app-wide cards in %s windows while keeping WorkspaceCleanupRunCard',
+    async (kind) => {
+      setWindowKind(kind)
+      useAppStore.setState({
+        agentCliUpdates: new Map<string, AgentCliUpdateHost>([
+          ['', { updates: [CODEX_UPDATE], runs: {} }]
+        ]),
+        updateStatus: { state: 'available', version: '1.5.0', changelog: null },
+        dismissedUpdateVersion: null,
+        updateCardCollapsed: false,
+        updateReassuranceSeen: true,
+        statusBarVisible: true
+      })
+      useWorkspaceCleanupRunStore
+        .getState()
+        .startRun([makeFacetCandidate({ worktreeId: 'repo-1::/repo/a', displayName: 'a' })])
+
+      renderCards({ shouldMountUpdateCard: true, chatUiHereCornerCardOpen: true })
+      await act(async () => {
+        await Promise.resolve()
+      })
+
+      expect(screen.queryByRole('complementary', { name: 'Agent CLI updates' })).toBeNull()
+      expect(screen.queryByRole('complementary', { name: 'Update available' })).toBeNull()
+      expect(screen.queryByText('Chat UI is here')).toBeNull()
+      expect(screen.queryByTestId('star-nag-mounted')).toBeNull()
+      expect(screen.queryByTestId('unexpected-signout-mounted')).toBeNull()
+      expect(screen.queryByTestId('codex-shared-settings-mounted')).toBeNull()
+
+      const cleanupCard = await screen.findByRole('group', { name: 'Deleting workspaces' })
+      expect(cleanupCard).toBeTruthy()
+      if (kind === 'workspace' || kind === 'tab') {
+        expect(screen.queryByRole('button', { name: 'Minimize' })).toBeNull()
+      } else {
+        expect(screen.getByRole('button', { name: 'Minimize' })).toBeTruthy()
+      }
+    }
+  )
+
+  it('clears AgentCliUpdateCard live when another window writes dismissal memory to localStorage', async () => {
+    useAppStore.setState({
+      sidebarOpen: false,
+      statusBarVisible: false,
+      agentCliUpdates: new Map<string, AgentCliUpdateHost>([
+        ['', { updates: [CODEX_UPDATE], runs: {} }]
+      ])
+    })
+
+    renderCards()
+    await screen.findByRole('complementary', { name: 'Agent CLI updates' })
+
+    // Unrelated storage keys do not dismiss the card.
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: 'orca.unrelated.key',
+          newValue: '1'
+        })
+      )
+    })
+    expect(screen.getByRole('complementary', { name: 'Agent CLI updates' })).toBeTruthy()
+
+    // Another window writing dismissal memory clears this card immediately on the storage event.
+    const dismissed = JSON.stringify({ closedAt: 1_700_000_000_000, seen: ['\ncodex\n0.115.0'] })
+    act(() => {
+      window.localStorage.setItem('orca.agentCliUpdateCard.v1', dismissed)
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: 'orca.agentCliUpdateCard.v1',
+          newValue: dismissed
+        })
+      )
+    })
+
+    await waitFor(() => {
+      expect(screen.queryByRole('complementary', { name: 'Agent CLI updates' })).toBeNull()
+    })
+  })
+
+  it('clears UpdateCard live when shared persisted UI syncs a dismissed version from main', async () => {
+    useAppStore.setState({
+      updateStatus: { state: 'available', version: '1.5.0', changelog: null },
+      dismissedUpdateVersion: null,
+      updateCardCollapsed: false,
+      updateReassuranceSeen: true
+    })
+
+    renderCards({ shouldMountUpdateCard: true })
+    await screen.findByRole('complementary', { name: 'Update available' })
+
+    act(() => {
+      useAppStore.getState().hydratePersistedUI(
+        {
+          ...getDefaultUIState(),
+          dismissedUpdateVersion: '1.5.0'
+        },
+        'sync'
+      )
+    })
+
+    await waitFor(() => {
+      expect(screen.queryByRole('complementary', { name: 'Update available' })).toBeNull()
     })
   })
 

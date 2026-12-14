@@ -144,15 +144,24 @@ export function useBotGroupComposerTransport(props: {
   const hostLabel = useBotHostLabel(group?.hostId ?? 'local')
   const remoteCapability = useStructuredAgentSessionHostCapabilityState(
     runtimeEnvironmentId !== null ? target : null,
-    BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY
+    BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY,
+    true
   )
-  // An unknown paired-host capability is treated as unsupported so older servers never see `images`.
+  // An unknown paired-host capability still blocks `images` until verified, but never blames host version.
   const hostTakesAttachments = runtimeEnvironmentId === null || remoteCapability === 'supported'
-  const hostTooOldNotice = t(
-    'bots.groups.attachmentsHostTooOld',
-    '{{host}} needs an update to attach files in group chats.',
-    { host: hostLabel ?? t('bots.items.comment.thisServer', 'This server') }
-  )
+  const hostName = hostLabel ?? t('bots.items.comment.thisServer', 'This server')
+  const attachmentBlockedNotice =
+    remoteCapability === 'unsupported'
+      ? t(
+          'bots.groups.attachmentsHostTooOld',
+          '{{host}} needs an update to attach files in group chats.',
+          { host: hostName }
+        )
+      : t(
+          'bots.groups.attachmentsHostUnreachable',
+          "Can't reach {{host}}. Check that it's online and connected, then try again.",
+          { host: hostName }
+        )
   // Pick a stable member session so typing `@Bot` never changes the composer target mid-upload.
   const uploadSessionId = group?.members[0]?.sessionId ?? null
   const acceptsImages = Boolean(group && hostTakesAttachments && uploadSessionId)
@@ -163,7 +172,7 @@ export function useBotGroupComposerTransport(props: {
     sessionId: uploadSessionId ?? `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`,
     runtimeEnvironmentId,
     ...(runtimeEnvironmentId !== null && !hostTakesAttachments
-      ? { sessionPending: true, sessionPendingNotice: hostTooOldNotice }
+      ? { sessionPending: true, sessionPendingNotice: attachmentBlockedNotice }
       : {}),
     capturePresentation: chosen?.capturePresentation ?? (() => () => true),
     addressReply: (text, botId) => {
@@ -191,7 +200,7 @@ export function useBotGroupComposerTransport(props: {
         return false
       }
       if (attachments.length > 0 && !hostTakesAttachments) {
-        onError(hostTooOldNotice)
+        onError(attachmentBlockedNotice)
         suppressNextSyntheticErrorRef.current = true
         return false
       }

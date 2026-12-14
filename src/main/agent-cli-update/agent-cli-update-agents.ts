@@ -6,6 +6,7 @@ import {
   parseCliVersion
 } from '../../shared/app-lifecycle/identity/app-version'
 import { parseCodexCliVersion } from '../../shared/agent-launch/startup/codex-cli-installation'
+import { isCodexDesktopAppBinaryPath } from '../../shared/shell/command-resolution/codex-app-launcher'
 import { agentSessionInstallCommand } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { isUnifiedCursorVersion } from '../acp/launch/acp-minimum-versions'
 import type { AgentCliReleaseSource } from './agent-cli-latest-release'
@@ -115,9 +116,11 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
     // Codex's npm, Homebrew and standalone builds all publish from this release.
     latest: () => ({ kind: 'github', repo: 'openai/codex', tagPrefix: 'rust-v' }),
     plan: (installed, realPath) =>
-      compareAppVersions(installed, CODEX_UPDATE_COMMAND_SINCE) >= 0
-        ? { runnable: true, args: ['update'] }
-        : { runnable: false, command: manualCodexUpdateCommand(realPath) }
+      isCodexDesktopAppBinaryPath(realPath)
+        ? { runnable: false, command: 'https://chatgpt.com/codex' }
+        : compareAppVersions(installed, CODEX_UPDATE_COMMAND_SINCE) >= 0
+          ? { runnable: true, args: ['update'] }
+          : { runnable: false, command: manualCodexUpdateCommand(realPath) }
   },
   // Stock `grok update` follows npm's latest tag; unified agent-host installs (and Windows copies
   // whose config selects a unified channel) follow the unified feed.
@@ -174,7 +177,15 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   hermes: {
     updatesOutsideLauncher: true,
     latest: () => ({ kind: 'github', repo: 'NousResearch/hermes-agent', tagPrefix: 'v' }),
-    plan: () => ({ runnable: false, command: 'hermes update' })
+    // Hermes dropped Homebrew and its formula no longer updates, so a keg moves to Hermes' installer.
+    plan: (_installed, realPath) => ({
+      runnable: false,
+      command:
+        homebrewOwner(realPath)?.keg === 'hermes-agent'
+          ? (agentSessionInstallCommand('hermes', process.platform) ??
+            'https://hermes-agent.nousresearch.com/docs/getting-started/installation')
+          : 'hermes update'
+    })
   },
   // `goose update` replaces its own binary with the stable release's.
   goose: {

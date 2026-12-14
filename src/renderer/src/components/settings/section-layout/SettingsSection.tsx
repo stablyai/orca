@@ -80,7 +80,7 @@ export function SettingsSection({
         hidden={hideHeader}
         className={cn(
           // Spacing alone sets the page header off; it sits farther from the body than groups sit apart.
-          'flex items-start justify-between gap-4',
+          'flex flex-wrap items-start justify-between gap-x-4 gap-y-3',
           fullWidthDescriptionOnNarrow &&
             '@max-lg/settings-section:grid @max-lg/settings-section:grid-cols-[minmax(0,1fr)_auto] @max-lg/settings-section:gap-2 @max-xs/settings-section:gap-x-1'
         )}
@@ -88,6 +88,7 @@ export function SettingsSection({
         <div
           className={cn(
             'min-w-0 flex-1',
+            headerAction && 'basis-56',
             fullWidthDescriptionOnNarrow
               ? '@max-lg/settings-section:contents @lg/settings-section:space-y-1'
               : 'space-y-1'
@@ -122,7 +123,7 @@ export function SettingsSection({
         {headerAction ? (
           <div
             className={cn(
-              'shrink-0',
+              'max-w-full shrink-0',
               fullWidthDescriptionOnNarrow &&
                 '@max-lg/settings-section:col-start-2 @max-lg/settings-section:row-start-1'
             )}

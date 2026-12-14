@@ -31,8 +31,20 @@ describe('detectLanguage', () => {
     ['fastlane/Fastfile', 'ruby'],
     ['fastlane/Appfile', 'ruby'],
     ['pubspec.lock', 'yaml'],
-    ['ios/Podfile.lock', 'yaml']
+    ['ios/Podfile.lock', 'yaml'],
+    ['BUILD.bazel', 'python'],
+    ['tools/defs.bzl', 'python'],
+    ['lib.star', 'python']
   ] as const)('keeps core mapping for %s as %s', (filePath, expected) => {
     expect(detectLanguage(filePath)).toBe(expected)
+  })
+
+  it.each([
+    ['#!/usr/bin/env -S uv run --script', 'python'],
+    ['#!/usr/bin/env -S uv run --with sh --script', 'python'],
+    ['#!/usr/bin/env Rscript', 'r'],
+    ['#!/usr/bin/env python3', 'python']
+  ] as const)('maps %s to %s', (shebang, expected) => {
+    expect(detectLanguage('bin/tool', `${shebang}\n`)).toBe(expected)
   })
 })
