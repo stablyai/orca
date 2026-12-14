@@ -93,6 +93,18 @@ export async function findBot(
   }
 }
 
+/** An omitted `--limit` keeps the default of 20. A present empty value is not that default. */
+function botChatReadLimit(flags: HandlerContext['flags']): number | undefined {
+  if (!flags.has('limit')) {
+    return undefined
+  }
+  const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
+  if (limit === undefined) {
+    throw new RuntimeClientError('invalid_argument', 'Missing value for --limit.')
+  }
+  return limit
+}
+
 export const BOT_HANDLERS: Record<string, CommandHandler> = {
   'bot new-chat': async ({ flags, client, json }) => {
     const selector = getPresentStringFlag(flags, 'bot')
@@ -168,7 +180,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     if (!chatId) {
       throw new RuntimeClientError('invalid_argument', 'Missing <chat-id>')
     }
-    const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
+    const limit = botChatReadLimit(flags)
     const result = await callBots<BotChatReadResult>(client, 'bots.chats.read', {
       ...callerChat(),
       chatId,
