@@ -21,6 +21,9 @@ const MARKDOWN_LINK = /!?\[([^\]]*)\]\([^()]*(?:\([^()]*\)[^()]*)*\)/g
 const BARE_URL = /https?:\/\/[^\s<>[\]]+/g
 const GLOB_DOUBLE_STAR = /(^|[\s([{"',;:=])(\*\*)(?=\/)|(\/)(\*\*)(?=$|[\s/,;.)\]}'"])/g
 const LOWERCASE_DUNDER_TOKEN = /(^|[^\w_/\\])(__[a-z][a-z0-9_]*__)(?=$|[^\w_./\\]|\.(?!\w))/g
+// Preview cuts can leave opening markers. Keep spaced numeric powers such as `2 **3` intact.
+const UNCLOSED_PREVIEW_OPENER =
+  /(\d\s+\*\*(?=\d))|(^|[\s\p{Ps}\p{Pi}"'，。！？、：；\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}])(?:(?:\*{2,3}|_{2,3}(?!(?:dirname|filename)\b)|~~)(?=[\p{L}\p{N}\p{Ps}\p{Pi}"'…]|\.{3}|$)|`+)/gu
 
 function slicePreservingSurrogates(value: string, maxLength: number): string {
   if (value.length <= maxLength) {
@@ -54,11 +57,14 @@ function trimBareUrlBoundary(url: string, precedingChar: string | undefined): st
 
 /** One line of Markdown as plain words: no `**`, `*`, `#`, list marks, code ticks or link syntax.
  *  Code spans, backslash escapes, URLs, globs (`*.log`, `src/**`), `_segment_` paths and `__dunder__` / `snake_case` survive. */
-export function markdownPlainLine(line: string): string {
+export function markdownPlainLine(line: string, stripUnclosedOpeners = false): string {
   const spans: string[] = []
   const protect = (value: string): string => `${OPEN}${spans.push(value) - 1}${CLOSE}`
-  const restore = (value: string): string =>
-    value.replace(PLACEHOLDER, (_, index: string) => spans[Number(index)] ?? '')
+  const restore = (value: string, stripUnclosed = false): string =>
+    (stripUnclosed ? value.replace(UNCLOSED_PREVIEW_OPENER, '$1$2') : value).replace(
+      PLACEHOLDER,
+      (_, index: string) => spans[Number(index)] ?? ''
+    )
   // The delimiters are dropped from the input first, so only real placeholders are expanded back.
   return restore(
     line
@@ -99,7 +105,8 @@ export function markdownPlainLine(line: string): string {
       )
       .replace(/~~(\S.*?\S|\S)~~/g, '$1')
       .replace(/(^|[^\w*])\*([^\s*](?:[^*]*?[^\s*])?)\*(?=$|[^\w*./]|\.(?!\w))/g, '$1$2')
-      .replace(/(^|[^\w_/\\])_([^\s_](?:[^_]*?[^\s_])?)_(?=$|[^\w_./\\]|\.(?!\w))/g, '$1$2')
+      .replace(/(^|[^\w_/\\])_([^\s_](?:[^_]*?[^\s_])?)_(?=$|[^\w_./\\]|\.(?!\w))/g, '$1$2'),
+    stripUnclosedOpeners
   ).trim()
 }
 
@@ -152,7 +159,7 @@ export function markdownPreviewText(text: string, options?: MarkdownPreviewTextO
     if (/^\s*\|/.test(rawLine)) {
       continue
     }
-    const plain = markdownPlainLine(rawLine)
+    const plain = markdownPlainLine(rawLine, true)
     if (plain) {
       parts.push(plain)
     }
