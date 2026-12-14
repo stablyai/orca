@@ -4,6 +4,11 @@ import type { LookupFunction } from 'node:net'
 import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 import { getMainHttpClient } from '../network/http-client'
 import { mainSessionFetch } from '../network/main-session-fetch'
+import { onProxySessionReadinessChanged } from '../network/proxy-session-readiness-listeners'
+import {
+  isProxySessionApplicationReady,
+  proxySessionPolicyGeneration
+} from '../network/proxy-settings'
 import { guardedLookup, linkPreviewTarget } from './link-preview-address-guard'
 import { linkPreviewRoute, type LinkPreviewRoute } from './link-preview-route'
 
@@ -238,9 +243,34 @@ async function requestProxied(
       return route.directFallback && !request.signal.aborted ? requestDirect(url, request) : null
     }
   } else {
+    const guard = route.sessionGuard
+    let dispatchSignal = request.signal
+    let stopPolicyWatch: (() => void) | undefined
+    if (guard) {
+      const policyDrifted = (): boolean =>
+        proxySessionPolicyGeneration(guard.session) !== guard.generation ||
+        !isProxySessionApplicationReady(guard.session)
+      if (policyDrifted()) {
+        return null
+      }
+      // Cancel before Chromium dispatches if the session's policy changes (e.g. PROXY -> DIRECT).
+      const policyAbort = new AbortController()
+      stopPolicyWatch = onProxySessionReadinessChanged((changed) => {
+        if (changed === guard.session && policyDrifted()) {
+          policyAbort.abort()
+        }
+      })
+      dispatchSignal = AbortSignal.any([request.signal, policyAbort.signal])
+    }
     try {
-      response = await mainSessionFetch(url.href, init)
+      response = await mainSessionFetch(url.href, { ...init, signal: dispatchSignal })
     } catch {
+      return null
+    } finally {
+      stopPolicyWatch?.()
+    }
+    if (dispatchSignal.aborted) {
+      await response.body?.cancel().catch(() => undefined)
       return null
     }
   }

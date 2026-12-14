@@ -165,9 +165,10 @@ describe('link preview proxy routing and SSRF boundaries', () => {
     }
   })
 
-  it('rejects multi-dot loopback hostnames before routing', () => {
+  it('rejects multi-dot loopback hostnames before routing without quadratic backtracking', () => {
     expect(linkPreviewTarget('http://localhost../')).toBeNull()
     expect(linkPreviewTarget('http://dev.local../')).toBeNull()
+    expect(linkPreviewTarget(`http://a${'.'.repeat(64_000)}b/`)).not.toBeNull()
   })
 
   it('enforces configured settings proxy with Chromium bypass semantics on headless/backend hosts', async () => {
@@ -340,5 +341,53 @@ describe('link preview proxy routing and SSRF boundaries', () => {
     await expect(routePromise).resolves.toEqual({ kind: 'none' })
     resolveSetProxy()
     await transition
+
+    // A request admitted under PROXY must abort synchronously if the session switches to DIRECT before dispatch completes.
+    let resolveToDirect!: () => void
+    let capturedSignal: AbortSignal | null | undefined
+    const dispatchSession = fakeSession({
+      resolveProxy: async () => 'PROXY corp.example:8080',
+      setProxy: (config) => {
+        if (config.mode === 'system') {
+          return new Promise<void>((resolve) => {
+            resolveToDirect = resolve
+          })
+        }
+        return Promise.resolve()
+      },
+      closeAllConnections: async () => {}
+    })
+    await applyProxySettingsToSession(dispatchSession, {
+      httpProxyUrl: 'http://corp.example:8080'
+    })
+    let notifyDispatchStarted!: () => void
+    const dispatchStarted = new Promise<void>((resolve) => {
+      notifyDispatchStarted = resolve
+    })
+    setMainHttpClient({
+      fetch: (_url, init) => {
+        capturedSignal = init?.signal
+        notifyDispatchStarted()
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new Error('aborted')), {
+            once: true
+          })
+        })
+      },
+      proxySession: () => dispatchSession
+    })
+    const inFlightPreview = fetchLinkPreviewResource('https://example.com/post', {
+      kind: 'page',
+      mimeTypes: new Set(['text/html']),
+      maxBytes: 4096,
+      signal: AbortSignal.timeout(3000)
+    })
+    await dispatchStarted
+    expect(capturedSignal?.aborted).toBe(false)
+    const switchToDirect = applyProxySettingsToSession(dispatchSession, { httpProxyUrl: '' })
+    expect(capturedSignal?.aborted).toBe(true)
+    await expect(inFlightPreview).resolves.toBeNull()
+    resolveToDirect()
+    await switchToDirect
   })
 })

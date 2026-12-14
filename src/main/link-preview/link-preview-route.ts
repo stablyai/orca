@@ -16,6 +16,7 @@ import { readNetworkProxySettings } from '../browser/network/execution-routes/br
 import { getMainHttpClient } from '../network/http-client'
 import {
   isProxySessionApplicationReady,
+  isProxySessionPinnedOverride,
   proxySessionPolicyGeneration
 } from '../network/proxy-settings'
 import {
@@ -33,7 +34,13 @@ import { parseSystemProxyRule } from '../network/system-proxy-pac-rules'
  */
 export type LinkPreviewRoute =
   | { kind: 'direct' }
-  | { kind: 'proxy'; proxies?: readonly string[]; directFallback?: boolean }
+  | {
+      kind: 'proxy'
+      proxies?: readonly string[]
+      directFallback?: boolean
+      /** Binds a default-session proxied dispatch to the policy generation that admitted it. */
+      sessionGuard?: { session: Session; generation: unknown }
+    }
   | { kind: 'none' }
 
 const ENV_PROXY_KEYS: Readonly<Record<string, readonly string[]>> = {
@@ -127,17 +134,26 @@ export async function linkPreviewRoute(url: URL, signal: AbortSignal): Promise<L
     ) {
       return { kind: 'none' }
     }
-    const route = routeForProxyRule(pacResult)
-    return route.kind === 'proxy' && route.proxies && !client.fetchThroughProxy
-      ? { kind: 'none' }
-      : route
+    const route = routeForProxyRule(pacResult, {
+      pinSystemProxies: !isProxySessionPinnedOverride(proxySession)
+    })
+    if (route.kind === 'proxy') {
+      if (route.proxies) {
+        return client.fetchThroughProxy ? route : { kind: 'none' }
+      }
+      return { ...route, sessionGuard: { session: proxySession, generation } }
+    }
+    return route
   } catch {
     return { kind: 'none' }
   }
 }
 
 /** Chromium PAC answer for one URL: leading DIRECT goes locally; PROXY; DIRECT isolates proxies so fallback stays guarded. */
-export function routeForProxyRule(pacResult: string): LinkPreviewRoute {
+export function routeForProxyRule(
+  pacResult: string,
+  options: { pinSystemProxies?: boolean } = {}
+): LinkPreviewRoute {
   const firstEntry = pacResult
     .split(';')
     .map((entry) => entry.trim())
@@ -154,6 +170,10 @@ export function routeForProxyRule(pacResult: string): LinkPreviewRoute {
     return !rule.hasUnsupportedProxy && rule.proxies.length > 0
       ? { kind: 'proxy', proxies: rule.proxies, directFallback: true }
       : { kind: 'none' }
+  }
+  if (options.pinSystemProxies && !rule.hasUnsupportedProxy && rule.proxies.length > 0) {
+    // Pin resolved OS PAC proxies so Chromium cannot re-evaluate PAC to DIRECT on dispatch.
+    return { kind: 'proxy', proxies: rule.proxies }
   }
   return rule.proxies.length > 0 || rule.hasUnsupportedProxy ? { kind: 'proxy' } : { kind: 'none' }
 }
