@@ -3,6 +3,7 @@
 import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 
 import type { LayoutApplyReply } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
+import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import type { AppState } from '@/store/types'
 import type { LayoutApplyHandlers, WindowLayoutCommand } from '../commands/layout-apply-send'
 import { serverLayoutApplyRoute, type ServerLayoutApplyRoute } from './server-layout-apply-routes'
@@ -24,7 +25,7 @@ import {
 
 export { SERVER_REMOTE_CLIENT_LAYOUT_COMMANDS }
 
-/** Server main accepts placement, pane resize/move, props/nonterminal names, chat panes, default-tabs marks, editor opens and a desktop's own browser tabs (open, pages, close). Never send other close/start/sleep/wake intents: local-window close assumes terminals already stopped, and terminal lifecycle needs server RPC side effects. */
+/** Only editors and desktop-owned browsers close through layout. Terminal and host browser closes need their own RPC side effects. */
 export const SERVER_ROUTED_LAYOUT_COMMANDS = [
   'moveTab',
   'splitGroup',
@@ -76,6 +77,12 @@ function isServerRouted(
     return isDesktopOwnBrowserTab(drawn, worktreeId, command.browserTabId)
   }
   if (command.type === 'closeTabs') {
+    // Combined diffs and virtual editors have no session.tabs row. Bulk closes send one tab at a time.
+    const [tabId] = command.tabIds
+    const tab = drawn.unifiedTabsByWorktree?.[worktreeId]?.find((row) => row.id === tabId)
+    if (tab && isEditorTabContentType(tab.contentType)) {
+      return true
+    }
     return areDesktopOwnBrowserEntries(drawn, worktreeId, command.tabIds)
   }
   return ROUTED.has(command.type)

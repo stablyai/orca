@@ -19,6 +19,10 @@ import { resetMirroredTerminalHandlesForTests } from '../../web-session-tabs-syn
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { layoutFrameSourceHolds } from '../frames/layout-frame-source-holds'
 import { createTestStore } from '../../../store/testing/app-store-test-fixture'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import type { LayoutCommand } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { createFakeServerMain } from './testing/server-layout-editor-handover.test-fixture'
 import { mainLayoutFrameSender } from '../testing/main-loaded-layout-frames.test-fixture'
 import {
   CAPABLE,
@@ -41,21 +45,19 @@ import {
 } from './testing/server-layout-frames.test-fixture'
 
 type LifecycleMocks = {
+  server: ReturnType<typeof createFakeServerMain> | null
   streams: ReturnType<typeof createFakeLayoutStreams> | null
   owners: Map<string, string>
   rpcCalls: { method: string; params: unknown }[]
   resyncCalls: { environmentId: string; worktreeId: string }[]
-  pendingApplyResolve: ((result: unknown) => void) | null
-  deferLayoutApply: boolean
 }
 
 const mocks = vi.hoisted((): LifecycleMocks => ({
+  server: null,
   streams: null,
   owners: new Map(),
   rpcCalls: [],
-  resyncCalls: [],
-  pendingApplyResolve: null,
-  deferLayoutApply: false
+  resyncCalls: []
 }))
 
 vi.mock('../frames/runtime-layout-client', () => ({
@@ -76,12 +78,20 @@ vi.mock('../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspaces',
 }))
 
 vi.mock('../../rpc/calls/runtime-rpc-call', () => ({
-  callRuntimeRpc: async (_target: unknown, method: string, params: unknown) => {
+  callRuntimeRpc: async (
+    target: RuntimeClientTarget,
+    method: string,
+    params: { command?: LayoutCommand }
+  ) => {
     mocks.rpcCalls.push({ method, params })
-    if (method === 'layout.apply' && mocks.deferLayoutApply) {
-      return await new Promise((resolve) => {
-        mocks.pendingApplyResolve = resolve
-      })
+    if (
+      method === 'layout.apply' &&
+      target.kind === 'environment' &&
+      target.environmentId === ENV &&
+      mocks.server &&
+      params.command
+    ) {
+      return mocks.server.reply(params.command)
     }
     return { ok: true }
   }
@@ -116,11 +126,101 @@ describe('paired server layout frames lifecycle (C3/C4 edge cases)', () => {
   })
 
   afterEach(() => {
+    mocks.server = null
     harness.uninstallAll()
+    vi.useRealTimers()
     setFrameDrawnServerWorkspaces(ENV, new Set())
     setPureClientServerEnvironment(ENV, null)
     resetMirroredTerminalHandlesForTests()
     vi.unstubAllGlobals()
+  })
+
+  function pairedEditorWorkspace() {
+    vi.useFakeTimers()
+    // Combined diffs have no legacy session row.
+    vi.stubGlobal('window', {
+      api: {
+        runtimeEnvironments: {
+          call: async () => ({
+            id: 'close',
+            ok: false,
+            error: { code: 'tab_not_found', message: 'tab_not_found' }
+          })
+        }
+      }
+    })
+    const store = harness.mirroredStore()
+    store.setState({
+      worktreesByRepo: {
+        repo: [
+          makeWorktree({
+            id: WT,
+            repoId: 'repo',
+            path: '/worktree',
+            hostId: `runtime:${ENV}`,
+            runtimeOwnerEnvironmentId: ENV
+          })
+        ]
+      }
+    })
+    harness.setServers(store, [CAPABLE])
+    harness.install(store)
+    const server = createFakeServerMain(mocks.streams!, { [WT]: SERVER_LAYOUT })
+    mocks.server = server
+    const stream = mocks.streams!.openTo(ENV)
+    return { store, server, stream }
+  }
+
+  it('keeps combined diffs closed when the paired server republishes the workspace', async () => {
+    const { store, server, stream } = pairedEditorWorkspace()
+    server.connect(stream)
+    await vi.advanceTimersByTimeAsync(0)
+
+    store.getState().openCommitAllDiffs(
+      WT,
+      '/worktree',
+      {
+        commitOid: 'abc1234',
+        parentOid: null,
+        compareRef: 'abc1234',
+        baseRef: 'empty-tree',
+        changedFiles: 1,
+        status: 'ready'
+      },
+      [{ path: 'a.ts', status: 'added' }]
+    )
+    store.getState().openAllDiffs(WT, '/worktree')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(server.layout(WT)?.tabs.map((tab) => tab.editorView?.view)).toMatchObject([
+      undefined,
+      { mode: 'diff', diffSource: 'combined-commit' },
+      { mode: 'diff', diffSource: 'combined-uncommitted' }
+    ])
+
+    store.getState().closeOtherTabs(toWebTerminalSurfaceTabId('host-tab-1'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(server.layout(WT)?.tabs.map((tab) => tab.kind)).toEqual(['terminal'])
+    server.connect(stream)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(store.getState().unifiedTabsByWorktree[WT]?.map((tab) => tab.contentType)).toEqual([
+      'terminal'
+    ])
+  })
+
+  it('keeps a combined diff closed if the desktop closes it during handover', async () => {
+    const { store, server, stream } = pairedEditorWorkspace()
+    store.getState().openAllDiffs(WT, '/worktree')
+    server.answer = 'pending'
+    server.connect(stream)
+    await vi.advanceTimersByTimeAsync(0)
+    store.getState().closeFile(store.getState().openFiles[0]!.id)
+    server.answer = 'apply'
+    server.release()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(server.layout(WT)?.tabs.map((tab) => tab.kind)).toEqual(['terminal'])
+    expect(store.getState().unifiedTabsByWorktree[WT]?.map((tab) => tab.contentType)).toEqual([
+      'terminal'
+    ])
   })
 
   it('draws a CLI terminal created on an unopened workspace while disconnected after reconnect', async () => {

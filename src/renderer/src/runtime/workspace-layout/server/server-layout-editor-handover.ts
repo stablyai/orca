@@ -48,7 +48,7 @@ function closeServerTab(environmentId: string, key: string, tab: HandedOver): Pr
       reason: 'user'
     }).then((outcome) => outcome !== 'failed')
   }
-  // A desktop's own browser tab is a layout tab there, with no session row to close.
+  // Desktop browsers and virtual editor views can have no session row to close.
   return new Promise((resolve) =>
     sendToServerMain(environmentId, key, { type: 'closeTabs', tabIds: [tab.tabId] }, (reply) =>
       resolve(reply?.ok === true || reply?.code === 'tab_not_found')
@@ -66,6 +66,7 @@ function desktopOnlyHandovers(
     ...desktopOnlyEditorOpens(state, key, layout).map((open) => ({
       tabId: open.tabId,
       entityId: open.fileId,
+      ...(open.contentType === 'editor' ? {} : { closesByLayout: true as const }),
       commands: [serverEditorOpen(key, open)]
     })),
     ...desktopOnlyBrowserHandovers(state, key, layout, readBrowserClientHostId())
