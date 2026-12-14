@@ -7004,9 +7004,9 @@
           "BrowserTab": {
             "6e0bc8f3a8": "Tarayıcıda Aç",
             "1611a1324b": "Kapat",
-            "5d6e89891f": "Sekmeyi Çoğalt",
-            "911542656f": "Sekmeyi Sabitle",
-            "c5aaee8c39": "Sekme Sabitlemesini Kaldır"
+            "5d6e89891f": "Çoğalt",
+            "911542656f": "Sabitle",
+            "c5aaee8c39": "Sabitlemeyi kaldır"
           },
           "EditorFileTab": {
             "3da7445c84": "{{value0}} dosyasını yeniden adlandır"
@@ -7889,11 +7889,11 @@
             "view": "Görünüm"
           },
           "UsageMachineSwitcher": {
-            "activeBadge": "Active",
-            "filterPlaceholder": "Filter machines…",
-            "localActive": "Local · Active",
-            "localBadge": "Local",
-            "noMachines": "No matching machines"
+            "activeBadge": "Etkin",
+            "filterPlaceholder": "Makineleri filtrele…",
+            "localActive": "Yerel · Etkin",
+            "localBadge": "Yerel",
+            "noMachines": "Eşleşen makine yok"
           }
         }
       },
@@ -25260,8 +25260,9 @@
         },
         "BrowserTab": {
           "closeOthers": "Diğerlerini Kapat",
-          "muteTab": "Sekmeyi sessize al",
-          "unmuteTab": "Sekmenin sesini aç"
+          "muteTab": "Sessize al",
+          "unmuteTab": "Sesi aç",
+          "moveToSplit": "Bölüme taşı"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "Diğerlerini Kapat"
@@ -29738,7 +29739,13 @@
       "autoMovedNoticeDetail": "Artık ana makineden açılırlar. Kenar çubuğu bunları WSL ana makinelerine taşınanlar altında listeler.",
       "autoMovedNoticeOk": "Tamam",
       "autoStoppedNotice": "Orca, {{distro}} projelerinizi kendiliğinden taşımayı durdurdu.",
-      "autoStoppedNoticeDetail": "Ayarlar'da {{distro}} ana makinesini kontrol edin, ardından Yeniden kontrol et seçeneğini seçin."
+      "autoStoppedNoticeDetail": "Ayarlar'da {{distro}} ana makinesini kontrol edin, ardından Yeniden kontrol et seçeneğini seçin.",
+      "autoLeftBehindNotice": "Bazı {{distro}} projeleri bu bilgisayarda kalıyor.",
+      "autoMovedNoticeSkipped_one": "{{count}} proje, klasörü WSL ana makinesinde zaten bir proje olduğu için bu bilgisayarda kaldı. İhtiyacınız olmayan kopyayı kaldırın. Bunun yerine bu bilgisayardaki kopyayı tutmak için önce {{distro}} ana makinesindeki projeyi kaldırın, ardından Ayarlar’da o ana makine için Projeleri taşı seçeneğini kullanın.",
+      "autoMovedNoticeSkipped_other": "{{count}} proje, klasörleri WSL ana makinesinde zaten bir proje olduğu için bu bilgisayarda kaldı. İhtiyacınız olmayan kopyayı kaldırın. Bunun yerine bu bilgisayardaki kopyayı tutmak için önce {{distro}} ana makinesindeki projeyi kaldırın, ardından Ayarlar’da o ana makine için Projeleri taşı seçeneğini kullanın.",
+      "autoMovedNoticeSkippedNamed_one": "{{count}} proje, klasörü WSL ana makinesinde zaten bir proje olduğu için bu bilgisayarda kaldı: {{names}}. İhtiyacınız olmayan kopyayı kaldırın. Bunun yerine bu bilgisayardaki kopyayı tutmak için önce {{distro}} ana makinesindeki projeyi kaldırın, ardından Ayarlar’da o ana makine için Projeleri taşı seçeneğini kullanın.",
+      "autoMovedNoticeSkippedNamed_other": "{{count}} proje, klasörleri WSL ana makinesinde zaten bir proje olduğu için bu bilgisayarda kaldı: {{names}}. İhtiyacınız olmayan kopyayı kaldırın. Bunun yerine bu bilgisayardaki kopyayı tutmak için önce {{distro}} ana makinesindeki projeyi kaldırın, ardından Ayarlar’da o ana makine için Projeleri taşı seçeneğini kullanın.",
+      "autoMovedNoticeSkippedNamesMore": "{{names}} ve {{others}} diğer"
     },
     "bridgePrompt": {
       "label": "Projeleri {{distro}} ana bilgisayarına taşı",
@@ -34793,7 +34800,28 @@
     "modelSectionRequires": "{{product}} {{version}}+ gerekir",
     "modelSectionSwitchTarget": "{{target}} hedefine geç",
     "modelSectionChannelLag": "{{product}} {{version}}+ gerekir (kanal v{{latest}})",
-    "retry": "Yeniden dene"
+    "retry": "Yeniden dene",
+    "allUpToDate": "Tüm CLI’ler güncel",
+    "dismiss": "Kapat",
+    "dismissShortcut": "Kapat (Esc)",
+    "hideCommand": "Komutu gizle",
+    "hideInstructions": "Talimatları gizle",
+    "machinesCount": "{{count}} makine",
+    "machinesCount_one": "{{count}} makine",
+    "machinesCount_other": "{{count}} makine",
+    "popoverTitle": "CLI güncellemeleri",
+    "retryFailedCount": "Başarısızları yeniden dene ({{count}})",
+    "retryFailedCount_one": "Başarısızı yeniden dene ({{count}})",
+    "retryFailedCount_other": "Başarısızları yeniden dene ({{count}})",
+    "runInTerminal": "Terminalde çalıştır",
+    "runInTerminalWithVersion": "Terminalde çalıştır ({{versions}})",
+    "showCommand": "Komutu göster",
+    "showErrorDetails": "Hata ayrıntılarını göster",
+    "showInstructions": "Talimatları göster",
+    "updateAllCount": "Tümünü güncelle ({{count}})",
+    "updateAllCount_one": "Tümünü güncelle ({{count}})",
+    "updateAllCount_other": "Tümünü güncelle ({{count}})",
+    "updateFailedFallback": "Güncelleme başarısız oldu."
   },
   "wslDriveProject": {
     "label": "Git",
