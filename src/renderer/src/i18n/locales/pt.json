@@ -357,6 +357,7 @@
         "sync": "A sincronização foi interrompida por conflitos de merge. Resolva-os no Controle de versão e depois faça commit do merge.",
         "pull": "O pull foi interrompido por conflitos de merge. Resolva-os no Controle de versão e depois faça commit do merge."
       },
+      "syncRequiresReview": "Sincronização interrompida. Revise as branches divergentes antes de fazer push.",
       "syncRemoteMoved": "A sincronização falhou — o remoto mudou durante a sincronização. Tente novamente.",
       "forcePushRejected": "Force push rejeitado — o remoto mudou desde o último fetch. Faça fetch primeiro e tente novamente.",
       "pushRejected": "Push rejeitado — o remoto tem alterações. Faça pull primeiro e tente novamente.",
@@ -1312,6 +1313,8 @@
       "openInSidebarCopy": "Digite o que você lembra, ou peça a um agente: “encontre a sessão em que corrigimos o timeout de login.”",
       "open": "Abrir",
       "enableOnAll": "Ativar em todos os computadores",
+      "wslHostNotRunning": "Não está em execução. Inicie-o para alterar a busca de sessões.",
+      "wslHostUnavailable": "Não disponível no momento.",
       "computersConsent": "Cada computador mantém seu próprio índice pesquisável das conversas de agentes. Clientes pareados e autenticados podem receber resultados de busca."
     },
     "dialog": {
@@ -13760,6 +13763,10 @@
                   "title": "A branch precisa sincronizar",
                   "body": "Sincronize esta branch com seu upstream antes de criar um(a) {{reviewLabel}}."
                 },
+                "needs_force_push": {
+                  "title": "A branch precisa de force push",
+                  "body": "Revise as branches divergentes e faça force push antes de criar {{reviewLabel}}."
+                },
                 "auth_required": {
                   "title": "Conectar {{provider}}",
                   "body": "{{provider}} precisa estar conectado neste ambiente antes que o Orca possa criar um(a) {{reviewLabel}}."
@@ -14233,6 +14240,10 @@
             "sync": {
               "pending": "Sincronizando…",
               "branch": "Sincronizar Branch"
+            },
+            "force_push": {
+              "pending": "Fazendo force push…",
+              "branch": "Force Push"
             },
             "430f1a62d4": "Não foi possível resolver a thread selecionada no host.",
             "updateReactionFailed": "Falha ao atualizar a reação.",
@@ -33172,6 +33183,7 @@
       "back": "Voltar",
       "update": "Atualizar {{bot}}",
       "copyMessage": "Copiar mensagem",
+      "copyFailed": "Falha ao copiar a mensagem",
       "dropHint": "Solte aqui, ou",
       "chooseFolder": "escolher uma pasta…",
       "replyPlaceholder": "Cole a resposta dele, se tiver escrito uma",
@@ -35662,6 +35674,8 @@
       "unavailableOnPage": "Não disponível nesta página"
     },
     "usage": {
+      "blockedUntilReset": "Bloqueado até o limite {{window}} ser redefinido em {{duration}}",
+      "blockedUntilResetUnknown": "Bloqueado até o limite {{window}} ser redefinido",
       "cursorModelsPool": "Modelos do Cursor"
     }
   },

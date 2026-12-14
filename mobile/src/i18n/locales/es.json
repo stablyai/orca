@@ -7164,7 +7164,21 @@
       "pairComputer": "Empareja un equipo para ver aquí sus agentes.",
       "noComputerTitle": "Ningún equipo conectado",
       "noComputerBody": "Los agentes aparecen aquí cuando se conecta un equipo.",
-      "loading": "Cargando agentes…"
+      "loading": "Cargando agentes…",
+      "showMore": "Mostrar {{shown}} más",
+      "remaining": "{{left}} restantes",
+      "showMoreWorkspaces_one": "Mostrar {{count}} espacio de trabajo más",
+      "showMoreWorkspaces_many": "Mostrar {{count}} espacios de trabajo más",
+      "showMoreWorkspaces_other": "Mostrar {{count}} espacios de trabajo más",
+      "showMoreProjects_one": "Mostrar {{count}} proyecto más",
+      "showMoreProjects_many": "Mostrar {{count}} proyectos más",
+      "showMoreProjects_other": "Mostrar {{count}} proyectos más",
+      "showMoreAgents_one": "Mostrar {{count}} agente más",
+      "showMoreAgents_many": "Mostrar {{count}} agentes más",
+      "showMoreAgents_other": "Mostrar {{count}} agentes más",
+      "showMoreComputers_one": "Mostrar {{count}} equipo más",
+      "showMoreComputers_many": "Mostrar {{count}} equipos más",
+      "showMoreComputers_other": "Mostrar {{count}} equipos más"
     },
     "actions": {
       "offlineHint": "Su escritorio está sin conexión.",
@@ -7206,7 +7220,11 @@
       "seenAgo": "Visto hace {{ago}}",
       "seenJustNow": "Visto ahora mismo",
       "clear": "Limpiar",
-      "results": "Resultados"
+      "idle": "Inactivo",
+      "results": "Resultados",
+      "needYouCount_one": "{{count}} requiere tu atención",
+      "needYouCount_many": "{{count}} requieren tu atención",
+      "needYouCount_other": "{{count}} requieren tu atención"
     },
     "swipe": {
       "read": "Leído",

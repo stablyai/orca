@@ -10,7 +10,10 @@ import {
 } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '../../../../shared/orchestration/orchestration-timing-budgets'
-import { structuredAgentSessionMessageSendMutation } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import {
+  structuredAgentSessionMessageSendMutation,
+  type StructuredAgentSessionTargetSelection
+} from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
   dispatchPreambleSendOptions,
@@ -36,6 +39,7 @@ export type StructuredSessionTurn = {
   /** Refuses fresh admission if the conversation's public epoch changed before this write ran. */
   expectedEpoch?: string
   delivery: AgentTurnDelivery
+  targetSelection?: StructuredAgentSessionTargetSelection
   /** Host-local admission for an automated send. */
   beforeRun?: () => void
   /** A pure check asked again inside the admission write, right before it commits; throws to refuse. */
@@ -155,7 +159,8 @@ async function sendStructuredSessionTurn(
     clientOperationId: turn.operationId,
     expectedRuntimeFence: turn.expectedRuntimeFence,
     body: turn.body,
-    delivery: turn.delivery === 'queue' ? 'queue-if-active' : undefined
+    delivery: turn.delivery === 'queue' ? 'queue-if-active' : undefined,
+    ...(turn.targetSelection ? { targetSelection: turn.targetSelection } : {})
   })
   const result = await send.host.send(
     { callerKey: send.callerKey },

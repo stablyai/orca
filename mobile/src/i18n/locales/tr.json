@@ -9586,7 +9586,17 @@
       "pairComputer": "Ajanlarını burada görmek için bir bilgisayar eşleştirin.",
       "noComputerTitle": "Bağlı bilgisayar yok",
       "noComputerBody": "Bir bilgisayar bağlandığında ajanları burada görünür.",
-      "loading": "Ajanlar yükleniyor…"
+      "loading": "Ajanlar yükleniyor…",
+      "showMore": "{{shown}} tane daha göster",
+      "remaining": "{{left}} kaldı",
+      "showMoreWorkspaces_one": "{{count}} çalışma alanı daha göster",
+      "showMoreWorkspaces_other": "{{count}} çalışma alanı daha göster",
+      "showMoreProjects_one": "{{count}} proje daha göster",
+      "showMoreProjects_other": "{{count}} proje daha göster",
+      "showMoreAgents_one": "{{count}} ajan daha göster",
+      "showMoreAgents_other": "{{count}} ajan daha göster",
+      "showMoreComputers_one": "{{count}} bilgisayar daha göster",
+      "showMoreComputers_other": "{{count}} bilgisayar daha göster"
     },
     "actions": {
       "offlineHint": "Ajanın çalıştığı bilgisayar çevrimdışı.",
@@ -9628,7 +9638,10 @@
       "seenAgo": "{{ago}} önce görüldü",
       "seenJustNow": "Az önce görüldü",
       "clear": "Temizle",
-      "results": "Sonuçlar"
+      "idle": "Boşta",
+      "results": "Sonuçlar",
+      "needYouCount_one": "{{count}} sizi bekliyor",
+      "needYouCount_other": "{{count}} sizi bekliyor"
     },
     "swipe": {
       "read": "Okundu",

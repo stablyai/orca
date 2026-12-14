@@ -9566,7 +9566,17 @@
       "pairComputer": "配对电脑后，即可在这里查看它的智能体",
       "noComputerTitle": "未连接电脑",
       "noComputerBody": "连接电脑后，智能体会显示在这里",
-      "loading": "正在加载智能体…"
+      "loading": "正在加载智能体…",
+      "showMore": "再显示 {{shown}} 条",
+      "remaining": "剩余 {{left}} 条",
+      "showMoreWorkspaces_one": "再显示 {{count}} 个工作区",
+      "showMoreWorkspaces_other": "再显示 {{count}} 个工作区",
+      "showMoreProjects_one": "再显示 {{count}} 个项目",
+      "showMoreProjects_other": "再显示 {{count}} 个项目",
+      "showMoreAgents_one": "再显示 {{count}} 个智能体",
+      "showMoreAgents_other": "再显示 {{count}} 个智能体",
+      "showMoreComputers_one": "再显示 {{count}} 台电脑",
+      "showMoreComputers_other": "再显示 {{count}} 台电脑"
     },
     "actions": {
       "offlineHint": "它所在的桌面已离线",
@@ -9608,7 +9618,10 @@
       "seenAgo": "{{ago}}前在线",
       "seenJustNow": "刚刚在线",
       "clear": "清除",
-      "results": "结果"
+      "idle": "空闲",
+      "results": "结果",
+      "needYouCount_one": "{{count}} 个需要你",
+      "needYouCount_other": "{{count}} 个需要你"
     },
     "swipe": {
       "read": "已读",
