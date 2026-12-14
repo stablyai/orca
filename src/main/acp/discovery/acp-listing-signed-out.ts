@@ -7,12 +7,10 @@ import { AgentModelCatalogUnavailableError } from '../../native-chat/agent-model
 // offer its sign-in choices without a failed send first.
 export const signedOutAsUnavailable =
   (dialect: AcpDialect, answerSignIn?: (signedIn: boolean) => void) => (error: unknown) => {
-    if (
-      !(
-        error instanceof AcpAgentError &&
-        (error.code === -32000 || acpAuthenticationRequired(dialect, error))
-      )
-    ) {
+    if (!(
+      error instanceof AcpAgentError &&
+      (error.code === -32000 || acpAuthenticationRequired(dialect, error))
+    )) {
       throw error
     }
     answerSignIn?.(false)

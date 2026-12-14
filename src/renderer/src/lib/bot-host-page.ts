@@ -1,7 +1,6 @@
-// Where a sign-in page for a host's bots opens. This app's own bots: as before. A paired server's
-// bots: always in that server's own page in Orca's browser, whatever the link setting says, so the
-// page has the server's own logins and its traffic, a 127.0.0.1 return included, goes through the
-// server. The link setting still picks foreground or background there.
+// Opens a bot host's page in this computer's browser for local bots, or in a paired server's own
+// Orca browser tab when a caller explicitly routes through the server's session (or falls back on
+// an older host). The link setting still picks foreground or background there.
 import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -17,9 +16,11 @@ import { resolveWorktreeOperationRoute } from './workspace/ownership/worktree-op
 import type { AppState } from '@/store/types'
 import { openBotToolSignInPage } from '@/components/bots/bot-tool-sign-in-state'
 import { openAppHttpLink } from './browser/navigation/app-http-link-open'
-import type {
-  HttpLinkDestination,
-  HttpLinkSourceOwner
+import type { OpenHttpLinkOptions } from './browser/navigation/http-link-destinations'
+import {
+  openOwnedHttpLink,
+  type HttpLinkDestination,
+  type HttpLinkSourceOwner
 } from './browser/navigation/http-link-routing'
 import { readBotHostListed, readBots, subscribeToBotChanges } from './bot-catalog-snapshot'
 import { useHostBots } from './bot-catalog'
@@ -37,6 +38,8 @@ export type BotHostPageOptions = {
   bot?: BotRef
   /** This app's own bots: `system` opens the system browser, `link-setting` follows "Open links in Orca". */
   local: 'system' | 'link-setting'
+  onBrowserOpenComplete?: OpenHttpLinkOptions['onBrowserOpenComplete']
+  linkContext?: OpenHttpLinkOptions['linkContext']
 }
 
 /** Opens the page; `unrouted` when a server's page couldn't open in its own session, so nothing opened. */
@@ -52,7 +55,7 @@ export function openBotHostPage(
     openBotToolSignInPage(url)
     return 'system-browser'
   }
-  return openOnServer(hostId, url, options.bot) ? 'orca-browser' : 'unrouted'
+  return openOnServer(hostId, url, options.bot, options) ? 'orca-browser' : 'unrouted'
 }
 
 /**
@@ -117,7 +120,12 @@ function hostBot(hostId: ExecutionHostId, ref?: BotRef) {
 }
 
 /** Opens the page in a workspace of the host's bots, only if that page's owner is the host itself. */
-export function openOnServer(hostId: ExecutionHostId, url: string, ref?: BotRef): boolean {
+export function openOnServer(
+  hostId: ExecutionHostId,
+  url: string,
+  ref?: BotRef,
+  completion?: Pick<BotHostPageOptions, 'onBrowserOpenComplete' | 'linkContext'>
+): boolean {
   const bot = hostBot(hostId, ref)
   if (!bot) {
     return false
@@ -133,7 +141,17 @@ export function openOnServer(hostId: ExecutionHostId, url: string, ref?: BotRef)
   ) {
     return false
   }
-  return openAppHttpLink(url, { worktreeId, forceInApp: true }) === 'orca-browser'
+  const opened = completion?.linkContext
+    ? openOwnedHttpLink(url, {
+        worktreeId,
+        sourceOwner: owner,
+        allowRemoteInApp: true,
+        forceInApp: true,
+        linkContext: completion.linkContext,
+        onBrowserOpenComplete: completion.onBrowserOpenComplete
+      })
+    : openAppHttpLink(url, { worktreeId, forceInApp: true })
+  return opened === 'orca-browser'
 }
 
 // The server's own browser only: never this device's, even when its SSH host browses from here.

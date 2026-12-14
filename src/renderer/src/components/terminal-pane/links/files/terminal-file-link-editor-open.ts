@@ -88,25 +88,3 @@ export function openLinkedFileInEditor(
       isCurrentRequest
     )
 }
-
-/** Opens a resolved target; an explicit preview open renders Markdown, and any other file opens as source. */
-export function openLinkedFile(
-  file: Omit<OpenFile, 'id' | 'isDirty' | 'language' | 'mode'>,
-  intent: EditorOpenLinkIntent | null,
-  position: { line: number | null; column: number | null },
-  isCurrentRequest: () => boolean,
-  markdownPreview: boolean
-): boolean | Promise<boolean> {
-  if (markdownPreview && detectLanguage(file.filePath) === 'markdown') {
-    // A newer click owns the open; the router's refusal path stays silent for a stale request.
-    if (!isCurrentRequest()) {
-      return false
-    }
-    // Reuses the file's open preview tab, placed by the captured intent like an editor open.
-    return useAppStore
-      .getState()
-      .openMarkdownPreview({ ...file, language: 'markdown' }, { linkIntent: intent })
-  }
-  const opened = openLinkedFileInEditor(file, intent, position, isCurrentRequest)
-  return opened instanceof Promise ? opened.then((result) => result !== null) : opened !== null
-}

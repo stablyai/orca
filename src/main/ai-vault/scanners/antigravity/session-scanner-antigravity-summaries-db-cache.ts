@@ -1,3 +1,4 @@
+import { queryAntigravitySummaryTitles } from './session-scanner-antigravity-summaries-db-title-query'
 import {
   openAntigravitySummaryDb,
   queryAntigravitySummaryWorkspaces,
@@ -46,11 +47,33 @@ export function queryCachedAntigravitySummaryWorkspaces(
   if (conversationIds.length === 0) {
     return []
   }
+  return withCachedSummaryDb(dbPath, (opened) =>
+    queryAntigravitySummaryWorkspaces(opened, conversationIds)
+  )
+}
+
+/** Titles live in the same handle's table, so a title batch never reopens the database. */
+export function queryCachedAntigravitySummaryTitles(
+  dbPath: string,
+  conversationIds: readonly string[]
+): [string, string][] | null {
+  if (conversationIds.length === 0) {
+    return []
+  }
+  return withCachedSummaryDb(dbPath, (opened) =>
+    queryAntigravitySummaryTitles(opened, conversationIds)
+  )
+}
+
+function withCachedSummaryDb<T>(
+  dbPath: string,
+  read: (opened: OpenedAntigravitySummaryDb) => T
+): T | null {
   const existing = guestHandles.get(dbPath)
   if (existing) {
     existing.timer.refresh?.()
     try {
-      return queryAntigravitySummaryWorkspaces(existing.opened, conversationIds)
+      return read(existing.opened)
     } catch {
       evictGuestHandle(dbPath)
     }
@@ -61,7 +84,7 @@ export function queryCachedAntigravitySummaryWorkspaces(
   }
   storeGuestHandle(dbPath, opened)
   try {
-    return queryAntigravitySummaryWorkspaces(opened, conversationIds)
+    return read(opened)
   } catch (error) {
     evictGuestHandle(dbPath)
     throw error

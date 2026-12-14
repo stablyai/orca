@@ -1,7 +1,26 @@
+import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestStore, seedStore } from '@/store/testing/app-store-test-fixture'
+import {
+  drawTabsFromMain,
+  type TabsDrawnFromMain
+} from '../../tabs/tabs-drawn-from-main.test-fixture'
 import { makeWorktree } from '../../worktrees/worktree.test-fixture'
 import type { OpenFile } from '../types/open-file'
+
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeRpcClientWithLayoutApply({
+    ...(await importOriginal<typeof RuntimeRpcCallModule>()),
+    callRuntimeRpc: vi.fn().mockResolvedValue({ ok: true })
+  })
+)
+vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeLayoutClientWithTestFrames(await importOriginal())
+)
 
 const worktreeId = 'local-files'
 const composed = '/repo/Caf\u00e9.md'
@@ -10,6 +29,7 @@ const identity = { size: 8, isDirectory: false, mtime: 0, fileIdentity: '1:2' }
 const stat = vi.fn((_args: { filePath: string }) => Promise.resolve(identity))
 
 let store: ReturnType<typeof createTestStore>
+let drawn: TabsDrawnFromMain | null = null
 
 function file(filePath: string): OpenFile {
   return {
@@ -27,8 +47,7 @@ function open(filePath: string, preview = false) {
   return store.getState().openFile(file(filePath), { preview })
 }
 
-beforeEach(() => {
-  vi.useFakeTimers()
+beforeEach(async () => {
   stat.mockReset()
   vi.stubGlobal('navigator', { userAgent: 'Macintosh' })
   vi.stubGlobal('window', { api: { fs: { stat } } })
@@ -39,11 +58,13 @@ beforeEach(() => {
       'repo-1': [makeWorktree({ id: worktreeId, repoId: 'repo-1', path: '/repo', hostId: 'local' })]
     }
   })
+  drawn = await drawTabsFromMain(store)
 })
 
 afterEach(() => {
+  drawn?.close()
+  drawn = null
   vi.unstubAllGlobals()
-  vi.useRealTimers()
 })
 
 // #56816: only matching spellings reach the host, and a superseded preview must stop probing.

@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { BotCreateOfferSchema, botCreateOfferOf } from '../../../../shared/bots/bot-proposal'
+import {
+  BotCreateOfferSchema,
+  botCreateOfferOf,
+  proposalCreateParams
+} from '../../../../shared/bots/bot-proposal'
 import { BOTS_CREATE_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { BotAgentChoices } from '../../../../shared/rpc-contract/bots-lifecycle-params'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
@@ -11,6 +15,7 @@ import {
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { resolveEnvironmentFromStore } from '../../../../shared/remote-runtime/host-store/runtime-environment-selection'
 import { PAIRING_OFFER_VERSION } from '../../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import { pairedRuntimeConnectionIdentity } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { storedItemBody } from '../../../native-chat/agent-session-journal/durable-rows/journal-storage-schema'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { runtimeEnvironmentRevisionFailure } from '../../../ipc/runtime-environments/requests/runtime-environment-revision-guard'
@@ -95,6 +100,7 @@ function pairedFixture(
       defineMethod({
         name: 'status.get',
         permission: 'workspace',
+        share: 'not-shared',
         params: null,
         handler: () => ({
           capabilities: options.old ? [] : [BOTS_CREATE_RUNTIME_CAPABILITY],
@@ -109,6 +115,7 @@ function pairedFixture(
         : defineMethod({
             name: 'bots.agentChoices',
             permission: 'workspace',
+            share: 'not-shared',
             params: options.legacyNameCheck ? null : BotAgentChoices,
             handler: (params) => ({
               agents: [proposer.agent],
@@ -134,7 +141,10 @@ function pairedFixture(
         environmentId: saved.id,
         name: saved.name,
         pairingRevision: saved.pairingRevision,
-        ...pairedOrchestrationPeers(connection.hostPublicKeyB64, connection.credential.deviceToken)
+        ...pairedOrchestrationPeers(
+          connection.hostPublicKeyB64,
+          pairedRuntimeConnectionIdentity(connection)
+        )
       }
     },
     call: async (selector, method, params, _timeout, _envelope, revision, send) => {
@@ -288,14 +298,25 @@ describe('a bot offering to create on a paired server', () => {
     const { offer, methods } = pairedFixture({ unavailable: true })
     expect(await offer({})).toMatchObject({ ok: true, result: { offered: false } })
     const worktrees = [{ id: 'w1', name: 'Source' }]
-    expect(await offer({ name: 'Local proposal', worktrees })).toMatchObject({
+    const launch = { model: 'gpt-5.4', options: { effort: 'medium' } }
+    expect(await offer({ name: 'Local proposal', worktrees, launch })).toMatchObject({
       ok: true,
-      result: { offered: true }
+      result: { offered: true, message: expect.stringContaining('gpt-5.4 · medium') }
     })
-    expect(botCreateOfferOf(savedStatus())?.proposal).toMatchObject({
+    const body = savedStatus()
+    expect(body.text).toContain('gpt-5.4 · medium')
+    const saved = botCreateOfferOf(body)
+    if (!saved) {
+      throw new Error('Expected a saved offer')
+    }
+    expect(saved.proposal).toMatchObject({
       name: 'Local proposal',
-      worktrees
+      worktrees,
+      agent: 'codex'
     })
+    const target = { templatePackages: true }
+    expect(proposalCreateParams(saved.proposal, 'codex', target).launch).toEqual(launch)
+    expect(proposalCreateParams(saved.proposal, 'claude', target)).not.toHaveProperty('launch')
     expect(methods).toEqual([])
   })
 })

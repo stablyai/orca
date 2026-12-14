@@ -1,10 +1,29 @@
+import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
 import { link, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestStore, seedStore } from '@/store/testing/app-store-test-fixture'
+import {
+  drawTabsFromMain,
+  type TabsDrawnFromMain
+} from '../../tabs/tabs-drawn-from-main.test-fixture'
 import { makeWorktree } from '../../worktrees/worktree.test-fixture'
 import type { OpenFileOptions } from '../types/editor-files-slice'
+
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeRpcClientWithLayoutApply({
+    ...(await importOriginal<typeof RuntimeRpcCallModule>()),
+    callRuntimeRpc: vi.fn().mockResolvedValue({ ok: true })
+  })
+)
+vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeLayoutClientWithTestFrames(await importOriginal())
+)
 
 const worktreeId = 'local-files'
 const composedName = 'Caf\u00e9.md'
@@ -12,6 +31,7 @@ const decomposedName = 'Cafe\u0301.md'
 
 let root: string
 let store: ReturnType<typeof createTestStore>
+let drawn: TabsDrawnFromMain | null = null
 
 async function statFile({
   filePath
@@ -43,9 +63,12 @@ beforeEach(async () => {
   vi.stubGlobal('window', {
     api: { fs: { stat: stats } }
   })
+  drawn = await drawTabsFromMain(store)
 })
 
 afterEach(async () => {
+  drawn?.close()
+  drawn = null
   vi.unstubAllGlobals()
   await rm(root, { recursive: true, force: true })
 })
@@ -169,14 +192,17 @@ describe('opening Unicode-equivalent local Mac filenames', () => {
   it('reuses the editor view beside an active terminal group', async () => {
     const { decomposed, composed } = await writeAliasPair(composedName)
     const id = await open(decomposed)
+    await drawn!.settle()
     const editor = store.getState().getActiveTab(worktreeId)!
     const terminal = store.getState().createUnifiedTabInSplit(worktreeId, 'terminal', {
       sourceGroupId: editor.groupId,
       splitDirection: 'right'
     })
+    await drawn!.settle()
     expect(store.getState().getActiveTab(worktreeId)?.id).toBe(terminal?.id)
 
     expect(await open(composed, { preview: true })).toBe(id)
+    await drawn!.settle()
     expect(store.getState().getActiveTab(worktreeId)?.id).toBe(editor.id)
     expect(store.getState().unifiedTabsByWorktree[worktreeId].map((tab) => tab.id)).toEqual([
       editor.id,
@@ -201,14 +227,17 @@ describe('opening Unicode-equivalent local Mac filenames', () => {
   it('keeps a permanent open after a new selection supersedes its pending preview', async () => {
     const { decomposed, composed } = await writeAliasPair(composedName)
     await open(decomposed, { preview: true })
+    await drawn!.settle()
     const release = delayNextIdentity()
     const preview = open(composed, { preview: true })
     const permanent = open(composed, { preview: false })
     const latest = await open(join(root, 'later.md'), { preview: true })
+    await drawn!.settle()
 
     release()
     expect(await preview).toBeUndefined()
     const kept = await permanent
+    await drawn!.settle()
     expect(kept).toBe(composed)
     const keptView = store
       .getState()

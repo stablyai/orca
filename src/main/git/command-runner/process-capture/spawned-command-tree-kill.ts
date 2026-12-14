@@ -242,7 +242,11 @@ function runTaskkill(
         liveRootPid !== null
           ? { pid: liveRootPid, creationTimeMs: readBoundCreationTime(root) }
           : null
+      const rootExited =
+        root !== undefined &&
+        (childHasExited(root) || (root instanceof WorkerThreadChildProcess && root.closed))
       if (
+        !rootExited &&
         (!killer.pid || rootTarget !== null) &&
         (rootTarget === null || canSignalNumericPid(rootTarget, 'git-command-tree-kill'))
       ) {

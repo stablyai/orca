@@ -34,8 +34,11 @@ export type ManagedRuntime = {
   label: string
   root(dataDirectory: string): string
   pin(): ManagedRuntimePin | null
+  pinWithFreshness?(): { value: ManagedRuntimePin | null; fresh: boolean }
   /** Runtimes that follow a published latest release look it up here; pin() answers from it. */
   refreshPin?(signal?: AbortSignal): Promise<void>
+  /** Marks any cached pin stale so the next refreshPin looks up again, keeping the last pin until it answers. */
+  invalidatePin?(): void
   /** An installed copy older than pin() is brought up to it without a click, as this build ships it. */
   updatesToPin?: true
   /** Validate startup without user credentials before publishing/reusing this pinned copy. */

@@ -16,7 +16,8 @@ import {
   AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY,
-  AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY
+  AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY
 } from '../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { parseAgentSessionOperationTimestamp } from '../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
@@ -24,10 +25,10 @@ import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/ru
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
 import {
+  getOptionalPromptFlag,
   getOptionalStringFlag,
   getRequiredStringFlag,
-  getRequiredStringFlagAllowingEmpty,
-  rejectValuelessFlag
+  getRequiredStringFlagAllowingEmpty
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
@@ -86,8 +87,7 @@ export function readCliAgentLaunch(
   if ('refusal' in checked) {
     throw new RuntimeClientError(checked.refusal.code, checked.refusal.message)
   }
-  const prompt = flags.get('prompt')
-  rejectValuelessFlag(prompt, 'prompt')
+  const prompt = getOptionalPromptFlag(flags)
   const operationId = flags.has('retry-launch')
     ? getRequiredStringFlagAllowingEmpty(flags, 'retry-launch')
     : undefined
@@ -98,9 +98,7 @@ export function readCliAgentLaunch(
     agent,
     ...(surface ? { surface } : {}),
     ...(operationId ? { operationId } : {}),
-    ...(typeof prompt === 'string' && prompt.trim()
-      ? { prompt: { text: prompt, delivery: 'submit' as const } }
-      : {}),
+    ...(prompt !== undefined ? { prompt: { text: prompt, delivery: 'submit' as const } } : {}),
     ...(checked.preferences ? { sessionOptions: { ...checked.preferences } } : {})
   }
 }
@@ -152,6 +150,16 @@ export async function callAgentLaunch(
     throw new RuntimeClientError(
       'incompatible_runtime',
       'This Orca host cannot start Pi on a chosen model. Update Orca on the execution host, or omit --model.'
+    )
+  }
+  if (
+    launch.agent === 'dsh' &&
+    launch.sessionOptions &&
+    !capabilities.includes(AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY)
+  ) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'This Orca host cannot start DeepSeek Harness on a chosen model. Update Orca on the execution host, or omit --model.'
     )
   }
   if (!capabilities.includes(AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY)) {

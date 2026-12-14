@@ -1,16 +1,30 @@
 ---
 title: Rich markdown editor
+description: Edit Markdown in Orca with a rich WYSIWYG editor, slash menu, GitHub callouts, tables, wiki links, review annotations, and artifact sharing.
 ---
 
-Markdown files open in a rich editor by default — slash menu, toolbar, inline previews for images and code, internal link autocomplete. Toggle to raw Monaco whenever you want with `Cmd-Shift-M`.
+import { ImagePlaceholder } from '@/components/docs/prose'
 
-For files larger than 300 KB, Orca opens the raw editor first to keep typing responsive. Choose **Open anyway** in the fallback banner when you want the rich editor for that file; the choice lasts until you close its tab. Files that use Markdown constructs the rich editor cannot safely preserve still stay in the raw editor.
+Markdown files open in a rich editor by default — slash menu, toolbar, inline previews for images and code, internal link autocomplete. Choose your default Markdown view in Settings, or right-click the view switcher to set it. Toggle to raw Monaco whenever you want with `Cmd-Shift-M`.
+
+Orca registers Markdown files as an available **Open With** app on macOS, Windows, and Linux without taking over your existing default editor. Choose Orca from your operating system's file association menu when you want to open a file in the rich editor.
+
+<ImagePlaceholder
+  src="/docs/videos/orca-markdown-editor.mp4"
+  caption="Rich markdown editor — slash menu, inline previews, internal-link autocomplete"
+/>
+
+For files larger than 600 KB, Orca opens the raw editor first to keep typing responsive. Choose **Open anyway** in the fallback banner when you want the rich editor for that file; the choice lasts until you close its tab. Files that use Markdown constructs the rich editor cannot safely preserve still stay in the raw editor.
 
 ## Slash menu
 
 Type `/` on an empty line to open the slash menu: headings, lists, code blocks, callouts, images, mermaid diagrams, and toggle blocks.
 
 Use `/toggle-text` for collapsible notes, or `/toggle-h1` … `/toggle-h5` when the toggle summary should read like a heading level. You can edit nested toggles in place. Orca saves toggles as portable `<details>` / `<summary>` markdown so the file still previews outside Orca.
+
+## Callouts
+
+GitHub-style alerts render as titled, colored boxes. A blockquote whose first line is `> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, or `> [!CAUTION]` shows the matching icon and title instead of a plain quote with the marker left in as text. This applies everywhere Orca renders Markdown read-only, including previews.
 
 ## Internal links
 
@@ -51,4 +65,4 @@ For long documents, click the **Table of Contents** button (tree icon) in the ed
 
 ## Share as artifact
 
-From the editor header, **Share as artifact** publishes the open Markdown file as a public view link through your signed-in Orca account. Requires **Settings → Artifacts → Allow publishing public artifact links** (on by default for new profiles). Republish updates the same link when Orca still has the mapping; manage or delete links from the sidebar **Artifacts** page. Agents and scripts can use `orca artifacts share|update|list|delete` — see [CLI reference → Artifacts](/docs/cli/reference#artifacts).
+From the editor header, **Share as artifact** publishes the open Markdown file as a public view link through your signed-in Orca account. Files up to **10 MiB** are supported. Requires **Settings → Artifacts → Allow publishing public artifact links** (on by default for new profiles). Republish updates the same link when Orca still has the mapping; manage or delete links from the sidebar **Artifacts** page. Agents and scripts can use `orca artifacts share|update|list|delete` — see [CLI reference → Artifacts](/docs/cli/reference#artifacts).

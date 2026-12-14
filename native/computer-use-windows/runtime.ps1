@@ -190,6 +190,15 @@ public static class OrcaDesktopWin32 {
     private static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
 
     [DllImport("user32.dll")]
+    private static extern IntPtr GetDC(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern int ReleaseDC(IntPtr hwnd, IntPtr hdc);
+
+    [DllImport("gdi32.dll", SetLastError = true)]
+    private static extern bool BitBlt(IntPtr destHdc, int destX, int destY, int width, int height, IntPtr srcHdc, int srcX, int srcY, uint rop);
+
+    [DllImport("user32.dll")]
     private static extern bool GetClientRect(IntPtr hwnd, out RECT rect);
 
     [DllImport("user32.dll")]
@@ -408,6 +417,34 @@ public static class OrcaDesktopWin32 {
         // Why: PrintWindow waits on the target's WM_PRINT with no timeout; a stuck render must not stall the serve loop.
         thread.Join(timeoutMilliseconds);
         return capture.Take();
+    }
+
+    // Fallback screen-region capture via GDI BitBlt when PrintWindow renders blank; avoids the managed desktop-capture call that trips Defender AMSI in PowerShell.
+    public static System.Drawing.Bitmap CaptureScreenRegion(int x, int y, int width, int height) {
+        const uint srcCopy = 0x00CC0020;
+        if (width <= 0 || height <= 0) { return null; }
+        var screenDc = GetDC(IntPtr.Zero);
+        if (screenDc == IntPtr.Zero) { return null; }
+        System.Drawing.Bitmap bitmap = null;
+        try {
+            bitmap = new System.Drawing.Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+            using (var graphics = System.Drawing.Graphics.FromImage(bitmap)) {
+                var destDc = graphics.GetHdc();
+                try {
+                    if (!BitBlt(destDc, 0, 0, width, height, screenDc, x, y, srcCopy)) {
+                        return null;
+                    }
+                } finally {
+                    graphics.ReleaseHdc(destDc);
+                }
+            }
+            var result = bitmap;
+            bitmap = null;
+            return result;
+        } finally {
+            if (bitmap != null) { bitmap.Dispose(); }
+            ReleaseDC(IntPtr.Zero, screenDc);
+        }
     }
 
     private static System.Drawing.Bitmap RenderWindow(IntPtr hwnd, int width, int height) {
@@ -1236,6 +1273,37 @@ function Get-OrcaExpandCollapseActions($Element) {
     @()
 }
 
+# A check box or switch as on, off or mixed; empty when the element has no toggle state.
+function Get-OrcaToggleState($Element) {
+    try {
+        $state = $Element.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState
+    } catch {
+        return ""
+    }
+    switch ($state) {
+        ([Windows.Automation.ToggleState]::On) { return "on" }
+        ([Windows.Automation.ToggleState]::Off) { return "off" }
+        ([Windows.Automation.ToggleState]::Indeterminate) { return "mixed" }
+    }
+    ""
+}
+
+# Why: Invoke and Toggle return without error whether or not the control changed, so its state reading back
+# changed is what verifies the press; the app can apply it a moment after the call returns.
+function Add-OrcaToggleVerification($Action, $Element, [string]$Before) {
+    if ([string]::IsNullOrEmpty($Before)) { return }
+    $deadline = [DateTime]::UtcNow.AddMilliseconds(300)
+    while ($true) {
+        $after = Get-OrcaToggleState $Element
+        if (-not [string]::IsNullOrEmpty($after) -and $after -ne $Before) {
+            $Action | Add-Member -NotePropertyName verification -NotePropertyValue ([pscustomobject]@{ state = "verified"; property = "value" })
+            return
+        }
+        if ([DateTime]::UtcNow -ge $deadline) { return }
+        Start-Sleep -Milliseconds 25
+    }
+}
+
 function Get-OrcaActions($Element, $Patterns = $null) {
     if ($null -eq $Patterns) { $Patterns = @($Element.GetSupportedPatterns()) }
     $actions = New-Object System.Collections.Generic.List[string]
@@ -1362,6 +1430,7 @@ function New-OrcaElementRecord($Element, [int]$Index, $WindowFrame) {
         localizedControlType = Get-OrcaProperty $Element "LocalizedControlType"
         className = $className
         value = $value
+        toggleState = if ($patterns -contains [Windows.Automation.TogglePattern]::Pattern) { Get-OrcaToggleState $Element } else { "" }
         isSelected = Test-OrcaElementSelected $Element
         isDisabled = Test-OrcaElementDisabled $Element
         nativeWindowHandle = $nativeWindowHandle
@@ -1440,6 +1509,10 @@ function Render-OrcaTree($RootElement, $WindowFrame, [bool]$CompactBrowserTabs =
         $traits = if ($record.isDisabled) { " (disabled)" } else { "" }
         $line = "$($record.index) $role$traits $(Format-OrcaSnapshotText $title)".TrimEnd()
         $line += Format-OrcaValueSegment $roleKey $title $record.value
+        # Why: a check box or switch publishes its state only through TogglePattern; without it the line read the same on and off (#67862).
+        if (-not [string]::IsNullOrEmpty($record.toggleState) -and [string]::IsNullOrWhiteSpace($record.value)) {
+            $line += ", Value: $($record.toggleState)"
+        }
         if (-not [string]::IsNullOrWhiteSpace($genericSummary) -and $genericSummary -ne $title) {
             $line += ", Text: " + (Format-OrcaSnapshotText $genericSummary)
         } elseif ($roleKey -in @("row", "data item", "list item")) {
@@ -1646,22 +1719,19 @@ function Get-OrcaBoundedScreenshotPayload([System.Drawing.Bitmap]$Bitmap, $Reque
 function Get-OrcaScreenshot($ScreenshotRequest, $WindowFrame, [IntPtr]$WindowHandle) {
     if ($null -eq $ScreenshotRequest -or $null -eq $WindowFrame) { return $null }
     $bitmap = $null
-    $graphics = $null
     try {
         $width = [int][Math]::Max(1, [Math]::Round($WindowFrame.width))
         $height = [int][Math]::Max(1, [Math]::Round($WindowFrame.height))
         $bitmap = [OrcaDesktopWin32]::CaptureWindow($WindowHandle, $width, $height, $WindowResponseTimeoutMilliseconds)
         if ($null -eq $bitmap) {
             # Screen copy shows whatever is on top, so it is only the fallback for windows that render blank.
-            $bitmap = New-Object System.Drawing.Bitmap $width, $height
-            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-            $graphics.CopyFromScreen([int][Math]::Round($WindowFrame.x), [int][Math]::Round($WindowFrame.y), 0, 0, $bitmap.Size)
+            $bitmap = [OrcaDesktopWin32]::CaptureScreenRegion([int][Math]::Round($WindowFrame.x), [int][Math]::Round($WindowFrame.y), $width, $height)
         }
+        if ($null -eq $bitmap) { return $null }
         Get-OrcaBoundedScreenshotPayload $bitmap $ScreenshotRequest
     } catch {
         $null
     } finally {
-        if ($null -ne $graphics) { $graphics.Dispose() }
         if ($null -ne $bitmap) { $bitmap.Dispose() }
     }
 }
@@ -2434,39 +2504,108 @@ function Send-OrcaKey([IntPtr]$WindowHandle, [string]$Key) {
     [System.Windows.Forms.SendKeys]::SendWait((ConvertTo-OrcaSendKeysKey $Key))
 }
 
+$script:OrcaAsciiWhitespace = " `t`r`n".ToCharArray()
+
+# Why: Ordinal maps prevent PowerShell's culture-sensitive switch/-in from ignoring format controls like U+200B.
+$script:OrcaModifierVirtualKeys = [System.Collections.Hashtable]::new([System.StringComparer]::Ordinal)
+foreach ($name in @("ctrl", "control", "cmdorctrl", "commandorcontrol")) { $script:OrcaModifierVirtualKeys[$name] = 0x11 }
+$script:OrcaModifierVirtualKeys["shift"] = 0x10
+foreach ($name in @("alt", "option")) { $script:OrcaModifierVirtualKeys[$name] = 0x12 }
+foreach ($name in @("meta", "super", "win", "cmd", "command")) { $script:OrcaModifierVirtualKeys[$name] = 0x5B }
+
+$script:OrcaSendKeysModifierPrefixes = [System.Collections.Hashtable]::new([System.StringComparer]::Ordinal)
+foreach ($name in @("ctrl", "control", "cmdorctrl", "commandorcontrol")) { $script:OrcaSendKeysModifierPrefixes[$name] = "^" }
+$script:OrcaSendKeysModifierPrefixes["shift"] = "+"
+foreach ($name in @("alt", "option")) { $script:OrcaSendKeysModifierPrefixes[$name] = "%" }
+
+$script:OrcaUnsupportedSendKeysModifiers = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+foreach ($name in @("meta", "super", "win", "cmd", "command")) { [void]$script:OrcaUnsupportedSendKeysModifiers.Add($name) }
+
+$script:OrcaSendKeysNamedKeys = [System.Collections.Hashtable]::new([System.StringComparer]::Ordinal)
+$script:OrcaSendKeysNamedKeys["return"] = "{ENTER}"
+$script:OrcaSendKeysNamedKeys["enter"] = "{ENTER}"
+$script:OrcaSendKeysNamedKeys["tab"] = "{TAB}"
+$script:OrcaSendKeysNamedKeys["escape"] = "{ESC}"
+$script:OrcaSendKeysNamedKeys["esc"] = "{ESC}"
+$script:OrcaSendKeysNamedKeys["backspace"] = "{BACKSPACE}"
+$script:OrcaSendKeysNamedKeys["delete"] = "{DELETE}"
+$script:OrcaSendKeysNamedKeys["space"] = " "
+$script:OrcaSendKeysNamedKeys["left"] = "{LEFT}"
+$script:OrcaSendKeysNamedKeys["up"] = "{UP}"
+$script:OrcaSendKeysNamedKeys["right"] = "{RIGHT}"
+$script:OrcaSendKeysNamedKeys["down"] = "{DOWN}"
+$script:OrcaSendKeysNamedKeys["home"] = "{HOME}"
+$script:OrcaSendKeysNamedKeys["end"] = "{END}"
+$script:OrcaSendKeysNamedKeys["pageup"] = "{PGUP}"
+$script:OrcaSendKeysNamedKeys["page_up"] = "{PGUP}"
+$script:OrcaSendKeysNamedKeys["pagedown"] = "{PGDN}"
+$script:OrcaSendKeysNamedKeys["page_down"] = "{PGDN}"
+$script:OrcaSendKeysNamedKeys["insert"] = "{INSERT}"
+
 function Get-OrcaModifierVirtualKey([string]$Modifier) {
-    switch ($Modifier.ToLowerInvariant()) {
-        { $_ -in @("ctrl", "control", "cmdorctrl", "commandorcontrol") } { return 0x11 }
-        { $_ -in @("shift") } { return 0x10 }
-        { $_ -in @("alt", "option") } { return 0x12 }
-        { $_ -in @("meta", "super", "win", "cmd", "command") } { return 0x5B }
-        default { throw "Unsupported modifier: $Modifier" }
+    $normalized = $Modifier.ToLowerInvariant()
+    if ($script:OrcaModifierVirtualKeys.ContainsKey($normalized)) {
+        return $script:OrcaModifierVirtualKeys[$normalized]
     }
+    throw "Unsupported modifier: $Modifier"
 }
 
 function Get-OrcaClickModifierVirtualKeys([string]$Modifiers) {
-    if ([string]::IsNullOrWhiteSpace($Modifiers)) { return @() }
-    $parts = @($Modifiers.Split("+") | ForEach-Object { $_.Trim() })
-    $emptyParts = @($parts | Where-Object { [string]::IsNullOrWhiteSpace($_) })
+    if ([string]::IsNullOrEmpty($Modifiers.Trim($script:OrcaAsciiWhitespace))) { return @() }
+    $parts = @($Modifiers.Split("+") | ForEach-Object { $_.Trim($script:OrcaAsciiWhitespace) })
+    $emptyParts = @($parts | Where-Object { [string]::IsNullOrEmpty($_) })
     if ($parts.Count -eq 0 -or $emptyParts.Count -gt 0) {
         throw "Click modifiers require modifier keys only"
     }
     @($parts | ForEach-Object { Get-OrcaModifierVirtualKey $_ })
 }
 
+function Split-OrcaKeySpec([string]$KeySpec) {
+    $trimmed = $KeySpec.Trim($script:OrcaAsciiWhitespace)
+    if ([string]::IsNullOrEmpty($trimmed)) { throw "Unsupported key: $KeySpec" }
+    if ([string]::Equals($trimmed, "+", [System.StringComparison]::Ordinal)) { return ,@("+") }
+    $rawParts = @($trimmed.Split("+") | ForEach-Object { $_.Trim($script:OrcaAsciiWhitespace) })
+    if ($rawParts.Count -ge 3 -and [string]::IsNullOrEmpty($rawParts[$rawParts.Count - 1]) -and [string]::IsNullOrEmpty($rawParts[$rawParts.Count - 2])) {
+        $parts = @($rawParts[0..($rawParts.Count - 3)]) + @("+")
+    } else {
+        $parts = $rawParts
+    }
+    if (@($parts | Where-Object { [string]::IsNullOrEmpty($_) }).Count -gt 0) {
+        throw "Unsupported key: $KeySpec"
+    }
+    return ,$parts
+}
+
+function Get-OrcaSendKeysModifierPrefix([string]$Token) {
+    $normalized = $Token.ToLowerInvariant()
+    if ($script:OrcaSendKeysModifierPrefixes.ContainsKey($normalized)) {
+        return $script:OrcaSendKeysModifierPrefixes[$normalized]
+    }
+    if ($script:OrcaUnsupportedSendKeysModifiers.Contains($normalized)) {
+        throw "Unsupported modifier: $Token"
+    }
+    return $null
+}
+
 function ConvertTo-OrcaSendKeysHotkey([string]$KeySpec) {
-    $parts = @($KeySpec.Split("+") | ForEach-Object { $_.Trim() } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
-    if ($parts.Count -eq 0) { throw "Unsupported key: $KeySpec" }
-    $key = $parts[$parts.Count - 1]
-    $prefix = ""
-    if ($parts.Count -gt 1) {
-        # SendKeys adds Shift for an uppercase letter, turning Ctrl+A into Ctrl+Shift+A.
-        if ($key.Length -eq 1) { $key = $key.ToLowerInvariant() }
-        foreach ($modifier in $parts[0..($parts.Count - 2)]) {
-            $prefix += ConvertTo-OrcaSendKeysModifier $modifier
+    $parts = Split-OrcaKeySpec $KeySpec
+    $key = $null
+    $prefixes = [System.Collections.Generic.List[string]]::new()
+    foreach ($part in $parts) {
+        $modifierPrefix = Get-OrcaSendKeysModifierPrefix $part
+        if ($null -ne $modifierPrefix) {
+            if (-not $prefixes.Contains($modifierPrefix)) {
+                [void]$prefixes.Add($modifierPrefix)
+            }
+        } else {
+            if ($null -ne $key) { throw "Unsupported key: $KeySpec" }
+            $key = $part
         }
     }
-    $prefix + (ConvertTo-OrcaSendKeysKey $key)
+    if ($null -eq $key) { throw "Unsupported key: $KeySpec" }
+    # SendKeys adds Shift for an uppercase letter, turning Ctrl+A into Ctrl+Shift+A.
+    if ($prefixes.Count -gt 0 -and $key.Length -eq 1) { $key = $key.ToLowerInvariant() }
+    ($prefixes -join "") + (ConvertTo-OrcaSendKeysKey $key)
 }
 
 function Send-OrcaHotkey([IntPtr]$WindowHandle, [string]$KeySpec) {
@@ -2491,36 +2630,14 @@ function ConvertTo-OrcaSendKeysText([string]$Text) {
 }
 
 function ConvertTo-OrcaSendKeysKey([string]$Key) {
-    switch ($Key.ToLowerInvariant()) {
-        { $_ -in @("return", "enter") } { return "{ENTER}" }
-        "tab" { return "{TAB}" }
-        { $_ -in @("escape", "esc") } { return "{ESC}" }
-        "backspace" { return "{BACKSPACE}" }
-        "delete" { return "{DELETE}" }
-        "space" { return " " }
-        "left" { return "{LEFT}" }
-        "up" { return "{UP}" }
-        "right" { return "{RIGHT}" }
-        "down" { return "{DOWN}" }
-        "home" { return "{HOME}" }
-        "end" { return "{END}" }
-        { $_ -in @("pageup", "page_up") } { return "{PGUP}" }
-        { $_ -in @("pagedown", "page_down") } { return "{PGDN}" }
-        "insert" { return "{INSERT}" }
-        default {
-            if ($Key.Length -eq 1) { return (ConvertTo-OrcaSendKeysText $Key) }
-            throw "Unsupported key: $Key"
-        }
+    $trimmed = $Key.Trim($script:OrcaAsciiWhitespace)
+    if ([string]::IsNullOrEmpty($trimmed)) { throw "Unsupported key: $Key" }
+    $normalized = $trimmed.ToLowerInvariant()
+    if ($script:OrcaSendKeysNamedKeys.ContainsKey($normalized)) {
+        return $script:OrcaSendKeysNamedKeys[$normalized]
     }
-}
-
-function ConvertTo-OrcaSendKeysModifier([string]$Modifier) {
-    switch ($Modifier.ToLowerInvariant()) {
-        { $_ -in @("ctrl", "control", "cmdorctrl", "commandorcontrol") } { return "^" }
-        "shift" { return "+" }
-        { $_ -in @("alt", "option") } { return "%" }
-        default { throw "Unsupported modifier: $Modifier" }
-    }
+    if ($trimmed.Length -eq 1) { return (ConvertTo-OrcaSendKeysText $trimmed) }
+    throw "Unsupported key: $Key"
 }
 
 function Send-OrcaPasteText([IntPtr]$WindowHandle, [string]$Text) {
@@ -2577,6 +2694,7 @@ function Invoke-OrcaOperation($Operation) {
     # Why: a stale or frameless target must fail before any refusal or raise; a minimized window has no frames until restored.
     $validatePointsBeforeRaise = -not [OrcaDesktopWin32]::IsIconic($handle)
     $action = $null
+    $toggleBefore = ""
 
     switch ($Operation.tool) {
         "click" {
@@ -2596,6 +2714,7 @@ function Invoke-OrcaOperation($Operation) {
                 else { $null }
             $alternative = if ($null -eq $Operation.element) { "Click an element by --element-index instead when it lists Invoke, Select or Toggle." } else { "" }
             if ($null -eq $pointerNeed) {
+                $toggleBefore = Get-OrcaToggleState $element
                 if (Invoke-OrcaPrimaryAction $element $Operation.element.index $process) {
                     $action = [pscustomobject]@{ path = "accessibility"; actionName = "primaryAction"; fallbackReason = $null }
                     break
@@ -2619,6 +2738,10 @@ function Invoke-OrcaOperation($Operation) {
         }
         "perform_secondary_action" {
             if ($null -eq $element) { throw "unknown element_index" }
+            # Why: only these two change a toggle, so other actions skip the readback wait.
+            if ((([string]$Operation.action) -replace "\s+", "").ToLowerInvariant() -in @("toggle", "invoke")) {
+                $toggleBefore = Get-OrcaToggleState $element
+            }
             if (-not (Invoke-OrcaNamedAction $element $Operation.action)) {
                 throw "$($Operation.action) is not a valid secondary action"
             }
@@ -2724,6 +2847,8 @@ function Invoke-OrcaOperation($Operation) {
     }
     # Why: an app can activate itself and hand the foreground back during the observe, so sample before it too.
     $patternTookForeground = $action.path -eq "accessibility" -and (Test-OrcaTargetTookForeground $foregroundBefore $process)
+    # After the foreground sample, which must not wait on the readback.
+    if ($action.path -eq "accessibility") { Add-OrcaToggleVerification $action $element $toggleBefore }
 
     try {
         try {

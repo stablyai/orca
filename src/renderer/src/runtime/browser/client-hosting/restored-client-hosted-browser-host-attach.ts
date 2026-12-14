@@ -1,4 +1,5 @@
 import type { RemoteBrowserPageHandle } from '../../../store/slices/browser/browser-slice-contract'
+import { isClientHostedBrowserPageHandle } from '../../../store/slices/browser/hosts/browser-host-state'
 import type { BrowserClientHostPlacementPreference } from '../../../../../shared/browser/client-hosting/browser-client-host-placement'
 
 type RestoredBrowserHandleSource = {
@@ -95,11 +96,7 @@ function hasLiveClientHostedPage(
   environmentId: string
 ): boolean {
   return Object.values(state.remoteBrowserPageHandlesByPageId ?? {}).some(
-    (handle) =>
-      handle.environmentId === environmentId &&
-      (handle.placement?.kind === 'client' ||
-        handle.stagedClientHosted === true ||
-        handle.restoredClientHosted === true)
+    (handle) => handle.environmentId === environmentId && isClientHostedBrowserPageHandle(handle)
   )
 }
 

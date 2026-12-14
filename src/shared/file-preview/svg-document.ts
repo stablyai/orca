@@ -1,3 +1,6 @@
+import { readStartTagAttributes } from '../text/html-start-tag-attributes'
+import { htmlStartTagEnd } from '../text/html-start-tag-end'
+
 export type SvgIntrinsicSize = { width: number; height: number }
 
 // CSS absolute units in px; percentages and font-relative units have no size outside a page.
@@ -16,19 +19,56 @@ export function isSvgFilePath(filePath: string): boolean {
   return /\.svg$/i.test(filePath)
 }
 
-function readAttribute(tag: string, name: string): string | null {
-  const match = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i').exec(tag)
-  return match ? (match[1] ?? match[2] ?? null) : null
+/** Where a `<!...>` declaration's markup ends: after its `>` or the `[` opening a DOCTYPE's internal subset. */
+function declarationEnd(markup: string, from: number): number {
+  for (let index = from; index < markup.length; index += 1) {
+    const char = markup[index]
+    if (char === '"' || char === "'") {
+      index = markup.indexOf(char, index + 1)
+      if (index === -1) {
+        return -1
+      }
+    } else if (char === '>' || char === '[') {
+      return index + 1
+    }
+  }
+  return -1
 }
 
-function readLength(value: string | null): number | null {
+/** The root element's attributes when it is an SVG element, past comments, instructions and the DOCTYPE. */
+function readSvgRootAttributes(markup: string): Map<string, string> | null {
+  // Every skip only moves forward, so hostile or huge markup stays one linear pass.
+  for (let index = markup.indexOf('<'); index !== -1; index = markup.indexOf('<', index)) {
+    if (markup.startsWith('<!--', index)) {
+      index = markup.indexOf('-->', index + 4)
+    } else if (markup.startsWith('<?', index)) {
+      index = markup.indexOf('?>', index + 2)
+    } else if (markup[index + 1] === '!') {
+      index = declarationEnd(markup, index + 2)
+    } else {
+      const svgName = /(?:[^\s/>:]+:)?svg(?=[\s/>])/iy
+      svgName.lastIndex = index + 1
+      if (!svgName.test(markup)) {
+        return null
+      }
+      const end = htmlStartTagEnd(markup, svgName.lastIndex)
+      return end === -1 ? null : readStartTagAttributes(markup.slice(svgName.lastIndex, end))
+    }
+    if (index === -1) {
+      return null
+    }
+  }
+  return null
+}
+
+function readLength(value: string | undefined): number | null {
   const match = value?.trim().match(/^([+]?\d*\.?\d+(?:e[+-]?\d+)?)\s*([a-z]*)$/i)
   const unit = match ? ABSOLUTE_UNIT_PX[match[2].toLowerCase()] : undefined
   const length = match && unit !== undefined ? Number(match[1]) * unit : Number.NaN
   return length > 0 ? length : null
 }
 
-function readViewBox(value: string | null): SvgIntrinsicSize | null {
+function readViewBox(value: string | undefined): SvgIntrinsicSize | null {
   const [, , width, height] = (value ?? '')
     .trim()
     .split(/[\s,]+/)
@@ -41,16 +81,16 @@ function readViewBox(value: string | null): SvgIntrinsicSize | null {
  * `viewBox` ratio, else the `viewBox` itself. Browsers report 300×150-style defaults instead.
  */
 export function readSvgIntrinsicSize(markup: string): SvgIntrinsicSize | null {
-  const tag = /<svg\b[^>]*>/i.exec(markup)?.[0]
-  if (!tag) {
+  const attributes = readSvgRootAttributes(markup)
+  if (!attributes) {
     return null
   }
-  const width = readLength(readAttribute(tag, 'width'))
-  const height = readLength(readAttribute(tag, 'height'))
+  const width = readLength(attributes.get('width'))
+  const height = readLength(attributes.get('height'))
   if (width !== null && height !== null) {
     return { width, height }
   }
-  const viewBox = readViewBox(readAttribute(tag, 'viewBox'))
+  const viewBox = readViewBox(attributes.get('viewbox'))
   if (!viewBox) {
     return null
   }

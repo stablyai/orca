@@ -78,6 +78,7 @@ function Pane(): React.JSX.Element {
               item,
               events,
               eventsRead: true,
+              refreshed: true,
               hasEarlier: false,
               failed: false,
               deleted: false,

@@ -30,6 +30,7 @@ export function openMatchResult(params: {
     },
     options: { suppressActiveRuntimeFallback: boolean; requireSelectionForResult: boolean }
   ) => string | Promise<string | undefined>
+  setMarkdownViewMode: (fileId: string, mode: 'source') => void
   setPendingEditorReveal: (
     reveal: {
       filePath: string
@@ -37,6 +38,7 @@ export function openMatchResult(params: {
       line: number
       column: number
       matchLength: number
+      lfPosition: true
     } | null
   ) => void
   revealRafRef: React.RefObject<number | null>
@@ -47,6 +49,7 @@ export function openMatchResult(params: {
     fileResult,
     match,
     openFile,
+    setMarkdownViewMode,
     setPendingEditorReveal,
     revealRafRef,
     revealInnerRafRef
@@ -56,13 +59,14 @@ export function openMatchResult(params: {
     return
   }
 
+  const language = detectLanguage(fileResult.relativePath)
   const opened = openFile(
     {
       filePath: fileResult.filePath,
       relativePath: fileResult.relativePath,
       worktreeId: resultOwner.worktreeId,
       runtimeEnvironmentId: resultOwner.runtimeEnvironmentId,
-      language: detectLanguage(fileResult.relativePath),
+      language,
       mode: 'edit'
     },
     {
@@ -70,12 +74,15 @@ export function openMatchResult(params: {
       requireSelectionForResult: true
     }
   )
-
   cancelRevealFrame(revealRafRef)
   cancelRevealFrame(revealInnerRafRef)
   setPendingEditorReveal(null)
 
   const reveal = (fileId: string) => {
+    if (language === 'markdown') {
+      // Why: rich Markdown has no line-based reveal consumer; the match line must mount Monaco.
+      setMarkdownViewMode(fileId, 'source')
+    }
     // Wait two frames for tab and Monaco focus and layout, matching terminal-link navigation.
     revealRafRef.current = requestAnimationFrame(() => {
       revealInnerRafRef.current = requestAnimationFrame(() => {
@@ -84,7 +91,8 @@ export function openMatchResult(params: {
           fileId,
           line: match.line,
           column: match.column,
-          matchLength: match.matchLength
+          matchLength: match.matchLength,
+          lfPosition: true
         })
         cancelRevealFrame(revealRafRef)
         cancelRevealFrame(revealInnerRafRef)

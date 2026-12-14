@@ -5,6 +5,8 @@ import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-se
 import type { PendingNativeChatImage } from '../attachments/mobile-native-chat-image-attachment'
 import type { PendingNativeChatFile } from '../attachments/mobile-native-chat-file-attachment'
 import { saveMobileNativeChatDraft } from './mobile-native-chat-draft-persistence'
+import { MobileNativeChatDraftDestination } from './mobile-native-chat-draft-destination'
+export { MobileNativeChatDraftDestination }
 import type {
   MobileDictationAnchor,
   MobileDictationPreview
@@ -19,29 +21,6 @@ export type MobileNativeChatDraftInputs = {
 const empty: MobileNativeChatDraftInputs = { images: [], files: [], skills: [] }
 const drafts = new Map<string, MobileNativeChatDraftInputs>()
 const listeners = new Map<string, Set<() => void>>()
-// Operations capture this object: hand-back redirects it; Cancel removes its right to publish.
-export class MobileNativeChatDraftDestination {
-  private redirectedTo: MobileNativeChatDraftDestination | null = null
-  private open = true
-
-  constructor(private readonly initialScope: string) {}
-
-  get scope(): string {
-    return this.redirectedTo?.scope ?? this.initialScope
-  }
-
-  get active(): boolean {
-    return this.open && (this.redirectedTo?.active ?? true)
-  }
-
-  redirect(to: MobileNativeChatDraftDestination): void {
-    this.redirectedTo = to
-  }
-
-  close(): void {
-    this.open = false
-  }
-}
 const destinations = new Map<string, MobileNativeChatDraftDestination>()
 export function mobileNativeChatDraftDestination(scope: string): MobileNativeChatDraftDestination {
   let destination = destinations.get(scope)

@@ -110,11 +110,11 @@ export function unwrapShell(command: string): string {
   return wrapped ? shlexWord(wrapped[1]) : trimmed
 }
 
-/** Codex on Windows runs a command as `<powershell> [-NoProfile] -Command <script>`, shlex-joined.
- *  Only the system's Windows PowerShell or an installed PowerShell 7 may be the prefix, or it could
- *  itself run something. */
+/** Codex on Windows runs a non-login command as `<powershell> -NoProfile -Command <script>`,
+ *  shlex-joined. Only the system's Windows PowerShell or an installed PowerShell 7 may be the
+ *  prefix, and `-NoProfile` is required so startup profiles never run outside the approved read. */
 const POWERSHELL_WRAPPER = new RegExp(
-  String.raw`^${SHLEX_WORD}[ \t]+(?:-NoProfile[ \t]+)?-Command[ \t]+${SHLEX_WORD}$`
+  String.raw`^${SHLEX_WORD}[ \t]+-NoProfile[ \t]+-Command[ \t]+${SHLEX_WORD}$`
 )
 const SYSTEM_POWERSHELL =
   /^[a-z]:\\(?:windows\\system32\\windowspowershell\\v1\.0\\powershell|program files\\powershell\\\d+(?:-preview)?\\pwsh)\.exe$/

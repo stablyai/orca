@@ -55,6 +55,9 @@ it.each([
   ['no-notifier', true, 'unavailable']
 ] as const)('send %s with window open %s reports %s', async (sent, windowOpen, hostWindow) => {
   const runtime = runtimeWith(sent, windowOpen)
-  const result = await runtime.activateManagedWorktree(`id:${WORKTREE_ID}`, { navigation: 'host' })
+  const result = await runtime.activateManagedWorktree(`id:${WORKTREE_ID}`, {
+    navigation: 'host',
+    reader: undefined
+  })
   expect(result.hostWindow).toBe(hostWindow)
 })

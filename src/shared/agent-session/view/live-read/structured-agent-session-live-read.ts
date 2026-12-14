@@ -61,6 +61,7 @@ export function startStructuredAgentSessionLiveRead(args: {
   credit?: StructuredAgentSessionLiveReadCredit
 }): {
   captureHistoryReadGuard: () => () => boolean
+  flush: () => void
   dispose: () => void
 } {
   let stopped = false
@@ -124,6 +125,7 @@ export function startStructuredAgentSessionLiveRead(args: {
     read: args.readCurrentRequests,
     complete: (marker, items) => args.applyRequests?.({ type: 'requests-complete', marker, items }),
     replaceMarker: (marker) => args.applyRequests?.({ type: 'requests-marker', marker }),
+    fail: (marker) => args.applyRequests?.({ type: 'requests-failed', marker }),
     error: reportReadFailure
   })
   /** Resume from the last applied cursor on a new stream, which starts with whole items. */
@@ -258,6 +260,7 @@ export function startStructuredAgentSessionLiveRead(args: {
   }
   return {
     captureHistoryReadGuard,
+    flush: () => coalescer.flush(),
     dispose: () => {
       stopped = true
       requestReader.invalidate()

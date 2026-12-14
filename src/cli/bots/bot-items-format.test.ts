@@ -81,4 +81,36 @@ describe('formatBotItemShow', () => {
       '  2 earlier links; --json lists them all'
     )
   })
+
+  it('prints the person name instead of Owner when actor.person is stored and falls back to Owner for old rows', () => {
+    const events: BotItemEvent[] = [
+      {
+        id: 'e1',
+        kind: 'commented',
+        actor: { kind: 'owner', person: { accountId: 'acct-dana', name: 'Dana Park' } },
+        data: { text: 'Hold until staging is green.' },
+        at: 1_000
+      },
+      {
+        id: 'e2',
+        kind: 'status',
+        actor: { kind: 'owner', person: { accountId: 'acct-dana', name: 'Dana\nPark' } },
+        data: { from: 'needs_you', to: 'working' },
+        at: 2_000
+      },
+      {
+        id: 'e3',
+        kind: 'commented',
+        actor: { kind: 'owner' },
+        data: { text: 'Legacy owner comment.' },
+        at: 3_000
+      }
+    ]
+
+    const rendered = formatBotItemShow({ item, events }, 4_000)
+
+    expect(rendered).toContain('e1  Dana Park: Hold until staging is green.')
+    expect(rendered).toContain('e2  Dana Park: Needs you → In progress')
+    expect(rendered).toContain('e3  Owner: Legacy owner comment.')
+  })
 })
