@@ -104,7 +104,8 @@ export function createManagedDataAutomaticTerminalAdapter(
               return false
             }
             const current = rt.getPtyRecordForPaneKey?.(pane.paneKey)
-            const currentPane = current?.connected ? paneOf(current) : null
+            const currentPane =
+              current?.connected && current.ptyId === pane.pty.ptyId ? paneOf(current) : null
             if (
               !currentPane ||
               currentPane.cannotFollow ||
@@ -113,9 +114,8 @@ export function createManagedDataAutomaticTerminalAdapter(
             ) {
               return false
             }
-            const controller = rt.ptyController?.()
-            return controller
-              ? (await readAgentPaneForeground(controller, pane.pty.ptyId, 'opencode')) === true
+            return rt.ptyController
+              ? (await readAgentPaneForeground(rt.ptyController(), pane.pty.ptyId, agents)) === true
               : true
           }
         }
