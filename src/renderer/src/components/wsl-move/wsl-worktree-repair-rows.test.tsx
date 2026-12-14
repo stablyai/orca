@@ -122,6 +122,16 @@ describe('when Repair can’t fix every record', () => {
     expect(message).not.toContain('prune')
   })
 
+  it('never calls a folder it can’t read gone', () => {
+    const message = wslWorktreeRepairBlockedMessage({
+      outcome: 'blocked',
+      createdBy: 'wsl-git',
+      records: [{ path: '/mnt/c/src/locked', reason: 'unreadable' }]
+    })
+    expect(message).toContain('/mnt/c/src/locked (Orca can’t access its folder)')
+    expect(message).not.toContain('/mnt/c/src/locked (its folder is gone)')
+  })
+
   it('drops the prune advice from the move dialog’s refusal', () => {
     const lines = wslMoveNotMovingLines(
       {

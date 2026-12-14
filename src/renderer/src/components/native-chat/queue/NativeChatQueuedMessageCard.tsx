@@ -50,6 +50,9 @@ import type { QueuedMessageInlineEditor } from '@/components/native-chat/queue/e
 import { nativeChatImageLabelCopy } from '@/components/native-chat/media/images/native-chat-image-label'
 import { QueuedMessageFullText } from '@/components/native-chat/queue/NativeChatQueuedMessageFullText'
 import { QueuedMessageExpandToggle } from '@/components/native-chat/queue/NativeChatQueuedMessageExpandToggle'
+import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 
 /** The visible caption under the text; the default waiting hold needs none. */
 export function queuedMessageCardCaption(
@@ -282,6 +285,19 @@ export function NativeChatQueuedMessageCard({
               ) : null}
               {caption}
             </p>
+          ) : card.switchesTo ? (
+            <p className="flex items-center gap-1 truncate text-xs text-muted-foreground">
+              {isTuiAgent(card.switchesTo) ? (
+                <span aria-hidden className="inline-flex shrink-0">
+                  <AgentVariantIcon agent={card.switchesTo} size={12} />
+                </span>
+              ) : null}
+              <span className="truncate">
+                {t('components.native-chat.queuedMessages.switchesTo', 'Switches to {{agent}}', {
+                  agent: structuredAgentLabel(card.switchesTo)
+                })}
+              </span>
+            </p>
           ) : null}
         </div>
         {/* Each glyph's own box spacing (an icon button's 5px, the image count's padding) sets the even
@@ -334,8 +350,8 @@ export function NativeChatQueuedMessageCard({
               onToggle={() => setExpanded(!expanded)}
             />
           ) : null}
-          {/* Every row keeps its own Steer at rest, since each sends that one message. A command never
-              steers: its Send shows only while the agent is idle. */}
+          {/* Every row keeps its own Steer at rest, since each sends that one message. A command
+              never steers: its Send shows only while the agent is idle. */}
           {!card.waitsForAgent ? (
             <Tooltip>
               <TooltipTrigger asChild>

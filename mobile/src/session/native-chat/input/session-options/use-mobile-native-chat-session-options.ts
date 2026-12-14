@@ -222,7 +222,7 @@ export function useMobileNativeChatSessionOptions(
   }, [agent, canSwitchOmpModel, identity, scopeKey, surfaces, t])
   const surface = entry?.surface ?? null
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (entry && discoveredModels && entry.models !== discoveredModels) {
       entry.models = discoveredModels
       entry.surface.replaceModels(discoveredModels)
@@ -233,14 +233,20 @@ export function useMobileNativeChatSessionOptions(
     if (!surface || !scopeKey || !agent || !catalog || !reportedModel) {
       return
     }
-    // A restarted session reports afresh, even the same model and effort.
+    const currentModelDescriptor = surface.getSnapshot().find((row) => row.id === 'model')
+    const selectedModelId =
+      currentModelDescriptor?.kind.type === 'select'
+        ? (currentModelDescriptor.kind.currentValue ?? null)
+        : null
+    // Keep the surface's last discovered list while a reconnect refreshes discovery, avoiding a seed fallback.
     const report = takeNativeChatStatusReport(
       appliedReportByScope,
       scopeKey,
       agent,
       catalog,
-      discoveredModels ?? catalog.models,
-      { model: reportedModel, providerSession: { id: reportingSessionId, effort: reportedEffort } }
+      discoveredModels ?? entry?.models ?? catalog.models,
+      { model: reportedModel, providerSession: { id: reportingSessionId, effort: reportedEffort } },
+      selectedModelId
     )
     if (report) {
       surface.reportSessionOptions(report.values, report.forNewModel)
@@ -249,6 +255,7 @@ export function useMobileNativeChatSessionOptions(
     agent,
     catalog,
     discoveredModels,
+    entry,
     reportedEffort,
     reportedModel,
     reportingSessionId,
@@ -304,9 +311,10 @@ export function useMobileNativeChatSessionOptions(
     [agent, scopeKey, surface]
   )
   const pendingId = pending && pending.identity === identity ? pending.id : null
+  const optionSurface: SessionOptionsSurface | undefined = surface ?? undefined
 
   return useMemo(
-    () => ({ snapshot, pendingId, setOption, invokeAction, recordCommand }),
-    [snapshot, pendingId, setOption, invokeAction, recordCommand]
+    () => ({ optionSurface, snapshot, pendingId, setOption, invokeAction, recordCommand }),
+    [optionSurface, snapshot, pendingId, setOption, invokeAction, recordCommand]
   )
 }

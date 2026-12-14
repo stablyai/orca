@@ -28,6 +28,8 @@ import {
 // Critically damped: Reanimated 4's default mass of 4 made the old damping/stiffness pair wobble.
 const ROW_SPRING = { dampingRatio: 1, duration: 250 } as const
 const LONG_PRESS_ACTIVATION_MS = 200
+// Must be >= 10pt so iOS RNGH cancels its long-press timer before failing on vertical scrolls.
+const DRAG_FAIL_OFFSET_Y = 10
 const LIFT_MS = 150
 
 // Built per call: a module-level easing would run before a test's Reanimated mock can serve it.
@@ -112,6 +114,7 @@ export function DragReorderRow({
   const pan = Gesture.Pan()
     .enabled(ready && movable && !disabled)
     .activateAfterLongPress(LONG_PRESS_ACTIVATION_MS)
+    .failOffsetY([-DRAG_FAIL_OFFSET_Y, DRAG_FAIL_OFFSET_Y])
     .shouldCancelWhenOutside(false)
     .onStart((event) => {
       initialPositions.value = { ...positions.value }
@@ -254,7 +257,7 @@ export function DragReorderRow({
     <GestureDetector gesture={pan}>{grip}</GestureDetector>
   )
   const plainContent = rowLifts ? (
-    <GestureDetector gesture={pan}>
+    <GestureDetector gesture={pan} touchAction="pan-y">
       <View collapsable={false}>{renderContent(handle)}</View>
     </GestureDetector>
   ) : (

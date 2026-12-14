@@ -97,4 +97,30 @@ describe('hostBotChatItems', () => {
     expect(items('child', true)).toEqual(['greeting', 'mine', 'theirs', 'child'])
     expect(items('mine', true)).toEqual(['greeting', 'mine'])
   })
+
+  it('lists open read side chats older than Home Chat alongside Home Chat, while excluding closed or untabbed chats', () => {
+    const result = hostBotChatItems({
+      tree: {
+        chats: [
+          { ...chat('home-1', true, []), origin: 'home', live: 'idle', lastActiveAt: 500 },
+          { ...chat('side-read', true, []), live: 'idle', unread: false, lastActiveAt: 100 },
+          { ...chat('side-closed-tab', false, []), live: 'idle', unread: false, lastActiveAt: 400 },
+          { ...chat('side-closed', true, []), closed: true, live: 'idle', lastActiveAt: 450 }
+        ],
+        workspaceChats: {}
+      },
+      branches: [],
+      home: item('home'),
+      homeIdentity: 'home',
+      hostKey: 'host',
+      botId: 'agent',
+      folds: {},
+      steps: {},
+      dimmed: false
+    })
+    expect((result ?? []).map((entry) => entry.view.botChat?.chat.chatId)).toEqual([
+      'home-1',
+      'side-read'
+    ])
+  })
 })

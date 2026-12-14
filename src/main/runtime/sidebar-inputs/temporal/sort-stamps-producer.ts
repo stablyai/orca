@@ -52,7 +52,11 @@ export type SortStampsSources = {
     options: { consumesTerminalSideEffects: true }
   ) => () => void
   /** Whether a client is looking at the workspace, or at the pane's tab. */
-  isViewing: (worktreeId: string, paneKey: string | null) => boolean
+  isViewing: (
+    worktreeId: string,
+    paneKey: string | null,
+    hostId?: ExecutionHostId | null
+  ) => boolean
   /** A record's stamps or unread flag changed; clients re-list it. */
   onStampsWritten: (worktreeId: string) => void
   now: () => number
@@ -244,7 +248,7 @@ export class SortStampsProducer {
     // Filters never gate this shared dot (clients' Filters differ); banners, sounds and pushes mute per surface.
     const raised =
       isUnreadNews(event) &&
-      !this.sources.isViewing(workspace.worktreeId, paneKey) &&
+      !this.sources.isViewing(workspace.worktreeId, paneKey, workspace.sshHostId) &&
       writeUnreadFlag(this.sources.store(), workspace, true)
     // After the raise: whether Done outranks Working depends on the flag this event leaves.
     const isUnread = readWorkspaceRecord(this.sources.store(), workspace)?.isUnread === true

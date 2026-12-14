@@ -27,20 +27,14 @@ export const keepPaneFocusPressProps = {
   }
 }
 
-/**
- * A press that leaves focus and the active pane where they are: a [data-keeps-focus] control, or a
- * middle press on a tab, which closes it on release (or does nothing for pinned or uncloseable tabs).
- */
-export function isFocusKeepingPress(press: {
-  button: number
-  target: EventTarget | null
-}): boolean {
-  const { button, target } = press
-  if (!(target instanceof Element)) {
-    return false
-  }
+/** A press that leaves focus and the active pane alone: a [data-keeps-focus] control, or a middle press on a tab. */
+export function isFocusKeepingPress({
+  button,
+  target
+}: Pick<PointerEvent, 'button' | 'target'>): boolean {
   return (
-    target.closest(`[${KEEPS_FOCUS_ATTRIBUTE}]`) !== null ||
-    (button === 1 && target.closest('[data-tab-id]') !== null)
+    target instanceof Element &&
+    (target.closest(`[${KEEPS_FOCUS_ATTRIBUTE}]`) !== null ||
+      (button === 1 && target.closest('[data-tab-id]') !== null))
   )
 }

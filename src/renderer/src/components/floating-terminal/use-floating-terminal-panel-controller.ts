@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { toVisibleTabType } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { createFloatingTerminalPanelFocusSelector } from './state/floating-terminal-panel-inputs'
 import { resolveFloatingWorkspaceSurfaceModel } from './workspace/floating-workspace-surface-model'
@@ -12,7 +12,6 @@ import type { FloatingTerminalPanelProps } from './state/floating-terminal-panel
 import { floatingTerminalCreateActions } from './workspace/use-floating-terminal-create-actions'
 import { useFloatingTerminalFocusLifecycle } from './focus/use-floating-terminal-focus-lifecycle'
 import { useFloatingTerminalGlobalShortcutListeners } from './shortcuts/use-floating-terminal-global-shortcut-listeners'
-import { useFloatingTerminalGuestBridge } from './workspace/use-floating-terminal-guest-bridge'
 import { useFloatingTerminalInitialFocusEffects } from './focus/use-floating-terminal-initial-focus-effects'
 import { useFloatingTerminalOrchestrationDismissal } from './orchestration/use-floating-terminal-orchestration-dismissal'
 import { useFloatingTerminalOrchestrationVisibility } from './orchestration/use-floating-terminal-orchestration-visibility'
@@ -96,7 +95,6 @@ export function useFloatingTerminalPanelController({
     onOpenChange
   })
   useFloatingTerminalGlobalShortcutListeners({ ...localState, ...shortcuts, open })
-  useFloatingTerminalGuestBridge(open)
   useFloatingTerminalFocusLifecycle({ ...localState, activeTerminalId, open })
   const dragActions = createFloatingTerminalPanelDragActions({
     ...localState,

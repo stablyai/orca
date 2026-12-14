@@ -28,7 +28,15 @@ import {
   type WorkspaceCleanupWorkspace
 } from './workspace-cleanup-run-evidence'
 import { decideWorkspaceCleanups } from './workspace-cleanup-removal-step'
-import { keptRunOutcome, workspaceCleanupRowDetails } from './workspace-cleanup-run-summary'
+import {
+  isNotableWorkspaceCleanupKeptRow,
+  keptRunOutcome,
+  workspaceCleanupRowDetails
+} from './workspace-cleanup-run-summary'
+import {
+  appendWorkspaceCleanupRun,
+  readWorkspaceCleanupRunHistory
+} from './workspace-cleanup-run-history'
 import type { BotAutomationIndex } from './workspace-cleanup-bot-automation-index'
 import type { WorkspaceCleanupGitEvidencePass } from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
 
@@ -72,6 +80,7 @@ export async function evaluateWorkspaceCleanupPass(args: {
   reviewNow?: () => number
   readAutomationIndex?: () => BotAutomationIndex
   gitEvidenceReuse?: WorkspaceCleanupGitEvidencePass
+  onlyWorktreeIds?: ReadonlySet<string>
   maxColdUsageLimitReads?: number
   signal?: AbortSignal
 }): Promise<DecidedCleanupWorkspace[]> {
@@ -81,6 +90,7 @@ export async function evaluateWorkspaceCleanupPass(args: {
       runtime: args.runtime,
       globalRules: args.globalRules,
       repoOverride: args.repoOverride,
+      onlyWorktreeIds: args.onlyWorktreeIds,
       now: args.now,
       reviewNow: args.reviewNow,
       readAutomationIndex: args.readAutomationIndex,
@@ -152,24 +162,62 @@ export function hasEnabledGeneralWorkspaceCleanupRules(store: RuntimeStore): boo
   return false
 }
 
-/** Suppresses empty startup/hourly receipts on hosts with only default bot cleanup and no matching work. */
-export function shouldRecordWorkspaceCleanupRun(
-  store: RuntimeStore,
-  run: WorkspaceCleanupRun
-): boolean {
-  const isScheduled = run.trigger === 'startup' || run.trigger === 'hourly'
-  const onlyUnmatched =
+function isKeptOnlyWorkspaceCleanupRun(run: WorkspaceCleanupRun): boolean {
+  return (
+    run.error === undefined &&
+    run.chatHistory === undefined &&
     run.counts.removed === 0 &&
     run.counts.archived === 0 &&
-    run.counts.failed === 0 &&
-    run.rows.every((row) => row.outcome === 'kept' && row.reason === undefined)
-  return (
-    !isScheduled ||
-    run.error !== undefined ||
-    run.chatHistory !== undefined ||
-    !onlyUnmatched ||
-    hasEnabledGeneralWorkspaceCleanupRules(store)
+    run.counts.failed === 0
   )
+}
+
+function notableKeptReceiptKey(rows: readonly WorkspaceCleanupRunRow[]): string {
+  return rows
+    .filter(isNotableWorkspaceCleanupKeptRow)
+    .map(
+      (row) =>
+        `${row.executionHostId ?? ''}\0${row.worktreeId}\0${row.reason ?? ''}\0${row.keepCause ?? ''}\0${row.keptOnRecheck ? '1' : '0'}`
+    )
+    .sort()
+    .join('\n')
+}
+
+/** Persists notable runs using the complete uncapped notable set for dedup and resetting on clear passes. */
+export function createWorkspaceCleanupRunRecorder(
+  store: RuntimeStore,
+  historyDirectory: string
+): (run: WorkspaceCleanupRun, allRows?: readonly WorkspaceCleanupRunRow[]) => Promise<boolean> {
+  let lastNotableKey: string | null | undefined
+  return async (run, allRows) => {
+    const completeRows = allRows ?? run.rows
+    const isScheduled = run.trigger === 'startup' || run.trigger === 'hourly'
+    const keptOnly = isKeptOnlyWorkspaceCleanupRun(run)
+    const key = keptOnly ? notableKeptReceiptKey(completeRows) : ''
+    if (isScheduled && keptOnly && !hasEnabledGeneralWorkspaceCleanupRules(store)) {
+      if (key.length === 0) {
+        // A clear pass resets the dedup cache so a hold that returns later records fresh.
+        lastNotableKey = null
+        return false
+      }
+      if (lastNotableKey === undefined) {
+        const history = await readWorkspaceCleanupRunHistory(historyDirectory).catch(() => [])
+        const prev = history[0]
+        lastNotableKey =
+          prev && isKeptOnlyWorkspaceCleanupRun(prev) ? notableKeptReceiptKey(prev.rows) : null
+      }
+      if (lastNotableKey === key) {
+        return false
+      }
+    }
+    try {
+      await appendWorkspaceCleanupRun(historyDirectory, run)
+      lastNotableKey = keptOnly && key.length > 0 ? key : null
+    } catch (error) {
+      console.error('[workspace-cleanup] Could not save the run report', error)
+    }
+    return true
+  }
 }
 
 export async function readWorkspaceCleanupSizes(

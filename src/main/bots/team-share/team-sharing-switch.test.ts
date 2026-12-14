@@ -172,15 +172,19 @@ describe('the agents shared with this account', () => {
     const file = join(dir, SHARED_BOT_HOSTS_FILENAME)
     const bytes = readFileSync(file, 'utf8')
     let reads = 0
+    let fenced = false
     const invitesStop = vi.fn()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: shared-agent hosts use only these cloud fields.
     const cloud = {
       readShares: async () => {
         reads += 1
+        if (fenced) {
+          return { ok: false, status: 401, error: 'signed_out', retryAfterMs: null }
+        }
         return { ok: false, status: null, error: null, retryAfterMs: null }
       },
       call: async () => ({ ok: false, status: null, error: null, retryAfterMs: null }),
-      signedInAccount: () => 'acct-ada',
+      signedInAccount: () => (fenced ? null : 'acct-ada'),
       origin: () => null,
       invites: { up: false, listen: () => {}, stop: invitesStop }
     } as unknown as ConnectorCloud
@@ -188,6 +192,7 @@ describe('the agents shared with this account', () => {
     const hosts = registerSharedBotHostsHandlers({
       userDataPath: dir,
       cloud: () => cloud,
+      isFenced: () => fenced,
       homes: { folderWorkspaceIds: () => [], deleteFolderWorkspace: async () => {} },
       phoneSharesChanged: () => {}
     })
@@ -214,6 +219,14 @@ describe('the agents shared with this account', () => {
       await hosts.refresh()
       expect(reads).toBe(readsWhenOff)
       expect(readFileSync(file, 'utf8')).toContain(entry.environmentId)
+
+      fenced = true
+      hosts.stop()
+      await flag(true)
+      await hosts.refresh()
+      await hosts.flushed()
+      expect(reads).toBe(readsWhenOff)
+      expect(readFileSync(file, 'utf8')).toBe(bytes)
     } finally {
       hosts.stop()
       await hosts.flushed()
@@ -229,6 +242,7 @@ it('offers sharing in a rig forced on with no Orca Cloud to answer, signed out',
   const hosts = registerSharedBotHostsHandlers({
     userDataPath: dir,
     cloud: () => null,
+    isFenced: () => false,
     homes: { folderWorkspaceIds: () => [], deleteFolderWorkspace: async () => {} },
     phoneSharesChanged: () => {}
   })

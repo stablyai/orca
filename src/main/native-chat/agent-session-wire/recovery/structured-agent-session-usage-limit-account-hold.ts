@@ -36,6 +36,7 @@ import {
 } from './structured-agent-session-usage-limit-account-cache'
 import {
   accountHoldVerdict,
+  isAccountHoldReady,
   type UsageLimitAccountHold
 } from './structured-agent-session-usage-limit-account-verdict'
 import type {
@@ -49,9 +50,6 @@ type AttributionHost = Pick<
   'launchAccountHome' | 'usageLimitAutoContinue'
 > & { store: Pick<AgentSessionRecordStore, 'getRecord'> }
 
-const GRACE_MS = 15_000
-const UNKNOWN_RESET_ASK_MS = 10 * 60_000
-
 export class UsageLimitAccountHolds {
   private readonly holds = new Map<string, UsageLimitAccountHold>()
   private readonly scopes = new Map<string, UsageLimitAccountScope | undefined>()
@@ -63,7 +61,10 @@ export class UsageLimitAccountHolds {
   private launchHomes = new Map<string, Promise<AgentSessionAccountHome | null>>()
   private readings = new Map<string, Promise<UsageLimitAccountScope | undefined>>()
 
-  constructor(private readonly agentHasOpenWork?: UsageLimitContinueDeps['agentHasOpenWork']) {}
+  constructor(
+    private readonly agentHasOpenWork?: UsageLimitContinueDeps['agentHasOpenWork'],
+    private isMoved?: (id: string, cut: { turnItemId: string; resetsAt?: number }) => boolean
+  ) {}
 
   beginPass(now = Date.now()): void {
     this.launchHomes = new Map()
@@ -177,7 +178,7 @@ export class UsageLimitAccountHolds {
         : null,
       () =>
         record && savedMove?.limitedUntil !== undefined
-          ? (auto?.accountLabel?.(record.provider, savedMove.account) ?? '')
+          ? (auto?.accountLabel?.(record.provider, savedMove.account) ?? { label: '' })
           : undefined
     )
     this.relaunched.note(id, hit.cut, relaunchedOn, hit.launchFence, now, limited.turnEndedAt)
@@ -210,22 +211,18 @@ export class UsageLimitAccountHolds {
     return holds
   }
 
+  private caches(): Map<string, unknown>[] {
+    return [this.holds, this.scopes, this.bindings, this.providers, this.movedSince]
+  }
+
   retain(shown: ReadonlySet<string>): void {
-    for (const cache of [this.holds, this.scopes, this.bindings, this.providers, this.movedSince]) {
-      for (const id of cache.keys()) {
-        if (!shown.has(id)) {
-          cache.delete(id)
-        }
-      }
-    }
+    this.caches().forEach((c) => [...c.keys()].forEach((id) => !shown.has(id) && c.delete(id)))
     this.savedAccounts.retain(shown)
     this.relaunched.retain(shown)
   }
 
   clear(): void {
-    for (const cache of [this.holds, this.scopes, this.bindings, this.providers, this.movedSince]) {
-      cache.clear()
-    }
+    this.caches().forEach((c) => c.clear())
     this.savedAccounts.clear()
     this.relaunched.clear()
     this.beginPass()
@@ -254,7 +251,7 @@ export class UsageLimitAccountHolds {
     const awaitingRoom = limited.resetFromSwitch === true && relaunchedCut
     const outOfQuota =
       movedCut && moved.label !== undefined && moved.limitedUntil !== undefined
-        ? { limitedAccount: moved.label }
+        ? { limitedAccount: moved.label, limitedAccountMethod: moved.method }
         : {}
     if (!hold && !scope) {
       return {
@@ -302,25 +299,18 @@ export class UsageLimitAccountHolds {
     now: number,
     notBefore = 0
   ): boolean {
-    const hold = this.verdict(id, cut, now)
-    const [record, scope] = [this.holds.get(id), this.scopes.get(id)]
-    if (hold.awaitingRoom) {
-      return false
-    }
-    if (hold.unknownReset) {
-      // The poller may be idle (unfocused, no viewer), and only a reading with room ends this.
-      scope?.account?.refresh(UNKNOWN_RESET_ASK_MS)
-      return false
-    }
-    if (now < Math.max(hold.resetsAt + (hold.releasedByRoom ? 0 : GRACE_MS), notBefore)) {
-      return false
-    }
-    const refresh = scope?.account?.refresh ?? scope?.bootstrap
-    const needsRefresh =
-      hold.awaitingReading && record && refresh && record.refreshedFor !== hold.resetsAt
-    if (needsRefresh && refresh()) {
-      record.refreshedFor = hold.resetsAt
-    }
-    return !hold.awaitingReading
+    const moved = this.movedSince.get(id)
+    const movedFree =
+      this.isMoved?.(id, cut.resetFromSwitch ? { turnItemId: cut.turnItemId } : cut) === true &&
+      moved?.cut === switchFreeIdentity(cut) &&
+      moved.limitedUntil === undefined
+    return isAccountHoldReady({
+      hold: this.verdict(id, cut, now),
+      record: this.holds.get(id),
+      scope: this.scopes.get(id),
+      now,
+      notBefore,
+      movedFree
+    })
   }
 }

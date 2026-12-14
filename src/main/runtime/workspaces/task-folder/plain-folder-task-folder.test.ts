@@ -40,12 +40,23 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
   it('materializes aligned worktrees + loose root symlinks and tears down safely without harming parent files', async () => {
     const parentRoot = await createTempDir('orca-plain-parent-')
     const taskRoot = path.join(await createTempDir('orca-plain-task-'), 'feat-billing')
-    const apiPath = path.join(parentRoot, 'api')
+    const apiPath = path.join(parentRoot, 'services', 'api')
+    const skippedPath = path.join(parentRoot, 'skip')
+    const hiddenPath = path.join(parentRoot, 'tools', 'hidden')
+    await fs.mkdir(skippedPath)
+    await fs.mkdir(hiddenPath, { recursive: true })
+    initGitRepo(skippedPath)
+    initGitRepo(hiddenPath)
     const webPath = path.join(parentRoot, 'web')
     await fs.mkdir(apiPath, { recursive: true })
     await fs.mkdir(webPath, { recursive: true })
     initGitRepo(apiPath)
     initGitRepo(webPath)
+    const docs = path.join(parentRoot, 'docs')
+    await fs.mkdir(docs)
+    await fs.writeFile(path.join(docs, 'schema.json'), 'schema')
+    const configPath = path.join(parentRoot, 'services', 'config.json')
+    await fs.writeFile(configPath, '{}')
     const composePath = path.join(parentRoot, 'docker-compose.yml')
     await fs.writeFile(composePath, 'version: "3.9"\n', 'utf8')
 
@@ -81,9 +92,21 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     })
 
     expect(materialized.members).toHaveLength(2)
-    expect(materialized.linkedRootEntries).toEqual(['docker-compose.yml'])
+    expect(materialized.linkedRootEntries.sort()).toEqual([
+      'docker-compose.yml',
+      'docs/schema.json',
+      'services/config.json'
+    ])
+    await expect(fs.lstat(path.join(taskRoot, 'skip'))).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(fs.lstat(path.join(taskRoot, 'tools', 'hidden'))).rejects.toMatchObject({
+      code: 'ENOENT'
+    })
+    expect(await fs.readFile(path.join(taskRoot, 'services', 'config.json'), 'utf8')).toBe('{}')
 
-    const apiCheckout = path.join(taskRoot, 'api')
+    expect(await fs.readFile(path.join(taskRoot, 'docs', 'schema.json'), 'utf8')).toBe('schema')
+    await fs.unlink(path.join(taskRoot, 'docs', 'schema.json'))
+    expect(await fs.readFile(path.join(docs, 'schema.json'), 'utf8')).toBe('schema')
+    const apiCheckout = path.join(taskRoot, 'services', 'api')
     const webCheckout = path.join(taskRoot, 'web')
     const apiBranch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
       cwd: apiCheckout,
@@ -97,7 +120,13 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     expect(webBranch).toBe('feat/billing')
 
     const linkedComposeStat = await fs.lstat(path.join(taskRoot, 'docker-compose.yml'))
-    expect(linkedComposeStat.isSymbolicLink()).toBe(true)
+    expect(
+      linkedComposeStat.isSymbolicLink() ||
+        (process.platform === 'win32' && linkedComposeStat.isFile())
+    ).toBe(true)
+    expect(await fs.readFile(path.join(taskRoot, 'docker-compose.yml'), 'utf8')).toBe(
+      'version: "3.9"\n'
+    )
 
     // Dirty check blocks removal when a Git member has uncommitted changes.
     await fs.writeFile(path.join(apiCheckout, 'dirty.txt'), 'uncommitted\n', 'utf8')
@@ -109,6 +138,18 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     ).rejects.toThrow(/uncommitted changes/i)
 
     await fs.rm(path.join(apiCheckout, 'dirty.txt'))
+
+    // A moved checkout may still depend on its registered index.
+    const movedCheckout = path.join(taskRoot, 'moved-web')
+    await fs.rename(webCheckout, movedCheckout)
+    await expect(
+      assertCompanionMembersCleanForRemoval({
+        members: materialized.members,
+        anchorCheckoutPath: ''
+      })
+    ).rejects.toThrow(/web/)
+    await fs.rename(movedCheckout, webCheckout)
+
     await assertCompanionMembersCleanForRemoval({
       members: materialized.members,
       anchorCheckoutPath: ''
@@ -123,8 +164,23 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     })
 
     await expect(fs.lstat(taskRoot)).rejects.toThrow()
+    expect(await fs.readFile(path.join(docs, 'schema.json'), 'utf8')).toBe('schema')
+    expect(await fs.readFile(configPath, 'utf8')).toBe('{}')
     const parentCompose = await fs.readFile(composePath, 'utf8')
     expect(parentCompose).toBe('version: "3.9"\n')
+  })
+
+  it('preserves user files in .orca after the last checkout is removed', async () => {
+    const taskFolderRoot = await createTempDir('orca-plain-notes-')
+    const notes = path.join(taskFolderRoot, '.orca', 'notes.md')
+    await fs.mkdir(path.dirname(notes))
+    await fs.writeFile(notes, 'draft')
+    await cleanupCompanionMembersForWorktree({
+      taskFolderRoot,
+      members: [],
+      anchorCheckoutPath: ''
+    })
+    expect(await fs.readFile(notes, 'utf8')).toBe('draft')
   })
 
   it('preserves a companion branch pushed to its own upstream when not merged into base', async () => {

@@ -1,4 +1,4 @@
-import { app, ipcMain } from 'electron'
+import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
 import { createStoreNativeSettingsProjection } from '../../core-desktop/native-settings-projection'
@@ -7,13 +7,14 @@ import type { DashboardSnapshot } from '../../../shared/agent-status/presentatio
 import {
   createOrFocusDashboardPopout,
   closeDashboardPopout,
-  getDashboardPopoutWindow,
-  isDashboardPopoutRenderer,
   onDashboardPopoutOpenChanged
 } from '../../window/dashboard-popout-window'
-import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
-import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
-import { getTrustedUIRendererWindow, isTrustedUIRenderer, sendToTrustedUIRenderer } from '../ui'
+import { appWindowOfKind, mainWindowWebContents, senderIs } from '../../window/app-window-registry'
+import { sendToMainWindow } from '../../window/app-window-routing'
+import { mainProcessState as state } from '../../startup/main-process-state'
+import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
+import { selectWorkspace } from '../../window/ownership/workspace-selection'
+import { isFullTrustUIRenderer } from '../ui'
 import {
   admitDashboardSnapshot,
   isDashboardPaneKey,
@@ -58,7 +59,7 @@ export function registerDashboardPopoutHandlers(
   })
 
   ipc.handle('dashboardPopout:open', (event): void => {
-    if (!isTrustedUIRenderer(event.sender) || !isDashboardEnabled(store)) {
+    if (!isFullTrustUIRenderer(event.sender) || !isDashboardEnabled(store)) {
       return
     }
     createOrFocusDashboardPopout(nativeSettings, {
@@ -66,8 +67,9 @@ export function registerDashboardPopoutHandlers(
     })
   })
 
+  // Only the main renderer publishes dashboard snapshots until O1 picks a single publisher.
   ipc.handle('dashboard:publishSnapshot', (event, snapshot: unknown): void => {
-    if (!isTrustedUIRenderer(event.sender) || !isDashboardEnabled(store)) {
+    if (mainWindowWebContents() !== event.sender || !isDashboardEnabled(store)) {
       return
     }
     const admitted = admitDashboardSnapshot(snapshot)
@@ -84,23 +86,23 @@ export function registerDashboardPopoutHandlers(
       admitted.snapshot.repoIconsByRepoId === undefined && lastSnapshot?.repoIconsByRepoId
         ? { ...admitted.snapshot, repoIconsByRepoId: lastSnapshot.repoIconsByRepoId }
         : admitted.snapshot
-    getDashboardPopoutWindow()?.webContents.send('dashboard:snapshot', admitted.snapshot)
+    appWindowOfKind('dashboard')?.webContents.send('dashboard:snapshot', admitted.snapshot)
   })
 
   // Replay immediately, then request fresh renderer state.
   ipc.handle('dashboard:requestSnapshot', (event): void => {
-    if (!isDashboardPopoutRenderer(event.sender) || !isDashboardEnabled(store)) {
+    if (!senderIs(event.sender, 'dashboard') || !isDashboardEnabled(store)) {
       return
     }
     if (lastSnapshot) {
       event.sender.send('dashboard:snapshot', lastSnapshot)
     }
-    sendToTrustedUIRenderer('dashboard:snapshotRequested', null)
+    sendToMainWindow('dashboard:snapshotRequested', null)
   })
 
   ipc.handle('dashboard:getPopoutOpen', (event): boolean =>
-    isTrustedUIRenderer(event.sender) && isDashboardEnabled(store)
-      ? getDashboardPopoutWindow() !== null
+    mainWindowWebContents() === event.sender && isDashboardEnabled(store)
+      ? appWindowOfKind('dashboard') !== null
       : false
   )
 
@@ -109,13 +111,13 @@ export function registerDashboardPopoutHandlers(
     const ack = args && typeof args === 'object' ? args : {}
     const paneKey = 'paneKey' in ack ? ack.paneKey : undefined
     if (
-      !isDashboardPopoutRenderer(event.sender) ||
+      !senderIs(event.sender, 'dashboard') ||
       !isDashboardEnabled(store) ||
       !isDashboardPaneKey(paneKey)
     ) {
       return
     }
-    sendToTrustedUIRenderer('ui:ackDashboardAgent', {
+    sendToMainWindow('ui:ackDashboardAgent', {
       paneKey,
       intent: 'intent' in ack && ack.intent === 'explicit' ? 'explicit' : 'view'
     })
@@ -123,24 +125,20 @@ export function registerDashboardPopoutHandlers(
 
   ipc.handle('dashboardPopout:revealAgent', (event, args: unknown): void => {
     if (
-      !isDashboardPopoutRenderer(event.sender) ||
+      !senderIs(event.sender, 'dashboard') ||
       !isDashboardEnabled(store) ||
       !isDashboardRevealAgentArgs(args)
     ) {
       return
     }
-    const mainWindow = getTrustedUIRendererWindow()
-    if (!mainWindow) {
-      return
-    }
-    safelyRevealWindow(mainWindow)
-    mainWindow.webContents.send('ui:revealDashboardAgent', args)
-    if (!isBackgroundLaunch()) {
-      try {
-        app.focus({ steal: true })
-      } catch {
-        // Best-effort; the per-window focus above may still bring it forward.
+    const workspaceIdentity =
+      state.core.runtime?.resolveWorkspaceIdentity(args.worktreeId, args.executionHostId) ??
+      workspaceIdentityFor(args.worktreeId, args.executionHostId)
+    void selectWorkspace(workspaceIdentity, {
+      focus: true,
+      deliver: (targetWindow) => {
+        targetWindow.webContents.send('ui:revealDashboardAgent', args)
       }
-    }
+    })
   })
 }

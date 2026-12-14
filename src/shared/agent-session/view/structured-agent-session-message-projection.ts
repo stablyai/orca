@@ -231,7 +231,7 @@ export function projectStructuredAgentSessionMessageRows(
           }
         : submission?.queuedMessageId && row.from
           ? deliveredAgentMailRow(row, submission.queuedMessageId)
-          : row
+          : withNotAnswered(row, submission)
     // Until handover, queued sends have no conversation position.
     if (
       submission &&
@@ -322,4 +322,13 @@ export function pendingStructuredSessionPrompts({
       item.body.resolution.state === 'pending' &&
       isActionableStructuredAgentSessionPrompt(item.itemId, actionablePromptIds)
   )
+}
+
+/** A steer a Stop or a close cut off before the agent read it; other marker values are ignored. */
+function withNotAnswered(
+  row: NativeChatMessage,
+  submission: AgentJournalSubmission | undefined
+): NativeChatMessage {
+  const notAnswered = submission?.dispatchState === 'accepted' ? submission.notAnswered : undefined
+  return notAnswered === 'stop' || notAnswered === 'close' ? { ...row, notAnswered } : row
 }

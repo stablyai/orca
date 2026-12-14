@@ -204,7 +204,7 @@ it('carries spent accounts and mid-spawn replacements across overlapping A->B->C
   expect(panes.map((p) => accounts.get(p.pty.ptyId))).toEqual(['acct-c', 'acct-c', 'acct-d'])
 })
 
-it('prunes orphaned Claude restart notes and caches account snapshots across busy panes', async () => {
+it('prunes orphaned Claude restart notes and caches account snapshots across busy panes until the host selection changes', async () => {
   const ptysById = new Map<string, RuntimePtyWorktreeRecord>()
   const restartedClaudePanes = new Map<
     string,
@@ -217,8 +217,9 @@ it('prunes orphaned Claude restart notes and caches account snapshots across bus
       accountId: 'acct-b'
     })
   }
+  let host = 'acct-b'
   const getSnapshot = vi.fn(() => ({
-    activeAccountId: 'acct-b',
+    activeAccountId: host,
     accounts: [],
     systemDefaultId: null,
     systemDefaultConfigDir: '/tmp/sys',
@@ -234,7 +235,9 @@ it('prunes orphaned Claude restart notes and caches account snapshots across bus
     handleByPtyId: new Map(),
     claudeAgentTeams: { holdsHandle: () => false },
     accounts: { getClaudeAccountsSnapshot: getSnapshot },
-    store: () => ({ getSettings: () => ({ activeClaudeAccountId: 'acct-b' }) }),
+    store: () => ({
+      getSettings: () => ({ activeClaudeManagedAccountIdsByRuntime: { host, wsl: {} } })
+    }),
     isReattachedPty: () => false,
     paneOfPty: (pty) => ({ paneKey: pty ? `tab:${pty.ptyId}` : null }),
     listClaudePanes: () =>
@@ -260,6 +263,11 @@ it('prunes orphaned Claude restart notes and caches account snapshots across bus
   await mover.moveAfterSwitch('claude', adapter, 'acct-a')
   expect(restartedClaudePanes.size).toBe(0)
   expect(getSnapshot).toHaveBeenCalledTimes(1)
+
+  // A switch that keeps running sessions changes the saved selection without bumping the epoch.
+  host = 'acct-c'
+  expect(adapter.hostAccount()).toBe('acct-c')
+  expect(getSnapshot).toHaveBeenCalledTimes(2)
 })
 
 it('skips Antigravity foreground probes for busy panes, skips session-null panes, and releases prior note disposers', async () => {
