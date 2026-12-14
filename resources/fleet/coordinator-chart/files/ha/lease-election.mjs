@@ -107,8 +107,8 @@ export class LeaseElection {
   }
 
   /**
-   * Renews the held term. Throws LeaseLostError when the lease changed hands or term; other errors (API down,
-   * timeouts) propagate and the caller's renew deadline decides.
+   * Renews the held term. Throws LeaseLostError only when a read shows another holder or term; other errors (API
+   * down, timeouts, repeated conflicts) propagate and the caller's renew deadline decides.
    */
   async renew(annotations) {
     const epoch = epochOf(this.held)
@@ -134,7 +134,8 @@ export class LeaseElection {
         }
       }
     }
-    throw new LeaseLostError(this.observed)
+    // Still ours after a re-read: contention, not loss; the caller's renew deadline decides.
+    throw new Error('renew kept conflicting while this replica still holds the term')
   }
 
   /** Clean stop: hand the lease over at once (ReleaseOnCancel). Only after every guarded effect stopped. */

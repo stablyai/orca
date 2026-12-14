@@ -21,6 +21,20 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const mono = () => performance.now()
 const HEARTBEAT_HORIZON_MS = 2_500
 
+/** Runs fn every ms, never two at once: a slow API call delays the next run instead of racing it. */
+function repeat(fn, ms) {
+  const next = () =>
+    setTimeout(async () => {
+      try {
+        await fn()
+      } catch (error) {
+        log(`periodic task failed: ${error.message}`)
+      }
+      next()
+    }, ms).unref()
+  next()
+}
+
 const state = { role: 'standby', epoch: undefined, litestream: undefined, stopping: false, reconfiguring: false, config: undefined }
 
 /** orca runs in its own container (no token, no store keys); a lease file naming no time left stops it within
@@ -134,11 +148,20 @@ function startRenewing(election, config, annotations) {
   setInterval(() => {
     writeLeaseFile().catch((error) => log(`lease file write failed: ${error.message}`))
   }, 500).unref()
-  const renewOnce = async () => {
-    try {
+  // One renewal at a time (timer, re-check, promotion): two CAS writes of one leader must not race each other.
+  let queue = Promise.resolve()
+  const renew = () => {
+    const run = queue.then(async () => {
       await election.renew(annotations())
       lastRenewOk = mono()
       await writeLeaseFile()
+    })
+    queue = run.catch(() => {})
+    return run
+  }
+  const renewOnce = async () => {
+    try {
+      await renew()
     } catch (error) {
       if (error instanceof LeaseLostError) {
         fence(error.message)
@@ -151,7 +174,7 @@ function startRenewing(election, config, annotations) {
       fence('renew deadline passed')
     }
   }, 200).unref()
-  setInterval(renewOnce, config.retryPeriodMs).unref()
+  repeat(renewOnce, config.retryPeriodMs)
   // orca asks for an immediate re-read when a host claims a newer term.
   ;(async () => {
     try {
@@ -165,7 +188,7 @@ function startRenewing(election, config, annotations) {
       log(`re-check watch stopped: ${error.message}`)
     }
   })()
-  return writeLeaseFile()
+  return writeLeaseFile().then(() => renew)
 }
 
 async function waitForReplicas(config, databases) {
@@ -198,7 +221,7 @@ async function promote(api, election, config) {
   // Renew from the first moment: a slow restore must not let the term lapse. Annotations change only once this
   // term's copy exists in the store.
   let annotations = {}
-  await startRenewing(election, config, () => annotations)
+  const renew = await startRenewing(election, config, () => annotations)
   const stateSecret = new StateSecret({ api, namespace: config.namespace, name: config.stateSecret })
   const seeded = isSeeded(await stateSecret.read())
   if (!mayLead({ seeded, podName: config.identity })) {
@@ -229,7 +252,7 @@ async function promote(api, election, config) {
   // From here a takeover restores this term's copy.
   if (replicated.length > 0) {
     annotations = { [REPLICA_EPOCH_ANNOTATION]: String(state.epoch), [REPLICA_DBS_ANNOTATION]: JSON.stringify(replicated) }
-    await election.renew(annotations)
+    await renew()
   }
   if (seeded) {
     await writeHandover(config, files)
@@ -261,7 +284,7 @@ async function promote(api, election, config) {
   setInterval(() => void writeStatus(config, since), 5_000).unref()
   log(`term ${state.epoch}: leader, orca released ${Math.round(mono() - started)} ms after winning the Lease`)
   // Hand over non-SQLite state and pick up databases orca creates later.
-  setInterval(async () => {
+  repeat(async () => {
     let files
     try {
       files = await collectStateFiles(config.userData)
@@ -276,7 +299,7 @@ async function promote(api, election, config) {
       const pending = files ? stateSecret.changedSince(files) : []
       log(`state publish failed: ${error.message}; a takeover now would miss changes to: ${pending.join(', ') || 'unknown files'}`)
     }
-  }, 1000).unref()
+  }, 1000)
   setInterval(async () => {
     // One reconfiguration at a time, never during a shutdown; `reconfiguring` (not `stopping`) tells the
     // litestream exit handler that this stop is intended.
@@ -360,13 +383,13 @@ function routeWhileLeading(api, config) {
     nodeName: config.nodeName,
     ports: config.endpointPorts
   })
-  setInterval(async () => {
+  repeat(async () => {
     if (state.stopping) {
       return
     }
     const verdict = await leaderVerdict(config)
     await state.endpoint.publish(verdict.ready).catch((error) => log(`endpoint update failed: ${error.message}`))
-  }, 1000).unref()
+  }, 1000)
 }
 
 let shuttingDown
