@@ -37,13 +37,13 @@ const dialog = (item: GitLabWorkItem | null) => (
 const openTab = (name: RegExp) =>
   fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0 })
 
-const draftBox = () => screen.findByPlaceholderText<HTMLTextAreaElement>('Inline comment')
+const draftBox = () => screen.findByLabelText<HTMLTextAreaElement>('Inline comment')
 
 async function writeInlineComment(body: string): Promise<void> {
   openTab(/Files/)
   fireEvent.change(await draftBox(), { target: { value: body } })
-  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'a.ts' } })
-  fireEvent.change(screen.getByPlaceholderText('Line'), { target: { value: '1' } })
+  fireEvent.change(screen.getByRole('combobox', { name: 'File' }), { target: { value: 'a.ts' } })
+  fireEvent.change(screen.getByLabelText('Line'), { target: { value: '1' } })
 }
 
 const submitButton = () => screen.getAllByRole<HTMLButtonElement>('button', { name: 'Comment' })[0]

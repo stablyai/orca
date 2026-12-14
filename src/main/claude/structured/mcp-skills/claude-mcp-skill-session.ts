@@ -111,7 +111,7 @@ export async function refreshClaudeMcpSkills(
       ...(options?.probeStdioServer ? { probeStdioServer: options.probeStdioServer } : {})
     })
     if (changed && !conn.closed) {
-      session.events?.publish()
+      session.events?.publish({ activity: false })
     }
   } catch (error) {
     console.warn('[mcp-skills] could not read the chat’s MCP servers', error)
@@ -132,7 +132,7 @@ export async function manageClaudeMcpWithSkills(
       session?.mcpSkills?.clearCheckedServer(operation.server)
     }
     if (operation.action === 'toggle' && session?.mcpSkills?.dropServer(operation.server)) {
-      session.events?.publish()
+      session.events?.publish({ activity: false })
     }
     void refreshClaudeMcpSkills(session)
   }

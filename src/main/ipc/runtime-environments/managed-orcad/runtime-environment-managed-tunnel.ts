@@ -45,6 +45,7 @@ import {
   type PhoneWake,
   wslHostPhoneRefusal
 } from '../../../wsl/host-lifecycle/wsl-host-phone-reach'
+import type { RelayedClientAudience } from '../../../../shared/remote-runtime/relay/relayed-client-audience'
 import { broadcastSshState } from '../../ssh/ssh-renderer-broadcast'
 import { restoreManagedHostPortForwards } from '../../ssh/ssh-managed-port-forward-restore'
 import { recipeVmWakeIntentFor } from '../../../../shared/remote-runtime/recipe-vm-wake'
@@ -53,9 +54,11 @@ import { prepareRecipeVm } from './runtime-environment-recipe-vm-wake'
 /** `wslStart: 'never'` serves a WSL host only while it runs: a paired phone never boots a distro.
  *  `recipeVmHoldMs` bounds how long an open of a sleeping recipe VM workspace is held.
  *  `background`: a poll, no use of an idle host. `wake`: the user's call, which may boot a WSL
- *  host Orca stopped idle (nothing else does). */
+ *  host Orca stopped idle (nothing else does). `audience`: who a refusal is worded for, when it
+ *  is not a phone (a paired desktop/web client relayed to the host). */
 export type ManagedRuntimeCallPreparation = {
   wslStart?: 'never'
+  audience?: RelayedClientAudience
   recipeVmHoldMs?: number
   background?: boolean
   wake?: boolean
@@ -152,9 +155,9 @@ async function prepareWslHostForCall(
     if (!gate) {
       const distro =
         environment.orcadDeployment?.kind === 'wsl' ? environment.orcadDeployment.distro : null
-      throw wslHostPhoneRefusal('unavailable', distro ?? environment.id)
+      throw wslHostPhoneRefusal('unavailable', distro ?? environment.id, preparation.audience)
     }
-    await gate.requireRunningWithoutStart(environment.id, phoneWake)
+    await gate.requireRunningWithoutStart(environment.id, phoneWake, preparation.audience)
     return
   }
   // Reached over the wsl.exe bridge; connects only when an open project or terminal needs it.

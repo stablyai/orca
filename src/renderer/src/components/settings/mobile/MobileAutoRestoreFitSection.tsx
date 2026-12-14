@@ -1,3 +1,5 @@
+import { Label } from '../../ui/label'
+import { useId } from 'react'
 import { Smartphone } from 'lucide-react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { AUTO_RESTORE_FIT_OPTIONS, autoRestoreValueFromMs } from './mobile-auto-restore-options'
@@ -13,13 +15,14 @@ export function MobileAutoRestoreFitSection({
   onAutoRestoreFitChange
 }: MobileAutoRestoreFitSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const restoreId = useId()
   return (
     <div>
       <div className="mb-3 flex items-center gap-2">
         <Smartphone className="size-4 text-muted-foreground" />
-        <span className="text-sm font-medium">
+        <Label htmlFor={restoreId}>
           {t('auto.components.settings.MobilePane.ee56f1c7e4', 'When you leave the mobile app')}
-        </span>
+        </Label>
       </div>
       <p className="text-muted-foreground mb-3 text-xs">
         {t(
@@ -37,7 +40,11 @@ export function MobileAutoRestoreFitSection({
           onAutoRestoreFitChange(opt.ms)
         }}
       >
-        <SelectTrigger size="sm" className="min-w-[220px]">
+        <SelectTrigger
+          id={restoreId}
+          size="sm"
+          className="max-w-full min-w-[min(220px,100%)] h-auto! text-left whitespace-normal"
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

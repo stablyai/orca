@@ -1,4 +1,5 @@
 import { isWindowsAbsolutePathLike } from '../file-access/cross-platform-path'
+import { parseLineColumn } from '../file-links/file-link-location'
 import { isQuickOpenQueryTooLarge } from './quick-open-path-search'
 
 export type QuickOpenQueryTarget = { pathQuery: string; line?: number; column?: number }
@@ -12,16 +13,11 @@ export function parseQuickOpenQueryTarget(query: string): QuickOpenQueryTarget {
   if (!match || !match[1] || /^[A-Za-z]$/.test(match[1]) || match[1].endsWith(':')) {
     return { pathQuery: trimmed }
   }
-  const line = Number(match[2])
-  const column = match[3] === undefined ? undefined : Number(match[3])
-  if (
-    !Number.isSafeInteger(line) ||
-    line < 1 ||
-    (column !== undefined && (!Number.isSafeInteger(column) || column < 1))
-  ) {
+  const { line, column } = parseLineColumn(match[2], match[3])
+  if (line === null) {
     return { pathQuery: trimmed }
   }
-  return { pathQuery: match[1], line, ...(column === undefined ? {} : { column }) }
+  return { pathQuery: match[1], line, ...(column === null ? {} : { column }) }
 }
 
 export function isQuickOpenAbsolutePath(query: string): boolean {

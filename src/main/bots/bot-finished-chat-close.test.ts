@@ -720,6 +720,7 @@ describe('closeFinishedBotChat', () => {
       hasOpenDispatch: () => false,
       providerHoldsDispatch: () => false,
       confirmIdle: () => undefined,
+      drainProviderEvidence: async () => 'drained',
       store: { getConversation: () => null, replacedRuntime: () => undefined },
       stopAgent: async () => {},
       stopStartingAgent: async () => {},

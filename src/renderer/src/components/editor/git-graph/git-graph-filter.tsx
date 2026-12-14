@@ -148,6 +148,7 @@ function GitGraphFilterForOwner({
     setDraft(undefined)
     setSearch(undefined)
   }
+  const searchRefsLabel = t('gitGraph.searchRefs', 'Search branches and tags')
   return (
     <div className="flex min-w-0 items-center gap-3">
       <Popover
@@ -190,7 +191,8 @@ function GitGraphFilterForOwner({
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder={t('gitGraph.searchRefs', 'Search branches and tags')}
+              placeholder={searchRefsLabel}
+              aria-label={searchRefsLabel}
             />
             {error && <p className="text-xs text-destructive [overflow-wrap:anywhere]">{error}</p>}
             <div className="max-h-72 overflow-auto scrollbar-sleek">

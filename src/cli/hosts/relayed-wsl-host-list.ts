@@ -1,4 +1,4 @@
-// `orca host list`'s relayed WSL hosts: each paired machine's own `mobileRelay.hosts.list`, the
+// `orca host list --include-wsl`'s relayed WSL hosts: each paired machine's own `mobileRelay.hosts.list`, the
 // catalog the desktop window reads. It reports a stopped distro as stopped and never names one in
 // `executionHost`, so listing reaches no WSL host and never wakes one.
 import { MOBILE_RELAY_HOSTS_LIST_METHOD } from '../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
