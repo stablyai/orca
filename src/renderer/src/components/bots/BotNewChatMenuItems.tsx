@@ -13,12 +13,12 @@ import {
   agentPickerEntriesFromRows,
   type AgentPickerEntry
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { NewTabAgentMenuRow } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { AgentMenuLoadingRows } from '../agent/launch-menu/AgentMenuItems'
 import { useBotNewChatLaunch } from './use-bot-new-chat-launch'
 import {
   botChatRows,
   hostBotSideChatAgents,
+  hostNewChatRows,
   type BotNewChatAgent
 } from '../../../../shared/bots/bot-agent-choices'
 
@@ -29,12 +29,8 @@ export function botSideChatEntries(
   model: NewTabAgentMenuModel,
   shared: { ownerAgents: readonly BotNewChatAgent[] | null } | null
 ): AgentPickerEntry[] {
-  const rows: NewTabAgentMenuRow[] = shared
-    ? hostBotSideChatAgents(bot, shared.ownerAgents).map(({ agent, unavailable }) =>
-        unavailable
-          ? { kind: 'chat-unavailable', agent, reason: unavailable }
-          : { kind: 'chat', agent }
-      )
+  const rows = shared
+    ? hostNewChatRows(hostBotSideChatAgents(bot, shared.ownerAgents))
     : model.state === 'settled'
       ? botChatRows(model.rows)
       : []

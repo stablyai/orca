@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import {
+  agentMenuRowSupportsChat,
   buildNewTabAgentMenuRows,
   type NewTabAgentMenuRow
 } from '../agent-launch/picker/agent-launch-picker-rows'
+import { listAgentMenuRows } from '../agent-launch/picker/agent-launch-picker-listing'
 import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
 import {
   botAgentChoices,
   botAgentsNotRunnable,
   botChatRows,
   hostNewChatAgents,
+  hostNewChatRows,
   newBotAgent,
   readyBotDefaultAgent,
   type BotAgentMenuModel
@@ -67,6 +70,12 @@ it('keeps a CLI row beside a chat or a CLI too old for chat, never beside no cha
     { kind: 'chat', agent: 'grok', setup: true }
   ]
   expect(botChatRows(rows)).toEqual([rows[0], rows[1], rows[2]])
+})
+
+it('lists a host’s too-old agent as its own rows would, never startable', () => {
+  const rows = hostNewChatRows([{ agent: 'claude' }, { agent: 'copilot', unavailable: 'too-old' }])
+  expect(listAgentMenuRows(rows).map((row) => row.agent)).toContain('copilot')
+  expect(rows.some((row) => row.agent === 'copilot' && agentMenuRowSupportsChat(row))).toBe(false)
 })
 
 describe('botAgentChoices', () => {

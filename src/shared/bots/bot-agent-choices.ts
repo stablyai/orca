@@ -94,6 +94,21 @@ export function hostBotSideChatAgents<Reason, Agent extends string>(
   return listed.length > 0 ? listed : [{ agent: bot.agent }]
 }
 
+/** A host's answered side-chat agents as its agent rows, for a client that only has that answer. A
+ *  CLI too old for chat still works there, so it keeps its CLI row as `botChatRows` does. */
+export function hostNewChatRows(agents: readonly BotNewChatAgent[]): NewTabAgentMenuRow[] {
+  return agents.flatMap(({ agent, unavailable }): NewTabAgentMenuRow[] =>
+    !unavailable
+      ? [{ kind: 'chat', agent }]
+      : unavailable === 'too-old'
+        ? [
+            { kind: 'chat-unavailable', agent, reason: unavailable },
+            { kind: 'cli', agent }
+          ]
+        : [{ kind: 'chat-unavailable', agent, reason: unavailable }]
+  )
+}
+
 /** The agents a bot can be set to here: the installed ones, and `current` always; empty while the
  *  menu is still learning the host. `installedOnly` drops chats that would install their agent first,
  *  so a new bot's default (`newBotAgent`) is never an agent the host lacks. */
