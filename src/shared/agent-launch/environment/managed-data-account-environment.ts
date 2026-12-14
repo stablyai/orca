@@ -3,6 +3,8 @@ type OriginalManagedDataAccountEnv = {
   XDG_STATE_HOME: string | null
   OPENCODE_AUTH_CONTENT: string | null
   OPENCODE_DB: string | null
+  APPDATA?: string | null
+  DEVIN_SESSIONS_DIR?: string | null
   inlineAuthReference?: string
 }
 
@@ -27,7 +29,9 @@ function parseOriginalEnvironment(value: unknown): OriginalManagedDataAccountEnv
     !isNullableString(record.XDG_DATA_HOME) ||
     !isNullableString(record.XDG_STATE_HOME) ||
     !isNullableString(record.OPENCODE_AUTH_CONTENT) ||
-    !isNullableString(record.OPENCODE_DB)
+    !isNullableString(record.OPENCODE_DB) ||
+    (record.APPDATA !== undefined && !isNullableString(record.APPDATA)) ||
+    (record.DEVIN_SESSIONS_DIR !== undefined && !isNullableString(record.DEVIN_SESSIONS_DIR))
   ) {
     return undefined
   }
@@ -40,6 +44,10 @@ function parseOriginalEnvironment(value: unknown): OriginalManagedDataAccountEnv
     XDG_STATE_HOME: record.XDG_STATE_HOME,
     OPENCODE_AUTH_CONTENT: record.OPENCODE_AUTH_CONTENT,
     OPENCODE_DB: record.OPENCODE_DB,
+    ...(record.APPDATA !== undefined ? { APPDATA: record.APPDATA } : {}),
+    ...(record.DEVIN_SESSIONS_DIR !== undefined
+      ? { DEVIN_SESSIONS_DIR: record.DEVIN_SESSIONS_DIR }
+      : {}),
     ...(ref !== undefined ? { inlineAuthReference: ref } : {})
   }
 }
@@ -48,7 +56,9 @@ export const MANAGED_DATA_ACCOUNT_BASELINE_ENV_KEYS = [
   'XDG_DATA_HOME',
   'XDG_STATE_HOME',
   'OPENCODE_AUTH_CONTENT',
-  'OPENCODE_DB'
+  'OPENCODE_DB',
+  'APPDATA',
+  'DEVIN_SESSIONS_DIR'
 ] as const
 
 export function captureManagedDataAccountOriginalEnvironment(
@@ -118,8 +128,13 @@ export function restoreManagedDataAccountEnvironment(
     restore('OPENCODE_AUTH_CONTENT', '')
     restore('OPENCODE_DB', 'opencode.db')
   }
+  if (provider === 'devin') {
+    restore('APPDATA', dataHome)
+    restore('DEVIN_SESSIONS_DIR', environment.ORCA_DATA_ACCOUNT_DEVIN_SESSIONS_DIR)
+  }
   delete environment.ORCA_DATA_ACCOUNT_DATA_HOME
   delete environment.ORCA_DATA_ACCOUNT_STATE_HOME
+  delete environment.ORCA_DATA_ACCOUNT_DEVIN_SESSIONS_DIR
   delete environment.ORCA_DATA_ACCOUNT_PROVIDER
   delete environment[ORIGINAL_ENV]
 }

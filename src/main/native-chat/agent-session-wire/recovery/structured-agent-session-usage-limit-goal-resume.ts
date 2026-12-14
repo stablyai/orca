@@ -32,7 +32,7 @@ export function usageLimitContinueHostCalls(
     send: (params) => host.send(CALLER, params),
     confirmContinuation: (id, continueId) => {
       const provider = host.deps.store.getRecord(id)?.provider
-      if (provider !== 'opencode' && provider !== 'opencode2') {
+      if (provider !== 'opencode' && provider !== 'opencode2' && provider !== 'devin') {
         return undefined
       }
       return host

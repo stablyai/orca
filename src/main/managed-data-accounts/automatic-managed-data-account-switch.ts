@@ -20,7 +20,7 @@ import {
   sameAutomaticSwitchSettings,
   type AccountSwitchSettings
 } from '../providers/accounts/automatic-switch-reason'
-import { isSharedOpenCodeAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { isSharedManagedAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import * as marks from './profile-sign-in-marks'
 import type { AccountSwitchStatePatch } from '../providers/accounts/automatic-account-switch'
 import type { ManagedDataAccountService } from './service'
@@ -102,7 +102,7 @@ export function createManagedDataSwitchAdapter(
       const profiles = new Map<AutomaticAccountSwitchCut, string>()
       for (const cut of pending) {
         const profile =
-          cut.subject || (provider === 'opencode' && isSharedOpenCodeAccountHome(cut.home))
+          cut.subject || isSharedManagedAccountHome(cut.home)
             ? state.accounts.find((a) => a.id === cut.launchedAccountId)?.id
             : profileOf(cut.home)
         if (profile && active) {

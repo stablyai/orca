@@ -67,6 +67,25 @@ export function isSharedOpenCodeAccountHome(
   )
 }
 
+const SHARED_DEVIN_SESSIONS_HOME = /[\\/]managed-data-accounts[\\/]devin[\\/]sessions$/i
+
+export function isSharedDevinAccountHome(
+  home: AgentSessionAccountHome | null | undefined
+): home is LegacyAgentSessionAccountHome {
+  return (
+    home !== null &&
+    home !== undefined &&
+    isLegacyAgentSessionAccountHome(home) &&
+    SHARED_DEVIN_SESSIONS_HOME.test(home.path)
+  )
+}
+
+export function isSharedManagedAccountHome(
+  home: AgentSessionAccountHome | null | undefined
+): boolean {
+  return isSharedOpenCodeAccountHome(home) || isSharedDevinAccountHome(home)
+}
+
 export function agentSessionAccountHomesEqual(
   left: AgentSessionAccountHome,
   right: AgentSessionAccountHome

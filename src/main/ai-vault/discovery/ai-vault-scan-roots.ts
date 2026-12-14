@@ -113,7 +113,11 @@ function managedDevinCliDirectories(): string[] {
   try {
     return getManagedDataAccountService()
       .transcriptEnvironments('devin')
-      .map((env) => join(env.XDG_DATA_HOME, 'devin', 'cli'))
+      .map((env) =>
+        env.DEVIN_SESSIONS_DIR
+          ? join(env.DEVIN_SESSIONS_DIR, 'cli')
+          : join(env.XDG_DATA_HOME, 'devin', 'cli')
+      )
   } catch (error) {
     console.warn('[ai-vault] Could not read Devin managed accounts:', error)
     return []

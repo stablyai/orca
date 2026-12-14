@@ -35,6 +35,7 @@ export type OpenCodeSharedStoreHost = {
 
 export const sharedOpenCodeDirectory = (r: string) => join(r, 'opencode', 'shared')
 export const sharedOpenCodeDataHome = (r: string) => join(r, 'opencode', 'shared', 'data')
+export const sharedDevinSessionsDir = (r: string) => join(r, 'devin', 'sessions')
 export const sharedOpenCodeDatabasePath = (r: string) =>
   join(r, 'opencode', 'shared', 'data', 'opencode', 'opencode.db')
 export const legacyOpenCodeDatabasePath = (r: string, id: string) =>
@@ -184,6 +185,28 @@ export function openCodeTranscriptEnvironments(
       assertOwned(dir)
       envs.push(accountDataEnv('opencode', dir))
     }
+  }
+  return envs
+}
+
+export function devinTranscriptEnvironments(
+  root: string,
+  state: ManagedDataAccountsState,
+  pathExists: (path: string) => boolean,
+  assertOwned: (path: string) => void,
+  envForAccount: (id: string) => Record<string, string>
+): Record<string, string>[] {
+  const envs: Record<string, string>[] = []
+  const shared = sharedDevinSessionsDir(root)
+  if (pathExists(join(shared, 'cli'))) {
+    assertOwned(shared)
+    envs.push({ DEVIN_SESSIONS_DIR: shared })
+  }
+  for (const a of [
+    ...state.accounts.filter((x) => x.id === state.activeAccountId),
+    ...state.accounts.filter((x) => x.id !== state.activeAccountId)
+  ]) {
+    envs.push(envForAccount(a.id))
   }
   return envs
 }

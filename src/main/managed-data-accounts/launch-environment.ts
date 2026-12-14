@@ -47,6 +47,7 @@ export function applyManagedDataAccountEnvironment(
     }
     return { provider, accountId: null }
   }
+  const explicitDevinSessions = environment.DEVIN_SESSIONS_DIR
   service.captureOriginalEnvironment(environment, selected)
   Object.assign(environment, selected)
   environment.ORCA_DATA_ACCOUNT_DATA_HOME = selected.XDG_DATA_HOME
@@ -55,6 +56,16 @@ export function applyManagedDataAccountEnvironment(
   if (provider === 'opencode') {
     environment.OPENCODE_AUTH_CONTENT = ''
     environment.OPENCODE_DB = 'opencode.db'
+  }
+  if (provider === 'devin') {
+    if (explicitDevinSessions) {
+      environment.DEVIN_SESSIONS_DIR = explicitDevinSessions
+    } else if (selected.DEVIN_SESSIONS_DIR) {
+      environment.ORCA_DATA_ACCOUNT_DEVIN_SESSIONS_DIR = selected.DEVIN_SESSIONS_DIR
+    }
+    if (process.platform === 'win32') {
+      environment.APPDATA = selected.XDG_DATA_HOME
+    }
   }
   return { provider, accountId }
 }
@@ -84,15 +95,13 @@ function resolveManagedAccountLaunch(
     return { env: {}, accountId: null }
   }
   const state = service.list(provider)
-  if (provider === 'opencode' && requestedAccountId === SHARED_OPENCODE_DATA_ACCOUNT_RESUME_ID) {
+  if (requestedAccountId === SHARED_OPENCODE_DATA_ACCOUNT_RESUME_ID) {
     const active = state.accounts.find((a) => a.id === state.activeAccountId)
-    if (!active || !isSharedOpenCodeAccount(active)) {
-      throw new Error('Select a saved OpenCode account to resume this shared conversation.')
+    if (!active || (provider === 'opencode' && !isSharedOpenCodeAccount(active))) {
+      const name = provider === 'devin' ? 'Devin' : 'OpenCode'
+      throw new Error(`Select a saved ${name} account to resume this shared conversation.`)
     }
-    return {
-      env: service.environmentForAccount('opencode', active.id, state),
-      accountId: active.id
-    }
+    return { env: service.environmentForAccount(provider, active.id, state), accountId: active.id }
   }
   if (requestedAccountId) {
     try {

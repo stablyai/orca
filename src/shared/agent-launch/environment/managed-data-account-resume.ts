@@ -11,6 +11,9 @@ const OPENCODE_SHARED_STORE =
 const OPENCODE_ACCOUNT_STORE =
   /[\\/]managed-data-accounts[\\/]opencode[\\/]([0-9a-f-]{36})[\\/]data[\\/]opencode[\\/]/i
 
+const DEVIN_SHARED_SESSIONS_STORE =
+  /[\\/]managed-data-accounts[\\/]devin[\\/]sessions[\\/]cli[\\/]/i
+
 const DEVIN_ACCOUNT_STORE =
   /[\\/]managed-data-accounts[\\/]devin[\\/]([0-9a-f-]{36})[\\/]data[\\/]devin[\\/]cli[\\/]/i
 
@@ -25,7 +28,10 @@ export function managedDataAccountResumeEnv(session: {
   if (!store || !session.filePath) {
     return {}
   }
-  if (isOpenCode && OPENCODE_SHARED_STORE.test(session.filePath)) {
+  if (
+    (isOpenCode && OPENCODE_SHARED_STORE.test(session.filePath)) ||
+    (session.agent === 'devin' && DEVIN_SHARED_SESSIONS_STORE.test(session.filePath))
+  ) {
     return { [MANAGED_DATA_ACCOUNT_RESUME_ENV]: SHARED_OPENCODE_DATA_ACCOUNT_RESUME_ID }
   }
   const accountId = session.filePath.match(store)?.[1] ?? SYSTEM_DATA_ACCOUNT_RESUME_ID

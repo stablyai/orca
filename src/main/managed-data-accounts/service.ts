@@ -182,19 +182,17 @@ export class ManagedDataAccountService {
 
   transcriptEnvironments(provider: ManagedDataAccountProvider): Record<string, string>[] {
     const state = this.list(provider)
-    if (provider === 'opencode') {
-      return ocStore.openCodeTranscriptEnvironments(
-        this.root,
-        state,
-        existsSync,
-        (p) => this.assertOwned(p),
-        (id) => this.environmentForAccount(provider, id, state)
-      )
-    }
-    return [
-      ...state.accounts.filter((a) => a.id === state.activeAccountId),
-      ...state.accounts.filter((a) => a.id !== state.activeAccountId)
-    ].map((a) => this.environmentForAccount(provider, a.id, state))
+    const fn =
+      provider === 'opencode'
+        ? ocStore.openCodeTranscriptEnvironments
+        : ocStore.devinTranscriptEnvironments
+    return fn(
+      this.root,
+      state,
+      existsSync,
+      (p) => this.assertOwned(p),
+      (id) => this.environmentForAccount(provider, id, state, { legacy: provider === 'devin' })
+    )
   }
 
   captureOriginalEnvironment = (env: Record<string, string>, selected: Record<string, string>) =>
@@ -212,9 +210,15 @@ export class ManagedDataAccountService {
     options?: { legacy?: boolean }
   ): Record<string, string> {
     const { directory, shared } = this.requireAccount(provider, accountId, state, options?.legacy)
-    return shared
-      ? ocStore.sharedOpenCodeEnvironment(this.root)
-      : ocStore.accountDataEnv(provider, directory)
+    if (shared) {
+      return ocStore.sharedOpenCodeEnvironment(this.root)
+    }
+    return {
+      ...ocStore.accountDataEnv(provider, directory),
+      ...(provider === 'devin' && !options?.legacy
+        ? { DEVIN_SESSIONS_DIR: ocStore.sharedDevinSessionsDir(this.root) }
+        : {})
+    }
   }
 
   onChanged = (listener: () => void): (() => void) => (

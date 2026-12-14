@@ -17,7 +17,7 @@ import type {
   AutomaticSwitchAdapter,
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
-import { isSharedOpenCodeAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { isSharedManagedAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { createAutomaticSwitchNoteWriter } from '../structured-agent-session-orca-note'
 import {
   createAccountSwitchVerdicts,
@@ -222,7 +222,7 @@ export function createAccountSwitchController(
             skipped.delete(provider)
             record(moved)
             if (active()) {
-              if (isSharedOpenCodeAccountHome(moved.home)) {
+              if (isSharedManagedAccountHome(moved.home)) {
                 for (const cut of movedList) {
                   verdicts.setSwitchedConfirmed(cut.id, cut.cut, () => {
                     void notes

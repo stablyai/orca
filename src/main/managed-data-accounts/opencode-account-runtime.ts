@@ -1,6 +1,9 @@
 import { resolve } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { isSharedOpenCodeAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  isSharedDevinAccountHome,
+  isSharedOpenCodeAccountHome
+} from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import { isSharedOpenCodeAccount, sharedOpenCodeDataHome } from './opencode-shared-store'
@@ -12,6 +15,14 @@ export function activeSharedOpenCodeAccountId(): string | null {
     const state = getManagedDataAccountService().snapshot('opencode')
     const active = state.accounts.find((a) => a.id === state.activeAccountId)
     return active && isSharedOpenCodeAccount(active) ? active.id : null
+  } catch {
+    return null
+  }
+}
+
+export function activeManagedDevinAccountId(): string | null {
+  try {
+    return getManagedDataAccountService().snapshot('devin').activeAccountId
   } catch {
     return null
   }
@@ -57,11 +68,14 @@ export function withOpenCodeSavedAccounts<
       (r.provider === 'opencode' || r.provider === 'opencode2') &&
       isSharedOpenCodeAccountHome(r.accountHome)
         ? (activeSharedOpenCodeAccountId() ?? undefined)
-        : accounts.launchAccountId(r),
+        : r.provider === 'devin' && isSharedDevinAccountHome(r.accountHome)
+          ? (activeManagedDevinAccountId() ?? undefined)
+          : accounts.launchAccountId(r),
     accountLabel: (p: string, id: string) => {
-      if (p === 'opencode' || p === 'opencode2') {
+      if (p === 'opencode' || p === 'opencode2' || p === 'devin') {
+        const provider = p === 'devin' ? 'devin' : 'opencode'
         const a = getManagedDataAccountService()
-          .snapshot('opencode')
+          .snapshot(provider)
           .accounts.find((e) => e.id === id)
         return a ? { label: a.label } : undefined
       }
@@ -77,8 +91,8 @@ export function withOpenCodeSavedAccounts<
     },
     accountWitness: (p: string) => {
       const base = sources.accountWitness(p) + agyWitness(p)
-      return p === 'opencode' || p === 'opencode2'
-        ? `${base}:oc:${getManagedDataAccountService().revision}`
+      return p === 'opencode' || p === 'opencode2' || p === 'devin'
+        ? `${base}:md:${getManagedDataAccountService().revision}`
         : base
     }
   }

@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { isSharedDevinAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { directoryAccountBinding, type AcpAccountBinding } from '../acp/launch/acp-account-binding'
 import {
   getManagedDataAccountService,
@@ -7,8 +8,8 @@ import {
 
 type AccountReader = Pick<ManagedDataAccountService, 'list' | 'environmentForAccount'>
 
-/** New Devin chats start on the selected saved profile; with none, on the launch environment's home.
- *  `<root>/devin/cli` holds the sign-in and sessions; on Windows the CLI reads %APPDATA%, not XDG. */
+/** New Devin chats share `<root>/devin/sessions` via DEVIN_SESSIONS_DIR while keeping per-account
+ *  credentials in `<root>/devin/<id>/data`; on Windows the CLI reads %APPDATA%, not XDG. */
 export function devinAcpAccountBinding(
   managedAccounts: () => AccountReader = getManagedDataAccountService,
   platform: NodeJS.Platform = process.platform
@@ -23,10 +24,38 @@ export function devinAcpAccountBinding(
     resolve: async (input) => {
       const accounts = managedAccounts()
       const selected = accounts.list('devin').activeAccountId
-      const path = selected
-        ? accounts.environmentForAccount('devin', selected).XDG_DATA_HOME
-        : undefined
-      return path ? { variable, path } : binding.resolve(input)
+      const env = selected ? accounts.environmentForAccount('devin', selected) : undefined
+      return env?.DEVIN_SESSIONS_DIR
+        ? { variable, path: env.DEVIN_SESSIONS_DIR }
+        : env?.XDG_DATA_HOME
+          ? { variable, path: env.XDG_DATA_HOME }
+          : binding.resolve(input)
+    },
+    environment: (home, env) => {
+      if (!isSharedDevinAccountHome(home)) {
+        return binding.environment(home, env)
+      }
+      const accounts = managedAccounts()
+      const selected = accounts.list('devin').activeAccountId
+      if (!selected) {
+        throw new Error('Select a saved Devin account to resume this shared conversation.')
+      }
+      const sel = accounts.environmentForAccount('devin', selected)
+      return {
+        ...env,
+        [variable]: sel.XDG_DATA_HOME,
+        DEVIN_SESSIONS_DIR: env.DEVIN_SESSIONS_DIR || home.path
+      }
+    },
+    prepare: async (env) => {
+      if (
+        env.DEVIN_SESSIONS_DIR &&
+        isSharedDevinAccountHome({ variable, path: env.DEVIN_SESSIONS_DIR })
+      ) {
+        const active = managedAccounts().list('devin').activeAccountId
+        return active ? { key: active, target: active } : { foreign: true }
+      }
+      return { foreign: true }
     }
   }
 }

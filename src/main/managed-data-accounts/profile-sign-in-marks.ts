@@ -5,6 +5,7 @@ import type {
 } from '../../shared/agent-accounts/managed-account-types'
 import {
   isLegacyAgentSessionAccountHome,
+  isSharedDevinAccountHome,
   isSharedOpenCodeAccountHome,
   type AgentSessionAccountHome
 } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -173,15 +174,19 @@ export function sharedOpenCodeSwitchResult(
   continueEnabled: boolean,
   staysOn: (list: readonly AutomaticAccountSwitchCut[], to: string) => AutomaticAccountSwitchSkip[]
 ): AutomaticAccountSwitchResult | undefined {
-  if (provider !== 'opencode' || !continueEnabled || !isSharedOpenCodeAccount(destination)) {
+  if (!continueEnabled || (provider === 'opencode' && !isSharedOpenCodeAccount(destination))) {
     return undefined
   }
   const ok = cuts.filter(
     (c) =>
       !c.subject &&
-      isSharedOpenCodeAccountHome(c.home) &&
-      (!modelIntegration('opencode', c.record?.options?.model) ||
-        destination.integrations.includes(modelIntegration('opencode', c.record?.options?.model)!))
+      (provider === 'devin'
+        ? isSharedDevinAccountHome(c.home)
+        : isSharedOpenCodeAccountHome(c.home) &&
+          (!modelIntegration('opencode', c.record?.options?.model) ||
+            destination.integrations.includes(
+              modelIntegration('opencode', c.record?.options?.model)!
+            )))
   )
   if (ok.length === 0) {
     return undefined
