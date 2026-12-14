@@ -3,6 +3,7 @@ import { useShallow } from '@/store/shallow'
 import { createStore } from 'zustand/vanilla'
 import type { PythonEnvironment } from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
 import type { LiveOutputs } from './ipynb-kernel-outputs'
+import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { isRecord } from '../document/ipynb-parse'
 
 export type QueuedCell = { key: string; code: string }
@@ -37,6 +38,11 @@ export type NotebookKernelSession = {
   interruptStalled: boolean
   setup: KernelSetup | null
 }
+
+export type NotebookBinding = { readonly kernelId: string; filePath: string }
+type BoundNotebookSession = NotebookKernelSession & { binding: NotebookBinding }
+
+const bindingsByKernelId = new Map<string, NotebookBinding>()
 
 const IDLE_SESSION: NotebookKernelSession = {
   trusted: false,
@@ -75,7 +81,7 @@ function loadEnvironments(): Record<string, PythonEnvironment> {
 export const store = createStore<{
   /** The interpreter chosen per notebook, remembered in Orca rather than in the .ipynb. */
   environments: Record<string, PythonEnvironment>
-  sessions: Record<string, NotebookKernelSession>
+  sessions: Record<string, BoundNotebookSession>
 }>(() => ({ environments: loadEnvironments(), sessions: {} }))
 
 export function getSession(filePath: string): NotebookKernelSession {
@@ -88,8 +94,46 @@ export function updateSession(
 ): void {
   store.setState(({ sessions }) => {
     const session = sessions[filePath] ?? IDLE_SESSION
-    return { sessions: { ...sessions, [filePath]: { ...session, ...update(session) } } }
+    const binding = sessions[filePath]?.binding ?? {
+      kernelId: createNonSecureContextUuid(),
+      filePath
+    }
+    bindingsByKernelId.set(binding.kernelId, binding)
+    return { sessions: { ...sessions, [filePath]: { ...session, ...update(session), binding } } }
   })
+}
+
+export function notebookBinding(filePath: string): NotebookBinding | undefined {
+  return store.getState().sessions[filePath]?.binding
+}
+
+export function notebookBindingForKernel(kernelId: string): NotebookBinding | undefined {
+  return bindingsByKernelId.get(kernelId)
+}
+
+export function dropNotebookSession(filePath: string): void {
+  const { [filePath]: closed, ...sessions } = store.getState().sessions
+  if (closed) {
+    bindingsByKernelId.delete(closed.binding.kernelId)
+    store.setState({ sessions })
+  }
+}
+
+export function renameNotebookSession(from: string, to: string): void {
+  const { sessions, environments } = store.getState()
+  const { [from]: moved, ...rest } = sessions
+  if (!moved || Object.hasOwn(sessions, to)) {
+    return
+  }
+  moved.binding.filePath = to
+  const { [from]: environment, ...otherEnvironments } = environments
+  store.setState({
+    sessions: { ...rest, [to]: moved },
+    ...(environment ? { environments: { ...otherEnvironments, [to]: environment } } : {})
+  })
+  if (environment) {
+    saveEnvironments()
+  }
 }
 
 /** Kernel-level state; excludes run outputs so streaming output re-renders only its own cell. */

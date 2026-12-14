@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
+import type { AppState } from '@/store/types'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { handOffRenamedNotebookKernels } from './ipynb-kernel-rename'
 import type {
   KernelFrameEvent,
   KernelStartResult
@@ -13,25 +16,36 @@ import {
   selectEnvironment,
   trustNotebook
 } from './ipynb-kernel-session'
-import { getSession, setEnvironment } from './ipynb-kernel-store'
+import { getSession, notebookBinding, setEnvironment } from './ipynb-kernel-store'
 
-const { startKernel, execute, createVenv, frameHandlers } = vi.hoisted(() => {
-  const frameHandlers: ((event: KernelFrameEvent) => void)[] = []
-  const api = {
-    startKernel: vi.fn(),
-    execute: vi.fn(),
-    interrupt: vi.fn(),
-    createVenv: vi.fn(),
-    onKernelFrame: (handler: (event: KernelFrameEvent) => void) => {
-      frameHandlers.push(handler)
+const { startKernel, execute, createVenv, shutdownKernel, frameHandlers, storeListeners } =
+  vi.hoisted(() => {
+    const storeListeners: ((state: AppState, previous: AppState) => void)[] = []
+    const frameHandlers: ((event: KernelFrameEvent) => void)[] = []
+    const api = {
+      startKernel: vi.fn(),
+      execute: vi.fn(),
+      interrupt: vi.fn(),
+      shutdownKernel: vi.fn(),
+      createVenv: vi.fn(),
+      onKernelFrame: (handler: (event: KernelFrameEvent) => void) => {
+        frameHandlers.push(handler)
+        return () => {}
+      }
+    }
+    Object.assign(window, { api: { notebook: api } })
+    return { ...api, frameHandlers, storeListeners }
+  })
+
+vi.mock('@/store/index', () => ({
+  useAppStore: {
+    subscribe: (listener: (state: AppState, previous: AppState) => void) => {
+      storeListeners.push(listener)
       return () => {}
     }
   }
-  Object.assign(window, { api: { notebook: api } })
-  return { ...api, frameHandlers }
-})
-
-vi.mock('@/store/index', () => ({ useAppStore: { subscribe: () => () => {} } }))
+}))
+vi.mock('./ipynb-execution-host', () => ({ resolveNotebookExecutionHost: () => 'local' }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
 afterEach(() => {
@@ -61,7 +75,10 @@ it('ignores the reply of a kernel start superseded by a newer interpreter pick',
   newerReply({ status: 'ready' })
 
   await vi.waitFor(() => expect(getSession(filePath).status).toBe('ready'))
-  expect(execute).toHaveBeenCalledWith({ filePath, code: 'value = 1' })
+  expect(execute).toHaveBeenCalledWith({
+    kernelId: notebookBinding(filePath)!.kernelId,
+    code: 'value = 1'
+  })
 })
 
 it('does not let an earlier interrupt deadline mark a rerun of the same cell as stalled', async () => {
@@ -70,7 +87,10 @@ it('does not let an earlier interrupt deadline mark a rerun of the same cell as 
   const cell = { key: 'cell', code: 'import time; time.sleep(60)' }
   const finish = (): void =>
     frameHandlers.forEach((handler) =>
-      handler({ filePath, frame: { type: 'done', status: 'error', execution_count: 1 } })
+      handler({
+        kernelId: notebookBinding(filePath)!.kernelId,
+        frame: { type: 'done', status: 'error', execution_count: 1 }
+      })
     )
   startKernel.mockResolvedValue({ status: 'ready' })
   trustNotebook(filePath)
@@ -116,4 +136,73 @@ it('shows the venv creation reason without Electron’s IPC wrapper', async () =
   await createVirtualEnvironment(filePath, null)
 
   expect(getSession(filePath).setup?.error).toBe('Path is not authorized')
+})
+
+it('keeps queued cells and live output with a renamed notebook when the old name is reused', async () => {
+  const beforePath = '/project/rename-running.ipynb'
+  const afterPath = '/project/results.ipynb'
+  const tab = (path: string): OpenFile => ({
+    id: path,
+    filePath: path,
+    relativePath: path.slice('/project/'.length),
+    worktreeId: 'project',
+    mode: 'edit',
+    language: 'notebook',
+    isDirty: false
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The lifecycle only reads openFiles; this test fixes ownership to a local workspace.
+  const snapshot = (...paths: string[]): AppState => ({ openFiles: paths.map(tab) }) as AppState
+  startKernel.mockResolvedValue({ status: 'ready' })
+  trustNotebook(beforePath)
+  setEnvironment(beforePath, { path: '/envs/analysis/bin/python', name: 'analysis' })
+  await runCells(
+    beforePath,
+    [
+      { key: 'first', code: 'value = 42' },
+      { key: 'second', code: 'print(value)' }
+    ],
+    null
+  )
+  const original = notebookBinding(beforePath)!
+  const before = snapshot(beforePath)
+  const renamed = snapshot(afterPath)
+  handOffRenamedNotebookKernels(before, [
+    {
+      oldFileId: beforePath,
+      oldFilePath: beforePath,
+      newFileId: afterPath,
+      newFilePath: afterPath,
+      newRelativePath: 'results.ipynb',
+      newLanguage: 'notebook'
+    }
+  ])
+  for (const listener of storeListeners) {
+    listener(renamed, before)
+  }
+
+  expect(getSession(beforePath).trusted).toBe(false)
+  trustNotebook(beforePath)
+  const replacement = notebookBinding(beforePath)!
+  expect(replacement.kernelId).not.toBe(original.kernelId)
+
+  const emit = (frame: KernelFrameEvent['frame']): void => {
+    for (const handler of frameHandlers) {
+      handler({ kernelId: original.kernelId, frame })
+    }
+  }
+  emit({ type: 'done', status: 'ok', execution_count: 1 })
+  emit({ type: 'stream', content: { name: 'stdout', text: '42\n' } })
+  emit({ type: 'done', status: 'ok', execution_count: 2 })
+  expect(getSession(afterPath).runs.second).toMatchObject({
+    executionCount: 2,
+    outputs: [{ output_type: 'stream', name: 'stdout', text: '42\n' }]
+  })
+  expect(getSession(beforePath).runs).toEqual({})
+  expect(shutdownKernel).not.toHaveBeenCalledWith({ kernelId: original.kernelId })
+
+  for (const listener of storeListeners) {
+    listener(snapshot(beforePath), snapshot(afterPath, beforePath))
+  }
+  expect(shutdownKernel).toHaveBeenCalledWith({ kernelId: original.kernelId })
+  expect(notebookBinding(beforePath)).toBe(replacement)
 })
