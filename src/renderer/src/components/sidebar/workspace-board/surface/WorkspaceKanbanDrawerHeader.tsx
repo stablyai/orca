@@ -1,5 +1,5 @@
 import React from 'react'
-import { SquareArrowOutUpRight, X } from 'lucide-react'
+import { LogIn, SquareArrowOutUpRight, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -30,6 +30,7 @@ type WorkspaceKanbanDrawerHeaderProps = {
   onAddStatus: () => void
   onFilterMenuOpenChange: (open: boolean) => void
   onPopOut?: () => void
+  onMoveBack?: () => void
   standalone?: boolean
   onClose: () => void
 }
@@ -54,6 +55,7 @@ export default function WorkspaceKanbanDrawerHeader({
   onAddStatus,
   onFilterMenuOpenChange,
   onPopOut,
+  onMoveBack,
   standalone = false,
   onClose
 }: WorkspaceKanbanDrawerHeaderProps): React.JSX.Element {
@@ -120,6 +122,26 @@ export default function WorkspaceKanbanDrawerHeader({
             onRemoveStatus={onRemoveStatus}
             onAddStatus={onAddStatus}
           />
+          {onMoveBack ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={t(
+                    'window.workspaceHeader.moveBackToMain',
+                    'Move back to main window'
+                  )}
+                  onClick={onMoveBack}
+                >
+                  <LogIn className="size-3.5 rotate-180" aria-hidden />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={4}>
+                {t('window.workspaceHeader.moveBackToMain', 'Move back to main window')}
+              </TooltipContent>
+            </Tooltip>
+          ) : null}
         </div>
       </div>
     )

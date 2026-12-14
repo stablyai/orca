@@ -194,6 +194,13 @@ export default function WorkspaceKanbanDrawerContent({
     onOpenChange(false)
     void window.api.ui.openWorkspaceBoardPopout?.()
   }, [onOpenChange])
+  const canMoveBack =
+    standalone &&
+    typeof window !== 'undefined' &&
+    typeof window.api?.ui?.dockWorkspaceBoardToMain === 'function'
+  const handleMoveBack = useCallback(() => {
+    void window.api.ui.dockWorkspaceBoardToMain?.()
+  }, [])
   const {
     handleRenameStatus,
     handleChangeStatusColor,
@@ -279,6 +286,7 @@ export default function WorkspaceKanbanDrawerContent({
         onAddStatus: handleAddStatus,
         onFilterMenuOpenChange: onMenuOpenChange,
         onPopOut: canPopOut ? handlePopOut : undefined,
+        onMoveBack: canMoveBack ? handleMoveBack : undefined,
         onClose: handleHeaderClose
       }}
       laneGridProps={{

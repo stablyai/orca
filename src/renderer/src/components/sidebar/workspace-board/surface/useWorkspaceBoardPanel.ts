@@ -166,8 +166,12 @@ export function useWorkspaceBoardPanel(): WorkspaceBoardPanelState {
 
   useEffect(() => {
     window.addEventListener(TOGGLE_WORKSPACE_BOARD_EVENT, toggleWorkspaceBoard)
-    return () => window.removeEventListener(TOGGLE_WORKSPACE_BOARD_EVENT, toggleWorkspaceBoard)
-  }, [toggleWorkspaceBoard])
+    const offOpen = window.api?.ui?.onOpenWorkspaceBoard?.(openWorkspaceBoard)
+    return () => {
+      window.removeEventListener(TOGGLE_WORKSPACE_BOARD_EVENT, toggleWorkspaceBoard)
+      offOpen?.()
+    }
+  }, [openWorkspaceBoard, toggleWorkspaceBoard])
 
   return {
     workspaceBoardOpen,
