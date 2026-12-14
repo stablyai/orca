@@ -32,7 +32,7 @@ index 49fdf5b1bb4d6c1f602e36470248a10a690a3479..384f4db6f22d0691f66938d42333d1b0
      if (code !== NULL_CELL_CODE && cell.extended.underlineStyle === UnderlineStyle.DOTTED) {
        const lineWidth = Math.max(1, Math.floor(this._optionService.rawOptions.fontSize * this._coreBrowserService.dpr / 15));
 diff --git a/src/GlyphRenderer.ts b/src/GlyphRenderer.ts
-index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..25242e4368aee8ce8ceff30d6a550e864069f263 100644
+index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..594d5e58b8b3725c4cde66e599fdc37d87262776 100644
 --- a/src/GlyphRenderer.ts
 +++ b/src/GlyphRenderer.ts
 @@ -7,23 +7,50 @@ import { IRenderDimensions } from 'browser/renderer/shared/Types';
@@ -112,7 +112,7 @@ index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..25242e4368aee8ce8ceff30d6a550e86
  }`);
  }
  
-@@ -102,14 +131,14 @@ export class GlyphRenderer extends Disposable {
+@@ -102,14 +131,16 @@ export class GlyphRenderer extends Disposable {
    private _atlas: ITextureAtlas | undefined;
    private _lastSeenPageLayoutVersion: number = -1;
    private _pageOverflowWarned: boolean = false;
@@ -120,6 +120,8 @@ index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..25242e4368aee8ce8ceff30d6a550e86
 +  private _uploadedTextureCount: number = 0;
 +  private _firstDirtyRow = 0;
 +  private _lastDirtyRow = 0;
++  private _gapStart = 0;
++  private _gapEnd = 0;
 +  private _uploadedLength = 0;
 +  #staging = new UploadStaging(0);
    private readonly _vertices: IVertices = {
@@ -133,7 +135,7 @@ index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..25242e4368aee8ce8ceff30d6a550e86
    };
  
    constructor(
-@@ -223,13 +252,46 @@ export class GlyphRenderer extends Disposable {
+@@ -223,13 +254,48 @@ export class GlyphRenderer extends Disposable {
      if (!this._atlas) {
        return true;
      }
@@ -172,7 +174,9 @@ index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..25242e4368aee8ce8ceff30d6a550e86
 +    }
 +  }
 +
-+  public markRowsDirty(start: number, end: number): void {
++  public markRowsDirty(start: number, end: number, gapStart = 0, gapEnd = 0): void {
++    this._gapStart = this._lastDirtyRow < 0 ? gapStart : 0;
++    this._gapEnd = this._lastDirtyRow < 0 ? gapEnd : 0;
 +    this._firstDirtyRow = Math.min(this._firstDirtyRow, start);
 +    this._lastDirtyRow = Math.max(this._lastDirtyRow, end);
 +  }
@@ -180,12 +184,13 @@ index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..25242e4368aee8ce8ceff30d6a550e86
    public updateCell(x: number, y: number, code: number, bg: number, fg: number, ext: number, chars: string, width: number, lastBg: number): void {
      // Since this function is called for every cell (`rows*cols`), it must be very optimized. It
      // should not instantiate any variables unless a new glyph is drawn to the cache where the
-@@ -308,22 +370,23 @@ export class GlyphRenderer extends Disposable {
+@@ -308,22 +374,24 @@ export class GlyphRenderer extends Disposable {
      const terminal = this._terminal;
      const newCount = terminal.cols * terminal.rows * Constants.INDICES_PER_CELL;
  
 +    this._firstDirtyRow = 0;
 +    this._lastDirtyRow = terminal.rows - 1;
++    this._gapStart = this._gapEnd = 0;
 +
      // Clear vertices
      if (this._vertices.count !== newCount) {
@@ -212,7 +217,7 @@ index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..25242e4368aee8ce8ceff30d6a550e86
      for (let y = 0; y < terminal.rows; y++) {
        for (let x = 0; x < terminal.cols; x++) {
          this._vertices.attributes[i + 9] = x / terminal.cols;
-@@ -351,28 +414,7 @@ export class GlyphRenderer extends Disposable {
+@@ -351,28 +419,7 @@ export class GlyphRenderer extends Disposable {
      gl.useProgram(this._program);
      gl.bindVertexArray(this._vertexArrayObject);
  
@@ -242,7 +247,7 @@ index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..25242e4368aee8ce8ceff30d6a550e86
  
      // Bind the atlas page texture if they have changed. AtlasPage.version is globally
      // monotonic, so a page object swap at the same index (which happens after a page merge)
-@@ -388,15 +430,79 @@ export class GlyphRenderer extends Disposable {
+@@ -388,15 +435,97 @@ export class GlyphRenderer extends Disposable {
          this._bindAtlasPageTexture(gl, this._atlas, i);
        }
      }
@@ -291,26 +296,44 @@ index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..25242e4368aee8ce8ceff30d6a550e86
 +    const activeBuffer = staging.buffers[staging.active];
 +    staging.busy = true;
 +    try {
-+      // WebGL copies the fully overwritten prefix synchronously. No pane reads a previous upload.
-+      let count = 0;
-+      for (let y = first; y <= last; y++) {
-+        const start = y * this._terminal.cols * Constants.INDICES_PER_CELL;
-+        const row = this._vertices.attributes.subarray(start, start + lineLengths[y] * Constants.INDICES_PER_CELL);
-+        activeBuffer.set(row, count);
-+        count += row.length;
++      if (this._gapEnd > 0 && length === this._uploadedLength) {
++        let skippedCells = 0;
++        for (let y = this._gapStart; y < this._gapEnd; y++) {
++          skippedCells += lineLengths[y];
++        }
++        // Bound the number of writes and keep short gaps in one upload.
++        if (skippedCells >= 1024) {
++          offset += this._uploadRows(activeBuffer, lineLengths, first, this._gapStart - 1, offset, length);
++          offset += skippedCells * Constants.INDICES_PER_CELL;
++          first = this._gapEnd;
++        }
 +      }
-+
-+      if (count === length) {
-+        gl.bufferData(gl.ARRAY_BUFFER, activeBuffer.subarray(0, count), gl.STREAM_DRAW);
-+      } else if (count > 0) {
-+        gl.bufferSubData(gl.ARRAY_BUFFER, offset * Float32Array.BYTES_PER_ELEMENT, activeBuffer.subarray(0, count));
-+      }
++      this._uploadRows(activeBuffer, lineLengths, first, last, offset, length);
 +    } finally {
 +      staging.busy = false;
 +    }
 +    this._uploadedLength = length;
 +    this._firstDirtyRow = lineLengths.length;
 +    this._lastDirtyRow = -1;
++  }
++
++  private _uploadRows(activeBuffer: Float32Array, lineLengths: Uint32Array, first: number, last: number, offset: number, length: number): number {
++    const gl = this._gl;
++    // WebGL copies the fully overwritten prefix synchronously. No pane reads a previous upload.
++    let count = 0;
++    for (let y = first; y <= last; y++) {
++      const start = y * this._terminal.cols * Constants.INDICES_PER_CELL;
++      const row = this._vertices.attributes.subarray(start, start + lineLengths[y] * Constants.INDICES_PER_CELL);
++      activeBuffer.set(row, count);
++      count += row.length;
++    }
++
++    if (count === length) {
++      gl.bufferData(gl.ARRAY_BUFFER, activeBuffer.subarray(0, count), gl.STREAM_DRAW);
++    } else if (count > 0) {
++      gl.bufferSubData(gl.ARRAY_BUFFER, offset * Float32Array.BYTES_PER_ELEMENT, activeBuffer.subarray(0, count));
++    }
++    return count;
    }
  
    public setAtlas(atlas: ITextureAtlas): void {
@@ -324,7 +347,7 @@ index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..25242e4368aee8ce8ceff30d6a550e86
    }
  
    public invalidateAtlasTextures(): void {
-@@ -406,14 +512,54 @@ export class GlyphRenderer extends Disposable {
+@@ -406,14 +535,54 @@ export class GlyphRenderer extends Disposable {
    }
  
    private _bindAtlasPageTexture(gl: IWebGL2RenderingContext, atlas: ITextureAtlas, i: number): void {
@@ -1037,7 +1060,7 @@ index bfd6fd76cebe8f55dce7bfad5406d4f7cd184320..dc31998bae93ad3efa7bb134bb8a506e
    /**
     * Incremented whenever cached glyph texture page mappings may be stale, such as after atlas page
 diff --git a/src/WebglRenderer.ts b/src/WebglRenderer.ts
-index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..304539569110ecf5a3b24e0e69eab0b0027aca37 100644
+index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..625baaf8bab6c77fd4dcdbb4bdeb182f52ad59db 100644
 --- a/src/WebglRenderer.ts
 +++ b/src/WebglRenderer.ts
 @@ -130,6 +130,9 @@ export class WebglRenderer extends Disposable implements IRenderer {
@@ -1108,18 +1131,22 @@ index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..304539569110ecf5a3b24e0e69eab0b0
      this._glyphRenderer.value.render(this._model);
      if (!this._cursorBlinkStateManager.value || this._cursorBlinkStateManager.value.isCursorVisible) {
        this._rectangleRenderer.value.renderCursor();
-@@ -463,22 +484,25 @@ export class WebglRenderer extends Disposable implements IRenderer {
+@@ -463,24 +484,31 @@ export class WebglRenderer extends Disposable implements IRenderer {
        !this._coreService.isCursorHidden &&
        (!this._cursorBlinkStateManager.value || this._cursorBlinkStateManager.value.isCursorVisible);
      this._model.cursor = undefined;
 -    let modelUpdated = false;
 +    let firstChangedRow = end + 1;
 +    let lastChangedRow = -1;
++    let gapStart = 0;
++    let gapEnd = 0;
++    let stableOffsets = true;
  
      for (y = start; y <= end; y++) {
        row = y + terminal.buffer.ydisp;
        const bufferLine = terminal.buffer.lines.get(row);
        if (!bufferLine) {
++        stableOffsets = false;
 +        firstChangedRow = Math.min(firstChangedRow, y);
 +        lastChangedRow = y;
          this._model.lineLengths[y] = 0;
@@ -1132,11 +1159,23 @@ index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..304539569110ecf5a3b24e0e69eab0b0
          continue;
        }
        line = bufferLine;
++      let lineLength = 0;
 +      let rowUpdated = false;
        let rowHasBlinkingCells = false;
-       this._model.lineLengths[y] = 0;
+-      this._model.lineLengths[y] = 0;
        isCursorRow = cursorY === row;
-@@ -586,7 +610,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
+       skipJoinedCheckUntilX = 0;
+       joinedRanges = this._characterJoinerService.getJoinedCharacters(row);
+@@ -575,7 +603,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
+         }
+ 
+         if (code !== NULL_CELL_CODE) {
+-          this._model.lineLengths[y] = x + 1;
++          lineLength = x + 1;
+         }
+ 
+         // Nothing has changed, no updates needed
+@@ -586,7 +614,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
            continue;
          }
  
@@ -1145,14 +1184,21 @@ index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..304539569110ecf5a3b24e0e69eab0b0
  
          // Flag combined chars with a bit mask so they're easily identifiable
          if (chars.length > 1) {
-@@ -616,9 +640,36 @@ export class WebglRenderer extends Disposable implements IRenderer {
+@@ -616,9 +644,43 @@ export class WebglRenderer extends Disposable implements IRenderer {
            x--; // Go back to the previous update cell for next iteration
          }
        }
 +      if (rowUpdated) {
++        // A change in packed row lengths can move an otherwise untouched interval.
++        if (stableOffsets && lastChangedRow >= 0 && y - lastChangedRow - 1 > gapEnd - gapStart) {
++          gapStart = lastChangedRow + 1;
++          gapEnd = y;
++        }
++        stableOffsets &&= lineLength === this._model.lineLengths[y];
 +        firstChangedRow = Math.min(firstChangedRow, y);
 +        lastChangedRow = y;
 +      }
++      this._model.lineLengths[y] = lineLength;
        this._setRowBlinkState(y, rowHasBlinkingCells);
      }
 -    if (modelUpdated) {
@@ -1179,7 +1225,7 @@ index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..304539569110ecf5a3b24e0e69eab0b0
 +      }
 +    }
 +    if (lastChangedRow !== -1) {
-+      this._glyphRenderer.value!.markRowsDirty(firstChangedRow, lastChangedRow);
++      this._glyphRenderer.value!.markRowsDirty(firstChangedRow, lastChangedRow, gapStart, gapEnd);
        this._rectangleRenderer.value!.updateBackgrounds(this._model);
      }
      this._rectangleRenderer.value!.updateCursor(this._model);
