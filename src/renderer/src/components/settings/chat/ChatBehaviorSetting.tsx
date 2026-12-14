@@ -204,6 +204,11 @@ export function ChatBehaviorSetting({
         className="max-w-none"
       >
         <NativeChatAntigravityAutoCompactSetting
+          key={
+            hostScope.target.kind === 'environment'
+              ? `environment:${hostScope.target.environmentId}`
+              : 'local'
+          }
           settings={settings}
           updateSettings={updateSettings}
           hostScope={hostScope}

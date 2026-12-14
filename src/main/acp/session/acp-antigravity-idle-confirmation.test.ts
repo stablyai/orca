@@ -23,9 +23,13 @@ afterEach(async () => {
   for (const dispose of disposals.splice(0)) {
     await dispose()
   }
+  vi.unstubAllEnvs()
 })
 
-async function openAntigravityChat() {
+async function openAntigravityChat(launchEnvironment?: {
+  env: Record<string, string>
+  envToDelete: string[]
+}) {
   const spec = {
     ...ANTIGRAVITY_LAUNCH_SPEC,
     privateTempDirectory: undefined,
@@ -59,8 +63,8 @@ async function openAntigravityChat() {
     prefixArgs: [],
     args: [],
     cwd: tmpdir(),
-    env: {},
-    envToDelete: [],
+    env: launchEnvironment?.env ?? {},
+    envToDelete: launchEnvironment?.envToDelete ?? [],
     fullAccess: false,
     resume: input?.identity?.providerHandle?.nativeId
       ? {
@@ -181,6 +185,40 @@ async function openAntigravityChat() {
 }
 
 describe('Antigravity ACP idle confirmation', () => {
+  it.each<{
+    case: string
+    env: Record<string, string>
+    envToDelete: string[]
+    expected: number | undefined
+  }>([
+    { case: 'inherits the parent value', env: {}, envToDelete: [], expected: 500_000 },
+    {
+      case: 'prefers the launch overlay',
+      env: { AGY_CLI_AUTO_COMPACT_OVERRIDE: '600K' },
+      envToDelete: [],
+      expected: 600_000
+    },
+    {
+      case: 'honors deletion even after an overlay',
+      env: { AGY_CLI_AUTO_COMPACT_OVERRIDE: '600K' },
+      envToDelete: ['AGY_CLI_AUTO_COMPACT_OVERRIDE'],
+      expected: undefined
+    }
+  ])('reports the child threshold when it $case', async ({ env, envToDelete, expected }) => {
+    vi.stubEnv('AGY_CLI_AUTO_COMPACT_OVERRIDE', '500K')
+    const chat = await openAntigravityChat({ env, envToDelete })
+    chat.notify({ sessionUpdate: 'usage_update', used: 460_000, size: 1_048_576 })
+    await chat.finish()
+    await eventually(async () => {
+      const options = await chat.rig.host.readOptions(HOST_TEST_SESSION)
+      expect(options).toMatchObject({
+        contextUsage: { current: { used: { kind: 'estimate', usage: { inputTokens: 460_000 } } } }
+      })
+      const used = options?.contextUsage?.current?.used
+      expect(used?.kind === 'estimate' ? used.autoCompactAtTokens : undefined).toBe(expected)
+    })
+  })
+
   it('holds background commands and schedules across non-cancel turn errors and releases on completion without pinning foreground calls', async () => {
     const chat = await openAntigravityChat()
     chat.toolCall('bg-cmd', 'run_command', 'execute', 'in_progress', {
