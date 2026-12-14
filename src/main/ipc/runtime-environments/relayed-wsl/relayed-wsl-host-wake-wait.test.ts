@@ -4,6 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { toRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
+import {
+  isRecoverableRemoteRuntimeConnectionError,
+  toRemoteRuntimeClientErrorLike
+} from '../../../../shared/remote-runtime/remote-runtime-client-error-classification'
 
 const { sent, timesOut } = vi.hoisted(() => ({
   sent: new Array<{ method: string; timeoutMs: number; responseTimeoutMs?: number }>(),
@@ -100,16 +104,33 @@ describe('a call to a relayed WSL host its machine lists idle', () => {
     expect(sent.map(({ timeoutMs }) => timeoutMs)).toEqual([60_000])
   })
 
-  it('answers a person’s call that outlasts the wake with “still starting”, not a bare timeout', async () => {
+  it('says a listed-idle host is still starting, keeping the timeout every caller recovers from', async () => {
     listIdle()
     timesOut.value = true
-    await expect(call({ wake: true })).resolves.toMatchObject({
+    const response = await call({ wake: true })
+    expect(response).toMatchObject({
       ok: false,
       error: {
-        code: 'relayed_wsl_host_still_starting',
+        code: 'runtime_timeout',
         message: 'The WSL host on Windows is still starting. Try again in a moment.'
       }
     })
+    const error = response.ok ? null : response.error
+    expect(isRecoverableRemoteRuntimeConnectionError(toRemoteRuntimeClientErrorLike(error))).toBe(
+      true
+    )
+  })
+
+  it('leaves a person’s timeout on a host that was up as it was: no “still starting”', async () => {
+    timesOut.value = true
+    const failure = await call({ wake: true }).catch((error: unknown) => error)
+    expect(failure).toMatchObject({
+      code: 'runtime_timeout',
+      message: 'Timed out waiting for the remote Orca runtime to respond.'
+    })
+    expect(isRecoverableRemoteRuntimeConnectionError(toRemoteRuntimeClientErrorLike(failure))).toBe(
+      true
+    )
   })
 
   it('leaves a poll’s timeout as it was', async () => {

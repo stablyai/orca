@@ -26,7 +26,7 @@ vi.mock('../../rpc/calls/runtime-rpc-call', () => ({
         id: 'status.get',
         ok: false,
         error: {
-          code: 'relayed_wsl_host_still_starting',
+          code: 'runtime_timeout',
           message: 'The WSL host on Windows is still starting. Try again in a moment.'
         }
       })

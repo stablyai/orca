@@ -1,7 +1,4 @@
-import {
-  RELAYED_WSL_HOST_STILL_STARTING_ERROR_CODE,
-  RELAYED_WSL_WAKE_BUDGET_MS
-} from '../../../../shared/remote-runtime/relay/relayed-wsl-wake-budget'
+import { RELAYED_WSL_WAKE_BUDGET_MS } from '../../../../shared/remote-runtime/relay/relayed-wsl-wake-budget'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { englishTranslate } from '../../../../shared/i18n/english-translate'
@@ -31,7 +28,12 @@ export function relayedWslHostCallBudgets(call: {
   }
 }
 
-/** A person's call that outlasted the wake budget is answered in words, never a bare timeout. */
+/**
+ * A person's call to a host listed idle that outlasted the wake budget: still a `runtime_timeout`,
+ * so every caller's recovery (a save that may have landed, a retry) reads it as before, but in
+ * words that say the host is starting. Answered rather than thrown so the code survives IPC, whose
+ * rejection keeps only the message, and that message is translated. Never for a host that was up.
+ */
 export function relayedWslHostStillStarting<TResult>(
   error: unknown,
   method: string,
@@ -45,12 +47,13 @@ export function relayedWslHostStillStarting<TResult>(
     id: method,
     ok: false,
     error: {
-      code: RELAYED_WSL_HOST_STILL_STARTING_ERROR_CODE,
+      code: error.code,
       message: translate(
         'relayedWsl.errors.stillStarting',
         'The WSL host on {{machine}} is still starting. Try again in a moment.',
         { machine: machine.name }
-      )
+      ),
+      ...(error.data !== undefined ? { data: error.data } : {})
     }
   }
 }

@@ -166,6 +166,8 @@ export async function callRelayedWslHost<TResult = unknown>(
   const idlePassive =
     call.background === true || (call.wake !== true && isRelayedWslHostListedIdle(target))
   const knownHostRuntimeId = relayedWslHostRuntimeId(target)
+  // Read before the call: a host listed idle is the one a timeout may mean is still waking.
+  const listedIdle = isRelayedWslHostListedIdle(target)
   const budgets = relayedWslHostCallBudgets({
     ...call,
     timeoutMs: call.timeoutMs ?? DEFAULT_TIMEOUT_MS
@@ -184,9 +186,10 @@ export async function callRelayedWslHost<TResult = unknown>(
       { idlePassive, responseTimeoutMs: budgets.responseTimeoutMs, onDispatched: call.onDispatched }
     )
   } catch (error) {
-    const stillStarting = budgets.wakeWait
-      ? relayedWslHostStillStarting<TResult>(error, method, environment)
-      : null
+    const stillStarting =
+      budgets.wakeWait && listedIdle
+        ? relayedWslHostStillStarting<TResult>(error, method, environment)
+        : null
     if (stillStarting) {
       return stillStarting
     }

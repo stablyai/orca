@@ -5,6 +5,3 @@
  * link it opens to the host. Only a person's call gets it: a poll never starts the host (E9).
  */
 export const RELAYED_WSL_WAKE_BUDGET_MS = 60_000
-
-/** A person's call outlasted the wake budget: the host is still starting, and a retry may land. */
-export const RELAYED_WSL_HOST_STILL_STARTING_ERROR_CODE = 'relayed_wsl_host_still_starting'
