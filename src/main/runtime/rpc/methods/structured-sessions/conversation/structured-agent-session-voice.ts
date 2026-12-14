@@ -4,6 +4,8 @@ import { defineMethod, defineStreamingMethod } from '../../../core'
 import { requireStructuredSessionHost as requireSessionHost } from '../creation/structured-agent-session-gate'
 import {
   CodexVoicesParams,
+  GeminiLiveConversationParams,
+  GeminiLiveInputParams,
   VoiceConversationParams
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-voice-params'
 import { structuredAgentSessionSubscriptionId } from '../subscriptions/structured-agent-session-subscription-id'
@@ -12,6 +14,8 @@ import type {
   AgentSessionCodexVoices,
   AgentSessionVoiceEvent
 } from '../../../../../../shared/agent-session/agent-session-voice-conversation'
+import type { AgentSessionGeminiLiveEvent } from '../../../../../../shared/agent-session/gemini-live-voice'
+import { defaultGeminiLiveVoiceRegistry } from '../../../../../native-chat/voice/gemini-live/gemini-live-registry'
 
 export const STRUCTURED_AGENT_SESSION_VOICE_METHODS = [
   defineMethod({
@@ -75,6 +79,69 @@ export const STRUCTURED_AGENT_SESSION_VOICE_METHODS = [
       } else if (stream.isClosed()) {
         handle.stop()
       }
+    }
+  }),
+  defineStreamingMethod({
+    name: 'agentSession.geminiLiveConversation',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: GeminiLiveConversationParams,
+    handler: async (params, ctx, emit) => {
+      const host = requireSessionHost(ctx, params.sessionId)
+      let handle: { stop: () => void } | undefined
+      let ended = false
+      const stream = bindStructuredAgentSessionStream(
+        ctx,
+        `${structuredAgentSessionSubscriptionId(ctx, params.sessionId)}:gemini-live`,
+        () => handle?.stop()
+      )
+      if (stream.isClosed()) {
+        return
+      }
+      const deliver = (event: AgentSessionGeminiLiveEvent): void => {
+        if (ended) {
+          return
+        }
+        let delivered = true
+        try {
+          emit(event)
+        } catch {
+          delivered = false
+        }
+        if (!delivered || event.type === 'ended' || event.type === 'refused') {
+          ended = true
+          stream.close()
+        }
+      }
+      handle = defaultGeminiLiveVoiceRegistry.start({
+        host,
+        sessionId: params.sessionId,
+        callId: params.callId,
+        ...(params.voice ? { voice: params.voice } : {}),
+        emit: deliver
+      })
+      if (stream.isClosed()) {
+        handle.stop()
+      }
+    }
+  }),
+  defineMethod({
+    name: 'agentSession.geminiLiveInput',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: GeminiLiveInputParams,
+    handler: async (params, ctx): Promise<{ accepted: boolean }> => {
+      requireSessionHost(ctx, params.sessionId)
+      const accepted =
+        params.kind === 'audio'
+          ? defaultGeminiLiveVoiceRegistry.feedInput(params.sessionId, params.callId, {
+              kind: 'audio',
+              pcmBase64: params.pcmBase64
+            })
+          : defaultGeminiLiveVoiceRegistry.feedInput(params.sessionId, params.callId, {
+              kind: params.kind
+            })
+      return { accepted }
     }
   })
 ]

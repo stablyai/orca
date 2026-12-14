@@ -15,6 +15,11 @@ import type {
 } from '../../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionTurnCompletionEvent } from '../../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type { AgentSessionVoiceEvent } from '../../../../../shared/agent-session/agent-session-voice-conversation'
+import type {
+  AgentSessionGeminiLiveEvent,
+  GeminiLiveVoiceName
+} from '../../../../../shared/agent-session/gemini-live-voice'
+import { callStructuredAgentSession } from './structured-agent-session-call'
 
 async function subscribeStructuredAgentSessionMethod<TEvent>(
   target: RuntimeClientTarget,
@@ -101,5 +106,36 @@ export function subscribeStructuredAgentSessionVoice(
     onEvent,
     onError,
     onClose
+  )
+}
+
+/** One Gemini Live voice attempt; unsubscribing closes the host's Gemini Live WebSocket. */
+export function subscribeStructuredAgentSessionGeminiLive(
+  target: RuntimeClientTarget,
+  params: { sessionId: string; callId: string; voice?: GeminiLiveVoiceName },
+  onEvent: (event: AgentSessionGeminiLiveEvent) => void,
+  onError: (error: unknown) => void,
+  onClose: () => void
+): Promise<{ unsubscribe: () => void }> {
+  return subscribeStructuredAgentSessionMethod(
+    target,
+    'agentSession.geminiLiveConversation',
+    params,
+    onEvent,
+    onError,
+    onClose
+  )
+}
+
+export function sendStructuredAgentSessionGeminiLiveInput(
+  target: RuntimeClientTarget,
+  params:
+    | { sessionId: string; callId: string; kind: 'audio'; pcmBase64: string }
+    | { sessionId: string; callId: string; kind: 'audio-stream-end' | 'cancel-delegation' }
+): Promise<{ accepted: boolean }> {
+  return callStructuredAgentSession<{ accepted: boolean }>(
+    target,
+    'agentSession.geminiLiveInput',
+    params
   )
 }

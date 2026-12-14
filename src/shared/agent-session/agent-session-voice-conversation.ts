@@ -17,7 +17,7 @@ export const AGENT_SESSION_VOICE_END_REASONS = [
 export type AgentSessionVoiceEndReason = (typeof AGENT_SESSION_VOICE_END_REASONS)[number]
 
 /** Why a start never reached the provider. */
-export type AgentSessionVoiceRefusal = 'busy' | 'not-running' | 'unsupported'
+export type AgentSessionVoiceRefusal = 'busy' | 'not-running' | 'unsupported' | 'api-key-missing'
 
 export type AgentSessionVoiceEvent =
   /** The provider created the call; the renderer applies this as the peer's remote answer. */

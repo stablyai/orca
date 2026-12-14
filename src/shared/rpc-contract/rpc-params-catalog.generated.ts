@@ -1129,6 +1129,8 @@ import {
 } from './structured-agent-session/structured-agent-session-subscribe-params'
 import {
   CodexVoicesParams,
+  GeminiLiveConversationParams,
+  GeminiLiveInputParams,
   VoiceConversationParams
 } from './structured-agent-session/structured-agent-session-voice-params'
 import { CancelUsageLimitContinueParams } from './structured-agent-session/usage-limit-continue-params'
@@ -1383,6 +1385,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.earlierOperations': EarlierOperationsParams,
   'agentSession.ensure': AttachParams,
   'agentSession.find': FindParams,
+  'agentSession.geminiLiveConversation': GeminiLiveConversationParams,
+  'agentSession.geminiLiveInput': GeminiLiveInputParams,
   'agentSession.handoffStatus': HandoffStatusParams,
   'agentSession.history': HistoryParams,
   'agentSession.hold': HoldParams,

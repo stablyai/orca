@@ -112,6 +112,8 @@ export type DictationMode = 'toggle' | 'hold'
 
 export type SpeechGpuMode = 'auto' | 'off'
 
+export type LiveVoiceEngine = 'codex' | 'gemini-live'
+
 export type VoiceSettings = {
   enabled: boolean
   sttModel: string
@@ -148,6 +150,12 @@ export type VoiceSettings = {
   dictationCorrectionWord?: string
   /** Codex Voice mode's voice, as Codex lists it. Absent = Codex's configured or built-in voice. */
   codexVoice?: string
+  /** Native chat live voice engine. Absent = 'codex' for backwards compatibility. */
+  liveVoiceEngine?: LiveVoiceEngine
+  /** Gemini Live prebuilt voice name. Absent = built-in default ('Puck'). */
+  geminiLiveVoice?: string
+  /** Host status mirror only; the Gemini Live API key never leaves the host process. */
+  geminiLiveApiKeyConfigured?: boolean
 }
 
 /** Where a dictation goes: an engine in the desktop's own process takes repoTerms, a host resolves worktreeId itself. */
