@@ -108,7 +108,7 @@ public static class OrcaDesktopWin32 {
     private static extern bool IsWindowVisible(IntPtr hwnd);
 
     [DllImport("user32.dll")]
-    public static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+    private static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetWindow(IntPtr hwnd, uint command);
@@ -144,23 +144,35 @@ public static class OrcaDesktopWin32 {
         return name != "tooltips_class32" && name != "#32768" && name != "SysShadow";
     }
 
-    // UI Automation includes owned file dialogs in the target tree even when another process hosts them.
+    // True when owner is in hwnd's owner chain; a dialog can be owned through another dialog, and the selected window can itself be owned.
+    private static bool IsOwnedBy(IntPtr hwnd, IntPtr owner) {
+        const uint ownerWindow = 4;
+        for (var depth = 0; depth < 16 && hwnd != IntPtr.Zero; depth++) {
+            hwnd = GetWindow(hwnd, ownerWindow);
+            if (hwnd == owner && owner != IntPtr.Zero) { return true; }
+        }
+        return false;
+    }
+
+    // The process hosting a control that input may go to, or 0. UI Automation lists an owned file dialog in the
+    // target's tree even when another process hosts it (Chromium runs the Windows picker in a utility process).
     public static uint ControlProcessId(IntPtr hwnd, int processId, IntPtr target, out IntPtr dialog) {
         dialog = IntPtr.Zero;
         uint owner;
         if (!IsWindow(hwnd) || GetWindowThreadProcessId(hwnd, out owner) == 0) { return 0; }
 
-        const uint rootAncestor = 2, rootOwner = 3;
+        const uint rootAncestor = 2;
         var root = GetAncestor(hwnd, rootAncestor);
-        if (root == IntPtr.Zero) { return 0; }
-        var matchingPid = owner == (uint)processId ? owner : 0;
-        if (root == target) { return matchingPid; }
-
         var className = new System.Text.StringBuilder(256);
-        if (GetClassName(root, className, className.Capacity) == 0) { return 0; }
-        if (className.ToString() != "#32770") { return matchingPid; }
-        if (GetAncestor(root, rootOwner) != target || !IsTargetWindow(target, processId) ||
-            !IsTargetWindow(root, (int)owner)) { return 0; }
+        var ownedDialog = root != IntPtr.Zero && root != target &&
+            GetClassName(root, className, className.Capacity) != 0 && className.ToString() == "#32770" &&
+            IsOwnedBy(root, target) && IsTargetWindow(root, (int)owner);
+        // Why: the target's own controls pass on the process alone, as they did before dialogs were known.
+        if (owner == (uint)processId) {
+            if (ownedDialog) { dialog = root; }
+            return owner;
+        }
+        if (!ownedDialog || !IsTargetWindow(target, processId)) { return 0; }
         dialog = root;
         return owner;
     }
@@ -1095,25 +1107,33 @@ function Assert-OrcaWindowOwner([IntPtr]$Handle, $Process, [switch]$PassThru) {
         throw "stale element: the control's window no longer belongs to the target app; run get-app-state again and use a fresh element index"
     }
     if ($dialog -ne [IntPtr]::Zero) {
-        $dialogProcess = if ($owner -eq $Process.Id) { $Process } else { Get-Process -Id $owner }
+        $dialogProcess = if ($owner -eq $Process.Id) { $Process } else { Get-Process -Id $owner -ErrorAction SilentlyContinue }
+        if ($null -eq $dialogProcess) {
+            throw "stale element: the dialog's process exited; run get-app-state again and use a fresh element index"
+        }
         Assert-OrcaProcessAllowed $dialogProcess ([OrcaDesktopWin32]::GetWindowTitle($dialog))
         Assert-OrcaInputAllowed $dialogProcess
         if ($PassThru) { return $dialog }
     }
 }
 
+# The owned dialog an element sits in, once it passes the blocked-app and elevation checks; $null when the element
+# is in the target window itself or its window can't be told, which UI Automation actions never needed to know.
 function Get-OrcaElementDialog($Element, $Process) {
     # A UIA child without an HWND shares its nearest native ancestor's window.
     $current = $Element
-    for ($depth = 0; $null -ne $current -and $depth -le $MaxDepth; $depth++) {
-        $control = try { [IntPtr][int64]$current.Current.NativeWindowHandle } catch { break }
+    # Why: a walk limit only against a cycle; the tree renderer's depth limit skips unnamed panes, so it can't bound this.
+    for ($step = 0; $null -ne $current -and $step -lt 256; $step++) {
+        $control = try { [IntPtr][int64]$current.Current.NativeWindowHandle } catch { return $null }
         if ($control -ne [IntPtr]::Zero) {
-            if ([OrcaDesktopWin32]::GetAncestor($control, 2) -eq $Process.TargetWindow) { return $null }
+            $dialog = [IntPtr]::Zero
+            [void][OrcaDesktopWin32]::ControlProcessId($control, $Process.Id, $Process.TargetWindow, [ref]$dialog)
+            if ($dialog -eq [IntPtr]::Zero) { return $null }
             return Assert-OrcaWindowOwner $control $Process -PassThru
         }
         $current = try { [Windows.Automation.TreeWalker]::RawViewWalker.GetParent($current) } catch { $null }
     }
-    throw "stale element: cannot locate the control's window; run get-app-state again and use a fresh element index"
+    $null
 }
 
 # The element's own window when it is a native control of BaseClass in the target app.
