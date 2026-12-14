@@ -102,7 +102,11 @@ export function TaskFolderPrStatusBadge({
   // Scope pending requests, stale results and popover actions to one exact set of branches.
   return (
     <ReviewSummary
-      key={JSON.stringify([route.hostId, route.worktreeId, targets])}
+      key={JSON.stringify([
+        route.hostId,
+        route.worktreeId,
+        targets.map(({ rootPath, sourcePath, branch }) => [rootPath, sourcePath, branch])
+      ])}
       route={route}
       targets={targets}
       onPushAndPr={onPushAndPr}

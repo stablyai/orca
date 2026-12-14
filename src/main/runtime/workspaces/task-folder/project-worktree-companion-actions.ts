@@ -226,7 +226,7 @@ export async function getCompanionFileDiff(args: {
     const candidate = path.join(rootReal, ...normalizedRel.split('/'))
     const fileReal = await fs.realpath(candidate)
     const rel = path.relative(rootReal, fileReal)
-    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+    if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
       throw new Error('File path outside repository root')
     }
     const stat = await fs.stat(fileReal)
