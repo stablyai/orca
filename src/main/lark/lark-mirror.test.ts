@@ -11,6 +11,7 @@ import type {
 } from '../../shared/connectors/external-conversation-link'
 import { makeTestBot } from '../bots/bot.test-fixture'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
+import { chatPaneKey } from '../external-conversations/external-conversation-chat'
 import type {
   ConversationEvent,
   ConversationWatchListener
@@ -21,7 +22,7 @@ import { larkReplyAccount } from './lark-bridge'
 import { LarkCredentialStore } from './lark-credential-store'
 import { LarkHostService } from './lark-host-service'
 import { larkConversationExternalId } from './lark-message-text'
-import { larkMirrorUuid } from './lark-mirror'
+import { deliverLarkMirrorTurn, larkMirrorUuid } from './lark-mirror'
 import { LarkStateStore } from './lark-state-store'
 
 const APP = 'cli_a1b2c3d4e5f60001'
@@ -29,19 +30,25 @@ const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
 const DM_CHAT = 'oc_dm_ada'
 const DM_EXTERNAL_ID = larkConversationExternalId(APP, DM_CHAT)
 const OWNER_OPEN_ID = 'ou_owner_ada'
+const WORKTREE = 'folder:scout'
+const DM_SESSION = 'sess_dm_ada'
 
-// The turn-end the decision seam (endLarkUnaskedTurn) emits for a turn the DM didn't ask for.
+// The turn-end the decision seam (endLarkUnaskedTurn) emits for a turn the DM didn't ask for: pane and
+// workspace are the ending chat's own, exactly as conversationPane names them (the link's own paneKey,
+// which chatLink derives from the session). A test that ends the turn of another chat (a rebind)
+// passes that chat's session or workspace.
 function mirrorTurnEnd(
   externalId: string,
   turnId: number,
   text: string,
-  at: number
+  at: number,
+  chat: { sessionId?: string; worktreeId?: string } = {}
 ): ConversationEvent {
   return {
     kind: 'turn-ended',
     conversation: { source: 'lark', externalId },
-    worktreeId: 'folder:scout',
-    paneKey: 'pane:1',
+    worktreeId: chat.worktreeId ?? WORKTREE,
+    paneKey: chatPaneKey(chat.sessionId ?? DM_SESSION),
     turnId,
     stopReason: 'success',
     origin: 'local',
@@ -62,7 +69,7 @@ function dmLink(
     externalId,
     sessionId,
     agent: 'claude',
-    paneKey: `pane:${sessionId}`,
+    paneKey: chatPaneKey(sessionId),
     bot: { kind: 'bot-chat', botId: 'bot-scout' },
     opener,
     createdAt: 100
@@ -81,7 +88,7 @@ function makeFakeSeam() {
     },
     linkedChat: (key: { externalId: string }) => {
       const link = links.get(key.externalId)
-      return link ? { worktreeId: 'folder:scout', sessionId: link.sessionId } : null
+      return link ? { worktreeId: WORKTREE, sessionId: link.sessionId } : null
     },
     linkForSession: (sessionId: string) =>
       [...links.values()].find((link) => link.sessionId === sessionId),
@@ -130,6 +137,7 @@ describe('Lark mirror: a turn the owner DM did not ask for', () => {
   const servers: FakeLarkServer[] = []
   const services: LarkHostService[] = []
   let previousSecretStore: PropertyDescriptor | undefined
+  type Harness = Awaited<ReturnType<typeof createHarness>>
 
   beforeEach(() => {
     previousSecretStore = Object.getOwnPropertyDescriptor(globalThis, SECRET_STORE_SLOT)
@@ -183,7 +191,7 @@ describe('Lark mirror: a turn the owner DM did not ask for', () => {
     // The owner's DM link, opener stamped from the trusted owner gate (role owner, the paired id).
     fake.links.set(
       DM_EXTERNAL_ID,
-      dmLink(DM_EXTERNAL_ID, { role: 'owner', dm: true, openId: OWNER_OPEN_ID }, 'sess_dm_ada')
+      dmLink(DM_EXTERNAL_ID, { role: 'owner', dm: true, openId: OWNER_OPEN_ID }, DM_SESSION)
     )
     const replyOutbox = makeFakeReplyJournal()
     await credStore.saveApp({
@@ -217,6 +225,23 @@ describe('Lark mirror: a turn the owner DM did not ask for', () => {
 
   const answerOps = (server: FakeLarkServer, text: string) =>
     server.ops.filter((op) => op.kind === 'send' && op.content?.includes(text))
+
+  // The delivery gate itself, awaited: a refusal is the call's return, and an accepted end is awaited
+  // through its own post, so an assertion about the fake server never races a request still in flight.
+  const deliverMirror = async (harness: Harness, event: ConversationEvent) => {
+    const app = await harness.service.credentialStore.getApp(APP)
+    await deliverLarkMirrorTurn(
+      {
+        stateStore: harness.stateStore,
+        getBotNameForApp: () => 'Scout',
+        seam: () => harness.fake.seam,
+        getOwnerOpenId: () => app?.ownerOpenId ?? null
+      },
+      new Set(),
+      harness.service.getRestClient(APP),
+      event
+    )
+  }
 
   it('delivers the reply once to the bound DM, and a re-run of the same turn is a no-op', async () => {
     const { server, service, fake } = await createHarness()
@@ -262,8 +287,8 @@ describe('Lark mirror: a turn the owner DM did not ask for', () => {
     fake.emit({
       kind: 'turn-ended',
       conversation: { source: 'lark', externalId: DM_EXTERNAL_ID },
-      worktreeId: 'folder:scout',
-      paneKey: 'pane:1',
+      worktreeId: WORKTREE,
+      paneKey: chatPaneKey(DM_SESSION),
       turnId: 3_000,
       stopReason: 'success',
       stateOnly: true,
@@ -306,7 +331,11 @@ describe('Lark mirror: a turn the owner DM did not ask for', () => {
     )!
 
     // A mirror turn ends while that slot waits: its reply posts, but the slot is untouched.
-    fake.emit(mirrorTurnEnd(externalId, 9_000, 'mirror reply beside the slot', 1_700_000_006_000))
+    fake.emit(
+      mirrorTurnEnd(externalId, 9_000, 'mirror reply beside the slot', 1_700_000_006_000, {
+        sessionId: 'sess_dm_race'
+      })
+    )
     await vi.waitFor(() =>
       expect(answerOps(server, 'mirror reply beside the slot')).toHaveLength(1)
     )
@@ -318,8 +347,8 @@ describe('Lark mirror: a turn the owner DM did not ask for', () => {
     fake.emit({
       kind: 'prompt',
       conversation: { source: 'lark', externalId },
-      worktreeId: 'folder:scout',
-      paneKey: 'pane:1',
+      worktreeId: WORKTREE,
+      paneKey: chatPaneKey('sess_dm_race'),
       prompt: {
         promptId: 'prompt_race',
         kind: 'approval',
@@ -362,7 +391,11 @@ describe('Lark mirror: a turn the owner DM did not ask for', () => {
       memberExternalId,
       dmLink(memberExternalId, { role: 'member', dm: true, openId: 'ou_member_bob' }, 'sess_dm_bob')
     )
-    fake.emit(mirrorTurnEnd(memberExternalId, 7_000, 'member must not see this', 1_700_000_006_000))
+    fake.emit(
+      mirrorTurnEnd(memberExternalId, 7_000, 'member must not see this', 1_700_000_006_000, {
+        sessionId: 'sess_dm_bob'
+      })
+    )
     fake.emit(mirrorTurnEnd(DM_EXTERNAL_ID, 8_000, 'owner result', 1_700_000_007_000))
     await vi.waitFor(() => expect(answerOps(server, 'owner result')).toHaveLength(1))
     expect(answerOps(server, 'member must not see this')).toHaveLength(0)
@@ -374,7 +407,8 @@ describe('Lark mirror: a turn the owner DM did not ask for', () => {
   })
 
   it('refuses a DM whose opener is not the credential’s current owner', async () => {
-    const { server, fake } = await createHarness()
+    const harness = await createHarness()
+    const { server, fake } = harness
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const staleExternalId = larkConversationExternalId(APP, 'oc_dm_stale')
     // role 'owner' but an id that is no longer the paired owner: the live credential check refuses it.
@@ -386,12 +420,69 @@ describe('Lark mirror: a turn the owner DM did not ask for', () => {
         'sess_dm_stale'
       )
     )
-    fake.emit(
-      mirrorTurnEnd(staleExternalId, 11_000, 'stale owner must not see this', 1_700_000_006_000)
+    // Awaited through the real gate, so the stale branch has returned before the server is read: a
+    // regression that accepted it would have posted (or failed to post) by then, not stayed in flight.
+    await deliverMirror(
+      harness,
+      mirrorTurnEnd(staleExternalId, 11_000, 'stale owner must not see this', 1_700_000_006_000, {
+        sessionId: 'sess_dm_stale'
+      })
     )
-    fake.emit(mirrorTurnEnd(DM_EXTERNAL_ID, 12_000, 'current owner result', 1_700_000_007_000))
-    await vi.waitFor(() => expect(answerOps(server, 'current owner result')).toHaveLength(1))
     expect(answerOps(server, 'stale owner must not see this')).toHaveLength(0)
+
+    // Positive control: the credential's own owner DM still receives its unasked turn, once.
+    await deliverMirror(
+      harness,
+      mirrorTurnEnd(DM_EXTERNAL_ID, 12_000, 'current owner result', 1_700_000_007_000)
+    )
+    expect(answerOps(server, 'current owner result')).toHaveLength(1)
+  })
+
+  it('refuses an end whose DM was rebound to another chat, and posts the bound chat’s own', async () => {
+    const harness = await createHarness()
+    const { server, fake } = harness
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const owner: ExternalConversationOpener = { role: 'owner', dm: true, openId: OWNER_OPEN_ID }
+    // The turn ended while the DM was bound to an older chat, and a new Home Chat has taken the DM
+    // since (a rebind rewrites the link, same DM, new pane): the older end is stale.
+    fake.links.set(DM_EXTERNAL_ID, dmLink(DM_EXTERNAL_ID, owner, 'sess_replaced'))
+    const staleEnd = mirrorTurnEnd(
+      DM_EXTERNAL_ID,
+      13_000,
+      'replaced chat must stay in Orca',
+      1_700_000_006_000,
+      { sessionId: 'sess_replaced' }
+    )
+    fake.links.set(DM_EXTERNAL_ID, dmLink(DM_EXTERNAL_ID, owner, DM_SESSION))
+    await deliverMirror(harness, staleEnd)
+    expect(answerOps(server, 'replaced chat must stay in Orca')).toHaveLength(0)
+    expect(
+      warn.mock.calls.some(([msg]) =>
+        typeof msg === 'string' ? msg.includes('the DM is bound to another chat') : false
+      )
+    ).toBe(true)
+
+    // A chat in another workspace is not the bound one either, even with the pane name matching.
+    await deliverMirror(
+      harness,
+      mirrorTurnEnd(
+        DM_EXTERNAL_ID,
+        14_000,
+        'other workspace must stay in Orca',
+        1_700_000_007_000,
+        {
+          worktreeId: 'folder:elsewhere'
+        }
+      )
+    )
+    expect(answerOps(server, 'other workspace must stay in Orca')).toHaveLength(0)
+
+    // The bound chat's own unasked end still posts, once.
+    await deliverMirror(
+      harness,
+      mirrorTurnEnd(DM_EXTERNAL_ID, 15_000, 'bound chat result', 1_700_000_008_000)
+    )
+    expect(answerOps(server, 'bound chat result')).toHaveLength(1)
   })
 
   it('keeps every derived delivery uuid within Lark’s 50-character limit', () => {

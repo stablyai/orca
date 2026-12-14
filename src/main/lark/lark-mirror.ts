@@ -186,6 +186,19 @@ function ownerDmLink(
   return link
 }
 
+/** Whether the end still belongs to the chat the DM is bound to now. A rebind while the end was reading
+ *  its turn (a new Home Chat took the DM, or the chat was linked into another pane or workspace) leaves
+ *  the old end stale, so its reply stays in Orca instead of reaching the new chat's DM. Both reads are
+ *  synchronous, so no rebind can slip in between the owner proof and this check. */
+function endedByBoundChat(
+  deps: { seam: () => ExternalConversationSeam | null },
+  link: ExternalConversationLink,
+  event: ConversationTurnEnd
+): boolean {
+  const chat = deps.seam()?.linkedChat({ source: 'lark', externalId: link.externalId })
+  return chat?.worktreeId === event.worktreeId && link.paneKey === event.paneKey
+}
+
 /** A mirrored turn's reply to the owner DM: the stable uuid makes a retry or restart re-run a
  *  no-op, and a group thread (no DM target) is left alone. Any other event is a no-op. */
 export async function deliverLarkMirrorTurn(
@@ -215,10 +228,21 @@ export async function deliverLarkMirrorTurn(
   }
   // The destination must be the owner's DM, proven now from the trusted owner identity — never a
   // member's DM that displaced the owner's link on the bot's shared Chat.
-  if (!ownerDmLink(deps, parsed.appId, externalId)) {
+  const link = ownerDmLink(deps, parsed.appId, externalId)
+  if (!link) {
     console.warn('[lark-bridge] mirrored turn refused: DM is not the owner’s', {
       appId: parsed.appId,
       externalId
+    })
+    return
+  }
+  // The end must be the bound chat's own: the DM is rebound to a new chat while an older end waits to
+  // post, and that older chat's answer belongs to Orca, not to the chat that holds the DM now.
+  if (!endedByBoundChat(deps, link, event)) {
+    console.warn('[lark-bridge] mirrored turn refused: the DM is bound to another chat', {
+      appId: parsed.appId,
+      externalId,
+      paneKey: event.paneKey
     })
     return
   }
