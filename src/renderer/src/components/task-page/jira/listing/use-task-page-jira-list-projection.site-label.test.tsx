@@ -57,7 +57,12 @@ function useProjectionFixture(jiraIssues: JiraIssue[]) {
     jiraProjectStatusOrder: null,
     jiraOrderBy: 'updated',
     jiraOrderDirection: 'desc',
-    jiraPrioritiesBySite: new Map()
+    jiraPrioritiesBySite: new Map(),
+    repos: [],
+    selectedRepos: [],
+    pageData: {},
+    availableJiraProjects: [],
+    jiraProjectsLoading: false
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The fixture supplies every field read by the Jira projection, without constructing unrelated provider pipelines.
   return useTaskPageJiraListProjection(model as unknown as TaskPageLinearBoardModel)
