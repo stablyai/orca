@@ -233,6 +233,14 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       }
     )
   }
+  const handleUsageDetails = (): void => {
+    if (!hostScope) {
+      return
+    }
+    setUsageMenuOpen(false)
+    openSettingsTarget({ pane: 'stats', repoId: null, hostScope })
+    openSettingsPage()
+  }
   const handleOpenProviderAccounts = (provider: ProviderRateLimits['provider'] | null): void => {
     if (!hostScope) {
       return
@@ -272,6 +280,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     handleOpenProviderAccounts,
     handleRefresh,
     handleRefreshProvider,
+    handleUsageDetails,
     handleUsageMenuOpenChange,
     hasVisibleUsageMeters,
     isEmptyUsageState: usageSurface === 'empty',
