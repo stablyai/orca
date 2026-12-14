@@ -10,7 +10,7 @@ import {
   type LarkRawRecord,
   type LarkRestClientOptions
 } from './lark-http-transport'
-import { classifyProbeError } from './lark-probe-error'
+import { probeLarkAccess } from './lark-probe-error'
 
 export {
   isLarkAuthError,
@@ -291,37 +291,7 @@ export class LarkRestClient {
     }
   }
 
-  async probeAccess(): Promise<LarkAccessProbeResult> {
-    let info: LarkBotInfo
-    try {
-      info = await this.getBotInfo()
-    } catch (error) {
-      const failed = classifyProbeError(error, {})
-      if (failed) {
-        return failed
-      }
-      throw error
-    }
-    const id = { botOpenId: info.openId || undefined, botName: info.appName || undefined }
-    if (info.activateStatus !== 2) {
-      return { status: 'pending_enable', ...id, groupMsgStatus: 'pending_admin', appEnabled: false }
-    }
-    try {
-      const chat = (await this.listChats({ pageSize: 1 })).items[0]
-      if (!chat) {
-        // No chat to read from: group messages are untested, not working.
-        return { status: 'connected', ...id, groupMsgStatus: 'unknown', appEnabled: true }
-      }
-      await this.listMessages({ containerId: chat.chatId, pageSize: 1 })
-      return { status: 'connected', ...id, groupMsgStatus: 'active', appEnabled: true }
-    } catch (error) {
-      const classified = classifyProbeError(error, id)
-      if (classified?.status === 'pending_admin') {
-        return { ...classified, appEnabled: true }
-      }
-      return (
-        classified ?? { status: 'connected', ...id, groupMsgStatus: 'unknown', appEnabled: true }
-      )
-    }
+  probeAccess(): Promise<LarkAccessProbeResult> {
+    return probeLarkAccess(this)
   }
 }
