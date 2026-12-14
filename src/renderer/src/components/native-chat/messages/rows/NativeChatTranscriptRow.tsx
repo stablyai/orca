@@ -73,14 +73,6 @@ function newRowsMarkerSpacing(
   return place === 'above-row' && !(slot.statusAbove && slot.status) ? '-mb-0.5' : '-mb-1'
 }
 
-/**
- * Where a pointer hovers, an earlier reply's actions take no height and draw over the gap below
- * (`data-native-chat-hover-strip=reply`). A "New" line opening the next row adds room above it so
- * hovering never crowds the label.
- */
-const ROW_ABOVE_NEW_LINE_STRIP_ROOM =
-  'can-hover:has-[>:last-child_[data-native-chat-hover-strip=reply]]:pb-2'
-
 /** Wrap message, status and rollup for one virtualized measurement; internal spacing is the row’s, inter-row gaps the window’s. */
 export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   slot,
@@ -187,7 +179,6 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           !(slot.endsResponse && !slot.activeTurnIsWorking) &&
           !newRowsMarkerBelow &&
           '-mb-2',
-        newRowsMarkerBelow && ROW_ABOVE_NEW_LINE_STRIP_ROOM,
         // Into the row gap (gap-4) all but the one-line rows' own gap (gap-1.5,
         // NATIVE_CHAT_ACTIVITY_ROW_GAP_PX).
         joinsActivityAbove && '-mt-2.5'
