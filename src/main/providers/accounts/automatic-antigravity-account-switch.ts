@@ -87,14 +87,6 @@ export async function switchAntigravityAfterLimit(
     let settings = deps.settings()
     const now = deps.now()
     const { cuts: eligibleCuts, handled } = readAgySwitchCuts(input, settings, now)
-    // Record verified source cooldowns independently of current selection, backups, or busy state.
-    settings = recordAgySourceCooldowns(
-      eligibleCuts,
-      automaticAccountSwitchAfter(settings, 'antigravity'),
-      now,
-      input.isCurrent,
-      deps
-    )
     const sameSettings = (latest = deps.settings()) =>
       !antigravitySignInHoldsNativeLogin() &&
       sameAutomaticSwitchSettings('antigravity', settings, latest) &&
@@ -134,6 +126,17 @@ export async function switchAntigravityAfterLimit(
       return run.settle()
     }
     const homePath = resolveAntigravityHostHome(env, process.platform)
+    const hostHome = antigravityHostAccountHome(homePath)
+    // Record verified source cooldowns independently of current selection, backups, or switch outcome.
+    settings = recordAgySourceCooldowns(
+      eligibleCuts,
+      automaticAccountSwitchAfter(settings, 'antigravity'),
+      now,
+      snapshot.accountIds,
+      hostHome,
+      input.isCurrent,
+      deps
+    )
     const pickCandidate = createAgyCandidatePicker(
       snapshot.backups,
       settings.accountCooldowns?.antigravity,
@@ -149,7 +152,7 @@ export async function switchAntigravityAfterLimit(
       const { cut, home, onward } = trigger
       if (
         source !== snapshot.selectedAccountId ||
-        !sameAccountHome(home, antigravityHostAccountHome(homePath)) ||
+        !sameAccountHome(home, hostHome) ||
         !input.isCurrent(trigger)
       ) {
         continue

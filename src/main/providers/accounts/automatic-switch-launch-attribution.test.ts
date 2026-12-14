@@ -554,7 +554,7 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
     expect(agyCutAccount(agyApiCut!)).toBeUndefined()
   })
 
-  it('records verified source cooldowns independently of selection, backups, and removal pruning', () => {
+  it('records verified source cooldowns independently of selection, backups, and removal pruning', async () => {
     const accounts = [
       {
         id: 'acct-a',
@@ -600,7 +600,7 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
       }
     }
     // A hits limit while B is selected: records A only, never marks B or consumes handled IDs.
-    recordManagedSourceCooldowns(
+    await recordManagedSourceCooldowns(
       'codex',
       [cutA, cutUnknown],
       0,
@@ -624,7 +624,7 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
       sourceProof: { kind: 'legacy' },
       cut: { turnItemId: 't3', chain: 0, fence: 3, resetsAt: NOW + HOUR, turnEndedAt: NOW + 1_000 }
     }
-    recordManagedSourceCooldowns(
+    await recordManagedSourceCooldowns(
       'codex',
       [legacyCut],
       0,
@@ -642,6 +642,8 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
       [{ trigger: cutA, source: 'agy-a', group: 'gemini' }],
       0,
       NOW + 2_000,
+      new Set(['agy-a']),
+      CODEX_HOME_A,
       () => true,
       deps
     )

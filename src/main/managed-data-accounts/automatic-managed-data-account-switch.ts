@@ -72,7 +72,7 @@ export function createManagedDataSwitchAdapter(
     stateKey: (now) => deps.stateKey(now, `:${profileRevision()}`),
     switch: async ({ cuts, isCurrent, commitAtCut }) => {
       profileRevision()
-      const settings = deps.settings()
+      let settings = deps.settings()
       const now = deps.now()
       const after = automaticAccountSwitchAfter(settings, provider)
       if (after >= now) {
@@ -116,7 +116,11 @@ export function createManagedDataSwitchAdapter(
       const limits: Record<string, number> = {}
       for (const cut of [...stays, ...onActive]) {
         const profile = profiles.get(cut)!
-        limits[profile] = Math.max(limits[profile] ?? 0, cutCooldownResetAt(cut.cut, now))
+        const acc = state.accounts.find((a) => a.id === profile)
+        const intg = modelIntegration(provider, cut.record?.options?.model)
+        if (!intg || !acc || acc.integrations.includes(intg)) {
+          limits[profile] = Math.max(limits[profile] ?? 0, cutCooldownResetAt(cut.cut, now))
+        }
       }
       const staysIds = stays.map(cutId)
       const savedCooldowns = settings.accountCooldowns?.[provider] ?? {}
@@ -125,17 +129,17 @@ export function createManagedDataSwitchAdapter(
         if (
           Object.entries(limits).some(([profile, until]) => until > (savedCooldowns[profile] ?? 0))
         ) {
-          deps.saveState(
-            nextAutomaticAccountSwitchState(
-              deps.settings(),
-              provider,
-              undefined,
-              0,
-              [],
-              now,
-              limits
-            )
+          const { accountCooldowns } = nextAutomaticAccountSwitchState(
+            deps.settings(),
+            provider,
+            undefined,
+            0,
+            [],
+            now,
+            limits
           )
+          deps.saveState({ accountCooldowns })
+          settings = deps.settings()
         }
       }
       const cooldowns = { ...savedCooldowns }
@@ -192,6 +196,7 @@ export function createManagedDataSwitchAdapter(
             : undefined
       }
       const target = next
+      recordStays()
       const resetAt = Math.max(...onActive.map((c) => cutCooldownResetAt(c.cut, now)))
       const handledIds = [...onActive.map(cutId), ...staysIds]
       const triggerCut = trigger

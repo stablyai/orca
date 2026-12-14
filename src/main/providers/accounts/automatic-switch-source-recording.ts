@@ -4,18 +4,26 @@ import type {
   CodexManagedAccount
 } from '../../../shared/agent-accounts/managed-account-types'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
-import { isLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { switchDestinationBlock } from '../../../shared/agent-accounts/switch-destination'
+import {
+  isLegacyAgentSessionAccountHome,
+  type AgentSessionAccountHome
+} from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import {
   cutCooldownResetAt,
   nextAutomaticAccountSwitchState,
   type AutomaticAccountSwitchProvider
 } from '../../../shared/settings/host-owned-settings'
+import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { agyCooldownKey, type AgyQuotaGroup } from '../../antigravity/agy-quota-group'
 import type { AccountSwitchStatePatch } from './automatic-account-switch'
 import { isProvenChargeCut, type AutomaticAccountSwitchCut } from './automatic-switch-adapter'
 import type { AccountSwitchSettings } from './automatic-switch-reason'
+
+const EMPTY_PAUSED: ReadonlySet<string> = new Set()
 
 /** Resolves a verified cooldown key for a Claude/Codex cut independently of current selection. */
 export function resolveManagedCutSourceKey(
@@ -24,7 +32,7 @@ export function resolveManagedCutSourceKey(
   accounts: readonly (ClaudeManagedAccount | CodexManagedAccount)[]
 ): string | undefined {
   const hostAccounts = accounts.filter(
-    (account) => !('managedHomeRuntime' in account) || account.managedHomeRuntime !== 'wsl'
+    (account) => switchDestinationBlock(account, EMPTY_PAUSED) !== 'other-runtime'
   )
   const proof = cut.sourceProof
   if (proof?.kind === 'unknown') {
@@ -45,13 +53,15 @@ export function resolveManagedCutSourceKey(
       return undefined
     }
     const homePath = normalizeRuntimePathForComparison(cut.home.path)
-    const owners = hostAccounts.filter(
-      (a) =>
-        'managedHomePath' in a &&
-        typeof a.managedHomePath === 'string' &&
-        a.managedHomePath.trim().length > 0 &&
-        normalizeRuntimePathForComparison(a.managedHomePath) === homePath
-    )
+    const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
+    const owners = hostAccounts.filter((a) => {
+      const managedHome = 'managedHomePath' in a ? a.managedHomePath : router?.accountHome(a.id)
+      return (
+        typeof managedHome === 'string' &&
+        managedHome.trim().length > 0 &&
+        normalizeRuntimePathForComparison(managedHome) === homePath
+      )
+    })
     return owners.length === 1 ? owners[0].id : undefined
   }
   // Terminal cuts without sourceProof: require explicit verified launchedAccountId.
@@ -61,7 +71,7 @@ export function resolveManagedCutSourceKey(
 }
 
 /** Records valid source cooldowns idempotently without consuming handled IDs; returns updated settings. */
-export function recordManagedSourceCooldowns(
+export async function recordManagedSourceCooldowns(
   provider: OrderedAccountProvider,
   cuts: readonly AutomaticAccountSwitchCut[],
   after: number,
@@ -71,10 +81,12 @@ export function recordManagedSourceCooldowns(
   deps: {
     settings: () => AccountSwitchSettings
     saveState: (patch: AccountSwitchStatePatch) => void
+    skipHome?: (homePath: string) => Promise<boolean>
   }
-): AccountSwitchSettings {
+): Promise<AccountSwitchSettings> {
   const existing = deps.settings().accountCooldowns?.[provider]
   const updates: Record<string, number> = {}
+  const skippedHomes = new Map<string, boolean>()
   for (const entry of cuts) {
     if (
       entry.onward ||
@@ -84,6 +96,14 @@ export function recordManagedSourceCooldowns(
       !isCurrent(entry)
     ) {
       continue
+    }
+    if (deps.skipHome && isLegacyAgentSessionAccountHome(entry.home)) {
+      const cached = skippedHomes.get(entry.home.path)
+      const skip = cached ?? (await deps.skipHome(entry.home.path))
+      skippedHomes.set(entry.home.path, skip)
+      if (skip) {
+        continue
+      }
     }
     const key = resolveManagedCutSourceKey(provider, entry, accounts)
     if (!key) {
@@ -109,7 +129,7 @@ export function recordManagedSourceCooldowns(
   return deps.settings()
 }
 
-/** Records valid Antigravity source cooldowns idempotently before selection/backup filtering. */
+/** Records valid Antigravity source cooldowns idempotently after vault snapshot and host home checks. */
 export function recordAgySourceCooldowns(
   cuts: readonly {
     trigger: AutomaticAccountSwitchCut
@@ -118,6 +138,8 @@ export function recordAgySourceCooldowns(
   }[],
   after: number,
   now: number,
+  accountIds: ReadonlySet<string>,
+  hostHome: AgentSessionAccountHome,
   isCurrent: (cut: AutomaticAccountSwitchCut) => boolean,
   deps: {
     settings: () => AccountSwitchSettings
@@ -133,6 +155,8 @@ export function recordAgySourceCooldowns(
       trigger.cut.chain !== 0 ||
       trigger.cut.turnEndedAt <= after ||
       trigger.cut.turnEndedAt > now ||
+      !accountIds.has(source) ||
+      !sameAccountHome(trigger.home, hostHome) ||
       !isCurrent(trigger)
     ) {
       continue
