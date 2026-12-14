@@ -12,7 +12,7 @@ import {
 import { POST_REPLAY_MODE_RESET } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { isProvenProcessExit } from '../../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import '@/lib/agent-session/resume/sleeping-agent-pane-ownership'
-import { noteArmsHibernatedPaneWake } from './hibernated-pane-wake'
+import { noteArmsHibernatedPaneWake, wakeHibernatedPaneFromDesktop } from './hibernated-pane-wake'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import {
   isPtyExitHostLost,
@@ -193,19 +193,24 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
       if (sleepingRecordEntry && noteArmsHibernatedPaneWake(sleepingRecordEntry.record)) {
         // Disarm input-eating modes on the dead frozen TUI, then arm its reveal wake.
         session.writeInputModeGround(POST_REPLAY_MODE_RESET)
-        session.hibernatedWakeTarget = { ptyId, record: sleepingRecordEntry.record }
+        const wakeTarget = { ptyId, record: sleepingRecordEntry.record }
+        session.hibernatedWakeTarget = wakeTarget
         const pendingWakeMatches =
           session.pendingHibernatedWakeTarget?.ptyId === ptyId &&
           session.pendingHibernatedWakeTarget.record === sleepingRecordEntry.record
         if (session.pendingHibernatedWakeTarget && !pendingWakeMatches) {
           session.pendingHibernatedWakeTarget = null
         }
-        if (session.deps.isVisibleRef.current || pendingWakeMatches) {
-          // Consume wake after exit if reveal/mobile activation already raced arming; a second user event must not be required.
-          queueMicrotask(() => {
+        queueMicrotask(() => {
+          if (session.hibernatedWakeTarget !== wakeTarget) {
+            return
+          }
+          if (pendingWakeMatches) {
             session.consumeHibernatedAgentWake()
-          })
-        }
+          } else {
+            wakeHibernatedPaneFromDesktop(session)
+          }
+        })
       } else if (session.pendingHibernatedWakeTarget?.ptyId === ptyId) {
         session.pendingHibernatedWakeTarget = null
       }

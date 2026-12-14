@@ -14,7 +14,10 @@ import '@/lib/agent-session/resume/sleeping-agent-pane-ownership'
 import { releaseRendererPtyVisibilityClaim } from '../pty-transport/delivery/pty-renderer-delivery-claims'
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
-import { wakeHibernatedPaneIfArmed } from './lifecycle/hibernated-pane-wake'
+import {
+  wakeHibernatedPaneFromDesktop,
+  wakeHibernatedPaneIfArmed
+} from './lifecycle/hibernated-pane-wake'
 import { syncRemoteOutputCadence } from './output/remote-output-cadence'
 
 export type PanePtyBinding = IDisposable & {
@@ -52,7 +55,7 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
     }
     stopWaitingForTerminalSelection?.()
     stopWaitingForTerminalSelection = undefined
-    session.consumeHibernatedAgentWake()
+    wakeHibernatedPaneFromDesktop(session)
     consumeRestartReplacement(session)
     session.resumeDeferredSpawnOnReveal()
     session.mainPaneStartOnReveal?.()
@@ -172,6 +175,7 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
     dispose() {
       session.disposed = true
       stopWaitingForTerminalSelection?.()
+      session.stopWaitingForHibernatedSelection?.()
       session.deps.releaseResumeInPlace?.()
       session.discardAgentPreReadyDraft?.()
       session.cleanupKittyFileReader()
