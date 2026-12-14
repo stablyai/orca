@@ -17,3 +17,19 @@ export function hookLeadTurnState(
   const lead = row.mainAgent?.state ?? row.state
   return lead === 'done' || lead === 'working' ? lead : 'permission'
 }
+
+/** [`hookLeadTurnState`] for a row restored after a restart. A session-boundary `done` that kept a
+ *  completed turn is the agent at rest, not a startup: its composer has already accepted a turn, so
+ *  a reattached pane may adopt it without the screen rules a session start must wait for. */
+export function hookRestoredLeadTurnState(
+  row: Pick<AgentStatusIpcPayload, 'state' | 'mainAgent' | 'sessionBoundary'> & {
+    turnEndedAt?: number
+  }
+): HookTurnState | null {
+  return (
+    hookLeadTurnState(row) ??
+    (row.state === 'done' && row.sessionBoundary === true && row.turnEndedAt !== undefined
+      ? 'done'
+      : null)
+  )
+}

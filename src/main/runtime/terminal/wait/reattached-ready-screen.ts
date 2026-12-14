@@ -1,12 +1,41 @@
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import {
+  hookLeadTurnState,
+  hookRestoredLeadTurnState,
+  type HookTurnState
+} from '../../../../shared/agent-status/lifecycle/hook-lead-turn-state'
 import {
   evaluateAgentStateRules,
   readsTrustedScreen
 } from '../../agent-state-rules/agent-state-rules-engine'
 import type { RuledScreen } from './screen-input-veto'
 import { TUI_IDLE_QUIESCENCE_MS } from './terminal-idle-policy'
+
+type ReattachedAgentReport =
+  | (Pick<AgentStatusIpcPayload, 'state' | 'mainAgent' | 'sessionBoundary'> & {
+      turnEndedAt?: number
+    })
+  | null
+
+/** The turn a reattached agent's restored report settles. A session-boundary done that kept a
+ *  completed turn is its rest; an agent with no trusted-screen rules has no other way back. */
+export function reattachedReportTurn(
+  agent: TerminalAgent | null,
+  report: ReattachedAgentReport
+): HookTurnState | null {
+  if (!agent || !report) {
+    return null
+  }
+  const turn = hookLeadTurnState(report)
+  if (turn || (isTuiAgent(agent) && readsTrustedScreen(agent))) {
+    // Null here leaves the trusted-screen path to decide.
+    return turn
+  }
+  return hookRestoredLeadTurnState(report)
+}
 
 /** Long enough for a renderer's resize repaint and a redraw-interrupted quiet window. */
 const RECHECK_WINDOW_MS = 60_000

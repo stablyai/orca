@@ -281,9 +281,13 @@ export class AgentHookServer extends AgentHookServerLifecycle {
 
   /** The last report of this pane's local agent, restored from disk or replayed from the offline
    *  spool. A report naming its process counts only while that process runs. */
-  async readRestoredAgentStatus(
-    paneKey: string
-  ): Promise<Pick<ParsedAgentStatusPayload, 'state' | 'mainAgent' | 'sessionBoundary'> | null> {
+  async readRestoredAgentStatus(paneKey: string): Promise<
+    | (Pick<ParsedAgentStatusPayload, 'state' | 'mainAgent' | 'sessionBoundary'> & {
+        /** Retained across restatements; a session boundary that keeps it is a rest, not a startup. */
+        turnEndedAt?: number
+      })
+    | null
+  > {
     if (!this.statusHooksEnabled) {
       return null
     }
@@ -306,7 +310,10 @@ export class AgentHookServer extends AgentHookServerLifecycle {
     // Each await may have seen hooks turned off or a newer report replace this one.
     return this.statusHookGeneration === generation &&
       this.state.lastStatusByPaneKey.get(resolved) === row
-      ? row.payload
+      ? {
+          ...row.payload,
+          ...(row.turnEndedAt !== undefined ? { turnEndedAt: row.turnEndedAt } : {})
+        }
       : null
   }
 

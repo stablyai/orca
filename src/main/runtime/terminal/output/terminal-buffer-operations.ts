@@ -12,9 +12,11 @@ import {
   buildRestoredTerminalTailSeed
 } from './tail/terminal-tail-restore-seed'
 
-import { hookLeadTurnState } from '../../../../shared/agent-status/lifecycle/hook-lead-turn-state'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
-import { restoreFromReattachedReadyScreen } from '../wait/reattached-ready-screen'
+import {
+  reattachedReportTurn,
+  restoreFromReattachedReadyScreen
+} from '../wait/reattached-ready-screen'
 import {
   admitRestoredTerminalReport,
   hasCommandBoundarySinceReattach,
@@ -271,8 +273,8 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
       this.headlessTerminals.get(ptyId)?.writeChain,
       ...paneKeys.map((paneKey) => agentHookServer.readRestoredAgentStatus(paneKey))
     ]).then(async ([agent, , ...reports]) => {
-      const report = reports.find((candidate) => candidate !== null)
-      const turn = agent && report ? hookLeadTurnState(report) : null
+      const report = reports.find((candidate) => candidate !== null) ?? null
+      const turn = reattachedReportTurn(agent, report)
       // A host that cannot repaint (Windows ConPTY, older daemons) still restores a proven frame.
       const proven = !turn && !!agent && (await this.isRetainedFrameProven(ptyId, agent))
       if (!isCurrent()) {
