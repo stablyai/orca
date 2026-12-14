@@ -161,15 +161,25 @@ async function pollQrOnce(
     if (res.status !== 'auth_error') {
       qrSessions.delete(sessionId)
     }
-    return res.status === 'auth_error'
-      ? { ok: true, value: { status: 'error', error: res.error } }
-      : {
-          ok: true,
-          value: {
-            status: res.status === 'pending_admin' ? 'pending_admin' : 'connected',
-            app: res.app
-          }
+    if (res.status === 'auth_error') {
+      return { ok: true, value: { status: 'error', error: res.error } }
+    }
+    if (res.status === 'stale') {
+      return {
+        ok: true,
+        value: {
+          status: 'error',
+          error: res.reason === 'removed' ? 'app_not_found' : 'app_already_linked'
         }
+      }
+    }
+    return {
+      ok: true,
+      value: {
+        status: res.status === 'pending_admin' ? 'pending_admin' : 'connected',
+        app: res.app
+      }
+    }
   } catch (error) {
     if (signal.aborted && error === signal.reason) {
       return { ok: true, value: { status: 'expired' } }

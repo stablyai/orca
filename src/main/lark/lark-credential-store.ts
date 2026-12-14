@@ -144,6 +144,37 @@ export class LarkCredentialStore {
     })
   }
 
+  /**
+   * Saves only while `expect` still holds once the write lock is taken, so a request that started
+   * before a disconnect, a re-add for another agent or a reinstall cannot resurrect or overwrite the
+   * record that replaced it. `merge` runs under the same lock to fold in what the store learned
+   * meanwhile (a pairing) instead of writing the snapshot taken before the network call.
+   */
+  saveAppGuarded(
+    input: LarkAppCredentialInput,
+    guard: {
+      expect: (existing: LarkAppCredential | null) => boolean
+      merge?: (existing: LarkAppCredential | null) => LarkAppCredentialInput
+    }
+  ): Promise<LarkAppCredential | null> {
+    return this.serialized(async () => {
+      const map = await this.readMap()
+      const existing = map[input.appId] ?? null
+      if (!guard.expect(existing)) {
+        return null
+      }
+      const next = guard.merge ? guard.merge(existing) : input
+      const saved: LarkAppCredential = LarkAppCredentialSchema.parse({
+        ...next,
+        installationId: next.installationId ?? randomUUID(),
+        updatedAt: next.updatedAt ?? new Date().toISOString()
+      })
+      map[saved.appId] = saved
+      await this.writeMap(map)
+      return saved
+    })
+  }
+
   /** Atomically overwrites an unreadable store with a single validated app entry. */
   overwriteWithApp(input: LarkAppCredentialInput): Promise<LarkAppCredential> {
     return this.serialized(async () => {

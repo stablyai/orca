@@ -270,4 +270,364 @@ describe('Lark connection races', () => {
 
     expect(dispatched).not.toHaveBeenCalled()
   })
+
+  it('refuses to resurrect an app removed while the rotation probe ran', async () => {
+    vi.spyOn(LarkRestClient.prototype, 'getApplicationCreator').mockResolvedValue({
+      creatorId: 'ou_owner_maya'
+    })
+    vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockResolvedValue({
+      status: 'connected',
+      groupMsgStatus: 'not_requested',
+      botOpenId: 'ou_bot_scout',
+      botName: 'Scout'
+    })
+    await callMethod(
+      'bots.lark.connectManual',
+      {
+        botId: 'bot-scout',
+        region: 'feishu',
+        appId: APP_ID,
+        appSecret: APP_SECRET,
+        groupMode: 'mention_only'
+      },
+      ctx
+    )
+    expect((await store.getApp(APP_ID))?.ownerOpenId).toBe('ou_owner_maya')
+    const botAppsBefore = bots[0]?.larkApps
+    const connectsBefore = vi.mocked(host.wsManager.connectApp).mock.calls.length
+
+    // The owner removes the connector while the rotation probe is in flight.
+    vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockImplementationOnce(async () => {
+      await host.disconnectApp(APP_ID, { deleteCredentials: true })
+      return {
+        status: 'connected',
+        groupMsgStatus: 'not_requested',
+        botOpenId: 'ou_bot_scout',
+        botName: 'Scout'
+      }
+    })
+    const rotated = await callMethod(
+      'bots.lark.connectManual',
+      {
+        botId: 'bot-scout',
+        region: 'feishu',
+        appId: APP_ID,
+        appSecret: 'sec_rotated',
+        replaceAppId: APP_ID
+      },
+      ctx
+    )
+
+    expect(rotated).toEqual({ ok: false, error: 'app_not_found' })
+    expect(await store.getApp(APP_ID)).toBeNull()
+    expect(bots[0]?.larkApps).toEqual(botAppsBefore)
+    expect(vi.mocked(host.wsManager.connectApp).mock.calls.length).toBe(connectsBefore)
+  })
+
+  it('refuses to overwrite an app another agent re-added while the rotation probe ran', async () => {
+    vi.spyOn(LarkRestClient.prototype, 'getApplicationCreator').mockResolvedValue({
+      creatorId: 'ou_owner_maya'
+    })
+    vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockResolvedValue({
+      status: 'connected',
+      groupMsgStatus: 'not_requested',
+      botOpenId: 'ou_bot_scout',
+      botName: 'Scout'
+    })
+    await callMethod(
+      'bots.lark.connectManual',
+      {
+        botId: 'bot-scout',
+        region: 'feishu',
+        appId: APP_ID,
+        appSecret: APP_SECRET,
+        groupMode: 'mention_only'
+      },
+      ctx
+    )
+    const botAppsBefore = bots[0]?.larkApps
+    const connectsBefore = vi.mocked(host.wsManager.connectApp).mock.calls.length
+    const replacement: LarkAppCredential = {
+      appId: APP_ID,
+      appSecret: 'sec_writer',
+      region: 'feishu',
+      botId: 'bot-writer',
+      ownerOpenId: 'ou_owner_writer',
+      groupMode: 'mention_only',
+      groupMsgStatus: 'not_requested',
+      updatedAt: '2026-12-14T10:00:00.000Z'
+    }
+
+    vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockImplementationOnce(async () => {
+      await store.saveApp(replacement)
+      return {
+        status: 'connected',
+        groupMsgStatus: 'not_requested',
+        botOpenId: 'ou_bot_scout',
+        botName: 'Scout'
+      }
+    })
+    const rotated = await callMethod(
+      'bots.lark.connectManual',
+      {
+        botId: 'bot-scout',
+        region: 'feishu',
+        appId: APP_ID,
+        appSecret: 'sec_rotated',
+        replaceAppId: APP_ID
+      },
+      ctx
+    )
+
+    expect(rotated).toEqual({ ok: false, error: 'app_already_linked' })
+    expect(await store.getApp(APP_ID)).toMatchObject({
+      botId: 'bot-writer',
+      appSecret: 'sec_writer',
+      ownerOpenId: 'ou_owner_writer'
+    })
+    expect(bots[0]?.larkApps).toEqual(botAppsBefore)
+    expect(vi.mocked(host.wsManager.connectApp).mock.calls.length).toBe(connectsBefore)
+  })
+
+  it('refuses to overwrite a reinstalled app for the same bot', async () => {
+    vi.spyOn(LarkRestClient.prototype, 'getApplicationCreator').mockResolvedValue(null)
+    vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockResolvedValue({
+      status: 'connected',
+      groupMsgStatus: 'not_requested',
+      botOpenId: 'ou_bot_scout',
+      botName: 'Scout'
+    })
+    await callMethod(
+      'bots.lark.connectManual',
+      {
+        botId: 'bot-scout',
+        region: 'feishu',
+        appId: APP_ID,
+        appSecret: APP_SECRET,
+        groupMode: 'mention_only'
+      },
+      ctx
+    )
+    const original = await store.getApp(APP_ID)
+    expect(original).not.toBeNull()
+
+    // A recovery-style write saves the same App ID for the same bot with a new installation id.
+    vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockImplementationOnce(async () => {
+      await store.saveApp({
+        appId: APP_ID,
+        appSecret: 'sec_recovered',
+        region: 'feishu',
+        botId: 'bot-scout',
+        ownerOpenId: 'ou_owner_recovered',
+        groupMode: 'mention_only',
+        groupMsgStatus: 'not_requested',
+        updatedAt: '2026-12-14T10:00:00.000Z'
+      })
+      return {
+        status: 'connected',
+        groupMsgStatus: 'not_requested',
+        botOpenId: 'ou_bot_scout',
+        botName: 'Scout'
+      }
+    })
+    const rotated = await callMethod(
+      'bots.lark.connectManual',
+      {
+        botId: 'bot-scout',
+        region: 'feishu',
+        appId: APP_ID,
+        appSecret: 'sec_rotated',
+        replaceAppId: APP_ID
+      },
+      ctx
+    )
+
+    expect(rotated).toEqual({ ok: false, error: 'app_already_linked' })
+    const saved = await store.getApp(APP_ID)
+    expect(saved).toMatchObject({
+      appSecret: 'sec_recovered',
+      ownerOpenId: 'ou_owner_recovered'
+    })
+    expect(saved?.installationId).not.toBe(original?.installationId)
+  })
+
+  it('keeps a pairing that completed while the creator lookup ran', async () => {
+    vi.spyOn(LarkRestClient.prototype, 'getApplicationCreator').mockResolvedValue(null)
+    vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockResolvedValue({
+      status: 'connected',
+      groupMsgStatus: 'not_requested',
+      botOpenId: 'ou_bot_scout',
+      botName: 'Scout'
+    })
+    await callMethod(
+      'bots.lark.connectManual',
+      {
+        botId: 'bot-scout',
+        region: 'feishu',
+        appId: APP_ID,
+        appSecret: APP_SECRET,
+        groupMode: 'mention_only'
+      },
+      ctx
+    )
+    expect((await store.getApp(APP_ID))?.ownerOpenId).toBeUndefined()
+
+    // Pairing lands inside the creator lookup; the creator id it returns must not roll it back.
+    vi.spyOn(LarkRestClient.prototype, 'getApplicationCreator').mockImplementationOnce(async () => {
+      await host.updateAppMetadata(APP_ID, {
+        ownerOpenId: 'ou_owner_pairing',
+        ownerName: 'Pairing Owner'
+      })
+      return { creatorId: 'ou_creator_app' }
+    })
+    const rotated = await callMethod<{ ok: boolean; value?: { status: string } }>(
+      'bots.lark.connectManual',
+      {
+        botId: 'bot-scout',
+        region: 'feishu',
+        appId: APP_ID,
+        appSecret: 'sec_rotated',
+        replaceAppId: APP_ID
+      },
+      ctx
+    )
+
+    expect(rotated.value?.status).toBe('connected')
+    expect(await store.getApp(APP_ID)).toMatchObject({
+      ownerOpenId: 'ou_owner_pairing',
+      ownerName: 'Pairing Owner',
+      appSecret: 'sec_rotated'
+    })
+  })
+
+  it('keeps a pairing written just before the guarded save', async () => {
+    vi.spyOn(LarkRestClient.prototype, 'getApplicationCreator').mockResolvedValue({
+      creatorId: 'ou_creator_app'
+    })
+    vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockResolvedValue({
+      status: 'connected',
+      groupMsgStatus: 'not_requested',
+      botOpenId: 'ou_bot_scout',
+      botName: 'Scout'
+    })
+    await callMethod(
+      'bots.lark.connectManual',
+      {
+        botId: 'bot-scout',
+        region: 'feishu',
+        appId: APP_ID,
+        appSecret: APP_SECRET,
+        groupMode: 'mention_only'
+      },
+      ctx
+    )
+
+    // Pairing completes after the creator lookup, while this save is waiting for the write lock.
+    const guarded = store.saveAppGuarded.bind(store)
+    vi.spyOn(store, 'saveAppGuarded').mockImplementationOnce(async (input, guard) => {
+      await host.updateAppMetadata(APP_ID, {
+        ownerOpenId: 'ou_owner_late',
+        ownerName: 'Late Owner'
+      })
+      return guarded(input, guard)
+    })
+    const rotated = await callMethod(
+      'bots.lark.connectManual',
+      {
+        botId: 'bot-scout',
+        region: 'feishu',
+        appId: APP_ID,
+        appSecret: 'sec_rotated',
+        replaceAppId: APP_ID
+      },
+      ctx
+    )
+
+    expect(rotated).toMatchObject({ ok: true, value: { status: 'connected' } })
+    expect(await store.getApp(APP_ID)).toMatchObject({
+      ownerOpenId: 'ou_owner_late',
+      ownerName: 'Late Owner'
+    })
+  })
+
+  it('rotates the secret in place when nothing else touches the app', async () => {
+    vi.spyOn(LarkRestClient.prototype, 'getApplicationCreator').mockResolvedValue({
+      creatorId: 'ou_owner_maya'
+    })
+    vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockResolvedValue({
+      status: 'connected',
+      groupMsgStatus: 'not_requested',
+      botOpenId: 'ou_bot_scout',
+      botName: 'Scout'
+    })
+    await callMethod(
+      'bots.lark.connectManual',
+      {
+        botId: 'bot-scout',
+        region: 'feishu',
+        appId: APP_ID,
+        appSecret: APP_SECRET,
+        groupMode: 'mention_only'
+      },
+      ctx
+    )
+    const connectsBefore = vi.mocked(host.wsManager.connectApp).mock.calls.length
+
+    const rotated = await callMethod<{ ok: boolean; value?: { status: string } }>(
+      'bots.lark.connectManual',
+      {
+        botId: 'bot-scout',
+        region: 'feishu',
+        appId: APP_ID,
+        appSecret: 'sec_rotated',
+        replaceAppId: APP_ID
+      },
+      ctx
+    )
+
+    expect(rotated).toMatchObject({ ok: true, value: { status: 'connected' } })
+    expect(await store.getApp(APP_ID)).toMatchObject({
+      appSecret: 'sec_rotated',
+      ownerOpenId: 'ou_owner_maya',
+      groupMode: 'mention_only'
+    })
+    expect(vi.mocked(host.wsManager.connectApp).mock.calls.length).toBe(connectsBefore + 1)
+    expect(bots[0]?.larkApps?.[0]).toMatchObject({ appId: APP_ID, ownerOpenId: 'ou_owner_maya' })
+  })
+
+  it('guarded save checks the expected record and merges inside the write lock', async () => {
+    await store.saveApp({
+      appId: APP_ID,
+      appSecret: 'sec_1',
+      region: 'feishu',
+      botId: 'bot-scout',
+      groupMode: 'mention_only',
+      groupMsgStatus: 'not_requested',
+      ownerOpenId: 'ou_owner_paired',
+      ownerName: 'Paired Owner',
+      updatedAt: '2026-12-14T10:00:00.000Z'
+    })
+    const base = {
+      appId: APP_ID,
+      appSecret: 'sec_2',
+      region: 'feishu' as const,
+      botId: 'bot-scout',
+      groupMode: 'mention_only' as const,
+      groupMsgStatus: 'not_requested' as const
+    }
+
+    // A missing record (removed meanwhile) is never created by a guarded update.
+    expect(
+      await store.saveAppGuarded({ ...base, appId: 'cli_missing' }, { expect: () => false })
+    ).toBeNull()
+    expect(await store.getApp('cli_missing')).toBeNull()
+
+    // The merge sees the record under the lock, so a pairing wins over the caller's stale snapshot.
+    const saved = await store.saveAppGuarded(base, {
+      expect: (existing) => existing?.installationId !== undefined,
+      merge: (existing) => ({ ...base, ownerOpenId: existing?.ownerOpenId })
+    })
+    expect(saved?.ownerOpenId).toBe('ou_owner_paired')
+    expect(saved?.appSecret).toBe('sec_2')
+  })
 })

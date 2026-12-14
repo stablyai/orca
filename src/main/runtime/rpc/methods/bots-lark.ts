@@ -158,6 +158,11 @@ export const BOT_LARK_METHODS = [
           if (res.status === 'auth_error') {
             return ok(res)
           }
+          if (res.status === 'stale') {
+            // Someone removed, re-added for another agent or reinstalled this App ID while the probe
+            // ran. Nothing was stored or reconnected; report it the way the pre-checks would.
+            return fail(res.reason === 'removed' ? 'app_not_found' : 'app_already_linked')
+          }
           return res.status === 'pairing_needed' && res.pairingCode
             ? ok({ status: 'pairing_needed', app: res.app, pairingCode: res.pairingCode })
             : ok({

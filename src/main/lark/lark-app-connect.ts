@@ -6,7 +6,7 @@ import type {
 } from '../../shared/connector-bot-lark-contract'
 import { larkGroupMode } from '../../shared/connector-bot-lark-contract'
 import type { Bot } from '../../shared/bot-types'
-import type { LarkAppCredentialInput } from './lark-credential-store'
+import type { LarkAppCredential, LarkAppCredentialInput } from './lark-credential-store'
 import type { LarkHostService } from './lark-host-service'
 import { LarkRestClient } from './lark-rest-client'
 
@@ -44,6 +44,41 @@ export function toLarkAppStatus(
   }
 }
 
+/** Only the installation that was read may be rewritten; a new app may not overwrite a raced create. */
+function sameInstallationGuard(
+  input: { botId: string; region: LarkRegion },
+  existing: LarkAppCredential | null
+): (candidate: LarkAppCredential | null) => boolean {
+  if (!existing) {
+    return (candidate) => candidate === null
+  }
+  return (candidate) =>
+    candidate !== null &&
+    candidate.installationId === existing.installationId &&
+    candidate.botId === input.botId &&
+    candidate.region === input.region
+}
+
+/**
+ * A pairing written while this save was in flight is newer than the snapshot and the creator lookup
+ * taken before it, so it wins unless the caller named an owner itself (recovery).
+ */
+function mergePairedOwner(
+  input: LarkAppCredentialInput,
+  explicitOwner: string | undefined,
+  current: LarkAppCredential | null
+): LarkAppCredentialInput {
+  if (explicitOwner || !current?.ownerOpenId) {
+    return input
+  }
+  return {
+    ...input,
+    ownerOpenId: current.ownerOpenId,
+    ownerName: current.ownerName,
+    tenantName: input.tenantName ?? current.tenantName
+  }
+}
+
 export async function saveAndConnectLarkApp(
   initialHost: LarkHostService | null,
   updateBotRecord: UpdateBotRecord,
@@ -62,6 +97,8 @@ export async function saveAndConnectLarkApp(
   signal?: AbortSignal
 ): Promise<
   | { status: 'auth_error'; error: string }
+  /** The record changed under us; nothing was stored, linked or reconnected. */
+  | { status: 'stale'; reason: 'removed' | 'replaced' }
   | {
       status: 'connected' | 'pending_admin' | 'pairing_needed'
       app: ConnectorLarkAppStatus
@@ -91,25 +128,17 @@ export async function saveAndConnectLarkApp(
   if (probe.status === 'auth_error') {
     return { status: 'auth_error', error: 'invalid_credentials' }
   }
-  // Pairing can complete while the probe runs, and this save replaces the whole record: read the
-  // owners the store learned instead of resurrecting the snapshot taken before the probe.
-  const latest = initialHost ? await initialHost.credentialStore.getApp(input.appId) : null
-  const latestApp = sameApp(latest) ? latest : null
-  const storedOwner =
-    latestApp?.ownerOpenId ?? (sameInstallation ? existing?.ownerOpenId : undefined)
+  const existingOwner = sameInstallation ? existing?.ownerOpenId : undefined
   const ownerOpenId =
-    input.ownerOpenId ?? storedOwner ?? (await client.getApplicationCreator(input.appId))?.creatorId
-  const tenantName =
-    input.tenantName ??
-    latestApp?.tenantName ??
-    (sameInstallation ? existing?.tenantName : undefined)
+    input.ownerOpenId ??
+    existingOwner ??
+    (await client.getApplicationCreator(input.appId))?.creatorId
+  const tenantName = input.tenantName ?? (sameInstallation ? existing?.tenantName : undefined)
   const ownerName =
     input.ownerName ??
-    (ownerOpenId && latestApp?.ownerOpenId === ownerOpenId
-      ? latestApp.ownerName
-      : sameInstallation && ownerOpenId && existing?.ownerOpenId === ownerOpenId
-        ? existing.ownerName
-        : undefined)
+    (sameInstallation && ownerOpenId && existing?.ownerOpenId === ownerOpenId
+      ? existing.ownerName
+      : undefined)
   const credInput: LarkAppCredentialInput = {
     appId: input.appId,
     appSecret: input.appSecret,
@@ -131,25 +160,41 @@ export async function saveAndConnectLarkApp(
   // credentials are stored, finish linking so they cannot be left orphaned.
   signal?.throwIfAborted()
   const host = initialHost ?? (await recovery!.overwriteAndStart(credInput))
-  const stored = initialHost ? null : await host.credentialStore.getApp(input.appId)
-  const storedMatches =
-    stored &&
-    stored.appSecret === credInput.appSecret &&
-    stored.region === credInput.region &&
-    stored.botId === credInput.botId &&
-    stored.ownerOpenId === credInput.ownerOpenId &&
-    stored.ownerName === credInput.ownerName &&
-    stored.tenantName === credInput.tenantName &&
-    stored.botOpenId === credInput.botOpenId &&
-    stored.botName === credInput.botName &&
-    stored.groupMsgStatus === credInput.groupMsgStatus &&
-    stored.groupMode === credInput.groupMode &&
-    stored.activationPending === credInput.activationPending
-  if (!storedMatches) {
-    // A concurrent recovery can return its ready host without writing these credentials.
-    signal?.throwIfAborted()
+  let saved: LarkAppCredential
+  if (initialHost) {
+    // The identity check and the final owner choice run inside the write lock: a record removed,
+    // re-added for another agent or reinstalled while the probe ran is not ours to overwrite, and a
+    // pairing that landed after the creator lookup wins over it.
+    const written = await initialHost.credentialStore.saveAppGuarded(credInput, {
+      expect: sameInstallationGuard(input, sameInstallation ? existing : null),
+      merge: (current) => mergePairedOwner(credInput, input.ownerOpenId, current)
+    })
+    if (!written) {
+      const current = await initialHost.credentialStore.getApp(input.appId)
+      return { status: 'stale', reason: current ? 'replaced' : 'removed' }
+    }
+    saved = written
+  } else {
+    const stored = await host.credentialStore.getApp(input.appId)
+    const storedMatches =
+      stored &&
+      stored.appSecret === credInput.appSecret &&
+      stored.region === credInput.region &&
+      stored.botId === credInput.botId &&
+      stored.ownerOpenId === credInput.ownerOpenId &&
+      stored.ownerName === credInput.ownerName &&
+      stored.tenantName === credInput.tenantName &&
+      stored.botOpenId === credInput.botOpenId &&
+      stored.botName === credInput.botName &&
+      stored.groupMsgStatus === credInput.groupMsgStatus &&
+      stored.groupMode === credInput.groupMode &&
+      stored.activationPending === credInput.activationPending
+    if (!storedMatches) {
+      // A concurrent recovery can return its ready host without writing these credentials.
+      signal?.throwIfAborted()
+    }
+    saved = storedMatches ? stored : await host.credentialStore.saveApp(credInput)
   }
-  const saved = storedMatches ? stored : await host.credentialStore.saveApp(credInput)
   await updateBotRecord(input.botId, (existing) => ({
     larkApps: [
       ...(existing.larkApps ?? []).filter((entry) => entry.appId !== saved.appId),
@@ -164,7 +209,7 @@ export async function saveAndConnectLarkApp(
     ]
   }))
   await host.connectAppWithRetry(saved)
-  const pairingCode = !ownerOpenId ? host.router.ensurePairingCode(saved.appId) : undefined
+  const pairingCode = !saved.ownerOpenId ? host.router.ensurePairingCode(saved.appId) : undefined
   const states = await host.listAppStates(input.botId)
   const app = toLarkAppStatus(
     states.find((s) => s.appId === saved.appId) ?? {

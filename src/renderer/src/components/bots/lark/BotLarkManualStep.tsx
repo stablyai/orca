@@ -77,7 +77,9 @@ export function LarkManualStep(
         p.onConnect(effectiveAppId, fields.appSecret.trim())
       }}
     >
-      {!isUpdate && <RegionPicker region={p.step.region} onPick={p.onPickRegion} />}
+      {!isUpdate && (
+        <RegionPicker region={p.step.region} onPick={p.onPickRegion} disabled={p.busy} />
+      )}
       {isUpdate ? (
         <div className="space-y-3">
           <p className="text-[13px] leading-relaxed text-muted-foreground">

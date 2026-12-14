@@ -186,7 +186,8 @@ export function LarkManualFinishStep(
                 {
                   org: p.step.app.tenantName || t('bots.lark.setup.yourOrg', 'Your organization'),
                   name: p.botName,
-                  service: p.service
+                  service: p.service,
+                  ...HOW_TO_ASK_ESCAPED
                 }
               )}
             />

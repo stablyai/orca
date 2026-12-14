@@ -368,7 +368,7 @@ describe('BOT_LARK_METHODS', () => {
     })
 
     // Save failure must preserve the QR session and completed credentials for retry (A1).
-    vi.spyOn(store, 'saveApp').mockRejectedValueOnce(new Error('disk_busy'))
+    vi.spyOn(store, 'saveAppGuarded').mockRejectedValueOnce(new Error('disk_busy'))
     const [failedSave, overlappingPoll] = await Promise.all([
       callMethod('bots.lark.pollQr', { sessionId }, ctx),
       callMethod('bots.lark.pollQr', { sessionId }, ctx)
