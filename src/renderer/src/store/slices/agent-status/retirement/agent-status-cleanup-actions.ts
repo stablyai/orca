@@ -17,7 +17,6 @@ export function createAgentStatusCleanupActions(
   | 'setMigrationUnsupportedPty'
   | 'clearMigrationUnsupportedPty'
   | 'removeAgentStatus'
-  | 'removeAgentStatuses'
   | 'removeAgentStatusByTabPrefix'
   | 'clearTransientAgentStatuses'
 > {
@@ -84,59 +83,6 @@ export function createAgentStatusCleanupActions(
         return {
           agentStatusByPaneKey: next,
           ...processRetirement.patch,
-          ...(nextAck !== s.acknowledgedAgentsByPaneKey
-            ? { acknowledgedAgentsByPaneKey: nextAck }
-            : {}),
-          ...(nextClearedAt !== s.activityClearedAtByPaneKey
-            ? { activityClearedAtByPaneKey: nextClearedAt }
-            : {}),
-          ...(nextManualUnread !== s.manuallyUnreadTurnsByPaneKey
-            ? { manuallyUnreadTurnsByPaneKey: nextManualUnread }
-            : {}),
-          agentStatusEpoch: s.agentStatusEpoch + 1,
-          sortEpoch: s.sortEpoch + 1
-        }
-      })
-      freshness.scheduleDeferred()
-    },
-
-    removeAgentStatuses: (paneKeys) => {
-      if (paneKeys.length === 0) {
-        return
-      }
-      const keySet = new Set(paneKeys)
-      const current = get()
-      const liveKeys = paneKeys.filter((k) => current.agentStatusByPaneKey.has(k))
-      const hasLaunch = paneKeys.some((k) => k in current.agentLaunchConfigByPaneKey)
-      const hasUnsupported = Object.values(current.migrationUnsupportedByPtyId).some(
-        (entry) => entry.paneKey !== undefined && keySet.has(entry.paneKey)
-      )
-      if (liveKeys.length === 0 && !hasLaunch && !hasUnsupported) {
-        return
-      }
-      set((s, changedPaneKeys) => {
-        const nextLive =
-          liveKeys.length > 0
-            ? removePaneKeys(s.agentStatusByPaneKey, new Set(liveKeys))
-            : s.agentStatusByPaneKey
-        for (const k of liveKeys) {
-          changedPaneKeys.add(k)
-        }
-        const nextLaunch = removePaneKeys(s.agentLaunchConfigByPaneKey, keySet)
-        const unsupported = pruneMigrationUnsupportedEntries(
-          s.migrationUnsupportedByPtyId,
-          (entry) => entry.paneKey !== undefined && keySet.has(entry.paneKey)
-        )
-        const markKeys = new Set(paneKeys.filter((k) => chatPaneKeySessionId(k) === null))
-        const nextAck = removePaneKeys(s.acknowledgedAgentsByPaneKey, markKeys)
-        const nextClearedAt = removePaneKeys(s.activityClearedAtByPaneKey, markKeys)
-        const nextManualUnread = removePaneKeys(s.manuallyUnreadTurnsByPaneKey, markKeys)
-        return {
-          agentStatusByPaneKey: nextLive,
-          ...(nextLaunch !== s.agentLaunchConfigByPaneKey
-            ? { agentLaunchConfigByPaneKey: nextLaunch }
-            : {}),
-          ...(unsupported.changed ? { migrationUnsupportedByPtyId: unsupported.next } : {}),
           ...(nextAck !== s.acknowledgedAgentsByPaneKey
             ? { acknowledgedAgentsByPaneKey: nextAck }
             : {}),

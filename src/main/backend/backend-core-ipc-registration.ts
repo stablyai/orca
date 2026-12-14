@@ -3,7 +3,6 @@ import {
   type BackendCoreIpcHostSendChannel
 } from '../../shared/backend/backend-runtime-contract'
 import type { AgentListVerdictUpdate } from '../../shared/agent-status/presentation/agent-list-status'
-import { normalizeTerminalTitle } from '../../shared/agent-status/title/agent-title-status'
 import {
   getSyntheticAgentTitleProfile,
   shouldDriveSyntheticAgentTitleFromHook
@@ -15,10 +14,7 @@ import {
 import { configureRemoteAiVaultSessionDelete } from '../ai-vault/deletion/ai-vault-remote-delete-registry'
 import { setMigrationUnsupportedPtyListener } from '../agent-hooks/observations/migration-unsupported-pty-state'
 import type { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
-import {
-  buildAgentStatusWindowPush,
-  type AgentAwakeLeaseHostMessage
-} from '../agent-hooks/window/agent-status-window-push'
+import { buildAgentStatusWindowPush } from '../agent-hooks/window/agent-status-window-push'
 import {
   ownerWindowHearsMigrationNotice,
   ownerWindowShowsAgentPane
@@ -54,7 +50,6 @@ export type RegisterBackendCoreIpcOptions = {
   onSenderCleanupRegistered?: (cb: (senderId: number) => void) => void
 }
 
-/** Drive semantic synthetic terminal titles in backend where `getPtyIdForPaneKey` and `runtime` live. */
 function syncBackendSyntheticTitle(
   runtime: OrcaRuntimeService,
   paneKey: string,
@@ -66,22 +61,21 @@ function syncBackendSyntheticTitle(
   if (!profile || !ptyId) {
     return
   }
-  if (shouldDriveSyntheticAgentTitleFromHook(agentType, state)) {
-    const label =
-      state === 'working'
-        ? `⠋ ${profile.workingLabel}`
-        : state === 'blocked' || state === 'waiting'
-          ? profile.permissionLabel
-          : profile.idleLabel
-    runtime.ingestSyntheticTitleFrame(ptyId, `\x1b]0;${label}\x07`)
-  } else if (state === 'working' && profile.synthesizeTerminalTitle !== false) {
-    const title = runtime.getTrackedPtyTitle(ptyId)
-    if (
-      title &&
-      [profile.idleLabel, profile.permissionLabel].some((l) => normalizeTerminalTitle(l) === title)
-    ) {
-      runtime.ingestSyntheticTitleFrame(ptyId, `\x1b]0;⠋ ${profile.workingLabel}\x07`)
-    }
+  const title = shouldDriveSyntheticAgentTitleFromHook(agentType, state)
+    ? state === 'working'
+      ? `⠋ ${profile.workingLabel}`
+      : state === 'blocked' || state === 'waiting'
+        ? profile.permissionLabel
+        : profile.idleLabel
+    : state === 'working' &&
+        profile.synthesizeTerminalTitle !== false &&
+        [profile.idleLabel, profile.permissionLabel].includes(
+          runtime.getTrackedPtyTitle(ptyId) ?? ''
+        )
+      ? `⠋ ${profile.workingLabel}`
+      : null
+  if (title) {
+    runtime.ingestSyntheticTitleFrame(ptyId, `\x1b]0;${title}\x07`)
   }
 }
 
@@ -94,9 +88,8 @@ export function installBackendAgentStatusPublisher(opts: {
 }): void {
   const { runtime, agentHookServer, hostSend, registerCleanup } = opts
   let disposed = false
-  // Serialize pushes on one FIFO chain so bursts/startup replay use <= 1 runtime-ipc credit and never drop frames.
   let sendTail: Promise<void> = Promise.resolve()
-  const enqueueHostSend = (channel: BackendCoreIpcHostSendChannel, args: unknown[]): void => {
+  const enqueue = (channel: BackendCoreIpcHostSendChannel, args: unknown[]): void => {
     sendTail = sendTail.then(async () => {
       if (!disposed) {
         await hostSend(null, channel, args)
@@ -109,47 +102,39 @@ export function installBackendAgentStatusPublisher(opts: {
     }
     const push = buildAgentStatusWindowPush(row, runtime)
     if (push) {
-      enqueueHostSend('agentStatus:set', [push])
+      enqueue('agentStatus:set', [push])
     }
   })
   agentHookServer.setPaneStatusClearListener((clear) => {
-    if ('paneKey' in clear && !ownerWindowShowsAgentPane(runtime, clear)) {
-      return
+    if (!('paneKey' in clear) || ownerWindowShowsAgentPane(runtime, clear)) {
+      enqueue('agentStatus:clear', [clear])
     }
-    enqueueHostSend('agentStatus:clear', [clear])
   })
-  setMigrationUnsupportedPtyListener((event) => {
-    const allowed =
-      event.type === 'set'
-        ? ownerWindowHearsMigrationNotice(runtime, event.entry)
-        : ownerWindowShowsAgentPane(runtime, { ptyId: event.ptyId })
-    if (!allowed) {
-      return
+  setMigrationUnsupportedPtyListener((ev) => {
+    const ok =
+      ev.type === 'set'
+        ? ownerWindowHearsMigrationNotice(runtime, ev.entry)
+        : ownerWindowShowsAgentPane(runtime, { ptyId: ev.ptyId })
+    if (ok) {
+      enqueue(
+        ev.type === 'set'
+          ? 'agentStatus:migrationUnsupported'
+          : 'agentStatus:migrationUnsupportedClear',
+        [ev.type === 'set' ? ev.entry : { ptyId: ev.ptyId }]
+      )
     }
-    enqueueHostSend(
-      event.type === 'set'
-        ? 'agentStatus:migrationUnsupported'
-        : 'agentStatus:migrationUnsupportedClear',
-      [event.type === 'set' ? event.entry : { ptyId: event.ptyId }]
-    )
   })
-  const unsubscribeAwake = bindAgentAwakeToHookStatus(agentHookServer, {
+  const stopAwake = bindAgentAwakeToHookStatus(agentHookServer, {
     updateStatus: (paneKey, status) =>
-      enqueueHostSend('agentStatus:awakeLease', [
-        {
-          op: 'update',
-          paneKey,
-          ...(status !== undefined && { status })
-        } satisfies AgentAwakeLeaseHostMessage
+      enqueue('agentStatus:awakeLease', [
+        { op: 'update', paneKey, ...(status !== undefined && { status }) }
       ]),
     observeStatusFreshness: (status) =>
-      enqueueHostSend('agentStatus:awakeLease', [
-        { op: 'freshness', status } satisfies AgentAwakeLeaseHostMessage
-      ])
+      enqueue('agentStatus:awakeLease', [{ op: 'freshness', status }])
   })
   registerCleanup(() => {
     disposed = true
-    unsubscribeAwake()
+    stopAwake()
     agentHookServer.setListener(null)
     agentHookServer.setPaneStatusClearListener(null)
     setMigrationUnsupportedPtyListener(null)

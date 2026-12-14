@@ -41,45 +41,44 @@ export function buildAgentStatusWindowPush(
   if (!ownerWindowShowsAgentPane(runtime, { paneKey, worktreeId })) {
     return null
   }
+  const common = { tabId, worktreeId, connectionId }
   if (row.structuredHost) {
-    if (row.providerSessionOnly || !worktreeId) {
-      return null
-    }
-    return {
-      kind: 'structured',
-      paneKey,
-      tabId,
-      worktreeId,
-      connectionId,
-      statusEvent: {
-        ...payload,
-        paneKey,
-        ...(row.restoredUnconfirmed && { restoredUnconfirmed: true }),
-        ...(row.programStatusOnly === true && { programStatusOnly: true }),
-        ...(row.identityOnly === true && { identityOnly: true })
-      }
-    }
+    return row.providerSessionOnly || !worktreeId
+      ? null
+      : {
+          kind: 'structured',
+          paneKey,
+          ...common,
+          statusEvent: {
+            ...payload,
+            paneKey,
+            ...(row.restoredUnconfirmed && { restoredUnconfirmed: true }),
+            ...(row.programStatusOnly === true && { programStatusOnly: true }),
+            ...(row.identityOnly === true && { identityOnly: true })
+          }
+        }
   }
   const launchConfig = runtime?.getLaunchStatementForPaneKey?.(paneKey, payload.agentType)
   const base = toAgentStatusIpcPayload(row)
   if (row.providerSessionOnly) {
-    if (row.agentPresence?.ended) {
-      return null
-    }
-    return {
-      kind: 'providerSessionOnly',
-      tabId,
-      worktreeId,
-      connectionId,
-      statusEvent: {
-        ...base,
-        ...(launchConfig !== undefined && { launchConfig }),
-        providerSessionOnly: true
-      }
-    }
+    return row.agentPresence?.ended
+      ? null
+      : {
+          kind: 'providerSessionOnly',
+          ...common,
+          statusEvent: {
+            ...base,
+            ...(launchConfig !== undefined && { launchConfig }),
+            providerSessionOnly: true
+          }
+        }
   }
   const orchestration = runtime?.getAgentStatusOrchestrationContextForPaneKey?.(paneKey)
   const terminalHandle = runtime?.getAgentStatusTerminalHandleForPaneKey?.(paneKey)
+  const paneOwner =
+    row.agentPresence?.session && !row.agentPresence.ended
+      ? { agent: row.agentPresence.agent, session: row.agentPresence.session }
+      : undefined
   return {
     kind: 'live',
     worktreeId,
@@ -92,10 +91,7 @@ export function buildAgentStatusWindowPush(
       ...(terminalHandle && { terminalHandle }),
       ...(orchestration && { orchestration }),
       ...(row.programStatusOnly === true && { programStatusOnly: true }),
-      ...(row.agentPresence?.session &&
-        !row.agentPresence.ended && {
-          paneOwner: { agent: row.agentPresence.agent, session: row.agentPresence.session }
-        }),
+      ...(paneOwner && { paneOwner }),
       ...(row.isReplay === true && { isReplay: true })
     },
     ...(row.programStatusOnly !== true &&

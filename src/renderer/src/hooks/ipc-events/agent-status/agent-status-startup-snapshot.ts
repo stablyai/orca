@@ -2,6 +2,7 @@ import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/c
 import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { clearAgentHookCompletionCoordinator } from '../../../components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 import { useAppStore } from '../../../store/index'
+import { removePaneKeys } from '../../../store/slices/agent-status/pane-authority/agent-status-pane-keyed-records'
 import type { PendingAgentStatusEvent } from './agent-status-bridge-types'
 import {
   createAgentStatusPaneRoutingIndex,
@@ -86,7 +87,6 @@ export async function awaitAgentStatusStartupSnapshot(timeoutMs = 5_000): Promis
   }
 }
 
-/** Clear local live rows absent from a reconnect snapshot while preserving remote, structured, sleeping, and in-flight rows. */
 export function pruneMissingLocalRowsAfterReconnect(
   entries: readonly AgentStatusIpcPayload[],
   liveDuringPull: ReadonlySet<string>,
@@ -94,50 +94,55 @@ export function pruneMissingLocalRowsAfterReconnect(
   burstQueue: readonly AgentStatusIpcPayload[]
 ): void {
   const store = useAppStore.getState()
-  const keepPaneKeys = new Set([
+  const keep = new Set([
     ...entries.map((e) => e.paneKey),
     ...pendingEvents.map((e) => e.data.paneKey),
     ...burstQueue.map((e) => e.paneKey),
     ...liveDuringPull
   ])
   const toRemove: string[] = []
-  for (const [paneKey, existing] of Array.from(store.agentStatusByPaneKey.entries())) {
-    // Only prune strictly local hook-server rows (`connectionId === null`, not process-derived); preserve WSL-host, remote, structured, and sleeping rows.
+  for (const [paneKey, existing] of store.agentStatusByPaneKey.entries()) {
     if (
-      keepPaneKeys.has(paneKey) ||
-      existing.structuredHostOwned === true ||
-      chatPaneKeySessionId(paneKey) !== null ||
-      existing.paneSleep ||
-      existing.connectionId !== null ||
-      existing.observation?.origin === 'process'
+      !keep.has(paneKey) &&
+      existing.structuredHostOwned !== true &&
+      chatPaneKeySessionId(paneKey) === null &&
+      !existing.paneSleep &&
+      existing.connectionId === null &&
+      existing.observation?.origin !== 'process'
     ) {
-      continue
+      clearAgentHookCompletionCoordinator(paneKey)
+      toRemove.push(paneKey)
     }
-    clearAgentHookCompletionCoordinator(paneKey)
-    toRemove.push(paneKey)
   }
-  if (toRemove.length > 0) {
-    store.removeAgentStatuses(toRemove)
+  if (toRemove.length === 0) {
+    return
   }
+  const removeSet = new Set(toRemove)
+  useAppStore.setState((s) => ({
+    agentStatusByPaneKey: removePaneKeys(s.agentStatusByPaneKey, removeSet),
+    agentLaunchConfigByPaneKey: removePaneKeys(s.agentLaunchConfigByPaneKey, removeSet),
+    acknowledgedAgentsByPaneKey: removePaneKeys(s.acknowledgedAgentsByPaneKey, removeSet),
+    activityClearedAtByPaneKey: removePaneKeys(s.activityClearedAtByPaneKey, removeSet),
+    manuallyUnreadTurnsByPaneKey: removePaneKeys(s.manuallyUnreadTurnsByPaneKey, removeSet),
+    agentStatusEpoch: s.agentStatusEpoch + 1,
+    sortEpoch: s.sortEpoch + 1
+  }))
 }
 
 export function loadMigrationUnsupportedSnapshotIfCurrent(isCurrent: () => boolean): void {
-  const getSnapshot = window.api.agentStatus.getMigrationUnsupportedSnapshot
-  if (typeof getSnapshot !== 'function') {
-    return
-  }
-  void getSnapshot()
+  void window.api.agentStatus
+    .getMigrationUnsupportedSnapshot?.()
     .then((entries) => {
       const store = useAppStore.getState()
       if (!isCurrent() || !store.workspaceSessionReady) {
         return
       }
       const index = createAgentStatusPaneRoutingIndex(store)
-      for (const entry of entries) {
+      entries.forEach((entry) => {
         if (entry.paneKey && resolvePaneKeyFromRoutingIndex(index, entry.paneKey).exists) {
           store.setMigrationUnsupportedPty(entry)
         }
-      }
+      })
     })
     .catch(() => {})
 }
