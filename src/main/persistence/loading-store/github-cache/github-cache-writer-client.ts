@@ -10,8 +10,11 @@ import type {
   GitHubCacheWriterRequest,
   GitHubCacheWriterResponse
 } from './github-cache-writer-protocol'
+import { commitGitHubCacheRows } from './github-cache-writer-commit'
 
 const WORKER_FILENAME = 'github-cache-writer-worker-entry.js'
+// Tests run from src/, where the worker entry (build output) is absent; they commit in-process.
+const INLINE_ENV = 'ORCA_GITHUB_CACHE_WRITER_INLINE'
 // Saves run every few minutes; the thread is gone between them.
 const IDLE_TEARDOWN_MS = 30_000
 const WRITE_TIMEOUT_MS = 60_000
@@ -60,10 +63,10 @@ export async function writeGitHubCacheRowsOffMain(
   rows: KeyedJsonRow[],
   options: { busyTimeoutMs: number; importedLegacyFileHash: string | null }
 ): Promise<void> {
-  const response = await getQueue().dispatch(
-    (id) => ({ id, dataFile, rows, ...options }),
-    WRITE_TIMEOUT_MS
-  )
+  const response =
+    process.env[INLINE_ENV] === '1'
+      ? commitGitHubCacheRows({ id: 0, dataFile, rows, ...options })
+      : await getQueue().dispatch((id) => ({ id, dataFile, rows, ...options }), WRITE_TIMEOUT_MS)
   if (!response.ok) {
     throw new GitHubCacheWriteError(response.error, response.busy)
   }

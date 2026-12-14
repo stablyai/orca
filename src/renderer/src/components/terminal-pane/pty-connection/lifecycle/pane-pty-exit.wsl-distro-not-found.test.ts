@@ -31,6 +31,7 @@ async function exitFreshWslPane(output: string, inputAttempted = false) {
     transport,
     pane: stub({ id: 1 }),
     agentCompletionCoordinator: stub(),
+    predictiveEcho: undefined,
     manager: stub({ getPanes: () => [{}] }),
     deps: stub({
       tabId: 'tab-1',

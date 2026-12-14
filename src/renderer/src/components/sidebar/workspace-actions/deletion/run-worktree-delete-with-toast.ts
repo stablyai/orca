@@ -11,6 +11,7 @@ import { showDeleteWorktreeFailureToast } from './delete-worktree-failure-toast'
 import type { WorktreeDeleteWithToastOptions } from './worktree-delete-request'
 import { getDeleteStateForWorktreeHost } from './worktree-delete-state-host-match'
 import { blockRemovalForUnsavedFiles } from './removal-unsaved-files'
+import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
 
 function viewWorktreeDiff(
   worktreeId: string,
@@ -32,6 +33,7 @@ export function runWorktreeDeleteWithToast(
   options: WorktreeDeleteWithToastOptions = {}
 ): Promise<boolean> {
   const worktreeId = target.id
+  const deleteTarget = { id: worktreeId, hostId: target.executionHostId ?? undefined }
   const removeWorktree = useAppStore.getState().removeWorktree
 
   const removeOptions = {
@@ -101,7 +103,7 @@ export function runWorktreeDeleteWithToast(
     // Retries may fail at a different gate; show its actionable toast so another refusal is not a dead end.
     const failed = (description: string): void => {
       const retryState = getDeleteStateForWorktreeHost(
-        { id: worktreeId, hostId: target.executionHostId ?? undefined },
+        deleteTarget,
         useAppStore.getState().deleteStateByWorktreeId
       )
       if (retryState?.canForceDelete === true || retryState?.canWaiveArchiveHook === true) {
@@ -118,24 +120,18 @@ export function runWorktreeDeleteWithToast(
       )
     }
     // Why: edits made since the first attempt would close unlisted; refuse until saved or closed.
-    if (
-      blockRemovalForUnsavedFiles(
-        useAppStore.getState,
-        [{ id: worktreeId, hostId: target.executionHostId ?? undefined }],
-        worktreeName
-      )
-    ) {
+    if (blockRemovalForUnsavedFiles(useAppStore.getState, [deleteTarget], worktreeName)) {
       return
     }
-    useAppStore
-      .getState()
-      .removeWorktree(target, retry.force, {
-        ...(retry.allowUnverifiedPtyStop ? { allowUnverifiedPtyStop: true } : {}),
-        ...(retry.allowFailedArchiveHook ? { allowFailedArchiveHook: true } : {}),
-        ...(options.assertBeforeDispatch
-          ? { assertBeforeDispatch: options.assertBeforeDispatch }
-          : {})
-      })
+    const retryRemoval = useAppStore.getState().removeWorktree(target, retry.force, {
+      ...(retry.allowUnverifiedPtyStop ? { allowUnverifiedPtyStop: true } : {}),
+      ...(retry.allowFailedArchiveHook ? { allowFailedArchiveHook: true } : {}),
+      ...(options.assertBeforeDispatch
+        ? { assertBeforeDispatch: options.assertBeforeDispatch }
+        : {})
+    })
+    leaveActiveWorktreeBeingDeleted([deleteTarget])
+    retryRemoval
       .then((result) => {
         if (!result.ok) {
           failed(result.error)
@@ -175,10 +171,7 @@ export function runWorktreeDeleteWithToast(
       }
       showFailureToast(
         result.error,
-        getDeleteStateForWorktreeHost(
-          { id: worktreeId, hostId: target.executionHostId ?? undefined },
-          useAppStore.getState().deleteStateByWorktreeId
-        )
+        getDeleteStateForWorktreeHost(deleteTarget, useAppStore.getState().deleteStateByWorktreeId)
       )
       return false
     })

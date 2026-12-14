@@ -8,12 +8,18 @@ import {
 } from './runtime-environment-removal-hooks'
 import { clearRuntimeEnvironmentCapabilityEvidence } from '../connections/runtime-environment-capability-evidence'
 import { clearRuntimeEnvironmentManualDisconnect } from '../connectivity/runtime-environment-manual-disconnect'
-import { forgetPairedPortForwards } from '../../../ports/paired-forwards/paired-port-forwards'
+import {
+  forgetPairedPortForwards,
+  pairedPortForwardEnvironmentIds
+} from '../../../ports/paired-forwards/paired-port-forwards'
+import { isRelayedThroughAny } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { closeRelayedWslHostConnection } from '../relayed-wsl/relayed-wsl-host-connection'
+import { forgetRelayedWslHostIdleMarks } from '../relayed-wsl/relayed-wsl-host-idle-marks'
+import { forgetRelayedWslHostRuntimeIds } from '../relayed-wsl/relayed-wsl-host-runtime-ids'
 import { forgetSavedPartitionLayout } from '../../../runtime/terminal/surface/saved-partition-layout-cache'
 import {
   forgetRemoteLayoutSnapshot,
@@ -41,14 +47,25 @@ export function retireRemovedRuntimeEnvironment(
   clearRuntimeEnvironmentCapabilityEvidence(environmentId)
   notifyRuntimeEnvironmentRemoved(environmentId)
   revokeRemoteFilePreviewGrants(environmentId)
-  // Its forwards stop listening here before its pairing credential goes away, and never come back.
+  // Its forwards stop listening here before its pairing credential goes away, and never come back;
+  // so do those of its own WSL hosts, which reach this computer only through it.
   void forgetPairedPortForwards(environmentId)
+  const machine = new Set([environmentId])
+  for (const id of pairedPortForwardEnvironmentIds()) {
+    if (isRelayedThroughAny(id, machine)) {
+      void forgetPairedPortForwards(id)
+    }
+  }
+  // Its WSL hosts' socket closes, and nothing it last said of them is kept for a later pairing.
+  closeRelayedWslHostConnection(environmentId)
+  forgetRelayedWslHostIdleMarks(environmentId)
+  forgetRelayedWslHostRuntimeIds(environmentId)
   // Retained session partitions make listings advertise the removed server as a known host.
   const removedHostId = toRuntimeExecutionHostId(environmentId)
   store.removeWorkspaceSessionHost(removedHostId)
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    forgetSavedPartitionLayout(store, removedHostId)
-  }
+
+  forgetSavedPartitionLayout(store, removedHostId)
+
   forgetRemoteLayoutSnapshot(store, environmentId)
   store.setHostRepoCatalogSnapshot(environmentId, null)
   clearRuntimeEnvironmentManualDisconnect(environmentId)

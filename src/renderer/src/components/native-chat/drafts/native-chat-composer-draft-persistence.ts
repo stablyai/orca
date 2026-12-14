@@ -98,17 +98,21 @@ function confirm(scopeKey: string, change: UnconfirmedDraftChange): void {
   completeDeferredRemovals(scopeKey, change.at)
 }
 
+function markScopeRefused(scopeKey: string, error: unknown): void {
+  if (!refusedScopes.has(scopeKey)) {
+    console.warn('[native-chat-drafts] a draft could not be saved; it is kept in memory', error)
+    refusedScopes.add(scopeKey)
+    notifyScope(scopeKey)
+  }
+}
+
 function refuse(scopeKey: string, change: UnconfirmedDraftChange, error: unknown): void {
   if (unconfirmed.get(scopeKey) !== change) {
     return
   }
   unconfirmed.delete(scopeKey)
   dirtyScopes.add(scopeKey)
-  if (!refusedScopes.has(scopeKey)) {
-    console.warn('[native-chat-drafts] a draft could not be saved; it is kept in memory', error)
-    refusedScopes.add(scopeKey)
-    notifyScope(scopeKey)
-  }
+  markScopeRefused(scopeKey, error)
 }
 
 function persist(scopeKey: string): void {
@@ -211,14 +215,7 @@ function appendBeforeLoad(scopeKey: string, append: DraftAppend): void {
         return true
       },
       (error: unknown) => {
-        if (!refusedScopes.has(scopeKey)) {
-          console.warn(
-            '[native-chat-drafts] a draft could not be saved; it is kept in memory',
-            error
-          )
-          refusedScopes.add(scopeKey)
-          notifyScope(scopeKey)
-        }
+        markScopeRefused(scopeKey, error)
         return false
       }
     )
@@ -311,11 +308,16 @@ export async function nativeChatComposerDraftWriteSettled(scopeKey: string): Pro
   return pending ? (await Promise.all(pending)).every(Boolean) : true
 }
 
-/** Settles once every write issued so far has been confirmed or refused. */
-export async function nativeChatComposerDraftWritesSettled(): Promise<void> {
+/** Settles once every write issued so far has been confirmed or refused; false if any write was refused. */
+export async function nativeChatComposerDraftWritesSettled(): Promise<boolean> {
+  let allConfirmed = true
   while (inFlight.size > 0) {
-    await Promise.allSettled(inFlight)
+    const results = await Promise.allSettled(inFlight)
+    if (results.some((result) => result.status !== 'fulfilled' || !result.value)) {
+      allConfirmed = false
+    }
   }
+  return allConfirmed && refusedScopes.size === 0
 }
 
 export function resetNativeChatComposerDraftPersistenceForTests(): void {

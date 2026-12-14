@@ -99,6 +99,7 @@ const REASON_WORDS = {
     turnActive: causeWords('turnActive', 'wait', 'waitForTurn'),
     promptPending: causeWords('promptPending', 'actFirst', 'answerFirst'),
     backgroundTasksRunning: causeWords('backgroundTasksRunning', 'wait', 'waitForBackgroundTasks'),
+    workerTaskOpen: causeWords('workerTaskOpen', 'wait', 'waitForWorkerTask'),
     messagesUnsettled: causeWords('messagesUnsettled', 'actFirst', 'settleEarlierMessage'),
     queueTooLarge: causeWords('queueTooLarge', 'actFirst', 'shrinkQueue'),
     // The rewind control words its own refusals; anywhere else says only that it did not happen.
@@ -253,6 +254,16 @@ export function agentSessionRefusalReasonWords(
   const byReason: Partial<Record<string, AgentSessionRefusalReasonWords>> | undefined =
     REASON_WORDS[failure.code]
   return reason === undefined ? undefined : byReason?.[reason]
+}
+
+/** Enriches failure wording context with the display name of the refusal's named agent. */
+export function agentSessionRefusalAgentContext(
+  failure: AgentSessionWriteRefusal,
+  context: AgentSessionFailureWordsContext
+): AgentSessionFailureWordsContext {
+  const agent =
+    failure.code === 'agent_session_operation_invalid' ? failure.details?.agent : undefined
+  return agent ? { ...context, agentName: TUI_AGENT_DISPLAY_NAMES[agent] } : context
 }
 
 /** Named switch-unavailability failure part when refusal details identify target and current agents. */

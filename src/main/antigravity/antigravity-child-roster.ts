@@ -140,7 +140,7 @@ export class AntigravityChildRoster {
         !isTerminalChildState(prevState) &&
         isTerminalChildState(member.state))
     const restarted =
-      prevState !== undefined && isTerminalChildState(prevState) && member.state === 'working'
+      !!prevState && isTerminalChildState(prevState) && !isTerminalChildState(member.state)
     child.state = member.state
     if (becameTerminal) {
       child.needsFinalDrain = true

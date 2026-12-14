@@ -24,9 +24,9 @@ const SEND_CIRCLE = 32
 export const QUEUE_SEND_HIT_SLOP = (QUEUE_ICON_COLUMN - SEND_CIRCLE) / 2
 
 export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
-  // The queue card: its own surface above the composer, on the composer's 12pt edges.
+  // The queue card: its own surface above the composer, on the composer's 16pt edges.
   queueList: {
-    marginHorizontal: spacing.md,
+    marginHorizontal: spacing.lg,
     marginTop: spacing.xs,
     // With the composer's own top inset, an 8pt gap.
     marginBottom: spacing.sm - COMPOSER_INSET_TOP
@@ -58,7 +58,7 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
   inlineList: { flexShrink: 1, minHeight: 0 },
   inlineBox: { flexShrink: 1, minHeight: 0 },
   // Above a prompt card: a closed box of its own, matching the card's surface and inset.
-  closedList: { marginHorizontal: spacing.sm, marginTop: 0, marginBottom: 6 },
+  closedList: { marginHorizontal: spacing.lg, marginTop: 0, marginBottom: 6 },
   closedBox: {
     backgroundColor: colors.composerSurface,
     // Every corner: the tucked box's own top corners would outrank a plain borderRadius.

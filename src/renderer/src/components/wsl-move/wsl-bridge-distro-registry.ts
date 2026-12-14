@@ -1,6 +1,7 @@
 /**
- * The window's last read of registered WSL distros and their versions, for the bridge cards. Read
- * through `listDistros` (the registry plus `wsl -l --running`), which never boots a distro.
+ * The window's last answer to "which WSL distros are registered, and which are WSL 1", for the
+ * bridge cards. Main serves it from one reg.exe read shared by every window for a minute (never
+ * wsl.exe), so a focus re-read is usually free and nothing ever boots a distro.
  */
 import { useEffect } from 'react'
 import { create } from 'zustand'
@@ -13,46 +14,49 @@ export const useWslBridgeDistroRegistry = create<{ registry: WslBridgeDistroRegi
   registry: null
 }))
 
-/** Focus re-reads at most this often: each read runs reg.exe and `wsl -l --running`. */
-export const WSL_BRIDGE_REGISTRY_FOCUS_MIN_MS = 15_000
-
 let inFlight: Promise<void> | null = null
-let lastReadAt = Number.NEGATIVE_INFINITY
+/** The latest request; an older, slower read must not overwrite a newer answer. */
+let latestRequest = 0
 
-/** Re-reads the registry, joining a read already under way; a failed or empty read keeps the last good answer. */
-export function refreshWslBridgeDistroRegistry(): Promise<void> {
-  const api = window.api.runtimeEnvironments?.wslHosts
-  if (!api) {
+/**
+ * Re-reads the registry, joining a read already under way; `fresh` (the user's Check again) skips
+ * main's shared minute. A failed or empty read keeps the last good answer.
+ */
+export function refreshWslBridgeDistroRegistry({
+  fresh = false
+}: { fresh?: boolean } = {}): Promise<void> {
+  const read = window.api.wslMove?.distroRegistrations
+  if (!read) {
     return Promise.resolve()
   }
-  if (inFlight) {
+  if (inFlight && !fresh) {
     return inFlight
   }
-  lastReadAt = Date.now()
-  inFlight = api
-    .listDistros()
+  const request = ++latestRequest
+  const current: Promise<void> = read({ fresh })
     // A failed read is no answer: the last good one stays, so a card doesn't flip.
     .catch(() => null)
     .then((distros) => {
+      // A Check again started after this read owns the answer now.
+      if (request !== latestRequest) {
+        return
+      }
       const { registry } = useWslBridgeDistroRegistry.getState()
-      useWslBridgeDistroRegistry.setState({
-        registry: nextWslBridgeDistroRegistry(registry, distros)
-      })
+      const next = nextWslBridgeDistroRegistry(registry, distros)
+      if (next !== registry) {
+        useWslBridgeDistroRegistry.setState({ registry: next })
+      }
     })
     .finally(() => {
-      inFlight = null
+      if (inFlight === current) {
+        inFlight = null
+      }
     })
-  return inFlight
+  inFlight = current
+  return current
 }
 
-/** Focus re-read, at most once per WSL_BRIDGE_REGISTRY_FOCUS_MIN_MS. */
-export function refreshWslBridgeDistroRegistryOnFocus(now: number = Date.now()): void {
-  if (now - lastReadAt >= WSL_BRIDGE_REGISTRY_FOCUS_MIN_MS) {
-    void refreshWslBridgeDistroRegistry()
-  }
-}
-
-/** Reads once while bridge projects exist; `onFocus` re-reads on window focus while a card shows. */
+/** Reads once with bridge projects, then on focus only while a card could show (wslBridgeCardsRereadOnFocus). */
 export function useWslBridgeDistroRegistryRefresh(enabled: boolean, onFocus: boolean): void {
   useEffect(() => {
     if (enabled) {
@@ -63,8 +67,9 @@ export function useWslBridgeDistroRegistryRefresh(enabled: boolean, onFocus: boo
     if (!enabled || !onFocus) {
       return
     }
-    // A distro unregistered while a card shows must drop its card without a restart.
-    const onWindowFocus = (): void => refreshWslBridgeDistroRegistryOnFocus()
+    // The registry may have changed while no card could show; at mount this joins the read above.
+    void refreshWslBridgeDistroRegistry()
+    const onWindowFocus = (): void => void refreshWslBridgeDistroRegistry()
     window.addEventListener('focus', onWindowFocus)
     return () => window.removeEventListener('focus', onWindowFocus)
   }, [enabled, onFocus])

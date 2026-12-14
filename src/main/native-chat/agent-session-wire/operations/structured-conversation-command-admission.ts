@@ -15,6 +15,8 @@ import {
   type AgentSessionWireRefusal
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionRefusalReason } from '../../../../shared/agent-session/failures/agent-session-refusal-details'
+import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
+import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
 
 /** Provider open-work evidence decides admission; stored views only word the refusal. */
 export type ConversationCommandChildWork = {
@@ -47,6 +49,29 @@ function blocked(
 
 export function conversationCommandInFlight(): AgentSessionWireRefusal {
   return blocked('conversationCommandInFlight', 'Wait for the conversation operation to finish.')
+}
+
+/** The composer's /compact admission, for any write that runs a compaction now. With no live
+ *  child, dead-generation turns don't hold it. */
+export function compactionAdmissionBlocked(
+  context: Pick<
+    StructuredAgentSessionMutationContext,
+    'readChildWork' | 'childWorkOpen' | 'sessions'
+  >,
+  ctx: ConversationCommandAdmissionContext & {
+    agents: Pick<StructuredAgentRegistry, 'capabilities'>
+  },
+  record: AgentSessionRecord
+): Promise<AgentSessionWireRefusal | null> {
+  return conversationCommandBlocked(
+    ctx,
+    record,
+    compactionChildWork(ctx.agents.capabilities(record.provider), () => ({
+      views: context.readChildWork(ctx.sessionId),
+      open: context.childWorkOpen(ctx.sessionId)
+    })),
+    context.sessions.get(ctx.sessionId)?.child ? undefined : 'at-rest'
+  )
 }
 
 /** Cite only visible child work and available Stop controls.

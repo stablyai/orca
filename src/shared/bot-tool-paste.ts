@@ -5,7 +5,10 @@ import {
   type BotToolServer
 } from './bot-tools'
 import { extractLeadingEnvAssignments } from './shell/launch/command-environment'
-import { tokenizeCustomCommandTemplate } from './source-control/ai/generation/commit-message-prompt'
+import {
+  tokenizeCustomCommandTemplate,
+  type TokenizeCustomCommandResult
+} from './source-control/ai/generation/commit-message-prompt'
 import { englishTranslate, type CopyTranslate } from './i18n/english-translate'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { agentMcpConfigEntry, type AgentMcpConfigEntry } from './mcp/agent-mcp-config-entry'
@@ -22,7 +25,6 @@ export function parseBotToolPaste(
   t: CopyTranslate = englishTranslate
 ): BotToolServer {
   const text = source.trim()
-  const name = botToolNameFrom(text)
   if (/^[{[]/.test(text)) {
     throw new Error(
       t(
@@ -32,7 +34,7 @@ export function parseBotToolPaste(
     )
   }
   if (/^https?:|^[a-z][a-z0-9+.-]*:\/\//i.test(text)) {
-    const result = BotToolServerSchema.safeParse({ name, url: text })
+    const result = BotToolServerSchema.safeParse({ name: botToolNameFrom(text), url: text })
     if (!result.success) {
       throw new Error(
         t('bots.tools.paste.badUrl', 'Use an HTTP or HTTPS URL without embedded credentials.')
@@ -40,8 +42,18 @@ export function parseBotToolPaste(
     }
     return result.data
   }
-  const parsed = tokenizeCustomCommandTemplate(text, platform === 'win32' ? 'literal' : 'escape')
-  if (!parsed.ok || parsed.spans.some((span) => span.divergesFromShell) || /[\r\n]/.test(text)) {
+  const backslashEscapes = platform !== 'win32'
+  const lines = joinLineContinuations(text, backslashEscapes)
+  const line = lines.length === 1 && !/[\r\n]/.test(lines[0]) ? lines[0] : null
+  const parsed =
+    line !== null
+      ? tokenizeCustomCommandTemplate(line, backslashEscapes ? 'escape' : 'literal')
+      : null
+  // A `claude mcp add` / `codex mcp add` line describes a server, not a program to run.
+  if (line !== null && parsed?.ok && mcpAddCommandKind(parsed.tokens) !== null) {
+    return mcpAddLineServer(line, parsed, backslashEscapes, t)
+  }
+  if (!parsed?.ok || parsed.spans.some((span) => span.divergesFromShell)) {
     throw new Error(
       t(
         'bots.tools.paste.badCommand',
@@ -82,16 +94,16 @@ function pastedConfigServers(text: string): AgentMcpConfigEntry[] | null {
       return null
     }
     return Object.entries(block).flatMap(([name, entry]) => {
-      const read = agentMcpConfigEntry(name, entry, 'mcp-json')
+      const read = agentMcpConfigEntry(name, entry, 'pasted-json')
       return read ? [read] : []
     })
   }
-  const single = agentMcpConfigEntry('', root, 'mcp-json')
+  const single = agentMcpConfigEntry('', root, 'pasted-json')
   if (single) {
     return [single]
   }
   return Object.entries(root).flatMap(([name, entry]) => {
-    const read = agentMcpConfigEntry(name, entry, 'mcp-json')
+    const read = agentMcpConfigEntry(name, entry, 'pasted-json')
     return read ? [read] : []
   })
 }
@@ -182,17 +194,12 @@ function joinLineContinuations(text: string, backslashEscapes: boolean): string[
   return joined
 }
 
-function pastedLineServer(
+function mcpAddLineServer(
   line: string,
-  platform: NodeJS.Platform,
+  parsed: Extract<TokenizeCustomCommandResult, { ok: true }>,
+  backslashEscapes: boolean,
   t: CopyTranslate
 ): BotToolServer {
-  const backslashEscapes = platform !== 'win32'
-  const parsed = tokenizeCustomCommandTemplate(line, backslashEscapes ? 'escape' : 'literal')
-  const kind = parsed.ok ? mcpAddCommandKind(parsed.tokens) : null
-  if (!parsed.ok || kind === null) {
-    return parseBotToolPaste(line, platform, t)
-  }
   if (
     parsed.spans.some((span) => span.divergesFromShell) ||
     expandsVariable(line, backslashEscapes)
@@ -244,7 +251,7 @@ export function parseMcpServersPaste(
     servers = joinLineContinuations(text, platform !== 'win32')
       .map((line) => line.trim().replace(/^\$\s+/, ''))
       .filter((line) => line !== '' && !line.startsWith('#'))
-      .map((line) => pastedLineServer(line, platform, t))
+      .map((line) => parseBotToolPaste(line, platform, t))
   }
   const byName = new Map(servers.map((server) => [server.name, server]))
   if (byName.size === 0) {

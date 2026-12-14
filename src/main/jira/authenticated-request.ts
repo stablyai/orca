@@ -53,25 +53,55 @@ function describeErrorCause(error: unknown): string | undefined {
   return cause === undefined ? undefined : String(cause)
 }
 
-export async function jiraFetch(url: string, init: RequestInit): Promise<Response> {
+// Node fetch sends `Accept-Language: *`, which Jira Cloud can answer in any language for accounts without a saved locale.
+function withJiraAcceptLanguage(init: RequestInit, usesNodeFetch: boolean): RequestInit {
+  const language = process.env.ORCA_JIRA_ACCEPT_LANGUAGE?.trim() || (usesNodeFetch ? 'en' : '')
+  const headers = new Headers(init.headers)
+  if (!language || headers.has('Accept-Language')) {
+    return init
+  }
+  headers.set('Accept-Language', language)
+  return { ...init, headers }
+}
+
+export type JiraFetchTransport = (
+  url: string,
+  init: RequestInit,
+  maxBytes?: number
+) => Promise<Response>
+let fetchTransport: JiraFetchTransport | null = null
+
+/** The desktop backend sends Jira HTTP through main's Chromium session instead of its own Node fetch. */
+export function setJiraFetchTransport(transport: JiraFetchTransport | null): void {
+  fetchTransport = transport
+}
+
+export async function jiraFetch(
+  url: string,
+  init: RequestInit,
+  maxBytes?: number
+): Promise<Response> {
   return withSpan(
     'jira.request',
     async (span) => {
       span.setAttribute('jira.siteUrl', new URL(url).origin)
-      const httpClient = getMainHttpClient()
-      const proxySession = httpClient.proxySession()
-      await ensureElectronProxyFromEnvironment({
-        ...(proxySession ? { proxySession } : {}),
-        probeUrl: url
-      }).catch((error) => {
-        span.addEvent('jira.proxySetupFailed', {
-          errorName: error instanceof Error ? error.name : typeof error,
-          errorMessage: error instanceof Error ? error.message : String(error)
-        })
-      })
       try {
+        if (fetchTransport) {
+          return await fetchTransport(url, withJiraAcceptLanguage(init, false), maxBytes)
+        }
+        const httpClient = getMainHttpClient()
+        const proxySession = httpClient.proxySession()
+        await ensureElectronProxyFromEnvironment({
+          ...(proxySession ? { proxySession } : {}),
+          probeUrl: url
+        }).catch((error) => {
+          span.addEvent('jira.proxySetupFailed', {
+            errorName: error instanceof Error ? error.name : typeof error,
+            errorMessage: error instanceof Error ? error.message : String(error)
+          })
+        })
         // Desktop Chromium follows proxy/session state and VPN changes; headless hosts supply Node fetch.
-        return await httpClient.fetch(url, init)
+        return await httpClient.fetch(url, withJiraAcceptLanguage(init, proxySession === null))
       } catch (error) {
         span.setAttribute(
           'jira.transportErrorName',
@@ -188,19 +218,21 @@ export async function jiraRequestBinary(
     ? AbortSignal.any([options.signal, controller.signal])
     : controller.signal
   try {
-    const response = await jiraFetch(requestUrl.toString(), {
-      headers,
-      signal,
-      ...(isJiraGatewayBaseUrl(apiBaseUrl(client.site)) ? { redirect: 'error' as const } : {})
-    })
+    const maxBytes = options.maxBytes ?? 2 * 1024 * 1024
+    const response = await jiraFetch(
+      requestUrl.toString(),
+      {
+        headers,
+        signal,
+        ...(isJiraGatewayBaseUrl(apiBaseUrl(client.site)) ? { redirect: 'error' as const } : {})
+      },
+      maxBytes
+    )
     if (!response.ok) {
       throw await toJiraApiError(response, requestUrl.toString())
     }
     const contentType = response.headers.get('content-type') || 'application/octet-stream'
-    const bytes = await readFetchResponseBytesWithinLimit(
-      response,
-      options.maxBytes ?? 2 * 1024 * 1024
-    )
+    const bytes = await readFetchResponseBytesWithinLimit(response, maxBytes)
     return {
       data: Uint8Array.from(bytes).buffer,
       contentType

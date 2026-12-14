@@ -20,6 +20,7 @@ const scanSessionPages = new WeakMap<AiVaultServicePendingCall, AiVaultSession[]
 
 export type AiVaultServiceScanListener = {
   work: (work: AiVaultScanWork) => void
+  partialSessions?: (sessions: AiVaultSession[]) => void
 }
 
 type AiVaultServiceChannel = { send(message: AiVaultServiceParentMessage): unknown }
@@ -99,11 +100,17 @@ export function answerAiVaultServiceCall(
   call: AiVaultServicePendingCall,
   message: Extract<
     AiVaultServiceChildMessage,
-    { type: 'result' | 'error' | 'progress' | 'sessions' }
+    { type: 'result' | 'error' | 'progress' | 'partialSessions' | 'sessions' }
   >
 ): boolean {
   if (message.type === 'progress') {
     noteAiVaultServiceScanProgress(call, message.work)
+    return false
+  }
+  if (message.type === 'partialSessions') {
+    if (!call.cancelled && call.sent && call.request.operation === 'scan') {
+      call.scanListener?.partialSessions?.(message.sessions)
+    }
     return false
   }
   if (message.type === 'sessions') {
