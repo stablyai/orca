@@ -10,6 +10,10 @@ import type {
 import * as hostVisibility from '../../../../src/shared/workspace-view/workspace-host-visibility'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { WorktreeCardProperty } from '../../../../src/shared/ui-chrome/ui-chrome-types'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../src/shared/quick-open/quick-open-path-search'
 import { hostScreenStylesSheet } from '../host-screen-styles'
 import { withoutPhoneHiddenProperties } from './phone-card-property-choices'
 import type { HostScreenController } from '../use-host-screen-controller'
@@ -53,7 +57,7 @@ function checklistValue(
   t: Translate
 ): string {
   const count = checkedLabels.length
-  const summary = summarizeChecklist(checkedLabels, total, allLabel)
+  const summary = summarizeChecklist(checkedLabels, total, allLabel, t)
   return count === 0 && count < total
     ? t('hostScreen.workspaceOptionControls.none', 'None')
     : count > 1 && count < total
@@ -129,10 +133,10 @@ function ProjectsPage({ controller }: WorkspaceOptionProps) {
   const t = useMobileTranslation()
   const { settings, state } = controller
   const [query, setQuery] = useState('')
-  const needle = query.trim().toLowerCase()
+  const needle = toComposedSearchQuery(query.trim())
   const selected = state.view.filters.filterRepoIds
   const repos = controller.sectionsResult.uniqueRepos.filter(
-    (repo) => !needle || repo.name.toLowerCase().includes(needle)
+    (repo) => !needle.lower || includesComposedSearchText(repo.name.toLowerCase(), needle)
   )
   return (
     <>

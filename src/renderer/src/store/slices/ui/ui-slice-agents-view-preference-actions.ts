@@ -1,13 +1,19 @@
 import type { UISlice, UISliceSet } from './ui-slice-contract'
 import {
+  DEFAULT_ACTIVITY_INBOX_STATUS_FILTER,
   DEFAULT_AGENTS_GROUP_BY,
   DEFAULT_AGENTS_READ_FILTER
 } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { normalizeVisibleExecutionHostIds } from '../../../../../shared/execution-host/execution-host'
 
-/** Agents-view preferences; each setter persists immediately and stays separate from workspace-nav state. */
+/** Agents-view and agent-row preferences; each setter persists immediately and stays separate from workspace-nav state. */
 export function createAgentsViewPreferenceActions(set: UISliceSet): Partial<UISlice> {
   return {
+    showAgentLastResponse: true,
+    setShowAgentLastResponse: (show) => {
+      set({ showAgentLastResponse: show })
+      window.api.ui.set({ showAgentLastResponse: show }).catch(console.error)
+    },
     agentsVisibleHostIds: null,
     setAgentsVisibleHostIds: (ids) => {
       const agentsVisibleHostIds = normalizeVisibleExecutionHostIds(ids)
@@ -58,6 +64,11 @@ export function createAgentsViewPreferenceActions(set: UISliceSet): Partial<UISl
     setAgentsGroupBy: (v) => {
       set({ agentsGroupBy: v })
       window.api.ui.set({ agentsGroupBy: v }).catch(console.error)
+    },
+    activityInboxStatusFilter: DEFAULT_ACTIVITY_INBOX_STATUS_FILTER,
+    setActivityInboxStatusFilter: (v) => {
+      set({ activityInboxStatusFilter: v })
+      window.api.ui.set({ activityInboxStatusFilter: v }).catch(console.error)
     }
   }
 }

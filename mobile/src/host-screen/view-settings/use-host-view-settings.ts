@@ -32,12 +32,12 @@ import {
   useSwitchedHostPendingViewChanges,
   type PendingViewStatus
 } from './use-host-pending-view-changes'
+import { translate } from '../../i18n/mobile-i18n'
 import type {
   FilterState,
   WorkspaceListItem
 } from '../../worktree/workspace-list/workspace-list-types'
 
-const REFUSED_NOTE = 'The desktop did not take that change.'
 const NOTHING_PENDING: PendingViewStatus = { pending: [], stale: false }
 
 export function useHostViewSettings(args: {
@@ -133,7 +133,9 @@ export function useHostViewSettings(args: {
   )
   // A refusal undoes the change by re-reading what the desktop holds.
   const refused = useCallback(() => {
-    setActionError(REFUSED_NOTE)
+    setActionError(
+      translate('hostScreen.viewSettings.desktopRejected', 'The desktop did not take that change.')
+    )
     void syncViewSettingsFromDesktop()
   }, [setActionError, syncViewSettingsFromDesktop])
 

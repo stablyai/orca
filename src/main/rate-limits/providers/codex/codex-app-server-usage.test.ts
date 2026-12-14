@@ -1,7 +1,5 @@
-import { EventEmitter } from 'node:events'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -38,88 +36,27 @@ vi.mock(import('../../../codex/history/index/codex-state-db-off-main'), async (i
   }
 })
 
+import { setDefaultProxySessionResolver } from '../../../network/electron-default-proxy-session'
 import { consumeCodexRateLimitResetCredit, fetchCodexRateLimits } from './codex-fetcher'
 import { readCodexRateLimitsViaRpc } from './codex-rpc-rate-limit-probe'
+import {
+  chatgptAuth,
+  CODEX_PROXY_ENV_KEYS,
+  createCodexTestHomeTracker,
+  createFakeAppServerChild,
+  failingUsageRpcChild,
+  usageRpcChild
+} from './codex-app-server-usage.test-fixture'
 
-const homes: string[] = []
-afterAll(() => homes.forEach((home) => rmSync(home, { recursive: true, force: true })))
-
-function homeWithAuth(contents: string): string {
-  const home = mkdtempSync(join(tmpdir(), 'codex-appserver-'))
-  homes.push(home)
-  writeFileSync(join(home, 'auth.json'), contents)
-  return home
-}
-
-function chatgptAuth(expSeconds: number): string {
-  const payload = Buffer.from(JSON.stringify({ exp: expSeconds })).toString('base64url')
-  return JSON.stringify({
-    tokens: { access_token: `e30.${payload}.sig`, account_id: 'acct' }
-  })
-}
-
-type FakeHandler = (
-  request: { id?: number; method: string; params?: unknown },
-  emitStdout: (line: string) => void,
-  emitClose: (code: number | null, signal: NodeJS.Signals | null) => void
-) => void
-
-function parseRpcRequest(line: string): { id?: number; method: string; params?: unknown } {
-  const parsed: unknown = JSON.parse(line)
-  if (parsed === null || typeof parsed !== 'object') {
-    throw new Error('Expected JSON-RPC request object')
-  }
-  const id = 'id' in parsed && typeof parsed.id === 'number' ? parsed.id : undefined
-  const method = 'method' in parsed && typeof parsed.method === 'string' ? parsed.method : ''
-  const params = 'params' in parsed ? parsed.params : undefined
-  return {
-    ...(id !== undefined ? { id } : {}),
-    method,
-    params
-  }
-}
-
-function createFakeAppServerChild(handler: FakeHandler) {
-  const stdout = new EventEmitter()
-  const stderr = new EventEmitter()
-  let exitCode: number | null = null
-  const emitStdout = (line: string) => stdout.emit('data', Buffer.from(`${line}\n`))
-  const child = Object.assign(new EventEmitter(), {
-    stdout,
-    stderr,
-    get exitCode() {
-      return exitCode
-    },
-    kill: () => {
-      if (exitCode === null) {
-        queueMicrotask(() => emitClose(0, null))
-      }
-      return true
-    },
-    stdin: Object.assign(new EventEmitter(), {
-      write: (data: string) => {
-        for (const line of data.split('\n')) {
-          if (!line.trim()) {
-            continue
-          }
-          const message = parseRpcRequest(line)
-          queueMicrotask(() => handler(message, emitStdout, emitClose))
-        }
-        return true
-      }
-    })
-  })
-  const emitClose = (code: number | null, signal: NodeJS.Signals | null) => {
-    exitCode = code
-    child.emit('close', code, signal)
-  }
-  return child
-}
+const { homeWithAuth, cleanup } = createCodexTestHomeTracker('codex-appserver-')
+afterAll(cleanup)
 
 const NOW_SECONDS = 1_800_000_000
 const NOW_MS = NOW_SECONDS * 1000
 
 afterEach(() => {
+  setDefaultProxySessionResolver(null)
+  vi.unstubAllEnvs()
   vi.useRealTimers()
 })
 
@@ -129,25 +66,6 @@ beforeEach(() => {
   spawn.mockReset()
   httpFetch.mockReset()
 })
-
-function usageRpcChild(usedPercent: number) {
-  return createFakeAppServerChild((request, emitStdout) => {
-    if (request.method === 'initialize') {
-      emitStdout(JSON.stringify({ id: request.id, result: {} }))
-    } else if (request.method === 'account/rateLimits/read') {
-      emitStdout(
-        JSON.stringify({
-          jsonrpc: '2.0',
-          id: request.id,
-          result: {
-            rateLimits: { planType: 'plus', primary: { usedPercent, windowDurationMins: 300 } },
-            rateLimitResetCredits: { availableCount: 0 }
-          }
-        })
-      )
-    }
-  })
-}
 
 it('reads WSL usage over HTTP with Orca headers without starting app-server', async () => {
   const realPlatform = process.platform
@@ -203,6 +121,40 @@ it.each([
     }
   }
 )
+
+it('re-checks unselected System-default token freshness before PAC failover attempt 2 and falls back to HTTP without spawning again', async () => {
+  for (const key of CODEX_PROXY_ENV_KEYS) {
+    vi.stubEnv(key, '')
+  }
+  const home = homeWithAuth(chatgptAuth(NOW_SECONDS + 3600))
+  writeFileSync(join(home, 'config.toml'), 'chatgpt_base_url = "https://codex.example.test/api"')
+  setDefaultProxySessionResolver(() => ({
+    resolveProxy: async () => 'PROXY 127.0.0.1:7898; DIRECT',
+    setProxy: async () => {}
+  }))
+
+  let spawns = 0
+  spawn.mockImplementation(() => {
+    spawns += 1
+    // Token enters Codex's proactive refresh window (still unexpired for read-only HTTP) before attempt 2.
+    writeFileSync(join(home, 'auth.json'), chatgptAuth(NOW_SECONDS + 30))
+    return failingUsageRpcChild('tcp connect error: connection refused')
+  })
+  httpFetch
+    .mockResolvedValueOnce(
+      Response.json({
+        plan_type: 'plus',
+        rate_limit: { primary_window: { used_percent: 61, limit_window_seconds: 18_000 } }
+      })
+    )
+    .mockResolvedValueOnce(Response.json({ available_count: 0 }))
+
+  const result = await fetchCodexRateLimits({ codexHomePath: home, backendUsageOnly: true })
+
+  expect(spawns).toBe(1)
+  expect(result.status).toBe('ok')
+  expect(result.session?.usedPercent).toBe(61)
+})
 
 describe('Codex app-server usage cancellation', () => {
   it('terminates child cleanly without TDZ error when signal is already aborted on RPC entry', async () => {

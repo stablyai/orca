@@ -174,6 +174,42 @@ export class CodexBackgroundTaskTracker {
       : false
   }
 
+  takeUnprovenCommands(): ReadonlyMap<string, readonly string[]> {
+    return this.commands.takeUnproven()
+  }
+
+  markUnprovenCommands(threadId: string, itemIds: readonly string[]): void {
+    this.commands.markUnproven(threadId, itemIds)
+  }
+
+  hasPendingSubagentEffort(threadId: string): boolean {
+    return this.executions.find(threadId)?.unresolvedEffort != null
+  }
+
+  takePendingSubagentEfforts(): readonly string[] {
+    return this.childWork.effortChecks.take()
+  }
+
+  /** Applies the child thread's configured effort (or falls back when null); callers then publish. */
+  settleSubagentEffort(threadId: string, configuredEffort: string | null): void {
+    if (this.executions.settleEffort(threadId, configuredEffort)) {
+      this.childWork.restateChild(threadId)
+    }
+  }
+
+  /** Codex drops some commands' completions (openai/codex#53488); unlisted ones have ended. */
+  endUnlisted(
+    threadId: string,
+    itemIds: readonly string[],
+    listedItems: ReadonlySet<string>
+  ): void {
+    const ended = this.commands.endUnlisted(threadId, itemIds, listedItems)
+    this.childWork.restateCommands(ended)
+    if (this.updateProjection([], ended)) {
+      this.refresh()
+    }
+  }
+
   clear(processExit?: StructuredAgentSessionEndedEvent['processExit']): boolean {
     this.childWork.clear(this.commands.clear(), processExit)
     this.executions.clear()

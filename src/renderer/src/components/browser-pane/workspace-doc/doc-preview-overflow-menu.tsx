@@ -12,6 +12,7 @@ import type { BrowserChromeOverflowMenuProps } from '../assemble-chrome/toolbar/
 
 /** Preview grants have no browsing session or device emulation; expose document actions instead. */
 export function DocPreviewOverflowMenu({
+  previewId,
   onReload,
   onHardReload,
   onOpenSource,
@@ -20,6 +21,7 @@ export function DocPreviewOverflowMenu({
   onCopyRelativePath,
   overflow
 }: {
+  previewId: string
   onReload: () => void
   onHardReload: () => void
   onOpenSource: () => void
@@ -45,7 +47,11 @@ export function DocPreviewOverflowMenu({
           <MoreHorizontal className="size-3.5" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" onCloseAutoFocus={overflow.onMenuCloseAutoFocus}>
+      <DropdownMenuContent
+        align="end"
+        data-browser-page-menu-id={previewId}
+        onCloseAutoFocus={overflow.onMenuCloseAutoFocus}
+      >
         {overflow.navigationItems}
         {overflow.annotateToolItems}
         <DropdownMenuSeparator />

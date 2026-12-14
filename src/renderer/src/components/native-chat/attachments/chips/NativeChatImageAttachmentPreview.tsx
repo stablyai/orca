@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { FileText, Image as ImageIcon, ImageOff, X } from 'lucide-react'
+import { FileText, Image as ImageIcon, ImageOff, RotateCw, X } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { basename } from '@/lib/path'
@@ -10,11 +10,12 @@ import { NativeChatMediaViewer } from '../../media/notes/NativeChatMediaViewer'
 import { nativeChatSentNotesNumberMax } from '../../media/notes/native-chat-media-notes'
 import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
 import {
-  NativeChatUploadFailedAlert,
+  NativeChatUploadPendingDisc,
   NativeChatUploadProgressRing
 } from '../../files/NativeChatUploadProgressRing'
 import { isNativeChatStagedUploadPath } from '../../drafts/native-chat-draft-attachment-staging'
 import {
+  retryNativeChatStagedUpload,
   uploadProgressPercent,
   useNativeChatStagedUploadState
 } from '../../drafts/native-chat-staged-uploads'
@@ -283,28 +284,30 @@ function NativeChatImageThumbnail({
               className={`size-full object-cover transition-opacity duration-200${isPending || uploadProgress !== undefined || uploadFailed ? ' opacity-55' : ''}`}
             />
           ) : isPending ? (
-            <span className="flex max-w-full flex-col items-center gap-1 px-1">
-              <LoadingSpinner className="size-4 shrink-0 text-muted-foreground" />
-              {attachment.pendingName && (!converting || number === undefined) ? (
-                <span className="max-w-full truncate text-xs text-muted-foreground">
-                  {attachment.pendingName}
-                </span>
-              ) : null}
-            </span>
+            <NativeChatUploadPendingDisc />
           ) : (
             <KindIcon className="size-5 text-muted-foreground" />
           )}
         </button>
         {isPending && thumbnailSrc ? (
-          <span className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center rounded-b-md bg-chat-canvas/90 py-0.5">
-            <LoadingSpinner className="size-3 text-muted-foreground" />
-          </span>
+          <NativeChatUploadPendingDisc className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />
         ) : uploadFailed ? (
           <>
             <span role="alert" className="sr-only">
               {uploadState.reason}
             </span>
-            <NativeChatUploadFailedAlert className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />
+            {/* The same Retry as a file chip's. */}
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => retryNativeChatStagedUpload(attachment.path)}
+              title={uploadState.reason}
+              aria-label={t('components.native-chat.composer.retryUpload', 'Retry upload')}
+              className="absolute left-1/2 top-1/2 inline-flex -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center gap-0.5 rounded bg-background/85 px-1 text-2xs font-medium text-destructive hover:bg-background focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              <RotateCw className="size-2.5" aria-hidden />
+              {t('common.retry', 'Retry')}
+            </button>
           </>
         ) : (
           <NativeChatUploadProgressRing

@@ -21,6 +21,7 @@ import { useMobileNativeChatTurnStatus } from './use-mobile-native-chat-turn-sta
 import { mobileNativeChatQuietTurns } from './mobile-native-chat-quiet-turns'
 import { useMobileNativeChatQuietAnswers } from './use-mobile-native-chat-quiet-answers'
 import { mobileNativeChatLiveLinePlacement } from './mobile-native-chat-live-line-placement'
+import { mobileNativeChatReplyHasActions } from './mobile-native-chat-reply-actions'
 import { structuredAgentTurnOpeningSendPending } from '../../../../../../src/shared/agent-session/view/structured-agent-session-turn-timing'
 import type {
   MobileNativeChatLiveLine,
@@ -166,29 +167,6 @@ export function useMobileNativeChatTurnDisclosure({
     ]
   )
   const liveReasoningId = line?.reasoning?.message.id
-  const linePlacement = mobileNativeChatLiveLinePlacement(line, {
-    active,
-    activeTurnKey,
-    bars,
-    quiet,
-    rows,
-    listMessages: waiting.listMessages
-  })
-  const liveLine = useMemo<MobileNativeChatLiveLine | null>(
-    () =>
-      line && {
-        ...line,
-        awaitsAgent: gate.awaitsAgent,
-        underTurnBar: linePlacement !== 'apart',
-        // A bare "Working…" or "Waiting for <agent>…" right under the turn line repeats it, so the
-        // turn line spins in its place; the line stays mounted, empty, so TalkBack hears its first step.
-        hidden: linePlacement === 'merged',
-        reasoningExpanded:
-          line.reasoning !== null &&
-          expandedReasoning.has(nativeChatReasoningDisclosureKey(line.reasoning.message.id))
-      },
-    [expandedReasoning, gate.awaitsAgent, line, linePlacement]
-  )
   const { fold, trailingRunIndex, workRuns, activityJoins } = useMobileNativeChatTranscriptRows({
     enabled,
     rows,
@@ -201,6 +179,31 @@ export function useMobileNativeChatTurnDisclosure({
     turnDiffs: summaries,
     turnBars: { bars, quiet, active, activeTurnKey }
   })
+  const linePlacement = mobileNativeChatLiveLinePlacement(line, {
+    active,
+    activeTurnKey,
+    bars,
+    quiet,
+    rows,
+    listMessages: waiting.listMessages,
+    liveRun: { trailingRunIndex, inLiveWorkingTurn }
+  })
+  const liveLine = useMemo<MobileNativeChatLiveLine | null>(
+    () =>
+      line && {
+        ...line,
+        awaitsAgent: gate.awaitsAgent,
+        underTurnBar: linePlacement === 'under' || linePlacement === 'merged',
+        // A bare "Working…" or "Waiting for <agent>…" right under the turn line repeats it, so the
+        // turn line spins in its place; a step the live run's header names repeats that run. Either
+        // way the line stays mounted, empty, so TalkBack hears its next step.
+        hidden: linePlacement === 'merged' || linePlacement === 'repeats',
+        reasoningExpanded:
+          line.reasoning !== null &&
+          expandedReasoning.has(nativeChatReasoningDisclosureKey(line.reasoning.message.id))
+      },
+    [expandedReasoning, gate.awaitsAgent, line, linePlacement]
+  )
   const presentation = useMemo(
     () => ({ rows, workRuns, turnKeys, receipts }),
     [rows, workRuns, turnKeys, receipts]
@@ -241,10 +244,12 @@ export function useMobileNativeChatTurnDisclosure({
         ...(fold.foldedRows.has(index) || answers.undrawnRows.has(index)
           ? { foldedAway: true }
           : {}),
+        ...(receipts?.has(message.id) ? { hasReceipt: true } : {}),
         // Without a user boundary, session working state remains authoritative; bridge chat knows only its synthetic stream row is live.
         activeTurnIsWorking: enabled
           ? inLiveWorkingTurn(index)
           : isWorking && message.id === NATIVE_CHAT_STREAMING_ID,
+        withoutMeta: !mobileNativeChatReplyHasActions(rows, turnKeys, index, inLiveWorkingTurn),
         trailingRun:
           index === trailingRunIndex ||
           (workRuns.heads.get(index)?.includes(rows[trailingRunIndex]!) ?? false),
@@ -281,6 +286,7 @@ export function useMobileNativeChatTurnDisclosure({
       workRuns,
       activityJoins,
       fold,
+      receipts,
       rows,
       latestAssistantId,
       lineYields,

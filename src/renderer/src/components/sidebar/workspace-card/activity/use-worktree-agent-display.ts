@@ -1,13 +1,17 @@
-import { useShallow } from 'zustand/react/shallow'
-import { useAppStore } from '@/store'
+import { shallow } from '@/store/shallow'
+import { useAppStoreKeys3 } from '@/store/use-app-store-keys'
 import { DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE } from '../../../../../../shared/agent-status/presentation/agent-activity-display-mode'
 
 export function useWorktreeAgentDisplay() {
-  return useAppStore(
-    useShallow((s) => ({
-      agentActivityDisplayMode: s.agentActivityDisplayMode ?? DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE,
-      showAgentModels: s.showAgentModels === true,
-      showAgentLastResponse: s.showAgentLastResponse !== false
-    }))
+  return useAppStoreKeys3(
+    'agentActivityDisplayMode',
+    'showAgentModels',
+    'showAgentLastResponse',
+    (agentActivityDisplayMode, showAgentModels, showAgentLastResponse) => ({
+      agentActivityDisplayMode: agentActivityDisplayMode ?? DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE,
+      showAgentModels: showAgentModels === true,
+      showAgentLastResponse: showAgentLastResponse !== false
+    }),
+    shallow
   )
 }

@@ -6,6 +6,7 @@ import {
 } from '../../../../shared/network/network-proxy'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { resolveConfiguredOrSystemProxyEnv } from '../../../network/system-proxy-child-env'
+import { invalidateSystemProxyLookupCache } from '../../../network/system-proxy-lookup-cache'
 import {
   isProxyAuthenticationError,
   shouldRetrySystemProxyConnectionFailure
@@ -18,6 +19,7 @@ const CODEX_USAGE_PROXY_PROBE_URLS = [
   'https://api.openai.com/'
 ] as const
 const EMPTY_PROXY_SETTINGS: NetworkProxySettings = { httpProxyUrl: '', httpProxyBypassRules: '' }
+const CODEX_SYSTEM_PROXY_CACHE_TTL_MS = 60_000
 const FAILED_PAC_PROXY_TTL_MS = 5 * 60 * 1000
 const MAX_FAILED_PAC_PROXIES = 16
 const MAX_PAC_ATTEMPTS = 3
@@ -39,6 +41,7 @@ export type CodexHostProxyAttempt = {
 
 export type CodexHostProxyPlan = {
   attempts: readonly CodexHostProxyAttempt[]
+  fromSystemProxyLookup?: boolean
 }
 
 export function isManagedHostCodexHome(codexHomePath: string | null | undefined): boolean {
@@ -105,21 +108,24 @@ export function shouldRetryCodexPacProxyFailure(error: string | null): boolean {
 export async function runCodexRpcAttempts(
   plan: CodexHostProxyPlan,
   signal: AbortSignal | undefined,
-  runAttempt: (env: NodeJS.ProcessEnv) => Promise<ProviderRateLimits>
-): Promise<ProviderRateLimits> {
-  let lastResult = abortedCodexRateLimitResult()
+  runAttempt: (env: NodeJS.ProcessEnv) => Promise<ProviderRateLimits | null>
+): Promise<ProviderRateLimits | null> {
+  let lastResult: ProviderRateLimits | null = abortedCodexRateLimitResult()
   for (let i = 0; i < plan.attempts.length; i += 1) {
     const attempt = plan.attempts[i]!
     lastResult = await runAttempt(attempt.env)
+    if (lastResult === null) {
+      return null
+    }
     if (lastResult.status === 'ok') {
       clearCodexPacProxyFailure(attempt.routeKey)
       return lastResult
     }
-    if (
-      signal?.aborted ||
-      i + 1 === plan.attempts.length ||
-      !shouldRetryCodexPacProxyFailure(lastResult.error)
-    ) {
+    const retryableProxyFailure = shouldRetryCodexPacProxyFailure(lastResult.error)
+    if (retryableProxyFailure && plan.fromSystemProxyLookup) {
+      invalidateSystemProxyLookupCache()
+    }
+    if (signal?.aborted || i + 1 === plan.attempts.length || !retryableProxyFailure) {
       return lastResult
     }
     markCodexPacProxyFailed(attempt.routeKey)
@@ -156,10 +162,14 @@ export async function resolveCodexHostProxyPlan(
   const resolved = await resolveConfiguredOrSystemProxyEnv(baseEnv, {
     settings: EMPTY_PROXY_SETTINGS,
     targetUrls: CODEX_USAGE_PROXY_PROBE_URLS,
-    signal
+    signal,
+    cacheTtlMs: CODEX_SYSTEM_PROXY_CACHE_TTL_MS
   })
   if (resolved.source !== 'system' || !resolved.env) {
-    return { attempts: [{ env: baseEnv, routeKey: null, isDirect: true }] }
+    return {
+      attempts: [{ env: baseEnv, routeKey: null, isDirect: true }],
+      fromSystemProxyLookup: resolved.source !== 'inherited'
+    }
   }
   const candidates: CodexHostProxyAttempt[] = [resolved.env, ...resolved.fallbackEnvs].map(
     (env) => {
@@ -182,9 +192,12 @@ export async function resolveCodexHostProxyPlan(
   const healthyDirect = healthy.find((entry) => entry.isDirect)
   const top = ranked.slice(0, MAX_PAC_ATTEMPTS)
   if (healthyDirect && !top.some((entry) => entry.isDirect)) {
-    return { attempts: [...top.slice(0, MAX_PAC_ATTEMPTS - 1), healthyDirect] }
+    return {
+      attempts: [...top.slice(0, MAX_PAC_ATTEMPTS - 1), healthyDirect],
+      fromSystemProxyLookup: true
+    }
   }
-  return { attempts: top }
+  return { attempts: top, fromSystemProxyLookup: true }
 }
 
 export async function runCodexProbeWithProxyPlan(
@@ -193,8 +206,8 @@ export async function runCodexProbeWithProxyPlan(
   baseEnv: NodeJS.ProcessEnv,
   networkProxySettings: NetworkProxySettings | undefined,
   signal: AbortSignal | undefined,
-  runAttempt: (attemptEnv: NodeJS.ProcessEnv) => Promise<ProviderRateLimits>
-): Promise<ProviderRateLimits> {
+  runAttempt: (attemptEnv: NodeJS.ProcessEnv) => Promise<ProviderRateLimits | null>
+): Promise<ProviderRateLimits | null> {
   const proxyPlan = isWslProbe
     ? { attempts: [{ env: baseEnv, routeKey: null, isDirect: true }] }
     : await resolveCodexHostProxyPlan(

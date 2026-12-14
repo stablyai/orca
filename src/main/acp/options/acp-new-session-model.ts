@@ -43,7 +43,8 @@ export async function restoreReplacementModel(
   write: (key: 'model' | 'effort', value: string) => Promise<unknown>
 ): Promise<string | undefined> {
   const { model: pinnedModel, effort: pinnedEffort } = launch.intendedOptions ?? {}
-  const raw = pinnedModel ?? backend.recordedModel?.(launch.resume?.cursor)
+  const recorded = backend.recordedModel?.(launch.resume?.cursor)
+  const raw = pinnedModel ?? recorded
   const listed = raw ? options.read().models : []
   if (!raw || listed.length === 0) {
     return undefined
@@ -98,6 +99,26 @@ export async function restoreReplacementModel(
       await apply('effort', targetEffort)
     }
   }
+  // A saved model with no level of its own resumes at the level it last ran, or the one a switch
+  // from that model carries, as a plain resume does. The switched model's live row decides.
+  const ran =
+    recorded && !targetEffort
+      ? launch.spec.dialect.listedSelection?.({ model: recorded }, listed)
+      : null
+  const switched = options.read().models.find((model) => model.id === targetModel)
+  const level =
+    ran?.model === targetModel
+      ? ran.effort
+      : recorded && ran && switched
+        ? launch.spec.dialect.switchedEffort?.(recorded, switched)
+        : undefined
+  if (level && options.offersEffort(level) && options.read().current.effort !== level) {
+    await write('effort', level).catch((error: unknown) => {
+      if (isHandshakePassthroughError(error, connection, signal)) {
+        throw error
+      }
+    })
+  }
   if (options.read().current.model !== targetModel) {
     throw unavailable()
   }
@@ -112,16 +133,31 @@ export function acpConfiguredSelection(
   listed: readonly AgentSessionModelOption[],
   effort?: string
 ): Readonly<{ model?: string; effort?: string }> | undefined {
-  const modelId = configured
-    ? available?.find((model) => model.modelId === configured || model.name === configured)?.modelId
-    : undefined
+  // Agents that list models only through config options (DSH) name a listed id directly.
+  const modelId =
+    configured && available?.length
+      ? available.find((model) => model.modelId === configured || model.name === configured)
+          ?.modelId
+      : configured
   if (!modelId) {
     return undefined
   }
-  return listed.some((model) => model.id === modelId)
-    ? { model: modelId }
-    : (dialect.listedSelection?.({ model: modelId, ...(effort ? { effort } : {}) }, listed) ??
-        undefined)
+  const entry = listed.find((model) => model.id === modelId)
+  if (entry) {
+    if (
+      effort !== undefined &&
+      entry.effortsKnown !== false &&
+      entry.efforts.length > 0 &&
+      !entry.efforts.some((choice) => choice.value === effort)
+    ) {
+      return undefined
+    }
+    return { model: modelId }
+  }
+  return (
+    dialect.listedSelection?.({ model: modelId, ...(effort ? { effort } : {}) }, listed) ??
+    undefined
+  )
 }
 
 /** A new chat with no model of its own starts on the model the agent's own settings name, which its

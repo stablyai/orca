@@ -6,6 +6,7 @@ import {
   normalizeComputerAwakeMode
 } from '../../../../../shared/app-lifecycle/computer-awake-mode'
 import { normalizeTerminalCursorStyleDefault } from '../../../../../shared/terminal/appearance/terminal-cursor-style-settings'
+import { normalizeDefaultWorktreeHostId } from '../../../../../shared/execution-host/default-worktree-host'
 import {
   isPerfNoticeOff,
   withPerfNoticeOff
@@ -99,6 +100,11 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
               { terminalCursorStyle: sanitizedUpdates.terminalCursorStyle },
               { preserveExplicitValue: true }
             )
+          )
+        }
+        if ('defaultWorktreeHostId' in sanitizedUpdates) {
+          sanitizedUpdates.defaultWorktreeHostId = normalizeDefaultWorktreeHostId(
+            sanitizedUpdates.defaultWorktreeHostId
           )
         }
         const stored = getStoredSettings()
