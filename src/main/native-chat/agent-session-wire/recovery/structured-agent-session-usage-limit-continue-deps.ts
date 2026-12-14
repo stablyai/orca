@@ -34,6 +34,8 @@ export type UsageLimitContinueDeps = UsageLimitCutReads & {
   publish: (id: string) => void
   /** Runs after the automatic continue `continueId` was accepted; never rejects. */
   resumeStoppedGoal?: (id: string, continueId: string) => Promise<void>
+  /** Waits (bounded) for handover acceptance and target turn start before confirming a switch move. */
+  confirmContinuation?: (id: string, continueId: string) => Promise<boolean>
   /** Live provider child count on this host; when set, caps cold auto-continue launches. */
   liveAgentCount?: () => number
   /** True when the session already owns a live provider child (so continuing spawns no new process). */

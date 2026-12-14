@@ -12,6 +12,7 @@ type GoalHost = Pick<
 type JournalReads = Awaited<ReturnType<StructuredAgentSessionHost['journalReads']>>
 
 const CONTINUE_TURN_WAIT_MS = 30_000
+const CONTINUE_CONFIRM_WAIT_MS = 90_000
 
 const CALLER = { callerKey: 'trusted-local:usage-limit-continue' }
 // Codex re-reads the goal in the change's lane, so a pause that landed first is kept.
@@ -25,9 +26,17 @@ const ACTIVE: AgentSessionThreadGoalChange = {
 export function usageLimitContinueHostCalls(
   host: GoalHost,
   now: () => number
-): Pick<UsageLimitContinueDeps, 'send' | 'resumeStoppedGoal'> {
+): Pick<UsageLimitContinueDeps, 'send' | 'resumeStoppedGoal' | 'confirmContinuation'> {
   return {
     send: (params) => host.send(CALLER, params),
+    confirmContinuation: async (id, continueId) => {
+      try {
+        const { reads } = (await host.conversation(id)).journal
+        return await continueTurnRuns(host, id, continueId, reads, CONTINUE_CONFIRM_WAIT_MS)
+      } catch {
+        return false
+      }
+    },
     resumeStoppedGoal: (id, continueId) =>
       resumeUsageLimitedThreadGoal(host, id, continueId, now()).catch((error: unknown) =>
         host.deps.logger.warn('resuming the usage-limited goal failed', {
@@ -39,13 +48,14 @@ export function usageLimitContinueHostCalls(
   }
 }
 
-/** Whether the continue's turn starts running within 30 s; false once the continue is refused. As
+/** Whether the continue's turn starts running within `timeoutMs`; false once the continue is refused. As
  *  the reference does, the goal activates on the started turn, whose row trails the send's acceptance. */
 function continueTurnRuns(
   host: GoalHost,
   sessionId: string,
   continueId: string,
-  reads: JournalReads
+  reads: JournalReads,
+  timeoutMs = CONTINUE_TURN_WAIT_MS
 ): Promise<boolean> {
   return new Promise((resolve) => {
     let release = (): void => {}
@@ -60,7 +70,7 @@ function continueTurnRuns(
         resolve(runs)
       }
     }
-    const timer = setTimeout(() => finish(false), CONTINUE_TURN_WAIT_MS)
+    const timer = setTimeout(() => finish(false), timeoutMs)
     timer.unref?.()
     // One read pair at a time; commits landing meanwhile fold into one more check.
     const check = async (): Promise<void> => {
@@ -92,6 +102,8 @@ function continueTurnRuns(
     })
     if (settled) {
       release()
+    } else {
+      void check()
     }
   })
 }

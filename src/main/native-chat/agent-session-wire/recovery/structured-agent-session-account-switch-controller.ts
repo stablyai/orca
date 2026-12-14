@@ -14,9 +14,11 @@ import { sameAccountHome } from './structured-agent-session-usage-limit-relaunch
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
 import type {
   AutomaticAccountSwitchCut,
+  AutomaticAccountSwitchResult,
   AutomaticSwitchAdapter,
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
+import { isSharedOpenCodeAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { createAutomaticSwitchNoteWriter } from '../structured-agent-session-orca-note'
 import {
   createAccountSwitchVerdicts,
@@ -56,6 +58,10 @@ export function createAccountSwitchController(
   const UNCHANGED_SKIP_MS = 300_000
   const FAILURE_SKIP_MS = 60_000
   const skipped = new Map<AutomaticSwitchProvider, { stamp: string; until: number }>()
+  const deferredNotes = new Map<
+    string,
+    { result: Extract<AutomaticAccountSwitchResult, AutomaticAccountSwitchCut>; label: string }
+  >()
   const verdicts = createAccountSwitchVerdicts(context, reobserveTurnEnd, warn, readLoadedCut)
   const notes = createAutomaticSwitchNoteWriter(host, (id) => isUsageLimitChatOpen(store, id), warn)
   const begin = (
@@ -221,7 +227,19 @@ export function createAccountSwitchController(
             skipped.delete(provider)
             record(moved)
             if (active()) {
-              await notes.writeResult(moved, adapter.label, canNote)
+              if (isSharedOpenCodeAccountHome(moved.home)) {
+                for (const cut of movedList) {
+                  deferredNotes.set(`${cut.id}\0${cut.cut.turnItemId}`, {
+                    result: { ...moved, handled: [cut] },
+                    label: adapter.label
+                  })
+                }
+                if (moved.skippedReasons?.length) {
+                  await notes.writeResult({ reasons: moved.skippedReasons }, adapter.label, canNote)
+                }
+              } else {
+                await notes.writeResult(moved, adapter.label, canNote)
+              }
             }
           } else {
             if (wroteReasons && adapter.idle() && (failed || adapter.after() === currentAfter)) {
@@ -240,5 +258,29 @@ export function createAccountSwitchController(
       }
     }
   }
-  return { ...verdicts, begin }
+  return {
+    ...verdicts,
+    confirmContinued: (id: string, cut: { turnItemId: string; resetsAt?: number }) => {
+      verdicts.confirmContinued(id, cut)
+      const key = `${id}\0${cut.turnItemId}`
+      const pending = deferredNotes.get(key)
+      if (pending) {
+        deferredNotes.delete(key)
+        void notes.writeResult(pending.result, pending.label, () => false).catch(warn)
+      }
+    },
+    failSwitched: (
+      id: string,
+      cut: { turnItemId: string; resetsAt?: number },
+      reason: 'superseded' | 'failed'
+    ) => {
+      deferredNotes.delete(`${id}\0${cut.turnItemId}`)
+      return verdicts.failSwitched(id, cut, reason)
+    },
+    clear: () => {
+      deferredNotes.clear()
+      verdicts.clear()
+    },
+    begin
+  }
 }
