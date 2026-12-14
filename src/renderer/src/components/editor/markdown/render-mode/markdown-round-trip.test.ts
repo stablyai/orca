@@ -476,6 +476,7 @@ describe('rich markdown link and image destinations', () => {
       '[x](<my [[doc]].pdf>) ![a](<my [[pic]].png>)',
       '[x](<my [[doc]].pdf>) ![a](<my [[pic]].png>)'
     ],
+    ['[x](<a\u0001b>)', '[x](<a\u0001b>)'],
     ['[x](a_(b).md) [y](C:\\docs\\a.md)', '[x](a_(b).md) [y](C:\\docs\\a.md)']
   ])('keeps the destinations of %j across two saves', (source, expected) => {
     expect(roundTripMarkdown(source)).toBe(expected)
