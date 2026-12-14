@@ -26,18 +26,16 @@ const VENDOR_CSS = [
   '@xterm/xterm/css/xterm.css',
   'katex/dist/katex.min.css',
   'monaco-editor/min/vs/editor/editor.main.css',
-  'pdfjs-dist/web/pdf_viewer.css',
-  'react-grab/styles.css'
+  'pdfjs-dist/web/pdf_viewer.css'
 ]
 // Accepted baseline findings. pdf.js's sheet stays loaded once the lazy ImageViewer first opens,
-// and these anchor on viewer-only widgets (#34312). Existing `[attr] *` rules in main.css and
-// react-grab are grandfathered so no new universal-subject `[attr] *` rules can be added; removing
+// and these anchor on viewer-only widgets (#34312). Existing `[attr] *` rules in main.css
+// are grandfathered so no new universal-subject `[attr] *` rules can be added; removing
 // any entry here fails the stale-baseline check.
 const BASELINE = new Set([
   'pdfjs-dist/web/pdf_viewer.css: .annotationLayer .buttonWidgetAnnotation:is(.checkBox, .radioButton):has([data-canvas-name="checked"]) input:checked',
   'pdfjs-dist/web/pdf_viewer.css: .annotationLayer .buttonWidgetAnnotation:is(.checkBox, .radioButton):has([data-canvas-name="unchecked"]) input:not(:checked)',
   'pdfjs-dist/web/pdf_viewer.css: #addSignatureDialog .mainContainer #addSignatureActionContainer #addSignatureControls #horizontalContainer #addSignatureDescriptionContainer:has(input:disabled) > label',
-  'react-grab/styles.css: [data-react-grab-unread-indicator] *',
   'src/renderer/src/assets/main.css (compiled): :root[data-reduce-effects] *',
   'src/renderer/src/assets/main.css (compiled): :root[data-reduce-effects] :before',
   'src/renderer/src/assets/main.css (compiled): :root[data-reduce-effects] :after',

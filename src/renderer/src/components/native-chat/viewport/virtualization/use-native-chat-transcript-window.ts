@@ -21,6 +21,7 @@ import { useNativeChatRetiredMeasurements } from './use-native-chat-retired-meas
 import {
   measureNativeChatRowElement,
   mermaidDiagramCountChanged,
+  rowWidthChanged,
   syncVirtualizerKeptRowSizesOnSwap,
   useNativeChatKeptRowSizesEffects,
   useNativeChatKeptRowSizesState
@@ -28,6 +29,7 @@ import {
 import { useNativeChatFallbackAnchor } from './use-native-chat-fallback-anchor'
 import { nextKeyedTranscriptState } from '../keyed-transcript-state'
 import { geometryOf, type ScrollGeometry } from '../scroll/native-chat-autoscroll'
+import { observeNativeChatReadableViewportRect } from '../scroll/use-native-chat-viewport-inset'
 
 /** Overscan by row because chat rows vary widely in height and rendering cost. */
 export const NATIVE_CHAT_WINDOW_OVERSCAN = 6
@@ -107,6 +109,7 @@ export function useNativeChatTranscriptWindow({
   const virtualizer = useVirtualizer({
     count: slots.length,
     getScrollElement: () => scrollRef.current,
+    observeElementRect: observeNativeChatReadableViewportRect,
     estimateSize,
     getItemKey,
     initialMeasurementsCache,
@@ -140,14 +143,7 @@ export function useNativeChatTranscriptWindow({
   useLayoutEffect(() => {
     virtualizerScrollOffset.current = () => virtualizer.scrollOffset
   }, [virtualizer])
-  useNativeChatKeptRowSizesEffects({
-    kept,
-    keepRows,
-    transcriptKey,
-    scrollRef,
-    virtualizer,
-    virtualItems
-  })
+  useNativeChatKeptRowSizesEffects({ kept, keepRows, transcriptKey, virtualizer, virtualItems })
   const finishReaderTakeover = useCallback(() => {
     if (readerTakeoverFrameRef.current !== null) {
       window.cancelAnimationFrame(readerTakeoverFrameRef.current)
@@ -184,7 +180,7 @@ export function useNativeChatTranscriptWindow({
     endAlign
   })
 
-  // Compensate rows above the reader, excluding visible/first jump-target measurements, unseen scroll writes and backward-reader scrolling (except a diagram swapping with its source); preserve landed jumps.
+  // Compensate rows above the reader, excluding visible/first jump-target measurements, unseen scroll writes and backward-reader scrolling (except a diagram swapping with its source or a row reflowing at a new width); preserve landed jumps.
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) => {
     const offset = instance.scrollOffset ?? 0
     if (hasUnseenScrollWrite(offset, scrollRef.current)) {
@@ -199,7 +195,8 @@ export function useNativeChatTranscriptWindow({
       (instance.scrollDirection !== 'backward' ||
         !instance.itemSizeCache.has(item.key) ||
         isAlignHeld() ||
-        mermaidDiagramCountChanged(instance, item.key))
+        mermaidDiagramCountChanged(instance, item.key) ||
+        rowWidthChanged(instance, item.key))
     )
   }
 

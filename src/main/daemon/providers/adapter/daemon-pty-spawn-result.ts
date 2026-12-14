@@ -1,12 +1,18 @@
 import { coldRestoreWithShellPosition } from '../../history/restoration/cold-restore-payload-cache'
 import { isAgentSessionClaimedSpawnResult } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import { parseTerminalKittyKeyboardFlags } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
-import { daemonSpawnResultIdentity } from './daemon-spawn-result-identity'
+import {
+  daemonReattachSnapshotFields,
+  daemonSpawnResultIdentity
+} from './daemon-spawn-result-identity'
 import { retireUnexpectedAttachOnlySpawn } from './daemon-attach-only-retirement'
 import { DaemonPtySpawnRequest, type DaemonPtySpawnContext } from './daemon-pty-spawn-request'
 import { providerSequenceFromCreateOrAttach } from './daemon-pty-provider-sequence'
 import { takeHistoryRecoveryFreeze } from '../checkpointing/daemon-history-recovery-freeze'
-import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
+import {
+  getRecoveredHistorySeedSegments,
+  isMemoryHistorySeeded,
+  markMemorySeededForCheckpoint
+} from '../../history/seed-transfer/terminal-history-seed-segments'
 import { SessionNotFoundError } from '../../protocol/daemon-errors'
 import type { DaemonCreateOrAttachResult as CreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
@@ -228,6 +234,7 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
       })
     }
 
+    const seededFromMemory = isMemoryHistorySeeded(restoreInfo, context, result)
     if (this.historyManager && !historyRecovery.identityChanged && result.isNew) {
       const recoveryFreeze = takeHistoryRecoveryFreeze(historyRecovery, sessionId)
       await this.historyManager.openSession(sessionId, {
@@ -239,6 +246,14 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
           ? { quarantineUnreadableRecovery: true }
           : {})
       })
+      if (seededFromMemory) {
+        markMemorySeededForCheckpoint(
+          sessionId,
+          this.sessionsNeedingFullCheckpoint,
+          this.lastFullCheckpointAt,
+          (id) => this.markSessionDirty(id)
+        )
+      }
     } else if (
       this.historyManager &&
       !historyRecovery.identityChanged &&
@@ -269,49 +284,18 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
         ...daemonSpawnResultIdentity(result),
         pid,
         ...(providerWslDistro !== undefined ? { wslDistro: providerWslDistro } : {}),
-        ...(providerSequence ? { providerSequence } : {})
+        ...(providerSequence ? { providerSequence } : {}),
+        ...(seededFromMemory ? { historySeeded: true as const } : {})
       })
     }
 
     const reattachSnapshot = await this.overlayDurableRestoreSnapshot(sessionId, result.snapshot)
-    const isAltScreen = reattachSnapshot.modes.alternateScreen
-    const snapshotPrefix = reattachSnapshot.scrollbackAnsi + reattachSnapshot.rehydrateSequences
-    const snapshotFrame = reattachSnapshot.snapshotAnsi
-    // Reassert kitty flags after payload screen switches; carry known zero separately from unknown.
-    const kittyKeyboardFlags = parseTerminalKittyKeyboardFlags(
-      reattachSnapshot.modes.kittyKeyboardFlags
-    )
     return finalizeSpawnResult({
       id: sessionId,
       ...daemonSpawnResultIdentity(result),
       pid,
       ...(providerWslDistro !== undefined ? { wslDistro: providerWslDistro } : {}),
-      snapshot: snapshotPrefix + snapshotFrame,
-      snapshotCols: reattachSnapshot.cols,
-      snapshotRows: reattachSnapshot.rows,
-      // Only alt frames need a separate restore; normal history can replay at its captured grid.
-      ...(isAltScreen && snapshotFrame && reattachSnapshot.frameRestoreAnsi
-        ? {
-            snapshotPrefixAnsi: snapshotPrefix,
-            snapshotFrameAnsi: snapshotFrame,
-            snapshotFrameRestoreAnsi: reattachSnapshot.frameRestoreAnsi
-          }
-        : {}),
-      // Overlay-window bytes also arrive live; the overlay's later sequence would count them twice.
-      ...(providerSequence ? { providerSequence } : {}),
-      ...(kittyKeyboardFlags !== undefined
-        ? { snapshotKittyKeyboardFlags: kittyKeyboardFlags }
-        : {}),
-      ...(reattachSnapshot.terminalOwner
-        ? { snapshotTerminalOwner: reattachSnapshot.terminalOwner }
-        : {}),
-      isAlternateScreen: isAltScreen,
-      // Snapshot ANSI lacks title frames; carry the title separately across relaunch.
-      ...(reattachSnapshot.lastTitle ? { lastTitle: reattachSnapshot.lastTitle } : {}),
-      // Replay the mid-escape tail after renderer reset so split escapes do not render literally.
-      ...(reattachSnapshot.pendingEscapeTailAnsi
-        ? { pendingEscapeTailAnsi: reattachSnapshot.pendingEscapeTailAnsi }
-        : {})
+      ...daemonReattachSnapshotFields(reattachSnapshot, providerSequence)
     })
   }
 }

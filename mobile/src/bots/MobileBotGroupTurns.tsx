@@ -291,7 +291,7 @@ export function MobileBotGroupTurn({
   })
   const canExpand =
     fold.foldableTurnKeys.has(turn.operationId) ||
-    (header.hasSavedStatus && Boolean(groupId) && turn.frozenItems === undefined)
+    ((header.hasSavedStatus || turn.revoked) && Boolean(groupId) && turn.frozenItems === undefined)
   if (quiet) {
     return null
   }

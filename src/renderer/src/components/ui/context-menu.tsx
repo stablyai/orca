@@ -8,7 +8,7 @@ import { cn } from '@/lib/class-names'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
-import { keepFocusWhileMenuCloses } from './menu-item-closing-focus'
+import { keepItemFromStealingFocus } from './menu-item-focus-guard'
 import { useMenuPointerHighlight } from './menu-pointer-highlight'
 import { MENU_SURFACE_CLASS } from './menu-surface'
 import {
@@ -187,8 +187,8 @@ function ContextMenuItem({
           : menuItemVariants({ density: rowDensity, menu: 'context' }),
         className
       )}
-      onPointerMove={keepFocusWhileMenuCloses(onPointerMove)}
-      onPointerLeave={keepFocusWhileMenuCloses(onPointerLeave)}
+      onPointerMove={keepItemFromStealingFocus(onPointerMove)}
+      onPointerLeave={keepItemFromStealingFocus(onPointerLeave)}
       {...props}
     />
   )

@@ -1,4 +1,5 @@
 import type { RuntimeRpcFailure } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { translateMain } from '../../../i18n/main-i18n'
 
 /**
  * While "Use on this computer again" stops a project's terminals on its WSL host, this window's
@@ -52,7 +53,10 @@ export function wslMoveUndoSpawnFencedResponse(
     ok: false,
     error: {
       code: 'wsl_move_undo_in_progress',
-      message: 'This project is moving back to this computer; its terminals start here.'
+      message: translateMain(
+        'wslMove.undo.spawnFenced',
+        'This project is moving back to this computer; its terminals start here.'
+      )
     },
     _meta: { runtimeId: environment.runtimeId ?? null }
   }

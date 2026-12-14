@@ -282,6 +282,7 @@ export function unsubscribeLocalWatcher(
     // Last-listener removal also aborts pending native subscription work.
     if (inFlight.cancelled) {
       inFlight.abortController.abort()
+      watcherLifecycleState.localSubscribeTimeoutAttempts.delete(rootKey)
     }
   }
 

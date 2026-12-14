@@ -7,6 +7,11 @@ import { isPairedMobileDevice, type DeviceEntry, type TokenDeviceEntry } from '.
 import { hasPlaintextTokens, matchesDeviceToken } from './device-token-hash'
 import { usesLegacyE2EE } from './device-sighting'
 
+export type PairedDevicesChange = {
+  /** True when only paired mobile display names changed; skips browser-row and relay-roster rebuilds. */
+  labelOnly: boolean
+}
+
 const STALE_WRITE_TEMP_AGE_MS = 24 * 60 * 60 * 1000
 
 /** Registry persistence: every change is written merged over the file before memory takes it. */
@@ -23,9 +28,12 @@ export class DeviceRegistryStore {
   private registryLostRows = false
   private corruptFilePending = false
   protected pendingLastSeenFlush: NodeJS.Timeout | null = null
+  /** First sightings and label refreshes must retry if a deferred flush fails transiently. */
+  protected deferredRetryPending = false
   private readonly writer: DeviceRegistryWriter
-  private onPairedDevicesChanged: (() => void) | null = null
-  private pairedDevicesKey = ''
+  private onPairedDevicesChanged: ((change: PairedDevicesChange) => void) | null = null
+  private pairedDevicesStructuralKey = ''
+  private pairedDevicesLabelsKey = ''
 
   constructor(userDataPath: string) {
     this.registryPath = join(userDataPath, DEVICE_REGISTRY_FILENAME)
@@ -87,8 +95,8 @@ export class DeviceRegistryStore {
     }
   }
 
-  /** Fires when a save or an adopted external edit changes a listed phone or runtime grant. */
-  setOnPairedDevicesChanged(listener: (() => void) | null): void {
+  /** Fires when a save, label refresh, or adopted external edit changes a listed phone or runtime grant. */
+  setOnPairedDevicesChanged(listener: ((change: PairedDevicesChange) => void) | null): void {
     this.onPairedDevicesChanged = listener
   }
 
@@ -144,7 +152,8 @@ export class DeviceRegistryStore {
     if (this.devices.length !== read.devices.length || hasPlaintextTokens(this.devices)) {
       this.saveOrLog({ durable: true }, 'migrate device registry on startup', read.devices)
     }
-    this.pairedDevicesKey = pairedDevicesKeyOf(this.devices)
+    this.pairedDevicesStructuralKey = pairedDevicesStructuralKeyOf(this.devices)
+    this.pairedDevicesLabelsKey = pairedDevicesLabelsKeyOf(this.devices)
   }
 
   // Persist before memory swap so failed writes cannot diverge authorization state.
@@ -184,22 +193,27 @@ export class DeviceRegistryStore {
       }
     })
     this.pruneSessionTokens(written)
-    // Every save includes current timestamps, making a pending refresh redundant.
+    // Every save includes current timestamps and labels, making a pending deferred flush redundant.
     this.cancelPendingLastSeenFlush()
+    this.deferredRetryPending = false
     // Memory takes the write before listeners run, so a listener reads the devices it was told of.
     this.devices = written
     this.publishPairedDevicesChange(written)
     return written
   }
 
-  private publishPairedDevicesChange(devices: readonly DeviceEntry[]): void {
-    const pairedDevicesKey = pairedDevicesKeyOf(devices)
-    if (pairedDevicesKey === this.pairedDevicesKey) {
+  protected publishPairedDevicesChange(devices: readonly DeviceEntry[]): void {
+    const structuralKey = pairedDevicesStructuralKeyOf(devices)
+    const labelsKey = pairedDevicesLabelsKeyOf(devices)
+    const structuralChanged = structuralKey !== this.pairedDevicesStructuralKey
+    const labelsChanged = labelsKey !== this.pairedDevicesLabelsKey
+    if (!structuralChanged && !labelsChanged) {
       return
     }
-    this.pairedDevicesKey = pairedDevicesKey
+    this.pairedDevicesStructuralKey = structuralKey
+    this.pairedDevicesLabelsKey = labelsKey
     try {
-      this.onPairedDevicesChanged?.()
+      this.onPairedDevicesChanged?.({ labelOnly: !structuralChanged })
     } catch (error) {
       // The change already landed; a failing listener must not stop callers from taking it.
       console.error('[runtime] Paired device change listener failed:', error)
@@ -207,15 +221,23 @@ export class DeviceRegistryStore {
   }
 }
 
-// Leaves out lastSeenAt: reconnect bookkeeping saves must not push a renderer refetch.
-function pairedDevicesKeyOf(devices: readonly DeviceEntry[]): string {
+// Leaves out lastSeenAt and mobile labels: structural changes govern browser rows and relay rosters.
+function pairedDevicesStructuralKeyOf(devices: readonly DeviceEntry[]): string {
   return JSON.stringify(
     devices
       .filter((device) => device.scope === 'runtime' || isPairedMobileDevice(device))
       .map((device) =>
         device.scope === 'runtime'
           ? device.deviceId
-          : [device.deviceId, device.name, usesLegacyE2EE(device), device.bearerRetired === true]
+          : [device.deviceId, usesLegacyE2EE(device), device.bearerRetired === true]
       )
+  )
+}
+
+function pairedDevicesLabelsKeyOf(devices: readonly DeviceEntry[]): string {
+  return JSON.stringify(
+    devices
+      .filter((device) => isPairedMobileDevice(device))
+      .map((device) => [device.deviceId, device.name])
   )
 }

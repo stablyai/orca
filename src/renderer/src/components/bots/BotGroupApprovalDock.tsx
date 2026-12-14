@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { NativeChatApprovalCard } from '../native-chat/prompts/NativeChatApprovalCard'
 import { NativeChatStructuredQuestionCard } from '../native-chat/prompts/NativeChatStructuredQuestionCard'
 import { chatApprovalFromJournal } from '../../../../shared/native-chat/input/native-chat-interactive-prompt'
+import { sayNativeChatApprovalTranslated } from '../native-chat/prompts/native-chat-interactive-prompt'
 import { agentSessionPromptQuestions } from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import { useStructuredPromptResponseHold } from '../native-chat/prompts/use-structured-prompt-response-hold'
 import type { BotGroupSession } from './BotGroupSessionReader'
@@ -43,23 +44,27 @@ export function BotGroupApprovalDock({
       }
     >
       {waiting.length > 1 ? (
-        <div className="mx-auto w-full max-w-3xl shrink-0 px-4">
-          <Select value={member.botId} onValueChange={setSelected}>
-            <SelectTrigger className="h-8 w-fit">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {waiting.map((member) => (
-                <SelectItem key={member.botId} value={member.botId}>
-                  {memberName(member.botId)} {t('bots.groups.needsYou', '· Needs you')}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        <div className="mx-auto w-full max-w-3xl shrink-0 px-[max(calc(var(--spacing)*4),var(--native-chat-scrollbar-track-reserve,0px))]">
+          <div className="pointer-events-auto inline-flex rounded-md bg-chat-canvas">
+            <Select value={member.botId} onValueChange={setSelected}>
+              <SelectTrigger className="h-8 w-fit">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {waiting.map((member) => (
+                  <SelectItem key={member.botId} value={member.botId}>
+                    {memberName(member.botId)} {t('bots.groups.needsYou', '· Needs you')}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
       ) : (
-        <div className="mx-auto w-full max-w-3xl shrink-0 px-4 text-xs text-chat-foreground-faint">
-          {memberName(member.botId)} {t('bots.groups.needsYou', '· Needs you')}
+        <div className="mx-auto w-full max-w-3xl shrink-0 px-[max(calc(var(--spacing)*4),var(--native-chat-scrollbar-track-reserve,0px))]">
+          <div className="pointer-events-auto inline-block rounded-sm bg-chat-canvas px-1 text-xs text-chat-foreground-faint">
+            {memberName(member.botId)} {t('bots.groups.needsYou', '· Needs you')}
+          </div>
         </div>
       )}
       <Request key={member.sessionId} session={session} />
@@ -81,7 +86,7 @@ function Request({ session }: { session: BotGroupSession }): React.JSX.Element |
   if (prompt.body.kind === 'approval') {
     return (
       <NativeChatApprovalCard
-        approval={chatApprovalFromJournal(prompt.body)}
+        approval={chatApprovalFromJournal(prompt.body, sayNativeChatApprovalTranslated)}
         onChoose={(optionId) => void hold.respond(prompt, { kind: 'option', optionId })}
         isSubmitting={hold.holds(prompt)}
         onCancel={cancel}

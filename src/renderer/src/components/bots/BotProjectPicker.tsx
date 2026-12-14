@@ -1,9 +1,11 @@
-import { lazy, Suspense, useCallback, useMemo, useState, type RefObject } from 'react'
+import { Suspense, useCallback, useMemo, useState, type RefObject } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { Check, Plus, Settings, X } from 'lucide-react'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import type { Project } from '../../../../shared/project/project-types'
 import { getProjectHostIds } from '../../../../shared/project/catalog/project-compatibility-host-merge'
+import { composeQuickOpenText } from '../../../../shared/quick-open/quick-open-path-search'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostHas } from '@/lib/bot-host-status'
@@ -19,8 +21,9 @@ import {
 } from '@/components/ui/command'
 import { useComposerHostedAddProject } from '@/components/new-workspace/project-selection/use-composer-hosted-add-project'
 
-const HostedAddRepoDialog = lazy(
-  () => import('@/components/sidebar/project-admission/dialog/AddRepoDialog')
+const HostedAddRepoDialog = lazyWithRetry(
+  () => import('@/components/sidebar/project-admission/dialog/AddRepoDialog'),
+  { reloadKey: 'bot-hosted-add-repo-dialog' }
 )
 
 const skipGroupImport = (): boolean => false
@@ -252,19 +255,26 @@ export function BotProjectPicker({
                       </span>
                       {!selectedProject ? <Check className="size-3.5 text-foreground" /> : null}
                     </CommandItem>
-                    {availableProjects.map((project) => (
-                      <CommandItem
-                        key={project.id}
-                        value={`${project.displayName} ${project.id}`}
-                        onSelect={() => handleSelect(project.id)}
-                      >
-                        <BotProjectMark project={project} />
-                        <span className="flex-1 truncate">{project.displayName}</span>
-                        {selectedProject?.id === project.id ? (
-                          <Check className="size-3.5 shrink-0 text-foreground" />
-                        ) : null}
-                      </CommandItem>
-                    ))}
+                    {availableProjects.map((project) => {
+                      // macOS may store the name as NFD; the composed keyword lets typed (NFC) accents match.
+                      const composedName = composeQuickOpenText(project.displayName)
+                      return (
+                        <CommandItem
+                          key={project.id}
+                          value={`${project.displayName} ${project.id}`}
+                          keywords={
+                            composedName === project.displayName ? undefined : [composedName]
+                          }
+                          onSelect={() => handleSelect(project.id)}
+                        >
+                          <BotProjectMark project={project} />
+                          <span className="flex-1 truncate">{project.displayName}</span>
+                          {selectedProject?.id === project.id ? (
+                            <Check className="size-3.5 shrink-0 text-foreground" />
+                          ) : null}
+                        </CommandItem>
+                      )
+                    })}
                   </CommandGroup>
                 </>
               ) : null}

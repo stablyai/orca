@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import { UNSEEN_SCROLL_PX } from './use-native-chat-scroll-margin'
+import { nativeChatReadableViewportHeight } from '../scroll/use-native-chat-viewport-inset'
 
 type DrawnRows = {
   keys: readonly string[]
@@ -94,13 +95,24 @@ export function useNativeChatFallbackAnchor({
       !isAlignPending() &&
       Math.abs(container.scrollTop - currentOffset) <= UNSEEN_SCROLL_PX
     ) {
+      const viewportHeight = nativeChatReadableViewportHeight(container)
+      if (viewportHeight <= 0) {
+        drawnRef.current = {
+          keys: itemKeys,
+          rows: virtualizer
+            .getVirtualItems()
+            .map((item) => ({ key: String(item.key), start: item.start })),
+          offset: virtualizer.scrollOffset
+        }
+        return
+      }
       const target = fallbackAnchorOffset(
         previous,
         itemKeys,
         virtualizer,
         renderOffset,
         currentOffset,
-        container.clientHeight
+        viewportHeight
       )
       if (target !== null) {
         endAlign()

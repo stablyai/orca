@@ -18,10 +18,12 @@ import type {
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultSearchScopeIdentity } from '../../../../../../shared/ai-vault/search/ai-vault-search-scope'
 import { resolveAiVaultSearchSettings } from '../../../../../../shared/ai-vault/search/ai-vault-search-settings'
+import { aiVaultSearchQueryHasWords } from '../../../../../../shared/ai-vault/search/ai-vault-search-title-match'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store/index'
 import { useAiVaultAssociationObservation } from '../scanning/ai-vault-association-observation'
 import { aiVaultSearchHitToSession } from './ai-vault-search-session'
+import { terminalSessionsNamed } from '@/lib/agent-session/history/session-names/terminal-session-name-search'
 
 type SearchIdentity = {
   request: AiVaultSearchRequest | null
@@ -36,6 +38,8 @@ const NO_HITS: readonly AiVaultSearchHit[] = Object.freeze([])
 type SearchPage = {
   identity: SearchIdentity
   hits: AiVaultSearchHit[]
+  /** What the pages so far brought; removing a hit does not change it. */
+  received: { hits: boolean; text: boolean }
   response: AiVaultSearchResponse | null
   error: boolean
   loading: boolean
@@ -90,23 +94,30 @@ export function useAiVaultSearch(
         if (!isCurrent()) {
           return
         }
-        setPage((previous) => ({
-          identity,
-          hits:
-            response.kind === 'results'
-              ? append && previous?.identity === identity
-                ? appendSearchPage(previous.hits, response.hits)
-                : response.hits
-              : [],
-          response,
-          error: false,
-          loading: false
-        }))
+        setPage((previous) => {
+          const earlier = append && previous?.identity === identity ? previous : null
+          const results = response.kind === 'results' ? response.hits : null
+          return {
+            identity,
+            hits: results ? (earlier ? appendSearchPage(earlier.hits, results) : results) : [],
+            received: {
+              hits: (earlier?.received.hits ?? false) || (results?.length ?? 0) > 0,
+              text:
+                (earlier?.received.text ?? false) ||
+                (results?.some((hit) => hit.evidence !== null) ?? false)
+            },
+            response,
+            error: false,
+            loading: false
+          }
+        })
       } catch {
         if (isCurrent()) {
           setPage((previous) => ({
             identity,
             hits: previous?.identity === identity ? previous.hits : [],
+            received:
+              previous?.identity === identity ? previous.received : { hits: false, text: false },
             response: previous?.identity === identity ? previous.response : null,
             error: true,
             loading: false
@@ -157,6 +168,13 @@ export function useAiVaultSearch(
     response: current?.response ?? null,
     /** The shown reply had no hits; holds while a newer request on this host is pending. */
     replyEmpty: shown?.response?.kind === 'results' && shown.response.hits.length === 0,
+    /** The shown reply answered a worded query in full, and its hits were all title matches. */
+    replyHasNoText:
+      shown?.response?.kind === 'results' &&
+      !shown.response.page.hasMore &&
+      shown.received.hits &&
+      !shown.received.text &&
+      aiVaultSearchQueryHasWords(shown.identity.request?.query ?? ''),
     error: current?.error ?? false,
     loading: Boolean(request && scope && (!current || current.loading)),
     removeHit: (hit: AiVaultSearchHit) =>
@@ -233,17 +251,19 @@ export function useAiVaultPanelSearch(
     scope !== null && scope !== ALL_EXECUTION_HOSTS_SCOPE && titleOnlyScope === scope
   const searching = hasQuery && !needsLocalConsent && !titleOnly
   // Callers must memoize within; new objects restart the search before it can settle.
-  const request = useMemo(
-    () =>
-      searching && scope && agents.length > 0
-        ? {
-            query: trimmed,
-            filters: { agents: [...agents], ...(sort === 'relevance' ? {} : { sort }) },
-            ...(within ? { within } : {})
-          }
-        : null,
-    [searching, scope, agents, trimmed, within, sort]
-  )
+  const request = useMemo(() => {
+    if (!(searching && scope && agents.length > 0)) {
+      return null
+    }
+    // Tab names live on this client only, so it tells the host which sessions they match.
+    const namedSessions = terminalSessionsNamed(trimmed, host, agents)
+    return {
+      query: trimmed,
+      filters: { agents: [...agents], ...(sort === 'relevance' ? {} : { sort }) },
+      ...(within ? { within } : {}),
+      ...(namedSessions.length > 0 ? { namedSessions } : {})
+    }
+  }, [searching, scope, agents, trimmed, within, sort, host])
   const search = useAiVaultSearch(request, scope, policyKey, undebouncedFor ? 0 : undefined)
   const hostSearchOff =
     search.response?.kind === 'unavailable' &&

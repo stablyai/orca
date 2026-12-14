@@ -30,7 +30,7 @@
     "test": "expo-module test",
     "format": "oxfmt --check .",
     "format:fix": "oxfmt .",
-    "typecheck": "pnpm --dir ../.. exec tsc --noEmit",
+    "typecheck": "node ../../../config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs --project=mobile/tsconfig.json",
     "expo-module": "expo-module"
   },
   "devDependencies": {
@@ -40,6 +40,7 @@
   },
   "peerDependencies": {
     "expo": "*",
+    "expo-modules-core": "*",
     "react": "*",
     "react-native": "*"
   }

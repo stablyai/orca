@@ -12,6 +12,7 @@ import type {
   WorktreeSetupLaunch
 } from '../../../shared/worktree/creation/launch-types'
 import { browserFindSubscriptions } from '../../renderer/renderer-runtime'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { PreloadApi } from '../../api-types'
 
 export const uiTabAndBrowserCommandsApi = {
@@ -147,12 +148,6 @@ export const uiTabAndBrowserCommandsApi = {
     ipcRenderer.on('ui:closeActiveTab', listener)
     return () => ipcRenderer.removeListener('ui:closeActiveTab', listener)
   },
-  onCloseFloatingItem: (callback: (payload: { sourceId: string }) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, payload: { sourceId: string }) =>
-      callback(payload)
-    ipcRenderer.on('ui:closeFloatingItem', listener)
-    return () => ipcRenderer.removeListener('ui:closeFloatingItem', listener)
-  },
   onSelectFloatingIndex: (callback: (payload: { index: number }) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, payload: { index: number }) =>
       callback(payload)
@@ -179,6 +174,11 @@ export const uiTabAndBrowserCommandsApi = {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
     ipcRenderer.on('ui:toggleStatusBar', listener)
     return () => ipcRenderer.removeListener('ui:toggleStatusBar', listener)
+  },
+  onMoveActiveTabToNewWindow: (callback: () => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent) => callback()
+    ipcRenderer.on('ui:moveActiveTabToNewWindow', listener)
+    return () => ipcRenderer.removeListener('ui:moveActiveTabToNewWindow', listener)
   },
   onExportPdfRequested: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
@@ -209,8 +209,10 @@ export const uiTabAndBrowserCommandsApi = {
   },
   onActivateWorktree: (
     callback: (data: {
-      repoId: string
+      repoId?: string
       worktreeId: string
+      executionHostId?: ExecutionHostId
+      tabId?: string
       setup?: WorktreeSetupLaunch
       startup?: { command: string; env?: Record<string, string> }
       defaultTabs?: WorktreeDefaultTabsLaunch
@@ -220,8 +222,10 @@ export const uiTabAndBrowserCommandsApi = {
     const listener = (
       _event: Electron.IpcRendererEvent,
       data: {
-        repoId: string
+        repoId?: string
         worktreeId: string
+        executionHostId?: ExecutionHostId
+        tabId?: string
         setup?: WorktreeSetupLaunch
         startup?: { command: string; env?: Record<string, string> }
         defaultTabs?: WorktreeDefaultTabsLaunch

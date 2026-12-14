@@ -12,19 +12,13 @@ import {
   relayRetryFloorMs,
   relayUnavailableAfterEntitledRead,
   relayUnavailableFor,
+  type RelayRecoveryWait,
   type RelayUnavailable
 } from './relay-readiness'
 import { RelayRetrySchedule } from './relay-retry-schedule'
 import { RelayLingerTimer } from './relay-linger-timer'
+import type { CoordinatedRelayBroker, RelayReadiness } from './relay-coordinated-broker'
 import { authLossCloseReason, relayIdentityKey, type RelayAuthContext } from './relay-auth-identity'
-
-export type CoordinatedRelayBroker = {
-  closeNow(hostCloseReason?: RelayHostCloseReason): void
-  isLive?(): boolean
-  /** A dead control whose own retry is already re-asking the director. */
-  isRecovering?(): boolean
-  readonly endpoint?: { cellUrl: string } | null
-}
 
 type RelayAuthCoordinatorOptions = {
   readContext: (authOrigin?: string) => Promise<RelayAuthContext | null>
@@ -38,10 +32,6 @@ type RelayAuthCoordinatorOptions = {
   lingerMs?: number
   random?: () => number
 }
-
-export type RelayReadiness =
-  | { ready: true; broker: CoordinatedRelayBroker }
-  | ({ ready: false } & RelayUnavailable)
 
 type BrokerOwnership = {
   identityKey: string
@@ -131,29 +121,34 @@ export class RelayAuthCoordinator {
 
   readiness(): RelayReadiness {
     const broker = this.getLiveBroker()
+    // A broker whose control dropped knows the real cause (e.g. its close code); prefer it.
+    const controlFailure = this.getActiveBroker()?.controlRecovery?.controlFailure
+    const unavailable = controlFailure ? { reason: controlFailure } : this.unavailable
     return broker
       ? { ready: true, broker }
-      : { ready: false, ...this.unavailable, retryAt: this.retry.retryAt }
-  }
-
-  async waitForLiveBroker(): Promise<CoordinatedRelayBroker | null> {
-    let pending: Promise<void> | null = null
-    while (!this.stopped && !this.getLiveBroker() && pending !== this.latestReconcile) {
-      pending = this.latestReconcile
-      await pending
-    }
-    return this.stopped ? null : this.getLiveBroker()
+      : { ready: false, ...unavailable, retryAt: this.retry.retryAt }
   }
 
   // Wait through scheduled cold-start recovery when budget permits; fences release immediately.
-  async waitForReadiness(waitMs: number): Promise<RelayReadiness> {
+  // throughRecovery: false answers at once while a live broker's control is reconnecting.
+  async waitForReadiness(waitMs: number, throughRecovery = true): Promise<RelayReadiness> {
     const deadline = Date.now() + waitMs
+    // Pull a backed-off reconnect forward once per wait, never into a loop against the director.
+    let recoveryWait: RelayRecoveryWait = throughRecovery ? 'expedite' : 'none'
     while (!this.stopped && !this.getLiveBroker()) {
       const pending = this.latestReconcile
       if (!(await this.readinessWaiters.until(pending, deadline))) {
         break
       }
       if (pending !== this.latestReconcile) {
+        continue
+      }
+      const recovery = this.getActiveBroker()?.controlRecovery
+      if (recovery?.isRecovering()) {
+        if (!(await this.readinessWaiters.untilAttempt(recovery, deadline, recoveryWait))) {
+          break
+        }
+        recoveryWait = 'wait'
         continue
       }
       const retryAt = this.retry.retryAt
@@ -209,11 +204,16 @@ export class RelayAuthCoordinator {
         return
       }
       this.linger.cancel()
-      if (
-        this.ownership?.valid &&
-        this.ownership.identityKey === nextIdentityKey &&
-        (this.ownership.broker?.isLive?.() ?? true)
-      ) {
+      const kept =
+        this.ownership?.valid && this.ownership.identityKey === nextIdentityKey
+          ? this.ownership.broker
+          : null
+      // A trusted pool retry keeps its broker, as ensureLive does: a rebuild loses its close cause.
+      if (kept?.isRecovering?.()) {
+        this.retry.reset()
+        return
+      }
+      if (kept && (kept.isLive?.() ?? true)) {
         this.retry.reset()
         this.unavailable = { reason: 'control_not_active' }
         this.publish('registered')

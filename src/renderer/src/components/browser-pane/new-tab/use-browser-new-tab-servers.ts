@@ -9,6 +9,7 @@ import type {
   WorkspacePort,
   WorkspacePortPageProbeResult
 } from '../../../../../shared/workspace/ports/workspace-ports'
+import { appStoreActions } from '@/store/actions'
 
 export type BrowserNewTabServer = {
   port: WorkspacePort
@@ -81,7 +82,7 @@ export function useBrowserNewTabServers(
     () => [...getWorkspacePortsByWorktreeId(hostScan).values()].flat(),
     [hostScan]
   )
-  const replaceWorkspacePortScans = useAppStore((s) => s.replaceWorkspacePortScans)
+  const replaceWorkspacePortScans = appStoreActions.replaceWorkspacePortScans
   const [probes, setProbes] = useState<ReadonlyMap<string, WorkspacePortPageProbeResult | null>>(
     () => new Map()
   )

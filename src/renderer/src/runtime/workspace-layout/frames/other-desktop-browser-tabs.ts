@@ -1,15 +1,11 @@
 // A paired desktop's own browser tab (its page in that desktop's webview) is recorded by the server but drawn only by that desktop (L315).
 
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { pruneGroupLayout } from '../../../../../shared/workspace-session/workspace-session-terminal-tab-close'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 
 /** Main's own frames hide every tab another desktop hosts; a paired server's, only other desktops' own tabs. */
 export function hostedTabsHiddenBy(target: RuntimeClientTarget): 'desktopOnly' | 'everyHosted' {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return 'desktopOnly'
-  }
   return target.kind === 'local' ? 'everyHosted' : 'desktopOnly'
 }
 
@@ -22,9 +18,6 @@ export function withoutOtherDesktopsOwnTabs(
   ownHostClientId: string | null,
   hides: 'desktopOnly' | 'everyHosted' = 'desktopOnly'
 ): PublishedWorkspaceLayout {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return layout
-  }
   const hidden = new Set(
     layout.browserTabs.flatMap((tab) =>
       tab.clientHost &&

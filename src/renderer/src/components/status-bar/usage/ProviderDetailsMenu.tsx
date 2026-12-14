@@ -19,6 +19,7 @@ import { UsageDisplayToggle } from './usage-meter'
 import { ProviderLetterBadge, ProviderSegment } from './StatusBarProviderSegment'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { canRefreshProviderUsage } from './usage-row-actions'
+import { appStoreActions } from '@/store/actions'
 
 export function isUsageDialogTarget(target: EventTarget | null): boolean {
   return (
@@ -71,7 +72,7 @@ export function ProviderDetailsMenu({
   dialog?: React.ReactNode
   variant?: 'default' | 'account'
 }): React.JSX.Element {
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const usagePercentageDisplay = normalizeUsagePercentageDisplay(
     useAppStore((s) => s.usagePercentageDisplay)
   )

@@ -12,10 +12,8 @@ import {
   isTerminalAgentQuickCommand,
   supportsTerminalAgentQuickCommand
 } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
-import {
-  formatKilobytes,
-  type TerminalQuickCommandBodySize
-} from '../../../../shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
+import type { TerminalQuickCommandBodySize } from '../../../../shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
+import { formatFileSize } from '../../../../shared/text/format-bytes'
 import { Label } from '@/components/ui/label'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
@@ -64,7 +62,7 @@ function getBodyLengthLabel(
     return t(
       'auto.components.terminal.quick.commands.TerminalQuickCommandDialog.size_count',
       '{{value0}} / {{value1}}',
-      { value0: formatKilobytes(bodySize.used), value1: formatKilobytes(bodySize.max) }
+      { value0: formatFileSize(bodySize.used), value1: formatFileSize(bodySize.max) }
     )
   }
   return t(

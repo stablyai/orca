@@ -10,10 +10,8 @@ import {
   structuredAgentSessionQueueSendsNext
 } from '../../../../../src/shared/agent-session/view/structured-agent-session-live-turn'
 import { mobileStructuredLinkedPrompts } from '../input/prompts/mobile-structured-linked-prompts'
-import {
-  projectStructuredPermission,
-  projectStructuredQuestion
-} from '../input/prompts/mobile-structured-agent-prompts'
+import { projectStructuredQuestion } from '../input/prompts/mobile-structured-agent-prompts'
+import { useMobileStructuredPermission } from '../input/prompts/use-mobile-structured-permission'
 import type {
   MobileStructuredAgentSessionArgs,
   StructuredMobileSession
@@ -151,7 +149,7 @@ export function useMobileStructuredAgentSession(
     hostStopping,
     stopPressed: stopPress.pressed,
     queueCapable,
-    queueFollowUps,
+    queueFollowUps: queueFollowUps || options.steering === 'queue',
     queueSendsNext
   })
   const goal = useMobileStructuredThreadGoal(args, state, {
@@ -170,7 +168,7 @@ export function useMobileStructuredAgentSession(
     sessionId,
     enabled,
     queueCapable,
-    queueFollowUps,
+    queueFollowUps: queueFollowUps || options.steering === 'queue',
     commandsWait: queueCapable && hostSupport?.queuedCommands === true,
     stateRef,
     stopping: turnIndicator.stopping,
@@ -290,7 +288,7 @@ export function useMobileStructuredAgentSession(
       requestCancel(prompt ?? linked.promptIdentity),
     receipts,
     actionablePromptIds: state.actionablePromptIds,
-    permission: projectStructuredPermission(approvalPrompt, args.appendComposerText && agent),
+    permission: useMobileStructuredPermission(approvalPrompt, args),
     question: projectStructuredQuestion(questionPrompt),
     ...promptResponses,
     queued,

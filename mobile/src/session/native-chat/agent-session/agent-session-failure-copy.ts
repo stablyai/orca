@@ -12,6 +12,8 @@ export function mobileAgentSessionFailureSay(t: Translate): AgentSessionFailureS
   const copy: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopyValues) => string> =
     {
       ...startFailureCopy(t),
+      mcpServerFailed: (values) =>
+        t('session.failure.mcpServerFailed', AGENT_SESSION_FAILURE_COPY.mcpServerFailed, values),
       forkOriginalMissing: (values) =>
         t(
           'session.failure.forkOriginalMissing',
@@ -176,6 +178,11 @@ export function mobileAgentSessionFailureSay(t: Translate): AgentSessionFailureS
         t(
           'session.failure.sessionBackendChanged',
           'Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.'
+        ),
+      sessionReplacedForMcpServers: () =>
+        t(
+          'session.failure.sessionReplacedForMcpServers',
+          "This chat's saved conversation may have an outdated MCP server setup, so it continues in a new conversation with its earlier messages."
         ),
       sessionRestoredWithHistory: (values) =>
         t(

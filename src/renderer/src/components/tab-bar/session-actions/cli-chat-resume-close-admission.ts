@@ -15,6 +15,7 @@ import { STRUCTURED_AGENT_SESSION_CLOSE_TERMINAL_FOR_CHAT_RUNTIME_CAPABILITY } f
 import { namesCliConversation } from '../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import {
   cliChatResumeCloseFromProbe,
+  type CliChatResumeAdmittedClose,
   type CliChatResumeClose
 } from '../../../../../shared/agent-session/view/cli-chat-resume-close-verdict'
 import { reportCliChatResumeOwner } from './cli-chat-resume-feedback'
@@ -96,7 +97,7 @@ export async function admitCliChatResumeClose(
   openOwner: boolean,
   isCurrent: () => boolean,
   signal: AbortSignal
-): Promise<CliChatResumeClose | null> {
+): Promise<CliChatResumeAdmittedClose | null> {
   const closeSupported = await waitForPromiseWithSignal(
     structuredAgentSessionHostSupports(
       target,
@@ -104,12 +105,12 @@ export async function admitCliChatResumeClose(
     ),
     signal
   )
-  // An agent that already quit leaves nothing to stop, so its terminal stays and main's create runs.
-  const close = closeSupported ? await paneClose(source, signal) : 'keep'
+  // A host that cannot close, or an agent that already quit, leaves the terminal; main's create runs.
+  const close = closeSupported ? await paneClose(source, signal) : 'closeUnsupported'
   if (!isCurrent()) {
     return null
   }
-  if (close === 'keep') {
+  if (close === 'keep' || close === 'closeUnsupported') {
     return close
   }
   const state = useAppStore.getState()

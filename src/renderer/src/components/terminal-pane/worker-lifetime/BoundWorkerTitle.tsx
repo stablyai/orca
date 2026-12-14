@@ -1,3 +1,4 @@
+import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useAppStore } from '@/store'
@@ -12,16 +13,20 @@ import { boundWorkerLink, findBoundWorkerTab } from './bound-worker-link'
 // Splits the translated line at the worker's name, so each language keeps its own word order.
 const NAME_SLOT = '\u0000'
 
+export type BoundWorkerTitleDensity = 'full' | 'compact'
+
 /** On a terminal that closes with a worker: the worker's agent icon and its tab's name, a link that
  *  focuses the worker's pane while it has one, plain text once it is gone. */
 export function BoundWorkerTitle({
   boundTo,
   countdown,
-  environmentId
+  environmentId,
+  density = 'full'
 }: {
   boundTo: BoundWorker
   countdown: string | null
   environmentId: string | null
+  density?: BoundWorkerTitleDensity
 }): React.JSX.Element {
   const t = useTranslate()
   const tab = useAppStore((state) => findBoundWorkerTab(state.tabsByWorktree, boundTo))
@@ -36,49 +41,77 @@ export function BoundWorkerTitle({
       ? t('components.orchestration.workerAutoClose.boundRunning', 'Closes with {{worker}}', {
           worker: NAME_SLOT
         })
-      : t(
-          'components.orchestration.workerAutoClose.boundFinished',
-          '{{worker}} finished · Closes in {{countdown}}',
-          { worker: NAME_SLOT, countdown }
-        )
-  const [before, after = ''] = line.split(NAME_SLOT)
+      : density === 'compact'
+        ? t(
+            'components.orchestration.workerAutoClose.boundFinishedShort',
+            '{{worker}} · closes in {{countdown}}',
+            { worker: NAME_SLOT, countdown }
+          )
+        : t(
+            'components.orchestration.workerAutoClose.boundFinished',
+            '{{worker}} finished · closes in {{countdown}}',
+            { worker: NAME_SLOT, countdown }
+          )
+  const [leading, trailing = ''] = line.split(NAME_SLOT)
   const icon = link.tab ? (
     <TabAgentIcon tab={link.tab} />
   ) : boundTo.agent && isTuiAgent(boundTo.agent) ? (
-    <AgentIcon agent={boundTo.agent} size={12} />
+    <AgentIcon agent={boundTo.agent} size={12} className="shrink-0" />
   ) : null
-  const name = (
-    <span className="max-w-64 truncate" title={link.name}>
-      {link.name}
-    </span>
+  const keepFullName = countdown !== null && link.name.length <= 5
+  const floorWithIcon = !keepFullName && countdown !== null && icon !== null
+  const floorTextOnly = !keepFullName && countdown !== null && icon === null
+  const workerContent = (
+    <>
+      {icon}
+      <span className="min-w-0 truncate" title={link.name}>
+        {link.name}
+      </span>
+    </>
   )
   const reveal = link.reveal
   return (
-    <>
-      {before}
+    <span className="flex min-w-0 items-center group-data-[wrap-title]/banner:flex-wrap">
+      {leading ? <span className="shrink-0 whitespace-pre">{leading}</span> : null}
       {reveal ? (
         <Button
           type="button"
           variant="link"
           size="inlineInherit"
-          className="max-w-full align-bottom"
+          className={cn(
+            'max-w-64 overflow-hidden align-bottom',
+            keepFullName ? 'shrink-0' : 'shrink',
+            floorWithIcon && 'min-w-15',
+            floorTextOnly && 'min-w-11',
+            countdown === null && 'min-w-0'
+          )}
           onClick={() => revealWorkerPane(reveal.worktreeId, reveal.paneKey, reveal.hostId)}
         >
-          {icon}
-          {name}
+          {workerContent}
         </Button>
       ) : (
-        <span className="inline-flex max-w-full items-center gap-1 align-bottom">
-          {icon}
-          {name}
+        <span
+          className={cn(
+            'inline-flex max-w-64 items-center gap-1 overflow-hidden align-bottom',
+            keepFullName ? 'shrink-0' : 'shrink',
+            floorWithIcon && 'min-w-15',
+            floorTextOnly && 'min-w-11',
+            countdown === null && 'min-w-0'
+          )}
+        >
+          {workerContent}
         </span>
       )}
-      {after}
-    </>
+      {trailing ? (
+        <span className="shrink-0 whitespace-pre group-data-[wrap-title]/banner:whitespace-normal">
+          {trailing}
+        </span>
+      ) : null}
+    </span>
   )
 }
 
 function TabAgentIcon({ tab }: { tab: TerminalTab }): React.JSX.Element | null {
   const agent = useTabAgent(tab)
-  return agent ? <AgentIcon agent={agent} size={12} /> : null
+  return agent ? <AgentIcon agent={agent} size={12} className="shrink-0" /> : null
 }

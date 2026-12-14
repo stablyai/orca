@@ -103,6 +103,7 @@ function requestEndsWithPrompt(method: string, params: unknown): boolean {
 }
 
 export const HERMES_ACP_DIALECT: AcpDialect = {
+  steerCommand: true,
   normalizeToolUpdate,
   // Titles are `<tool>: <preview>`; the preview is the call's input, not its name.
   toolName: (update) => (update.title ? TOOL_TITLE.exec(update.title)?.[1] : undefined),

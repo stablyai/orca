@@ -122,7 +122,7 @@ describe('bot workspace cleanup hold deadlocks', () => {
         alreadyBackfilledIds: [],
         now: NOW
       })
-    expect([pick(withEveryRuleOff(rules)), pick(rules)]).toEqual([[], [w]])
+    expect([await pick(withEveryRuleOff(rules)), await pick(rules)]).toEqual([[], [w]])
 
     await hc.backfill({ wait: true })
     expect(readPR).not.toHaveBeenCalled()

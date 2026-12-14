@@ -16,7 +16,7 @@ import { printResult } from '../output/command-result-output'
 import {
   getOptionalImageFormatFlag,
   getOptionalPositiveIntegerFlag,
-  getOptionalStringFlag,
+  getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -29,7 +29,7 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
       interactive: flags.has('interactive') || undefined,
       compact: flags.has('compact') || undefined,
       depth: getOptionalPositiveIntegerFlag(flags, 'depth'),
-      selector: getOptionalStringFlag(flags, 'selector'),
+      selector: getPresentStringFlag(flags, 'selector'),
       urls: flags.has('urls') || undefined,
       delta: flags.has('delta') || undefined,
       full: flags.has('full') || undefined
@@ -104,13 +104,13 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, (v) => `Scrolled ${v.scrolled}`)
   },
   wait: async ({ flags, client, cwd, json }) => {
-    const selector = getOptionalStringFlag(flags, 'selector')
+    const selector = getPresentStringFlag(flags, 'selector')
     const timeout = getOptionalPositiveIntegerFlag(flags, 'timeout')
-    const text = getOptionalStringFlag(flags, 'text')
-    const url = getOptionalStringFlag(flags, 'url')
-    const load = getOptionalStringFlag(flags, 'load')
-    const fn = getOptionalStringFlag(flags, 'fn')
-    const state = getOptionalStringFlag(flags, 'state')
+    const text = getPresentStringFlag(flags, 'text')
+    const url = getPresentStringFlag(flags, 'url')
+    const load = getPresentStringFlag(flags, 'load')
+    const fn = getPresentStringFlag(flags, 'fn')
+    const state = getPresentStringFlag(flags, 'state')
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<BrowserWaitResult>(
       'browser.wait',

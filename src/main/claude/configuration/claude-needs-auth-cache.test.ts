@@ -43,6 +43,10 @@ describe('forgetClaudeNeedsAuth', () => {
     utimesSync(file, oldTime, oldTime)
     await forgetClaudeNeedsAuth(dir, ['cloudflare'])
     expect(statSync(file).mtimeMs).toBe(oldTime.getTime())
+
+    // Cached clean snapshot must still prune a key that is present in the cache.
+    await forgetClaudeNeedsAuth(dir, ['linear'])
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({})
   })
 
   it.skipIf(process.platform === 'win32')(

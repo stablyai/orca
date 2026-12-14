@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import type { GitFileStatus } from '../../../../../shared/git/status/git-status-types'
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
 import SortableTab from '../terminal-tabs/SortableTab'
@@ -30,7 +30,7 @@ import {
 } from '../../../store/keyed-subscriptions/use-keyed-store-hooks'
 import { agentTypeToIconAgent } from '../../../../../shared/agent-status/presentation/agent-type-icon-agent'
 import { useBotForChatTab } from '../../bots/bot-workspace'
-import { isBotHomeTab, isBotSideChatTab } from '../../../../../shared/bots/bot-home-tab'
+import { isBotHomeTab, isPinRefusedSideChatTab } from '../../../../../shared/bots/bot-home-tab'
 import {
   botHomeOfSession,
   botSharePersonName,
@@ -38,7 +38,8 @@ import {
 } from '../../../../../shared/bots/bot-home-of'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { useBotHomeRuleApplies } from '@/lib/bot-host-status'
+import { useBotPinRule } from '@/lib/bot-host-status'
+import { sideChatPinRefusedByRule } from '@/store/slices/tabs/bot-side-chat-pin-rule'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { BotAvatar } from '../../bots/BotAvatar'
 import { BotGroupTabIcon, useBotGroupTabMembers } from '../../bots/BotGroupTabIcon'
@@ -139,7 +140,7 @@ function TabBarItemRow({
   // `bot` is the tab's own host's, or for a tab saved without a host the local bot once this app's
   // records own the workspace; the session then names its Home, as the close command tests it.
   const isBotChat = item.type === 'agent-session' && isBotHomeTab(item.data, bot)
-  const homeRule = useBotHomeRuleApplies(bot)
+  const pinRule = useBotPinRule(bot)
   const ownHome = item.type === 'agent-session' && isOwnBotHome(bot, item.data.entityId)
   const teammateOf =
     item.type === 'agent-session' && bot && !ownHome
@@ -152,12 +153,14 @@ function TabBarItemRow({
   const sharedHost = useSharedBotHostOf(bot?.hostId ?? LOCAL_EXECUTION_HOST_ID)
   // Only the viewer's own Home is retitled here; a teammate's comes titled from the host's records.
   const conversationName = ownHome ? t('bots.tabs.homeTitle', 'Home') : chatNaming.name
-  const ruledHome = useAppStore((state) => state.workspaceSessionReady && homeRule && isBotChat)
+  const ruledHome = useAppStore(
+    (state) => state.workspaceSessionReady && pinRule !== null && isBotChat
+  )
   const ruledSideChat = useAppStore(
     (state) =>
-      homeRule &&
       item.type === 'agent-session' &&
-      isBotSideChatTab(item.data, bot, hostlessChatsAreLocal(state, worktreeId))
+      sideChatPinRefusedByRule(item.data, pinRule) &&
+      isPinRefusedSideChatTab(item.data, bot, hostlessChatsAreLocal(state, worktreeId))
   )
   const roomMembers = useBotGroupTabMembers(item.type === 'room' ? item.data.entityId : null)
   // A room is unread while one of its own members' replies is; a sibling thread's stays on that tab.

@@ -25,6 +25,7 @@ import {
   type MobilePairingAddressChange,
   useMobilePairingAddressPreference
 } from './use-mobile-pairing-address-preference'
+import { appStoreActions } from '@/store/actions'
 
 export default function MobilePage(): React.JSX.Element {
   const [stepIdx, setStepIdx] = useState<StepIndex>(0)
@@ -39,7 +40,7 @@ export default function MobilePage(): React.JSX.Element {
   const [relayMintFailure, setRelayMintFailure] = useState<MobileRelayMintFailure | null>(null)
   const [pairLoading, setPairLoading] = useState(false)
   const signedIn = useAppStore((state) => state.orcaProfileAuthStatus?.state === 'connected')
-  const refreshAuthStatus = useAppStore((state) => state.fetchOrcaProfileAuthStatus)
+  const refreshAuthStatus = appStoreActions.fetchOrcaProfileAuthStatus
   const [connectionMode, setConnectionMode] = useMobilePairingConnectionMode()
   const [networkInterfaces, setNetworkInterfaces] = useState<PairingNetworkInterface[]>([])
   const pairingAddressChangeRef = useRef<(change: MobilePairingAddressChange) => void>(() => {})
@@ -68,9 +69,9 @@ export default function MobilePage(): React.JSX.Element {
   const pairingAddressSettled = addressedFlowVisit === pairingFlowVisit
   const networkInterfacesRequestIdRef = useRef(0)
   const mountedRef = useMountedRef()
-  const closeMobilePage = useAppStore((s) => s.closeMobilePage)
+  const closeMobilePage = appStoreActions.closeMobilePage
   const showMobileButton = useAppStore((s) => s.settings?.showMobileButton === true)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const {
     devices,
     enterFlow: showFirstPairingFlow,

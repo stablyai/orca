@@ -28,6 +28,7 @@ import { enqueueJiraIssueMutation, jiraIssueRequestScope } from './jira-issue-mu
 import { useJiraIssueMutationState } from './use-jira-issue-mutation-state'
 import { useJiraIssueWorkspaceData } from './use-jira-issue-workspace-data'
 import { useJiraIssueCommentSubmission } from './use-jira-issue-comment-submission'
+import { appStoreActions } from '@/store/actions'
 type JiraIssueWorkspaceProps = {
   issue: JiraIssue | null
   onUse: (issue: JiraIssue) => void
@@ -49,7 +50,7 @@ export default function JiraIssueWorkspace({
   )
   const runtimeContextKey = getEnvironmentRuntimeContextKey(runtimeTargetEnvironmentId(owner))
   const mutationContextKey = getJiraReadIdentity(settings, sourceContext).contextKey
-  const patchJiraIssue = useAppStore((s) => s.patchJiraIssue)
+  const patchJiraIssue = appStoreActions.patchJiraIssue
   const requestKey = jiraIssueRequestScope(issue, sourceContext, settings)
   const {
     comments,

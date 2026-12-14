@@ -36,7 +36,7 @@ diff --git a/lib/index.js b/lib/index.js
 index e586cd6..458e087 100644
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -6,12 +6,26 @@
+@@ -6,12 +6,27 @@
  Object.defineProperty(exports, "__esModule", { value: true });
  exports.getAllProcesses = exports.getProcessTree = exports.getProcessCpuUsage = exports.getProcessList = exports.filterProcessList = exports.buildProcessTree = exports.ProcessDataFlag = void 0;
  const util_1 = require("util");
@@ -45,6 +45,7 @@ index e586cd6..458e087 100644
 +const orcaNativeBuild = `${__dirname}/../build/orca-napi-win32-${process.arch}/windows_process_tree.node`;
 +const native = process.platform === 'win32' ? require(require('fs').existsSync(orcaNativeBuild) ? orcaNativeBuild : '../build/Release/windows_process_tree.node') : undefined;
 +exports.getProcessCreationTime = native === undefined ? undefined : native.getProcessCreationTime;
++exports.getSnapshotProcessCreationTime = native === undefined ? undefined : native.getSnapshotProcessCreationTime;
 +exports.terminateProcessByIdentity = native === undefined ? undefined : native.terminateProcessByIdentity;
 +exports.supportedProcessDataFlags = native === undefined ? undefined : native.supportedProcessDataFlags;
 +exports.createKillOnCloseJob = native === undefined ? undefined : native.createKillOnCloseJob;
@@ -64,7 +65,7 @@ index e586cd6..458e087 100644
  })(ProcessDataFlag = exports.ProcessDataFlag || (exports.ProcessDataFlag = {}));
  // requestInProgress is used for any function that uses CreateToolhelp32Snapshot, as multiple calls
  // to this cannot be done at the same time.
-@@ -66,11 +79,12 @@
+@@ -66,11 +80,12 @@
      // • the properties are inlined/splatted
      // • the 'ppid' field is omitted
      // • the depth of the tree is limited by `maxDepth`
@@ -82,7 +83,7 @@ diff --git a/lib/index.ts b/lib/index.ts
 index 7b53aad..10f51c3 100644
 --- a/lib/index.ts
 +++ b/lib/index.ts
-@@ -5,13 +5,31 @@
+@@ -5,13 +5,33 @@
  
  import { promisify } from 'util';
  
@@ -91,6 +92,8 @@ index 7b53aad..10f51c3 100644
 +const orcaNativeBuild = `${__dirname}/../build/orca-napi-win32-${process.arch}/windows_process_tree.node`;
 +const native = process.platform === 'win32' ? require(require('fs').existsSync(orcaNativeBuild) ? orcaNativeBuild : '../build/Release/windows_process_tree.node') : undefined;
 +export const getProcessCreationTime: ((pid: number) => number | undefined) | undefined = native?.getProcessCreationTime;
++/** Reads the system process snapshot instead of opening the process, which other accounts' processes deny. */
++export const getSnapshotProcessCreationTime: ((pid: number) => number | undefined) | undefined = native?.getSnapshotProcessCreationTime;
 +export const terminateProcessByIdentity: ((pid: number, creationTimeMs: number) => boolean) | undefined = native?.terminateProcessByIdentity;
 +/** The flag bits this compiled addon reports; undefined off win32. */
 +export const supportedProcessDataFlags: number | undefined = native?.supportedProcessDataFlags;
@@ -116,7 +119,7 @@ index 7b53aad..10f51c3 100644
  }
  
  type RequestCallback = (processList: IProcessInfo[]) => void;
-@@ -81,11 +98,12 @@
+@@ -81,11 +100,12 @@
    // • the properties are inlined/splatted
    // • the 'ppid' field is omitted
    // • the depth of the tree is limited by `maxDepth`
@@ -143,11 +146,12 @@ index 5253960..da7acb8 100644
  
  void GetProcessList(const Napi::CallbackInfo& args) {
    Napi::Env env(args.Env());
-@@ -50,9 +52,42 @@
+@@ -50,9 +52,53 @@
    worker->Queue();
  }
  
-+Napi::Value ReadProcessCreationTime(const Napi::CallbackInfo& args) {
++static Napi::Value ReadCreationTime(const Napi::CallbackInfo& args,
++                                    void (*read)(ProcessInfo&)) {
 +  Napi::Env env(args.Env());
 +  if (args.Length() != 1 || !args[0].IsNumber()) {
 +    return env.Undefined();
@@ -158,15 +162,25 @@ index 5253960..da7acb8 100644
 +  }
 +  ProcessInfo pinfo{};
 +  pinfo.pid = static_cast<DWORD>(pid);
-+  GetProcessCreationTime(pinfo);
++  read(pinfo);
 +  if (pinfo.creationTimeMs == 0) {
 +    return env.Undefined();
 +  }
 +  return Napi::Number::New(env, static_cast<double>(pinfo.creationTimeMs));
 +}
 +
++Napi::Value ReadProcessCreationTime(const Napi::CallbackInfo& args) {
++  return ReadCreationTime(args, GetProcessCreationTime);
++}
++
++Napi::Value ReadSnapshotProcessCreationTime(const Napi::CallbackInfo& args) {
++  return ReadCreationTime(args, GetSnapshotProcessCreationTime);
++}
++
  Napi::Object Init(Napi::Env env, Napi::Object exports) {
 +  exports.Set("getProcessCreationTime", Napi::Function::New(env, ReadProcessCreationTime));
++  exports.Set("getSnapshotProcessCreationTime",
++              Napi::Function::New(env, ReadSnapshotProcessCreationTime));
 +  exports.Set("terminateProcessByIdentity", Napi::Function::New(env, TerminateProcessByIdentity));
    exports.Set("getProcessList", Napi::Function::New(env, GetProcessList));
    exports.Set("getProcessCpuUsage", Napi::Function::New(env, GetProcessCpuUsage));
@@ -190,7 +204,7 @@ diff --git a/src/process.cc b/src/process.cc
 index ad63727..23c5044 100644
 --- a/src/process.cc
 +++ b/src/process.cc
-@@ -6,50 +6,177 @@
+@@ -6,50 +6,191 @@
  #include "process.h"
  #include "process_commandline.h"
  
@@ -385,6 +399,20 @@ index ad63727..23c5044 100644
 +  CloseHandle(hProcess);
 +}
 +
++// A pid whose owner denies the handle above (a service, an elevated process) still has its
++// creation time in the snapshot.
++void GetSnapshotProcessCreationTime(ProcessInfo& process_info) {
++  std::vector<ProcessInfo> processes;
++  bool walk_complete = false;
++  GetRawProcessList(processes, CREATIONTIME, walk_complete);
++  for (const ProcessInfo& entry : processes) {
++    if (entry.pid == process_info.pid) {
++      process_info.creationTimeMs = entry.creationTimeMs;
++      return;
++    }
++  }
++}
++
  void GetProcessMemoryUsage(ProcessInfo& process_info) {
    DWORD pid = process_info.pid;
    HANDLE hProcess;
@@ -397,7 +425,7 @@ index ad63727..23c5044 100644
  
    if (hProcess == NULL) {
      return;
-@@ -81,7 +208,8 @@
+@@ -81,7 +222,8 @@
    DWORD pid = cpu_info.pid;
    HANDLE hProcess;
  
@@ -411,7 +439,7 @@ diff --git a/src/process.h b/src/process.h
 index 3c9b852..96aac99 100644
 --- a/src/process.h
 +++ b/src/process.h
-@@ -22,18 +22,22 @@
+@@ -22,18 +22,24 @@
    DWORD ppid;
    DWORD memory; // Reported in bytes
    std::string commandLine;
@@ -432,6 +460,8 @@ index 3c9b852..96aac99 100644
  void GetProcessMemoryUsage(ProcessInfo& process_info);
  
 +void GetProcessCreationTime(ProcessInfo& process_info);
++
++void GetSnapshotProcessCreationTime(ProcessInfo& process_info);
 +
  void GetCpuUsage(Cpu& cpu_info, bool first_run);
  
@@ -1384,7 +1414,7 @@ diff --git a/typings/windows-process-tree.d.ts b/typings/windows-process-tree.d.
 index 70e242b..bea544b 100644
 --- a/typings/windows-process-tree.d.ts
 +++ b/typings/windows-process-tree.d.ts
-@@ -7,9 +7,27 @@
+@@ -7,9 +7,29 @@
    export enum ProcessDataFlag {
      None = 0,
      Memory = 1,
@@ -1400,6 +1430,8 @@ index 70e242b..bea544b 100644
 +   */
 +  export const supportedProcessDataFlags: number | undefined;
 +  export const getProcessCreationTime: ((pid: number) => number | undefined) | undefined;
++  /** Reads the system process snapshot instead of opening the process, which other accounts' processes deny. */
++  export const getSnapshotProcessCreationTime: ((pid: number) => number | undefined) | undefined;
 +  export const terminateProcessByIdentity: ((pid: number, creationTimeMs: number) => boolean) | undefined;
 +
 +  /** A kill-on-close job, without breakaway unless asked; null when Windows refused it. */
@@ -1413,7 +1445,7 @@ index 70e242b..bea544b 100644
    export interface IProcessInfo {
      pid: number;
      ppid: number;
-@@ -24,6 +41,9 @@
+@@ -24,6 +43,9 @@
       * The string returned is at most 512 chars, strings exceeding this length are truncated.
       */
      commandLine?: string;
@@ -1423,7 +1455,7 @@ index 70e242b..bea544b 100644
    }
  
    export interface IProcessCpuInfo extends IProcessInfo {
-@@ -35,6 +55,7 @@
+@@ -35,6 +57,7 @@
      name: string;
      memory?: number;
      commandLine?: string;

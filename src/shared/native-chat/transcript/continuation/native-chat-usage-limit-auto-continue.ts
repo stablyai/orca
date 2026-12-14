@@ -61,6 +61,14 @@ export function usageLimitLimitedAccountForCut(
   return publishedForCut(published, cut)?.limitedAccount
 }
 
+/** The sign-in method that account's label names, for this cut. */
+export function usageLimitLimitedAccountMethodForCut(
+  published: PublishedUsageLimitContinue,
+  cut: CutKey
+): NonNullable<PublishedUsageLimitContinue>['limitedAccountMethod'] {
+  return publishedForCut(published, cut)?.limitedAccountMethod
+}
+
 /** Null hides the line. "Off" only points at this machine's own setting, so other hosts hide it. */
 export function nativeChatUsageLimitAutoContinueKind(
   state: NativeChatUsageLimitContinueState | undefined,

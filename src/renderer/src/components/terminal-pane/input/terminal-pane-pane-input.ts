@@ -31,8 +31,12 @@ import {
   shouldSuppressTerminalImeKeyboardEvent,
   shouldSuppressTerminalInterruptKeyup,
   shouldSuppressTerminalModifierKeyboardEvent,
-  TERMINAL_INTERRUPT_INPUT
+  TERMINAL_INTERRUPT_INPUT,
+  type XtermBypassEvent
 } from './keyboard/xterm-bypass-policy'
+import { useAppStore } from '@/store'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import { markTerminalPinnedViewport } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent'
 import { syncTerminalScrollIntentSoon } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent-settle'
 
@@ -205,7 +209,8 @@ export function installTerminalPaneInputHandling(context: PaneInputContext): voi
       isMac,
       isIosWeb,
       hasSelection: pane.terminal.hasSelection(),
-      kittyKeyboardFlags
+      kittyKeyboardFlags,
+      matchesPasteBinding: matchesTerminalPasteBinding
     })
     if (shouldBypass) {
       return false
@@ -221,6 +226,15 @@ export function installTerminalPaneInputHandling(context: PaneInputContext): voi
 
   pane.terminal.attachCustomKeyEventHandler((event) =>
     kittyOrphanKeyupGuard.filter(event, resolveXtermKeyEvent(event), getKittyKeyboardFlags())
+  )
+}
+
+function matchesTerminalPasteBinding(event: XtermBypassEvent): boolean {
+  return keybindingMatchesAction(
+    'terminal.paste',
+    event,
+    getShortcutPlatform(),
+    useAppStore.getState().keybindings
   )
 }
 

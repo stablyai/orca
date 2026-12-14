@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { Folder, GitBranch, GitCommitHorizontal, Server } from 'lucide-react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
@@ -134,7 +134,7 @@ export function NativeChatComposerWorkspace({
     ) : null
 
   return (
-    <div className="@container mt-1 flex h-5.5 shrink-0 min-w-0 items-center gap-1.5 px-3 text-2xs text-chat-foreground-faint">
+    <div className="@container mt-1 flex h-5.5 shrink-0 min-w-0 items-center gap-1.5 rounded-md bg-chat-canvas px-3 text-2xs text-chat-foreground-faint">
       {hostId && (
         <span
           className={

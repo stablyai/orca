@@ -9,6 +9,7 @@ import {
   SIDEBAR_PROJECTS_MIN_LIST_HEIGHT,
   computeSidebarBotsMaxHeight
 } from '../../../../shared/sidebar-bots-height'
+import { appStoreActions } from '@/store/actions'
 
 // The hook's numeric size; 0 renders the class's default 40% cap.
 const DEFAULT_CAP = 0
@@ -90,7 +91,7 @@ export function SidebarBotsSplit({
 }): React.JSX.Element {
   const t = useTranslate()
   const savedHeight = useAppStore((s) => s.sidebarBotsHeight)
-  const setSidebarBotsHeight = useAppStore((s) => s.setSidebarBotsHeight)
+  const setSidebarBotsHeight = appStoreActions.setSidebarBotsHeight
   const collapsed = useAppStore((s) => s.collapsedGroups.has(BOTS_GROUP_KEY))
   const fillsSidebar = projectsCollapsed && !collapsed
   const resizeDirection = projectsFirst ? -1 : 1

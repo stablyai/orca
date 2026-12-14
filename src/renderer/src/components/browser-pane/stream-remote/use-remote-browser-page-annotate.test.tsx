@@ -235,6 +235,61 @@ describe('useRemoteBrowserPageAnnotate palette and Draw state machine', () => {
     expect(result.current.markup.isActive).toBe(false)
   })
 
+  it('ignores a late grab-chord reply once Draw is pending or active', async () => {
+    const env = makeStreamedPageEnv()
+    const { result, rerender } = renderHook(
+      ({ loading }: { loading: boolean }) =>
+        useRemoteBrowserPageAnnotate({
+          browserTab: { ...TAB, loading },
+          workspaceId: 'ws-1',
+          worktreeId: 'wt-1',
+          isActive: true,
+          chromeShortcutScope: 'focused',
+          busy: false,
+          frameUrl: 'blob:frame-1',
+          frameCleanMark: 1,
+          stagedPage: false,
+          grabSupported: true,
+          grabNavigateSupported: true,
+          imageRef: env.imageRef,
+          remoteViewportRef: env.remoteViewportRef,
+          markupPortalContainer: env.remoteViewportRef.current,
+          runtimeEnvironmentId: 'env-1',
+          remotePageId: 'remote-page-1',
+          runtimeTarget: env.runtimeTarget,
+          runtimeWorktree: 'wt-1',
+          lifecycle: env.lifecycle,
+          inputQueue: env.inputQueue
+        }),
+      { initialProps: { loading: true } }
+    )
+
+    // Capture the callback before Draw begins (as an in-flight browser.eval clipboard command does).
+    const capturedOnGrab = result.current.onGrab
+
+    act(() => {
+      result.current.annotateOverlays.props.toolSwitch?.selectTool('draw')
+    })
+    expect(result.current.annotateOverlays.props.toolSwitch?.activeTool).toBe('draw')
+    expect(result.current.markup.isActive).toBe(false)
+
+    // Late grab reply while Draw is still pending must not cancel Draw.
+    act(() => {
+      capturedOnGrab()
+    })
+    expect(result.current.annotateOverlays.props.toolSwitch?.activeTool).toBe('draw')
+
+    // Once the page finishes loading, pending Draw activates and a late grab reply still leaves it intact.
+    rerender({ loading: false })
+    await waitFor(() => expect(result.current.markup.state).toBe('drawing'))
+
+    act(() => {
+      capturedOnGrab()
+    })
+    expect(result.current.markup.isActive).toBe(true)
+    expect(result.current.annotateOverlays.props.toolSwitch?.activeTool).toBe('draw')
+  })
+
   it('allows switching to Draw and exiting cleanly when remote Grab fails to inject, and cancels on disconnect', async () => {
     grabSetModeBehavior.failEnable = true
     const env = makeStreamedPageEnv()
@@ -400,6 +455,7 @@ describe('streamed page keyboard proxy with annotate palette shortcuts', () => {
     const runtimeTarget = () => ({ kind: 'environment' as const, environmentId: 'env-1' })
     const undo = vi.fn()
     const redo = vi.fn()
+    const onCancel = vi.fn()
     const isMac = navigator.userAgent.includes('Mac')
     const modInit = isMac ? { metaKey: true } : { ctrlKey: true }
 
@@ -428,7 +484,7 @@ describe('streamed page keyboard proxy with annotate palette shortcuts', () => {
       })
       return (
         <div ref={viewportRef} data-browser-annotate-page={TAB.id}>
-          {drawOpen ? <DrawShortcutOwner undo={undo} redo={redo} /> : null}
+          {drawOpen ? <DrawShortcutOwner undo={undo} redo={redo} onCancel={onCancel} /> : null}
           <ComposingKeyboardProxy
             data-browser-keyboard-proxy=""
             aria-label="Remote browser"
@@ -440,13 +496,17 @@ describe('streamed page keyboard proxy with annotate palette shortcuts', () => {
       )
     }
 
-    function DrawShortcutOwner(props: { undo: () => void; redo: () => void }) {
+    function DrawShortcutOwner(props: {
+      undo: () => void
+      redo: () => void
+      onCancel: () => void
+    }) {
       useMarkupKeyboardShortcuts({
         pendingText: null,
         setPendingText: () => {},
         undo: props.undo,
         redo: props.redo,
-        onCancel: () => {},
+        onCancel: props.onCancel,
         ownerPageId: TAB.id
       })
       return null
@@ -460,10 +520,12 @@ describe('streamed page keyboard proxy with annotate palette shortcuts', () => {
       proxy.focus()
       fireEvent.keyDown(proxy, { key: 'z', code: 'KeyZ', ...modInit })
       fireEvent.keyDown(proxy, { key: 'z', code: 'KeyZ', shiftKey: true, ...modInit })
+      fireEvent.keyDown(proxy, { key: 'Escape', code: 'Escape' })
     })
 
     expect(undo).toHaveBeenCalledTimes(1)
     expect(redo).toHaveBeenCalledTimes(1)
+    expect(onCancel).toHaveBeenCalledTimes(1)
     expect(rpcCalls.filter((c) => c.method === 'browser.keypress')).toEqual([])
 
     // Once Draw closes, Cmd/Ctrl+Z forwards to the remote page again.

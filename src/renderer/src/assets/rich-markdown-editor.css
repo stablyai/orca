@@ -1063,123 +1063,12 @@
   background: transparent;
 }
 
-/* React NodeView has no code wrapper; Lowlight decorates pre directly, requiring pre > .hljs-* selectors. */
-.rich-markdown-code-block-wrapper .hljs-keyword {
-  color: #cf222e;
-}
-.rich-markdown-code-block-wrapper .hljs-string {
-  color: #0a3069;
-}
-.rich-markdown-code-block-wrapper .hljs-number {
-  color: #0550ae;
-}
-.rich-markdown-code-block-wrapper .hljs-comment {
-  color: #6e7781;
-  font-style: italic;
-}
-.rich-markdown-code-block-wrapper .hljs-function {
-  color: #8250df;
-}
-.rich-markdown-code-block-wrapper .hljs-title {
-  color: #8250df;
-}
-.rich-markdown-code-block-wrapper .hljs-built_in {
-  color: #0550ae;
-}
-.rich-markdown-code-block-wrapper .hljs-type {
-  color: #0550ae;
-}
-.rich-markdown-code-block-wrapper .hljs-attr {
-  color: #0550ae;
-}
-.rich-markdown-code-block-wrapper .hljs-selector-class {
-  color: #0550ae;
-}
-.rich-markdown-code-block-wrapper .hljs-variable {
-  color: #953800;
-}
-.rich-markdown-code-block-wrapper .hljs-meta {
-  color: #6e7781;
-}
-.rich-markdown-code-block-wrapper .hljs-tag {
-  color: #116329;
-}
-.rich-markdown-code-block-wrapper .hljs-name {
-  color: #116329;
-}
-.rich-markdown-code-block-wrapper .hljs-params {
-  color: #953800;
-}
-.rich-markdown-code-block-wrapper .hljs-literal {
-  color: #0550ae;
-}
-.rich-markdown-code-block-wrapper .hljs-regexp {
-  color: #0a3069;
-}
-.rich-markdown-code-block-wrapper .hljs-operator {
-  color: #cf222e;
-}
-.rich-markdown-code-block-wrapper .hljs-property {
-  color: #0550ae;
+.rich-markdown-code-block-wrapper .orca-hl {
+  color: var(--orca-hl-light);
 }
 
-.dark .rich-markdown-code-block-wrapper .hljs-keyword {
-  color: #ff7b72;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-string {
-  color: #a5d6ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-number {
-  color: #79c0ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-comment {
-  color: #8b949e;
-  font-style: italic;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-function {
-  color: #d2a8ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-title {
-  color: #d2a8ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-built_in {
-  color: #79c0ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-type {
-  color: #79c0ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-attr {
-  color: #79c0ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-selector-class {
-  color: #79c0ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-variable {
-  color: #ffa657;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-meta {
-  color: #8b949e;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-tag {
-  color: #7ee787;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-name {
-  color: #7ee787;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-params {
-  color: #ffa657;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-literal {
-  color: #79c0ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-regexp {
-  color: #a5d6ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-operator {
-  color: #ff7b72;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-property {
-  color: #79c0ff;
+.dark .rich-markdown-code-block-wrapper .orca-hl {
+  color: var(--orca-hl-dark);
 }
 
 .rich-markdown-editor hr {
@@ -1436,17 +1325,6 @@
   border-radius: 5px;
   background: color-mix(in srgb, var(--foreground) 6%, transparent);
   color: var(--muted-foreground);
-}
-
-.rich-markdown-emoji-menu .EmojiPickerReact {
-  --epr-bg-color: var(--popover);
-  --epr-category-label-bg-color: var(--popover);
-  --epr-text-color: var(--popover-foreground);
-  --epr-search-input-bg-color: transparent;
-  --epr-search-input-border-color: var(--border);
-  --epr-hover-bg-color: var(--accent);
-  border: none;
-  font-family: Geist, sans-serif;
 }
 
 .rich-markdown-doc-link-menu[data-slot='popover-content'] {
