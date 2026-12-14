@@ -158,7 +158,7 @@ describe('follow-up dispatch preamble (#45461)', () => {
       const fence = options.fence ?? record.lease.runtimeFence
       const sessionId = options.sessionId ?? SESSION
       const choice = { db, host, dispatchId: context.id, sessionId, operationId, fence, params }
-      const text = await chooseSessionDispatchPreamble(choice)
+      const { text } = await chooseSessionDispatchPreamble(choice)
       sequence += 1
       submissions.push({
         clientMessageId: operationId,
@@ -180,9 +180,15 @@ describe('follow-up dispatch preamble (#45461)', () => {
     /** The same Dispatch's send delivered again, as the same operation unless one is given. */
     async function again(
       sent: Awaited<ReturnType<typeof dispatch>>,
-      operationId = sent.choice.operationId
+      operationId = sent.choice.operationId,
+      paramsOverride?: Partial<PreambleParams>
     ) {
-      return form(await chooseSessionDispatchPreamble({ ...sent.choice, operationId }))
+      const { text } = await chooseSessionDispatchPreamble({
+        ...sent.choice,
+        operationId,
+        params: paramsOverride ? { ...sent.choice.params, ...paramsOverride } : sent.choice.params
+      })
+      return { text, form: form(text) }
     }
     function status(body: Omit<AgentJournalPlainStatusItem, 'kind'>) {
       sequence += 1
@@ -453,18 +459,22 @@ describe('follow-up dispatch preamble (#45461)', () => {
     expect((await moved.dispatch('second task')).form).toBe('full')
   })
 
-  it('sends the same form again when the same send of a Dispatch is delivered twice, so the host replays it', async () => {
+  it('replays the exact rendered text when the same send of a Dispatch is delivered twice', async () => {
     const chat = setup()
     const first = await chat.dispatch('first task')
     const second = await chat.dispatch('second task')
     expect(second.form).toBe('short')
-    // The agent took it and is working: a fresh choice would now be full, a different payload under
-    // the same operation ID, which the host refuses.
+    // The agent took it and is working, and unreadMail flipped to true: a fresh choice would be
+    // full or add the mail notice, changing the payload under the same operation ID.
     chat.setBusy({ working: true, prompt: false })
-    expect(await chat.again(second)).toBe('short')
-    expect(await chat.again(first)).toBe('full')
+    const replayedShort = await chat.again(second, second.choice.operationId, { unreadMail: true })
+    expect(replayedShort.form).toBe('short')
+    expect(replayedShort.text).toBe(second.text)
+    const replayedFull = await chat.again(first, first.choice.operationId, { unreadMail: true })
+    expect(replayedFull.form).toBe('full')
+    expect(replayedFull.text).toBe(first.text)
     // Another send of the same Dispatch is a new operation, chosen afresh.
-    expect(await chat.again(second, 'op-another-send')).toBe('full')
+    expect((await chat.again(second, 'op-another-send')).form).toBe('full')
   })
 
   it('sends the full preamble when the agent stopped, since its next start may open a new conversation', async () => {
@@ -527,7 +537,7 @@ describe('follow-up dispatch preamble (#45461)', () => {
     expect(failed.form).toBe('full')
     chat.failRecord(false)
     // Its send delivered again still carries the full form, though a fresh choice would be short.
-    expect(await chat.again(failed)).toBe('full')
+    expect((await chat.again(failed)).form).toBe('full')
     // Orca could not tell what that send left in the chat, so the next one is full too.
     expect((await chat.dispatch('third task')).form).toBe('full')
     expect((await chat.dispatch('fourth task')).form).toBe('short')

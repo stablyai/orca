@@ -3,6 +3,7 @@
  *  anything it cannot read, sends the full preamble again. */
 
 import { createHash } from 'node:crypto'
+import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { JournalSqlReads } from '../../../../native-chat/agent-session-journal/journal-sql-reads-types'
 import { sameJournalCursor } from '../../../../native-chat/agent-session-journal/replay/journal-cursor'
@@ -34,6 +35,29 @@ export type HeldPreambleHost = {
   deps: { store: Pick<StructuredAgentSessionHost['deps']['store'], 'getRecord'> }
 }
 
+export type ChosenSessionDispatchPreambleFallback = {
+  /** Committed journal cursor where the short form was proven idle and retained. */
+  cursor: AgentJournalCursor
+  fullText: string
+  /** Records that admission fell back to `fullText`, so replays and later follow-ups see it. */
+  replaceReceipt: () => void
+}
+
+export type ChosenSessionDispatchPreamble = {
+  text: string
+  /** Present only when `text` is the short form: if the atomic admission write would queue or sees
+   *  the journal moved past `cursor`, retry once with `fullText` after calling `replaceReceipt()`. */
+  fallback?: ChosenSessionDispatchPreambleFallback
+}
+
+export type SessionDispatchPreamble = string | ChosenSessionDispatchPreamble
+
+export function normalizeSessionDispatchPreamble(
+  chosen: SessionDispatchPreamble
+): ChosenSessionDispatchPreamble {
+  return typeof chosen === 'string' ? { text: chosen } : chosen
+}
+
 /** A full preamble a chat holds: the send that carried it, the agent context then, and its rules. */
 type HeldPreamble = {
   /** `agentSessionInstructionsContext` of the session's record when it was sent. */
@@ -46,10 +70,11 @@ type HeldPreamble = {
 /** What one Dispatch's send into a chat carried. */
 type DispatchSendReceipt = {
   sessionId: string
-  /** The send, and whether it carried the short form: a repeat of that send must carry the same
-   *  text, or the host refuses it as another operation under the same ID. */
+  /** The exact text rendered for `operationId`, so a repeat of that send replays byte-for-byte
+   *  even if volatile flags like `unreadMail` change meanwhile. */
   operationId: string
-  short: boolean
+  text: string
+  fallback?: ChosenSessionDispatchPreambleFallback
   /** The full preamble the chat holds once the agent takes this send; absent when Orca could not tell. */
   holds?: HeldPreamble
 }
@@ -127,7 +152,7 @@ async function heldDispatchPreamble(args: {
   sessionId: string
   fence: number
   rules: string
-}): Promise<HeldPreamble | null> {
+}): Promise<{ held: HeldPreamble; cursor: AgentJournalCursor } | null> {
   const { db, host, sessionId, fence } = args
   const prior = db.getDispatchContextById(args.dispatchId)?.follow_up_of_dispatch_id
   const before = prior ? receipts(db).get(prior) : undefined
@@ -157,7 +182,7 @@ async function heldDispatchPreamble(args: {
   }
   // Checked again after the reads, with no I/O between here and the send: a restart, stop, rewind
   // or provider switch while they ran sends the full form.
-  return sameRuntime(host, sessionId, fence, held) ? held : null
+  return sameRuntime(host, sessionId, fence, held) ? { held, cursor: check.cursor } : null
 }
 
 /** The preamble for a Dispatch going into this session as `operationId` under runtime `fence`,
@@ -172,35 +197,67 @@ export async function chooseSessionDispatchPreamble(args: {
   operationId: string
   fence: number
   params: PreambleParams
-}): Promise<string> {
+}): Promise<ChosenSessionDispatchPreamble> {
   const { db, host, dispatchId, sessionId, operationId, fence, params } = args
   if (!host) {
-    return buildDispatchPreamble(params)
+    return { text: buildDispatchPreamble(params) }
   }
   const kept = receipts(db).get(dispatchId)
-  // A repeat of this Dispatch's send carries the same form, so the host replays it. This trusts that
-  // the first attempt reached the host's ledger; no current path delivers one Dispatch twice.
+  // A repeat of this Dispatch's send carries the exact rendered text, so the host replays it.
   if (kept?.sessionId === sessionId && kept.operationId === operationId) {
-    return kept.short ? buildHeldDispatchPreamble(params) : buildDispatchPreamble(params)
+    return kept.fallback ? { text: kept.text, fallback: kept.fallback } : { text: kept.text }
   }
   try {
     const record = host.deps.store.getRecord(sessionId)
     // Other agents never get the short form, so nothing is fingerprinted or kept for them.
     if (!record || !AGENTS_WITH_RECORDED_COMPACTION.has(record.provider)) {
-      return buildDispatchPreamble(params)
+      return { text: buildDispatchPreamble(params) }
     }
     const rules = preambleRulesKey(params)
-    const held = await heldDispatchPreamble({ db, host, dispatchId, sessionId, fence, rules })
+    const matched = await heldDispatchPreamble({ db, host, dispatchId, sessionId, fence, rules })
+    if (matched) {
+      const text = buildHeldDispatchPreamble(params)
+      const fullText = buildDispatchPreamble(params)
+      const fallback: ChosenSessionDispatchPreambleFallback = {
+        cursor: matched.cursor,
+        fullText,
+        replaceReceipt: () => {
+          const current = host.deps.store.getRecord(sessionId)
+          const holds =
+            current &&
+            AGENTS_WITH_RECORDED_COMPACTION.has(current.provider) &&
+            current.lease.runtimeFence === fence
+              ? { context: agentSessionInstructionsContext(current), operationId, rules }
+              : undefined
+          keepReceipt(db, dispatchId, {
+            sessionId,
+            operationId,
+            text: fullText,
+            ...(holds ? { holds } : {})
+          })
+        }
+      }
+      keepReceipt(db, dispatchId, {
+        sessionId,
+        operationId,
+        text,
+        fallback,
+        holds: matched.held
+      })
+      return { text, fallback }
+    }
+    const text = buildDispatchPreamble(params)
     keepReceipt(db, dispatchId, {
       sessionId,
       operationId,
-      short: held !== null,
-      holds: held ?? { context: agentSessionInstructionsContext(record), operationId, rules }
+      text,
+      holds: { context: agentSessionInstructionsContext(record), operationId, rules }
     })
-    return held ? buildHeldDispatchPreamble(params) : buildDispatchPreamble(params)
+    return { text }
   } catch (error) {
     console.warn('[orchestration] sending the full worker preamble:', error)
-    keepReceipt(db, dispatchId, { sessionId, operationId, short: false })
+    const text = buildDispatchPreamble(params)
+    keepReceipt(db, dispatchId, { sessionId, operationId, text })
+    return { text }
   }
-  return buildDispatchPreamble(params)
 }

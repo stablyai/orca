@@ -28,6 +28,7 @@ function setupDb() {
     messageId: string,
     options: {
       fence?: number
+      handoverFence?: number | null
       state?: AgentJournalSubmission['dispatchState']
       submittedSequence?: number | null
     } = {}
@@ -67,8 +68,9 @@ function setupDb() {
           session_id,epoch,message_id,attempt_sequence,attempt_index,current,item_id,ordinal,
           submitted_at,accepted_sequence,fingerprint,dispatch_state,dispatch_fence,signed_out,
           recovered,submitted_sequence,request_failure,steer_turn_item_id,stopped_history,
-          covers_stopped_history,outline_json,codex_thread_id,codex_turn_id,queued,payload_json
-        ) VALUES(?,?,?,?,?,1,?,?, ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, ?)`
+          covers_stopped_history,outline_json,codex_thread_id,codex_turn_id,queued,
+          handover_fence,payload_json
+        ) VALUES(?,?,?,?,?,1,?,?, ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, ?)`
       ).run(
         TARGET.sessionId,
         TARGET.epoch,
@@ -78,6 +80,7 @@ function setupDb() {
         itemId,
         sendOrdinal,
         ...cols,
+        options.handoverFence ?? null,
         JSON.stringify(submission)
       )
       db.prepare('UPDATE journal_chat_state SET last_sequence=? WHERE session_id=?').run(
@@ -165,6 +168,18 @@ describe('readJournalDomainSendContextRetained', () => {
         contextClear: { operationId: 'clear-op', afterFence: 7, clearedAt: 10 }
       })
       expect(harness.check('op-full-2', 7).result.retained).toBe(false)
+    } finally {
+      harness.db.close()
+    }
+  })
+
+  it('prefers handover_fence over dispatch_fence for late-settled sends', () => {
+    const harness = setupDb()
+    try {
+      // Handed over at fence 7, late-settled at fence 8: does not vouch for fence 8's runtime.
+      harness.insertSend('op-late', { fence: 8, handoverFence: 7 })
+      expect(harness.check('op-late', 8).result.retained).toBe(false)
+      expect(harness.check('op-late', 7).result.retained).toBe(true)
     } finally {
       harness.db.close()
     }

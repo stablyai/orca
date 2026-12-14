@@ -89,7 +89,7 @@ it('reads the chat journal for the send its agent took and any compaction after 
       sessionId: SESSION,
       dispatchId: context.id,
       preamble: async (operationId, fence) => {
-        const text = await chooseSessionDispatchPreamble({
+        const chosen = await chooseSessionDispatchPreamble({
           db: orchestration,
           host: chat.host,
           dispatchId: context.id,
@@ -104,8 +104,8 @@ it('reads the chat journal for the send its agent took and any compaction after 
             workerHandle: WORKER
           }
         })
-        sent = { operationId, text }
-        return text
+        sent = { operationId, text: chosen.text }
+        return chosen
       },
       from: { kind: 'agent', senders: [], orchestration: null },
       budgetMs: 250
@@ -431,4 +431,193 @@ it('refuses to deliver a chat follow-up when its worker begins stopping while ch
 
   expect(orchestration.getWorkerDispatch(loaded.id)?.state).toBe('stopping')
   expect(await chat.submission(chatTaskOperationId(loaded))).toBeUndefined()
+})
+
+it('refuses to deliver a structured worker preamble abandoned while choosing its preamble', async () => {
+  const SESSION_ID = testOrcaSessionId('9c4d5e6f-7081-49ab-9cde-f01234567890')
+  const chat = await createQueuedMessageTestRig({ sessionId: SESSION_ID })
+  rig = chat
+  setStructuredAgentSessionHost(chat.host)
+  const orchestration = new OrchestrationDb(':memory:')
+  db = orchestration
+  const run = orchestration.createRun({
+    objective: 'abandon structured worker during preamble read',
+    coordinatorHandle: 'term_coordinator',
+    coordinatorPaneKey: null
+  })
+  const { dispatch } = orchestration.createStartingWorkerDispatch({
+    creator: { kind: 'terminal', handle: 'term_coordinator' },
+    maxDepth: Number.MAX_SAFE_INTEGER,
+    taskSpec: 'abandoned structured start',
+    taskRunId: run.id,
+    startOptions: { agent: 'codex' }
+  })
+  const sendSpy = vi.spyOn(chat.host, 'send')
+  let abandonedOpId: string | null = null
+
+  await expect(
+    sendStructuredWorkerPreamble({
+      host: chat.host,
+      sessionId: SESSION_ID,
+      dispatchId: dispatch.id,
+      preamble: async (operationId, fence) => {
+        abandonedOpId = operationId
+        const chosen = await chooseSessionDispatchPreamble({
+          db: orchestration,
+          host: chat.host,
+          dispatchId: dispatch.id,
+          sessionId: SESSION_ID,
+          operationId,
+          fence,
+          params: {
+            taskId: dispatch.task_id,
+            dispatchId: dispatch.id,
+            taskSpec: 'abandoned structured start',
+            coordinatorHandle: 'orca_session_id:99999999-2222-4333-8444-555555555555',
+            workerHandle: 'term_worker'
+          }
+        })
+        // Abandon commits while awaiting preamble selection; live process and fence remain intact.
+        orchestration.abandonWorkerDispatch(dispatch.id, 'epoch-1', 'term_coordinator')
+        return chosen
+      },
+      from: { kind: 'agent', senders: [], orchestration: null },
+      admitting: () => {
+        if (orchestration.getWorkerDispatch(dispatch.id)?.state !== 'starting') {
+          throw new Error('request_aborted')
+        }
+      },
+      budgetMs: 250
+    })
+  ).rejects.toThrow('request_aborted')
+
+  expect(sendSpy).toHaveBeenCalledTimes(1)
+  expect(await chat.submission(abandonedOpId!)).toBeUndefined()
+})
+
+it('queues the full preamble if another turn starts between short selection and chat task admission', async () => {
+  const SESSION_ID = testOrcaSessionId('ad5e6f70-8192-4abc-9def-012345678901')
+  const chat = await createQueuedMessageTestRig({ sessionId: SESSION_ID })
+  rig = chat
+  setStructuredAgentSessionHost(chat.host)
+  await chat.store.setSessionTabVisibility(SESSION_ID, true)
+  const orchestration = new OrchestrationDb(':memory:')
+  db = orchestration
+  const run = orchestration.createRun({
+    objective: 'queue fallback on concurrent turn',
+    coordinatorHandle: 'term_coordinator',
+    coordinatorPaneKey: null
+  })
+  const assignee = formatOrcaSessionAddress(SESSION_ID)
+  const finish = async (operationId: string) => {
+    await chat.settleAccepted(operationId, operationId)
+    const turnId = `turn-${operationId}`
+    chat.providerEvents().appendItem(
+      {
+        provider: 'codex',
+        threadId:
+          activeProviderContext(chat.store.getRecord(SESSION_ID)!).head?.handle.nativeId ?? THREAD,
+        turnId,
+        ordinal: 1
+      },
+      {
+        kind: 'turn',
+        turnId,
+        state: 'completed',
+        outcome: 'success',
+        startedAt: HOST_TEST_NOW,
+        completedAt: HOST_TEST_NOW + 1,
+        userItemId: agentJournalSubmissionKey(operationId)
+      },
+      { turnScope: { kind: 'thread' } }
+    )
+    chat.providerEvents().publish()
+    await chat.providerEvents().written?.()
+  }
+
+  // First task lands in full and finishes cleanly so the follow-up qualifies for the short preamble.
+  const task1 = orchestration.createTask({ runId: run.id, spec: 'first task' })
+  const d1 = orchestration.createDispatchContext({
+    taskId: task1.id,
+    assigneeHandle: assignee,
+    creator: { kind: 'terminal', handle: 'term_coordinator' },
+    maxDepth: Number.MAX_SAFE_INTEGER
+  })
+  const op1 = chatTaskOperationId(d1)
+  const send1 = sendChatTask({
+    db: orchestration,
+    dispatch: d1,
+    from: { kind: 'agent', senders: [], orchestration: null },
+    preamble: (sessionId, operationId, fence) =>
+      chooseSessionDispatchPreamble({
+        db: orchestration,
+        host: chat.host,
+        dispatchId: d1.id,
+        sessionId,
+        operationId,
+        fence,
+        params: {
+          taskId: task1.id,
+          dispatchId: d1.id,
+          taskSpec: 'first task',
+          coordinatorHandle: 'orca_session_id:99999999-2222-4333-8444-555555555555',
+          workerHandle: assignee
+        }
+      })
+  })
+  await eventually(async () => expect((await chat.submission(op1))?.handedOverAt).toBeDefined())
+  await finish(op1)
+  await send1
+  orchestration.db
+    .prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?")
+    .run(d1.id)
+
+  // Follow-up selects the short preamble while idle, then another send makes the chat busy before admission.
+  const task2 = orchestration.createTask({ runId: run.id, spec: 'second task' })
+  const d2 = orchestration.createDispatchContext({
+    taskId: task2.id,
+    assigneeHandle: assignee,
+    creator: { kind: 'terminal', handle: 'term_coordinator' },
+    maxDepth: Number.MAX_SAFE_INTEGER
+  })
+  orchestration.db
+    .prepare('UPDATE dispatch_contexts SET follow_up_of_dispatch_id = ? WHERE id = ?')
+    .run(d1.id, d2.id)
+
+  const delivery = await sendChatTask({
+    db: orchestration,
+    dispatch: d2,
+    from: { kind: 'agent', senders: [], orchestration: null },
+    preamble: async (sessionId, operationId, fence) => {
+      const chosen = await chooseSessionDispatchPreamble({
+        db: orchestration,
+        host: chat.host,
+        dispatchId: d2.id,
+        sessionId,
+        operationId,
+        fence,
+        params: {
+          taskId: task2.id,
+          dispatchId: d2.id,
+          taskSpec: 'second task',
+          coordinatorHandle: 'orca_session_id:99999999-2222-4333-8444-555555555555',
+          workerHandle: assignee
+        }
+      })
+      expect(chosen.text.split('\n')[0]).toBe(SHORT)
+      expect(chosen.fallback).toBeDefined()
+      // Intervening send becomes pending on the same runtime fence before d2 is admitted.
+      await chat.workingSend()
+      return chosen
+    }
+  })
+
+  expect(delivery).toBe('queued')
+  const history = await chat.host.history({ sessionId: SESSION_ID, direction: 'tail' })
+  expect(history.ok).toBe(true)
+  const card = history.ok
+    ? history.page.queuedMessages?.find((m) => m.messageId === chatTaskOperationId(d2))
+    : undefined
+  const firstBlock = card?.body.blocks[0]
+  expect(firstBlock?.type === 'text' ? firstBlock.text.split('\n')[0] : '').toBe(FULL)
 })

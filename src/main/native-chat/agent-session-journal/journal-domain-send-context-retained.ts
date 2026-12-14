@@ -1,4 +1,5 @@
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import { SEND_EFFECTIVE_FENCE_SQL } from './database/journal-submission-window-indexes'
 import { journalDomainContextHead } from './journal-sql-continuation-context'
 import type { JournalSqlScope } from './journal-sql-scope'
 
@@ -23,7 +24,7 @@ export function readJournalDomainSendContextRetained(
 ): JournalSendContextRetained {
   const cursor = journalDomainContextHead(scope.db, scope)
   const send = scope.db
-    .prepare(`SELECT item_id, dispatch_state, submitted_sequence, dispatch_fence
+    .prepare(`SELECT item_id, dispatch_state, submitted_sequence, ${SEND_EFFECTIVE_FENCE_SQL} AS effective_fence
       FROM journal_submission_attempts INDEXED BY journal_submission_head
       WHERE session_id=? AND epoch=? AND message_id=? AND current=1`)
     .get(...scope.prefix, operationId)
@@ -35,7 +36,7 @@ export function readJournalDomainSendContextRetained(
     send.dispatch_state !== 'accepted' ||
     send.submitted_sequence === null ||
     send.submitted_sequence === undefined ||
-    Number(send.dispatch_fence) !== fence
+    Number(send.effective_fence) !== fence
   ) {
     return { cursor, retained: false }
   }
