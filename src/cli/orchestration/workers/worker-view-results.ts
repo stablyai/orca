@@ -33,8 +33,8 @@ export type WorkerShowResult = {
     progressUpdatedAt?: string | null
   } | null
   worker: {
+    startOptions?: unknown
     dispatchId?: string
-    startOptions?: { launch?: { effective?: { serviceTier?: string } | null } }
     state: string
     stage: string
     agentTerminalHandle: string | null

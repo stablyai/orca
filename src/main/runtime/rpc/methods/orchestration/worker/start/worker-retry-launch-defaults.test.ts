@@ -1,3 +1,4 @@
+import { updateWorkerObservation } from '../../../../../orchestration/db/worker-dispatch/worker-dispatch-outcome'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '../../../../../orchestration/db/contract-constants'
 import '../../../../../orchestration/db/messages/mailbox-routing-page'
@@ -164,6 +165,15 @@ describe('worker-start --retry-of launch preference rehydration', () => {
     }
     const first = await startFailedAttempt({ ...expected })
 
+    const runtimeProof = {
+      source: 'admitted',
+      model: 'fallback',
+      effort: 'medium',
+      serviceTier: 'default'
+    }
+    updateWorkerObservation(db, first.dispatchId, (json) =>
+      JSON.stringify({ ...JSON.parse(json), runtime: runtimeProof })
+    )
     const retried = await callStart({
       task: first.taskId,
       from: 'term_coord',
@@ -172,10 +182,7 @@ describe('worker-start --retry-of launch preference rehydration', () => {
 
     expect(retried).toMatchObject({
       state: 'ready',
-      launch: {
-        requested: expected,
-        effective: expected
-      }
+      launch: { requested: expected, effective: expected }
     })
     if (!isStartReceipt(retried)) {
       throw new Error('expected retry receipt')
@@ -208,10 +215,7 @@ describe('worker-start --retry-of launch preference rehydration', () => {
     })
     expect(sameAgentExplicit).toMatchObject({
       state: 'ready',
-      launch: {
-        requested: expected,
-        effective: expected
-      }
+      launch: { requested: expected, effective: expected }
     })
   })
 

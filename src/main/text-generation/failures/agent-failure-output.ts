@@ -1,4 +1,8 @@
 import { stripAnsiControlSequences } from '../../../shared/source-control/ai/generation/commit-message-agent-output'
+import {
+  sliceAtCodeUnitLimit,
+  sliceTailAtCodeUnitLimit
+} from '../../../shared/text/surrogate-safe-text-slice'
 
 /** Bounded failure output is display-on-demand only; never persist or sync it. */
 export type AgentGenerationFailureOutput = {
@@ -33,10 +37,10 @@ function boundStream(value: string): string {
   if (value.length <= STREAM_HEAD_LIMIT + STREAM_TAIL_LIMIT) {
     return value
   }
-  const omitted = value.length - STREAM_HEAD_LIMIT - STREAM_TAIL_LIMIT
-  const bounded = `${value.slice(0, STREAM_HEAD_LIMIT)}\n… (${omitted} characters omitted) …\n${value.slice(
-    value.length - STREAM_TAIL_LIMIT
-  )}`
+  const head = sliceAtCodeUnitLimit(value, STREAM_HEAD_LIMIT)
+  const tail = sliceTailAtCodeUnitLimit(value, STREAM_TAIL_LIMIT)
+  const omitted = value.length - head.length - tail.length
+  const bounded = `${head}\n… (${omitted} characters omitted) …\n${tail}`
   // Materialize a flat string so V8 cannot retain the multi-MB parent through a slice.
   return bounded.replace(/$/u, '')
 }

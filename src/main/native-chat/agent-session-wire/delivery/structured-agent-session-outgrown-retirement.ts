@@ -67,7 +67,8 @@ function childAccountReads(deps: AccountReadsDeps, sessionId: string) {
       const record = deps.store.getRecord(sessionId)
       return record ? ((await deps.launchAccountHome?.(record, 'identity')) ?? null) : null
     },
-    launchAccountKey: () => deps.adapter.launchAccountKey?.(sessionId) ?? null
+    launchAccountKey: () => deps.adapter.launchAccountKey?.(sessionId) ?? null,
+    launchAuthRetired: () => deps.adapter.launchAuthRetired?.(sessionId) === true
   }
 }
 
@@ -76,11 +77,15 @@ export function structuredAgentSessionChildOnOtherAccount(
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>,
   sessionId: string
 ): Promise<boolean> {
-  const { launchAccountHome, launchAccountKey } = childAccountReads(deps, sessionId)
+  const { launchAccountHome, launchAccountKey, launchAuthRetired } = childAccountReads(
+    deps,
+    sessionId
+  )
   return launchedUnderOtherAccount(
     sessions.get(sessionId)?.child ?? null,
     launchAccountHome,
-    launchAccountKey
+    launchAccountKey,
+    launchAuthRetired
   )
 }
 

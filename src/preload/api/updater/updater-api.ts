@@ -1,5 +1,7 @@
 import type {
+  InstallReadiness,
   LinuxPackageInstallInstructions,
+  QuitAndInstallAdmission,
   ReleaseBuildListResult,
   UpdateCheckOptions,
   UpdateStatus
@@ -11,7 +13,9 @@ export type UpdaterApi = {
   getStatus: () => Promise<UpdateStatus>
   check: (options?: UpdateCheckOptions) => Promise<void>
   download: () => Promise<void>
-  quitAndInstall: () => Promise<void>
+  quitAndInstall: () => Promise<QuitAndInstallAdmission>
+  /** Desktop-only. Read-only preview of a manual restart for `expectedVersion`. */
+  getInstallReadiness: (expectedVersion?: string) => Promise<InstallReadiness>
   dismissNudge: () => Promise<void>
   dismissAvailableUpdate: () => Promise<void>
   snoozeRequiredUpdate: () => Promise<void>

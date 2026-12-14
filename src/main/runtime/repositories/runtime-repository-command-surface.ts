@@ -7,6 +7,7 @@ import type {
   RuntimeRepositoryIssueCommandSurface
 } from './lazy-runtime-repository-review-commands'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { Repo } from '../../../shared/repository/repo-types'
 import { getProjectGroupSubtreeIds } from '../../../shared/project/groups/project-groups'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { RuntimeNestedRepoImport } from './runtime-nested-repo-import'
@@ -52,7 +53,7 @@ export type RuntimeRepositoryCommandSurface = {
   listSparsePresets: RuntimeRepositorySparsePresets['list']
   saveSparsePreset: RuntimeRepositorySparsePresets['save']
   removeSparsePreset: RuntimeRepositorySparsePresets['remove']
-  addRepo: RuntimeRepositoryRegistrationController['add']
+  addRepo: (...args: Parameters<RuntimeRepositoryRegistrationController['add']>) => Promise<Repo>
   createRepo: RuntimeRepositoryRegistrationController['create']
   getDefaultCreateProjectParent: RuntimeRepositoryRegistrationController['defaultCreateParent']
   cloneRepo: RuntimeRepositoryCloneController['clone']
@@ -173,8 +174,12 @@ export function installRuntimeRepositoryCommandSurface(
     saveSparsePreset: sparse.save.bind(sparse),
     removeSparsePreset: sparse.remove.bind(sparse),
     addRepo: async (...args: Parameters<typeof registrations.add>) => {
-      const repo = await registrations.add(...args)
+      const { repo, created } = await registrations.add(...args)
       void target.repositoryForkBackfill.enqueue([repo])
+      // Plain Add project commits here; setup flows that can still roll back start this after linking.
+      if (created) {
+        void host.restoreOrphanedChats(repo)
+      }
       return repo
     },
     createRepo: async (...args: Parameters<typeof registrations.create>) => {

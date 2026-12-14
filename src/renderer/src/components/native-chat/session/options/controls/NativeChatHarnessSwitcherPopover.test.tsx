@@ -29,8 +29,18 @@ vi.mock(
 
 const observedRows = vi.hoisted((): { rows: NewTabAgentMenuRow[] } => ({ rows: [] }))
 const inventoryAgentsSeen = vi.hoisted((): { agents: string[] } => ({ agents: [] }))
+const { retryAgentPickerCatalog, forgetHostModelCatalogSnapshots } = vi.hoisted(() => ({
+  retryAgentPickerCatalog: vi.fn(),
+  forgetHostModelCatalogSnapshots: vi.fn()
+}))
 vi.mock('@/lib/agent-session/launch/inventory/useAgentDetectionTarget', () => ({
   useAgentDetectionTargetForWorktree: () => undefined
+}))
+vi.mock('../../../../agent/agent-launch-picker-acquisition', () => ({
+  retryAgentPickerCatalog
+}))
+vi.mock('@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots', () => ({
+  forgetHostModelCatalogSnapshots
 }))
 vi.mock('../../../../agent/launch-menu/use-new-tab-agent-menu-rows', () => ({
   useAgentMenuObservation: () => ({
@@ -66,8 +76,14 @@ afterEach(() => {
   release.on = true
   observedRows.rows = []
   inventoryAgentsSeen.agents = []
+  retryAgentPickerCatalog.mockReset()
+  forgetHostModelCatalogSnapshots.mockReset()
   resetClientAppVersionForTests()
-  useAppStore.setState({ runtimeEnvironments: [], runtimeStatusByEnvironmentId: new Map() })
+  useAppStore.setState({
+    runtimeEnvironments: [],
+    runtimeStatusByEnvironmentId: new Map(),
+    agentCliUpdates: new Map()
+  })
   vi.restoreAllMocks()
 })
 
@@ -145,8 +161,11 @@ function Harness({
   snapshot = LIVE,
   initialPick = null,
   unavailable,
+  target,
   defaultOpen = true,
-  refuseSwitch = false
+  refuseSwitch = false,
+  demandModelCatalog,
+  checkCliUpdate
 }: {
   onSwitch?: (agent: string, options?: Readonly<Record<string, string>>) => void
   onSwitchWithLabel?: (
@@ -159,14 +178,19 @@ function Harness({
   snapshot?: SessionOptionDescriptor[]
   initialPick?: NativeChatHarnessSwitchControl['pendingSwitch']
   unavailable?: NativeChatHarnessSwitchUnavailable
+  target?: NativeChatHarnessSwitchControl['target']
   defaultOpen?: boolean
   refuseSwitch?: boolean
+  demandModelCatalog?: () => void
+  checkCliUpdate?: () => void
 }) {
   const [pick, setPick] = useState(initialPick)
   const [targetModelLabel, setTargetModelLabel] = useState<string | undefined>(undefined)
   const surface: SessionOptionsSurface = {
     getSnapshot: () => snapshot,
     subscribe: () => () => {},
+    ...(demandModelCatalog ? { demandModelCatalog } : {}),
+    ...(checkCliUpdate ? { checkCliUpdate } : {}),
     setOption: async (id, value) => (onSet(id, value), { ok: true, snapshot }),
     invokeAction: async () => ({ ok: true, snapshot })
   }
@@ -183,6 +207,7 @@ function Harness({
       ? { agent: pick.agent, ...(pickedOptions && { options: pickedOptions }) }
       : undefined,
     switching: false,
+    ...(target ? { target } : {}),
     ...(entries ? { entries } : {}),
     ...(unavailable ? { unavailable } : {}),
     switchTo: async (agent, options, modelLabel) => {
@@ -735,4 +760,99 @@ it('marks the empty-catalog default row current only when no explicit model is s
   expect(document.querySelectorAll('[data-agent-launch-setup] [data-current="true"]')).toHaveLength(
     1
   )
+})
+
+it('resolves CLI updates per displayed pane, uses selectedAgent initially, suppresses empty search on match, and reloads non-active catalog on update', async () => {
+  const localTarget = { kind: 'local' as const }
+  const origRun = useAppStore.getState().runAgentCliUpdate
+  const origCheck = useAppStore.getState().checkAgentCliUpdatesOnOpen
+  const runAgentCliUpdate = vi.fn().mockResolvedValue(true)
+  const checkOnOpen = vi.fn().mockResolvedValue(undefined)
+  const demandModelCatalog = vi.fn()
+  const checkActiveCliUpdate = vi.fn()
+  const scoped = (agent: string) => [localTarget, { agents: [agent], refreshModelList: true }]
+  const update = {
+    agent: 'codex' as const,
+    installedVersion: '0.172.0',
+    latestVersion: '0.173.0',
+    command: 'codex update',
+    runnable: true,
+    models: [{ id: 'gpt-6.3-astra', name: 'GPT-6.3-Astra', minVersion: '0.173.0' }]
+  }
+  useAppStore.setState({
+    agentCliUpdates: new Map([['', { updates: [update], runs: {} }]]),
+    runAgentCliUpdate,
+    checkAgentCliUpdatesOnOpen: checkOnOpen
+  })
+  try {
+    render(
+      <Harness
+        target={localTarget}
+        initialPick={{ agent: 'codex', model: 'GPT-6.2-Sol' }}
+        entries={[
+          entry('claude', 'Claude', { ownerKey: 'owner-1' }),
+          entry('codex', 'Codex', { ownerKey: 'owner-1' })
+        ]}
+        demandModelCatalog={demandModelCatalog}
+        checkCliUpdate={checkActiveCliUpdate}
+      />
+    )
+    const prompt = document.querySelector('[data-cli-update-prompt="codex"]')!
+    expect(prompt.textContent).toContain('Requires Codex CLI 0.173.0+')
+    expect(prompt.querySelector('[data-cli-update-model="gpt-6.3-astra"]')?.textContent).toBe(
+      'GPT-6.3-Astra'
+    )
+    // Placed inside the right-hand model CommandList (above the Effort footer, never spanning the rail).
+    expect(document.querySelector('[cmdk-list]')?.contains(prompt)).toBe(true)
+    // Opening on the kept Codex pick asks for Codex alone; the hidden active Claude waits for its pane.
+    expect(demandModelCatalog).toHaveBeenCalledTimes(1)
+    expect(checkActiveCliUpdate).not.toHaveBeenCalled()
+    expect(checkOnOpen.mock.calls).toEqual([scoped('codex')])
+    await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Claude' })))
+    expect(checkOnOpen.mock.calls).toEqual([scoped('codex'), scoped('claude')])
+    expect(document.querySelector('[data-cli-update-prompt]')).toBeNull()
+    await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+    await act(async () => fireEvent.change(search(), { target: { value: 'gpt-6.3' } }))
+    expect(document.querySelector('[data-cli-update-prompt="codex"]')).toBeTruthy()
+    expect(screen.queryByText('No models match your search.')).toBeNull()
+    await act(async () => fireEvent.change(search(), { target: { value: 'no-such-model' } }))
+    expect(document.querySelector('[data-cli-update-prompt="codex"]')).toBeNull()
+    expect(screen.getByText('No models match your search.')).toBeTruthy()
+    await act(async () => fireEvent.change(search(), { target: { value: '' } }))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Update' })))
+    expect(runAgentCliUpdate).toHaveBeenCalledWith(localTarget, 'codex')
+    expect(forgetHostModelCatalogSnapshots).toHaveBeenCalledWith(localTarget, ['codex'])
+    expect(retryAgentPickerCatalog).toHaveBeenCalledWith('owner-1', 'codex', true)
+    // Unready/absent retained pick falls back to active Claude pane without showing Codex's prompt.
+    cleanup()
+    checkOnOpen.mockClear()
+    render(
+      <Harness
+        target={localTarget}
+        initialPick={{ agent: 'codex', model: 'GPT-6.2-Sol' }}
+        entries={[entry('claude', 'Claude', { ownerKey: 'owner-1' })]}
+      />
+    )
+    expect(document.querySelector('[data-cli-update-prompt]')).toBeNull()
+    expect(checkOnOpen.mock.calls).toEqual([scoped('claude')])
+    // Browsing to Codex from an active Claude pane requests a scoped check for Codex.
+    cleanup()
+    checkOnOpen.mockClear()
+    render(
+      <Harness
+        target={localTarget}
+        entries={[entry('claude', 'Claude'), entry('codex', 'Codex')]}
+      />
+    )
+    expect(checkOnOpen.mock.calls).toEqual([scoped('claude')])
+    await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+    expect(checkOnOpen.mock.calls).toEqual([scoped('claude'), scoped('codex')])
+    // Without the agent switcher, the picker asks for the chat's own agent itself.
+    cleanup()
+    release.on = false
+    render(<Harness checkCliUpdate={checkActiveCliUpdate} />)
+    expect(checkActiveCliUpdate).toHaveBeenCalledTimes(1)
+  } finally {
+    useAppStore.setState({ runAgentCliUpdate: origRun, checkAgentCliUpdatesOnOpen: origCheck })
+  }
 })

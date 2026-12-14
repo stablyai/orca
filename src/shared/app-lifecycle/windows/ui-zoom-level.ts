@@ -7,12 +7,19 @@ export const UI_ZOOM_MAX = 5
 
 export type UIZoomDirection = 'in' | 'out' | 'reset'
 
+export function clampUIZoomLevel(level: number): number {
+  if (!Number.isFinite(level)) {
+    return 0
+  }
+  return Math.max(UI_ZOOM_MIN, Math.min(UI_ZOOM_MAX, level))
+}
+
 export function stepUIZoomLevel(current: number, direction: UIZoomDirection): number {
   if (direction === 'reset') {
     return 0
   }
   const next = direction === 'in' ? current + UI_ZOOM_STEP : current - UI_ZOOM_STEP
-  return Math.max(UI_ZOOM_MIN, Math.min(UI_ZOOM_MAX, next))
+  return clampUIZoomLevel(next)
 }
 
 /** CSS pixels × zoom factor = window DIP; convert for traffic lights, OS cursor positions and guest viewports. */
