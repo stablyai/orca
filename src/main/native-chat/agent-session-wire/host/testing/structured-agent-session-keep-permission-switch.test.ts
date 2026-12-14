@@ -7,6 +7,7 @@ import {
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD
 } from './structured-agent-session-host-test-data.test-fixture'
+import { claudeCodexAndDeclared } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
 
 const codexHome = { variable: 'CODEX_HOME', path: '/private-fixture/codex' } as const
 
@@ -19,7 +20,8 @@ afterEach(async () => {
 
 async function createRig(
   mode: string,
-  onResolveHome?: (current: QueuedMessageTestRig) => Promise<void>
+  onResolveHome?: (current: QueuedMessageTestRig) => Promise<void>,
+  agents?: ReturnType<typeof claudeCodexAndDeclared>
 ): Promise<QueuedMessageTestRig> {
   let current: QueuedMessageTestRig | undefined
   current = await createQueuedMessageTestRig({
@@ -27,6 +29,7 @@ async function createRig(
     restartable: true,
     hostDeps: {
       isProviderSwitchReleased: () => true,
+      ...(agents ? { agents } : {}),
       resolveSwitchAccountHome: async () => {
         if (current && onResolveHome) {
           await onResolveHome(current)
@@ -97,5 +100,20 @@ describe('switchChatProvider keepPermissionMode', () => {
     })
     expect(outcome).toMatchObject({ ok: true })
     expect(current.store.getRecord(SESSION)).toEqual(before)
+  })
+
+  it('refuses to move an Ask chat onto an agent that cannot ask before it acts', async () => {
+    // Pi asks no approvals, so a switch to it would drop the chat's Ask mode.
+    const current = await createRig('ask', undefined, claudeCodexAndDeclared('pi'))
+    await openChat(current)
+    const outcome = await current.host.switchChatProvider(SESSION, {
+      provider: 'pi',
+      keepPermissionMode: true
+    })
+    expect(outcome).toMatchObject({ ok: false, code: 'refused' })
+    expect(current.store.getRecord(SESSION)).toMatchObject({
+      provider: 'claude',
+      permissionMode: 'ask'
+    })
   })
 })

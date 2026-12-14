@@ -55,11 +55,10 @@ export function useNativeChatComposerCommandPicker(
     mode === undefined ? structuredTransport?.harnessSwitch?.pickedTargetSelection : undefined
   const pickedAgent = pick?.agent
   const pickedMenu = useNativeChatPickedAgentCommands(
-    structuredTransport?.harnessSwitch?.target,
+    structuredTransport?.harnessSwitch,
     structuredTransport?.sessionId,
     pick,
-    /^\s*[/$]/.test(pickerArgs.draft),
-    structuredTransport?.harnessSwitch?.allowProviderSwitch === true
+    /^\s*[/$]/.test(pickerArgs.draft)
   )
   const menuAgent = pickedAgent ?? agent
   const reported = pickedAgent ? pickedMenu.commands : structuredTransport?.sessionCommands

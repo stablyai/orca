@@ -14,15 +14,19 @@ type PickedScope = {
   pickedAgent: Pick<StructuredAgentSessionTargetSelection, 'agent' | 'permissionMode'>
 }
 
+/** The chat's harness switch: where it runs, and whether it is a bot chat that may switch early. */
+type PickedAgentChat = { target?: RuntimeClientTarget; allowProviderSwitch?: boolean }
+
 /** The pending pick has no session subscription. Its menu reads the execution host directly. */
 export function useNativeChatPickedAgentCommands(
-  target: RuntimeClientTarget | undefined,
+  chat: PickedAgentChat | null | undefined,
   sessionId: string | undefined,
   pick: StructuredAgentSessionTargetSelection | undefined,
-  commandDrafted: boolean,
-  /** A bot chat may pick another agent before the release, on a host that takes bots.chat.setAgent. */
-  botChat = false
+  commandDrafted: boolean
 ) {
+  const target = chat?.target
+  // A bot chat may pick another agent before the release, on a host that takes bots.chat.setAgent.
+  const botChat = chat?.allowProviderSwitch === true
   const [open, setOpen] = useState(false)
   const agent = pick?.agent
   const permissionMode = pick?.permissionMode

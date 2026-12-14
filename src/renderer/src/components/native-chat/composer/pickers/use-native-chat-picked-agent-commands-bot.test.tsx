@@ -33,7 +33,14 @@ afterEach(() => cleanup())
 
 describe('useNativeChatPickedAgentCommands on a remote host before the release', () => {
   it('reads the picked agent commands of a bot chat whose host takes bots.chat.setAgent', async () => {
-    renderHook(() => useNativeChatPickedAgentCommands(remote, 'session-1', pick, true, true))
+    renderHook(() =>
+      useNativeChatPickedAgentCommands(
+        { target: remote, allowProviderSwitch: true },
+        'session-1',
+        pick,
+        true
+      )
+    )
     await waitFor(() => expect(mocks.call).toHaveBeenCalledTimes(1))
     expect(mocks.call).toHaveBeenCalledWith(remote, 'agentSession.commands', {
       sessionId: 'session-1',
@@ -42,7 +49,7 @@ describe('useNativeChatPickedAgentCommands on a remote host before the release',
   })
 
   it('reads nothing for an ordinary chat on that host', async () => {
-    renderHook(() => useNativeChatPickedAgentCommands(remote, 'session-1', pick, true, false))
+    renderHook(() => useNativeChatPickedAgentCommands({ target: remote }, 'session-1', pick, true))
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(mocks.call).not.toHaveBeenCalled()
   })

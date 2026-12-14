@@ -10,8 +10,7 @@ import {
   hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
-import { claudeAndCodexDeclared } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
-import { StructuredAgentRegistry } from '../../providers/structured-agent-registry'
+import { claudeCodexAndDeclared } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
 
 vi.mock(
   '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
@@ -28,16 +27,6 @@ afterEach(async () => {
   rig = undefined
 })
 
-// A third declared agent, so a staged pick can name neither the chat's agent nor the switch's.
-function withThirdAgent(): StructuredAgentRegistry {
-  const declared = claudeAndCodexDeclared().registrations()
-  const codex = declared.find((registration) => registration.definition.agent === 'codex')!
-  return new StructuredAgentRegistry([
-    ...declared,
-    { ...codex, definition: { ...codex.definition, agent: 'opencode' } }
-  ])
-}
-
 async function createIdleRig(options: {
   botHome: boolean
   hasOpenDispatch?: () => boolean
@@ -50,7 +39,8 @@ async function createIdleRig(options: {
       isProviderSwitchReleased: () => false,
       isBotHome: () => options.botHome,
       resolveSwitchAccountHome: async (agent) => (agent === 'codex' ? codexHome : claudeHome),
-      ...(options.thirdAgent ? { agents: withThirdAgent() } : {}),
+      // A third agent, so a staged pick can name neither the chat's agent nor the switch's.
+      ...(options.thirdAgent ? { agents: claudeCodexAndDeclared('opencode') } : {}),
       ...(options.hasOpenDispatch ? { hasOpenDispatch: options.hasOpenDispatch } : {})
     }
   })
@@ -131,6 +121,8 @@ describe('bot chat provider switch before general release', () => {
     if (queuedNow?.length !== 2 || typeof revision !== 'string') {
       throw new Error('expected two queued picks with a batch revision')
     }
+    // A bot chat's cards show the agent each will switch to.
+    expect(queuedNow.map((card) => card.targetAgent)).toEqual(['codex', 'codex'])
     const sendAll = () => {
       const batch = { revision, messageIds }
       return current.host.queuedMessagesSendAll(QUEUED_RIG_CALLER, {

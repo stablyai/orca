@@ -185,3 +185,73 @@ it('keeps a switch applying in one chat out of the chat shown next', async () =>
   // Chat A's refused switch must not stage its pick once chat B is shown.
   expect(callSession).not.toHaveBeenCalled()
 })
+
+function pendingBotCall(): { settle: (error?: Error) => void } {
+  let resolve: () => void = () => {}
+  let reject: (error: Error) => void = () => {}
+  callBot.mockReturnValueOnce(
+    new Promise<void>((done, fail) => {
+      resolve = done
+      reject = fail
+    })
+  )
+  return { settle: (error) => (error ? reject(error) : resolve()) }
+}
+
+it('refuses a second pick while the bot chat switch is still applying', async () => {
+  const applying = pendingBotCall()
+  const hook = renderHook(() => useNativeChatHarnessSwitch({ ...botArgs, turnRunning: false }))
+  let first: Promise<boolean | undefined> = Promise.resolve(undefined)
+  act(() => {
+    first = hook.result.current!.switchTo('codex', CODEX.options)
+  })
+  await act(async () => {
+    expect(await hook.result.current?.switchTo('claude', { model: 'opus' })).toBe(false)
+  })
+  expect(callBot).toHaveBeenCalledTimes(1)
+  expect(callSession).not.toHaveBeenCalled()
+  await act(async () => {
+    applying.settle()
+    expect(await first).toBe(true)
+  })
+})
+
+it('keeps the next chat switching when an earlier chat switch settles', async () => {
+  const chatA = pendingBotCall()
+  const chatB = pendingBotCall()
+  const hook = renderHook(
+    (props: { sessionId: string }) =>
+      useNativeChatHarnessSwitch({ ...botArgs, ...props, turnRunning: false }),
+    { initialProps: { sessionId: 'chat-a' } }
+  )
+  act(() => {
+    void hook.result.current!.switchTo('codex', CODEX.options)
+  })
+  hook.rerender({ sessionId: 'chat-b' })
+  act(() => {
+    void hook.result.current!.switchTo('codex', CODEX.options)
+  })
+  expect(hook.result.current?.switching).toBe(true)
+  await act(async () => {
+    chatA.settle(new Error('busy'))
+  })
+  expect(hook.result.current?.switching).toBe(true)
+  await act(async () => {
+    chatB.settle()
+  })
+  expect(hook.result.current?.switching).toBe(false)
+})
+
+it('stages a pick on a paired host that only takes bots.chat.setAgent while a turn runs', async () => {
+  hostCapabilities.set(BOTS_CHAT_SET_AGENT_RUNTIME_CAPABILITY, 'supported')
+  const hook = renderHook(() => useNativeChatHarnessSwitch({ ...remoteBotArgs, turnRunning: true }))
+  await act(async () => {
+    expect(await hook.result.current?.switchTo('codex', CODEX.options)).toBe(true)
+  })
+  expect(callBot).not.toHaveBeenCalled()
+  expect(callSession).toHaveBeenCalledWith(
+    remoteBotArgs.target,
+    'agentSession.setTargetSelection',
+    expect.objectContaining({ targetSelection: CODEX })
+  )
+})
