@@ -29,6 +29,7 @@ import type {
   OwnershipMoveFailedNotice,
   OwnershipMovedNotice,
   OwnershipReleaseRequest,
+  WindowDropPoint,
   WindowBoundsRect
 } from '../../../shared/window-ownership/window-ownership-contracts'
 
@@ -44,6 +45,7 @@ export type OpenOwnedWindowRequest = {
   readonly primaryClaim: WindowClaim
   /** Full claim list for multi-claim windows so initial titles include the +N suffix. */
   readonly claims?: readonly WindowClaim[]
+  readonly dropPoint?: WindowDropPoint
   readonly bounds?: WindowBoundsRect | null
 }
 

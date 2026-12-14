@@ -195,7 +195,7 @@ export function SidebarBotsSection({
   // unfolded header, so a search always starts unfolded.
   const search = useBotSidebarSearch({ listRef, savedEntries, onOpenBot, enabled: showSearch })
   const searchOpen = search.open
-  // Only the saved order can be dragged, as for workspaces.
+  const windowDrag = !searchOpen && Boolean(window.api?.ownership?.dropTarget)
   const draggable = useAppStore((s) => s.botSidebarView.sortBy === 'manual') && !searchOpen
   // The first-bot card (whose Skip turns bots off) waits until every host has answered this session
   // with no bot: a list loading or kept from before, a failed read or a homeless bot never offers it.
@@ -215,7 +215,8 @@ export function SidebarBotsSection({
   }, [savedFacts, entries])
   const preview = summarizeBotPreview(facts)
   // Bots reorder through the project-group header drag: one root bucket, each bot's order saved on its host.
-  const drag = useBotSidebarReorder(entries, listRef)
+  const drag = useBotSidebarReorder(entries, listRef, draggable)
+
   const listShown = !collapsed && entries.length > 0
   const singleBotExpanded =
     windowScoped && savedEntries.length === 1 && unresolvedClaims.length === 0
@@ -338,15 +339,16 @@ export function SidebarBotsSection({
                     revealId={pendingRenameKey ?? reveal.request?.target.entryKey}
                     previewId={keyboardPreview?.botEntryKey}
                     renderEntry={(entry, index) => {
-                      const entryDrag: BotSidebarEntryDrag | undefined = draggable
-                        ? {
-                            index,
-                            dragging: drag.state.draggingGroupId === entry.id,
-                            settling: drag.state.draggingGroupId !== null,
-                            offset: drag.state.previewOffsetsById?.get(entry.id) ?? 0,
-                            onPointerDown: (event) => drag.onHandlePointerDown(event, entry.id)
-                          }
-                        : undefined
+                      const entryDrag: BotSidebarEntryDrag | undefined =
+                        draggable || (windowDrag && entry.kind === 'bot')
+                          ? {
+                              index,
+                              dragging: drag.state.draggingGroupId === entry.id,
+                              settling: drag.state.draggingGroupId !== null,
+                              offset: drag.offsets?.get(entry.id) ?? 0,
+                              onPointerDown: (event) => drag.onHandlePointerDown(event, entry.id)
+                            }
+                          : undefined
                       const entrySelection = selectionForEntry(entry)
                       return entry.kind === 'group' ? (
                         <BotSidebarDragFrame id={entry.id} drag={entryDrag}>

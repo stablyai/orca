@@ -1,3 +1,4 @@
+import { dropWorkspacesOutsideWindow } from './sidebar-window-drop'
 import { getWorktreeReorderDropPoint } from './worktree-lineage-drag-drop'
 import {
   getWorkspaceKanbanSidebarDropGroups,
@@ -51,7 +52,11 @@ function commitStatusOrPinDrop(
 
 export function commitWorktreePointerDrop(args: PointerDropCommitArgs): void {
   const { event, drag, ctx } = args
-  if (!ctx.refreshWorktreeDragSession()) {
+  if (
+    dropWorkspacesOutsideWindow(event, drag.pickedCopies) ||
+    drag.windowOnly ||
+    !ctx.refreshWorktreeDragSession()
+  ) {
     ctx.clearWorktreeDrag()
     return
   }

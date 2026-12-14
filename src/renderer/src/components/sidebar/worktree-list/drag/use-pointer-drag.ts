@@ -1,6 +1,7 @@
 import { useCallback, useEffect } from 'react'
 import type React from 'react'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { hasWorkspaceKanbanSidebarDropBoard } from '../../workspace-board/drag/workspace-kanban-sidebar-drop'
 import {
@@ -146,7 +147,9 @@ export function useWorktreePointerDrag(args: {
         previewOffsetsByWorktreeId: EMPTY_WORKTREE_DRAG_PREVIEW_OFFSETS,
         pointerY: drag.currentY
       })
-      startWorktreePointerAutoscroll()
+      if (!drag.windowOnly) {
+        startWorktreePointerAutoscroll()
+      }
       scheduleWorktreePointerDragFrame(drag)
     },
     [
@@ -168,7 +171,13 @@ export function useWorktreePointerDrag(args: {
       if (isSidebarPointerDragBlocked(event.target, sourceRow)) {
         return
       }
-      const sourceGroupKey = session.groupKeyByRowKey.get(rowKey)
+      const groupKey = session.groupKeyByRowKey.get(rowKey)
+      // Folder rows have no reorder group, but can still move between desktop windows.
+      const windowOnly =
+        !groupKey &&
+        Boolean(window.api?.ownership?.dropTarget) &&
+        parseWorkspaceKey(worktreeId)?.type === 'folder'
+      const sourceGroupKey = windowOnly ? rowKey : groupKey
       const container = scrollRef.current
       if (!sourceGroupKey || !container) {
         return
@@ -181,6 +190,7 @@ export function useWorktreePointerDrag(args: {
       if (
         !session.hasSidebarDropTarget(sourceGroupKey) &&
         !hasWorkspaceKanbanSidebarDropBoard() &&
+        !window.api?.ownership?.dropTarget &&
         !canPreviewWorkspaceBoardOnDrag
       ) {
         return
@@ -205,6 +215,7 @@ export function useWorktreePointerDrag(args: {
         aliasedPointerId: null,
         ignoredPenPointerIds: new Set(),
         sourceRow,
+        windowOnly,
         startX: event.clientX,
         startY: event.clientY,
         currentX: event.clientX,
