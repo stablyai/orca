@@ -56,6 +56,7 @@ type Props = {
   client: MobileFilePreviewRpcSender | null
   /** Omitted where the caller reloads the preview itself when the link returns. */
   connected?: boolean
+  onReconnect?: (() => void) | null
   title: string
   refreshTerminalArtifactSource?: (
     source: MobileTerminalArtifactPreviewSource,
@@ -82,6 +83,7 @@ function MediaDownload({
   media,
   client,
   connected = true,
+  onReconnect,
   title,
   refreshTerminalArtifactSource
 }: Props) {
@@ -284,7 +286,7 @@ function MediaDownload({
     }
   }, [client, forceFullDownload, mediaKey, mediaPath, mimeType, isImage, attempt, loadConnected])
   if (!connected && !downloaded) {
-    return <MobileOfflineState />
+    return <MobileOfflineState onReconnect={onReconnect} />
   }
   if (!client) {
     return (

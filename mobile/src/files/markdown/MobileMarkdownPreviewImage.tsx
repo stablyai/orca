@@ -38,7 +38,7 @@ export function MobileMarkdownPreviewImage({
   // A loaded image is kept through a dropped link; one the drop cut off reads again with it.
   const loadConnected = useHeldWhile(connected, load.uri !== undefined)
   useEffect(() => {
-    if (!loadConnected) {
+    if (!loadConnected && !/^https?:\/\//i.test(href)) {
       return
     }
     let cancelled = false

@@ -90,6 +90,7 @@ export function MobileFilePreviewBody({
         media={preview.media}
         client={activeClient}
         connected={options.connected}
+        onReconnect={options.onRetry}
         title={options.title}
         refreshTerminalArtifactSource={
           activeClient
