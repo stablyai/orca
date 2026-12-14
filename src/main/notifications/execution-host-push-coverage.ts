@@ -2,11 +2,14 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { parseExecutionHostId } from '../../shared/execution-host/execution-host'
 import { NOTIFICATIONS_PUSH_COVERAGE_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/mobile-runtime-capabilities'
-import type { ExecutionHostPushCoverage } from '../runtime/push/push-burst-slots'
+import {
+  PUSH_COVERAGE_ANSWER_BUDGET_MS,
+  type ExecutionHostPushCoverage
+} from '../runtime/push/push-burst-slots'
 import { listCapableSharedControlSockets } from './desktop-presence-reporter'
 
-// The alert waits on this answer; room for the host's 2 s send retry. A slower host costs a duplicate, never the alert.
-const PUSH_COVERAGE_TIMEOUT_MS = 4_000
+// The alert waits on this answer; a slow host costs a duplicate, never the alert.
+const PUSH_COVERAGE_TIMEOUT_MS = PUSH_COVERAGE_ANSWER_BUDGET_MS + 500
 
 const PushCoverageResponseSchema = lazyZodSchema(() =>
   z.object({
