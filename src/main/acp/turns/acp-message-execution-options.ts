@@ -93,12 +93,7 @@ export async function prepareAcpMessageOptions(
   // Thinking precedes effort, so a model's effort is set on the thinking mode it runs.
   for (const key of ['interactionMode', 'model', 'thinking', 'effort', 'fastMode'] as const) {
     const value = key === 'effort' ? offeredEffort(session, options.effort) : options[key]
-    if (
-      key === 'effort' &&
-      value !== undefined &&
-      confirmsListedEffortAtSend(session.spec.agent) &&
-      session.options.refusesEffort(value)
-    ) {
+    if (key === 'effort' && value !== undefined && refusesRequestedEffort(session, value)) {
       if (session.options.replacedBackend) {
         continue
       }
@@ -254,6 +249,21 @@ function offeredEffort(session: AcpStructuredSession, effort: string | undefined
   return alias && !session.options.offersEffort(effort) && session.options.offersEffort(alias)
     ? alias
     : effort
+}
+
+function refusesRequestedEffort(session: AcpStructuredSession, value: string): boolean {
+  if (confirmsListedEffortAtSend(session.spec.agent)) {
+    return session.options.refusesEffort(value)
+  }
+  if (session.spec.agent !== 'opencode' && session.spec.agent !== 'opencode2') {
+    return false
+  }
+  return (
+    session.options.refusesEffort(value) ||
+    (value !== 'default' &&
+      session.options.configOptions.length > 0 &&
+      !session.options.offersEffort(value))
+  )
 }
 
 /** Orca's own words name the agent and the next step; the agent's reply stays a diagnostic. */

@@ -40,6 +40,15 @@ describe('OPENCODE_LAUNCH_OPTION_CATALOG', () => {
     const resolved = resolveAgentSessionOptionLaunch('opencode', { model: FLASH }, [], false)
     expect(resolved.args).toEqual(['--model', FLASH])
     expect(resolved.appliedValues).toEqual({ model: FLASH })
+
+    const explicitDefault = resolveAgentSessionOptionLaunch(
+      'opencode',
+      { model: `${FLASH}#high`, effort: 'default' },
+      [],
+      false
+    )
+    expect(explicitDefault.args).toEqual(['--model', FLASH])
+    expect(explicitDefault.appliedValues).toEqual({ model: `${FLASH}#high`, effort: 'default' })
   })
 
   it('rejects an effort outside the exposed menu', () => {

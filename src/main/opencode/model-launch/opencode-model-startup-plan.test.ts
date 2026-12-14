@@ -10,13 +10,19 @@ import {
 
 const LOGIN_SHELL_BIN = '/login-shell/bin'
 
-const { hydrateShellPath, mergePersistedWindowsPathAsync, probeOpenCodeCliVersion } = vi.hoisted(
-  () => ({
-    hydrateShellPath: vi.fn(),
-    mergePersistedWindowsPathAsync: vi.fn(),
-    probeOpenCodeCliVersion: vi.fn()
-  })
-)
+const {
+  hydrateShellPath,
+  mergePersistedWindowsPathAsync,
+  probeOpenCodeCliVersion,
+  probeOpenCodeLaunchModelContext,
+  resolveOpenCodeDirectModelExecutable
+} = vi.hoisted(() => ({
+  hydrateShellPath: vi.fn(),
+  mergePersistedWindowsPathAsync: vi.fn(),
+  probeOpenCodeCliVersion: vi.fn(),
+  probeOpenCodeLaunchModelContext: vi.fn(),
+  resolveOpenCodeDirectModelExecutable: vi.fn()
+}))
 const addLoginShellPath = async () => ({ ok: true, segments: [LOGIN_SHELL_BIN] })
 const loginShellMissingOpenCode = async () => ({ ok: true, segments: [] })
 
@@ -36,24 +42,46 @@ vi.mock('../../ipc/command-path/command-path-resolver', () => ({
       : null
 }))
 vi.mock('./opencode-cli-version', () => ({ probeOpenCodeCliVersion }))
+vi.mock('./opencode-model-executable', () => ({ resolveOpenCodeDirectModelExecutable }))
+vi.mock('./opencode-launch-model-context', () => ({ probeOpenCodeLaunchModelContext }))
 vi.mock('../../managed-data-accounts/launch-environment', () => ({
   applyManagedDataAccountEnvironment: () => {}
 }))
 
-import { resolveOpenCodeModelLaunchRoute } from './opencode-model-startup-plan'
+import {
+  buildExecutionHostAgentStartupPlan,
+  prepareOpenCodeModelStartupInputs,
+  resolveOpenCodeModelLaunchRoute
+} from './opencode-model-startup-plan'
 
-const createOptions = (settings = {}, platform: NodeJS.Platform = process.platform) => ({
+const FLASH = 'opencode-go/deepseek-v4.1-flash'
+
+const createOptions = (
+  settings = {},
+  platform: NodeJS.Platform = process.platform,
+  sessionOptions: Record<string, string | boolean> = { model: FLASH }
+) => ({
   inputs: resolveAgentStartupPlanInputs({
     agent: 'opencode',
     settings,
     platform,
     isRemote: false,
     shell: undefined,
-    sessionOptions: { model: 'opencode-go/deepseek-v4.1-flash' }
+    sessionOptions
   }),
   cwd: process.cwd()
 })
 const options = createOptions()
+
+const withPlatform = async <T>(platform: NodeJS.Platform, run: () => Promise<T>): Promise<T> => {
+  const original = process.platform
+  Object.defineProperty(process, 'platform', { value: platform, configurable: true })
+  try {
+    return await run()
+  } finally {
+    Object.defineProperty(process, 'platform', { value: original, configurable: true })
+  }
+}
 
 describe('resolveOpenCodeModelLaunchRoute', () => {
   const originalPath = process.env.PATH
@@ -82,9 +110,13 @@ describe('resolveOpenCodeModelLaunchRoute', () => {
   it('finds OpenCode on the login-shell PATH that the terminal launch uses', async () => {
     hydrateShellPath.mockImplementation(addLoginShellPath)
 
-    await expect(resolveOpenCodeModelLaunchRoute(options)).resolves.toMatchObject({
-      command: 'opencode',
-      legacy: false
+    await withPlatform('darwin', async () => {
+      await expect(
+        resolveOpenCodeModelLaunchRoute(createOptions({}, 'darwin'))
+      ).resolves.toMatchObject({
+        command: 'opencode',
+        legacy: false
+      })
     })
     expect(hydrateShellPath.mock.calls).toEqual([[{ force: 'if-idle' }]])
     expect(probeOpenCodeCliVersion).toHaveBeenCalledWith(
@@ -104,27 +136,27 @@ describe('resolveOpenCodeModelLaunchRoute', () => {
   it('reports a missing OpenCode instead of asking for an update', async () => {
     hydrateShellPath.mockImplementation(loginShellMissingOpenCode)
 
-    await expect(resolveOpenCodeModelLaunchRoute(options)).rejects.toMatchObject({
-      code: 'capability_unsupported',
-      message: OPENCODE_MODEL_NOT_FOUND_REFUSAL
+    await withPlatform('darwin', async () => {
+      await expect(
+        resolveOpenCodeModelLaunchRoute(createOptions({}, 'darwin'))
+      ).rejects.toMatchObject({
+        code: 'capability_unsupported',
+        message: OPENCODE_MODEL_NOT_FOUND_REFUSAL
+      })
     })
     expect(hydrateShellPath.mock.calls).toEqual([[{ force: 'if-idle' }]])
     expect(probeOpenCodeCliVersion).not.toHaveBeenCalled()
   })
 
   it('reads the registry PATH on Windows instead of probing the PowerShell profile', async () => {
-    const platform = process.platform
-    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
     mergePersistedWindowsPathAsync.mockImplementation(async (env: NodeJS.ProcessEnv) => {
       env.PATH = `${env.PATH}${delimiter}${LOGIN_SHELL_BIN}`
     })
-    try {
+    await withPlatform('win32', async () => {
       await expect(
         resolveOpenCodeModelLaunchRoute(createOptions({}, 'win32'))
       ).resolves.toMatchObject({ legacy: false })
-    } finally {
-      Object.defineProperty(process, 'platform', { value: platform, configurable: true })
-    }
+    })
     expect(hydrateShellPath).not.toHaveBeenCalled()
     expect(mergePersistedWindowsPathAsync.mock.calls).toEqual([
       [process.env, { forceRefresh: false }]
@@ -148,8 +180,82 @@ describe('resolveOpenCodeModelLaunchRoute', () => {
     hydrateShellPath.mockImplementation(addLoginShellPath)
     probeOpenCodeCliVersion.mockResolvedValue(getOpenCodeCliCapabilities('opencode v2.0.1'))
 
-    await expect(resolveOpenCodeModelLaunchRoute(options)).rejects.toMatchObject({
-      message: OPENCODE_MODEL_VERSION_REFUSAL
+    await withPlatform('darwin', async () => {
+      await expect(
+        resolveOpenCodeModelLaunchRoute(createOptions({}, 'darwin'))
+      ).rejects.toMatchObject({
+        message: OPENCODE_MODEL_VERSION_REFUSAL
+      })
     })
+  })
+})
+
+describe('prepareOpenCodeModelStartupInputs', () => {
+  const originalPath = process.env.PATH
+
+  beforeEach(() => {
+    process.env.PATH = `${LOGIN_SHELL_BIN}${delimiter}/usr/bin`
+    probeOpenCodeCliVersion.mockResolvedValue(getOpenCodeCliCapabilities('opencode v2.4.3'))
+    resolveOpenCodeDirectModelExecutable.mockResolvedValue(`${LOGIN_SHELL_BIN}/opencode`)
+    probeOpenCodeLaunchModelContext.mockResolvedValue({ primaryAgent: 'build' })
+  })
+
+  afterEach(() => {
+    process.env.PATH = originalPath
+    vi.clearAllMocks()
+  })
+
+  it('composes --model and --effort into the v2 config overlay and preserves model-only launches', async () => {
+    const withEffort = await buildExecutionHostAgentStartupPlan({
+      ...createOptions({}, process.platform, { model: FLASH, effort: 'max' }),
+      prompt: ''
+    })
+    expect(withEffort).not.toBeNull()
+    expect(JSON.parse(withEffort!.env?.OPENCODE_CONFIG_CONTENT ?? '{}')).toEqual({
+      model: `${FLASH}#max`,
+      agents: { build: { model: `${FLASH}#max` } }
+    })
+    expect(withEffort!.sessionOptions).toEqual({ model: FLASH, effort: 'max' })
+
+    const modelOnly = await prepareOpenCodeModelStartupInputs(
+      createOptions({}, process.platform, { model: FLASH })
+    )
+    expect(JSON.parse(modelOnly.inputs.agentEnv?.OPENCODE_CONFIG_CONTENT ?? '{}')).toEqual({
+      model: FLASH,
+      agents: { build: { model: FLASH } }
+    })
+
+    const defaultEffort = await prepareOpenCodeModelStartupInputs(
+      createOptions({}, process.platform, { model: `${FLASH}#high`, effort: 'default' })
+    )
+    expect(JSON.parse(defaultEffort.inputs.agentEnv?.OPENCODE_CONFIG_CONTENT ?? '{}')).toEqual({
+      model: FLASH,
+      agents: { build: { model: FLASH } }
+    })
+  })
+
+  it('composes --model and --effort into the CLI flag on verified legacy OpenCode 1.x', async () => {
+    probeOpenCodeCliVersion.mockResolvedValue(getOpenCodeCliCapabilities('opencode 1.18.30'))
+    const plan = await buildExecutionHostAgentStartupPlan({
+      ...createOptions({}, process.platform, { model: FLASH, effort: 'max' }),
+      prompt: ''
+    })
+    expect(plan).not.toBeNull()
+    expect(plan!.launchCommand).toContain('--model')
+    expect(plan!.launchCommand).toContain(`${FLASH}#max`)
+  })
+
+  it('still refuses unsupported effort values or extra terminal session options', async () => {
+    await expect(
+      prepareOpenCodeModelStartupInputs(
+        createOptions({}, process.platform, { model: FLASH, effort: 'turbo' })
+      )
+    ).rejects.toMatchObject({ code: 'capability_unsupported' })
+
+    await expect(
+      prepareOpenCodeModelStartupInputs(
+        createOptions({}, process.platform, { model: FLASH, effort: 'max', fastMode: true })
+      )
+    ).rejects.toMatchObject({ code: 'capability_unsupported' })
   })
 })

@@ -33,6 +33,8 @@ import {
   OPENCODE_MODEL_VERSION_REFUSAL,
   OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
 } from '../../../shared/agent-launch/choices/agent-launch-model-preferences'
+import { composeOpenCodeLaunchModel } from '../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-opencode'
+import { resolveAgentSessionOptionLaunch } from '../../../shared/agent-session/options/launch/agent-session-option-launch'
 
 type StartupScope = {
   inputs: AgentStartupPlanInputs
@@ -99,6 +101,7 @@ export async function prepareOpenCodeModelStartupInputs(
 ): Promise<{ inputs: AgentStartupPlanInputs; launchConfig?: SleepingAgentLaunchConfig }> {
   const { inputs } = options
   const model = inputs.sessionOptions?.model
+  const effort = inputs.sessionOptions?.effort
   if (
     inputs.agent !== 'opencode' ||
     !Object.values(inputs.sessionOptions ?? {}).some((value) => value !== undefined)
@@ -109,8 +112,17 @@ export async function prepareOpenCodeModelStartupInputs(
     refuseModel()
   }
   if (
+    effort !== undefined &&
+    (typeof effort !== 'string' ||
+      effort.trim().length === 0 ||
+      resolveAgentSessionOptionLaunch('opencode', { model, effort }, [], false).appliedValues
+        .effort !== effort)
+  ) {
+    refuseModel()
+  }
+  if (
     Object.entries(inputs.sessionOptions ?? {}).some(
-      ([key, value]) => key !== 'model' && value !== undefined
+      ([key, value]) => key !== 'model' && key !== 'effort' && value !== undefined
     ) ||
     inputs.isRemote ||
     options.isWsl ||
@@ -142,7 +154,7 @@ export async function prepareOpenCodeModelStartupInputs(
   const configContent = resolveOpenCodeLaunchModelConfig({
     configContent: env.OPENCODE_CONFIG_CONTENT,
     primaryAgent: context?.primaryAgent,
-    model
+    model: composeOpenCodeLaunchModel(model, effort)
   })
   if (configContent === null) {
     refuseModel(OPENCODE_MODEL_CONFIG_REFUSAL)

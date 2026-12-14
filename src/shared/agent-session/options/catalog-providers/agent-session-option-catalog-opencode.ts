@@ -25,7 +25,11 @@ const OPENCODE_EFFORT: CatalogOption = {
 /** OpenCode's CLI takes the variant as `provider/model#variant`, replacing any existing suffix. */
 export function composeOpenCodeLaunchModel(modelId: string, effort: unknown): string {
   const variant = typeof effort === 'string' ? effort.trim() : ''
-  return variant ? `${modelId.split('#')[0]}#${variant}` : modelId
+  if (!variant) {
+    return modelId
+  }
+  const base = modelId.split('#')[0]
+  return variant === 'default' ? base : `${base}#${variant}`
 }
 
 // Why: worker-start needs launch serialization without exposing a new Native Chat option surface.
