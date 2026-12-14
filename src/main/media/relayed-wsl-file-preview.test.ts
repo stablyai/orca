@@ -7,8 +7,9 @@ import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../shared/remote-run
 import { toRelayedWslHostEnvironmentId } from '../../shared/remote-runtime/relay/relayed-wsl-host-id'
 
 const { snapshots, sent, tooLarge, listedIdle } = vi.hoisted(() => ({
-  // The paired machine lists the host as stopped idle: only a call tagged wake may reach it.
-  listedIdle: { value: true },
+  // No idle mark: the machine hasn't listed the host yet (a restore at launch), or stopped it idle
+  // since its last list. Only a call's own tag keeps it from booting the host.
+  listedIdle: { value: false },
   snapshots: new Map<string, unknown>(),
   // The host refuses a whole-file preview read, so the reader pages it.
   tooLarge: { value: false },
@@ -128,7 +129,7 @@ function terminalGrant(browserPageId: string) {
 beforeEach(() => {
   sent.length = 0
   tooLarge.value = false
-  listedIdle.value = true
+  listedIdle.value = false
   snapshots.set('windows', {
     verification: 'verified',
     status: { capabilities: [RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY] }
@@ -168,10 +169,17 @@ describe('a file on a relayed WSL host’s worktree', () => {
     expect(sent[0].send.idlePassive).not.toBe(true)
   })
 
+  it('wakes for the open even while the machine lists the host idle', async () => {
+    listedIdle.value = true
+    const grant = mintDocPreviewGrant({ ...workspaceGrant('page-9'), wake: true })
+    await readDocPreviewFile(grant, 'notes.md')
+    expect(sent.map(({ send }) => send.idlePassive)).toEqual([false])
+  })
+
   it('wakes only for the open: a later re-read of the page, as a timer or reload sends, does not', async () => {
     const grant = mintDocPreviewGrant({ ...workspaceGrant('page-8'), wake: true })
     await readDocPreviewFile(grant, 'notes.md')
-    // Hours later the machine has stopped the host idle again, and the page reloads itself.
+    // Hours later the machine has stopped the host idle, not yet re-listed, and the page reloads.
     await readDocPreviewFile(grant, 'notes.md')
     expect(sent.map(({ method }) => method)).toEqual([
       'files.readDocPreview',
@@ -180,7 +188,7 @@ describe('a file on a relayed WSL host’s worktree', () => {
     expect(sent.map(({ send }) => send.idlePassive)).toEqual([false, true])
   })
 
-  it('reads idle-passively for a preview mounted without a gesture, so a stopped host stays down', async () => {
+  it('reads a preview restored at launch idle-passively, before the machine has listed the host', async () => {
     const grant = mintDocPreviewGrant(workspaceGrant('page-3'))
     await expect(readDocPreviewFile(grant, 'notes.md')).resolves.toMatchObject({ ok: true })
     expect(sent.map(({ method }) => method)).toEqual(['files.readDocPreview'])

@@ -49,16 +49,19 @@ const relayedId = toRelayedWslHostEnvironmentId({
   hostEnvironmentId: 'wsl:Ubuntu'
 })
 
+// Background, not untagged: an untagged read is passive only once the machine lists the host idle.
+const passive = { background: true }
+
 describe('doc preview grant wake', () => {
   it('wakes a relayed host only for the entry load of a grant a person opened, once', () => {
     const opened = mint(relayedId, true)
     // A subresource before the entry, then the entry: only the entry carries the open.
-    expect(takeDocPreviewReadIntent(opened, 'docs/style.css')).toEqual({})
+    expect(takeDocPreviewReadIntent(opened, 'docs/style.css')).toEqual(passive)
     expect(takeDocPreviewReadIntent(opened, 'docs/a.md')).toEqual({ wake: true })
-    // A page's timer, auto-refresh or location.reload() re-reads the entry later: untagged.
-    expect(takeDocPreviewReadIntent(opened, 'docs/a.md')).toEqual({})
-    expect(takeDocPreviewReadIntent(mint(relayedId, false), 'docs/a.md')).toEqual({})
-    expect(takeDocPreviewReadIntent(mint(relayedId), 'docs/a.md')).toEqual({})
+    // A page's timer, auto-refresh or location.reload() re-reads the entry later: background.
+    expect(takeDocPreviewReadIntent(opened, 'docs/a.md')).toEqual(passive)
+    expect(takeDocPreviewReadIntent(mint(relayedId, false), 'docs/a.md')).toEqual(passive)
+    expect(takeDocPreviewReadIntent(mint(relayedId), 'docs/a.md')).toEqual(passive)
   })
 
   it('keeps waking any other host, as before', () => {
