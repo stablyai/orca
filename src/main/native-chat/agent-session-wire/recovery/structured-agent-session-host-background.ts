@@ -76,21 +76,16 @@ export function start(
       readLoaded,
       delivery.reobserveTurnEnd
     ),
-    liveAgentCount: () => {
-      let count = 0
-      for (const [id, session] of context.sessions) {
-        if (
-          conversationDelivery.hasPendingWake(id) ||
-          runtimeState.hasDeliveryWork(id) ||
-          (session.child !== null &&
-            (session.child.phase === 'starting' ||
-              context.childWorkOpen(id) ||
-              context.deps.journalDatabase.isSessionActive(id)))
-        ) {
-          count += 1
-        }
-      }
-      return count
+    agentBusy: (id) => {
+      const child = context.sessions.get(id)?.child
+      return (
+        conversationDelivery.hasPendingWake(id) ||
+        runtimeState.hasDeliveryWork(id) ||
+        (child != null &&
+          (child.phase === 'starting' ||
+            context.childWorkOpen(id) ||
+            context.deps.journalDatabase.isSessionActive(id)))
+      )
     },
     hasLiveAgent: (id) => context.sessions.get(id)?.child != null,
     now: context.now
