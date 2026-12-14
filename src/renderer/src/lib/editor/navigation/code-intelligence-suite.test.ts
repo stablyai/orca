@@ -481,6 +481,19 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
     // Object types in parameter annotations are not named declarations.
     expect(tsSymbols.find((s) => s.name === 'retry')).toBeUndefined()
 
+    // Interface members fill capacity left by top-level declarations, never displace them.
+    const crowdedTs = await findAllDefinitionsInText(
+      'typescript',
+      [
+        'export interface Big { m0(): void; m1(): void; m2(): void }',
+        ...Array.from({ length: 500 }, (_, i) => `export function f${i}() {}`),
+        ''
+      ].join('\n')
+    )
+    expect(crowdedTs).toHaveLength(500)
+    expect(crowdedTs.some((s) => s.name === 'f498')).toBe(true)
+    expect(crowdedTs.some((s) => s.name === 'm0')).toBe(false)
+
     const pySymbols = await findAllDefinitionsInText('python', SAMPLES.python.code)
     expect(pySymbols.find((s) => s.name === 'run')?.kind).toBe('method')
 
