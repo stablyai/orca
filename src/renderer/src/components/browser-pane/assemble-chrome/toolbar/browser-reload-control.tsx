@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { isMacSecondaryClick } from './browser-toolbar-secondary-click'
 
 /** Share left-click reload/right-click hard reload gestures; the caller defines the hard variant. */
 export function BrowserReloadControl({
@@ -63,7 +64,11 @@ export function BrowserReloadControl({
                   onPrimary()
                 }
               }}
-              onClick={onPrimary}
+              onClick={(event) => {
+                if (!isMacSecondaryClick(event)) {
+                  onPrimary()
+                }
+              }}
               onContextMenu={(e) => {
                 e.preventDefault()
                 onMenuOpenChange(true)

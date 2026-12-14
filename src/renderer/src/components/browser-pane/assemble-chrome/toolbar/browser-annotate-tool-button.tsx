@@ -13,6 +13,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { isMacSecondaryClick } from './browser-toolbar-secondary-click'
 import type { GrabIntent } from '../../../../../../shared/browser/element-grab/browser-grab-types'
 import { BROWSER_ANNOTATE_BUTTON_ATTRIBUTE } from '../../annotate/palette/palette-focus-and-fit'
 import {
@@ -242,7 +243,11 @@ export function BrowserAnnotateToolButton({
                       onPrimary()
                     }
                   }}
-                  onClick={onPrimary}
+                  onClick={(event) => {
+                    if (!isMacSecondaryClick(event)) {
+                      onPrimary()
+                    }
+                  }}
                   onContextMenu={(event) => {
                     event.preventDefault()
                     setMenuOpen(true)
