@@ -160,7 +160,7 @@ export function MobileNativeChatUsageLimitStatus({
           )}
         </Text>
       ) : null}
-      {actions?.resumeFailed ? (
+      {actions?.resumeFailed && !resetPassed ? (
         <Text style={meta}>
           {t(
             'chat.usageLimit.autoContinueResumeFailed',
