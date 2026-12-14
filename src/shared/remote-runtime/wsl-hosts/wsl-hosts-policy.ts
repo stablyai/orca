@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT } from '../../wsl-move/wsl-move-rollout-stage'
 
 /**
  * Remote kill switch for WSL hosts. `block` closes the internal gate on the next launch, so saved
@@ -21,7 +22,9 @@ const WslHostsPolicySchema = lazyZodSchema(() =>
     movedProjects: z.enum(['keep', 'bring-back']).optional().catch(undefined),
     /**
      * Stage 2: whether the orchestrator moves bridge projects on its own, as on/off or the percent
-     * of installs. Absent, or a value this build can't read, is off. Older names are never read
+     * of installs. No policy is published any more: Stage 2 ships in code
+     * (WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT), and absent, or a value this build can't read,
+     * means that default. A policy that names it still wins over the default. Older names are never read
      * again, and never published: builds up to v1.4.304 obey `autoMove` and can boot a distro that
      * is stopping; v1.4.305–v1.4.309 obey `autoMoveStage2` without the Stage 2 hardening (they
      * retry path conflicts, show the move dialog on Orca's own attempts, and sleep terminals the
@@ -73,11 +76,25 @@ export function wslHostsPolicyMovedProjects(policy: WslHostsPolicy | null): WslH
     : 'keep'
 }
 
-/** The policy's Stage 2 rollout: `true`/`false`, or the percent of installs. Off under a block. */
+/** The Stage 2 rollout: `true`/`false`, or the percent of installs. */
 export type WslHostsAutoMove = boolean | number
 
+/**
+ * Stage 2's rollout: the policy's own value when it names one, else the code's. Off under a block.
+ * The policy is no longer how Stage 2 is delivered (none is published): the code constant is, and
+ * the kill switch is a patch release that sets it to 0.
+ */
 export function wslHostsPolicyAutoMove(policy: WslHostsPolicy | null): WslHostsAutoMove {
-  return policy?.wslHosts === 'allow' ? (policy.autoMoveStage2Hardened ?? false) : false
+  if (policy?.wslHosts === 'block') {
+    return false
+  }
+  return policy?.autoMoveStage2Hardened ?? WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT
+}
+
+/** Whether the policy itself decides Stage 2, so a download this run must confirm it before any
+ *  move; the code's own default needs no download. A block decides it too (off). */
+export function wslHostsPolicyDecidesAutoMove(policy: WslHostsPolicy | null): boolean {
+  return policy?.wslHosts === 'block' || policy?.autoMoveStage2Hardened !== undefined
 }
 
 /**

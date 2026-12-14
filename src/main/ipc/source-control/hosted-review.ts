@@ -1,4 +1,5 @@
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import { readTaskFolderReview } from '../../source-control/task-folder-review'
 import { posix, resolve } from 'node:path'
 
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -137,6 +138,12 @@ export function registerHostedReviewHandlers(
   ipc: IpcHandleRegistrar
 ): void {
   ipc.handle('hostedReview:forBranch', async (_event, args: HostedReviewForBranchArgs) => {
+    if (args.taskFolderWorktreeId) {
+      if (args.repoId || args.repoOwnerExecutionHostId) {
+        throw new Error('Access denied: conflicting repository owner')
+      }
+      return readTaskFolderReview(store, args.taskFolderWorktreeId, args)
+    }
     const repo = assertRegisteredRepoForBranch(args, store)
     const localGitOptions = {
       ...getLocalProjectGhExecOptions(store, repo),

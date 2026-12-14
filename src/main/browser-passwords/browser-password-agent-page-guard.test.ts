@@ -11,6 +11,7 @@ import {
   assertBrowserPasswordAgentMayGet,
   assertBrowserPasswordAgentMayMatch,
   assertBrowserPasswordAgentMayRead,
+  assertBrowserPasswordAgentMayWait,
   browserPasswordAgentTaint,
   claimBrowserPasswordAgentScript,
   clearBrowserPasswordAgentFilled,
@@ -102,6 +103,26 @@ describe('browser password agent page guard', () => {
     ]) {
       expect(() => assertBrowserPasswordAgentMayGet(7, 'count', selector)).not.toThrow()
       expect(() => assertBrowserPasswordAgentMayMatch(7, '`wait`', selector)).not.toThrow()
+    }
+  })
+
+  it('wait --fn taints, and after a fill a wait on the url, the text or a value selector is refused', () => {
+    tab(8)
+    assertBrowserPasswordAgentMayWait(8, { fn: '() => true' })
+    expect(browserPasswordAgentTaint(8)).not.toBeNull()
+    tab(9)
+    markBrowserPasswordAgentFilled(9)
+    const filled = expect.objectContaining({ code: BROWSER_PASSWORD_FILLED_PAGE_CODE })
+    for (const condition of [
+      { fn: '() => true' },
+      { url: '**/made-up*' },
+      { text: 'made-up' },
+      { selector: '[value^="a"]' }
+    ]) {
+      expect(() => assertBrowserPasswordAgentMayWait(9, condition)).toThrow(filled)
+    }
+    for (const condition of [{ selector: '#password' }, {}, undefined]) {
+      expect(() => assertBrowserPasswordAgentMayWait(9, condition)).not.toThrow()
     }
   })
 
