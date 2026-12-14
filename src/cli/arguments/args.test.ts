@@ -54,6 +54,8 @@ describe('parseArgs', () => {
     [['bot', 'look-around', 'set', '--on=true'], 'on'],
     [['bot', 'look-around', 'set', '--off=true'], 'off'],
     [['bot', 'look-around', 'set', '--every-day=true'], 'every-day'],
+    [['bot', 'item', 'list', '--here=false'], 'here'],
+    [['bot', 'item', 'list', '--everyone=false'], 'everyone'],
     [['mcp', 'exec', '--agent', 'codex', '--outside-workspace=true'], 'outside-workspace']
   ])('refuses a value for the switch in %j', (argv, flag) => {
     const paths = COMMAND_SPECS.map((spec) => spec.path)
