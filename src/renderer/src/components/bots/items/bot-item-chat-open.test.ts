@@ -65,7 +65,11 @@ import {
 } from './bot-item-chat-open'
 import { declineBotItemOpenRequest, usePendingBotItemOpenRequest } from './bot-item-open'
 import { selectFocusedChatTab } from '@/lib/focused-chat-workers'
-import { type ChatOpenIntent, watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
+import {
+  cancelPendingChatOpen,
+  type ChatOpenIntent,
+  watchChatOpenIntent
+} from '@/lib/agent-session/open/chat-open-intent'
 import {
   registerNativeChatComposerReclaim,
   requestNativeChatComposerFocus,
@@ -526,6 +530,22 @@ describe('panel Needs you row', () => {
 })
 
 describe('composer focus while an item opens', () => {
+  it("a tab click that cancels the item's open gets its composer focus", async () => {
+    const tabs = seed(HOME)
+    heldOpen()
+    const reclaim = vi.fn()
+    const unregister = registerNativeChatComposerReclaim(tabs.a, reclaim, null)
+    openNeedsYouItem(BOT, item(), vi.fn())
+    await settle()
+    requestNativeChatComposerFocus(tabs.a)
+    expect(reclaim).not.toHaveBeenCalled()
+    // The tab's own activation: it cancels the pending open, then asks for the composer.
+    cancelPendingChatOpen()
+    requestNativeChatComposerFocus(tabs.a)
+    expect(reclaim).toHaveBeenCalledTimes(1)
+    unregister()
+  })
+
   it('an item pane kept open takes focus back from the opener or the chat, never from elsewhere', async () => {
     document.body.innerHTML = `
       <div data-right-sidebar-panel-column><div data-bot-item-pane tabindex="-1"></div></div>

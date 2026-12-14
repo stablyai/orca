@@ -86,11 +86,16 @@ function openItemChat(
   )
   const intent = watchChatOpenIntent(key)
   const ours = watchChatOpenIntent(key)
-  const release = suppressComposerFocusForItemOpen((tabId) =>
-    (useAppStore.getState().unifiedTabsByWorktree[home] ?? []).some(
+  // Once a newer navigation cancels this open, its focus requests are the user's own: they pass.
+  const release = suppressComposerFocusForItemOpen((tabId) => {
+    if (ours.moved()) {
+      release()
+      return false
+    }
+    return (useAppStore.getState().unifiedTabsByWorktree[home] ?? []).some(
       (tab) => tab.id === tabId && isItemChat(tab.entityId, session, rootId)
     )
-  )
+  })
   // Activation focuses A's split; focusing it here, as this open's own move, keeps the open from
   // reading it as the user leaving, while any other split change still cancels it.
   const state = useAppStore.getState()
