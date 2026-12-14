@@ -10,5 +10,15 @@ with the link in Secret {{ include "orca-worker-pool.joinSecret" . }} (key {{ .V
 They appear in Orca under Fleet > Pools > {{ .Values.pool.name }}. Scale with --set replicas=N (seats permitting).
 {{- end }}
 
-The pods meet the restricted Pod Security Standard. To have the namespace enforce it (helm's
---create-namespace cannot label it): kubectl label namespace {{ .Release.Namespace }} pod-security.kubernetes.io/enforce=restricted
+{{- if .Values.namespace.create }}
+
+Namespace {{ .Release.Namespace }} enforces the restricted Pod Security Standard.
+{{- else }}
+
+The pods meet the restricted Pod Security Standard. To have the namespace enforce it, install with
+--set namespace.create=true (without --create-namespace) or: kubectl label namespace {{ .Release.Namespace }} pod-security.kubernetes.io/enforce=restricted
+{{- end }}
+{{- if and (eq .Values.mode "on-demand") (not .Values.manager.admissionPolicy.enabled) }}
+The manager may create pods, volumes and Secrets anywhere in {{ .Release.Namespace }}: keep the pool in its own
+namespace, or pin it with --set manager.admissionPolicy.enabled=true (Kubernetes 1.30+).
+{{- end }}

@@ -26,8 +26,14 @@ agentsPerPod: ""
 replicas: 1
 
 # on-demand mode: the manager Deployment. It joins with the pool link, takes no work, and may only
-# create, label and delete this pool's pods and volumes in this namespace.
+# create, label and delete this pool's pods and volumes in this namespace. Its Role still covers every pod,
+# volume and new Secret in the namespace: give the pool its own namespace (namespace.create).
 manager:
+  # A ValidatingAdmissionPolicy (Kubernetes 1.30+) that lets the manager's account touch only this pool's
+  # objects and create only worker pods from this chart's template (service account, image, volumes), new
+  # empty volumes and its pods' token Secrets. Cluster-scoped: installing it needs cluster-wide rights.
+  admissionPolicy:
+    enabled: false
   # It runs a full Orca server (about 500 MiB at rest): 512Mi fails its start every time.
   resources:
     requests:
@@ -97,6 +103,11 @@ tolerations: []
 affinity: {}
 podLabels: {}
 podAnnotations: {}
+
+# Render the release namespace itself, labelled to enforce the restricted Pod Security Standard (helm's
+# --create-namespace cannot label it). Install without --create-namespace; the namespace is kept on uninstall.
+namespace:
+  create: false
 
 serviceAccount:
   create: true

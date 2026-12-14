@@ -20,6 +20,8 @@ metadata:
 automountServiceAccountToken: false
 ---
 # Only this namespace, only what the manager needs to make, label and remove the pool's pods, volumes and pod tokens.
+# RBAC cannot narrow creates by name or content: run the pool in its own namespace (namespace.create) and, on
+# Kubernetes 1.30+, set manager.admissionPolicy.enabled to pin what the manager may create.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -100,7 +102,8 @@ spec:
         checksum/worker-pod: {{ include "orca-worker-pool.workerPodSpec" . | sha256sum }}
     spec:
       serviceAccountName: {{ $manager }}
-      automountServiceAccountToken: true
+      # The API token goes to the manager container only (kube-api below), not to its init container.
+      automountServiceAccountToken: false
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -182,6 +185,9 @@ spec:
               mountPath: /etc/machine-id
               subPath: machine-id
               readOnly: true
+            - name: kube-api
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
@@ -208,4 +214,15 @@ spec:
           emptyDir:
             medium: Memory
             sizeLimit: 1Mi
+        - name: kube-api
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3600
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
 {{- end }}

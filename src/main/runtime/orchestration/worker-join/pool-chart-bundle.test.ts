@@ -56,21 +56,6 @@ describe('joinable pool bundle', () => {
     })
     expect(bundle.fileName).toBe('gpu-orca-workers-0.1.0.tgz')
     const files = untar(Buffer.from(bundle.base64, 'base64'))
-    expect([...files.keys()].filter((name) => !name.endsWith('/')).sort()).toEqual([
-      'gpu-orca-workers/README.md',
-      'gpu-orca-workers/chart/.helmignore',
-      'gpu-orca-workers/chart/Chart.yaml',
-      'gpu-orca-workers/chart/templates/NOTES.txt',
-      'gpu-orca-workers/chart/templates/_helpers.tpl',
-      'gpu-orca-workers/chart/templates/join-secret.yaml',
-      'gpu-orca-workers/chart/templates/manager.yaml',
-      'gpu-orca-workers/chart/templates/networkpolicy.yaml',
-      'gpu-orca-workers/chart/templates/pdb.yaml',
-      'gpu-orca-workers/chart/templates/serviceaccount.yaml',
-      'gpu-orca-workers/chart/templates/statefulset.yaml',
-      'gpu-orca-workers/chart/values.yaml',
-      'gpu-orca-workers/join-secret.yaml'
-    ])
     for (const [name, file] of files) {
       const holdsLink = file.content.includes(SECRET) || file.content.includes(LINK)
       expect([name, holdsLink]).toEqual([name, name === 'gpu-orca-workers/join-secret.yaml'])

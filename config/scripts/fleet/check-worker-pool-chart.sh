@@ -5,6 +5,8 @@ chart="$(cd "$(dirname "$0")/../../../resources/fleet/worker-pool-chart" && pwd)
 golden="$chart/ci/golden-render.yaml"
 values="$chart/ci/golden-values.yaml"
 helm lint --strict "$chart" -f "$values"
+helm lint --strict "$chart" -f "$values" --set mode=on-demand --set-string join.managerLink=link \
+  --set namespace.create=true --set manager.admissionPolicy.enabled=true
 rendered="$(helm template example "$chart" --namespace workers -f "$values")"
 if [ "${1:-}" = "--update" ]; then
   printf '%s\n' "$rendered" >"$golden"

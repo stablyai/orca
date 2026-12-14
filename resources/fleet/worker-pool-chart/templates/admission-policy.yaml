@@ -1,0 +1,88 @@
+{{- if and (eq .Values.mode "on-demand") .Values.manager.admissionPolicy.enabled }}
+{{- $fullname := include "orca-worker-pool.fullname" . }}
+{{- $manager := printf "%s-manager" $fullname | trunc 63 | trimSuffix "-" }}
+{{- $name := printf "orca-pool-%s-%s" .Release.Namespace $fullname | trunc 63 | trimSuffix "-" }}
+{{- $pool := .Values.pool.name }}
+{{- $extraVolumes := list }}
+{{- range .Values.extraVolumes }}
+{{- $extraVolumes = append $extraVolumes .name }}
+{{- end }}
+# RBAC cannot narrow "create pods" by name or content: this policy lets the manager's account create, change and
+# delete only this pool's objects, and create only worker pods made from the chart's template.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "orca-worker-pool.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [pods, persistentvolumeclaims, secrets]
+  matchConditions:
+    - name: pool-manager
+      expression: {{ printf "request.userInfo.username == 'system:serviceaccount:%s:%s'" .Release.Namespace $manager | quote }}
+  variables:
+    - name: obj
+      expression: "request.operation == 'DELETE' ? oldObject : object"
+    - name: role
+      expression: "has(variables.obj.metadata.labels) && 'orca.dev/role' in variables.obj.metadata.labels ? variables.obj.metadata.labels['orca.dev/role'] : ''"
+  validations:
+    - expression: {{ printf "has(variables.obj.metadata.labels) && 'orca.dev/pool' in variables.obj.metadata.labels && variables.obj.metadata.labels['orca.dev/pool'] == '%s'" $pool | quote }}
+      message: the pool manager may only touch objects of its own pool
+    - expression: {{ printf "request.operation != 'UPDATE' || (has(oldObject.metadata.labels) && 'orca.dev/pool' in oldObject.metadata.labels && oldObject.metadata.labels['orca.dev/pool'] == '%s')" $pool | quote }}
+      message: the pool manager may only change objects of its own pool
+    - expression: "request.operation != 'UPDATE' || request.resource.resource != 'pods' || object.spec == oldObject.spec"
+      message: the pool manager may only relabel its pods
+    - expression: >-
+        request.operation != 'CREATE' || request.resource.resource != 'pods' || (
+          variables.role == 'worker' &&
+          object.metadata.name.startsWith('{{ $fullname }}-') &&
+          object.spec.serviceAccountName == '{{ include "orca-worker-pool.serviceAccountName" . }}' &&
+          has(object.spec.automountServiceAccountToken) && object.spec.automountServiceAccountToken == false &&
+          !(has(object.spec.hostNetwork) && object.spec.hostNetwork) &&
+          !(has(object.spec.hostPID) && object.spec.hostPID) &&
+          !(has(object.spec.hostIPC) && object.spec.hostIPC) &&
+          !has(object.spec.ephemeralContainers) &&
+          object.spec.containers.all(c, c.image == '{{ include "orca-worker-pool.image" . }}') &&
+          (!has(object.spec.initContainers) || object.spec.initContainers.all(c, c.image == '{{ include "orca-worker-pool.image" . }}')) &&
+          (!has(object.spec.volumes) || object.spec.volumes.all(v,
+            (has(v.secret) && has(v.secret.secretName) &&
+              (v.secret.secretName == '{{ include "orca-worker-pool.joinSecret" . }}' || v.secret.secretName.startsWith(object.metadata.name + '-token-'))) ||
+            (has(v.persistentVolumeClaim) && v.persistentVolumeClaim.claimName.startsWith('{{ $fullname }}-')) ||
+            has(v.emptyDir) ||
+            v.name in {{ $extraVolumes | toJson }}))
+        )
+      message: the pool manager may only create worker pods from the chart's template
+    - expression: >-
+        request.operation != 'CREATE' || request.resource.resource != 'persistentvolumeclaims' || (
+          variables.role == 'volume' &&
+          object.metadata.name.startsWith('{{ $fullname }}-') &&
+          !has(object.spec.dataSource) && !has(object.spec.dataSourceRef) && !has(object.spec.volumeName)
+        )
+      message: the pool manager may only create new, empty volumes for its pods
+    - expression: >-
+        request.operation != 'CREATE' || request.resource.resource != 'secrets' || (
+          variables.role == 'pod-token' && object.type == 'Opaque' &&
+          has(object.metadata.ownerReferences) && object.metadata.ownerReferences.all(o, o.kind == 'Pod')
+        )
+      message: the pool manager may only create its pods' join token Secrets
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "orca-worker-pool.labels" . | nindent 4 }}
+spec:
+  policyName: {{ $name }}
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ .Release.Namespace }}
+{{- end }}

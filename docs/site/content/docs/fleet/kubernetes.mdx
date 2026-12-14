@@ -94,7 +94,19 @@ join:
 | Scale    | `--set replicas=N`                             | **Min idle pods** (warm pods), **Max pods** and sizes, edited in Fleet and applied live without Helm; starts beyond max pods wait in a queue |
 | Use for  | Always-on build and test hosts                 | Many parallel tasks; idle capacity that should cost nothing                                                                                  |
 
-The on-demand manager runs a full Orca server (it requests 2 GiB; 512 MiB is too little), joins with its own link, takes no work, and may only create, label and delete this pool's pods and volumes in its namespace. Starts are fast when warm pods are set.
+The on-demand manager runs a full Orca server (it requests 2 GiB; 512 MiB is too little), joins with its own link, takes no work, and creates, labels and deletes this pool's pods and volumes. Starts are fast when warm pods are set.
+
+### Isolate an on-demand pool
+
+Kubernetes RBAC cannot limit pod creation to particular names or contents. The manager's Role therefore allows creating pods, volumes and Secrets anywhere in its namespace, and creating a pod is enough to mount any Secret there or run as any service account there. Its API token is mounted only into the manager container. Give each on-demand pool a namespace of its own:
+
+- `--set namespace.create=true` makes the chart render the namespace with the restricted Pod Security labels. Use it instead of `--create-namespace`. The namespace is kept on uninstall because it holds the pool's volumes.
+- On Kubernetes 1.30 and later, `--set manager.admissionPolicy.enabled=true` adds a ValidatingAdmissionPolicy. It lets the manager's account change only this pool's objects and create only:
+  - worker pods built from the chart's template: service account, image and volumes
+  - new empty volumes
+  - its pods' token Secrets
+
+  The policy is cluster-scoped, so installing it needs cluster-wide rights.
 
 ## Persistence
 
