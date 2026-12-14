@@ -4,7 +4,8 @@
 import { findTabByIdOrChatAlias } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
 import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { RuntimeMobileSessionClientTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import { ownedEditorFileId } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
@@ -33,6 +34,23 @@ export const FRAME_DRAWN_FOLLOW_INTENT_TTL_MS = 15_000
 const MAX_PENDING_FRAME_DRAWN_FOLLOWS = 256
 
 const pendingFollowByWorktree = new Map<string, PendingFrameDrawnFollow>()
+
+export function workspaceFollowSelectionKey(
+  state: {
+    activeGroupIdByWorktree: Readonly<Record<string, string | undefined>>
+    groupsByWorktree: Readonly<Record<string, readonly TabGroup[] | undefined>>
+    terminalLayoutsByTabId: Readonly<Record<string, TerminalLayoutSnapshot | undefined>>
+  },
+  worktreeId: string
+): string {
+  const groups = (state.groupsByWorktree[worktreeId] ?? []).map((group) => {
+    const leaf = group.activeTabId
+      ? (state.terminalLayoutsByTabId[group.activeTabId]?.activeLeafId ?? '')
+      : ''
+    return `${group.id}:${group.activeTabId ?? ''}:${leaf}`
+  })
+  return `${state.activeGroupIdByWorktree[worktreeId] ?? ''}|${groups.join(',')}`
+}
 
 export function toFrameDrawnFollowTarget(
   tab: RuntimeMobileSessionClientTab

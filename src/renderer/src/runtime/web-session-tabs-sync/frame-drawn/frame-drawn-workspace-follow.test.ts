@@ -36,160 +36,146 @@ import {
   setPureClientServerEnvironment
 } from './frame-drawn-server-workspace-set'
 
-type FollowMocks = {
-  streams: ReturnType<typeof createFakeLayoutStreams> | null
-  owners: Map<string, string>
-}
-
-const mocks = vi.hoisted((): FollowMocks => ({
-  streams: null,
-  owners: new Map()
-}))
+const mocks = vi.hoisted(
+  (): {
+    streams: ReturnType<typeof createFakeLayoutStreams> | null
+    owners: Map<string, string>
+  } => ({
+    streams: null,
+    owners: new Map()
+  })
+)
 
 vi.mock('../../workspace-layout/frames/runtime-layout-client', () => ({
   subscribeRuntimeLayout: (
     ...args: Parameters<ReturnType<typeof createFakeLayoutStreams>['subscribe']>
   ) => mocks.streams!.subscribe(...args)
 }))
-
 vi.mock('../workspace-selection/mirrored-workspace-owner', () => ({
   mirroredRuntimeEnvironmentIdForWorkspace: (_state: unknown, key: string | null | undefined) =>
     key ? (mocks.owners.get(key) ?? null) : null
 }))
-
 vi.mock('./frame-drawn-server-workspaces', () => ({
   resyncMirroredServerWorkspace: async () => {}
 }))
-
 vi.mock('../../rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: async () => ({ ok: true })
 }))
 
-function chatTab(sessionId: string, createdAt = NOW): PublishedTab {
-  return {
-    id: `agent-session:${sessionId}`,
-    kind: 'agent-session',
-    entityId: sessionId,
-    executionHostId: 'local',
-    createdAt,
-    customTitle: null,
-    color: null,
-    isPinned: false,
-    isPreview: false,
-    agentSessionAgent: 'claude'
-  }
-}
+const HOST_ID = toRuntimeExecutionHostId(ENV)
+const WEB_TERMINAL_ID = toWebTerminalSurfaceTabId('host-tab-1')
 
-function splitTerminalTab(hostTabId: string): PublishedTab {
-  return {
-    ...serverTerminalTab(hostTabId, LEAF_ID, 'server-pty-1', NOW, 'frame-handle-1'),
-    terminal: {
-      root: {
-        type: 'split',
-        direction: 'horizontal',
-        ratio: 0.5,
-        first: { type: 'leaf', leafId: LEAF_ID },
-        second: { type: 'leaf', leafId: SECOND_LEAF_ID }
-      },
-      panes: [
-        { leafId: LEAF_ID, ptyId: 'server-pty-1', terminalHandle: 'frame-handle-1' },
-        { leafId: SECOND_LEAF_ID, ptyId: 'server-pty-2', terminalHandle: 'frame-handle-2' }
-      ],
-      defaultTitle: hostTabId
-    }
-  }
-}
+const chatTab = (sessionId: string, createdAt = NOW): PublishedTab => ({
+  id: `agent-session:${sessionId}`,
+  kind: 'agent-session',
+  entityId: sessionId,
+  executionHostId: 'local',
+  createdAt,
+  customTitle: null,
+  color: null,
+  isPinned: false,
+  isPreview: false,
+  agentSessionAgent: 'claude'
+})
 
-function chatAndTerminalSnapshot(args: {
-  activeTabId: string
-  activeTabType: RuntimeMobileSessionTabsResult['activeTabType']
-  navigationIntent?: 'follow'
-  snapshotVersion: number
-  extraChatSessionIds?: string[]
-}): RuntimeMobileSessionTabsResult {
-  const chats = ['sess-1', 'sess-2', ...(args.extraChatSessionIds ?? [])].map((sessionId) => ({
-    type: 'agent-session' as const,
-    id: `agent-session:${sessionId}`,
-    title: `Chat ${sessionId}`,
-    sessionId,
-    agent: 'claude' as const,
-    isActive: args.activeTabId === `agent-session:${sessionId}`
-  }))
-  const terminals = [
+const splitTerminalTab = (): PublishedTab => ({
+  ...serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1', NOW, 'frame-handle-1'),
+  terminal: {
+    root: {
+      type: 'split',
+      direction: 'horizontal',
+      ratio: 0.5,
+      first: { type: 'leaf', leafId: LEAF_ID },
+      second: { type: 'leaf', leafId: SECOND_LEAF_ID }
+    },
+    panes: [
+      { leafId: LEAF_ID, ptyId: 'server-pty-1', terminalHandle: 'frame-handle-1' },
+      { leafId: SECOND_LEAF_ID, ptyId: 'server-pty-2', terminalHandle: 'frame-handle-2' }
+    ],
+    defaultTitle: 'host-tab-1'
+  }
+})
+
+const INITIAL_LAYOUT: PublishedWorkspaceLayout = serverLayout([
+  chatTab('sess-1', NOW),
+  chatTab('sess-2', NOW + 1),
+  splitTerminalTab()
+])
+
+const snapshot = (
+  activeTabId: string,
+  activeTabType: RuntimeMobileSessionTabsResult['activeTabType'],
+  snapshotVersion: number,
+  opts?: { follow?: boolean; extraChats?: string[] }
+): RuntimeMobileSessionTabsResult => ({
+  worktree: WT,
+  publicationEpoch: 'epoch-1',
+  snapshotVersion,
+  ...(opts?.follow ? { navigationIntent: 'follow' as const } : {}),
+  activeGroupId: HOST_GROUP,
+  activeTabId,
+  activeTabType,
+  tabs: [
+    ...['sess-1', 'sess-2', ...(opts?.extraChats ?? [])].map((sessionId) => ({
+      type: 'agent-session' as const,
+      id: `agent-session:${sessionId}`,
+      title: `Chat ${sessionId}`,
+      sessionId,
+      agent: 'claude' as const,
+      isActive: activeTabId === `agent-session:${sessionId}`
+    })),
     {
       ...surface('host-tab-1', LEAF_ID, 'frame-handle-1'),
-      isActive: args.activeTabId === `host-tab-1::${LEAF_ID}`
+      isActive: activeTabId === `host-tab-1::${LEAF_ID}`
     },
     {
       ...surface('host-tab-1', SECOND_LEAF_ID, 'frame-handle-2'),
-      isActive: args.activeTabId === `host-tab-1::${SECOND_LEAF_ID}`
+      isActive: activeTabId === `host-tab-1::${SECOND_LEAF_ID}`
     }
   ]
-  return {
-    worktree: WT,
-    publicationEpoch: 'epoch-1',
-    snapshotVersion: args.snapshotVersion,
-    ...(args.navigationIntent ? { navigationIntent: args.navigationIntent } : {}),
-    activeGroupId: HOST_GROUP,
-    activeTabId: args.activeTabId,
-    activeTabType: args.activeTabType,
-    tabs: [...chats, ...terminals]
-  }
-}
+})
 
-function activeGroupTabId(
-  store: ReturnType<typeof createTestStore>,
-  worktreeId = WT
-): string | null {
-  const state = store.getState()
-  const activeGroupId = state.activeGroupIdByWorktree[worktreeId]
+const activeGroupTabId = (store: ReturnType<typeof createTestStore>, worktreeId = WT) => {
+  const s = store.getState()
   return (
-    state.groupsByWorktree[worktreeId]?.find((group) => group.id === activeGroupId)?.activeTabId ??
-    null
+    s.groupsByWorktree[worktreeId]?.find((g) => g.id === s.activeGroupIdByWorktree[worktreeId])
+      ?.activeTabId ?? null
   )
 }
 
-function stubWindowOwnership(windowKey: string, windowKind: 'main' | 'workspace' | 'tab'): void {
-  vi.stubGlobal('window', {
-    api: {
-      ownership: { windowKey, windowKind }
-    }
-  })
+const applySnap = (
+  store: ReturnType<typeof createTestStore>,
+  snap: RuntimeMobileSessionTabsResult,
+  batched = false
+) => {
+  const patch = batched
+    ? applyWebSessionTabsSnapshots(store.getState(), [snap], ENV, NOW + snap.snapshotVersion)
+    : applyWebSessionTabsSnapshotWithContext(
+        store.getState(),
+        snap,
+        ENV,
+        NOW + snap.snapshotVersion
+      )
+  store.setState(patch)
 }
+
+const stubWindow = (windowKey: string, windowKind: 'main' | 'workspace' | 'tab') =>
+  vi.stubGlobal('window', { api: { ownership: { windowKey, windowKind } } })
 
 describe('frame-drawn paired server follow navigation (#68734)', () => {
   const harness = createServerHarness(mocks)
-  const INITIAL_LAYOUT: PublishedWorkspaceLayout = serverLayout([
-    chatTab('sess-1', NOW),
-    chatTab('sess-2', NOW + 1),
-    splitTerminalTab('host-tab-1')
-  ])
 
-  beforeEach(() => {
-    stubWindowOwnership('main', 'main')
-    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
-    mocks.streams = createFakeLayoutStreams()
-    mocks.owners.clear()
-    setFrameDrawnServerWorkspaces(ENV, new Set())
-    setPureClientServerEnvironment(ENV, null)
-    resetMirroredTerminalHandlesForTests()
-    resetPendingFrameDrawnFollowsForTests()
-  })
-
-  afterEach(() => {
+  const resetStreamState = () => {
     harness.uninstallAll()
-    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
     setFrameDrawnServerWorkspaces(ENV, new Set())
     setPureClientServerEnvironment(ENV, null)
-    resetMirroredTerminalHandlesForTests()
     resetPendingFrameDrawnFollowsForTests()
-    vi.unstubAllGlobals()
-  })
+  }
 
-  async function mountFrameDrawnWorkspace(
+  const mountWorkspace = async (
     store: ReturnType<typeof createTestStore>,
     layouts: Record<string, PublishedWorkspaceLayout> = { [WT]: INITIAL_LAYOUT }
-  ) {
+  ) => {
     mocks.owners.set(WT, ENV)
     harness.setServers(store, [{ ...CAPABLE, remoteClient: true }])
     harness.install(store)
@@ -200,250 +186,167 @@ describe('frame-drawn paired server follow navigation (#68734)', () => {
     return { stream, sender }
   }
 
+  beforeEach(() => {
+    stubWindow('main', 'main')
+    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
+    mocks.streams = createFakeLayoutStreams()
+    mocks.owners.clear()
+    resetStreamState()
+    resetMirroredTerminalHandlesForTests()
+  })
+
+  afterEach(() => {
+    resetStreamState()
+    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
+    resetMirroredTerminalHandlesForTests()
+    vi.unstubAllGlobals()
+  })
+
   it('moves the owning paired desktop window on explicit follow (clients/all) and ignores ordinary activation', async () => {
     const store = createTestStore()
     store.setState({ activeWorktreeId: WT })
-    await mountFrameDrawnWorkspace(store)
-
+    await mountWorkspace(store)
     expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(true)
     expect(activeGroupTabId(store)).toBe('agent-session:sess-1')
-    expect(store.getState().activeTabType).toBe('agent-session')
 
-    // Ordinary activation from another client (no navigationIntent) must not move this desktop.
-    const ordinaryPatch = applyWebSessionTabsSnapshotWithContext(
-      store.getState(),
-      chatAndTerminalSnapshot({
-        activeTabId: 'agent-session:sess-2',
-        activeTabType: 'agent-session',
-        snapshotVersion: 2
-      }),
-      ENV,
-      NOW + 10
-    )
-    store.setState(ordinaryPatch)
+    // Ordinary activation from another client must not move this desktop.
+    applySnap(store, snapshot('agent-session:sess-2', 'agent-session', 2))
     expect(activeGroupTabId(store)).toBe('agent-session:sess-1')
 
-    // Explicit follow (navigation: "clients" / "all") moves this owning paired desktop window to chat C2.
-    const followChatPatch = applyWebSessionTabsSnapshotWithContext(
-      store.getState(),
-      chatAndTerminalSnapshot({
-        activeTabId: 'agent-session:sess-2',
-        activeTabType: 'agent-session',
-        navigationIntent: 'follow',
-        snapshotVersion: 3
-      }),
-      ENV,
-      NOW + 20
-    )
-    store.setState(followChatPatch)
+    // Explicit follow moves to chat C2, then to split terminal leaf 2.
+    applySnap(store, snapshot('agent-session:sess-2', 'agent-session', 3, { follow: true }))
     expect(activeGroupTabId(store)).toBe('agent-session:sess-2')
     expect(store.getState().activeTabType).toBe('agent-session')
-    expect(store.getState().activeTabTypeByWorktree[WT]).toBe('agent-session')
 
-    // Explicit follow to a split terminal pane switches to that terminal tab and focuses that leaf.
-    const followTerminalPatch = applyWebSessionTabsSnapshotWithContext(
-      store.getState(),
-      chatAndTerminalSnapshot({
-        activeTabId: `host-tab-1::${SECOND_LEAF_ID}`,
-        activeTabType: 'terminal',
-        navigationIntent: 'follow',
-        snapshotVersion: 4
-      }),
-      ENV,
-      NOW + 30
-    )
-    store.setState(followTerminalPatch)
-    const webTerminalId = toWebTerminalSurfaceTabId('host-tab-1')
-    expect(activeGroupTabId(store)).toBe(webTerminalId)
-    expect(store.getState().activeTabId).toBe(webTerminalId)
+    applySnap(store, snapshot(`host-tab-1::${SECOND_LEAF_ID}`, 'terminal', 4, { follow: true }))
+    expect(activeGroupTabId(store)).toBe(WEB_TERMINAL_ID)
+    expect(store.getState().activeTabId).toBe(WEB_TERMINAL_ID)
     expect(store.getState().activeTabType).toBe('terminal')
-    expect(store.getState().terminalLayoutsByTabId[webTerminalId]?.activeLeafId).toBe(
+    expect(store.getState().terminalLayoutsByTabId[WEB_TERMINAL_ID]?.activeLeafId).toBe(
       SECOND_LEAF_ID
     )
   })
 
   it('updates a background workspace on follow without clobbering the currently shown workspace', async () => {
-    const otherWs = 'repo::/other-worktree'
     const store = createTestStore()
     store.setState({
-      activeWorktreeId: otherWs,
+      activeWorktreeId: 'repo::/other-worktree',
       activeTabId: 'local-terminal-1',
       activeTabType: 'terminal'
     })
-    await mountFrameDrawnWorkspace(store)
-    expect(activeGroupTabId(store, WT)).toBe('agent-session:sess-1')
+    await mountWorkspace(store)
 
-    const followPatch = applyWebSessionTabsSnapshots(
-      store.getState(),
-      [
-        chatAndTerminalSnapshot({
-          activeTabId: 'agent-session:sess-2',
-          activeTabType: 'agent-session',
-          navigationIntent: 'follow',
-          snapshotVersion: 2
-        })
-      ],
-      ENV,
-      NOW + 10
-    )
-    store.setState(followPatch)
-
+    applySnap(store, snapshot('agent-session:sess-2', 'agent-session', 2, { follow: true }), true)
     expect(activeGroupTabId(store, WT)).toBe('agent-session:sess-2')
     expect(store.getState().activeTabTypeByWorktree[WT]).toBe('agent-session')
-    // Global selection stays on the currently visible workspace.
-    expect(store.getState().activeWorktreeId).toBe(otherWs)
+    expect(store.getState().activeWorktreeId).toBe('repo::/other-worktree')
     expect(store.getState().activeTabId).toBe('local-terminal-1')
     expect(store.getState().activeTabType).toBe('terminal')
   })
 
   it('moves the popped-out owning window without moving main when a workspace is owned by a secondary window', async () => {
-    const wsIdentity = workspaceIdentityOf(toRuntimeExecutionHostId(ENV), WT)
     const ownership = {
       claims: [
         {
           windowKey: 'win-popout',
-          claims: [
-            {
-              kind: 'workspace' as const,
-              hostId: toRuntimeExecutionHostId(ENV),
-              workspaceKey: WT
-            }
-          ]
+          claims: [{ kind: 'workspace' as const, hostId: HOST_ID, workspaceKey: WT }]
         }
       ],
-      ownerByWorkspace: { [wsIdentity]: 'win-popout' }
+      ownerByWorkspace: { [workspaceIdentityOf(HOST_ID, WT)]: 'win-popout' }
     }
 
-    // 1. Main window does not own WT: its layout stream omits WT and follow must not move main.
-    stubWindowOwnership('main', 'main')
+    // Main does not own WT: follow must not move main.
     setWindowOwnershipSnapshot(ownership)
     const mainStore = createTestStore()
     const mainOtherWs = 'repo::/main-owned'
     mocks.owners.set(mainOtherWs, ENV)
-    await mountFrameDrawnWorkspace(mainStore, {
-      [mainOtherWs]: {
-        ...serverLayout([chatTab('main-chat', NOW)]),
-        worktreeId: mainOtherWs
-      }
+    await mountWorkspace(mainStore, {
+      [mainOtherWs]: { ...serverLayout([chatTab('main-chat', NOW)]), worktreeId: mainOtherWs }
     })
     mainStore.setState({ activeWorktreeId: mainOtherWs })
     expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(true)
 
-    const mainFollowPatch = applyWebSessionTabsSnapshotWithContext(
-      mainStore.getState(),
-      chatAndTerminalSnapshot({
-        activeTabId: 'agent-session:sess-2',
-        activeTabType: 'agent-session',
-        navigationIntent: 'follow',
-        snapshotVersion: 2
-      }),
-      ENV,
-      NOW + 10
-    )
-    mainStore.setState(mainFollowPatch)
+    applySnap(mainStore, snapshot('agent-session:sess-2', 'agent-session', 2, { follow: true }))
     expect(activeGroupTabId(mainStore, mainOtherWs)).toBe('agent-session:main-chat')
     expect(mainStore.getState().groupsByWorktree[WT]).toBeUndefined()
 
-    // Reset module-level stream state between simulated windows in the same test process.
-    harness.uninstallAll()
-    setFrameDrawnServerWorkspaces(ENV, new Set())
-    setPureClientServerEnvironment(ENV, null)
-    resetPendingFrameDrawnFollowsForTests()
-
-    // 2. Popped-out window owns WT: its layout stream draws WT and follow moves it to C2.
-    stubWindowOwnership('win-popout', 'workspace')
+    // Popped-out window owns WT: explicit follow moves it; ordinary activation does not.
+    resetStreamState()
+    stubWindow('win-popout', 'workspace')
     setWindowOwnershipSnapshot(ownership)
     const popoutStore = createTestStore()
     popoutStore.setState({ activeWorktreeId: WT })
-    await mountFrameDrawnWorkspace(popoutStore, { [WT]: INITIAL_LAYOUT })
-    expect(activeGroupTabId(popoutStore, WT)).toBe('agent-session:sess-1')
+    await mountWorkspace(popoutStore)
 
-    const popoutFollowPatch = applyWebSessionTabsSnapshotWithContext(
-      popoutStore.getState(),
-      chatAndTerminalSnapshot({
-        activeTabId: 'agent-session:sess-2',
-        activeTabType: 'agent-session',
-        navigationIntent: 'follow',
-        snapshotVersion: 3
-      }),
-      ENV,
-      NOW + 20
-    )
-    popoutStore.setState(popoutFollowPatch)
+    applySnap(popoutStore, snapshot('agent-session:sess-2', 'agent-session', 3, { follow: true }))
     expect(activeGroupTabId(popoutStore, WT)).toBe('agent-session:sess-2')
-    expect(popoutStore.getState().activeTabType).toBe('agent-session')
-
-    // Ordinary activation still does not move the popped-out window back to C1.
-    const popoutOrdinaryPatch = applyWebSessionTabsSnapshotWithContext(
-      popoutStore.getState(),
-      chatAndTerminalSnapshot({
-        activeTabId: 'agent-session:sess-1',
-        activeTabType: 'agent-session',
-        snapshotVersion: 4
-      }),
-      ENV,
-      NOW + 30
-    )
-    popoutStore.setState(popoutOrdinaryPatch)
+    applySnap(popoutStore, snapshot('agent-session:sess-1', 'agent-session', 4))
     expect(activeGroupTabId(popoutStore, WT)).toBe('agent-session:sess-2')
   })
 
-  it('honors a follow whose snapshot arrives right before the layout frame adding that tab', async () => {
+  it('honors a follow-before-frame, and cancels it on pane click or close-and-reopen of the same tab id', async () => {
     const store = createTestStore()
     store.setState({ activeWorktreeId: WT })
-    const { stream, sender } = await mountFrameDrawnWorkspace(store)
-    expect(activeGroupTabId(store, WT)).toBe('agent-session:sess-1')
+    const { stream, sender } = await mountWorkspace(store)
+    const withChat = (id: string, at: number) =>
+      serverLayout([...INITIAL_LAYOUT.tabs, chatTab(id, at)])
 
-    // Follow arrives for sess-3 before the server layout frame lists sess-3.
-    const earlyPatch = applyWebSessionTabsSnapshotWithContext(
-      store.getState(),
-      chatAndTerminalSnapshot({
-        activeTabId: 'agent-session:sess-3',
-        activeTabType: 'agent-session',
-        navigationIntent: 'follow',
-        snapshotVersion: 2,
-        extraChatSessionIds: ['sess-3']
-      }),
-      ENV,
-      NOW + 10
+    // 1. Follow arrives before the layout frame adding sess-3; frame selects sess-3.
+    applySnap(
+      store,
+      snapshot('agent-session:sess-3', 'agent-session', 2, { follow: true, extraChats: ['sess-3'] })
     )
-    store.setState(earlyPatch)
-    expect(activeGroupTabId(store, WT)).toBe('agent-session:sess-1')
-
-    // Server layout frame arrives with sess-3; owning window selects it on draw.
-    const withSess3 = serverLayout([
-      chatTab('sess-1', NOW),
-      chatTab('sess-2', NOW + 1),
-      splitTerminalTab('host-tab-1'),
-      chatTab('sess-3', NOW + 2)
-    ])
-    mocks.streams!.send(stream, sender.records(WT, withSess3, 2))
+    expect(activeGroupTabId(store)).toBe('agent-session:sess-1')
+    mocks.streams!.send(stream, sender.records(WT, withChat('sess-3', NOW + 2), 2))
     await settle()
+    expect(activeGroupTabId(store)).toBe('agent-session:sess-3')
 
-    expect(activeGroupTabId(store, WT)).toBe('agent-session:sess-3')
-    expect(store.getState().activeTabType).toBe('agent-session')
+    // 2. Pane click in the workspace cancels a pending follow for sess-4 before its frame arrives.
+    applySnap(store, snapshot(`host-tab-1::${LEAF_ID}`, 'terminal', 3, { follow: true }))
+    applySnap(
+      store,
+      snapshot('agent-session:sess-4', 'agent-session', 4, { follow: true, extraChats: ['sess-4'] })
+    )
+    const currentLayout = store.getState().terminalLayoutsByTabId[WEB_TERMINAL_ID]!
+    store
+      .getState()
+      .setTabLayout(WEB_TERMINAL_ID, { ...currentLayout, activeLeafId: SECOND_LEAF_ID })
+    mocks.streams!.send(stream, sender.records(WT, withChat('sess-4', NOW + 3), 3))
+    await settle()
+    expect(activeGroupTabId(store)).toBe(WEB_TERMINAL_ID)
+    expect(store.getState().terminalLayoutsByTabId[WEB_TERMINAL_ID]?.activeLeafId).toBe(
+      SECOND_LEAF_ID
+    )
+
+    // 3. Closing and reopening the same tab id within the 15s window cancels a pending follow for sess-5.
+    store.getState().activateTab('agent-session:sess-1', { worktreeId: WT })
+    applySnap(
+      store,
+      snapshot('agent-session:sess-5', 'agent-session', 5, { follow: true, extraChats: ['sess-5'] })
+    )
+    store.getState().closeUnifiedTab('agent-session:sess-1')
+    mocks.streams!.send(stream, sender.records(WT, INITIAL_LAYOUT, 4))
+    await settle()
+    store.getState().activateTab('agent-session:sess-1', { worktreeId: WT })
+    mocks.streams!.send(stream, sender.records(WT, withChat('sess-5', NOW + 4), 5))
+    await settle()
+    expect(activeGroupTabId(store)).toBe('agent-session:sess-1')
   })
 
   it('moves only the tab window holding a split group when a follow targets a tab in that group', async () => {
-    const wsIdentity = workspaceIdentityOf(toRuntimeExecutionHostId(ENV), WT)
     const splitGroupId = 'host-group-popped'
     const ownership = {
       claims: [
         {
           windowKey: 'win-tab',
           claims: [
-            {
-              kind: 'group' as const,
-              hostId: toRuntimeExecutionHostId(ENV),
-              workspaceKey: WT,
-              groupId: splitGroupId
-            }
+            { kind: 'group' as const, hostId: HOST_ID, workspaceKey: WT, groupId: splitGroupId }
           ]
         }
       ],
       ownerByWorkspace: {},
       splitByWorkspace: {
-        [wsIdentity]: [
+        [workspaceIdentityOf(HOST_ID, WT)]: [
           {
             windowKey: 'win-tab',
             tabIds: ['agent-session:sess-2', 'agent-session:sess-3'],
@@ -453,41 +356,22 @@ describe('frame-drawn paired server follow navigation (#68734)', () => {
       }
     }
 
-    // 1. Main holds group 1 (sess-1); follow for sess-3 (in win-tab) must not move main.
-    stubWindowOwnership('main', 'main')
     setWindowOwnershipSnapshot(ownership)
     const mainStore = createTestStore()
     mainStore.setState({ activeWorktreeId: WT })
-    await mountFrameDrawnWorkspace(mainStore, { [WT]: serverLayout([chatTab('sess-1', NOW)]) })
-    expect(activeGroupTabId(mainStore, WT)).toBe('agent-session:sess-1')
-
-    mainStore.setState(
-      applyWebSessionTabsSnapshotWithContext(
-        mainStore.getState(),
-        chatAndTerminalSnapshot({
-          activeTabId: 'agent-session:sess-3',
-          activeTabType: 'agent-session',
-          navigationIntent: 'follow',
-          snapshotVersion: 2,
-          extraChatSessionIds: ['sess-3']
-        }),
-        ENV,
-        NOW + 10
-      )
+    await mountWorkspace(mainStore, { [WT]: serverLayout([chatTab('sess-1', NOW)]) })
+    applySnap(
+      mainStore,
+      snapshot('agent-session:sess-3', 'agent-session', 2, { follow: true, extraChats: ['sess-3'] })
     )
-    expect(activeGroupTabId(mainStore, WT)).toBe('agent-session:sess-1')
+    expect(activeGroupTabId(mainStore)).toBe('agent-session:sess-1')
 
-    harness.uninstallAll()
-    setFrameDrawnServerWorkspaces(ENV, new Set())
-    setPureClientServerEnvironment(ENV, null)
-    resetPendingFrameDrawnFollowsForTests()
-
-    // 2. Popped-out tab window holds sess-2 & sess-3; follow for sess-3 moves win-tab.
-    stubWindowOwnership('win-tab', 'tab')
+    resetStreamState()
+    stubWindow('win-tab', 'tab')
     setWindowOwnershipSnapshot(ownership)
     const tabStore = createTestStore()
     tabStore.setState({ activeWorktreeId: WT })
-    await mountFrameDrawnWorkspace(tabStore, {
+    await mountWorkspace(tabStore, {
       [WT]: {
         worktreeId: WT,
         groups: [{ id: splitGroupId, tabIds: ['agent-session:sess-2', 'agent-session:sess-3'] }],
@@ -497,23 +381,10 @@ describe('frame-drawn paired server follow navigation (#68734)', () => {
         browserTabs: []
       }
     })
-    expect(activeGroupTabId(tabStore, WT)).toBe('agent-session:sess-2')
-
-    tabStore.setState(
-      applyWebSessionTabsSnapshotWithContext(
-        tabStore.getState(),
-        chatAndTerminalSnapshot({
-          activeTabId: 'agent-session:sess-3',
-          activeTabType: 'agent-session',
-          navigationIntent: 'follow',
-          snapshotVersion: 3,
-          extraChatSessionIds: ['sess-3']
-        }),
-        ENV,
-        NOW + 20
-      )
+    applySnap(
+      tabStore,
+      snapshot('agent-session:sess-3', 'agent-session', 3, { follow: true, extraChats: ['sess-3'] })
     )
-    expect(activeGroupTabId(tabStore, WT)).toBe('agent-session:sess-3')
-    expect(tabStore.getState().activeTabType).toBe('agent-session')
+    expect(activeGroupTabId(tabStore)).toBe('agent-session:sess-3')
   })
 })

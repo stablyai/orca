@@ -17,19 +17,10 @@ import {
   recordPendingFrameDrawnFollow,
   resolveFrameDrawnFollowTab,
   toFrameDrawnFollowTarget,
+  workspaceFollowSelectionKey,
   type FrameDrawnFollowTarget
 } from './frame-drawn-follow-intent'
 import { frameDrawnServerWorkspaceIds } from './frame-drawn-server-workspace-set'
-
-function workspaceTabSelectionKey(
-  state: Pick<WebSessionTabsSyncState, 'activeGroupIdByWorktree' | 'groupsByWorktree'>,
-  worktreeId: string
-): string {
-  const groups = (state.groupsByWorktree[worktreeId] ?? []).map(
-    (group) => `${group.id}:${group.activeTabId ?? ''}`
-  )
-  return `${state.activeGroupIdByWorktree[worktreeId] ?? ''}|${groups.join(',')}`
-}
 
 function isOwnedFrameDrawnServerWorkspace(environmentId: string, worktreeId: string): boolean {
   if (!frameDrawnServerWorkspaceIds(environmentId)?.has(worktreeId)) {
@@ -92,7 +83,7 @@ export function buildFrameDrawnWorkspaceFollowPatch(
       environmentId,
       worktreeId,
       target,
-      selection: workspaceTabSelectionKey(state, worktreeId),
+      selection: workspaceFollowSelectionKey(state, worktreeId),
       recordedAt: Date.now()
     })
   }

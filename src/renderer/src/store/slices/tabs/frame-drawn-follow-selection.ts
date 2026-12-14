@@ -7,7 +7,8 @@ import {
   clearPendingFrameDrawnFollow,
   FRAME_DRAWN_FOLLOW_INTENT_TTL_MS,
   peekPendingFrameDrawnFollow,
-  resolveFrameDrawnFollowTab
+  resolveFrameDrawnFollowTab,
+  workspaceFollowSelectionKey
 } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import { replaceRecordEntries } from '../../record-transitions/keyed-record-transitions'
 import type { AppState } from '../../types'
@@ -36,16 +37,6 @@ export type FrameDrawnFollowSelectionState = ActiveSurfaceSourceState &
     | 'activeTabType'
     | 'terminalLayoutsByTabId'
   >
-
-function workspaceSelectionKey(
-  state: Pick<AppState, 'activeGroupIdByWorktree' | 'groupsByWorktree'>,
-  worktreeId: string
-): string {
-  const groups = (state.groupsByWorktree[worktreeId] ?? []).map(
-    (group) => `${group.id}:${group.activeTabId ?? ''}`
-  )
-  return `${state.activeGroupIdByWorktree[worktreeId] ?? ''}|${groups.join(',')}`
-}
 
 /** Store patch selecting a frame-drawn tab (and optional terminal pane leaf) via existing selection helpers. */
 export function buildFrameDrawnTabSelectionPatch(
@@ -130,7 +121,7 @@ export function withPendingFrameDrawnFollowSelections(
       clearPendingFrameDrawnFollow(worktreeId)
       continue
     }
-    if (workspaceSelectionKey(before, worktreeId) !== intent.selection) {
+    if (workspaceFollowSelectionKey(before, worktreeId) !== intent.selection) {
       clearPendingFrameDrawnFollow(worktreeId)
       continue
     }
