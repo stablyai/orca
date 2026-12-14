@@ -136,7 +136,7 @@ export function GroupModePicker(p: {
       label: t('bots.lark.setup.groupMentionOnly', 'Only when mentioned'),
       detail: t(
         'bots.lark.setup.groupMentionOnlyDetail',
-        'No group-read permission and no admin approval. Thread follow-ups need another @mention.'
+        'No group-read permission and no admin approval. Without it the platform only sends @mentions, so a thread follow-up needs another @mention.'
       )
     },
     all_group_messages: {

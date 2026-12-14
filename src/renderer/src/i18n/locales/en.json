@@ -34281,7 +34281,7 @@
         "waitingCountdown": "Waiting for scan · expires in {{time}}",
         "updateCredentialsTitle": "Update {{service}} credentials",
         "groupMentionOnly": "Only when mentioned",
-        "groupMentionOnlyDetail": "No group-read permission and no admin approval. Thread follow-ups need another @mention.",
+        "groupMentionOnlyDetail": "No group-read permission and no admin approval. Without it the platform only sends @mentions, so a thread follow-up needs another @mention.",
         "groupAll": "Every group message",
         "groupAllDetail": "Adds group-read access so thread follow-ups work without another @mention. An admin may have to approve it.",
         "groupHeading": "Group messages",

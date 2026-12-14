@@ -18,12 +18,14 @@ Open **Connectors → Add → Feishu / Lark**, choose your region and how much g
 
 #### Group-message modes
 
-| Mode                                            | Tenant scope asked for                                       | What reaches the bot                                                                                       | Admin approval                                                                      |
-| ----------------------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| **Only when mentioned** (default for a new app) | no group-read scope; `im:message.group_at_msg:readonly` only | direct messages, group `@mentions`, and replies inside a thread it already started when Feishu pushes them | not needed for reading groups                                                       |
-| **Every group message**                         | adds `im:message.group_msg` (sensitive)                      | everything above, plus unmentioned follow-ups in a group thread                                            | may be required; the panel then shows **Pending admin approval** with an admin link |
+| Mode                                            | Tenant scope asked for                                       | What reaches the bot                                                                     | Admin approval                                                                      |
+| ----------------------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| **Only when mentioned** (default for a new app) | no group-read scope; `im:message.group_at_msg:readonly` only | direct messages, and group `@mentions` (a mention inside a thread continues that thread) | not needed for reading groups                                                       |
+| **Every group message**                         | adds `im:message.group_msg` (sensitive)                      | everything above, plus unmentioned follow-ups in a group thread                          | may be required; the panel then shows **Pending admin approval** with an admin link |
 
-**Only when mentioned** is the right choice for most orgs: nothing is asked of an admin, and `@mention` in a group starts a thread that Orca answers. It gives up one thing — an unmentioned follow-up inside a group thread is not delivered to the bot, so the next message has to `@mention` it again (or reply inside the thread where Feishu still pushes it).
+**Only when mentioned** is the right choice for most orgs: nothing is asked of an admin, and `@mention` in a group starts a thread that Orca answers. It gives up one thing — an unmentioned follow-up inside a group thread. **That is enforced by Feishu, not by Orca:** without `im:message.group_msg` the platform only pushes group messages that `@mention` the app, so the bot never sees the follow-up at all and Orca has nothing to route. Granting group read is the only way back to unmentioned follow-ups; there is no connector setting that turns them on.
+
+The mode is picked during setup and stored with the app. Changing it later means removing the connector and setting it up again with the other mode; a later grant of `im:message.group_msg` does not switch a mention-only app into group-read, and Orca never reports the unrequested scope as missing or pending.
 
 The mode is picked during setup and stored with the app. Changing it later means removing the connector and setting it up again with the other mode; a later grant of `im:message.group_msg` does not switch a mention-only app into group-read, and Orca never reports the unrequested scope as missing or pending.
 
@@ -49,7 +51,7 @@ The mode is picked during setup and stored with the app. Changing it later means
 ### Core Verification Checklist
 
 1. **Direct message:** Send `Summarize today's deploy` to your newly created app (for example `Scout`). Verify the `👀` reaction, live-updating status card with **Stop**, and final answer card.
-2. **Group `@mention` & threads:** Add the app to a test group and send `@Scout check staging logs`. Confirm a thread opens. In **Every group message** mode, send an unmentioned follow-up inside that thread and confirm it is answered; in **Only when mentioned** mode confirm the same follow-up is ignored and another `@Scout …` continues the thread.
+2. **Group `@mention` & threads:** Add the app to a test group and send `@Scout check staging logs`. Confirm a thread opens. In **Every group message** mode, send an unmentioned follow-up inside that thread and confirm it is answered; in **Only when mentioned** mode confirm the same follow-up is never delivered (Feishu does not push it without group read) and that another `@Scout …` continues the thread.
 3. **Interactive cards:** Trigger an approval or question prompt and click a button on both desktop and mobile. Confirm the card resolves within 3 seconds and non-owners cannot approve owner-only prompts.
 4. **Who can ask:** Have an uninvited teammate `@mention` the app (expect one plain-text decline per hour, no thread). Add them under **Who can ask** in Orca and confirm their next mention succeeds.
 5. **Long replies:** Trigger a response larger than 24 KB and confirm Orca posts a summary card plus a `reply.md` file attachment.
@@ -80,7 +82,7 @@ Secrets (`App Secret`, tokens), message contents, usernames, and chat/org names 
 
 1. 在 Orca 中打开 **Connectors → Add → Feishu / Lark**。
 2. 选择 **Feishu (中国大陆)**，再选择机器人能读取多少群消息：
-   - **Only when mentioned**（新建应用默认）：不申请 `im:message.group_msg`，只接收私聊、群内 `@机器人` 消息，以及飞书仍会推送的、机器人已发起话题内的回复。无需管理员审批右；**代价**是话题里不带 `@` 的追问收不到，需要再 `@` 一次。
+   - **Only when mentioned**（新建应用默认）：不申请 `im:message.group_msg`，只接收私聊与群内 `@机器人` 消息（在已有话题里 `@` 也会续接该话题）。无需管理员审批；**代价**是话题里不带 `@` 的追问收不到。注意这是**飞书平台的限制，不是 Orca 的开关**：没有 `im:message.group_msg` 权限，飞书根本不会把未 `@` 机器人的群消息推给应用，所以机器人收不到、Orca 也无从路由；要恢复未 `@` 追问，唯一办法是授予群消息读取权限。
    - **Every group message**：额外申请 `im:message.group_msg`（敏感权限），话题内不带 `@` 的追问也能继续。企业可能要求管理员审批；面板会显示 **Pending admin approval** 与审批链接。
 3. 点击 **Show QR code**，使用飞书手机端「扫一扫」扫描二维码（或点击 **Open in browser**）并确认创建专属应用。
    - 仅 **Every group message** 模式会带上群消息权限申请，若企业开启了应用审核，可点击 **Copy admin approval link** 将审批链接发给管理员，审批完成后点击 **Check again**。
