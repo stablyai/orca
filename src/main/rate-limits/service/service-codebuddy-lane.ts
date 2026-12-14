@@ -43,7 +43,13 @@ export abstract class RateLimitServiceCodebuddyLane extends RateLimitServiceFetc
     }
   }
 
-  protected async fetchCodebuddyOnly(options?: { force?: boolean }): Promise<void> {
+  protected async fetchCodebuddyOnly(options?: {
+    force?: boolean
+    /** User-initiated refreshes only: re-read even a credential the meter rejected. */
+    ignoreRejectionLock?: boolean
+    /** User-initiated refreshes only: read even while the provider is disabled. */
+    allowDisabled?: boolean
+  }): Promise<void> {
     const force = options?.force === true
     if (this.codebuddyLaneStopped) {
       return
@@ -51,9 +57,10 @@ export abstract class RateLimitServiceCodebuddyLane extends RateLimitServiceFetc
     if (!force && this.isWithinRefetchLimit(this.codebuddyLaneStartedAt)) {
       return
     }
-    // Re-sending a token the meter already rejected would repeat the 401 on every poll;
-    // only a changed credential file (a fresh `codebuddy` sign-in) unlocks automatic reads.
-    if (!force && this.codebuddyRejectedCredentialFingerprint !== null) {
+    // Re-sending a token the meter already rejected would repeat the 401 on every poll.
+    // Only a changed credential file (a fresh `codebuddy` sign-in) unlocks automatic reads;
+    // directory-watcher "forces" count as automatic — they must compare digests like one.
+    if (!options?.ignoreRejectionLock && this.codebuddyRejectedCredentialFingerprint !== null) {
       const digest = await readCodebuddyCredentialDigest()
       // The stat await can outlive a stop; re-check before acting on the comparison.
       if (this.codebuddyLaneStopped) {
@@ -74,10 +81,11 @@ export abstract class RateLimitServiceCodebuddyLane extends RateLimitServiceFetc
       return
     }
     this.codebuddyLaneRunning = true
+    const allowDisabled = options?.allowDisabled === true
     try {
       let nextForce: boolean | null = force
       while (nextForce !== null && !this.publicationStopped) {
-        await this.runFetchCodebuddyOnlyCycle({ force: nextForce })
+        await this.runFetchCodebuddyOnlyCycle({ force: nextForce, allowDisabled })
         nextForce = this.codebuddyLaneQueued
         this.codebuddyLaneQueued = null
       }
@@ -92,6 +100,11 @@ export abstract class RateLimitServiceCodebuddyLane extends RateLimitServiceFetc
     }
   }
 
+  /** The status-bar refresh button: re-read even a rejected lock or a disabled provider. */
+  protected fetchCodebuddyForUser(): Promise<void> {
+    return this.fetchCodebuddyOnly({ force: true, ignoreRejectionLock: true, allowDisabled: true })
+  }
+
   private waitForCodebuddyLaneIdle(): Promise<void> {
     if (!this.codebuddyLaneRunning) {
       return Promise.resolve()
@@ -103,16 +116,20 @@ export abstract class RateLimitServiceCodebuddyLane extends RateLimitServiceFetc
 
   // A forced refresh re-reads the CLI's own login file even when the status item is hidden;
   // unforced reads abort with the provider gate, and a stop aborts any read in flight.
-  protected async runFetchCodebuddyOnlyCycle(options?: { force?: boolean }): Promise<void> {
+  protected async runFetchCodebuddyOnlyCycle(options?: {
+    force?: boolean
+    /** Explicit user authorization to read while the provider is disabled. */
+    allowDisabled?: boolean
+  }): Promise<void> {
     const force = options?.force === true
-    if (!force && !this.isProviderUsageEnabled('codebuddy')) {
+    const allowDisabled = options?.allowDisabled === true
+    const enabledAtStart = this.isProviderUsageEnabled('codebuddy')
+    if (!enabledAtStart && !(force && allowDisabled)) {
       return
     }
     const gateSignal = this.providerUsageAbortSignal('codebuddy')
     const stopSignal = this.codebuddyCycleAbortController.signal
-    const fetchSignal = force
-      ? AbortSignal.any([stopSignal])
-      : AbortSignal.any([stopSignal, gateSignal])
+    const fetchSignal = AbortSignal.any([stopSignal, gateSignal])
     const previous = this.state.codebuddy
     this.updateState({
       ...this.state,
@@ -124,11 +141,16 @@ export abstract class RateLimitServiceCodebuddyLane extends RateLimitServiceFetc
       (value) => ({ status: 'fulfilled' as const, value }),
       (reason) => ({ status: 'rejected' as const, reason })
     )
-    if (fetchSignal.aborted && !gateSignal.aborted) {
-      // Stop cancellation: publish nothing, leave the reading untouched.
+    // Cancellation is checked unconditionally first: stop (even after a disable→enable flip)
+    // and any gate abort — including a disable→enable transition, since an aborted gate stays
+    // aborted — always discard the result. Only a read that started enabled survives a disable.
+    if (stopSignal.aborted || this.codebuddyLaneStopped || this.publicationStopped) {
       return
     }
-    if (gateSignal.aborted && !force) {
+    if (gateSignal.aborted) {
+      return
+    }
+    if (enabledAtStart && !this.isProviderUsageEnabled('codebuddy')) {
       return
     }
     // A disable transition while the read was in flight keeps its disabled snapshot, forced or not.
