@@ -654,6 +654,23 @@ describe('Co-worker review regression invariants', () => {
     ])
   })
 
+  it('lists C++ concepts and namespace aliases in the outline', async () => {
+    const cppSrc = [
+      'namespace fs = std::filesystem;',
+      'template <typename T>',
+      'concept Numeric = requires(T t) { t + t; };',
+      ''
+    ].join('\n')
+    const symbols = await findAllDefinitionsInText('cpp', cppSrc)
+    expect(symbols.map((s) => `${s.line}:${s.name}:${s.kind}`)).toEqual([
+      '1:fs:module',
+      '3:Numeric:type'
+    ])
+    expect(await findDefinitionsInText('cpp', cppSrc, 'Numeric')).toEqual([
+      { line: 3, column: 9, endLine: 3, endColumn: 16 }
+    ])
+  })
+
   it('lists and resolves Ruby classes and modules declared with a namespace path', async () => {
     const rbSrc = [
       'class Admin::UsersController < ApplicationController',
