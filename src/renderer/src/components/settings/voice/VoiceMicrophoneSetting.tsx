@@ -254,7 +254,7 @@ export function VoiceMicrophoneSetting({
             </div>
           )}
         </div>
-        <div className="flex min-w-0 max-w-full items-center gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <Select
             value={selectedValue}
             disabled={!voiceSettings.enabled}
@@ -281,7 +281,7 @@ export function VoiceMicrophoneSetting({
           >
             <SelectTrigger
               size="xs"
-              className="w-52 min-w-0 shrink"
+              className="max-w-full min-w-[min(100%,13rem)] h-auto! text-left whitespace-normal wrap-anywhere"
               aria-label={t('auto.components.settings.VoiceMicrophoneSetting.label', 'Microphone')}
             >
               <SelectValue />
@@ -296,7 +296,7 @@ export function VoiceMicrophoneSetting({
           </Select>
           <Button
             variant="outline"
-            size="sm"
+            size="xs"
             className="shrink-0"
             disabled={testBusy || dictationActive}
             onClick={() => void test.start()}

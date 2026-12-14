@@ -341,7 +341,6 @@
       "showHostWindow": "{{host}} (Pencereyi Göster)",
       "moveHostBackToMain": "{{host}} (Ana Pencereye Geri Taşı)",
       "floatingTerminal": "Yüzen Terminal",
-      "destinationsFailed": "Pencere işlemleri yüklenemedi.",
       "busy": "Çalışma alanı zaten pencereler arasında taşınıyor.",
       "archived": "Arşivlenmiş çalışma alanları yeni pencerede açılamaz.",
       "notFound": "Çalışma alanı artık kullanılabilir değil.",
@@ -6662,6 +6661,9 @@
             "retry": "Yeniden dene",
             "retrying": "Yeniden deneniyor…",
             "retryUnavailable": "Yeniden deneme henüz bağlanamadı. Kısa süre sonra tekrar deneyin.",
+            "ownerUnaskedDaemon": "Eski bir terminal hizmeti bu terminali hâlâ çalıştırıyor olabilir, bu yüzden Orca ikinci bir kopya başlatmadı. Yeniden bağlanmayı denemek için Orca'dan çıkıp yeniden açın.",
+            "retryStillHeld": "Hâlâ bekletiliyor. Orca'dan çıkıp yeniden açın.",
+            "retryRunningElsewhere": "Bu ajan oturumu zaten başka bir sekmede çalışıyor.",
             "openNewTerminal": "Yeni terminal aç",
             "a7e2fd2699": "bir sorun bildirin",
             "5c8ce20be6": "Bu sorun devam ederse, lütfen",
@@ -7352,6 +7354,8 @@
             "a95969101f_other": "{{value0}} kredi",
             "codexSignInSuccess": "Codex'te oturum açıldı",
             "codexSignInError": "Codex'te oturum açılamadı. Lütfen tekrar deneyin.",
+            "codexSignInSuccessOnRuntime": "Codex'te {{runtime}} üzerinde oturum açıldı",
+            "codexSignInFailedOnRuntime": "Codex'te {{runtime}} üzerinde oturum açılamadı.",
             "cursorUsageMenu": "Cursor Kullanımı",
             "hiddenUsageProviders": "Ayrıca: {{value0}}",
             "zcodeUsageMenu": "ZCode Kullanımı",
@@ -7679,8 +7683,7 @@
             "refreshing": "Yenileniyor…",
             "apiSpendTokens": "{{tokens}} tok",
             "apiKeyEstimate": "API anahtarı · tahm.",
-            "apiSpendToday": "bugün {{value}}",
-            "showingMachine": "{{machine}} kullanımı gösteriliyor"
+            "apiSpendToday": "bugün {{value}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "{{value0}}/{{value1}} güncelleniyor",
@@ -7881,10 +7884,16 @@
           "UsageOptionsMenu": {
             "title": "Kullanım seçenekleri",
             "machine": "Makine",
-            "currentWorkspace": "Mevcut çalışma alanı",
             "unreachable": "Ulaşılamıyor",
             "show": "Göster",
             "view": "Görünüm"
+          },
+          "UsageMachineSwitcher": {
+            "activeBadge": "Active",
+            "filterPlaceholder": "Filter machines…",
+            "localActive": "Local · Active",
+            "localBadge": "Local",
+            "noMachines": "No matching machines"
           }
         }
       },
@@ -15916,6 +15925,11 @@
           "checking": "{{host}} denetleniyor…",
           "sealedElsewhereForgettable": "{{host}} üzerindeki başka bir Orca uygulamasında kaydedilmiş; bu uygulama okuyamıyor. İlgili uygulamada değiştirin veya buradan unutun.",
           "unreadableKey": "{{host}} üzerindeki Orca kayıtlı anahtarı okuyamıyor. Anahtarı değiştirin veya unutun.",
+          "checkingNoName": "Uzak sunucu denetleniyor…",
+          "outdatedNoName": "Bu anahtarı oraya kaydetmek için uzak sunucudaki Orca'yı güncelleyin.",
+          "unreachableNoName": "Uzak sunucuya ulaşılamadığı için orada kayıtlı bir anahtar olup olmadığı bilinmiyor.",
+          "sealedElsewhereForgettableNoName": "Uzak sunucudaki başka bir Orca uygulamasında kaydedilmiş; bu uygulama okuyamıyor. İlgili uygulamada değiştirin veya buradan unutun.",
+          "unreadableKeyNoName": "Uzak sunucudaki Orca kayıtlı anahtarı okuyamıyor. Anahtarı değiştirin veya unutun.",
           "miniMaxApiKeyDescription": "MiniMax konsolunuzun API keys bölümündeki API anahtarını yapıştırın. {{host}} üzerinde saklanır ve kullanım bilgilerini yenilemek için seçilen MiniMax uç noktasına buradan gönderilir. API anahtarı çerezden önceliklidir."
         },
         "useUsageHostSettings": {
@@ -16684,6 +16698,7 @@
           "balanceDescription": "Bağlı DeepSeek API hesabının güncel ön ödemeli bakiyesi.",
           "keyDescription": "platform.deepseek.com adresinden aldığınız API anahtarını yapıştırın. Yerel olarak saklanır, işletim sistemi destekliyorsa şifrelenir ve bakiye kontrolü için yalnızca api.deepseek.com adresine gönderilir.",
           "keyOnHostDescription": "platform.deepseek.com adresinden aldığınız API anahtarını yapıştırın. {{host}} üzerinde saklanır ve bakiye kontrolü için yalnızca oradan api.deepseek.com adresine gönderilir.",
+          "keyOnHostDescriptionNoName": "platform.deepseek.com adresinden aldığınız API anahtarını yapıştırın. Uzak sunucuda saklanır ve bakiye kontrolü için yalnızca oradan api.deepseek.com adresine gönderilir.",
           "keySaved": "DeepSeek API anahtarı kaydedildi."
         },
         "RemoteCliUsageAccountsSection": {
@@ -27857,7 +27872,6 @@
       "loginNow": "agy'nin şu anki oturumu",
       "signedInUnread": "agy'de oturum açık",
       "unreadDetail": "Hangisi olduğunu görmek için hesabı gösterin. macOS anahtar zinciri erişimine izin vermenizi isteyebilir.",
-      "unifiedLoginDetail": "Hesap değiştirmek için bir terminalde agy login komutunu çalıştırın.",
       "showAccount": "Hesabı göster",
       "agyCli": "agy CLI",
       "agyUpdateAvailable": "v{{installed}} · v{{latest}} mevcut",
@@ -28033,6 +28047,7 @@
     "remoteCodexAddFailed": "{{value0}} üzerinde Codex hesabı eklenemedi.",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "Bu ana makinenin WSL kanalını sistem varsayılanına geri döndürmek henüz buradan yapılamıyor.",
+      "claudeSwitchesHostOnly": "Yalnızca ana makineyi değiştirir. WSL mevcut Claude hesabını korur.",
       "claudeWslLanesNotReset": "WSL Claude hesapları henüz buradan sıfırlanamıyor.",
       "codexSystemDefaultIncludingWsl": "WSL dahil, mevcut {{value0}} Codex girişinizi kullanın.",
       "systemDefaultIncludingWsl": "{{value0}} · WSL dahil"
@@ -34719,9 +34734,7 @@
     "commandCopied": "Komut kopyalandı",
     "commandNotCopied": "Komut kopyalanamadı",
     "copyCommand": "Kopyala",
-    "manualHint": "Terminalde çalıştırın:",
     "noOutput": "Komut çıktı vermedi.",
-    "updateAll": "Tümünü güncelle",
     "statusUpdating": "CLI'ler güncelleniyor",
     "statusCount_one": "{{count}} CLI güncellemesi",
     "statusCount_other": "{{count}} CLI güncellemesi",
@@ -34749,7 +34762,6 @@
     "unreadAfterUpdate": "Orca, güncellemeden sonra {{location}} konumundaki programın sürümünü okuyamadı.",
     "readsVersion": "Orca, {{agent}} {{version}} sürümünü {{location}} konumundan okuyor.",
     "readsBehindLatest": "Orca, {{agent}} {{version}} sürümünü {{location}} konumundan okuyor; en son sürüm {{latest}}.",
-    "sectionHeading": "CLI'lar",
     "failedStatus": "Başarısız",
     "cliOnHost": "{{host}} üzerindeki {{cli}}",
     "openInstructions": "Güncelleme talimatlarını aç",
@@ -35132,13 +35144,10 @@
   },
   "sidebarPill": {
     "avail": "Orca güncellemesi",
-    "cliDone": "{{product}} güncellendi",
-    "cliMan": "{{product}} güncellemesi",
     "details": "Ayrıntılar",
     "dl": "İndiriliyor %{{p}}",
     "orcaFail": "Orca güncellenemedi",
     "prep": "Hazırlanıyor…",
-    "prog": "Güncelleniyor {{c}}/{{n}}…",
     "ready": "Orca hazır",
     "readyTitle": "Orca v{{v}} hazır",
     "restart": "Yeniden başlat"

@@ -6332,6 +6332,9 @@
             "retry": "Réessayer",
             "retrying": "Nouvelle tentative…",
             "retryUnavailable": "Réessayez mais impossible de vous reconnecter pour l'instant. Réessayez sous peu.",
+            "ownerUnaskedDaemon": "Un ancien service de terminal exécute peut-être encore ce terminal, Orca n'en a donc pas démarré une deuxième copie. Quittez puis rouvrez Orca pour tenter de le reconnecter.",
+            "retryStillHeld": "Toujours en attente. Quittez puis rouvrez Orca.",
+            "retryRunningElsewhere": "Cette session d'agent est déjà en cours dans un autre onglet.",
             "openNewTerminal": "Ouvrir un nouveau terminal",
             "ownerUnknown": "Orca n'a pas pu vérifier le propriétaire de ce terminal.",
             "42b283ecfc": "Orca n'a pas pu reconnecter ce terminal en toute sécurité car l'hôte n'a pas pu vérifier sa session enregistrée. Orca a laissé la session enregistrée inchangée. Cliquez sur Réessayer pour essayer de vous reconnecter maintenant. S'il ne parvient toujours pas à se reconnecter, ouvrez un nouveau terminal.",
@@ -7025,6 +7028,8 @@
             "4fba7dc1e7": "solde {{value0}}",
             "codexSignInSuccess": "Connecté à Codex",
             "codexSignInError": "Échec de la connexion à Codex. Veuillez réessayer.",
+            "codexSignInSuccessOnRuntime": "Connecté à Codex sur {{runtime}}",
+            "codexSignInFailedOnRuntime": "Échec de la connexion à Codex sur {{runtime}}.",
             "cursorUsageMenu": "Utilisation Cursor",
             "hiddenUsageProviders": "Aussi : {{value0}}",
             "zcodeUsageMenu": "Utilisation du code Z",
@@ -7370,8 +7375,7 @@
             "refreshing": "Actualisation…",
             "apiSpendTokens": "{{tokens}} tok",
             "apiKeyEstimate": "Clé API · est.",
-            "apiSpendToday": "aujourd’hui {{value}}",
-            "showingMachine": "Affichage de l’utilisation de {{machine}}"
+            "apiSpendToday": "aujourd’hui {{value}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Mise à jour de {{value0}}/{{value1}}",
@@ -7589,10 +7593,16 @@
           "UsageOptionsMenu": {
             "title": "Options d’utilisation",
             "machine": "Machine",
-            "currentWorkspace": "Espace de travail actuel",
             "unreachable": "Injoignable",
             "show": "Afficher",
             "view": "Affichage"
+          },
+          "UsageMachineSwitcher": {
+            "activeBadge": "Active",
+            "filterPlaceholder": "Filter machines…",
+            "localActive": "Local · Active",
+            "localBadge": "Local",
+            "noMachines": "No matching machines"
           }
         }
       },
@@ -15456,7 +15466,7 @@
           "notSaved": "Non enregistré",
           "keyPlaceholder": "Collez la clé API de votre plan de codage GLM",
           "replace": "Remplacer",
-          "save": "Sauvegarder",
+          "save": "Enregistrer",
           "forgetKey": "Clé oubliée",
           "keyHelp": "La même clé que vos outils de codage utilisent pour le plan (par exemple Claude Code avec ANTHROPIC_BASE_URL pointé vers le site). Le fait de changer de site ci-dessus modifie l'hôte qui le reçoit.",
           "usageTitle": "Utilisation du forfait",
@@ -15747,6 +15757,11 @@
           "checking": "Vérification de {{host}}…",
           "sealedElsewhereForgettable": "Enregistrée par une autre application Orca sur {{host}}, que celle-ci ne peut pas lire. Modifiez-la dans cette application ou oubliez-la ici.",
           "unreadableKey": "Orca sur {{host}} ne peut pas lire la clé enregistrée. Remplacez-la ou oubliez-la.",
+          "checkingNoName": "Vérification du serveur distant…",
+          "outdatedNoName": "Mettez à jour Orca sur le serveur distant pour y enregistrer cette clé.",
+          "unreachableNoName": "Impossible de joindre le serveur distant : on ne sait donc pas si une clé y est enregistrée.",
+          "sealedElsewhereForgettableNoName": "Enregistrée par une autre application Orca sur le serveur distant, que celle-ci ne peut pas lire. Modifiez-la dans cette application ou oubliez-la ici.",
+          "unreadableKeyNoName": "Orca sur le serveur distant ne peut pas lire la clé enregistrée. Remplacez-la ou oubliez-la.",
           "miniMaxApiKeyDescription": "Collez la clé API depuis votre console MiniMax → API keys. Elle est enregistrée sur {{host}} et envoyée depuis cet hôte au point de terminaison MiniMax sélectionné pour actualiser l’utilisation. La clé API a priorité sur le cookie."
         },
         "useUsageHostSettings": {
@@ -16485,6 +16500,7 @@
           "balanceDescription": "Solde prépayé en direct du compte API DeepSeek associé.",
           "keyDescription": "Collez une clé API depuis platform.deepseek.com. Stockée localement, chiffrée lorsque le système le prend en charge, et envoyée uniquement à api.deepseek.com pour vérifier le solde.",
           "keyOnHostDescription": "Collez une clé API depuis platform.deepseek.com. Stockée sur {{host}} et envoyée de là uniquement à api.deepseek.com pour vérifier le solde.",
+          "keyOnHostDescriptionNoName": "Collez une clé API depuis platform.deepseek.com. Stockée sur le serveur distant et envoyée de là uniquement à api.deepseek.com pour vérifier le solde.",
           "keySaved": "Clé API DeepSeek enregistrée."
         },
         "RemoteCliUsageAccountsSection": {
@@ -20786,7 +20802,7 @@
                 "annotation": {
                   "tray": {
                     "09a7c1df70": "Modifier l'annotation {{value0}}",
-                    "c16f932cb3": "Sauvegarder",
+                    "c16f932cb3": "Enregistrer",
                     "024467ceac": "Annuler",
                     "449d2c2629": "Intention d'annotation",
                     "includePageDetails": "Inclure les détails de la page",
@@ -21541,7 +21557,7 @@
           "unreadCount_many": "{{count}} non lus"
         },
         "clearCompleted": {
-          "undo": "Défaire",
+          "undo": "Annuler",
           "cleared_one": "{{count}} agent terminé retiré de la liste",
           "cleared_other": "{{count}} agents terminés retirés de la liste",
           "cleared_many": "{{count}} agents terminés retirés de la liste"
@@ -27314,7 +27330,6 @@
       "showHostWindow": "{{host}} (Afficher la fenêtre)",
       "moveHostBackToMain": "{{host}} (Ramener dans la fenêtre principale)",
       "floatingTerminal": "Terminal flottant",
-      "destinationsFailed": "Impossible de charger les actions de fenêtre.",
       "busy": "L’espace de travail est déjà en cours de déplacement entre les fenêtres.",
       "archived": "Les espaces de travail archivés ne peuvent pas être ouverts dans une nouvelle fenêtre.",
       "notFound": "L’espace de travail n’est plus disponible.",
@@ -28168,7 +28183,6 @@
       "loginNow": "Connexion agy actuelle",
       "signedInUnread": "agy est connecté",
       "unreadDetail": "Affichez le compte pour savoir lequel c’est. macOS peut vous demander d’autoriser l’accès au trousseau.",
-      "unifiedLoginDetail": "Exécutez agy login dans un terminal pour changer de compte.",
       "showAccount": "Afficher le compte",
       "agyCli": "agy CLI",
       "agyUpdateAvailable": "v{{installed}} · v{{latest}} disponible",
@@ -28339,6 +28353,7 @@
     "remoteCodexAddFailed": "Impossible d’ajouter un compte Codex sur {{value0}}.",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "Revenir à la valeur par défaut du système pour le contexte WSL de cet hôte n'est pas encore possible d'ici.",
+      "claudeSwitchesHostOnly": "Ne change que l'hôte. WSL conserve son compte Claude actuel.",
       "claudeWslLanesNotReset": "Les comptes Claude WSL ne peuvent pas encore être réinitialisés d'ici.",
       "codexSystemDefaultIncludingWsl": "Utiliser votre connexion Codex {{value0}} actuelle, WSL compris.",
       "systemDefaultIncludingWsl": "{{value0}} · WSL compris"
@@ -35288,9 +35303,7 @@
     "commandCopied": "Commande copiée",
     "commandNotCopied": "Impossible de copier la commande",
     "copyCommand": "Copier",
-    "manualHint": "À exécuter dans un terminal :",
     "noOutput": "La commande n'a rien affiché.",
-    "updateAll": "Tout mettre à jour",
     "thisComputer": "Cet ordinateur",
     "statusUpdating": "Mise à jour des CLI",
     "statusCount_one": "{{count}} mise à jour de CLI",
@@ -35323,7 +35336,6 @@
     "unreadAfterUpdate": "Orca n'a pas pu lire la version de {{location}} après la mise à jour.",
     "readsVersion": "Orca lit {{agent}} {{version}} depuis {{location}}.",
     "readsBehindLatest": "Orca lit {{agent}} {{version}} depuis {{location}} ; la dernière version est {{latest}}.",
-    "sectionHeading": "CLI",
     "failedStatus": "Échec",
     "cliOnHost": "{{cli}} sur {{host}}",
     "openInstructions": "Ouvrir les instructions de mise à jour",
@@ -35750,13 +35762,10 @@
   },
   "sidebarPill": {
     "avail": "Mise à jour d’Orca",
-    "cliDone": "{{product}} mis à jour",
-    "cliMan": "Mise à jour de {{product}}",
     "details": "Détails",
     "dl": "Téléchargement à {{p}} %",
     "orcaFail": "Échec de la mise à jour d’Orca",
     "prep": "Préparation…",
-    "prog": "Mise à jour {{c}}/{{n}}…",
     "ready": "Orca prêt",
     "readyTitle": "Orca v{{v}} prêt",
     "restart": "Redémarrer"
