@@ -38,7 +38,7 @@ export function poolPodChanges(
       pod: pod.name,
       change: 'created' as const,
       environmentId: null,
-      reason: `${pod.size.cpu} CPU, ${pod.size.memoryMib} MiB`
+      reason: `${pod.size.cpu} CPU, ${pod.size.memoryMib} MiB${pod.volume ? `, on claim ${pod.volume}` : ''}`
     }))
   const deleted = plan.delete
     .filter(({ name }) => !left.has(name))

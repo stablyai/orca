@@ -53,13 +53,13 @@ describe('onRetire: reuse', () => {
       status: { busy: 1, idle: 0, starting: 0, max: 5, queued: 0 }
     }
     expect(reusableVolumes(result, members)).toEqual(['build-box-3', 'build-box-2', 'build-box-4'])
-    expect(volumesToDelete({ result, members, plan, demands: [], maxPods: 5 })).toEqual([])
+    expect(volumesToDelete({ result, members, plan, demands: [] })).toEqual([])
 
     // A host the owner removed (paired as `<pod>-<4 hex>`) hands its disk to no other pod.
     const removed = ownerRemovedVolumes(result, ['build-box-4-ab12'])
     expect([...removed]).toEqual(['build-box-4'])
     expect(reusableVolumes(result, members, removed)).toEqual(['build-box-3', 'build-box-2'])
-    expect(volumesToDelete({ result, members, plan, demands: [], maxPods: 5, removed })).toEqual([
+    expect(volumesToDelete({ result, members, plan, demands: [], removed })).toEqual([
       'build-box-4'
     ])
   })

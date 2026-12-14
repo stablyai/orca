@@ -292,6 +292,36 @@ describe('planPoolPods', () => {
     expect(plan.create).toEqual([{ size: DEF, demand: 'now', volume: null }])
   })
 
+  it('waits out the join of a new pod on a kept volume whose old member left long ago', () => {
+    const parked = { ...idle, connected: false, disconnectedSinceMs: NOW - 60 * 60_000 }
+    const plan = (createdAtMs: number) =>
+      planPoolPods(
+        input({
+          settings: { ...DEFAULT_ON_DEMAND_SETTINGS, minIdle: 1 },
+          persistence: true,
+          pods: [pod('build-box-1', { phase: 'starting', volume: 'build-box-1', createdAtMs })],
+          members: new Map([['build-box-1', parked]])
+        })
+      )
+    expect(plan(NOW - 30_000).delete).toEqual([])
+    expect(plan(NOW - POD_JOIN_GRACE_MS - 1).delete).toEqual([
+      { name: 'build-box-1', reason: 'it never joined' }
+    ])
+  })
+
+  it('with Auto agents per pod, makes a pod for a start instead of counting on a busy pod', () => {
+    const plan = planPoolPods(
+      input({
+        settings: { ...DEFAULT_ON_DEMAND_SETTINGS, minIdle: 0 },
+        agentsPerPod: null,
+        pods: [pod('build-box-1')],
+        members: new Map([['build-box-1', busy]]),
+        demands: [{ key: 'ci-job', size: DEF, sinceMs: NOW, volume: null }]
+      })
+    )
+    expect(plan.create).toEqual([{ size: DEF, demand: 'ci-job', volume: null }])
+  })
+
   it('counts a starting pod made for a start instead of making another', () => {
     const plan = planPoolPods(
       input({

@@ -1,8 +1,9 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { ownerRemovedHostNames } from '../../db/fleet/fleet-event-store'
-import type {
-  PoolPlan,
-  PoolPodMember
+import {
+  joinedThisPod,
+  type PoolPlan,
+  type PoolPodMember
 } from '../../../../../shared/orchestration/worker-join/pool-pod-plan'
 import type { PoolManagerSyncResult } from '../../../../../shared/orchestration/worker-join/pool-manager-contract'
 import { ownerRemovedVolumes, reusableVolumes, volumesToDelete } from './pool-plan-effects'
@@ -55,10 +56,10 @@ export function poolReuseVolumes(
 export function planVolumesToDelete(
   pool: string,
   removed: ReadonlySet<string>,
-  input: Omit<Parameters<typeof volumesToDelete>[0], 'removed'>
+  input: Omit<Parameters<typeof volumesToDelete>[0], 'removed' | 'unjoinable'>
 ): string[] {
   noteUnjoinableVolumes(pool, input.result, input.plan, input.members)
-  return volumesToDelete({ ...input, removed })
+  return volumesToDelete({ ...input, removed, unjoinable: unjoinableOf(pool) })
 }
 
 function noteUnjoinableVolumes(
@@ -70,7 +71,7 @@ function noteUnjoinableVolumes(
   const reaped = new Set(plan.delete.map((d) => d.name))
   const unjoinable = unjoinableOf(pool)
   for (const pod of observed.pods) {
-    const neverJoined = reaped.has(pod.name) && !members.has(pod.name)
+    const neverJoined = reaped.has(pod.name) && !joinedThisPod(pod, members.get(pod.name))
     if (pod.volume && neverJoined && (pod.phase === 'failed' || pod.problem?.kind !== 'no-room')) {
       unjoinable.add(pod.volume)
     }

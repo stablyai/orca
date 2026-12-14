@@ -62,20 +62,22 @@ export function reusableVolumes(
 
 /**
  * Volumes to delete now. onRetire: delete, every free volume and every volume whose pod goes.
- * reuse: free volumes of hosts the owner removed, and spare ones beyond the pool's max pods (none
- * of which a waiting start or this plan's new pods take); never one a new pod may still take.
+ * reuse: free volumes of hosts the owner removed, and barred ones no member ever joined on (none
+ * a waiting start or new pod takes); a member's volume is never deleted.
  */
 export function volumesToDelete(input: {
   result: PoolManagerSyncResult
   members: Map<string, PoolPodMember>
   plan: PoolPlan
   demands: readonly PoolDemand[]
-  maxPods: number
   /** Free volumes of hosts the owner removed. */
   removed?: ReadonlySet<string>
+  /** Free volumes whose pod never joined: barred from new pods. */
+  unjoinable?: ReadonlySet<string>
 }): string[] {
-  const { result, members, plan, demands, maxPods } = input
+  const { result, members, plan, demands } = input
   const removed = input.removed ?? new Set<string>()
+  const unjoinable = input.unjoinable ?? new Set<string>()
   const free = freeVolumes(result)
   const wanted = new Set([
     ...demands.flatMap((d) => (d.volume ? [d.volume] : [])),
@@ -86,12 +88,9 @@ export function volumesToDelete(input: {
     const leaving = result.pods.flatMap((p) => (p.volume && going.has(p.name) ? [p.volume] : []))
     return [...new Set([...free.filter((v) => !wanted.has(v)), ...leaving])]
   }
-  const purged = free.filter((v) => removed.has(v) && !wanted.has(v))
-  const spare = reusableVolumes(result, members, removed)
-    .filter((v) => !wanted.has(v))
-    .toReversed()
-  const kept = (result.volumes ?? []).length - purged.length
-  return [...purged, ...spare.slice(0, Math.max(0, kept - maxPods))]
+  return free.filter(
+    (v) => !wanted.has(v) && (removed.has(v) || (unjoinable.has(v) && !members.has(v)))
+  )
 }
 
 /** Free volumes named after a host the owner removed (its pairing name is `<pod>-<4 hex>`). */

@@ -5,6 +5,7 @@ import {
   samePodSize,
   type OnDemandPoolSettings
 } from './pool-on-demand-settings'
+import { deadReason } from './pool-pod-reaping'
 
 /** starting: made, not yet ready; running: ready; failed: ended or will not start (deleted). */
 export type PoolPodPhase = 'starting' | 'running' | 'failed'
@@ -92,10 +93,7 @@ export type PoolPlan = {
   status: PoolPlanStatus
 }
 
-/** A pod that never joins this long after it was made is treated as crashed. */
-export const POD_JOIN_GRACE_MS = 10 * 60_000
-/** A joined pod whose member stays disconnected this long is gone. */
-export const POD_LOST_GRACE_MS = 2 * 60_000
+export { POD_JOIN_GRACE_MS, POD_LOST_GRACE_MS, joinedThisPod } from './pool-pod-reaping'
 
 type Totals = { pods: number; cpu: number; memoryMib: number }
 
@@ -122,35 +120,6 @@ function keptOpen(member: PoolPodMember, input: PoolPlanInput): boolean {
   return (
     member.keptOpenSinceMs !== null && idleMs > 0 && input.nowMs - member.keptOpenSinceMs < idleMs
   )
-}
-
-/** Why a pod goes now, or null to keep it. */
-function deadReason(
-  pod: ObservedPoolPod,
-  member: PoolPodMember | undefined,
-  input: PoolPlanInput
-): string | null {
-  const age = input.nowMs - pod.createdAtMs
-  if (pod.phase === 'failed') {
-    return pod.problem?.message ?? 'it ended'
-  }
-  if (!member) {
-    // A pod that cannot be scheduled waits for room while its start waits; any other that never joins is reaped.
-    if (pod.problem?.kind === 'no-room') {
-      return pod.demand !== null && !input.demands.some((d) => d.key === pod.demand)
-        ? 'its start is gone'
-        : null
-    }
-    return age > POD_JOIN_GRACE_MS ? 'it never joined' : null
-  }
-  if (
-    !member.connected &&
-    member.disconnectedSinceMs !== null &&
-    input.nowMs - member.disconnectedSinceMs > POD_LOST_GRACE_MS
-  ) {
-    return 'its member is gone'
-  }
-  return null
 }
 
 function newestFirst(pods: readonly ObservedPoolPod[]): ObservedPoolPod[] {
@@ -184,7 +153,7 @@ export function planPoolPods(input: PoolPlanInput): PoolPlan {
   const busyOpen: ObservedPoolPod[] = []
   for (const pod of input.pods) {
     const member = input.members.get(pod.name)
-    const dead = deadReason(pod, member, input)
+    const dead = deadReason(pod, member, input.demands, input.nowMs)
     if (dead) {
       plan.delete.push({ name: pod.name, reason: dead })
       continue
@@ -238,8 +207,12 @@ export function planPoolPods(input: PoolPlanInput): PoolPlan {
       hasRoom(pod) &&
       podSizeCovers(pod.size, demand.size) &&
       (demand.volume === null ? !clean || !(persistence && pod.used) : pod.volume === demand.volume)
+    // With Auto, placement fits by resources, not slots: a start still asking found no room on them.
     const ready =
-      idle.find((pod) => fitsPod(pod, true)) ?? busyOpen.find((pod) => fitsPod(pod, false))
+      idle.find((pod) => fitsPod(pod, true)) ??
+      (input.agentsPerPod == null && demand.volume === null
+        ? undefined
+        : busyOpen.find((pod) => fitsPod(pod, false)))
     if (ready) {
       takeSlot(ready)
       if (idle.includes(ready)) {
