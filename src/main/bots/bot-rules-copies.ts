@@ -70,19 +70,31 @@ function parseOpening(raw: string | null): BotRulesOpening | null {
   return null
 }
 
+type SessionRecordRead =
+  | { kind: 'present'; opening: BotRulesOpening | null }
+  | { kind: 'absent' }
+  | { kind: 'error' }
+
 export function createBotRulesCopies(
   fs: Pick<
     BotHomeFilesystem,
-    'readText' | 'writeText' | 'listNames' | 'statFile' | 'makeDirectory' | 'removeTree'
+    | 'readText'
+    | 'writeText'
+    | 'replaceBytes'
+    | 'fileMissing'
+    | 'listNames'
+    | 'statFile'
+    | 'makeDirectory'
+    | 'removeTree'
   >,
   folder: string
 ): BotRulesCopies {
   const sessions = join(folder, 'sessions')
   const path = (key: string): string => join(folder, `${key}.md`)
+  const sessionPath = (sessionId: string): string => join(sessions, sessionId)
   const inFlightKeep = new Map<string, Promise<void>>()
   const sessionPending = new Map<string, Promise<unknown>>()
-  // Fail closed in memory if recording a resume/forget transition fails, so a stale disk file is
-  // never trusted until a fresh `opened` succeeds.
+  // Last-resort in-memory fail-closed guard when even deleting a stale session file fails.
   const untrusted = new Set<string>()
   const enqueueSession = (sessionId: string, run: () => Promise<void>): Promise<void> => {
     const prev = sessionPending.get(sessionId) ?? Promise.resolve()
@@ -106,7 +118,35 @@ export function createBotRulesCopies(
       )
     ).toSorted((a, b) => b.mtimeMs - a.mtimeMs)
   const readOpening = async (sessionId: string): Promise<BotRulesOpening | null> =>
-    isSessionId(sessionId) ? parseOpening(await fs.readText(join(sessions, sessionId))) : null
+    isSessionId(sessionId) ? parseOpening(await fs.readText(sessionPath(sessionId))) : null
+  const readSessionRecord = async (sessionId: string): Promise<SessionRecordRead> => {
+    const file = sessionPath(sessionId)
+    const raw = await fs.readText(file)
+    if (raw !== null) {
+      return { kind: 'present', opening: parseOpening(raw) }
+    }
+    return (await fs.fileMissing(file)) ? { kind: 'absent' } : { kind: 'error' }
+  }
+  // Remove any stale baseline on disk before replacing it so a failed write never leaves the old
+  // single-key record trusted after a restart.
+  const invalidateDisk = async (sessionId: string): Promise<void> => {
+    try {
+      await fs.removeTree(sessionPath(sessionId))
+    } catch (error) {
+      untrusted.add(sessionId)
+      throw error
+    }
+  }
+  // Durable temp-file + rename write prevents a half-written "A\n" from parsing as exact {A, null}.
+  const writeSessionRecord = async (sessionId: string, content: string): Promise<void> => {
+    try {
+      await fs.makeDirectory(sessions)
+      await fs.replaceBytes(sessionPath(sessionId), Buffer.from(content, 'utf8'))
+    } catch (error) {
+      untrusted.add(sessionId)
+      throw error
+    }
+  }
   /** Past the bound, the oldest go; a copy a remembered chat was opened with stays. */
   const prune = async (): Promise<void> => {
     const names = (await fs.listNames(folder)).filter((name) => name.endsWith('.md'))
@@ -163,13 +203,19 @@ export function createBotRulesCopies(
       !isKey(key) || !isSessionId(sessionId)
         ? Promise.resolve()
         : enqueueSession(sessionId, async () => {
-            const current = await readOpening(sessionId)
-            if (current?.opened === key && current.resumed === null) {
+            const current = await readSessionRecord(sessionId)
+            if (
+              current.kind === 'present' &&
+              current.opening?.opened === key &&
+              current.opening.resumed === null
+            ) {
               untrusted.delete(sessionId)
               return
             }
-            await fs.makeDirectory(sessions)
-            await fs.writeText(join(sessions, sessionId), key)
+            if (current.kind !== 'absent') {
+              await invalidateDisk(sessionId)
+            }
+            await writeSessionRecord(sessionId, key)
             untrusted.delete(sessionId)
             void pruneSessions().catch(() => {})
           }),
@@ -177,47 +223,38 @@ export function createBotRulesCopies(
       !isKey(key) || !isSessionId(sessionId)
         ? Promise.resolve()
         : enqueueSession(sessionId, async () => {
+            const current = await readSessionRecord(sessionId)
             if (untrusted.has(sessionId)) {
+              if (current.kind !== 'absent') {
+                await invalidateDisk(sessionId)
+              }
               return
             }
-            const current = await readOpening(sessionId)
-            if (!current) {
+            if (current.kind === 'absent') {
               return
             }
-            if (current.resumed === null) {
-              if (current.opened === key) {
+            if (current.kind === 'error' || !current.opening) {
+              await invalidateDisk(sessionId)
+              return
+            }
+            const { opened, resumed } = current.opening
+            if (resumed === null) {
+              if (opened === key) {
                 return
               }
-              try {
-                await fs.makeDirectory(sessions)
-                await fs.writeText(join(sessions, sessionId), `${current.opened}\n${key}`)
-              } catch (error) {
-                untrusted.add(sessionId)
-                throw error
-              }
+              await invalidateDisk(sessionId)
+              await writeSessionRecord(sessionId, `${opened}\n${key}`)
               return
             }
-            if (current.resumed === key) {
+            if (resumed === key) {
               return
             }
-            try {
-              await fs.removeTree(join(sessions, sessionId))
-            } catch (error) {
-              untrusted.add(sessionId)
-              throw error
-            }
+            await invalidateDisk(sessionId)
           }),
     forget: (sessionId) =>
       !isSessionId(sessionId)
         ? Promise.resolve()
-        : enqueueSession(sessionId, async () => {
-            try {
-              await fs.removeTree(join(sessions, sessionId))
-            } catch (error) {
-              untrusted.add(sessionId)
-              throw error
-            }
-          }),
+        : enqueueSession(sessionId, () => invalidateDisk(sessionId)),
     opening: async (sessionId) => {
       if (!isSessionId(sessionId)) {
         return null

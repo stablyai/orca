@@ -27,10 +27,10 @@ export type StructuredAgentDefinition = AgentSessionStoredAgent & {
   /** Every start gives the agent its session's current standing instructions, a reopened
    *  conversation included; otherwise a reopened one keeps those it began with. */
   instructionsEachStart: boolean
-  /** When `instructionsEachStart` is false, whether a later launch can replace the conversation's
-   *  opening prompt (for example at compaction or on a backend without prompt snapshots): `'resume'`
-   *  when only this chat's own resumed launch can replace it (Claude), `'shared'` when another
-   *  chat's launch in the same folder can too (Hermes `.hermes.md`). Absent: the opening stays fixed. */
+  /** Whether a later launch can replace a running chat's opening prompt: `'resume'` when only this
+   *  chat's own resumed launch can replace it (Claude, on compaction or non-snapshot resume),
+   *  `'shared'` when another chat's launch in the same folder can replace it via a shared context
+   *  file (Hermes `.hermes.md`, Goose `.goosehints`, Gemini `GEMINI.md`). Absent: fixed per open. */
   instructionsReplacedAfterOpen?: StructuredAgentInstructionsReplacedAfterOpen
   /** Whether the agent starts its own turn on background exit: `guaranteed` skips Orca wakes;
    *  `fallback` lets the agent wake itself first and wakes via Orca only if no turn starts. */

@@ -1,6 +1,6 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { expect, it } from 'vitest'
 import { localBotHomeFilesystem } from './bot-home'
 import { createBotRulesCopies } from './bot-rules-copies'
@@ -71,6 +71,80 @@ it('sends what differs from the text the conversation was opened with, else the 
   }
 })
 
+it('anchors inserted lines unambiguously and falls back to full text on ambiguous or moved lines', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'bot-rules-copies-'))
+  try {
+    const copies = createBotRulesCopies(localBotHomeFilesystem, folder)
+    const opening = {
+      name: 'Scout',
+      block: `## Tools\n\n${SAME}\n\n## Rules\n\n- First rule.\n- Second rule.\n${SAME}`
+    }
+    botLaunchedInstructions({ ...opening, held: null, recorded: null, rebuilt: false }, copies, {
+      sessionId: 's-anchor',
+      created: true
+    })
+    const send = async (block: string) => {
+      const now = { name: 'Scout', block }
+      const plan = await withBotRulesUpdate(
+        { ...now, held: botRulesKey(opening), recorded: botRulesKey(opening), rebuilt: false },
+        undefined,
+        null,
+        () => {},
+        copies,
+        's-anchor'
+      )
+      return plan?.text ?? ''
+    }
+
+    // Continuation line between two rules is anchored with `After:`.
+    const between = await send(
+      `## Tools\n\n${SAME}\n\n## Rules\n\n- First rule.\n  Continuation detail.\n- Second rule.\n${SAME}`
+    )
+    expect(between).toContain('## Rules\nAfter:\n- First rule.\nAdd:\n  Continuation detail.')
+    expect(between).not.toContain(SAME)
+
+    // Insertion before the first rule in a section is anchored with `Before:`.
+    const beforeFirst = await send(
+      `## Tools\n\n${SAME}\n\n## Rules\n\n  Intro note.\n- First rule.\n- Second rule.\n${SAME}`
+    )
+    expect(beforeFirst).toContain('## Rules\nBefore:\n- First rule.\nAdd:\n  Intro note.')
+    expect(beforeFirst).not.toContain(SAME)
+
+    // Moving a line across sections falls back to the full text rather than split Remove + Add.
+    const moved = await send(
+      `## Tools\n\n${SAME}\n- First rule.\n\n## Rules\n\n- Second rule.\n${SAME}`
+    )
+    expect(moved).toContain(SAME)
+
+    // Inserting next to duplicate lines in the same section cannot be uniquely anchored -> full text.
+    const dupOpening = {
+      name: 'Scout',
+      block: `## Tools\n\n${SAME}\n\n## Rules\n\n- Repeated.\n- Repeated.\n${SAME}`
+    }
+    botLaunchedInstructions({ ...dupOpening, held: null, recorded: null, rebuilt: false }, copies, {
+      sessionId: 's-dup',
+      created: true
+    })
+    const dupPlan = await withBotRulesUpdate(
+      {
+        name: 'Scout',
+        block: `## Tools\n\n${SAME}\n\n## Rules\n\n- Repeated.\n  Which one?\n- Repeated.\n${SAME}`,
+        held: botRulesKey(dupOpening),
+        recorded: botRulesKey(dupOpening),
+        rebuilt: false
+      },
+      undefined,
+      null,
+      () => {},
+      copies,
+      's-dup'
+    )
+    expect(dupPlan?.text).toContain(SAME)
+  } finally {
+    await rm(folder, { recursive: true, force: true })
+  }
+})
+
 it('sends the whole text when a resume-replaceable agent (Claude) can hold a later launch prompt', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'bot-rules-copies-'))
   try {
@@ -125,8 +199,7 @@ it('sends the whole text when a resume-replaceable agent (Claude) can hold a lat
       resumed: botRulesKey(renamedB)
     })
 
-    // First turn targeting B (the normal upgrade/rename-resume turn) still sends the short diff A -> B,
-    // which yields B whether the provider holds A or already replaced its prompt with B.
+    // First turn targeting B (the normal upgrade/rename-resume turn) still sends the short diff A -> B.
     const toB = await withBotRulesUpdate(
       {
         ...renamedB,
@@ -146,8 +219,7 @@ it('sends the whole text when a resume-replaceable agent (Claude) can hold a lat
     )
     expect(toB?.text).not.toContain(SAME)
 
-    // 3. Compaction may now have replaced the provider prompt with B. Renaming back to A must NOT
-    // send OPENING_COPY (which would tell a provider holding B to keep B); it sends the full text.
+    // 3. Compaction may now have replaced the provider prompt with B. Renaming back to A sends full text.
     const backToA = await withBotRulesUpdate(
       {
         ...openingA,
@@ -166,8 +238,7 @@ it('sends the whole text when a resume-replaceable agent (Claude) can hold a lat
     expect(backToA?.text).toContain(SAME)
     expect(backToA?.text).toContain('Your name is Scout.')
 
-    // 4. Changing to a third rules text C while {A, B} is ambiguous also sends the full text, not
-    // a diff against A that could leave B-only changes intact.
+    // 4. Changing to a third rules text C while {A, B} is ambiguous also sends the full text.
     const toC = await withBotRulesUpdate(
       {
         ...renamedC,
@@ -208,97 +279,151 @@ it('sends the whole text when a resume-replaceable agent (Claude) can hold a lat
   }
 })
 
-it('never relies on a saved opening for shared-folder compaction agents (Hermes)', async () => {
+it('never relies on a saved opening for shared-folder agents (Hermes, Goose, Gemini)', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'bot-rules-copies-'))
   try {
     const copies = createBotRulesCopies(localBotHomeFilesystem, folder)
     const openingA = rules('English', 'short', 'Scout')
     const renamedB = rules('English', 'short', 'Ranger')
 
-    // Even if a stale opening was left on disk from an earlier build, a shared-folder agent clears it
-    // and always sends the full rules text.
-    await copies.keep(botRulesKey(openingA), `Your name is Scout.\n\n${openingA.block}`)
-    await copies.opened('s-hermes', botRulesKey(openingA))
-    botLaunchedInstructions(
-      { ...openingA, held: null, recorded: null, rebuilt: false, replacedAfterOpen: 'shared' },
-      copies,
-      { sessionId: 's-hermes', created: true }
-    )
-    expect(await copies.opening('s-hermes')).toBeNull()
+    for (const [sessionId, rebuilt] of [
+      ['s-hermes', false],
+      ['s-goose', true]
+    ] as const) {
+      await copies.keep(botRulesKey(openingA), `Your name is Scout.\n\n${openingA.block}`)
+      await copies.opened(sessionId, botRulesKey(openingA))
+      botLaunchedInstructions(
+        { ...openingA, held: null, recorded: null, rebuilt, replacedAfterOpen: 'shared' },
+        copies,
+        { sessionId, created: true }
+      )
+      expect(await copies.opening(sessionId)).toBeNull()
 
-    const update = await withBotRulesUpdate(
-      {
-        ...openingA,
-        held: botRulesKey(renamedB),
-        recorded: botRulesKey(renamedB),
-        rebuilt: false,
-        replacedAfterOpen: 'shared'
-      },
-      undefined,
-      null,
-      () => {},
-      copies,
-      's-hermes'
-    )
-    expect(update?.text).toContain(SAME)
-    expect(update?.text).not.toContain('again exactly the copy at the start')
+      const update = await withBotRulesUpdate(
+        {
+          ...openingA,
+          held: botRulesKey(renamedB),
+          recorded: botRulesKey(renamedB),
+          rebuilt,
+          replacedAfterOpen: 'shared'
+        },
+        undefined,
+        null,
+        () => {},
+        copies,
+        sessionId
+      )
+      expect(update?.text).toContain(SAME)
+      expect(update?.text).not.toContain('again exactly the copy at the start')
+    }
   } finally {
     await rm(folder, { recursive: true, force: true })
   }
 })
 
-it('fails closed if recording a divergent resume cannot be written', async () => {
+it('durably invalidates stale openings on write, read, and delete failures (including across restarts)', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'bot-rules-copies-'))
   try {
+    const sessionsDir = join(folder, 'sessions')
     let failSessionWrite = false
+    let failSessionRead = false
+    let failSessionRemove = false
     const copies = createBotRulesCopies(
       {
         ...localBotHomeFilesystem,
-        writeText: (path, text, options) => {
-          if (failSessionWrite && path.includes('/sessions/')) {
-            return Promise.reject(new Error('disk read-only'))
-          }
-          return localBotHomeFilesystem.writeText(path, text, options)
-        }
+        readText: (path) =>
+          failSessionRead && dirname(path) === sessionsDir
+            ? Promise.resolve(null)
+            : localBotHomeFilesystem.readText(path),
+        replaceBytes: (path, bytes) =>
+          failSessionWrite && dirname(path) === sessionsDir
+            ? Promise.reject(new Error('disk full'))
+            : localBotHomeFilesystem.replaceBytes(path, bytes),
+        removeTree: (path) =>
+          failSessionRemove && dirname(path) === sessionsDir
+            ? Promise.reject(new Error('permission denied'))
+            : localBotHomeFilesystem.removeTree(path)
       },
       folder
     )
     const openingA = rules('English', 'short', 'Scout')
     const renamedB = rules('English', 'short', 'Ranger')
 
+    // 1. Failed divergent resume write removes stale A from disk first, so a restarted store also sees null.
     botLaunchedInstructions(
       { ...openingA, held: null, recorded: null, rebuilt: false, replacedAfterOpen: 'resume' },
       copies,
-      { sessionId: 's-fail', created: true }
+      { sessionId: 's-resume-fail', created: true }
     )
-    expect(await copies.opening('s-fail')).toEqual({
+    expect(await copies.opening('s-resume-fail')).toEqual({
       opened: botRulesKey(openingA),
       resumed: null
     })
-
     failSessionWrite = true
     botLaunchedInstructions(
       { ...renamedB, held: null, recorded: null, rebuilt: false, replacedAfterOpen: 'resume' },
       copies,
-      { sessionId: 's-fail', created: false }
+      { sessionId: 's-resume-fail', created: false }
     )
-    expect(await copies.opening('s-fail')).toBeNull()
+    expect(await copies.opening('s-resume-fail')).toBeNull()
+    const afterRestart = createBotRulesCopies(localBotHomeFilesystem, folder)
+    expect(await afterRestart.opening('s-resume-fail')).toBeNull()
+    failSessionWrite = false
 
-    const backToA = await withBotRulesUpdate(
-      {
-        ...openingA,
-        held: botRulesKey(renamedB),
-        recorded: botRulesKey(renamedB),
-        rebuilt: false,
-        replacedAfterOpen: 'resume'
-      },
-      undefined,
-      null,
-      () => {},
+    // 2. Failed opened() replacement removes stale A from disk before attempting to write B.
+    botLaunchedInstructions(
+      { ...openingA, held: null, recorded: null, rebuilt: false, replacedAfterOpen: 'resume' },
       copies,
-      's-fail'
+      { sessionId: 's-open-fail', created: true }
     )
-    expect(backToA?.text).toContain(SAME)
+    expect(await copies.opening('s-open-fail')).toEqual({
+      opened: botRulesKey(openingA),
+      resumed: null
+    })
+    failSessionWrite = true
+    botLaunchedInstructions(
+      { ...renamedB, held: null, recorded: null, rebuilt: false, replacedAfterOpen: 'resume' },
+      copies,
+      { sessionId: 's-open-fail', created: true }
+    )
+    expect(await copies.opening('s-open-fail')).toBeNull()
+    expect(await afterRestart.opening('s-open-fail')).toBeNull()
+    failSessionWrite = false
+
+    // 3. Transient read error on resume (readText null, fileMissing false) removes stale A rather than no-oping.
+    botLaunchedInstructions(
+      { ...openingA, held: null, recorded: null, rebuilt: false, replacedAfterOpen: 'resume' },
+      copies,
+      { sessionId: 's-read-fail', created: true }
+    )
+    expect(await copies.opening('s-read-fail')).toEqual({
+      opened: botRulesKey(openingA),
+      resumed: null
+    })
+    failSessionRead = true
+    botLaunchedInstructions(
+      { ...renamedB, held: null, recorded: null, rebuilt: false, replacedAfterOpen: 'resume' },
+      copies,
+      { sessionId: 's-read-fail', created: false }
+    )
+    expect(await copies.opening('s-read-fail')).toBeNull()
+    failSessionRead = false
+    expect(await copies.opening('s-read-fail')).toBeNull()
+    expect(await afterRestart.opening('s-read-fail')).toBeNull()
+
+    // 4. Failed removeTree in forget() still fails closed in memory for the running host.
+    botLaunchedInstructions(
+      { ...openingA, held: null, recorded: null, rebuilt: false, replacedAfterOpen: 'resume' },
+      copies,
+      { sessionId: 's-remove-fail', created: true }
+    )
+    expect(await copies.opening('s-remove-fail')).toEqual({
+      opened: botRulesKey(openingA),
+      resumed: null
+    })
+    failSessionRemove = true
+    await expect(copies.forget('s-remove-fail')).rejects.toThrow('permission denied')
+    expect(await copies.opening('s-remove-fail')).toBeNull()
   } finally {
     await rm(folder, { recursive: true, force: true })
   }

@@ -214,17 +214,23 @@ export const deliverKimiInstructions = keptWithSession(async ({ text, cwd }) => 
 
 // Goose takes no system prompt over ACP and rebuilds its own from the folder's `.goosehints` before
 // every model call, so a reopened chat reads what its latest launch wrote (checked live on 1.60.2).
-export const deliverGooseInstructions = givenEachStart(async ({ text, cwd }) => {
-  await writeFolderContextFile(cwd, '.goosehints', 'Goose', text)
-  return {}
-})
+export const deliverGooseInstructions: AcpInstructionsDelivery = {
+  ...givenEachStart(async ({ text, cwd }) => {
+    await writeFolderContextFile(cwd, '.goosehints', 'Goose', text)
+    return {}
+  }),
+  replacedAfterOpen: 'shared'
+}
 
 // Gemini ignores `_meta` and builds its context from the folder's GEMINI.md at every start, a
 // reopen and each compression included, but reads it only in a trusted folder, so the launch trusts it.
-export const deliverGeminiInstructions = givenEachStart(async ({ text, cwd }) => {
-  await writeFolderContextFile(cwd, 'GEMINI.md', 'Gemini', text)
-  return { env: { GEMINI_CLI_TRUST_WORKSPACE: 'true' } }
-})
+export const deliverGeminiInstructions: AcpInstructionsDelivery = {
+  ...givenEachStart(async ({ text, cwd }) => {
+    await writeFolderContextFile(cwd, 'GEMINI.md', 'Gemini', text)
+    return { env: { GEMINI_CLI_TRUST_WORKSPACE: 'true' } }
+  }),
+  replacedAfterOpen: 'shared'
+}
 
 // Qwen rebuilds its system prompt from the folder's QWEN.md at every start, reopens included
 // (checked live on 0.28.0), so every launch rewrites it with the current text.
