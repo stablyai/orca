@@ -12,6 +12,7 @@ import { mobileFileMediaMime, PDF_MIME_TYPE } from '../../files/media/mobile-fil
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   createNativeHostFileHandoff,
+  hostFileRequestPath,
   type HostFileRequest
 } from '../host-file-handoff/native-host-file-handoff'
 
@@ -71,8 +72,8 @@ export function createNativeDocumentViewer(
     allowEmpty: false,
     readClient,
     isFocused,
-    beforeDownload: async ({ relativePath }) => {
-      const mime = mobileFileMediaMime(relativePath)
+    beforeDownload: async (request) => {
+      const mime = mobileFileMediaMime(hostFileRequestPath(request))
       if (!mime) {
         throw new Error('the document has no known type')
       }

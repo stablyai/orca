@@ -148,9 +148,10 @@ export function mcpWorkspacesValue(
  */
 export function toggleMcpWorkspace(
   workspaces: PhoneMcpWorkspaces,
-  key: string
+  key: string,
+  names?: ReadonlyMap<string, string> | null
 ): PhoneMcpWorkspaces {
-  if (isAllMcpWorkspaces(workspaces)) {
+  if (isAllMcpWorkspaces(workspaces, names)) {
     return { later: false, on: [key], off: [] }
   }
   const on = isMcpWorkspaceOn(workspaces, key)

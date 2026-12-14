@@ -12,6 +12,7 @@ import {
   readClaudeMessageEnvelope
 } from '../structured/journal/claude-structured-item-translation'
 import { claudeTranscriptPrompt } from './claude-transcript-prompt'
+import { claudeMessageWithoutSyntheticText } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
 
 export type ClaudeForkCheckpoint = NonNullable<
   Parameters<NonNullable<StructuredAgentSessionAdapter['copyConversation']>>[0]['checkpoint']
@@ -151,9 +152,22 @@ export function claudeConversationForkBoundary(
       decodeClaudeTranscriptLine(JSON.stringify(row), String(row.uuid))?.role === 'user'
     )
   })
-  const message = claudeRecord(endpoint?.message)
+  const completionRow = root.findLast((row) => {
+    if (row.type === 'assistant') {
+      return claudeMessageWithoutSyntheticText(row) !== null
+    }
+    if (row.type === 'user') {
+      return !isLocalCommandCaveatRow(row)
+    }
+    return (
+      row.type === 'attachment' &&
+      decodeClaudeTranscriptLine(JSON.stringify(row), String(row.uuid))?.role === 'user'
+    )
+  })
+  const strippedCompletion = completionRow ? claudeMessageWithoutSyntheticText(completionRow) : null
+  const message = claudeRecord(strippedCompletion?.message)
   const terminalStop =
-    endpoint?.type === 'assistant' &&
+    strippedCompletion?.type === 'assistant' &&
     ['end_turn', 'max_tokens', 'stop_sequence', 'refusal'].includes(String(message?.stop_reason)) &&
     (!Array.isArray(message?.content) ||
       !message.content.some((part) => claudeRecord(part)?.type === 'tool_use'))

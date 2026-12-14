@@ -4,7 +4,8 @@ import { canAddWslDistro, wslHostAddRequest } from './wsl-host-distro-model'
 import { useWslDistroList } from './use-wsl-distro-list'
 import { useWslHostServerFilesMissing } from '../../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { wslHostAddRefusalMessage, wslHostStatusDetailMessage } from './wsl-host-failure-text'
+import { wslHostAddRefusalMessage } from './wsl-host-failure-text'
+import { wslHostAddProgressMessage } from './add-wsl-host-progress-text'
 import { addWslHostDistro } from './add-wsl-host-distro'
 import { runWithFinally } from '@/lib/run-with-finally'
 
@@ -46,7 +47,7 @@ export function AddWslHostDialogBody({
     }
     return window.api.runtimeEnvironments?.wslHosts?.onAddProgress?.((progress) => {
       if (progress.distro.toLowerCase() === addingDistro.toLowerCase()) {
-        setWait(wslHostStatusDetailMessage(progress))
+        setWait(wslHostAddProgressMessage(progress))
       }
     })
   }, [adding, addingDistro])

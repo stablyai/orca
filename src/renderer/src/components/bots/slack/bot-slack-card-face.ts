@@ -49,7 +49,7 @@ function slackStateFace(
   }
   if (view.status === 'failed') {
     return {
-      description: botSlackErrorMessage(view.error, hostName),
+      description: botSlackErrorMessage(view, hostName),
       status: {
         label: translate('settings.bots.slackStatus.unknown', 'Can’t check'),
         tone: 'neutral'

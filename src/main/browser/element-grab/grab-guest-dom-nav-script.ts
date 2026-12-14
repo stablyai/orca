@@ -10,7 +10,7 @@ export const GRAB_GUEST_DOM_NAV_SCRIPT = `  var NAV_SKIP_TAGS = { HTML: 1, BODY:
   var navDescentHistory = [];
 
   function isSelectableNavEl(el) {
-    if (!el || !el.isConnected || el.nodeType !== 1) return false;
+    if (!el || !pickerFrameDom.isConnected(el) || el.nodeType !== 1) return false;
     var tag = el.tagName ? el.tagName.toUpperCase() : '';
     if (NAV_SKIP_TAGS[tag]) return false;
     if (el.id === '__orca-grab-host' || (el.hasAttribute && el.hasAttribute('data-orca-browser-annotation-overlay'))) return false;
@@ -29,8 +29,9 @@ export const GRAB_GUEST_DOM_NAV_SCRIPT = `  var NAV_SKIP_TAGS = { HTML: 1, BODY:
   function findFirstSelectableChild(el) {
     var lists = [];
     try {
-      if (el.shadowRoot && el.shadowRoot.children && el.shadowRoot.children.length > 0) {
-        lists.push(el.shadowRoot.children);
+      var shadow = pickerFrameDom.shadowRoot(el);
+      if (shadow && shadow.children && shadow.children.length > 0) {
+        lists.push(shadow.children);
       }
     } catch (e) {}
     if (el.children) lists.push(el.children);
@@ -73,7 +74,8 @@ export const GRAB_GUEST_DOM_NAV_SCRIPT = `  var NAV_SKIP_TAGS = { HTML: 1, BODY:
     if (direction === 'up') {
       var parent = composedParent(base);
       while (parent && !isSelectableNavEl(parent)) {
-        if (parent === document.body || parent === document.documentElement) {
+        var parentDoc = pickerFrameDom.ownerDocument(parent);
+        if (parentDoc && (parent === parentDoc.body || parent === parentDoc.documentElement)) {
           parent = null;
           break;
         }

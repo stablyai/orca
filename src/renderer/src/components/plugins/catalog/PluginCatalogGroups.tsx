@@ -3,8 +3,8 @@ import { managedCatalogLabel } from '../presentation/plugin-author'
 import { AlertTriangle, CircleAlert } from 'lucide-react'
 import type { PluginMarketplaceHostSourceState } from '../../../../../preload/api/plugins/plugin-host-api'
 import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { formatShortTimeAgo } from '../../../../../shared/time-format/short-time-ago'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { Button } from '../../ui/button'
 import { PluginListGroup } from '../list/PluginListGroup'
 import type { PluginListEntry } from '../list/plugin-list-entries'
@@ -19,15 +19,24 @@ import type { usePluginCatalog } from '../state/use-plugin-catalog'
 import type { usePluginHoverPrefetch } from '../state/use-plugin-hover-prefetch'
 import type { usePluginInstallAction } from '../state/use-plugin-install-action'
 
-function sourceDetail(source: PluginMarketplaceHostSourceState, t: Translate = translate): string {
-  if (source.managed) {
-    return `${managedCatalogLabel(source.managedByTeams ?? [], t)} · ${source.source.url}`
+function sourceDetail(
+  source: PluginMarketplaceHostSourceState,
+  t: Translate = translate
+): React.ReactNode {
+  const trust = source.managed
+    ? managedCatalogLabel(source.managedByTeams ?? [], t)
+    : source.official
+      ? t('auto.components.settings.PluginManager.verified', 'verified')
+      : t('auto.components.settings.PluginManager.unverified', 'unverified')
+  if (!source.managed && source.official) {
+    const owner = source.marketplace?.owner
+    return owner ? `${trust} · ${owner}` : trust
   }
-  const trust = source.official
-    ? t('auto.components.settings.PluginManager.verified', 'verified')
-    : t('auto.components.settings.PluginManager.unverified', 'unverified')
-  const origin = source.official ? source.marketplace?.owner : source.source.url
-  return origin ? `${trust} · ${origin}` : trust
+  return (
+    <>
+      {trust} · <span className="break-all">{source.source.url}</span>
+    </>
+  )
 }
 
 export function CatalogNotice({
@@ -205,6 +214,7 @@ export function PluginCatalogGroups({
   showAll: (groupId: string) => () => void
   openSources: () => void
 }): React.JSX.Element {
+  const intlLocale = useIntlLocale()
   const t = useTranslate()
   const order = new Map(
     catalog.listings.map((listing, index) => [
@@ -297,7 +307,7 @@ export function PluginCatalogGroups({
                   ? t(
                       'auto.components.settings.PluginManager.sourceStaleBody',
                       'Showing the copy from {{value0}}.',
-                      { value0: formatShortTimeAgo(source.marketplace.fetchedAt) }
+                      { value0: formatUiShortTimeAgo(source.marketplace.fetchedAt, intlLocale) }
                     )
                   : ''
               }

@@ -80,7 +80,7 @@ export function useMobileNewTabAgentOptions(args: {
       return
     }
     if (!settingsSignalled) {
-      reloadNewTabSettings(queryClient, hostId, target.exec)
+      reloadNewTabSettings(queryClient, hostId, target.exec, client)
     }
     const queryKey = hostQueryKey(hostId, detectedAgentsQuery.family, target, input)
     const cached = queryClient.getQueryState<MobileDetectedAgents>(queryKey)
@@ -174,10 +174,11 @@ export function useMobileNewTabAgentOptions(args: {
         ? listed.map((option) => ({
             ...option,
             cliOnly: !surfaces.canChat(option.agent),
-            nativeChatDefault: surfaces.nativeChatDefaultFor(option.agent)
+            nativeChatDefault: surfaces.nativeChatDefaultFor(option.agent),
+            terminalView: picked.value === 'terminal'
           }))
         : listed,
-    [listed, surfaces]
+    [listed, picked.value, surfaces]
   )
   const onSelect = useCallback(
     (surface: AgentLaunchSurface) => {

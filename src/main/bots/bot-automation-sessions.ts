@@ -1,8 +1,13 @@
-// Where a bot automation run's prompt goes: a new conversation in the bot's home, its Chat, or a chat it names.
+// Where an agent's automation run's prompt goes: a new conversation in the agent's home, a Home Chat, or a chat it names.
 import { randomUUID } from 'node:crypto'
 import type { Bot } from '../../shared/bot-types'
 import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import {
+  dispatchRejectedByTransientStartFailure,
+  wireRefusalIsTransientStartFailure
+} from '../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+import { AutomationRetryableStartError } from '../automations/launch/automation-launch'
 import type { BotAutomationSessions } from '../automations/bot-automation-launch'
 import type { BotRunSend } from './bot-run-turn-watch'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -14,8 +19,29 @@ import { chatIsIdle, stopChat } from '../external-conversations/external-convers
 import { botChatTakingMail } from '../runtime/rpc/methods/bots-chats'
 import { botChatGone } from '../runtime/integrations/automations/runtime-automation-target'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
+import { botHomes } from '../../shared/bots/bot-home-of'
 import { sendBotGroupAutomationRun } from './bot-group-automation-run'
 import { runtimeBotGroups } from './bot-group-runtime'
+import { automationHome } from './bot-conversation-acts-for'
+import { closeSupersededLooks } from './bot-superseded-look-close'
+import { isBotSessionThreadLinked } from './bot-chat-replacement'
+import { botHomeRootOf } from './bot-home-chat-name'
+
+const MAX_TRACKED_AUTOMATIONS = 512
+const MAX_TRACKED_FAILED_RUNS_PER_AUTOMATION = 32
+const limitedBackgroundRunsByRuntime = new WeakMap<
+  OrcaRuntimeService,
+  Map<string, Map<string, number>>
+>()
+
+function getTrackedLimitedRuns(runtime: OrcaRuntimeService): Map<string, Map<string, number>> {
+  let byAutomation = limitedBackgroundRunsByRuntime.get(runtime)
+  if (!byAutomation) {
+    byAutomation = new Map()
+    limitedBackgroundRunsByRuntime.set(runtime, byAutomation)
+  }
+  return byAutomation
+}
 
 export type BotAutomationSessionDependencies = {
   chats: Pick<ReturnType<typeof botChatSessions>, 'sendToChat' | 'sendToSession'>
@@ -34,6 +60,7 @@ export type BotAutomationSessionDependencies = {
       beforeDelivery?: () => boolean
     }
   ) => Promise<string>
+  homeOf: BotAutomationSessions['homeOf']
   /** A run in a group room the bot is a member of, by its member session there. */
   sendToGroupRoom: (
     bot: Bot,
@@ -51,10 +78,17 @@ export function chatThatTookIt(sent: {
 }): BotRunSend {
   const { outcome } = sent
   if (outcome.kind === 'refused') {
+    if (wireRefusalIsTransientStartFailure(outcome.refusal)) {
+      throw new AutomationRetryableStartError(outcome.refusal.message)
+    }
     throw new Error(outcome.refusal.message)
   }
   if (outcome.kind === 'sent' && outcome.submission?.dispatchState === 'rejected') {
-    throw new Error(outcome.submission.reason ?? "The bot's Chat did not take the prompt.")
+    const message = outcome.submission.reason ?? "The bot's Chat did not take the prompt."
+    if (dispatchRejectedByTransientStartFailure(outcome.submission)) {
+      throw new AutomationRetryableStartError(message)
+    }
+    throw new Error(message)
   }
   return {
     sessionId: sent.sessionId,
@@ -103,7 +137,7 @@ export function botAutomationSessions(
       const chat = await deps.chatTakingMail(bot, chatId)
       if (!chat && homeIfGone) {
         return chatThatTookIt(
-          await deps.chats.sendToChat(bot.id, text, undefined, withoutConversation(run))
+          await deps.chats.sendToChat(bot.id, homeIfGone, text, undefined, withoutConversation(run))
         )
       }
       if (!chat) {
@@ -113,8 +147,9 @@ export function botAutomationSessions(
     },
     sendToSession: async (bot, sessionId, text, run) =>
       chatThatTookIt(await deps.chats.sendToSession(bot.id, sessionId, text, run)),
-    sendToChat: async (bot, text, run) =>
-      chatThatTookIt(await deps.chats.sendToChat(bot.id, text, undefined, run))
+    sendToChat: async (bot, home, text, run) =>
+      chatThatTookIt(await deps.chats.sendToChat(bot.id, home, text, undefined, run)),
+    homeOf: deps.homeOf
   }
 }
 
@@ -138,15 +173,109 @@ export function runtimeBotAutomationSessions(
         ...options
       }),
     sendToGroupRoom: (bot, sessionId, text, run) =>
-      sendBotGroupAutomationRun(runtimeBotGroups(runtime), bot, sessionId, text, run)
+      sendBotGroupAutomationRun(runtimeBotGroups(runtime), bot, sessionId, text, run),
+    homeOf: (bot, target) => automationHome(runtime, bot, target)
   })
   return {
     ...sessions,
-    release: async (sessionId) => {
-      await getStructuredAgentSessionHost()
+    release: async (sessionId, reconcile) => {
+      const host = getStructuredAgentSessionHost()
+      if (host && reconcile) {
+        await reconcileLimitedBackgroundRuns(runtime, host, sessionId, reconcile).catch(
+          (error: unknown) => console.warn('[bots] could not reconcile superseded runs', error)
+        )
+      }
+      await host
         ?.releaseIdleSession(sessionId)
         .catch((error: unknown) => console.warn('[bots] could not release a finished run', error))
     }
+  }
+}
+
+async function reconcileLimitedBackgroundRuns(
+  runtime: OrcaRuntimeService,
+  host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
+  sessionId: string,
+  {
+    automationId,
+    bot,
+    scheduledFor,
+    succeeded
+  }: { automationId: string; bot: Bot; scheduledFor: number; succeeded: boolean }
+): Promise<void> {
+  if (!succeeded) {
+    if (!host.deps.store.isSessionInBackground(sessionId)) {
+      return
+    }
+    const cut = await host
+      .journalReads(sessionId)
+      .then((reads) => reads.usageLimitCut())
+      .catch(() => null)
+    if (!cut) {
+      return
+    }
+    const byAutomation = getTrackedLimitedRuns(runtime)
+    let tracked = byAutomation.get(automationId)
+    if (!tracked) {
+      if (byAutomation.size >= MAX_TRACKED_AUTOMATIONS) {
+        const oldest = byAutomation.keys().next().value
+        if (oldest !== undefined) {
+          byAutomation.delete(oldest)
+        }
+      }
+      tracked = new Map()
+      byAutomation.set(automationId, tracked)
+    }
+    if (tracked.size >= MAX_TRACKED_FAILED_RUNS_PER_AUTOMATION && !tracked.has(sessionId)) {
+      const oldestSession = tracked.keys().next().value
+      if (oldestSession !== undefined) {
+        tracked.delete(oldestSession)
+      }
+    }
+    tracked.set(sessionId, scheduledFor)
+    return
+  }
+  const byAutomation = limitedBackgroundRunsByRuntime.get(runtime)
+  const tracked = byAutomation?.get(automationId)
+  if (!tracked || tracked.size === 0) {
+    return
+  }
+  const rootOf = botHomeRootOf(host)
+  const homeRoots = new Set(botHomes(bot).map((entry) => rootOf(entry.sessionId)))
+  const eligible: string[] = []
+  const stale: string[] = []
+  for (const [failedId, failedAt] of tracked.entries()) {
+    if (failedId === sessionId || failedAt >= scheduledFor) {
+      continue
+    }
+    const root = rootOf(failedId)
+    if (
+      !host.deps.store.getConversation(failedId) ||
+      !host.deps.store.isSessionInBackground(failedId) ||
+      homeRoots.has(root) ||
+      isBotGroupMemberSession(failedId) ||
+      isBotGroupMemberSession(root) ||
+      isBotSessionThreadLinked(runtime, failedId) ||
+      (root !== failedId && isBotSessionThreadLinked(runtime, root))
+    ) {
+      stale.push(failedId)
+      continue
+    }
+    eligible.push(failedId)
+  }
+  for (const failedId of stale) {
+    tracked.delete(failedId)
+  }
+  if (eligible.length > 0) {
+    await closeSupersededLooks(host, eligible)
+    for (const failedId of eligible) {
+      if (!host.deps.store.isSessionInBackground(failedId)) {
+        tracked.delete(failedId)
+      }
+    }
+  }
+  if (tracked.size === 0 && byAutomation?.get(automationId) === tracked) {
+    byAutomation.delete(automationId)
   }
 }
 

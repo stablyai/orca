@@ -1,47 +1,121 @@
 import { normalizeNativeChatTaskList, type NativeChatTaskList } from './native-chat-task-list'
+import { removedTaskListPlanId } from './native-chat-task-list-frames'
 import type { NativeChatMessage, NativeChatToolCallBlock } from '../../native-chat-types'
 import { pairToolBlocks } from '../../tools/native-chat-tool-pairs'
 
-const snapshots = new WeakMap<NativeChatMessage, NativeChatTaskList | null>()
-// Folding copies messages but keeps their blocks, so the list keeps its identity until the plan changes.
+// Folding copies messages but keeps their blocks, so each call normalizes once and keeps identity.
 const callSnapshots = new WeakMap<NativeChatToolCallBlock, NativeChatTaskList | null>()
 
-function callSnapshot(call: NativeChatToolCallBlock): NativeChatTaskList | null {
+export function nativeChatTaskListFromCall(
+  call: NativeChatToolCallBlock
+): NativeChatTaskList | null {
   if (!callSnapshots.has(call)) {
     callSnapshots.set(call, normalizeNativeChatTaskList(call.name, call.input))
   }
   return callSnapshots.get(call) ?? null
 }
 
-function latestSnapshot(message: NativeChatMessage): NativeChatTaskList | null {
-  if (snapshots.has(message)) {
-    return snapshots.get(message) ?? null
+type DockEntry = { list: NativeChatTaskList; running: boolean }
+const snapshots = new WeakMap<NativeChatMessage, DockEntry[]>()
+
+function messageSnapshots(message: NativeChatMessage): DockEntry[] {
+  const cached = snapshots.get(message)
+  if (cached) {
+    return cached
   }
-  let list: NativeChatTaskList | null = null
+  const entries: DockEntry[] = []
   if (message.role === 'assistant') {
     for (const { call, result } of pairToolBlocks(message.blocks)) {
       if (!call || call.state === 'failed' || result?.isError) {
         continue
       }
-      const snapshot = callSnapshot(call)
-      if (snapshot) {
-        list = snapshot
+      const list = nativeChatTaskListFromCall(call)
+      if (list) {
+        entries.push({ list, running: call.state === 'running' })
       }
     }
   }
-  snapshots.set(message, list)
-  return list
+  snapshots.set(message, entries)
+  return entries
 }
 
-/** The plan docked above the composer: the latest accepted snapshot, gone once it is emptied. */
-export function nativeChatDockedTaskList(
-  messages: readonly NativeChatMessage[]
-): NativeChatTaskList | null {
+const finished = (list: NativeChatTaskList): boolean =>
+  list.tasks.every(({ status }) => status !== 'pending' && status !== 'in_progress')
+
+/** A recorded send that starts its own turn: not a steer, a queued follow-up, a send that never
+ *  went, or an echo the host has yet to place in a turn. */
+function opensLaterTurn(
+  message: NativeChatMessage,
+  index: number,
+  turnKeys: readonly (string | undefined)[] | undefined
+): boolean {
+  if (
+    message.role !== 'user' ||
+    message.steers ||
+    message.queued ||
+    message.pendingSend ||
+    message.deliveryState ||
+    message.unsent ||
+    message.stoppedBeforeStart ||
+    message.awaitsRetry
+  ) {
+    return false
+  }
+  // Turn membership keys an opener to itself and a steer the running turn took in to that turn.
+  return turnKeys === undefined || turnKeys[index] === message.id
+}
+
+type Snapshot = { list: NativeChatTaskList; afterLaterTurn: boolean }
+
+function newestSnapshot(
+  messages: readonly NativeChatMessage[],
+  turnKeys: readonly (string | undefined)[] | undefined
+): Snapshot | null {
+  const keys = turnKeys?.length === messages.length ? turnKeys : undefined
+  const removed = new Set<string>()
+  let afterLaterTurn = false
   for (let index = messages.length - 1; index >= 0; index--) {
-    const list = latestSnapshot(messages[index])
-    if (list) {
-      return list.tasks.length > 0 ? list : null
+    const message = messages[index]!
+    if (!afterLaterTurn && opensLaterTurn(message, index, keys)) {
+      afterLaterTurn = true
+      continue
+    }
+    const clearedPlanId = removedTaskListPlanId(message)
+    if (clearedPlanId) {
+      removed.add(clearedPlanId)
+      continue
+    }
+    const entries = messageSnapshots(message)
+    for (let i = entries.length - 1; i >= 0; i--) {
+      const { list, running } = entries[i]!
+      if (list.planId && removed.has(list.planId)) {
+        continue
+      }
+      // An in-flight empty snapshot (e.g. a call about to fail) must not flicker the dock off.
+      if (running && list.tasks.length === 0) {
+        continue
+      }
+      return list.tasks.length > 0 ? { list, afterLaterTurn } : null
     }
   }
   return null
+}
+
+/** The plan docked above the composer: the latest snapshot, gone once emptied or removed, and a
+ *  finished one gone once a later turn starts. `turnKeys` (each row's turn, by index into
+ *  `messages` in draw order) tells steers the agent took in from new turns. */
+export function nativeChatDockedTaskList(
+  messages: readonly NativeChatMessage[],
+  turnKeys?: readonly (string | undefined)[]
+): NativeChatTaskList | null {
+  const snapshot = newestSnapshot(messages, turnKeys)
+  return snapshot && !(snapshot.afterLaterTurn && finished(snapshot.list)) ? snapshot.list : null
+}
+
+/** Only a finished newest list depends on which turns later rows belong to. */
+export function nativeChatDockedTaskListNeedsTurns(
+  messages: readonly NativeChatMessage[]
+): boolean {
+  const snapshot = newestSnapshot(messages, undefined)
+  return snapshot !== null && finished(snapshot.list)
 }

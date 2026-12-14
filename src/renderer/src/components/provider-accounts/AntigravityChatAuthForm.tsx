@@ -7,6 +7,7 @@ import type { ReactNode } from 'react'
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAntigravityChatAuthDetection } from '@/runtime/provider-accounts/sign-in/antigravity-chat-auth-detection'
 import { callAntigravityChatAuthConfig } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import {
@@ -15,10 +16,12 @@ import {
 } from '../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
+  AntigravityChatAuthConfigError,
   resolveAntigravityChatAuthConfig,
   type AntigravityChatAuthConfig
 } from '../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { AntigravityChatAuthSettingRow } from './AntigravityChatAuthSettingRow'
+import { antigravityChatBillingSource } from './antigravity-chat-billing-words'
 import { AntigravityChatApiKeyField } from './AntigravityChatApiKeyField'
 import { AntigravityChatGcpFields } from './AntigravityChatGcpFields'
 import type { AntigravityChatApiKeyStatus } from '../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
@@ -100,6 +103,8 @@ function AuthForm({
       owner,
       ANTIGRAVITY_CHAT_KEY_AND_ADC_AUTH_RUNTIME_CAPABILITY
     ) === 'supported'
+  const detection = useAntigravityChatAuthDetection(supported ? owner : null)
+  const gatewayAvailable = Boolean(detection?.gateway?.available)
   const edited = useRef(false)
   const reads = useRef(0)
   const observation = useSyncExternalStore(subscribeAntigravityChatSignIns, () =>
@@ -205,7 +210,17 @@ function AuthForm({
     } catch (cause) {
       setError({
         message:
-          cause instanceof Error ? cause.message : 'Enter a Google Cloud project and location.',
+          cause instanceof AntigravityChatAuthConfigError
+            ? t(
+                'accounts.antigravity.errors.incompleteAuthConfig',
+                'Antigravity account settings are incomplete. Choose an account type and enter a Google Cloud project and location for Gemini Enterprise.'
+              )
+            : cause instanceof Error
+              ? cause.message
+              : t(
+                  'accounts.antigravity.errors.missingGcpFields',
+                  'Enter a Google Cloud project and location.'
+                ),
         recovery: null
       })
       return Promise.resolve(false)
@@ -288,8 +303,9 @@ function AuthForm({
       void save(draft())
     }
   }
-  const methodName = antigravityChatAuthMethodLabel(method, t)
+  const methodName = antigravityChatAuthMethodLabel(method, t, { gateway: gatewayAvailable })
   const usesGcp = method === 'oauth-business' || method === 'agent-platform'
+  const chatBilling = loaded && !unavailable ? antigravityChatBillingSource(method, t) : null
   const keyMissing =
     method === 'gemini-api-key' &&
     keyStatus !== null &&
@@ -320,10 +336,16 @@ function AuthForm({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <AntigravityChatAuthMethodItems keyAndAdc={keyAndAdc} />
+                  <AntigravityChatAuthMethodItems
+                    keyAndAdc={keyAndAdc}
+                    gatewayAvailable={gatewayAvailable}
+                  />
                 </SelectContent>
               </Select>
             </AntigravityChatAuthSettingRow>
+            {chatBilling ? (
+              <p className="text-xs text-muted-foreground">{chatBilling.detail}</p>
+            ) : null}
             {usesGcp && (
               <AntigravityChatGcpFields
                 id={id}

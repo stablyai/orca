@@ -2,11 +2,15 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import Database from '../../../sqlite/sync-database'
 import { isolatedScanRoots } from '../../scanner-fixtures/session-scanner-test-fixtures'
+import {
+  aiVaultScanWork,
+  trackAiVaultScanProgress
+} from '../../scan-lifecycle/ai-vault-scan-progress'
 import { scanAiVaultSessions } from '../../session-scanner'
 import { parseOpenCodeSqliteCaptureValue } from '../opencode/reader-transport/session-scanner-opencode-sqlite-worker-response'
 import { devinDatabaseDiscoveries } from './session-scanner-devin-sources'
+import { openDevinSessionsFixture } from './session-scanner-devin-sqlite.test-fixture'
 import {
   captureDevinSqliteSession,
   listDevinSqliteSessions,
@@ -38,25 +42,7 @@ beforeEach(() => {
 
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-function openFixture(): Database {
-  const writer = new Database(dbPath)
-  writer.exec(`
-    PRAGMA journal_mode = WAL;
-    PRAGMA wal_autocheckpoint = 0;
-    CREATE TABLE sessions (
-      id TEXT PRIMARY KEY, working_directory TEXT NOT NULL, backend_type TEXT NOT NULL,
-      model TEXT NOT NULL, agent_mode TEXT NOT NULL, created_at INTEGER NOT NULL,
-      last_activity_at INTEGER NOT NULL, title TEXT, main_chain_id INTEGER,
-      workspace_dirs TEXT, hidden INTEGER NOT NULL DEFAULT 0, metadata TEXT
-    );
-    CREATE TABLE message_nodes (
-      row_id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, node_id INTEGER NOT NULL,
-      parent_node_id INTEGER, chat_message TEXT NOT NULL, created_at INTEGER NOT NULL, metadata TEXT,
-      FOREIGN KEY (session_id) REFERENCES sessions(id), UNIQUE (session_id, node_id)
-    );
-  `)
-  return writer
-}
+const openFixture = () => openDevinSessionsFixture(dbPath)
 
 it('lists visible WAL sessions and captures only genuine turns on their main chain', async () => {
   const writer = openFixture()
@@ -95,6 +81,8 @@ it('lists visible WAL sessions and captures only genuine turns on their main cha
     const list = () => listDevinSqliteSessions({ dbPaths: [dbPath], limit: Infinity, issues })
     const first = await list()
     expect(first.map((candidate) => candidate.file.path)).toEqual([`${dbPath}#visible`])
+    expect(first[0]?.file.sizeBytes).toBeUndefined()
+    expect(first[0]?.file.revision).toBeTypeOf('number')
     expect(issues).toEqual([])
     expect(existsSync(`${dbPath}-wal`)).toBe(true)
     const read = (sessionId: string) =>
@@ -130,31 +118,36 @@ it('lists visible WAL sessions and captures only genuine turns on their main cha
     writer.exec('COMMIT')
     const branched = (await list())[0]?.file
     expect(branched).toMatchObject({ mtimeMs: 1767225660000 })
-    expect(branched?.sizeBytes).not.toBe(first[0]?.file.sizeBytes)
+    expect(branched?.sizeBytes).toBeUndefined()
+    expect(branched?.revision).not.toBe(first[0]?.file.revision)
     expect(read('visible').messages.map(({ text }) => text)).toEqual([
       'First prompt',
       'Inactive branch'
     ])
+    // Devin rewrites a node with INSERT OR REPLACE, never UPDATE. Same length, node_id and
+    // created_at, so only the new rowid can reveal the change.
     writer
       .prepare(
-        "UPDATE message_nodes SET chat_message = ? WHERE session_id = 'visible' AND node_id = 0"
+        `INSERT OR REPLACE INTO message_nodes (session_id, node_id, parent_node_id, chat_message, created_at)
+         VALUES ('visible', 0, NULL, ?, 1767225620)`
       )
       .run(
         JSON.stringify({
           role: 'user',
-          content: 'Edited prompt',
+          content: 'Edited text!',
           metadata: { is_user_input: true }
         })
       )
     const replaced = (await list())[0]?.file
     expect(read('visible').messages.map(({ text }) => text)).toEqual([
-      'Edited prompt',
+      'Edited text!',
       'Inactive branch'
     ])
     expect(replaced?.mtimeMs).toBe(branched?.mtimeMs)
-    expect(replaced?.sizeBytes).not.toBe(branched?.sizeBytes)
+    expect(replaced?.sizeBytes).toBeUndefined()
+    expect(replaced?.revision).not.toBe(branched?.revision)
     node.run('hidden', 4, 3, JSON.stringify({ role: 'assistant', content: 'Unrelated WAL write' }))
-    expect((await list())[0]?.file.sizeBytes).toBe(replaced?.sizeBytes)
+    expect((await list())[0]?.file.revision).toBe(replaced?.revision)
   } finally {
     writer.close()
   }
@@ -181,26 +174,55 @@ it('surfaces SQLite-only Devin sessions in scanAiVaultSessions and deduplicates 
       'shared-id',
       JSON.stringify({ role: 'user', content: 'In both stores', metadata: { is_user_input: true } })
     )
-    writeFileSync(
-      join(transcriptsDir, 'shared-id.json'),
-      JSON.stringify({
-        session_id: 'shared-id',
-        working_directory: cwd,
-        steps: [
-          { source: 'user', message: 'In both stores', timestamp: '2026-01-01T00:00:20.000Z' }
-        ]
-      })
-    )
-
-    const result = await scanAiVaultSessions({
-      ...isolatedScanRoots(root),
-      devinTranscriptsDir: transcriptsDir
+    const exportJson = JSON.stringify({
+      session_id: 'shared-id',
+      working_directory: cwd,
+      steps: [{ source: 'user', message: 'In both stores', timestamp: '2026-01-01T00:00:20.000Z' }]
     })
+    writeFileSync(join(transcriptsDir, 'shared-id.json'), exportJson)
+
+    const controller = new AbortController()
+    const stopProgress = trackAiVaultScanProgress(controller.signal, () => undefined)
+    let result: Awaited<ReturnType<typeof scanAiVaultSessions>>
+    let contentBytesRead: number | undefined
+    try {
+      result = await scanAiVaultSessions({
+        ...isolatedScanRoots(root),
+        devinTranscriptsDir: transcriptsDir,
+        signal: controller.signal
+      })
+      contentBytesRead = aiVaultScanWork(controller.signal)?.contentBytesRead
+    } finally {
+      stopProgress()
+    }
+    // Only the real JSON export counts toward contentBytesRead; SQLite revisions are not byte sizes.
+    expect(contentBytesRead).toBe(Buffer.byteLength(exportJson))
     const devinSessions = result.sessions.filter((session) => session.agent === 'devin')
     expect(devinSessions.map((session) => [session.sessionId, session.filePath]).sort()).toEqual([
       ['shared-id', `${dbPath}#shared-id`],
       ['sqlite-only', `${dbPath}#sqlite-only`]
     ])
+
+    // Same-mtime SQLite edits must still invalidate the parse cache through `revision`.
+    writer
+      .prepare(
+        `INSERT OR REPLACE INTO message_nodes
+         (session_id, node_id, parent_node_id, chat_message, created_at) VALUES (?, 1, NULL, ?, 1767225620)`
+      )
+      .run(
+        'sqlite-only',
+        JSON.stringify({
+          role: 'user',
+          content: 'Edited in SQLite',
+          metadata: { is_user_input: true }
+        })
+      )
+    const rescanned = await scanAiVaultSessions({
+      ...isolatedScanRoots(root),
+      devinTranscriptsDir: transcriptsDir
+    })
+    const updated = rescanned.sessions.find((session) => session.sessionId === 'sqlite-only')
+    expect(updated?.previewMessages.map(({ text }) => text)).toEqual(['Edited in SQLite'])
   } finally {
     writer.close()
   }

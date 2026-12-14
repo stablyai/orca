@@ -1,14 +1,5 @@
-import {
-  constants,
-  copyFile,
-  lstat,
-  mkdir,
-  open,
-  readdir,
-  rm,
-  stat,
-  writeFile
-} from 'node:fs/promises'
+import { constants, lstat, mkdir, open, readdir, stat, writeFile } from 'node:fs/promises'
+import { copyFile, rm } from '../../filesystem/asar-transparent-fs'
 import { dirname } from 'node:path'
 import {
   throwIfSignalAborted,
@@ -22,7 +13,7 @@ import { renameLocalPathSerializedByDestination } from '../../filesystem/destina
 import type { resolveAuthorizedPath as ResolveAuthorizedPath } from '../../ipc/filesystem/access/filesystem-auth'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
-  assertNotExists,
+  createLocalDir,
   createLocalFile
 } from '../../filesystem/local-file-io/filesystem-create-path'
 import { assertWindowsUsableEntryName } from '../../filesystem/windows-entry-name'
@@ -31,6 +22,7 @@ import { getLocalGitOptionsForRegisteredWorktree } from '../../ipc/worktrees/loc
 import { listMarkdownDocuments } from '../../ipc/filesystem/search/markdown-documents'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { runBundledRipgrepTextSearch } from '../../ripgrep/bundled-ripgrep-text-search'
+import { assertBundledRipgrepRootDistroRunning } from '../../ripgrep/bundled-ripgrep-wsl-distro-gate'
 import { resolveBundledRipgrepWslRouting } from '../../ripgrep/bundled-ripgrep-wsl-routing'
 import type { IFilesystemProvider } from './provider-contract'
 import type {
@@ -68,10 +60,12 @@ export type LocalFilesystemProvider = Required<
     | 'copy'
     | 'search'
   > & {
+    /** `beforeWrite` runs with the authorized path just before the write, under a guarded save's lock. */
     writeFileWithDiskPrecondition(
       filePath: string,
       content: string,
-      precondition: FileWriteDiskPrecondition | undefined
+      precondition: FileWriteDiskPrecondition | undefined,
+      beforeWrite?: (authorizedPath: string) => Promise<void>
     ): Promise<FileWriteResult>
   }
 
@@ -110,7 +104,8 @@ export function createLocalFilesystemProvider(
   const writeTextFile = async (
     filePath: string,
     content: string,
-    precondition: FileWriteDiskPrecondition | undefined
+    precondition: FileWriteDiskPrecondition | undefined,
+    beforeWrite?: (authorizedPath: string) => Promise<void>
   ): Promise<FileWriteResult> => {
     const authorizedPath = await authorize(filePath)
     try {
@@ -122,7 +117,12 @@ export function createLocalFilesystemProvider(
         throw error
       }
     }
-    return writeLocalTextFileWithDiskPrecondition(authorizedPath, content, precondition)
+    return writeLocalTextFileWithDiskPrecondition(
+      authorizedPath,
+      content,
+      precondition,
+      beforeWrite
+    )
   }
   return {
     readDir: async (dirPath, readOptions = {}) => {
@@ -149,19 +149,15 @@ export function createLocalFilesystemProvider(
         size: stats.size,
         type: stats.isDirectory() ? 'directory' : 'file',
         mtime: stats.mtimeMs,
-        ctimeMs: stats.ctimeMs
+        ctimeMs: stats.ctimeMs,
+        mode: stats.mode & 0o777
       }
     },
     deletePath: async (targetPath, recursive) => {
       await rm(await authorizeLink(targetPath), { recursive: recursive === true, force: true })
     },
     createFile: async (filePath) => createLocalFile(await authorize(filePath)),
-    createDir: async (dirPath) => {
-      const authorizedPath = await authorize(dirPath)
-      await assertNotExists(authorizedPath)
-      assertWindowsUsableEntryName(authorizedPath)
-      await mkdir(authorizedPath, { recursive: false })
-    },
+    createDir: async (dirPath) => createLocalDir(await authorize(dirPath)),
     createDirNoClobber: async (dirPath) => {
       const authorizedPath = await authorize(dirPath)
       assertWindowsUsableEntryName(authorizedPath)
@@ -182,6 +178,7 @@ export function createLocalFilesystemProvider(
     search: async (searchOptions, { signal } = {}) => {
       throwIfSignalAborted(signal)
       const store = options.requireStore()
+      await assertBundledRipgrepRootDistroRunning(searchOptions.rootPath, store)
       const rootPath = await waitForPromiseWithSignal(
         resolveAuthorizedPath(searchOptions.rootPath, store),
         signal
@@ -202,10 +199,13 @@ export function createLocalFilesystemProvider(
         onSpawn: () => () => undefined
       })
     },
-    listMarkdownDocuments: (rootPath) =>
-      listMarkdownDocuments(
+    listMarkdownDocuments: async (rootPath) => {
+      const store = options.requireStore()
+      await assertBundledRipgrepRootDistroRunning(rootPath, store)
+      return listMarkdownDocuments(
         rootPath,
-        getLocalGitOptionsForRegisteredWorktree(options.requireStore(), rootPath, rootPath)
+        getLocalGitOptionsForRegisteredWorktree(store, rootPath, rootPath)
       )
+    }
   }
 }

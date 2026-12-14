@@ -16,6 +16,8 @@ export async function hoverForPick(page: WebContents, point: { x: number; y: num
     return window.__fixtureMoves;
   })()`)
   page.sendInputEvent({ type: 'mouseMove', ...point })
+  // mouseMove is rAF-aligned in Blink (5 s kMaxRafDelay fallback); a non-rAF mouseEnter flushes it immediately.
+  page.sendInputEvent({ type: 'mouseEnter', ...point })
   const deadline = Date.now() + 5_000
   while ((await page.executeJavaScript('window.__fixtureMoves')) <= before) {
     if (Date.now() > deadline) {

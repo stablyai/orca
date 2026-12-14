@@ -1,3 +1,5 @@
+import { forEachLine } from '../../model-lifetime/buffer-text/text-line-offsets'
+
 /** Approximate added/removed counts by matching line multiplicities, without computing an ordered diff. */
 export function computeLineStats(
   original: string,
@@ -20,8 +22,9 @@ export function computeLineStats(
   let modifiedLineCount = 0
   let matched = 0
 
-  forEachDiffLine(modified, (line) => {
+  forEachLine(modified, (lineStart, lineEnd) => {
     modifiedLineCount += 1
+    const line = modified.slice(lineStart, lineEnd)
     const count = origMap.get(line) ?? 0
     if (count > 0) {
       origMap.set(line, count - 1)
@@ -37,8 +40,9 @@ export function computeLineStats(
 
 function countDiffLinesIntoMultiset(content: string, lineCounts: Map<string, number>): number {
   let lineCount = 0
-  forEachDiffLine(content, (line) => {
+  forEachLine(content, (lineStart, lineEnd) => {
     lineCount += 1
+    const line = content.slice(lineStart, lineEnd)
     lineCounts.set(line, (lineCounts.get(line) ?? 0) + 1)
   })
   return lineCount
@@ -52,15 +56,4 @@ function countLinesWithoutAllocation(content: string): number {
     }
   }
   return lineCount
-}
-
-function forEachDiffLine(content: string, visit: (line: string) => void): void {
-  let lineStart = 0
-  for (let index = 0; index <= content.length; index += 1) {
-    if (index < content.length && content.charCodeAt(index) !== 10) {
-      continue
-    }
-    visit(content.slice(lineStart, index))
-    lineStart = index + 1
-  }
 }

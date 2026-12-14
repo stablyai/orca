@@ -13,10 +13,12 @@ import {
   normalizeAgentSubagentsField,
   type AgentSubagentSnapshot
 } from '../../../shared/agent-status/contracts/agent-status-subagent-snapshot'
-import { PI_NATIVE_CHAT_SUBAGENTS_STATUS_KEY } from '../managed-extensions/agent-status/agent-status-subagent-roster-source'
-
-const MAX_ROSTER_STATUS_TEXT_BYTES = 256 * 1024
-const MAX_ROSTER_ENTRIES = 256
+import {
+  PI_CHILD_WORK_COMMAND_ID_PREFIX,
+  PI_CHILD_WORK_ROSTER_MAX_BYTES,
+  PI_CHILD_WORK_ROSTER_MAX_ENTRIES,
+  PI_NATIVE_CHAT_SUBAGENTS_STATUS_KEY
+} from '../managed-extensions/agent-status/agent-status-subagent-roster-source'
 
 const OUTCOMES = new Map<unknown, AgentChildWorkOutcome>([
   ['completed', 'succeeded'],
@@ -43,7 +45,7 @@ export const PI_RPC_BACKGROUND_COMMANDS_CHANNEL: PiRpcChildWorkChannel = {
   statusKey: 'orca-background-commands',
   field: 'commands',
   kind: 'command',
-  idPrefix: 'command:'
+  idPrefix: PI_CHILD_WORK_COMMAND_ID_PREFIX
 }
 
 const RESERVED_ID_PREFIXES = [PI_RPC_BACKGROUND_COMMANDS_CHANNEL.idPrefix]
@@ -69,7 +71,10 @@ export class PiRpcChildWorkRoster {
     const roster = parsed.roster
     const rows = new Map<string, AgentSubagentSnapshot>()
     for (const row of normalizeAgentSubagentsField(roster?.[this.channel.field]) ?? []) {
-      if (!this.ownsId(row.id) || (!rows.has(row.id) && rows.size >= MAX_ROSTER_ENTRIES)) {
+      if (
+        !this.ownsId(row.id) ||
+        (!rows.has(row.id) && rows.size >= PI_CHILD_WORK_ROSTER_MAX_ENTRIES)
+      ) {
         continue
       }
       rows.set(row.id, row)
@@ -96,16 +101,20 @@ export class PiRpcChildWorkRoster {
     )
     // A pruned child's own report can follow its unknown ending; the host refines it and ignores ids it never saw.
     if (isRecord(roster?.ended)) {
-      let endedCount = 0
+      let lateEndedCount = 0
       for (const [id, status] of Object.entries(roster.ended)) {
-        if (endedCount >= MAX_ROSTER_ENTRIES) {
-          break
-        }
         if (!this.ownsId(id) || next.has(id)) {
           continue
         }
+        if (endings.has(id)) {
+          endings.set(id, OUTCOMES.get(status) ?? 'unknown')
+          continue
+        }
+        if (lateEndedCount >= PI_CHILD_WORK_ROSTER_MAX_ENTRIES) {
+          continue
+        }
         endings.set(id, OUTCOMES.get(status) ?? 'unknown')
-        endedCount += 1
+        lateEndedCount += 1
       }
     }
     for (const [id, outcome] of endings) {
@@ -121,6 +130,11 @@ export class PiRpcChildWorkRoster {
       this.deliver(evidence)
     }
     return true
+  }
+
+  /** Wire ids currently live on this channel, for the daemon's detached idle stop. */
+  liveIds(): string[] {
+    return [...this.live]
   }
 
   /** Drop tracked live children; returns true when any were still open. */
@@ -158,8 +172,8 @@ export class PiRpcChildWorkRoster {
     }
     if (
       typeof raw !== 'string' ||
-      raw.length > MAX_ROSTER_STATUS_TEXT_BYTES ||
-      Buffer.byteLength(raw, 'utf8') > MAX_ROSTER_STATUS_TEXT_BYTES
+      raw.length > PI_CHILD_WORK_ROSTER_MAX_BYTES ||
+      Buffer.byteLength(raw, 'utf8') > PI_CHILD_WORK_ROSTER_MAX_BYTES
     ) {
       return { ok: false }
     }

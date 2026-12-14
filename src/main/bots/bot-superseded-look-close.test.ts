@@ -69,3 +69,22 @@ it.each([true, false])(
     expect(isUsageLimitChatOpen(store, LOOK)).toBe(false)
   }
 )
+
+it('aborts cleanly if the look tab is concurrently reopened before the queued hide runs', async () => {
+  rig = await createQueuedMessageTestRig()
+  const { host, store } = rig
+  await eventually(() =>
+    expect(host.collaboratorsForTests().sessions.get(LOOK)?.child?.phase).toBe('ready')
+  )
+  await host.setSessionTabVisibility(LOOK, false, undefined, { background: true })
+  expect(store.isSessionInBackground(LOOK)).toBe(true)
+
+  // Queue a reopen ahead of closeSupersededLook so the precheck sees the background state
+  // while the serialized store check sees the reopened visible tab.
+  const reopen = host.setSessionTabVisibility(LOOK, true)
+  const close = closeSupersededLook(host, LOOK)
+  await Promise.all([reopen, close])
+
+  expect(store.isSessionTabVisible(LOOK)).toBe(true)
+  expect(isUsageLimitChatOpen(store, LOOK)).toBe(true)
+})
