@@ -43,6 +43,14 @@ export function newChatPermissionMode(
   agent: string,
   setting: unknown
 ): AgentChatPermissionChoice | null {
+  if (agent === 'hermes') {
+    if (setting === 'acceptEdits') {
+      return 'accept-edits'
+    }
+    if (setting === 'bypassPermissions' || setting === 'dontAsk') {
+      return 'full-access'
+    }
+  }
   const support = agentChatPermissionModes(agent)
   return support ? savedChatPermissionMode(support, setting) : null
 }
