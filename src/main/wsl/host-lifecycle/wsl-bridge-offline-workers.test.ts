@@ -130,13 +130,37 @@ describe('worker dispatch with the bridge offline', () => {
       getRepos: () => [repo],
       getFolderWorkspaces: () => [],
       getAllWorktreeMeta: () => ({}),
-      getWorkspaceSession: () => ({})
+      getWorkspaceSession: () => ({}),
+      getSettings: () => ({})
     }
     await (
       await loadWslMappedDriveStartup('/tmp')
     )(catalog)
     expect(wslBridgeOfflineDistroOfPath(REPO)).toBe('Ubuntu')
     expect(toDetectedListingRepoSnapshot(repo).wslBridgeOffline).toBe(true)
+  })
+
+  it('launch wiring resolves a rollout for the loaded install before it covers any project', async () => {
+    const { noteWslBridgeOfflineAtLaunch, resetWslBridgeOfflineRolloutForTests } =
+      await import('./wsl-bridge-offline-rollout')
+    const { noteWslMoveAutoMoveAtLaunch, resetWslMoveAutoMoveForTests } =
+      await import('./wsl-move-auto-move-policy')
+    noteWslMoveAutoMoveAtLaunch(100, true)
+    noteWslBridgeOfflineAtLaunch({ percent: 100 })
+    expect(wslBridgeOfflineDistroOfPath(REPO)).toBeNull()
+    const catalog = {
+      getRepos: () => [repo],
+      getFolderWorkspaces: () => [],
+      getAllWorktreeMeta: () => ({}),
+      getWorkspaceSession: () => ({}),
+      getSettings: () => ({ telemetry: { installId: 'install-a' } })
+    }
+    await (
+      await loadWslMappedDriveStartup('/tmp')
+    )(catalog)
+    expect(wslBridgeOfflineDistroOfPath(REPO)).toBe('Ubuntu')
+    resetWslBridgeOfflineRolloutForTests()
+    resetWslMoveAutoMoveForTests()
   })
 
   it('leaves every worker path as today with the gate off', async () => {
