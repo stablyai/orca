@@ -331,7 +331,7 @@ export async function dropUnreadBotRequests(
         why,
         undefined,
         wasRead ? () => {} : () => db.markAsRead([message.id], { kind: 'dropped', why }),
-        wasRead
+        { wasRead }
       )
     }
   } catch (error) {

@@ -94,7 +94,10 @@ export async function botQuestionNotices(
     if (held) {
       return held === 'unverified' ? 'unverified' : 'held'
     }
-    return tellSender(runtime, db, message, outcome, words.why, words.reason)
+    // A room's question settles now even while its chat waits on its owner: not "nothing to report".
+    return tellSender(runtime, db, message, outcome, words.why, words.reason, undefined, {
+      awaitsPerson: words.awaitsPerson
+    })
       ? 'told'
       : 'unverified'
   }
