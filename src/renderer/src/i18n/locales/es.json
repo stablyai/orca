@@ -34403,15 +34403,6 @@
       "setUpTime": "Unos 10 minutos",
       "haveSetupFile": "¿Tienes un archivo de configuración de tu equipo?",
       "importSetupFile": "Importar archivo",
-      "hostChoice": {
-        "description": "Elige cómo inicia sesión {{bot}} en tu Gmail, Calendar y Drive.",
-        "orca": "Hospedado por Orca",
-        "soon": "Próximamente",
-        "orcaNote": "Inicia sesión con Google.",
-        "self": "Autohospedado",
-        "selfNote": "Tu propia app de Google.",
-        "continue": "Continuar"
-      },
       "connectDescription": "Da a tus bots acceso a Gmail, Calendar y Drive. Tu inicio de sesión se queda en {{host}}.",
       "links": {
         "homePage": "Página principal de la aplicación",

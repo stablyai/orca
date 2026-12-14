@@ -1,6 +1,7 @@
 import React, { Suspense, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { botTarget } from '@/lib/bot-hosts'
+import { translate } from '@/i18n/i18n'
 import { toast } from 'sonner'
 import { readBotGitHub } from '@/lib/bot-github-state'
 import { addGitHubAccess, openGitHubInstall } from '@/lib/bot-github-install-record'
@@ -36,11 +37,6 @@ const GoogleAccountsDialog = lazy(() =>
     default: module.GoogleAccountsDialog
   }))
 )
-const GoogleHostChoiceDialog = lazy(() =>
-  import('./google/GoogleHostChoiceDialog').then((module) => ({
-    default: module.GoogleHostChoiceDialog
-  }))
-)
 
 /** Each account connector's own setup, as Add connector opens it; `start` opens one. `workspace`:
  *  the org or workspace asked for, e.g. by a chat card. */
@@ -57,24 +53,31 @@ export function useConnectorSetup(bot: Bot): {
     }
     if (connector === 'google') {
       void refreshGoogle(botTarget(bot)).then((view) => {
-        const host =
-          view.status === 'ready'
-            ? googleBotConnectState({
-                allowed: bot.google === true,
-                client: view.google.client,
-                accounts: view.google.accounts
-              }).host
-            : 'no-app'
+        // A host that can't say what it has can't start a setup either: say why instead.
+        if (view.status !== 'ready') {
+          toast.error(
+            view.status === 'failed'
+              ? view.error
+              : translate('bots.google.updateServer', 'Update this server to connect Google.')
+          )
+          return
+        }
+        const host = googleBotConnectState({
+          allowed: bot.google === true,
+          client: view.google.client,
+          accounts: view.google.accounts
+        }).host
         if (host === 'connected') {
           setSetupOpen('google-accounts')
-        } else if (host === 'no-app') {
-          setSetupOpen('google')
-        } else {
-          // The app is here: only the owner's sign-in is left, on the setup's own sign-in card.
-          void startGoogleSetupInChat(bot, 'add-connector')
-            .then(() => answerGoogleSetup(bot, 'path', ['import']))
-            .catch((error: unknown) => toast.error(botErrorMessage(error)))
+          return
         }
+        // No app yet: the setup starts in chat. With one, only the owner's sign-in card is left.
+        const started = startGoogleSetupInChat(bot, 'add-connector')
+        void (
+          host === 'no-app'
+            ? started
+            : started.then(() => answerGoogleSetup(bot, 'path', ['import']))
+        ).catch((error: unknown) => toast.error(botErrorMessage(error)))
       })
       return
     }
@@ -133,13 +136,6 @@ export function useConnectorSetup(bot: Bot): {
           bot={bot}
           open
           onOpenChange={(next) => setSetupOpen(next ? 'google-accounts' : null)}
-        />
-      ) : null}
-      {setupOpen === 'google' ? (
-        <GoogleHostChoiceDialog
-          bot={bot}
-          open
-          onOpenChange={(next) => setSetupOpen(next ? 'google' : null)}
         />
       ) : null}
     </Suspense>

@@ -33671,15 +33671,6 @@
       "setUpTime": "Etwa 10 Minuten",
       "haveSetupFile": "Du hast eine Einrichtungsdatei von deinem Team?",
       "importSetupFile": "Datei importieren",
-      "hostChoice": {
-        "description": "Wähle, wie sich {{bot}} bei deinem Gmail, Kalender und Drive anmeldet.",
-        "orca": "Von Orca gehostet",
-        "soon": "Bald",
-        "orcaNote": "Mit Google anmelden.",
-        "self": "Selbst gehostet",
-        "selfNote": "Deine eigene Google-App.",
-        "continue": "Weiter"
-      },
       "connectDescription": "Gib deinen Bots Zugriff auf Gmail, Kalender und Drive. Deine Anmeldung bleibt auf {{host}}.",
       "links": {
         "homePage": "Startseite der Anwendung",

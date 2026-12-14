@@ -31840,6 +31840,8 @@
         "confirm": "Allow"
       },
       "turningOn": "Turning on…",
+      "notOnYet": "Not on for {{bot}} yet.",
+      "turnOnFor": "Turn on Google for {{bot}}",
       "connect": "Connect Google",
       "bot": {
         "uses": "What it can use",
@@ -31939,15 +31941,6 @@
       "setUpTime": "About 10 minutes",
       "haveSetupFile": "Have a setup file from your team?",
       "importSetupFile": "Import file",
-      "hostChoice": {
-        "description": "Choose how {{bot}} signs in to your Gmail, Calendar and Drive.",
-        "orca": "Orca hosted",
-        "soon": "Soon",
-        "orcaNote": "Sign in with Google.",
-        "self": "Self hosted",
-        "selfNote": "Your own Google app.",
-        "continue": "Continue"
-      },
       "connectDescription": "Give your bots access to Gmail, Calendar and Drive. Your sign-in stays on {{host}}.",
       "links": {
         "homePage": "Application home page",

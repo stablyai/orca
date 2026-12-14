@@ -33842,15 +33842,6 @@
         "remove": "Remover deste computador",
         "revoke": "Remover e revogar no Google"
       },
-      "hostChoice": {
-        "soon": "Em breve",
-        "description": "Escolha como {{bot}} entra no seu Gmail, Agenda e Drive.",
-        "orca": "Hospedado pelo Orca",
-        "orcaNote": "Entre com o Google.",
-        "self": "Auto-hospedado",
-        "selfNote": "Seu próprio app do Google.",
-        "continue": "Continuar"
-      },
       "defaultBadge": "Padrão",
       "row": {
         "signedOut": "Desconectada pelo Google",

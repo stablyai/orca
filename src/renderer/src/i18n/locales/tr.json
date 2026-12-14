@@ -32726,15 +32726,6 @@
       "setUpTime": "Yaklaşık 10 dakika",
       "haveSetupFile": "Ekibiniz size bir kurulum dosyası verdi mi?",
       "importSetupFile": "Dosyayı içe aktar",
-      "hostChoice": {
-        "description": "{{bot}} botunun Gmail, Takvim ve Drive hesaplarınıza nasıl giriş yapacağını seçin.",
-        "orca": "Orca’da barındırılıyor",
-        "soon": "Yakında",
-        "orcaNote": "Google ile oturum açın.",
-        "self": "Kendi sunucunuzda",
-        "selfNote": "Kendi Google uygulamanız.",
-        "continue": "Devam et"
-      },
       "connectDescription": "Botlarınıza Gmail, Takvim ve Drive erişimi verin. Oturum bilgileriniz {{host}} üzerinde kalır.",
       "links": {
         "homePage": "Uygulamanın ana sayfası",

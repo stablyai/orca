@@ -177,6 +177,11 @@ export function useGoogleSetupBlocker(bot: BotRef): GoogleSetupBlocker | null {
   return useSyncExternalStore(subscribe, () => entries.get(key)?.blocker ?? null)
 }
 
+/** The bot's setup run as its host has it now. */
+export async function readGoogleSetupRun(bot: BotRef): Promise<GoogleSetupRun | null> {
+  return (await call(bot, { method: 'bots.googleSetup.read', params: { botId: bot.id } })).run
+}
+
 /** Records the owner's answer and tells the bot, with no message in the chat. */
 export async function answerGoogleSetup(
   bot: BotRef,

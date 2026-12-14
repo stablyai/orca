@@ -32116,15 +32116,6 @@
       "setUpTime": "大约 10 分钟",
       "haveSetupFile": "有团队提供的配置文件吗？",
       "importSetupFile": "导入文件",
-      "hostChoice": {
-        "description": "选择 {{bot}} 登录你的 Gmail、日历和云端硬盘的方式",
-        "orca": "Orca 托管",
-        "soon": "即将推出",
-        "orcaNote": "使用 Google 登录",
-        "self": "自行托管",
-        "selfNote": "使用你自己的 Google 应用",
-        "continue": "继续"
-      },
       "connectDescription": "让你的 bots 能够访问 Gmail、日历和云端硬盘。你的登录信息会保留在 {{host}} 上",
       "links": {
         "homePage": "应用首页",

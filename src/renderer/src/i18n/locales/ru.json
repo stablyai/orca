@@ -34553,15 +34553,6 @@
       "setUpTime": "Около 10 минут",
       "haveSetupFile": "Есть файл настройки от вашей команды?",
       "importSetupFile": "Импортировать файл",
-      "hostChoice": {
-        "description": "Выберите, как {{bot}} будет входить в ваши Gmail, Calendar и Drive.",
-        "orca": "Через Orca",
-        "soon": "Скоро",
-        "orcaNote": "Войдите через Google.",
-        "self": "Свой хостинг",
-        "selfNote": "Ваше собственное приложение Google.",
-        "continue": "Продолжить"
-      },
       "connectDescription": "Дайте своим ботам доступ к Gmail, Calendar и Drive. Вход остаётся на {{host}}.",
       "links": {
         "homePage": "Главная страница приложения",

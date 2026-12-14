@@ -33787,15 +33787,6 @@
       "setUpTime": "Environ 10 minutes",
       "haveSetupFile": "Vous avez un fichier de configuration de votre équipe ?",
       "importSetupFile": "Importer le fichier",
-      "hostChoice": {
-        "description": "Choisissez comment {{bot}} se connecte à votre Gmail, Agenda et Drive.",
-        "orca": "Hébergé par Orca",
-        "soon": "Bientôt",
-        "orcaNote": "Connexion avec Google.",
-        "self": "Auto-hébergé",
-        "selfNote": "Votre propre app Google.",
-        "continue": "Continuer"
-      },
       "connectDescription": "Donnez à vos bots accès à Gmail, Agenda et Drive. Votre connexion reste sur {{host}}.",
       "links": {
         "homePage": "Page d’accueil de l’application",

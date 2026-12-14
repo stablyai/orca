@@ -33872,15 +33872,6 @@
       "setUpTime": "約 10 分",
       "haveSetupFile": "チームからセットアップファイルを受け取っていますか？",
       "importSetupFile": "ファイルをインポート",
-      "hostChoice": {
-        "description": "{{bot}} が Gmail、カレンダー、ドライブにサインインする方法を選択してください。",
-        "orca": "Orca ホスト",
-        "soon": "近日公開",
-        "orcaNote": "Google でサインイン。",
-        "self": "セルフホスト",
-        "selfNote": "自分の Google アプリ。",
-        "continue": "続行"
-      },
       "connectDescription": "ボットに Gmail、カレンダー、ドライブへのアクセスを許可します。サインイン情報は {{host}} に保存されます。",
       "links": {
         "homePage": "アプリケーションのホームページ",

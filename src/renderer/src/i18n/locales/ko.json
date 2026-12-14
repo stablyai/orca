@@ -33814,15 +33814,6 @@
       "setUpTime": "약 10분",
       "haveSetupFile": "팀에서 받은 설정 파일이 있나요?",
       "importSetupFile": "파일 가져오기",
-      "hostChoice": {
-        "description": "{{bot}}이(가) 내 Gmail, 캘린더, 드라이브에 로그인할 방식을 선택하세요.",
-        "orca": "Orca 호스팅",
-        "soon": "출시 예정",
-        "orcaNote": "Google로 로그인합니다.",
-        "self": "직접 호스팅",
-        "selfNote": "내 Google 앱을 사용합니다.",
-        "continue": "계속"
-      },
       "connectDescription": "봇에 Gmail, 캘린더, 드라이브 접근 권한을 부여하세요. 로그인 정보는 {{host}}에 남습니다.",
       "links": {
         "homePage": "애플리케이션 홈페이지",

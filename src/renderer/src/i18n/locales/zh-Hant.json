@@ -33652,15 +33652,6 @@
       "setUpTime": "約 10 分鐘",
       "haveSetupFile": "你的團隊有提供設定檔嗎？",
       "importSetupFile": "匯入檔案",
-      "hostChoice": {
-        "description": "選擇 {{bot}} 登入你的 Gmail、日曆和雲端硬碟的方式。",
-        "orca": "Orca 託管",
-        "soon": "即將推出",
-        "orcaNote": "使用 Google 登入。",
-        "self": "自行託管",
-        "selfNote": "使用你自己的 Google 應用程式。",
-        "continue": "繼續"
-      },
       "connectDescription": "讓你的機器人存取 Gmail、日曆和雲端硬碟。你的登入資訊會保留在 {{host}} 上。",
       "links": {
         "homePage": "應用程式首頁",
