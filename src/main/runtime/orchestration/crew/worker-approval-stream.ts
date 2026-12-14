@@ -37,7 +37,8 @@ export function subscribeWorkerApprovals(
 /** Tab status only needs validated reports, not the crew's display rows. */
 export function subscribeWorkerApprovalReports(
   sources: Omit<WorkerApprovalStreamSources, 'workers'>,
-  prepare: (rows: ReturnType<typeof readCrewApprovals>) => () => void
+  prepare: (rows: ReturnType<typeof readCrewApprovals>) => () => void,
+  initialRead: 'required' | 'retry-on-change' = 'retry-on-change'
 ): () => void {
   let alive = true
   let queued = false
@@ -46,7 +47,7 @@ export function subscribeWorkerApprovalReports(
   let mailed = true
   let previous: string | undefined
   let readMailboxes: string | undefined
-  const publish = () => {
+  const publish = (required = false) => {
     if (!alive) {
       return
     }
@@ -68,7 +69,11 @@ export function subscribeWorkerApprovalReports(
       }
       previous = serialized
       deliver = prepare(rows)
-    } catch {
+    } catch (error) {
+      // A tab must retry setup before it can distinguish running work from an open approval.
+      if (required) {
+        throw error
+      }
       // Read again on the next change rather than show a partial list.
       mailboxes = undefined
       mailed = true
@@ -111,7 +116,7 @@ export function subscribeWorkerApprovalReports(
     unwatch()
   }
   try {
-    publish()
+    publish(initialRead === 'required')
     return stop
   } catch (error) {
     stop()

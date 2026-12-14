@@ -76,7 +76,8 @@ function watchSource(
         }
       }
       return publish
-    }
+    },
+    'required'
   )
   try {
     const stop = subscribeWorkerDock(
