@@ -125,9 +125,7 @@ export function buildAgentList(
   const shown = (row: AgentListRow) =>
     !view.unreadOnly ||
     isUnread(row) ||
-    (row.unread === undefined &&
-      row.hostUnread === undefined &&
-      !listedAgentVerdict(row.entry.agent)) ||
+    (row.unread === undefined && !listedAgentVerdict(row.entry.agent)) ||
     row.workers.some(isUnread)
   // `flat`: each agent under its own status, as desktop's Status grouping lists them.
   const topLevel = (host: HostAgents, flat = false): AgentListRow[] => {
