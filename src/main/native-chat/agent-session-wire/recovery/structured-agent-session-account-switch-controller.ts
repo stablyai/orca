@@ -17,6 +17,7 @@ import type {
   AutomaticSwitchAdapter,
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
+import { isSharedOpenCodeAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { createAutomaticSwitchNoteWriter } from '../structured-agent-session-orca-note'
 import {
   createAccountSwitchVerdicts,
@@ -221,7 +222,20 @@ export function createAccountSwitchController(
             skipped.delete(provider)
             record(moved)
             if (active()) {
-              await notes.writeResult(moved, adapter.label, canNote)
+              if (isSharedOpenCodeAccountHome(moved.home)) {
+                for (const cut of movedList) {
+                  verdicts.setSwitchedConfirmed(cut.id, cut.cut, () => {
+                    void notes
+                      .writeResult({ ...moved, handled: [cut] }, adapter.label, () => false)
+                      .catch(warn)
+                  })
+                }
+                if (moved.skippedReasons?.length) {
+                  await notes.writeResult({ reasons: moved.skippedReasons }, adapter.label, canNote)
+                }
+              } else {
+                await notes.writeResult(moved, adapter.label, canNote)
+              }
             }
           } else {
             if (wroteReasons && adapter.idle() && (failed || adapter.after() === currentAfter)) {

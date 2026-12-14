@@ -1,11 +1,19 @@
 import type {
   ManagedDataAccountProvider,
+  ManagedDataAccountSummary,
   ManagedDataAccountsState
 } from '../../shared/agent-accounts/managed-account-types'
 import {
   isLegacyAgentSessionAccountHome,
+  isSharedOpenCodeAccountHome,
   type AgentSessionAccountHome
 } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type {
+  AutomaticAccountSwitchCut,
+  AutomaticAccountSwitchResult,
+  AutomaticAccountSwitchSkip
+} from '../providers/accounts/automatic-switch-adapter'
+import { isSharedOpenCodeAccount } from './opencode-shared-store'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { join, relative, resolve } from 'node:path'
@@ -110,22 +118,16 @@ export function launchDataHome(
 
 /** A chat on a saved profile opened signed in, or failed because it is signed out: the profile is
  *  marked signed out until it signs in again. Only a failure Orca saw marks it. */
-export function noteProfileSignIn(
-  agent: string,
-  env: Readonly<Record<string, string>> | undefined,
+export function noteProfileSignInForAccount(
+  provider: ManagedDataAccountProvider,
+  accountId: string,
   signedIn: boolean
 ): void {
-  const provider = PROFILE_PROVIDERS[agent]
-  const path = launchDataHome(agent, env, process.platform)
-  if (!provider || !path) {
+  const id = accountId.toLowerCase()
+  if (!id) {
     return
   }
   try {
-    const root = resolve(getAppEnvironment().getPath('userData'), 'managed-data-accounts')
-    const id = profileOfDataHome(provider, path, root)
-    if (!id) {
-      return
-    }
     if (signedIn) {
       signInListener?.(provider, id, true)
     }
@@ -139,5 +141,57 @@ export function noteProfileSignIn(
       .catch(() => {})
   } catch {
     // A launch Orca can't place on a saved profile marks nothing.
+  }
+}
+
+export function noteProfileSignIn(
+  agent: string,
+  env: Readonly<Record<string, string>> | undefined,
+  signedIn: boolean
+): void {
+  const provider = PROFILE_PROVIDERS[agent]
+  const path = launchDataHome(agent, env, process.platform)
+  if (!provider || !path) {
+    return
+  }
+  try {
+    const root = resolve(getAppEnvironment().getPath('userData'), 'managed-data-accounts')
+    const id = profileOfDataHome(provider, path, root)
+    if (id) {
+      noteProfileSignInForAccount(provider, id, signedIn)
+    }
+  } catch {
+    // A launch Orca can't place on a saved profile marks nothing.
+  }
+}
+
+export function sharedOpenCodeSwitchResult(
+  provider: ManagedDataAccountProvider,
+  cuts: readonly AutomaticAccountSwitchCut[],
+  destination: ManagedDataAccountSummary,
+  movedFrom: string,
+  continueEnabled: boolean,
+  staysOn: (list: readonly AutomaticAccountSwitchCut[], to: string) => AutomaticAccountSwitchSkip[]
+): AutomaticAccountSwitchResult | undefined {
+  if (provider !== 'opencode' || !continueEnabled || !isSharedOpenCodeAccount(destination)) {
+    return undefined
+  }
+  const ok = cuts.filter(
+    (c) =>
+      !c.subject &&
+      isSharedOpenCodeAccountHome(c.home) &&
+      (!modelIntegration('opencode', c.record?.options?.model) ||
+        destination.integrations.includes(modelIntegration('opencode', c.record?.options?.model)!))
+  )
+  if (ok.length === 0) {
+    return undefined
+  }
+  const rest = cuts.filter((c) => !ok.includes(c))
+  return {
+    ...ok[0],
+    movedFrom,
+    movedTo: destination.label,
+    handled: ok,
+    ...(rest.length ? { skippedReasons: staysOn(rest, destination.label) } : {})
   }
 }

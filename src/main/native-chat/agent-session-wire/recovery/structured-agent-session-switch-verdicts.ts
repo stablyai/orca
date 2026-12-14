@@ -77,6 +77,7 @@ export function createAccountSwitchVerdicts(
     }
     const wasPending = existing.verdict === undefined
     existing.switched = false
+    existing.onConfirmed = undefined
     existing.verdict = verdict
     pending.delete(key)
     dropSettledForSession(existing.sessionId, key)
@@ -110,9 +111,18 @@ export function createAccountSwitchVerdicts(
   const confirmContinued = (id: string, cut: NonNullable<CutRef>) => {
     const key = cutKeyOf(id, cut)
     const existing = entries.get(key)
-    if (existing && existing.verdict !== 'moved') {
+    if (existing && existing.verdict === undefined && existing.switched) {
+      const onConfirmed = existing.onConfirmed
       continued.emit(key, 'turn_started')
       record(key, existing.sessionId, existing.turnItemId, 'moved')
+      onConfirmed?.()
+    }
+  }
+
+  const setSwitchedConfirmed = (id: string, cut: NonNullable<CutRef>, onConfirmed: () => void) => {
+    const existing = entries.get(cutKeyOf(id, cut))
+    if (existing && existing.verdict === undefined && existing.switched) {
+      existing.onConfirmed = onConfirmed
     }
   }
 
@@ -269,13 +279,17 @@ export function createAccountSwitchVerdicts(
     releaseSwitched(id, cut, reason === 'failed' ? 'failed_other' : 'not_continued')
   const releaseSwitchedExcept = (id: string, keepCut: KeptCut) => {
     const keys = pending.size ? bySession.get(id) : undefined
-    return keys?.size
-      ? abandonSwitched(
-          keys,
-          keepCut ? cutKeyOf(id, keepCut) : undefined,
-          continuedReleaseResult(keepCut)
-        )
-      : Promise.resolve()
+    if (!keys?.size) {
+      return Promise.resolve()
+    }
+    if (keepCut === null && [...keys].some((k) => entries.get(k)?.onConfirmed !== undefined)) {
+      return Promise.resolve()
+    }
+    return abandonSwitched(
+      keys,
+      keepCut ? cutKeyOf(id, keepCut) : undefined,
+      continuedReleaseResult(keepCut)
+    )
   }
 
   return {
@@ -291,6 +305,7 @@ export function createAccountSwitchVerdicts(
     wasSwitched: (id: string, cut: CutRef) =>
       isMoved(id, cut) || entryFor(id, cut)?.switchedAbandoned === true,
     confirmContinued,
+    setSwitchedConfirmed,
     releaseSwitched,
     failSwitched,
     releaseSwitchedExcept,

@@ -18,6 +18,8 @@ export type SwitchVerdictEntry = {
   switched?: boolean
   /** Set when a committed switch was released without continuation so it is not re-switched in a loop. */
   switchedAbandoned?: boolean
+  /** Deferred success callback run only if the switched cut is confirmed before cancellation/supersession. */
+  onConfirmed?: () => void
   verdict?: AccountSwitchVerdict
   waiters: Set<(verdict: AccountSwitchVerdict) => void>
 }

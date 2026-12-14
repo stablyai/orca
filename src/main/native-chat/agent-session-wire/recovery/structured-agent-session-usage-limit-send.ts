@@ -107,7 +107,22 @@ export async function sendUsageLimitContinue(args: {
       }
     })
     if (result.ok) {
-      onAccepted?.()
+      const pending =
+        onAccepted && deps.confirmContinuation
+          ? deps.confirmContinuation(id, mutation.envelope.clientOperationId)
+          : undefined
+      if (pending && onAccepted) {
+        const failUnconfirmed = () => {
+          attempts.set(id, { ...attempt, unconfirmed: true })
+          deps.publish(id)
+          void onTerminalFailure?.('failed')
+        }
+        void pending
+          .then((confirmed) => (confirmed ? onAccepted() : failUnconfirmed()))
+          .catch(failUnconfirmed)
+      } else {
+        onAccepted?.()
+      }
       void deps.resumeStoppedGoal?.(id, mutation.envelope.clientOperationId)
       return
     }

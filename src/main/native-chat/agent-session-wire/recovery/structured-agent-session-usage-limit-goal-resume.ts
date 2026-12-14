@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type { AgentSessionThreadGoalChange } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
@@ -12,6 +13,7 @@ type GoalHost = Pick<
 type JournalReads = Awaited<ReturnType<StructuredAgentSessionHost['journalReads']>>
 
 const CONTINUE_TURN_WAIT_MS = 30_000
+const CONTINUE_CONFIRM_WAIT_MS = 90_000
 
 const CALLER = { callerKey: 'trusted-local:usage-limit-continue' }
 // Codex re-reads the goal in the change's lane, so a pause that landed first is kept.
@@ -25,9 +27,21 @@ const ACTIVE: AgentSessionThreadGoalChange = {
 export function usageLimitContinueHostCalls(
   host: GoalHost,
   now: () => number
-): Pick<UsageLimitContinueDeps, 'send' | 'resumeStoppedGoal'> {
+): Pick<UsageLimitContinueDeps, 'send' | 'resumeStoppedGoal' | 'confirmContinuation'> {
   return {
     send: (params) => host.send(CALLER, params),
+    confirmContinuation: (id, continueId) => {
+      const provider = host.deps.store.getRecord(id)?.provider
+      if (provider !== 'opencode' && provider !== 'opencode2') {
+        return undefined
+      }
+      return host
+        .conversation(id)
+        .then(({ journal: { reads } }) =>
+          continueTurnRuns(host, id, continueId, reads, CONTINUE_CONFIRM_WAIT_MS, true)
+        )
+        .catch(() => false)
+    },
     resumeStoppedGoal: (id, continueId) =>
       resumeUsageLimitedThreadGoal(host, id, continueId, now()).catch((error: unknown) =>
         host.deps.logger.warn('resuming the usage-limited goal failed', {
@@ -39,13 +53,15 @@ export function usageLimitContinueHostCalls(
   }
 }
 
-/** Whether the continue's turn starts running within 30 s; false once the continue is refused. As
+/** Whether the continue's turn starts running within `timeoutMs`; false once the continue is refused. As
  *  the reference does, the goal activates on the started turn, whose row trails the send's acceptance. */
 function continueTurnRuns(
   host: GoalHost,
   sessionId: string,
   continueId: string,
-  reads: JournalReads
+  reads: JournalReads,
+  timeoutMs = CONTINUE_TURN_WAIT_MS,
+  allowFastCompletion = false
 ): Promise<boolean> {
   return new Promise((resolve) => {
     let release = (): void => {}
@@ -60,7 +76,7 @@ function continueTurnRuns(
         resolve(runs)
       }
     }
-    const timer = setTimeout(() => finish(false), CONTINUE_TURN_WAIT_MS)
+    const timer = setTimeout(() => finish(false), timeoutMs)
     timer.unref?.()
     // One read pair at a time; commits landing meanwhile fold into one more check.
     const check = async (): Promise<void> => {
@@ -72,12 +88,45 @@ function continueTurnRuns(
       try {
         do {
           recheck = false
-          const state = (await reads.submission(continueId))?.dispatchState
-          if (state !== 'pending' && state !== 'accepted') {
+          const sub = await reads.submission(continueId)
+          if (
+            !sub ||
+            (sub.dispatchState !== 'pending' && sub.dispatchState !== 'accepted') ||
+            sub.notAnswered
+          ) {
             return finish(false)
           }
-          if (state === 'accepted' && (await reads.runningTurn({ root: true })) !== null) {
-            return finish(true)
+          if (sub.dispatchState === 'accepted') {
+            if (!allowFastCompletion) {
+              if ((await reads.runningTurn({ root: true })) !== null) {
+                return finish(true)
+              }
+            } else {
+              const turn = await reads.newestTurn()
+              const userIds = new Set(
+                [agentJournalSubmissionKey(continueId), continueId, sub.providerItemId].filter(
+                  (v): v is string => Boolean(v)
+                )
+              )
+              const matches =
+                turn !== null &&
+                ((turn.userItemId !== undefined && userIds.has(turn.userItemId)) ||
+                  (turn.userItemId === undefined &&
+                    turn.startedAt !== undefined &&
+                    turn.startedAt >= sub.submittedAt))
+              if (matches) {
+                if (turn.state === 'running') {
+                  return finish(true)
+                }
+                if (turn.state === 'completed') {
+                  return finish(turn.outcome === 'success')
+                }
+                return finish(false)
+              }
+              if (turn === null && (await reads.runningTurn({ root: true })) !== null) {
+                return finish(true)
+              }
+            }
           }
         } while (recheck && !settled)
       } catch {
@@ -92,6 +141,8 @@ function continueTurnRuns(
     })
     if (settled) {
       release()
+    } else {
+      void check()
     }
   })
 }
