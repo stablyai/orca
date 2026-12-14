@@ -13,6 +13,7 @@ import { sourceFileOpenRun } from '../files/session-documents/mobile-source-file
 import { sessionBrowserTabCreate } from '../browser/tab-navigation/mobile-session-browser-operations'
 import { sessionMarkdownNoteCreate } from '../files/session-documents/mobile-markdown-tab-operations'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'
+import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { isFileExistsErrorMessage } from '../files/mutation-ownership/file-exists-error'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
 import type { MobileSessionTerminalCreateActionsModel } from '../terminal/session/creation/use-mobile-session-terminal-create-actions'
@@ -137,6 +138,7 @@ export function useMobileSessionContentCreateActions(
     markPhoneOpenedBrowserPage(worktreeId, provisionalPageId)
     setCreatingBrowser(true)
     setCreateError('')
+    let responseReceived = false
     try {
       const response = await sessionBrowserTabCreate.request(
         client,
@@ -150,6 +152,7 @@ export function useMobileSessionContentCreateActions(
         },
         { timeoutMs: 30_000 }
       )
+      responseReceived = true
       if (!response.ok) {
         unmarkPhoneOpenedBrowserPage(worktreeId, provisionalPageId)
       }
@@ -199,6 +202,10 @@ export function useMobileSessionContentCreateActions(
       scheduleDelayedAction(() => void fetchPendingBrowserSessionTabs(), 1200)
       return true
     } catch (err) {
+      // Clear provisional marks on known-unsent pre-send errors; keep them when delivery is ambiguous.
+      if (!responseReceived && !isRpcDeliveryUnknown(err)) {
+        unmarkPhoneOpenedBrowserPage(worktreeId, provisionalPageId)
+      }
       if (!mountedRef.current) {
         return false
       }

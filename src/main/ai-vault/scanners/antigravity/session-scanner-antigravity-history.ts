@@ -85,6 +85,7 @@ export async function readLocalAntigravityHistory(
 
 type AntigravityWorkspaceIndex = AntigravityHistoryIndex & {
   workspaceUriPathById: Map<string, string | null>
+  titleById?: Map<string, string>
 }
 
 export type AntigravityWorkspaceIndexCache = {
@@ -121,6 +122,7 @@ export type AntigravityWorkspaceResolver = {
     historyPath: string,
     options?: AntigravityWorkspaceEnrichOptions
   ): Promise<T>
+  metadataTitle?: (historyPath: string, sessionId: string) => Promise<string | null>
 }
 
 export type AntigravitySummaryWorkspaceLookup = (
@@ -133,7 +135,7 @@ export type AntigravitySummaryWorkspaceLookup = (
   historyPath: string
 ) => Promise<string | null>
 
-const EMPTY_ALREADY_RESOLVED = {
+export const EMPTY_ALREADY_RESOLVED = {
   byId: new Map<string, string | null>(),
   workspaceUriPathById: new Map<string, string | null>()
 }
@@ -162,29 +164,20 @@ export function createAntigravityWorkspaceResolver(
     const onReadError = (): void => {
       readFailed = true
     }
-    const history = await readHistory(historyPath, onReadError)
-    const index = indexAntigravityHistory(history)
-    const [metadata, projects, lastConversations] = await Promise.all(
+    const index = indexAntigravityHistory(await readHistory(historyPath, onReadError))
+    const [metadata = null, projects = null, lastConversations = null] = await Promise.all(
       ['conversation_metadata.json', 'projects.json', 'last_conversations.json'].map((name) =>
         readHistory(antigravityCachePath(historyPath, name), onReadError)
       )
     )
-    const { paths, workspaceUriPathById } = antigravityMetadataWorkspaces(
-      {
-        metadata: metadata ?? null,
-        projects: projects ?? null,
-        lastConversations: lastConversations ?? null
-      },
+    const { paths, workspaceUriPathById, titleById } = antigravityMetadataWorkspaces(
+      { metadata, projects, lastConversations },
       antigravityHomePathsForScanRoot(antigravitySummariesDbPath(historyPath))
     )
     for (const [id, path] of paths) {
-      if (!index.byId.has(id)) {
-        index.byId.set(id, path)
-      } else if (index.byId.get(id) !== path) {
-        index.byId.set(id, null)
-      }
+      index.byId.set(id, !index.byId.has(id) || index.byId.get(id) === path ? path : null)
     }
-    const built: AntigravityWorkspaceIndex = { ...index, workspaceUriPathById }
+    const built: AntigravityWorkspaceIndex = { ...index, workspaceUriPathById, titleById }
     if (readFailed) {
       options?.onMetadataReadFailure?.(historyPath)
     } else if (fingerprint !== null && options?.indexCache && options.fingerprintMetadata) {
@@ -250,13 +243,35 @@ export function createAntigravityWorkspaceResolver(
     }
   }
 
+  const getWorkspaceIndex = (historyPath: string): Promise<AntigravityWorkspaceIndex> =>
+    memoizeMetadata(indexes, historyPath, historyPath, () =>
+      loadWorkspaceIndex(historyPath).then((built) => {
+        if (options?.maxRetainedIndexBytes !== undefined) {
+          const bytes = estimateAntigravityWorkspaceIndexBytes(built)
+          retainedIndexBytes += bytes - (indexBytes.get(historyPath) ?? 0)
+          indexBytes.set(historyPath, bytes)
+          while (retainedIndexBytes > options.maxRetainedIndexBytes && indexBytes.size > 1) {
+            const oldest = indexBytes.keys().next().value
+            if (oldest === undefined || oldest === historyPath) {
+              break
+            }
+            retainedIndexBytes -= indexBytes.get(oldest) ?? 0
+            indexBytes.delete(oldest)
+            indexes.delete(oldest)
+          }
+        }
+        return built
+      })
+    )
+
   return {
+    metadataTitle: (historyPath, sessionId) =>
+      getWorkspaceIndex(historyPath).then((index) => index.titleById?.get(sessionId) ?? null),
     async enrich(session, historyPath, enrichOptions) {
       if (session.agent !== 'antigravity' || session.cwd) {
         return session
       }
       if (antigravitySessionOrigin(session.filePath) === 'antigravity-acp') {
-        // The ACP server records each session's cwd beside it and keeps no history.jsonl.
         const metaPath = antigravityAcpSessionMetadataPath(historyPath, session.sessionId)
         const cwd = await memoizeMetadata(acpCwds, metaPath, historyPath, async () => {
           let readFailed = false
@@ -275,26 +290,7 @@ export function createAntigravityWorkspaceResolver(
           ? { ...session, cwd }
           : enrichFromSummary(session, historyPath, EMPTY_ALREADY_RESOLVED)
       }
-      const resolvedIndex = await memoizeMetadata(indexes, historyPath, historyPath, () =>
-        loadWorkspaceIndex(historyPath).then((built) => {
-          const maxBytes = options?.maxRetainedIndexBytes
-          if (maxBytes !== undefined) {
-            const bytes = estimateAntigravityWorkspaceIndexBytes(built)
-            retainedIndexBytes += bytes - (indexBytes.get(historyPath) ?? 0)
-            indexBytes.set(historyPath, bytes)
-            while (retainedIndexBytes > maxBytes && indexBytes.size > 1) {
-              const oldest = indexBytes.keys().next().value
-              if (oldest === undefined || oldest === historyPath) {
-                break
-              }
-              retainedIndexBytes -= indexBytes.get(oldest) ?? 0
-              indexBytes.delete(oldest)
-              indexes.delete(oldest)
-            }
-          }
-          return built
-        })
-      )
+      const resolvedIndex = await getWorkspaceIndex(historyPath)
       const targetSession =
         enrichOptions?.allowOpeningPromptRead === true &&
         session.antigravityOpeningPrompt === undefined &&

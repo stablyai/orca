@@ -143,6 +143,8 @@ export function useHostBots(args: {
   /** Changes with `pairedChangeKey` when that change may move whose work is whose (chats, threads or
    *  workers): only then does it re-read `bots.chats.own`. */
   pairedOwnWorkKey?: number
+  /** True while a kept-mounted sidebar is hidden: stops timers and reads while preserving listings. */
+  paused?: boolean
 }): readonly HostBotListing[] {
   const t = useMobileTranslation()
   const {
@@ -156,7 +158,8 @@ export function useHostBots(args: {
     changeKey,
     pairedChangeKey,
     pairedThreadsKey = 0,
-    pairedOwnWorkKey = pairedThreadsKey
+    pairedOwnWorkKey = pairedThreadsKey,
+    paused = false
   } = args
   const [listings, setListings] = useState<readonly HostBotListing[]>(NO_LISTINGS)
   // Another paired computer's screen starts from nothing; a disconnect keeps the last read.
@@ -175,7 +178,7 @@ export function useHostBots(args: {
   // serversKey stands for the ready servers, whose array changes on every health update.
   const keptServers = useKeptByKey(serversKey, readyServers)
   const targets = useMemo((): { local: ListingTarget | null; servers: ListingTarget[] } => {
-    if (!client || !pairedHostId || connState !== 'connected') {
+    if (paused || !client || !pairedHostId || connState !== 'connected') {
       return { local: null, servers: [] }
     }
     const local: ListingTarget = {
@@ -203,7 +206,7 @@ export function useHostBots(args: {
         : []
     })
     return { local, servers }
-  }, [client, pairedHostId, connState, hostCapabilities, hostLabel, keptServers])
+  }, [paused, client, pairedHostId, connState, hostCapabilities, hostLabel, keptServers])
 
   // New targets start their own reads; a late answer from the old ones is dropped.
   useEffect(() => {

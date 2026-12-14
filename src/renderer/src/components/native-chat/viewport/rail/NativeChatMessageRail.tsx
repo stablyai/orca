@@ -12,6 +12,7 @@ import { NativeChatRailMessagePanel } from './NativeChatRailMessagePanel'
 import type { NativeChatMessageRailState } from './use-native-chat-message-rail'
 import { useNativeChatRailListOpen } from './use-native-chat-rail-list-open'
 import { useNativeChatTranscriptInteractive } from '../../conversation/projection/NativeChatContextClearFade'
+import { nativeChatReadableViewportHeight } from '../scroll/use-native-chat-viewport-inset'
 
 const WHEEL_DELTA_LINE = 1
 const WHEEL_DELTA_PAGE = 2
@@ -84,11 +85,11 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     [items, rail.activeId, openerId, focusId, pendingId, rail.previewId, rail.maxTicks]
   )
   const positions = useMemo(() => new Map(items.map((item, index) => [item.id, index])), [items])
-  // Picks resolve against committed loaded rows, so a stale row cannot start a jump.
-  const loadedRef = useRef(rail.loadedItems)
+  // Picks resolve against committed rows, so a stale row cannot start a jump.
+  const itemsRef = useRef(items)
   useLayoutEffect(() => {
-    loadedRef.current = rail.loadedItems
-  }, [rail.loadedItems])
+    itemsRef.current = items
+  }, [items])
 
   const { dropOpener } = list
   useEffect(() => {
@@ -134,8 +135,8 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     }
   }
   const pickListed = (id: string): void => {
-    const item = loadedRef.current.find((candidate) => candidate.id === id)
-    if (!item || item.slotIndex === null) {
+    const item = itemsRef.current.find((candidate) => candidate.id === id)
+    if (!item) {
       return
     }
     const restoreTo = list.mode === 'focus' ? openerId : null
@@ -226,7 +227,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
                 event.deltaMode === WHEEL_DELTA_LINE
                   ? WHEEL_LINE_PX
                   : event.deltaMode === WHEEL_DELTA_PAGE
-                    ? element.clientHeight
+                    ? nativeChatReadableViewportHeight(element)
                     : 1
               if (event.ctrlKey) {
                 return
@@ -323,7 +324,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
         <NativeChatRailMessagePanel
           panelRef={panelRef}
           panelId={panelId}
-          items={rail.loadedItems}
+          items={items}
           positions={positions}
           activeId={rail.activeId}
           mode={list.mode}

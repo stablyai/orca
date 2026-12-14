@@ -1,4 +1,3 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   MOBILE_AGENT_PROMPT_RPC_METHODS,
   MOBILE_AGENT_SESSION_RPC_METHODS
@@ -199,12 +198,16 @@ export const EXECUTION_HOST_METHODS = [
   'gitlab.addIssueComment',
   'gitlab.addMRComment',
   'gitlab.createIssue',
+  'gitlab.jobTrace',
+  'gitlab.listAssignableUsers',
   'gitlab.listWorkItems',
   'gitlab.mergeMR',
   'gitlab.resolveMRDiscussion',
+  'gitlab.retryJob',
   'gitlab.todos',
   'gitlab.updateIssue',
   'gitlab.updateMR',
+  'gitlab.updateMRReviewers',
   'gitlab.updateMRState',
   // Mobile Smart picker: resolve a pasted GitLab URL to an exact issue/MR (MR listing reuses gitlab.listWorkItems).
   'gitlab.workItemByPath',
@@ -222,6 +225,7 @@ export const EXECUTION_HOST_METHODS = [
   'preflight.refreshAgents',
   'hostedReview.create',
   'hostedReview.createStacked',
+  'hostedReview.detectProvider',
   'hostedReview.forBranch',
   'hostedReview.getCreationEligibility',
   'linear.resolveCurrentIssue',
@@ -271,7 +275,7 @@ export const EXECUTION_HOST_METHODS = [
   'session.tabs.terminalShellChoices',
   'session.tabs.listAll',
   'session.tabs.move',
-  ...(ORCA_LAYOUT_OWNER_IS_MAIN ? (['session.tabs.reopenClosed'] as const) : []),
+  ...(['session.tabs.reopenClosed'] as const),
   'session.tabs.subscribe',
   'session.tabs.subscribeAll',
   'session.tabs.unsubscribe',

@@ -14,7 +14,7 @@ const failed = (stderr: string) =>
 
 function answer(responses: Record<string, () => Promise<{ stdout: string; stderr: string }>>) {
   execLocal.mockImplementation((_binary: string, args: string[]) => {
-    const respond = responses[args.slice(0, 2).join(' ')]
+    const respond = responses[args.join(' ')]
     return respond ? respond() : Promise.reject(new Error(`unexpected ${args.join(' ')}`))
   })
 }
@@ -72,18 +72,57 @@ describe('isGhAuthenticated', () => {
 })
 
 describe('isGlabAuthenticated', () => {
-  it('answers from the stored token when auth status times out on the network', async () => {
+  const out = (stdout: string) => async () => ({ stdout, stderr: '' })
+  const comToken = 'config get token --host gitlab.com'
+  const selfHostedToken = 'config get token --host GitLab.Example.com'
+
+  it('answers from the gitlab.com token without a second read', async () => {
     answer({
       'auth status': () => Promise.reject(timedOut()),
-      'config get': async () => ({ stdout: 'glpat-x\n', stderr: '' })
+      'config get host': out('gitlab.com\n'),
+      [comToken]: out('glpat-x\n')
+    })
+    await expect(isGlabAuthenticated({ binary: 'glab' })).resolves.toBe(true)
+    expect(execLocal).toHaveBeenCalledTimes(3)
+  })
+
+  it('answers from the default host token for a self-hosted-only login', async () => {
+    answer({
+      'auth status': () => Promise.reject(timedOut()),
+      'config get host': out('GitLab.Example.com\n'),
+      [comToken]: out(''),
+      [selfHostedToken]: out('glpat-x\n')
     })
     await expect(isGlabAuthenticated({ binary: 'glab' })).resolves.toBe(true)
   })
 
-  it('reports signed out when auth status times out and glab has no token', async () => {
+  it('lowercases a GITLAB_HOST URL and drops its scheme and subfolder', async () => {
     answer({
       'auth status': () => Promise.reject(timedOut()),
-      'config get': async () => ({ stdout: '', stderr: '' })
+      'config get host': out('https://GitLab.Example.com/gitlab/\n'),
+      [comToken]: out(''),
+      'config get token --host gitlab.example.com': out('glpat-x\n')
+    })
+    await expect(isGlabAuthenticated({ binary: 'glab' })).resolves.toBe(true)
+  })
+
+  it('skips the default host read when the keyring hangs on gitlab.com', async () => {
+    answer({
+      'auth status': () => Promise.reject(timedOut()),
+      'config get host': out('GitLab.Example.com\n'),
+      [comToken]: () => Promise.reject(timedOut()),
+      [selfHostedToken]: out('glpat-x\n')
+    })
+    await expect(isGlabAuthenticated({ binary: 'glab' })).resolves.toBe(false)
+    expect(execLocal).toHaveBeenCalledTimes(3)
+  })
+
+  it('reports signed out when auth status times out and no host has a token', async () => {
+    answer({
+      'auth status': () => Promise.reject(timedOut()),
+      'config get host': out('GitLab.Example.com\n'),
+      [comToken]: out(''),
+      [selfHostedToken]: out('')
     })
     await expect(isGlabAuthenticated({ binary: 'glab' })).resolves.toBe(false)
   })

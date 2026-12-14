@@ -21,7 +21,7 @@ import {
 import {
   CURSOR_NATIVE_TITLE_LOWER,
   STRONG_IDLE_KEYWORDS_RE,
-  STRONG_PERMISSION_KEYWORDS_RE,
+  STRONG_PERMISSION_STATUS_SUFFIX_RE,
   STRONG_WORKING_KEYWORDS_RE,
   containsLegacyAgentName,
   isClaudeManagementTitle,
@@ -51,12 +51,16 @@ export type AgentIdleStatus = Exclude<AgentStatus, 'working'>
 
 /** Explicit OSC 7501 activity outranks glyphs; classify titles only without a program report. */
 export function createAgentStatusTracker(
-  onBecameIdle: (title: string, status: AgentIdleStatus) => void,
+  onBecameIdle?: (
+    title: string,
+    meta: { status: AgentIdleStatus; staleWorkingTitleClear?: true }
+  ) => void,
   onBecameWorking?: () => void,
   onAgentExited?: () => void,
   initialTitle?: string
 ): {
-  handleTitle: (title: string) => void
+  /** `staleWorkingTitleClear`: the title came from the stale-working timer, so its idle edge is not a completion. */
+  handleTitle: (title: string, staleWorkingTitleClear?: true) => void
   handleProgramActivity: (activity: AgentStatus | null) => void
   /** Adopt replayed activity without edges, as replayed titles move no status. */
   seedProgramActivity: (activity: AgentStatus | null) => void
@@ -73,12 +77,15 @@ export function createAgentStatusTracker(
   let programActivity: AgentStatus | null = null
   let lastTitle = initialTitle ?? ''
 
-  function transition(newStatus: AgentStatus | null, title: string): void {
+  function transition(newStatus: AgentStatus | null, title: string, staleClear?: true): void {
     if (newStatus !== null) {
       restorableExitStatus = null
     }
     if (lastStatus === 'working' && newStatus !== null && newStatus !== 'working') {
-      onBecameIdle(title, newStatus)
+      onBecameIdle?.(
+        title,
+        staleClear ? { status: newStatus, staleWorkingTitleClear: true } : { status: newStatus }
+      )
     }
     if (lastStatus !== 'working' && newStatus === 'working') {
       onBecameWorking?.()
@@ -95,9 +102,9 @@ export function createAgentStatusTracker(
   }
 
   return {
-    handleTitle(title: string): void {
+    handleTitle(title: string, staleClear?: true): void {
       lastTitle = title
-      transition(programActivity ?? detectAgentStatusFromTitle(title), title)
+      transition(programActivity ?? detectAgentStatusFromTitle(title), title, staleClear)
     },
     handleProgramActivity(activity: AgentStatus | null): void {
       programActivity = activity
@@ -234,7 +241,7 @@ function hasPermissionTitleSegment(title: string): boolean {
       (containsLegacyAgentName(segment) ||
         DROID_AGENT_NAME_RE.test(segment) ||
         HERMES_AGENT_NAME_RE.test(segment)) &&
-      STRONG_PERMISSION_KEYWORDS_RE.test(segment)
+      STRONG_PERMISSION_STATUS_SUFFIX_RE.test(segment)
   )
 }
 

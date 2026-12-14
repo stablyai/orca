@@ -16,6 +16,12 @@ export function isRelayHostOffline(error: unknown): boolean {
   return error instanceof RelayOuterError && error.code === MOBILE_RELAY_CLOSE_CODE.HOST_OFFLINE
 }
 
+// 1001 ("going away") is no verdict on this phone: a server restart sends it, and some mobile
+// WebSocket stacks report it for any stream end. Either way it earns one quick redial, not a refusal.
+export function isRelayGoingAway(error: unknown): boolean {
+  return error instanceof RelayOuterError && !error.rejectedByRelayHello && error.code === 1001
+}
+
 export const FOREGROUND_IMMEDIATE_REDIAL_WINDOW_MS = 5_000
 
 // First drop of a retained Relay right after foreground return is usually an OS-killed background socket.

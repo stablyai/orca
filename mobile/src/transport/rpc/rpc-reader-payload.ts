@@ -1,4 +1,4 @@
-import type { RpcCompatibleReader, RpcReadResult } from './rpc-operation-contract'
+import type { RpcReadResult } from './rpc-operation-contract'
 
 const NOTHING_DROPPED = { droppedPaths: [], droppedCount: 0 } as const
 
@@ -14,17 +14,4 @@ export function rpcReadUnchecked<Variant extends string, Value>(
 export function rpcPayloadMember(raw: unknown, key: string): unknown {
   const boxed: Record<string, unknown> | null | undefined = raw == null ? raw : Object(raw)
   return boxed![key]
-}
-
-export function rpcUncheckedPayloadReader<Variant extends string>(
-  variant: Variant
-): RpcCompatibleReader<unknown, Variant, unknown> {
-  return (raw) => rpcReadUnchecked(variant, raw)
-}
-
-export function rpcUncheckedMemberReader<Variant extends string>(
-  variant: Variant,
-  key: string
-): RpcCompatibleReader<unknown, Variant, unknown> {
-  return (raw) => rpcReadUnchecked(variant, rpcPayloadMember(raw, key))
 }

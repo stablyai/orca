@@ -78,6 +78,23 @@ export type FaqItem = {
   answer: string
 }
 
+function truncateCleanly(text: string, maxLength: number): string {
+  if (text.length <= maxLength) {
+    return text
+  }
+  const slice = text.slice(0, maxLength)
+  const sentenceEnd = Math.max(
+    slice.lastIndexOf('. '),
+    slice.lastIndexOf('? '),
+    slice.lastIndexOf('! ')
+  )
+  if (sentenceEnd >= Math.floor(maxLength * 0.6)) {
+    return slice.slice(0, sentenceEnd + 1).trim()
+  }
+  const wordEnd = slice.lastIndexOf(' ')
+  return (wordEnd > 0 ? slice.slice(0, wordEnd) : slice).trim()
+}
+
 export function extractFaqItems(relativePath: string): FaqItem[] {
   const raw = readFileSync(resolveDocFilePath(relativePath), 'utf8')
   const body = raw.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n*/, '').replace(/^import\s+.*$/gm, '')
@@ -86,7 +103,7 @@ export function extractFaqItems(relativePath: string): FaqItem[] {
 
   for (const section of sections) {
     const lines = section.split(/\r?\n/)
-    const heading = lines[0]?.trim()
+    const heading = lines[0]?.replace(/[*_`]/g, '').trim()
     if (!heading || /^(related|next steps|still stuck)/i.test(heading)) {
       continue
     }
@@ -96,6 +113,7 @@ export function extractFaqItems(relativePath: string): FaqItem[] {
       .replace(/```[\s\S]*?```/g, (block) => block.replace(/```[^\n]*\n?|\n?```/g, '').trim())
       .replace(/<[^>]+>/g, ' ')
       .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1')
+      .replace(/^\s*[-*]\s+/gm, '')
       .replace(/[*_`#]/g, '')
       .replace(/\s+/g, ' ')
       .trim()
@@ -103,7 +121,7 @@ export function extractFaqItems(relativePath: string): FaqItem[] {
     if (content.length >= 24) {
       items.push({
         question: heading,
-        answer: content.slice(0, 600)
+        answer: truncateCleanly(content, 600)
       })
     }
   }

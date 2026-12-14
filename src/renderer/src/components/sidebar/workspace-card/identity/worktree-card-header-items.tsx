@@ -44,6 +44,7 @@ export function WorktreeCardRepoChip({
           value0: repo.displayName
         })}
         data-worktree-card-identity-indicator=""
+        data-window-marker-avatar=""
         // Why: the card activates on pointerdown; pressing the mark opens its editor instead.
         onPointerDown={(event) => event.stopPropagation()}
         onPointerMove={(event) => {
@@ -97,7 +98,9 @@ export function createIndicatorHoverHandlers(
       next instanceof Element &&
       root.contains(next) &&
       !next.closest('[data-worktree-card-identity-indicator]') &&
-      !root.querySelector('[data-worktree-card-identity-indicator]:focus-visible')
+      !root.querySelector(
+        '[data-worktree-card-identity-indicator]:focus-visible, [data-worktree-card-identity-indicator] :focus-visible'
+      )
     ) {
       onHoverOpenChange(true)
     }
@@ -288,10 +291,11 @@ export function WorktreeCardDeleteQuickAction({
         <button
           type="button"
           data-workspace-board-preserve-open=""
+          data-workspace-delete-quick-action=""
           onPointerDown={onPointerDown}
           onClick={onClick}
           className={cn(
-            'inline-flex size-4 items-center justify-center rounded bg-transparent opacity-0 transition-colors transition-opacity',
+            'absolute top-1/2 right-1.5 inline-flex size-4 -translate-y-1/2 items-center justify-center rounded bg-transparent opacity-0 transition-colors transition-opacity',
             'group-hover/worktree-card:opacity-100 group-focus-within/worktree-card:opacity-100 focus-visible:opacity-100',
             'text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:bg-destructive/10 focus-visible:text-destructive'
           )}

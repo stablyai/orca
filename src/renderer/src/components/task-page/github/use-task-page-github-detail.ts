@@ -11,6 +11,7 @@ import type { GitHubWorkItem } from '../../../../../shared/github/work-items/wor
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import { getTaskPageRepoSourceContext } from '../../../lib/work-items/task-repo-source-context'
 import { startGitHubListScrollRestore } from './listing/task-page-github-list-scroll-restore'
+import { appStoreActions } from '@/store/actions'
 
 function getTaskPageScrollTop(
   scrollRef: React.RefObject<HTMLElement | null>,
@@ -63,7 +64,7 @@ export function useTaskPageGitHubDetail<Model extends TaskPageGitHubDetailInput>
     taskListPositionRef
   } = model
   const githubTaskDrawerWorkItem = useAppStore((s) => s.githubTaskDrawerWorkItem)
-  const setGithubTaskDrawerWorkItem = useAppStore((s) => s.setGithubTaskDrawerWorkItem)
+  const setGithubTaskDrawerWorkItem = appStoreActions.setGithubTaskDrawerWorkItem
   const [dialogInitialTab, setDialogInitialTab] = useState<ItemDialogTab>('conversation')
   const dialogWorkItemKey = useMemo(
     () =>

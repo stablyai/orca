@@ -12,17 +12,12 @@ export type ProviderRelayDirectory = {
   reaper: typeof createClaudeChildTreeReaper
 }
 
-/** Where a daemon journals the agent process groups it owns. */
-export function providerRelayOwnershipJournal(runtimeDir: string): string {
-  return join(runtimeDir, 'chat-relay', 'provider-processes')
-}
-
 /** Spawn code loads on the first chat only, so a daemon that never relays starts as fast as before. */
 export async function prepareProviderRelayDirectory(
   runtimeDir: string
 ): Promise<ProviderRelayDirectory> {
   const directory = join(runtimeDir, 'chat-relay')
-  const journal = providerRelayOwnershipJournal(runtimeDir)
+  const journal = join(directory, 'provider-processes')
   await mkdir(journal, { recursive: true, mode: 0o700 })
   // Windows has no mode bits; the app makes this folder owner-only before it relays there.
   const modes = supportsPosixFileModes()

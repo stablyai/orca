@@ -9,6 +9,8 @@ export type UseNativeChatComposerPasteArgs = {
   targetKey?: string
   attachmentScopeKey?: string
   agent?: AgentType
+  /** When false, pasted images settle as text `@path` references instead of image chips. */
+  acceptsImages?: boolean
   /** Re-read after awaits so a mid-paste disable guards the composer. */
   disabled: boolean
   caret: number

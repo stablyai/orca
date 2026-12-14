@@ -1,5 +1,5 @@
 // Shared so Orca's CLI finds a chat's published files where its host wrote them.
-import { readFile, stat } from 'node:fs/promises'
+import { lstat, readFile, stat } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 
 /**
@@ -18,11 +18,42 @@ export async function resolveHermesActiveProfileHome(home: string): Promise<stri
     return home
   }
   const profile = join(home, 'profiles', name)
-  const exists = await stat(profile).then(
+  return (await isFolder(profile)) ? profile : home
+}
+
+const isFolder = (path: string): Promise<boolean> =>
+  stat(path).then(
     (entry) => entry.isDirectory(),
     () => false
   )
-  return exists ? profile : home
+
+const HERMES_PROFILE_IDENTITY_FILES = [
+  'config.yaml',
+  '.env',
+  'SOUL.md',
+  'profile.yaml',
+  'auth.json',
+  'state.db'
+]
+
+/** Hermes' `named_profile_is_live`, which `-p` requires: a folder with a profile's identity files
+ *  and no `profiles/.deleted/<name>` tombstone. A leftover shell is not a profile. */
+export async function hermesProfileIsLive(profileHome: string): Promise<boolean> {
+  const tombstone = join(dirname(profileHome), '.deleted', basename(profileHome))
+  const [folder, deleted, ...identity] = await Promise.all([
+    isFolder(profileHome),
+    stat(tombstone).then(
+      () => true,
+      () => false
+    ),
+    ...HERMES_PROFILE_IDENTITY_FILES.map((file) =>
+      lstat(join(profileHome, file)).then(
+        (entry) => entry.isFile() || entry.isSymbolicLink(),
+        () => false
+      )
+    )
+  ])
+  return folder && !deleted && identity.includes(true)
 }
 
 /** The named profile a root's `active_profile` file selects; null when the root runs itself.

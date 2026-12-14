@@ -7,7 +7,7 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 export const CONNECTOR_LINKS_OFF = 'links_off'
 
 // A source a newer cloud adds is skipped, not refused.
-export const CONNECTOR_LINK_SOURCES = ['slack', 'github', 'linear'] as const
+export const CONNECTOR_LINK_SOURCES = ['slack', 'github', 'linear', 'discord'] as const
 export type ConnectorLinkSource = (typeof CONNECTOR_LINK_SOURCES)[number]
 
 export const ConnectorLinkSchema = lazyZodSchema(() =>

@@ -3,6 +3,7 @@ import type { RuntimeFileReadChunkResult } from '../../../../../shared/file-cont
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { validateFileRangeRequest } from '../../../../../shared/file-content/file-range-read'
 import type { RuntimeFileReadArgs } from '../runtime-file-client-types'
+import type { PathStat } from '../../../../../shared/file-access/path-stat'
 import {
   assertExternalSshReadOwnership,
   workspaceOrScratchFileAddress
@@ -60,12 +61,7 @@ export function rangeReadTarget(args: RuntimeFileReadArgs): RuntimeRemoteFileAdd
   }
 }
 
-export type RuntimeFileSnapshot = {
-  size: number
-  isDirectory: boolean
-  mtime: number
-  ctime?: number
-}
+export type RuntimeFileSnapshot = PathStat & { ctime?: number }
 
 export function statRemoteRuntimeFile(
   remote: RuntimeRemoteFileAddress

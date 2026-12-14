@@ -151,13 +151,12 @@ async function readOwnRunIdentity(
   options: Parameters<typeof gitExecFileAsync>[1]
 ): Promise<{ onto: string; origHead: string } | null> {
   try {
-    const onto = (
-      await gitExecFileAsync(['rev-parse', '--verify', rebaseRef], options)
-    ).stdout.trim()
-    const origHead = (
-      await gitExecFileAsync(['rev-parse', '--verify', 'HEAD'], options)
-    ).stdout.trim()
-    return onto && origHead ? { onto, origHead } : null
+    const { stdout } = await gitExecFileAsync(
+      ['rev-parse', '--revs-only', `${rebaseRef}^{object}`, 'HEAD^{object}'],
+      options
+    )
+    const [onto, origHead, ...rest] = stdout.trim().split(/\r?\n/)
+    return onto && origHead && rest.length === 0 ? { onto, origHead } : null
   } catch {
     return null
   }
