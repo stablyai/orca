@@ -5,7 +5,7 @@ import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-ru
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
-import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import {
   getRemoteServerManualUpdateHelp,
   getRemoteServerUpdatePhaseLabel,
@@ -28,7 +28,7 @@ export function RemoteServerManualUpdateLabel({
   const closeTimer = useRef<number | null>(null)
   const contentRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
-  const stepsLinkRef = useRef<HTMLButtonElement | null>(null)
+  const stepsLinkRef = useRef<HTMLAnchorElement | null>(null)
   // Escape from inside the help returns focus to the (?) without reopening it.
   const returnFocusOnClose = useRef(false)
   const suppressFocusOpen = useRef(false)
@@ -44,21 +44,27 @@ export function RemoteServerManualUpdateLabel({
     cancelClose()
     setOpen(true)
   }
+  const containsNode = (node: Node | null): boolean =>
+    node !== null &&
+    Boolean(contentRef.current?.contains(node) || triggerRef.current?.contains(node))
   const hideSoon = (): void => {
     cancelClose()
-    closeTimer.current = window.setTimeout(() => setOpen(false), HOVER_CLOSE_DELAY_MS)
+    closeTimer.current = window.setTimeout(() => {
+      if (containsNode(document.activeElement)) {
+        return
+      }
+      setOpen(false)
+    }, HOVER_CLOSE_DELAY_MS)
   }
   const hideUnlessFocusStays = (event: React.FocusEvent): void => {
     const next = event.relatedTarget
-    if (
-      next instanceof Node &&
-      (contentRef.current?.contains(next) || triggerRef.current?.contains(next))
-    ) {
+    if (next instanceof Node && containsNode(next)) {
       return
     }
     hideSoon()
   }
 
+  const helpIconLabel = t('settings.about.servers.manualHelpIcon', 'About manual update')
   const help = getRemoteServerManualUpdateHelp(entry, t)
   // The other manual cases' help already is the steps.
   const linkSteps = isOldOrcadManualUpdate(entry) && !entry.managedOverSsh
@@ -77,7 +83,7 @@ export function RemoteServerManualUpdateLabel({
           <button
             ref={triggerRef}
             type="button"
-            aria-label={t('settings.about.servers.manualHelpIcon', 'About manual update')}
+            aria-label={helpIconLabel}
             className="inline-flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             onPointerEnter={(event) => {
               if (event.pointerType !== 'touch') {
@@ -113,6 +119,7 @@ export function RemoteServerManualUpdateLabel({
         </PopoverTrigger>
         <PopoverContent
           ref={contentRef}
+          aria-label={helpIconLabel}
           side="top"
           align="end"
           sideOffset={4}
@@ -147,14 +154,16 @@ export function RemoteServerManualUpdateLabel({
             <p>{help}</p>
             {linkSteps ? (
               <p>
-                <Button
-                  ref={stepsLinkRef}
-                  type="button"
-                  variant="link-underlined"
-                  size="inlineInherit"
-                  onClick={() => openAppHttpLink(MANUAL_UPDATE_STEPS_URL)}
-                >
-                  {t('settings.about.servers.howToUpdate', 'How to update')}
+                <Button asChild variant="link-underlined" size="inlineInherit">
+                  <a
+                    ref={stepsLinkRef}
+                    href={MANUAL_UPDATE_STEPS_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={openAppHttpLinkFromAnchor}
+                  >
+                    {t('settings.about.servers.howToUpdate', 'How to update')}
+                  </a>
                 </Button>
               </p>
             ) : null}
