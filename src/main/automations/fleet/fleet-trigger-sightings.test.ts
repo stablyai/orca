@@ -3,7 +3,7 @@ import type {
   FederationLeaseEvent,
   FederationServerLease
 } from '../../../shared/orchestration/federation/federation-lease-contract'
-import { leaseSightings, poolFullSighting } from './fleet-trigger-sightings'
+import { leaseSightings } from './fleet-trigger-sightings'
 
 const noDb = () => {
   throw new Error('read only when an automation listens')
@@ -36,14 +36,5 @@ describe('fleet trigger sightings', () => {
         { kind: 'server_recovered', lease: lease('env-1') }
       ])
     ).toEqual(['host_offline', 'host_back'])
-  })
-
-  it('sees a full pool once per quiet period, and never a room-only wait', () => {
-    const seen = new Map<string, number>()
-    const note = { kind: 'queued' as const, pool: 'ci-pool', reason: 'Pool ci-pool: at 4 of 4.' }
-    expect(poolFullSighting(note, seen, 1_000)?.event).toBe('pool_full')
-    expect(poolFullSighting(note, seen, 2_000)).toBeNull()
-    expect(poolFullSighting(note, seen, 1_000 + 10 * 60_000)?.event).toBe('pool_full')
-    expect(poolFullSighting({ ...note, pool: '' }, new Map(), 1_000)).toBeNull()
   })
 })

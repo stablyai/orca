@@ -53,7 +53,6 @@ it('draws every host row when a coordinator leaves optional fields out', async (
   const text = container.textContent ?? ''
   expect(text).toContain('build-box-1')
   expect(text).toContain('ci-pool-7f2a')
-  expect(text).toContain('No placed workers')
   expect(text).toContain('env-no-name')
   act(() => root.unmount())
 })

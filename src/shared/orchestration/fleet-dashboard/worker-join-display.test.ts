@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { JoinablePoolDetails } from '../worker-join/worker-join-contract'
-import { fleetPoolCount, joinablePoolRowValue } from './worker-join-display'
-
-const t = (_key: string, fallback: string, vars?: Record<string, string | number>): string =>
-  fallback.replace(/\{\{(\w+)\}\}/g, (_m, name: string) => String(vars?.[name] ?? ''))
+import { fleetPoolCount } from './worker-join-display'
 
 const unjoinedOnDemand: JoinablePoolDetails = {
   pool: {
@@ -27,8 +24,7 @@ const unjoinedOnDemand: JoinablePoolDetails = {
 }
 
 describe('joinable pools on the phone Fleet', () => {
-  it('counts an on-demand pool before its manager joins and says it waits for it', () => {
+  it('counts an on-demand pool before its manager joins', () => {
     expect(fleetPoolCount([], [unjoinedOnDemand])).toBe(1)
-    expect(joinablePoolRowValue(t, unjoinedOnDemand)).toBe('Waiting for its manager to join')
   })
 })

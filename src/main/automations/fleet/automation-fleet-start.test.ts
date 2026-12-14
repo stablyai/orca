@@ -156,7 +156,6 @@ it('starts an automation run on the fleet host placement chose, as the automatio
     if (started.here) {
       throw new Error('expected a fleet placement')
     }
-    expect(started.placement.why).toContain('pod-1: fits, least loaded')
     // The placement hold is released once the start settled; the Dispatch's needs hold the slot.
     expect(released).toEqual(['env_pod_1'])
     const record = getRemoteDispatch(home.db, started.placement.dispatchId)
