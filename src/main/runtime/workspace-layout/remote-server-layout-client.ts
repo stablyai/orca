@@ -327,6 +327,6 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
 
   private notifyLayoutCommitted(envId: string, delta: RemoteLayoutStructuralDelta): void {
     this.partitions.noteCacheCommit(envId, this.sessions.get(envId)?.cache, delta)
-    emitCommitListeners(this.commitListeners, envId, this.logFailure)
+    emitCommitListeners(this.commitListeners, envId, this.logFailure, delta.notifyCommit)
   }
 }
