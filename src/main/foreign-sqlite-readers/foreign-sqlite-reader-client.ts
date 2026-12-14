@@ -53,7 +53,7 @@ import {
   type OpenCodePromptFailureResult
 } from './opencode-prompt-failure-result'
 
-const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
+export const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   // Allow margin beyond observed 4–6s WAL-index rebuilds.
   cursorProfile: 10_000,
   openCodeBinderSessions: 60_000,
@@ -70,7 +70,7 @@ const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   openCodeSharedStore: 10_000
 }
 // Keep workers alive across nearby reads without pinning an idle isolate permanently.
-const DEFAULT_IDLE_TEARDOWN_MS: Record<ForeignSqliteReaderKind, number> = {
+export const DEFAULT_IDLE_TEARDOWN_MS: Record<ForeignSqliteReaderKind, number> = {
   cursorProfile: 30_000,
   // Unchanged binder polls skip the worker via file stats, so 30s covers active bursts.
   openCodeBinderSessions: 30_000,

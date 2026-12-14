@@ -8,7 +8,11 @@ import type {
   BrowserHistorySqliteReadResult
 } from './browser-history-result'
 import type { CursorDesktopProfileReadResult } from './cursor-profile-result'
-import { ForeignSqliteReaderClient } from './foreign-sqlite-reader-client'
+import {
+  DEFAULT_IDLE_TEARDOWN_MS,
+  ForeignSqliteReaderClient,
+  READ_TIMEOUT_MS
+} from './foreign-sqlite-reader-client'
 import { ForeignSqliteReaderLane } from './foreign-sqlite-reader-lane'
 import {
   parseOpenCodeSharedStoreReply,
@@ -45,8 +49,8 @@ const openCodeSharedStoreLane = new ForeignSqliteReaderLane<OpenCodeSharedStoreR
   {
     ...sharedWorkerOptions,
     log: (m) => console.warn(m),
-    timeoutMs: 10_000,
-    idleTeardownMs: 30_000
+    timeoutMs: READ_TIMEOUT_MS.openCodeSharedStore,
+    idleTeardownMs: DEFAULT_IDLE_TEARDOWN_MS.openCodeSharedStore
   }
 )
 let openCodeSharedStoreSeq = 0
@@ -222,24 +226,9 @@ export async function readOpenCodeBinderSessions(
   return result.value
 }
 
-type TestSharedStoreRunner = (
-  op: OpenCodeSharedStoreOp
-) => Promise<OpenCodeCapturedCredential[] | null> | OpenCodeCapturedCredential[] | null
-
-let testSharedStoreRunner: TestSharedStoreRunner | undefined
-
-export function setOpenCodeSharedStoreRunnerForTests(
-  runner: TestSharedStoreRunner | undefined
-): void {
-  testSharedStoreRunner = runner
-}
-
 export async function runOpenCodeSharedStoreInWorker(
   payload: OpenCodeSharedStoreOp
 ): Promise<OpenCodeCapturedCredential[] | null> {
-  if (testSharedStoreRunner) {
-    return await testSharedStoreRunner(payload)
-  }
   const reply = await openCodeSharedStoreLane.read(`oc:${++openCodeSharedStoreSeq}`, (id) => ({
     id,
     kind: 'openCodeSharedStore',
