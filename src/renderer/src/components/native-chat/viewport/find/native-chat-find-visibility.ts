@@ -1,4 +1,5 @@
 import type { DomTextSearchScope } from '@/lib/text-search/dom-text-search-highlights'
+import { nativeChatReadableViewportRect } from '../scroll/use-native-chat-viewport-inset'
 
 // Share visibility rules between picking and revealing so a match deemed visible is never needlessly scrolled.
 
@@ -66,7 +67,7 @@ export function nativeChatFindGeometry(transcript: Element): NativeChatFindGeome
     inView: (match, bar) => {
       const rect = match.getBoundingClientRect()
       return (
-        within(rect, transcript.getBoundingClientRect()) &&
+        within(rect, nativeChatReadableViewportRect(transcript)) &&
         !(bar && overlaps(rect, bar)) &&
         clipsOfMatch(match).every(
           (clip) => !clip.scrolls || within(rect, clip.element.getBoundingClientRect())

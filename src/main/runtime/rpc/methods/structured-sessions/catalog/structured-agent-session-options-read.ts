@@ -163,7 +163,8 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
         const launchDirectory = record ? agentSessionPinnedLaunchDirectory(record) : undefined
         const waits = !params.savedOnly && params.waitForListing === true
         const deadline = Date.now() + AGENT_MODEL_CATALOG_PICKER_WAIT_MS
-        // Only a floating folder touches the filesystem; a read that doesn't wait never waits on it.
+        // Only a floating folder touches the filesystem here, and a read that doesn't wait never
+        // waits on it; its demand waits at most AGENT_MODEL_CATALOG_INPUT_CHECK_WAIT_MS on inputs.
         const resolving =
           launchDirectory || worktree === undefined
             ? undefined
@@ -204,10 +205,12 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
           )
         }
         // A floating read lists the folder it resolves to (above), never the unresolved one.
-        if (!waits && !host && !params.savedOnly && !follows) {
-          void catalog.demand(request)
-        }
-        const result = host ? await host.readModelCatalog(request) : await catalog.read(request)
+        const demands = !waits && !params.savedOnly && !follows
+        const result = host
+          ? await host.readModelCatalog(request)
+          : demands
+            ? await catalog.demandAndRead(request)
+            : await catalog.read(request)
         return follows ? { ...result, listingInProgress: true } : result
       }
       const listing = await read()

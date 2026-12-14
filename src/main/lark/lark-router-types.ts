@@ -26,7 +26,6 @@ export type LarkPendingPrompt = {
   kind: 'approval' | 'question'
   title: string
   openMessageId: string
-  ownerOnly: boolean
   options?: readonly { id: string; label: string }[]
 }
 
@@ -38,7 +37,8 @@ export type LarkRouterDeps = {
   sendNotice: (
     app: LarkAppCredential,
     event: LarkInboundMessageEvent,
-    text: string
+    text: string,
+    kind?: 'unauthorized' | 'unsupported'
   ) => Promise<void>
   onOwnerPaired?: (app: LarkAppCredential, ownerOpenId: string, chatId: string) => Promise<void>
   onPromptAnswer?: (

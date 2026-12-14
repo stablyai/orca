@@ -1,6 +1,9 @@
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import { getDefaultUIState } from '../../../shared/orca-profiles/constants'
-import { isPluginPanelTabKey } from '../../../shared/plugins/manifest/plugin-manifest'
+import {
+  parseRightSidebarExplorerView,
+  parseRightSidebarTab
+} from '../../../shared/ui-chrome/window-chrome-ui-state'
 
 export function normalizeGroupBy(groupBy: unknown): PersistedState['ui']['groupBy'] {
   if (
@@ -71,40 +74,12 @@ export function normalizeProjectOrderBy(
 }
 
 export function normalizeRightSidebarTab(tab: unknown): PersistedState['ui']['rightSidebarTab'] {
-  if (
-    tab === 'explorer' ||
-    tab === 'search' ||
-    tab === 'vault' ||
-    tab === 'workspaces' ||
-    tab === 'pr-checks' ||
-    tab === 'source-control' ||
-    tab === 'checks' ||
-    tab === 'ports' ||
-    tab === 'bot-activity' ||
-    tab === 'bot-automations' ||
-    tab === 'bot-connectors' ||
-    tab === 'bot-chats' ||
-    tab === 'bot-people'
-  ) {
-    return tab
-  }
-  // Accept valid plugin panel keys so restored tabs do not fall back to Explorer.
-  if (typeof tab === 'string' && isPluginPanelTabKey(tab)) {
-    return tab
-  }
-  return getDefaultUIState().rightSidebarTab
+  return parseRightSidebarTab(tab) ?? getDefaultUIState().rightSidebarTab
 }
 
 export function normalizeRightSidebarExplorerView(
   view: unknown,
   tab?: unknown
 ): PersistedState['ui']['rightSidebarExplorerView'] {
-  if (view === 'files' || view === 'search') {
-    return view
-  }
-  // Legacy Search tabs lack explorer view; explicit views still take precedence.
-  if (tab === 'search') {
-    return 'search'
-  }
-  return getDefaultUIState().rightSidebarExplorerView
+  return parseRightSidebarExplorerView(view, tab) ?? getDefaultUIState().rightSidebarExplorerView
 }

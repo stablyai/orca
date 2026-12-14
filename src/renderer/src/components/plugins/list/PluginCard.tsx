@@ -94,7 +94,7 @@ export function PluginCard({
       </div>
       <div className="flex flex-1 flex-col gap-1 px-3.5 pt-3 pb-3">
         <div className="flex min-w-0 items-center gap-1.5">
-          <h4 className="min-w-0 truncate text-sm font-semibold">
+          <h4 className="min-w-0 text-sm font-semibold wrap-anywhere">
             <button
               type="button"
               data-plugin-row-name=""
@@ -113,7 +113,7 @@ export function PluginCard({
             />
           ) : null}
         </div>
-        <p className="h-4 truncate text-xs text-muted-foreground">
+        <p className="min-h-4 text-xs text-muted-foreground wrap-anywhere">
           {publisher}
           {metaDetail ? (
             <span data-plugin-meta-detail="">

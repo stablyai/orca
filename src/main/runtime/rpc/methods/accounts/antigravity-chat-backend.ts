@@ -210,3 +210,21 @@ export function evictRemovedAgyAccount<T>(
   }
   return state
 }
+
+/** Retires live Antigravity auth state and stops idle chats as resting evictions; busy chats finish
+ *  their in-flight turn and relaunch under the new key or auth method on their next send. */
+export async function releaseIdleAntigravityChats(reason: string): Promise<void> {
+  retireAgySharedServers('auth')
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    return
+  }
+  const ids = host.loadedSessionIds().filter((id) => host.sessionAgent(id) === 'antigravity')
+  await Promise.allSettled(
+    ids.map((id) =>
+      host.releaseIdleSession(id, true).catch((error: unknown) => {
+        console.warn(`[antigravity] an idle chat kept the previous ${reason}:`, error)
+      })
+    )
+  )
+}

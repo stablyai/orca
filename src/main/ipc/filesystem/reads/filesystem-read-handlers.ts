@@ -1,5 +1,5 @@
 import { classifyFilesystemDirectoryEntries } from '../../../filesystem/local-file-io/filesystem-symlink-directory-entries'
-import { findSymlinkBelowRoot } from '../../../filesystem/local-file-io/filesystem-symlink-ancestor'
+import { registerSymlinkReadHandlers } from './filesystem-symlink-read-handlers'
 import { markdownDocumentsFromRelativePaths } from '../../../../shared/file-listing/markdown-document-paths'
 import {
   capturePathExistence,
@@ -8,7 +8,7 @@ import {
 } from '../../../../shared/file-access/path-existence-batch'
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
-import { readdir } from 'node:fs/promises'
+import { readdir, stat } from 'node:fs/promises'
 import { statWithoutArchiveLock } from '../../../filesystem/asar-transparent-fs'
 import type { DirEntry } from '../../../../shared/file-listing/directory-entry'
 import type { PathStat } from '../../../../shared/file-access/path-stat'
@@ -51,6 +51,7 @@ export function registerFilesystemReadHandlers(
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
   registerFilesystemChunkReadHandler(context, ipc)
+  registerSymlinkReadHandlers(context, ipc)
   const { store } = context
 
   ipc.handle(
@@ -203,8 +204,9 @@ export function registerFilesystemReadHandlers(
         connectionId?: string
         access?: LocalFileAccess
         wakeWslDistro?: boolean
+        includeFileIdentity?: boolean
       }
-    ): Promise<PathStat> => {
+    ): Promise<PathStat & { fileIdentity?: string }> => {
       if (args.connectionId) {
         throw new SshHostNotServedError(args.connectionId)
       }
@@ -212,6 +214,17 @@ export function registerFilesystemReadHandlers(
         args.filePath,
         async () => {
           const filePath = await resolveLocalFileRequestPath(args.filePath, args.access, store)
+          if (process.platform === 'darwin' && args.includeFileIdentity === true) {
+            const entry = await stat(filePath, { bigint: true })
+            return {
+              size: Number(entry.size),
+              isDirectory: entry.isDirectory(),
+              mtime: Number(entry.mtimeNs) / 1e6,
+              ...(entry.isFile() && entry.ino !== 0n
+                ? { fileIdentity: `${entry.dev}:${entry.ino}` }
+                : {})
+            }
+          }
           const stats = await statWithoutArchiveLock(windowsFsPath(filePath))
           return {
             size: stats.size,
@@ -242,23 +255,6 @@ export function registerFilesystemReadHandlers(
       await import('../../../native-chat/image-conversion/converted-agent-image-save')
     return discardConvertedAgentImages(paths)
   })
-
-  ipc.handle(
-    'fs:findSymlinkBelowRoot',
-    (
-      _event,
-      args: { rootPath: string; path: string; which: 'first' | 'deepest' }
-    ): Promise<string | null> =>
-      guardWslUncPathAccess(args.rootPath, async () => {
-        // Why the root: the walk only lstats the segments of a path lexically below it, never lists or reads.
-        await resolveDesktopAuthorizedPath(args.rootPath, store)
-        return findSymlinkBelowRoot(
-          args.rootPath,
-          args.path,
-          args.which === 'first' ? 'first' : 'deepest'
-        )
-      })
-  )
 
   ipc.handle(
     'fs:pathsExist',

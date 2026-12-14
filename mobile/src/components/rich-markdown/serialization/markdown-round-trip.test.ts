@@ -615,6 +615,14 @@ describe('the editor document, from markdown and back', () => {
     expect(currentMarkdown(scope)).toBe(markdown)
   })
 
+  it('keeps the column alignment of a table when a cell is edited', () => {
+    const table = (price: string) =>
+      `| Item | Size | Price | Note |\n| :--- | :---: | ---: | --- |\n| Tea | L | ${price} | hot |`
+    const { scope, editor } = surface(table('4'))
+    editor.querySelectorAll('td')[2]!.textContent = '5'
+    expect(currentMarkdown(scope)).toBe(table('5'))
+  })
+
   it('saves the backslashes of a table cell as they were written', () => {
     const markdown = [
       '| Option | Default |',

@@ -51,7 +51,7 @@ describe('LarkRouter', () => {
       ]
     })
     const routed: LarkRoutedMessage[] = []
-    const notices: { appId: string; sender: string; text: string }[] = []
+    const notices: { appId: string; sender: string; text: string; kind?: string }[] = []
     const paired: { appId: string; ownerOpenId: string }[] = []
     const stops: { appId: string; externalId: string }[] = []
     let nowMs = 1_700_000_000_000
@@ -61,8 +61,8 @@ describe('LarkRouter', () => {
       getApp: (id) => apps.find((a) => a.appId === id) ?? null,
       getBot: (id) => (id === bot.id ? bot : null),
       onAuthorizedMessage: async (msg) => void routed.push(msg),
-      sendNotice: async (app, ev, text) =>
-        void notices.push({ appId: app.appId, sender: ev.senderOpenId, text }),
+      sendNotice: async (app, ev, text, kind) =>
+        void notices.push({ appId: app.appId, sender: ev.senderOpenId, text, kind }),
       onOwnerPaired: async (app, ownerOpenId) =>
         void paired.push({ appId: app.appId, ownerOpenId }),
       onStopRequested: async (appId, externalId) => {
@@ -142,12 +142,14 @@ describe('LarkRouter', () => {
       {
         appId: APP_A,
         sender: 'ou_member_sam',
-        text: "I can't read attachments here. Please paste the text."
+        text: "Attachments can't be read here. Paste the text instead.",
+        kind: 'unsupported'
       },
       {
         appId: APP_A,
         sender: 'ou_stranger',
-        text: 'Only the owner or invited people can ask Scout.'
+        text: 'Only the owner or invited people can ask Scout.',
+        kind: 'unauthorized'
       }
     ])
   })
@@ -309,6 +311,27 @@ describe('LarkRouter', () => {
     })
     expect(stops).toHaveLength(0)
 
+    const strangerStop = await router.handleCardAction({
+      appId: APP_A,
+      operatorOpenId: 'ou_stranger_nora',
+      openMessageId: 'om_status',
+      openChatId: 'oc_1',
+      actionValue: { action: 'stop', externalId: larkConversationExternalId(APP_A, 'oc_1') }
+    })
+    expect(strangerStop).toEqual({
+      toast: { type: 'warning', content: 'Only authorized members can stop Scout.' }
+    })
+    expect(stops).toHaveLength(0)
+
+    const memberStop = await router.handleCardAction({
+      appId: APP_A,
+      operatorOpenId: 'ou_member_sam',
+      openMessageId: 'om_status',
+      openChatId: 'oc_1',
+      actionValue: { action: 'stop', externalId: larkConversationExternalId(APP_A, 'oc_1') }
+    })
+    expect(memberStop).toEqual({ toast: { type: 'info', content: 'Stopping…' } })
+
     const sameApp = await router.handleCardAction({
       appId: APP_A,
       operatorOpenId: 'ou_owner_ada',
@@ -317,7 +340,10 @@ describe('LarkRouter', () => {
       actionValue: { action: 'stop', externalId: larkConversationExternalId(APP_A, 'oc_1') }
     })
     expect(sameApp).toEqual({ toast: { type: 'info', content: 'Stopping…' } })
-    expect(stops).toEqual([{ appId: APP_A, externalId: larkConversationExternalId(APP_A, 'oc_1') }])
+    expect(stops).toEqual([
+      { appId: APP_A, externalId: larkConversationExternalId(APP_A, 'oc_1') },
+      { appId: APP_A, externalId: larkConversationExternalId(APP_A, 'oc_1') }
+    ])
     vi.restoreAllMocks()
   })
 })

@@ -94,9 +94,6 @@ export async function prepareAcpMessageOptions(
   for (const key of ['interactionMode', 'model', 'thinking', 'effort', 'fastMode'] as const) {
     const value = key === 'effort' ? offeredEffort(session, options.effort) : options[key]
     if (key === 'effort' && value !== undefined && refusesRequestedEffort(session, value)) {
-      if (session.options.replacedBackend) {
-        continue
-      }
       const detail = `the selected model has no ${value} reasoning effort. Choose another effort and send again`
       throw withProviderDiagnostic(
         new AgentSessionOptionRejectedError(detail),
@@ -218,11 +215,7 @@ function withListedModel(
   const { model, ...rest } = options
   const { chatModelIds, unlistedChatModel } = session.spec.dialect
   // A model this session already applied is listed.
-  if (
-    (!unlistedChatModel && !session.options.replacedBackend) ||
-    !model ||
-    session.options.appliedInput.get('model') === model
-  ) {
+  if (!unlistedChatModel || !model || session.options.appliedInput.get('model') === model) {
     return options
   }
   const { models } = session.options.read()
@@ -240,7 +233,7 @@ function withListedModel(
       fastMode: rest.fastMode ?? named.fastMode
     }
   }
-  return session.options.replacedBackend && listed.length > 0 ? rest : options
+  return options
 }
 
 /** The running model's own spelling of an effort it lists under another name. */

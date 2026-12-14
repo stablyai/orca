@@ -10,7 +10,10 @@ export type UsageLimitContinueDeps = UsageLimitCutReads & {
     id: string,
     options?: { signal?: AbortSignal }
   ) => Promise<MigratedUsageLimitCutRead>
-  host: Pick<HostDeps, 'usageLimitAutoContinue' | 'logger' | 'launchAccountHome'> & {
+  host: Pick<
+    HostDeps,
+    'usageLimitAutoContinue' | 'logger' | 'launchAccountHome' | 'ephemeralSession'
+  > & {
     store: Pick<
       AgentSessionRecordStore,
       | 'listVisibleSessionIds'
@@ -34,5 +37,9 @@ export type UsageLimitContinueDeps = UsageLimitCutReads & {
   publish: (id: string) => void
   /** Runs after the automatic continue `continueId` was accepted; never rejects. */
   resumeStoppedGoal?: (id: string, continueId: string) => Promise<void>
+  /** Live provider child count on this host; when set, caps cold auto-continue launches. */
+  liveAgentCount?: () => number
+  /** True when the session already owns a live provider child (so continuing spawns no new process). */
+  hasLiveAgent?: (id: string) => boolean
   now: () => number
 }

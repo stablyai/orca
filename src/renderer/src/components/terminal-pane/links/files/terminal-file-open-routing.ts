@@ -149,7 +149,7 @@ export function openDetectedFilePath(
             connectionId: undefined
           }
           statResult = { isDirectory: linkOwner.isDirectory, escapesWorktree: false }
-        } else if (linkOwner) {
+        } else if (linkOwner?.kind === 'host') {
           hostWorkspaceFile = linkOwner
           // Why: the host already stat'ed the path inside the workspace that holds it; open it there.
           ;({ worktreeId, worktreePath, absolutePath: mappedFilePath } = hostWorkspaceFile)
@@ -247,6 +247,7 @@ export function openDetectedFilePath(
         openTerminalHtmlFileInBrowser({
           filePath: mappedFilePath,
           worktreeId,
+          placementWorkspaceId: deps.worktreeId,
           clientLocal,
           canOpenWithSystemDefault,
           ...(linkContext && !clientLocal ? { fileExecutionHostId } : {}),
@@ -304,7 +305,7 @@ export function openDetectedFilePath(
       })
     }
 
-    const opened = openLinkedFileInEditor(
+    const opened = await openLinkedFileInEditor(
       {
         filePath: mappedFilePath,
         relativePath,

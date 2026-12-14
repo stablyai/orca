@@ -1,11 +1,20 @@
 // Drains filled Feishu/Lark rows from Orca's shared journal reply outbox with bounded backoff retry.
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
-import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sentence'
+import {
+  drainLocalReplies,
+  localReplyText
+} from '../external-conversations/local-connector-replies'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
-import { deliverLarkAnswer, type LarkDeliveryTarget } from './lark-bridge-delivery'
-import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
+import {
+  deliverLarkAnswer,
+  deliverLarkCard,
+  resolveLarkDeliveryTarget
+} from './lark-bridge-delivery'
+import { buildNoteCard, type LarkCard2 } from './lark-cards'
+import { larkReplyAccount } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
+import { updateOrRecallStatusCard, type ClaimedLarkStatusCard } from './lark-status-cards'
 
 export { larkReplyAccount } from './lark-message-text'
 
@@ -22,7 +31,14 @@ export type LarkReplyDrainerDeps = {
   getBotNameForApp: (appId: string) => string
   replyJournal?: () => ConnectorReplyJournal | null
   replyInThreadDisabled: Set<string>
-  /** Recalls the live status card of the turn that answers these delivery ids. */
+  /** Claims the newest status card of the turn so the final reply can update it in place. */
+  claimStatusCard?: (
+    client: LarkRestClient,
+    externalId: string,
+    deliveryIds: readonly string[],
+    answerDeliveryId: string
+  ) => Promise<ClaimedLarkStatusCard | undefined>
+  /** Recalls the live status card of the turn that answers these delivery ids when no reply card is sent. */
   recallStatusCard: (
     client: LarkRestClient,
     externalId: string,
@@ -122,27 +138,23 @@ export class LarkReplyDrainer {
         return
       }
       after = page.at(-1)?.deliveryId ?? after
-      const groups = new Map<string, FilledRow[]>()
-      for (const row of page) {
-        if (row.conversation.source !== 'lark' || !row.fill) {
-          continue
-        }
-        const key = `${row.conversation.externalId}\0${row.fill.answerDeliveryId}`
-        groups.set(key, [...(groups.get(key) ?? []), { ...row, fill: row.fill }])
-      }
-      for (const group of groups.values()) {
-        if (this.drainTokens.get(appId) !== token) {
-          break
-        }
-        try {
-          const ids = group.map(({ deliveryId }) => deliveryId)
-          await this.sendGroup(client, appId, group[0]!, ids)
-          await journal.sent(ids.map((deliveryId) => ({ account, deliveryId })))
-        } catch (error) {
+      await drainLocalReplies(
+        journal,
+        account,
+        'lark',
+        page,
+        async (first, ids) => {
+          if (this.drainTokens.get(appId) !== token) {
+            return false
+          }
+          await this.sendGroup(client, appId, first, ids)
+          return true
+        },
+        (error) => {
           hadFailure = true
           console.warn('[lark-bridge] reply delivery failed; will retry', { appId, error })
         }
-      }
+      )
       if (this.drainTokens.get(appId) !== token) {
         return
       }
@@ -171,44 +183,65 @@ export class LarkReplyDrainer {
     row: FilledRow,
     deliveryIds: readonly string[]
   ): Promise<void> {
-    const { outcome, prose, answerDeliveryId, tookMs, toolsRan } = row.fill
+    const { outcome, answerDeliveryId, tookMs } = row.fill
     const externalId = row.conversation.externalId
-    await this.deps.recallStatusCard(client, externalId, deliveryIds)
-    if (outcome === 'quiet' || outcome === 'unattributed' || outcome === 'stop_covered') {
+    const markdown = localReplyText(row.fill)
+    const target =
+      markdown !== null
+        ? resolveLarkDeliveryTarget(
+            this.deps.stateStore,
+            this.deps.getBotNameForApp,
+            appId,
+            externalId
+          )
+        : null
+    if (markdown === null || !target) {
+      await this.deps.recallStatusCard(client, externalId, deliveryIds)
       return
     }
-    const target = this.resolveTarget(appId, externalId)
-    if (!target) {
-      return
+    const claimed = this.deps.claimStatusCard
+      ? await this.deps.claimStatusCard(client, externalId, deliveryIds, answerDeliveryId)
+      : (await this.deps.recallStatusCard(client, externalId, deliveryIds), undefined)
+    try {
+      const updateStatusCard = claimed
+        ? claimed.alreadyPatched
+          ? async () => {
+              await this.deps.stateStore.flush({ throwOnError: true })
+              return true
+            }
+          : (card: LarkCard2) =>
+              updateOrRecallStatusCard(
+                client,
+                this.deps.stateStore,
+                appId,
+                claimed.messageId,
+                card,
+                {
+                  answerDeliveryId,
+                  releaseClaim: claimed.release
+                }
+              )
+        : undefined
+      if (outcome === 'no_answer') {
+        await deliverLarkCard(client, target, buildNoteCard(markdown), {
+          replyInThreadDisabled: this.deps.replyInThreadDisabled,
+          uuid: answerDeliveryId,
+          updateStatusCard
+        })
+        return
+      }
+      const footerText =
+        outcome === 'answered' && tookMs !== undefined
+          ? `${target.botName} · Took ${Math.max(1, Math.round(tookMs / 1_000))}s`
+          : target.botName
+      await deliverLarkAnswer(client, target, markdown, footerText, {
+        replyInThreadDisabled: this.deps.replyInThreadDisabled,
+        uuid: answerDeliveryId,
+        updateStatusCard
+      })
+    } finally {
+      claimed?.release()
     }
-    const markdown =
-      outcome === 'answered' && prose ? prose : outcomeSentence(outcome, 'Orca', toolsRan)
-    const footerText =
-      outcome === 'answered' && tookMs !== undefined
-        ? `${target.botName} · Took ${Math.max(1, Math.round(tookMs / 1_000))}s`
-        : target.botName
-    await deliverLarkAnswer(client, target, markdown, footerText, {
-      replyInThreadDisabled: this.deps.replyInThreadDisabled,
-      uuid: answerDeliveryId
-    })
-  }
-
-  private resolveTarget(appId: string, externalId: string): LarkDeliveryTarget | null {
-    const parsed = parseLarkConversationExternalId(externalId)
-    if (!parsed || parsed.appId !== appId) {
-      return null
-    }
-    const botName = this.deps.getBotNameForApp(appId)
-    const thread = this.deps.stateStore.findThread(appId, { threadId: parsed.containerId })
-    return thread
-      ? {
-          appId,
-          botName,
-          chatId: thread.chatId,
-          replyToMessageId: thread.rootMessageId,
-          isGroup: true
-        }
-      : { appId, botName, chatId: parsed.containerId, isGroup: false }
   }
 
   private scheduleRetry(appId: string): void {
