@@ -162,14 +162,18 @@ export async function retireOutgrownStructuredAgentSessionChild(
     }
     // Anything written since that read, owed since, or the selection moving on keeps the agent.
     let stopped = false
-    await stopOutgrown(sessionId, deps, () => {
+    const stopSucceeded = await stopOutgrown(sessionId, deps, () => {
       if (unchanged() && !owes(work) && accountSwitch.committed()) {
         stopped = true
         return true
       }
       return false
     })
-    return stopped ? 'released' : accountSwitch.committed() ? 'deferred' : 'skipped'
+    return stopped && stopSucceeded
+      ? 'released'
+      : accountSwitch.committed()
+        ? 'deferred'
+        : 'skipped'
   }
   const facts = await session.journal.reads.outgrownChild({
     fence: child.fence,
@@ -217,14 +221,14 @@ export async function retireOutgrownStructuredAgentSessionChild(
   deps.logger.warn('replacing an outgrown agent', { scope: 'outgrown-child', sessionId, reason })
   // A wake-up or provider write after the work read is new work the stop must not cut.
   let stopped = false
-  await stopOutgrown(sessionId, deps, () => {
+  const stopSucceeded = await stopOutgrown(sessionId, deps, () => {
     if (unchanged() && !owes()) {
       stopped = true
       return true
     }
     return false
   })
-  return stopped ? 'released' : 'deferred'
+  return stopped && stopSucceeded ? 'released' : 'deferred'
 }
 
 function stopOutgrown(
@@ -234,13 +238,17 @@ function stopOutgrown(
     'stopAgent' | 'logger'
   >,
   onlyIf?: () => boolean
-): Promise<void> {
-  return deps.stopAgent(sessionId, onlyIf).catch((error: unknown) =>
-    deps.logger.warn('replacing an outgrown agent failed', {
-      scope: 'outgrown-child',
-      sessionId,
-      error
-    })
+): Promise<boolean> {
+  return deps.stopAgent(sessionId, onlyIf).then(
+    () => true,
+    (error: unknown) => {
+      deps.logger.warn('replacing an outgrown agent failed', {
+        scope: 'outgrown-child',
+        sessionId,
+        error
+      })
+      return false
+    }
   )
 }
 

@@ -1,6 +1,9 @@
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { ManualAccountSwitchBlockedReason } from '../../../../shared/agent-accounts/manual-account-switch-types'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import {
+  withTimeout,
+  withTimeoutResult
+} from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
@@ -62,7 +65,7 @@ export type SinglePaneMoveOutcome =
 /** Matches hibernation input safety on the host: typed input or a held mail notice during working or
  *  the open done tail may hold unsent text, so the terminal waits for send or clear before moving. */
 export function hasTerminalPaneUnsentDraft(
-  row: Pick<AgentStatusIpcPayload, 'state' | 'stateStartedAt'> | null | undefined,
+  row: Pick<AgentStatusIpcPayload, 'state' | 'stateStartedAt' | 'turnStartedAt'> | null | undefined,
   lastTypedInputAt: number | null | undefined,
   heldMailNoticeAt?: number | null | undefined
 ): boolean {
@@ -76,7 +79,17 @@ export function hasTerminalPaneUnsentDraft(
   if (!row) {
     return true
   }
-  return inputAt >= row.stateStartedAt && (row.state === 'working' || row.state === 'done')
+  if (row.state === 'working') {
+    return inputAt >= row.stateStartedAt
+  }
+  if (row.state === 'done') {
+    const floor =
+      row.turnStartedAt !== undefined
+        ? Math.min(row.stateStartedAt, row.turnStartedAt)
+        : row.stateStartedAt
+    return inputAt >= floor
+  }
+  return false
 }
 
 function mapRefusalReason(refusal: string): ManualAccountSwitchBlockedReason {
@@ -113,6 +126,10 @@ export function classifyPaneForAccountMove(
       kind: 'blocked',
       reason: terminal.resumesBlockedReason ?? pane.cannotFollowReason ?? 'restart_failed'
     }
+  }
+  const targetBlocked = terminal.targetBlockReason?.(targetAccount) ?? null
+  if (targetBlocked !== null) {
+    return { kind: 'blocked', reason: targetBlocked }
   }
   if (pane.cannotFollow || !pane.session) {
     return { kind: 'blocked', reason: pane.cannotFollowReason ?? 'unverified_conversation' }
@@ -192,7 +209,20 @@ export async function moveSingleAgentPane(
         ? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
         : undefined
     if (!continueAfterLimit && !input.skipBeforeIdleMove && deps.beforeIdleMove) {
-      await withTimeout(deps.beforeIdleMove(pane.paneKey), timeoutMs, undefined)
+      const settled = await withTimeoutResult(deps.beforeIdleMove(pane.paneKey), timeoutMs)
+      if (!settled.ok) {
+        return { status: 'deferred', reason: 'busy' }
+      }
+    }
+    if (!terminal.resumes) {
+      return {
+        status: 'blocked',
+        reason: terminal.resumesBlockedReason ?? pane.cannotFollowReason ?? 'restart_failed'
+      }
+    }
+    const targetBlocked = terminal.targetBlockReason?.(targetAccount) ?? null
+    if (targetBlocked !== null) {
+      return { status: 'blocked', reason: targetBlocked }
     }
     if (!canMoveNow()) {
       return stillAllowed()

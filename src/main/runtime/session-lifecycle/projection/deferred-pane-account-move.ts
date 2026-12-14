@@ -1,3 +1,4 @@
+import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type {
   AutomaticSwitchProvider,
   AutomaticSwitchTerminalAdapter
@@ -6,6 +7,7 @@ import type { AutomaticPaneHolderStore } from './automatic-pane-holders'
 import {
   classifyPaneForAccountMove,
   moveSingleAgentPane,
+  SINGLE_PANE_PRE_STOP_TIMEOUT_MS,
   type SinglePaneAccountMoveDeps,
   type SinglePaneMoveOutcome
 } from './single-pane-account-move'
@@ -100,20 +102,13 @@ export class DeferredPaneAccountMoveTracker {
       this.prune(paneKey)
       return { status: 'skipped', reason: 'superseded' }
     }
-    const isShared = this.options.holders
-      ? await this.options.holders.isShared(
-          entry.provider,
-          entry.terminal,
-          current,
-          entry.targetAccount
-        )
-      : false
+    // Check cheap synchronous gates before acquiring in-flight state or scanning holders.
     const classification = classifyPaneForAccountMove(
       current,
       entry.terminal,
       entry.targetAccount,
       this.deps,
-      isShared
+      false
     )
     if (classification.kind === 'deferred') {
       return { status: 'deferred', reason: classification.reason }
@@ -130,6 +125,40 @@ export class DeferredPaneAccountMoveTracker {
     }
     this.inFlightPaneKeys.add(paneKey)
     try {
+      if (this.options.holders) {
+        const timeoutMs = this.deps.preStopTimeoutMs ?? SINGLE_PANE_PRE_STOP_TIMEOUT_MS
+        const sharedResult = await withTimeoutResult(
+          this.options.holders.isShared(
+            entry.provider,
+            entry.terminal,
+            current,
+            entry.targetAccount
+          ),
+          timeoutMs
+        )
+        if (
+          this.pendingByPaneKey.get(paneKey) !== entry ||
+          !this.options.isGenerationCurrent(entry.provider, entry.generation) ||
+          entry.terminal.hostAccount() !== entry.targetAccount
+        ) {
+          if (this.pendingByPaneKey.get(paneKey) === entry) {
+            this.prune(paneKey)
+          }
+          return { status: 'skipped', reason: 'superseded' }
+        }
+        if (!sharedResult.ok) {
+          return { status: 'deferred', reason: 'busy' }
+        }
+        if (sharedResult.value) {
+          this.prune(paneKey)
+          const outcome: SinglePaneMoveOutcome = {
+            status: 'blocked',
+            reason: 'shared_conversation'
+          }
+          this.options.onSettled?.(entry, outcome)
+          return outcome
+        }
+      }
       const outcome = await moveSingleAgentPane(this.deps, {
         provider: entry.provider,
         terminal: entry.terminal,

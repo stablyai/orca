@@ -103,6 +103,11 @@ export function createManagedDataAutomaticTerminalAdapter(
     },
     ...(resumes
       ? {
+          targetBlockReason: (targetAccount: string | null) => {
+            const state = hostState()
+            const target = state.accounts.find((a) => a.id === targetAccount)
+            return target && isSharedOpenCodeAccount(target) ? null : 'opencode_separate_profile'
+          },
           paneStillMoves: async (pane: AutomaticSwitchTerminalPane) => {
             const state = hostState()
             const active = state.accounts.find((a) => a.id === state.activeAccountId)

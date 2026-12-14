@@ -102,7 +102,10 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
   const workHost = { store: deps.store, sessions }
   return async (sessionId, continuingId, next, committed) => {
     // Defer retirement while personal Stop holds handover; its next step decides.
-    const session = (await input.readStopping(sessionId)) ? undefined : sessions.get(sessionId)
+    if (await input.readStopping(sessionId)) {
+      return sessions.get(sessionId)?.child ? 'deferred' : 'skipped'
+    }
+    const session = sessions.get(sessionId)
     return retireOutgrownStructuredAgentSessionChild(sessionId, session, {
       next,
       requiresModelTransitionRestart: (submission) =>

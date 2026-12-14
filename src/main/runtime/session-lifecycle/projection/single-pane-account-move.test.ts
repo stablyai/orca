@@ -143,6 +143,10 @@ it('moves shared opencode and opencode2 panes with the same session ID and refus
       kind: 'blocked',
       reason: 'opencode_separate_profile'
     })
+    expect(classifyPaneForAccountMove(oc1, adapter, null, deps, false)).toEqual({
+      kind: 'blocked',
+      reason: 'opencode_separate_profile'
+    })
     expect(groupManualAccountSwitchBlocked(['opencode_separate_profile'])[0]?.message).toBe(
       'This conversation belongs to a separate OpenCode profile. Switch back to that profile to continue.'
     )
@@ -281,6 +285,13 @@ it('defers terminal drafts, aborts if remote typing arrives during preflight, an
 
   expect(hasTerminalPaneUnsentDraft(rowA, 150)).toBe(true)
   expect(hasTerminalPaneUnsentDraft(rowA, 50)).toBe(false)
+  // Draft typed during a working turn (t=150) before turn completion (t=200) stays protected.
+  expect(
+    hasTerminalPaneUnsentDraft({ state: 'done', stateStartedAt: 200, turnStartedAt: 100 }, 150)
+  ).toBe(true)
+  expect(
+    hasTerminalPaneUnsentDraft({ state: 'done', stateStartedAt: 200, turnStartedAt: 100 }, 50)
+  ).toBe(false)
 
   const tracker = new DeferredPaneAccountMoveTracker(deps, {
     isGenerationCurrent: () => true

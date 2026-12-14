@@ -93,6 +93,7 @@ export type AutomaticSwitchTerminalAdapter = {
   ): boolean
   resumes: boolean
   resumesBlockedReason?: ManualAccountSwitchBlockedReason
+  targetBlockReason?(targetAccount: string | null): ManualAccountSwitchBlockedReason | null
   /** Panes never move: a limit on a profile the host already left still asks the switch why it stays. */
   staysOnLaunchProfile?: true
   continueBeforePaste?(
