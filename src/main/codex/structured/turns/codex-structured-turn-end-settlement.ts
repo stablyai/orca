@@ -12,6 +12,7 @@ import type { CodexTurnEnd } from './codex-structured-dispatch-echo'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import { readCodexJournalRecord } from '../journal/codex-structured-journal-translation-values'
 import {
+  codexCatalogRefused,
   readCodexThreadId,
   readCodexTurnErrorMessage,
   readCodexTurnId,
@@ -128,7 +129,7 @@ export function publishCodexTurnOpened(
 }
 
 export function settleCodexSendsInEndedTurn(
-  session: Pick<CodexSession, 'threadId' | 'dispatchEchoes' | 'account'>,
+  session: Pick<CodexSession, 'threadId' | 'dispatchEchoes' | 'account' | 'catalogRefused'>,
   frame: { sessionId: string; method: string; params: unknown }
 ): void {
   const turnId = readCodexTurnId(frame.params)
@@ -143,5 +144,9 @@ export function settleCodexSendsInEndedTurn(
   ) {
     return
   }
+  session.catalogRefused =
+    end.status === 'failed' &&
+    frame.method === 'turn/completed' &&
+    codexCatalogRefused(readCodexJournalRecord(frame.params).turn)
   session.dispatchEchoes.endTurn(session.threadId, turnId, end)
 }

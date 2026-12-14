@@ -265,7 +265,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** The live agent takes another send now though earlier ones are still unread: it reads every
    *  waiting send together. Otherwise later sends wait for the earlier one's turn. */
   takesSendNow?(sessionId: string): boolean
-  /** The live child opened in another approval mode than requested and this input picks another model. */
+  /** The next model choice requires a fresh launch, for example after a stale catalog refusal. */
   requiresModelTransitionRestart?(input: {
     sessionId: string
     fence: number

@@ -70,6 +70,30 @@ export function readCodexErrorInfo(payload: unknown): { error: string; status?: 
   return variant ? { error: variant, status: record(fields)?.httpStatusCode } : null
 }
 
+/** Some Codex releases put the entire provider error in the message of an otherwise untyped failure. */
+export function codexCatalogRefused(payload: unknown): boolean {
+  const info = readCodexErrorInfo(payload)
+  if (info && info.error !== 'other') {
+    return false
+  }
+  const message = readCodexErrorMessage(payload)
+  if (!message || message.length > 16_384 || !message.startsWith('{')) {
+    return false
+  }
+  try {
+    const envelope = record(JSON.parse(message))
+    const error = record(envelope?.error)
+    return (
+      envelope?.type === 'error' &&
+      envelope.status === 400 &&
+      error?.code === 'model_not_found' &&
+      error.subreason === 'model_not_in_accessible_catalog'
+    )
+  } catch {
+    return false
+  }
+}
+
 /** notLoaded does not prove a thread stopped running. */
 export function codexThreadStoppedRunning(payload: unknown): boolean {
   const type = record(record(payload)?.status)?.type

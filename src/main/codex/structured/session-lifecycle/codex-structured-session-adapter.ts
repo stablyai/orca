@@ -193,6 +193,12 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     const s = this.sessions.get(id)
     return s && !s.ended ? s.connection.relay?.launchOutgrown?.(outdated, owes) : undefined
   }
+  // Reacquire on the next send so an idle process cannot keep using a stale model catalog.
+  requiresModelTransitionRestart(input: { sessionId: string; fence: number }): boolean {
+    const session = this.sessions.get(input.sessionId)
+    return session?.fence === input.fence && !session.ended && session.catalogRefused === true
+  }
+
   heldSends = (id: string) => this.sessions.get(id)?.dispatchEchoes.heldSends()
 
   holdsLiveProviderProcess = codexHoldsLiveProviderProcess(this.sessions, this.acquisitions)

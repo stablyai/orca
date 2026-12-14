@@ -236,3 +236,21 @@ it('journals a Codex model switch in its turn, recognizes it as a notice, and ke
   })
   expect(fold.foldedRows.has(1)).toBe(false)
 })
+
+it('recognizes a Codex catalog refusal wrapped in an untyped failed completion', () => {
+  const rows: AgentJournalStatusItem[] = []
+  const failures = new CodexTurnFailures({
+    activeTurn: () => null,
+    append: (_threadId, _payload, frame) => {
+      rows.push(frame.body)
+      return CODEX_JOURNAL_ADMITTED
+    }
+  })
+  const error = {
+    codexErrorInfo: 'other',
+    message:
+      '{"type":"error","status":400,"error":{"code":"model_not_found","subreason":"model_not_in_accessible_catalog"}}'
+  }
+  failures.appendCompletion({ turn: { id: 'a', status: 'failed', error } }, 't', () => {})
+  expect(rows[0]?.failure?.kind).toBe('modelUnavailable')
+})

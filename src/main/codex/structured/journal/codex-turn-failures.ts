@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import {
+  codexCatalogRefused,
   readCodexErrorInfo,
   readCodexTurnId,
   readCodexTurnStatus
@@ -194,6 +195,10 @@ export class CodexTurnFailures {
       return existing.kind === 'notSignedIn' ? { ...existing, detail: undefined } : existing
     }
     switch (info?.error ?? 'other') {
+      case 'other':
+        return agentSessionFailureFact(
+          codexCatalogRefused(payload) ? 'modelUnavailable' : 'providerResponseFailed'
+        )
       case 'modelNotFound':
         return agentSessionFailureFact('modelUnavailable')
       case 'serverOverloaded':
