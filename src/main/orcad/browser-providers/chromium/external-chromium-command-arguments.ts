@@ -1,4 +1,10 @@
 import { resolveCallerPassthroughPaths } from '../../../browser/agent-browser/protocol/agent-browser-passthrough-paths'
+import {
+  toBrowserConsoleResult,
+  toBrowserNetworkLogResult,
+  type AgentBrowserConsoleOutput,
+  type AgentBrowserNetworkOutput
+} from '../../../browser/agent-browser/observation/agent-browser-log-entries'
 import { agentBrowserCookieSetArguments } from '../../../browser/agent-browser/protocol/agent-browser-cookie-set-arguments'
 import { agentBrowserSetMediaArguments } from '../../../browser/agent-browser/protocol/agent-browser-set-media-arguments'
 import { agentBrowserWaitArguments } from '../../../browser/agent-browser/protocol/agent-browser-wait-arguments'
@@ -146,6 +152,7 @@ export function normalizeExternalChromiumCommandResult(
   params: Record<string, unknown>,
   result: unknown
 ): unknown {
+  const limit = typeof params.limit === 'number' ? params.limit : undefined
   switch (method) {
     case 'browserClick':
       return { clicked: String(params.element) }
@@ -170,6 +177,12 @@ export function normalizeExternalChromiumCommandResult(
         deviceScaleFactor: 1,
         mobile: false
       }
+    case 'browserConsoleLog':
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's `console --json` data has this shape.
+      return toBrowserConsoleResult(result as AgentBrowserConsoleOutput, limit)
+    case 'browserNetworkLog':
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's `network requests --json` data has this shape.
+      return toBrowserNetworkLogResult(result as AgentBrowserNetworkOutput, limit)
     default:
       return result
   }

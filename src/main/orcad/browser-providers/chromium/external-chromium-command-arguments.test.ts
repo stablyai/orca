@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { externalChromiumCommandArguments } from './external-chromium-command-arguments'
+import {
+  externalChromiumCommandArguments,
+  normalizeExternalChromiumCommandResult
+} from './external-chromium-command-arguments'
 
 describe('externalChromiumCommandArguments browserExec', () => {
   it('keeps a quoted empty argument', () => {
@@ -36,4 +39,17 @@ describe('externalChromiumCommandArguments browserExec', () => {
       )
     }
   })
+})
+
+// The raw answers are what agent-browser 0.43.0 prints.
+it('answers console and network with the newest entries the CLI prints', () => {
+  const messages = ['old', 'new'].map((text) => ({ type: 'log', text, args: [] }))
+  expect(
+    normalizeExternalChromiumCommandResult('browserConsoleLog', { limit: 1 }, { messages })
+  ).toEqual({ entries: [{ level: 'log', text: 'new' }], truncated: true })
+
+  const requests = ['/old', '/new'].map((url) => ({ url, method: 'GET', status: 200 }))
+  expect(
+    normalizeExternalChromiumCommandResult('browserNetworkLog', { limit: 1 }, { requests })
+  ).toEqual({ entries: [{ url: '/new', method: 'GET', status: 200 }], truncated: true })
 })
