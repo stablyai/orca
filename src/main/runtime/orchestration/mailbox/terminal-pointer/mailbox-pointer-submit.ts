@@ -241,6 +241,13 @@ export function submitOrchestrationMailboxPointer(
             // A surviving pending row is revalidated against live agent state after restart.
           }
         }
+        if (flight.retireTake) {
+          try {
+            deps.getDb()?.retireMailboxPointerTakesForPty(input.ptyId)
+          } catch {
+            // Runtime teardown can close the DB after the Enter settlement.
+          }
+        }
         released =
           submitted || clearAndRedrive || releaseWithoutRedrive
             ? deps.state.clearWatermark(

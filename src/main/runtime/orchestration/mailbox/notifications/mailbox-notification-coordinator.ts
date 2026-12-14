@@ -265,6 +265,7 @@ export class OrchestrationMailboxNotificationCoordinator<
 
   /** A pointer this PTY's agent took no longer covers later mail: it came to rest, or Orca pressed Stop in its turn. */
   retireTakenPointers(ptyId: string): void {
+    this.deps.pointerDelivery.retireAgentTake(ptyId)
     try {
       this.deps.getDb()?.retireMailboxPointerTakesForPty(ptyId)
     } catch {
