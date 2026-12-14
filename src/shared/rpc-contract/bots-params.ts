@@ -118,13 +118,19 @@ export const BotChatAdoptContinuedHome = lazyZodSchema(() =>
 )
 
 /** One of a bot's chats, by the id `orca bot chats` prints, given its tab in the bot's home again. */
-export const BotChatOpen = lazyZodSchema(() =>
+/** One of a bot's chats, by the id `orca bot chats` prints; the bot by id, by name, or as the caller. */
+export const BotChatTarget = lazyZodSchema(() =>
   z.object({
     botId: OptionalString,
     /** The bot by id or name, resolved by the host from its roster alone. */
     bot: OptionalString,
     callerSessionId: OptionalString,
-    chatId: requiredString('Missing chat id'),
+    chatId: requiredString('Missing chat id')
+  })
+)
+
+export const BotChatOpen = lazyZodSchema(() =>
+  BotChatTarget.extend({
     /** Make it the active tab; otherwise the tab is shown without taking focus. */
     focus: OptionalBoolean
   })
