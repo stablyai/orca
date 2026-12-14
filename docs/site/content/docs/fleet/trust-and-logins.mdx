@@ -73,7 +73,7 @@ Pool pods reach the gateway like any host; a pool with a NetworkPolicy needs a r
 
 - A Linux or Windows coordinator. On macOS the gateway does not start, because Claude keeps its login in the Keychain.
 - A private address the hosts reach (tailnet, LAN, VPN or the cluster network) and a free port, 6790 below.
-- Mutual TLS for any address other than loopback or a tailnet. Without the TLS settings the gateway starts only on loopback and tailnet addresses, where the network itself vouches for the source; elsewhere it refuses to start.
+- Mutual TLS on every address, loopback and tailnet included. Without all three `ORCA_CREDENTIAL_GATEWAY_TLS_*` settings the gateway does not start, and the coordinator's log says so.
 
 ### 1. Create a private CA
 
@@ -160,7 +160,7 @@ ORCA_CREDENTIAL_GATEWAY_CA=/etc/orca-credential-gateway/ca.crt
 | Variable                                                         | Meaning                                                                                                                                                                                                  |
 | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ORCA_CREDENTIAL_GATEWAY_LISTEN`                                 | `host:port[,host:port]`. No value, no gateway. A wildcard (`0.0.0.0`, `::`) is refused: name the private addresses. A host gets the address on its own kind of network (tailnet or not), else the first. |
-| `ORCA_CREDENTIAL_GATEWAY_TLS_CERT`, `_TLS_KEY`, `_TLS_CLIENT_CA` | All three or none. Together they turn on mutual TLS.                                                                                                                                                     |
+| `ORCA_CREDENTIAL_GATEWAY_TLS_CERT`, `_TLS_KEY`, `_TLS_CLIENT_CA` | Required, all three: the gateway serves only mutual TLS.                                                                                                                                                 |
 | `ORCA_CREDENTIAL_GATEWAY_CA`                                     | The CA hosts use to verify the gateway. Hosts get client certificates only when it is set and the gateway serves TLS.                                                                                    |
 | `ORCA_CREDENTIAL_GATEWAY_CLIENT_CERT_DAYS`                       | Host certificate lifetime, 1 to 30 days (default 1). Renewed when under a third of it is left.                                                                                                           |
 | `ORCA_CREDENTIAL_GATEWAY_OWNS_REFRESH`                           | `1` when the coordinator's own agents also go through the gateway, so it alone refreshes logins.                                                                                                         |
