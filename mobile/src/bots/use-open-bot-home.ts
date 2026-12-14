@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -51,9 +51,13 @@ export function useOpenBotHome({ standalone = false } = {}): (
 ) => void {
   const openMobileSession = useOpenMobileSession()
   const clients = useRpcClientContext()
+  // The host can answer late; a newer open from this screen drops the one still waiting.
+  const openSeq = useRef(0)
   return useCallback(
     (place: BotHomePlace, bot: HostBot, options: OpenBotHomeOptions = {}) => {
-      const { homeDraft, current, item, paneKey, hostBots = [] } = options
+      const { homeDraft, item, paneKey, hostBots = [] } = options
+      const seq = ++openSeq.current
+      const current = () => openSeq.current === seq && options.current?.() !== false
       const openHome = (targetPaneKey?: string | null, itemUid?: string, home: HostBot = bot) =>
         openMobileSession({
           hostId: place.pairedHostId,
@@ -72,7 +76,7 @@ export function useOpenBotHome({ standalone = false } = {}): (
         })
       const settings = paneKey === BOT_SETTINGS_OPEN_PANE_KEY
       if (paneKey && !settings && item === undefined && !homeDraft) {
-        if (current?.() !== false) {
+        if (current()) {
           openHome(paneKey)
         }
         return
@@ -93,7 +97,7 @@ export function useOpenBotHome({ standalone = false } = {}): (
       if (item !== undefined) {
         void readBotItemNumberTarget(scoped, item, bot, () => hostBots, translate).then(
           (target) => {
-            if (current?.() === false) {
+            if (!current()) {
               return
             }
             if (target.kind === 'failed') {
@@ -106,7 +110,7 @@ export function useOpenBotHome({ standalone = false } = {}): (
         return
       }
       void ensureBotHomeChat(scoped, bot.id).then(({ sessionId }) => {
-        if (current?.() !== false) {
+        if (current()) {
           const chatPane = sessionId ? chatPaneKey(sessionId) : null
           openHome(settings ? botSettingsPaneKey(chatPane) : chatPane)
         }
