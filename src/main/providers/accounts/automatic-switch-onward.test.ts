@@ -8,6 +8,11 @@ import { UsageLimitAccountHolds } from '../../native-chat/agent-session-wire/rec
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import type { AutomaticSwitchAdapter, AutomaticSwitchProvider } from './automatic-switch-adapter'
 import { isSignedOutContinueBlockedOnHost, onwardAdapterMethods } from './automatic-switch-onward'
+import {
+  rememberTerminalOnward,
+  takeTerminalOnward,
+  withTerminalOnwardCut
+} from '../../runtime/terminal/recovery/terminal-usage-limit-onward'
 
 const NOW = 1_800_000_000_000
 const HOUR = 60 * 60_000
@@ -190,5 +195,74 @@ describe('automatic-switch-onward invariants', () => {
     )
     expect(holdsC.verdict('chat-1', cut, NOW).resetsAt).toBe(NOW + 2 * HOUR)
     expect(holdsC.ready('chat-1', cut, NOW + 15_000)).toBe(false)
+  })
+
+  it('tracks terminal replacement sign-in refusal and builds onward cut without a chat record', () => {
+    const map = new Map()
+    const orig = { chain: 0, turnItemId: 't1', turnEndedAt: NOW - 1_000, resetsAt: NOW + HOUR }
+    const pane = {
+      agent: 'codex' as const,
+      paneKey: 'tab:leaf',
+      pty: { ptyId: 'pty-b' },
+      session: null
+    }
+    const terminal = {
+      agents: ['codex'] as const,
+      resumes: true,
+      hostAccount: () => 'b',
+      panes: async () => [],
+      paneForKey: () => pane,
+      paneAccount: () => 'b'
+    }
+    rememberTerminalOnward(map, 'tab:leaf', 'codex', terminal, 'pty-a', orig)
+    const row = {
+      paneKey: 'tab:leaf',
+      agentType: 'codex' as const,
+      state: 'done' as const,
+      stateStartedAt: NOW + 500,
+      prompt: '',
+      mainAgent: {
+        state: 'done' as const,
+        stateStartedAt: NOW + 500,
+        outcome: 'failure' as const,
+        failure: { error: 'unauthorized' }
+      }
+    }
+    const onward = takeTerminalOnward(map, 'tab:leaf', row, { ...unblockedAdapter, terminal })
+    expect(onward).toMatchObject({
+      provider: 'codex',
+      ptyId: 'pty-b',
+      accountId: 'b',
+      signedOutAt: NOW + 500
+    })
+    const cut = withTerminalOnwardCut(
+      { id: 'terminal:tab:leaf', cut: orig, home: { variable: 'CODEX_HOME', path: '/tmp/a' } },
+      orig,
+      onward!,
+      'b'
+    )
+    expect(cut.record).toBeUndefined()
+    expect(cut.onward).toEqual({ accountId: 'b', signedOutAt: NOW + 500 })
+    // Untyped exit or accepted work clears pending onward without retrying.
+    rememberTerminalOnward(map, 'tab:leaf', 'codex', terminal, 'pty-a', orig)
+    expect(
+      takeTerminalOnward(
+        map,
+        'tab:leaf',
+        { ...row, mainAgent: { ...row.mainAgent, failure: { error: 'timeout' } } },
+        { ...unblockedAdapter, terminal }
+      )
+    ).toBeNull()
+    expect(map.size).toBe(0)
+    rememberTerminalOnward(map, 'tab:leaf', 'codex', terminal, 'pty-a', orig)
+    expect(
+      takeTerminalOnward(
+        map,
+        'tab:leaf',
+        { ...row, mainAgent: { state: 'done', stateStartedAt: NOW + 600, outcome: 'success' } },
+        { ...unblockedAdapter, terminal }
+      )
+    ).toBeNull()
+    expect(map.size).toBe(0)
   })
 })
