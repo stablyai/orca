@@ -96,6 +96,8 @@ export type LeasedDispatchFacts = {
   agent: string | null
   /** The server identity it was started on; a different one answering means the server was replaced. */
   peerFingerprint: string | null
+  /** When the dispatch record was made (SQLite UTC, second precision); its lease row may come later. */
+  createdAt?: string | null
 }
 
 function parseJson<T>(value: string | null): T | null {

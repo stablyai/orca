@@ -21,8 +21,8 @@ beforeEach(() => {
   now = T0
   db.db
     .prepare(
-      `INSERT INTO remote_dispatches (dispatch_id, conversation_id, run_id, environment_id, task_id, status)
-       VALUES ('d-1', 'conv-1', 'run-1', 'env-1', 'task-1', 'dispatched')`
+      `INSERT INTO remote_dispatches (dispatch_id, conversation_id, run_id, environment_id, task_id, status, created_at)
+       VALUES ('d-1', 'conv-1', 'run-1', 'env-1', 'task-1', 'dispatched', '2026-12-01 09:59:00')`
     )
     .run()
 })

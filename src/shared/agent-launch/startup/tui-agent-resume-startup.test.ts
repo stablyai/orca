@@ -166,3 +166,19 @@ it('applies inherited Claude model and effort over a recorded command without du
     'saved-session'
   ])
 })
+
+// A moved worker's transcript names another host's folder; without --cd Codex stops at its folder picker.
+it('resumes a moved Codex worker in its folder on this host', () => {
+  const resumed = buildAgentResumeStartupPlan({
+    agent: 'codex',
+    providerSession: { key: 'session_id', id: 'thread-1', cwd: '/srv/build-box-1/resume-ctx_1' },
+    cmdOverrides: {},
+    platform: 'linux',
+    shell: 'posix',
+    launchCwd: '/srv/build-box-1/resume-ctx_1',
+    resumeInSessionCwd: true
+  })
+  expect(resumed!.launchCommand).toMatch(
+    /'?-c'? '?tui\.resume_cwd=current'? '?--cd'? '?\/srv\/build-box-1\/resume-ctx_1'? '?resume'? '?thread-1'?$/
+  )
+})

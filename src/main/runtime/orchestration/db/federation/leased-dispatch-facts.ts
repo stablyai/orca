@@ -11,19 +11,20 @@ type FactsRow = {
   worktree_id: string | null
   agent: string | null
   peer_fingerprint: string | null
+  created_at: string | null
 }
 
 const FEDERATED_SELECT = `
   SELECT fd.dispatch_id, fd.environment_id, fd.environment_name, dc.run_id, dc.task_id,
          NULL AS conversation_id, fd.remote_worktree_id AS worktree_id, NULL AS agent,
-         fd.peer_fingerprint
+         fd.peer_fingerprint, dc.created_at
     FROM federated_dispatches fd
     INNER JOIN dispatch_contexts dc ON dc.id = fd.dispatch_id
     INNER JOIN worker_dispatches wd ON wd.dispatch_id = fd.dispatch_id`
 
 const REMOTE_OWNED_SELECT = `
   SELECT rd.dispatch_id, rd.environment_id, link.server_name AS environment_name, rd.run_id, rd.task_id,
-         rd.conversation_id, rd.worktree_id, rd.agent, link.peer_fingerprint
+         rd.conversation_id, rd.worktree_id, rd.agent, link.peer_fingerprint, rd.created_at
     FROM remote_dispatches rd
     LEFT JOIN remote_run_links link ON link.conversation_id = rd.conversation_id`
 
@@ -44,7 +45,8 @@ function toFacts(kind: LeasedDispatchFacts['kind']) {
     conversationId: row.conversation_id,
     worktreeId: row.worktree_id,
     agent: row.agent,
-    peerFingerprint: row.peer_fingerprint
+    peerFingerprint: row.peer_fingerprint,
+    createdAt: row.created_at
   })
 }
 

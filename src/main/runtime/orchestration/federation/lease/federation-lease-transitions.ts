@@ -4,6 +4,7 @@ import type {
 } from '../../../../../shared/orchestration/federation/federation-lease-contract'
 import type { StoredDispatchLease } from '../../db/federation/federation-lease-store'
 import type { ServerStep } from './federation-server-lease-step'
+import { exposeUtcTimestamp } from '../../db/utc-timestamp'
 
 export {
   stepServerLease,
@@ -13,6 +14,16 @@ export {
 } from './federation-server-lease-step'
 
 const iso = (ms: number): string => new Date(ms).toISOString()
+
+/** The latest moment the dispatch may have started. SQLite's datetime('now') drops the fraction, so a
+ *  record made in the loss's own second counts as after it; without one, the lease row's first stamp. */
+function dispatchStartedAt(
+  prev: StoredDispatchLease,
+  createdAt: string | null | undefined
+): number {
+  const created = Date.parse(exposeUtcTimestamp(createdAt ?? null) ?? '')
+  return Number.isFinite(created) ? created + 999 : Date.parse(prev.changedAt) || 0
+}
 
 /** How often a replaced dispatch that still answers is reported again. */
 export const ZOMBIE_REPEAT_MS = 60_000
@@ -31,7 +42,9 @@ export function stepDispatchLease(
   server: ServerStep,
   now: number,
   /** False when the server answering is not the one the dispatch was started on: no renewal. */
-  peerMatches = true
+  peerMatches = true,
+  /** When the dispatch was made; its lease row may be written after the loss, so changedAt is not it. */
+  dispatchCreatedAt?: string | null
 ): DispatchStep {
   const resolution = prev.resolution?.kind ?? null
   const settledByConsumer = resolution !== null && resolution !== 'resumed'
@@ -52,7 +65,7 @@ export function stepDispatchLease(
   // Only work that existed when the loss was decided inherits it; work started since is merely unconfirmed.
   const startedAfterLoss =
     serverLease.state === 'lost' &&
-    (Date.parse(prev.changedAt) || 0) > (Date.parse(serverLease.lostAt ?? '') || 0)
+    dispatchStartedAt(prev, dispatchCreatedAt) > (Date.parse(serverLease.lostAt ?? '') || 0)
   if (startedAfterLoss) {
     return prev.state === 'live'
       ? move({ state: 'suspect', reason: 'server_silent' }, null)

@@ -87,6 +87,24 @@ describe('federation lease transitions', () => {
     expect(step.event).toBe('dispatch_restarted')
   })
 
+  it('judges a server loss by when the dispatch was made, not when its lease row was written', () => {
+    // A ci-pool pod deleted at 10:00:00.500; the monitor writes the lease row for its work later.
+    const lost = stepServerLease(
+      liveServer(),
+      input({ now: T0 + 500, outcome: { kind: 'lost', reason: 'evidence_gone' } })
+    )
+    const lateRow = dispatch({ changedAt: '2026-11-30T10:00:30.000Z' })
+    expect(stepDispatchLease(lateRow, lost, T0 + 30_000, true, '2026-11-30 09:59:58').event).toBe(
+      'dispatch_lost'
+    )
+    // Made after the loss (or within its second, which SQLite cannot tell apart): never lost.
+    for (const createdAt of ['2026-11-30 10:00:00', '2026-11-30 10:00:05']) {
+      const step = stepDispatchLease(lateRow, lost, T0 + 30_000, true, createdAt)
+      expect(step.lease.state).not.toBe('lost')
+      expect(step.event).toBeNull()
+    }
+  })
+
   it('raises lost once, never for a resolved lease, and a replaced one answering is a zombie', () => {
     const lost = stepServerLease(
       liveServer(),

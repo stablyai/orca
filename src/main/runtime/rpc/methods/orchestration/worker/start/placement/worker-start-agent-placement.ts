@@ -19,6 +19,7 @@ import { createWorkerWorktree, type WorkerWorktreeCreationTarget } from './worke
 import { workerSurfaceFactory, type WorkerStructuredSession } from './worker-surface-factory'
 import type { ReopenedWorker, WorkerFollowUp } from '../../follow-up/worker-follow-up-placement'
 import { archivedResumeSpec, reopenArchivedWorker } from '../worker-start-archive-resume'
+import { trustMovedWorkerFolder } from '../moved-worker-folder-trust'
 import {
   joinWorkerStartWarnings,
   structuredWorkerLaunchReceipt,
@@ -117,6 +118,14 @@ async function placeWorkerAgentInWorktree(
       structuredSession: null,
       setupReceipt: EXISTING_WORKTREE_SETUP
     }
+  }
+  if (existing && args.params.archivedResume) {
+    await trustMovedWorkerFolder({
+      agent: args.params.archivedResume.session.agent,
+      worktreeId: existing.id,
+      accountEnv: args.launch.accountEnv,
+      store: args.runtime.requireStore()
+    })
   }
   const reopened =
     existing &&

@@ -76,7 +76,13 @@ export function commitServerProbe(
     if (!stored) {
       continue
     }
-    const next = stepDispatchLease(stored, step, commit.now, peerMatches(facts.peerFingerprint))
+    const next = stepDispatchLease(
+      stored,
+      step,
+      commit.now,
+      peerMatches(facts.peerFingerprint),
+      facts.createdAt
+    )
     const renewalDue =
       commit.now - (Date.parse(stored.lastSeenAt ?? '') || 0) >= RENEWAL_WRITE_INTERVAL_MS ||
       stored.hostIncarnation !== next.lease.hostIncarnation

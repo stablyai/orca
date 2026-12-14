@@ -55,6 +55,8 @@ export abstract class OrcaRuntimeWithResumeAgentSessionInWorkspace extends OrcaR
       launchPreferences?: AgentLaunchPreferences
       /** The account login this resume runs under, as a fresh launch's; never recorded with the pane. */
       accountEnv?: Readonly<Record<string, string>>
+      /** The transcript was recorded in another folder (another host); resume it in this workspace's. */
+      resumeInWorktree?: boolean
       signal?: AbortSignal
     }
   ): Promise<AgentSessionResumeResult> {
@@ -106,6 +108,7 @@ export abstract class OrcaRuntimeWithResumeAgentSessionInWorkspace extends OrcaR
       launchConfig?: SleepingAgentLaunchConfig
       launchPreferences?: AgentLaunchPreferences
       accountEnv?: Readonly<Record<string, string>>
+      resumeInWorktree?: boolean
       signal?: AbortSignal
     },
     create: {
@@ -162,7 +165,8 @@ export abstract class OrcaRuntimeWithResumeAgentSessionInWorkspace extends OrcaR
       resume = this.resolveMobileSessionResumeCommand(workspace, {
         ...session,
         launchConfig: request.launchConfig ?? record?.launchConfig,
-        ...(request.launchPreferences ? { launchPreferences: request.launchPreferences } : {})
+        ...(request.launchPreferences ? { launchPreferences: request.launchPreferences } : {}),
+        ...(request.resumeInWorktree ? { resumeInWorktree: true } : {})
       })
     } catch (error) {
       if (error instanceof WslHostWindowsOnlyAgentError) {
