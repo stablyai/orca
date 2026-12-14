@@ -27,27 +27,23 @@ it('two stopped roots awaiting verdicts hold Idle for one window, not one each',
   expect(hold.holds(idle)).toBe(false)
 })
 
-it("a failed root's error rides the pane's Idle once when another root ends last", () => {
+it("the pane's Idle carries the newest failed root turn since the last Idle, once", () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the source declares exactly these bindings.
   const state = new Function(
     `${getStatusPluginRuntimeStateSource().join('\n')}\nreturn { turnErrorBySessionID, takeTurnError }`
   )() as {
     turnErrorBySessionID: Map<string, { sent: boolean; fields: Record<string, unknown> }>
-    takeTurnError(sessionID: string): Record<string, unknown> | undefined
+    takeTurnError(preferredSessionID?: string): Record<string, unknown> | undefined
   }
   const quota = { root_state: 'done', root_turn_error_name: 'provider.quota' }
+  const rateLimit = { ...quota, root_turn_error_name: 'provider.rate-limit' }
+  // A failed while B ran: the pane's Idle when B ends carries A's failure, and only once.
   state.turnErrorBySessionID.set('a', { sent: false, fields: quota })
-  expect(state.takeTurnError('b')).toEqual(quota)
-  expect(state.takeTurnError('b')).toBeUndefined()
-  state.turnErrorBySessionID.set('c', { sent: false, fields: quota })
-  // A root's own error stays until its next turn starts, so repeated Idles keep it.
-  expect(state.takeTurnError('c')).toEqual(quota)
-  expect(state.takeTurnError('c')).toEqual(quota)
-  // Once its own Idle carried it, a later clean root's Idle never repeats it.
-  expect(state.takeTurnError('d')).toBeUndefined()
-  // A pane Idle that carried one failure retires every other pending one too.
-  state.turnErrorBySessionID.set('e', { sent: false, fields: quota })
-  state.turnErrorBySessionID.set('f', { sent: false, fields: quota })
-  expect(state.takeTurnError('f')).toEqual(quota)
-  expect(state.takeTurnError('g')).toBeUndefined()
+  expect(state.takeTurnError()).toEqual(quota)
+  expect(state.takeTurnError()).toBeUndefined()
+  // A's sent entry lingers until A's next turn; B's newer failure still reaches the next Idle,
+  // even when that Idle publishes for A (A's child or prompt was what kept the pane busy).
+  state.turnErrorBySessionID.set('b', { sent: false, fields: rateLimit })
+  expect(state.takeTurnError('a')).toEqual(rateLimit)
+  expect(state.takeTurnError('a')).toBeUndefined()
 })

@@ -146,7 +146,7 @@ export function getStatusPluginOwnershipSource(): string[] {
     '  }',
     '  await setStatus(',
     '    "idle",',
-    '    { sessionID: preferredSessionID, ...takeTurnError(preferredSessionID) },',
+    '    { sessionID: preferredSessionID, ...takeTurnError() },',
     '    fallbackFactoryID',
     '  );',
     '}',
