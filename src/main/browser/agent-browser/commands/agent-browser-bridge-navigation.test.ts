@@ -79,37 +79,68 @@ describe('AgentBrowserBridge', () => {
     bridge.setActiveTab(100)
   })
 
-  it('lets a same-page snapshot finish before a long selector wait resumes', async () => {
+  it('gives a snapshot a turn within the CLI budget behind three long waits on one page', async () => {
+    let elapsed = 0
     using clock = vi.spyOn(performance, 'now').mockReturnValue(0)
-    const commands: string[][] = []
+    const order: string[] = []
+    let snapshotAt: number | undefined
     answerAgentBrowserCommands(execFileMock, stdinWrites, (command, reply) => {
       if (command[0] === 'close') {
         reply(null, '')
         return
       }
-      commands.push(command)
-      if (commands.length === 1) {
+      if (command[0] === 'snapshot') {
+        order.push('snapshot')
+        snapshotAt = elapsed
+        reply(null, JSON.stringify([{ success: true, result: { snapshot: 'checkbox', refs: {} } }]))
+        return
+      }
+      order.push(command[1])
+      if (snapshotAt === undefined) {
+        elapsed += Number(command.at(-1))
+        clock.mockReturnValue(elapsed)
         reply(
           new Error('exit 1'),
           JSON.stringify([{ success: false, error: `Wait timed out after ${command.at(-1)}ms` }])
         )
         return
       }
-      if (command[0] === 'snapshot') {
-        clock.mockReturnValue(598_000)
-      }
-      const result =
-        command[0] === 'snapshot' ? { snapshot: 'checkbox', refs: {} } : { waited: true }
-      reply(null, JSON.stringify([{ success: true, result }]))
+      reply(null, JSON.stringify([{ success: true, result: { waited: true } }]))
     })
-    const waiting = bridge.wait({ selector: 'input:checked', timeout: 600_000 }, undefined, 'tab-1')
-    const reading = bridge.snapshot(undefined, 'tab-1', { interactive: true })
-    const [wait, read] = await Promise.all([waiting, reading])
-    expect(read.browserPageId).toBe('tab-1')
-    expect(wait.waited).toBe(true)
-    expect(commands.map(([name]) => name)).toEqual(['wait', 'snapshot', 'wait'])
-    expect(commands[0].at(-1)).toBe('25000')
-    expect(commands[2].at(-1)).toBe('2000')
+    const waits = ['#a', '#b', '#c'].map((selector) =>
+      bridge.wait({ selector, timeout: 600_000 }, undefined, 'tab-1')
+    )
+    await Promise.all([...waits, bridge.snapshot(undefined, 'tab-1', { interactive: true })])
+    expect(order).toEqual(['#a', '#b', '#c', 'snapshot', '#a', '#b', '#c'])
+    expect(snapshotAt).toBe(30_000)
+  })
+
+  it('reports the original selector timeout after the final partial turn', async () => {
+    // One second passes before the first helper reports its timeout, in addition to the wait.
+    let elapsed = 1_000
+    using clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const turns: number[] = []
+    answerAgentBrowserCommands(execFileMock, stdinWrites, (command, reply) => {
+      if (command[0] === 'close') {
+        reply(null, '')
+        return
+      }
+      const timeout = Number(command.at(-1))
+      turns.push(timeout)
+      elapsed += timeout
+      clock.mockReturnValue(elapsed)
+      reply(
+        new Error('exit 1'),
+        JSON.stringify([{ success: false, error: `Wait timed out after ${timeout}ms` }])
+      )
+    })
+    await expect(
+      bridge.wait({ selector: '#a', timeout: 27_000 }, undefined, 'tab-1')
+    ).rejects.toMatchObject({
+      code: 'browser_timeout',
+      message: 'Timed out waiting for browser condition after 27000ms.'
+    })
+    expect(turns).toEqual([10_000, 10_000, 6_000])
   })
 
   it('redacts discovery and navigation replies while delivering the raw private target to its guest', async () => {
