@@ -66,12 +66,16 @@ export function harnessSwitcherValue(
   activeAgent: string,
   live: readonly SessionOptionDescriptor[]
 ): AgentPickerDraft | undefined {
+  const modelPending = live.some((row) => row.id === 'model' && row.valueSource === 'dispatched')
   const { model, ...options } = picked
     ? (picked.options ?? {})
     : Object.fromEntries(
         live.flatMap((row) => {
           const value = descriptorValue(row)
-          return value && PICKED_IDS.has(row.id) && row.valueSource !== 'unknown'
+          return value &&
+            PICKED_IDS.has(row.id) &&
+            row.valueSource !== 'unknown' &&
+            (!modelPending || row.id === 'model')
             ? [[row.id, value]]
             : []
         })
