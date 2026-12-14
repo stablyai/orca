@@ -40,9 +40,11 @@ import { spacing } from '../../theme/mobile-theme'
 import type { MobileFilePreviewRouteParams } from '../preview/mobile-file-preview-route'
 import { AttachmentTextScrollView } from './AttachmentTextScrollView'
 import { formatAttachmentPreviewError } from './MobileChatAttachmentPreview'
+import { useRetryOnReadyResource } from '../preview/use-mobile-file-preview-load'
 import {
   TEXT_ATTACHMENT_HOST_UPDATE_ERROR,
-  useMobileChatAttachmentReader
+  useMobileChatAttachmentReader,
+  useStableMobileChatAttachmentReader
 } from './mobile-chat-attachment-read'
 import {
   readMobileChatAttachmentDocument,
@@ -64,14 +66,18 @@ type State =
 function ChatAttachmentPagedSource({
   path,
   read,
+  ready,
   hostId
 }: {
   path: string
   read: AttachmentTextRead
+  ready: boolean
   hostId: string
 }) {
   const t = useMobileTranslation()
-  const { source, revision, error, demand, retry } = useAttachmentTextPreview(path, read)
+  const stableRead = useStableMobileChatAttachmentReader(read)
+  const { source, revision, error, demand, retry } = useAttachmentTextPreview(path, stableRead)
+  useRetryOnReadyResource(ready ? read : null, revision > 0 && error === '', retry)
   if (error === TEXT_ATTACHMENT_HOST_UPDATE_ERROR) {
     return (
       <HostUpdateNotice
@@ -230,7 +236,14 @@ export function MobileChatAttachmentDocumentPreview({
       <MobileStateView icon={FileText} title={t('files.filePreviewBody.emptyFile', 'Empty file')} />
     )
   } else if (state.truncated && (kind === 'html' || mode === 'source')) {
-    body = <ChatAttachmentPagedSource path={path} read={read} hostId={params.hostId} />
+    body = (
+      <ChatAttachmentPagedSource
+        path={path}
+        read={read}
+        ready={client !== null && clientState === 'connected'}
+        hostId={params.hostId}
+      />
+    )
   } else if (kind === 'html' || mode === 'source') {
     const renderSource = () => (
       <MobileFilePreviewSourceText

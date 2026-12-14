@@ -355,6 +355,7 @@ export function MobileChatAttachmentFilePreview({
           mimeType={mimeType}
           title={name}
           onStreamFallback={() => setFullDownloadPath(path)}
+          onStreamError={(message) => setState({ status: 'error', error: new Error(message) })}
           onRetry={() => setAttempt((n) => n + 1)}
         />
       )

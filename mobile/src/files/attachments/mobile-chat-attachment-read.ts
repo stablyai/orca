@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { sharedPromiseSettlementWaiters } from '../../../../src/shared/concurrency/promise-settlement-waiters'
 import { recomputeOn } from '../../hooks/recompute-on'
 import type { ConnectionState } from '../../transport/connection/connection-state'
@@ -65,6 +65,23 @@ export function useMobileChatAttachmentReader(
   return useMemo(
     () => recomputeOn([epoch, clientState], () => createMobileChatAttachmentReader(client)),
     [client, clientState, epoch]
+  )
+}
+
+/** Keeps one reader identity for paged text sources while routing each read through the latest epoch. */
+export function useStableMobileChatAttachmentReader(read: AttachmentTextRead): AttachmentTextRead {
+  const readRef = useRef(read)
+  useLayoutEffect(() => {
+    readRef.current = read
+  })
+  return useMemo(
+    () =>
+      Object.assign(
+        (request: Parameters<AttachmentTextRead>[0], signal?: AbortSignal) =>
+          readRef.current(request, signal),
+        { assertCurrent: () => readRef.current.assertCurrent?.() }
+      ),
+    []
   )
 }
 

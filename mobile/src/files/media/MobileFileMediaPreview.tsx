@@ -308,6 +308,7 @@ function MediaDownload({
         mimeType={mimeType}
         title={title}
         onStreamFallback={() => setFullDownloadKey(mediaKey)}
+        onStreamError={(error) => setState({ error })}
         onRetry={() => setAttempt((n) => n + 1)}
       />
     )
