@@ -20,6 +20,7 @@ import { setWorkerRole } from './worker-role'
 import { startOnDemandPools, stopOnDemandPools } from './pool-manager/on-demand-pool-controller'
 import { stopFederationLiveness } from '../federation/lease/runtime-federation-leases'
 import { podJoinToken } from './pool-manager/pool-manager-role'
+import { announceCoordinatorTerm } from './coordinator-term'
 
 let client: WorkerTunnelClient | null = null
 
@@ -39,6 +40,15 @@ export function wireWorkerJoin(runtime: OrcaRuntimeService): void {
   setCoordinatorWorkerTunnels(tunnels)
   tunnels.install()
   startOnDemandPools(runtime)
+  // HA: listening, and every tunnel handshake now carries this term.
+  whenWorkerJoinHost(() => {
+    void announceCoordinatorTerm().catch((error: unknown) =>
+      console.warn(
+        '[worker-join] could not announce the coordinator term:',
+        error instanceof Error ? error.message : error
+      )
+    )
+  })
   whenWorkerJoinHost((host) => {
     if (isWorkerFleetOn(runtime)) {
       startWorkerSideLogged(host)
