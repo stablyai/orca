@@ -26,6 +26,14 @@ function profileInitial(name: string): string {
   return (name.match(/[A-Za-z0-9]/)?.[0] ?? 'C').toUpperCase()
 }
 
+function omitUnexpectedSignoutEventId(cloud: OrcaProfileCloudSummary): OrcaProfileCloudSummary {
+  if (cloud.unexpectedSignoutEventId === undefined) {
+    return cloud
+  }
+  const { unexpectedSignoutEventId: _ignored, ...rest } = cloud
+  return rest
+}
+
 function withAgentCliLock(
   profileId: string,
   cloud: OrcaProfileCloudSummary,
@@ -105,7 +113,7 @@ export function createCloudLinkedOrcaProfileRecord(
     createdAt: now,
     updatedAt: now,
     lastOpenedAt: now,
-    cloud: withAgentCliLock(id, cloud, args.capabilities)
+    cloud: withAgentCliLock(id, omitUnexpectedSignoutEventId(cloud), args.capabilities)
   }
   const nextIndex = {
     ...index,
@@ -124,7 +132,8 @@ export function linkOrcaProfileToCloud(
   profileId: string,
   cloud: OrcaProfileCloudSummary | undefined,
   userDataPath: string,
-  caps?: OrcaCloudCapabilities
+  caps?: OrcaCloudCapabilities,
+  options?: { recordUnexpectedSignout?: boolean }
 ): OrcaProfileListState {
   const index = loadOrCreateProfileIndex(userDataPath)
   const current = index.profiles.find((profile) => profile.id === profileId)
@@ -132,14 +141,19 @@ export function linkOrcaProfileToCloud(
     throw new Error('unknown_orca_profile')
   }
   const existing = current.cloud
-  const target = cloud ?? existing
+  const target = cloud ? omitUnexpectedSignoutEventId(cloud) : existing
   if (!target) {
     return index
   }
-  const linked = withAgentCliLock(profileId, target, caps, existing)
+  const withLock = withAgentCliLock(profileId, target, caps, existing)
+  const recordUnexpectedSignout = !cloud && options?.recordUnexpectedSignout === true
+  const linked = recordUnexpectedSignout
+    ? { ...withLock, unexpectedSignoutEventId: randomUUID() }
+    : withLock
   const indexPath = getOrcaProfileIndexPath(userDataPath)
   if (
     !cloud &&
+    !recordUnexpectedSignout &&
     linked.lastAgentCliLock?.mode === existing?.lastAgentCliLock?.mode &&
     !hasPendingAgentCliLock(indexPath, profileId)
   ) {
