@@ -1,4 +1,4 @@
-import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { IncomingMessage } from 'node:http'
 import { TLSSocket } from 'node:tls'
 import { parseGitCall } from './credential-gateway-git'
 import {
@@ -51,15 +51,6 @@ export async function authorizedLaunch(
     return null
   }
   return { token, launch }
-}
-
-export function refuse(res: ServerResponse, status: number, message: string): void {
-  if (res.headersSent) {
-    res.destroy()
-    return
-  }
-  res.writeHead(status, { 'content-type': 'application/json' })
-  res.end(JSON.stringify({ type: 'error', error: { type: 'gateway_error', message } }))
 }
 
 /**

@@ -18,9 +18,9 @@ import type { CredentialGatewayLaunch } from './credential-gateway-launch-tokens
 import {
   authorizedLaunch,
   hostRuntimeRead,
-  refuse,
   type GatewayAccessDeps
 } from './credential-gateway-access'
+import { refuse } from './credential-gateway-refusal'
 import { gatewayGit } from './credential-gateway-git'
 import { gatewayNpm } from './credential-gateway-npm'
 import { readBody } from './credential-gateway-request-body'
