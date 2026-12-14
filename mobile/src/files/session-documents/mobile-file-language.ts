@@ -1,11 +1,29 @@
 import { detectLanguage } from '../../../../src/shared/editor-language/editor-language-detect'
 
+// Desktop leaves these as plaintext so plugin suggestions apply; mobile has no plugins.
+const MOBILE_ONLY_EXT_TO_LANGUAGE = new Map([
+  ['.ets', 'ets'],
+  ['.j2', 'jinja'],
+  ['.jinja', 'jinja'],
+  ['.jinja2', 'jinja']
+])
+
+function fileExtension(filePath: string): string {
+  const lastDot = filePath.lastIndexOf('.')
+  const lastSep = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'))
+  return lastDot > lastSep + 1 ? filePath.slice(lastDot).toLowerCase() : ''
+}
+
 export function detectMobileFileLanguage(filePath: string, preferredLanguage?: string): string {
   const normalizedPreferred = preferredLanguage?.trim().toLowerCase()
   if (normalizedPreferred && normalizedPreferred !== 'plaintext') {
     return normalizedPreferred
   }
-  return detectLanguage(filePath)
+  const detected = detectLanguage(filePath)
+  if (detected !== 'plaintext') {
+    return detected
+  }
+  return MOBILE_ONLY_EXT_TO_LANGUAGE.get(fileExtension(filePath)) ?? 'plaintext'
 }
 
 // A Map, not an object: fence tags are agent text, and `constructor` must not resolve.

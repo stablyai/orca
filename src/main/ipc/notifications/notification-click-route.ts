@@ -1,10 +1,9 @@
-import { app } from 'electron'
-import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
-import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
+import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { chatPaneKeySessionId } from '../../../shared/agent-session/view/chat-pane-address'
-import { getTrustedUIRendererWindow } from '../ui'
+import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
+import { selectWorkspace } from '../../window/ownership/workspace-selection'
 
 export type NotificationClickRoute = {
   worktreeId: string
@@ -43,55 +42,36 @@ export function resolveChatNoticeClickRoute(
     : null
 }
 
-export function openNotificationClickRoute(route: NotificationClickRoute): void {
+export function openNotificationClickRoute(
+  route: NotificationClickRoute,
+  workspaceIdentity?: WorkspaceIdentity | null
+): void {
   const { worktreeId, repoId, paneKey, paneTarget, isChat } = route
-  const win = getTrustedUIRendererWindow()
-  if (!win || win.isDestroyed()) {
-    return
-  }
-  const background = isBackgroundLaunch()
-  if (process.platform === 'darwin' && !background) {
-    app.focus({ steal: true })
-  }
-  safelyRevealWindow(win)
-  // On Linux (Wayland/X11) and Windows, request app activation after the window is visible, then refocus and raise it.
-  if (process.platform !== 'darwin' && !background) {
-    try {
-      app.focus()
-    } catch {
-      // Best-effort; BrowserWindow focus below may still work.
-    }
-    if (!win.isDestroyed()) {
-      win.focus()
-      try {
-        win.moveTop?.()
-      } catch {
-        // Best-effort z-order raise on X11/Windows.
+  void selectWorkspace(workspaceIdentity ?? workspaceIdentityFor(worktreeId), {
+    focus: true,
+    ...(repoId !== null ? { repoId } : {}),
+    afterSelect: (win) => {
+      if (!paneTarget) {
+        return
       }
+      if (isChat) {
+        win.webContents.send('ui:focusEditorTab', {
+          tabId: paneTarget.tabId,
+          worktreeId,
+          paneKey,
+          userInitiated: true
+        })
+        return
+      }
+      // Stable leaf IDs select the exact split pane.
+      win.webContents.send('ui:focusTerminal', {
+        tabId: paneTarget.tabId,
+        worktreeId,
+        leafId: paneTarget.leafId,
+        ackPaneKeyOnSuccess: paneKey,
+        flashFocusedPane: true,
+        scrollToBottomIfOutputSinceLastView: true
+      })
     }
-  }
-  if (repoId !== null) {
-    win.webContents.send('ui:activateWorktree', { repoId, worktreeId })
-  }
-  if (!paneTarget) {
-    return
-  }
-  if (isChat) {
-    win.webContents.send('ui:focusEditorTab', {
-      tabId: paneTarget.tabId,
-      worktreeId,
-      paneKey,
-      userInitiated: true
-    })
-    return
-  }
-  // Stable leaf IDs select the exact split pane.
-  win.webContents.send('ui:focusTerminal', {
-    tabId: paneTarget.tabId,
-    worktreeId,
-    leafId: paneTarget.leafId,
-    ackPaneKeyOnSuccess: paneKey,
-    flashFocusedPane: true,
-    scrollToBottomIfOutputSinceLastView: true
   })
 }

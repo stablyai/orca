@@ -10,6 +10,7 @@ import type { RemoveManagedWorktreeOptions } from '../../runtime/workspaces/cata
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
+import { composeWorktreeId } from '../../../shared/worktree/id'
 import type { RuntimeTerminalSummary } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { TerminalProcessInspection } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
@@ -53,7 +54,7 @@ function createRepoWithSquashedFeature(branch: string): {
   git(repoPath, ['add', 'file.txt'])
   git(repoPath, ['commit', '-m', 'init'])
   git(repoPath, ['worktree', 'add', '-b', branch, checkout, 'main'])
-  // Git owns the spelling of checkout IDs, including drive separators on Windows.
+  // Use Git's checkout spelling for both its identity and the path passed to removal.
   const worktreePath = git(checkout, ['rev-parse', '--show-toplevel'])
   writeFileSync(join(worktreePath, 'file.txt'), 'branch change\n')
   git(worktreePath, ['add', 'file.txt'])
@@ -71,7 +72,7 @@ function createRepoWithSquashedFeature(branch: string): {
     addedAt: 1,
     kind: 'git'
   }
-  return { repo, worktreeId: `${repo.id}::${worktreePath}`, worktreePath, prHead }
+  return { repo, worktreeId: composeWorktreeId(repo.id, worktreePath), worktreePath, prHead }
 }
 
 const NOW = 2_000_000_000_000
