@@ -323,28 +323,59 @@ Panels hear workspace and agent events the same way workers do, with the same ca
 `on('agent.status.changed', handler)` needs `agent:read`, the workspace events `workspace:read`.
 A panel needs no `contributes.events` entry for that; it subscribes while it is open.
 
-To show the workspace's agents, list them once with `agents.list` (`agent:read`), then follow
-`agent.status.changed`. Both name each agent's terminal with `terminalId`, the id
-`workspace.readContext` lists (with each terminal's `title`) and `terminal.sendText` takes; an
-event's `paneKey` is Orca's own pane id. `workspace.changed` (`workspace:read`) carries the new
-`workspace.readContext` answer whenever focus moves to another workspace or its terminals open,
-close or are renamed, and once right when a panel or worker subscribes, so a panel never polls
-and never starts out stale.
+Use `agents.list` for the focused workspace's agents. A native chat can have
+`terminalId: null` in the list and no `terminalId` in an event. Refresh the list on
+a status change so that two chats without terminals stay separate. For terminals,
+`terminal.sendText` takes the terminal's `id` from `workspace.readContext`. The
+event's `paneKey` identifies a pane.
+
+`workspace.changed` delivers the current context when you subscribe and again when
+focus changes or terminals open, close or change names. Use the first event to load
+the list. To skip events from other workspaces, compare `workspaceListId` on
+`agent.status.changed` with `context.workspaceId` on `workspace.changed`. If either
+ID is missing, refresh the focused list.
 
 ```ts
-import { atom, host, on, read, set, update } from 'orca'
+import { atom, host, on, set } from 'orca'
+
 const agents = atom<{ terminalId: string | null; title: string | null; state: string }[]>([])
-export async function setup() {
-  set(agents, (await host.call('agents.list')).agents)
-  on('agent.status.changed', ({ terminalId, title, state }) =>
-    update(agents, (list) => [
-      { terminalId: terminalId ?? null, title: title ?? null, state },
-      ...list.filter((agent) => agent.terminalId !== terminalId)
-    ])
-  )
-  on('workspace.changed', async () => set(agents, (await host.call('agents.list')).agents))
+
+export function setup() {
+  let workspaceId: string | undefined
+  let reading = false
+  let stale = false
+
+  async function refresh() {
+    if (reading) {
+      stale = true
+      return
+    }
+    reading = true
+    try {
+      do {
+        stale = false
+        const result = await host.call('agents.list').catch(() => null)
+        if (result && !stale) set(agents, result.agents)
+      } while (stale)
+    } finally {
+      reading = false
+    }
+  }
+
+  on('agent.status.changed', ({ workspaceListId }) => {
+    if (workspaceId && workspaceListId && workspaceListId !== workspaceId) return
+    void refresh()
+  })
+  on('workspace.changed', ({ context }) => {
+    if (!workspaceId || workspaceId !== context?.workspaceId) set(agents, [])
+    workspaceId = context?.workspaceId
+    void refresh()
+  })
 }
 ```
+
+Events that arrive during a read trigger one more read. The example skips stale
+or failed results. In a panel, report failures and offer a retry.
 
 ### Custom editors
 
