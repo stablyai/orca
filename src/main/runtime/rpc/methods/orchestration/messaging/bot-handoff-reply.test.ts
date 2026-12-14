@@ -175,7 +175,9 @@ it.each(['answered', 'unanswered'])(
     settle()
     expect(mail.db.getBotRequestOutcome(questionId)).toBe(outcome)
     expect(inbox()).toHaveLength(1)
-    expect(inbox()[0]?.body).toContain(outcome === 'answered' ? 'Approved' : "couldn't take it")
+    expect(inbox()[0]?.body).toContain(
+      outcome === 'answered' ? 'Approved' : 'It may have had nothing to report'
+    )
   }
 )
 

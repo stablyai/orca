@@ -184,7 +184,7 @@ describe('bot question notice wording', () => {
     await harness.observe(ENDED)
     expect(harness.askerBodies()).toHaveLength(2)
     expect(harness.askerBodies()).toContain(
-      "Bravo ended its turn without answering your question, so do it yourself or tell your owner that Bravo couldn't take it."
+      "Bravo ended its turn without answering your question. It may have had nothing to report; if your question needed an answer in every case, ask Bravo again or tell your owner that Bravo didn't answer."
     )
     expect(harness.db.getBotRequestOutcome(questionId)).toBe('unanswered')
   })
@@ -198,7 +198,7 @@ describe('bot question notice wording', () => {
     }
     await harness.observe(running(['approval-1']))
     expect(harness.askerBodies()).toEqual([
-      "Bravo ended its turn without answering your question, so do it yourself or tell your owner that Bravo couldn't take it."
+      "Bravo ended its turn without answering your question. It may have had nothing to report; if your question needed an answer in every case, ask Bravo again or tell your owner that Bravo didn't answer."
     ])
   })
 
@@ -212,7 +212,7 @@ describe('bot question notice wording', () => {
     })
     await harness.observe(running(['approval-1']))
     expect(harness.askerBodies()).toEqual([
-      "Bravo ended its turn without answering your question, so do it yourself or tell your owner that Bravo couldn't take it."
+      "Bravo ended its turn without answering your question. It may have had nothing to report; if your question needed an answer in every case, ask Bravo again or tell your owner that Bravo didn't answer."
     ])
     expect(harness.db.getBotRequestOutcome(questionId)).toBe('unanswered')
 

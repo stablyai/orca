@@ -344,7 +344,7 @@ describe('question passed to another chat of the same agent', () => {
     expect(harness.db.getBotRequestOutcome(questionId)).toBe('unanswered')
     const inbox = harness.askerMessages()
     expect(inbox).toHaveLength(1)
-    expect(inbox[0]?.body).toContain("couldn't take it")
+    expect(inbox[0]?.body).toContain('It may have had nothing to report')
   })
 
   it('tells the asker when the passed-on mail is dropped unread', async () => {
@@ -362,7 +362,7 @@ describe('question passed to another chat of the same agent', () => {
     expect(harness.db.getBotRequestOutcome(questionId)).toBe('unanswered')
     const inbox = harness.askerMessages()
     expect(inbox).toHaveLength(1)
-    expect(inbox[0]?.body).toContain("couldn't take it")
+    expect(inbox[0]?.body).toContain('It may have had nothing to report')
   })
 
   it('survives a restart while the other chat holds the pass-on unread, then decides once it runs', async () => {
@@ -387,6 +387,6 @@ describe('question passed to another chat of the same agent', () => {
     expect(harness.db.getBotRequestOutcome(questionId)).toBe('unanswered')
     const inbox = harness.askerMessages()
     expect(inbox).toHaveLength(1)
-    expect(inbox[0]?.body).toContain("couldn't take it")
+    expect(inbox[0]?.body).toContain('It may have had nothing to report')
   })
 })

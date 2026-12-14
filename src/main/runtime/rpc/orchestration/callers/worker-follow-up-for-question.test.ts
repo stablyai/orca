@@ -494,6 +494,9 @@ describe('orchestration send --for <question>', () => {
     const notices = askerMail(questionId)
     expect(notices).toHaveLength(1)
     expect(notices[0]?.body).toContain('ended its turn without answering your question')
+    expect(notices[0]?.body).toContain('It may have had nothing to report')
+    expect(notices[0]?.body).toContain("ask Docs again or tell your owner that Docs didn't answer.")
+    expect(notices[0]?.body).not.toContain('do it yourself')
   })
 
   it('links a running worker on steer with --for, holds while busy, and tells once after it stops', async () => {

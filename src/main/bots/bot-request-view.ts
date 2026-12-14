@@ -352,9 +352,10 @@ export function botRequestUnansweredText(
               : why === 'unpaired'
                 ? `${bot}'s owner unpaired its computer from this one before ${bot} answered your ${record.purpose}`
                 : `${bot} was ${why} before it ${verb} your ${record.purpose}`
-  return record.fromWorker
-    ? `${what}, so do it yourself or tell ${record.fromBotName} that ${bot} couldn't take it.`
-    : `${what}, so do it yourself or tell ${askersOf(record)} that ${bot} couldn't take it.`
+  const tell = record.fromWorker ? record.fromBotName : askersOf(record)
+  return why === 'ended' && record.purpose === 'question'
+    ? `${what}. It may have had nothing to report; if your question needed an answer in every case, ask ${bot} again or tell ${tell} that ${bot} didn't answer.`
+    : `${what}, so do it yourself or tell ${tell} that ${bot} couldn't take it.`
 }
 
 /** A bot request's mail payload: its view, and any store images claimed for the receiving chat
