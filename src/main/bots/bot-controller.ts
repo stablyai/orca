@@ -1,8 +1,10 @@
+import { notifyLocalBotOwnershipGone } from '../persistence/window-ownership-item-gone'
 import { BotShareNameChanges } from './bot-share-name-changes'
 import {
   type BotAllocationCheckpoint,
   type BotEdit,
   type BotStore,
+  findBotDeleteWorkspace,
   persistBotStore,
   requireBotStore,
   type BotHomeFollowChanges,
@@ -302,9 +304,9 @@ export class BotController {
     })
   }
 
-  /** Not a user edit: the mode each of a Default bot's Home chats now follows. */
-  setHomePermissionFollowed(botId: string, changes: BotHomeFollowChanges): Promise<void> {
-    return this.serialize(async () => saveHomePermissionFollowed(this.deps, botId, changes))
+  /** Not a user edit: the mode each of Default bots' Home chats now follows, by bot. */
+  setHomePermissionFollowed(changes: ReadonlyMap<string, BotHomeFollowChanges>): Promise<void> {
+    return this.serialize(async () => saveHomePermissionFollowed(this.deps, changes))
   }
 
   /** Its owner's first turn in its Chat is handled, so first-run rules end; a no-op for a bot not in them. */
@@ -334,12 +336,7 @@ export class BotController {
       // Before its workspace goes, so its group turns freeze and a room it anchored moves.
       await this.deps.leaveBotGroups?.(botId)
       // Missing after a by-hand removal or an earlier failed delete; either way, go on.
-      const workspaces = store.getFolderWorkspaces()
-      const workspace =
-        workspaces.find((entry) => entry.id === bot.folderWorkspaceId) ??
-        (includePending && bot.folderWorkspaceId === bot.id
-          ? workspaces.find((entry) => !entry.connectionId && entry.folderPath === folderPath)
-          : undefined)
+      const workspace = findBotDeleteWorkspace(store, bot, folderPath, includePending)
       if (workspace) {
         // Stops the workspace's processes, which could otherwise hold the folder open.
         await this.deps.deleteFolderWorkspace(workspace.id)
@@ -350,6 +347,7 @@ export class BotController {
       }
       store.removeBot(bot)
       await persistBotStore(store)
+      notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
       await this.deps.forgetBot?.(bot.id)
       this.deps.notifyBotsWritten(true)
       return { deleted: true }

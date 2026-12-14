@@ -50,7 +50,7 @@ function cachedDefinitionPreview(
     return []
   }
   return symbols
-    .filter((symbol) => symbol.name === word.word)
+    .filter((symbol) => !symbol.outlineOnly && symbol.name === word.word)
     .map((symbol) => ({ uri: model.uri, range: symbol.selectionRange }))
 }
 
@@ -203,6 +203,7 @@ export function installMonacoCodeNavigation(monaco: typeof Monaco): () => void {
                 : buildNavigationTargetUri(
                     monaco,
                     target.filePath,
+                    ctx.worktreePath,
                     ctx.worktreeId,
                     ctx.runtimeEnvironmentId
                   )

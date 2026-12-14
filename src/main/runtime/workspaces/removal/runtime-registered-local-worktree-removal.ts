@@ -82,6 +82,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   allowFailedArchiveHook: boolean
   allowUnverifiedPtyStop: boolean
   deleteBranch: boolean
+  backgroundBranchProof?: boolean
   verifiedMergedBranch?: VerifiedMergedBranchHead
   /** This removal archives the workspace rather than deleting it. */
   isArchive: boolean
@@ -274,6 +275,7 @@ export type RuntimeLocalWorktreeRemovalFinishArgs = Pick<
   | 'localOptions'
   | 'force'
   | 'deleteBranch'
+  | 'backgroundBranchProof'
   | 'verifiedMergedBranch'
   | 'closeWatchers'
   | 'preserveBranchHead'
