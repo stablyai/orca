@@ -7,6 +7,7 @@ import type {
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
+import { hasLarkMessageAttachments, prepareLarkInboundMessage } from './lark-attachments'
 import {
   buildConnectorAsker,
   notifyLarkDispatchFailed,
@@ -128,6 +129,21 @@ export class LarkBridge {
     if (!seam || !client) {
       return
     }
+    let text = routed.text
+    let images: string[] = []
+    if (hasLarkMessageAttachments(routed.event.msgType, routed.event.content)) {
+      const prepared = await prepareLarkInboundMessage({
+        client,
+        event: routed.event,
+        text,
+        agent: routed.bot.agent,
+        ensureChat: () => this.deps.host().chat?.ensure()
+      })
+      if (!prepared.text) {
+        return
+      }
+      ;({ text, images } = prepared)
+    }
     this.startWatching()
     void client.addReaction(routed.event.messageId, ACK_REACTION_EMOJI).catch(() => undefined)
 
@@ -181,9 +197,10 @@ export class LarkBridge {
       {
         agent: routed.bot.agent,
         target: { kind: 'bot', botId: routed.bot.id },
-        prompt: routed.text,
-        asker: buildConnectorAsker(routed),
-        reply: { account: larkReplyAccount(routed.app.appId) }
+        prompt: text,
+        asker: buildConnectorAsker({ ...routed, text }),
+        reply: { account: larkReplyAccount(routed.app.appId) },
+        ...(images.length > 0 ? { images } : {})
       }
     )
     let delivery
