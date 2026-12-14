@@ -15,6 +15,7 @@ import {
   voiceDictationPermissionToasts
 } from './voice-dictation-toggle'
 import { VoiceWordsSettings } from './VoiceWordsSettings'
+import { VoiceReadAloudSettings } from './VoiceReadAloudSettings'
 import { VoiceCleanupSettings } from './VoiceCleanupSettings'
 import { VoiceCallSettings } from './VoiceCallSettings'
 import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
@@ -364,6 +365,7 @@ export function VoicePane({
         voiceSettings={voiceSettings}
         onUpdateVoiceSettings={updateVoiceSettings}
       />
+      <VoiceReadAloudSettings />
 
       <SettingsGroup title={t('components.settings.voice.advanced.title', 'Advanced')}>
         <VoiceSpeechGpuSetting
