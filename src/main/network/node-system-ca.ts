@@ -1,109 +1,160 @@
+import { delimiter, isAbsolute } from 'node:path'
 import process from 'node:process'
 import * as tls from 'node:tls'
+import type { Agent as UndiciAgent } from 'undici'
 
-const CA_CLI_FLAGS = new Set([
-  '--use-system-ca',
-  '--no-use-system-ca',
-  '--use-openssl-ca',
-  '--use-bundled-ca'
-])
+// Matches Node/Bun CA policy and config-file flags (`_` is interchangeable with `-`); a false match only skips.
+const CA_POLICY_FLAG_RE =
+  /(?:^|[\s"'])--(?:(?:no[-_])?use[-_](?:system|bundled|openssl)[-_]ca|experimental[-_](?:default[-_])?config[-_]file)(?=$|[\s="'])/
 
-type NodeSystemCaTlsApi = {
-  getCACertificates?: (type: 'default' | 'system') => readonly string[]
-  setDefaultCACertificates?: (certs: readonly string[]) => void
+type NodeCaCertificateType = 'default' | 'system' | 'bundled' | 'extra'
+
+type NodeTlsWithCaApi = {
+  getCACertificates?: (type: NodeCaCertificateType) => readonly string[]
 }
 
-export type EnableNodeSystemCaOptions = {
-  env?: NodeJS.ProcessEnv
-  execArgv?: readonly string[]
-  tlsApi?: NodeSystemCaTlsApi
-  warn?: (message: string, error: unknown) => void
-}
+let osTrustEnabled = false
+let cachedOsTrustCa: Promise<readonly string[] | undefined> | null = null
+let nodeOsTrustDispatcherPromise: Promise<UndiciAgent> | null = null
+let nodeOsTrustDispatcherCa: readonly string[] | null = null
 
-function isCaCliFlag(token: string): boolean {
-  // Node accepts `_` interchangeably with `-` and an `=value` suffix on these flags.
-  return CA_CLI_FLAGS.has(token.split('=', 1)[0].replaceAll('_', '-'))
-}
-
-function tokenizeNodeOptions(nodeOptions: string): string[] {
-  const tokens: string[] = []
-  let current = ''
-  let inQuotes = false
-  let hasToken = false
-
-  for (let i = 0; i < nodeOptions.length; i += 1) {
-    const ch = nodeOptions[i]
-    if (inQuotes && ch === '\\' && i + 1 < nodeOptions.length) {
-      i += 1
-      current += nodeOptions[i]
-      hasToken = true
-      continue
-    }
-    if (ch === '"') {
-      inQuotes = !inQuotes
-      hasToken = true
-      continue
-    }
-    if (!inQuotes && ch === ' ') {
-      if (hasToken) {
-        tokens.push(current)
-        current = ''
-        hasToken = false
-      }
-      continue
-    }
-    current += ch
-    hasToken = true
-  }
-  if (hasToken) {
-    tokens.push(current)
-  }
-  return tokens
-}
-
-function hasExplicitCaFlag(execArgv: readonly string[], nodeOptions: string | undefined): boolean {
-  if (execArgv.some(isCaCliFlag)) {
+function hasExplicitCaPolicyFlag(
+  env: NodeJS.ProcessEnv,
+  execArgv: readonly string[],
+  argv: readonly string[]
+): boolean {
+  const envValues = [
+    env.NODE_OPTIONS,
+    env.ORCA_NODE_OPTIONS,
+    env.ORCA_NODE_CA_OPTIONS,
+    env.BUN_OPTIONS
+  ]
+  if (
+    envValues.some((value) => Boolean(value && CA_POLICY_FLAG_RE.test(value.replaceAll('"', ''))))
+  ) {
     return true
   }
-  if (!nodeOptions) {
-    return false
-  }
-  return tokenizeNodeOptions(nodeOptions).some(isCaCliFlag)
+  return (
+    execArgv.some((arg) => CA_POLICY_FLAG_RE.test(arg)) ||
+    argv.slice(2).some((arg) => CA_POLICY_FLAG_RE.test(arg))
+  )
 }
 
-/** Merge OS trust-store CAs into Node's default CA list unless opted out or already configured. */
-export function enableNodeSystemCaCertificates(options: EnableNodeSystemCaOptions = {}): boolean {
-  const env = options.env ?? process.env
-  const execArgv = options.execArgv ?? process.execArgv
-  const tlsApi: NodeSystemCaTlsApi = options.tlsApi ?? tls
-  const warn = options.warn ?? ((message, error) => console.warn(message, error))
+function hasRelativeSslCertEnv(env: NodeJS.ProcessEnv): boolean {
+  const certFile = env.SSL_CERT_FILE
+  if (certFile && !isAbsolute(certFile)) {
+    return true
+  }
+  const certDir = env.SSL_CERT_DIR
+  if (certDir && certDir.split(delimiter).some((entry) => entry.length > 0 && !isAbsolute(entry))) {
+    return true
+  }
+  return false
+}
 
-  if (env.NODE_USE_SYSTEM_CA === '0' || env.NODE_USE_SYSTEM_CA === '1') {
+function isSameCertSet(a: readonly string[], b: readonly string[]): boolean {
+  const setA = new Set(a)
+  const setB = new Set(b)
+  if (setA.size !== setB.size) {
     return false
   }
-  if (hasExplicitCaFlag(execArgv, env.NODE_OPTIONS)) {
-    return false
+  for (const cert of setA) {
+    if (!setB.has(cert)) {
+      return false
+    }
   }
-  if (
-    typeof tlsApi.getCACertificates !== 'function' ||
-    typeof tlsApi.setDefaultCACertificates !== 'function'
-  ) {
-    return false
-  }
+  return true
+}
 
+function resolveOsTrustCa(): readonly string[] | undefined {
+  const env = process.env
+  if (env.NODE_USE_SYSTEM_CA !== undefined || Boolean(env.NODE_EXTRA_CA_CERTS)) {
+    return undefined
+  }
+  if (hasExplicitCaPolicyFlag(env, process.execArgv, process.argv) || hasRelativeSslCertEnv(env)) {
+    return undefined
+  }
+  const tlsApi = tls as unknown as NodeTlsWithCaApi
+  if (typeof tlsApi.getCACertificates !== 'function') {
+    return undefined
+  }
   try {
     const defaultCerts = tlsApi.getCACertificates('default')
     if (defaultCerts.length === 0) {
-      return false
+      return undefined
+    }
+    const bundledCerts = tlsApi.getCACertificates('bundled')
+    if (!isSameCertSet(defaultCerts, bundledCerts)) {
+      return undefined
     }
     const systemCerts = tlsApi.getCACertificates('system')
     if (systemCerts.length === 0) {
-      return false
+      return undefined
     }
-    tlsApi.setDefaultCACertificates(Array.from(new Set([...defaultCerts, ...systemCerts])))
-    return true
+    return Array.from(new Set([...defaultCerts, ...systemCerts]))
   } catch (error) {
-    warn('[network] Failed to load OS CA certificates into Node TLS defaults', error)
+    console.warn('[network] Failed to load OS CA certificates for Orca HTTPS requests', error)
+    return undefined
+  }
+}
+
+/** Opt Orca's headless HTTP client into per-request OS CA trust; never mutates Node TLS defaults. */
+export function enableOsTrustForOrcaRequests(): void {
+  osTrustEnabled = true
+}
+
+/** Lazily load and memoize the deduplicated default+system CA list for Orca's own HTTPS requests. */
+export function getOsTrustCa(): Promise<readonly string[] | undefined> {
+  if (!osTrustEnabled) {
+    return Promise.resolve(undefined)
+  }
+  cachedOsTrustCa ??= Promise.resolve(resolveOsTrustCa())
+  return cachedOsTrustCa
+}
+
+function isHttpsUrl(input: string | URL): boolean {
+  if (input instanceof URL) {
+    return input.protocol === 'https:'
+  }
+  try {
+    return new URL(input).protocol === 'https:'
+  } catch {
     return false
   }
+}
+
+function getNodeOsTrustDispatcher(ca: readonly string[]): Promise<UndiciAgent> {
+  if (!nodeOsTrustDispatcherPromise || nodeOsTrustDispatcherCa !== ca) {
+    nodeOsTrustDispatcherCa = ca
+    nodeOsTrustDispatcherPromise = import('undici').then(
+      ({ Agent }) => new Agent({ connect: { ca: [...ca] } })
+    )
+  }
+  return nodeOsTrustDispatcherPromise
+}
+
+/** Direct fetch that attaches per-request OS CA trust on HTTPS calls when enabled for orcad. */
+export async function directFetchWithOsTrust(
+  input: string | URL,
+  init?: RequestInit
+): Promise<Response> {
+  if (!isHttpsUrl(input)) {
+    return globalThis.fetch(input, init)
+  }
+  if (
+    init &&
+    (('dispatcher' in init && init.dispatcher !== undefined) ||
+      ('tls' in init && init.tls !== undefined))
+  ) {
+    return globalThis.fetch(input, init)
+  }
+  const ca = await getOsTrustCa()
+  if (!ca) {
+    return globalThis.fetch(input, init)
+  }
+  if ('bun' in process.versions) {
+    return globalThis.fetch(input, { ...init, tls: { ca: [...ca] } } as RequestInit)
+  }
+  const dispatcher = await getNodeOsTrustDispatcher(ca)
+  return globalThis.fetch(input, { ...init, dispatcher } as RequestInit)
 }

@@ -40,6 +40,8 @@ Options:
 
 Environment:
   ORCA_USER_DATA           Data directory for this instance's profile and state.
+  NODE_USE_SYSTEM_CA       Set to 0 to stop orcad from trusting the host OS
+                           certificate store for its own HTTPS calls.
 `
 
 type OrcadCommandArguments = OrcadOptions & { help?: boolean; version?: boolean }

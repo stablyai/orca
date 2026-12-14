@@ -197,7 +197,8 @@ export function openProxiedRequest(
   targetUrl: URL,
   method: string,
   headers: Headers,
-  connectSignal: AbortSignal
+  connectSignal: AbortSignal,
+  ca?: readonly string[]
 ): ClientRequest {
   const outgoingHeaders: OutgoingHttpHeaders = Object.fromEntries(headers)
   outgoingHeaders['accept-encoding'] ??= 'identity'
@@ -211,7 +212,8 @@ export function openProxiedRequest(
       port,
       method,
       headers: outgoingHeaders,
-      connectSignal
+      connectSignal,
+      ...(ca ? { ca: [...ca] } : {})
     }
     return httpsRequest(targetUrl, opts)
   }
@@ -236,6 +238,10 @@ export function openProxiedRequest(
     agent: getPooledHttpProxyAgent(proxyUrl)
   }
   return proxyUrl.protocol === 'https:'
-    ? httpsRequest({ ...opts, servername: isIP(proxyHost) ? '' : proxyHost })
+    ? httpsRequest({
+        ...opts,
+        servername: isIP(proxyHost) ? '' : proxyHost,
+        ...(ca ? { ca: [...ca] } : {})
+      })
     : httpRequest(opts)
 }

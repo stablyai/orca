@@ -117,7 +117,11 @@ export function openHttpConnectTunnel(
   }
   const proxyRequest =
     proxyUrl.protocol === 'https:'
-      ? httpsRequest({ ...requestOptions, servername: isIP(proxyHost) ? '' : proxyHost })
+      ? httpsRequest({
+          ...requestOptions,
+          servername: isIP(proxyHost) ? '' : proxyHost,
+          ...(options.ca !== undefined ? { ca: options.ca } : {})
+        })
       : httpRequest(requestOptions)
 
   let settled = false
