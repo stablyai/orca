@@ -149,9 +149,33 @@ function containsImage(children: ReactNode): boolean {
   )
 }
 
+// A heading gets twice the block gap above it and sits close to what it introduces: the next
+// block drops its top margin so a wider one (tables, code) can't win the collapse. Blocks are
+// named because a `+ *` rule costs Blink style invalidation. Utilities, so item cards'
+// denser heading overrides still win.
+const HEADING_SPACING =
+  'mt-5 mb-2 font-semibold first:mt-0 [&+:is(p,ul,ol,div,pre,blockquote,hr,h1,h2,h3,h4,h5,h6)]:mt-0'
+
+function nativeChatHeading(
+  Tag: 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6',
+  className = HEADING_SPACING
+): CommentMarkdownExtension['components']['h1'] {
+  return ({ node, children }) => (
+    <Tag dir={markdownNodeDirection(node)} className={className}>
+      {children}
+    </Tag>
+  )
+}
+
 // The chat's own text blocks: list items take the paragraphs' line height (the shared comment
 // renderer gives them leading-relaxed), 10px between blocks and 3px between items at 13px.
 const NATIVE_CHAT_TEXT_BLOCK_COMPONENTS: CommentMarkdownExtension['components'] = {
+  h1: nativeChatHeading('h1', `${HEADING_SPACING} leading-tight`),
+  h2: nativeChatHeading('h2', `${HEADING_SPACING} leading-tight`),
+  h3: nativeChatHeading('h3', `${HEADING_SPACING} leading-tight`),
+  h4: nativeChatHeading('h4'),
+  h5: nativeChatHeading('h5'),
+  h6: nativeChatHeading('h6'),
   p: ({ node, children }) => (
     <p dir={markdownNodeDirection(node)} className="my-2.5 first:mt-0 last:mb-0">
       {children}

@@ -23,22 +23,6 @@
   font-size: 1.0714285714em;
 }
 
-/* Twice the block gap above a heading and a tight gap under it, so a heading reads as the start
-   of what follows. Zeroing the next block's top margin keeps tables, code and a following heading
-   from collapsing a wider margin into that gap; blocks are named because a `+ *` sibling rule
-   costs Blink style invalidation. */
-.native-chat-markdown :is(h1, h2, h3, h4, h5, h6) {
-  margin-top: calc(var(--spacing) * 5);
-  margin-bottom: calc(var(--spacing) * 2);
-}
-
-.native-chat-markdown :is(h1, h2, h3, h4, h5, h6):first-child,
-.native-chat-markdown
-  :is(h1, h2, h3, h4, h5, h6)
-  + :is(p, ul, ol, div, pre, blockquote, h1, h2, h3, h4, h5, h6) {
-  margin-top: 0;
-}
-
 /* A step under body text; em follows Text size the way headings do. */
 .native-chat-markdown table {
   font-size: 0.9285714286em;
