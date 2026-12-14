@@ -1336,7 +1336,7 @@ jobs:
             timeStamperSubject = $tsCert.Subject
           }
           $verifiedJsonPath = Join-Path $handoffDir 'verified-installer.json'
-          $record | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $verifiedJsonPath -Encoding utf8
+          $record | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $verifiedJsonPath -Encoding utf8NoBOM
           Copy-Item -LiteralPath $verifiedJsonPath -Destination (Join-Path $evidenceDir 'verified-installer.json') -Force
           $verifiedJsonSha256 = (Get-FileHash -LiteralPath $verifiedJsonPath -Algorithm SHA256).Hash.ToLowerInvariant()
           Write-Host "Pre-upload verification PASSED ($installerName, $($fileItem.Length) bytes, sha256=$sha256, thumbprint=$($signer.Thumbprint))"
