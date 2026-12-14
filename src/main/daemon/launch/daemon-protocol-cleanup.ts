@@ -4,10 +4,17 @@ import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { probeDaemonSocket as probeSocket } from './daemon-launch-paths'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
 import { killStaleDaemon } from './daemon-stale-kill'
+import {
+  endpointIsProvenDead,
+  probeSocketConnect
+} from '../endpoint/publication/daemon-endpoint-probe'
+import { DaemonProtocolError } from '../protocol/daemon-errors'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { countLiveDaemonSessions, type ListSessionsResult } from '../protocol/daemon-rpc-contract'
 
 const DAEMON_SELF_SHUTDOWN_WAIT_MS = 5_000
+const IDLE_SHUTDOWN_RETRY_DELAY_MS = 50
+const IDLE_ERROR_EXIT_WAIT_MS = 1_500
 
 export type OrphanedDaemonCleanupResult = {
   /** Reports shutdown or confirmed stale-process termination. */
@@ -25,41 +32,67 @@ export async function cleanupDaemonForProtocol(
   expectedOwnerPid?: number,
   options?: {
     /** Atomically retire via `shutdownIfIdle`; never kill live sessions or fall back to PID kill. */ idleOnly?: boolean
+    /** Reuse an already-connected adoption client so disconnecting it does not race idle self-retirement. */ existingClient?: DaemonClient
   }
 ): Promise<OrphanedDaemonCleanupResult> {
   const socketPath = getDaemonSocketPath(runtimeDir, protocolVersion)
   const tokenPath = getDaemonTokenPath(runtimeDir, protocolVersion)
   const pidPath = getDaemonPidPath(runtimeDir, protocolVersion)
   const idleOnly = options?.idleOnly === true
-
-  const alive = await probeSocket(socketPath)
-  if (!alive) {
-    if (idleOnly || protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION) {
-      // An unreachable endpoint does not identify the PID record's owner; leave cleanup to the daemon.
-      return { cleaned: false, killedCount: 0 }
-    }
-    try {
-      unlinkSync(pidPath)
-    } catch {
-      // Old-protocol PID cleanup is best-effort.
-    }
-    return { cleaned: false, killedCount: 0 }
+  const reusableClient =
+    idleOnly && options?.existingClient?.isConnected() ? options.existingClient : null
+  if (!reusableClient && options?.existingClient) {
+    options.existingClient.disconnect()
   }
 
-  const client = new DaemonClient({ socketPath, tokenPath, protocolVersion })
+  if (!reusableClient) {
+    if (idleOnly) {
+      const probe = await probeSocketConnect(socketPath)
+      if (endpointIsProvenDead(probe)) {
+        return { cleaned: true, killedCount: 0 }
+      }
+      if (probe !== 'connected') {
+        return { cleaned: false, killedCount: 0 }
+      }
+    } else {
+      const alive = await probeSocket(socketPath)
+      if (!alive) {
+        if (protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION) {
+          // An unreachable endpoint does not identify the PID record's owner; leave cleanup to the daemon.
+          return { cleaned: false, killedCount: 0 }
+        }
+        try {
+          unlinkSync(pidPath)
+        } catch {
+          // Old-protocol PID cleanup is best-effort.
+        }
+        return { cleaned: false, killedCount: 0 }
+      }
+    }
+  }
+
+  const client = reusableClient ?? new DaemonClient({ socketPath, tokenPath, protocolVersion })
   let killedCount = 0
   let killedRelayCount = 0
   let didRequestShutdown = false
   let didKillStaleDaemon = false
+  let idleTransportFailed = false
   try {
-    await client.ensureConnected()
+    if (!reusableClient) {
+      await client.ensureConnected()
+    }
     if (expectedOwnerPid !== undefined && client.getDaemonIdentity()?.pid !== expectedOwnerPid) {
       throw new DaemonEndpointOwnershipError(
         'Daemon cleanup aborted: the endpoint is owned by a different daemon than expected'
       )
     }
     if (idleOnly) {
-      const result = await client.request<{ retiring?: boolean }>('shutdownIfIdle', undefined)
+      let result = await client.request<{ retiring?: boolean }>('shutdownIfIdle', undefined)
+      if (result?.retiring !== true) {
+        // A preceding short-lived probe client's disconnect may still be draining on the daemon.
+        await new Promise((resolve) => setTimeout(resolve, IDLE_SHUTDOWN_RETRY_DELAY_MS))
+        result = await client.request<{ retiring?: boolean }>('shutdownIfIdle', undefined)
+      }
       if (result?.retiring !== true) {
         return { cleaned: false, killedCount: 0 }
       }
@@ -83,34 +116,50 @@ export async function cleanupDaemonForProtocol(
     }
   } catch (error) {
     if (idleOnly) {
-      return { cleaned: false, killedCount: 0 }
-    }
-    if (expectedOwnerPid !== undefined) {
-      // A targeted stop never kills by pid: the owner it would find may be a replacement.
-      throw error instanceof DaemonEndpointOwnershipError
-        ? error
-        : new DaemonEndpointOwnershipError(
-            'Daemon cleanup aborted: the expected daemon could not be verified'
-          )
-    }
-    // Wedged or older daemons may need PID cleanup when RPC fails; leave the endpoint to its publisher.
-    const killOutcome = await killStaleDaemon(runtimeDir, socketPath, tokenPath, protocolVersion)
-    didKillStaleDaemon = killOutcome.killed
-    if (killOutcome.liveOwnerSurvived) {
-      // A surviving owner prevents a replacement from publishing; do not report successful cleanup.
-      throw new DaemonEndpointOwnershipError(
-        'Daemon cleanup aborted: the existing daemon could not be confirmed stopped'
-      )
+      if (error instanceof DaemonProtocolError) {
+        return { cleaned: false, killedCount: 0 }
+      }
+      idleTransportFailed = true
+    } else {
+      if (expectedOwnerPid !== undefined) {
+        // A targeted stop never kills by pid: the owner it would find may be a replacement.
+        throw error instanceof DaemonEndpointOwnershipError
+          ? error
+          : new DaemonEndpointOwnershipError(
+              'Daemon cleanup aborted: the expected daemon could not be verified'
+            )
+      }
+      // Wedged or older daemons may need PID cleanup when RPC fails; leave the endpoint to its publisher.
+      const killOutcome = await killStaleDaemon(runtimeDir, socketPath, tokenPath, protocolVersion)
+      didKillStaleDaemon = killOutcome.killed
+      if (killOutcome.liveOwnerSurvived) {
+        // A surviving owner prevents a replacement from publishing; do not report successful cleanup.
+        throw new DaemonEndpointOwnershipError(
+          'Daemon cleanup aborted: the existing daemon could not be confirmed stopped'
+        )
+      }
     }
   } finally {
     client.disconnect()
   }
 
+  if (idleTransportFailed) {
+    const provenDead = await waitForDaemonEndpointProvenDead(
+      socketPath,
+      IDLE_ERROR_EXIT_WAIT_MS,
+      true
+    )
+    return { cleaned: provenDead, killedCount: 0 }
+  }
+
   if (didRequestShutdown && protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION) {
-    if (!(await waitForDaemonEndpointExit(socketPath))) {
-      if (idleOnly) {
+    if (idleOnly) {
+      if (!(await waitForDaemonEndpointProvenDead(socketPath))) {
         return { cleaned: false, killedCount: 0 }
       }
+      return { cleaned: true, killedCount, killedRelayCount }
+    }
+    if (!(await waitForDaemonEndpointExit(socketPath))) {
       // Require endpoint shutdown before replacement; the old daemon may still be disposing terminals.
       throw new Error('Timed out waiting for daemon self-shutdown')
     }
@@ -135,4 +184,29 @@ async function waitForDaemonEndpointExit(socketPath: string): Promise<boolean> {
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
   return !(await probeSocket(socketPath))
+}
+
+async function waitForDaemonEndpointProvenDead(
+  socketPath: string,
+  timeoutMs = DAEMON_SELF_SHUTDOWN_WAIT_MS,
+  stopOnConnected = false
+): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs
+  let connectedChecks = 0
+  while (Date.now() < deadline) {
+    const outcome = await probeSocketConnect(socketPath)
+    if (endpointIsProvenDead(outcome)) {
+      return true
+    }
+    if (stopOnConnected && outcome === 'connected') {
+      connectedChecks += 1
+      if (connectedChecks >= 2) {
+        return false
+      }
+    } else {
+      connectedChecks = 0
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  return endpointIsProvenDead(await probeSocketConnect(socketPath))
 }

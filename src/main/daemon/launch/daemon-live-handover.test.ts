@@ -18,6 +18,9 @@ import { createPtySubprocess } from '../pty-subprocess/pty-subprocess'
 import { DaemonServer } from '../server/daemon-server'
 import { DaemonClient } from '../transport/client/daemon-client'
 import * as rustDaemonTelemetry from '../../telemetry/rust-native-daemon-telemetry'
+import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
+import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
+import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
 import {
   checkCanImportHandover,
   recoverAmbiguousSameProtocolHandover
@@ -660,3 +663,69 @@ describe.skipIf(process.platform === 'win32')(
     })
   }
 )
+
+describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () => {
+  const tempDirs: string[] = []
+
+  afterEach(async () => {
+    while (tempDirs.length > 0) {
+      const dir = tempDirs.pop()!
+      await rm(dir, { recursive: true, force: true }).catch(() => {})
+    }
+  })
+
+  it('retires an idle daemon via the connected adoption client and treats a proven-dead endpoint as cleaned', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-idle-cleanup-'))
+    tempDirs.push(dir)
+    const socketPath = getDaemonSocketPath(dir, PROTOCOL_VERSION)
+    const tokenPath = getDaemonTokenPath(dir, PROTOCOL_VERSION)
+    const pidPath = getDaemonPidPath(dir, PROTOCOL_VERSION)
+    const server = new DaemonServer({
+      socketPath,
+      tokenPath,
+      protocolVersion: PROTOCOL_VERSION,
+      spawnSubprocess: (opts) => createPtySubprocess(opts)
+    })
+    await server.start()
+    const adoptionClient = new DaemonClient({
+      socketPath,
+      tokenPath,
+      protocolVersion: PROTOCOL_VERSION
+    })
+    try {
+      await adoptionClient.ensureConnectedWithin(3_000)
+      const first = await cleanupDaemonForProtocol(dir, PROTOCOL_VERSION, undefined, {
+        idleOnly: true,
+        existingClient: adoptionClient
+      })
+      expect(first).toEqual({ cleaned: true, killedCount: 0, killedRelayCount: 0 })
+      expect(adoptionClient.isConnected()).toBe(false)
+
+      // Calling idleOnly cleanup after the daemon has already self-retired must also report cleaned.
+      const alreadyGone = await cleanupDaemonForProtocol(dir, PROTOCOL_VERSION, undefined, {
+        idleOnly: true
+      })
+      expect(alreadyGone).toEqual({ cleaned: true, killedCount: 0 })
+
+      // Same-protocol handover against an already-exited incumbent must not record handover_failed.
+      const trackSpy = vi.spyOn(rustDaemonTelemetry, 'trackRustNativeDaemonLaunch')
+      try {
+        const result = await trySameProtocolDaemonHandover({
+          runtimeDir: dir,
+          socketPath,
+          tokenPath,
+          pidPath,
+          protocolVersion: PROTOCOL_VERSION,
+          launchStaged: async () => null
+        })
+        expect(result).toBeNull()
+        expect(trackSpy).not.toHaveBeenCalled()
+      } finally {
+        trackSpy.mockRestore()
+      }
+    } finally {
+      adoptionClient.disconnect()
+      await server.shutdown().catch(() => {})
+    }
+  })
+})

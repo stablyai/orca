@@ -8,6 +8,7 @@ import {
 import {
   classifyHandoverFailureDetail,
   describeHandoverDeclineReason,
+  isHandoverEndpointDead,
   liveHandoverDeclineReason,
   logKeepingRunningDaemon
 } from './daemon-live-handover-gate'
@@ -101,10 +102,22 @@ export async function trySameProtocolDaemonHandover(params: {
   let importAmbiguous = false
   let incumbentRetired = false
   let rebound = false
+  let incumbentConnected = false
   let stage: 'connect' | 'staged_launch' | 'export' | 'import' | 'rebind' = 'connect'
+
+  const abortStaged = async (shutdownStaged = true): Promise<void> => {
+    incumbent.disconnect()
+    stagedClient?.disconnect()
+    releaseDaemonAdoptionLease(stagedHandle)
+    if (shutdownStaged) {
+      await stagedHandle?.shutdown().catch(() => {})
+      await cleanupStaging()
+    }
+  }
 
   try {
     await incumbent.ensureConnectedWithin(HANDOVER_CONNECT_TIMEOUT_MS)
+    incumbentConnected = true
     if (!canHandOverWindowsSource(incumbent)) {
       logKeepingRunningDaemon(describeHandoverDeclineReason('windows_host_job_unreleasable'))
       incumbent.disconnect()
@@ -115,8 +128,7 @@ export async function trySameProtocolDaemonHandover(params: {
     if (!stagedHandle) {
       logKeepingRunningDaemon('staged daemon failed to start')
       trackHandover('fallback_node', 'staged_launch_failed')
-      await cleanupStaging()
-      incumbent.disconnect()
+      await abortStaged()
       return null
     }
     stage = 'connect'
@@ -138,11 +150,7 @@ export async function trySameProtocolDaemonHandover(params: {
       if (exported?.reason === 'session_export_incomplete') {
         trackHandover('fallback_node', 'export_incomplete')
       }
-      stagedClient.disconnect()
-      incumbent.disconnect()
-      releaseDaemonAdoptionLease(stagedHandle)
-      await stagedHandle.shutdown().catch(() => {})
-      await cleanupStaging()
+      await abortStaged()
       return null
     }
     exportedBundlePath = exported.bundlePath
@@ -168,9 +176,9 @@ export async function trySameProtocolDaemonHandover(params: {
     await cleanupStaging()
     stagedClient.disconnect()
     trackHandover('handover_succeeded')
-    const failedNote = importOutcome.failedCount > 0 ? `, ${importOutcome.failedCount} failed` : ''
+    const { importedCount, failedCount } = importOutcome
     console.warn(
-      `[daemon] Live handover completed (${importOutcome.importedCount} session${importOutcome.importedCount === 1 ? '' : 's'} transferred cleanly to updated daemon${failedNote})`
+      `[daemon] Live handover completed (${importedCount} session${importedCount === 1 ? '' : 's'} transferred cleanly to updated daemon${failedCount > 0 ? `, ${failedCount} failed` : ''})`
     )
     return stagedHandle
   } catch (error) {
@@ -200,14 +208,10 @@ export async function trySameProtocolDaemonHandover(params: {
       }
     }
     await abortExportedHandover(incumbent, exportedBundlePath, importAmbiguous)
-    incumbent.disconnect()
-    stagedClient?.disconnect()
-    releaseDaemonAdoptionLease(stagedHandle)
-    if (stagedHandle && !rebound && !incumbentRetired && !importAmbiguous) {
-      await stagedHandle.shutdown().catch(() => {})
-    }
-    if (!incumbentRetired && !importAmbiguous) {
-      await cleanupStaging()
+    await abortStaged(!rebound && !incumbentRetired && !importAmbiguous)
+    if (!incumbentConnected && (await isHandoverEndpointDead(params.socketPath))) {
+      console.warn('[daemon] Skipping live handover: incumbent daemon already exited')
+      return null
     }
     logKeepingRunningDaemon(error instanceof Error ? error.message : String(error))
     trackHandover('fallback_node', classifyHandoverFailureDetail(error, stage))
@@ -220,17 +224,8 @@ export async function trySameProtocolDaemonHandover(params: {
  * into the already-running current-protocol daemon and retires the legacy daemon cleanly.
  */
 export async function tryCrossProtocolDaemonHandover(params: {
-  legacy: {
-    protocolVersion: number
-    socketPath: string
-    tokenPath: string
-    pidPath: string
-  }
-  current: {
-    protocolVersion: number
-    socketPath: string
-    tokenPath: string
-  }
+  legacy: { protocolVersion: number; socketPath: string; tokenPath: string; pidPath: string }
+  current: { protocolVersion: number; socketPath: string; tokenPath: string }
 }): Promise<boolean> {
   const declineReason = await liveHandoverDeclineReason('cross-protocol', {
     runtimeDir: dirname(params.legacy.tokenPath),

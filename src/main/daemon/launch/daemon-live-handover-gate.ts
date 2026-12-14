@@ -1,6 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import type { RustNativeDaemonLaunchDetail } from '../../../shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
 import { resolveDetachedRustPtyHostEndpoint } from '../../pty/rust-pty-host/rust-pty-host-endpoint'
+import {
+  endpointIsProvenDead,
+  probeSocketConnect
+} from '../endpoint/publication/daemon-endpoint-probe'
 import { DaemonConnectionLostError, DaemonRequestTimeoutError } from '../protocol/daemon-errors'
 import { cgroupPathFromProc, scopeUnitFromCgroupPath } from '../process-scopes/daemon-cgroup-scope'
 import {
@@ -147,6 +151,10 @@ export function classifyHandoverFailureDetail(
     return 'adopt_failed'
   }
   return 'other'
+}
+
+export async function isHandoverEndpointDead(socketPath: string): Promise<boolean> {
+  return endpointIsProvenDead(await probeSocketConnect(socketPath))
 }
 
 export function logKeepingRunningDaemon(reason: string): void {
