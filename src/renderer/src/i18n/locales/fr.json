@@ -15456,7 +15456,7 @@
           "notSaved": "Non enregistré",
           "keyPlaceholder": "Collez la clé API de votre plan de codage GLM",
           "replace": "Remplacer",
-          "save": "Sauvegarder",
+          "save": "Enregistrer",
           "forgetKey": "Clé oubliée",
           "keyHelp": "La même clé que vos outils de codage utilisent pour le plan (par exemple Claude Code avec ANTHROPIC_BASE_URL pointé vers le site). Le fait de changer de site ci-dessus modifie l'hôte qui le reçoit.",
           "usageTitle": "Utilisation du forfait",
@@ -20786,7 +20786,7 @@
                 "annotation": {
                   "tray": {
                     "09a7c1df70": "Modifier l'annotation {{value0}}",
-                    "c16f932cb3": "Sauvegarder",
+                    "c16f932cb3": "Enregistrer",
                     "024467ceac": "Annuler",
                     "449d2c2629": "Intention d'annotation",
                     "includePageDetails": "Inclure les détails de la page",
@@ -21541,7 +21541,7 @@
           "unreadCount_many": "{{count}} non lus"
         },
         "clearCompleted": {
-          "undo": "Défaire",
+          "undo": "Annuler",
           "cleared_one": "{{count}} agent terminé retiré de la liste",
           "cleared_other": "{{count}} agents terminés retirés de la liste",
           "cleared_many": "{{count}} agents terminés retirés de la liste"
