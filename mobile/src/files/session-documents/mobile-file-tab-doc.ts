@@ -105,8 +105,8 @@ export async function resolveMobileFileTabDoc(
         client,
         { worktreeId: request.worktreeId, relativePath },
         { isCurrent: request.isCurrent }
-      )
-      if (whole.status === 'ready') {
+      ).catch(() => null)
+      if (whole?.status === 'ready') {
         return { status: 'ready', kind: 'html', content: whole.content }
       }
       // A cut-off page renders broken; show the source with its truncation note instead.

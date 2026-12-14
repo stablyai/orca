@@ -25,6 +25,14 @@ import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
 export const MOBILE_HTML_PREVIEW_MAX_BYTES = 10 * 1024 * 1024
 const BINARY_PROBE_BYTES = 8192
 
+type FileStat = { size: number; mtime: number; ctime?: number }
+// One page: session tabs re-read on every visit, and an unchanged file need not cross the link again.
+let lastPage: { key: string; stat: FileStat; content: string } | null = null
+
+function sameStat(a: FileStat, b: FileStat): boolean {
+  return a.size === b.size && a.mtime === b.mtime && a.ctime === b.ctime
+}
+
 export type MobileHtmlChunkReadResult =
   | { status: 'ready'; content: string; byteLength: number }
   | { status: 'unavailable' }
@@ -47,9 +55,15 @@ export async function readMobileHtmlFileViaChunks(
       controller.abort()
     }
   }
+  const key =
+    'artifact' in target
+      ? `artifact:${target.artifact.worktreeId}:${target.artifact.absolutePath}`
+      : `worktree:${target.worktreeId}:${target.relativePath}`
   let parts: Uint8Array[] = []
   let total = 0
   let probed = 0
+  // Downloads verify the final stat against this one, so it describes the content returned.
+  let stat: FileStat = { size: 0, mtime: 0 }
   try {
     const content = await downloadMobileFileMedia(
       client,
@@ -81,6 +95,10 @@ export async function readMobileHtmlFileViaChunks(
       {
         maxBytes: MOBILE_HTML_PREVIEW_MAX_BYTES,
         allowEmpty: true,
+        reuseCached(current) {
+          stat = current
+          return lastPage?.key === key && sameStat(lastPage.stat, current) ? lastPage.content : null
+        },
         onChunk(bytes) {
           abortWhenStale()
           // A terminal artifact was refused before any byte was seen, so check it is text here.
@@ -93,7 +111,8 @@ export async function readMobileHtmlFileViaChunks(
         refreshTerminalArtifactSource: options.refreshTerminalArtifactSource
       }
     )
-    return { status: 'ready', content, byteLength: total }
+    lastPage = { key, stat, content }
+    return { status: 'ready', content, byteLength: stat.size }
   } catch (error) {
     if (
       error instanceof MobileMediaHostOutdatedError ||
@@ -162,7 +181,8 @@ export async function settleMobileFilePreviewRead(
       readOnly: true
     }
   } catch (error) {
-    return options.isCurrent?.() === false
+    // The single read already gave a usable cut-off page; only a refused read has nothing to show.
+    return read.accepted || options.isCurrent?.() === false
       ? result
       : previewError(error instanceof Error ? error.message : '')
   }
