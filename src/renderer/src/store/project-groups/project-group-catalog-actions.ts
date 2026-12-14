@@ -19,6 +19,7 @@ import {
   fetchProjectGroupCatalogForTarget,
   mergeFetchedProjectGroupCatalog
 } from './project-group-catalog'
+import { retainValidFilterProjectGroupIds } from '../../../../shared/workspace-view/project-group-filter'
 
 export function createProjectGroupCatalogActions(
   set: Parameters<StateCreator<AppState>>[0],
@@ -40,7 +41,16 @@ export function createProjectGroupCatalogActions(
         const host = projectGroupHookTrustHost(key)
         return host && catalogOwnsHost(catalog.hostId, host) && !validHookOwners.has(key)
       })
-      if (arrayElementsUnchanged(projectGroups, s.projectGroups) && retiredKeys.length === 0) {
+      const validGroupIds = new Set(projectGroups.map((group) => group.id))
+      const nextFilterProjectGroupIds = retainValidFilterProjectGroupIds(
+        s.filterProjectGroupIds,
+        validGroupIds
+      )
+      if (
+        arrayElementsUnchanged(projectGroups, s.projectGroups) &&
+        retiredKeys.length === 0 &&
+        nextFilterProjectGroupIds === s.filterProjectGroupIds
+      ) {
         return s
       }
       const trustedOrcaHooks = { ...s.trustedOrcaHooks }
@@ -50,7 +60,10 @@ export function createProjectGroupCatalogActions(
       return {
         projectGroups,
         trustedOrcaHooks,
-        folderWorkspacePathStatuses: {}
+        folderWorkspacePathStatuses: {},
+        ...(nextFilterProjectGroupIds === s.filterProjectGroupIds
+          ? {}
+          : { filterProjectGroupIds: nextFilterProjectGroupIds })
       }
     })
   }
