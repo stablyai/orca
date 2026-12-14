@@ -25,6 +25,7 @@ import { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-
 import { isSignedOutContinueAllowed } from '../../../providers/accounts/automatic-switch-onward'
 import type {
   UsageLimitContinueSendCut as Cut,
+  UsageLimitRestart as Restart,
   UsageLimitTrackedAttempt as Attempt
 } from './structured-agent-session-usage-limit-send'
 import {
@@ -50,6 +51,8 @@ export class StructuredAgentSessionUsageLimitContinue {
   private readonly pendingHoldIds = new Set<string>()
   private holdWakeScheduled = false
   private readonly attempts = new Map<string, Attempt>()
+  /** Chats a sweep restarted that still hold a restart slot. */
+  private readonly restarts = new Map<string, Restart>()
   private readonly cancelling = new Set<string>()
   private readonly holds: UsageLimitAccountHolds
   private readonly cold: UsageLimitColdCuts
@@ -126,6 +129,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       this.limitReached,
       this.cold,
       this.attempts,
+      this.restarts,
       this.holds,
       this.deps.accountSwitch
     ].forEach((c) => c?.clear())
@@ -293,6 +297,7 @@ export class StructuredAgentSessionUsageLimitContinue {
         holds: this.holds,
         cold: this.cold,
         attempts: this.attempts,
+        restarts: this.restarts,
         candidates: scopedIds ?? visible ?? [],
         scopedIds,
         activeCut: this.activeCut,

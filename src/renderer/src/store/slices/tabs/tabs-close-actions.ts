@@ -22,6 +22,7 @@ import {
   shouldRetainStructuredAgentSessionLaunchTab
 } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
 import { clearWebSessionFocusIntentIfMatches } from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
+import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import { ownsGlobalSelection } from '../../workspaces/selection/global-selection-owner'
 import {
   structuredAgentSessionFocusOwner,
@@ -53,6 +54,7 @@ export function createTabsCloseActions(
         return null
       }
       const { tab, worktreeId } = found
+      clearPendingFrameDrawnFollow(worktreeId)
       const retireEditor = opts?.editorRetirementHandled
         ? () => {}
         : editorTabRetirement(set, get, state, tab)
@@ -227,7 +229,7 @@ export function createTabsCloseActions(
             }
           })
         )
-      // Main closes an editor, browser, chat or simulator tab first; its frame drops it.
+      // Main closes an editor, browser, chat, room or simulator tab first; its frame drops it.
       if (
         closeContentTabThroughLayoutOwner(get, tab, {
           nextActiveTabId,

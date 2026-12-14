@@ -12,6 +12,7 @@ import { beginLinkOpenRequest as reserveDetectedFilePathOpenTurn } from '@/lib/l
 import {
   fileLinkTargetExists,
   mayCheckFileLinkTargetUnprompted,
+  repoRootFileLinkHost,
   resolveFileLinkTarget
 } from './terminal-file-link-target'
 import type { FileLinkHost, FileLinkTarget } from './terminal-file-link-target'
@@ -74,12 +75,16 @@ export function openFilePathLinkAtBufferPosition(
   ) {
     return false
   }
+  const repoRootHost = readings.repoRootGuesses.length > 0 ? repoRootFileLinkHost(host) : null
   const links: ClickedFileLink[] = []
-  for (const [parsed, guess] of [
-    ...readings.links.map((link) => [link, false] as const),
-    ...readings.guesses.map((link) => [link, true] as const)
+  for (const [parsed, guess, resolveHost] of [
+    ...readings.links.map((link) => [link, false, host] as const),
+    ...readings.guesses.map((link) => [link, true, host] as const),
+    ...(repoRootHost
+      ? readings.repoRootGuesses.map((link) => [link, true, repoRootHost] as const)
+      : [])
   ]) {
-    const target = resolveFileLinkTarget(parsed, host)
+    const target = resolveFileLinkTarget(parsed, resolveHost)
     const cachedExists =
       target && deps.pathExistsCache
         ? readTerminalPathExistence(deps.pathExistsCache, target.cacheKey)

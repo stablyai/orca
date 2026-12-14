@@ -229,6 +229,9 @@ export async function acquireAcpStructuredSession(input: {
     acquisitionGeneration: generation,
     spec,
     cwd: launch.cwd,
+    ...(spawnedLaunch.visualsScratchFolder
+      ? { visualsScratchFolder: spawnedLaunch.visualsScratchFolder }
+      : {}),
     ...launchPermission,
     connection,
     lane: null,

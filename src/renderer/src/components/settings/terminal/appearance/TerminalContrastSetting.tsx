@@ -117,6 +117,7 @@ export function TerminalContrastSetting({ settings, updateSettings }: Props): Re
         className="flex-wrap [&>div:first-child]:min-w-48"
         control={
           <SettingsSegmentedControl<ContrastMode>
+            wrap
             ariaLabel={title}
             value={mode}
             onChange={selectMode}

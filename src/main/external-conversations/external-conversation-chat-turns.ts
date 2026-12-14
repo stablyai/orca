@@ -324,9 +324,8 @@ export class ChatTurns {
       // Owner words steered in and posted to the thread go before the answer.
       ;(mirrored ? mirrored.release : this.deps.emit)({
         ...ended,
-        turnId: originEnd.turnId,
         ...end.turnFor(turn),
-        origin: reported ? 'delivery' : origin,
+        ...originEnd.endFields,
         ...(words ? { lastAssistantMessage: words } : {}),
         ...turnFailure(end, turn),
         ...(workLinks.length > 0 ? { links: workLinks } : {})

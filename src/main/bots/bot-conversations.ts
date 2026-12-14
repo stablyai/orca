@@ -8,6 +8,7 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import type { ConversationBots } from '../external-conversations/external-conversation-bots'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { runtimeBotChats, startBotSession } from './bot-chat-session'
+import { botEffectiveLaunchOptions } from './bot-start-options'
 import { handleBotItemAskPress, runtimeBotItemAskPress } from './bot-item-ask-press'
 import type { BotController } from './bot-controller'
 import type { BotWorkRecord } from './bot-work-record'
@@ -25,6 +26,7 @@ export function botConversations(deps: {
   /** Live provider of an existing session; absent falls back to `bot.agent`. */
   sessionProvider?: (sessionId: string) => string | undefined
   botWork: Pick<BotWorkRecord, 'pullRequests'>
+  launchOptions: (bot: Bot) => Record<string, string>
   pressItemAsk?: ConversationBots['pressItemAsk']
 }): ConversationBots {
   const find = (botId: string) => deps.bots.list().find((entry) => entry.id === botId)
@@ -63,6 +65,13 @@ export function botConversations(deps: {
             return link.success ? [link.data] : []
           })
         : [],
+    targetSelection: (botId) => {
+      const bot = find(botId)
+      const options = bot && deps.launchOptions(bot)
+      return bot
+        ? { agent: bot.agent, ...(options && Object.keys(options).length > 0 ? { options } : {}) }
+        : null
+    },
     ...(deps.pressItemAsk ? { pressItemAsk: deps.pressItemAsk } : {})
   }
 }
@@ -78,6 +87,7 @@ export function runtimeBotConversations(runtime: OrcaRuntimeService): Conversati
     sessionProvider: (sessionId) =>
       getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.provider,
     botWork: runtime.botWork,
+    launchOptions: (bot) => botEffectiveLaunchOptions(runtime.requireStore().getSettings(), bot),
     pressItemAsk: (input) => handleBotItemAskPress(runtimeBotItemAskPress(runtime), input)
   })
 }

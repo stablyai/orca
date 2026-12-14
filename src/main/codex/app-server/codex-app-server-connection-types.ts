@@ -45,6 +45,8 @@ export type CodexAppServerConnection = {
   resumeReading?: () => void
   /** Resolves true only after the child emitted `exit` or `close`; false is unproven. */
   close: () => Promise<boolean>
+  /** Prevents new chats from joining an outdated shared server; no-op on dedicated connections. */
+  markOutdated?: () => void
   /** The last close's separate root and workload observations. */
   readonly closeResult?: ProviderProcessCloseResult | null
   /** The root exited, but the forced kill of its process tree could not prove the tree gone. */
@@ -88,6 +90,8 @@ export type CodexAppServerConnection = {
       toolsOutdated: boolean,
       owesWork: () => Promise<boolean>
     ) => Promise<boolean | 'pending' | undefined>
+    /** Flushes and acks a reattached replay before replacing the process; false when still pending. */
+    settleReplayForOutgrown?: () => Promise<boolean>
   }
 }
 import type { ProviderRelayStopReason } from '../../provider-process/managed-provider-process'

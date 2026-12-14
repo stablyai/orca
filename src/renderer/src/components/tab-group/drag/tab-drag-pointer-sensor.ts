@@ -24,6 +24,7 @@ import {
 export { shouldActivateTabDragFromDistanceSample }
 
 export type TabDragPointerSensorOptions = PointerSensorOptions & {
+  onWindowDrop?: (event: PointerEvent, data: unknown) => boolean
   /** Return true when drag-end teardown waits for a later synchronous `completeEnd()` call. */
   onHoldEnd?: (event: DragEndEvent, completeEnd: () => void) => boolean
 }
@@ -194,7 +195,7 @@ export class TabDragPointerSensor implements SensorInstance {
     this.props.onMove(coordinates)
   }
 
-  private handleEnd(): void {
+  private handleEnd(pointer: PointerEvent): void {
     if (this.ended) {
       return
     }
@@ -206,6 +207,10 @@ export class TabDragPointerSensor implements SensorInstance {
     }
     const { onHoldEnd } = this.props.options
     const { active, collisions, over, scrollAdjustedTranslate } = this.props.context.current
+    if (this.props.options.onWindowDrop?.(pointer, active?.data.current)) {
+      this.props.onCancel()
+      return
+    }
     if (onHoldEnd && active && scrollAdjustedTranslate) {
       const event: DragEndEvent = {
         activatorEvent: this.props.event,

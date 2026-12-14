@@ -1,5 +1,6 @@
 // Reads a paired host's Activity marks: everything on connect, then only what changed since the revision this
 // window holds, on each activityMarksChanged. Keys come back in the host's terms and are mapped to this client's.
+import { isRemovedRuntimeEnvironmentId } from '@/store/host-catalog/removed-runtime-host-rows'
 import { useAppStore } from '@/store'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
@@ -229,7 +230,8 @@ function applyResult(
 }
 
 async function readHost(environmentId: string, read: HostRead, attempt: number): Promise<void> {
-  if (useAppStore.getState().removedRuntimeEnvironmentIds?.has(environmentId)) {
+  const removed = useAppStore.getState().removedRuntimeEnvironmentIds
+  if (removed && isRemovedRuntimeEnvironmentId(environmentId, removed)) {
     reads.delete(environmentId)
     return
   }

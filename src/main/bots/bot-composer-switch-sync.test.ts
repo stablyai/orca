@@ -422,7 +422,8 @@ describe('stale bot.agent and connector link.agent fixes', () => {
       ensureChat: async () => 'home-1',
       startSession: async () => 'side-1',
       sessionProvider: (id) => (id === 'home-1' ? 'codex' : undefined),
-      botWork: { pullRequests: async () => [] }
+      botWork: { pullRequests: async () => [] },
+      launchOptions: () => ({})
     })
     const opened = await conv.open(
       { kind: 'bot-chat', botId: 'bot-1' },
