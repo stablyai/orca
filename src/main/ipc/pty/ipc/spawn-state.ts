@@ -23,7 +23,7 @@ import type { AdoptStablePaneResult, PtySpawnIpcArgs, PtySpawnIpcDeps } from './
 import type { PaneAgentLaunch } from '../../../agent-launch/pane-agent-launch-lifecycle'
 import type { TerminalCreateOptions } from '../../../runtime/terminal/launch/terminal-create-options'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
-import { sessionOptionValueIsValid } from '../../../../shared/agent-session/options/agent-session-option-catalog'
+import { readLaunchSessionOptions } from '../../../../shared/agent-launch/startup/launch-session-options'
 
 export type PtyIpcSpawnState = {
   deps: PtySpawnIpcDeps
@@ -112,27 +112,6 @@ export type PtyIpcSpawnState = {
   provisionalPtySize: PtySpawnSizeSeed | undefined
   initiallyHidden: boolean
   preSpawnHiddenMarkId: string | null
-}
-
-const MAX_LAUNCH_OPTIONS = 32
-const MAX_LAUNCH_OPTION_LENGTH = 256
-
-// Renderer input: only bounded string/boolean values; the phone shows them, nothing runs them.
-function readLaunchSessionOptions(
-  value: unknown
-): Readonly<Record<string, SessionOptionValue>> | undefined {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return undefined
-  }
-  const entries = Object.entries(value).filter(
-    (entry): entry is [string, SessionOptionValue] =>
-      entry[0].length <= MAX_LAUNCH_OPTION_LENGTH &&
-      sessionOptionValueIsValid(entry[1]) &&
-      String(entry[1]).length <= MAX_LAUNCH_OPTION_LENGTH
-  )
-  return entries.length > 0 && entries.length <= MAX_LAUNCH_OPTIONS
-    ? Object.fromEntries(entries)
-    : undefined
 }
 
 export function createPtyIpcSpawnState(
