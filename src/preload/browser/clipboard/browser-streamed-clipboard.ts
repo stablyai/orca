@@ -1,6 +1,7 @@
 import type { ContextBridge, IpcRenderer } from 'electron'
 import {
   isStreamedBrowserClipboardTextWithinLimit,
+  STREAMED_BROWSER_CLIPBOARD_ACK_CHANNEL,
   STREAMED_BROWSER_CLIPBOARD_CHANNEL,
   STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL,
   STREAMED_BROWSER_CLIPBOARD_MAX_BYTES
@@ -132,58 +133,76 @@ function installClipboardWriteCapture(
 
 export function installStreamedBrowserClipboard(
   contextBridge: Pick<ContextBridge, 'executeInMainWorld'>,
-  ipcRenderer: Pick<IpcRenderer, 'on' | 'invoke'>
+  ipcRenderer: Pick<IpcRenderer, 'on' | 'invoke' | 'send'>
 ): void {
-  // Pushed by main so unstreamed local desktop tabs pay zero IPC on copy clicks.
+  // Deferred until main arms this frame so unstreamed documents never cross into the main world.
   let enabled = false
-  let turnCalls = 0
-  let winStart = 0
-  let winCalls = 0
-  ipcRenderer.on(STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL, (_e, next: unknown) => {
-    enabled = next === true
-  })
-  const allowIpc = (): boolean => {
-    if (turnCalls === 0) {
-      queueMicrotask(() => {
-        turnCalls = 0
-      })
+  let installed = false
+  const installBridge = (): void => {
+    let turnCalls = 0
+    let winStart = 0
+    let winCalls = 0
+    const allowIpc = (): boolean => {
+      if (turnCalls === 0) {
+        queueMicrotask(() => {
+          turnCalls = 0
+        })
+      }
+      const now = Date.now()
+      if (now - winStart >= IPC_WINDOW_MS) {
+        winStart = now
+        winCalls = 0
+      }
+      return turnCalls < MAX_IPC_PER_TURN && winCalls < MAX_IPC_PER_WINDOW
+        ? ((turnCalls += 1), (winCalls += 1), true)
+        : false
     }
-    const now = Date.now()
-    if (now - winStart >= IPC_WINDOW_MS) {
-      winStart = now
-      winCalls = 0
+    const isEligible = (): boolean =>
+      enabled &&
+      window.isSecureContext &&
+      navigator.userActivation.isActive &&
+      hasClipboardWritePolicy(document)
+    const send = async (payload: unknown): Promise<unknown> => {
+      if (!isEligible() || !allowIpc()) {
+        return 'unhandled'
+      }
+      try {
+        return await ipcRenderer.invoke(STREAMED_BROWSER_CLIPBOARD_CHANNEL, payload)
+      } catch {
+        return 'unhandled'
+      }
     }
-    return turnCalls < MAX_IPC_PER_TURN && winCalls < MAX_IPC_PER_WINDOW
-      ? ((turnCalls += 1), (winCalls += 1), true)
-      : false
-  }
-  const isEligible = (): boolean =>
-    enabled &&
-    window.isSecureContext &&
-    navigator.userActivation.isActive &&
-    hasClipboardWritePolicy(document)
-  const send = async (payload: unknown): Promise<unknown> => {
-    if (!isEligible() || !allowIpc()) {
-      return 'unhandled'
+    const probeCapture = async (): Promise<number | null> => {
+      const r = await send({ probe: true })
+      return typeof r === 'number' ? r : null
     }
-    try {
-      return await ipcRenderer.invoke(STREAMED_BROWSER_CLIPBOARD_CHANNEL, payload)
-    } catch {
-      return 'unhandled'
+    const captureText = async (text: string | null, token?: number): Promise<Result> => {
+      const v =
+        typeof text === 'string' && isStreamedBrowserClipboardTextWithinLimit(text) ? text : null
+      const r = await send(token === undefined ? v : { text: v, token })
+      return r === 'captured' || r === 'rejected' ? r : 'unhandled'
     }
+    contextBridge.executeInMainWorld({
+      func: installClipboardWriteCapture,
+      args: [isEligible, captureText, probeCapture, STREAMED_BROWSER_CLIPBOARD_MAX_BYTES]
+    })
   }
-  const probeCapture = async (): Promise<number | null> => {
-    const r = await send({ probe: true })
-    return typeof r === 'number' ? r : null
-  }
-  const captureText = async (text: string | null, token?: number): Promise<Result> => {
-    const v =
-      typeof text === 'string' && isStreamedBrowserClipboardTextWithinLimit(text) ? text : null
-    const r = await send(token === undefined ? v : { text: v, token })
-    return r === 'captured' || r === 'rejected' ? r : 'unhandled'
-  }
-  contextBridge.executeInMainWorld({
-    func: installClipboardWriteCapture,
-    args: [isEligible, captureText, probeCapture, STREAMED_BROWSER_CLIPBOARD_MAX_BYTES]
-  })
+  ipcRenderer.on(
+    STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL,
+    (_e, next: unknown, ackId?: unknown) => {
+      enabled = next === true
+      if (enabled && !installed && window.isSecureContext) {
+        installed = true
+        try {
+          installBridge()
+        } catch {
+          // Best-effort: ignore locked-down or tearing-down documents.
+        }
+      }
+      // Sent after the bridge is in place, so a waiting cold first key can capture.
+      if (typeof ackId === 'number') {
+        ipcRenderer.send(STREAMED_BROWSER_CLIPBOARD_ACK_CHANNEL, ackId)
+      }
+    }
+  )
 }

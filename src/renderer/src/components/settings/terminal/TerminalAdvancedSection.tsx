@@ -11,7 +11,6 @@ import {
 } from '../../../../../shared/terminal/replay/terminal-scrollback-policy'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
-import { ToggleGroup, ToggleGroupItem } from '../../ui/toggle-group'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -19,6 +18,8 @@ import { matchesSettingsSearch } from '../search/settings-search'
 import { searchKeywords } from '../search/settings-search-keywords'
 import { getTerminalWindowsPowershellImplementationSearchEntry } from './platform/terminal-windows-search'
 import { TerminalMacKeyboardSection } from './platform/TerminalMacKeyboardSection'
+import { TerminalShellHistorySetting } from './TerminalShellHistorySetting'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -67,6 +68,7 @@ export function TerminalAdvancedSection({
   const isPreset = SCROLLBACK_PRESETS_ROWS.includes(
     scrollbackRows as (typeof SCROLLBACK_PRESETS_ROWS)[number]
   )
+  const scrollbackLabel = t('auto.components.settings.TerminalPane.143ca8e340', 'Scrollback rows')
   const scrollbackToggleValue =
     scrollbackMode === 'custom' ? 'custom' : isPreset ? `${scrollbackRows}` : 'custom'
   const wordSeparator = settings.terminalWordSeparator
@@ -113,7 +115,7 @@ export function TerminalAdvancedSection({
       )}
     >
       <SearchableSetting
-        title={t('auto.components.settings.TerminalPane.143ca8e340', 'Scrollback rows')}
+        title={scrollbackLabel}
         description={t(
           'auto.components.settings.TerminalPane.c3810b2b42',
           'Retained desktop terminal rows.'
@@ -134,60 +136,48 @@ export function TerminalAdvancedSection({
       >
         <SettingsRow
           alignTop={scrollbackMode === 'custom'}
-          label={t('auto.components.settings.TerminalPane.143ca8e340', 'Scrollback rows')}
+          label={scrollbackLabel}
           description={t(
             'auto.components.settings.TerminalPane.81d86b2dd2',
             'Retained desktop terminal rows for new and open panes.'
           )}
           control={
-            <div className="flex flex-col items-end gap-2">
-              <ToggleGroup
-                type="single"
+            <div className="flex min-w-0 max-w-full flex-col items-start gap-2">
+              <SettingsSegmentedControl
+                size="sm"
+                ariaLabel={scrollbackLabel}
                 value={scrollbackToggleValue}
-                onValueChange={(value) => {
-                  if (!value) {
-                    return
-                  }
+                onChange={(value) => {
                   if (value === 'custom') {
                     setScrollbackMode('custom')
                     return
                   }
-
                   setScrollbackMode('preset')
                   updateSettings({
                     terminalScrollbackRows: normalizeDesktopTerminalScrollbackRows(Number(value))
                   })
                 }}
-                variant="outline"
-                size="sm"
-                className="h-8 flex-wrap justify-end"
-              >
-                {SCROLLBACK_PRESETS_ROWS.map((preset) => (
-                  <ToggleGroupItem
-                    key={preset}
-                    value={`${preset}`}
-                    className="h-8 px-3 text-xs"
-                    aria-label={t(
+                options={[
+                  ...SCROLLBACK_PRESETS_ROWS.map((preset) => ({
+                    value: String(preset),
+                    label: formatScrollbackRowsLabel(preset),
+                    ariaLabel: t(
                       'auto.components.settings.TerminalPane.5336c096af',
                       '{{value0}} rows',
                       { value0: preset }
-                    )}
-                  >
-                    {formatScrollbackRowsLabel(preset)}
-                  </ToggleGroupItem>
-                ))}
-                <ToggleGroupItem
-                  value="custom"
-                  className="h-8 px-3 text-xs"
-                  aria-label={t('auto.components.settings.TerminalPane.907b0b9d3e', 'Custom')}
-                >
-                  {t('auto.components.settings.TerminalPane.907b0b9d3e', 'Custom')}
-                </ToggleGroupItem>
-              </ToggleGroup>
+                    )
+                  })),
+                  {
+                    value: 'custom',
+                    label: t('auto.components.settings.TerminalPane.907b0b9d3e', 'Custom')
+                  }
+                ]}
+              />
               {scrollbackMode === 'custom' ? (
                 <div className="flex items-center gap-2">
                   <Input
                     type="number"
+                    aria-label={scrollbackLabel}
                     min={DESKTOP_TERMINAL_SCROLLBACK_ROWS_MIN}
                     max={DESKTOP_TERMINAL_SCROLLBACK_ROWS_MAX}
                     step={100}
@@ -273,6 +263,14 @@ export function TerminalAdvancedSection({
           }
         />
       </SearchableSetting>
+
+      {hostScope && !isWebClientLocation() ? (
+        <TerminalShellHistorySetting
+          key={hostScope.target.kind === 'environment' ? hostScope.target.environmentId : 'local'}
+          hostScope={hostScope}
+          settings={settings}
+        />
+      ) : null}
 
       {showWindowsPowerShellImplementation &&
       matchesSettingsSearch(searchQuery, windowsPowerShellEntries) ? (

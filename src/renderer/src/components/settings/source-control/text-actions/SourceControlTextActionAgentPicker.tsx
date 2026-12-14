@@ -316,12 +316,7 @@ const TextActionPicker = memo(
           disabled: props.disabled || !settings || Boolean(props.repoId && (!repo || !host)),
           entries,
           draftForEntry,
-          triggerLabel:
-            triggerLabel ||
-            t(
-              'auto.components.settings.SourceControlAiActionRecipeDefaults.ee0e5c2a48',
-              'Use default agent'
-            ),
+          triggerLabel: triggerLabel || t('settings.agents.defaultAgentTitle', 'Default agent'),
           model: {
             state: 'settled',
             rows: entries.flatMap((entry) => entry.rows),

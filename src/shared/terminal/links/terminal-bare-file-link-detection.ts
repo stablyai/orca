@@ -12,9 +12,10 @@ import type { ParsedTerminalFileLink, TerminalFileLinkReadings } from './termina
 // Match VS Code separators except colon, which belongs to the existing line/column suffix parser.
 const WORD_TOKEN_REGEX = /[^\s()[\]{}'",;<>|`]+/g
 
-const BARE_FILENAME_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9._+-]*$/
+const BARE_FILENAME_PATTERN = /^\.?[A-Za-z0-9_][A-Za-z0-9._+-]*$/
 const BARE_LOCATION_BEFORE_CONTENT = /^([^:]+:\d+(?::\d+)?):/
 const BARE_LINE_BEFORE_DOT_COLUMN = /^([^:]+):\d+(?=\.)/
+const LS_MARK_AFTER_FILENAME = /[A-Za-z0-9][*@]$/
 const MAX_BARE_FILENAME_TOKEN_LENGTH = 120
 
 function looksLikeFilename(token: string): boolean {
@@ -65,11 +66,23 @@ function readBareLocationPrefix(
     : null
 }
 
+// `ls -F` (Ubuntu's `ll`) marks an executable `run.sh*` and a symlink `link.txt@`; it never prints a
+// location, so a marked `notes.txt:3:5*` keeps its grep reading.
+function withoutLsMark(range: DetectedTerminalFileLinkRange): DetectedTerminalFileLinkRange | null {
+  if (!LS_MARK_AFTER_FILENAME.test(range.text)) {
+    return null
+  }
+  const text = range.text.slice(0, -1)
+  return BARE_FILENAME_PATTERN.test(text)
+    ? { text, startIndex: range.startIndex, endIndex: range.endIndex - 1 }
+    : null
+}
+
 // Reject obvious prose before filesystem probes while retaining common extensionless project filenames.
 export function detectBareFilenameLinks(
   lineText: string,
   claimedRanges: readonly [number, number][]
-): TerminalFileLinkReadings {
+): Pick<TerminalFileLinkReadings, 'links' | 'guesses'> {
   const links: ParsedTerminalFileLink[] = []
   const guesses: ParsedTerminalFileLink[] = []
   for (const range of detectTerminalFileLinkRanges(lineText, WORD_TOKEN_REGEX)) {
@@ -84,7 +97,7 @@ export function detectBareFilenameLinks(
     // Bound bare-file candidates before parsing; unbroken terminal blobs must not block hover interaction.
     if (!claimed && range.text.length <= MAX_BARE_FILENAME_TOKEN_LENGTH) {
       const unglued = trimGluedNonAsciiProse(range)
-      const link = readBareFilenameLink(unglued ?? range)
+      const link = readBareFilenameLink(unglued ?? withoutLsMark(range) ?? range)
       if (link) {
         // `console.log를` is usually prose; only the host's existence check may make it a link.
         const readings = unglued ? guesses : links

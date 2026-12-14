@@ -1,5 +1,9 @@
 import type { AsyncProfileStateAuthority } from './profile-state-authority'
-import type { PrimaryStateWriteOperationsContext } from './primary-state-write-context'
+import type {
+  PrimaryStateWriteOperationsContext,
+  WriteToDiskAsyncOptions
+} from './primary-state-write-context'
+import { writeToDiskSync } from './primary-state-write-sync'
 import {
   markPrimaryStateWriteDurable,
   markSessionDomainsDurable
@@ -75,6 +79,7 @@ export async function writeProfileStateInWorker(
         clearTimeout(runtime.writeTimer)
         runtime.writeTimer = null
       }
+      runtime.writeTimerKind = null
       runtime.firstPendingSaveAt = null
     }
   } catch (error) {
@@ -209,4 +214,72 @@ function beginWrite(
       automationRuns.kind === 'replace' ? new WeakRef(automationRuns.runs) : undefined,
     protectedSecretUpdates: unchanged ? [] : complete.protectedSecretUpdates
   }
+}
+
+// A secret edited while its seal ran is sealed again; past the bound, capture seals as it always has.
+const SEAL_AHEAD_ROUNDS = 3
+
+/** Seal secrets, write in the worker, and forget failed seals. */
+export async function writeProfileStateInWorkerWithSealing(
+  context: PrimaryStateWriteOperationsContext,
+  authority: AsyncProfileStateAuthority,
+  wholeSessions: boolean
+): Promise<boolean> {
+  const { runtime } = context
+  try {
+    if (!(await sealProtectedSecretsBeforeCapture(context))) {
+      return false
+    }
+    return await writeProfileStateInWorker(context, authority, wholeSessions)
+  } finally {
+    // A failure belongs to this save only; exports and later saves seal it afresh.
+    runtime.protectedSecrets.forgetFailedSeals()
+  }
+}
+
+/** Seal changed secrets before capture so the snapshot never seals synchronously or misses a seal. */
+async function sealProtectedSecretsBeforeCapture(
+  context: PrimaryStateWriteOperationsContext
+): Promise<boolean> {
+  const { runtime, serialization } = context
+  for (let round = 0; round < SEAL_AHEAD_ROUNDS; round++) {
+    const sealing = runtime.protectedSecrets.sealAhead(
+      serialization.protectedPlaintexts(runtime.dirtyProfileStateDomains)
+    )
+    if (!sealing) {
+      return true
+    }
+    await sealing
+    if (runtime.fatalMutationError) {
+      throw runtime.fatalMutationError
+    }
+    if (runtime.writesFrozen) {
+      return false
+    }
+  }
+  return true
+}
+
+/** wholeSessions re-serializes session entries instead of patching from the acknowledged baseline. */
+export async function writePrimaryStateToDiskAsync(
+  context: PrimaryStateWriteOperationsContext,
+  options: WriteToDiskAsyncOptions = {}
+): Promise<boolean> {
+  const { wholeSessions = false } = options
+  const { runtime } = context
+  if (runtime.fatalMutationError) {
+    throw runtime.fatalMutationError
+  }
+  if (runtime.writesFrozen) {
+    return false
+  }
+  const gen = runtime.writeGeneration
+  if (runtime.profileStateAuthority?.asynchronous) {
+    return writeProfileStateInWorkerWithSealing(
+      context,
+      runtime.profileStateAuthority,
+      wholeSessions
+    )
+  }
+  return writeToDiskSync(context, { expectedGeneration: gen })
 }

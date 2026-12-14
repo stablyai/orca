@@ -2,6 +2,7 @@ import { BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH } from '../../../../s
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
 import { browserGuestShowsFormPost } from '../../guest-lifecycle/browser-guest-freeing'
 import { attemptBrowserGuestUnload } from '../../guest-lifecycle/navigation/browser-guest-unload-policy'
+import { noteBrowserPageGuestEvicted } from '../../extensions/tabs-and-windows/browser-extension-unloaded-pages'
 import type { BrowserClientPageMemorySaverHost } from './browser-client-page-freed-operations'
 import { commitFreedLivePage } from './browser-client-page-freed-operations'
 import type { FreedPage } from './browser-client-page-freed-record'
@@ -85,7 +86,11 @@ export async function probeAndFreeBrowserClientPage(input: {
         })
       }
     })
-    return outcome === 'destroyed' && committed
+    if (outcome === 'destroyed' && committed) {
+      noteBrowserPageGuestEvicted(browserPageId)
+      return true
+    }
+    return false
   } finally {
     if (input.probing.get(browserPageId) === probeEntry) {
       input.probing.delete(browserPageId)
