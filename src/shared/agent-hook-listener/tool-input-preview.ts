@@ -1,4 +1,5 @@
 import { isRecord } from '../agent-status/child-work/agent-status-child-work-value-guards'
+import { beginPatchFirstPath } from '../native-chat/tools/native-chat-begin-patch'
 import type { ToolSnapshot } from './listener-event'
 
 // Why a Map: tool names are untrusted, so 'toString' or '__proto__' must not resolve to Object.prototype members.
@@ -154,7 +155,10 @@ export function deriveToolInputPreview(
       return questions
     }
   }
-  return undefined
+  // Codex apply_patch hooks send the whole patch envelope as `command`.
+  return toolName === 'apply_patch' && typeof record.command === 'string'
+    ? (beginPatchFirstPath(record.command) ?? undefined)
+    : undefined
 }
 
 export function deriveFallbackToolInputPreview(toolInput: unknown): string | undefined {
