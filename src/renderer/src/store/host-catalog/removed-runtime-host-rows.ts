@@ -6,14 +6,15 @@ import {
 import { isRelayedThroughAny } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 
 /** Whether this environment was removed: it, or the paired machine that relays it (a machine's own
- *  WSL host reaches this window only through it). */
+ *  WSL host reaches this window only through it). Undefined: a store with no removals tracked. */
 export function isRemovedRuntimeEnvironmentId(
   environmentId: string,
-  removedEnvironmentIds: ReadonlySet<string>
+  removedEnvironmentIds: ReadonlySet<string> | undefined
 ): boolean {
   return (
-    removedEnvironmentIds.has(environmentId) ||
-    isRelayedThroughAny(environmentId, removedEnvironmentIds)
+    removedEnvironmentIds !== undefined &&
+    (removedEnvironmentIds.has(environmentId) ||
+      isRelayedThroughAny(environmentId, removedEnvironmentIds))
   )
 }
 
