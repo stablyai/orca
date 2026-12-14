@@ -184,7 +184,7 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
       receipt.preamble.indexOf('```sh')
     )
     expect(bypassSection).toContain(
-      'Run only these `orca-dev orchestration` commands (`check`, `ask`, `send`, `task-update`, `reply`)'
+      'Run only these `orca-dev orchestration` commands (`check`, `ask`, `send`, `task-update`, `reply`, `gate-reject`)'
     )
     expect(bypassSection).toContain('with the terminal sandbox bypassed (`BypassSandbox: true`)')
     expect(bypassSection).not.toContain('such as')
@@ -485,7 +485,7 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
       packaged.indexOf('```sh')
     )
     expect(bypassSection).toContain(
-      'Run only these `orca orchestration` commands (`check`, `ask`, `send`, `task-update`, `reply`)'
+      'Run only these `orca orchestration` commands (`check`, `ask`, `send`, `task-update`, `reply`, `gate-reject`)'
     )
     expect(bypassSection).not.toContain('such as')
     expect(bypassSection).not.toContain('Run `orca` commands')
@@ -526,7 +526,7 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
       runsInAntigravity: true
     })
     expect(dev).toContain(
-      'Run only these `orca-dev orchestration` commands (`check`, `ask`, `send`, `task-update`, `reply`)'
+      'Run only these `orca-dev orchestration` commands (`check`, `ask`, `send`, `task-update`, `reply`, `gate-reject`)'
     )
     expect(dev).not.toContain('Run `orca-dev` commands')
   })

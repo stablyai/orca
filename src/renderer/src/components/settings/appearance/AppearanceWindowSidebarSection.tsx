@@ -28,6 +28,7 @@ import { LeftSidebarAppearanceSetting } from './LeftSidebarAppearanceSetting'
 import { getStatusBarUsageFormatEntry } from './appearance-status-bar-usage-format-search'
 import { StatusBarUsageFormatSetting } from './StatusBarUsageFormatSetting'
 import { AppearanceStatusBarToggles } from './AppearanceStatusBarToggles'
+import { ShowOrchestrationButtonSetting } from './ShowOrchestrationButtonSetting'
 import { WorktreeCardStyleSetting } from './WorktreeCardStyleSetting'
 
 import { useTranslate } from '@/i18n/use-translate'
@@ -295,6 +296,8 @@ export function AppearanceWindowSidebarSection({
                   }
                 />
               </SearchableSetting>
+
+              <ShowOrchestrationButtonSetting settings={settings} updateSettings={updateSettings} />
 
               <SearchableSetting
                 title={t(

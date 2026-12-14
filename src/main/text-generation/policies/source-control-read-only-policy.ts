@@ -71,9 +71,13 @@ async function recipeFile(
 }
 
 function dshPolicy(
-  plan: CommitMessagePlan<GenerationArgument>
+  plan: CommitMessagePlan<GenerationArgument>,
+  toolFree: boolean
 ): CommitMessagePlan<GenerationArgument> {
-  const plugin = `export const inject = ['tools']\nexport function apply(ctx) {\n  ctx.tools.guard(exec => exec.name === 'read' ? undefined : 'This text task permits only file reads')\n  ctx.provide('orcaTextReadPolicy', Object.freeze({}))\n}\n`
+  const guardBody = toolFree
+    ? `ctx.tools.guard(() => 'This text task does not permit tool execution')`
+    : `ctx.tools.guard(exec => exec.name === 'read' ? undefined : 'This text task permits only file reads')`
+  const plugin = `export const inject = ['tools']\nexport function apply(ctx) {\n  ${guardBody}\n  ctx.provide('orcaTextReadPolicy', Object.freeze({}))\n}\n`
   const patch = JSON.stringify([
     { id: 'tools', config: { mode: 'native' } },
     {
@@ -98,6 +102,12 @@ function dshPolicy(
       }
     ]
   }
+}
+
+export const TOOL_FREE_CHART_DRAFT_AGENTS = new Set(['claude', 'antigravity', 'dsh'])
+
+export function isToolFreeChartDraftAgent(agentId: string): boolean {
+  return TOOL_FREE_CHART_DRAFT_AGENTS.has(agentId)
 }
 
 export function prepareSourceControlReadOnlyPlan(input: {
@@ -129,7 +139,18 @@ export function prepareSourceControlReadOnlyPlan(input: {
   async function prepare(): Promise<CommitMessagePlan<GenerationArgument>> {
     const { plan, target, signal } = input
     const naming = input.operation === 'conversation-name'
-    const toolFree = plan.toolFree === true || input.operation === 'dictation-cleanup'
+    const toolFree =
+      plan.toolFree === true ||
+      input.operation === 'dictation-cleanup' ||
+      input.operation === 'orchestration-chart-draft'
+    if (
+      input.operation === 'orchestration-chart-draft' &&
+      !isToolFreeChartDraftAgent(input.agentId)
+    ) {
+      throw new Error(
+        `Agent "${input.agentId}" cannot enforce tool-free mode for AI chart drafting.`
+      )
+    }
     if (isNamingOnlyTextAgent(input.agentId)) {
       if (naming) {
         return plan
@@ -175,10 +196,13 @@ export function prepareSourceControlReadOnlyPlan(input: {
       return prepareKimiTextTaskPolicy(plan, (file) => recipeFile(file, target, signal, plan.env))
     }
     if (input.agentId === 'dsh') {
-      return dshPolicy(plan)
+      return dshPolicy(plan, toolFree)
     }
     if (input.agentId !== 'codex') {
       return plan
+    }
+    if (toolFree) {
+      throw new Error('Codex cannot enforce tool-free mode for this text task.')
     }
     const raw = await probe([
       ...(plan.policyProbeArgs ?? []),

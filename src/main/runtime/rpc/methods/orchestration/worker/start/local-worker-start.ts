@@ -72,6 +72,7 @@ export async function startLocalWorker(args: {
   /** Set when a worker starts its own helper; the helper reports to this Dispatch. */
   helperCreator?: DispatchContextRow
   followUp?: WorkerFollowUp
+  callerWorktreeIdOverride?: string
 }): Promise<unknown> {
   const { runtime, db, coordinator, callerSession, orchestrationMutation, followUp } = args
   const recordStart = prepareWorkerStartCard(runtime, callerSession)
@@ -84,10 +85,11 @@ export async function startLocalWorker(args: {
   const createsWorktree = requestedWorktree === 'new-child' || requestedWorktree === 'new-top-level'
   const creationTargetFor = (callerWorktreeId: string) =>
     resolveWorkerWorktreeCreationTarget({ runtime, requestedWorktree, callerWorktreeId, ...params })
-  const coordinatorWorktreeId = await refuseUnmatchedWorkerSelector(
-    { flag: '--from', value: params.from },
-    () => resolveDispatchCallerWorktreeId(runtime, params.from, callerSession)
-  )
+  const coordinatorWorktreeId =
+    args.callerWorktreeIdOverride ??
+    (await refuseUnmatchedWorkerSelector({ flag: '--from', value: params.from }, () =>
+      resolveDispatchCallerWorktreeId(runtime, params.from, callerSession)
+    ))
   const existingWorktree =
     requestedWorktree === 'current' ? `id:${coordinatorWorktreeId}` : requestedWorktree
   const targetLabel = workerStartTargetLabel({ ...args.params, createsWorktree, requestedWorktree })

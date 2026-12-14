@@ -227,6 +227,7 @@ export async function startDesktopBackendRuntimeHost(args: {
           {
             id: rpc.subscriptionId,
             authToken: 'desktop-ipc',
+            orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
             method: rpc.method,
             params: rpc.params
           },

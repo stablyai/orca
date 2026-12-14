@@ -9,6 +9,7 @@ type PageCloseActions = Pick<
   UISlice,
   | 'closeTaskPage'
   | 'closeAutomationsPage'
+  | 'closeOrchestrationPage'
   | 'closeArtifactsPage'
   | 'closeSkillsPage'
   | 'closeSettingsPage'
@@ -27,6 +28,7 @@ export type RailNavigationStore = {
 const CLOSE_PAGE: Record<Exclude<UISlice['activeView'], 'terminal'>, keyof PageCloseActions> = {
   tasks: 'closeTaskPage',
   automations: 'closeAutomationsPage',
+  orchestration: 'closeOrchestrationPage',
   artifacts: 'closeArtifactsPage',
   skills: 'closeSkillsPage',
   settings: 'closeSettingsPage',

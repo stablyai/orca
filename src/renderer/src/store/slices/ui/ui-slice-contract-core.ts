@@ -143,6 +143,7 @@ export type UiViewHistory =
   | 'plugins'
   | 'artifacts'
   | 'mobile'
+  | 'orchestration'
 
 export type DiffNotesSendMenuOpenRequest = {
   worktreeId: string
@@ -192,6 +193,11 @@ export type UISliceCore = {
   previousViewBeforeMobile: Exclude<UiViewHistory, 'mobile'>
   previousViewBeforePlugins: Exclude<UiViewHistory, 'plugins'>
   previousViewBeforeArtifacts: Exclude<UiViewHistory, 'artifacts'>
+  previousViewBeforeOrchestration: Exclude<UiViewHistory, 'orchestration'>
+  selectedOrchestrationChartId: string | null
+  setSelectedOrchestrationChartId: (id: string | null) => void
+  activeOrchestrationRunId: string | null
+  setActiveOrchestrationRunId: (id: string | null) => void
   setActiveView: (view: UISliceCore['activeView']) => void
   taskPageData: TaskPageData
   taskResumeState: TaskResumeState | undefined
@@ -251,6 +257,8 @@ export type UISliceCore = {
   closeMobilePage: () => void
   openPluginsPage: () => void
   closePluginsPage: () => void
+  openOrchestrationPage: (opts?: { chartId?: string | null; runId?: string | null }) => void
+  closeOrchestrationPage: () => void
   setNewWorkspaceDraft: (draft: NonNullable<UISliceCore['newWorkspaceDraft']>) => void
   clearNewWorkspaceDraft: () => void
   pendingRevealWorktree: PendingSidebarWorktreeReveal | null

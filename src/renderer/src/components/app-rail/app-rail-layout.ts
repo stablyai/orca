@@ -32,6 +32,7 @@ export function selectAppRailWidth(state: AppRailSettingsState): number {
 export const APP_RAIL_DESTINATION_IDS = [
   'tasks',
   'automations',
+  'orchestration',
   'artifacts',
   'skills',
   'plugins',

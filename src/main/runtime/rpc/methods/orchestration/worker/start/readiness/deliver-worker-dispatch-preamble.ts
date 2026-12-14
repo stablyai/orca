@@ -14,6 +14,7 @@ import {
   buildDispatchPreamble,
   type PreambleParams
 } from '../../../../../../orchestration/workers/launch/worker-dispatch-preamble'
+import { resolveChartPreambleContext } from '../../../../../../orchestration/charts/chart-preamble'
 import {
   buildWindowsDispatchBriefPointerForTarget,
   shouldUseWindowsDispatchBriefPointer
@@ -85,6 +86,7 @@ export async function deliverWorkerDispatchPreamble(args: {
           : terminalHandle,
     devMode: args.devMode,
     ...cliTarget,
+    chartContext: resolveChartPreambleContext(args.db, args.runId, args.taskId),
     unreadMail: args.db.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !== undefined
   })
   if (chat) {

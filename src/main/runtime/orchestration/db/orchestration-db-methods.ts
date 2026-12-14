@@ -69,6 +69,7 @@ import type { StructuredMailSendStoreMethods } from './messages/structured-mail-
 import type { MailWakeAttemptStoreMethods } from './messages/mail-wake-attempt-store'
 import type { WorkerTerminalResourceStoreMethods } from './worker-terminal/worker-terminal-resource-store'
 import type { WorkerTerminalTransferMethods } from './worker-terminal/worker-terminal-transfer'
+import type { ChartStoreMethods } from './charts/chart-store-types'
 
 export type OrchestrationDbMethods = AttemptObservationStoreMethods &
   BotGroupStoreDbMethods &
@@ -140,4 +141,5 @@ export type OrchestrationDbMethods = AttemptObservationStoreMethods &
   WorkerReportSettlementMethods &
   DecisionGateStoreMethods &
   CoordinatorRunStoreMethods &
-  OrchestrationResetMethods
+  OrchestrationResetMethods &
+  ChartStoreMethods

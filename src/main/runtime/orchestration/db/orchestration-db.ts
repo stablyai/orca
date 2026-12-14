@@ -46,6 +46,8 @@ class OrchestrationDbCore {
 
   // Cache Dispatch emptiness to skip per-terminal queries on 16ms graph ticks for users without orchestration.
   hasAnyDispatchContextsCache: boolean | undefined
+  // Cache chart-backed runs emptiness to skip SQL queries when no run uses an orchestration chart.
+  hasAnyRunBlueprintsCache: boolean | undefined
   // Armed auto-release pane keys, invalidated on any worker_terminal_resources write via TEMP triggers.
   armedAutoReleasePaneKeys: Set<string> | null = null
   localMutationCallerFingerprint: string | undefined

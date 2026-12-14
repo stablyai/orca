@@ -12,6 +12,7 @@ import { followThroughWorkerReport, settledDispatchId } from './settled-worker-f
 import { resumeSentSessionRequest } from './sent-session-request-recovery'
 import { notifyPendingInterruptMail } from './worker-turn-interrupt'
 import type { SentSessionRequestReceiptKey } from '../../../../orchestration/db/mutation-receipts/mutation-receipt-store'
+import { recoverPendingPipelineAdvances } from '../../../../orchestration/charts/pipeline-advance-recovery'
 
 /** An accepted send's replay redelivers its nudge and follow-through; undefined when it carries none. */
 export function replayAcceptedSend(
@@ -52,5 +53,11 @@ export function replayAcceptedSend(
     runtime.notifyMessageArrived(target.to, target.type)
   }
   followThroughWorkerReport(runtime, db, settled)
+  if (settled) {
+    void recoverPendingPipelineAdvances(runtime, db, { triggerDispatchId: settled }).catch(
+      (error: unknown) =>
+        console.warn('[orchestration] pipeline advance replay recovery failed', settled, error)
+    )
+  }
   return { receipt: recovery ? recovery.finish(receipt) : receipt }
 }

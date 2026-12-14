@@ -1,7 +1,7 @@
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
-import { rewindHistoryIndexPastView } from './workspace-navigation-history'
+import { appendHistoryEntry, rewindHistoryIndexPastView } from './workspace-navigation-history'
 import { isAutomationsHistoryEntry } from './automations-page-location'
 import { appendAutomationsPageEntry } from './automations-page-history'
 
@@ -183,6 +183,50 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
       set((state) => ({
         activeView: state.previousViewBeforePlugins
       })),
+    setSelectedOrchestrationChartId: (id) => set({ selectedOrchestrationChartId: id }),
+    setActiveOrchestrationRunId: (id) => set({ activeOrchestrationRunId: id }),
+    openOrchestrationPage: (opts) => {
+      if (get().activeView !== 'orchestration') {
+        get().recordViewVisit('orchestration')
+      }
+      set((state) => ({
+        activeView: 'orchestration',
+        previousViewBeforeOrchestration:
+          state.activeView === 'orchestration'
+            ? state.previousViewBeforeOrchestration
+            : state.activeView,
+        ...(opts && 'chartId' in opts
+          ? { selectedOrchestrationChartId: opts.chartId ?? null }
+          : {}),
+        ...(opts && 'runId' in opts ? { activeOrchestrationRunId: opts.runId ?? null } : {})
+      }))
+    },
+    closeOrchestrationPage: () =>
+      set((state) => {
+        const rewoundIndex = rewindHistoryIndexPastView(state, 'orchestration')
+        const rewoundEntry = state.worktreeNavHistory[rewoundIndex]
+        if (
+          state.previousViewBeforeOrchestration === 'terminal' &&
+          state.activeWorktreeId &&
+          rewoundEntry !== state.activeWorktreeId
+        ) {
+          const synced = appendHistoryEntry(
+            {
+              worktreeNavHistory: state.worktreeNavHistory.slice(0, rewoundIndex + 1),
+              worktreeNavHistoryIndex: rewoundIndex
+            },
+            state.activeWorktreeId
+          )
+          return {
+            activeView: state.previousViewBeforeOrchestration,
+            ...synced
+          }
+        }
+        return {
+          activeView: state.previousViewBeforeOrchestration,
+          worktreeNavHistoryIndex: rewoundIndex
+        }
+      }),
     setNewWorkspaceDraft: (draft) => set({ newWorkspaceDraft: draft }),
     clearNewWorkspaceDraft: () => set({ newWorkspaceDraft: null })
   }

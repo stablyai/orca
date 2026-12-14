@@ -2,6 +2,11 @@ import { defineOrchestrationMethod } from '../access/orchestration-method-access
 import { startingDispatchCreator } from '../runs/dispatch-creator'
 import { gateCreateAccess, gateResolveAccess, inspectedRunAccess } from '../access/run-access-rules'
 import type { GateStatus } from '../../../../orchestration/db/orchestration-records'
+import {
+  CHART_GATE_OPTIONS,
+  onChartDecisionGateResolved
+} from '../../../../orchestration/charts/pipeline-gate-resolution'
+import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { Coordinator } from '../../../../orchestration/coordinator/coordinator'
 import {
   GateCreateParams,
@@ -117,9 +122,22 @@ export const ORCHESTRATION_GATE_METHODS = [
     },
     handler: (params, { runtime }) => {
       const db = runtime.getOrchestrationDb()
-      const gate = db.resolveGate(params.id, params.resolution)
+      if (db.hasAnyRunBlueprints() && db.findPipelineStageTransitionByGateId(params.id)) {
+        const trimmed = params.resolution.trim()
+        if (!CHART_GATE_OPTIONS.some((option) => option === trimmed)) {
+          throw new OrchestrationError(
+            'invalid_argument',
+            `Invalid chart quality gate answer "${params.resolution}". Expected one of: ${CHART_GATE_OPTIONS.join(', ')}.`,
+            { effectsApplied: false }
+          )
+        }
+      }
+      const { gate, claimed } = db.resolveGateWithClaim(params.id, params.resolution)
       if (!gate) {
         throw new Error(`Gate not found: ${params.id}`)
+      }
+      if (db.hasAnyRunBlueprints() && claimed) {
+        void onChartDecisionGateResolved(runtime, db, gate).catch(() => undefined)
       }
       return { gate }
     }

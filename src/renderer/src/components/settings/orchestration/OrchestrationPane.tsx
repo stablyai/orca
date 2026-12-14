@@ -25,6 +25,8 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 import { OrchestrationHostWorkerSettings } from './OrchestrationHostWorkerSettings'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import { activateRailDestination } from '@/components/app-rail/app-rail-destinations'
 
 const EXAMPLE_ICONS = {
   handoff: ArrowRightLeft,
@@ -51,6 +53,10 @@ export function OrchestrationPane({
 }: OrchestrationPaneProps): React.JSX.Element {
   const t = useTranslate()
   const [skillPromptOpen, setSkillPromptOpen] = useState(false)
+  const appRailVisible = settings.experimentalAppRail === true
+  const orchestrationButtonVisible = appRailVisible
+    ? settings.showOrchestrationButton === true
+    : settings.showOrchestrationSidebarButton !== false
   const searchQuery = useAppStore((s) => s.settingsSearchQuery)
   const showLocalRuntimeSettings = !isPairedWebClientWindow()
   const searchEntries = getOrchestrationPaneSearchEntries({
@@ -155,6 +161,43 @@ export function OrchestrationPane({
             updateSettings={updateSettings}
           />
         ) : null}
+        <SettingsSwitchRow
+          label={t('orchestrationCharts.settings.showButtonTitle', 'Show orchestration button')}
+          description={t(
+            'orchestrationCharts.settings.showButtonDescription',
+            'Show the Orchestration button in navigation. Charts remain available from Settings and the command palette.'
+          )}
+          checked={orchestrationButtonVisible}
+          onChange={() =>
+            void updateSettings(
+              appRailVisible
+                ? { showOrchestrationButton: !orchestrationButtonVisible }
+                : { showOrchestrationSidebarButton: !orchestrationButtonVisible }
+            )
+          }
+        />
+        <div className="py-3">
+          <button
+            type="button"
+            className="flex w-full items-center gap-3 rounded-md border border-border/60 bg-muted/20 px-4 py-3 text-left transition-colors hover:bg-muted/35 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => activateRailDestination('orchestration')}
+          >
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-background text-muted-foreground">
+              <Workflow className="size-4" />
+            </span>
+            <span className="min-w-0 flex-1 space-y-0.5">
+              <span className="block text-sm font-medium text-foreground">
+                {t('orchestrationCharts.settings.openCharts', 'Open Orchestration Charts')}
+              </span>
+              <span className="block text-xs font-normal text-muted-foreground">
+                {t(
+                  'orchestrationCharts.settings.openChartsDescription',
+                  'Design hierarchy or pipeline agent teams visually, sync YAML, and watch live runs.'
+                )}
+              </span>
+            </span>
+          </button>
+        </div>
       </SettingsGroup>
 
       {/* COMPAT(wsl-bridge): removed when WSL runs as an orcad host. */}

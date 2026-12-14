@@ -22,6 +22,7 @@ export function reactPluginOptions(): Options {
   }
   return {
     compiler: REACT_COMPILER_OPTIONS,
-    exclude: [/\/node_modules\//, reactCompilerExcludePattern()]
+    // Vite pre-bundles deps under .cache/vite/; never run React Compiler on minified third-party bundles.
+    exclude: [/[\\/]node_modules[\\/]/, /[\\/]\.cache[\\/]vite[\\/]/, reactCompilerExcludePattern()]
   }
 }

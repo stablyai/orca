@@ -44,7 +44,13 @@ const ORCHESTRATION_MUTATION_METHODS = new Set([
   'orchestration.federationStop',
   'orchestration.federationRelease',
   'orchestration.federationRetain',
-  'orchestration.peerRunCancel'
+  'orchestration.peerRunCancel',
+  'orchestration.chartSave',
+  'orchestration.chartDelete',
+  'orchestration.chartStart',
+  'orchestration.chartGateReject',
+  'orchestration.chartSeatRebind',
+  'orchestration.chartSeatPromote'
 ])
 
 const RETIRED_ORCHESTRATION_METHODS = new Set(['orchestration.run', 'orchestration.runStop'])

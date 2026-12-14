@@ -80,6 +80,10 @@ const RUN_CHILD_DELETES: readonly ChildDeleteSpec[] = [
   // Each message row updates about 17 indexes.
   { table: 'messages', where: 'run_id = ?1', pageRows: 32 },
   { table: 'tasks', where: 'run_id = ?1' },
+  { table: 'orchestration_pipeline_stage_state', where: 'run_id = ?1', skipIfEmpty: true },
+  { table: 'orchestration_chart_refusals', where: 'run_id = ?1', skipIfEmpty: true },
+  { table: 'orchestration_seat_bindings', where: 'run_id = ?1', skipIfEmpty: true },
+  { table: 'orchestration_run_blueprints', where: 'run_id = ?1', skipIfEmpty: true },
   { table: 'structured_pointer_operations', where: "mailbox_handle = 'run:' || ?1" },
   // The deletes above record each Task, Dispatch and worker row; the Run's own delete would drop all.
   { table: 'removed_orchestration_work', where: 'run_id = ?1' }
@@ -226,6 +230,7 @@ export function* retireSettledRun(
         return false
       }
       orchestrationDb.hasAnyDispatchContextsCache = undefined
+      orchestrationDb.hasAnyRunBlueprintsCache = undefined
       if (step.deletedDispatchIds.length > 0) {
         orchestrationDb.workerDockSources.forgetDispatches(runId, step.deletedDispatchIds)
       }
@@ -265,6 +270,7 @@ export function* retireSettledRun(
       }
       if (remainingDispatchIds) {
         orchestrationDb.hasAnyDispatchContextsCache = undefined
+        orchestrationDb.hasAnyRunBlueprintsCache = undefined
         orchestrationDb.workerDockSources.forgetRun(runId, remainingDispatchIds)
         return true
       }
