@@ -11,18 +11,21 @@ const DOLLAR_NAME_CONTINUATION_REGEX = new RegExp(
   'uy'
 )
 
-/** The path from `startIndex` read on through the `$` name at `dollarIndex`; null when none is there. */
+/** The path from `startIndex` read on through the `$` name at `dollarIndex`, and where its text ends untrimmed. */
 export function readDollarNameRange(
   lineText: string,
   startIndex: number,
   dollarIndex: number
-): DetectedTerminalFileLinkRange | null {
+): { range: DetectedTerminalFileLinkRange; rawEndIndex: number } | null {
   DOLLAR_NAME_CONTINUATION_REGEX.lastIndex = dollarIndex
   const continuation = DOLLAR_NAME_CONTINUATION_REGEX.exec(lineText)?.[0]
-  return continuation
-    ? trimTerminalPathBoundaryPunctuation(
-        lineText.slice(startIndex, dollarIndex) + continuation,
-        startIndex
-      )
-    : null
+  if (!continuation) {
+    return null
+  }
+  const rawEndIndex = dollarIndex + continuation.length
+  const range = trimTerminalPathBoundaryPunctuation(
+    lineText.slice(startIndex, rawEndIndex),
+    startIndex
+  )
+  return range && { range, rawEndIndex }
 }

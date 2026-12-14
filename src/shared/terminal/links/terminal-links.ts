@@ -181,34 +181,38 @@ function detectLocalPathLinks(
     if (link) {
       paths.push(link)
     }
-    // A guess: `docs/v2메모` may be the real name, so the host settles which reading exists.
-    const unglued = trimGluedNonAsciiProse(range)
-    // Prose glued on the left (`见src/a.ts文件`) is cut after the right side; `作业1/` keeps the right-cut reading.
-    const proseCut = trimLeadingGluedCjkProse(unglued ?? range)
-    // Why: a word-start `@` begins a scoped package (`@scope/pkg/a.ts`) or an agent mention (`@src/a.ts`); the host keeps the `@` reading only if it exists.
-    const scoped = readScopedPackageRange(lineText, range)
-    const wordGluedDrive = readWordGluedDriveRange(lineText, range, previousMatchEndIndex)
-    for (const reading of [unglued, proseCut, scoped, wordGluedDrive]) {
-      const readingLink = reading ? toParsedTerminalFileLink(reading) : null
-      if (readingLink) {
-        spacedPaths.push(readingLink)
-      }
-    }
     // Why: a path inside an earlier `$` path shares its end; rereading would rescan the rest of the word.
     const dollarPath =
       rawStart < dollarPathEndIndex ? null : readDollarNameRange(lineText, rawStart, matchEndIndex)
-    if (dollarPath) {
-      dollarPathEndIndex = dollarPath.endIndex
+    const growthStarts: { range: DetectedTerminalFileLinkRange; rawEndIndex: number }[] = []
+    for (const start of [
+      { range, rawEndIndex: matchEndIndex },
+      ...(dollarPath ? [dollarPath] : [])
+    ]) {
+      const path = start.range
+      // A guess: `docs/v2메모` may be the real name, so the host settles which reading exists.
+      const unglued = trimGluedNonAsciiProse(path)
+      // Prose glued on the left (`见src/a.ts文件`) is cut after the right side; `作业1/` keeps the right-cut reading.
+      const proseCut = trimLeadingGluedCjkProse(unglued ?? path)
+      // Why: a word-start `@` begins a scoped package (`@scope/pkg/a.ts`) or an agent mention (`@src/a.ts`); the host keeps the `@` reading only if it exists.
+      const scoped = readScopedPackageRange(lineText, path)
+      const wordGluedDrive = readWordGluedDriveRange(lineText, path, previousMatchEndIndex)
+      // Why: `"-IC:\Program Files\a.h"` grows from the glued drive too; the host keeps the reading that exists.
+      growthStarts.push(start, ...(wordGluedDrive ? [{ ...start, range: wordGluedDrive }] : []))
+      const dollarReading = start === dollarPath ? path : null
+      for (const reading of [dollarReading, unglued, proseCut, scoped, wordGluedDrive]) {
+        const readingLink = reading ? toParsedTerminalFileLink(reading) : null
+        if (readingLink) {
+          spacedPaths.push(readingLink)
+        }
+      }
+      const gitDiffUnprefixed = readGitDiffUnprefixedRange(lineText, path)
+      const gitDiffLink = gitDiffUnprefixed ? toParsedTerminalFileLink(gitDiffUnprefixed) : null
+      if (gitDiffLink) {
+        repoRootPaths.push(gitDiffLink)
+      }
     }
-    const dollarLink = dollarPath ? toParsedTerminalFileLink(dollarPath) : null
-    if (dollarLink) {
-      spacedPaths.push(dollarLink)
-    }
-    const gitDiffUnprefixed = readGitDiffUnprefixedRange(lineText, dollarPath ?? range)
-    const gitDiffLink = gitDiffUnprefixed ? toParsedTerminalFileLink(gitDiffUnprefixed) : null
-    if (gitDiffLink) {
-      repoRootPaths.push(gitDiffLink)
-    }
+    dollarPathEndIndex = Math.max(dollarPathEndIndex, dollarPath?.rawEndIndex ?? 0)
     // A closer followed by prose may also be a literal filename; let the host settle that reading.
     if (parenthesizedRange && literalRange && literalRange.endIndex > range.endIndex) {
       const literalLink = toParsedTerminalFileLink(literalRange)
@@ -220,16 +224,14 @@ function detectLocalPathLinks(
     if (rawStart < grownWordEndIndex) {
       continue
     }
-    const grown = growSpacedPathRanges(lineText, range, matchEndIndex)
-    grownWordEndIndex = grown.wordEndIndex
-    // Why: `"-IC:\Program Files\a.h"` grows from the glued drive too; the host keeps the reading that exists.
-    const gluedDriveGrowth = wordGluedDrive
-      ? growSpacedPathRanges(lineText, wordGluedDrive, matchEndIndex).ranges
-      : []
-    for (const spacedRange of [...grown.ranges, ...gluedDriveGrowth]) {
-      const spacedLink = toParsedTerminalFileLink(spacedRange)
-      if (spacedLink) {
-        spacedPaths.push(spacedLink)
+    for (const start of growthStarts) {
+      const grown = growSpacedPathRanges(lineText, start.range, start.rawEndIndex)
+      grownWordEndIndex = Math.max(grownWordEndIndex, grown.wordEndIndex)
+      for (const spacedRange of grown.ranges) {
+        const spacedLink = toParsedTerminalFileLink(spacedRange)
+        if (spacedLink) {
+          spacedPaths.push(spacedLink)
+        }
       }
     }
   }
