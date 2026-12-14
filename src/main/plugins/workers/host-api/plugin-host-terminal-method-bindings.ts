@@ -51,7 +51,36 @@ async function inFocusedWorkspace(
   return terminals.some((terminal) => terminal.id === terminalId)
 }
 
+async function assertInActiveWorktree(
+  services: PluginHostServices,
+  terminalId: string
+): Promise<void> {
+  const context = await services.resolveActiveWorktreeContext()
+  if (!context) {
+    throw new Error('no active worktree is available for terminal input')
+  }
+  // Handles outlive focus changes; revalidate current workspace membership before terminal input.
+  const terminals = await services.listWorktreeTerminals(context.worktreeId)
+  if (!terminals.some((terminal) => terminal.id === terminalId)) {
+    throw new Error('terminal is outside the active worktree')
+  }
+}
+
 export const PLUGIN_TERMINAL_ACTION_HANDLERS = {
+  'terminal.sendText': bind(
+    api['terminal.sendText'],
+    async (params, { pluginId, services, scope }) => {
+      // A terminal this plugin opened (`terminal.create`, `agent.launch`) takes input wherever it
+      // is, as `terminal.close` allows; any other one must be in the active worktree.
+      if (!isPluginOpenedTerminal(pluginId, params.terminalId)) {
+        await assertInActiveWorktree(services, params.terminalId)
+      }
+      const { text, enter } = params
+      scope.assertActive()
+      const result = await services.sendTerminalText(params.terminalId, { text, enter })
+      return { accepted: result.accepted }
+    }
+  ),
   'terminal.list': bind(api['terminal.list'], async ({ workspaceId }, { services, scope }) => {
     const answer = await rpc(services)(
       'terminal.list',
@@ -88,8 +117,8 @@ export const PLUGIN_TERMINAL_ACTION_HANDLERS = {
     return { focused: terminalFocusAnswer.parse(answer).focus.navigated !== false }
   }),
   'terminal.close': bind(api['terminal.close'], async ({ terminalId }, ctx) => {
-    // Destructive, so narrower than focus: the focused workspace's terminals (where
-    // `terminal.sendText` may type), or ones this plugin opened wherever they are.
+    // Destructive, so narrower than focus: the terminals `terminal.sendText` may type into, the
+    // focused workspace's and ones this plugin opened wherever they are.
     if (
       !isPluginOpenedTerminal(ctx.pluginId, terminalId) &&
       !(await inFocusedWorkspace(ctx.services, terminalId))

@@ -196,21 +196,6 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
       )
     }
   }),
-  'terminal.sendText': bind(api['terminal.sendText'], async (params, { services, scope }) => {
-    const context = await services.resolveActiveWorktreeContext()
-    if (!context) {
-      throw new Error('no active worktree is available for terminal input')
-    }
-    // Handles outlive focus changes; revalidate current workspace membership before terminal input.
-    const terminals = await services.listWorktreeTerminals(context.worktreeId)
-    if (!terminals.some((terminal) => terminal.id === params.terminalId)) {
-      throw new Error('terminal is outside the active worktree')
-    }
-    const { text, enter } = params
-    scope.assertActive()
-    const result = await services.sendTerminalText(params.terminalId, { text, enter })
-    return { accepted: result.accepted }
-  }),
   'notifications.show': bind(api['notifications.show'], async (params, { pluginId, services }) =>
     services.dispatchPluginNotification({ pluginId, title: params.title, body: params.body })
   ),

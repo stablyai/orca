@@ -40,7 +40,7 @@ declare module 'orca/host' {
       result: { workspaceId?: string; branch: string; displayName: string; terminals: { id: string; title?: string }[] } | null
       surfaces: "worker" | "panel" | "editor"
     }
-    /** Types text into one terminal named by id, optionally pressing Enter. Since host API 1.0. */
+    /** Types text into one terminal named by id, optionally pressing Enter: a terminal of the focused workspace, or one this plugin opened (`terminal.create`, `agent.launch`) wherever it is. Any other terminal is refused with `action_failed`. Typing into a terminal this plugin opened outside the focused workspace needs an Orca release after 1.4.310; older ones refuse it like any other, and `api.minor` does not tell them apart. Since host API 1.0. */
     "terminal.sendText": {
       params: { terminalId: string; text: string; enter?: boolean }
       result: { accepted: boolean }
