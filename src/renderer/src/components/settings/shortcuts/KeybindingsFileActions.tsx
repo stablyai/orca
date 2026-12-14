@@ -17,6 +17,7 @@ import {
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { floatingWorkspaceUnavailableReason } from '@/components/floating-terminal/workspace/floating-workspace-availability'
 import { appStoreActions } from '@/store/actions'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 function openFailureMessage(reason: string, t: Translate): string {
   switch (reason) {
@@ -128,12 +129,11 @@ export function KeybindingsFileActions(): React.JSX.Element {
       })
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.KeybindingsFileActions.dd532a01ce',
-              'Failed to open keybindings in Orca.'
-            )
+        readIpcErrorDetail(error) ??
+          t(
+            'auto.components.settings.KeybindingsFileActions.dd532a01ce',
+            'Failed to open keybindings in Orca.'
+          )
       )
     }
   }
@@ -160,12 +160,11 @@ export function KeybindingsFileActions(): React.JSX.Element {
       }
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.KeybindingsFileActions.c5886a31cc',
-              'Failed to open external editor.'
-            )
+        readIpcErrorDetail(error) ??
+          t(
+            'auto.components.settings.KeybindingsFileActions.c5886a31cc',
+            'Failed to open external editor.'
+          )
       )
     }
   }
