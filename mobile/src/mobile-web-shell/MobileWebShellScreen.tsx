@@ -113,6 +113,7 @@ export function MobileWebShellScreen({
     noticeSlot,
     retry,
     reportShellFailure,
+    reportRouteUnsupported,
     reportDocumentStarted,
     reportDocumentLoaded,
     reportPageReady,
@@ -301,6 +302,7 @@ export function MobileWebShellScreen({
             botLinkUpdateNeededLine(t, hostName === undefined ? [] : [hostName], getUiIntlLocale())
           )
         },
+        routeUnsupported: reportRouteUnsupported,
         documentFailed: (detail) => reportShellFailure('document-load-failed', false, detail)
       })
     },
@@ -333,9 +335,10 @@ export function MobileWebShellScreen({
     setOptions: navigation.setOptions,
     parent: navigation.getParent()
   })
-  useLayoutEffect(() => {
-    connectorReturn.bindSend(bridge.sendConnectorReturn)
-  }, [connectorReturn, bridge.sendConnectorReturn])
+  useLayoutEffect(
+    () => connectorReturn.bindSend(bridge.sendConnectorReturn),
+    [connectorReturn, bridge.sendConnectorReturn]
+  )
   useReportedShellOverlayLoad(onOverlayLoad, state, pageFrame, downloadProgress)
 
   // Profile failures preserve verified bundle bytes and retry the device store.

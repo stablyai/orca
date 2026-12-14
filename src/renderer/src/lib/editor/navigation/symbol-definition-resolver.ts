@@ -9,6 +9,7 @@ import {
   selectRankedCrossFileCandidates
 } from './definition-candidate-ranking'
 import { resolveDirectImportDefinitions } from './direct-import-definition-resolver'
+import { toModuleStartTarget } from './import-candidate-paths'
 import {
   extractImportSpecifierAtColumn,
   isImportOrExportLine,
@@ -35,6 +36,8 @@ export type SymbolDefinitionTarget = {
   endLine: number
   /** 1-based end column. */
   endColumn: number
+  /** True when the target is the start of a whole module rather than a declaration. */
+  isModule?: boolean
 }
 
 export type DefinitionSearchHost = {
@@ -139,7 +142,7 @@ export async function resolveSymbolDefinitions(
       return []
     }
     if (resolvedImport) {
-      const results = [{ ...resolvedImport, line: 1, column: 1, endLine: 1, endColumn: 1 }]
+      const results = [toModuleStartTarget(resolvedImport)]
       resolutionCache.set(cacheKey, results)
       return results
     }

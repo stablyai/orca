@@ -13,6 +13,7 @@ import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/v
 import { useAppStore } from '../../../store/index'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
 import {
   isOwnedSshTargetId,
@@ -198,12 +199,11 @@ export const SshStatusSegment = React.memo(function SshStatusSegment(): React.JS
         recordFeatureInteraction('ssh')
       } catch (err) {
         toast.error(
-          err instanceof Error
-            ? err.message
-            : translate(
-                'auto.components.status.bar.SshStatusSegment.runtime_disconnect_failed',
-                'Disconnect failed'
-              )
+          readIpcErrorDetail(err) ??
+            translate(
+              'auto.components.status.bar.SshStatusSegment.runtime_disconnect_failed',
+              'Disconnect failed'
+            )
         )
       }
     },

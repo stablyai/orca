@@ -156,6 +156,7 @@ export function GitLabDescriptionTab({ item, state, detailsEditing, reviewAction
                 value={reviewerDraftId}
                 disabled={reviewerUpdating || reviewerOptionRows.length === 0}
                 onChange={(event) => setReviewerDraftId(event.target.value)}
+                aria-label={t('auto.components.GitLabItemDialog.05939e977d', 'Add reviewer')}
                 className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs text-foreground"
               >
                 <option value="">
