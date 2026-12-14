@@ -19,6 +19,12 @@ describe('HA coordinator state hand-over', () => {
     dirs.push(leader, next)
     await mkdir(join(leader, 'profiles', 'p1', 'cache'), { recursive: true })
     await writeFile(join(leader, 'orca-devices.json'), '{"devices":[1]}')
+    await writeFile(join(leader, 'orca-secret-protection.json'), '{"root":1}')
+    await writeFile(join(leader, 'bot-share-devices.json'), '{"v":1}')
+    await writeFile(join(leader, 'connector-host-key.json'), '{"k":1}')
+    await writeFile(join(leader, 'mobile-relay-revoke-outbox.json'), '[]')
+    await writeFile(join(leader, 'webhook-host.json'), 'not handed over')
+    await writeFile(join(leader, 'profiles', 'p1', 'ssh-host-keys.json'), '{"hostKeys":[]}')
     await writeFile(join(leader, 'profiles', 'p1', 'orca-secret-protection.json'), '{"p":1}')
     await writeFile(join(leader, 'profiles', 'p1', 'browser-host-client-identity.json'), '{"id":1}')
     await writeFile(
@@ -28,12 +34,18 @@ describe('HA coordinator state hand-over', () => {
 
     const files = await collectStateFiles(leader)
     expect(Object.keys(files).sort()).toEqual([
+      'bot-share-devices.json',
+      'connector-host-key.json',
+      'mobile-relay-revoke-outbox.json',
       'orca-devices.json',
+      'orca-secret-protection.json',
       'profiles/p1/browser-host-client-identity.json',
-      'profiles/p1/orca-secret-protection.json'
+      'profiles/p1/orca-secret-protection.json',
+      'profiles/p1/ssh-host-keys.json'
     ])
 
     await restoreStateFiles(next, files)
+    expect(await readFile(join(next, 'orca-secret-protection.json'), 'utf8')).toBe('{"root":1}')
     expect(
       await readFile(join(next, 'profiles', 'p1', 'orca-secret-protection.json'), 'utf8')
     ).toBe('{"p":1}')

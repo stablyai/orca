@@ -12,8 +12,15 @@ const MAX_STATE_BYTES = 768 * 1024
  *  files only: usage logs and caches a new leader rebuilds stay out, so the Secret limit never decides a takeover. */
 export const STATE_ALLOWLIST = [
   'orca-devices.json',
+  'bot-share-devices.json',
   // Which one-time install link this coordinator adopted: a takeover never adopts it again.
   'pairing-bootstrap.json',
+  // Signs connector token mints for host-installation.json's id; a new key locks the host out until a fresh sign-in.
+  'connector-host-key.json',
+  // Revocations and removals not yet accepted upstream; losing one leaves a revoked device live.
+  'mobile-relay-revoke-outbox.json',
+  'mobile-push-unregister-outbox.json',
+  'bot-share-phone-credential-outbox.json',
   'orca-environments.json',
   'orca-host-instance.json',
   'runtime-network-source-policy.json',
@@ -21,7 +28,9 @@ export const STATE_ALLOWLIST = [
   'codex-pane-accounts.json',
   'codex-hook-trust.json',
   'claude-observed-config-dirs.json',
+  'orca-secret-protection.json',
   'profiles/*/orca-secret-protection.json',
+  'profiles/*/ssh-host-keys.json',
   'profiles/*/browser-host-client-identity.json'
 ]
 

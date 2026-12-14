@@ -1258,8 +1258,15 @@ data:
      *  files only: usage logs and caches a new leader rebuilds stay out, so the Secret limit never decides a takeover. */
     export const STATE_ALLOWLIST = [
       'orca-devices.json',
+      'bot-share-devices.json',
       // Which one-time install link this coordinator adopted: a takeover never adopts it again.
       'pairing-bootstrap.json',
+      // Signs connector token mints for host-installation.json's id; a new key locks the host out until a fresh sign-in.
+      'connector-host-key.json',
+      // Revocations and removals not yet accepted upstream; losing one leaves a revoked device live.
+      'mobile-relay-revoke-outbox.json',
+      'mobile-push-unregister-outbox.json',
+      'bot-share-phone-credential-outbox.json',
       'orca-environments.json',
       'orca-host-instance.json',
       'runtime-network-source-policy.json',
@@ -1267,7 +1274,9 @@ data:
       'codex-pane-accounts.json',
       'codex-hook-trust.json',
       'claude-observed-config-dirs.json',
+      'orca-secret-protection.json',
       'profiles/*/orca-secret-protection.json',
+      'profiles/*/ssh-host-keys.json',
       'profiles/*/browser-host-client-identity.json'
     ]
     
@@ -2073,7 +2082,7 @@ spec:
         app.kubernetes.io/instance: example
         app.kubernetes.io/component: coordinator
       annotations:
-        checksum/scripts: 647ab5badeb1d2410c479cbabe0d36bbc65f196283306d001e9fcc0a3d9b4232
+        checksum/scripts: 16913758a40bae47e2cd152ea6041c0efb2229770059a9084b1095d810fdcc12
     spec:
       automountServiceAccountToken: false
       serviceAccountName: example
