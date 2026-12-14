@@ -545,8 +545,13 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
           content: JSON.stringify({ text })
         }
       })
+    const targetOf = (op: (typeof server.ops)[number]) =>
+      op.targetId ??
+      server.ops.find(
+        (o) => (o.kind === 'send' || o.kind === 'reply') && o.messageId === op.messageId
+      )?.targetId
     const countSent = (targetId: string, text: string) =>
-      server.ops.filter((op) => op.targetId === targetId && op.content?.includes(text)).length
+      server.ops.filter((op) => targetOf(op) === targetId && op.content?.includes(text)).length
 
     // 1) Owner DM bound to legacy bot-chat + teammate DM at once -> each gets its own bot chat, not Home Chat.
     await Promise.all([
