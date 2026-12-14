@@ -105,22 +105,25 @@ export function renameShellHistories(
     return
   }
   let renamed = false
-  for (const [oldId, newId] of ids) {
-    const from = join(root, hashWorktreeId(oldId))
-    const to = join(root, hashWorktreeId(newId))
-    if (existsSync(from)) {
-      if (!existsSync(to)) {
-        renameSync(from, to)
-        renamed = true
-      } else if (from !== to && collision === 'fail') {
-        throw new Error('Shell history already exists at the relocation destination')
+  try {
+    for (const [oldId, newId] of ids) {
+      const from = join(root, hashWorktreeId(oldId))
+      const to = join(root, hashWorktreeId(newId))
+      if (existsSync(from)) {
+        if (!existsSync(to)) {
+          renameSync(from, to)
+          renamed = true
+        } else if (from !== to && collision === 'fail') {
+          throw new Error('Shell history already exists at the relocation destination')
+        }
       }
+      // The history sweep keeps a folder whose meta names a live worktree.
+      rewriteShellHistoryMeta(to, oldId, newId)
     }
-    // The history sweep keeps a folder whose meta names a live worktree.
-    rewriteShellHistoryMeta(to, oldId, newId)
-  }
-  if (renamed) {
-    syncDirectoryDurablySync(root)
+  } finally {
+    if (renamed) {
+      syncDirectoryDurablySync(root)
+    }
   }
 }
 
