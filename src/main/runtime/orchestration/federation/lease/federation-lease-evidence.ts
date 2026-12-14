@@ -10,6 +10,29 @@ export type FederationLeaseEvidenceProvider = (server: {
 const EVIDENCE_TIMEOUT_MS = 15_000
 const EVIDENCE_MAX_OUTPUT_BYTES = 16_384
 const FACT_LIMIT = 16
+/** All the command sees of this process: never gateway paths or provider keys. Kubernetes service
+ *  variables let kubectl find the API in a pod; the Windows ones let a program start at all. */
+const EVIDENCE_ENV = [
+  'PATH',
+  'HOME',
+  'KUBECONFIG',
+  'KUBERNETES_SERVICE_HOST',
+  'KUBERNETES_SERVICE_PORT',
+  'SystemRoot',
+  'ComSpec',
+  'PATHEXT'
+]
+
+function evidenceEnv(env: NodeJS.ProcessEnv): Record<string, string> {
+  const kept: Record<string, string> = {}
+  for (const name of EVIDENCE_ENV) {
+    const value = env[name]
+    if (value !== undefined) {
+      kept[name] = value
+    }
+  }
+  return kept
+}
 
 /** ORCA_FEDERATION_EVIDENCE_COMMAND names an executable that gets the server in ORCA_ENVIRONMENT_ID and
  *  ORCA_ENVIRONMENT_NAME and prints {"verdict":"gone"|"present"|"unknown","facts":{...}}. Orca runs no
@@ -26,7 +49,7 @@ export function commandEvidenceProvider(
       const result = await runProcess({
         program,
         env: {
-          ...env,
+          ...evidenceEnv(env),
           ORCA_ENVIRONMENT_ID: server.environmentId,
           ORCA_ENVIRONMENT_NAME: server.environmentName ?? ''
         },
