@@ -20,12 +20,12 @@ import {
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileAgentLaunchQueries } from '../../../agent-launch/mobile-agent-launch-queries'
 import { newTabAgentOptionsFrom } from '../../../agent-launch/mobile-new-tab-agent-loader'
-import { isSyntheticWorkspaceRoute } from '../../../synthetic-workspace-route'
+import { isFloatingWorkspaceWorktreeId } from '../../../floating-workspace'
 import type {
   MobileStructuredHarnessSwitch,
   MobileStructuredHarnessSwitchPending
 } from '../../agent-session/mobile-structured-agent-session-contract'
-import { useMobileRegisteredAgents } from '../../agent-session/use-mobile-registered-agent'
+import { useMobileRegisteredAgentsState } from '../../agent-session/use-mobile-registered-agent'
 
 const TARGET_IDS = new Set(['effort', 'fastMode', 'serviceTier'])
 export type MobileHarnessSwitchAgentOption = { agent: string; label: string }
@@ -43,6 +43,17 @@ export type MobileHarnessSwitchPickerData = {
   targetDescriptors: SessionOptionDescriptor[]
   targetModelLabel?: string
   setTargetOption: (id: string, value: SessionOptionValue) => Promise<boolean>
+}
+
+export function harnessSwitchTargetWorktree(worktreeId: string): string | undefined {
+  if (
+    !worktreeId ||
+    isFloatingWorkspaceWorktreeId(worktreeId) ||
+    worktreeId.startsWith('shared:')
+  ) {
+    return undefined
+  }
+  return worktreeId.startsWith('id:') ? worktreeId : `id:${worktreeId}`
 }
 
 const targetEntry = (agent: string, catalog: AgentSessionModelCatalogResult) =>
@@ -122,7 +133,14 @@ export function buildTargetSessionOptions(args: {
         valueSource: picked !== undefined ? 'applied' : 'default'
       })
     } else if (opt.kind.choices.length > 0) {
-      const currentValue = picked ?? seeded ?? (opt.kind.defaultValue || undefined)
+      const { choices } = opt.kind
+      const validChoice = (candidate: string | undefined): string | undefined =>
+        candidate !== undefined && choices.some((choice) => choice.value === candidate)
+          ? candidate
+          : undefined
+      const validPicked = validChoice(picked)
+      const currentValue =
+        validPicked ?? validChoice(seeded) ?? (opt.kind.defaultValue || undefined)
       descriptors.push({
         ...base,
         kind: {
@@ -134,7 +152,7 @@ export function buildTargetSessionOptions(args: {
             ...(description && { description })
           }))
         },
-        valueSource: picked !== undefined ? 'applied' : currentValue ? 'default' : 'unknown'
+        valueSource: validPicked !== undefined ? 'applied' : currentValue ? 'default' : 'unknown'
       })
     }
   }
@@ -157,11 +175,20 @@ export function buildTargetSwitchPatch(args: {
   const models = entry ? agentPickerModels(entry, 'chat') : []
   if (descriptorId === 'model') {
     options.model = String(value)
-    const valid = entry
-      ? new Set(agentPickerEntryOptions(entry, options.model, 'chat').map((o) => o.id))
+    const nextOptions = entry
+      ? new Map(agentPickerEntryOptions(entry, options.model, 'chat').map((o) => [o.id, o]))
       : null
     for (const id of TARGET_IDS) {
-      if (valid && !valid.has(id)) {
+      const current = options[id]
+      if (!nextOptions || current === undefined) {
+        continue
+      }
+      const next = nextOptions.get(id)
+      if (
+        !next ||
+        (next.kind.type === 'select' &&
+          !next.kind.choices.some((choice) => choice.value === current))
+      ) {
         delete options[id]
       }
     }
@@ -192,7 +219,11 @@ export function useMobileHarnessSwitchPicker(args: {
     enabled: canQuery,
     observeLoaded: sheetOpen
   })
-  const registered = useMobileRegisteredAgents(client, canQuery)
+  const {
+    rows: registered,
+    failed: registeredFailed,
+    retry: retryRegistered
+  } = useMobileRegisteredAgentsState(client, canQuery)
 
   const agents = useMemo<MobileHarnessSwitchAgentOption[]>(() => {
     const rows: MobileHarnessSwitchAgentOption[] = []
@@ -228,12 +259,7 @@ export function useMobileHarnessSwitchPicker(args: {
     pendingSwitch && unavailableReason === null && pendingSwitch.agent !== activeAgent
       ? pendingSwitch.agent
       : null
-  const worktree =
-    !worktreeId || isSyntheticWorkspaceRoute(worktreeId)
-      ? undefined
-      : worktreeId.startsWith('id:')
-        ? worktreeId
-        : `id:${worktreeId}`
+  const worktree = harnessSwitchTargetWorktree(worktreeId)
   const host = useHostTargetModelChoices(client, connected, {
     agent: targetAgent,
     worktree,
@@ -254,7 +280,8 @@ export function useMobileHarnessSwitchPicker(args: {
   const retryInventory = useCallback(() => {
     void detection.refetch()
     void settings.refetch()
-  }, [detection, settings])
+    retryRegistered()
+  }, [detection, retryRegistered, settings])
   const setTargetOption = useCallback(
     async (id: string, value: SessionOptionValue) => {
       const patch = buildTargetSwitchPatch({ harnessSwitch, host, descriptorId: id, value })
@@ -262,13 +289,19 @@ export function useMobileHarnessSwitchPicker(args: {
     },
     [harnessSwitch, host]
   )
-  return {
-    agents,
-    inventoryFailed:
-      canQuery && unavailableReason === null && (detection.isError || settings.isError),
-    retryInventory,
-    targetDescriptors,
-    targetModelLabel,
-    setTargetOption
-  }
+  const inventoryFailed =
+    canQuery &&
+    unavailableReason === null &&
+    (detection.isError || settings.isError || registeredFailed)
+  return useMemo(
+    () => ({
+      agents,
+      inventoryFailed,
+      retryInventory,
+      targetDescriptors,
+      targetModelLabel,
+      setTargetOption
+    }),
+    [agents, inventoryFailed, retryInventory, setTargetOption, targetDescriptors, targetModelLabel]
+  )
 }
