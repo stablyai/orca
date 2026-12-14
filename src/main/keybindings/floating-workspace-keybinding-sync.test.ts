@@ -8,10 +8,12 @@ import { resolveWindowShortcutAction } from '../../shared/keybindings/window-sho
 import { KeybindingService } from './keybinding-service'
 import { getUserKeybindingsPath } from './keybinding-file'
 import { installFloatingWorkspaceKeybindingSync } from './floating-workspace-keybinding-sync'
+import { areFloatingWorkspaceShortcutsActive } from '../../shared/settings/floating-workspace-cohort'
 
 const MOD_ALT_A = { type: 'keyDown', key: 'a', code: 'KeyA', meta: true, alt: true }
 const EXISTING_ON = { floatingWorkspaceInSettings: true, floatingTerminalEnabled: true }
 const EXISTING_OFF = { floatingWorkspaceInSettings: true, floatingTerminalEnabled: false }
+const NEW_PROFILE_OFF = { floatingWorkspaceInSettings: false, floatingTerminalEnabled: false }
 
 let homePath = ''
 
@@ -33,8 +35,7 @@ function harness(initial: Partial<GlobalSettings>) {
   const keybindings = new FlakyKeybindingService({
     homePath,
     platform: 'darwin',
-    getFloatingWorkspaceShortcutsActive: () =>
-      settings.floatingWorkspaceInSettings === true && settings.floatingTerminalEnabled === true
+    getFloatingWorkspaceShortcutsActive: () => areFloatingWorkspaceShortcutsActive(settings)
   })
   const broadcasts: KeybindingFileSnapshot[] = []
   const reconcile = vi.fn()
@@ -121,6 +122,20 @@ describe('floating workspace keybinding sync', () => {
     expect(fallback?.exists).toBe(false)
     expect(fallback?.overrides['tab.newTerminal']).toBeUndefined()
     expect(fallback?.floatingWorkspaceShortcutsActive).toBe(false)
+    expect(h.routedAction()).toBeNull()
+  })
+
+  it('activates the shortcut for a new profile once the feature is turned on', () => {
+    const h = harness(NEW_PROFILE_OFF)
+    expect(h.keybindings.getSnapshot().floatingWorkspaceShortcutsActive).toBe(false)
+    expect(h.routedAction()).toBeNull()
+
+    h.setEnabled(true)
+    expect(h.broadcasts.at(-1)?.floatingWorkspaceShortcutsActive).toBe(true)
+    expect(h.routedAction()).toEqual({ type: 'toggleFloatingTerminal' })
+
+    h.setEnabled(false)
+    expect(h.broadcasts.at(-1)?.floatingWorkspaceShortcutsActive).toBe(false)
     expect(h.routedAction()).toBeNull()
   })
 

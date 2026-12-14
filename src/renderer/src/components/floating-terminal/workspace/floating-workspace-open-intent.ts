@@ -1,4 +1,10 @@
 export const TOGGLE_FLOATING_TERMINAL_EVENT = 'orca-toggle-floating-terminal'
+export const TOGGLE_FLOATING_TERMINAL_MAXIMIZED_EVENT = 'orca-toggle-floating-terminal-maximized'
+
+/** The open panel owns its maximize state, so callers outside it ask by event. */
+export function requestFloatingTerminalMaximizeToggle(): void {
+  window.dispatchEvent(new Event(TOGGLE_FLOATING_TERMINAL_MAXIMIZED_EVENT))
+}
 
 // Keep one-shot maximize intent across closed→mounted: the panel’s keyboard handler is absent until App opens it.
 let openMaximizedIntentAt: number | null = null
