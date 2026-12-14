@@ -17,6 +17,7 @@ type GeminiLiveApiKeyDialogProps = {
   configured: boolean
   apiKeyDraft: string
   pending: boolean
+  errorMessage: string | null
   onOpenChange: (open: boolean) => void
   onApiKeyDraftChange: (value: string) => void
   onSave: () => void
@@ -28,6 +29,7 @@ export function GeminiLiveApiKeyDialog({
   configured,
   apiKeyDraft,
   pending,
+  errorMessage,
   onOpenChange,
   onApiKeyDraftChange,
   onSave,
@@ -65,6 +67,7 @@ export function GeminiLiveApiKeyDialog({
                 : t('components.settings.voice.codexVoiceMode.geminiKeyPlaceholder', 'AIza...')
             }
             disabled={pending}
+            aria-invalid={errorMessage !== null}
             onChange={(event) => onApiKeyDraftChange(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && apiKeyDraft.trim()) {
@@ -72,12 +75,17 @@ export function GeminiLiveApiKeyDialog({
               }
             }}
           />
+          {errorMessage ? (
+            <p role="alert" className="text-xs text-destructive">
+              {errorMessage}
+            </p>
+          ) : null}
         </div>
         <p className="flex items-center gap-1.5 text-2xs text-muted-foreground/70">
           <Lock className="size-3 shrink-0" />
           {t(
             'components.settings.voice.codexVoiceMode.geminiKeyStorageNote',
-            'Stored on the host in ~/.orca using Electron encrypted storage when available, and never exposed to the UI.'
+            'Stored encrypted on the host using the OS keychain (~/.orca) and never exposed to the UI.'
           )}
         </p>
         <DialogFooter>

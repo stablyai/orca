@@ -61,6 +61,7 @@ export function VoiceCodexVoiceModeSettings({
   const [geminiDialogOpen, setGeminiDialogOpen] = useState(false)
   const [geminiKeyDraft, setGeminiKeyDraft] = useState('')
   const [geminiKeyPending, setGeminiKeyPending] = useState(false)
+  const [geminiKeyError, setGeminiKeyError] = useState<string | null>(null)
   const [geminiKeyProtection, setGeminiKeyProtection] = useState<SecretAtRestProtection | null>(
     null
   )
@@ -96,6 +97,7 @@ export function VoiceCodexVoiceModeSettings({
 
   const handleSaveGeminiKey = async (): Promise<void> => {
     setGeminiKeyPending(true)
+    setGeminiKeyError(null)
     const outcome = await saveGeminiLiveApiKeyOnHost(geminiKeyDraft).then(
       (status) => ({ ok: true as const, status }),
       (error: unknown) => ({ ok: false as const, error })
@@ -109,18 +111,26 @@ export function VoiceCodexVoiceModeSettings({
       onUpdateVoiceSettings({ geminiLiveApiKeyConfigured: true })
       setGeminiDialogOpen(false)
       setGeminiKeyDraft('')
+      setGeminiKeyError(null)
       toast.success(
         t('components.settings.voice.codexVoiceMode.geminiKeySaved', 'Gemini Live API key saved')
       )
       return
     }
-    toast.error(
-      readIpcErrorMessage(outcome.error) ??
-        t(
-          'components.settings.voice.codexVoiceMode.geminiKeySaveFailed',
-          'Failed to save Gemini Live API key'
-        )
-    )
+    const rawMessage = readIpcErrorMessage(outcome.error)
+    const message =
+      rawMessage && /keychain/i.test(rawMessage)
+        ? t(
+            'components.settings.voice.codexVoiceMode.geminiKeyKeychainUnavailable',
+            'Gemini Live requires an available OS keychain on this host.'
+          )
+        : (rawMessage ??
+          t(
+            'components.settings.voice.codexVoiceMode.geminiKeySaveFailed',
+            'Failed to save Gemini Live API key'
+          ))
+    setGeminiKeyError(message)
+    toast.error(message)
   }
 
   const handleClearGeminiKey = async (): Promise<void> => {
@@ -307,6 +317,7 @@ export function VoiceCodexVoiceModeSettings({
                     disabled={geminiKeyPending}
                     onClick={() => {
                       setGeminiKeyDraft('')
+                      setGeminiKeyError(null)
                       setGeminiDialogOpen(true)
                     }}
                   >
@@ -358,8 +369,19 @@ export function VoiceCodexVoiceModeSettings({
         configured={geminiKeyConfigured}
         apiKeyDraft={geminiKeyDraft}
         pending={geminiKeyPending}
-        onOpenChange={setGeminiDialogOpen}
-        onApiKeyDraftChange={setGeminiKeyDraft}
+        errorMessage={geminiKeyError}
+        onOpenChange={(open) => {
+          setGeminiDialogOpen(open)
+          if (!open) {
+            setGeminiKeyError(null)
+          }
+        }}
+        onApiKeyDraftChange={(value) => {
+          setGeminiKeyDraft(value)
+          if (geminiKeyError) {
+            setGeminiKeyError(null)
+          }
+        }}
         onSave={() => void handleSaveGeminiKey()}
         onClear={() => void handleClearGeminiKey()}
       />

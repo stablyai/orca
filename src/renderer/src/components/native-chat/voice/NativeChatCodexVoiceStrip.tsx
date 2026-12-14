@@ -20,6 +20,11 @@ function failureText(
         'components.native-chat.voice.failure.apiKeyMissing',
         'Add a Gemini API key in Settings > Voice to start Gemini Live.'
       )
+    case 'keychain-unavailable':
+      return t(
+        'components.native-chat.voice.failure.keychainUnavailable',
+        'Gemini Live requires an available OS keychain on this host.'
+      )
     case 'microphone-denied':
       return t(
         'components.native-chat.voice.failure.microphoneDenied',

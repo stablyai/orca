@@ -97,8 +97,9 @@ export class ActiveGeminiLiveCall {
     let apiKey: string
     try {
       apiKey = (await this.deps.readApiKey()).trim()
-    } catch {
-      this.refuse('api-key-missing')
+    } catch (error) {
+      const keychainUnavailable = error instanceof Error && /keychain/i.test(error.message)
+      this.refuse(keychainUnavailable ? 'keychain-unavailable' : 'api-key-missing')
       return
     }
     if (!apiKey) {
@@ -274,7 +275,7 @@ export class ActiveGeminiLiveCall {
     }
   }
 
-  private refuse(reason: 'busy' | 'api-key-missing'): void {
+  private refuse(reason: 'busy' | 'api-key-missing' | 'keychain-unavailable'): void {
     if (this.ended) {
       return
     }

@@ -26586,7 +26586,8 @@
           "apiKeyMissing": "Adicione uma chave de API do Gemini em Ajustes > Voz para iniciar o Gemini Live.",
           "geminiUnsupported": "Esta conversa não pode iniciar o Modo de Voz com Gemini Live.",
           "geminiAnswerTimeout": "O Gemini Live não concluiu a configuração a tempo.",
-          "geminiProviderError": "O Modo de Voz com Gemini Live falhou."
+          "geminiProviderError": "O Modo de Voz com Gemini Live falhou.",
+          "keychainUnavailable": "O Gemini Live exige um chaveiro protegido do sistema disponível neste host."
         },
         "connecting": "Iniciando Modo de Voz…",
         "muted": "Microfone silenciado",
@@ -27282,13 +27283,14 @@
           "geminiKeyDialogDescription": "Usada apenas para sessões de voz Gemini Live neste host. Separada do login do Antigravity.",
           "geminiKeyConfiguredPlaceholder": "Chave de API configurada",
           "geminiKeyPlaceholder": "AIza...",
-          "geminiKeyStorageNote": "Salva no host em ~/.orca usando armazenamento criptografado do Electron quando disponível, e nunca exposta à interface.",
+          "geminiKeyStorageNote": "Salva criptografada no host usando o chaveiro do sistema (~/.orca) e nunca exposta à interface.",
           "geminiKeyClear": "Limpar chave",
           "geminiKeySave": "Salvar chave",
           "geminiKeySaved": "Chave de API do Gemini Live salva",
           "geminiKeySaveFailed": "Falha ao salvar a chave de API do Gemini Live",
           "geminiKeyCleared": "Chave de API do Gemini Live removida",
-          "geminiKeyClearFailed": "Falha ao remover a chave de API do Gemini Live"
+          "geminiKeyClearFailed": "Falha ao remover a chave de API do Gemini Live",
+          "geminiKeyKeychainUnavailable": "O Gemini Live exige um chaveiro protegido do sistema disponível neste host."
         }
       },
       "advanced": {

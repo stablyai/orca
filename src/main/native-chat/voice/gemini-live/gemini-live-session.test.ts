@@ -217,6 +217,21 @@ describe('GeminiLiveVoiceRegistry', () => {
     await flush()
     expect(missingEvents).toEqual([{ type: 'refused', reason: 'api-key-missing' }])
 
+    const keychainEvents: AgentSessionGeminiLiveEvent[] = []
+    const keychainRegistry = new GeminiLiveVoiceRegistry({
+      readApiKey: async () => {
+        throw new Error('Gemini Live requires a protected OS keychain')
+      }
+    })
+    keychainRegistry.start({
+      host,
+      sessionId: 'session-1',
+      callId: 'call-keychain',
+      emit: (event) => keychainEvents.push(event)
+    })
+    await flush()
+    expect(keychainEvents).toEqual([{ type: 'refused', reason: 'keychain-unavailable' }])
+
     let openedUrl = ''
     let openedHeaders: Record<string, string> = {}
     const socket = new FakeGeminiSocket()

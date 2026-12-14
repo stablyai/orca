@@ -25309,7 +25309,8 @@
           "apiKeyMissing": "Add a Gemini API key in Settings > Voice to start Gemini Live.",
           "geminiUnsupported": "This chat cannot start Gemini Live voice mode.",
           "geminiAnswerTimeout": "Gemini Live did not finish setup in time.",
-          "geminiProviderError": "Gemini Live voice mode failed."
+          "geminiProviderError": "Gemini Live voice mode failed.",
+          "keychainUnavailable": "Gemini Live requires an available OS keychain on this host."
         },
         "connecting": "Starting Voice mode…",
         "muted": "Microphone muted",
@@ -25992,13 +25993,14 @@
           "geminiKeyDialogDescription": "Used only for Gemini Live voice sessions on this host. Separate from Antigravity sign-in.",
           "geminiKeyConfiguredPlaceholder": "API key configured",
           "geminiKeyPlaceholder": "AIza...",
-          "geminiKeyStorageNote": "Stored on the host in ~/.orca using Electron encrypted storage when available, and never exposed to the UI.",
+          "geminiKeyStorageNote": "Stored encrypted on the host using the OS keychain (~/.orca) and never exposed to the UI.",
           "geminiKeyClear": "Clear key",
           "geminiKeySave": "Save key",
           "geminiKeySaved": "Gemini Live API key saved",
           "geminiKeySaveFailed": "Failed to save Gemini Live API key",
           "geminiKeyCleared": "Gemini Live API key cleared",
-          "geminiKeyClearFailed": "Failed to clear Gemini Live API key"
+          "geminiKeyClearFailed": "Failed to clear Gemini Live API key",
+          "geminiKeyKeychainUnavailable": "Gemini Live requires an available OS keychain on this host."
         }
       },
       "advanced": {
