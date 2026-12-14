@@ -27979,7 +27979,9 @@
       "openInSidebar": "Ouvrir dans la barre latérale",
       "openInSidebarCopy": "Tapez ce dont vous vous souvenez ou demandez à un agent : « recherchez la session où nous avons corrigé le délai d'expiration de la connexion ».",
       "open": "Ouvrir",
-      "enableOnAll": "Activer partout"
+      "enableOnAll": "Activer partout",
+      "wslHostNotRunning": "N'est pas en cours d'exécution. Démarrez-le pour modifier la recherche de session.",
+      "wslHostUnavailable": "Indisponible pour le moment."
     },
     "dialog": {
       "select": "Sélectionner",
@@ -33326,6 +33328,7 @@
       "importedBefore": "{{bot}} est issu de ce bot",
       "update": "Mettre à jour {{bot}}",
       "copyMessage": "Copier le message",
+      "copyFailed": "Échec de la copie du message",
       "dropHint": "Déposez-le ici, ou",
       "chooseFolder": "choisissez un dossier…",
       "replyPlaceholder": "Collez sa réponse, s’il en a écrit une",

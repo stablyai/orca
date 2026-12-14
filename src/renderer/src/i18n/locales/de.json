@@ -27540,6 +27540,8 @@
       "openInSidebarCopy": "Das eingeben, was in Erinnerung geblieben ist, oder einen Agenten bitten: „Finde die Sitzung, in der wir den Anmelde-Timeout behoben haben.“",
       "open": "Öffnen",
       "enableOnAll": "Überall aktivieren",
+      "wslHostNotRunning": "Wird nicht ausgeführt. Starten, um die Sitzungssuche zu ändern.",
+      "wslHostUnavailable": "Derzeit nicht verfügbar.",
       "computersConsent": "Jeder Computer führt einen eigenen durchsuchbaren Index der Agentenunterhaltungen. Authentifizierte gekoppelte Clients können Suchergebnisse erhalten."
     },
     "dialog": {
@@ -33043,6 +33045,7 @@
       "importedBefore": "{{bot}} stammt von diesem Bot",
       "update": "{{bot}} aktualisieren",
       "copyMessage": "Nachricht kopieren",
+      "copyFailed": "Nachricht konnte nicht kopiert werden",
       "dropHint": "Hierher ziehen oder",
       "chooseFolder": "Ordner auswählen…",
       "replyPlaceholder": "Füge seine Antwort ein, falls er eine geschrieben hat",

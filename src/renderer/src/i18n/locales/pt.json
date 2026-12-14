@@ -1313,6 +1313,8 @@
       "openInSidebarCopy": "Digite o que você lembra, ou peça a um agente: “encontre a sessão em que corrigimos o timeout de login.”",
       "open": "Abrir",
       "enableOnAll": "Ativar em todos os computadores",
+      "wslHostNotRunning": "Não está em execução. Inicie-o para alterar a busca de sessões.",
+      "wslHostUnavailable": "Não disponível no momento.",
       "computersConsent": "Cada computador mantém seu próprio índice pesquisável das conversas de agentes. Clientes pareados e autenticados podem receber resultados de busca."
     },
     "dialog": {
@@ -33181,6 +33183,7 @@
       "back": "Voltar",
       "update": "Atualizar {{bot}}",
       "copyMessage": "Copiar mensagem",
+      "copyFailed": "Falha ao copiar a mensagem",
       "dropHint": "Solte aqui, ou",
       "chooseFolder": "escolher uma pasta…",
       "replyPlaceholder": "Cole a resposta dele, se tiver escrito uma",

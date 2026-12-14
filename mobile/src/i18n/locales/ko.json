@@ -6996,7 +6996,17 @@
       "pairComputer": "여기에서 에이전트를 보려면 컴퓨터를 페어링하세요.",
       "noComputerTitle": "연결된 컴퓨터 없음",
       "noComputerBody": "컴퓨터가 연결되면 에이전트가 여기에 표시됩니다.",
-      "loading": "에이전트 불러오는 중…"
+      "loading": "에이전트 불러오는 중…",
+      "showMore": "{{shown}}개 더 보기",
+      "remaining": "{{left}}개 남음",
+      "showMoreWorkspaces_one": "워크스페이스 {{count}}개 더 보기",
+      "showMoreWorkspaces_other": "워크스페이스 {{count}}개 더 보기",
+      "showMoreProjects_one": "프로젝트 {{count}}개 더 보기",
+      "showMoreProjects_other": "프로젝트 {{count}}개 더 보기",
+      "showMoreAgents_one": "에이전트 {{count}}개 더 보기",
+      "showMoreAgents_other": "에이전트 {{count}}개 더 보기",
+      "showMoreComputers_one": "컴퓨터 {{count}}대 더 보기",
+      "showMoreComputers_other": "컴퓨터 {{count}}대 더 보기"
     },
     "actions": {
       "offlineHint": "이 에이전트의 데스크톱이 오프라인입니다.",
@@ -7038,7 +7048,10 @@
       "seenAgo": "{{ago}} 전 확인",
       "seenJustNow": "방금 확인",
       "clear": "지우기",
-      "results": "결과"
+      "idle": "유휴",
+      "results": "결과",
+      "needYouCount_one": "{{count}}개 확인 필요",
+      "needYouCount_other": "{{count}}개 확인 필요"
     },
     "swipe": {
       "read": "읽음",
