@@ -28,7 +28,7 @@ import {
   buildNewWorkspaceRunTargetOptions,
   getNewWorkspaceRunTarget
 } from '../../source-selection/presentation/new-workspace-project-targets'
-import { WorkspaceRepoPicker, useWorkspaceRepos } from '../forms/WorkspaceRepoPicker'
+import { useWorkspaceRepos } from '../forms/WorkspaceRepoPicker'
 import { NewWorktreeFormSheet } from '../forms/NewWorktreeFormSheet'
 import { NewWorktreeModalDrawers } from './NewWorktreeModalDrawers'
 import { useNewWorkspaceAgentSelection } from '../runtime/use-new-workspace-agent-selection'
@@ -330,7 +330,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         runTarget={
           group ? groupRunTarget(group, t, hostPlatform, hostLabelById) : selectedRunTarget
         }
-        repoPicker={<WorkspaceRepoPicker selection={selection} />}
+        repoSelection={selection}
         projectBadgeColor={selectedRepo ? getMobileWorkspaceRepoBadgeColor(selectedRepo) : null}
         selectedRepoIsGit={group ? false : selectedRepoIsGit}
         selectedRepoConnectionId={selectedRepoConnectionId}

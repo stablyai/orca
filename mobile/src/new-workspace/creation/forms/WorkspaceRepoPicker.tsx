@@ -7,7 +7,15 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../../src/shared/execution-host/execution-host'
 import { normalizeRuntimePathForComparison } from '../../../../../src/shared/file-access/cross-platform-path'
-import { ListGroup, ListRow } from '../../../components/list/ListGroup'
+import { ChevronDown, GitFork } from 'lucide-react-native'
+import { AutoHeight } from '../../../components/motion/AutoHeight'
+import { DisclosureChevron } from '../../../components/list/DisclosureChevron'
+import {
+  LIST_LEADING_INSET,
+  LIST_ROW_PADDING,
+  ListGroup,
+  ListRow
+} from '../../../components/list/ListGroup'
 import { MobileSwitch } from '../../../components/controls/MobileSwitch'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
@@ -120,6 +128,7 @@ export function useWorkspaceRepos(
     setEdits({ scope, choices: new Map(choices).set(id, choice) })
   }
   return {
+    scope,
     hasSource,
     rows,
     params,
@@ -137,13 +146,17 @@ export function WorkspaceRepoPicker({
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
+  const [expanded, setExpanded] = useState(false)
   const { rows, edit, params, hasSource } = selection
+  const title = t('workspaceRepos.title', 'Repos')
+  const leading = <GitFork size={18} color={colors.textSecondary} />
   if (selection.pending) {
-    return <ActivityIndicator />
+    return <ListRow title={title} leading={leading} accessory={<ActivityIndicator />} />
   }
   if (selection.error) {
     return (
       <ListRow
+        leading={leading}
         wrapTitle
         title={t('workspaceRepos.load', 'Could not load repos. Creating uses project defaults.')}
         value={t('workspaceRepos.retry', 'Retry')}
@@ -151,39 +164,48 @@ export function WorkspaceRepoPicker({
       />
     )
   }
-  if (!rows.length) {
-    return null
-  }
+  const count = params?.selectedGitMemberIds?.length ?? 0
   return (
-    <View style={{ gap: spacing.sm }}>
-      <Text style={{ ...type.sectionHeader, color: colors.textSecondary }}>
-        {t('workspaceRepos.title', 'Repos')}
-      </Text>
-      <ListGroup>
-        {rows.map((m) => {
-          const required = m.anchor || (m.included && params?.selectedGitMemberIds?.length === 1)
-          return (
-            <ListRow
-              key={m.id}
-              title={m.displayName}
-              accessory={
-                m.anchor ? undefined : (
-                  <MobileSwitch
-                    disabled={required}
-                    accessibilityLabel={m.displayName}
-                    value={m.included}
-                    onValueChange={(included) => edit(m.id, { included, base: m.base })}
-                  />
-                )
-              }
-              detail={
-                m.included && !(m.anchor && hasSource) ? (
+    <>
+      <ListRow
+        title={title}
+        leading={leading}
+        value={count === rows.length ? String(count) : `${count}/${rows.length}`}
+        expanded={expanded}
+        accessory={
+          <DisclosureChevron expanded={expanded} collapsedDeg={-90} expandedDeg={0}>
+            <ChevronDown size={15} color={colors.textMuted} strokeWidth={2.2} />
+          </DisclosureChevron>
+        }
+        onPress={() => setExpanded((open) => !open)}
+      />
+      <AutoHeight open={expanded}>
+        <ListGroup style={{ marginLeft: LIST_LEADING_INSET - LIST_ROW_PADDING }}>
+          {rows.map((m) => {
+            const required = m.anchor || (m.included && params?.selectedGitMemberIds?.length === 1)
+            return (
+              <View key={m.id}>
+                <ListRow
+                  title={m.displayName}
+                  accessory={
+                    m.anchor ? undefined : (
+                      <MobileSwitch
+                        disabled={required}
+                        accessibilityLabel={m.displayName}
+                        value={m.included}
+                        onValueChange={(included) => edit(m.id, { included, base: m.base })}
+                      />
+                    )
+                  }
+                />
+                {m.included && !(m.anchor && hasSource) ? (
                   <View
                     style={{
                       flexDirection: 'row',
                       alignItems: 'center',
                       gap: spacing.sm,
-                      marginTop: spacing.xs
+                      paddingHorizontal: LIST_ROW_PADDING,
+                      paddingBottom: spacing.md
                     }}
                   >
                     <Text style={{ ...type.rowSubtitle, color: colors.textSecondary }}>
@@ -203,7 +225,7 @@ export function WorkspaceRepoPicker({
                       autoCorrect={false}
                       onChangeText={(base) => edit(m.id, { included: true, base })}
                       style={{
-                        ...type.rowSubtitle,
+                        ...type.rowValue,
                         flex: 1,
                         backgroundColor: colors.translucentFill,
                         borderRadius: radii.control,
@@ -213,12 +235,12 @@ export function WorkspaceRepoPicker({
                       }}
                     />
                   </View>
-                ) : undefined
-              }
-            />
-          )
-        })}
-      </ListGroup>
-    </View>
+                ) : undefined}
+              </View>
+            )
+          })}
+        </ListGroup>
+      </AutoHeight>
+    </>
   )
 }
