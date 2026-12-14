@@ -3,7 +3,7 @@ import { renderInline } from './markdown-inline-render'
 import { renderListItems } from './markdown-list-render'
 import { isThematicBreak, parseListTree } from './markdown-list-parse'
 import { closesFence, openingFence } from './markdown-code-fence'
-import { isTableSeparator, splitTableRow } from './markdown-table-rows'
+import { isTableSeparator, separatorAlignment, splitTableRow } from './markdown-table-rows'
 import { blockMarkdown } from './html-block-markdown'
 import type { RichMarkdownEditorScope } from '../document/document-scope'
 
@@ -163,6 +163,7 @@ export function markdownToHtml(
       isTableSeparator(lines[index + 1] ?? '')
     ) {
       const headers = splitTableRow(line)
+      const separators = splitTableRow(lines[index + 1] ?? '')
       index += 2
       const rows: string[][] = []
       while (
@@ -173,7 +174,12 @@ export function markdownToHtml(
         rows.push(splitTableRow(lines[index] ?? ''))
         index += 1
       }
-      const head = headers.map((cell) => `<th>${renderInline(cell, true)}</th>`).join('')
+      const head = headers
+        .map((cell, cellIndex) => {
+          const align = separatorAlignment(separators[cellIndex] ?? '')
+          return `<th${align ? ` align="${align}"` : ''}>${renderInline(cell, true)}</th>`
+        })
+        .join('')
       // Short rows pad to the header width; wider rows keep every cell so none of their text drops on save.
       const body = rows
         .map((row) => {

@@ -1,6 +1,10 @@
 // Direct 1:1 appId -> botId router, Who-can-ask authorization, 1/hr notice cap, and card callbacks.
-import { localSenderRole } from '../external-conversations/local-connector-admission'
+import {
+  canActOnLocalConversation,
+  localSenderRole
+} from '../external-conversations/local-connector-admission'
 import type { Bot } from '../../shared/bot-types'
+import { buildResolvedPromptCard } from './lark-cards'
 import type { LarkAppCredential } from './lark-credential-store'
 import { asLarkString } from './lark-http-transport'
 import { extractLarkMessageText, parseLarkConversationExternalId } from './lark-message-text'
@@ -46,6 +50,11 @@ const toast = (type: 'info' | 'success' | 'warning', content: string): LarkCardA
   toast: { type, content }
 })
 
+const staleCardResponse = (title: string, content: string): LarkCardActionResponse => ({
+  toast: { type: 'info', content },
+  card: { type: 'raw', data: buildResolvedPromptCard({ title, resolutionText: content }) }
+})
+
 export class LarkRouter {
   private readonly deps: LarkRouterDeps
   private readonly now: () => number
@@ -80,6 +89,26 @@ export class LarkRouter {
     this.pendingPrompts.set(`${prompt.appId}:${prompt.openMessageId}`, prompt)
   }
 
+  hasPendingPrompt(externalId: string, promptId: string): boolean {
+    return [...this.pendingPrompts.values()].some(
+      (entry) => entry.externalId === externalId && entry.promptId === promptId
+    )
+  }
+
+  takePendingPrompts(
+    externalId: string,
+    match: (entry: LarkPendingPrompt) => boolean = () => true
+  ): LarkPendingPrompt[] {
+    const taken: LarkPendingPrompt[] = []
+    for (const [key, entry] of this.pendingPrompts) {
+      if (entry.externalId === externalId && match(entry)) {
+        this.pendingPrompts.delete(key)
+        taken.push(entry)
+      }
+    }
+    return taken
+  }
+
   clearAppMemory(appId: string): void {
     const prefix = `${appId}:`
     this.pairingCodes.clear(appId)
@@ -103,7 +132,7 @@ export class LarkRouter {
     }
     this.deps.stateStore.recordSeenPerson(app.appId, event.senderOpenId, '', this.now())
     const text = extractLarkMessageText(event.msgType, event.content, event.mentions, app.botOpenId)
-    const role = this.resolveSenderRole(app, bot, event.senderOpenId)
+    const role = localSenderRole(bot, 'lark', app.appId, app.ownerOpenId, event.senderOpenId)
 
     if (event.chatType === 'p2p') {
       if (text !== null && (await this.tryManualOwnerPairing(app, event, text))) {
@@ -175,9 +204,15 @@ export class LarkRouter {
       return toast('warning', 'This bot is no longer connected.')
     }
     const action = asLarkString(event.actionValue.action)
-    const role = this.resolveSenderRole(app, bot, event.operatorOpenId)
+    const allowed = canActOnLocalConversation(
+      bot,
+      'lark',
+      app.appId,
+      app.ownerOpenId,
+      event.operatorOpenId
+    )
     if (action === 'stop') {
-      if (!role) {
+      if (!allowed) {
         return toast('warning', `Only authorized members can stop ${bot.name}.`)
       }
       const externalId = asLarkString(event.actionValue.externalId)
@@ -191,31 +226,23 @@ export class LarkRouter {
     if (action !== 'answer') {
       return toast('info', 'Action received.')
     }
-    const prompt = this.pendingPrompts.get(`${event.appId}:${event.openMessageId}`)
+    if (!allowed) {
+      return toast('warning', `Only authorized members can answer ${bot.name}.`)
+    }
+    const mapKey = `${event.appId}:${event.openMessageId}`
+    const prompt = this.pendingPrompts.get(mapKey)
     const optionId = asLarkString(event.actionValue.optionId)
     if (!prompt || !optionId) {
-      return toast('info', 'This prompt has already been resolved.')
-    }
-    if (prompt.ownerOnly && role !== 'owner') {
-      return toast('warning', 'Only the owner can approve this.')
-    }
-    if (!role) {
-      return toast('warning', `Only authorized members can answer ${bot.name}.`)
+      return staleCardResponse(prompt?.title ?? bot.name, 'This prompt has already been resolved.')
     }
     const settled = await this.deps.onPromptAnswer?.(prompt, optionId, event.operatorOpenId)
     if (settled) {
-      this.pendingPrompts.delete(`${event.appId}:${event.openMessageId}`)
+      this.pendingPrompts.delete(mapKey)
       return toast('success', 'Response sent.')
     }
-    return toast('info', 'This prompt is no longer pending.')
-  }
-
-  private resolveSenderRole(
-    app: LarkAppCredential,
-    bot: Bot,
-    openId: string
-  ): 'owner' | 'member' | null {
-    return localSenderRole(bot, 'lark', app.appId, app.ownerOpenId, openId)
+    return this.pendingPrompts.has(mapKey)
+      ? toast('info', 'This prompt is no longer pending.')
+      : staleCardResponse(prompt.title, 'This prompt is no longer pending.')
   }
 
   private async tryManualOwnerPairing(

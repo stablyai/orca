@@ -10,6 +10,7 @@ import {
   hasPendingCreatedTabSelection,
   pendingCreatedTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
+import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import { focusedTabSelectionKey } from './focused-tab-selection-key'
 import { withPreviewEnded } from './tab-preview-flag'
 import { endsPreviewHere, promotePreviewTabsThroughLayoutOwner } from './preview-tab-promotion'
@@ -168,8 +169,10 @@ export function createTabsFocusActions(
 
       if (outcome.activated) {
         clearCreatedTabSelectionsForWorktree(outcome.activated.worktreeId, outcome.activated.tabId)
+        clearPendingFrameDrawnFollow(outcome.activated.worktreeId)
       } else if (outcome.pendingActivate) {
         expectCreatedTabSelection(outcome.pendingActivate)
+        clearPendingFrameDrawnFollow(outcome.pendingActivate.worktreeId)
       }
 
       // Main makes the activated preview permanent; its frame clears the flag.

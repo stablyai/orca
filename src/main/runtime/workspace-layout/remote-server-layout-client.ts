@@ -44,6 +44,7 @@ import {
   classifyRemoteStatusDecision,
   DowngradeTransitionGuard,
   emitCommitListeners,
+  lacksRemoteClientCapability,
   syncActivatedSession
 } from './remote-server-pure-client-downgrade'
 import { RemoteServerPureClientPartitions } from './remote-server-pure-client-partitions'
@@ -92,6 +93,8 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
   isPureClientEnvironment = (envId: string): boolean => this.pureClientEnvs.has(envId)
   isPureClientHost = (hostId: ExecutionHostId): boolean =>
     this.isPureClientEnvironment(environmentIdOfHost(hostId) ?? '')
+  isOutdatedHost = (hostId: ExecutionHostId): boolean =>
+    lacksRemoteClientCapability(this.transport?.getStatus(environmentIdOfHost(hostId) ?? ''))
   isRuntimePartitionFrozen = (hostId: string | null | undefined): boolean =>
     this.partitions.isRuntimePartitionFrozen(hostId)
   isPureClientOrFrozen = (envId: string): boolean =>
@@ -324,6 +327,6 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
 
   private notifyLayoutCommitted(envId: string, delta: RemoteLayoutStructuralDelta): void {
     this.partitions.noteCacheCommit(envId, this.sessions.get(envId)?.cache, delta)
-    emitCommitListeners(this.commitListeners, envId, this.logFailure)
+    emitCommitListeners(this.commitListeners, envId, this.logFailure, delta.notifyCommit)
   }
 }

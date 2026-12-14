@@ -4,6 +4,7 @@ import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slic
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { canActOnLocalConversation } from '../external-conversations/local-connector-admission'
 import type { TelegramConversationTarget, TelegramRoutedCallback } from './telegram-addressing'
 import {
   TelegramApiError,
@@ -125,8 +126,15 @@ export async function resolveTelegramCallback(params: {
   const { cb, client, seam, host, stopIndex, prompts } = params
   const answer = (text?: string, showAlert?: boolean) =>
     client.answerCallbackQuery({ callbackQueryId: cb.query.id, text, showAlert })
+  const allowed = canActOnLocalConversation(
+    cb.bot,
+    'telegram',
+    cb.botRef.telegramBotId,
+    cb.botRef.ownerUserId,
+    cb.senderId
+  )
   if (cb.action === 'stop') {
-    if (cb.role === 'unauthorized') {
+    if (!allowed) {
       await answer('Only the owner or invited people can stop this.', true)
       return
     }
@@ -137,18 +145,13 @@ export async function resolveTelegramCallback(params: {
     }
     return
   }
+  if (!allowed) {
+    await answer('Only the owner or invited people can answer this.', true)
+    return
+  }
   const pending = prompts.get(cb.token)
   if (!pending) {
     await answer('This prompt has already been answered.')
-    return
-  }
-  if (!(pending.isApproval ? cb.role === 'owner' : cb.role !== 'unauthorized')) {
-    await answer(
-      pending.isApproval
-        ? 'Only the owner can approve this.'
-        : 'Only the owner or invited people can answer this.',
-      true
-    )
     return
   }
   const opt = pending.options[cb.optionIndex ?? -1]

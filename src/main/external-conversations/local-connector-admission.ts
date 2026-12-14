@@ -47,3 +47,14 @@ export async function deliverLocalMessage(
   }
   return (await seam.start(host, key, id, input)).initial
 }
+
+// Matches Slack/Discord (owner-controls.ts): owner or invited Who-can-ask members may answer prompts or stop turns.
+export function canActOnLocalConversation(
+  bot: Pick<Bot, 'members'>,
+  source: ConnectorSource,
+  workspaceId: string,
+  owner: string | null | undefined,
+  sender: string
+): boolean {
+  return localSenderRole(bot, source, workspaceId, owner, sender) !== null
+}

@@ -13,6 +13,7 @@ import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-
 import { getEligibleWorktreeParents } from '../parenting/worktree-parent-candidates'
 import { useEligibleFolderParents } from '../parenting/use-eligible-folder-parents'
 import { useBotOwnerMatcher } from '@/components/bots/use-worktree-bot'
+import { isTopLevelBotWorkspace } from '../../../../../../shared/bots/bot-homes'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import {
   EMPTY_CROSS_STORE_LINEAGE_BY_STORE_KEY,
@@ -46,7 +47,8 @@ export function useMenuLineageParent(args: {
   )
   const botsEnabled = useAppStore((s) => (menuOpen ? selectBotsEnabled(s) : false))
   const matchBotOwner = useBotOwnerMatcher(
-    botsEnabled && Boolean(worktree.botOwner && !worktree.botOwner.released)
+    botsEnabled &&
+      Boolean(worktree.botOwner && !worktree.botOwner.released && !isTopLevelBotWorkspace(worktree))
   )
   const hasLineageLink = (item: Worktree): boolean =>
     hasWorktreeParentLink(

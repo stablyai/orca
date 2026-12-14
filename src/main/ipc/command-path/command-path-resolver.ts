@@ -20,17 +20,13 @@ export type ResolveCommandOptions = {
   cwd?: string
   /** Stop after this many matches; defaults to the complete list. */
   maxResults?: number
+  /** Optional agent-only hit collector receiving (dirIndex, command, candidatePath) before discarding paths. */
+  onCandidateHit?: (dirIndex: number, command: string, candidatePath: string) => void
 }
 
 // Windows environment keys are case-insensitive even though this Record is not.
-function readEnvCaseInsensitive(env: NodeJS.ProcessEnv, key: string): string | undefined {
-  const direct = env[key]
-  if (direct !== undefined) {
-    return direct
-  }
-  const lowerKey = key.toLowerCase()
-  return Object.entries(env).find(([envKey]) => envKey.toLowerCase() === lowerKey)?.[1]
-}
+const readEnvCaseInsensitive = (env: NodeJS.ProcessEnv, key: string): string | undefined =>
+  env[key] ?? Object.entries(env).find(([k]) => k.toLowerCase() === key.toLowerCase())?.[1]
 
 function getWindowsPathSearchExtensions(env: NodeJS.ProcessEnv, command: string): string[] {
   const pathext = readEnvCaseInsensitive(env, 'PATHEXT') ?? '.EXE;.CMD;.BAT;.COM'
@@ -190,12 +186,10 @@ async function isExecutableFile(candidate: string, isWin: boolean): Promise<bool
   }
 }
 
-export async function isCommandOnLocalPath(
+export const isCommandOnLocalPath = async (
   command: string,
   options: ResolveCommandOptions = {}
-): Promise<boolean> {
-  return (await findLocalCommandPaths(command, options, true)).length > 0
-}
+): Promise<boolean> => (await findLocalCommandPaths(command, options, true)).length > 0
 
 const DIRECT_DETECTION_COMMAND_LIMIT = 4
 
@@ -224,7 +218,6 @@ export async function findCommandsOnLocalPath(
   if (bareCommands.size === 0) {
     return found
   }
-
   const env = options.env ?? process.env
   const isAbsolute = isWin ? path.win32.isAbsolute : path.posix.isAbsolute
   const pathDirs = (readEnvCaseInsensitive(env, 'PATH') ?? '')
@@ -239,9 +232,8 @@ export async function findCommandsOnLocalPath(
       isWin ? getWindowsBatchDetectionExtensions(env, command) : ['']
     ])
   )
-
   const allFound = Promise.withResolvers<void>()
-  const scanDirectory = async (dir: string): Promise<void> => {
+  const scanDirectory = async (dir: string, dirIndex: number): Promise<void> => {
     if (bareCommands.size === 0) {
       return
     }
@@ -266,10 +258,20 @@ export async function findCommandsOnLocalPath(
           }
           seenCandidates.add(candidateKey)
           if (await isExecutableFile(candidate, isWin)) {
-            found.add(command)
-            bareCommands.delete(command)
-            if (bareCommands.size === 0) {
-              allFound.resolve()
+            if (options.onCandidateHit) {
+              options.onCandidateHit(dirIndex, command, candidate)
+            } else {
+              found.add(command)
+            }
+            const prune =
+              !options.onCandidateHit ||
+              dirIndex === 0 ||
+              commands.length <= DIRECT_DETECTION_COMMAND_LIMIT
+            if (prune) {
+              bareCommands.delete(command)
+              if (bareCommands.size === 0) {
+                allFound.resolve()
+              }
             }
             break
           }
@@ -277,15 +279,14 @@ export async function findCommandsOnLocalPath(
       })
     )
   }
-  // Preserve first-directory hits; overlap later absence scans without waiting on unrelated ones.
   if (searchDirs.length > 0) {
-    await scanDirectory(searchDirs[0])
+    await scanDirectory(searchDirs[0], 0)
     await Promise.race([
       allFound.promise,
       forEachWithConcurrency(
         searchDirs.slice(1),
         commands.length <= DIRECT_DETECTION_COMMAND_LIMIT ? 1 : 4,
-        scanDirectory
+        (dir) => scanDirectory(dir, searchDirs.indexOf(dir))
       )
     ])
   }
