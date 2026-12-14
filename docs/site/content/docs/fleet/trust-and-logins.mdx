@@ -65,7 +65,9 @@ Model provider, git forge, npm registry
 - Git goes through the coordinator only for repositories you link (below): fetch from the linked checkout's remotes, push only to its push remote, never forced.
 - It fails closed: if the gateway is down or the host is lowered to `none`, left or lost, its requests are refused.
 
-Hosts at `restricted` and `owner` may use it. With the gateway running, a start on such a host without `--account` runs on the coordinator's selected account.
+Hosts at `restricted` and `owner` may use it. With the gateway running, a start on such a host without `--account` runs on the coordinator's selected account and follows it: when you switch accounts on the coordinator, its workers move to the new one at their next model call. A worker started with an account ID or `spread` stays on that account. When the gateway cannot serve a host, the worker runs on that host's own login and the start receipt says so.
+
+Pool pods reach the gateway like any host; a pool with a NetworkPolicy needs a rule for it, see [Reach the credential gateway](/docs/fleet/kubernetes#reach-the-credential-gateway).
 
 ### Requirements
 

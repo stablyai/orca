@@ -27,6 +27,8 @@ orca orchestration worker-start --on local --weight light --agent claude --spec 
 
 A worker on a new worktree on another host names that host's repository with `--repo id:<repo-id>` (see `orca repo list --environment <host>`) and `--worktree new-top-level`. Add `--setup skip` for read-only work so the repository's setup script does not run.
 
+In the app, **Workers** → **New worker** in a chat offers the same choice: this computer, a host or a pool under **Runs on**, and the agent. Hosts that cannot take the start say why.
+
 ## Say what the work needs
 
 `--weight light|heavy` (default `heavy`) decides which hosts accept the start. `--profile` or exact numbers decide the room it needs:
@@ -46,7 +48,9 @@ Each host reports its RAM, CPUs, load and free disk about every 10 seconds. A ho
 
 - it is `live` and accepts the work's weight;
 - the RAM fits both what the coordinator's work there already declared and what is free right now, less a reserve (the larger of 1.5 GiB and 10% of its RAM) and a 4 GiB disk floor;
-- its worker budget, worker cap and the project's limit allow it.
+- the limits you set, if any, allow it: its worker budget, its worker cap and the project's limit.
+
+Every placement checks room this way, `--on <host>`, moves and resumes included. Worker counts are not limited unless you set a limit: by default only room decides how many workers a host or pool member takes.
 
 Starts still on their way count, so two starts never take the same free memory. Among the hosts that fit, the coordinator prefers one that already has the repository or a warm dependency cache, then the least busy one, then fixed hosts before pool members (a suspended member is woken before a new one is made).
 
@@ -82,7 +86,7 @@ orca orchestration job-show --job <job-id> --wait-ms 30000 --lines 200
 orca orchestration job-list
 ```
 
-Jobs use the same selectors and room checks as workers, need no agent login, and `--wait` exits with the job's status. Jobs need `sh`, so they do not run on Windows hosts yet.
+Jobs use the same selectors and room checks as workers, need no agent login, and `--wait` exits with the job's status. A `--wait` whose call ends before a slow start does (a pool making a pod, say) finds that start and waits for its real result instead of starting the job twice. Jobs need `sh`, so they do not run on Windows hosts yet.
 
 ## Agents next to a worker
 
@@ -105,8 +109,10 @@ orca orchestration host-list --refresh
 ```
 
 - `--worker-ram` and `--worker-cpu` cap what workers may use on a host that also runs your own chats. The tighter of the budget and the live free RAM wins.
-- `--max-workers` caps how many run at once.
+- `--max-workers` caps how many run at once. `none` (the default) leaves it to room alone.
 - `--ram-reserve` and `--disk-floor` change what is always kept free. `null` restores a default.
+
+The same limits are under **Worker settings…** in the host's menu in Fleet, where **Limit workers** is off until you turn it on.
 
 `host-list` shows each host's class, trust, lease, labels and room: RAM it can still give, what workers hold, the reserve and the budget.
 

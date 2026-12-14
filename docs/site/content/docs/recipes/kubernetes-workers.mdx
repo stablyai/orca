@@ -239,6 +239,8 @@ orca orchestration pool-set --pool k8s --repo /path/to/the/repo/with/orca.yaml -
   --size heavy=k8s-heavy,cpu=2,memory=8g,ephemeral=10g
 ```
 
+`--member-workers` caps how many workers one member takes at once; leave it out (or pass `none`) and only the member's room decides. An edit applies to running members.
+
 A pool grows only within a limit: the namespace quota its `capacity` step reports, and/or a budget you give it when the namespace has no quota (`--budget cpu=8,memory=24g,ephemeral=40g,pods=6`, for all its running members together). With both, the tighter one wins; with neither, the pool does not grow. Light work takes a light member, heavy work a heavy one (its needs must fit the size's memory). `pool-list` shows each size, the budget in use and the quota left.
 
 Each server the recipe makes joins the host registry (`orca orchestration host-list`) as `class=ephemeral` with the label `pool=k8s` and the pool's trust (`--trust`, none by default). Declaring and removing a pool is your own act, outside an agent session: the recipe is read and pinned when you run `pool-set` (its `orca.yaml` entry and the scripts its commands name directly in the checkout; files those scripts read are not covered), and an edited recipe does not run until you run it again. A changed recipe resets the pool's trust to none unless a person sets it in the app. Start work on the pool with a selector:
@@ -258,6 +260,8 @@ For each start the coordinator:
 A member with no work for `--idle-suspend-min` minutes is suspended (`0` keeps members running); it keeps its volume, and the next start on the pool, or the next command or message for one of its workers, wakes it first. Reads such as `worker-show` never wake a member. `orca orchestration pool-list` shows each pool's members and their state; `pool-remove --destroy-members` destroys them and removes the pool; it refuses while a member is changing state or still runs work, since a member's volume goes with it.
 
 A restart of the coordinator finishes any step it cut short (create, resume, suspend, destroy): create is keyed by the instance ID, so running it again returns the same server.
+
+A member whose pod is deleted or recreated under the same name is a new incarnation to the coordinator: the old pod's workers count as lost, the old copy is fenced, and each worker resumes with its conversation from its last archived turn on a live member, in the project its start named. See [Automatic resume](/docs/fleet/moving-work#automatic-resume).
 
 ## Pool pods and the credential gateway
 
@@ -279,6 +283,6 @@ When the coordinator runs a credential gateway (`ORCA_CREDENTIAL_GATEWAY_LISTEN`
    ORCA_CREDENTIAL_GATEWAY_ALLOW_SOURCES=<node range>/24,<other node address>
    ```
 
-   Once set, the gateway closes any connection from elsewhere before TLS or HTTP; loopback is always allowed. Unset, it takes connections from any source, as before. A list it cannot read (a name instead of an address, a prefix out of range, a `/0`) keeps the gateway from starting, with a warning in the log. Keep a host firewall in front of the gateway port with the same list.
+   Once set, the gateway closes any connection from elsewhere before TLS or HTTP; loopback is always allowed. Unset, it takes connections from any source. A list it cannot read (a name instead of an address, a prefix out of range, a `/0`) keeps the gateway from starting, with a warning in the log. Keep a host firewall in front of the gateway port with the same list.
 
 A node address is shared by every pod on that node, so it cannot tell pods apart. The gateway always requires mutual TLS (`ORCA_CREDENTIAL_GATEWAY_TLS_CERT`, `_KEY` and `_CLIENT_CA`): each member presents a client certificate signed by that client CA and naming its host (`orca-host:<environment id>`), which the coordinator issues it, and each launch token is honoured only from the host its certificate names.

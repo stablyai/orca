@@ -1,6 +1,6 @@
 ---
-title: Move Workers and Chats Between Hosts
-description: Move a fleet worker or your own Claude or Codex chat to another host at a turn boundary, drain a host, and let the coordinator resume work from a lost one.
+title: Move Workers, Chats and Workspaces Between Hosts
+description: Move a fleet worker, your own Claude or Codex chat, or a whole workspace to another host at a turn boundary, drain a host, and let the coordinator resume work from a lost host or a recreated pod.
 ---
 
 import { Callout } from '@/components/docs/prose'
@@ -33,9 +33,29 @@ Or use **Move to…** on the worker's row. The worker continues as a retry of th
 
 ## Move a chat
 
-Your own Claude or Codex chats can move too, from the chat's menu: **Move to host…** on the desktop, or the same item on the phone. The chat stops at the end of its turn, its worktree and transcript are rebuilt on the target, and a chat that resumes the conversation opens there. The workspace row's **Move to computer…** does the same for a workspace and its chat.
+Your own Claude or Codex chats can move too, from the chat's menu: **Move to host…** on the desktop, or the same item on the phone. The chat stops at the end of its turn, its worktree and transcript are rebuilt on the target, and a chat that resumes the conversation opens there.
 
-A chat is the person's own conversation: only a person moves it, never an agent. It never moves to or from a host at trust `none`, and one move of a chat runs at a time. Other terminals, editors and browser tabs of the source workspace are not moved.
+A chat is the person's own conversation: only a person moves it, never an agent. It never moves to or from a host at trust `none`, and one move of a chat runs at a time. Moving a chat moves only that chat; to take the rest of the workspace along, move the workspace.
+
+A Codex conversation resumes under the target home's own model provider, also when it moves back to the computer it came from, so `codex resume` finds it there.
+
+## Move a workspace
+
+**Move to computer…** on a workspace row (desktop or phone) moves the whole workspace:
+
+```bash
+orca worktree move --worktree branch:fix-login --to build-box --dry-run
+orca worktree move --worktree branch:fix-login --to build-box
+orca worktree move --worktree path:/srv/src/app-docs --to here --from build-box
+```
+
+- A git workspace carries its branch, commits and staged, unstaged and untracked files (not ignored files, nor secret-looking ones such as `.env`). The target rebuilds it in a new worktree of the same project, cloning the project from its `origin` remote when it has none. A folder workspace copies its files into the project group of the same name there.
+- Its Claude and Codex chats move with it and resume there. Its other terminals close and open fresh on the target.
+- Before anything moves the target is checked: reachable, the project present or clonable, and room for the chats by the fleet's limits. A refusal says why; `--dry-run` stops after the check.
+- Chats in a turn wait for its end; `--force` cuts the turn and the agent resumes from where it stopped.
+- The workspace is removed from the source only once the target opened it and every chat followed. Until then it stays where it was.
+
+Moving a workspace needs the worker fleet on.
 
 ## Drain a host
 
@@ -70,7 +90,9 @@ Silence alone never makes a server or laptop `lost`. Run `server-lost` only when
 
 ### Automatic resume
 
-When a worker's lease is lost, the coordinator re-places it from its newest archived turn on another live host, as a retry of the same Task. It tries three times, after 30 seconds, 2 minutes and 8 minutes, then leaves the decision to you. A coordinator restart still resumes workers lost while it was down.
+When a worker's lease is lost, the coordinator re-places it from its newest archived turn on another live host, as a retry of the same Task, with its conversation. It resumes in the project its start named; when the target knows that project under another ID, the coordinator finds it by its name. It tries three times, after 30 seconds, 2 minutes and 8 minutes, then leaves the decision to you. A coordinator restart still resumes workers lost while it was down.
+
+A pool pod that Kubernetes deletes or recreates counts as lost for the workers that ran on it, even when the new pod has the same name: the coordinator compares the pod's incarnation, not its name. The old copy is fenced, so it can never write again, and each worker resumes from its archive on a live member, the recreated pod included. A pod that only woke up within the grace period keeps its workers.
 
 To resume one by hand without stopping it on its (silent) host:
 

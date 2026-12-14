@@ -27,7 +27,7 @@ For a machine that also runs your own chats, give workers a budget:
 orca orchestration host-set --host home-server --worker-ram 6g --max-workers 3
 ```
 
-The tighter of the budget and the host's free RAM wins, for `--on home-server` as much as for selectors. `host-list` shows each host's room: RAM to give, what Orca's workers hold, the reserve and the budget.
+The tighter of the budget and the host's free RAM wins, for `--on home-server` as much as for selectors. `--max-workers none`, the default, leaves the count to room alone. The same limits are under **Worker settings…** in the host's menu in Fleet, where each host also shows bars for its CPU, memory, disk and worker slots and their last hour. `host-list` shows each host's room: RAM to give, what Orca's workers hold, the reserve and the budget.
 
 Among the hosts that fit, Orca prefers the one that already has the work's repository or a warm dependency cache, then the least busy one, then fixed machines before pool members. The Orca you coordinate from takes light work only.
 
@@ -52,6 +52,8 @@ From the CLI or an agent, limits can only be tightened. Raising or removing a li
 ## Why a worker runs where it does
 
 `worker-show --full` and the start receipt list the chosen host with its reason and every other host with its own. In the app, a worker's row shows the same on hover ("Placed on vm-1: has app checked out, 6.1 GiB RAM to give ≥ 4.0 GiB needed"); on the phone the row reads "Running · on vm-1".
+
+To start one worker from a chat without the CLI, open **Workers** → **New worker** and pick where it runs (this computer, a host or a pool) and its agent; a place that cannot take it says why.
 
 ## Reviewers and testers on a worker's worktree
 

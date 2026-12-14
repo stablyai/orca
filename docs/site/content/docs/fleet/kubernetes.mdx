@@ -21,8 +21,8 @@ The recipe:
 - The worker image and chart. Orca shows the ones it was built with; to use your own, set them once on the coordinator, outside an agent session:
 
   ```bash
-  orca orchestration worker-image-set --image registry.example.com/orca-worker@sha256:<digest> --orca-version <version>
-  orca orchestration worker-chart-set --chart oci://registry.example.com/charts/orca-worker-pool --chart-version <version>
+  orca orchestration worker-image-set --image ghcr.io/example/orca-worker@sha256:<digest> --orca-version <version>
+  orca orchestration worker-chart-set --chart oci://ghcr.io/example/charts/orca-worker-pool --chart-version <version>
   orca orchestration worker-image
   ```
 
@@ -32,22 +32,24 @@ The recipe:
 
 In **Fleet** → **Pools** → **Create joinable pool…**, set:
 
-| Field                      | Meaning                                                                                                                                                                                 |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Name, Namespace            | The Helm release and its namespace (the namespace defaults to the pool name).                                                                                                           |
-| Pods                       | **Fixed set**: a StatefulSet of N long-lived pods. **One per worker (on demand)**: a small manager makes one pod per worker, sized for that start, and deletes it when the worker ends. |
-| Pod size                   | CPU and RAM per pod (fixed mode). On-demand pods get the size each start asks for.                                                                                                      |
-| Agents per pod             | **Auto** starts agents on a pod while its free RAM, CPU and disk cover them; a number is an upper limit.                                                                                |
-| Persistent storage per pod | On: each pod keeps its workspaces and agent state on its own volume. Off: temporary disk.                                                                                               |
-| Labels                     | `key=value` pairs added to every member, for `--on` selectors.                                                                                                                          |
-| How agents sign in         | The members' trust (see [Trust and logins](/docs/fleet/trust-and-logins)).                                                                                                              |
+| Field                      | Meaning                                                                                                                                                                                                                             |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Name, Namespace            | The Helm release and its namespace (the namespace defaults to the pool name).                                                                                                                                                       |
+| Pods                       | **Fixed pods (StatefulSet)**: a set number of long-lived pods, each with its own volume. **On demand (pods made per agent)**: a small manager makes pods as work needs them, sized for the start, and each goes when its work ends. |
+| Pod size                   | CPU and RAM per pod (fixed mode). On-demand pods get the size each start asks for.                                                                                                                                                  |
+| Heavy pod size             | On demand, optional: heavy work gets its own pod of at least this size, never a default or warm one; it counts against max pods and the budget. Empty: heavy work is sized like any other.                                          |
+| Agents per pod             | Off (the default): a pod takes agents while its free RAM, CPU and disk cover them. On demand, pods are planned at one agent per 1 CPU and 2 GiB. A number is an upper limit; 1 gives each agent its own pod.                        |
+| Volume when a pod goes     | On demand: **Reuse** keeps the volume and its clones for the next pod; **Delete** frees the disk. Fixed pods always keep their volumes.                                                                                             |
+| Persistent storage per pod | On: each pod keeps its workspaces and agent state on its own volume. Off: temporary disk.                                                                                                                                           |
+| Labels                     | `key=value` pairs added to every member, for `--on` selectors.                                                                                                                                                                      |
+| How agents sign in         | The members' trust (see [Trust and logins](/docs/fleet/trust-and-logins)).                                                                                                                                                          |
 
 ## Install with one command
 
 On the pool's card, **Copy install command**. It looks like this (the link is masked until you reveal it, and every copy mints a new single-use link):
 
 ```bash
-helm upgrade --install 'builders' 'oci://registry.example.com/charts/orca-worker-pool:<version>' \
+helm upgrade --install 'builders' 'oci://ghcr.io/example/charts/orca-worker-pool:<version>' \
   --namespace 'builders' --create-namespace \
   --set-string 'coordinator.address=203.0.113.10' \
   --set 'coordinator.port=6768' \
@@ -59,7 +61,7 @@ helm upgrade --install 'builders' 'oci://registry.example.com/charts/orca-worker
   --set-string 'resources.requests.cpu=2' \
   --set-string 'resources.requests.memory=8192Mi' \
   --set-string 'resources.limits.memory=8192Mi' \
-  --set-string 'image.repository=registry.example.com/orca-worker' \
+  --set-string 'image.repository=ghcr.io/example/orca-worker' \
   --set-string 'image.digest=sha256:<digest>' \
   --set 'persistence.enabled=true' \
   --set-string 'persistence.storageClass=' \
@@ -98,10 +100,10 @@ The on-demand manager runs a full Orca server (it requests 2 GiB; 512 MiB is too
 
 With `persistence.enabled: true` (the default) each pod gets its own volume for workspaces, agent state and transcripts:
 
-- **Fixed**: one volume per StatefulSet ordinal. A restarted pod comes back on the same volume and resumes its workers in place (`resumeWorkOnRestart: true`).
-- **On demand**: one volume per workspace host, reattached when its worker starts again and deleted with it.
+- **Fixed**: one volume per StatefulSet ordinal. A pod whose Orca restarts keeps its workers running, and a pod that comes back on the same volume resumes them in place (`resumeWorkOnRestart: true`) once the coordinator confirms they were not replaced.
+- **On demand**: one volume per workspace host, reattached when its worker starts again. When a pod goes, its volume is reused or deleted as the pool's **Volume when a pod goes** says.
 
-With persistence off, pods use temporary disk (`emptyDir`). A restarted pod starts empty, and the coordinator moves its work to another host from the last archived turn.
+With persistence off, pods use temporary disk (`emptyDir`). A recreated pod starts empty. The coordinator tells a recreated pod from the old one even under the same name, treats the old pod's workers as lost, and resumes each one with its conversation from the last archived turn, on the new pod or another live host. See [Automatic resume](/docs/fleet/moving-work#automatic-resume).
 
 Keep Orca's data on a block (`ReadWriteOnce`) volume. Do not put it on shared `ReadWriteMany` storage such as NFS or CephFS: its database needs a local file system.
 
@@ -125,6 +127,20 @@ networkPolicy:
 ```
 
 To let pods reach only the coordinator, set `allowPublicEgress: false` and route model, git and npm traffic through the [credential gateway](/docs/fleet/trust-and-logins#credential-gateway). Add `extraEgressCIDRs` for anything else they must reach.
+
+### Reach the credential gateway
+
+The public egress rule leaves out private ranges, so a gateway on a private address needs its own rule:
+
+```yaml
+networkPolicy:
+  enabled: true
+  credentialGateway:
+    cidr: 203.0.113.10/32
+    port: 6790
+```
+
+Pods leave the cluster from their node's address (SNAT), so the gateway sees the nodes, not the pods. List the nodes, or their range, in `ORCA_CREDENTIAL_GATEWAY_ALLOW_SOURCES` on the coordinator (for example `203.0.113.64/26`). Mutual TLS still tells the pods apart: each member presents its own client certificate, and a launch token is honoured only from the host it was issued to. See [Pool pods and the credential gateway](/docs/recipes/kubernetes-workers#pool-pods-and-the-credential-gateway).
 
 ## Remove a pool
 
