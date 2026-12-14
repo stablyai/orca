@@ -153,7 +153,7 @@ export class RemoteDesktopTerminalFloor {
       if (claims && this.owners.get(ptyId) === subscriptionKey) {
         const size = this.dependencies.getTerminalSize(ptyId)
         if (size?.cols !== viewport.cols || size.rows !== viewport.rows) {
-          return this.applyLayout(ptyId, true)
+          return this.applyLayout(ptyId, claim)
         }
       }
       return true
@@ -163,7 +163,8 @@ export class RemoteDesktopTerminalFloor {
     this.bumpRevision(ptyId)
     if (claims) {
       this.setOwner(ptyId, subscriptionKey)
-      return this.applyLayout(ptyId, true)
+      // A passive reconnect resumes ownership without taking back a held phone fit.
+      return this.applyLayout(ptyId, claim)
     }
     return true
   }

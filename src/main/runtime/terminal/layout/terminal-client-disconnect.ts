@@ -148,6 +148,10 @@ export abstract class OrcaRuntimeWithOnClientDisconnected extends OrcaRuntimeWit
       if (this.getAutoRestoreFitMs() == null) {
         continue
       }
+      if (this.remoteDesktopFloor.hasLayoutState(ptyId)) {
+        void this.applyRemoteDesktopLayout(ptyId)
+        continue
+      }
       const fallback = this.resolveDesktopRestoreTarget(ptyId)
       const cols = override.previousCols ?? fallback.cols
       const rows = override.previousRows ?? fallback.rows

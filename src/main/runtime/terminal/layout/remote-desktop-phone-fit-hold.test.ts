@@ -44,8 +44,8 @@ describe('phone fit hold with a remote desktop viewer attached', () => {
     expect(size()).toEqual({ cols: 45, rows: 20 })
 
     await runtime.refreshRemoteDesktopViewer(PTY_A, 'desk', 130, 40)
-    await runtime.updateRemoteDesktopViewer(PTY_A, 'desk-stream-2', 'desk', 130, 40, false)
     await runtime.unregisterRemoteDesktopViewer(PTY_A, 'desk-stream')
+    await runtime.updateRemoteDesktopViewer(PTY_A, 'desk-stream-2', 'desk', 130, 40, false)
     expect(size()).toEqual({ cols: 45, rows: 20 })
 
     expect(await runtime.reclaimTerminalForDesktop(PTY_A)).toBe(true)
