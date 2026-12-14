@@ -415,7 +415,8 @@ export type AcpDialect = {
   gluesTextBlocks?: true
   /** The agent advertises image prompts but drops image blocks, so images go as file references. */
   dropsPromptImages?: true
-  /** Hide these commands and reject command-only prompts before dispatch. */
+  /** Hide these lowercase commands, matched case-insensitively, and reject command-only prompts
+   *  naming them before dispatch. */
   withheldCommands?: readonly string[]
   /** Which sign-in a not-signed-in chat needs; absent is the agent's usual one. */
   signInAccount?: AgentSessionAccountKind

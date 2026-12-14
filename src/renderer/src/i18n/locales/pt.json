@@ -57,19 +57,12 @@
       "prCountSummary": "{{open}}/{{total}} PRs",
       "prPopoverTitle": "Pull requests",
       "refreshPrs": "Atualizar pull requests",
-      "createPrShort": "Criar PR",
       "noPr": "Sem PR",
       "prRefreshFailed": "Não foi possível atualizar o status dos pull requests.",
-      "committed": "Commit em {{name}} ({{hash}})",
-      "pushed": "Push de {{name}} para {{remote}} ({{branch}})",
       "batchCommitted": "Commit realizado em {{summary}}",
       "batchPushed": "Push realizado em {{repos}}",
-      "batchCommitStaged": "Fazer commit em staging ({{count}})",
-      "batchStageAllAndCommit": "Preparar tudo e fazer commit ({{count}})",
-      "commitStaged": "Fazer commit em staging",
       "commit": "Commit",
       "batchCommit": "Commit ({{count}})",
-      "stageAllAndCommit": "Preparar tudo e fazer commit",
       "commitPlaceholder": "Mensagem de commit",
       "batchPushPr": "Push e PR ({{count}})",
       "includedSummary": "{{included}} de {{total}} repositórios incluídos",
@@ -3947,7 +3940,6 @@
         "failedCount": "{{value0}} com falha",
         "failed": "Falhou",
         "retryAll": "Repetir todos",
-        "manualHelp": "Atualização manual de {{name}}",
         "updateAllNarrow": "Tudo",
         "retryAllNarrow": "Repetir"
       },
@@ -6741,11 +6733,11 @@
             "view": "Exibição"
           },
           "UsageMachineSwitcher": {
-            "activeBadge": "Active",
-            "filterPlaceholder": "Filter machines…",
-            "localActive": "Local · Active",
+            "activeBadge": "Ativa",
+            "filterPlaceholder": "Filtrar máquinas…",
+            "localActive": "Local · Ativa",
             "localBadge": "Local",
-            "noMachines": "No matching machines"
+            "noMachines": "Nenhuma máquina correspondente"
           }
         }
       },
@@ -7027,6 +7019,26 @@
               "713c4a2f92": "Escolha o shell padrão para novos painéis de terminal no Windows.",
               "6efd8b2174": "Versão do PowerShell",
               "94792c10ac": "Shell Padrão"
+            }
+          },
+          "history": {
+            "scopeTitle": "Salvar o histórico do shell por espaço de trabalho",
+            "scopeDescription": "Desative para usar o histórico habitual do shell. As alterações valem para novas sessões de Bash, zsh e fish no macOS, Linux e WSL.",
+            "search": {
+              "shell": "shell",
+              "history": "histórico",
+              "workspace": "espaço de trabalho",
+              "worktree": "worktree",
+              "reverseSearch": "busca reversa",
+              "autosuggestions": "sugestões automáticas",
+              "shared": "compartilhado",
+              "isolated": "isolado",
+              "arrowUp": "seta para cima",
+              "ctrlR": "Ctrl+R",
+              "histfile": "HISTFILE",
+              "zsh": "zsh",
+              "bash": "bash",
+              "fish": "fish"
             }
           }
         },
@@ -12231,7 +12243,11 @@
           "keyStoredOnHostHelp": "Armazenada em {{host}} e enviada de lá apenas ao site selecionado para atualizar o uso. Tem prioridade sobre o login da CLI do ZCode.",
           "usingCliOnHostHelp": "O Orca lê o Coding Plan selecionado no armazenamento de credenciais da CLI do ZCode em {{host}}. Salve uma chave de API abaixo para vincular o plano lá.",
           "notConfiguredOnHostHelp": "Salve a chave de API do plano abaixo ou entre com a CLI do ZCode em {{host}}.",
-          "keyOnHostDescription": "Cole a chave de API da página API Keys do console selecionado. Armazenada em {{host}} e enviada de lá apenas a esse site para atualizar o uso."
+          "keyOnHostDescription": "Cole a chave de API da página API Keys do console selecionado. Armazenada em {{host}} e enviada de lá apenas a esse site para atualizar o uso.",
+          "keyStoredOnHostHelpNoName": "Armazenada no servidor remoto e enviada de lá apenas ao site selecionado para atualizar o uso. Tem prioridade sobre o login da CLI do ZCode.",
+          "usingCliOnHostHelpNoName": "O Orca lê o Coding Plan selecionado no armazenamento de credenciais da CLI do ZCode no servidor remoto. Salve uma chave de API abaixo para vincular o plano lá.",
+          "notConfiguredOnHostHelpNoName": "Salve a chave de API do plano abaixo ou entre com a CLI do ZCode no servidor remoto.",
+          "keyOnHostDescriptionNoName": "Cole a chave de API da página API Keys do console selecionado. Armazenada no servidor remoto e enviada de lá apenas a esse site para atualizar o uso."
         },
         "deltaMove": {
           "action": "Mover os novos projetos…",
@@ -12338,10 +12354,16 @@
           "unreachableNoName": "Não foi possível acessar o servidor remoto, então não se sabe se há uma chave salva lá.",
           "sealedElsewhereForgettableNoName": "Salva por outro aplicativo Orca no servidor remoto, que este não consegue ler. Altere-a naquele aplicativo ou esqueça-a aqui.",
           "unreadableKeyNoName": "O Orca no servidor remoto não consegue ler a chave salva. Substitua-a ou esqueça-a.",
-          "miniMaxApiKeyDescription": "Cole a chave de API do seu console MiniMax → API keys. Armazenada em {{host}} e enviada de lá ao endpoint MiniMax selecionado para atualizar o uso. A chave de API tem prioridade sobre o cookie."
+          "miniMaxApiKeyDescription": "Cole a chave de API do seu console MiniMax → API keys. Armazenada em {{host}} e enviada de lá ao endpoint MiniMax selecionado para atualizar o uso. A chave de API tem prioridade sobre o cookie.",
+          "storedOnHostNoName": "Armazenada no servidor remoto",
+          "miniMaxStorageNoName": "Armazenada no servidor remoto e enviada de lá ao endpoint MiniMax selecionado para atualizar o uso.",
+          "cookieNeedsDesktopNoName": "O servidor remoto não tem um aplicativo Orca para desktop de onde enviar um cookie de sessão. Salve uma chave de API.",
+          "cookieNeedsDesktopLocal": "Cookies de sessão só podem ser enviados pelo aplicativo Orca para desktop. Salve uma chave de API.",
+          "miniMaxApiKeyDescriptionNoName": "Cole a chave de API do seu console MiniMax → API keys. Armazenada no servidor remoto e enviada de lá ao endpoint MiniMax selecionado para atualizar o uso. A chave de API tem prioridade sobre o cookie."
         },
         "useUsageHostSettings": {
-          "updateFailed": "Não foi possível atualizar a configuração em {{host}}."
+          "updateFailed": "Não foi possível atualizar a configuração em {{host}}.",
+          "updateFailedNoName": "Não foi possível atualizar a configuração no servidor remoto."
         },
         "nodeDistMirrorDialog": {
           "action": "Usar um espelho do Node.js…",
@@ -21030,9 +21052,9 @@
           "BrowserTab": {
             "6e0bc8f3a8": "Abrir no Navegador",
             "1611a1324b": "Fechar",
-            "5d6e89891f": "Duplicar Aba",
-            "911542656f": "Fixar Aba",
-            "c5aaee8c39": "Desafixar Aba"
+            "5d6e89891f": "Duplicar",
+            "911542656f": "Fixar",
+            "c5aaee8c39": "Desafixar"
           },
           "QuickLaunchButton": {
             "hostChecking": "Verificando este host…",
@@ -25015,6 +25037,7 @@
         "autoPermissionUnavailable": "{{agent}} não oferece Aprovar por mim neste computador ou nesta conta. Escolha outra permissão e envie sua mensagem novamente.",
         "conversationOpenElsewhere": "Outra janela, terminal ou chat do Codex está com esta conversa aberta. Feche-a lá e tente novamente.",
         "sessionBackendChanged": "O login do Antigravity mudou, então este chat continua em uma nova conversa que inclui as mensagens anteriores.",
+        "sessionReplacedForMcpServers": "A configuração dos servidores MCP da conversa salva pode estar desatualizada, por isso este chat continua em uma nova conversa com as mensagens anteriores.",
         "sessionRestoredWithHistory": "{{agent}} não conseguiu reabrir a sessão anterior, então este chat continua em uma nova conversa que inclui as mensagens anteriores.",
         "agentSwitchUnavailable": "{{targetAgent}} não está disponível no computador que executa este chat, então este chat continua com {{agent}}. Instale {{targetAgent}} lá ou escolha outro agente.",
         "agentSwitchNoAccount": "Não foi possível trocar para {{targetAgent}}: ele não está conectado aqui. Entre em {{targetAgent}} e envie esta mensagem novamente. Este chat continua com {{agent}}.",
@@ -26512,8 +26535,9 @@
         },
         "BrowserTab": {
           "closeOthers": "Fechar Outras",
-          "muteTab": "Silenciar Aba",
-          "unmuteTab": "Reativar Som da Aba"
+          "muteTab": "Silenciar",
+          "unmuteTab": "Reativar som",
+          "moveToSplit": "Mover para divisão"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "Fechar Outras"
@@ -30312,7 +30336,15 @@
       "autoMovedNoticeDetail": "Eles agora abrem a partir do host. A barra lateral os lista em Movidos para hosts WSL.",
       "autoMovedNoticeOk": "OK",
       "autoStoppedNotice": "O Orca parou de mover seus projetos do {{distro}} por conta própria.",
-      "autoStoppedNoticeDetail": "Verifique o host {{distro}} em Configurações e escolha Verificar novamente."
+      "autoStoppedNoticeDetail": "Verifique o host {{distro}} em Configurações e escolha Verificar novamente.",
+      "autoLeftBehindNotice": "Alguns projetos do {{distro}} permanecem neste computador.",
+      "autoMovedNoticeSkipped_one": "{{count}} projeto permaneceu neste computador porque a pasta dele já é um projeto no host WSL. Remova a cópia de que você não precisa. Para manter a cópia deste computador, remova primeiro o projeto no host {{distro}} e depois use Mover projetos nesse host em Configurações.",
+      "autoMovedNoticeSkipped_many": "{{count}} projetos permaneceram neste computador porque a pasta deles já é um projeto no host WSL. Remova a cópia de que você não precisa. Para manter a cópia deste computador, remova primeiro o projeto no host {{distro}} e depois use Mover projetos nesse host em Configurações.",
+      "autoMovedNoticeSkipped_other": "{{count}} projetos permaneceram neste computador porque a pasta deles já é um projeto no host WSL. Remova a cópia de que você não precisa. Para manter a cópia deste computador, remova primeiro o projeto no host {{distro}} e depois use Mover projetos nesse host em Configurações.",
+      "autoMovedNoticeSkippedNamed_one": "{{count}} projeto permaneceu neste computador porque a pasta dele já é um projeto no host WSL: {{names}}. Remova a cópia de que você não precisa. Para manter a cópia deste computador, remova primeiro o projeto no host {{distro}} e depois use Mover projetos nesse host em Configurações.",
+      "autoMovedNoticeSkippedNamed_many": "{{count}} projetos permaneceram neste computador porque a pasta deles já é um projeto no host WSL: {{names}}. Remova a cópia de que você não precisa. Para manter a cópia deste computador, remova primeiro o projeto no host {{distro}} e depois use Mover projetos nesse host em Configurações.",
+      "autoMovedNoticeSkippedNamed_other": "{{count}} projetos permaneceram neste computador porque a pasta deles já é um projeto no host WSL: {{names}}. Remova a cópia de que você não precisa. Para manter a cópia deste computador, remova primeiro o projeto no host {{distro}} e depois use Mover projetos nesse host em Configurações.",
+      "autoMovedNoticeSkippedNamesMore": "{{names}} e mais {{others}}"
     },
     "bridgePrompt": {
       "label": "Mover projetos para o host {{distro}}",
@@ -35348,7 +35380,31 @@
     "modelSectionRequires": "Requer {{product}} {{version}}+",
     "modelSectionSwitchTarget": "Alternar para {{target}}",
     "modelSectionChannelLag": "Requer {{product}} {{version}}+ (canal v{{latest}})",
-    "retry": "Tentar novamente"
+    "retry": "Tentar novamente",
+    "allUpToDate": "Todas as CLIs estão atualizadas",
+    "dismiss": "Dispensar",
+    "dismissShortcut": "Dispensar (Esc)",
+    "hideCommand": "Ocultar comando",
+    "hideInstructions": "Ocultar instruções",
+    "machinesCount": "{{count}} máquinas",
+    "machinesCount_one": "{{count}} máquina",
+    "machinesCount_many": "{{count}} máquinas",
+    "machinesCount_other": "{{count}} máquinas",
+    "popoverTitle": "Atualizações de CLI",
+    "retryFailedCount": "Tentar falhas novamente ({{count}})",
+    "retryFailedCount_one": "Tentar falha novamente ({{count}})",
+    "retryFailedCount_many": "Tentar falhas novamente ({{count}})",
+    "retryFailedCount_other": "Tentar falhas novamente ({{count}})",
+    "runInTerminal": "Executar no terminal",
+    "runInTerminalWithVersion": "Executar no terminal ({{versions}})",
+    "showCommand": "Mostrar comando",
+    "showErrorDetails": "Mostrar detalhes do erro",
+    "showInstructions": "Mostrar instruções",
+    "updateAllCount": "Atualizar tudo ({{count}})",
+    "updateAllCount_one": "Atualizar tudo ({{count}})",
+    "updateAllCount_many": "Atualizar tudo ({{count}})",
+    "updateAllCount_other": "Atualizar tudo ({{count}})",
+    "updateFailedFallback": "Falha na atualização."
   },
   "backgroundWorkerPaused": {
     "title": "Alguns trabalhos em segundo plano foram pausados após falhas repetidas",
@@ -35751,7 +35807,8 @@
       "computerNeedsUpdate": "O computador em que este host WSL é executado precisa de uma atualização do Orca para abri-lo a partir daqui.",
       "computerNotConnected": "O computador em que este host WSL é executado não está conectado. Reconecte-se a ele e tente novamente.",
       "updateFromHostComputer": "Atualize este host WSL pelo Orca no computador em que ele é executado.",
-      "machineCantReach": "{{machine}} não consegue acessar este host WSL no momento. Se estiver parado, inicie-o no Orca em {{machine}} e tente novamente."
+      "machineCantReach": "{{machine}} não consegue acessar este host WSL no momento. Se estiver parado, inicie-o no Orca em {{machine}} e tente novamente.",
+      "stillStarting": "O host WSL em {{machine}} ainda está iniciando. Tente novamente em instantes."
     }
   },
   "installedBundleReplaced": {

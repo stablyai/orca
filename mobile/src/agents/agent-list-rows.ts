@@ -88,11 +88,19 @@ export type HostAgents = {
   seenAt?: number
 }
 
+/** The host's agents as this connection reads them now; anything else is what the agents last were. */
+export function liveHostAgents(
+  info: HostWorktreeInfo | undefined,
+  state: ConnectionState | undefined
+): readonly HomeAgentEntry[] | undefined {
+  return state === 'connected' && !info?.catalogUnavailable ? info?.agents : undefined
+}
+
 export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
   const info = input.worktreeInfo[hostId]
-  const connected = input.hostStates[hostId] === 'connected'
-  // Only this connection's own read may show states; anything else is what the agents last were.
-  const liveAgents = connected && !info?.catalogUnavailable ? info?.agents : undefined
+  const state = input.hostStates[hostId]
+  const connected = state === 'connected'
+  const liveAgents = liveHostAgents(info, state)
   const live = liveAgents !== undefined
   // A WSL host's pane keys are its own, so they never meet the desktop's.
   const rowKey = (server: string | undefined, paneKey: string) =>
@@ -181,11 +189,26 @@ export function everyRow(roots: readonly AgentListRow[]): AgentListRow[] {
 
 export const asTopLevel = (row: AgentListRow): AgentListRow => ({ ...row, depth: 0, workers: [] })
 
-export const newestFirst = (a: AgentListRow, b: AgentListRow): number => b.timeAt - a.timeAt
+const newestFirst = (a: AgentListRow, b: AgentListRow): number => b.timeAt - a.timeAt
 
-/** Desktop's status order, newest first within a status. */
+/**
+ * Desktop's status rank, except that every Done state shares `done`'s: a row cut to its first slice must
+ * show the agent that just finished, not older interrupted or unverifiable ones.
+ */
+function agentListSortRank(state: AgentDotState): number {
+  return agentStatusGroup(state) === 'done'
+    ? AGENT_LIST_STATUS_RANK.done
+    : AGENT_LIST_STATUS_RANK[state]
+}
+
+export const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
+
+/** Desktop's status order, newest first within a status; ties by computer, then pane, so every view agrees. */
 export const byStatusThenRecent = (a: AgentListRow, b: AgentListRow): number =>
-  AGENT_LIST_STATUS_RANK[a.dotState] - AGENT_LIST_STATUS_RANK[b.dotState] || newestFirst(a, b)
+  agentListSortRank(a.dotState) - agentListSortRank(b.dotState) ||
+  newestFirst(a, b) ||
+  compareText(a.hostId, b.hostId) ||
+  compareText(a.key, b.key)
 
 export function rowNeedsYou(row: AgentListRow): boolean {
   return !row.stale && agentStatusGroup(row.dotState) === 'needs-you'

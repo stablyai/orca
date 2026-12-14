@@ -42,11 +42,15 @@ const store = vi.hoisted(() => {
     }
   }
 })
-const catalog = vi.hoisted(() => ({ refreshFresh: vi.fn(async (_machineId?: string) => []) }))
+const catalog = vi.hoisted(() => ({
+  refreshFresh: vi.fn(async (_machineId?: string) => []),
+  forget: vi.fn((_machineIds: readonly string[]) => {})
+}))
 
 vi.mock('@/store/index', () => ({ useAppStore: store }))
 vi.mock('./relayed-wsl-host-catalog', () => ({
   refreshRelayedWslHostsFresh: catalog.refreshFresh,
+  forgetRelayedWslMachines: catalog.forget,
   setRelayedWslHostStatusStore: vi.fn()
 }))
 
@@ -56,6 +60,7 @@ import { installRelayedWslHostStatuses } from './relayed-wsl-host-status-install
 const staleListeners = new Set<(pairedEnvironmentId: string) => void>()
 beforeEach(() => {
   catalog.refreshFresh.mockClear()
+  catalog.forget.mockClear()
   vi.stubGlobal('window', {
     api: {
       runtimeEnvironments: {
@@ -152,4 +157,24 @@ it('looks at machine contact for a machine’s own status, not for each relayed 
   expect(isFollowableRelayedWslHost(other)).toBe(false)
   expect(write(awake.environmentId, 'wsl-3')).toBe(0)
   uninstall()
+})
+
+it('forgets the WSL hosts of a paired machine once it is removed, and only then', () => {
+  const paired = (...ids: string[]) => ({
+    ...contact(true),
+    runtimeEnvironments: ids.map((id) => ({ id }))
+  })
+  store.setState(paired('win', 'pc'))
+  const uninstall = installRelayedWslHostStatuses()
+
+  // Contact alone changing removes no machine.
+  store.setState({ ...paired('win', 'pc'), runtimeStatusByEnvironmentId: new Map() })
+  store.setState(paired('win', 'pc', 'mac'))
+  expect(catalog.forget).not.toHaveBeenCalled()
+
+  store.setState(paired('pc', 'mac'))
+  expect(catalog.forget.mock.calls).toEqual([[['win']]])
+  uninstall()
+  store.setState(paired('mac'))
+  expect(catalog.forget).toHaveBeenCalledTimes(1)
 })

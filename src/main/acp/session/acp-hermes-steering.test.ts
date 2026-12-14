@@ -1,6 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
 import { HERMES_LAUNCH_SPEC } from '../../hermes/hermes-acp-launch-spec'
 import { readAcpLiveOptions } from '../options/acp-live-options'
+import { AcpStructuredOptions } from '../options/acp-structured-options'
 import { tick } from '../process/testing/acp-scripted-agent.test-support'
 import { acpSteerCommand } from '../turns/acp-pending-steers'
 import { acpDispatchPrompt } from '../turns/acp-prompt-content'
@@ -109,7 +110,7 @@ it('keeps interrupt and send when Hermes does not advertise steer', async () => 
 
 it('rejects hidden resets before prefixing and excludes commands, blank text and attachments', async () => {
   const { session, agent, prompts } = await runningHermes()
-  for (const text of ['/reset', '\u0085\u001C\u001F\uFEFF/reset']) {
+  for (const text of ['/reset', '/Reset', '\u0085\u001C\u001F\uFEFF/reset']) {
     expect(Array.isArray(await acpDispatchPrompt(message(text), session))).toBe(false)
     expect(acpSteerCommand(session, message(text))).toBeUndefined()
   }
@@ -129,4 +130,12 @@ it('rejects hidden resets before prefixing and excludes commands, blank text and
     acpSteerCommand(session, { ...message(''), blocks: [{ type: 'image-ref', path: 'photo.png' }] })
   ).toBeUndefined()
   agent.reply(prompts()[0], { stopReason: 'end_turn' })
+})
+
+it('hides withheld Hermes commands in any case but keeps longer names', () => {
+  const options = new AcpStructuredOptions(HERMES_LAUNCH_SPEC.dialect)
+  options.adoptCommands(
+    ['Reset', 'ResetNote', 'Resets'].map((name) => ({ name, description: name }))
+  )
+  expect(options.readCommands()?.map((command) => command.name)).toEqual(['ResetNote', 'Resets'])
 })

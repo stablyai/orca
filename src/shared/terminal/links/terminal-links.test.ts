@@ -170,8 +170,8 @@ describe('terminal path helpers', () => {
       expect(linksAt(11).links).toMatchObject([
         { pathText: 'notes.txt', line: 3, column: null, displayText: 'notes.txt:3' }
       ])
-      expect(linksAt(12)).toEqual({ links: [], guesses: [] })
-      expect(linksAt(13)).toEqual({ links: [], guesses: [] })
+      expect(linksAt(12)).toEqual({ links: [], guesses: [], repoRootGuesses: [] })
+      expect(linksAt(13)).toEqual({ links: [], guesses: [], repoRootGuesses: [] })
     } finally {
       terminal.dispose()
     }

@@ -1885,7 +1885,6 @@
         "failedCount": "{{value0}}개 실패",
         "failed": "실패",
         "retryAll": "모두 다시 시도",
-        "manualHelp": "{{name}} 수동 업데이트",
         "updateAllNarrow": "모두 업데이트",
         "retryAllNarrow": "모두 다시 시도"
       },
@@ -5965,9 +5964,9 @@
           "BrowserTab": {
             "6e0bc8f3a8": "브라우저에서 열기",
             "1611a1324b": "닫기",
-            "5d6e89891f": "탭 복제",
-            "911542656f": "탭 고정",
-            "c5aaee8c39": "탭 고정 해제"
+            "5d6e89891f": "복제",
+            "911542656f": "고정",
+            "c5aaee8c39": "고정 해제"
           },
           "EditorFileTab": {
             "3da7445c84": "파일 이름 바꾸기 {{value0}}"
@@ -6850,11 +6849,11 @@
             "view": "보기"
           },
           "UsageMachineSwitcher": {
-            "activeBadge": "Active",
-            "filterPlaceholder": "Filter machines…",
-            "localActive": "Local · Active",
-            "localBadge": "Local",
-            "noMachines": "No matching machines"
+            "activeBadge": "활성",
+            "filterPlaceholder": "컴퓨터 필터링…",
+            "localActive": "로컬 · 활성",
+            "localBadge": "로컬",
+            "noMachines": "일치하는 컴퓨터 없음"
           }
         }
       },
@@ -13133,6 +13132,26 @@
               "6efd8b2174": "파워셸 버전",
               "94792c10ac": "기본 셸"
             }
+          },
+          "history": {
+            "scopeTitle": "워크스페이스별로 셸 기록 저장",
+            "scopeDescription": "끄면 셸의 기본 기록을 사용합니다. 변경 사항은 macOS, Linux, WSL에서 새로 여는 Bash, zsh, fish 세션부터 적용됩니다.",
+            "search": {
+              "shell": "셸",
+              "history": "기록",
+              "workspace": "워크스페이스",
+              "worktree": "워크트리",
+              "reverseSearch": "역방향 검색",
+              "autosuggestions": "자동 제안",
+              "shared": "공유",
+              "isolated": "분리",
+              "arrowUp": "위쪽 화살표",
+              "ctrlR": "Ctrl+R",
+              "histfile": "HISTFILE",
+              "zsh": "zsh",
+              "bash": "bash",
+              "fish": "fish"
+            }
           }
         },
         "voice": {
@@ -14649,7 +14668,11 @@
           "keyStoredOnHostHelp": "{{host}}에 저장되며, 사용량을 새로고침할 때 그곳에서 선택한 사이트로만 전송됩니다. ZCode CLI 로그인보다 우선합니다.",
           "usingCliOnHostHelp": "Orca는 {{host}}의 ZCode CLI 자격 증명 저장소에서 선택한 Coding Plan을 읽습니다. 그곳에 플랜을 연결하려면 아래에 API 키를 저장하세요.",
           "notConfiguredOnHostHelp": "아래에 플랜 API 키를 저장하거나 {{host}}에서 ZCode CLI로 로그인하세요.",
-          "keyOnHostDescription": "선택한 콘솔의 API Keys 페이지에서 API 키를 붙여 넣으세요. {{host}}에 저장되며, 사용량을 새로고침할 때 그곳에서 해당 사이트로만 전송됩니다."
+          "keyOnHostDescription": "선택한 콘솔의 API Keys 페이지에서 API 키를 붙여 넣으세요. {{host}}에 저장되며, 사용량을 새로고침할 때 그곳에서 해당 사이트로만 전송됩니다.",
+          "keyStoredOnHostHelpNoName": "원격 서버에 저장되며, 사용량을 새로고침할 때 그곳에서 선택한 사이트로만 전송됩니다. ZCode CLI 로그인보다 우선합니다.",
+          "usingCliOnHostHelpNoName": "Orca는 원격 서버의 ZCode CLI 자격 증명 저장소에서 선택한 Coding Plan을 읽습니다. 그곳에 플랜을 연결하려면 아래에 API 키를 저장하세요.",
+          "notConfiguredOnHostHelpNoName": "아래에 플랜 API 키를 저장하거나 원격 서버에서 ZCode CLI로 로그인하세요.",
+          "keyOnHostDescriptionNoName": "선택한 콘솔의 API Keys 페이지에서 API 키를 붙여 넣으세요. 원격 서버에 저장되며, 사용량을 새로고침할 때 그곳에서 해당 사이트로만 전송됩니다."
         },
         "sshManagedHostRemove": {
           "descriptionServerHost": "Orca는 {{label}}에서 실행 중입니다. 원격 Orca 서버에서 {{label}}의 ⋯ 메뉴를 열고 중지…를 선택하여 호스트에서 Orca를 제거하세요. 호스트가 더 이상 없으면 잊기…를 선택하세요. 그 후 이 SSH 호스트를 제거할 수 있습니다.",
@@ -14930,10 +14953,16 @@
           "unreachableNoName": "원격 서버에 연결할 수 없어 키가 저장되어 있는지 알 수 없습니다.",
           "sealedElsewhereForgettableNoName": "원격 서버의 다른 Orca 앱에서 저장되어 이 앱에서는 읽을 수 없습니다. 해당 앱에서 변경하거나 여기서 삭제하세요.",
           "unreadableKeyNoName": "원격 서버의 Orca가 저장된 키를 읽을 수 없습니다. 교체하거나 삭제하세요.",
-          "miniMaxApiKeyDescription": "MiniMax 콘솔 → API keys에서 API 키를 붙여 넣으세요. {{host}}에 저장되며, 사용량을 새로고침할 때 그곳에서 선택한 MiniMax 엔드포인트로 전송됩니다. API 키가 쿠키보다 우선합니다."
+          "miniMaxApiKeyDescription": "MiniMax 콘솔 → API keys에서 API 키를 붙여 넣으세요. {{host}}에 저장되며, 사용량을 새로고침할 때 그곳에서 선택한 MiniMax 엔드포인트로 전송됩니다. API 키가 쿠키보다 우선합니다.",
+          "storedOnHostNoName": "원격 서버에 저장됨",
+          "miniMaxStorageNoName": "원격 서버에 저장되며, 사용량을 새로고침할 때 그곳에서 선택한 MiniMax 엔드포인트로 전송됩니다.",
+          "cookieNeedsDesktopNoName": "원격 서버에는 세션 쿠키를 보낼 Orca 데스크톱 앱이 없습니다. 대신 API 키를 저장하세요.",
+          "cookieNeedsDesktopLocal": "세션 쿠키는 Orca 데스크톱 앱에서만 보낼 수 있습니다. 대신 API 키를 저장하세요.",
+          "miniMaxApiKeyDescriptionNoName": "MiniMax 콘솔 → API keys에서 API 키를 붙여 넣으세요. 원격 서버에 저장되며, 사용량을 새로고침할 때 그곳에서 선택한 MiniMax 엔드포인트로 전송됩니다. API 키가 쿠키보다 우선합니다."
         },
         "useUsageHostSettings": {
-          "updateFailed": "{{host}}의 설정을 업데이트하지 못했습니다."
+          "updateFailed": "{{host}}의 설정을 업데이트하지 못했습니다.",
+          "updateFailedNoName": "원격 서버의 설정을 업데이트하지 못했습니다."
         },
         "nodeDistMirrorDialog": {
           "action": "Node.js 미러 사용…",
@@ -22059,6 +22088,7 @@
         "autoPermissionUnavailable": "이 컴퓨터 또는 계정에서는 {{agent}}의 ‘자동 승인’ 옵션을 사용할 수 없습니다. 다른 권한을 선택한 후 메시지를 다시 보내세요.",
         "conversationOpenElsewhere": "다른 Codex 창, 터미널 또는 채팅에서 이 대화가 열려 있습니다. 해당 위치에서 닫고 다시 시도하세요.",
         "sessionBackendChanged": "Antigravity 로그인 상태가 변경되어 이 채팅은 이전 메시지를 포함한 새 대화에서 계속됩니다.",
+        "sessionReplacedForMcpServers": "저장된 대화의 MCP 서버 설정이 오래되었을 수 있어 이 채팅은 이전 메시지를 포함한 새 대화에서 계속됩니다.",
         "sessionRestoredWithHistory": "{{agent}}에서 이전 세션을 다시 열 수 없어 이 채팅은 이전 메시지를 포함한 새 대화에서 계속됩니다.",
         "agentSwitchUnavailable": "이 채팅을 실행하는 컴퓨터에서 {{targetAgent}}을(를) 사용할 수 없어 이 채팅은 계속 {{agent}}을(를) 사용합니다. 해당 컴퓨터에 {{targetAgent}}을(를) 설치하거나 다른 에이전트를 선택하세요.",
         "agentSwitchNoAccount": "{{targetAgent}}(으)로 전환하지 못했습니다. 여기에서 로그인되어 있지 않습니다. {{targetAgent}}에 로그인한 다음 이 메시지를 다시 보내세요. 이 채팅은 계속 {{agent}}을(를) 사용합니다.",
@@ -24204,8 +24234,9 @@
         },
         "BrowserTab": {
           "closeOthers": "다른 탭 닫기",
-          "muteTab": "탭 음소거",
-          "unmuteTab": "탭 음소거 해제"
+          "muteTab": "음소거",
+          "unmuteTab": "음소거 해제",
+          "moveToSplit": "분할로 이동"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "다른 탭 닫기"
@@ -26989,19 +27020,12 @@
       "prCountSummary": "PR {{open}}/{{total}}",
       "prPopoverTitle": "PR",
       "refreshPrs": "PR 새로고침",
-      "createPrShort": "PR 만들기",
       "noPr": "PR 없음",
       "prRefreshFailed": "PR 상태를 새로고침하지 못했습니다.",
-      "committed": "{{name}}에 커밋했습니다({{hash}}).",
-      "pushed": "{{name}}에서 {{remote}}의 {{branch}} 브랜치로 푸시했습니다.",
       "batchCommitted": "커밋 완료 ({{summary}})",
       "batchPushed": "푸시 완료 ({{repos}})",
-      "batchCommitStaged": "스테이징된 변경 커밋 ({{count}})",
-      "batchStageAllAndCommit": "모두 스테이징 후 커밋 ({{count}})",
-      "commitStaged": "스테이징된 변경 커밋",
       "commit": "커밋",
       "batchCommit": "커밋 ({{count}})",
-      "stageAllAndCommit": "모두 스테이징 후 커밋",
       "commitPlaceholder": "커밋 메시지",
       "batchPushPr": "푸시 및 PR ({{count}})",
       "includedSummary": "저장소 {{total}}개 중 {{included}}개 포함",
@@ -29861,7 +29885,8 @@
       "autoMovedNoticeSkippedNamesMore": "{{names}} 외 {{others}}개",
       "autoMovedNoticeOk": "확인",
       "autoStoppedNotice": "Orca가 {{distro}} 프로젝트의 자동 이동을 중지했습니다.",
-      "autoStoppedNoticeDetail": "설정에서 {{distro}} 호스트를 확인한 다음 다시 확인을 선택하세요."
+      "autoStoppedNoticeDetail": "설정에서 {{distro}} 호스트를 확인한 다음 다시 확인을 선택하세요.",
+      "autoLeftBehindNotice": "일부 {{distro}} 프로젝트가 이 컴퓨터에 남아 있습니다."
     },
     "bridgePrompt": {
       "label": "프로젝트를 {{distro}} 호스트로 이동",
@@ -35176,7 +35201,8 @@
       "computerNeedsUpdate": "여기에서 열려면 이 WSL 호스트가 실행 중인 컴퓨터의 Orca를 업데이트해야 합니다.",
       "computerNotConnected": "이 WSL 호스트가 실행 중인 컴퓨터가 연결되어 있지 않습니다. 다시 연결한 후 시도하세요.",
       "updateFromHostComputer": "이 WSL 호스트가 실행 중인 컴퓨터의 Orca에서 업데이트하세요.",
-      "machineCantReach": "지금은 {{machine}}에서 이 WSL 호스트에 연결할 수 없습니다. 중지되어 있다면 {{machine}}의 Orca에서 시작한 후 다시 시도하세요."
+      "machineCantReach": "지금은 {{machine}}에서 이 WSL 호스트에 연결할 수 없습니다. 중지되어 있다면 {{machine}}의 Orca에서 시작한 후 다시 시도하세요.",
+      "stillStarting": "{{machine}}의 WSL 호스트가 아직 시작 중입니다. 잠시 후 다시 시도하세요."
     }
   },
   "sidebarPill": {
