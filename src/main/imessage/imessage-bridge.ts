@@ -12,6 +12,8 @@ import {
 } from '../external-conversations/local-connector-admission'
 import {
   drainLocalReplies,
+  enqueueLocalTurnReply,
+  LOCAL_REPORT_DELIVERY_PREFIX,
   localReplyText
 } from '../external-conversations/local-connector-replies'
 import type { Binding, Transport } from './imessage-transport'
@@ -93,6 +95,11 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     if ('kind' in item && (item.kind === 'unlinked' || item.kind === 'turn-ended')) {
       pending = null
     }
+    if ('kind' in item && item.kind === 'turn-ended') {
+      void enqueueLocalTurnReply(deps.journal(), account, item)
+        .then((queued) => (queued ? drain() : undefined))
+        .catch(() => undefined)
+    }
     if (!('prompt' in item)) {
       return
     }
@@ -103,7 +110,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     }
   }
   const release = seam.watch(deps.host(), watch)
-  const post = async (request: string, id: string, body: string) => {
+  const post = async (request: string | undefined, id: string, body: string) => {
     if (!current() || !seam.linkedChat(key, botId)) {
       return
     }
@@ -163,7 +170,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       const reply = { account }
       const result = await deliverLocalMessage(seam, host, key, row.key, {
         agent: bot.agent,
-        target: { kind: 'bot-chat', botId },
+        target: { kind: 'bot', botId },
         prompt: text,
         asker,
         reply
@@ -178,7 +185,27 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       blocked.length = 0
     }
   }
-  async function drain() {
+  let draining: Promise<void> | null = null
+  let drainAgain = false
+  function drain(): Promise<void> {
+    if (draining) {
+      drainAgain = true
+      return draining
+    }
+    draining = (async () => {
+      try {
+        do {
+          drainAgain = false
+          await drainOnce()
+        } while (drainAgain && active)
+      } finally {
+        draining = null
+        drainAgain = false
+      }
+    })()
+    return draining
+  }
+  async function drainOnce() {
     const journal = deps.journal()
     const chat = seam.linkedChat(key, botId)
     if (!current() || !journal || !chat) {
@@ -202,7 +229,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     const page = await journal.readOwed(account, after, 50)
     after = page.length === 50 ? page[49].deliveryId : null
     await drainLocalReplies(journal, account, key.source, page, async (row) => {
-      if (!current() || !same(row.conversation) || row.sessionId !== chat.sessionId) {
+      if (!current() || !same(row.conversation)) {
         return false
       }
       const text = localReplyText(row.fill)
@@ -210,7 +237,8 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
         return true
       }
       const id = row.fill.answerDeliveryId
-      const result = await post(id, `answer:${id}`, text)
+      const request = id.startsWith(LOCAL_REPORT_DELIVERY_PREFIX) ? undefined : id
+      const result = await post(request, `answer:${id}`, text)
       return result === 'submitted' || result === 'already-attempted'
     })
   }
