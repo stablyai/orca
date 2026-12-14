@@ -9,187 +9,120 @@ const CA_POLICY_FLAG_RE =
   /(?:^|[\s"'])--(?:(?:no[-_])?use[-_](?:system|bundled|openssl)[-_]ca|experimental[-_](?:default[-_])?config[-_]file)(?=$|[\s="'])/
 const UNDICI_GLOBAL_DISPATCHER_SYMBOL = Symbol.for('undici.globalDispatcher.1')
 
-let osTrustEnabled = false
-let cachedSystemCerts: readonly string[] | null = null
-let systemCertsLoadFailed = false
-let cachedMergedCa: readonly string[] | undefined
-let nodeOsTrustDispatcherPromise: Promise<UndiciAgent> | null = null
-let nodeOsTrustDispatcherCa: readonly string[] | null = null
+let enabled = false
+let sysCerts: readonly string[] | null = null
+let sysFailed = false
+let mergedCa: readonly string[] | undefined
+let dispatcherP: Promise<UndiciAgent> | null = null
+let dispatcherCa: readonly string[] | null = null
 
-function hasExplicitCaPolicyFlag(
-  env: NodeJS.ProcessEnv,
-  execArgv: readonly string[],
-  argv: readonly string[]
-): boolean {
-  if (env[ORCA_OS_CA_POLICY_SET_ENV] === '1') {
-    return true
-  }
-  const envValues = [env.NODE_OPTIONS, env.ORCA_NODE_OPTIONS, env.BUN_OPTIONS]
+function hasExplicitCaPolicy(env: NodeJS.ProcessEnv): boolean {
   if (
-    envValues.some((value) => Boolean(value && CA_POLICY_FLAG_RE.test(value.replaceAll('"', ''))))
+    env.NODE_USE_SYSTEM_CA !== undefined ||
+    Boolean(env.NODE_EXTRA_CA_CERTS) ||
+    env[ORCA_OS_CA_POLICY_SET_ENV] === '1'
   ) {
     return true
   }
-  return (
-    execArgv.some((arg) => CA_POLICY_FLAG_RE.test(arg)) ||
-    argv.slice(2).some((arg) => CA_POLICY_FLAG_RE.test(arg))
+  if (
+    [env.NODE_OPTIONS, env.ORCA_NODE_OPTIONS, env.BUN_OPTIONS].some((v) =>
+      Boolean(v && CA_POLICY_FLAG_RE.test(v.replaceAll('"', '')))
+    )
+  ) {
+    return true
+  }
+  if (
+    process.execArgv.some((a) => CA_POLICY_FLAG_RE.test(a)) ||
+    process.argv.slice(2).some((a) => CA_POLICY_FLAG_RE.test(a))
+  ) {
+    return true
+  }
+  const { SSL_CERT_FILE: f, SSL_CERT_DIR: d } = env
+  return Boolean(
+    (f && !isAbsolute(f)) || (d && d.split(delimiter).some((p) => p && !isAbsolute(p)))
   )
-}
-
-function hasRelativeSslCertEnv(env: NodeJS.ProcessEnv): boolean {
-  const certFile = env.SSL_CERT_FILE
-  if (certFile && !isAbsolute(certFile)) {
-    return true
-  }
-  const certDir = env.SSL_CERT_DIR
-  if (certDir && certDir.split(delimiter).some((entry) => entry.length > 0 && !isAbsolute(entry))) {
-    return true
-  }
-  return false
 }
 
 function isSameCertSet(a: readonly string[], b: readonly string[]): boolean {
-  const setA = new Set(a)
-  const setB = new Set(b)
-  if (setA.size !== setB.size) {
-    return false
-  }
-  for (const cert of setA) {
-    if (!setB.has(cert)) {
-      return false
-    }
-  }
-  return true
+  const s = new Set(b)
+  return new Set(a).size === s.size && a.every((c) => s.has(c))
 }
 
-/** True when a preload or app code installed a non-default global fetch dispatcher on Node. */
 function hasCustomGlobalDispatcher(): boolean {
-  const current: unknown = Reflect.get(globalThis, UNDICI_GLOBAL_DISPATCHER_SYMBOL)
-  if (current === undefined || current === null) {
+  const d: unknown = Reflect.get(globalThis, UNDICI_GLOBAL_DISPATCHER_SYMBOL)
+  if (d == null) {
     return false
   }
-  if (typeof current !== 'object' || Object.hasOwn(current, 'dispatch')) {
+  if (typeof d !== 'object' || Object.hasOwn(d, 'dispatch') || d.constructor?.name !== 'Agent') {
     return true
   }
-  if (current.constructor?.name !== 'Agent') {
-    return true
-  }
-  const optionsSymbol = Object.getOwnPropertySymbols(current).find(
-    (sym) => sym.description === 'options'
+  const sym = Object.getOwnPropertySymbols(d).find((s) => s.description === 'options')
+  const o: unknown = sym ? Reflect.get(d, sym) : undefined
+  return (
+    !o ||
+    typeof o !== 'object' ||
+    Object.entries(o).some(([k, v]) => k !== 'maxOrigins' && v !== undefined)
   )
-  if (!optionsSymbol) {
-    return true
-  }
-  const opts: unknown = Reflect.get(current, optionsSymbol)
-  if (!opts || typeof opts !== 'object') {
-    return true
-  }
-  if (Reflect.get(opts, 'connect') !== undefined || Reflect.get(opts, 'tls') !== undefined) {
-    return true
-  }
-  for (const [key, value] of Object.entries(opts)) {
-    if (key !== 'maxOrigins' && key !== 'connect' && key !== 'tls' && value !== undefined) {
-      return true
-    }
-  }
-  return false
-}
-
-function loadSystemCertsOnce(): readonly string[] | undefined {
-  if (systemCertsLoadFailed) {
-    return undefined
-  }
-  if (cachedSystemCerts !== null) {
-    return cachedSystemCerts
-  }
-  try {
-    const systemCerts = tls.getCACertificates('system')
-    cachedSystemCerts = systemCerts
-    return systemCerts
-  } catch (error) {
-    systemCertsLoadFailed = true
-    console.warn('[network] Failed to load OS CA certificates for Orca HTTPS requests', error)
-    return undefined
-  }
 }
 
 function resolveOsTrustCa(): readonly string[] | undefined {
-  const env = process.env
-  if (env.NODE_USE_SYSTEM_CA !== undefined || Boolean(env.NODE_EXTRA_CA_CERTS)) {
+  if (hasExplicitCaPolicy(process.env) || typeof tls.getCACertificates !== 'function') {
     return undefined
   }
-  if (hasExplicitCaPolicyFlag(env, process.execArgv, process.argv) || hasRelativeSslCertEnv(env)) {
-    return undefined
-  }
-  if (typeof tls.getCACertificates !== 'function') {
-    return undefined
-  }
-  let defaultCerts: readonly string[]
-  let bundledCerts: readonly string[]
   try {
-    defaultCerts = tls.getCACertificates('default')
+    const defaultCerts = tls.getCACertificates('default')
     if (defaultCerts.length === 0) {
       return undefined
     }
-    bundledCerts = tls.getCACertificates('bundled')
+    const bundledCerts = tls.getCACertificates('bundled')
+    if (!isSameCertSet(defaultCerts, bundledCerts)) {
+      return undefined
+    }
+    if (sysFailed) {
+      return undefined
+    }
+    sysCerts ??= tls.getCACertificates('system')
+    if (sysCerts.length === 0) {
+      return undefined
+    }
+    mergedCa ??= Array.from(new Set([...bundledCerts, ...sysCerts]))
+    return mergedCa
   } catch (error) {
-    if (!systemCertsLoadFailed) {
-      systemCertsLoadFailed = true
-      console.warn('[network] Failed to load OS CA certificates for Orca HTTPS requests', error)
+    if (!sysFailed) {
+      sysFailed = true
+      console.warn('[network] Failed to load OS CA certificates', error)
     }
     return undefined
   }
-  if (!isSameCertSet(defaultCerts, bundledCerts)) {
-    return undefined
-  }
-  const systemCerts = loadSystemCertsOnce()
-  if (!systemCerts || systemCerts.length === 0) {
-    return undefined
-  }
-  cachedMergedCa ??= Array.from(new Set([...bundledCerts, ...systemCerts]))
-  return cachedMergedCa
 }
 
 /** Opt Orca's headless HTTP client into per-request OS CA trust; never mutates Node TLS defaults. */
 export function enableOsTrustForOrcaRequests(): void {
-  osTrustEnabled = true
+  enabled = true
 }
 
 /** Check policy on every call and return the memoized default+system CA list for Orca's own HTTPS requests. */
 export function getOsTrustCa(): Promise<readonly string[] | undefined> {
-  if (!osTrustEnabled) {
-    return Promise.resolve(undefined)
-  }
-  return Promise.resolve(resolveOsTrustCa())
+  return enabled ? Promise.resolve(resolveOsTrustCa()) : Promise.resolve(undefined)
 }
 
 function isHttpsUrl(input: string | URL): boolean {
-  if (input instanceof URL) {
-    return input.protocol === 'https:'
-  }
-  try {
-    return new URL(input).protocol === 'https:'
-  } catch {
-    return false
-  }
+  return input instanceof URL ? input.protocol === 'https:' : /^https:/i.test(input.trim())
 }
 
 function getNodeOsTrustDispatcher(ca: readonly string[]): Promise<UndiciAgent> {
-  if (!nodeOsTrustDispatcherPromise || nodeOsTrustDispatcherCa !== ca) {
-    nodeOsTrustDispatcherCa = ca
+  if (!dispatcherP || dispatcherCa !== ca) {
+    dispatcherCa = ca
     // Import Agent directly so bundlers skip undici's optional node:sqlite cache store.
-    nodeOsTrustDispatcherPromise = import('undici/lib/dispatcher/agent.js')
-      .then((mod) => {
-        const Agent = mod.default
-        return new Agent({ connect: { ca: [...ca] } })
-      })
+    dispatcherP = import('undici/lib/dispatcher/agent.js')
+      .then((mod) => new mod.default({ connect: { ca: [...ca] } }))
       .catch((error) => {
-        nodeOsTrustDispatcherPromise = null
-        nodeOsTrustDispatcherCa = null
+        dispatcherP = null
+        dispatcherCa = null
         throw error
       })
   }
-  return nodeOsTrustDispatcherPromise
+  return dispatcherP
 }
 
 /** Direct fetch that attaches per-request OS CA trust on HTTPS calls when enabled for orcad. */
@@ -197,17 +130,13 @@ export async function directFetchWithOsTrust(
   input: string | URL,
   init?: RequestInit
 ): Promise<Response> {
-  if (!isHttpsUrl(input)) {
-    return globalThis.fetch(input, init)
-  }
   if (
-    init &&
-    (('dispatcher' in init && init.dispatcher !== undefined) ||
-      ('tls' in init && init.tls !== undefined))
+    !isHttpsUrl(input) ||
+    (init &&
+      (('dispatcher' in init && init.dispatcher !== undefined) ||
+        ('tls' in init && init.tls !== undefined))) ||
+    (!('bun' in process.versions) && hasCustomGlobalDispatcher())
   ) {
-    return globalThis.fetch(input, init)
-  }
-  if (!('bun' in process.versions) && hasCustomGlobalDispatcher()) {
     return globalThis.fetch(input, init)
   }
   const ca = await getOsTrustCa()

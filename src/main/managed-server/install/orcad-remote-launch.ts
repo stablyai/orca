@@ -157,7 +157,7 @@ export function orcadLaunchCommand(
 
 // Preserve explicit CA/config policy as a boolean skip signal before unsetting BUN_OPTIONS.
 const PRESERVE_STRIPPED_BUN_CA_POLICY_SH =
-  'case "${BUN_OPTIONS:-}" in *--use[-_]system[-_]ca*|*--no[-_]use[-_]system[-_]ca*|*--use[-_]bundled[-_]ca*|*--use[-_]openssl[-_]ca*|*--experimental[-_]config[-_]file*|*--experimental[-_]default[-_]config[-_]file*) export ORCA_OS_CA_POLICY_SET=1 ;; esac'
+  'case "${BUN_OPTIONS:-}" in *--*use[-_]*[-_]ca*|*--experimental*config[-_]file*) export ORCA_OS_CA_POLICY_SET=1 ;; esac'
 
 /** setsid -f exits its parent, so the exec child records $$; BusyBox uses background setsid without -f. */
 function setsidLaunchTail(
