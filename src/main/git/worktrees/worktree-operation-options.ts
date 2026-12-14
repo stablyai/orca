@@ -68,7 +68,7 @@ export type VerifiedMergedBranchHead = {
 export type RemoveWorktreeOptions = GitWorktreeExecOptions & {
   deleteBranch?: boolean
   forceBranchDelete?: boolean
-  /** Opt-in from verified automatic cleanup for squash/rebase-merged reviews; compare-and-delete still verifies live OID. */
+  /** Automatic cleanup's merged head must still match before deleting the checkout or its branch. */
   verifiedMergedBranch?: VerifiedMergedBranchHead
   knownRemovedWorktree?: Pick<GitWorktreeInfo, 'branch' | 'head' | 'locked' | 'lockReason'> | null
   /** Stops only `git worktree remove`; a killed branch cleanup could strand a ref lock. */

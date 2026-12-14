@@ -11,6 +11,7 @@ import { resolveGitDir } from '../../source-control/resolve-git-dir'
 import { isAtOrInsideLink } from '../../../../shared/git/paths/git-shared-link-rows'
 import type {
   GitWorktreeExecOptions,
+  RemoveWorktreeOptions,
   WorktreeRemovalPreflightOptions
 } from '../worktree-operation-options'
 import {
@@ -27,6 +28,33 @@ import {
   readGitlinkPaths,
   readWorktreeSubmodules
 } from './worktree-submodule-repositories'
+
+export async function assertWindowsCheckoutMissing(worktreePath: string): Promise<void> {
+  if (!(await isWorktreePathMissing(worktreePath))) {
+    throw new Error(`Worktree path appeared during deletion: ${worktreePath}. Retry deletion.`)
+  }
+}
+
+/** A merged-review proof must still identify HEAD after the final removal guards have awaited. */
+export async function assertVerifiedMergedCheckoutHead(
+  worktreePath: string,
+  options: RemoveWorktreeOptions
+): Promise<void> {
+  const proof = options.verifiedMergedBranch
+  if (!proof) {
+    return
+  }
+  const { execution } = removalCheckExecution(worktreePath, options)
+  const { stdout } = await gitExecFileAsync(['rev-parse', '--verify', 'HEAD^{commit}'], {
+    ...execution,
+    admissionExempt: true
+  })
+  if (stdout.trim().toLowerCase() !== proof.headOid.toLowerCase()) {
+    throw new Error(
+      'Checkout HEAD changed after merged-review verification; the workspace was kept.'
+    )
+  }
+}
 
 export async function assertWorktreeCleanForRemoval(
   worktreePath: string,

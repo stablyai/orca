@@ -17,6 +17,47 @@ afterEach(disposeGiteaCleanupFixtures)
 
 const URL = 'https://codeberg.org/cleanup/example/pulls/99'
 
+it('retains the checkout when HEAD changes during the final terminal evidence read', async () => {
+  const s = await createGiteaCleanupFixture(true)
+  const workspace = await s.collect()
+  const decision = evaluateWorkspaceCleanup(workspace.input, workspace.policy, s.now)
+  expect(decision.action).toBe('delete')
+  if (decision.action === 'keep') {
+    throw new Error('expected the collected merge to permit cleanup')
+  }
+  const readPs = s.runtime.getWorktreePs.bind(s.runtime)
+  let changed = false
+  let expectedHead = s.head
+  vi.spyOn(s.runtime, 'getWorktreePs').mockImplementation(async (...args) => {
+    const result = await readPs(...args)
+    if (!changed) {
+      changed = true
+      writeFileSync(join(s.worktreePath, 'late.txt'), 'work committed during terminal inspection\n')
+      git(s.worktreePath, ['add', 'late.txt'])
+      git(s.worktreePath, ['commit', '-m', 'work during final cleanup read'])
+      expectedHead = git(s.worktreePath, ['rev-parse', 'HEAD'])
+    }
+    return result
+  })
+  const outcome = await deleteCheckedWorkspace({
+    runtime: s.runtime,
+    store: s.store,
+    workspace,
+    recheck: decision,
+    readAutomationIndex: () => buildBotAutomationIndex(s.store),
+    now: () => s.now
+  })
+  expect(changed).toBe(true)
+  expect(outcome.outcome).not.toBe('removed')
+  expect(expectedHead).not.toBe(s.head)
+  expect(existsSync(s.worktreePath)).toBe(true)
+  expect(git(s.worktreePath, ['rev-parse', 'HEAD'])).toBe(expectedHead)
+  expect(git(s.repoPath, ['rev-parse', 'refs/heads/feature'])).toBe(expectedHead)
+  expect(readFileSync(join(s.worktreePath, 'late.txt'), 'utf8')).toBe(
+    'work committed during terminal inspection\n'
+  )
+})
+
 async function addActiveItem(s: Awaited<ReturnType<typeof createGiteaCleanupFixture>>) {
   await s.runtime.botItems.store(false).add(
     {
