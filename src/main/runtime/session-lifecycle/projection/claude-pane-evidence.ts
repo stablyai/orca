@@ -6,7 +6,15 @@ import {
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { RuntimeTerminalAttention } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import { isClaudePaneIdleForSwitch } from './claude-host-account-switch'
+import {
+  isClaudePaneIdleForSwitch,
+  resolveHostClaudePaneFolder
+} from './claude-host-account-switch'
+import { readAgentPaneForeground } from './agent-pane-foreground-read'
+import {
+  claudeLaunchAccountId,
+  isClaudePaneOnAccount
+} from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import { hasUnsettledOrUnknownDispatch } from '../../../../shared/agent-status/lifecycle/agent-account-switch-idle'
 import { resolveObservedAgentStatusBinding } from '../../../ipc/agent-hooks/agent-status-ipc-boundary'
 
@@ -98,6 +106,46 @@ export abstract class OrcaRuntimeWithClaudePaneEvidence extends OrcaRuntimeWithR
       !hasUnsettledOrUnknownDispatch({
         orchestration: this.getAgentStatusOrchestrationContextForPaneKey(recorded)
       })
+    )
+  }
+
+  /** Whether, right now, the pane still runs `session` in Claude, outside Agent Teams, on an
+   *  account other than the selected one: earlier restarts take seconds. A pane this pass just
+   *  restarted may still be typing its own resume command, so its foreground isn't required. */
+  protected async claudePaneStillMoves(
+    ptyId: string,
+    session: AgentProviderSessionMetadata,
+    justRestarted: boolean
+  ): Promise<boolean> {
+    const pty = this.ptysById.get(ptyId)
+    const pane = pty?.connected ? this.claudePaneOf(pty) : null
+    const handle = this.handleByPtyId.get(ptyId)
+    if (
+      !pane ||
+      pane.session?.id !== session.id ||
+      (handle !== undefined && this.claudeAgentTeams.holdsHandle(handle))
+    ) {
+      return false
+    }
+    const host = this.accounts.getClaudeAccountsSnapshot()
+    const saved = this.store?.getSettings().claudeManagedAccounts ?? []
+    if (
+      isClaudePaneOnAccount(
+        resolveHostClaudePaneFolder(
+          this.restartedClaudePanes.get(pane.pty.ptyId),
+          pane.session?.transcriptPath,
+          saved,
+          host,
+          process.platform
+        ),
+        claudeLaunchAccountId(host, host.activeAccountId),
+        host
+      )
+    ) {
+      return false
+    }
+    return (
+      justRestarted || (await readAgentPaneForeground(this.ptyController, ptyId, 'claude')) === true
     )
   }
 }

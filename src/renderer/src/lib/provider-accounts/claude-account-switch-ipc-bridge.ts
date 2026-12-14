@@ -1,7 +1,5 @@
-import {
-  handleRunningClaudeSessionsAfterSwitch,
-  reaskUnheldClaudeSessions
-} from '@/lib/provider-accounts/claude-account-switch-sessions'
+import { handleRunningClaudeSessionsAfterSwitch } from '@/lib/provider-accounts/claude-account-switch-sessions'
+import { reaskUnheldClaudeSessions } from '@/lib/provider-accounts/claude-account-switch-host-ask'
 
 export function registerClaudeAccountSwitchIpcBridge(unsubs: (() => void)[]): void {
   const onHostAsk = window.api.claudeAccounts?.onHostAskChanged

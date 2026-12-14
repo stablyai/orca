@@ -27,8 +27,14 @@ import {
 } from './account-switch-prompt'
 import { moveUnheldClaudeSessions } from './claude-account-switch-unheld-sessions'
 import {
+  hostAskToastId,
+  hostOwnerKey,
+  isCurrentHostAsk,
+  nextHostAskGeneration,
+  withReaskedHostMove
+} from './claude-account-switch-host-ask'
+import {
   claudeLaunchAccountId,
-  type ClaudeHostAskNotice,
   type ClaudeHostFolders
 } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import {
@@ -50,26 +56,10 @@ export type ClaudeAccountSwitchPrompt = Omit<AccountSwitchPrompt, 'sessions'> & 
 
 const HELD_TOAST_ID = 'claude-account-switch-held'
 let switchGeneration = 0
-const hostAskGenerationByOwner = new Map<string, number>()
 const promptStore = createAccountSwitchPromptStore<ClaudeAccountSwitchPrompt>()
 const setPrompt = promptStore.set
 export const getClaudeAccountSwitchPrompt = promptStore.get
 export const subscribeClaudeAccountSwitchPrompt = promptStore.subscribe
-
-function hostOwnerKey(owner: RuntimeClientTarget): string {
-  return owner.kind === 'local' ? 'local' : `environment:${owner.environmentId}`
-}
-
-function hostAskToastId(ownerKey: string): string {
-  return `claude-account-switch-host-ask:${ownerKey}`
-}
-
-function nextHostAskGeneration(ownerKey: string): number {
-  const next = (hostAskGenerationByOwner.get(ownerKey) ?? 0) + 1
-  hostAskGenerationByOwner.set(ownerKey, next)
-  dismissHostAskToast(hostAskToastId(ownerKey))
-  return next
-}
 
 function queueClaudeRestarts(ptyIds: string[]): void {
   useAppStore.getState().queuePaneAccountRestarts(ptyIds, 'claude')
@@ -98,22 +88,6 @@ export type ClaudeAccountSnapshot = {
   accountId: string | null
 }
 
-/** The host kept a terminal it meant to move unasked: offer its open Ask's Restart, as after the switch. */
-export function reaskUnheldClaudeSessions({ change, move }: ClaudeHostAskNotice): void {
-  const ownerKey = hostOwnerKey({ kind: 'local' })
-  const generation = hostAskGenerationByOwner.get(ownerKey)
-  const restart = () =>
-    hostAskGenerationByOwner.get(ownerKey) === generation
-      ? moveUnheldClaudeSessions({
-          ...change,
-          runningSessions: 'restart',
-          answersAskFor: change.after.accountId,
-          ...(move.askId ? { answersAskId: move.askId } : {})
-        })
-      : Promise.resolve(undefined)
-  announceHostMove(move, change.before, change.after, restart, hostAskToastId(ownerKey))
-}
-
 /** After account selection applies, ask/restart/retain sessions on the outgoing account; show-confirmation leaves the caller’s toast. */
 export async function handleRunningClaudeSessionsAfterSwitch(args: {
   owner: RuntimeClientTarget
@@ -136,7 +110,7 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
       args.before,
       after,
       async () => {
-        if (hostAskGenerationByOwner.get(ownerKey) !== ownerGeneration) {
+        if (!isCurrentHostAsk(ownerKey, ownerGeneration)) {
           return undefined
         }
         // Answers the Ask the server left open; it does nothing once a later switch has replaced it.
@@ -214,12 +188,12 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
     console.warn('[claude-account-switch] session scan failed:', error)
     return null
   })
-  const hostMove = await unheld
+  const hostMove = withReaskedHostMove(ownerKey, await unheld)
   if (generation !== switchGeneration) {
     return 'handled'
   }
   const restartUnheld = () => {
-    if (hostAskGenerationByOwner.get(ownerKey) !== ownerGeneration) {
+    if (!isCurrentHostAsk(ownerKey, ownerGeneration)) {
       return Promise.resolve(undefined)
     }
     return moveUnheldClaudeSessions({
