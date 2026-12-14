@@ -6314,6 +6314,8 @@
             "a95969101f_other": "크레딧 {{value0}}",
             "codexSignInSuccess": "Codex에 로그인했습니다",
             "codexSignInError": "Codex 로그인에 실패했습니다. 다시 시도해 주세요.",
+            "codexSignInSuccessOnRuntime": "{{runtime}}에서 Codex에 로그인했습니다",
+            "codexSignInFailedOnRuntime": "{{runtime}}에서 Codex 로그인에 실패했습니다.",
             "cursorUsageMenu": "Cursor 사용량",
             "hiddenUsageProviders": "그 외: {{value0}}",
             "zcodeUsageMenu": "ZCode 사용량",

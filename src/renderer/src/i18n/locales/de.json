@@ -7348,6 +7348,8 @@
             "4fba7dc1e7": "{{value0}} Guthaben",
             "codexSignInSuccess": "Bei Codex angemeldet",
             "codexSignInError": "Anmeldung bei Codex fehlgeschlagen. Bitte erneut versuchen.",
+            "codexSignInSuccessOnRuntime": "Bei Codex für {{runtime}} angemeldet",
+            "codexSignInFailedOnRuntime": "Anmeldung bei Codex für {{runtime}} fehlgeschlagen.",
             "cursorUsageMenu": "Cursor-Nutzung",
             "hiddenUsageProviders": "Außerdem: {{value0}}",
             "zcodeUsageMenu": "ZCode-Nutzung",

@@ -7351,6 +7351,8 @@
             "a95969101f_other": "{{value0}} kredi",
             "codexSignInSuccess": "Codex'te oturum açıldı",
             "codexSignInError": "Codex'te oturum açılamadı. Lütfen tekrar deneyin.",
+            "codexSignInSuccessOnRuntime": "Codex'te {{runtime}} üzerinde oturum açıldı",
+            "codexSignInFailedOnRuntime": "Codex'te {{runtime}} üzerinde oturum açılamadı.",
             "cursorUsageMenu": "Cursor Kullanımı",
             "hiddenUsageProviders": "Ayrıca: {{value0}}",
             "zcodeUsageMenu": "ZCode Kullanımı",

@@ -6167,6 +6167,8 @@
             "floatingTerminalNewActivity": "{{label}}, nova atividade",
             "codexSignInSuccess": "Login realizado no Codex",
             "codexSignInError": "Falha no login do Codex. Tente novamente.",
+            "codexSignInSuccessOnRuntime": "Login realizado no Codex em {{runtime}}",
+            "codexSignInFailedOnRuntime": "Falha no login do Codex em {{runtime}}.",
             "4fba7dc1e7": "Saldo {{value0}}",
             "4025a6f62f": "Ilimitado",
             "a95969101f_zero": "{{value0}} créditos",
