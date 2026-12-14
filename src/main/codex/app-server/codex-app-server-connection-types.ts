@@ -9,6 +9,7 @@ export type CodexAppServerExit = {
   endedBy?: 'protocol' | 'stdin'
   code?: number | null
   signal?: NodeJS.Signals | null
+  relayStop?: ProviderRelayStopReason
 }
 
 export type CodexAppServerConnectionHandlers = {
@@ -35,7 +36,8 @@ export type CodexAppServerConnection = {
     options?: { timeoutMs?: number | null; onReply?: (result?: unknown) => void }
   ) => Promise<unknown>
   notify: (method: string, params?: Record<string, unknown>) => void
-  respond: (id: number | string, result: unknown) => void
+  /** False when the reply was not handed to the child: it is gone or its input is closed. */
+  respond: (id: number | string, result: unknown) => boolean
   respondWithError: (id: number | string, code: number, message: string) => void
   /** Stops provider stdout at a record boundary while a durable sink drains. */
   pauseReading?: () => void
@@ -88,6 +90,7 @@ export type CodexAppServerConnection = {
     ) => Promise<boolean | 'pending' | undefined>
   }
 }
+import type { ProviderRelayStopReason } from '../../provider-process/managed-provider-process'
 import type { ProviderProcessCloseResult } from '../../provider-process/provider-process-close'
 
 export type CodexThreadSpawnSource = { parentThreadId: string; label: string | null } | null

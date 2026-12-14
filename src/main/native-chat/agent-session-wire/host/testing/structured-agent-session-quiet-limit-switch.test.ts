@@ -37,6 +37,7 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
     after: () => after,
     idle: () => idle,
     stateKey: () => stateVersion,
+    hasOtherAccount: () => true,
     switch: async (request) => {
       const result = await switchHandler(request)
       if (result && !('reasons' in result)) {
@@ -158,6 +159,8 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
     setAfter: (v: number) => void (after = v),
     setAsleep: (v: boolean) => void (asleep = v),
     setIdle: (v: boolean) => void (idle = v),
+    // No answer, as Antigravity's adapter gives.
+    dropOtherAccount: () => void delete adapter.hasOtherAccount,
     bumpState: () => void (stateVersion += '+'),
     setSwitch: (fn: typeof switchHandler) => void (switchHandler = fn)
   }
@@ -351,20 +354,33 @@ it('keeps published status working while switching, folds Failed after into Move
       const s = ctx.rig.host.readStatusSummary(SESSION)
       expect(s?.status).toBe('working')
       expect(s?.turnOutcome ?? s?.usageLimitContinue).toBeUndefined()
+      expect(s?.usageLimitSwitch).toEqual({ turnItemId: turnId })
     })
     const verdict = ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, turnId)
     releaseSwitch()
     expect(await verdict).toBe('moved')
     await ctx.settleContinuations()
+    expect(ctx.rig.host.readStatusSummary(SESSION)?.usageLimitSwitch).toBeUndefined()
     await eventually(async () => {
       const { items } = await readTestJournalSnapshot(ctx.rig.journal())
       expect(selectStructuredAgentSettledTurns(items).get(userKey('user-silent'))).toBeNull()
     })
     ctx.bumpState()
-    ctx.setSwitch(async ({ cuts }) => ({ reasons: [{ cut: cuts[0], reason: 'no-other-account' }] }))
+    let releaseStays!: () => void
+    const staysGate = new Promise<void>((r) => (releaseStays = r))
+    ctx.setSwitch(async ({ cuts }) => {
+      await staysGate
+      return { reasons: [{ cut: cuts[0], reason: 'no-other-account' }] }
+    })
+    // Only a known other account is announced.
+    ctx.dropOtherAccount()
     await addUser('user-stays')
     await ctx.startTurn('turn-stays')
     const staysTurnId = await ctx.failWithUsageLimit('turn-stays', NOW + 20)
+    // Held as on main, with no switch to announce.
+    await eventually(() => expect(ctx.rig.host.readStatusSummary(SESSION)?.status).toBe('working'))
+    expect(ctx.rig.host.readStatusSummary(SESSION)?.usageLimitSwitch).toBeUndefined()
+    releaseStays()
     expect(await ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, staysTurnId)).toBe(
       'stays'
     )

@@ -21,8 +21,16 @@ const SPOKES = [
   ['M6.46 6.46L3.64 3.64', 0.85]
 ] as const
 
-// Standalone on a surface, or on a primary button.
-export type SpinnerTone = Extract<UiColorName, 'mutedForeground' | 'primaryForeground'>
+// Standalone on a surface, or in a button's label colour.
+export type SpinnerTone = Extract<
+  UiColorName,
+  | 'mutedForeground'
+  | 'primaryForeground'
+  | 'foreground'
+  | 'brandText'
+  | 'dangerText'
+  | 'faintForeground'
+>
 
 export type SpinnerProps = {
   tone?: SpinnerTone

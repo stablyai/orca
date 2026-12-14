@@ -34,6 +34,7 @@ import {
 } from '../links/rich-markdown-selected-link-actions'
 import type { RichMarkdownEditorProps } from './rich-markdown-editor-props'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 export default function RichMarkdownEditor({
   fileId,
@@ -67,17 +68,17 @@ export default function RichMarkdownEditor({
   )
   const runtimeTarget = useFileOwnerRuntimeTarget(worktreeId, runtimeEnvironmentId)
   const editorFontZoomLevel = useAppStore((s) => s.editorFontZoomLevel)
-  const activateMarkdownLink = useAppStore((s) => s.activateMarkdownLink)
+  const activateMarkdownLink = appStoreActions.activateMarkdownLink
   // One read: the stable notes array and the copy it belongs to; filter below so unrelated writes don't invalidate.
   const noteSource = { runtimeEnvironmentId, externalSshTargetId, operationProvenance }
   const { owner: commentOwner, comments: allDiffComments } = useDiffCommentView(
     worktreeId,
     noteSource
   )
-  const addDiffComment = useAppStore((s) => s.addDiffComment)
-  const deleteDiffComment = useAppStore((s) => s.deleteDiffComment)
-  const updateDiffComment = useAppStore((s) => s.updateDiffComment)
-  const clearDeliveredDiffComments = useAppStore((s) => s.clearDeliveredDiffComments)
+  const addDiffComment = appStoreActions.addDiffComment
+  const deleteDiffComment = appStoreActions.deleteDiffComment
+  const updateDiffComment = appStoreActions.updateDiffComment
+  const clearDeliveredDiffComments = appStoreActions.clearDeliveredDiffComments
   const { codec, htmlSuperscriptLinkContext, worktreeRoot } = useRichMarkdownSuperscriptLinkSetup({
     filePath,
     runtimeEnvironmentId,

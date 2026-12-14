@@ -17,7 +17,7 @@ import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits
 import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { memoizeStringResult } from '../../../shared/collections/string-result-cache'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { switchDestinationBlock } from '../../../shared/agent-accounts/switch-destination'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -32,6 +32,7 @@ import {
   type SwitchAccountCheckResult
 } from '../../rate-limits/service/service-types'
 import { claudeRecoveryLogin, hasCodexSubscription } from './next-account-sign-in'
+import { logNoAccountOnce, type SkippedAccountCandidate } from './next-account-skip-log'
 import {
   pickAutomaticSwitchSkipReason,
   type AutomaticAccountSwitchSkipReason
@@ -94,6 +95,8 @@ export type NextHostAccountResolution =
       reason: AutomaticAccountSwitchSkipReason
       rejected?: RejectedAccountCandidate[]
       couldNotCheck?: true
+      /** Why each later account was passed over, for the log. */
+      skipped?: SkippedAccountCandidate[]
     }
 
 /** First later saved signed-in account in order that can open history and is not cooling down.
@@ -144,6 +147,11 @@ export async function resolveNextHostAccount(input: {
     paused: false
   }
   const rejected: RejectedAccountCandidate[] = []
+  const skipped: SkippedAccountCandidate[] = []
+  const skip = (account: { id: string }, reason: SkippedAccountCandidate['reason']) => {
+    skipped.push({ id: account.id, reason })
+    flags[reason] = true
+  }
   const normalizedLiveHomes = input.liveAccountHomes?.length
     ? new Set(input.liveAccountHomes.map(normalizeRuntimePathForComparison))
     : undefined
@@ -179,21 +187,16 @@ export async function resolveNextHostAccount(input: {
 
   for (const account of candidates) {
     input.assertCurrent?.()
-    const runtime =
-      'managedAuthPath' in account ? account.managedAuthRuntime : account.managedHomeRuntime
-    const canReadLogin =
-      runtime !== 'wsl' &&
-      (provider !== 'claude' || router !== undefined) &&
-      !('managedHomePath' in account && parseWslUncPath(account.managedHomePath))
-    if (!canReadLogin) {
+    const block = switchDestinationBlock(account, paused)
+    if (block === 'other-runtime' || (provider === 'claude' && router === undefined)) {
       continue
     }
-    if (paused.has(account.id)) {
-      flags.paused = true
+    if (block === 'paused') {
+      skip(account, 'paused')
       continue
     }
     if (account.signedOutAt !== undefined && account.lastAuthenticatedAt <= account.signedOutAt) {
-      flags.notSignedIn = true
+      skip(account, 'notSignedIn')
       continue
     }
     const login =
@@ -205,7 +208,7 @@ export async function resolveNextHostAccount(input: {
           }
         : await readClaudeLogin?.(account)
     if (!login) {
-      flags.notSignedIn = true
+      skip(account, 'notSignedIn')
       continue
     }
     const candidateKey = hostCooldownAccountKey(provider, account.id, login.covered)
@@ -222,13 +225,13 @@ export async function resolveNextHostAccount(input: {
       continue
     }
     if ((cooldowns?.[candidateKey] ?? 0) > now) {
-      flags.coolingDown = true
+      skip(account, 'coolingDown')
       continue
     }
     const latest = latestAccountReading(observations, login.covered ? null : account.id)
     const reading = latest && now - latest.updatedAt <= STALE_THRESHOLD_MS ? latest : null
     if (subscriptionSpentUntil(reading, modelWindow, now) !== undefined) {
-      flags.coolingDown = true
+      skip(account, 'coolingDown')
       continue
     }
     // A sign-out holds until the account signs in again, however old; a `stale-token` 401 may be a
@@ -239,7 +242,7 @@ export async function resolveNextHostAccount(input: {
       (reading?.usageMetadata?.failureKind === 'stale-token' &&
         account.lastAuthenticatedAt <= reading.updatedAt)
     if (authRejected || (await login.checkLogin?.()) !== true) {
-      flags.notSignedIn = true
+      skip(account, 'notSignedIn')
       continue
     }
     history ??= await readRecoveryHistory(provider, input.affectedChats, input.assertCurrent)
@@ -251,7 +254,7 @@ export async function resolveNextHostAccount(input: {
       (typeof history === 'object' &&
         history.projects === (await resolveHome(join(login.home, 'projects'))))
     if (!canOpen) {
-      flags.historyBlocked = true
+      skip(account, 'historyBlocked')
       continue
     }
     if (
@@ -264,18 +267,18 @@ export async function resolveNextHostAccount(input: {
       input.assertCurrent?.()
       if (check.kind === 'rejected') {
         rejected.push({ id: account.id, signedOutAt: check.signedOutAt })
-        flags.notSignedIn = true
+        skip(account, 'notSignedIn')
         continue
       }
       if (check.kind === 'unchecked') {
-        flags.couldNotCheck = true
+        skip(account, 'couldNotCheck')
         continue
       }
       if (
         check.kind === 'ok' &&
         subscriptionSpentUntil(check.reading, modelWindow, now) !== undefined
       ) {
-        flags.coolingDown = true
+        skip(account, 'coolingDown')
         continue
       }
     }
@@ -290,9 +293,14 @@ export async function resolveNextHostAccount(input: {
   return {
     reason: pickAutomaticSwitchSkipReason(flags),
     ...(rejected.length ? { rejected } : {}),
-    ...(flags.couldNotCheck ? { couldNotCheck: true as const } : {})
+    ...(flags.couldNotCheck ? { couldNotCheck: true as const } : {}),
+    ...(skipped.length ? { skipped } : {})
   }
 }
+
+/** `resolveNextHostAccount`, logging why no account could take over. */
+export const resolveNextHostAccountLogged: typeof resolveNextHostAccount = async (input) =>
+  logNoAccountOnce(input.provider, await resolveNextHostAccount(input))
 
 export async function selectNextHostAccount(
   input: Parameters<typeof resolveNextHostAccount>[0]

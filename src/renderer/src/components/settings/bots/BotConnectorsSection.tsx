@@ -1,3 +1,4 @@
+import { BotIMessageCard } from '@/components/bots/imessage/BotIMessageCard'
 import React from 'react'
 import { Plus } from 'lucide-react'
 import { AddConnectorButton } from '@/components/bots/AddConnectorButton'
@@ -18,6 +19,7 @@ import { BotDiscordCard } from '@/components/bots/discord/BotDiscordCard'
 import { BotGitHubCard } from '@/components/bots/github/BotGitHubCard'
 import { BotTelegramCard } from '@/components/bots/telegram/BotTelegramCard'
 import { BotGoogleCard } from '@/components/bots/google/BotGoogleCard'
+import { BotLarkCard } from '@/components/bots/lark/BotLarkCard'
 import { BotLinearCard } from '@/components/bots/linear/BotLinearCard'
 import { BotSlackCard } from '@/components/bots/slack/BotSlackCard'
 import { BotWebhooksCard } from '@/components/bots/webhooks/BotWebhooksCard'
@@ -64,8 +66,12 @@ function BotConnectorEntryCard({
       return <BotLinearCard bot={bot} linear={entry.linear} title={title} />
     case 'discord':
       return <BotDiscordCard bot={bot} server={entry.discord} title={title} />
+    case 'imessage':
+      return <BotIMessageCard bot={bot} card={entry.imessage} />
     case 'telegram':
       return <BotTelegramCard bot={bot} link={entry.telegram} title={title} />
+    case 'lark':
+      return <BotLarkCard bot={bot} app={entry.lark} title={title} />
     case 'github':
       return <BotGitHubCard bot={bot} installation={entry.installation} title={title} />
     case 'google':

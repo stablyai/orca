@@ -22,6 +22,7 @@ import {
   syncAntigravitySwarmMembers,
   type SubagentKillWatch
 } from './antigravity-swarm-kill-reconciliation'
+import type { CachedFileStat } from './antigravity-racy-stat'
 
 export { syncAntigravitySwarmMembers }
 
@@ -39,7 +40,7 @@ export type PendingInvokeLabel = {
 }
 
 export type SwarmSyncState = {
-  stat: { mtimeMs: number; size: number }
+  stat: CachedFileStat
   hasSeenSnapshot: boolean
   hasBlockedMembers: boolean
 }
