@@ -22,7 +22,7 @@ import { useMetadataListRequest } from '@/lib/work-items/metadata/useMetadataLis
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import {
   isGitLabLabelFilterName,
-  normalizeGitLabLabelNames
+  isGitLabLabelFilter
 } from '../../../../../shared/gitlab/gitlab-label-names'
 import { getTaskPageRepoSourceContext } from '../../../lib/work-items/task-repo-source-context'
 import { gitLabTaskRepoSelector } from './gitlab-task-repo-selector'
@@ -104,6 +104,7 @@ function LabelFilter({ model }: { model: TaskPageComposerActionsModel }): React.
   const loaded = [...new Set((resolved ? labels.data : []).filter(isGitLabLabelFilterName))]
   // Applied labels stay listed, so they can be cleared after the project changes.
   const options = [...gitlabLabels.filter((name) => !loaded.includes(name)), ...loaded]
+  const [atSizeLimit, setAtSizeLimit] = useState(false)
   return (
     <div className="min-w-72 border-t border-border/60">
       <div className="px-3 pt-2 text-2xs text-muted-foreground">
@@ -119,8 +120,24 @@ function LabelFilter({ model }: { model: TaskPageComposerActionsModel }): React.
           'Filter labels...'
         )}
         emptyText={noLabels}
-        onChange={(next) => setGitlabLabels(normalizeGitLabLabelNames(next))}
+        onChange={(next) => {
+          const fits = isGitLabLabelFilter(next)
+          setAtSizeLimit(!fits)
+          if (fits) {
+            setGitlabLabels(next)
+          }
+        }}
       />
+      <div role="status" className="px-3 text-2xs text-muted-foreground">
+        {atSizeLimit ? (
+          <p className="pb-2">
+            {t(
+              'auto.components.TaskPage.gitlabLabelSizeLimit',
+              'That label would take the selection past its size limit.'
+            )}
+          </p>
+        ) : null}
+      </div>
     </div>
   )
 }

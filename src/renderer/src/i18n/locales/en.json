@@ -6075,7 +6075,8 @@
         "gitlabSearchMrs": "Search GitLab merge requests",
         "blockedBadge": "Blocked",
         "blockedByOpenIssues_one": "Blocked by {{count}} open issue",
-        "blockedByOpenIssues_other": "Blocked by {{count}} open issues"
+        "blockedByOpenIssues_other": "Blocked by {{count}} open issues",
+        "gitlabLabelSizeLimit": "That label would take the selection past its size limit."
       },
       "Terminal": {
         "73768427cf": "Close",
