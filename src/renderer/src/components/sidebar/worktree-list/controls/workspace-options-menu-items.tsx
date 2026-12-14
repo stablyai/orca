@@ -1,11 +1,13 @@
 import { Fragment, type ComponentType, type JSX } from 'react'
 import {
+  isMainWindow,
   isProjectWindow,
   isSingleWorkspaceWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useAppStore } from '@/store'
 import {
+  DropdownMenuCheckboxItem,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
@@ -124,6 +126,19 @@ function GroupByOptionItem(): JSX.Element {
     <div className="px-2 pt-0.5 pb-1">
       <SidebarGroupByToggle groupBy={groupBy} setGroupBy={setGroupBy} />
     </div>
+  )
+}
+
+function GroupProjectsByHostOptionItem(): JSX.Element {
+  const t = useTranslate()
+  const groupProjectsByHost = useAppStore((s) => s.groupProjectsByHost)
+  return (
+    <DropdownMenuCheckboxItem
+      checked={groupProjectsByHost}
+      onCheckedChange={getAppStoreState().setGroupProjectsByHost}
+    >
+      {t('sidebar.projectsSection.groupByHost', 'Group by host')}
+    </DropdownMenuCheckboxItem>
   )
 }
 
@@ -286,6 +301,9 @@ export function WorkspaceOptionsMenuItems({
               </Fragment>
             )
           })}
+          {section === 'group' && groupBy === 'repo' && isMainWindow() && (
+            <GroupProjectsByHostOptionItem />
+          )}
           {/* Desktop-only filters stay out of the shared mobile/desktop option list. */}
           {section === 'filters' && (
             <>

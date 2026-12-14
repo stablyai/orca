@@ -19,7 +19,6 @@ import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getHostDisplayLabelOverrides } from '../../../../../../shared/execution-host/host-setting-overrides'
 import {
-  ALL_EXECUTION_HOSTS_SCOPE,
   getLocalExecutionHostLabel,
   getSettingsFocusedExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
@@ -39,7 +38,8 @@ import {
   filterFolderWorkspacesForVisibleHosts,
   filterProjectGroupsForVisibleHosts,
   filterReposForVisibleHosts,
-  getVisibleSidebarHostIdSet
+  getVisibleSidebarHostIdSet,
+  usesSidebarHostSections
 } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
 import { getEmptyProjectPlaceholderRepoIds } from '../../../../../../shared/sidebar-list/catalog/empty-project-placeholder-repos'
 import { readHiddenVmCheckouts } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
@@ -183,10 +183,15 @@ export function computeRenderedSidebarRows(
   })
 
   // Build the host registry only when sections may affect order; zero/one-host cases still safely no-op.
+  const groupProjectsByHost =
+    !projectWindowScope && state.groupBy === 'repo' && state.groupProjectsByHost
   const hostScoped =
     !projectWindowScope &&
-    (state.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE ||
-      state.visibleWorkspaceHostIds != null)
+    usesSidebarHostSections({
+      workspaceHostScope: state.workspaceHostScope,
+      visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
+      groupProjectsByHost
+    })
   // Same collapse flow as the mounted list, so shortcuts never target a row it hides.
   return hostScoped
     ? renderSidebarFeedRows(
@@ -209,6 +214,7 @@ export function computeRenderedSidebarRows(
         {
           workspaceHostScope: state.workspaceHostScope,
           visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
+          groupProjectsByHost,
           defaultHostId,
           localHostLabel: getLocalExecutionHostLabel()
         },

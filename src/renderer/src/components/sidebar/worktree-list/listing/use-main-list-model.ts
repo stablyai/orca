@@ -66,7 +66,6 @@ const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppSt
 // The window renders its own collapse, so planning never re-runs on a toggle.
 const PLANNED_UNCOLLAPSED: ReadonlySet<string> = new Set()
 
-/** Use the phone’s builder over main’s domains, adding desktop state and pending writes; cards read window records. */
 export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarListModel {
   const { filterState, sortBy, groupBy, repos, defaultHostId, settings } = args
   useSidebarListSession()
@@ -81,7 +80,6 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     useShallow((s) => selectPendingWorktreeCreationKeys(s.pendingWorktreeCreations, 'hidden'))
   )
   const workspaceHostOrder = useAppStore((s) => s.workspaceHostOrder)
-  const { setWorkspaceHostOrder } = getAppStoreState()
   const domains = useMemo(
     () =>
       withWindowCreations(
@@ -116,6 +114,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       groupBy,
       sortBy,
       projectOrderBy: args.projectOrderBy,
+      groupProjectsByHost: args.groupProjectsByHost,
       collapsedGroups: PLANNED_UNCOLLAPSED,
       filters: sidebarWorkspaceRowFilters(filterState),
       workspaceHostScope: filterState.workspaceHostScope,
@@ -131,6 +130,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       groupBy,
       sortBy,
       args.projectOrderBy,
+      args.groupProjectsByHost,
       filterState,
       args.workspaceStatuses,
       args.pinnedDisplayPolicy,
@@ -176,7 +176,6 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     filterRepoIds: filterState.filterRepoIds
   })
   const { importedWorktreesByRepo, newExternalWorktreesInboxByRepo } = externalWorktreeCards
-  // The window-model list leaves these out too (compute-visible-worktrees.ts).
   const botListedWorktreeIdentities = useBotListedWorktreeIdentities()
   const needsWindowOwnership = !filterState.showSleepingWorkspaces || hidePoppedOutWorkspaces
   const windowOwnershipForPlan = needsWindowOwnership ? ownershipIndex : undefined
@@ -273,17 +272,16 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     [rendered.sectionRows, worktreeByIdentity, folderByKey]
   )
   const allRepoIds = useMemo(() => repos.map((repo) => repo.id), [repos])
-  const { orderedHostOptions } = planned
   const handleReorderHostSections = useCallback(
     (orderedVisibleHostIds: ExecutionHostId[]) =>
-      setWorkspaceHostOrder(
+      getAppStoreState().setWorkspaceHostOrder(
         mergeDraggedHostSectionOrder(
           orderedVisibleHostIds,
           workspaceHostOrder,
-          orderedHostOptions.map((host) => host.id)
+          planned.orderedHostOptions.map((host) => host.id)
         )
       ),
-    [orderedHostOptions, setWorkspaceHostOrder, workspaceHostOrder]
+    [planned.orderedHostOptions, workspaceHostOrder]
   )
 
   return {

@@ -73,6 +73,7 @@ export function mergeHostWebUIState(
     hideWorkspacesFromOtherDevices: local.hideWorkspacesFromOtherDevices === true,
     hidePoppedOutWorkspaces: local.hidePoppedOutWorkspaces === true,
     manualRepoOrder: local.manualRepoOrder,
+    groupProjectsByHost: local.groupProjectsByHost === true,
     workspaceHostOrder: local.workspaceHostOrder,
     sidebarOpen: local.sidebarOpen,
     uiZoomLevel: local.uiZoomLevel,

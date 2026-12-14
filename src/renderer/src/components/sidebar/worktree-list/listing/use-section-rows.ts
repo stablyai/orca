@@ -31,7 +31,10 @@ import {
   scopeHostSectionCollapse
 } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
 import { addHostSectionRows } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
-import { mayDrawHostSections } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
+import {
+  mayDrawHostSections,
+  usesSidebarHostSections
+} from '../../../../../../shared/sidebar-list/hosts/host-filtering'
 import {
   mergeDraggedHostSectionOrder,
   orderHostSectionOptions
@@ -140,8 +143,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
   )
   const hostLabelById = selectHostLabels(hostOptions)
 
-  const hostScopedGroups =
-    args.workspaceHostScope !== 'all' || args.visibleWorkspaceHostIds !== null
+  const hostScopedGroups = usesSidebarHostSections(args)
   // Same-id registrations on two hosts: each row and project header needs its own host's.
   const repoOfWorktree = useMemo(() => createHostScopedRepoOf(repos, repoMap), [repos, repoMap])
   // PR cache and workspace statuses only affect grouping in their respective modes.
@@ -271,8 +273,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       localHostLabel: getLocalExecutionHostLabel(),
       collapsedHostKeys: effectiveCollapsedGroups,
       forceCollapseHosts: hostDragActive,
-      // Why: projects/workspaces are the primary sidebar object; host sections are only an explicit host-filter view.
-      preferProjectGrouping: true,
+      preferProjectGrouping: !args.groupProjectsByHost,
       getProjectGroupHostIds: rowPlan.getProjectGroupHostIds
     })
     return hostScopedGroups
@@ -285,6 +286,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
   }, [
     args.visibleWorkspaceHostIds,
     args.workspaceHostScope,
+    args.groupProjectsByHost,
     defaultHostId,
     effectiveCollapsedGroups,
     hostDragActive,

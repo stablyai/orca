@@ -35,7 +35,11 @@ export function renderSidebarFeedRows(
   >,
   view: Pick<
     SidebarFeedView,
-    'workspaceHostScope' | 'visibleWorkspaceHostIds' | 'defaultHostId' | 'localHostLabel'
+    | 'workspaceHostScope'
+    | 'visibleWorkspaceHostIds'
+    | 'defaultHostId'
+    | 'localHostLabel'
+    | 'groupProjectsByHost'
   >,
   collapsedGroups: ReadonlySet<string>,
   forceCollapseHosts = false
@@ -60,7 +64,7 @@ export function renderSidebarFeedRows(
     localHostLabel: view.localHostLabel,
     collapsedHostKeys: collapsed,
     forceCollapseHosts,
-    preferProjectGrouping: true,
+    preferProjectGrouping: !view.groupProjectsByHost,
     getProjectGroupHostIds: planned.plan.getProjectGroupHostIds
   })
   const sectionRows = planned.hostScoped

@@ -27076,6 +27076,7 @@
       "resize": "Redimensionner les bots et les projets"
     },
     "projectsSection": {
+      "groupByHost": "Grouper par hôte",
       "collapse": "Réduire {{title}}",
       "expand": "Développer {{title}}"
     },

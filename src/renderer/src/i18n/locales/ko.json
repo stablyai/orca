@@ -26422,6 +26422,7 @@
       "resize": "봇 및 프로젝트 영역 크기 조정"
     },
     "projectsSection": {
+      "groupByHost": "호스트별로 그룹화",
       "collapse": "{{title}} 축소",
       "expand": "{{title}} 확장"
     },
