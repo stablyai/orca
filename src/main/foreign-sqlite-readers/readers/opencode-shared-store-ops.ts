@@ -3,6 +3,7 @@ import SyncDatabase from '../../sqlite/sync-database'
 import { tableExists } from '../../opencode-usage/schema-helpers'
 import { writeSecureFile } from '../../../shared/secure-storage/secure-file'
 import {
+  captureDataAccountCredentials,
   readValidatedOpenCodeCredentials,
   requireRegularFile,
   type OpenCodeCapturedCredential
@@ -10,32 +11,26 @@ import {
 
 const SQLITE_BUSY_MS = 5000
 
+export type OpenCodeRegistryWrite = { path: string; nextContent: string; prevContent?: string }
+type IdMapping = { integrations: readonly string[]; credentialIds: readonly string[] }
+
 export type OpenCodeSharedStoreOp =
   | {
       op: 'import'
       dbPath: string
       rows: readonly OpenCodeCapturedCredential[]
       ownedIds: readonly string[]
+      registryWrite?: OpenCodeRegistryWrite
     }
-  | {
-      op: 'activate'
-      dbPath: string
-      integrations: readonly string[]
-      credentialIds: readonly string[]
-    }
+  | ({ op: 'activate'; dbPath: string; registryWrite?: OpenCodeRegistryWrite } & IdMapping)
   | { op: 'delete'; dbPath: string; ids: readonly string[] }
-  | { op: 'verify'; dbPath: string; rows: readonly OpenCodeCapturedCredential[] }
-  | {
-      op: 'reconcile'
-      legacyDbPath: string
-      sharedDbPath: string
-      integrations: readonly string[]
-      credentialIds: readonly string[]
-    }
-  | { op: 'readLegacy'; legacyDbPath: string; allowConversations?: boolean; destDbPath?: string }
+  | ({ op: 'reconcile'; legacyDbPath: string; sharedDbPath: string } & IdMapping)
+  | { op: 'readLegacy'; legacyDbPath: string; allowConversations?: boolean }
+  | { op: 'snapshot'; sourceDataHome: string; destinationDataHome: string }
 
-function withDbTx<T>(dbPath: string, fn: (db: SyncDatabase) => T): T {
+function withDbTx<T>(dbPath: string, fn: (db: SyncDatabase) => T, reg?: OpenCodeRegistryWrite): T {
   const db = new SyncDatabase(dbPath, { fileMustExist: true, timeout: SQLITE_BUSY_MS })
+  let wroteReg = false
   try {
     if (!tableExists(db, 'credential')) {
       throw new Error('Shared OpenCode database is missing the credential table.')
@@ -43,13 +38,26 @@ function withDbTx<T>(dbPath: string, fn: (db: SyncDatabase) => T): T {
     db.exec('BEGIN IMMEDIATE')
     try {
       const res = fn(db)
+      if (reg) {
+        if (!writeSecureFile(reg.path, reg.nextContent, { durable: true })) {
+          throw new Error('Could not restrict account metadata permissions.')
+        }
+        wroteReg = true
+      }
       db.exec('COMMIT')
       return res
     } catch (error) {
       try {
         db.exec('ROLLBACK')
-      } catch {
-        /* ignore */
+      } catch {}
+      if (wroteReg && reg) {
+        try {
+          if (reg.prevContent !== undefined) {
+            writeSecureFile(reg.path, reg.prevContent, { durable: true })
+          } else {
+            rmSync(reg.path, { force: true })
+          }
+        } catch {}
       }
       throw error
     }
@@ -80,53 +88,70 @@ function readCredMap(dbPath: string, ids: readonly string[]) {
 export async function runOpenCodeSharedStoreOp(
   req: OpenCodeSharedStoreOp
 ): Promise<OpenCodeCapturedCredential[] | null> {
+  if (req.op === 'snapshot') {
+    const rows: OpenCodeCapturedCredential[] = []
+    await captureDataAccountCredentials(
+      'opencode',
+      req.sourceDataHome,
+      req.destinationDataHome,
+      rows
+    )
+    return rows
+  }
   if (req.op === 'import') {
     const owned = new Set(req.ownedIds)
     if (req.rows.some((r) => owned.has(r.id))) {
       throw new Error('OpenCode credential ID collides with another saved account.')
     }
-    withDbTx(req.dbPath, (db) => {
-      const clear = db.prepare('UPDATE credential SET active = 0 WHERE integration_id = ?')
-      const del = db.prepare('DELETE FROM credential WHERE id = ?')
-      const ins = db.prepare(
-        'INSERT INTO credential (id, integration_id, label, value, connector_id, method_id, active, time_created, time_updated) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)'
-      )
-      for (const r of req.rows) {
-        del.run(r.id)
-        clear.run(r.integrationId)
-        ins.run(
-          r.id,
-          r.integrationId,
-          r.label,
-          r.value,
-          r.connectorId,
-          r.methodId,
-          r.timeCreated,
-          r.timeUpdated
+    withDbTx(
+      req.dbPath,
+      (db) => {
+        const clear = db.prepare('UPDATE credential SET active = 0 WHERE integration_id = ?')
+        const del = db.prepare('DELETE FROM credential WHERE id = ?')
+        const ins = db.prepare(
+          'INSERT INTO credential (id, integration_id, label, value, connector_id, method_id, active, time_created, time_updated) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)'
         )
-      }
-    })
+        for (const r of req.rows) {
+          del.run(r.id)
+          clear.run(r.integrationId)
+          ins.run(
+            r.id,
+            r.integrationId,
+            r.label,
+            r.value,
+            r.connectorId,
+            r.methodId,
+            r.timeCreated,
+            r.timeUpdated
+          )
+        }
+      },
+      req.registryWrite
+    )
     return null
   }
   if (req.op === 'activate') {
-    withDbTx(req.dbPath, (db) => {
-      const verify = db.prepare('SELECT integration_id FROM credential WHERE id = ?')
-      const clear = db.prepare('UPDATE credential SET active = 0 WHERE integration_id = ?')
-      const act = db.prepare('UPDATE credential SET active = 1 WHERE id = ? AND integration_id = ?')
-      if (
-        req.integrations.some(
-          (intId, i) => verify.get(req.credentialIds[i])?.integration_id !== intId
-        )
-      ) {
-        throw new Error('Selected OpenCode credential is missing from shared storage.')
-      }
-      req.integrations.forEach((intId, i) => {
-        clear.run(intId)
-        if (act.run(req.credentialIds[i], intId).changes !== 1) {
-          throw new Error('Could not activate selected OpenCode credential.')
+    const pairs = req.integrations.map((intId, i) => [req.credentialIds[i], intId] as const)
+    withDbTx(
+      req.dbPath,
+      (db) => {
+        const q = db.prepare('SELECT integration_id FROM credential WHERE id = ?')
+        if (pairs.some(([id, intId]) => q.get(id)?.integration_id !== intId)) {
+          throw new Error('Selected OpenCode credential is missing from shared storage.')
         }
-      })
-    })
+        const clear = db.prepare('UPDATE credential SET active = 0 WHERE integration_id = ?')
+        const act = db.prepare(
+          'UPDATE credential SET active = 1 WHERE id = ? AND integration_id = ?'
+        )
+        for (const [id, intId] of pairs) {
+          clear.run(intId)
+          if (act.run(id, intId).changes !== 1) {
+            throw new Error('Could not activate selected OpenCode credential.')
+          }
+        }
+      },
+      req.registryWrite
+    )
     return null
   }
   if (req.op === 'delete') {
@@ -138,35 +163,23 @@ export async function runOpenCodeSharedStoreOp(
     }
     return null
   }
-  if (req.op === 'verify') {
-    withDbTx(req.dbPath, (db) => {
-      const q = db.prepare('SELECT integration_id FROM credential WHERE id = ?')
-      if (req.rows.some((r) => q.get(r.id)?.integration_id !== r.integrationId)) {
-        throw new Error('Initialized shared OpenCode database did not verify imported credentials.')
-      }
-    })
-    return null
-  }
   if (req.op === 'reconcile') {
     if (!existsSync(req.legacyDbPath) || !existsSync(req.sharedDbPath)) {
       return null
     }
-    const [legMap, shMap] = [
-      readCredMap(req.legacyDbPath, req.credentialIds),
-      readCredMap(req.sharedDbPath, req.credentialIds)
-    ]
+    const legMap = readCredMap(req.legacyDbPath, req.credentialIds)
+    const shMap = readCredMap(req.sharedDbPath, req.credentialIds)
     if (!legMap || !shMap) {
       return null
     }
     const upd =
       'UPDATE credential SET value = ?, time_updated = ? WHERE id = ? AND integration_id = ? AND time_updated < ?'
-    const updates: [string, [string, number, string, string, number][]][] = [
-      [req.sharedDbPath, []],
-      [req.legacyDbPath, []]
-    ]
+    const toShared: [string, number, string, string, number][] = []
+    const toLegacy: [string, number, string, string, number][] = []
     req.integrations.forEach((intId, i) => {
       const id = req.credentialIds[i]
-      const [leg, sh] = [legMap.get(id), shMap.get(id)]
+      const leg = legMap.get(id)
+      const sh = shMap.get(id)
       if (
         !leg ||
         !sh ||
@@ -176,12 +189,13 @@ export async function runOpenCodeSharedStoreOp(
       ) {
         return
       }
-      const [lAt, sAt] = [Number(leg.time_updated) || 0, Number(sh.time_updated) || 0]
+      const lAt = Number(leg.time_updated) || 0
+      const sAt = Number(sh.time_updated) || 0
       if (lAt === sAt) {
         throw new Error('Ambiguous OpenCode credential conflict between legacy and shared storage.')
       }
       const newer = Math.max(lAt, sAt)
-      updates[lAt > sAt ? 0 : 1][1].push([
+      ;(lAt > sAt ? toShared : toLegacy).push([
         String(lAt > sAt ? leg.value : sh.value),
         newer,
         id,
@@ -189,7 +203,10 @@ export async function runOpenCodeSharedStoreOp(
         newer
       ])
     })
-    for (const [path, list] of updates) {
+    for (const [path, list] of [
+      [req.sharedDbPath, toShared] as const,
+      [req.legacyDbPath, toLegacy] as const
+    ]) {
       if (list.length) {
         withDbTx(path, (db) => list.forEach((p) => db.prepare(upd).run(...p)))
       }
@@ -203,32 +220,7 @@ export async function runOpenCodeSharedStoreOp(
     timeout: 1500
   })
   try {
-    const rows = readValidatedOpenCodeCredentials(db, req.allowConversations ?? true)
-    if (!req.destDbPath) {
-      return rows
-    }
-    let created = false
-    try {
-      created = true
-      if (!writeSecureFile(req.destDbPath, '')) {
-        throw new Error('Could not restrict OpenCode credential file permissions.')
-      }
-      await db.backup(req.destDbPath)
-      requireRegularFile(req.destDbPath)
-      const snap = new SyncDatabase(req.destDbPath, { readonly: true, fileMustExist: true })
-      try {
-        return readValidatedOpenCodeCredentials(snap, req.allowConversations ?? true)
-      } finally {
-        snap.close()
-      }
-    } catch (error) {
-      if (created) {
-        for (const p of [req.destDbPath, `${req.destDbPath}-wal`, `${req.destDbPath}-shm`]) {
-          rmSync(p, { force: true })
-        }
-      }
-      throw error
-    }
+    return readValidatedOpenCodeCredentials(db, req.allowConversations ?? true)
   } finally {
     db.close()
   }

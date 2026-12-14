@@ -45,36 +45,34 @@ export function readValidatedOpenCodeCredentials(
   allowConversations = false
 ): OpenCodeCapturedCredential[] {
   database.pragma('query_only = ON')
-  if (!allowConversations) {
-    const sessionTables = ['session', 'session_v2'].filter((name) => tableExists(database, name))
-    if (sessionTables.length === 0) {
-      throw new Error('Unsupported OpenCode credential database.')
+  const sessionTables = ['session', 'session_v2'].filter((name) => tableExists(database, name))
+  if (!allowConversations && sessionTables.length === 0) {
+    throw new Error('Unsupported OpenCode credential database.')
+  }
+  // Deleted sessions may leave orphan content outside the session tables.
+  const conversationTables = [
+    ...sessionTables,
+    'message',
+    'part',
+    'todo',
+    'session_message',
+    'session_pending',
+    'session_inbox',
+    'session_input',
+    'session_context_epoch',
+    'instruction_blob',
+    'instruction_entry',
+    'instruction_state',
+    'event'
+  ]
+  for (const table of allowConversations ? [] : conversationTables) {
+    if (!tableExists(database, table)) {
+      continue
     }
-    // Deleted sessions may leave orphan content outside the session tables.
-    const conversationTables = [
-      ...sessionTables,
-      'message',
-      'part',
-      'todo',
-      'session_message',
-      'session_pending',
-      'session_inbox',
-      'session_input',
-      'session_context_epoch',
-      'instruction_blob',
-      'instruction_entry',
-      'instruction_state',
-      'event'
-    ]
-    for (const table of conversationTables) {
-      if (!tableExists(database, table)) {
-        continue
-      }
-      if (database.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get()) {
-        throw new Error(
-          'Use an isolated OpenCode login directory; importing conversation databases is not supported.'
-        )
-      }
+    if (database.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get()) {
+      throw new Error(
+        'Use an isolated OpenCode login directory; importing conversation databases is not supported.'
+      )
     }
   }
   const rows = database
@@ -125,7 +123,8 @@ export function readValidatedOpenCodeCredentials(
 export async function captureDataAccountCredentials(
   provider: ManagedDataAccountProvider,
   sourceDataHome: string,
-  destinationDataHome: string
+  destinationDataHome: string,
+  outOpenCodeRows?: OpenCodeCapturedCredential[]
 ): Promise<string[]> {
   if (provider === 'devin') {
     const source = join(sourceDataHome, 'devin', 'credentials.toml')
@@ -166,7 +165,9 @@ export async function captureDataAccountCredentials(
     requireRegularFile(destination)
     const snapshot = new SyncDatabase(destination, { readonly: true, fileMustExist: true })
     try {
-      return readValidatedOpenCodeCredentials(snapshot).map((e) => e.integrationId)
+      const rows = readValidatedOpenCodeCredentials(snapshot)
+      outOpenCodeRows?.push(...rows)
+      return rows.map((e) => e.integrationId)
     } finally {
       snapshot.close()
     }
