@@ -43,6 +43,8 @@ vi.mock('../metadata/runtime-file-metadata-client', () => ({
 
 const { importExternalPathsToRuntime } = await import('./runtime-file-import-client')
 const { useAppStore } = await import('@/store/index')
+const { recordRuntimeEnvironmentRuntimeId } =
+  await import('@/store/slices/runtime-status/runtime-status-connection-generation')
 const { createCompatibleRuntimeStatusResponse } =
   await import('../../rpc/testing/runtime-compatibility-test-fixture')
 
@@ -66,6 +68,9 @@ beforeEach(() => {
   sent.length = 0
   stillStarting.value = false
   onProbe.current = () => {}
+  // Each case starts with the probed runtime recorded, whatever ran before: a connection change
+  // must clear it for the import to end, never just find it unset.
+  recordRuntimeEnvironmentRuntimeId(context.target.environmentId, 'runtime-1')
   useAppStore.setState({
     runtimeStatusByEnvironmentId: new Map([
       [context.target.environmentId, { status: null, checkedAt: 1 }]
