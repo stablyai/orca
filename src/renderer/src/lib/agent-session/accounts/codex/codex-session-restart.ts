@@ -136,17 +136,6 @@ async function scanCodexPanes(
   )
 }
 
-type ActiveAccountSwitchPass = { seq: number; isLaneInScope: (laneKey: string) => boolean }
-let nextAccountSwitchPassSeq = 0
-let inFlightAccountSwitchPasses = 0
-const registeredAccountSwitchPasses: ActiveAccountSwitchPass[] = []
-
-function isAccountSwitchPassSupersededForLane(passSeq: number, laneKey: string): boolean {
-  return registeredAccountSwitchPasses.some(
-    (entry) => entry.seq > passSeq && entry.isLaneInScope(laneKey)
-  )
-}
-
 /** Prompt only panes affected by the written machine/runtime selection; unrelated panes would lose input to a needless notice. */
 export async function markLiveCodexSessionsForRestart(args: {
   previousAccountLabel: string
@@ -160,39 +149,14 @@ export async function markLiveCodexSessionsForRestart(args: {
   /** Set when the change cleared the selection rather than pointing it somewhere. */
   clearsEveryWslDistro?: boolean
 }): Promise<void> {
-  const isLaneInScope = getCodexAccountSwitchLaneMatcher({
-    owner: args.owner,
-    target: args.target,
-    clearsEveryWslDistro: args.clearsEveryWslDistro
-  })
-  const passSeq = ++nextAccountSwitchPassSeq
-  inFlightAccountSwitchPasses += 1
-  registeredAccountSwitchPasses.push({ seq: passSeq, isLaneInScope })
-  // Synchronously drop stale bulk consent and retarget unanswered notices before async inspection begins.
-  useAppStore.getState().invalidateCodexNoticesForAccountChange({
-    isLaneInScope,
-    nextAccountId: args.nextAccountId,
-    nextAccountLabel: args.nextAccountLabel
-  })
-  try {
-    await publishLiveCodexSessionRestartNotices(args, isLaneInScope, passSeq)
-  } finally {
-    inFlightAccountSwitchPasses -= 1
-    if (inFlightAccountSwitchPasses === 0) {
-      registeredAccountSwitchPasses.length = 0
-    }
-  }
-}
-
-async function publishLiveCodexSessionRestartNotices(
-  args: Parameters<typeof markLiveCodexSessionsForRestart>[0],
-  isLaneInScope: (laneKey: string) => boolean,
-  passSeq: number
-): Promise<void> {
   const state = useAppStore.getState()
   const scans = await scanCodexPanes(state, {
     ptyIdFilter: null,
-    isLaneInScope
+    isLaneInScope: getCodexAccountSwitchLaneMatcher({
+      owner: args.owner,
+      target: args.target,
+      clearsEveryWslDistro: args.clearsEveryWslDistro
+    })
   })
   const liveCodexSessionPtyIds = scans.filter((scan) => scan.eligible).map((scan) => scan.ptyId)
   if (liveCodexSessionPtyIds.length === 0) {
@@ -212,10 +176,7 @@ async function publishLiveCodexSessionRestartNotices(
     : null
   if (authoritativeStaleByPtyId) {
     for (const scan of recordedLiveScans) {
-      if (
-        !authoritativeStaleByPtyId.has(scan.ptyId) &&
-        !isAccountSwitchPassSupersededForLane(passSeq, scan.laneKey)
-      ) {
+      if (!authoritativeStaleByPtyId.has(scan.ptyId)) {
         useAppStore.getState().clearCodexRestartNotice(scan.ptyId)
       }
     }
@@ -223,7 +184,7 @@ async function publishLiveCodexSessionRestartNotices(
 
   useAppStore.getState().markCodexRestartNotices(
     scans.flatMap((scan) => {
-      if (!scan.eligible || isAccountSwitchPassSupersededForLane(passSeq, scan.laneKey)) {
+      if (!scan.eligible) {
         return []
       }
       if (authoritativeStaleByPtyId && scan.laneSource === 'recorded') {
@@ -237,8 +198,7 @@ async function publishLiveCodexSessionRestartNotices(
             previousAccountLabel: args.previousAccountLabel,
             nextAccountLabel: args.nextAccountLabel,
             previousAccountId: stalePane.launchAccountId,
-            nextAccountId: stalePane.activeAccountId,
-            laneKey: scan.laneKey
+            nextAccountId: stalePane.activeAccountId
           }
         ]
       }
@@ -250,8 +210,7 @@ async function publishLiveCodexSessionRestartNotices(
           ...(args.previousAccountId === undefined
             ? {}
             : { previousAccountId: args.previousAccountId }),
-          ...(args.nextAccountId === undefined ? {} : { nextAccountId: args.nextAccountId }),
-          laneKey: scan.laneKey
+          ...(args.nextAccountId === undefined ? {} : { nextAccountId: args.nextAccountId })
         }
       ]
     })
@@ -278,21 +237,16 @@ export async function markRestoredStaleCodexSessionsForRestart(args?: {
     return scans
   }
 
-  const laneByPtyId = new Map(scans.map((scan) => [scan.ptyId, scan.laneKey]))
   const resolveAccountLabel = await createCodexAccountLabelResolver()
   const noticedPtyIds = useAppStore.getState().markCodexRestartNotices(
-    stalePanes.map((pane) => {
-      const laneKey = laneByPtyId.get(pane.ptyId)
-      return {
-        ptyId: pane.ptyId,
-        previousAccountLabel: resolveAccountLabel(pane.launchAccountId),
-        nextAccountLabel: resolveAccountLabel(pane.activeAccountId),
-        // Main decides staleness by ID; colliding labels cannot answer the store’s identity checks.
-        previousAccountId: pane.launchAccountId,
-        nextAccountId: pane.activeAccountId,
-        ...(laneKey ? { laneKey } : {})
-      }
-    })
+    stalePanes.map((pane) => ({
+      ptyId: pane.ptyId,
+      previousAccountLabel: resolveAccountLabel(pane.launchAccountId),
+      nextAccountLabel: resolveAccountLabel(pane.activeAccountId),
+      // Main decides staleness by ID; colliding labels cannot answer the store’s identity checks.
+      previousAccountId: pane.launchAccountId,
+      nextAccountId: pane.activeAccountId
+    }))
   )
   // Claim notified only if the store retained the notice; bind sweeps suppress claimed panes for the rest of the session.
   const notifiedPtyIds = new Set(noticedPtyIds)
