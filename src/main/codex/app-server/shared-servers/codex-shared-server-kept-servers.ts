@@ -115,7 +115,7 @@ export class CodexKeptServers {
     // Never inherit the reattaching chat's current selection onto a pre-restart pooled server.
     const launchAccount = {
       route: 'unknown' as const,
-      codexHome: spec.launch.env?.CODEX_HOME ?? null
+      codexHome: null
     }
     const server = this.host.track(
       new CodexSharedServer(
