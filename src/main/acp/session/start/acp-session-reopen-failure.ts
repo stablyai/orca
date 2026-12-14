@@ -277,12 +277,7 @@ export function acpIsBackendReplacementReason(reason: string | undefined): boole
   return reason === 'backend-changed' || reason === 'poisoned'
 }
 
-export function acpReplacementDropsUnlistedModel(reason: string | undefined): boolean {
-  return reason === 'mcp-servers-changed'
-}
-
 export function acpVerifyReplacementSession(
-  options: { replacedBackend: boolean },
   acceptedSessionId: string,
   previousSessionId: string | undefined,
   takeover: { replaces?: { reason: string } } | null
@@ -292,9 +287,6 @@ export function acpVerifyReplacementSession(
       new Error('ACP agent reused the previous session ID'),
       'never'
     )
-  }
-  if (acpReplacementDropsUnlistedModel(takeover?.replaces?.reason)) {
-    options.replacedBackend = true
   }
 }
 
