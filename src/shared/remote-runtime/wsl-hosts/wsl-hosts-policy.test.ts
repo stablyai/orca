@@ -70,6 +70,10 @@ describe('the WSL hosts policy Stage 2 field', () => {
     )
     expect(parsed.ok && wslHostsPolicyAutoMove(parsed.policy)).toBe(false)
     expect(parsed.ok && wslHostsPolicyDecidesAutoMove(parsed.policy)).toBe(true)
+    // Without the field too: a block never falls back to the code's rollout.
+    const bare = parseWslHostsPolicy(JSON.stringify({ version: 1, revision: 3, wslHosts: 'block' }))
+    expect(bare.ok && wslHostsPolicyAutoMove(bare.policy)).toBe(false)
+    expect(bare.ok && wslHostsPolicyDecidesAutoMove(bare.policy)).toBe(true)
   })
 
   it('lets a policy that names Stage 2 decide it, over the code’s rollout', () => {

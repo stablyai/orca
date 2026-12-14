@@ -12,25 +12,14 @@ import {
   noteWslMoveAutoMoveDownloadFailed,
   noteWslMoveAutoMoveLive,
   resetWslMoveAutoMoveForTests,
-  wslMoveAutoMoveBucket,
   wslMoveAutoMoveEffectivePercent,
   wslMoveAutoMovesBridgeProjectsForInstall
 } from './wsl-move-auto-move-policy'
+import { PACKAGED, installWithBucket } from './wsl-move-auto-move-install.test-support'
 
-/** An install id whose bucket the predicate accepts. */
-function installWhere(accept: (bucket: number) => boolean): string {
-  for (let index = 0; index < 10_000; index++) {
-    const id = `install-${index}`
-    if (accept(wslMoveAutoMoveBucket(id)!)) {
-      return id
-    }
-  }
-  return 'no-install-in-range'
-}
-
-const INSIDE = installWhere((bucket) => bucket < WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT)
-const OUTSIDE = installWhere((bucket) => bucket >= WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT)
-const AT_EDGE = installWhere((bucket) => bucket === WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT)
+const INSIDE = installWithBucket((bucket) => bucket < WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT)
+const OUTSIDE = installWithBucket((bucket) => bucket >= WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT)
+const AT_EDGE = installWithBucket((bucket) => bucket === WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT)
 
 describe('Stage 2’s rollout in code', () => {
   let userDataPath: string
@@ -55,7 +44,7 @@ describe('Stage 2’s rollout in code', () => {
   })
 
   it('is on, with no policy and no download, for an install whose bucket is under the percent', async () => {
-    await configureWslHostsGateFromDisk(userDataPath, '1.2.3')
+    await configureWslHostsGateFromDisk(userDataPath, '1.2.3', PACKAGED)
     // No release carries a policy any more: the download is unpublished, which changes nothing.
     noteWslMoveAutoMoveDownloadFailed('unavailable')
     expect(wslMoveAutoMovesBridgeProjectsForInstall(INSIDE)).toBe(true)
@@ -63,45 +52,74 @@ describe('Stage 2’s rollout in code', () => {
   })
 
   it('is off for an install whose bucket is the percent or above', async () => {
-    await configureWslHostsGateFromDisk(userDataPath, '1.2.3')
+    await configureWslHostsGateFromDisk(userDataPath, '1.2.3', PACKAGED)
     expect(wslMoveAutoMovesBridgeProjectsForInstall(AT_EDGE)).toBe(false)
     expect(wslMoveAutoMovesBridgeProjectsForInstall(OUTSIDE)).toBe(false)
   })
 
   it('is off for an install with no bucket', async () => {
-    await configureWslHostsGateFromDisk(userDataPath, '1.2.3')
+    await configureWslHostsGateFromDisk(userDataPath, '1.2.3', PACKAGED)
     expect(wslMoveAutoMovesBridgeProjectsForInstall(undefined)).toBe(false)
   })
 
   it('is off when a cached policy turns it off or blocks WSL hosts', async () => {
     cachePolicy({ autoMoveStage2Hardened: false })
-    await configureWslHostsGateFromDisk(userDataPath, '1.2.3')
+    await configureWslHostsGateFromDisk(userDataPath, '1.2.3', PACKAGED)
     noteWslMoveAutoMoveLive(false)
     expect(wslMoveAutoMovesBridgeProjectsForInstall(INSIDE)).toBe(false)
 
     resetWslMoveAutoMoveForTests()
     cachePolicy({ wslHosts: 'block' })
-    await configureWslHostsGateFromDisk(userDataPath, '1.2.3')
+    await configureWslHostsGateFromDisk(userDataPath, '1.2.3', PACKAGED)
     expect(wslMoveAutoMovesBridgeProjectsForInstall(INSIDE)).toBe(false)
   })
 
   it('takes a cached policy’s percent over the code’s, once a download confirms it', async () => {
     cachePolicy({ autoMoveStage2Hardened: 100 })
-    await configureWslHostsGateFromDisk(userDataPath, '1.2.3')
+    await configureWslHostsGateFromDisk(userDataPath, '1.2.3', PACKAGED)
     // A policy's value waits for this run's download, as before.
     expect(wslMoveAutoMovesBridgeProjectsForInstall(OUTSIDE)).toBe(false)
     noteWslMoveAutoMoveLive(100)
     expect(wslMoveAutoMovesBridgeProjectsForInstall(OUTSIDE)).toBe(true)
   })
 
+  it('reaches packaged builds of every release channel', async () => {
+    for (const version of [
+      '1.4.310',
+      '1.4.310-rc.1',
+      '1.4.310-hourly.202612141200',
+      '1.4.310-adhoc.20261214120000'
+    ]) {
+      resetWslMoveAutoMoveForTests()
+      await configureWslHostsGateFromDisk(userDataPath, version, PACKAGED)
+      expect(wslMoveAutoMovesBridgeProjectsForInstall(INSIDE), version).toBe(true)
+    }
+  })
+
+  it('never reaches an unpackaged dev run, nor a version with no release channel', async () => {
+    await configureWslHostsGateFromDisk(userDataPath, '1.4.310', { isPackaged: false })
+    expect(wslMoveAutoMovesBridgeProjectsForInstall(INSIDE)).toBe(false)
+    for (const version of ['0.0.0-dev', '']) {
+      resetWslMoveAutoMoveForTests()
+      await configureWslHostsGateFromDisk(userDataPath, version, PACKAGED)
+      expect(wslMoveAutoMovesBridgeProjectsForInstall(INSIDE), version).toBe(false)
+    }
+  })
+
+  it('reads an unreadable cache as no policy, so the code’s rollout applies', async () => {
+    writeFileSync(join(userDataPath, wslHostsPolicyCacheFileName('stable')), '{not json')
+    await configureWslHostsGateFromDisk(userDataPath, '1.2.3', PACKAGED)
+    expect(wslMoveAutoMovesBridgeProjectsForInstall(INSIDE)).toBe(true)
+  })
+
   it('stays off when the launch environment closed the gate', async () => {
     vi.stubEnv('ORCA_INTERNAL_WSL_HOSTS', '0')
-    await configureWslHostsGateFromDisk(userDataPath, '1.2.3')
+    await configureWslHostsGateFromDisk(userDataPath, '1.2.3', PACKAGED)
     expect(wslMoveAutoMovesBridgeProjectsForInstall(INSIDE)).toBe(false)
   })
 
   it('turns off for the run on an unreadable download', async () => {
-    await configureWslHostsGateFromDisk(userDataPath, '1.2.3')
+    await configureWslHostsGateFromDisk(userDataPath, '1.2.3', PACKAGED)
     noteWslMoveAutoMoveDownloadFailed('rejected')
     expect(wslMoveAutoMovesBridgeProjectsForInstall(INSIDE)).toBe(false)
   })
