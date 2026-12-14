@@ -1,5 +1,5 @@
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
 import type { AgentJournalRenderItem } from '../../../src/shared/agent-session/journal/agent-session-journal-types'
@@ -11,7 +11,6 @@ import { MobileNativeChatRowOverlaysHost } from '../session/native-chat/transcri
 import { Reply, Square } from 'lucide-react-native'
 import { foldMobileNativeChatMessages } from '../session/native-chat/transcript/projection/mobile-native-chat-render-data'
 import {
-  botGroupOperationAdmitted,
   createBotGroupJournalIndexer,
   type indexBotGroupJournal,
   type BotGroupMessage,
@@ -54,6 +53,11 @@ import {
   useMobileBotGroupTurnRows
 } from './use-mobile-bot-group-turn-rows'
 import { useThemedStyles } from '../theme/themed-styles'
+import {
+  createMobileBotGroupPagingRetry,
+  loadEarlierMobileBotGroupOperation,
+  botGroupPagingRequest
+} from './mobile-bot-group-earlier-operations'
 
 const NO_ITEMS: AgentJournalRenderItem[] = []
 
@@ -84,7 +88,7 @@ export const MobileBotGroupReader = memo(function Reader({
   turn,
   client,
   pairedHostClient = client,
-  sourceIdentity,
+  sourceIdentity: scope,
   support,
   report,
   onError,
@@ -101,11 +105,12 @@ export const MobileBotGroupReader = memo(function Reader({
   report: (id: string, session: MobileBotGroupSession | null) => void
   onError: (message: string) => void
 }) {
+  const { sessionId, operationIds: ids } = turn
   const session = useMobileStructuredAgentSession({
     client,
     pairedHostClient,
-    sourceIdentity,
-    sessionId: turn.sessionId,
+    sourceIdentity: scope,
+    sessionId,
     agent: turn.agent,
     enabled: visible,
     connected,
@@ -114,39 +119,36 @@ export const MobileBotGroupReader = memo(function Reader({
   })
   const indexJournal = useMemo(() => createBotGroupJournalIndexer(), [])
   const groupTurnItems = useMemo(
-    () => indexJournal(session.journal, turn.operationIds),
-    [indexJournal, session.journal.items, session.journal.submissions, turn.operationIds]
+    () => indexJournal(session.journal, ids),
+    [indexJournal, session.journal.items, session.journal.submissions, ids]
   )
-  const { hasMore, loadingEarlier, loadEarlier, status } = session.session
-  useEffect(() => {
-    if (
-      visible &&
-      connected &&
-      status === 'ready' &&
-      hasMore &&
-      !loadingEarlier &&
-      // Page only for a turn the session admitted; queued or refused ones have no older rows to find.
-      turn.operationIds.some(
-        (id) => groupTurnItems(id).length === 0 && botGroupOperationAdmitted(session.journal, id)
-      )
-    ) {
-      void loadEarlier()
-    }
-  }, [
-    visible,
-    connected,
-    status,
-    hasMore,
-    loadingEarlier,
-    loadEarlier,
-    turn.operationIds,
-    groupTurnItems,
-    session.journal
-  ])
+  const { hasMore, olderPages: phase, loadEarlier: load, status, savedAt } = session.session
+  const { olderPagesGeneration: generation } = session
+  const paging = useRef(createMobileBotGroupPagingRetry())
+  const head = session.journal.items[0]?.sequence
+  const epoch = session.journal.epoch
+  const { admitted, missingKey } = botGroupPagingRequest(ids, groupTurnItems, session.queued.holds)
+  const canPage = visible && connected && status === 'ready' && savedAt === null && hasMore
+  useEffect(
+    () =>
+      loadEarlierMobileBotGroupOperation({
+        client,
+        sessionId,
+        admitted,
+        missingKey,
+        beforeSequence: head,
+        epoch,
+        enabled: canPage,
+        sourceIdentity: scope,
+        phase,
+        olderPagesGeneration: generation,
+        retry: paging.current,
+        loadEarlier: load
+      }),
+    [client, scope, sessionId, head, epoch, canPage, load, admitted, missingKey, phase, generation]
+  )
   const view = useMemo(() => ({ ...session, groupTurnItems }), [session, groupTurnItems])
-  useEffect(() => {
-    report(turn.sessionId, view)
-  }, [turn.sessionId, view, report])
+  useEffect(() => report(turn.sessionId, view), [turn.sessionId, view, report])
   useEffect(() => () => report(turn.sessionId, null), [turn.sessionId, report])
   return null
 })

@@ -70,6 +70,7 @@ export function useMobileStructuredAgentState(
   queuedMessages: AgentSessionQueuedMessage[] | null
   queuePause: AgentSessionQueuePause | null
   olderPages: OlderPagePhase
+  olderPagesGeneration: number
   loadEarlier: () => void
   /** When the transcript on screen was saved, while it is an earlier launch's copy no read has confirmed. */
   savedAt: number | null
@@ -103,7 +104,7 @@ export function useMobileStructuredAgentState(
     read: !retained,
     turnSettled: liveRead && !mobileStructuredAgentSessionWorking(state)
   })
-  const { phase: olderPages, load: loadOlderPages, supersede } = useMobileOlderPageLoader()
+  const { phase, generation: olderPagesGeneration, load, supersede } = useMobileOlderPageLoader()
   const stateRef = useRef(state)
   useLayoutEffect(() => {
     stateRef.current = state
@@ -229,7 +230,7 @@ export function useMobileStructuredAgentState(
       const head = oldestStructuredAgentSessionCursor(stateRef.current)
       return head?.epoch === cursor.epoch && heads.has(head.sequence)
     }
-    loadOlderPages(async ({ timeoutMs, isCurrent }) => {
+    load(async ({ timeoutMs, isCurrent }) => {
       if (!intact()) {
         const head = oldestStructuredAgentSessionCursor(stateRef.current)
         if (!head) {
@@ -271,7 +272,7 @@ export function useMobileStructuredAgentState(
       // Subagent-only pages add no visible rows; keep paging until the reader has content or history ends.
       return page.items.some(isRootAgentJournalItem) ? 'drew' : 'drew-nothing'
     })
-  }, [apply, client, loadOlderPages, sessionId, sessionKey])
+  }, [apply, client, load, sessionId, sessionKey])
 
   // Auto-page once per invisible head: subagent-only windows cannot scroll to request earlier history, including byte-capped first pages.
   const drawsNothingFrom =
@@ -279,7 +280,7 @@ export function useMobileStructuredAgentState(
       ? `${sessionKey}:${state.epoch}:${state.items[0]?.sequence}`
       : null
   const readBackFromRef = useRef<string | null>(null)
-  const loadingEarlier = olderPages === 'loading'
+  const loadingEarlier = phase === 'loading'
   useEffect(() => {
     if (
       drawsNothingFrom === null ||
@@ -300,7 +301,8 @@ export function useMobileStructuredAgentState(
     stateRef,
     queuedMessages,
     queuePause: state.queuePause ?? null,
-    olderPages,
+    olderPages: phase,
+    olderPagesGeneration,
     loadEarlier,
     savedAt,
     promptSuggestion: liveStructuredPromptSuggestion(

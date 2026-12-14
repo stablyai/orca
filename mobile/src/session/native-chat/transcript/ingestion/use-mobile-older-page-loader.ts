@@ -18,11 +18,17 @@ export type OlderPageReader = (request: {
 // Own settlement and supersession together so either path clears paging progress.
 export function useMobileOlderPageLoader(): {
   phase: OlderPagePhase
+  generation: number
   load: (reader: OlderPageReader) => void
   /** The window the read was for is gone: ends it silently and clears the spinner and the line. */
   supersede: () => void
 } {
-  const [phase, setPhase] = useState<OlderPagePhase>('idle')
+  const [{ phase, generation }, setState] = useState<{ phase: OlderPagePhase; generation: number }>(
+    {
+      phase: 'idle',
+      generation: 0
+    }
+  )
   // Only the running read's token may settle the phase, so a superseded read's late reply can't.
   const tokenRef = useRef<object | null>(null)
   // History that can't be read stays so until the window is replaced, whatever re-triggers a read.
@@ -34,6 +40,9 @@ export function useMobileOlderPageLoader(): {
     }
     const token = {}
     tokenRef.current = token
+    const setPhase = (phase: OlderPagePhase) => {
+      setState((current) => (current.phase === phase ? current : { ...current, phase }))
+    }
     setPhase('loading')
     const isCurrent = (): boolean => tokenRef.current === token
     const deadline = Date.now() + OLDER_PAGE_BUDGET_MS
@@ -61,10 +70,15 @@ export function useMobileOlderPageLoader(): {
   }, [])
 
   const supersede = useCallback(() => {
+    const active = tokenRef.current !== null || unavailableRef.current
     tokenRef.current = null
     unavailableRef.current = false
-    setPhase('idle')
+    setState((current) =>
+      !active && current.phase === 'idle'
+        ? current
+        : { phase: 'idle', generation: current.generation + 1 }
+    )
   }, [])
 
-  return { phase, load, supersede }
+  return { phase, generation, load, supersede }
 }

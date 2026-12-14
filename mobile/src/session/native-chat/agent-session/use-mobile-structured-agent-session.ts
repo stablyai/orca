@@ -212,7 +212,6 @@ export function useMobileStructuredAgentSession(
     onSendError,
     composer: { send: rewindState.sendWithOutcome, append: args.appendComposerText }
   })
-  const unresolvedFailureRows = useMobileUnresolvedFailureRows(state.items)
   const usageLimit = useMobileNativeChatUsageLimit(args, state, {
     busy: isWorking || queueSendsNext || sendsOut.sending(),
     send: rewindState.sendWithOutcome
@@ -255,7 +254,7 @@ export function useMobileStructuredAgentSession(
 
   return {
     ...optionFields,
-    journal: { items: state.items, submissions: state.submissions },
+    journal: { items: state.items, submissions: state.submissions, epoch: state.epoch },
     contextUsage: useMobileStructuredContextUsage(state, contextUsageSupport),
     visualSource: useMobileNativeChatVisualSource(client, sessionId),
     ...useMobileStructuredAsyncQuestions(args, state.epoch),
@@ -275,6 +274,7 @@ export function useMobileStructuredAgentSession(
       loadEarlier: sessionState.loadEarlier,
       savedAt
     },
+    olderPagesGeneration: sessionState.olderPagesGeneration,
     isWorking: isWorking || queueSendsNext,
     canStop,
     sendFollowUp: turnIndicator.sendFollowUp ?? null,
@@ -302,7 +302,7 @@ export function useMobileStructuredAgentSession(
     mcpPanel: mcp.mcpPanel,
     accountUsage: useMobileStructuredAccountUsage(args, accountUsageReported),
     usageLimit,
-    unresolvedFailureRows,
+    unresolvedFailureRows: useMobileUnresolvedFailureRows(state.items),
     promptSuggestion: sessionState.promptSuggestion
   }
 }
