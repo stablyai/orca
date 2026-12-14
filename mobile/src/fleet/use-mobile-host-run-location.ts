@@ -4,7 +4,13 @@ import { useHostProfile } from '../host-catalog/use-host-profile'
 import { useOptionalHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { WorkspaceServerContext } from '../worktree/execution-hosts/workspace-server-context'
-import { fleetHostRegistryRead } from './fleet-operations'
+import * as z from 'zod'
+import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
+import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
+import {
+  HOST_CLASSES,
+  HOST_TRUST_TIERS
+} from '../../../src/shared/orchestration/hosts/host-registry-contract'
 import { FLEET_DASHBOARD_RUNTIME_CAPABILITY } from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -17,6 +23,31 @@ import {
 } from '../../../src/shared/execution-host/host-run-location'
 
 const REGISTRY_REFRESH_MS = 60_000
+
+// Only what the session header's host chip reads of the coordinator's host registry.
+const fleetHostRegistryRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'orchestration.host-list',
+    method: 'orchestration.hostList',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant(
+      'host-list',
+      z.object({
+        hosts: z.array(
+          z
+            .object({
+              environmentId: z.string(),
+              hostClass: z.enum(HOST_CLASSES),
+              labels: z.record(z.string(), z.string()),
+              trust: z.enum(HOST_TRUST_TIERS)
+            })
+            .passthrough()
+        )
+      })
+    )
+  })
+)
 
 /** The paired desktop's registry entry for one of its servers, re-read once a minute. */
 function useRegistryFacts(

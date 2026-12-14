@@ -1,10 +1,6 @@
 import * as z from 'zod'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
-import {
-  HOST_CLASSES,
-  HOST_TRUST_TIERS
-} from '../../../src/shared/orchestration/hosts/host-registry-contract'
 
 // The coordinator's own contract; parseFleetSnapshot reads its rows.
 export const fleetSnapshotRead = bindDeferredRpcOperation(
@@ -175,31 +171,6 @@ export const hostRemove = bindDeferredRpcOperation(
   })
 )
 
-// Only what the session header's host chip reads of the coordinator's host registry.
-export const fleetHostRegistryRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'orchestration.host-list',
-    method: 'orchestration.hostList',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant(
-      'host-list',
-      z.object({
-        hosts: z.array(
-          z
-            .object({
-              environmentId: z.string(),
-              hostClass: z.enum(HOST_CLASSES),
-              labels: z.record(z.string(), z.string()),
-              trust: z.enum(HOST_TRUST_TIERS)
-            })
-            .passthrough()
-        )
-      })
-    )
-  })
-)
-
 // One host's usage by workspace; the reply is checked with the shared snapshot parser.
 export const fleetHostMemoryRead = bindDeferredRpcOperation(
   defineRpcOperation({
@@ -251,29 +222,6 @@ export const fleetHistoryRead = bindDeferredRpcOperation(
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('fleet-history', z.unknown())
-  })
-)
-
-// The bot and automation editors' "Runs on" choices; fleetOn false hides the row.
-export const runsOnChoicesRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'orchestration.runs-on-choices',
-    method: 'orchestration.runsOnChoices',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant(
-      'runs-on-choices',
-      z.object({
-        fleetOn: z.boolean(),
-        choices: z.array(
-          z.object({
-            kind: z.enum(['here', 'host', 'servers', 'pool', 'any']),
-            on: z.string().nullable(),
-            name: z.string().optional()
-          })
-        )
-      })
-    )
   })
 )
 

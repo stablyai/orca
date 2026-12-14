@@ -1,6 +1,9 @@
 // "Runs on" for a bot or an automation, as the desktop's: this computer, a fleet host, any VM, a pool
 // or any worker, read from the paired desktop's fleet; a desktop without the fleet hides it.
 import { useEffect, useState, type ReactNode } from 'react'
+import * as z from 'zod'
+import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
+import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 import {
   AUTOMATION_RUNS_ON_MAX_RETRIES,
   runsOnChoiceOf,
@@ -13,11 +16,33 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SectionHeader } from '../components/list/ListGroup'
 import { SettingsNote } from '../settings/settings-screen-frame'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { runsOnChoicesRead } from './fleet-operations'
 
 type Translate = ReturnType<typeof useMobileTranslation>
 
 const HERE = 'here'
+
+// The bot and automation editors' "Runs on" choices; fleetOn false hides the row.
+const runsOnChoicesRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'orchestration.runs-on-choices',
+    method: 'orchestration.runsOnChoices',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant(
+      'runs-on-choices',
+      z.object({
+        fleetOn: z.boolean(),
+        choices: z.array(
+          z.object({
+            kind: z.enum(['here', 'host', 'servers', 'pool', 'any']),
+            on: z.string().nullable(),
+            name: z.string().optional()
+          })
+        )
+      })
+    )
+  })
+)
 
 /** The places a run can go, or null while unread and when the desktop has no fleet. */
 export function useRunsOnChoices(client: RpcClient | null): RunsOnChoice[] | null {
