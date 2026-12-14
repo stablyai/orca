@@ -20,6 +20,7 @@ import {
 import { getLinearAgentSkillUpdateTarget } from '@/lib/skills/installation/linear-agent-skill-update-target'
 
 import { cn } from '@/lib/class-names'
+import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
 import { getLinearAgentSkillSetupInlineRuntimeCopy } from './linear-agent-skill-setup-copy'
 import {
   getLinearPromptSkillDiscoveryTarget,
@@ -80,12 +81,11 @@ export function WslLinearAgentSkillInstallCta({
       )
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.linear.agent.skill.install.cta.copyFailed',
-              'Failed to copy command.'
-            )
+        t(
+          'auto.components.settings.linear.agent.skill.install.cta.copyFailed',
+          'Failed to copy command.'
+        ),
+        { description: describeClipboardWriteFailure(error) }
       )
     }
   }

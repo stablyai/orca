@@ -11,6 +11,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import type { SkillUsageExample } from '@/lib/skills/examples/skill-usage-example'
+import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
 import { useTranslate } from '@/i18n/use-translate'
 
 function SkillUsageExamplePromptText(props: {
@@ -57,12 +58,8 @@ export function SkillUsageExampleDialog(props: {
       )
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.SkillUsageExampleDialog.copyFailed',
-              'Failed to copy prompt.'
-            )
+        t('auto.components.settings.SkillUsageExampleDialog.copyFailed', 'Failed to copy prompt.'),
+        { description: describeClipboardWriteFailure(error) }
       )
     }
   }
