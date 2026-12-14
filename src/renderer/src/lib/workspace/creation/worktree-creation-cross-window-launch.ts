@@ -57,10 +57,11 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
   }
 
   if (structuredLaunch) {
-    // Freeze pending chat sends before snapshotting so nothing lands during the cross-window round-trip.
+    // Freeze pending chat sends and edits before snapshotting so nothing lands during the cross-window round-trip.
     useAppStore.getState().updatePendingWorktreeCreation(creationId, {
       worktreeId: result.worktree.id,
       chatInputHandedOff: true,
+      chatInputReadOnly: true,
       chatHandedOffAt: Date.now()
     })
   }

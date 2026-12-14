@@ -291,7 +291,7 @@ export function NativeChatComposerField({
                     hostEnvironmentId={attachmentEnvironmentId}
                     notesScopeKey={draftScopeKey}
                     number={numberImages ? index + 1 : undefined}
-                    onRemove={onRemoveImageAttachment}
+                    onRemove={disabled ? undefined : onRemoveImageAttachment}
                   />
                 ))}
               </div>

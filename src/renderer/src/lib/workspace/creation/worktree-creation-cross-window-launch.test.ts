@@ -6,7 +6,18 @@ import {
   updateNativeChatComposerDraft
 } from '@/components/native-chat/drafts/native-chat-composer-draft-store'
 import { deleteNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-removal'
+import {
+  detachNativeChatStagedFiles,
+  getNativeChatStagedFilePaths,
+  holdNativeChatStagedInput,
+  stageNativeChatDraftFile
+} from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
+import {
+  holdBrowserAttachmentFiles,
+  readBrowserAttachmentFile,
+  releaseBrowserAttachmentFiles
+} from '@/lib/files/drop/browser-attachment-files'
 import type { OwnershipWorktreeCreationLaunchPayload } from '../../../../../shared/window-ownership/window-ownership-contracts'
 import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -284,20 +295,29 @@ describe('cross-window worktree creation native chat handoff', () => {
         heldChatSkills: [{ name: 'db', path: '/skills/db' }]
       })
     )
+    stageNativeChatDraftFile(sourceScope, '/tmp/schema.png')
+    holdNativeChatStagedInput(sourceScope, {
+      text: 'Run the migration',
+      attachments: [{ path: '/tmp/schema.png' }]
+    })
 
+    const firstDelivered = Promise.withResolvers<{ delivered: boolean }>()
     let capturedPlan: CapturedPlan | undefined
+    let stagedDuringOwnerPlan: string[] = []
     installOwnerWindowTabStub({
       sessionId,
       tabId: 'tab-held-only',
       onPlan: (plan) => {
         capturedPlan = plan
+        stagedDuringOwnerPlan = getNativeChatStagedFilePaths(sourceScope)
       },
-      firstMessageDelivered: Promise.resolve({ delivered: true })
+      firstMessageDelivered: firstDelivered.promise
     })
     mocks.dispatch.mockImplementation(
       async ({ payload }: { payload: OwnershipWorktreeCreationLaunchPayload }) => {
         const cloned = structuredClone(payload)
         // Simulate a stale BroadcastChannel-synced draft on the owner window after creator cleared it.
+        detachNativeChatStagedFiles(sourceScope)
         updateNativeChatComposerDraft(sourceScope, { text: 'stale draft' }, 'immediate')
         const outcome = await launchCreatedWorktreeFromCrossWindowPayload(WT_ID, 'local', cloned)
         return { ok: outcome.ok, windowKey: 'win-2' }
@@ -317,8 +337,13 @@ describe('cross-window worktree creation native chat handoff', () => {
     expect(capturedPlan?.promptDelivery).toBe('auto-submit')
     expect(capturedPlan?.promptAttachments).toEqual([{ path: '/tmp/schema.png', previewUri: '' }])
     expect(capturedPlan?.promptSkills).toEqual([{ name: 'db', path: '/skills/db' }])
+    expect(stagedDuringOwnerPlan).toEqual(['/tmp/schema.png'])
+    expect(getNativeChatStagedFilePaths(destScope)).toEqual(['/tmp/schema.png'])
     expect(readNativeChatComposerDraft(destScope).text).toBe('')
     expect(mocks.sendQueued).not.toHaveBeenCalled()
+
+    firstDelivered.resolve({ delivered: true })
+    await vi.waitFor(() => expect(getNativeChatStagedFilePaths(destScope)).toEqual([]))
   })
 
   it('delivers held first message, queued follow-ups with attachments and skills, and trailing unsent draft', async () => {
@@ -402,5 +427,178 @@ describe('cross-window worktree creation native chat handoff', () => {
       attachments: []
     })
     expect(readNativeChatComposerDraft(destScope).text).toBe('Trailing unsent draft')
+  })
+
+  it('preserves staged attachments for an image-only queued follow-up across draft seeding and tab handoff', async () => {
+    const creationId = 'cw-image-only-queued'
+    const sessionId = 'session-image-only-queued'
+    const sourceScope = pendingCreationChatDraftScopeKey(creationId)
+    const destScope = structuredAgentSessionDraftScopeKey(sessionId)
+    scopesToClean.add(sourceScope)
+    scopesToClean.add(destScope)
+
+    const request = makeRequest()
+    seedWorktreeStore(
+      makePending(creationId, request, {
+        heldChatMessage: 'First sent message',
+        queuedChatMessages: [
+          {
+            id: 'q-img-only',
+            text: '',
+            attachments: [{ id: 'q-img-1', path: '/tmp/q-only.png' }]
+          }
+        ]
+      })
+    )
+    // Stage the queued image on sourceScope and hold it, then leave a text-only trailing draft.
+    stageNativeChatDraftFile(sourceScope, '/tmp/q-only.png')
+    holdNativeChatStagedInput(
+      sourceScope,
+      { text: '', attachments: [{ path: '/tmp/q-only.png' }] },
+      { keepEarlier: true }
+    )
+    updateNativeChatComposerDraft(sourceScope, { text: 'still typing' }, 'immediate')
+
+    const firstDelivered = Promise.withResolvers<{ delivered: boolean }>()
+    let stagedDuringOwnerPlan: string[] = []
+    let sentPayload: OwnershipWorktreeCreationLaunchPayload | undefined
+    installOwnerWindowTabStub({
+      sessionId,
+      tabId: 'tab-image-only-queued',
+      onPlan: () => {
+        stagedDuringOwnerPlan = getNativeChatStagedFilePaths(sourceScope)
+      },
+      firstMessageDelivered: firstDelivered.promise
+    })
+    mocks.sendQueued.mockImplementation(() => ({
+      clientMessageId: 'queued-img-msg',
+      outcome: Promise.resolve('recorded')
+    }))
+    mocks.dispatch.mockImplementation(
+      async ({ payload }: { payload: OwnershipWorktreeCreationLaunchPayload }) => {
+        sentPayload = structuredClone(payload)
+        // Simulate separate owner renderer process with no creator-side staging or draft in memory.
+        detachNativeChatStagedFiles(sourceScope)
+        deleteNativeChatComposerDraft(sourceScope)
+        const outcome = await launchCreatedWorktreeFromCrossWindowPayload(
+          WT_ID,
+          'local',
+          sentPayload
+        )
+        return { ok: outcome.ok, windowKey: 'win-2' }
+      }
+    )
+
+    await dispatchWorktreeCreationInOwnerWindow({
+      creationId,
+      request,
+      result: { worktree: makeWorktree({ id: WT_ID, repoId: REPO_ID, path: '/repo/feature' }) },
+      target: TARGET,
+      structuredLaunch: true,
+      creationHostId: 'local'
+    })
+
+    expect(sentPayload?.stagedAttachmentPaths).toEqual(['/tmp/q-only.png'])
+    expect(stagedDuringOwnerPlan).toEqual(['/tmp/q-only.png'])
+    // The queued follow-up lease keeps /tmp/q-only.png staged on destScope until delivery completes.
+    expect(getNativeChatStagedFilePaths(destScope)).toEqual(['/tmp/q-only.png'])
+    expect(readNativeChatComposerDraft(destScope).text).toBe('still typing')
+
+    firstDelivered.resolve({ delivered: true })
+    await vi.waitFor(() => expect(mocks.sendQueued).toHaveBeenCalledTimes(1))
+    expect(mocks.sendQueued.mock.calls[0][0]).toMatchObject({
+      sessionId,
+      text: '',
+      attachments: [{ path: '/tmp/q-only.png', previewUri: '' }]
+    })
+    await vi.waitFor(() => expect(getNativeChatStagedFilePaths(destScope)).toEqual([]))
+  })
+
+  it('detaches staged files before deleting the draft when owner-window launch fails', async () => {
+    const creationId = 'cw-failed-cleanup'
+    const sourceScope = pendingCreationChatDraftScopeKey(creationId)
+    scopesToClean.add(sourceScope)
+    const [token] = holdBrowserAttachmentFiles([
+      new File(['png'], 'fail.png', { type: 'image/png' })
+    ])
+
+    try {
+      seedWorktreeStore()
+      mocks.provisionalLaunch.mockReturnValue(null)
+      const outcome = await launchCreatedWorktreeFromCrossWindowPayload(WT_ID, 'local', {
+        kind: 'worktree-creation',
+        creationId,
+        repoId: REPO_ID,
+        agent: 'claude',
+        agentLaunchRoute: 'structured-native-chat',
+        structuredLaunch: true,
+        quickPrompt: 'First message',
+        promptDelivery: 'auto-submit',
+        queuedChatMessages: [
+          {
+            id: 'q-fail',
+            text: '',
+            attachments: [{ id: 'fail-img', path: token }]
+          }
+        ],
+        composerDraft: { text: 'unsent draft' },
+        stagedAttachmentPaths: [token]
+      })
+
+      expect(outcome.ok).toBe(false)
+      expect(getNativeChatStagedFilePaths(sourceScope)).toEqual([])
+      expect(readNativeChatComposerDraft(sourceScope).text).toBe('')
+      expect(readBrowserAttachmentFile(token)).not.toBeNull()
+    } finally {
+      releaseBrowserAttachmentFiles([token])
+    }
+  })
+
+  it('marks the pending creation read-only before awaiting cross-window handoff', async () => {
+    const creationId = 'cw-readonly-handoff'
+    const sessionId = 'session-readonly-handoff'
+    const sourceScope = pendingCreationChatDraftScopeKey(creationId)
+    const destScope = structuredAgentSessionDraftScopeKey(sessionId)
+    scopesToClean.add(sourceScope)
+    scopesToClean.add(destScope)
+
+    const request = makeRequest()
+    seedWorktreeStore(makePending(creationId, request))
+    updateNativeChatComposerDraft(sourceScope, { text: 'before handoff' }, 'immediate')
+
+    const ownerReady = Promise.withResolvers<void>()
+    installOwnerWindowTabStub({
+      sessionId,
+      tabId: 'tab-readonly-handoff',
+      onPlan: () => {}
+    })
+    mocks.dispatch.mockImplementation(
+      async ({ payload }: { payload: OwnershipWorktreeCreationLaunchPayload }) => {
+        const cloned = structuredClone(payload)
+        await ownerReady.promise
+        deleteNativeChatComposerDraft(sourceScope)
+        const outcome = await launchCreatedWorktreeFromCrossWindowPayload(WT_ID, 'local', cloned)
+        return { ok: outcome.ok, windowKey: 'win-2' }
+      }
+    )
+
+    const pendingDispatch = dispatchWorktreeCreationInOwnerWindow({
+      creationId,
+      request,
+      result: { worktree: makeWorktree({ id: WT_ID, repoId: REPO_ID, path: '/repo/feature' }) },
+      target: TARGET,
+      structuredLaunch: true,
+      creationHostId: 'local'
+    })
+
+    // Immediately upon starting cross-window handoff, the pending pane is frozen read-only.
+    expect(useAppStore.getState().pendingWorktreeCreations[creationId]).toMatchObject({
+      chatInputHandedOff: true,
+      chatInputReadOnly: true
+    })
+
+    ownerReady.resolve()
+    await pendingDispatch
+    expect(readNativeChatComposerDraft(destScope).text).toBe('before handoff')
   })
 })

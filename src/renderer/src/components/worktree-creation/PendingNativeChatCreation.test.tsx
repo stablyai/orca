@@ -46,16 +46,27 @@ const composerDrop = vi.hoisted(() => ({
 vi.mock('@/components/native-chat/composer/NativeChatComposer', async () => {
   const { useNativeChatPaneFileDropClaim } =
     await import('@/components/native-chat/attachments/intake/NativeChatPaneFileDropSurface')
-  function ClaimingComposer(): React.JSX.Element {
+  function ClaimingComposer(props: {
+    canSend?: boolean
+    unavailableHint?: string
+  }): React.JSX.Element {
+    const disabled =
+      composerDrop.disabled || props.canSend === false || props.unavailableHint !== undefined
     useNativeChatPaneFileDropClaim({
       destinationKey: 'pending-composer',
       focusScopeKey: 'pending-composer',
-      disabled: composerDrop.disabled,
+      disabled,
       captureExternalDrop: () => composerDrop.deliver,
       onDragOverCapture: () => {},
       onDropCapture: () => {}
     })
-    return <div data-testid="pending-composer" />
+    return (
+      <div
+        data-testid="pending-composer"
+        data-disabled={disabled ? 'true' : 'false'}
+        data-unavailable-hint={props.unavailableHint ?? ''}
+      />
+    )
   }
   return { NativeChatComposer: ClaimingComposer }
 })
@@ -298,6 +309,58 @@ describe('PendingNativeChatCreation file drops', () => {
       composer.dispatchEvent(dragOver.event)
     })
     expect(dragOver.dataTransfer.dropEffect).toBe('none')
+    expect(document.querySelector('[data-native-chat-drop-overlay]')).toBeNull()
+    act(() => {
+      composer.dispatchEvent(osFileDragEvent('drop', image))
+    })
+    expect(composerDrop.deliver).not.toHaveBeenCalled()
+  })
+
+  it('locks the composer read-only and refuses drops during cross-window handoff while keeping same-window handoff writable', async () => {
+    const prepareDroppedPaths = vi.fn(async ({ paths }: { paths: string[] }) => ({
+      paths,
+      failures: []
+    }))
+    vi.stubGlobal('api', {
+      fs: { getPathForFile: () => '/Users/me/Desktop/shot.png', prepareDroppedPaths }
+    })
+    setEntry({
+      status: 'creating',
+      phase: 'creating',
+      chatInputHandedOff: true,
+      chatHandedOffAt: T0
+    })
+    render(<PendingNativeChatCreation creationId={CREATION_ID} />)
+    const composer = screen.getByTestId('pending-composer')
+    const image = new File(['png'], 'shot.png', { type: 'image/png' })
+
+    // Same-window handoff keeps the editor and drops writable until the local tab mounts.
+    expect(composer.dataset.disabled).toBe('false')
+    const sameWindowDragOver = osFileDrag('dragover', image)
+    act(() => {
+      composer.dispatchEvent(osFileDragEvent('dragenter', image))
+      composer.dispatchEvent(sameWindowDragOver.event)
+    })
+    expect(sameWindowDragOver.dataTransfer.dropEffect).toBe('copy')
+
+    // Cross-window handoff marks the pending composer read-only and rejects drops.
+    act(() =>
+      setEntry({
+        status: 'creating',
+        phase: 'creating',
+        chatInputHandedOff: true,
+        chatInputReadOnly: true,
+        chatHandedOffAt: T0
+      })
+    )
+    expect(composer.dataset.disabled).toBe('true')
+    expect(composer.dataset.unavailableHint).toBe('Opening chat…')
+    const crossWindowDragOver = osFileDrag('dragover', image)
+    act(() => {
+      composer.dispatchEvent(osFileDragEvent('dragenter', image))
+      composer.dispatchEvent(crossWindowDragOver.event)
+    })
+    expect(crossWindowDragOver.dataTransfer.dropEffect).toBe('none')
     expect(document.querySelector('[data-native-chat-drop-overlay]')).toBeNull()
     act(() => {
       composer.dispatchEvent(osFileDragEvent('drop', image))

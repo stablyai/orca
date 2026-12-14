@@ -34,9 +34,6 @@ export function seedCrossWindowWorktreeChatHandoff(
   handoff: WorktreeCreationCrossWindowHandoff,
   agent: TuiAgent
 ) {
-  for (const stagedPath of handoff.stagedAttachmentPaths ?? []) {
-    stageNativeChatDraftFile(sourceScope, stagedPath)
-  }
   if (handoff.composerDraft) {
     // Seed the exact composer draft on sourceScope so handOffDraft moves it once without submitting.
     updateNativeChatComposerDraft(
@@ -52,6 +49,9 @@ export function seedCrossWindowWorktreeChatHandoff(
   } else {
     deleteNativeChatComposerDraft(sourceScope)
   }
+  for (const stagedPath of handoff.stagedAttachmentPaths ?? []) {
+    stageNativeChatDraftFile(sourceScope, stagedPath)
+  }
   return {
     heldChatAttachments: handoff.heldChatAttachments?.map((attachment, index) => ({
       id: attachment.id ?? `held-${index}`,
@@ -65,8 +65,8 @@ export function seedCrossWindowWorktreeChatHandoff(
 
 /** Drop owner-side temporary draft and staging tracking without unlinking creator-owned files. */
 export function cleanupCrossWindowWorktreeChatHandoff(sourceScope: string): void {
-  deleteNativeChatComposerDraft(sourceScope)
   detachNativeChatStagedFiles(sourceScope)
+  deleteNativeChatComposerDraft(sourceScope)
 }
 
 const HANDOFF_READY_TIMEOUT_MS = 5000

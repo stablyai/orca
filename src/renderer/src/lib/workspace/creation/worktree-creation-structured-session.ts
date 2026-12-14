@@ -23,8 +23,10 @@ import {
 } from '@/lib/workspace/creation/worktree-creation-background-mount'
 import {
   captureNativeChatStagedInput,
-  hasNativeChatStagedFiles
+  hasNativeChatStagedFiles,
+  reconcileNativeChatStagedDraft
 } from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
+import { readNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-store'
 import { capturePendingCreationQueuedChatMessages } from '@/lib/workspace/creation/worktree-creation-queued-chat-messages'
 import { nativeChatComposerHasUserContent } from '@/components/native-chat/attachments/chips/native-chat-pending-attachment-cache'
 
@@ -93,6 +95,9 @@ export async function launchStructuredWorktreeSession(
     text: request.launchDraftPrompt ?? request.quickPrompt,
     attachments: promptAttachments
   })
+  if (handoff) {
+    reconcileNativeChatStagedDraft(sourceScope, readNativeChatComposerDraft(sourceScope))
+  }
   const needsChat = (): boolean =>
     Boolean(
       promptAttachments?.length ||
@@ -283,8 +288,9 @@ export async function launchStructuredWorktreeSession(
     return { ...settled, activation, primaryTabId }
   } finally {
     if (handoff && !chatOpened) {
-      queued.release()
       cleanupCrossWindowWorktreeChatHandoff(sourceScope)
+      prepareInput.release()
+      queued.release()
     }
     abandoned.signal.removeEventListener('abort', stopWaiting)
     unsubscribe()

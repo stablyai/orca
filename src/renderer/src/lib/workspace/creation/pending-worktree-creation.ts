@@ -189,6 +189,8 @@ export type PendingWorktreeCreation = {
   queuedChatMessages?: readonly PendingQueuedChatMessage[]
   /** The launch owns the captured input until its replacement surface is published. */
   chatInputHandedOff?: boolean
+  /** Cross-window handoff freezes the pending editor so edits cannot land after its snapshot. */
+  chatInputReadOnly?: boolean
   /** When the worktree was ready and the chat's agent began starting. */
   chatHandedOffAt?: number
   request: WorktreeCreationRequest
