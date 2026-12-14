@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef } from 'react'
 import type { ComponentProps } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { SparseCheckoutPresetDraftForm } from './SparseCheckoutPresetDraftForm'
 
 export function SparsePresetInlineEditor({
@@ -44,7 +45,8 @@ export function SparsePresetInlineEditor({
       aria-labelledby={titleId}
       className="space-y-3 border-t border-border pt-3"
       onKeyDown={(event) => {
-        if (event.key === 'Escape') {
+        // IME Escape cancels a candidate; keep it from dismissing the editor.
+        if (event.key === 'Escape' && !isImeOwnedKeyboardEvent(event)) {
           event.preventDefault()
           event.stopPropagation()
           if (!props.submitting) {
