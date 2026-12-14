@@ -18,7 +18,7 @@ const BARE_LINE_BEFORE_DOT_COLUMN = /^([^:]+):\d+(?=\.)/
 const LS_MARK_AFTER_FILENAME = /[A-Za-z0-9][*@]$/
 const MAX_BARE_FILENAME_TOKEN_LENGTH = 120
 
-function looksLikeFilename(token: string): boolean {
+function looksLikeFilename(token: string, allowExtensionless = false): boolean {
   if (token.length < 2 || token.length > 100) {
     return false
   }
@@ -31,12 +31,15 @@ function looksLikeFilename(token: string): boolean {
   if (token.includes('.')) {
     return !/^\.+$/.test(token)
   }
-  return isKnownExtensionlessFilename(token)
+  return allowExtensionless || isKnownExtensionlessFilename(token)
 }
 
-function readBareFilenameLink(range: DetectedTerminalFileLinkRange): ParsedTerminalFileLink | null {
+function readBareFilenameLink(
+  range: DetectedTerminalFileLinkRange,
+  allowExtensionless = false
+): ParsedTerminalFileLink | null {
   const link = toParsedTerminalFileLink(range)
-  return link && looksLikeFilename(link.pathText) ? link : null
+  return link && looksLikeFilename(link.pathText, allowExtensionless) ? link : null
 }
 
 function readBareFortranLinePrefix(
@@ -97,7 +100,8 @@ export function detectBareFilenameLinks(
     // Bound bare-file candidates before parsing; unbroken terminal blobs must not block hover interaction.
     if (!claimed && range.text.length <= MAX_BARE_FILENAME_TOKEN_LENGTH) {
       const unglued = trimGluedNonAsciiProse(range)
-      const link = readBareFilenameLink(unglued ?? withoutLsMark(range) ?? range)
+      const marked = unglued ? null : withoutLsMark(range)
+      const link = readBareFilenameLink(unglued ?? marked ?? range, marked !== null)
       if (link) {
         // `console.log를` is usually prose; only the host's existence check may make it a link.
         const readings = unglued ? guesses : links

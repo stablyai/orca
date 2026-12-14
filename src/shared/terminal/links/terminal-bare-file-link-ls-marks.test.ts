@@ -15,4 +15,8 @@ describe('bare filename links in `ls -F` output', () => {
       'link.txt:-:- 9-17'
     ])
   })
+
+  it('links extensionless executables and symlinks marked by ls -F', () => {
+    expect(readLinks('run*  deploy@  123*  *.txt')).toEqual(['run:-:- 0-3', 'deploy:-:- 6-12'])
+  })
 })
