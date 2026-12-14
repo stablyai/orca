@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import { pipeline } from 'node:stream'
 import { refuse } from './credential-gateway-access'
+import { boundUpstream, logStreamEnd } from './credential-gateway-request-limits'
 
 const REGISTRY_HOST = 'registry.npmjs.org'
 const REGISTRY_URL = `https://${REGISTRY_HOST}/`
@@ -18,7 +19,12 @@ function rewritesTarballs(contentType: string | undefined): boolean {
 }
 
 /** `/npm/…`: reads from the public registry (no publish, no login), tarball links kept on the credential gateway. */
-export function gatewayNpm(req: IncomingMessage, res: ServerResponse, ownUrl: string): void {
+export function gatewayNpm(
+  req: IncomingMessage,
+  res: ServerResponse,
+  ownUrl: string,
+  log?: (line: string) => void
+): void {
   const path = (req.url ?? '').split('?')[0]
   if (
     (req.method !== 'GET' && req.method !== 'HEAD') ||
@@ -47,7 +53,7 @@ export function gatewayNpm(req: IncomingMessage, res: ServerResponse, ownUrl: st
         res.writeHead(answer.statusCode ?? 502, {
           'content-type': contentType ?? 'application/octet-stream'
         })
-        pipeline(answer, res, () => {})
+        pipeline(answer, res, logStreamEnd(log, 'registry read'))
         return
       }
       const chunks: Buffer[] = []
@@ -75,5 +81,6 @@ export function gatewayNpm(req: IncomingMessage, res: ServerResponse, ownUrl: st
   upstream.on('error', () =>
     refuse(res, 502, 'The credential gateway could not reach the registry.')
   )
+  boundUpstream(upstream, res)
   upstream.end()
 }

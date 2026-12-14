@@ -9,6 +9,7 @@ import {
 } from './credential-gateway-git-credentials'
 import { pushThroughMirror } from './credential-gateway-git-mirror'
 import { isProtectedBranch, type CredentialGatewayLaunch } from './credential-gateway-launch-tokens'
+import { boundUpstream, logStreamEnd } from './credential-gateway-request-limits'
 
 /** Forges whose repositories the credential gateway serves; anything else is refused. */
 const FORGES = new Set(['github.com', 'gitlab.com'])
@@ -66,7 +67,8 @@ function fetchPassthrough(
   call: GitCall,
   req: IncomingMessage,
   res: ServerResponse,
-  credential: ForgeCredential
+  credential: ForgeCredential,
+  log: ((line: string) => void) | undefined
 ): void {
   const headers: Record<string, string> = { authorization: basicAuthorization(credential) }
   for (const name of FORWARDED) {
@@ -83,16 +85,12 @@ function fetchPassthrough(
         'content-type': answer.headers['content-type'] ?? 'application/octet-stream',
         'cache-control': 'no-cache'
       })
-      pipeline(answer, res, () => {})
+      pipeline(answer, res, logStreamEnd(log, `git fetch ${call.forge}`))
     }
   )
   upstream.on('error', () => refuse(res, 502, 'The credential gateway could not reach the forge.'))
-  res.on('close', () => {
-    if (!res.writableFinished) {
-      upstream.destroy()
-    }
-  })
-  pipeline(req, upstream, () => {})
+  boundUpstream(upstream, res)
+  pipeline(req, upstream, logStreamEnd(log, `git fetch upload ${call.forge}`))
 }
 
 /** `forge/owner/repo` as scopes hold it: lower case, no `.git`, so a URL's spelling never matters. */
@@ -112,7 +110,8 @@ export async function gatewayGit(
   req: IncomingMessage,
   res: ServerResponse,
   mirrorRoot: string,
-  grantLive: (grantId: string) => boolean
+  grantLive: (grantId: string) => boolean,
+  log?: (line: string) => void
 ): Promise<void> {
   const call = parseGitCall(req.method ?? 'GET', req.url ?? '')
   if (!call) {
@@ -147,7 +146,7 @@ export async function gatewayGit(
     return
   }
   if (!pushing || !branch || !launch.grantId) {
-    fetchPassthrough(call, req, res, credential)
+    fetchPassthrough(call, req, res, credential, log)
     return
   }
   await pushThroughMirror(

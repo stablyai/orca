@@ -14,19 +14,17 @@ import {
   type CredentialGatewayAccountHome,
   type CredentialGatewayCredential
 } from './credential-gateway-credentials'
-import {
-  presentedGatewayToken,
-  type CredentialGatewayLaunch
-} from './credential-gateway-launch-tokens'
+import type { CredentialGatewayLaunch } from './credential-gateway-launch-tokens'
 import {
   authorizedLaunch,
-  certifiedHost,
+  hostRuntimeRead,
   refuse,
   type GatewayAccessDeps
 } from './credential-gateway-access'
-import { parseGitCall, gatewayGit } from './credential-gateway-git'
+import { gatewayGit } from './credential-gateway-git'
 import { gatewayNpm } from './credential-gateway-npm'
 import { readBody } from './credential-gateway-request-body'
+import { boundUpstream, logStreamEnd, perHostRequestCap } from './credential-gateway-request-limits'
 import {
   downstreamHeaders,
   matchCredentialGatewayRoute,
@@ -71,13 +69,13 @@ type UpstreamAnswer = {
   status: number
   headers: IncomingMessage['headers']
   body: IncomingMessage
-  /** Ends the provider request, e.g. when the agent went away mid-answer (it stops the billing). */
-  abort: () => void
 }
 
+/** The provider call ends with the agent's request (an interrupt stops the billing), even before it answers. */
 function sendUpstream(
   route: CredentialGatewayRoute,
   req: IncomingMessage,
+  res: ServerResponse,
   body: Buffer,
   credential: CredentialGatewayCredential
 ): Promise<UpstreamAnswer> {
@@ -96,11 +94,11 @@ function sendUpstream(
         resolve({
           status: answer.statusCode ?? 502,
           headers: answer.headers,
-          body: answer,
-          abort: () => upstream.destroy()
+          body: answer
         })
     )
     upstream.on('error', reject)
+    boundUpstream(upstream, res)
     upstream.end(body)
   })
 }
@@ -123,8 +121,12 @@ async function gateway(
   }
   const { token, launch } = access
   const body = await readBody(req)
-  if (!body) {
+  if (body === 'too_large') {
     refuse(res, 413, 'The request is too large for the credential gateway.')
+    return
+  }
+  if (body === 'incomplete') {
+    refuse(res, 408, 'The request body did not arrive in time.')
     return
   }
   let accountId = launch.accountId
@@ -149,7 +151,7 @@ async function gateway(
       refuse(res, 401, 'This launch has no gateway grant here.')
       return
     }
-    const answer = await sendUpstream(route, req, body, credential)
+    const answer = await sendUpstream(route, req, res, body, credential)
     const where = `${req.method} ${route.upstreamHost}${upstreamPath(route, (req.url ?? '').split('?')[0])}`
     if (answer.status === 401 && !refreshed && deps.ownsRefresh) {
       answer.body.resume()
@@ -189,60 +191,12 @@ async function gateway(
     const tap = new CredentialGatewayUsageTap(streaming)
     res.writeHead(answer.status, downstreamHeaders(answer.headers))
     answer.body.on('data', (chunk: Buffer) => tap.push(chunk))
-    // The agent went away (an interrupt): the provider request ends too, instead of streaming on.
-    res.on('close', () => {
-      if (!res.writableFinished) {
-        answer.abort()
-      }
-    })
+    const ended = logStreamEnd(deps.log, where)
     pipeline(answer.body, res, (error) => {
       deps.accounting.record({ ...launch, accountId }, { counts: tap.finish() })
-      if (error) {
-        deps.log?.(`${where} -> stream ended early`)
-      }
+      ended(error)
     })
     return
-  }
-}
-
-/**
- * A host's own Orca fetching for the work placed on it (no launch token yet): only with mutual TLS,
- * only git fetches, and only the repositories of that work, as a launch that can push nothing.
- */
-async function hostRuntimeRead(
-  deps: CredentialGatewayServerDeps,
-  req: IncomingMessage
-): Promise<{ launch: CredentialGatewayLaunch } | null> {
-  const host = await certifiedHost(deps, req)
-  const path = req.url ?? ''
-  if (
-    !host ||
-    !deps.hostGitReadScope ||
-    presentedGatewayToken(req.headers) ||
-    !path.startsWith('/git/') ||
-    parseGitCall(req.method ?? 'GET', path)?.service !== 'git-upload-pack'
-  ) {
-    return null
-  }
-  const read = await deps.hostGitReadScope(host.environmentId)
-  if (read.length === 0) {
-    return null
-  }
-  return {
-    launch: {
-      agent: 'job',
-      accountId: null,
-      environmentId: host.environmentId,
-      dispatchId: null,
-      taskId: null,
-      grantId: null,
-      peerFingerprint: host.peerFingerprint,
-      branch: null,
-      git: { read, push: null, protectedBranches: [] },
-      source: null,
-      mayUseAccounts: [],
-      issuedAt: Date.now()
-    }
   }
 }
 
@@ -265,23 +219,34 @@ async function gatewayAny(
   }
   deps.log?.(path.startsWith('/npm/') ? 'registry request' : 'git request')
   if (path.startsWith('/npm/')) {
-    gatewayNpm(req, res, ownUrl)
+    gatewayNpm(req, res, ownUrl, deps.log)
     return
   }
-  await gatewayGit(access.launch, req, res, deps.gitMirrorRoot, (grantId) =>
-    deps.tokens.hasGrant(grantId)
+  await gatewayGit(
+    access.launch,
+    req,
+    res,
+    deps.gitMirrorRoot,
+    (grantId) => deps.tokens.hasGrant(grantId),
+    deps.log
   )
 }
 
 export type CredentialGatewayServer = { url: string; close: () => Promise<void> }
 
-/** Serves the credential gateway on `host:port`; SSE passes through unbuffered with no idle timeout. */
+/** Serves the credential gateway on `host:port`; SSE passes through unbuffered. */
 export function startCredentialGatewayServer(
   listen: { host: string; port: number },
   deps: CredentialGatewayServerDeps
 ): Promise<CredentialGatewayServer> {
   let ownUrl = ''
+  const admit = perHostRequestCap()
   const handle = (req: IncomingMessage, res: ServerResponse): void => {
+    if (!admit(req, res)) {
+      deps.log?.('request -> refused, too many open requests from this host')
+      refuse(res, 503, 'Too many requests from this host are open at once; try again shortly.')
+      return
+    }
     gatewayAny(deps, req, res, ownUrl).catch(() => {
       // The cause may carry provider text: only that the credential gateway failed is told.
       deps.log?.('request -> gateway failure')
@@ -324,7 +289,12 @@ export function startCredentialGatewayServer(
       ownUrl = `https://${listen.host.includes(':') ? `[${listen.host}]` : listen.host}:${port}`
       resolve({
         url: ownUrl,
-        close: () => new Promise((done) => server.close(() => done()))
+        // Keep-alive and open SSE connections end too: nothing is served on a live token after stop.
+        close: () =>
+          new Promise((done) => {
+            server.close(() => done())
+            server.closeAllConnections()
+          })
       })
     })
   })

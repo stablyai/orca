@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { TLSSocket } from 'node:tls'
+import { parseGitCall } from './credential-gateway-git'
 import {
   presentedGatewayToken,
   type CredentialGatewayLaunch,
@@ -59,4 +60,47 @@ export function refuse(res: ServerResponse, status: number, message: string): vo
   }
   res.writeHead(status, { 'content-type': 'application/json' })
   res.end(JSON.stringify({ type: 'error', error: { type: 'gateway_error', message } }))
+}
+
+/**
+ * A host's own Orca fetching for the work placed on it (no launch token yet): only with mutual TLS,
+ * only git fetches, and only the repositories of that work, as a launch that can push nothing.
+ */
+export async function hostRuntimeRead(
+  deps: GatewayAccessDeps & {
+    hostGitReadScope?: (environmentId: string) => Promise<readonly string[]>
+  },
+  req: IncomingMessage
+): Promise<{ launch: CredentialGatewayLaunch } | null> {
+  const host = await certifiedHost(deps, req)
+  const path = req.url ?? ''
+  if (
+    !host ||
+    !deps.hostGitReadScope ||
+    presentedGatewayToken(req.headers) ||
+    !path.startsWith('/git/') ||
+    parseGitCall(req.method ?? 'GET', path)?.service !== 'git-upload-pack'
+  ) {
+    return null
+  }
+  const read = await deps.hostGitReadScope(host.environmentId)
+  if (read.length === 0) {
+    return null
+  }
+  return {
+    launch: {
+      agent: 'job',
+      accountId: null,
+      environmentId: host.environmentId,
+      dispatchId: null,
+      taskId: null,
+      grantId: null,
+      peerFingerprint: host.peerFingerprint,
+      branch: null,
+      git: { read, push: null, protectedBranches: [] },
+      source: null,
+      mayUseAccounts: [],
+      issuedAt: Date.now()
+    }
+  }
 }
