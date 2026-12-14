@@ -24,7 +24,7 @@ export function MobileBotRowSettingsButton(props: { label: string; onPress: () =
 
 const styles = StyleSheet.create({
   // A full touch target that reaches over the row's end padding and past the title line, so the mark
-  // sits at the row's top right, over the age's edge, and takes little of the name's width.
+  // sits at the row's top right, clear of the age below, and takes little of the name's width.
   button: {
     width: 44,
     height: 44,
@@ -32,7 +32,8 @@ const styles = StyleSheet.create({
     marginLeft: -spacing.xs,
     marginRight: -spacing.lg,
     paddingRight: spacing.lg,
-    alignItems: 'flex-end',
-    justifyContent: 'center'
+    // The dots start level with the top of the count badge, a little above the name's letters.
+    paddingTop: 6,
+    alignItems: 'flex-end'
   }
 })
