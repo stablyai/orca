@@ -12,6 +12,7 @@ import type { BotPanelOpen } from '../bots/MobileBotPanel'
 import {
   BOT_ITEMS_OPEN_PANE_KEY,
   BOT_ITEMS_RESTORED_PARAM,
+  BOT_SETTINGS_OPEN_PANE_KEY,
   botItemsPageKey,
   botItemsPageOpenParam,
   isBotItemsPageInFront,
@@ -247,6 +248,9 @@ export function useMobileSessionBot(
     } else if (paneRequest?.value === BOT_ITEMS_OPEN_PANE_KEY) {
       openedPaneRequest.current = paneRequest
       openBotPanelWithOptions(ITEMS_LIST, { restored: true })
+    } else if (paneRequest?.value === BOT_SETTINGS_OPEN_PANE_KEY) {
+      openedPaneRequest.current = paneRequest
+      openBotPanel({ settings: undefined })
     }
   }, [paneRequest, itemsOnPhone, openBotPanel, openBotPanelWithOptions])
   const now = useNow(60_000, routeBot !== null)

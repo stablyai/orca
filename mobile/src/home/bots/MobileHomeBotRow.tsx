@@ -7,6 +7,7 @@ import { useSharedNowSnapshot } from '../../hooks/use-now'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import { MobileBotFaceStack } from '../../bots/MobileBotFaceStack'
+import { BOT_SETTINGS_OPEN_PANE_KEY } from '../../bots/bot-items-page-host'
 import { MobileBotRowView } from '../../bots/MobileBotHomeRow'
 import {
   MobileBotNeedsYouCount,
@@ -88,6 +89,11 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
       dimmed={row.offline === true || (row.kind === 'bot' && row.bot.paused)}
       divider={props.divider}
       onPress={() => props.onOpen(row, previewPaneKey)}
+      onSettings={
+        row.kind === 'bot' && row.offline !== true
+          ? () => props.onOpen(row, BOT_SETTINGS_OPEN_PANE_KEY)
+          : undefined
+      }
       titleMark={
         row.kind === 'shared' ? (
           <Users size={14} color={colors.textSecondary} accessibilityLabel={row.preview} />

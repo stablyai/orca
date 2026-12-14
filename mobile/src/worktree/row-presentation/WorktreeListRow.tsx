@@ -28,6 +28,7 @@ import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display
 import { areStructurallyEqual } from '../catalog/structural-equality'
 import { projectGroupRowIndent } from '../project-sections/project-group-indent'
 import { getWorktreeMetaGlyphPresence } from './worktree-meta-glyph-presence'
+import { BOT_SETTINGS_OPEN_PANE_KEY } from '../../bots/bot-items-page-host'
 import { MobileBotHomeRow } from '../../bots/MobileBotHomeRow'
 import { MobileBotWorkerLine } from '../../bots/MobileBotChatRows'
 import { botWorkspaceLineAgent } from '../../../../src/shared/bots/bot-sidebar-workspaces'
@@ -189,6 +190,7 @@ function WorktreeListRowComponent({
           }
         }}
         onLongPress={openActions}
+        onSettings={onAgentPress ? () => onAgentPress(item, BOT_SETTINGS_OPEN_PANE_KEY) : undefined}
         onToggle={onToggleLineage ? () => onToggleLineage({ row: item, view }) : undefined}
       />
     )

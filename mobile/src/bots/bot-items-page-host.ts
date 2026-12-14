@@ -14,6 +14,8 @@ import type { BotPanelOpen } from './MobileBotPanel'
 
 /** One-shot session route param value telling a restored/handed-off session to open its Items page. */
 export const BOT_ITEMS_OPEN_PANE_KEY = 'bot-items'
+/** The same for the bot's settings, which a bot list's gear opens. */
+export const BOT_SETTINGS_OPEN_PANE_KEY = 'bot-settings'
 /** Marks an Items push triggered by cold/handed-off restore so a degraded shell cannot loop redirects. */
 export const BOT_ITEMS_RESTORED_PARAM = 'restored'
 
