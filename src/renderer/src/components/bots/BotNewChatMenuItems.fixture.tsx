@@ -100,7 +100,17 @@ function menuCase(width: number, options: { bot?: Bot } = {}) {
           </DropdownMenu>
         </div>
       </ConfirmationDialogProvider>
-    )
+    ),
+    interact: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 250))
+      // A disabled row's name keeps its full width; its status truncates first.
+      const name = [...document.querySelectorAll<HTMLElement>('[role="menuitem"] span')].find(
+        (span) => span.childElementCount === 0 && span.textContent === 'GitHub Copilot'
+      )
+      if (!name || name.scrollWidth > name.clientWidth) {
+        throw new Error('GitHub Copilot is cut beside its status')
+      }
+    }
   })
 }
 

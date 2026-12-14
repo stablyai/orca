@@ -32,6 +32,9 @@ function pickerLaunchRow(entry: AgentPickerEntry, surface: AgentPickerSurface): 
   }
 }
 
+// The agent's name keeps its natural width; the status beside it takes what is left and truncates first.
+const ROW_STATUS_CLASS = 'min-w-0 flex-1 basis-0 truncate text-right text-xs text-muted-foreground'
+
 export type AgentPickerMenuLaunch = (
   row: NewTabAgentMenuRow,
   draft?: AgentPickerDraft,
@@ -135,18 +138,16 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
           }}
         >
           <AgentIcon agent={entry.agent} size={14} />
-          <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex min-w-0 flex-col">
             <span className="truncate">{label}</span>
             {entry.description ? (
               <span className="truncate text-xs text-muted-foreground">{entry.description}</span>
             ) : null}
           </span>
           {unavailable?.kind === 'chat-unavailable' && !entry.surfaces.includes('chat') ? (
-            <span className="text-xs text-muted-foreground">
-              {chatUnavailableLabel(unavailable.reason)}
-            </span>
+            <span className={ROW_STATUS_CLASS}>{chatUnavailableLabel(unavailable.reason)}</span>
           ) : shownSurface === 'chat' && entrySetupLabel(entry) ? (
-            <span className="text-xs text-muted-foreground">{entrySetupLabel(entry)}</span>
+            <span className={ROW_STATUS_CLASS}>{entrySetupLabel(entry)}</span>
           ) : null}
           {shownShortcut ? <DropdownMenuShortcut>{shownShortcut}</DropdownMenuShortcut> : null}
         </DropdownMenuItem>
@@ -223,23 +224,18 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
               aria-describedby={launchBlocked ? reasonId : undefined}
             >
               <AgentIcon agent={entry.agent} size={14} />
-              <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+              <span className="min-w-0 truncate text-left">{label}</span>
               {anchorShortcut ? (
                 <DropdownMenuShortcut>{anchorShortcut}</DropdownMenuShortcut>
               ) : null}
               {launchBlocked ? (
-                <span
-                  id={reasonId}
-                  className="min-w-0 shrink truncate text-xs text-muted-foreground"
-                >
+                <span id={reasonId} className={ROW_STATUS_CLASS}>
                   {terminalPendingLabel()}
                 </span>
               ) : unavailable?.kind === 'chat-unavailable' && !entry.surfaces.includes('chat') ? (
-                <span className="text-xs text-muted-foreground">
-                  {chatUnavailableLabel(unavailable.reason)}
-                </span>
+                <span className={ROW_STATUS_CLASS}>{chatUnavailableLabel(unavailable.reason)}</span>
               ) : surface === 'chat' && entrySetupLabel(entry) ? (
-                <span className="text-xs text-muted-foreground">{entrySetupLabel(entry)}</span>
+                <span className={ROW_STATUS_CLASS}>{entrySetupLabel(entry)}</span>
               ) : null}
             </Button>
           </AgentDefaultContextMenu>
