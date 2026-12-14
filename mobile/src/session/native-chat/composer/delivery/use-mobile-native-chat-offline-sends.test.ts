@@ -192,41 +192,21 @@ describe('useMobileNativeChatOfflineQueue', () => {
   })
 
   it('snapshots targetSelection when queueing offline and carries it through drain', async () => {
+    const target = { agent: 'codex', options: { model: 'gpt-6.3-astra' } }
     const receivedIntents: (MobileNativeChatSendIntent | undefined)[] = []
-    const send = vi.fn<Send>(async (_text, intent) => {
-      receivedIntents.push(intent)
-      return true
-    })
-    await act(async () => {
-      renderer = create(
-        createElement(Harness, {
-          lock: 'disconnected',
-          send,
-          readTargetSelection: () => ({ agent: 'codex', options: { model: 'gpt-6.3-astra' } })
-        })
-      )
-    })
-    await act(async () => {
-      await queue?.send('run on codex')
-    })
-    expect(readMobileNativeChatOfflineSends(SCOPE)[0]?.targetSelection).toEqual({
-      agent: 'codex',
-      options: { model: 'gpt-6.3-astra' }
-    })
-    expect(savedMobileNativeChatOfflineSends(SCOPE, [])[0]?.targetSelection).toEqual({
-      agent: 'codex',
-      options: { model: 'gpt-6.3-astra' }
-    })
-
+    const send = vi.fn<Send>(async (_text, intent) => (receivedIntents.push(intent), true))
+    await act(
+      async () =>
+        void (renderer = create(
+          createElement(Harness, { lock: 'disconnected', send, readTargetSelection: () => target })
+        ))
+    )
+    await act(async () => void (await queue?.send('run on codex')))
+    expect(readMobileNativeChatOfflineSends(SCOPE)[0]?.targetSelection).toEqual(target)
+    expect(savedMobileNativeChatOfflineSends(SCOPE, [])[0]?.targetSelection).toEqual(target)
     await reconnect(send)
-    expect(receivedIntents[0]?.targetSelection).toEqual({
-      agent: 'codex',
-      options: { model: 'gpt-6.3-astra' }
-    })
-    expect(receivedIntents[0]?.queued?.targetSelection).toEqual({
-      agent: 'codex',
-      options: { model: 'gpt-6.3-astra' }
-    })
+    expect(receivedIntents[0]?.targetSelection).toEqual(target)
+    expect(receivedIntents[0]?.queued?.targetSelection).toEqual(target)
     expect(readMobileNativeChatOfflineSends(SCOPE)).toEqual([])
   })
 })

@@ -58,13 +58,10 @@ export function useMobileStructuredSessionStagedTargetSelection(
   return useHostSummaryValue(args, (s) => {
     const next = s === undefined ? undefined : (s.stagedTargetSelection ?? null)
     const prev = cached.current
-    if (
-      prev === next ||
+    return prev === next ||
       (prev != null && next != null && structuredTargetSelectionsEqual(prev, next))
-    ) {
-      return prev
-    }
-    return (cached.current = next)
+      ? prev
+      : (cached.current = next)
   })
 }
 

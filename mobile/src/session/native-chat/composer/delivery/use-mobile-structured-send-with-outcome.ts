@@ -95,6 +95,7 @@ export function useMobileStructuredSendWithOutcome(args: {
   intent?: MobileNativeChatSendIntent
 ) => Promise<MobileNativeChatSendOutcome> {
   const hostUpdate = useHostUpdateToast().message
+  const { client: originClient, sessionId: originSessionId } = args
   const argsRef = useRef(args)
   useLayoutEffect(() => {
     argsRef.current = args
@@ -109,14 +110,15 @@ export function useMobileStructuredSendWithOutcome(args: {
       intent?: MobileNativeChatSendIntent
     ): Promise<MobileNativeChatSendOutcome> => {
       const a = argsRef.current
+      if (a.client !== originClient || a.sessionId !== originSessionId) {
+        return 'rejected'
+      }
       const { accept, acknowledge, agent, client, enabled, reject, holdUnconfirmed, onSendError } =
         a
       const { commandPending, commandsWait, controller, onClearSent, sendsOut, sessionCommands } = a
-      const { queueCapable, queueFollowUps, queueSendsNext, sendOptions, sendSelection } = a
-      const { sessionId, stateRef, stopping, targetSelection, hostSupport } = a
-      const takesSkills = hostSupport?.sendSkills === true
-      const fenceless = hostSupport?.sendsWithoutFence === true
+      const { queueSendsNext, sessionId, stateRef, stopping, hostSupport } = a
       const switchCapable = hostSupport?.switchProvider === true
+      const fenceless = hostSupport?.sendsWithoutFence === true
       const currentFence = stateRef.current.fence
       if (!client || !sessionId || !enabled || (currentFence === null && !fenceless)) {
         onSendError(sendCopy.messageNotSentDisconnectedText())
@@ -138,8 +140,9 @@ export function useMobileStructuredSendWithOutcome(args: {
       }
       const willSwitchAgent =
         switchCapable &&
+        !intent?.message &&
         structuredAgentSessionSendSwitchesAgent(
-          (explicitTarget ?? targetSelection)?.agent,
+          (explicitTarget ?? a.targetSelection)?.agent,
           agent ?? undefined
         )
       const timeoutMs = timeoutForDeadline(deadline)
@@ -224,7 +227,7 @@ export function useMobileStructuredSendWithOutcome(args: {
       if (interactionModePrefix && commandPending.current) {
         return 'rejected'
       }
-      const skills = takesSkills ? (pickedSkills ?? []) : []
+      const skills = a.hostSupport?.sendSkills === true ? (pickedSkills ?? []) : []
       const prepared = prepareMobileStructuredSendBody(
         interactionModePrefix ? interactionModePrefix.prompt : messageText,
         sendAttachments,
@@ -254,19 +257,16 @@ export function useMobileStructuredSendWithOutcome(args: {
         return 'rejected'
       }
       const sendControl = resolveMobileStructuredSendControl({
-        agent,
+        ...a,
         switchCapable,
-        preserveHostStagedTarget: a.preserveHostStagedTarget,
-        queueCapable,
-        queueFollowUps,
         state: stateRef.current,
         alternate: intent?.alternate,
         isWorking: mobileStructuredAgentSessionWorking(stateRef.current) || queueSendsNext,
-        stopping,
         isOrdinaryComposerSend: !intent?.usageLimitContinuationOfTurnItemId && !intent?.message,
+        pinActiveAgent: Boolean(intent?.message),
         explicitTarget,
-        stagedTarget: targetSelection,
-        captureSelection: () => sendSelection?.() ?? { options: sendOptions?.() }
+        stagedTarget: a.targetSelection,
+        captureSelection: () => a.sendSelection?.() ?? { options: a.sendOptions?.() }
       })
       const send = {
         clientMessageId: intent?.clientMessageId ?? structuredSessionOperationId(),
@@ -299,11 +299,10 @@ export function useMobileStructuredSendWithOutcome(args: {
       if (outcome === 'rejected' || outcome === 'queued') {
         reject(send.clientMessageId)
       } else if (outcome === 'unknown') {
-        // Answers and continuations have no box to return to: drop the bubble with a warning. The composer re-holds its sends to hand them back.
         holdUnconfirmed(send.clientMessageId, () => onSendError(sendCopy.unconfirmedSendMessage()))
       }
       return outcome
     },
-    [hostUpdate]
+    [hostUpdate, originClient, originSessionId]
   )
 }

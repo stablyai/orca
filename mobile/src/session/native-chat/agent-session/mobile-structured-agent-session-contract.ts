@@ -51,7 +51,6 @@ export type MobileStructuredHarnessSwitchPending = {
   serviceTier?: string
   modelLabel?: string
 }
-
 export type MobileStructuredHarnessSwitch = {
   activeAgent: string | null
   pendingSwitch: MobileStructuredHarnessSwitchPending | null

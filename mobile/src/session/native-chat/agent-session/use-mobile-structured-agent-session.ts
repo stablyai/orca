@@ -288,12 +288,9 @@ export function useMobileStructuredAgentSession(
     }),
     unresolvedFailureRows: useMobileUnresolvedFailureRows(state.items),
     promptSuggestion: sessionState.promptSuggestion,
-    harnessSwitch: useMemo(
-      () => ({
-        ...harnessSwitchBase,
-        queuedSwitchAgent: queuedAgentSwitch(queued.cards)?.agent ?? null
-      }),
-      [harnessSwitchBase, queued.cards]
-    )
+    harnessSwitch: {
+      ...harnessSwitchBase,
+      queuedSwitchAgent: queuedAgentSwitch(queued.cards)?.agent ?? null
+    }
   }
 }

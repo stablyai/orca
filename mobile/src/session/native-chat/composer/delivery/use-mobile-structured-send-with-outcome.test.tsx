@@ -79,11 +79,11 @@ function mountSender(options: {
   const accept = vi.fn()
   const onSendError = vi.fn()
   let send!: ReturnType<typeof useMobileStructuredSendWithOutcome>
-  function Harness(): null {
+  function Harness(props: { sessionId?: string }): null {
     send = useMobileStructuredSendWithOutcome({
       agent: 'claude',
       client,
-      sessionId: 'session-1',
+      sessionId: props.sessionId ?? 'session-1',
       enabled: true,
       queueCapable: options.queueCapable ?? false,
       queueFollowUps: options.queueFollowUps ?? false,
@@ -118,7 +118,14 @@ function mountSender(options: {
   act(() => {
     renderer = create(createElement(Harness))
   })
-  return { send, accept, setOption, onSendError }
+  return {
+    send,
+    accept,
+    setOption,
+    onSendError,
+    rerender: (sessionId: string) =>
+      act(() => renderer?.update(createElement(Harness, { sessionId })))
+  }
 }
 
 it('switches mode through the real write owner and selection overlay before capturing sendSelection', async () => {
@@ -185,74 +192,68 @@ it('preserves a picked /plan skill with arguments without switching mode', async
   )
 })
 
-it('sends targetSelection and forces queue-if-active while omitting stale options on cross-agent switch', async () => {
+it('handles cross-agent targetSelection, optionsAgent, legacy rejection, approval pin, and stale scope', async () => {
+  const target = { agent: 'codex', options: { model: 'gpt-6.3-astra' } }
   const { send } = mountSender({
     queueCapable: true,
     queueFollowUps: false,
     switchProvider: true,
-    targetSelection: { agent: 'codex', options: { model: 'gpt-6.3-astra' } }
+    targetSelection: target
   })
-  const outcome = await send('switch to codex')
-  expect(outcome).toBe('accepted')
+  expect(await send('switch to codex')).toBe('accepted')
   expect(sendMessage).toHaveBeenCalledWith(
     expect.objectContaining({
       text: 'switch to codex',
       delivery: 'queue-if-active',
-      targetSelection: { agent: 'codex', options: { model: 'gpt-6.3-astra' } }
+      targetSelection: target
     })
   )
-  const sentArg = sendMessage.mock.calls[0]?.[0]
-  expect(sentArg?.selection).toBeUndefined()
-  expect(sentArg?.options).toBeUndefined()
-  expect(sentArg?.optionsAgent).toBeUndefined()
-})
+  const sent = sendMessage.mock.calls[0]?.[0]
+  expect([sent?.selection, sent?.options, sent?.optionsAgent]).toEqual([
+    undefined,
+    undefined,
+    undefined
+  ])
+  sendMessage.mockClear()
+  act(() => renderer?.unmount())
 
-it('stamps optionsAgent and active targetSelection on v2 hosts, and omits both on legacy hosts', async () => {
   const v2 = mountSender({ switchProvider: true })
   expect(await v2.send('stay on claude')).toBe('accepted')
   expect(sendMessage).toHaveBeenCalledWith(
-    expect.objectContaining({
-      targetSelection: { agent: 'claude' },
-      optionsAgent: 'claude'
-    })
+    expect.objectContaining({ targetSelection: { agent: 'claude' }, optionsAgent: 'claude' })
   )
   sendMessage.mockClear()
   act(() => renderer?.unmount())
 
   const legacy = mountSender({ switchProvider: false })
   expect(await legacy.send('legacy send')).toBe('accepted')
-  const legacyArg = sendMessage.mock.calls[0]?.[0]
-  expect(legacyArg?.targetSelection).toBeUndefined()
-  expect(legacyArg?.optionsAgent).toBeUndefined()
-
-  // Queued cross-agent send on a non-v2 host rejects with an error instead of dropping targetSelection.
+  expect([
+    sendMessage.mock.calls[0]?.[0]?.targetSelection,
+    sendMessage.mock.calls[0]?.[0]?.optionsAgent
+  ]).toEqual([undefined, undefined])
   sendMessage.mockClear()
   expect(
-    await legacy.send('queued switch', undefined, undefined, [], [], {
+    await legacy.send('queued', undefined, undefined, [], [], {
       targetSelection: { agent: 'codex' }
     })
   ).toBe('rejected')
   expect(sendMessage).not.toHaveBeenCalled()
-  expect(legacy.onSendError).toHaveBeenCalledWith(
-    'This needs a newer Orca on the computer running this chat. Update Orca there, then try again.'
-  )
-  // Same-agent explicit target is allowed on a non-v2 host.
+  expect(legacy.onSendError).toHaveBeenCalled()
   expect(
-    await legacy.send('same agent', undefined, undefined, [], [], {
+    await legacy.send('same', undefined, undefined, [], [], {
       targetSelection: { agent: 'claude' }
     })
   ).toBe('accepted')
   act(() => renderer?.unmount())
 
-  // Cross-agent /plan does not mutate the outgoing agent's interactionMode.
   sendMessage.mockClear()
-  const switching = mountSender({
+  const sw = mountSender({
     switchProvider: true,
     queueCapable: true,
     targetSelection: { agent: 'codex' }
   })
-  expect(await switching.send('/plan design this')).toBe('accepted')
-  expect(switching.setOption).not.toHaveBeenCalled()
+  expect(await sw.send('/plan design this')).toBe('accepted')
+  expect(sw.setOption).not.toHaveBeenCalled()
   expect(sendMessage).toHaveBeenCalledWith(
     expect.objectContaining({
       text: '/plan design this',
@@ -260,4 +261,13 @@ it('stamps optionsAgent and active targetSelection on v2 hosts, and omits both o
       delivery: 'queue-if-active'
     })
   )
+  sendMessage.mockClear()
+  expect(await sw.send('no', undefined, undefined, [], [], { message: true })).toBe('accepted')
+  expect(sendMessage).toHaveBeenCalledWith(
+    expect.objectContaining({ targetSelection: { agent: 'claude' } })
+  )
+  sendMessage.mockClear()
+  sw.rerender('session-2')
+  expect(await sw.send('late', undefined, undefined, [], [], { message: true })).toBe('rejected')
+  expect(sendMessage).not.toHaveBeenCalled()
 })

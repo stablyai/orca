@@ -45,6 +45,7 @@ export function resolveMobileStructuredSendControl(args: {
   isWorking: boolean
   stopping: boolean
   isOrdinaryComposerSend: boolean
+  pinActiveAgent?: boolean
   explicitTarget?: StructuredAgentSessionTargetSelection
   stagedTarget?: StructuredAgentSessionTargetSelection
   captureSelection: () => Pick<StructuredAgentSessionSendControl, 'options' | 'selection'>
@@ -53,7 +54,11 @@ export function resolveMobileStructuredSendControl(args: {
   const fallback = args.preserveHostStagedTarget || !validAgent ? undefined : { agent: validAgent }
   const targetSelection = args.switchCapable
     ? (args.explicitTarget ??
-      (args.isOrdinaryComposerSend ? (args.stagedTarget ?? fallback) : undefined))
+      (args.pinActiveAgent && validAgent
+        ? { agent: validAgent }
+        : args.isOrdinaryComposerSend
+          ? (args.stagedTarget ?? fallback)
+          : undefined))
     : undefined
   const switches = structuredAgentSessionSendSwitchesAgent(
     targetSelection?.agent,

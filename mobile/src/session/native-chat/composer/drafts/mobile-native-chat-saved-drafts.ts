@@ -27,6 +27,7 @@ export type MobileNativeChatInFlightSend = {
   baselineTailMessageId: string | null
   queuedDuringWork?: boolean
   command?: boolean
+  targetSelection?: StructuredAgentSessionTargetSelection
 }
 
 export type MobileNativeChatSavedTargetSelection = {
@@ -98,6 +99,7 @@ function parseInFlight(send: Record<string, unknown>): MobileNativeChatInFlightS
   ) {
     return null
   }
+  const targetSelection = parseTarget(send.targetSelection)
   return {
     id: send.id,
     kind: send.kind,
@@ -111,7 +113,8 @@ function parseInFlight(send: Record<string, unknown>): MobileNativeChatInFlightS
     baselineTailMessageId:
       typeof send.baselineTailMessageId === 'string' ? send.baselineTailMessageId : null,
     ...(send.queuedDuringWork === true ? { queuedDuringWork: true } : {}),
-    ...(send.command === true ? { command: true } : {})
+    ...(send.command === true ? { command: true } : {}),
+    ...(targetSelection ? { targetSelection } : {})
   }
 }
 

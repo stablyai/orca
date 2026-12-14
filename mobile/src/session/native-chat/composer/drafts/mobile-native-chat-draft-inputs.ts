@@ -19,6 +19,7 @@ export type MobileNativeChatDraftInputs = {
   skills: readonly AgentJournalSkillRef[]
   pending?: number
   targetSelection?: MobileNativeChatSavedTargetSelection
+  targetSelectionTouched?: true
 }
 const empty: MobileNativeChatDraftInputs = { images: [], files: [], skills: [] }
 const drafts = new Map<string, MobileNativeChatDraftInputs>()

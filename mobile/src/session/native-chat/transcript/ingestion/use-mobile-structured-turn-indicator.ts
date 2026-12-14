@@ -41,7 +41,9 @@ export function useMobileStructuredTurnIndicator(input: {
   const stopping = agentStopDisplayStatus({ working, hostStopping, stopPressed }) === 'stopping'
   const stopRequestInFlight = working && stopPressed
   const afterStop = stopping
-    ? mobileStructuredSendQueues(queueCapable, queueFollowUps, state)
+    ? queueCapable &&
+      (input.switchesAgent === true ||
+        mobileStructuredSendQueues(queueCapable, queueFollowUps, state))
       ? ('queue' as const)
       : ('send' as const)
     : undefined

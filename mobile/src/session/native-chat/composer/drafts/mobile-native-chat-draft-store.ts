@@ -288,7 +288,7 @@ setMobileNativeChatDraftSource({
     restoreMobileNativeChatOfflineSends(scope, saved.queued ?? [])
     const current = drafts.get(scope)
     const inputs = readMobileNativeChatDraftInputs(scope)
-    if (saved.targetSelection && !inputs.targetSelection) {
+    if (saved.targetSelection && !inputs.targetSelection && !inputs.targetSelectionTouched) {
       updateMobileNativeChatDraftInputs(scope, (held) => ({
         ...held,
         targetSelection: saved.targetSelection
