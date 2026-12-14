@@ -178,6 +178,9 @@ export function parsePluginDeclarativeTree(raw: unknown): PluginDeclarativeTreeR
         warn(`unknown component ${type}; showing a placeholder`)
         out.push({ type: 'Unsupported', ...keyField, props: { name: type }, children: [] })
         bytes += NODE_OVERHEAD_BYTES + type.length
+        if (bytes > LIMITS.maxTreeBytes) {
+          fail(path, `tree exceeds ${LIMITS.maxTreeBytes} bytes`)
+        }
         continue
       }
       const rawProps = item.props ?? {}
