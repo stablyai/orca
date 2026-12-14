@@ -154,7 +154,7 @@ test('adds workspace chats to a grid without replacing drafts, then removes a vi
   await expect(editor(2)).toHaveText('Folder workspace draft')
 })
 
-async function createBotHome(page: Page, name: string): Promise<string> {
+async function createBotHome(page: Page, name: string): Promise<void> {
   const reply = await page.evaluate(
     (name) => window.api.runtime.call({ method: 'bots.create', params: { name, agent: 'claude' } }),
     name
@@ -162,7 +162,6 @@ async function createBotHome(page: Page, name: string): Promise<string> {
   if (!reply.ok) {
     throw new Error(`Could not create a bot: ${JSON.stringify(reply)}`)
   }
-  return `folder:${z.object({ bot: z.object({ folderWorkspaceId: z.string() }) }).parse(reply.result).bot.folderWorkspaceId}`
 }
 
 test('adds bot chats from the bot row menu and preserves their drafts @golden', async ({
@@ -179,19 +178,26 @@ test('adds bot chats from the bot row menu and preserves their drafts @golden', 
     })
   )
   const names = ['Jesus', 'Edith', 'Pepper']
-  const homes: string[] = []
   for (const name of names) {
-    homes.push(await createBotHome(page, name))
+    await createBotHome(page, name)
   }
   // Bots are listed in the Bots section, not as workspace rows.
   const botRow = (name: string) =>
     page.locator('[data-bot-sidebar-entry]').getByText(name, { exact: true }).first()
   const tabIds: string[] = []
-  for (const [index, name] of names.entries()) {
-    const tabId = await createChat(page, homes[index]!)
-    tabIds.push(tabId)
+  // Opening a bot selects its existing Home chat. Track that exact editor across the split.
+  for (const name of names) {
     await botRow(name).click()
-    await page.locator(`[data-tab-id="${tabId}"]:visible`).click()
+    const home = page
+      .locator('[data-structured-agent-session-overlay-tab-id]:visible')
+      .filter({ has: page.getByRole('button', { name: `Copy ${name}`, exact: true }) })
+    await expect(home.getByRole('textbox')).toBeVisible()
+    tabIds.push(
+      z
+        .string()
+        .min(1)
+        .parse(await home.getAttribute('data-structured-agent-session-overlay-tab-id'))
+    )
   }
   const workspaceRow = page.locator('[role="option"][data-worktree-id]').first()
   const visibleBadges = page.getByRole('img', { name: 'Chat visible in split view', exact: true })
