@@ -15,7 +15,7 @@ const ExternalConversationLinkSchema = lazyZodSchema(() =>
     externalId: z.string(),
     sessionId: z.string().min(1),
     agent: z.enum(NATIVE_CHAT_AGENTS),
-    agentSwitchFence: z.number().int().positive().optional().catch(undefined),
+    agentSwitchFence: z.number().int().nonnegative().optional().catch(undefined),
     paneKey: z.string(),
     bot: z.object({ kind: z.enum(['bot', 'bot-chat']), botId: z.string().min(1) }).optional(),
     title: z.string().optional(),

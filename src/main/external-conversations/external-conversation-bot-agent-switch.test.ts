@@ -90,12 +90,13 @@ async function listDividers(rig: QueuedMessageTestRig) {
 
 type Harness = {
   rig: QueuedMessageTestRig
-  seam: ExternalConversationSeam
+  readonly seam: ExternalConversationSeam
+  replaceSeam: () => { seam: ExternalConversationSeam; onLinked: ReturnType<typeof vi.fn> }
   host: ExternalConversationHost
   bot: () => Bot
   setBot: (next: Partial<Bot>) => void
   link: () => ExternalConversationLink
-  onLinked: ReturnType<typeof vi.fn>
+  readonly onLinked: ReturnType<typeof vi.fn>
   dispose: () => Promise<void>
 }
 
@@ -123,6 +124,7 @@ async function createHarness(
     ...key,
     sessionId: SESSION,
     agent: initialAgent,
+    agentSwitchFence: 0,
     paneKey: chatPaneKey(SESSION),
     bot: { kind: 'bot', botId: BOT_ID },
     title: 'Billing audit thread',
@@ -133,6 +135,9 @@ async function createHarness(
     leaveLine: 4,
     createdAt: 1_700_000_000_000,
     ...options.linkOverrides
+  }
+  if (initialLink.agentSwitchFence === undefined) {
+    delete initialLink.agentSwitchFence
   }
   let folderRecord: { id: string; externalConversations?: ExternalConversationLink[] } = {
     id: FOLDER_ID,
@@ -152,15 +157,21 @@ async function createHarness(
     }
   }
   const db = new OrchestrationDb(':memory:')
-  const onLinked = vi.fn()
-  const seam = new ExternalConversationSeam({
-    store,
-    receipts: new DeliveryReceipts(() => db),
-    onWorkspaceRemoved: () => () => {},
-    readHookRow: () => null,
-    onAgentPaneChange: () => () => {},
-    onLinked
-  })
+  let chat: ConversationChat | null = null
+  const makeSeam = () => {
+    const onLinked = vi.fn()
+    const instance = new ExternalConversationSeam({
+      store,
+      receipts: new DeliveryReceipts(() => db),
+      onWorkspaceRemoved: () => () => {},
+      readHookRow: () => null,
+      onAgentPaneChange: () => () => {},
+      onLinked,
+      chatHost: () => chat
+    })
+    return { seam: instance, onLinked }
+  }
+  let active = makeSeam()
   const rig = await createQueuedMessageTestRig({
     ...(initialAgent === 'claude' ? { agent: 'claude' as const } : {}),
     restartable: true,
@@ -175,11 +186,11 @@ async function createHarness(
       resolveSwitchAccountHome:
         options.resolveSwitchAccountHome ??
         (async (agent) => (agent === 'codex' ? CODEX_HOME : CLAUDE_HOME)),
-      onMessageAdmitted: (message) => seam.messageAdmitted(message)
+      onMessageAdmitted: (message) => active.seam.messageAdmitted(message)
     }
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real host is what runtimeChatHost hands the seam.
-  const chat = rig.host as unknown as ConversationChat
+  chat = rig.host as unknown as ConversationChat
   const chatHost: ConversationChatHost = {
     current: () => chat,
     ensure: async () => {
@@ -214,21 +225,30 @@ async function createHarness(
     }
   }
   const dispose = async () => {
-    seam.dispose('connectors_disabled')
+    active.seam.dispose('connectors_disabled')
     await rig.dispose()
     db.close()
   }
   cleanups.push(dispose)
   return {
     rig,
-    seam,
+    get seam() {
+      return active.seam
+    },
+    replaceSeam: () => {
+      active.seam.dispose('connectors_disabled')
+      active = makeSeam()
+      return active
+    },
     host,
     bot: () => bot,
     setBot: (next) => {
       bot = { ...bot, ...next }
     },
     link: () => folderRecord.externalConversations![0]!,
-    onLinked,
+    get onLinked() {
+      return active.onLinked
+    },
     dispose
   }
 }
@@ -250,6 +270,7 @@ describe('connector thread agent switch on next inbound message', () => {
     await eventually(() => {
       expect(h.rig.dispatch.mock.calls).toHaveLength(beforeDispatches + 1)
       expect(h.rig.store.getRecord(SESSION)?.provider).toBe('codex')
+      expect(h.link().agent).toBe('codex')
     })
 
     const nextCall = h.rig.dispatch.mock.calls[beforeDispatches]!
@@ -285,8 +306,8 @@ describe('connector thread agent switch on next inbound message', () => {
     await eventually(() => {
       expect(h.rig.dispatch.mock.calls).toHaveLength(2)
       expect(h.rig.store.getRecord(SESSION)?.provider).toBe('codex')
+      expect(h.link().agent).toBe('codex')
     })
-    expect(h.link().agent).toBe('codex')
     await h.rig.settleAccepted(h.rig.dispatch.mock.calls[1]![0].clientMessageId, 'turn-2')
 
     h.setBot({ agent: 'claude', launch: { model: 'claude-opus-4-8' } })
@@ -298,6 +319,7 @@ describe('connector thread agent switch on next inbound message', () => {
     await eventually(() => {
       expect(h.rig.dispatch.mock.calls).toHaveLength(3)
       expect(h.rig.store.getRecord(SESSION)?.provider).toBe('claude')
+      expect(h.link().agent).toBe('claude')
     })
     const thirdCall = h.rig.dispatch.mock.calls[2]!
     expect(thirdCall[0].executionOptions?.model).toBe('claude-opus-4-8')
@@ -324,6 +346,7 @@ describe('connector thread agent switch on next inbound message', () => {
     await eventually(() => {
       expect(h.rig.dispatch.mock.calls).toHaveLength(before + 1)
       expect(h.rig.store.getRecord(SESSION)?.provider).toBe('codex')
+      expect(h.link().agent).toBe('codex')
     })
     expect(dispatchedText(h.rig.dispatch.mock.calls[before]!)).toContain('Claude checked alerts.')
     expect(dispatchedText(h.rig.dispatch.mock.calls[before]!)).toContain('Check alerts again')
@@ -352,6 +375,7 @@ describe('connector thread agent switch on next inbound message', () => {
     await eventually(() => {
       expect(h.rig.dispatch.mock.calls).toHaveLength(2)
       expect(h.rig.store.getRecord(SESSION)?.provider).toBe('codex')
+      expect(h.link().agent).toBe('codex')
     })
     const codexCall = h.rig.dispatch.mock.calls[1]!
     expect(codexCall[0].executionOptions?.model).toBe('gpt-6.2-sol')
@@ -431,8 +455,8 @@ describe('connector thread agent switch on next inbound message', () => {
     await eventually(() => {
       expect(h.rig.dispatch.mock.calls).toHaveLength(2)
       expect(h.rig.store.getRecord(SESSION)?.provider).toBe('codex')
+      expect(h.link().agent).toBe('codex')
     })
-    expect(h.link().agent).toBe('codex')
     await h.rig.settleAccepted(h.rig.dispatch.mock.calls[1]![0].clientMessageId, 'turn-2')
 
     // 2. User manually switches the chat back to Claude (record moves off link.agent).
@@ -498,7 +522,7 @@ describe('connector thread agent switch on next inbound message', () => {
     // 1. Stale link.agent already says codex while session record is still on claude.
     const staleNew = await createHarness({
       initialAgent: 'claude',
-      linkOverrides: { agent: 'codex' }
+      linkOverrides: { agent: 'codex', agentSwitchFence: undefined }
     })
     const first = await staleNew.rig.workingSend()
     await appendAssistantReply(staleNew.rig, 'Prior Claude context.', 'old-1')
@@ -524,7 +548,7 @@ describe('connector thread agent switch on next inbound message', () => {
     // 2. Stale link.agent still says claude while session record and bot are already on codex.
     const staleOld = await createHarness({
       initialAgent: 'codex',
-      linkOverrides: { agent: 'claude' },
+      linkOverrides: { agent: 'claude', agentSwitchFence: undefined },
       botOverrides: { agent: 'codex' }
     })
     const beforeOld = staleOld.rig.dispatch.mock.calls.length
@@ -571,6 +595,7 @@ describe('connector thread agent switch on next inbound message', () => {
     await eventually(() => {
       expect(h.rig.dispatch.mock.calls).toHaveLength(2)
       expect(h.rig.store.getRecord(SESSION)?.provider).toBe('codex')
+      expect(h.link().agent).toBe('codex')
     })
     const codexTurnId = h.rig.dispatch.mock.calls[1]![0].clientMessageId
     const codexFence = h.rig.store.getRecord(SESSION)?.providerSwitchedAtFence
@@ -604,10 +629,10 @@ describe('connector thread agent switch on next inbound message', () => {
     await eventually(() => {
       expect(h.rig.dispatch.mock.calls).toHaveLength(3)
       expect(h.rig.store.getRecord(SESSION)?.provider).toBe('claude')
-    })
-    expect(h.link()).toMatchObject({
-      agent: 'claude',
-      agentSwitchFence: h.rig.store.getRecord(SESSION)?.providerSwitchedAtFence
+      expect(h.link()).toMatchObject({
+        agent: 'claude',
+        agentSwitchFence: h.rig.store.getRecord(SESSION)?.providerSwitchedAtFence
+      })
     })
   })
 
@@ -636,6 +661,7 @@ describe('connector thread agent switch on next inbound message', () => {
     await eventually(() => {
       expect(h.rig.dispatch.mock.calls).toHaveLength(2)
       expect(h.rig.store.getRecord(SESSION)?.provider).toBe('codex')
+      expect(h.link().agent).toBe('codex')
     })
     const codexFence = h.rig.store.getRecord(SESSION)?.providerSwitchedAtFence
     await h.rig.settleAccepted(h.rig.dispatch.mock.calls[1]![0].clientMessageId, 'turn-2')
@@ -663,10 +689,10 @@ describe('connector thread agent switch on next inbound message', () => {
     await eventually(() => {
       expect(h.rig.dispatch.mock.calls).toHaveLength(3)
       expect(h.rig.store.getRecord(SESSION)?.provider).toBe('claude')
-    })
-    expect(h.link()).toMatchObject({
-      agent: 'claude',
-      agentSwitchFence: h.rig.store.getRecord(SESSION)?.providerSwitchedAtFence
+      expect(h.link()).toMatchObject({
+        agent: 'claude',
+        agentSwitchFence: h.rig.store.getRecord(SESSION)?.providerSwitchedAtFence
+      })
     })
   })
 
@@ -707,6 +733,7 @@ describe('connector thread agent switch on next inbound message', () => {
     await eventually(() => {
       expect(after.rig.dispatch.mock.calls).toHaveLength(2)
       expect(after.rig.store.getRecord(SESSION)?.provider).toBe('codex')
+      expect(after.link().agent).toBe('codex')
     })
     await after.rig.settleAccepted(after.rig.dispatch.mock.calls[1]![0].clientMessageId, 'a-2')
 
@@ -749,8 +776,86 @@ describe('connector thread agent switch on next inbound message', () => {
     await eventually(() => {
       expect(h.rig.dispatch.mock.calls).toHaveLength(2)
       expect(h.rig.store.getRecord(SESSION)?.provider).toBe('codex')
+      expect(h.link().agent).toBe('codex')
+      expect(h.onLinked).toHaveBeenCalledTimes(1)
     })
-    expect(h.link().agent).toBe('codex')
-    expect(h.onLinked).toHaveBeenCalledTimes(1)
+  })
+
+  it('follows the bot on old links switched before agentSwitchFence existed', async () => {
+    const h = await createHarness({
+      initialAgent: 'claude',
+      linkOverrides: { agent: 'codex', agentSwitchFence: undefined }
+    })
+    const first = await h.rig.workingSend()
+    await h.rig.settleAccepted(first, 'turn-1')
+    await h.rig.host.close(SESSION, 'evict')
+    await h.rig.store.updateRecord(SESSION, {
+      kind: 'commit-provider-switch',
+      commit: { provider: 'codex', accountHome: CODEX_HOME, now: 2 }
+    })
+    expect(h.rig.store.getRecord(SESSION)?.providerSwitchedAtFence).toBeDefined()
+    expect(h.link().agentSwitchFence).toBeUndefined()
+
+    h.setBot({ agent: 'claude', launch: { model: 'claude-opus-4-8' } })
+    expect(
+      await h.seam.send(h.host, SLACK_THREAD, 'd-legacy-bot-switched', {
+        text: 'Follow bot from legacy link'
+      })
+    ).toEqual({ outcome: 'accepted' })
+    await eventually(() => {
+      expect(h.rig.dispatch.mock.calls).toHaveLength(2)
+      expect(h.rig.store.getRecord(SESSION)?.provider).toBe('claude')
+      expect(h.link()).toMatchObject({
+        agent: 'claude',
+        agentSwitchFence: h.rig.store.getRecord(SESSION)?.providerSwitchedAtFence
+      })
+    })
+  })
+
+  it('marks link.agent and keeps following after a seam restart between accept and handover', async () => {
+    const h = await createHarness({ initialAgent: 'claude' })
+    const running = await h.rig.workingSend()
+    expect(h.rig.dispatch.mock.calls).toHaveLength(1)
+
+    h.setBot({ agent: 'codex', launch: { model: 'gpt-6.2-sol' } })
+    expect(
+      await h.seam.send(h.host, SLACK_THREAD, 'd-queued-before-restart', {
+        text: 'Switch after seam restart'
+      })
+    ).toEqual({ outcome: 'accepted' })
+    expect(h.link().agent).toBe('claude')
+
+    // Simulate a restart / connector toggle: dispose the old seam and install a fresh one.
+    const nextSeam = h.replaceSeam()
+
+    await appendAssistantReply(h.rig, 'Finished Claude turn before handover.', 'turn-1')
+    await h.rig.settleAccepted(running, 'turn-1')
+
+    await eventually(() => {
+      expect(h.rig.dispatch.mock.calls).toHaveLength(2)
+      expect(h.rig.store.getRecord(SESSION)?.provider).toBe('codex')
+      expect(h.link()).toMatchObject({
+        agent: 'codex',
+        agentSwitchFence: h.rig.store.getRecord(SESSION)?.providerSwitchedAtFence
+      })
+      expect(nextSeam.onLinked).toHaveBeenCalledTimes(1)
+    })
+    await h.rig.settleAccepted(h.rig.dispatch.mock.calls[1]![0].clientMessageId, 'turn-2')
+
+    // A later bot change must keep following the bot on the new seam.
+    h.setBot({ agent: 'claude', launch: { model: 'claude-opus-4-8' } })
+    expect(
+      await h.seam.send(h.host, SLACK_THREAD, 'd-after-restart-switch', {
+        text: 'Follow bot back to Claude after restart'
+      })
+    ).toEqual({ outcome: 'accepted' })
+    await eventually(() => {
+      expect(h.rig.dispatch.mock.calls).toHaveLength(3)
+      expect(h.rig.store.getRecord(SESSION)?.provider).toBe('claude')
+      expect(h.link()).toMatchObject({
+        agent: 'claude',
+        agentSwitchFence: h.rig.store.getRecord(SESSION)?.providerSwitchedAtFence
+      })
+    })
   })
 })

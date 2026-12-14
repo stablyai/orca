@@ -8,11 +8,9 @@ import type {
   ExternalConversationBot,
   ExternalConversationLink
 } from '../../shared/connectors/external-conversation-link'
-import { isNativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
 import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { linkedChat, type LinkableChat } from './external-conversation-chat-delivery'
 import { findLink, type ExternalConversationLinkStore } from './external-conversation-links'
-import { writeLinkFact } from './external-conversation-link-writes'
 import type { Bot } from '../../shared/bot-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { parseBotItemAskChoice } from '../bots/bot-item-question-origin-card'
@@ -50,7 +48,7 @@ export type ConversationBots = {
  * and a direct message goes to the bot's current Chat, which answers whoever wrote to it last.
  */
 export async function botChatFor(
-  deps: { store: ExternalConversationLinkStore; onLinked?: () => void },
+  store: ExternalConversationLinkStore,
   bots: ConversationBots | undefined,
   key: ConversationKey,
   bot: ExternalConversationBot,
@@ -66,7 +64,7 @@ export async function botChatFor(
     return refused(refusal)
   }
   // A DM that ran in the bot's Chat, then given its own chat, opens one rather than keep the Chat.
-  const linked = findLink(deps.store, key)
+  const linked = findLink(store, key)
   if (bot.kind === 'bot' && message.deliveryId && parseBotItemAskChoice(message.choice)) {
     if (signal?.aborted) {
       return refused('connectors_disabled')
@@ -95,24 +93,19 @@ export async function botChatFor(
             botSwitch: {
               resolve: (record) => {
                 const target = readTarget(bot.botId)
-                const switchFence = findLink(deps.store, key)?.link.agentSwitchFence
+                const link = findLink(store, key)?.link
+                // Links written before agentSwitchFence existed fall back to comparing provider with link.agent.
                 const handSwitched =
                   record.providerSwitchedAtFence !== undefined &&
-                  record.providerSwitchedAtFence !== switchFence
+                  (link?.agentSwitchFence !== undefined
+                    ? record.providerSwitchedAtFence !== link.agentSwitchFence
+                    : record.provider !== link?.agent)
                 return target &&
                   record.provider !== target.agent &&
                   !handSwitched &&
                   record.stagedTargetSelection === undefined
                   ? target
                   : null
-              },
-              mark: (agent, agentSwitchFence) => {
-                if (
-                  isNativeChatAgent(agent) &&
-                  writeLinkFact(deps.store, key, { agent, agentSwitchFence }, linked.workspace)
-                ) {
-                  deps.onLinked?.()
-                }
               }
             }
           }
