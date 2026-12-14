@@ -177,8 +177,10 @@ export function createManagedDataSwitchAdapter(
         if (integration && !active.integrations.includes(integration)) {
           continue
         }
+        // A terminal stop that names no model could have used any of the active profile's logins.
+        const needs = integration ? [integration] : cut.subject ? active.integrations : []
         next = firstUsable(
-          rotation.filter((account) => !integration || account.integrations.includes(integration))
+          rotation.filter((account) => needs.every((id) => account.integrations.includes(id)))
         )
         if (next) {
           trigger = cut

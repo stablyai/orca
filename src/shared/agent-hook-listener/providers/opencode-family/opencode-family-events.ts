@@ -88,6 +88,10 @@ export function normalizeOpenCodeFamilyEvent(
       (source === 'opencode' || source === 'opencode2') && eventName === 'SessionStart'
         ? true
         : undefined,
+    // The failed turn's `<integration>/<model>`, so a switch only picks profiles with that login.
+    ...(failedTurn && typeof hookPayload.root_model === 'string' && hookPayload.root_model
+      ? { model: hookPayload.root_model }
+      : {}),
     ...(mainAgent ? { mainAgent } : {}),
     ...(stateName === 'done' && mainAgent?.outcome === 'cancellation' ? { interrupted: true } : {})
   })

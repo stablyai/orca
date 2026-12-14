@@ -92,7 +92,8 @@ async function setupOpenCode2Tui(ctx) {
         ? (sameTurn && ending[1]) || "UnknownError"
         : session?.outcome === "interrupted" && sameTurn ? ending[1] : "");
       const [, , , resetsAt, status] = sameTurn ? ending : [];
-      const error = errorName ? { root_turn_error_name: errorName, root_turn_error_resets_at: resetsAt, root_turn_error_status: status } : {};
+      const model = session?.model?.providerID && session.model.id ? session.model.providerID + "/" + session.model.id : undefined;
+      const error = errorName ? { root_turn_error_name: errorName, root_turn_error_resets_at: resetsAt, root_turn_error_status: status, root_model: model } : {};
       return { root_state: rootState, ...error };
     }
 

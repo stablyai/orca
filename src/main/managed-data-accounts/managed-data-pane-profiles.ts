@@ -4,7 +4,9 @@ import {
 } from './launch-environment'
 
 // In memory, like the Codex pane registry: after a relaunch a pane's profile is unknown, never guessed.
-const preparedByPtyId = new Map<string, ManagedDataLaunchProfile>()
+const preparedByPtyId = new Map<string, ManagedDataLaunchProfile & { at: number }>()
+// No spawn prepares for this long; older entries are spawns that failed before commit or cleanup.
+const ABANDONED_PREPARE_MS = 10 * 60_000
 const launchedByPtyId = new Map<string, ManagedDataLaunchProfile>()
 
 /** Applies the selected profile to a PTY's environment and remembers it until the spawn commits. */
@@ -20,11 +22,14 @@ export function noteManagedDataLaunchProfile(
   profile: ManagedDataLaunchProfile | null
 ): void {
   if (profile) {
+    const now = Date.now()
     preparedByPtyId.delete(ptyId)
-    preparedByPtyId.set(ptyId, profile)
-    // A spawn that fails before commit or cleanup leaves its entry; keep only recent ones.
-    if (preparedByPtyId.size > 64) {
-      preparedByPtyId.delete(preparedByPtyId.keys().next().value!)
+    preparedByPtyId.set(ptyId, { ...profile, at: now })
+    for (const [id, entry] of preparedByPtyId) {
+      if (now - entry.at < ABANDONED_PREPARE_MS && preparedByPtyId.size <= 4096) {
+        break
+      }
+      preparedByPtyId.delete(id)
     }
   } else {
     preparedByPtyId.delete(ptyId)
@@ -36,7 +41,7 @@ export function commitManagedDataPaneProfile(ptyId: string, isReattach: boolean)
   const prepared = preparedByPtyId.get(ptyId)
   preparedByPtyId.delete(ptyId)
   if (prepared && !isReattach) {
-    launchedByPtyId.set(ptyId, prepared)
+    launchedByPtyId.set(ptyId, { provider: prepared.provider, accountId: prepared.accountId })
   } else if (!isReattach) {
     launchedByPtyId.delete(ptyId)
   }

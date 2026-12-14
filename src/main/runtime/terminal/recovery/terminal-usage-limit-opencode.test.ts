@@ -10,6 +10,7 @@ import { createManagedDataSwitchAdapter } from '../../../managed-data-accounts/a
 import {
   commitManagedDataPaneProfile,
   forgetManagedDataPaneProfile,
+  managedDataPaneProfile,
   noteManagedDataLaunchProfile
 } from '../../../managed-data-accounts/managed-data-pane-profiles'
 import { ManagedDataAccountService } from '../../../managed-data-accounts/service'
@@ -431,4 +432,46 @@ it('a worker limited while every profile cools is not promised a continue', asyn
     outcome: 'unmoved',
     reasonText: 'All saved OpenCode accounts are out of usage.'
   })
+})
+
+it.each([
+  ['anthropic/claude-model', { selects: 1, active: C }],
+  // Unnamed, the turn could have used either login; no other profile has both.
+  [undefined, { selects: 0, active: A }]
+] as const)(
+  'a limited terminal (model %s) only moves to a profile with the login it used',
+  async (model, expected) => {
+    writeSecureFile(
+      join(root, 'opencode', 'accounts.json'),
+      JSON.stringify({
+        accounts: [
+          { id: A, label: 'Work', integrations: ['anthropic', 'openai'], createdAt: 0 },
+          { id: B, label: 'Personal', integrations: ['openai'], createdAt: 1 },
+          { id: C, label: 'Team', integrations: ['anthropic'], createdAt: 2 }
+        ],
+        activeAccountId: A
+      })
+    )
+    const row = rowFromPlugin({
+      root_turn_error_name: 'provider.rate-limit',
+      root_turn_error_resets_at: NOW + 3_600_000,
+      ...(model ? { root_model: model } : {})
+    })
+    expect(await runTurnEnd(row, A)).toMatchObject({ ...expected, restarts: 0 })
+  }
+)
+
+it('a launch keeps its profile while many other spawns prepare at once', () => {
+  const ids = Array.from({ length: 70 }, (_, n) => `${PTY_ID}-spawn-${n}`)
+  try {
+    for (const id of ids) {
+      noteManagedDataLaunchProfile(id, { provider: 'opencode', accountId: A })
+    }
+    commitManagedDataPaneProfile(ids[0], false)
+    expect(managedDataPaneProfile(ids[0])).toEqual({ provider: 'opencode', accountId: A })
+  } finally {
+    for (const id of ids) {
+      forgetManagedDataPaneProfile(id)
+    }
+  }
 })

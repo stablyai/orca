@@ -21,7 +21,9 @@ function createTurnVerdictHold(running) {
       }
     },
     // A new root can be idle before memory names it, so any stopped root awaiting its verdict holds Idle.
+    // Every stopped root's clock starts now, so several never stretch the wait past TUI_VERDICT_WAIT_MS.
     holds(level) {
+      let hold = false;
       for (const [root, wait] of awaiting) {
         if (running(root)) continue;
         if (wait.failed && level.root === root && level.rootFields.root_turn_error_name === wait.failed) {
@@ -29,10 +31,10 @@ function createTurnVerdictHold(running) {
           continue;
         }
         wait.heldAt ||= Date.now();
-        if (Date.now() - wait.heldAt < TUI_VERDICT_WAIT_MS) return true;
-        awaiting.delete(root);
+        if (Date.now() - wait.heldAt < TUI_VERDICT_WAIT_MS) hold = true;
+        else awaiting.delete(root);
       }
-      return false;
+      return hold;
     },
   };
 }
