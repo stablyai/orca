@@ -37,10 +37,7 @@ export function useTaskPageJiraListEffects(model: TaskPageLinearCollectionEffect
     jiraTaskSourceScopeKey,
     jiraSearchPersistReadyRef,
     taskResumeApplied,
-    selectedJiraIssueKey,
-    setSelectedJiraIssueKey,
-    selectedJiraIssueFallback,
-    setSelectedJiraIssueFallback,
+    setSelectedJiraIssue,
     setJiraIssues,
     setJiraLoading,
     setJiraError,
@@ -60,8 +57,7 @@ export function useTaskPageJiraListEffects(model: TaskPageLinearCollectionEffect
     jiraQuickFiltersLoading,
     jiraFavouriteFilter,
     setJiraStatusCatalog,
-    setJiraProjectStatusOrder,
-    displayedJiraIssues
+    setJiraProjectStatusOrder
   } = model
   const statusOrderOwner = useMemo(
     () =>
@@ -258,35 +254,12 @@ export function useTaskPageJiraListEffects(model: TaskPageLinearCollectionEffect
     statusOrderRuntimeScopeKey
   ])
   useEffect(() => {
-    if (!taskResumeApplied || taskSource !== 'jira') {
+    // Only a just-created issue is selected here, and the current list may not include it, so the list never closes it.
+    if (!taskResumeApplied || taskSource !== 'jira' || jiraConnected) {
       return
     }
-    if (!jiraConnected || displayedJiraIssues.length === 0) {
-      if (selectedJiraIssueKey !== null) {
-        setSelectedJiraIssueKey(null)
-      }
-      if (selectedJiraIssueFallback !== null) {
-        setSelectedJiraIssueFallback(null)
-      }
-      return
-    }
-    if (
-      selectedJiraIssueKey &&
-      !displayedJiraIssues.some((issue) => issue.key === selectedJiraIssueKey)
-    ) {
-      setSelectedJiraIssueKey(null)
-      setSelectedJiraIssueFallback(null)
-    }
-  }, [
-    displayedJiraIssues,
-    jiraConnected,
-    selectedJiraIssueFallback,
-    selectedJiraIssueKey,
-    taskResumeApplied,
-    taskSource,
-    setSelectedJiraIssueFallback,
-    setSelectedJiraIssueKey
-  ])
+    setSelectedJiraIssue(null)
+  }, [jiraConnected, setSelectedJiraIssue, taskResumeApplied, taskSource])
 
   // Linear string IDs need the provider-generic numeric placeholder 0.
   return model
