@@ -30,6 +30,7 @@ import type {
 } from '../../../../../shared/window-ownership/window-claims'
 import { getWorktreeIdFromHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import { getEffectiveLayoutForWorktree } from '../../terminal/workspace-mounting/split-group-mount'
+import { isMacSecondaryClick } from './tab-window-chip-secondary-click'
 
 type ChipStatus = 'permission' | 'working' | null
 
@@ -82,7 +83,11 @@ const TabWindowStripChip = React.memo(function TabWindowStripChip({
         <button
           type="button"
           data-tab-window-chip={split.windowKey}
-          onClick={showWindow}
+          onClick={(event) => {
+            if (!isMacSecondaryClick(event)) {
+              showWindow()
+            }
+          }}
           className="titlebar-no-drag my-auto ml-1 inline-flex h-pill max-w-44 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border border-transparent bg-pill-hover-bg px-2 text-2xs font-medium leading-none text-tab-inactive-foreground transition-[color,background-color,opacity] hover:bg-pill-active-bg hover:text-tab-active-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [[data-unfocused-split-group]_&]:opacity-(--strip-unfocused-actions-opacity) [[data-unfocused-split-group]_&]:hover:opacity-100 [[data-unfocused-split-group]_&]:focus-visible:opacity-100 forced-colors:border-[ButtonText] forced-colors:focus-visible:outline-solid! forced-colors:focus-visible:outline-2! forced-colors:focus-visible:outline-offset-1! forced-colors:focus-visible:outline-[Highlight]!"
         >
           {status ? (
