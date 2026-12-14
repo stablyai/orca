@@ -51,13 +51,13 @@ export function resolveExternalPaletteCandidates(
   env: NodeJS.ProcessEnv
 ): PaletteCandidate[] {
   const configHome = resolveXdgDir(env.XDG_CONFIG_HOME, join(home, '.config'))
-  const stateHome = resolveXdgDir(env.XDG_STATE_HOME, join(home, '.local', 'state'))
 
   const genericFile = join(configHome, 'orca', 'theme.toml')
-  const omarchyFile = join(stateHome, 'omarchy', 'current', 'theme', 'colors.toml')
+  // Omarchy's theme scripts hardcode $HOME/.config and ignore XDG_CONFIG_HOME.
+  const omarchyFile = join(home, '.config', 'omarchy', 'current', 'theme', 'colors.toml')
   const omarchyThemeDir = dirname(omarchyFile)
   const omarchyCurrentDir = dirname(omarchyThemeDir)
-  const omarchyStateDir = dirname(omarchyCurrentDir)
+  const omarchyRootDir = dirname(omarchyCurrentDir)
 
   return [
     {
@@ -68,7 +68,7 @@ export function resolveExternalPaletteCandidates(
     {
       filePath: omarchyFile,
       sourceLabel: 'Omarchy',
-      watchDirs: [omarchyStateDir, omarchyCurrentDir, omarchyThemeDir]
+      watchDirs: [omarchyRootDir, omarchyCurrentDir, omarchyThemeDir]
     }
   ]
 }
