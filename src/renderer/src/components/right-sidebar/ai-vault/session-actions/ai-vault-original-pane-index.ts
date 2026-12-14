@@ -213,29 +213,33 @@ export type AiVaultResumablePaneCandidate = {
 }
 
 /** A pane already holding this exact provider session, live or waking on focus; never passive history or a prompt guess. */
-export function findResumableAiVaultSessionPaneCandidateInIndex(
+export function listResumableAiVaultSessionPaneCandidatesInIndex(
   index: AiVaultOriginalPaneIndex,
   session: AiVaultSession
-): AiVaultResumablePaneCandidate | null {
+): AiVaultResumablePaneCandidate[] {
   const key = providerKey(historyAgentKey(session.agent), session.sessionId)
   const matchesSessionHost = (target: AiVaultOriginalPaneTarget): boolean =>
     aiVaultPaneMatchesSessionHost(index.state, target, session)
-  const live = firstResolvedPane(
+  const live = collectResolvedPanes(
     index.state,
     // A retired or sleeping status is a stopped agent; the sleep-record branch decides wake-on-focus.
     index.liveByProvider.get(key)?.filter((entry) => !entry.resumeRetired && !entry.paneSleep),
     matchesSessionHost
-  )
-  if (live) {
-    return { target: live.target, liveEntry: live.entry }
-  }
-  const sleeping = firstResolvedPane(
+  ).map(({ entry, target }) => ({ target, liveEntry: entry }))
+  const sleeping = collectResolvedPanes(
     index.state,
     // Finished sleep notes are display history; focusing them would swallow a legitimate resume.
     index.sleepingByProvider.get(key)?.filter((record) => !sweepTreatsAsFinished(record)),
     matchesSessionHost
-  )
-  return sleeping ? { target: sleeping.target, liveEntry: null } : null
+  ).map(({ target }) => ({ target, liveEntry: null }))
+  return [...live, ...sleeping]
+}
+
+export function findResumableAiVaultSessionPaneCandidateInIndex(
+  index: AiVaultOriginalPaneIndex,
+  session: AiVaultSession
+): AiVaultResumablePaneCandidate | null {
+  return listResumableAiVaultSessionPaneCandidatesInIndex(index, session)[0] ?? null
 }
 
 export function findResumableAiVaultSessionPaneInIndex(
@@ -250,6 +254,15 @@ function firstResolvedPane<T extends LiveEntry | SleepingEntry>(
   entries: readonly T[] | undefined,
   accepts: (target: AiVaultOriginalPaneTarget) => boolean = () => true
 ): { entry: T; target: AiVaultOriginalPaneTarget } | null {
+  return collectResolvedPanes(state, entries, accepts)[0] ?? null
+}
+
+function collectResolvedPanes<T extends LiveEntry | SleepingEntry>(
+  state: OriginalPaneState,
+  entries: readonly T[] | undefined,
+  accepts: (target: AiVaultOriginalPaneTarget) => boolean = () => true
+): { entry: T; target: AiVaultOriginalPaneTarget }[] {
+  const resolved: { entry: T; target: AiVaultOriginalPaneTarget }[] = []
   for (const entry of entries ?? []) {
     const target = resolveOriginalPaneTarget({
       state,
@@ -258,10 +271,10 @@ function firstResolvedPane<T extends LiveEntry | SleepingEntry>(
       tabIdHint: entry.tabId
     })
     if (target && accepts(target)) {
-      return { entry, target }
+      resolved.push({ entry, target })
     }
   }
-  return null
+  return resolved
 }
 
 function firstResolvedPaneTarget(

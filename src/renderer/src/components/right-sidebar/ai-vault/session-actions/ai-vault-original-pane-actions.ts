@@ -20,16 +20,22 @@ import { findStructuredAgentSessionTab } from '@/lib/agent-session/structured-ag
 import { flashChatPaneRim } from '@/components/terminal-pane/input/focus/focused-pane-rim-flash'
 import { translate } from '@/i18n/i18n'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import type { AiVaultOriginalPaneTarget } from './ai-vault-original-pane'
+import { resolveOriginalPaneTarget, type AiVaultOriginalPaneTarget } from './ai-vault-original-pane'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   createLazyAiVaultOriginalPaneIndex,
   findAiVaultSessionLiveStateInIndex,
   findOriginalAiVaultSessionPaneInIndex,
-  findResumableAiVaultSessionPaneCandidateInIndex
+  listResumableAiVaultSessionPaneCandidatesInIndex,
+  type AiVaultResumablePaneCandidate
 } from './ai-vault-original-pane-index'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { inspectRuntimeTerminalProcess } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
+import { aiVaultPaneMatchesSessionHost } from './ai-vault-original-pane-tabs'
+import { isAgentForegroundProcess } from '../../../../../../shared/agent-status/process/agent-process-recognition'
+import { withTimeoutResult } from '../../../../../../shared/concurrency/promise-timeout-fallback'
+import { aiVaultHistoryAgents } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 
@@ -135,22 +141,30 @@ export function useAiVaultOriginalPaneActions(): {
 
   const resumeOpenSession = useCallback(
     async (session: AiVaultSession): Promise<boolean> => {
-      const candidate = findResumableAiVaultSessionPaneCandidateInIndex(
+      const candidates = listResumableAiVaultSessionPaneCandidatesInIndex(
         getOriginalPaneIndex(),
         session
       )
-      if (!candidate) {
-        return false
+      for (const candidate of candidates) {
+        // A retained live row survives crashes and kills; only a proven running agent may suppress launch.
+        if (candidate.liveEntry && !(await livePaneIsRunningAgent(candidate, session))) {
+          continue
+        }
+        // The probe awaited; the tab can close meanwhile. Re-resolve before focusing.
+        const state = useAppStore.getState()
+        const target = resolveOriginalPaneTarget({
+          state,
+          paneKey: candidate.target.paneKey,
+          worktreeIdHint: candidate.target.worktreeId,
+          tabIdHint: candidate.target.tabId
+        })
+        if (!target || !aiVaultPaneMatchesSessionHost(state, target, session)) {
+          continue
+        }
+        focusOriginalPaneTarget(target, session.executionHostId)
+        return true
       }
-      // A retained live row survives crashes and kills; only a proven running agent may suppress launch.
-      if (
-        candidate.liveEntry &&
-        !(await livePaneIsRunningAgent(candidate.liveEntry, session.executionHostId))
-      ) {
-        return false
-      }
-      focusOriginalPaneTarget(candidate.target, session.executionHostId)
-      return true
+      return false
     },
     [getOriginalPaneIndex]
   )
@@ -188,24 +202,43 @@ function focusOriginalPaneTarget(
 const RUNNING_AGENT_PROBE_TIMEOUT_MS = 3000
 
 async function livePaneIsRunningAgent(
-  entry: { terminalHandle?: string },
-  executionHostId: ExecutionHostId
+  candidate: AiVaultResumablePaneCandidate,
+  session: Pick<AiVaultSession, 'agent' | 'executionHostId'>
 ): Promise<boolean> {
-  const runtimeTarget = structuredAgentSessionTargetForHost(executionHostId)
-  if (!entry.terminalHandle || !runtimeTarget) {
+  const terminalHandle = candidate.liveEntry?.terminalHandle
+  // Terminal-owner routing: this app serves local and direct-SSH handles; servers serve their own.
+  const runtimeTarget = ipcOrRuntimeTargetForHostId(session.executionHostId)
+  if (terminalHandle && runtimeTarget) {
+    try {
+      const { isRunningAgent } = await callRuntimeRpc<{ isRunningAgent: boolean }>(
+        runtimeTarget,
+        'terminal.isRunningAgent',
+        { terminal: terminalHandle },
+        { timeoutMs: RUNNING_AGENT_PROBE_TIMEOUT_MS }
+      )
+      // A negative answer is proof the process stopped; only an unavailable route falls through.
+      return isRunningAgent
+    } catch {
+      // An older or foreign host may not answer; the pane's own provider still can.
+    }
+  }
+  const ptyId =
+    useAppStore.getState().terminalLayoutsByTabId[candidate.target.tabId]?.ptyIdsByLeafId?.[
+      candidate.target.leafId
+    ]
+  if (!ptyId) {
     return false
   }
-  try {
-    const { isRunningAgent } = await callRuntimeRpc<{ isRunningAgent: boolean }>(
-      runtimeTarget,
-      'terminal.isRunningAgent',
-      { terminal: entry.terminalHandle },
-      { timeoutMs: RUNNING_AGENT_PROBE_TIMEOUT_MS }
+  const inspection = await withTimeoutResult(
+    inspectRuntimeTerminalProcess(ptyId),
+    RUNNING_AGENT_PROBE_TIMEOUT_MS
+  )
+  return (
+    inspection.ok &&
+    aiVaultHistoryAgents(session.agent).some((agent) =>
+      isAgentForegroundProcess(inspection.value.foregroundProcess, agent)
     )
-    return isRunningAgent
-  } catch {
-    return false
-  }
+  )
 }
 
 function revealSessionWorkspace(workspaceId: string, executionHostId?: ExecutionHostId): boolean {

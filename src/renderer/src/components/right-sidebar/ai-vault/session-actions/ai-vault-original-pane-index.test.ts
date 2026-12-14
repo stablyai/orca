@@ -9,13 +9,17 @@ import {
   buildAiVaultOriginalPaneIndex,
   findOriginalAiVaultSessionPaneInIndex,
   findResumableAiVaultSessionPaneCandidateInIndex,
-  findResumableAiVaultSessionPaneInIndex
+  findResumableAiVaultSessionPaneInIndex,
+  listResumableAiVaultSessionPaneCandidatesInIndex
 } from './ai-vault-original-pane-index'
 
 const WORKTREE = 'repo::/worktree'
 const TAB = 'tab-1'
 const LEAF = '4d3f5a2e-0d39-4f18-9a3c-58a3f0d2b6a7'
 const PANE = `${TAB}:${LEAF}`
+const TAB2 = 'tab-2'
+const LEAF2 = '9b2a7c1d-6f4e-4a3b-8c5d-1e2f3a4b5c6d'
+const PANE2 = `${TAB2}:${LEAF2}`
 const SESSION_ID = 'session-1'
 
 function sessionFor(agent: AiVaultSession['agent'] = 'codex'): AiVaultSession {
@@ -80,7 +84,9 @@ function stateWith(args: {
   live?: AgentStatusEntry[]
   sleeping?: SleepingAgentSessionRecord[]
   tabExecutionHostId?: ExecutionHostId
+  panes?: { tabId: string; leafId: string }[]
 }): OriginalPaneState {
+  const panes = args.panes ?? [{ tabId: TAB, leafId: LEAF }]
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the lookup reads only these owner-state fields.
   return {
     agentStatusByPaneKey: acceptedAgentStatuses(
@@ -90,19 +96,22 @@ function stateWith(args: {
     sleepingAgentSessionsByPaneKey: Object.fromEntries(
       (args.sleeping ?? []).map((record) => [record.paneKey, record])
     ),
-    tabsByWorktree: { [WORKTREE]: [{ id: TAB, worktreeId: WORKTREE }] },
-    unifiedTabsByWorktree: {
-      [WORKTREE]: [
-        {
-          id: TAB,
-          worktreeId: WORKTREE,
-          executionHostId: args.tabExecutionHostId ?? 'local'
-        }
-      ]
+    tabsByWorktree: {
+      [WORKTREE]: panes.map((pane) => ({ id: pane.tabId, worktreeId: WORKTREE }))
     },
-    terminalLayoutsByTabId: {
-      [TAB]: { root: { type: 'leaf', leafId: LEAF }, ptyIdsByLeafId: { [LEAF]: 1 } }
-    }
+    unifiedTabsByWorktree: {
+      [WORKTREE]: panes.map((pane) => ({
+        id: pane.tabId,
+        worktreeId: WORKTREE,
+        executionHostId: args.tabExecutionHostId ?? 'local'
+      }))
+    },
+    terminalLayoutsByTabId: Object.fromEntries(
+      panes.map((pane) => [
+        pane.tabId,
+        { root: { type: 'leaf', leafId: pane.leafId }, ptyIdsByLeafId: { [pane.leafId]: 1 } }
+      ])
+    )
   } as unknown as OriginalPaneState
 }
 
@@ -134,6 +143,25 @@ describe('findResumableAiVaultSessionPaneInIndex', () => {
     const candidate = findResumableCandidate(state, sessionFor())
     expect(candidate?.target.paneKey).toBe(PANE)
     expect(candidate?.liveEntry).toBeNull()
+  })
+
+  it('lists every matching pane so a dead first row cannot hide a live second', () => {
+    const state = stateWith({
+      live: [
+        liveEntry({ paneKey: PANE, tabId: TAB }),
+        liveEntry({ paneKey: PANE2, tabId: TAB2, terminalHandle: 'term-2' })
+      ],
+      panes: [
+        { tabId: TAB, leafId: LEAF },
+        { tabId: TAB2, leafId: LEAF2 }
+      ]
+    })
+    const candidates = listResumableAiVaultSessionPaneCandidatesInIndex(
+      buildAiVaultOriginalPaneIndex(state),
+      sessionFor()
+    )
+    expect(candidates.map((candidate) => candidate.target.paneKey)).toEqual([PANE, PANE2])
+    expect(candidates.every((candidate) => candidate.liveEntry)).toBe(true)
   })
 
   it('ignores a prompt-only match', () => {
