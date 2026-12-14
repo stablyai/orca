@@ -54,6 +54,18 @@ describe('CSV text mutations', () => {
     expect(result).toBe('Cost, EUR;City, State;Z;X\n1;1,25;x;y\n2;3,5;z\n')
     expect(detectCsvDelimiter('orders.csv', result)).toBe(';')
   })
+  it('quotes a header comma when a bare one elsewhere would tie decimal-comma rows', () => {
+    const document = parseCsvTextDocument(
+      'Price;City, State;Tax\nTea;1,50;0,25\nCoffee;2,75;0,50',
+      ';'
+    )
+    const result = mutateCsvTextDocument(document, {
+      kind: 'cells',
+      edits: [{ row: 0, column: 0, value: 'Price, EUR' }]
+    })
+    expect(result).toBe('"Price, EUR";City, State;Tax\nTea;1,50;0,25\nCoffee;2,75;0,50')
+    expect(detectCsvDelimiter('orders.csv', result)).toBe(';')
+  })
   it('quotes a comma typed into an empty-label semicolon header', () => {
     const document = parseCsvTextDocument(';\nTea;1,50\nCoffee;2,75\n', ';')
     const result = mutateCsvTextDocument(document, {
