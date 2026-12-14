@@ -542,6 +542,19 @@ describe('BOT_LARK_METHODS', () => {
     await callMethod('bots.lark.checkApproval', { appId: APP_ID }, ctx)
     expect((await store.getApp(APP_ID))?.groupMsgStatus).toBe('pending_admin')
 
+    // checkApproval persists pending_enable separately from pending_admin.
+    vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockResolvedValueOnce({
+      status: 'pending_enable',
+      groupMsgStatus: 'pending_enable',
+      botOpenId: 'ou_bot_scout',
+      botName: 'Scout'
+    })
+    expect(await callMethod('bots.lark.checkApproval', { appId: APP_ID }, ctx)).toEqual({
+      ok: true,
+      value: { status: 'pending_enable', groupMsgStatus: 'pending_enable' }
+    })
+    expect((await store.getApp(APP_ID))?.groupMsgStatus).toBe('pending_enable')
+
     vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockResolvedValueOnce({
       status: 'connected',
       groupMsgStatus: 'active',

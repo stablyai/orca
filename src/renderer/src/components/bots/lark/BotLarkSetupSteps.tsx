@@ -9,6 +9,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { cn } from '@/lib/class-names'
 import type { LarkRegion } from '../../../../../shared/connector-bot-lark-contract'
+import { AttentionDot } from '../AttentionDot'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
 import { formatQrCountdown } from '../connector-qr-countdown'
 import { ConnectorQrStep } from '../ConnectorQrStep'
@@ -271,6 +272,55 @@ export function LarkPendingAdminStep(
         </Button>
         <Button autoFocus onClick={p.onClose}>
           {t('bots.discord.setup.done', 'Done')}
+        </Button>
+      </DialogFooter>
+    </div>
+  )
+}
+
+export function LarkPendingEnableStep(
+  p: LarkStepCommon & {
+    step: Extract<LarkSetupStep, { kind: 'pending-enable' }>
+    onCheckAgain: () => void
+  }
+): React.JSX.Element {
+  const t = useTranslate()
+  const org = p.step.app.tenantName || t('bots.lark.setup.yourOrg', 'Your organization')
+  const appName = larkAppDisplayName(p.step.app.botName, p.botName)
+  return (
+    <div className="space-y-4">
+      <p className="text-sm leading-relaxed">
+        {t(
+          'bots.lark.setup.pendingEnableBody',
+          '{{org}} requires a {{service}} admin to enable {{name}} before anyone can message it.',
+          { org, service: p.service, name: p.botName }
+        )}
+      </p>
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        <BotHowToAsk
+          text={t(
+            'bots.lark.setup.pendingDetail',
+            'Direct messages and <code>@{{name}}</code> mentions work once the app is enabled. Follow-ups without <code>@{{name}}</code> start automatically once an admin approves.',
+            { name: appName, ...HOW_TO_ASK_ESCAPED }
+          )}
+        />
+      </p>
+      <div className="flex items-center gap-2 text-[13px] text-muted-foreground" role="status">
+        <AttentionDot />
+        {t('bots.lark.setup.pendingStatus', 'Waiting for approval in {{org}}…', { org })}
+      </div>
+      <CopyFieldRow
+        text={larkAdminApprovalUrl(p.step.region, p.step.app.appId)}
+        label={t('bots.lark.setup.copyAdminLink', 'Copy admin approval link')}
+      />
+      <LarkErrorAlert error={p.step.error} service={p.service} />
+      <DialogFooter>
+        <Button variant="ghost" onClick={p.onClose}>
+          {t('bots.discord.setup.close', 'Close')}
+        </Button>
+        <Button autoFocus disabled={p.busy} onClick={p.onCheckAgain}>
+          {p.busy && <Loader2 className="size-3.5 animate-spin" />}
+          {t('bots.lark.setup.checkAgain', 'Check again')}
         </Button>
       </DialogFooter>
     </div>

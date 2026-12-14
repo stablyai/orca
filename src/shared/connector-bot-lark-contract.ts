@@ -6,7 +6,13 @@ export type LarkRegion = (typeof LARK_REGIONS)[number]
 
 export const LarkRegionSchema = lazyZodSchema(() => z.enum(LARK_REGIONS))
 
-export const LARK_GROUP_MSG_STATUSES = ['active', 'pending_admin', 'missing', 'unknown'] as const
+export const LARK_GROUP_MSG_STATUSES = [
+  'active',
+  'pending_admin',
+  'pending_enable',
+  'missing',
+  'unknown'
+] as const
 export type LarkGroupMsgStatus = (typeof LARK_GROUP_MSG_STATUSES)[number]
 
 export const LarkGroupMsgStatusSchema = lazyZodSchema(() => z.enum(LARK_GROUP_MSG_STATUSES))
@@ -120,18 +126,18 @@ export type ConnectorLarkQrStartResult = {
 export type ConnectorLarkQrPollResult =
   | { status: 'pending'; region: LarkRegion; nextIntervalSec: number }
   | { status: 'domain_switched'; region: LarkRegion; nextIntervalSec: number }
-  | { status: 'connected' | 'pending_admin'; app: ConnectorLarkAppStatus }
+  | { status: 'connected' | 'pending_admin' | 'pending_enable'; app: ConnectorLarkAppStatus }
   | { status: 'expired' }
   | { status: 'denied'; message?: string }
   | { status: 'error'; error: string; message?: string }
 
 export type ConnectorLarkManualConnectResult =
-  | { status: 'connected' | 'pending_admin'; app: ConnectorLarkAppStatus }
+  | { status: 'connected' | 'pending_admin' | 'pending_enable'; app: ConnectorLarkAppStatus }
   | { status: 'pairing_needed'; app: ConnectorLarkAppStatus; pairingCode: string }
   | { status: 'auth_error'; error: string }
 
 export type ConnectorLarkCheckApprovalResult = {
-  status: 'connected' | 'pending_admin' | 'auth_error'
+  status: 'connected' | 'pending_admin' | 'pending_enable' | 'auth_error'
   groupMsgStatus: LarkGroupMsgStatus
 }
 

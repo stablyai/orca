@@ -34952,7 +34952,11 @@
         "getNewCode": "Obtener un código nuevo",
         "linkExpired": "El enlace caducó.",
         "waitingCountdown": "Esperando escaneo · caduca en {{time}}",
-        "updateCredentialsTitle": "Actualizar credenciales de {{service}}"
+        "updateCredentialsTitle": "Actualizar credenciales de {{service}}",
+        "pendingTitle": "Esperando aprobación del administrador",
+        "pendingDetail": "Los mensajes directos y las menciones a <code>@{{name}}</code> funcionan en cuanto se activa la aplicación. Los seguimientos sin <code>@{{name}}</code> empiezan automáticamente cuando un administrador los aprueba.",
+        "pendingStatus": "Esperando aprobación en {{org}}…",
+        "yourOrg": "Tu organización"
       },
       "service": {
         "feishu": "Feishu",

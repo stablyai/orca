@@ -158,7 +158,7 @@ async function pollQrOnce(
       : {
           ok: true,
           value: {
-            status: res.status === 'pending_admin' ? 'pending_admin' : 'connected',
+            status: res.status === 'pairing_needed' ? 'connected' : res.status,
             app: res.app
           }
         }
@@ -215,7 +215,7 @@ export async function saveAndConnectLarkApp(
 ): Promise<
   | { status: 'auth_error'; error: string }
   | {
-      status: 'connected' | 'pending_admin' | 'pairing_needed'
+      status: 'connected' | 'pending_admin' | 'pending_enable' | 'pairing_needed'
       app: ConnectorLarkAppStatus
       pairingCode?: string
     }

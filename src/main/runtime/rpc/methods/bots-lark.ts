@@ -158,7 +158,10 @@ export const BOT_LARK_METHODS = [
           return res.status === 'pairing_needed' && res.pairingCode
             ? ok({ status: 'pairing_needed', app: res.app, pairingCode: res.pairingCode })
             : ok({
-                status: res.status === 'pending_admin' ? 'pending_admin' : 'connected',
+                status:
+                  res.status === 'pending_admin' || res.status === 'pending_enable'
+                    ? res.status
+                    : 'connected',
                 app: res.app
               })
         } catch (error) {

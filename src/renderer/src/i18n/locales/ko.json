@@ -34355,7 +34355,11 @@
         "getNewCode": "새 코드 받기",
         "linkExpired": "링크가 만료되었습니다.",
         "waitingCountdown": "스캔 대기 중 · {{time}} 후 만료",
-        "updateCredentialsTitle": "{{service}} 자격 증명 업데이트"
+        "updateCredentialsTitle": "{{service}} 자격 증명 업데이트",
+        "pendingTitle": "관리자 승인 대기 중",
+        "pendingDetail": "앱이 활성화되면 다이렉트 메시지와 <code>@{{name}}</code> 멘션이 작동합니다. 관리자가 승인하면 <code>@{{name}}</code> 없는 후속 메시지도 자동으로 작동합니다.",
+        "pendingStatus": "{{org}}에서 승인 대기 중…",
+        "yourOrg": "내 조직"
       },
       "service": {
         "feishu": "Feishu",

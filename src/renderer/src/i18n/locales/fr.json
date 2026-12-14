@@ -34952,7 +34952,11 @@
         "getNewCode": "Obtenir un nouveau code",
         "linkExpired": "Lien expiré.",
         "waitingCountdown": "En attente du scan · expire dans {{time}}",
-        "updateCredentialsTitle": "Mettre à jour les identifiants {{service}}"
+        "updateCredentialsTitle": "Mettre à jour les identifiants {{service}}",
+        "pendingTitle": "En attente d’approbation par un administrateur",
+        "pendingDetail": "Les messages privés et les mentions <code>@{{name}}</code> fonctionnent dès que l’application est activée. Les suivis sans <code>@{{name}}</code> démarrent automatiquement dès qu’un administrateur approuve.",
+        "pendingStatus": "En attente d’approbation dans {{org}}…",
+        "yourOrg": "Votre organisation"
       },
       "service": {
         "feishu": "Feishu",

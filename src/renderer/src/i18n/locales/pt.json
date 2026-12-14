@@ -34875,7 +34875,11 @@
         "getNewCode": "Obter novo código",
         "linkExpired": "Link expirado.",
         "waitingCountdown": "Aguardando escaneamento · expira em {{time}}",
-        "updateCredentialsTitle": "Atualizar credenciais do {{service}}"
+        "updateCredentialsTitle": "Atualizar credenciais do {{service}}",
+        "pendingTitle": "Aguardando aprovação de administrador",
+        "pendingDetail": "Mensagens diretas e menções <code>@{{name}}</code> funcionam assim que o app for ativado. Continuações sem <code>@{{name}}</code> começam automaticamente após a aprovação de um administrador.",
+        "pendingStatus": "Aguardando aprovação em {{org}}…",
+        "yourOrg": "Sua organização"
       },
       "service": {
         "feishu": "Feishu",

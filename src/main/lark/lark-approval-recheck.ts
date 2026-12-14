@@ -18,7 +18,7 @@ export async function recheckLarkApproval(
   options: { lastCheckedAt: Map<string, number>; now?: number }
 ): Promise<void> {
   const { appId } = app
-  if (app.groupMsgStatus !== 'pending_admin') {
+  if (app.groupMsgStatus !== 'pending_admin' && app.groupMsgStatus !== 'pending_enable') {
     return
   }
   const now = options.now ?? Date.now()

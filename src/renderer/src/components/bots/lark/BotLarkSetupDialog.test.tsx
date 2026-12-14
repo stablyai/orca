@@ -13,6 +13,7 @@ const stateMock = vi.fn()
 const completePairingMock = vi.fn()
 const startQrMock = vi.fn()
 const pollQrMock = vi.fn()
+const checkApprovalMock = vi.fn()
 
 vi.mock('@/lib/bot-lark-calls', () => ({
   botLarkCalls: () => ({
@@ -21,6 +22,7 @@ vi.mock('@/lib/bot-lark-calls', () => ({
     completePairing: completePairingMock,
     startQr: startQrMock,
     pollQr: pollQrMock,
+    checkApproval: checkApprovalMock,
     cancelQr: vi.fn().mockResolvedValue({ ok: true, value: undefined })
   })
 }))
@@ -96,6 +98,7 @@ describe('BotLarkSetupDialog manual-finish polling', () => {
     completePairingMock.mockReset()
     startQrMock.mockReset()
     pollQrMock.mockReset()
+    checkApprovalMock.mockReset()
   })
 
   afterEach(() => {
@@ -370,5 +373,59 @@ describe('BotLarkSetupDialog manual-finish polling', () => {
     expect(screen.getByText(/Signed in as Maya Lin in Northstar Labs/)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Not you?' })).toBeTruthy()
     expect(screen.getByText('@LarkScout check staging logs')).toBeTruthy()
+  })
+
+  it('keeps enablement warning on pending-enable and transitions to quiet pending-admin and connected on checkApproval', async () => {
+    const feishuApp = {
+      ...APP,
+      region: 'feishu' as const,
+      tenantName: 'Northstar Labs',
+      ownerName: 'Maya Lin',
+      groupMsgStatus: 'pending_enable' as const
+    }
+    checkApprovalMock.mockResolvedValue({
+      ok: true,
+      value: { status: 'pending_enable', groupMsgStatus: 'pending_enable' }
+    })
+
+    render(
+      <TooltipProvider>
+        <ConfirmationDialogProvider>
+          <BotLarkSetupDialog
+            bot={BOT}
+            open
+            onOpenChange={vi.fn()}
+            initialStep={{ kind: 'pending-enable', region: 'feishu', app: feishuApp, error: null }}
+          />
+        </ConfirmationDialogProvider>
+      </TooltipProvider>
+    )
+
+    expect(screen.getByRole('heading', { name: 'Waiting for admin approval' })).toBeTruthy()
+    expect(screen.getByText(/once the app is enabled/i)).toBeTruthy()
+    expect(screen.queryByText(/work now/i)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull()
+    expect(screen.getAllByRole('button', { name: 'Close' }).length).toBeGreaterThanOrEqual(2)
+    expect(screen.getByRole('button', { name: 'Copy admin approval link' })).toBeTruthy()
+
+    // Admin enables the app without approving group-read -> moves to quiet mention-only step.
+    checkApprovalMock.mockResolvedValue({
+      ok: true,
+      value: { status: 'pending_admin', groupMsgStatus: 'pending_admin' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Scout is in Feishu' })).toBeTruthy()
+    )
+    expect(screen.getByText(/work now/i)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy()
+
+    // Admin approves group-read -> moves to connected Try-it step.
+    checkApprovalMock.mockResolvedValue({
+      ok: true,
+      value: { status: 'connected', groupMsgStatus: 'active' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
+    await waitFor(() => expect(screen.getByText('Try it in Feishu')).toBeTruthy())
   })
 })

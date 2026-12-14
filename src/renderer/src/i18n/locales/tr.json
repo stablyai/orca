@@ -34136,7 +34136,11 @@
         "getNewCode": "Yeni kod al",
         "linkExpired": "Bağlantının süresi doldu.",
         "waitingCountdown": "Tarama bekleniyor · {{time}} içinde sona erecek",
-        "updateCredentialsTitle": "{{service}} kimlik bilgilerini güncelle"
+        "updateCredentialsTitle": "{{service}} kimlik bilgilerini güncelle",
+        "pendingTitle": "Yönetici onayı bekleniyor",
+        "pendingDetail": "Uygulama etkinleştirildiğinde doğrudan mesajlar ve <code>@{{name}}</code> etiketleri çalışır. Bir yönetici onayladıktan sonra <code>@{{name}}</code> olmadan devam yanıtları otomatik olarak başlar.",
+        "pendingStatus": "{{org}} içinde onay bekleniyor…",
+        "yourOrg": "Kuruluşunuz"
       },
       "service": {
         "feishu": "Feishu",

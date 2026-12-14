@@ -84,50 +84,69 @@ describe('larkCardFace', () => {
       status: null
     })
 
-    // Unapproved group-read must not mark the connector as needing owner attention.
-    const pendingEntries = desktopBotConnectorEntries(
-      {
-        id: 'bot-scout',
-        name: 'Scout',
-        hostId: 'local',
-        folder: 'scout',
-        folderWorkspaceId: 'ws-scout',
-        agent: 'claude',
-        avatar: null,
-        paused: false,
-        notifications: { needsPermission: true, taskComplete: false, couldNotFinish: false },
-        members: [],
-        slack: null,
-        linear: null,
-        github: null,
-        larkApps: [APP],
-        chatSessionId: null,
-        createdAt: 0,
-        updatedAt: 0
-      },
-      {
-        slack: { status: 'loading' },
-        linear: { status: 'loading' },
-        lark: {
-          status: 'ready',
+    // Unapproved group-read stays quiet, while an unenabled app warns in list + card header and Needs you.
+    const testBot = {
+      id: 'bot-scout',
+      name: 'Scout',
+      hostId: 'local',
+      folder: 'scout',
+      folderWorkspaceId: 'ws-scout',
+      agent: 'claude',
+      avatar: null,
+      paused: false,
+      notifications: { needsPermission: true, taskComplete: false, couldNotFinish: false },
+      members: [],
+      slack: null,
+      linear: null,
+      github: null,
+      larkApps: [APP],
+      chatSessionId: null,
+      createdAt: 0,
+      updatedAt: 0
+    } as const
+    const entriesFor = (groupMsgStatus: 'pending_admin' | 'pending_enable') =>
+      desktopBotConnectorEntries(
+        { ...testBot, members: [], larkApps: [APP] },
+        {
+          slack: { status: 'loading' },
+          linear: { status: 'loading' },
           lark: {
-            apps: [
-              {
-                ...APP,
-                botId: 'bot-scout',
-                wsState: 'connected',
-                groupMsgStatus: 'pending_admin'
-              }
-            ]
-          }
-        },
-        github: { status: 'off' },
-        google: { status: 'loading' },
-        composio: { status: null, connections: null, error: null },
-        tools: { status: 'loading' }
-      }
+            status: 'ready',
+            lark: {
+              apps: [{ ...APP, botId: 'bot-scout', wsState: 'connected', groupMsgStatus }]
+            }
+          },
+          github: { status: 'off' },
+          google: { status: 'loading' },
+          composio: { status: null, connections: null, error: null },
+          tools: { status: 'loading' }
+        }
+      )
+    expect(entriesFor('pending_admin').find((entry) => entry.kind === 'lark')?.needsOwner).toBe(
+      false
     )
-    expect(pendingEntries.find((entry) => entry.kind === 'lark')?.needsOwner).toBe(false)
+
+    const notEnabledFace = larkCardFace(APP, {
+      status: 'ready',
+      lark: {
+        apps: [
+          {
+            ...APP,
+            botId: 'bot-scout',
+            wsState: 'connected',
+            groupMsgStatus: 'pending_enable'
+          }
+        ]
+      }
+    })
+    expect(notEnabledFace).toMatchObject({
+      kind: 'pending-enable',
+      status: { label: 'App not enabled', tone: 'attention' }
+    })
+    expect(notEnabledFace.status?.listOnly).toBeUndefined()
+    expect(entriesFor('pending_enable').find((entry) => entry.kind === 'lark')?.needsOwner).toBe(
+      true
+    )
 
     expect(
       larkCardFace(APP, {

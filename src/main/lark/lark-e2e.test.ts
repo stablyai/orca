@@ -436,27 +436,32 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
     await vi.waitFor(() => expect(server.ops.some((op) => op.msgType === 'file')).toBe(true))
     expect(server.uploads.some((u) => u.fileName === 'reply.md')).toBe(true)
 
-    // 4) Pending-admin probe reports pending_admin first, then upgrades to active after admin approves.
+    // 4) Probe separates inactive app (pending_enable) from missing group-read (pending_admin) and active.
     const restClient = new LarkRestClient({
       appId: APP_SCOUT,
       appSecret: 'sec_scout_e2e',
       region: 'lark',
       baseUrl: server.baseUrl
     })
-    const pendingProbe = await restClient.probeAccess()
-    expect(pendingProbe.status).toBe('pending_admin')
-    expect(pendingProbe.groupMsgStatus).toBe('pending_admin')
+    const inactiveProbe = await restClient.probeAccess()
+    expect(inactiveProbe.status).toBe('pending_enable')
+    expect(inactiveProbe.groupMsgStatus).toBe('pending_enable')
 
-    server.registerApp({
+    const scoutBase = {
       appId: APP_SCOUT,
       appSecret: 'sec_scout_e2e',
       botOpenId: 'ou_bot_scout',
       botName: 'Scout',
       activateStatus: 2,
-      groupMsgMissing: false,
-      // The probe reads one chat's messages; with no chat it reports the scope as untested.
       chats: [{ chatId: 'oc_probe_group', name: 'Deploys', members: [] }]
-    })
+    }
+    server.registerApp({ ...scoutBase, groupMsgMissing: true })
+    const pendingProbe = await restClient.probeAccess()
+    expect(pendingProbe.status).toBe('pending_admin')
+    expect(pendingProbe.groupMsgStatus).toBe('pending_admin')
+
+    // The probe reads one chat's messages; with no chat it reports the scope as untested.
+    server.registerApp({ ...scoutBase, groupMsgMissing: false })
     const approvedProbe = await restClient.probeAccess()
     expect(approvedProbe.status).toBe('connected')
     expect(approvedProbe.groupMsgStatus).toBe('active')

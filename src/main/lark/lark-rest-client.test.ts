@@ -261,8 +261,8 @@ describe('LarkRestClient', () => {
 
     mode = 'inactive_bot'
     expect(await makeClient().probeAccess()).toMatchObject({
-      status: 'pending_admin',
-      groupMsgStatus: 'pending_admin'
+      status: 'pending_enable',
+      groupMsgStatus: 'pending_enable'
     })
 
     mode = 'list_auth_error'

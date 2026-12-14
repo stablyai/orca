@@ -34251,7 +34251,11 @@
         "getNewCode": "取得新條碼",
         "linkExpired": "連結已過期。",
         "waitingCountdown": "等待掃描中 · 將於 {{time}} 後過期",
-        "updateCredentialsTitle": "更新 {{service}} 憑證"
+        "updateCredentialsTitle": "更新 {{service}} 憑證",
+        "pendingTitle": "等待管理員核准",
+        "pendingDetail": "應用程式啟用後即可使用私訊與 <code>@{{name}}</code> 提及。管理員核准後，無須 <code>@{{name}}</code> 的後續回覆也會自動生效。",
+        "pendingStatus": "正在等待 {{org}} 核准…",
+        "yourOrg": "你的組織"
       },
       "service": {
         "feishu": "Feishu",

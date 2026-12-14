@@ -14,6 +14,7 @@ export type LarkCardKind =
   | 'connected'
   | 'reconnecting'
   | 'pending-admin'
+  | 'pending-enable'
   | 'auth-error'
   | 'credentials-unreadable'
   | 'host-start-failed'
@@ -132,6 +133,17 @@ export function larkCardFace(app: BotLarkApp, view: BotLarkView): LarkCardFace {
       description: desc,
       status: {
         label: translate('bots.lark.connection.pairingNeeded', 'Pairing needed'),
+        tone: 'attention'
+      },
+      live
+    }
+  }
+  if (live.groupMsgStatus === 'pending_enable') {
+    return {
+      kind: 'pending-enable',
+      description: desc,
+      status: {
+        label: translate('bots.lark.connection.appNotEnabled', 'App not enabled'),
         tone: 'attention'
       },
       live

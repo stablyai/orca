@@ -42,7 +42,7 @@ export type LarkListedMessage = {
   bodyContent?: string
 }
 export type LarkAccessProbeResult = {
-  status: 'connected' | 'pending_admin' | 'auth_error'
+  status: 'connected' | 'pending_admin' | 'pending_enable' | 'auth_error'
   botOpenId?: string
   botName?: string
   groupMsgStatus: LarkGroupMsgStatus
@@ -303,7 +303,7 @@ export class LarkRestClient {
     }
     const id = { botOpenId: info.openId || undefined, botName: info.appName || undefined }
     if (info.activateStatus !== 2) {
-      return { status: 'pending_admin', ...id, groupMsgStatus: 'pending_admin' }
+      return { status: 'pending_enable', ...id, groupMsgStatus: 'pending_enable' }
     }
     try {
       const chat = (await this.listChats({ pageSize: 1 })).items[0]

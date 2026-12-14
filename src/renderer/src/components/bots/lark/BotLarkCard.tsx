@@ -39,54 +39,35 @@ const BotLarkSetupDialog = lazyWithRetry(() =>
 
 const LARK = { id: 'lark', Icon: LarkIcon } as const
 
-function LarkCardCallout({
-  title,
-  action,
-  spaced,
-  children
-}: {
+function LarkCardCallout(p: {
   title: string
+  detail: React.ReactNode
   action?: React.ReactNode
   spaced?: boolean
-  children: React.ReactNode
+  children?: React.ReactNode
 }): React.JSX.Element {
   return (
     <div
-      className={`mb-3 ${spaced ? 'space-y-2' : 'space-y-1.5'} rounded-lg border border-border bg-card p-3`}
+      className={`mb-3 ${p.spaced ? 'space-y-2' : 'space-y-1.5'} rounded-lg border border-border bg-card p-3`}
     >
       <div className="flex items-center gap-2">
         <AttentionDot />
-        <p className="min-w-0 flex-1 text-xs font-medium text-foreground">{title}</p>
-        {action}
+        <p className="min-w-0 flex-1 text-xs font-medium text-foreground">{p.title}</p>
+        {p.action}
       </div>
-      {children}
+      <p className="text-xs leading-relaxed text-muted-foreground">{p.detail}</p>
+      {p.children}
     </div>
   )
 }
 
-async function withBusy(
-  setBusy: (busy: boolean) => void,
-  work: () => Promise<void>
-): Promise<void> {
-  setBusy(true)
-  try {
-    await work()
-  } finally {
-    setBusy(false)
-  }
-}
-
-export function BotLarkCard({
-  bot,
-  app,
-  title,
-  defaultOpen
-}: {
+export function BotLarkCard(p: {
   bot: Bot
   app: BotLarkApp
   title?: BotConnectorTitle
   defaultOpen?: boolean
 }): React.JSX.Element {
+  const { bot, app, title, defaultOpen } = p
   const t = useTranslate()
   const confirm = useConfirmationDialog()
   const view = useBotLark(bot.hostId)
@@ -180,23 +161,24 @@ export function BotLarkCard({
     }
   }
 
-  const checkApproval = (): Promise<void> =>
-    withBusy(setCheckingApproval, async () => {
-      try {
-        const res = await botLarkCalls(bot.hostId).checkApproval({ appId: app.appId })
-        if (!res.ok) {
-          toast.error(
-            t('bots.lark.connection.checkFailed', 'Could not check {{service}} approval status.', {
-              service
-            })
-          )
-          return
-        }
+  const checkApproval = async (): Promise<void> => {
+    setCheckingApproval(true)
+    try {
+      const res = await botLarkCalls(bot.hostId).checkApproval({ appId: app.appId })
+      if (res.ok) {
         void refreshBotLark(bot.hostId)
-      } catch (error: unknown) {
-        toast.error(botErrorMessage(error))
+      } else {
+        toast.error(
+          t('bots.lark.connection.checkFailed', 'Could not check {{service}} approval status.', {
+            service
+          })
+        )
       }
-    })
+    } catch (error: unknown) {
+      toast.error(botErrorMessage(error))
+    }
+    setCheckingApproval(false)
+  }
 
   const exportDiagnostics = (): Promise<boolean> =>
     copyConnectorDiagnostics(
@@ -234,16 +216,16 @@ export function BotLarkCard({
     }
     try {
       const res = await botLarkCalls(bot.hostId).disconnect({ botId: bot.id, appId: app.appId })
-      if (!res.ok) {
+      if (res.ok) {
+        void refreshBotHost(bot.hostId)
+        void refreshBotLark(bot.hostId)
+      } else {
         toast.error(
           t('bots.lark.connection.removeFailed', 'Could not remove {{service}}. Try again.', {
             service
           })
         )
-        return
       }
-      void refreshBotHost(bot.hostId)
-      void refreshBotLark(bot.hostId)
     } catch (error: unknown) {
       toast.error(botErrorMessage(error))
     }
@@ -263,69 +245,85 @@ export function BotLarkCard({
         { name: appName, ...HOW_TO_ASK_ESCAPED }
       )
 
+  const adminCopyLabel = t('bots.lark.setup.copyAdminLink', 'Copy admin approval link')
+  const checkAgainLabel = t('bots.lark.setup.checkAgain', 'Check again')
+  const updateCredsBtn = (
+    <Button size="xs" variant="outline" onClick={() => setUpdatingCredentials(true)}>
+      {t('bots.lark.connection.updateCredentials', 'Update credentials')}
+    </Button>
+  )
   const pairingCode = face.kind === 'pairing-needed' ? face.live?.pairingCode : undefined
   const lead =
     face.kind === 'credentials-unreadable' ? (
       <LarkCardCallout
         title={t('bots.connector.credentialsUnreadable', 'Couldn’t read credentials')}
-        action={
-          <Button size="xs" variant="outline" onClick={() => setUpdatingCredentials(true)}>
-            {t('bots.lark.connection.updateCredentials', 'Update credentials')}
-          </Button>
-        }
-      >
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          {t(
-            'bots.lark.connection.credentialsUnreadableDetail',
-            'Couldn’t read the saved {{service}} credentials on {{host}}. They may have been saved by another copy of Orca. Setting it up again replaces saved {{service}} apps for all agents here.',
-            { service, host: hostLabel }
-          )}
-        </p>
-      </LarkCardCallout>
+        detail={t(
+          'bots.lark.connection.credentialsUnreadableDetail',
+          'Couldn’t read the saved {{service}} credentials on {{host}}. They may have been saved by another copy of Orca. Setting it up again replaces saved {{service}} apps for all agents here.',
+          { service, host: hostLabel }
+        )}
+        action={updateCredsBtn}
+      />
     ) : face.kind === 'host-start-failed' ? (
-      <LarkCardCallout title={t('bots.connector.failedToStart', 'Failed to start')}>
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          {t(
-            'bots.lark.connection.hostStartFailedDetail',
-            'Couldn’t start {{service}} on {{host}}. Check file permissions or restart Orca.',
-            { service, host: hostLabel }
-          )}
-        </p>
-      </LarkCardCallout>
+      <LarkCardCallout
+        title={t('bots.connector.failedToStart', 'Failed to start')}
+        detail={t(
+          'bots.lark.connection.hostStartFailedDetail',
+          'Couldn’t start {{service}} on {{host}}. Check file permissions or restart Orca.',
+          { service, host: hostLabel }
+        )}
+      />
     ) : face.kind === 'auth-error' ? (
       <LarkCardCallout
         title={t('bots.lark.connection.disconnected', 'Disconnected')}
+        detail={t(
+          'bots.lark.connection.failedDetail',
+          '{{service}} rejected the saved credentials. The app may have been deleted or its App Secret changed.',
+          { service }
+        )}
+        action={updateCredsBtn}
+      />
+    ) : face.kind === 'pending-enable' ? (
+      <LarkCardCallout
+        title={t('bots.lark.connection.appNotEnabled', 'App not enabled')}
+        spaced
+        detail={
+          <BotHowToAsk
+            text={t(
+              'bots.lark.connection.appNotEnabledDetail',
+              'An org admin in {{org}} must enable {{name}} before direct messages or <code>@{{name}}</code> mentions work.',
+              { org: place, name: appName, ...HOW_TO_ASK_ESCAPED }
+            )}
+          />
+        }
         action={
-          <Button size="xs" variant="outline" onClick={() => setUpdatingCredentials(true)}>
-            {t('bots.lark.connection.updateCredentials', 'Update credentials')}
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={checkingApproval}
+            onClick={() => void checkApproval()}
+          >
+            {checkAgainLabel}
           </Button>
         }
       >
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          {t(
-            'bots.lark.connection.failedDetail',
-            '{{service}} rejected the saved credentials. The app may have been deleted or its App Secret changed.',
-            { service }
-          )}
-        </p>
+        <CopyFieldRow text={larkAdminApprovalUrl(app.region, app.appId)} label={adminCopyLabel} />
       </LarkCardCallout>
     ) : pairingCode ? (
       <LarkCardCallout
         title={t('bots.lark.connection.pairingNeeded', 'Pairing needed')}
         spaced
+        detail={t(
+          'bots.lark.manual.pairingPrompt',
+          'Send this message in a direct message to {{name}} in {{service}} so Orca knows you own the app.',
+          { name: appName, service }
+        )}
         action={
           <Button size="xs" variant="outline" onClick={() => void refreshBotLark(bot.hostId)}>
-            {t('bots.lark.setup.checkAgain', 'Check again')}
+            {checkAgainLabel}
           </Button>
         }
       >
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          {t(
-            'bots.lark.manual.pairingPrompt',
-            'Send this message in a direct message to {{name}} in {{service}} so Orca knows you own the app.',
-            { name: appName, service }
-          )}
-        </p>
         <CopyFieldRow
           text={formatLarkPairingCommand(pairingCode)}
           label={t('bots.lark.manual.copyPairingCode', 'Copy pairing message')}
@@ -350,13 +348,13 @@ export function BotLarkCard({
           ? [
               {
                 key: 'copy-admin-link',
-                label: t('bots.lark.setup.copyAdminLink', 'Copy admin approval link'),
+                label: adminCopyLabel,
                 icon: <Copy />,
                 onClick: () => void copyAdminApprovalLink()
               },
               {
                 key: 'check-again',
-                label: t('bots.lark.setup.checkAgain', 'Check again'),
+                label: checkAgainLabel,
                 icon: <RefreshCw />,
                 disabled: checkingApproval,
                 onClick: () => void checkApproval()

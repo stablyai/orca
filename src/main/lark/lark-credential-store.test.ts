@@ -105,6 +105,12 @@ describe('LarkCredentialStore', () => {
     expect(updated?.groupMsgStatus).toBe('pending_admin')
     expect(updated?.tenantName).toBe('Acme CN HQ')
     expect(updated?.appSecret).toBe('sec_top_secret_value_1')
+
+    const pendingEnable = await store.updateApp('cli_testapp00000001', {
+      groupMsgStatus: 'pending_enable'
+    })
+    expect(pendingEnable?.groupMsgStatus).toBe('pending_enable')
+    expect((await store.getApp('cli_testapp00000001'))?.groupMsgStatus).toBe('pending_enable')
   })
 
   it('deletes all apps for a removed bot while keeping other bots intact and unlinks when empty', async () => {

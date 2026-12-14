@@ -34413,7 +34413,11 @@
         "getNewCode": "新しいコードを取得",
         "linkExpired": "リンクの有効期限が切れました。",
         "waitingCountdown": "スキャンを待機中 · 残り {{time}}",
-        "updateCredentialsTitle": "{{service}} の認証情報を更新"
+        "updateCredentialsTitle": "{{service}} の認証情報を更新",
+        "pendingTitle": "管理者の承認待ち",
+        "pendingDetail": "アプリが有効になると、ダイレクトメッセージと <code>@{{name}}</code> メンションが機能します。管理者が承認すると、<code>@{{name}}</code> なしのフォローアップも自動で開始します。",
+        "pendingStatus": "{{org}} で承認を待機中…",
+        "yourOrg": "所属組織"
       },
       "service": {
         "feishu": "Feishu",
