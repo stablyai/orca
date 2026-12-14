@@ -122,3 +122,31 @@ it('keeps look-around runs ephemeral in Claude without stripping tools and still
   expect(normal.launch.resumesTranscript).toBe(true)
   expect(normal.launch.options.resume).toBe(savedSessionId)
 })
+
+it.each([
+  [false, true],
+  [true, undefined]
+] as const)(
+  'a tidy-up asks for strict MCP unless a managed-mcp.json exists (present: %s)',
+  async (present, strict) => {
+    const flags = await resolveClaudeLaunchFlags({}, 'session-1', {
+      command: '/usr/bin/claude',
+      cwd: '/repo',
+      env: {}
+    })
+    const tools = await SessionMcpTools.for(
+      { grant: async () => ({ origin: 'http://127.0.0.1:1', token: 'fixture-token' }) },
+      { bot: null, agent: 'claude' },
+      {}
+    )
+    const options = await claudeBotSessionOptions(
+      { instructions: async () => null, readOnly: 'reply-only' },
+      [],
+      tools,
+      flags,
+      async () => present
+    )
+    expect(options.strictMcpConfig).toBe(strict)
+    expect(options.disallowedTools?.includes('mcp__*')).toBe(present)
+  }
+)
