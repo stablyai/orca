@@ -9,7 +9,7 @@ import {
 } from './ssh-config-include-expander'
 import { resolveSshConfigHomePath } from './ssh-config-path-expansion'
 import { parseSshConfigDirective, splitOpenSshArguments } from './ssh-config-arguments'
-import { sshHostGlobRegExp } from './ssh-host-glob'
+import { matchesSshHostGlob } from './ssh-host-glob'
 
 export type SshConfigHost = {
   host: string
@@ -197,14 +197,15 @@ export function parseSshConfigAliasClaims(content: string): SshConfigAliasClaims
 function negatedPatternMatcher(patterns: string[]): (alias: string) => boolean {
   const negated = patterns
     .filter((pattern) => pattern.startsWith('!'))
-    .map((pattern) => sshHostGlobRegExp(pattern.slice(1)))
-  return (alias) => negated.some((matcher) => matcher.test(alias))
+    .map((pattern) => pattern.slice(1))
+  return (alias) => negated.some((pattern) => matchesSshHostGlob(pattern, alias))
 }
 
 function hostBlockMatcher(patterns: string[]): (alias: string) => boolean {
-  const positive = patterns.filter((pattern) => !pattern.startsWith('!')).map(sshHostGlobRegExp)
+  const positive = patterns.filter((pattern) => !pattern.startsWith('!'))
   const isNegated = negatedPatternMatcher(patterns)
-  return (alias) => positive.some((matcher) => matcher.test(alias)) && !isNegated(alias)
+  return (alias) =>
+    positive.some((pattern) => matchesSshHostGlob(pattern, alias)) && !isNegated(alias)
 }
 
 function concreteHostAliases(patterns: string[]): string[] {
