@@ -132,7 +132,7 @@ describe('useExplorerFinishedWorkers', () => {
   it('stops at the page cap instead of looping forever on a lying total', async () => {
     const shown = [worker('shown-1'), worker('shown-2')]
     const chats = [chat('c1', shown, 9999)]
-    const endless = new Map<string, BotChatTreeWorker[]>()
+    const endless: BotChatTreeWorker[][] = []
     let round = 0
     const client = {
       sendRequest: vi.fn(async (_method: string, params: unknown) => {
@@ -143,14 +143,14 @@ describe('useExplorerFinishedWorkers', () => {
             : Number(ask.finishedAfter.key)
           : 2
         round += 1
-        endless[`p${round}`] = [worker(`p${round}-a`), worker(`p${round}-b`), worker(`p${round}-c`)]
+        endless.push([worker(`p${round}-a`), worker(`p${round}-b`), worker(`p${round}-c`)])
         void start
         return {
           ok: true,
           result: {
             chats: [
               {
-                ...chat(ask.chatId, endless[`p${round}`], 9999),
+                ...chat(ask.chatId, endless[round - 1] ?? [], 9999),
                 finishedTotal: 9999
               }
             ],

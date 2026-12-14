@@ -240,13 +240,17 @@ export function collectBotExplorerWorktrees(args: {
   if (args.fallbackWorktreeId && !byId.has(args.fallbackWorktreeId)) {
     const liveRow = liveFor(args.fallbackWorktreeId)
     if (liveRow) {
-      byId.set(liveRow.id, {
-        id: worktreeRememberId(liveRow.id),
-        worktreeId: liveRow.id,
-        name: worktreeRowName(liveRow),
-        branch: liveRow.branch,
-        path: liveRow.path
-      })
+      // A worker's row already speaks for this workspace under its qualified id: leave it be.
+      // Overwriting it would drop the worker's unreachable state and re-enable a dead row.
+      if (!byId.has(liveRow.id)) {
+        byId.set(liveRow.id, {
+          id: worktreeRememberId(liveRow.id),
+          worktreeId: liveRow.id,
+          name: worktreeRowName(liveRow),
+          branch: liveRow.branch,
+          path: liveRow.path
+        })
+      }
     } else if (!liveRows) {
       // No catalog to prove the session's workspace against: keep it, as before.
       byId.set(args.fallbackWorktreeId, {
