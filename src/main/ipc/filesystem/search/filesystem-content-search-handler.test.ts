@@ -23,7 +23,11 @@ vi.mock('../../worktrees/local-worktree-runtime-options', () => ({
   getLocalGitOptionsForRegisteredWorktree: () => ({})
 }))
 
-it('stops an earlier search that started while the next one was still checking its folder', async () => {
+it.each([
+  ['first', [0, 1]],
+  ['last', [1, 0]]
+])('stops only the older of two searches when its folder check ends %s', async (_name, order) => {
+  stop.mockClear()
   const handlers = new Map<string, (...args: never[]) => unknown>()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these two fields, and every store reader is mocked.
   const context = {
@@ -53,7 +57,8 @@ it('stops an earlier search that started while the next one was still checking i
   }
   await vi.waitFor(() => expect(spawns).toHaveLength(2))
 
-  spawns.forEach((spawn) => spawn())
+  order.forEach((index) => spawns[index]?.())
 
-  expect(stop).toHaveBeenCalledExactlyOnceWith(children[0], false)
+  // Compared by identity: two fresh ChildProcess objects are deep-equal.
+  expect(stop.mock.calls.map(([child]) => children.indexOf(child))).toEqual([0])
 })
