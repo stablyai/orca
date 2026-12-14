@@ -83,10 +83,20 @@ export const BOT_WECOM_METHODS = [
         if (!replaceWecomBotId && saved.length >= BOT_MAX_CONNECTOR_WORKSPACES) {
           return fail(BOT_WECOM_LINK_LIMIT)
         }
+        const previous = saved.find((entry) => entry.wecomBotId === wecomBotId)
+        // Re-saving a binding rotates its Secret; it never un-pairs the owner WeCom already confirmed.
+        const stored = await host?.credentialStore.getBot(wecomBotId)
+        const confirmedOwner = stored?.ownerWecomUserId ?? previous?.ownerWecomUserId
+        const confirmedOwnerName = stored?.ownerName ?? previous?.ownerName
         const credential: WeComBotCredential = {
           wecomBotId,
           secret,
           botId,
+          ...(confirmedOwner ? { ownerWecomUserId: confirmedOwner } : {}),
+          ...(confirmedOwnerName ? { ownerName: confirmedOwnerName } : {}),
+          ...(stored?.botName || previous?.botName
+            ? { botName: stored?.botName ?? previous?.botName }
+            : {}),
           updatedAt: new Date().toISOString()
         }
         try {
@@ -95,24 +105,21 @@ export const BOT_WECOM_METHODS = [
           if (!activeHost) {
             return fail('wecom_host_unavailable')
           }
-          if (host) {
-            await activeHost.credentialStore.saveBot(credential)
-          }
-          const previous = saved.find((entry) => entry.wecomBotId === wecomBotId)
+          const savedCredential = host
+            ? await activeHost.credentialStore.saveBot(credential)
+            : credential
           await ctx.runtime.bots.update(botId, (bot) => ({
             wecomBots: [
               ...(bot.wecomBots ?? []).filter((entry) => entry.wecomBotId !== wecomBotId),
               {
                 wecomBotId,
                 ...(previous?.botName ? { botName: previous.botName } : {}),
-                ...(previous?.ownerWecomUserId
-                  ? { ownerWecomUserId: previous.ownerWecomUserId }
-                  : {}),
-                ...(previous?.ownerName ? { ownerName: previous.ownerName } : {})
+                ...(confirmedOwner ? { ownerWecomUserId: confirmedOwner } : {}),
+                ...(confirmedOwnerName ? { ownerName: confirmedOwnerName } : {})
               }
             ]
           }))
-          activeHost.connectBot(credential)
+          activeHost.connectBot(savedCredential)
           const status = (await activeHost.listBotStates(botId)).find(
             (entry) => entry.wecomBotId === wecomBotId
           )

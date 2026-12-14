@@ -194,7 +194,16 @@ export class WeComCredentialStore {
     if (!(await credentialFileExists(this.filePath))) {
       return {}
     }
-    const raw = await readFile(this.filePath)
+    let raw: Buffer
+    try {
+      raw = await readFile(this.filePath)
+    } catch (error: unknown) {
+      // A profile folder removed under this host reads as no saved bot, never as a crash.
+      if (isEnoentError(error)) {
+        return {}
+      }
+      throw error
+    }
     const token = await readStoredCredentialToken('WeCom', raw)
     if (!token) {
       return {}

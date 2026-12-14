@@ -1,0 +1,187 @@
+// The review's P0/P1 through the real call chain: `bots.wecom.state` / `bots.wecom.connect` handlers
+// over a real host, credential store and loopback WeCom stand-in — no card fixture and no fixed code.
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { Bot } from '../../../../shared/bot-types'
+import type {
+  ConnectorWeComResult,
+  ConnectorWeComState
+} from '../../../../shared/connector-bot-wecom-contract'
+import { setSecretStore } from '../../../../shared/secure-storage/secret-store'
+import type { RpcContext } from '../core'
+import { BOT_WECOM_METHODS } from './bots-wecom'
+import { WeComCredentialStore } from '../../../wecom/wecom-credential-store'
+import { WeComHostService } from '../../../wecom/wecom-host-service'
+import {
+  startFakeWeComServer,
+  waitFor,
+  type FakeWeComServer
+} from '../../../wecom/__tests__/fake-wecom-server'
+
+const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
+const BOT_ID = 'wecom-bot-0001'
+const OWNER = 'zhangsan'
+
+type StateResult = ConnectorWeComResult<ConnectorWeComState>
+
+function fakeSecretStore(): void {
+  setSecretStore({
+    isEncryptionAvailable: () => true,
+    describeProtectionGap: () => null,
+    encryptString: (plaintext) => Buffer.from(`ENC:${plaintext}`, 'utf-8'),
+    decryptString: (ciphertext) => ciphertext.subarray(4).toString('utf-8')
+  })
+}
+
+function botRecord(): Bot {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host and this RPC read only id, paused, members and wecomBots.
+  return { id: 'bot-a', name: 'Scout', paused: false, members: [], wecomBots: [] } as unknown as Bot
+}
+
+function handlerOf<TResult>(name: string): (params: unknown, ctx: RpcContext) => Promise<TResult> {
+  const method = BOT_WECOM_METHODS.find((entry) => entry.name === name)
+  if (!method) {
+    throw new Error(`missing ${name}`)
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each test passes exactly its method's params and asserts its own result.
+  return method.handler as unknown as (params: unknown, ctx: RpcContext) => Promise<TResult>
+}
+
+describe('bots.wecom RPC over the real host', () => {
+  const servers: FakeWeComServer[] = []
+  const services: WeComHostService[] = []
+  const dirs: string[] = []
+  let previousSecretStore: PropertyDescriptor | undefined
+
+  beforeEach(() => {
+    previousSecretStore = Object.getOwnPropertyDescriptor(globalThis, SECRET_STORE_SLOT)
+    fakeSecretStore()
+  })
+
+  afterEach(async () => {
+    for (const service of services.splice(0)) {
+      service.stop()
+    }
+    for (const server of servers.splice(0)) {
+      await server.close()
+    }
+    Object.defineProperty(
+      globalThis,
+      SECRET_STORE_SLOT,
+      previousSecretStore ?? { value: undefined, writable: true, configurable: true }
+    )
+    for (const dir of dirs.splice(0)) {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  async function setup() {
+    const server = await startFakeWeComServer()
+    servers.push(server)
+    const dir = mkdtempSync(join(tmpdir(), 'wecom-rpc-'))
+    dirs.push(dir)
+    const bots: Bot[] = [botRecord()]
+    const credentialStore = new WeComCredentialStore(join(dir, 'wecom', 'bots.enc'))
+    const service = new WeComHostService({
+      userDataPath: dir,
+      getBots: () => bots,
+      isEnabled: () => true,
+      credentialStore,
+      wsUrl: server.url,
+      reconnectBaseMs: 5
+    })
+    services.push(service)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers read only bots and the WeCom host.
+    const ctx = {
+      runtime: {
+        bots: {
+          list: () => bots,
+          update: async (id: string, edit: (bot: Bot) => Partial<Bot>) => {
+            const index = bots.findIndex((bot) => bot.id === id)
+            bots[index] = { ...bots[index]!, ...edit(bots[index]!) }
+            return bots[index]!
+          }
+        },
+        wecomHost: service,
+        wecomHostLifecycle: null
+      }
+    } as unknown as RpcContext
+    return { server, ctx, bots, credentialStore, service }
+  }
+
+  it('returns a pairing code from bots.wecom.state for a saved bot with no owner', async () => {
+    const { ctx, credentialStore, service } = await setup()
+    await credentialStore.saveBot({
+      wecomBotId: BOT_ID,
+      secret: 'secret-0001-aaaa',
+      botId: 'bot-a'
+    })
+    await service.start()
+
+    const result = await handlerOf<StateResult>('bots.wecom.state')(null, ctx)
+
+    expect(result.ok && result.value.bots[0]?.pairingCode).toMatch(/^\d{6}$/)
+  })
+
+  it('answers bots.wecom.connect with the pairing code the card then shows', async () => {
+    const { ctx, service, server } = await setup()
+    await service.start()
+
+    const result = await handlerOf<ConnectorWeComResult<{ bot: { pairingCode?: string } }>>(
+      'bots.wecom.connect'
+    )({ botId: 'bot-a', wecomBotId: BOT_ID, secret: 'secret-0001-aaaa' }, ctx)
+
+    expect(result.ok).toBe(true)
+    expect(result.ok && result.value.bot.pairingCode).toMatch(/^\d{6}$/)
+    await waitFor(() => server.connections.length === 1)
+  })
+
+  it('keeps the paired owner when the same binding is connected again with a new Secret', async () => {
+    const { ctx, bots, credentialStore, server } = await setup()
+    const first = await handlerOf<ConnectorWeComResult<{ bot: { pairingCode?: string } }>>(
+      'bots.wecom.connect'
+    )({ botId: 'bot-a', wecomBotId: BOT_ID, secret: 'secret-0001-aaaa' }, ctx)
+    await waitFor(() => server.connections.length === 1)
+    const code = first.ok ? first.value.bot.pairingCode : undefined
+    expect(code).toMatch(/^\d{6}$/)
+
+    server.pushMessage(server.connections[0]!, {
+      msgid: 'msg-pair',
+      aibotid: BOT_ID,
+      chattype: 'single',
+      from: { userid: OWNER },
+      msgtype: 'text',
+      text: { content: `pair ${code}` }
+    })
+    await waitFor(async () => (await credentialStore.getBot(BOT_ID))?.ownerWecomUserId === OWNER)
+
+    const second = await handlerOf<
+      ConnectorWeComResult<{ bot: { ownerWecomUserId?: string; pairingCode?: string } }>
+    >('bots.wecom.connect')(
+      {
+        botId: 'bot-a',
+        wecomBotId: BOT_ID,
+        secret: 'secret-0002-bbbb',
+        replaceWecomBotId: BOT_ID
+      },
+      ctx
+    )
+
+    expect(second.ok).toBe(true)
+    expect(second.ok && second.value.bot.ownerWecomUserId).toBe(OWNER)
+    expect(second.ok && second.value.bot.pairingCode).toBeUndefined()
+    expect(bots[0]!.wecomBots?.[0]).toMatchObject({
+      wecomBotId: BOT_ID,
+      ownerWecomUserId: OWNER
+    })
+    const stored = await credentialStore.getBot(BOT_ID)
+    expect(stored?.ownerWecomUserId).toBe(OWNER)
+    expect(stored?.secret).toBe('secret-0002-bbbb')
+    await waitFor(
+      () => server.connections.at(-1)!.subscribeBody.at(-1)?.secret === 'secret-0002-bbbb',
+      3_000
+    )
+  })
+})

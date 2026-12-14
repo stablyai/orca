@@ -54,6 +54,13 @@ describe('weComCardFace', () => {
     expect(face.pairingCode).toBe('418203')
   })
 
+  it('shows a paired owner even when no display name is known', () => {
+    const face = weComCardFace(LINK, view({ ownerWecomUserId: 'zhangsan' }))
+
+    expect(face.description).not.toContain('not paired yet')
+    expect(face.kind).toBe('connected')
+  })
+
   it('reports a healthy connection without asking the owner for anything', () => {
     const face = weComCardFace(LINK, view({}))
 

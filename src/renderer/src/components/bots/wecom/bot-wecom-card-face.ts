@@ -52,14 +52,18 @@ export function weComCardFace(link: BotWeComLink, view: BotWeComView): WeComCard
     view.status === 'ready'
       ? (view.wecom.bots.find((bot) => bot.wecomBotId === link.wecomBotId) ?? null)
       : null
-  const description = link.ownerName
-    ? translate('bots.wecom.card.descriptionPaired', '{{botId}} · owner {{owner}}', {
-        botId: link.wecomBotId,
-        owner: link.ownerName
-      })
-    : translate('bots.wecom.card.description', '{{botId}} · not paired yet', {
-        botId: link.wecomBotId
-      })
+  // The owner is confirmed by the WeCom user id it paired with; a display name is only ever a nicety.
+  const owner = live ? live.ownerWecomUserId : link.ownerWecomUserId
+  const ownerLabel = live?.ownerName ?? link.ownerName ?? owner
+  const description =
+    owner && ownerLabel
+      ? translate('bots.wecom.card.descriptionPaired', '{{botId}} · owner {{owner}}', {
+          botId: link.wecomBotId,
+          owner: ownerLabel
+        })
+      : translate('bots.wecom.card.description', '{{botId}} · not paired yet', {
+          botId: link.wecomBotId
+        })
   const pairingCode = live?.pairingCode ?? null
 
   if (view.status === 'loading') {

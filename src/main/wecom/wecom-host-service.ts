@@ -130,8 +130,14 @@ export class WeComHostService {
       if (existing.client.replacedByAnotherHost) {
         return
       }
-      existing.credential = credential
-      return
+      if (existing.credential.secret === credential.secret) {
+        // The same binding saved again: keep the socket exactly as it is.
+        existing.credential = credential
+        return
+      }
+      // A rotated Secret only reaches WeCom through a new subscription, so the old socket goes first.
+      existing.client.close()
+      this.live.delete(credential.wecomBotId)
     }
     existing?.client.close()
     const client = new WeComWsClient({
@@ -287,27 +293,16 @@ export class WeComHostService {
           ...meta,
           connectionState: live?.connectionState ?? 'disconnected',
           ...(live?.failureReason ? { failureReason: live.failureReason } : {}),
+          // The only way to become the owner is this code, so it is minted whenever none is paired.
+          ...(!meta.ownerWecomUserId
+            ? { pairingCode: this.router.ensurePairingCode(meta.wecomBotId) }
+            : {}),
           ...(live?.lastInboundMessageAt !== undefined
             ? { lastInboundMessageAt: live.lastInboundMessageAt }
             : {})
         }
       }
     )
-  }
-
-  async updateBotMetadata(
-    wecomBotId: string,
-    patch: { ownerWecomUserId?: string; ownerName?: string; botName?: string }
-  ): Promise<WeComBotCredential | null> {
-    const updated = await this.credentialStore.updateBot(wecomBotId, patch)
-    const live = this.live.get(wecomBotId)
-    if (updated && live) {
-      live.credential = updated
-    }
-    if (updated) {
-      this.deps.onStateChanged?.()
-    }
-    return updated
   }
 
   private recordState(
