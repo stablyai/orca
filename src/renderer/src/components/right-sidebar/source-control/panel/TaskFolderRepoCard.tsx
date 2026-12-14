@@ -168,16 +168,22 @@ export function TaskFolderRepoCard({
           ) : (
             <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
           )}
-          <span className="truncate text-xs font-semibold text-foreground">{repo.displayName}</span>
-          {branch ? (
-            <span
-              title={branch}
-              className="hidden min-w-0 max-w-1/2 items-center gap-1 text-2xs text-muted-foreground @min-[260px]:flex"
-            >
-              <span aria-hidden>·</span>
-              <span className="truncate">{branch}</span>
+          <span className="flex min-w-0 flex-1 flex-col @min-[260px]:flex-row @min-[260px]:items-center @min-[260px]:gap-1.5">
+            <span className="truncate text-xs font-semibold text-foreground">
+              {repo.displayName}
             </span>
-          ) : null}
+            {branch ? (
+              <span
+                title={branch}
+                className="flex min-w-0 items-center gap-1 text-2xs text-muted-foreground @min-[260px]:max-w-1/2"
+              >
+                <span aria-hidden className="hidden @min-[260px]:inline">
+                  ·
+                </span>
+                <span className="truncate">{branch}</span>
+              </span>
+            ) : null}
+          </span>
         </button>
 
         {showIncludeToggle && !included ? (

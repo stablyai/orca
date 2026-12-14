@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { ChevronDown, ChevronRight, GitBranch } from 'lucide-react'
+import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
 import type { ProjectMember } from '../../../../../shared/project/project-types'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -69,16 +70,27 @@ export function ComposerMemberBaseBranchesSection({
     [repos, repoId, executionHostId]
   )
 
-  const gitMembers = useMemo(() => {
+  const { gitMembers, anchor } = useMemo(() => {
     if (!resolvedProject?.members) {
-      return []
+      return { gitMembers: [], anchor: undefined }
     }
     const folderAnchor = anchorRepo ? isFolderRepo(anchorRepo) : false
     if (!folderAnchor && resolvedProject.members.length <= 1) {
-      return []
+      return { gitMembers: [], anchor: undefined }
     }
-    return resolvedProject.members.filter((member) => member.kind === 'git')
-  }, [resolvedProject, anchorRepo])
+    const members = resolvedProject.members.filter((member) => member.kind === 'git')
+    const anchorPath = anchorRepo && normalizeRuntimePathForComparison(anchorRepo.path)
+    const anchor =
+      members.find((member) => member.repoId === repoId) ??
+      members.find(
+        (member) =>
+          member.sourcePath && normalizeRuntimePathForComparison(member.sourcePath) === anchorPath
+      )
+    return {
+      gitMembers: anchor ? [anchor, ...members.filter((member) => member !== anchor)] : members,
+      anchor
+    }
+  }, [resolvedProject, anchorRepo, repoId])
 
   const activeProjectId = resolvedProject?.id ?? null
   const [expanded, setExpanded] = useState(false)
@@ -151,10 +163,7 @@ export function ComposerMemberBaseBranchesSection({
         <div className="max-h-56 space-y-1.5 overflow-y-auto border-t px-2.5 py-2 scrollbar-sleek">
           {gitMembers.map((member) => {
             const checked = selected.has(member.id)
-            const initial =
-              member.repoId === repoId ||
-              (member.sourcePath === anchorRepo?.path && Boolean(member.sourcePath))
-            const required = initial || (checked && count === 1)
+            const required = member === anchor || (checked && count === 1)
             return (
               <div key={member.id} className="flex items-center justify-between gap-2">
                 <label className="flex min-w-0 flex-1 items-center gap-2 text-xs font-medium">
@@ -185,11 +194,6 @@ export function ComposerMemberBaseBranchesSection({
                   >
                     {member.displayName}
                   </span>
-                  {selectable && initial && (
-                    <span className="text-2xs font-normal text-muted-foreground">
-                      {t('settings.project.members.badgeInitial', 'Initial')}
-                    </span>
-                  )}
                 </label>
                 <Input
                   type="text"
