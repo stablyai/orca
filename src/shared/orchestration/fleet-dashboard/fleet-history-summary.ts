@@ -21,6 +21,10 @@ export type FleetHistorySummary = {
   hourly: number[]
   /** Per hour of the strip, whether a job that ended in it failed. */
   failedHourly: boolean[]
+  /** Jobs and failures that ended within the strip's hours, and the newest end time in it. */
+  stripJobs: number
+  stripFailures: number
+  lastEndedMs: number | null
 }
 
 export function fleetHistoryWorkIn(
@@ -65,6 +69,9 @@ export function fleetHistorySummary(
   let jobsToday = 0
   let busyMsToday = 0
   let failuresToday = 0
+  let stripJobs = 0
+  let stripFailures = 0
+  let lastEndedMs: number | null = null
   for (const item of work) {
     const range = span(item)
     const endedAt = item.endedAt ? Date.parse(item.endedAt) : Number.NaN
@@ -73,8 +80,13 @@ export function fleetHistorySummary(
       failuresToday += item.outcome === 'failed' ? 1 : 0
     }
     const endHour = Math.floor((endedAt - stripStart) / HOUR_MS)
-    if (item.outcome === 'failed' && endHour >= 0 && endHour < FLEET_ACTIVITY_HOURS) {
-      failedHourly[endHour] = true
+    if (endHour >= 0 && endHour < FLEET_ACTIVITY_HOURS) {
+      stripJobs += 1
+      lastEndedMs = Math.max(lastEndedMs ?? endedAt, endedAt)
+      if (item.outcome === 'failed') {
+        stripFailures += 1
+        failedHourly[endHour] = true
+      }
     }
     if (!range) {
       continue
@@ -90,7 +102,10 @@ export function fleetHistorySummary(
     busyMsToday,
     failuresToday,
     hourly: hourly.map((m) => Math.round(m)),
-    failedHourly
+    failedHourly,
+    stripJobs,
+    stripFailures,
+    lastEndedMs
   }
 }
 

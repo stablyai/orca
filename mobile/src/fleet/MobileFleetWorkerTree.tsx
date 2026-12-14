@@ -24,6 +24,7 @@ import {
   fleetAgentsSummary,
   type FleetHostAgents
 } from '../../../src/shared/orchestration/fleet-dashboard/fleet-host-agents'
+import type { FleetHistory } from '../../../src/shared/orchestration/fleet-dashboard/fleet-history-contract'
 import type { JoinedWorker } from '../../../src/shared/orchestration/worker-join/worker-join-contract'
 import type { MobileFleetActions } from './use-mobile-fleet-actions'
 import type { WorkerJoinSheets } from './worker-join-sheet-state'
@@ -45,16 +46,30 @@ import type { FleetReclaimHost } from './use-mobile-fleet-reclaim'
 import { fleetHostLowDisk, MobileLowDiskChip } from './MobileFleetLowDisk'
 import { MobileFleetSelfHost } from './MobileFleetSelfHost'
 import { MobileHostMetricBars } from './MobileHostMetricBars'
+import { MobileHostHistoryBars } from './MobileHostHistoryBars'
 import { hostResourceMetrics } from './host-resource-metrics'
 
-/** A row's CPU, memory, disk and worker bars, as Resources draws them. */
-function FleetHostBars({ host, at }: { host: FleetHost; at: string }) {
+/** A row's CPU, memory, disk and worker bars, as Resources draws them, then its worker history. */
+function FleetHostBars({
+  host,
+  at,
+  history
+}: {
+  host: FleetHost
+  at: string
+  history: FleetHistory | null
+}) {
   const t = useMobileTranslation()
   return (
-    <MobileHostMetricBars
-      compact
-      metrics={hostResourceMetrics(t, fleetHostResourceSample(host, at))}
-    />
+    <>
+      <MobileHostMetricBars
+        compact
+        metrics={hostResourceMetrics(t, fleetHostResourceSample(host, at))}
+      />
+      {history ? (
+        <MobileHostHistoryBars history={history} environmentId={host.environmentId} />
+      ) : null}
+    </>
   )
 }
 
@@ -78,10 +93,13 @@ export function MobileFleetWorkerTree({
   others,
   onOpenCoordinator,
   agents,
+  history,
   onOpenUsage,
   onOpenReclaim
 }: {
   snapshot: FleetSnapshot
+  /** Finished work by host; null while unread or when the coordinator cannot report it. */
+  history: FleetHistory | null
   /** The paired host this Fleet belongs to, so each coordinator remembers its own open rows. */
   selfKey: string
   /** What this coordinator's own runtime lists running; null until read. */
@@ -137,7 +155,7 @@ export function MobileFleetWorkerTree({
               ])
             : undefined
         }
-        detail={self ? <FleetHostBars host={self} at={snapshot.at} /> : undefined}
+        detail={self ? <FleetHostBars host={self} at={snapshot.at} history={history} /> : undefined}
         lowDisk={self ? lowDisk(self, hostName) : undefined}
         agents={agents}
         onOpenUsage={onOpenUsage ? () => onOpenUsage({ id: 'local', name: hostName }) : null}
@@ -150,6 +168,7 @@ export function MobileFleetWorkerTree({
         empty={t('fleet.tree.noMachines', 'No machine works for this coordinator yet.')}
         groups={tree.machines}
         at={snapshot.at}
+        history={history}
         onOpen={open}
         lowDisk={lowDisk}
       />
@@ -160,6 +179,7 @@ export function MobileFleetWorkerTree({
         empty={t('fleet.tree.noPods', 'No pod or pool member works for this coordinator yet.')}
         groups={tree.pooled}
         at={snapshot.at}
+        history={history}
         onOpen={open}
         lowDisk={lowDisk}
       />
@@ -181,7 +201,7 @@ export function MobileFleetWorkerTree({
                   computerUseText(t, entry.host)
                 ])}
                 fullWidthDetail
-                detail={<FleetHostBars host={entry.host} at={snapshot.at} />}
+                detail={<FleetHostBars host={entry.host} at={snapshot.at} history={history} />}
                 value={fleetHostStateLabel(t, entry.host)}
                 valueColor={fleetStateColor(colors, entry.host)}
                 accessory={lowDisk(entry.host)}
@@ -216,6 +236,7 @@ function WorkerPart({
   empty,
   groups,
   at,
+  history,
   onOpen,
   lowDisk
 }: {
@@ -223,6 +244,7 @@ function WorkerPart({
   empty: string
   groups: FleetWorkerGroup[]
   at: string
+  history: FleetHistory | null
   onOpen: (entry: FleetWorkerEntry) => void
   lowDisk: (host: FleetHost) => ReactNode
 }) {
@@ -269,7 +291,7 @@ function WorkerPart({
                   : null
               ])}
               fullWidthDetail
-              detail={<FleetHostBars host={entry.host} at={at} />}
+              detail={<FleetHostBars host={entry.host} at={at} history={history} />}
               value={fleetHostStateLabel(t, entry.host)}
               valueColor={fleetStateColor(colors, entry.host)}
               accessory={lowDisk(entry.host)}

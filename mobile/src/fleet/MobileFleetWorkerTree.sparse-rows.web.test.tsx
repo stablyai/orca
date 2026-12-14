@@ -44,6 +44,7 @@ it('draws every host row when a coordinator leaves optional fields out', async (
         others={[]}
         onOpenCoordinator={() => {}}
         agents={null}
+        history={null}
         onOpenUsage={null}
         onOpenReclaim={null}
       />

@@ -864,6 +864,10 @@
     }
   },
   "fleet": {
+    "history": {
+      "jobs_one": "{{count}} job",
+      "jobs_other": "{{count}} jobs"
+    },
     "resources": {
       "agentCount_one": "{{count}} agent",
       "agentCount_other": "{{count}} agents",

@@ -10340,6 +10340,13 @@
       "lendLogins": "Lend logins"
     },
     "history": {
+      "title": "History",
+      "noWorkers": "No workers yet",
+      "jobs": "{{count}} jobs",
+      "jobs_one": "{{count}} job",
+      "jobs_other": "{{count}} jobs",
+      "failedCount": "{{n}} failed",
+      "lastEnded": "last {{age}}",
       "strip": "Busy time per hour over the last 24 hours",
       "empty": "Nothing finished here in the last 24 hours.",
       "emptyWeek": "Nothing finished here in the last 7 days.",

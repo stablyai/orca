@@ -157,7 +157,7 @@ export function MobileFleetView({
   const openUsage = capable && usageCapable ? setUsageHost : null
   const historyCapable = useRouteCapability(FLEET_HISTORY_RUNTIME_CAPABILITY)
   const history = useMobileFleetHistory(
-    shown && capable && historyCapable && tab === 'history' ? client : null,
+    shown && capable && historyCapable && (tab === 'history' || tab === 'hosts') ? client : null,
     snapshot?.at ?? null
   )
   const reclaimCapable = useRouteCapability(FLEET_HOST_RECLAIM_RUNTIME_CAPABILITY)
@@ -319,6 +319,7 @@ export function MobileFleetView({
                 others={others}
                 onOpenCoordinator={openCoordinator}
                 agents={agents}
+                history={historyCapable ? history.history : null}
                 onOpenUsage={openUsage}
                 onOpenReclaim={openReclaim}
               />

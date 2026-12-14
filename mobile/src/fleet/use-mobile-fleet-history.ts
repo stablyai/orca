@@ -39,28 +39,31 @@ export function useMobileFleetHistory(
   client: RpcClient | null,
   revision: string | null
 ): MobileFleetHistory {
-  const [history, setHistory] = useState<FleetHistory | null>(null)
+  // Tagged with its client so another coordinator's history never shows.
+  const [loaded, setLoaded] = useState<{ client: RpcClient; history: FleetHistory } | null>(null)
   const [hours, setHours] = useState(FLEET_HISTORY_DEFAULT_HOURS)
   const lastAt = useRef(0)
   const lastHours = useRef(hours)
+  const lastClient = useRef(client)
   useEffect(() => {
     if (!client || revision === null) {
       return
     }
     let live = true
     const wait =
-      lastHours.current !== hours
+      lastHours.current !== hours || lastClient.current !== client
         ? 0
         : Math.max(0, lastAt.current + HISTORY_MIN_INTERVAL_MS - Date.now())
     const timer = setTimeout(() => {
       lastAt.current = Date.now()
       lastHours.current = hours
+      lastClient.current = client
       fleetHistoryRead
         .request(client, { hours })
         .then((reply) => {
           const next = readFleetHistoryReply(fleetHistoryRead.interpret(reply))
           if (live && next) {
-            setHistory(next)
+            setLoaded({ client, history: next })
           }
         })
         .catch((error: unknown) => {
@@ -73,5 +76,5 @@ export function useMobileFleetHistory(
     }
   }, [client, hours, revision])
   const showWeek = useCallback(() => setHours(FLEET_HISTORY_MAX_HOURS), [])
-  return { history, hours, showWeek }
+  return { history: loaded && loaded.client === client ? loaded.history : null, hours, showWeek }
 }
