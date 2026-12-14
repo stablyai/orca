@@ -1,11 +1,29 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StoreApi } from 'zustand'
 import type { AppState } from '../../../types'
 import { createEditorTabsStore } from '../editor-slice-test-harness'
+import {
+  drawTabsFromMain,
+  type TabsDrawnFromMain
+} from '../../tabs/tabs-drawn-from-main.test-fixture'
+
+// Why: upstream's main owns the layout now; splits land only once main's frames draw them.
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeRpcClientWithLayoutApply(await importOriginal())
+)
+vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeLayoutClientWithTestFrames(await importOriginal())
+)
 
 const WT = 'repo1::/tmp/feature'
+let drawn: TabsDrawnFromMain
 
-function openPreview(store: StoreApi<AppState>, name: string): void {
+async function openPreview(store: StoreApi<AppState>, name: string): Promise<void> {
   store.getState().openFile(
     {
       filePath: `/repo/${name}.ts`,
@@ -16,18 +34,22 @@ function openPreview(store: StoreApi<AppState>, name: string): void {
     },
     { preview: true }
   )
+  await drawn.settle()
 }
 
-describe('preview state when the second pane opens beside the first', () => {
+describe('preview state when the second pane opens beside the first', async () => {
   let store: StoreApi<AppState>
 
-  beforeEach(() => {
+  beforeEach(async () => {
     store = createEditorTabsStore()
+    drawn = await drawTabsFromMain(store)
   })
 
-  it('keeps the left preview and its backing file when the next preview splits', () => {
-    openPreview(store, 'a')
-    openPreview(store, 'b')
+  afterEach(() => drawn.close())
+
+  it('keeps the left preview and its backing file when the next preview splits', async () => {
+    await openPreview(store, 'a')
+    await openPreview(store, 'b')
 
     const state = store.getState()
     expect(state.groupsByWorktree[WT]).toHaveLength(2)
@@ -46,9 +68,9 @@ describe('preview state when the second pane opens beside the first', () => {
     expect(state.recentlyClosedEditorTabsByWorktree?.[WT] ?? []).toHaveLength(0)
   })
 
-  it('once split in two content panes, replaces the preview opposite the focused pane', () => {
+  it('once split in two content panes, replaces the preview opposite the focused pane', async () => {
     for (const name of ['a', 'b', 'c']) {
-      openPreview(store, name)
+      await openPreview(store, name)
     }
 
     const state = store.getState()
@@ -63,12 +85,13 @@ describe('preview state when the second pane opens beside the first', () => {
     }
   })
 
-  it('opens a diff over a lone pane and replaces the previous diff preview there', () => {
-    openPreview(store, 'a')
+  it('opens a diff over a lone pane and replaces the previous diff preview there', async () => {
+    await openPreview(store, 'a')
     for (const name of ['b', 'c']) {
       store.getState().openDiff(WT, `/repo/${name}.ts`, `${name}.ts`, 'typescript', false, {
         preview: true
       })
+      await drawn.settle()
     }
 
     const state = store.getState()

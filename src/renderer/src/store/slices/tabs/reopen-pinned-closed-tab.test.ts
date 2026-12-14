@@ -93,7 +93,10 @@ type TabKind = {
 
 const terminal: TabKind = {
   open: async (name, groupId) => {
-    const { id } = useAppStore.getState().createTab(WT, groupId)
+    // Why: these cases are about one group's tab bar; keep each open out of lone-pane placement.
+    const { id } = useAppStore
+      .getState()
+      .createTab(WT, groupId, undefined, { placementFixed: true })
     await main!.settle()
     useAppStore.getState().setTabCustomTitle(id, name)
     await main!.settle()
@@ -112,7 +115,7 @@ const editor: TabKind = {
       .getState()
       .openFile(
         { filePath, relativePath: name, worktreeId: WT, language: 'plaintext', mode: 'edit' },
-        { targetGroupId: groupId }
+        { targetGroupId: groupId, placementFixed: true }
       )
     await main!.settle()
     return filePath

@@ -170,7 +170,8 @@ describe('switch-on one commit per layout action', () => {
       })
 
       // Mimic the rig / Cmd+T caller: createTab + setActiveTab.
-      const created = store.getState().createTab(WT)
+      // Why placementFixed: this checks one commit into the focused group, not opposite-pane placement.
+      const created = store.getState().createTab(WT, undefined, undefined, { placementFixed: true })
       store.getState().setActiveTab(created.id)
 
       // No early optimistic write and no drawn-tab hold ahead of main.
@@ -225,7 +226,11 @@ describe('switch-on one commit per layout action', () => {
 
       // Compare end state against a local-only draw using the exact same tab id.
       expectMatchesReference((ref) => {
-        ref.getState().createTab(WT, undefined, undefined, { id: created.id, drawLocally: true })
+        ref.getState().createTab(WT, undefined, undefined, {
+          id: created.id,
+          drawLocally: true,
+          placementFixed: true
+        })
         ref.getState().setActiveTab(created.id)
       })
     })

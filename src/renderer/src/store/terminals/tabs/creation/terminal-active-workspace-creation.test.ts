@@ -3,9 +3,21 @@ import type * as AgentStatusModule from '@/lib/agent-status/aggregation/worktree
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { createTestStore, seedStore } from '../../../testing/app-store-test-fixture'
 import { makeWorktree } from '../../../slices/worktrees/worktree.test-fixture'
+import { drawTabsFromMain } from '../../../slices/tabs/tabs-drawn-from-main.test-fixture'
 
 const mockUnregisterPtyDataHandlers = vi.hoisted(() => vi.fn<() => unknown[]>(() => []))
 const mockRestorePtyDataHandlersAfterFailedShutdown = vi.hoisted(() => vi.fn())
+
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeRpcClientWithLayoutApply(await importOriginal())
+)
+vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeLayoutClientWithTestFrames(await importOriginal())
+)
 
 vi.mock('sonner', () => ({
   toast: { info: vi.fn(), success: vi.fn(), error: vi.fn(), warning: vi.fn() }
@@ -155,9 +167,11 @@ describe('createTab beside a lone pane', () => {
     expect(recordSpy.mock.calls.map(([id]) => id)).not.toContain('terminal-panes')
   })
 
-  it('opens a file clicked in a lone terminal as a right split, with no DOM in sight', () => {
+  it('opens a file clicked in a lone terminal as a right split, with no DOM in sight', async () => {
     const store = seededStore()
     const terminal = store.getState().createTab(wt)
+    // Why: upstream's main owns the layout and draws an opened editor tab with its frame.
+    const drawn = await drawTabsFromMain(store)
     store.getState().openFile(
       {
         filePath: '/tmp/a.ts',
@@ -168,6 +182,7 @@ describe('createTab beside a lone pane', () => {
       },
       { forceContentReload: true }
     )
+    await drawn.settle()
 
     const s = store.getState()
     const editorTab = (s.unifiedTabsByWorktree[wt] ?? []).find(
@@ -176,5 +191,6 @@ describe('createTab beside a lone pane', () => {
     expect(editorTab?.groupId).toBeTruthy()
     expect(editorTab?.groupId).not.toBe(groupIdOf(store, terminal.id))
     expect(s.layoutByWorktree[wt]?.type).toBe('split')
+    drawn.close()
   })
 })

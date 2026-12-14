@@ -54,6 +54,7 @@ const state = {
   worktreesByRepo: {}
 }
 
+// Why: these fixtures seed tabs into one pane; keep them clear of lone-pane placement.
 describe('resolveTabNumberShortcutTarget', () => {
   it("counts a bot's Home first, as its tab bar shows it", () => {
     const homeBot = (): { chatSessionId: string } => ({ chatSessionId: 'home-chat' })
@@ -87,11 +88,13 @@ describe('activateTabNumberShortcut', () => {
     const worktreeId = 'wt-chats'
     useAppStore.setState({ activeView: 'terminal', activeWorktreeId: worktreeId })
     useAppStore.getState().createUnifiedTab(worktreeId, 'agent-session', {
+      placementFixed: true,
       entityId: 'chat-a',
       label: 'A',
       activate: false
     })
     const second = useAppStore.getState().createUnifiedTab(worktreeId, 'agent-session', {
+      placementFixed: true,
       entityId: 'chat-b',
       label: 'B',
       activate: false

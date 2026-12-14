@@ -216,7 +216,9 @@ describe('bot sidebar and workspace open', () => {
     const threadTab = useAppStore.getState().createUnifiedTab(HOME_KEY, 'agent-session', {
       entityId: 'slack-thread',
       label: 'Slack thread',
-      activate: true
+      activate: true,
+      // Why: this seeds a restored chat beside Home in one pane; a lone-pane split would send main a layout call.
+      placementFixed: true
     })
 
     await expect(openBotWorkspace(BOT)).resolves.toBe(true)
@@ -287,7 +289,9 @@ describe('bot sidebar and workspace open', () => {
     const threadTab = useAppStore.getState().createUnifiedTab(HOME_KEY, 'agent-session', {
       entityId: 'slack-thread',
       label: 'Slack thread',
-      activate: true
+      activate: true,
+      // Why: this seeds a restored chat beside Home in one pane; a lone-pane split would send main a layout call.
+      placementFixed: true
     })
 
     const onOpened = vi.fn()
