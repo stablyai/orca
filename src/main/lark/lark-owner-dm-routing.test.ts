@@ -219,9 +219,9 @@ describe('a run whose result is explicitly sent to Feishu', () => {
       runsInOwnerDm?: boolean
     }) => {
       const notes: string[] = []
-      // SAFETY: the delivery reads only these deps.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the delivery reads only these deps.
       const deps = {
-        // SAFETY: runtimeFeishuResult reads only runtime.larkHost.
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtimeFeishuResult reads only runtime.larkHost.
         ...runtimeFeishuResult({ larkHost: service } as unknown as OrcaRuntimeService),
         noteToRun: async (_sessionId: string, _noteId: string, text: string) => {
           notes.push(text)
@@ -232,7 +232,7 @@ describe('a run whose result is explicitly sent to Feishu', () => {
       const completion = await deliverBotRunResult(deps, {
         automation: { id: 'auto-1', name: 'Nightly check', dtstart: 1 },
         run: { id: input.runId, trigger: 'scheduled' },
-        // SAFETY: deliverBotRunResult reads id, name, agent and larkApps.
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deliverBotRunResult reads id, name, agent and larkApps.
         bot: bots[0] as unknown as Bot,
         target: { runsIn: 'chat', resultsTo: 'feishu', letBotReact: false },
         sessionId: input.sessionId,

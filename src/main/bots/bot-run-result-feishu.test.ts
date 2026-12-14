@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
 import { deliverFeishuResult } from './bot-run-result-feishu'
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deliverFeishuResult reads only id and name.
 const BOT = { id: 'bot-scout', name: 'Scout' } as Bot
 
 describe('delivering a run result to the owner’s Feishu DM', () => {

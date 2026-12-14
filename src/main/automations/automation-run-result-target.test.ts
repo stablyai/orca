@@ -1,29 +1,39 @@
 // A run records, once, that its final result was explicitly sent to Feishu: the result post and the
 // DM mirror read that same record, so they never decide separately.
 import { describe, expect, it } from 'vitest'
-import type { Automation } from '../../shared/automations/automation-definition'
+import type { AutomationBotResultsTo } from '../../shared/automation-bot-target'
 import {
   readAutomationRunMessage,
   type AutomationRunMessage
 } from '../../shared/automations/automation-run-message'
 import { captureAutomationRunMessage } from './automation-run-message-capture'
 
-const automation = (resultsTo: Automation['bot'] extends undefined ? never : string | object) =>
-  ({
-    id: 'auto-1',
-    name: 'Nightly check',
-    prompt: 'Nightly check: ',
-    enabled: true,
-    nextRunAt: null,
-    updatedAt: 1,
-    dtstart: 1,
-    rrule: null,
-    workspaceId: 'ws-1',
-    bot: { botId: 'bot-scout', runsIn: 'chat', resultsTo: resultsTo as never, letBotReact: false }
-  }) as unknown as Automation
+const automation = (resultsTo: AutomationBotResultsTo) => ({
+  id: 'auto-1',
+  name: 'Nightly check',
+  prompt: 'Nightly check: ',
+  enabled: true,
+  nextRunAt: 2,
+  updatedAt: 1,
+  dtstart: 1,
+  rrule: 'FREQ=DAILY',
+  workspaceId: 'ws-1',
+  bot: { botId: 'bot-scout', runsIn: 'chat' as const, resultsTo, letBotReact: false }
+})
 
 const run = { id: 'run-1', trigger: 'scheduled' as const, scheduledFor: 1 }
 const text = 'Nightly check: review the queue'
+
+const saved: AutomationRunMessage['automation'] = {
+  id: 'auto-1',
+  name: 'Nightly check',
+  enabled: true,
+  nextRunAt: 2,
+  updatedAt: 1,
+  dtstart: 1,
+  rrule: 'FREQ=DAILY',
+  workspaceId: 'ws-1'
+}
 
 describe('a run’s explicit Feishu result target', () => {
   it('is recorded when the automation sends its result to Feishu', () => {
@@ -40,16 +50,7 @@ describe('a run’s explicit Feishu result target', () => {
   it('survives a journal round-trip and stays absent on an older record', () => {
     const withTarget: AutomationRunMessage = {
       runId: 'run-1',
-      automation: {
-        id: 'auto-1',
-        name: 'Nightly check',
-        enabled: true,
-        nextRunAt: 2,
-        updatedAt: 1,
-        dtstart: 1,
-        rrule: 'FREQ=DAILY',
-        workspaceId: 'ws-1'
-      },
+      automation: saved,
       trigger: 'scheduled',
       scheduledFor: 1,
       instructionsLength: 17,

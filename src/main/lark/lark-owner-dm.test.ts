@@ -549,6 +549,7 @@ describe('a bot that messages its paired owner on Feishu first', () => {
       expect(sends(server)).toHaveLength(before)
 
       // What a person finally reads (CLI error, and the run's note) must point at the removed app.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the helper above already proved the refusal shape.
       const line = larkOwnerDmRefusalLine(posted as Extract<typeof posted, { ok: false }>)
       expect(line).toContain(`(${APP_B})`)
       expect(line).not.toContain(`(${APP})`)
@@ -573,9 +574,9 @@ describe('a bot that messages its paired owner on Feishu first', () => {
       bots[0]!.preferredLarkAppId = APP_B
       bots[0]!.larkApps = [{ appId: APP, region: 'lark' }]
       const notes: string[] = []
-      // SAFETY: the delivery reads only these deps.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the delivery reads only these deps.
       const deps = {
-        // SAFETY: runtimeFeishuResult reads only runtime.larkHost.
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtimeFeishuResult reads only runtime.larkHost.
         ...runtimeFeishuResult({ larkHost: service } as unknown as OrcaRuntimeService),
         runsInOwnerDm: () => false,
         noteToRun: async (_sessionId: string, _noteId: string, text: string) => {
@@ -586,7 +587,7 @@ describe('a bot that messages its paired owner on Feishu first', () => {
       const completion = await deliverBotRunResult(deps, {
         automation: { id: 'auto-1', name: 'Nightly check', dtstart: 1 },
         run: { id: 'run-9', trigger: 'scheduled' },
-        // SAFETY: deliverBotRunResult reads id, name, agent and larkApps.
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deliverBotRunResult reads id, name, agent and larkApps.
         bot: bots[0] as unknown as Bot,
         target: { runsIn: 'new', resultsTo: 'feishu', letBotReact: false },
         sessionId: 'chat-run-9',
