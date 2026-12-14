@@ -6,13 +6,15 @@ import {
   LazyAutomationsPageEditorDialog,
   preloadAutomationsEditorDialog
 } from '@/components/automations/LazyAutomationsPageEditorDialog'
+import { AutomationOwnerConflictNotice } from '@/components/automations/hosts/AutomationOwnerConflictNotice'
 import { automationSidebarRows } from './automation-sidebar-rows'
 
 /** Lists the user's automations beside the chat; the shared editor dialog does create and edit. */
 export default function AutomationsSidebarPanel(): React.JSX.Element {
   const t = useTranslate()
   const controller = useAutomationsPageController()
-  const { list, destination, editorActions, managementActions } = controller
+  const { list, local, destination, editorActions, managementActions, pageRefresh } = controller
+  const { ownerAction, setOwnerAction } = local
   const rows = automationSidebarRows(list.sortedListItems)
   const newLabel = t('auto.components.automations.AutomationsPage.newAutomation', 'New Automation')
   return (
@@ -34,10 +36,40 @@ export default function AutomationsSidebarPanel(): React.JSX.Element {
         </Button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
+        {ownerAction?.notice ? (
+          <AutomationOwnerConflictNotice
+            notice={ownerAction.notice}
+            className="m-2"
+            onRecover={(action) => {
+              setOwnerAction(null)
+              list.hostCatalog.recover(action, ownerAction.host)
+              if (action === 'retry') {
+                void pageRefresh.refresh()
+              }
+            }}
+            onDismiss={() => setOwnerAction(null)}
+          />
+        ) : null}
         {rows.length === 0 ? (
-          <p className="px-3 py-4 text-xs text-muted-foreground">
-            {t('automations.sidebar.empty', 'No automations yet.')}
-          </p>
+          <div className="px-3 py-4 text-xs text-muted-foreground">
+            {local.isLoading && !local.hasCompletedInitialLoad ? (
+              t('automations.sidebar.loading', 'Loading automations…')
+            ) : local.failedAuthorityKeys.size > 0 ? (
+              <>
+                <p>{t('automations.sidebar.loadFailed', "Couldn't load automations.")}</p>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="mt-1"
+                  onClick={() => void pageRefresh.refresh()}
+                >
+                  {t('automations.sidebar.retry', 'Retry')}
+                </Button>
+              </>
+            ) : (
+              t('automations.sidebar.empty', 'No local automations yet.')
+            )}
+          </div>
         ) : (
           <ul>
             {rows.map(({ key, name, enabled, row }) => (
