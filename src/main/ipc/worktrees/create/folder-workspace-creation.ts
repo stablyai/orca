@@ -123,7 +123,16 @@ export async function createFolderWorkspace(
     throw error
   }
   const worktree = mergeFolderWorkspace(repo, worktreeId, meta)
-  return { worktree, ...(await prepareFolderWorkspaceCreateSetup(args, repo, store, worktree)) }
+  return {
+    worktree,
+    ...(await prepareFolderWorkspaceCreateSetup(
+      args,
+      repo,
+      store,
+      worktree,
+      materializedTaskFolder?.staleBaseWarning
+    ))
+  }
 }
 
 /** Setup for a new folder-project workspace; the window opens the Setup tab from `setup`, as for a new worktree. */
@@ -131,7 +140,8 @@ export async function prepareFolderWorkspaceCreateSetup(
   args: CreateWorktreeArgsWithSystemProvenance,
   repo: Repo,
   store: Store,
-  worktree: Pick<Worktree, 'id' | 'path' | 'displayName'>
+  worktree: Pick<Worktree, 'id' | 'path' | 'displayName'>,
+  staleBaseWarning?: string
 ): Promise<Pick<CreateWorktreeResult, 'setup' | 'setupTrustMismatch' | 'warning'>> {
   const prepared = await prepareFolderWorktreeSetup({
     // A desktop create is the user's act, as for a new worktree.
@@ -143,9 +153,7 @@ export async function prepareFolderWorkspaceCreateSetup(
     shouldUseSetupRunner: true
   })
   const setup = isPreparedFolderSetup(prepared) ? prepared : undefined
-  const warning = [prepared?.warning, materializedTaskFolder?.staleBaseWarning]
-    .filter(Boolean)
-    .join(' ')
+  const warning = [prepared?.warning, staleBaseWarning].filter(Boolean).join(' ')
   return {
     ...(setup?.setup ? { setup: setup.setup } : {}),
     ...(setup?.setupTrustMismatch ? { setupTrustMismatch: setup.setupTrustMismatch } : {}),
