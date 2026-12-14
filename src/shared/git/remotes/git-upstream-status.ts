@@ -1,10 +1,43 @@
 import type { GitUpstreamStatus } from '../status/git-status-types'
 
+export type GitUpstreamDivergedProbeMode = 'exact' | 'fast'
+
 export type DivergedUpstreamProbe = {
-  behindCommitsArePatchEquivalent: boolean
+  behindCommitsArePatchEquivalent?: boolean
   hasPatchIdCollision?: boolean
-  // The upstream tip, so a marker set at rebase time notices any later fetch that moves it.
+  // Tip OIDs so rebase markers and fast polls notice any ref movement on either side.
+  headOid?: string
   upstreamOid?: string
+}
+
+/** Keep an earlier exact-diff verdict across fast polls while both tips and counts still match. */
+export function preserveVerifiedDivergenceFields(
+  prev: GitUpstreamStatus | undefined,
+  next: GitUpstreamStatus
+): GitUpstreamStatus {
+  if (
+    next.behindCommitsArePatchEquivalent !== undefined ||
+    !prev ||
+    prev.behindCommitsArePatchEquivalent === undefined ||
+    !next.hasUpstream ||
+    !prev.hasUpstream ||
+    next.ahead <= 0 ||
+    next.behind <= 0 ||
+    prev.upstreamName !== next.upstreamName ||
+    prev.ahead !== next.ahead ||
+    prev.behind !== next.behind ||
+    !next.headOid ||
+    !next.upstreamOid ||
+    prev.headOid !== next.headOid ||
+    prev.upstreamOid !== next.upstreamOid
+  ) {
+    return next
+  }
+  return {
+    ...next,
+    behindCommitsArePatchEquivalent: prev.behindCommitsArePatchEquivalent,
+    ...(prev.hasPatchIdCollision ? { hasPatchIdCollision: true } : {})
+  }
 }
 
 export function shouldForcePushWithLeaseForUpstream(
