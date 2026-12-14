@@ -16,7 +16,13 @@ import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
 import { findBotByWorkspace } from '../bot-workspace'
 import { botItemPanel } from '../../../../../shared/bots/bot-item-number-panel'
 
-export type BotItemOpenRequest = { bot: string; uid: string; ownerBotId?: string }
+/** `trigger`: set when the open brought the item's chat forward first; what the user opened it from. */
+export type BotItemOpenRequest = {
+  bot: string
+  uid: string
+  ownerBotId?: string
+  trigger?: Element | null
+}
 
 let request: BotItemOpenRequest | null = null
 const listeners = new Set<() => void>()
@@ -25,12 +31,17 @@ function announce(): void {
   listeners.forEach((listener) => listener())
 }
 
-export function openBotItem(bot: BotRef, uid: string, ownerBotId?: string): void {
+export function openBotItem(
+  bot: BotRef,
+  uid: string,
+  ownerBotId?: string,
+  trigger?: Element | null
+): void {
   const targetBot = readHostBots(bot.hostId).find((entry) => entry.id === bot.id)
   if (targetBot && routeBotOpen(targetBot, { kind: 'item', uid })) {
     return
   }
-  request = { bot: botRefKey(bot), uid, ownerBotId }
+  request = { bot: botRefKey(bot), uid, ownerBotId, trigger }
   useAppStore.getState().setRightSidebarTab('bot-activity')
   useAppStore.getState().setRightSidebarOpen(true)
   announce()
@@ -145,14 +156,14 @@ export function declineBotItemOpenRequest(ask: BotItemOpenRequest): void {
 /** Takes the ask for an item of `bot`, once, and hands its uid to `open`. */
 export function useBotItemOpenRequest(
   bot: BotRef,
-  open: (uid: string, ownerBotId?: string) => void
+  open: (uid: string, ownerBotId?: string, trigger?: Element | null) => void
 ): void {
   const pending = usePendingBotItemOpenRequest(bot)
   useEffect(() => {
     if (pending && request === pending) {
       request = null
       announce()
-      open(pending.uid, pending.ownerBotId)
+      open(pending.uid, pending.ownerBotId, pending.trigger)
     }
   }, [pending, open])
 }

@@ -34,6 +34,12 @@ const chatTreeRead = createBotHostRead<BotChatTreeRead>(
   KEPT_CHAT_TREES
 )
 
+/** The session running `chatId` now, when a /clear moved it on: from the kept read, with no fetch. */
+export function readBotChatLiveSession(bot: BotRef, chatId: string): string | null {
+  const chats = chatTreeRead.snapshot(botRefKey(bot))?.chats
+  return chats?.find((chat) => chat.chatId === chatId)?.liveSessionId ?? null
+}
+
 export type BotChatTree = {
   /** Home first, then waiting on you, replying, newest; closed last. */
   chats: BotChatTreeChat[]

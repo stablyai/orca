@@ -1,0 +1,477 @@
+// @vitest-environment happy-dom
+import { renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as BotSessionOpenModule from '../bot-session-open'
+import type { Bot } from '../../../../../shared/bot-types'
+import type { BotItem } from '../../../../../shared/bots/bot-items'
+import { useAppStore } from '@/store'
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { endSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
+
+type Mocks = {
+  rpc: (host: unknown, method: string, params?: unknown) => Promise<unknown>
+  /** Replaces the chat open for a test that scripts what the open does; null runs the real one. */
+  openChat: null | ((bot: unknown, sessionId: string, intent: unknown) => Promise<boolean>)
+  /** The kept chat tree's sessions a /clear moved each chat to. */
+  live: Record<string, string>
+}
+
+const mocks = vi.hoisted(() => {
+  const hoisted: Mocks & { rpc: ReturnType<typeof vi.fn<Mocks['rpc']>> } = {
+    rpc: vi.fn<Mocks['rpc']>(),
+    openChat: null,
+    live: {}
+  }
+  return hoisted
+})
+
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
+  callRuntimeRpc: (host: unknown, method: string, params?: unknown) =>
+    mocks.rpc(host, method, params),
+  callRuntimeRpcResponse: async (host: unknown, method: string, params?: unknown) => ({
+    id: 'rpc-1',
+    ok: true as const,
+    result: await mocks.rpc(host, method, params)
+  })
+}))
+vi.mock('../bot-session-open', async (importOriginal) => {
+  const actual = await importOriginal<typeof BotSessionOpenModule>()
+  return {
+    ...actual,
+    openBotChatTab: (...args: Parameters<typeof actual.openBotChatTab>) =>
+      mocks.openChat ? mocks.openChat(...args) : actual.openBotChatTab(...args)
+  }
+})
+vi.mock('../use-bot-chat-tree', () => ({
+  readBotChatLiveSession: (_bot: unknown, chatId: string) => mocks.live[chatId] ?? null
+}))
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
+vi.mock('../BotHoverNeedsYou', () => ({ revealBotHome: vi.fn() }))
+
+import {
+  createItemChatSwitch,
+  focusRetainedItemPane,
+  itemChatSession,
+  openBotItemInItsChat
+} from './bot-item-chat-open'
+import { declineBotItemOpenRequest, usePendingBotItemOpenRequest } from './bot-item-open'
+import { selectFocusedChatTab } from '@/lib/focused-chat-workers'
+import { type ChatOpenIntent, watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
+import {
+  registerNativeChatComposerReclaim,
+  requestNativeChatComposerFocus,
+  suppressComposerFocusForItemOpen
+} from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
+import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
+import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+
+const HOME_ID = 'bot-home-1'
+const HOME = `folder:${HOME_ID}`
+const ELSEWHERE_ID = 'project-x'
+const ELSEWHERE = `folder:${ELSEWHERE_ID}`
+
+const BOT: Bot = {
+  id: 'bot-1',
+  name: 'Example Bot',
+  hostId: 'local',
+  folder: 'example',
+  folderWorkspaceId: HOME_ID,
+  agent: 'claude',
+  avatar: null,
+  paused: false,
+  createdAt: 1,
+  updatedAt: 1,
+  notifications: { needsPermission: false, taskComplete: false, couldNotFinish: false },
+  members: [],
+  slack: null,
+  linear: null,
+  github: null,
+  chatSessionId: 'home-chat'
+}
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog stamps a paired server's id on its bots.
+const PAIRED_BOT = { ...BOT, hostId: 'runtime:env-1' } as unknown as Bot
+
+function item(chat: Partial<BotItem['chat']> = {}, owner = BOT.id): BotItem {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the open reads only these fields.
+  return {
+    uid: 'item-12',
+    status: 'needs_you',
+    owner: { botId: owner, name: null },
+    chat: { id: 'chat-a', kind: 'chat', title: 'Draft release notes', ...chat }
+  } as unknown as BotItem
+}
+
+type Tabs = { a: string; b: string; file: string }
+
+/** Home with chats A and B open, B in front; `shown` is the workspace on screen. */
+function seed(shown: string): Tabs {
+  useAppStore.setState({
+    folderWorkspaces: [
+      makeFolderWorkspace({ id: HOME_ID, name: 'Example Bot', folderPath: '/tmp/example' }),
+      makeFolderWorkspace({ id: ELSEWHERE_ID, name: 'Project X', folderPath: '/tmp/x' })
+    ],
+    fetchFolderWorkspaces: async () => {},
+    activeWorktreeId: shown,
+    activeView: 'terminal'
+  })
+  const store = useAppStore.getState()
+  const chat = (entityId: string, label: string): string =>
+    store.createUnifiedTab(HOME, 'agent-session', {
+      id: structuredAgentSessionTabId(entityId),
+      entityId,
+      agentSessionAgent: 'claude',
+      label
+    }).id
+  const a = chat('chat-a', 'Draft release notes')
+  const file = store.createUnifiedTab(HOME, 'editor', { entityId: '/tmp/example/notes.md' }).id
+  const b = chat('chat-b', 'Fix login test')
+  return { a, b, file }
+}
+
+function focusedChat(): string | null {
+  const state = useAppStore.getState()
+  return state.activeWorktreeId === HOME
+    ? (selectFocusedChatTab(state, HOME)?.entityId ?? null)
+    : null
+}
+
+function requestedItem(bot: Bot = BOT): string | null {
+  return renderHook(() => usePendingBotItemOpenRequest(bot)).result.current?.uid ?? null
+}
+
+function requestedTrigger(): Element | null | undefined {
+  return renderHook(() => usePendingBotItemOpenRequest(BOT)).result.current?.trigger
+}
+
+/** The Activity row a Cmd/Ctrl-click opened the item from. */
+function activityRow(): HTMLElement {
+  const row = document.createElement('button')
+  document.body.append(row)
+  return row
+}
+
+async function settle(): Promise<void> {
+  for (let i = 0; i < 20; i += 1) {
+    await Promise.resolve()
+  }
+}
+
+/** A chat open the test resolves: `place` puts A in front as activation does, outside any navigate. */
+function heldOpen(): {
+  intent: () => ChatOpenIntent
+  place: (tabId: string) => void
+  resolve: (opened: boolean) => void
+} {
+  let intent: ChatOpenIntent | null = null
+  let resolve: (opened: boolean) => void = () => {}
+  mocks.openChat = (_bot, _session, passed) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: openBotChatTab's third argument.
+    intent = passed as ChatOpenIntent
+    return new Promise<boolean>((done) => {
+      resolve = done
+    })
+  }
+  return {
+    intent: () => intent!,
+    place: (tabId) => {
+      useAppStore.getState().setActiveWorktree(HOME)
+      useAppStore.getState().activateTab(tabId, { worktreeId: HOME })
+    },
+    resolve: (opened) => resolve(opened)
+  }
+}
+
+beforeEach(() => {
+  mocks.rpc.mockReset()
+  mocks.rpc.mockImplementation(async () => ({}))
+  mocks.openChat = null
+  mocks.live = {}
+  setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
+  clearRuntimeCompatibilityCache()
+  useAppStore.setState(useAppStore.getInitialState(), true)
+})
+
+afterEach(() => {
+  const pending = renderHook(() => usePendingBotItemOpenRequest(BOT)).result.current
+  if (pending) {
+    declineBotItemOpenRequest(pending)
+  }
+  endSharedBotPendingOpen()
+})
+
+describe('itemChatSession', () => {
+  it('opens the chat that asked, Home by its live session, and a deleted chat as Home', () => {
+    expect(itemChatSession(BOT, item())).toBe('chat-a')
+    expect(itemChatSession(BOT, item({ kind: 'thread', id: 'thread-1' }))).toBe('thread-1')
+    expect(itemChatSession(BOT, item({ kind: 'home', id: 'home-root' }))).toBe('home-chat')
+    expect(itemChatSession(BOT, item({ gone: true }))).toBe('home-chat')
+  })
+
+  it('follows a /clear to the session running the chat now', () => {
+    mocks.live = { 'chat-a': 'chat-a-cleared', 'home-chat': 'home-chat-cleared' }
+    expect(itemChatSession(BOT, item())).toBe('chat-a-cleared')
+    expect(itemChatSession(BOT, item({ kind: 'home', id: 'home-root' }))).toBe('home-chat-cleared')
+  })
+
+  it('keeps the open as it was for an automation run, another bot, or a teammate', () => {
+    expect(itemChatSession(BOT, item({ kind: 'automation', id: 'run-1' }))).toBeNull()
+    expect(itemChatSession(BOT, item({}, 'bot-2'))).toBeNull()
+    const viewer = { ...BOT, shareViewer: { accountId: 'acct-2', ownerName: 'Sam', people: [] } }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only shareViewer's presence is read.
+    expect(itemChatSession(viewer as unknown as Bot, item())).toBeNull()
+    expect(
+      itemChatSession({ ...BOT, folderWorkspaceId: 'accepted-share-bot-1' }, item())
+    ).toBeNull()
+  })
+})
+
+describe('Activity → Open in bot', () => {
+  it('from another workspace, brings chat A forward and opens the item beside it', async () => {
+    const tabs = seed(ELSEWHERE)
+    const reclaim = vi.fn()
+    const unregister = registerNativeChatComposerReclaim(tabs.a, reclaim, null)
+    const row = activityRow()
+    openBotItemInItsChat(BOT, item(), row)
+    await vi.waitFor(() => expect(requestedItem()).toBe('item-12'))
+    expect(useAppStore.getState().activeWorktreeId).toBe(HOME)
+    expect(focusedChat()).toBe('chat-a')
+    expect(requestedTrigger()).toBe(row)
+    // Activation left focus for the item: A's composer was never asked to take it.
+    expect(reclaim).not.toHaveBeenCalled()
+    unregister()
+  })
+
+  it('from another workspace, for a paired server bot whose Home admission switches workspace', async () => {
+    const tabs = seed(ELSEWHERE)
+    const open = heldOpen()
+    openBotItemInItsChat(PAIRED_BOT, item(), null)
+    await settle()
+    // Admission shows Home outside the open's navigation, which replaces its watch.
+    useAppStore.getState().setActiveWorktree(HOME)
+    expect(open.intent().moved()).toBe(true)
+    open.place(tabs.a)
+    open.resolve(true)
+    await settle()
+    expect(focusedChat()).toBe('chat-a')
+    expect(requestedItem(PAIRED_BOT)).toBe('item-12')
+  })
+
+  it('opens nothing when the user moved to another chat before the open finished', async () => {
+    const tabs = seed(ELSEWHERE)
+    const open = heldOpen()
+    openBotItemInItsChat(BOT, item(), null)
+    await settle()
+    open.place(tabs.a)
+    useAppStore.getState().activateTab(tabs.b, { worktreeId: HOME })
+    open.resolve(true)
+    await settle()
+    expect(focusedChat()).toBe('chat-b')
+    expect(requestedItem()).toBeNull()
+  })
+
+  it('opens nothing for an older click once a newer sidebar open started', async () => {
+    const tabs = seed(ELSEWHERE)
+    const open = heldOpen()
+    openBotItemInItsChat(BOT, item(), null)
+    await settle()
+    mocks.openChat = async () => false
+    openBotItemInItsChat(BOT, item({ id: 'chat-b' }), null)
+    open.place(tabs.a)
+    open.resolve(true)
+    await settle()
+    expect(requestedItem()).toBeNull()
+  })
+
+  it('with A already in front, opens the item without opening the chat again', async () => {
+    const tabs = seed(HOME)
+    useAppStore.getState().activateTab(tabs.a, { worktreeId: HOME })
+    const open = vi.fn(async () => true)
+    mocks.openChat = open
+    const row = activityRow()
+    openBotItemInItsChat(BOT, item(), row)
+    await vi.waitFor(() => expect(requestedItem()).toBe('item-12'))
+    expect(open).not.toHaveBeenCalled()
+    expect(requestedTrigger()).toBe(row)
+  })
+
+  it('keeps the single Home route when another window shows the chat', async () => {
+    const tabs = seed(ELSEWHERE)
+    const tabA = useAppStore
+      .getState()
+      .unifiedTabsByWorktree[HOME]!.find((tab) => tab.id === tabs.a)!
+    setWindowOwnershipSnapshot(
+      {
+        claims: [
+          {
+            windowKey: 'win-2',
+            windowNumber: 2,
+            claims: [{ kind: 'group', hostId: 'local', workspaceKey: HOME, groupId: tabA.groupId }]
+          }
+        ],
+        ownerByWorkspace: {},
+        splitByWorkspace: {
+          [workspaceIdentityOf('local', HOME)]: [
+            { windowKey: 'win-2', tabIds: [tabs.a], agentSessionIds: ['chat-a'] }
+          ]
+        }
+      },
+      { hydrated: true }
+    )
+    const open = vi.fn(async () => true)
+    mocks.openChat = open
+    openBotItemInItsChat(BOT, item(), null)
+    await vi.waitFor(() => expect(requestedItem()).toBe('item-12'))
+    expect(open).not.toHaveBeenCalled()
+  })
+})
+
+describe('panel Needs you row', () => {
+  it('shows the item only once chat A is in front, with A focused', async () => {
+    const tabs = seed(HOME)
+    const open = heldOpen()
+    const show = vi.fn(() => expect(focusedChat()).toBe('chat-a'))
+    createItemChatSwitch().open(BOT, item(), show)
+    await settle()
+    expect(show).not.toHaveBeenCalled()
+    open.place(tabs.a)
+    open.resolve(true)
+    await settle()
+    expect(show).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows nothing beside B when the open of A is refused', async () => {
+    seed(HOME)
+    const open = heldOpen()
+    const show = vi.fn()
+    createItemChatSwitch().open(BOT, item(), show)
+    open.resolve(false)
+    await settle()
+    expect(show).not.toHaveBeenCalled()
+    expect(focusedChat()).toBe('chat-b')
+  })
+
+  it("a newer row whose chat is already shown wins: A's open stops and its item never shows", async () => {
+    const tabs = seed(HOME)
+    const open = heldOpen()
+    const itemChat = createItemChatSwitch()
+    const showA = vi.fn()
+    const showB = vi.fn()
+    itemChat.open(BOT, item(), showA)
+    await settle()
+    itemChat.open(BOT, item({ id: 'chat-b' }), showB)
+    expect(showB).toHaveBeenCalledTimes(1)
+    expect(open.intent().moved()).toBe(true)
+    open.place(tabs.a)
+    open.resolve(true)
+    await settle()
+    expect(showA).not.toHaveBeenCalled()
+  })
+
+  it('cancelling never stops a newer, unrelated chat open', async () => {
+    seed(HOME)
+    heldOpen()
+    const itemChat = createItemChatSwitch()
+    itemChat.open(BOT, item(), vi.fn())
+    await settle()
+    const newer = watchChatOpenIntent('another chat')
+    itemChat.cancel()
+    expect(newer.moved()).toBe(false)
+    newer.stop()
+  })
+
+  it('stays put when A shares a split with B: the split change is the open itself', async () => {
+    const tabs = seed(HOME)
+    const open = heldOpen()
+    const store = useAppStore.getState()
+    const group = store.groupsByWorktree[HOME]?.[0]
+    store.createEmptySplitGroup(HOME, group!.id, 'right')
+    store.moveUnifiedTabToGroup(tabs.a, useAppStore.getState().activeGroupIdByWorktree[HOME]!)
+    store.focusGroup(HOME, group!.id)
+    store.activateTab(tabs.b, { worktreeId: HOME })
+    const show = vi.fn()
+    createItemChatSwitch().open(BOT, item(), show)
+    await settle()
+    const target = useAppStore.getState().unifiedTabsByWorktree[HOME]!.find((t) => t.id === tabs.a)!
+    useAppStore.getState().focusGroup(HOME, target.groupId)
+    open.place(tabs.a)
+    open.resolve(true)
+    await settle()
+    expect(focusedChat()).toBe('chat-a')
+    expect(show).toHaveBeenCalledTimes(1)
+  })
+
+  it("treats A's tab as in front whether it is keyed by the chat's root or its /clear successor", () => {
+    seed(HOME)
+    mocks.live = { 'chat-b': 'chat-b-cleared' }
+    const open = vi.fn(async () => true)
+    mocks.openChat = open
+    const show = vi.fn()
+    createItemChatSwitch().open(BOT, item({ id: 'chat-b' }), show)
+    expect(show).toHaveBeenCalledTimes(1)
+    expect(open).not.toHaveBeenCalled()
+  })
+
+  it('opens at once, with no chat open, for a non-chat tab or A already in front', () => {
+    const tabs = seed(HOME)
+    const open = vi.fn(async () => true)
+    mocks.openChat = open
+    const show = vi.fn()
+    useAppStore.getState().activateTab(tabs.file, { worktreeId: HOME })
+    createItemChatSwitch().open(BOT, item(), show)
+    useAppStore.getState().activateTab(tabs.a, { worktreeId: HOME })
+    createItemChatSwitch().open(BOT, item(), show)
+    expect(show).toHaveBeenCalledTimes(2)
+    expect(open).not.toHaveBeenCalled()
+  })
+})
+
+describe('composer focus while an item opens', () => {
+  it('an item pane kept open takes focus back from the opener or the chat, never from elsewhere', async () => {
+    document.body.innerHTML = `
+      <div data-right-sidebar-panel-column><div data-bot-item-pane tabindex="-1"></div></div>
+      <div data-native-chat-root><textarea></textarea></div>
+      <button id="row"></button><input id="search" />`
+    const pane = document.querySelector<HTMLElement>('[data-bot-item-pane]')!
+    const nextFrame = (): Promise<void> =>
+      new Promise((done) => requestAnimationFrame(() => done()))
+    const row = document.getElementById('row')!
+    for (const from of [row, document.querySelector('textarea')!]) {
+      from.focus()
+      focusRetainedItemPane(row)
+      await nextFrame()
+      expect(document.activeElement).toBe(pane)
+    }
+    const search = document.getElementById('search')!
+    search.focus()
+    focusRetainedItemPane(row)
+    await nextFrame()
+    expect(document.activeElement).toBe(search)
+    document.body.innerHTML = ''
+  })
+
+  it("drops only the item chat's activation focus, keeps appended text, and releases by identity", () => {
+    const reclaimA = vi.fn()
+    const reclaimC = vi.fn()
+    const offA = registerNativeChatComposerReclaim('tab-a', reclaimA, null)
+    const offC = registerNativeChatComposerReclaim('tab-c', reclaimC, null)
+    const older = suppressComposerFocusForItemOpen((tab) => tab === 'tab-a')
+    const newer = suppressComposerFocusForItemOpen((tab) => tab === 'tab-a')
+    requestNativeChatComposerFocus('tab-a')
+    requestNativeChatComposerFocus('tab-c')
+    requestNativeChatComposerFocus('tab-a', { append: 'yes' })
+    expect(reclaimA).toHaveBeenCalledTimes(1)
+    expect(reclaimA).toHaveBeenLastCalledWith(false, [], { append: 'yes' })
+    expect(reclaimC).toHaveBeenCalledTimes(1)
+    // The older open finishing leaves the newer one's suppression in place.
+    older()
+    requestNativeChatComposerFocus('tab-a')
+    expect(reclaimA).toHaveBeenCalledTimes(1)
+    newer()
+    requestNativeChatComposerFocus('tab-a')
+    expect(reclaimA).toHaveBeenCalledTimes(2)
+    offA()
+    offC()
+  })
+})
