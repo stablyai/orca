@@ -20,9 +20,12 @@ function scriptUrl(name: string): string {
   return pathToFileURL(resolve('config/scripts', name)).href
 }
 
-function isLocaleCatalog(id: string): boolean {
+export function isMainLocaleCatalog(id: string): boolean {
+  if (!id.endsWith('.json')) {
+    return false
+  }
   const relativePath = relative(LOCALES_DIR, id)
-  return !relativePath.startsWith('..') && !relativePath.includes(sep) && id.endsWith('.json')
+  return !relativePath.startsWith('..') && !relativePath.includes(sep)
 }
 
 function isNamed(key: string, evidence: KeyEvidence): boolean {
@@ -90,7 +93,7 @@ export function createMainLocaleSubsetPlugin(): Plugin {
       evidence = stripPluralLiterals(collected)
     },
     async load(id) {
-      if (!evidence || !isLocaleCatalog(id)) {
+      if (!evidence || !isMainLocaleCatalog(id)) {
         return null
       }
       const catalog: Catalog = JSON.parse(await readFile(id, 'utf8'))

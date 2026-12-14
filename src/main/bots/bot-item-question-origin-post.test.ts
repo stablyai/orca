@@ -9,6 +9,7 @@ import type { ConnectorActionRequest } from '../connector-cloud/connector-action
 import { postConnectorReply } from '../connector-cloud/connector-replies'
 import { ConnectorAccountTransport } from '../connector-cloud/connector-transport'
 import { FakeConnectorCloud } from '../connector-cloud/fake-connector-cloud.test-fixture'
+import { BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED } from './bot-item-question-origin-card'
 import {
   botItemQuestionCardText,
   botItemQuestionChoices,
@@ -58,7 +59,8 @@ function harness(
     'actions',
     CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE,
     CONNECTOR_CLOUD_REPLY_CHOICES_REF_FEATURE
-  ]
+  ],
+  startedIn: string | null = null
 ) {
   const fake = new FakeConnectorCloud()
   const transport = new ConnectorAccountTransport(fake.origin, fake.mintFor('ada'), fake.fetch)
@@ -68,10 +70,11 @@ function harness(
   let factStatus: 'needs_you' | 'working' | 'done' | 'canceled' = 'needs_you'
   let factQuestionEvent: number | null = record.questionEvent
   const deps: BotItemQuestionOriginDeps = {
+    enabled: true,
     linkOfChat: async () => link,
     reportFact: async () => ({
       item: { status: factStatus, questionEvent: factQuestionEvent },
-      startedIn: null
+      startedIn
     }),
     stillLinked: () => true,
     runningTurn: () => null,
@@ -301,15 +304,116 @@ describe('postBotItemQuestionToOrigin', () => {
     expect(acts).toEqual([])
   })
 
-  it('posts nothing for a chat that answers no thread of the bot, a DM, or another write', async () => {
-    const links: Link[] = [
-      null,
-      { ...threadLink, externalId: 'T1:D7:D7:U5' },
-      { ...threadLink, bot: { kind: 'bot-chat', botId: 'b1' } },
-      { ...threadLink, bot: { kind: 'bot', botId: 'other' } }
+  it('posts and settles in a top-level Slack DM and a DM thread with matching startedIn', async () => {
+    const dmLink: Link = { ...threadLink, externalId: 'T1:D7:D7:U5' }
+    const dmThreadLink: Link = { ...threadLink, externalId: 'T1:D7:1792.9:U5' }
+
+    // Top-level DM: with choices (reply) + settle in place with empty thread segment (`::post-...`).
+    const dmWithChoices = harness(
+      dmLink,
+      ['actions', CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE, CONNECTOR_CLOUD_REPLY_CHOICES_REF_FEATURE],
+      'https://app.slack.com/client/T1/D7'
+    )
+    await postBotItemQuestionToOrigin(dmWithChoices.deps, bot, singleChoiceItem, record, asked(6))
+    await settleBotItemQuestionOrigin(dmWithChoices.deps, 'u1', 6, 'answered')
+    expect(dmWithChoices.acts).toEqual([
+      {
+        botId: 'b1',
+        verb: 'reply',
+        conversation: { source: 'slack', externalId: 'T1:D7:D7:U5' },
+        turnFor: 'none',
+        args: {
+          postId: 'item-ask:u1:6',
+          text: '❓ #41 Fix flaky upload test\nMerge the fix now or wait for CI?\n[Open in Orca](item:41)',
+          choices: ['Merge now', 'Wait for CI']
+        }
+      },
+      {
+        botId: 'b1',
+        verb: 'edit',
+        ref: 'slack:T1:D7::post-item-ask%3Au1%3A6',
+        args: {
+          text: '❓ #41 Fix flaky upload test · ✓ Answered in Orca',
+          clearChoices: true
+        }
+      }
+    ])
+
+    // Top-level DM without choices: verb 'post' uses `slack:T1:D7`.
+    const dmNoChoices = harness(dmLink, ['actions'])
+    await postBotItemQuestionToOrigin(dmNoChoices.deps, bot, singleChoiceItem, record, asked(6))
+    expect(dmNoChoices.acts).toEqual([
+      {
+        botId: 'b1',
+        verb: 'post',
+        ref: 'slack:T1:D7',
+        turnFor: 'none',
+        args: {
+          postId: 'item-ask:u1:6',
+          text: '❓ #41 Fix flaky upload test\nMerge the fix now or wait for CI?\n[Open in Orca](item:41)'
+        }
+      }
+    ])
+
+    // Thread inside a DM: posts and settles with threadTs in ref.
+    const dmThread = harness(
+      dmThreadLink,
+      ['actions', CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE, CONNECTOR_CLOUD_REPLY_CHOICES_REF_FEATURE],
+      'https://app.slack.com/client/T1/D7/thread/D7-1792.9'
+    )
+    await postBotItemQuestionToOrigin(dmThread.deps, bot, singleChoiceItem, record, asked(6))
+    await settleBotItemQuestionOrigin(dmThread.deps, 'u1', 6, 'done')
+    expect(dmThread.acts).toEqual([
+      {
+        botId: 'b1',
+        verb: 'reply',
+        conversation: { source: 'slack', externalId: 'T1:D7:1792.9:U5' },
+        turnFor: 'none',
+        args: {
+          postId: 'item-ask:u1:6',
+          text: '❓ #41 Fix flaky upload test\nMerge the fix now or wait for CI?\n[Open in Orca](item:41)',
+          choices: ['Merge now', 'Wait for CI']
+        }
+      },
+      {
+        botId: 'b1',
+        verb: 'edit',
+        ref: 'slack:T1:D7:1792.9:post-item-ask%3Au1%3A6',
+        args: {
+          text: '❓ #41 Fix flaky upload test · ✓ Done',
+          clearChoices: true
+        }
+      }
+    ])
+
+    const dmThreadNoChoices = harness(dmThreadLink, ['actions'])
+    await postBotItemQuestionToOrigin(
+      dmThreadNoChoices.deps,
+      bot,
+      singleChoiceItem,
+      record,
+      asked(6)
+    )
+    expect(dmThreadNoChoices.acts[0]).toMatchObject({
+      verb: 'post',
+      ref: 'slack:T1:D7:1792.9'
+    })
+  })
+
+  it('posts nothing for a bare channel, muted DM, unlinked chat, wrong startedIn, or another write', async () => {
+    const dmLink: Link = { ...threadLink, externalId: 'T1:D7:D7:U5' }
+    const cases: { link: Link; startedIn?: string | null }[] = [
+      { link: null },
+      { link: { ...threadLink, externalId: 'T1:C9:C9:U5' } },
+      { link: { ...dmLink, muted: true } },
+      { link: { ...threadLink, bot: { kind: 'bot-chat', botId: 'b1' } } },
+      { link: { ...threadLink, bot: { kind: 'bot', botId: 'other' } } },
+      { link: dmLink, startedIn: 'https://app.slack.com/client/T1/D8' },
+      { link: dmLink, startedIn: 'https://app.slack.com/client/T1/D7/thread/D7-1792.9' },
+      { link: dmLink, startedIn: 'https://github.com/org/repo/issues/1' }
     ]
-    for (const link of links) {
-      const { fake, deps, acts, notes } = harness(link)
+    for (const entry of cases) {
+      const { fake, deps, acts, notes } = harness(entry.link, undefined, entry.startedIn ?? null)
       await postBotItemQuestionToOrigin(deps, bot, singleChoiceItem, record, asked(6))
       expect(acts).toEqual([])
       expect(fake.requests).toEqual([])
@@ -319,6 +423,23 @@ describe('postBotItemQuestionToOrigin', () => {
     const otherWrite = harness(threadLink)
     await postBotItemQuestionToOrigin(otherWrite.deps, bot, singleChoiceItem, record, asked(3))
     expect(otherWrite.acts).toEqual([])
+  })
+
+  it('posts nothing when the switch is off by default for both Slack threads and DMs', async () => {
+    expect(BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED).toBe(false)
+    const dmLink: Link = { ...threadLink, externalId: 'T1:D7:D7:U5' }
+    for (const [link, startedIn] of [
+      [threadLink, 'https://app.slack.com/client/T1/C9/thread/C9-1792.9'],
+      [dmLink, 'https://app.slack.com/client/T1/D7']
+    ] as const) {
+      const { fake, deps, acts, notes, posted } = harness(link, undefined, startedIn)
+      const { enabled: _enabled, ...defaultDeps } = deps
+      await postBotItemQuestionToOrigin(defaultDeps, bot, singleChoiceItem, record, asked(6))
+      expect(acts).toEqual([])
+      expect(fake.requests).toEqual([])
+      expect(notes).toEqual([])
+      expect(posted.size).toBe(0)
+    }
   })
 
   it('accepts optional delivery choice and clearChoices in machine schemas', () => {

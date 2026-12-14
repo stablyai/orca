@@ -7,7 +7,10 @@ import {
   isEligibleInactiveAntigravityCredential,
   sweepStaleInactiveAntigravityHomes
 } from './antigravity-inactive-account-usage'
-import { ANTIGRAVITY_USAGE_ARGS } from './antigravity-usage-command'
+import {
+  ANTIGRAVITY_USAGE_ARGS,
+  ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS
+} from './antigravity-usage-command'
 import type { HostAntigravityRunner } from './antigravity-usage-host-program'
 
 const VALID_USAGE_STDOUT =
@@ -49,7 +52,10 @@ const probeResult = (stdout: string, code = 0, stderr = '') => ({
   timedOut: false
 })
 
-function makeRunner(run: HostAntigravityRunner['run']): HostAntigravityRunner {
+function makeRunner(
+  run: HostAntigravityRunner['run'],
+  verifiedVersion = '1.5.21'
+): HostAntigravityRunner & { verifiedVersion: string } {
   return {
     homePath: realHome,
     env: {
@@ -63,7 +69,8 @@ function makeRunner(run: HostAntigravityRunner['run']): HostAntigravityRunner {
     },
     platform: 'linux',
     run,
-    verifyVersion: async () => ({ supported: true, version: '1.5.26' })
+    verifyVersion: async () => ({ supported: true, version: verifiedVersion }),
+    verifiedVersion
   }
 }
 
@@ -216,6 +223,26 @@ describe('antigravity-inactive-account-usage', () => {
     await writeFile(join(orphan, 'leftover'), 'x', { mode: 0o600 })
     await sweepStaleInactiveAntigravityHomes(usageRoot)
     await expect(lstat(orphan)).rejects.toThrow()
+  })
+
+  it('uses agy usage on 1.5.22+ runners and keeps -p /usage for older releases (#65208)', async () => {
+    const observed: string[][] = []
+    const run: HostAntigravityRunner['run'] = async (args) => {
+      observed.push([...args])
+      return probeResult(VALID_USAGE_STDOUT)
+    }
+    for (const [id, version] of [
+      ['acct-modern', '1.5.29'],
+      ['acct-legacy', '1.5.21']
+    ]) {
+      const result = await fetchInactiveAntigravityAccountUsage(
+        { id, credentials: makeCredential() },
+        makeRunner(run, version),
+        { usageRootDir: usageRoot }
+      )
+      expect(result.kind).toBe('ok')
+    }
+    expect(observed).toEqual([[...ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS], [...ANTIGRAVITY_USAGE_ARGS]])
   })
 
   it('obeys R2: latches runtime when a billed model turn is observed', async () => {

@@ -1,5 +1,5 @@
 import { sanitizeCrashReportDetails } from '../../../shared/crash-reporting/crash-report-redaction'
-import { flushActiveSink, startSpan } from '../../observability/tracer'
+import { drainActiveSinkAsync, startSpan } from '../../observability/tracer'
 import type { CrashReportStore } from '../reports/crash-report-store'
 import { minidumpSignatureDetails } from '../minidumps/minidump-crash-signature'
 import type { CapturedMinidump } from '../capture/crashpad-capture'
@@ -38,5 +38,5 @@ export async function attachProcessGoneMinidumpSignature(
     }
   })
   span.end()
-  flushActiveSink()
+  drainActiveSinkAsync()
 }

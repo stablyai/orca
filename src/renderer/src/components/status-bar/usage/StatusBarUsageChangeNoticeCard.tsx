@@ -14,11 +14,11 @@ type AnchorPosition = { bottom: number; left: number }
 
 function measureAnchorPosition(anchor: HTMLElement): AnchorPosition {
   const rect = anchor.getBoundingClientRect()
-  const maxLeft = Math.max(8, window.innerWidth - CARD_WIDTH_PX - 16)
+  const maxLeft = Math.max(16, window.innerWidth - CARD_WIDTH_PX - 8)
   return {
     // Anchor fixed positioning above the meters through viewport resizing.
     bottom: Math.max(8, window.innerHeight - rect.top + ANCHOR_GAP_PX),
-    left: Math.min(Math.max(8, rect.left), maxLeft)
+    left: Math.min(Math.max(16, rect.left), maxLeft)
   }
 }
 
@@ -113,7 +113,7 @@ export function StatusBarUsageChangeNoticeCard({
             role="status"
             aria-label={title}
             // Stay below provider menus so they remain clickable.
-            className="status-bar-change-notice-card fixed z-[50] w-[320px] max-w-[calc(100vw-16px)] rounded-lg p-3.5"
+            className="status-bar-change-notice-card fixed z-[50] w-[320px] max-w-[calc(100vw-24px)] rounded-lg p-3.5"
             style={{
               bottom: anchorPosition.bottom,
               left: anchorPosition.left
