@@ -29,7 +29,9 @@ export async function deliverLocalMessage(
   input: ConnectorStartInput,
   newThread = false
 ): Promise<Delivery> {
-  if (!newThread && seam.linkedChat?.(key)) {
+  const existing = !newThread ? seam.linkedChat?.(key, input.target.botId) : null
+  // A DM link still bound to the bot's Chat moves to its own chat via seam.start (botChatFor).
+  if (existing && !(input.target.kind === 'bot' && existing.bot?.kind === 'bot-chat')) {
     try {
       const sent = await seam.send(host, key, id, {
         text: input.prompt,
