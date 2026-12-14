@@ -10168,12 +10168,10 @@
           "0c64dc2a64": "Gemini CLI (hérité)",
           "3d245ef7d9": "Codex signale que cette connexion est périmée",
           "589eba1eee": "Réauthentification requise",
-          "b4c9450319": "Aucun compte Codex géré pour {{value0}}. Orca utilisera la connexion Codex par défaut du système de cet environnement jusqu'à ce que vous en ajoutiez un ici.",
           "93c47b333a": "Connexion requise",
           "f2a265f8c7": "Valeur par défaut du système",
           "94d351af4a": "Comptes IA",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "Aucun compte Claude géré pour {{value0}}. Orca utilisera la connexion Claude par défaut du système de cet environnement jusqu'à ce que vous en ajoutiez un ici.",
           "fcc4093fc1": "Utiliser la connexion Codex sur {{value0}}.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Échec de la mise à jour du compte Claude.",
@@ -10227,8 +10225,6 @@
           "loadAccountsFailed": "Impossible de charger les comptes du fournisseur.",
           "accountScopePrefix": "Portée des comptes",
           "accountScopeRemoteServerUnnamed": "Serveur distant",
-          "remoteEmptyClaudeAccounts": "Aucun compte Claude géré sur {{value0}}. Il utilise sa connexion Claude par défaut du système ; ajoutez des comptes sur ce serveur.",
-          "remoteEmptyCodexAccounts": "Aucun compte Codex géré sur {{value0}}. Il utilise sa connexion Codex par défaut du système ; ajoutez des comptes sur ce serveur.",
           "codexSystemDefaultCustomProvider": "Fournisseur personnalisé — aucune consommation suivie.",
           "codexSystemDefaultNeedsSignIn": "Aucune connexion Codex trouvée pour {{value0}}.",
           "codexConfigSyncMissingSource": "Codex utilise toujours les derniers paramètres synchronisés car {{value0}} est absent. Restaurez ce fichier pour reprendre la synchronisation.",
@@ -28484,7 +28480,6 @@
     "remoteScopeAccountsAddHere": "Affichage des comptes gérés par {{value0}}. Les nouveaux comptes s'y connectent ; vous terminez dans le navigateur de cet appareil.",
     "directory": {
       "active": "Actif",
-      "addProvider": "Ajouter un compte {{provider}}",
       "auto": "Essayer le compte éligible suivant lorsqu’une limite d’utilisation est atteinte.",
       "autoShort": "Basculement auto",
       "busy": "Attendez la fin de la mise à jour du compte.",
@@ -28512,9 +28507,7 @@
       "selected": "Comptes actuels",
       "settings": "Paramètres {{provider}}",
       "signInClaude": "Se connecter avec Claude",
-      "signInCodex": "Se connecter avec Codex",
-      "switch": "Basculer",
-      "usageOnly": "Utilisation uniquement"
+      "signInCodex": "Se connecter avec Codex"
     }
   },
   "osDocumentOpen": {

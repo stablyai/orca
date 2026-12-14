@@ -106,25 +106,25 @@ export function AccountDirectory({
     }
     reveal(id)
   }
-  const controls = (id: string) => {
-    const provider =
-      id === 'accounts-codex'
-        ? 'codex'
-        : id === 'accounts-claude'
-          ? 'claude'
-          : id === 'accounts-antigravity'
-            ? 'antigravity'
-            : null
-    if (!provider) {
-      return null
-    }
+  const managed = (id: string) =>
+    id === 'accounts-codex'
+      ? 'codex'
+      : id === 'accounts-claude'
+        ? 'claude'
+        : id === 'accounts-antigravity'
+          ? 'antigravity'
+          : null
+  const settings = (id: string) => {
+    const provider = managed(id)
+    return provider && <ProviderSettings provider={provider} model={model} />
+  }
+  const add = (id: string) => {
+    const provider = managed(id)
     return (
-      <>
-        {provider !== 'antigravity' && (
-          <AddAccountMenu provider={provider} model={model} reveal={revealAddition} />
-        )}
-        <ProviderSettings provider={provider} model={model} />
-      </>
+      provider &&
+      provider !== 'antigravity' && (
+        <AddAccountMenu provider={provider} model={model} reveal={revealAddition} />
+      )
     )
   }
   const searchingSettings = Boolean(model.searchQuery.trim())
@@ -211,11 +211,11 @@ export function AccountDirectory({
         </div>
       )}
       <AccountQuery value={filter}>
-        <ProviderDirectory value={{ expanded, reveal, all, searchingSettings, controls }}>
+        <ProviderDirectory value={{ expanded, reveal, all, searchingSettings, settings, add }}>
           <SettingsGroup bodyRef={body} className="not-has-[[data-provider-result]]:hidden">
             {children}
             {!filter && !searchingSettings && (
-              <div className="-mx-5 hidden border-t border-border [[data-settings-group-body]:has(>[data-provider-setup])>&]:block">
+              <div className="-mx-5 hidden [[data-settings-group-body]:has(>[data-provider-setup])>&]:block">
                 <Button
                   variant="ghost-muted-inset"
                   size="inline"

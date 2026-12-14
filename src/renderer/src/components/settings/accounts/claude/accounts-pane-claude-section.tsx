@@ -13,8 +13,9 @@ import { AccountProvider, useAccountFilter } from '../account-provider'
 import { AccountRosterStatus } from '../account-roster-status'
 import { managedProviderSummary } from '../managed-provider-summary'
 import { renderClaudeAccountRow } from './accounts-pane-claude-account-row'
-import { AccountCard, AccountCardPlaceholder } from '../account-card'
+import { AccountCard } from '../account-card'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
+import { AccountUsageColumns } from '../account-usage-columns'
 import { AccountUsageDetails, AccountUsageSummary } from '../account-card-usage'
 import { getClaudeAccountRuntimeLabel, joinAccountDetails } from '../scope/accounts-pane-runtime'
 import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
@@ -139,6 +140,7 @@ function ClaudeAccounts({
           <AccountRosterStatus model={model} />
         ) : (
           <>
+            {(visibleClaudeAccounts.length > 0 || summary.systemUsage) && <AccountUsageColumns />}
             <SavedAccountList
               {...orderedAccountList(
                 model.accountOrder,
@@ -150,21 +152,6 @@ function ClaudeAccounts({
               resetKey={`${accountOwner.kind}:${accountOwner.kind === 'environment' ? accountOwner.environmentId : 'local'}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
               t={t}
               getSearchText={searchText}
-              emptyState={
-                <AccountCardPlaceholder>
-                  {isRemoteAccountScope
-                    ? t(
-                        'auto.components.settings.AccountsPane.remoteEmptyClaudeAccounts',
-                        'No managed Claude accounts on {{value0}}. It uses its system default Claude login; add accounts on that server.',
-                        { value0: accountRuntimeSentenceLabel }
-                      )
-                    : t(
-                        'auto.components.settings.AccountsPane.3fe7862418',
-                        "No managed Claude accounts for {{value0}}. Orca will use that environment's system default Claude login until you add one here.",
-                        { value0: accountRuntimeSentenceLabel }
-                      )}
-                </AccountCardPlaceholder>
-              }
               renderAccount={(account, handle) =>
                 renderClaudeAccountRow(account, model, t, intlLocale, handle)
               }
@@ -184,7 +171,7 @@ function ClaudeAccounts({
                 }
                 usage={
                   !systemClaudeNeedsSignIn ? (
-                    <AccountUsageSummary limits={summary.systemUsage} />
+                    <AccountUsageSummary limits={summary.systemUsage} labeled={false} />
                   ) : undefined
                 }
                 title={

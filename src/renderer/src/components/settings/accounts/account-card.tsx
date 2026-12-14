@@ -83,7 +83,8 @@ export function AccountCard({
   const t = useTranslate()
   const identity = label ?? (typeof title === 'string' ? title : '')
   const currentText = t('accounts.directory.active', 'Active')
-  const switchText = t('accounts.directory.switch', 'Switch')
+  const switchText = t('accounts.directory.use', 'Use')
+  const selectable = Boolean(onSelect) && !active && !selectDisabled && !selecting && !editing
   const rowActions =
     actions ??
     (active && onSelect && !selectDisabled ? (
@@ -93,7 +94,6 @@ export function AccountCard({
     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
       <span className={cn('min-w-0 text-sm font-medium', renaming && 'opacity-60')}>{title}</span>
       {renaming && !editing ? <LoadingSpinner className="size-3" /> : null}
-      {active && <Badge variant="accountTag">{currentText}</Badge>}
       {tags}
       {paused ? (
         <span className="text-xs text-muted-foreground">
@@ -110,8 +110,35 @@ export function AccountCard({
       data-account-card=""
       data-settings-row=""
       data-current={active || undefined}
-      className={cn('@container relative min-w-0 py-2', orderHandle && 'pl-6')}
+      className={cn(
+        // Every row keeps the dot/handle slot so names line up under the provider name.
+        'group/card @container relative -mr-2 -ml-2 min-w-0 rounded-md py-2 pr-2 pl-8 @min-[440px]/providers:-ml-8',
+        active && 'bg-accent',
+        selectable && 'cursor-pointer can-hover:hover:bg-accent/50'
+      )}
+      onClick={(event) => {
+        const target = event.target as HTMLElement
+        // Row clicks switch; controls inside the row and portaled menus keep their own clicks.
+        if (
+          selectable &&
+          event.currentTarget.contains(target) &&
+          !target.closest('button,a,input')
+        ) {
+          onSelect?.()
+        }
+      }}
     >
+      {active && (
+        <span
+          aria-hidden="true"
+          className={cn(
+            'absolute top-3.5 left-3 size-1.5 rounded-full bg-status-success',
+            // The reorder handle shares this slot; it shows on hover, focus, and touch.
+            orderHandle &&
+              'hidden can-hover:block can-hover:group-hover/account-row:hidden can-hover:group-has-[:focus-visible]/account-row:hidden'
+          )}
+        />
+      )}
       {orderHandle}
       <span role="status" className="sr-only">
         {active ? `${currentText} · ${identity}` : null}
@@ -182,35 +209,37 @@ export function AccountCard({
             )}
           >
             {active ? (
-              <span aria-hidden="true" className="w-16 shrink-0 @max-[460px]:hidden" />
+              <span aria-hidden="true" className="w-12 shrink-0 @max-[460px]:hidden" />
             ) : onSelect ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="toolbar"
-                disabled={selectDisabled || selecting || editing}
-                aria-busy={selecting || undefined}
-                aria-label={`${switchText} · ${identity}`}
-                data-account-switch=""
-                onClick={(event) => {
-                  if (event.currentTarget === document.activeElement) {
-                    returnFocusToCard(event.currentTarget)
-                  }
-                  onSelect()
-                }}
-                className="relative min-w-16"
-              >
-                <span
-                  className={cn(selecting && 'opacity-0 transition-opacity delay-200 duration-0')}
+              <span className="flex w-12 shrink-0 justify-end transition-opacity focus-within:opacity-100 can-hover:min-[641px]:opacity-0 can-hover:min-[641px]:group-hover/card:opacity-100">
+                <Button
+                  type="button"
+                  variant="ghost-muted"
+                  size="xs"
+                  disabled={selectDisabled || selecting || editing}
+                  aria-busy={selecting || undefined}
+                  aria-label={`${switchText} · ${identity}`}
+                  data-account-switch=""
+                  onClick={(event) => {
+                    if (event.currentTarget === document.activeElement) {
+                      returnFocusToCard(event.currentTarget)
+                    }
+                    onSelect()
+                  }}
+                  className="relative"
                 >
-                  {switchText}
-                </span>
-                {selecting && (
-                  <span className="absolute inline-flex transition-opacity delay-200 duration-0 starting:opacity-0">
-                    <LoadingSpinner className="size-3.5" />
+                  <span
+                    className={cn(selecting && 'opacity-0 transition-opacity delay-200 duration-0')}
+                  >
+                    {switchText}
                   </span>
-                )}
-              </Button>
+                  {selecting && (
+                    <span className="absolute inline-flex transition-opacity delay-200 duration-0 starting:opacity-0">
+                      <LoadingSpinner className="size-3.5" />
+                    </span>
+                  )}
+                </Button>
+              </span>
             ) : null}
             {rowActions}
             {onSelect && !rowActions ? (

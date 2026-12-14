@@ -79,29 +79,31 @@ export function AccountRowMoreMenu({
         setOpen(nextOpen)
       }}
     >
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost-muted-inset"
-              size="icon-toolbar"
-              disabled={allDisabled}
-              aria-label={t('accounts.rowMenu.moreActionsFor', 'More actions for {{label}}', {
-                label: accountLabel
-              })}
-              onClick={(event) => event.stopPropagation()}
-            >
-              <MoreHorizontal className="size-4" />
-            </Button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        {!open && (
-          <TooltipContent side="top" sideOffset={4}>
-            {t('accounts.rowMenu.moreActions', 'More actions')}
-          </TooltipContent>
-        )}
-      </Tooltip>
+      <span className="inline-flex transition-opacity focus-within:opacity-100 can-hover:min-[641px]:opacity-60 can-hover:min-[641px]:group-hover/card:opacity-100">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost-muted-inset"
+                size="icon-toolbar"
+                disabled={allDisabled}
+                aria-label={t('accounts.rowMenu.moreActionsFor', 'More actions for {{label}}', {
+                  label: accountLabel
+                })}
+                onClick={(event) => event.stopPropagation()}
+              >
+                <MoreHorizontal className="size-4" />
+              </Button>
+            </DropdownMenuTrigger>
+          </TooltipTrigger>
+          {!open && (
+            <TooltipContent side="top" sideOffset={4}>
+              {t('accounts.rowMenu.moreActions', 'More actions')}
+            </TooltipContent>
+          )}
+        </Tooltip>
+      </span>
       <DropdownMenuContent
         align="end"
         onClick={(event) => event.stopPropagation()}

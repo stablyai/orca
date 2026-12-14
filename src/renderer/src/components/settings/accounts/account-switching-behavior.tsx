@@ -3,7 +3,6 @@ import { useSettingsTargetReveal } from '../section-layout/settings-target-highl
 import { getCodexAccountDisplayDetail } from '../../../../../shared/agent-accounts/codex-account-display-label'
 import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
 import { joinAccountDetails } from './scope/accounts-pane-runtime'
-import { SlidersHorizontal } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { getProviderAccountRuntime } from '../../provider-accounts/provider-account-visibility'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
@@ -23,7 +22,6 @@ import {
 } from '@/lib/provider-accounts/account-switch-copy'
 import { Button } from '../../ui/button'
 import { Switch } from '../../ui/switch'
-import { Tooltip, TooltipTrigger, TooltipContent } from '../../ui/tooltip'
 import {
   Dialog,
   DialogTrigger,
@@ -107,18 +105,11 @@ export function ProviderSettings({
     <Dialog open={target !== null} onOpenChange={(open) => setTarget(open ? 'dialog' : null)}>
       {(claude || agy) && <span hidden id={`accounts-${provider}-terminals`} ref={terminals} />}
       {claude && <span hidden id="accounts-claude-polling" ref={polling} />}
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DialogTrigger asChild>
-            <Button size="icon-sm" variant="ghost-muted-inset" aria-label={label}>
-              <SlidersHorizontal />
-            </Button>
-          </DialogTrigger>
-        </TooltipTrigger>
-        <TooltipContent side="top" sideOffset={4}>
+      <DialogTrigger asChild>
+        <Button size="xs" variant="ghost-muted" className="-ml-2">
           {label}
-        </TooltipContent>
-      </Tooltip>
+        </Button>
+      </DialogTrigger>
       <DialogContent
         scrollable
         className="sm:max-w-xl"
