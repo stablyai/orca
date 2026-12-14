@@ -12,6 +12,13 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger
+} from '@/components/ui/context-menu'
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -86,91 +93,117 @@ export function BotSidebarFolderRow({
     : folder.name
   return (
     <BotSidebarDragFrame id={botSidebarFolderRowId(folder.id)} drag={drag}>
-      <div
-        className="min-w-0"
-        style={{ paddingInlineStart: `min(${depth * 12}px, 40%)` }}
-        data-bot-folder-drop-target={folder.id}
-      >
-        <div
-          className={cn(
-            'ml-1 flex min-w-0 items-center rounded-md pr-1 hover:bg-sidebar-accent',
-            dropTarget && 'bg-sidebar-accent ring-1 ring-sidebar-ring ring-inset'
-          )}
-        >
-          <button
-            type="button"
-            aria-disabled={!hasChildren || undefined}
-            aria-expanded={hasChildren ? expanded : undefined}
-            aria-label={rowLabel}
-            tabIndex={hasChildren ? undefined : -1}
-            data-bot-folder-row={folder.id}
-            data-project-group-header-drag-handle={canDrag ? '' : undefined}
-            className={cn(
-              'flex min-h-7 min-w-0 flex-1 items-center gap-1 rounded-md pl-1.25 text-start text-[13px] leading-5 outline-none select-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset',
-              canDrag ? 'cursor-grab active:cursor-grabbing' : hasChildren && 'cursor-pointer'
-            )}
-            onClick={hasChildren ? onToggle : undefined}
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <div
+            className="min-w-0"
+            style={{ paddingInlineStart: `min(${depth * 12}px, 40%)` }}
+            data-bot-folder-drop-target={folder.id}
           >
-            <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
-              {hasChildren ? (
-                <ChevronRight
-                  className={cn(
-                    'size-3.5 motion-safe:transition-transform',
-                    expanded && 'rotate-90'
-                  )}
-                />
-              ) : null}
-            </span>
-            <FolderIcon className="size-3.5 shrink-0 text-muted-foreground" />
-            <TruncatedSidebarLabel text={folder.name} className="min-w-0 flex-1" />
-            {summary && summary.memberCount > 0 ? (
-              <FolderSummary
-                summary={summary}
-                expanded={expanded}
-                memberCountLabel={memberCountLabel}
-              />
-            ) : null}
-          </button>
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
-              <Button
+            <div
+              className={cn(
+                'ml-1 flex min-w-0 items-center rounded-md pr-1 hover:bg-sidebar-accent',
+                dropTarget && 'bg-sidebar-accent ring-1 ring-sidebar-ring ring-inset'
+              )}
+            >
+              <button
                 type="button"
-                variant="ghost-muted"
-                size="icon-xs"
-                className="shrink-0"
-                aria-label={label}
-                data-repo-header-action=""
+                aria-disabled={!hasChildren || undefined}
+                aria-expanded={hasChildren ? expanded : undefined}
+                aria-label={rowLabel}
+                tabIndex={hasChildren ? undefined : -1}
+                data-bot-folder-row={folder.id}
+                data-project-group-header-drag-handle={canDrag ? '' : undefined}
+                className={cn(
+                  'flex min-h-7 min-w-0 flex-1 items-center gap-1 rounded-md pl-1.25 text-start text-[13px] leading-5 outline-none select-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset',
+                  canDrag ? 'cursor-grab active:cursor-grabbing' : hasChildren && 'cursor-pointer'
+                )}
+                onClick={hasChildren ? onToggle : undefined}
               >
-                <Ellipsis className="size-3.5" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" side="bottom" sideOffset={6} className="w-48">
-              <DropdownMenuItem onSelect={() => onAction({ type: 'rename', folderId: folder.id })}>
-                <Pencil className="size-3.5" />
-                {t('bots.folders.renameTitle', 'Rename folder')}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => onAction({ type: 'create', parentId: folder.id })}>
-                <FolderPlus className="size-3.5" />
-                {t('bots.folders.createChildTitle', 'New subfolder')}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => onAction({ type: 'addBots', folderId: folder.id })}>
-                <Users className="size-3.5" />
-                {t('bots.folders.addBots', 'Move bots here…')}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => onAction({ type: 'move', folderId: folder.id })}>
-                <FolderInput className="size-3.5" />
-                {t('bots.folders.move', 'Move folder…')}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => onAction({ type: 'remove', folderId: folder.id })}>
-                <FolderMinus className="size-3.5" />
-                {t('bots.folders.remove', 'Remove folder…')}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </div>
+                <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
+                  {hasChildren ? (
+                    <ChevronRight
+                      className={cn(
+                        'size-3.5 motion-safe:transition-transform',
+                        expanded && 'rotate-90'
+                      )}
+                    />
+                  ) : null}
+                </span>
+                <FolderIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                <TruncatedSidebarLabel text={folder.name} className="min-w-0 flex-1" />
+                {summary && summary.memberCount > 0 ? (
+                  <FolderSummary
+                    summary={summary}
+                    expanded={expanded}
+                    memberCountLabel={memberCountLabel}
+                  />
+                ) : null}
+              </button>
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost-muted"
+                    size="icon-xs"
+                    className="shrink-0"
+                    aria-label={label}
+                    data-repo-header-action=""
+                  >
+                    <Ellipsis className="size-3.5" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" side="bottom" sideOffset={6} className="w-48">
+                  <FolderMenuItems folderId={folder.id} onAction={onAction} />
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </div>
+        </ContextMenuTrigger>
+        <ContextMenuContent className="w-48">
+          <FolderMenuItems folderId={folder.id} onAction={onAction} contextMenu />
+        </ContextMenuContent>
+      </ContextMenu>
     </BotSidebarDragFrame>
+  )
+}
+
+function FolderMenuItems({
+  folderId,
+  onAction,
+  contextMenu = false
+}: {
+  folderId: string
+  onAction: (action: BotFolderDialogState) => void
+  contextMenu?: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  const Item = contextMenu ? ContextMenuItem : DropdownMenuItem
+  const Separator = contextMenu ? ContextMenuSeparator : DropdownMenuSeparator
+  return (
+    <>
+      <Item onSelect={() => onAction({ type: 'rename', folderId })}>
+        <Pencil className="size-3.5" />
+        {t('bots.folders.renameTitle', 'Rename folder')}
+      </Item>
+      <Item onSelect={() => onAction({ type: 'create', parentId: folderId })}>
+        <FolderPlus className="size-3.5" />
+        {t('bots.folders.createChildTitle', 'New subfolder')}
+      </Item>
+      <Item onSelect={() => onAction({ type: 'addBots', folderId })}>
+        <Users className="size-3.5" />
+        {t('bots.folders.addBots', 'Move bots here…')}
+      </Item>
+      <Item onSelect={() => onAction({ type: 'move', folderId })}>
+        <FolderInput className="size-3.5" />
+        {t('bots.folders.move', 'Move folder…')}
+      </Item>
+      <Separator />
+      <Item onSelect={() => onAction({ type: 'remove', folderId })}>
+        <FolderMinus className="size-3.5" />
+        {t('bots.folders.remove', 'Remove folder…')}
+      </Item>
+    </>
   )
 }
 

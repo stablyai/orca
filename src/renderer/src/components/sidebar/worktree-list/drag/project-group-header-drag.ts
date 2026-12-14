@@ -81,7 +81,11 @@ export function useProjectGroupHeaderDrag({
           ...rect,
           groupId: rect.key
         }))
-      : measureProjectGroupHeaderDragRects(container, session.bucketKey)
+      : measureProjectGroupHeaderDragRects(
+          container,
+          session.bucketKey,
+          session.sidebarProjectGroupHeaderIds
+        )
     session.headerRects = rects
     return rects
   }, [])

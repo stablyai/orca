@@ -129,19 +129,23 @@ export function getProjectGroupTabOrderUpdatesForSidebarDrop(args: {
 
 export function measureProjectGroupHeaderDragRects(
   container: HTMLElement,
-  bucketKey?: ProjectGroupHeaderDragBucketKey
+  bucketKey: ProjectGroupHeaderDragBucketKey,
+  headerIds: readonly string[]
 ): ProjectGroupHeaderDragRect[] {
   const containerRect = container.getBoundingClientRect()
+  const ids = new Set(headerIds)
   const rects: ProjectGroupHeaderDragRect[] = []
   container.querySelectorAll<HTMLElement>('[data-project-group-header-id]').forEach((element) => {
     const groupId = element.getAttribute('data-project-group-header-id')
     const elementBucketKey = element.getAttribute('data-project-group-header-bucket')
     const rawHeaderIndex = element.getAttribute('data-project-group-header-index')
     const headerIndex = rawHeaderIndex === null ? Number.NaN : Number(rawHeaderIndex)
-    if (!groupId || !elementBucketKey || !Number.isFinite(headerIndex)) {
-      return
-    }
-    if (bucketKey !== undefined && elementBucketKey !== bucketKey) {
+    if (
+      !groupId ||
+      !ids.has(groupId) ||
+      elementBucketKey !== bucketKey ||
+      !Number.isFinite(headerIndex)
+    ) {
       return
     }
     rects.push({

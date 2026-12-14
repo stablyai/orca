@@ -33,14 +33,14 @@ export function BotSidebarVirtualRows<Entry extends { id: string }>({
   entries,
   draggingId,
   revealId,
-  groupEndIndices,
+  sectionEndIndices,
   previewId,
   renderEntry
 }: {
   entries: readonly Entry[]
   draggingId: string | null
   revealId: string | undefined
-  groupEndIndices?: ReadonlyMap<string, number>
+  sectionEndIndices?: ReadonlyMap<string, number>
   previewId?: string
   renderEntry: (entry: Entry, index: number, sectionBottom?: number) => ReactNode
 }): React.JSX.Element {
@@ -128,9 +128,9 @@ export function BotSidebarVirtualRows<Entry extends { id: string }>({
       {virtualRows.flatMap(({ key, index }, position) => {
         const entry = entries[index]!
         const gap = gaps[position]!
-        const groupEnd = groupEndIndices?.get(entry.id)
+        const sectionEnd = sectionEndIndices?.get(entry.id)
         const sectionBottom =
-          groupEnd === undefined ? undefined : virtualizer.measurementsCache[groupEnd]?.end
+          sectionEnd === undefined ? undefined : virtualizer.measurementsCache[sectionEnd]?.end
         return [
           gap > 0 ? <div key={`gap:${key}`} aria-hidden style={{ height: gap }} /> : null,
           <div

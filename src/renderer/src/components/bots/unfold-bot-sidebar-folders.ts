@@ -7,10 +7,12 @@ import { readBotHostIds, readBots } from '@/lib/bot-catalog-snapshot'
 import { withKeptBotHomes } from '@/lib/bot-host-kept-homes'
 import { getBotHomes } from '../../../../shared/bots/bot-homes'
 import {
+  canMoveBotSidebarFolder,
   getBotSidebarFolderGroupKey,
   getBotSidebarFolderPathIds,
   getBotSidebarFolderPlacement,
   indexBotSidebarFolders,
+  moveBotSidebarFolder,
   withBotSidebarFolderPlacement
 } from '../../../../shared/bots/bot-sidebar-folders'
 import { getBotSidebarGroupFoldKey } from '../../../../shared/bots/bot-sidebar-group-folds'
@@ -33,6 +35,24 @@ function unfoldKeys(keys: readonly string[]): void {
 export function unfoldBotSidebarFolder(folderId: string): void {
   const { folders } = useAppStore.getState().botSidebarFolders
   unfoldKeys(getBotSidebarFolderPathIds(folders, folderId).map(getBotSidebarFolderGroupKey))
+}
+
+export async function moveBotSidebarFolderTo(
+  folderId: string,
+  parentId: string | null
+): Promise<void> {
+  await useAppStore.getState().setBotSidebarFolders((current) => {
+    if (current.folders.find(({ id }) => id === folderId)?.parentId === parentId) {
+      return current
+    }
+    if (!canMoveBotSidebarFolder(current.folders, folderId, parentId)) {
+      throw new Error(translate('bots.folders.invalidDestination', 'Invalid destination folder'))
+    }
+    return { ...current, folders: moveBotSidebarFolder(current.folders, folderId, parentId) }
+  })
+  if (parentId !== null) {
+    unfoldBotSidebarFolder(parentId)
+  }
 }
 
 /** Moves one or more sidebar entries together into a folder. */

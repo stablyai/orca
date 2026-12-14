@@ -125,7 +125,8 @@ export function SidebarBotsSection({
     facts,
     windowScoped
   })
-  const { treeRows, membersByGroup, folderSummaries, bodyLocationByBotKey, groupEndIndices } = rows
+  const { treeRows, membersByGroup, folderSummaries, bodyLocationByBotKey, sectionEndIndices } =
+    rows
   const groupsByKey = useMemo(
     () => new Map(groups.map((group) => [botSidebarEntryKey(group), group])),
     [groups]
@@ -296,12 +297,12 @@ export function SidebarBotsSection({
                 entries={treeRows}
                 draggingId={entryDrag.state.draggingGroupId ?? folderDrag.state.draggingGroupId}
                 revealId={pendingRenameKey ?? reveal.request?.target.entryKey}
-                groupEndIndices={manualOrder ? groupEndIndices : undefined}
+                sectionEndIndices={sectionEndIndices}
                 previewId={keyboardPreview?.botEntryKey}
-                renderEntry={(row, _index, sectionBottom) => (
+                renderEntry={(row, index, sectionBottom) => (
                   <BotSidebarTreeEntry
                     row={row}
-                    drag={entryDragProps(row, sectionBottom)}
+                    drag={entryDragProps(row, manualOrder ? sectionBottom : undefined)}
                     onOpen={onOpenBot}
                     onFolderAction={setFolderDialog}
                     onToggleFolder={(id) => toggleCollapsedGroup(getBotSidebarFolderGroupKey(id))}
@@ -323,8 +324,11 @@ export function SidebarBotsSection({
                     alwaysExpanded={singleBotExpanded}
                     ignoreSleepingWorkers={tabScoped}
                     onShortcutWorkersChange={onShortcutWorkersChange}
-                    folderDrag={folderDragProps(row)}
-                    dropTarget={entryDrag.state.dropTargetId === row.id}
+                    folderDrag={folderDragProps(row, index, sectionBottom)}
+                    dropTarget={
+                      entryDrag.state.dropTargetId === row.id ||
+                      folderDrag.state.dropTargetId === row.id
+                    }
                     bodyLocationByBotKey={bodyLocationByBotKey}
                   />
                 )}

@@ -82,7 +82,7 @@ export function createProjectGroupHeaderDragSession(args: {
           ...rect,
           groupId: rect.key
         }))
-      : measureProjectGroupHeaderDragRects(container, bucketKey),
+      : measureProjectGroupHeaderDragRects(container, bucketKey, sidebarProjectGroupHeaderIds),
     handleEl,
     startX: args.event.clientX,
     startY: args.event.clientY,

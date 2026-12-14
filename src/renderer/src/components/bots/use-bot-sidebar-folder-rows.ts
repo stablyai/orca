@@ -20,8 +20,8 @@ import { summarizeBotSidebarFolders } from './bot-sidebar-folder-summary'
 import {
   botSidebarFolderRowId,
   buildBotSidebarFolderRows,
-  getBotSidebarGroupEndIndices,
   getBotSidebarMemberships,
+  getBotSidebarSectionEndIndices,
   type BotSidebarTreeRow
 } from '../../../../shared/bots/bot-sidebar-folder-rows'
 import { getBotSidebarBodyLocation } from '../../../../shared/bots/bot-sidebar-body-location'
@@ -138,7 +138,7 @@ export function useBotSidebarFolderRows<Entry extends SortableEntry>({
       isGroupExpanded: (groupId) => !folded.has(getBotSidebarGroupFoldKey(groupId))
     })
   }, [entries, folders, placements, groupsByMember, foldedKeys, windowScoped])
-  const groupEndIndices = useMemo(() => getBotSidebarGroupEndIndices(treeRows), [treeRows])
+  const sectionEndIndices = useMemo(() => getBotSidebarSectionEndIndices(treeRows), [treeRows])
 
   const { botIdsByBucket, dragItemById, folderIdsByBucket, folderDragItemById } = useMemo(() => {
     const buckets = new Map<string, string[]>()
@@ -183,6 +183,7 @@ export function useBotSidebarFolderRows<Entry extends SortableEntry>({
     }
   }, [folders, treeRows])
   return {
+    folders,
     treeRows,
     botIdsByBucket,
     dragItemById,
@@ -192,7 +193,7 @@ export function useBotSidebarFolderRows<Entry extends SortableEntry>({
     groupsByMember,
     folderSummaries,
     bodyLocationByBotKey,
-    groupEndIndices,
+    sectionEndIndices,
     hasFolders: folders.length > 0
   }
 }

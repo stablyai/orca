@@ -45,17 +45,17 @@ type Child<Entry extends TreeEntry> =
   | { kind: 'entry'; entry: Entry }
   | { kind: 'member'; entry: Entry }
 
-export function getBotSidebarGroupEndIndices<Entry extends TreeEntry>(
+export function getBotSidebarSectionEndIndices<Entry extends TreeEntry>(
   rows: readonly BotSidebarTreeRow<Entry>[]
 ): ReadonlyMap<string, number> {
   const ends = new Map<string, number>()
   const open: { id: string; depth: number }[] = []
   for (const [index, row] of rows.entries()) {
-    for (let group = open.at(-1); group && group.depth >= row.depth; group = open.at(-1)) {
-      ends.set(group.id, index - 1)
+    for (let section = open.at(-1); section && section.depth >= row.depth; section = open.at(-1)) {
+      ends.set(section.id, index - 1)
       open.pop()
     }
-    if (row.kind === 'entry' && row.expanded) {
+    if (row.kind !== 'member' && row.expanded) {
       open.push(row)
     }
   }

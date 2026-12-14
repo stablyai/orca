@@ -7,11 +7,9 @@ import { recordCollapsedGroupChanges } from '@/store/slices/ui/collapsed-group-t
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import {
   addBotSidebarFolder,
-  canMoveBotSidebarFolder,
   getBotSidebarFolderGroupKey,
   indexBotSidebarFolders,
   listBotSidebarFolders,
-  moveBotSidebarFolder,
   removeBotSidebarFolder,
   renameBotSidebarFolder,
   withBotSidebarFolderPlacement
@@ -20,7 +18,7 @@ import { BotFolderNameDialog } from './BotFolderNameDialog'
 import { BotFolderBotsDialog } from './BotFolderBotsDialog'
 import { BotFolderMoveDialog, botFolderDestinations } from './BotFolderMoveDialog'
 import { BotFolderRemoveDialog } from './BotFolderRemoveDialog'
-import { unfoldBotSidebarFolder } from './unfold-bot-sidebar-folders'
+import { moveBotSidebarFolderTo, unfoldBotSidebarFolder } from './unfold-bot-sidebar-folders'
 
 export type BotFolderDialogState =
   | { type: 'create'; parentId: string | null }
@@ -196,23 +194,7 @@ export function BotFolderDialogs({
         )}
         value={target.parentId}
         onOpenChange={closeOnDismiss}
-        onMove={async (parentId) => {
-          await setView((current) => {
-            if (current.folders.find(({ id }) => id === target.id)?.parentId === parentId) {
-              return current
-            }
-            if (!canMoveBotSidebarFolder(current.folders, target.id, parentId)) {
-              throw new Error(t('bots.folders.invalidDestination', 'Invalid destination folder'))
-            }
-            return {
-              ...current,
-              folders: moveBotSidebarFolder(current.folders, target.id, parentId)
-            }
-          })
-          if (parentId) {
-            unfoldBotSidebarFolder(parentId)
-          }
-        }}
+        onMove={(parentId) => moveBotSidebarFolderTo(target.id, parentId)}
       />
     )
   }
