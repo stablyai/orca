@@ -213,7 +213,8 @@ async function loadLanguage(key: string, attempts: number): Promise<SyntaxLangua
 }
 
 function languageKey(language: string): string {
-  return language.trim().toLowerCase()
+  const key = language.trim().toLowerCase()
+  return key === 'ets' || key === 'arkts' ? 'typescript' : key
 }
 
 /** Load a language for synchronous loadedSyntaxHighlighter access; later calls retry failures up to the cap. */

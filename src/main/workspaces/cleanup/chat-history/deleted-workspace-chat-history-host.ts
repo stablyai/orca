@@ -40,6 +40,7 @@ export function deleteChatHistoryOfDeletedWorkspaces(
     now,
     signal,
     ...options,
+    nativeBudgetEndsAt: onlyOrcaChats ? options?.budgetEndsAt : undefined,
     codexKept,
     prepareTargets: (targets) =>
       prepareCodexRolloutWriterLocks(writerLocks, targets, listCodexHomes, signal),
@@ -69,7 +70,8 @@ export function deleteChatHistoryOfDeletedWorkspaces(
     listNativeChats: onlyOrcaChats
       ? () => listHostNativeChats().filter((chat) => onlyOrcaChats.has(chat.sessionId))
       : listHostNativeChats,
-    forgetNativeChats: forgetHostNativeChats,
+    forgetNativeChats: (chats, shouldForget) =>
+      forgetHostNativeChats(chats, shouldForget, options?.orcaChatDeletion),
     isEnabled: () =>
       !onlyOrcaChats && store.getSettings().deleteAgentTranscriptsWithWorkspace === true,
     isOrcaChatsEnabled: () => store.getSettings().deleteOrcaChatsWithWorkspace === true

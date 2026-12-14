@@ -45,6 +45,6 @@ export type ChatTurnsDeps = ConversationWorkersDeps &
     ) => void
     /** A chat's turn ended, heard or not. */
     turnEnded?: (paneKey: string) => void
-    /** The "I've left this thread" lines a turn's end owes its thread. */
+    /** The "Left this thread" lines a turn's end owes its thread. */
     leaveLines?: Pick<LeaveLines, 'owed' | 'post' | 'ending' | 'afterTurnEnd'>
   }

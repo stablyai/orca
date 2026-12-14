@@ -4,7 +4,8 @@ import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import {
   createRecentlyClosedTabPositionIndex,
-  restoreRecentlyClosedTabPosition
+  restoreRecentlyClosedTabPosition,
+  type RecentlyClosedTabPosition
 } from '../../tabs/recently-closed-tab-position'
 import { pushRecentlyClosedTabKind } from '../../tabs/recently-closed-tabs'
 import { notifyHostOfMirroredEditorClose } from '@/runtime/web-session-tabs-sync/closing/close-mirrored-editor-tab'
@@ -20,12 +21,13 @@ import {
 } from '../tabs/untitled-file-cleanup'
 import { unifiedTabsKeepWorktreeSelected } from '../tabs/unified-tabs-keep-worktree-selected'
 import { isEditorTabContentType } from '../tabs/editor-tab-content-type'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import {
+  afterPendingEntityTabs,
   afterPendingTabs,
   hasPendingEntityTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import type { AppState } from '../../../types'
+import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 
 export function createRecentlyClosedEditorTabs(
   set: EditorSet,
@@ -45,16 +47,33 @@ export function createRecentlyClosedEditorTabs(
         }
       }))
       const { position, reopenId, ...file } = next
-      // Switch point: main opens a new tab at its old place in one command.
+      const groups = get().groupsByWorktree[worktreeId] ?? []
+      // A collapsed split's indices describe a group that no longer exists; reopen where an untargeted open would.
+      const placement =
+        position?.groupId === undefined || groups.some((group) => group.id === position.groupId)
+          ? position
+          : undefined
+      const tabIdsBeforeReopen = new Set(
+        (get().unifiedTabsByWorktree[worktreeId] ?? []).map(({ id }) => id)
+      )
+      // Main opens a new tab at its old place in one command.
       const restoredFileId = get().openFile(file, {
-        targetGroupId: position?.groupId,
+        targetGroupId: placement?.groupId,
         placementWorkspaceId: worktreeId,
         reopenId,
-        ...(ORCA_LAYOUT_OWNER_IS_MAIN && position?.groupIndex !== undefined
-          ? { groupIndex: position.groupIndex }
-          : {})
+        ...(placement?.groupIndex !== undefined ? { groupIndex: placement.groupIndex } : {})
       })
-      restoreRecentlyClosedTabPosition(get, worktreeId, restoredFileId, position)
+      afterPendingEntityTabs(worktreeId, restoredFileId, () => {
+        const drawnTab = (get().unifiedTabsByWorktree[worktreeId] ?? []).find(
+          (tab) => tab.entityId === restoredFileId && !tabIdsBeforeReopen.has(tab.id)
+        )
+        restoreRecentlyClosedTabPosition(
+          get,
+          worktreeId,
+          restoredFileId,
+          reopenedEditorTabPosition(placement, position?.isPinned === true, drawnTab)
+        )
+      })
       return true
     },
 
@@ -100,20 +119,21 @@ export function createRecentlyClosedEditorTabs(
       const cleanUp = (recorded: AppState | null, kept: ReadonlySet<string>): void => {
         set((s) => {
           const records = recorded ?? s
+          const filterByIds = <T>(record: Record<string, T>, ids: ReadonlySet<string>) =>
+            Object.fromEntries(Object.entries(record).filter(([id]) => ids.has(id)))
           if (!activeWorktreeId) {
-            const keptOnly = <T>(record: Record<string, T>): Record<string, T> =>
-              Object.fromEntries(Object.entries(record).filter(([id]) => kept.has(id)))
             return {
               openFiles: s.openFiles.filter((f) => kept.has(f.id)),
-              editorDrafts: keptOnly(s.editorDrafts),
-              editorCursorLine: keptOnly(s.editorCursorLine),
+              editorDrafts: filterByIds(s.editorDrafts, kept),
+              frameEditorDraftsByFileId: filterByIds(s.frameEditorDraftsByFileId, kept),
+              editorCursorLine: filterByIds(s.editorCursorLine, kept),
               activeFileId: null,
               activeTabType: 'terminal',
-              markdownViewMode: keptOnly(s.markdownViewMode),
-              markdownRichModeSizeOverride: keptOnly(s.markdownRichModeSizeOverride),
-              editorViewMode: keptOnly(s.editorViewMode),
-              markdownFrontmatterVisible: keptOnly(s.markdownFrontmatterVisible),
-              markdownTableOfContentsVisible: keptOnly(s.markdownTableOfContentsVisible),
+              markdownViewMode: filterByIds(s.markdownViewMode, kept),
+              markdownRichModeSizeOverride: filterByIds(s.markdownRichModeSizeOverride, kept),
+              editorViewMode: filterByIds(s.editorViewMode, kept),
+              markdownFrontmatterVisible: filterByIds(s.markdownFrontmatterVisible, kept),
+              markdownTableOfContentsVisible: filterByIds(s.markdownTableOfContentsVisible, kept),
               pendingEditorReveal: null,
               pendingEditorFocusRequest: null
             }
@@ -128,33 +148,26 @@ export function createRecentlyClosedEditorTabs(
               hasPendingEntityTab(null, f.id)
           )
           const remainingFileIds = new Set(newFiles.map((f) => f.id))
-          const newEditorDrafts = Object.fromEntries(
-            Object.entries(s.editorDrafts).filter(([fileId]) => remainingFileIds.has(fileId))
+          const newEditorDrafts = filterByIds(s.editorDrafts, remainingFileIds)
+          const newFrameEditorDraftsByFileId = filterByIds(
+            s.frameEditorDraftsByFileId,
+            remainingFileIds
           )
-          const newMarkdownViewMode = Object.fromEntries(
-            Object.entries(s.markdownViewMode).filter(([fileId]) => remainingFileIds.has(fileId))
+          const newMarkdownViewMode = filterByIds(s.markdownViewMode, remainingFileIds)
+          const newMarkdownRichModeSizeOverride = filterByIds(
+            s.markdownRichModeSizeOverride,
+            remainingFileIds
           )
-          const newMarkdownRichModeSizeOverride = Object.fromEntries(
-            Object.entries(s.markdownRichModeSizeOverride).filter(([fileId]) =>
-              remainingFileIds.has(fileId)
-            )
+          const newEditorViewMode = filterByIds(s.editorViewMode, remainingFileIds)
+          const newMarkdownFrontmatterVisible = filterByIds(
+            s.markdownFrontmatterVisible,
+            remainingFileIds
           )
-          const newEditorViewMode = Object.fromEntries(
-            Object.entries(s.editorViewMode).filter(([fileId]) => remainingFileIds.has(fileId))
+          const newMarkdownTableOfContentsVisible = filterByIds(
+            s.markdownTableOfContentsVisible,
+            remainingFileIds
           )
-          const newMarkdownFrontmatterVisible = Object.fromEntries(
-            Object.entries(s.markdownFrontmatterVisible).filter(([fileId]) =>
-              remainingFileIds.has(fileId)
-            )
-          )
-          const newMarkdownTableOfContentsVisible = Object.fromEntries(
-            Object.entries(s.markdownTableOfContentsVisible).filter(([fileId]) =>
-              remainingFileIds.has(fileId)
-            )
-          )
-          const newEditorCursorLine = Object.fromEntries(
-            Object.entries(s.editorCursorLine).filter(([fileId]) => remainingFileIds.has(fileId))
-          )
+          const newEditorCursorLine = filterByIds(s.editorCursorLine, remainingFileIds)
           const newActiveFileIdByWorktree = { ...s.activeFileIdByWorktree }
           delete newActiveFileIdByWorktree[activeWorktreeId]
           const newActiveTabTypeByWorktree = { ...s.activeTabTypeByWorktree }
@@ -201,6 +214,7 @@ export function createRecentlyClosedEditorTabs(
           return {
             openFiles: newFiles,
             editorDrafts: newEditorDrafts,
+            frameEditorDraftsByFileId: newFrameEditorDraftsByFileId,
             editorCursorLine: newEditorCursorLine,
             activeFileId: null,
             // Why: closing every editor can leave no renderable surface; clear the active worktree so the renderer shows the landing page, not a blank workspace.
@@ -248,7 +262,7 @@ export function createRecentlyClosedEditorTabs(
         }
       }
       // Capture records before frames; drop content only after accepted closes, retaining files for refusals or pending reopen.
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && closingItemIds.length > 0) {
+      if (closingItemIds.length > 0) {
         for (const itemId of closingItemIds) {
           get().closeUnifiedTab?.(itemId, { editorRetirementHandled: true })
         }
@@ -271,6 +285,18 @@ export function createRecentlyClosedEditorTabs(
       }
     }
   }
+}
+
+/** Pins only a tab this reopen drew, in its group; an open that focused an existing copy leaves that copy's pin alone. */
+function reopenedEditorTabPosition(
+  placement: RecentlyClosedTabPosition | undefined,
+  wasPinned: boolean,
+  drawnTab: Pick<Tab, 'groupId'> | undefined
+): RecentlyClosedTabPosition | undefined {
+  const unpinned = placement && { ...placement, isPinned: false }
+  return wasPinned && drawnTab
+    ? { ...unpinned, groupId: drawnTab.groupId, isPinned: true }
+    : unpinned
 }
 
 export function closedEditorTabOrder(

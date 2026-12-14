@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   realpathSync,
   rmSync,
   utimesSync,
@@ -582,5 +583,41 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     } finally {
       chmodSync(data, 0o700)
     }
+  }
+)
+
+function unifiedHost() {
+  const host = fakeHost()
+  const data = join(host.home, 'antigravity-cli')
+  writeFileSync(join(data, 'antigravity-oauth-token-unified'), '{"account":"unified"}')
+  writeFileSync(join(host.home, 'antigravity-unified-session'), '')
+  const staged = async (env: NodeJS.ProcessEnv) => {
+    const folder = mkdtempSync(join(host.root, 'probe-'))
+    await agyDiscoveryHomeArgs(folder, host.home, { env: { ...host.env, ...env } })
+    return readdirSync(join(folder, 'agy-home', 'antigravity-cli'))
+      .filter((name) => name.startsWith('antigravity-oauth-token'))
+      .sort()
+  }
+  return { data, staged }
+}
+
+it('stages a file-store host’s unified login with its app-data flag, never by the desktop flag', async () => {
+  const { data, staged } = unifiedHost()
+  const fileStore = { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' }
+  expect(await staged(fileStore)).toEqual(['antigravity-oauth-token'])
+  writeFileSync(join(data, 'antigravity-oauth-token-unified-session'), '')
+  expect(await staged(fileStore)).toEqual([
+    'antigravity-oauth-token-unified',
+    'antigravity-oauth-token-unified-session'
+  ])
+})
+
+// Linux CI hosts without a session bus or in containers are file-store hosts.
+it.skipIf(process.platform === 'linux')(
+  'stages a keyring host’s unified login by its ~/.gemini flag, with no app-data flag',
+  async () => {
+    const { data, staged } = unifiedHost()
+    writeFileSync(join(data, 'antigravity-oauth-token-unified-session'), '')
+    expect(await staged({})).toEqual(['antigravity-oauth-token-unified'])
   }
 )

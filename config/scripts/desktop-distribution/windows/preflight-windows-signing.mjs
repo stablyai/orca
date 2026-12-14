@@ -7,6 +7,7 @@
 import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parse as parseYaml } from 'yaml'
+import { parseArchesArg } from './windows-inner-signing-batch.mjs'
 
 const UNINSTALLER_REL_PATH = 'uninstaller/orca-uninstaller.exe'
 
@@ -118,6 +119,17 @@ function validateUpdateManifestYaml(manifestPath, expectedInstaller, errors) {
       `Updater manifest ${manifestPath} files entry for ${fileEntry.url ?? 'installer'} is missing a positive integer size`
     )
   }
+}
+
+export function resolveArchLayouts(arches) {
+  const selected = parseArchesArg(Array.isArray(arches) ? arches.join(',') : arches)
+  return selected.map((arch) => {
+    const layout = DEFAULT_ARCH_LAYOUTS.find((candidate) => candidate.arch === arch)
+    if (!layout) {
+      throw new Error(`Unsupported Windows architecture: ${arch}`)
+    }
+    return layout
+  })
 }
 
 export function runWindowsSigningPreflight({
@@ -254,6 +266,7 @@ export function runWindowsSigningPreflight({
   }
 
   if (needsSigning) {
+    // combineInnerSigningBatch promotes the smallest cached .node/.exe on partial misses; preflight fails closed only if none exists.
     const stagedFiles = walkFiles(combinedStageDir, () => true)
     if (stagedFiles.length === 0) {
       errors.push('Manifest indicates inner signing is needed, but combined-inner-stage is empty')
@@ -262,6 +275,12 @@ export function runWindowsSigningPreflight({
     if (stagedNodes.length === 0) {
       errors.push(
         'combined-inner-stage contains no .node files; SignPath windows-inner-binaries-zip requires at least 1 **/*.node match'
+      )
+    }
+    const stagedExes = stagedFiles.filter((file) => file.toLowerCase().endsWith('.exe'))
+    if (stagedExes.length === 0) {
+      errors.push(
+        'combined-inner-stage contains no .exe files; SignPath windows-inner-binaries-zip requires at least 1 **/*.exe match'
       )
     }
   }
@@ -277,16 +296,18 @@ if (isCliInvocation) {
   const args = process.argv.slice(2)
   const getArg = (flag) => {
     const idx = args.indexOf(flag)
-    return idx !== -1 ? args[idx + 1] : undefined
+    return idx !== -1 ? (args[idx + 1] ?? '') : undefined
   }
   const workspaceDir = resolve(getArg('--workspace') ?? process.cwd())
   const cacheDir = getArg('--cache-dir') ? resolve(getArg('--cache-dir')) : undefined
   const shipsOrcadTemplate = getArg('--ships-orcad-template') === 'true'
+  const archLayouts = resolveArchLayouts(getArg('--arches'))
 
   const result = runWindowsSigningPreflight({
     workspaceDir,
     cacheDir,
-    shipsOrcadTemplate
+    shipsOrcadTemplate,
+    archLayouts
   })
 
   if (!result.ok) {
@@ -297,6 +318,6 @@ if (isCliInvocation) {
   }
 
   console.log(
-    `[windows-signing-preflight] OK (needsSigning=${result.needsSigning}, arches=${DEFAULT_ARCH_LAYOUTS.map((a) => a.arch).join(',')})`
+    `[windows-signing-preflight] OK (needsSigning=${result.needsSigning}, arches=${archLayouts.map((a) => a.arch).join(',')})`
   )
 }

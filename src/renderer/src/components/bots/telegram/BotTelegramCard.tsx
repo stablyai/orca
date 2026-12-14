@@ -2,67 +2,27 @@ import React, { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { TelegramIcon } from '@/components/icons/TelegramIcon'
-import { Button } from '@/components/ui/button'
+import { BotConnectorNotice } from '../BotConnectorNotice'
 import { useTranslate } from '@/i18n/use-translate'
-import { updateBot } from '@/lib/bot-catalog'
 import { botTelegramCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotTelegram, useBotTelegram } from '@/lib/bot-telegram-state'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { botMemberSource, type Bot, type BotTelegramLink } from '../../../../../shared/bot-types'
 import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { AttentionDot } from '../AttentionDot'
 import { BotConnectorRow } from '../BotConnectorRow'
 import { BotConnectorSection } from '../bot-connector-people'
 import type { BotConnectorTitle } from '../bot-connector-titles'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
-import { botErrorMessage } from '../bot-presentation'
+import { connectorDiagnosticsAction, runCardAction } from '../connector-card-actions'
 import { BotWhoCanAskInsetList } from '../BotWhoCanAskInsetList'
 import type { BotWhoCanAskService } from '../BotWhoCanAskList'
-import { useConnectorSetup } from '../ConnectorSetupDialogs'
 import { useBotComputerLabel } from '../use-bot-host-label'
 import { telegramCardFace } from './bot-telegram-card-face'
 import { telegramBotOpenUrl } from './telegram-setup-step'
+import { openTelegramClaim, openTelegramSetup } from './TelegramSetupMount'
 
 const TELEGRAM = { id: 'telegram', Icon: TelegramIcon } as const
-
-async function runCardAction(
-  setBusy: (busy: boolean) => void,
-  work: () => Promise<void>
-): Promise<void> {
-  setBusy(true)
-  try {
-    await work()
-  } catch (error: unknown) {
-    toast.error(botErrorMessage(error))
-  } finally {
-    setBusy(false)
-  }
-}
-
-function TelegramNoticeStrip({
-  actionLabel,
-  disabled,
-  onAction,
-  children
-}: {
-  actionLabel: string
-  disabled?: boolean
-  onAction: () => void
-  children: React.ReactNode
-}): React.JSX.Element {
-  return (
-    <div className="mb-3 flex items-start gap-2 rounded-[10px] border border-border bg-card px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
-      <span className="mt-1.5 flex shrink-0">
-        <AttentionDot />
-      </span>
-      <div className="min-w-0 flex-1">{children}</div>
-      <Button size="xs" variant="outline" disabled={disabled} onClick={onAction}>
-        {actionLabel}
-      </Button>
-    </div>
-  )
-}
 
 export function BotTelegramCard({
   bot,
@@ -79,7 +39,6 @@ export function BotTelegramCard({
   const confirm = useConfirmationDialog()
   const view = useBotTelegram(bot.hostId)
   const face = telegramCardFace(link, view)
-  const setup = useConnectorSetup(bot)
   const [busy, setBusy] = useState(false)
   const isLocal = bot.hostId === LOCAL_EXECUTION_HOST_ID
   const hostLabel =
@@ -94,9 +53,7 @@ export function BotTelegramCard({
     return {
       listed: (members) =>
         members.filter(
-          (m) =>
-            botMemberSource(m) === 'telegram' &&
-            (!m.workspaceId || m.workspaceId === link.telegramBotId)
+          (m) => botMemberSource(m) === 'telegram' && m.workspaceId === link.telegramBotId
         ),
       stamp: { source: 'telegram', workspaceId: link.telegramBotId },
       max: CONNECTOR_CLIENT_LIMITS.maxBotWorkspaceMembers,
@@ -183,41 +140,22 @@ export function BotTelegramCard({
     })
   }
 
+  // This link and its people stay until the new bot pairs; the host then moves them over.
   const reconnectBot = (): void => {
-    void runCardAction(setBusy, async () => {
-      const preserved = bot.members
-        .filter((m) => botMemberSource(m) === 'telegram' && m.workspaceId === link.telegramBotId)
-        .map((m) => ({ ...m, workspaceId: undefined }))
-      const others = bot.members.filter(
-        (m) => !(botMemberSource(m) === 'telegram' && m.workspaceId === link.telegramBotId)
-      )
-      const gone = await botTelegramCalls(bot.hostId).disconnect({
-        botId: bot.id,
-        telegramBotId: link.telegramBotId
-      })
-      if (!gone.ok) {
-        toast.error(t('bots.telegram.card.removeFailed', 'Could not remove Telegram bot.'))
-        return
-      }
-      if (preserved.length > 0) {
-        await updateBot(bot, { members: [...others, ...preserved] })
-      }
-      void refreshBotTelegram(bot.hostId)
-      setup.start('telegram')
-    })
+    openTelegramSetup(bot, link.telegramBotId)
   }
 
-  const exportDiagnostics = (): void => {
+  // Back to the pair code screen; the host makes a fresh code if the last one expired.
+  const finishSetup = (): void => {
     void runCardAction(setBusy, async () => {
-      const res = await botTelegramCalls(bot.hostId).exportDiagnostics({
+      const res = await botTelegramCalls(bot.hostId).claimState({
         telegramBotId: link.telegramBotId
       })
-      if (!res.ok) {
-        toast.error(t('bots.telegram.card.diagnosticsFailed', 'Could not export diagnostics.'))
+      if (res.ok && res.value.status === 'pending') {
+        openTelegramClaim(bot, { bot: res.value.bot, code: res.value.code })
         return
       }
-      await navigator.clipboard.writeText(res.value.json)
-      toast.success(t('bots.telegram.card.diagnosticsCopied', 'Diagnostics copied to clipboard'))
+      void refreshBotTelegram(bot.hostId)
     })
   }
 
@@ -255,8 +193,28 @@ export function BotTelegramCard({
   )
 
   const lead =
-    face.kind === 'privacy-on' ? (
-      <TelegramNoticeStrip
+    face.kind === 'credentials-unreadable' ? (
+      <BotConnectorNotice
+        actionLabel={t('bots.telegram.card.setUpAgain', 'Set up again')}
+        disabled={busy}
+        onAction={reconnectBot}
+      >
+        {t(
+          'bots.telegram.card.credentialsUnreadableDetail',
+          'Couldn’t read the saved Telegram credentials on {{host}}. They may have been saved by another copy of Orca. Setting it up again replaces saved Telegram bots for all agents here.',
+          { host: hostLabel }
+        )}
+      </BotConnectorNotice>
+    ) : face.kind === 'host-start-failed' ? (
+      <BotConnectorNotice>
+        {t(
+          'bots.telegram.card.hostStartFailedDetail',
+          'Couldn’t start Telegram on {{host}}. Check file permissions or restart Orca.',
+          { host: hostLabel }
+        )}
+      </BotConnectorNotice>
+    ) : face.kind === 'privacy-on' ? (
+      <BotConnectorNotice
         actionLabel={t('bots.telegram.card.check', 'Check')}
         disabled={busy}
         onAction={checkPrivacy}
@@ -268,9 +226,9 @@ export function BotTelegramCard({
             { name: bot.name, ...HOW_TO_ASK_ESCAPED }
           )}
         />
-      </TelegramNoticeStrip>
+      </BotConnectorNotice>
     ) : face.kind === 'conflict' ? (
-      <TelegramNoticeStrip
+      <BotConnectorNotice
         actionLabel={t('bots.telegram.card.retry', 'Retry')}
         disabled={busy}
         onAction={retryPolling}
@@ -280,9 +238,17 @@ export function BotTelegramCard({
           'Another app or computer is polling {{handle}}. Stop the other connection, then retry.',
           { handle: face.handle }
         )}
-      </TelegramNoticeStrip>
+      </BotConnectorNotice>
+    ) : face.kind === 'unclaimed' ? (
+      <BotConnectorNotice
+        actionLabel={t('bots.telegram.card.finishSetup', 'Finish setup')}
+        disabled={busy}
+        onAction={finishSetup}
+      >
+        {t('bots.telegram.card.waitingForPairCode', 'Waiting for the pair code')}
+      </BotConnectorNotice>
     ) : face.kind === 'auth-error' ? (
-      <TelegramNoticeStrip
+      <BotConnectorNotice
         actionLabel={t('bots.telegram.card.reconnect', 'Reconnect')}
         disabled={busy}
         onAction={reconnectBot}
@@ -292,7 +258,7 @@ export function BotTelegramCard({
           'Telegram rejected the token for {{handle}}. Reconnect to continue.',
           { handle: face.handle }
         )}
-      </TelegramNoticeStrip>
+      </BotConnectorNotice>
     ) : null
 
   return (
@@ -312,10 +278,9 @@ export function BotTelegramCard({
         onClick: () =>
           openAppHttpLink(telegramBotOpenUrl(link.botUsername), { destination: 'system' })
       }}
-      update={{
-        label: t('bots.telegram.card.exportDiagnostics', 'Export diagnostics'),
-        onClick: exportDiagnostics
-      }}
+      update={connectorDiagnosticsAction(t, setBusy, () =>
+        botTelegramCalls(bot.hostId).exportDiagnostics({ telegramBotId: link.telegramBotId })
+      )}
       remove={{
         label: t('bots.telegram.card.removeAction', 'Remove {{handle}}…', { handle: face.handle }),
         onSelect: () => void remove()
@@ -338,11 +303,10 @@ export function BotTelegramCard({
               </p>
             </div>
           </BotConnectorSection>
-          <BotWhoCanAskInsetList bot={bot} service={people} />
+          {/* Nobody can ask yet, not even the owner: there is no owner until the code is sent. */}
+          {face.kind === 'unclaimed' ? null : <BotWhoCanAskInsetList bot={bot} service={people} />}
         </>
       }
-    >
-      {setup.dialogs}
-    </BotConnectorRow>
+    />
   )
 }

@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { HostOwnedSettingKey } from '../../../../../../shared/settings/host-owned-settings'
@@ -27,6 +26,7 @@ import {
 import { useCodexHistoryDiskUsage } from './use-codex-history-disk-usage'
 import { useOrcaChatHistoryDiskUsage } from './use-orca-chat-history-disk-usage'
 import { matchesSettingsSearch } from '../../search/settings-search'
+import { appStoreActions } from '@/store/actions'
 
 type HistorySettingProps = { hostScope: SettingsHostScope; settings: GlobalSettings }
 
@@ -226,7 +226,7 @@ function HistoryDeletionSwitch({
   confirmDescription: string
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const updateSettingsOrThrow = useAppStore((state) => state.updateSettingsOrThrow)
+  const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
   const hostLabel = useSettingsHostLabel(hostScope.target)
   const { setting, update } = useHostSetting({
     owner: hostScope.target,

@@ -1,14 +1,21 @@
 import { splitWorktreeId } from '../../../shared/worktree/id'
+import {
+  setWslBridgeOfflineProjectRoots,
+  wslBridgeOfflineProjectRoots,
+  type WslBridgeOfflineCatalog,
+  wslBridgeOfflineDistroOfPath
+} from '../host-lifecycle/wsl-bridge-offline'
+import { setFolderUpgradeBridgeOfflineCheck } from '../../workspaces/catalog/folder-upgrade-worktree-path'
 
 /** What a launch can read a project's drive for: repos, folders, worktrees and restored terminals. */
-export type WslMappedDriveLaunchStore = {
-  getRepos(): readonly { path: string }[]
-  getFolderWorkspaces(): readonly { folderPath: string }[]
-  getAllWorktreeMeta(): Record<string, unknown>
+export type WslMappedDriveLaunchStore = WslBridgeOfflineCatalog & {
   getWorkspaceSession(): {
     tabsByWorktree?: Record<string, readonly { startupCwd?: string }[]>
   }
 }
+
+/** Where the install's anonymous id lives, for the bridge offline rollout. */
+type WslLaunchSettings = { getSettings(): { telemetry?: { installId?: string } } }
 
 /** Reads a source that only adds unwaited letters; a bad one must not drop the projects' wait. */
 function readOtherPaths(source: string, read: () => string[]): string[] {
@@ -58,7 +65,7 @@ export function wslMappedDriveLaunchPaths(store: WslMappedDriveLaunchStore): {
  */
 export async function loadWslMappedDriveStartup(
   userDataPath: string
-): Promise<(store: WslMappedDriveLaunchStore) => Promise<void>> {
+): Promise<(store: WslMappedDriveLaunchStore & WslLaunchSettings) => Promise<void>> {
   if (process.platform !== 'win32') {
     return async () => undefined
   }
@@ -68,7 +75,14 @@ export async function loadWslMappedDriveStartup(
   const { loadWslMappedDriveAnswers } = await import('./wsl-mapped-drive-answers-file')
   await loadWslMappedDriveAnswers(userDataPath)
   const { classifyProjectDriveLetters } = await import('./wsl-mapped-drive-verification')
+  const { resolveWslBridgeOfflineForStore } =
+    await import('../host-lifecycle/wsl-bridge-offline-rollout')
   return async (store) => {
+    // The same saved rows bound the bridge's offline state, in main and in a backend core alike.
+    // The install's answer too, before any project is covered.
+    resolveWslBridgeOfflineForStore(store)
+    setWslBridgeOfflineProjectRoots(() => wslBridgeOfflineProjectRoots(store))
+    setFolderUpgradeBridgeOfflineCheck((path) => wslBridgeOfflineDistroOfPath(path) !== null)
     const { projects, others } = wslMappedDriveLaunchPaths(store)
     await classifyProjectDriveLetters(projects, others)
   }

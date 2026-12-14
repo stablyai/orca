@@ -78,7 +78,7 @@ function selectJournalDomainHistoryHeaders(
     CASE WHEN ${KNOWN_WIRE_SIZE_SQL} THEN 0 ELSE ${JOURNAL_DOMAIN_HISTORY_SUBMISSION_BYTES} END AS submission_bytes,
     COALESCE(CASE WHEN ${KNOWN_WIRE_SIZE_SQL} THEN item.wire_bytes END, octet_length(item.payload_json)) AS item_bytes,
     ${JOURNAL_DOMAIN_HISTORY_ITEM_BYTES} AS bytes,
-    CASE WHEN item.wire_version=${AGENT_SESSION_ITEM_WIRE_VERSION} AND item.item_owner_json IS NULL THEN 1 ELSE 0 END AS bounded_exact`
+    CASE WHEN item.wire_version=${AGENT_SESSION_ITEM_WIRE_VERSION} AND item.item_owner_json IS NULL AND item.kind IS NOT NULL AND item.kind NOT IN ('tool-call','status') THEN 1 ELSE 0 END AS bounded_exact`
   const select = (extra: string) =>
     db.prepare(
       `SELECT ${columns} FROM journal_items item WHERE ${where} AND ${extra} ORDER BY sequence DESC, sequence_index DESC, ordinal DESC LIMIT ?`
@@ -251,7 +251,8 @@ export function fittingJournalDomainEventCount(
   head: { sessionId: string; epoch: string },
   rows: readonly JournalReadRow[],
   budgetBytes: number,
-  forms: Map<string, HistoryItemForm>
+  forms: Map<string, HistoryItemForm>,
+  ownAgent = false
 ): { limit: number; states: ReadonlyMap<string, unknown>; orderedIds: string[] } {
   const touched = rows.map((row) =>
     row.kind === 'outcome'
@@ -264,7 +265,7 @@ export function fittingJournalDomainEventCount(
         CASE WHEN ${KNOWN_WIRE_SIZE_SQL} THEN 0
         ELSE ${JOURNAL_DOMAIN_HISTORY_SUBMISSION_BYTES} END AS submission_bytes FROM json_each(?) wanted
         CROSS JOIN journal_items item
-        WHERE item.session_id=? AND item.epoch=? AND item.item_id=wanted.value AND item.hidden=0`)
+        WHERE item.session_id=? AND item.epoch=? AND item.item_id=wanted.value AND item.hidden=0${ownAgent ? ' AND item.root=1' : ''}`)
       .all(JSON.stringify([...new Set(touched.flat())]), head.sessionId, head.epoch)
       .map((row) => [String(row.item_id), row])
   )
@@ -287,14 +288,12 @@ export function fittingJournalDomainEventCount(
     )
     const bytes = fresh.reduce((sum, id) => {
       const row = sizes.get(id)
-      return (
-        sum +
-        (row
-          ? row.bytes === null
-            ? current.get(id)!.bytes + Number(row.submission_bytes)
-            : Number(row.bytes)
-          : 0)
-      )
+      const size = !row
+        ? 0
+        : row.bytes === null
+          ? current.get(id)!.bytes + Number(row.submission_bytes)
+          : Number(row.bytes)
+      return sum + size
     }, 0)
     if (count > 0 && total + bytes > budgetBytes) {
       break

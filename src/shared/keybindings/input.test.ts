@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { keybindingFromInput, keybindingFromInputForAction, keyTokenFromInput } from './input'
-import { keybindingMatchesAction } from './matching'
+import { keybindingMatchesAction, keybindingMatchesInput } from './matching'
 
 it('records a Cmd+Ctrl chord with both modifiers named on every platform', () => {
   const input = { key: 'k', code: 'KeyK', meta: true, control: true, alt: false, shift: false }
@@ -24,6 +24,17 @@ it('reads a non-Latin Ctrl+letter by its physical key only on Windows and Linux'
   expect(keyTokenFromInput({ key: 'k', code: 'KeyV', ctrlKey: true }, 'win32')).toBe('K')
   // AltGr arrives as Ctrl+Alt and types text.
   expect(keyTokenFromInput({ ...russianCtrlV, altKey: true }, 'win32')).toBeNull()
+})
+
+it('records and matches a non-Latin Alt+letter by its physical key', () => {
+  const russianAltW = { key: 'ц', code: 'KeyW', altKey: true }
+  expect(keyTokenFromInput(russianAltW, 'win32')).toBe('W')
+  expect(keybindingFromInput(russianAltW, 'win32')).toEqual({ ok: true, value: 'Alt+W' })
+  expect(keybindingMatchesInput('Alt+W', russianAltW, 'win32')).toBe(true)
+  // AZERTY Alt+& is the physical Digit1, so the default Alt+1 tab shortcut fires.
+  expect(keybindingMatchesInput('Alt+1', { key: '&', code: 'Digit1', altKey: true }, 'win32')).toBe(
+    true
+  )
 })
 
 it('records and matches macOS Shift+digit chords whose key is the shifted symbol', () => {
