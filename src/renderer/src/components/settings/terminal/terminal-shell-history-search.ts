@@ -15,13 +15,11 @@ export function getTerminalShellHistorySearchEntry(t: Translate = translate): Se
       'Turn off to use your shell’s usual history. Changes apply to new Bash, zsh, and fish sessions on macOS, Linux, and WSL.'
     ),
     keywords: [
-      'terminalScopeHistoryByWorktree',
-      'fish_history',
-      'zsh-autosuggestions',
       ...translateSearchKeyword('auto.components.settings.terminal.history.search.shell', 'shell'),
       ...translateSearchKeyword(
         'auto.components.settings.terminal.history.search.history',
-        'history'
+        'history',
+        { aliases: ['terminalScopeHistoryByWorktree', 'fish_history'] }
       ),
       ...translateSearchKeyword(
         'auto.components.settings.terminal.history.search.workspace',
@@ -37,7 +35,8 @@ export function getTerminalShellHistorySearchEntry(t: Translate = translate): Se
       ),
       ...translateSearchKeyword(
         'auto.components.settings.terminal.history.search.autosuggestions',
-        'autosuggestions'
+        'autosuggestions',
+        { aliases: ['zsh-autosuggestions'] }
       ),
       ...translateSearchKeyword(
         'auto.components.settings.terminal.history.search.shared',
