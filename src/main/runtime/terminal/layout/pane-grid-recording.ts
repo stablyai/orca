@@ -1,6 +1,5 @@
 // Persist pane grids once per resize burst so main restarts terminals at their last size; a start's grid fills in until one resizes.
 
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { TerminalGrid } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { WindowLayoutCommand } from './runtime-layout-apply'
@@ -16,9 +15,6 @@ export function paneShowingTerminal(
   session: WorkspaceSessionState,
   ptyId: string
 ): ShownPane | null {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return null
-  }
   for (const [workspace, rows] of Object.entries(session.tabsByWorktree ?? {})) {
     for (const row of rows) {
       const bindings = session.terminalLayoutsByTabId?.[row.id]?.ptyIdsByLeafId ?? {}
@@ -37,9 +33,6 @@ export function startGridToRecord(
   committed: TerminalGrid,
   unmeasured: boolean
 ): { grid: TerminalGrid; keepSaved: boolean } | null {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return null
-  }
   if (coldRestore?.cols && coldRestore.rows) {
     return { grid: { cols: coldRestore.cols, rows: coldRestore.rows }, keepSaved: unmeasured }
   }
@@ -64,9 +57,6 @@ export class PaneGridRecorder {
   ) {}
 
   record(ptyId: string, grid: TerminalGrid): void {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return
-    }
     if (grid.cols <= 0 || grid.rows <= 0) {
       return
     }
@@ -76,9 +66,6 @@ export class PaneGridRecorder {
 
   /** A terminal's starting grid; never replaces a resize. `keepSaved`: a pane's saved grid outranks it. */
   recordStart(ptyId: string, grid: TerminalGrid, keepSaved: boolean): void {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return
-    }
     if (grid.cols <= 0 || grid.rows <= 0 || this.resized.has(ptyId)) {
       return
     }
@@ -87,16 +74,10 @@ export class PaneGridRecorder {
 
   /** An exited terminal's id may come back for a new start (cold restore reuses ids). */
   forget(ptyId: string): void {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return
-    }
     this.resized.delete(ptyId)
   }
 
   private schedule(ptyId: string, grid: TerminalGrid, keepSaved: boolean): void {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return
-    }
     clearTimeout(this.pending.get(ptyId)?.timer)
     const timer = setTimeout(() => void this.write(ptyId), this.delayMs)
     timer.unref?.()
@@ -105,9 +86,6 @@ export class PaneGridRecorder {
 
   /** Writes every grid still waiting, for a quit's final save, within the budget; null when none waits. */
   flush(budgetMs = PANE_GRID_FLUSH_BUDGET_MS): Promise<void> | null {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return null
-    }
     if (this.pending.size === 0) {
       return null
     }
@@ -124,9 +102,6 @@ export class PaneGridRecorder {
   }
 
   private async write(ptyId: string): Promise<void> {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return
-    }
     const entry = this.pending.get(ptyId)
     if (!entry) {
       return

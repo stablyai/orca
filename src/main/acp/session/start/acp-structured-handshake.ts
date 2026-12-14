@@ -20,6 +20,7 @@ import {
   type acpReopenTakeover
 } from './acp-session-reopen-failure'
 import { acpStartWarningRows } from './acp-start-warning-rows'
+import { acpTurnsDialectDeps } from './acp-turns-dialect-deps'
 import { acpBeforeResumeReplacement } from './acp-session-replacement-log'
 import { catchUpAcpHistory } from '../../history/acp-history-catch-up'
 import type { AcpLoadHistoryFrame } from '../../history/acp-history-replay'
@@ -289,8 +290,7 @@ export async function initializeAcpStructuredSession(
     withdrawPromptRequests: (clientMessageId) => prompts.withdrawPrompt(clientMessageId),
     lane: liveLane,
     agentName,
-    dialect: spec.dialect,
-    compactCommand: spec.dialect.compactCommand,
+    ...acpTurnsDialectDeps(launch, child.cwd, started.sessionId),
     now,
     settle: onSettled,
     sessionLost: input.onSessionLost,

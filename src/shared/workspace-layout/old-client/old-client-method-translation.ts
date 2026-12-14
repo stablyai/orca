@@ -1,4 +1,4 @@
-// COMPAT(layout-owner): old session.tabs method params to layout commands; remove once no supported client (phone or older desktop) speaks session.tabs.
+// COMPAT(session-tabs-clients): old session.tabs method params to layout commands; remove once no supported client (phone or older desktop) speaks session.tabs.
 // Translate old method params to pure layout commands; handlers resolve selectors/handles, apply changes and shape compatible replies.
 
 import type { RuntimeMobileSessionTabMove } from '../../remote-runtime/session-graph/runtime-session-contracts'

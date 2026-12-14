@@ -89,7 +89,7 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
       return
     }
     resumeInterruptedWorktreeRemovals((record) =>
-      interruptedLocalWorktreeRemovalJob(record, this.localRemovalJobHost(store))
+      interruptedLocalWorktreeRemovalJob(record, this.localRemovalJobHost(store), 'startup')
     )
     // A teammate's own workspace whose share went while Orca was off ends now, as its removal would.
     void this.endUnsharedTeammateWorkspaces({ inventory: true }).catch((error: unknown) => {

@@ -86,7 +86,8 @@ export function evaluateManagedAuthGate(
       reason: 'policy-invalid',
       offlineGraceHours: DEFAULT_MANAGED_OFFLINE_GRACE_HOURS,
       source: loadState.source,
-      error: loadState.error
+      error: loadState.error,
+      ...(loadState.errorCode ? { errorCode: loadState.errorCode } : {})
     }
   }
   const { policy } = loadState

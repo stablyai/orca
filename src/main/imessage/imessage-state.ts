@@ -1,3 +1,4 @@
+import type { Source } from './messages-snapshot'
 import { createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { chmodSync, closeSync, mkdirSync, openSync } from 'node:fs'
 import { join } from 'node:path'
@@ -5,7 +6,20 @@ import { DatabaseSync } from 'node:sqlite'
 import type { IMessageConnection } from '../../shared/connector-imessage-contract'
 import { requireIMessageHost } from './imessage-switch'
 
-export type SelfChat = Readonly<{ address: string; chatGuid: string; accountId: string }>
+export const DELIVERY_UNKNOWN = 3
+export const WAIT_FOR_ACCESS = 2
+export function isAccessPause(value: unknown) {
+  return value === WAIT_FOR_ACCESS || value === 4 // Older builds stored interrupted checks separately.
+}
+
+export type SelfChat = Readonly<{
+  address: string
+  chatGuid: string
+  accountId: string
+  dedicatedAccount?: string
+  destinations?: string[]
+  botId?: string
+}>
 
 export function openIMessageState(userData: string): DatabaseSync {
   requireIMessageHost()
@@ -43,8 +57,15 @@ export function openIMessageState(userData: string): DatabaseSync {
       digest TEXT NOT NULL, direction INTEGER NOT NULL, created INTEGER NOT NULL, companion TEXT
     ) STRICT;
     CREATE INDEX IF NOT EXISTS companion_lookup ON request(digest,created) WHERE companion IS NULL;
+    CREATE TABLE IF NOT EXISTS binding (
+      generation TEXT PRIMARY KEY REFERENCES connection(generation) ON DELETE CASCADE,
+      bot TEXT NOT NULL, owner TEXT NOT NULL, chat TEXT NOT NULL, account TEXT NOT NULL, dedicated TEXT
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS pending (
+      key TEXT PRIMARY KEY REFERENCES request(key) ON DELETE CASCADE
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS attempt (
-      reply TEXT PRIMARY KEY, request TEXT UNIQUE NOT NULL REFERENCES request(key) ON DELETE CASCADE,
+      reply TEXT PRIMARY KEY, request TEXT NOT NULL REFERENCES request(key) ON DELETE CASCADE,
       digest TEXT NOT NULL, sent INTEGER NOT NULL, outgoing TEXT, incoming TEXT
     ) STRICT;
     CREATE INDEX IF NOT EXISTS echo_lookup ON attempt(digest,sent);
@@ -77,7 +98,15 @@ export function transaction<T>(db: DatabaseSync, work: () => T): T {
 
 function targetDigest(secret: Uint8Array, target: SelfChat): string {
   return createHmac('sha256', secret)
-    .update(JSON.stringify([target.address, target.chatGuid, target.accountId]))
+    .update(
+      JSON.stringify([
+        target.address,
+        target.chatGuid,
+        target.accountId,
+        target.dedicatedAccount,
+        target.botId
+      ])
+    )
     .digest('hex')
 }
 
@@ -90,6 +119,16 @@ export function createConnection(db: DatabaseSync, target: SelfChat): IMessageCo
     secret,
     targetDigest(secret, target)
   )
+  if (target.botId) {
+    db.prepare('INSERT INTO binding VALUES (?,?,?,?,?,?)').run(
+      generation,
+      target.botId,
+      target.address,
+      target.chatGuid,
+      target.accountId,
+      target.dedicatedAccount ?? null
+    )
+  }
   return { source: 'imessage', generation }
 }
 
@@ -118,4 +157,33 @@ export function disconnect(
     state.exec('DELETE FROM missing_join')
     state.prepare('DELETE FROM connection WHERE generation=?').run(connection.generation)
   })
+}
+
+export function reconcileCursor(
+  state: DatabaseSync,
+  source: Source,
+  saved: { cursor: number; baseline: number; file: unknown },
+  earliest: bigint,
+  connected: bigint
+) {
+  if (source.file === saved.file && source.high >= saved.cursor) {
+    return saved
+  }
+  const { db, file } = source
+  let cursor: number
+  if (file !== saved.file) {
+    state.exec('DELETE FROM missing_join')
+    // Row numbers belong to one file. Seek to the first recoverable timestamp in its replacement.
+    const first = db
+      .prepare('SELECT min(ROWID) AS id FROM message WHERE date>=? AND (date>? OR ROWID>?)')
+      .get(earliest, connected, saved.baseline)?.id
+    cursor = typeof first === 'number' ? first - 1 : source.high
+  } else {
+    cursor = Number(
+      db.prepare('SELECT max(ROWID) AS id FROM message WHERE ROWID<=?').get(saved.cursor)?.id ?? 0
+    )
+  }
+  const baseline = file === saved.file ? Math.min(saved.baseline, cursor) : cursor
+  state.prepare('UPDATE checkpoint SET file=?, baseline=?, cursor=?').run(file, baseline, cursor)
+  return { cursor, baseline }
 }

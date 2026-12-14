@@ -201,40 +201,57 @@ export function NativeChatMcpAppFrame({
       // A prompt still showing when the frame goes is withdrawn.
       const prompts = new AbortController()
       // The prompt shows over the chat, so the app steps out of full screen first.
-      const confirm: NonNullable<typeof confirmDialog> = (options) => {
+      const confirm = (
+        options: Parameters<NonNullable<typeof confirmDialog>>[0],
+        requestSignal?: AbortSignal
+      ): Promise<boolean> => {
+        if (prompts.signal.aborted || requestSignal?.aborted) {
+          return Promise.resolve(false)
+        }
         flushSync(() => setDisplayMode('inline'))
         const ask = live.current.confirmDialog
-        return ask
-          ? askWithPromptSignal(prompts.signal, (signal) => ask({ ...options, signal }))
-          : Promise.resolve(false)
+        if (!ask) {
+          return Promise.resolve(false)
+        }
+        const combined = requestSignal
+          ? AbortSignal.any([prompts.signal, requestSignal])
+          : prompts.signal
+        return askWithPromptSignal(combined, (signal) => ask({ ...options, signal }))
       }
-      const confirmTool = async (tool: string, args: Record<string, unknown>): Promise<boolean> => {
+      const confirmTool = async (
+        tool: string,
+        args: Record<string, unknown>,
+        requestSignal?: AbortSignal
+      ): Promise<boolean> => {
         const { t } = live.current
-        return confirm({
-          title: t(
-            'components.native-chat.mcpApp.confirmTitle',
-            'Let the {{server}} app run {{tool}}?',
-            { server: live.current.app.server, tool }
-          ),
-          subtitle: t(
-            'components.native-chat.mcpApp.confirmSubtitle',
-            "Your agent doesn't ask before running tools an app calls."
-          ),
-          // Every argument the call sends stays readable, a long one scrolling in place.
-          description: JSON.stringify(args, null, 2),
-          descriptionClassName:
-            'max-h-48 overflow-y-auto whitespace-pre-wrap break-all font-mono text-xs',
-          confirmLabel: t('components.native-chat.mcpApp.confirmRun', 'Run'),
-          surface: 'security'
-        })
+        return confirm(
+          {
+            title: t(
+              'components.native-chat.mcpApp.confirmTitle',
+              'Let the {{server}} app run {{tool}}?',
+              { server: live.current.app.server, tool }
+            ),
+            subtitle: t(
+              'components.native-chat.mcpApp.confirmSubtitle',
+              "Your agent doesn't ask before running tools an app calls."
+            ),
+            // Every argument the call sends stays readable, a long one scrolling in place.
+            description: JSON.stringify(args, null, 2),
+            descriptionClassName:
+              'max-h-48 overflow-y-auto whitespace-pre-wrap break-all font-mono text-xs',
+            confirmLabel: t('components.native-chat.mcpApp.confirmRun', 'Run'),
+            surface: 'security'
+          },
+          requestSignal
+        )
       }
       const host = createMcpAppHost({
         appVersion,
         csp: snapshot.csp,
         post: link.post,
         hostContext,
-        callTool: (name, args) =>
-          callMcpAppTool(row, name, args, (tool) => confirmTool(tool, args)),
+        callTool: (name, args, signal) =>
+          callMcpAppTool(row, name, args, (tool) => confirmTool(tool, args, signal)),
         readResource: (uri) => readMcpAppResource(row, uri),
         openLink: async (url) => {
           // A click in the app, not a page that opens links as it loads.

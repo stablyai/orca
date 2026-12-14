@@ -1,3 +1,4 @@
+import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/class-names'
@@ -30,6 +31,7 @@ import { activateOpenTabSearchResult } from './open-tab-selection-routing'
 import { useTabCreateEntrySearchResults } from './use-tab-create-entry-search-results'
 import { DEFAULT_SEARCH_ENGINE } from '../../../../../shared/browser/navigation/browser-url'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
 import { useFileListWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { isQuickOpenQueryTooLarge } from '../../../../../shared/quick-open/quick-open-path-search'
@@ -106,7 +108,8 @@ function TabBarCreateEntrySession({
   )
   const allowAbsolutePaths = useAppStore(allowAbsolutePathsSelector)
   // Deduplicate using the workspace filesystem; the client platform cannot establish path case sensitivity.
-  const worktreePath = useFileListWorktree(menuOpen ? worktreeId : null)?.path ?? null
+  const worktree = useFileListWorktree(menuOpen ? worktreeId : null)
+  const worktreePath = workspaceFileRoot(worktree)
   const localPlatform = getRendererAppPlatform() === 'win32' ? 'windows' : 'posix'
   const searchEngine = useAppStore(
     (state) => state.browserDefaultSearchEngine ?? DEFAULT_SEARCH_ENGINE
@@ -125,6 +128,8 @@ function TabBarCreateEntrySession({
     const entryOptions = dropFileEntriesCoveredByTabResults(
       getTabEntryOptions(query, fileList, 4, {
         allowAbsolutePaths,
+        taskMembers:
+          worktreePath === worktree?.taskFolderRoot ? worktree?.taskFolderMembers : undefined,
         localPlatform,
         searchEngine
       }),
@@ -144,6 +149,7 @@ function TabBarCreateEntrySession({
     query,
     searchEngine,
     tabResults,
+    worktree,
     worktreePath
   ])
   const historyRows = useOmniboxBrowserHistory({
@@ -263,7 +269,7 @@ function TabBarCreateEntrySession({
       })
       .catch((caught) => {
         if (submissionIdRef.current === submissionId) {
-          setError(caught instanceof Error ? caught.message : String(caught))
+          setError(readIpcErrorDetail(caught) ?? String(caught))
         }
       })
       .finally(() => {

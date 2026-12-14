@@ -364,7 +364,7 @@ export function RepositoryPane({
   }
 
   return (
-    <div ref={setRepositoryPaneRootRef} className="space-y-8">
+    <div ref={setRepositoryPaneRootRef} className="space-y-10">
       {visibleSections}
     </div>
   )
