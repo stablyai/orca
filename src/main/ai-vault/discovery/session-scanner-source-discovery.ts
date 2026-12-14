@@ -51,7 +51,7 @@ export async function discoverAiVaultSessionSources(args: {
                 wslHomeDirs,
                 limitPerAgent,
                 issues,
-                unlimitedIndex
+                options.agent && options.agent !== agent ? undefined : unlimitedIndex
               )
             ]
           : []
@@ -67,7 +67,9 @@ export async function discoverAiVaultSessionSources(args: {
     native,
     streamedPaths
   )
-  return [...native, ...journal]
+  return [...native, ...journal].filter(
+    (discovery) => !options.agent || discovery.agent === options.agent
+  )
 }
 
 async function agentDiscoveries(

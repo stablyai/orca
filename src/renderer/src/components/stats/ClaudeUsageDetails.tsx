@@ -73,14 +73,18 @@ export function ClaudeUsageDetails({
           t('auto.components.stats.ClaudeUsagePane.c17bed0416', 'Project'),
           t('auto.components.stats.ClaudeUsagePane.1afc25eb06', 'Model'),
           t('auto.components.stats.ClaudeUsagePane.0f03975d59', 'Turns'),
-          t('auto.components.stats.ClaudeUsagePane.faf3444859', 'Input'),
+          t('usageSessions.uncachedInput', 'Uncached input'),
           t('auto.components.stats.ClaudeUsagePane.a8b7487ff7', 'Output'),
-          t('auto.components.stats.ClaudeUsagePane.21ea00bfa8', 'Cache')
+          t('auto.components.stats.share.card.utils.cc28cb965e', 'Cache read')
         ]}
         unknownModel={t('auto.components.stats.ClaudeUsagePane.cfe2282ffa', 'Unknown')}
         rows={recentSessions}
         getActivity={(row) => row.turns}
-        getTrailingTokens={(row) => row.cacheReadTokens + row.cacheWriteTokens}
+        getCacheUsage={(row) => ({
+          readTokens: row.cacheReadTokens,
+          writeTokens: row.cacheWriteTokens,
+          totalInputTokens: row.inputTokens + row.cacheReadTokens + row.cacheWriteTokens
+        })}
       />
     </>
   )

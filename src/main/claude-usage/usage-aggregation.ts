@@ -5,7 +5,14 @@ import type {
   ClaudeUsageSession
 } from './types'
 import { addLongContext } from './claude-billable-tokens'
-import { longContextTurnTokens } from './claude-model-pricing'
+import { estimateCostUsd, longContextTurnTokens } from './claude-model-pricing'
+
+function combineCosts(
+  left: number | null | undefined,
+  right: number | null | undefined
+): number | null {
+  return left == null || right == null ? null : left + right
+}
 
 function cloneClaudeLocationBreakdown(
   location: ClaudeUsageLocationBreakdown
@@ -54,6 +61,10 @@ export function mergeClaudeSessions(
         existing.locationBreakdown.find((entry) => entry.locationKey === location.locationKey) ??
         null
       if (existingLocation) {
+        existingLocation.estimatedCostUsd = combineCosts(
+          existingLocation.estimatedCostUsd,
+          location.estimatedCostUsd
+        )
         existingLocation.turnCount += location.turnCount
         existingLocation.inputTokens += location.inputTokens
         existingLocation.outputTokens += location.outputTokens
@@ -147,6 +158,7 @@ export function aggregateClaudeUsage(turns: ClaudeUsageAttributedTurn[]): {
 
     const session = sessionsById.get(turn.sessionId)!
     const longContext = longContextTurnTokens(turn.model, turn)
+    const estimatedCostUsd = estimateCostUsd(turn.model, { ...turn, longContext })
     if (turn.timestamp < session.firstTimestamp) {
       session.firstTimestamp = turn.timestamp
     }
@@ -166,6 +178,7 @@ export function aggregateClaudeUsage(turns: ClaudeUsageAttributedTurn[]): {
     const location =
       session.locationBreakdown.find((entry) => entry.locationKey === turn.projectKey) ?? null
     if (location) {
+      location.estimatedCostUsd = combineCosts(location.estimatedCostUsd, estimatedCostUsd)
       location.turnCount++
       location.inputTokens += turn.inputTokens
       location.outputTokens += turn.outputTokens
@@ -175,6 +188,7 @@ export function aggregateClaudeUsage(turns: ClaudeUsageAttributedTurn[]): {
       addLongContext(location, longContext)
     } else {
       session.locationBreakdown.push({
+        estimatedCostUsd,
         locationKey: turn.projectKey,
         projectLabel: turn.projectLabel,
         repoId: turn.repoId,

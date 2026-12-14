@@ -36,6 +36,7 @@ import { extractString } from '../../../../shared/text/trimmed-string'
 import { stripAntigravityOrcaContextPrefix } from '../../../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
 import { unwrapAntigravityTaskNoticeEcho } from '../../../../shared/agent-session/view/messages/antigravity-task-notice-unwrap'
 import { parseJsonObject } from '../../parsing/session-json-object'
+import { recordAntigravityTokenUsage } from './antigravity-transcript-token-usage'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 
 type ParserSessionOptions = {
@@ -163,7 +164,12 @@ function consumeAntigravityRecordLine(accumulator: SessionAccumulator, line: str
     return
   }
 
-  if (source === 'MODEL' && type === 'PLANNER_RESPONSE' && content) {
+  if (source === 'MODEL' && type === 'PLANNER_RESPONSE') {
+    recordAntigravityTokenUsage(accumulator, record)
+    accumulator.model = extractString(record.model) ?? accumulator.model
+    if (!content) {
+      return
+    }
     const cleaned = unwrapAntigravityTaskNoticeEcho(content)
     const text = cleaned === undefined ? content : cleaned
     if (text) {

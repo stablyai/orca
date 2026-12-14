@@ -152,6 +152,7 @@ export function buildOpenCodeUsageRecentSessions(
 ): OpenCodeUsageSessionRow[] {
   return filteredSessions.slice(0, limit).map((session): OpenCodeUsageSessionRow => ({
     sessionId: session.sessionId,
+    estimatedCostUsd: session.estimatedCostUsd,
     lastActiveAt: session.lastTimestamp,
     durationMinutes: Math.max(
       0,
@@ -165,6 +166,7 @@ export function buildOpenCodeUsageRecentSessions(
     events: session.eventCount,
     inputTokens: session.totalInputTokens,
     cachedInputTokens: session.totalCachedInputTokens,
+    cacheWriteInputTokens: session.cacheWriteInputTokens,
     outputTokens: session.totalOutputTokens,
     reasoningOutputTokens: session.totalReasoningOutputTokens,
     totalTokens: session.totalTokens

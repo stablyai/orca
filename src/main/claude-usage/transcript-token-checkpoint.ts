@@ -8,7 +8,7 @@ import type {
   ClaudeUsageTurnProjection
 } from './types'
 import { addLongContext } from './claude-billable-tokens'
-import { longContextTurnTokens } from './claude-model-pricing'
+import { estimateCostUsd, longContextTurnTokens } from './claude-model-pricing'
 
 export type ClaudeUsageTokenCorrection = {
   previous: Readonly<ClaudeUsageTokenMaxima>
@@ -169,8 +169,24 @@ export function applyTokenCorrection(
   session.totalCacheWriteTokens += write
   session.totalCacheWrite1hTokens += write1h
   // A growing turn can cross the long-context threshold; subtract its previous share and add its new one.
-  const previousLong = longContextTurnTokens(projection.model, maximaTotals(previous))
-  const updatedLong = longContextTurnTokens(projection.model, maximaTotals(updated))
+  const previousTotals = maximaTotals(previous)
+  const updatedTotals = maximaTotals(updated)
+  const previousLong = longContextTurnTokens(projection.model, previousTotals)
+  const updatedLong = longContextTurnTokens(projection.model, updatedTotals)
+  if (location.estimatedCostUsd != null) {
+    const previousCost = estimateCostUsd(projection.model, {
+      ...previousTotals,
+      longContext: previousLong
+    })
+    const updatedCost = estimateCostUsd(projection.model, {
+      ...updatedTotals,
+      longContext: updatedLong
+    })
+    location.estimatedCostUsd =
+      previousCost === null || updatedCost === null
+        ? null
+        : location.estimatedCostUsd + (updatedCost - previousCost)
+  }
   for (const target of [location, aggregate]) {
     target.inputTokens += input
     target.outputTokens += output

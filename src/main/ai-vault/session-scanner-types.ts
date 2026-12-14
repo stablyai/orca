@@ -15,6 +15,7 @@ import type { OpenCodeWslRuntime } from './scanners/opencode/reader-transport/se
 import type { SessionDiscoveryStatCache } from './discovery/session-discovery-stat-cache'
 
 export type AiVaultScanOptions = {
+  agent?: AiVaultAgent
   claudeProjectsDir?: string
   /** Account `projects` folders the System default does not link; resolved by the host process. */
   claudeProfileProjectsDirs?: readonly string[]
@@ -204,6 +205,7 @@ export type SessionAccumulator = {
   previewMessages: AiVaultSessionPreviewMessage[]
   // The earliest retained preview is no longer the opening turn.
   previewMessagesTruncated: boolean
+  antigravityTokenUsage?: AiVaultSession['antigravityTokenUsage']
   antigravityOpeningPrompt?: AiVaultSession['antigravityOpeningPrompt'] | null
   // Tokens of the last Copilot shutdown that wrote accountingSnapshot; the next such one repeats them.
   copilotCumulativeShutdownTokens?: number

@@ -51,6 +51,8 @@ export type OpenCodeUsageBreakdownRow = {
 
 export type OpenCodeUsageSessionRow = {
   sessionId: string
+  cacheWriteInputTokens?: number
+  estimatedCostUsd?: number | null
   lastActiveAt: string
   durationMinutes: number
   projectLabel: string

@@ -1,4 +1,7 @@
-import type { AiVaultListResult } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type {
+  AiVaultAgent,
+  AiVaultListResult
+} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { ExecutionHostScope } from '../../../../../../shared/execution-host/execution-host'
 import {
   aiVaultCachedDepthServes,
@@ -27,11 +30,13 @@ const cachedSessionResults = new Map<string, CachedSessionResult>()
 export function aiVaultSessionResultCacheKey(
   executionHostScope: ExecutionHostScope,
   scopePaths: readonly string[],
-  scopeOnly = false
+  scopeOnly = false,
+  agent?: AiVaultAgent
 ): string {
   // JSON keeps the parts unambiguous: a path may legally contain any separator.
   return JSON.stringify([
     executionHostScope,
+    ...(agent ? [{ agent }] : []),
     ...(scopeOnly ? [{ scopeOnly }] : []),
     ...[...new Set(scopePaths)].sort()
   ])

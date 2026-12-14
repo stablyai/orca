@@ -1,6 +1,8 @@
 import type {
+  AiVaultAgent,
   AiVaultListArgs,
-  AiVaultListResult
+  AiVaultListResult,
+  AiVaultSession
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   parseRoutableExecutionHostId,
@@ -15,8 +17,26 @@ import {
 } from './ai-vault-session-result-cache'
 import type { SavedAiVaultSessionList } from './ai-vault-saved-session-lists'
 
+export type AiVaultRefreshArgs = {
+  force?: boolean
+  background?: boolean
+  reuseLoadedDepth?: boolean
+}
+
+export type AiVaultSessionRefreshState = {
+  error: string | null
+  loading: boolean
+  scopePending: boolean
+  refresh: (args?: AiVaultRefreshArgs) => Promise<void>
+  scanResult: AiVaultListResult | null
+  sessions: readonly AiVaultSession[]
+  /** The depth the sessions on screen came from, which trails the selected one during a rescan. */
+  loadedSessionLimit: AiVaultSessionLimit | null
+}
+
 /** Match panel requests so readers share host/renderer caches instead of evicting one another. */
 export type AiVaultSessionListRequest = {
+  agent?: AiVaultAgent
   scopePaths: readonly string[]
   /** Workspace and Project list only their own sessions; All and the tab move lookup leave it off. */
   scopeOnly?: boolean
@@ -29,6 +49,7 @@ export function aiVaultSessionListArgs(
   options: { force?: boolean; requestToken: string }
 ): AiVaultListArgs {
   return {
+    ...(request.agent ? { agent: request.agent } : {}),
     includeAntigravityIdeSessions: true,
     limit: request.sessionLimit === 'unlimited' ? undefined : request.sessionLimit,
     unlimited: request.sessionLimit === 'unlimited',
@@ -47,7 +68,8 @@ export function readCachedAiVaultSessionList(
     key: aiVaultSessionResultCacheKey(
       request.executionHostScope,
       request.scopePaths,
-      request.scopeOnly
+      request.scopeOnly,
+      request.agent
     ),
     limit: request.sessionLimit,
     scopePaths: request.scopePaths
@@ -61,7 +83,8 @@ export function readLastAiVaultSessionList(
     key: aiVaultSessionResultCacheKey(
       request.executionHostScope,
       request.scopePaths,
-      request.scopeOnly
+      request.scopeOnly,
+      request.agent
     ),
     limit: request.sessionLimit,
     scopePaths: request.scopePaths
@@ -77,7 +100,8 @@ export function cacheAiVaultSessionList(
     key: aiVaultSessionResultCacheKey(
       request.executionHostScope,
       request.scopePaths,
-      request.scopeOnly
+      request.scopeOnly,
+      request.agent
     ),
     executionHostScope: request.executionHostScope,
     limit: request.sessionLimit,
