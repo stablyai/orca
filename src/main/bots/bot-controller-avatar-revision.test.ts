@@ -100,7 +100,7 @@ describe('BotController', () => {
       expect(await bots.readAvatarImage(id)).toEqual(png)
     })
 
-    it('removes the companion on retry after a failed removal when a mascot replaces it', async () => {
+    it('removes a companion left by a failed removal on the next picture write', async () => {
       const { id } = await bots.create({ name: 'Reviewer' })
       const idle = Buffer.from('47494638396180008000', 'hex').toString('base64')
       await bots.setAvatarImage(id, Buffer.from(squarePng(512)), 0, undefined, { idle })
@@ -110,10 +110,31 @@ describe('BotController', () => {
       const remove = vi
         .spyOn(localBotHomeFilesystem, 'removeFile')
         .mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'EACCES' }))
-      await expect(bots.update(id, { avatar: mascotAvatar('A1') })).rejects.toThrow('denied')
+      await bots.update(id, { avatar: mascotAvatar('A1') })
       remove.mockRestore()
+      expect(companions()).toHaveLength(1)
       await bots.update(id, { avatar: mascotAvatar('A1') })
       expect(companions()).toHaveLength(0)
+    })
+
+    it('keeps the previous working picture when saving bot.json fails', async () => {
+      const { id } = await bots.create({ name: 'Reviewer' })
+      const png = Buffer.from(squarePng(512))
+      const idle = Buffer.from('47494638396180008000', 'hex').toString('base64')
+      const before = { idle, working: Buffer.from(squarePng(256, 1)).toString('base64') }
+      await bots.setAvatarImage(id, png, 0, undefined, before)
+      const writeText = localBotHomeFilesystem.writeText
+      const failManifest = vi
+        .spyOn(localBotHomeFilesystem, 'writeText')
+        .mockImplementation((path, text, options) =>
+          path.endsWith('bot.json')
+            ? Promise.reject(new Error('disk full'))
+            : writeText(path, text, options)
+        )
+      const after = { idle, working: Buffer.from(squarePng(256, 2)).toString('base64') }
+      await expect(bots.setAvatarImage(id, png, 1, undefined, after)).rejects.toThrow('disk full')
+      failManifest.mockRestore()
+      expect(await bots.readAvatarVariants(id, png)).toEqual(before)
     })
 
     it('rejects non-raster, tiny and oversized companions before changing a picture', async () => {

@@ -1,6 +1,7 @@
 // File, paste and drop share the same still crop and optional animated originals.
 import { blobToBase64 } from '@/lib/clipboard/images/image-blob-png'
 import {
+  hasApngHiddenStill,
   isPotentiallyAnimatedRaster,
   readRasterImageDimensions
 } from '../../../../shared/file-preview/raster-image-dimensions'
@@ -16,7 +17,7 @@ import { avatarPngFromIcns, hasIcnsMagic } from './bot-avatar-icns'
 import { squareAvatarPng } from './bot-avatar-upload'
 
 /** Why a pasted or dropped picture was not used. */
-export type BotAvatarIntakeError = 'too_big' | 'type' | 'too_small' | 'motion_size'
+export type BotAvatarIntakeError = 'too_big' | 'type' | 'too_small' | 'motion_size' | 'motion_still'
 
 export class BotAvatarIntakeFailure extends Error {
   constructor(readonly error: BotAvatarIntakeError) {
@@ -63,6 +64,10 @@ export async function avatarFromBlob(
       blob.size > MAX_BOT_AVATAR_BYTES
     ) {
       throw new BotAvatarIntakeFailure('motion_size')
+    }
+    // Decoding would show that still, not the animation's first frame.
+    if (hasApngHiddenStill(bytes)) {
+      throw new BotAvatarIntakeFailure('motion_still')
     }
   }
   const still = await avatarPngFromBlob(blob)

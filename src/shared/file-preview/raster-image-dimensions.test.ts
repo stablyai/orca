@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { isPotentiallyAnimatedRaster, readRasterImageDimensions } from './raster-image-dimensions'
+import {
+  hasApngHiddenStill,
+  isPotentiallyAnimatedRaster,
+  readRasterImageDimensions
+} from './raster-image-dimensions'
 
 function pngHeader(width: number, height: number): Buffer {
   const png = Buffer.alloc(24)
@@ -95,6 +99,22 @@ describe('isPotentiallyAnimatedRaster', () => {
     expect(isPotentiallyAnimatedRaster(webp)).toBe(false)
     webp[20] = 2
     expect(isPotentiallyAnimatedRaster(webp)).toBe(true)
+  })
+})
+
+describe('hasApngHiddenStill', () => {
+  const chunk = (type: string): Buffer => {
+    const bytes = Buffer.alloc(12)
+    bytes.write(type, 4, 'ascii')
+    return bytes
+  }
+  const png = (...types: string[]): Buffer =>
+    Buffer.concat([pngHeader(128, 128), Buffer.alloc(9), ...types.map(chunk)])
+
+  it('flags an APNG only when its still image comes before the first frame control', () => {
+    expect(hasApngHiddenStill(png('acTL', 'IDAT', 'fcTL', 'fdAT', 'IEND'))).toBe(true)
+    expect(hasApngHiddenStill(png('acTL', 'fcTL', 'IDAT', 'fcTL', 'fdAT', 'IEND'))).toBe(false)
+    expect(hasApngHiddenStill(png('IDAT', 'IEND'))).toBe(false)
   })
 })
 

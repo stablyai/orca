@@ -142,15 +142,40 @@ function pictureVersion(png: Uint8Array, extra: string): string {
 
 // Shared members can read the bot's home. Keep metadata and uncropped originals outside it.
 // Hash the id so even an imported id cannot determine a path.
-function variantsPath(homes: RevisionHomes, bot: Bot): string {
-  const id = createHash('sha256').update(bot.id).digest('hex')
-  return join(homes.botsRoot(), `.avatar-variants-${id}.json`)
+function variantsPrefix(bot: Bot): string {
+  return `.avatar-variants-${createHash('sha256').update(bot.id).digest('hex')}-`
 }
 
-export async function removeBotAvatarVariants(homes: RevisionHomes, bot: Bot): Promise<void> {
-  if (hasAvatarVariants(bot.avatar)) {
-    await homes.filesystem.removeFile(variantsPath(homes, bot))
+// One file per picture version, so the previous one survives until bot.json names the next.
+function variantsPath(homes: RevisionHomes, bot: Bot, avatar: string | null): string {
+  const version = createHash('sha256')
+    .update(avatar ?? '')
+    .digest('hex')
+    .slice(0, 16)
+  return join(homes.botsRoot(), `${variantsPrefix(bot)}${version}.json`)
+}
+
+/** Removes the bot's companions except the one its saved picture names; none with `keepCurrent` false. */
+export async function removeBotAvatarVariants(
+  homes: RevisionHomes,
+  bot: Bot,
+  keepCurrent = false
+): Promise<void> {
+  const prefix = variantsPrefix(bot)
+  const keep =
+    keepCurrent && hasAvatarVariants(bot.avatar) ? variantsPath(homes, bot, bot.avatar) : null
+  const names = await homes.filesystem.listNames(homes.botsRoot())
+  for (const name of names) {
+    const path = join(homes.botsRoot(), name)
+    if (name.startsWith(prefix) && path !== keep) {
+      await homes.filesystem.removeFile(path)
+    }
   }
+}
+
+/** After bot.json is saved: a failure leaves stale files for the next picture write or delete. */
+export async function pruneBotAvatarVariants(homes: RevisionHomes, bot: Bot): Promise<void> {
+  await removeBotAvatarVariants(homes, bot, true).catch(() => undefined)
 }
 
 // Never hand the renderer a URL or arbitrary media.
@@ -185,7 +210,7 @@ export async function readBotAvatarVariants(
   if (!hasAvatarVariants(bot.avatar)) {
     return undefined
   }
-  const path = variantsPath(homes, bot)
+  const path = variantsPath(homes, bot, bot.avatar)
   try {
     const stat = await homes.filesystem.statFile(path)
     if (!stat || stat.size > Math.ceil(MAX_BOT_AVATAR_BYTES / 3) * 4 + 64) {
@@ -255,10 +280,11 @@ export async function writeBotAvatarImage(
   } else {
     delete next.generatedOverMascot
   }
-  await (extra
-    ? homes.filesystem.replaceBytes(variantsPath(homes, bot), Buffer.from(extra))
-    : removeBotAvatarVariants(homes, current))
+  if (extra) {
+    await homes.filesystem.replaceBytes(variantsPath(homes, bot, next.avatar), Buffer.from(extra))
+  }
   await homes.filesystem.replaceBytes(join(folder, BOT_AVATAR_FILE), png)
   await writeBotHome(homes.filesystem, folder, next)
+  await pruneBotAvatarVariants(homes, next)
   return next
 }

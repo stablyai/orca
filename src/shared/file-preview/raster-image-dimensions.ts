@@ -100,6 +100,22 @@ export function isAnimatedPng(bytes: Uint8Array): boolean {
   return false
 }
 
+/** An APNG whose still image (IDAT before any fcTL) is not its first frame, so it can't be the poster. */
+export function hasApngHiddenStill(bytes: Uint8Array): boolean {
+  if (!isAnimatedPng(bytes)) {
+    return false
+  }
+  for (let offset = 8; hasBytes(bytes, offset, 12); offset += 12 + readUint32Be(bytes, offset)) {
+    if (matchesAscii(bytes, offset + 4, 'fcTL')) {
+      return false
+    }
+    if (matchesAscii(bytes, offset + 4, 'IDAT')) {
+      return true
+    }
+  }
+  return false
+}
+
 /** GIF lacks a cheap animation flag. Keep its original, even if it has only one frame. */
 export function isPotentiallyAnimatedRaster(bytes: Uint8Array): boolean {
   return Boolean(

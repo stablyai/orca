@@ -31030,6 +31030,7 @@
       "intake": {
         "tooBig": "That image is over 10 MB.",
         "motionSize": "Use up to 2 MB total and 2000 px per side.",
+        "motionStill": "This animated PNG's still image isn't its first frame. Try a GIF or WebP.",
         "addWorking": "Add working picture",
         "changeWorking": "Change working picture",
         "removeWorking": "Remove working picture",
