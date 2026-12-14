@@ -18,7 +18,6 @@ import { OrchestrationError } from '../orchestration-error'
 import { prepareWorkerClaudeHome } from './worker-claude-home-setup'
 import { linkGatewayCodexHistory } from './worker-gateway-codex-history'
 import { gatewayForwarderUrl } from '../../../credential-gateway/credential-gateway-host-forwarder'
-import { adoptLegacyGatewayDir } from '../../../credential-gateway/credential-gateway-legacy-dir'
 import { CREDENTIAL_GATEWAY_TOKEN_ENV } from '../../../credential-gateway/credential-gateway-env'
 import { CREDENTIAL_GATEWAY_CODEX_DIR } from '../../../codex/configuration/homes/codex-credential-gateway-home'
 
@@ -60,8 +59,7 @@ export async function workerClaudeHome(userDataPath: string, peer: string): Prom
 export async function workerGatewayCodexHome(userDataPath: string, peer: string): Promise<string> {
   const root = peerRoot(userDataPath, peer)
   await checkGrantDirectory(userDataPath, root)
-  const dir = await adoptLegacyGatewayDir(root, 'codex-relay', CREDENTIAL_GATEWAY_CODEX_DIR)
-  const home = join(dir, 'home')
+  const home = join(root, CREDENTIAL_GATEWAY_CODEX_DIR, 'home')
   await checkGrantDirectory(userDataPath, home, true)
   return home
 }
@@ -259,14 +257,8 @@ export async function readStoredGrant(
       await handle.close()
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: written only by putWorkerAccountGrant in this private directory; its peer is checked here.
-    const { relayUrl, ...stored } = JSON.parse(raw) as StoredGrant & { relayUrl?: unknown }
-    if (stored.peer !== peer || stored.grantId !== grantId) {
-      return null
-    }
-    // A grant put before the rename to credential gateway kept its address as relayUrl.
-    return typeof relayUrl === 'string' && !stored.gatewayUrl
-      ? { ...stored, gatewayUrl: relayUrl }
-      : stored
+    const stored = JSON.parse(raw) as StoredGrant
+    return stored.peer === peer && stored.grantId === grantId ? stored : null
   } catch {
     return null
   }

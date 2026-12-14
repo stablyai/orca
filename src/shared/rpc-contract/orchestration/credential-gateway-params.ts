@@ -18,14 +18,3 @@ export const GatewayClientCertPutParams = lazyZodSchema(() =>
     })
     .strict()
 )
-
-/** `relayClient.certPut`, as a coordinator on a build before the rename to credential gateway sends it. */
-export const LegacyGatewayClientCertPutParams = lazyZodSchema(() =>
-  z
-    .object({
-      certPem: Pem('CERTIFICATE'),
-      caPem: Pem('CERTIFICATE'),
-      relayUrl: z.string().url().max(2048)
-    })
-    .strict()
-)

@@ -51,8 +51,6 @@ export type CredentialGatewayLaunch = {
 }
 
 const TOKEN_PREFIX = 'ocg_'
-// Tokens issued before the rename to credential gateway, accepted until they expire.
-const LEGACY_TOKEN_PREFIX = 'orl_'
 
 function pushRepoOf(launches: [string, CredentialGatewayLaunch][], grantId: string): string | null {
   return launches.find(([, launch]) => launch.grantId === grantId)?.[1].git?.push ?? null
@@ -126,7 +124,7 @@ export class CredentialGatewayLaunchTokens {
   /** The launch a presented token belongs to; null for anything else. Keyed by SHA-256, so the
    *  lookup reveals nothing about stored tokens. */
   resolve(token: string | null, now: number = Date.now()): CredentialGatewayLaunch | null {
-    if (!token?.startsWith(TOKEN_PREFIX) && !token?.startsWith(LEGACY_TOKEN_PREFIX)) {
+    if (!token?.startsWith(TOKEN_PREFIX)) {
       return null
     }
     const key = digest(token).toString('hex')

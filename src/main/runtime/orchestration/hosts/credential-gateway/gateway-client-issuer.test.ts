@@ -37,13 +37,4 @@ describe('gatewayCaSignCommand', () => {
       })
     ).toEqual({ program: '/opt/sign', args: ['env-1', '3'] })
   })
-
-  it('still reads the signer settings under their names before the rename', () => {
-    expect(
-      gatewayCaSignCommand('env-1', 3, {
-        ORCA_RELAY_CA_SIGN: '/opt/old-sign',
-        ORCA_RELAY_CA_SIGN_SUDO: '0'
-      })
-    ).toEqual({ program: '/opt/old-sign', args: ['env-1', '3'] })
-  })
 })

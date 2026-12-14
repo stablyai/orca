@@ -40,8 +40,7 @@ export const WorkerAccountGrantRef = lazyZodSchema(() =>
 export type WorkerAccountGrantRefValue = z.infer<typeof WorkerAccountGrantRef>
 
 // Built inside the lazy schema below, not at module load.
-const gatewayToken = () =>
-  z.string().regex(/^o(cg|rl)_[A-Za-z0-9_-]{20,128}$/, 'Invalid gateway token')
+const gatewayToken = () => z.string().regex(/^ocg_[A-Za-z0-9_-]{20,128}$/, 'Invalid gateway token')
 const gatewayAddress = () =>
   z
     .string()
@@ -62,12 +61,6 @@ export const WorkerAccountCredential = lazyZodSchema(() =>
       kind: z.literal('credential-gateway-launch'),
       token: gatewayToken(),
       gatewayUrl: gatewayAddress()
-    }),
-    // Its name before the rename to credential gateway, from a coordinator still on that build.
-    z.object({
-      kind: z.literal('model-relay-launch'),
-      token: gatewayToken(),
-      relayUrl: gatewayAddress()
     }),
     z.object({
       kind: z.literal('codex-auth-lease'),
@@ -103,12 +96,9 @@ export function credentialFitsAgent(
     : credential.kind === 'codex-auth-lease'
 }
 
-/** The credential gateway address of a gateway launch, under either of its names; null otherwise. */
+/** The credential gateway address of a gateway launch; null otherwise. */
 export function gatewayLaunchUrl(credential: WorkerAccountCredentialValue): string | null {
-  if (credential.kind === 'credential-gateway-launch') {
-    return credential.gatewayUrl
-  }
-  return credential.kind === 'model-relay-launch' ? credential.relayUrl : null
+  return credential.kind === 'credential-gateway-launch' ? credential.gatewayUrl : null
 }
 
 export const AccountGrantRevokeParams = lazyZodSchema(() =>

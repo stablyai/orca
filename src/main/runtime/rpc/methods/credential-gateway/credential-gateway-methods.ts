@@ -1,8 +1,7 @@
 import { defineMethod, type RpcContext } from '../../core'
 import {
   GatewayClientCertPutParams,
-  GatewayClientCsrParams,
-  LegacyGatewayClientCertPutParams
+  GatewayClientCsrParams
 } from '../../../../../shared/rpc-contract/orchestration/credential-gateway-params'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 
@@ -48,7 +47,7 @@ async function putCert(
 }
 
 /** The calls that need no certificate, under one method prefix. */
-function unsignedMethods(prefix: 'credentialGateway' | 'relayClient') {
+function unsignedMethods(prefix: 'credentialGateway') {
   return [
     defineMethod({
       name: `${prefix}.csr`,
@@ -99,14 +98,5 @@ export const GATEWAY_CLIENT_METHODS = [
     share: 'not-shared',
     params: GatewayClientCertPutParams,
     handler: (params, ctx) => putCert(params, ctx)
-  }),
-  // The names before the rename to credential gateway, for a coordinator still on that build.
-  ...unsignedMethods('relayClient'),
-  defineMethod({
-    name: 'relayClient.certPut',
-    permission: 'workspace',
-    share: 'not-shared',
-    params: LegacyGatewayClientCertPutParams,
-    handler: ({ relayUrl, ...rest }, ctx) => putCert({ ...rest, gatewayUrl: relayUrl }, ctx)
   })
 ]

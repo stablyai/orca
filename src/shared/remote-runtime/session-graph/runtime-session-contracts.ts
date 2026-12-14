@@ -102,8 +102,6 @@ export type RuntimeStatus = {
   wakeHolds?: { dispatchId: string; wokeAt: string }[]
   /** This worker host paused its remote-owned work because it lost the coordinator's gateway. */
   gatewayPaused?: boolean
-  /** `gatewayPaused` under its name before the rename to credential gateway (one release). */
-  relayPaused?: boolean
   /** Absent from older hosts and from hosts whose profile could not persist an installation id. */
   hostDescriptor?: RuntimeHostDescriptor
   terminalWindowsShell?: string | null

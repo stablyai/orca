@@ -5,27 +5,18 @@ import { promisify } from 'node:util'
 import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
 import { stageCredentialFile } from '../../../../credentials/credential-file-io'
 import { buildGatewayClientCsr } from './gateway-client-csr'
-import { adoptLegacyGatewayDir } from '../../../../credential-gateway/credential-gateway-legacy-dir'
 import { setGatewayGitRewrites } from '../../../../git/command-runner/git-environment/credential-gateway-git-rewrites'
 
 /** Where this host keeps its gateway client identity: a key that never leaves it, the coordinator's
  *  certificate for it, the CA the credential gateway's own certificate chains to, and the credential gateway address. */
-let storeDirReady: Promise<string> | null = null
 function storeDir(): Promise<string> {
-  storeDirReady ??= adoptLegacyGatewayDir(
-    getAppEnvironment().getPath('userData'),
-    'relay-client',
-    'credential-gateway-client'
-  )
-  return storeDirReady
+  return Promise.resolve(join(getAppEnvironment().getPath('userData'), 'credential-gateway-client'))
 }
 
 const KEY = 'key.pem'
 const CERT = 'cert.pem'
 const CA = 'ca.pem'
 const META = 'gateway.json'
-// Its name before the rename to credential gateway, read until this host's coordinator writes anew.
-const LEGACY_META = 'relay.json'
 
 async function readText(name: string): Promise<string | null> {
   return readFile(join(await storeDir(), name), 'utf8').catch(() => null)
@@ -76,8 +67,7 @@ function parseMeta(text: string | null): GatewayMeta | null {
     if (typeof value !== 'object' || value === null || !('issuer' in value)) {
       return null
     }
-    const url =
-      'gatewayUrl' in value ? value.gatewayUrl : 'relayUrl' in value ? value.relayUrl : null
+    const url = 'gatewayUrl' in value ? value.gatewayUrl : null
     return typeof url === 'string' && typeof value.issuer === 'string'
       ? { gatewayUrl: url, issuer: value.issuer }
       : null
@@ -87,7 +77,7 @@ function parseMeta(text: string | null): GatewayMeta | null {
 }
 
 async function readMeta(): Promise<GatewayMeta | null> {
-  return parseMeta((await readText(META)) ?? (await readText(LEGACY_META)))
+  return parseMeta(await readText(META))
 }
 
 /**
@@ -121,7 +111,6 @@ export async function putGatewayClientCert(
   await writePrivate(CERT, input.certPem)
   await writePrivate(CA, input.caPem)
   await writePrivate(META, JSON.stringify({ gatewayUrl: url.toString(), issuer }))
-  await rm(join(await storeDir(), LEGACY_META), { force: true })
   return { notAfter: new Date(cert.validTo).toISOString() }
 }
 
@@ -151,9 +140,7 @@ export async function gatewayClientMaterial(): Promise<{
  */
 export async function resetGatewayClient(): Promise<void> {
   const dir = await storeDir()
-  await Promise.all(
-    [META, LEGACY_META, CERT, CA].map((name) => rm(join(dir, name), { force: true }))
-  )
+  await Promise.all([META, CERT, CA].map((name) => rm(join(dir, name), { force: true })))
   // Orca's own git goes direct again.
   setGatewayGitRewrites(null)
 }

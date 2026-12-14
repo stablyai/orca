@@ -63,7 +63,7 @@ export async function probeLeasedServer(
       hostIncarnation: typeof status?.hostIncarnation === 'string' ? status.hostIncarnation : null,
       peerFingerprint: server.peerFingerprint,
       wakeHolds: Array.isArray(status?.wakeHolds) ? status.wakeHolds : [],
-      gatewayPaused: status?.gatewayPaused === true || status?.relayPaused === true
+      gatewayPaused: status?.gatewayPaused === true
     }
   } catch {
     return { kind: 'unreachable' }

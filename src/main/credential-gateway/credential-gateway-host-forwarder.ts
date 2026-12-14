@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { request as httpsRequest } from 'node:https'
 import { pipeline } from 'node:stream'
 import { credentialGatewayEnv } from './credential-gateway-env'
-import { GATEWAY_BASE_HEADER, LEGACY_GATEWAY_BASE_HEADER } from './credential-gateway-npm'
+import { GATEWAY_BASE_HEADER } from './credential-gateway-npm'
 
 /** What a worker host holds to reach its coordinator's gateway: its own client certificate (made and
  *  kept on this host at join), the credential gateway's CA, and the credential gateway address it was given. */
@@ -87,9 +87,7 @@ function forward(tls: Tls, req: IncomingMessage, res: ServerResponse, ownUrl: st
       // The credential gateway points package tarball links back at this address.
       headers: {
         ...forwardedHeaders(req.headers, tls.gateway.host),
-        [GATEWAY_BASE_HEADER]: ownUrl,
-        // Its name before the rename, for a coordinator still on that build.
-        [LEGACY_GATEWAY_BASE_HEADER]: ownUrl
+        [GATEWAY_BASE_HEADER]: ownUrl
       },
       cert: tls.cert,
       key: tls.key,

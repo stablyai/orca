@@ -61,9 +61,7 @@ export async function gatewayUrlFor(
   if (peerFingerprint !== currentFingerprint) {
     return null
   }
-  // A host labelled before the rename to credential gateway carries `relay=` instead.
-  const labels = getStoredHost(db, environmentId)?.labels
-  const label = labels?.gateway ?? labels?.relay
+  const label = getStoredHost(db, environmentId)?.labels?.gateway
   if (label) {
     return gatewayLabelUrl(label)
   }

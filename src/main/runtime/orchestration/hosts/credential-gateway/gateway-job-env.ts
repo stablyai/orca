@@ -2,10 +2,7 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { gatewayGitCheckoutFor } from './gateway-git-mapping'
 import { onHostJobEnded } from '../host-job-watch'
 import { callGatewayClient } from './gateway-host-call'
-import {
-  CREDENTIAL_GATEWAY_TOKEN_ENV,
-  LEGACY_CREDENTIAL_GATEWAY_TOKEN_ENV
-} from '../../../../credential-gateway/credential-gateway-env'
+import { CREDENTIAL_GATEWAY_TOKEN_ENV } from '../../../../credential-gateway/credential-gateway-env'
 
 /** Fetch-only gateway tokens for command jobs, from the credential gateway's owner (accounts). */
 export type JobGatewayTokens = {
@@ -99,8 +96,6 @@ export async function jobGatewayEnv(
   ]
   const env: Record<string, string> = {
     [CREDENTIAL_GATEWAY_TOKEN_ENV]: issued.token,
-    // A host still on a build before the rename reads its npm token under the old name.
-    [LEGACY_CREDENTIAL_GATEWAY_TOKEN_ENV]: issued.token,
     NPM_CONFIG_USERCONFIG: config.npmrcPath,
     GIT_CONFIG_COUNT: String(entries.length)
   }

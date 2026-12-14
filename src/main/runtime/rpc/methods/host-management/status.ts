@@ -97,8 +97,7 @@ export const STATUS_METHODS = [
           ? { agentSessionsHidden: true }
           : {}),
         ...wakeHoldsField(runtime, authenticatedCallerFingerprint),
-        // relayPaused: its name before the rename, for coordinators still on that build.
-        ...(runtimeGatewayPaused(runtime) ? { gatewayPaused: true, relayPaused: true } : {}),
+        ...(runtimeGatewayPaused(runtime) ? { gatewayPaused: true } : {}),
         appVersion: snapshot.appVersion,
         ...(teammate ? {} : { remoteUpdateSupport: snapshot.support })
       }

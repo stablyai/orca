@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { getClaudeProfileRouter } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -15,7 +16,6 @@ import {
 } from '../runtime/orchestration/worker-accounts/worker-account-trust'
 import { WORKER_ACCOUNT_SPREAD } from '../../shared/orchestration/worker-accounts/worker-account-grant'
 import { CredentialGatewayAccounting } from './credential-gateway-accounting'
-import { adoptLegacyGatewayDir } from './credential-gateway-legacy-dir'
 import { credentialGatewayEnv, credentialGatewayTls } from './credential-gateway-env'
 import { parseCredentialGatewayListenList } from './credential-gateway-listen'
 import { gatewaySourceGuardFromEnv } from './credential-gateway-sources'
@@ -226,11 +226,7 @@ export async function startCredentialGatewayFromEnvironment(
   }
   const deps: CredentialGatewayServerDeps = {
     ...(sourceAllowed ? { sourceAllowed } : {}),
-    gitMirrorRoot: await adoptLegacyGatewayDir(
-      getAppEnvironment().getPath('userData'),
-      'model-relay-git',
-      'credential-gateway-git'
-    ),
+    gitMirrorRoot: join(getAppEnvironment().getPath('userData'), 'credential-gateway-git'),
     tls,
     tokens,
     accounting,

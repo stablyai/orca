@@ -8,8 +8,6 @@ const REGISTRY_HOST = 'registry.npmjs.org'
 const REGISTRY_URL = `https://${REGISTRY_HOST}/`
 /** Sent by the host's forwarder: the address its tools use for the credential gateway, e.g. http://127.0.0.1:6791. */
 export const GATEWAY_BASE_HEADER = 'x-orca-credential-gateway-base'
-/** The header under its name before the rename, from a host still on that build. */
-export const LEGACY_GATEWAY_BASE_HEADER = 'x-orca-relay-base'
 const MAX_METADATA_BYTES = 64 * 1024 * 1024
 const PATH = /^\/npm\/[A-Za-z0-9@%._\-/]*$/
 
@@ -34,7 +32,7 @@ export function gatewayNpm(
     refuse(res, 403, 'The credential gateway carries only registry reads.')
     return
   }
-  const base = req.headers[GATEWAY_BASE_HEADER] ?? req.headers[LEGACY_GATEWAY_BASE_HEADER]
+  const base = req.headers[GATEWAY_BASE_HEADER]
   const gatewayBase = `${typeof base === 'string' && /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(base) ? base : ownUrl}/npm/`
   const upstream = httpsRequest(
     {

@@ -1,4 +1,4 @@
-import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { MirrorGit } from './credential-gateway-git-mirror'
 
@@ -13,8 +13,6 @@ done
 `
 
 const HOOKS = 'gateway-hooks'
-// The hook folder before the rename to credential gateway; removed when a mirror is hooked again.
-const LEGACY_HOOKS = 'relay-hooks'
 
 /** Whether the mirror at `mirror` runs this build's hook: the file as written here, and the path. */
 export async function hooked(mirror: string, git: MirrorGit): Promise<boolean> {
@@ -44,5 +42,4 @@ export async function hookMirror(dir: string, mirror: string, git: MirrorGit): P
   ]) {
     await git(['-C', dir, 'config', key, value])
   }
-  await rm(join(dir, LEGACY_HOOKS), { recursive: true, force: true })
 }
