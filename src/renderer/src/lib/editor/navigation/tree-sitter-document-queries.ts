@@ -66,11 +66,12 @@ export async function findAllDefinitionsInText(
         if (capture.name !== 'name' && capture.name !== 'outline_name') {
           continue
         }
-        const name = capture.node.text
+        const declNode = resolveDeclarationNode(capture.node)
+        const name =
+          declNode.type === 'destructor_declaration' ? `~${capture.node.text}` : capture.node.text
         if (!name) {
           continue
         }
-        const declNode = resolveDeclarationNode(capture.node)
         const isField = isClassFieldDeclarator(declNode)
         if (
           isField ? fields.length >= MAX_DOCUMENT_SYMBOLS : !shouldIncludeDocumentSymbol(declNode)

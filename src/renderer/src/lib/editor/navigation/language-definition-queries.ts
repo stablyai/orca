@@ -82,6 +82,8 @@ export const CPP_DEFINITIONS = `
   (function_declarator declarator: (identifier) @name)
   (function_declarator declarator: (field_identifier) @name)
   (function_declarator declarator: (qualified_identifier name: (identifier) @name))
+  (function_declarator declarator: (destructor_name) @outline_name)
+  (function_declarator declarator: (qualified_identifier name: (destructor_name) @outline_name))
   (class_specifier name: (type_identifier) @name)
   (struct_specifier name: (type_identifier) @name)
   (enum_specifier name: (type_identifier) @name)
@@ -109,6 +111,7 @@ export const CSHARP_DEFINITIONS = `
   (method_declaration name: (identifier) @name)
   (property_declaration name: (identifier) @name)
   (constructor_declaration name: (identifier) @name)
+  (destructor_declaration name: (identifier) @outline_name)
   (field_declaration (variable_declaration (variable_declarator name: (identifier) @name)))
 `
 
