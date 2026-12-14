@@ -1,5 +1,11 @@
 import { createTimedLruCache } from './definition-candidate-ranking'
-import { joinWorktreePath, normalizePosixUnderRoot } from './import-candidate-paths'
+import type { LanguageFamilyId } from './language-grammar-registry'
+import { MAX_PASSIVE_PROBES } from './import-path-resolver'
+import {
+  isModuleFilePath,
+  joinWorktreePath,
+  normalizePosixUnderRoot
+} from './import-candidate-paths'
 import { clearComposerPsr4Cache as clearPhpComposerCache } from './php-composer-resolver'
 
 export {
@@ -251,4 +257,25 @@ export async function listGoPackageSiblingFiles(
       const relativePath = dirRel ? `${dirRel}/${name}` : name
       return { filePath: joinWorktreePath(worktreePath, relativePath), relativePath }
     })
+}
+
+export function importCandidates(
+  match: LanguageImportMatch,
+  family: LanguageFamilyId,
+  passive = false
+): string[] {
+  const { candidates, importedName } = match
+  if (!passive) {
+    return candidates
+  }
+  if (!match.isModuleTarget) {
+    return candidates.slice(0, MAX_PASSIVE_PROBES)
+  }
+  // Rust grouped self can also name an enum. Keep parent probes for conventional type names.
+  if (family !== 'rust' || !match.searchAllExisting || !/^[A-Z]/.test(importedName)) {
+    return []
+  }
+  return candidates
+    .filter((path) => !isModuleFilePath(family, path, importedName))
+    .slice(0, MAX_PASSIVE_PROBES)
 }
