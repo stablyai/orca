@@ -152,8 +152,6 @@ export function renderFloatingTerminalPanelSurface(
                     isTabDragActive={isTabDragActive}
                     hoveredTabInsertion={hoveredTabInsertion}
                     reservedTopRightWidth={WINDOW_CONTROLS_WIDTH}
-                    // Floating scratch Markdown is local context rather than a repository review surface.
-                    markdownAnnotationsEnabled={false}
                   />
                   {/* Wait for viewport settling before fitting terminals; a post-maximize fit can damage live TUI scrollback. */}
                   <WorkspacePaneOverlayLayers
