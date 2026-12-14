@@ -4081,6 +4081,7 @@
       "notSignedIn": "{{agent}} n’est pas connecté.",
       "previousExitUnverifiable": "Impossible d'arrêter l'exécution précédente de {{agent}}.",
       "sessionBackendChanged": "Antigravity est désormais connecté différemment, donc ce chat continue dans une nouvelle conversation qui inclut ses messages précédents.",
+      "sessionReplacedForMcpServers": "Comme la configuration des serveurs MCP de la conversation enregistrée est peut-être obsolète, ce chat se poursuit dans une nouvelle conversation avec les messages précédents.",
       "sessionRestoredWithHistory": "{{agent}} n’a pas pu rouvrir sa session précédente, donc ce chat continue dans une nouvelle conversation qui inclut ses messages précédents.",
       "providerExitedAnswer": "{{agent}} s'est arrêté, donc votre réponse n'a pas été envoyée. Envoyez un message pour continuer.",
       "providerExitedRejection": "{{agent}} s'est arrêté avant l'envoi de ce message.",

@@ -3954,6 +3954,7 @@
       "notSignedIn": "{{agent}} にサインインしていません。",
       "previousExitUnverifiable": "以前の {{agent}} を停止できませんでした。",
       "sessionBackendChanged": "Antigravity のサインイン状態が変わったため、このチャットは以前のメッセージを含む新しい会話で続行されます。",
+      "sessionReplacedForMcpServers": "保存された会話の MCP サーバー設定が古くなっている可能性があるため、このチャットは以前のメッセージを引き継いで新しい会話で続行します。",
       "sessionRestoredWithHistory": "{{agent}} は以前のセッションを再開できなかったため、このチャットは以前のメッセージを含む新しい会話で続行されます。",
       "providerExitedAnswer": "{{agent}} が停止したため、回答は送信されませんでした。続けるにはメッセージを送信してください。",
       "providerExitedRejection": "このメッセージが送信される前に {{agent}} が停止しました。",

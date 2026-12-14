@@ -3954,6 +3954,7 @@
       "notSignedIn": "{{agent}} 尚未登入。",
       "previousExitUnverifiable": "無法停止之前的 {{agent}}。",
       "sessionBackendChanged": "Antigravity 現在的登入方式不同，因此此聊天會在包含先前訊息的新對話中繼續。",
+      "sessionReplacedForMcpServers": "此聊天儲存的對話可能使用了過時的 MCP 伺服器設定，因此聊天會在新對話中繼續，並保留先前的訊息。",
       "sessionRestoredWithHistory": "{{agent}} 無法重新開啟先前的工作階段，因此此聊天會在包含先前訊息的新對話中繼續。",
       "providerExitedAnswer": "{{agent}} 已停止，因此你的回答未傳送。傳送訊息以繼續。",
       "providerExitedRejection": "{{agent}} 在傳送此訊息前已停止。",
