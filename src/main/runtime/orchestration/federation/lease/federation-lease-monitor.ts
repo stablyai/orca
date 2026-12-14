@@ -17,8 +17,7 @@ import {
   reopenDispatchLease,
   resolveDispatchLease,
   writeServerLease,
-  deleteServerLease,
-  type StoredDispatchLease
+  deleteServerLease
 } from '../../db/federation/federation-lease-store'
 import {
   listActiveLeasedDispatches,
@@ -30,13 +29,10 @@ import { replayLeaseEvents } from './federation-lease-replay'
 import type { FederationLeaseEvidenceProvider } from './federation-lease-evidence'
 import { probeLeasedServer, type FederationLeaseConfig } from './federation-lease-probe'
 import { presentDispatchLease, type FederationProbeOutcome } from './federation-lease-transitions'
-import {
-  awayMarkedLease,
-  forgetInactiveDispatchLeases,
-  unsettledWorkCount
-} from './federation-lease-decisions'
+import { awayMarkedLease, unsettledWorkCount } from './federation-lease-decisions'
 import { FederationLeaseProviders } from './federation-lease-providers'
-import { addDoubtedServers, addQuietServers } from './federation-lease-quiet-servers'
+import { addQuietServers } from './federation-lease-quiet-servers'
+import { serversWithWork } from './federation-lease-probe-targets'
 
 const PROBE_CONCURRENCY = 4
 /** How often a monitor with no work checks whether some appeared without anyone waking it. */
@@ -54,12 +50,6 @@ export type FederationLeaseDeps = {
   now?: () => number
 }
 
-/** Settled for good here. A replaced one stays probed until its host reports the old copy settled,
- *  even on a server reported gone: a pod recreated on a kept volume would run the old copy again. */
-function needsNoProbe(lease: StoredDispatchLease | null): boolean {
-  return lease?.resolution?.kind === 'abandoned'
-}
-
 /** Holds a lease on every paired server running this Orca's work and raises events on its changes.
  *  The probe loop runs only while such work exists; ensure() restarts it. */
 export class FederationLeaseMonitor {
@@ -74,6 +64,8 @@ export class FederationLeaseMonitor {
   private rearm = false
   // A probe started under an older generation or database neither writes nor publishes.
   private generation = 0
+  // Per host: bumped by an owner's decision, so a probe answered before it does not undo it.
+  private readonly revisions = new Map<string, number>()
 
   constructor(private readonly deps: FederationLeaseDeps) {
     this.watchedSince = this.now()
@@ -188,6 +180,7 @@ export class FederationLeaseMonitor {
   /** A retired host (unpaired for good): its lease goes, and a probe under way writes nothing. */
   forgetServer(environmentId: string): void {
     this.generation += 1
+    this.bumpRevision(environmentId)
     this.rearm ||= this.running
     deleteServerLease(this.deps.db(), environmentId)
   }
@@ -195,6 +188,7 @@ export class FederationLeaseMonitor {
   /** The owner says this host may go away (expected) or is back / rejoins (not expected). */
   setAwayExpected(environmentId: string, expected: boolean): FederationServerLease {
     const db = this.deps.db()
+    this.bumpRevision(environmentId)
     const lease = awayMarkedLease(db, environmentId, expected, new Date(this.now()).toISOString())
     writeServerLease(db, lease)
     this.ensure()
@@ -211,6 +205,7 @@ export class FederationLeaseMonitor {
     outcome: Extract<FederationProbeOutcome, { kind: 'lost' | 'left' }>
   ): FederationServerLease | null {
     const db = this.deps.db()
+    this.bumpRevision(environmentId)
     const events = commitServerProbe(db, {
       ...this.stepConfig(),
       environmentId,
@@ -221,6 +216,10 @@ export class FederationLeaseMonitor {
     })
     events.forEach((event) => this.emit(event))
     return readServerLease(db, environmentId)
+  }
+
+  private bumpRevision(environmentId: string): void {
+    this.revisions.set(environmentId, (this.revisions.get(environmentId) ?? 0) + 1)
   }
 
   private stepConfig() {
@@ -265,22 +264,7 @@ export class FederationLeaseMonitor {
       return false
     }
     const db = this.deps.db()
-    const work = listActiveLeasedDispatches(db)
-    forgetInactiveDispatchLeases(db, new Set(work.map((facts) => facts.dispatchId)))
-    const servers = new Map<string, string | null>()
-    const probed = new Set<string>()
-    for (const facts of work) {
-      probed.add(facts.dispatchId)
-      if (!needsNoProbe(readDispatchLease(db, facts.dispatchId))) {
-        servers.set(facts.environmentId, facts.environmentName)
-      }
-    }
-    for (const environmentId of this.providers.busyServerIds()) {
-      if (!servers.has(environmentId)) {
-        servers.set(environmentId, readServerLease(db, environmentId)?.environmentName ?? null)
-      }
-    }
-    addDoubtedServers(db, servers)
+    const { servers, probed } = serversWithWork(db, this.providers)
     const hasWork = servers.size > 0
     const idleDue = this.now() - this.lastIdleProbeAt >= IDLE_PROBE_MS
     if (idleDue) {
@@ -289,6 +273,7 @@ export class FederationLeaseMonitor {
     addQuietServers(db, this.providers, servers, idleDue)
     await mapWithConcurrency([...servers], PROBE_CONCURRENCY, async ([environmentId, name]) => {
       const timeoutMs = this.deps.config.probeTimeoutMs
+      const revision = this.revisions.get(environmentId)
       const away = this.providers.awayFor(environmentId)
       const left = readServerLease(db, environmentId)?.state === 'left'
       // A suspended pool member is not dialled (a dial could wake it), nor a host that left.
@@ -303,7 +288,11 @@ export class FederationLeaseMonitor {
         outcome.kind === 'unreachable' && suspect
           ? await this.readEvidence(environmentId, name)
           : null
-      if (generation !== this.generation || this.deps.db() !== db) {
+      if (
+        generation !== this.generation ||
+        this.deps.db() !== db ||
+        revision !== this.revisions.get(environmentId)
+      ) {
         return
       }
       const events = commitServerProbe(db, {

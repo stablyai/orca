@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { OrchestrationEnvironmentTransport } from '../environment-transport'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { commitServerProbe } from './federation-lease-commit'
 import { forgetInactiveDispatchLeases } from './federation-lease-decisions'
@@ -95,5 +96,35 @@ describe('FederationLeaseMonitor', () => {
     report.run('completed', 'succeeded')
     forgetInactiveDispatchLeases(db, new Set())
     expect(monitor.getDispatchLease('d-1')).toBeNull()
+  })
+
+  it('does not let a probe answered before an explicit loss bring the host back live', async () => {
+    let answer: (value: unknown) => void = () => {}
+    let probing: () => void = () => {}
+    const probed = new Promise<void>((resolve) => (probing = resolve))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the probe reads only resolve() and call().
+    const transport = {
+      resolve: () => ({ environmentId: 'env-1', peerFingerprint: 'fp-1', pairingRevision: 1 }),
+      call: () => {
+        probing()
+        return new Promise((resolve) => (answer = resolve))
+      }
+    } as unknown as OrchestrationEnvironmentTransport
+    const monitor = new FederationLeaseMonitor({
+      db: () => db,
+      transport: () => transport,
+      evidence: null,
+      config: CONFIG,
+      now: () => now
+    })
+    monitor.ensure(true)
+    await probed
+    monitor.confirmServerLost('env-1')
+    answer({ ok: true, result: { hostIncarnation: 'h-1' }, _meta: { runtimeId: 'rt-1' } })
+    await new Promise((resolve) => setImmediate(resolve))
+    monitor.stop()
+
+    expect(monitor.list().servers.find((s) => s.environmentId === 'env-1')?.state).toBe('lost')
+    expect(monitor.getDispatchLease('d-1')?.state).toBe('lost')
   })
 })
