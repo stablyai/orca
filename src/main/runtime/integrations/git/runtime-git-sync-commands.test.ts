@@ -442,6 +442,32 @@ describe('pulling over local ignored files', () => {
       file: ['config.env', MINE]
     },
     {
+      name: 'refuses a pull whose incoming submodule is hidden by diff.ignoreSubmodules=all',
+      setup: {
+        rawConfig: '[diff]\n\tignoreSubmodules = all\n',
+        upstreamSubmodules: ['config.env'],
+        localFiles: { 'config.env': MINE }
+      },
+      action: 'pull',
+      refusal: 'config.env',
+      headSubject: /^base$/,
+      file: ['config.env', MINE]
+    },
+    {
+      name: 'refuses a merge pull whose incoming submodule is hidden by diff.ignoreSubmodules=all',
+      setup: {
+        rawConfig: '[diff]\n\tignoreSubmodules = all\n',
+        pullRebase: false,
+        localCommit: true,
+        upstreamSubmodules: ['config.env'],
+        localFiles: { 'config.env': MINE }
+      },
+      action: 'pull',
+      refusal: 'config.env',
+      headSubject: /^own$/,
+      file: ['config.env', MINE]
+    },
+    {
       name: 'pulls a path under a local ignored folder',
       setup: {
         upstreamTracks: ['secrets.env/token.txt'],
