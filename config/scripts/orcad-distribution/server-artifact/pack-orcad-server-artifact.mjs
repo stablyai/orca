@@ -189,7 +189,7 @@ if command -v readlink >/dev/null 2>&1 && resolved=$(readlink -f -- "$self" 2>/d
 fi
 root=$(CDPATH= cd -- "$(dirname -- "$self")/.." && pwd -P)
 if [ -n "\${NODE_OPTIONS:-}\${BUN_OPTIONS:-}" ]; then
-  ORCA_NODE_CA_OPTIONS="\${NODE_OPTIONS:-} \${BUN_OPTIONS:-}"
+  ORCA_NODE_CA_OPTIONS="\${ORCA_NODE_CA_OPTIONS:-} \${NODE_OPTIONS:-} \${BUN_OPTIONS:-}"
   export ORCA_NODE_CA_OPTIONS
 fi
 unset ORCA_APP_EXECUTABLE ORCA_SERVE_RUNTIME BUN_OPTIONS BUN_BE_BUN NODE_OPTIONS NODE_REPL_EXTERNAL_MODULE ELECTRON_RUN_AS_NODE

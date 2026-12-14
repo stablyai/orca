@@ -123,12 +123,22 @@ function isHttpsUrl(input: string | URL): boolean {
   }
 }
 
+type UndiciAgentConstructor = new (options: { connect: { ca: string[] } }) => UndiciAgent
+
 function getNodeOsTrustDispatcher(ca: readonly string[]): Promise<UndiciAgent> {
   if (!nodeOsTrustDispatcherPromise || nodeOsTrustDispatcherCa !== ca) {
     nodeOsTrustDispatcherCa = ca
-    nodeOsTrustDispatcherPromise = import('undici').then(
-      ({ Agent }) => new Agent({ connect: { ca: [...ca] } })
-    )
+    // Import Agent directly so bundlers skip undici's optional node:sqlite cache store.
+    nodeOsTrustDispatcherPromise = import('undici/lib/dispatcher/agent.js')
+      .then((mod: unknown) => {
+        const Agent = ((mod as { default?: unknown }).default ?? mod) as UndiciAgentConstructor
+        return new Agent({ connect: { ca: [...ca] } })
+      })
+      .catch((error) => {
+        nodeOsTrustDispatcherPromise = null
+        nodeOsTrustDispatcherCa = null
+        throw error
+      })
   }
   return nodeOsTrustDispatcherPromise
 }
