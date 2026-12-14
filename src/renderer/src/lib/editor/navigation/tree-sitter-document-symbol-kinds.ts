@@ -66,6 +66,15 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
     }
     return 'variable'
   }
+  if (parentType === 'variable_assignment') {
+    // Bash `readonly NAME=...` / `declare -r NAME=...` cannot be reassigned.
+    const command = declNode.parent
+    const isReadonly =
+      command?.type === 'declaration_command' &&
+      (command.firstChild?.text === 'readonly' ||
+        command.namedChildren.some((child) => child?.type === 'word' && /^-\w*r/.test(child.text)))
+    return isReadonly ? 'constant' : 'variable'
+  }
   if (parentType === 'function_definition') {
     const memberContainer =
       declNode.parent?.type === 'decorated_definition' ? declNode.parent.parent : declNode.parent
