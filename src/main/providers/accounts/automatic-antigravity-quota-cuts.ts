@@ -3,7 +3,21 @@ import {
   cutCooldownResetAt,
   readAutomaticAccountSwitchHandledCuts
 } from '../../../shared/settings/host-owned-settings'
-import { agyCooldownKey, parseEligibleAgySwitchCut } from '../../antigravity/agy-quota-group'
+import {
+  agyCooldownKey,
+  agyReadingVetoesGroup,
+  isAgyAccountCoolingDown,
+  parseEligibleAgySwitchCut,
+  type AgyQuotaGroup
+} from '../../antigravity/agy-quota-group'
+import { getOptionalEmailAccountInlineLabel } from '../../../shared/agent-accounts/managed-account-display-names'
+import type { RateLimitRuntimeTarget } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { StoredAntigravityAccount } from '../../antigravity/native-account-store'
+import { storedAntigravityReading } from '../../antigravity/native-account-usage-schema'
+import {
+  pickAutomaticSwitchSkipReason,
+  type AutomaticAccountSwitchSkipReason
+} from './automatic-switch-reason'
 import { savedChatAuthIsPersonal } from '../../antigravity/antigravity-chat-route'
 import { antigravitySignInHoldsNativeLogin } from '../../antigravity/antigravity-chat-sign-in'
 import type { AntigravityAccountService } from '../../antigravity/native-account-service'
@@ -18,6 +32,8 @@ import {
 } from './automatic-account-switch'
 import type {
   AutomaticAccountSwitchCut,
+  AutomaticAccountSwitchResult,
+  AutomaticAccountSwitchSkip,
   HostAutomaticAccountSwitchRequest
 } from './automatic-switch-adapter'
 
@@ -140,5 +156,156 @@ export async function saveLateAgyCooldowns(
       }
     })
     await deps.flushState()
+  }
+}
+
+export type AgySwitchCandidateResolution =
+  | {
+      candidate: { accountId: string; label: string }
+    }
+  | {
+      reason: AutomaticAccountSwitchSkipReason
+    }
+
+export function createAgyCandidatePicker(
+  backups: readonly { account: StoredAntigravityAccount }[],
+  cooldowns: Readonly<Record<string, number>> | undefined,
+  target: RateLimitRuntimeTarget,
+  now: number,
+  staleMs: number,
+  isCurrent: () => boolean
+) {
+  const byGroup = new Map<AgyQuotaGroup, AgySwitchCandidateResolution>()
+  return (group: AgyQuotaGroup): AgySwitchCandidateResolution | undefined => {
+    if (!byGroup.has(group)) {
+      const picked = resolveAgySwitchCandidate(backups, cooldowns, group, target, now, staleMs, {
+        isCurrent
+      })
+      if (!picked) {
+        return undefined
+      }
+      byGroup.set(group, picked)
+    }
+    return byGroup.get(group)
+  }
+}
+
+export function resolveAgySwitchCandidate(
+  backups: readonly { account: StoredAntigravityAccount }[],
+  cooldowns: Readonly<Record<string, number>> | undefined,
+  group: AgyQuotaGroup,
+  target: RateLimitRuntimeTarget,
+  now: number,
+  staleMs: number,
+  options?: {
+    isCurrent?: () => boolean
+  }
+): AgySwitchCandidateResolution | undefined {
+  const flags = { coolingDown: false }
+  for (const { account } of backups) {
+    if (options?.isCurrent && !options.isCurrent()) {
+      return undefined
+    }
+    if (isAgyAccountCoolingDown(cooldowns, account.id, group, now)) {
+      flags.coolingDown = true
+      continue
+    }
+    const stored = storedAntigravityReading(account, target)
+    const freshReading =
+      stored && stored.status === 'ok' && stored.error === null && now - stored.updatedAt <= staleMs
+        ? stored
+        : null
+    if (agyReadingVetoesGroup(freshReading, group, now, staleMs)) {
+      flags.coolingDown = true
+      continue
+    }
+    return {
+      candidate: {
+        accountId: account.id,
+        label: getOptionalEmailAccountInlineLabel(account, 'Google account')
+      }
+    }
+  }
+  return {
+    reason: pickAutomaticSwitchSkipReason(flags)
+  }
+}
+
+export async function restoreAgySwitchOnFailure(
+  deps: {
+    settings: () => AccountSwitchSettings
+    saveState: (patch: AccountSwitchStatePatch) => void
+    flushState: () => Promise<void>
+  },
+  beforeState: AccountSwitchSettings | undefined,
+  recorded: AccountSwitchStatePatch | undefined,
+  shouldRestore: boolean
+): Promise<void> {
+  if (!shouldRestore || !recorded || !beforeState) {
+    return
+  }
+  const { restoreAutomaticSwitchStatePatch } = await import('./automatic-switch-reason')
+  const patch = restoreAutomaticSwitchStatePatch(
+    deps.settings(),
+    beforeState,
+    recorded,
+    'antigravity'
+  )
+  if (patch) {
+    deps.saveState(patch)
+    await deps.flushState()
+  }
+}
+
+export function settleAgyTimedOutSelect(
+  selectP: Promise<{ activeAccountId: string | null } | undefined> | undefined,
+  accountId: string,
+  getState: () => {
+    beforeState: AccountSwitchSettings | undefined
+    recorded: AccountSwitchStatePatch | undefined
+    releaseWrite: (() => void) | undefined
+  },
+  isPrePublish: (error: unknown) => boolean,
+  deps: Parameters<typeof restoreAgySwitchOnFailure>[0]
+): void {
+  void selectP
+    ?.then(
+      (s): { ok: boolean; err: unknown } => ({
+        ok: s?.activeAccountId === accountId,
+        err: undefined
+      }),
+      (err: unknown): { ok: boolean; err: unknown } => ({ ok: false, err })
+    )
+    .then(async ({ ok, err }) => {
+      const { beforeState, recorded, releaseWrite } = getState()
+      releaseWrite?.()
+      await restoreAgySwitchOnFailure(
+        deps,
+        beforeState,
+        recorded,
+        !ok && (!releaseWrite || (err !== undefined && isPrePublish(err)))
+      )
+    })
+    .catch(() => {})
+}
+
+export function buildAgySwitchOutcome(
+  trigger: AutomaticAccountSwitchCut,
+  movedTo: string,
+  handledIds: readonly string[],
+  reasons: readonly AutomaticAccountSwitchSkip[],
+  eligibleCuts: readonly { trigger: AutomaticAccountSwitchCut }[],
+  onwardMeta: { label?: string; hop?: number } | undefined
+): AutomaticAccountSwitchResult {
+  const handledSet = new Set(handledIds)
+  const skippedReasons = reasons.filter((e) => !handledSet.has(agyCutId(e.cut)))
+  return {
+    ...trigger,
+    ...(onwardMeta ? { movedFrom: onwardMeta.label, hop: onwardMeta.hop } : {}),
+    movedTo,
+    handled: onwardMeta
+      ? [trigger]
+      : eligibleCuts.map((e) => e.trigger).filter((e) => handledSet.has(agyCutId(e))),
+    ...(skippedReasons.length ? { skippedReasons } : {})
   }
 }

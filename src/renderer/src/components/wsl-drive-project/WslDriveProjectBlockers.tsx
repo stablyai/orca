@@ -25,7 +25,7 @@ export function WslDriveProjectBlockers({
   const repair = (repoId: string): Promise<void> =>
     runWslWorktreeRepairClick(repoId, setRepairing, onRepair)
   return (
-    <div role="alert" className="space-y-1 text-xs text-muted-foreground">
+    <div role="alert" className="space-y-1 text-xs text-muted-foreground wrap-anywhere">
       {blockers.map((blocker) => (
         <p key={`${blocker.kind}:${'repoId' in blocker ? blocker.repoId : ''}`}>
           {wslDriveProjectBlockerMessage(blocker, t)}

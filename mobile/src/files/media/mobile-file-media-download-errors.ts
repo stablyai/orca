@@ -12,7 +12,13 @@ export class MobileMediaHostOutdatedError extends Error {
 
 // Typed so the shell can name the limit to the page; retrying cannot help.
 export class MobileMediaTooLargeError extends Error {
-  constructor(message = 'Files larger than 256 MB cannot be previewed on mobile') {
+  constructor(
+    message = translate(
+      'files.mediaPreview.tooLarge',
+      'Files larger than {{max}} MB cannot be previewed on mobile',
+      { max: 256 }
+    )
+  ) {
     super(message)
     this.name = 'MobileMediaTooLargeError'
   }

@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { runProcess } from '@orca/process-host'
 import { setDefaultProxySessionResolver } from '../../../network/electron-default-proxy-session'
 import { fetchAntigravityRateLimits } from './antigravity-usage-fetcher'
+import { hostProbe, okUsageEnvelope } from './antigravity-usage-fetcher.test-fixture'
 import { parseAntigravityUsageEnvelope } from './antigravity-usage-response'
 import {
   ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS,
@@ -14,13 +15,6 @@ import {
 afterEach(() => {
   setDefaultProxySessionResolver(null)
 })
-
-const hostProbe = {
-  resolveEnvironment: async () => ({ PATH: '/usr/bin', NO_PROXY: 'corp.internal' }),
-  checkCredentialPresence: async () => 'present' as const,
-  platform: 'darwin' as const,
-  now: () => 1_700_000_000_000
-}
 
 it('parses grouped agy /usage envelopes and forwards Settings proxy env', async () => {
   const spawnedEnvs: (NodeJS.ProcessEnv | undefined)[] = []
@@ -115,32 +109,6 @@ it('spawns nothing when agy is not on PATH', async () => {
   expect(limits.status).toBe('unavailable')
   expect(limits.usageMetadata?.failureKind).toBe('cli-unavailable')
 })
-
-function okUsageEnvelope(remainingFraction = 0.5): string {
-  return JSON.stringify({
-    status: 'SUCCESS',
-    command: {
-      name: 'usage',
-      data: {
-        groups: [
-          {
-            name: 'Gemini models',
-            buckets: [
-              {
-                id: 'gemini-weekly',
-                name: 'Weekly Limit Remaining',
-                window: 'weekly',
-                remaining_fraction: remainingFraction,
-                reset_time: '2026-12-07T00:00:00Z',
-                disabled: false
-              }
-            ]
-          }
-        ]
-      }
-    }
-  })
-}
 
 it('discovers native Windows agy in LOCALAPPDATA when absent from PATH and scrubs lowercase updater env', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'agy-win-discovery-'))

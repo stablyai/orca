@@ -24,6 +24,7 @@ export type TerminalArtifactRetryOptions = {
   isCurrent?: () => boolean
   /** Throw when the host could not answer for now, so a caller can tell "try again" from "link is dead". */
   throwWhenHostUnavailable?: boolean
+  signal?: AbortSignal
 }
 
 // The host's runtime or window was down; the grant may still renew once it is back.
@@ -49,17 +50,24 @@ export async function refreshTerminalArtifactSourceAfterGrantFailure(
   refusal: RpcFailure['error'],
   options: TerminalArtifactRetryOptions = {}
 ): Promise<MobileTerminalArtifactPreviewSource | null> {
-  if (options.isCurrent?.() === false || !isTerminalArtifactGrantFailure(refusal, options)) {
+  if (
+    options.signal?.aborted ||
+    options.isCurrent?.() === false ||
+    !isTerminalArtifactGrantFailure(refusal, options)
+  ) {
     return null
   }
-  const reply = await terminalArtifactPathResolve.request(client, {
+  const params = {
     worktree: `id:${source.worktreeId}`,
     pathText: source.pathText ?? source.absolutePath,
     ...(source.cwd ? { cwd: source.cwd } : {}),
     ...(source.terminalHandle ? { terminal: source.terminalHandle } : {}),
     ...(source.nativeChatContext ? { nativeChatContext: source.nativeChatContext } : {})
-  })
-  if (options.isCurrent?.() === false) {
+  }
+  const reply = options.signal
+    ? await terminalArtifactPathResolve.request(client, params, { signal: options.signal })
+    : await terminalArtifactPathResolve.request(client, params)
+  if (options.signal?.aborted || options.isCurrent?.() === false) {
     return null
   }
   if (options.throwWhenHostUnavailable && isHostUnavailableRefusal(reply)) {

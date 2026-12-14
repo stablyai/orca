@@ -54,11 +54,7 @@ import type { MobileHomeData } from '../use-mobile-home-data'
 import { MobileHomeAgentsBottomBar } from './MobileHomeAgentsBottomBar'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
 import { useHomeTabComputer } from './MobileHomeTabComputer'
-import {
-  MobileHomeTabHeader,
-  MobileHomeTabTitle,
-  useMobileHomeTabTitle
-} from './MobileHomeTabHeader'
+import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 
 /** Every agent on every paired computer, grouped the way the user picked. */
 export function MobileHomeAgentsTab(props: {
@@ -127,13 +123,14 @@ export function MobileHomeAgentsTab(props: {
   const unreadRows = useMemo(() => listed.filter((row) => row.unread === true), [listed])
   const clearableRows = useMemo(() => listed.filter((row) => row.clearable), [listed])
   const clearFinished = () => handlers.onClear(clearableRows)
-  // The Done heading's Clear acts on Done alone; a failed agent under Failed stays.
+  // The Done heading's Clear reaches Done and the idle fold under it; a failed agent under Failed stays.
   const clearSection = useCallback(
     (section: AgentListSection) => {
-      const rows = agentListRowsIn([section]).filter((row) => row.clearable)
+      const idle = list.sections.filter((entry) => entry.kind === 'idle')
+      const rows = agentListRowsIn([section, ...idle]).filter((row) => row.clearable)
       return rows.length > 0 ? () => handlers.onClear(rows) : undefined
     },
-    [handlers]
+    [handlers, list.sections]
   )
   const items = useMemo(
     () =>
@@ -247,15 +244,14 @@ export function MobileHomeAgentsTab(props: {
     [clearSection, handlers, hostById, nameDesktops, now, styles.content, toggleDisclosureKey]
   )
 
-  // Pull to refresh needs the fold settled after the scroll, not snapped.
-  const tabTitle = useMobileHomeTabTitle({ refreshable: true })
+  const tabTitle = useMobileHomeTabTitle()
   const title = t('home.tabs.agents', 'Agents')
   const allComputers = t('agents.filterSheet.allComputers', 'All computers')
   const filteredTitle = useHostDisplay(hosts.find((host) => host.id === hostFilter) ?? null).title
   const label = hostFilter === null ? allComputers : filteredTitle
   const computerOptions = useMemo(
-    () => [{ value: ALL_COMPUTERS, label: allComputers }, ...hostPickerOptions([...hosts])],
-    [allComputers, hosts]
+    () => [{ value: ALL_COMPUTERS, label: allComputers }, ...hostPickerOptions(t, [...hosts])],
+    [allComputers, hosts, t]
   )
   const { computer, picker } = useHomeTabComputer({
     label,
@@ -295,9 +291,6 @@ export function MobileHomeAgentsTab(props: {
           extraData={colorScheme}
           keyExtractor={itemKey}
           renderItem={renderItem}
-          ListHeaderComponent={
-            <MobileHomeTabTitle title={title} tabTitle={tabTitle} computer={shownComputer} />
-          }
           ListEmptyComponent={
             data.hostCatalogLoaded && items.length === 0 ? (
               <View style={styles.content}>{emptyState()}</View>
@@ -381,6 +374,7 @@ function AgentListSectionHeading(props: {
     failed: t('agents.sections.failed', 'Failed'),
     working: t('agents.sections.working', 'Working'),
     done: t('agents.sections.done', 'Done'),
+    search: t('agents.sections.results', 'Results'),
     desktop
   }
   const counted = section.kind !== 'workspace' && section.kind !== 'project'

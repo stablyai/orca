@@ -125,6 +125,42 @@ it.each(['person', 'mail'] as const)(
   }
 )
 
+it.each(['person', 'mail'] as const)(
+  'a topic edited while the agent was stopped is named on the first %s turn after the resume',
+  async (kind) => {
+    const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays', kind)
+    chat.write('memory/deploys.md', 'Freeze on Fridays.')
+    await chat.started()
+    await chat.turn()
+
+    await chat.resumed()
+    expect((await chat.send())?.text).not.toContain('memory/deploys.md')
+
+    chat.write('memory/deploys.md', 'Freeze on Thursdays.')
+    await chat.resumed()
+    const sent = await chat.send()
+    expect(sent?.text).toContain('memory/deploys.md')
+    expect(sent?.note && botContextNoteOf(sent.note)?.changed).toEqual(['memory'])
+  }
+)
+
+it.each(['person', 'mail'] as const)(
+  'after /clear, the fresh %s turn is not told of topic edits from before it',
+  async (kind) => {
+    const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays', kind)
+    chat.write('memory/deploys.md', 'Freeze on Fridays.')
+    await chat.started()
+    await chat.turn()
+
+    chat.write('memory/deploys.md', 'Freeze on Thursdays.')
+    // /clear, a provider switch and a portable rewind each start a fresh conversation.
+    await chat.started()
+    const sent = await chat.send()
+    expect(sent?.text ?? '').not.toContain('memory/deploys.md')
+    expect(sent?.note).toBeUndefined()
+  }
+)
+
 it('after a resume, whichever turn comes first resends the files, and only once', async () => {
   const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays')
   await chat.started()

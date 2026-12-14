@@ -46,6 +46,30 @@ describe('telegram media', () => {
     )
   })
 
+  it('skips a video over 20 MB with the oversized notice, without asking Telegram for it', async () => {
+    const { client, sendMessage } = fakeClient()
+    const text = await prepareInboundTelegramText(
+      client,
+      {
+        message_id: 11,
+        date: 1_700_000_000,
+        chat: { id: 5001, type: 'private' },
+        video: { file_id: 'big-video', file_unique_id: 'v', file_size: 21 * 1024 * 1024 }
+      },
+      { chatId: 5001, kind: 'dm' },
+      [],
+      async () => true,
+      async () => '/never/saved'
+    )
+    expect(text).toBe(
+      '[file: video-11.mp4 (video/mp4, 22020096 bytes), not attached: Telegram lets bots download files up to 20 MB]'
+    )
+    expect(sendMessage).toHaveBeenCalledTimes(1)
+    expect(sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ text: TELEGRAM_OVERSIZED_FILE_NOTICE })
+    )
+  })
+
   it('keeps the whole footer and no cut entity in a reply.md caption', async () => {
     const { client, sendDocument } = fakeClient()
     const footer = '\n\n<i>Scout</i>'

@@ -1,3 +1,4 @@
+import { GitCommandTimeoutError } from '../../../../shared/git/commands/git-command-timeout'
 // Perf contract (#56293): the hourly cleanup runner re-proved every unmerged branch against an
 // unchanged base, ~3.7s of merge-tree each; a repeat proof of the same commits now only resolves them.
 import { execFileSync } from 'node:child_process'
@@ -62,12 +63,41 @@ describe('local branch merge proof memo', () => {
     const original = gitRunner.gitExecFileAsync
     const spawned: string[] = []
     vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation((args, options) => {
-      spawned.push(args[0] ?? '')
+      spawned.push(args[1] ?? '')
       return original(args, options)
     })
     await expect(prove()).resolves.toBe(false)
 
     expect(spawned).toEqual(['rev-parse', 'rev-parse'])
+  })
+
+  it('keeps a timed-out merge unproven and retries the same commits', async () => {
+    vi.setSystemTime(vi.getRealSystemTime() + 5_000)
+    const original = gitRunner.gitExecFileAsync
+    const deadlines: (number | undefined)[] = []
+    vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation((args, options) => {
+      if (args.includes('merge-tree')) {
+        deadlines.push(options.timeout)
+        throw new GitCommandTimeoutError(options.timeout ?? 0)
+      }
+      return original(args, options)
+    })
+    for (const options of [
+      { backgroundBranchProof: true },
+      { backgroundBranchProof: true, timeout: 4_000 },
+      {}
+    ]) {
+      await expect(
+        localBranchHasNoUnmergedChanges({
+          cwd: root,
+          branchName: 'feature',
+          targetRefs: ['refs/heads/main'],
+          refreshRemoteTargets: false,
+          options
+        })
+      ).resolves.toBe(false)
+    }
+    expect(deadlines).toEqual([15_000, 4_000, undefined])
   })
 
   // STA-22646 (#56293): an unsupported merge-tree must not add a tree read to each proof.

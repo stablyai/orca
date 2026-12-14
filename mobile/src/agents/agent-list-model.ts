@@ -1,13 +1,14 @@
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
+import { toComposedSearchQuery } from '../../../src/shared/quick-open/quick-open-path-search'
 import { agentListEntryMatches } from './agent-list-row-text'
 import {
   agentStatusGroup,
   asTopLevel,
   byStatusThenRecent,
+  compareText,
   everyRow,
   hostAgents,
   listedAgentVerdict,
-  newestFirst,
   rowNeedsYou,
   type AgentListInput,
   type AgentListRow,
@@ -37,7 +38,13 @@ export const DEFAULT_AGENT_LIST_VIEW: AgentListView = {
   unreadOnly: false
 }
 
-export type AgentListSectionKind = AgentStatusGroup | 'workspace' | 'project' | 'agent' | 'desktop'
+export type AgentListSectionKind =
+  | AgentStatusGroup
+  | 'workspace'
+  | 'project'
+  | 'agent'
+  | 'desktop'
+  | 'search'
 
 export type AgentListSection = Readonly<{
   key: string
@@ -45,9 +52,8 @@ export type AgentListSection = Readonly<{
   /** The workspace, project or agent a data-named section is for. */
   title?: string
   hostId?: string
+  /** Every row, in row order; the list window decides how many are handed to the screen. */
   rows: readonly AgentListRow[]
-  /** Status grouping folds idle agents into one row at the end of the list. */
-  idleRows?: readonly AgentListRow[]
   /** A desktop whose rows are last seen, and when they were read. */
   lastSeen?: Readonly<{ offline: boolean; at?: number }>
   /** What each row's footer names; the section header names the rest. */
@@ -74,18 +80,30 @@ function groupRows(
   return [...groups.values()]
 }
 
-// Groups with something that needs the user lead, then the most recently active.
-function byUrgencyThenRecent(a: GroupDraft, b: GroupDraft): number {
-  const urgent = (group: GroupDraft) => (group.rows.some(rowNeedsYou) ? 0 : 1)
-  const latest = (group: GroupDraft) => Math.max(...group.rows.map((row) => row.timeAt))
-  return urgent(a) - urgent(b) || latest(b) - latest(a)
+// Groups with something that needs the user lead, then the most recently active; ties by computer, then key.
+function sortByUrgencyThenRecent(drafts: readonly GroupDraft[]): GroupDraft[] {
+  return drafts
+    .map((group) => ({
+      group,
+      urgent: group.rows.some(rowNeedsYou) ? 0 : 1,
+      latest: group.rows.reduce((latest, row) => Math.max(latest, row.timeAt), -Infinity)
+    }))
+    .sort(
+      (a, b) =>
+        a.urgent - b.urgent ||
+        b.latest - a.latest ||
+        compareText(a.group.hostId ?? '', b.group.hostId ?? '') ||
+        compareText(a.group.key, b.group.key)
+    )
+    .map(({ group }) => group)
 }
 
-const STATUS_SECTIONS: readonly Exclude<AgentStatusGroup, 'idle'>[] = [
+const STATUS_SECTIONS: readonly AgentStatusGroup[] = [
   'needs-you',
   'failed',
   'working',
-  'done'
+  'done',
+  'idle'
 ]
 
 export function buildAgentList(
@@ -99,7 +117,7 @@ export function buildAgentList(
   // With no desktop read this session, an empty list says nothing about running agents.
   const anyLive = hosts.some((host) => host.live)
   const nameDesktop = input.hosts.length > 1 && options.hostFilter === null
-  const query = options.query.trim().toLowerCase()
+  const query = toComposedSearchQuery(options.query.trim())
 
   // Unread is the desktop's verdict alone. Rows it gave none stay: hiding them would claim they
   // were read. A coordinator stays for its unread worker.
@@ -110,7 +128,7 @@ export function buildAgentList(
     row.workers.some((worker) => worker.unread)
   // `flat`: each agent under its own status, as desktop's Status grouping lists them.
   const topLevel = (host: HostAgents, flat = false): AgentListRow[] => {
-    if (query) {
+    if (query.lower) {
       // A match is shown on its own; its coordinator may not match.
       return everyRow(host.roots)
         .filter((row) => agentListEntryMatches(row.entry, query))
@@ -140,21 +158,32 @@ export function buildAgentList(
     draft: GroupDraft,
     kind: AgentListSectionKind,
     footer: AgentListSection['footer'],
-    names: boolean,
-    order = newestFirst
+    names: boolean
   ): AgentListSection => ({
     ...draft,
     kind,
-    rows: [...draft.rows].sort(order),
+    rows: [...draft.rows].sort(byStatusThenRecent),
     footer,
     nameDesktop: names
   })
+
+  // Search is one flat list in row order whatever the grouping; last-seen rows rank as idle, so sort last.
+  if (query.lower) {
+    const rows = hosts.flatMap((host) => topLevel(host))
+    return {
+      sections:
+        rows.length > 0
+          ? [section({ key: 'search', rows }, 'search', 'workspace', nameDesktop)]
+          : [],
+      anyLive
+    }
+  }
 
   if (view.groupBy === 'desktop') {
     const sections = hosts.flatMap((host): AgentListSection[] => {
       const rows = topLevel(host)
       // An offline desktop keeps its header, so its absence reads as offline rather than idle.
-      if (rows.length === 0 && (host.live || query)) {
+      if (rows.length === 0 && host.live) {
         return []
       }
       return [
@@ -179,23 +208,9 @@ export function buildAgentList(
         { key: kind, rows: live.filter((row) => agentStatusGroup(row.dotState) === kind) },
         kind,
         'workspace',
-        nameDesktop,
-        byStatusThenRecent
+        nameDesktop
       )
     ).filter((entry) => entry.rows.length > 0)
-    const idleRows = live.filter((row) => agentStatusGroup(row.dotState) === 'idle')
-    if (idleRows.length > 0) {
-      const folded = [...idleRows].sort(newestFirst)
-      const last = sections.at(-1)
-      if (last) {
-        sections[sections.length - 1] = { ...last, idleRows: folded }
-      } else {
-        sections.push({
-          ...section({ key: 'idle', rows: [] }, 'idle', 'workspace', nameDesktop),
-          idleRows: folded
-        })
-      }
-    }
     // Last-seen rows claim no status, so they stay under their desktop.
     for (const host of hosts) {
       const rows = host.live ? [] : topLevel(host)
@@ -236,21 +251,19 @@ export function buildAgentList(
             return { key: label, title: label }
           })
   const kind = view.groupBy
-  const sections = drafts
-    .sort(byUrgencyThenRecent)
-    .map((draft) =>
-      kind === 'agent'
-        ? section(draft, kind, 'workspace', nameDesktop)
-        : section(draft, kind, kind === 'workspace' ? 'agent' : 'workspace', false)
-    )
+  const sections = sortByUrgencyThenRecent(drafts).map((draft) =>
+    kind === 'agent'
+      ? section(draft, kind, 'workspace', nameDesktop)
+      : section(draft, kind, kind === 'workspace' ? 'agent' : 'workspace', false)
+  )
   return { sections, anyLive }
 }
 
-/** Every row the list holds, folded ones included, once each: what "Mark all read" and "Clear finished" act on. */
+/** Every row the list holds, folded and unshown ones included, once each: what "Mark all read" and "Clear finished" act on. */
 export function agentListRowsIn(sections: readonly AgentListSection[]): AgentListRow[] {
   const rows = new Map<string, AgentListRow>()
   for (const section of sections) {
-    for (const row of everyRow([...section.rows, ...(section.idleRows ?? [])])) {
+    for (const row of everyRow(section.rows)) {
       rows.set(row.key, row)
     }
   }

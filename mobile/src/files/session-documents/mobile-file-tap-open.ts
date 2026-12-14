@@ -5,6 +5,7 @@ import { filesystemPathToFileUri } from '../../../../src/shared/file-links/file-
 import { createMobileFilePreviewHref } from '../preview/mobile-file-preview-route'
 import { classifyMobileArtifact } from '../preview/mobile-artifact-kind'
 import { fileTapOpenRun } from './mobile-file-tap-operations'
+import { fileTapTransportErrorMessage } from './mobile-file-tap-error-message'
 import { terminalArtifactPathResolve as fileTapPathResolve } from '../preview/mobile-file-preview-operations'
 import { mapWithConcurrency } from '../../../../src/shared/concurrency/map-with-concurrency'
 import {
@@ -24,9 +25,6 @@ export type { FileTapSessionTab }
 
 // Hard-wrap guesses can number in the hundreds; stay far below the page bridge's 64 pending requests.
 const FILE_TAP_RESOLVE_CONCURRENCY = 8
-const FILE_TAP_TIMEOUT_PATTERN = /timed?\s*out|\bETIMEDOUT\b/i
-const RAW_TRANSPORT_DETAIL_PATTERN =
-  /\n|\bat \S+ \(|\(node:|\b[a-z]+_(error|not_found|failed)\b|\b[a-z]+\.[a-zA-Z]+\b/
 
 export type MobileFileTapFailure = {
   kind: 'unresolved' | 'failed'
@@ -103,16 +101,6 @@ function resolvedWorkspaceRootId<T extends FileTapSessionTab>(
   return options.openWorkspace && resolved.isDirectory && resolved.relativePath === '' && worktreeId
     ? worktreeId
     : null
-}
-
-function fileTapTransportErrorMessage(error: unknown, pathText: string): string | undefined {
-  const raw = (
-    error instanceof Error ? error.message : typeof error === 'string' ? error : ''
-  ).trim()
-  if (FILE_TAP_TIMEOUT_PATTERN.test(raw)) {
-    return pathText ? `Timed out opening ${pathText}` : 'Timed out waiting for the host'
-  }
-  return !raw || RAW_TRANSPORT_DETAIL_PATTERN.test(raw) || raw.length > 160 ? undefined : raw
 }
 
 function existingFileTapResolution<T extends FileTapSessionTab>(

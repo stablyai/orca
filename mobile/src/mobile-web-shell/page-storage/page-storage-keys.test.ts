@@ -115,6 +115,25 @@ describe('closed bot group thread preferences', () => {
   })
 })
 
+it('refreshes both agent preferences in a mounted session page', async () => {
+  const page = await import('../bridge/page-storage/page-async-storage')
+  const keys = ['orca:newAgentSurface', 'orca:defaultSessionView']
+  page.publishPageStorage(
+    { 'orca:newAgentSurface': 'terminal' },
+    () => true,
+    'host-1',
+    SESSION_ROUTE
+  )
+  page.refreshPageTerminalSettings(
+    { 'orca:newAgentSurface': 'chat', 'orca:defaultSessionView': 'chat' },
+    []
+  )
+  expect(await page.default.multiGet(keys)).toEqual([
+    ['orca:newAgentSurface', 'chat'],
+    ['orca:defaultSessionView', 'chat']
+  ])
+})
+
 describe('persisted browser view mode storage key', () => {
   it('allows session pages to read/write orca:browserViewModes only when negotiated', () => {
     expect(isPageStorageKey('orca:browserViewModes')).toBe(true)

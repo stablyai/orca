@@ -19,13 +19,9 @@ import { pauseWslMoveScope } from '../../persistence/moving-wsl-projects/executi
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { quitProcess } from '../../startup/quit/process-quit-request'
 import { startWslDriveUncConversion } from '../../wsl/filesystem/wsl-drive-unc-conversion-run'
-import {
-  lastWslDriveUncConversionOutcomes,
-  type WslDriveUncConversionOutcome
-} from '../../wsl/filesystem/wsl-drive-unc-conversion-startup'
 import { wslHostsGateOpen, wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { createWslMoveDriverDeps } from './wsl-move-driver-wiring'
-import { getTrustedUIRendererWebContents } from '../ui'
+import { mainWindowWebContents } from '../../window/app-window-registry'
 import {
   listPendingWslDriveUncRendererRewrites,
   recordWslDriveUncRendererStoreRewritten
@@ -38,7 +34,6 @@ import { readWslDistroDriveMounts } from '../../wsl/filesystem/wsl-drive-unc-mou
 
 export const WSL_DRIVE_UNC_CONVERSION_CHANNELS = [
   'wslDriveUnc:convert',
-  'wslDriveUnc:lastOutcomes',
   'wslDriveUnc:listPendingRendererRewrites',
   'wslDriveUnc:recordStoreRewritten'
 ] as const
@@ -93,9 +88,6 @@ export function registerWslDriveUncConversionHandlers(
     }
   )
   // The rest follow the journal, which only Windows writes, so they answer on any platform.
-  ipcMain.handle('wslDriveUnc:lastOutcomes', (): WslDriveUncConversionOutcome[] =>
-    wslHostsGateOpen() ? lastWslDriveUncConversionOutcomes() : []
-  )
   ipcMain.handle(
     'wslDriveUnc:listPendingRendererRewrites',
     (): WslDriveUncPendingRendererRewrite[] =>
@@ -108,7 +100,7 @@ export function registerWslDriveUncConversionHandlers(
         return { recorded: false, reason: 'gated-off' }
       }
       // The stores live in the main window's storage; another window's copy is not them.
-      if (getTrustedUIRendererWebContents()?.id !== event.sender.id) {
+      if (mainWindowWebContents()?.id !== event.sender.id) {
         return { recorded: false, reason: 'not-main-window' }
       }
       const record = typeof args === 'object' && args !== null ? args : {}

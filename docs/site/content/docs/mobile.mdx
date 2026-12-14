@@ -146,6 +146,8 @@ The **Updates** section can also offer updates for servers that computer reaches
 
 From a worktree session, open the session sidebar and tap **Source Control**. Use it for small follow-ups: check the branch state, inspect changed paths, stage or unstage files, and commit once the staged set is ready. Browse branch commits and open their changed files in the diff view. In diffs, jump between files, fold context, and read or add pull-request review comments alongside the code. You can also resolve conflicts and complete a merge. If the branch already has a GitHub pull request, use **Link an existing PR** from the empty PR state to attach it instead of creating a new one.
 
+The PR panel also supports GitLab merge requests, including self-managed instances. Open a merge request to review its state, comments, pipeline jobs and reviewers, or use the available review and merge actions. See [pull and merge requests](/docs/review/github).
+
 ## Browser links
 
 Under phone **Settings → Browser → Open links**, choose **Ask each time**, **Orca browser on desktop**, or **Phone browser** for web links in chat and terminal output. Ask each time also offers **Copy link**. If the desktop cannot open a browser tab, Orca falls back to the phone browser. Update both the phone app and desktop for the shared setting.
@@ -165,6 +167,7 @@ In mobile **Settings**, choose **Light**, **Dark**, or **System** under Appearan
 The mobile terminal has a dedicated **Terminal settings** screen (Settings → Terminal):
 
 - **Text size** — a 50%–200% baseline zoom the WebView applies on top of fit-to-width. Pinch-to-zoom in the terminal snaps to the same presets and persists. The setting is per-device and doesn't change the desktop terminal.
+- **Predictive local echo** — choose Off, Auto, or Always and a predicted text style for the phone terminal. Auto predicts typing on high-latency connections; see [Predictive typing](/docs/terminal#predictive-typing-on-remote-terminals).
 - **Autocomplete & autocorrect** — off by default so the OS never rewrites commands, flags, or paths in the command bar. Turn it on for phone-style typing; the live keyboard-capture input still streams raw keystrokes either way.
 
 The keyboard covers the page the way it does on a native screen, and the page reports its height so the composer and active field stay visible while you type.
