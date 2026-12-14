@@ -1,3 +1,4 @@
+import { draftImagesBlocked } from '../attachments/mobile-native-chat-image-attachment'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { appendReturnedDraftText } from '../../../../../../src/shared/native-chat/input/drafts/returned-draft-text'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
@@ -127,7 +128,11 @@ export function useMobileNativeChatOfflineQueue(args: {
       }
       // A send that carries its own inputs leaves the composer alone; else the composer's chips go with it.
       const own = intent?.queued
-      const { images, files } = own ?? readMobileNativeChatDraftInputs(scope)
+      const inputs = own ?? readMobileNativeChatDraftInputs(scope)
+      if (draftImagesBlocked(own ? null : scope, inputs)) {
+        return false
+      }
+      const { images, files } = inputs
       queueMobileNativeChatOfflineSend(scope, {
         text,
         ...(intent?.alternate ? { alternate: true } : {}),

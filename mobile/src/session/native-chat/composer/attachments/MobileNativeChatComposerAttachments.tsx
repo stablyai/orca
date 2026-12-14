@@ -1,3 +1,4 @@
+import { useImageRetrying } from './mobile-native-chat-image-retry-cache'
 import type { MobileNativeChatImageSource } from '../../visual/mobile-native-chat-image-preview'
 import { useMobileComposerImagePreview } from './use-mobile-composer-image-preview'
 import type { Translate } from '../../../../i18n/mobile-i18n'
@@ -12,7 +13,7 @@ import {
   Text,
   View
 } from 'react-native'
-import { FileText, Image as ImageIcon, X } from 'lucide-react-native'
+import { FileText, Image as ImageIcon, RotateCw, ImageOff, X } from 'lucide-react-native'
 import { concentricRadius, radii, spacing, pressedStyle } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -56,7 +57,7 @@ function ComposerImageThumb({
   onOpen,
   onRemove
 }: {
-  image: PendingNativeChatImage
+  image: PendingNativeChatImage & { retry?: () => void }
   index: number
   numbered: boolean
   imageSource: MobileNativeChatImageSource | undefined
@@ -68,10 +69,37 @@ function ComposerImageThumb({
   const t = useMobileTranslation()
   const { uri, loading, onError } = useMobileComposerImagePreview(image, imageSource)
   const label = imageLabel(image.path, t)
+  const retrying = useImageRetrying(image.id)
 
   return (
     <View style={styles.thumb}>
-      {uri ? (
+      {image.local ? (
+        <Pressable
+          style={({ pressed }) => [styles.thumbFallback, pressed && pressedStyle]}
+          accessibilityRole="button"
+          accessibilityLabel={
+            image.local.missing
+              ? t('chat.nativeChatVisual.imageUnavailable', 'Image unavailable')
+              : t('common.retry', 'Retry')
+          }
+          accessibilityHint={
+            image.local.missing
+              ? t('session.writeNotice.reattachFile', 'Remove it and attach it again.')
+              : label
+          }
+          disabled={!image.retry || image.local.missing || retrying}
+          accessibilityState={{ busy: retrying }}
+          onPress={image.retry}
+        >
+          {retrying ? (
+            <ActivityIndicator size="small" color={colors.textPrimary} />
+          ) : image.local.missing ? (
+            <ImageOff size={17} color={colors.textSecondary} />
+          ) : (
+            <RotateCw size={17} color={image.retry ? colors.textPrimary : colors.textMuted} />
+          )}
+        </Pressable>
+      ) : uri ? (
         <Pressable
           style={({ pressed }) => [styles.thumbButton, pressed && pressedStyle]}
           accessibilityRole="button"
@@ -86,7 +114,7 @@ function ComposerImageThumb({
           {loading ? null : <ImageIcon size={17} color={colors.textSecondary} strokeWidth={2} />}
         </View>
       )}
-      {image.path ? null : (
+      {image.path || image.local ? null : (
         <View
           style={styles.uploading}
           pointerEvents="none"
@@ -103,6 +131,7 @@ function ComposerImageThumb({
       {onRemove ? (
         <RemoveBadge
           label={t('chat.composerAttachments.removeImage', 'Remove image')}
+          inset={image.local ? 4 : 12}
           onPress={() => onRemove(image.id)}
         />
       ) : null}
@@ -118,7 +147,6 @@ export function MobileNativeChatComposerAttachments({
   onRemoveFile,
   numbered = false
 }: {
-  /** An image with no path yet is still uploading. */
   images: readonly PendingNativeChatImage[]
   files: readonly PendingNativeChatFile[]
   /** Overrides row-overlay context for composers mounted outside MobileNativeChatRowOverlaysHost. */
@@ -233,7 +261,8 @@ export function MobileNativeChatComposerAttachments({
   )
 }
 
-function RemoveBadge({ label, onPress }: { label: string; onPress: () => void }) {
+type RemoveBadgeProps = { label: string; onPress: () => void; inset?: number }
+function RemoveBadge({ label, onPress, inset = 12 }: RemoveBadgeProps) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   return (
@@ -242,8 +271,7 @@ function RemoveBadge({ label, onPress }: { label: string; onPress: () => void })
       accessibilityLabel={label}
       style={({ pressed }) => [styles.remove, pressed && pressedStyle]}
       onPress={onPress}
-      // A 44 pt target around the 20 pt badge.
-      hitSlop={12}
+      hitSlop={{ top: 12, bottom: inset, left: inset, right: spacing.sm - 5 }}
     >
       <X size={11} color={colors.textPrimary} strokeWidth={3} />
     </Pressable>

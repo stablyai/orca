@@ -1,3 +1,8 @@
+import type { LocalImage } from './mobile-native-chat-image-retry-cache'
+import { isLogicalClientCutoverError } from '../../../../transport/connection/logical-client-cutover-error'
+import { isLogicalClientSuspendedError } from '../../../../transport/connection/logical-client-suspended-error'
+import { isRpcDeliveryUnknown } from '../../../../transport/rpc/rpc-delivery-ambiguity'
+import { countNativeChatDraftImagesInFlight } from '../drafts/mobile-native-chat-draft-image-reservations'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../../../../../src/shared/agent-session/agent-session-attachments'
 import { MobileImageCountError } from '../../../../files/attachments/mobile-agent-image-fit'
 import { saveMobileClipboardImageAsTempFile } from '../../../../files/attachments/mobile-clipboard-image'
@@ -13,6 +18,18 @@ export type PendingNativeChatImage = {
   readonly id: string
   readonly path: string
   readonly previewUri: string
+  readonly local?: LocalImage
+}
+
+export function draftImagesBlocked(
+  scope: string | null,
+  inputs: { pending?: number; images: readonly PendingNativeChatImage[] }
+) {
+  return Boolean(
+    inputs.pending ||
+    countNativeChatDraftImagesInFlight(scope) ||
+    inputs.images.some((image) => image.local || !image.path)
+  )
 }
 
 export function appendPendingNativeChatImages(
@@ -38,7 +55,9 @@ export type ImageSlotHold = {
 
 export type UploadNativeChatImagesDeps<S = MobileImageSource> = {
   readonly canContinue?: () => boolean
-  readonly client: MobileClipboardImageRpcSender
+  readonly client: MobileClipboardImageRpcSender | null
+  readonly online?: () => boolean
+  readonly stage?: (image: PickedMobileImage) => Promise<LocalImage | null>
   readonly getConnectionId: () => Promise<string | null>
   /** Holds an upload a network switch interrupted until the connection is back, so the rest of the pick still lands. */
   readonly waitForReconnect?: () => Promise<boolean>
@@ -74,6 +93,8 @@ export async function uploadMobileNativeChatImages<S>(
   source: S,
   {
     client,
+    online,
+    stage,
     canContinue,
     getConnectionId,
     waitForReconnect,
@@ -94,7 +115,8 @@ export async function uploadMobileNativeChatImages<S>(
       AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT - uploaded.length,
       remainingImageSlots?.(buffered) ?? Infinity
     )
-  let connectionId: string | null = null
+  let connectionId: string | null | undefined
+  let interrupted = false
   let uploadStarted = false
   if (canContinue?.() === false) {
     return uploaded
@@ -113,7 +135,6 @@ export async function uploadMobileNativeChatImages<S>(
     if (!uploadStarted) {
       uploadStarted = true
       onUploadStart?.()
-      connectionId = await getConnectionId()
     }
     if (canContinue?.() === false) {
       break
@@ -143,22 +164,53 @@ export async function uploadMobileNativeChatImages<S>(
         if (!hold && slots() < 1) {
           throw new MobileImageCountError()
         }
-        const path = await saveMobileClipboardImageAsTempFile(client, image.base64, {
-          connectionId,
-          waitForReconnect
-        })
+        let path = ''
+        if (!interrupted && client && online?.() !== false) {
+          try {
+            if (connectionId === undefined) {
+              connectionId = await getConnectionId()
+            }
+            if (canContinue?.() === false) {
+              return uploaded
+            }
+            if (online?.() !== false) {
+              path = await saveMobileClipboardImageAsTempFile(client, image.base64, {
+                connectionId,
+                waitForReconnect
+              })
+            }
+          } catch (error) {
+            if (
+              !stage ||
+              (online?.() !== false &&
+                !isLogicalClientCutoverError(error) &&
+                !isLogicalClientSuspendedError(error) &&
+                !isRpcDeliveryUnknown(error))
+            ) {
+              throw error
+            }
+          }
+        }
         if (canContinue?.() === false) {
           return uploaded
         }
-        const previewUri = image.uri ?? `data:${image.mime ?? 'image/png'};base64,${image.base64}`
-        // Another picker or destination redirect can fill the last slot while saving; recheck before publishing.
+        interrupted = !path
+        const local = interrupted ? await stage?.(image) : undefined
+        if (canContinue?.() === false) {
+          return uploaded
+        }
+        if (!path && !local) {
+          continue
+        }
         if (hold ? !hold.confirmTile() : slots() < 1) {
           throw new MobileImageCountError()
         }
-        const result = {
-          path,
-          previewUri
-        }
+        const result = local
+          ? { path, previewUri: '', local }
+          : {
+              path,
+              previewUri: image.uri ?? `data:${image.mime ?? 'image/png'};base64,${image.base64}`
+            }
         uploaded.push(result)
         // Per tile, not per pick: a tall screenshot's tiles must reach the draft one by one so a
         // later failure still keeps the tiles already uploaded. A caller that publishes later counts it.

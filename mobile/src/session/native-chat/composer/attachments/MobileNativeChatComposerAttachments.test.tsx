@@ -12,6 +12,9 @@ import type { MobileNativeChatImageSource } from '../../visual/mobile-native-cha
 import type { PendingNativeChatImage } from './mobile-native-chat-image-attachment'
 import { MobileNativeChatComposerAttachments } from './MobileNativeChatComposerAttachments'
 
+const retrying = vi.hoisted(() => vi.fn(() => false))
+vi.mock('./mobile-native-chat-image-retry-cache', () => ({ useImageRetrying: retrying }))
+
 const readHostChatImageMock = vi.hoisted(() =>
   vi.fn<
     (
@@ -45,6 +48,8 @@ vi.mock('react-native', () => ({
   View: 'View'
 }))
 vi.mock('lucide-react-native', () => ({
+  RotateCw: 'RotateCw',
+  ImageOff: 'ImageOff',
   FileText: 'FileText',
   Image: 'ImageIcon',
   X: 'X'
@@ -291,6 +296,33 @@ describe('MobileNativeChatComposerAttachments', () => {
       )
     })
     expect(nodesByTag(renderer!.root, 'MobileImageViewer')).toHaveLength(0)
+  })
+
+  it('offers retry instead of uploading on a locally staged tile', () => {
+    const retry = vi.fn()
+    const chip = {
+      id: 'a',
+      path: '',
+      previewUri: '',
+      local: { cacheId: 'k', length: 4, padding: 0, mime: 'image/png' },
+      retry
+    }
+    act(() => {
+      renderer = create(<MobileNativeChatComposerAttachments images={[chip]} files={[]} />)
+    })
+    renderer!.root.findByProps({ accessibilityLabel: 'Retry' }).props.onPress()
+    expect(retry).toHaveBeenCalledOnce()
+    expect(renderer!.root.findAllByProps({ accessibilityLabel: 'Uploading image' })).toHaveLength(0)
+    retrying.mockReturnValueOnce(true)
+    act(() => renderer!.update(<MobileNativeChatComposerAttachments images={[chip]} files={[]} />))
+    expect(renderer!.root.findByProps({ accessibilityLabel: 'Retry' }).props.disabled).toBe(true)
+    expect(nodesByTag(renderer!.root, 'ActivityIndicator')).toHaveLength(1)
+    const offline = { ...chip, retry: undefined }
+    act(() =>
+      renderer!.update(<MobileNativeChatComposerAttachments images={[offline]} files={[]} />)
+    )
+    expect(renderer!.root.findByProps({ accessibilityLabel: 'Retry' }).props.disabled).toBe(true)
+    expect(nodesByTag(renderer!.root, 'ActivityIndicator')).toHaveLength(0)
   })
 
   it('keeps uploading and numbered overlays non-blocking and centers unrenderable image fallbacks', () => {
