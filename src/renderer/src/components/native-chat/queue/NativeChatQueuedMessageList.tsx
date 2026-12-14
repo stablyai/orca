@@ -11,7 +11,7 @@ import type { StructuredAgentSessionQueuedMessagesController } from './use-struc
 import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { refocusAfterQueueAction } from './native-chat-queue-refocus'
 import {
-  headSteerableQueuedMessageCard,
+  headSendableQueuedMessageCard,
   queuedMessageCardNeedsAttention
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import type { QueuedEditAttachTarget } from './editing/NativeChatQueuedMessageComposer'
@@ -102,7 +102,9 @@ export function NativeChatQueuedMessageList({
   const newest = cards.at(-1)
   // Mail first in line is what the shortcut sends, so no card advertises it then.
   const steerableHead =
-    controller.queueCapable && !controller.mailLeads ? headSteerableQueuedMessageCard(cards) : null
+    controller.queueCapable && !controller.mailLeads
+      ? headSendableQueuedMessageCard(cards, controller.isWorking, controller.steerInterrupts)
+      : null
   // The first attention card that states a failure: an unconfirmed one has no caption and must not hide a later Retry.
   const attentionCaption = listShown
     ? null

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
-import { acpCommandText } from './acp-prompt-content'
+import { acpSteerCommandText } from '../../../shared/agent-session/requests/acp-command-text'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import {
   agentSessionFailureFact,
@@ -20,15 +20,30 @@ import type {
 } from './acp-turn-dispatch-contract'
 
 export function acpSteerCommand(session: AcpStructuredSession, body: AgentJournalMessageItem) {
-  if (!session.options.hasSteerCommand || !session.turns.running || body.from !== undefined) {
+  const { options, connection } = session
+  const text =
+    options.hasSteerCommand && session.turns.running ? acpSteerCommandText(body) : undefined
+  if (!text) {
     return undefined
   }
-  const text = acpCommandText(body)
-  if (!text || text.startsWith('/')) {
-    return undefined
+  return () => {
+    if (!options.hasSteerCommand || !connection.steerCommand) {
+      return undefined
+    }
+    const receipt = options.dialect.steerCommand?.receipt(text)
+    options.steerReceipt = receipt
+    const clear = () => {
+      if (options.steerReceipt === receipt) {
+        options.steerReceipt = undefined
+      }
+    }
+    try {
+      return connection.steerCommand(text, clear).finally(clear)
+    } catch (error) {
+      clear()
+      throw error
+    }
   }
-  return () =>
-    session.options.hasSteerCommand ? session.connection.steerCommand?.(text) : undefined
 }
 
 type Steer = { send: AcpTurnSend; mode: AcpSteerMode | 'wait' }
