@@ -28,6 +28,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { sayMobileNativeChatRewind } from '../../history/mobile-native-chat-rewind-copy'
 import { useMobileNativeChatRewindDialog } from './use-mobile-native-chat-rewind-dialog'
 import { MobileNativeChatRewindDialog } from './MobileNativeChatRewindDialog'
+import { MobileReadAloudClientContext } from '../../../../platform/read-aloud/read-aloud-client-context'
 
 export function MobileNativeChatRowOverlaysHost({
   conversation,
@@ -120,7 +121,10 @@ export function MobileNativeChatRowOverlaysHost({
     <MobileNativeChatRowOverlaysContext.Provider value={overlays}>
       <MarkdownLinkHandlerContext.Provider value={openLink}>
         <MobileNativeChatRewindContext.Provider value={rewind}>
-          {children}
+          {/* Read aloud asks the chat's host to synthesize speech. */}
+          <MobileReadAloudClientContext.Provider value={imageSource?.client ?? null}>
+            {children}
+          </MobileReadAloudClientContext.Provider>
           {opened}
         </MobileNativeChatRewindContext.Provider>
       </MarkdownLinkHandlerContext.Provider>

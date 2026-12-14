@@ -263,7 +263,7 @@
     },
     {
       "file": "src/platform/read-aloud/read-aloud.web.ts",
-      "reason": "The page reads a reply aloud through the shell's native.voice.act, which speaks with the phone's voice; the native file calls expo-speech directly. Without the grant the page hides Read aloud."
+      "reason": "The page reads a reply aloud through the shell's native.voice.act, which speaks with the phone's voice; the native file calls expo-speech directly. Without the grant the page hides Read aloud. When the chat's host has a voice server (speech.readAloudServer.status), the host synthesizes and the page plays the audio instead."
     }
   ]
 }
