@@ -44,15 +44,6 @@ export function WorkspaceChatSplitGrid({
     setDrag(null)
   }, [])
   useEffect(() => () => releaseDrag.current?.(), [])
-  // Keyboard expansion can remove the captured divider before pointerup.
-  const trackCapturedDivider = useCallback(
-    (node: HTMLDivElement | null) => {
-      if (!node && releaseDrag.current) {
-        stopDrag()
-      }
-    },
-    [stopDrag]
-  )
   const count = split.panes.length
   const columns =
     split.layout === 'horizontal'
@@ -109,7 +100,6 @@ export function WorkspaceChatSplitGrid({
         <div
           key={`${axis}-${split.panes[column ? index : index * columns]!.worktreeId}`}
           role="separator"
-          ref={active ? trackCapturedDivider : undefined}
           tabIndex={0}
           aria-description={t(
             'workspaceChatSplit.resetDivider',
@@ -147,6 +137,8 @@ export function WorkspaceChatSplitGrid({
             const pointerId = event.pointerId
             handle.setPointerCapture(pointerId)
             const releaseGuests = acquireWebviewsDragPassthrough()
+            // A keyboard reset or expansion can replace the split before pointerup.
+            const unsubscribe = useWorkspaceChatSplitStore.subscribe(stopDrag)
             const cancelOnEscape = (key: KeyboardEvent) => {
               if (key.key === 'Escape') {
                 key.preventDefault()
@@ -161,6 +153,7 @@ export function WorkspaceChatSplitGrid({
             }
             const cleanup = () => {
               releaseDrag.current = null
+              unsubscribe()
               releaseGuests()
               window.removeEventListener('blur', stopDrag)
               window.removeEventListener('keydown', cancelOnEscape, true)
@@ -192,12 +185,14 @@ export function WorkspaceChatSplitGrid({
             }
           }}
           onPointerUp={(event) => {
-            if (active && event.pointerId === drag.pointerId) {
+            if (active && event.pointerId === drag.pointerId && releaseDrag.current) {
               // A fractional track can round to a different ratio even when the pointer did not move.
-              if ((column ? event.clientX : event.clientY) !== drag.start) {
-                commit(pointerPosition(event, drag.offset))
-              }
+              const moved = (column ? event.clientX : event.clientY) !== drag.start
+              const value = moved ? pointerPosition(event, drag.offset) : null
               stopDrag()
+              if (value !== null) {
+                commit(value)
+              }
             }
           }}
           onPointerCancel={(event) => {

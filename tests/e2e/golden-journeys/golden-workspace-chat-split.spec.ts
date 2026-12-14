@@ -205,28 +205,29 @@ test('adds workspace chats to a grid without replacing drafts, then removes a vi
   await reset.click()
   await expect.poll(() => bounds(0)).toEqual(initial)
 
-  for (const cancel of ['blur', 'Escape', 'expand']) {
+  for (const cancel of ['blur', 'Escape', 'expand', 'reset']) {
     if (cancel === 'expand') {
       await expand.focus()
+    } else if (cancel === 'reset') {
+      await divider.press('ArrowDown')
+      await reset.focus()
     }
     await page.mouse.move(seam.x + 3, seam.y + seam.height / 4)
     await page.mouse.down()
     await page.mouse.move(seam.x + 43, seam.y + seam.height / 4, { steps: 3 })
     await expect(column).toHaveClass(/is-dragging/)
+    await (cancel === 'blur'
+      ? page.evaluate(() => window.dispatchEvent(new Event('blur')))
+      : page.keyboard.press(cancel === 'Escape' ? 'Escape' : 'Enter'))
+    await page.mouse.up()
     if (cancel === 'expand') {
-      await page.keyboard.press('Enter')
       await expect(chats).toHaveCount(1)
-      await page.mouse.up()
       await split.getByRole('button', { name: 'Restore split layout' }).press('Enter')
-    } else {
-      await (cancel === 'blur'
-        ? page.evaluate(() => window.dispatchEvent(new Event('blur')))
-        : page.keyboard.press('Escape'))
-      await page.mouse.up()
     }
     await expect(column).not.toHaveClass(/is-dragging/)
     await expect.poll(() => bounds(0)).toEqual(initial)
     await expect(column).toHaveAttribute('aria-valuenow', '50')
+    await expect(reset).toBeDisabled()
   }
 
   await editor(2).click()
