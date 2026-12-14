@@ -271,9 +271,13 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
       const result = await this.restartAgentPaneInPlace(
         restarting,
         { agent: 'claude', providerSession: session, ...(whileIdle && { alreadyAtRest: true }) },
-        () => this.claudePaneStillMoves(restarting, session, attempt > 0 && !whileIdle),
+        () => this.claudePaneStillMoves(restarting, session, attempt > 0),
         // Typing, a new turn or a viewer that arrived during the awaits keeps it where it is.
-        (current) => !whileIdle || this.claudePaneIdleForAsk(current, session.id)
+        (current) =>
+          !whileIdle ||
+          (attempt > 0
+            ? this.claudeReplacementUntouched(current)
+            : this.claudePaneIdleForAsk(current, session.id))
       )
       if (!result.ok) {
         // After a stop (create_failed) the pane shows a failed start; a view or Start resumes it.

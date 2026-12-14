@@ -7,6 +7,7 @@ import {
 import type { RuntimeTerminalAttention } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { isClaudePaneIdleForSwitch } from './claude-host-account-switch'
+import { hasUnsettledOrUnknownDispatch } from '../../../../shared/agent-status/lifecycle/agent-account-switch-idle'
 import { resolveObservedAgentStatusBinding } from '../../../ipc/agent-hooks/agent-status-ipc-boundary'
 
 export type ClaudePane = {
@@ -68,13 +69,35 @@ export abstract class OrcaRuntimeWithClaudePaneEvidence extends OrcaRuntimeWithR
       observed.kind === 'observed'
         ? resolveObservedAgentStatusBinding(recorded, this, observed)
         : undefined
-    const live = binding && binding.kind !== 'unresolved' && binding.terminalHandle === handle
+    // Input into a process main only attached to (after a restart) went unrecorded: it may hold a draft.
+    const live =
+      binding &&
+      binding.kind !== 'unresolved' &&
+      binding.terminalHandle === handle &&
+      this.terminalRunFacts.readProcessStartedAt(pty.ptyId, pty.incarnationId) !== null
     return isClaudePaneIdleForSwitch(
       this.getAgentStatusRowsForPane(recorded),
       sessionId,
       live ? handle : undefined,
       this.getAgentStatusOrchestrationContextForPaneKey(recorded),
       () => this.getTerminalAttention(pty.ptyId)
+    )
+  }
+
+  /** A replacement this host just resumed at rest, that nobody has typed into, viewed or dispatched to. */
+  protected claudeReplacementUntouched(pty: RuntimePtyWorktreeRecord): boolean {
+    const recorded = this.paneOfPty(pty).paneKey
+    if (!recorded || this.store?.getSettings().claudeAccountSwitchRunningSessions === 'keep') {
+      return false
+    }
+    const { lastInputAt, shownRemotely } = this.getTerminalAttention(pty.ptyId)
+    return (
+      lastInputAt === null &&
+      !shownRemotely &&
+      this.terminalRunFacts.readProcessStartedAt(pty.ptyId, pty.incarnationId) !== null &&
+      !hasUnsettledOrUnknownDispatch({
+        orchestration: this.getAgentStatusOrchestrationContextForPaneKey(recorded)
+      })
     )
   }
 }

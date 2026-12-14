@@ -186,7 +186,15 @@ describe('isClaudePaneIdleForSwitch', () => {
     receivedAt: 300,
     stateStartedAt: 300,
     turnStartedAt: 200,
-    providerSession: { key: 'session_id', id: 's1' }
+    providerSession: { key: 'session_id', id: 's1' },
+    observation: {
+      origin: 'hook',
+      authorityId: 'a',
+      incarnation: 1,
+      revision: 1,
+      observedAt: 300,
+      kind: 'transition'
+    }
   }
   const idle = (row: Partial<AgentStatusIpcPayload>, lastInputAt: number | null = null) =>
     isClaudePaneIdleForSwitch([{ ...done, ...row }], 's1', 'h1', undefined, () => ({
@@ -202,6 +210,7 @@ describe('isClaudePaneIdleForSwitch', () => {
     // Placeholders and other terminals' rows prove nothing about this process.
     expect(idle({ providerSessionOnly: true })).toBe(false)
     expect(idle({ restoredUnconfirmed: true })).toBe(false)
+    expect(idle({ observation: { ...done.observation!, origin: 'title' } })).toBe(false)
     expect(idle({ terminalHandle: 'h0' })).toBe(false)
     expect(idle({ providerSession: { key: 'session_id', id: 's0' } })).toBe(false)
     expect(idle({ state: 'working' })).toBe(false)

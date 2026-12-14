@@ -47,7 +47,7 @@ export type AskedClaudeMove = {
 export function isClaudePaneIdleForSwitch(
   rows: readonly AgentStatusIpcPayload[],
   sessionId: string,
-  /** This process's handle, only when the pane's latest hook came from it. */
+  /** This process's handle, only when main started it and the pane's latest status came from it. */
   liveHandle: string | undefined,
   orchestration: AgentStatusIpcPayload['orchestration'],
   readAttention: () => RuntimeTerminalAttention
@@ -57,6 +57,8 @@ export function isClaudePaneIdleForSwitch(
   if (
     !row ||
     liveHandle === undefined ||
+    // Title and OSC replays (say after a reattach) restate a row; only Claude's own hook proves its turn ended.
+    row.observation?.origin !== 'hook' ||
     row.providerSessionOnly ||
     row.restoredUnconfirmed ||
     row.paneSleep ||
