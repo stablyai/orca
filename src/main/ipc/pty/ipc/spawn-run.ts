@@ -101,8 +101,10 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
       sessionId: ctx.effectiveSessionId,
       savedResumePaneKey: ctx.stablePaneKey,
       launchConfig: ctx.effectiveLaunchConfig,
+      launchSessionOptions: ctx.launchSessionOptions,
       suppressRefusedLaunch: () => {
         ctx.launchCommand = undefined
+        ctx.launchSessionOptions = undefined
         ctx.env = ctx.baseEnv = ctx.spawnEnv = ctx.spawnOptions.env
         ctx.effectiveLaunchConfig = undefined
         ctx.antigravityLaunchAccountId = undefined

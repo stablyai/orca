@@ -24,6 +24,7 @@ export async function spawnPtyFromRuntimeController(
 ) {
   const args = { ...request, sessionId: normalizePtySpawnSessionId(request.sessionId) }
   const ctx = createRuntimePtySpawnState(deps, args)
+  let launchSessionOptions = args.appliedSessionOptions
   const outcome = await runPtySpawn({
     state: ctx,
     prepare: async () => {
@@ -35,8 +36,10 @@ export async function spawnPtyFromRuntimeController(
       sessionId: ctx.sessionId,
       savedResumePaneKey: ctx.spawnIdentityPaneKey,
       launchConfig: ctx.args.launchConfig,
+      launchSessionOptions,
       suppressRefusedLaunch: () => {
         ctx.launchCommand = undefined
+        launchSessionOptions = undefined
         ctx.env = ctx.spawnOptions.env
         ctx.antigravityLaunchAccountId = undefined
         ctx.antigravityLaunchSelectionRevision = undefined

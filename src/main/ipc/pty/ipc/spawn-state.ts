@@ -22,6 +22,8 @@ import { localProvider } from '../provider/registry'
 import type { AdoptStablePaneResult, PtySpawnIpcArgs, PtySpawnIpcDeps } from './spawn-types'
 import type { PaneAgentLaunch } from '../../../agent-launch/pane-agent-launch-lifecycle'
 import type { TerminalCreateOptions } from '../../../runtime/terminal/launch/terminal-create-options'
+import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
+import { sessionOptionValueIsValid } from '../../../../shared/agent-session/options/agent-session-option-catalog'
 
 export type PtyIpcSpawnState = {
   deps: PtySpawnIpcDeps
@@ -56,6 +58,7 @@ export type PtyIpcSpawnState = {
   preAdoptedStablePane: AdoptStablePaneResult | null
   paneAgentLaunch: PaneAgentLaunch | null
   startupFollowup?: TerminalCreateOptions['startupFollowup']
+  launchSessionOptions?: Readonly<Record<string, SessionOptionValue>>
   isClaudeLaunch: boolean
   claudeAuth: ClaudeRuntimeAuthPreparation | null
   terminalRuntimeOptions: {
@@ -111,6 +114,27 @@ export type PtyIpcSpawnState = {
   preSpawnHiddenMarkId: string | null
 }
 
+const MAX_LAUNCH_OPTIONS = 32
+const MAX_LAUNCH_OPTION_LENGTH = 256
+
+// Renderer input: only bounded string/boolean values; the phone shows them, nothing runs them.
+function readLaunchSessionOptions(
+  value: unknown
+): Readonly<Record<string, SessionOptionValue>> | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return undefined
+  }
+  const entries = Object.entries(value).filter(
+    (entry): entry is [string, SessionOptionValue] =>
+      entry[0].length <= MAX_LAUNCH_OPTION_LENGTH &&
+      sessionOptionValueIsValid(entry[1]) &&
+      String(entry[1]).length <= MAX_LAUNCH_OPTION_LENGTH
+  )
+  return entries.length > 0 && entries.length <= MAX_LAUNCH_OPTIONS
+    ? Object.fromEntries(entries)
+    : undefined
+}
+
 export function createPtyIpcSpawnState(
   deps: PtySpawnIpcDeps,
   args: PtySpawnIpcArgs
@@ -144,6 +168,10 @@ export function createPtyIpcSpawnState(
     provider: localProvider,
     preAdoptedStablePane: null,
     paneAgentLaunch: null,
+    // A main-planned launch sets its own; a renderer-built command names the options it applied.
+    ...(args.agentLaunch === undefined && args.command
+      ? { launchSessionOptions: readLaunchSessionOptions(args.launchSessionOptions) }
+      : {}),
     isClaudeLaunch: false,
     claudeAuth: null,
     terminalRuntimeOptions: {},
