@@ -3888,6 +3888,7 @@
         "nonConnectableDestination": "This access link contains a non-connectable destination.",
         "loopback": "Loopback",
         "tailscale": "Tailscale address",
+        "vpn": "VPN address",
         "lan": "Private LAN address",
         "public": "Public address",
         "custom": "Custom hostname"
@@ -16054,6 +16055,7 @@
           "updateFailedLead": "The last update didn’t finish.",
           "unreachableHint": "Check that Orca is running on the server and that this computer can reach its address.",
           "tailscaleTip": "This is a Tailscale address, so both computers need to be signed in to the same tailnet.",
+          "vpnTip": "This is a VPN address, such as Tailscale, so both computers need to be on the same VPN.",
           "loopbackTip": "A 127.0.0.1 address works only through an SSH tunnel.",
           "lastSeen": "Last seen {{when}}",
           "retry": "Retry",
