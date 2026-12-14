@@ -2,7 +2,7 @@ import type {
   TextModelChange,
   TextActionPickerProps
 } from './source-control-text-action-picker-props'
-import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { shallow, useShallow } from '@/store/shallow'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { useAppStore } from '@/store/index'
@@ -46,11 +46,8 @@ import {
   type AgentPickerEntry,
   type AgentPickerDraft
 } from '../../../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { NewTabAgentMenuRow } from '../../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
-import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
-import { agentDetectionTargetForHost } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
-import { listedAgentIds } from '../../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import { useCommitMessagePickerDetection } from '@/components/feature-wall/commit-pr-settings/ai-commit-pr-picker'
 import { getAgentCatalogForAction } from '../source-control-action-recipe-options'
 
 export function SourceControlTextActionAgentPicker(props: TextActionPickerProps) {
@@ -114,16 +111,7 @@ const TextActionPicker = memo(
       ? getRepoCommitMessageModelDiscoveryHostKey(repo)
       : LOCAL_COMMIT_MESSAGE_HOST_KEY
     const scope = props.repoId ? 'repo' : 'global'
-    const hasRepo = Boolean(repo)
-    const detectionTarget = useMemo(
-      () =>
-        props.repoId && !hasRepo
-          ? undefined
-          : (agentDetectionTargetForHost(executionHostId) ??
-            (props.repoId ? undefined : { kind: 'local' as const })),
-      [props.repoId, hasRepo, executionHostId]
-    )
-    const detection = useDetectedAgents(detectionTarget, 'enabled')
+    const [menuOpen, setMenuOpen] = useState(false)
     const discovery = useTextActionModelDiscovery(
       hostKey,
       props.repoId,
@@ -132,10 +120,6 @@ const TextActionPicker = memo(
     const choice = props.draft.modelChoice
     const defaultAgent = settings?.defaultTuiAgent
     const disabledAgents = settings?.disabledTuiAgents
-    const readyAgentIds = useMemo(
-      () => new Set(listedAgentIds({ detected: detection.detectedIds, disabled: disabledAgents })),
-      [detection.detectedIds, disabledAgents]
-    )
     const legacy = settings?.commitMessageAi
     const repoAi = props.repoAi
     const catalogEntries = useMemo(() => {
@@ -171,122 +155,118 @@ const TextActionPicker = memo(
               }
             }
           : undefined
-      const built = getAgentCatalogForAction(operation, null).flatMap(
-        (agent): AgentPickerEntry[] => {
-          const capability = getCommitMessageAgentCapability(agent.id)
-          if (!capability) {
-            return []
+      return getAgentCatalogForAction(operation, null).flatMap((agent): AgentPickerEntry[] => {
+        const capability = getCommitMessageAgentCapability(agent.id)
+        if (!capability) {
+          return []
+        }
+        const discovered = getDiscoveredModels(source, legacy, hostKey, agent.id)
+        const forcedSource = {
+          ...ownSource,
+          discoveredModelsByAgent: {},
+          discoveredModelsByAgentByHost: { [hostKey]: { [agent.id]: discovered } },
+          actions: {
+            ...source.actions,
+            [operation]: { ...source.actions?.[operation], agentId: agent.id }
           }
-          const discovered = getDiscoveredModels(source, legacy, hostKey, agent.id)
-          const forcedSource = {
-            ...ownSource,
-            discoveredModelsByAgent: {},
-            discoveredModelsByAgentByHost: { [hostKey]: { [agent.id]: discovered } },
-            actions: {
-              ...source.actions,
-              [operation]: { ...source.actions?.[operation], agentId: agent.id }
-            }
-          }
-          const forcedRepo = !isGlobalAiTextAction(operation)
-            ? {
-                sourceControlAi: {
-                  ...(ownRepo ?? repoAi),
-                  actionOverrides: {
-                    ...repoAi?.actionOverrides,
-                    [operation]: { ...repoAi?.actionOverrides?.[operation], agentId: agent.id }
-                  }
+        }
+        const forcedRepo = !isGlobalAiTextAction(operation)
+          ? {
+              sourceControlAi: {
+                ...(ownRepo ?? repoAi),
+                actionOverrides: {
+                  ...repoAi?.actionOverrides,
+                  [operation]: { ...repoAi?.actionOverrides?.[operation], agentId: agent.id }
                 }
               }
-            : null
-          const inherited = resolveSourceControlAiActionModelDefault(
-            {
-              settings: {
-                sourceControlAi: forcedSource,
-                commitMessageAi: legacy,
-                defaultTuiAgent: defaultAgent
-              },
-              repo: forcedRepo,
-              operation,
-              discoveryHostKey: hostKey
-            },
-            scope
-          )
-          const params = inherited.ok ? inherited.value.params : undefined
-          const models = new Map(
-            getTextGenerationModels(capability.models, source, legacy, hostKey, agent.id).map(
-              (model) => [model.id, model]
-            )
-          )
-          const effortByModel = Object.fromEntries(
-            [...models.values()].map((model) => [
-              model.id,
-              resolveThinkingLevel({
-                model,
-                source: ownSource,
-                legacy,
-                repoOverrides: ownRepo,
-                operation
-              })
-            ])
-          )
-          const row: NewTabAgentMenuRow = readyAgentIds.has(agent.id)
-            ? { agent: agent.id, kind: 'cli' }
-            : { agent: agent.id, kind: 'chat-unavailable', reason: 'not-installed' }
-          return [
-            {
-              agent: agent.id,
-              label: agent.label,
-              rows: [row],
-              surfaces: ['terminal'],
-              defaultSurface: 'terminal',
-              arguments: '',
-              terminal: {
-                model: params?.model ?? capability.defaultModelId,
-                ...(params?.thinkingLevel ? { options: { effort: params.thinkingLevel } } : {})
-              },
-              structured: {},
-              textGeneration: {
-                defaultLabel: '',
-                effortByModel,
-                modelInArguments: false,
-                effortInArguments: false,
-                modelArgumentsUnrecognized: false,
-                effortArgumentsUnrecognized: false,
-                effortInModel: false
-              },
-              catalog: {
-                origin: 'probe',
-                fetchedAt: 0,
-                models: [...models.values()].map((model) => ({
-                  id: model.id,
-                  label: model.label,
-                  isDefault: model.id === params?.model,
-                  efforts:
-                    model.thinkingLevels?.map((level) => ({
-                      value: level.id,
-                      label: level.label
-                    })) ?? [],
-                  defaultEffort: resolveThinkingLevel({
-                    model,
-                    source: inheritedSource,
-                    legacy: inheritedLegacy,
-                    repoOverrides: inheritedRepo,
-                    operation
-                  })
-                }))
-              }
             }
-          ]
-        }
-      )
-      return [
-        ...built.filter((entry) => readyAgentIds.has(entry.agent)),
-        ...built.filter((entry) => !readyAgentIds.has(entry.agent))
-      ]
-    }, [source, repoAi, operation, scope, hostKey, choice, defaultAgent, legacy, readyAgentIds])
+          : null
+        const inherited = resolveSourceControlAiActionModelDefault(
+          {
+            settings: {
+              sourceControlAi: forcedSource,
+              commitMessageAi: legacy,
+              defaultTuiAgent: defaultAgent
+            },
+            repo: forcedRepo,
+            operation,
+            discoveryHostKey: hostKey
+          },
+          scope
+        )
+        const params = inherited.ok ? inherited.value.params : undefined
+        const models = new Map(
+          getTextGenerationModels(capability.models, source, legacy, hostKey, agent.id).map(
+            (model) => [model.id, model]
+          )
+        )
+        const effortByModel = Object.fromEntries(
+          [...models.values()].map((model) => [
+            model.id,
+            resolveThinkingLevel({
+              model,
+              source: ownSource,
+              legacy,
+              repoOverrides: ownRepo,
+              operation
+            })
+          ])
+        )
+        return [
+          {
+            agent: agent.id,
+            label: agent.label,
+            rows: [{ agent: agent.id, kind: 'cli' }],
+            surfaces: ['terminal'],
+            defaultSurface: 'terminal',
+            arguments: '',
+            terminal: {
+              model: params?.model ?? capability.defaultModelId,
+              ...(params?.thinkingLevel ? { options: { effort: params.thinkingLevel } } : {})
+            },
+            structured: {},
+            textGeneration: {
+              defaultLabel: '',
+              effortByModel,
+              modelInArguments: false,
+              effortInArguments: false,
+              modelArgumentsUnrecognized: false,
+              effortArgumentsUnrecognized: false,
+              effortInModel: false
+            },
+            catalog: {
+              origin: 'probe',
+              fetchedAt: 0,
+              models: [...models.values()].map((model) => ({
+                id: model.id,
+                label: model.label,
+                isDefault: model.id === params?.model,
+                efforts:
+                  model.thinkingLevels?.map((level) => ({
+                    value: level.id,
+                    label: level.label
+                  })) ?? [],
+                defaultEffort: resolveThinkingLevel({
+                  model,
+                  source: inheritedSource,
+                  legacy: inheritedLegacy,
+                  repoOverrides: inheritedRepo,
+                  operation
+                })
+              }))
+            }
+          }
+        ]
+      })
+    }, [source, repoAi, operation, scope, hostKey, choice, defaultAgent, legacy])
     const agentArgs = props.draft.agentArgs ?? ''
     const ownerKey = JSON.stringify([operation, hostKey, agentArgs])
-    const entries = catalogEntries.map((entry) =>
+    const { entries: detectedEntries, model: pickerModel } = useCommitMessagePickerDetection(
+      catalogEntries,
+      host?.id,
+      menuOpen && !(props.repoId && (!repo || !host))
+    )
+    const entries = detectedEntries.map((entry) =>
       textActionPickerEntryView(entry, ownerKey, agentArgs, discovery.listing === entry.agent, t)
     )
     const draftForEntry = (entry: AgentPickerEntry): AgentPickerDraft => {
@@ -338,14 +318,6 @@ const TextActionPicker = memo(
             ]
               .filter(Boolean)
               .join(' · ')
-    const detectionLoading =
-      Boolean(detectionTarget) &&
-      detection.detectedIds === null &&
-      !detection.detectionFailed &&
-      !detection.needsServerUpdate
-    const pickerModel = detectionLoading
-      ? ({ state: 'loading', placeholderCount: 2 } as const)
-      : ({ state: 'settled', rows: entries.flatMap((entry) => entry.rows), detection } as const)
     return (
       <AgentLaunchPicker
         {...{
@@ -356,6 +328,7 @@ const TextActionPicker = memo(
           draftForEntry,
           triggerLabel: triggerLabel || t('settings.agents.defaultAgentTitle', 'Default agent'),
           model: pickerModel,
+          onOpenChange: setMenuOpen,
           onCatalogOpen: discovery.discover,
           onPick: (agent, draft, entry) => {
             const inherited = draft && props.agent === null && agent === activeAgent

@@ -124,8 +124,13 @@ export function TerminalQuickCommandContentSection({
         description: supported ? undefined : unsupportedLabel,
         rows: [
           ready
-            ? { agent: id, kind: 'cli' }
-            : { agent: id, kind: 'chat-unavailable', reason: 'not-installed' }
+            ? { agent: id, kind: 'cli', executionHostId: hostId }
+            : {
+                agent: id,
+                kind: 'chat-unavailable',
+                reason: 'not-installed',
+                executionHostId: hostId
+              }
         ],
         surfaces: supported ? ['terminal'] : [],
         defaultSurface: 'terminal',
@@ -138,7 +143,7 @@ export function TerminalQuickCommandContentSection({
       ...built.filter((entry) => readyAgentIds.has(entry.agent) && entry.surfaces.length > 0),
       ...built.filter((entry) => !readyAgentIds.has(entry.agent) || entry.surfaces.length === 0)
     ]
-  }, [readyAgentIds, unsupportedLabel])
+  }, [readyAgentIds, unsupportedLabel, hostId])
   const detectionLoading =
     detectionTarget !== undefined &&
     detection.detectedIds === null &&

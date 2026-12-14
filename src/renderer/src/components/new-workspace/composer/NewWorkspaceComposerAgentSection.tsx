@@ -51,24 +51,27 @@ export function NewWorkspaceComposerAgentSection({
   handleSetDefaultAgent
 }: NewWorkspaceComposerAgentSectionProps): React.JSX.Element {
   const t = useTranslate()
-  const pending =
-    agentSurfaceRows?.model.state === 'loading' &&
-    detectedAgentIds != null &&
-    (detectedAgentIds.size > 0 || quickAgent != null)
-  const getPendingEntries = React.useCallback(() => {
-    const agents = listedAgentIds({
-      detected: detectedAgentIds,
-      disabled: disabledTuiAgents,
-      kept: quickAgent
-    })
-    return agentPickerEntriesFromRows(
-      agents.map((agent) => ({ kind: 'terminal', agent })),
-      agents,
-      () => ({ terminal: {}, structured: {} }),
-      getAgentLabel,
-      defaultTuiAgent
-    )
-  }, [detectedAgentIds, disabledTuiAgents, defaultTuiAgent, quickAgent])
+  const pendingAgents = React.useMemo(
+    () =>
+      listedAgentIds({
+        detected: detectedAgentIds,
+        disabled: disabledTuiAgents,
+        kept: quickAgent
+      }),
+    [detectedAgentIds, disabledTuiAgents, quickAgent]
+  )
+  const pending = agentSurfaceRows?.model.state === 'loading' && pendingAgents.length > 0
+  const getPendingEntries = React.useCallback(
+    () =>
+      agentPickerEntriesFromRows(
+        pendingAgents.map((agent) => ({ kind: 'terminal', agent })),
+        pendingAgents,
+        () => ({ terminal: {}, structured: {} }),
+        getAgentLabel,
+        defaultTuiAgent
+      ),
+    [pendingAgents, defaultTuiAgent]
+  )
   return (
     <>
       <div className="min-w-0 space-y-1" data-contextual-tour-target="workspace-creation-agent">
