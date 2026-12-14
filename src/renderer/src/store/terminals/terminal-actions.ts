@@ -35,7 +35,6 @@ import type {
   AccountRestartAgent,
   TerminalCreationExecutionFacts,
   AutomaticAgentResumeClaim,
-  CodexRestartConsent,
   CodexRestartNotice,
   HydrateWorkspaceSessionOptions
 } from './terminal-contracts'
@@ -207,13 +206,7 @@ export type TerminalActions = {
   consumeSuppressedPtyExit: (ptyId: string) => boolean
   isPtyShutdownPending: (ptyId: string) => boolean
   /** Codex also marks its restart notices answered. */
-  queuePaneAccountRestarts: (
-    ptyIds: string[],
-    agent: AccountRestartAgent,
-    options?: {
-      codexConsentByPtyId?: Readonly<Record<string, CodexRestartConsent>>
-    }
-  ) => void
+  queuePaneAccountRestarts: (ptyIds: string[], agent: AccountRestartAgent) => void
   discardPendingPaneAccountRestarts: (
     agent: AccountRestartAgent,
     keepPtyIds?: ReadonlySet<string>
@@ -221,20 +214,12 @@ export type TerminalActions = {
   consumePendingPaneAccountRestart: (ptyId: string) => AccountRestartAgent | null
   markCodexRestartNotices: (
     notices: (Pick<CodexRestartNotice, 'previousAccountLabel' | 'nextAccountLabel'> &
-      Partial<Pick<CodexRestartNotice, 'previousAccountId' | 'nextAccountId' | 'laneKey'>> & {
+      Partial<Pick<CodexRestartNotice, 'previousAccountId' | 'nextAccountId'>> & {
         ptyId: string
       })[]
   ) => string[]
   clearCodexRestartNotice: (ptyId: string) => void
   dismissCodexRestartNotices: (ptyIds: string[]) => void
-  /** Atomically cancels and dismisses a queued Codex restart only while it is still pending (unclaimed). */
-  cancelPendingCodexRestart: (ptyId: string) => boolean
-  /** Synchronously invalidates or retargets matched-lane Codex notices before an async switch scan runs. */
-  invalidateCodexNoticesForAccountChange: (args: {
-    isLaneInScope: (laneKey: string) => boolean
-    nextAccountId?: string | null
-    nextAccountLabel: string
-  }) => void
   reopenCodexRestartPrompt: (ptyId: string) => void
   replaceTerminalLayoutPanePtyId: (tabId: string, leafId: string, ptyId: string) => void
   setTabPaneExpanded: (tabId: string, expanded: boolean) => void

@@ -11,12 +11,7 @@ import {
 import type { AgentResumeLaunchTarget } from '@/lib/agent-session/resume/agent-resume-launch-target'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
-import {
-  createLocalRuntimeProjectLookup,
-  getLocalProjectExecutionRuntimeContext,
-  type LocalRuntimeProjectLookup
-} from '@/runtime/hosts/preflight/local-preflight-context'
-import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
+import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import { isSessionHeldByAnotherPane } from '@/lib/agent-session/identity/claude-session-pane-holders'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
@@ -52,52 +47,11 @@ export type AgentAccountRestartStartup = {
   resumeProviderSession?: AgentProviderSessionMetadata
 }
 
-export type AccountRestartStartupLookupCache = {
-  projectLookup: LocalRuntimeProjectLookup
-  projectRuntimeByWorktreeId: Map<string, ProjectExecutionRuntimeResolution | undefined>
-}
-
-export function createAccountRestartStartupLookupCache(
-  state: Pick<AppState, 'projects'>
-): AccountRestartStartupLookupCache {
-  return {
-    projectLookup: createLocalRuntimeProjectLookup(state.projects),
-    projectRuntimeByWorktreeId: new Map()
-  }
-}
-
-function readCachedLocalProjectRuntime(
-  state: AppState,
-  worktreeId: string,
-  lookupCache?: AccountRestartStartupLookupCache
-): ProjectExecutionRuntimeResolution | undefined {
-  if (!lookupCache) {
-    return getLocalProjectExecutionRuntimeContext(state, worktreeId)
-  }
-  if (lookupCache.projectRuntimeByWorktreeId.has(worktreeId)) {
-    return lookupCache.projectRuntimeByWorktreeId.get(worktreeId)
-  }
-  const resolved = getLocalProjectExecutionRuntimeContext(
-    state,
-    worktreeId,
-    undefined,
-    undefined,
-    undefined,
-    lookupCache.projectLookup
-  )
-  lookupCache.projectRuntimeByWorktreeId.set(worktreeId, resolved)
-  return resolved
-}
-
 type AccountRestartPane = {
   tabId: string
   leafId: string
   worktreeId: string
   shellOverride?: string
-  /** Pre-located tab startupCwd (normalized as string | null) to skip per-candidate tabs.find scans. */
-  startupCwd?: string | null
-  /** Optional per-pass index cache for bulk freshness evaluation in O(N + R + P). */
-  lookupCache?: AccountRestartStartupLookupCache
 }
 
 type AccountRestartTarget = Pick<AccountRestartPane, 'worktreeId' | 'shellOverride'>
@@ -124,7 +78,7 @@ export function resolveAgentAccountRestartResumeStartup(
   if (!providerSession) {
     return null
   }
-  const projectRuntime = readCachedLocalProjectRuntime(state, args.worktreeId, args.lookupCache)
+  const projectRuntime = getLocalProjectExecutionRuntimeContext(state, args.worktreeId)
   // Why Codex only: a WSL Claude resume reads the guest's selected-account pointer at launch.
   if (
     agent === 'codex' &&
@@ -140,10 +94,6 @@ export function resolveAgentAccountRestartResumeStartup(
       ? sleeping.launchConfig
       : undefined
   const resumeTarget = resolveAccountRestartLaunchTarget(state, args, projectRuntime)
-  const resolvedTabStartupCwd =
-    args.startupCwd !== undefined
-      ? (args.startupCwd ?? undefined)
-      : state.tabsByWorktree[args.worktreeId]?.find((tab) => tab.id === args.tabId)?.startupCwd
   const startupPlan = buildAgentResumeStartupPlan({
     agent,
     providerSession,
@@ -154,7 +104,7 @@ export function resolveAgentAccountRestartResumeStartup(
     shell: resumeTarget.shell,
     // Both restart executors spawn in the tab's start folder.
     launchCwd:
-      resolvedTabStartupCwd ??
+      state.tabsByWorktree[args.worktreeId]?.find((tab) => tab.id === args.tabId)?.startupCwd ??
       state.getKnownWorktreeById(
         args.worktreeId,
         getExecutionHostIdForWorktree(state, args.worktreeId)
@@ -255,9 +205,7 @@ function resolveAccountRestartLaunchTarget(
   const executionHostId = getExecutionHostIdForWorktree(state, args.worktreeId)
   const worktree = state.getKnownWorktreeById(args.worktreeId, executionHostId)
   const repo = worktree
-    ? getIndexedReposById(state.repos, worktree.repoId).find((entry) =>
-        repoMatchesHostIdentity(entry, worktree.repoId, executionHostId)
-      )
+    ? state.repos.find((entry) => repoMatchesHostIdentity(entry, worktree.repoId, executionHostId))
     : null
   // Why: a folder or nested-SSH workspace on a server runs on its SSH target, not the server.
   const connectionId = repo?.connectionId ?? getConnectionIdFromState(state, args.worktreeId)
