@@ -26,7 +26,7 @@ export type GeminiLiveVoiceName = (typeof GEMINI_LIVE_VOICES)[number]
 export const GEMINI_LIVE_DEFAULT_VOICE: GeminiLiveVoiceName = 'Puck'
 
 export function isGeminiLiveVoiceName(value: string | undefined): value is GeminiLiveVoiceName {
-  return value !== undefined && (GEMINI_LIVE_VOICES as readonly string[]).includes(value)
+  return value !== undefined && GEMINI_LIVE_VOICES.some((voice) => voice === value)
 }
 
 export type AgentSessionGeminiLiveDelegationStatus =

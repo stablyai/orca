@@ -151,10 +151,12 @@ export function buildGeminiLiveToolResponseMessage(input: {
   }
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
+function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return isRecord(value) ? value : null
 }
 
 function readTranscription(value: unknown): { text: string; finished: boolean } | undefined {
@@ -191,8 +193,8 @@ export function decodeGeminiLiveRawMessage(raw: unknown): unknown {
   if (Buffer.isBuffer(raw)) {
     return JSON.parse(raw.toString('utf8'))
   }
-  if (Array.isArray(raw)) {
-    return JSON.parse(Buffer.concat(raw as Buffer[]).toString('utf8'))
+  if (Array.isArray(raw) && raw.every((part): part is Buffer => Buffer.isBuffer(part))) {
+    return JSON.parse(Buffer.concat(raw).toString('utf8'))
   }
   if (raw instanceof ArrayBuffer) {
     return JSON.parse(Buffer.from(raw).toString('utf8'))

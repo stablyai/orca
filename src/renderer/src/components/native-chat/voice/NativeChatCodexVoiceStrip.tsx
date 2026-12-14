@@ -8,8 +8,18 @@ import { NativeChatVoiceBars } from './NativeChatVoiceBars'
 
 type Translate = ReturnType<typeof useTranslate>
 
-function failureText(t: Translate, kind: CodexVoiceFailure): string {
+function failureText(
+  t: Translate,
+  kind: CodexVoiceFailure,
+  engine: CodexVoiceCallState['engine']
+): string {
+  const isGemini = engine === 'gemini-live'
   switch (kind) {
+    case 'api-key-missing':
+      return t(
+        'components.native-chat.voice.failure.apiKeyMissing',
+        'Add a Gemini API key in Settings > Voice to start Gemini Live.'
+      )
     case 'microphone-denied':
       return t(
         'components.native-chat.voice.failure.microphoneDenied',
@@ -41,15 +51,25 @@ function failureText(t: Translate, kind: CodexVoiceFailure): string {
         'Codex is not running in this chat. Send a message, then start Voice mode again.'
       )
     case 'unsupported':
-      return t(
-        'components.native-chat.voice.failure.unsupported',
-        'This chat cannot start Codex Voice mode.'
-      )
+      return isGemini
+        ? t(
+            'components.native-chat.voice.failure.geminiUnsupported',
+            'This chat cannot start Gemini Live voice mode.'
+          )
+        : t(
+            'components.native-chat.voice.failure.unsupported',
+            'This chat cannot start Codex Voice mode.'
+          )
     case 'answer-timeout':
-      return t(
-        'components.native-chat.voice.failure.answerTimeout',
-        'Codex did not start Voice mode in time.'
-      )
+      return isGemini
+        ? t(
+            'components.native-chat.voice.failure.geminiAnswerTimeout',
+            'Gemini Live did not finish setup in time.'
+          )
+        : t(
+            'components.native-chat.voice.failure.answerTimeout',
+            'Codex did not start Voice mode in time.'
+          )
     case 'provider-exited':
       return t(
         'components.native-chat.voice.failure.providerExited',
@@ -62,7 +82,9 @@ function failureText(t: Translate, kind: CodexVoiceFailure): string {
         'The voice connection was lost.'
       )
     case 'provider-error':
-      return t('components.native-chat.voice.failure.providerError', 'Codex Voice mode failed.')
+      return isGemini
+        ? t('components.native-chat.voice.failure.geminiProviderError', 'Gemini Live voice mode failed.')
+        : t('components.native-chat.voice.failure.providerError', 'Codex Voice mode failed.')
   }
 }
 
@@ -95,7 +117,7 @@ export function NativeChatCodexVoiceStrip(props: {
       <NativeChatComposerTabStrip data-native-chat-voice="failed">
         <AudioLines className="mt-0.5 size-3.5 shrink-0" aria-hidden />
         <div role="alert" className="min-w-0 flex-1 py-0.5">
-          {failure ? failureText(t, failure.kind) : null}
+          {failure ? failureText(t, failure.kind, call.engine) : null}
           {failure?.message ? (
             <span className="block truncate text-2xs" title={failure.message}>
               {failure.message}
@@ -114,6 +136,13 @@ export function NativeChatCodexVoiceStrip(props: {
       </NativeChatComposerTabStrip>
     )
   }
+  const effectiveAwaitingInput =
+    props.awaitingInput ??
+    (call.delegationStatus === 'awaiting-approval'
+      ? 'approval'
+      : call.delegationStatus === 'awaiting-answer'
+        ? 'question'
+        : null)
   const caption = call.captions.at(-1)
   const muteLabel = call.muted
     ? t('components.native-chat.voice.unmute', 'Unmute microphone')
@@ -133,11 +162,13 @@ export function NativeChatCodexVoiceStrip(props: {
           {call.unavailableVoice && caption
             ? ` · ${t('components.native-chat.voice.defaultVoiceSpeaking', 'Codex default voice')}`
             : null}
-          {props.awaitingInput === 'approval'
+          {effectiveAwaitingInput === 'approval'
             ? ` · ${t('components.native-chat.voice.awaitingApproval', 'Waiting for your approval in the chat')}`
-            : props.awaitingInput === 'question'
+            : effectiveAwaitingInput === 'question'
               ? ` · ${t('components.native-chat.voice.awaitingAnswer', 'Waiting for your answer in the chat')}`
-              : null}
+              : call.delegationStatus === 'working'
+                ? ` · ${t('components.native-chat.voice.delegating', 'Chat agent working…')}`
+                : null}
         </span>
         <span className="block truncate text-2xs">
           {caption
@@ -148,10 +179,15 @@ export function NativeChatCodexVoiceStrip(props: {
                   "This chat's Codex doesn't offer the voice {{voice}}, so its default voice speaks.",
                   { voice: call.unavailableVoice }
                 )
-              : t(
-                  'components.native-chat.voice.disclosure',
-                  "Speech runs on Codex's OpenAI voice service; the work continues in this chat's Codex."
-                )}
+              : call.engine === 'gemini-live'
+                ? t(
+                    'components.native-chat.voice.geminiDisclosure',
+                    "Speech runs on Gemini Live; workspace tasks are delegated to this chat's agent."
+                  )
+                : t(
+                    'components.native-chat.voice.disclosure',
+                    "Speech runs on Codex's OpenAI voice service; the work continues in this chat's Codex."
+                  )}
         </span>
       </div>
       <Tooltip>

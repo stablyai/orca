@@ -8,7 +8,8 @@ const LISTED = ['cove', 'juniper', 'maple', 'spruce', 'ember', 'vale', 'breeze',
 function render(
   codexVoice: string | undefined,
   voices: readonly string[] | null,
-  dictationEnabled = false
+  dictationEnabled = false,
+  overrides: Partial<ReturnType<typeof getDefaultVoiceSettings>> = {}
 ): () => React.JSX.Element {
   return () => (
     // The settings page's own shell sets its row density.
@@ -18,7 +19,8 @@ function render(
           voiceSettings={{
             ...getDefaultVoiceSettings(),
             enabled: dictationEnabled,
-            ...(codexVoice ? { codexVoice } : {})
+            ...(codexVoice ? { codexVoice } : {}),
+            ...overrides
           }}
           voices={voices}
           listing={false}
@@ -38,11 +40,22 @@ export const chosenVoice = defineFixture({ width: 720, render: render('juniper',
 export const voiceMenu = defineFixture({
   ...chosenVoice,
   interact: (frame) => {
-    frame.querySelector<HTMLButtonElement>('button[role="combobox"]')?.click()
+    const selects = frame.querySelectorAll<HTMLButtonElement>('button[role="combobox"]')
+    ;(selects[1] ?? selects[0])?.click()
   }
 })
 
 /** No running Codex chat has listed its voices yet. */
 export const unlisted = defineFixture({ width: 720, render: render(undefined, null) })
+
+/** Optional Gemini 4 Live engine selected in Settings. */
+export const geminiLive = defineFixture({
+  width: 720,
+  render: render(undefined, null, false, {
+    liveVoiceEngine: 'gemini-live',
+    geminiLiveVoice: 'Kore',
+    geminiLiveApiKeyConfigured: true
+  })
+})
 
 export const narrow = defineFixture({ width: 360, render: render('juniper', LISTED) })

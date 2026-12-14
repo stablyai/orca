@@ -60,7 +60,7 @@ export function fakeCodex(routes: Record<string, Route> = {}): {
     reasoningEffort: 'medium'
   })
   routes['thread/resume'] ??= (params) => ({
-    thread: { id: (params as { threadId: string }).threadId },
+    thread: { id: typeof params?.threadId === 'string' ? params.threadId : THREAD_ID },
     model: 'gpt-live',
     reasoningEffort: 'medium'
   })

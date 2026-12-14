@@ -219,3 +219,59 @@ it('ends an active split-pane voice call before starting a second pane call', as
   expect(first.result.current?.call).toBeNull()
   expect(second.result.current?.call?.phase).toBe('connecting')
 })
+
+it('uses Gemini Live on any structured chat when selected in Settings, keeping Codex as default', async () => {
+  const subscribed: { method: string; params: unknown }[] = []
+  stubMedia(new FakeVoiceTrack(), new FakeVoicePeer())
+  vi.stubGlobal('api', {
+    runtime: {
+      call: async () => ({ ok: true, result: { accepted: true } }),
+      subscribe: async (request: { method: string; params: unknown }) => {
+        subscribed.push(request)
+        return { unsubscribe: () => {} }
+      }
+    }
+  })
+
+  // Default engine is Codex: unavailable on Claude chats.
+  const claudeDefault = renderHook(() =>
+    useNativeChatCodexVoice({
+      sessionId: 'session-claude',
+      target: { kind: 'local' },
+      agent: 'claude',
+      visible: true
+    })
+  )
+  expect(claudeDefault.result.current).toBeNull()
+  claudeDefault.unmount()
+
+  // Switching Settings engine to gemini-live enables unified Voice mode on Claude chats.
+  useAppStore.setState({
+    settings: {
+      ...getDefaultSettings('/home/fixture'),
+      voice: {
+        ...getDefaultVoiceSettings(),
+        liveVoiceEngine: 'gemini-live',
+        geminiLiveVoice: 'Kore'
+      }
+    }
+  })
+  const claudeGemini = renderHook(() =>
+    useNativeChatCodexVoice({
+      sessionId: 'session-claude',
+      target: { kind: 'local' },
+      agent: 'claude',
+      visible: true
+    })
+  )
+  expect(claudeGemini.result.current?.engine).toBe('gemini-live')
+  await act(async () => {
+    claudeGemini.result.current?.start()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+  expect(subscribed.at(-1)).toMatchObject({
+    method: 'agentSession.geminiLiveConversation',
+    params: { sessionId: 'session-claude', voice: 'Kore' }
+  })
+  claudeGemini.unmount()
+})

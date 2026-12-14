@@ -9796,9 +9796,10 @@
               "cleanupDescription": "Corrija pontuação, números e correções faladas com seu agente antes de inserir o texto.",
               "cleanupKeyword": "palavra de correção",
               "cleanupScratchKeyword": "esqueça isso",
-              "codexVoiceModeDescription": "Escolha a voz com que o Codex fala no Modo de Voz.",
+              "codexVoiceModeDescription": "Escolha o motor de voz ao vivo e a voz para chats nativos.",
               "codexVoiceModeKeyword": "codex",
-              "codexVoiceModeTalkKeyword": "conversar"
+              "codexVoiceModeTalkKeyword": "conversar",
+              "geminiLiveKeyword": "gemini"
             }
           }
         },
@@ -26581,7 +26582,11 @@
           "connectionLost": "A conexão de voz caiu.",
           "providerError": "O Modo de Voz do Codex falhou.",
           "microphoneLost": "O microfone parou, então o Modo de Voz terminou.",
-          "connectTimeout": "O Modo de Voz não conseguiu conectar a tempo."
+          "connectTimeout": "O Modo de Voz não conseguiu conectar a tempo.",
+          "apiKeyMissing": "Adicione uma chave de API do Gemini em Ajustes > Voz para iniciar o Gemini Live.",
+          "geminiUnsupported": "Esta conversa não pode iniciar o Modo de Voz com Gemini Live.",
+          "geminiAnswerTimeout": "O Gemini Live não concluiu a configuração a tempo.",
+          "geminiProviderError": "O Modo de Voz com Gemini Live falhou."
         },
         "connecting": "Iniciando Modo de Voz…",
         "muted": "Microfone silenciado",
@@ -26596,10 +26601,14 @@
         "voice": "Voz",
         "disclosure": "A fala usa o serviço de voz da OpenAI no Codex; o trabalho continua no Codex desta conversa.",
         "transcriptYou": "Você, por voz",
-        "transcriptVoice": "Voz do Codex",
+        "transcriptVoice": "Voz",
         "endShort": "Encerrar",
         "voiceUnavailable": "O Codex desta conversa não oferece a voz {{voice}}, então fala a voz padrão dele.",
-        "defaultVoiceSpeaking": "Voz padrão do Codex"
+        "defaultVoiceSpeaking": "Voz padrão do Codex",
+        "geminiHostUnavailable": "O host desta conversa ainda não suporta o Modo de Voz com Gemini Live",
+        "geminiStartHint": "Converse em voz alta com o Gemini Live. Tarefas no workspace são delegadas ao agente desta conversa.",
+        "delegating": "Agente do chat trabalhando…",
+        "geminiDisclosure": "A fala usa o Gemini Live; tarefas no workspace são delegadas ao agente desta conversa."
       }
     },
     "tab": {
@@ -27247,8 +27256,8 @@
         },
         "localOnlyNotice": "Fale em vez de digitar em qualquer painel. Estas configurações valem apenas para este computador; {{host}} mantém as próprias.",
         "codexVoiceMode": {
-          "title": "Modo de Voz do Codex",
-          "description": "Fale com o Codex em voz alta numa conversa. Separado do ditado.",
+          "title": "Modo de Voz",
+          "description": "Converse em voz alta em um chat nativo. Separado do ditado.",
           "serviceLabel": "Serviço",
           "serviceDescription": "Voz nativa do Codex na OpenAI, com o seu login do Codex.",
           "serviceValue": "Codex · OpenAI",
@@ -27256,7 +27265,30 @@
           "voiceDescription": "Da sua conversa mais recente do Codex. Ouça no Modo de Voz.",
           "voicesUnlisted": "Envie uma mensagem numa conversa do Codex e liste as vozes de novo.",
           "defaultVoice": "Padrão do Codex",
-          "refresh": "Listar vozes de novo"
+          "refresh": "Listar vozes de novo",
+          "engineLabel": "Motor",
+          "engineCodex": "Codex (WebRTC)",
+          "engineGeminiLive": "Gemini 4 Live",
+          "geminiEngineDescription": "API oficial Gemini 4 Live no host. Funciona em qualquer chat nativo e delega tarefas do workspace ao agente dele.",
+          "geminiKeyLabel": "Chave de API do Gemini",
+          "geminiKeyName": "Sua chave de API do Gemini Live",
+          "geminiKeyRowConfigured": "Salva neste host para chamadas com Gemini Live. Separada do login do Antigravity.",
+          "geminiKeyRowMissing": "Obrigatória para Gemini 4 Live. Armazenada no host e nunca exposta à interface.",
+          "geminiKeyClearShort": "Limpar",
+          "geminiKeyUpdate": "Atualizar chave",
+          "geminiKeyConfigure": "Configurar",
+          "geminiVoiceDescription": "Voz pré-definida para a saída de áudio do Gemini 4 Live.",
+          "geminiKeyDialogTitle": "Chave de API do Gemini Live",
+          "geminiKeyDialogDescription": "Usada apenas para sessões de voz Gemini Live neste host. Separada do login do Antigravity.",
+          "geminiKeyConfiguredPlaceholder": "Chave de API configurada",
+          "geminiKeyPlaceholder": "AIza...",
+          "geminiKeyStorageNote": "Salva no host em ~/.orca usando armazenamento criptografado do Electron quando disponível, e nunca exposta à interface.",
+          "geminiKeyClear": "Limpar chave",
+          "geminiKeySave": "Salvar chave",
+          "geminiKeySaved": "Chave de API do Gemini Live salva",
+          "geminiKeySaveFailed": "Falha ao salvar a chave de API do Gemini Live",
+          "geminiKeyCleared": "Chave de API do Gemini Live removida",
+          "geminiKeyClearFailed": "Falha ao remover a chave de API do Gemini Live"
         }
       },
       "advanced": {

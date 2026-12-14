@@ -79,6 +79,7 @@ export const voiceUnavailableWithCaptions = defineFixture({
 
 function button(call: CodexVoiceCallState | null): () => React.JSX.Element {
   const voice: NativeChatCodexVoice = {
+    engine: 'codex',
     availability: 'available',
     dictating: false,
     call,
@@ -97,6 +98,17 @@ function button(call: CodexVoiceCallState | null): () => React.JSX.Element {
 export const startButton = defineFixture({ width: 160, render: button(null) })
 
 export const endButton = defineFixture({ width: 160, render: button(live) })
+
+export const geminiLiveDelegating = defineFixture({
+  width: 720,
+  render: strip({
+    ...live,
+    engine: 'gemini-live',
+    speaking: null,
+    delegationStatus: 'working',
+    captions: [{ id: 'gl-1', role: 'user', text: 'Run the linter on the voice module.' }]
+  })
+})
 
 export const transcriptRows = defineFixture({
   width: 720,

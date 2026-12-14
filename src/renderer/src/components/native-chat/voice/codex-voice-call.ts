@@ -1,8 +1,11 @@
-import type {
-  AgentSessionVoiceEndReason,
-  AgentSessionVoiceEvent,
-  AgentSessionVoiceRefusal
-} from '../../../../../shared/agent-session/agent-session-voice-conversation'
+import type { AgentSessionVoiceEvent } from '../../../../../shared/agent-session/agent-session-voice-conversation'
+import {
+  classifyVoiceMicrophoneFailure,
+  type NativeChatVoiceCallHandle,
+  type NativeChatVoiceCallState,
+  type NativeChatVoiceCaption,
+  type NativeChatVoiceFailure
+} from './native-chat-voice-call-types'
 
 // Codex's realtime call carries its events on this ordered channel, as its own voice helper offers.
 const EVENTS_CHANNEL = 'oai-events'
@@ -14,28 +17,9 @@ const DISCONNECTED_GRACE_MS = 8_000
 const CONNECT_DEADLINE_MS = 45_000
 const MAX_CAPTIONS = 4
 
-export type CodexVoiceFailure =
-  | 'microphone-denied'
-  | 'microphone-unavailable'
-  | 'microphone-lost'
-  | 'connect-timeout'
-  | 'connection-lost'
-  | 'provider-error'
-  | Exclude<AgentSessionVoiceEndReason, 'requested' | 'error'>
-  | AgentSessionVoiceRefusal
-
-export type CodexVoiceCaption = { id: string; role: 'user' | 'assistant'; text: string }
-
-export type CodexVoiceCallState = {
-  /** `starting`: microphone and offer; `connecting`: waiting for Codex and the network. */
-  phase: 'starting' | 'connecting' | 'live' | 'ended'
-  muted: boolean
-  speaking: 'user' | 'assistant' | null
-  captions: readonly CodexVoiceCaption[]
-  /** The preferred voice this chat's Codex does not offer; its default voice speaks instead. */
-  unavailableVoice: string | null
-  failure: { kind: CodexVoiceFailure; message?: string } | null
-}
+export type CodexVoiceFailure = NativeChatVoiceFailure
+export type CodexVoiceCaption = NativeChatVoiceCaption
+export type CodexVoiceCallState = NativeChatVoiceCallState
 
 export type CodexVoiceSubscribe = (
   offerSdp: string,
@@ -53,8 +37,9 @@ export type CodexVoiceCallDeps = {
 
 /** One attempt, from microphone to hang-up. Every exit runs `end` once, which releases the
  *  microphone, peer, playback and the host stream; the host stream's close stops Codex's side. */
-export class CodexVoiceCall {
+export class CodexVoiceCall implements NativeChatVoiceCallHandle {
   private state: CodexVoiceCallState = {
+    engine: 'codex',
     phase: 'starting',
     muted: false,
     speaking: null,
@@ -87,7 +72,7 @@ export class CodexVoiceCall {
     try {
       stream = await this.deps.openMicrophone()
     } catch (error) {
-      this.end({ kind: microphoneFailure(error) })
+      this.end({ kind: classifyVoiceMicrophoneFailure(error) })
       return
     }
     if (this.ended) {
@@ -302,13 +287,6 @@ export class CodexVoiceCall {
     this.state = { ...this.state, ...patch }
     this.onChange(this.state)
   }
-}
-
-function microphoneFailure(error: unknown): CodexVoiceFailure {
-  const name = error instanceof Error ? error.name : ''
-  return name === 'NotAllowedError' || name === 'SecurityError'
-    ? 'microphone-denied'
-    : 'microphone-unavailable'
 }
 
 function waitForIceGathering(peer: RTCPeerConnection): Promise<void> {

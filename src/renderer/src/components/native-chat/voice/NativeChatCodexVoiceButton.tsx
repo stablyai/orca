@@ -21,10 +21,15 @@ export function NativeChatCodexVoiceButton({
     : voice.availability === 'checking'
       ? t('components.native-chat.voice.checking', 'Checking voice support…')
       : voice.availability === 'unavailable'
-        ? t(
-            'components.native-chat.voice.hostUnavailable',
-            "This chat's host does not support Codex Voice mode yet"
-          )
+        ? voice.engine === 'gemini-live'
+          ? t(
+              'components.native-chat.voice.geminiHostUnavailable',
+              "This chat's host does not support Gemini Live voice mode yet"
+            )
+          : t(
+              'components.native-chat.voice.hostUnavailable',
+              "This chat's host does not support Codex Voice mode yet"
+            )
         : voice.dictating
           ? t(
               'components.native-chat.voice.dictationActive',
@@ -35,10 +40,15 @@ export function NativeChatCodexVoiceButton({
     blocked ??
     (inCall
       ? label
-      : t(
-          'components.native-chat.voice.startHint',
-          "Talk with this chat's Codex. Voice mode uses Codex's OpenAI voice service."
-        ))
+      : voice.engine === 'gemini-live'
+        ? t(
+            'components.native-chat.voice.geminiStartHint',
+            "Talk out loud with Gemini Live. Workspace tasks are delegated to this chat's agent."
+          )
+        : t(
+            'components.native-chat.voice.startHint',
+            "Talk with this chat's Codex. Voice mode uses Codex's OpenAI voice service."
+          ))
   return (
     <Tooltip>
       <TooltipTrigger asChild>

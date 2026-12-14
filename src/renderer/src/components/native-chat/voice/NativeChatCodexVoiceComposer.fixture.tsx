@@ -57,6 +57,7 @@ function composer(voice: NativeChatCodexVoice | null): () => React.JSX.Element {
 }
 
 const voice = (call: CodexVoiceCallState | null): NativeChatCodexVoice => ({
+  engine: 'codex',
   availability: 'available',
   dictating: false,
   call,

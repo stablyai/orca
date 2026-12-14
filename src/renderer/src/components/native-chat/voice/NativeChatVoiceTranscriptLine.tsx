@@ -11,7 +11,7 @@ export function NativeChatVoiceTranscriptLine(props: {
   const label =
     props.speaker === 'user'
       ? t('components.native-chat.voice.transcriptYou', 'You, by voice')
-      : t('components.native-chat.voice.transcriptVoice', 'Codex voice')
+      : t('components.native-chat.voice.transcriptVoice', 'Voice')
   return (
     <div className="min-w-0 max-w-full select-text text-sm [overflow-wrap:anywhere]">
       <span className="flex items-center gap-1 text-xs text-chat-foreground-faint">
