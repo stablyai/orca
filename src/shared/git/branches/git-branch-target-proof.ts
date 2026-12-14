@@ -9,6 +9,8 @@ import { branchOnlyCommitsLandExactly } from './git-branch-exact-commit-diffs'
 import { readOptionalGitRawStdout, readOptionalGitStdout } from './git-optional-stdout'
 
 const SQUASH_PATCH_SCAN_LIMIT = 200
+// Why: patch-id reads only plain patches, and a user's diff.external or color.ui=always replaces them.
+const PATCH_TEXT_ARGS = ['--no-ext-diff', '--no-color']
 
 /** Null when Git could not count them. */
 async function countBranchOnlyMergeCommits(
@@ -109,7 +111,7 @@ async function branchNetPatchMatchesTargetSquashCommit(
   }
   const branchPatchId = await computeStablePatchId(
     runGit,
-    await readOptionalGitRawStdout(runGit, ['diff', mergeBase, branchRef])
+    await readOptionalGitRawStdout(runGit, ['diff', ...PATCH_TEXT_ARGS, mergeBase, branchRef])
   )
   if (!branchPatchId) {
     return false
@@ -120,6 +122,7 @@ async function branchNetPatchMatchesTargetSquashCommit(
       runGit,
       await readOptionalGitRawStdout(runGit, [
         'show',
+        ...PATCH_TEXT_ARGS,
         '--no-show-signature',
         '--format=',
         commitOid

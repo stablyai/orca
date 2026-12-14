@@ -361,9 +361,14 @@ describe('branch cleanup with real Git', () => {
   })
 
   it.each([
-    ['proves a squash-merged branch that merged main and whose lines main rewrote', true],
-    ['preserves the same branch when main never squashed it', false]
-  ])('%s', async (_label, squashed) => {
+    ['proves a squash-merged branch that merged main and whose lines main rewrote', true, []],
+    [
+      'proves the same branch when Git is set to use an external diff tool and always color',
+      true,
+      ['diff.external=echo', 'color.ui=always']
+    ],
+    ['preserves the same branch when main never squashed it', false, []]
+  ])('%s', async (_label, squashed, userConfig) => {
     const writeLines = (last: string) => writeFile(join(remote, 'lines.txt'), `a\nb\nc\n${last}\n`)
     await writeLines('d')
     await git(remote, ['add', 'lines.txt'])
@@ -386,10 +391,12 @@ describe('branch cleanup with real Git', () => {
     for (let index = 0; index < 3; index += 1) {
       await commit(remote, `after-${index}`)
     }
+    const runGitAsUser: GitBranchCleanupExec = (args, options) =>
+      runGit([...userConfig.flatMap((entry) => ['-c', entry]), ...args], options)
 
     await expect(
       branchHasNoUnmergedChangesOnAnyTarget(
-        runGit,
+        runGitAsUser,
         'feature',
         ['refs/heads/main'],
         new GitCapabilityCache()

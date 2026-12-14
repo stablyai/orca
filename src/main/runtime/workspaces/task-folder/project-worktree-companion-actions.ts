@@ -243,9 +243,10 @@ export async function getCompanionFileDiff(args: {
   }
 
   const pathspec = literalPathspec(normalizedRel, member.checkoutPath, {})
+  const diffArgs = ['diff', '--no-ext-diff', '--no-color']
   const [stagedDiff, unstagedDiff] = await Promise.all([
-    runTaskFolderGit(member.checkoutPath, ['diff', '--cached', '--', pathspec]),
-    runTaskFolderGit(member.checkoutPath, ['diff', '--', pathspec])
+    runTaskFolderGit(member.checkoutPath, [...diffArgs, '--cached', '--', pathspec]),
+    runTaskFolderGit(member.checkoutPath, [...diffArgs, '--', pathspec])
   ])
   const diff =
     stagedDiff.trim() && unstagedDiff.trim()
