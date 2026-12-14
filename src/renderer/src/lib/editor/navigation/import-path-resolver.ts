@@ -10,6 +10,7 @@ import {
 } from './package-subpath-imports-resolver'
 import type { PackageSubpathMode } from './package-subpath-targets'
 import { buildTsconfigAliasCandidates, loadWorktreeTsconfigPaths } from './tsconfig-paths-resolver'
+import { stripScriptComments } from '../../../../../shared/text/script-comment-stripping'
 
 export {
   buildRelativeImportCandidates,
@@ -184,7 +185,8 @@ export function findLocalSymbolImport(
     return null
   }
   if (family === 'ecmascript') {
-    for (const match of sourceText.matchAll(ES_NAMED_IMPORT_STATEMENT)) {
+    const code = stripScriptComments(sourceText, false)
+    for (const match of code.matchAll(ES_NAMED_IMPORT_STATEMENT)) {
       const clause = match[1]?.trim()
       const specifier = match[2]
       if (!clause || !specifier) {
