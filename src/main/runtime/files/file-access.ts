@@ -4,11 +4,14 @@ import type {
 } from '../../../shared/file-access/runtime-editor-file-open'
 import { listFilesystemMarkdownDocuments } from '../../providers/filesystem/markdown-listing'
 import type { MarkdownDocument } from '../../../shared/file-listing/file-document'
+import type { PathStat } from '../../../shared/file-access/path-stat'
 import {
   validatePathExistenceBatch,
   type PathExistenceResult
 } from '../../../shared/file-access/path-existence-batch'
-import { readRuntimeFilePathExistence } from './file-path-existence'
+import { readHostFilePathsExistence, readRuntimeFilePathExistence } from './file-path-existence'
+import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
+import { SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE } from '../../../shared/terminal/runtime-terminal-file-path'
 import {
   isMobileBinaryPath,
   isMobileMarkdownPath,
@@ -21,8 +24,10 @@ import { joinWorktreeRelativePath } from './paths/runtime-relative-paths'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
   requireRuntimeFileProvider,
+  requireRuntimeReadFileProvider,
   resolveFileExplorerPath,
-  resolveFileExplorerPaths
+  resolveFileExplorerPaths,
+  runtimeFileRouteForTarget
 } from './file-target'
 import {
   parseExecutionHostId,
@@ -111,7 +116,7 @@ export class RuntimeFileAccess {
         ? 'markdown'
         : 'text'
     const filePath = joinWorktreeRelativePath(worktree.path, relativePath)
-    this.host.openDiff(
+    await this.host.openDiff(
       worktree.id,
       filePath,
       relativePath,
@@ -133,7 +138,8 @@ export class RuntimeFileAccess {
 
   async pathsExistRuntimeFiles(
     worktreeSelector: string,
-    relativePaths: string[]
+    relativePaths: string[],
+    options: { allowProjectFolderLinks?: boolean } = {}
   ): Promise<PathExistenceResult[]> {
     validatePathExistenceBatch(relativePaths)
     const targets = await resolveFileExplorerPaths(this.host, worktreeSelector, relativePaths)
@@ -141,19 +147,49 @@ export class RuntimeFileAccess {
     if (targets[0]) {
       await assertRuntimeReadWslDistroRunning(targets[0])
     }
-    return readRuntimeFilePathExistence(targets, this.host)
+    return readRuntimeFilePathExistence(targets, this.host, options)
+  }
+
+  async hostPathsExistRuntimeFiles(
+    worktreeSelector: string,
+    paths: string[],
+    options: { filesOnly?: boolean } = {}
+  ): Promise<PathExistenceResult[]> {
+    validatePathExistenceBatch(paths)
+    this.host.requireStore()
+    const target = await this.host.resolveRuntimeFileTarget(worktreeSelector)
+    if (runtimeFileRouteForTarget(target).kind === 'ssh') {
+      throw new Error(SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE)
+    }
+    if (paths.length === 0) {
+      return []
+    }
+    const wsl = parseWslPath(target.worktree.path)
+    // Link checks on render and retry timers: never start a stopped WSL distro (E9).
+    if (wsl) {
+      await assertRuntimeReadWslDistroRunning(target)
+    }
+    return readHostFilePathsExistence(paths, {
+      worktreePath: target.worktree.path,
+      wslDistro: wsl?.distro ?? null,
+      filesOnly: options.filesOnly === true
+    })
   }
 
   async statRuntimeFile(
     worktreeSelector: string,
-    relativePath: string
-  ): Promise<{ size: number; isDirectory: boolean; mtime: number; ctime?: number }> {
+    relativePath: string,
+    options: { allowProjectFolderLinks?: boolean } = {}
+  ): Promise<PathStat & { ctime?: number }> {
     const target = await resolveFileExplorerPath(this.host, worktreeSelector, relativePath)
-    const fileStat = await requireRuntimeFileProvider(target, this.host).stat(target.path)
+    const fileStat = await requireRuntimeReadFileProvider(target, this.host, options).stat(
+      target.path
+    )
     return {
       size: fileStat.size,
       isDirectory: fileStat.type === 'directory',
       mtime: fileStat.mtime,
+      mode: fileStat.mode,
       ...(fileStat.ctimeMs === undefined ? {} : { ctime: fileStat.ctimeMs })
     }
   }

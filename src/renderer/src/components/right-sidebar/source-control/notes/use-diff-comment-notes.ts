@@ -15,6 +15,8 @@ import {
 } from './diff-comments-clear-dialog-state'
 import { useCopyFeedbackState } from './copy-feedback'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
+import { countPathSpellings } from '../../../../../../shared/git/status/git-path-decoration'
 import {
   dismissClearNotesFailedToast,
   showClearNotesFailedToast
@@ -34,13 +36,14 @@ export function useSourceControlDiffCommentNotes({
   )
   const diffCommentCount = diffCommentsForActive.length
   // Index counts once so each row need not refilter every comment.
-  const diffCommentCountByPath = useMemo(() => {
-    const map = new Map<string, number>()
-    for (const c of diffCommentsForActive) {
-      map.set(c.filePath, (map.get(c.filePath) ?? 0) + 1)
-    }
-    return map
-  }, [diffCommentsForActive])
+  const getDiffCommentCount = useMemo(
+    () =>
+      countPathSpellings(
+        diffCommentsForActive.map((c) => c.filePath),
+        lazyWorktreeHostFoldsUnicodeSpellings(activeWorktreeId)
+      ),
+    [activeWorktreeId, diffCommentsForActive]
+  )
   const diffCommentsPrompt = useMemo(
     () => formatDiffComments(diffCommentsForActive),
     [diffCommentsForActive]
@@ -138,7 +141,7 @@ export function useSourceControlDiffCommentNotes({
 
   return {
     diffCommentCount,
-    diffCommentCountByPath,
+    getDiffCommentCount,
     diffCommentsCopied,
     diffCommentsExpanded,
     diffCommentsForActive,

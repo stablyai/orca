@@ -2,7 +2,6 @@ import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rp
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isRuntimeSubscriptionReplayResponse } from '../../../../../shared/remote-runtime/rpc/runtime-subscription-replay'
 import { useAppStore } from '../../../store/index'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { isFrameDrawnServerWorkspace } from '../frame-drawn/frame-drawn-server-workspace-set'
 import { isActiveSessionSubscriptionSelected } from './active-session-subscription-selection'
 import { getRuntimeEnvironmentRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
@@ -48,6 +47,7 @@ import { hostSnapshotAffirmsWorktreeContents } from '../../../../../shared/remot
 
 import type { SessionTabsSnapshotHandler } from '../visibility-resume/visibility-resume-types'
 import { subscribeRuntimeEnvironment } from '../../rpc/environment-revisions/runtime-environment-pairing-refresh'
+import * as streamEvents from './session-tabs-stream-events'
 
 type Ref<T> = { current: T }
 
@@ -144,9 +144,9 @@ export function installActiveSessionTabsSubscription({
       hasLiveLocalPty,
       skipWakeRespawn:
         shouldSkipWebRuntimeWakeTerminalRespawn(activeWorktreeId) ||
-        // Switch point: ORCA_LAYOUT_OWNER_IS_MAIN && — a frame-drawn workspace's terminals are not the mirror's to respawn.
-        // Interim (ledger L240): respawn stays only for servers without `layout.intents.v1`, until Phase 2.
-        (ORCA_LAYOUT_OWNER_IS_MAIN && isFrameDrawnServerWorkspace(environmentId, activeWorktreeId))
+        // A frame-drawn workspace's terminals are not the mirror's to respawn.
+        // Interim (ledger L240): respawn stays only for servers without `layout.remoteClient.v1`, until Phase 2.
+        isFrameDrawnServerWorkspace(environmentId, activeWorktreeId)
     })
     let settle: HostSessionMirrorSettle | null = decision.apply
       ? null
@@ -212,6 +212,11 @@ export function installActiveSessionTabsSubscription({
     return settle
   }
 
+  const streamEnded = (ended: () => void): void => {
+    ended()
+    streamEvents.noteSessionTabsStreamEnded({ environmentId, worktreeId: activeWorktreeId })
+  }
+
   const parking = installWindowVisibilitySubscriptionParking([
     {
       subscribe: (isCurrent, { ended }) =>
@@ -234,11 +239,11 @@ export function installActiveSessionTabsSubscription({
               }
               if (response.ok === false) {
                 console.warn('[web-session-tabs-sync] subscription failed:', response.error.message)
-                ended()
+                streamEnded(ended)
                 return
               }
               if (isSessionTabsStreamEnd(response.result)) {
-                ended()
+                streamEnded(ended)
                 return
               }
               const event = response.result as SessionTabsStreamEvent
@@ -259,6 +264,7 @@ export function installActiveSessionTabsSubscription({
                 runtimeId,
                 recoveryOptions
               )
+              streamEvents.noteSessionTabsStreamFrame(environmentId, activeWorktreeId, event)
               visibilitySnapshotReceipt.current(environmentId, event, frame, runtimeId)
               void applySnapshot(event, response, isCurrent, frame, recoveryOptions, runtimeId)
                 .catch((error) => {
@@ -280,20 +286,13 @@ export function installActiveSessionTabsSubscription({
             },
             onClose: () => {
               if (isCurrent()) {
-                ended()
+                streamEnded(ended)
               }
             }
           }
         ),
-      onSubscribeError: (error) => {
-        console.warn(
-          '[web-session-tabs-sync] failed to subscribe:',
-          error instanceof Error ? error.message : String(error)
-        )
-      },
-      onUnsubscribeError: (error) => {
-        console.warn('[web-session-tabs-sync] failed to unsubscribe:', error)
-      }
+      onSubscribeError: streamEvents.warnSessionTabsSubscribeFailed,
+      onUnsubscribeError: streamEvents.warnSessionTabsUnsubscribeFailed
     }
   ])
   return Object.assign(

@@ -1,4 +1,5 @@
 import { getWindowsNativeHookAgent } from './windows-native-hook-executable'
+import { parseWindowsNativeHookGuard } from './windows-native-hook-guard-command'
 import {
   isManagedScriptPathValue,
   isOwnedManagedHookCommand,
@@ -99,6 +100,13 @@ function hookHasManagedCommand(hook: HookCommandConfig, matches: ManagedCommandP
   }
   if (!args.every((arg): arg is string => typeof arg === 'string')) {
     return false
+  }
+  const guard = parseWindowsNativeHookGuard(hook.command, args)
+  if (guard) {
+    return (
+      NATIVE_EXE_SUFFIX.test(guard.exePath.replaceAll('\\', '/')) &&
+      matches.execForm?.([guard.agent]) === true
+    )
   }
   const normalizedCommand = hook.command.trim().replaceAll('\\', '/')
   if (POSIX_SIMPLE_SHELL_EXECUTABLE.test(normalizedCommand)) {

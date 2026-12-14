@@ -36,7 +36,7 @@ import { writeJournalDomainCurrentItem } from './journal-domain-current-item'
 import { writeJournalDomainTextSnapshot } from './journal-domain-text-snapshot'
 import { appendJournalSqlEvent } from './journal-sql-event-tail'
 import { readJournalSqlAcceptedInputs } from './journal-sql-accepted-inputs'
-import { readJournalStoredItem } from './journal-stored-output-rows'
+import { readJournalStoredItem, readJournalStoredRow } from './journal-stored-output-rows'
 
 export type { JournalDomainItemWrite, JournalDomainItemCommit } from './journal-domain-item-write'
 /** Runs only on the owning writer connection, inside its command SAVEPOINT. */
@@ -121,7 +121,7 @@ export function applyJournalDomainItem(
     )
   const stored = db
     .prepare(`SELECT revision,sequence,ordinal,owner_fence,execution_owner,hidden,placement_json,
-      message_role,lifecycle_state,assistant_prose,
+      message_role,lifecycle_state,assistant_prose,item_owner_json,
       CASE WHEN ? AND kind='message' AND message_role=? AND subagent_row=0 AND command_entry=0
         THEN NULL ELSE payload_json END AS payload_json FROM journal_items
     WHERE session_id=? AND epoch=? AND item_id=?`)
@@ -139,18 +139,18 @@ export function applyJournalDomainItem(
           sequence: Number(stored.sequence),
           body: input.body
         }
-      : readJournalStoredItem(db, prefix, stored.payload_json)
+      : readJournalStoredItem(db, prefix, stored.payload_json, undefined, stored.item_owner_json)
     : undefined
   const item = (key: string): AgentJournalRenderItem | null => {
     if (key === rawId || key === itemId) {
       return previous ?? null
     }
     const row = db
-      .prepare(`SELECT item.payload_json FROM journal_items AS item
+      .prepare(`SELECT item.payload_json, item.item_owner_json FROM journal_items AS item
       WHERE item.session_id=? AND item.epoch=? AND item.item_id=COALESCE(
         (SELECT item_id FROM journal_item_aliases WHERE session_id=? AND epoch=? AND provider_item_id=?),?)`)
       .get(...prefix, ...prefix, key, key)
-    return row ? readJournalStoredItem(db, prefix, row.payload_json) : null
+    return row ? readJournalStoredRow(db, prefix, row) : null
   }
   let scope = input.options.turnScope ?? { kind: 'thread' as const }
   for (const key of input.scopeItemIds ?? []) {

@@ -14,6 +14,7 @@ import type {
 } from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ClaudeHostRunningSessionsMove } from '../../../../shared/agent-accounts/managed-account-types'
+import { getOptionalEmailAccountInlineLabel } from '../../../../shared/agent-accounts/managed-account-display-names'
 import type { AppState } from '@/store/types'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { antigravityAccountSwitchCopy } from './account-switch-copy'
@@ -23,6 +24,7 @@ import {
   dismissHostAskToast
 } from './account-switch-toasts'
 import {
+  applySmartSwitchSessions,
   createAccountSwitchPromptStore,
   currentPtyIds,
   pickedSwitchSessions,
@@ -32,6 +34,7 @@ import {
   type AccountSwitchSessionCandidate
 } from './account-switch-prompt'
 
+const HELD_TOAST_ID = 'antigravity-account-switch-held'
 let switchGeneration = 0
 const promptStore = createAccountSwitchPromptStore<AccountSwitchPrompt>()
 export const getAntigravityAccountSwitchPrompt = promptStore.get
@@ -106,8 +109,12 @@ export function handleRunningAntigravityTerminalsAfterSwitch(
 ): 'show-confirmation' | 'handled' {
   const generation = ++switchGeneration
   promptStore.set(null)
-  dropRestartsOnSelectedAccount(change)
-  const policy = readAntigravityRunningSessionsPolicy(madeElsewhere)
+  dismissHostAskToast(HELD_TOAST_ID)
+  const policy = change.keepRunning ? 'keep' : readAntigravityRunningSessionsPolicy(madeElsewhere)
+  // A newer Keep decision supersedes every queued restart. Other policies keep queued restarts for listed terminals.
+  const keepPtyIds =
+    policy === 'keep' ? undefined : new Set(change.terminals.map((terminal) => terminal.ptyId))
+  useAppStore.getState().discardPendingPaneAccountRestarts('antigravity', keepPtyIds)
   if (policy === 'keep') {
     return 'show-confirmation'
   }
@@ -150,46 +157,43 @@ export function handleRunningAntigravityTerminalsAfterSwitch(
   if (sessions.onAccount.length === 0) {
     return 'show-confirmation'
   }
+  const openReview =
+    sessions.elsewhere.length > 0
+      ? () => {
+          if (generation === switchGeneration) {
+            promptStore.set({
+              id: generation,
+              review: true,
+              sessions: { ...sessions, onAccount: [] },
+              previousAccountLabel,
+              nextAccountLabel
+            })
+          }
+        }
+      : undefined
   if (policy === 'restart') {
     queueAntigravityRestarts(sessions.onAccount.map((session) => session.ptyId))
-    const review =
-      sessions.elsewhere.length > 0
-        ? () => {
-            if (generation === switchGeneration) {
-              promptStore.set({
-                id: generation,
-                review: true,
-                sessions: { ...sessions, onAccount: [] },
-                previousAccountLabel,
-                nextAccountLabel
-              })
-            }
-          }
-        : undefined
     announceAccountRestart(
       antigravityAccountSwitchCopy(),
       sessions.onAccount.length,
       nextAccountLabel,
       sessions.elsewhere.length,
-      review,
+      openReview,
       sessions.onAccount.filter((session) => session.reason).length
     )
     return 'handled'
   }
-  promptStore.set({ id: generation, sessions, previousAccountLabel, nextAccountLabel })
+  applySmartSwitchSessions({
+    copy: antigravityAccountSwitchCopy(),
+    sessions: sessions.onAccount,
+    nextAccountLabel,
+    otherNotMoved: sessions.elsewhere.length,
+    review: openReview,
+    toastId: HELD_TOAST_ID,
+    isCurrent: () => generation === switchGeneration,
+    queueRestarts: queueAntigravityRestarts
+  })
   return 'handled'
-}
-
-/** An accepted restart relaunches on whatever is selected when it runs; one for a terminal the
- *  host no longer lists (back on the selected account, or out of agy) must not run at all. */
-function dropRestartsOnSelectedAccount(change: AntigravityAccountSelectionChange): void {
-  const store = useAppStore.getState()
-  const listed = new Set(change.terminals.map((terminal) => terminal.ptyId))
-  for (const [ptyId, agent] of Object.entries(store.pendingPaneAccountRestarts)) {
-    if (agent === 'antigravity' && !listed.has(ptyId)) {
-      store.consumePendingPaneAccountRestart(ptyId)
-    }
-  }
 }
 
 /** Terminals the host listed that no pane here shows, such as an agy a background launch started
@@ -253,9 +257,12 @@ function savedAccountLabel(
   const account = state?.accounts.find((entry) => entry.id === accountId)
   return accountId === null
     ? antigravityAccountLabel(null, {})
-    : (account?.email ??
-        account?.subject ??
-        translate('accounts.antigravity.saved', 'Saved Google account'))
+    : account
+      ? getOptionalEmailAccountInlineLabel(
+          account,
+          account.subject ?? translate('accounts.antigravity.saved', 'Saved Google account')
+        )
+      : translate('accounts.antigravity.saved', 'Saved Google account')
 }
 
 /** What a select's reply says about the host's running agy terminals: this window's to restart, or

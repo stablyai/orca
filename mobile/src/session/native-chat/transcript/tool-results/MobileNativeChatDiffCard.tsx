@@ -18,9 +18,24 @@ import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileNativeChatOpenedDetail } from '../../visual/mobile-native-chat-opened-detail'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
-import { toolStylesSheet, toolType } from './mobile-native-chat-tool-styles'
+import {
+  diffGutterWidth,
+  TOOL_GLYPH_SIZE,
+  toolStylesSheet,
+  toolType
+} from './mobile-native-chat-tool-styles'
 import { useMobileNativeChatOpenFile } from '../../links/mobile-native-chat-open-file-context'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import { MobileSyntaxSegments } from '../../../../components/code-presentation/MobileSyntaxSegments'
+import {
+  highlightMobileDiffLines,
+  resolveMobileSyntaxLanguage
+} from '../../../../files/session-documents/mobile-file-syntax'
+import {
+  markChangedWords,
+  mobileDiffWordRanges,
+  type MobileDiffSegment
+} from './mobile-native-chat-diff-words'
 
 function VerbIcon({ kind, size }: { kind: NativeChatEditFile['changeKind']; size: number }) {
   const colors = useMobileColors()
@@ -30,10 +45,12 @@ function VerbIcon({ kind, size }: { kind: NativeChatEditFile['changeKind']; size
 
 function DiffRow({
   line,
+  segments,
   gutterChars,
   type
 }: {
   line: NativeChatEditLine
+  segments: MobileDiffSegment[]
   gutterChars: number
   type: ReturnType<typeof toolType>['code']
 }): React.JSX.Element {
@@ -60,7 +77,7 @@ function DiffRow({
             styles.codeText,
             styles.diffGutter,
             type,
-            { width: gutterChars * type.fontSize * 0.62 },
+            { width: diffGutterWidth(gutterChars, type.fontSize) },
             line.kind === 'add' && styles.diffAddGutter,
             line.kind === 'del' && styles.diffDelGutter
           ]}
@@ -79,8 +96,38 @@ function DiffRow({
       >
         {line.kind === 'add' ? '+' : line.kind === 'del' ? '-' : ' '}
       </Text>
-      <Text style={[styles.codeText, styles.diffText, type]}>{line.text}</Text>
+      <Text style={[styles.codeText, styles.diffText, type]}>
+        {segments.length === 1 && segments[0]!.kind === 'plain' && !segments[0]!.changed ? (
+          line.text
+        ) : (
+          <MobileSyntaxSegments
+            segments={segments}
+            changedStyle={line.kind === 'add' ? styles.diffAddWord : styles.diffDelWord}
+          />
+        )}
+      </Text>
     </View>
+  )
+}
+
+// Rendered runs per card; past it a row draws as one plain run.
+const MAX_DIFF_RUNS = 4_000
+
+/** Each row's syntax colors and changed words; the highlighter breaks at gaps and budgets the whole card. */
+function diffRowSegments(file: NativeChatEditFile): MobileDiffSegment[][] {
+  const words = mobileDiffWordRanges(file.lines)
+  let runBudget = MAX_DIFF_RUNS
+  return highlightMobileDiffLines(file.lines, resolveMobileSyntaxLanguage(file.path)).map(
+    (line, index) => {
+      const marked = markChangedWords(line.segments, words.get(index))
+      // Each run past the first is another text element.
+      const cost = marked.length > 1 ? marked.length : 0
+      if (cost > runBudget) {
+        return [{ text: line.text, kind: 'plain', changed: false }]
+      }
+      runBudget -= cost
+      return marked
+    }
   )
 }
 
@@ -100,6 +147,7 @@ function DiffCardRows({
   const onLayout = useMobileNativeChatOpenedDetail()
   const type = toolType(fontScale).code
   const gutterChars = nativeChatEditGutterChars(file)
+  const rowSegments = useMemo(() => diffRowSegments(file), [file])
   const seen = new Map<string, number>()
   return (
     <MobileNativeChatOwnedScrollView
@@ -110,7 +158,7 @@ function DiffCardRows({
       keyboardShouldPersistTaps="handled"
       onLayout={onLayout}
     >
-      {file.lines.map((line) => {
+      {file.lines.map((line, index) => {
         const signature = `${line.kind}:${line.oldLineNumber}:${line.newLineNumber}:${line.text}`
         const occurrence = seen.get(signature) ?? 0
         seen.set(signature, occurrence + 1)
@@ -118,6 +166,7 @@ function DiffCardRows({
           <DiffRow
             key={`${signature}:${occurrence}`}
             line={line}
+            segments={rowSegments[index]!}
             gutterChars={gutterChars}
             type={type}
           />
@@ -149,7 +198,7 @@ export function MobileNativeChatDiffCard({
   const hasBody = file.lines.length > 0
   const copyText = useMemo(() => nativeChatEditFilePatchText(file.lines), [file.lines])
   const type = toolType(fontScale)
-  const iconSize = 15 * fontScale
+  const iconSize = TOOL_GLYPH_SIZE * fontScale
   const chatOpenFile = useMobileNativeChatOpenFile()
   const openFile = file.changeKind === 'deleted' ? undefined : chatOpenFile
   return (
@@ -162,7 +211,7 @@ export function MobileNativeChatDiffCard({
           accessibilityRole="button"
           accessibilityState={hasBody ? { expanded } : undefined}
         >
-          <View style={[styles.iconSlot, { width: iconSize }]}>
+          <View style={styles.iconSlot}>
             <VerbIcon kind={file.changeKind} size={iconSize} />
           </View>
           <Text style={[styles.lineWord, type.row]}>{verbs[file.changeKind]}</Text>

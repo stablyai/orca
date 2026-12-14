@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --port 8787 --ip 127.0.0.1",
-    "lint": "tsc --noEmit",
-    "typecheck": "tsc --noEmit",
+    "lint": "node ../../scripts/typecheck.mjs -p tsconfig.json",
+    "typecheck": "node ../../scripts/typecheck.mjs -p tsconfig.json",
     "spike": "tsx spike/run-all.ts",
     "test": "vitest run",
     "test:schema": "tsx test/apply-schema.ts",

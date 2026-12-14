@@ -1,51 +1,12 @@
 import { View } from 'react-native'
-import { formatWindowLabel } from '../../../src/shared/agent-usage/rate-limits/rate-limit-window-label'
-import {
-  getUsageWindowSections,
-  WEEKLY_WINDOW_MINUTES,
-  type UsageWindowSection
-} from '../../../src/shared/agent-usage/display/usage-provider-windows'
+import { ProviderBalanceRows } from './usage/ProviderBalanceRows'
 import { UsageBar } from './usage/UsageBar'
 import { getUsageBarState, getWindowResetLabel } from './usage/usage-selectors'
+import { resolveUsageWindowRows } from './usage/usage-window-rows'
 import type { ProviderRateLimits } from './accounts-snapshot'
-import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-
-const SESSION_WINDOW_MINUTES = 300
-const EMPTY_SECTIONS: UsageWindowSection[] = [
-  { kind: 'session', window: null },
-  { kind: 'weekly', window: null }
-]
-
-function formatWindowLength(minutes: number, t: Translate): string {
-  if (minutes === SESSION_WINDOW_MINUTES) {
-    return t('accounts.screen.sessionWindow', '5h')
-  }
-  if (minutes === WEEKLY_WINDOW_MINUTES) {
-    return t('accounts.screen.weeklyWindow', '7d')
-  }
-  return formatWindowLabel(minutes)
-}
-
-// The desktop roster's labels, except 5h and 7d use mobile's translated copy (desktop shows 7d as "wk").
-function getWindowLabel(section: UsageWindowSection, t: Translate): string {
-  if (section.kind === 'bucket') {
-    return section.name
-  }
-  if (section.kind === 'fableWeekly') {
-    return t('accounts.screen.fableWindow', 'Fable')
-  }
-  if (section.kind === 'mcp') {
-    return t('accounts.screen.mcpWindow', 'MCP')
-  }
-  return formatWindowLength(
-    section.window?.windowMinutes ??
-      (section.kind === 'session' ? SESSION_WINDOW_MINUTES : WEEKLY_WINDOW_MINUTES),
-    t
-  )
-}
 
 /** One bar per usage window desktop shows for this provider. */
 export function ProviderUsageWindows({
@@ -62,29 +23,24 @@ export function ProviderUsageWindows({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const sections = (limits ? getUsageWindowSections(limits) : EMPTY_SECTIONS).filter(
-    (section) => showEmptyWindows || section.window !== null
-  )
-  // Pool names can repeat when a provider leaves a window unnamed, so count each name's occurrences.
-  const seen = new Map<string, number>()
+  const rows = resolveUsageWindowRows(limits, t, { showEmptyWindows })
+  if (rows.length === 0 && limits?.prepaidBalance) {
+    return <ProviderBalanceRows balance={limits.prepaidBalance} />
+  }
   return (
     <View style={styles.windows}>
-      {sections.map((section) => {
-        const name = section.kind === 'bucket' ? `bucket:${section.name}` : section.kind
-        const occurrence = seen.get(name) ?? 0
-        seen.set(name, occurrence + 1)
-        const bar = getUsageBarState(limits, section.window, isFetching)
-        const wide = section.kind === 'bucket'
+      {rows.map((row) => {
+        const bar = getUsageBarState(limits, row.window, isFetching)
         return (
           <UsageBar
-            key={`${name}:${occurrence}`}
-            label={getWindowLabel(section, t)}
+            key={row.key}
+            label={row.label}
             usedPercent={bar.usedPercent}
             unavailable={bar.unavailable}
             loading={bar.loading}
-            resetText={getWindowResetLabel(section.window, now)}
-            wideLabel={wide}
-            style={wide ? styles.wideWindow : styles.window}
+            resetText={getWindowResetLabel(row.window, now)}
+            wideLabel={row.wide}
+            style={row.wide ? styles.wideWindow : styles.window}
           />
         )
       })}

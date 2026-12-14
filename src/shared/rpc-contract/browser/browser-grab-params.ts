@@ -55,3 +55,9 @@ export const GrabPickedPresent = lazyZodSchema(() =>
     interactive: z.boolean().optional()
   })
 )
+
+export const GrabNavigate = lazyZodSchema(() =>
+  BrowserTarget.extend({
+    direction: z.enum(['up', 'down', 'left', 'right'])
+  })
+)

@@ -1,6 +1,7 @@
 // Opens the web console in the system browser through a single-use ticket URL from auth, so the
 // browser lands signed in; on any failure the console opens without one and asks for a sign-in.
 // The ticket is never logged or kept.
+import { mainSessionFetch } from '../../network/main-session-fetch'
 import { cleanCloudServiceOrigin } from '../../../shared/network/cloud-service-url'
 import type {
   OrcaCloudConsoleOpenResult,
@@ -103,7 +104,7 @@ export async function openOrcaCloudConsole(
   userDataPath: string,
   section: OrcaCloudConsoleSection,
   openBrowser: (url: string) => Promise<void>,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = mainSessionFetch
 ): Promise<OrcaCloudConsoleOpenResult> {
   const configState = getOrcaCloudAuthConfig()
   if (!configState.configured) {

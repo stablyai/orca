@@ -38,32 +38,22 @@ function runs(paneKey: string, sessionId: string): boolean {
   return chatPaneKey(sessionId) === paneKey
 }
 
-/** The host's other chats and terminals as `@` rows and the chips they insert. Addresses in
- *  `listed` (the crew agents) and chats in a bot's home are left out, so no row shows twice. */
+/** The host's other chats and terminals as `@` rows and the chips they insert. Chats in a bot's
+ *  home are left out: the bot's row names them. */
 export function hostSessionMentions(
   { hostKey, agents, terminals, isBotHome }: HostSessionLists,
-  self: HostSessionSelf,
-  listed: ReadonlySet<string>
+  self: HostSessionSelf
 ): HostSessionMentions {
   const references = new Map<string, OrchestrationAgentReference>()
-  // Every pane of the composer's own chat, and every crew chat, by listed ID and by running session.
-  const hidden = new Set(
-    [...listed].flatMap((address) =>
-      address.startsWith(ORCA_SESSION_ADDRESS_PREFIX)
-        ? [address.slice(ORCA_SESSION_ADDRESS_PREFIX.length)]
-        : []
-    )
-  )
+  // Every pane of the composer's own chat, by listed ID and by running session.
+  const hidden = new Set<string>()
   if (self.sessionId) {
     hidden.add(self.sessionId)
   }
-  const running = [...hidden]
-  // A pane that runs a hidden session hides its chat's listed ID, so every other pane of it goes too.
+  const own = self.sessionId
+  // A pane that runs the own session hides its chat's listed ID, so every other pane of it goes too.
   for (const row of agents) {
-    if (
-      row.orcaSessionId &&
-      (row.paneKey === self.paneKey || running.some((sessionId) => runs(row.paneKey, sessionId)))
-    ) {
+    if (row.orcaSessionId && (row.paneKey === self.paneKey || (own && runs(row.paneKey, own)))) {
       hidden.add(row.orcaSessionId)
     }
   }
@@ -120,7 +110,6 @@ export function hostSessionMentions(
   const shells = terminals.flatMap((terminal): NativeChatRoomMention[] => {
     if (
       terminal.orphaned ||
-      listed.has(terminal.handle) ||
       (ownPty && (terminal.ptyId === ownPty || terminal.handle === ownPty)) ||
       // A terminal's chat view keys its pane by the terminal's tab and leaf, also before its PTY attaches.
       `${terminal.tabId}:${terminal.leafId}` === self.paneKey
@@ -151,4 +140,24 @@ export function hostSessionMentions(
     ]
   })
   return { chats, terminals: shells, references }
+}
+
+/** `@` rows for a query, names that start with it before names that hold it; one pass, as a host
+ *  can list thousands of terminals. */
+export function rankHostSessionMentions(
+  members: readonly Pick<NativeChatRoomMention, 'key' | 'name'>[],
+  query: string
+): string[] {
+  const needle = query.toLocaleLowerCase()
+  const starts: string[] = []
+  const named: string[] = []
+  for (const member of members) {
+    const name = member.name.toLocaleLowerCase()
+    if (name.startsWith(needle)) {
+      starts.push(member.key ?? member.name)
+    } else if (name.includes(needle)) {
+      named.push(member.key ?? member.name)
+    }
+  }
+  return [...starts, ...named]
 }

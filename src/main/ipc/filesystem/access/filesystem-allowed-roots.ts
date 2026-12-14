@@ -1,4 +1,5 @@
 import { isAbsolute, resolve } from 'node:path'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import {
   computeWorkspaceRootWithin,
@@ -17,6 +18,7 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { hasRemoteFilesystemOwner } from './remote-filesystem-owner'
+import { getLocalTaskFolderRoots } from './local-task-folder-roots'
 
 type FolderScopeStore = Pick<RuntimeStore, 'getRepos'> &
   Partial<Pick<RuntimeStore, 'getProjectGroups' | 'getFolderWorkspaces'>>
@@ -127,9 +129,28 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<string[]> {
   const repos = store.getRepos()
   const localRepos = filterLocalRepos(repos)
   const settings = store.getSettings()
+  const localRepoIds = new Set(localRepos.map((repo) => repo.id))
+  const localProjectMemberRoots = (store.getProjects?.() ?? []).flatMap((project) =>
+    (project.members ?? [])
+      .filter((member) => {
+        if (!member.sourcePath || !isAbsolute(member.sourcePath)) {
+          return false
+        }
+        if (member.repoId) {
+          return (
+            localRepoIds.has(member.repoId) &&
+            (!member.sourceHostId || member.sourceHostId === LOCAL_EXECUTION_HOST_ID)
+          )
+        }
+        return !member.sourceHostId || member.sourceHostId === LOCAL_EXECUTION_HOST_ID
+      })
+      .map((member) => resolve(member.sourcePath!))
+  )
   const roots = [
     ...localRepos.map((repo) => resolve(repo.path)),
-    ...getLocalFolderScopeRoots(store, repos)
+    ...getLocalFolderScopeRoots(store, repos),
+    ...localProjectMemberRoots,
+    ...getLocalTaskFolderRoots(store)
   ]
   if (settings.workspaceDir) {
     if (localRepos.length === 0) {

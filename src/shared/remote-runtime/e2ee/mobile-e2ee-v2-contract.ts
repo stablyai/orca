@@ -3,6 +3,7 @@ export const MOBILE_E2EE_V2_TRANSCRIPT_DOMAIN = 'orca-mobile-e2ee/v2/transcript'
 
 export type MobileE2EETransport = 'direct' | 'relay'
 export type MobileE2EEPayloadKind = 'text' | 'binary'
+export type MobileE2EEV2Cipher = 'xsalsa20-poly1305' | 'aes-256-gcm'
 
 export type MobileE2EEV2Context = {
   protocol: typeof MOBILE_E2EE_V2_PROTOCOL
@@ -17,7 +18,11 @@ export type MobileE2EEV2Hello = {
   v: 2
   clientPublicKeyB64: string
   clientNonceB64: string
-  capabilities: { framing: [2]; payloadKinds: ['text', 'binary'] }
+  capabilities: {
+    framing: [2]
+    payloadKinds: ['text', 'binary']
+    ciphers?: readonly MobileE2EEV2Cipher[]
+  }
   context: MobileE2EEV2Context
 }
 
@@ -27,7 +32,11 @@ export type MobileE2EEV2Ready = {
   desktopPublicKeyB64: string
   clientNonceB64: string
   desktopNonceB64: string
-  selection: { framing: 2; payloadKinds: ['text', 'binary'] }
+  selection: {
+    framing: 2
+    payloadKinds: ['text', 'binary']
+    cipher?: MobileE2EEV2Cipher
+  }
   context: MobileE2EEV2Context
 }
 
@@ -54,11 +63,7 @@ export function validateMobileE2EEV2Handshake(
       'clientNonceB64',
       'capabilities',
       'context'
-    ])
-  ) {
-    return null
-  }
-  if (
+    ]) ||
     !isExactRecord(readyValue, [
       'type',
       'v',
@@ -67,25 +72,20 @@ export function validateMobileE2EEV2Handshake(
       'desktopNonceB64',
       'selection',
       'context'
-    ])
+    ]) ||
+    helloValue.type !== 'e2ee_hello' ||
+    helloValue.v !== 2 ||
+    readyValue.type !== 'e2ee_ready' ||
+    readyValue.v !== 2 ||
+    !hasExactCapabilities(helloValue.capabilities) ||
+    !hasMatchingSelection(helloValue.capabilities, readyValue.selection) ||
+    readyValue.clientNonceB64 !== helloValue.clientNonceB64
   ) {
-    return null
-  }
-  if (helloValue.type !== 'e2ee_hello' || helloValue.v !== 2) {
-    return null
-  }
-  if (readyValue.type !== 'e2ee_ready' || readyValue.v !== 2) {
-    return null
-  }
-  if (!hasExactCapabilities(helloValue.capabilities) || !hasExactSelection(readyValue.selection)) {
     return null
   }
   const helloContext = parseContext(helloValue.context)
   const readyContext = parseContext(readyValue.context)
   if (!helloContext || !readyContext || !contextsEqual(helloContext, readyContext)) {
-    return null
-  }
-  if (readyValue.clientNonceB64 !== helloValue.clientNonceB64) {
     return null
   }
 
@@ -109,6 +109,16 @@ export function validateMobileE2EEV2Handshake(
 
 export function encodeMobileE2EEV2Transcript(handshake: MobileE2EEV2Handshake): Uint8Array {
   const { hello, ready } = handshake
+  const contextFields = (
+    prefix: 'mobile-to-desktop' | 'desktop-to-mobile',
+    ctx: MobileE2EEV2Context
+  ): [string, Uint8Array][] => [
+    [`${prefix}.context.protocol`, utf8(ctx.protocol)],
+    [`${prefix}.context.initiator`, utf8(ctx.initiator)],
+    [`${prefix}.context.responder`, utf8(ctx.responder)],
+    [`${prefix}.context.transport`, utf8(ctx.transport)],
+    [`${prefix}.context.relay-host-id`, utf8(ctx.relayHostId ?? '')]
+  ]
   const fields: [string, Uint8Array][] = [
     ['domain', utf8(MOBILE_E2EE_V2_TRANSCRIPT_DOMAIN)],
     ['mobile-to-desktop.type', utf8(hello.type)],
@@ -119,25 +129,28 @@ export function encodeMobileE2EEV2Transcript(handshake: MobileE2EEV2Handshake): 
     [
       'mobile-to-desktop.capabilities.payload-kinds',
       encodeStringList(hello.capabilities.payloadKinds)
-    ],
-    ['mobile-to-desktop.context.protocol', utf8(hello.context.protocol)],
-    ['mobile-to-desktop.context.initiator', utf8(hello.context.initiator)],
-    ['mobile-to-desktop.context.responder', utf8(hello.context.responder)],
-    ['mobile-to-desktop.context.transport', utf8(hello.context.transport)],
-    ['mobile-to-desktop.context.relay-host-id', utf8(hello.context.relayHostId ?? '')],
+    ]
+  ]
+  if (hello.capabilities.ciphers) {
+    fields.push([
+      'mobile-to-desktop.capabilities.ciphers',
+      encodeStringList(hello.capabilities.ciphers)
+    ])
+  }
+  fields.push(
+    ...contextFields('mobile-to-desktop', hello.context),
     ['desktop-to-mobile.type', utf8(ready.type)],
     ['desktop-to-mobile.version', uint32(ready.v)],
     ['desktop-to-mobile.desktop-public-key', handshake.desktopPublicKey],
     ['desktop-to-mobile.client-nonce-echo', handshake.clientNonce],
     ['desktop-to-mobile.desktop-nonce', handshake.desktopNonce],
     ['desktop-to-mobile.selection.framing', uint32(ready.selection.framing)],
-    ['desktop-to-mobile.selection.payload-kinds', encodeStringList(ready.selection.payloadKinds)],
-    ['desktop-to-mobile.context.protocol', utf8(ready.context.protocol)],
-    ['desktop-to-mobile.context.initiator', utf8(ready.context.initiator)],
-    ['desktop-to-mobile.context.responder', utf8(ready.context.responder)],
-    ['desktop-to-mobile.context.transport', utf8(ready.context.transport)],
-    ['desktop-to-mobile.context.relay-host-id', utf8(ready.context.relayHostId ?? '')]
-  ]
+    ['desktop-to-mobile.selection.payload-kinds', encodeStringList(ready.selection.payloadKinds)]
+  )
+  if (ready.selection.cipher) {
+    fields.push(['desktop-to-mobile.selection.cipher', utf8(ready.selection.cipher)])
+  }
+  fields.push(...contextFields('desktop-to-mobile', ready.context))
   return concatBytes(
     fields.map(([name, value]) =>
       concatBytes([uint32(utf8(name).length), utf8(name), uint32(value.length), value])
@@ -174,27 +187,55 @@ function parseContext(value: unknown): MobileE2EEV2Context | null {
   return value as MobileE2EEV2Context
 }
 
-function hasExactCapabilities(value: unknown): boolean {
+function isValidCipher(value: unknown): value is MobileE2EEV2Cipher {
+  return value === 'xsalsa20-poly1305' || value === 'aes-256-gcm'
+}
+
+function hasValidCiphers(value: unknown): value is readonly MobileE2EEV2Cipher[] {
   return (
-    isExactRecord(value, ['framing', 'payloadKinds']) &&
-    Array.isArray(value.framing) &&
-    value.framing.length === 1 &&
-    value.framing[0] === 2 &&
-    Array.isArray(value.payloadKinds) &&
-    value.payloadKinds.length === 2 &&
-    value.payloadKinds[0] === 'text' &&
-    value.payloadKinds[1] === 'binary'
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.length <= 2 &&
+    value.every(isValidCipher) &&
+    new Set(value).size === value.length
   )
 }
 
-function hasExactSelection(value: unknown): boolean {
+function isTextBinaryPayloadKinds(value: unknown): boolean {
+  return Array.isArray(value) && value.length === 2 && value[0] === 'text' && value[1] === 'binary'
+}
+
+function hasExactCapabilities(value: unknown): value is MobileE2EEV2Hello['capabilities'] {
+  if (!isRecord(value)) {
+    return false
+  }
+  const hasCiphers = 'ciphers' in value
   return (
-    isExactRecord(value, ['framing', 'payloadKinds']) &&
+    isExactRecord(
+      value,
+      hasCiphers ? ['framing', 'payloadKinds', 'ciphers'] : ['framing', 'payloadKinds']
+    ) &&
+    Array.isArray(value.framing) &&
+    value.framing.length === 1 &&
+    value.framing[0] === 2 &&
+    isTextBinaryPayloadKinds(value.payloadKinds) &&
+    (!hasCiphers || hasValidCiphers(value.ciphers))
+  )
+}
+
+function hasMatchingSelection(
+  capabilities: MobileE2EEV2Hello['capabilities'],
+  value: unknown
+): boolean {
+  const hasCiphers = capabilities.ciphers !== undefined
+  return (
+    isExactRecord(
+      value,
+      hasCiphers ? ['framing', 'payloadKinds', 'cipher'] : ['framing', 'payloadKinds']
+    ) &&
     value.framing === 2 &&
-    Array.isArray(value.payloadKinds) &&
-    value.payloadKinds.length === 2 &&
-    value.payloadKinds[0] === 'text' &&
-    value.payloadKinds[1] === 'binary'
+    isTextBinaryPayloadKinds(value.payloadKinds) &&
+    (!hasCiphers || (isValidCipher(value.cipher) && capabilities.ciphers!.includes(value.cipher)))
   )
 }
 
@@ -226,11 +267,7 @@ function decodeCanonicalBase64Bytes(value: unknown, length: number): Uint8Array 
 }
 
 function encodeBase64(bytes: Uint8Array): string {
-  let binary = ''
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte)
-  }
-  return btoa(binary)
+  return btoa(String.fromCharCode(...bytes))
 }
 
 function encodeNumberList(values: readonly number[]): Uint8Array {
@@ -253,9 +290,8 @@ function uint32(value: number): Uint8Array {
   return bytes
 }
 
-function utf8(value: string): Uint8Array {
-  return new TextEncoder().encode(value)
-}
+const TEXT_ENCODER = new TextEncoder()
+const utf8 = (value: string): Uint8Array => TEXT_ENCODER.encode(value)
 
 function concatBytes(parts: readonly Uint8Array[]): Uint8Array {
   const result = new Uint8Array(parts.reduce((total, part) => total + part.length, 0))
@@ -267,9 +303,8 @@ function concatBytes(parts: readonly Uint8Array[]): Uint8Array {
   return result
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 function isExactRecord(value: unknown, keys: readonly string[]): value is Record<string, unknown> {
   if (!isRecord(value)) {

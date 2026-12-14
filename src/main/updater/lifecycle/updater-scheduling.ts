@@ -17,6 +17,10 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
   }
 
   protected scheduleAutomaticUpdateCheck(delayMs: number): void {
+    if (!this.areBackgroundUpdateChecksEnabled()) {
+      this.clearAutomaticUpdateTimers()
+      return
+    }
     let effectiveDelayMs = delayMs
     // The retry constant identifies all retry-cadence callers, keeping backoff centralized.
     if (delayMs === AUTO_UPDATE_RETRY_INTERVAL_MS) {
@@ -50,6 +54,9 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
   protected runBackgroundUpdateCheck(
     nudgeId: string | null = this.getPersistedPendingUpdateNudgeId()
   ): boolean {
+    if (!this.areBackgroundUpdateChecksEnabled()) {
+      return false
+    }
     if (
       this.pendingQuitAndInstallTimer ||
       this.quitAndInstallInProgress ||
@@ -96,6 +103,15 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
         return undefined
       }
       if (!this.isActiveUpdateCheckAttempt(attemptId)) {
+        return undefined
+      }
+      if (
+        this.isTeamUpdatesDisabled() ||
+        (!this.areBackgroundUpdateChecksEnabled() && !this.backgroundCheckPromotedToUserInitiated)
+      ) {
+        this.cancelInFlightBackgroundUpdateCheck({
+          includeUserInitiated: this.isTeamUpdatesDisabled()
+        })
         return undefined
       }
       this.markUpdateCheckLaunched(attemptId)

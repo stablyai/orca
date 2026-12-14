@@ -50,7 +50,7 @@ import {
   ScanReticle,
   waitForBeat
 } from '../src/pairing/pairing-visuals'
-import { triggerSuccess } from '../src/platform/haptics/haptics'
+import { triggerError, triggerSelection, triggerSuccess } from '../src/platform/haptics/haptics'
 import { getPairingFailureMessage } from '../src/pairing/pairing-failure-message'
 
 // Bound initial pairing at ~25s (one connect timeout plus retry) so broken routes show an actionable error/log; live RPC retries indefinitely.
@@ -112,6 +112,7 @@ export default function PairScanScreen() {
 
       const offer = decodePairingUrl(data)
       if (!offer) {
+        triggerError()
         setStatus('error')
         setErrorMessage(getPairingScanErrorMessage(data, t))
         processingRef.current = false
@@ -119,6 +120,7 @@ export default function PairScanScreen() {
       }
 
       setDecoded(true)
+      triggerSelection()
       void waitForBeat(SCAN_DECODE_BEAT_MS).then(() => testAndSave(offer))
     },
     [t]
@@ -138,6 +140,7 @@ export default function PairScanScreen() {
 
       const offer = parsePairingCode(input)
       if (!offer) {
+        triggerError()
         setStatus('error')
         setErrorMessage(
           t(
@@ -248,6 +251,7 @@ export default function PairScanScreen() {
         return
       }
       console.warn('[pair] connect failed', err)
+      triggerError()
       setStatus('error')
       setErrorMessage(
         getPairingFailureMessage({

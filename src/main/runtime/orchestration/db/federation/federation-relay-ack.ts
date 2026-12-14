@@ -1,6 +1,7 @@
 import type { FederationRelayDirection, FederationRelayItemRow } from '../orchestration-records'
 import type { FederationRelayAcknowledgment } from '../../legacy-remote/federation-relay-report-acknowledgment'
 import type { OrchestrationDb } from '../orchestration-db'
+import { PEER_RUN_PROGRESS_ID_GLOB } from '../peer-runs/peer-run-queue-sql'
 
 export function listPendingFederationRelay(
   this: OrchestrationDb,
@@ -24,10 +25,20 @@ export function acknowledgeFederationRelay(
   this.db.exec('BEGIN IMMEDIATE')
   try {
     this.settleRemoteReportsInRelayAcknowledgment(params)
+    if (params.direction === 'to_home') {
+      // A pending snapshot's replacement has a newer sequence, so an older ACK leaves it queued.
+      this.db
+        .prepare(
+          `DELETE FROM federation_relay_items
+           WHERE dispatch_id = ? AND direction = 'to_home' AND acked_at IS NULL AND sequence <= ?
+             AND kind = 'worker_state' AND message_id GLOB '${PEER_RUN_PROGRESS_ID_GLOB}'`
+        )
+        .run(params.dispatchId, params.throughSequence)
+    }
     this.db
       .prepare(
-        `UPDATE federation_relay_items SET acked_at = COALESCE(acked_at, datetime('now'))
-         WHERE dispatch_id = ? AND direction = ? AND sequence <= ?`
+        `UPDATE federation_relay_items SET acked_at = datetime('now')
+         WHERE dispatch_id = ? AND direction = ? AND acked_at IS NULL AND sequence <= ?`
       )
       .run(params.dispatchId, params.direction, params.throughSequence)
     this.db.exec('COMMIT')

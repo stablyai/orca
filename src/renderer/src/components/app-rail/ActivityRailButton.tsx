@@ -1,13 +1,23 @@
-import React, { useId } from 'react'
+import React, { Suspense, useId } from 'react'
 import { Bell } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { useActivityInboxDot } from '@/components/activity/inbox/use-activity-inbox-dot'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
+import { useActivityInboxAttention } from '@/components/activity/inbox/use-activity-inbox-dot'
 import {
   APP_RAIL_ICON_SIZE,
   APP_RAIL_ICON_STROKE_WIDTH,
   AppRailButton,
   RailItem
 } from './AppRailButton'
+
+// Loaded only once an unread mark exists, so the rail pays nothing for it otherwise. Optional: a failed load
+// costs a stale dot, never a window reload.
+const ActivityInboxUnreadMarkPruner = lazyWithRetry(
+  () => import('@/components/activity/inbox/ActivityInboxUnreadMarkPruner'),
+  { reloadKey: 'activity-unread-mark-pruner', canRecover: () => false }
+)
+const renderNothing = (): null => null
 
 /** Activity's rail button, right under Workspaces: a bell, with the unread dot when the inbox has something. */
 export function ActivityRailButton({
@@ -58,9 +68,23 @@ const ActivityRailDot = React.memo(function ActivityRailDot({
   id: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const hasActivity = useActivityInboxDot()
+  const { agents, bots, unreadMarkBotKeys } = useActivityInboxAttention()
+  const hasActivity = agents || bots
   return (
     <>
+      {/* Mounted while the inbox is open too (it stands down then), so closing the inbox re-reads nothing. */}
+      {unreadMarkBotKeys ? (
+        // A failed chunk load is a LazyChunkLoadError, which the boundary never reports; a real crash is.
+        <RecoverableRenderErrorBoundary
+          boundaryId="activity-unread-mark-pruner"
+          surface="sidebar"
+          fallback={renderNothing}
+        >
+          <Suspense fallback={null}>
+            <ActivityInboxUnreadMarkPruner botKeys={unreadMarkBotKeys} />
+          </Suspense>
+        </RecoverableRenderErrorBoundary>
+      ) : null}
       {/* Always present, so the button's aria-describedby never names a missing element; empty without activity. */}
       <span id={id} className="sr-only">
         {hasActivity ? t('appRail.activityNew', 'New activity') : ''}

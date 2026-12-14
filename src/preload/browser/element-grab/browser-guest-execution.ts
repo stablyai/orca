@@ -15,13 +15,8 @@ type Control = (action: string, value?: unknown) => unknown
 type Overlay = { id: string; control: Control; host: Element | null }
 type HeldPick = { id: string; control: Control; overlayId: string | null; element: Element | null }
 
-const asControl = (value: unknown): Control | null => {
-  if (typeof value !== 'function') {
-    return null
-  }
-  const returned = value
-  return (action, argument) => returned(action, argument)
-}
+const asControl = (value: unknown): Control | null =>
+  typeof value === 'function' ? (action, argument) => value(action, argument) : null
 
 /**
  * Captured functions stay private to this document's preload, never in a page bridge or IPC payload.
@@ -161,10 +156,13 @@ export function installBrowserGuestExecution(
             if (action === 'awaitClick') {
               throw new Error('Grab not armed')
             }
-            value = action === 'extractHover' ? null : true
+            value = action === 'extractHover' || action === 'navigateDom' ? null : true
           } else {
             const argument =
               'argument' in request.overlayAction ? request.overlayAction.argument : undefined
+            if (request.overlayAction.action === 'navigateDom') {
+              authority?.navigate(request.overlayAction.argument, selectedOverlay.host)
+            }
             value = await selectedOverlay.control(action, argument)
           }
         } else if (request.overlayControl) {
@@ -245,8 +243,11 @@ export function installBrowserGuestExecution(
         'capturedAt' in source.page && typeof source.page.capturedAt === 'string'
           ? source.page.capturedAt
           : ''
+      const id = `${documentId}-${requestId}`
       // The element is the one under the trusted pointer, never the page world's claim.
-      const element = authority ? authority.resolvePick(owner?.host ?? null, kind, marker) : null
+      const element = authority
+        ? authority.resolvePick(owner?.host ?? null, kind, marker, id)
+        : null
       const described =
         'target' in source && source.target && typeof source.target === 'object'
           ? { ...source.target }
@@ -255,7 +256,6 @@ export function installBrowserGuestExecution(
       if (authority && !target) {
         return kind === 'held' ? { __orcaCancelled: true } : null
       }
-      const id = `${documentId}-${requestId}`
       picks[kind] = { id, control, overlayId: owner?.id ?? null, element }
       const payload = {
         ...source,
@@ -264,7 +264,9 @@ export function installBrowserGuestExecution(
       }
       return 'contextMenu' in result && result.contextMenu === true
         ? { __orcaContextMenu: true, payload }
-        : payload
+        : 'additive' in result && result.additive === true
+          ? { __orcaAdditive: true, payload }
+          : payload
     }
 
     /** Undefined when this function already answered. */
@@ -282,12 +284,11 @@ export function installBrowserGuestExecution(
       ) {
         return false
       }
-      const element = pick.element
-      if (operation.operation === 'present') {
-        return element && authority ? authority.present(element) : pick.control('present')
-      }
-      if (operation.operation === 'snapshot') {
-        return element && authority ? authority.snapshot(element) : pick.control('snapshot')
+      const { element, id: pickId } = pick
+      if (operation.operation === 'present' || operation.operation === 'snapshot') {
+        return element && authority
+          ? authority[operation.operation](element, pickId)
+          : pick.control(operation.operation)
       }
       if (capture || !operation.captureId) {
         answer({ ok: false })
@@ -295,7 +296,7 @@ export function installBrowserGuestExecution(
       }
       const id = operation.captureId
       const hidden = pick.control('hide', id)
-      const snapshot = element && authority ? authority.snapshot(element) : hidden
+      const snapshot = element && authority ? authority.snapshot(element, pickId) : hidden
       if (!hidden || !snapshot) {
         if (hidden) {
           pick.control('restore', id)

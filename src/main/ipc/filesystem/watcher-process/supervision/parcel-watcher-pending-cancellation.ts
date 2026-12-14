@@ -1,4 +1,5 @@
 import type { ChildProcess } from 'node:child_process'
+import { isWatcherChildConnected } from '../child-lifecycle/parcel-watcher-child-messaging'
 import type { WatcherCancellationTracker } from './parcel-watcher-cancellation-tracker'
 import { takePendingSubscribe } from './parcel-watcher-pending-subscribe'
 import type { WatcherProcessFailure } from '../parcel-watcher-process-failure'
@@ -32,7 +33,7 @@ export function cancelPendingWatcherSubscribe({
   if (!pending) {
     return
   }
-  if (!child?.connected) {
+  if (!isWatcherChildConnected(child)) {
     // Disconnect already started termination; destructive callers must join that exact generation.
     void onChildUnavailable(child).then(
       () => pending.reject(error),

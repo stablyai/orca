@@ -3,6 +3,10 @@
 import { hasImpossibleLeadingDate } from '../../shared/validation/calendar-date'
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
+/** A wall-clock time without an offset (2026-11-04T10:00), read in the calendar's zone. */
+export const LOCAL_TIME = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?$/
+const TIME_WITH_OFFSET =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i
 
 /** The calendar day (YYYY-MM-DD) an instant falls on in a time zone. */
 export function zonedDate(epochMs: number, timeZone: string): string {
@@ -39,7 +43,8 @@ export function zonedMidnight(date: string, timeZone: string): string {
   return `${date}T00:00:00${offsetOn(date, timeZone)}`
 }
 
-/** A --from/--to value: a day (its midnight in the zone; `--to` days are included) or RFC 3339. */
+/** A --from/--to value as Google takes it: a day (its midnight in the zone; `--to` days are
+ *  included), or a time (see timeInstant). */
 export function windowBound(value: string, timeZone: string, end: boolean): string | null {
   const trimmed = value.trim()
   if (hasImpossibleLeadingDate(trimmed)) {
@@ -48,7 +53,54 @@ export function windowBound(value: string, timeZone: string, end: boolean): stri
   if (DATE.test(trimmed)) {
     return zonedMidnight(end ? addDays(trimmed, 1) : trimmed, timeZone)
   }
-  return Number.isNaN(Date.parse(trimmed)) || !/T\d{2}:\d{2}/.test(trimmed) ? null : trimmed
+  // Why: a window bound at a skipped clock (02:30 as daylight saving starts) still has a clear
+  // edge: the jump, since every instant before it reads earlier and every one after reads later.
+  const ms = timeInstant(trimmed, timeZone, 'jump')
+  // Why: Google's timeMin/timeMax need RFC 3339; this also turns -0500 into a form it takes.
+  return ms === null ? null : new Date(ms).toISOString()
+}
+
+/** The instant a time names: a bare wall-clock time is read in the zone, otherwise it needs an
+ *  offset. Null when it is neither, or not a real clock time. A clock the zone skips is null too,
+ *  unless `skipped` is 'jump', which reads it as the instant the clocks jump past it. */
+export function timeInstant(
+  value: string,
+  timeZone: string,
+  skipped: 'reject' | 'jump' = 'reject'
+): number | null {
+  const local = LOCAL_TIME.exec(value)
+  if (local?.[1] && local[2]) {
+    const wall = Date.parse(`${local[1]}T${local[2]}:00Z`)
+    // Why: a clock like 25:00 would otherwise reach Intl in zonedInstant and throw a RangeError.
+    if (Number.isNaN(wall)) {
+      return null
+    }
+    const ms = zonedInstant(local[1], local[2], timeZone)
+    // A clock the zone skips (02:30 as daylight saving starts) reads back as another clock.
+    if (ms + zoneOffsetMs(ms, timeZone) === wall) {
+      return ms
+    }
+    return skipped === 'jump' ? clockJump(wall, ms, timeZone) : null
+  }
+  const ms = TIME_WITH_OFFSET.test(value) ? Date.parse(value) : Number.NaN
+  return Number.isNaN(ms) ? null : ms
+}
+
+/** The first instant whose wall clock reads at or after a skipped `wall`: the clock change itself.
+ *  `guess` is zonedInstant's answer, which lands on one side of the change. */
+function clockJump(wall: number, guess: number, timeZone: string): number {
+  const other = wall - zoneOffsetMs(guess, timeZone)
+  let before = Math.min(guess, other)
+  let after = Math.max(guess, other)
+  while (after - before > 1000) {
+    const mid = before + Math.floor((after - before) / 2000) * 1000
+    if (mid + zoneOffsetMs(mid, timeZone) < wall) {
+      before = mid
+    } else {
+      after = mid
+    }
+  }
+  return after
 }
 
 /** How far the zone's wall clock is ahead of UTC at an instant, in ms. */

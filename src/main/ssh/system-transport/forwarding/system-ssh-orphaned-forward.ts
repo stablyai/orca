@@ -55,23 +55,47 @@ function executableName(command: string): string {
   return splitExecutable(command).name
 }
 
-// Accept historical Orca argv: ExitOnForwardFailure=yes (pre STA-10471), missing LogLevel=INFO (pre #24863), or missing -S none.
+// Orca's own options that older builds omitted: LogLevel=INFO (pre #24863), `-S none`, and forward keepalives.
+const LATER_ADDED_FORWARD_ARG_PAIRS: readonly (readonly [string, string])[] = [
+  ['-o', 'LogLevel=INFO'],
+  ['-S', 'none'],
+  ['-o', 'ServerAliveInterval=15'],
+  ['-o', 'ServerAliveCountMax=3']
+]
+
+function laterAddedForwardArgPairIndex(args: readonly string[], index: number): number {
+  return LATER_ADDED_FORWARD_ARG_PAIRS.findIndex(
+    ([option, value]) => args[index] === option && args[index + 1] === value
+  )
+}
+
+/** Orca's leading options end after `-T` and its trailing later-added pairs; routing such as a ProxyCommand follows. */
+function orcaLeadingOptionsEnd(args: readonly string[]): number {
+  let end = args.indexOf('-T')
+  if (end === -1) {
+    return 0
+  }
+  end += 1
+  while (laterAddedForwardArgPairIndex(args, end) !== -1) {
+    end += 2
+  }
+  return end
+}
+
+// Accept historical Orca argv: ExitOnForwardFailure=yes (pre STA-10471) or missing later-added leading pairs.
 function normalizeForwardArgv(args: readonly string[]): string[] {
   const normalized: string[] = []
-  let droppedLogLevel = false
-  let droppedControlPath = false
+  const leadingEnd = orcaLeadingOptionsEnd(args)
+  // Why once per pair: a duplicated pair is not argv Orca ever produced, so it must still mismatch.
+  const droppedPairs = new Set<number>()
   for (let index = 0; index < args.length; index += 1) {
+    const pairIndex = index < leadingEnd ? laterAddedForwardArgPairIndex(args, index) : -1
+    if (pairIndex !== -1 && !droppedPairs.has(pairIndex)) {
+      droppedPairs.add(pairIndex)
+      index += 1
+      continue
+    }
     const arg = args[index] ?? ''
-    if (!droppedLogLevel && arg === '-o' && args[index + 1] === 'LogLevel=INFO') {
-      droppedLogLevel = true
-      index += 1
-      continue
-    }
-    if (!droppedControlPath && arg === '-S' && args[index + 1] === 'none') {
-      droppedControlPath = true
-      index += 1
-      continue
-    }
     normalized.push(arg.replace(/^ExitOnForwardFailure=(?:yes|no)$/, 'ExitOnForwardFailure=*'))
   }
   return normalized

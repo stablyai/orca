@@ -1,14 +1,17 @@
-// Only a bot's Home holds the left of its page, so its side chats never pin, whichever path asks.
+// A bot's Home holds the left of its page; a side chat its host refuses to pin never pins, whichever path asks.
 import { readBots } from '@/lib/bot-catalog-snapshot'
 import { botHomeRuleApplies } from '@/lib/bot-host-capability'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
-import { isBotSideChatTab, isHostedBotChatTab } from '../../../../../shared/bots/bot-home-tab'
+import {
+  isHostedBotChatTab,
+  isPinRefusedSideChatTab
+} from '../../../../../shared/bots/bot-home-tab'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import type { RuntimeStatuses } from '../runtime-status/views/runtime-status-subscriptions'
 import type { TabsSlice, TabsSliceGet } from './tabs-slice-contract'
 import { findTabAndWorktree } from './tab-group-state'
 
-/** `pinTab` that leaves a bot's side chat unpinned where its host keeps the rule; unpinning is never refused. */
+/** `pinTab` that leaves a remote side chat unpinned where its host keeps the rule; unpinning is never refused. */
 export function refusingBotSideChats(
   get: TabsSliceGet,
   readStatuses: () => RuntimeStatuses,
@@ -26,7 +29,7 @@ export function refusingBotSideChats(
     if (
       tab &&
       selectBotsEnabled(state) &&
-      isBotSideChatTab(tab, bot, hostlessAreLocal) &&
+      isPinRefusedSideChatTab(tab, bot, hostlessAreLocal) &&
       botHomeRuleApplies(bot, readStatuses())
     ) {
       return

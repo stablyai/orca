@@ -59,8 +59,14 @@ export function handOverCoordinatorChatRuns(
     db.db.exec('ROLLBACK')
     throw error
   }
+  // The Runs' workers other chats started move between these docks' Other chats rows.
+  db.workerDockSources.invalidate(from)
+  db.workerDockSources.invalidate(to)
   db.crewChanges.notify(
     Object.assign(new Set(['topology'] as const), { trafficAddresses: changed })
   )
+  for (const run of runs) {
+    db.runCoordinatorBoundListener?.(run.id)
+  }
   return true
 }

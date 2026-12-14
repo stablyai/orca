@@ -6,15 +6,15 @@ import {
   HISTORY_CATCH_UP_MAX_BYTES,
   HISTORY_CATCH_UP_MAX_OPERATIONS,
   type ExpectedHistoryItem,
+  type HistoryCatchUpBatchEntry,
   type HistoryCatchUpPlan
-} from './structured-agent-session-history-catch-up'
+} from './structured-agent-session-history-catch-up-batch'
 
 type Batch = ReturnType<typeof createHistoryCatchUpBatch>
-type ItemMutation = Extract<JournalLifecycleIdentityMutationInput, { kind: 'item' }>
 
 /** What one import stages across all its commits: memory stays bounded, however long the run. */
 export const HISTORY_CATCH_UP_MAX_IMPORT_ROWS = 16 * HISTORY_CATCH_UP_MAX_OPERATIONS
-const HISTORY_CATCH_UP_MAX_IMPORT_BYTES = 4 * HISTORY_CATCH_UP_MAX_BYTES
+export const HISTORY_CATCH_UP_MAX_IMPORT_BYTES = 4 * HISTORY_CATCH_UP_MAX_BYTES
 
 /** Staged bytes between turns, so staging a long import never holds main for more than a slice. */
 const STAGED_BYTES_PER_TURN = 1024 * 1024
@@ -40,8 +40,9 @@ export function createHistoryCatchUpBatches(seed: (batch: Batch) => void) {
   // Bytes in the commits already full, and what the import had staged at the last turn.
   let closed = 0
   let turnAt = 0
+  let staged = 0
   const total = (): number => closed + current.bytes
-  const stage = (put: (batch: Batch) => void): void => {
+  const stage = (put: (batch: Batch) => void, count: number): void => {
     try {
       put(current)
     } catch (error) {
@@ -53,16 +54,27 @@ export function createHistoryCatchUpBatches(seed: (batch: Batch) => void) {
       current = open()
       put(current)
     }
+    staged += count
     // Past it the import is skipped whole, as one past a single commit's bound was before.
     if (total() > HISTORY_CATCH_UP_MAX_IMPORT_BYTES) {
       throw new Error('too-large')
     }
   }
   return {
+    get size(): number {
+      return staged
+    },
     push: (mutation: JournalLifecycleIdentityMutationInput) =>
-      stage((batch) => batch.push(mutation)),
-    revise: (mutation: ItemMutation, expected: Omit<ExpectedHistoryItem, 'key'>) =>
-      stage((batch) => batch.revise(mutation, expected)),
+      stage((batch) => batch.push(mutation), 1),
+    revise: (
+      mutation: JournalLifecycleIdentityMutationInput,
+      expected: Omit<ExpectedHistoryItem, 'key'>
+    ) => stage((batch) => batch.revise(mutation, expected), 1),
+    pushGroup: (entries: readonly HistoryCatchUpBatchEntry[]) => {
+      if (entries.length > 0) {
+        stage((batch) => batch.pushGroup(entries), entries.length)
+      }
+    },
     /** A turn once a slice is staged; call between entries. */
     pause: async (): Promise<void> => {
       if (total() - turnAt >= STAGED_BYTES_PER_TURN) {

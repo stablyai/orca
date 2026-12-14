@@ -2,9 +2,9 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { focusWorkerDockPaneEditor } from './worker-dock-focus-return'
 
-/** A header action (Stop all, Clear failed) that leaves while it holds focus hands focus to the
+/** A bulk action (Stop all, Clear failed) that leaves while it holds focus hands focus to the
  *  pill, or to its pane's message box once the whole card is gone; never the page. Focus the user
- *  has already moved elsewhere is left where it is. `actions` names what the header draws now
+ *  has already moved elsewhere is left where it is. `actions` names what the panel draws now
  *  (including whether it is drawn at all); any change may remove the focused action, and so may a
  *  narrower pane, which hides Clear by width alone. */
 export function useWorkerDockFooterFocus(
@@ -31,7 +31,7 @@ export function useWorkerDockFooterFocus(
     const active = document.activeElement
     const pane = footerPane.current
     const action = footerAction.current
-    // Only an action that left (removed, or hidden by a narrower header), not focus the user moved
+    // Only an action that left (removed, or hidden by a narrower panel), not focus the user moved
     // off a button still there (a press on the card's own chrome).
     const gone = !action?.isConnected || !action.checkVisibility()
     if (!gone && active !== action) {

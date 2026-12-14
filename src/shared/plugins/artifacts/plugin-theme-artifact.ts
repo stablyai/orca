@@ -68,6 +68,7 @@ export const PLUGIN_APP_THEME_TOKENS = [
   '--tab-bar',
   '--tab-active',
   '--tab-active-foreground',
+  // Deprecated: ignored, kept so existing plugin themes load without errors.
   '--tab-active-indicator',
   '--tab-inactive',
   '--tab-inactive-foreground',
@@ -210,7 +211,7 @@ function isAllowedThemeTokenValue(token: string, value: string): boolean {
 const themeBaseSchema = z.enum(['light', 'dark'])
 
 const UNPAINTABLE_COLOR =
-  'must be a fixed color: system colors, currentColor and light-dark() change with the color scheme'
+  'must be one complete fixed color (system colors, currentColor and light-dark() change with the color scheme)'
 
 function pluginThemeTokensSchema(strictness: PluginArtifactStrictness) {
   const record = z

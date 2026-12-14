@@ -3,6 +3,8 @@ import type { UpdateStatus } from '../../updater/update-status-types'
 export const REMOTE_SERVER_UPDATE_CAPABILITY = 'updater.remote-control.v1' as const
 // The host lets phones call updater.*; older hosts refuse phones them. Automatic installs still need both.
 export const REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY = 'updater.mobile.v1' as const
+// The host accepts targetTag on updater.check and verifies expectedVersion atomically on updater.install.
+export const REMOTE_SERVER_UPDATE_PINNED_CAPABILITY = 'updater.pinned-version.v1' as const
 
 export type RemoteServerUpdateInstallMode =
   | 'interactive'
@@ -17,6 +19,28 @@ export type RemoteServerUpdateSupport = {
     | 'manual-service-update-required'
     | 'unpackaged-build'
     | 'updater-unavailable'
+    | 'pinned-update-unsupported'
+    | 'updates-disabled-by-policy'
+    | 'disabled-by-host-policy'
+}
+
+export type RemoteServerUpdateInstallOptions = {
+  expectedVersion?: string
+}
+
+/** The pinned-install check every host applies: a supplied version must be both the offered and the staged one. */
+export function assertExpectedRemoteUpdateVersion(
+  expectedVersion: string | undefined,
+  targetVersion: string | undefined,
+  pendingVersion: string | null | undefined
+): void {
+  if (expectedVersion === undefined) {
+    return
+  }
+  const expected = expectedVersion.trim()
+  if (!expected || targetVersion !== expected || pendingVersion !== expected) {
+    throw new Error('remote_update_version_mismatch')
+  }
 }
 
 export type RemoteServerUpdaterSnapshot = {
@@ -24,6 +48,10 @@ export type RemoteServerUpdaterSnapshot = {
   runtimeId: string
   support: RemoteServerUpdateSupport
   status: UpdateStatus
+  /** Exact version pinned by updater.check({ targetTag }); callers verify download/install stay on it. */
+  pinnedVersion?: string
+  /** Advertised by hosts that honor targetTag + expectedVersion so updater.getStatus can be policy-gated statelessly. */
+  pinnedVersionSupported?: true
 }
 
 export type RemoteServerUpdateInstallResult = {

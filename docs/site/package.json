@@ -8,6 +8,9 @@
     "build": "next build",
     "start": "next start --port 3004",
     "lint": "oxlint --config .oxlintrc.json .",
+    "check:media": "node scripts/check-media-budget.mjs",
+    "check:seo": "node scripts/check-seo.mjs",
+    "check": "pnpm check:media && pnpm check:seo && pnpm lint && pnpm exec tsc --noEmit --incremental false",
     "postinstall": "fumadocs-mdx",
     "prebuild": "fumadocs-mdx"
   },
@@ -20,7 +23,7 @@
     "next": "16.4.6",
     "react": "19.2.9",
     "react-dom": "19.2.9",
-    "tailwind-merge": "^3.7.0",
+    "tailwind-merge": "^3.7.3",
     "tw-animate-css": "^1.4.0",
     "zod": "~4.6.7"
   },
@@ -33,7 +36,7 @@
     "oxlint": "1.91.0",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "vercel": "64.0.2"
+    "vercel": "68.6.0"
   },
   "engines": {
     "node": "24.x"

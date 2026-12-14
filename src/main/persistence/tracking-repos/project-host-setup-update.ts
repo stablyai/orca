@@ -42,6 +42,9 @@ export class ProjectHostSetupPersistenceOperations {
     if (updates.setupState !== undefined && updates.setupState !== 'ready') {
       throw new Error('Repo-backed project host setups cannot be marked unavailable.')
     }
+    if (updates.gitUsername !== undefined) {
+      throw new Error('Repo-backed project host setups take their git username from git config.')
+    }
     const repoUpdates: Parameters<RepoUpdatePersistenceOperations['updateRepo']>[1] = {}
     if (updates.displayName !== undefined) {
       repoUpdates.displayName = updates.displayName

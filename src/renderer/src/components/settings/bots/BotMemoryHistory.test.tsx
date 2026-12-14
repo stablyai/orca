@@ -2,7 +2,9 @@
 
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
+import { translate } from '@/i18n/i18n'
 import type { BotMemoryHistoryView } from '../../../../../shared/bots/bot-memory-history'
+import { botMemoryHistorySummary } from '../../../../../shared/bots/bot-memory-history-copy'
 import { BotMemoryHistory } from './BotMemoryHistory'
 
 afterEach(cleanup)
@@ -14,6 +16,10 @@ const row = (id: string, by: BotMemoryHistoryView['by']): BotMemoryHistoryView =
   change: { added: [], removed: [{ line: '- 2026-11-01 owner fact', after: '# Memory' }] },
   undoable: true,
   chat: null
+})
+
+it('says "line" for a tidy-up that changed one line', () => {
+  expect(botMemoryHistorySummary(translate, row('t1', { kind: 'tidy-up' }))).toBe('Tidied 1 line')
 })
 
 it('shows the Undo it made even when the file reads back byte for byte the same', async () => {

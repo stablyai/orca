@@ -84,7 +84,11 @@ export async function sweepExpiredOwnedDirectories(
   } catch {
     complete = false
   } finally {
-    await rootDir.close().catch(() => undefined)
+    try {
+      await rootDir.close()
+    } catch {
+      // Directory iteration can already have closed the handle.
+    }
   }
   await Promise.all(pending)
   return { complete, hasFailures, hasFreshDirectories }

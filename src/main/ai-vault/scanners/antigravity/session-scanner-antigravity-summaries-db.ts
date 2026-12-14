@@ -1,0 +1,280 @@
+import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import { wslGatedStat } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import { isSqliteAvailable } from '../../../sqlite/sync-database'
+import { AiVaultScanIssueError } from '../../parsing/session-scan-issues'
+import { throwIfAiVaultScanCancelled } from '../../scan-lifecycle/ai-vault-scan-cancellation'
+import { getNativeOpenCodeSqliteClient } from '../opencode/reader-transport/session-scanner-opencode-sqlite-shared-client'
+import {
+  existingOpenCodeWslClient,
+  openCodeWslClient,
+  openCodeWslPath
+} from '../opencode/reader-transport/session-scanner-opencode-wsl-client'
+import { runOpenCodeSqliteScanRequest } from '../opencode/sqlite/session-scanner-opencode-sqlite-scan-scope'
+import type { AntigravitySummaryBatchReader } from './session-scanner-antigravity-summaries-lookup'
+
+export {
+  createAntigravitySummaryWorkspaceLookup,
+  type AntigravitySummaryBatchReader
+} from './session-scanner-antigravity-summaries-lookup'
+
+const SUMMARY_IPC_CHUNK = 2_000
+
+function rethrowIfAborted(error: unknown, signal?: AbortSignal): void {
+  throwIfAiVaultScanCancelled(signal)
+  if (error instanceof Error && error.name === 'AbortError') {
+    throw error
+  }
+}
+
+const PERMANENT_CORRUPT_SQLITE_RE =
+  /file is not a database|database disk image is malformed|SQLITE_NOTADB|SQLITE_CORRUPT/i
+
+function isPermanentCorruptSqliteError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error)
+  return PERMANENT_CORRUPT_SQLITE_RE.test(message)
+}
+
+function isMissingFileError(error: unknown): boolean {
+  const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : null
+  return code === 'ENOENT' || code === 'ENOTDIR'
+}
+
+export type AntigravitySummaryColumn = 'workspaces' | 'titles'
+
+/**
+ * Scan-scoped reader that routes both local and WSL conversation_summaries.db queries off the
+ * scanner service event loop (native worker thread / WSL guest reader) and closes cached handles on dispose.
+ */
+export function createAntigravitySummaryWorkspaceSession(options?: {
+  signal?: AbortSignal
+  onIssue?: (issue: AiVaultScanIssue) => void
+}): {
+  readWorkspaces: AntigravitySummaryBatchReader
+  readTitles: AntigravitySummaryBatchReader
+  sawPreparingReader: () => boolean
+  sawTransientFailure: (dbPath: string) => boolean
+  sawTitleTransientFailure: (dbPath: string) => boolean
+  dispose: () => void
+} {
+  const signal = options?.signal
+  const onIssue = options?.onIssue
+  let disposed = false
+  let preparingReader = false
+  const transientFailureDbs = new Set<string>()
+  const transientTitleFailureDbs = new Set<string>()
+  const statCache = new Map<string, Promise<boolean>>()
+  let touchedNativeClient: Awaited<ReturnType<typeof getNativeOpenCodeSqliteClient>> | null = null
+  const touchedNativeDbs = new Set<string>()
+  const touchedWslDbs = new Map<string, { distro: string; linuxPath: string }>()
+
+  function recordTransientFailure(which: AntigravitySummaryColumn, dbPath: string): void {
+    if (which === 'titles') {
+      transientTitleFailureDbs.add(dbPath)
+      return
+    }
+    transientFailureDbs.add(dbPath)
+  }
+
+  function dbExists(dbPath: string, isWsl: boolean): Promise<boolean> {
+    const existing = statCache.get(dbPath)
+    if (existing) {
+      return existing
+    }
+    const pending = (async (): Promise<boolean> => {
+      throwIfAiVaultScanCancelled(signal)
+      if (disposed || (!isWsl && !isSqliteAvailable())) {
+        return false
+      }
+      try {
+        const stats = await wslGatedStat(dbPath, 'scan', signal)
+        return !disposed && stats.isFile()
+      } catch (error) {
+        rethrowIfAborted(error, signal)
+        if (!isMissingFileError(error)) {
+          transientFailureDbs.add(dbPath)
+          transientTitleFailureDbs.add(dbPath)
+        }
+        return false
+      }
+    })()
+    statCache.set(dbPath, pending)
+    return pending
+  }
+
+  const readRows = async (
+    which: AntigravitySummaryColumn,
+    dbPath: string,
+    conversationIds: readonly string[]
+  ): Promise<Map<string, string> | null> => {
+    throwIfAiVaultScanCancelled(signal)
+    if (disposed || conversationIds.length === 0) {
+      return new Map()
+    }
+    const wsl = openCodeWslPath(dbPath)
+    if (!(await dbExists(dbPath, Boolean(wsl)))) {
+      return null
+    }
+    return readChunkedViaWorker({
+      dbPath,
+      readerDbPath: wsl ? wsl.linuxPath : dbPath,
+      conversationIds,
+      signal,
+      onIssue,
+      onPreparing: () => {
+        preparingReader = true
+      },
+      onTransientFailure: () => {
+        recordTransientFailure(which, dbPath)
+      },
+      getClient: async (requestSignal) => {
+        if (wsl) {
+          const client = await openCodeWslClient(wsl.distro, dbPath, requestSignal)
+          touchedWslDbs.set(`${wsl.distro.toLowerCase()}\0${wsl.linuxPath}`, wsl)
+          return client
+        }
+        const client = await getNativeOpenCodeSqliteClient()
+        touchedNativeClient = client
+        touchedNativeDbs.add(dbPath)
+        return client
+      },
+      read: (client, readerDbPath, ids, requestSignal) =>
+        readAntigravitySummaryColumn(client, which, readerDbPath, ids, requestSignal)
+    })
+  }
+
+  return {
+    readWorkspaces: (dbPath, conversationIds) => readRows('workspaces', dbPath, conversationIds),
+    readTitles: (dbPath, conversationIds) => readRows('titles', dbPath, conversationIds),
+    sawPreparingReader: () => preparingReader,
+    sawTransientFailure: (dbPath: string) => transientFailureDbs.has(dbPath),
+    sawTitleTransientFailure: (dbPath: string) => transientTitleFailureDbs.has(dbPath),
+    dispose() {
+      disposed = true
+      statCache.clear()
+      transientFailureDbs.clear()
+      transientTitleFailureDbs.clear()
+      if (touchedNativeClient && touchedNativeDbs.size > 0) {
+        const client = touchedNativeClient
+        for (const dbPath of touchedNativeDbs) {
+          void client.closeAntigravitySummaryWorkspaces(dbPath).catch(() => {})
+        }
+      }
+      touchedNativeClient = null
+      touchedNativeDbs.clear()
+      for (const { distro, linuxPath } of touchedWslDbs.values()) {
+        void existingOpenCodeWslClient(distro)
+          ?.closeAntigravitySummaryWorkspaces(linuxPath)
+          .catch(() => {})
+      }
+      touchedWslDbs.clear()
+    }
+  }
+}
+
+async function readChunkedViaWorker(args: {
+  dbPath: string
+  readerDbPath: string
+  conversationIds: readonly string[]
+  signal?: AbortSignal
+  onIssue?: (issue: AiVaultScanIssue) => void
+  onPreparing?: () => void
+  onTransientFailure?: () => void
+  getClient: (
+    requestSignal?: AbortSignal
+  ) => Promise<Awaited<ReturnType<typeof getNativeOpenCodeSqliteClient>>>
+  read: (
+    client: Awaited<ReturnType<typeof getNativeOpenCodeSqliteClient>>,
+    readerDbPath: string,
+    conversationIds: readonly string[],
+    signal?: AbortSignal
+  ) => Promise<[string, string][] | null>
+}): Promise<Map<string, string> | null> {
+  try {
+    const resolved = new Map<string, string>()
+    for (let start = 0; start < args.conversationIds.length; start += SUMMARY_IPC_CHUNK) {
+      throwIfAiVaultScanCancelled(args.signal)
+      const chunk = args.conversationIds.slice(start, start + SUMMARY_IPC_CHUNK)
+      const entries = await runOpenCodeSqliteScanRequest(
+        args.signal,
+        async (requestSignal) => {
+          const client = await args.getClient(requestSignal)
+          return args.read(client, args.readerDbPath, chunk, requestSignal)
+        },
+        'antigravity'
+      )
+      if (entries === null) {
+        return null
+      }
+      for (const [id, workspace] of entries) {
+        resolved.set(id, workspace)
+      }
+    }
+    return resolved
+  } catch (error) {
+    rethrowIfAborted(error, args.signal)
+    if (
+      error instanceof AiVaultScanIssueError &&
+      error.text.messageCode === 'openCodeWslReaderPreparing'
+    ) {
+      args.onPreparing?.()
+      args.onIssue?.({
+        agent: 'antigravity',
+        kind: 'scope',
+        path: args.dbPath,
+        ...error.text
+      })
+    }
+    if (!isPermanentCorruptSqliteError(error)) {
+      args.onTransientFailure?.()
+    }
+    return null
+  }
+}
+
+/**
+ * One-shot workspace URI lookup for specific conversation IDs from conversation_summaries.db.
+ * Returns `null` when the database is absent, unreadable, or lacks the expected schema.
+ */
+export async function readLocalAntigravitySummaryWorkspaces(
+  dbPath: string,
+  conversationIds: readonly string[],
+  signal?: AbortSignal
+): Promise<Map<string, string> | null> {
+  const session = createAntigravitySummaryWorkspaceSession({ signal })
+  try {
+    return await session.readWorkspaces(dbPath, conversationIds)
+  } finally {
+    session.dispose()
+  }
+}
+
+/** One-shot title lookup for the `/resume` picker names `agy` keeps only in conversation_summaries.db. */
+export async function readLocalAntigravitySummaryTitles(
+  dbPath: string,
+  conversationIds: readonly string[],
+  signal?: AbortSignal
+): Promise<Map<string, string> | null> {
+  const session = createAntigravitySummaryWorkspaceSession({ signal })
+  try {
+    const result = await session.readTitles(dbPath, conversationIds)
+    if (result !== null) {
+      return result
+    }
+    // Corrupt or schema-less DBs fail permanently until modified; return empty so callers can cache under stat signature.
+    return session.sawTitleTransientFailure(dbPath) ? null : new Map()
+  } finally {
+    session.dispose()
+  }
+}
+
+function readAntigravitySummaryColumn(
+  client: Awaited<ReturnType<typeof getNativeOpenCodeSqliteClient>>,
+  which: AntigravitySummaryColumn,
+  dbPath: string,
+  conversationIds: readonly string[],
+  signal?: AbortSignal
+): Promise<[string, string][] | null> {
+  return which === 'titles'
+    ? client.readAntigravitySummaryTitles({ dbPath, conversationIds }, signal)
+    : client.readAntigravitySummaryWorkspaces({ dbPath, conversationIds }, signal)
+}

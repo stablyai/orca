@@ -20,8 +20,10 @@ export function useNativeChatToolRunWindow({
   isVisible,
   drawsEveryRow,
   rangeExtractor,
+  initialRowIndexes,
   estimateSize = estimateRowSize,
-  enabled = true
+  enabled = true,
+  anchorsAboveView = false
 }: {
   rows: readonly Pick<NativeChatToolRunRow, 'key'>[]
   getScrollElement: () => HTMLDivElement | null
@@ -42,7 +44,11 @@ export function useNativeChatToolRunWindow({
     count: number
   }) => number[]
   estimateSize?: (index: number) => number
+  initialRowIndexes?: readonly number[]
   enabled?: boolean
+  /** A row above the scrolled view that changes height keeps the view still, whichever way the
+   *  reader last scrolled. */
+  anchorsAboveView?: boolean
 }) {
   // Stable per row list: a new key function makes the virtualizer rebuild every row's measurement.
   const getItemKey = useCallback((index: number) => rows[index]?.key ?? index, [rows])
@@ -79,7 +85,12 @@ export function useNativeChatToolRunWindow({
           transcript.canAdjustToolRunScroll()
         )
       }
-    : undefined
+    : anchorsAboveView
+      ? (item, _delta, instance) => {
+          const offset = instance.scrollOffset ?? 0
+          return offset > 0 && item.end <= offset
+        }
+      : undefined
   const totalSize = virtualizer.getTotalSize()
   const virtualItems = virtualizer.getVirtualItems()
   const measurements = virtualizer.measurementsCache
@@ -115,8 +126,17 @@ export function useNativeChatToolRunWindow({
       lastDrawnRef.current = windowRows
     }
   })
-  const drawn: readonly NativeChatToolRunDrawnRow[] =
-    everyRow ?? windowRows ?? lastDrawnRef.current.filter((row) => row.index < rows.length)
+  let drawn = everyRow ?? windowRows
+  if (drawn === null) {
+    const kept = lastDrawnRef.current.filter((row) => row.index < rows.length)
+    drawn = kept.length
+      ? kept
+      : (initialRowIndexes ?? []).map((index) => ({
+          index,
+          start: measurements[index]?.start ?? index * estimateSize(index),
+          end: measurements[index]?.end ?? (index + 1) * estimateSize(index)
+        }))
+  }
   return {
     virtualizer,
     measureRow: virtualizer.measureElement,

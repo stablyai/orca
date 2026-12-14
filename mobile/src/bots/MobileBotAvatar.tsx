@@ -16,6 +16,10 @@ import {
   isDarkBotAvatarColor
 } from '../../../src/shared/bots/bot-avatar-color'
 
+/** A bot at the top of a page (create, identity, import, share); an inline one, beside rows, takes 48. */
+export const BOT_HERO_FACE = 72
+export const BOT_INLINE_FACE = 48
+
 /** The bot's picture as the desktop sidebar draws it: a mascot, its upload, or its emoji or initial. */
 export function MobileBotAvatar({
   avatar,

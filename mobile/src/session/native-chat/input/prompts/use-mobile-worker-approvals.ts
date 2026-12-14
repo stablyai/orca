@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import * as z from 'zod'
 import {
   bindDeferredRpcOperation,
@@ -203,9 +203,13 @@ export function useMobileWorkerApprovals({
     [client, onAnswered, onAnswerError]
   )
 
-  const open = received.some((entry) => lapsed(entry, now))
-    ? received.filter((entry) => !lapsed(entry, now))
-    : received
+  const open = useMemo(
+    () =>
+      received.some((entry) => lapsed(entry, now))
+        ? received.filter((entry) => !lapsed(entry, now))
+        : received,
+    [received, now]
+  )
   return { open, receipts: receipts.party === party ? receipts.list : NONE, answer }
 }
 

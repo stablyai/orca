@@ -161,7 +161,11 @@ export function automationResultsPreamble(
     )
   const compose = (): string => {
     const earlier = ordered.length - lines.length
-    return [head, ...(earlier > 0 ? [`+${earlier} earlier results`] : []), ...lines].join('\n')
+    return [
+      head,
+      ...(earlier > 0 ? [`+${earlier} earlier result${earlier === 1 ? '' : 's'}`] : []),
+      ...lines
+    ].join('\n')
   }
   // Past the total, the oldest shown results are only counted, so no line is cut twice.
   while (compose().length + 1 > total && lines.length > 1) {

@@ -77,7 +77,6 @@ export function AutomationAdvancedRows({
             key="branch"
             title={t('automations.mobile.baseBranch', 'Base branch')}
             value={draft.baseBranch || t('automations.mobile.defaultBranch', 'Default')}
-            navigates
             disabled={disabled}
             onPress={() =>
               text(
@@ -124,7 +123,6 @@ export function AutomationAdvancedRows({
             key="args"
             title={t('automations.mobile.agentArguments', 'Agent arguments')}
             value={draft.extraAgentArgs || none}
-            navigates
             disabled={disabled}
             onPress={() =>
               text(
@@ -142,7 +140,6 @@ export function AutomationAdvancedRows({
         <ListRow
           title={t('automations.mobile.checkCommand', 'Check command')}
           value={draft.precheckCommand || none}
-          navigates
           disabled={disabled}
           onPress={() =>
             text(

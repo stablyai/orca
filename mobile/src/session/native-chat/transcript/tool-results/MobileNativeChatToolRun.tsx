@@ -42,7 +42,7 @@ import {
   MobileNativeChatDisclosureContext,
   useMobileNativeChatDisclosure
 } from '../viewport/mobile-native-chat-disclosure-store'
-import { toolStylesSheet, toolType } from './mobile-native-chat-tool-styles'
+import { TOOL_GLYPH_SIZE, toolStylesSheet, toolType } from './mobile-native-chat-tool-styles'
 import { mobileNativeChatMemberId } from '../viewport/mobile-native-chat-reading-place'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import type {
@@ -54,6 +54,7 @@ import { useThemedStyles } from '../../../../theme/themed-styles'
 /** Desktop's 18rem: an opened run lists this much before it scrolls in place. */
 const MEMBERS_MIN_HEIGHT = 288
 const FOLLOW_REARM_PX = 24
+const LATEST_CALL_MIN_WIDTH = 360
 
 // Keep one header element so live-to-settled changes cannot remount it.
 function PulsingText({
@@ -183,6 +184,8 @@ export function ToolRun({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const locale = intlLocaleFor(useMobileUiLocale())
+  // On a narrow phone the latest call's preview would cut to a stub beside the sentence.
+  const showsLatest = useWindowDimensions().width >= LATEST_CALL_MIN_WIDTH
   const runKey = disclosureId === undefined ? undefined : `run:${disclosureId}`
   const [open, setOpen] = useMobileNativeChatDisclosure(runKey, false)
   const asideCount = asides
@@ -217,7 +220,7 @@ export function ToolRun({
       : null
   ].filter((mark) => mark !== null)
   const type = toolType(fontScale)
-  const iconSize = 15 * fontScale
+  const iconSize = TOOL_GLYPH_SIZE * fontScale
 
   return (
     <View style={styles.run} testID={mobileNativeChatMemberId('run')}>
@@ -230,7 +233,9 @@ export function ToolRun({
         accessibilityLiveRegion="polite"
       >
         {headerIcon ? (
-          <MobileNativeChatToolGlyph name={headerIcon} size={iconSize} color={colors.textMuted} />
+          <View style={styles.glyphSlot}>
+            <MobileNativeChatToolGlyph name={headerIcon} size={iconSize} color={colors.textMuted} />
+          </View>
         ) : null}
         <PulsingText
           pulsing={live}
@@ -243,7 +248,7 @@ export function ToolRun({
             {` · ${marks.join(', ')}`}
           </Text>
         ) : null}
-        {latestCallLabel ? (
+        {latestCallLabel && showsLatest ? (
           <Text style={[styles.headerLatest, type.meta]} numberOfLines={1}>
             {latestCallLabel}
           </Text>

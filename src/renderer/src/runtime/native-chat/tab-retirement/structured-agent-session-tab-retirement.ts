@@ -17,8 +17,12 @@ import {
 import type { WebSessionIntentOwner } from '../../web-session-tabs-sync/identity/web-session-intent-owner'
 import { captureWebSessionIntentOwner } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
 import { forgetDirectlyOpenedChat } from '../../web-session-tabs-sync/tracking/directly-opened-chat-tabs'
+import { resolveHostSessionTabIdForWebSessionTab } from '../../web-session-tabs-sync/identity/tracking-mappings'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { retireStructuredAgentSessionTab } from './structured-agent-session-host-tab-retirement'
+import {
+  resolveStructuredSessionHostTabId,
+  retireStructuredAgentSessionTab
+} from './structured-agent-session-host-tab-retirement'
 
 /** Re-reads one worktree from the host, including the version already applied, which the window's
  *  early removal left out of date. */
@@ -66,6 +70,7 @@ export function beginStructuredAgentSessionTabClose(args: {
   target: RuntimeClientTarget
   worktreeId: string
   sessionId: string
+  tabId?: string
   provisional: boolean
   layoutOwner: StructuredLaunchSlotOwner
   onError?: (error: unknown) => void
@@ -93,14 +98,23 @@ export function beginStructuredAgentSessionTabClose(args: {
     // Withdraw unsent sends back to draft; in-flight work settles from its own answer.
     stopStructuredAgentSessionSends(args.sessionId)
   }
+  const { environmentId } = structuredAgentSessionFocusOwner(args.target)
   // Pinned to the pairing at close start, so a re-pair mid-close can't miss the clear.
-  const intentOwner = captureWebSessionIntentOwner(
-    structuredAgentSessionFocusOwner(args.target).environmentId
+  const intentOwner = captureWebSessionIntentOwner(environmentId)
+  // A reopened chat's host row keeps its own id; this window's tab id only maps to it.
+  const hostTabId = resolveStructuredSessionHostTabId(
+    args.sessionId,
+    args.tabId &&
+      (resolveHostSessionTabIdForWebSessionTab({
+        environmentId,
+        worktreeId: args.worktreeId,
+        tabId: args.tabId
+      }) ??
+        args.tabId)
   )
-  const hostTabId = `agent-session:${args.sessionId}`
   // Hold close intent until a host frame omits the chat; pre-close frames would otherwise reappend it.
   recordWebSessionCloseIntent(intentOwner, args.worktreeId, hostTabId, Date.now())
-  void retireStructuredAgentSessionTab(args).then((hostTabClosed) => {
+  void retireStructuredAgentSessionTab({ ...args, hostTabId }).then((hostTabClosed) => {
     if (!hostTabClosed) {
       // The host may still have the chat: let its list show it again.
       clearWebSessionCloseIntent(intentOwner, args.worktreeId, hostTabId)
@@ -147,11 +161,19 @@ export function suppressCancelledStructuredSessionTabs(
   if (cancelledSessionIds.size === 0) {
     return snapshot
   }
+  const tabIdBySession = new Map<string, string>()
+  for (const tab of snapshot.tabs) {
+    if (tab.type === 'agent-session' && cancelledSessionIds.has(tab.sessionId)) {
+      tabIdBySession.set(tab.sessionId, tab.id)
+    }
+  }
   for (const sessionId of cancelledSessionIds) {
     void retireStructuredAgentSessionTab({
       target,
       worktreeId: snapshot.worktree,
-      sessionId
+      sessionId,
+      hostTabId: tabIdBySession.get(sessionId),
+      provisional: true
     })
   }
   const tabs = snapshot.tabs.filter(

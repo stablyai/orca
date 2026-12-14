@@ -9,12 +9,9 @@ import { chatWorkspaceByTabId as findTerminalTabWorktreeId } from '../../../../l
 import type { AgentListResult } from '../../../../../../shared/agent-conversations/agent-conversation-contracts'
 import type { RuntimeTerminalListResult } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
-  rankNativeChatCrewMentions,
-  type CrewAgentMentions
-} from '../../../orchestration-crew/native-chat-crew-mentions'
-import {
   hostSessionMentions,
   NO_HOST_SESSION_MENTIONS,
+  rankHostSessionMentions,
   type HostSessionLists,
   type HostSessionSelf
 } from './native-chat-host-session-mentions'
@@ -27,12 +24,10 @@ const ROWS_PER_KIND = 8
 const NO_VALUES: readonly string[] = []
 
 /** The host's other chats and terminals for `@` (`query` non-null while open), read once each
- *  time it opens; without `self`, none. `references` also holds the crew agents', so one lookup
- *  finds any picked chip. */
+ *  time it opens; without `self`, none. */
 export function useNativeChatHostSessions(
   query: string | null,
   self: HostSessionSelf | undefined,
-  crew: CrewAgentMentions,
   { terminalTabId, structuredWorktreeId }: { terminalTabId: string; structuredWorktreeId?: string }
 ) {
   const paneKey = self?.paneKey
@@ -84,23 +79,37 @@ export function useNativeChatHostSessions(
   }, [open, structuredWorktreeId, terminalTabId])
   const mentions = useMemo(() => {
     return lists && lists !== 'pending' && paneKey !== undefined
-      ? hostSessionMentions(lists, { paneKey, sessionId, ptyId }, crew.addresses)
+      ? hostSessionMentions(lists, { paneKey, sessionId, ptyId })
       : NO_HOST_SESSION_MENTIONS
-  }, [lists, paneKey, sessionId, ptyId, crew])
+  }, [lists, paneKey, sessionId, ptyId])
   return useMemo(
     () => ({
       loading: lists === 'pending',
       chats: mentions.chats,
       terminals: mentions.terminals,
-      references: new Map([...crew.references, ...mentions.references]),
+      references: mentions.references,
       values:
         query === null
           ? NO_VALUES
           : [
-              ...rankNativeChatCrewMentions(mentions.chats, query).slice(0, ROWS_PER_KIND),
-              ...rankNativeChatCrewMentions(mentions.terminals, query).slice(0, ROWS_PER_KIND)
+              ...rankHostSessionMentions(mentions.chats, query).slice(0, ROWS_PER_KIND),
+              ...rankHostSessionMentions(mentions.terminals, query).slice(0, ROWS_PER_KIND)
             ]
     }),
-    [lists, mentions, crew, query]
+    [lists, mentions, query]
   )
+}
+
+/** A chat composer's `@` scope: its terminal tab, its structured chat, and its own pane and terminal. */
+export function nativeChatMentionScope(
+  terminalTabId: string,
+  chat: { worktreeId?: string; sessionId?: string } | undefined,
+  paneKey: string,
+  ptyId: string | null
+): { terminalTabId: string; structuredWorktreeId: string | undefined; self: HostSessionSelf } {
+  return {
+    terminalTabId,
+    structuredWorktreeId: chat?.worktreeId,
+    self: { paneKey, sessionId: chat?.sessionId, ptyId }
+  }
 }

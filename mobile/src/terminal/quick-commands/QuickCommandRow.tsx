@@ -186,7 +186,7 @@ export function QuickCommandRow({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  pressed: { backgroundColor: colors.borderSubtle },
+  pressed: { backgroundColor: colors.translucentFill },
   disabled: { opacity: 0.45 },
   row: { flexDirection: 'row', alignItems: 'center' },
   rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderSubtle },

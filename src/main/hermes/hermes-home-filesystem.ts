@@ -3,7 +3,6 @@ import { join } from 'node:path'
 
 import { type ConfigParseResult, type HermesConfig, parseHermesConfig } from './hermes-config-yaml'
 import { getHermesHome } from './hermes-default-home'
-import { hermesActiveProfileName } from '../../shared/hermes/hermes-active-profile-home'
 import { resolveHooksJsonWritePath } from '../agent-hooks/installation/configuration/hook-config-write-path'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import {
@@ -21,33 +20,28 @@ export function getPluginDir(home = getHermesHome()): string {
   return join(home, 'plugins', HERMES_PLUGIN_NAME)
 }
 
-/** Named profiles (`hermes -p <name>`) that carry an Orca-managed copy of the plugin, plus the
- *  `active` one while it carries no copy of its own. */
-export function listManagedProfileHomes(active: string | null): string[] {
-  const profilesDir = join(getHermesHome(), 'profiles')
-  let names: string[]
-  try {
-    names = readdirSync(profilesDir)
-  } catch {
-    return []
-  }
-  return names
-    .map((name) => join(profilesDir, name))
-    .filter((home) => {
-      const files = getPluginFilesState(getPluginDir(home))
-      return files.managed || (home === active && !files.present)
-    })
-}
-
-/** The named profile Hermes runs from the root (`hermes profile use`); it may not exist. */
-export function getActiveProfileHome(): string | null {
-  const root = getHermesHome()
-  try {
-    const name = hermesActiveProfileName(readFileSync(join(root, 'active_profile'), 'utf-8'))
-    return name ? join(root, 'profiles', name) : null
-  } catch {
-    return null
-  }
+/** Each root and its named profiles (`hermes -p <name>`) that carry an Orca-managed copy of the
+ *  plugin, plus the existing `wanted` homes while they carry no copy of their own. */
+export function listManagedProfileHomes(
+  roots: readonly string[],
+  wanted: ReadonlySet<string>
+): string[] {
+  const homes = new Set([
+    ...roots.flatMap((root) => {
+      const profilesDir = join(root, 'profiles')
+      try {
+        return [root, ...readdirSync(profilesDir).map((name) => join(profilesDir, name))]
+      } catch {
+        return [root]
+      }
+    }),
+    ...wanted
+  ])
+  // A HERMES_HOME pinned to a missing folder must not get a Hermes home created there.
+  return [...homes].filter((home) => {
+    const files = getPluginFilesState(getPluginDir(home))
+    return files.managed || (wanted.has(home) && !files.present && existsSync(home))
+  })
 }
 
 function getManifestPath(pluginDir: string): string {

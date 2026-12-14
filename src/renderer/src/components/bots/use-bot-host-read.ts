@@ -4,6 +4,7 @@ import { useAppStore } from '@/store'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { botRefKey, botTarget } from '@/lib/bot-hosts'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import { noteRelayedHostCatchUp } from '@/runtime/rpc/calls/runtime-rpc-background-read'
 import { findFolderWorkspaceRecord } from '@/store/folder-workspaces/folder-workspace-record-index'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
@@ -48,12 +49,14 @@ function externalConversationsKey(links: FolderWorkspace['externalConversations'
 
 /** The read's latest value for the bot, re-read whenever its chats, threads, Home chat or work change;
  *  null until the first read lands, or with no bot. `select` (stable) picks what the caller observes,
- *  so a change outside it renders nothing. */
+ *  so a change outside it renders nothing. `rereadHeld` false: a value another surface holds and has
+ *  landed, or is reading, is taken as is (that surface follows the bot's notices); only notices re-read it. */
 export function useBotHostRead<T, S = T>(
   read: BotHostRead<T>,
   bot: Bot | null,
   select?: (value: T) => S,
-  kinds?: readonly BotChangeKind[]
+  kinds?: readonly BotChangeKind[],
+  rereadHeld = true
 ): S | null {
   const observedKinds = kinds ?? read.kinds
   const botId = bot?.id ?? null
@@ -106,7 +109,10 @@ export function useBotHostRead<T, S = T>(
       return
     }
     const ref = { hostId, id: botId }
-    read.request(ref)
+    const key = botRefKey(ref)
+    if (rereadHeld || !(read.landed(key) || read.reading(key))) {
+      read.request(ref)
+    }
     // Only a read that shows automations re-reads for their runs (the Items list doesn't).
     if (!read.kinds.includes('automations')) {
       return
@@ -121,7 +127,7 @@ export function useBotHostRead<T, S = T>(
     return () => {
       window.removeEventListener(AUTOMATIONS_CHANGED_EVENT, reload)
     }
-  }, [read, botId, hostId, chatsKey, threadsKey, chatState])
+  }, [read, botId, hostId, chatsKey, threadsKey, chatState, rereadHeld])
 
   // The host says when the bot's work changes; a hidden window reads once it shows again.
   useEffect(() => {
@@ -135,6 +141,7 @@ export function useBotHostRead<T, S = T>(
         read.request(ref, read.partsOf(scope, ref))
       } else {
         missed = true
+        read.noteMissed(ref)
       }
     }
     const onVisible = (): void => {
@@ -154,10 +161,16 @@ export function useBotHostRead<T, S = T>(
 
   const refresh = useCallback(() => {
     if (botId && hostId) {
+      // A timer's re-read, not a person's: it goes out background, so it never keeps an idle host
+      // awake (E9). A gesture on that host still counts.
+      const environmentId = runtimeTargetEnvironmentId(botTarget({ hostId }))
+      if (environmentId) {
+        noteRelayedHostCatchUp(environmentId)
+      }
       read.request({ hostId, id: botId })
     }
   }, [read, botId, hostId])
-  usePairedActivityRefresh((bot?.handedPairedWorkspaces?.length ?? 0) > 0, refresh)
+  usePairedActivityRefresh(rereadHeld && (bot?.handedPairedWorkspaces?.length ?? 0) > 0, refresh)
 
   return value
 }

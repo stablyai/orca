@@ -16,6 +16,7 @@ import { openJournalDomainDatabase } from './database/journal-domain-database'
 import { applyJournalSqlStepCommand } from './journal-sql-step-command'
 import { applyJournalSqlItemCommand } from './journal-sql-item-command'
 import { budgetItemsByKindPage, ITEMS_BY_KIND_PAGE_JSON_BUDGET } from './journal-items-by-kind-page'
+import { readJournalStoredItem } from './journal-stored-output-rows'
 import { JOURNAL_TOOL_OUTPUT_CAP_BYTES } from './journal-tool-output-cap'
 
 const cleanup: (() => void)[] = []
@@ -119,21 +120,24 @@ describe('journal worker send size bounds performance contract', () => {
     // Publication must not retain an internal `value` copy from `...result`.
     expect('value' in (stepCommit.publication ?? {})).toBe(false)
 
-    // SQLite stores the capped copy, still naming the whole output's size.
+    // SQLite stores the capped copy, compressed or inline, still naming the whole output's size.
     const stored = db
       .prepare(
-        'SELECT payload_json FROM journal_items WHERE session_id = ? AND epoch = ? AND item_id = ?'
+        'SELECT payload_json, output_blob FROM journal_items WHERE session_id = ? AND epoch = ? AND item_id = ?'
       )
       .get(target.sessionId, target.epoch, stepCommit.items[0]!.itemId)
     expect(stored).toBeDefined()
-    const parsed: {
-      body?: { kind?: string; output?: { head?: string; byteLength?: number; truncated?: boolean } }
-    } = JSON.parse(String(stored?.payload_json))
-    expect(parsed.body?.kind).toBe('tool-call')
-    expect(Buffer.byteLength(parsed.body?.output?.head ?? '')).toBeLessThanOrEqual(
-      JOURNAL_TOOL_OUTPUT_CAP_BYTES
+    const parsed = readJournalStoredItem(
+      db,
+      [target.sessionId, target.epoch],
+      stored?.payload_json,
+      stored?.output_blob
     )
-    expect(parsed.body?.output).toMatchObject({ byteLength: largeBytes, truncated: true })
+    expect(stored?.output_blob).toBeInstanceOf(Uint8Array)
+    expect(parsed.body.kind).toBe('tool-call')
+    const output = parsed.body.kind === 'tool-call' ? parsed.body.output : undefined
+    expect(Buffer.byteLength(output?.head ?? '')).toBeLessThanOrEqual(JOURNAL_TOOL_OUTPUT_CAP_BYTES)
+    expect(output).toMatchObject({ byteLength: largeBytes, truncated: true })
   })
 
   it('keeps items-by-kind pages below the 4 MiB truncated worker-send threshold', () => {

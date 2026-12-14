@@ -17,9 +17,17 @@ import {
   DIFF_LINE_ID_PREFIX,
   MobileDiffReviewCharWidthProbe,
   MobileDiffReviewLine,
+  mobileCodeRowWidth,
   mobileDiffReviewGutterWidth,
   mobileDiffReviewNumberWidth
 } from './MobileDiffReviewLine'
+import {
+  EXPAND_LINE_BUTTON_WIDTH,
+  computeExpandedCodeColumns,
+  createFixedLineItemLayout,
+  measureMobileDiffLineMetrics,
+  nextExpandedLineLimits
+} from '../../../files/session-documents/mobile-code-line-display'
 import type { ReviewDiffLine } from '../diff-state/mobile-diff-review-screen-model'
 import {
   buildMobileDiffReviewRows,
@@ -39,18 +47,8 @@ const RANGE_PICK_LONG_PRESS_MS = 350
 const MAX_SCROLL_ATTEMPTS = 10
 const NO_LINE_NOTES: readonly DiffComment[] = []
 const SCROLL_RETRY_MS = 100
-// The page's default tab-size, so a tabbed line's width matches what it draws.
-const TAB_COLUMNS = 8
-const CODE_END_PADDING = 10
 const NOTES_WIDTH = 40
-
-function lineColumns(text: string): number {
-  let columns = 0
-  for (const char of text) {
-    columns = char === '\t' ? (Math.floor(columns / TAB_COLUMNS) + 1) * TAB_COLUMNS : columns + 1
-  }
-  return columns
-}
+const keyExtractor = (row: MobileDiffReviewRow<ReviewDiffLine>) => row.key
 
 export type LineRange = { startLine: number; line: number }
 
@@ -106,43 +104,63 @@ export function MobileDiffReviewLines({
     setOpened({ lines, indexes: next })
   }
 
-  // Long lines run on one line and the whole file scrolls sideways, so every row is as wide as the longest.
+  // Long lines run on one line and the whole file scrolls sideways, so every row is as wide as the longest (capped for layout safety).
   const [charWidth, setCharWidth] = useState(0)
+  const [lineHeight, setLineHeight] = useState(0)
   const [viewportWidth, setViewportWidth] = useState(0)
-  const { numberWidth, codeColumns } = useMemo(() => {
-    let digits = 1
-    let columns = 0
-    for (const line of lines) {
-      digits = Math.max(digits, String(line.newLineNumber ?? line.oldLineNumber ?? '').length)
-      columns = Math.max(columns, lineColumns(line.text))
-    }
-    return { numberWidth: mobileDiffReviewNumberWidth(digits, charWidth), codeColumns: columns }
-  }, [charWidth, lines])
+  // Parent-owned per-line display limits keep row truncation and frame width in sync across virtualization; resets on reload.
+  const [expanded, setExpanded] = useState<{
+    lines: ReviewDiffLine[]
+    limits: ReadonlyMap<number, number>
+  }>(() => ({ lines, limits: new Map() }))
+  const expandedLimits = expanded.lines === lines ? expanded.limits : null
+  const expandLine = useCallback(
+    (lineIndex: number) =>
+      setExpanded((cur) => ({
+        lines,
+        limits: nextExpandedLineLimits(cur.lines === lines ? cur.limits : undefined, lineIndex)
+      })),
+    [lines]
+  )
+  // Keep line scan independent of charWidth so measuring the font probe doesn't rescan all diff lines.
+  const { digits, codeColumns, hasLongLines } = useMemo(
+    () => measureMobileDiffLineMetrics(lines),
+    [lines]
+  )
+  const effectiveColumns = useMemo(
+    () => computeExpandedCodeColumns(codeColumns, expandedLimits, (index) => lines[index]?.text),
+    [codeColumns, expandedLimits, lines]
+  )
+  const numberWidth = mobileDiffReviewNumberWidth(digits, charWidth)
   const gutterWidth = mobileDiffReviewGutterWidth(numberWidth)
-  const rowFrame: ViewStyle =
+  const hasNotes = commentsByLine.size > 0
+  const rowWidth =
     Platform.OS === 'web' && charWidth > 0
-      ? {
-          width: Math.max(
-            viewportWidth,
-            Math.ceil(
-              gutterWidth +
-                codeColumns * charWidth +
-                CODE_END_PADDING +
-                (commentsByLine.size > 0 ? NOTES_WIDTH : 0)
-            )
-          )
-        }
-      : {}
+      ? Math.max(
+          viewportWidth,
+          mobileCodeRowWidth(gutterWidth, effectiveColumns, charWidth) +
+            (hasNotes ? NOTES_WIDTH : 0) +
+            (hasLongLines ? EXPAND_LINE_BUTTON_WIDTH : 0)
+        )
+      : 0
+  const rowFrame = useMemo<ViewStyle>(() => (rowWidth > 0 ? { width: rowWidth } : {}), [rowWidth])
   // Folds, threads and the footer hold still in the viewport while the code slides under them.
-  const viewportRow: ViewStyle =
-    Platform.OS === 'web' && viewportWidth > 0
-      ? {
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RN Web renders CSS sticky; this branch never reaches native.
-          position: 'sticky' as ViewStyle['position'],
-          left: 0,
-          width: viewportWidth
-        }
-      : {}
+  const viewportRow = useMemo<ViewStyle>(
+    () =>
+      Platform.OS === 'web' && viewportWidth > 0
+        ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RN Web renders CSS sticky; this branch never reaches native.
+          { position: 'sticky' as ViewStyle['position'], left: 0, width: viewportWidth }
+        : {},
+    [viewportWidth]
+  )
+  // Enable fixed-height layout only after measuring the probe's scaled line height so Android font scaling stays exact.
+  const getLineItemLayout = useMemo(
+    () =>
+      Platform.OS === 'web' && !hasNotes && lineHeight > 0 && rows.every((r) => r.kind === 'line')
+        ? createFixedLineItemLayout(lineHeight)
+        : undefined,
+    [hasNotes, lineHeight, rows]
+  )
 
   const listRef = useRef<FlatList<MobileDiffReviewRow<ReviewDiffLine>>>(null)
   const scrollFailedRef = useRef(false)
@@ -287,13 +305,18 @@ export function MobileDiffReviewLines({
         style={styles.diffListFrame}
         onLayout={(event) => setViewportWidth(event.nativeEvent.layout.width)}
       >
-        <MobileDiffReviewCharWidthProbe onCharWidth={setCharWidth} />
+        <MobileDiffReviewCharWidthProbe onCharWidth={setCharWidth} onLineHeight={setLineHeight} />
         <FlatList<MobileDiffReviewRow<ReviewDiffLine>>
           ref={listRef}
           data={rows}
           style={styles.diffList}
           // The list holds still while lines are being picked, so the drag selects instead of scrolling.
           scrollEnabled={dragRange === null}
+          initialNumToRender={36}
+          maxToRenderPerBatch={24}
+          windowSize={7}
+          updateCellsBatchingPeriod={32}
+          getItemLayout={getLineItemLayout}
           onScrollToIndexFailed={(info) => {
             scrollFailedRef.current = true
             listRef.current?.scrollToOffset({
@@ -301,7 +324,7 @@ export function MobileDiffReviewLines({
               animated: false
             })
           }}
-          keyExtractor={(row) => row.key}
+          keyExtractor={keyExtractor}
           renderItem={({ item: row }) => (
             <View style={rowFrame}>
               {row.kind === 'fold' ? (
@@ -369,6 +392,9 @@ export function MobileDiffReviewLines({
                   }
                   {...(onSelectLines ? { onSelectLine: pickOneLine } : {})}
                   onEditNote={onEditNote}
+                  lineIndex={row.lineIndex}
+                  displayLimit={expandedLimits?.get(row.lineIndex)}
+                  onExpandLine={expandLine}
                 />
               )}
             </View>

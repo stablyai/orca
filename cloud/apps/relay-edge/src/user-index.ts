@@ -6,6 +6,9 @@
 // (an add or a remove), so a host that switches accounts back and forth converges.
 
 export const USER_INDEX_PENDING_KEY = 'userIndexPending'
+// The user this object last queued an add for. The assignment row cannot stand in for it: a legacy
+// write changes the row's user without touching the index.
+export const USER_INDEX_OWNER_KEY = 'userIndexOwner'
 export const USER_INDEX_RETRY_MIN_MS = 30_000
 export const USER_INDEX_RETRY_MAX_MS = 60 * 60 * 1000
 
@@ -18,11 +21,14 @@ export type UserIndexPending = {
   retryAt: number
 }
 
-// The index writes one director-native assign needs: the asking user holds the host; on an
-// account switch the earlier user no longer does. `previousUserId` null: no earlier owner.
-export function userIndexOps(userId: string, previousUserId: string | null): Record<string, UserIndexOp> {
+// The index writes one director-native assign needs: the asking user holds the host; every
+// earlier user (the one last indexed, the one the row names) no longer does. Absent entries: no
+// such earlier owner.
+export function userIndexOps(userId: string, previousUserIds: readonly (string | null | undefined)[]): Record<string, UserIndexOp> {
   const ops: Record<string, UserIndexOp> = {}
-  if (previousUserId !== null && previousUserId !== userId) { ops[previousUserId] = 'remove' }
+  for (const previous of previousUserIds) {
+    if (previous != null && previous !== userId) { ops[previous] = 'remove' }
+  }
   ops[userId] = 'add'
   return ops
 }

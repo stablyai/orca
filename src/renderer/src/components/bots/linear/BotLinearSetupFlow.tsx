@@ -14,9 +14,12 @@ import {
   useBotLinear,
   useLinearAwait
 } from '@/lib/bot-linear-state'
-import { cancelConnectorConnect, useResumeAfterConnect } from '@/lib/connector-connect-state'
+import { cancelConnectorConnect } from '@/lib/connector-connect-state'
+import { useResumeAfterConnect } from '@/lib/use-resume-after-connect'
 import { botLinearCalls } from '@/lib/bot-connector-host-calls'
+import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
 import { BotHostSignInButton } from '../BotHostSignInButton'
+import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
 import { useBotHostLabel } from '../use-bot-host-label'
 import { botLinearWorkspaces, type Bot } from '../../../../../shared/bot-types'
 import type { ConnectorLinearWorkspace } from '../../../../../shared/connector-bot-linear-contract'
@@ -256,10 +259,19 @@ export function BotLinearSetupFlow({
             ) : null}
             <DialogFooter>
               {closeButton}
-              <Button autoFocus onClick={() => void signIn.start({ bot })}>
-                {t('bots.linear.connect.button', 'Connect Linear')}
-                <ExternalLink />
-              </Button>
+              <ConnectorPageBrowserPicker
+                bot={bot}
+                service="Linear"
+                label={t('bots.linear.connect.button', 'Connect Linear')}
+                choices={connectorBrowserChoices('loopback', {
+                  hostId: bot.hostId,
+                  pairedFallback: true
+                })}
+                onChoose={(destination) => void signIn.start({ bot, destination })}
+                disabled={connect.status === 'waiting'}
+                className="w-auto"
+                autoFocus
+              />
             </DialogFooter>
           </div>
         )

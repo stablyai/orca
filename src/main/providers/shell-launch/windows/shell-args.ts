@@ -1,7 +1,8 @@
 import { win32 as pathWin32 } from 'node:path'
 import { isWindowsGitBashShellPath } from '../../../pty/shell-startup/git-bash'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
-import { toLinuxPath, toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
+import { toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
+import { buildWslPaneCdCommand } from './wsl-pane-cd-command'
 import { msysDrivePathToWindows } from '../../../../shared/file-access/cross-platform-path'
 import {
   buildWslExecArgs,
@@ -62,8 +63,9 @@ function getCmdShellArgStartupCommand(command?: string): string | null {
   if (!command || command.length > STARTUP_COMMAND_TEXT_MAX_CHARS) {
     return null
   }
-  // node-pty C-runtime escaping changes cmd /K quotes; interactive stdin preserves them.
-  if (command.includes('"')) {
+  // C-runtime escaping mutates cmd /K quotes and trailing backslashes, and cmd /K stops at CR/LF;
+  // interactive stdin preserves all three.
+  if (command.includes('"') || /[\r\n]/.test(command) || command.endsWith('\\')) {
     return null
   }
   const commandArg = `${CMD_UTF8_SETUP_COMMAND} & ${command}`
@@ -106,10 +108,10 @@ function getPowerShellEncodedCommand(
   }
 }
 
-function buildWslShellArgs(linuxCwd: string, distro?: string): string[] {
+function buildWslShellArgs(cwd: string | null, distro?: string): string[] {
   ensureShellReadyWrappersAt()
   const setupCommand = [
-    `cd ${quotePosixShell(linuxCwd)}`,
+    buildWslPaneCdCommand(cwd),
     'export PATH="$HOME/.local/bin:$PATH"',
     // Before any user startup file: the PTY owner binds this guest root to its live terminal.
     WSL_GUEST_ROOT_MARKER_COMMAND,
@@ -184,9 +186,11 @@ export function resolveWindowsShellLaunchArgs(
       }
     }
     const driveMatch = nativeCwd.replace(/\\/g, '/').match(/^([A-Za-z]):\/?(.*)$/)
-    const linuxCwd = driveMatch ? toLinuxPath(nativeCwd) : '/mnt/c'
     return {
-      shellArgs: buildWslShellArgs(linuxCwd, wslContext?.distro),
+      shellArgs: buildWslShellArgs(
+        driveMatch ? `${driveMatch[1]}:\\${driveMatch[2]}` : null,
+        wslContext?.distro
+      ),
       effectiveCwd: defaultCwd,
       validationCwd: nativeCwd
     }

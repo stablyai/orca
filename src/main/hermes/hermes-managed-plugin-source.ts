@@ -25,17 +25,6 @@ export const HERMES_EVENTS = [
   'on_session_reset'
 ] as const
 
-// Hermes' shared gateway binds only these client env names to a session; KEY/TOKEN names never travel.
-export const HERMES_CLIENT_ENV_PASSTHROUGH: readonly string[] = [
-  ORCA_SCRUB_SAFE_PANE_ENV,
-  ORCA_SCRUB_SAFE_LAUNCH_ENV,
-  'ORCA_TAB_ID',
-  'ORCA_WORKTREE_ID',
-  'ORCA_AGENT_HOOK_ENDPOINT',
-  'ORCA_AGENT_HOOK_ENV',
-  'ORCA_AGENT_HOOK_VERSION'
-]
-
 // Hermes emits ~500 bytes of bash save/restore per registered session env name, which overflows
 // Windows Git Bash's ~8 KiB -c limit when all 14 ORCA_* names are registered (#51914).
 // Pass only the token and CLI launcher here; `orca` reads the rest from the session file.
@@ -107,7 +96,14 @@ EVENTS = ${JSON.stringify(HERMES_EVENTS)}
 SESSION_ENV_NAMES = ${JSON.stringify(HERMES_SESSION_ENV_NAMES)}
 # <home>/plugins/orca-status/__init__.py -> <home>/<sessions dir>
 SESSION_ENV_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "${HERMES_SESSION_ENV_DIR}")
-LOADED_MARK = os.path.join(SESSION_ENV_DIR, "${HERMES_PLUGIN_LOADED_PREFIX}%d" % os.getpid())
+# Why: under \`plugins.isolation: host\` Hermes loads plugins in a child, so the mark name pairs the
+# served gateway pid with this writer's pid; Orca filters by served pid without reading other marks.
+_LOADED_SUFFIX = (
+    "%d-%d" % (os.getppid(), os.getpid())
+    if os.environ.get("HERMES_PLUGIN_HOST_PROCESS") == "1"
+    else "%d" % os.getpid()
+)
+LOADED_MARK = os.path.join(SESSION_ENV_DIR, "${HERMES_PLUGIN_LOADED_PREFIX}%s" % _LOADED_SUFFIX)
 SESSION_ID = re.compile(r"${HERMES_SESSION_ID_PATTERN}")
 GENERATION = "${GENERATION_PLACEHOLDER}"
 # Why: hook args/results can include full tool payloads. Bound traversal before

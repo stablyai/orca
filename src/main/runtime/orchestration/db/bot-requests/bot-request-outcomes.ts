@@ -12,7 +12,9 @@ export const BOT_REQUEST_OUTCOME_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS bot_request_outcomes (
   message_id  TEXT PRIMARY KEY,
   outcome     TEXT NOT NULL CHECK(outcome IN ('answered', 'posted', 'unanswered', 'dropped')),
-  recorded_at TEXT NOT NULL DEFAULT (datetime('now'))
+  recorded_at TEXT NOT NULL DEFAULT (datetime('now')),
+  -- When an answered handoff's work ended: a clean turn on it left nothing running. Unset while open.
+  ended_at    TEXT
 );
 `
 
@@ -69,6 +71,28 @@ export function getBotRequestOutcome(
   return row?.outcome ?? null
 }
 
+/** The outcome and, for an answered handoff whose work ended, when it ended. */
+export function getBotRequestOutcomeEnd(
+  this: OrchestrationDb,
+  messageId: string
+): { outcome: BotRequestOutcome; endedAt: string | null } | null {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the CHECK above pins outcome to BotRequestOutcome; ended_at is TEXT or NULL.
+  const row = this.db
+    .prepare('SELECT outcome, ended_at FROM bot_request_outcomes WHERE message_id = ?')
+    .get(messageId) as { outcome: BotRequestOutcome; ended_at: string | null } | undefined
+  return row ? { outcome: row.outcome, endedAt: row.ended_at } : null
+}
+
+/** An answered handoff's work ended: its turn ended with nothing running for it. The first end stands. */
+export function recordBotHandoffEnded(this: OrchestrationDb, messageId: string): void {
+  this.db
+    .prepare(
+      `UPDATE bot_request_outcomes SET ended_at = datetime('now')
+       WHERE message_id = ? AND ended_at IS NULL AND outcome IN ('answered', 'posted')`
+    )
+    .run(messageId)
+}
+
 /** Requests to a bot that no one has read yet and that have no outcome, with their mail. */
 export function listUnreadBotRequests(
   this: OrchestrationDb,
@@ -77,8 +101,8 @@ export function listUnreadBotRequests(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the join selects bot_requests columns, as BotRequestRow names them, and the message id.
   const rows = this.db
     .prepare(
-      `SELECT r.* FROM bot_requests r
-       JOIN messages m ON m.id = r.message_id
+      `SELECT r.* FROM bot_requests r INDEXED BY idx_bot_requests_to_bot
+       JOIN messages m INDEXED BY idx_messages_unread_id ON m.id = r.message_id
        LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
        WHERE r.to_bot_id = ? AND m.read = 0 AND o.message_id IS NULL`
     )
@@ -89,11 +113,71 @@ export function listUnreadBotRequests(
   })
 }
 
+/** Open handoffs to a bot with no outcome recorded yet (read or unread), with their mail. */
+export function listOpenBotHandoffs(
+  this: OrchestrationDb,
+  toBotId: string
+): { request: BotRequestRow; message: MessageRow }[] {
+  // CROSS JOIN keeps open_bot_requests as the outer loop so settled history is never scanned.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the join selects bot_requests columns, as BotRequestRow names them.
+  const rows = this.db
+    .prepare(
+      `SELECT r.* FROM open_bot_requests obr
+       CROSS JOIN bot_requests r ON r.message_id = obr.message_id
+       LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
+       WHERE r.to_bot_id = ? AND r.purpose = 'handoff' AND o.message_id IS NULL`
+    )
+    .all(toBotId) as BotRequestRow[]
+  return rows.flatMap((request) => {
+    const message = this.getMessageById(request.message_id)
+    return message ? [{ request, message }] : []
+  })
+}
+
+/** True when an open outgoing question or non-group handoff from these chat handles answers `parentId`. */
+export function hasOpenChildBotRequest(
+  this: OrchestrationDb,
+  input: {
+    fromBotId: string
+    fromHandles: readonly string[]
+    parentId: string
+  }
+): boolean {
+  if (input.fromHandles.length === 0) {
+    return false
+  }
+  const placeholders = input.fromHandles.map(() => '?').join(', ')
+  // CROSS JOIN forces lookup from open_bot_requests's (from_handle, message_id) PK instead of
+  // scanning idx_bot_requests_pair across settled history. Group handoffs settle passively without
+  // waking the sender, so they must not hold a parent open.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT EXISTS(...) returns 0 or 1 as has_child.
+  const row = this.db
+    .prepare(
+      `SELECT EXISTS(
+         SELECT 1 FROM open_bot_requests obr
+         CROSS JOIN bot_requests br ON br.message_id = obr.message_id
+         LEFT JOIN bot_request_outcomes o ON o.message_id = br.message_id
+         WHERE obr.from_handle IN (${placeholders})
+           AND br.from_bot_id = ?
+           AND br.purpose IN ('question', 'handoff')
+           AND json_extract(br.record, '$.answersRequest') = ?
+           AND NOT (br.purpose = 'handoff' AND json_extract(br.record, '$.group') IS NOT NULL)
+           AND o.message_id IS NULL
+       ) AS has_child`
+    )
+    .get(...input.fromHandles, input.fromBotId, input.parentId) as { has_child: number } | undefined
+  return row?.has_child === 1
+}
+
 export type BotRequestOutcomeMethods = {
   recordBotRequestOutcome: typeof recordBotRequestOutcome
   recordBotAnswer: typeof recordBotAnswer
   getBotRequestOutcome: typeof getBotRequestOutcome
+  getBotRequestOutcomeEnd: typeof getBotRequestOutcomeEnd
+  recordBotHandoffEnded: typeof recordBotHandoffEnded
   listUnreadBotRequests: typeof listUnreadBotRequests
+  listOpenBotHandoffs: typeof listOpenBotHandoffs
+  hasOpenChildBotRequest: typeof hasOpenChildBotRequest
 }
 
 export function attachBotRequestOutcomes(ctor: { prototype: object }): void {
@@ -101,6 +185,10 @@ export function attachBotRequestOutcomes(ctor: { prototype: object }): void {
     recordBotRequestOutcome,
     recordBotAnswer,
     getBotRequestOutcome,
-    listUnreadBotRequests
+    getBotRequestOutcomeEnd,
+    recordBotHandoffEnded,
+    listUnreadBotRequests,
+    listOpenBotHandoffs,
+    hasOpenChildBotRequest
   })
 }

@@ -39,6 +39,7 @@ type SheetFields = Pick<
   | 'canPaste'
   | 'canSend'
   | 'isAttaching'
+  | 'isAttachmentBusy'
   | 'attachImage'
   | 'toggleDisplayMode'
   | 'handleAccessoryKey'
@@ -58,6 +59,7 @@ const fields: SheetFields = {
   canPaste: true,
   canSend: true,
   isAttaching: false,
+  isAttachmentBusy: false,
   attachImage: vi.fn<SheetFields['attachImage']>(),
   toggleDisplayMode: vi.fn<SheetFields['toggleDisplayMode']>(),
   handleAccessoryKey: vi.fn<SheetFields['handleAccessoryKey']>(),

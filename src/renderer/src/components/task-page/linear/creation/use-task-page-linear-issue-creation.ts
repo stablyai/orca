@@ -8,6 +8,7 @@ import { translate } from '@/i18n/i18n'
 import { linearCreateIssue } from '@/runtime/linear/runtime-linear-issue-client'
 import { useAppStore } from '@/store/index'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
+import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 export function useTaskPageLinearIssueCreation(model: TaskPageLinearProjectCreationModel) {
   const {
@@ -110,7 +111,10 @@ export function useTaskPageLinearIssueCreation(model: TaskPageLinearProjectCreat
         assigneeId: newLinearIssueAssigneeId || undefined,
         projectId: newLinearIssueProjectId || null,
         labelIds: newLinearIssueLabelIds.length > 0 ? newLinearIssueLabelIds : undefined
-      })
+      }).catch((error: unknown) => ({
+        ok: false as const,
+        error: extractIpcErrorMessage(error, '')
+      }))
       if (
         !origin.scope.isCurrentRuntime() ||
         submitProviderRuntimeContextKey !== providerRuntimeContextKeyRef.current

@@ -4,6 +4,7 @@ import type {
   AgentSessionQuestionAnswer
 } from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import type { StructuredAgentSessionAdapterStop } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
+import { optionAnswerWithDescription } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-option-answer'
 import {
   claudePromptQuestions,
   isClaudePromptRecord,
@@ -52,9 +53,10 @@ function questionAnswer(prompt: ClaudePendingPrompt, questionId: string, optionI
   const question = claudePromptQuestions(prompt.input)[questionIndex]
   const options = Array.isArray(question?.options) ? question.options : []
   const option = options[optionIndex]
-  const label = isClaudePromptRecord(option) ? readClaudePromptString(option.label) : null
+  const record = isClaudePromptRecord(option) ? option : null
+  const label = record ? readClaudePromptString(record.label) : null
   if (decoded.questionId === `q${questionIndex + 1}` && label) {
-    return label
+    return optionAnswerWithDescription(label, record?.description)
   }
   if (decoded.questionId === `q${questionIndex + 1}`) {
     return decoded.answer
@@ -94,7 +96,11 @@ function sessionScopedPermission(suggestion: PermissionUpdate): PermissionUpdate
   return { ...suggestion, destination: 'session' }
 }
 
-function approvalResponse(prompt: ClaudePendingPrompt, optionId: string): PermissionResult {
+function approvalResponse(
+  prompt: ClaudePendingPrompt,
+  optionId: string,
+  feedback?: string
+): PermissionResult {
   if (!isClaudeApprovalDecision(optionId)) {
     throw new Error(`${optionId} is not a Claude approval decision`)
   }
@@ -114,12 +120,15 @@ function approvalResponse(prompt: ClaudePendingPrompt, optionId: string): Permis
   if (decision === 'cancel') {
     return claudePromptDismissal(prompt)
   }
+  const plan = prompt.subject?.kind === 'plan'
   return {
     behavior: 'deny',
     message:
-      prompt.subject?.kind === 'plan'
-        ? 'The user asked you to keep planning. Revise the plan and call ExitPlanMode again.'
-        : 'User denied this action.',
+      feedback !== undefined
+        ? `The user ${plan ? 'asked you to keep planning' : 'denied this action'} and said:\n${feedback}`
+        : plan
+          ? 'The user asked you to keep planning. Revise the plan and call ExitPlanMode again.'
+          : 'User denied this action.',
     toolUseID: prompt.toolUseId
   }
 }
@@ -179,7 +188,7 @@ export function buildClaudePromptReply(
     if (response.kind !== 'option') {
       throw new Error(`Claude prompt ${prompt.promptKey} takes a decision, not answers`)
     }
-    return approvalResponse(prompt, response.optionId)
+    return approvalResponse(prompt, response.optionId, response.feedback)
   }
   if (response.kind !== 'answers') {
     throw new Error(`Claude prompt ${prompt.promptKey} takes answers, not a decision`)

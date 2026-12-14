@@ -39,6 +39,12 @@ export function finalSentenceStop(sentence: string): string {
   return ENDS_IN_PUNCTUATION.test(sentence) || CJK_TEXT.test(sentence) ? '' : '.'
 }
 
+/** The text ends in CJK text or a full-width stop, ignoring CJK and curly closers after it. */
+export function endsInCjkText(text: string): boolean {
+  const withoutClosers = withoutTrailingClosers(text)
+  return RUNS_ON_AFTER.test(withoutClosers) || CJK_TEXT.test(withoutClosers.slice(-1))
+}
+
 /** Use each preceding sentence’s language, not UI locale, so English fallback text keeps its space beside translations. */
 export function joinSentences(sentences: readonly string[]): string {
   let joined = ''

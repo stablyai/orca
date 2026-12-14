@@ -1,6 +1,7 @@
 import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { OrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
 import type { WorkerDispatchState } from './worker-dispatch/worker-dispatch-state'
+import type { DispatchBriefRowFields } from './dispatch-context/dispatch-brief-record'
 
 export const MESSAGE_TYPES = [
   'status',
@@ -256,6 +257,7 @@ export type MessageRow = {
   sender_pane_key: string | null
   answer_sender_snapshot?: string | null
   reply_to?: string | null
+  whole_offer_operation_id: string | null
   pointer_enter_pending?: number
   pointer_pty_id?: string | null
   pointer_process_incarnation?: string | null
@@ -279,7 +281,7 @@ export type TaskRow = {
   completed_at: string | null
 }
 
-export type DispatchContextRow = {
+export type DispatchContextRow = DispatchBriefRowFields & {
   id: string
   run_id: string
   task_id: string
@@ -331,6 +333,13 @@ export type DispatchContextRow = {
   for_message_id: string | null
   /** 1 when this worker, and every worker it starts, starts as a chat wherever one can run. */
   chat_lineage: 1 | null
+  /** Whom it acts for (JSON, as `bot_conversation_acts_for`), stamped when it was made from its
+   *  creator: the creating Dispatch's stamp, else the creating chat's record. Null: the owner, as
+   *  every Dispatch from before teammates. */
+  acts_for: string | null
+  /** Whose work it is (`DispatchStarter`), stamped when it was made: the creating Dispatch's, else
+   *  the starting caller's. Null on a Dispatch from before it was stamped. */
+  starter_person: string | null
 }
 
 export type DecisionGateRow = {
@@ -343,15 +352,4 @@ export type DecisionGateRow = {
   resolution: string | null
   created_at: string
   resolved_at: string | null
-}
-
-export type CoordinatorRun = {
-  id: string
-  spec: string
-  status: CoordinatorStatus
-  coordinator_handle: string
-  poll_interval_ms: number
-  created_at: string
-  completed_at: string | null
-  scheduler_lost_at: string | null
 }

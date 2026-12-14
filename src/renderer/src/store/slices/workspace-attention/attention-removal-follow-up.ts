@@ -17,14 +17,13 @@ import {
 export type AttentionRemovalSnapshot = Pick<
   AppState,
   | 'unreadTerminalTabs'
-  | 'unreadTerminalPanes'
   | 'unreadAgentCompletionPanes'
   | 'tabsByWorktree'
   | 'unifiedTabsByWorktree'
   | 'terminalLayoutsByTabId'
 >
 
-type MarkerKey = 'unreadTerminalTabs' | 'unreadTerminalPanes' | 'unreadAgentCompletionPanes'
+type MarkerKey = 'unreadTerminalTabs' | 'unreadAgentCompletionPanes'
 
 export type RemovedAttention = {
   /** Workspaces that owned a removed marker, resolved in the snapshot (a closed tab is gone after). */
@@ -39,7 +38,6 @@ export function sameMarkers(
 ): boolean {
   return (
     before.unreadTerminalTabs === after.unreadTerminalTabs &&
-    before.unreadTerminalPanes === after.unreadTerminalPanes &&
     before.unreadAgentCompletionPanes === after.unreadAgentCompletionPanes
   )
 }
@@ -105,10 +103,7 @@ export function collectRemovedAttention(
       }
     }
   }
-  for (const paneKey of [
-    ...removedKeys(before, after, 'unreadTerminalPanes'),
-    ...removedKeys(before, after, 'unreadAgentCompletionPanes')
-  ]) {
+  for (const paneKey of removedKeys(before, after, 'unreadAgentCompletionPanes')) {
     removed.paneKeys.add(paneKey)
     const tabId = paneKeyTabId(paneKey)
     const owner = tabId === null ? null : findTabOwner(before, tabId, paneKey)

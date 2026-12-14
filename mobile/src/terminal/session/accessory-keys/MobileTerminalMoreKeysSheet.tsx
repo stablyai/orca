@@ -6,6 +6,7 @@ import { isMobileTerminalTabRunningAgent } from '../../../session/tabs/mobile-te
 import { TerminalMoreKeysSheet } from './TerminalMoreKeysSheet'
 import { MobileSessionAccessoryKeys } from './MobileSessionAccessoryKeys'
 import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
+import { PHONE_DOCK_SHORTCUTS, sendPhoneDockShortcut } from './phone-dock-shortcuts'
 
 const ARROW_IDS = ['arrowUp', 'arrowDown', 'arrowLeft', 'arrowRight']
 // Built-in keys the Duo's side rail already shows; the ⋯ sheet offers the rest.
@@ -47,6 +48,7 @@ export function MobileTerminalMoreKeysSheet({
     canPaste,
     canSend,
     isAttaching,
+    isAttachmentBusy,
     attachImage,
     toggleDisplayMode,
     handleAccessoryKey,
@@ -67,6 +69,7 @@ export function MobileTerminalMoreKeysSheet({
       canSend={canSend}
       canPaste={canPaste}
       isAttaching={isAttaching}
+      isAttachmentBusy={isAttachmentBusy}
       phoneDisplay={isTerminalPhoneDisplayMode(activeHandle, terminalModes)}
       rowKeyIds={
         besideRail
@@ -87,11 +90,17 @@ export function MobileTerminalMoreKeysSheet({
           void toggleDisplayMode(activeHandle)
         }
       }}
-      onBuiltInKey={(key) =>
-        SPECIAL_KEY_LABELS[key.id]
-          ? keys.sendKey(key.id)
-          : void handleAccessoryKey(createTerminalLiveAccessoryInput(key))
-      }
+      onBuiltInKey={(key) => {
+        if (fromPhoneBar && PHONE_DOCK_SHORTCUTS.includes(key)) {
+          if (activeHandle && activeHandle === controller.activeHandleRef.current) {
+            sendPhoneDockShortcut(key, controller)
+          }
+        } else if (SPECIAL_KEY_LABELS[key.id]) {
+          keys.sendKey(key.id)
+        } else {
+          void handleAccessoryKey(createTerminalLiveAccessoryInput(key))
+        }
+      }}
       onSpecialKey={keys.sendKey}
       onCustomKey={(key) => void handleAccessoryKey({ bytes: key.bytes })}
       onDeleteCustomKey={setDeleteKeyTarget}

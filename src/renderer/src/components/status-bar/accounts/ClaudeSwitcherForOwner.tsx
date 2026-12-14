@@ -6,7 +6,6 @@ import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
 import { useProviderAccountList } from './use-provider-account-list'
 import { providerChatAccountControl } from './ProviderAccountChatButton'
 import React, { useCallback, useState } from 'react'
-import { useAppStore } from '../../../store/index'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { emptyClaudeAccountsState } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
@@ -15,7 +14,6 @@ import {
   selectClaudeProviderAccount
 } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
 import { toast } from 'sonner'
-import { getClaudeAccountErrorDescription } from '../../../lib/provider-accounts/provider-account-action-errors'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   getWindowsTerminalCapabilityOwnerKey,
@@ -39,12 +37,8 @@ import {
 } from './status-bar-claude-accounts'
 import { handleRunningClaudeSessionsAfterSwitch } from '@/lib/provider-accounts/claude-account-switch-sessions'
 import { AccountRuntimeToggle } from '../composition/StatusBarAccountControls'
-import { InlineUsageSignInAction, InlineUsageSkeleton } from '../usage/InlineProviderUsage'
-import {
-  AccountUsageGauge,
-  AccountUsageNotChecked,
-  isClaudeAccountNotChecked
-} from './AccountUsageGauge'
+import { InlineUsageSignInAction } from '../usage/InlineProviderUsage'
+import { isClaudeAccountNotChecked, renderClaudeRowUsage } from './AccountUsageGauge'
 import { AccountSwitchSection, AccountSwitchSignedOutHeading } from './AccountSwitchList'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
@@ -53,9 +47,12 @@ import { claudeSwitcherScope } from './claude-switcher-scope'
 import { getOwnerAccountRows } from './owner-account-rows'
 import {
   claudeAccountCardSignIn,
+  toastClaudeSwitchFailure,
   useClaudeAccountSignIn,
   useOpenClaudeAccountSettings
 } from './claude-account-card-sign-in'
+import { useClaudeResetSlots } from './claude-reset-slots'
+import { appStoreActions } from '@/store/actions'
 
 const EMPTY_CLAUDE_ACCOUNTS = emptyClaudeAccountsState()
 
@@ -64,6 +61,7 @@ export function ClaudeSwitcherForOwner({
   iconOnly,
   asSubmenu = false,
   triggerContent,
+  renderTriggerContent,
   chatAction,
   ownerUsage,
   owner
@@ -76,10 +74,10 @@ export function ClaudeSwitcherForOwner({
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const [isSwitching, setIsSwitching] = useState(false)
-  const fetchSettings = useAppStore((s) => s.fetchSettings)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
-  const refreshClaudeRateLimitsForTarget = useAppStore((s) => s.refreshClaudeRateLimitsForTarget)
-  const fetchInactiveClaudeAccountUsage = useAppStore((s) => s.fetchInactiveClaudeAccountUsage)
+  const fetchSettings = appStoreActions.fetchSettings
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
+  const refreshClaudeRateLimitsForTarget = appStoreActions.refreshClaudeRateLimitsForTarget
+  const fetchInactiveClaudeAccountUsage = appStoreActions.fetchInactiveClaudeAccountUsage
   const { runtimeTarget, wslHostDistro, chatOnHost } = claudeSwitcherScope(chatAction, owner)
   const openAccountSettings = useOpenClaudeAccountSettings(runtimeTarget, Boolean(chatAction))
   const activeRuntimeEnvironmentId = runtimeTargetEnvironmentId(runtimeTarget)
@@ -122,22 +120,22 @@ export function ClaudeSwitcherForOwner({
     roster,
     activeRuntimeEnvironmentId
   )
+  const nativeChatPreview = chatAction !== undefined
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean): void => {
       setOpen(nextOpen)
-      if (!nextOpen) {
-        return
+      if (nextOpen) {
+        if (!hasActiveRuntimeEnvironment) {
+          void fetchInactiveClaudeAccountUsage(nativeChatPreview)
+        }
+        // Why reload: the login each account folder holds changes without a settings change.
+        void loadAccounts().catch((error) => {
+          console.error('Failed to load Claude accounts for status bar:', error)
+        })
       }
-      if (!hasActiveRuntimeEnvironment) {
-        void fetchInactiveClaudeAccountUsage()
-      }
-      // Why reload: the login each account folder holds changes without a settings change.
-      void loadAccounts().catch((error) => {
-        console.error('Failed to load Claude accounts for status bar:', error)
-      })
     },
-    [fetchInactiveClaudeAccountUsage, hasActiveRuntimeEnvironment, loadAccounts]
+    [fetchInactiveClaudeAccountUsage, hasActiveRuntimeEnvironment, loadAccounts, nativeChatPreview]
   )
 
   const handleSelectAccount = async (
@@ -186,9 +184,11 @@ export function ClaudeSwitcherForOwner({
           }
         } catch (error) {
           console.error('Failed to switch Claude account from status bar:', error)
-          toast.error(
-            t('auto.components.settings.AccountsPane.2743cdc0af', 'Claude account update failed.'),
-            { description: getClaudeAccountErrorDescription(error) }
+          // Why Settings for a server: hidden sign-in runs on this device; the server's login prompt lives there.
+          toastClaudeSwitchFailure(error, () =>
+            hasActiveRuntimeEnvironment || !accountId
+              ? openAccountSettings()
+              : void handleSignIn(accountId)
           )
         }
       },
@@ -237,6 +237,20 @@ export function ClaudeSwitcherForOwner({
     : (switchGroups.find((group) => group.key === selectedRuntimeKey) ?? switchGroups[0])
   const activeTarget = selectedGroup?.targets.find((target) => target.active)
   const panelShowsActiveAccount = !chatAction || !hasActiveRuntimeEnvironment
+  const resetSlots = useClaudeResetSlots({
+    claude,
+    hostEnvironmentId: activeRuntimeEnvironmentId,
+    hostSnapshot: hasActiveRuntimeEnvironment ? ownerUsage.accounts : null,
+    hostLabel: providerAccountHostLabel,
+    menuOpen: open,
+    asSubmenu,
+    disabled: Boolean(chatAction),
+    isWsl: wslHostDistro !== null || selectedGroup?.runtimeTarget.runtime === 'wsl',
+    needsSignIn: Boolean(activeTarget?.needsSignIn),
+    activeAccountLabel: rosterKnown ? activeTarget?.label : undefined,
+    resolveHostAccountLabel: (id) =>
+      selectedGroup?.targets.find((target) => target.id === id)?.label
+  })
 
   const accountControl = providerChatAccountControl(
     'claude',
@@ -271,34 +285,6 @@ export function ClaudeSwitcherForOwner({
   )
   // Why: `claude` and the rows come from the same owner snapshot, so its active row is the reading's account.
   const liveActiveUsage = chatAction ? null : claude
-  const rowUsage = (
-    target: (typeof rows)[number]['target'],
-    inactiveUsage: (typeof rows)[number]['inactiveUsage']
-  ): React.ReactNode => {
-    if (target.active && !target.needsSignIn && liveActiveUsage) {
-      return (
-        <AccountUsageGauge
-          limits={liveActiveUsage}
-          isFetching={liveActiveUsage.status === 'fetching'}
-        />
-      )
-    }
-    if (inactiveUsage?.isFetching && !inactiveUsage.rateLimits) {
-      return <InlineUsageSkeleton />
-    }
-    if (inactiveUsage?.rateLimits) {
-      return (
-        <AccountUsageGauge
-          limits={inactiveUsage.rateLimits}
-          isFetching={inactiveUsage.isFetching}
-        />
-      )
-    }
-    // Why local only: an older host publishes no per-account readings, so "not checked" could be false.
-    return claudeInactiveUsageId(target) && !hasActiveRuntimeEnvironment ? (
-      <AccountUsageNotChecked />
-    ) : null
-  }
   const renderRow = ({
     target,
     inactiveUsage,
@@ -314,7 +300,8 @@ export function ClaudeSwitcherForOwner({
         claudeInactiveUsageId(target) &&
         !hasActiveRuntimeEnvironment &&
         !inactiveUsage?.isFetching &&
-        isClaudeAccountNotChecked(inactiveUsage?.rateLimits)
+        inactiveUsage?.rateLimits &&
+        isClaudeAccountNotChecked(inactiveUsage.rateLimits)
           ? notCheckedDescription
           : undefined
       }
@@ -346,7 +333,9 @@ export function ClaudeSwitcherForOwner({
         ) : undefined
       }
     >
-      {target.needsSignIn && !target.usableAccountId ? null : rowUsage(target, inactiveUsage)}
+      {target.needsSignIn && !target.usableAccountId
+        ? null
+        : renderClaudeRowUsage(target, inactiveUsage, liveActiveUsage, hasActiveRuntimeEnvironment)}
     </AccountSwitchRowItem>
   )
 
@@ -355,7 +344,11 @@ export function ClaudeSwitcherForOwner({
       provider={claude}
       iconOnly={iconOnly}
       asSubmenu={asSubmenu}
-      triggerContent={triggerContent}
+      triggerContent={
+        renderTriggerContent ? renderTriggerContent(resetSlots.rowAction) : triggerContent
+      }
+      dialog={resetSlots.dialog}
+      panelFooter={resetSlots.panelFooter}
       trigger={accountControl?.button}
       ariaLabel={t(
         'auto.components.status.bar.StatusBar.3dd7ddfae1',

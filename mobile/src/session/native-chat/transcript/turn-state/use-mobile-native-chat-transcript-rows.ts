@@ -38,14 +38,16 @@ function mobileNativeChatTurnFold({
   turnKeys,
   receipts,
   settledTurnKeys,
-  expandedTurnKeys
+  expandedTurnKeys,
+  botAnswers
 }: TranscriptRows & {
   settledTurnKeys: ReadonlySet<string>
   expandedTurnKeys: ReadonlySet<string>
+  botAnswers: boolean
 }): NativeChatTurnFold {
   return nativeChatTurnFold({
     rows: rows.map((message, index) =>
-      nativeChatTurnFoldRow(message, turnKeys[index], receipts?.get(message.id))
+      nativeChatTurnFoldRow(message, turnKeys[index], receipts?.get(message.id), botAnswers)
     ),
     settledTurnKeys,
     expandedTurnKeys
@@ -154,6 +156,7 @@ export function useMobileNativeChatTranscriptRows({
   /** Activity rows that touch another, past rows this projection hides. */
   activityJoins: ReadonlyMap<number, NativeChatActivityJoin>
 } {
+  const botAnswers = quiet !== null
   const fold = useMemo(
     () =>
       enabled
@@ -166,10 +169,11 @@ export function useMobileNativeChatTranscriptRows({
                 status.workedSeconds != null ? [turnKey] : []
               )
             ),
-            expandedTurnKeys
+            expandedTurnKeys,
+            botAnswers
           })
         : NATIVE_CHAT_EMPTY_TURN_FOLD,
-    [completedByTurn, enabled, expandedTurnKeys, receipts, rows, turnKeys]
+    [botAnswers, completedByTurn, enabled, expandedTurnKeys, receipts, rows, turnKeys]
   )
   // The turn owns liveness: its frontier stays live between calls, while earlier runs are settled.
   const trailingRunIndex = useMemo(

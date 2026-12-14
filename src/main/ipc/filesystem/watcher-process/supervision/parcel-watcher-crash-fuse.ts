@@ -41,9 +41,9 @@ export class WatcherProcessCrashFuse {
 
   recordDeliveryHealth(state: 'healthy' | 'stalled' | 'unknown', now = Date.now()): void {
     this.settle(now)
-    if (state === 'stalled') {
+    if (state !== 'healthy') {
       this.healthySince = null
-    } else if (state === 'healthy') {
+    } else {
       this.healthySince ??= now
     }
   }

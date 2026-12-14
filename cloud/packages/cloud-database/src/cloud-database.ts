@@ -8,6 +8,8 @@ import { applyOwnedPostgresSchema } from './schema-migration-owner.js'
 
 const POSTGRES_LOCK_TIMEOUT_MS = 1_000
 const POSTGRES_CONNECTION_TIMEOUT_MS = 2_000
+// Connector tolerates brief Cloud SQL stalls without dropping requests at the 2 s default.
+const POSTGRES_CONNECTOR_CONNECTION_TIMEOUT_MS = 10_000
 const POSTGRES_STATEMENT_TIMEOUT_MS = 5_000
 const POSTGRES_IDLE_TRANSACTION_TIMEOUT_MS = 5_000
 const POSTGRES_TRANSACTION_ATTEMPTS = 3
@@ -345,13 +347,14 @@ async function applySchema(database: CloudDatabase, statements: string[]): Promi
 // DDL may outlast request statement_timeout; apply once on a separate untimed connection, closed before serving, or every startup repeats the failure.
 async function applySchemaOnUntimedPool(
   databaseUrl: string,
-  { applicationName, service, schemaStatements, migrationOwner }: OpenCloudDatabaseInput
+  input: OpenCloudDatabaseInput
 ): Promise<void> {
+  const { applicationName, service, schemaStatements, migrationOwner } = input
   const pool = new pg.Pool({
     connectionString: databaseUrl,
     max: 1,
     application_name: applicationName ? `${applicationName}/schema` : undefined,
-    connectionTimeoutMillis: POSTGRES_CONNECTION_TIMEOUT_MS,
+    connectionTimeoutMillis: resolvePostgresConnectionTimeoutMs(input),
     statement_timeout: 0,
     lock_timeout: POSTGRES_LOCK_TIMEOUT_MS,
     idle_in_transaction_session_timeout: POSTGRES_IDLE_TRANSACTION_TIMEOUT_MS
@@ -411,11 +414,47 @@ export type OpenCloudDatabaseInput = {
   databaseUrl?: string
   dataDir: string
   poolMax?: number
+  connectionTimeoutMs?: number
   applicationName?: string
   readOnly?: boolean
   // Postgres only: boots take turns under one migration lock; each runs beforeSchema, skips DDL the
   // catalog already has, and runs each data statement once per database.
   migrationOwner?: { beforeSchema?: (transaction: CloudDatabase) => Promise<void> }
+}
+
+function resolvePostgresConnectionTimeoutMs(
+  input: Pick<OpenCloudDatabaseInput, 'service' | 'connectionTimeoutMs'>
+): number {
+  return (
+    input.connectionTimeoutMs ??
+    (input.service === 'connector'
+      ? POSTGRES_CONNECTOR_CONNECTION_TIMEOUT_MS
+      : POSTGRES_CONNECTION_TIMEOUT_MS)
+  )
+}
+
+export function postgresPoolConfig(
+  input: Pick<
+    OpenCloudDatabaseInput,
+    'service' | 'poolMax' | 'connectionTimeoutMs' | 'applicationName' | 'readOnly'
+  > & { databaseUrl: string }
+): pg.PoolConfig {
+  let connection: pg.ClientConfig = { connectionString: input.databaseUrl }
+  if (input.readOnly) {
+    connection = parseIntoClientConfig(input.databaseUrl)
+    // A URL parameter must not trigger a second parse that overrides read-only options.
+    delete connection.connectionString
+    connection.options = `${connection.options ?? ''} -c default_transaction_read_only=on`.trim()
+  }
+  return {
+    ...connection,
+    max: input.poolMax ?? 10,
+    application_name: input.applicationName,
+    connectionTimeoutMillis: resolvePostgresConnectionTimeoutMs(input),
+    statement_timeout: POSTGRES_STATEMENT_TIMEOUT_MS,
+    lock_timeout: POSTGRES_LOCK_TIMEOUT_MS,
+    idle_in_transaction_session_timeout: POSTGRES_IDLE_TRANSACTION_TIMEOUT_MS
+  }
 }
 
 export async function openCloudDatabase(input: OpenCloudDatabaseInput): Promise<CloudDatabase> {
@@ -424,22 +463,7 @@ export async function openCloudDatabase(input: OpenCloudDatabaseInput): Promise<
     if (!input.readOnly) {
       await applySchemaOnUntimedPool(input.databaseUrl, input)
     }
-    let connection: pg.ClientConfig = { connectionString: input.databaseUrl }
-    if (input.readOnly) {
-      connection = parseIntoClientConfig(input.databaseUrl)
-      // A URL parameter must not trigger a second parse that overrides read-only options.
-      delete connection.connectionString
-      connection.options = `${connection.options ?? ''} -c default_transaction_read_only=on`.trim()
-    }
-    const pool = new pg.Pool({
-      ...connection,
-      max: input.poolMax ?? 10,
-      application_name: input.applicationName,
-      connectionTimeoutMillis: POSTGRES_CONNECTION_TIMEOUT_MS,
-      statement_timeout: POSTGRES_STATEMENT_TIMEOUT_MS,
-      lock_timeout: POSTGRES_LOCK_TIMEOUT_MS,
-      idle_in_transaction_session_timeout: POSTGRES_IDLE_TRANSACTION_TIMEOUT_MS
-    })
+    const pool = new pg.Pool(postgresPoolConfig({ ...input, databaseUrl: input.databaseUrl }))
     absorbPostgresClientErrors(pool, input.service)
     database = new PostgresDatabase(pool, input.service)
   } else {

@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentConversationRow } from '../../../../../../shared/agent-conversations/agent-conversation-contracts'
 import type { RuntimeTerminalSummary } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { OrchestrationCrewSnapshot } from '../../../../../../shared/orchestration/orchestration-crew'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/chat-pane-address'
-import { crewAgentMentions } from '../../../orchestration-crew/native-chat-crew-mentions'
-import { hostSessionMentions, type HostSessionLists } from './native-chat-host-session-mentions'
+import {
+  hostSessionMentions,
+  rankHostSessionMentions,
+  type HostSessionLists
+} from './native-chat-host-session-mentions'
 
 // A chat's pane is keyed by the session that runs there now; the tab no longer counts.
 const pane = (_tab: string, running: string) => chatPaneKey(running)
@@ -76,8 +78,7 @@ describe('hostSessionMentions', () => {
           terminal('term_dev', 'pty-dev')
         ]
       ),
-      { paneKey: ownPane, sessionId: 'running', ptyId: 'remote:env-1@@term_own' },
-      new Set()
+      { paneKey: ownPane, sessionId: 'running', ptyId: 'remote:env-1@@term_own' }
     )
 
     expect(keys(mentions)).toEqual(['host-chat:other', 'host-terminal:term_dev'])
@@ -100,8 +101,7 @@ describe('hostSessionMentions', () => {
         [chat('root', ownPane), chat('root', pane('tab-split', 'root'))],
         [terminal('term_own', 'pty-own'), terminal('term_dev', 'pty-dev')]
       ),
-      { paneKey: ownPane, ptyId: 'pty-own' },
-      new Set()
+      { paneKey: ownPane, ptyId: 'pty-own' }
     )
 
     expect(keys(mentions)).toEqual(['host-terminal:term_dev'])
@@ -111,64 +111,10 @@ describe('hostSessionMentions', () => {
     const mentions = hostSessionMentions(
       lists([], [terminal('term_own', 'pty-own'), terminal('term_dev', 'pty-dev')]),
       // A terminal's chat view keys its pane by the terminal's tab and leaf.
-      { paneKey: 'tab-term_own:leaf', ptyId: null },
-      new Set()
+      { paneKey: 'tab-term_own:leaf', ptyId: null }
     )
 
     expect(keys(mentions)).toEqual(['host-terminal:term_dev'])
-  })
-
-  it("leaves out the crew's chats and terminals, also when mail reaches them by dispatch", () => {
-    const crew = crewAgentMentions(
-      {
-        status: 'ok',
-        sections: {
-          managedBy: [],
-          managing: [
-            {
-              partyKey: 'w-chat',
-              role: 'worker',
-              label: 'auth-tests',
-              agentKind: 'claude',
-              status: 'working',
-              sendAddress: 'dispatch:d1',
-              openTarget: { kind: 'chat', sessionId: 'worker-running', worktreeId: 'worktree:app' }
-            },
-            {
-              partyKey: 'w-term',
-              role: 'worker',
-              label: 'perf',
-              agentKind: 'codex',
-              status: 'working',
-              sendAddress: 'dispatch:d2',
-              openTarget: { kind: 'terminal', handle: 'term_worker' }
-            }
-          ],
-          talkingWith: []
-        }
-      } satisfies OrchestrationCrewSnapshot,
-      'env-1'
-    )
-    const mentions = hostSessionMentions(
-      lists(
-        [
-          chat('worker-root', pane('tab-w', 'worker-running')),
-          // A second pane of the crew chat, which still names its root session.
-          chat('worker-root', pane('tab-split', 'worker-root')),
-          chat('other', pane('tab-a', 'other'))
-        ],
-        [terminal('term_worker', 'pty-worker'), terminal('term_dev', 'pty-dev')]
-      ),
-      { paneKey: 'pane-own', ptyId: null },
-      crew.addresses
-    )
-
-    expect([...crew.mentions.map((row) => row.key), ...keys(mentions)]).toEqual([
-      'crew-agent:w-chat',
-      'crew-agent:w-term',
-      'host-chat:other',
-      'host-terminal:term_dev'
-    ])
   })
 
   it("gives a terminal chip its agent's Orca session ID when the terminal runs a named agent", () => {
@@ -185,8 +131,7 @@ describe('hostSessionMentions', () => {
           terminal('term_dev', 'pty-dev')
         ]
       ),
-      { paneKey: 'pane-own', ptyId: null },
-      new Set()
+      { paneKey: 'pane-own', ptyId: null }
     )
 
     expect(
@@ -217,8 +162,7 @@ describe('hostSessionMentions', () => {
           split
         ]
       ),
-      { paneKey: 'pane-own', ptyId: null },
-      new Set()
+      { paneKey: 'pane-own', ptyId: null }
     )
 
     expect(
@@ -229,5 +173,12 @@ describe('hostSessionMentions', () => {
       ['term_split_a', undefined],
       ['term_split_b', undefined]
     ])
+  })
+
+  it('ranks names that start with the query before names that hold it', () => {
+    const row = (name: string) => ({ key: name, name })
+    expect(
+      rankHostSessionMentions([row('my-api'), row('API docs'), row('web')], 'api')
+    ).toEqual(['API docs', 'my-api'])
   })
 })

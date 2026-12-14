@@ -10,14 +10,17 @@ import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
+import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 import { DrillRow } from '../../host-screen/workspace-options/workspace-option-rows'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useHostBotsListing } from '../host-bot-store'
+import { pairedHostIdOfBotsKey } from '../host-bots-read'
+import { useMobileTeamSharingOffered } from '../shared-agents/use-shared-agent-views'
 import { mobileBotAvatarSource, type MobileBotAvatarSource } from '../host-bot-row-facts'
 import type { ListedBot } from '../host-bots-operations'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileShareLinkCopyButton } from './MobileShareLinkCopyButton'
 import type { SettingsFeature } from '../MobileBotSettingsRoot'
 import { botShareDate, botShareErrorMessage, botShareUrlText } from './bot-share-copy'
 import { stopPhoneBotShare } from './bot-share-operations'
@@ -28,7 +31,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 type SettingsContext = {
   client: RpcClient | null
-  routeBot: { bot: { id: string; name: string }; avatar: MobileBotAvatarSource }
+  routeBot: { bot: { id: string; name: string }; avatar: MobileBotAvatarSource; hostKey?: string }
   showToast: (message: string, durationMs?: number) => void
   online: boolean
   hostName: string
@@ -47,7 +50,10 @@ export function useMobileBotSharingSettings(
   banner: ReactNode
 ): SettingsFeature {
   const t = useMobileTranslation()
-  const { bot, avatar } = settings.routeBot
+  const { bot, avatar, hostKey } = settings.routeBot
+  const sharingOffered = useMobileTeamSharingOffered(
+    hostKey ? pairedHostIdOfBotsKey(hostKey) : undefined
+  )
   const linkState = usePhoneBotShareLink(settings.client, bot.id)
   const [steps, setSteps] = useState<Step[]>([])
   const push = (step: Step) => setSteps((current) => [...current, step])
@@ -93,14 +99,14 @@ export function useMobileBotSharingSettings(
     return { rows: [{ key: 'sharing', group: 'sharing', node: row }], page: null }
   }
   const backTo = (label: string) => ({ label, onPress: back })
-  switch (step.kind) {
-    case 'sharing':
-      return {
-        rows: [],
-        page: (
+  const stepPage = (): ReactNode => {
+    switch (step.kind) {
+      case 'sharing':
+        return (
           <SharingPage
             botName={bot.name}
             read={read}
+            sharingOffered={sharingOffered}
             banner={banner}
             online={settings.online}
             showToast={settings.showToast}
@@ -111,16 +117,14 @@ export function useMobileBotSharingSettings(
             onManageLinks={() => push({ kind: 'links' })}
           />
         )
-      }
-    case 'share':
-      return {
-        rows: [],
-        page: (
+      case 'share':
+        return (
           <MobileBotShareFlow
             client={settings.client}
             bot={bot}
             avatar={avatar}
             linkState={linkState}
+            sharingOffered={sharingOffered}
             hostName={settings.hostName}
             online={settings.online}
             banner={banner}
@@ -128,11 +132,8 @@ export function useMobileBotSharingSettings(
             onBack={backTo(t('bots.share.backToSharing', 'Back to Sharing'))}
           />
         )
-      }
-    case 'stop':
-      return {
-        rows: [],
-        page: (
+      case 'stop':
+        return (
           <StopConfirm
             client={settings.client}
             botId={bot.id}
@@ -147,11 +148,8 @@ export function useMobileBotSharingSettings(
             }}
           />
         )
-      }
-    case 'links':
-      return {
-        rows: [],
-        page: (
+      case 'links':
+        return (
           <SiblingSharedLinks
             botId={bot.id}
             client={settings.client}
@@ -170,11 +168,8 @@ export function useMobileBotSharingSettings(
             onOpen={(open) => push({ kind: 'link', ...open })}
           />
         )
-      }
-    case 'link':
-      return {
-        rows: [],
-        page: (
+      case 'link':
+        return (
           <MobileLinkShareFlow
             {...settings}
             bot={step.bot}
@@ -183,7 +178,22 @@ export function useMobileBotSharingSettings(
             onBack={backTo(t('bots.share.backToLinks', 'Back to Shared links'))}
           />
         )
-      }
+    }
+  }
+  // Each step slides in over the one it opened from; Stop sharing is a confirm and swaps in place.
+  const levels = steps.filter((entry) => entry.kind !== 'stop')
+  return {
+    rows: [],
+    page: (
+      <PushLevels
+        level={levels
+          .map((entry) => (entry.kind === 'link' ? `link:${entry.share.id}` : entry.kind))
+          .join('/')}
+        depth={levels.length}
+      >
+        {stepPage()}
+      </PushLevels>
+    )
   }
 }
 
@@ -217,6 +227,7 @@ export function MobileLinkShareFlow(
 function SharingPage(props: {
   botName: string
   read: PhoneShareLinkRead
+  sharingOffered: boolean
   banner: ReactNode
   online: boolean
   showToast: (message: string, durationMs?: number) => void
@@ -289,7 +300,11 @@ function SharingPage(props: {
                   <Share2 size={18} color={colors.accentBlue} />
                 )
               }
-              title={t('bots.share.shareBot', 'Share bot…')}
+              title={
+                props.sharingOffered
+                  ? t('bots.share.shareCopy', 'Send a copy…')
+                  : t('bots.share.shareBot', 'Share bot…')
+              }
               accent
               disabled={!props.online || read.kind === 'loading'}
               onPress={props.onShare}
@@ -319,13 +334,7 @@ function SharingPage(props: {
           subtitle={t('bots.share.updatedAt', 'Updated {{date}}', {
             date: botShareDate(link.updatedAt, intlLocale, true)
           })}
-          accessory={
-            <MobileBotTextButton
-              label={t('bots.share.copy', 'Copy')}
-              accessibilityLabel={t('bots.share.copyLink', 'Copy link')}
-              onPress={copy}
-            />
-          }
+          accessory={<MobileShareLinkCopyButton onPress={copy} />}
         />
         <ListRow
           leading={<RefreshCw size={18} color={colors.textSecondary} />}

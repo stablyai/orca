@@ -46,7 +46,7 @@ export function typeIntoBotItemComment(
   if (!inPane || isImeOwnedKeyboardEvent(event)) {
     return
   }
-  if (shouldFocusNativeChatInputForPaste(event, getShortcutPlatform() === 'darwin')) {
+  if (shouldFocusNativeChatInputForPaste(event, getShortcutPlatform())) {
     comment?.focusEnd?.()
     return
   }
@@ -61,4 +61,34 @@ export function typeIntoBotItemComment(
   }
   event.preventDefault()
   comment?.type(event.key)
+}
+
+/** Nothing in the item pane holds focus but the pane itself: the item takes it as it shows. */
+export function canBotItemPaneTakeFocus(): boolean {
+  const active = document.activeElement
+  return active === null || active === document.body || active.hasAttribute('data-bot-item-pane')
+}
+
+/** Shared key handler for bot-item panes: Escape dismisses only when not consumed by an inner editor/picker,
+ *  and printable keys redirect to the comment box. */
+export function handleBotItemPaneKeyDown(
+  event: React.KeyboardEvent<HTMLElement>,
+  pane: HTMLElement | null,
+  comment: { type: (text: string) => void; focusEnd?: () => void } | null,
+  onDismiss: () => void
+): void {
+  // Menus and dialogs are portaled out of this DOM and take their own Escape first.
+  if (event.key !== 'Escape') {
+    typeIntoBotItemComment(event, pane, comment)
+    return
+  }
+  if (
+    event.defaultPrevented ||
+    isImeOwnedKeyboardEvent(event) ||
+    !(event.target instanceof Node && event.currentTarget.contains(event.target))
+  ) {
+    return
+  }
+  event.preventDefault()
+  onDismiss()
 }

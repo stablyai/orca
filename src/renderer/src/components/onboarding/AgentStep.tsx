@@ -23,6 +23,7 @@ import {
   TerminalModeChatTip,
   chatAvailableDetail
 } from './AgentStepSurfaceSections'
+import { shownRowCount } from '../../../../shared/list-overflow'
 
 const NO_CHAT_AGENTS: readonly TuiAgent[] = []
 
@@ -43,6 +44,9 @@ type AgentStepProps = {
   yoloPermissions?: boolean
   onYoloPermissionsChange?: (enabled: boolean) => void
 }
+
+const agentGridClass =
+  'grid gap-2.5 @min-[290px]/agent-grid:grid-cols-2 @min-[520px]/agent-grid:grid-cols-3'
 
 export function AgentStep({
   agentSurface,
@@ -94,6 +98,7 @@ export function AgentStep({
   const primary = chatMode ? [] : hasDetected ? detected : agentCatalog.slice(0, 6)
   const listed = new Set([...primary, ...chatSection, ...terminalSection].map((agent) => agent.id))
   const fallbackRest = agentCatalog.filter((agent) => !listed.has(agent.id))
+  const fallbackRestFolds = shownRowCount(fallbackRest.length, 0) < fallbackRest.length
   // Placeholders until detection settles, so labels and the auto-pick don't flip under the pointer.
   const showSkeleton = agentSurface !== undefined && isDetecting && !hasDetected
   const selectedEntry =
@@ -194,14 +199,14 @@ export function AgentStep({
         ref={gridFades.ref}
         data-agent-grid-scroll
         className={cn(
-          'scrollbar-sleek space-y-5 overflow-y-auto pr-1',
+          '@container/agent-grid scrollbar-sleek space-y-5 overflow-y-auto pr-1',
           // Floor keeps ~2 tile rows visible; the outer scroller absorbs short bodies.
           showSkeleton ? 'shrink-0' : 'min-h-[7.5rem]',
           gridFades.className
         )}
       >
         {showSkeleton ? (
-          <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3" aria-busy="true">
+          <div className={agentGridClass} aria-busy="true">
             {[0, 1, 2].map((key) => (
               <div
                 key={key}
@@ -224,7 +229,7 @@ export function AgentStep({
                   }
                   count={primary.length}
                 />
-                <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3">
+                <div className={agentGridClass}>
                   {primary.map((agent) => renderTile(agent, false))}
                 </div>
               </div>
@@ -239,7 +244,7 @@ export function AgentStep({
                   }
                   count={chatSection.length}
                 />
-                <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3">
+                <div className={agentGridClass}>
                   {chatSection.map((agent) => renderTile(agent, false))}
                 </div>
               </div>
@@ -257,18 +262,23 @@ export function AgentStep({
                   )}
                   count={terminalSection.length}
                 />
-                <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3">
+                <div className={agentGridClass}>
                   {terminalSection.map((agent) => renderTile(agent, false))}
                 </div>
               </div>
             )}
-            {fallbackRest.length > 0 && (
+            {fallbackRest.length > 0 && !fallbackRestFolds && (
+              <div className={agentGridClass}>
+                {fallbackRest.map((agent) => renderTile(agent, false))}
+              </div>
+            )}
+            {fallbackRestFolds && (
               <Collapsible open={openState} onOpenChange={setOpenState}>
                 <CollapsibleTrigger className="cursor-pointer text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:mb-3">
                   {fallbackRestLabel}
                 </CollapsibleTrigger>
                 <CollapsibleContent className="collapsible-height-content">
-                  <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3">
+                  <div className={agentGridClass}>
                     {fallbackRest.map((agent) => renderTile(agent, true))}
                   </div>
                 </CollapsibleContent>

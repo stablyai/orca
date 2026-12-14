@@ -9,11 +9,16 @@ import type {
 import { isOrcadMigrationLocalWslSource } from '../orcad-migration/orcad-migration-source-kind'
 import { WslMoveBrowserCookieCopySchema } from './wsl-move-browser-cookie-copy'
 import { WslMappedDrivesSchema } from './wsl-mapped-drive-paths'
+import { isWorkspaceKey } from '../workspace/identity/workspace-scope'
+import { parseExecutionHostId, type ExecutionHostId } from '../execution-host/execution-host'
 import {
   MAX_ORCAD_MIGRATION_TERMINAL_RESTORE_HINTS,
   isOrcadMigrationTerminalRestoreHintCwd,
   isOrcadMigrationTerminalRestoreHintPaneKey
 } from '../orcad-migration/orcad-migration-terminal-restore-hints'
+
+const isExecutionHostId = (value: string): value is ExecutionHostId =>
+  parseExecutionHostId(value) !== null
 
 export const WSL_MOVE_CUTOVER_VERSION = 1
 /**
@@ -36,6 +41,9 @@ export const WSL_MOVE_CUTOVER_PHASES = [
 ] as const
 
 export type WslMoveCutoverPhase = (typeof WSL_MOVE_CUTOVER_PHASES)[number]
+
+/** Who started a move: the orchestrator on its own, or the user. */
+export type WslMoveInitiator = 'auto' | 'user'
 
 // Accept newer optional fields without making journals unreadable.
 const WslMoveCutoverSchema = lazyZodSchema(() =>
@@ -103,6 +111,19 @@ const WslMoveCutoverSchema = lazyZodSchema(() =>
     // Drive letters mapped into the distro when the move was planned; every recovery reads these,
     // never the drive. Strict: a malformed list fails closed.
     mappedDrives: WslMappedDrivesSchema.optional(),
+    // The window's focus just before the move's pause cleared it (the pause sleeps the active
+    // workspace and saves that), so the rewrite can still move it onto the host. Set with the
+    // record, never changed after. Lenient: a malformed value reads as absent.
+    focusBeforePause: z
+      .object({
+        activeWorktreeId: z.string().min(1).max(4_096).nullable(),
+        activeWorkspaceKey: z.string().max(4_096).refine(isWorkspaceKey).nullable(),
+        activeWorkspaceExecutionHostId: z.string().max(1_024).refine(isExecutionHostId).nullable()
+      })
+      .optional()
+      .catch(undefined),
+    // Kept for telemetry on a later undo or host failure. Lenient: an unknown value reads as absent.
+    initiator: z.enum(['auto', 'user']).optional().catch(undefined),
     manifest: z.unknown()
   })
 )
@@ -110,6 +131,9 @@ const WslMoveCutoverSchema = lazyZodSchema(() =>
 export type WslMoveCutover = Omit<z.infer<typeof WslMoveCutoverSchema>, 'manifest'> & {
   manifest: OrcadMigrationManifest & { source: OrcadMigrationLocalWslManifestSource }
 }
+
+/** The local session's focus a move journals before its pause clears it. */
+export type WslMoveFocusBeforePause = NonNullable<WslMoveCutover['focusBeforePause']>
 
 /** One in-flight move per distro; WSL resolves distro names case-insensitively. */
 export function wslMoveJournalKey(distro: string): string {

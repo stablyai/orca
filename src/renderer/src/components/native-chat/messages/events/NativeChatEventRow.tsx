@@ -1,9 +1,11 @@
 import { Children, useContext, useId, useLayoutEffect, useRef, useState, type Ref } from 'react'
-import { ChevronRight, X } from 'lucide-react'
+import { Check, ChevronRight, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
+import type { WorkerActivityBadge } from '../../../../../../shared/orchestration/workers/worker-activity-badge'
 import {
   NativeChatMessageTimestamp,
   useNativeChatMessageTimeLabel
@@ -19,37 +21,58 @@ const REVEAL_POINTER =
   'can-hover:pointer-events-none group-hover/event-row:pointer-events-auto group-has-[:focus-visible]/event-row:pointer-events-auto'
 export const NATIVE_CHAT_EVENT_ROW_REVEAL = `${REVEAL_OPACITY} ${REVEAL_POINTER}`
 
-export type NativeChatEventBadge = 'running' | 'failed' | 'needs-input' | 'queued' | 'done'
+export type NativeChatEventBadge =
+  | WorkerActivityBadge
+  | 'running'
+  | 'failed'
+  | 'passed'
+  | 'needs-input'
+  | 'queued'
+  | 'done'
 
-/** The row's 14px mark with its state in a badge at the bottom right: a spinner while it runs, a red ✕ when it failed. */
+/** The row's 14px mark with its state in a badge at the bottom right: a spinner while it runs, a red ✕ when it failed, a green ✓ when it passed. */
 export function NativeChatEventIcon({
   children,
   badge,
-  badgeClassName
+  badgeClassName,
+  staticWorkingBadge = false
 }: {
   children: React.ReactNode
   badge?: NativeChatEventBadge | null
   badgeClassName?: string
+  staticWorkingBadge?: boolean
 }): React.JSX.Element {
   return (
     <span className="relative flex size-3.5 items-center justify-center">
       {children}
       {badge ? (
         <span
+          aria-hidden
+          data-event-badge={badge}
           className={cn(
             'absolute -right-1 -bottom-1 flex size-2.5 items-center justify-center rounded-full bg-chat-pane',
             badgeClassName
           )}
         >
-          {badge === 'running' ? (
-            <AgentWorkingSpinner className="size-[7px] border-[1.5px]" />
+          {badge === 'running' || badge === 'working' ? (
+            staticWorkingBadge ? (
+              <span className="size-1.5 rounded-full bg-agent-working" />
+            ) : (
+              <AgentWorkingSpinner size={7} />
+            )
           ) : badge === 'failed' ? (
             <span className="flex size-2 items-center justify-center rounded-full bg-destructive text-chat-pane">
               <X className="size-1.5" strokeWidth={4} aria-hidden />
             </span>
+          ) : badge === 'passed' ? (
+            <span className="flex size-2 items-center justify-center rounded-full bg-status-success text-chat-pane">
+              <Check className="size-1.5" strokeWidth={4} aria-hidden />
+            </span>
           ) : badge === 'needs-input' ? (
             <AgentQuestionIcon className="size-2" />
-          ) : badge === 'queued' ? (
+          ) : badge === 'coordinator' ? (
+            <AgentQuestionIcon className="size-2 text-muted-foreground" />
+          ) : badge === 'queued' || badge === 'idle' ? (
             <span className="size-2 rounded-full border-[1.5px] border-muted-foreground" />
           ) : (
             <span className="size-2 rounded-full bg-status-success" />
@@ -89,12 +112,7 @@ export function NativeChatEventDetails({
     const measure = () => setCut(node.scrollHeight > node.clientHeight + 1)
     measure()
     // A narrower transcript or an image that loads later can push the words past the cut.
-    const observer = new ResizeObserver(measure)
-    observer.observe(node)
-    for (const child of node.children) {
-      observer.observe(child)
-    }
-    return () => observer.disconnect()
+    return observeElementsResize([node, ...Array.from(node.children)], measure)
   }, [children, full, rows])
   if (rows) {
     return (
@@ -178,11 +196,15 @@ export function NativeChatEventRow({
   buttonRef,
   clampDetails = true,
   detailsAreRows = false,
+  chevronInline = false,
+  staticWorkingBadge = false,
   className
 }: {
   icon: React.ReactNode
   /** Its state on the mark; screen readers hear it with the row's words. */
   badge?: NativeChatEventBadge | null
+  /** Render a static amber dot instead of a spinner for running/working badges. */
+  staticWorkingBadge?: boolean
   /** The row's words; may hold links and chips. */
   children: React.ReactNode
   /** The words as plain text: the row button's name, with the time. */
@@ -201,12 +223,15 @@ export function NativeChatEventRow({
   /** Reports cut at about four lines; a short list of links shows whole. */
   clampDetails?: boolean
   detailsAreRows?: boolean
+  /** The chevron follows the words, always shown, as a summary row's only control. */
+  chevronInline?: boolean
   className?: string
 }): React.JSX.Element {
   const disclosure = useNativeChatDisclosure(disclosureKey, defaultOpen)
   const { findActive } = useContext(NativeChatToolRunWindowContext)
   const t = useTranslate()
-  const time = useNativeChatMessageTimeLabel(timestamp)
+  const toggles = details !== undefined && details !== null && details !== false
+  const time = useNativeChatMessageTimeLabel(toggles ? timestamp : null)
   const state =
     badge === 'running'
       ? t('components.native-chat.eventRow.running', 'Running')
@@ -214,7 +239,6 @@ export function NativeChatEventRow({
         ? t('components.native-chat.eventRow.failed', 'Failed')
         : null
   const detailsId = useId()
-  const toggles = details !== undefined && details !== null && details !== false
   const open = openProp ?? disclosure.open
   const hasTime = timestamp !== undefined && timestamp !== null
   // Find searches drawn text: while it has a query, folded details are drawn so it can reach them.
@@ -247,7 +271,9 @@ export function NativeChatEventRow({
               'pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto'
           )}
         >
-          <NativeChatEventIcon badge={badge}>{icon}</NativeChatEventIcon>
+          <NativeChatEventIcon badge={badge} staticWorkingBadge={staticWorkingBadge}>
+            {icon}
+          </NativeChatEventIcon>
         </span>
         {/* Always one line: its parts sit side by side and the ones that can shrink (chips, names)
             cut short with an ellipsis; clipping only sideways keeps chip focus rings whole. */}
@@ -262,9 +288,18 @@ export function NativeChatEventRow({
           {state && !toggles ? <span className="sr-only">{state}, </span> : null}
           {rowParts(children)}
         </span>
+        {toggles && chevronInline ? (
+          <ChevronRight
+            aria-hidden
+            className={cn(
+              'pointer-events-none relative mt-[5px] -ml-0.5 size-3.5 shrink-0 transition-transform motion-reduce:transition-none',
+              shown && 'rotate-90'
+            )}
+          />
+        ) : null}
         {/* With a pointer the controls lie over the row's end and take no width until shown; touch keeps them in line.
             Over a row button, clicks on the chevron and time fall through to it; only the action takes them. */}
-        {action || toggles || hasTime ? (
+        {action || (toggles && !chevronInline) || hasTime ? (
           <span
             className={cn(
               'relative ml-auto flex h-6 shrink-0 items-center gap-1.5 pl-2',
@@ -285,11 +320,11 @@ export function NativeChatEventRow({
                 {action}
               </span>
             ) : null}
-            {toggles ? (
+            {toggles && !chevronInline ? (
               <ChevronRight
                 aria-hidden
                 className={cn(
-                  'pointer-events-none size-3.5 shrink-0 transition-transform',
+                  'pointer-events-none size-3.5 shrink-0 transition-transform [[data-native-chat-bot-fold-member]_&]:order-last [[data-native-chat-bot-fold-member]_&]:translate-x-1.25',
                   shown && 'rotate-90'
                 )}
               />
