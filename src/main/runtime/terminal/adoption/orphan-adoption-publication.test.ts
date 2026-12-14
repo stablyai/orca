@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
+
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
@@ -56,6 +57,7 @@ it('lists a saved pane whose live terminal no publisher shows once a client adop
         getFolderWorkspaces: () => [workspace],
         getFolderWorkspace: () => workspace,
         getWorkspaceSession: () => session,
+        getWorkspaceSessionHostIds: () => ['local'],
         setWorkspaceSession: () => {},
         flushOrThrow: () => {}
       })

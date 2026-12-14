@@ -17,6 +17,7 @@
     "connectSsh": "Connect to this workspace’s SSH host, then try again.",
     "sshUnavailable": "Terminal launch is unavailable on this SSH host. Open a terminal in the workspace and start the agent there.",
     "reconnectServer": "Reconnect to this workspace’s Orca server, then try again.",
+    "wakeHost": "Wake this WSL host, then try again.",
     "updateServer": "Update Orca on this workspace’s server, then try again.",
     "checkSettings": "Check the agent’s launch settings, then try again.",
     "invalidArgs": "The CLI arguments for {{value0}} have an unclosed quote. Fix them, then try again.",
@@ -314,6 +315,36 @@
       "keywordShow": "show",
       "keywordUnhide": "unhide"
     },
+    "windowMarker": {
+      "inAnotherWindow": "In another window",
+      "inOtherWindows": "In other windows",
+      "aggregateNeedsYou": "{{count}} needs you",
+      "aggregateFailed": "{{count}} failed",
+      "aggregateWorking": "{{count}} working",
+      "aggregateDone": "{{count}} done"
+    },
+    "windowMenu": {
+      "openInNewWindow": "Open in New Window",
+      "openCountInNewWindow_one": "Open {{count}} Workspace in New Window",
+      "openCountInNewWindow_other": "Open {{count}} Workspaces in New Window",
+      "openProjectInNewWindow": "Open Project in New Window",
+      "moveToWindow": "Move to Window",
+      "showWindow": "Show Window",
+      "mainWindow": "Main Window",
+      "moveBackToMainWindow": "Move Back to Main Window",
+      "moveCountBackToMainWindow": "Move {{count}} Back to Main Window",
+      "showHostWindow": "{{host}} (Show Window)",
+      "moveHostBackToMain": "{{host}} (Move Back to Main)",
+      "floatingTerminal": "Floating Terminal",
+      "destinationsFailed": "Could not load window actions.",
+      "busy": "Workspace is already moving between windows.",
+      "archived": "Archived workspaces cannot be opened in a new window.",
+      "notFound": "Workspace is no longer available.",
+      "failed": "Could not move workspace to window.",
+      "projectOpenFailed": "Could not open project in a new window.",
+      "moveBackFailed": "Could not move project back to main window.",
+      "thisComputer": "This computer"
+    },
     "cardSlot": {
       "needsYouLabel": "Waiting on you",
       "failedLabel": "Last turn failed",
@@ -332,6 +363,25 @@
     },
     "agentMarkStack": {
       "summary": "{{agents}} · {{status}}"
+    },
+    "projectWindow": {
+      "searchProject": "Search {{project}}",
+      "settingsOpensInMain": "Settings (opens in main window)",
+      "emptyWorkspaces": "No workspaces in {{project}}",
+      "markerWindow": "Window {{number}}",
+      "markerOtherWindow": "Other window"
+    },
+    "botWindow": {
+      "offlineNotice": "Host is offline. Actions are unavailable until it reconnects.",
+      "offlineBot": "Offline bot"
+    },
+    "tabWindow": {
+      "deletedBotFallback": "Bot",
+      "unavailableWorkspaceFallback": "Workspace",
+      "workspaceArchived": "Archived",
+      "botRemoved": "Bot deleted",
+      "botUnavailable": "Unable to load bot",
+      "workspaceRemoved": "Source workspace removed"
     }
   },
   "app": {
@@ -912,12 +962,16 @@
       "unknownOrigin": "unknown"
     },
     "signInImport": {
-      "title": "Signed in to {{site}} in {{browser}}?",
-      "detail": "Import {{site}} cookies from {{browser}} ({{profile}}) to use that login here. Other sites stay as they are.",
+      "bannerLabel": "Browser login import",
+      "title": "Import {{site}} login from {{browser}}?",
+      "dontAsk": "Don’t ask",
       "never": "Don’t ask for this site",
       "importing": "Importing…",
-      "retry": "Try again",
-      "import": "Import from {{browser}}",
+      "retry": "Retry",
+      "importAction": "Import",
+      "importFailed": "Could not import login from {{browser}}.",
+      "showDetails": "Show details",
+      "hideDetails": "Hide details",
       "notNow": "Not now",
       "imported_one": "Imported {{count}} {{site}} cookie from {{browser}}",
       "imported_other": "Imported {{count}} {{site}} cookies from {{browser}}",
@@ -2782,7 +2836,8 @@
         "all": "All workspaces",
         "none": "No workspaces",
         "allBut": "All but {{names}}",
-        "only": "Only {{names}}"
+        "only": "Only {{names}}",
+        "botsHint": "Bots also need “{{setting}}” on in each bot’s Tools settings."
       },
       "catalog": {
         "noMatch": "No server matches “{{query}}”.",
@@ -3326,7 +3381,13 @@
     "toggleFullScreen": "Toggle Full Screen",
     "undo": "Undo",
     "unhide": "Show All",
-    "zoom": "Zoom"
+    "zoom": "Zoom",
+    "bringAllToFront": "Bring All to Front",
+    "mainWindow": "Main Window",
+    "moveWorkspaceToNewWindow": "Move Workspace to New Window",
+    "moveTabToNewWindow": "Move Tab to New Window",
+    "moveBackToMainWindow": "Move Back to Main Window",
+    "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
     "openOrca": "Open Orca",
@@ -4373,6 +4434,7 @@
         "relayedWslHostMachineOffline": "Orca on {{machine}} isn’t connected. Reconnect to it, then try again.",
         "relayedWslHostNeedsUpdate": "Update Orca in this WSL host on {{machine}} to launch agents on it from here.",
         "relayedWslHostStopped": "This WSL host is stopped. Start it in Orca on {{machine}}, then try again.",
+        "relayedWslHostAsleep": "{{distro}} on {{machine}} is asleep. Wake it to continue.",
         "relayedWslHostUnreachable": "{{machine}} can’t reach this WSL host right now. If it’s stopped, start it in Orca on {{machine}}, then try again."
       },
       "fileOwnerRuntimeTarget": {
@@ -5632,6 +5694,7 @@
         "b15ceb409d": "Search GitHub issues...",
         "eee4df4c66": "Search GitHub PRs...",
         "e592d99051": "All Jira sites",
+        "jiraSiteLabel": "Jira site",
         "d09b7631b7": "Failed to switch Jira site.",
         "8029e2bd4d": "Select one Linear team to open in Linear",
         "609532fae7": "Failed to save default task source.",
@@ -5844,7 +5907,8 @@
         "61ed600d29": "\"{{value0}}\" has unsaved changes. Do you want to save before closing?",
         "5b2c1a9e44": "No agent CLI detected — install one or pick a default agent in Settings.",
         "quitSnapshotSaveFailed": "Quit canceled: the session snapshot could not be saved ({{value0}}).",
-        "reloadSnapshotSaveFailed": "Reload canceled: the session snapshot could not be saved ({{value0}})."
+        "reloadSnapshotSaveFailed": "Reload canceled: the session snapshot could not be saved ({{value0}}).",
+        "heldInputRefusedDuringMove": "Some terminal input could not be delivered while moving windows."
       },
       "TerminalSearch": {
         "db234b7519": "Close",
@@ -7621,9 +7685,6 @@
             "noUsageData": "No usage data",
             "detailed": "Detailed",
             "compact": "Compact",
-            "detailedTooltip": "Full usage with bars, labels, and percentages",
-            "compactTooltip": "Condensed usage: one summary per provider",
-            "footerDetailAria": "Usage footer detail",
             "notChecked": "Not checked",
             "modelWeeklyLimit": "{{model}} weekly limit: {{usage}}",
             "resetsIn": "Resets in {{duration}}",
@@ -7836,7 +7897,8 @@
             "machine": "Machine",
             "currentWorkspace": "Current workspace",
             "unreachable": "Can’t reach",
-            "show": "Show"
+            "show": "Show",
+            "view": "View"
           }
         }
       },
@@ -9167,7 +9229,8 @@
           "keepDefaultBranch": "Except default branch",
           "keepDefaultBranchAria": "Keep the default branch visible while hiding sleeping workspaces",
           "otherClients": "Hide other-client workspaces",
-          "otherClientsAria": "Hide workspaces created from other Orca clients on shared remote servers"
+          "otherClientsAria": "Hide workspaces created from other Orca clients on shared remote servers",
+          "poppedOut": "Hide popped-out workspaces"
         },
         "sidebarHostOptions": {
           "3e102f111c": "All hosts",
@@ -14783,7 +14846,6 @@
         "LinearAgentSkillPane": {
           "title": "Linear",
           "description": "How Linear works in Orca: browse issues, start linked workspaces, and let agents update tickets with /orca-linear.",
-          "skillTitle": "Linear skill",
           "howToUse": "Example prompts",
           "howToUseDescription": "Click a card to copy a prompt. Use these in a Linear-linked worktree after the skill is installed.",
           "manageConnectionHint": "Review connected Linear workspaces and API keys in",
@@ -15103,7 +15165,7 @@
           "manageKeys": "Manage keys",
           "addAccess": "Add access",
           "setupSkillTitle": "2. Install the agent skill",
-          "setupSkillBody": "Gives coding agents /orca-linear for reading, updates, triage, and attaching pull or merge requests.",
+          "setupSkillBody": "Agents use /orca-linear to triage issues, post updates, and link pull or merge requests.",
           "setupVisibleTitle": "3. Show Linear in Tasks",
           "setupVisibleBody": "Keeps Linear in the Tasks source picker and sidebar shortcuts.",
           "setupTitle": "Setup checklist",
@@ -18535,7 +18597,8 @@
             "browseFolderHelp": "Use an existing checkout or folder on this host.",
             "cloneFromUrl": "Clone from URL",
             "cloneFromUrlHelp": "Clone this repository onto {{host}}.",
-            "saveLocation": "Set location"
+            "saveLocation": "Set location",
+            "projectType": "Project type"
           },
           "SmartWorkspaceNameField": {
             "e57c53727c": "Add project...",
@@ -23080,6 +23143,8 @@
         "answerFirst": "Answer the question or approval first.",
         "backgroundTasksRunning": "Background tasks are still running.",
         "waitForBackgroundTasks": "Wait for the background tasks to finish.",
+        "workerTaskOpen": "This chat still has an open worker task.",
+        "waitForWorkerTask": "Try again after that task ends.",
         "messagesUnsettled": "A message you sent earlier isn't confirmed yet.",
         "settleEarlierMessage": "Wait for your earlier message to go through, or retry it.",
         "queueTooLarge": "Too much text is waiting in the queue.",
@@ -23313,6 +23378,7 @@
           "xhigh": "Extra high",
           "max": "Max",
           "ultra": "Ultra",
+          "persistent": "Persistent",
           "standard": "Standard"
         },
         "pendingAttachmentLimit": "Too many attachments are waiting. Finish composing before attaching more.",
@@ -24823,6 +24889,7 @@
         "notSent": "Not sent: {{agent}} isn't signed in.",
         "notSignedIn": "{{agent}} isn't signed in.",
         "notSignedInOnAccount": "{{agent}} isn't signed in on {{account}}.",
+        "notSignedInOnHost": "{{agent}} isn't signed in on {{host}}.",
         "switchedAccountNotSignedIn": "Orca switched this chat to {{account}}, which isn't signed in.",
         "opensAntigravitySettings": "Opens Settings → Accounts → Antigravity",
         "signIn": "Sign in",
@@ -24842,10 +24909,6 @@
         "settings": "Sign-in settings…",
         "switched": "Antigravity now uses {{method}}.",
         "switchFailed": "Orca couldn't change how Antigravity signs in. Try again.",
-        "confirmTitle": "Switch to {{method}}?",
-        "confirmBody": "Antigravity chats running on this host restart. A reply in progress stops; your conversations stay.",
-        "cancel": "Cancel",
-        "confirm": "Switch",
         "otherWays": "You can sign in with an API key or gcloud instead.",
         "moreOptions": "More options…",
         "useApiKey": "Use your Gemini API key",
@@ -27753,6 +27816,7 @@
       "notSignedIn": "{{agent}} is out of usage. Your other accounts need signing in again before Orca can switch.",
       "couldNotCheck": "Couldn't check the other {{agent}} accounts, so this chat stays on this one.",
       "historyCannotMove": "{{agent}} is out of usage, but this chat can't continue on another account. Start a new chat to use one.",
+      "staysOnProfile": "This chat stays on {{from}}. New chats use {{to}}.",
       "onwardMoved": "{{from}} isn't signed in. Switched to {{to}}.",
       "onwardStopped": "{{from}} isn't signed in, and no other {{agent}} account is ready. Sign in to {{from}} to continue."
     },
@@ -27915,6 +27979,8 @@
       "systemDefault": "System default",
       "unnamedAccount": "Claude account",
       "systemDefaultNamed": "System default: {{value0}}",
+      "systemDefaultMissingSignIn": "No Claude sign-in was found for {{value0}}.",
+      "systemDefaultExpiredSignIn": "The Claude login for {{value0}} needs a fresh sign-in.",
       "systemDefaultIsSaved": "System default is signed in as {{value0}}, which is also a saved account. An earlier Orca version may have copied that login there. If it is not your own login, select System default and run claude /login.",
       "systemDefaultIsSavedDismiss": "Dismiss",
       "signInRequired": "Sign in again to use this account",
@@ -28989,6 +29055,11 @@
       "pathConflictUnnamed": "Moving projects to the {{distro}} host is paused: a project is already on the host as a different project. Remove one of them, then Check again.",
       "autoMovedNotice": "Orca moved your {{distro}} projects to its WSL host while you were away.",
       "autoMovedNoticeDetail": "They open from the host now. The sidebar lists them under Moved to WSL hosts.",
+      "autoMovedNoticeSkipped_one": "{{count}} project stayed on this computer because its folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
+      "autoMovedNoticeSkipped_other": "{{count}} projects stayed on this computer because their folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
+      "autoMovedNoticeSkippedNamed_one": "{{count}} project stayed on this computer because its folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
+      "autoMovedNoticeSkippedNamed_other": "{{count}} projects stayed on this computer because their folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
+      "autoMovedNoticeSkippedNamesMore": "{{names}} and {{others}} more",
       "autoMovedNoticeOk": "OK",
       "autoStoppedNotice": "Orca stopped moving your {{distro}} projects on its own.",
       "autoStoppedNoticeDetail": "Check the {{distro}} host in Settings, then choose Check again."
@@ -31600,6 +31671,7 @@
       "stopCouldNotBeConfirmed": "Stop could not be confirmed.",
       "useEachBotSNativeSessionForCommands": "Use each bot’s native session for commands.",
       "attachmentsHostTooOld": "{{host}} needs an update to attach files in group chats.",
+      "attachmentsHostUnreachable": "Can't reach {{host}}. Check that it's online and connected, then try again.",
       "loadEarlierMessages": "Load earlier messages",
       "loadingGroup": "Loading group…",
       "manageMembers": "Manage members",
@@ -31695,7 +31767,8 @@
       "deliveryUnconfirmed": "Delivery unconfirmed",
       "starting": "Starting…",
       "notStarted": "Not started",
-      "renameThreadNeedsHostUpdate": "Update Orca on {{host}} to rename threads."
+      "renameThreadNeedsHostUpdate": "Update Orca on {{host}} to rename threads.",
+      "claimWindowFailed": "Could not add this group to this window."
     },
     "google": {
       "turnOn": {
@@ -31949,7 +32022,7 @@
         "title": "Sign in to connect",
         "note": "Your browser opens Google’s sign-in. Your Google sign-in stays on this computer.",
         "warning": "Google will show a warning because this app is yours and brand new. Choose Advanced, then Go to Orca, and tick every box on the next screen.",
-        "noteOnHost": "Orca’s browser for {{host}} opens Google’s sign-in. Your Google sign-in stays on {{host}}."
+        "noteOnHost": "Your browser opens Google’s sign-in. Your Google sign-in stays on {{host}}."
       },
       "connected": {
         "heading": "Google connected",
@@ -32624,6 +32697,7 @@
       "sortManualDescription": "Drag bots to arrange them. New bots go on top.",
       "sortSmartDescription": "Bots that need you, then most recent activity.",
       "hidePaused": "Hide paused bots",
+      "hidePoppedOut": "Hide popped-out bots",
       "hideShared": "Hide shared agents",
       "hideSleepingBots": "Hide sleeping bots",
       "hideSleepingBotsAria": "Hide bots with nothing running, waiting on you, or unread",
@@ -33146,8 +33220,6 @@
       "createBotToConnect": "Create a bot on {{host}} to connect this.",
       "botWorkspaceUnavailable": "This agent’s workspace isn’t available here now, so the page can’t open in it.",
       "signIn": {
-        "waitingFirst": "Log in with the Orca account {{host}} should use, in Orca’s browser for {{host}}. Check the page shows {{code}}.",
-        "waiting": "Approve in Orca’s browser for {{host}}. Check the page shows {{code}}.",
         "copied": "Link copied.",
         "copyLink": "Copy link",
         "cancel": "Cancel",
@@ -33913,6 +33985,33 @@
       "backTip": "Back (Esc)"
     },
     "offline": "Offline",
+    "windowMenu": {
+      "busy": "Bot is already moving between windows.",
+      "notFound": "Bot is no longer available.",
+      "failed": "Could not open bot in a new window.",
+      "moveBackFailed": "Could not move bot back to main window.",
+      "moveBackToMainWindow": "Move back to main window",
+      "openCountInNewWindow_one": "Open {{count}} Bot in New Window",
+      "openCountInNewWindow_other": "Open {{count}} Bots in New Window"
+    },
+    "batchMenu": {
+      "pauseDisabled": "Pause Bots",
+      "pauseCount_one": "Pause {{count}} Bot",
+      "pauseCount_other": "Pause {{count}} Bots",
+      "resumeCount_one": "Resume {{count}} Bot",
+      "resumeCount_other": "Resume {{count}} Bots",
+      "markCountRead": "Mark {{count}} Read",
+      "markCountUnread": "Mark {{count}} Unread",
+      "deleteDisabled": "Delete Bots…",
+      "deleteCount_one": "Delete {{count}} Bot…",
+      "deleteCount_other": "Delete {{count}} Bots…",
+      "deleteTitle_one": "Delete {{count}} bot?",
+      "deleteTitle_other": "Delete {{count}} bots?",
+      "deleteDescription": "Their folders stay on disk, with their soul and memory: {{names}}.",
+      "deleteConfirm_one": "Delete {{count}} bot",
+      "deleteConfirm_other": "Delete {{count}} bots",
+      "andMore": "{{names}} and {{count}} more"
+    },
     "discord": {
       "connect": {
         "linked": "Discord linked.",
@@ -34622,6 +34721,7 @@
     "offline": "Offline",
     "unconfirmed": "Unconfirmed",
     "loading": "Loading…",
+    "choose": "Choose…",
     "automaticHelp": "Update supported CLIs between sessions",
     "veto": "Auto-update unavailable on {{host}}",
     "saved": "Saved",
@@ -34960,6 +35060,65 @@
         }
       }
     }
+  },
+  "window": {
+    "workspaceHeader": {
+      "moveBack": "Move back",
+      "moveBackToMain": "Move back to main window",
+      "moveBackToProject": "Move back to project window",
+      "moveBackToBot": "Move back to bot window"
+    },
+    "tabHeader": {
+      "moveBackTo": "Move back to {{window}}",
+      "showWindow": "Show {{window}}"
+    },
+    "split": {
+      "allTabsElsewhere": "All tabs are in other windows"
+    },
+    "ownership": {
+      "showAction": "Show",
+      "moveFailedTitle": "Could not move workspace to window",
+      "reparentedTitle": "{{name}} moved to {{window}} with its parent",
+      "moveFailedNoActiveWorkspace": "Select a workspace before moving it to a new window",
+      "moveFailedArchived": "Archived workspaces cannot be opened in a new window"
+    }
+  },
+  "ownership": {
+    "createdElsewhere": {
+      "title": "{{name}} created in {{window}}",
+      "projectDescription": "{{project}} lives in its own window.",
+      "show": "Show",
+      "openWindow": "Open {{window}}",
+      "agentLaunchFailedTitle": "Could not start agent in {{window}}",
+      "agentLaunchFailedWithReason": "{{name}} was created, but the agent did not start: {{reason}}",
+      "agentLaunchFailedDescription": "{{name}} was created, but the agent did not start. Open it to start the agent manually.",
+      "agentLaunchTimedOutTitle": "Timed out waiting for {{window}}",
+      "agentLaunchTimedOutDescription": "{{name}} was created, but {{window}} did not confirm the agent started. Open {{window}} to check before starting it again.",
+      "promptCopied": "Prompt copied to clipboard",
+      "copyPrompt": "Copy prompt",
+      "launchUnavailable": "Cross-window agent launch is unavailable.",
+      "launchFailedFallback": "Failed to start agent in owner window."
+    },
+    "launchAgent": {
+      "workspaceMissing": "Workspace was not found in the owner window."
+    }
+  },
+  "floatingTerminal": {
+    "claimFailed": "Could not move floating terminal to this window."
+  },
+  "tabWindow": {
+    "moveToNewWindow": "Move to New Window",
+    "moveToWindow": "Move to Window",
+    "moveGroupToNewWindow": "Move Group to New Window",
+    "moveGroupToWindow": "Move Group to Window",
+    "busy": "This workspace is already moving between windows.",
+    "notFound": "This tab is no longer open.",
+    "failed": "Could not move to that window.",
+    "showWindow": "Show Window",
+    "moveBack": "Move Back",
+    "moveBackFailed": "Could not move the tabs back.",
+    "chip_one": "{{count}} tab in {{window}}",
+    "chip_other": "{{count}} tabs in {{window}}"
   },
   "hosts": {
     "relayedWsl": {

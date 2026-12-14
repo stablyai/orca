@@ -14,12 +14,10 @@ import type {
   CodexManagedAccount
 } from '../../../shared/agent-accounts/managed-account-types'
 import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import {
-  isHostCodexSwitchAccount,
-  readAccountSwitchUsage
-} from '../../../shared/agent-accounts/account-switch-usage'
+import { readAccountSwitchUsage } from '../../../shared/agent-accounts/account-switch-usage'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { memoizeStringResult } from '../../../shared/collections/string-result-cache'
+import { switchDestinationBlock } from '../../../shared/agent-accounts/switch-destination'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -186,15 +184,11 @@ export async function resolveNextHostAccount(input: {
 
   for (const account of candidates) {
     input.assertCurrent?.()
-    const canReadLogin =
-      (provider !== 'claude' || router !== undefined) &&
-      ('managedHomePath' in account
-        ? isHostCodexSwitchAccount(account)
-        : account.managedAuthRuntime !== 'wsl')
-    if (!canReadLogin) {
+    const block = switchDestinationBlock(account, paused)
+    if (block === 'other-runtime' || (provider === 'claude' && router === undefined)) {
       continue
     }
-    if (paused.has(account.id)) {
+    if (block === 'paused') {
       skip(account, 'paused')
       continue
     }

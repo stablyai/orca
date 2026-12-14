@@ -1,0 +1,55 @@
+/** The sidecar's schema for a record's park reason and its notice, built inside lazy schemas. */
+import { z } from 'zod'
+import { WSL_MOVE_NOTICE_SKIPPED_MAX } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+
+/** Built inside the lazy schemas that use it. */
+export const parkReason = () =>
+  z.enum([
+    'export-incomplete',
+    'manifest-too-large',
+    'host-update-required',
+    'attempts-exhausted',
+    'not-now',
+    'declined',
+    'removal-pending',
+    'stuck',
+    'finish-pending',
+    'path-conflict'
+  ])
+
+/** A notice this build can't read reads as absent; a skipped list it can't read, as no list. */
+export const wslMoveOrchestratorNoticeSchema = () =>
+  z
+    .discriminatedUnion('kind', [
+      z.object({
+        kind: z.literal('moved'),
+        migrationId: z.string(),
+        pending: z.literal(true).optional(),
+        // Lenient: a list this build can't read drops only the list, never the notice.
+        skipped: z
+          .array(
+            z.object({
+              id: z.string(),
+              reason: z.enum(['host-path-conflict', 'move-path-duplicate'])
+            })
+          )
+          .max(WSL_MOVE_NOTICE_SKIPPED_MAX)
+          .optional()
+          .catch(undefined),
+        skippedMore: z.number().int().positive().optional().catch(undefined)
+      }),
+      z.object({
+        kind: z.literal('needs-attention'),
+        reason: parkReason()
+      })
+    ])
+    // A count past a list that didn't read would understate it: without the list, no count.
+    .transform((notice) => {
+      if (notice.kind !== 'moved' || notice.skipped || notice.skippedMore === undefined) {
+        return notice
+      }
+      const { skippedMore: _past, ...rest } = notice
+      return rest
+    })
+    .optional()
+    .catch(undefined)

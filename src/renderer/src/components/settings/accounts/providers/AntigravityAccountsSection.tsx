@@ -17,10 +17,6 @@ import {
   readAntigravityRunningSessionsPolicy
 } from '@/lib/provider-accounts/antigravity-account-switch-sessions'
 import { AccountProvider, ProviderDirectory, useAccountFilter } from '../account-provider'
-import type {
-  AntigravityAccountUsage,
-  ProviderRateLimits
-} from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   AntigravityAccountSummary,
@@ -68,6 +64,7 @@ export function AntigravityAccountsSection({
   label,
   limits,
   accountUsage,
+  inactiveReads,
   ownerPlatform
 }: {
   owner: RuntimeClientTarget
@@ -76,8 +73,9 @@ export function AntigravityAccountsSection({
   pausedAccounts?: AccountsPanePaused
   target: AntigravityAccountTarget
   label: string
-  limits?: ProviderRateLimits | null
-  accountUsage?: readonly AntigravityAccountUsage[]
+  limits?: Parameters<typeof agyAccountView>[1]
+  accountUsage?: Parameters<typeof agyAccountView>[2]
+  inactiveReads?: Parameters<typeof agyAccountView>[3]
   ownerPlatform?: string | null
 }): React.JSX.Element {
   const t = useTranslate()
@@ -275,7 +273,7 @@ export function AntigravityAccountsSection({
           "Uses agy's own saved accounts. Switching applies to new agy sessions."
         )
 
-  const view = agyAccountView(state, limits, accountUsage)
+  const view = agyAccountView(state, limits, accountUsage, inactiveReads)
   const login = state?.currentAccount
   const unsaved = login && !login.unread && !state?.activeAccountId
   const fallback = t('accounts.antigravity.saved', 'Saved Google account')
