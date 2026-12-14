@@ -29,8 +29,9 @@ export function withWslMoveOwnMoveNotice(
       return withoutWslMoveNeedsAttention(withSkippedSeen(next, outcome))
     }
     if (outcome.next === 'idle') {
-      // Their dialog listed what stays: Orca's own moves don't tell it again.
-      return withSkippedSeen(next, outcome)
+      // Their dialog listed what stays: Orca's own moves don't tell it again. One that listed
+      // nothing (nothing to move, or no move possible) says nothing of the last list.
+      return outcome.skipped?.length ? withSkippedSeen(next, outcome) : next
     }
     // A forever-park the user's own move reached: their dialog said why, so it is marked told,
     // and the stored-park notice never later reads it as Orca's own.
@@ -56,6 +57,9 @@ export function withWslMoveNotice(
   if (!notice) {
     return record
   }
+  if (notice.kind === 'left-behind' && record.notice && record.notice.kind !== 'left-behind') {
+    return withLeftBehindKept(record, record.notice, notice)
+  }
   const replaced = record.notice?.kind !== 'needs-attention' && record.notice?.skipped?.length
   const kept = replaced ? withSkippedSeen(record, {}) : record
   if (notice.kind === 'needs-attention') {
@@ -64,6 +68,28 @@ export function withWslMoveNotice(
   return notice.kind === 'moved' && notice.pending
     ? { ...kept, notice }
     : withSkippedSeen({ ...kept, notice }, notice)
+}
+
+/**
+ * A left-behind list never replaces an unread notice. A moved one keeps its news and takes the
+ * newer list; a needs-attention one stays as it is, and the list (not marked told) waits for a
+ * later run.
+ */
+function withLeftBehindKept(
+  record: WslMoveOrchestratorRecord,
+  unread: Exclude<WslMoveOrchestratorNotice, { kind: 'left-behind' }>,
+  list: Extract<WslMoveOrchestratorNotice, { kind: 'left-behind' }>
+): WslMoveOrchestratorRecord {
+  if (unread.kind !== 'moved') {
+    return record
+  }
+  const { skippedMore: _older, ...moved } = unread
+  const notice = {
+    ...moved,
+    skipped: list.skipped,
+    ...(list.skippedMore ? { skippedMore: list.skippedMore } : {})
+  }
+  return notice.pending ? { ...record, notice } : withSkippedSeen({ ...record, notice }, notice)
 }
 
 /** The sorted ids of a skipped list, as `toldSkipped` keeps them. */

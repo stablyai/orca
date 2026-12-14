@@ -215,6 +215,60 @@ describe('the notice of what an automatic move left on this computer', () => {
     expect(earnsLeftBehind(dismissed)).toBe(false)
   })
 
+  it('keeps an unread moved notice, taking the newer list into it', async () => {
+    startReturns(movedLeaving(refused.slice(0, 1)))
+    await orchestrator.trigger('Ubuntu', 'connect')
+    // A new conflict since: the next run finds nothing to move, the moved news still unread.
+    nothingNew(refused)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    const [kept] = orchestrator.list()
+    expect(kept?.notice).toEqual({
+      kind: 'moved',
+      migrationId: 'm1',
+      skipped: [
+        { id: 'app', reason: 'host-path-conflict' },
+        { id: 'site-again', reason: 'move-path-duplicate' }
+      ]
+    })
+    expect(kept?.toldSkipped).toEqual(['app', 'site-again'])
+  })
+
+  it('never replaces an unread needs-attention notice, telling the list after it', () => {
+    const attention: WslMoveOrchestratorRecord = {
+      distro: 'Ubuntu',
+      state: { kind: 'idle' },
+      attempts: 0,
+      appVersion: '1.0.0',
+      updatedAt: 0,
+      answer: null,
+      notice: { kind: 'needs-attention', reason: 'manifest-too-large' },
+      toldOf: 'manifest-too-large'
+    }
+    const outcome = classifyWslMoveOutcome({
+      outcome: 'refused',
+      code: 'wsl_move_nothing_new',
+      refused
+    })
+    const next = withWslMoveOwnMoveNotice(attention, attention, outcome, { trigger: 'connect' })
+    expect(next.notice).toEqual(attention.notice)
+    expect(next.toldSkipped).toBeUndefined()
+    const { notice: _dismissed, ...later } = next
+    expect(earnsLeftBehind(later)).toBe(true)
+  })
+
+  it('keeps the told list through the user’s own check that listed nothing', async () => {
+    nothingNew(refused)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    await orchestrator.userAction('Ubuntu', 'notice-seen')
+    for (const code of ['wsl_move_unavailable', 'wsl_move_nothing_new'] as const) {
+      vi.mocked(ports.preview).mockResolvedValueOnce({ outcome: 'refused', code })
+      await orchestrator.trigger('Ubuntu', 'user')
+      expect(orchestrator.list()[0]?.toldSkipped).toEqual(['app', 'site-again'])
+    }
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(orchestrator.list()[0]?.notice).toBeUndefined()
+  })
+
   it('does not tell what the user’s own move showed them', async () => {
     nothingNew(refused)
     await orchestrator.trigger('Ubuntu', 'user')
