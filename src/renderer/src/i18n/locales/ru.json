@@ -36285,6 +36285,8 @@
       "unavailableOnPage": "Недоступно на этой странице"
     },
     "usage": {
+      "blockedUntilReset": "Заблокировано до сброса лимита {{window}} через {{duration}}",
+      "blockedUntilResetUnknown": "Заблокировано до сброса лимита {{window}}",
       "cursorModelsPool": "Модели Cursor"
     }
   },

@@ -35674,6 +35674,8 @@
       "unavailableOnPage": "Não disponível nesta página"
     },
     "usage": {
+      "blockedUntilReset": "Bloqueado até o limite {{window}} ser redefinido em {{duration}}",
+      "blockedUntilResetUnknown": "Bloqueado até o limite {{window}} ser redefinido",
       "cursorModelsPool": "Modelos do Cursor"
     }
   },
