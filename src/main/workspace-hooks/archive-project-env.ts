@@ -1,3 +1,5 @@
+import { lstat, realpath } from 'node:fs/promises'
+import { join } from 'node:path'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -14,7 +16,8 @@ export type ArchiveProjectStore = Pick<
 export async function archiveProjectEnv(
   store: ArchiveProjectStore | undefined,
   repo: WorkspaceHookOwner,
-  script: string
+  script: string,
+  cwd: string
 ): Promise<Record<string, string>> {
   if (
     !store?.getProjects ||
@@ -42,6 +45,7 @@ export async function archiveProjectEnv(
   if (!authorized()) {
     return {}
   }
+  const checkout = await archiveCheckoutIdentity(cwd)
   const { resolveProjectRuntimeContext } =
     await import('../runtime/project-context/project-runtime-context-resolver')
   const { env, project } = await resolveProjectRuntimeContext({
@@ -59,10 +63,41 @@ export async function archiveProjectEnv(
     return {}
   }
   if (
+    checkout !== (await archiveCheckoutIdentity(cwd)) ||
     !authorized() ||
     store.getProjectHostSetups().find((entry) => entry.repoId === repo.id)?.projectId !== project.id
   ) {
     throw new Error('Project or archive command changed. Review the settings and retry removal.')
   }
+  if (
+    Object.entries(env).some(
+      ([key, value]) => key.includes('=') || key.includes('\0') || value.includes('\0')
+    )
+  ) {
+    throw new Error('Invalid archive environment')
+  }
   return env
+}
+
+async function archiveCheckoutIdentity(cwd: string): Promise<string> {
+  const dir = await lstat(cwd, { bigint: true })
+  const marker = await lstat(join(cwd, '.git'), { bigint: true }).catch(
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') {
+        return null
+      }
+      throw error
+    }
+  )
+  if (!dir.isDirectory() || marker?.isSymbolicLink()) {
+    throw new Error('Invalid archive checkout')
+  }
+  return JSON.stringify([
+    await realpath(cwd),
+    String(dir.dev),
+    String(dir.ino),
+    String(dir.birthtimeNs),
+    String(marker?.ino),
+    String(marker?.ctimeNs)
+  ])
 }

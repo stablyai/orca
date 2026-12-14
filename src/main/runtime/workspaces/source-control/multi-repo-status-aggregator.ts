@@ -112,7 +112,17 @@ async function statusToken(
       unstaged.slice(i, i + 16).map(async (change) => {
         try {
           const stat = await fs.lstat(path.join(root, change.path), { bigint: true })
-          if (stat.isDirectory()) {
+          if (
+            stat.isDirectory() &&
+            (await fs
+              .lstat(path.join(root, change.path, '.git'))
+              .catch((error: NodeJS.ErrnoException) => {
+                if (error.code === 'ENOENT') {
+                  return null
+                }
+                throw error
+              }))
+          ) {
             // An already modified gitlink keeps the same porcelain and directory times across commits.
             const head = await runProcess({
               program: 'git',

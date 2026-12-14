@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useStore } from 'zustand'
 import { AlertTriangle, GitCommitHorizontal, GitPullRequest, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -14,7 +14,11 @@ import { TaskFolderRepoCard } from './TaskFolderRepoCard'
 import { TaskFolderRepoFilterBar } from './TaskFolderRepoFilterBar'
 import { TaskFolderStatusError } from './TaskFolderStatusError'
 import { useTaskFolderStatus } from './use-task-folder-status'
-import { taskFolderReviewSession, taskFolderReviewPlan } from './task-folder-review-session'
+import {
+  canPublishMember,
+  taskFolderReviewSession,
+  taskFolderReviewPlan
+} from './task-folder-review-session'
 import { useSourceControlSectionActive } from './worktree-scope'
 import {
   commitTaskFolderMember,
@@ -76,10 +80,22 @@ export function TaskFolderUnifiedSourceControl({
   const draft = drafts[scope]
   const message = draft?.message ?? ''
   const needsReview = Boolean(snapshot && message && draft.reviewed !== fingerprint)
-  const commitDisabled = blocked || !!warning || needsReview || !message.trim() || !plan.length
-  const pushTargets = targets.filter(
-    (repo) => !repo.error && repo.branch && !repo.changes.some((change) => change.unmerged)
-  )
+  const [pendingDiffs, setPendingDiffs] = useState<Record<string, string>>({})
+  const onDiffPending = useCallback((root: string, file: string, pending: boolean) => {
+    setPendingDiffs((prev) => {
+      const next = { ...prev }
+      if (pending) {
+        next[root] = file
+      } else {
+        delete next[root]
+      }
+      return next
+    })
+  }, [])
+  const previewPending = plan.some(({ repo, paths }) => paths.includes(pendingDiffs[repo.rootPath]))
+  const commitDisabled =
+    previewPending || blocked || !!warning || needsReview || !message.trim() || !plan.length
+  const pushTargets = targets.filter(canPublishMember)
   const pushDisabled =
     blocked || !!warning || !pushTargets.length || pushTargets.length !== targets.length
   const commitPlaceholder = t('sourceControl.multiRepo.commitPlaceholder', 'Commit message')
@@ -104,13 +120,7 @@ export function TaskFolderUnifiedSourceControl({
     if (blocked || session.getState().running) {
       return
     }
-    if (
-      single
-        ? single.error || !single.branch || single.changes.some((change) => change.unmerged)
-        : action === 'commit'
-          ? commitDisabled
-          : pushDisabled
-    ) {
+    if (single ? !canPublishMember(single) : action === 'commit' ? commitDisabled : pushDisabled) {
       return
     }
     const committing = action === 'commit'
@@ -309,7 +319,7 @@ export function TaskFolderUnifiedSourceControl({
                   type="button"
                   variant="outline"
                   size="xs-tight"
-                  disabled={blocked}
+                  disabled={blocked || previewPending}
                   onClick={() => updateMessage(message, fingerprint)}
                 >
                   {t('sourceControl.multiRepo.reviewed', 'Confirm selection')}
@@ -365,12 +375,8 @@ export function TaskFolderUnifiedSourceControl({
                   }))
                 }
                 defaultExpanded={!batch || repo.changes.length > 0 || !!repo.error}
-                pushDisabled={
-                  blocked ||
-                  !!repo.error ||
-                  !repo.branch ||
-                  repo.changes.some((change) => change.unmerged)
-                }
+                pushDisabled={blocked || !canPublishMember(repo)}
+                onDiffPending={onDiffPending}
                 onPushAndPr={() => void run('push', repo)}
                 diffRefresh={diffRefresh}
                 selectionDisabled={!!running}

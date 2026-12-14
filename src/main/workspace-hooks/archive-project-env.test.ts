@@ -34,15 +34,17 @@ it('restricts project values to the current local archive command on the registe
       }
     ]
   }
-  expect(await archiveProjectEnv(store, repo, 'cleanup')).toEqual({ APP_ENV: 'private' })
-  expect(await archiveProjectEnv(store, repo, 'shared\ncleanup')).toEqual({})
+  expect(await archiveProjectEnv(store, repo, 'cleanup', process.cwd())).toEqual({
+    APP_ENV: 'private'
+  })
+  expect(await archiveProjectEnv(store, repo, 'shared\ncleanup', process.cwd())).toEqual({})
   hostId = 'ssh:other'
-  expect(await archiveProjectEnv(store, repo, 'cleanup')).toEqual({})
+  expect(await archiveProjectEnv(store, repo, 'cleanup', process.cwd())).toEqual({})
   hostId = 'local'
   repo.hookSettings = {
     mode: 'auto',
     scripts: { setup: '', archive: 'cleanup' },
     commandSourcePolicy: 'shared-only'
   }
-  expect(await archiveProjectEnv(store, repo, 'cleanup')).toEqual({})
+  expect(await archiveProjectEnv(store, repo, 'cleanup', process.cwd())).toEqual({})
 })

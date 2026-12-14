@@ -27,3 +27,27 @@ export function classifyHookProcessResult(
   console.log(`[hooks] ${context.hookName} hook completed in ${context.cwd}`)
   return { success: true, output: streams.trim() }
 }
+
+export function hookProcessError(
+  error: Error,
+  stdout: string,
+  stderr: string,
+  context: { hookName: string; cwd: string }
+): HookProcessOutcome {
+  const code = 'code' in error ? error.code : undefined
+  console.error(`[hooks] ${context.hookName} hook failed in ${context.cwd}:`, error.message)
+  return {
+    success: false,
+    output: `${stdout}\n${stderr}\n${error.message}`.trim(),
+    ...(typeof code === 'number' ? { exitCode: code } : {})
+  }
+}
+
+export function hookSpawnFailure(
+  error: unknown,
+  context: { hookName: string; cwd: string }
+): HookProcessOutcome {
+  const message = error instanceof Error ? error.message : String(error)
+  console.error(`[hooks] ${context.hookName} hook failed in ${context.cwd}:`, message)
+  return { success: false, output: message }
+}

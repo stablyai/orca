@@ -1,5 +1,5 @@
-import { memo, useEffect, useState } from 'react'
-import { ChevronDown, ChevronRight, GitPullRequest, LoaderCircle } from 'lucide-react'
+import { useState } from 'react'
+import { ChevronDown, ChevronRight, GitPullRequest } from 'lucide-react'
 import type { MultiRepoRepositoryStatus } from '../../../../../../shared/project/source-control/multi-repo-source-control-types'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import { useTranslate } from '@/i18n/use-translate'
@@ -9,11 +9,8 @@ import { STATUS_COLORS } from '@/lib/source-control/paths/git-path-decoration'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import {
-  getTaskFolderMemberDiff,
-  type TaskFolderSourceControlRoute
-} from '@/runtime/source-control/git/runtime-task-folder-client'
-import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import type { TaskFolderSourceControlRoute } from '@/runtime/source-control/git/runtime-task-folder-client'
+import { TaskFolderInlineDiff } from './TaskFolderInlineDiff'
 
 type TaskFolderRepoCardProps = {
   route: TaskFolderSourceControlRoute
@@ -23,25 +20,13 @@ type TaskFolderRepoCardProps = {
   onToggleInclude: () => void
   defaultExpanded: boolean
   diffRefresh?: number
+  onDiffPending?: (root: string, file: string, pending: boolean) => void
   selectionDisabled?: boolean
   stagedOnly?: boolean
   omitted?: ReadonlySet<string>
   onTogglePath?: (path: string) => void
   pushDisabled: boolean
   onPushAndPr: () => void
-}
-
-function diffLineClass(line: string): string {
-  if (line.startsWith('@@') || line.startsWith('=== ')) {
-    return 'bg-muted/60 text-muted-foreground'
-  }
-  if (line.startsWith('+')) {
-    return 'bg-(--diff-added-background) text-(--diff-added)'
-  }
-  if (line.startsWith('-')) {
-    return 'bg-(--diff-removed-background) text-(--diff-removed)'
-  }
-  return 'text-muted-foreground'
 }
 
 function statusDecorationColor(statusChar: string): string {
@@ -60,67 +45,6 @@ function statusDecorationColor(statusChar: string): string {
   return STATUS_COLORS.modified
 }
 
-const TaskFolderInlineDiff = memo(function TaskFolderInlineDiff({
-  route,
-  root,
-  filePath,
-  untracked
-}: {
-  route: TaskFolderSourceControlRoute
-  root: string
-  filePath: string
-  untracked: boolean
-}): React.JSX.Element {
-  const t = useTranslate()
-  const [text, setText] = useState<string | null>(null)
-  useEffect(() => {
-    let disposed = false
-    void getTaskFolderMemberDiff(route, { memberRootPath: root, filePath, untracked }).then(
-      (result) => {
-        if (!disposed) {
-          // Suppress repeated path and blob headers, preserving rename, mode and hunk context.
-          setText(
-            (untracked ? result.diff.split('\n').slice(2).join('\n') : result.diff)
-              .replace(
-                /^(?:diff --git .*|index [0-9a-f]+\.\.[0-9a-f]+.*|--- .*\n\+\+\+ .*(?=\n@@))\n/gm,
-                ''
-              )
-              .replace(/\n$/, '')
-          )
-        }
-      },
-      (error) => {
-        if (!disposed) {
-          setText(readIpcErrorDetail(error) ?? String(error))
-        }
-      }
-    )
-    return () => {
-      disposed = true
-    }
-  }, [route, root, filePath, untracked])
-  return (
-    <div className="scrollbar-sleek mr-3 my-1 ml-7 max-h-64 overflow-auto rounded-md border border-border/70 bg-background font-mono text-2xs leading-4">
-      {text === null ? (
-        <div className="flex items-center gap-1.5 px-2.5 py-2 text-muted-foreground">
-          <LoaderCircle className="size-3 motion-safe:animate-spin" />
-          {t('sourceControl.multiRepo.loadingDiff', 'Loading diff...')}
-        </div>
-      ) : (
-        <pre className="font-mono text-2xs leading-4 whitespace-pre-wrap break-all">
-          {(text || t('sourceControl.multiRepo.emptyDiff', 'No textual diff available'))
-            .split('\n')
-            .map((line, idx) => (
-              <div key={idx} className={cn('px-2.5', diffLineClass(line))}>
-                {line || ' '}
-              </div>
-            ))}
-        </pre>
-      )}
-    </div>
-  )
-})
-
 export function TaskFolderRepoCard({
   route,
   repo,
@@ -129,6 +53,7 @@ export function TaskFolderRepoCard({
   onToggleInclude,
   defaultExpanded,
   diffRefresh,
+  onDiffPending,
   selectionDisabled,
   stagedOnly,
   omitted,
@@ -293,6 +218,7 @@ export function TaskFolderRepoCard({
                       <TaskFolderInlineDiff
                         key={JSON.stringify([repo.statusToken, diffRefresh])}
                         route={route}
+                        onDiffPending={onDiffPending}
                         root={repo.rootPath}
                         filePath={change.path}
                         untracked={change.untracked}

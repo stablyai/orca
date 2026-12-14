@@ -19,6 +19,7 @@ type ReviewSession = {
 }
 
 // Sidebar changes unmount the panel. Keep selections and in-flight locks with the task.
+const pendingActions = new Map<string, StoreApi<ReviewSession>>()
 const sessions = new BoundedMap<
   string,
   { store: StoreApi<ReviewSession>; route: TaskFolderSourceControlRoute }
@@ -44,6 +45,10 @@ export function taskFolderReviewSession(
     route.worktreeId,
     taskFolderId
   ])
+  const pending = pendingActions.get(key)
+  if (pending) {
+    return pending
+  }
   const existing = sessions.get(key)
   if (existing) {
     return existing.store
@@ -55,6 +60,14 @@ export function taskFolderReviewSession(
     omitted: {},
     running: null
   }))
+  store.subscribe(({ running }, previous) => {
+    if (running && !previous.running) {
+      pendingActions.set(key, store)
+    } else if (!running && previous.running && pendingActions.get(key) === store) {
+      pendingActions.delete(key)
+      sessions.set(key, { store, route })
+    }
+  })
   sessions.set(key, { store, route })
   return store
 }
@@ -85,7 +98,7 @@ export function taskFolderReviewPlan(
   const legacy = repositories.some((repo) => !repo.error && !repo.statusToken)
   const warning = reviewWarning(legacy, targets, t)
   const fingerprint = JSON.stringify(
-    (batch ? repositories : targets).map((repo) => [repo.rootPath, repo.statusToken])
+    plan.map(({ repo, paths }) => [repo.rootPath, repo.statusToken, paths])
   )
   return { repositories, batch, targets, stagedOnly, plan, fileCount, legacy, warning, fingerprint }
 }
@@ -155,4 +168,8 @@ function repositoriesWithMissingMembers(
         )
       }
     })
+}
+
+export function canPublishMember(repo: MultiRepoRepositoryStatus): boolean {
+  return !repo.error && !!repo.branch && !repo.changes.some((change) => change.unmerged)
 }

@@ -27,7 +27,12 @@ import {
 } from '@orca/process-host/process-tree-termination'
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 import { decodeWindowsShellOutput } from '../windows/windows-shell-output-decoding'
-import { classifyHookProcessResult, type HookProcessOutcome } from './hook-process-result'
+import {
+  hookProcessError,
+  hookSpawnFailure,
+  classifyHookProcessResult,
+  type HookProcessOutcome
+} from './hook-process-result'
 import { archiveProjectEnv, type ArchiveProjectStore } from './archive-project-env'
 
 const HOOK_TIMEOUT = 120_000
@@ -41,30 +46,6 @@ const HOOK_OUTPUT_LIMIT_BYTES = 10 * 1024 * 1024
 function readSink(sink: ReturnType<typeof createOutputSink>): string {
   const text = decodeWindowsShellOutput(sink.buffer())
   return sink.truncated() ? `${text}\n[output truncated at ${HOOK_OUTPUT_LIMIT_BYTES} bytes]` : text
-}
-
-function hookProcessError(
-  error: Error,
-  stdout: string,
-  stderr: string,
-  context: { hookName: string; cwd: string }
-): HookProcessOutcome {
-  const code = 'code' in error ? error.code : undefined
-  console.error(`[hooks] ${context.hookName} hook failed in ${context.cwd}:`, error.message)
-  return {
-    success: false,
-    output: `${stdout}\n${stderr}\n${error.message}`.trim(),
-    ...(typeof code === 'number' ? { exitCode: code } : {})
-  }
-}
-
-function hookSpawnFailure(
-  error: unknown,
-  context: { hookName: string; cwd: string }
-): HookProcessOutcome {
-  const message = error instanceof Error ? error.message : String(error)
-  console.error(`[hooks] ${context.hookName} hook failed in ${context.cwd}:`, message)
-  return { success: false, output: message }
 }
 
 async function getHookShell(): Promise<string> {
@@ -239,7 +220,7 @@ export async function runHook(
   let projectEnv: Record<string, string> = {}
   if (hookName === 'archive' && options.projectStore) {
     try {
-      projectEnv = await archiveProjectEnv(options.projectStore, repo, script)
+      projectEnv = await archiveProjectEnv(options.projectStore, repo, script, cwd)
     } catch {
       return {
         success: false,
@@ -294,7 +275,12 @@ export async function runHook(
             ...(process.platform === 'win32' ? {} : { detached: true })
           })
         } catch (error) {
-          settle(hookSpawnFailure(error, { hookName, cwd }))
+          settle(
+            hookSpawnFailure(
+              hideOutput ? new Error('Could not start the local archive command.') : error,
+              { hookName, cwd }
+            )
+          )
           return
         }
         const stdout = createOutputSink(HOOK_OUTPUT_LIMIT_BYTES)
@@ -306,7 +292,14 @@ export async function runHook(
           stream?.on('error', () => {})
         }
         child.on('error', (error) => {
-          settle(hookProcessError(error, readSink(stdout), readSink(stderr), { hookName, cwd }))
+          settle(
+            hookProcessError(
+              hideOutput ? new Error('Local archive process failed.') : error,
+              readSink(stdout),
+              readSink(stderr),
+              { hookName, cwd }
+            )
+          )
         })
         child.on('close', (code, signal) => {
           settle(

@@ -249,12 +249,14 @@ export async function addTaskFolderGitMember(
   ])
   if (base?.startsWith('refs/remotes/')) {
     const wslDistro = parseWslUncPath(args.checkoutPath)?.distro
+    const options = wslDistro ? { wslDistro } : {}
+    const remoteTrackingBase = await resolveRemoteTrackingBase(args.repoPath, base, options)
     await trackSameNameRemoteBase(
       args.checkoutPath,
       branch,
       base.slice('refs/remotes/'.length),
       base,
-      wslDistro ? { wslDistro } : {}
+      { ...options, remoteTrackingBase: remoteTrackingBase ?? undefined }
     )
   }
 }

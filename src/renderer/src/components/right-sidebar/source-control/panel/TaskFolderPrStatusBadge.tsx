@@ -1,3 +1,4 @@
+import { canPublishMember } from './task-folder-review-session'
 import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import {
   AlertCircle,
@@ -22,6 +23,7 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
 type MemberPrTarget = {
+  canPush: boolean
   rootPath: string
   sourcePath: string
   displayName: string
@@ -87,6 +89,7 @@ export function TaskFolderPrStatusBadge({
           rootPath: repo.rootPath,
           sourcePath: memberByCheckoutPath.get(repo.rootPath)?.sourcePath ?? repo.rootPath,
           displayName: repo.displayName,
+          canPush: canPublishMember(repo),
           branch: repo.branch ?? ''
         })),
     [repositories, memberByCheckoutPath]
@@ -261,7 +264,7 @@ function ReviewSummary({
                   type="button"
                   variant="outline"
                   size="xs"
-                  disabled={pending}
+                  disabled={pending || !entry.canPush}
                   onClick={() => onPushAndPr(entry.rootPath, entry.displayName)}
                 >
                   {t('sourceControl.multiRepo.pushPr', 'Push & PR')}

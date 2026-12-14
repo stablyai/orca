@@ -2,6 +2,21 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { isCanonicalPathContained, linkLooseFile } from './task-folder-symlink'
 
+async function realDirectory(dir: string): Promise<boolean> {
+  return (await fs.lstat(dir)).isDirectory() && (await fs.realpath(dir)) === dir
+}
+
+async function linkRegularFile(source: string, target: string): Promise<void> {
+  if (
+    !(await fs.lstat(source)).isFile() ||
+    (await fs.realpath(source)) !== source ||
+    !(await realDirectory(path.dirname(target)))
+  ) {
+    throw new Error('Loose file or destination changed during task creation')
+  }
+  await linkLooseFile(source, target)
+}
+
 // Collect before linking so a large dependency tree is skipped as a unit.
 async function looseFiles(root: string, taskRoot: string): Promise<string[]> {
   if (isCanonicalPathContained(taskRoot, root) || isCanonicalPathContained(root, taskRoot)) {
@@ -11,6 +26,9 @@ async function looseFiles(root: string, taskRoot: string): Promise<string[]> {
   const pending = [root]
   let remaining = 4096
   for (const dir of pending) {
+    if (!(await realDirectory(dir))) {
+      return []
+    }
     const entries = await fs.readdir(dir, { withFileTypes: true })
     remaining -= entries.length + 1
     if (remaining < 0) {
@@ -54,6 +72,9 @@ export async function linkLooseFiles(
   const linked: string[] = []
   async function visit(relativeDir: string): Promise<void> {
     const sourceDir = path.join(sourcePath, relativeDir)
+    if (!(await realDirectory(sourceDir).catch(() => false))) {
+      return
+    }
     const entries = await fs.readdir(sourceDir, { withFileTypes: true }).catch(() => [])
     if (entries.some((entry) => entry.name.toLowerCase() === '.git')) {
       return
@@ -77,7 +98,7 @@ export async function linkLooseFiles(
       }
       try {
         if (entry.isFile()) {
-          await linkLooseFile(source, target)
+          await linkRegularFile(source, target)
           linked.push(relativePath)
         } else if (entry.isDirectory() && !(await fs.lstat(target).catch(() => null))) {
           const files = await looseFiles(source, taskPath)
@@ -98,7 +119,7 @@ export async function linkLooseFiles(
               await fs.mkdir(dir)
               created.add(dir)
             }
-            await linkLooseFile(file, dest)
+            await linkRegularFile(file, dest)
             linked.push(relative.split(path.sep).join('/'))
           }
         }
