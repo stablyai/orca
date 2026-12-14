@@ -1,6 +1,7 @@
 import type { RunRow } from '../../../../orchestration/db/orchestration-records'
 
-// Hide routing-only home_database/coordinator_pane_key and the unread coordinator session id; adding it later changes the wire contract.
+// Hide routing-only home_database/coordinator_pane_key and the raw coordinator session id/generation;
+// run-show exposes the current actor separately instead of widening this receipt.
 const INTERNAL_RUN_COLUMNS = [
   'home_database',
   'coordinator_pane_key',
