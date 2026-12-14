@@ -129,7 +129,6 @@ describe('antigravity child observer backpressure, roster, label, and timer inva
         lane,
         providerSessionId: rootId,
         attaching: false,
-        onReplayOverflow: () => {},
         now: () => 2_000
       })
 
@@ -258,7 +257,6 @@ describe('antigravity child observer backpressure, roster, label, and timer inva
         lane,
         providerSessionId: rootId,
         attaching: false,
-        onReplayOverflow: () => {},
         now: () => 2_000
       })
 

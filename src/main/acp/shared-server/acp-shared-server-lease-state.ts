@@ -12,7 +12,7 @@ import type { AcpSharedServerLease } from './acp-shared-server-lease'
 import { dropUnroutedFrame, runUnroutedRequest } from './acp-shared-server-session-router'
 import type { AcpSharedServerHost } from './acp-shared-server-types'
 
-/** Sized above LOAD_HISTORY_MAX_FRAMES (20_000) + settlements and ACP_MAX_LINE_BYTES (31 MiB) so no valid frame or history replay kills a paused lease. */
+/** Sized for settlements and ACP_MAX_LINE_BYTES (31 MiB) so no valid frame kills a paused lease. */
 export const MAX_PAUSED_QUEUE_ENTRIES = 20_480
 export const MAX_PAUSED_QUEUE_BYTES = 64 * 1024 * 1024
 

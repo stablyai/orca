@@ -633,7 +633,6 @@ describe('createAntigravityChildSessionObserver', () => {
         lane,
         providerSessionId: rootId,
         attaching: true,
-        onReplayOverflow: () => {},
         now: () => 2_000
       })
 

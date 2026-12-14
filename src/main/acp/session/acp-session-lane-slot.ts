@@ -54,7 +54,6 @@ export class AcpSessionLaneSlot {
     lane: AcpStructuredLane
     providerSessionId: string
     attaching: boolean
-    onReplayOverflow: () => void
     now: () => number
   }): void {
     this.lane = input.lane
@@ -88,7 +87,7 @@ export class AcpSessionLaneSlot {
     // What the agent replays is kept for catch-up, never written as it arrives.
     this.history =
       input.attaching && input.launch.spec.historyCatchUp
-        ? new AcpLoadHistory(input.providerSessionId, input.onReplayOverflow)
+        ? new AcpLoadHistory(input.providerSessionId)
         : null
     if (input.attaching) {
       input.lane.translator.beginLoad()

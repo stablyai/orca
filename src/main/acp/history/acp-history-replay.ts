@@ -4,36 +4,23 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { NativeChatBlock } from '../../../shared/native-chat/native-chat-types'
 
-/** What one load may keep for catch-up; a larger history is not caught up at all. */
-const LOAD_HISTORY_MAX_FRAMES = 20_000
-const LOAD_HISTORY_MAX_BYTES = 16 * 1024 * 1024
-
 /** One notification the agent sent while it replayed its history, as received. */
 export type AcpLoadHistoryFrame = { method: string; params: unknown }
 
-/** A bounded copy of what one session's load replayed, in arrival order, its own frames only. */
+/** A copy of what one session's load replayed, in arrival order, its own frames only. */
 export class AcpLoadHistory {
   private kept: AcpLoadHistoryFrame[] | null = []
-  private bytes = 0
 
-  constructor(
-    private readonly providerSessionId: string,
-    private readonly onOverflow?: () => void
-  ) {}
+  constructor(private readonly providerSessionId: string) {}
 
   keep(method: string, params: unknown): void {
     if (!this.kept || sessionSchema.safeParse(params).data?.sessionId !== this.providerSessionId) {
       return
     }
-    this.bytes += Buffer.byteLength(JSON.stringify(params), 'utf8')
     this.kept.push({ method, params })
-    if (this.kept.length > LOAD_HISTORY_MAX_FRAMES || this.bytes > LOAD_HISTORY_MAX_BYTES) {
-      this.kept = null
-      this.onOverflow?.()
-    }
   }
 
-  /** Null once the history outgrew what a load keeps. */
+  /** Replay frames for the requested session in provider arrival order. */
   frames(): AcpLoadHistoryFrame[] | null {
     return this.kept
   }

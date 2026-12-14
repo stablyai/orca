@@ -268,7 +268,6 @@ describe('antigravity child observer resilience and reattach invariants', () => 
         lane,
         providerSessionId: rootId,
         attaching: true,
-        onReplayOverflow: () => {},
         now: () => 2_000
       })
 

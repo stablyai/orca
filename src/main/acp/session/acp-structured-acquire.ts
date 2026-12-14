@@ -203,13 +203,7 @@ export async function acquireAcpStructuredSession(input: {
       lane,
       providerSessionId,
       attaching,
-      now,
-      onReplayOverflow: () =>
-        logger.warn(`${agentName} chat did not catch up on turns made outside it`, {
-          scope: 'acp-history-catch-up',
-          sessionId,
-          reason: 'replay-too-large'
-        })
+      now
     })
     return lane
   }
