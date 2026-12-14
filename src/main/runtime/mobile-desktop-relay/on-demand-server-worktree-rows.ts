@@ -12,7 +12,11 @@ import type {
   MobileDesktopRelayHosts,
   MobileDesktopRelayListing
 } from './mobile-desktop-relay-hosts'
-import type { ServerRowsMode, ServerWorktreeRows } from './mobile-relay-host-catalog'
+import type {
+  RowsRefresh,
+  ServerRowsMode,
+  ServerWorktreeRows
+} from './mobile-relay-host-rows-reads'
 import { ServerReadsInParts } from './server-reads-in-parts'
 import {
   describeRelayHost,
@@ -49,7 +53,7 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
     coarse: new Map()
   }
   // Identity-scoped fetches prevent re-pairing from joining old-server work.
-  private readonly refreshing = new Map<string, Promise<MobileDesktopRelayListing | undefined>>()
+  private readonly refreshing = new Map<string, Promise<RowsRefresh | undefined>>()
   // Why: such a server pays a full scan per read and still answers nothing, so a notice must not read it again.
   // Only a new epoch or a phone's retryTooLarge (its user opened the server's screen) reads it once more.
   private readonly tooLargeEpochs = new Map<string, string>()
@@ -86,7 +90,7 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
     describedHost?: DescribedRelayHost,
     mode: ServerRowsMode = 'exact',
     retryTooLarge = false
-  ): Promise<MobileDesktopRelayListing | undefined> {
+  ): Promise<RowsRefresh | undefined> {
     const host = describedHost ?? describeRelayHost(await this.hosts.list(), environmentId)
     if (!host) {
       return undefined
@@ -140,17 +144,10 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
     return cached && cached.fence === fence ? cached.receivedAt : null
   }
 
-  afterNextCommit(_environmentId: string, refresh: Promise<unknown>): Promise<void> {
-    return refresh.then(
-      () => undefined,
-      () => undefined
-    )
-  }
-
   private async fetchAsDesktop(
     host: DescribedRelayHost,
     mode: ServerRowsMode
-  ): Promise<MobileDesktopRelayListing | undefined> {
+  ): Promise<RowsRefresh | undefined> {
     const slot = this.slots[mode]
     const fence = relayHostFence(host.identity)
     // The entry this read is sent against; a delta applies to its rows only.
@@ -206,12 +203,14 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
             this.structureRefusals.set(host.environmentId, epoch)
             return undefined
           }
+          const published = this.tooLargeEpochs.get(host.environmentId) !== epoch
           this.tooLargeEpochs.set(host.environmentId, epoch)
           // Its rows from before it outgrew one reply can't update, so they are never listed or reused:
           // a retry always reads the server.
           for (const cached of Object.values(this.slots)) {
             cached.delete(host.environmentId)
           }
+          return { published }
         }
         return undefined
       }
@@ -223,7 +222,7 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
         marked !== epoch &&
         marked === serverRowsEpoch(postListing, host)
       ) {
-        return postListing
+        return { published: false, listing: postListing }
       }
       this.tooLargeEpochs.delete(host.environmentId)
       this.structureRefusals.delete(host.environmentId)
@@ -235,14 +234,15 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
             relayHostFence(entry) === relayHostFence(host.identity)
         )
       ) {
-        return postListing
+        return { published: false, listing: postListing }
       }
       // A late reply never replaces an entry it was not sent against.
-      if (slot.get(host.environmentId) === held) {
+      const published = slot.get(host.environmentId) === held
+      if (published) {
         // Capture identity before dispatch; transport checks cannot see later re-pairing.
         slot.set(host.environmentId, { fence, ...fetched })
       }
-      return postListing
+      return { published, listing: postListing }
     } catch {
       return undefined
     }

@@ -1,11 +1,5 @@
 import { observeEnvironmentStoreReads } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-read-observation'
-import {
-  fetchEntryUntilCurrent,
-  newPairedServerEntry,
-  releaseEntryCommitWaiters,
-  waitForEntryCommit,
-  type ServerEntry
-} from './paired-server-rows-state'
+import { newPairedServerEntry, publishRefresh, type ServerEntry } from './paired-server-rows-state'
 import { pairedServerRowsSnapshot } from './paired-server-rows-snapshot'
 import { watchPairedServerRows } from './paired-server-rows-watch'
 import { ProducerRevision } from '../producer-revision'
@@ -22,7 +16,10 @@ import {
   describeRelayHostListing,
   relayHostFence
 } from '../../mobile-desktop-relay/mobile-relay-host-descriptions'
-import type { ServerWorktreeRows } from '../../mobile-desktop-relay/mobile-relay-host-catalog'
+import type {
+  RowsRefresh,
+  ServerWorktreeRows
+} from '../../mobile-desktop-relay/mobile-relay-host-rows-reads'
 import { ServerReadsInParts } from '../../mobile-desktop-relay/server-reads-in-parts'
 import type { PairedServerCatalog } from '../../../../shared/sidebar-list/catalog/sidebar-project-catalog'
 import { fetchPairedServerEntry } from './paired-server-rows-fetch'
@@ -188,7 +185,6 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
   private retire(entry: ServerEntry): void {
     this.servers.delete(entry.environmentId)
     this.reads.forget(entry.environmentId)
-    releaseEntryCommitWaiters(entry)
     entry.watchSetup = null
     entry.watch?.close()
     this.revision.bump()
@@ -254,41 +250,34 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
     }
   }
 
-  /** Fetches now, or joins the fetch in flight. */
-  refresh(environmentId: string): Promise<void> {
+  /** Fetches now, or joins the fetch in flight; settles once a fetch stores rows or the last one ends. */
+  refresh(environmentId: string): Promise<RowsRefresh | undefined> {
     const entry = this.servers.get(environmentId)
-    const hosts = this.hosts
-    if (!entry || !hosts) {
-      return Promise.resolve()
+    if (!entry || !this.hosts) {
+      return Promise.resolve(undefined)
     }
-    entry.refreshing ??= fetchEntryUntilCurrent(
-      entry,
-      () => this.servers.get(entry.environmentId) === entry,
-      () => this.fetch(hosts, entry)
-    ).finally(() => {
+    entry.published ??= Promise.withResolvers()
+    entry.refreshing ??= this.fetchUntilCurrent(this.hosts, entry).finally(() => {
       entry.refreshing = null
+      publishRefresh(entry, false)
     })
-    return entry.refreshing
+    return entry.published.promise
   }
 
   /** The server's raw rows as last fetched under this pairing; null when none were. */
   rows(environmentId: string, fence: string): readonly MobileRelayServerWorktreeRow[] | null {
     const entry = this.servers.get(environmentId)
-    return entry?.fence === fence ? entry.rows : null
+    return entry && entry.fence === fence ? entry.rows : null
   }
 
   sentAt(environmentId: string, fence: string): number | null {
     const entry = this.servers.get(environmentId)
-    return entry?.fence === fence ? entry.rowsSentAt : null
+    return entry && entry.fence === fence ? entry.rowsSentAt : null
   }
 
   receivedAt(environmentId: string, fence: string): number | null {
     const entry = this.servers.get(environmentId)
-    return entry?.fence === fence ? entry.rowsReceivedAt : null
-  }
-
-  afterNextCommit(environmentId: string, refresh: Promise<unknown>): Promise<void> {
-    return waitForEntryCommit(this.servers.get(environmentId), refresh)
+    return entry && entry.fence === fence ? entry.rowsReceivedAt : null
   }
 
   private snapshotFromListing(listing: MobileDesktopRelayListing | null): PairedServerRowsSnapshot {
@@ -314,7 +303,18 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
     }
   }
 
-  private fetch(hosts: MobileDesktopRelayHosts, entry: ServerEntry): Promise<boolean> {
+  private async fetchUntilCurrent(hosts: MobileDesktopRelayHosts, entry: ServerEntry) {
+    do {
+      entry.refreshAgain = false
+      const stored = await this.fetch(hosts, entry)
+      // A failed fetch with another queued leaves its joiners waiting on that one.
+      if (stored || !entry.refreshAgain) {
+        publishRefresh(entry, stored)
+      }
+    } while (entry.refreshAgain && this.servers.get(entry.environmentId) === entry)
+  }
+
+  private async fetch(hosts: MobileDesktopRelayHosts, entry: ServerEntry): Promise<boolean> {
     return fetchPairedServerEntry({
       hosts,
       reads: this.reads,

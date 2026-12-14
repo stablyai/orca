@@ -13,9 +13,6 @@ import type {
   MobileDesktopRelayListing
 } from './mobile-desktop-relay-hosts'
 import { MobileRelayHostCatalog } from './mobile-relay-host-catalog'
-import type { DescribedRelayHost } from './mobile-relay-host-descriptions'
-import { RelayHostRowsAnnouncer } from './mobile-relay-host-rows-announcer'
-import { refreshRelayedRows, type ServerWorktreeRows } from './mobile-relay-host-rows-reads'
 import { OnDemandServerWorktreeRows } from './on-demand-server-worktree-rows'
 import type { ServerCall } from './server-reads-in-parts'
 
@@ -70,6 +67,8 @@ function relayHarness(options?: {
   const server = stagingServer()
   const watchCallbacks: WatchCallbacks[] = []
   let watchCurrent = true
+  let readyOnWatch = false
+  const closers = new Map<string, () => void>()
   const status = {
     capabilities: [WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY],
     runtimeProtocolVersion: RUNTIME_PROTOCOL_VERSION,
@@ -89,6 +88,9 @@ function relayHarness(options?: {
       (options?.call ?? server.call)(method, params, opts),
     watchChanges: (_h: unknown, _e: unknown, callbacks: WatchCallbacks) => {
       watchCallbacks.push(callbacks)
+      if (readyOnWatch) {
+        callbacks.onChange({ catalog: false })
+      }
       return { close: () => {}, current: () => watchCurrent }
     },
     onStatusChanged: () => () => {},
@@ -108,7 +110,10 @@ function relayHarness(options?: {
   })
   const changed = vi.fn()
   catalog.publishRowChanges(changed)
-  const phone = (id: string) => ({ connectionId: id, onClose: () => {} })
+  const phone = (id: string) => ({
+    connectionId: id,
+    onClose: (release: () => void) => closers.set(id, release)
+  })
   const read = (id: string, coarse = true) =>
     catalog.worktrees('runtime:env-1', phone(id), coarse ? { coarseActivity: true } : undefined)
   return {
@@ -121,6 +126,10 @@ function relayHarness(options?: {
     readyWatch: () => watchCallbacks.at(-1)?.onChange?.({ catalog: false }),
     rowsChanged: () => watchCallbacks.at(-1)?.onRowsChanged?.(),
     producerChange: () => watchCallbacks[0]?.onChange?.({ catalog: false }),
+    closePhone: (id: string) => closers.get(id)?.(),
+    watchesOpenReady: () => {
+      readyOnWatch = true
+    },
     dropWatch: () => {
       watchCurrent = false
       watchCallbacks.at(-1)?.onClose?.()
@@ -165,6 +174,29 @@ describe('deferred and slow relayed row reads', () => {
     await h.read('p2')
     await vi.advanceTimersByTimeAsync(FLOOR_MS)
     expect(h.changed).toHaveBeenCalledTimes(1)
+  })
+
+  it('signals a phone that reconnects during a gate opened for a phone that left', async () => {
+    const h = relayHarness()
+    await h.read('p1')
+    h.readyWatch()
+    await vi.advanceTimersByTimeAsync(FLOOR_MS + 600)
+    h.changed.mockClear()
+
+    // A's notice lands inside the floor: the gate holds it for the read after the floor.
+    h.rowsChanged()
+    await vi.advanceTimersByTimeAsync(600)
+    h.closePhone('p1')
+    // B opens the same mode with a watch already ready, so no ready notice stands in for the gate's.
+    h.watchesOpenReady()
+    await h.read('p2')
+    await vi.advanceTimersByTimeAsync(FLOOR_MS)
+    expect(h.changed).toHaveBeenCalledTimes(1)
+
+    const calls = h.server.methods.length
+    await h.read('p2')
+    await vi.advanceTimersByTimeAsync(FLOOR_MS)
+    expect(h.server.methods).toHaveLength(calls)
   })
 
   it('does not announce deferred refreshes while watch is unready or dropped', async () => {
@@ -328,47 +360,26 @@ describe('deferred and slow relayed row reads', () => {
     expect(h.changed).toHaveBeenCalledTimes(1)
   })
 
-  it('lazily allocates coordinator for directly constructed announcers and swallows throwing changed()', async () => {
-    const announcer = new RelayHostRowsAnnouncer(
-      {
-        watchChanges: (_h, _e, cb) => {
-          cb.onChange({ catalog: false })
-          return { close: () => {}, current: () => true }
-        },
-        onStatusChanged: () => () => {},
-        describe: async () => []
-      },
-      () => {
-        throw new Error('listener failed')
-      }
-    )
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refreshRelayedRows reads only these.
-    const host = {
-      environmentId: 'env-1',
-      identity: { pairingRevision: 1, runtimeId: 'rt-1' },
-      rowChanges: true
-    } as DescribedRelayHost
-    announcer.hold(host, { connectionId: 'p1', onClose: () => {} })
-    let sentAt: number | null = null
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refreshRelayedRows reads only these.
-    const serverRows = {
-      refresh: async () => {
-        sentAt = 123
-      },
-      sentAt: () => sentAt,
-      reads: { deferred: () => true }
-    } as unknown as ServerWorktreeRows
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test listing stub.
-    const listing = {
-      environments: [],
-      statusByEnvironmentId: new Map(),
-      sshTargetLabels: new Map(),
-      sshConnectionStates: new Map()
-    } as unknown as MobileDesktopRelayListing
-    await expect(
-      refreshRelayedRows({ serverRows }, announcer, host, 'exact', listing)
-    ).resolves.toBeUndefined()
-    await vi.advanceTimersByTimeAsync(0)
-    announcer.dispose()
+  it('sends a held notice once the producer stores rows, though its refresh loop keeps going', async () => {
+    const h = relayHarness({ useProducer: true })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: useProducer constructs PairedServerRowsProducer.
+    await (h.serverRows as PairedServerRowsProducer).sync()
+    await h.read('p1')
+    h.readyWatch()
+    await vi.advanceTimersByTimeAsync(FLOOR_MS + 600)
+    h.changed.mockClear()
+
+    h.rowsChanged()
+    await vi.advanceTimersByTimeAsync(600)
+    // The sidebar hears another change during the fetch, so its loop reads once more after this one.
+    h.producerChange()
+    const calls = h.server.methods.length
+    await vi.advanceTimersByTimeAsync(FLOOR_MS)
+    expect(h.changed).toHaveBeenCalledTimes(1)
+    expect(h.server.methods.length).toBeGreaterThan(calls)
+    const stored = h.server.methods.length
+    await vi.advanceTimersByTimeAsync(FLOOR_MS + 600)
+    expect(h.server.methods.length).toBeGreaterThan(stored)
+    expect(h.changed).toHaveBeenCalledTimes(1)
   })
 })

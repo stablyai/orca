@@ -3,6 +3,7 @@ import type {
   MobileDesktopRelayHostListing,
   MobileDesktopRelayHostWatch
 } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
+import type { RowsRefresh } from '../../mobile-desktop-relay/mobile-relay-host-rows-reads'
 import type { PairedServerCatalog } from '../../../../shared/sidebar-list/catalog/sidebar-project-catalog'
 export type ServerEntry = {
   environmentId: string
@@ -27,7 +28,8 @@ export type ServerEntry = {
   watchSetup: object | null
   refreshing: Promise<void> | null
   refreshAgain: boolean
-  afterCommit: Set<() => void>
+  /** What the next fetch that ends the wait published, shared by every refresh that joined since the last. */
+  published: PromiseWithResolvers<RowsRefresh> | null
 }
 
 export function newPairedServerEntry(
@@ -51,54 +53,12 @@ export function newPairedServerEntry(
     watchSetup: null,
     refreshing: null,
     refreshAgain: false,
-    afterCommit: new Set()
+    published: null
   }
 }
 
-export function releaseEntryCommitWaiters(entry: ServerEntry): void {
-  const pending = [...entry.afterCommit]
-  entry.afterCommit.clear()
-  for (const resolve of pending) {
-    resolve()
-  }
-}
-
-export function waitForEntryCommit(
-  entry: ServerEntry | undefined,
-  refresh: Promise<unknown>
-): Promise<void> {
-  if (!entry) {
-    return refresh.then(
-      () => undefined,
-      () => undefined
-    )
-  }
-  return new Promise((resolve) => {
-    const finish = (): void => {
-      entry.afterCommit.delete(finish)
-      resolve()
-    }
-    entry.afterCommit.add(finish)
-    refresh.then(finish, finish)
-  })
-}
-
-export async function fetchEntryUntilCurrent(
-  entry: ServerEntry,
-  isCurrent: () => boolean,
-  fetchOnce: () => Promise<boolean>
-): Promise<void> {
-  try {
-    let continueLoop = false
-    do {
-      entry.refreshAgain = false
-      const stored = await fetchOnce()
-      continueLoop = entry.refreshAgain && isCurrent()
-      if (stored || !continueLoop) {
-        releaseEntryCommitWaiters(entry)
-      }
-    } while (continueLoop)
-  } finally {
-    releaseEntryCommitWaiters(entry)
-  }
+/** Settles every refresh that joined since the last publication. */
+export function publishRefresh(entry: ServerEntry, stored: boolean): void {
+  entry.published?.resolve({ published: stored })
+  entry.published = null
 }

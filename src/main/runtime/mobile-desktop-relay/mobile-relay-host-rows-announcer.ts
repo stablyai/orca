@@ -8,6 +8,12 @@ import type {
   MobileDesktopRelayHostWatch
 } from './mobile-desktop-relay-hosts'
 import { relayHostFence, type DescribedRelayHost } from './mobile-relay-host-descriptions'
+import {
+  noticeAfterRead,
+  type HeldNotice,
+  type PendingNotices,
+  type RowNoticeGate
+} from './mobile-relay-host-held-notices'
 
 // The server's own worktreeRowsChanged windows, so a busy agent costs the phone no more than one here would.
 const ROWS_FLUSH_MS = 500
@@ -33,14 +39,6 @@ export type RelayHostRowsSources = Pick<
   noticeGate?: RowNoticeGate
 }
 
-/** `again` re-queues a notice heard while an earlier one was held. */
-export type RowNoticeGate = (
-  environmentId: string,
-  exact: boolean,
-  announce: () => void,
-  again: () => void
-) => void
-
 type OpenWatch = {
   watch: MobileDesktopRelayHostWatch | null
   closed: boolean
@@ -49,6 +47,7 @@ type OpenWatch = {
   announceReady: boolean
   // performance.now() of its ready or last heard change; null until ready.
   quietSince: number | null
+  pending: PendingNotices
 }
 
 type WatchedServer = {
@@ -86,15 +85,12 @@ export class RelayHostRowsAnnouncer {
         if (!server) {
           return
         }
-        const announce = (): void => {
-          if (this.servers.get(environmentId) === server) {
-            this.changed(toRuntimeExecutionHostId(environmentId))
-            this.armUnacknowledgedRelease(environmentId, server)
-          }
+        const held = this.sources.noticeGate?.(environmentId, this.heldByPlainReader(server.host))
+        if (held) {
+          this.announceAfterRead(server.host, held, true)
+        } else {
+          this.announce(server)
         }
-        const again = (): void => this.coalescer.schedule(environmentId)
-        const gate = this.sources.noticeGate ?? ((_id, _exact, now) => now())
-        gate(environmentId, this.heldByPlainReader(server.host), announce, again)
       },
       { flushMs: ROWS_FLUSH_MS, maxWaitMs: ROWS_MAX_WAIT_MS }
     )
@@ -181,29 +177,33 @@ export class RelayHostRowsAnnouncer {
 
   /** Since when this server's ready watch has heard no change; null when no watch vouches for its rows. */
   quietSince(host: DescribedRelayHost): number | null {
-    return (
-      this.activeWatch(host.environmentId, relayHostFence(host.identity))?.open?.quietSince ?? null
-    )
-  }
-
-  /** Announces newly landed rows only while a live ready watch vouches for quietness under the same fence. */
-  announceIfWatched(environmentId: string, fence: string): void {
-    const server = this.activeWatch(environmentId, fence)
-    if (!server?.open?.ready || server.open.quietSince === null) {
-      return
+    const server = this.servers.get(host.environmentId)
+    if (
+      !server?.open ||
+      !this.watching(server) ||
+      relayHostFence(server.host.identity) !== relayHostFence(host.identity)
+    ) {
+      return null
     }
-    this.changed(toRuntimeExecutionHostId(environmentId))
-    this.armUnacknowledgedRelease(environmentId, server)
+    return server.open.quietSince
   }
 
-  private activeWatch(environmentId: string, fence: string): WatchedServer | null {
-    const server = this.servers.get(environmentId)
-    return !this.disposed &&
-      server?.open &&
-      this.watching(server) &&
-      relayHostFence(server.host.identity) === fence
-      ? server
-      : null
+  /**
+   * Tells phones once a read publishes: one answered before the read landed, on a ready watch, or
+   * a change `held` through a floor, which goes out even if the read fails.
+   */
+  announceAfterRead(host: DescribedRelayHost, notice: HeldNotice, held = false): void {
+    const server = this.servers.get(host.environmentId)
+    const open = server?.open
+    if (server && open && (held || this.quietSince(host) !== null)) {
+      const again = (): void => this.coalescer.schedule(host.environmentId)
+      noticeAfterRead(open, notice, held, () => this.announce(server), again)
+    }
+  }
+
+  private announce(server: WatchedServer): void {
+    this.changed(toRuntimeExecutionHostId(server.host.environmentId))
+    this.armUnacknowledgedRelease(server.host.environmentId, server)
   }
 
   dispose(): void {
@@ -266,7 +266,8 @@ export class RelayHostRowsAnnouncer {
       closed: false,
       ready: false,
       announceReady,
-      quietSince: null
+      quietSince: null,
+      pending: new Map()
     }
     server.open = open
     const key = host.environmentId

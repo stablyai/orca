@@ -53,17 +53,6 @@ type ServerReads = {
   queue: Promise<unknown>
   // Aborted when the server is forgotten: a floor wait ends and no read is sent.
   retired: AbortController
-  // Waiting for the next read to land, then for the fetch that sent it to end (the next fetch starts).
-  afterRead: Set<() => void>
-  afterFetch: Set<() => void>
-}
-
-function release(waiting: Set<() => void>): void {
-  const pending = [...waiting]
-  waiting.clear()
-  for (const resolve of pending) {
-    resolve()
-  }
 }
 
 function jittered(ms: number): number {
@@ -105,20 +94,12 @@ export class ServerReadsInParts {
   forServer(environmentId: string, call: ServerCall, timeoutMs?: number): ServerRowReader {
     const server = this.serverFor(environmentId)
     const read = (method: 'worktree.ps', params: unknown) => {
-      const reply = server.queue
-        .then(() => this.read(server, call, method, params, timeoutMs))
-        .finally(() => {
-          for (const resolve of server.afterRead) {
-            server.afterFetch.add(resolve)
-          }
-          server.afterRead.clear()
-        })
+      const reply = server.queue.then(() => this.read(server, call, method, params, timeoutMs))
       server.queue = reply.catch(() => undefined)
       return reply
     }
     // Not cut short by any caller: the read sent after it is the trailing read for changes heard meanwhile.
     const floor = async () => {
-      release(server.afterFetch)
       const wait = server.floorAt - performance.now()
       const { signal } = server.retired
       if (wait > 0 && !signal.aborted) {
@@ -141,35 +122,8 @@ export class ServerReadsInParts {
     return (this.servers.get(environmentId)?.floorAt ?? 0) > performance.now()
   }
 
-  /** Settles once the fetch behind this server's next read ends, `done` settles, or the server is forgotten. */
-  afterNextFetch(environmentId: string, done?: Promise<unknown>): Promise<void> {
-    const server = this.servers.get(environmentId)
-    if (!server) {
-      return done
-        ? done.then(
-            () => undefined,
-            () => undefined
-          )
-        : Promise.resolve()
-    }
-    return new Promise((resolve) => {
-      const finish = (): void => {
-        server.afterRead.delete(finish)
-        server.afterFetch.delete(finish)
-        resolve()
-      }
-      server.afterRead.add(finish)
-      done?.then(finish, finish)
-    })
-  }
-
   forget(environmentId: string): void {
-    const server = this.servers.get(environmentId)
-    if (server) {
-      server.retired.abort()
-      release(server.afterRead)
-      release(server.afterFetch)
-    }
+    this.servers.get(environmentId)?.retired.abort()
     this.servers.delete(environmentId)
   }
 
@@ -194,9 +148,7 @@ export class ServerReadsInParts {
       refusal: null,
       refusedUntil: 0,
       queue: Promise.resolve(),
-      retired: new AbortController(),
-      afterRead: new Set(),
-      afterFetch: new Set()
+      retired: new AbortController()
     }
     this.servers.set(environmentId, server)
     return server

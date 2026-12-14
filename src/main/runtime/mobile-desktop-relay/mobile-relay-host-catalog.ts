@@ -123,11 +123,11 @@ export class MobileRelayHostCatalog {
       this.contextMissFetchedAt.clear()
     }
     this.contextMissFetchedAt.set(missKey, now)
-    const refreshedListing = await withinFetchBound(
+    const refreshed = await withinFetchBound(
       this.options.serverRows.refresh(environmentId, host).catch(() => undefined),
       PAIRED_WORKSPACE_CONTEXT_FETCH_TIMEOUT_MS
     )
-    const postListing = refreshedListing ?? (await this.options.hosts.list())
+    const postListing = refreshed?.listing ?? (await this.options.hosts.list())
     const fetched =
       this.cachedWorkspaceContext(postListing, hostId, environmentId, worktreeId) ?? null
     if (fetched) {
@@ -296,7 +296,6 @@ export class MobileRelayHostCatalog {
         this.rowsAnnouncer,
         host,
         mode,
-        initialListing,
         options?.retryTooLarge
       )
       postListing = refreshedListing ?? (await this.options.hosts.list())
