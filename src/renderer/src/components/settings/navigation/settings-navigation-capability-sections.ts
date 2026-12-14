@@ -8,6 +8,7 @@ import { getLinearAgentSkillPaneSearchEntries } from '@/components/settings/skil
 import { getMcpServersPaneSearchEntries } from '@/components/settings/mcp-servers/mcp-servers-search'
 import { getMobileSettingsPaneSearchEntries } from '@/components/settings/mobile/mobile-settings-search'
 import { getOrcaAccountSettingsSearchEntries } from '@/components/settings/accounts/orca/orca-account-settings-search'
+import { GeneralHomeIcon } from '@/components/settings/page/general-home-icon'
 import { OrcaLogoSettingsIcon } from '@/components/settings/page/orca-logo-settings-icon'
 import { getOrchestrationPaneSearchEntries } from '@/components/settings/orchestration/orchestration-search'
 import { getVoicePaneSearchEntries } from '@/components/settings/voice/voice-pane-search'
@@ -24,7 +25,6 @@ import {
   MousePointerClick,
   Network,
   Plug,
-  SlidersHorizontal,
   Smartphone,
   UserCog
 } from 'lucide-react'
@@ -204,7 +204,7 @@ export function buildSetupSettingsSections(
         'auto.hooks.useSettingsNavigationMetadata.2cd4ea75da',
         'Workspace defaults, app setup, and maintenance.'
       ),
-      icon: SlidersHorizontal,
+      icon: GeneralHomeIcon,
       searchEntries: getGeneralPaneSearchEntries({
         includeProjectRuntime: isLocalWindowsHost,
         includeDefaultWorktreeHost: defaultWorktreeHostAvailable,

@@ -1,3 +1,4 @@
+import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { getRuntimeFileListTarget, useKeyedExcludeRequest } from './quick-open-file-list-target'
 
 import {
@@ -76,7 +77,7 @@ export function useRuntimeFileListForWorktree({
 }): RuntimeFileListState {
   // Why: folder workspaces live in the known-worktree catalog, not worktreesByRepo.
   const worktree = useFileListWorktree(worktreeId)
-  const worktreePath = worktree?.path ?? null
+  const worktreePath = workspaceFileRoot(worktree)
   const repoWorktrees = useWorktreesForRepo(worktree?.repoId ?? null)
   const [listing, setListing] = useState(NO_LISTING)
   const [loadingRequest, setLoadingRequest] = useState({ requestKey: '', loading: false })
