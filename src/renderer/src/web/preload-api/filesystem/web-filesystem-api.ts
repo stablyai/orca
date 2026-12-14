@@ -29,6 +29,11 @@ import {
   resolveRuntimeFilePath
 } from '../workspaces/web-runtime-worktree-catalog'
 import { noopUnsubscribe } from '../web-storage'
+import { createWebDownloadMethods } from './web-browser-file-download'
+import {
+  stageBrowserFilesForRuntimeUpload,
+  uploadBrowserFileToRuntime
+} from './web-browser-file-upload'
 import {
   abortWebAgentSessionAttachmentUpload,
   onWebAgentSessionAttachmentUploadProgress,
@@ -83,24 +88,11 @@ export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
     },
     stopLocalLogTail: async () => {},
     onLocalLogTailChanged: () => noopUnsubscribe,
+    // Paired web clients reach files through the runtime only; there is no direct SSH connection id.
     downloadFile: async () => {
-      throw new Error('Remote file download is unavailable in paired web clients.')
+      throw new Error('Direct SSH file download is unavailable in paired web clients.')
     },
-    saveDownloadedFile: async () => {
-      throw new Error('Remote file download is unavailable in paired web clients.')
-    },
-    startDownloadedFile: async () => {
-      throw new Error('Remote file download is unavailable in paired web clients.')
-    },
-    appendDownloadedFileChunk: async () => {
-      throw new Error('Remote file download is unavailable in paired web clients.')
-    },
-    finishDownloadedFile: async () => {
-      throw new Error('Remote file download is unavailable in paired web clients.')
-    },
-    cancelDownloadedFile: async () => {
-      throw new Error('Remote file download is unavailable in paired web clients.')
-    },
+    ...createWebDownloadMethods(),
     listMarkdownDocuments: async ({ rootPath }) => {
       const file = await resolveRuntimeFilePath(rootPath)
       return callRuntimeResult('files.listMarkdownDocuments', {
@@ -182,12 +174,8 @@ export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
       }
     },
     importExternalPaths: async () => ({ results: [] }),
-    stageExternalPathsForRuntimeUpload: async () => ({ sources: [] }),
-    // Why: the web client has no local filesystem to stream from, so staging
-    // never yields a source for this to upload.
-    uploadExternalFileToRuntime: async () => {
-      throw new Error('Uploading local files is not supported in the web client')
-    },
+    stageExternalPathsForRuntimeUpload: stageBrowserFilesForRuntimeUpload,
+    uploadExternalFileToRuntime: uploadBrowserFileToRuntime,
     resolveDroppedPathsForAgent: async () => ({ resolvedPaths: [], skipped: [], failed: [] }),
     uploadPathsToAgentSessionAttachments: uploadBrowserFilesToWebAgentSessionAttachments,
     abortAgentSessionAttachmentUpload: abortWebAgentSessionAttachmentUpload,

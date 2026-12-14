@@ -72,6 +72,7 @@ type UseFileExplorerTreePaneStateResult = {
   handlers: ReturnType<typeof useFileExplorerHandlers>
   nodeCommands: ReturnType<typeof useFileExplorerNodeCommands>
   fileDropOwnerRef: (root: HTMLElement | null) => void
+  uploadBrowserFiles: (destinationDir: string, files: readonly File[]) => void
 }
 
 /** Call above FileExplorer’s null-worktree return; losing reset/SSH refs for one render would discard the returning workspace’s directory cache. */
@@ -224,7 +225,7 @@ export function useFileExplorerTreePaneState({
     operationOwner: rootCache?.operationOwner
   })
 
-  const fileDropOwnerRef = useFileExplorerImport({
+  const fileImport = useFileExplorerImport({
     displayRootPath,
     worktreePath: visibleFilesWorktreePath,
     worktreeId: activeWorktreeId,
@@ -311,6 +312,7 @@ export function useFileExplorerTreePaneState({
     rowScrolling,
     handlers,
     nodeCommands,
-    fileDropOwnerRef
+    fileDropOwnerRef: fileImport.dropOwnerRef,
+    uploadBrowserFiles: fileImport.uploadBrowserFiles
   }
 }

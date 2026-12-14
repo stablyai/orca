@@ -1,0 +1,102 @@
+import { encodeBase64Bytes } from '@/lib/base64-bytes'
+import {
+  isBrowserAttachmentFileToken,
+  readBrowserAttachmentFile
+} from '@/lib/files/drop/browser-attachment-files'
+import { FILE_BYTES_WRITE_CHUNK_BYTES } from '../../../../../shared/file-write/file-bytes-write'
+import type {
+  RuntimeUploadFileStreamRequest,
+  StageRuntimeUploadResult,
+  StagedRuntimeUploadSource
+} from '../../../../../shared/file-import/runtime-upload-staging-contract'
+import { callEnvironmentEnvelope } from '../../runtime/client/web-runtime-calls'
+
+const UPLOAD_CHUNK_TIMEOUT_MS = 30_000
+
+/** Browser drops carry held File tokens instead of paths; each one stages as a single file. */
+export function stageBrowserFilesForRuntimeUpload(args: {
+  sourcePaths: string[]
+}): Promise<StageRuntimeUploadResult> {
+  return Promise.resolve({
+    sources: args.sourcePaths.map((sourcePath): StagedRuntimeUploadSource => {
+      if (!isBrowserAttachmentFileToken(sourcePath)) {
+        return { sourcePath, status: 'skipped', reason: 'unsupported' }
+      }
+      const file = readBrowserAttachmentFile(sourcePath)
+      if (!file) {
+        return { sourcePath, status: 'skipped', reason: 'missing' }
+      }
+      return {
+        sourcePath,
+        status: 'staged',
+        name: file.name,
+        kind: 'file',
+        entries: [
+          {
+            relativePath: '',
+            kind: 'file',
+            byteLength: file.size,
+            // Browsers expose no inode or device; zero disables those identity checks.
+            inode: 0,
+            deviceId: 0,
+            modifiedAtMs: file.lastModified
+          }
+        ]
+      }
+    })
+  })
+}
+
+/** Streams a held browser File to the host's temp path one slice at a time, like main does for disk files. */
+export async function uploadBrowserFileToRuntime(
+  request: RuntimeUploadFileStreamRequest
+): Promise<{ byteLength: number }> {
+  const file = request.entryRelativePath ? null : readBrowserAttachmentFile(request.sourceRootPath)
+  if (!file) {
+    throw new Error('The dropped file is no longer available; drop it again')
+  }
+  if (
+    file.size !== request.expected.byteLength ||
+    file.lastModified !== request.expected.modifiedAtMs
+  ) {
+    throw new Error(`File changed since it was staged: '${file.name}'`)
+  }
+  let offset = 0
+  do {
+    const bytes = new Uint8Array(
+      await file.slice(offset, offset + FILE_BYTES_WRITE_CHUNK_BYTES).arrayBuffer()
+    )
+    if (bytes.byteLength === 0 && offset < file.size) {
+      throw new Error(`File truncated during upload: '${file.name}'`)
+    }
+    await sendChunk(request, encodeBase64Bytes(bytes), offset > 0)
+    offset += bytes.byteLength
+  } while (offset < file.size)
+  return { byteLength: offset }
+}
+
+async function sendChunk(
+  request: RuntimeUploadFileStreamRequest,
+  contentBase64: string,
+  append: boolean
+): Promise<void> {
+  const response = await callEnvironmentEnvelope(
+    request.environmentId,
+    'files.writeBase64Chunk',
+    {
+      worktree: request.worktree,
+      relativePath: request.relativePath,
+      contentBase64,
+      append,
+      expectedSshTargetId: request.expectedSshTargetId,
+      expectedSshConnectionGeneration: request.expectedSshConnectionGeneration,
+      expectedExecutionHostId: request.expectedExecutionHostId
+    },
+    UPLOAD_CHUNK_TIMEOUT_MS,
+    request.expectedEnvironmentPairingRevision,
+    request.expectedEnvironmentRuntimeId
+  )
+  if (!response.ok) {
+    throw new Error(response.error.message || response.error.code)
+  }
+}
