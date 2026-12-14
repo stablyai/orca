@@ -5,13 +5,19 @@ import {
   toRuntimeExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import type {
+  HostPtyHealth,
   SessionMemory,
   WorktreeMemory
 } from '../../../../../shared/diagnostics/process-stats-types'
 import type { RuntimeHostResourceSample } from '../resources/workspace-attribution/resource-usage-merge-types'
 
 export type RuntimeHostResourceResult =
-  | { status: 'sampled'; worktrees: WorktreeMemory[]; unattributedTerminalCount?: number }
+  | {
+      status: 'sampled'
+      worktrees: WorktreeMemory[]
+      unattributedTerminalCount?: number
+      pty?: HostPtyHealth
+    }
   // An unanswered server is unverifiable, not idle.
   | { status: 'unreachable' }
   | { status: 'update-required' }
@@ -68,9 +74,13 @@ export async function readRuntimeHostResources(
       return { status: 'update-required' }
     }
     const unattributedTerminalCount = parseUnattributedTerminalCount(reply)
-    return unattributedTerminalCount > 0
-      ? { status: 'sampled', worktrees, unattributedTerminalCount }
-      : { status: 'sampled', worktrees }
+    const pty = parseHostPtyHealth(reply)
+    return {
+      status: 'sampled',
+      worktrees,
+      ...(unattributedTerminalCount > 0 ? { unattributedTerminalCount } : {}),
+      ...(pty ? { pty } : {})
+    }
   } catch (error) {
     return hasErrorCode(error, 'method_not_found')
       ? { status: 'update-required' }
@@ -91,7 +101,8 @@ export function toRuntimeHostResourceSamples(
         worktrees: result.worktrees,
         ...(result.unattributedTerminalCount && result.unattributedTerminalCount > 0
           ? { unattributedTerminalCount: result.unattributedTerminalCount }
-          : {})
+          : {}),
+        ...(result.pty ? { pty: result.pty } : {})
       })
     }
   }
@@ -157,6 +168,25 @@ function parseUnattributedTerminalCount(value: unknown): number {
   }
   const count = finiteNumber(value.unattributedTerminalCount)
   return count !== null && count > 0 ? Math.floor(count) : 0
+}
+
+// Older servers omit host.pty; malformed sides read as unknown, never as measured slots.
+function parseHostPtyHealth(value: unknown): HostPtyHealth | undefined {
+  if (!isRecord(value) || !isRecord(value.host) || !isRecord(value.host.pty)) {
+    return undefined
+  }
+  const pty = value.host.pty
+  const owned = finiteNumber(pty.orcaOwned)
+  if (owned === null || owned < 0) {
+    return undefined
+  }
+  const limit = finiteNumber(pty.limit)
+  const used = finiteNumber(pty.used)
+  return {
+    limit: limit !== null && limit > 0 ? Math.floor(limit) : null,
+    used: used !== null && used >= 0 ? Math.floor(used) : null,
+    orcaOwned: Math.floor(owned)
+  }
 }
 
 // Independently updated servers may send mixed shapes; keep valid rows and reject malformed data.

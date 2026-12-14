@@ -23,6 +23,16 @@ export type ProcessCommitMetric = 'private-bytes'
 
 export type HostAvailableMemorySource = 'memory-pressure' | 'proc-meminfo' | 'free-memory'
 
+/** System PTY slot capacity of one host. A null side means the platform cannot report it, never zero. */
+export type HostPtyHealth = {
+  /** System-wide PTY slot limit; null where the OS exposes none (e.g. Windows) or the probe failed. */
+  limit: number | null
+  /** PTY slots currently allocated system-wide; null when the platform cannot report it. */
+  used: number | null
+  /** PTYs owned by this Orca host's terminal relay (its registered terminal inventory). */
+  orcaOwned: number
+}
+
 /** The top-level cpu/memory are the sum of main + renderer + other. */
 export type AppMemory = UsageValues & {
   main: UsageValues
@@ -87,6 +97,8 @@ export type HostMemory = {
   memoryUsagePercent: number
   cpuCoreCount: number
   loadAverage1m: number
+  /** PTY slot capacity; absent on older hosts. */
+  pty?: HostPtyHealth
 }
 
 export type MemorySnapshot = {

@@ -33,6 +33,9 @@ vi.mock('./host-memory', () => ({
       loadAverage1m: 1
     })
 }))
+vi.mock('./host-pty-health', () => ({
+  collectHostPtyHealth: () => Promise.resolve({ limit: 511, used: 20, orcaOwned: 0 })
+}))
 vi.mock('./electron-app-metrics', () => ({
   readElectronAppMetrics: () => ({
     app: {

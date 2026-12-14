@@ -9,6 +9,7 @@ import { ORPHAN_WORKTREE_ID } from '../../shared/terminal/pty/orphan-worktree-id
 import { countPtysWithoutPid, partitionRegisteredPtys, type PtyRegistration } from './pty-registry'
 import { TeammateUsage } from './teammate-resource-usage'
 import { collectHostMemory } from './host-memory'
+import { collectHostPtyHealth } from './host-pty-health'
 import { readElectronAppMetrics } from './electron-app-metrics'
 import { enumerateHostProcesses } from './host-process-index'
 import { claimProcessTree, claimPtyProcessTrees } from './pty-process-trees'
@@ -87,9 +88,10 @@ function addUsage(target: RowTotals, usage: UsageValues): void {
 async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> {
   const projectGroupName = createProjectGroupNameLookup(store)
   const agentMark = agentRegistrationMark()
-  const [processIndex, host] = await Promise.all([
+  const [processIndex, host, ptyHealth] = await Promise.all([
     enumerateHostProcesses({ withStartTimes: hasAgentProcessRegistrations() }),
-    collectHostMemory()
+    collectHostMemory(),
+    collectHostPtyHealth()
   ])
   // Orca itself is always running, so an empty process table means the ps/CIM sweep failed.
   if (processIndex.byPid.size === 0) {
@@ -259,7 +261,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     ...(asPaired ? {} : { agentProcesses }),
     ...(teammateRows ? { teammates: teammateRows } : {}),
     ...(hasBrowserProcesses ? { browserProcesses } : {}),
-    host,
+    host: { ...host, pty: ptyHealth },
     processMemoryMetric: processIndex.memoryMetric,
     ...snapshotCommitFields(
       hasPrivateMemory,

@@ -1,6 +1,7 @@
 import type { BrowserWorkspace } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import type {
   ChatAgentMemory,
+  HostPtyHealth,
   WorktreeMemory
 } from '../../../../../../shared/diagnostics/process-stats-types'
 import type {
@@ -102,4 +103,6 @@ export type RuntimeHostResourceSample = {
   hostLabel: string
   worktrees: readonly WorktreeMemory[]
   unattributedTerminalCount?: number
+  /** PTY slot capacity; absent on older servers. */
+  pty?: HostPtyHealth
 }

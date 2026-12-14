@@ -23,6 +23,7 @@ import {
   renderResourceUsagePopoverHeaderActions,
   renderResourceUsageSummary
 } from './popover/resource-usage-popover-summary'
+import { renderResourcePtySummary } from './popover/resource-usage-pty-summary'
 import { renderResourceUsagePopoverBody } from './popover/resource-usage-popover-body'
 import {
   OrphanTerminalsBanner,
@@ -86,6 +87,14 @@ export const ResourceUsageStatusSegment = React.memo(
       runKillConfirmed,
       openSpaceResults
     } = controller
+
+    const ptySummary = renderResourcePtySummary(
+      {
+        local: resourceSnapshot?.host.pty,
+        hosts: runtimeHostResources
+      },
+      t
+    )
 
     return (
       <Popover
@@ -201,17 +210,20 @@ export const ResourceUsageStatusSegment = React.memo(
                   </p>
                 )}
                 {daemonUnreachable && renderDaemonUnreachableBanner({ daemonActions }, t)}
-                {ownerSplit && (
+                {/* Why: paired-host PTY polling runs on its own; a failed local memory read must not hide its samples. */}
+                {(ownerSplit || ptySummary) && (
                   <div className="min-h-0 max-h-[40%] overflow-y-auto scrollbar-sleek">
-                    {renderResourceUsageSummary(
-                      {
-                        ownerSplit,
-                        hostTotalMemory: resourceSnapshot?.host.totalMemory,
-                        commitBadgeLabel,
-                        commitToneClass
-                      },
-                      t
-                    )}
+                    {ownerSplit &&
+                      renderResourceUsageSummary(
+                        {
+                          ownerSplit,
+                          hostTotalMemory: resourceSnapshot?.host.totalMemory,
+                          commitBadgeLabel,
+                          commitToneClass
+                        },
+                        t
+                      )}
+                    {ptySummary}
                   </div>
                 )}
                 <OrphanTerminalsBanner

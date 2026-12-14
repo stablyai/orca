@@ -54,6 +54,9 @@ vi.mock('../../memory/host-memory', () => ({
     loadAverage1m: 1
   })
 }))
+vi.mock('../../memory/host-pty-health', () => ({
+  collectHostPtyHealth: async () => ({ limit: 4096, used: 32, orcaOwned: 0 })
+}))
 
 const priorProvider = getLocalPtyProvider()
 const releases: (() => void)[] = []

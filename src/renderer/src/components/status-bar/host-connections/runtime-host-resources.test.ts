@@ -63,3 +63,64 @@ describe('runtime-host-resources unattributedTerminalCount', () => {
     ])
   })
 })
+
+describe('runtime-host-resources PTY health', () => {
+  it('carries a well-formed host.pty into the sample', async () => {
+    const result = await readRuntimeHostResources('env-a', async () => ({
+      worktrees: [],
+      host: { pty: { limit: 511, used: 500, orcaOwned: 20 } }
+    }))
+    expect(result).toEqual({
+      status: 'sampled',
+      worktrees: [],
+      pty: { limit: 511, used: 500, orcaOwned: 20 }
+    })
+    const results: Record<string, RuntimeHostResourceResult> = {
+      'env-a': { status: 'sampled', worktrees: [], pty: { limit: 511, used: 500, orcaOwned: 20 } }
+    }
+    expect(toRuntimeHostResourceSamples(results, () => 'box')).toEqual([
+      {
+        hostId: 'runtime:env-a',
+        hostLabel: 'box',
+        worktrees: [],
+        pty: { limit: 511, used: 500, orcaOwned: 20 }
+      }
+    ])
+  })
+
+  it('keeps null sides unknown and omits pty when the server predates it', async () => {
+    const windows = await readRuntimeHostResources('env-win', async () => ({
+      worktrees: [],
+      host: { pty: { limit: null, used: null, orcaOwned: 4 } }
+    }))
+    expect(windows).toEqual({
+      status: 'sampled',
+      worktrees: [],
+      pty: { limit: null, used: null, orcaOwned: 4 }
+    })
+
+    const legacy = await readRuntimeHostResources('env-legacy', async () => ({
+      worktrees: [],
+      host: { totalMemory: 1024 }
+    }))
+    expect(legacy).toEqual({ status: 'sampled', worktrees: [] })
+  })
+
+  it('rejects malformed counters instead of reading them as measured slots', async () => {
+    const badOwned = await readRuntimeHostResources('env-bad', async () => ({
+      worktrees: [],
+      host: { pty: { limit: 511, used: 20, orcaOwned: 'many' } }
+    }))
+    expect(badOwned).toEqual({ status: 'sampled', worktrees: [] })
+
+    const badLimit = await readRuntimeHostResources('env-bad-limit', async () => ({
+      worktrees: [],
+      host: { pty: { limit: -5, used: '20', orcaOwned: 2 } }
+    }))
+    expect(badLimit).toEqual({
+      status: 'sampled',
+      worktrees: [],
+      pty: { limit: null, used: null, orcaOwned: 2 }
+    })
+  })
+})

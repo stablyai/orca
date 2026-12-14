@@ -9,6 +9,11 @@ function positiveInteger(raw: string): number | null {
   return /^\d+$/.test(text) && Number.isSafeInteger(value) && value > 0 ? value : null
 }
 
+/** Host-wide ceiling: kernel.pty.max alone. A devpts mount's max= caps one instance, not the host. */
+export function parseLinuxGlobalPtyLimit(raw: string): number | null {
+  return positiveInteger(raw)
+}
+
 export function parseLinuxPtyLimit(globalRaw: string, mounts: string): number | null {
   const global = positiveInteger(globalRaw)
   if (global === null) {
