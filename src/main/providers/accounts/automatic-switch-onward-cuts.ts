@@ -1,13 +1,16 @@
+import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import { getOptionalEmailAccountInlineLabel } from '../../../shared/agent-accounts/managed-account-display-names'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   automaticAccountSwitchAfter,
+  nextAutomaticAccountSwitchState,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
 import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import {
   markAntigravityVaultAccountSignedOut,
+  restoreAutomaticSwitchStatePatch,
   stopOnwardSwitchCuts,
   type AccountSwitchSettings,
   type AutomaticAccountSwitchSkipReason
@@ -19,7 +22,8 @@ import type {
 } from './automatic-switch-adapter'
 import {
   countAutomaticSwitchOutMarkers,
-  isOnwardSwitchCutEligible
+  isOnwardSwitchCutEligible,
+  onTimedOutSelect
 } from './automatic-switch-onward'
 
 export function buildOnwardSwitchCut(
@@ -221,5 +225,66 @@ export async function prepareAgyOnwardCut(
       onSettingsUpdated()
       await deps.flushState()
     }
+  }
+}
+
+export function createManagedRollbackRecorder(
+  provider: OrderedAccountProvider,
+  sourceKey: string | undefined,
+  resetAt: number,
+  handledIds: readonly string[],
+  onward: boolean,
+  deps: {
+    settings: () => AccountSwitchSettings
+    saveState: (
+      patch: Pick<
+        AutomaticAccountSwitchSettings,
+        'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
+      >
+    ) => void
+    now: () => number
+  },
+  current: () => boolean,
+  superseded: Error
+): {
+  beforeCommit: (stillIdle: () => boolean) => void
+  rollback: () => void
+  watchTimeout: (
+    selectP: Promise<{ activeAccountId: string | null } | undefined> | undefined,
+    expectedId: string,
+    sameHost: () => boolean
+  ) => void
+} {
+  let undo: (() => void) | undefined
+  return {
+    beforeCommit: (stillIdle) => {
+      const at = deps.now()
+      if (!stillIdle() || !current() || (!onward && resetAt <= at)) {
+        throw superseded
+      }
+      const before = deps.settings()
+      const rec = nextAutomaticAccountSwitchState(
+        before,
+        provider,
+        sourceKey,
+        resetAt,
+        handledIds,
+        at
+      )
+      deps.saveState(rec)
+      undo = () => {
+        const patch = restoreAutomaticSwitchStatePatch(deps.settings(), before, rec, provider)
+        if (patch) {
+          deps.saveState(patch)
+        }
+      }
+    },
+    rollback: () => undo?.(),
+    watchTimeout: (selectP, expectedId, sameHost) =>
+      onTimedOutSelect(selectP, expectedId, (ok) => {
+        if (!ok && sameHost()) {
+          undo?.()
+        }
+      })
   }
 }

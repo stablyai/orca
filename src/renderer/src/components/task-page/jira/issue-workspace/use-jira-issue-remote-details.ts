@@ -10,6 +10,7 @@ import type {
   JiraTransition
 } from '../../../../../../shared/jira/jira-types'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export function useJiraIssueRemoteDetails(
   target: RuntimeClientTarget,
@@ -46,12 +47,8 @@ export function useJiraIssueRemoteDetails(
       } catch (error) {
         if (requestId === requestIdRef.current && readId === commentReadIdRef.current) {
           setCommentsError(
-            error instanceof Error
-              ? error.message
-              : translate(
-                  'auto.components.jiraIssue.loadCommentsFailed',
-                  'Failed to load comments.'
-                )
+            readIpcErrorDetail(error) ??
+              translate('auto.components.jiraIssue.loadCommentsFailed', 'Failed to load comments.')
           )
         }
       } finally {
@@ -84,12 +81,11 @@ export function useJiraIssueRemoteDetails(
       } catch (error) {
         if (requestId === requestIdRef.current && readId === transitionReadIdRef.current) {
           setTransitionsError(
-            error instanceof Error
-              ? error.message
-              : translate(
-                  'auto.components.jiraIssue.loadStatusChangesFailed',
-                  'Failed to load status changes.'
-                )
+            readIpcErrorDetail(error) ??
+              translate(
+                'auto.components.jiraIssue.loadStatusChangesFailed',
+                'Failed to load status changes.'
+              )
           )
         }
       } finally {

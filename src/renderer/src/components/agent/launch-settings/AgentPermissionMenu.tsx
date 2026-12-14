@@ -77,9 +77,18 @@ export function AgentPermissionMenu({
               agent: label
             })}
             aria-description={triggerTooltip}
-            className={cn('min-w-0 max-w-full', layout === 'stacked' && 'w-full justify-between')}
+            className={cn(
+              'min-w-0 max-w-full',
+              layout === 'inline' && 'h-auto min-h-6',
+              layout === 'stacked' && 'w-full justify-between'
+            )}
           >
-            <span className="flex min-w-0 items-center gap-1.5 text-xs">
+            <span
+              className={cn(
+                'flex min-w-0 items-center gap-x-1.5 gap-y-1 text-xs',
+                layout === 'inline' && 'flex-wrap py-0.5'
+              )}
+            >
               {permission.source === 'all' && defaultPermission ? (
                 defaultPermission.status === 'ready' ? (
                   <>
@@ -101,7 +110,13 @@ export function AgentPermissionMenu({
               ) : (
                 <>
                   {permission.source === 'all' ? (
-                    <span className="shrink-0">{followAll} ·</span>
+                    layout === 'inline' ? (
+                      <span className="whitespace-normal text-left text-muted-foreground">
+                        {followAll}
+                      </span>
+                    ) : (
+                      <span className="shrink-0">{followAll} ·</span>
+                    )
                   ) : null}
                   <AgentPermissionChoiceName
                     choice={rawValue ? 'own' : permission.choice}

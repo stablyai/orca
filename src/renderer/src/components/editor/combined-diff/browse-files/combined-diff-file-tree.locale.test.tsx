@@ -86,6 +86,7 @@ function renderTree(mode: 'all' | 'uncommitted') {
 it('refreshes all headings on language change without rebuilding the file rows', async () => {
   const tree = renderTree('all')
   expect(tree.headings()).toEqual(['Changes', 'Staged', 'Untracked Files', 'Committed'])
+  expect(screen.getByRole('textbox', { name: 'Filter files...' })).toBeTruthy()
   const beforeFilter = tree.rowsFor('unstaged')
 
   await act(async () => {
