@@ -80,18 +80,36 @@ export default function WorkspaceKanbanDrawerHeader({
       <div
         className="flex shrink-0 items-center justify-between gap-2 border-b border-worktree-sidebar-border py-2.5 select-none [-webkit-app-region:drag]"
         style={{
-          paddingLeft: isMac
-            ? 'calc(var(--mac-traffic-lights-width, 72px) + 12px)'
-            : 'calc(var(--window-controls-leading-width, 0px) + 16px)',
+          paddingLeft: isMac ? undefined : 'calc(var(--window-controls-leading-width, 0px) + 16px)',
           paddingRight: isMac ? '12px' : 'calc(var(--window-controls-width, 0px) + 12px)'
         }}
       >
         <div className="flex min-w-0 items-center gap-2">
+          {isMac && <div className="titlebar-traffic-light-pad" />}
+          {onMoveBack ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  className="sidebar-toggle"
+                  aria-label={t(
+                    'window.workspaceHeader.moveBackToMain',
+                    'Move back to main window'
+                  )}
+                  onClick={onMoveBack}
+                >
+                  <LogIn size={14} className="rotate-180" aria-hidden />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={6}>
+                {t('window.workspaceHeader.moveBackToMain', 'Move back to main window')}
+              </TooltipContent>
+            </Tooltip>
+          ) : null}
           <h2 className="flex shrink-0 items-center gap-2 text-sm font-semibold text-foreground">
             <span>{titleText}</span>
             {selectedBadge}
           </h2>
-          <div className="titlebar-no-drag">
+          <div className="titlebar-no-drag min-w-0">
             <WorkspaceKanbanSearchField
               query={query}
               isFiltering={isFiltering}
@@ -122,26 +140,6 @@ export default function WorkspaceKanbanDrawerHeader({
             onRemoveStatus={onRemoveStatus}
             onAddStatus={onAddStatus}
           />
-          {onMoveBack ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={t(
-                    'window.workspaceHeader.moveBackToMain',
-                    'Move back to main window'
-                  )}
-                  onClick={onMoveBack}
-                >
-                  <LogIn className="size-3.5 rotate-180" aria-hidden />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom" sideOffset={4}>
-                {t('window.workspaceHeader.moveBackToMain', 'Move back to main window')}
-              </TooltipContent>
-            </Tooltip>
-          ) : null}
         </div>
       </div>
     )
