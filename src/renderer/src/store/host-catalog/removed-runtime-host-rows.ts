@@ -5,6 +5,18 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { isRelayedThroughAny } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 
+/** Whether this environment was removed: it, or the paired machine that relays it (a machine's own
+ *  WSL host reaches this window only through it). */
+export function isRemovedRuntimeEnvironmentId(
+  environmentId: string,
+  removedEnvironmentIds: ReadonlySet<string>
+): boolean {
+  return (
+    removedEnvironmentIds.has(environmentId) ||
+    isRelayedThroughAny(environmentId, removedEnvironmentIds)
+  )
+}
+
 /** Match only explicitly removed runtime IDs; serving-local runtime stamps may never have belonged to this instance’s saved list, so absence cannot prove removal.
  *  A paired machine's own WSL host reaches this window only through it, so it goes with it. */
 export function isRemovedRuntimeHostId(
@@ -14,8 +26,7 @@ export function isRemovedRuntimeHostId(
   const parsed = parseExecutionHostId(hostId)
   return (
     parsed?.kind === 'runtime' &&
-    (removedEnvironmentIds.has(parsed.environmentId) ||
-      isRelayedThroughAny(parsed.environmentId, removedEnvironmentIds))
+    isRemovedRuntimeEnvironmentId(parsed.environmentId, removedEnvironmentIds)
   )
 }
 
