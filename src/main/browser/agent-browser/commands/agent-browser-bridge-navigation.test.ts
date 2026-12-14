@@ -79,6 +79,22 @@ describe('AgentBrowserBridge', () => {
     bridge.setActiveTab(100)
   })
 
+  it('puts a page back online when set offline is toggled twice', async () => {
+    // Like agent-browser 0.43.0, where only `off` goes online and a bare `set offline` means on.
+    let online = true
+    answerAgentBrowserCommands(execFileMock, stdinWrites, (command, reply) => {
+      if (command[0] === 'set') {
+        online = command[2] === 'off'
+      }
+      const result = command[0] === 'eval' ? { result: online } : { offline: !online }
+      reply(null, JSON.stringify([{ success: true, result }]))
+    })
+    await bridge.setOffline(undefined, undefined, 'tab-1')
+    expect(online).toBe(false)
+    await bridge.setOffline(undefined, undefined, 'tab-1')
+    expect(online).toBe(true)
+  })
+
   it('gives a snapshot a turn within the CLI budget behind three long waits on one page', async () => {
     let elapsed = 0
     using clock = vi.spyOn(performance, 'now').mockReturnValue(0)
