@@ -109,12 +109,16 @@ export async function openBotItemNumber(
  *  back. `openPage` shows a bot's page as the link's own navigation, which doesn't cancel it. */
 export function runBotItemLinkOpen(
   key: readonly (string | number)[],
-  open: (signal: AbortSignal, openPage: (bot: Bot) => boolean) => Promise<void>
+  open: (signal: AbortSignal, openPage: (bot: Bot) => boolean) => Promise<void>,
+  options?: { supersede?: boolean }
 ): Promise<void> {
-  return runBotThreadOpen(JSON.stringify(key), (signal) =>
-    withBotThreadOpenNavigation(signal, (navigate) =>
-      open(signal, (bot) => navigate(() => openBotHome(bot)))
-    )
+  return runBotThreadOpen(
+    JSON.stringify(key),
+    (signal) =>
+      withBotThreadOpenNavigation(signal, (navigate) =>
+        open(signal, (bot) => navigate(() => openBotHome(bot)))
+      ),
+    options
   )
 }
 

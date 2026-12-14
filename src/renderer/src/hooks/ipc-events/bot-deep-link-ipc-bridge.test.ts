@@ -81,4 +81,29 @@ describe('the "Open Orca" fallback of Sign in with Slack', () => {
     expect(mocks.success).not.toHaveBeenCalled()
     expect(mocks.error).not.toHaveBeenCalled()
   })
+
+  it('logs receipt and outcome for each bot deep link pulled from main', async () => {
+    const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {})
+    const pending = [{ kind: 'missing' as const }]
+    vi.stubGlobal('window', {
+      api: {
+        ui: {
+          consumePendingBotLink: async () => pending.shift() ?? null,
+          onBotLinkPending: () => () => {}
+        }
+      }
+    })
+    try {
+      registerBotDeepLinkIpcBridge([])
+      await vi.waitFor(() =>
+        expect(infoSpy).toHaveBeenCalledWith('[bot-deep-link] outcome', {
+          kind: 'missing',
+          outcome: 'missing'
+        })
+      )
+      expect(infoSpy).toHaveBeenCalledWith('[bot-deep-link] received', { kind: 'missing' })
+    } finally {
+      infoSpy.mockRestore()
+    }
+  })
 })
