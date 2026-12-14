@@ -20,6 +20,7 @@ import { browserExtensionRemovalDescription } from '@/components/browser-pane/as
 import { type Translate, useTranslate } from '@/i18n/use-translate'
 import { browserExtensionFailureMessage } from '@/components/settings/browser/extensions/browser-extension-failure-message'
 import { cn } from '@/lib/class-names'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { BrowserExtensionContextMenuItem } from '../../../../../../shared/browser/extensions/browser-extension-context-menu-types'
 import type { BrowserExtensionActionResult } from '../../../../../../shared/browser/extensions/browser-extension-types'
 import type { BrowserExtensionToolbarAction } from '../../../../../../shared/browser/extensions/browser-extension-toolbar-types'
@@ -70,7 +71,7 @@ async function reportFailure(
 ): Promise<void> {
   const outcome = await result.catch((error: unknown) => ({
     ok: false as const,
-    error: error instanceof Error ? error.message : String(error)
+    error: readIpcErrorDetail(error) ?? String(error)
   }))
   if (!outcome.ok) {
     toast.error(browserExtensionFailureMessage(t, outcome))
