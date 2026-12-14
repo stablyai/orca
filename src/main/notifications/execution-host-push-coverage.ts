@@ -5,8 +5,8 @@ import { NOTIFICATIONS_PUSH_COVERAGE_RUNTIME_CAPABILITY } from '../../shared/rem
 import type { ExecutionHostPushCoverage } from '../runtime/push/push-burst-slots'
 import { listCapableSharedControlSockets } from './desktop-presence-reporter'
 
-// The alert waits on this answer; a slow host costs a duplicate, never the alert.
-const PUSH_COVERAGE_TIMEOUT_MS = 2_000
+// The alert waits on this answer; room for the host's 2 s send retry. A slower host costs a duplicate, never the alert.
+const PUSH_COVERAGE_TIMEOUT_MS = 4_000
 
 const PushCoverageResponseSchema = lazyZodSchema(() =>
   z.object({
