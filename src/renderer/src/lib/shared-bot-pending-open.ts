@@ -18,10 +18,12 @@ import {
 } from './bot-catalog-snapshot'
 
 /** How an agent's Home opens: `draft` for its composer; `current` false once the open is no longer
- *  wanted, as when the user went elsewhere while a remembered click was handing off. */
+ *  wanted, as when the user went elsewhere while a remembered click was handing off. `beforeEffect`
+ *  rechecks what `current` cannot, such as a plugin's approval, before each side effect. */
 export type BotHomeOpenOptions = {
   draft?: string
   current?: () => boolean
+  beforeEffect?: () => Promise<boolean>
   rpc?: Parameters<typeof callRuntimeRpc>[3]
 }
 

@@ -3,6 +3,7 @@ import {
   getPluginHostRendererActions,
   setPluginHostRendererRequest
 } from '../../view/plugin-host-renderer-actions'
+import { pluginHostCallRevoked } from './plugin-host-call-scope'
 import {
   PLUGIN_HOST_API,
   PLUGIN_HOST_API_MINOR,
@@ -154,6 +155,70 @@ describe('host API 1.11 bot.open and workspace.open({ hostId })', () => {
       botId: 'bot-1',
       hostId: 'runtime:homelab'
     })
+  })
+
+  it('forwards the call scope so the window rechecks approval and stops when its caller cancels', async () => {
+    const controller = new AbortController()
+    const seen: { assertActive?: () => void; signal?: AbortSignal }[] = []
+    setPluginHostRendererRequest(async (_body, options) => {
+      seen.push(options ?? {})
+      return { requestId: 'req-scope', ok: true }
+    })
+    const services = makeServices({ renderer: getPluginHostRendererActions() })
+    const assertActive = vi.fn()
+    const audit = makeAudit()
+
+    await expect(
+      executePluginHostCall({
+        pluginId: PLUGIN_ID,
+        method: 'bot.open',
+        params: { botId: 'bot-1' },
+        surface: 'worker',
+        grantedCapabilities: ['workspace:write'],
+        services,
+        scope: { assertActive, signal: controller.signal },
+        audit
+      })
+    ).resolves.toEqual({ ok: true, value: { opened: true } })
+
+    expect(seen).toHaveLength(1)
+    expect(seen[0]?.signal).toBe(controller.signal)
+    seen[0]?.assertActive?.()
+    // Admission, the dispatch, ask's post-reply recheck, and this direct forwarded call.
+    expect(assertActive).toHaveBeenCalledTimes(4)
+  })
+
+  it('reports consent_required, not unavailable, when the plugin is revoked while the window works', async () => {
+    let active = true
+    setPluginHostRendererRequest(async () => {
+      active = false
+      return {
+        requestId: 'req-revoked',
+        ok: false,
+        code: 'action_unavailable',
+        message: 'the request expired'
+      }
+    })
+    const services = makeServices({ renderer: getPluginHostRendererActions() })
+
+    await expect(
+      executePluginHostCall({
+        pluginId: PLUGIN_ID,
+        method: 'bot.open',
+        params: { botId: 'bot-1' },
+        surface: 'worker',
+        grantedCapabilities: ['workspace:write'],
+        services,
+        scope: {
+          assertActive: () => {
+            if (!active) {
+              throw pluginHostCallRevoked()
+            }
+          }
+        },
+        audit: makeAudit()
+      })
+    ).resolves.toMatchObject({ ok: false, code: 'consent_required' })
   })
 
   it('routes remote or host-scoped folder workspace.open to renderer.openWorkspace, and local worktree to runtime', async () => {

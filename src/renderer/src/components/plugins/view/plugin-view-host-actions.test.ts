@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
-import { publishBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
+import { publishBots, readBotHostListed, setBotHostListing } from '@/lib/bot-catalog-snapshot'
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
@@ -13,13 +13,17 @@ import {
 } from './plugin-view-host-actions'
 
 // Each host's `bots.list` answer; a missing entry answers with no bots, and an Error rejects.
-const botListRpc = vi.hoisted(() => ({ answers: new Map<string, unknown>() }))
+const botListRpc = vi.hoisted(() => {
+  const calls: { hostId: string; method: string }[] = []
+  return { answers: new Map<string, unknown>(), calls }
+})
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: async (target: { kind: string; environmentId?: string }, method: string) => {
+    const hostId = target.kind === 'local' ? 'local' : `runtime:${target.environmentId}`
+    botListRpc.calls.push({ hostId, method })
     if (method !== 'bots.list') {
       throw new Error('runtime unavailable')
     }
-    const hostId = target.kind === 'local' ? 'local' : `runtime:${target.environmentId}`
     const answer = botListRpc.answers.get(hostId)
     if (answer instanceof Error) {
       throw answer
@@ -213,6 +217,7 @@ describe('openWorkspaceOnHost', () => {
 describe('openBotHomeFromRequest', () => {
   beforeEach(() => {
     botListRpc.answers.clear()
+    botListRpc.calls.length = 0
     useAppStore.setState(useAppStore.getInitialState(), true)
     useAppStore.setState({
       activeView: 'terminal',
@@ -307,5 +312,93 @@ describe('openBotHomeFromRequest', () => {
         hostId: 'runtime:disconnected'
       })
     ).resolves.toMatchObject({ requestId: 'req-no-host', ok: false, code: 'host_not_found' })
+  })
+
+  it('stops at the deadline while a pending catalog is still reading, and never opens the bot', async () => {
+    publishBots(
+      [makeTestBot({ id: 'bot-1', folderWorkspaceId: 'bot-home-local' })],
+      { threadReplies: false, webhooks: undefined },
+      'local'
+    )
+    let releaseCatalog!: (answer: unknown) => void
+    botListRpc.answers.set(
+      REMOTE_HOST,
+      new Promise((resolve) => {
+        releaseCatalog = resolve
+      })
+    )
+    botListRpc.answers.set(OTHER_REMOTE_HOST, { bots: [], threadReplies: false })
+
+    await expect(
+      openBotHomeFromRequest(
+        { kind: 'open-bot', requestId: 'req-deadline', botId: 'bot-1', timeoutMs: 15 },
+        { confirmRequest: async () => ({ active: true }) }
+      )
+    ).resolves.toMatchObject({
+      requestId: 'req-deadline',
+      ok: false,
+      code: 'action_unavailable'
+    })
+    expect(useAppStore.getState().activeWorktreeId).toBeNull()
+    expect(botListRpc.calls.map((call) => call.method)).not.toContain('bots.chat.open')
+
+    // A late catalog answer must not retry the open or navigate on its own.
+    releaseCatalog({ bots: [], threadReplies: false })
+    await vi.waitFor(() => expect(readBotHostListed(REMOTE_HOST)).toBe(true))
+    expect(useAppStore.getState().activeWorktreeId).toBeNull()
+    expect(botListRpc.calls.map((call) => call.method)).not.toContain('bots.chat.open')
+  })
+
+  it('fails without navigating or opening a chat when approval is revoked while catalogs read', async () => {
+    publishBots(
+      [makeTestBot({ id: 'bot-1', folderWorkspaceId: 'bot-home-local' })],
+      { threadReplies: false, webhooks: undefined },
+      'local'
+    )
+    botListRpc.answers.set(REMOTE_HOST, { bots: [], threadReplies: false })
+    const confirmRequest = vi.fn(async () => ({
+      active: false as const,
+      reason: 'revoked' as const
+    }))
+
+    await expect(
+      openBotHomeFromRequest(
+        { kind: 'open-bot', requestId: 'req-revoked', botId: 'bot-1', timeoutMs: 10_000 },
+        { confirmRequest }
+      )
+    ).resolves.toMatchObject({
+      requestId: 'req-revoked',
+      ok: false,
+      code: 'action_unavailable'
+    })
+    expect(confirmRequest).toHaveBeenCalledWith('req-revoked')
+    expect(useAppStore.getState().activeWorktreeId).toBeNull()
+    expect(botListRpc.calls.map((call) => call.method)).not.toContain('bots.chat.open')
+  })
+
+  it('still opens a listed bot when approval stays valid and the catalogs read quickly', async () => {
+    useAppStore.setState({
+      folderWorkspaces: [
+        makeFolderWorkspace({ id: 'bot-home-local', folderPath: '/local/bots/home' })
+      ]
+    })
+    publishBots(
+      [makeTestBot({ id: 'bot-1', folderWorkspaceId: 'bot-home-local' })],
+      { threadReplies: false, webhooks: undefined },
+      'local'
+    )
+    botListRpc.answers.set(REMOTE_HOST, { bots: [], threadReplies: false })
+    botListRpc.answers.set(OTHER_REMOTE_HOST, { bots: [], threadReplies: false })
+
+    await expect(
+      openBotHomeFromRequest(
+        { kind: 'open-bot', requestId: 'req-open', botId: 'bot-1', timeoutMs: 5_000 },
+        {
+          confirmRequest: async () => ({ active: true }),
+          now: () => 1_000
+        }
+      )
+    ).resolves.toEqual({ requestId: 'req-open', ok: true })
+    expect(useAppStore.getState().activeWorktreeId).toBe(folderWorkspaceKey('bot-home-local'))
   })
 })

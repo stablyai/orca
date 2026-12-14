@@ -13,10 +13,12 @@ import {
 } from '../../../shared/plugins/contributions/plugin-status-bar-state'
 import {
   PLUGIN_OPEN_HTTP_LINK_CHANNEL,
+  PLUGIN_VIEW_CONFIRM_CHANNEL,
   PLUGIN_VIEW_REPLY_CHANNEL,
   PLUGIN_VIEW_REQUEST_CHANNEL,
   type PluginLinkClick,
   type PluginOpenHttpLinkRequest,
+  type PluginViewConfirmResult,
   type PluginViewRequest
 } from '../../../shared/plugins/view/plugin-view-protocol'
 import type {
@@ -110,6 +112,8 @@ export const pluginsApi = {
     }
   },
   answerViewRequest: (reply) => ipcRenderer.send(PLUGIN_VIEW_REPLY_CHANNEL, reply),
+  confirmViewRequest: (requestId: string): Promise<PluginViewConfirmResult> =>
+    ipcRenderer.invoke(PLUGIN_VIEW_CONFIRM_CHANNEL, requestId),
   onOpenHttpLink: (callback): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,

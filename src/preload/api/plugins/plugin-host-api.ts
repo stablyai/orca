@@ -31,6 +31,7 @@ import type { PluginChangeEvent } from '../../../shared/plugins/events/plugin-ch
 import type {
   PluginLinkClick,
   PluginOpenHttpLinkRequest,
+  PluginViewConfirmResult,
   PluginViewReply,
   PluginViewRequest
 } from '../../../shared/plugins/view/plugin-view-protocol'
@@ -266,6 +267,8 @@ export type PluginsApi = {
   /** `orca plugin open` / `shot`: main asks this window to show a plugin view. Desktop only. */
   onViewRequest?: (callback: (request: PluginViewRequest) => void) => () => void
   answerViewRequest?: (reply: PluginViewReply) => void
+  /** Whether main still waits on that request and the plugin that asked kept its approval. */
+  confirmViewRequest?: (requestId: string) => Promise<PluginViewConfirmResult>
   /** A consented http(s) URL from a plugin Link or Markdown link click, for the link setting to route. */
   onOpenHttpLink?: (callback: (request: PluginOpenHttpLinkRequest) => void) => () => void
   /** What automatic updates last did. Older hosts reject the call; treat that as nothing. */

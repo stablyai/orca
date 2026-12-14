@@ -11,6 +11,8 @@ import type { PluginPanelActionCall } from '../frames/plugin-frame-bridge'
 
 export const PLUGIN_VIEW_REQUEST_CHANNEL = 'plugins:viewRequest'
 export const PLUGIN_VIEW_REPLY_CHANNEL = 'plugins:viewReply'
+/** The renderer asks main whether a view request is still in flight and still approved. */
+export const PLUGIN_VIEW_CONFIRM_CHANNEL = 'plugins:viewConfirm'
 /** A consented http(s) URL from a click on a plugin's Link or Markdown link control, for the
  *  window's link setting to route. */
 export const PLUGIN_OPEN_HTTP_LINK_CHANNEL = 'plugins:openHttpLink'
@@ -90,7 +92,13 @@ export type PluginViewRequestBody =
    *  that host's catalog and activates it as a sidebar click does. */
   | { kind: 'open-workspace'; workspaceId: string; hostId: string }
   /** A plugin worker's `bot.open`: a bot's Home/chat, local or on a connected server. */
-  | { kind: 'open-bot'; botId: string; hostId?: string }
+  | {
+      kind: 'open-bot'
+      botId: string
+      hostId?: string
+      /** How long main waits for this open, so the renderer stops before main gives up. */
+      timeoutMs?: number
+    }
 
 export type PluginViewReplay = {
   tree: PluginDeclarativeNode | null
@@ -129,6 +137,13 @@ export type PluginViewReply =
   /** `restored`: on `end-capture` after `--act`, whether the panel's atoms were put back. */
   | { requestId: string; ok: true; panel?: PluginViewDrawnPanel; restored?: boolean }
   | { requestId: string; ok: false; code: string; message: string }
+
+/** Main's answer: a request is usable only while it is still in flight and its plugin stays approved. */
+export type PluginViewConfirmResult = {
+  active: boolean
+  /** Why it is no longer usable: main stopped waiting, or the plugin lost its approval. */
+  reason?: 'expired' | 'revoked'
+}
 
 /** The renderer could not show the view; `code` is a stable reason callers may branch on. */
 export const PLUGIN_VIEW_NO_WORKSPACE_CODE = 'no_workspace'

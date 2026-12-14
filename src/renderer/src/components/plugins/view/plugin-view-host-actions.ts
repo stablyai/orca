@@ -4,15 +4,7 @@ import type {
 } from '../../../../../shared/plugins/view/plugin-view-protocol'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { dispatchAppCommand } from '@/lib/app-commands/app-command-dispatch'
-import {
-  openBotHome,
-  openBotHomeTabById,
-  readBots,
-  readBotsEnabled,
-  readHostBots,
-  refreshBotHost
-} from '@/lib/bot-catalog'
-import { readBotHostIds, readBotHostListed, readBotHostState } from '@/lib/bot-catalog-snapshot'
+import { openBotHome, readBots, readBotsEnabled } from '@/lib/bot-catalog'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import {
   activateAndRevealFolderWorkspaceWithOutcome,
@@ -215,54 +207,7 @@ export function openWorkspaceOnHost(
   return { requestId, ok: true }
 }
 
-/** `bot.open`: a bot's Home/chat, as a sidebar click opens it. Without `hostId`, every listed bot
- *  host is searched, and two hosts with the id are refused rather than one picked. */
-export async function openBotHomeFromRequest(
-  request: Extract<PluginViewRequest, { kind: 'open-bot' }>
-): Promise<PluginViewReply> {
-  const { requestId, botId } = request
-  const hostId = request.hostId === undefined ? undefined : canonicalExecutionHostId(request.hostId)
-  if (hostId === null) {
-    return fail(requestId, 'host_not_found', `No host is named ${request.hostId}.`)
-  }
-  const listedHosts = readBotHostIds()
-  if (hostId !== undefined && !listedHosts.includes(hostId)) {
-    return fail(requestId, 'host_not_found', `No connected host is named ${hostId}.`)
-  }
-  const hosts = hostId === undefined ? listedHosts : [hostId]
-  if (hostId === undefined) {
-    // A listed live host whose list has not landed yet can hide a second host with this id, which
-    // would make a lone local match wrong: read those catalogs before deciding.
-    const unread = hosts.filter(
-      (host) => readBotHostState(host) === 'live' && !readBotHostListed(host)
-    )
-    if (unread.length > 0) {
-      await Promise.all(unread.map((host) => refreshBotHost(host)))
-    }
-    const unreadable = hosts.filter(
-      (host) => readBotHostState(host) === 'live' && !readBotHostListed(host)
-    )
-    if (unreadable.length > 0) {
-      return fail(
-        requestId,
-        'action_failed',
-        `Orca could not read the bot list on ${unreadable.join(', ')}; pass hostId to pick one host.`
-      )
-    }
-  }
-  const matches = hosts.filter((host) => readHostBots(host).some((bot) => bot.id === botId))
-  if (matches.length > 1) {
-    return fail(requestId, 'ambiguous_bot', `Two hosts have bot ${botId}; pass hostId to pick one.`)
-  }
-  const target = matches[0] ?? hostId
-  if (!target) {
-    return fail(requestId, 'bot_not_found', `No bot ${botId} is listed on a connected host.`)
-  }
-  // A host whose bots were not read yet is refreshed by the sidebar's own open path.
-  return (await openBotHomeTabById({ hostId: target, id: botId }))
-    ? { requestId, ok: true }
-    : fail(requestId, 'bot_not_found', `No bot ${botId} is on ${target}.`)
-}
+export { openBotHomeFromRequest, type BotHomeRequestOptions } from './plugin-view-bot-open'
 
 // Rule: the raw built-in handler, never a wrapper that runs a plugin's replacement first, or a
 // replacement that calls commands.run for Orca's own version would call itself.

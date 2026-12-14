@@ -244,8 +244,14 @@ export async function handlePluginViewRequest(
         return openFolderWorkspace(request)
       case 'open-workspace':
         return openWorkspaceOnHost(request)
-      case 'open-bot':
-        return await openBotHomeFromRequest(request)
+      case 'open-bot': {
+        // Why main: it knows whether it still waits, and whether the plugin kept its approval.
+        const confirmRequest = window.api.plugins.confirmViewRequest
+        return await openBotHomeFromRequest(
+          request,
+          confirmRequest ? { confirmRequest } : undefined
+        )
+      }
       case 'end-capture': {
         endPluginShotReplay()
         usePluginViewCaptureStore.getState().end(request.captureId)

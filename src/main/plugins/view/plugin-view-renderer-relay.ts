@@ -4,18 +4,60 @@ import { addFanoutListener, addFanoutListeners } from '../../runtime/events/even
 import {
   PLUGIN_VIEW_REPLY_CHANNEL,
   PLUGIN_VIEW_REQUEST_CHANNEL,
+  type PluginViewConfirmResult,
   type PluginViewReply,
   type PluginViewRequestBody
 } from '../../../shared/plugins/view/plugin-view-protocol'
+import { pluginHostCallRevoked } from '../workers/host-api/plugin-host-call-scope'
 import { pluginViewReplySchema } from './plugin-view-reply-schema'
 
 export const PLUGIN_VIEW_RENDERER_UNAVAILABLE = 'renderer_unavailable'
+
+/** Who a view request acts for: rechecked when the renderer confirms, and aborted with its caller. */
+export type PluginViewRequestOptions = {
+  assertActive?: () => void
+  signal?: AbortSignal
+}
+
+type InFlightPluginViewRequest = {
+  settled: boolean
+  assertActive?: () => void
+  /** Ends the pending request as revoked, without waiting for the renderer. */
+  revoke: (error: Error) => void
+}
+
+const inFlight = new Map<string, InFlightPluginViewRequest>()
+
+function abortError(): Error {
+  const error = new Error('The plugin call that asked for this view was cancelled')
+  error.name = 'AbortError'
+  return error
+}
+
+/**
+ * Whether `requestId` may still change the view: main is still waiting for its reply and the plugin
+ * that asked kept its approval. The renderer asks before navigating or opening a chat.
+ */
+export function confirmPluginViewRequest(requestId: string): PluginViewConfirmResult {
+  const entry = inFlight.get(requestId)
+  if (!entry || entry.settled) {
+    return { active: false, reason: 'expired' }
+  }
+  try {
+    entry.assertActive?.()
+  } catch {
+    entry.revoke(pluginHostCallRevoked())
+    return { active: false, reason: 'revoked' }
+  }
+  return { active: true }
+}
 
 /** Sends one view request to the window's renderer and waits for its matching reply. */
 export function requestPluginViewFromRenderer(
   webContents: WebContents,
   body: PluginViewRequestBody,
-  timeoutMs: number
+  timeoutMs: number,
+  options?: PluginViewRequestOptions
 ): Promise<PluginViewReply> {
   if (webContents.isDestroyed()) {
     return Promise.reject(new Error(PLUGIN_VIEW_RENDERER_UNAVAILABLE))
@@ -23,13 +65,21 @@ export function requestPluginViewFromRenderer(
   const requestId = randomUUID()
   return new Promise<PluginViewReply>((resolve, reject) => {
     const releases: (() => void)[] = []
+    let timer: ReturnType<typeof setTimeout> | undefined
     let settled = false
     const finish = (outcome: { reply: PluginViewReply } | { error: Error }): void => {
       if (settled) {
         return
       }
       settled = true
-      clearTimeout(timer)
+      const entry = inFlight.get(requestId)
+      if (entry) {
+        entry.settled = true
+        inFlight.delete(requestId)
+      }
+      if (timer !== undefined) {
+        clearTimeout(timer)
+      }
       for (const release of releases) {
         release()
       }
@@ -39,7 +89,27 @@ export function requestPluginViewFromRenderer(
         reject(outcome.error)
       }
     }
-    const timer = setTimeout(
+    inFlight.set(requestId, {
+      settled: false,
+      assertActive: options?.assertActive,
+      revoke: (error) => finish({ error })
+    })
+    try {
+      options?.assertActive?.()
+    } catch {
+      finish({ error: pluginHostCallRevoked() })
+      return
+    }
+    if (options?.signal?.aborted) {
+      finish({ error: abortError() })
+      return
+    }
+    const onAbort = (): void => finish({ error: abortError() })
+    if (options?.signal) {
+      options.signal.addEventListener('abort', onAbort, { once: true })
+      releases.push(() => options.signal?.removeEventListener('abort', onAbort))
+    }
+    timer = setTimeout(
       () =>
         finish({ error: new Error('Orca did not answer in time; is its window still loading?') }),
       timeoutMs
@@ -60,7 +130,13 @@ export function requestPluginViewFromRenderer(
       addFanoutListeners(webContents, ['destroyed', 'render-process-gone'], onGone)
     )
     try {
-      webContents.send(PLUGIN_VIEW_REQUEST_CHANNEL, { ...body, requestId })
+      // Why the deadline travels with an open-bot: the renderer must stop before main times out.
+      webContents.send(
+        PLUGIN_VIEW_REQUEST_CHANNEL,
+        body.kind === 'open-bot' && body.timeoutMs === undefined
+          ? { ...body, requestId, timeoutMs }
+          : { ...body, requestId }
+      )
     } catch {
       onGone()
     }
