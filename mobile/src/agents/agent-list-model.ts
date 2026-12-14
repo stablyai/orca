@@ -106,6 +106,16 @@ const STATUS_SECTIONS: readonly AgentStatusGroup[] = [
   'idle'
 ]
 
+function isUnreadForFilter(row: AgentListRow): boolean {
+  // Relayed agents carry read status even though the phone cannot mark them read here.
+  return (
+    row.unread ??
+    (!row.stale &&
+      row.entry.executionHost !== undefined &&
+      listedAgentVerdict(row.entry.agent)?.unread === true)
+  )
+}
+
 export function buildAgentList(
   input: AgentListInput,
   options: Readonly<{ view: AgentListView; hostFilter: string | null; query: string }>
@@ -119,13 +129,12 @@ export function buildAgentList(
   const nameDesktop = input.hosts.length > 1 && options.hostFilter === null
   const query = toComposedSearchQuery(options.query.trim())
 
-  // Unread is the desktop's verdict alone. Rows it gave none stay: hiding them would claim they
-  // were read. A coordinator stays for its unread worker.
+  // Rows without a host verdict stay, as do coordinators with unread workers.
   const shown = (row: AgentListRow) =>
     !view.unreadOnly ||
-    row.unread === true ||
+    isUnreadForFilter(row) ||
     (row.unread === undefined && !listedAgentVerdict(row.entry.agent)) ||
-    row.workers.some((worker) => worker.unread)
+    row.workers.some(isUnreadForFilter)
   // `flat`: each agent under its own status, as desktop's Status grouping lists them.
   const topLevel = (host: HostAgents, flat = false): AgentListRow[] => {
     if (query.lower) {
