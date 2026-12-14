@@ -45,7 +45,8 @@ export function workerCommands(state: DatabaseSync, path: string, send: Send, no
           throw new Error('IMESSAGE_CONNECTION_CHANGED')
         }
         try {
-          retryRead(() => connect(state, path, current.target, now(), current.connection))
+          const target = { ...current.target, destinations: command.destinations }
+          retryRead(() => connect(state, path, target, now(), current.connection))
         } catch (error) {
           return { outcome: readProblem(error) ?? 'database' }
         }
@@ -101,6 +102,9 @@ export function workerCommands(state: DatabaseSync, path: string, send: Send, no
     const current = reader
     if (!current || current.connection.generation !== command.generation) {
       throw new Error('IMESSAGE_CONNECTION_CHANGED')
+    }
+    if (command.kind === 'scan' || command.kind === 'reply') {
+      current.target = { ...current.target, destinations: command.destinations }
     }
     switch (command.kind) {
       case 'positions': {

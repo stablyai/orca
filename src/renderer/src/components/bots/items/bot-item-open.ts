@@ -2,7 +2,9 @@
 // names its bot and is taken once, by that bot's panel, however often panels remount.
 import { useEffect, useSyncExternalStore } from 'react'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
-import { readBots } from '@/lib/bot-catalog'
+import { openBotHome, readBots } from '@/lib/bot-catalog'
+import { runBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import { withBotThreadOpenNavigation } from '@/lib/agent-session/open/bot-thread-open-navigation'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
@@ -76,6 +78,19 @@ export async function openBotItemNumber(
   }
   openBotItem(target.panel, shown.item.uid, shown.item.owner.botId)
   return 'opened'
+}
+
+/** An item link's open: a newer click or navigation cancels it, so a late read can't pull focus
+ *  back. `openPage` shows a bot's page as the link's own navigation, which doesn't cancel it. */
+export function runBotItemLinkOpen(
+  key: readonly (string | number)[],
+  open: (signal: AbortSignal, openPage: (bot: Bot) => boolean) => Promise<void>
+): Promise<void> {
+  return runBotThreadOpen(JSON.stringify(key), (signal) =>
+    withBotThreadOpenNavigation(signal, (navigate) =>
+      open(signal, (bot) => navigate(() => openBotHome(bot)))
+    )
+  )
 }
 
 /** Whether `bot`'s panel is about to open straight into one item instead of showing its Items list. */

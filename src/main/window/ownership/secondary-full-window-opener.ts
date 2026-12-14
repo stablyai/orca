@@ -30,6 +30,7 @@ import {
   resolveInitialSecondaryWindowChromeUI
 } from './secondary-window-initial-bounds'
 import { seedMovedBotsFoldState } from './bot-fold-carryover-sync'
+import { installSecondaryWindowQuitCloseLifecycle } from './secondary-window-quit-close'
 
 export function seedAndResolveNewSecondaryWindowBounds(params: {
   readonly kind: SecondaryAppWindowKind
@@ -106,10 +107,12 @@ export function createSecondaryFullWindowOpener(deps: {
   readonly runtime: OrcaRuntimeService
   readonly nativeSettings: NativeSettingsProjection | null
   readonly isQuitting: () => boolean
+  readonly onQuitAborted?: () => void
   readonly bypassCloseKeys: Set<string>
   readonly getKeybindings?: () => KeybindingOverrides | undefined
 }) {
-  const { runtime, nativeSettings, isQuitting, bypassCloseKeys, getKeybindings } = deps
+  const { runtime, nativeSettings, isQuitting, onQuitAborted, bypassCloseKeys, getKeybindings } =
+    deps
   const wiredCloseWindows = new WeakSet<BrowserWindow>()
   const closingInFlight = new Set<string>()
 
@@ -118,8 +121,17 @@ export function createSecondaryFullWindowOpener(deps: {
       return
     }
     wiredCloseWindows.add(window)
+    const quitClose = installSecondaryWindowQuitCloseLifecycle({
+      window,
+      isQuitting,
+      onQuitAborted
+    })
     window.on('close', (event) => {
-      if (bypassCloseKeys.has(windowKey) || isQuitting()) {
+      if (bypassCloseKeys.has(windowKey)) {
+        return
+      }
+      if (isQuitting()) {
+        quitClose.handleQuitClose(event)
         return
       }
       // Prevent default so quiesce can flush drafts and confirm transfer before destroying the window (§6.1).

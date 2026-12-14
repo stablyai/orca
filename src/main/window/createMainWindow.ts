@@ -206,11 +206,17 @@ export function createMainWindow(
     mainWindow.on('session-end', (event) => {
       markSystemSessionEnding()
       // Record positive OS shutdown evidence; task-kill and shutdown tree deaths otherwise look identical.
-      recordDurableCrashBreadcrumb('system_session_end', {
-        reasons: Array.isArray(event?.reasons)
-          ? event.reasons.filter((reason) => typeof reason === 'string').join(',')
-          : ''
-      })
+      recordDurableCrashBreadcrumb(
+        'system_session_end',
+        {
+          reasons: Array.isArray(event?.reasons)
+            ? event.reasons.filter((reason) => typeof reason === 'string').join(',')
+            : ''
+        },
+        undefined,
+        undefined,
+        'sync'
+      )
       agentHookServer.flushStatusPersistSync()
       flushUnsavedCloudSessions()
       void import('../browser/cookies/session-restore/browser-session-cookie-save-now')

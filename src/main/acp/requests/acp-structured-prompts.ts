@@ -30,6 +30,7 @@ type OpenRequest = {
 
 export class AcpStructuredPrompts {
   private readonly open = new Map<string, OpenRequest>()
+  private _withdrawalGeneration = 0
 
   constructor(
     private readonly lane: () => AcpStructuredLane | null,
@@ -39,6 +40,11 @@ export class AcpStructuredPrompts {
 
   get size(): number {
     return this.open.size
+  }
+
+  /** Advances on every Stop, prompt-end withdrawal, or clear so pre-await requests cannot outlive it. */
+  get withdrawalGeneration(): number {
+    return this._withdrawalGeneration
   }
 
   handle(method: string, params: unknown, context: AcpRequestContext): Promise<unknown> {
@@ -148,11 +154,13 @@ export class AcpStructuredPrompts {
 
   /** Cancel unclaimed requests; let claimed answers finish saving. */
   withdrawAll(cause?: ProviderTimelineWithdrawalCause): void {
+    this._withdrawalGeneration += 1
     this.withdrawWhere(() => true, cause)
   }
 
   /** Cancel requests the agent abandoned when this prompt ended. */
   withdrawPrompt(clientMessageId: string): void {
+    this._withdrawalGeneration += 1
     this.withdrawWhere((entry) => entry.abandonedWithPrompt === clientMessageId)
   }
 
@@ -180,6 +188,7 @@ export class AcpStructuredPrompts {
   }
 
   clear(): void {
+    this._withdrawalGeneration += 1
     this.open.clear()
     this.lane()?.agentTurn.awaitRequests(false)
   }

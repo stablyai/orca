@@ -184,7 +184,8 @@ export function BrowserPane({
     'default'
   const activeBrowserSessionProfileLabel = translateBrowserSessionProfileLabel(
     browserSessionProfiles.find((profile) => profile.id === activeBrowserSessionProfileId)?.label,
-    activeBrowserSessionProfileId
+    activeBrowserSessionProfileId,
+    t
   )
   useEffect(() => {
     const requestedHostId = browserSessionHostIdOverride ?? settingsFocusedHostId

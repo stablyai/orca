@@ -1,3 +1,4 @@
+import { receivingAddresses } from '../../shared/imessage-address'
 import { createIMessageDiagnostics } from './imessage-diagnostics'
 import { randomUUID } from 'node:crypto'
 import { runProcess } from '@orca/process-host'
@@ -43,6 +44,7 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
   let bridge: ReturnType<typeof createIMessageBridge> | undefined
   let stopped = false
   let changing: ReturnType<typeof update> | undefined
+  let destinations: string[] = []
   let checked = 0
   let interval = 60000
   let interruptedBefore = false
@@ -100,7 +102,7 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
     await deps.call({ kind: 'pause', generation: binding.generation, automatic })
   }
   async function inspect(allow: boolean, checkDisk: boolean) {
-    const { automation, accounts, unverified } = await deps.accounts(allow).catch((error) => {
+    const { automation, accounts, ...info } = await deps.accounts(allow).catch((error) => {
       diagnostics.record('account-check')
       throw error
     })
@@ -116,11 +118,12 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
             : 'connected'
           : accounts.some((a) => a.id === binding.accountId && a.address === binding.address)
             ? 'connected'
-            : unverified
+            : info.unverified
               ? 'not-ready'
               : accounts.length
                 ? 'account'
                 : 'signed-out'
+    destinations = receivingAddresses(binding.address, info.aliases, destinations)
     return { reason, automation, readable } as const
   }
   async function refused(reason: 'permission' | IMessageProblem) {
@@ -138,19 +141,16 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
     const active = () => !stopped && before === revision && !!bridge
     const verify = async () => {
       const { reason } = await inspect(false, false)
-      if (!active()) {
-        return false
-      }
-      if (reason !== 'connected') {
+      if (active() && reason !== 'connected') {
         await suspend(reason)
-        return false
       }
-      return true
+      return active() && reason === 'connected'
     }
     if (!active() || (command.kind === 'reply' && (deps.now() < retryAt || !(await verify())))) {
       return {}
     }
-    const result = await deps.call(command)
+    const check = command.kind === 'scan' || command.kind === 'reply'
+    const result = await deps.call(check ? { ...command, destinations } : command)
     if (!active() || (result.rows?.length && !(await verify()))) {
       return {}
     }
@@ -204,7 +204,7 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
       return access
     }
     if (binding.pause) {
-      const next = await deps.call({ kind: 'resume', generation: binding.generation })
+      const next = await deps.call({ kind: 'resume', generation: binding.generation, destinations })
       if (!next.binding) {
         const issue =
           isProblem(next.outcome) || next.outcome === 'permission' ? next.outcome : 'database'

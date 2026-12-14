@@ -19,8 +19,8 @@ export function NativeChatDockedTaskList({
   }
   return (
     // Under the worker chip, which sits on the transcript's end, the list keeps the dock's 8px gap.
-    <div className="shrink-0 px-3 pb-2 sm:px-4 [:is([data-native-chat-worker-dock],[data-native-chat-worker-chip-slot]):has([data-native-chat-background-tasks])+&]:pt-2">
-      <div className="mx-auto w-full max-w-(--chat-content-max-width)">
+    <div className="pointer-events-none relative z-10 shrink-0 px-[max(calc(var(--spacing)*3),var(--native-chat-scrollbar-track-reserve,0px))] pb-2 sm:px-[max(calc(var(--spacing)*4),var(--native-chat-scrollbar-track-reserve,0px))] [:is([data-native-chat-worker-dock],[data-native-chat-worker-chip-slot]):has([data-native-chat-background-tasks])+&]:pt-2">
+      <div className="pointer-events-auto mx-auto w-full max-w-(--chat-content-max-width) rounded-md bg-chat-canvas">
         <NativeChatTaskList list={list} presentation="composer" />
       </div>
     </div>
