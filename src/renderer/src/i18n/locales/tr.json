@@ -14818,7 +14818,6 @@
         "LinearAgentSkillPane": {
           "title": "Linear",
           "description": "Linear'ın Orca'daki işleyişi: sorunlara göz atın, bağlantılı çalışma alanları başlatın ve ajanların /orca-linear ile sorunları güncellemesine izin verin.",
-          "skillTitle": "Linear becerisi",
           "howToUse": "Örnek istemler",
           "howToUseDescription": "Bir istemi kopyalamak için karta tıklayın. Beceri yüklendikten sonra bunları Linear'a bağlı bir worktree'de kullanın.",
           "manageConnectionHint": "Bağlı Linear çalışma alanlarını ve API anahtarlarını şurada gözden geçirin:",

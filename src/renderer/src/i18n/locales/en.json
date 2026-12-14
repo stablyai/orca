@@ -14846,7 +14846,6 @@
         "LinearAgentSkillPane": {
           "title": "Linear",
           "description": "How Linear works in Orca: browse issues, start linked workspaces, and let agents update tickets with /orca-linear.",
-          "skillTitle": "Linear skill",
           "howToUse": "Example prompts",
           "howToUseDescription": "Click a card to copy a prompt. Use these in a Linear-linked worktree after the skill is installed.",
           "manageConnectionHint": "Review connected Linear workspaces and API keys in",

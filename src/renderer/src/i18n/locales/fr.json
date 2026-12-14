@@ -14607,7 +14607,6 @@
         "LinearAgentSkillPane": {
           "title": "Linear",
           "description": "Fonctionnement de Linear dans Orca : parcourez les tickets, démarrez des espaces de travail liés et laissez les agents mettre à jour les tickets avec /orca-linear.",
-          "skillTitle": "Skill Linear",
           "howToUse": "Prompts d'exemple",
           "howToUseDescription": "Cliquez sur une carte pour copier un prompt. Utilisez-les dans un worktree lié à Linear après l'installation de la skill.",
           "manageConnectionHint": "Consultez les espaces de travail Linear connectés et les clés d'API dans",

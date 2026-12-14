@@ -13795,7 +13795,6 @@
         "LinearAgentSkillPane": {
           "title": "Linear",
           "description": "在 Orca 中浏览 Linear 议题、启动工作区，并用 /orca-linear 更新议题",
-          "skillTitle": "Linear 技能",
           "howToUse": "提示词示例",
           "howToUseDescription": "点击卡片即可复制提示词，安装技能后，请在关联 Linear 的工作区中使用",
           "manageConnectionHint": "可在此查看已连接的 Linear 工作区和 API 密钥：",
