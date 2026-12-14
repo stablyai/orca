@@ -10,6 +10,9 @@ import type {
   ExternalConversationOpener
 } from '../../shared/connectors/external-conversation-link'
 import { makeTestBot } from '../bots/bot.test-fixture'
+import { runtimeFeishuResult } from '../bots/bot-run-result-feishu'
+import type { BotRunDeliveryDependencies } from '../bots/bot-run-results'
+import { deliverBotRunResult } from '../bots/bot-run-results'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { chatPaneKey } from '../external-conversations/external-conversation-chat'
 import type {
@@ -17,11 +20,13 @@ import type {
   ConversationWatchListener
 } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { FakeLarkServer } from './__tests__/fake-lark-server'
 import { larkReplyAccount } from './lark-bridge'
 import { LarkCredentialStore } from './lark-credential-store'
 import { LarkHostService } from './lark-host-service'
 import { larkConversationExternalId } from './lark-message-text'
+import { larkOwnerPostUuid } from './lark-owner-dm'
 import { deliverLarkMirrorTurn, larkMirrorUuid } from './lark-mirror'
 import { LarkStateStore } from './lark-state-store'
 
@@ -171,7 +176,7 @@ describe('Lark mirror: a turn the owner DM did not ask for', () => {
     }
   })
 
-  async function createHarness() {
+  async function createHarness(options: { ownerChatId?: string } = {}) {
     const dir = mkdtempSync(join(tmpdir(), 'lark-mirror-test-'))
     dirs.push(dir)
     const server = new FakeLarkServer()
@@ -184,7 +189,9 @@ describe('Lark mirror: a turn the owner DM did not ask for', () => {
     await server.start()
     servers.push(server)
 
-    const bots: Bot[] = [makeTestBot({ id: 'bot-scout', name: 'Scout' })]
+    const bots: Bot[] = [
+      makeTestBot({ id: 'bot-scout', name: 'Scout', larkApps: [{ appId: APP, region: 'lark' }] })
+    ]
     const credStore = new LarkCredentialStore(join(dir, 'apps.enc'))
     const stateStore = new LarkStateStore(':memory:')
     const fake = makeFakeSeam()
@@ -200,6 +207,7 @@ describe('Lark mirror: a turn the owner DM did not ask for', () => {
       region: 'lark',
       botId: 'bot-scout',
       ownerOpenId: OWNER_OPEN_ID,
+      ...(options.ownerChatId ? { ownerChatId: options.ownerChatId } : {}),
       botOpenId: 'ou_bot_scout',
       botName: 'Scout'
     })
@@ -483,6 +491,71 @@ describe('Lark mirror: a turn the owner DM did not ask for', () => {
       mirrorTurnEnd(DM_EXTERNAL_ID, 15_000, 'bound chat result', 1_700_000_008_000)
     )
     expect(answerOps(server, 'bound chat result')).toHaveLength(1)
+  })
+
+  it('sends one card for a run in the owner DM, and after a rebind the proactive post rather than the stale mirror', async () => {
+    const harness = await createHarness({ ownerChatId: DM_CHAT })
+    const { server, fake, service } = harness
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const runDeps = () =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtimeFeishuResult and deliverBotRunResult read only the deps named here.
+      ({
+        runsInOwnerDm: (sessionId: string) => service.ownerDmSession(sessionId),
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtimeFeishuResult reads only runtime.larkHost.
+        ...runtimeFeishuResult({ larkHost: service } as unknown as OrcaRuntimeService),
+        noteToRun: async () => {}
+      }) as unknown as BotRunDeliveryDependencies
+    // The run's result over its real path: the same call the runtime makes for `--results-to feishu`.
+    const runResult = async (sessionId: string, message: string) =>
+      deliverBotRunResult(runDeps(), {
+        automation: { id: 'auto-1', name: 'Nightly check', dtstart: 1 },
+        run: { id: 'run-1', trigger: 'scheduled' },
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deliverBotRunResult reads id, name, agent and larkApps.
+        bot: {
+          id: 'bot-scout',
+          name: 'Scout',
+          agent: 'claude',
+          larkApps: [{ appId: APP, region: 'lark' }]
+        } as unknown as Bot,
+        target: { runsIn: 'new', resultsTo: 'feishu', letBotReact: false },
+        sessionId,
+        ended: { outcome: 'success', message }
+      })
+
+    // A run in the DM's own conversation: the proactive post stands aside, so the mirror's card is the
+    // only one the run can produce.
+    const boundText = 'Nightly check is green.'
+    expect((await runResult(DM_SESSION, boundText)).error).toBeUndefined()
+    expect(answerOps(server, boundText)).toHaveLength(0)
+    await deliverMirror(
+      harness,
+      mirrorTurnEnd(DM_EXTERNAL_ID, 21_000, boundText, 1_700_000_006_000)
+    )
+    expect(answerOps(server, boundText)).toHaveLength(1)
+    expect(answerOps(server, boundText)[0]!.targetId).toBe(DM_CHAT)
+
+    // The DM is rebound to a new Home Chat before the older run's end is delivered: that end is stale,
+    // so only the run's own proactive post reaches the DM, and it reaches it once.
+    fake.links.set(
+      DM_EXTERNAL_ID,
+      dmLink(DM_EXTERNAL_ID, { role: 'owner', dm: true, openId: OWNER_OPEN_ID }, 'sess_rebound')
+    )
+    const reboundText = 'Nightly check is green after the rebind.'
+    expect((await runResult(DM_SESSION, reboundText)).error).toBeUndefined()
+    await deliverMirror(
+      harness,
+      mirrorTurnEnd(DM_EXTERNAL_ID, 22_000, reboundText, 1_700_000_007_000, {
+        sessionId: DM_SESSION
+      })
+    )
+    const reboundCards = answerOps(server, reboundText)
+    expect(reboundCards).toHaveLength(1)
+    expect(reboundCards[0]!.uuid).toBe(larkOwnerPostUuid('run-result:run-1'))
+    expect(
+      warn.mock.calls.some(([msg]) =>
+        typeof msg === 'string' ? msg.includes('the DM is bound to another chat') : false
+      )
+    ).toBe(true)
   })
 
   it('keeps every derived delivery uuid within Lark’s 50-character limit', () => {
