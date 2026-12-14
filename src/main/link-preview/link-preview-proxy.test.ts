@@ -255,6 +255,13 @@ describe('link preview proxy routing and SSRF boundaries', () => {
     expect(routeForProxyRule('PROXY corp.example:8080')).toEqual({ kind: 'proxy' })
     expect(routeForProxyRule('SOCKS5 corp.example:1080')).toEqual({ kind: 'proxy' })
     expect(routeForProxyRule('QUIC corp.example:443')).toEqual({ kind: 'proxy' })
+    expect(routeForProxyRule('PROXY corp.example:8080', { pinSystemProxies: true })).toEqual({
+      kind: 'proxy',
+      proxies: ['http://corp.example:8080']
+    })
+    expect(routeForProxyRule('SOCKS4 corp.example:1080', { pinSystemProxies: true })).toEqual({
+      kind: 'none'
+    })
     expect(routeForProxyRule('PROXY corp.example:8080; DIRECT')).toEqual({
       kind: 'proxy',
       proxies: ['http://corp.example:8080'],

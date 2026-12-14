@@ -171,9 +171,12 @@ export function routeForProxyRule(
       ? { kind: 'proxy', proxies: rule.proxies, directFallback: true }
       : { kind: 'none' }
   }
-  if (options.pinSystemProxies && !rule.hasUnsupportedProxy && rule.proxies.length > 0) {
-    // Pin resolved OS PAC proxies so Chromium cannot re-evaluate PAC to DIRECT on dispatch.
-    return { kind: 'proxy', proxies: rule.proxies }
+  if (options.pinSystemProxies) {
+    // Pin resolved OS PAC proxies so Chromium cannot re-evaluate PAC to DIRECT on dispatch;
+    // fail closed on unpinnable system PAC directives instead of dispatching unpinned.
+    return !rule.hasUnsupportedProxy && rule.proxies.length > 0
+      ? { kind: 'proxy', proxies: rule.proxies }
+      : { kind: 'none' }
   }
   return rule.proxies.length > 0 || rule.hasUnsupportedProxy ? { kind: 'proxy' } : { kind: 'none' }
 }
