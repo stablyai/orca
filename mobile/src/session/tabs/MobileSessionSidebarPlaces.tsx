@@ -14,6 +14,7 @@ import type { MobileSessionController } from '../use-mobile-session-controller'
 import { SIDEBAR_MARK_SIZE, SidebarRow } from './MobileSessionSidebarRow'
 import { useCachedHostWorktrees } from './use-cached-host-worktrees'
 import type { MobileSessionSidebar } from './use-mobile-session-sidebar'
+import { placeClosesSidebar } from './mobile-session-sidebar-places'
 
 type IconProps = { size?: number; color?: string; strokeWidth?: number }
 type Place = {
@@ -58,9 +59,8 @@ export function MobileSessionSidebarPlaces({
     [worktrees, worktreeId]
   )
   const prState = pr && pr.state !== UNCACHED_LINKED_PR_STATE ? pr.state : null
-  // An overlay sidebar closes before opening the place; a docked column stays open.
   const go = (open: () => void) => () => {
-    if (!sidebar.docked) {
+    if (placeClosesSidebar({ sidebarDocked: sidebar.docked, placeDocks: canDockPanel })) {
       sidebar.close()
     }
     open()
