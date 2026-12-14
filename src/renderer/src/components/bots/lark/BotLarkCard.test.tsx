@@ -230,9 +230,14 @@ describe('BotLarkCard status states and credential update', () => {
     )
   })
 
-  it('shows App not enabled warning in list and card for pending_enable, and stays quiet for pending_admin', async () => {
+  it('shows App not enabled warning in list and card for appEnabled: false, and stays quiet for pending_admin', async () => {
     const rowKey = botConnectorRowKey(BOT, `lark:${APP.appId}`)
-    liveApp = { ...liveApp, wsState: 'connected', groupMsgStatus: 'pending_enable' }
+    liveApp = {
+      ...liveApp,
+      wsState: 'connected',
+      groupMsgStatus: 'pending_admin',
+      appEnabled: false
+    }
     await refreshBotLark(BOT.hostId)
 
     const view = renderCard(null)
@@ -255,7 +260,7 @@ describe('BotLarkCard status states and credential update', () => {
     expect(screen.getByRole('button', { name: 'Copy admin approval link' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy()
 
-    liveApp = { ...liveApp, groupMsgStatus: 'pending_admin' }
+    liveApp = { ...liveApp, groupMsgStatus: 'pending_admin', appEnabled: true }
     await refreshBotLark(BOT.hostId)
     await waitFor(() => expect(screen.queryByText('App not enabled')).toBeNull())
     expect(screen.queryByText(/must enable/i)).toBeNull()

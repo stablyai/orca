@@ -293,7 +293,7 @@ export function LarkPendingEnableStep(
         {t(
           'bots.lark.setup.pendingEnableBody',
           '{{org}} requires a {{service}} admin to enable {{name}} before anyone can message it.',
-          { org, service: p.service, name: p.botName }
+          { org, service: p.service, name: appName }
         )}
       </p>
       <p className="text-xs leading-relaxed text-muted-foreground">

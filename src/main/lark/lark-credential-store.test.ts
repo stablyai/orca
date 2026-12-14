@@ -3,9 +3,12 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as z from 'zod'
 import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import type { Bot } from '../../shared/bot-types'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { CredentialDecryptionError } from '../credentials/integration-credential-file'
+import { FakeLarkServer } from './__tests__/fake-lark-server'
 import { defaultLarkCredentialStorePath, LarkCredentialStore } from './lark-credential-store'
 import { LarkHostService } from './lark-host-service'
 import { completeLarkOwnerPairing } from './lark-identity-lookup'
@@ -107,10 +110,43 @@ describe('LarkCredentialStore', () => {
     expect(updated?.appSecret).toBe('sec_top_secret_value_1')
 
     const pendingEnable = await store.updateApp('cli_testapp00000001', {
-      groupMsgStatus: 'pending_enable'
+      groupMsgStatus: 'pending_admin',
+      appEnabled: false
     })
-    expect(pendingEnable?.groupMsgStatus).toBe('pending_enable')
-    expect((await store.getApp('cli_testapp00000001'))?.groupMsgStatus).toBe('pending_enable')
+    expect(pendingEnable?.groupMsgStatus).toBe('pending_admin')
+    expect(pendingEnable?.appEnabled).toBe(false)
+    expect(await store.getApp('cli_testapp00000001')).toMatchObject({
+      groupMsgStatus: 'pending_admin',
+      appEnabled: false
+    })
+
+    // Downgrade safety: v1.4.310's exact schema (strict enum, no appEnabled key) must parse the stored payload.
+    const v14310CredentialSchema = z.object({
+      appId: z.string().min(1),
+      appSecret: z.string().min(1),
+      region: z.enum(['feishu', 'lark']),
+      botId: z.string().min(1),
+      ownerOpenId: z.string().min(1).optional(),
+      ownerName: z.string().optional(),
+      tenantName: z.string().optional(),
+      botOpenId: z.string().min(1).optional(),
+      botName: z.string().optional(),
+      groupMsgStatus: z.enum(['active', 'pending_admin', 'missing', 'unknown']).optional(),
+      installationId: z.string().min(1).optional(),
+      updatedAt: z.string().min(1)
+    })
+    const v14310FileSchema = z.object({
+      version: z.literal(1),
+      apps: z.record(z.string().min(1), v14310CredentialSchema)
+    })
+    const storedJson: unknown = JSON.parse(
+      xorBuffer(readFileSync(filePath).subarray(4)).toString('utf-8')
+    )
+    const parsedByOld = v14310FileSchema.safeParse(storedJson)
+    expect(parsedByOld.success).toBe(true)
+    if (parsedByOld.success) {
+      expect(parsedByOld.data.apps['cli_testapp00000001']?.groupMsgStatus).toBe('pending_admin')
+    }
   })
 
   it('deletes all apps for a removed bot while keeping other bots intact and unlinks when empty', async () => {
@@ -384,6 +420,97 @@ describe('LarkCredentialStore', () => {
     } finally {
       service.stop()
       await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  })
+
+  it('re-probes legacy pending_admin apps on host start without blocking startup and rate-limits repeat checks', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lark-startup-reprobe-'))
+    dirs.push(dir)
+    const server = new FakeLarkServer()
+    const appId = 'cli_a1b2c3d4e5f60099'
+    server.registerApp({
+      appId,
+      appSecret: 'sec_legacy_1',
+      botOpenId: 'ou_bot_legacy',
+      botName: 'Scout',
+      activateStatus: 1,
+      groupMsgMissing: true
+    })
+    await server.start()
+
+    let now = 1_700_000_000_000
+    let stateChanges = 0
+    const bot: Bot = {
+      id: 'bot-scout',
+      name: 'Scout',
+      hostId: 'local',
+      folder: 'scout',
+      folderWorkspaceId: 'ws-scout',
+      agent: 'claude',
+      avatar: null,
+      paused: false,
+      notifications: { needsPermission: true, taskComplete: false, couldNotFinish: false },
+      members: [],
+      slack: null,
+      linear: null,
+      github: null,
+      chatSessionId: null,
+      createdAt: 0,
+      updatedAt: 0
+    }
+    const service = new LarkHostService({
+      userDataPath: dir,
+      domainOverride: server.baseUrl,
+      getBots: () => [bot],
+      seam: () => null,
+      host: () => ({}),
+      isEnabled: () => true,
+      now: () => now,
+      onStateChanged: () => {
+        stateChanges += 1
+      }
+    })
+    try {
+      // Simulate a v1.4.310 record: groupMsgStatus is 'pending_admin' and appEnabled is absent.
+      await service.credentialStore.saveApp({
+        appId,
+        appSecret: 'sec_legacy_1',
+        region: 'lark',
+        botId: 'bot-scout',
+        ownerOpenId: 'ou_owner_maya',
+        groupMsgStatus: 'pending_admin'
+      })
+
+      await service.start()
+      await vi.waitFor(async () => {
+        expect((await service.credentialStore.getApp(appId))?.appEnabled).toBe(false)
+      })
+      expect((await service.credentialStore.getApp(appId))?.groupMsgStatus).toBe('pending_admin')
+      expect(stateChanges).toBeGreaterThan(0)
+
+      // Within the 10-minute throttle, syncSavedApps does not re-probe even if the server flips.
+      server.registerApp({
+        appId,
+        appSecret: 'sec_legacy_1',
+        botOpenId: 'ou_bot_legacy',
+        botName: 'Scout',
+        activateStatus: 2,
+        groupMsgMissing: true,
+        chats: [{ chatId: 'oc_group_1', name: 'Ops', members: [] }]
+      })
+      await service.syncSavedApps()
+      expect((await service.credentialStore.getApp(appId))?.appEnabled).toBe(false)
+
+      // Once the throttle elapses, re-probing picks up appEnabled: true while keeping pending_admin.
+      now += 11 * 60_000
+      await service.syncSavedApps()
+      await vi.waitFor(async () => {
+        expect((await service.credentialStore.getApp(appId))?.appEnabled).toBe(true)
+      })
+      expect((await service.credentialStore.getApp(appId))?.groupMsgStatus).toBe('pending_admin')
+    } finally {
+      service.stop()
+      await server.close()
     }
   })
 })

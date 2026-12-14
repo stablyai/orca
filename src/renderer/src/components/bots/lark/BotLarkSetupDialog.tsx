@@ -67,10 +67,14 @@ async function probeApproval(
     }
     return
   }
-  const { status, groupMsgStatus } = res.value
-  if (status !== 'auth_error' && (status === 'connected' || status !== target.groupMsgStatus)) {
+  const { status, groupMsgStatus, appEnabled } = res.value
+  const current = target.appEnabled === false ? 'pending_enable' : target.groupMsgStatus
+  if (status !== 'auth_error' && (status === 'connected' || status !== current)) {
     void refreshBotLark(hostId)
-    dispatch({ type: status, app: { ...target, groupMsgStatus } })
+    dispatch({
+      type: status,
+      app: { ...target, groupMsgStatus, ...(appEnabled !== undefined ? { appEnabled } : {}) }
+    })
   }
 }
 

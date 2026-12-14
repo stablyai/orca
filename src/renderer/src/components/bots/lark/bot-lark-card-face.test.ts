@@ -104,7 +104,7 @@ describe('larkCardFace', () => {
       createdAt: 0,
       updatedAt: 0
     } as const
-    const entriesFor = (groupMsgStatus: 'pending_admin' | 'pending_enable') =>
+    const entriesFor = (appEnabled: boolean) =>
       desktopBotConnectorEntries(
         { ...testBot, members: [], larkApps: [APP] },
         {
@@ -113,7 +113,15 @@ describe('larkCardFace', () => {
           lark: {
             status: 'ready',
             lark: {
-              apps: [{ ...APP, botId: 'bot-scout', wsState: 'connected', groupMsgStatus }]
+              apps: [
+                {
+                  ...APP,
+                  botId: 'bot-scout',
+                  wsState: 'connected',
+                  groupMsgStatus: 'pending_admin',
+                  appEnabled
+                }
+              ]
             }
           },
           github: { status: 'off' },
@@ -122,9 +130,7 @@ describe('larkCardFace', () => {
           tools: { status: 'loading' }
         }
       )
-    expect(entriesFor('pending_admin').find((entry) => entry.kind === 'lark')?.needsOwner).toBe(
-      false
-    )
+    expect(entriesFor(true).find((entry) => entry.kind === 'lark')?.needsOwner).toBe(false)
 
     const notEnabledFace = larkCardFace(APP, {
       status: 'ready',
@@ -134,7 +140,8 @@ describe('larkCardFace', () => {
             ...APP,
             botId: 'bot-scout',
             wsState: 'connected',
-            groupMsgStatus: 'pending_enable'
+            groupMsgStatus: 'pending_admin',
+            appEnabled: false
           }
         ]
       }
@@ -144,9 +151,7 @@ describe('larkCardFace', () => {
       status: { label: 'App not enabled', tone: 'attention' }
     })
     expect(notEnabledFace.status?.listOnly).toBeUndefined()
-    expect(entriesFor('pending_enable').find((entry) => entry.kind === 'lark')?.needsOwner).toBe(
-      true
-    )
+    expect(entriesFor(false).find((entry) => entry.kind === 'lark')?.needsOwner).toBe(true)
 
     expect(
       larkCardFace(APP, {

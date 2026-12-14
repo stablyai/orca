@@ -249,20 +249,23 @@ describe('LarkRestClient', () => {
       status: 'connected',
       botOpenId: 'ou_bot_probe',
       botName: 'Scout',
-      groupMsgStatus: 'active'
+      groupMsgStatus: 'active',
+      appEnabled: true
     })
 
     mode = 'pending_scope'
     expect(await makeClient().probeAccess()).toMatchObject({
       status: 'pending_admin',
       groupMsgStatus: 'pending_admin',
+      appEnabled: true,
       errorCode: 99991672
     })
 
     mode = 'inactive_bot'
     expect(await makeClient().probeAccess()).toMatchObject({
       status: 'pending_enable',
-      groupMsgStatus: 'pending_enable'
+      groupMsgStatus: 'pending_admin',
+      appEnabled: false
     })
 
     mode = 'list_auth_error'

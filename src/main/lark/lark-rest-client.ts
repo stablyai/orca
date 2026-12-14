@@ -46,6 +46,7 @@ export type LarkAccessProbeResult = {
   botOpenId?: string
   botName?: string
   groupMsgStatus: LarkGroupMsgStatus
+  appEnabled?: boolean
   errorCode?: number | null
 }
 
@@ -303,19 +304,23 @@ export class LarkRestClient {
     }
     const id = { botOpenId: info.openId || undefined, botName: info.appName || undefined }
     if (info.activateStatus !== 2) {
-      return { status: 'pending_enable', ...id, groupMsgStatus: 'pending_enable' }
+      return { status: 'pending_enable', ...id, groupMsgStatus: 'pending_admin', appEnabled: false }
     }
     try {
       const chat = (await this.listChats({ pageSize: 1 })).items[0]
       if (!chat) {
         // No chat to read from: group messages are untested, not working.
-        return { status: 'connected', ...id, groupMsgStatus: 'unknown' }
+        return { status: 'connected', ...id, groupMsgStatus: 'unknown', appEnabled: true }
       }
       await this.listMessages({ containerId: chat.chatId, pageSize: 1 })
-      return { status: 'connected', ...id, groupMsgStatus: 'active' }
+      return { status: 'connected', ...id, groupMsgStatus: 'active', appEnabled: true }
     } catch (error) {
+      const classified = classifyProbeError(error, id)
+      if (classified?.status === 'pending_admin') {
+        return { ...classified, appEnabled: true }
+      }
       return (
-        classifyProbeError(error, id) ?? { status: 'connected', ...id, groupMsgStatus: 'unknown' }
+        classified ?? { status: 'connected', ...id, groupMsgStatus: 'unknown', appEnabled: true }
       )
     }
   }

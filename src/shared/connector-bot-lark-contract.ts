@@ -6,13 +6,7 @@ export type LarkRegion = (typeof LARK_REGIONS)[number]
 
 export const LarkRegionSchema = lazyZodSchema(() => z.enum(LARK_REGIONS))
 
-export const LARK_GROUP_MSG_STATUSES = [
-  'active',
-  'pending_admin',
-  'pending_enable',
-  'missing',
-  'unknown'
-] as const
+export const LARK_GROUP_MSG_STATUSES = ['active', 'pending_admin', 'missing', 'unknown'] as const
 export type LarkGroupMsgStatus = (typeof LARK_GROUP_MSG_STATUSES)[number]
 
 export const LarkGroupMsgStatusSchema = lazyZodSchema(() => z.enum(LARK_GROUP_MSG_STATUSES))
@@ -104,6 +98,7 @@ export type ConnectorLarkAppStatus = {
   ownerOpenId?: string
   ownerName?: string
   groupMsgStatus?: LarkGroupMsgStatus
+  appEnabled?: boolean
   wsState: 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'failed'
   wsFailureReason?: LarkWsFailureReason
   pairingCode?: string
@@ -139,6 +134,7 @@ export type ConnectorLarkManualConnectResult =
 export type ConnectorLarkCheckApprovalResult = {
   status: 'connected' | 'pending_admin' | 'pending_enable' | 'auth_error'
   groupMsgStatus: LarkGroupMsgStatus
+  appEnabled?: boolean
 }
 
 export type ConnectorLarkPerson = { openId: string; name: string }

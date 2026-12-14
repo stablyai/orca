@@ -381,11 +381,12 @@ describe('BotLarkSetupDialog manual-finish polling', () => {
       region: 'feishu' as const,
       tenantName: 'Northstar Labs',
       ownerName: 'Maya Lin',
-      groupMsgStatus: 'pending_enable' as const
+      groupMsgStatus: 'pending_admin' as const,
+      appEnabled: false
     }
     checkApprovalMock.mockResolvedValue({
       ok: true,
-      value: { status: 'pending_enable', groupMsgStatus: 'pending_enable' }
+      value: { status: 'pending_enable', groupMsgStatus: 'pending_admin', appEnabled: false }
     })
 
     render(
@@ -411,7 +412,7 @@ describe('BotLarkSetupDialog manual-finish polling', () => {
     // Admin enables the app without approving group-read -> moves to quiet mention-only step.
     checkApprovalMock.mockResolvedValue({
       ok: true,
-      value: { status: 'pending_admin', groupMsgStatus: 'pending_admin' }
+      value: { status: 'pending_admin', groupMsgStatus: 'pending_admin', appEnabled: true }
     })
     fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
     await waitFor(() =>
@@ -423,7 +424,7 @@ describe('BotLarkSetupDialog manual-finish polling', () => {
     // Admin approves group-read -> moves to connected Try-it step.
     checkApprovalMock.mockResolvedValue({
       ok: true,
-      value: { status: 'connected', groupMsgStatus: 'active' }
+      value: { status: 'connected', groupMsgStatus: 'active', appEnabled: true }
     })
     fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
     await waitFor(() => expect(screen.getByText('Try it in Feishu')).toBeTruthy())

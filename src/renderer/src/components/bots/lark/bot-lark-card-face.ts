@@ -138,7 +138,7 @@ export function larkCardFace(app: BotLarkApp, view: BotLarkView): LarkCardFace {
       live
     }
   }
-  if (live.groupMsgStatus === 'pending_enable') {
+  if (live.appEnabled === false) {
     return {
       kind: 'pending-enable',
       description: desc,
