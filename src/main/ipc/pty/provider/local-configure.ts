@@ -5,6 +5,7 @@ import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { isAgentStatusHooksEnabled } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import { isClaudeSideloadingRefused } from '../../../claude/configuration/claude-sideload-policy'
 import { findWindowsPwshAsync } from '../../../providers/shell-launch/windows/powershell-launch-async'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
@@ -108,8 +109,10 @@ export function configureLocalPtyProvider(args: {
       agentStatusHooksEnabled && claudeEnabled
         ? isClaudeSideloadingRefused({
             configDir:
-              baseEnv.CLAUDE_CONFIG_DIR ?? ptySettings?.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR,
-            env: { ...process.env, ...baseEnv }
+              readEnvironmentVariable(baseEnv, 'CLAUDE_CONFIG_DIR', process.platform) ??
+              ptySettings?.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR,
+            env: { ...process.env, ...baseEnv },
+            machineOnly: ctx?.isWsl === true
           })
         : Promise.resolve(false)
     ])

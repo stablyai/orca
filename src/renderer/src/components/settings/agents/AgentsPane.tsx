@@ -185,9 +185,20 @@ export function ClaudeSubagentNavigationSetting({
 }: AgentSettingProps & { hostScope: SettingsHostScope }): React.JSX.Element {
   const t = useTranslate()
   const [policyBlocked, setPolicyBlocked] = useState(false)
-  const target = hostScope.target
+  const targetKind = hostScope.target.kind
+  const targetEnvironmentId =
+    hostScope.target.kind === 'environment' ? hostScope.target.environmentId : undefined
+  const hostAvailable = hostScope.available
 
   useEffect(() => {
+    setPolicyBlocked(false)
+    if (!hostAvailable) {
+      return
+    }
+    const target =
+      targetKind === 'environment' && targetEnvironmentId
+        ? ({ kind: 'environment', environmentId: targetEnvironmentId } as const)
+        : ({ kind: 'local' } as const)
     let active = true
     void callRuntimeRpc<{ blocked: boolean }>(target, 'agentHooks.getClaudeSideloadPolicy', null)
       .then((result) => {
@@ -203,7 +214,7 @@ export function ClaudeSubagentNavigationSetting({
     return () => {
       active = false
     }
-  }, [target])
+  }, [targetKind, targetEnvironmentId, hostAvailable])
 
   const title = getClaudeSubagentNavigationTitle(t)
   return (

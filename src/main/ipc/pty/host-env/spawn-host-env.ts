@@ -7,6 +7,7 @@ import { SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV } from '../../../../shared/agent-
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import { isClaudeSideloadingRefused } from '../../../claude/configuration/claude-sideload-policy'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { isAgentStatusHooksEnabled } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
@@ -258,8 +259,10 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       agentStatusHooksEnabled && claudeEnabled
         ? isClaudeSideloadingRefused({
             configDir:
-              env.CLAUDE_CONFIG_DIR ?? ptySettings?.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR,
-            env: { ...process.env, ...env }
+              readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR', process.platform) ??
+              ptySettings?.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR,
+            env: { ...process.env, ...env },
+            machineOnly: isWsl
           })
         : Promise.resolve(false)
     ])

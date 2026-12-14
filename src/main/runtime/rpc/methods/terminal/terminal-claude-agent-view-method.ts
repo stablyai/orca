@@ -47,11 +47,10 @@ export const TERMINAL_CLAUDE_AGENT_VIEW_METHODS = [
         return { view: { status: 'unavailable' } }
       }
       const rows = agentHookServer.getStatusSnapshotForPane(paneKey)
-      if (
-        !rows.some(
-          (row) => row.agentType === 'claude' && row.providerSession?.id === params.sessionId
-        )
-      ) {
+      const matchedRow = rows.find(
+        (row) => row.agentType === 'claude' && row.providerSession?.id === params.sessionId
+      )
+      if (!matchedRow) {
         return { view: { status: 'unsupported' } }
       }
       const assertWritable = () => {
@@ -109,7 +108,7 @@ export const TERMINAL_CLAUDE_AGENT_VIEW_METHODS = [
             return result.accepted
           }
         })
-        if (view.status === 'unsupported') {
+        if (view.status === 'unsupported' && matchedRow.connectionId == null) {
           const configDir = runtime.requireStore().getSettings().agentDefaultEnv
             ?.claude?.CLAUDE_CONFIG_DIR
           if (await isClaudeSideloadingRefused({ configDir })) {

@@ -167,4 +167,165 @@ describe('claude-sideload-policy', () => {
     expect(await reader.isRefused({ configDir, env })).toBe(true)
     expect(await reader.isRefused({ configDir: join(root, 'other'), env })).toBe(false)
   })
+
+  it('caps drop-in files at 64, reads sequentially, and honors ordered boolean override precedence', async () => {
+    const root = await makeTempDir()
+    const managedDir = join(root, 'managed')
+    const dropInDir = join(managedDir, 'managed-settings.d')
+    const configDir = join(root, 'cfg')
+    await mkdir(dropInDir, { recursive: true })
+    await mkdir(configDir, { recursive: true })
+
+    await writeFile(join(managedDir, 'managed-settings.json'), '{"disableSideloadFlags":true}')
+    for (let i = 0; i < 80; i++) {
+      const prefix = String(i).padStart(2, '0')
+      const content =
+        i === 10
+          ? '{"disableSideloadFlags":true}'
+          : i === 60
+            ? '{"disableSideloadFlags":false}'
+            : i === 75
+              ? '{"disableSideloadFlags":true}'
+              : '{}'
+      await writeFile(join(dropInDir, `${prefix}-policy.json`), content)
+    }
+
+    let inFlight = 0
+    let maxConcurrency = 0
+    let readCount = 0
+    const { readFile } = await import('node:fs/promises')
+    const reader = createClaudeSideloadPolicyReader({
+      platform: 'linux',
+      readTextFile: async (filePath) => {
+        if (filePath.includes('managed-settings.d')) {
+          inFlight++
+          maxConcurrency = Math.max(maxConcurrency, inFlight)
+          readCount++
+          try {
+            return await readFile(filePath, 'utf8')
+          } finally {
+            inFlight--
+          }
+        }
+        return readFile(filePath, 'utf8')
+      }
+    })
+
+    // 60-policy.json (false) overrides 10-policy.json (true); 75-policy.json is past the 64 cap.
+    expect(
+      await reader.isRefused({ configDir, env: { CLAUDE_CODE_MANAGED_SETTINGS_PATH: managedDir } })
+    ).toBe(false)
+    expect(readCount).toBeLessThanOrEqual(64)
+    expect(maxConcurrency).toBe(1)
+  })
+
+  it('caches parsed JSON files by stat mtime+size and invalidates on edit', async () => {
+    const root = await makeTempDir()
+    const managedDir = join(root, 'managed')
+    const configDir = join(root, 'cfg')
+    await mkdir(managedDir, { recursive: true })
+    await mkdir(configDir, { recursive: true })
+    const managedFile = join(managedDir, 'managed-settings.json')
+    await writeFile(managedFile, '{"disableSideloadFlags":false}')
+
+    let readCount = 0
+    const { readFile } = await import('node:fs/promises')
+    const reader = createClaudeSideloadPolicyReader({
+      platform: 'linux',
+      readTextFile: async (filePath) => {
+        if (filePath === managedFile) {
+          readCount++
+        }
+        return readFile(filePath, 'utf8')
+      }
+    })
+    const env = { CLAUDE_CODE_MANAGED_SETTINGS_PATH: managedDir }
+
+    for (let i = 0; i < 20; i++) {
+      expect(await reader.isRefused({ configDir, env })).toBe(false)
+    }
+    expect(readCount).toBe(1)
+
+    // Edit file (different size/mtime) -> fresh parse returns true.
+    await writeFile(managedFile, '{"disableSideloadFlags": true, "v": 2}')
+    expect(await reader.isRefused({ configDir, env })).toBe(true)
+    expect(readCount).toBe(2)
+  })
+
+  it('skips user remote-settings and runtime refusals when machineOnly is true (WSL isolation) and skips WSL UNC paths', async () => {
+    const root = await makeTempDir()
+    const emptyManaged = join(root, 'empty-managed')
+    const configDir = join(root, 'win-work')
+    await mkdir(configDir, { recursive: true })
+    await writeFile(join(configDir, 'remote-settings.json'), '{"disableSideloadFlags":true}')
+
+    const reader = createClaudeSideloadPolicyReader({
+      platform: 'win32',
+      loadWindowsRegistry: () => ({ HK: { CU: 1, LM: 2 }, getRegistryKey: () => null }),
+      hasRuntimeRefusal: () => true
+    })
+
+    // Host launch sees Windows user's remote-settings / runtime refusal.
+    expect(
+      await reader.isRefused({
+        configDir,
+        env: { CLAUDE_CODE_MANAGED_SETTINGS_PATH: emptyManaged }
+      })
+    ).toBe(true)
+    // WSL launch passes machineOnly: true so Windows work account does not bleed into WSL.
+    expect(
+      await reader.isRefused({
+        configDir,
+        env: { CLAUDE_CODE_MANAGED_SETTINGS_PATH: emptyManaged },
+        machineOnly: true
+      })
+    ).toBe(false)
+    // WSL UNC path on win32 is skipped without touching the filesystem.
+    const readSpy = vi.fn()
+    const uncReader = createClaudeSideloadPolicyReader({
+      platform: 'win32',
+      loadWindowsRegistry: () => ({ HK: { CU: 1, LM: 2 }, getRegistryKey: () => null }),
+      readTextFile: readSpy
+    })
+    expect(
+      await uncReader.isRefused({
+        configDir: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\.claude',
+        env: { CLAUDE_CODE_MANAGED_SETTINGS_PATH: '\\\\wsl$\\Ubuntu\\etc\\claude-code' }
+      })
+    ).toBe(false)
+    expect(readSpy).not.toHaveBeenCalled()
+  })
+
+  it('matches Windows env vars and registry Settings value case-insensitively', async () => {
+    const root = await makeTempDir()
+    const managedDir = join(root, 'managed')
+    await mkdir(managedDir, { recursive: true })
+    await writeFile(join(managedDir, 'managed-settings.json'), '{"disableSideloadFlags":true}')
+
+    const reader = createClaudeSideloadPolicyReader({
+      platform: 'win32',
+      loadWindowsRegistry: () => ({ HK: { CU: 1, LM: 2 }, getRegistryKey: () => null })
+    })
+    expect(
+      await reader.isRefused({
+        configDir: join(root, 'cfg'),
+        env: { Claude_Code_Managed_Settings_Path: managedDir }
+      })
+    ).toBe(true)
+
+    const regReader = createClaudeSideloadPolicyReader({
+      platform: 'win32',
+      loadWindowsRegistry: () => ({
+        HK: { CU: 1, LM: 2 },
+        getRegistryKey: (rootKey) =>
+          rootKey === 2 ? { settings: { value: '{"disableSideloadFlags":true}' } } : null
+      })
+    })
+    expect(
+      await regReader.isRefused({
+        configDir: join(root, 'cfg'),
+        env: { Claude_Code_Managed_Settings_Path: join(root, 'none') }
+      })
+    ).toBe(true)
+  })
 })

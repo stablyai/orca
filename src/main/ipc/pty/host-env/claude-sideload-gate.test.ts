@@ -5,6 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '../../../../shared/agent-hook-listener/providers/claude/claude-hook-plugin'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { claudeRefusesMcpConfig } from '../../../mcp-servers/terminal/terminal-mcp-delivery'
+import { TERMINAL_CLAUDE_AGENT_VIEW_METHODS } from '../../../runtime/rpc/methods/terminal/terminal-claude-agent-view-method'
+import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
+import * as sideloadPolicy from '../../../claude/configuration/claude-sideload-policy'
 import { createInstallPluginsHandler } from '../../../../wsl-guest/plugins/installation/wsl-install-plugins-handler'
 import type { PluginOverlayManager } from '../../../../wsl-guest/plugins/overlays/plugin-overlay'
 import { applyClaudeAgentViewEnv } from './claude-agent-view'
@@ -135,5 +138,44 @@ describe('claude terminal sideload gates', () => {
       'claude'
     )
     expect(refused).toBe(true)
+  })
+
+  it('does not attribute local host sideload policy to an SSH pane in terminal.viewClaudeAgent', async () => {
+    const method = TERMINAL_CLAUDE_AGENT_VIEW_METHODS.find(
+      (entry) => entry.name === 'terminal.viewClaudeAgent'
+    )
+    expect(method).toBeDefined()
+    vi.spyOn(agentHookServer, 'getStatusSnapshotForPane').mockReturnValue([
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal hook status row for SSH pane attribution test.
+      {
+        paneKey: 'tab-1:11111111-1111-4111-8111-111111111111',
+        agentType: 'claude',
+        connectionId: 'ssh-conn-1',
+        providerSession: { id: 'sess-1' }
+      } as unknown as ReturnType<typeof agentHookServer.getStatusSnapshotForPane>[number]
+    ])
+    vi.spyOn(agentHookServer.claudeAgentViews, 'view').mockResolvedValue({ status: 'unsupported' })
+    const policySpy = vi.spyOn(sideloadPolicy, 'isClaudeSideloadingRefused').mockResolvedValue(true)
+
+    const fakeRuntime = {
+      resolveLiveLeafForHandle: () => ({ ptyId: 'pty-1' }),
+      getLiveTerminalPaneKey: () => 'tab-1:11111111-1111-4111-8111-111111111111',
+      getDriver: () => ({ kind: 'desktop' }),
+      requireStore: () => ({ getSettings: () => ({}) })
+    }
+    const result = await method!.handler(
+      {
+        terminal: 'term-1',
+        sessionId: 'sess-1',
+        agentId: 'sub-1',
+        client: { id: 'orca-desktop', type: 'desktop' }
+      },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test context provides only the runtime methods called by terminal.viewClaudeAgent.
+      { runtime: fakeRuntime, signal: new AbortController().signal } as unknown as Parameters<
+        NonNullable<typeof method>['handler']
+      >[1]
+    )
+    expect(result).toEqual({ view: { status: 'unsupported' } })
+    expect(policySpy).not.toHaveBeenCalled()
   })
 })

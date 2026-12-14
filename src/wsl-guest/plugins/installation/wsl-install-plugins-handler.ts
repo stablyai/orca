@@ -31,27 +31,34 @@ export type InstallPluginsResult = {
 }
 
 const MAX_GUEST_POLICY_BYTES = 4 * 1024 * 1024
+const MAX_GUEST_DROP_IN_FILES = 64
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function hasDisableSideloadFlags(filePath: string): boolean {
+function readGuestPolicyValue(filePath: string): boolean | undefined {
   try {
     const info = statSync(filePath)
     if (!info.isFile() || info.size > MAX_GUEST_POLICY_BYTES) {
-      return false
+      return undefined
     }
     const parsed: unknown = JSON.parse(readFileSync(filePath, 'utf8'))
     if (!isPlainObject(parsed)) {
-      return false
+      return undefined
     }
-    if (parsed.disableSideloadFlags === true) {
-      return true
+    if (typeof parsed.disableSideloadFlags === 'boolean') {
+      return parsed.disableSideloadFlags
     }
-    return isPlainObject(parsed.settings) && parsed.settings.disableSideloadFlags === true
+    if (
+      isPlainObject(parsed.settings) &&
+      typeof parsed.settings.disableSideloadFlags === 'boolean'
+    ) {
+      return parsed.settings.disableSideloadFlags
+    }
+    return undefined
   } catch {
-    return false
+    return undefined
   }
 }
 
@@ -65,23 +72,27 @@ function isGuestClaudeSideloadRefused(env: NodeJS.ProcessEnv): boolean {
     override && override.toLowerCase().endsWith('.json')
       ? dirname(override)
       : override || '/etc/claude-code'
-  if (hasDisableSideloadFlags(managedFile)) {
-    return true
-  }
+  let effective = readGuestPolicyValue(managedFile)
   try {
     const dropInDir = join(managedDir, 'managed-settings.d')
-    for (const name of readdirSync(dropInDir)
+    const entries = readdirSync(dropInDir)
       .filter((f) => f.endsWith('.json'))
-      .sort()) {
-      if (hasDisableSideloadFlags(join(dropInDir, name))) {
-        return true
+      .sort()
+      .slice(0, MAX_GUEST_DROP_IN_FILES)
+    for (const name of entries) {
+      const next = readGuestPolicyValue(join(dropInDir, name))
+      if (next !== undefined) {
+        effective = next
       }
     }
   } catch {
     // Missing or unreadable drop-in dir.
   }
+  if (effective === true) {
+    return true
+  }
   const configDir = env.CLAUDE_CONFIG_DIR?.trim() || (env.HOME ? join(env.HOME, '.claude') : '')
-  return configDir ? hasDisableSideloadFlags(join(configDir, 'remote-settings.json')) : false
+  return configDir ? readGuestPolicyValue(join(configDir, 'remote-settings.json')) === true : false
 }
 
 export type InstallPluginsHandler = (params: Record<string, unknown>) => InstallPluginsResult

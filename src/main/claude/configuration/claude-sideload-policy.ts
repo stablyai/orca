@@ -3,10 +3,12 @@ import { readdir, readFile, stat } from 'node:fs/promises'
 import { userInfo } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import {
   loadWindowsNativeRegistry,
   type WindowsNativeRegistryModule
 } from '../../windows/windows-native-registry'
+import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import {
   CLAUDE_MANAGED_REFUSAL_TTL_MS,
   claudeCliFlagSupport
@@ -17,6 +19,8 @@ import { claudeManagedSettingsDir, claudeManagedSettingsFile } from './claude-ma
 const execFileAsync = promisify(execFile)
 
 const MAX_POLICY_FILE_BYTES = 4 * 1024 * 1024
+const MAX_DROP_IN_FILES = 64
+const MAX_FILE_CACHE_ENTRIES = 64
 const MACOS_PLIST_DOMAIN = 'com.anthropic.claudecode.plist'
 const MACOS_PLUTIL_TIMEOUT_MS = 1_500
 const WINDOWS_POLICY_KEY = 'SOFTWARE\\Policies\\ClaudeCode'
@@ -25,49 +29,31 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/** Strict boolean parse: returns `true`/`false` only when explicit boolean, else `undefined`. */
+export function parseClaudeSideloadPolicyValue(value: unknown): boolean | undefined {
+  if (!isPlainObject(value)) {
+    return undefined
+  }
+  if (typeof value.disableSideloadFlags === 'boolean') {
+    return value.disableSideloadFlags
+  }
+  if (isPlainObject(value.settings) && typeof value.settings.disableSideloadFlags === 'boolean') {
+    return value.settings.disableSideloadFlags
+  }
+  return undefined
+}
+
 /** Strict boolean match only: `disableSideloadFlags === true` (top-level or nested under `settings`). */
 export function parseClaudeSideloadPolicyObject(value: unknown): boolean {
-  if (!isPlainObject(value)) {
-    return false
-  }
-  if (value.disableSideloadFlags === true) {
-    return true
-  }
-  return isPlainObject(value.settings) && value.settings.disableSideloadFlags === true
+  return parseClaudeSideloadPolicyValue(value) === true
 }
 
-function parseClaudeSideloadPolicyJson(raw: string): boolean {
+function parseClaudeSideloadPolicyJson(raw: string): boolean | undefined {
   try {
-    return parseClaudeSideloadPolicyObject(JSON.parse(raw))
+    return parseClaudeSideloadPolicyValue(JSON.parse(raw))
   } catch {
-    return false
+    return undefined
   }
-}
-
-async function readJsonPolicyFile(filePath: string): Promise<boolean> {
-  try {
-    const info = await stat(filePath)
-    if (!info.isFile() || info.size > MAX_POLICY_FILE_BYTES) {
-      return false
-    }
-    const raw = await readFile(filePath, 'utf8')
-    return parseClaudeSideloadPolicyJson(raw)
-  } catch {
-    return false
-  }
-}
-
-async function readManagedDropInDir(dropInDir: string): Promise<boolean> {
-  let entries: string[]
-  try {
-    entries = (await readdir(dropInDir)).filter((name) => name.endsWith('.json')).sort()
-  } catch {
-    return false
-  }
-  const results = await Promise.all(
-    entries.map((name) => readJsonPolicyFile(join(dropInDir, name)))
-  )
-  return results.some(Boolean)
 }
 
 async function readMacOsPlistFile(plistPath: string): Promise<boolean> {
@@ -81,7 +67,7 @@ async function readMacOsPlistFile(plistPath: string): Promise<boolean> {
       maxBuffer: MAX_POLICY_FILE_BYTES,
       encoding: 'utf8'
     })
-    return parseClaudeSideloadPolicyJson(stdout)
+    return parseClaudeSideloadPolicyJson(stdout) === true
   } catch {
     return false
   }
@@ -111,9 +97,17 @@ function readWindowsRegistryPolicy(loadRegistry: () => WindowsNativeRegistryModu
   for (const root of [registry.HK.LM, registry.HK.CU]) {
     try {
       const values = registry.getRegistryKey(root, WINDOWS_POLICY_KEY)
-      const settingsRaw = values?.Settings?.value
-      if (typeof settingsRaw === 'string' && parseClaudeSideloadPolicyJson(settingsRaw)) {
-        return true
+      if (!values) {
+        continue
+      }
+      for (const [name, entry] of Object.entries(values)) {
+        if (
+          name.toLowerCase() === 'settings' &&
+          typeof entry?.value === 'string' &&
+          parseClaudeSideloadPolicyJson(entry.value) === true
+        ) {
+          return true
+        }
       }
     } catch {
       // Fail-safe on unreadable registry hive.
@@ -126,6 +120,7 @@ export type ClaudeSideloadPolicyReaderDeps = {
   platform?: NodeJS.Platform
   now?: () => number
   macOsCacheTtlMs?: number
+  readTextFile?: (filePath: string) => Promise<string>
   readMacOsManagedPreferences?: () => Promise<boolean>
   loadWindowsRegistry?: () => WindowsNativeRegistryModule
   hasRuntimeRefusal?: (configDir: string) => boolean
@@ -134,6 +129,8 @@ export type ClaudeSideloadPolicyReaderDeps = {
 export type ClaudeSideloadPolicyQuery = {
   configDir?: string
   env?: NodeJS.ProcessEnv
+  /** Skip user-account sources (`remote-settings.json` and runtime refusals), e.g. for WSL spawns. */
+  machineOnly?: boolean
 }
 
 export type ClaudeSideloadPolicyReader = {
@@ -146,14 +143,85 @@ export function createClaudeSideloadPolicyReader(
   const platform = deps.platform ?? process.platform
   const now = deps.now ?? (() => Date.now())
   const macOsCacheTtlMs = deps.macOsCacheTtlMs ?? CLAUDE_MANAGED_REFUSAL_TTL_MS
+  const readTextFile = deps.readTextFile ?? ((filePath: string) => readFile(filePath, 'utf8'))
   const readMacOs = deps.readMacOsManagedPreferences ?? readDefaultMacOsManagedPreferences
   const loadRegistry = deps.loadWindowsRegistry ?? loadWindowsNativeRegistry
   const hasRuntimeRefusal =
     deps.hasRuntimeRefusal ??
     ((configDir) => claudeCliFlagSupport.hasManagedSideloadRefusal(configDir))
 
+  const fileCache = new Map<string, { fingerprint: string; value: boolean | undefined }>()
   let macOsCache: { value: boolean; expiresAt: number } | undefined
   let macOsInFlight: Promise<boolean> | undefined
+
+  const isWslBlockedPath = async (filePath: string): Promise<boolean> => {
+    if (platform === 'win32' && parseWslUncPath(filePath) !== null) {
+      return true
+    }
+    return process.platform === 'win32' && (await blockedWslDistroForPath(filePath)) !== null
+  }
+
+  const readJsonPolicyFile = async (filePath: string): Promise<boolean | undefined> => {
+    if (await isWslBlockedPath(filePath)) {
+      return undefined
+    }
+    try {
+      const info = await stat(filePath)
+      if (!info.isFile() || info.size > MAX_POLICY_FILE_BYTES) {
+        fileCache.delete(filePath)
+        return undefined
+      }
+      const fingerprint = `${info.mtimeMs}:${info.size}`
+      const cached = fileCache.get(filePath)
+      if (cached && cached.fingerprint === fingerprint) {
+        fileCache.delete(filePath)
+        fileCache.set(filePath, cached)
+        return cached.value
+      }
+      const value = parseClaudeSideloadPolicyJson(await readTextFile(filePath))
+      fileCache.delete(filePath)
+      fileCache.set(filePath, { fingerprint, value })
+      if (fileCache.size > MAX_FILE_CACHE_ENTRIES) {
+        const oldest = fileCache.keys().next().value
+        if (oldest !== undefined) {
+          fileCache.delete(oldest)
+        }
+      }
+      return value
+    } catch {
+      fileCache.delete(filePath)
+      return undefined
+    }
+  }
+
+  const readManagedFilesPolicy = async (
+    managedFile: string,
+    dropInDir: string
+  ): Promise<boolean> => {
+    let effective = await readJsonPolicyFile(managedFile)
+    if (await isWslBlockedPath(dropInDir)) {
+      return effective === true
+    }
+    let entries: string[]
+    try {
+      entries = (await readdir(dropInDir))
+        .filter((name) => name.endsWith('.json'))
+        .sort()
+        .slice(0, MAX_DROP_IN_FILES)
+    } catch {
+      return effective === true
+    }
+    // Sequential reduce caps fd concurrency and preserves ordered override precedence.
+    const finalValue = await entries.reduce<Promise<boolean | undefined>>(
+      async (previous, name) => {
+        const current = await previous
+        const next = await readJsonPolicyFile(join(dropInDir, name))
+        return next !== undefined ? next : current
+      },
+      Promise.resolve(effective)
+    )
+    return finalValue === true
+  }
 
   const readMacOsMemoized = (): Promise<boolean> => {
     const timestamp = now()
@@ -183,20 +251,19 @@ export function createClaudeSideloadPolicyReader(
       const env = query.env ?? process.env
       const configDir = query.configDir?.trim() || defaultClaudeConfigDir(env, platform)
 
-      if (hasRuntimeRefusal(configDir)) {
+      if (!query.machineOnly && hasRuntimeRefusal(configDir)) {
         return true
       }
 
       const managedFile = claudeManagedSettingsFile(env, platform)
       const managedDropInDir = join(claudeManagedSettingsDir(env, platform), 'managed-settings.d')
-      const remoteFile = join(configDir, 'remote-settings.json')
-
-      const [managedBlocked, dropInBlocked, remoteBlocked] = await Promise.all([
-        readJsonPolicyFile(managedFile),
-        readManagedDropInDir(managedDropInDir),
-        readJsonPolicyFile(remoteFile)
+      const [managedBlocked, remoteBlocked] = await Promise.all([
+        readManagedFilesPolicy(managedFile, managedDropInDir),
+        query.machineOnly
+          ? Promise.resolve(false)
+          : readJsonPolicyFile(join(configDir, 'remote-settings.json')).then((v) => v === true)
       ])
-      if (managedBlocked || dropInBlocked || remoteBlocked) {
+      if (managedBlocked || remoteBlocked) {
         return true
       }
 
