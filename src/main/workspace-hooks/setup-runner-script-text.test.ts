@@ -405,4 +405,9 @@ describe.skipIf(process.platform === 'win32')('buildPosixRunnerScript', () => {
     const runner = buildPosixRunnerScript(`#!/bin/bash ${flags}\nexit 7 | cat\nexit 8`)
     expect(spawnSync('bash', ['-c', runner]).status).toBe(flags.includes('pipefail') ? 7 : 8)
   })
+
+  it.each(['-nu', '-uo noexec', '-nuo pipefail'])('keeps the other flags of bash %s', (flags) => {
+    const runner = buildPosixRunnerScript(`#!/bin/bash ${flags}\necho "$ORCA_UNSET_NAME"\nexit 0`)
+    expect(spawnSync('bash', ['-c', runner]).stderr.toString()).toContain('ORCA_UNSET_NAME')
+  })
 })

@@ -2,10 +2,9 @@
 
 const POSIX_SHELL_BASENAMES = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'ash'])
 // Accept only set-compatible flags; invocation-only flags abort the set -e runner or restrict setup.
-// `n` (noexec) is left out: it would skip the whole script and still report success.
-const SET_OPTION_FLAG_PATTERN = /^[-+][abefhkmptuvxBCHP]+$/
+const SET_OPTION_FLAG_PATTERN = /^[-+][abefhkmnptuvxBCHP]+$/
 // Require a name after -o/-euo or set would print its option table into the terminal.
-const SET_LONG_OPTION_FLAG_PATTERN = /^[-+][abefhkmptuvxBCHP]*o$/
+const SET_LONG_OPTION_FLAG_PATTERN = /^[-+][abefhkmnptuvxBCHP]*o$/
 const SHELL_OPTION_NAME_PATTERN = /^[a-z_]+$/
 
 export type SetupScriptShebang = {
@@ -73,18 +72,26 @@ function parseShellOptions(tokens: string[]): string[] {
     if (SET_LONG_OPTION_FLAG_PATTERN.test(token)) {
       const optionName = tokens[index + 1]
       if (optionName && SHELL_OPTION_NAME_PATTERN.test(optionName)) {
-        if (optionName !== 'noexec') {
-          options.push(token, optionName)
-        }
+        options.push(
+          ...(optionName === 'noexec'
+            ? withoutNoexec(token.slice(0, -1))
+            : [...withoutNoexec(token), optionName])
+        )
         index++
       }
       continue
     }
     if (SET_OPTION_FLAG_PATTERN.test(token)) {
-      options.push(token)
+      options.push(...withoutNoexec(token))
     }
   }
   return options
+}
+
+/** `-n` (noexec) would skip the whole script and still report success; the other flags stay. */
+function withoutNoexec(flags: string): string[] {
+  const kept = flags.replaceAll('n', '')
+  return kept.length > 1 ? [kept] : []
 }
 
 function executableBasename(token: string): string {
