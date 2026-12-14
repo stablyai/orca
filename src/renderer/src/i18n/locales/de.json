@@ -15914,6 +15914,11 @@
           "checking": "{{host}} wird geprüft…",
           "sealedElsewhereForgettable": "Von einer anderen Orca-App auf {{host}} gespeichert und für diese App nicht lesbar. In jener App ändern oder hier vergessen.",
           "unreadableKey": "Orca auf {{host}} kann den gespeicherten Schlüssel nicht lesen. Den Schlüssel ersetzen oder entfernen.",
+          "checkingNoName": "Der entfernte Server wird geprüft…",
+          "outdatedNoName": "Orca auf dem entfernten Server aktualisieren, um diesen Schlüssel dort zu speichern.",
+          "unreachableNoName": "Der entfernte Server konnte nicht erreicht werden. Daher ist unbekannt, ob dort ein Schlüssel gespeichert ist.",
+          "sealedElsewhereForgettableNoName": "Von einer anderen Orca-App auf dem entfernten Server gespeichert und für diese App nicht lesbar. In jener App ändern oder hier vergessen.",
+          "unreadableKeyNoName": "Orca auf dem entfernten Server kann den gespeicherten Schlüssel nicht lesen. Den Schlüssel ersetzen oder entfernen.",
           "miniMaxApiKeyDescription": "Den API-Schlüssel aus der MiniMax-Konsole → API keys einfügen. Er wird auf {{host}} gespeichert und von dort zur Aktualisierung der Nutzung an den ausgewählten MiniMax-Endpunkt gesendet. Der API-Schlüssel hat Vorrang vor dem Cookie."
         },
         "useUsageHostSettings": {
@@ -16685,6 +16690,7 @@
           "balanceDescription": "Aktuelles Prepaid-Guthaben für das verknüpfte DeepSeek-API-Konto.",
           "keyDescription": "Füge einen API-Schlüssel von platform.deepseek.com ein. Lokal gespeichert, wenn vom Betriebssystem unterstützt verschlüsselt, und nur zur Guthabenprüfung an api.deepseek.com gesendet.",
           "keyOnHostDescription": "Füge einen API-Schlüssel von platform.deepseek.com ein. Auf {{host}} gespeichert und von dort nur zur Guthabenprüfung an api.deepseek.com gesendet.",
+          "keyOnHostDescriptionNoName": "Füge einen API-Schlüssel von platform.deepseek.com ein. Auf dem entfernten Server gespeichert und von dort nur zur Guthabenprüfung an api.deepseek.com gesendet.",
           "keySaved": "DeepSeek-API-Schlüssel gespeichert."
         },
         "RemoteCliUsageAccountsSection": {

@@ -15920,6 +15920,11 @@
           "checking": "{{host}} denetleniyor…",
           "sealedElsewhereForgettable": "{{host}} üzerindeki başka bir Orca uygulamasında kaydedilmiş; bu uygulama okuyamıyor. İlgili uygulamada değiştirin veya buradan unutun.",
           "unreadableKey": "{{host}} üzerindeki Orca kayıtlı anahtarı okuyamıyor. Anahtarı değiştirin veya unutun.",
+          "checkingNoName": "Uzak sunucu denetleniyor…",
+          "outdatedNoName": "Bu anahtarı oraya kaydetmek için uzak sunucudaki Orca'yı güncelleyin.",
+          "unreachableNoName": "Uzak sunucuya ulaşılamadığı için orada kayıtlı bir anahtar olup olmadığı bilinmiyor.",
+          "sealedElsewhereForgettableNoName": "Uzak sunucudaki başka bir Orca uygulamasında kaydedilmiş; bu uygulama okuyamıyor. İlgili uygulamada değiştirin veya buradan unutun.",
+          "unreadableKeyNoName": "Uzak sunucudaki Orca kayıtlı anahtarı okuyamıyor. Anahtarı değiştirin veya unutun.",
           "miniMaxApiKeyDescription": "MiniMax konsolunuzun API keys bölümündeki API anahtarını yapıştırın. {{host}} üzerinde saklanır ve kullanım bilgilerini yenilemek için seçilen MiniMax uç noktasına buradan gönderilir. API anahtarı çerezden önceliklidir."
         },
         "useUsageHostSettings": {
@@ -16688,6 +16693,7 @@
           "balanceDescription": "Bağlı DeepSeek API hesabının güncel ön ödemeli bakiyesi.",
           "keyDescription": "platform.deepseek.com adresinden aldığınız API anahtarını yapıştırın. Yerel olarak saklanır, işletim sistemi destekliyorsa şifrelenir ve bakiye kontrolü için yalnızca api.deepseek.com adresine gönderilir.",
           "keyOnHostDescription": "platform.deepseek.com adresinden aldığınız API anahtarını yapıştırın. {{host}} üzerinde saklanır ve bakiye kontrolü için yalnızca oradan api.deepseek.com adresine gönderilir.",
+          "keyOnHostDescriptionNoName": "platform.deepseek.com adresinden aldığınız API anahtarını yapıştırın. Uzak sunucuda saklanır ve bakiye kontrolü için yalnızca oradan api.deepseek.com adresine gönderilir.",
           "keySaved": "DeepSeek API anahtarı kaydedildi."
         },
         "RemoteCliUsageAccountsSection": {

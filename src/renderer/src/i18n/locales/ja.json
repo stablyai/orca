@@ -14909,6 +14909,11 @@
           "checking": "{{host}} を確認しています…",
           "sealedElsewhereForgettable": "{{host}} の別の Orca アプリで保存されており、このアプリでは読み取れません。そのアプリで変更するか、ここで削除してください。",
           "unreadableKey": "{{host}} の Orca は保存済みのキーを読み取れません。置き換えるか削除してください。",
+          "checkingNoName": "リモートサーバーを確認しています…",
+          "outdatedNoName": "このキーをリモートサーバーに保存するには、そのサーバーの Orca を更新してください。",
+          "unreachableNoName": "リモートサーバーに接続できないため、キーが保存されているかどうかは不明です。",
+          "sealedElsewhereForgettableNoName": "リモートサーバーの別の Orca アプリで保存されており、このアプリでは読み取れません。そのアプリで変更するか、ここで削除してください。",
+          "unreadableKeyNoName": "リモートサーバーの Orca は保存済みのキーを読み取れません。置き換えるか削除してください。",
           "miniMaxApiKeyDescription": "MiniMax コンソールの API keys から API キーを貼り付けてください。{{host}} に保存され、使用量の更新時にそこから選択した MiniMax エンドポイントへ送信されます。API キーは Cookie より優先されます。"
         },
         "useUsageHostSettings": {
@@ -15638,6 +15643,7 @@
           "balanceDescription": "連携された DeepSeek API アカウントのリアルタイムなプリペイド残高です。",
           "keyDescription": "platform.deepseek.com から API キーを貼り付けてください。ローカルに保存され（OS が対応している場合は暗号化されます）、残高確認のために api.deepseek.com にのみ送信されます。",
           "keyOnHostDescription": "platform.deepseek.com から API キーを貼り付けてください。{{host}} に保存され、残高確認のために api.deepseek.com にのみ送信されます。",
+          "keyOnHostDescriptionNoName": "platform.deepseek.com から API キーを貼り付けてください。リモートサーバーに保存され、残高確認のためにそこから api.deepseek.com にのみ送信されます。",
           "keySaved": "DeepSeek API キーを保存しました。"
         },
         "RemoteCliUsageAccountsSection": {
