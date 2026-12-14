@@ -10,6 +10,7 @@ import {
 import { useAppStore } from '../../../store/index'
 import { ChatPermissionSetting } from './ChatPermissionSetting'
 import { NativeChatShellEnvironmentSetting } from './NativeChatShellEnvironmentSetting'
+import { NativeChatAntigravityAutoCompactSetting } from './NativeChatAntigravityAutoCompactSetting'
 import { NativeChatIdleStopSetting } from './NativeChatIdleStopSetting'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { nativeChatQueueFollowUps } from '../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
@@ -66,6 +67,7 @@ export function ChatBehaviorSetting({
     ...(hostContinuesUsageLimits ? [entries.autoContinueAfterUsageLimit] : []),
     entries.idleCompaction,
     entries.claudeArtifactTool,
+    entries.antigravityAutoCompact,
     ...(hostQueuesMessages ? [entries.queueFollowUps] : []),
     entries.scrollToLatestOnSend,
     entries.markNewMessages,
@@ -193,6 +195,25 @@ export function ChatBehaviorSetting({
           label={entries.claudeArtifactTool.title}
           description={entries.claudeArtifactTool.description}
           ariaLabel={entries.claudeArtifactTool.title}
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...entries.antigravityAutoCompact}
+        id={entries.antigravityAutoCompact.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <NativeChatAntigravityAutoCompactSetting
+          key={
+            hostScope.target.kind === 'environment'
+              ? `environment:${hostScope.target.environmentId}`
+              : 'local'
+          }
+          settings={settings}
+          updateSettings={updateSettings}
+          hostScope={hostScope}
+          title={entries.antigravityAutoCompact.title}
+          description={entries.antigravityAutoCompact.description}
         />
       </SearchableSetting>
       {hostQueuesMessages ? (

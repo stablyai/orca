@@ -2,6 +2,11 @@ import {
   resolveAntigravityChatAuthConfig,
   type AntigravityChatAuthConfig
 } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import {
+  prepareAntigravityLaunchAutoCompactEnv,
+  type AntigravityAutoCompactOverrideSettings
+} from '../../shared/native-chat/settings/antigravity-auto-compact-override'
+import { overlayEnvironmentVariables } from '../../shared/shell/launch/environment-overlay'
 import { assertAntigravityChatAuthPublished } from './antigravity-chat-auth-publication'
 import { agentPlatformEnvironment } from './antigravity-agent-platform-project'
 import { readAntigravityChatApiKey } from './antigravity-chat-api-key-store'
@@ -18,6 +23,31 @@ export async function antigravityChatAuthEnvironment(
     return saved ? { GEMINI_API_KEY: saved } : {}
   }
   return auth.method === 'agent-platform' ? agentPlatformEnvironment(auth, env) : {}
+}
+
+/** Antigravity chat auth and auto-compact env overlays for an ACP launch. */
+export async function antigravityLaunchEnv(
+  spec: Pick<AcpLaunchSpec, 'agent'>,
+  auth: AntigravityChatAuthConfig | undefined,
+  settings: AntigravityAutoCompactOverrideSettings | null | undefined,
+  env: Record<string, string>,
+  scrubbed: string[],
+  deps: { inheritedEnv?: NodeJS.ProcessEnv } = {},
+  platform: NodeJS.Platform = process.platform
+): Promise<Record<string, string> | undefined> {
+  const autoCompact = prepareAntigravityLaunchAutoCompactEnv(
+    spec.agent,
+    settings,
+    env,
+    deps.inheritedEnv ?? process.env,
+    scrubbed,
+    platform
+  )
+  const authEnv = auth ? await antigravityChatAuthEnvironment(auth, env) : undefined
+  if (!authEnv) {
+    return autoCompact
+  }
+  return autoCompact ? overlayEnvironmentVariables(authEnv, autoCompact, platform) : authEnv
 }
 
 /** The account type Orca's Chat saves, for a launch that reads it: Orca's server, and agy on the

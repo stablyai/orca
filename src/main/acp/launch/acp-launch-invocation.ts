@@ -8,11 +8,20 @@ import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/a
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { StructuredAgentLaunchBasis } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { withoutCallerIdentity } from '../../runtime/agent-session/environment/structured-session-child-env'
+import { processEnvWithoutAgentSession } from '../../../shared/agent-launch/startup/parent-agent-session-env'
+import {
+  AGY_CLI_AUTO_COMPACT_OVERRIDE_ENV,
+  readAntigravityAutoCompactOverrideEnv
+} from '../../../shared/native-chat/settings/antigravity-auto-compact-override'
+import {
+  resolveProviderChildEnv,
+  type ProviderProcessLaunch
+} from '../../provider-process/provider-process-launch'
 import type { AcpKeptLaunch, AcpLaunchSpec } from './acp-launch-contract'
 import type { AcpStructuredLaunchPartDeps } from './acp-structured-launch-resolution'
 
 export type AcpLaunchSettings = StructuredAgentCommandSettings &
-  Partial<Pick<GlobalSettings, 'antigravityChatAuth'>>
+  Partial<Pick<GlobalSettings, 'antigravityChatAuth' | 'antigravityAutoCompactOverride'>>
 
 export type AcpLaunchInvocationDeps = {
   operation?: StructuredAgentResolutionOperation
@@ -98,4 +107,19 @@ export function acpProcessEnvironment(launch: {
   return launch.spec.sharedToolProcess
     ? withoutCallerIdentity(launch.env, launch.envToDelete)
     : { env: launch.env, envToDelete: launch.envToDelete }
+}
+
+/** Share the direct Antigravity spawn's base with the lane's threshold lookup. */
+export function acpDirectAntigravityEnvironment(launch: ProviderProcessLaunch): {
+  inheritedEnv: NodeJS.ProcessEnv
+  launchEnv: Record<string, string>
+} {
+  const inheritedEnv = processEnvWithoutAgentSession()
+  const override = readAntigravityAutoCompactOverrideEnv(
+    resolveProviderChildEnv(launch, inheritedEnv)
+  )
+  return {
+    inheritedEnv,
+    launchEnv: override === null ? {} : { [AGY_CLI_AUTO_COMPACT_OVERRIDE_ENV]: override }
+  }
 }

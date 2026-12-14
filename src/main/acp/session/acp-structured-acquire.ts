@@ -94,6 +94,7 @@ export async function acquireAcpStructuredSession(input: {
   const {
     connection,
     launch: spawnedLaunch,
+    launchEnv,
     relayed,
     sharedTools,
     launchPermission,
@@ -186,6 +187,7 @@ export async function acquireAcpStructuredSession(input: {
       },
       providerSessionId,
       dialect: spec.dialect,
+      launchEnv: launchEnv ?? spawnedLaunch.env,
       now,
       childStops: () => session?.childStops ?? NO_ACP_CHILD_STOPS,
       ...acpLaneChildWorkDelivery(deps, sessionId, events),

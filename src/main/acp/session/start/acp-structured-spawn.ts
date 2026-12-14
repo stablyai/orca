@@ -10,7 +10,7 @@ import {
   connectAcpWithSpawnAdmission,
   currentAcpLaunchAccount
 } from '../../launch/acp-structured-launch-preparation'
-import { acpProcessCwd } from '../../launch/acp-launch-invocation'
+import { acpDirectAntigravityEnvironment, acpProcessCwd } from '../../launch/acp-launch-invocation'
 import {
   acpProcessEnvironment,
   type AcpStructuredLaunch
@@ -72,6 +72,7 @@ export async function spawnAcpStructuredConnection(input: {
 }): Promise<{
   connection: AcpStructuredConnection
   launch: AcpStructuredLaunch
+  launchEnv?: Record<string, string>
   relayed: AcpRelayedProcess | null
   sharedTools: ReturnType<ReturnType<typeof acpSharedToolLaunch>['take']>
   launchPermission: Awaited<ReturnType<typeof keptAcpLaunchPermission>>
@@ -172,6 +173,7 @@ export async function spawnAcpStructuredConnection(input: {
           }
         }
         let spawnedLaunch = launch
+        let directEnv: ReturnType<typeof acpDirectAntigravityEnvironment> | undefined
         const connection = await shared.beforeSpawn(
           connectAcpWithSpawnAdmission(relayed ? undefined : admit, launch.release, async () => {
             const cwd = processCwd ?? (await resolveProcessCwd())
@@ -263,10 +265,14 @@ export async function spawnAcpStructuredConnection(input: {
             } else {
               const connect =
                 preflighted ?? (await acpLaunchConnect(deps, spawning, closedBeforeSpawn))
-              opened = shared.connecting(connect)(
-                { ...processLaunch, args: spawning.args, cwd },
-                connectionOptions
-              )
+              const directLaunch = { ...processLaunch, args: spawning.args, cwd }
+              if (!relayed && spec.agent === 'antigravity') {
+                directEnv = acpDirectAntigravityEnvironment(directLaunch)
+              }
+              opened = shared.connecting(connect)(directLaunch, {
+                ...connectionOptions,
+                inheritedEnv: directEnv?.inheritedEnv
+              })
             }
             if (!spec.permissionModeConfig) {
               input.options.applied.set('permissionMode', fullAccess ? 'full-access' : 'ask')
@@ -289,6 +295,7 @@ export async function spawnAcpStructuredConnection(input: {
         return {
           connection,
           launch: spawnedLaunch,
+          launchEnv: directEnv?.launchEnv,
           relayed,
           sharedTools,
           launchPermission,

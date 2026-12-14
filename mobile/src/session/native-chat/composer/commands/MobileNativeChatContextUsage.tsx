@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import Svg, { Circle } from 'react-native-svg'
 import {
   contextUsageRingReadout,
+  contextUsageWarningPercentage,
   type NativeChatContextUsageSummary
 } from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
 import { ListGroup, ListRow, SectionHeader } from '../../../../components/list/ListGroup'
@@ -34,13 +35,22 @@ export type MobileNativeChatContext = {
 export function mobileNativeChatContextNearLimit(
   usage: NativeChatContextUsageSummary | null
 ): boolean {
-  return usage !== null && usage.percentage >= NEAR_LIMIT_PERCENTAGE
+  return (
+    usage !== null &&
+    (contextUsageWarningPercentage(usage) >= NEAR_LIMIT_PERCENTAGE ||
+      contextUsageRingReadout(usage).critical)
+  )
 }
 
-function contextTint(percentage: number, colors: MobilePalette): string {
-  return percentage >= NEAR_LIMIT_PERCENTAGE + 10
+function contextTint(
+  usage: NativeChatContextUsageSummary,
+  critical: boolean,
+  colors: MobilePalette
+): string {
+  const effective = contextUsageWarningPercentage(usage)
+  return critical || effective >= NEAR_LIMIT_PERCENTAGE + 10
     ? colors.statusRed
-    : percentage >= NEAR_LIMIT_PERCENTAGE
+    : effective >= NEAR_LIMIT_PERCENTAGE
       ? colors.statusAmber
       : colors.textSecondary
 }
@@ -56,8 +66,8 @@ export const MobileNativeChatContextLimitLine = memo(function MobileNativeChatCo
   if (!usage || !mobileNativeChatContextNearLimit(usage)) {
     return null
   }
-  const { filled } = contextUsageRingReadout(usage)
-  const tint = contextTint(usage.percentage, colors)
+  const { filled, critical } = contextUsageRingReadout(usage)
+  const tint = contextTint(usage, critical, colors)
   const left = String(Math.max(0, 100 - Math.round(filled)))
   return (
     <View style={styles.line} testID="native-chat-context-usage">
@@ -120,7 +130,7 @@ export function MobileNativeChatContextSection({
   if (!usage) {
     return null
   }
-  const { filled } = contextUsageRingReadout(usage)
+  const { filled, critical, autoCompact } = contextUsageRingReadout(usage)
   return (
     <>
       <SectionHeader title={t('chat.contextUsage.title', 'Context')} />
@@ -130,14 +140,24 @@ export function MobileNativeChatContextSection({
           title={t('chat.contextUsage.used', '{{percent}}% used', {
             percent: String(Math.round(filled))
           })}
+          subtitle={
+            autoCompact
+              ? t('chat.contextUsage.compactsAt', 'Compacts at {{tokens}}', {
+                  tokens: autoCompact.tokens
+                })
+              : undefined
+          }
           detail={
             <View style={styles.track}>
               <View
                 style={[
                   styles.fill,
-                  { width: `${filled}%`, backgroundColor: contextTint(usage.percentage, colors) }
+                  { width: `${filled}%`, backgroundColor: contextTint(usage, critical, colors) }
                 ]}
               />
+              {autoCompact ? (
+                <View style={[styles.tick, { left: `${autoCompact.percentage}%` }]} />
+              ) : null}
             </View>
           }
         />
@@ -179,6 +199,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     fontWeight: '500'
   },
   track: {
+    position: 'relative',
     height: 4,
     marginTop: spacing.sm,
     borderRadius: radii.pill,
@@ -188,5 +209,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
   fill: {
     height: '100%',
     borderRadius: radii.pill
+  },
+  tick: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: 2,
+    marginLeft: -1,
+    backgroundColor: colors.textSecondary
   }
 }))

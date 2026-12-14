@@ -43,6 +43,7 @@ const SIGN_IN_LINE_MAX_CHARS = 32_768
 export type AcpAgentConnectionOptions = Omit<AcpSessionRuntimeOptions, 'peer'> & {
   /** The agent the terminal daemon runs for this chat, launched or kept from before a restart. */
   relayed?: AcpRelayedProcess
+  inheritedEnv?: NodeJS.ProcessEnv
   peer?: Omit<AcpPeerOptions, 'closeOnInputEnd'>
   /** Process exit evidence, including expected closes and processless spawn failures. */
   onExit?: (error: Error, context: { expected: boolean; exit: ProviderProcessExit }) => void
@@ -118,13 +119,10 @@ export class AcpAgentConnection extends AcpSessionRuntime {
       spawnManagedProviderProcess(launch, {
         spawnImpl,
         site: 'acp-agent-teardown',
+        ...(options.inheritedEnv ? { inheritedEnv: options.inheritedEnv } : {}),
         ...(options.onOutput ? { onOutput: options.onOutput } : {}),
-        ...(signIn
-          ? {
-              onStderrLine: (line: string, cut: boolean) => signInLine(line, 'stderr', cut),
-              stderrLineMaxChars: SIGN_IN_LINE_MAX_CHARS
-            }
-          : {})
+        onStderrLine: signIn ? (line, cut) => signInLine(line, 'stderr', cut) : undefined,
+        stderrLineMaxChars: signIn ? SIGN_IN_LINE_MAX_CHARS : undefined
       })
     const diagnose = (message: string): void => {
       try {

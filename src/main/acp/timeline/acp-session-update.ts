@@ -291,8 +291,14 @@ export function acpSessionUpdate(
     }
     case 'usage_update':
       return context.usage
-        ? context.usage.update(acpWindowUsage(update, at), join.join)
-        : [{ type: 'context.usage', usage: acpWindowUsage(update, at), ...join }]
+        ? context.usage.usageUpdate(update, at, context.dialect, join.join)
+        : [
+            {
+              type: 'context.usage',
+              usage: acpWindowUsage(update, at, context.dialect.usageAutoCompactAtTokens?.(update)),
+              ...join
+            }
+          ]
     case 'available_commands_update':
     case 'current_mode_update':
     case 'config_option_update':
