@@ -23,4 +23,11 @@ describe('commandProgramIndex', () => {
     expect(commandProgramIndex(['wsl', '-d', 'Ubuntu'])).toBe(-1)
     expect(commandProgramIndex(['wsl.exe', '--distribution', 'Ubuntu', '--cd', '/repo'])).toBe(-1)
   })
+
+  it('returns -1 for bare shell grouping or negation tokens and option-only sudo', () => {
+    expect(commandProgramIndex(['{'])).toBe(-1)
+    expect(commandProgramIndex(['}'])).toBe(-1)
+    expect(commandProgramIndex(['!'])).toBe(-1)
+    expect(commandProgramIndex(['sudo', '-D', '/repo'])).toBe(-1)
+  })
 })

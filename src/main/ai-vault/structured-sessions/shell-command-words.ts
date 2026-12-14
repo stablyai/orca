@@ -3,8 +3,8 @@ import { ENV_VALUE_FLAGS } from '../../../shared/shell/launch/command-environmen
 
 const BLANKS = /[^\S\r\n]+/y
 // Unquoted text, or a redirection: `>&`, `<&` and `&>` do not end a command.
-const WORD_PIECE = /[^\s&|;"'<>]+|[<>]&|&>|[<>]/y
-const SEPARATOR = /&&|\|\||[&|;]|\r\n|\r|\n/y
+const WORD_PIECE = /[^\s&|;"'<>()]+|[<>]&|&>|[<>]/y
+const SEPARATOR = /&&|\|\||[&|;()]|\r\n|\r|\n/y
 const LINE_BREAKS = new Set(['\r\n', '\r', '\n'])
 // POSIX `\`, PowerShell `` ` `` and cmd `^` before a line break continue the command.
 const CONTINUATION_MARKS = new Set(['\\', '`', '^'])
@@ -153,25 +153,22 @@ const valueFlags = (flags: string): ReadonlySet<string> => new Set(flags.split('
 const LAUNCHER_VALUE_FLAGS = new Map<string, ReadonlySet<string>>([
   ['env', ENV_VALUE_FLAGS],
   ['exec', new Set(['-a'])],
-  ['sudo', new Set(['-u', '-g', '--user', '--group'])],
+  [
+    'sudo',
+    valueFlags(
+      '-a --auth-type -C --close-from -c --login-class -D --chdir -g --group -h --host ' +
+        '-p --prompt -R --chroot -r --role -T --command-timeout -t --type -U --other-user -u --user'
+    )
+  ],
   ['time', new Set(['-f', '--format', '-o', '--output'])],
   ['timeout', new Set(['-s', '--signal', '-k', '--kill-after'])],
   ['nice', new Set(['-n', '--adjustment'])],
   ['ionice', new Set(['-c', '--class', '-n', '--classdata'])],
   [
     'chrt',
-    new Set([
-      '-T',
-      '--sched-runtime',
-      '-P',
-      '--sched-period',
-      '-D',
-      '--sched-deadline',
-      '-U',
-      '--clamp-min',
-      '-X',
-      '--clamp-max'
-    ])
+    valueFlags(
+      '-T --sched-runtime -P --sched-period -D --sched-deadline -U --clamp-min -X --clamp-max'
+    )
   ],
   ['stdbuf', new Set(['-i', '--input', '-o', '--output', '-e', '--error'])],
   [
@@ -271,6 +268,8 @@ const LAUNCHER_POSITIONAL_VALUES = new Map<string, number>([
 ])
 // `chrt -f 50 claude` takes a priority, but `chrt -o claude` runs claude without one.
 const CHRT_PRIORITY = /^\d+$/
+// Shell grouping and pipeline-negation keywords that precede a command.
+const SHELL_COMMAND_PREFIXES = new Set(['{', '}', '!', '(', ')'])
 
 /** Skip environment assignments and known launchers to find the program; return -1 if absent. */
 export function commandProgramIndex(words: readonly string[]): number {
@@ -296,6 +295,9 @@ export function commandProgramIndex(words: readonly string[]): number {
     }
     if (chrtPriorityPending && CHRT_PRIORITY.test(word)) {
       chrtPriorityPending = false
+      continue
+    }
+    if ((!launcher || launcher === 'time') && SHELL_COMMAND_PREFIXES.has(word)) {
       continue
     }
     // After positionals, so `flock a=b claude` treats a=b as the lock file.
