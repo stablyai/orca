@@ -133,6 +133,19 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       return page
     },
 
+    connectorPreviewText: (sessionId: string): string => {
+      const items =
+        context()
+          .runtimeState.currentEventSink(sessionId)
+          ?.liveText({ appends: true, shown: true }) ?? []
+      return items
+        .flatMap(({ body }) =>
+          body.kind === 'message' && body.role === 'assistant'
+            ? body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
+            : []
+        )
+        .join('')
+    },
     readModelCatalog,
     attentionReads: {
       workspace: async (

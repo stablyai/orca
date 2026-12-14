@@ -1,3 +1,5 @@
+import { dingTalkHostFor } from '../dingtalk/dingtalk-host-install'
+
 type ReplyDrainer = { repliesFilled(): void } | null | undefined
 
 export type ReplyDrainers = {
@@ -8,7 +10,10 @@ export type ReplyDrainers = {
 
 /** Wakes every drainer of the shared reply outbox; iMessage drains on its own poll. */
 export function wakeReplyDrainers(runtime: ReplyDrainers): void {
-  ;[runtime.getConnectorCloud?.(), runtime.telegramHost, runtime.larkHost].forEach((drainer) =>
-    drainer?.repliesFilled()
-  )
+  ;[
+    runtime.getConnectorCloud?.(),
+    runtime.telegramHost,
+    runtime.larkHost,
+    dingTalkHostFor(runtime)?.service
+  ].forEach((drainer) => drainer?.repliesFilled())
 }
