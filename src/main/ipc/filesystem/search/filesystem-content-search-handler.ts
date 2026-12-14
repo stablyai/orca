@@ -67,10 +67,13 @@ export function registerFilesystemContentSearchHandler(
           localGitOptions.wslDistro
         )
 
-        const previousChild = activeTextSearches.get(searchKey)
-        if (previousChild) {
-          stopBundledRipgrep(previousChild, Boolean(wslDistroForOutput))
+        const stopPreviousSearch = (): void => {
+          const previousChild = activeTextSearches.get(searchKey)
+          if (previousChild) {
+            stopBundledRipgrep(previousChild, Boolean(wslDistroForOutput))
+          }
         }
+        stopPreviousSearch()
         return await runBundledRipgrepTextSearch({
           options,
           rootPath,
@@ -79,6 +82,8 @@ export function registerFilesystemContentSearchHandler(
           wslDistroForOutput,
           signal,
           onSpawn: (child) => {
+            // Another search may have started while this one was checking its folder.
+            stopPreviousSearch()
             activeTextSearches.set(searchKey, child)
             return () => {
               if (activeTextSearches.get(searchKey) === child) {

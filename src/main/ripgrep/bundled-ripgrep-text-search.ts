@@ -16,6 +16,7 @@ import {
   SEARCH_TIMEOUT_MS
 } from '../../shared/file-search/text-search'
 import { singleIncludeFolderSegments } from '../../shared/file-search/text-search-glob-patterns'
+import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import {
   absorbPendingRipgrepSpawnError,
@@ -47,8 +48,10 @@ async function includedFolderTarget(
   includePattern: string | undefined
 ): Promise<string | null> {
   const segments = singleIncludeFolderSegments(includePattern ?? '')
-  const realRoot = segments && (await realpath(rootPath).catch(() => null))
-  return realRoot && (await realFolderUnderRoot(rootPath, realRoot, segments)) === 'real'
+  // WSL refuses file access to its drive mounts over UNC; their drive path opens the same folder.
+  const fsRoot = windowsFsPath(rootPath)
+  const realRoot = segments && (await realpath(fsRoot).catch(() => null))
+  return realRoot && (await realFolderUnderRoot(fsRoot, realRoot, segments)) === 'real'
     ? segments.join('/')
     : null
 }

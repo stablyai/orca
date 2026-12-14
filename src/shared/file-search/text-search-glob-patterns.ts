@@ -114,8 +114,10 @@ export function singleIncludeFolderSegments(
     return null
   }
   const segments = folder.split('/').map((segment) => segment.replace(/\\(.)/gu, '$1'))
+  // rg searches a folder it is told to search even when a glob excludes it, so Git's and jj's own data stay with the glob.
   // On Windows a backslash left in a name separates folders, so `..\\out` would leave the root.
   const isUnsafe = (segment: string): boolean =>
-    ['', '.', '..'].includes(segment) || (platform === 'win32' && segment.includes('\\'))
+    ['', '.', '..', '.git', '.jj'].includes(segment) ||
+    (platform === 'win32' && segment.includes('\\'))
   return segments.some(isUnsafe) ? null : segments
 }
