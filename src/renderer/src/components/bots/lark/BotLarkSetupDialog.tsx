@@ -222,17 +222,15 @@ export function BotLarkSetupDialog({
   const isCompactStep = step.kind === 'region' || step.kind === 'qr'
   const updatingCredentials = step.kind === 'manual' && Boolean(replaceAppId)
   const title =
-    step.kind === 'connected'
+    step.kind === 'connected' || step.kind === 'pending-admin'
       ? t('bots.lark.setup.isIn', '{{name}} is in {{service}}', sv)
       : step.kind === 'manual-finish'
         ? t('bots.lark.manualFinish.title', 'Finish in {{service}}', { service })
-        : step.kind === 'pending-admin'
-          ? t('bots.lark.setup.pendingTitle', 'Waiting for admin approval')
-          : updatingCredentials
-            ? t('bots.lark.setup.updateCredentialsTitle', 'Update {{service}} credentials', {
-                service
-              })
-            : t('bots.lark.setup.connectBotTitle', 'Connect {{name}} to {{service}}', sv)
+        : updatingCredentials
+          ? t('bots.lark.setup.updateCredentialsTitle', 'Update {{service}} credentials', {
+              service
+            })
+          : t('bots.lark.setup.connectBotTitle', 'Connect {{name}} to {{service}}', sv)
   const signedApp = step.kind === 'connected' || step.kind === 'pending-admin' ? step.app : null
   const who =
     signedApp?.ownerName && signedApp.tenantName
@@ -337,7 +335,7 @@ export function BotLarkSetupDialog({
             ? ''
             : connectorSetupFor(bot, hostName)
         }
-        done={step.kind === 'connected'}
+        done={step.kind === 'connected' || step.kind === 'pending-admin'}
         line={
           step.kind === 'manual-finish' ? (
             t('bots.lark.manualFinish.connectedLine', 'Connected · persistent connection is live')

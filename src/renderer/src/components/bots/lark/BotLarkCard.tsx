@@ -1,4 +1,5 @@
 import React, { Suspense, useMemo, useState } from 'react'
+import { Copy, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
@@ -6,6 +7,7 @@ import { LarkIcon } from '@/components/icons/LarkIcon'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
 import { refreshBotHost } from '@/lib/bot-catalog'
 import { botLarkCalls } from '@/lib/bot-lark-calls'
 import { refreshBotLark, useBotLark } from '@/lib/bot-lark-state'
@@ -24,7 +26,12 @@ import type { BotWhoCanAskService } from '../BotWhoCanAskList'
 import { useBotComputerLabel } from '../use-bot-host-label'
 import { CopyFieldRow } from './BotLarkSetupSteps'
 import { larkCardFace } from './bot-lark-card-face'
-import { formatLarkPairingCommand, larkAppDisplayName, larkAppSettingsUrl } from './lark-setup-step'
+import {
+  formatLarkPairingCommand,
+  larkAdminApprovalUrl,
+  larkAppDisplayName,
+  larkAppSettingsUrl
+} from './lark-setup-step'
 
 const BotLarkSetupDialog = lazyWithRetry(() =>
   import('./BotLarkSetupDialog').then((module) => ({ default: module.BotLarkSetupDialog }))
@@ -159,6 +166,20 @@ export function BotLarkCard({
     t
   ])
 
+  const copyAdminApprovalLink = async (): Promise<void> => {
+    try {
+      await window.api.ui.writeClipboardText(larkAdminApprovalUrl(app.region, app.appId))
+      toast.success(
+        t('bots.lark.connection.adminLinkCopied', 'Admin approval link copied to clipboard')
+      )
+    } catch (error: unknown) {
+      toast.error(
+        t('bots.lark.connection.adminLinkCopyFailed', 'Could not copy admin approval link'),
+        { description: describeClipboardWriteFailure(error) }
+      )
+    }
+  }
+
   const checkApproval = (): Promise<void> =>
     withBusy(setCheckingApproval, async () => {
       try {
@@ -229,11 +250,18 @@ export function BotLarkCard({
   }
 
   const appName = larkAppDisplayName(app.botName, bot.name, face.live?.botName)
-  const howToAsk = t(
-    'bots.lark.connection.howToAsk',
-    'Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group to start a thread. Reply inside the thread to continue.',
-    { name: appName, ...HOW_TO_ASK_ESCAPED }
-  )
+  const isPendingAdmin = face.kind === 'pending-admin'
+  const howToAsk = isPendingAdmin
+    ? t(
+        'bots.lark.connection.howToAskMentionOnly',
+        'Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group (mention again for each follow-up).',
+        { name: appName, ...HOW_TO_ASK_ESCAPED }
+      )
+    : t(
+        'bots.lark.connection.howToAsk',
+        'Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group to start a thread. Reply inside the thread to continue.',
+        { name: appName, ...HOW_TO_ASK_ESCAPED }
+      )
 
   const pairingCode = face.kind === 'pairing-needed' ? face.live?.pairingCode : undefined
   const lead =
@@ -281,30 +309,6 @@ export function BotLarkCard({
           )}
         </p>
       </LarkCardCallout>
-    ) : face.kind === 'pending-admin' ? (
-      <LarkCardCallout
-        title={t('bots.lark.connection.pendingAdmin', 'Pending admin approval')}
-        action={
-          <Button
-            size="xs"
-            variant="outline"
-            disabled={checkingApproval}
-            onClick={() => void checkApproval()}
-          >
-            {t('bots.lark.setup.checkAgain', 'Check again')}
-          </Button>
-        }
-      >
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          <BotHowToAsk
-            text={t(
-              'bots.lark.connection.pendingAdminDetail',
-              'An org admin in {{org}} must approve group-message access before {{name}} can follow replies without <code>@{{name}}</code>.',
-              { org: place, name: appName, ...HOW_TO_ASK_ESCAPED }
-            )}
-          />
-        </p>
-      </LarkCardCallout>
     ) : pairingCode ? (
       <LarkCardCallout
         title={t('bots.lark.connection.pairingNeeded', 'Pairing needed')}
@@ -341,6 +345,25 @@ export function BotLarkCard({
       people={people}
       defaultOpen={defaultOpen}
       lead={lead}
+      extra={
+        isPendingAdmin
+          ? [
+              {
+                key: 'copy-admin-link',
+                label: t('bots.lark.setup.copyAdminLink', 'Copy admin approval link'),
+                icon: <Copy />,
+                onClick: () => void copyAdminApprovalLink()
+              },
+              {
+                key: 'check-again',
+                label: t('bots.lark.setup.checkAgain', 'Check again'),
+                icon: <RefreshCw />,
+                disabled: checkingApproval,
+                onClick: () => void checkApproval()
+              }
+            ]
+          : null
+      }
       link={{
         label: t('bots.lark.connection.appSettings', '{{service}} app settings', { service }),
         onClick: () => openAppHttpLink(larkAppSettingsUrl(app.region, app.appId))

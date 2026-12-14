@@ -138,16 +138,7 @@ export function larkCardFace(app: BotLarkApp, view: BotLarkView): LarkCardFace {
     }
   }
   if (live.groupMsgStatus === 'pending_admin') {
-    return {
-      kind: 'pending-admin',
-      description: desc,
-      status: {
-        label: translate('bots.lark.connection.pendingAdmin', 'Pending admin approval'),
-        tone: 'warning',
-        listOnly: true
-      },
-      live
-    }
+    return { kind: 'pending-admin', description: desc, status: null, live }
   }
   return { kind: 'connected', description: desc, status: null, live }
 }

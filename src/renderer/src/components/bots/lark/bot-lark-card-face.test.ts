@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BotLarkApp } from '../../../../../shared/bot-types'
 import { botConnectorEntries } from '../../../../../shared/bots/bot-connector-entries'
+import { botConnectorEntries as desktopBotConnectorEntries } from '../bot-connector-entries'
 import { localConnectorAvailable } from '../bot-connectors'
 import { larkCardFace } from './bot-lark-card-face'
 
@@ -80,8 +81,53 @@ describe('larkCardFace', () => {
       })
     ).toMatchObject({
       kind: 'pending-admin',
-      status: { tone: 'warning', listOnly: true }
+      status: null
     })
+
+    // Unapproved group-read must not mark the connector as needing owner attention.
+    const pendingEntries = desktopBotConnectorEntries(
+      {
+        id: 'bot-scout',
+        name: 'Scout',
+        hostId: 'local',
+        folder: 'scout',
+        folderWorkspaceId: 'ws-scout',
+        agent: 'claude',
+        avatar: null,
+        paused: false,
+        notifications: { needsPermission: true, taskComplete: false, couldNotFinish: false },
+        members: [],
+        slack: null,
+        linear: null,
+        github: null,
+        larkApps: [APP],
+        chatSessionId: null,
+        createdAt: 0,
+        updatedAt: 0
+      },
+      {
+        slack: { status: 'loading' },
+        linear: { status: 'loading' },
+        lark: {
+          status: 'ready',
+          lark: {
+            apps: [
+              {
+                ...APP,
+                botId: 'bot-scout',
+                wsState: 'connected',
+                groupMsgStatus: 'pending_admin'
+              }
+            ]
+          }
+        },
+        github: { status: 'off' },
+        google: { status: 'loading' },
+        composio: { status: null, connections: null, error: null },
+        tools: { status: 'loading' }
+      }
+    )
+    expect(pendingEntries.find((entry) => entry.kind === 'lark')?.needsOwner).toBe(false)
 
     expect(
       larkCardFace(APP, {

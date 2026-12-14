@@ -34847,10 +34847,6 @@
     "lark": {
       "setup": {
         "isIn": "{{name}} está no {{service}}",
-        "pendingTitle": "Aguardando aprovação de administrador",
-        "pendingBody": "{{org}} exige que um administrador do {{service}} aprove a permissão de mensagens de grupo de {{name}} antes que ele possa ler respostas em threads sem menção.",
-        "pendingDetail": "Mensagens diretas e menções <code>@{{name}}</code> funcionam assim que o app for ativado. Continuações sem <code>@{{name}}</code> começam automaticamente após a aprovação de um administrador.",
-        "pendingStatus": "Aguardando aprovação em {{org}}…",
         "copyAdminLink": "Copiar link de aprovação de administrador",
         "checkAgain": "Verificar novamente",
         "useQrInstead": "Usar código QR em vez disso",
@@ -34870,7 +34866,6 @@
         "disconnectTitle": "Desconectar {{service}}?",
         "disconnectDescription": "Isso remove o app do {{service}} de {{name}} deste host para que você possa conectar outra conta.",
         "disconnectConfirm": "Desconectar",
-        "yourOrg": "Sua organização",
         "tryItDmExample": "Resuma o deploy de hoje",
         "tryItGroupExample": "@{{name}} verifique os logs de staging",
         "connectBotTitle": "Conectar {{name}} ao {{service}}",
@@ -34948,8 +34943,6 @@
         "removeNote": "Remover interrompe novos trabalhos do {{service}} e limpa as credenciais dele de {{host}}. Isso não exclui o app no {{service}}.",
         "removeConfirm": "Remover",
         "howToAsk": "Envie uma mensagem direta para <code>{{name}}</code> ou mencione <code>@{{name}}</code> em um grupo para iniciar uma thread. Responda dentro da thread para continuar.",
-        "pendingAdmin": "Aguardando aprovação de administrador",
-        "pendingAdminDetail": "Um administrador da organização em {{org}} deve aprovar o acesso a mensagens de grupo antes que {{name}} possa acompanhar respostas sem <code>@{{name}}</code>.",
         "appSettings": "Configurações do app {{service}}",
         "exportDiagnostics": "Exportar diagnóstico",
         "listensLocal": "Escuta enquanto {{host}} estiver ativo.",

@@ -34223,10 +34223,6 @@
     "lark": {
       "setup": {
         "isIn": "{{name}} 已加入 {{service}}",
-        "pendingTitle": "等待管理員核准",
-        "pendingBody": "{{org}} 要求 {{service}} 管理員先核准 {{name}} 的群組訊息權限，才能讀取未提及它的討論串回覆。",
-        "pendingDetail": "應用程式啟用後即可使用私訊與 <code>@{{name}}</code> 提及。管理員核准後，無須 <code>@{{name}}</code> 的後續回覆也會自動生效。",
-        "pendingStatus": "正在等待 {{org}} 核准…",
         "copyAdminLink": "複製管理員核准連結",
         "checkAgain": "重新檢查",
         "useQrInstead": "改用 QR code",
@@ -34246,7 +34242,6 @@
         "disconnectTitle": "要中斷與 {{service}} 的連線嗎？",
         "disconnectDescription": "這會從此主機移除 {{name}} 的 {{service}} 應用程式，方便你連線其他帳戶。",
         "disconnectConfirm": "中斷連線",
-        "yourOrg": "你的組織",
         "tryItDmExample": "摘要今天的部署內容",
         "tryItGroupExample": "@{{name}} 檢查測試環境記錄",
         "connectBotTitle": "將 {{name}} 連線至 {{service}}",
@@ -34324,8 +34319,6 @@
         "removeNote": "移除會停止接收來自 {{service}} 的新工作，並從 {{host}} 清除其憑證。這不會在 {{service}} 中刪除應用程式。",
         "removeConfirm": "移除",
         "howToAsk": "私訊 <code>{{name}}</code>，或在群組中提及 <code>@{{name}}</code> 以開啟討論串。在討論串中回覆即可繼續對話。",
-        "pendingAdmin": "等待管理員核准",
-        "pendingAdminDetail": "{{org}} 的組織管理員必須先核准群組訊息存取權限，{{name}} 才能在未提及 <code>@{{name}}</code> 的情況下追蹤回覆。",
         "appSettings": "{{service}} 應用程式設定",
         "exportDiagnostics": "匯出診斷資訊",
         "listensLocal": "在 {{host}} 未休眠時監聽。",
