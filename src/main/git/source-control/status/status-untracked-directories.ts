@@ -12,22 +12,29 @@ export type UntrackedScan = 'expand' | 'configured-all' | 'uall'
 
 const LIST_OTHER_FILES_ARGS = ['ls-files', '--others', '--exclude-standard', '-z', '--']
 
-/** Git's untracked cache only serves scans in its stored mode, which follows `status.showUntrackedFiles`. */
-export async function readUntrackedScan(
+export async function readStatusScanConfig(
   worktreePath: string,
   options: GetStatusOptions
-): Promise<UntrackedScan> {
+): Promise<{ untracked: UntrackedScan; builtinFsmonitor: boolean }> {
   // Network-share mtimes cannot vouch for the cache; unstampable (WSL) config would cost a read per poll.
   const config = isUncPath(worktreePath) ? null : await readStampedGitConfig(worktreePath, options)
   if (!config) {
-    return 'uall'
+    return { untracked: 'uall', builtinFsmonitor: false }
   }
-  const mode = config.values.get('status.showuntrackedfiles')?.trim().toLowerCase() ?? 'normal'
+  return {
+    untracked: untrackedScan(config.values),
+    builtinFsmonitor: isGitTrue(config.values.get('core.fsmonitor')?.toLowerCase() ?? '')
+  }
+}
+
+/** Git's untracked cache only serves scans in its stored mode, which follows `status.showUntrackedFiles`. */
+function untrackedScan(values: ReadonlyMap<StampedGitConfigKey, string>): UntrackedScan {
+  const mode = values.get('status.showuntrackedfiles')?.trim().toLowerCase() ?? 'normal'
   if (mode === 'all') {
     return 'configured-all'
   }
   // Without a cache the configured scan costs as much as -uall, so the extra listing would be pure overhead.
-  return !isGitFalse(mode) && isUntrackedCacheEnabled(config.values) ? 'expand' : 'uall'
+  return !isGitFalse(mode) && isUntrackedCacheEnabled(values) ? 'expand' : 'uall'
 }
 
 /** Git's default `keep` only reuses a cache someone already built, so count only an explicit opt-in. */

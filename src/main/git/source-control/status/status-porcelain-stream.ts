@@ -1,10 +1,12 @@
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { StatusPorcelainParser } from '../../../../shared/git/status/git-status-porcelain-parser'
 import { isIncompleteChildOutput } from '../../../../shared/process-streams/bounded-child-output-drain'
+import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { gitReadOptionsForWorktree } from '../../command-runner/git-runtime-options'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { DEFAULT_GIT_MAX_BUFFER } from '../../command-runner/git-exec-options'
 import type { GetStatusOptions } from './get-status-options'
-import { listUntrackedDirectoryFiles, readUntrackedScan } from './status-untracked-directories'
+import { listUntrackedDirectoryFiles, readStatusScanConfig } from './status-untracked-directories'
 
 /** Failed reads keep the rows parsed before Git failed; `error` carries the failure, including aborts. */
 export type StatusPorcelainRead = {
@@ -27,6 +29,22 @@ function isUntrackedExpansionEnabled(): boolean {
   return process.env.ORCA_GIT_STATUS_UNTRACKED_EXPANSION !== '0'
 }
 
+async function hasRunningFsmonitor(
+  worktreePath: string,
+  options: GetStatusOptions
+): Promise<boolean> {
+  try {
+    await gitExecFileAsync(['fsmonitor--daemon', 'status'], {
+      ...gitReadOptionsForWorktree(worktreePath, options),
+      timeout: 1000
+    })
+    return true
+  } catch {
+    // Missing, unsupported or unresponsive daemon. Keep the background no-monitor default.
+    return false
+  }
+}
+
 /**
  * Stream porcelain v2 status listing every untracked file as `-uall` does; never rejects.
  * Untracked rows at or inside `sharedLinks` are dropped before the cap counts them.
@@ -37,25 +55,33 @@ export async function readStatusPorcelain(
   limit: number,
   sharedLinks: readonly string[]
 ): Promise<StatusPorcelainRead> {
-  // Git never uses the untracked cache when it also collects ignored paths.
-  if (options.includeIgnored) {
-    return streamAllUntracked(worktreePath, options, limit, sharedLinks, ['--ignored=matching'])
-  }
   const worktreeKey = JSON.stringify([worktreePath, options.wslDistro ?? ''])
   const fallbackAtMs = expansionFallbackAtMs.get(worktreeKey)
-  if (
+  const forceAll =
+    options.includeIgnored ||
     !isUntrackedExpansionEnabled() ||
     (fallbackAtMs !== undefined && performance.now() - fallbackAtMs < EXPANSION_FALLBACK_RETRY_MS)
-  ) {
-    return streamAllUntracked(worktreePath, options, limit, sharedLinks)
+  // Only the periodic status refresh requests line-stat reuse. Never probe every checkout in a cleanup sweep.
+  const safetyPoll = options.admissionTier === 'background' && options.reuseLineStats === true
+  const config = forceAll && !safetyPoll ? null : await readStatusScanConfig(worktreePath, options)
+  const args =
+    safetyPoll && config?.builtinFsmonitor && (await hasRunningFsmonitor(worktreePath, options))
+      ? ['-c', 'core.fsmonitor=true', ...STATUS_ARGS]
+      : STATUS_ARGS
+  const streamAllUntracked = () =>
+    streamStatusPorcelain(
+      [...args, ALL_UNTRACKED_FILES_ARG, ...(options.includeIgnored ? ['--ignored=matching'] : [])],
+      worktreePath,
+      options,
+      limit,
+      sharedLinks
+    )
+  // -uall bypasses the untracked cache unless configured, so list only collapsed rows when possible.
+  if (forceAll || !config || config.untracked === 'uall') {
+    return streamAllUntracked()
   }
-  // -uall bypasses the untracked cache unless configured, so scan in the configured mode and list only collapsed rows.
-  const scan = await readUntrackedScan(worktreePath, options)
-  if (scan === 'uall') {
-    return streamAllUntracked(worktreePath, options, limit, sharedLinks)
-  }
-  const read = await streamStatusPorcelain(STATUS_ARGS, worktreePath, options, limit, sharedLinks)
-  if (read.error !== undefined || scan === 'configured-all') {
+  const read = await streamStatusPorcelain(args, worktreePath, options, limit, sharedLinks)
+  if (read.error !== undefined || config.untracked === 'configured-all') {
     return read
   }
   const expanded = await expandUntrackedDirectories(read, worktreePath, options, limit, sharedLinks)
@@ -66,7 +92,7 @@ export async function readStatusPorcelain(
   if (!options.signal?.aborted) {
     expansionFallbackAtMs.set(worktreeKey, performance.now())
   }
-  return streamAllUntracked(worktreePath, options, limit, sharedLinks)
+  return streamAllUntracked()
 }
 
 /** Null asks for a `-uall` rescan. */
@@ -102,22 +128,6 @@ async function expandUntrackedDirectories(
     return null
   }
   return { parser: read.parser, stoppedEarly: exceeded }
-}
-
-function streamAllUntracked(
-  worktreePath: string,
-  options: GetStatusOptions,
-  limit: number,
-  sharedLinks: readonly string[],
-  extraArgs: readonly string[] = []
-): Promise<StatusPorcelainRead> {
-  return streamStatusPorcelain(
-    [...STATUS_ARGS, ALL_UNTRACKED_FILES_ARG, ...extraArgs],
-    worktreePath,
-    options,
-    limit,
-    sharedLinks
-  )
 }
 
 async function streamStatusPorcelain(
