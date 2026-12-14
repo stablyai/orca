@@ -50,11 +50,16 @@
     "hermesProduct": "Hermes Agent",
     "kiloProduct": "Kilo CLI",
     "kimiProduct": "Kimi Code",
+    "machinesCount": "{{count}} machines",
+    "machinesCount_one": "{{count}} machine",
+    "machinesCount_other": "{{count}} machines",
     "mimoCodeProduct": "MiMo Code",
     "ompProduct": "OMP",
     "opencode2Product": "OpenCode 2",
     "opencodeProduct": "OpenCode",
     "qwenCodeProduct": "Qwen Code",
+    "retryFailedCount_one": "Retry failed ({{count}})",
+    "retryFailedCount_other": "Retry failed ({{count}})",
     "statusCount_one": "{{count}} CLI update",
     "statusCount_other": "{{count}} CLI updates",
     "toastDone_one": "{{count}} CLI updated",
@@ -62,7 +67,9 @@
     "toastFailedCount_one": "{{count}} update failed",
     "toastFailedCount_other": "{{count}} updates failed",
     "toastUpdating_one": "Updating {{current}} of {{count}} CLI",
-    "toastUpdating_other": "Updating {{current}} of {{count}} CLIs"
+    "toastUpdating_other": "Updating {{current}} of {{count}} CLIs",
+    "updateAllCount_one": "Update all ({{count}})",
+    "updateAllCount_other": "Update all ({{count}})"
   },
   "agentLaunch": {
     "opencode": {
@@ -74,7 +81,6 @@
     }
   },
   "agentPicker": {
-    "searchAllModelsAndAgents": "Search all models and agents",
     "searchModels": "Search models"
   },
   "aiVault": {
@@ -2049,6 +2055,10 @@
         "change": "Signing secret: {{sender}} · Change…"
       }
     },
+    "whoCanAsk": {
+      "removeAllPrompt_one": "Remove all {{count}}?",
+      "removeAllPrompt_other": "Remove all {{count}}?"
+    },
     "windowMenu": {
       "openCountInNewWindow_one": "Open {{count}} Bot in New Window",
       "openCountInNewWindow_other": "Open {{count}} Bots in New Window"
@@ -2057,10 +2067,6 @@
       "moreAgents": "{{count}} more agents",
       "moreAgents_one": "{{count}} more agent",
       "moreAgents_other": "{{count}} more agents"
-    },
-    "whoCanAsk": {
-      "removeAllPrompt_one": "Remove all {{count}}?",
-      "removeAllPrompt_other": "Remove all {{count}}?"
     }
   },
   "browser": {
@@ -2660,6 +2666,7 @@
         "sendToTryAgain": "Send your message to try again.",
         "sessionBackendChanged": "Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.",
         "sessionNotRestored": "{{agent}} couldn't reopen its earlier session, so this chat continues in a new one. {{agent}} doesn't remember the earlier messages.",
+        "sessionReplacedForMcpServers": "This chat's saved conversation may have an outdated MCP server setup, so it continues in a new conversation with its earlier messages.",
         "sessionRestoredWithHistory": "{{agent}} couldn't reopen its earlier session, so this chat continues in a new conversation that includes its earlier messages.",
         "signInFirst": "Sign in first.",
         "signInThenRunCommand": "Sign in, then run /{{command}} again.",
@@ -3068,7 +3075,9 @@
         "waitForCommand": "Wait for the /compact or /clear to finish.",
         "waitForStart": "Wait for the agent to finish starting.",
         "waitForTurn": "Wait for the agent to finish responding, or stop it.",
-        "waitMoment": "Wait a moment."
+        "waitForWorkerTask": "Try again after that task ends.",
+        "waitMoment": "Wait a moment.",
+        "workerTaskOpen": "This chat still has an open worker task."
       }
     },
     "notes": {
@@ -3310,6 +3319,54 @@
       "textMatchCount_other": "{{count}} text matches"
     }
   },
+  "gitGraph": {
+    "moreRefs_one": "{{count}} more branch or tag",
+    "moreRefs_other": "{{count}} more branches and tags"
+  },
+  "hostCopy": {
+    "antigravityIdentifyUnreachable": "Could not reach Google to identify the Antigravity account; nothing was saved.",
+    "antigravityKeychainDenied": "Orca was denied access to agy's login in the keychain. Allow it when asked to show or switch accounts.",
+    "antigravityKeychainUnanswered": "The keychain didn't answer. Unlock it and try again.",
+    "antigravityMultipleSignInRequests": "Antigravity started more than one Google sign-in request.",
+    "antigravitySigningInSelectLater": "Antigravity is signing in. Select an account after it finishes.",
+    "claudeUnrenderableContent": "Claude sent content Orca cannot display yet",
+    "commandNotStarted": "The command has not started yet.",
+    "desktopClientSteps": "In Google Cloud Console, open Credentials ({{page}}), choose Create credentials › OAuth client ID › Desktop app, then click Download JSON in the \"OAuth client created\" dialog.",
+    "gitAmInProgress": "Finish or abort the git am in progress before committing.",
+    "googleClientFileDamaged": "This Desktop app client file is damaged. {{steps}}",
+    "googleClientFileNoSecret": "This Desktop app client file has no client secret. Google includes it only in the file you download right after creating a client. {{steps}}",
+    "googleClientFileNotClient": "This isn't a Google client file. {{steps}}",
+    "googleClientFileNotJson": "This isn't a Google client file (it isn't JSON). {{steps}}",
+    "googleClientFileNotOAuth": "This isn't a Google OAuth client file. {{steps}}",
+    "googleClientFileSavedSignIn": "This is a saved Google sign-in, not a client file. Don't share it; Orca signs you in itself. {{steps}}",
+    "googleClientFileServiceAccount": "This is a service-account key, which can't sign a person in. Choose a Desktop app client instead. {{steps}}",
+    "googleClientFileTooLarge": "This file is too large to be a Google client file. {{steps}}",
+    "googleClientFileWebClient": "This is a Web app client. Choose a Desktop app client. {{steps}}",
+    "googleReadinessUnreachable": "Couldn't reach Google.",
+    "googleSignInCancelled": "The Google sign-in was cancelled.",
+    "googleSignInExpired": "The Google sign-in expired. Start again in Orca.",
+    "googleSignInFailed": "The Google sign-in failed. Start again in Orca.",
+    "googleSignInInvalidClient": "Google rejected this app’s client secret. Download the client file again and import it in Orca.",
+    "googleSignInInvalidGrant": "Google says this sign-in was already used or has expired. Start again in Orca.",
+    "googleSignInNetwork": "Orca couldn’t reach Google from this computer. Check your VPN, proxy or HTTPS inspection, then try again.",
+    "googleSignInNoAccount": "Google didn’t say which account signed in. Try again.",
+    "googleSignInNoRefreshToken": "Google didn’t return a lasting sign-in. Try again.",
+    "googleSignInNotStarted": "The Google sign-in did not start.",
+    "googleSignInPortUnavailable": "Orca couldn't open a local port for Google to return to.",
+    "googleSignInRefused": "Google didn’t finish the sign-in. Start again in Orca.",
+    "googleSignInSaveFailed": "Orca couldn’t save the Google account on this computer. Try again.",
+    "mcpServerRemoved": "Orca removed this server. Your next message restarts the chat without it.",
+    "noMergeInProgress": "There is no merge in progress.",
+    "orcaAccountOrgNotApproved": "This device is managed by your organization. Sign in with an account belonging to an approved organization.",
+    "orcaAccountOrgPolicyInvalid": "This device has an invalid organization policy ({{error}}). Contact your IT administrator.",
+    "piDialogTooLarge": "Pi requested a dialog that was too large or exceeded the open dialog limit, so Orca cancelled it.",
+    "rebaseStateChanged": "Rebase state changed while checking.",
+    "skillSourceAntigravityPlugin": "Antigravity plugin {{plugin}}",
+    "skillSourceClaudePlugin": "Claude plugin {{plugin}}",
+    "skillSourceClaudePlugins": "Claude plugins",
+    "skillSourceRepo": "Repo {{name}}",
+    "transcriptUnavailable": "Transcript unavailable"
+  },
   "jira": {
     "workspace": {
       "linkedCount_one": "{{count}} workspace linked to {{key}}",
@@ -3335,6 +3392,12 @@
     "toggleFullScreen": "Toggle Full Screen",
     "unhide": "Show All",
     "zoom": "Zoom"
+  },
+  "newWorkspace": {
+    "memberBaseBranches": {
+      "selected_one": "{{count}} of {{total}}",
+      "selected_other": "{{count}} of {{total}}"
+    }
   },
   "perfNotices": {
     "hiddenTabs": {
@@ -3886,6 +3949,12 @@
       "unstagedFilesIncludingUntrackedDescription_one": "This will revert unstaged changes and permanently delete any untracked files among {{count}} file. This cannot be undone.",
       "unstagedFilesIncludingUntrackedDescription_other": "This will revert unstaged changes and permanently delete any untracked files among these {{count}} files. This cannot be undone."
     },
+    "multiRepo": {
+      "selectedCount_one": "1 file selected",
+      "selectedCount_other": "{{count}} files selected",
+      "stagedCount_one": "{{count}} staged only",
+      "stagedCount_other": "{{count}} staged only"
+    },
     "textGeneration": {
       "errors": {
         "agentAccountPrepareFailed": "Failed to prepare the selected agent account for commit message generation.",
@@ -4164,54 +4233,12 @@
     "entry": {
       "hostRowOffer_one": "{{count}} project opens this distro's files from Windows.",
       "hostRowOffer_other": "{{count}} projects open this distro's files from Windows."
+    },
+    "orchestrator": {
+      "autoMovedNoticeSkippedNamed_one": "{{count}} project stayed on this computer because its folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
+      "autoMovedNoticeSkippedNamed_other": "{{count}} projects stayed on this computer because their folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
+      "autoMovedNoticeSkipped_one": "{{count}} project stayed on this computer because its folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
+      "autoMovedNoticeSkipped_other": "{{count}} projects stayed on this computer because their folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings."
     }
-  },
-  "gitGraph": {
-    "moreRefs_one": "{{count}} more branch or tag",
-    "moreRefs_other": "{{count}} more branches and tags"
-  },
-  "hostCopy": {
-    "antigravityIdentifyUnreachable": "Could not reach Google to identify the Antigravity account; nothing was saved.",
-    "antigravityKeychainDenied": "Orca was denied access to agy's login in the keychain. Allow it when asked to show or switch accounts.",
-    "antigravityKeychainUnanswered": "The keychain didn't answer. Unlock it and try again.",
-    "antigravityMultipleSignInRequests": "Antigravity started more than one Google sign-in request.",
-    "antigravitySigningInSelectLater": "Antigravity is signing in. Select an account after it finishes.",
-    "claudeUnrenderableContent": "Claude sent content Orca cannot display yet",
-    "commandNotStarted": "The command has not started yet.",
-    "desktopClientSteps": "In Google Cloud Console, open Credentials ({{page}}), choose Create credentials › OAuth client ID › Desktop app, then click Download JSON in the \"OAuth client created\" dialog.",
-    "gitAmInProgress": "Finish or abort the git am in progress before committing.",
-    "googleClientFileDamaged": "This Desktop app client file is damaged. {{steps}}",
-    "googleClientFileNoSecret": "This Desktop app client file has no client secret. Google includes it only in the file you download right after creating a client. {{steps}}",
-    "googleClientFileNotClient": "This isn't a Google client file. {{steps}}",
-    "googleClientFileNotJson": "This isn't a Google client file (it isn't JSON). {{steps}}",
-    "googleClientFileNotOAuth": "This isn't a Google OAuth client file. {{steps}}",
-    "googleClientFileSavedSignIn": "This is a saved Google sign-in, not a client file. Don't share it; Orca signs you in itself. {{steps}}",
-    "googleClientFileServiceAccount": "This is a service-account key, which can't sign a person in. Choose a Desktop app client instead. {{steps}}",
-    "googleClientFileTooLarge": "This file is too large to be a Google client file. {{steps}}",
-    "googleClientFileWebClient": "This is a Web app client. Choose a Desktop app client. {{steps}}",
-    "googleReadinessUnreachable": "Couldn't reach Google.",
-    "googleSignInCancelled": "The Google sign-in was cancelled.",
-    "googleSignInExpired": "The Google sign-in expired. Start again in Orca.",
-    "googleSignInFailed": "The Google sign-in failed. Start again in Orca.",
-    "googleSignInInvalidClient": "Google rejected this app’s client secret. Download the client file again and import it in Orca.",
-    "googleSignInInvalidGrant": "Google says this sign-in was already used or has expired. Start again in Orca.",
-    "googleSignInNetwork": "Orca couldn’t reach Google from this computer. Check your VPN, proxy or HTTPS inspection, then try again.",
-    "googleSignInNoAccount": "Google didn’t say which account signed in. Try again.",
-    "googleSignInNoRefreshToken": "Google didn’t return a lasting sign-in. Try again.",
-    "googleSignInNotStarted": "The Google sign-in did not start.",
-    "googleSignInPortUnavailable": "Orca couldn't open a local port for Google to return to.",
-    "googleSignInRefused": "Google didn’t finish the sign-in. Start again in Orca.",
-    "googleSignInSaveFailed": "Orca couldn’t save the Google account on this computer. Try again.",
-    "mcpServerRemoved": "Orca removed this server. Your next message restarts the chat without it.",
-    "noMergeInProgress": "There is no merge in progress.",
-    "orcaAccountOrgNotApproved": "This device is managed by your organization. Sign in with an account belonging to an approved organization.",
-    "orcaAccountOrgPolicyInvalid": "This device has an invalid organization policy ({{error}}). Contact your IT administrator.",
-    "piDialogTooLarge": "Pi requested a dialog that was too large or exceeded the open dialog limit, so Orca cancelled it.",
-    "rebaseStateChanged": "Rebase state changed while checking.",
-    "skillSourceAntigravityPlugin": "Antigravity plugin {{plugin}}",
-    "skillSourceClaudePlugin": "Claude plugin {{plugin}}",
-    "skillSourceClaudePlugins": "Claude plugins",
-    "skillSourceRepo": "Repo {{name}}",
-    "transcriptUnavailable": "Transcript unavailable"
   }
 }

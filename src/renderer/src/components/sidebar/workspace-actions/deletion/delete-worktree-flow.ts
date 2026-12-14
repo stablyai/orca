@@ -104,6 +104,7 @@ export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOpt
   const hasLineageChildren = deleteLineage.descendants.length > 0
   // Skip-confirm preferences never authorize discarding unsaved editor text.
   const skipConfirm =
+    !target.taskFolderRoot &&
     (state.settings?.skipDeleteWorktreeConfirm ?? false) &&
     collectRemovalUnsavedFiles(useAppStore.getState, [target]).length === 0
   if (skipConfirm && !hasLineageChildren) {
@@ -186,6 +187,7 @@ export function runWorktreeBatchDelete(
   const skipConfirm =
     !options.forceConfirm &&
     targets.length === 1 &&
+    !targets[0].taskFolderRoot &&
     !singleTargetHasLineageChildren &&
     (state.settings?.skipDeleteWorktreeConfirm ?? false) &&
     collectRemovalUnsavedFiles(useAppStore.getState, targets).length === 0

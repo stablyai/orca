@@ -4,17 +4,15 @@ import {
   readStreamedBrowserClipboardText
 } from '../../../../shared/browser/guest-lifecycle/browser-streamed-clipboard'
 import { isAgentInjectingInput } from '../../cdp/input/agent-input-injection'
-import { listBrowserRouteGuestPopups } from '../../routing/guest-authority/browser-route-guest-popup-ownership'
-import { getActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
 import {
-  isAgentRpcCaller,
-  type RpcCallerIdentity
-} from '../../../runtime/rpc/callers/rpc-caller-identity'
-import { isBrowserEngineSidecarLaunch } from '../../../runtime/rpc/callers/browser-engine-sidecar-launch'
+  armStreamedBrowserClipboardFrame,
+  cleanupStreamedClipboardArmOnDestroy,
+  clearMainFrameClipboardArmOnNavigate,
+  disarmStreamedBrowserClipboardGuest
+} from './browser-streamed-clipboard-arming'
 
 // Matches Chromium's 5 s transient activation window for async copy handlers and ClipboardItem blobs.
 export const STREAMED_BROWSER_CLIPBOARD_CREDIT_WINDOW_MS = 4_500
-export type StreamedBrowserClipboardCaptureOption = true | string
 export type BrowserClipboardViewer = { pairedDeviceId: string; write: (text: string) => void }
 export type StreamedBrowserClipboardCaptureHandle = {
   result: () => { clipboardText?: string }
@@ -37,12 +35,8 @@ const credits = new Map<number, Credit>()
 const epochs = new Map<number, number>()
 const viewers = new Map<number, Set<BrowserClipboardViewer>>()
 const watched = new WeakSet<WebContents>()
-let presence: ((id: number, hasViewers: boolean) => void) | null = null
 let nextToken = 1
 
-export const setBrowserClipboardViewerPresenceListener = (
-  fn: ((id: number, hasViewers: boolean) => void) | null
-): void => void (presence = fn)
 export const hasBrowserClipboardViewers = (id: number): boolean => (viewers.get(id)?.size ?? 0) > 0
 const latestViewer = (id: number, devId: string): BrowserClipboardViewer | null =>
   [...(viewers.get(id) ?? [])].findLast((v) => v.pairedDeviceId === devId) ?? null
@@ -58,47 +52,29 @@ const flushToViewer = (id: number, cap: Cap, text: string): boolean => {
   } catch {}
   return true
 }
-const activePersonDeviceId = (): string | null => {
-  const c = getActiveRpcCaller()
-  return c?.kind === 'paired-device' && !isAgentRpcCaller(c) ? c.deviceId : null
-}
 
 export const clearStreamedBrowserClipboardCredit = (id: number, keepId?: string | null): void => {
   if (!keepId || credits.get(id)?.deviceId !== keepId) {
     credits.delete(id)
   }
 }
-export const clearStreamedBrowserClipboardCreditOnAgentWithdraw = (
-  guestIds: Iterable<number | null>,
-  ownerTabId?: string | null,
-  resolveTabId?: (guestId: number) => string | null
-): void => {
-  if (isBrowserEngineSidecarLaunch()) {
-    return
+
+export const clearStreamedBrowserClipboardCredits = (guestIds: Iterable<number | null>): void => {
+  for (const id of guestIds) {
+    if (id !== null) {
+      credits.delete(id)
+    }
   }
-  const popups =
-    ownerTabId && resolveTabId
-      ? listBrowserRouteGuestPopups().filter((p) => resolveTabId(p) === ownerTabId)
-      : []
-  ;[...guestIds, ...popups].forEach((id) => id !== null && credits.delete(id))
 }
-export const clearStreamedBrowserClipboardCreditForCaller = (
-  id: number,
-  personRunning: boolean
-): void => clearStreamedBrowserClipboardCredit(id, personRunning ? activePersonDeviceId() : null)
 
 export function addBrowserClipboardViewer(id: number, viewer: BrowserClipboardViewer): () => void {
   const set = viewers.get(id) ?? new Set<BrowserClipboardViewer>()
-  const had = set.size > 0
   viewers.set(id, set.add(viewer))
-  if (!had) {
-    presence?.(id, true)
-  }
   return () => {
     set.delete(viewer)
     if (set.size === 0 && viewers.get(id) === set) {
       viewers.delete(id)
-      presence?.(id, false)
+      disarmStreamedBrowserClipboardGuest(id)
     }
     if (
       credits.get(id)?.deviceId === viewer.pairedDeviceId &&
@@ -109,7 +85,7 @@ export function addBrowserClipboardViewer(id: number, viewer: BrowserClipboardVi
   }
 }
 
-function watchGuestLifecycle(guest: WebContents): void {
+export function watchStreamedClipboardGuestLifecycle(guest: WebContents): void {
   if (watched.has(guest)) {
     return
   }
@@ -129,14 +105,26 @@ function watchGuestLifecycle(guest: WebContents): void {
   guest.on('did-navigate', () => {
     epochs.set(id, (epochs.get(id) ?? 0) + 1)
     credits.delete(id)
+    clearMainFrameClipboardArmOnNavigate(guest)
   })
+  guest.on(
+    'did-frame-navigate',
+    (_e, _url, _code, _status, isMainFrame, processId: number, routingId: number) => {
+      if (!isMainFrame) {
+        armStreamedBrowserClipboardFrame(id, processId, routingId)
+      }
+    }
+  )
   // Native desktop input aborts active capture and clears credit, including in OOPIFs.
   guest.on('before-input-event', (_e, i) => i.type === 'keyDown' && onNative())
   guest.on(
     'before-mouse-event',
     (_e, m) => (m.type === 'mouseDown' || m.type === 'mouseUp') && onNative()
   )
-  guest.once('destroyed', () => [captures, credits, epochs, viewers].forEach((m) => m.delete(id)))
+  guest.once('destroyed', () => {
+    cleanupStreamedClipboardArmOnDestroy(id)
+    ;[captures, credits, epochs, viewers].forEach((m) => m.delete(id))
+  })
 }
 
 function validCredit(
@@ -218,7 +206,7 @@ export function beginStreamedBrowserClipboardCapture(
   if (captures.has(id)) {
     return undefined
   }
-  watchGuestLifecycle(guest)
+  watchStreamedClipboardGuestLifecycle(guest)
   credits.delete(id)
   const epoch = epochs.get(id) ?? 0
   const token = nextToken++
@@ -254,57 +242,6 @@ export function beginStreamedBrowserClipboardCapture(
         ? void credits.set(id, { deviceId, at: now(), epoch, token })
         : void credits.delete(id)
     }
-  }
-}
-
-export const resolveViewerClipboardCapture = (
-  p: { captureClipboard?: true; clipboardViewerId?: string },
-  caller: RpcCallerIdentity | undefined
-): StreamedBrowserClipboardCaptureOption | undefined =>
-  p.captureClipboard !== true
-    ? undefined
-    : isBrowserEngineSidecarLaunch()
-      ? p.clipboardViewerId || true
-      : caller && !isAgentRpcCaller(caller)
-        ? true
-        : undefined
-
-export const beginActiveViewerClipboardCapture = (
-  guest: WebContents,
-  capture?: StreamedBrowserClipboardCaptureOption
-): StreamedBrowserClipboardCaptureHandle | undefined =>
-  capture
-    ? beginStreamedBrowserClipboardCapture(
-        guest,
-        typeof capture === 'string' && isBrowserEngineSidecarLaunch()
-          ? capture
-          : activePersonDeviceId()
-      )
-    : undefined
-
-export const clearInertPointerClipboardCredit = (
-  id: number,
-  type: string,
-  person: boolean
-): void => {
-  if ((type === 'mouseMoved' || type === 'mouseWheel') && !isBrowserEngineSidecarLaunch()) {
-    clearStreamedBrowserClipboardCreditForCaller(id, person)
-  }
-}
-
-export async function runWithViewerClipboardCapture<T extends object>(
-  guest: WebContents,
-  capture: StreamedBrowserClipboardCaptureOption | undefined,
-  run: () => Promise<T>
-): Promise<T> {
-  const clip = beginActiveViewerClipboardCapture(guest, capture)
-  let ok = false
-  try {
-    const res = await run()
-    ok = true
-    return clip ? { ...res, ...clip.result() } : res
-  } finally {
-    clip?.close({ grantAsyncCredit: ok })
   }
 }
 

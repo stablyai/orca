@@ -43,6 +43,7 @@ export const PYTHON_DEFINITIONS = `
   (function_definition name: (identifier) @name)
   (class_definition name: (identifier) @name)
   (module (expression_statement (assignment left: (identifier) @name)))
+  (class_definition body: (block (expression_statement (assignment left: (identifier) @outline_name))))
   (import_statement) @import (import_from_statement) @import
 `
 
@@ -52,6 +53,7 @@ export const GO_DEFINITIONS = `
   (type_spec name: (type_identifier) @name)
   (const_spec name: (identifier) @name)
   (var_spec name: (identifier) @name)
+  (type_spec type: (struct_type (field_declaration_list (field_declaration name: (field_identifier) @outline_name))))
 `
 
 export const RUST_DEFINITIONS = `
@@ -61,6 +63,7 @@ export const RUST_DEFINITIONS = `
   (enum_item name: (type_identifier) @name)
   (trait_item name: (type_identifier) @name)
   (type_item name: (type_identifier) @name)
+  (union_item name: (type_identifier) @name)
   (mod_item name: (identifier) @name)
   (const_item name: (identifier) @name)
   (static_item name: (identifier) @name)
@@ -76,20 +79,31 @@ export const JAVA_DEFINITIONS = `
   (method_declaration name: (identifier) @name)
   (constructor_declaration name: (identifier) @name)
   (field_declaration declarator: (variable_declarator name: (identifier) @name))
+  (constant_declaration declarator: (variable_declarator name: (identifier) @name))
 `
 
 export const CPP_DEFINITIONS = `
   (function_declarator declarator: (identifier) @name)
   (function_declarator declarator: (field_identifier) @name)
   (function_declarator declarator: (qualified_identifier name: (identifier) @name))
+  (function_declarator declarator: (destructor_name) @outline_name)
+  (function_declarator declarator: (qualified_identifier name: (destructor_name) @outline_name))
   (class_specifier name: (type_identifier) @name)
   (struct_specifier name: (type_identifier) @name)
   (enum_specifier name: (type_identifier) @name)
+  (union_specifier name: (type_identifier) @name body: (_))
   (type_definition declarator: (type_identifier) @name)
   (alias_declaration name: (type_identifier) @name)
   (namespace_definition name: (namespace_identifier) @name)
   (preproc_def name: (identifier) @name)
   (preproc_function_def name: (identifier) @name)
+  (field_declaration declarator: (field_identifier) @outline_name)
+  (field_declaration declarator: (pointer_declarator declarator: (field_identifier) @outline_name))
+  (field_declaration declarator: (reference_declarator (field_identifier) @outline_name))
+  (field_declaration declarator: (array_declarator declarator: (field_identifier) @outline_name))
+  (field_declaration declarator: (pointer_declarator declarator: (pointer_declarator declarator: (field_identifier) @outline_name)))
+  (field_declaration declarator: (pointer_declarator declarator: (array_declarator declarator: (field_identifier) @outline_name)))
+  (field_declaration declarator: (array_declarator declarator: (array_declarator declarator: (field_identifier) @outline_name)))
 `
 
 export const CSHARP_DEFINITIONS = `
@@ -102,14 +116,19 @@ export const CSHARP_DEFINITIONS = `
   (method_declaration name: (identifier) @name)
   (property_declaration name: (identifier) @name)
   (constructor_declaration name: (identifier) @name)
+  (destructor_declaration name: (identifier) @outline_name)
   (field_declaration (variable_declaration (variable_declarator name: (identifier) @name)))
+  (event_field_declaration (variable_declaration (variable_declarator name: (identifier) @name)))
+  (event_declaration name: (identifier) @name)
 `
 
 export const RUBY_DEFINITIONS = `
   (method name: (identifier) @name)
   (singleton_method name: (identifier) @name)
   (class name: (constant) @name)
+  (class name: (scope_resolution name: (constant) @name))
   (module name: (constant) @name)
+  (module name: (scope_resolution name: (constant) @name))
   (assignment left: (constant) @name)
 `
 
@@ -127,4 +146,6 @@ export const PHP_DEFINITIONS = `
 
 export const BASH_DEFINITIONS = `
   (function_definition name: (word) @name)
+  (program (variable_assignment name: (variable_name) @outline_name))
+  (program (declaration_command (variable_assignment name: (variable_name) @outline_name)))
 `

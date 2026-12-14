@@ -2970,7 +2970,8 @@
       "couldNotSave": "Host konnte nicht gespeichert werden.",
       "save": "Speichern",
       "removeComputer": "Host entfernen",
-      "updateStepsDesktop": "Auf dem Computer Orca öffnen und nach Updates suchen."
+      "updateStepsDesktop": "Auf dem Computer Orca öffnen und nach Updates suchen.",
+      "updateStepsServerOld": "Auf diesem Server läuft eine ältere Version, die keine geräteübergreifenden Updates unterstützt. Aktualisiere ihn einmal direkt auf dem Server, danach kannst du ihn von hier aus aktualisieren."
     },
     "updates": {
       "cliFailedTitle": "{{product}}: Update fehlgeschlagen",
@@ -3958,6 +3959,7 @@
       "notSignedIn": "{{agent}} ist nicht angemeldet.",
       "previousExitUnverifiable": "{{agent}}: Die vorherige Instanz konnte nicht gestoppt werden.",
       "sessionBackendChanged": "Die Anmeldung bei Antigravity hat sich geändert. Daher wird dieser Chat in einer neuen Unterhaltung fortgesetzt, die die früheren Nachrichten enthält.",
+      "sessionReplacedForMcpServers": "Die MCP-Serverkonfiguration der gespeicherten Unterhaltung ist möglicherweise veraltet, daher wird dieser Chat mit den bisherigen Nachrichten in einer neuen Unterhaltung fortgesetzt.",
       "sessionRestoredWithHistory": "{{agent}} konnte die frühere Sitzung nicht wieder öffnen, daher wird dieser Chat in einer neuen Unterhaltung fortgesetzt, die die früheren Nachrichten enthält.",
       "providerExitedAnswer": "{{agent}} wurde gestoppt, daher wurde die Antwort nicht gesendet. Zum Fortfahren eine Nachricht senden.",
       "providerExitedRejection": "{{agent}} wurde gestoppt, bevor diese Nachricht gesendet wurde.",
@@ -4517,7 +4519,9 @@
       "waitForTurn": "Warten, bis der Agent fertig geantwortet hat, oder ihn stoppen.",
       "waitMoment": "Einen Moment warten.",
       "pickDropsApprovals": "Dieser Agent kann vor dem Handeln nicht um Freigabe bitten, und dieser Chat fragt nach Freigaben, daher bleibt der Chat bei seinem Agenten.",
-      "pickUnavailable": "Dieser Agent ist auf dem Computer, auf dem der Chat läuft, nicht verfügbar. Der Chat bleibt beim bisherigen Agenten. Installiere ihn dort oder wähle einen anderen Agenten."
+      "pickUnavailable": "Dieser Agent ist auf dem Computer, auf dem der Chat läuft, nicht verfügbar. Der Chat bleibt beim bisherigen Agenten. Installiere ihn dort oder wähle einen anderen Agenten.",
+      "workerTaskOpen": "Dieser Chat hat noch eine offene Worker-Aufgabe.",
+      "waitForWorkerTask": "Versuche es erneut, nachdem diese Aufgabe abgeschlossen ist."
     },
     "workerAutoClose": {
       "badge": "Worker",
@@ -5588,7 +5592,11 @@
       "backToFilter": "Zurück zum Filter",
       "which": "Welche",
       "show": "Anzeigen",
-      "whichAfterSearch": "Welche (zum Ändern Suche leeren)"
+      "whichAfterSearch": "Welche (zum Ändern Suche leeren)",
+      "gitlabInbox": "Posteingangsquelle",
+      "gitlabInboxDefault": "Standard-Checkout",
+      "gitlabInboxScope": "Alle To-dos für das ausgewählte Konto",
+      "gitlabInboxUnavailable": "Nicht verfügbar"
     },
     "itemComments": {
       "noComments": "Noch keine Kommentare",
@@ -6176,7 +6184,8 @@
       "loadLinearContextFailed": "Linear-Kontext konnte nicht geladen werden",
       "loadMoreGitHubTasksFailed": "Weitere GitHub-Aufgaben konnten nicht geladen werden",
       "loadTasksFailed": "Aufgaben konnten nicht geladen werden",
-      "updateIssueSourceFailed": "Issue-Quelle konnte nicht aktualisiert werden"
+      "updateIssueSourceFailed": "Issue-Quelle konnte nicht aktualisiert werden",
+      "gitlabInboxSourceUnavailable": "Die ausgewählte Posteingangsquelle ist nicht verfügbar."
     },
     "projectBoard": {
       "addProjectFailed": "Projekt konnte nicht hinzugefügt werden.",
@@ -6573,6 +6582,7 @@
       "copyRunId": "Ausführungs-ID kopieren",
       "copyFailed": "Kopieren fehlgeschlagen",
       "searchRuns": "Ausführungen durchsuchen",
+      "searchAutomations": "Automatisierungen durchsuchen",
       "filter": "Filter",
       "filterActive": "Filter, {{count}} aktiv",
       "reset": "Leeren",
@@ -6970,7 +6980,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "{{count}} inaktiv",
       "offlineTitle": "{{desktop}} ist offline",
       "offlineMessage": "Erneut verbinden, um diesen Agenten zu öffnen.",
       "actions": "Aktionen für {{title}}",
@@ -7026,7 +7035,8 @@
       "offlineSeenJustNow": "Offline · gerade eben gesehen",
       "seenAgo": "Zuletzt vor {{ago}} gesehen",
       "seenJustNow": "Gerade eben gesehen",
-      "clear": "Leeren"
+      "clear": "Leeren",
+      "results": "Ergebnisse"
     },
     "swipe": {
       "read": "Gelesen",
@@ -9729,6 +9739,7 @@
     "allWorkspaces": "Alle Arbeitsbereiche",
     "includingLater": "Auch später hinzugefügte",
     "appliesToNewNote": "Änderungen gelten für neue Sitzungen.",
+    "workspacesBotsHint": "Aktiviere für Bots außerdem „{{setting}}“ in den Werkzeug-Einstellungen des jeweiligen Bots.",
     "allAgents": "Alle Agenten",
     "agentsOf": "{{on}} von {{total}}",
     "workspacesAll": "Alle",

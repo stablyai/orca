@@ -18,7 +18,7 @@ import {
 } from '@/lib/workspace/creation/workspace-create-error-format'
 import { toast } from 'sonner'
 import { scheduleComposerCreateHandoff } from '@/lib/workspace/creation/composer-create-handoff'
-import { getComposerMemberBaseBranches } from '@/components/new-workspace/branch-selection/composer-member-base-branches-draft'
+import { getComposerMemberDraft } from '@/components/new-workspace/branch-selection/composer-member-base-branches-draft'
 
 import type { ComposerModel } from '../composer-model'
 
@@ -165,7 +165,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
         useAppStore.getState().projectHostSetups.find((entry) => entry.repoId === repoId)
           ?.projectId ??
         null
-      const snapshottedMemberBaseBranches = getComposerMemberBaseBranches(activeProjectId)
+      const memberDraft = getComposerMemberDraft(activeProjectId)
       const perforceCopyChoices = snapshotPerforceCopyChoices()
 
       setCreating(true)
@@ -236,7 +236,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
           repoId,
           { ...options, perforceCopyChoices },
           handoff,
-          snapshottedMemberBaseBranches
+          memberDraft
         )
       } catch (error) {
         if (isSubmissionCancelled()) {

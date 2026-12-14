@@ -97,10 +97,15 @@ export async function createRuntimeFolderWorktree(args: {
   const materializedTaskFolder = await materializeFolderTaskFolder(copy?.anchor, {
     store: deps.store,
     repo,
-    settings,
+    settings: {
+      ...settings,
+      refreshLocalBaseRefOnWorktreeCreate:
+        request.refreshLocalBaseRefOnWorktreeCreate ?? settings.refreshLocalBaseRefOnWorktreeCreate
+    },
     requestedName: request.branchNameOverride || resolvedFolderDisplayName || request.name,
     baseBranch: request.baseBranch,
     memberBaseBranches: request.memberBaseBranches,
+    selectedGitMemberIds: request.selectedGitMemberIds,
     fallbackId: instanceId
   })
   const meta = await persistFolderWorkspace(copy?.anchor, materializedTaskFolder, () =>
@@ -180,22 +185,28 @@ export async function createRuntimeFolderWorktree(args: {
       })
     : undefined
   const preparedSetup = isPreparedFolderSetup(setupResult) ? setupResult : undefined
+  const warnings = (message?: string) => {
+    const warning = [message, materializedTaskFolder?.staleBaseWarning].filter(Boolean).join(' ')
+    return warning ? { warning } : {}
+  }
   if (preparedSetup?.setup && deps.setup) {
+    const terminals = await startRuntimeFolderWorktreeSetupTerminals({
+      request,
+      repo,
+      worktree,
+      prepared: preparedSetup,
+      startup: args.startup,
+      startupFollowup: args.startupFollowup,
+      startupLaunchRuntime: args.startupLaunchRuntime,
+      createdWithAgent: args.createdWithAgent,
+      promisedAgentChat: args.promisedAgentChat,
+      draftPaste: args.draftPaste,
+      terminals: deps.terminals
+    })
     return {
       ...folderCopyResult(copy, worktree),
-      ...(await startRuntimeFolderWorktreeSetupTerminals({
-        request,
-        repo,
-        worktree,
-        prepared: preparedSetup,
-        startup: args.startup,
-        startupFollowup: args.startupFollowup,
-        startupLaunchRuntime: args.startupLaunchRuntime,
-        createdWithAgent: args.createdWithAgent,
-        promisedAgentChat: args.promisedAgentChat,
-        draftPaste: args.draftPaste,
-        terminals: deps.terminals
-      }))
+      ...terminals,
+      ...warnings(terminals.warning)
     }
   }
   const shouldActivate = request.activate === true || request.runHooks === true
@@ -296,6 +307,6 @@ export async function createRuntimeFolderWorktree(args: {
     ...(preparedSetup?.setupTrustMismatch
       ? { setupTrustMismatch: preparedSetup.setupTrustMismatch }
       : {}),
-    ...(warning ? { warning } : {})
+    ...warnings(warning)
   }
 }

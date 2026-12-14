@@ -1,4 +1,4 @@
-import { ipcMain, webContents, type Session } from 'electron'
+import { ipcMain, webContents, webFrameMain, type Session } from 'electron'
 import {
   BROWSER_AGENT_LEAD_CHANNEL,
   BROWSER_AGENT_LEAD_QUERY_CHANNEL,
@@ -7,14 +7,17 @@ import {
   BROWSER_SYSTEM_DIALOGS_PRELOAD_FILE
 } from '../../../../shared/browser/guest-lifecycle/browser-system-dialogs'
 import {
+  STREAMED_BROWSER_CLIPBOARD_ACK_CHANNEL,
   STREAMED_BROWSER_CLIPBOARD_CHANNEL,
   STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL
 } from '../../../../shared/browser/guest-lifecycle/browser-streamed-clipboard'
 import {
-  handleStreamedBrowserClipboardIpc,
-  hasBrowserClipboardViewers,
-  setBrowserClipboardViewerPresenceListener
-} from '../input/browser-streamed-clipboard-capture'
+  handleStreamedBrowserClipboardAck,
+  setBrowserClipboardFrameResolver,
+  setBrowserClipboardServerPageCheck,
+  shouldEnableStreamedBrowserClipboardOnFrameQuery
+} from '../input/browser-streamed-clipboard-arming'
+import { handleStreamedBrowserClipboardIpc } from '../input/browser-streamed-clipboard-capture'
 import {
   registerBrowserSessionFramePreload,
   unregisterBrowserSessionFramePreload
@@ -51,21 +54,26 @@ export function listenForBrowserSystemDialogs(): void {
     const guestId = event.sender.id
     event.reply(BROWSER_AGENT_LEAD_CHANNEL, browserManager.isAgentLedGuest(guestId))
     event.reply(BROWSER_PRINTS_HERE_CHANNEL, !browserManager.isListedAsServerPage(guestId))
-    event.reply(
-      STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL,
-      browserManager.isListedAsServerPage(guestId) || hasBrowserClipboardViewers(guestId)
-    )
+    let senderFrame: Electron.WebFrameMain | null = null
+    try {
+      senderFrame = event.senderFrame ?? null
+    } catch {}
+    if (shouldEnableStreamedBrowserClipboardOnFrameQuery(guestId, senderFrame)) {
+      event.reply(STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL, true)
+    }
   })
+  ipcMain.on(STREAMED_BROWSER_CLIPBOARD_ACK_CHANNEL, (event, ackId: unknown) =>
+    handleStreamedBrowserClipboardAck(event, ackId)
+  )
   ipcMain.handle(STREAMED_BROWSER_CLIPBOARD_CHANNEL, (event, payload: unknown) =>
     handleStreamedBrowserClipboardIpc(event, payload)
   )
-  setBrowserClipboardViewerPresenceListener((guestWebContentsId, hasViewers) => {
-    publishToGuestFrames(
-      guestWebContentsId,
-      STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL,
-      hasViewers || browserManager.isListedAsServerPage(guestWebContentsId)
-    )
-  })
+  setBrowserClipboardServerPageCheck((guestWebContentsId) =>
+    browserManager.isListedAsServerPage(guestWebContentsId)
+  )
+  setBrowserClipboardFrameResolver(
+    (processId, routingId) => webFrameMain.fromId(processId, routingId) ?? null
+  )
   ipcMain.on(BROWSER_PRINT_REFUSED_CHANNEL, (event) => {
     const frame = event.senderFrame ?? null
     browserManager.reportHeldPrint(event.sender.id, frame, frame?.origin ?? '')

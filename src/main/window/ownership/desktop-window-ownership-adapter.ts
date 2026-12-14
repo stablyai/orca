@@ -43,6 +43,7 @@ export type DesktopWindowOwnershipAdapterDeps = {
   readonly runtime: OrcaRuntimeService
   readonly nativeSettings: NativeSettingsProjection | null
   readonly isQuitting: () => boolean
+  readonly onQuitAborted?: () => void
   readonly getKeybindings?: () => KeybindingOverrides | undefined
 }
 
@@ -53,12 +54,13 @@ export type DesktopWindowOwnershipAdapter = {
 export function installDesktopWindowOwnershipAdapter(
   deps: DesktopWindowOwnershipAdapterDeps
 ): DesktopWindowOwnershipAdapter {
-  const { runtime, nativeSettings, isQuitting, getKeybindings } = deps
+  const { runtime, nativeSettings, isQuitting, onQuitAborted, getKeybindings } = deps
   const bypassCloseKeys = new Set<string>()
   const openSecondaryFullWindow = createSecondaryFullWindowOpener({
     runtime,
     nativeSettings,
     isQuitting,
+    onQuitAborted,
     bypassCloseKeys,
     getKeybindings
   })
