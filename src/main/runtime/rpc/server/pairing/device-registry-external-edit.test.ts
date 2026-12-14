@@ -64,8 +64,10 @@ describe('device registry saves over an externally edited file', () => {
     removeOnDisk(desktop.deviceId)
     await vi.advanceTimersByTimeAsync(1_000)
 
-    expect(fileIds()).toEqual([phone.deviceId])
-    expect(registry.getDevice(desktop.deviceId)).toBeNull()
+    await vi.waitFor(() => {
+      expect(fileIds()).toEqual([phone.deviceId])
+      expect(registry.getDevice(desktop.deviceId)).toBeNull()
+    })
     expect(registry.validateToken(desktop.token)).toBeNull()
   })
 

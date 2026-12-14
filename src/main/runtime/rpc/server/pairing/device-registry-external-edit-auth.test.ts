@@ -55,7 +55,7 @@ describe('device registry auth checks see edits made on disk', () => {
     const rows: unknown[] = JSON.parse(readFileSync(registryPath(), 'utf8'))
     writeFileSync(registryPath(), JSON.stringify([...rows, { deviceId: 'x', bogus: true }]))
     const registry = new DeviceRegistry(dir)
-    vi.spyOn(secureFile, 'writeSecureJsonFile').mockImplementationOnce(() => {
+    vi.spyOn(secureFile, 'writeDurableSecureJsonFile').mockImplementationOnce(() => {
       throw new Error('disk full')
     })
 

@@ -32,7 +32,8 @@ import {
   type HardenedPathCacheEntry
 } from './secure-path-metadata-snapshot'
 
-const UNSUPPORTED_DIRECTORY_FSYNC_CODES = new Set(['EINVAL', 'ENOTSUP', 'EOPNOTSUPP'])
+const UNSUPPORTED_FSYNC_CODES = new Set(['EINVAL', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS'])
+const IGNORED_DIRECTORY_FSYNC_CODES = new Set([...UNSUPPORTED_FSYNC_CODES, 'EACCES', 'EPERM'])
 
 // Why: read paths poll (~2/s, #4901); a metadata-keyed cache keeps an unchanged file from being re-verified and re-logged.
 let hardenedPathsThisProcess = new SecurePathHardeningCache<HardenedPathCacheEntry>(
@@ -116,7 +117,7 @@ export function writeSecureJsonFile(
 export function writeDurableSecureJsonFile(
   targetPath: string,
   value: unknown,
-  options: { shouldPublish?: () => boolean } = {}
+  options: { shouldPublish?: () => boolean; onPublished?: () => void } = {}
 ): boolean {
   return writeSecureFile(targetPath, JSON.stringify(value, null, 2), { ...options, durable: true })
 }
@@ -143,9 +144,10 @@ export function writeSecureFile(
   hardenSecurePathOnce(dir, true)
 
   const tmpFile = `${targetPath}.${process.pid}.${Date.now()}.${randomBytes(4).toString('hex')}.tmp`
+  let restricted: boolean
   try {
     // Create restricted on Windows: mode is ignored there, leaving inherited DACL exposure until a later fix.
-    const restricted =
+    restricted =
       process.platform === 'win32'
         ? writeRestrictedWindowsFile(tmpFile, contents, false, { ownerOnly: options.ownerOnly })
         : writeModeRestrictedFile(tmpFile, contents)
@@ -161,20 +163,20 @@ export function writeSecureFile(
       rmSync(tmpFile, { force: true })
       return false
     }
-    options.onPublished?.()
-    // Cache only on confirmed success so failures retry; a success also clears the read path's backoff.
-    if (restricted) {
-      rememberHardenedPath(targetPath, false)
-      recordHardeningOutcome(targetPath, true)
-    }
-    if (options.durable) {
-      bestEffortFsyncDirectorySync(dir)
-    }
-    return restricted
   } catch (error) {
     rmSync(tmpFile, { force: true })
     throw error
   }
+  options.onPublished?.()
+  // Cache only on confirmed success so failures retry; a success also clears the read path's backoff.
+  if (restricted) {
+    rememberHardenedPath(targetPath, false)
+    recordHardeningOutcome(targetPath, true)
+  }
+  if (options.durable) {
+    bestEffortFsyncDirectorySync(dir)
+  }
+  return restricted
 }
 
 function writeModeRestrictedFile(tmpFile: string, contents: string): boolean {
@@ -194,8 +196,15 @@ function fsyncPathSync(path: string, flags: 'r' | 'r+'): void {
 }
 
 export function fsyncFileSync(path: string): void {
-  // FlushFileBuffers requires a write-capable handle on Windows.
-  fsyncPathSync(path, process.platform === 'win32' ? 'r+' : 'r')
+  // FlushFileBuffers requires a write-capable handle on Windows; odd filesystems without fsync fall back to atomic replace.
+  try {
+    fsyncPathSync(path, process.platform === 'win32' ? 'r+' : 'r')
+  } catch (error) {
+    if (isErrnoCodeIn(error, UNSUPPORTED_FSYNC_CODES)) {
+      return
+    }
+    throw error
+  }
 }
 
 export function bestEffortFsyncDirectorySync(directory: string): void {
@@ -205,14 +214,16 @@ export function bestEffortFsyncDirectorySync(directory: string): void {
   try {
     fsyncPathSync(directory, 'r')
   } catch (error) {
-    if (
-      error instanceof Error &&
-      UNSUPPORTED_DIRECTORY_FSYNC_CODES.has((error as NodeJS.ErrnoException).code ?? '')
-    ) {
+    if (isErrnoCodeIn(error, IGNORED_DIRECTORY_FSYNC_CODES)) {
       return
     }
     throw error
   }
+}
+
+function isErrnoCodeIn(error: unknown, codes: ReadonlySet<string>): boolean {
+  const code = error instanceof Error && 'code' in error ? error.code : undefined
+  return typeof code === 'string' && codes.has(code)
 }
 
 /** Unread contents cannot authorize regeneration: rename can replace an unreadable file using parent rights,

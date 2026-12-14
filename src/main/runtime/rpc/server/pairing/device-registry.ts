@@ -81,7 +81,7 @@ export class DeviceRegistry extends DeviceRegistrySightings {
     // Relay-bound rows leave through the caller's discard, which queues the cloud revoke first.
     const live = withoutExpiredUnboundOffers(this.devices, this.seenDeviceIds)
     if (live !== this.devices) {
-      this.saveOrLog({}, 'prune expired pairing offers', this.devices, live)
+      this.saveOrLog('prune expired pairing offers', this.devices, live)
     }
     // Reuse only identical grants so re-advertisement cannot expand permissions.
     const existing = this.getPendingDevice(
@@ -254,19 +254,14 @@ export class DeviceRegistry extends DeviceRegistrySightings {
   exchangePairingTicket(deviceId: string, presentedToken: string, exchangeToken: string): void {
     this.adoptExternalEdits()
     const next = planTicketExchange(this.devices, deviceId, presentedToken, exchangeToken)
-    this.devices = this.save(next, { durable: true })
+    this.devices = this.save(next)
   }
 
   /** After an authenticated key sign-in; a failed write is retried on the next one. */
   retireForkedTicket(signedInDeviceId: string): void {
     const next = planForkedTicketRetirement(this.devices, signedInDeviceId)
     if (next) {
-      this.saveOrLog(
-        { durable: true },
-        'retire a pairing code a browser replaced',
-        this.devices,
-        next
-      )
+      this.saveOrLog('retire a pairing code a browser replaced', this.devices, next)
     }
   }
 
@@ -274,10 +269,7 @@ export class DeviceRegistry extends DeviceRegistrySightings {
   private retirePairingToken(device: DeviceEntry): DeviceEntry {
     const promoted = promoteExchangedTicket(device)
     try {
-      this.devices = this.save(
-        this.devices.map((d) => (d === device ? promoted : d)),
-        { durable: true }
-      )
+      this.devices = this.save(this.devices.map((d) => (d === device ? promoted : d)))
       return this.getDevice(device.deviceId) ?? promoted
     } catch (error) {
       console.error('[runtime] Failed to retire an exchanged pairing token:', error)
@@ -321,7 +313,7 @@ export class DeviceRegistry extends DeviceRegistrySightings {
               : device
           )
         : fork.nextDevices
-      this.devices = this.save(next, { durable: true })
+      this.devices = this.save(next)
     }
     return fork.entry
   }
@@ -330,7 +322,7 @@ export class DeviceRegistry extends DeviceRegistrySightings {
   pruneIdleEphemeralDevices(now: number, isLive: (deviceId: string) => boolean): string[] {
     const plan = planIdleEphemeralPrune(this.devices, now, isLive)
     if (plan.removed.length > 0) {
-      this.devices = this.save(plan.nextDevices, { durable: true })
+      this.devices = this.save(plan.nextDevices)
     }
     return plan.removed
   }

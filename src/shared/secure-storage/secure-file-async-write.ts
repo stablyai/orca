@@ -4,7 +4,8 @@ import { chmod, mkdir, open, rename, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { writeSecureFile } from './secure-file'
 
-const UNSUPPORTED_DIRECTORY_FSYNC_CODES = new Set(['EINVAL', 'ENOTSUP', 'EOPNOTSUPP'])
+const UNSUPPORTED_FSYNC_CODES = new Set(['EINVAL', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS'])
+const IGNORED_DIRECTORY_FSYNC_CODES = new Set([...UNSUPPORTED_FSYNC_CODES, 'EACCES', 'EPERM'])
 
 type SecureWriteAsyncOptions = {
   durable?: boolean
@@ -53,7 +54,13 @@ async function writeStagedFile(
       // The umask can strip bits from the mode but never add them; chmod sets exactly 0o600.
       await handle.chmod(0o600)
       if (options.durable) {
-        await handle.sync()
+        try {
+          await handle.sync()
+        } catch (error) {
+          if (!isErrnoCodeIn(error, UNSUPPORTED_FSYNC_CODES)) {
+            throw error
+          }
+        }
       }
     } finally {
       await handle.close()
@@ -91,9 +98,13 @@ export async function bestEffortFsyncDirectory(directory: string): Promise<void>
       await handle.close()
     }
   } catch (error) {
-    const code = error instanceof Error && 'code' in error ? error.code : undefined
-    if (typeof code !== 'string' || !UNSUPPORTED_DIRECTORY_FSYNC_CODES.has(code)) {
+    if (!isErrnoCodeIn(error, IGNORED_DIRECTORY_FSYNC_CODES)) {
       throw error
     }
   }
+}
+
+function isErrnoCodeIn(error: unknown, codes: ReadonlySet<string>): boolean {
+  const code = error instanceof Error && 'code' in error ? error.code : undefined
+  return typeof code === 'string' && codes.has(code)
 }
