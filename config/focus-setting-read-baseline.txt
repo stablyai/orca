@@ -124,7 +124,7 @@
 1 src/renderer/src/components/status-bar/accounts/use-claude-switcher-state.ts
 1 src/renderer/src/components/status-bar/accounts/use-codex-switcher-controller.ts
 1 src/renderer/src/components/status-bar/composition/use-status-bar-controller.ts
-1 src/renderer/src/components/status-bar/composition/use-usage-menu-actions.ts
+1 src/renderer/src/components/status-bar/StatusBarSurface.tsx
 1 src/renderer/src/components/status-bar/host-connections/SshStatusSegment.tsx
 1 src/renderer/src/components/status-bar/usage/usage-provider-settings-target.ts
 1 src/renderer/src/components/status-bar/workspace-storage/decisions/use-workspace-space-git-refresh-action.ts

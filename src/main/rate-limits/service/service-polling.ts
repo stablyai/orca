@@ -1,4 +1,3 @@
-import { RateLimitServiceCodebuddyLane } from './service-codebuddy-lane'
 import {
   collectActiveProviderStates,
   computeNextFailureRetryAt,
@@ -7,6 +6,7 @@ import {
   planActiveWindowRefresh,
   shouldRefreshAntigravityReading
 } from './service-poll-scheduler'
+import { RateLimitServiceCodebuddyLane } from './service-codebuddy-lane'
 import {
   canBootstrapVisibleRateLimitWindow,
   isCodexFullGateRecent,
@@ -259,12 +259,11 @@ export abstract class RateLimitServicePolling extends RateLimitServiceCodebuddyL
     if (!this.shouldBackgroundPoll() || this.publicationStopped) {
       return
     }
-    const now = Date.now()
     const providers = dueScheduledFailureRetryProviders({
       activeProviders: this.getActiveProviderState(),
       isRetryAfterActive: (limits) => this.isRetryAfterActive(limits),
       shouldSkipAutomatedFetch: (p, limits) => this.shouldSkipAutomatedFetch(p, limits),
-      failureRetryDue: (p) => this.failureRetryDue(p, now)
+      failureRetryDue: (p) => this.failureRetryDue(p, Date.now())
     })
     if (providers.length > 0) {
       await this.runActiveWindowRefreshPlan({ kind: 'providers', providers })
@@ -296,7 +295,8 @@ export abstract class RateLimitServicePolling extends RateLimitServiceCodebuddyL
           : p === 'codex'
             ? this.fetchCodexOnly({ force: true })
             : p === 'codebuddy'
-              ? this.fetchCodebuddyOnly({ force: true })
+              ? // Watcher-driven, not user-manual: the rejection lock still applies.
+                this.fetchCodebuddyOnly({ force: true })
               : this.fetchKimiOnly({ force: true })
     })
   }

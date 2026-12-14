@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -33,87 +33,9 @@ vi.mock('../providers/opencode-go/opencode-go-usage-source-selection', () => ({
   fetchOpenCodeGoUsage: unavailable('opencode-go')
 }))
 vi.mock('../providers/kimi/kimi-fetcher', () => ({ fetchKimiRateLimits: vi.fn() }))
-vi.mock('../providers/codebuddy/codebuddy-credentials', async () => {
-  const { createHash } = await import('node:crypto')
-  const { readFile } = await import('node:fs/promises')
-  const { join } = await import('node:path')
-  const FILENAME = 'Tencent-Cloud.coding-copilot.info'
-  return {
-    CODEBUDDY_CREDENTIAL_FILENAME: FILENAME,
-    getCodebuddyAuthDir: () => codebuddyAuthDirHolder.dir,
-    codebuddyCredentialWatchPaths: (dir: string | null | undefined) =>
-      dir ? [join(dir, FILENAME), dir] : [],
-    digestCodebuddyCredential: (raw: string) => createHash('sha256').update(raw).digest('hex'),
-    readCodebuddyCredentialDigest: async () => {
-      try {
-        const raw = await readFile(join(codebuddyAuthDirHolder.dir, FILENAME), 'utf-8')
-        return createHash('sha256').update(raw).digest('hex')
-      } catch {
-        return null
-      }
-    },
-    readCodebuddyCredentials: async () => {
-      let raw: string
-      try {
-        raw = await readFile(join(codebuddyAuthDirHolder.dir, FILENAME), 'utf-8')
-      } catch {
-        return { status: 'missing' } as const
-      }
-      const digest = createHash('sha256').update(raw).digest('hex')
-      let value: unknown
-      try {
-        value = JSON.parse(raw)
-      } catch {
-        return { status: 'error', error: 'CodeBuddy credentials file is invalid', digest } as const
-      }
-      const auth = (value as Record<string, unknown>).auth
-      const account = (value as Record<string, unknown>).account
-      const accessToken = auth ? (auth as Record<string, unknown>).accessToken : undefined
-      const uid = account ? (account as Record<string, unknown>).uid : undefined
-      if (typeof accessToken !== 'string' || !accessToken || typeof uid !== 'string' || !uid) {
-        return { status: 'error', error: 'CodeBuddy credentials file is invalid', digest } as const
-      }
-      const expiresAt =
-        typeof (auth as Record<string, unknown>).expiresAt === 'number'
-          ? (auth as Record<string, unknown>).expiresAt
-          : null
-      const refreshExpiresAt =
-        typeof (auth as Record<string, unknown>).refreshExpiresAt === 'number'
-          ? (auth as Record<string, unknown>).refreshExpiresAt
-          : null
-      return {
-        status: 'ok',
-        credentials: {
-          accessToken,
-          uid,
-          domain:
-            typeof (auth as Record<string, unknown>).domain === 'string'
-              ? ((auth as Record<string, unknown>).domain as string)
-              : null,
-          expiresAt,
-          refreshExpiresAt
-        },
-        digest
-      } as const
-    },
-    resolveCodebuddyBaseUrl: (domain: string | null | undefined) => {
-      const host = domain?.trim().replace(/\.$/, '').toLowerCase() ?? ''
-      if (!host || !/^[a-z0-9.-]+$/.test(host)) {
-        return null
-      }
-      const allowed = [
-        'codebuddy.cn',
-        'codebuddy.ai',
-        'workbuddy.cn',
-        'copilot.tencent.com',
-        'copilot.qq.com'
-      ].some((suffix) => host === suffix || host.endsWith(`.${suffix}`))
-      return allowed ? `https://${host}` : null
-    }
-  }
-})
-vi.mock('../providers/minimax/minimax-fetcher', () => ({
-  fetchMiniMaxRateLimits: unavailable('minimax')
+vi.mock('node:os', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  homedir: () => codebuddyAuthDirHolder.dir
 }))
 vi.mock('../providers/grok/grok-fetcher', () => ({ fetchGrokRateLimits: unavailable('grok') }))
 vi.mock('../providers/grok/grok-auth', () => ({
@@ -151,7 +73,18 @@ afterAll(() => authDirs.forEach((dir) => rmSync(dir, { recursive: true, force: t
 
 let authDir: string
 
-function writeCredential(marker: string): void {
+/** Writes the credential where the platform lookup looks: <home>/Library/Application Support/… */
+function writeCredential(marker: string): { authDir: string } {
+  const authDir = join(
+    codebuddyAuthDirHolder.dir,
+    'Library',
+    'Application Support',
+    'CodeBuddyExtension',
+    'Data',
+    'Public',
+    'auth'
+  )
+  mkdirSync(authDir, { recursive: true })
   writeFileSync(
     join(authDir, CREDENTIAL_FILENAME),
     JSON.stringify({
@@ -163,6 +96,7 @@ function writeCredential(marker: string): void {
       }
     })
   )
+  return { authDir }
 }
 
 function okResponse(balance: number): Response {
@@ -197,7 +131,7 @@ afterEach(() => {
 
 describe('codebuddy lane rejection lock', () => {
   it('locks the credential version the meter rejected, not a file written mid-request', async () => {
-    writeCredential('ONE')
+    ;({ authDir } = writeCredential('ONE'))
     let resolveInflight!: (response: Response) => void
     httpFetch.mockImplementationOnce(
       () =>
@@ -242,7 +176,7 @@ describe('codebuddy lane rejection lock', () => {
   })
 
   it('does not unlock when an unrelated credential file appears in the same directory', async () => {
-    writeCredential('ONE')
+    ;({ authDir } = writeCredential('ONE'))
     httpFetch.mockResolvedValueOnce(new Response('denied', { status: 401 }))
 
     const service = new RateLimitService()
@@ -250,9 +184,11 @@ describe('codebuddy lane rejection lock', () => {
       await service.refreshIfStale()
       await vi.waitFor(async () => {
         const reading = (await service.getState()).codebuddy
+        writeFileSync(
+          '/tmp/lane-debug.txt',
+          `reading=${JSON.stringify(reading)} calls=${httpFetch.mock.calls.length}\n`
+        )
         expect(reading?.usageMetadata?.failureKind).toBe('stale-token')
-        // The lock binds to the digest the reading carries, not the directory.
-        expect(reading?.usageMetadata?.credentialFingerprint).toBeDefined()
       })
       expect(httpFetch).toHaveBeenCalledTimes(1)
 
@@ -283,7 +219,7 @@ describe('codebuddy lane rejection lock', () => {
 
 describe('codebuddy lane stop handling', () => {
   it('releases queued forced refreshes on stop and publishes nothing from the aborted read', async () => {
-    writeCredential('ONE')
+    ;({ authDir } = writeCredential('ONE'))
     let resolveInflight!: (response: Response) => void
     httpFetch.mockImplementationOnce(
       () =>

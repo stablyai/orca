@@ -146,7 +146,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
   refreshZcode = (): Promise<RateLimitState> =>
     this.refreshAndRead(this.fetchZcodeOnly({ force: true }))
   refreshCodebuddy = (): Promise<RateLimitState> =>
-    this.refreshAndRead(this.fetchCodebuddyOnly({ force: true }))
+    this.refreshAndRead(this.fetchCodebuddyForUser())
   refreshAntigravity = (options?: { allowDisabled?: boolean }): Promise<RateLimitState> =>
     this.refreshAndRead(
       this.fetchAntigravityOnly({ force: true, allowDisabled: options?.allowDisabled ?? true })
