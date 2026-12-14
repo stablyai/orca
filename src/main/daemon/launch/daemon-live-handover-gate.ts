@@ -1,6 +1,11 @@
 import { readFile } from 'node:fs/promises'
 import type { RustNativeDaemonLaunchDetail } from '../../../shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
 import { resolveDetachedRustPtyHostEndpoint } from '../../pty/rust-pty-host/rust-pty-host-endpoint'
+import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
+import {
+  hasErrorCode,
+  inspectProcessLiveness
+} from '../endpoint/identity/daemon-process-inspection'
 import {
   endpointIsProvenDead,
   probeSocketConnect
@@ -153,9 +158,42 @@ export function classifyHandoverFailureDetail(
   return 'other'
 }
 
-export async function isHandoverEndpointDead(socketPath: string): Promise<boolean> {
-  return endpointIsProvenDead(await probeSocketConnect(socketPath))
+export async function isDaemonProcessConfirmedExited(
+  pidPath: string,
+  knownPid?: number
+): Promise<boolean> {
+  if (knownPid !== undefined) {
+    return inspectProcessLiveness(knownPid).status === 'exited'
+  }
+  try {
+    const parsed = parseDaemonPidFile(await readFile(pidPath, 'utf8'))
+    if (!parsed) {
+      return false
+    }
+    return inspectProcessLiveness(parsed.pid).status === 'exited'
+  } catch (error) {
+    // Orderly daemon retirement unlinks its PID file (ENOENT) on exit.
+    return hasErrorCode(error, 'ENOENT')
+  }
 }
+
+export async function isHandoverEndpointAndProcessDead(
+  socketPath: string,
+  pidPath: string,
+  knownPid?: number
+): Promise<boolean> {
+  if (!endpointIsProvenDead(await probeSocketConnect(socketPath))) {
+    return false
+  }
+  return await isDaemonProcessConfirmedExited(pidPath, knownPid)
+}
+
+import type { DaemonProcessHandle } from './daemon-spawner'
+
+export type LiveHandoverAttemptResult =
+  | { status: 'handed-over'; handle: DaemonProcessHandle }
+  | { status: 'incumbent-exited' }
+  | { status: 'declined' }
 
 export function logKeepingRunningDaemon(reason: string): void {
   console.warn(

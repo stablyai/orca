@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { access, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -18,6 +19,7 @@ import { createPtySubprocess } from '../pty-subprocess/pty-subprocess'
 import { DaemonServer } from '../server/daemon-server'
 import { DaemonClient } from '../transport/client/daemon-client'
 import * as rustDaemonTelemetry from '../../telemetry/rust-native-daemon-telemetry'
+import { DaemonConnectionLostError } from '../protocol/daemon-errors'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
@@ -26,6 +28,7 @@ import {
   recoverAmbiguousSameProtocolHandover
 } from './daemon-live-handover-rebind'
 import {
+  createSameProtocolHandoverAttempt,
   tryCrossProtocolDaemonHandover,
   trySameProtocolDaemonHandover
 } from './daemon-live-handover'
@@ -674,12 +677,21 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
     }
   })
 
-  it('retires an idle daemon via the connected adoption client and treats a proven-dead endpoint as cleaned', async () => {
+  it('retires an idle daemon via the connected adoption client, retries past trailing probes, and guards live PIDs', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-idle-cleanup-'))
     tempDirs.push(dir)
     const socketPath = getDaemonSocketPath(dir, PROTOCOL_VERSION)
     const tokenPath = getDaemonTokenPath(dir, PROTOCOL_VERSION)
     const pidPath = getDaemonPidPath(dir, PROTOCOL_VERSION)
+    const exitedChild = spawnSync(process.execPath, ['-e', ''])
+    const exitedPid = exitedChild.pid!
+    expect(exitedPid).toBeGreaterThan(0)
+    if (process.platform === 'linux') {
+      await writeFile(
+        resolveDetachedRustPtyHostEndpoint(dir).pidPath,
+        JSON.stringify({ pid: process.pid })
+      )
+    }
     const server = new DaemonServer({
       socketPath,
       tokenPath,
@@ -692,8 +704,22 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
       tokenPath,
       protocolVersion: PROTOCOL_VERSION
     })
+    const trailingProbe = new DaemonClient({
+      socketPath,
+      tokenPath,
+      protocolVersion: PROTOCOL_VERSION
+    })
     try {
+      // Mismatched expectedOwnerPid must return cleaned:false without retiring the running daemon.
+      const wrongOwner = await cleanupDaemonForProtocol(dir, PROTOCOL_VERSION, exitedPid, {
+        idleOnly: true
+      })
+      expect(wrongOwner).toEqual({ cleaned: false, killedCount: 0 })
+
       await adoptionClient.ensureConnectedWithin(3_000)
+      await trailingProbe.ensureConnectedWithin(3_000)
+      // Disconnect the trailing probe 15ms later so the 50ms shutdownIfIdle retry succeeds.
+      setTimeout(() => trailingProbe.disconnect(), 15)
       const first = await cleanupDaemonForProtocol(dir, PROTOCOL_VERSION, undefined, {
         idleOnly: true,
         existingClient: adoptionClient
@@ -701,29 +727,70 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
       expect(first).toEqual({ cleaned: true, killedCount: 0, killedRelayCount: 0 })
       expect(adoptionClient.isConnected()).toBe(false)
 
-      // Calling idleOnly cleanup after the daemon has already self-retired must also report cleaned.
+      // Live PID with a missing socket must NEVER report cleaned:true (prevents killing live PTYs).
+      await writeFile(pidPath, JSON.stringify({ pid: process.pid }))
+      const livePidMissingSocket = await cleanupDaemonForProtocol(
+        dir,
+        PROTOCOL_VERSION,
+        undefined,
+        { idleOnly: true, observedPid: process.pid }
+      )
+      expect(livePidMissingSocket).toEqual({ cleaned: false, killedCount: 0 })
+
+      // Exited PID with a missing socket reports cleaned:true.
       const alreadyGone = await cleanupDaemonForProtocol(dir, PROTOCOL_VERSION, undefined, {
-        idleOnly: true
+        idleOnly: true,
+        observedPid: exitedPid
       })
       expect(alreadyGone).toEqual({ cleaned: true, killedCount: 0 })
 
-      // Same-protocol handover against an already-exited incumbent must not record handover_failed.
+      // DaemonConnectionLostError during shutdownIfIdle (extends DaemonProtocolError) must verify exit and report cleaned:true.
+      const fakeDropClient = new DaemonClient({
+        socketPath,
+        tokenPath,
+        protocolVersion: PROTOCOL_VERSION
+      })
+      vi.spyOn(fakeDropClient, 'isConnected').mockReturnValue(true)
+      vi.spyOn(fakeDropClient, 'request').mockRejectedValue(
+        new DaemonConnectionLostError('Daemon connection lost during shutdownIfIdle')
+      )
+      const droppedDuringRetire = await cleanupDaemonForProtocol(dir, PROTOCOL_VERSION, undefined, {
+        idleOnly: true,
+        existingClient: fakeDropClient,
+        observedPid: exitedPid
+      })
+      expect(droppedDuringRetire).toEqual({ cleaned: true, killedCount: 0 })
+
+      // Same-protocol handover attempt distinguishes exited incumbent from live-PID socket failure.
+      const attempt = createSameProtocolHandoverAttempt({
+        runtimeDir: dir,
+        socketPath,
+        tokenPath,
+        pidPath,
+        protocolVersion: PROTOCOL_VERSION,
+        leaseHandle: async (h) => h,
+        launchStaged: async () => null
+      })
       const trackSpy = vi.spyOn(rustDaemonTelemetry, 'trackRustNativeDaemonLaunch')
       try {
-        const result = await trySameProtocolDaemonHandover({
-          runtimeDir: dir,
-          socketPath,
-          tokenPath,
-          pidPath,
-          protocolVersion: PROTOCOL_VERSION,
-          launchStaged: async () => null
-        })
-        expect(result).toBeNull()
+        expect(await attempt({ incumbentPid: exitedPid })).toEqual({ status: 'incumbent-exited' })
         expect(trackSpy).not.toHaveBeenCalled()
+
+        // If the incumbent PID is still alive while the socket fails, decline and still track connect_failed.
+        expect(await attempt({ incumbentPid: process.pid })).toEqual({ status: 'declined' })
+        expect(trackSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            daemon: 'terminal_host',
+            outcome: 'fallback_node',
+            reason: 'handover_failed',
+            detail: 'connect_failed'
+          })
+        )
       } finally {
         trackSpy.mockRestore()
       }
     } finally {
+      trailingProbe.disconnect()
       adoptionClient.disconnect()
       await server.shutdown().catch(() => {})
     }

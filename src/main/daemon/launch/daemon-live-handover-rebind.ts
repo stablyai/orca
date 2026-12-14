@@ -56,6 +56,18 @@ export function removePathsBestEffort(paths: readonly string[]): Promise<void[]>
   return Promise.all(paths.map((p) => rm(p, { force: true }).catch(() => {})))
 }
 
+export async function retireLegacyHandoverSource(
+  legacyClient: Pick<DaemonClient, 'request'>,
+  legacy: { pidPath: string; tokenPath: string; socketPath: string }
+): Promise<void> {
+  await legacyClient.request('completeHandoverRetirement', undefined, 5_000).catch(() => {})
+  await removePathsBestEffort([
+    legacy.pidPath,
+    legacy.tokenPath,
+    ...(process.platform !== 'win32' && dirname(legacy.socketPath) ? [legacy.socketPath] : [])
+  ])
+}
+
 export type HandoverImportOutcome =
   | { status: 'imported'; importedCount: number; failedCount: number }
   | { status: 'rejected' | 'ambiguous'; error: unknown }
@@ -218,4 +230,23 @@ export async function recoverAmbiguousSameProtocolHandover(params: {
   params.stagedClient.disconnect()
   trackHandover('handover_succeeded')
   return true
+}
+
+export async function tryRecoverAmbiguousSameProtocolHandover(
+  params: Parameters<typeof recoverAmbiguousSameProtocolHandover>[0] & {
+    exportedBundlePath: string | null
+  }
+): Promise<boolean> {
+  const recoveredBundleDir = params.exportedBundlePath ? dirname(params.exportedBundlePath) : null
+  try {
+    if (await recoverAmbiguousSameProtocolHandover(params)) {
+      if (recoveredBundleDir) {
+        await pruneStaleHandoverBundles(recoveredBundleDir)
+      }
+      return true
+    }
+  } catch (recoveryError) {
+    console.error('[daemon] Same-protocol handover recovery rebind failed:', recoveryError)
+  }
+  return false
 }

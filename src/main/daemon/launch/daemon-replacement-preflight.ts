@@ -21,12 +21,9 @@ import { getDaemonPidPath, type DaemonProcessHandle } from './daemon-spawner'
 import { killStaleDaemon } from './daemon-stale-kill'
 import { getMacDaemonTccAttributionHealth } from '../permissions/daemon-tcc-attribution'
 import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-image'
-import {
-  endpointIsProvenDead,
-  probeSocketConnect
-} from '../endpoint/publication/daemon-endpoint-probe'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import type { DaemonClient } from '../transport/client/daemon-client'
+import type { LiveHandoverAttemptResult } from './daemon-live-handover'
 
 // Cap rapid hello-reset retries as well as elapsed time to prevent a hot loop.
 export const WEDGED_DAEMON_GRACE_RETRIES = 11
@@ -53,7 +50,7 @@ type ReplacementPreflightOptions = {
   releaseAdoptionClient: () => void
   takeAdoptionClient?: () => DaemonClient | null
   preserveDaemon: PreserveDaemon
-  tryLiveHandover?: () => Promise<DaemonProcessHandle | null>
+  tryLiveHandover?: (options?: { incumbentPid?: number }) => Promise<LiveHandoverAttemptResult>
   launchNonce: string
 }
 
@@ -172,6 +169,8 @@ export async function prepareDaemonReplacement(
         if (!adoptionClientForIdleCleanup) {
           releaseAdoptionClient()
         }
+        const incumbentPid =
+          pidRecord?.pid ?? adoptionClientForIdleCleanup?.getDaemonIdentity()?.pid
         const replacementLabel = stalePackagedBundle
           ? 'launched before the current app bundle was installed'
           : 'launched from a different app path'
@@ -183,16 +182,17 @@ export async function prepareDaemonReplacement(
             idleOnly: true,
             ...(adoptionClientForIdleCleanup
               ? { existingClient: adoptionClientForIdleCleanup }
-              : {})
+              : {}),
+            ...(incumbentPid !== undefined ? { observedPid: incumbentPid } : {})
           }
         )
         if (!cleaned) {
-          const handedOver = await tryLiveHandover?.()
-          if (handedOver) {
-            return handedOver
+          const handover = await tryLiveHandover?.({ incumbentPid })
+          if (handover?.status === 'handed-over') {
+            return handover.handle
           }
-          // If the stale incumbent finished draining and exited on idle, fall through to spawn a fresh daemon.
-          if (!endpointIsProvenDead(await probeSocketConnect(socketPath))) {
+          // Fall through only if the incumbent was proven exited before handover started; never overwrite a post-retirement staged owner.
+          if (handover?.status !== 'incumbent-exited') {
             console.warn(
               `[daemon] Preserving daemon ${replacementLabel} because it is not idle or could not retire cleanly`
             )

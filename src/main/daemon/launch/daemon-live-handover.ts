@@ -8,9 +8,10 @@ import {
 import {
   classifyHandoverFailureDetail,
   describeHandoverDeclineReason,
-  isHandoverEndpointDead,
+  isHandoverEndpointAndProcessDead,
   liveHandoverDeclineReason,
-  logKeepingRunningDaemon
+  logKeepingRunningDaemon,
+  type LiveHandoverAttemptResult
 } from './daemon-live-handover-gate'
 import {
   releaseDaemonAdoptionLease,
@@ -20,34 +21,41 @@ import {
   abortExportedHandover,
   canHandOverWindowsSource,
   checkCanImportHandover,
-  pruneStaleHandoverBundles,
   rebindCanonicalEndpoint,
-  recoverAmbiguousSameProtocolHandover,
-  removePathsBestEffort,
   requestHandoverImport,
+  retireLegacyHandoverSource,
   stagingEndpointsFor,
-  trackHandover
+  trackHandover,
+  tryRecoverAmbiguousSameProtocolHandover
 } from './daemon-live-handover-rebind'
 import type { DaemonProcessHandle } from './daemon-spawner'
 
-export { liveHandoverDeclineReason }
+export { liveHandoverDeclineReason, type LiveHandoverAttemptResult }
 
 const HANDOVER_CONNECT_TIMEOUT_MS = 5_000
 const HANDOVER_RPC_TIMEOUT_MS = 15_000
 
 export function createSameProtocolHandoverAttempt(
-  params: Parameters<typeof trySameProtocolDaemonHandover>[0] & {
-    leaseHandle: (handle: DaemonProcessHandle) => Promise<DaemonProcessHandle>
-  }
-): () => Promise<DaemonProcessHandle | null> {
-  return async () => {
-    const handle = await trySameProtocolDaemonHandover(params)
+  params: Omit<
+    Parameters<typeof trySameProtocolDaemonHandover>[0],
+    'incumbentPid' | 'onIncumbentExitedBeforeConnect'
+  > & { leaseHandle: (handle: DaemonProcessHandle) => Promise<DaemonProcessHandle> }
+): (options?: { incumbentPid?: number }) => Promise<LiveHandoverAttemptResult> {
+  return async (options) => {
+    let incumbentExited = false
+    const handle = await trySameProtocolDaemonHandover({
+      ...params,
+      ...(options?.incumbentPid !== undefined ? { incumbentPid: options.incumbentPid } : {}),
+      onIncumbentExitedBeforeConnect: () => {
+        incumbentExited = true
+      }
+    })
     if (!handle) {
-      return null
+      return incumbentExited ? { status: 'incumbent-exited' } : { status: 'declined' }
     }
     const releaseStagingLease = takeDaemonAdoptionLeaseRelease(handle)
     try {
-      return await params.leaseHandle(handle)
+      return { status: 'handed-over', handle: await params.leaseHandle(handle) }
     } finally {
       releaseStagingLease?.()
     }
@@ -71,6 +79,8 @@ export async function trySameProtocolDaemonHandover(params: {
   tokenPath: string
   pidPath: string
   protocolVersion?: number
+  incumbentPid?: number
+  onIncumbentExitedBeforeConnect?: () => void
   launchStaged: StagedDaemonLaunchFn
 }): Promise<DaemonProcessHandle | null> {
   const declineReason = await liveHandoverDeclineReason('same-protocol', {
@@ -183,33 +193,36 @@ export async function trySameProtocolDaemonHandover(params: {
     return stagedHandle
   } catch (error) {
     // Ambiguous ack recovery: finish retiring incumbent and rebind if staged already adopted sessions.
-    if (importAmbiguous && stagedClient && stagedHandle && !rebound) {
-      const recoveredBundleDir = exportedBundlePath ? dirname(exportedBundlePath) : null
-      try {
-        if (
-          await recoverAmbiguousSameProtocolHandover({
-            incumbent,
-            stagedClient,
-            target: canonicalTarget,
-            cleanupStaging,
-            onIncumbentRetiring: () => {
-              incumbentRetired = true
-              exportedBundlePath = null
-            }
-          })
-        ) {
-          if (recoveredBundleDir) {
-            await pruneStaleHandoverBundles(recoveredBundleDir)
-          }
-          return stagedHandle
+    if (
+      importAmbiguous &&
+      stagedClient &&
+      stagedHandle &&
+      !rebound &&
+      (await tryRecoverAmbiguousSameProtocolHandover({
+        incumbent,
+        stagedClient,
+        target: canonicalTarget,
+        cleanupStaging,
+        exportedBundlePath,
+        onIncumbentRetiring: () => {
+          incumbentRetired = true
+          exportedBundlePath = null
         }
-      } catch (recoveryError) {
-        console.error('[daemon] Same-protocol handover recovery rebind failed:', recoveryError)
-      }
+      }))
+    ) {
+      return stagedHandle
     }
     await abortExportedHandover(incumbent, exportedBundlePath, importAmbiguous)
     await abortStaged(!rebound && !incumbentRetired && !importAmbiguous)
-    if (!incumbentConnected && (await isHandoverEndpointDead(params.socketPath))) {
+    if (
+      !incumbentConnected &&
+      (await isHandoverEndpointAndProcessDead(
+        params.socketPath,
+        params.pidPath,
+        params.incumbentPid
+      ))
+    ) {
+      params.onIncumbentExitedBeforeConnect?.()
       console.warn('[daemon] Skipping live handover: incumbent daemon already exited')
       return null
     }
@@ -284,18 +297,11 @@ export async function tryCrossProtocolDaemonHandover(params: {
       throw importOutcome.error
     }
     exportedBundlePath = null
-    await legacyClient.request('completeHandoverRetirement', undefined, 5_000).catch(() => {})
-    await removePathsBestEffort([
-      params.legacy.pidPath,
-      params.legacy.tokenPath,
-      ...(process.platform !== 'win32' && dirname(params.legacy.socketPath)
-        ? [params.legacy.socketPath]
-        : [])
-    ])
+    await retireLegacyHandoverSource(legacyClient, params.legacy)
     trackHandover('handover_succeeded')
-    const failedNote = importOutcome.failedCount > 0 ? `, ${importOutcome.failedCount} failed` : ''
+    const { importedCount, failedCount } = importOutcome
     console.warn(
-      `[daemon] Cross-protocol live handover v${params.legacy.protocolVersion} -> v${params.current.protocolVersion} completed (${importOutcome.importedCount} session${importOutcome.importedCount === 1 ? '' : 's'} migrated${failedNote})`
+      `[daemon] Cross-protocol live handover v${params.legacy.protocolVersion} -> v${params.current.protocolVersion} completed (${importedCount} session${importedCount === 1 ? '' : 's'} migrated${failedCount > 0 ? `, ${failedCount} failed` : ''})`
     )
     return true
   } catch (error) {
