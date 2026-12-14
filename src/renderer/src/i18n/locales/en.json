@@ -30437,7 +30437,10 @@
     "openConnectors": "Open connectors",
     "hostUnreachable": "Couldn't reach {{host}}. Try again once it's back.",
     "sidebar": {
-      "empty": "No automations yet.",
+      "empty": "No local automations yet.",
+      "loading": "Loading automations…",
+      "loadFailed": "Couldn't load automations.",
+      "retry": "Retry",
       "pause": "Pause automation",
       "resume": "Resume automation"
     }
