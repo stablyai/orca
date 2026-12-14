@@ -80,6 +80,31 @@ function isEnoentError(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
 }
 
+/**
+ * On-disk form. Builds before mention-only reject `not_requested` outright (a whole file fails to
+ * parse), so a mention-only entry is stored with no status and `larkAppFromStorage` derives it
+ * back from `groupMode`. Downgrading and writing again loses `groupMode`/`activationPending` (the
+ * older schema strips unknown keys), which reads back as the legacy all-group-messages mode.
+ */
+function larkAppForStorage(app: LarkAppCredential): LarkAppCredential {
+  return app.groupMsgStatus === 'not_requested' ? { ...app, groupMsgStatus: undefined } : app
+}
+
+/** A mention-only entry without a stored status is `not_requested` again, never `missing`. */
+function larkAppFromStorage(app: LarkAppCredential): LarkAppCredential {
+  return app.groupMsgStatus === undefined && app.groupMode === 'mention_only'
+    ? { ...app, groupMsgStatus: 'not_requested' }
+    : app
+}
+
+function larkAppsForStorage(
+  apps: Record<string, LarkAppCredential>
+): Record<string, LarkAppCredential> {
+  return Object.fromEntries(
+    Object.entries(apps).map(([appId, app]) => [appId, larkAppForStorage(app)])
+  )
+}
+
 export class LarkCredentialStore {
   private readonly filePath: string
 
@@ -130,7 +155,7 @@ export class LarkCredentialStore {
       await writeSealedConnectorCredentials(
         'Lark',
         this.filePath,
-        JSON.stringify({ version: 1, apps: { [saved.appId]: saved } })
+        JSON.stringify({ version: 1, apps: { [saved.appId]: larkAppForStorage(saved) } })
       )
       return saved
     })
@@ -212,7 +237,9 @@ export class LarkCredentialStore {
     if (!parsed.success) {
       throw new CredentialDecryptionError('Lark')
     }
-    return { ...parsed.data.apps }
+    return Object.fromEntries(
+      Object.entries(parsed.data.apps).map(([appId, app]) => [appId, larkAppFromStorage(app)])
+    )
   }
 
   private async writeMap(apps: Record<string, LarkAppCredential>): Promise<void> {
@@ -231,7 +258,7 @@ export class LarkCredentialStore {
     try {
       await chmod(dir, 0o700)
     } catch {}
-    const payload = JSON.stringify({ version: 1, apps })
+    const payload = JSON.stringify({ version: 1, apps: larkAppsForStorage(apps) })
     await writeEncryptedCredential('Lark', this.filePath, payload)
     await restrictCredentialFileToOwner(this.filePath)
   }

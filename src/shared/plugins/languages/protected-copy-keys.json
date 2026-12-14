@@ -1091,7 +1091,7 @@
     "bots.lark.setup.checkAgain",
     "bots.lark.setup.connectBotTitle",
     "bots.lark.setup.copyAdminLink",
-    "bots.lark.setup.copyAppAdminLink",
+    "bots.lark.setup.copyAppSettingsLink",
     "bots.lark.setup.copyLink",
     "bots.lark.setup.disconnectConfirm",
     "bots.lark.setup.disconnectDescription",

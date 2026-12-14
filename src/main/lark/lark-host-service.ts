@@ -104,7 +104,18 @@ export class LarkHostService {
           }
           this.deps.onStateChanged?.()
         },
-        onMessage: (event) => this.router.handleMessage(event),
+        onMessage: async (event) => {
+          // Mention-only only answers a confirmed @mention, so an app missing its own open id resolves
+          // it here first (rate-limited) instead of guessing who an @ belonged to.
+          const app = this.appsCache.get(event.appId)
+          if (app && !app.botOpenId) {
+            await recheckLarkApproval(this, app, {
+              lastCheckedAt: this.approvalRecheckAt,
+              now: this.deps.now?.()
+            })
+          }
+          return this.router.handleMessage(event)
+        },
         onCardAction: (event) => this.router.handleCardAction(event)
       }
     })

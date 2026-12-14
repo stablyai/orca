@@ -34290,7 +34290,7 @@
         "pendingActivationTitle": "Waiting for the app version to be published",
         "pendingActivationStatus": "Waiting for {{org}} to publish the app version…",
         "pendingActivationDetailMentionOnly": "Direct messages and <code>@{{name}}</code> mentions work once the version is published; a group thread it is already part of continues on the next <code>@{{name}}</code>. This screen updates by itself.",
-        "copyAppAdminLink": "Copy app admin link"
+        "copyAppSettingsLink": "Copy app settings link"
       },
       "service": {
         "feishu": "Feishu",

@@ -53,7 +53,8 @@ export async function startLarkQrSession(
   botId: string,
   botName: string,
   region: LarkRegion,
-  groupMode: LarkGroupMode
+  /** Omitted by an older client: the registration keeps the pre-mode group-read request. */
+  groupMode?: LarkGroupMode
 ): Promise<ConnectorLarkResult<ConnectorLarkQrStartResult>> {
   sweepExpiredQrSessions()
   try {

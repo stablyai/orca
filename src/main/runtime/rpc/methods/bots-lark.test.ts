@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { gunzipSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
 import { BOT_LARK_OFF } from '../../../../shared/connector-bot-lark-contract'
@@ -14,6 +15,7 @@ import { LarkStateStore } from '../../../lark/lark-state-store'
 import type { RpcContext } from '../core'
 import { ORCA_CLOUD_LARK_CONNECTOR_FLAG } from '../../../../shared/orca-profiles/orca-cloud-capabilities'
 import { createDefaultLocalOrcaProfile } from '../../../../shared/orca-profiles/orca-profiles'
+import { BotLarkStartQr } from '../../../../shared/rpc-contract/bots-connector-setup-params'
 import {
   initializeActiveTeamProfile,
   observeActiveTeamSession
@@ -64,6 +66,16 @@ function jsonResponse(body: Record<string, unknown>, status = 200): Response {
     status,
     headers: { 'Content-Type': 'application/json' }
   })
+}
+
+/** Tenant scopes the QR addons request, decoded from the same gzip+base64url the platform reads. */
+function requestedTenantScopes(qrUrl: string): string[] {
+  const raw = new URL(qrUrl).searchParams.get('addons') ?? ''
+  const base64 = raw.replace(/-/g, '+').replace(/_/g, '/')
+  const addons: { scopes: { tenant: string[] } } = JSON.parse(
+    gunzipSync(Buffer.from(base64, 'base64')).toString('utf8')
+  )
+  return addons.scopes.tenant
 }
 
 describe('BOT_LARK_METHODS', () => {
@@ -233,6 +245,53 @@ describe('BOT_LARK_METHODS', () => {
     } finally {
       observeActiveTeamSession('/orca', profile.id, undefined)
     }
+  })
+
+  it('accepts a startQr from an older client without groupMode and keeps both modes explicit', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      const action = new URLSearchParams(String(init?.body ?? '')).get('action')
+      if (action === 'init') {
+        return jsonResponse({ ok: true })
+      }
+      if (action === 'begin') {
+        return jsonResponse({
+          device_code: 'dev_qr_legacy',
+          verification_uri_complete: 'https://accounts.feishu.cn/app/reg?code=dev_qr_legacy',
+          interval: 2,
+          expires_in: 600
+        })
+      }
+      return jsonResponse({}, 404)
+    })
+
+    const startMethod = BOT_LARK_METHODS.find((m) => m.name === 'bots.lark.startQr')
+    expect(startMethod?.params).toBe(BotLarkStartQr)
+
+    const start = async (raw: unknown): Promise<string[]> => {
+      const res = await callMethod<{
+        ok: boolean
+        value?: { sessionId: string; verificationUriComplete: string }
+      }>('bots.lark.startQr', BotLarkStartQr.parse(raw), ctx)
+      expect(res.ok).toBe(true)
+      const { sessionId, verificationUriComplete } = res.value!
+      await callMethod('bots.lark.cancelQr', { sessionId }, ctx)
+      return requestedTenantScopes(verificationUriComplete)
+    }
+
+    // An older renderer sends no mode: the scan still asks for group read, as before the picker.
+    expect(await start({ botId: 'bot-scout', region: 'feishu' })).toContain('im:message.group_msg')
+    // Both explicit modes travel through unchanged.
+    expect(
+      await start({ botId: 'bot-scout', region: 'feishu', groupMode: 'mention_only' })
+    ).not.toContain('im:message.group_msg')
+    expect(
+      await start({ botId: 'bot-scout', region: 'feishu', groupMode: 'all_group_messages' })
+    ).toContain('im:message.group_msg')
+    // A bad mode is refused rather than silently defaulted.
+    expect(
+      BotLarkStartQr.safeParse({ botId: 'bot-scout', region: 'feishu', groupMode: 'group_read' })
+        .success
+    ).toBe(false)
   })
 
   it('runs startQr, pollQr (pending -> domain_switched -> save retry -> connected) and cancelQr', async () => {

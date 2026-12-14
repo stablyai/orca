@@ -106,11 +106,13 @@ export class LarkRouter {
       return
     }
     const mentionOnly = larkGroupMode(app.groupMode) === 'mention_only'
-    // Keyed on the mode, not on a resolved bot id: without the id, a mention in the payload is the
-    // only evidence, and mention-only never widens into group-read traffic (those stay dropped).
-    const mentionedBot = app.botOpenId
-      ? event.mentions.some((m) => m.openId === app.botOpenId)
-      : mentionOnly && event.mentions.length > 0
+    // Only a mention of this bot counts: an unresolved bot id proves nothing about who was @-ed, and
+    // an app that was also granted group read can carry @s of other people, so this never guesses.
+    const mentionedBot = Boolean(
+      app.botOpenId && event.mentions.some((m) => m.openId === app.botOpenId)
+    )
+    // Without the group-read scope Feishu only pushes @-mentions, so any other group traffic that
+    // reaches us anyway is not this mode's to answer.
     if (event.chatType === 'group' && mentionOnly && !mentionedBot) {
       return
     }

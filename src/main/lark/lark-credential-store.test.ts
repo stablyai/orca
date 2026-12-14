@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as z from 'zod'
 import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { CredentialDecryptionError } from '../credentials/integration-credential-file'
@@ -20,6 +21,36 @@ function xorBuffer(data: Buffer): Buffer {
     out[i] = data[i]! ^ 0x5a
   }
   return out
+}
+
+/** The persisted shape of the build before mention-only: four statuses, no groupMode. */
+const releasedAppsFileSchema = z.object({
+  version: z.literal(1),
+  apps: z.record(
+    z.string().min(1),
+    z.object({
+      appId: z.string().min(1),
+      appSecret: z.string().min(1),
+      region: z.enum(['feishu', 'lark']),
+      botId: z.string().min(1),
+      ownerOpenId: z.string().min(1).optional(),
+      ownerName: z.string().optional(),
+      tenantName: z.string().optional(),
+      botOpenId: z.string().min(1).optional(),
+      botName: z.string().optional(),
+      groupMsgStatus: z.enum(['active', 'pending_admin', 'missing', 'unknown']).optional(),
+      installationId: z.string().min(1).optional(),
+      updatedAt: z.string().min(1)
+    })
+  )
+})
+
+type StoredApps = { apps: Record<string, Record<string, unknown>> }
+
+/** Decrypts the file with the fake secret store set up above ("ENC:" + XOR 0x5a). */
+function decodeStoredApps(filePath: string): StoredApps {
+  const raw = readFileSync(filePath)
+  return JSON.parse(xorBuffer(raw.subarray(4)).toString('utf-8'))
 }
 
 describe('LarkCredentialStore', () => {
@@ -105,6 +136,75 @@ describe('LarkCredentialStore', () => {
     expect(updated?.groupMsgStatus).toBe('pending_admin')
     expect(updated?.tenantName).toBe('Acme CN HQ')
     expect(updated?.appSecret).toBe('sec_top_secret_value_1')
+  })
+
+  it('stores mention-only without a status so builds that predate the mode still parse the file', async () => {
+    const { store, filePath } = makeStore()
+    await store.saveApp({
+      appId: 'cli_mention_only_01',
+      appSecret: 'sec_mention',
+      region: 'feishu',
+      botId: 'bot-scout',
+      botOpenId: 'ou_bot_scout',
+      groupMode: 'mention_only',
+      groupMsgStatus: 'not_requested',
+      activationPending: true
+    })
+    await store.saveApp({
+      appId: 'cli_group_read_01',
+      appSecret: 'sec_group',
+      region: 'lark',
+      botId: 'bot-scout',
+      groupMode: 'all_group_messages',
+      groupMsgStatus: 'pending_admin'
+    })
+
+    const stored = decodeStoredApps(filePath)
+    expect(releasedAppsFileSchema.safeParse(stored).success).toBe(true)
+    expect(stored.apps['cli_mention_only_01']).not.toHaveProperty('groupMsgStatus')
+    expect(stored.apps['cli_group_read_01']?.['groupMsgStatus']).toBe('pending_admin')
+
+    // Runtime keeps the mode-specific status for both apps.
+    expect(await store.getApp('cli_mention_only_01')).toMatchObject({
+      groupMode: 'mention_only',
+      groupMsgStatus: 'not_requested',
+      activationPending: true
+    })
+    expect(await store.getApp('cli_group_read_01')).toMatchObject({
+      groupMode: 'all_group_messages',
+      groupMsgStatus: 'pending_admin'
+    })
+
+    // An unrelated update round-trips the derived status instead of persisting it.
+    const updated = await store.updateApp('cli_mention_only_01', { tenantName: 'Acme CN' })
+    expect(updated).toMatchObject({ groupMsgStatus: 'not_requested', tenantName: 'Acme CN' })
+    expect(decodeStoredApps(filePath).apps['cli_mention_only_01']).not.toHaveProperty(
+      'groupMsgStatus'
+    )
+  })
+
+  it('keeps overwrite recovery readable by the released build and documents what a downgrade loses', async () => {
+    const { store, filePath } = makeStore()
+    await store.overwriteWithApp({
+      appId: 'cli_recovered_01',
+      appSecret: 'sec_recovered',
+      region: 'feishu',
+      botId: 'bot-scout',
+      groupMode: 'mention_only',
+      groupMsgStatus: 'not_requested'
+    })
+
+    const stored = decodeStoredApps(filePath)
+    expect(releasedAppsFileSchema.safeParse(stored).success).toBe(true)
+    expect(stored.apps['cli_recovered_01']).not.toHaveProperty('groupMsgStatus')
+    expect(await store.getApp('cli_recovered_01')).toMatchObject({
+      groupMode: 'mention_only',
+      groupMsgStatus: 'not_requested'
+    })
+
+    // The released build knows neither field, so writing its parse back drops the mode to group read.
+    const asReleasedBuildReadsIt = releasedAppsFileSchema.parse(stored)
+    expect(asReleasedBuildReadsIt.apps['cli_recovered_01']).not.toHaveProperty('groupMode')
   })
 
   it('deletes all apps for a removed bot while keeping other bots intact and unlinks when empty', async () => {

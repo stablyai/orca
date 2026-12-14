@@ -78,7 +78,12 @@ export const BotDiscordDefaultBot = lazyZodSchema(() =>
 )
 
 export const BotLarkStartQr = lazyZodSchema(() =>
-  z.object({ botId: Id, region: LarkRegionSchema, groupMode: LarkGroupModeSchema })
+  z.object({
+    botId: Id,
+    region: LarkRegionSchema,
+    /** Omitted by clients older than the mode pick: the scan then asks for group read, as before. */
+    groupMode: LarkGroupModeSchema.optional()
+  })
 )
 export const BotLarkQrSession = lazyZodSchema(() => z.object({ sessionId: Id }))
 export const BotLarkConnectManual = lazyZodSchema(() =>

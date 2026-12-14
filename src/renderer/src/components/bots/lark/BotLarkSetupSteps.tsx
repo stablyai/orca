@@ -22,6 +22,7 @@ import {
   LARK_SETUP_ERR,
   larkAdminApprovalUrl,
   larkAppDisplayName,
+  larkAppSettingsUrl,
   larkRegionSupportsQr,
   type LarkSetupStep
 } from './lark-setup-step'
@@ -369,10 +370,14 @@ export function LarkPendingAdminStep(
           : t('bots.lark.setup.pendingStatus', 'Waiting for approval in {{org}}…', { org })}
       </div>
       <CopyFieldRow
-        text={larkAdminApprovalUrl(p.step.region, p.step.app.appId)}
+        text={
+          activation
+            ? larkAppSettingsUrl(p.step.region, p.step.app.appId)
+            : larkAdminApprovalUrl(p.step.region, p.step.app.appId)
+        }
         label={
           activation
-            ? t('bots.lark.setup.copyAppAdminLink', 'Copy app admin link')
+            ? t('bots.lark.setup.copyAppSettingsLink', 'Copy app settings link')
             : t('bots.lark.setup.copyAdminLink', 'Copy admin approval link')
         }
       />

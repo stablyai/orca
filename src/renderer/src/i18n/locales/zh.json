@@ -34194,7 +34194,18 @@
         "getNewCode": "获取新二维码",
         "linkExpired": "链接已过期。",
         "waitingCountdown": "正在等待扫码 · {{time}} 后过期",
-        "updateCredentialsTitle": "更新 {{service}} 凭据"
+        "updateCredentialsTitle": "更新 {{service}} 凭据",
+        "groupMentionOnly": "仅在被 @ 时",
+        "groupMentionOnlyDetail": "不申请群消息读取权限，也无需管理员审批。没有该权限时平台只会推送 @ 提及，因此话题内的追问需要再次 @ 提及。",
+        "groupAll": "所有群消息",
+        "groupAllDetail": "额外申请群消息读取权限，话题内的追问无需再次 @ 提及即可继续。可能需要管理员审批。",
+        "groupHeading": "群消息",
+        "pendingActivationBody": "{{org}} 尚未发布 {{name}} 的 {{service}} 应用版本，因此 {{service}} 还不会向它推送消息。",
+        "pendingActivationDetail": "版本发布后即可使用私信和 <code>@{{name}}</code> 提及；此页面会自动更新。",
+        "pendingActivationTitle": "等待应用版本发布",
+        "pendingActivationStatus": "正在等待 {{org}} 发布应用版本…",
+        "pendingActivationDetailMentionOnly": "版本发布后即可使用私信和 <code>@{{name}}</code> 提及；它已加入的群话题会在下次有人 <code>@{{name}}</code> 时继续。此页面会自动更新。",
+        "copyAppSettingsLink": "复制应用设置链接"
       },
       "service": {
         "feishu": "飞书",
@@ -34218,7 +34229,9 @@
         "pairingPrompt": "在 {{service}} 中私信将此消息发送给 {{name}}，以便 Orca 确认你拥有该应用。",
         "updateStorageNote": "保存在 {{host}} 上，绝不会发送到 Orca Cloud。",
         "saveAndReconnect": "保存并重新连接",
-        "updateSecretTail": "→ <strong>凭证与基础信息</strong>，然后将新的 <strong>App Secret</strong> 粘贴到下方。如需改用其他应用，请移除此连接器后重新设置。"
+        "updateSecretTail": "→ <strong>凭证与基础信息</strong>，然后将新的 <strong>App Secret</strong> 粘贴到下方。如需改用其他应用，请移除此连接器后重新设置。",
+        "permissionsMentionOnly": "不读取群消息：{{name}} 会响应 @ 提及，话题内的追问需要再次 @ 提及。",
+        "permissionsGroupRead": "包含 <code>{{scope}}</code>，话题内的追问无需再次 @ 提及。可能需要管理员审批。"
       },
       "manualFinish": {
         "title": "在 {{service}} 中完成设置",
@@ -34279,7 +34292,10 @@
         "failedDetail": "{{service}} 拒绝了已保存的凭据。应用可能已被删除，或其 App Secret 已更改。",
         "disconnectedRetrying": "已断开，正在重试",
         "credentialsUnreadableDetail": "无法读取 {{host}} 上已保存的 {{service}} 凭据。它们可能是由另一个 Orca 副本保存的。重新设置会替换此处所有智能体已保存的 {{service}} 应用。",
-        "hostStartFailedDetail": "无法在 {{host}} 上启动 {{service}}。请检查文件权限或重启 Orca。"
+        "hostStartFailedDetail": "无法在 {{host}} 上启动 {{service}}。请检查文件权限或重启 Orca。",
+        "howToAskMentionOnly": "私信 <code>{{name}}</code>，或在群组中提及 <code>@{{name}}</code>。群消息读取已关闭，续接话题需要再次 <code>@{{name}}</code>。",
+        "pendingActivationDetail": "<strong>{{name}}</strong> 的应用版本尚未在 {{service}} 中发布。请在开发者后台发布；之后 @ 提及和私信即可使用。",
+        "pendingVersion": "等待版本发布"
       }
     },
     "toolOauth": {

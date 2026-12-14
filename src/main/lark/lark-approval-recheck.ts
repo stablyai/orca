@@ -1,5 +1,5 @@
 // A new manual app reads "pending admin approval" until its version is released; pairing and
-// answered messages probe again and refresh the cached state when approval clears.
+// answered messages probe again and refresh the cached state (approval, and a missing bot open id).
 import { larkProbeMetadata } from './lark-access-probe'
 import type { LarkAppCredential } from './lark-credential-store'
 import type { LarkRestClient } from './lark-rest-client'
@@ -8,7 +8,7 @@ const RECHECK_EVERY_MS = 10 * 60_000
 
 export async function recheckLarkApproval(
   host: {
-    getRestClient: (appId: string) => LarkRestClient | null
+    getRestClient: (appId: string) => Pick<LarkRestClient, 'probeAccess'> | null
     updateAppMetadata: (
       appId: string,
       patch: Partial<Omit<LarkAppCredential, 'appId' | 'appSecret' | 'installationId'>>,
@@ -19,8 +19,9 @@ export async function recheckLarkApproval(
   options: { lastCheckedAt: Map<string, number>; now?: number }
 ): Promise<void> {
   const { appId } = app
+  const identityMissing = !app.botOpenId
   // Mention-only apps are never blocked on the group-read scope; only a pending app version is.
-  if (app.groupMsgStatus !== 'pending_admin' && !app.activationPending) {
+  if (!identityMissing && app.groupMsgStatus !== 'pending_admin' && !app.activationPending) {
     return
   }
   const now = options.now ?? Date.now()
@@ -31,10 +32,12 @@ export async function recheckLarkApproval(
   options.lastCheckedAt.set(appId, now)
   try {
     const probe = await host.getRestClient(appId)?.probeAccess({ groupMode: app.groupMode })
+    const learnedIdentity = identityMissing && Boolean(probe?.botOpenId)
     if (
       probe &&
       probe.status !== 'auth_error' &&
-      (probe.groupMsgStatus !== app.groupMsgStatus ||
+      (learnedIdentity ||
+        probe.groupMsgStatus !== app.groupMsgStatus ||
         Boolean(probe.activationPending) !== Boolean(app.activationPending))
     ) {
       await host.updateAppMetadata(

@@ -51,7 +51,7 @@ export const regionFeishu = defineFixture({
   width: 560,
   render: () => (
     <Stage
-      height={320}
+      height={420}
       step={{ kind: 'region', region: 'feishu', groupMode: 'mention_only', error: null }}
     />
   )
@@ -60,7 +60,7 @@ export const regionLark = defineFixture({
   width: 560,
   render: () => (
     <Stage
-      height={320}
+      height={420}
       step={{ kind: 'region', region: 'lark', groupMode: 'all_group_messages', error: null }}
     />
   )

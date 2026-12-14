@@ -210,27 +210,39 @@ describe('LarkRouter', () => {
     expect(mentionOnly.routed).toHaveLength(1)
     expect(mentionOnly.routed[0]?.existingThreadId).toBe('omt_om_root')
 
+    // Someone else's @ is not this bot's request, even inside its own thread.
+    await mentionOnly.router.handleMessage({
+      ...reply,
+      messageId: 'om_thread_mention_teammate',
+      mentions: [{ key: '@_user_2', openId: 'ou_member_sam' }]
+    })
+    expect(mentionOnly.routed).toHaveLength(1)
+
     const groupRead = setup([makeApp({ appId: APP_A, groupMode: 'all_group_messages' })])
     openThread(groupRead.stateStore)
     await groupRead.router.handleMessage(reply)
     expect(groupRead.routed).toHaveLength(1)
     expect(groupRead.routed[0]?.existingThreadId).toBe('omt_om_root')
 
-    // An unresolved bot id must not widen mention-only into group-read, but a mention in the
-    // payload still counts as addressed to us.
+    // An unresolved bot id cannot confirm who was @-ed, so mention-only drops the message (an @ of
+    // someone else must never become a request); the host resolves the id before routing.
     const unresolved = setup([
       makeApp({ appId: APP_A, groupMode: 'mention_only', botOpenId: undefined })
     ])
     openThread(unresolved.stateStore)
     await unresolved.router.handleMessage(reply)
-    expect(unresolved.routed).toHaveLength(0)
     await unresolved.router.handleMessage({
       ...reply,
       messageId: 'om_thread_mention_unresolved',
       mentions: [{ key: '@_user_1', openId: 'ou_bot_scout' }]
     })
-    expect(unresolved.routed).toHaveLength(1)
-    expect(unresolved.routed[0]?.existingThreadId).toBe('omt_om_root')
+    await unresolved.router.handleMessage({
+      ...reply,
+      messageId: 'om_thread_mention_teammate_unresolved',
+      mentions: [{ key: '@_user_2', openId: 'ou_member_sam' }]
+    })
+    expect(unresolved.routed).toHaveLength(0)
+    expect(unresolved.notices).toHaveLength(0)
   })
 
   it('caps owner pairing attempts (5 per sender, 10 per code) and refuses to replace an existing owner', async () => {
