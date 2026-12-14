@@ -1,9 +1,5 @@
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
-import {
-  recordPtySurface,
-  spawnSurfaceClaimSequence,
-  SURFACE_CLAIM_WITHOUT_STANDING
-} from '../surface/pty-recorded-surface-topology'
+import { recordPtySurface } from '../surface/pty-recorded-surface-topology'
 import { resolveStructuredWorkerAuthority } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import type {
   RuntimeLeafRecord,
@@ -91,26 +87,14 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
         getLeaves: (ptyId) => this.getLeavesForPty(ptyId),
         getLeaf: (tabId, leafId) => this.leaves.get(this.getLeafKey(tabId, leafId)),
         getDisplayTitle: (pty) => getLatestPtyTitle(this.getPtyDisplayRecord(pty)),
-        replayPersistedSurface: (pty, tabId, paneKey) => {
-          recordPtySurface(
-            this.terminalIdentity,
-            pty,
-            tabId,
-            paneKey,
-            SURFACE_CLAIM_WITHOUT_STANDING
-          )
+        replayPersistedSurface: (pty) => {
+          recordPtySurface(this.terminalIdentity, pty)
           if (claimant === 'client') {
             this.restoreClientSessionOwnership(pty)
           }
         },
-        recordAdoptedSurface: (pty, tabId, paneKey) => {
-          recordPtySurface(
-            this.terminalIdentity,
-            pty,
-            tabId,
-            paneKey,
-            spawnSurfaceClaimSequence(this.graphSequence)
-          )
+        recordAdoptedSurface: (pty) => {
+          recordPtySurface(this.terminalIdentity, pty)
           if (claimant === 'client') {
             this.restoreClientSessionOwnership(pty)
           }

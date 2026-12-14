@@ -38,6 +38,7 @@ export class AcpStructuredOptions {
   private models: SessionModelState | null = null
   /** ACP session modes, for agents that report modes instead of a mode config option. */
   readonly sessionModes = new AcpSessionModes()
+  hasSteerCommand = false
   private commands: AgentSessionSlashCommand[] | undefined
   private reportedCommands: readonly AvailableCommand[] | undefined
   private isBuiltin: ReturnType<NonNullable<AcpDialect['builtinCommands']>> = () => false
@@ -258,6 +259,7 @@ export class AcpStructuredOptions {
 
   adoptCommands(commands: readonly AvailableCommand[]): void {
     const withheld = this.dialect.withheldCommands ?? []
+    this.hasSteerCommand = !!this.dialect.steerCommand && commands.some((c) => c.name === 'steer')
     this.reportedCommands = commands
     this.commands = commands
       .filter((command) => !withheld.includes(command.name))

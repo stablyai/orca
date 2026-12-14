@@ -10,6 +10,7 @@ import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { isWslBackedPath } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { setFolderRepoGitUpgradeWakeListener } from './folder-repo-git-upgrade-wake'
 import type * as FolderRepoGitUpgradeModule from './folder-repo-git-upgrade'
+import { hasLiveFullWindowOrFallback } from '../../../host/full-window-broadcast-port'
 
 const INITIAL_PROBE_DELAY_MS = 2_000
 const IDLE_BACKSTOP_MS = 30_000
@@ -46,19 +47,18 @@ function scheduleProbe(delayMs: number): void {
   probeTimer.unref?.()
 }
 
-/** A closed window parks the desktop watch; a headless host drops it and keeps going. */
+/** A closed window parks the desktop watch unless another full window is live (F6); a headless host drops it and keeps going. */
 export function isParkedOnClosedWindow(context: {
   mainWindow: BrowserWindow | null
   headless: boolean
 }): boolean {
-  if (!context.mainWindow?.isDestroyed()) {
+  if (context.headless) {
+    if (context.mainWindow?.isDestroyed()) {
+      context.mainWindow = null
+    }
     return false
   }
-  if (!context.headless) {
-    return true
-  }
-  context.mainWindow = null
-  return false
+  return !hasLiveFullWindowOrFallback(context.mainWindow)
 }
 
 function probeForCandidates(): void {
@@ -99,7 +99,7 @@ export function startLazyFolderRepoGitUpgradeWatch(
   store: Store,
   mainWindow: BrowserWindow | null
 ): void {
-  if (mainWindow?.isDestroyed()) {
+  if (mainWindow !== null && !hasLiveFullWindowOrFallback(mainWindow)) {
     return
   }
   activeContext = {
