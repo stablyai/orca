@@ -116,7 +116,9 @@ export function useNativeChatComposerNotice(
 /** Retain send/command errors until dismissed or replaced; drop refusals when their visible blocking cause ends. */
 export function useNativeChatComposerError(
   causes: StructuredConversationCommandCauses,
-  sessionKey?: string
+  sessionKey?: string,
+  /** A live row's text: an error in its words adds no second line to outlive that row. */
+  liveNoticeText?: string
 ): {
   composerError: (NativeChatComposerNoticeContent & { onDismiss: () => void }) | null
   reportComposerError: NativeChatStructuredComposerTransport['onError']
@@ -151,6 +153,7 @@ export function useNativeChatComposerError(
   )
   const shown =
     line !== null &&
+    line.text !== liveNoticeText &&
     (!line.refusedWhile || line.refusedWhile === 'mentionHold' || causes[line.refusedWhile])
       ? line
       : null

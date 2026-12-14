@@ -253,6 +253,8 @@ describe('native-chat staged remote uploads', () => {
       failed: []
     })
     host.regained.get(OWNER.environmentId)?.forEach((listener) => listener())
+    // A second regain before the retry starts repeats nothing.
+    host.regained.get(OWNER.environmentId)?.forEach((listener) => listener())
     await vi.waitFor(() =>
       expect(getNativeChatStagedUploadState('/tmp/dropped.png')).toBeUndefined()
     )

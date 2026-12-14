@@ -49,6 +49,8 @@ export function failedNativeChatStagedUpload(
 }
 
 const regainWatches = new Map<string, () => void>()
+// A failure is retried once per regain; a second regain before the retry starts would repeat it.
+const retried = new WeakSet<FailedUpload>()
 
 /** Keeps one contact-regained watch per host that uploads wait on, retrying them when it fires. */
 export function syncNativeChatStagedUploadHostWatches(
@@ -57,7 +59,7 @@ export function syncNativeChatStagedUploadHostWatches(
 ): void {
   const hosts = new Set<string>()
   for (const st of states.values()) {
-    if (nativeChatStagedUploadWaitsForHost(st)) {
+    if (nativeChatStagedUploadWaitsForHost(st) && !retried.has(st)) {
       hosts.add(st.owner.environmentId)
     }
   }
@@ -73,10 +75,16 @@ export function syncNativeChatStagedUploadHostWatches(
     }
     const onRegained = (): void => {
       for (const [path, st] of states) {
-        if (nativeChatStagedUploadWaitsForHost(st) && st.owner.environmentId === environmentId) {
+        if (
+          nativeChatStagedUploadWaitsForHost(st) &&
+          st.owner.environmentId === environmentId &&
+          !retried.has(st)
+        ) {
+          retried.add(st)
           retry(path)
         }
       }
+      syncNativeChatStagedUploadHostWatches(states, retry)
     }
     regainWatches.set(environmentId, subscribeRuntimeHostContactRegained(environmentId, onRegained))
   }

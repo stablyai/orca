@@ -83,15 +83,16 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const activeAgent = hostExecution.agent ?? props.agent
   const activeProps = activeAgent === props.agent ? props : { ...props, agent: activeAgent }
   useRecheckNativeChatFileLinksWhenTurnEnds(controller.isWorking)
-  const { composerError, reportComposerError } = useNativeChatComposerError(
-    controller.commandRefusalCauses,
-    props.sessionId
-  )
   const { optionPickerRequest, setOptionPickerRequest, transcriptResetCount } =
     useNativeChatSessionSwapState(props.sessionId, controller.epoch, controller.contextClear.clears)
   const historyPhase = structuredChatHistoryPhase(provisionalLaunch, controller)
   const hostOutage = useNativeChatHostOutage(props.target)
   const hostNotice = useNativeChatHostOutageNotice(hostOutage)
+  const { composerError, reportComposerError } = useNativeChatComposerError(
+    controller.commandRefusalCauses,
+    props.sessionId,
+    hostNotice?.text
+  )
   const session = useStructuredChatLiveSession(
     controller,
     historyPhase,
@@ -207,10 +208,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     target: props.target,
     agent: activeAgent,
     sessionId: props.sessionId,
-    // A reconnecting or offline host holds Send without a spinner; it returns by itself or by Reconnect.
-    isWorking:
-      controller.isWorking ||
-      (hostHeld && hostOutage?.kind !== 'reconnecting' && hostOutage?.kind !== 'offline'),
+    isWorking: controller.isWorking || hostHeld,
     reportComposerError,
     focusComposer,
     transport
