@@ -1,12 +1,11 @@
-import { useState } from 'react'
-import type { ReactNode, Ref } from 'react'
-import { Check, ChevronDown, Clock, MoreHorizontal } from 'lucide-react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import type { ReactNode, Ref, RefObject } from 'react'
+import { Clock, MoreHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -67,6 +66,42 @@ export function UsageLimitToolButton({
 
 /** Where focus goes once a control that held it has left: the swapped-in controls, else More. */
 export type UsageLimitPendingFocus = 'slot' | 'more' | null
+
+/** Holds the swappable controls; asks for focus to move on when it leaves while it (or a menu it
+ *  opened) had focus. */
+export function UsageLimitFocusSlot({
+  pendingFocus,
+  children
+}: {
+  pendingFocus: RefObject<UsageLimitPendingFocus>
+  children: ReactNode
+}): React.JSX.Element {
+  const ref = useRef<HTMLDivElement>(null)
+  // React focus events bubble through portals, so a focused account-menu item counts as inside.
+  const ownsFocus = useRef(false)
+  useLayoutEffect(() => {
+    const element = ref.current
+    return () => {
+      if (ownsFocus.current || element?.contains(document.activeElement)) {
+        pendingFocus.current = 'slot'
+      }
+    }
+  }, [pendingFocus])
+  return (
+    <div
+      ref={ref}
+      className="flex shrink-0 items-center gap-0.5"
+      onFocus={() => {
+        ownsFocus.current = true
+      }}
+      onBlur={() => {
+        ownsFocus.current = false
+      }}
+    >
+      {children}
+    </div>
+  )
+}
 
 function focusLost(): boolean {
   return document.activeElement === null || document.activeElement === document.body
@@ -164,7 +199,6 @@ function UsageLimitResumeMenuTool({
   auto,
   autoTime,
   ownResetTime,
-  labeled,
   disabled = false,
   closing = false,
   portalOwnerId
@@ -197,13 +231,12 @@ function UsageLimitResumeMenuTool({
                 time: autoTime ?? ownResetTime
               })
             : defaultLabel
-  const selected = switchingOn ? 'switch' : autoContinueOn ? 'reset' : ''
   const resumeLabel = ownResetTime
     ? t(
         'components.native-chat.usageLimitActions.resumeOnResetAt',
         'Resume when usage resets ({{time}})',
         {
-          time: labeled ? ownResetTime.replace(/\s/g, '\u00a0') : ownResetTime
+          time: ownResetTime
         }
       )
     : t('components.native-chat.usageLimitActions.resumeOnReset', 'Resume when usage resets')
@@ -218,17 +251,11 @@ function UsageLimitResumeMenuTool({
       }
     })
   }
-  const Choice = labeled ? DropdownMenuItem : DropdownMenuRadioItem
-  const choiceProps = labeled
-    ? { role: 'menuitemradio' as const, className: CHOICE_ROW }
-    : { indicator: 'check' as const }
-  const switchClass = labeled ? 'grid min-w-0 flex-1 gap-0.5' : 'inline-flex items-center gap-1.5'
-  const cancelProps = labeled ? { className: CANCEL_ROW } : { inset: true }
   return (
     <DropdownMenu
       modal={false}
       open={open}
-      onOpenChange={(n) => setMenuOpen(!closing && !busy && n)}
+      onOpenChange={(n) => setMenuOpen(!closing && !disabled && n)}
     >
       <Tooltip open={tooltipOpen && !open} onOpenChange={setTooltipOpen}>
         <TooltipTrigger asChild>
@@ -236,23 +263,12 @@ function UsageLimitResumeMenuTool({
             <Button
               type="button"
               variant="chat-tool"
-              size={labeled ? 'xs' : 'icon-xs'}
-              className={labeled ? 'group/auto max-w-full' : undefined}
-              aria-label={labeled ? undefined : label}
-              aria-disabled={busy || undefined}
-              aria-pressed={labeled ? switchingOn : auto.kind === 'scheduled'}
+              size="icon-xs"
+              aria-label={label}
+              aria-disabled={disabled || undefined}
+              aria-pressed={auto.kind === 'scheduled'}
             >
-              {labeled ? (
-                <>
-                  {switchingOn && <Check className="size-3.5 shrink-0" />}
-                  <span className="max-w-full truncate">
-                    {t('accounts.directory.autoShort', 'Auto-switch')}
-                  </span>
-                  <ChevronDown className="size-3 shrink-0 opacity-70 transition-transform duration-150 group-aria-expanded/auto:rotate-180 motion-reduce:transition-none" />
-                </>
-              ) : (
-                <Clock className="size-3.5" />
-              )}
+              <Clock className="size-3.5" />
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
@@ -261,70 +277,50 @@ function UsageLimitResumeMenuTool({
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent
-        align={labeled ? 'start' : 'end'}
-        className={
-          labeled
-            ? 'w-80 max-w-[calc(100vw-1rem)] max-h-[min(20rem,var(--radix-dropdown-menu-content-available-height))]'
-            : undefined
-        }
+        align="end"
         data-usage-limit-portal={portalOwnerId ?? ''}
         onCloseAutoFocus={(e) => (closing || !isKeyboardOrVirtualFocus()) && e.preventDefault()}
       >
-        {labeled && (
-          <DropdownMenuLabel className="flex items-center justify-between">
-            <span className="min-w-0 truncate">{defaultLabel}</span>
-            <span className="ml-3 shrink-0 rounded-full bg-black/5 px-1.5 leading-4 font-medium dark:bg-white/8">
-              {t('components.settings.hostScope.thisComputer', 'This computer')}
-            </span>
-          </DropdownMenuLabel>
-        )}
-        <DropdownMenuRadioGroup value={selected}>
-          <Choice
+        <DropdownMenuRadioGroup value={switchingOn ? 'switch' : autoContinueOn ? 'reset' : ''}>
+          <DropdownMenuRadioItem
             value="switch"
-            {...choiceProps}
-            aria-checked={selected === 'switch'}
+            indicator="check"
             disabled={busy}
             onSelect={() => pick(turnOnAutomaticAccountSwitching, true)}
           >
-            <span className={switchClass}>
-              {t(
-                'components.native-chat.usageLimitActions.switchAccountsAutomatically',
-                'Switch accounts automatically'
-              )}
-              {labeled ? (
-                <span className="text-xs leading-4 text-muted-foreground">
-                  {t(
-                    'accounts.directory.auto',
-                    'Try the next eligible account when a usage limit is reached.'
-                  )}
-                </span>
-              ) : !switchingOn ? (
+            <span className="inline-flex items-center gap-1.5">
+              <span>
+                {t(
+                  'components.native-chat.usageLimitActions.switchAccountsAutomatically',
+                  'Switch accounts automatically'
+                )}
+              </span>
+              {!switchingOn ? (
                 <span className="inline-block rounded-full bg-status-success/16 px-1.5 text-2xs leading-4 font-semibold whitespace-nowrap text-status-success">
                   {t('components.native-chat.question.recommended', 'Recommended')}
                 </span>
               ) : null}
             </span>
-            {labeled && <Check aria-hidden="true" className={CHOICE_CHECK} />}
-          </Choice>
-          <Choice
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem
             value="reset"
-            {...choiceProps}
-            aria-checked={selected === 'reset'}
+            indicator="check"
             disabled={busy}
             onSelect={() => pick(selectResumeOnUsageReset)}
           >
             {resumeLabel}
-            {labeled && <Check aria-hidden="true" className={CHOICE_CHECK} />}
-          </Choice>
+          </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
         {auto.kind === 'scheduled' ? (
           <>
-            {!labeled && <DropdownMenuSeparator />}
-            <DropdownMenuItem {...cancelProps} disabled={busy} onSelect={auto.cancel}>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem inset disabled={busy} onSelect={auto.cancel}>
               {t(
                 'components.native-chat.usageLimitActions.cancelAt',
                 "Don't continue at {{time}}",
-                { time: labeled ? autoTime?.replace(/\s/g, '\u00a0') : autoTime }
+                {
+                  time: autoTime
+                }
               )}
             </DropdownMenuItem>
           </>
@@ -334,33 +330,38 @@ function UsageLimitResumeMenuTool({
   )
 }
 
-// Labeled rows share one flush-left text rail with the header. The check always holds its slot so
-// every title ends at the same edge; the chosen row keeps a fill quieter than focus.
-const CHOICE_ROW =
-  'group/choice items-start gap-3 rounded-[7px] py-[7px] not-first:mt-0.5 aria-checked:not-focus:bg-black/4 dark:aria-checked:not-focus:bg-white/8'
-const CHOICE_CHECK =
-  'invisible mt-px ml-auto size-3.5 text-foreground group-aria-checked/choice:visible'
-const CANCEL_ROW = `${CHOICE_ROW} text-muted-foreground`
-
 type UsageLimitAutoContinueToolProps = {
   auto: NativeChatUsageLimitAutoContinueState
   autoTime: string | null
   ownResetTime?: string | null
-  labeled?: boolean
   canAutoSwitch?: boolean
   disabled?: boolean
   closing?: boolean
   portalOwnerId?: string
 }
 
-export function UsageLimitAutoContinueTool(
-  props: UsageLimitAutoContinueToolProps
-): React.JSX.Element {
-  const { auto, autoTime, disabled = false } = props
+export function UsageLimitAutoContinueTool({
+  auto,
+  autoTime,
+  ownResetTime = null,
+  canAutoSwitch = false,
+  disabled = false,
+  closing = false,
+  portalOwnerId
+}: UsageLimitAutoContinueToolProps): React.JSX.Element {
   const t = useTranslate()
   const settingOn = useAppStore((state) => continuesAfterUsageLimit(state.settings))
-  if (props.canAutoSwitch) {
-    return <UsageLimitResumeMenuTool {...props} />
+  if (canAutoSwitch) {
+    return (
+      <UsageLimitResumeMenuTool
+        auto={auto}
+        autoTime={autoTime}
+        ownResetTime={ownResetTime}
+        disabled={disabled}
+        closing={closing}
+        portalOwnerId={portalOwnerId}
+      />
+    )
   }
   if (auto.kind === 'scheduled') {
     return (

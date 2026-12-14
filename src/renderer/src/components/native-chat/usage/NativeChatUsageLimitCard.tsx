@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Check } from 'lucide-react'
 import { GaugeMaxIcon } from '@/components/icons/GaugeMaxIcon'
 import { toast } from 'sonner'
@@ -29,52 +29,12 @@ import { usageLimitRowWords, type UsageLimitPhase } from './native-chat-usage-li
 import {
   restoreUsageLimitFocus,
   UsageLimitAutoContinueTool,
+  UsageLimitFocusSlot,
   UsageLimitMoreMenu,
   type UsageLimitMoreItem,
   type UsageLimitPendingFocus
 } from './NativeChatUsageLimitRowControls'
-
-/** Holds the swappable controls; asks for focus to move on when it leaves while it (or a menu it
- *  opened) had focus. */
-function UsageLimitFocusSlot({
-  pendingFocus,
-  labeled,
-  children
-}: {
-  labeled?: boolean
-  pendingFocus: RefObject<UsageLimitPendingFocus>
-  children: ReactNode
-}): React.JSX.Element {
-  const ref = useRef<HTMLDivElement>(null)
-  // React focus events bubble through portals, so a focused account-menu item counts as inside.
-  const ownsFocus = useRef(false)
-  useLayoutEffect(() => {
-    const element = ref.current
-    return () => {
-      if (ownsFocus.current || element?.contains(document.activeElement)) {
-        pendingFocus.current = 'slot'
-      }
-    }
-  }, [pendingFocus])
-  return (
-    <div
-      ref={ref}
-      className={
-        labeled
-          ? 'flex min-w-0 @max-[360px]:order-last @max-[360px]:basis-full @max-[360px]:pl-4'
-          : 'flex shrink-0 items-center gap-0.5'
-      }
-      onFocus={() => {
-        ownsFocus.current = true
-      }}
-      onBlur={() => {
-        ownsFocus.current = false
-      }}
-    >
-      {children}
-    </div>
-  )
-}
+import { UsageLimitAutoSwitchButton } from './NativeChatUsageLimitAutoSwitchButton'
 
 const AUTO_CONTINUE_OFF: NativeChatUsageLimitAutoContinueState = { kind: 'off' }
 
@@ -228,9 +188,11 @@ export function NativeChatUsageLimitCard({
 
   const shownClockAuto =
     phase === 'waiting' ? clockAuto : phase === 'unknown' && scheduled ? scheduled : null
-  const showResumeMenu = Boolean(actions?.canAutoSwitch && localSetting && shownClockAuto !== null)
+  const canAutoSwitch = Boolean(actions?.canAutoSwitch && localSetting && shownClockAuto !== null)
+  // Codex gets one plain Auto-switch toggle in place of the clock and its switch-or-reset menu.
+  const autoSwitchButton = canAutoSwitch && actions?.showAutoSwitchLabel === true
+  const showResumeMenu = canAutoSwitch && !autoSwitchButton
 
-  const labeled = showResumeMenu && actions?.showAutoSwitchLabel
   const moreItems: UsageLimitMoreItem[] = [
     ...(actions?.handOff
       ? [
@@ -278,8 +240,9 @@ export function NativeChatUsageLimitCard({
         ]
       : []),
     // In waiting, the pressed clock cancels when both times agree; otherwise More names the later one.
-    // When the clock opens the switch-or-reset menu, cancel lives inside that menu instead.
-    ...(scheduled && phase === 'waiting' && !sameTime && !showResumeMenu
+    // When the clock opens the switch-or-reset menu, cancel lives inside that menu instead; with
+    // Auto-switch in the clock's place, More always carries it.
+    ...(scheduled && phase === 'waiting' && (!sameTime || autoSwitchButton) && !showResumeMenu
       ? [
           {
             key: 'cancel',
@@ -310,8 +273,8 @@ export function NativeChatUsageLimitCard({
   return (
     <NativeChatDockJoinedCardFrame data-native-chat-usage-card="">
       <div
-        data-labeled={labeled}
-        className="flex min-h-8 items-center gap-2 py-[5px] pr-2.5 pl-3.5 @max-[360px]:data-[labeled=true]:flex-wrap @max-[360px]:data-[labeled=true]:gap-y-0.5"
+        data-wrap={autoSwitchButton}
+        className="flex min-h-8 items-center gap-2 py-[5px] pr-2.5 pl-3.5 @max-[360px]:data-[wrap=true]:flex-wrap @max-[360px]:data-[wrap=true]:gap-y-0.5"
       >
         {phase === 'ready' ? (
           <Check aria-hidden="true" className="size-3.5 shrink-0 text-status-success" />
@@ -359,23 +322,24 @@ export function NativeChatUsageLimitCard({
         <div
           ref={slotRef}
           className={
-            labeled
-              ? 'flex min-w-0 max-w-1/2 items-center gap-0.5 @max-[360px]:contents'
+            autoSwitchButton
+              ? 'flex min-w-0 max-w-1/2 items-center gap-0.5 @max-[360px]:contents @max-[360px]:*:first:order-last @max-[360px]:*:first:basis-full @max-[360px]:*:first:pl-4'
               : 'flex shrink-0 items-center gap-0.5'
           }
         >
-          <UsageLimitFocusSlot labeled={labeled} key={slotKey} pendingFocus={pendingFocus}>
+          <UsageLimitFocusSlot key={slotKey} pendingFocus={pendingFocus}>
             {slotKey === 'tools' ? (
               <>
                 {actions?.account ? <span className="contents">{actions.account}</span> : null}
-                {shownClockAuto ? (
+                {autoSwitchButton && shownClockAuto ? (
+                  <UsageLimitAutoSwitchButton auto={shownClockAuto} disabled={!actionable} />
+                ) : shownClockAuto ? (
                   // Locally, a host still loading or yet to publish offers the setting as "off".
                   <UsageLimitAutoContinueTool
                     auto={shownClockAuto}
                     autoTime={cancelAutoTime ?? autoTime}
                     ownResetTime={ownResetTime}
                     canAutoSwitch={showResumeMenu}
-                    labeled={labeled}
                     disabled={!actionable}
                     closing={closing}
                     portalOwnerId={portalOwnerId}

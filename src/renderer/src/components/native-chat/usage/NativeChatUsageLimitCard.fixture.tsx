@@ -351,25 +351,3 @@ export const codexAutoSwitchUnavailable = fixture(
   { ...codexLimit, autoSwitch: false, auto: 'off' },
   { widths }
 )
-
-const openAutoSwitch = (frame: HTMLElement): void => {
-  frame
-    .querySelector('button[aria-pressed][aria-haspopup="menu"]')
-    ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
-}
-const menuSettings = (automaticAccountSwitching: boolean) => ({
-  settings: {
-    ...getDefaultSettings('/home/fixture'),
-    automaticAccountSwitching,
-    nativeChatAutoContinueAfterUsageLimit: true
-  }
-})
-export const codexAutoSwitchMenu = defineFixture({
-  ...fixture({ ...codexLimit, auto: 'off' }, { widths, interact: openAutoSwitch }),
-  store: menuSettings(false)
-})
-// The chosen row's fill and check, plus the quiet "Don't continue at" row a scheduled resume adds.
-export const codexAutoSwitchOnMenu = defineFixture({
-  ...fixture({ ...codexLimit, auto: 'scheduled' }, { widths, interact: openAutoSwitch }),
-  store: menuSettings(true)
-})

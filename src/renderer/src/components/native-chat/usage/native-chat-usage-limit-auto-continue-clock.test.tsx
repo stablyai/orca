@@ -5,6 +5,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { UsageLimitAutoContinueTool } from './NativeChatUsageLimitRowControls'
+import { UsageLimitAutoSwitchButton } from './NativeChatUsageLimitAutoSwitchButton'
 import {
   useLocalSwitchableAccountEvidence,
   type NativeChatUsageLimitAutoContinueState
@@ -111,7 +112,7 @@ it.each([
 })
 
 it.each([true, false])(
-  'only rearms after a successful Auto-switch save (saved: %s)',
+  'turns Auto-switch on in one click and rearms only after the save lands (saved: %s)',
   async (saved) => {
     const resume = vi.fn()
     const pending = Promise.withResolvers<void>()
@@ -119,40 +120,47 @@ it.each([true, false])(
     useAppStore.setState({ updateSettingsOrThrow: save })
     render(
       <TooltipProvider>
-        <UsageLimitAutoContinueTool
-          auto={{ kind: 'off', resume }}
-          autoTime="3:00 PM"
-          ownResetTime="3:00 PM"
-          canAutoSwitch
-          labeled
-          portalOwnerId="card"
-        />
+        <UsageLimitAutoSwitchButton auto={{ kind: 'off', resume }} />
       </TooltipProvider>
     )
-    const trigger = screen.getByRole('button', { name: 'Auto-switch' })
-    expect(trigger.getAttribute('aria-pressed')).toBe('false')
-    fireEvent.keyDown(trigger, { key: 'Enter' })
-    const choice = await screen.findByRole('menuitemradio', {
-      name: /Switch accounts automatically/
-    })
-    expect(
-      choice.closest('[data-usage-limit-portal]')?.getAttribute('data-usage-limit-portal')
-    ).toBe('card')
-    const reset = screen.getByRole('menuitemradio', { name: /Resume when usage resets/ })
-    expect(reset.getAttribute('aria-checked')).toBe('true')
-    expect(reset.textContent).toContain('3:00\u00a0PM')
-    expect(choice.getAttribute('aria-checked')).toBe('false')
-    expect(screen.queryByText('Recommended')).toBeNull()
-    fireEvent.click(choice)
-    expect(trigger.getAttribute('aria-disabled')).toBe('true')
+    const button = screen.getByRole('button', { name: 'Auto-switch' })
+    expect(button.getAttribute('aria-pressed')).toBe('false')
+    expect(button.hasAttribute('aria-haspopup')).toBe(false)
+    fireEvent.click(button)
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(button)
+    expect(save).toHaveBeenCalledTimes(1)
     expect(resume).not.toHaveBeenCalled()
     if (saved) {
       pending.resolve()
     } else {
       pending.reject(new Error('Save failed'))
     }
-    await waitFor(() => expect(trigger.hasAttribute('aria-disabled')).toBe(false))
+    await waitFor(() => expect(button.hasAttribute('aria-disabled')).toBe(false))
     expect(resume).toHaveBeenCalledTimes(saved ? 1 : 0)
     expect(save).toHaveBeenCalledWith({ automaticAccountSwitching: true })
   }
 )
+
+it('turns Auto-switch off back to resuming at the reset without rearming', async () => {
+  const resume = vi.fn()
+  const save = vi.fn(() => Promise.resolve())
+  useAppStore.setState({
+    settings: { ...getDefaultSettings('/home/test'), automaticAccountSwitching: true },
+    updateSettingsOrThrow: save
+  })
+  render(
+    <TooltipProvider>
+      <UsageLimitAutoSwitchButton auto={{ kind: 'off', resume }} />
+    </TooltipProvider>
+  )
+  const button = screen.getByRole('button', { name: 'Auto-switch' })
+  expect(button.getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(button)
+  await waitFor(() => expect(button.hasAttribute('aria-disabled')).toBe(false))
+  expect(save).toHaveBeenCalledWith({
+    nativeChatAutoContinueAfterUsageLimit: true,
+    automaticAccountSwitching: false
+  })
+  expect(resume).not.toHaveBeenCalled()
+})
