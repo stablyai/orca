@@ -114,7 +114,7 @@ export type AutomaticSwitchAdapter = {
   /** Returns the currently selected host account id when `cutId` is eligible for an onward hop. */
   onwardAccount?: (
     cutId: string,
-    record: AgentSessionRecord,
+    record: AgentSessionRecord | undefined,
     failedAccountId: string | undefined
   ) => string | undefined
   /** True while a signed-out continue's failing account is still selected and not re-authenticated. */

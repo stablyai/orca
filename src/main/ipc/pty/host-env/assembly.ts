@@ -1,4 +1,9 @@
-import { applyClaudeAgentViewEnv, stripInheritedClaudePluginDir } from './claude-agent-view'
+import {
+  applyClaudeAgentViewEnv,
+  applyClaudeHookPluginEnv,
+  applyWslClaudeAgentViewEnv,
+  stripInheritedClaudePluginDir
+} from './claude-agent-view'
 import { resolveSetupAgentSequenceLaunchCommand } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import {
   detectExplicitPiAgentKindFromCommand,
@@ -34,7 +39,6 @@ import {
 import { restoreOrStripOverlayEnv } from '../../../../shared/agent-launch/startup/agent-overlay-env'
 import { AGENT_HOOK_RUNTIME_ENV_KEYS } from './spawn-env-keys'
 import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '../../../../shared/agent-hook-listener/providers/claude/claude-hook-plugin'
-import { getClaudeHookPluginDir } from '../../../claude/hooks/claude-hook-plugin'
 import { applyManagedDataAccountEnvironment } from '../../../managed-data-accounts/launch-environment'
 import { applyOpenCodeStatusPluginEnv, captureOpenCodeSourceConfig } from './opencode-config'
 import { applyRemoteViewerClipboardEnv } from './remote-viewer-clipboard-env'
@@ -125,9 +129,7 @@ export function buildPtyHostEnv(
   }
   if (opts.agentStatusHooksEnabled) {
     Object.assign(baseEnv, agentHookServer.buildPtyEnv())
-    if (opts.isWsl !== true && isTuiAgentEnabled('claude', opts.disabledTuiAgents)) {
-      baseEnv[CLAUDE_HOOK_PLUGIN_DIR_ENV] = getClaudeHookPluginDir(opts.userDataPath)
-    }
+    applyClaudeHookPluginEnv(baseEnv, opts)
     const wslHookRelay =
       opts.isWsl === true ? (opts.wslHookRelay ?? getLoadedWslHookRelayManager()) : null
     if (opts.isWsl === true && wslHookRelay) {
@@ -142,15 +144,7 @@ export function buildPtyHostEnv(
       if (guestEndpoint) {
         baseEnv.ORCA_AGENT_HOOK_ENDPOINT = guestEndpoint
       }
-      const claude =
-        opts.claudeSubagentNavigationEnabled !== false &&
-        isTuiAgentEnabled('claude', opts.disabledTuiAgents)
-          ? wslHookRelay.getClaudeAgentView(distro)
-          : null
-      if (claude) {
-        baseEnv.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR = claude.pluginDir
-        baseEnv.ORCA_CLAUDE_CONFIG_DIR = claude.configDir
-      }
+      applyWslClaudeAgentViewEnv(baseEnv, opts, wslHookRelay, distro)
       // OpenCode must load status hooks from its guest-resident overlay.
       const opencodeOverlayDir = openCodeAgent
         ? wslHookRelay.getOpenCodeOverlayDir(distro, openCodeAgent)

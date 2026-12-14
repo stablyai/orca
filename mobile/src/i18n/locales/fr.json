@@ -7148,7 +7148,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "Inactifs : {{count}}",
       "offlineTitle": "{{desktop}} est hors ligne",
       "offlineMessage": "Reconnectez-le pour ouvrir cet agent.",
       "actions": "Actions pour {{title}}",

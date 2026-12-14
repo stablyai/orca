@@ -205,6 +205,36 @@ describe('parseResumeInvocations through process wrappers', () => {
   })
 })
 
+describe('parseResumeInvocations through resource and lock wrappers', () => {
+  it.each([
+    ['ionice -c 3 claude --resume sess-1', 'claude', 'sess-1'],
+    ['ionice -c3 claude --resume sess-1', 'claude', 'sess-1'],
+    ['ionice -n 5 claude --resume sess-1', 'claude', 'sess-1'],
+    ['stdbuf -oL claude --resume sess-1', 'claude', 'sess-1'],
+    ['stdbuf -o L claude --resume sess-1', 'claude', 'sess-1'],
+    ['taskset -c 0-3 claude --resume sess-1', 'claude', 'sess-1'],
+    ['taskset 03 claude --resume sess-1', 'claude', 'sess-1'],
+    ['chrt -f 50 claude --resume sess-1', 'claude', 'sess-1'],
+    ['chrt -o claude --resume sess-1', 'claude', 'sess-1'],
+    ['chrt -U 512 -f 50 claude --resume sess-1', 'claude', 'sess-1'],
+    ['flock /tmp/orca.lock claude --resume sess-1', 'claude', 'sess-1'],
+    ['flock -w 5 /tmp/orca.lock claude --resume sess-1', 'claude', 'sess-1'],
+    ['flock --wait 5 /tmp/orca.lock claude --resume sess-1', 'claude', 'sess-1']
+  ] as const)('matches %s to provider %s', (command, provider, target) => {
+    expect(targets(command)).toEqual([{ provider, target }])
+  })
+
+  it('does not skip past the wrapped program', () => {
+    expect(targets('ionice -c 3 echo claude --resume sess-1')).toEqual([])
+    expect(targets('stdbuf -oL echo claude --resume sess-1')).toEqual([])
+    expect(targets('taskset -c 0-3 echo claude --resume sess-1')).toEqual([])
+    expect(targets('chrt -f 50 echo claude --resume sess-1')).toEqual([])
+    expect(targets('chrt -i echo claude --resume sess-1')).toEqual([])
+    expect(targets('flock /tmp/orca.lock echo claude --resume sess-1')).toEqual([])
+    expect(targets('flock orca=lock echo claude --resume sess-1')).toEqual([])
+  })
+})
+
 describe('parseResumeInvocations CLI command aliases', () => {
   it.each([
     ['dsh-tui --backend=dsh --resume sess-1', 'dsh', 'sess-1'],
