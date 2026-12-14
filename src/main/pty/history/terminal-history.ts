@@ -1,5 +1,5 @@
 import { join, basename } from 'node:path'
-import { mkdirSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, existsSync, readFileSync, statSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import {
   dropInheritedOrcaFishHistory,
@@ -8,6 +8,7 @@ import {
   resolveFishHistoryDir
 } from './fish-history-session'
 import { dropInheritedOrcaHistFile } from './worktree-history-file-path'
+import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { toLinuxPath } from '../../../shared/file-access/wsl-paths'
 import { getHistoryRoot, getHistoryRootWsl } from './terminal-history-paths'
@@ -87,7 +88,7 @@ function writeMetaFile(
     ) {
       return
     }
-    writeFileSync(
+    writeFileAtomically(
       metaPath,
       JSON.stringify({
         worktreeId,
