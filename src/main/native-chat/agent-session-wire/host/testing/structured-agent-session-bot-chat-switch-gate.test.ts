@@ -10,6 +10,8 @@ import {
   hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import { claudeAndCodexDeclared } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
+import { StructuredAgentRegistry } from '../../providers/structured-agent-registry'
 
 vi.mock(
   '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
@@ -26,9 +28,20 @@ afterEach(async () => {
   rig = undefined
 })
 
+// A third declared agent, so a staged pick can name neither the chat's agent nor the switch's.
+function withThirdAgent(): StructuredAgentRegistry {
+  const declared = claudeAndCodexDeclared().registrations()
+  const codex = declared.find((registration) => registration.definition.agent === 'codex')!
+  return new StructuredAgentRegistry([
+    ...declared,
+    { ...codex, definition: { ...codex.definition, agent: 'opencode' } }
+  ])
+}
+
 async function createIdleRig(options: {
   botHome: boolean
   hasOpenDispatch?: () => boolean
+  thirdAgent?: boolean
 }): Promise<QueuedMessageTestRig> {
   rig = await createQueuedMessageTestRig({
     agent: 'claude',
@@ -37,6 +50,7 @@ async function createIdleRig(options: {
       isProviderSwitchReleased: () => false,
       isBotHome: () => options.botHome,
       resolveSwitchAccountHome: async (agent) => (agent === 'codex' ? codexHome : claudeHome),
+      ...(options.thirdAgent ? { agents: withThirdAgent() } : {}),
       ...(options.hasOpenDispatch ? { hasOpenDispatch: options.hasOpenDispatch } : {})
     }
   })
@@ -142,7 +156,7 @@ describe('bot chat provider switch before general release', () => {
   })
 
   it('drops a staged pick when the chat switches agents directly', async () => {
-    const current = await createIdleRig({ botHome: true })
+    const current = await createIdleRig({ botHome: true, thirdAgent: true })
     expect(await stageTarget(current, { agent: 'codex' })).toMatchObject({ ok: true })
 
     expect(
@@ -150,11 +164,10 @@ describe('bot chat provider switch before general release', () => {
     ).toMatchObject({ ok: true })
     expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toBeUndefined()
 
-    // A staged pick of another model on the old agent survives the commit's own clear.
-    expect(
-      await stageTarget(current, { agent: 'claude', options: { model: 'sonnet' } })
-    ).toMatchObject({
-      ok: true
+    // A pick of a third agent (opencode) is kept by the claude-to-codex commit; only the drop clears it.
+    expect(await stageTarget(current, { agent: 'opencode' })).toMatchObject({ ok: true })
+    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toMatchObject({
+      agent: 'opencode'
     })
     expect(await current.host.switchChatProvider(SESSION, { provider: 'codex' })).toMatchObject({
       ok: true
