@@ -157,6 +157,19 @@ export const BotTelegramDisconnect = lazyZodSchema(() =>
   z.object({ botId: Id, telegramBotId: TelegramNumericId })
 )
 
+/** A personal Weixin bind scan for one bot; the account it yields replaces any earlier one. */
+export const BotWeixinLogin = lazyZodSchema(() => z.object({ botId: Id }))
+export const BotWeixinAccount = lazyZodSchema(() => z.object({ ilinkBotId: Id }))
+/** The digits WeChat shows when the bind asks for a PIN; they only ever go to Weixin. */
+export const BotWeixinVerifyCode = lazyZodSchema(() =>
+  z.object({ code: z.string().trim().min(1).max(32) })
+)
+/** The local owner confirmation: no inbound message makes a sender the owner on its own. */
+export const BotWeixinConfirmOwner = lazyZodSchema(() =>
+  z.object({ ilinkBotId: Id, userId: Id, name: z.string().max(128).optional() })
+)
+export const BotWeixinDisconnect = lazyZodSchema(() => z.object({ botId: Id, ilinkBotId: Id }))
+
 export const BotIMessageSetup = lazyZodSchema(() =>
   z.discriminatedUnion('action', [
     z.object({ action: z.literal('state') }),

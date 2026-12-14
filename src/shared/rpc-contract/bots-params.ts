@@ -315,6 +315,16 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
         appIds.has(member.workspaceId)
     )
   }
+  if (rest.weixinAccounts) {
+    // Drop Weixin access entries for accounts removed from this record.
+    const ilinkBotIds = new Set(rest.weixinAccounts.map((entry) => entry.ilinkBotId))
+    next.members = next.members.filter(
+      (member) =>
+        botMemberSource(member) !== 'weixin' ||
+        member.workspaceId === undefined ||
+        ilinkBotIds.has(member.workspaceId)
+    )
+  }
   if (permissionMode === null) {
     delete next.permissionMode
   } else if (permissionMode !== undefined) {

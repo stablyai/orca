@@ -21,6 +21,7 @@ import { runtimeConversationHost } from '../external-conversations/external-conv
 import { imessageConnectorOn } from '../imessage/imessage-switch'
 import { installTelegramHost } from '../telegram/telegram-host-install'
 import { installLarkHost } from '../lark/lark-host-install'
+import { installWeixinHost } from '../weixin/weixin-host-install'
 import { splitBotsByOlderBuildSupport } from '../../shared/bots/bot-older-build-support'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
@@ -270,6 +271,24 @@ export function installConnectorHost({
   stops.push(() => {
     runtime.larkHostLifecycle = null
     larkInstall.stop()
+  })
+  const weixinInstall = installWeixinHost({
+    deps: {
+      userDataPath,
+      getBots: () => store.getBots(),
+      seam: () => runtime.getExternalConversationSeam(),
+      host: () => runtimeConversationHost(runtime),
+      updateBot: (id, updater) => runtime.bots.update(id, updater),
+      onStateChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] })
+    },
+    onInstance: (service) => {
+      runtime.weixinHost = service
+    }
+  })
+  runtime.weixinHostLifecycle = weixinInstall
+  stops.push(() => {
+    runtime.weixinHostLifecycle = null
+    weixinInstall.stop()
   })
   // Connect Linear's login lasts a day: refresh it after startup's rush, and on wake where the host says.
   const refreshLinearLogins = () => {

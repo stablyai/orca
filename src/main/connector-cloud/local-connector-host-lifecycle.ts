@@ -17,6 +17,18 @@ import {
 } from '../credentials/integration-credential-file'
 
 export type LocalConnectorHostService = { start: () => Promise<void>; stop: () => void }
+
+/** Drops a deleted bot's accounts, starting a lazily-installed host only when it has records. */
+export function forgetLocalConnectorBot<T extends { forgetBot(botId: string): Promise<void> }>(
+  service: T | null,
+  lifecycle: { startIfConfigured: () => Promise<T | null> } | null,
+  botId: string
+): void {
+  const work = service
+    ? service.forgetBot(botId)
+    : lifecycle?.startIfConfigured().then((host) => host?.forgetBot(botId) ?? undefined)
+  void work?.catch(() => undefined)
+}
 export type LocalConnectorHostResult<TService> =
   | { status: 'ready'; host: TService }
   | { status: 'idle' }

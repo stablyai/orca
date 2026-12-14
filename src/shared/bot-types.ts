@@ -8,7 +8,8 @@ import {
   type BotLinearLink,
   type BotMember,
   type BotSlackLink,
-  type BotTelegramLink
+  type BotTelegramLink,
+  type BotWeixinAccount
 } from './bots/bot-record-schemas'
 
 export {
@@ -28,6 +29,7 @@ export {
   BotDiscordServerSchema,
   BotTelegramBotSchema,
   BotLarkAppSchema,
+  BotWeixinAccountSchema,
   BOT_MAX_CONNECTOR_WORKSPACES,
   BOT_MAX_DISCORD_SERVERS,
   BOT_MAX_SKILL_PROJECTS,
@@ -49,7 +51,8 @@ export {
   type BotLinearLink,
   type BotDiscordLink,
   type BotTelegramLink,
-  type BotLarkLink
+  type BotLarkLink,
+  type BotWeixinAccount
 } from './bots/bot-record-schemas'
 
 export function isBotAgent(agent: string): agent is BotAgent {
@@ -101,6 +104,11 @@ export function botTelegramBots(bot: Pick<Bot, 'telegramBots'>): BotTelegramLink
 /** Connected local Feishu/Lark apps, in saved order. */
 export function botLarkApps(bot: Pick<Bot, 'larkApps'>): BotLarkLink[] {
   return bot.larkApps ?? []
+}
+
+/** Connected personal Weixin accounts, in saved order. */
+export function botWeixinAccounts(bot: Pick<Bot, 'weixinAccounts'>): BotWeixinAccount[] {
+  return bot.weixinAccounts ?? []
 }
 
 /** Whether any cloud connector is attached: Slack, Linear, GitHub, or Discord. */

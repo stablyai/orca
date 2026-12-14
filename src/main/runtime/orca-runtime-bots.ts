@@ -8,6 +8,8 @@ import type { ConnectorGitHubInstallations } from '../connector-cloud/connector-
 import type { InstalledTelegramHost, TelegramHostService } from '../telegram/telegram-host-install'
 import type { IMessageHost } from '../imessage/imessage-host'
 import type { InstalledLarkHost, LarkHostService } from '../lark/lark-host-install'
+import type { InstalledWeixinHost, WeixinHostService } from '../weixin/weixin-host-install'
+import { forgetLocalConnectorBot } from '../connector-cloud/local-connector-host-lifecycle'
 import { BotChangeNotices } from '../bots/bot-change-notices'
 import { deleteAutomationsOfBot } from '../bots/bot-automations-removal'
 import { syncBotAutomationAgents } from '../bots/bot-automation-agent-sync'
@@ -67,6 +69,9 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   /** Local Feishu/Lark host lifecycle manager; lazily initialized once a bot has a Lark app or setup starts. */
   larkHost: LarkHostService | null = null
   larkHostLifecycle: Omit<InstalledLarkHost, 'stop'> | null = null
+  /** Local personal Weixin host lifecycle manager; lazily initialized once a bot has an account or setup starts. */
+  weixinHost: WeixinHostService | null = null
+  weixinHostLifecycle: Omit<InstalledWeixinHost, 'stop'> | null = null
   imessageHost: IMessageHost | null = null
 
   private readonly botWriteListeners = new Set<() => void>()
@@ -134,15 +139,13 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
       void this.botWork.forgetBot(botId)
       await this.botItems.forgetBot(botId)
       this.bots.memory.removed(botId)
-      const salvage = hostSalvageStore()
-      void salvage.forget(botId).catch(() => undefined)
+      void hostSalvageStore()
+        .forget(botId)
+        .catch(() => undefined)
       await this.forgetSharedBot(botId)
-      void (
-        this.telegramHost
-          ? this.telegramHost.forgetBot(botId)
-          : this.telegramHostLifecycle?.startIfConfigured().then((h) => h?.forgetBot(botId))
-      )?.catch(() => undefined)
+      forgetLocalConnectorBot(this.telegramHost, this.telegramHostLifecycle, botId)
       void this.larkHost?.forgetBot(botId).catch(() => undefined)
+      forgetLocalConnectorBot(this.weixinHost, this.weixinHostLifecycle, botId)
       void this.bots.slackIcons.forget(botId).catch(() => undefined)
     }
   })
