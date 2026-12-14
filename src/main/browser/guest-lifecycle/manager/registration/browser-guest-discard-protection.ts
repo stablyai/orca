@@ -2,6 +2,7 @@ import {
   installBrowserGuestIdleProtection,
   readBrowserGuestIdleProtection
 } from './browser-guest-idle-protection'
+import { mayHaveChildFrameDraft, trackChildFrameFocus } from './browser-guest-child-frame-drafts'
 export {
   setBrowserGuestSemanticVisibility,
   registerBrowserSessionNotificationGrant
@@ -54,8 +55,7 @@ export function readBrowserGuestDiscardProtection(
   if (!owner || owner.unavailable || owner.navigating || owner.dirty === null) {
     return result('unknown', 'observer')
   }
-  // Input does not bubble out of child frames; retain their unobserved drafts conservatively.
-  if (mayHaveChildFrames(guest)) {
+  if (mayHaveChildFrameDraft(guest)) {
     return result('unknown', 'frames')
   }
   if (owner.dirty) {
@@ -89,16 +89,6 @@ export function readBrowserGuestDiscardProtection(
     return result('unknown', 'observer')
   }
   return result('discardable', 'clean')
-}
-
-function mayHaveChildFrames(guest: Electron.WebContents): boolean {
-  try {
-    // Electron can omit or throw for the frame list of a disposed render frame.
-    const frames: unknown = guest.mainFrame.frames
-    return !Array.isArray(frames) || frames.length > 0
-  } catch {
-    return true
-  }
 }
 
 export function readBrowserGuestDiscardAdmission(
@@ -256,6 +246,7 @@ export function installBrowserGuestDiscardProtection(
     }
   }
   const stopIdleProtection = installBrowserGuestIdleProtection(guest, publish)
+  const stopChildFrameTracking = trackChildFrameFocus(guest, publish)
   guest.on('ipc-message', report)
   guest.on('dom-ready', settled)
   guest.on('did-stop-loading', loadStopped)
@@ -268,6 +259,7 @@ export function installBrowserGuestDiscardProtection(
   guest.on('did-navigate-in-page', inPageNavigation)
   return () => {
     stopIdleProtection()
+    stopChildFrameTracking()
     if (owners.get(guest) === owner) {
       owners.delete(guest)
     }
