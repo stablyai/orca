@@ -6,6 +6,9 @@ import type {
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import {
   connectorReplyStampsOf,
+  nonLiveSubmissionMessageIds,
+  startedSubmissionMessageIds,
+  supersededEmptyConversations,
   type ConnectorReplyStamp
 } from '../../shared/agent-session/journal/journal-connector-reply-turn'
 import type { AgentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
@@ -50,6 +53,12 @@ export type EndedChatTurn = {
   /** A paired device Orca can't place as the owner typed a message the turn answered (its opener,
    *  or a steer the provider took into it): the turn is never the owner's. */
   typedByAnother?: true
+  /** Conversations with a live follow-up handed into this turn or a later turn already open. */
+  supersededEmpty?: ReadonlySet<string>
+  /** Submission/card message ids in this window that are rejected or closed and will not run. */
+  nonLiveMessageIds?: ReadonlySet<string>
+  /** Submission/card message ids in this window whose request has already begun to run. */
+  startedMessageIds?: ReadonlySet<string>
 }
 
 export async function endedTurn(
@@ -97,7 +106,7 @@ export async function endedTurn(
     latestOpener: latestTurnOpener(items),
     ...(opener === undefined ? {} : { opener }),
     ...(originOpener === undefined ? {} : { originOpener }),
-    ...outboxTurn(items, journal.submissions, opener, turnId)
+    ...outboxTurn(items, journal, opener, turnId)
   }
 }
 
@@ -134,7 +143,7 @@ export async function endedTurnAttribution(
  *  the prose written inside it. */
 function outboxTurn(
   items: readonly AgentJournalRenderItem[],
-  submissions: AgentJournalSnapshot['submissions'],
+  fullJournal: Pick<AgentJournalSnapshot, 'items' | 'submissions'>,
   opener: AgentJournalRenderItem | null | undefined,
   turnId: string
 ): Pick<
@@ -149,6 +158,9 @@ function outboxTurn(
   | 'turnAnsweredOthers'
   | 'turnHasLocalSteer'
   | 'typedByAnother'
+  | 'supersededEmpty'
+  | 'nonLiveMessageIds'
+  | 'startedMessageIds'
 > {
   const row = endedChatTurnRow(items, turnId)
   const turnItemId = row?.itemId
@@ -157,7 +169,19 @@ function outboxTurn(
   }
   const lifecycle = readAgentJournalTurn(row.body)
   const { prose, botProse, toolsRan } = structuredAgentSessionTurnReply(items, turnItemId)
-  const answered = journalTurnAnsweredMessages({ items, submissions }, opener, turnItemId)
+  const answered = journalTurnAnsweredMessages(
+    { items, submissions: fullJournal.submissions },
+    opener,
+    turnItemId
+  )
+  const emptyCandidate = !prose.trim() || !botProse.trim()
+  const supersededEmpty = emptyCandidate
+    ? supersededEmptyConversations(fullJournal, turnItemId, opener?.itemId)
+    : undefined
+  const nonLiveMessageIds = emptyCandidate
+    ? nonLiveSubmissionMessageIds(fullJournal.submissions)
+    : undefined
+  const startedMessageIds = emptyCandidate ? startedSubmissionMessageIds(fullJournal) : undefined
   const hasLocalSteer = answered.some(
     ({ itemId, body }) =>
       itemId !== opener?.itemId &&
@@ -178,7 +202,10 @@ function outboxTurn(
     turnToolsRan: toolsRan,
     turnAnsweredOthers: answered.length > 1,
     ...(hasLocalSteer ? { turnHasLocalSteer: true as const } : {}),
-    ...(answered.some(typedOnAnotherDevice) ? { typedByAnother: true as const } : {})
+    ...(answered.some(typedOnAnotherDevice) ? { typedByAnother: true as const } : {}),
+    ...(supersededEmpty && supersededEmpty.size > 0 ? { supersededEmpty } : {}),
+    ...(nonLiveMessageIds && nonLiveMessageIds.size > 0 ? { nonLiveMessageIds } : {}),
+    ...(startedMessageIds && startedMessageIds.size > 0 ? { startedMessageIds } : {})
   }
 }
 

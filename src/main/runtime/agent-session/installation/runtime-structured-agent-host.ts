@@ -43,6 +43,7 @@ import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings
 import { continuesAfterUsageLimit } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import { hostSleepKey } from '../../terminal/stop/worktree-terminal-sleep-key'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
+import { createSupersededRunCheck } from '../../../native-chat/agent-session-wire/recovery/superseded-scheduled-automation-sessions'
 import type { AutomaticSwitchProvider } from '../../../providers/accounts/automatic-switch-adapter'
 import {
   AutomaticPaneMover,
@@ -143,12 +144,13 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
 
   private buildAutomaticSwitchRuntime() {
     const settings = (): AccountSwitchSettings => this.requireStore().getSettings()
-    let agyHost = process.platform !== 'linux'
-    if (process.platform === 'linux') {
-      void isWslGuestProcessAsync().then((wsl) => {
-        agyHost = !wsl
-      })
-    }
+    let agyHost =
+      process.platform !== 'linux' ||
+      !(process.env.WSL_DISTRO_NAME?.trim() || process.env.WSL_INTEROP?.trim())
+    const agyHostReady =
+      process.platform === 'linux' && agyHost
+        ? isWslGuestProcessAsync().then((wsl) => (agyHost = !wsl))
+        : Promise.resolve(agyHost)
     const sources = usageLimitAccountSources({
       rateLimits: () => this.accounts.usageRateLimits(),
       settings,
@@ -182,6 +184,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     const adapters = createHostAutomaticSwitchAdapters({
       settings,
       isAgyHost: () => agyHost,
+      isAgyHostReady: () => agyHostReady,
       stateKey,
       launchAccountId: accountSources.launchAccountId,
       hostAccountSelection: (provider) => this.accounts.hostAccountSelection(provider),
@@ -216,6 +219,21 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         snapshotAgyHostPtys: () => this.snapshotAgyHostPtys(),
         claudePaneOf: (pty) => this.claudePaneOf(pty),
         codexPaneAccount: (ptyId) => peekCodexPaneAccount(ptyId),
+        codexLaunchHome: () => {
+          try {
+            const codex = this.accounts.hostAccountSelection('codex')
+            return codex && 'runtimeHomeService' in codex
+              ? codex.runtimeHomeService.resolveHostCodexHomePathForLaunchReadOnly()
+              : undefined
+          } catch {
+            return undefined
+          }
+        },
+        readLiveTerminalScreenLines: (ptyId) =>
+          this.readHeadlessVisibleTerminalState(ptyId).then(
+            (state) => state?.lines ?? null,
+            () => null
+          ),
         isCodexPaneAccountsWarm,
         warmCodexPaneAccounts,
         sleepingAgentSessionForPane: (worktreeId, paneKey) =>
@@ -253,6 +271,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         hostId === undefined
           ? this.isWorktreeTerminalSleepHeld(workspaceId)
           : this.terminalSleepStateByHostWorktree.has(hostSleepKey(hostId, workspaceId)),
+      isSupersededRun: createSupersededRunCheck(() => this.store?.getAutomationRunsSnapshot?.()),
       automaticSwitchAdapters,
       ...accountSources
     }
@@ -295,6 +314,9 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
   abstract prepareStructuredAgentLaunchAccountHome(
     ...args: Parameters<CreateSupport['prepareStructuredAgentLaunchAccountHome']>
   ): ReturnType<CreateSupport['prepareStructuredAgentLaunchAccountHome']>
+  abstract prepareSelectedCodexHomeForChat(
+    ...args: Parameters<CreateSupport['prepareSelectedCodexHomeForChat']>
+  ): ReturnType<CreateSupport['prepareSelectedCodexHomeForChat']>
   abstract codexSystemDefaultHomeSelected(): boolean
   protected abstract assertStructuredChatAcquireAdmissible(
     record: AgentSessionRecord

@@ -3,6 +3,7 @@ import {
   parseSetupScriptShebang,
   stripLeadingShebangLine
 } from '../../shared/workspace-setup/setup-script-shebang'
+import { WINDOWS_RUNNER_MSYS_PATHCONV_RESTORE } from '../../shared/agent-launch/startup/setup-runner-command'
 
 // Reject POSIX scripts before cmd can leave setup half-applied.
 const WINDOWS_RUNNER_SHEBANG_REFUSAL = [
@@ -23,7 +24,7 @@ const UTF8_CODE_PAGE_ENTRY =
 
 export function buildWindowsRunnerScript(script: string): string {
   // Inherited delayed expansion would consume literal ! characters in user scripts.
-  const header = '@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n'
+  const header = `@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n${WINDOWS_RUNNER_MSYS_PATHCONV_RESTORE}`
   // cmd /c reports the last command's code, not ERRORLEVEL, when exit /b runs inside a ( ) block.
   // Running the script as a subroutine makes the top-level exit /b report what the script set.
   let runnerScript = NON_ASCII_PATTERN.test(script)

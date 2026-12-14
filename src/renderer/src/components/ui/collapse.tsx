@@ -111,7 +111,7 @@ function Collapse({
       >
         <div
           className={cn(
-            'min-h-0',
+            'min-h-0 min-w-0',
             open && overflowVisibleWhenOpen ? 'overflow-visible' : 'overflow-clip',
             open &&
               !overflowVisibleWhenOpen &&

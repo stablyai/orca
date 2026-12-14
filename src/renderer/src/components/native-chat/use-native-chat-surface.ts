@@ -37,7 +37,10 @@ import { NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE } from './subagents/native-chat-op
 
 export type NativeChatSurfaceTranscript = Pick<NativeChatMessageListHandle, 'revealFindMatch'> &
   Partial<
-    Pick<NativeChatMessageListHandle, 'messageCopyText' | 'lastResponseCopyText' | 'revealFindRow'>
+    Pick<
+      NativeChatMessageListHandle,
+      'messageCopyText' | 'lastResponseCopyText' | 'messageReplyBot' | 'revealFindRow'
+    >
   >
 
 /** A screen's own context-menu rows; the surface supplies find, paste, and the transcript targets. */

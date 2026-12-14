@@ -17,7 +17,10 @@ import {
   recoverUnpublishedTerminalSession,
   terminalSessionExitCode
 } from './terminal-host-returned-process'
-import { shellPathSupportsPtyStartupBarrier } from '../shell-readiness/shell-ready'
+import {
+  ptyLaunchSupportsStartupBarrier,
+  shellPathSupportsPtyStartupBarrier
+} from '../shell-readiness/shell-ready'
 import type { InternalCreateOrAttachOptions } from './terminal-host-agent-session-claim'
 import type { CreateOrAttachResult } from './terminal-host-create-contract'
 import { resolveDaemonSessionScrollbackRows } from '../sessions/daemon-session-scrollback-window'
@@ -101,6 +104,10 @@ export async function spawnAndPublishSession(
   // Reconcile fallback-shell capability or its first command could remain queued until timeout.
   const shellReadySupported =
     (opts.shellReadySupported ?? false) &&
+    (subprocess.shellPath === undefined || ptyLaunchSupportsStartupBarrier(subprocess.shellPath))
+  // A wsl.exe guest may be sh/dash, whose reader prints bracketed-paste markers literally.
+  const bracketedPasteSafe =
+    shellReadySupported &&
     (subprocess.shellPath === undefined || shellPathSupportsPtyStartupBarrier(subprocess.shellPath))
   // Why: output buffered before the session subscribes replays while it is constructed, so a root
   // found then is held and recorded once the session exists.
@@ -225,7 +232,7 @@ export async function spawnAndPublishSession(
     // Why: only Orca-wrapped shells advertise the paste-safe startup barrier.
     session.writeStartupCommand(
       buildStartupCommandSubmission(staging.current.command, {
-        bracketedPasteSafe: shellReadySupported
+        bracketedPasteSafe
       })
     )
   }

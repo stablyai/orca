@@ -4,6 +4,7 @@ import type { AppState } from '@/store/types'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { MobileSessionPublicationSources } from './mobile-session-dirty-workspaces'
+import type { CatalogOwnerState } from './catalog-owner-equality'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
@@ -16,9 +17,11 @@ import type {
   TabsProjectionCache,
   UnifiedTabsProjectionCache
 } from './types'
-import { ownWorkspaceKeys } from '@/lib/workspace/ownership/own-workspace-entries'
+import {
+  isOwnWorkspaceKey,
+  ownWorkspaceKeys
+} from '@/lib/workspace/ownership/own-workspace-entries'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
-import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 
 export const NO_TRANSPORT_GRACE_MS = 10_000
 export const RUNTIME_GRAPH_SYNC_COALESCE_MS = 64
@@ -66,6 +69,26 @@ function noWindowViewSources(): readonly unknown[] | null {
   return null
 }
 
+export type MainListedWorkspacesMemo = {
+  ownerSources: readonly unknown[]
+  ownerState: CatalogOwnerState
+  activeWorktree: AppState['activeWorktreeId']
+  activeExecutionHost: AppState['activeWorkspaceExecutionHostId']
+  surfaceMaps: readonly [
+    AppState['tabsByWorktree'],
+    AppState['groupsByWorktree'],
+    AppState['unifiedTabsByWorktree'],
+    AppState['browserTabsByWorktree']
+  ]
+  openFilesSnapshot: AppState['openFiles']
+  /** Workspaces with a mobile surface where main does not list terminals. */
+  nonMainWorkspaces: Set<string>
+}
+
+function noMainListedWorkspacesMemo(): MainListedWorkspacesMemo | null {
+  return null
+}
+
 export const graphState = {
   syncScheduled: false,
   syncInFlight: false,
@@ -104,7 +127,9 @@ export const graphState = {
   /** Each main-owned workspace's view as main last accepted it, as JSON (layout-owner builds). */
   publishedWindowViews: new Map<string, string>(),
   /** The store slices the last view report read; null forces the next one. */
-  windowViewSources: noWindowViewSources()
+  windowViewSources: noWindowViewSources(),
+  /** Incremental non-main-owned workspace set for main-owned layout builds. */
+  mainListedWorkspacesMemo: noMainListedWorkspacesMemo()
 }
 
 export function getLiveFolderWorkspaceIds(state: AppState): ReadonlySet<string> {
@@ -135,7 +160,9 @@ export function getMobileSessionWorktreeIds(
     return cached.ids
   }
   if (cached && cached.source[4] === state.openFiles) {
-    const recordsUnchanged = (
+    const addedKeys: string[] = []
+    const deletedKeys: string[] = []
+    const collectAddressed = (
       prev: Readonly<Record<string, unknown>>,
       next: Readonly<Record<string, unknown>>
     ): boolean => {
@@ -143,17 +170,49 @@ export function getMobileSessionWorktreeIds(
         return true
       }
       const changes = readRecordChanges(next, prev)
-      return (
-        changes?.kind === 'addressed' && changes.added.length === 0 && changes.deleted.size === 0
-      )
+      if (changes?.kind !== 'addressed') {
+        return false
+      }
+      for (const key of changes.added) {
+        if (isOwnWorkspaceKey(key)) {
+          addedKeys.push(key)
+        }
+      }
+      for (const key of changes.deleted) {
+        if (isOwnWorkspaceKey(key)) {
+          deletedKeys.push(key)
+        }
+      }
+      return true
     }
     if (
-      recordsUnchanged(cached.source[0], sources[0]) &&
-      recordsUnchanged(cached.source[1], sources[1]) &&
-      recordsUnchanged(cached.source[2], sources[2]) &&
-      recordsUnchanged(cached.source[3], sources[3])
+      collectAddressed(cached.source[0], sources[0]) &&
+      collectAddressed(cached.source[1], sources[1]) &&
+      collectAddressed(cached.source[2], sources[2]) &&
+      collectAddressed(cached.source[3], sources[3])
     ) {
+      let nextIds: Set<string> | null = null
+      for (const key of addedKeys) {
+        if (!cached.ids.has(key)) {
+          ;(nextIds ??= new Set(cached.ids)).add(key)
+        }
+      }
+      for (const key of deletedKeys) {
+        if (
+          (nextIds ?? cached.ids).has(key) &&
+          !Object.hasOwn(state.tabsByWorktree, key) &&
+          !Object.hasOwn(state.groupsByWorktree, key) &&
+          !Object.hasOwn(state.unifiedTabsByWorktree, key) &&
+          !Object.hasOwn(browserTabsByWorktree, key) &&
+          !state.openFiles.some((file) => file.worktreeId === key)
+        ) {
+          ;(nextIds ??= new Set(cached.ids)).delete(key)
+        }
+      }
       cached.source = sources
+      if (nextIds) {
+        cached.ids = nextIds
+      }
       return cached.ids
     }
   }
@@ -163,9 +222,7 @@ export function getMobileSessionWorktreeIds(
     ...ownWorkspaceKeys(state.groupsByWorktree),
     ...ownWorkspaceKeys(state.unifiedTabsByWorktree),
     ...ownWorkspaceKeys(browserTabsByWorktree),
-    ...state.openFiles
-      .map((file) => file.worktreeId)
-      .filter((worktreeId) => !isPersonWorkspaceKey(worktreeId))
+    ...state.openFiles.map((file) => file.worktreeId).filter(isOwnWorkspaceKey)
   ])
   graphState.cachedMobileSessionWorktreeIds = { source: sources, ids }
   return ids

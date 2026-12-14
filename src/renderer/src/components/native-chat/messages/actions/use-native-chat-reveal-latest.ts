@@ -8,6 +8,7 @@ import {
 } from './native-chat-message-copy-text'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import type { NativeChatInteractiveSend } from '../../session/terminal/send/use-native-chat-interactive-send'
+import type { NativeChatReplyBot } from '../../composer/reply/native-chat-reply-context'
 
 /** Answers and approval choices reveal at the press; Stop and dismissing a prompt do not. */
 export function useNativeChatInteractiveSendReveal(
@@ -72,6 +73,8 @@ export type NativeChatMessageListHandle = {
   messageCopyText: (messageId: string) => string | null
   /** Copy text of the newest finished agent response, or why none can be copied right now. */
   lastResponseCopyText: () => NativeChatLastResponseCopyResult
+  /** The group member who wrote this message, whom a Reply to it addresses. */
+  messageReplyBot?: (messageId: string) => NativeChatReplyBot | null
 }
 
 /** This pane's own transcript; an unmounted pane's reveal reaches nothing, a hidden one's waits until shown. */

@@ -68,18 +68,14 @@ export function resolveTerminalFileUrlTarget(
     }
   }
 
-  const hashTarget = parseLineHashFragment(parsed.hash)
-  if (hashTarget) {
-    return { filePath, line: hashTarget.line, column: hashTarget.column }
-  }
-
   // Encoded colons belong to the filename; only a literal URL suffix denotes a location.
   const suffix = parseUrlPathLineSuffix(parsed.pathname)
-  if (suffix) {
-    const targetPath = filePath.slice(0, -suffix.suffixLength)
-    if (!targetPath.endsWith('/') && !targetPath.endsWith('\\')) {
-      return { filePath: targetPath, line: suffix.line, column: suffix.column }
-    }
-  }
-  return { filePath, line: null, column: null }
+  const suffixPath = suffix ? filePath.slice(0, -suffix.suffixLength) : ''
+  const pathTarget =
+    suffix && !suffixPath.endsWith('/') && !suffixPath.endsWith('\\')
+      ? { filePath: suffixPath, line: suffix.line, column: suffix.column }
+      : { filePath, line: null, column: null }
+  const hashTarget = parseLineHashFragment(parsed.hash)
+  // Why: a line-less fragment (`#L0`, overflow) must not hide a valid `:line(:col)` suffix.
+  return hashTarget?.line == null ? pathTarget : { filePath: pathTarget.filePath, ...hashTarget }
 }

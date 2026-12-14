@@ -15,7 +15,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import type { AgentSessionConversationOwner } from '../../../../../shared/agent-session/failures/agent-session-refusal-details'
 import type { CliChatResumeSource } from './cli-chat-resume-source'
 
-/** Main's answer to a chat that already holds the conversation: the header opens it, the menu says so. */
+/** Main's answer to a chat that already holds the conversation: open it when openOwner, else say so. */
 export async function reportCliChatResumeOwner(
   owner: AgentSessionConversationOwner | undefined,
   openOwner: boolean,
@@ -43,18 +43,16 @@ export function reportCliChatResumeTerminalChanged(source: CliChatResumeSource):
   )
 }
 
-/** After the terminal closed, the chat that took its place says why, as any failed start does;
- *  only a chat that already holds the conversation is opened instead. */
+/** After the terminal closed, open the chat that holds the conversation in place of the failed one. */
 export async function reportCliChatResumeFailureInChat(
   error: unknown,
-  openOwner: boolean,
   target: RuntimeClientTarget,
   dropChat: () => void
 ): Promise<void> {
   const owner = structuredLaunchConversationOwner(error)
-  if (openOwner && owner) {
+  if (owner) {
     dropChat()
-    await reportCliChatResumeOwner(owner, openOwner, target)
+    await activateAiVaultStructuredSession({ structuredSession: owner }, undefined, target)
   }
 }
 
