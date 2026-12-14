@@ -16,6 +16,7 @@ import type * as Rpc from '../../../../shared/remote-runtime/rpc/runtime-rpc-env
 import '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import { withRuntimeUnreachableHint } from './runtime-environment-unreachable-hint'
 import { enqueueRuntimeCall } from './runtime-environment-call-queue'
+import { RuntimeCallDeadline } from './runtime-environment-call-deadline'
 import {
   sendRemoteRuntimeConnectionRequestAbortable,
   sendRemoteRuntimeRequestAbortable
@@ -76,18 +77,49 @@ export async function callPairedRuntimeEnvironment(
   envelope?: Rpc.RuntimeOrchestrationEnvelope,
   options?: CallOptions
 ): Promise<Rpc.RuntimeRpcResponse<unknown>> {
+  const deadline = new RuntimeCallDeadline(
+    timeoutMs ?? DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS,
+    method,
+    options?.signal
+  )
+  try {
+    return await callPairedRuntimeWithDeadline(
+      deadline,
+      userDataPath,
+      selector,
+      method,
+      params,
+      expectedEnvironmentPairingRevision,
+      envelope,
+      { ...options, signal: deadline.signal }
+    )
+  } finally {
+    deadline.dispose()
+  }
+}
+
+async function callPairedRuntimeWithDeadline(
+  deadline: RuntimeCallDeadline,
+  userDataPath: string,
+  selector: string,
+  method: string,
+  params: unknown,
+  expectedEnvironmentPairingRevision: number | undefined,
+  envelope: Rpc.RuntimeOrchestrationEnvelope | undefined,
+  options: CallOptions
+): Promise<Rpc.RuntimeRpcResponse<unknown>> {
   const rawParams = prepareSharedHostOutboundParams(selector, method, params)
   if (method === 'status.get' && !options?.observeOnly) {
     let statusOptions = options
     // Why: the status probe dials on its own, so a no-start caller's WSL host is checked first.
     if (options?.preparation) {
       const { preparation, ...rest } = options
-      await requireWslHostWithoutStart(userDataPath, selector, preparation)
+      await deadline.wait(requireWslHostWithoutStart(userDataPath, selector, preparation))
       statusOptions = rest
     }
-    const environment = await resolveEnvironment(userDataPath, selector)
+    const environment = await deadline.wait(resolveEnvironment(userDataPath, selector))
     if (options?.wake) {
-      await wakeIdleStoppedWslHost(environment.id)
+      await deadline.wait(wakeIdleStoppedWslHost(environment.id))
     }
     const failure = runtimeEnvironmentRevisionFailure(
       environment,
@@ -96,16 +128,18 @@ export async function callPairedRuntimeEnvironment(
     )
     return (
       failure ??
-      getRuntimeEnvironmentStatus(
-        userDataPath,
-        selector,
-        timeoutMs,
-        statusOptions,
-        expectedEnvironmentPairingRevision === undefined
+      deadline.wait(
+        getRuntimeEnvironmentStatus(
+          userDataPath,
+          selector,
+          deadline.remaining(),
+          statusOptions,
+          expectedEnvironmentPairingRevision === undefined
+        )
       )
     )
   }
-  const environment = await resolveEnvironment(userDataPath, selector)
+  const environment = await deadline.wait(resolveEnvironment(userDataPath, selector))
   // Connect failures reject; retain the dispatched endpoint for hints because queued re-pairing can change it.
   let endpoint = getPreferredPairedRuntimeConnection(environment).endpoint
   try {
@@ -114,8 +148,9 @@ export async function callPairedRuntimeEnvironment(
       method,
       () =>
         resumeAfterIdleStop(async () => {
+          deadline.resume()
           if (options?.observeOnly) {
-            const current = await resolveEnvironment(userDataPath, environment.id)
+            const current = await deadline.wait(resolveEnvironment(userDataPath, environment.id))
             const replacement = runtimeEnvironmentRevisionFailure(
               current,
               expectedEnvironmentPairingRevision,
@@ -141,7 +176,7 @@ export async function callPairedRuntimeEnvironment(
               connection,
               method,
               rawParams,
-              timeoutMs ?? DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS,
+              deadline.handOff(),
               envelope,
               options.signal,
               ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
@@ -150,18 +185,20 @@ export async function callPairedRuntimeEnvironment(
               options.responseTimeoutMs
             )
           }
-          const prepared = await prepareFencedRuntimeRequest(
-            userDataPath,
-            environment.id,
-            method,
-            options?.background || options?.wake
-              ? { ...options.preparation, background: options.background, wake: options.wake }
-              : options?.preparation,
-            {
-              pairingRevision: expectedEnvironmentPairingRevision,
-              runtimeId: options?.expectedEnvironmentRuntimeId
-            },
-            options?.signal
+          const prepared = await deadline.wait(
+            prepareFencedRuntimeRequest(
+              userDataPath,
+              environment.id,
+              method,
+              options?.background || options?.wake
+                ? { ...options.preparation, background: options.background, wake: options.wake }
+                : options?.preparation,
+              {
+                pairingRevision: expectedEnvironmentPairingRevision,
+                runtimeId: options?.expectedEnvironmentRuntimeId
+              },
+              options?.signal
+            )
           )
           if (prepared.failure) {
             return prepared.failure
@@ -170,7 +207,7 @@ export async function callPairedRuntimeEnvironment(
           const pairedConnection = getPreferredPairedRuntimeConnection(currentEnvironment)
           openRelayHostLink(currentEnvironment.id, pairedConnection)
           endpoint = pairedConnection.endpoint
-          const effectiveTimeoutMs = timeoutMs ?? DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS
+          const effectiveTimeoutMs = deadline.remaining()
           const sharedControlEnvelope = shouldUseSharedControlEnvelope(method, rawParams, envelope)
           const call = {
             method,
@@ -186,7 +223,7 @@ export async function callPairedRuntimeEnvironment(
           if (envelope && !sharedControlEnvelope) {
             const response = await sendEnvelopedOneShotCall(
               { environment: currentEnvironment, connection: pairedConnection },
-              { ...call, envelope },
+              { ...call, timeoutMs: deadline.handOff(), envelope },
               expected.runtimeId
             )
             markEnvironmentUsedFromResponse(userDataPath, currentEnvironment.id, response)
@@ -202,29 +239,32 @@ export async function callPairedRuntimeEnvironment(
               pairedConnection,
               method,
               rawParams,
-              effectiveTimeoutMs,
+              deadline.handOff(),
               options?.signal
             )
             markEnvironmentUsedFromResponse(userDataPath, currentEnvironment.id, response)
             return response
           }
           if (shouldRouteCallBySupport(method, currentEnvironment.id)) {
-            return executeSupportRoutedCall({
-              userDataPath,
-              environment: currentEnvironment,
-              ...call,
-              responseTimeoutMs: options?.responseTimeoutMs,
-              expectedPairingRevision: expected.pairingRevision,
-              expectedRuntimeId: expected.runtimeId,
-              envelope: sharedControlEnvelope
-            })
+            return deadline.wait(
+              executeSupportRoutedCall({
+                userDataPath,
+                environment: currentEnvironment,
+                ...call,
+                preparationDeadline: deadline,
+                responseTimeoutMs: options?.responseTimeoutMs,
+                expectedPairingRevision: expected.pairingRevision,
+                expectedRuntimeId: expected.runtimeId,
+                envelope: sharedControlEnvelope
+              })
+            )
           }
           // One-shot startup/control RPCs keep repo hydration independent of stale terminal-control sockets.
           const response = await sendRemoteRuntimeRequestAbortable(
             pairedConnection,
             method,
             rawParams,
-            effectiveTimeoutMs,
+            deadline.handOff(),
             sharedControlEnvelope,
             options?.signal,
             ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,

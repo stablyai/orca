@@ -2,6 +2,7 @@ import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-s
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeEnvironmentCall } from './runtime-environment-call'
+import type { RuntimeCallDeadline } from './runtime-environment-call-deadline'
 
 import {
   type KnownRuntimeEnvironment,
@@ -86,6 +87,7 @@ export function executeSupportRoutedCall(
     expectedPairingRevision?: number
     expectedRuntimeId?: string
     recordUsage?: false
+    preparationDeadline?: RuntimeCallDeadline
   }
 ): Promise<RuntimeRpcResponse<unknown>> {
   return routeRuntimeEnvironmentCallBySupport({
@@ -96,37 +98,45 @@ export function executeSupportRoutedCall(
     expectedPairingRevision: args.expectedPairingRevision,
     expectedRuntimeId: args.expectedRuntimeId,
     signal: args.signal,
-    supported: (route) =>
-      args.expectedRuntimeId !== undefined
-        ? sendSupportRoutedCallOnRuntime(route, args, args.expectedRuntimeId, 'shared')
+    supported: (route) => {
+      const call = args.preparationDeadline
+        ? { ...args, timeoutMs: args.preparationDeadline.handOff() }
+        : args
+      return args.expectedRuntimeId !== undefined
+        ? sendSupportRoutedCallOnRuntime(route, call, args.expectedRuntimeId, 'shared')
         : sendRemoteRuntimeSharedControlRequestAbortable(
             route.environment.id,
             route.connection,
             args.method,
             args.params,
-            args.timeoutMs,
+            call.timeoutMs,
             args.envelope,
             args.signal,
             args.prepareRequest,
             args.prepareGuard,
             args.responseTimeoutMs,
             args.idlePassive
-          ),
-    unsupported: (route) =>
-      args.expectedRuntimeId !== undefined
-        ? sendSupportRoutedCallOnRuntime(route, args, args.expectedRuntimeId, 'one-shot')
+          )
+    },
+    unsupported: (route) => {
+      const call = args.preparationDeadline
+        ? { ...args, timeoutMs: args.preparationDeadline.handOff() }
+        : args
+      return args.expectedRuntimeId !== undefined
+        ? sendSupportRoutedCallOnRuntime(route, call, args.expectedRuntimeId, 'one-shot')
         : sendRemoteRuntimeRequestAbortable(
             route.connection,
             args.method,
             args.params,
-            args.timeoutMs,
+            call.timeoutMs,
             args.envelope,
             args.signal,
             ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
             args.prepareRequest,
             args.prepareGuard,
             args.responseTimeoutMs
-          ),
+          )
+    },
     markUsed: (environmentId, response) => {
       if (response.ok && args.recordUsage !== false) {
         const { runtimeId } = response._meta
