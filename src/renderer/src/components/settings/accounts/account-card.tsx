@@ -207,7 +207,7 @@ export function AccountCard({
             {active ? (
               <span aria-hidden="true" className="w-12 shrink-0 @max-[460px]:hidden" />
             ) : onSelect ? (
-              <span className="flex w-12 shrink-0 justify-end transition-opacity focus-within:opacity-100 can-hover:min-[641px]:opacity-0 can-hover:min-[641px]:group-hover/card:opacity-100">
+              <span className="flex w-12 shrink-0 justify-end transition-opacity can-hover:min-[641px]:opacity-0 can-hover:min-[641px]:group-hover/card:opacity-100 can-hover:min-[641px]:focus-within:opacity-100">
                 <Button
                   type="button"
                   variant="ghost-muted"

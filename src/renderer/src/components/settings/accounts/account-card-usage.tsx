@@ -21,7 +21,6 @@ import {
 import { CodexResetActionButton } from '../../status-bar/accounts/CodexResetCredits'
 import { canOfferReset, needsUsageRefresh } from '../../status-bar/usage/usage-row-actions'
 import {
-  getTightestUsageResetAt,
   getTopScopedSection,
   getUsageHeadlineSection,
   shortUsageLabel,
@@ -123,7 +122,7 @@ export function canOfferAccountReset({
   )
 }
 
-function useUsageDisplay(): ReturnType<typeof normalizeUsagePercentageDisplay> {
+export function useUsageDisplay(): ReturnType<typeof normalizeUsagePercentageDisplay> {
   return normalizeUsagePercentageDisplay(useAppStore((s) => s.usagePercentageDisplay))
 }
 
@@ -142,7 +141,7 @@ export function AccountUsageDetails({
   )
 }
 
-function useResetLabel(resetsAt: number | null): string | null {
+export function useResetLabel(resetsAt: number | null): string | null {
   const intlLocale = useIntlLocale()
   return useNowSnapshot(
     60_000,
@@ -151,33 +150,11 @@ function useResetLabel(resetsAt: number | null): string | null {
   )
 }
 
-const TONE_TEXT = {
+export const TONE_TEXT = {
   healthy: 'text-foreground',
   warning: 'text-status-warning-foreground',
   urgent: 'text-destructive'
 } as const
-
-/** One calm line for a collapsed provider: the tightest window and when it resets. */
-export function AccountUsageReadout({ limits }: { limits: ProviderRateLimits }): React.JSX.Element {
-  const t = useTranslate()
-  const display = useUsageDisplay()
-  const headline = getUsageHeadlineSection(limits, t)
-  const usable =
-    headline && limits.status !== 'error' && Number.isFinite(headline.window.usedPercent)
-  const reset = useResetLabel(usable ? getTightestUsageResetAt(limits, headline, t) : null)
-  if (!usable) {
-    return <AccountUsageSummary limits={limits} />
-  }
-  const { usedPercent } = headline.window
-  return (
-    <span className="truncate text-settings-detail tabular-nums">
-      <span className={cn('font-medium', TONE_TEXT[getUsageHealthTone(usedPercent)])}>
-        {formatUsagePercentageLabel(usedPercent, display, t)}
-      </span>
-      {reset && <span className="text-muted-foreground"> · {reset}</span>}
-    </span>
-  )
-}
 
 export function AccountUsageSummary({
   limits,

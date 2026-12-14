@@ -7,7 +7,7 @@ import { Collapsible, CollapsibleTrigger } from '../../ui/collapsible'
 import { SettingsGroup, SETTINGS_GROUP_BLEED_CLASS } from '../section-layout/SettingsGroup'
 import { useSettingsTargetReveal } from '../section-layout/settings-target-highlight'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { AccountUsageReadout } from './account-card-usage'
+import { AccountUsageReadout } from './account-usage-readout'
 import { ProviderName, useAccountFilter } from './account-filter'
 export { useAccountFilter }
 

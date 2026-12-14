@@ -79,7 +79,7 @@ export function AccountRowMoreMenu({
         setOpen(nextOpen)
       }}
     >
-      <span className="inline-flex transition-opacity focus-within:opacity-100 can-hover:min-[641px]:opacity-60 can-hover:min-[641px]:group-hover/card:opacity-100">
+      <span className="inline-flex transition-opacity can-hover:min-[641px]:opacity-60 can-hover:min-[641px]:group-hover/card:opacity-100 can-hover:min-[641px]:focus-within:opacity-100 can-hover:min-[641px]:has-[[data-state=open]]:opacity-100">
         <Tooltip>
           <TooltipTrigger asChild>
             <DropdownMenuTrigger asChild>
