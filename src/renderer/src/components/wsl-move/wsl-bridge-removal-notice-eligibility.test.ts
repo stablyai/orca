@@ -151,6 +151,16 @@ describe('wslBridgeRemovalNotices', () => {
     ).toEqual([])
   })
 
+  it('counts every row the removal strands, even two that name the same folder', () => {
+    const repos = [
+      { id: 'dup', path: '\\\\wsl.localhost\\Ubuntu\\home\\u\\dup' },
+      { id: 'dup-again', path: '\\\\wsl$\\ubuntu\\home\\u\\dup' }
+    ]
+    expect(
+      wslBridgeRemovalNotices(input({ repos, folders: [], records: { ubuntu: declined } }))
+    ).toEqual([notice('declined')])
+  })
+
   it('ignores Windows-drive projects, which name no distro', () => {
     expect(
       wslBridgeRemovalNotices(
