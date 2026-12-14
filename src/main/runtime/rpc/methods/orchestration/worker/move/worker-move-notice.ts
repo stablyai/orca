@@ -99,12 +99,13 @@ export function noticeResumeGaveUp(
 /** A host fell silent with this worker: it may still run there, so only the owner can call it gone. */
 export function noticeAwayNotReplaced(
   runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'notifyMessageArrived'>,
-  away: { taskId: string; dispatchId: string; environmentId: string }
+  away: { taskId: string; dispatchId: string; environmentId: string; episode: string }
 ): void {
   try {
     const db = runtime.getOrchestrationDb()
     const task = db.getTask(away.taskId)
-    const id = `msg_away_not_replaced_${away.dispatchId}`
+    // Once per silence: a later one of the same host is told again.
+    const id = `msg_away_not_replaced_${away.dispatchId}_${away.episode}`
     if (!task || db.getMessageById(id)) {
       return
     }
@@ -113,7 +114,7 @@ export function noticeAwayNotReplaced(
       from: 'orca',
       to: `run:${task.run_id}`,
       subject: `Worker for ${away.taskId} is on a host that stopped answering`,
-      body: `Dispatch ${away.dispatchId} runs on a host that went away without proof it stopped, so Orca does not start a second copy. If that host is down, run orca orchestration server-lost --server ${away.environmentId} and Orca resumes the worker elsewhere; if it comes back, the worker continues there.`,
+      body: `Dispatch ${away.dispatchId} runs on a host that went away without proof it stopped, so Orca does not start a second copy. If that host is down, run orca orchestration server-lost --server ${away.environmentId} and Orca resumes the worker elsewhere (that marks every worker of this Orca on that host lost, of any Run); if it comes back, the worker continues there.`,
       type: 'status',
       priority: 'normal',
       payload: JSON.stringify({ kind: 'worker_away_not_replaced', ...away }),

@@ -7,7 +7,7 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 import { readDispatchLease } from '../../db/federation/federation-lease-store'
 import { listActiveLeasedDispatches } from '../../db/federation/leased-dispatch-facts'
 
-/** What a subscriber that arrives late must still act on: work of away hosts nobody moved, lost or
+/** What a subscriber that arrives late must still act on: work of away or suspect hosts nobody moved, lost or
  *  restarted work nobody resolved, and replaced work whose old copy still answers. */
 export function replayLeaseEvents(
   db: OrchestrationDb,
@@ -25,12 +25,17 @@ export function replayLeaseEvents(
       dispatchIds: server.wakeHolds.map((hold) => hold.dispatchId)
     })
   }
-  for (const server of servers.filter((lease) => lease.state === 'away')) {
+  for (const server of servers) {
     const dispatchIds = work
       .filter((f) => f.environmentId === server.environmentId && unresolved(f.dispatchId))
       .map((f) => f.dispatchId)
-    if (dispatchIds.length > 0) {
+    if (dispatchIds.length === 0) {
+      continue
+    }
+    if (server.state === 'away') {
       events.push({ kind: 'server_away', lease: server, dispatchIds })
+    } else if (server.state === 'suspect') {
+      events.push({ kind: 'server_suspect', lease: server, dispatchIds })
     }
   }
   for (const lease of dispatches.filter((d) => active.has(d.dispatchId))) {

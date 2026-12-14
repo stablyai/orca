@@ -97,7 +97,8 @@ export type FederationDispatchLease = {
 }
 
 export type FederationLeaseEvent =
-  | { kind: 'server_suspect'; lease: FederationServerLease }
+  /** dispatchIds: its unresolved work, which stays put; the Run is told how to call the host lost. */
+  | { kind: 'server_suspect'; lease: FederationServerLease; dispatchIds: string[] }
   | { kind: 'server_lost'; lease: FederationServerLease; dispatchIds: string[] }
   | { kind: 'server_recovered'; lease: FederationServerLease }
   /** dispatchIds: its work, which may move now (owner policy for a sleeping host); the zombie rule covers a wake. */

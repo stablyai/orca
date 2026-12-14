@@ -23,6 +23,7 @@ import {
   readDispatchLeaseEvent,
   readServerAwayEvent,
   readServerWokeEvent,
+  awayNoticeGraceMs,
   type DispatchLeaseEvent,
   type ServerAwayEvent
 } from './worker-move-leases'
@@ -30,13 +31,9 @@ import {
 /** A lost worker is resumed elsewhere at most this many times, each after its backoff. */
 export const AUTO_RESUME_BACKOFF_MS = [30_000, 120_000, 480_000] as const
 const SUPERSEDE_TIMEOUT_MS = 30_000
-// Away for these reasons past this grace, the Run is told to recover its worker; a suspended pool resumes in place.
-const AWAY_GRACE_MS: ReadonlyMap<string, number> = new Map([
-  ['notice', 0],
-  ['laptop_silent', 120_000]
-])
 // Shown as the caller of a resume nobody typed; the start binds by the Task's Run, not by it.
 const AUTO_RESUME_CALLER = 'orca:auto-resume'
+const SILENT_STATES: ReadonlySet<string> = new Set(['away', 'suspect'])
 
 type Timer = { cancel: () => void }
 
@@ -131,21 +128,22 @@ export class WorkerAutoResume {
    */
   private observeAway(away: ServerAwayEvent): void {
     const parked = away.awayReason === 'pool_suspended' && parkedPoolPods().has(away.environmentId)
-    const grace = parked ? 0 : AWAY_GRACE_MS.get(away.awayReason ?? '')
+    const grace = parked ? 0 : awayNoticeGraceMs(away)
     if (grace === undefined) {
       return
     }
     for (const dispatchId of away.dispatchIds) {
-      this.afterAway(dispatchId, away.environmentId, grace, parked)
+      this.afterAway(dispatchId, away, grace, parked)
     }
   }
 
   private afterAway(
     dispatchId: string,
-    environmentId: string,
+    away: ServerAwayEvent,
     graceMs: number,
     parked: boolean
   ): void {
+    const { environmentId } = away
     const db = this.deps.runtime.getOrchestrationDb()
     const record = getRemoteDispatch(db, dispatchId)
     // An automation's run places itself again by its own retries.
@@ -166,9 +164,9 @@ export class WorkerAutoResume {
         void this.resume(event)
       } else if (lost) {
         this.schedule(event)
-      } else if (serverLeaseStates(this.deps.runtime).get(environmentId) === 'away') {
+      } else if (SILENT_STATES.has(serverLeaseStates(this.deps.runtime).get(environmentId) ?? '')) {
         // Not back within the grace, and not proven stopped: only its owner can call it gone.
-        noticeAwayNotReplaced(this.deps.runtime, event)
+        noticeAwayNotReplaced(this.deps.runtime, { ...event, episode: away.episode })
       }
     }, graceMs)
     this.pending.set(dispatchId, timer)

@@ -177,19 +177,37 @@ export function movingOperationOf(lease: DispatchLease): string | null {
   return parsed.success ? parsed.data.operationId : null
 }
 
-/** A host that went away (asleep, silent laptop) with its active work, as the lease monitor names it. */
+/** A host that went away (asleep, silent laptop) or fell silent (suspect) with its active work. */
 export type ServerAwayEvent = {
   environmentId: string
+  /** null while only suspect. */
   awayReason: string | null
+  suspect: boolean
+  /** Names one silence: its last answer, kept from suspect into away. */
+  episode: string
   dispatchIds: string[]
+}
+
+// Away for these reasons past this grace, the Run is told to recover its worker; a suspended pool resumes in place.
+const AWAY_GRACE_MS: ReadonlyMap<string, number> = new Map([
+  ['notice', 0],
+  ['laptop_silent', 120_000]
+])
+// Silent past this, a host with no away reason (a joined or paired server) gets the same notice.
+const SUSPECT_GRACE_MS = 120_000
+
+/** How long after this event the Run is told its worker waits on a silent host; undefined: never. */
+export function awayNoticeGraceMs(away: ServerAwayEvent): number | undefined {
+  return away.suspect ? SUSPECT_GRACE_MS : AWAY_GRACE_MS.get(away.awayReason ?? '')
 }
 
 const AwayEvent = lazyZodSchema(() =>
   z.object({
-    kind: z.literal('server_away'),
+    kind: z.enum(['server_away', 'server_suspect']),
     lease: z.object({
       environmentId: z.string().min(1),
-      awayReason: z.string().nullable().optional()
+      awayReason: z.string().nullable().optional(),
+      lastSeenAt: z.string().nullable().optional()
     }),
     dispatchIds: z.array(z.string()).optional()
   })
@@ -200,7 +218,10 @@ export function readServerAwayEvent(event: unknown): ServerAwayEvent | null {
   return parsed.success
     ? {
         environmentId: parsed.data.lease.environmentId,
-        awayReason: parsed.data.lease.awayReason ?? null,
+        awayReason:
+          parsed.data.kind === 'server_suspect' ? null : (parsed.data.lease.awayReason ?? null),
+        suspect: parsed.data.kind === 'server_suspect',
+        episode: parsed.data.lease.lastSeenAt ?? 'unseen',
         dispatchIds: parsed.data.dispatchIds ?? []
       }
     : null

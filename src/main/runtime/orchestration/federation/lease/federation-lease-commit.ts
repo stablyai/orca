@@ -107,7 +107,7 @@ export function commitServerProbe(
   const serverEvents = step.events.map((event) =>
     event.kind === 'server_lost'
       ? { ...event, dispatchIds: work.map((facts) => facts.dispatchId) }
-      : event.kind === 'server_away'
+      : event.kind === 'server_away' || event.kind === 'server_suspect'
         ? {
             ...event,
             dispatchIds: work

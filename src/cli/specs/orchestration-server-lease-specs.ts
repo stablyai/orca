@@ -23,7 +23,7 @@ export const ORCHESTRATION_SERVER_LEASE_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'server'],
     notes: [
       'Use only once the server is known to be off (machine powered off, pod deleted and fenced): work still running there would run twice.',
-      'Its workers then resume elsewhere from their newest archived turn, up to three tries.',
+      'It marks the whole host lost: every worker of this Orca there, of every Run and idle or not, is reported lost and resumes elsewhere from its newest archived turn, up to three tries. To recover one worker only, use worker-move --dispatch <id> --to <server> --lost.',
       'A server that answers again is live again; its dispatches report recovered, or zombie when they were already replaced.'
     ]
   },

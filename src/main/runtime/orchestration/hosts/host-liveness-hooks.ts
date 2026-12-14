@@ -7,6 +7,8 @@ import { readServerLease } from '../db/federation/federation-lease-store'
 import { listJoinedWorkers } from '../worker-join/joined-worker-store'
 import { isConnected } from '../worker-join/pool-manager/pool-pod-members'
 import { isPoolManagerHost } from '../worker-join/pool-manager/pool-manager-hosts'
+import { listStoredHosts } from '../db/hosts/host-registry-store'
+import type { FederationAwayReason } from '../../../../shared/orchestration/federation/federation-lease-contract'
 import { COORDINATOR_HOST_ID } from '../../../../shared/orchestration/hosts/host-registry-contract'
 
 /** A runtime with its liveness lease monitor. */
@@ -33,8 +35,14 @@ export function installHostLivenessHooks(runtime: LivenessRuntime): void {
         .map((job) => job.environmentId)
         .filter((environmentId) => environmentId !== COORDINATOR_HOST_ID)
     )
-  const away = (): Map<string, 'pool_suspended'> =>
-    new Map([...poolAwayIds(db())].map((id) => [id, 'pool_suspended' as const] as const))
+  // A silent laptop counts as away (not suspect), so its Runs are told how to recover its work.
+  const away = (): Map<string, FederationAwayReason> =>
+    new Map<string, FederationAwayReason>([
+      ...listStoredHosts(db()).flatMap((host) =>
+        host.hostClass === 'laptop' ? [[host.environmentId, 'laptop_silent'] as const] : []
+      ),
+      ...[...poolAwayIds(db())].map((id) => [id, 'pool_suspended'] as const)
+    ])
   // Pool members are the servers the recipe's evidence (e.g. their pods) can speak for.
   const evidenceScope = (): ReadonlySet<string> =>
     new Set(listPoolMembers(db()).flatMap((member) => member.environmentId ?? []))
@@ -90,7 +98,8 @@ export function ensureHostLeases(runtime: LivenessRuntime): void {
 }
 
 /** A pool pod joined, or came back on its kept volume: liveness leases it now, not at its next idle
- *  check, so placement takes it like the pool's first pod. */
+ *  check, so placement takes it like the pool's first pod. A pod its pool reports deleted is written
+ *  away now too, so its work resumes without waiting for the next probe round. */
 export function leaseJoinedPoolPods(runtime: LivenessRuntime): void {
   installHostLivenessHooks(runtime)
   const db = runtime.getOrchestrationDb()
@@ -104,6 +113,10 @@ export function leaseJoinedPoolPods(runtime: LivenessRuntime): void {
           lease.awayReason === 'pool_suspended' &&
           !away.has(environmentId))
       )
+    }) ||
+    [...parkedPoolPods()].some((environmentId) => {
+      const state = readServerLease(db, environmentId)?.state
+      return state === 'live' || state === 'suspect'
     })
   ) {
     runtime.getFederationLeases().ensure(true)

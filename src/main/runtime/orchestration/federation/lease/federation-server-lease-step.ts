@@ -156,7 +156,10 @@ export function stepServerLease(
     suspectSince: iso(input.now),
     evidence: input.evidence ?? named.evidence
   }
-  return { ...unchanged(suspect), events: [{ kind: 'server_suspect', lease: suspect }] }
+  return {
+    ...unchanged(suspect),
+    events: [{ kind: 'server_suspect', lease: suspect, dispatchIds: [] }]
+  }
 }
 
 function answeredStep(

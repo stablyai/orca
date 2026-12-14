@@ -92,7 +92,7 @@ Silence alone never makes a server or laptop `lost`, and Orca does not start a s
 orca orchestration server-lost --server <host>
 ```
 
-Its workers then resume elsewhere. If the host comes back instead, they continue there. A silent server stays `suspect` with no notice; run `server-lost` for it the same way. Mark laptops with `host-set --class laptop` so a silent one counts as `away` and its Runs get the notice. The timings can be tuned on the coordinator with `ORCA_FEDERATION_LEASE_PROBE_MS`, `ORCA_FEDERATION_LEASE_SUSPECT_MS`, `ORCA_FEDERATION_LAPTOP_GRACE_MS` and `ORCA_FEDERATION_AWAY_MAX_MS`.
+Its workers then resume elsewhere. If the host comes back instead, they continue there. A silent server stays `suspect`; 2 minutes into its silence each Run with work there gets the same notice, once per silence. `server-lost` marks the whole host lost: every worker of this Orca there, of every Run. To recover one worker only, use `worker-move --dispatch <id> --to <server> --lost`. Mark laptops with `host-set --class laptop` so a silent one counts as `away` and its Runs get the notice. The timings can be tuned on the coordinator with `ORCA_FEDERATION_LEASE_PROBE_MS`, `ORCA_FEDERATION_LEASE_SUSPECT_MS`, `ORCA_FEDERATION_LAPTOP_GRACE_MS` and `ORCA_FEDERATION_AWAY_MAX_MS`.
 
 ### Automatic resume
 

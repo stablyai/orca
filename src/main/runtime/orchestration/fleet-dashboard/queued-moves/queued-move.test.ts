@@ -28,6 +28,10 @@ function setup() {
     getOrchestrationDb: () => db,
     notifyMessageArrived: () => {},
     listOrchestrationWorkerServers: async () => [],
+    callOrchestrationWorkerServer: async () => ({}),
+    showRepo: async () => {
+      throw new Error('no repo')
+    },
     resolveOrchestrationWorkerServer: async (): Promise<never> => {
       throw new Error('only here is used')
     },

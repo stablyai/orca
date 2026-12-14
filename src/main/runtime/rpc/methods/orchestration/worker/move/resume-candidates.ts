@@ -6,6 +6,9 @@ import { getTaskMoveGeneration } from '../../../../../orchestration/db/session-a
 import { remoteWorkUnfinishedHere } from '../../../../../orchestration/db/federation/leased-dispatch-facts'
 import { dispatchStartedAfter } from '../../../../../orchestration/federation/lease/federation-lease-transitions'
 import { parkedPoolPods } from '../../../../../orchestration/worker-join/pool-manager/parked-pool-pods'
+import { listHostDrains } from '../../../../../orchestration/db/hosts/host-drain-store'
+import { PROJECT_PROBE_MS } from '../../../../../orchestration/hosts/host-repo-selector'
+import { resolveMoveRepo } from './worker-move-target-check'
 import {
   canResumeOnSource,
   federationLeases,
@@ -30,7 +33,10 @@ export type WorkerTargetRequest = {
 
 /** The runtime as resume sees it: placement's chooser when this build has one. */
 export type ResumeHost = LeaseHost &
-  Pick<OrcaRuntimeService, 'listOrchestrationWorkerServers'> & {
+  Pick<
+    OrcaRuntimeService,
+    'listOrchestrationWorkerServers' | 'callOrchestrationWorkerServer' | 'showRepo'
+  > & {
     pickWorkerTarget?: (request: WorkerTargetRequest) => Promise<unknown>
   }
 
@@ -53,9 +59,10 @@ export function takeResumeRefusal(dispatchId: string): string | undefined {
 }
 
 /**
- * Where a lost worker may resume, best first (`here` is this coordinator): placement's choice when
- * present, else every paired server whose lease is live or absent (nothing ran there yet). Away,
- * suspect, lost and left servers never take a resume.
+ * Where a lost worker may resume, best first (`here` is this coordinator): placement's choice, then
+ * every other paired server whose lease is live or absent and that is not draining, so a host
+ * placement ranked out (e.g. full) is still tried before the worker stays lost. Hosts without the
+ * worker's project are dropped. Away, suspect, lost and left servers never take a resume.
  */
 export async function resumeCandidates(
   runtime: ResumeHost,
@@ -64,20 +71,62 @@ export async function resumeCandidates(
   const exclude = canResumeOnSource(runtime, event.dispatchId, event.environmentId)
     ? []
     : [event.environmentId]
-  if (runtime.pickWorkerTarget) {
-    // Called as the runtime's method: placement's chooser reads its hosts through `this`.
-    const pick = (request: WorkerTargetRequest): Promise<unknown> =>
-      Promise.resolve().then(() => runtime.pickWorkerTarget?.(request))
-    return placementTargets(runtime, pick, event, exclude)
-  }
+  // Called as the runtime's method: placement's chooser reads its hosts through `this`.
+  const pick = runtime.pickWorkerTarget
+    ? (request: WorkerTargetRequest): Promise<unknown> =>
+        Promise.resolve().then(() => runtime.pickWorkerTarget?.(request))
+    : null
+  const placed = pick ? await placementTargets(runtime, pick, event, exclude) : []
   const servers = await runtime.listOrchestrationWorkerServers().catch(() => [])
   const states = serverLeaseStates(runtime)
-  return servers
+  const drains = listHostDrains(runtime.getOrchestrationDb())
+  const live = servers
     .filter((server) => {
       const state = states.get(server.environmentId)
-      return !exclude.includes(server.environmentId) && (state === undefined || state === 'live')
+      return (
+        !exclude.includes(server.environmentId) &&
+        !drains.has(server.environmentId) &&
+        (state === undefined || state === 'live')
+      )
     })
     .map((server) => server.environmentId)
+  return await withProject(runtime, event, [...new Set([...placed, ...live])])
+}
+
+/** Keeps the targets where the worker's project exists; all of them when its project has no portable name. */
+async function withProject(
+  runtime: ResumeHost,
+  event: DispatchLeaseEvent,
+  targets: string[]
+): Promise<string[]> {
+  const source = { taskId: event.taskId, environmentId: event.environmentId, conversationId: null }
+  const selector = await resolveMoveRepo(runtime, source, undefined, false).catch(() => undefined)
+  // A path or id names a checkout on the lost host only; the resume resolves it from its archive.
+  if (!selector?.startsWith('name:') || targets.length === 0) {
+    return targets
+  }
+  const found = await Promise.all(
+    targets.map((target) =>
+      (target === 'here'
+        ? runtime.showRepo(selector)
+        : runtime.callOrchestrationWorkerServer(
+            target,
+            'repo.show',
+            { repo: selector },
+            PROJECT_PROBE_MS
+          )
+      ).then(
+        () => true,
+        () => false
+      )
+    )
+  )
+  const kept = targets.filter((_, index) => found[index])
+  if (kept.length < targets.length) {
+    const skipped = targets.filter((_, index) => !found[index])
+    noteResumeRefusal(event.dispatchId, `no project ${selector} on ${skipped.join(', ')}`)
+  }
+  return kept
 }
 
 /** Placement's live hosts that accept the work, run the agent and share no login, in its order. */

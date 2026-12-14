@@ -30,9 +30,33 @@ export function federationLeaseConfig(env: NodeJS.ProcessEnv = process.env): Fed
   }
 }
 
+/** Beyond the call's own timeout: resolving the pairing or dialling a gone pod's tunnel may hang. */
+const PROBE_DEADLINE_SLACK_MS = 2_000
+
 /** One status read of a paired server, pinned to the pairing it resolved and sent as background work.
- *  Never lost from here: errors, an unpairing and silence all leave the lease to evidence or the user. */
+ *  Never lost from here: errors, an unpairing and silence all leave the lease to evidence or the user.
+ *  A probe that does not end by its deadline is silence, so one hung host cannot hold every lease. */
 export async function probeLeasedServer(
+  transport: OrchestrationEnvironmentTransport,
+  probeTimeoutMs: number,
+  environmentId: string
+): Promise<FederationProbeOutcome> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<FederationProbeOutcome>((resolve) => {
+    timer = setTimeout(
+      () => resolve({ kind: 'unreachable' }),
+      probeTimeoutMs + PROBE_DEADLINE_SLACK_MS
+    )
+    timer.unref?.()
+  })
+  try {
+    return await Promise.race([probeOnce(transport, probeTimeoutMs, environmentId), deadline])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function probeOnce(
   transport: OrchestrationEnvironmentTransport,
   probeTimeoutMs: number,
   environmentId: string

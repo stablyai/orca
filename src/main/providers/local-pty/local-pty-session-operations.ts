@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { basename } from 'node:path'
 import type * as pty from 'node-pty'
 import { readPtsName } from '../../pty/process-retirement/node-pty-pts-name'
+import { createPtySignalRouter, isPosixPause } from '../../daemon/pty-subprocess/pty-signal-routing'
 import { readPtyForegroundGroup } from '../../pty/process-retirement/pty-master-foreground-observation'
 import { signalPosixPtyForegroundGroup } from '../../pty/process-retirement/posix-pty-foreground-group'
 import { ptyShellProcessId } from '../../windows/windows-pty-job'
@@ -72,10 +73,28 @@ export async function getLocalPtyAppliedSize(
 }
 
 /** False when the PTY is gone or the kernel refused the signal. */
+const pauseRouters = new WeakMap<object, ReturnType<typeof createPtySignalRouter>>()
+
+/** One router per PTY, so a resume sent right after a pause is delivered after it. */
+function pauseRouterFor(
+  id: string,
+  proc: { pid: number }
+): ReturnType<typeof createPtySignalRouter> {
+  let router = pauseRouters.get(proc)
+  if (!router) {
+    router = createPtySignalRouter(proc, () => ptyProcesses.get(id) === proc)
+    pauseRouters.set(proc, router)
+  }
+  return router
+}
+
 export async function sendLocalPtySignal(id: string, signal: string): Promise<boolean> {
   const proc = ptyProcesses.get(id)
   if (!proc) {
     return false
+  }
+  if (isPosixPause(signal)) {
+    return (await pauseRouterFor(id, proc)(signal)) ?? false
   }
   if ('signalProcess' in proc && typeof proc.signalProcess === 'function') {
     proc.signalProcess(signal)

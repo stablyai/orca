@@ -3,7 +3,7 @@ import type { DisposableNativePty } from './native-pty-spawn'
 import type * as pty from 'node-pty'
 import type { RecognizedAgentProcess } from '../../../shared/agent-status/process/agent-process-recognition'
 import { readPtySlavePath } from '../../../shared/terminal/pty/native-process/pty-slave-line-discipline-echo'
-import { createPtySignalRouter } from './pty-signal-routing'
+import { createPtySignalRouter, isPosixPause } from './pty-signal-routing'
 import {
   observePtyForeground,
   ptyForegroundGroupReader
@@ -266,7 +266,8 @@ export function createDaemonPtySubprocessHandle(args: {
       if (dead) {
         return Promise.resolve(false)
       }
-      if (nativeProc.signalProcess) {
+      // The native host stops only the shell's pid; a pause must stop the agent's group too.
+      if (nativeProc.signalProcess && !isPosixPause(sig)) {
         try {
           nativeProc.signalProcess(sig)
           return Promise.resolve(true)

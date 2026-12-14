@@ -7,6 +7,7 @@ import {
   writeServerLease
 } from '../../../../../orchestration/db/federation/federation-lease-store'
 import { emptyServerLease } from '../../../../../orchestration/federation/lease/federation-server-lease-step'
+import { recordHostTaskRepo } from '../../../../../orchestration/db/hosts/host-repo-store'
 import { resumeCandidates, type ResumeHost } from './resume-candidates'
 
 it('keeps other destinations and only includes the source with its verified recreation fence', async () => {
@@ -24,6 +25,10 @@ it('keeps other destinations and only includes the source with its verified recr
     const runtime: ResumeHost = {
       getOrchestrationDb: () => db,
       listOrchestrationWorkerServers: async () => [],
+      callOrchestrationWorkerServer: async () => ({}),
+      showRepo: async () => {
+        throw new Error('no repo')
+      },
       getFederationLeases: () => ({
         getDispatchLease: (id) => {
           const stored = readDispatchLease(db, id)
@@ -66,6 +71,46 @@ it('keeps other destinations and only includes the source with its verified recr
 
     writeServerLease(db, { ...server, hostIncarnation: 'boot-c' })
     expect(await resumeCandidates(runtime, event)).toEqual(['vm', 'other-pod'])
+  } finally {
+    db.close()
+  }
+})
+
+it('offers every live host with the project, beyond placement, and drops hosts without it', async () => {
+  const db = new OrchestrationDb(':memory:')
+  try {
+    recordHostTaskRepo(db, {
+      taskId: 'task',
+      environmentId: 'lost-vm',
+      hostRepo: 'name:move-test',
+      callerWorktree: null
+    })
+    const server = (environmentId: string) => ({
+      environmentId,
+      name: environmentId,
+      peerFingerprint: 'fp'
+    })
+    const runtime: ResumeHost = {
+      getOrchestrationDb: () => db,
+      listOrchestrationWorkerServers: async () => [server('lost-vm'), server('pod'), server('vm')],
+      callOrchestrationWorkerServer: async (environmentId) => {
+        if (environmentId !== 'vm') {
+          throw new Error('no project')
+        }
+        return {}
+      },
+      showRepo: async () => {
+        throw new Error('no project')
+      },
+      pickWorkerTarget: async () => ({ ok: true, targets: ['pod'] })
+    }
+    const event = {
+      kind: 'dispatch_lost' as const,
+      taskId: 'task',
+      dispatchId: 'dispatch',
+      environmentId: 'lost-vm'
+    }
+    expect(await resumeCandidates(runtime, event)).toEqual(['vm'])
   } finally {
     db.close()
   }

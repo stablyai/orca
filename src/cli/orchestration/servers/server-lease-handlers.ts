@@ -81,7 +81,7 @@ export const ORCHESTRATION_SERVER_LEASE_HANDLERS: Record<string, CommandHandler>
       result,
       json,
       (value) =>
-        `${value.lease.environmentName ?? value.lease.environmentId} marked lost; its work is reported lost for re-placement.`
+        `${value.lease.environmentName ?? value.lease.environmentId} marked lost; every worker of this Orca on it, of every Run, is reported lost for re-placement.`
     )
   },
 

@@ -3,7 +3,13 @@ import { signalPosixPtyForegroundGroup } from '../../pty/process-retirement/posi
 import { readPtyForegroundGroup } from '../../pty/process-retirement/pty-master-foreground-observation'
 import { readPtsName } from '../../pty/process-retirement/node-pty-pts-name'
 
-/** Sends a signal to a POSIX PTY without a native signaller.
+/** A stop or continue on POSIX: it must reach every process group of the PTY, which a native
+ *  signaller (it signals the shell's pid only) does not do. */
+export function isPosixPause(sig: string, platform = process.platform): boolean {
+  return platform !== 'win32' && (sig === 'SIGSTOP' || sig === 'SIGCONT')
+}
+
+/** Sends a signal to a POSIX PTY without a native signaller, and every pause or resume.
  *  Pausing must reach the agent, not only its shell: every group of the PTY stops and resumes together,
  *  in order, so a resume sent right after a pause never lands before it. A pause or resume resolves
  *  whether it was delivered, so a caller never records a stop the kernel refused. */
