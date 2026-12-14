@@ -6,7 +6,6 @@ import { expect, it } from 'vitest'
 import { runProcess } from '@orca/process-host'
 import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '../../agent-hook-listener/providers/claude/claude-hook-plugin'
 import { getPowerShellAgentWrappers } from '../../shell/launch/agents/powershell-agent-wrappers'
-import { getPowerShellGateAgentAliases } from '../../shell/launch/agents/powershell-argv-agent-escaping'
 import { quotePowerShellLiteral } from '../../shell/launch/powershell-native-argument'
 import {
   createSequencedSetupAgentCommands,
@@ -17,7 +16,7 @@ import {
   WINDOWS_RUNNER_MSYS_PATHCONV_RESTORE
 } from './setup-runner-command'
 
-it('defines the agent wrappers and aliases in the Windows gate before running the startup command', () => {
+it('defines the agent wrappers in the Windows gate before running the startup command', () => {
   const sequenced = createSequencedSetupAgentCommands({
     runnerScriptPath: `C:\\${'worktree-dir\\'.repeat(18)}orca\\setup-runner.cmd`,
     startupCommand: 'claude',
@@ -26,7 +25,7 @@ it('defines the agent wrappers and aliases in the Windows gate before running th
   // Longer gates are typed into the pane instead of passed in shell argv (shell-args.ts).
   expect(sequenced.startupCommand.length).toBeLessThanOrEqual(6000)
   expect(sequenced.startupEnv?.[SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]).toBe(
-    `${getPowerShellAgentWrappers()}\n${getPowerShellGateAgentAliases()}`
+    getPowerShellAgentWrappers()
   )
   const gate = Buffer.from(sequenced.startupCommand.split(' ').at(-1) ?? '', 'base64').toString(
     'utf16le'
@@ -37,13 +36,10 @@ it('defines the agent wrappers and aliases in the Windows gate before running th
 })
 
 // Why native: the gate always runs Windows PowerShell 5.1, whose argv marshalling is what splits the prompt.
-it.skipIf(process.platform !== 'win32').each<[string, string[]]>([
-  ['claude', []],
-  ['gemini', ['--prompt-interactive']],
-  ['droid', []]
-])(
+it.skipIf(process.platform !== 'win32').each(['claude', 'gemini'] as const)(
   'delivers a prompt with embedded quotes to %s once setup finishes',
-  async (agent, leadingArgs) => {
+  async (agent) => {
+    const prompt = 'say "hello there" now\n$HOME `b "" C:\\dir\\" end \\'
     const root = await mkdtemp(join(tmpdir(), 'orca-setup-gate-'))
     try {
       const executable = join(root, `${agent}.exe`)
@@ -56,9 +52,8 @@ it.skipIf(process.platform !== 'win32').each<[string, string[]]>([
       await writeFile(join(root, 'setup.cmd'), '@exit /b 0\r\n')
       const sequenced = createSequencedSetupAgentCommands({
         runnerScriptPath: join(root, 'setup.cmd'),
-        startupCommand: [agent, capture, ...leadingArgs, 'say "hello there" now']
-          .map((part, index) => (index === 0 ? part : quotePowerShellLiteral(part)))
-          .join(' '),
+        startupCommand: `${agent} ${quotePowerShellLiteral(capture)} ${quotePowerShellLiteral(prompt)}`,
+        launchAgent: agent,
         platform: 'windows'
       })
       const env = Object.fromEntries(
@@ -74,10 +69,7 @@ it.skipIf(process.platform !== 'win32').each<[string, string[]]>([
         const result = await runProcess({ program, args, cwd: root, env })
         expect(result.code, JSON.stringify(result)).toBe(0)
       }
-      expect(JSON.parse(await readFile(join(root, 'argv.json'), 'utf8'))).toEqual([
-        ...leadingArgs,
-        'say "hello there" now'
-      ])
+      expect(JSON.parse(await readFile(join(root, 'argv.json'), 'utf8'))).toEqual([prompt])
     } finally {
       await rm(root, { recursive: true, force: true })
     }
