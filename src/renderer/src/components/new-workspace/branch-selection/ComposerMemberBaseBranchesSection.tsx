@@ -135,7 +135,7 @@ export function ComposerMemberBaseBranchesSection({
           <GitBranch className="size-3.5 shrink-0 text-muted-foreground" />
           <span className="truncate">
             {selectable
-              ? t('newWorkspace.memberBaseBranches.choose', 'Repositories & bases')
+              ? t('newWorkspace.memberBaseBranches.choose', 'Repos')
               : t('newWorkspace.memberBaseBranches.title', 'Member base branches ({{count}})', {
                   count
                 })}
