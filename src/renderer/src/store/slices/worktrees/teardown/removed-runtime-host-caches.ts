@@ -1,5 +1,8 @@
 import type { AppState } from '../../../types'
-import { isRemovedRuntimeHostId } from '../../../host-catalog/removed-runtime-host-rows'
+import {
+  isRemovedRuntimeEnvironmentId,
+  isRemovedRuntimeHostId
+} from '../../../host-catalog/removed-runtime-host-rows'
 
 type RuntimeHostCacheState = Pick<
   AppState,
@@ -21,6 +24,8 @@ function omitKeysWhere<R extends object>(record: R, drop: (key: string) => boole
   return next ?? record
 }
 
+const RUNTIME_PREFIX = 'runtime:'
+
 /** Catalog version and authority keys are `repoId\0hostId`. */
 function repoHostKeyHost(key: string): string | null {
   const split = key.indexOf('\0')
@@ -39,9 +44,16 @@ export function pruneRemovedRuntimeHostCaches(
   const removedHost = (hostId: string | null): boolean =>
     isRemovedRuntimeHostId(hostId, removedEnvironmentIds)
   const removedRepoHost = (key: string): boolean => removedHost(repoHostKeyHost(key))
+  // Sender publications are keyed `runtime:${environmentId}` unencoded, so a relayed WSL host's
+  // key (`runtime:relayed-wsl:<machine>:wsl%3Aubuntu`) does not parse as a host id; it is matched
+  // by its environment id as written, besides any canonical key.
+  const removedSenderHost = (key: string): boolean =>
+    removedHost(key) ||
+    (key.startsWith(RUNTIME_PREFIX) &&
+      isRemovedRuntimeEnvironmentId(key.slice(RUNTIME_PREFIX.length), removedEnvironmentIds))
   const agentSenderPublicationsByHost = omitKeysWhere(
     state.agentSenderPublicationsByHost,
-    removedHost
+    removedSenderHost
   )
   const browserSessionProfilesByHostId = omitKeysWhere(
     state.browserSessionProfilesByHostId,
