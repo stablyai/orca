@@ -3,8 +3,10 @@ import path from 'node:path'
 import { buildPosixFallbackPathPrelude } from '../../../shared/shell/command-resolution/posix-version-manager-bin-dirs'
 import { buildPosixCommandPathLookupScript } from '../../../shared/shell/command-resolution/posix-command-path-lookup'
 import {
+  getVersionManagerShimRoots,
   isActiveVersionManagerShimCandidate,
   NO_SHIM_AUTO_INSTALL_ENV,
+  SHIM_ENV_KEYS,
   type ShimProbeRunner
 } from '../../../shared/shell/command-resolution/version-manager-shims'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
@@ -12,10 +14,6 @@ import { runWslProcess } from '../../wsl/execution/wsl-runner'
 const WSL_AGENT_DETECTION_TIMEOUT_MS = 10000
 const WSL_AGENT_DETECTION_PREFIX = '__ORCA_AGENT_PATH__'
 const WSL_AGENT_ENV_PREFIX = '__ORCA_AGENT_ENV__'
-const WSL_SHIM_ENV_KEYS =
-  'HOME PATH MISE_SHIMS_DIR MISE_DATA_DIR XDG_DATA_HOME MISE_SHIMS_FALLBACK_TO_INSTALLED ASDF_DATA_DIR VOLTA_HOME PROTO_HOME NODENV_ROOT PYENV_ROOT'.split(
-    ' '
-  )
 
 export type WslPreflightTarget = {
   distro?: string
@@ -37,7 +35,7 @@ export async function detectWslCommandsOnPath(
     // Skip Windows mounts while walking so an interop binary cannot hide a later guest install (#9725).
     { skipWindowsMountDirs: true }
   )
-  const envEmitLines = WSL_SHIM_ENV_KEYS.map(
+  const envEmitLines = SHIM_ENV_KEYS.map(
     (key) => `[ -n "\$${key}" ] && printf '${WSL_AGENT_ENV_PREFIX}${key}=%s\\n' "\$${key}"`
   )
   // Newlines keep the loop valid in every POSIX shell used here.
@@ -68,53 +66,113 @@ export async function detectWslCommandsOnPath(
       return new Set()
     }
     const { pairs, guestEnv } = parseWslDetectedCommands(result.stdout)
-    const guestCwd =
+    const cwd =
       options.cwd && path.posix.isAbsolute(options.cwd) ? options.cwd : (guestEnv.HOME ?? '/')
-    const runner: ShimProbeRunner = (spec) =>
-      runWslProcess({
-        distro: wslTarget.distro,
-        loginPath: 'preferred',
-        program: spec.program,
-        args: spec.args,
-        cwd: path.posix.isAbsolute(spec.cwd) ? spec.cwd : guestCwd,
-        env: NO_SHIM_AUTO_INSTALL_ENV,
-        timeoutMs: spec.timeoutMs,
-        maxOutputBytes: spec.maxOutputBytes
-      })
+    const roots = getVersionManagerShimRoots('linux', guestEnv, guestEnv.HOME ?? '')
+    const rootByDir = new Map(roots.map((r) => [r.key, r]))
+    const queries = new Map<string, readonly string[]>()
+    for (const p of pairs.values()) {
+      const root = rootByDir.get(
+        path.posix.normalize(path.posix.dirname(p)).replace(/(?<!^)\/+$/, '')
+      )
+      if (!root || root.manager === 'proto') {
+        continue
+      }
+      if (root.manager === 'mise') {
+        queries.set('mise\0bin-paths\0--bin-names', ['mise', 'bin-paths', '--bin-names'])
+        queries.set('mise\0settings\0get\0shims.fallback_to_installed', [
+          'mise',
+          'settings',
+          'get',
+          'shims.fallback_to_installed'
+        ])
+      } else {
+        const name = path.posix.basename(p)
+        queries.set(`${root.manager}\0which\0${name}`, [root.manager, 'which', name])
+      }
+    }
+    if (queries.size === 0) {
+      return new Set(pairs.keys())
+    }
+    const batch = await runWslBatchedShimQueries(wslTarget.distro, cwd, queries)
+    const empty = { code: 1, stdout: '', stderr: '', timedOut: false }
+    const runner: ShimProbeRunner = async (s) =>
+      batch.get(`${s.program}\0${s.args.join('\0')}`) ?? empty
+    const hostKey = `wsl:${wslTarget.distro ?? ''}`
+    const opts = {
+      platform: 'linux' as const,
+      env: guestEnv,
+      homePath: guestEnv.HOME,
+      cwd,
+      hostKey,
+      skipLocalFsInspection: true,
+      runner
+    }
     const active = await Promise.all(
-      [...pairs.entries()].map(async ([cmd, resolvedPath]) =>
-        (await isActiveVersionManagerShimCandidate(resolvedPath, {
-          platform: 'linux',
-          env: guestEnv,
-          homePath: guestEnv.HOME,
-          cwd: guestCwd,
-          hostKey: `wsl:${wslTarget.distro ?? ''}`,
-          skipLocalFsInspection: true,
-          runner
-        }))
-          ? cmd
-          : null
+      [...pairs].map(async ([c, p]) =>
+        (await isActiveVersionManagerShimCandidate(p, opts)) ? c : ''
       )
     )
-    return new Set(active.filter((cmd): cmd is string => cmd !== null))
+    return new Set(active.filter(Boolean))
   } catch {
     return new Set()
   }
 }
 
-function parseWslDetectedCommands(stdout: string): {
-  pairs: Map<string, string>
-  guestEnv: Record<string, string>
-} {
+async function runWslBatchedShimQueries(
+  distro: string | undefined,
+  cwd: string,
+  queries: ReadonlyMap<string, readonly string[]>
+) {
+  const results = new Map<string, Awaited<ReturnType<ShimProbeRunner>>>()
+  const keys = [...queries.keys()]
+  const envLines = Object.entries(NO_SHIM_AUTO_INSTALL_ENV).map(
+    ([k, v]) => `export ${k}=${quotePosixShell(v)}`
+  )
+  const queryLines = [...queries.values()].map((argv, i) => {
+    const q = quotePosixShell(argv[0])
+    const cmd = argv.map(quotePosixShell).join(' ')
+    return `if command -v ${q} >/dev/null 2>&1; then _o=$(${cmd} 2>&1); _r=$?; else _o=__ORCA_MGR_MISSING__; _r=127; fi\nprintf '__ORCA_SHIM_RES__${i}\\t%s\\t%s\\n' "$_r" "$(printf '%s' "$_o" | tr '\\n\\r' '\\037 ')"`
+  })
+  const script = [buildPosixFallbackPathPrelude(), ...envLines, ...queryLines].join('\n')
+  const res = await runWslProcess({
+    distro,
+    loginPath: 'preferred',
+    cwd,
+    script,
+    shell: 'sh',
+    timeoutMs: 3500
+  }).catch(() => null)
+  for (const line of res && !res.timedOut ? res.stdout.split(/\r?\n/) : []) {
+    if (!line.startsWith('__ORCA_SHIM_RES__')) {
+      continue
+    }
+    const [idx, rc, ...rest] = line.slice('__ORCA_SHIM_RES__'.length).split('\t')
+    const key = keys[Number(idx)]
+    if (key) {
+      const text = rest.join('\t').replaceAll('\x1f', '\n')
+      const miss = text.trim() === '__ORCA_MGR_MISSING__'
+      results.set(key, {
+        code: miss ? 1 : Number(rc),
+        stdout: miss ? '' : text,
+        stderr: '',
+        timedOut: false
+      })
+    }
+  }
+  return results
+}
+
+function parseWslDetectedCommands(stdout: string) {
   const pairs = new Map<string, string>()
   const guestEnv: Record<string, string> = {}
   for (const rawLine of stdout.split(/\r?\n/)) {
     const line = rawLine.trim()
     if (line.startsWith(WSL_AGENT_ENV_PREFIX)) {
       const payload = line.slice(WSL_AGENT_ENV_PREFIX.length)
-      const eqIndex = payload.indexOf('=')
-      if (eqIndex > 0) {
-        guestEnv[payload.slice(0, eqIndex)] = payload.slice(eqIndex + 1)
+      const eq = payload.indexOf('=')
+      if (eq > 0) {
+        guestEnv[payload.slice(0, eq)] = payload.slice(eq + 1)
       }
       continue
     }

@@ -82,8 +82,7 @@ export async function readAgentCliVersion(
     launch.program,
     spawnEnv.PATH ?? spawnEnv.Path,
     launch.cwd ?? process.cwd(),
-    operation?.signal,
-    spawnEnv
+    operation?.signal
   )
   assertStructuredAgentResolutionCurrent(operation)
   if (absent) {

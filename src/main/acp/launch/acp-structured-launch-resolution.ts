@@ -131,7 +131,7 @@ export function resolveAcpLaunchInvocation(
   return resolveAgainAfterRefreshOnMissingProgram(
     () => readAcpLaunchInvocation(spec, accountHome, deps),
     deps.refreshEnvironmentAfterMiss,
-    { env: ({ env }) => env, cwd: deps.resolveWorkingDirectory, agent: spec.agent },
+    { env: ({ env }) => env, cwd: deps.resolveWorkingDirectory },
     deps.operation
   )
 }

@@ -43,7 +43,6 @@ import {
   detectInstalledAgents,
   type InstalledAgentDetectionOptions
 } from './installed-agent-detection'
-import { clearVersionManagerShimCache } from '../../shared/shell/command-resolution/version-manager-shims'
 export { detectAgentCommandsOnHost } from './agent-command-detection'
 export {
   detectInstalledAgents,
@@ -149,15 +148,13 @@ export async function refreshShellPathAndDetectAgents(
   options?: InstalledAgentDetectionOptions,
   force: boolean | 'if-idle' = true
 ): Promise<RefreshAgentsResult> {
-  if (force === true) {
-    clearVersionManagerShimCache()
-  }
+  const nextOptions = force === true ? { ...options, clearShimCache: true } : options
   const wslTarget = getPreflightWslTarget(context)
   if (wslTarget) {
     // Discard cached guest PATH before detecting a newly installed WSL CLI.
     invalidateWslGuestEnvironment(wslTarget.distro)
     return {
-      agents: await detectInstalledAgents(context, options),
+      agents: await detectInstalledAgents(context, nextOptions),
       addedPathSegments: [],
       shellHydrationOk: true,
       pathSource: 'sync_seed_only',
@@ -166,12 +163,13 @@ export async function refreshShellPathAndDetectAgents(
   }
 
   const hydration = await hydrateShellPath({ force })
+  const added = hydration.ok ? mergePathSegments(hydration.segments) : []
   if (force === true && process.platform === 'win32') {
     await refreshAgentCommandSearchPath(true, context)
   }
   return {
-    agents: await detectInstalledAgents(context, options),
-    addedPathSegments: hydration.ok ? mergePathSegments(hydration.segments) : [],
+    agents: await detectInstalledAgents(context, nextOptions),
+    addedPathSegments: added,
     shellHydrationOk: hydration.ok,
     pathSource: hydration.ok ? 'shell_hydrate' : 'sync_seed_only',
     pathFailureReason: hydration.failureReason

@@ -43,6 +43,7 @@ function cacheKeyForOptions(options?: InstalledAgentDetectionOptions): string {
     onlyTuiAgent,
     cwd,
     useCachedPathOnly: _forcedByPassiveRevalidation,
+    clearShimCache: _ignoredByPassiveRevalidation,
     ...unexpectedOptions
   } = options ?? {}
   // Compile-time check: any new InstalledAgentDetectionOptions field must be added to this key.

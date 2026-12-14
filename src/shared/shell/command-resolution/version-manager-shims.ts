@@ -1,16 +1,10 @@
-import { homedir } from 'node:os'
 import path from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { waitForPromiseWithSignal } from '../../concurrency/abort-signal-reason'
 import { isRunnableCommandAsync } from './cli-fs-reads'
-import * as shimRoots from './version-manager-shim-roots'
+import * as sr from './version-manager-shim-roots'
 
-export {
-  hasVersionManagerShimDirectory,
-  NO_SHIM_AUTO_INSTALL_ENV,
-  type VersionManagerKind
-} from './version-manager-shim-roots'
-
+export * from './version-manager-shim-roots'
 export type ShimProbeRunner = (spec: {
   program: string
   args: readonly string[]
@@ -25,7 +19,6 @@ export type ShimProbeRunner = (spec: {
   timedOut: boolean
   outputTruncated?: boolean
 }>
-
 export type VersionManagerShimCheckOptions = {
   env?: NodeJS.ProcessEnv
   cwd?: string
@@ -34,162 +27,107 @@ export type VersionManagerShimCheckOptions = {
   hostKey?: string
   signal?: AbortSignal
   skipLocalFsInspection?: boolean
+  useCachedOnly?: boolean
   runner?: ShimProbeRunner
 }
-
-const MAX_CACHE_ENTRIES = 128
-const CACHE_TTL_MS = 30_000
-const FAILED_RETRY_TTL_MS = 10_000
-const MAX_CONCURRENT_PROBES = 4
-const MAX_OUTPUT_BYTES = 64 * 1024
-const PROBE_DEADLINE_MS = 2_500
-
-type MiseBatchValue =
+type MiseBatch =
   | { kind: 'names'; names: ReadonlySet<string> }
-  | { kind: 'fallback-enabled' | 'use-which' | 'indeterminate' }
-type ProbeCtx = {
-  platform: NodeJS.Platform
-  isWin: boolean
-  probeEnv: NodeJS.ProcessEnv
-  cwd: string
-  skipLocalFs: boolean
-  runner: ShimProbeRunner
+  | { kind: 'fallback' | 'use-which' | 'indet' }
+type Bucket = {
+  expiresAt: number
+  mise?: Promise<MiseBatch>
+  items: Map<string, Promise<boolean>>
+  inspected: Map<string, ReturnType<typeof sr.inspectLocalVersionManagerShim>>
+  managerBin?: Promise<string | null>
 }
-
-const probeCache = shimRoots.createBoundedTtlCache<boolean | MiseBatchValue>(
-  MAX_CACHE_ENTRIES,
-  CACHE_TTL_MS
-)
-let activeProbes = 0
-const probeWaiters: (() => void)[] = []
-
-export function clearVersionManagerShimCache(): void {
-  probeCache.clear()
-}
-
-const isBadProbe = (res: Awaited<ReturnType<ShimProbeRunner>> | null): res is null =>
+const buckets = new Map<string, Bucket>()
+let active = 0
+const waiters: (() => void)[] = []
+export const clearVersionManagerShimCache = (): void => buckets.clear()
+const isBad = (res: Awaited<ReturnType<ShimProbeRunner>> | null): res is null =>
   !res || res.timedOut || Boolean(res.outputTruncated)
 const defaultRunner: ShimProbeRunner = (spec) =>
   runProcess({ ...spec, killOnOutputLimit: true, terminationBarrier: true })
-
 async function runBoundedProbe(
-  ctx: ProbeCtx,
-  program: string,
-  args: readonly string[],
-  deadlineMs: number
+  runner: ShimProbeRunner,
+  spec: { program: string; args: readonly string[]; cwd: string; env: NodeJS.ProcessEnv },
+  deadline: number
 ) {
   const timedOut = { code: null, stdout: '', stderr: '', timedOut: true }
-  if (activeProbes >= MAX_CONCURRENT_PROBES) {
-    const remaining = deadlineMs - Date.now()
-    const granted =
-      remaining > 0 &&
+  if (active >= 4) {
+    const left = deadline - Date.now()
+    const ok =
+      left > 0 &&
       (await new Promise<boolean>((resolve) => {
-        const onGrant = () => ((clearTimeout(timer), (activeProbes += 1)), resolve(true))
-        const timer = setTimeout(() => {
-          const idx = probeWaiters.indexOf(onGrant)
-          if (idx !== -1) {
-            probeWaiters.splice(idx, 1)
-          }
+        const grant = () => ((clearTimeout(t), (active += 1)), resolve(true))
+        const t = setTimeout(() => {
+          waiters.splice(waiters.indexOf(grant) >>> 0, waiters.includes(grant) ? 1 : 0)
           resolve(false)
-        }, remaining)
-        timer.unref?.()
-        probeWaiters.push(onGrant)
+        }, left)
+        t.unref?.()
+        waiters.push(grant)
       }))
-    if (!granted) {
+    if (!ok) {
       return timedOut
     }
   } else {
-    activeProbes += 1
+    active += 1
   }
   try {
-    const timeoutMs = deadlineMs - Date.now()
-    return timeoutMs <= 0
-      ? timedOut
-      : await ctx.runner({
-          program,
-          args,
-          cwd: ctx.cwd,
-          env: ctx.probeEnv,
-          timeoutMs,
-          maxOutputBytes: MAX_OUTPUT_BYTES
-        })
+    const timeoutMs = deadline - Date.now()
+    return timeoutMs <= 0 ? timedOut : await runner({ ...spec, timeoutMs, maxOutputBytes: 65_536 })
   } catch {
     return null
   } finally {
-    activeProbes = Math.max(0, activeProbes - 1)
-    probeWaiters.shift()?.()
+    active = Math.max(0, active - 1)
+    waiters.shift()?.()
   }
 }
 
 async function probeMiseBatch(
   program: string,
-  ctx: ProbeCtx
-): Promise<{ value: MiseBatchValue; ttlMs: number }> {
-  const deadlineMs = Date.now() + PROBE_DEADLINE_MS
-  const indet = { value: { kind: 'indeterminate' as const }, ttlMs: FAILED_RETRY_TTL_MS }
+  runner: ShimProbeRunner,
+  opt: { platform: NodeJS.Platform; env: NodeJS.ProcessEnv; cwd: string; skipFs: boolean }
+): Promise<MiseBatch> {
+  const { platform, env, cwd, skipFs } = opt
+  const isWin = platform === 'win32'
+  const deadline = Date.now() + 2_500
+  const run = (args: readonly string[]) =>
+    runBoundedProbe(runner, { program, args, cwd, env }, deadline)
   const [binRes, fbRes] = await Promise.all([
-    runBoundedProbe(ctx, program, ['bin-paths', '--bin-names'], deadlineMs),
-    runBoundedProbe(ctx, program, ['settings', 'get', 'shims.fallback_to_installed'], deadlineMs)
+    run(['bin-paths', '--bin-names']),
+    run(['settings', 'get', 'shims.fallback_to_installed'])
   ])
-  if (isBadProbe(fbRes) || isBadProbe(binRes)) {
-    return indet
-  }
-  if (fbRes.code === 0 && shimRoots.isTruthyEnvFlag(fbRes.stdout)) {
-    return { value: { kind: 'fallback-enabled' }, ttlMs: CACHE_TTL_MS }
-  }
+  const unknownSet = /unknown setting|not found|invalid setting|no such setting|invalid key/i
   if (
-    fbRes.code !== 0 &&
-    !/unknown setting|not found|invalid setting|no such setting|invalid key/i.test(
-      `${fbRes.stdout}\n${fbRes.stderr}`
-    )
+    isBad(fbRes) ||
+    isBad(binRes) ||
+    (fbRes.code !== 0 && !unknownSet.test(`${fbRes.stdout}\n${fbRes.stderr}`))
   ) {
-    return indet
+    return { kind: 'indet' }
+  }
+  if (fbRes.code === 0 && sr.isTruthyEnvFlag(fbRes.stdout)) {
+    return { kind: 'fallback' }
   }
   if (binRes.code === 0) {
     const names = new Set<string>()
-    for (const raw of shimRoots.nonEmptyLines(binRes.stdout)) {
-      const stripped = shimRoots.stripRecognizedExecutableSuffix(raw, ctx.isWin, ctx.probeEnv)
-      names
-        .add(ctx.isWin ? stripped.toLowerCase() : stripped)
-        .add(ctx.isWin ? raw.toLowerCase() : raw)
+    for (const raw of sr.nonEmptyLines(binRes.stdout)) {
+      const s = sr.stripExeSuffix(raw, isWin, env)
+      names.add(isWin ? s.toLowerCase() : s).add(isWin ? raw.toLowerCase() : raw)
     }
-    return { value: { kind: 'names', names }, ttlMs: CACHE_TTL_MS }
+    return { kind: 'names', names }
   }
-  if (
-    !/unexpected argument|unknown option|unknown flag|unrecognized/i.test(
-      `${binRes.stdout}\n${binRes.stderr}`
-    )
-  ) {
-    return indet
+  const badFlag = /unexpected argument|unknown option|unknown flag|unrecognized/i
+  const plain =
+    !skipFs && badFlag.test(`${binRes.stdout}\n${binRes.stderr}`) ? await run(['bin-paths']) : null
+  if (!badFlag.test(`${binRes.stdout}\n${binRes.stderr}`) || (!skipFs && isBad(plain))) {
+    return { kind: 'indet' }
   }
-  const plainRes = ctx.skipLocalFs
-    ? null
-    : await runBoundedProbe(ctx, program, ['bin-paths'], deadlineMs)
-  if (!ctx.skipLocalFs && isBadProbe(plainRes)) {
-    return indet
+  if (!plain || plain.code !== 0) {
+    return { kind: 'use-which' }
   }
-  if (!plainRes || plainRes.code !== 0) {
-    return { value: { kind: 'use-which' }, ttlMs: CACHE_TTL_MS }
-  }
-  const names = await shimRoots.collectRunnableNamesInDirs(
-    shimRoots.nonEmptyLines(plainRes.stdout),
-    ctx.platform,
-    ctx.probeEnv
-  )
-  return { value: { kind: 'names', names }, ttlMs: CACHE_TTL_MS }
-}
-
-export async function checkActiveAgentCommand(
-  command: string,
-  env: NodeJS.ProcessEnv | undefined,
-  getCwd: (() => Promise<string> | string) | undefined,
-  signal?: AbortSignal
-): Promise<boolean> {
-  if (!path.isAbsolute(command)) {
-    return true
-  }
-  const cwd = (await waitForPromiseWithSignal(Promise.resolve(getCwd?.()), signal)) ?? homedir()
-  return isActiveVersionManagerShimCandidate(command, { env, cwd, signal })
+  const dirs = sr.nonEmptyLines(plain.stdout)
+  return { kind: 'names', names: await sr.collectRunnableNamesInDirs(dirs, platform, env) }
 }
 
 /** Returns false ONLY when candidatePath is a confirmed inactive version-manager shim. */
@@ -202,109 +140,103 @@ export async function isActiveVersionManagerShimCandidate(
   const isWin = platform === 'win32'
   const api = isWin ? path.win32 : path.posix
   const env = options.env ?? process.env
-  const home =
-    options.homePath ??
-    shimRoots.readEnvValue(env, 'HOME', isWin) ??
-    (isWin ? shimRoots.readEnvValue(env, 'USERPROFILE', true) : undefined) ??
-    (options.skipLocalFsInspection ? '' : homedir())
-  const roots =
-    candidatePath && api.isAbsolute(candidatePath)
-      ? shimRoots.getVersionManagerShimRoots(platform, env, home)
-      : []
-  const root = roots.find(
-    (r) => r.key === shimRoots.normalizeShimDir(api.dirname(candidatePath), isWin)
-  )
-  const cmd = root
-    ? shimRoots.stripRecognizedExecutableSuffix(api.basename(candidatePath), isWin, env)
-    : ''
+  const home = sr.resolveShimHome(env, isWin, options.homePath, options.skipLocalFsInspection)
+  if (!candidatePath || !api.isAbsolute(candidatePath)) {
+    return true
+  }
+  const roots = sr.getVersionManagerShimRoots(platform, env, home)
+  const root = roots.find((r) => r.key === sr.normalizeShimDir(api.dirname(candidatePath), isWin))
+  const cmd = root ? sr.stripExeSuffix(api.basename(candidatePath), isWin, env) : ''
+  const miseFb = sr.readEnvValue(env, 'MISE_SHIMS_FALLBACK_TO_INSTALLED', isWin)
   if (
     !root ||
     !cmd ||
-    cmd === '.' ||
-    cmd === '..' ||
-    !shimRoots.SAFE_BASENAME_RE.test(cmd) ||
-    (root.manager === 'volta' && shimRoots.VOLTA_OWN_BINS.has(cmd.toLowerCase()))
+    /^\.\.?$/.test(cmd) ||
+    !sr.SAFE_BASENAME_RE.test(cmd) ||
+    (root.manager === 'volta' && /^volta(?:-shim|-migrate)?$/i.test(cmd)) ||
+    (root.manager === 'mise' && sr.isTruthyEnvFlag(miseFb))
   ) {
     return true
   }
-  const skipLocalFs = options.skipLocalFsInspection === true
-  const inspected = skipLocalFs
-    ? { confirmed: root.manager !== 'proto' }
-    : await waitForPromiseWithSignal(
-        shimRoots.inspectLocalVersionManagerShim(candidatePath, root, platform, env),
-        options.signal
-      )
-  if (
-    !inspected.confirmed ||
-    (root.manager === 'mise' &&
-      shimRoots.isTruthyEnvFlag(
-        shimRoots.readEnvValue(env, 'MISE_SHIMS_FALLBACK_TO_INSTALLED', isWin)
-      ))
-  ) {
+  const cwd = options.cwd ?? (home || (isWin ? 'C:\\' : '/'))
+  const cwdKey = sr.normalizeShimDir(cwd, isWin)
+  const baseKey = `${options.hostKey ?? 'local'}\0${root.manager}\0${root.key}\0${cwdKey}\0${sr.computeShimEnvDigest(env, isWin)}`
+  const cmdKey = isWin ? cmd.toLowerCase() : cmd
+
+  let bucket = buckets.get(baseKey)
+  const fresh = Boolean(bucket && bucket.expiresAt > Date.now())
+  if (bucket && (fresh || options.useCachedOnly)) {
+    buckets.delete(baseKey)
+    buckets.set(baseKey, bucket)
+    const cachedItem = bucket.items.get(cmdKey)
+    if (cachedItem) {
+      return waitForPromiseWithSignal(cachedItem, options.signal)
+    }
+  }
+  if (options.useCachedOnly) {
     return true
   }
-  const managerProgram = skipLocalFs
-    ? root.manager
-    : await waitForPromiseWithSignal(
-        shimRoots.resolveVersionManagerExecutable(
-          root.manager,
-          inspected.managerExecutable,
-          platform,
-          env,
-          home,
-          new Set(roots.map((r) => r.key))
-        ),
-        options.signal
-      )
-  if (!managerProgram) {
+  if (!bucket || !fresh) {
+    buckets.delete(baseKey)
+    if (buckets.size >= 128) {
+      buckets.delete(buckets.keys().next().value!)
+    }
+    bucket = { expiresAt: Date.now() + 30_000, items: new Map(), inspected: new Map() }
+    buckets.set(baseKey, bucket)
+  }
+  const skipFs = options.skipLocalFsInspection === true
+  const inspP: Promise<sr.ShimInspection> =
+    bucket.inspected.get(cmdKey) ??
+    (skipFs
+      ? Promise.resolve({ confirmed: root.manager !== 'proto' })
+      : sr.inspectLocalVersionManagerShim(candidatePath, root, isWin, env))
+  bucket.inspected.set(cmdKey, inspP)
+  const inspected = await waitForPromiseWithSignal(inspP, options.signal)
+  if (!inspected.confirmed) {
+    bucket.items.set(cmdKey, Promise.resolve(true))
     return true
   }
-  const ctx: ProbeCtx = {
-    platform,
-    isWin,
-    probeEnv: { ...env, ...shimRoots.NO_SHIM_AUTO_INSTALL_ENV },
-    cwd: options.cwd ?? (home || (isWin ? 'C:\\' : '/')),
-    skipLocalFs,
-    runner: options.runner ?? defaultRunner
+  const rootKeys = new Set(roots.map((r) => r.key))
+  bucket.managerBin ??= inspected.managerExecutable
+    ? Promise.resolve(inspected.managerExecutable)
+    : skipFs
+      ? Promise.resolve(root.manager)
+      : sr.resolveVersionManagerExecutable(root.manager, platform, env, home, rootKeys)
+  const mgr = await waitForPromiseWithSignal(bucket.managerBin, options.signal)
+  if (!mgr) {
+    return true
   }
-  const baseKey = `${options.hostKey ?? 'local'}\0${root.manager}\0${root.key}\0${shimRoots.normalizeShimDir(ctx.cwd, isWin)}\0${shimRoots.computeShimEnvDigest(env, isWin)}`
+  const probeEnv = { ...env, ...sr.NO_SHIM_AUTO_INSTALL_ENV }
+  const runner = options.runner ?? defaultRunner
   if (root.manager === 'mise') {
-    const batch = await waitForPromiseWithSignal(
-      probeCache.getOrCompute(baseKey, () => probeMiseBatch(managerProgram, ctx)),
-      options.signal
-    )
+    bucket.mise ??= probeMiseBatch(mgr, runner, { platform, env: probeEnv, cwd, skipFs })
+    const batch = await waitForPromiseWithSignal(bucket.mise, options.signal)
     if (batch.kind === 'names') {
-      return batch.names.has(isWin ? cmd.toLowerCase() : cmd)
+      const ok = batch.names.has(cmdKey)
+      bucket.items.set(cmdKey, Promise.resolve(ok))
+      return ok
     }
     if (batch.kind !== 'use-which') {
       return true
     }
   }
-  const target = root.manager === 'proto' ? inspected.protoToolId! : cmd
-  return waitForPromiseWithSignal(
-    probeCache.getOrCompute(`${baseKey}\0${isWin ? target.toLowerCase() : target}`, async () => {
-      const res = await runBoundedProbe(
-        ctx,
-        managerProgram,
-        [root.manager === 'proto' ? 'bin' : 'which', target],
-        Date.now() + PROBE_DEADLINE_MS
-      )
-      if (isBadProbe(res)) {
-        return { value: true, ttlMs: FAILED_RETRY_TTL_MS }
+  let itemP = bucket.items.get(cmdKey)
+  if (!itemP) {
+    const args = root.manager === 'proto' ? ['bin', inspected.protoToolId!] : ['which', cmd]
+    const spec = { program: mgr, args, cwd, env: probeEnv }
+    itemP = runBoundedProbe(runner, spec, Date.now() + 2_500).then((res) => {
+      if (isBad(res)) {
+        return true
       }
       if (res.code === 0) {
-        const resolved = shimRoots.nonEmptyLines(res.stdout)[0]
-        const ok =
-          resolved && root.manager === 'proto' && !skipLocalFs
-            ? await isRunnableCommandAsync(platform, resolved)
-            : true
-        return { value: ok, ttlMs: resolved ? CACHE_TTL_MS : FAILED_RETRY_TTL_MS }
+        const out = sr.nonEmptyLines(res.stdout)[0]
+        return out && root.manager === 'proto' && !skipFs
+          ? isRunnableCommandAsync(platform, out)
+          : true
       }
-      const inactive = shimRoots.DEFINITIVE_INACTIVE_RE[root.manager].test(
-        `${res.stdout}\n${res.stderr}`
-      )
-      return { value: !inactive, ttlMs: inactive ? CACHE_TTL_MS : FAILED_RETRY_TTL_MS }
-    }),
-    options.signal
-  )
+      return !sr.DEFINITIVE_INACTIVE_RE[root.manager].test(`${res.stdout}\n${res.stderr}`)
+    })
+    bucket.items.set(cmdKey, itemP)
+  }
+  return waitForPromiseWithSignal(itemP, options.signal)
 }

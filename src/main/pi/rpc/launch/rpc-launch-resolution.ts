@@ -136,7 +136,7 @@ export function resolvePiRpcInvocation(deps: {
       return { env, ...resolvePiRpcCommand(env, deps.commandSettings, deps.resolveCommand) }
     },
     deps.refreshEnvironmentAfterMiss,
-    { env: ({ env }) => env, cwd: deps.resolveWorkingDirectory, agent: 'pi' },
+    { env: ({ env }) => env, cwd: deps.resolveWorkingDirectory },
     deps.operation
   )
 }

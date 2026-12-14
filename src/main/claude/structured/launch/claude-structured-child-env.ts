@@ -61,8 +61,7 @@ export function resolveClaudeChildEnvSources(deps: ClaudeEnvDeps): Promise<Claud
       env: ({ inheritedEnv, overlay }) =>
         overlayEnvironmentVariables(inheritedEnv, overlay, process.platform),
       cwd: deps.resolveWorkingDirectory,
-      signal: resolutionSignal(deps.signal, deps.operation),
-      agent: 'claude'
+      signal: resolutionSignal(deps.signal, deps.operation)
     },
     deps.operation
   )

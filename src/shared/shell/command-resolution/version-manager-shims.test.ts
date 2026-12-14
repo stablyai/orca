@@ -7,10 +7,14 @@ import {
   hasVersionManagerShimDirectory,
   isActiveVersionManagerShimCandidate,
   NO_SHIM_AUTO_INSTALL_ENV,
+  readEnvValue,
   type ShimProbeRunner
 } from './version-manager-shims'
 import { findCommandsOnLocalPath } from '../../../main/ipc/command-path/command-path-resolver'
-import { resolveAgainAfterRefreshOnMissingProgram } from '../../../main/native-chat/agent-launch/structured-agent-command-resolution'
+import { detectWslCommandsOnPath } from '../../../main/ipc/preflight/preflight-wsl-agent-detection'
+import { runWslProcess } from '../../../main/wsl/execution/wsl-runner'
+
+vi.mock('../../../main/wsl/execution/wsl-runner', () => ({ runWslProcess: vi.fn() }))
 
 const tempDirs: string[] = []
 const makeTempDir = async () => {
@@ -26,6 +30,7 @@ const writeExec = async (filePath: string, content = '#!/bin/sh\nexit 0\n') => {
 
 afterEach(async () => {
   clearVersionManagerShimCache()
+  vi.clearAllMocks()
   while (tempDirs.length > 0) {
     await rm(tempDirs.pop()!, { recursive: true, force: true })
   }
@@ -50,7 +55,7 @@ describe('version-manager-shims', () => {
     expect(runner).not.toHaveBeenCalled()
   })
 
-  it('batches mise shims once, caches warm hits, invalidates on clear, and handles fallback/older mise', async () => {
+  it('batches mise shims, caches warm/passive hits, invalidates on clear, and handles fallback/older mise', async () => {
     const home = await makeTempDir()
     const binDir = path.join(home, 'bin')
     const miseBin = path.join(binDir, 'mise')
@@ -79,14 +84,17 @@ describe('version-manager-shims', () => {
       )
     ).toEqual([true, true, false, false])
     expect(runner).toHaveBeenCalledTimes(2)
+    // Warm cache + passive useCachedOnly reuse verdict with zero new spawns.
     expect(
       await isActiveVersionManagerShimCandidate(path.join(shimsDir, 'claude'), {
         env,
         cwd: home,
-        runner
+        runner,
+        useCachedOnly: true
       })
     ).toBe(false)
     expect(runner).toHaveBeenCalledTimes(2)
+    // Explicit Refresh clears cache and re-probes immediately.
     activeList = 'codex\nagy\nclaude\n'
     clearVersionManagerShimCache()
     expect(
@@ -94,6 +102,17 @@ describe('version-manager-shims', () => {
         env,
         cwd: home,
         runner
+      })
+    ).toBe(true)
+    expect(runner).toHaveBeenCalledTimes(4)
+    // Passive cache miss after clear does not spawn.
+    clearVersionManagerShimCache()
+    expect(
+      await isActiveVersionManagerShimCandidate(path.join(shimsDir, 'grok'), {
+        env,
+        cwd: home,
+        runner,
+        useCachedOnly: true
       })
     ).toBe(true)
     expect(runner).toHaveBeenCalledTimes(4)
@@ -211,7 +230,7 @@ describe('version-manager-shims', () => {
     ).toBe(true)
   })
 
-  it('bounds concurrency to 4, detaches cancelled readers, supports Win/WSL, PATH order and refusal', async () => {
+  it('bounds concurrency to 4, detaches cancelled readers, handles Win quoted PATH and PATH order', async () => {
     const home = await makeTempDir()
     const binDir = path.join(home, 'bin')
     await writeExec(path.join(binDir, 'asdf'))
@@ -253,68 +272,58 @@ describe('version-manager-shims', () => {
     await expect(cancelled).rejects.toThrow('cancelled')
     expect(await live).toBe(false)
 
+    // Windows quoted PATH entries and lowercase `path` env keys.
     expect(
-      hasVersionManagerShimDirectory(['C:\\Users\\Dev\\AppData\\Local\\mise\\SHIMS'], {
+      hasVersionManagerShimDirectory(['"C:\\Users\\Dev\\AppData\\Local\\mise\\SHIMS"'], {
         platform: 'win32',
         env: { USERPROFILE: 'C:\\Users\\Dev', LOCALAPPDATA: 'C:\\Users\\Dev\\AppData\\Local' }
       })
     ).toBe(true)
-    const guestRunner: ShimProbeRunner = async (s) =>
-      s.args[0] === 'bin-paths'
-        ? { code: 0, stdout: 'codex\n', stderr: '', timedOut: false }
-        : { code: 0, stdout: 'false\n', stderr: '', timedOut: false }
-    const guestOpts = {
-      platform: 'linux' as const,
-      env: { HOME: '/home/wsl', PATH: '/home/wsl/.local/share/mise/shims:/usr/bin' },
-      homePath: '/home/wsl',
-      cwd: '/home/wsl',
-      hostKey: 'wsl:Ubuntu',
-      skipLocalFsInspection: true,
-      runner: guestRunner
-    }
-    expect(
-      await isActiveVersionManagerShimCandidate(
-        '/home/wsl/.local/share/mise/shims/claude',
-        guestOpts
-      )
-    ).toBe(false)
-    expect(
-      await isActiveVersionManagerShimCandidate(
-        '/home/wsl/.local/share/mise/shims/codex',
-        guestOpts
-      )
-    ).toBe(true)
+    expect(readEnvValue({ path: 'C:\\Windows' }, 'PATH', true)).toBe('C:\\Windows')
 
+    // First PATH directory hit wins and prunes subsequent dir scans.
     const miseDir = path.join(home, '.local', 'share', 'mise', 'shims')
     const realDir = path.join(home, 'real-bin')
     await writeExec(path.join(miseDir, 'claude'), '#!/bin/sh\n# mise\n')
     await writeExec(path.join(realDir, 'claude'))
-    const hits = new Map<string, { dirIndex: number; candidate: string }>()
+    const hits: { dirIndex: number; candidate: string }[] = []
     await findCommandsOnLocalPath(['claude'], {
       env: { HOME: home, PATH: `${miseDir}:${realDir}` },
-      onCandidateHit: (dirIndex, cmd, candidate) => {
-        const prev = hits.get(cmd)
-        if (!prev || dirIndex < prev.dirIndex) {
-          hits.set(cmd, { dirIndex, candidate })
-        }
-      }
+      onCandidateHit: (dirIndex, _cmd, candidate) => hits.push({ dirIndex, candidate })
     })
-    expect(hits.get('claude')?.candidate).toBe(path.join(miseDir, 'claude'))
+    expect(hits).toEqual([{ dirIndex: 0, candidate: path.join(miseDir, 'claude') }])
+  })
 
-    const miseBin = path.join(realDir, 'mise')
-    await writeExec(miseBin)
-    const inactiveShim = path.join(miseDir, 'grok')
-    await symlink(miseBin, inactiveShim)
-    await expect(
-      resolveAgainAfterRefreshOnMissingProgram(
-        async () => ({
-          command: inactiveShim,
-          configuredProgram: 'grok',
-          env: { HOME: home, PATH: `${miseDir}:${realDir}` }
-        }),
-        undefined,
-        { env: (r) => r.env, cwd: () => home, agent: 'grok' }
-      )
-    ).rejects.toThrow(/not a runnable program/)
+  it('batches WSL shim queries into 1 follow-up call and fails open when manager is missing', async () => {
+    const mockRunWsl = vi.mocked(runWslProcess)
+    mockRunWsl
+      .mockResolvedValueOnce({
+        code: 0,
+        timedOut: false,
+        environmentResolved: true,
+        stderr: '',
+        stdout: [
+          '__ORCA_AGENT_ENV__HOME=/home/wsl',
+          '__ORCA_AGENT_ENV__PATH=/home/wsl/.local/share/mise/shims:/home/wsl/.asdf/shims:/usr/bin',
+          '__ORCA_AGENT_PATH__codex\t/home/wsl/.local/share/mise/shims/codex',
+          '__ORCA_AGENT_PATH__claude\t/home/wsl/.local/share/mise/shims/claude',
+          '__ORCA_AGENT_PATH__aider\t/home/wsl/.asdf/shims/aider'
+        ].join('\n')
+      })
+      .mockResolvedValueOnce({
+        code: 0,
+        timedOut: false,
+        environmentResolved: true,
+        stderr: '',
+        stdout: [
+          '__ORCA_SHIM_RES__0\t0\tcodex',
+          '__ORCA_SHIM_RES__1\t0\tfalse',
+          '__ORCA_SHIM_RES__2\t127\t__ORCA_MGR_MISSING__'
+        ].join('\n')
+      })
+    const found = await detectWslCommandsOnPath({ distro: 'Ubuntu' }, ['codex', 'claude', 'aider'])
+    expect(mockRunWsl).toHaveBeenCalledTimes(2)
+    // codex active in mise, claude inactive in mise, aider fails open when asdf binary is missing.
+    expect([...found].sort()).toEqual(['aider', 'codex'])
   })
 })

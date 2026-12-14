@@ -15,7 +15,8 @@ import { readGuestWindowsDriveMounts } from '../wsl/filesystem/wsl-guest-windows
 import { hasPathSeparatorToken } from '../../shared/agent-launch/installation/managed-agent-command-token'
 import {
   hasVersionManagerShimDirectory,
-  isActiveVersionManagerShimCandidate
+  isActiveVersionManagerShimCandidate,
+  readEnvValue
 } from '../../shared/shell/command-resolution/version-manager-shims'
 
 export async function detectAgentCommandsOnHost(
@@ -36,33 +37,29 @@ export async function detectAgentCommandsOnHost(
     return detectWslCommandsOnPath(wslTarget, commands, { cwd: options.cwd })
   }
   const envOptions = options.useCachedPathOnly ? { useCachedWindowsPathOnly: true } : undefined
+  const isWin = process.platform === 'win32'
   const localEnv = buildLocalPreflightEnv(undefined, envOptions)
   const effectiveEnv = localEnv ?? process.env
   const cwd = options.cwd ?? homedir()
-  const pathDirs = (effectiveEnv.PATH ?? effectiveEnv.Path ?? '')
-    .split(process.platform === 'win32' ? ';' : ':')
-    .filter(Boolean)
-  const onPathCommands = new Set<string>()
+  const pathDirs = (readEnvValue(effectiveEnv, 'PATH', isWin) ?? '').split(isWin ? ';' : ':')
+  let onPathCommands = new Set<string>()
   const blockedOnPath = new Set<string>()
   if (
     hasVersionManagerShimDirectory(pathDirs, { env: effectiveEnv }) ||
     commands.some(hasPathSeparatorToken)
   ) {
     const firstHits = new Map<string, { dirIndex: number; candidate: string }>()
+    const bareTokens = commands.filter((c) => !hasPathSeparatorToken(c))
     await Promise.all([
-      findCommandsOnLocalPath(
-        commands.filter((c) => !hasPathSeparatorToken(c)),
-        {
-          env: localEnv,
-          cwd,
-          onCandidateHit: (dirIndex, cmd, candidate) => {
-            const prev = firstHits.get(cmd)
-            if (!prev || dirIndex < prev.dirIndex) {
-              firstHits.set(cmd, { dirIndex, candidate })
-            }
+      findCommandsOnLocalPath(bareTokens, {
+        env: localEnv,
+        cwd,
+        onCandidateHit: (dirIndex, cmd, candidate) => {
+          if (dirIndex < (firstHits.get(cmd)?.dirIndex ?? Infinity)) {
+            firstHits.set(cmd, { dirIndex, candidate })
           }
         }
-      ),
+      }),
       ...commands.filter(hasPathSeparatorToken).map(async (cmd) => {
         const resolved = await resolveCommandOnLocalPath(cmd, { env: localEnv, cwd })
         if (resolved) {
@@ -70,21 +67,17 @@ export async function detectAgentCommandsOnHost(
         }
       })
     ])
+    const shimOpts = { env: localEnv, cwd, useCachedOnly: Boolean(options.useCachedPathOnly) }
     await Promise.all(
-      [...firstHits.entries()].map(async ([cmd, { candidate }]) => {
-        const target = (await isActiveVersionManagerShimCandidate(candidate, {
-          env: localEnv,
-          cwd
-        }))
+      [...firstHits].map(async ([cmd, { candidate }]) => {
+        ;((await isActiveVersionManagerShimCandidate(candidate, shimOpts))
           ? onPathCommands
           : blockedOnPath
-        target.add(cmd)
+        ).add(cmd)
       })
     )
   } else {
-    for (const cmd of await findCommandsOnLocalPath(commands, { env: localEnv, cwd })) {
-      onPathCommands.add(cmd)
-    }
+    onPathCommands = await findCommandsOnLocalPath(commands, { env: localEnv, cwd })
   }
   // A path was already checked directly, and a blocked first PATH hit shadows fallback dirs.
   const missedCommands = commands.filter(

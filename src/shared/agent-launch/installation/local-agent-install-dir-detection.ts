@@ -31,7 +31,11 @@ export async function detectCommandsInInstallDirs(
       {
         ...(options?.useCachedCodexAppDirs ? { useCachedCodexAppDirs: true } : {}),
         validateRunnable: (candidatePath) =>
-          isActiveVersionManagerShimCandidate(candidatePath, { env, cwd })
+          isActiveVersionManagerShimCandidate(candidatePath, {
+            env,
+            cwd,
+            ...(options?.useCachedCodexAppDirs ? { useCachedOnly: true } : {})
+          })
       }
     )
     return new Set(

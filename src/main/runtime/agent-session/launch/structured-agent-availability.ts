@@ -108,14 +108,17 @@ async function observeChatProgram(
     const { delimiter, isAbsolute } = process.platform === 'win32' ? win32 : posix
     if (isAbsolute(command)) {
       if (
-        (await isActiveVersionManagerShimCandidate(command, {
+        await isActiveVersionManagerShimCandidate(command, {
           env,
           cwd: cwd ?? env.HOME ?? env.USERPROFILE ?? homedir()
-        })) ||
-        (isTuiAgent(agent) &&
-          !hasExplicitTuiLaunchCommand(settings, agent) &&
-          managedAgentCommandFor(agent) !== null)
+        })
       ) {
+        return 'available'
+      }
+      if (isTuiAgent(agent) && hasExplicitTuiLaunchCommand(settings, agent)) {
+        return 'unknown'
+      }
+      if (isTuiAgent(agent) && managedAgentCommandFor(agent) !== null) {
         return 'available'
       }
     }

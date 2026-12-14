@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { homedir, userInfo } from 'node:os'
+import { userInfo } from 'node:os'
 import { promisify } from 'node:util'
 import path, { win32 } from 'node:path'
 import type { RelayDispatcher } from '../transport/publication/dispatcher'
@@ -9,7 +9,6 @@ import { isWslAvailableAsync } from '../../main/wsl/discovery/wsl-availability'
 import { listWslDistrosAsync } from '../../main/wsl/discovery/distro-catalog'
 import { isGitBashAvailable } from '../../main/pty/shell-startup/git-bash'
 import { buildPosixCommandPathLookupScript } from '../../shared/shell/command-resolution/posix-command-path-lookup'
-import { isActiveVersionManagerShimCandidate } from '../../shared/shell/command-resolution/version-manager-shims'
 import { runProcess } from '@orca/process-host'
 
 const execFileAsync = promisify(execFile)
@@ -71,18 +70,11 @@ export class PreflightHandler {
       )
     ]
 
-    const shimOptions = { env: buildRelayCommandEnv(process.env, process.platform), cwd: homedir() }
     const results = await Promise.all(
-      probeCommands.map(async (cmd) => {
-        const resolved = await resolveCommandPathForRelay(cmd)
-        return {
-          cmd,
-          executablePath:
-            resolved && (await isActiveVersionManagerShimCandidate(resolved, shimOptions))
-              ? resolved
-              : null
-        }
-      })
+      probeCommands.map(async (cmd) => ({
+        cmd,
+        executablePath: await resolveCommandPathForRelay(cmd)
+      }))
     )
     const foundCommands = new Set(
       results.filter((result) => result.executablePath !== null).map(({ cmd }) => cmd)

@@ -20,6 +20,7 @@ import type { TuiAgentDetectionRuntime } from '../../shared/agent-launch/catalog
 import { extractExecutableToken } from '../../shared/agent-launch/installation/managed-agent-command-token'
 import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
 import { readInstalledManagedAgents } from './managed-agent-detection'
+import { clearVersionManagerShimCache } from '../../shared/shell/command-resolution/version-manager-shims'
 
 export type InstalledAgentDetectionOptions = {
   /** Agents disabled in Settings → Agents. Background callers skip probing them entirely. */
@@ -32,6 +33,8 @@ export type InstalledAgentDetectionOptions = {
   useCachedPathOnly?: boolean
   /** Optional workspace/folder/repo cwd for version-manager shim resolution; host rosters default to home. */
   cwd?: string
+  /** Clear cached version-manager shim probes before scanning (explicit Refresh). */
+  clearShimCache?: boolean
 }
 
 function activeDetectionCommands(
@@ -108,6 +111,9 @@ export async function detectInstalledAgents(
   context?: PreflightRuntimeContext,
   options?: InstalledAgentDetectionOptions
 ): Promise<string[]> {
+  if (options?.clearShimCache) {
+    clearVersionManagerShimCache()
+  }
   const runtime = getPreflightWslTarget(context) ? 'wsl' : process.platform
   const commands = activeDetectionCommands(options)
   // Why: a CLI outside PATH (e.g. agy in a custom install dir) is reachable only through its override.
