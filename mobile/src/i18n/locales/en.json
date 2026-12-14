@@ -4738,7 +4738,8 @@
     },
     "agentSwitch": {
       "title": "Agent",
-      "pending": "Switches to {{agent}} on your next message. It starts with its own model and effort, and Full access does not carry over.",
+      "pending": "Switches to {{agent}} on your next message. It starts with its own model and effort.",
+      "pendingFullAccess": "Switches to {{agent}} on your next message. It starts with its own model and effort, and asks before acting instead of Full access.",
       "caption": "From your next message, the agent you pick takes over and the conversation carries over.",
       "loading": "Loading agents",
       "loadFailed": "Could not list the other agents on this computer.",

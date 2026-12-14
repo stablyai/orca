@@ -15,6 +15,7 @@ import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { SessionOptionCaption, SessionOptionSummaryRow } from './MobileNativeChatSessionOptionRows'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { spacing } from '../../../../theme/mobile-theme'
+import { mobileEffectivePermissionValue } from './mobile-native-chat-session-option-labels'
 import { agentChatPermissionModes } from '../../../../../../src/shared/agent-launch/permissions/agent-chat-permission-support'
 import type { SessionOptionDescriptor } from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
 
@@ -153,21 +154,33 @@ export function MobileNativeChatAgentSwitchRow({
 }
 
 export function MobileNativeChatAgentSwitchPendingCaption({
-  agentSwitch
+  agentSwitch,
+  permission
 }: {
   agentSwitch: MobileNativeChatAgentSwitch | null
+  permission: SessionOptionDescriptor | undefined
 }): React.JSX.Element | null {
   const t = useMobileTranslation()
   if (!agentSwitch || !agentSwitchPending(agentSwitch)) {
     return null
   }
+  const agent = mobileAgentSwitchLabel(agentSwitch.selectedAgent)
+  const dropsFullAccess =
+    mobileEffectivePermissionValue(permission) === 'full-access' &&
+    !agentSwitchKeepsFullAccess(agentSwitch, permission)
   return (
     <SessionOptionCaption>
-      {t(
-        'chat.agentSwitch.pending',
-        'Switches to {{agent}} on your next message. It starts with its own model and effort, and Full access does not carry over.',
-        { agent: mobileAgentSwitchLabel(agentSwitch.selectedAgent) }
-      )}
+      {dropsFullAccess
+        ? t(
+            'chat.agentSwitch.pendingFullAccess',
+            'Switches to {{agent}} on your next message. It starts with its own model and effort, and asks before acting instead of Full access.',
+            { agent }
+          )
+        : t(
+            'chat.agentSwitch.pending',
+            'Switches to {{agent}} on your next message. It starts with its own model and effort.',
+            { agent }
+          )}
     </SessionOptionCaption>
   )
 }

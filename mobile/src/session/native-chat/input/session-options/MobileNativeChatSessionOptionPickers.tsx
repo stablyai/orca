@@ -58,7 +58,7 @@ import {
   agentSwitchKeepsFullAccess,
   useAgentSwitchOptionPage,
   MobileNativeChatAgentSwitchPage,
-  MobileNativeChatAgentSwitchPendingCaption,
+  MobileNativeChatAgentSwitchPendingCaption as SwitchCaption,
   MobileNativeChatAgentSwitchRow
 } from './MobileNativeChatAgentSwitchList'
 import { optionRow } from './MobileNativeChatSessionOptionHomeRow'
@@ -377,7 +377,7 @@ export function MobileNativeChatSessionOptionPickers({
                     )}
                   </ListGroup>
                 ) : null}
-                <MobileNativeChatAgentSwitchPendingCaption agentSwitch={agentSwitch} />
+                <SwitchCaption agentSwitch={agentSwitch} permission={permission} />
                 {showWorkingNotice ? <SessionOptionLockCaption /> : null}
                 {permission ? (
                   <>

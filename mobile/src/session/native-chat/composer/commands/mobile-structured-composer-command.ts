@@ -21,7 +21,7 @@ import { translate } from '../../../../i18n/mobile-i18n'
 import { sayMobileAgentSessionFailure } from '../../agent-session/agent-session-failure-copy'
 import type { MobileNativeChatSendOutcome } from '../delivery/mobile-native-chat-send'
 import { requestStructuredAgentSessionMutation } from '../../agent-session/mobile-structured-agent-session-rpc'
-import { readMobileStructuredAgentSwitchPick } from '../../agent-session/mobile-structured-agent-switch-picks'
+import { mobileStructuredAgentSwitchPending } from '../../agent-session/mobile-structured-agent-switch-picks'
 import { structuredAgentSessionCommandWriteRefusalCause } from '../../../../../../src/shared/agent-session/failures/structured-agent-session-command-refusal-cause'
 import type { MobileNativeChatSendErrorReporter } from '../delivery/use-mobile-native-chat-send-error'
 
@@ -75,10 +75,8 @@ export async function dispatchMobileStructuredCommand(input: {
     return 'rejected'
   }
   // The host drops the running agent's model and effort on the switch, so a write now would be lost.
-  const switching = readMobileStructuredAgentSwitchPick(input.sessionId)
   if (
-    switching !== undefined &&
-    switching !== input.controller.agent &&
+    mobileStructuredAgentSwitchPending(input.sessionId) &&
     /^\/(model|effort)\s+\S/.test(input.text.trim())
   ) {
     input.onError(

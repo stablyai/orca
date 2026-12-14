@@ -13,7 +13,6 @@ import {
 } from '../../../../../src/shared/agent-session/conversation-naming/agent-session-conversation-names'
 import { isMobileMethodUnavailableError } from '../../../transport/rpc/mobile-method-unavailable'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import { forgetMobileStructuredAgentSwitchChats } from './mobile-structured-agent-switch-picks'
 
 export type MobileStructuredSessionStatusFeed = {
   subscribe: (listener: () => void) => () => void
@@ -89,9 +88,6 @@ function createFeed(client: RpcClient): MobileStructuredSessionStatusFeed {
         stream = 'closed'
         revokeLive()
         return
-      }
-      if (raw.type === 'removed') {
-        forgetMobileStructuredAgentSwitchChats(raw.sessionIds)
       }
       const associationChanged = associations.observe(raw)
       setSnapshot(

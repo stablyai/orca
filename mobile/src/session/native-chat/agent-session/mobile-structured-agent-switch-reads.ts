@@ -6,17 +6,19 @@ export type MobileStructuredSwitchRead = {
   queued: readonly Pick<AgentSessionQueuedMessage, 'messageId' | 'batchBlock'>[]
   submissions: readonly Pick<
     AgentJournalSubmission,
-    'clientMessageId' | 'queuedMessageId' | 'dispatchState'
+    'clientMessageId' | 'queuedMessageId' | 'dispatchState' | 'submittedSequence'
   >[]
 }
 
 /** What one read proves about this phone's sent messages: `deleted` cards left the queue untaken;
  *  `accepted` sends reached their agent, so the switch they carried has been made; `rejected` ones
- *  failed, so it never will be. */
+ *  failed, so it never will be; `overtaken` accepted sends have a later accepted send behind them,
+ *  so whatever switch they made was reported long ago. */
 export type MobileStructuredSwitchReadChange = {
   deleted: ReadonlySet<string>
   accepted: ReadonlySet<string>
   rejected: ReadonlySet<string>
+  overtaken: ReadonlySet<string>
 }
 
 const NOTHING: ReadonlySet<string> = new Set()
@@ -28,9 +30,16 @@ export function mobileStructuredSwitchReadChange(
   const queued = new Set(next.queued.map((card) => card.messageId))
   const accepted = new Set<string>()
   const rejected = new Set<string>()
+  const overtaken = new Set<string>()
   // A returned card is still queued and can go again; a cut queue may hide it.
   if (next.queued[0]?.batchBlock !== 'incomplete') {
-    for (const submission of next.submissions) {
+    // Hosts that predate submittedSequence send rows in journal order.
+    const order = next.submissions.map((submission, index) => submission.submittedSequence ?? index)
+    const newest = Math.max(
+      -1,
+      ...order.filter((_, index) => next.submissions[index]?.dispatchState === 'accepted')
+    )
+    next.submissions.forEach((submission, index) => {
       const into =
         submission.dispatchState === 'accepted'
           ? accepted
@@ -40,11 +49,14 @@ export function mobileStructuredSwitchReadChange(
       for (const id of [submission.clientMessageId, submission.queuedMessageId]) {
         if (into && id !== undefined && !queued.has(id)) {
           into.add(id)
+          if (into === accepted && (order[index] ?? newest) < newest) {
+            overtaken.add(id)
+          }
         }
       }
-    }
+    })
   }
-  return { deleted: deletedCards(prev, next, queued), accepted, rejected }
+  return { deleted: deletedCards(prev, next, queued), accepted, rejected, overtaken }
 }
 
 /** Cards in `prev`'s queue missing from `next`'s without a hand-off. Only two reads of one live

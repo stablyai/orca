@@ -57,6 +57,17 @@ describe('mobileStructuredSwitchReadChange', () => {
     const change = mobileStructuredSwitchReadChange(null, read)
     expect(change.accepted).toEqual(new Set(['fresh', 'drained']))
     expect(change.rejected).toEqual(new Set(['direct', 'fresh-2']))
+    expect(change.overtaken.size).toBe(0)
+    const later = {
+      ...read,
+      submissions: [
+        ...read.submissions,
+        { clientMessageId: 'next', dispatchState: 'accepted' as const }
+      ]
+    }
+    expect(mobileStructuredSwitchReadChange(null, later).overtaken).toEqual(
+      new Set(['fresh', 'drained'])
+    )
     // A cut queue may hide a returned card, so nothing reads as finished.
     const cut = { ...read, queued: [{ messageId: 'other', batchBlock: 'incomplete' as const }] }
     const hidden = mobileStructuredSwitchReadChange(null, cut)

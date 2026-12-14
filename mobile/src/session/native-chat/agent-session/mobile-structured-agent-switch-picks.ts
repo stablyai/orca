@@ -95,10 +95,10 @@ function recordSentTarget(sessionId: string, agent: string, clientMessageId: str
 /** A sent target whose messages were deleted or finished can no longer land, so its agent arriving
  *  later is someone else's switch. A failed send's target goes a read later; a delivered one's once
  *  the status feed reports its agent (the journal can run ahead of the feed), along with every
- *  older target. */
+ *  older target, or once a later send was delivered too. */
 function pruneMobileStructuredAgentSwitchTargets(
   sessionId: string,
-  { deleted, accepted, rejected }: MobileStructuredSwitchReadChange
+  { deleted, accepted, rejected, overtaken }: MobileStructuredSwitchReadChange
 ): void {
   const sent = sentTargets.get(sessionId)
   if (!sent) {
@@ -123,27 +123,23 @@ function pruneMobileStructuredAgentSwitchTargets(
   if (sent.slice(0, landed + 1).some((entry) => states(entry).includes('sent'))) {
     landed = -1
   }
-  const kept = sent.slice(landed + 1).filter((entry) => entry.ids.size > 0)
+  // Overtaken: its agent was reported long ago, so if it isn't running it was switched away.
+  const kept = sent
+    .slice(landed + 1)
+    .filter(
+      (entry) => entry.ids.size > 0 && ![...entry.ids.keys()].every((id) => overtaken.has(id))
+    )
   if (kept.length !== sent.length) {
     sentTargets.set(sessionId, kept)
   }
 }
 
-/** Chats the host removed: nothing of theirs can land or be picked again. */
-export function forgetMobileStructuredAgentSwitchChats(sessionIds: readonly string[]): void {
-  for (const sessionId of sessionIds) {
-    sentTargets.delete(sessionId)
-    lastRunning.delete(sessionId)
-    pickedOver.delete(sessionId)
-    for (const [id, entry] of parked) {
-      if (entry.sessionId === sessionId) {
-        parked.delete(id)
-      }
-    }
-    if (picks.delete(sessionId)) {
-      notify(sessionId)
-    }
-  }
+/** A pick of another agent than the host last reported this chat running; nothing is pending
+ *  before the host's first report. */
+export function mobileStructuredAgentSwitchPending(sessionId: string): boolean {
+  const picked = readMobileStructuredAgentSwitchPick(sessionId)
+  const running = lastRunning.get(sessionId)
+  return picked !== undefined && running !== undefined && picked !== running
 }
 
 /** The host reports the chat running `running`. Our own sent switch landing rebases a later pick
