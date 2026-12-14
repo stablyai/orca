@@ -1,7 +1,6 @@
 // Wait for main’s terminal start and attach, or show its failure; the window cannot spawn a replacement.
 
 import { useAppStore } from '@/store/index'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import type { PaneStartStatus } from '../../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -30,9 +29,6 @@ export function waitsForMainPaneStart(
   connect: () => void,
   onFailed?: () => void
 ): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return false
-  }
   const start = useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]
   if (!start || !gated(start.status)) {
     return false
@@ -73,6 +69,12 @@ export function waitsForMainPaneStart(
     if (next) {
       shown = next
       showFailure()
+      return
+    }
+    // A paired server pane that transitioned to sleeping while waiting for a start must stay sleeping;
+    // firing connect() here would spawn a replacement terminal and immediately undo the sleep.
+    if (found?.status === 'sleeping' && session.runtimeEnvironmentId !== null) {
+      shown = found
       return
     }
     // Main's start ended: the pane is bound to its terminal now, or main took it back.
@@ -149,6 +151,16 @@ export function showPaneStartFailure(
                 translate('auto.components.terminal.pane.unknownStartError', 'unknown error')
             }
           )
+    )
+  }
+}
+
+/** Clear a previously shown main pane-start failure card (e.g. when a late start attaches, S7). */
+export function clearPaneStartFailure(session: ConnectPanePtySession, reason: string): void {
+  if (!session.disposed) {
+    session.deps.onPtyErrorClearedRef?.current?.(
+      session.pane.id,
+      `The terminal could not start: ${reason}`
     )
   }
 }

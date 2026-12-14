@@ -9,6 +9,16 @@ describe('deriveToolInputPreview', () => {
     expect(deriveToolInputPreview('Bash', { command: 'ls' })).toBe('ls')
   })
 
+  it('previews Claude NotebookEdit by its notebook_path', () => {
+    expect(
+      deriveToolInputPreview('NotebookEdit', {
+        notebook_path: '/repo/analysis.ipynb',
+        cell_id: 'c1',
+        new_source: 'print(1)'
+      })
+    ).toBe('/repo/analysis.ipynb')
+  })
+
   it('previews AskUserQuestion by its questions[].question text', () => {
     expect(
       deriveToolInputPreview('AskUserQuestion', {
