@@ -18,7 +18,6 @@ import {
   readFileHandleBytes
 } from '../filesystem/local-file-io/local-regular-file-read'
 import { AgentSessionAcquisitionRefusal } from '../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
-import { savedChatAuthUsesAgyLogin } from './antigravity-chat-route'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
 
 const MAX_LOG_TAIL_BYTES = 64 * 1024
@@ -287,7 +286,9 @@ export async function classifyAntigravityAuthError(
 ): Promise<Error | null> {
   if (
     error.code !== ACP_AUTH_REQUIRED_CODE ||
-    (context.antigravityChatAuth && !savedChatAuthUsesAgyLogin(context.antigravityChatAuth))
+    (context.antigravityChatAuth &&
+      context.antigravityChatAuth.method !== 'oauth-personal' &&
+      context.antigravityChatAuth.method !== 'oauth-business')
   ) {
     return null
   }

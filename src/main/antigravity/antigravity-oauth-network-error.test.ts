@@ -126,13 +126,15 @@ describe('resolveAntigravityAcpLogTarget & readAntigravityOAuthNetworkError', ()
         'W1214 14:00:00.100000 1 browser.go:405] token refresh failed due to network error: Post "https://oauth2.googleapis.com/token": dial tcp: lookup oauth2.googleapis.com: no such host'
       ].join('\n')
     )
-    const now = Date.now()
+    const launchedAtMs = 1_700_000_000_000
+    const freshTime = new Date(launchedAtMs)
+    await fs.utimes(logFile, freshTime, freshTime)
     const args = ['acp', '--gemini-dir', geminiDir, '--app-data-dir', 'slot-1']
 
     // Forked wrapper PID (12345) differs from agy PID (99999), so fresh mtime matches.
     const classified = await classifyAntigravityAuthError(
       new AcpAgentError(-32000, 'Authentication required'),
-      { args, cwd: root, env: { HOME: root }, pid: 12345, launchedAtMs: now }
+      { args, cwd: root, env: { HOME: root }, pid: 12345, launchedAtMs }
     )
     expect(classified).toBeInstanceOf(AgentSessionAcquisitionRefusal)
     if (classified instanceof AgentSessionAcquisitionRefusal) {
@@ -150,13 +152,13 @@ describe('resolveAntigravityAcpLogTarget & readAntigravityOAuthNetworkError', ()
         cwd: root,
         env: { HOME: root },
         pid: 12345,
-        launchedAtMs: now,
+        launchedAtMs,
         antigravityChatAuth: { method: 'gemini-api-key' }
       })
     ).toBeNull()
 
     // Logs older than the launch window are ignored.
-    const oldTime = new Date(now - 60_000)
+    const oldTime = new Date(launchedAtMs - 60_000)
     await fs.utimes(logFile, oldTime, oldTime)
     expect(
       await readAntigravityOAuthNetworkError({
@@ -164,7 +166,7 @@ describe('resolveAntigravityAcpLogTarget & readAntigravityOAuthNetworkError', ()
         cwd: root,
         env: { HOME: root },
         pid: 99999,
-        launchedAtMs: now
+        launchedAtMs
       })
     ).toBeNull()
   })
