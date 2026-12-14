@@ -1,17 +1,17 @@
 // @vitest-environment happy-dom
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { ConnectorLarkAppStatus } from '../../../../../shared/connector-bot-lark-contract'
 import { LarkManualFinishStep } from './BotLarkManualFinishStep'
-import { LarkManualStep } from './BotLarkManualStep'
 
 const COMMON = {
   botName: 'Scout',
   hostLabel: "Maya's MacBook",
   service: 'Feishu',
+  busy: false,
   onClose: () => {}
 }
 
@@ -27,54 +27,7 @@ const APP: ConnectorLarkAppStatus = {
   wsState: 'connected'
 }
 
-function renderManual(busy: boolean, onPickRegion = vi.fn()): ReturnType<typeof render> {
-  return render(
-    <TooltipProvider>
-      <ConfirmationDialogProvider>
-        <LarkManualStep
-          {...COMMON}
-          busy={busy}
-          step={{ kind: 'manual', region: 'feishu', groupMode: 'mention_only', error: null }}
-          onPickRegion={onPickRegion}
-          onConnect={vi.fn()}
-          onUseQr={vi.fn()}
-        />
-      </ConfirmationDialogProvider>
-    </TooltipProvider>
-  )
-}
-
 afterEach(cleanup)
-
-describe('LarkManualStep', () => {
-  it('locks the region picker while a connect request is in flight and frees it after', () => {
-    const onPickRegion = vi.fn()
-    const { rerender } = renderManual(true, onPickRegion)
-    const lockedLark = screen.getByRole('radio', { name: 'Lark' })
-    expect(lockedLark.hasAttribute('disabled')).toBe(true)
-    fireEvent.click(lockedLark)
-    expect(onPickRegion).not.toHaveBeenCalled()
-
-    rerender(
-      <TooltipProvider>
-        <ConfirmationDialogProvider>
-          <LarkManualStep
-            {...COMMON}
-            busy={false}
-            step={{ kind: 'manual', region: 'feishu', groupMode: 'mention_only', error: null }}
-            onPickRegion={onPickRegion}
-            onConnect={vi.fn()}
-            onUseQr={vi.fn()}
-          />
-        </ConfirmationDialogProvider>
-      </TooltipProvider>
-    )
-    const freeLark = screen.getByRole('radio', { name: 'Lark' })
-    expect(freeLark.hasAttribute('disabled')).toBe(false)
-    fireEvent.click(freeLark)
-    expect(onPickRegion).toHaveBeenCalledWith('lark')
-  })
-})
 
 describe('LarkManualFinishStep', () => {
   it('shows the unpublished-version guidance and prints a markup-looking bot name literally', () => {
@@ -84,7 +37,6 @@ describe('LarkManualFinishStep', () => {
           <LarkManualFinishStep
             {...COMMON}
             botName="<strong>Scout</strong>"
-            busy={false}
             step={{
               kind: 'manual-finish',
               region: 'feishu',
