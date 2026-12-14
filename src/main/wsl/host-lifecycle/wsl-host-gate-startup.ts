@@ -3,6 +3,7 @@ import { isWslHostsInternalGateOpen } from '../../../shared/remote-runtime/wsl-h
 import {
   wslHostsPolicyAutoMove,
   wslHostsPolicyBridgeOffline,
+  wslHostsPolicyDecidesAutoMove,
   wslHostsPolicyMovedProjects,
   wslHostsPolicyState,
   type WslHostsPolicy
@@ -32,21 +33,24 @@ export async function configureWslHostsGateFromDisk(
     policy: () => wslHostsPolicyState(readPolicy()),
     movedProjects: () => wslHostsPolicyMovedProjects(readPolicy())
   })
-  // Stage 2 stays off unless the launch opened the gate and the cached policy turns it on; even
-  // then it waits for this run's download to confirm it (see wsl-move-auto-move-policy).
+  // Stage 2 stays off unless the launch opened the gate. Then the code's rollout applies, unless a
+  // cached policy decides it: that one waits for this run's download to confirm it (see
+  // wsl-move-auto-move-policy).
   const gateOpen = isWslHostsInternalGateOpen(process.env)
   let autoMove: ReturnType<typeof wslHostsPolicyAutoMove> = false
+  let fromCode = false
   let blocked = false
   let bridgeOffline = false
   try {
     const policy = readPolicy()
     blocked = wslHostsPolicyState(policy) === 'block'
     autoMove = gateOpen && wslHostsPolicyAutoMove(policy)
+    fromCode = gateOpen && !wslHostsPolicyDecidesAutoMove(policy)
     bridgeOffline = gateOpen && wslHostsPolicyBridgeOffline(policy)
   } catch {
-    // An unreadable cache is a missing policy: off.
+    // An unreadable cache is off: it can't say whether it blocks.
   }
-  noteWslMoveAutoMoveAtLaunch(autoMove)
+  noteWslMoveAutoMoveAtLaunch(autoMove, fromCode)
   // The bridge's end state: the cache alone decides it for the run (a block keeps it, see the
   // policy); a prerelease QA override stands in for it, but never past a closed gate.
   const qaOffline = gateOpen ? wslBridgeOfflineQaOverride(process.env, appVersion) : null

@@ -34,7 +34,8 @@ describe('this run’s Stage 2 switch', () => {
       JSON.stringify({ version: 1, revision: 1, wslHosts: 'allow', ...fields })
     )
 
-  it('takes the cached policy at launch, and stays off without one', async () => {
+  it('takes the cached policy at launch over the code’s rollout', async () => {
+    // Without one, the code's rollout: this install's bucket (28) is outside it.
     await configureWslHostsGateFromDisk(userDataPath, '1.2.3')
     expect(wslMoveAutoMovesBridgeProjectsForInstall(INSTALL)).toBe(false)
     cachePolicy({ autoMoveStage2Hardened: true })
