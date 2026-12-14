@@ -14,6 +14,14 @@ describe('terminal file-link line suffix', () => {
   )
 
   it.each([
+    ['> /home/u/app/src/app.py(5)main()', 4, '/home/u/app/src/app.py', 5],
+    ['  /home/u/app/src/app.py(8)<module>()', 4, '/home/u/app/src/app.py', 8],
+    ['> /home/u/app/src/ret.py(2)f()->7', 4, '/home/u/app/src/ret.py', 2]
+  ])('reads the line pdb prints after %s', (lineText, hoverColumn, pathText, line) => {
+    expect(readingsAt(lineText, hoverColumn)).toEqual([{ pathText, line, column: null }])
+  })
+
+  it.each([
     ['src/main.f90:4.12:', 5, 'src/main.f90', 4, 13],
     ['/home/u/app/Main.F90:4.12-15:', 12, '/home/u/app/Main.F90', 4, 13],
     ['./src/legacy.f:3.4-9:', 3, './src/legacy.f', 3, 5],

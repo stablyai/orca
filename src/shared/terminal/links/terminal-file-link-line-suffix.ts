@@ -157,12 +157,13 @@ function withoutPathSuffix(link: ParsedTerminalFileLink, length: number): Parsed
 }
 
 // MSBuild/MSVC/dotnet print `path(l):`, `path(l,c):`, and MSBuild ranges `(l-L)`, `(l,c-C)`, `(l-L,c)` or
-// `(l,c,L,C)`, opened at their start; VB/Bicep `) :`, Nim/FreePascal `) Error:`, GHC `:(l,c)-(l,c)`. The path
-// scanner may keep `(line` or `(line-line`, so read from the paren and require the anchor these tools print.
+// `(l,c,L,C)`, opened at their start; VB/Bicep `) :`, Nim/FreePascal `) Error:`, GHC `:(l,c)-(l,c)`, pdb
+// `path(l)func()`. The path scanner may keep `(line`, `(line-line` or pdb's `(line)func(` or `(line)func()-`, so
+// read from the paren and require the anchor these tools print.
 // Cadence Xcelium prints `(path,l|c):`.
-const PAREN_LINE_SWALLOWED_REGEX = /\(\d+(?:-\d+)?$/
+const PAREN_LINE_SWALLOWED_REGEX = /\(\d+(?:-\d+)?(?:\)[A-Za-z_]\w*\((?:\)-?)?)?$/
 const PAREN_LINE_SUFFIX_REGEX =
-  /:?\((\d+)(?:-\d+)?(?:, ?(\d+)(?:-\d+|,\d+,\d+)?)?\)(?: ?:| (?=[A-Z][a-z]+:)|-\(\d+,\d+\))|,(\d+)\|(\d+)\):/y
+  /:?\((\d+)(?:-\d+)?(?:, ?(\d+)(?:-\d+|,\d+,\d+)?)?\)(?: ?:| (?=[A-Z][a-z]+:)|-\(\d+,\d+\)|(?=(?:[A-Za-z_]\w*|<\w+>)\(\)))|,(\d+)\|(\d+)\):/y
 
 function withEnclosedLineSuffix(
   link: ParsedTerminalFileLink,
