@@ -119,7 +119,7 @@ export function buildFrameDrawnWorkspaceStatusPatch(
     ...(nextUnreadTerminalTabs !== state.unreadTerminalTabs
       ? { unreadTerminalTabs: nextUnreadTerminalTabs }
       : {}),
-    ...buildFrameDrawnWorkspaceFollowPatch(state, snapshot, environmentId, worktreeId, batchContext)
+    ...buildFrameDrawnWorkspaceFollowPatch(state, snapshot, environmentId, worktreeId)
   }
   return Object.keys(patch).length === 0 ? state : patch
 }

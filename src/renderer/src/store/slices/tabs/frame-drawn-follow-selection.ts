@@ -1,7 +1,8 @@
 // Consume pending paired-server `navigationIntent: 'follow'` intents when a layout frame draws the target tab.
 
-import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import {
   clearPendingFrameDrawnFollow,
   FRAME_DRAWN_FOLLOW_INTENT_TTL_MS,
@@ -10,16 +11,31 @@ import {
 } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import { replaceRecordEntries } from '../../record-transitions/keyed-record-transitions'
 import type { AppState } from '../../types'
+import { terminalLayoutsPatch } from '../../workspace-layout/frames/frame-terminal-rows'
 import { ownsGlobalSelection } from '../../workspaces/selection/global-selection-owner'
-import { endsPreviewHere } from './preview-tab-promotion'
 import { tabActivationPatch } from './tabs-focus-actions'
-import { buildActiveSurfacePatch, buildWorktreeActiveSurfacePatch } from './tabs-surface'
+import {
+  buildActiveSurfacePatch,
+  buildWorktreeActiveSurfacePatch,
+  type ActiveSurfaceSourceState
+} from './tabs-surface'
 
 export type FrameDrawnFollowedTabSelection = {
   worktreeId: string
   tabId: string
   leafId?: string
 }
+
+export type FrameDrawnFollowSelectionState = ActiveSurfaceSourceState &
+  Pick<
+    AppState,
+    | 'activeWorktreeId'
+    | 'activeTabId'
+    | 'activeBrowserTabId'
+    | 'activeFileId'
+    | 'activeTabType'
+    | 'terminalLayoutsByTabId'
+  >
 
 function workspaceSelectionKey(
   state: Pick<AppState, 'activeGroupIdByWorktree' | 'groupsByWorktree'>,
@@ -31,46 +47,67 @@ function workspaceSelectionKey(
   return `${state.activeGroupIdByWorktree[worktreeId] ?? ''}|${groups.join(',')}`
 }
 
-function frameDrawnFollowedTabSelectionPatch(
-  state: AppState,
-  selection: FrameDrawnFollowedTabSelection
-): Partial<AppState> {
-  const { worktreeId, tabId, leafId } = selection
-  const tab = state.unifiedTabsByWorktree[worktreeId]?.find((entry) => entry.id === tabId)
-  if (!tab) {
+/** Store patch selecting a frame-drawn tab (and optional terminal pane leaf) via existing selection helpers. */
+export function buildFrameDrawnTabSelectionPatch(
+  state: FrameDrawnFollowSelectionState,
+  worktreeId: string,
+  tab: Tab,
+  leafId?: string
+): Partial<FrameDrawnFollowSelectionState> {
+  const existingGroups = state.groupsByWorktree[worktreeId] ?? []
+  const targetGroup =
+    existingGroups.find((group) => group.id === tab.groupId) ??
+    existingGroups.find((group) => group.tabOrder.includes(tab.id)) ??
+    null
+  if (!targetGroup) {
     return {}
   }
+  const targetTab = tab.groupId === targetGroup.id ? tab : { ...tab, groupId: targetGroup.id }
   const selected = tabActivationPatch(
     state,
-    tab,
+    targetTab,
     worktreeId,
     { preservePreview: true, recordFocus: false },
-    endsPreviewHere(state, worktreeId)
+    false
   )
-  let terminalLayoutPatch: Partial<AppState> = {}
-  if (tab.contentType === 'terminal' && leafId) {
-    const currentLayout = state.terminalLayoutsByTabId[tab.entityId]
+  let layoutPatch: Pick<Partial<AppState>, 'terminalLayoutsByTabId'> = {}
+  if (targetTab.contentType === 'terminal' && leafId) {
+    const currentLayout = state.terminalLayoutsByTabId[targetTab.entityId]
     if (
       currentLayout &&
       currentLayout.activeLeafId !== leafId &&
       collectLeafIds(currentLayout.root).includes(leafId)
     ) {
       const nextLayout: TerminalLayoutSnapshot = { ...currentLayout, activeLeafId: leafId }
-      terminalLayoutPatch = {
-        terminalLayoutsByTabId: replaceRecordEntries(state.terminalLayoutsByTabId, [
-          [tab.entityId, nextLayout]
-        ])
-      }
+      layoutPatch = terminalLayoutsPatch(
+        state,
+        replaceRecordEntries(state.terminalLayoutsByTabId, [[targetTab.entityId, nextLayout]])
+      )
     }
   }
-  const withGroup: AppState = { ...state, ...selected, ...terminalLayoutPatch }
-  return {
-    ...selected,
-    ...terminalLayoutPatch,
-    ...(ownsGlobalSelection(state, worktreeId)
-      ? buildActiveSurfacePatch(withGroup, worktreeId, tab.groupId)
-      : buildWorktreeActiveSurfacePatch(withGroup, worktreeId, tab.groupId))
+  const withGroup: FrameDrawnFollowSelectionState = { ...state, ...selected, ...layoutPatch }
+  const surface = ownsGlobalSelection(state, worktreeId)
+    ? buildActiveSurfacePatch(withGroup, worktreeId, targetGroup.id)
+    : buildWorktreeActiveSurfacePatch(withGroup, worktreeId, targetGroup.id)
+  const patch: Partial<FrameDrawnFollowSelectionState> = { ...layoutPatch }
+  for (const [key, value] of [...Object.entries(selected), ...Object.entries(surface)]) {
+    if (Object.getOwnPropertyDescriptor(state, key)?.value !== value) {
+      Object.assign(patch, { [key]: value })
+    }
   }
+  return patch
+}
+
+function frameDrawnFollowedTabSelectionPatch(
+  state: AppState,
+  selection: FrameDrawnFollowedTabSelection
+): Partial<AppState> {
+  const tab = state.unifiedTabsByWorktree[selection.worktreeId]?.find(
+    (entry) => entry.id === selection.tabId
+  )
+  return tab
+    ? buildFrameDrawnTabSelectionPatch(state, selection.worktreeId, tab, selection.leafId)
+    : {}
 }
 
 export function withPendingFrameDrawnFollowSelections(
