@@ -78,6 +78,23 @@ const DevinImportRowSchema = z
   })
   .strict()
 
+const OpenCodeImportKeySchema = z
+  .object({
+    integrationId: safeText(128),
+    key: safeText(512)
+  })
+  .strict()
+
+const OpenCodeImportRowSchema = z
+  .object({
+    id: safeUuid,
+    label: safeText(120),
+    paused: z.boolean(),
+    keys: z.array(OpenCodeImportKeySchema).max(ACCOUNT_ROSTER_MAX_ROWS),
+    missingIntegrations: z.array(safeText(128)).max(ACCOUNT_ROSTER_MAX_ROWS).optional()
+  })
+  .strict()
+
 export const AccountRosterImportV1ParamsSchema = lazyZodSchema(() =>
   z
     .object({
@@ -86,6 +103,7 @@ export const AccountRosterImportV1ParamsSchema = lazyZodSchema(() =>
       codex: withBoundedSelection(CodexImportRowSchema).optional(),
       usageKeys: UsageKeysImportSchema.optional(),
       devin: withBoundedSelection(DevinImportRowSchema).optional(),
+      opencode: withBoundedSelection(OpenCodeImportRowSchema).optional(),
       automaticAccountSwitching: z.boolean().optional()
     })
     .strict()
@@ -96,6 +114,7 @@ export type ClaudeRosterImportRow = z.infer<typeof ClaudeImportRowSchema>
 export type CodexRosterImportRow = z.infer<typeof CodexImportRowSchema>
 export type UsageKeysImportParams = z.infer<typeof UsageKeysImportSchema>
 export type DevinRosterImportRow = z.infer<typeof DevinImportRowSchema>
+export type OpenCodeRosterImportRow = z.infer<typeof OpenCodeImportRowSchema>
 export type AccountRosterImportV1Params = z.infer<typeof AccountRosterImportV1ParamsSchema>
 export type AccountRosterReasonCode =
   | 'duplicateInSource'
@@ -107,14 +126,16 @@ export type AccountRosterReasonCode =
   | 'unownedPath'
   | 'noUsagePoller'
   | 'occupied'
+  | 'importerUnavailable'
   | 'windowsUnsupported'
   | 'providerFailed'
 export type AccountRosterRowOutcome = {
-  provider: 'claude' | 'codex' | 'devin'
+  provider: 'claude' | 'codex' | 'devin' | 'opencode'
   index: number
   targetAccountId: string | null
   status: 'added' | 'kept' | 'skipped' | 'failed'
   needsSignIn: boolean
+  missingIntegrations?: string[]
   reason?: AccountRosterReasonCode
 }
 export type UsageKeyImportOutcome = {
@@ -131,6 +152,7 @@ export type AccountRosterImportV1Result = {
   claude?: AccountRosterProviderResult
   codex?: AccountRosterProviderResult
   devin?: AccountRosterProviderResult
+  opencode?: AccountRosterProviderResult
   usageKeys?: { minimax?: UsageKeyImportOutcome; zcodePlan?: UsageKeyImportOutcome }
   automaticAccountSwitchingApplied: boolean
 }

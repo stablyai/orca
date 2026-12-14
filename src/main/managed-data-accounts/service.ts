@@ -10,6 +10,7 @@ import { captureDataAccountCredentials } from './credential-capture'
 import { ManagedDataAccountProfileRemoval } from './profile-removal'
 import {
   assertManagedDataPathOwned,
+  isPendingManagedDataAccount,
   managedDataAccountStateSchema,
   readManagedDataState,
   writeManagedDataState,
@@ -121,7 +122,7 @@ export class ManagedDataAccountService {
       const state = this.list(provider)
       const moves = when?.(state.activeAccountId) !== false
       const activeAccountId =
-        accountId === null ? null : this.requireAccount(provider, accountId).id
+        accountId === null ? null : this.requireUsableAccount(provider, accountId, state).id
       return moves ? this.persist(provider, { ...state, activeAccountId }) : state
     })
   }
@@ -130,12 +131,14 @@ export class ManagedDataAccountService {
   markSignedOut(provider: ManagedDataAccountProvider, id: string, at?: number): Promise<unknown> {
     return this.mutate(async () => {
       const state = this.list(provider)
-      const accounts: ManagedDataAccountsState['accounts'] = state.accounts.map(
-        ({ signedOutAt: prior, ...rest }) => {
-          const signedOutAt = rest.id.toLowerCase() === id.toLowerCase() ? at : prior
-          return signedOutAt === undefined ? rest : { ...rest, signedOutAt }
+      const accounts: ManagedDataAccountsState['accounts'] = state.accounts.map((entry) => {
+        if (entry.id.toLowerCase() !== id.toLowerCase()) {
+          return entry
         }
-      )
+        const { signedOutAt: prior, ...rest } = entry
+        const next = at === undefined && isPendingManagedDataAccount(entry) ? prior : at
+        return next === undefined ? rest : { ...rest, signedOutAt: next }
+      })
       const changed = accounts.some((a, i) => a.signedOutAt !== state.accounts[i]?.signedOutAt)
       return changed ? this.persist(provider, { ...state, accounts }) : state
     })
@@ -157,17 +160,20 @@ export class ManagedDataAccountService {
   }
 
   launchEnvironment(provider: ManagedDataAccountProvider): Record<string, string> {
-    const { activeAccountId } = this.list(provider)
-    return activeAccountId ? this.environmentForAccount(provider, activeAccountId) : {}
+    const state = this.list(provider)
+    const active = state.accounts.find(
+      (a) => a.id === state.activeAccountId && !isPendingManagedDataAccount(a)
+    )
+    return active ? this.environmentForAccount(provider, active.id, state) : {}
   }
 
   transcriptEnvironments(provider: ManagedDataAccountProvider): Record<string, string>[] {
     const state = this.list(provider)
-    const selected = state.accounts.filter((account) => account.id === state.activeAccountId)
-    const others = state.accounts.filter((account) => account.id !== state.activeAccountId)
-    return [...selected, ...others].map((account) =>
-      this.environmentForAccount(provider, account.id, state)
-    )
+    const usable = state.accounts.filter((a) => !isPendingManagedDataAccount(a))
+    return [
+      ...usable.filter((a) => a.id === state.activeAccountId),
+      ...usable.filter((a) => a.id !== state.activeAccountId)
+    ].map((account) => this.environmentForAccount(provider, account.id, state))
   }
 
   captureOriginalEnvironment(
@@ -230,7 +236,7 @@ export class ManagedDataAccountService {
     accountId: string,
     state = this.list(provider)
   ): Record<string, string> {
-    const { directory } = this.requireAccount(provider, accountId, state)
+    const { directory } = this.requireUsableAccount(provider, accountId, state)
     return {
       XDG_DATA_HOME: join(directory, 'data'),
       XDG_STATE_HOME: join(directory, 'state'),
@@ -244,15 +250,16 @@ export class ManagedDataAccountService {
   }
 
   runRosterOp<T>(op: (host: ManagedDataImportHost) => Promise<T>): Promise<T> {
-    const host: ManagedDataImportHost = {
-      root: this.root,
-      assertOwned: (p) => this.assertOwned(p),
-      persist: (p, s) => this.persist(p, s)
-    }
-    return this.mutate(() => op(host))
+    return this.mutate(() =>
+      op({
+        root: this.root,
+        assertOwned: (p) => this.assertOwned(p),
+        persist: (p, s) => this.persist(p, s)
+      })
+    )
   }
 
-  private requireAccount(
+  private requireUsableAccount(
     provider: ManagedDataAccountProvider,
     id: string,
     state = this.list(provider)
@@ -261,15 +268,15 @@ export class ManagedDataAccountService {
     if (!account) {
       throw new Error('Managed account not found.')
     }
+    if (isPendingManagedDataAccount(account)) {
+      throw new Error('This account needs sign-in before you can use it.')
+    }
     const directory = join(this.root, provider, account.id.toLowerCase())
     this.assertOwned(directory)
     return { id: account.id, directory }
   }
 
-  private persist(
-    provider: ManagedDataAccountProvider,
-    state: ManagedDataAccountsState
-  ): ManagedDataAccountsState {
+  private persist(provider: ManagedDataAccountProvider, state: ManagedDataAccountsState) {
     const checked = writeManagedDataState(this.root, provider, state)
     this.notifyChanged()
     return checked
