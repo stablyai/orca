@@ -16,6 +16,7 @@ import { refreshBotPurposes, useKnownBotPurposes } from './use-bot-purposes'
 import { BotSearchResultRow, type BotSearchEntry } from './BotSearchResultRow'
 import { useBotSearchViewport } from './use-bot-search-viewport'
 import { setBotSidebarSearchHasQuery } from './reveal-bot-sidebar-row'
+import { appStoreActions } from '@/store/actions'
 
 // Debounce what a screen reader hears, not the filtering, so typing isn't read out letter by letter.
 const ANNOUNCE_DELAY_MS = 400
@@ -77,11 +78,13 @@ export function BotSidebarSearchHost({
   open,
   regionRef,
   panel,
+  fillHeight = false,
   children
 }: {
   open: boolean
   regionRef: React.Ref<HTMLDivElement>
   panel: SearchPanelProps
+  fillHeight?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   const [hasQuery, setHasQuery] = useState(false)
@@ -97,7 +100,7 @@ export function BotSidebarSearchHost({
       ref={regionRef}
       // With a query it fills the held section, so an empty result can center in it. Not while the
       // list shows: growing around the list as it reappears would clamp the scroll position it kept.
-      className={cn('flex min-h-0 flex-col', open && hasQuery && 'grow')}
+      className={cn('flex min-h-0 flex-col', fillHeight ? 'flex-1' : open && hasQuery && 'grow')}
       onBlur={(event) => {
         // Focus moved to something else: a result still opening leaves the search alone.
         const next = event.relatedTarget
@@ -136,7 +139,11 @@ export function BotSidebarSearchHost({
       ) : null}
       {/* Hidden, not unmounted, while results show: rows keep their chats and keep reading purposes. */}
       <div
-        className={cn('flex min-h-0 flex-col', open && hasQuery && 'hidden')}
+        className={cn(
+          'flex min-h-0 flex-col',
+          fillHeight && 'flex-1',
+          open && hasQuery && 'hidden'
+        )}
         data-bot-sidebar-list-slot=""
         data-bot-sidebar-list-under-results={open && hasQuery ? '' : undefined}
       >
@@ -162,7 +169,7 @@ function BotSidebarSearchPanel({
   const inputRef = useRef<HTMLInputElement>(null)
   const requestedPurposes = useRef(false)
   const hidePaused = useAppStore((s) => s.botSidebarView.hidePausedBots)
-  const setView = useAppStore((s) => s.setBotSidebarView)
+  const setView = appStoreActions.setBotSidebarView
   const readRowPurpose = useBotPurposeReader()
   const hasQuery = query.trim() !== ''
   const rosterPurposes = useKnownBotPurposes()

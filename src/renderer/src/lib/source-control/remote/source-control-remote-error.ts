@@ -1,6 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { stripAnsiEscapeSequences } from '../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import {
   GIT_AUTHENTICATION_FAILED_MESSAGE,
   REMOTE_READ_FAILURE_CAUSE_PATTERN,
@@ -35,18 +36,16 @@ function truncateDetail(detail: string): string {
   if (detail.length <= REMOTE_OPERATION_DETAIL_MAX_LENGTH) {
     return detail
   }
-  return `${detail.slice(0, REMOTE_OPERATION_DETAIL_MAX_LENGTH).trimEnd()}...`
+  return `${sliceAtCodeUnitLimit(detail, REMOTE_OPERATION_DETAIL_MAX_LENGTH).trimEnd()}...`
 }
 
 // Why: main's normalized message can be Git's `error:` cause line; it ranks below fatal: and remote: lines in raw stderr.
-// Callers pass a message already stripped of ANSI sequences and credentials.
+// Callers pass a message already IPC-unwrapped and stripped of ANSI sequences and credentials.
 function extractPublishFailureDetail(message: string): string | null {
   let remoteDetail: string | null = null
   let errorDetail: string | null = null
-  // Why: local IPC errors arrive as "Error invoking remote method ...: Error: <line>", so no line starts with a prefix.
-  const unwrapped = unwrapIpcErrorMessage(message) ?? ''
 
-  for (const rawLine of iterateRemoteErrorLines(unwrapped)) {
+  for (const rawLine of iterateRemoteErrorLines(message)) {
     const line = rawLine.trim()
     if (!line) {
       continue
@@ -171,7 +170,9 @@ export function resolveRemoteOperationErrorMessage(
     return translate('sourceControl.remoteError.operationFailed', 'Remote operation failed')
   }
 
-  const message = stripCredentialsFromMessage(stripAnsiEscapeSequences(error.message))
+  const message = stripCredentialsFromMessage(
+    stripAnsiEscapeSequences(unwrapIpcErrorMessage(error.message) ?? error.message)
+  )
 
   const pullLikeOperation: PullLikeOperation = options?.isRebase
     ? 'rebase'

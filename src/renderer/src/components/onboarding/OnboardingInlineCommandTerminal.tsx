@@ -8,9 +8,9 @@ import {
   ORCA_TERMINAL_COMMAND_FINISHED_EVENT,
   type TerminalCommandFinishedEventDetail
 } from '@/lib/terminal/output/terminal-command-finished-event'
-import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import { brandEphemeralSetupTerminalWorktreeId } from '../../../../shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
+import { appStoreActions } from '@/store/actions'
 
 const ONBOARDING_INLINE_TERMINAL_WORKTREE_ID = 'onboarding-inline-terminal'
 const AUTO_INSERT_DELAY_MS = 250
@@ -64,10 +64,10 @@ export function OnboardingInlineCommandTerminal({
     () => brandEphemeralSetupTerminalWorktreeId(worktreeIdProp),
     [worktreeIdProp]
   )
-  const createTab = useAppStore((s) => s.createTab)
-  const closeTab = useAppStore((s) => s.closeTab)
-  const setActiveTabForWorktree = useAppStore((s) => s.setActiveTabForWorktree)
-  const setTabCustomTitle = useAppStore((s) => s.setTabCustomTitle)
+  const createTab = appStoreActions.createTab
+  const closeTab = appStoreActions.closeTab
+  const setActiveTabForWorktree = appStoreActions.setActiveTabForWorktree
+  const setTabCustomTitle = appStoreActions.setTabCustomTitle
   const prefersReducedMotion = useMemo(
     () =>
       typeof window !== 'undefined' &&

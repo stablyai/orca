@@ -13,11 +13,11 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store/index'
 import type {
   BrowserExtensionToolbarAction,
   BrowserExtensionToolbarState
 } from '../../../../../../shared/browser/extensions/browser-extension-toolbar-types'
+import { sliceAtGraphemeCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 import { trackBrowserExtensionsWebStoreOpened } from '@/diagnostics/telemetry/browser-extensions-telemetry'
 import { CHROME_WEB_STORE_HOME_URL } from '../../../../../../shared/browser/extensions/browser-extension-webstore'
 import {
@@ -25,6 +25,7 @@ import {
   BrowserExtensionDropdownEntries,
   useBrowserExtensionActionMenuEntries
 } from './browser-extension-action-menu'
+import { appStoreActions } from '@/store/actions'
 
 /** Chrome shows at most four badge characters. */
 const MAX_BADGE_CHARACTERS = 4
@@ -107,7 +108,7 @@ function PinnedActionButton({
   profileId,
   action
 }: ActionMenuProps): React.JSX.Element {
-  const badge = action.badgeText.slice(0, MAX_BADGE_CHARACTERS)
+  const badge = sliceAtGraphemeCodeUnitLimit(action.badgeText, MAX_BADGE_CHARACTERS)
   return (
     <ContextMenu>
       <Tooltip>
@@ -241,10 +242,10 @@ export function BrowserExtensionsMenuSub({
   deferUntilClose: (action: () => void) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  const openBrowserProfileTab = useAppStore((s) => s.openBrowserProfileTabInActiveWorkspace)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const openBrowserProfileTab = appStoreActions.openBrowserProfileTabInActiveWorkspace
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   return (
     <DropdownMenuSub

@@ -26,6 +26,7 @@ function stampServerWorktreeRows<Row extends { hostId?: string }>(
 export type FetchedServerWorktreeRows = {
   rows: MobileRelayServerWorktreeRow[]
   sentAt: number
+  receivedAt: number
 }
 
 /** Every row of a server, read as the desktop; null when it did not answer with rows. */
@@ -42,7 +43,11 @@ export async function fetchServerWorktreeRows(
   }).catch(() => null)
   const reply = response?.ok ? WorktreePsReplySchema.safeParse(response.result) : null
   return reply?.success
-    ? { rows: stampServerWorktreeRows(environmentId, reply.data.worktrees), sentAt }
+    ? {
+        rows: stampServerWorktreeRows(environmentId, reply.data.worktrees),
+        sentAt,
+        receivedAt: performance.now()
+      }
     : null
 }
 
@@ -93,14 +98,14 @@ export async function fetchServerWorktreeSnapshot(
   const data = reply.data
   if ('worktrees' in data) {
     const rows = stampServerWorktreeRows(environmentId, data.worktrees)
-    return { rows, sentAt, snapshotId: data.snapshotId ?? null }
+    return { rows, sentAt, receivedAt: performance.now(), snapshotId: data.snapshotId ?? null }
   }
   const rows =
     base && afterSnapshotId !== null
       ? rebuildFromBase(environmentId, data, base.rows, afterSnapshotId)
       : null
   if (rows) {
-    return { rows, sentAt, snapshotId: data.snapshotId }
+    return { rows, sentAt, receivedAt: performance.now(), snapshotId: data.snapshotId }
   }
   return afterSnapshotId === null ? null : fetchServerWorktreeSnapshot(environmentId, call, null)
 }

@@ -218,7 +218,7 @@ export function linearIssueSecondaryParts(
     parts.push(issue.labels.slice(0, 2).join(', '))
   }
   if (displayProperties.has('updated')) {
-    parts.push(formatUpdatedAt(issue.updatedAt))
+    parts.push(formatUpdatedAt(issue.updatedAt, t))
   }
   return parts
 }

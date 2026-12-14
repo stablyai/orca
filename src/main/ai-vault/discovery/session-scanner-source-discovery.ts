@@ -16,13 +16,16 @@ import { normalizedWslHomeDirs, realDirAliases } from './session-scanner-roots'
 import { configureOpenCodeWslReaders } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-client'
 import { scopeOnlyScan, scopeWalksAgentFiles } from '../scope/session-scope-cwd'
 import type { AiVaultScanOptions, SessionFileDiscovery } from '../session-scanner-types'
+import type { UnlimitedSessionIndex } from '../scan-paging/unlimited-session-index'
+import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 
 export async function discoverAiVaultSessionSources(args: {
   options: AiVaultScanOptions
   limitPerAgent: number
   issues: AiVaultScanIssue[]
+  unlimitedIndex?: UnlimitedSessionIndex
 }): Promise<SessionFileDiscovery[]> {
-  const { options, limitPerAgent, issues } = args
+  const { options, limitPerAgent, issues, unlimitedIndex } = args
   if (options.wslOpenCodeReaders) {
     configureOpenCodeWslReaders(options.wslOpenCodeReaders)
   }
@@ -47,7 +50,8 @@ export async function discoverAiVaultSessionSources(args: {
                 options,
                 wslHomeDirs,
                 limitPerAgent,
-                issues
+                issues,
+                options.agent && options.agent !== agent ? undefined : unlimitedIndex
               )
             ]
           : []
@@ -55,7 +59,14 @@ export async function discoverAiVaultSessionSources(args: {
     )
   ])
   const native = [...custom, ...agents.flat()]
-  const journal = await orcaJournalDiscoveries(options, limitPerAgent, issues, native)
+  const streamedPaths = await unlimitedIndex?.finishDiscovery()
+  const journal = await orcaJournalDiscoveries(
+    options,
+    limitPerAgent,
+    issues,
+    native,
+    streamedPaths
+  )
   return [...native, ...journal].filter(
     (discovery) => !options.agent || discovery.agent === options.agent
   )
@@ -67,7 +78,8 @@ async function agentDiscoveries(
   options: AiVaultScanOptions,
   wslHomeDirs: readonly string[],
   limit: number,
-  issues: AiVaultScanIssue[]
+  issues: AiVaultScanIssue[],
+  unlimitedIndex?: UnlimitedSessionIndex
 ): Promise<SessionFileDiscovery[]> {
   const declaredRootDirs = source.rootDirs(options, wslHomeDirs)
   const aliases = source.dedupeRealRootDirs ? await realDirAliases(declaredRootDirs) : null
@@ -81,9 +93,18 @@ async function agentDiscoveries(
     return rootDirs.map((rootDir) => ({ agent, rootDir, files: [] }))
   }
   const discover = async (rootDir: string): Promise<SessionFileDiscovery> => {
+    // WSL roots keep the whole listing (a refused distro drops every file it gave), as do Pi and OMP,
+    // whose shared roots are deduplicated across both listings. Codex with several homes keeps a
+    // compact listing so copies of one rollout are chosen as one candidate.
+    const overflow =
+      isWslUncPath(rootDir) || agent === 'pi' || agent === 'omp'
+        ? undefined
+        : agent === 'codex' && rootDirs.length > 1
+          ? unlimitedIndex?.codexSink(rootDir)
+          : unlimitedIndex?.sink(agent, rootDir)
     const discovery = await discoverFiles({
       rootDir,
-      limit,
+      limit: overflow ? 0 : limit,
       agent,
       issues,
       extensions: [...source.extensions],
@@ -92,6 +113,7 @@ async function agentDiscoveries(
       contentDependencyPath: source.contentDependencyPath,
       directoryPredicate: source.directoryPredicate,
       keepScopeFiles: scopeWalksAgentFiles(agent, options.scopePaths),
+      overflow,
       statCache: options.statCache,
       signal: options.signal
     })
