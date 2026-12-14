@@ -36,7 +36,7 @@ export function DiffSectionHeader({
   trailingContent?: ReactNode
 }): ReactElement {
   const t = useTranslate()
-  const displayPath = splitPathForDisplay(path)
+  const displayPath = splitPathForDisplay(path, 'posix')
   const hasLineCounts = added > 0 || removed > 0
   const sectionToggleLabel = collapsed
     ? t('auto.components.editor.DiffSectionHeader.expandSection', 'Expand {{name}}', {
