@@ -27,9 +27,7 @@ export type SinglePaneAccountMoveDeps = {
   continuesAfterUsageLimit?: () => boolean
   beforeIdleMove?: (paneKey: string) => Promise<void>
   phaseOf: (paneKey: string) => AgentPhase
-  restartRefusalBeforeStop: (
-    pty: RuntimePtyWorktreeRecord
-  ) => 'viewer_cannot_follow' | 'saved_layout_differs' | string | null
+  restartRefusalBeforeStop: (pty: RuntimePtyWorktreeRecord) => string | null
   readStatusRow?: (paneKey: string, agent: TuiAgent) => AgentStatusIpcPayload | null
   readLastTypedInputAt?: (ptyId: string) => number | null
   readHeldMailNoticeAt?: (ptyId: string) => number | null
