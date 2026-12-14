@@ -141,13 +141,7 @@ export function validateNewTabEntryRelativePath(
       )
     )
   }
-  // Why: `\` is a legal POSIX name character, so the workspace path, not the client OS, decides.
-  const normalized =
-    workspacePath && !isWindowsAbsolutePathLike(workspacePath)
-      ? trimmed
-      : trimmed.replace(/\\/g, '/')
-  const segments = normalized.split('/')
-  if (segments.some((segment) => segment.length === 0)) {
+  if (trimmed.split(/[\\/]/).some((segment) => segment.length === 0)) {
     throw new Error(
       t(
         'auto.components.tab.bar.tabCreateEntryPath.filePathsCannotContainEmptySegments',
@@ -156,9 +150,8 @@ export function validateNewTabEntryRelativePath(
     )
   }
 
-  // Why: either slash still marks `.`, `..` and `~`, so a typed `.\dir\file` keeps opening dir/file.
-  const parts = trimmed.split(/[\\/]/)
-  if (parts.some((part) => part === '.' || part === '..')) {
+  const segments = trimmed.split(/[\\/]/)
+  if (segments.some((segment) => segment === '.' || segment === '..')) {
     throw new Error(
       t(
         'auto.components.tab.bar.tabCreateEntryPath.filePathsCannotContainDotSegments',
@@ -166,7 +159,7 @@ export function validateNewTabEntryRelativePath(
       )
     )
   }
-  if (parts.some((part) => part === '~')) {
+  if (segments.some((segment) => segment === '~')) {
     throw new Error(
       t(
         'auto.components.tab.bar.tabCreateEntryPath.filePathsCannotContainTildeSegments',
@@ -174,5 +167,8 @@ export function validateNewTabEntryRelativePath(
       )
     )
   }
-  return normalized
+  // Why: `\` is a legal POSIX name character, so the workspace path, not the client OS, decides.
+  return workspacePath && !isWindowsAbsolutePathLike(workspacePath)
+    ? trimmed
+    : trimmed.replace(/\\/g, '/')
 }
