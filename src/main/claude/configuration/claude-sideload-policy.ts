@@ -88,8 +88,7 @@ async function readDefaultMacOsManagedPreferences(): Promise<boolean> {
   } catch {
     // Ignore when OS user info is unavailable.
   }
-  const results = await Promise.all(candidates.map((candidate) => readMacOsPlistFile(candidate)))
-  return results.some(Boolean)
+  return anyTrue(candidates.map((candidate) => readMacOsPlistFile(candidate)))
 }
 
 function readWindowsRegistryPolicy(loadRegistry: () => WindowsNativeRegistryModule): boolean {
