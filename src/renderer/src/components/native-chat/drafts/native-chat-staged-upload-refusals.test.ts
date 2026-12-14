@@ -1,5 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../shared/agent-session/agent-session-attachments'
+
+vi.mock('../attachments/uploads/native-chat-attachment-owner', () => ({
+  resolveNativeChatRuntimeSessionAttachmentOwner: () => ({
+    kind: 'runtime-session',
+    environmentId: 'env-1',
+    pairingRevision: 1,
+    sessionId: 'session-1'
+  })
+}))
 import {
   failedState,
   hostAnsweredUploadError,
@@ -112,7 +121,16 @@ describe('staged upload refusals and retry guards', () => {
       activeRequests: new Map()
     }
 
-    // Mock owner resolution via uploadStates matching scope+owner directly in findPermanentBlocker:
+    // Invoke prepareStagedInputUploads directly: hits findPermanentBlocker without restarting
+    // uploads and leaves the already-uploaded sibling intact.
+    const session = { sessionId: 'session-1', runtimeEnvironmentId: 'env-1' }
+    const input = { text: 'check @/tmp/ok.png @/tmp/big.mov', attachments: [] }
+    const paths = ['/tmp/ok.png', '/tmp/big.mov']
+    await expect(prepareStagedInputUploads(() => store, input, paths, session)).rejects.toThrow(
+      'over limit'
+    )
+    expect(store.uploads.get('k')?.get('/tmp/ok.png')).toBe(okPromise)
+
     // Verify queue retry guard and delivery notice omit Retry and offer Edit for refusals.
     const slot = takeStructuredAgentSessionSendSlot({
       sessionId: 'session-1',
@@ -130,7 +148,7 @@ describe('staged upload refusals and retry guards', () => {
         target: { kind: 'environment', environmentId: 'env-1' },
         prepareAttachments: async () => {
           attempts += 1
-          throw refusalErr
+          return prepareStagedInputUploads(() => store, input, paths, session)
         }
       },
       {
@@ -146,11 +164,13 @@ describe('staged upload refusals and retry guards', () => {
       }
     )
 
-    await Promise.resolve()
-    await Promise.resolve()
+    await vi.waitFor(() => {
+      expect(
+        findStructuredAgentSessionPendingSend('session-1', slot.clientMessageId)?.uploadState
+      ).toBe('failed')
+    })
     expect(attempts).toBe(1)
     const pending = findStructuredAgentSessionPendingSend('session-1', slot.clientMessageId)
-    expect(pending?.uploadState).toBe('failed')
     expect(pending?.uploadFailureReason).toMatchObject({
       retryable: false,
       kind: 'over-limit',

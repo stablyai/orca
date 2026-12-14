@@ -363,6 +363,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     const ws = { terminalTabId, structuredTransport, isWorking }
     const footer = editSession || launchPrompt ? undefined : <NativeChatComposerDetails {...ws} />
     const dict = Dictation.useNativeChatDictation(textareaRef, disabled)
+    const contextUsage = useNativeChatContextUsageSummary(structuredTransport)
     return (
       <div ref={root} data-native-chat-composer-scope={draftScopeKey}>
         <NativeChatComposerRoomProvider mentions={mentions} hostOffline={up.hostOfflineRowShown}>
@@ -407,7 +408,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             onStop={interrupt}
             sessionOptionsSurface={sessionOptions.surface}
             sessionOptionsSnapshot={sessionOptions.snapshot}
-            contextUsage={useNativeChatContextUsageSummary(structuredTransport)}
+            contextUsage={contextUsage}
             sessionOptionsPickerRequest={structuredTransport?.optionPickerRequest ?? null}
             harnessSwitch={structuredTransport?.harnessSwitch ?? null}
             agent={agent}

@@ -33,6 +33,7 @@ const COPY = {
   oldHostMany: '{{hostName}} needs a newer Orca to receive files.',
   disconnectTail: "didn't finish uploading.",
   disconnectNext: "Can't reach {{hostName}}.",
+  deliveryPrefix: 'Not sent: {{message}}',
   deliveryDisconnect: "Not sent: can't reach {{hostName}}.",
   overLimitNext: 'Remove it or attach a smaller copy.',
   overLimitEdit: 'Edit to remove it or attach a smaller copy.',
@@ -118,7 +119,7 @@ export function nativeChatUploadDeliveryNoticeText(
         : null
   const host = f.environmentId ? hostLabel(f.environmentId) : 'The host'
   const [b, bold, a, n] = refusalParts(f.kind, file, f.reason, f.byteLength, host, true, t)
-  return `Not sent: ${b}${bold ?? ''}${a}${n ? ` ${n}` : ''}`
+  return c(t, 'deliveryPrefix', { message: `${b}${bold ?? ''}${a}${n ? ` ${n}` : ''}` })
 }
 
 const noticeBody = ([b, bold, a, n]: [string, string | null, string, string]) => ({
@@ -205,60 +206,73 @@ export function useUploadNotices(
   textareaRef: { current: ComposerInput.NativeChatComposerInput | null }
 ) {
   const t = useTranslate()
-  const hostOfflineRowShown = notices.some((n) => n.kind === 'host')
+  const { imageAttachments, removeImageAttachment } = attachments
+  const hostOfflineRowShown = notices.some((n) => n.key === 'host-outage')
   const onRemovePaths = useCallback(
     (targetPaths: readonly string[]) => {
       const targets = new Set(targetPaths)
-      attachments.imageAttachments.forEach(
-        (i) => i.path && targets.has(i.path) && attachments.removeImageAttachment(i.id)
-      )
-      const cur = Drafts.readNativeChatComposerDraft(scopeKey)
-      const parts = cur.text.includes('@')
-        ? nativeChatTextAttachmentParts(cur.text, true, (p) => targets.has(p))
-        : []
-      if (!parts.some((p) => p.path !== undefined)) {
+      imageAttachments.forEach((i) => i.path && targets.has(i.path) && removeImageAttachment(i.id))
+      const input = textareaRef.current
+      const text = input?.value ?? Drafts.readNativeChatComposerDraft(scopeKey).text
+      if (!text.includes('@')) {
         return
       }
-      const next = parts
-        .map((p) => (p.path === undefined ? p.text : ''))
-        .join('')
-        .replace(/[ \t]{2,}/g, ' ')
-        .replace(/[ \t]+(\r?\n)/g, '$1')
-        .trim()
+      const changes: { from: number; to: number; text: string }[] = []
+      let off = 0
+      for (const p of nativeChatTextAttachmentParts(text, true, (x) => targets.has(x))) {
+        if (p.path !== undefined) {
+          let [from, to] = [off, off + p.text.length]
+          if (text[to] === ' ') {
+            to += 1
+          } else if (from > 0 && text[from - 1] === ' ' && (changes.at(-1)?.to ?? 0) < from) {
+            from -= 1
+          }
+          changes.push({ from, to, text: '' })
+        }
+        off += p.text.length
+      }
+      if (!changes.length) {
+        return
+      }
+      const nextLen = text.length - changes.reduce((n, ch) => n + (ch.to - ch.from), 0)
+      const caret = Math.min(input?.selectionStart ?? nextLen, nextLen)
+      if (input?.applyTextEdit?.({ changes, selection: { start: caret, end: caret } })) {
+        return
+      }
+      const next = changes.reduceRight((s, ch) => s.slice(0, ch.from) + s.slice(ch.to), text)
       Drafts.updateNativeChatComposerDraft(
         scopeKey,
         { text: next, document: undefined },
         'immediate'
       )
-      if (textareaRef.current) {
-        ComposerInput.writeNativeChatComposerText(textareaRef.current, next, next.length)
+      if (input) {
+        ComposerInput.writeNativeChatComposerText(input, next, caret)
       }
     },
-    [scopeKey, attachments, textareaRef]
+    [scopeKey, imageAttachments, removeImageAttachment, textareaRef]
   )
-  const paths = useMemo(
-    () => [
+  const pathsRef = useRef<readonly string[]>([])
+  const paths = useMemo(() => {
+    const next = [
       ...new Set([
-        ...attachments.imageAttachments.flatMap((i) =>
-          i.path && !i.unavailableName ? [i.path] : []
-        ),
+        ...imageAttachments.flatMap((i) => (i.path && !i.unavailableName ? [i.path] : [])),
         ...(draft.includes('@')
           ? nativeChatTextAttachmentParts(draft, true, isNativeChatStagedUploadPath).flatMap((p) =>
               p.path ? [p.path] : []
             )
           : [])
       ])
-    ],
-    [draft, attachments.imageAttachments]
-  )
+    ]
+    const prev = pathsRef.current
+    return prev.length === next.length && prev.every((p, i) => p === next[i])
+      ? prev
+      : (pathsRef.current = next)
+  }, [draft, imageAttachments])
   const subscribe = useCallback(
     (l: () => void) => (paths.length ? Staged.subscribeStagedUploadPaths(paths, l) : () => {}),
     [paths]
   )
-  const snap = useRef<{ p: readonly string[]; e: { path: string; state: Failed }[] }>({
-    p: [],
-    e: []
-  })
+  const snap = useRef<{ path: string; state: Failed }[]>([])
   const failed = useSyncExternalStore(
     subscribe,
     () => {
@@ -267,11 +281,10 @@ export function useUploadNotices(
         return st?.status === 'failed' ? [{ path, state: st }] : []
       })
       const cur = snap.current
-      return cur.p === paths &&
-        cur.e.length === next.length &&
-        cur.e.every((e, i) => e.path === next[i]?.path && e.state === next[i]?.state)
-        ? cur.e
-        : (snap.current = { p: paths, e: next }).e
+      return cur.length === next.length &&
+        cur.every((e, i) => e.path === next[i]?.path && e.state === next[i]?.state)
+        ? cur
+        : (snap.current = next)
     },
     () => []
   )
