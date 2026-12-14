@@ -60,7 +60,8 @@ describe('OpenCode shared terminal and worker resume', () => {
 
     const C = '33333333-3333-4333-8333-333333333333'
     let activeId: string | null = B
-    let foreground = 'opencode'
+    let foreground: string | null = 'opencode'
+    let hasController = true
     let onChanged = (): void => {}
     const state = (): ManagedDataAccountsState => ({
       activeAccountId: activeId,
@@ -99,7 +100,8 @@ describe('OpenCode shared terminal and worker resume', () => {
         getAgentStatusRowsForPane: (k) => rowsByPane.get(k) ?? [],
         snapshotAgyHostPtys: () => [pShared, pAlias, pLegacy, pNoSession],
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal foreground probe fixture.
-        ptyController: () => ({ getForegroundProcess: async () => foreground }) as never
+        ptyController: () =>
+          (hasController ? { getForegroundProcess: async () => foreground } : null) as never
       },
       () => ({
         list: state,
@@ -161,9 +163,12 @@ describe('OpenCode shared terminal and worker resume', () => {
     onChanged()
     foreground = 'bash'
     expect(await mover.movePane('opencode', adapter, adapter.paneForKey!('t1:alias')!)).toBe(false)
+    foreground = 'opencode2'
+    hasController = false
+    expect(await mover.movePane('opencode', adapter, adapter.paneForKey!('t1:alias')!)).toBe(false)
     expect(stopped).toEqual([])
 
-    foreground = 'opencode'
+    hasController = true
     expect(
       await mover.movePane('opencode', adapter, adapter.paneForKey!('t1:alias')!, {
         continueAfterLimit: true
