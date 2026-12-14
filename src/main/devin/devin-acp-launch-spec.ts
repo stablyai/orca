@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { DEVIN_ACP_DIALECT } from '../acp/acp-dialects/devin-dialect'
 import { devinAcpAccountBinding } from './devin-acp-account-binding'
+import { noteProfileSignIn } from '../managed-data-accounts/profile-sign-in-marks'
 import { deliverDevinInstructions } from '../acp/launch/acp-instructions'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import {
@@ -29,6 +30,7 @@ export const DEVIN_LAUNCH_SPEC: AcpLaunchSpec = {
   dialect: DEVIN_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('devin')?.loginCommand ?? [],
   account: devinAcpAccountBinding(),
+  onAuthObserved: (signedIn, launch) => noteProfileSignIn('devin', launch.env, signedIn),
   // The installers' default locations.
   installDirectories: ({ env, homePath }) =>
     process.platform === 'win32'

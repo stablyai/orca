@@ -18,7 +18,11 @@ import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic
 import { createManagedDataAutomaticTerminalAdapter } from '../../session-lifecycle/projection/managed-data-automatic-terminal-adapter'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { TerminalUsageLimit } from './terminal-usage-limit'
-import { detectOpenCodeTerminalUsageLimit } from './terminal-usage-limit-detect'
+import {
+  detectOpenCodeTerminalUsageLimit,
+  detectTerminalUsageLimit
+} from './terminal-usage-limit-detect'
+import { terminalRequestError } from '../../orchestration/workers/turn-stops/terminal-request-error'
 
 const A = '11111111-1111-4111-8111-111111111111'
 const B = '22222222-2222-4222-8222-222222222222'
@@ -57,9 +61,13 @@ afterEach(() => {
 })
 
 /** The row Orca keeps for the Idle an OpenCode plugin posts after a failed root turn. */
-function rowFromPlugin(fields: Record<string, unknown>, paneKey = PANE_KEY): AgentStatusIpcPayload {
+function rowFromPlugin(
+  fields: Record<string, unknown>,
+  paneKey = PANE_KEY,
+  source: 'opencode' | 'opencode2' = 'opencode2'
+): AgentStatusIpcPayload {
   const parsed = normalizeOpenCodeFamilyEvent(
-    'opencode2',
+    source,
     createHookListenerState(),
     'SessionIdle',
     '',
@@ -80,7 +88,8 @@ type LimitedPane = { paneKey: string; ptyId: string; row: AgentStatusIpcPayload 
 
 async function runTurnEnds(
   panes: { pane: LimitedPane; launchedOn: string | null | undefined }[],
-  failFirstLaunchHome = false
+  failFirstLaunchHome = false,
+  readLater?: number
 ) {
   for (const { pane, launchedOn } of panes) {
     // undefined: no launch was recorded, as after a relaunch.
@@ -114,7 +123,7 @@ async function runTurnEnds(
     },
     () => service
   )
-  const adapter = createManagedDataSwitchAdapter('opencode', 'opencode', 'OpenCode', {
+  const adapter = createManagedDataSwitchAdapter('opencode', 'OpenCode', {
     settings: () => settings,
     saveState: (patch) => {
       settings = { ...settings, ...patch }
@@ -158,9 +167,15 @@ async function runTurnEnds(
       transition: 'errored'
     })
   }
+  const read = (pane: LimitedPane) =>
+    trigger.awaitLimitSwitch(pane.paneKey, pane.row.stateStartedAt)
   const outcomes = await Promise.all(
-    panes.map(({ pane }) => trigger.awaitLimitSwitch(pane.paneKey, pane.row.stateStartedAt))
+    panes.map(({ pane }, i) => (i === readLater ? null : read(pane)))
   )
+  if (readLater !== undefined) {
+    // A worker's report reads its verdict after later stops settled.
+    outcomes[readLater] = await read(panes[readLater].pane)
+  }
   return {
     outcomes,
     selects: select.mock.calls.length,
@@ -212,6 +227,14 @@ it.each([
       })
     } else {
       expect(result).toMatchObject({ selects: 0, active: A, cooldownA: undefined })
+      // A stop that is no limit leaves no verdict for a report or alert to read.
+      if (
+        errorName === 'provider.transport' ||
+        errorName === 'MessageAbortedError' ||
+        'root_turn_error_status' in extra
+      ) {
+        expect(result.outcome).toBeNull()
+      }
     }
   }
 )
@@ -283,4 +306,104 @@ it('a failed switch for a left profile pane does not abandon the active profile 
     outcome: 'unmoved',
     reasonText: 'This worker stays on Work. New workers use Personal.'
   })
+})
+
+it('OpenCode and OpenCode 2 stops on one profile rotate once and each keep their own reset', async () => {
+  const later = NOW + 4 * 3_600_000
+  const pane = (n: number, source: 'opencode' | 'opencode2', resetsAt: number) => ({
+    paneKey: `tab-${n}:leaf-1`,
+    ptyId: n === 1 ? PTY_ID : `${PTY_ID}-${n}`,
+    row: rowFromPlugin(
+      { root_turn_error_name: 'provider.quota', root_turn_error_resets_at: resetsAt },
+      `tab-${n}:leaf-1`,
+      source
+    )
+  })
+  const result = await runTurnEnds([
+    { pane: pane(1, 'opencode', NOW + 3_600_000), launchedOn: A },
+    { pane: pane(2, 'opencode2', later), launchedOn: A }
+  ])
+  expect(result).toMatchObject({ selects: 1, active: B, cooldownA: later, restarts: 0 })
+  const stays = {
+    outcome: 'unmoved',
+    reasonText: 'This worker stays on Work. New workers use Personal.'
+  }
+  expect(result.outcomes).toEqual([stays, stays])
+})
+
+it('a worker verdict read after many later stops is still there', async () => {
+  const limit = {
+    root_turn_error_name: 'provider.rate-limit',
+    root_turn_error_resets_at: NOW + 3_600_000
+  }
+  const panes = Array.from({ length: 70 }, (_, n) => ({
+    pane: {
+      paneKey: `tab-${n + 1}:leaf-1`,
+      ptyId: n === 0 ? PTY_ID : `${PTY_ID}-${n + 1}`,
+      row: rowFromPlugin(limit, `tab-${n + 1}:leaf-1`)
+    },
+    launchedOn: A
+  }))
+  try {
+    const result = await runTurnEnds(panes, false, 0)
+    expect(result.outcomes[0]).toEqual({
+      outcome: 'unmoved',
+      reasonText: 'This worker stays on Work. New workers use Personal.'
+    })
+  } finally {
+    for (const { pane } of panes) {
+      forgetManagedDataPaneProfile(pane.ptyId)
+    }
+  }
+})
+
+it('a Devin stop never reads as a usage limit, whatever its text says', () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a Devin hook row carries only these fields.
+  const row = {
+    agentType: 'devin',
+    state: 'done',
+    paneKey: PANE_KEY,
+    connectionId: null,
+    receivedAt: NOW,
+    stateStartedAt: NOW - 1000,
+    lastAssistantMessage: "You've hit your usage limit. Your quota resets in 2 hours.",
+    mainAgent: { state: 'done', stateStartedAt: NOW - 1000 }
+  } as AgentStatusIpcPayload
+  const service = new ManagedDataAccountService(root)
+  const select = vi.spyOn(service, 'select')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the switch reads only these settings.
+  const settings = { automaticAccountSwitching: true } as AccountSwitchSettings
+  const devin = createManagedDataSwitchAdapter('devin', 'Devin', {
+    settings: () => settings,
+    saveState: () => {},
+    service: () => service,
+    stateKey: () => '',
+    now: Date.now
+  })
+  const trigger = new TerminalUsageLimit({
+    isSwitchingEnabled: () => true,
+    adapters: () => new Map([['devin', devin]]),
+    paneMover: () => {
+      throw new Error('a Devin stop must not reach the mover')
+    },
+    hostLaunchHome: async () => null,
+    readHookRow: () => row,
+    phaseOf: () => 'done',
+    readCooldowns: () => undefined,
+    now: Date.now
+  })
+  trigger.observe({
+    kind: 'moved',
+    paneKey: PANE_KEY,
+    workspace: { worktreeId: 'wt-1', sshHostId: null },
+    from: 'working',
+    to: 'done',
+    at: NOW,
+    transition: 'turn-finished'
+  })
+  expect(detectTerminalUsageLimit(row, NOW)).toBeNull()
+  expect(trigger.classifyLimit(row, NOW)).toBeNull()
+  expect(trigger.awaitLimitSwitch(PANE_KEY, row.stateStartedAt)).toBeNull()
+  expect(terminalRequestError(row, { adapterLimit: trigger.classifyLimit(row, NOW) })).toBeNull()
+  expect(select).not.toHaveBeenCalled()
 })

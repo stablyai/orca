@@ -1,12 +1,7 @@
 import type {
   ManagedDataAccountProvider,
-  ManagedDataAccountsState,
   ManagedDataAccountSummary
 } from '../../shared/agent-accounts/managed-account-types'
-import {
-  isLegacyAgentSessionAccountHome,
-  type AgentSessionAccountHome
-} from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
   automaticAccountSwitchAfter,
   cutCooldownResetAt,
@@ -14,7 +9,6 @@ import {
   readAutomaticAccountSwitchHandledCuts
 } from '../../shared/settings/host-owned-settings'
 import { readPausedAccountIds } from '../../shared/settings/paused-accounts'
-import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import { automaticSwitchCutIdentity } from '../providers/accounts/automatic-account-switch'
 import type {
   AutomaticAccountSwitchCut,
@@ -22,10 +16,11 @@ import type {
   AutomaticSwitchTerminalAdapter
 } from '../providers/accounts/automatic-switch-adapter'
 import {
-  restoreAutomaticSwitchStatePatch,
+  pickAutomaticSwitchSkipReason,
   sameAutomaticSwitchSettings,
   type AccountSwitchSettings
 } from '../providers/accounts/automatic-switch-reason'
+import { modelIntegration, profileResolver } from './profile-sign-in-marks'
 import type { AccountSwitchStatePatch } from '../providers/accounts/automatic-account-switch'
 import type { ManagedDataAccountService } from './service'
 
@@ -41,54 +36,19 @@ export type ManagedDataSwitchDeps = {
   terminal?: AutomaticSwitchTerminalAdapter
 }
 
-/** Resolves the saved profile a chat's launch ran on, from one read of the profile list;
- *  undefined for the user's own store or another home. */
-function profileResolver(
-  provider: ManagedDataAccountProvider,
-  state: ManagedDataAccountsState,
-  service: Pick<ManagedDataAccountService, 'environmentForAccount'>
-): (home: AgentSessionAccountHome) => string | undefined {
-  const byId = new Map(state.accounts.map((a) => [a.id.toLowerCase(), a.id]))
-  let byPath: Map<string, string> | undefined
-  return (home) => {
-    if (!isLegacyAgentSessionAccountHome(home)) {
-      const locator = home.locator
-      return provider === 'opencode' && locator.kind === 'managed'
-        ? byId.get(locator.managedProfileId.toLowerCase())
-        : undefined
-    }
-    byPath ??= new Map(
-      state.accounts.flatMap((a) => {
-        try {
-          const own = service.environmentForAccount(provider, a.id, state).XDG_DATA_HOME
-          return [[normalizeRuntimePathForComparison(own), a.id] as const]
-        } catch {
-          return []
-        }
-      })
-    )
-    return byPath.get(normalizeRuntimePathForComparison(home.path))
-  }
-}
-
-// OpenCode model ids are `<integration>/<model>`; a profile without that integration cannot run it.
-const runsModel = (
-  provider: ManagedDataAccountProvider,
-  account: ManagedDataAccountSummary,
-  model: string | undefined
-) => {
-  const integration =
-    provider === 'opencode' && model?.includes('/') ? model.slice(0, model.indexOf('/')) : undefined
-  return !integration || account.integrations.includes(integration)
-}
-
 /** New chats move to the next usable profile; a limited chat keeps its own profile's store. */
 export function createManagedDataSwitchAdapter(
   provider: ManagedDataAccountProvider,
-  key: string,
   label: string,
   deps: ManagedDataSwitchDeps
-): AutomaticSwitchAdapter {
+): AutomaticSwitchAdapter & {
+  hopAfterSignOut(id: string): Promise<void>
+  signedIn(id: string): void
+} {
+  // The profile this adapter last moved new chats to, until a chat there signs in or a person
+  // picks another one; a sign-in failure there moves on.
+  let onward: { to: string; integration?: string; hops: number } | undefined
+  let moving = false
   // The service reports every profile change, so the sweep's stamp needs no disk read.
   let revision = 0
   let watched: ReturnType<ManagedDataSwitchDeps['service']> | undefined
@@ -99,18 +59,22 @@ export function createManagedDataSwitchAdapter(
       revision += 1
       service.onChanged(() => {
         revision += 1
+        if (onward && !moving && service.list(provider).activeAccountId !== onward.to) {
+          onward = undefined
+        }
       })
     }
     return revision
   }
   return {
-    provider: key,
+    provider,
     label,
     after: () => automaticAccountSwitchAfter(deps.settings(), provider),
     idle: () => true,
     stateKey: (now) => deps.stateKey(now, `:${profileRevision()}`),
     ...(deps.terminal ? { terminal: deps.terminal } : {}),
     switch: async ({ cuts, isCurrent, commitAtCut }) => {
+      profileRevision()
       const settings = deps.settings()
       const now = deps.now()
       const after = automaticAccountSwitchAfter(settings, provider)
@@ -185,20 +149,37 @@ export function createManagedDataSwitchAdapter(
         cooldowns[profile] = Math.max(cooldowns[profile] ?? 0, until)
       }
       const paused = readPausedAccountIds(settings, provider)
+      const seen = { coolingDown: false, paused: false, notSignedIn: false }
+      // Every saved profile is a destination unless paused, known signed out or cooling down.
+      const firstUsable = (accounts: readonly ManagedDataAccountSummary[]) =>
+        accounts.find((account) => {
+          const verdict = paused.has(account.id)
+            ? 'paused'
+            : account.signedOutAt !== undefined
+              ? 'notSignedIn'
+              : (cooldowns[account.id] ?? 0) > now
+                ? 'coolingDown'
+                : undefined
+          if (verdict) {
+            seen[verdict] = true
+          }
+          return !verdict
+        })
       const start = state.accounts.indexOf(active)
       const rotation = [...state.accounts.slice(start + 1), ...state.accounts.slice(0, start)]
-      // The first limited chat whose model another usable profile runs picks the next profile.
+      // The first limited chat that another profile can take picks the next profile.
       let trigger: AutomaticAccountSwitchCut | undefined
       let next: ManagedDataAccountSummary | undefined
-      let cooling = false
+      let integration: string | undefined
       for (const cut of onActive) {
-        const model = cut.record?.options?.model ?? cut.subject?.model
-        if (!runsModel(provider, active, model)) {
+        integration = modelIntegration(provider, cut.record?.options?.model ?? cut.subject?.model)
+        // A model login that isn't one of the profile's saved integrations isn't the profile's.
+        if (integration && !active.integrations.includes(integration)) {
           continue
         }
-        const others = rotation.filter((a) => !paused.has(a.id) && runsModel(provider, a, model))
-        next = others.find((a) => !((cooldowns[a.id] ?? 0) > now))
-        cooling ||= others.length > 0
+        next = firstUsable(
+          rotation.filter((account) => !integration || account.integrations.includes(integration))
+        )
         if (next) {
           trigger = cut
           break
@@ -206,14 +187,12 @@ export function createManagedDataSwitchAdapter(
       }
       if (!trigger || !next) {
         recordStays()
-        // With no other profile that runs these models, nothing changes for these chats.
-        return cooling
-          ? {
-              reasons: [...onActive, ...stays].map((cut) => ({
-                cut,
-                reason: 'all-cooling-down' as const
-              }))
-            }
+        const reason = Object.values(seen).some(Boolean)
+          ? pickAutomaticSwitchSkipReason(seen)
+          : undefined
+        // With no other profile at all, nothing changes for these chats.
+        return reason
+          ? { reasons: [...onActive, ...stays].map((cut) => ({ cut, reason })) }
           : stays.length
             ? { reasons: staysOn(stays, active.label) }
             : undefined
@@ -223,56 +202,100 @@ export function createManagedDataSwitchAdapter(
       const handledIds = [...onActive.map(cutId), ...staysIds]
       const triggerCut = trigger
       const moved = await commitAtCut(triggerCut, async () => {
-        const nowAtCommit = deps.now()
-        const before = deps.settings()
-        if (
-          !isCurrent(triggerCut) ||
-          cutCooldownResetAt(triggerCut.cut, nowAtCommit) <= nowAtCommit ||
-          !sameAutomaticSwitchSettings(provider, settings, before)
-        ) {
+        const stillWanted = () =>
+          isCurrent(triggerCut) &&
+          cutCooldownResetAt(triggerCut.cut, deps.now()) > deps.now() &&
+          sameAutomaticSwitchSettings(provider, settings, deps.settings())
+        if (!stillWanted()) {
           return false
         }
-        const recorded = nextAutomaticAccountSwitchState(
-          before,
-          provider,
-          active.id,
-          resetAt,
-          handledIds,
-          nowAtCommit,
-          limits
-        )
-        deps.saveState(recorded)
-        const saved = deps.settings()
-        // A pause or switch-off that lands while the selection waits its turn still wins.
-        const stillWanted = () => sameAutomaticSwitchSettings(provider, saved, deps.settings())
-        let selected = false
-        try {
-          const after = await service.select(
-            provider,
-            target.id,
-            (current) =>
-              current === active.id &&
-              stillWanted() &&
-              isCurrent(triggerCut) &&
-              cutCooldownResetAt(triggerCut.cut, deps.now()) > deps.now()
-          )
-          selected = after.activeAccountId === target.id
-          return selected
-        } finally {
-          if (!selected) {
-            const patch = restoreAutomaticSwitchStatePatch(
+        // Counted only when this switch made the move: a person who already picked the target
+        // leaves `applied` false. A pause or switch-off that lands while it waits still wins.
+        let applied = false
+        await service
+          .select(provider, target.id, (current) => {
+            applied = current === active.id && stillWanted()
+            moving = applied
+            return applied
+          })
+          .finally(() => {
+            moving = false
+          })
+        if (applied) {
+          onward = { to: target.id, ...(integration ? { integration } : {}), hops: 0 }
+          // Recorded after the move: a crash in between leaves the limited chat on a profile the
+          // selection already left, which the next pass records as cooling.
+          deps.saveState(
+            nextAutomaticAccountSwitchState(
               deps.settings(),
-              before,
-              recorded,
-              provider
+              provider,
+              active.id,
+              resetAt,
+              handledIds,
+              deps.now(),
+              limits
             )
-            if (patch) {
-              deps.saveState(patch)
-            }
-          }
+          )
         }
+        return applied
       })
       return moved ? { reasons: staysOn([...onActive, ...stays], target.label) } : undefined
+    },
+    // A profile this switch moved to failed to sign in: move on to the next one, at most 3 times.
+    signedIn: (id) => {
+      if (onward?.to.toLowerCase() === id.toLowerCase()) {
+        onward = undefined
+      }
+    },
+    // A profile this switch moved to failed to sign in: move on to the next one, at most 3 times.
+    hopAfterSignOut: async (id) => {
+      const from = onward
+      const settings = deps.settings()
+      if (
+        from?.to.toLowerCase() !== id.toLowerCase() ||
+        automaticAccountSwitchAfter(settings, provider) === Infinity
+      ) {
+        return
+      }
+      const service = deps.service()
+      const state = service.list(provider)
+      const index = state.accounts.findIndex((account) => account.id === from.to)
+      if (
+        index === -1 ||
+        state.activeAccountId !== from.to ||
+        from.hops >= Math.min(3, state.accounts.length - 1)
+      ) {
+        return
+      }
+      const cooldowns = settings.accountCooldowns?.[provider] ?? {}
+      const paused = readPausedAccountIds(settings, provider)
+      const now = deps.now()
+      const next = [...state.accounts.slice(index + 1), ...state.accounts.slice(0, index)].find(
+        (account) =>
+          !paused.has(account.id) &&
+          account.signedOutAt === undefined &&
+          !((cooldowns[account.id] ?? 0) > now) &&
+          (!from.integration || account.integrations.includes(from.integration))
+      )
+      if (!next) {
+        return
+      }
+      let applied = false
+      await service
+        .select(provider, next.id, (current) => {
+          applied =
+            onward === from &&
+            current === from.to &&
+            sameAutomaticSwitchSettings(provider, settings, deps.settings())
+          moving = applied
+          return applied
+        })
+        .finally(() => {
+          moving = false
+        })
+      if (onward === from) {
+        onward = applied ? { ...from, to: next.id, hops: from.hops + 1 } : undefined
+      }
     }
   }
 }

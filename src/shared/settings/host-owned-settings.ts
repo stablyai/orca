@@ -2,10 +2,7 @@ import * as z from 'zod'
 import type { GlobalSettings } from './global-settings-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { HOST_OWNED_INTEGRATIONS, type HostOwnedIntegration } from './host-owned-integrations'
-import {
-  AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
-  type AutomaticAccountSwitchProvider
-} from '../agent-accounts/automatic-switch-providers'
+import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '../agent-accounts/automatic-switch-providers'
 import {
   ProviderAccountOrderSchema,
   ProviderAccountOrderUpdateSchema
@@ -23,7 +20,8 @@ import {
 export type SettingScope = 'host' | 'this-computer'
 
 export type AutomaticAccountSwitching = boolean
-export { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS, type AutomaticAccountSwitchProvider }
+export { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS }
+export type AutomaticAccountSwitchProvider = (typeof AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS)[number]
 export type AccountCooldowns = Partial<
   Record<AutomaticAccountSwitchProvider, Record<string, number>>
 >
@@ -164,6 +162,7 @@ const HostOwnedSettingsSchema = z.object({
   nativeChatAutoContinueAfterUsageLimit: z.boolean(),
   nativeChatIdleStopMinutes: z.number().min(0),
   nativeChatIdleCompaction: z.boolean(),
+  nativeChatClaudeArtifactTool: z.boolean(),
   nativeChatInheritShellEnvironment: z.boolean(),
   // Names are filtered when a chat starts (normalizeNativeChatShellEnvironmentVariables).
   nativeChatShellEnvironmentVariables: z.array(z.string()),
@@ -206,6 +205,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   nativeChatAutoContinueAfterUsageLimit: true,
   nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
   nativeChatIdleCompaction: true,
+  nativeChatClaudeArtifactTool: false,
   nativeChatInheritShellEnvironment: true,
   nativeChatShellEnvironmentVariables: [],
   agentDefaultSurface: 'terminal',

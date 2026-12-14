@@ -6,6 +6,7 @@ import {
   isUnknownTaskFolderMethodError,
   type TaskFolderSourceControlRoute
 } from '@/runtime/source-control/git/runtime-task-folder-client'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 /** Why the last read failed: an Orca too old to serve it, or the host's own reason. */
 export type TaskFolderStatusFailure = { kind: 'outdated-host' } | { kind: 'failed'; reason: string }
@@ -33,7 +34,7 @@ export function useTaskFolderStatus(
         setFailure(
           isUnknownTaskFolderMethodError(error)
             ? { kind: 'outdated-host' }
-            : { kind: 'failed', reason: error instanceof Error ? error.message : String(error) }
+            : { kind: 'failed', reason: readIpcErrorDetail(error) ?? String(error) }
         )
       }
     }

@@ -6,6 +6,7 @@ import {
 import { CodexAppServerTimeoutError } from '../../app-server/codex-app-server-session'
 import type { CodexTerminalStopSupport } from './codex-background-task-tracker'
 import { readRecord } from '../../app-server/codex-item-field-readers'
+import { resolveCodexSubagentEfforts } from './codex-subagent-effort'
 import type {
   CodexSession,
   CodexStructuredSessionAdapterDeps
@@ -243,4 +244,16 @@ export function settleCodexUnprovenCommands(
         }
       })
   }
+}
+
+/** Runs async background-work probes after a frame's journal and child-work writes land. */
+export function runCodexBackgroundWorkProbes(
+  sessions: ReadonlyMap<string, CodexSession>,
+  sessionId: string,
+  session: CodexSession,
+  deps: Pick<CodexStructuredSessionAdapterDeps, 'requestTimeoutMs' | 'logger'>
+): void {
+  startCodexTerminalStopProbe(sessions, sessionId, session, deps)
+  settleCodexUnprovenCommands(sessions, sessionId, session, deps)
+  resolveCodexSubagentEfforts(sessions, sessionId, session, deps)
 }

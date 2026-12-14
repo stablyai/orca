@@ -38,6 +38,22 @@ export type TerminalUsageLimitDeps = {
 
 type SwitchResult = AutomaticAccountSwitchResult | undefined
 
+export type TerminalLimitOutcomeEntry = {
+  stateStartedAt: number
+  promise: Promise<TerminalLimitSwitchOutcome>
+  superseded?: true
+  read?: true
+}
+
+/** A worker's report reads its verdict later: past 64, drop read verdicts first, unread ones only past 256. */
+export function evictableOutcome(
+  settled: ReadonlySet<string>,
+  entries: ReadonlyMap<string, TerminalLimitOutcomeEntry>
+): string | undefined {
+  const keys = settled.size > 64 ? [...settled] : []
+  return keys.find((key) => entries.get(key)?.read) ?? (keys.length > 256 ? keys[0] : undefined)
+}
+
 /** One in-flight terminal switch per provider; panes on its account share its result. */
 export class TerminalSwitchFlights {
   private readonly byProvider = new Map<
@@ -45,10 +61,16 @@ export class TerminalSwitchFlights {
     { account: string | null; promise: Promise<SwitchResult> }
   >()
 
-  /** The switch another account's pane runs; it only orders this one, its result answers that pane. */
-  other(provider: AutomaticSwitchProvider, account: string | null): Promise<unknown> | undefined {
+  /** A switch that only orders this one (another account's, or any for panes that submit their own cut). */
+  other(
+    provider: AutomaticSwitchProvider,
+    account: string | null,
+    anyAccount = false
+  ): Promise<unknown> | undefined {
     const flight = this.byProvider.get(provider)
-    return flight && flight.account !== account ? flight.promise.catch(() => undefined) : undefined
+    return flight && (anyAccount || flight.account !== account)
+      ? flight.promise.catch(() => undefined)
+      : undefined
   }
 
   get(provider: AutomaticSwitchProvider): Promise<SwitchResult> | undefined {

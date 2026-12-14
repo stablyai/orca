@@ -3,7 +3,7 @@ import type { CrashReportBreadcrumbData } from '../../../shared/crash-reporting/
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { runWithLaunchPath } from '../shell-environment/hydrate-shell-path'
 import { getWindowsAdministratorRelaunchOptions } from '../../windows/windows-administrator-restart'
-import { appImageAwareRelaunch } from './appimage-aware-relaunch'
+import { relaunchWithoutNoNewPrivs } from './relaunch-without-no-new-privs'
 import { BACKGROUND_OPEN_ARG } from '../../../shared/app-lifecycle/launch/background-open-argv'
 import { WILL_QUIT_TEARDOWN_DEADLINE_MS } from '../../../shared/app-lifecycle/shutdown/quit-teardown-deadline'
 import { writeRuntimeRestartMarker } from '../../runtime/rpc/server/runtime-restart-marker-file'
@@ -43,14 +43,20 @@ export function relaunchApp(
   options?: Electron.RelaunchOptions
 ): void {
   // Persist the cause before relaunch can exit this process.
-  recordDurableCrashBreadcrumb('app_relaunch_requested', { ...data, reason })
+  recordDurableCrashBreadcrumb(
+    'app_relaunch_requested',
+    { ...data, reason },
+    undefined,
+    undefined,
+    'sync'
+  )
   try {
-    if (!runWithLaunchPath(() => appImageAwareRelaunch(options ?? defaultRelaunchOptions()))) {
+    if (!runWithLaunchPath(() => relaunchWithoutNoNewPrivs(options ?? defaultRelaunchOptions()))) {
       throw new Error('Orca could not register the relaunch')
     }
   } catch (error) {
     const cause = error instanceof Error ? error.name : typeof error
-    recordDurableCrashBreadcrumb('app_relaunch_failed', { reason }, cause)
+    recordDurableCrashBreadcrumb('app_relaunch_failed', { reason }, cause, undefined, 'sync')
     throw error
   }
 }

@@ -14,6 +14,11 @@ import {
   clearWebglTextureAtlas,
   resetWebglTextureAtlas
 } from './pane-webgl-renderer'
+import {
+  getTerminalWebglAutoDecision,
+  isWindowsRendererHost,
+  noteWindowsWebglContextLoss
+} from './terminal-webgl-auto-policy'
 import { presentPaneViewport } from './pane-viewport-present'
 import {
   clearPaneWebglContextLossForRetry,
@@ -105,7 +110,15 @@ export function resumePaneRendering(
     clearPaneWebglContextLossForRetry(pane)
     pane.webglRebuildDeferred = false
     if (pane.webglAddon && isPaneWebglContextLost(pane)) {
+      noteWindowsWebglContextLoss()
       disposeWebgl(pane)
+    } else if (
+      pane.webglAddon &&
+      pane.terminalGpuAcceleration === 'auto' &&
+      isWindowsRendererHost() &&
+      !getTerminalWebglAutoDecision().allowWebgl
+    ) {
+      disposeWebgl(pane, { refreshDimensions: true })
     }
     if (rebuildDeferred && pane.webglAddon) {
       rebuildAttachedWebgl(pane)

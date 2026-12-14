@@ -38,6 +38,7 @@ import {
 } from '../../session-lifecycle/projection/automatic-terminal-adapters'
 import { createManagedDataSwitchAdapter } from '../../../managed-data-accounts/automatic-managed-data-account-switch'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
+import { onProfileSignIn } from '../../../managed-data-accounts/profile-sign-in-marks'
 import type { ManagedDataAccountProvider } from '../../../../shared/agent-accounts/managed-account-types'
 import {
   createCodexAutomaticTerminalAdapter,
@@ -235,11 +236,10 @@ export function createHostAutomaticSwitchAdapters(
 
   const dataAdapter = (
     provider: ManagedDataAccountProvider,
-    key: string,
     label: string,
     terminal?: AutomaticSwitchTerminalAdapter
   ) =>
-    createManagedDataSwitchAdapter(provider, key, label, {
+    createManagedDataSwitchAdapter(provider, label, {
       settings: deps.settings,
       saveState: (patch) => deps.requireStore().updateSettings?.(patch),
       service: getManagedDataAccountService,
@@ -247,24 +247,37 @@ export function createHostAutomaticSwitchAdapters(
       now: Date.now,
       ...(terminal ? { terminal } : {})
     })
-  // Both OpenCode generations share one profile list. Devin's Stop names no failure, so its
-  // terminals have no limit to start a switch from.
-  const openCodeTerminal = createManagedDataAutomaticTerminalAdapter(
-    'opencode',
-    ['opencode', 'opencode2'],
-    detectOpenCodeTerminalUsageLimit,
-    deps.terminalRuntime,
-    getManagedDataAccountService
-  )
 
-  return new Map(
-    [
+  // OpenCode and OpenCode 2 share one profile pool, so one adapter decides both, terminals included.
+  // Devin's Stop names no failure, so its terminals have no limit to start a switch from.
+  const openCode = dataAdapter(
+    'opencode',
+    'OpenCode',
+    createManagedDataAutomaticTerminalAdapter(
+      'opencode',
+      ['opencode', 'opencode2'],
+      detectOpenCodeTerminalUsageLimit,
+      deps.terminalRuntime,
+      getManagedDataAccountService
+    )
+  )
+  const devin = dataAdapter('devin', 'Devin')
+  onProfileSignIn((provider, id, signedIn) => {
+    const adapter = provider === 'opencode' ? openCode : devin
+    if (signedIn) {
+      adapter.signedIn(id)
+    } else {
+      void adapter.hopAfterSignOut(id).catch(() => {})
+    }
+  })
+  return new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
+    ...[
       managedAdapter('claude', 'Claude'),
       managedAdapter('codex', 'Codex'),
-      antigravityAdapter,
-      dataAdapter('opencode', 'opencode', 'OpenCode', openCodeTerminal),
-      dataAdapter('opencode', 'opencode2', 'OpenCode'),
-      dataAdapter('devin', 'devin', 'Devin')
-    ].map((adapter) => [adapter.provider, adapter])
-  )
+      antigravityAdapter
+    ].map((adapter) => [adapter.provider, adapter] as const),
+    ['opencode', openCode],
+    ['opencode2', openCode],
+    ['devin', devin]
+  ])
 }
