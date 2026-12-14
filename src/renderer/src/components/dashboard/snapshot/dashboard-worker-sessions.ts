@@ -21,9 +21,14 @@ type RunWorker = {
   resource: { worktreeId: string | null; endpointIncarnation: string | null } | null
 }
 type Scan = (keys: ReadonlySet<string> | null, failed?: string) => void
+type PendingRead = {
+  listeners: Map<Scan, Set<string>>
+  candidates: Map<string, string | null>
+}
+type WorkerHistory = { workers: Set<string>; misses: Map<string, string | null> }
 const slots = new PrioritySemaphore(2)
-const pending = new Map<string, Map<Scan, Set<string>>>()
-const history = new BoundedMap<string, Set<string>>({ maxEntries: 256 })
+const pending = new Map<string, PendingRead>()
+const history = new BoundedMap<string, WorkerHistory>({ maxEntries: 256 })
 const sessions = new WeakMap<BotChatTreeRead, Set<string>>()
 const background = { background: true, suppressFeatureInteraction: true }
 
@@ -65,7 +70,7 @@ async function readRun(bot: BotRef, run: string): Promise<Set<string>> {
 async function load(
   key: string,
   read: () => Promise<Set<string>>,
-  listeners: Map<Scan, Set<string>>
+  { listeners, candidates }: PendingRead
 ): Promise<void> {
   const release = await slots.acquire(0)
   let failed: string | undefined
@@ -73,7 +78,16 @@ async function load(
     if (!listeners.size) {
       return
     }
-    history.set(key, await read())
+    // A worker joining mid-read may be newer than the host's snapshot.
+    const requested = new Map(candidates)
+    const workers = await read()
+    const misses = history.peek(key)?.misses ?? new Map<string, string | null>()
+    for (const [worker, taskId] of requested) {
+      if (!workers.has(worker)) {
+        misses.set(worker, taskId)
+      }
+    }
+    history.set(key, { workers, misses })
   } catch {
     // A host missing one of the two reads may still answer the other.
     failed = key
@@ -112,21 +126,33 @@ export function watchLegacyWorkerSessions(
   const lookup = (
     key: string,
     pane: string,
-    read: () => Promise<Set<string>>
+    read: () => Promise<Set<string>>,
+    candidate?: { worker: string; taskId: string | null }
   ): Set<string> | undefined => {
     const cached = history.get(key)
-    if (cached || failures.has(key)) {
-      return cached ?? new Set()
+    if (
+      cached &&
+      (!candidate ||
+        cached.workers.has(candidate.worker) ||
+        cached.misses.get(candidate.worker) === candidate.taskId)
+    ) {
+      return cached.workers
     }
-    let listeners = pending.get(key)
-    if (!listeners) {
-      listeners = new Map()
-      pending.set(key, listeners)
-      void load(key, read, listeners)
+    if (failures.has(key)) {
+      return new Set()
     }
-    const keys = listeners.get(scan) ?? new Set<string>()
+    let request = pending.get(key)
+    if (!request) {
+      request = { listeners: new Map(), candidates: new Map() }
+      pending.set(key, request)
+      void load(key, read, request)
+    }
+    if (candidate) {
+      request.candidates.set(candidate.worker, candidate.taskId)
+    }
+    const keys = request.listeners.get(scan) ?? new Set<string>()
     keys.add(pane)
-    listeners.set(scan, keys)
+    request.listeners.set(scan, keys)
     return undefined
   }
   let published = matched.size
@@ -153,16 +179,21 @@ export function watchLegacyWorkerSessions(
         chats.has(origin.creator) &&
         (!worktree?.botOwner || worktree.botOwner.botId === bot.id)
       ) {
-        if (entry.prompt && getOrcaDispatchTaskId(entry.prompt) === origin.taskId) {
+        const taskId = entry.prompt ? getOrcaDispatchTaskId(entry.prompt) : null
+        if (taskId === origin.taskId) {
           continue
         }
-        const run = lookup(JSON.stringify(['run', bot.hostId, origin.runId]), key, () =>
-          readRun(bot, origin.runId)
+        const worker = JSON.stringify([workspace, id])
+        const run = lookup(
+          JSON.stringify(['run', bot.hostId, origin.runId]),
+          key,
+          () => readRun(bot, origin.runId),
+          { worker, taskId }
         )
         if (!run) {
           continue
         }
-        if (run.has(JSON.stringify([workspace, id]))) {
+        if (run.has(worker)) {
           matched.add(id)
           continue
         }
@@ -189,8 +220,14 @@ export function watchLegacyWorkerSessions(
   }
   scan(null)
   const stop = projection.subscribeChanges(scan)
+  // A finished row can predate both the workspace record and its separately loaded lineage.
+  const stopLineage = useAppStore.subscribeKeys(
+    ['workspaceLineageByChildKey', 'worktreesByRepo', 'folderWorkspaces'],
+    () => scan(null)
+  )
   return () => {
     stop()
-    pending.forEach((listeners) => listeners.delete(scan))
+    stopLineage()
+    pending.forEach(({ listeners }) => listeners.delete(scan))
   }
 }
