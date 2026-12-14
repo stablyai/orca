@@ -67,7 +67,7 @@ Model provider, git forge, npm registry
 
 Hosts at `restricted` and `owner` may use it. With the gateway running, a start on such a host without `--account` runs on the coordinator's selected account and follows it: when you switch accounts on the coordinator, its workers move to the new one at their next model call. A worker started with an account ID or `spread` stays on that account. When the gateway cannot serve a host, the worker runs on that host's own login and the start receipt says so.
 
-Pool pods reach the gateway like any host; a pool with a NetworkPolicy needs a rule for it, see [Reach the credential gateway](/docs/fleet/kubernetes#reach-the-credential-gateway).
+Pool pods reach the gateway like any host. The pool chart's NetworkPolicy, on by default, blocks private addresses, so a gateway on one needs a rule; see [Reach the credential gateway](/docs/fleet/kubernetes#reach-the-credential-gateway).
 
 ### Requirements
 
@@ -147,7 +147,7 @@ On a Windows coordinator there is no `sudo`: Orca runs the signer directly, as t
 
 ### 4. Turn it on
 
-Set these in the environment of the coordinator's Orca (for example the service definition that starts its `orca serve`), then restart it:
+Set these in the environment of the coordinator's Orca, then restart it. The gateway starts with the desktop app and with a headless `orca serve` alike (for a service, put them in the service definition that starts it):
 
 ```text
 ORCA_CREDENTIAL_GATEWAY_LISTEN=203.0.113.10:6790
@@ -161,13 +161,15 @@ ORCA_CREDENTIAL_GATEWAY_CA=/etc/orca-credential-gateway/ca.crt
 | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ORCA_CREDENTIAL_GATEWAY_LISTEN`                                 | `host:port[,host:port]`. No value, no gateway. A wildcard (`0.0.0.0`, `::`) is refused: name the private addresses. A host gets the address on its own kind of network (tailnet or not), else the first. |
 | `ORCA_CREDENTIAL_GATEWAY_TLS_CERT`, `_TLS_KEY`, `_TLS_CLIENT_CA` | Required, all three: the gateway serves only mutual TLS.                                                                                                                                                 |
-| `ORCA_CREDENTIAL_GATEWAY_CA`                                     | The CA hosts use to verify the gateway. Hosts get client certificates only when it is set and the gateway serves TLS.                                                                                    |
+| `ORCA_CREDENTIAL_GATEWAY_CA`                                     | The CA hosts use to verify the gateway. Hosts get client certificates only when it is set.                                                                                                               |
 | `ORCA_CREDENTIAL_GATEWAY_CLIENT_CERT_DAYS`                       | Host certificate lifetime, 1 to 30 days (default 1). Renewed when under a third of it is left.                                                                                                           |
 | `ORCA_CREDENTIAL_GATEWAY_OWNS_REFRESH`                           | `1` when the coordinator's own agents also go through the gateway, so it alone refreshes logins.                                                                                                         |
 | `ORCA_CREDENTIAL_GATEWAY_GIT_ALLOW`                              | Extra repositories every launch may fetch.                                                                                                                                                               |
 | `ORCA_CREDENTIAL_GATEWAY_GIT_MAX_MB`                             | Cap for the coordinator's git mirrors (default 4096).                                                                                                                                                    |
 
-The log shows `[credential-gateway] listening https://203.0.113.10:6790` on success, or `[credential-gateway] not started: …` with the reason. Allow the port only from your hosts, with whatever firewall or network rules your network has.
+The log shows `[credential-gateway] listening https://203.0.113.10:6790` on success, or `[credential-gateway] not started: …` with the reason.
+
+Each host may have 64 requests open at once; more are answered 503 until some finish. A request body larger than 64 MiB is answered 413, and one that does not arrive within 2 minutes 408. A call to the provider ends when its response headers take longer than 5 minutes, when a streaming answer sends nothing for 10 minutes, or when the agent closes its side. Allow the port only from your hosts, with whatever firewall or network rules your network has.
 
 To send one host to another gateway address (for example through a router), label it:
 

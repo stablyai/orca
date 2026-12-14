@@ -37,7 +37,8 @@ pairing:
   bootstrap: ""
 
 # The single coordinator's term. After running HA, a single coordinator must start above the highest
-# term HA used (its keys container says which); hosts refuse a lower one.
+# term HA used (its keys container says which): hosts that joined with a join link refuse a lower one.
+# Hosts paired without a join link do not check the term.
 epoch: 1
 
 ha:
@@ -47,7 +48,8 @@ ha:
   # The fence: the supervisor rewrites /run/orca-ha/lease.json every 500 ms with a deadline at most 2.5 s ahead
   # (never past the Lease's renew deadline). The orca container starts orca only while that file names its term
   # with time left, and kills orca's process group once it lapses: a lost renewal, a supervisor crash or a
-  # partition stops the old leader before the Lease expires and another replica may lead.
+  # partition stops the old leader before the Lease expires and another replica may lead. A new leader announces
+  # its term once it serves, and only then is it routed; joined hosts refuse a coordinator of an older term.
   enabled: false
   replicas: 2
   litestreamImage: litestream/litestream:0.5.18@sha256:513bff62a88fc0c86c73d27333c41c54c89fe890a7c32a551600adff9309b11b

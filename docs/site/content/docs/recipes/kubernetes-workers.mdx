@@ -1,5 +1,6 @@
 ---
 title: Run workers on Kubernetes
+description: Run each Orca worker in its own Kubernetes pod with agent-sandbox and an environment recipe, as a pool the coordinator grows, suspends and resumes.
 ---
 
 Run each worker in its own Kubernetes pod and let Orca place them. The pods come from [agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox): one `Sandbox` per server, a persistent volume for its worktrees, account homes and transcripts, and a suspend mode that stops the pod but keeps the volume. Orca drives them with an ordinary [environment recipe](/docs/ways-to-run), so the same scripts also back a Cloud VM workspace.
@@ -267,7 +268,7 @@ A member whose pod is deleted or recreated under the same name is a new incarnat
 
 When the coordinator runs a credential gateway (`ORCA_CREDENTIAL_GATEWAY_LISTEN`), pool members send their model, git and package traffic through it. Two things stand between a pod and the gateway, and both are settings, never addresses built into Orca:
 
-1. **The pool's NetworkPolicy.** Its public egress rule leaves out private ranges, so a gateway on a private address needs its own rule. Set it in the worker pool chart:
+1. **The pool's NetworkPolicy**, on by default in the worker pool chart. Its public egress rule leaves out private ranges, so a gateway on a private address needs its own rule. Set it in the worker pool chart:
 
    ```yaml
    networkPolicy:

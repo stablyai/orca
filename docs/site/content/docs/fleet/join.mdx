@@ -64,7 +64,7 @@ orca-ide serve service status
 
 Use the host's LAN, VPN or tailnet address for `--bind` and `--pairing-address`, so port 6768 is open on that interface only. The unit restarts the server with growing delays and never prints a pairing code to its log. Add `--dry-run` to see the unit first. Lingering keeps it running after you log out.
 
-On a Mac, the same command writes a LaunchAgent. Run it from a terminal inside the Orca app. A Mac that sleeps stops answering; see [Sleeping laptops](/docs/fleet/moving-work#hosts-that-go-away).
+On a Mac, the same command writes a LaunchAgent. Run it from a terminal inside the Orca app. A Mac that sleeps stops answering; its workers wait for it, see [Hosts that go away](/docs/fleet/moving-work#hosts-that-go-away).
 
 ### Pair it
 
@@ -102,7 +102,7 @@ orca orchestration host-set --host build-box --class server --label pool=builder
 orca orchestration host-list
 ```
 
-A new host starts as `class=server`, `accepts=light,heavy`. Classes are `server`, `laptop` (moved away sooner when it goes silent) and `ephemeral` (pool members). More settings are in [Place work](/docs/fleet/placement#per-host-limits).
+A new host starts as `class=server`, `accepts=light,heavy`. Classes are `server`, `laptop` (counts as away after 2 minutes of silence, and its Runs get a notice instead of a second copy of its workers) and `ephemeral` (pool members). More settings are in [Place work](/docs/fleet/placement#per-host-limits).
 
 ## Projects on the host
 

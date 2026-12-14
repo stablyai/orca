@@ -16,7 +16,8 @@ The recipe:
 ## What you need
 
 - Network connectivity from the pods to the coordinator on a private address (LAN, VPC or peered network, VPN, tailnet or the cluster network): its Orca port (6768 by default) and, if you run one, its credential gateway port. Join links never carry public or DNS addresses.
-- `helm` 3 and a kubeconfig that may create a namespace (or an existing namespace you install into).
+- `helm` 3 and a kubeconfig that may create a namespace (or an existing namespace you install into). The optional [admission policy](#isolate-an-on-demand-pool) also needs cluster-wide rights.
+- A network plugin that enforces NetworkPolicy, for the chart's default [network policy](#network-policy) to hold.
 - A storage class with `ReadWriteOnce` volumes if you keep persistence on (the default).
 - The worker image and chart. Orca shows the ones it was built with; to use your own, set them once on the coordinator, outside an agent session:
 
@@ -75,6 +76,10 @@ Run it where `helm` reaches the cluster. It makes the namespace, the join Secret
 kubectl label namespace builders pod-security.kubernetes.io/enforce=restricted
 ```
 
+Or replace `--create-namespace` in the command with `--set namespace.create=true`: the chart then renders the namespace with those labels and keeps it on uninstall.
+
+The pods get a NetworkPolicy by default; see [Network policy](#network-policy) before they need to reach anything private.
+
 ### GitOps
 
 If no secret may sit in Helm values, open **Advanced** → **Download archive** on the pool card. It holds the values (no secret), a manifest for the namespace and the join Secret, and a README. Apply the Secret yourself or move the link into your secret manager; the values already point the chart at it:
@@ -101,12 +106,21 @@ The on-demand manager runs a full Orca server (it requests 2 GiB; 512 MiB is too
 Kubernetes RBAC cannot limit pod creation to particular names or contents. The manager's Role therefore allows creating pods, volumes and Secrets anywhere in its namespace, and creating a pod is enough to mount any Secret there or run as any service account there. Its API token is mounted only into the manager container. Give each on-demand pool a namespace of its own:
 
 - `--set namespace.create=true` makes the chart render the namespace with the restricted Pod Security labels. Use it instead of `--create-namespace`. The namespace is kept on uninstall because it holds the pool's volumes.
-- On Kubernetes 1.30 and later, `--set manager.admissionPolicy.enabled=true` adds a ValidatingAdmissionPolicy. It lets the manager's account change only this pool's objects and create only:
+- On Kubernetes 1.30 and later (on-demand mode only), `--set manager.admissionPolicy.enabled=true` adds a ValidatingAdmissionPolicy. It lets the manager's account change only this pool's objects and create only:
   - worker pods built from the chart's template: service account, image, command and arguments, the pod's and each container's `securityContext` (non-root, no privilege escalation, all capabilities dropped, none added), and each volume with its full source as rendered. `hostPath` volumes are always refused, so `extraVolumes` cannot use them with the policy on.
   - new empty volumes
   - its pods' token Secrets
 
   The policy is cluster-scoped, so installing it needs cluster-wide rights.
+
+For example, the copied on-demand command with `--create-namespace` removed and these added (the API server endpoint limits the manager's egress, see [Network policy](#network-policy)):
+
+```bash
+  --set namespace.create=true \
+  --set manager.admissionPolicy.enabled=true \
+  --set-string networkPolicy.apiServerCIDR=10.0.0.5/32 \
+  --set networkPolicy.apiServerPort=6443
+```
 
 ## Persistence
 
@@ -130,7 +144,9 @@ The chart sets a PodDisruptionBudget (`maxUnavailable: 1`), so node drains take 
 
 ## Network policy
 
-The chart adds a NetworkPolicy by default. Worker pods may reach DNS, the coordinator (`coordinator.address/32`) and public addresses, because agents call model, git and package hosts. Private ranges and the cloud metadata endpoint (`169.254.169.254`) stay closed, so agent code cannot reach other in-cluster services or the node's cloud credentials. Your cluster's network plugin must enforce NetworkPolicy for this to hold.
+The chart adds a NetworkPolicy by default. Worker pods may reach DNS, the coordinator (`coordinator.address/32`, or `/128` for IPv6) and public addresses, because agents call model, git and package hosts. Private ranges and the cloud metadata endpoint (`169.254.169.254`) stay closed, so agent code cannot reach other in-cluster services or the node's cloud credentials. Your cluster's network plugin must enforce NetworkPolicy for this to hold.
+
+Orca's install command always sets `coordinator.address` to an IP address. If you set a host name there yourself, also set `networkPolicy.coordinatorCIDR` to the coordinator's address as a CIDR (`203.0.113.10/32`); the chart refuses to render without it.
 
 On demand, the manager runs no agents and gets its own policy that refuses all ingress. Its egress stays open unless you name the Kubernetes API endpoint, because a NetworkPolicy cannot select the API server and its address differs per cluster. With the endpoint set, the manager gets the members' rules plus the API:
 

@@ -23,7 +23,7 @@ export const WORKER_JOIN_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca leave [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
-      'Closes the connection to the coordinator and forgets it. Work still running here is seen as lost by the coordinator and resumed elsewhere.'
+      'Closes the connection to the coordinator and forgets it. The coordinator sees this host fall silent: work still running here is not resumed elsewhere until a person runs server-lost for it there.'
     ]
   },
   {

@@ -9,7 +9,8 @@ export const ORCHESTRATION_SERVER_LEASE_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
       "A server running this Orca's work is probed every 10 s; live means it answered within ORCA_FEDERATION_LEASE_SUSPECT_MS (45 s), suspect means it did not.",
-      'Silence alone never makes a server lost: lost needs ORCA_FEDERATION_EVIDENCE_COMMAND to report it gone or the user to run server-lost. A re-pair or removal shows as a condition (peer_changed, unpaired) on a suspect lease.',
+      'Silence alone never makes a server lost: lost needs ORCA_FEDERATION_EVIDENCE_COMMAND to report it gone, the user to run server-lost, or an away period longer than ORCA_FEDERATION_AWAY_MAX_MS (7 days). A re-pair or removal shows as a condition (peer_changed, unpaired) on a suspect lease.',
+      'Only lost work resumes elsewhere by itself. A host away after a sleep notice, or a class=laptop host silent past ORCA_FEDERATION_LAPTOP_GRACE_MS (2 min), keeps its workers, since they may still run there; each Run with work there gets a notice naming server-lost.',
       'The evidence command prints {"verdict":"gone"|"present"|"unknown","facts":{...}}. gone means the server cannot come back with its state (volume gone, or node confirmed off and fenced); a pod its controller recreates on the same volume, or a server suspended on purpose, is present.',
       'It is asked only about hosts a registry scopes (pods) or, until a registry scopes any, whose name matches ORCA_FEDERATION_EVIDENCE_NAMES, so a laptop or server is never judged by it.',
       'A dispatch is restarted when its server answers from a restarted host or container, so its agent is gone unless something resumed it.'
@@ -22,6 +23,7 @@ export const ORCHESTRATION_SERVER_LEASE_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'server'],
     notes: [
       'Use only once the server is known to be off (machine powered off, pod deleted and fenced): work still running there would run twice.',
+      'Its workers then resume elsewhere from their newest archived turn, up to three tries.',
       'A server that answers again is live again; its dispatches report recovered, or zombie when they were already replaced.'
     ]
   },

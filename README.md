@@ -95,8 +95,8 @@ On one machine every agent shares the same RAM, CPU and disk, so one heavy build
 
 - Placement by free RAM, CPU and disk; worker limits only where you set them
 - CPU, memory, disk and worker bars with the last hour, per host, on desktop and phone
-- Kubernetes pools from one Helm command, down to zero when idle; pods reach the credential gateway
-- Lost hosts and recreated pods noticed, their workers resumed elsewhere with their conversation
+- Kubernetes pools from one Helm command, down to zero when idle, behind a NetworkPolicy by default
+- Recreated pods and hosts marked lost noticed, their workers resumed elsewhere with their conversation; a host that only went silent keeps its work
 - Move a worker, a chat or a whole workspace, uncommitted work included, at a turn's end
 - Logins lent through a credential gateway, not copied; workers follow your account switch
 

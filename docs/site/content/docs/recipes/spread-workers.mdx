@@ -1,5 +1,6 @@
 ---
 title: Spread workers across your hosts
+description: Place Orca workers on the paired host where they fit and spread a batch across servers, VMs and Kubernetes pools with budgets and limits.
 ---
 
 When several machines are paired with one Orca (servers, VMs, a home box, a Kubernetes pool), Orca can place each worker where it fits best and spread a batch of workers across all of them. Nothing here is on by default: without budgets, limits or pools, a placed start only checks that the host has the RAM for it.

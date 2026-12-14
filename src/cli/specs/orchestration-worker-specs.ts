@@ -139,7 +139,7 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
       '--cancel drops the move queued for --dispatch.',
       'Git-ignored files (dependencies, build output) are not moved; the target runs the project setup.',
       'The old worktree is kept on the source until you release it.',
-      '--lost resumes a worker from its newest archived turn without stopping it on its server: only once its lease says lost (Kubernetes evidence, or server-lost by a person), or when a person asks in the app and the server does not answer.'
+      '--lost resumes a worker from its newest archived turn without stopping it on its server: only once its lease says lost (Kubernetes evidence, server-lost by a person, or away past ORCA_FEDERATION_AWAY_MAX_MS), or when a person asks in the app and the server does not answer.'
     ]
   },
   {
