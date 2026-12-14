@@ -16,6 +16,7 @@ import { GROK_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-o
 import { MUSE_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-muse'
 import { OMP_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-omp'
 import { PI_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-pi'
+import { QWEN_CODE_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-qwen-code'
 import type {
   AgentSessionOptionCatalog,
   AgentSessionOptionCatalogMap,
@@ -92,16 +93,16 @@ export function sessionOptionValueIsValid(value: unknown): value is SessionOptio
   return typeof value === 'string' || typeof value === 'boolean'
 }
 
+const LAUNCH_CATALOGS: AgentSessionOptionCatalogMap = {
+  copilot: COPILOT_LAUNCH_OPTION_CATALOG,
+  dsh: DSH_LAUNCH_OPTION_CATALOG,
+  opencode: OPENCODE_LAUNCH_OPTION_CATALOG,
+  pi: PI_LAUNCH_OPTION_CATALOG,
+  'qwen-code': QWEN_CODE_LAUNCH_OPTION_CATALOG
+}
+
 export function getAgentSessionOptionLaunchCatalog(
   agent: AgentType
 ): AgentSessionOptionCatalog | null {
-  return agent === 'copilot'
-    ? COPILOT_LAUNCH_OPTION_CATALOG
-    : agent === 'opencode'
-      ? OPENCODE_LAUNCH_OPTION_CATALOG
-      : agent === 'pi'
-        ? PI_LAUNCH_OPTION_CATALOG
-        : agent === 'dsh'
-          ? DSH_LAUNCH_OPTION_CATALOG
-          : getAgentSessionOptionCatalog(agent)
+  return LAUNCH_CATALOGS[agent] ?? getAgentSessionOptionCatalog(agent)
 }
