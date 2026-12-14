@@ -122,19 +122,38 @@ it('pairs in DM, routes an authorized mention, and resumes an owed reply after r
     const paired = server.nextRequest(DM_SEND)
     await exchangeFrame(socket, 'CALLBACK', ROBOT, 'pair', {
       ...dm,
+      senderNick: 'Fixture Owner',
       msgId: 'pair-msg',
       text: { content: `pair ${pair}` }
     })
     await paired
     expect(host.state()[0].ownerStaffId).toBe('owner')
+    expect(host.state()[0].ownerName).toBe('Fixture Owner')
 
     const prompt = {
       ...dm,
+      senderStaffId: 'fixture-account',
+      senderNick: '林夏',
       conversationType: '2',
       conversationId: 'group-conv',
       isInAtList: true,
       msgId: 'group-message',
       text: { content: 'Summarize the fixture' }
+    }
+    const denied = server.nextRequest(GROUP_SEND)
+    await exchangeFrame(socket, 'CALLBACK', ROBOT, 'first-mention', { ...prompt, msgId: 'denied' })
+    await denied
+    expect(admissions).toEqual([])
+    const { people } = await host.people('app-fixture', '')
+    expect(people).toEqual([{ staffId: 'fixture-account', name: '林夏' }])
+    bot = {
+      ...bot,
+      members: people.map(({ staffId, name }) => ({
+        source: 'dingtalk',
+        workspaceId: 'app-fixture',
+        id: staffId,
+        name
+      }))
     }
     await exchangeFrame(socket, 'CALLBACK', ROBOT, 'group', prompt)
     await admitted.promise

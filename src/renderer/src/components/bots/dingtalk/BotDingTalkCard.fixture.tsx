@@ -9,6 +9,7 @@ const app = {
   botId: base.id,
   clientId: 'ding_demo_42',
   ownerStaffId: 'owner-fixture',
+  ownerName: 'Lin Chen',
   robotName: 'Demo Robot'
 }
 const bot = {

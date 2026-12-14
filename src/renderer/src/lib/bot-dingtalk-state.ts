@@ -3,6 +3,7 @@ import {
   DINGTALK_CONNECTOR_OFF,
   type DingTalkConnectorState,
   type DingTalkCredentials,
+  type DingTalkPerson,
   type DingTalkRegistration,
   type DingTalkRegistrationState
 } from '../../../shared/connector-bot-dingtalk-contract'
@@ -12,6 +13,8 @@ import { createConnectorHostState } from './connector-host-state'
 export function botDingTalkCalls(hostId: ExecutionHostId) {
   return {
     state: () => call<DingTalkConnectorState[]>(hostId, 'bots.dingtalk.state'),
+    people: (clientId: string, query: string) =>
+      call<{ people: DingTalkPerson[] }>(hostId, 'bots.dingtalk.people', { clientId, query }),
     connect: (botId: string, credentials: DingTalkCredentials) =>
       call<undefined>(hostId, 'bots.dingtalk.connectManual', { botId, ...credentials }),
     disconnect: (botId: string) => call<undefined>(hostId, 'bots.dingtalk.disconnect', { botId }),

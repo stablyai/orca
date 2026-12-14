@@ -24,6 +24,7 @@ import {
 } from '../../../../shared/bots/bot-access-reach'
 import { useBotAccessSignals } from './BotAccessReach'
 import { useBotAccessPlace } from './use-bot-access-place'
+import { DingTalkIcon } from '../icons/DingTalkIcon'
 
 /** The grant, and the bot and connector whose reach the confirm lists. */
 export type BotAccessConfirm = BotAccessGrant & {
@@ -122,7 +123,7 @@ function connectorRow(
     case 'dingtalk':
       return {
         text: t('bots.access.reachDingTalk', BOT_ACCESS_COPY.reachDingTalk, { name }),
-        Icon: MessageSquare
+        Icon: DingTalkIcon
       }
     case 'lark':
       return {

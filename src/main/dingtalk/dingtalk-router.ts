@@ -4,12 +4,14 @@ import type { LocalConnectorPairingCodes } from '../connector-cloud/local-connec
 import type { DingTalkBridge } from './dingtalk-bridge'
 import type { DingTalkApp } from './dingtalk-credential-store'
 import type { DingTalkDiagnostics } from './dingtalk-diagnostics'
-import { readDingTalkMessage } from './dingtalk-inbound-message'
+import { dingTalkSender, readDingTalkMessage } from './dingtalk-inbound-message'
+import type { DingTalkPeople } from './dingtalk-people'
 import { dingTalkReceiptKey, type DingTalkMessageLedger } from './dingtalk-message-ledger'
 import type { DingTalkOpenApi } from './dingtalk-open-api'
 
 export async function routeDingTalkMessage(input: {
   event: Record<string, unknown>
+  people: Pick<DingTalkPeople, 'remember'>
   current: () => { app: DingTalkApp; bot: Bot } | undefined
   api: DingTalkOpenApi
   ledger: DingTalkMessageLedger
@@ -18,9 +20,14 @@ export async function routeDingTalkMessage(input: {
   diagnostics: DingTalkDiagnostics
   bindOwner: (owner: string) => Promise<boolean>
 }): Promise<void> {
-  const message = readDingTalkMessage(input.event)
   const before = input.current()
-  if (!message || !before || before.bot.paused) {
+  const sender = dingTalkSender(input.event)
+  if (!sender || !before || before.bot.paused) {
+    return
+  }
+  const message = readDingTalkMessage(input.event)
+  if (!message) {
+    await input.people.remember(sender, input.event.senderNick)
     return
   }
   const installationId = before.app.installationId
@@ -28,6 +35,7 @@ export async function routeDingTalkMessage(input: {
     input.diagnostics.record('duplicate')
     return
   }
+  await input.people.remember(sender, input.event.senderNick)
   const current = input.current()
   if (!current || current.bot.paused) {
     return

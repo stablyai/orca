@@ -1,23 +1,22 @@
 import { useState } from 'react'
-import { MessageSquare } from 'lucide-react'
+import { DingTalkIcon } from '@/components/icons/DingTalkIcon'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import { refreshBotHost } from '@/lib/bot-catalog'
 import { botDingTalkCalls, refreshBotDingTalk, useBotDingTalk } from '@/lib/bot-dingtalk-state'
 import type { Bot } from '../../../../../shared/bot-types'
-import { BOT_MAX_MEMBERS } from '../../../../../shared/bot-types'
 import type { DingTalkConnectorState } from '../../../../../shared/connector-bot-dingtalk-contract'
 import type { LocalConnectorHostFailureReason } from '../../../../../shared/connectors/local-connector-host-contract'
 import { BotConnectorRow } from '../BotConnectorRow'
 import { BotWhoCanAskInsetList } from '../BotWhoCanAskInsetList'
-import type { BotWhoCanAskService } from '../BotWhoCanAskList'
+import { useDingTalkPeople } from './use-dingtalk-people'
 import { copyConnectorDiagnostics } from '../bot-connector-diagnostics-copy'
 import { localConnectorStartupError, localConnectorStartupStatus } from '../bot-connector-status'
 import { BotDingTalkSetupDialog } from './BotDingTalkSetupDialog'
 import { DingTalkPairCode } from './BotDingTalkSetupSteps'
 
-const CONNECTOR = { id: 'dingtalk', Icon: MessageSquare } as const
+const CONNECTOR = { id: 'dingtalk', Icon: DingTalkIcon } as const
 
 export function BotDingTalkCard({ bot }: { bot: Bot }) {
   const view = useBotDingTalk(bot.hostId)
@@ -68,35 +67,7 @@ export function DingTalkCardView(p: {
               tone: 'neutral' as const
             })
   const setupError = t('bots.dingtalk.setupError', 'Could not connect to DingTalk.')
-  const noMatch = () => ({
-    title: t('bots.dingtalk.staffId', 'DingTalk Staff ID'),
-    detail: t('bots.dingtalk.staffIdHint', 'Enter a Staff ID from the robot’s organization.')
-  })
-  const people: BotWhoCanAskService = {
-    listed: (members) =>
-      members.filter((member) => member.source === 'dingtalk' && member.workspaceId === clientId),
-    stamp: { source: 'dingtalk', workspaceId: clientId },
-    max: BOT_MAX_MEMBERS,
-    search: async (query) => {
-      const id = query.trim()
-      return {
-        ok: true,
-        value: { members: /^\S{1,128}$/.test(id) ? [{ id, name: id }] : [], complete: true }
-      }
-    },
-    searchPlaceholder: t('bots.dingtalk.staffId', 'DingTalk Staff ID'),
-    peopleHeading: t('bots.dingtalk.staffId', 'DingTalk Staff ID'),
-    noMatch,
-    idleHint: noMatch(),
-    errorMessage: () => setupError,
-    ownerId: app?.ownerStaffId ?? null,
-    ownerName: app?.ownerStaffId ?? null,
-    kind: 'dingtalk',
-    connector: name,
-    workspace: null,
-    outsiders: app?.ownerStaffId ? t('bots.dingtalk.ownerOnly', 'Added people can ask.') : null,
-    notYet: t('bots.dingtalk.pairOwner', 'Pair owner')
-  }
+  const people = useDingTalkPeople(bot, app)
   const calls = botDingTalkCalls(bot.hostId)
   const remove = async () => {
     if (

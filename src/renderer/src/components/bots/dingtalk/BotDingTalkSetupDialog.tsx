@@ -12,6 +12,7 @@ import { refreshBotHost } from '@/lib/bot-catalog'
 import { botDingTalkCalls, refreshBotDingTalk, useBotDingTalk } from '@/lib/bot-dingtalk-state'
 import { DINGTALK_SETUP_FAILED } from '../../../../../shared/connector-bot-dingtalk-contract'
 import type { Bot } from '../../../../../shared/bot-types'
+import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
 import { DingTalkSetupStepView, type DingTalkSetupStep } from './BotDingTalkSetupSteps'
 
 export function DingTalkSetupShell(p: { open: boolean; close: () => void; children: ReactNode }) {
@@ -20,7 +21,12 @@ export function DingTalkSetupShell(p: { open: boolean; close: () => void; childr
     <Dialog open={p.open} onOpenChange={p.close}>
       <DialogContent surface="security">
         <DialogHeader>
-          <DialogTitle>{t('bots.dingtalk.title', 'Connect DingTalk')}</DialogTitle>
+          <DialogTitle>
+            <span className="flex items-center gap-2">
+              <BotAppBrandLogo app={{ id: 'dingtalk' }} size="lg" />
+              {t('bots.dingtalk.title', 'Connect DingTalk')}
+            </span>
+          </DialogTitle>
           <DialogDescription>
             {t('bots.dingtalk.description', 'Connect a DingTalk robot to this bot’s computer.')}
           </DialogDescription>

@@ -12,7 +12,7 @@ import {
   subscribeLocalRuntimeCapabilityObservation
 } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { IMESSAGE_HOST_CAPABILITY } from '../../../../shared/connector-imessage-contract'
-import { MessageCircle, MessageSquare, Webhook } from 'lucide-react'
+import { MessageCircle, Webhook } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useBotDiscord } from '@/lib/bot-discord-state'
 import { useBotGitHub } from '@/lib/bot-github-state'
@@ -31,6 +31,7 @@ import {
 } from '../../../../shared/bot-types'
 import { localConnectorStartupError } from './bot-connector-status'
 import { DiscordIcon } from '../icons/DiscordIcon'
+import { DingTalkIcon } from '../icons/DingTalkIcon'
 import { GitHubIcon } from '../icons/GitHubIcon'
 import { GoogleIcon } from '../icons/GoogleIcon'
 import { LarkIcon } from '../icons/LarkIcon'
@@ -86,7 +87,7 @@ export const BOT_CONNECTORS: readonly BotConnector[] = [
     get label() {
       return translate('bots.dingtalk.name', 'DingTalk')
     },
-    Icon: MessageSquare,
+    Icon: DingTalkIcon,
     available: true,
     add: 'link'
   },

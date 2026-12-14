@@ -80,27 +80,36 @@ export class DingTalkHttp {
   async request(
     path: string,
     payload: object,
-    options: { method?: 'POST' | 'PUT'; token?: string; signal?: AbortSignal } = {}
+    options: {
+      method?: 'POST' | 'PUT' | 'GET'
+      token?: string
+      signal?: AbortSignal
+      legacyParams?: Record<string, string>
+    } = {}
   ): Promise<Record<string, unknown>> {
     for (let attempt = 0; ; attempt++) {
       let response: Response
       let data: unknown
       try {
         const timeout = AbortSignal.timeout(12_000)
-        response = await (this.options.fetch ?? mainSessionFetch)(
-          new URL(path, this.options.baseUrl ?? 'https://api.dingtalk.com'),
-          {
-            method: options.method ?? 'POST',
-            body: JSON.stringify(payload),
-            headers: {
-              'content-type': 'application/json',
-              accept: 'application/json',
-              ...(options.token ? { 'x-acs-dingtalk-access-token': options.token } : {})
-            },
-            redirect: 'error',
-            signal: options.signal ? AbortSignal.any([timeout, options.signal]) : timeout
-          }
-        )
+        const origin = options.legacyParams
+          ? 'https://oapi.dingtalk.com'
+          : 'https://api.dingtalk.com'
+        const url = new URL(path, this.options.baseUrl ?? origin)
+        if (options.legacyParams) {
+          url.search = new URLSearchParams(options.legacyParams).toString()
+        }
+        response = await (this.options.fetch ?? mainSessionFetch)(url, {
+          method: options.method ?? 'POST',
+          body: options.method === 'GET' ? undefined : JSON.stringify(payload),
+          headers: {
+            'content-type': 'application/json',
+            accept: 'application/json',
+            ...(options.token ? { 'x-acs-dingtalk-access-token': options.token } : {})
+          },
+          redirect: 'error',
+          signal: options.signal ? AbortSignal.any([timeout, options.signal]) : timeout
+        })
         data = await response.json().catch(() => undefined)
       } catch {
         this.options.onFailure?.('unavailable')

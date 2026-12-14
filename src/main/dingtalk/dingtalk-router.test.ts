@@ -58,6 +58,7 @@ async function deliver(paused: boolean, text: string) {
         chatbotCorpId: 'org'
       },
       current: () => ({ bot, app }),
+      people: { remember: async () => {} },
       api,
       ledger,
       diagnostics,
