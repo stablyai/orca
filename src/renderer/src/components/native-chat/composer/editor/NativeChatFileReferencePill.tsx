@@ -94,9 +94,13 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
           ? pasted
             ? `${label} (${uploadProgress}%)`
             : `${t('components.native-chat.composer.filePillLabel', 'File: {{name}}', { name: label })} (${uploadProgress}%)`
-          : pasted
-            ? undefined
-            : t('components.native-chat.composer.filePillLabel', 'File: {{name}}', { name: label })
+          : uploadFailed
+            ? `${label}, not uploaded`
+            : pasted
+              ? undefined
+              : t('components.native-chat.composer.filePillLabel', 'File: {{name}}', {
+                  name: label
+                })
       }
       selected={selected}
       title={

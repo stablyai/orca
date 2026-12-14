@@ -137,9 +137,7 @@ export function uploadResultFailureError(
     const { refusalKind: kind, byteLength, reason } = f
     return hostAnsweredUploadError(reason, { kind, byteLength, sourcePath, environmentId })
   }
-  return new Error(
-    f?.reason ? extractIpcErrorMessage(f.reason, 'Upload failed.') : 'Upload failed.'
-  )
+  return sanitizeUploadIpcError(new Error(f?.reason || 'Upload failed.'))
 }
 export const oldHostUploadError = (notice: string, owner: Owner, paths: readonly string[]) =>
   hostAnsweredUploadError(notice, {

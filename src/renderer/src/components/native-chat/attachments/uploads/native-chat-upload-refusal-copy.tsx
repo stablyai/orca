@@ -38,13 +38,8 @@ export function useComposerUploadState(path: string | undefined) {
   const state = scopedUploadState(Staged.useNativeChatStagedUploadState(path), ctx ?? undefined)
   const failedState =
     state?.status === 'failed' && !(state.unreachable && ctx?.hostOffline) ? state : undefined
-  return {
-    ctx,
-    state,
-    progress: Staged.uploadProgressPercent(state),
-    failed: Boolean(failedState),
-    failedState
-  }
+  const progress = Staged.uploadProgressPercent(state)
+  return { ctx, state, progress, failed: Boolean(failedState), failedState }
 }
 export function nativeChatUploadCardMeta(
   path: string,
@@ -280,9 +275,6 @@ export function useUploadNotices(
   )
   const uploadCtx = useMemo(() => ({ hostOffline, scope: scopeKey }), [hostOffline, scopeKey])
   const notices = uploadNotices.length ? [...mentions.notices, ...uploadNotices] : mentions.notices
-  return {
-    notices,
-    uploadCtx,
-    hasPermanentRefusal: failed.some((e) => e.state.retryable === false)
-  }
+  const hasPermanentRefusal = failed.some((e) => e.state.retryable === false)
+  return { notices, uploadCtx, hasPermanentRefusal }
 }
