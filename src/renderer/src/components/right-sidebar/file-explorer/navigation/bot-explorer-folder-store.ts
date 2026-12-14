@@ -7,10 +7,12 @@ const FOLDERS_COLLAPSED_STORAGE_KEY = 'orca.fileExplorer.botFoldersCollapsed'
 const listeners = new Set<() => void>()
 let cachedSelectedRoots: Record<string, string> | null = null
 let cachedSectionCollapsed: boolean | null = null
+let selectedRootsPersistDirty = false
+let sectionCollapsedPersistDirty = false
 
-function readSelectedRoots(): Record<string, string> {
+function tryReadSelectedRoots(): Record<string, string> | null {
   if (typeof window === 'undefined') {
-    return {}
+    return null
   }
   try {
     const raw = window.localStorage.getItem(SELECTED_ROOT_STORAGE_KEY)
@@ -29,31 +31,47 @@ function readSelectedRoots(): Record<string, string> {
     }
     return clean
   } catch {
-    return {}
+    return null
   }
 }
 
-function readSectionCollapsed(): boolean {
+function tryReadSectionCollapsed(): boolean | null {
   if (typeof window === 'undefined') {
-    return false
+    return null
   }
   try {
     return window.localStorage.getItem(FOLDERS_COLLAPSED_STORAGE_KEY) === '1'
   } catch {
-    return false
+    return null
+  }
+}
+
+function refreshSelectedRootsFromStorage(): void {
+  const stored = tryReadSelectedRoots()
+  if (stored !== null) {
+    cachedSelectedRoots = stored
+    selectedRootsPersistDirty = false
+  }
+}
+
+function refreshSectionCollapsedFromStorage(): void {
+  const stored = tryReadSectionCollapsed()
+  if (stored !== null) {
+    cachedSectionCollapsed = stored
+    sectionCollapsedPersistDirty = false
   }
 }
 
 function getSelectedRootsSnapshot(): Record<string, string> {
   if (cachedSelectedRoots === null) {
-    cachedSelectedRoots = readSelectedRoots()
+    cachedSelectedRoots = tryReadSelectedRoots() ?? {}
   }
   return cachedSelectedRoots
 }
 
 function getSectionCollapsedSnapshot(): boolean {
   if (cachedSectionCollapsed === null) {
-    cachedSectionCollapsed = readSectionCollapsed()
+    cachedSectionCollapsed = tryReadSectionCollapsed() ?? false
   }
   return cachedSectionCollapsed
 }
@@ -64,24 +82,35 @@ function emitChange(): void {
   }
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  const onStorage = (event: StorageEvent): void => {
-    if (event.key === SELECTED_ROOT_STORAGE_KEY) {
-      cachedSelectedRoots = readSelectedRoots()
-      emitChange()
-    } else if (event.key === FOLDERS_COLLAPSED_STORAGE_KEY) {
-      cachedSectionCollapsed = readSectionCollapsed()
-      emitChange()
-    }
+function onStorageEvent(event: StorageEvent): void {
+  if (event.key === null || event.key === SELECTED_ROOT_STORAGE_KEY) {
+    refreshSelectedRootsFromStorage()
+    emitChange()
   }
-  if (typeof window !== 'undefined') {
-    window.addEventListener('storage', onStorage)
+  if (event.key === null || event.key === FOLDERS_COLLAPSED_STORAGE_KEY) {
+    refreshSectionCollapsedFromStorage()
+    emitChange()
+  }
+}
+
+function subscribe(listener: () => void): () => void {
+  const wasEmpty = listeners.size === 0
+  listeners.add(listener)
+  if (wasEmpty) {
+    if (!selectedRootsPersistDirty) {
+      refreshSelectedRootsFromStorage()
+    }
+    if (!sectionCollapsedPersistDirty) {
+      refreshSectionCollapsedFromStorage()
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('storage', onStorageEvent)
+    }
   }
   return () => {
     listeners.delete(listener)
-    if (typeof window !== 'undefined') {
-      window.removeEventListener('storage', onStorage)
+    if (listeners.size === 0 && typeof window !== 'undefined') {
+      window.removeEventListener('storage', onStorageEvent)
     }
   }
 }
@@ -89,6 +118,9 @@ function subscribe(listener: () => void): () => void {
 export function setBotExplorerSelectedFolder(botId: string, folderPath: string | null): void {
   if (!botId) {
     return
+  }
+  if (listeners.size === 0 && !selectedRootsPersistDirty) {
+    refreshSelectedRootsFromStorage()
   }
   const prev = getSelectedRootsSnapshot()
   const current = prev[botId] ?? null
@@ -105,14 +137,19 @@ export function setBotExplorerSelectedFolder(botId: string, folderPath: string |
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.setItem(SELECTED_ROOT_STORAGE_KEY, JSON.stringify(next))
+      selectedRootsPersistDirty = false
     } catch {
       // Keep in-memory selection if storage is unavailable.
+      selectedRootsPersistDirty = true
     }
   }
   emitChange()
 }
 
 export function setBotManagedFoldersSectionCollapsed(collapsed: boolean): void {
+  if (listeners.size === 0 && !sectionCollapsedPersistDirty) {
+    refreshSectionCollapsedFromStorage()
+  }
   if (getSectionCollapsedSnapshot() === collapsed) {
     return
   }
@@ -120,8 +157,10 @@ export function setBotManagedFoldersSectionCollapsed(collapsed: boolean): void {
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.setItem(FOLDERS_COLLAPSED_STORAGE_KEY, collapsed ? '1' : '0')
+      sectionCollapsedPersistDirty = false
     } catch {
       // Keep in-memory toggle if storage is unavailable.
+      sectionCollapsedPersistDirty = true
     }
   }
   emitChange()
