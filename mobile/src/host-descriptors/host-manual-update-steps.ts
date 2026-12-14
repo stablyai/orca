@@ -33,7 +33,7 @@ export function hostManualUpdateSteps(
   ) {
     return t(
       'host.edit.updateStepsServerOld',
-      'Update {{server}} once by hand to get the Update button here.',
+      'Update {{server}} once on the server. After that you can update it from here.',
       { server: hostName || 'this server' }
     )
   }

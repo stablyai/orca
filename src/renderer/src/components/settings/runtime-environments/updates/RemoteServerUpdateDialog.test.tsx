@@ -217,7 +217,7 @@ it('shows the one-time manual update tip only for old Linux orcad servers', () =
     ...overrides
   })
 
-  // Old Linux orcad (too old to have remote updater): shows the tip.
+  // Old Linux orcad (too old to have remote updater): shows the plain one-time manual update tip.
   expect(
     getRemoteServerManualUpdateHelp(
       manualEntry({
@@ -229,11 +229,9 @@ it('shows the one-time manual update tip only for old Linux orcad servers', () =
         }
       })
     )
-  ).toBe(
-    'Remote updates are off: this server is too old to update remotely. Update build-box once by hand to get the Update button here.'
-  )
+  ).toBe('Update build-box once on the server. After that you can update it from here.')
 
-  // Supervised-but-ineligible Linux orcad (arm64, Bun, AppImage): keeps Node server copy, no tip, no apt/dnf.
+  // Supervised-but-ineligible Linux orcad (arm64, Bun, AppImage): keeps Node server copy, no tip, no apt/dnf, no "Remote updates are off:".
   const manualOnlyText = getRemoteServerManualUpdateHelp(
     manualEntry({
       isLinuxOrcad: true,
@@ -245,53 +243,56 @@ it('shows the one-time manual update tip only for old Linux orcad servers', () =
       }
     })
   )
-  expect(manualOnlyText).not.toContain('Update build-box once by hand')
+  expect(manualOnlyText).toBe(
+    'Install the newer Orca release on the server, then restart orca serve.'
+  )
+  expect(manualOnlyText).not.toContain('Remote updates are off')
   expect(manualOnlyText).not.toContain('apt or dnf')
 
-  // Unsupervised Linux orcad: keeps headless serve copy, no tip.
-  expect(
-    getRemoteServerManualUpdateHelp(
-      manualEntry({
-        isLinuxOrcad: true,
-        support: {
-          installMode: 'unsupported-headless-serve',
-          automatic: false,
-          reason: 'manual-service-update-required'
-        }
-      })
-    )
-  ).toContain('without an update supervisor')
+  // Unsupervised Linux orcad: keeps headless serve copy, no tip, no "Remote updates are off:".
+  const unsupText = getRemoteServerManualUpdateHelp(
+    manualEntry({
+      isLinuxOrcad: true,
+      support: {
+        installMode: 'unsupported-headless-serve',
+        automatic: false,
+        reason: 'manual-service-update-required'
+      }
+    })
+  )
+  expect(unsupText).toContain('without an update supervisor')
+  expect(unsupText).not.toContain('Remote updates are off')
 
   // Electron server whose updater has not started: keeps Electron copy, no tip.
-  expect(
-    getRemoteServerManualUpdateHelp(
-      manualEntry({
-        isLinuxOrcad: false,
-        support: {
-          installMode: 'interactive',
-          automatic: false,
-          reason: 'updater-unavailable'
-        }
-      })
-    )
-  ).toContain('has not started its updater')
+  const electronText = getRemoteServerManualUpdateHelp(
+    manualEntry({
+      isLinuxOrcad: false,
+      support: {
+        installMode: 'interactive',
+        automatic: false,
+        reason: 'updater-unavailable'
+      }
+    })
+  )
+  expect(electronText).toContain('has not started its updater')
+  expect(electronText).not.toContain('Remote updates are off')
 
-  // System package (deb/rpm): keeps system package copy.
-  expect(
-    getRemoteServerManualUpdateHelp(
-      manualEntry({
-        isLinuxOrcad: false,
-        support: {
-          installMode: 'interactive',
-          automatic: false,
-          reason: 'manual-service-update-required'
-        }
-      })
-    )
-  ).toContain('apt or dnf')
+  // System package (deb/rpm): keeps system package copy without prefix.
+  const pkgText = getRemoteServerManualUpdateHelp(
+    manualEntry({
+      isLinuxOrcad: false,
+      support: {
+        installMode: 'interactive',
+        automatic: false,
+        reason: 'manual-service-update-required'
+      }
+    })
+  )
+  expect(pkgText).toContain('apt or dnf')
+  expect(pkgText).not.toContain('Remote updates are off')
 
   // Legacy server with null support: keeps legacy copy, no tip.
   expect(getRemoteServerManualUpdateHelp(manualEntry({ isLinuxOrcad: true, support: null }))).toBe(
-    'Remote updates are unavailable for this server. Update Orca on the server host.'
+    'Update Orca on the server host.'
   )
 })
