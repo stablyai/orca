@@ -211,7 +211,7 @@ export function createMarkdownPreviewActions(
       }
       intent.finish(() =>
         openWorkspaceEditorItem(
-          get(),
+          get,
           id,
           placementWorkspaceId,
           `${previewRelativePath} (preview)`,

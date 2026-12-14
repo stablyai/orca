@@ -46,9 +46,9 @@ export function createTerminalTabCreationActions(
       let tab!: TerminalTab
       const split = options?.split
       const splitGroupId = split ? createBrowserUuid() : undefined
-      // Why: terminals bypass createUnifiedTab, so automatic placement lives here too.
+      // Why: terminals bypass createUnifiedTab, so automatic placement lives here too; an anchor is placement intent.
       const besideGroupId =
-        options?.placementFixed || split
+        options?.placementFixed || options?.afterTabId || split
           ? null
           : resolveAutoPlacementGroupId(get(), worktreeId, targetGroupId, 'terminal')
       const shouldActivate = options?.activate !== false
@@ -267,7 +267,8 @@ export function createTerminalTabCreationActions(
       const mainFirstTab = tryCreateTerminalTabMainFirst({
         get,
         worktreeId,
-        targetGroupId,
+        // Why: main draws this tab too, so it must land in the lone-pane split chosen above.
+        targetGroupId: besideGroupId ?? targetGroupId,
         shellOverride,
         options,
         splitGroupId,

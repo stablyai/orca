@@ -104,7 +104,7 @@ export function createOpenHistoryDiff(
       })
       intent.finish(() =>
         openWorkspaceEditorItem(
-          get(),
+          get,
           id,
           placementId,
           entry.path,
@@ -197,7 +197,7 @@ export function createOpenHistoryDiff(
       })
       intent.finish(() =>
         openWorkspaceEditorItem(
-          get(),
+          get,
           id,
           placementId,
           entry.path,

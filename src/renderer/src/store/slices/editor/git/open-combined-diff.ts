@@ -137,7 +137,7 @@ export function createOpenCombinedDiff(
         }
       })
       intent.finish(() =>
-        openWorkspaceEditorItem(get(), id, placementId, label, 'diff', false, groupId)
+        openWorkspaceEditorItem(get, id, placementId, label, 'diff', false, groupId)
       )
     },
     openBranchAllDiffs: (worktreeId, worktreePath, compare, alternate, options) => {
@@ -198,7 +198,7 @@ export function createOpenCombinedDiff(
       })
       intent.finish(() =>
         openWorkspaceEditorItem(
-          get(),
+          get,
           id,
           placementId,
           `Branch Changes (${compare.baseRef})`,
@@ -268,7 +268,7 @@ export function createOpenCombinedDiff(
         }
       })
       intent.finish(() =>
-        openWorkspaceEditorItem(get(), id, placementId, label, 'diff', false, groupId)
+        openWorkspaceEditorItem(get, id, placementId, label, 'diff', false, groupId)
       )
     }
   }

@@ -117,7 +117,7 @@ export function createOpenUnstagedDiff(
       })
       intent.finish(() =>
         openWorkspaceEditorItem(
-          get(),
+          get,
           editorItemFileId,
           placementId,
           relativePath,
