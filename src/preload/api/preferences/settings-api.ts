@@ -5,6 +5,7 @@ import type {
 } from '../../../shared/terminal-themes/terminal-custom-themes'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { PerfNoticeId } from '../../../shared/perf-notices/perf-notice-settings'
+import type { CheckoutGroupDisplayNameUpdate } from '../../../shared/project/grouping/checkout-group-display-names'
 import type {
   TerminalConfigImportPreview,
   TerminalConfigImportSource
@@ -16,6 +17,7 @@ export type SettingsApi = {
   getSync: () => GlobalSettings | null
   set: (args: Partial<GlobalSettings>) => Promise<GlobalSettings>
   setPerfNoticeOff: (args: { id: PerfNoticeId; off: boolean }) => Promise<void>
+  setCheckoutGroupDisplayName: (args: CheckoutGroupDisplayNameUpdate) => Promise<void>
   setActiveRuntimeEnvironmentPreference: (args: {
     environmentId: string | null
   }) => Promise<GlobalSettings>

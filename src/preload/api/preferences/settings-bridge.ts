@@ -1,6 +1,7 @@
 import type { AgentCliAutoUpdateState } from '../../../shared/updater/agent-cli-update-mode'
 import { ipcRenderer } from 'electron'
 import type { PerfNoticeId } from '../../../shared/perf-notices/perf-notice-settings'
+import type { CheckoutGroupDisplayNameUpdate } from '../../../shared/project/grouping/checkout-group-display-names'
 import type {
   TerminalConfigImportPreview,
   TerminalConfigImportSource
@@ -20,6 +21,9 @@ export const settingsApi = {
 
   setPerfNoticeOff: (args: { id: PerfNoticeId; off: boolean }) =>
     ipcRenderer.invoke('settings:set-perf-notice-off', args),
+
+  setCheckoutGroupDisplayName: (args: CheckoutGroupDisplayNameUpdate) =>
+    ipcRenderer.invoke('settings:set-checkout-group-display-name', args),
 
   setActiveRuntimeEnvironmentPreference: (args: { environmentId: string | null }) =>
     ipcRenderer.invoke('settings:set-active-runtime-environment-preference', args),

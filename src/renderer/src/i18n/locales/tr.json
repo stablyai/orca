@@ -3058,6 +3058,11 @@
       }
     },
     "projects": {
+      "renameGroup": "Grubu yeniden adlandır",
+      "groupDisplayName": "Grubun görünen adı",
+      "groupNameHint": "Yalnızca bu cihazın ayarlarında gösterilir. Çalışma kopyalarının adları değişmez.",
+      "groupNameFailed": "Grup adı kaydedilemedi. Tekrar deneyin.",
+      "resetGroupName": "Sıfırla",
       "showCheckouts": "{{name}} için checkout'ları göster",
       "scripts": "Betikler",
       "overviewDescription": "Repository'lerini, gizli bilgilerini, kancalarını ve çalışma alanı varsayılanlarını yapılandırmak için bir proje seçin."

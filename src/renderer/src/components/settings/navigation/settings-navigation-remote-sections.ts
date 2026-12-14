@@ -217,7 +217,7 @@ export function buildProjectSettingsSections(
         : []
     }),
     ...buildSettingsProjectList(repos, projectGrouping).map((settingsProject) => {
-      const { project, representativeRepoId, setups } = settingsProject
+      const { project, representativeRepoId, setups, checkoutGroup } = settingsProject
       const representativeRepo = reposById.get(representativeRepoId) ?? repos[0]
       const hostCount = groupSettingsCheckoutsByHost(setups).length
       const hostSummary =
@@ -234,7 +234,8 @@ export function buildProjectSettingsSections(
       )
       return {
         id: `repo-${representativeRepoId}`,
-        title: project.displayName,
+        title: checkoutGroup?.displayName ?? project.displayName,
+        searchKeywords: checkoutGroup?.searchKeywords,
         description: `${getRepoKindLabel(project)} • ${hostSummary}`,
         icon: SlidersHorizontal,
         searchEntries,

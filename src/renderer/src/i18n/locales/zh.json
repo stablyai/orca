@@ -2023,6 +2023,11 @@
       }
     },
     "projects": {
+      "renameGroup": "重命名分组",
+      "groupDisplayName": "分组显示名称",
+      "groupNameHint": "仅在本机设置中显示。各检出目录的名称保持不变。",
+      "groupNameFailed": "无法保存分组名称，请重试。",
+      "resetGroupName": "重置",
       "showCheckouts": "显示 {{name}} 的检出目录",
       "scripts": "脚本",
       "overviewDescription": "选择一个项目，以配置其仓库、密钥、钩子和工作区默认值。"

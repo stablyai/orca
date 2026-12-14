@@ -8,6 +8,10 @@ import {
   type PerfNoticeId,
   withPerfNoticeOff
 } from '../../../shared/perf-notices/perf-notice-settings'
+import {
+  type CheckoutGroupDisplayNameUpdate,
+  withCheckoutGroupDisplayName
+} from '../../../shared/project/grouping/checkout-group-display-names'
 import { registerLazySettingsImportAndAppIconHandlers } from './lazy-settings-import-and-app-icon-ipc'
 import type { AgentAwakeService } from '../../power/agent-awake-service'
 import { applyAutomaticUpdatesSetting } from '../../updater/updater-service-slot'
@@ -75,6 +79,19 @@ export function registerSettingsHandlers(
           { perfNoticesOff: withPerfNoticeOff(current, args.id, args.off) },
           { notifyListeners: true }
         )
+      }
+    }
+  )
+
+  ipcMain.handle(
+    'settings:set-checkout-group-display-name',
+    (_event, args: CheckoutGroupDisplayNameUpdate) => {
+      const checkoutGroupDisplayNames = withCheckoutGroupDisplayName(
+        store.getSettings().checkoutGroupDisplayNames,
+        args
+      )
+      if (checkoutGroupDisplayNames) {
+        store.updateSettings({ checkoutGroupDisplayNames }, { notifyListeners: true })
       }
     }
   )

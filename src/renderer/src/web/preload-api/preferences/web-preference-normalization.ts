@@ -83,6 +83,7 @@ export function stripBrowserLocalRuntimeSettings(
     'terminalThemeLight',
     'terminalUseSeparateLightTheme',
     'defaultWorktreeHostId',
+    'checkoutGroupDisplayNames',
     'terminalRemotePredictiveEcho',
     'terminalRemotePredictiveEchoStyle',
     'hostSettingOverrides',

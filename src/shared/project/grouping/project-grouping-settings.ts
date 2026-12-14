@@ -18,6 +18,8 @@ export type ProjectGroupingClientSettings = {
   projectGroupingMode?: ProjectGroupingMode
   /** Keyed by getProjectCheckoutKey. */
   projectGroupingOverrides?: Record<string, ProjectGroupingMode>
+  /** Settings labels by remote-backed project id, independent of each checkout's name. */
+  checkoutGroupDisplayNames?: Record<string, string>
 }
 
 let lastGroupingSettings: ProjectGroupingSettings | undefined
