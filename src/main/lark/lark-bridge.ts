@@ -6,6 +6,7 @@ import type {
 } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
 import {
   buildConnectorAsker,
   notifyLarkDispatchFailed,
@@ -23,8 +24,7 @@ import {
   activateTurnStatusCard,
   bindStatusCardDrainerCallbacks,
   patchLiveStatusCard,
-  releaseTurnSlot,
-  settleTurnEndStatusCard
+  releaseTurnSlot
 } from './lark-status-cards'
 
 export { larkReplyAccount } from './lark-reply-drainer'
@@ -173,21 +173,19 @@ export class LarkBridge {
       replyInThreadDisabled: this.replyInThreadDisabled
     })
 
-    const asker = buildConnectorAsker(routed)
-    const reply = { account: larkReplyAccount(routed.app.appId) }
-    const key = { source: 'lark' as const, externalId }
-    const host = this.deps.host()
-    const sendPromise = seam.linkedChat(key, routed.bot.id)
-      ? seam.send(host, key, routed.event.messageId, { text: routed.text, asker, reply })
-      : seam
-          .start(host, key, routed.event.messageId, {
-            agent: routed.bot.agent,
-            target: { kind: routed.isGroup ? 'bot' : 'bot-chat', botId: routed.bot.id },
-            prompt: routed.text,
-            asker,
-            reply
-          })
-          .then((s) => s.initial)
+    const sendPromise = deliverLocalMessage(
+      seam,
+      this.deps.host(),
+      { source: 'lark', externalId },
+      routed.event.messageId,
+      {
+        agent: routed.bot.agent,
+        target: { kind: 'bot', botId: routed.bot.id },
+        prompt: routed.text,
+        asker: buildConnectorAsker(routed),
+        reply: { account: larkReplyAccount(routed.app.appId) }
+      }
+    )
     let delivery
     try {
       delivery = await sendPromise
@@ -245,12 +243,13 @@ export class LarkBridge {
     }
     const { externalId } = event.conversation
     const parsed = parseLarkConversationExternalId(externalId)
-    const client = parsed ? this.deps.getClient(parsed.appId) : null
-    if (!parsed || !client) {
+    if (!parsed) {
       return
     }
+    const client = this.deps.getClient(parsed.appId)
     if (
-      await handleLarkPromptSeamEvent({
+      client &&
+      (await handleLarkPromptSeamEvent({
         client,
         router: this.deps.getRouter(),
         stateStore: this.deps.stateStore,
@@ -260,19 +259,19 @@ export class LarkBridge {
         appId: parsed.appId,
         activeTarget: this.turns.get(externalId)?.[0],
         event
-      })
+      }))
     ) {
       return
     }
     const queue = this.turns.get(externalId)
-    const turn = queue?.[0]
-    if (!queue || !turn) {
-      return
-    }
     if (event.kind === 'activity') {
-      const cardTurn = queue.at(-1)
+      const cardTurn = queue?.at(-1)
       const now = this.now()
-      if (!cardTurn?.statusMessageId || now - cardTurn.lastPatchedAt < this.patchThrottleMs) {
+      if (
+        !client ||
+        !cardTurn?.statusMessageId ||
+        now - cardTurn.lastPatchedAt < this.patchThrottleMs
+      ) {
         return
       }
       cardTurn.lastPatchedAt = now
@@ -291,23 +290,13 @@ export class LarkBridge {
       )
       return
     }
-    if (event.kind === 'turn-ended') {
-      const ended = queue.shift()!
-      if (queue.length === 0) {
-        this.turns.delete(externalId)
-      }
-      await settleTurnEndStatusCard({
-        client,
-        stateStore: this.deps.stateStore,
-        turn: ended,
-        stateOnly: Boolean(event.stateOnly),
-        markdown: event.lastAssistantMessage?.trim(),
-        nowMs: this.now(),
-        replyInThreadDisabled: this.replyInThreadDisabled,
-        drainOutbox: this.deps.replyJournal?.()
-          ? () => void this.drainer.drain(ended.appId)
-          : undefined
-      })
+    if (event.kind !== 'turn-ended') {
+      return
     }
+    const ended = queue?.shift()
+    if (queue && queue.length === 0) {
+      this.turns.delete(externalId)
+    }
+    await this.drainer.handleTurnEnded(parsed.appId, event, ended, this.now())
   }
 }

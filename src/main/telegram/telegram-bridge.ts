@@ -25,7 +25,11 @@ import {
 } from './telegram-bridge-delivery'
 import { TelegramTurnSlots } from './telegram-bridge-slots'
 import { prepareInboundTelegramText, type SaveTelegramFile } from './telegram-media'
-import { drainTelegramOutboxForBot, TelegramAnswerProgress } from './telegram-reply-drain'
+import {
+  drainTelegramOutboxForBot,
+  handleTelegramTurnEndReply,
+  TelegramAnswerProgress
+} from './telegram-reply-drain'
 import type { TelegramStateStore } from './telegram-state-store'
 
 export { telegramReplyAccount }
@@ -161,7 +165,7 @@ export class TelegramBridge {
         deliveryId,
         {
           agent: routed.bot.agent,
-          target: { kind: routed.isDm ? 'bot-chat' : 'bot', botId: routed.bot.id },
+          target: { kind: 'bot', botId: routed.bot.id },
           prompt: text,
           asker,
           reply
@@ -259,10 +263,10 @@ export class TelegramBridge {
     const { externalId } = event.conversation
     const target = parseTelegramConversationExternalId(externalId)
     const client = target ? this.deps.getClient(target.telegramBotId) : null
-    if (!target || !client) {
+    if (!target || (!client && event.kind !== 'turn-ended')) {
       return
     }
-    if (event.kind === 'activity') {
+    if (event.kind === 'activity' && client) {
       const head = this.slots.turns.get(externalId)?.[0]
       const now = this.now()
       if (
@@ -279,28 +283,28 @@ export class TelegramBridge {
           })
           .catch(() => undefined)
       }
-    } else if (event.kind === 'prompt' && event.answered) {
+    } else if (event.kind === 'prompt' && client && event.answered) {
       await retireTelegramPrompt(client, this.prompts, {
         externalId,
         promptId: event.prompt.promptId,
         answeredWith: event.answeredWith
       })
-    } else if (event.kind === 'prompt') {
+    } else if (event.kind === 'prompt' && client) {
       const posted = await postTelegramPrompt(client, target, externalId, event.prompt)
       if (posted) {
         this.prompts.set(posted.token, posted.entry)
       }
     } else if (event.kind === 'turn-ended') {
-      const bot = this.deps.getBotForTelegramId(target.telegramBotId)
-      if (event.origin === 'local' && bot?.telegramMirror && event.lastAssistantMessage?.trim()) {
-        await deliverTelegramAnswer({
-          client,
-          stateStore: this.deps.stateStore,
-          externalId,
-          target,
-          markdown: event.lastAssistantMessage,
-          botName: bot.name
-        }).catch(() => undefined)
+      await handleTelegramTurnEndReply({
+        client,
+        stateStore: this.deps.stateStore,
+        replyJournal: this.deps.replyJournal?.(),
+        target,
+        bot: this.deps.getBotForTelegramId(target.telegramBotId),
+        event
+      })
+      if (!client) {
+        return
       }
       const head = this.slots.turns.get(externalId)?.[0]
       await this.drainReplies(target.telegramBotId)
