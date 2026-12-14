@@ -179,6 +179,31 @@ it('keeps a re-paired machine’s hosts when a read from before its removal answ
   expect((await sentBeforeRemoval).map((host) => host.distro)).toEqual(['Ubuntu'])
 })
 
+it('keeps a re-paired machine’s hosts when its own read from before the removal answers last', async () => {
+  const beforeRemoval = Promise.withResolvers<RelayedWslHostMachine[]>()
+  const reads = [
+    beforeRemoval.promise,
+    Promise.resolve([{ pairedEnvironmentId: 'win', hosts: [view('win', 'Ubuntu')] }])
+  ]
+  const list = vi.fn((_machineId?: string) => reads.shift()!)
+  const published: string[][] = []
+  const catalog = new RelayedWslHostCatalog(list, (views) =>
+    published.push(views.map((host) => host.distro))
+  )
+  const sentBeforeRemoval = catalog.refresh('win')
+
+  catalog.forget('win')
+  // Paired again: its own refresh sends a new read rather than joining the old one.
+  const afterRepair = catalog.refresh('win')
+  expect(list).toHaveBeenCalledTimes(2)
+  expect((await afterRepair).map((host) => host.distro)).toEqual(['Ubuntu'])
+
+  // The old read answers last (as if unpaired then): it must not wipe the re-paired hosts.
+  beforeRemoval.resolve([])
+  expect((await sentBeforeRemoval).map((host) => host.distro)).toEqual(['Ubuntu'])
+  expect(published.at(-1)).toEqual(['Ubuntu'])
+})
+
 it('forgets a removed machine’s lost contact along with its hosts', () => {
   markRelayedWslMachineUnverified('removed-pc')
   forgetRelayedWslMachines(['removed-pc'])

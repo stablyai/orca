@@ -133,7 +133,8 @@ export class RelayedWslHostCatalog {
           }
         }
       } else {
-        if (sequence < this.lastFull) {
+        // A read sent before its machine's removal says nothing of it once paired again.
+        if (sequence < this.lastFull || sequence <= (this.forgottenAt.get(machineId) ?? 0)) {
           return [...this.byMachine.values()].flat()
         }
         if (machines.length === 0) {
