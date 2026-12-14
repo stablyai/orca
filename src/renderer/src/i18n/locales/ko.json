@@ -14657,7 +14657,11 @@
           "keyStoredOnHostHelp": "{{host}}에 저장되며, 사용량을 새로고침할 때 그곳에서 선택한 사이트로만 전송됩니다. ZCode CLI 로그인보다 우선합니다.",
           "usingCliOnHostHelp": "Orca는 {{host}}의 ZCode CLI 자격 증명 저장소에서 선택한 Coding Plan을 읽습니다. 그곳에 플랜을 연결하려면 아래에 API 키를 저장하세요.",
           "notConfiguredOnHostHelp": "아래에 플랜 API 키를 저장하거나 {{host}}에서 ZCode CLI로 로그인하세요.",
-          "keyOnHostDescription": "선택한 콘솔의 API Keys 페이지에서 API 키를 붙여 넣으세요. {{host}}에 저장되며, 사용량을 새로고침할 때 그곳에서 해당 사이트로만 전송됩니다."
+          "keyOnHostDescription": "선택한 콘솔의 API Keys 페이지에서 API 키를 붙여 넣으세요. {{host}}에 저장되며, 사용량을 새로고침할 때 그곳에서 해당 사이트로만 전송됩니다.",
+          "keyStoredOnHostHelpNoName": "원격 서버에 저장되며, 사용량을 새로고침할 때 그곳에서 선택한 사이트로만 전송됩니다. ZCode CLI 로그인보다 우선합니다.",
+          "usingCliOnHostHelpNoName": "Orca는 원격 서버의 ZCode CLI 자격 증명 저장소에서 선택한 Coding Plan을 읽습니다. 그곳에 플랜을 연결하려면 아래에 API 키를 저장하세요.",
+          "notConfiguredOnHostHelpNoName": "아래에 플랜 API 키를 저장하거나 원격 서버에서 ZCode CLI로 로그인하세요.",
+          "keyOnHostDescriptionNoName": "선택한 콘솔의 API Keys 페이지에서 API 키를 붙여 넣으세요. 원격 서버에 저장되며, 사용량을 새로고침할 때 그곳에서 해당 사이트로만 전송됩니다."
         },
         "sshManagedHostRemove": {
           "descriptionServerHost": "Orca는 {{label}}에서 실행 중입니다. 원격 Orca 서버에서 {{label}}의 ⋯ 메뉴를 열고 중지…를 선택하여 호스트에서 Orca를 제거하세요. 호스트가 더 이상 없으면 잊기…를 선택하세요. 그 후 이 SSH 호스트를 제거할 수 있습니다.",
@@ -14938,10 +14942,16 @@
           "unreachableNoName": "원격 서버에 연결할 수 없어 키가 저장되어 있는지 알 수 없습니다.",
           "sealedElsewhereForgettableNoName": "원격 서버의 다른 Orca 앱에서 저장되어 이 앱에서는 읽을 수 없습니다. 해당 앱에서 변경하거나 여기서 삭제하세요.",
           "unreadableKeyNoName": "원격 서버의 Orca가 저장된 키를 읽을 수 없습니다. 교체하거나 삭제하세요.",
-          "miniMaxApiKeyDescription": "MiniMax 콘솔 → API keys에서 API 키를 붙여 넣으세요. {{host}}에 저장되며, 사용량을 새로고침할 때 그곳에서 선택한 MiniMax 엔드포인트로 전송됩니다. API 키가 쿠키보다 우선합니다."
+          "miniMaxApiKeyDescription": "MiniMax 콘솔 → API keys에서 API 키를 붙여 넣으세요. {{host}}에 저장되며, 사용량을 새로고침할 때 그곳에서 선택한 MiniMax 엔드포인트로 전송됩니다. API 키가 쿠키보다 우선합니다.",
+          "storedOnHostNoName": "원격 서버에 저장됨",
+          "miniMaxStorageNoName": "원격 서버에 저장되며, 사용량을 새로고침할 때 그곳에서 선택한 MiniMax 엔드포인트로 전송됩니다.",
+          "cookieNeedsDesktopNoName": "원격 서버에는 세션 쿠키를 보낼 Orca 데스크톱 앱이 없습니다. 대신 API 키를 저장하세요.",
+          "cookieNeedsDesktopLocal": "세션 쿠키는 Orca 데스크톱 앱에서만 보낼 수 있습니다. 대신 API 키를 저장하세요.",
+          "miniMaxApiKeyDescriptionNoName": "MiniMax 콘솔 → API keys에서 API 키를 붙여 넣으세요. 원격 서버에 저장되며, 사용량을 새로고침할 때 그곳에서 선택한 MiniMax 엔드포인트로 전송됩니다. API 키가 쿠키보다 우선합니다."
         },
         "useUsageHostSettings": {
-          "updateFailed": "{{host}}의 설정을 업데이트하지 못했습니다."
+          "updateFailed": "{{host}}의 설정을 업데이트하지 못했습니다.",
+          "updateFailedNoName": "원격 서버의 설정을 업데이트하지 못했습니다."
         },
         "nodeDistMirrorDialog": {
           "action": "Node.js 미러 사용…",

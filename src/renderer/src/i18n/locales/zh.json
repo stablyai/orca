@@ -14636,7 +14636,11 @@
           "keyStoredOnHostHelp": "保存在 {{host}}，刷新用量时仅从那里发送到所选站点，它优先于 ZCode CLI 登录",
           "usingCliOnHostHelp": "Orca 从 {{host}} 上的 ZCode CLI 凭据存储读取所选的 Coding Plan，在下方保存 API 密钥即可在那里关联该套餐",
           "notConfiguredOnHostHelp": "在下方保存套餐 API 密钥，或在 {{host}} 上使用 ZCode CLI 登录",
-          "keyOnHostDescription": "从所选控制台的 API Keys 页面粘贴 API 密钥，保存在 {{host}}，刷新用量时仅从那里发送到该站点"
+          "keyOnHostDescription": "从所选控制台的 API Keys 页面粘贴 API 密钥，保存在 {{host}}，刷新用量时仅从那里发送到该站点",
+          "keyStoredOnHostHelpNoName": "保存在远程服务器上，刷新用量时仅从那里发送到所选站点，它优先于 ZCode CLI 登录",
+          "usingCliOnHostHelpNoName": "Orca 从远程服务器上的 ZCode CLI 凭据存储读取所选的 Coding Plan，在下方保存 API 密钥即可在那里关联该套餐",
+          "notConfiguredOnHostHelpNoName": "在下方保存套餐 API 密钥，或在远程服务器上使用 ZCode CLI 登录",
+          "keyOnHostDescriptionNoName": "从所选控制台的 API Keys 页面粘贴 API 密钥，保存在远程服务器上，刷新用量时仅从那里发送到该站点"
         },
         "NotificationHostToggles": {
           "offCount": "{{count}} 台已关闭",
@@ -14911,10 +14915,16 @@
           "unreachableNoName": "无法连接远程服务器，因此不确定那里是否已保存密钥",
           "sealedElsewhereForgettableNoName": "由远程服务器上的另一个 Orca 应用保存，此应用无法读取，请在该应用中更改，或在此处忘记它",
           "unreadableKeyNoName": "远程服务器上的 Orca 无法读取已保存的密钥，请替换或忘记它",
-          "miniMaxApiKeyDescription": "从 MiniMax 控制台 → API keys 粘贴 API 密钥，保存在 {{host}}，并在刷新用量时从那里发送到所选的 MiniMax 端点，API 密钥优先于 Cookie"
+          "miniMaxApiKeyDescription": "从 MiniMax 控制台 → API keys 粘贴 API 密钥，保存在 {{host}}，并在刷新用量时从那里发送到所选的 MiniMax 端点，API 密钥优先于 Cookie",
+          "storedOnHostNoName": "已保存在远程服务器上",
+          "miniMaxStorageNoName": "保存在远程服务器上，并在刷新用量时从那里发送到所选的 MiniMax 端点",
+          "cookieNeedsDesktopNoName": "远程服务器上没有可发送会话 Cookie 的 Orca 桌面应用，请改为保存 API 密钥",
+          "cookieNeedsDesktopLocal": "会话 Cookie 只能从 Orca 桌面应用发送，请改为保存 API 密钥",
+          "miniMaxApiKeyDescriptionNoName": "从 MiniMax 控制台 → API keys 粘贴 API 密钥，保存在远程服务器上，并在刷新用量时从那里发送到所选的 MiniMax 端点，API 密钥优先于 Cookie"
         },
         "useUsageHostSettings": {
-          "updateFailed": "无法更新 {{host}} 上的设置"
+          "updateFailed": "无法更新 {{host}} 上的设置",
+          "updateFailedNoName": "无法更新远程服务器上的设置"
         },
         "nodeDistMirrorDialog": {
           "action": "使用 Node.js 镜像…",

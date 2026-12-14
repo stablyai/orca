@@ -15497,7 +15497,11 @@
           "keyStoredOnHostHelp": "Enregistrée sur {{host}} et envoyée depuis cet hôte uniquement au site sélectionné pour actualiser l’utilisation. Elle a priorité sur la connexion de la CLI ZCode.",
           "usingCliOnHostHelp": "Orca lit le Coding Plan sélectionné dans le magasin d’identifiants de la CLI ZCode sur {{host}}. Enregistrez une clé API ci-dessous pour y lier le plan.",
           "notConfiguredOnHostHelp": "Enregistrez la clé API du plan ci-dessous, ou connectez-vous avec la CLI ZCode sur {{host}}.",
-          "keyOnHostDescription": "Collez la clé API depuis la page API Keys de la console sélectionnée. Elle est enregistrée sur {{host}} et envoyée depuis cet hôte uniquement à ce site pour actualiser l’utilisation."
+          "keyOnHostDescription": "Collez la clé API depuis la page API Keys de la console sélectionnée. Elle est enregistrée sur {{host}} et envoyée depuis cet hôte uniquement à ce site pour actualiser l’utilisation.",
+          "keyStoredOnHostHelpNoName": "Enregistrée sur le serveur distant et envoyée depuis ce serveur uniquement au site sélectionné pour actualiser l’utilisation. Elle a priorité sur la connexion de la CLI ZCode.",
+          "usingCliOnHostHelpNoName": "Orca lit le Coding Plan sélectionné dans le magasin d’identifiants de la CLI ZCode sur le serveur distant. Enregistrez une clé API ci-dessous pour y lier le plan.",
+          "notConfiguredOnHostHelpNoName": "Enregistrez la clé API du plan ci-dessous, ou connectez-vous avec la CLI ZCode sur le serveur distant.",
+          "keyOnHostDescriptionNoName": "Collez la clé API depuis la page API Keys de la console sélectionnée. Elle est enregistrée sur le serveur distant et envoyée depuis ce serveur uniquement à ce site pour actualiser l’utilisation."
         },
         "sshManagedHostRemove": {
           "descriptionServerHost": "Orca s’exécute sur {{label}}. Dans Serveurs Orca distants, ouvrez le menu ⋯ de {{label}} et choisissez Arrêter… pour retirer Orca de l’hôte, ou Oublier… si l’hôte n’existe plus. Vous pourrez ensuite supprimer cet hôte SSH.",
@@ -15781,10 +15785,16 @@
           "unreachableNoName": "Impossible de joindre le serveur distant : on ne sait donc pas si une clé y est enregistrée.",
           "sealedElsewhereForgettableNoName": "Enregistrée par une autre application Orca sur le serveur distant, que celle-ci ne peut pas lire. Modifiez-la dans cette application ou oubliez-la ici.",
           "unreadableKeyNoName": "Orca sur le serveur distant ne peut pas lire la clé enregistrée. Remplacez-la ou oubliez-la.",
-          "miniMaxApiKeyDescription": "Collez la clé API depuis votre console MiniMax → API keys. Elle est enregistrée sur {{host}} et envoyée depuis cet hôte au point de terminaison MiniMax sélectionné pour actualiser l’utilisation. La clé API a priorité sur le cookie."
+          "miniMaxApiKeyDescription": "Collez la clé API depuis votre console MiniMax → API keys. Elle est enregistrée sur {{host}} et envoyée depuis cet hôte au point de terminaison MiniMax sélectionné pour actualiser l’utilisation. La clé API a priorité sur le cookie.",
+          "storedOnHostNoName": "Enregistrée sur le serveur distant",
+          "miniMaxStorageNoName": "Enregistrée sur le serveur distant et envoyée depuis ce serveur au point de terminaison MiniMax sélectionné pour actualiser l’utilisation.",
+          "cookieNeedsDesktopNoName": "Le serveur distant n’a pas l’application de bureau Orca pour envoyer un cookie de session. Enregistrez plutôt une clé API.",
+          "cookieNeedsDesktopLocal": "Les cookies de session ne peuvent être envoyés que depuis l’application de bureau Orca. Enregistrez plutôt une clé API.",
+          "miniMaxApiKeyDescriptionNoName": "Collez la clé API depuis votre console MiniMax → API keys. Elle est enregistrée sur le serveur distant et envoyée depuis ce serveur au point de terminaison MiniMax sélectionné pour actualiser l’utilisation. La clé API a priorité sur le cookie."
         },
         "useUsageHostSettings": {
-          "updateFailed": "Impossible de mettre à jour le réglage sur {{host}}."
+          "updateFailed": "Impossible de mettre à jour le réglage sur {{host}}.",
+          "updateFailedNoName": "Impossible de mettre à jour le réglage sur le serveur distant."
         },
         "nodeDistMirrorDialog": {
           "action": "Utiliser un miroir Node.js…",
