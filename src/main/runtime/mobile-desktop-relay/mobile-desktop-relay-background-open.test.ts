@@ -120,3 +120,53 @@ describe('a relayed request opening a link to a WSL host', () => {
     relay.dispose()
   })
 })
+
+describe('how long a link’s open waits on a waking WSL host', () => {
+  // The host's wake (a distro boot plus Orca's start) takes 20-25 s; here it ends after 30 s.
+  async function openWhileWaking(
+    request: { id: string; method: string; idlePassive?: boolean },
+    scope: RelayedPhone['delegatedScope']
+  ): Promise<{ at30s: string[]; afterWake: string[] }> {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      const wake = Promise.withResolvers<null>()
+      const { relay, client, replies } = relayWithResolve(() => wake.promise)
+      const messages = () => replies.map((frame) => JSON.parse(frame).error.message)
+      await relay.forward(
+        { ...client, delegatedScope: scope },
+        'wsl-1',
+        request,
+        JSON.stringify(request)
+      )
+      await vi.advanceTimersByTimeAsync(30_000)
+      const at30s = messages()
+      wake.resolve(null)
+      await vi.waitFor(() => expect(replies).toHaveLength(1))
+      const afterWake = messages()
+      relay.dispose()
+      return { at30s, afterWake }
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+
+  it('waits through the wake for a paired desktop’s own call', async () => {
+    const { at30s, afterWake } = await openWhileWaking(
+      { id: 'r1', method: 'status.get' },
+      'runtime'
+    )
+    expect(at30s).toEqual([])
+    // The wake finished and the open went on (this test's host is not configured, so it says so).
+    expect(afterWake).toEqual(['The server is not configured on this computer.'])
+  })
+
+  it('keeps a phone’s deadline, and a poll’s', async () => {
+    const phone = await openWhileWaking({ id: 'r1', method: 'status.get' }, undefined)
+    const poll = await openWhileWaking(
+      { id: 'r1', method: 'status.get', idlePassive: true },
+      'runtime'
+    )
+    expect(phone.at30s).toEqual(['The server did not answer in time.'])
+    expect(poll.at30s).toEqual(['The server did not answer in time.'])
+  })
+})

@@ -18,6 +18,7 @@ import { slugifyForWorkspaceName } from '../../../../../shared/workspace/naming/
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { confirmWorkspaceSetupDecision } from '@/lib/workspace/creation/setup/workspace-setup-trust'
 import { pickApprovedSetupHashes } from '../../../../../shared/worktree/creation/approved-setup-hashes'
@@ -211,12 +212,11 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
     )
   } catch (error) {
     toast.error(
-      error instanceof Error
-        ? error.message
-        : translate(
-            'auto.components.terminal.pane.terminal.agent.session.fork.fd3d12a1e1',
-            'Failed to create fork workspace.'
-          )
+      readIpcErrorDetail(error) ??
+        translate(
+          'auto.components.terminal.pane.terminal.agent.session.fork.fd3d12a1e1',
+          'Failed to create fork workspace.'
+        )
     )
     return false
   }

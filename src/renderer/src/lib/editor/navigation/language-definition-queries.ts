@@ -120,7 +120,9 @@ export const RUBY_DEFINITIONS = `
   (method name: (identifier) @name)
   (singleton_method name: (identifier) @name)
   (class name: (constant) @name)
+  (class name: (scope_resolution name: (constant) @name))
   (module name: (constant) @name)
+  (module name: (scope_resolution name: (constant) @name))
   (assignment left: (constant) @name)
 `
 

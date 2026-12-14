@@ -55,6 +55,7 @@ vi.mock('../../browser-error', () => ({
 import { AgentBrowserBridge } from '../agent-browser-bridge'
 
 import {
+  answerAgentBrowserCommands,
   mockBrowserManager,
   mockWebContents,
   overrideBridgeWebContentsLookup,
@@ -76,6 +77,39 @@ describe('AgentBrowserBridge', () => {
     })
     bridge = new AgentBrowserBridge(mockBrowserManager())
     bridge.setActiveTab(100)
+  })
+
+  it('lets a same-page snapshot finish before a long selector wait resumes', async () => {
+    using clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const commands: string[][] = []
+    answerAgentBrowserCommands(execFileMock, stdinWrites, (command, reply) => {
+      if (command[0] === 'close') {
+        reply(null, '')
+        return
+      }
+      commands.push(command)
+      if (commands.length === 1) {
+        reply(
+          new Error('exit 1'),
+          JSON.stringify([{ success: false, error: `Wait timed out after ${command.at(-1)}ms` }])
+        )
+        return
+      }
+      if (command[0] === 'snapshot') {
+        clock.mockReturnValue(598_000)
+      }
+      const result =
+        command[0] === 'snapshot' ? { snapshot: 'checkbox', refs: {} } : { waited: true }
+      reply(null, JSON.stringify([{ success: true, result }]))
+    })
+    const waiting = bridge.wait({ selector: 'input:checked', timeout: 600_000 }, undefined, 'tab-1')
+    const reading = bridge.snapshot(undefined, 'tab-1', { interactive: true })
+    const [wait, read] = await Promise.all([waiting, reading])
+    expect(read.browserPageId).toBe('tab-1')
+    expect(wait.waited).toBe(true)
+    expect(commands.map(([name]) => name)).toEqual(['wait', 'snapshot', 'wait'])
+    expect(commands[0].at(-1)).toBe('25000')
+    expect(commands[2].at(-1)).toBe('2000')
   })
 
   it('redacts discovery and navigation replies while delivering the raw private target to its guest', async () => {
