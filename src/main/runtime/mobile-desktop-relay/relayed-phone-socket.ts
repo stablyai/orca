@@ -4,6 +4,7 @@ import { pairedRuntimeConnectionFromOffer } from '../../../shared/remote-runtime
 import { relayedLinkCapabilities } from './relayed-phone-frames'
 import { relayedHostBinary } from './relayed-binary-lanes'
 import {
+  relayedClientAudience,
   relayedPhoneKey,
   unavailable,
   type RelayLink,
@@ -53,7 +54,11 @@ export async function openRelayedPhoneSocket(
     if (error instanceof RemoteRuntimeClientError && error.code === 'unauthorized') {
       // Retrying revoked tokens would repeatedly raise the host unpaired-device prompt.
       grants.refused.add(relayedPhoneKey(link.phone))
-      throw unavailable('The server revoked this link.phone.')
+      throw unavailable(
+        relayedClientAudience(link.phone) === 'computer'
+          ? 'The server revoked this computer.'
+          : 'The server revoked this phone.'
+      )
     }
     throw error
   }

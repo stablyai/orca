@@ -1,6 +1,7 @@
 import { useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { extractRuntimeTransportDiagnostics } from '@/runtime/hosts/connections/runtime-status-probe-diagnostics'
 import { useAppStore } from '@/store/index'
@@ -64,12 +65,11 @@ export function useRuntimeEnvironmentConnectionActions({
       return true
     } catch (error) {
       const message =
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.RuntimeEnvironmentsPane.actionErrors.disconnectFailed',
-              'Failed to disconnect server.'
-            )
+        readIpcErrorDetail(error) ??
+        t(
+          'auto.components.settings.RuntimeEnvironmentsPane.actionErrors.disconnectFailed',
+          'Failed to disconnect server.'
+        )
       if (mountedRef.current) {
         setSwitchError(message)
         toast.error(message)
@@ -129,12 +129,11 @@ export function useRuntimeEnvironmentConnectionActions({
       return true
     } catch (error) {
       const message =
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.RuntimeEnvironmentsPane.actionErrors.connectFailed',
-              'Failed to connect server.'
-            )
+        readIpcErrorDetail(error) ??
+        t(
+          'auto.components.settings.RuntimeEnvironmentsPane.actionErrors.connectFailed',
+          'Failed to connect server.'
+        )
       const remoteControl = extractRuntimeTransportDiagnostics(error)
       await useAppStore.getState().readRuntimeHostStatusSnapshots()
       if (mountedRef.current) {

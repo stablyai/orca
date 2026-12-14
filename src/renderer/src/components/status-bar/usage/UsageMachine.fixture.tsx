@@ -12,6 +12,7 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { UsageRosterPanel } from './UsageRosterPanel'
 import { isUsageOptionsMenuTarget } from './UsageOptionsMenu'
 import {
@@ -64,6 +65,7 @@ function Harness({ follow }: { follow: ExecutionHostId }): React.JSX.Element {
   const shownHostId = pickedHostId ?? follow
   const followLabel = useAppStore((s) => selectUsageMachineLabel(s, follow))
   const shownLabel = useAppStore((s) => selectUsageMachineLabel(s, shownHostId))
+  const mode = normalizeStatusBarUsageMode(useAppStore((s) => s.statusBarUsageMode))
   const machine: UsageMachineView = {
     pickedHostId,
     followHostId: follow,
@@ -92,8 +94,7 @@ function Harness({ follow }: { follow: ExecutionHostId }): React.JSX.Element {
             providers={PROVIDERS}
             display="used"
             machine={machine}
-            statusBarUsageMode="compact"
-            onStatusBarUsageModeChange={noop}
+            statusBarUsageMode={mode}
             isRefreshing={false}
             onRefresh={noop}
             onOpenProvider={noop}
@@ -108,7 +109,7 @@ function Harness({ follow }: { follow: ExecutionHostId }): React.JSX.Element {
   )
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 250))
+const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 250))
 const press = (selector: string) =>
   document
     .querySelector<HTMLElement>(selector)
@@ -123,16 +124,9 @@ async function openOptions(): Promise<void> {
 }
 
 async function openMachineList(): Promise<void> {
-  await openOptions()
-  press('[data-usage-options-menu] [role="combobox"]')
   await settle()
-}
-
-async function showIconTooltip(): Promise<void> {
+  document.querySelector<HTMLElement>('[data-usage-machine-trigger]')?.click()
   await settle()
-  const icon = document.querySelector<HTMLElement>('[role="img"][aria-label^="Showing usage"]')
-  icon?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
-  await new Promise((resolve) => setTimeout(resolve, 900))
 }
 
 function machineFixture(
@@ -143,23 +137,33 @@ function machineFixture(
   return defineFixture({ width: 520, store, render: () => <Harness follow={follow} />, interact })
 }
 
-const REMOTE: Partial<AppState> = { runtimeEnvironments: MACHINES, usageMachine: null }
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture settings need only machineName for local label.
+const SEEDED_SETTINGS = { machineName: 'MacBook Pro' } as unknown as AppState['settings']
+const REMOTE: Partial<AppState> = {
+  runtimeEnvironments: MACHINES,
+  usageMachine: null,
+  statusBarUsageMode: 'compact',
+  settings: SEEDED_SETTINGS
+}
 
 export const localOnlyMenu = machineFixture(
   LOCAL_EXECUTION_HOST_ID,
-  { runtimeEnvironments: [], usageMachine: null },
+  { runtimeEnvironments: [], usageMachine: null, settings: SEEDED_SETTINGS },
   openOptions
 )
-export const followingRemoteIcon = machineFixture(BUILD_BOX, REMOTE, showIconTooltip)
-export const followingRemoteMenu = machineFixture(BUILD_BOX, REMOTE, openOptions)
+export const followingRemoteHeader = machineFixture(BUILD_BOX, REMOTE, settle)
 export const followingRemoteList = machineFixture(BUILD_BOX, REMOTE, openMachineList)
 export const pickedLocalOnRemote = machineFixture(
   BUILD_BOX,
-  { runtimeEnvironments: MACHINES, usageMachine: LOCAL_EXECUTION_HOST_ID },
-  openOptions
+  {
+    runtimeEnvironments: MACHINES,
+    usageMachine: LOCAL_EXECUTION_HOST_ID,
+    settings: SEEDED_SETTINGS
+  },
+  openMachineList
 )
 export const pickedRemoteOnLocal = machineFixture(
   LOCAL_EXECUTION_HOST_ID,
-  { runtimeEnvironments: MACHINES, usageMachine: BUILD_BOX },
-  showIconTooltip
+  { runtimeEnvironments: MACHINES, usageMachine: BUILD_BOX, settings: SEEDED_SETTINGS },
+  openMachineList
 )

@@ -17,6 +17,7 @@ export function BrowserNewProfileDialog({
   onOpenChange
 }: BrowserNewProfileDialogProps): React.JSX.Element {
   const t = useTranslate()
+  const profileNameLabel = t('auto.components.settings.BrowserPane.7d4c0a2aa4', 'Profile name')
   const mountedRef = useMountedRef()
   const [newProfileName, setNewProfileName] = useState('')
   const [isCreatingProfile, setIsCreatingProfile] = useState(false)
@@ -78,9 +79,10 @@ export function BrowserNewProfileDialog({
           }}
         >
           <Input
+            aria-label={profileNameLabel}
             value={newProfileName}
             onChange={(e) => setNewProfileName(e.target.value)}
-            placeholder={t('auto.components.settings.BrowserPane.7d4c0a2aa4', 'Profile name')}
+            placeholder={profileNameLabel}
             autoFocus
             maxLength={50}
             className="mb-3"

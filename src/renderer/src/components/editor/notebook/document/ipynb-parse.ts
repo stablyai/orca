@@ -1,3 +1,5 @@
+import { parseJsonWithoutByteOrderMark } from '../../../../../../shared/text/byte-order-mark'
+
 export type IpynbCellKind = 'code' | 'markdown' | 'raw'
 
 export type IpynbOutput =
@@ -170,7 +172,7 @@ function parseCell(rawCell: unknown, fallbackLanguage: string): IpynbCell | null
 }
 
 export function parseIpynb(content: string): ParsedIpynb {
-  const parsed = JSON.parse(content) as unknown
+  const parsed = parseJsonWithoutByteOrderMark(content)
   if (!isRecord(parsed)) {
     throw new Error('Notebook root must be a JSON object')
   }
