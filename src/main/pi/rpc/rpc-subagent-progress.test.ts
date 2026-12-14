@@ -141,6 +141,21 @@ describe('Pi background subagent progress', () => {
     expect(h.sent).toEqual([])
   })
 
+  it('keeps a run that ended before its first snapshot from being drawn as live', async () => {
+    const h = await harness()
+    h.extension.emitPiEvent('subagent:async-started', { id: RUN, agent: 'delegate' })
+    await Promise.resolve()
+    h.extension.emitPiEvent('subagent:async-complete', {
+      id: RUN,
+      success: true,
+      state: 'complete'
+    })
+    await Promise.resolve()
+
+    h.dialogs.receive(widget('running', { currentTool: 'bash', turnCount: 1, toolCount: 1 }))
+    expect(h.rows()).toEqual([])
+  })
+
   it('consumes malformed and oversized widgets without drawing or answering them', async () => {
     const h = await harness()
     h.extension.emitPiEvent('subagent:async-started', { id: RUN, agent: 'delegate' })
@@ -154,7 +169,9 @@ describe('Pi background subagent progress', () => {
       {
         ...widget('running', {}),
         widgetLines: ['PI_SUBAGENT_ASYNC_JSON:{"kind":"other","runs":[]}']
-      }
+      },
+      // Under the cap in UTF-16 units, about 2x over it in UTF-8 bytes.
+      widget('running', { note: '界'.repeat(20_000) })
     ]
     for (const frame of frames) {
       h.dialogs.receive(frame)

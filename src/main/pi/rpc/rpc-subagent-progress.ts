@@ -84,6 +84,9 @@ export class PiRpcSubagentProgress {
       const run = this.runs.get(id)
       if (run) {
         this.finish(id, run, OUTCOME_WORDS[outcome], events)
+      } else {
+        // Ended before its first snapshot: a late one must not draw it as live.
+        this.markSettled(id)
       }
     }
     this.flush(events, [])
@@ -163,6 +166,10 @@ export class PiRpcSubagentProgress {
       })
     }
     this.runs.delete(id)
+    this.markSettled(id)
+  }
+
+  private markSettled(id: string): void {
     this.settled.add(id)
     if (this.settled.size > MAX_SETTLED_RUNS) {
       this.settled.delete(this.settled.values().next().value!)

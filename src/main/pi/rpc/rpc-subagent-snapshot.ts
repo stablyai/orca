@@ -65,7 +65,12 @@ export function readSnapshotRuns(lines: unknown): { id: string; lanes: SnapshotL
   const line = Array.isArray(lines)
     ? lines.find((entry) => typeof entry === 'string' && entry.startsWith(SNAPSHOT_PREFIX))
     : undefined
-  if (typeof line !== 'string' || line.length > PI_SUBAGENT_SNAPSHOT_MAX_BYTES) {
+  // The cheap length check first; a UTF-16 unit can take up to 3 UTF-8 bytes, so count bytes too.
+  if (
+    typeof line !== 'string' ||
+    line.length > PI_SUBAGENT_SNAPSHOT_MAX_BYTES ||
+    Buffer.byteLength(line, 'utf8') > PI_SUBAGENT_SNAPSHOT_MAX_BYTES
+  ) {
     return null
   }
   let parsed: unknown
