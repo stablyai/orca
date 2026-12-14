@@ -1,14 +1,33 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  lstatSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
+import type * as Os from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setSecretStore } from '../../../shared/secure-storage/secret-store'
 import { ManagedDataAccountService } from '../../managed-data-accounts/service'
+import { readMiniMaxApiKey, saveMiniMaxApiKey } from '../../minimax/minimax-api-key-store'
+import { readZcodePlanApiKey } from '../../zcode/zcode-plan-api-key-store'
 import {
+  createHostUsageKeySlots,
   importDevinStaticProfilesV1,
   importUsageKeysV1,
-  projectUsageKeysAndDevinV1,
-  type StaticUsageKeySlot
+  projectUsageKeysAndDevinV1
 } from './account-roster-static-keys'
+
+let fakeHome = tmpdir()
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof Os>()
+  return { ...actual, homedir: () => fakeHome }
+})
 
 const roots: string[] = []
 const makeRoot = () => {
@@ -27,7 +46,18 @@ const ID_INACTIVE = '22222222-2222-4222-8222-222222222222'
 const ID_EXISTING = '33333333-3333-4333-8333-333333333333'
 
 describe('PR 4 usage keys and Devin static transfer', () => {
-  it('projects only active non-signed-out Devin windsurf_api_key and usage API keys, ignoring cookies, inactive profiles, and extra TOML canaries', async () => {
+  it('projects only active non-signed-out Devin key and real MiniMax/Z.AI API keys, rejecting cookies, inactive/signed-out profiles, extra TOML, and intermediate symlinks', async () => {
+    fakeHome = makeRoot()
+    setSecretStore({
+      isEncryptionAvailable: () => true,
+      encryptString: (s) => Buffer.from(`enc:${s}`, 'utf8'),
+      decryptString: (b) => b.toString('utf8').replace(/^enc:/, ''),
+      describeProtectionGap: () => null
+    })
+    // Seed real MiniMax API key + MiniMax cookie canary (cookie must never be exported).
+    await saveMiniMaxApiKey('fake-mm-key')
+    writeFileSync(join(fakeHome, '.orca', 'minimax-cookie.enc'), 'cookie-canary-secret')
+
     const srcRoot = makeRoot()
     const svc = new ManagedDataAccountService(srcRoot)
     const activeDir = join(srcRoot, 'devin', ID_ACTIVE)
@@ -38,7 +68,7 @@ describe('PR 4 usage keys and Devin static transfer', () => {
       join(activeDir, 'data', 'devin', 'credentials.toml'),
       'windsurf_api_key = "fake-devin-active"\nextra_secret = "canary-extra-toml"\n'
     )
-    // Inactive profile contains a symlink that would throw if opened — proves inactive profiles are never read.
+    // Inactive profile contains a symlink that would throw if opened.
     symlinkSync('/nonexistent/canary', join(inactiveDir, 'data', 'devin', 'credentials.toml'))
     await svc.runRosterOp(async ({ persist }) =>
       persist('devin', {
@@ -51,33 +81,46 @@ describe('PR 4 usage keys and Devin static transfer', () => {
     )
 
     const projected = await projectUsageKeysAndDevinV1({
-      readMiniMaxApiKey: async () => 'fake-mm-key',
-      readZcodePlanApiKey: async () => 'fake-zai-key',
       devinService: svc,
-      pausedDevinIds: new Set([ID_ACTIVE]),
+      pausedDevinIds: new Set([ID_ACTIVE.toUpperCase()]),
       sections: { minimax: true, zcodePlan: true, devin: true }
     })
-    expect(projected.usageKeys).toEqual({
-      minimaxApiKey: 'fake-mm-key',
-      zcodePlanApiKey: 'fake-zai-key'
-    })
+    expect(projected.usageKeys).toEqual({ minimaxApiKey: 'fake-mm-key' })
     expect(projected.devin).toEqual({
       accounts: [
         { id: ID_ACTIVE, label: 'Work Devin', paused: true, windsurfApiKey: 'fake-devin-active' }
       ],
       selectedIndex: 0
     })
-    expect(JSON.stringify(projected)).not.toContain('canary-extra-toml')
+    expect(JSON.stringify(projected)).not.toMatch(/canary-extra-toml|cookie-canary-secret/)
 
-    // Reject symlinked active credentials.toml.
+    // Signed-out active Devin profile is never read.
+    await svc.runRosterOp(async ({ persist }) =>
+      persist('devin', {
+        accounts: [
+          {
+            id: ID_ACTIVE,
+            label: 'Work Devin',
+            integrations: ['devin'],
+            createdAt: 100,
+            signedOutAt: 500
+          }
+        ],
+        activeAccountId: ID_ACTIVE
+      })
+    )
+    const signedOut = await projectUsageKeysAndDevinV1({
+      devinService: svc,
+      sections: { devin: true }
+    })
+    expect(signedOut.devin).toBeUndefined()
+
+    // Intermediate symlink (`data` -> outside dir) is rejected.
     const badRoot = makeRoot()
     const badSvc = new ManagedDataAccountService(badRoot)
     const badDir = join(badRoot, 'devin', ID_ACTIVE)
-    mkdirSync(join(badDir, 'data', 'devin'), { recursive: true, mode: 0o700 })
-    symlinkSync(
-      join(activeDir, 'data', 'devin', 'credentials.toml'),
-      join(badDir, 'data', 'devin', 'credentials.toml')
-    )
+    mkdirSync(badDir, { recursive: true, mode: 0o700 })
+    symlinkSync(join(activeDir, 'data'), join(badDir, 'data'))
     await badSvc.runRosterOp(async ({ persist }) =>
       persist('devin', {
         accounts: [{ id: ID_ACTIVE, label: 'Bad', integrations: ['devin'], createdAt: 100 }],
@@ -89,72 +132,62 @@ describe('PR 4 usage keys and Devin static transfer', () => {
     ).rejects.toThrow(/Unsafe Devin/)
   })
 
-  it('imports usage keys create-only under lock without refresh, letting concurrent destination saves and existing seals win', async () => {
-    let mmStored: string | null = null
-    let mmQueue: Promise<unknown> = Promise.resolve()
-    const mmInvalidate = vi.fn()
-    const mmRefresh = vi.fn()
-    const mmSlot: StaticUsageKeySlot = {
-      runLocked: async (op) => {
-        const next = mmQueue.then(op)
-        mmQueue = next.catch(() => {})
-        return next
-      },
-      isOccupied: async () => mmStored !== null,
-      saveKey: async (key) => {
-        mmStored = key
-      },
-      getProtection: async () => 'safeStorage',
-      invalidateCache: mmInvalidate
-    }
-    const zaiSlot: StaticUsageKeySlot = {
-      runLocked: async (op) => op(),
-      isOccupied: async () => true, // simulates existing / sealed-elsewhere key
-      saveKey: vi.fn(),
-      getProtection: async () => 'sealed-elsewhere',
-      invalidateCache: vi.fn()
-    }
-
-    // Concurrent destination save acquires lock first and wins.
-    const destSave = mmSlot.runLocked(async () => {
-      await new Promise((r) => setTimeout(r, 5))
-      mmStored = 'destination-winner-key'
+  it('imports real MiniMax and Z.AI keys create-only under store serialization without refresh, letting concurrent saves and existing seals win', async () => {
+    fakeHome = makeRoot()
+    setSecretStore({
+      isEncryptionAvailable: () => true,
+      encryptString: (s) => Buffer.from(`enc:${s}`, 'utf8'),
+      decryptString: (b) => b.toString('utf8').replace(/^enc:/, ''),
+      describeProtectionGap: () => null
     })
+    const rateLimits = {
+      invalidateMiniMaxCredentialState: vi.fn(),
+      invalidateZcodeCredentialState: vi.fn(),
+      refresh: vi.fn()
+    }
+    const slots = createHostUsageKeySlots(rateLimits)
+
+    // Seed Z.AI with an existing sealed-elsewhere envelope; must stay untouched.
+    mkdirSync(join(fakeHome, '.orca'), { recursive: true, mode: 0o700 })
+    const zaiPath = join(fakeHome, '.orca', 'zcode-plan-api-key.enc')
+    writeFileSync(zaiPath, 'orca-zcode-plan-api-key:v1:encrypted:b3RoZXItYXBw')
+
+    // Concurrent destination save on MiniMax wins over import.
+    const destSave = saveMiniMaxApiKey('destination-winner-key')
     const imp = importUsageKeysV1(
-      { minimaxApiKey: 'imported-key', zcodePlanApiKey: 'imported-zai' },
-      { hasUsagePoller: true, minimax: mmSlot, zcodePlan: zaiSlot }
+      { minimaxApiKey: 'imported-mm-key', zcodePlanApiKey: 'imported-zai-key' },
+      { hasUsagePoller: true, ...slots }
     )
     const [, res] = await Promise.all([destSave, imp])
-    expect(mmStored).toBe('destination-winner-key')
-    expect(res.minimax).toEqual({ status: 'kept', protection: 'safeStorage', reason: 'occupied' })
-    expect(res.zcodePlan).toEqual({
-      status: 'kept',
-      protection: 'sealed-elsewhere',
-      reason: 'occupied'
-    })
-    expect(zaiSlot.saveKey).not.toHaveBeenCalled()
-    expect(mmInvalidate).not.toHaveBeenCalled()
-    expect(mmRefresh).not.toHaveBeenCalled()
+    expect(await readMiniMaxApiKey()).toBe('destination-winner-key')
+    expect(res.minimax).toMatchObject({ status: 'kept', reason: 'occupied' })
+    expect(res.zcodePlan).toMatchObject({ status: 'kept', reason: 'occupied' })
+    expect(readFileSync(zaiPath, 'utf8')).toBe('orca-zcode-plan-api-key:v1:encrypted:b3RoZXItYXBw')
+    expect(rateLimits.invalidateMiniMaxCredentialState).not.toHaveBeenCalled()
+    expect(rateLimits.refresh).not.toHaveBeenCalled()
 
-    // Empty slot saves without refresh and invalidates local cache only.
-    mmStored = null
+    // Fresh host saves both keys and invalidates local cache only (no refresh).
+    fakeHome = makeRoot()
     const added = await importUsageKeysV1(
-      { minimaxApiKey: 'fresh-mm-key' },
-      { hasUsagePoller: true, minimax: mmSlot }
+      { minimaxApiKey: 'fresh-mm-key', zcodePlanApiKey: 'fresh-zai-key' },
+      { hasUsagePoller: true, ...slots }
     )
-    expect(added.minimax).toEqual({ status: 'added', protection: 'safeStorage' })
-    expect(mmStored).toBe('fresh-mm-key')
-    expect(mmInvalidate).toHaveBeenCalledTimes(1)
+    expect(added.minimax).toEqual({ status: 'added', protection: 'sealed' })
+    expect(added.zcodePlan).toEqual({ status: 'added', protection: 'sealed' })
+    expect(await readMiniMaxApiKey()).toBe('fresh-mm-key')
+    expect(await readZcodePlanApiKey()).toBe('fresh-zai-key')
+    expect(rateLimits.invalidateMiniMaxCredentialState).toHaveBeenCalledTimes(1)
+    expect(rateLimits.invalidateZcodeCredentialState).toHaveBeenCalledTimes(1)
+    expect(rateLimits.refresh).not.toHaveBeenCalled()
 
-    // No poller -> skipped.
     const noPoller = await importUsageKeysV1(
       { minimaxApiKey: 'fresh-mm-key' },
-      { hasUsagePoller: false, minimax: mmSlot }
+      { hasUsagePoller: false, ...slots }
     )
     expect(noPoller.minimax).toEqual({ status: 'skipped', reason: 'noUsagePoller' })
   })
 
-  it('imports Devin profile idempotently, preserves existing activeAccountId, strips extra TOML, and refuses colliding labels and unowned paths', async () => {
+  it('imports Devin profile idempotently with exclusive dir, cleans up on pause/persist failure, and preserves dangling symlinks and existing activeAccountId', async () => {
     const dstRoot = makeRoot()
     const svc = new ManagedDataAccountService(dstRoot)
     const paused: string[] = []
@@ -171,27 +204,23 @@ describe('PR 4 usage keys and Devin static transfer', () => {
     expect(first.outcomes[0]).toMatchObject({ status: 'added', targetAccountId: ID_ACTIVE })
     expect(paused).toEqual([ID_ACTIVE])
     expect(svc.list('devin').activeAccountId).toBe(ID_ACTIVE)
-    const written = readFileSync(
-      join(dstRoot, 'devin', ID_ACTIVE, 'data', 'devin', 'credentials.toml'),
-      'utf8'
-    )
-    expect(written).toBe('windsurf_api_key = "clean-key"\n')
+    expect(
+      readFileSync(join(dstRoot, 'devin', ID_ACTIVE, 'data', 'devin', 'credentials.toml'), 'utf8')
+    ).toBe('windsurf_api_key = "clean-key"\n')
 
-    // Repeat creates no duplicate and preserves state.
+    // Repeat creates no duplicate.
     const second = await importDevinStaticProfilesV1(
       {
-        accounts: [
-          { id: ID_ACTIVE, label: 'Work Devin', paused: false, windsurfApiKey: 'other-key' }
-        ],
-        selectedIndex: 0
+        accounts: [{ id: ID_ACTIVE, label: 'Work Devin', paused: false, windsurfApiKey: 'other' }]
       },
       { service: svc }
     )
     expect(second.outcomes[0]).toMatchObject({ status: 'kept', targetAccountId: ID_ACTIVE })
     expect(svc.list('devin').accounts).toHaveLength(1)
 
-    // Colliding label on different ID -> ambiguousLabel; pre-existing unowned dir -> unownedPath.
-    mkdirSync(join(dstRoot, 'devin', ID_EXISTING), { recursive: true, mode: 0o700 })
+    // Dangling symlink at target dir -> unownedPath AND symlink is NOT deleted; colliding label -> ambiguousLabel.
+    const danglingPath = join(dstRoot, 'devin', ID_EXISTING)
+    symlinkSync('/nonexistent/target', danglingPath)
     const third = await importDevinStaticProfilesV1(
       {
         accounts: [
@@ -205,6 +234,22 @@ describe('PR 4 usage keys and Devin static transfer', () => {
       ['skipped', 'ambiguousLabel'],
       ['skipped', 'unownedPath']
     ])
-    expect(svc.list('devin').activeAccountId).toBe(ID_ACTIVE)
+    expect(lstatSync(danglingPath).isSymbolicLink()).toBe(true)
+
+    // Failure in applyPause prevents publication and cleans up the newly created directory.
+    const failPause = await importDevinStaticProfilesV1(
+      {
+        accounts: [{ id: ID_INACTIVE, label: 'Fresh Label', paused: true, windsurfApiKey: 'k3' }]
+      },
+      {
+        service: svc,
+        applyPause: () => {
+          throw new Error('pause write failed')
+        }
+      }
+    )
+    expect(failPause.outcomes[0]).toMatchObject({ status: 'failed', reason: 'providerFailed' })
+    expect(existsSync(join(dstRoot, 'devin', ID_INACTIVE))).toBe(false)
+    expect(svc.list('devin').accounts).toHaveLength(1)
   })
 })

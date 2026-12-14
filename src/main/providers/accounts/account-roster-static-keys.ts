@@ -1,6 +1,6 @@
-import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
-import { parse } from 'smol-toml'
+import { lstatSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { join, sep } from 'node:path'
+import { parse, stringify } from 'smol-toml'
 import type {
   AccountRosterProviderResult,
   AccountRosterRowOutcome,
@@ -10,17 +10,44 @@ import type {
 } from '../../../shared/rpc-contract/accounts/account-roster-import-params'
 import { writeSecureFile } from '../../../shared/secure-storage/secure-file'
 import type { ManagedDataAccountService } from '../../managed-data-accounts/service'
+import { readMiniMaxApiKey, saveMiniMaxApiKeyIfAbsent } from '../../minimax/minimax-api-key-store'
+import {
+  readZcodePlanApiKey,
+  saveZcodePlanApiKeyIfAbsent
+} from '../../zcode/zcode-plan-api-key-store'
 
 const MAX_TOML_BYTES = 16 * 1024 * 1024
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
-function readActiveDevinKey(filePath: string): string | null {
-  const stat = lstatSync(filePath)
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_TOML_BYTES) {
-    throw new Error('Unsafe Devin credential file.')
+function readActiveDevinKey(profileDir: string): string | null {
+  const realProfile = realpathSync(profileDir)
+  const filePath = join(profileDir, 'data', 'devin', 'credentials.toml')
+  for (const [p, wantFile] of [
+    [join(profileDir, 'data'), false],
+    [join(profileDir, 'data', 'devin'), false],
+    [filePath, true]
+  ] as const) {
+    try {
+      const st = lstatSync(p)
+      if (
+        st.isSymbolicLink() ||
+        (wantFile ? !st.isFile() || st.size > MAX_TOML_BYTES : !st.isDirectory())
+      ) {
+        throw new Error('Unsafe Devin credential path.')
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
+        return null
+      }
+      throw error
+    }
+  }
+  if (!realpathSync(filePath).startsWith(realProfile + sep)) {
+    throw new Error('Unsafe Devin credential path.')
   }
   const parsed = parse(readFileSync(filePath, 'utf8')) as Record<string, unknown>
   const key = typeof parsed.windsurf_api_key === 'string' ? parsed.windsurf_api_key.trim() : ''
-  return key.length > 0 ? key : null
+  return key || null
 }
 
 /** Desktop-main-only projection of saved static usage keys and the active non-signed-out Devin profile. */
@@ -35,14 +62,16 @@ export async function projectUsageKeysAndDevinV1(deps: {
   devin?: { accounts: DevinRosterImportRow[]; selectedIndex: number | null }
 }> {
   const usageKeys: UsageKeysImportParams = {}
-  if (deps.sections.minimax && deps.readMiniMaxApiKey) {
-    const key = (await deps.readMiniMaxApiKey())?.trim()
+  const readMm = deps.readMiniMaxApiKey ?? readMiniMaxApiKey
+  const readZai = deps.readZcodePlanApiKey ?? readZcodePlanApiKey
+  if (deps.sections.minimax) {
+    const key = (await readMm())?.trim()
     if (key) {
       usageKeys.minimaxApiKey = key
     }
   }
-  if (deps.sections.zcodePlan && deps.readZcodePlanApiKey) {
-    const key = (await deps.readZcodePlanApiKey())?.trim()
+  if (deps.sections.zcodePlan) {
+    const key = (await readZai())?.trim()
     if (key) {
       usageKeys.zcodePlanApiKey = key
     }
@@ -52,28 +81,24 @@ export async function projectUsageKeysAndDevinV1(deps: {
     const devinService = deps.devinService
     devin = await devinService.runRosterOp(async ({ root, assertOwned }) => {
       const state = devinService.list('devin')
-      const active = state.activeAccountId
-        ? state.accounts.find((a) => a.id === state.activeAccountId && !a.signedOutAt)
+      const activeId = state.activeAccountId?.toLowerCase()
+      const active = activeId
+        ? state.accounts.find((a) => a.id.toLowerCase() === activeId && !a.signedOutAt)
         : undefined
       if (!active) {
         return undefined
       }
-      const dir = join(root, 'devin', active.id.toLowerCase())
+      const id = active.id.toLowerCase()
+      const dir = join(root, 'devin', id)
       assertOwned(dir)
-      const filePath = join(dir, 'data', 'devin', 'credentials.toml')
-      const key = existsSync(filePath) ? readActiveDevinKey(filePath) : null
+      const key = readActiveDevinKey(dir)
       if (!key) {
         return undefined
       }
+      const paused =
+        Boolean(deps.pausedDevinIds?.has(active.id)) || Boolean(deps.pausedDevinIds?.has(id))
       return {
-        accounts: [
-          {
-            id: active.id.toLowerCase(),
-            label: active.label,
-            paused: deps.pausedDevinIds?.has(active.id) ?? false,
-            windsurfApiKey: key
-          }
-        ],
+        accounts: [{ id, label: active.label, paused, windsurfApiKey: key }],
         selectedIndex: 0
       }
     })
@@ -85,12 +110,25 @@ export async function projectUsageKeysAndDevinV1(deps: {
 }
 
 export type StaticUsageKeySlot = {
-  runLocked: <T>(op: () => Promise<T>) => Promise<T>
-  isOccupied: () => Promise<boolean>
-  saveKey: (apiKey: string) => Promise<void>
-  getProtection: () => Promise<string | null>
+  saveIfAbsent: (
+    apiKey: string
+  ) => Promise<{ status: 'added' | 'occupied'; protection: string | null }>
   invalidateCache: () => void
 }
+
+export const createHostUsageKeySlots = (rateLimits: {
+  invalidateMiniMaxCredentialState: () => void
+  invalidateZcodeCredentialState: () => void
+}): { minimax: StaticUsageKeySlot; zcodePlan: StaticUsageKeySlot } => ({
+  minimax: {
+    saveIfAbsent: saveMiniMaxApiKeyIfAbsent,
+    invalidateCache: () => rateLimits.invalidateMiniMaxCredentialState()
+  },
+  zcodePlan: {
+    saveIfAbsent: saveZcodePlanApiKeyIfAbsent,
+    invalidateCache: () => rateLimits.invalidateZcodeCredentialState()
+  }
+})
 
 async function importOneUsageKey(
   apiKey: string | null | undefined,
@@ -104,14 +142,12 @@ async function importOneUsageKey(
     return { status: 'skipped', reason: 'noUsagePoller' }
   }
   try {
-    return await slot.runLocked(async () => {
-      if (await slot.isOccupied()) {
-        return { status: 'kept', protection: await slot.getProtection(), reason: 'occupied' }
-      }
-      await slot.saveKey(apiKey)
-      slot.invalidateCache()
-      return { status: 'added', protection: await slot.getProtection() }
-    })
+    const res = await slot.saveIfAbsent(apiKey)
+    if (res.status === 'occupied') {
+      return { status: 'kept', protection: res.protection, reason: 'occupied' }
+    }
+    slot.invalidateCache()
+    return { status: 'added', protection: res.protection }
   } catch {
     return { status: 'failed', reason: 'providerFailed' }
   }
@@ -135,6 +171,17 @@ export async function importUsageKeysV1(
   return { ...(minimax ? { minimax } : {}), ...(zcodePlan ? { zcodePlan } : {}) }
 }
 
+function isProvenUnregistered(
+  service: Pick<ManagedDataAccountService, 'list'>,
+  id: string
+): boolean {
+  try {
+    return !service.list('devin').accounts.some((a) => a.id.toLowerCase() === id)
+  } catch (error) {
+    return (error as NodeJS.ErrnoException)?.code === 'ENOENT'
+  }
+}
+
 /** Create-only serialized import of static Devin API-key profiles into isolated managed-data directories. */
 export async function importDevinStaticProfilesV1(
   section: { accounts: readonly DevinRosterImportRow[]; selectedIndex?: number | null },
@@ -149,112 +196,114 @@ export async function importDevinStaticProfilesV1(
     const state = deps.service.list('devin')
     const wasEmpty = state.accounts.length === 0
     const accounts = [...state.accounts]
-    const seen = new Set<string>()
+    const seen = new Map<string, string | null>()
+    const createdDirs: { id: string; dir: string }[] = []
     const outcomes: AccountRosterRowOutcome[] = []
-    let changed = false
+    const push = (
+      index: number,
+      targetAccountId: string | null,
+      status: AccountRosterRowOutcome['status'],
+      reason?: AccountRosterRowOutcome['reason']
+    ) =>
+      outcomes.push({
+        provider: 'devin',
+        index,
+        targetAccountId,
+        status,
+        needsSignIn: false,
+        ...(reason ? { reason } : {})
+      })
+
+    const providerDir = join(root, 'devin')
+    mkdirSync(providerDir, { recursive: true, mode: 0o700 })
+    assertOwned(providerDir)
 
     for (let index = 0; index < section.accounts.length; index += 1) {
       const row = section.accounts[index]
       const id = row.id.trim().toLowerCase()
-      if (seen.has(id)) {
-        outcomes.push({
-          provider: 'devin',
-          index,
-          targetAccountId: id,
-          status: 'skipped',
-          needsSignIn: false,
-          reason: 'duplicateInSource'
-        })
+      if (!UUID_RE.test(id)) {
+        push(index, null, 'skipped', 'missingIdentity')
         continue
       }
-      seen.add(id)
+      if (seen.has(id)) {
+        push(index, seen.get(id) ?? null, 'skipped', 'duplicateInSource')
+        continue
+      }
       if (accounts.some((a) => a.id.toLowerCase() === id)) {
-        outcomes.push({
-          provider: 'devin',
-          index,
-          targetAccountId: id,
-          status: 'kept',
-          needsSignIn: false
-        })
+        seen.set(id, id)
+        push(index, id, 'kept')
         continue
       }
       if (accounts.some((a) => a.label.trim().toLowerCase() === row.label.trim().toLowerCase())) {
-        outcomes.push({
-          provider: 'devin',
-          index,
-          targetAccountId: null,
-          status: 'skipped',
-          needsSignIn: false,
-          reason: 'ambiguousLabel'
-        })
+        seen.set(id, null)
+        push(index, null, 'skipped', 'ambiguousLabel')
         continue
       }
       if (accounts.length >= 64) {
-        outcomes.push({
-          provider: 'devin',
-          index,
-          targetAccountId: null,
-          status: 'skipped',
-          needsSignIn: false,
-          reason: 'capacityReached'
-        })
+        seen.set(id, null)
+        push(index, null, 'skipped', 'capacityReached')
         continue
       }
-      const dir = join(root, 'devin', id)
-      if (existsSync(dir)) {
-        outcomes.push({
-          provider: 'devin',
-          index,
-          targetAccountId: null,
-          status: 'skipped',
-          needsSignIn: false,
-          reason: 'unownedPath'
-        })
-        continue
-      }
+      const dir = join(providerDir, id)
+      let created = false
+      let owned = false
       try {
-        mkdirSync(dir, { recursive: true, mode: 0o700 })
+        mkdirSync(dir, { mode: 0o700 })
+        created = true
         assertOwned(dir)
-        const toml = `windsurf_api_key = ${JSON.stringify(row.windsurfApiKey.trim())}\n`
-        if (!writeSecureFile(join(dir, 'data', 'devin', 'credentials.toml'), toml)) {
+        owned = true
+        const toml = `${stringify({ windsurf_api_key: row.windsurfApiKey.trim() }).trimEnd()}\n`
+        if (
+          !writeSecureFile(join(dir, 'data', 'devin', 'credentials.toml'), toml, {
+            ownerOnly: true,
+            durable: true
+          })
+        ) {
           throw new Error('Could not restrict Devin credential permissions.')
         }
         if (row.paused) {
           deps.applyPause?.(id)
         }
         accounts.push({ id, label: row.label.trim(), integrations: ['devin'], createdAt: now() })
-        changed = true
-        outcomes.push({
-          provider: 'devin',
-          index,
-          targetAccountId: id,
-          status: 'added',
-          needsSignIn: false
-        })
-      } catch {
-        if (!deps.service.list('devin').accounts.some((a) => a.id.toLowerCase() === id)) {
+        createdDirs.push({ id, dir })
+        seen.set(id, id)
+        push(index, id, 'added')
+      } catch (error) {
+        if (!created && (error as NodeJS.ErrnoException)?.code === 'EEXIST') {
+          seen.set(id, null)
+          push(index, null, 'skipped', 'unownedPath')
+          continue
+        }
+        if (created && owned && isProvenUnregistered(deps.service, id)) {
           rmSync(dir, { recursive: true, force: true })
         }
-        outcomes.push({
-          provider: 'devin',
-          index,
-          targetAccountId: null,
-          status: 'failed',
-          needsSignIn: false,
-          reason: 'providerFailed'
-        })
+        seen.set(id, null)
+        push(index, null, 'failed', 'providerFailed')
       }
     }
 
     let nextActive = state.activeAccountId
     if (wasEmpty && nextActive === null && typeof section.selectedIndex === 'number') {
       const picked = outcomes[section.selectedIndex]?.targetAccountId
-      if (picked) {
+      if (picked && accounts.some((a) => a.id === picked)) {
         nextActive = picked
       }
     }
-    if (changed) {
-      persist('devin', { accounts, activeAccountId: nextActive })
+    if (createdDirs.length > 0) {
+      try {
+        persist('devin', { accounts, activeAccountId: nextActive })
+      } catch {
+        for (const item of createdDirs) {
+          if (isProvenUnregistered(deps.service, item.id)) {
+            rmSync(item.dir, { recursive: true, force: true })
+          }
+        }
+        outcomes.length = 0
+        for (let i = 0; i < section.accounts.length; i += 1) {
+          push(i, null, 'failed', 'providerFailed')
+        }
+        return { outcomes, selectionRevision: 0, selectedTargetAccountId: null }
+      }
     }
     return {
       outcomes,

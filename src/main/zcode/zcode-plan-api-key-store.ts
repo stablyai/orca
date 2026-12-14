@@ -5,7 +5,7 @@ import {
   writeCredentialEnvelope as writeSecureFile
 } from '../credentials/credential-file-io'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
-import { readFile, rm } from 'node:fs/promises'
+import { lstat, readFile, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { SecretAtRestProtection } from '../../shared/secure-storage/secret-at-rest-protection'
@@ -79,19 +79,22 @@ export async function hasZcodePlanApiKey(): Promise<boolean> {
   })
 }
 
+async function readProtectionUnlocked(keyPath: string): Promise<SecretAtRestProtection | null> {
+  if (!(await credentialFileExists(keyPath))) {
+    return null
+  }
+  try {
+    const envelope = decodeApiKeyEnvelope(await readFile(keyPath))
+    return envelope.kind === 'plaintext' ? 'plaintext' : 'sealed'
+  } catch {
+    return null
+  }
+}
+
 export async function getZcodePlanApiKeyProtection(): Promise<SecretAtRestProtection | null> {
-  return inCredentialFileOrder(`${getZcodePlanApiKeyPath()}.mutation`, async () => {
-    const keyPath = getZcodePlanApiKeyPath()
-    if (!(await credentialFileExists(keyPath))) {
-      return null
-    }
-    try {
-      const envelope = decodeApiKeyEnvelope(await readFile(keyPath))
-      return envelope.kind === 'plaintext' ? 'plaintext' : 'sealed'
-    } catch {
-      return null
-    }
-  })
+  return inCredentialFileOrder(`${getZcodePlanApiKeyPath()}.mutation`, () =>
+    readProtectionUnlocked(getZcodePlanApiKeyPath())
+  )
 }
 
 async function rollbackPlaintextEnvelope(
@@ -125,44 +128,66 @@ async function rollbackPlaintextEnvelope(
   }
 }
 
-export async function saveZcodePlanApiKey(key: string): Promise<void> {
-  return inCredentialFileOrder(`${getZcodePlanApiKeyPath()}.mutation`, async () => {
-    const trimmed = key.trim()
-    if (!trimmed) {
-      throw new Error('GLM Coding Plan API key is required')
-    }
-    if (/[\r\n]/.test(trimmed)) {
-      throw new Error('GLM Coding Plan API key must be a single line')
-    }
-    if (getSecretStore().isEncryptionAvailable()) {
-      await writeSecureFile(
-        getZcodePlanApiKeyPath(),
-        encodeApiKeyEnvelope('encrypted', getSecretStore().encryptString(trimmed))
-      )
-      cachedZcodePlanApiKey = trimmed
-      return
-    }
-    console.warn(
-      '[zcode] safeStorage encryption unavailable — storing GLM Coding Plan API key in plaintext'
+async function saveZcodePlanApiKeyUnlocked(key: string): Promise<void> {
+  const trimmed = key.trim()
+  if (!trimmed) {
+    throw new Error('GLM Coding Plan API key is required')
+  }
+  if (/[\r\n]/.test(trimmed)) {
+    throw new Error('GLM Coding Plan API key must be a single line')
+  }
+  if (getSecretStore().isEncryptionAvailable()) {
+    await writeSecureFile(
+      getZcodePlanApiKeyPath(),
+      encodeApiKeyEnvelope('encrypted', getSecretStore().encryptString(trimmed))
     )
+    cachedZcodePlanApiKey = trimmed
+    return
+  }
+  console.warn(
+    '[zcode] safeStorage encryption unavailable — storing GLM Coding Plan API key in plaintext'
+  )
+  const keyPath = getZcodePlanApiKeyPath()
+  // Capture old bytes before secure publication can replace them yet report restriction failure; rollback must preserve the working key.
+  let previousEnvelope: Buffer | null = null
+  if (await credentialFileExists(keyPath)) {
+    try {
+      previousEnvelope = await readFile(keyPath)
+    } catch {
+      previousEnvelope = null
+    }
+  }
+  const attemptedEnvelope = encodeApiKeyEnvelope('plaintext', Buffer.from(trimmed, 'utf8'))
+  const wroteRestricted = await writeSecureFile(keyPath, attemptedEnvelope)
+  // Unrestricted plaintext must never be acknowledged as saved.
+  if (!wroteRestricted) {
+    await rollbackPlaintextEnvelope(keyPath, attemptedEnvelope, previousEnvelope)
+    throw new Error('GLM Coding Plan API key could not be stored securely on this device')
+  }
+  cachedZcodePlanApiKey = trimmed
+}
+
+export async function saveZcodePlanApiKey(key: string): Promise<void> {
+  return inCredentialFileOrder(`${getZcodePlanApiKeyPath()}.mutation`, () =>
+    saveZcodePlanApiKeyUnlocked(key)
+  )
+}
+
+export async function saveZcodePlanApiKeyIfAbsent(
+  key: string
+): Promise<{ status: 'added' | 'occupied'; protection: SecretAtRestProtection | null }> {
+  return inCredentialFileOrder(`${getZcodePlanApiKeyPath()}.mutation`, async () => {
     const keyPath = getZcodePlanApiKeyPath()
-    // Capture old bytes before secure publication can replace them yet report restriction failure; rollback must preserve the working key.
-    let previousEnvelope: Buffer | null = null
-    if (await credentialFileExists(keyPath)) {
-      try {
-        previousEnvelope = await readFile(keyPath)
-      } catch {
-        previousEnvelope = null
+    try {
+      await lstat(keyPath)
+      return { status: 'occupied', protection: await readProtectionUnlocked(keyPath) }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code !== 'ENOENT') {
+        return { status: 'occupied', protection: await readProtectionUnlocked(keyPath) }
       }
     }
-    const attemptedEnvelope = encodeApiKeyEnvelope('plaintext', Buffer.from(trimmed, 'utf8'))
-    const wroteRestricted = await writeSecureFile(keyPath, attemptedEnvelope)
-    // Unrestricted plaintext must never be acknowledged as saved.
-    if (!wroteRestricted) {
-      await rollbackPlaintextEnvelope(keyPath, attemptedEnvelope, previousEnvelope)
-      throw new Error('GLM Coding Plan API key could not be stored securely on this device')
-    }
-    cachedZcodePlanApiKey = trimmed
+    await saveZcodePlanApiKeyUnlocked(key)
+    return { status: 'added', protection: await readProtectionUnlocked(keyPath) }
   })
 }
 
