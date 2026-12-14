@@ -5,7 +5,7 @@ import {
   onTeamCapabilitiesInvalidated
 } from '../orca-profiles/cloud-auth/active-team-capabilities'
 
-const DEFAULT_ON = false
+const DEFAULT_ON = true
 
 export function dingTalkConnectorOn(): boolean {
   const flag = ORCA_CLOUD_DINGTALK_CONNECTOR_FLAG
