@@ -1,5 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type React from 'react'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import type { TreeNode } from '../tree/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
@@ -121,9 +123,18 @@ export function useFileExplorerSelection(
       ? rowProjectionRef.current.getRowsByPaths(selectedPaths)
       : []
     const actionNodes = selectedNodes.length > 0 ? selectedNodes : [node]
-    void window.api.ui.writeClipboardText(
-      formatFileExplorerPathsForClipboard(actionNodes, pathKind, pathOwnerRef.current)
-    )
+    void window.api.ui
+      .writeClipboardText(
+        formatFileExplorerPathsForClipboard(actionNodes, pathKind, pathOwnerRef.current)
+      )
+      .catch(() => {
+        toast.error(
+          translate(
+            'auto.components.skills.skillBackupRefusal.copyFailed',
+            "Couldn't copy the path."
+          )
+        )
+      })
   }, [])
 
   return {

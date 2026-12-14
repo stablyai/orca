@@ -1,4 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
@@ -64,6 +66,9 @@ export function useEditorCopyPathToast(activeFile: OpenFile | null): {
       }
       clearCopiedPathToastResetTimer()
       setCopiedPathToast(null)
+      toast.error(
+        translate('auto.components.skills.skillBackupRefusal.copyFailed', "Couldn't copy the path.")
+      )
     }
   }, [activeFile, clearCopiedPathToastResetTimer])
 
