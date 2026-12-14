@@ -101,7 +101,11 @@ export function WorkspaceSpaceManagerToolbar({
             value={sortKey}
             onValueChange={(value) => selectSortKey(value as WorkspaceSpaceSortKey)}
           >
-            <SelectTrigger size="sm" className="w-28">
+            <SelectTrigger
+              size="sm"
+              className="w-28"
+              aria-label={t('components.workspace.cleanup.browse.sortBy', 'Sort by')}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

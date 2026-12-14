@@ -44,13 +44,10 @@ import {
   filePreviewForPath,
   isRasterImagePath
 } from '../../../../src/shared/file-preview/file-preview-kind'
-import {
-  nativeChatAttachmentPreviewKind,
-  type NativeChatAttachmentPreviewKind
-} from '../../../../src/shared/native-chat/attachments/native-chat-attachment-preview-kind'
+import type { NativeChatAttachmentPreviewKind } from '../../../../src/shared/native-chat/attachments/native-chat-attachment-preview-kind'
 import { MobileChatAttachmentPreview } from './MobileChatAttachmentPreview'
-import { MobileChatAttachmentMarkdownPreview } from './MobileChatAttachmentMarkdownPreview'
-import { isMarkdownPath } from '../explorer/file-tree'
+import { MobileChatAttachmentDocumentPreview } from './MobileChatAttachmentDocumentPreview'
+import { mobileChatAttachmentPreviewKind } from './mobile-chat-attachment-document-read'
 import { chatTextAttachmentName } from '../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 import { decodeCanonicalBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 
@@ -63,10 +60,9 @@ type State =
 
 export function MobileChatAttachmentRoute({ params }: { params: MobileFilePreviewRouteParams }) {
   const path = params.absolutePath ?? ''
-  const kind = nativeChatAttachmentPreviewKind(path)
-  // Markdown attachments render as prose with a Preview/Source switch and workspace-resolved file links.
-  if (kind === 'text' && isMarkdownPath(path)) {
-    return <MobileChatAttachmentMarkdownPreview params={params} />
+  const kind = mobileChatAttachmentPreviewKind(path)
+  if (kind === 'markdown' || kind === 'html') {
+    return <MobileChatAttachmentDocumentPreview params={params} kind={kind} />
   }
   // React Native's Image draws no SVG, so its markup reads as text; an image whose size can't be
   // checked before decoding (AVIF) gets the no-preview state.
@@ -251,7 +247,8 @@ function MobileChatAttachmentFilePreview({
       for await (const range of attachmentBase64Ranges(
         (request) => read(request, controller.signal),
         path,
-        AGENT_SESSION_ATTACHMENT_MAX_BYTES
+        AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+        { concurrency: 2, slowRangeMs: 4_000 }
       )) {
         const bytes = decodeCanonicalBase64Bytes(range.base64)
         if (!bytes) {
@@ -284,10 +281,13 @@ function MobileChatAttachmentFilePreview({
     })().then(
       (ready) => ready && !controller.signal.aborted && setState({ status: 'ready', ...ready }),
       (error: unknown) => {
-        sink.dispose()
         if (!controller.signal.aborted) {
           setState({ status: 'error', error })
+          // Releases the waiter of a range still in flight.
+          controller.abort()
         }
+        // Releases the collected bytes, also when the load was already aborted.
+        sink.dispose()
       }
     )
     return () => {

@@ -146,15 +146,16 @@ export async function createNativeChatForkWorktree(input: {
   if (!created) {
     return null
   }
+  const createdWorktree = created.worktree
   toast.message(
     translate('components.native-chat.fork.worktree.created', 'Created {{name}}', {
-      name: created.displayName
+      name: createdWorktree.displayName
     }),
     {
-      description: `${created.path}${created.branch ? ` · ${shortBranch(created.branch)}` : ''}`
+      description: `${createdWorktree.path}${createdWorktree.branch ? ` · ${shortBranch(createdWorktree.branch)}` : ''}`
     }
   )
-  return created.id
+  return createdWorktree.id
 }
 
 /** Creates the fork's worktree, nested under its source, then opens the copied chat there.
