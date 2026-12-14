@@ -71,7 +71,9 @@ export class AcpTextTasks {
     observeRoot: (connection: AcpStructuredConnection) => void
   ): Promise<string | null> {
     const { spec } = this.deps
-    const namingPrompt = conversationNameTaskPrompt(input.prompt)
+    const taskPrompt = conversationNameTaskPrompt(input.prompt)
+    // The naming turn runs no command, including one quoted in the first request.
+    const namingPrompt = spec.dialect.escapeContextCommands?.(taskPrompt) ?? taskPrompt
     const deadlineAt = Date.now() + SOURCE_CONTROL_GENERATION_TIMEOUT_MS
     const deadline = new AbortController()
     const timer = setTimeout(

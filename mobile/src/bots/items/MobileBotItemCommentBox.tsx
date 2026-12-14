@@ -5,7 +5,15 @@
 // The chat's field and mic: the session's dictation lands here while the box is its target. Photos
 // attach with the chat's + and thumbnails, each named [Image #N] in the words. Idle it is a 44 pt pill, one
 // line between + and Send; in use, a card whose field takes its width above them (MobileBotItemCommentBoxRow).
-import { useCallback, useContext, useEffect, useRef, useState, type RefObject } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject
+} from 'react'
 import { Pressable, Text, View, type HostInstance, type TextInputInstance } from 'react-native'
 import { WifiOff, X } from 'lucide-react-native'
 import type { BotItem, BotItemCommentSkill } from '../../../../src/shared/bots/bot-items'
@@ -16,7 +24,10 @@ import { SkillRefLimitError } from '../../../../src/shared/agent-session/request
 import { sentBotItemCommentSkills } from '../../../../src/shared/bots/bot-item-comment-skills'
 import type { BotItemHeldAnswersLimit } from '../../../../src/shared/bots/bot-item-held-answers'
 import { MAX_SKILL_REFS } from '../../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
-import { SKILL_DISCOVER_WORKSPACE_CAPABILITY } from '../../../../src/shared/skills/capabilities/skill-install-capability'
+import {
+  SKILL_DISCOVER_COMPACT_CAPABILITY,
+  SKILL_DISCOVER_WORKSPACE_CAPABILITY
+} from '../../../../src/shared/skills/capabilities/skill-install-capability'
 import { MobileNativeChatComposerSuggestions } from '../../session/native-chat/composer/menus/MobileNativeChatComposerMenu'
 import { useMobileNativeChatComposerMenu } from '../../session/native-chat/composer/menus/use-mobile-native-chat-composer-menu'
 import { shownDictationPreview } from '../../session/native-chat/composer/menus/mobile-native-chat-bot-mention-display'
@@ -57,6 +68,8 @@ import {
   shownBotItemCommentDrafts as shownDrafts
 } from './bot-item-comment-drafts'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers-notice'
+import { useMobileNativeChatHiddenCharacters } from '../../session/native-chat/composer/hidden-characters/use-mobile-native-chat-hidden-characters'
+import { hiddenCharacterRemovalNotice } from '../../../../src/shared/text/prompt-hidden-characters'
 
 // Skills picked into each item's draft, by the file the comment's mail names.
 const pickedSkills = new Map<string, readonly BotItemCommentSkill[]>()
@@ -141,21 +154,28 @@ export function MobileBotItemCommentBox({
     [setText, key]
   )
   const boxRef = useRef<HostInstance>(null)
+  const imageSource = useMemo(
+    () => (client ? { client, worktreeId: folderWorkspaceKey(bot.folderWorkspaceId) } : undefined),
+    [client, bot.folderWorkspaceId]
+  )
   const catalog = useMobileNativeChatWorkspaceCatalog(
     {
       hostId,
       client,
       worktreeId: folderWorkspaceKey(bot.folderWorkspaceId),
       agentSessionHostSupport: {
-        discoverWorkspaceSkills: useRouteCapability(SKILL_DISCOVER_WORKSPACE_CAPABILITY)
+        discoverWorkspaceSkills: useRouteCapability(SKILL_DISCOVER_WORKSPACE_CAPABILITY),
+        discoverCompactSkills: useRouteCapability(SKILL_DISCOVER_COMPACT_CAPABILITY)
       }
     },
     bot.agent
   )
   // The chat composer's `@` files and `/` skills; commands act on a chat, which a comment is not.
+  const hidden = useMobileNativeChatHiddenCharacters(key, text)
   const menu = useMobileNativeChatComposerMenu({
     value: text,
     onChangeText: setText,
+    stripFieldEdit: hidden.stripEdit,
     agent: bot.agent,
     structuredCatalog: undefined,
     skillsOnly: true,
@@ -241,7 +261,7 @@ export function MobileBotItemCommentBox({
         '{{host}} is offline. Your comment is kept; Comment works again when it’s back.',
         { host: hostName }
       )
-    : null
+    : hidden.removal && hiddenCharacterRemovalNotice(hidden.removal, t)
   // Only the bare line is a pill: anything above or below it makes the box a card.
   const pill = !open && !quote && !error && !notice
   return (
@@ -250,6 +270,7 @@ export function MobileBotItemCommentBox({
       <MobileNativeChatComposerAttachments
         images={photos.images}
         files={NO_FILES}
+        imageSource={imageSource}
         onRemoveImage={photos.remove}
         numbered
       />
@@ -357,7 +378,7 @@ export function MobileBotItemCommentBox({
       ) : null}
       {error || notice ? (
         <View style={styles.notice}>
-          {notice && !error ? <WifiOff size={12} color={colors.textSecondary} /> : null}
+          {notice && !error && !online ? <WifiOff size={12} color={colors.textSecondary} /> : null}
           <Text style={[styles.noticeText, error ? styles.errorText : null]}>
             {error ?? notice}
           </Text>

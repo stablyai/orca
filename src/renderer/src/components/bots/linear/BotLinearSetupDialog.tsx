@@ -51,6 +51,7 @@ export function BotLinearSetupDialog({
       service="Linear"
       botName={bot.name}
       waiting={waiting}
+      pillAboveWorkspace
     >
       <OrcaCloudSignInGate
         hostId={bot.hostId}

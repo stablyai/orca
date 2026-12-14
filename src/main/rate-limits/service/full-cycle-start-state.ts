@@ -18,6 +18,17 @@ export function resolveZcodePlanCredential(
     : null
 }
 
+// No Go credential: OpenCode may still bill other API keys, so its spend can stand in for Go windows.
+// Written each skipped poll, so the spend slot is rewritten and refreshed every cycle; a set
+// updatedAt lets a hidden-then-shown slot be suspended and restored like any reading.
+function openCodeWithoutGo(): ProviderRateLimits {
+  return {
+    ...providerDisabledUsageSnapshot('opencode-go'),
+    updatedAt: Date.now(),
+    usageMetadata: { apiKeyBilling: true }
+  }
+}
+
 export function buildFullCycleStartState(options: {
   previousState: InternalRateLimitState
   claude: ProviderRateLimits | null
@@ -27,9 +38,11 @@ export function buildFullCycleStartState(options: {
   opencodeSkipped: boolean
   opencodeMissingCredential: boolean
   opencodeConfigChanged: boolean
+  kimiDisabled: boolean
   miniMaxDisabled: boolean
   miniMaxConfigChanged: boolean
   grokDisabled: boolean
+  geminiDisabled: boolean
   cursorDisabled: boolean
   zcodeSkipped: boolean
   zcodeMissingCredential: boolean
@@ -58,12 +71,10 @@ export function buildFullCycleStartState(options: {
     opencodeGo: startSlot(
       options.opencodeSkipped,
       'opencode-go',
-      options.opencodeMissingCredential
-        ? providerDisabledUsageSnapshot('opencode-go')
-        : previousState.opencodeGo,
+      options.opencodeMissingCredential ? openCodeWithoutGo() : previousState.opencodeGo,
       options.opencodeConfigChanged
     ),
-    kimi: withFetchingStatus(previousState.kimi, 'kimi'),
+    kimi: startSlot(options.kimiDisabled, 'kimi', previousState.kimi),
     minimax: startSlot(
       options.miniMaxDisabled,
       'minimax',
@@ -71,6 +82,7 @@ export function buildFullCycleStartState(options: {
       options.miniMaxConfigChanged
     ),
     grok: startSlot(options.grokDisabled, 'grok', previousState.grok),
+    gemini: startSlot(options.geminiDisabled, 'gemini', previousState.gemini),
     cursor: startSlot(options.cursorDisabled, 'cursor', previousState.cursor),
     zcode: startSlot(
       options.zcodeSkipped,

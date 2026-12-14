@@ -8,7 +8,6 @@ import type { AgentLaunchResult } from '../../../../../shared/agent-launch/contr
 import { agentSessionOperationKey } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
 import { executeAgentLaunch } from '../../../../agent-launch/agent-launch-executor'
 import { trackTerminalSpawnDispatch } from '../../../../agent-launch/agent-launch-not-started'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { pluginAgentLaunchPolicy, type HostLaunchContext } from './agent-launch-host-context'
@@ -54,6 +53,7 @@ import {
   type AgentLaunchView
 } from './agent-launch-tab-publication'
 import { legacyAgentLaunchCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
+import { activeAgentLaunchesFor } from './agent-launch-active'
 
 async function runAgentLaunch(
   { intent, decidedMode }: Awaited<ReturnType<typeof resolveUnlaunchedIntent>>,
@@ -120,25 +120,6 @@ function runLegacyAgentLaunch(
     )
   }
   return execute()
-}
-
-type ActiveAgentLaunch = {
-  fingerprint: string
-  promise: Promise<AgentLaunchResult>
-}
-
-const activeAgentLaunchesByRuntime = new WeakMap<
-  OrcaRuntimeService,
-  Map<string, ActiveAgentLaunch>
->()
-
-function activeAgentLaunchesFor(runtime: OrcaRuntimeService): Map<string, ActiveAgentLaunch> {
-  let active = activeAgentLaunchesByRuntime.get(runtime)
-  if (!active) {
-    active = new Map()
-    activeAgentLaunchesByRuntime.set(runtime, active)
-  }
-  return active
 }
 
 async function executeReplaySafeAgentLaunch(
@@ -259,6 +240,7 @@ export const AGENT_LAUNCH_METHODS = [
     name: 'agent.launchReplay',
     requires: agentLaunchFeatureRequirement,
     permission: 'workspace',
+    share: 'not-shared',
     params: AgentLaunchReplay,
     handler: async (params, context): Promise<AgentLaunchResult> => {
       if (!supportsAgentLaunch(context)) {
@@ -276,6 +258,7 @@ export const AGENT_LAUNCH_METHODS = [
     name: 'agent.launch',
     requires: agentLaunchFeatureRequirement,
     permission: 'workspace',
+    share: 'not-shared',
     params: AgentLaunch,
     handler: (params, context) =>
       launchAgentOnHost(params, context, pluginAgentLaunchPolicy(context))

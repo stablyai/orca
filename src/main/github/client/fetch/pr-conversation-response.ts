@@ -227,6 +227,7 @@ export async function mapPRConversationSources(sources: PRConversationSources): 
             threadId: thread.id,
             isResolved: thread.isResolved,
             isOutdated: thread.line == null,
+            side: thread.diffSide === 'LEFT' ? 'LEFT' : 'RIGHT',
             line: thread.line ?? thread.originalLine ?? undefined,
             startLine: thread.startLine ?? thread.originalStartLine ?? undefined
           })

@@ -33,7 +33,6 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
   constructor(
     private readonly rows = new Map<string, AgentStatusEntry>(),
     readonly projection = new AgentStatusProjection(),
-    private sleepingCount = 0,
     private readonly sessionTabIndex = new AcceptedAgentStatusSessionTabIndex()
   ) {
     this.count = rows.size
@@ -54,9 +53,6 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
   get size(): number {
     return this.pending ? this.count : this.rows.size
   }
-  get awakeSize(): number {
-    return this.size - this.sleepingCount
-  }
 
   get(key: string): AgentStatusEntry | undefined {
     return this.pending?.has(key) ? (this.pending.get(key) ?? undefined) : this.rows.get(key)
@@ -68,12 +64,7 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
   replace(replacements: Iterable<AgentStatusReplacement>): AcceptedAgentStatuses {
     const draft = this.pending
       ? this
-      : new AcceptedAgentStatuses(
-          this.rows,
-          this.projection,
-          this.sleepingCount,
-          this.sessionTabIndex
-        )
+      : new AcceptedAgentStatuses(this.rows, this.projection, this.sessionTabIndex)
     draft.titleRevision = this.titleRevision
     draft.sessionRevision = this.sessionRevision
     draft.sessionTabCursor = this.sessionTabCursor
@@ -83,7 +74,6 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
       if (prior === (value ?? undefined)) {
         continue
       }
-      draft.sleepingCount += Number(Boolean(value?.paneSleep)) - Number(Boolean(prior?.paneSleep))
       if (value === null && prior) {
         draft.count--
       } else if (value !== null && !prior) {
@@ -102,12 +92,7 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
   refresh(keys: readonly string[]): AcceptedAgentStatuses {
     const draft = this.pending
       ? this
-      : new AcceptedAgentStatuses(
-          this.rows,
-          this.projection,
-          this.sleepingCount,
-          this.sessionTabIndex
-        )
+      : new AcceptedAgentStatuses(this.rows, this.projection, this.sessionTabIndex)
     draft.titleRevision = this.titleRevision
     draft.sessionRevision = this.sessionRevision
     draft.sessionTabCursor = this.sessionTabCursor
@@ -248,12 +233,7 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
   }
 
   capture(): AcceptedAgentStatuses {
-    const captured = new AcceptedAgentStatuses(
-      new Map(this),
-      this.projection.capture(),
-      this.sleepingCount,
-      new AcceptedAgentStatusSessionTabIndex()
-    )
+    const captured = new AcceptedAgentStatuses(new Map(this), this.projection.capture())
     captured.titleRevision = this.titleRevision
     captured.sessionRevision = this.sessionRevision
     return captured
@@ -307,12 +287,5 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
 export function acceptedAgentStatuses(
   rows: Iterable<readonly [string, AgentStatusEntry]> = []
 ): AcceptedAgentStatuses {
-  const accepted = new Map(rows)
-  let sleepingCount = 0
-  for (const row of accepted.values()) {
-    if (row.paneSleep) {
-      sleepingCount++
-    }
-  }
-  return new AcceptedAgentStatuses(accepted, undefined, sleepingCount)
+  return new AcceptedAgentStatuses(new Map(rows))
 }

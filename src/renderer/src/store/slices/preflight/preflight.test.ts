@@ -78,4 +78,17 @@ describe('preflight status host', () => {
     store.getState().invalidatePreflightStatus()
     expect(store.getState().preflightStatusHost).toBeNull()
   })
+
+  it('keeps the shown answer while a background re-ask runs; a Re-check shows checking', async () => {
+    const store = createStore()
+    await store.getState().refreshPreflightStatus()
+    vi.stubGlobal('window', { api: { preflight: { check: () => new Promise(() => {}) } } })
+
+    void store.getState().refreshPreflightStatus()
+    expect(store.getState().preflightStatusLoading).toBe(false)
+    expect(store.getState().preflightStatus).toEqual(STATUS)
+
+    void store.getState().refreshPreflightStatus({ force: true })
+    expect(store.getState().preflightStatusLoading).toBe(true)
+  })
 })

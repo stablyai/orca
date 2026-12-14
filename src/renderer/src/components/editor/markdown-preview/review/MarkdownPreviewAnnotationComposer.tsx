@@ -134,7 +134,12 @@ export function MarkdownPreviewAnnotationComposer({
             onCancel()
             return
           }
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing && !event.shiftKey) {
+          if (
+            event.key === 'Enter' &&
+            !event.nativeEvent.isComposing &&
+            !event.shiftKey &&
+            !event.altKey
+          ) {
             event.preventDefault()
             void submit()
           }

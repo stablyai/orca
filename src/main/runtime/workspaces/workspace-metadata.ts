@@ -4,11 +4,12 @@ import type {
 } from '../repositories/runtime-remote-fetch-controller'
 import type { WorktreeBaseStatusEvent } from '../../../shared/worktree/base-refs/base-ref-drift-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import type { GitPushTarget } from '../../../shared/worktree/types'
+import type { GitPushTarget, WorkspaceBotOwner } from '../../../shared/worktree/types'
 import {
   persistRuntimeManagedWorktreeSortOrder,
   updateRuntimeManagedWorktreeMetadata
 } from './metadata/runtime-managed-worktree-metadata'
+import { releaseBotHomeOwners } from './metadata/release-bot-home-owners'
 import type { CrossStoreParentRef } from '../../../shared/worktree/lineage-types'
 import { RuntimeWorktreeReviewBase } from './metadata/runtime-worktree-review-base'
 import type { WorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
@@ -19,6 +20,8 @@ import {
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { WORKSPACE_RECORD_DOMAINS } from '../../persistence/profile-save-domains'
 import { countUnreadWorkspaces } from './metadata/unread-workspace-count'
+import { ownsHostReadMarks } from '../../bots/team-share/teammate-rules'
+import type { RpcCallerScope } from '../rpc/callers/rpc-caller-scope'
 
 function writesWorkspaceRecords(domains: readonly string[] | undefined): boolean {
   return domains === undefined || WORKSPACE_RECORD_DOMAINS.some((d) => domains.includes(d))
@@ -83,10 +86,13 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
     })
   }
 
+  /** A teammate's write leaves the owner's unread mark (rule 6). */
   async updateManagedWorktreeMeta(
     worktreeSelector: string,
-    updates: Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
+    requested: Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
       pushTarget?: GitPushTarget | null
+      /** Paired Hand to bot owner stamp; verified against this store's installationId. */
+      handedOverBotOwner?: WorkspaceBotOwner
       lineage?: {
         parentWorktree?: string
         matchFolderWorkspaces?: boolean
@@ -94,20 +100,40 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
         crossStoreParentIsBotHome?: true
         noParent?: boolean
       }
-    }
+    },
+    writer: RpcCallerScope | undefined
   ) {
     if (!this.store) {
       throw new Error('runtime_unavailable')
     }
+    const updates = ownsHostReadMarks(writer) ? requested : { ...requested, isUnread: undefined }
     // A folder workspace's only lineage is its workspace link; other fields stay git-only as before.
-    const { lineage, ...rest } = updates
+    const { lineage, handedOverBotOwner, ...rest } = updates
     const folder =
-      lineage?.noParent === true && Object.values(rest).every((value) => value === undefined)
+      (lineage?.noParent === true || handedOverBotOwner !== undefined) &&
+      Object.values(rest).every((value) => value === undefined)
         ? this.resolveFolderWorkspaceSelector(worktreeSelector)
         : null
     if (folder) {
-      const folderKey = folderWorkspaceKey(folder.id)
-      this.store.removeWorkspaceLineage?.((link) => link.childWorkspaceKey === folderKey)
+      if (lineage?.noParent === true) {
+        const folderKey = folderWorkspaceKey(folder.id)
+        this.store.removeWorkspaceLineage?.((link) => link.childWorkspaceKey === folderKey)
+        this.store.removeCrossStoreWorkspaceLineage?.(
+          (link) => link.childWorkspaceKey === folderKey
+        )
+        if (!handedOverBotOwner) {
+          this.store.updateFolderWorkspace?.(folder.id, { botOwner: undefined })
+        }
+      }
+      if (handedOverBotOwner) {
+        this.store.updateFolderWorkspace?.(folder.id, {
+          botOwner: {
+            installationId: handedOverBotOwner.installationId,
+            botId: handedOverBotOwner.botId,
+            how: 'handed-over'
+          }
+        })
+      }
       this.invalidateResolvedWorktreeCache()
       this.notifyFolderWorkspaceChanged()
       return this.showManagedWorktree(worktreeSelector)
@@ -129,11 +155,15 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
     })
   }
 
-  /** Drops every link under a deleted bot's home on this host: same-store ones, and ones to a home on
-   *  the computer `homeInstallationId` names. */
-  releaseBotHome(botHomeKey: WorkspaceKey, homeInstallationId?: string): { released: number } {
+  /** Drops every link and releases durable botOwner stamps under a deleted bot's home on this host. */
+  releaseBotHome(
+    botHomeKey: WorkspaceKey,
+    homeInstallationId?: string,
+    botId?: string,
+    options?: { remote?: boolean }
+  ): { released: number } {
     const store = this.requireStore()
-    const released = [
+    const releasedLineage = [
       ...(store.removeWorkspaceLineage?.((lineage) => lineage.parentWorkspaceKey === botHomeKey) ??
         []),
       ...(homeInstallationId
@@ -143,13 +173,22 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
           ) ?? [])
         : [])
     ]
-    if (released.length === 0) {
+    const releasedKeys = new Set<string>(releasedLineage)
+    for (const key of releaseBotHomeOwners({
+      store,
+      homeInstallationId,
+      botId,
+      remote: options?.remote
+    })) {
+      releasedKeys.add(key)
+    }
+    if (releasedKeys.size === 0) {
       return { released: 0 }
     }
     this.invalidateResolvedWorktreeCache()
     this.notifyFolderWorkspaceChanged()
     const repoIds = new Set(
-      released.flatMap((key) => {
+      [...releasedKeys].flatMap((key) => {
         const parsed = parseWorkspaceKey(key)
         return parsed?.type === 'worktree' ? [getRepoIdFromWorktreeId(parsed.worktreeId)] : []
       })
@@ -157,7 +196,7 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
     for (const repoId of repoIds) {
       this.notifyWorktreesChanged(repoId)
     }
-    return { released: released.length }
+    return { released: releasedKeys.size }
   }
 
   persistManagedWorktreeSortOrder(

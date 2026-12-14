@@ -1,8 +1,8 @@
 // Persist windowless chat tabs too, so the host layout remains complete.
 
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { applyLayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-commands'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
@@ -119,39 +119,36 @@ export function chatTabLayoutCommand(
 }
 
 export function loadChatTabLayout(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   worktreeId: string,
   cacheOwner?: SavedPartitionCacheOwner | null
 ) {
-  const loaded = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? readSavedPartitionLayout(hostId, session, cacheOwner)
-    : loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext())
+  const loaded = readSavedPartitionLayout(hostId, session, cacheOwner)
   return { loaded, activeGroupId: loaded.desktopView.activeGroupIdByWorktree?.[worktreeId] }
 }
 
 export function withChatTabChanges(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   worktreeId: string,
   changes: readonly ChatTabChange[]
 ): WorkspaceSessionState | null {
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    const cached = loadChatTabLayout(hostId, session, worktreeId)
-    if (
-      !changes.some(
-        (change) =>
-          chatTabLayoutCommand(
-            cached.loaded.layout.workspaces[worktreeId],
-            cached.activeGroupId,
-            worktreeId,
-            change
-          ) !== null
-      )
-    ) {
-      return null
-    }
+  const cached = loadChatTabLayout(hostId, session, worktreeId)
+  if (
+    !changes.some(
+      (change) =>
+        chatTabLayoutCommand(
+          cached.loaded.layout.workspaces[worktreeId],
+          cached.activeGroupId,
+          worktreeId,
+          change
+        ) !== null
+    )
+  ) {
+    return null
   }
+  recordLayoutFallback('chat_tab_changes.whole_partition_load')
   const loaded = loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext())
   const activeGroupId = loaded.desktopView.activeGroupIdByWorktree?.[worktreeId]
   let layout = loaded.layout

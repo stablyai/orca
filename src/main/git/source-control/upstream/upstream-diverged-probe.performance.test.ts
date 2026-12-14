@@ -1,11 +1,12 @@
 // Perf contract (PR #56596): on a diverged branch every git status poll (3s floor while files change) re-ran the
 // `git log --cherry-mark` patch-id walk, 0.2-9s of Git per poll, though only the two tips decide its answer.
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as gitRunner from '../../command-runner/git-exec-file'
+import { gitFetch } from '../../remotes/remote'
 import { getUpstreamStatus } from './upstream'
 
 let root = ''
@@ -152,6 +153,26 @@ describe('diverged upstream probe memo', () => {
     await rm(join(work, '.gitattributes'))
     settle()
     expect((await getUpstreamStatus(work)).behindCommitsArePatchEquivalent).toBe(true)
+    expect(walks(spawned)).toBe(2)
+  })
+
+  it('re-walks after gitFetch so Sync never force-pushes from a stale nested .gitattributes cache', async () => {
+    await mkdir(join(work, 'sub'), { recursive: true })
+    await commitFile('sub/ws.txt', 'next\n')
+    git(work, ['push', '-q', 'origin', 'feature'])
+    await writeFile(join(work, 'sub/ws.txt'), 'next \n')
+    git(work, ['add', 'sub/ws.txt'])
+    git(work, ['commit', '-q', '--amend', '--no-edit'])
+    settle()
+    const spawned = recordGit()
+
+    expect((await getUpstreamStatus(work)).behindCommitsArePatchEquivalent).toBe(true)
+    expect(walks(spawned)).toBe(1)
+
+    await writeFile(join(work, 'sub/.gitattributes'), 'ws.txt -diff\n')
+    await gitFetch(work)
+    settle()
+    expect((await getUpstreamStatus(work)).behindCommitsArePatchEquivalent).toBe(false)
     expect(walks(spawned)).toBe(2)
   })
 })

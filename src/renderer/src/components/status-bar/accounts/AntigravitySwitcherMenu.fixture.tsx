@@ -75,6 +75,7 @@ function antigravityLimits(
 type SampleAccount = {
   id: string
   email: string | null
+  displayName?: string
   geminiPercent: number | null
   claudePercent?: number
   updatedAgoMs?: number
@@ -84,6 +85,7 @@ function makeSummary(account: SampleAccount): AntigravityAccountSummary {
   return {
     id: account.id,
     email: account.email,
+    ...(account.displayName ? { displayName: account.displayName } : {}),
     subject: `${account.id}-sub`,
     authMethod: 'oauth-personal',
     createdAt: NOW - DAY,
@@ -107,6 +109,7 @@ function buildFixture({
   const antigravityAccounts: AntigravityAccountUsage[] = accounts.map((account, index) => ({
     accountId: account.id,
     email: account.email,
+    ...(account.displayName ? { displayName: account.displayName } : {}),
     active: index === 0,
     selected: index === 0,
     rateLimits:
@@ -201,7 +204,27 @@ const MULTI_ACCOUNTS: SampleAccount[] = [
   { id: 'acc-3', email: 'team.sandbox@company.dev', geminiPercent: null }
 ]
 
+const NAMED_ACCOUNTS: SampleAccount[] = [
+  {
+    id: 'acc-1',
+    email: 'brennan@work.com',
+    displayName: 'Work Pro',
+    geminiPercent: 100,
+    claudePercent: 0
+  },
+  {
+    id: 'acc-2',
+    email: 'brennan.personal@gmail.com',
+    displayName: 'Personal',
+    geminiPercent: 24,
+    claudePercent: 10,
+    updatedAgoMs: 14 * 60_000
+  },
+  { id: 'acc-3', email: 'team.sandbox@company.dev', geminiPercent: null }
+]
+
 export const multipleAccounts = buildFixture({ accounts: MULTI_ACCOUNTS })
+export const namedAccounts = buildFixture({ accounts: NAMED_ACCOUNTS })
 export const singleAccount = buildFixture({ accounts: MULTI_ACCOUNTS.slice(0, 1) })
 export const noSavedAccounts = buildFixture({ accounts: [] })
 export const submenu = buildFixture({ accounts: MULTI_ACCOUNTS, asSubmenu: true })

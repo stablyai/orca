@@ -4,15 +4,23 @@ import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/hos
 import { deferUntilWslDistroRunning } from '../discovery/wsl-background-distro-gate'
 import { rethrowRetryable, settlingConnectFailure } from './wsl-host-connect-failure'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
-import { wslHostNotConnectedMessage } from './wsl-host-add-admission'
-import { wslHostStoppedMessage } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-stopped-message'
+import { wslHostNotConnectedMessage, wslHostSwitchedOffRefusal } from './wsl-host-add-admission'
+import {
+  wslHostConnectByHandMessage,
+  wslHostStoppedMessage
+} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-stopped-message'
 import { admitConnectToPendingHost } from './wsl-host-removal'
+import {
+  takeWslHostSwitchOffStateRead,
+  wslHostFirstConnectRefused
+} from './wsl-host-switch-off-gate'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 import {
   isWslHostIdleStopped,
   pendingWslHostWake,
   wakeWslHostAfterIdleStop
 } from './wsl-host-idle-stop'
+import { recheckStoppedWslDistros, wasRunningReadCached } from './wsl-stopped-distro-recheck'
 import { RUNTIME_IDLE_STOPPED_MESSAGE } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 
 export type WslHostRuntimeCallPort = {
@@ -49,11 +57,26 @@ export async function ensureWslHostForRuntimeCall(
   if (!record || !connector) {
     return
   }
+  // Before the connected-host early return: with the bridge offline, off means no host serves.
+  const switchedOff = wslHostSwitchedOffRefusal(deps)
+  if (switchedOff) {
+    throw new Error(switchedOff.message)
+  }
   if (isWslHostIdleStopped(environmentId)) {
     return wakeIdleStoppedHost(record, port)
   }
   const generation = port.readyGeneration()
-  const reachability = await connector.reachability(record.distro, environmentId)
+  // Switch off: no runtime call makes a host's first connect this session; Connect or Start does.
+  if (wslHostFirstConnectRefused(deps, generation)) {
+    return refuseFirstConnect(record, port)
+  }
+  const readAt = performance.now()
+  let reachability = await connector.reachability(record.distro, environmentId)
+  // A user's call: a list cached since a stop cannot see a start from a Windows shell.
+  const recheck = deps.recheckStoppedDistros ?? recheckStoppedWslDistros
+  if (reachability === 'stopped' && port.wake && (await recheck(wasRunningReadCached(readAt)))) {
+    reachability = await connector.reachability(record.distro, environmentId)
+  }
   if (reachability === 'available') {
     return
   }
@@ -79,6 +102,23 @@ export async function ensureWslHostForRuntimeCall(
     throw settlingConnectFailure(record.distro)
   }
   await connector.connect(record.distro, { noBoot: true }).catch(rethrowRetryable(record.distro))
+}
+
+/** Refused before any read, except a host's first refusal this session: that one reads whether
+ *  the distro is stopped, so its panes offer Start instead of only "Connect it". */
+async function refuseFirstConnect(
+  record: WslHostDeploymentRecord,
+  port: WslHostRuntimeCallPort
+): Promise<never> {
+  const { environmentId, distro } = record
+  if (!port.parked.has(environmentId) && takeWslHostSwitchOffStateRead(environmentId)) {
+    if ((await port.connector?.reachability(distro, environmentId)) === 'stopped') {
+      parkStopped(record, port)
+    }
+  }
+  throw port.parked.has(environmentId)
+    ? wslHostRuntimeCallGuard(wslHostStoppedMessage(distro), 'parked')
+    : wslHostRuntimeCallGuard(wslHostConnectByHandMessage(distro), 'unavailable')
 }
 
 /** Orca stopped this host idle (#46567): only a user's call wakes it, booting the distro if needed. */

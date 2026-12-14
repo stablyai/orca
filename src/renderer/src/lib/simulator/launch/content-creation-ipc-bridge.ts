@@ -4,14 +4,25 @@ import {
   rememberPrelaunchedSimulatorSession
 } from '@/lib/simulator/launch/simulator-launch-coordination'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { EMULATOR_SESSION_ENDED_EVENT } from '@/components/emulator-pane/session/use-emulator-pane-session-events'
 
 export function registerContentCreationIpcBridge(
   unsubs: (() => void)[],
   isRuntimeEnvironmentActive: () => boolean
 ): void {
   const unsubscribeEmulatorAutoAttach = window.api.emulator?.onAutoAttach(
-    ({ worktreeId, info }) => {
+    ({ worktreeId, info, openTab }) => {
       if (isRuntimeEnvironmentActive()) {
+        return
+      }
+      const publish = (): void => {
+        window.dispatchEvent(
+          new CustomEvent('orca:emulator-auto-attach', { detail: { worktreeId, info } })
+        )
+      }
+      if (openTab === false) {
+        // Another person's attach: a pane already showing the simulator follows it; no tab opens.
+        publish()
         return
       }
       if (isManualSimulatorLaunchPending(worktreeId)) {
@@ -24,13 +35,7 @@ export function registerContentCreationIpcBridge(
         executionHostId: LOCAL_EXECUTION_HOST_ID
       })
       // A watcher can find an already-mounted simulator; publish stream info without reattaching it.
-      window.setTimeout(() => {
-        window.dispatchEvent(
-          new CustomEvent('orca:emulator-auto-attach', {
-            detail: { worktreeId, info }
-          })
-        )
-      }, 0)
+      window.setTimeout(publish, 0)
     }
   )
   if (unsubscribeEmulatorAutoAttach) {
@@ -48,6 +53,16 @@ export function registerContentCreationIpcBridge(
   })
   if (unsubscribeEmulatorPaneFocus) {
     unsubs.push(unsubscribeEmulatorPaneFocus)
+  }
+
+  const unsubscribeEmulatorSessionEnded = window.api.emulator?.onSessionEnded((detail) => {
+    if (isRuntimeEnvironmentActive()) {
+      return
+    }
+    window.dispatchEvent(new CustomEvent(EMULATOR_SESSION_ENDED_EVENT, { detail }))
+  })
+  if (unsubscribeEmulatorSessionEnded) {
+    unsubs.push(unsubscribeEmulatorSessionEnded)
   }
 
   // Why: reply with the page ID so main can await registerGuest before returning to the CLI.

@@ -5,6 +5,10 @@ import type {
 import { extractString } from '../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
+import {
+  isCopilotAgentPrompt,
+  isCopilotSubagentRecord
+} from '../../ai-vault/parsing/copilot-subagent-records'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
 import { toolResultOutput } from './transcript-record-blocks'
 
@@ -23,8 +27,7 @@ export function decodeCopilotTranscriptLine(
   if (!record || !type || !data) {
     return null
   }
-  // Subagent records belong to child agent runs, not the main conversation thread.
-  if (extractString(record.agentId) !== null || extractString(data.parentToolCallId) !== null) {
+  if (isCopilotSubagentRecord(record, data)) {
     return null
   }
   const timestamp = parseTimestamp(record.timestamp)
@@ -32,9 +35,8 @@ export function decodeCopilotTranscriptLine(
   const id = recordId ? `${fallbackId}:${recordId}` : fallbackId
 
   if (type === 'user.message') {
-    const source = extractString(data.source)
-    // Skip subagent prompts (`agent-*`) and synthetic context turns with empty content (`memory`, `autopilot`).
-    if (source?.startsWith('agent-')) {
+    // Synthetic context turns (`memory`, `autopilot`) have empty content and drop below.
+    if (isCopilotAgentPrompt(extractString(data.source))) {
       return null
     }
     const text = nonBlankText(data.content)

@@ -141,7 +141,7 @@ describe.skipIf(process.platform !== 'win32')('Windows Git status with an inheri
       })
 
       holdNextStatus = true
-      const status = await readStatusPorcelain(cwd, { includeIgnored: true }, 100)
+      const status = await readStatusPorcelain(cwd, { includeIgnored: true }, 100, [])
       expect(status.error).toBeUndefined()
       expect(status.parser.entries.map((entry) => entry.path)).toEqual(['dirty.txt'])
     } finally {

@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
@@ -23,6 +22,7 @@ import {
   createBrowserPageOnPairedHost
 } from '../client-pages/browser-client-page-opening'
 import {
+  hasSharedBrowserAudience,
   openBrowserUrlOnClient,
   opensOnPairedDesktop
 } from '../client-pages/server-agent-tab-placement'
@@ -48,6 +48,8 @@ type BrowserTabCreateRequest = {
 type BrowserTabCreateCaller = {
   pairedDeviceId?: string
   clientKind?: 'mobile' | 'runtime'
+  selectsHostList?: boolean
+  agent?: true
   opensPageLink?: boolean
   /** Only screens showing this terminal tab follow the new tab; the rest just list it. */
   followsFromTabId?: string
@@ -63,6 +65,7 @@ export class RuntimeBrowserTabCreation {
       | 'resolveBrowserNetworkExecutionHost'
       | 'getBrowserHostLeaseRegistry'
       | 'getBrowserHostRequestRegistry'
+      | 'isSharedBrowserWorkspace'
       | 'getPairedDeviceName'
       | 'getRuntimeBrowserPageRegistry'
       | 'getAvailableAuthoritativeWindowId'
@@ -70,6 +73,7 @@ export class RuntimeBrowserTabCreation {
       | 'getAuthoritativeWindowId'
       | 'markHeadlessBrowserSessionTabActive'
       | 'notifyHeadlessBrowserSessionTabsChanged'
+      | 'notifyBrowserPageList'
       | 'serveBrowserTabs'
     >,
     private readonly targets: Pick<
@@ -105,7 +109,8 @@ export class RuntimeBrowserTabCreation {
     const focus = resolveBrowserTabCreateFocus({
       activate: params.activate,
       navigation: params.navigation,
-      clientKind: caller?.clientKind
+      clientKind: caller?.clientKind,
+      selectsHostList: caller?.selectsHostList
     })
     // #21353: every placement must accept folder workspaces.
     const worktree = params.worktree
@@ -147,7 +152,11 @@ export class RuntimeBrowserTabCreation {
         return this.createOffscreenTab(offscreen, params, caller, url, worktreeId, focus)
       }
       // A desktop on "Server (streamed)" declines when asked, so agent tabs keep streaming from here.
-      if (opensOnPairedDesktop(this.host, params, caller, offscreen !== null)) {
+      // Shared workspaces and multi-desktop hosts stay on the server browser so every member sees them.
+      if (
+        opensOnPairedDesktop(this.host, params, caller, Boolean(offscreen)) &&
+        !(offscreen && (await hasSharedBrowserAudience(this.host, () => worktree, caller?.signal)))
+      ) {
         return createBrowserPageOnPairedHost(
           this.host,
           params,
@@ -169,10 +178,8 @@ export class RuntimeBrowserTabCreation {
       undefined,
       params.split ? { direction: params.split, fromTabId: params.splitFromTabId } : undefined,
       undefined,
-      // Switch point: a window's page joins, or follows, the tab a paired desktop named.
-      ORCA_LAYOUT_OWNER_IS_MAIN
-        ? { browserTabId: params.browserTabId, afterTabId: params.afterTabId }
-        : undefined
+      // A window's page joins, or follows, the tab a paired desktop named.
+      { browserTabId: params.browserTabId, afterTabId: params.afterTabId }
     )
 
     // Wait for operability, but retain the created id if mounting times out.
@@ -236,8 +243,8 @@ export class RuntimeBrowserTabCreation {
         ...(browserPageId ? { browserPageId } : {})
       })
     const serveTabs = this.host.serveBrowserTabs
-    // Switch point: main writes the tab under the page's id before the page starts.
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && worktreeId && serveTabs) {
+    // Main writes the tab under the page's id before the page starts.
+    if (worktreeId && serveTabs) {
       const pageId = params.page ?? randomUUID()
       const created = await serveTabs.openThenStart(
         {
