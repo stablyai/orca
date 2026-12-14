@@ -27,7 +27,7 @@ import {
   runtimeBotOwnerNotice,
   type BotOwnerNoticeDeps
 } from './bot-could-not-finish'
-import { chatThatTookIt } from './bot-automation-sessions'
+import { chatTookRunResult } from './bot-automation-sessions'
 import { requireStructuredHost, runtimeBotChats } from './bot-chat-session'
 import { runtimeBotRunNotStarted, showBotRunNotStarted } from './bot-run-not-started'
 import { isQuietBotResult, quietBotResultText } from '../../shared/bot-quiet-result'
@@ -294,7 +294,7 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
       deliverBotRunResult(
         {
           sendToChat: async (bot, home, text, from, messageId) =>
-            chatThatTookIt(await chats.sendToChat(bot.id, home, text, from, { messageId })),
+            chatTookRunResult(await chats.sendToChat(bot.id, home, text, from, { messageId })),
           noteToChat: resultNote.runtimeNoteToChat(runtime, chats),
           homeOf: (bot, target) => automationHome(runtime, bot, target),
           postAsBot: (bot, body) => runtime.getConnectorCloud()?.postAsBot(bot.id, body) ?? null,

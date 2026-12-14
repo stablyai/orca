@@ -97,6 +97,15 @@ export function chatThatTookIt(sent: {
   }
 }
 
+/** A run's result send to its Chat. Its id is the run's own, so a replay refused for a changed
+ *  payload (the automation was renamed since) finds that result already there. */
+export function chatTookRunResult(sent: Parameters<typeof chatThatTookIt>[0]): void {
+  const { outcome } = sent
+  if (outcome.kind !== 'refused' || outcome.refusal.code !== 'agent_session_operation_conflict') {
+    chatThatTookIt(sent)
+  }
+}
+
 /** The Home Chat may be linked to another conversation: a wait's answer for its gone chat's thread
  *  must not post there. */
 function withoutConversation(run: BotRunFields | undefined): BotRunFields | undefined {
