@@ -1,3 +1,4 @@
+import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import React, { useCallback, useId, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -46,6 +47,10 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { appStoreActions } from '@/store/actions'
 
 /** Coordinates scoped navigation while retaining the actual worktree root for file operations and runtime routing. */
+function useExpandedDirectories(expanded: Set<string>, root: string | null): Set<string> {
+  return useMemo(() => getExplorerEffectiveExpanded(expanded, root), [expanded, root])
+}
+
 function FileExplorerFiles(): React.JSX.Element {
   const t = useTranslate()
   useUiLanguageRevision()
@@ -85,7 +90,7 @@ function FileExplorerFiles(): React.JSX.Element {
   const rootOptions = useMemo(() => getExplorerDisplayRootOptions(activeWorktree), [activeWorktree])
   const rootChoice = resolveExplorerDisplayRootChoice(rootOptions, savedRoot)
   const rootNavigation = useFileExplorerRootNavigation(activeWorktreeId, rootChoice, rootOptions)
-  const worktreePath = activeWorktree?.taskFolderRoot ?? activeWorktree?.path ?? null
+  const worktreePath = workspaceFileRoot(activeWorktree)
   const displayRootPath = getExplorerDisplayRootPath(worktreePath, rootChoice)
   const displayDepth = getExplorerDisplayDepth(worktreePath, displayRootPath)
   // Search results cover the tree; treat that like the old search view so hidden tree work pauses.
@@ -138,14 +143,9 @@ function FileExplorerFiles(): React.JSX.Element {
 
   const expanded = useMemo(() => activeExpandedDirs ?? new Set<string>(), [activeExpandedDirs])
 
-  const effectiveExpanded = useMemo(
-    () =>
-      getExplorerEffectiveExpanded(
-        expanded,
-        visibleFilesWorktreePath && displayRootPath !== worktreePath ? displayRootPath : null
-      ),
-    [expanded, visibleFilesWorktreePath, displayRootPath, worktreePath]
-  )
+  const expandedRoot =
+    visibleFilesWorktreePath && displayRootPath !== worktreePath ? displayRootPath : null
+  const effectiveExpanded = useExpandedDirectories(expanded, expandedRoot)
   const tree = useFileExplorerTree(worktreePath, effectiveExpanded, activeWorktreeId)
   const searchControlRef = useRef<FileExplorerSearchControl>(null)
   const clearSearch = useCallback(() => searchControlRef.current?.clear(), [])
