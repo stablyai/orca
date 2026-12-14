@@ -57,12 +57,35 @@ const withBoundedSelection = <T extends z.ZodTypeAny>(rowSchema: T) =>
       'Selected account index is out of range.'
     )
 
+const safeUuid = safeText(64).refine(
+  (v) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v),
+  'Invalid profile UUID.'
+)
+
+const UsageKeysImportSchema = z
+  .object({
+    minimaxApiKey: optionalSafeText(512),
+    zcodePlanApiKey: optionalSafeText(512)
+  })
+  .strict()
+
+const DevinImportRowSchema = z
+  .object({
+    id: safeUuid,
+    label: safeText(120),
+    paused: z.boolean(),
+    windsurfApiKey: safeText(512)
+  })
+  .strict()
+
 export const AccountRosterImportV1ParamsSchema = lazyZodSchema(() =>
   z
     .object({
       version: z.literal(1),
       claude: withBoundedSelection(ClaudeImportRowSchema).optional(),
       codex: withBoundedSelection(CodexImportRowSchema).optional(),
+      usageKeys: UsageKeysImportSchema.optional(),
+      devin: withBoundedSelection(DevinImportRowSchema).optional(),
       automaticAccountSwitching: z.boolean().optional()
     })
     .strict()
@@ -71,20 +94,32 @@ export const AccountRosterImportV1ParamsSchema = lazyZodSchema(() =>
 
 export type ClaudeRosterImportRow = z.infer<typeof ClaudeImportRowSchema>
 export type CodexRosterImportRow = z.infer<typeof CodexImportRowSchema>
+export type UsageKeysImportParams = z.infer<typeof UsageKeysImportSchema>
+export type DevinRosterImportRow = z.infer<typeof DevinImportRowSchema>
 export type AccountRosterImportV1Params = z.infer<typeof AccountRosterImportV1ParamsSchema>
 export type AccountRosterReasonCode =
   | 'duplicateInSource'
   | 'missingIdentity'
   | 'ambiguousTarget'
+  | 'ambiguousLabel'
   | 'identityConflict'
+  | 'capacityReached'
+  | 'unownedPath'
+  | 'noUsagePoller'
+  | 'occupied'
   | 'windowsUnsupported'
   | 'providerFailed'
 export type AccountRosterRowOutcome = {
-  provider: 'claude' | 'codex'
+  provider: 'claude' | 'codex' | 'devin'
   index: number
   targetAccountId: string | null
   status: 'added' | 'kept' | 'skipped' | 'failed'
   needsSignIn: boolean
+  reason?: AccountRosterReasonCode
+}
+export type UsageKeyImportOutcome = {
+  status: 'added' | 'kept' | 'skipped' | 'failed'
+  protection?: string | null
   reason?: AccountRosterReasonCode
 }
 export type AccountRosterProviderResult = {
@@ -95,5 +130,7 @@ export type AccountRosterProviderResult = {
 export type AccountRosterImportV1Result = {
   claude?: AccountRosterProviderResult
   codex?: AccountRosterProviderResult
+  devin?: AccountRosterProviderResult
+  usageKeys?: { minimax?: UsageKeyImportOutcome; zcodePlan?: UsageKeyImportOutcome }
   automaticAccountSwitchingApplied: boolean
 }
