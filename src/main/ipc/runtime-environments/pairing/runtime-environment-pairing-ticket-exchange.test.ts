@@ -114,6 +114,7 @@ it('keeps a single-use link unused when the save is refused, and retires it once
   const savedToken = (await listEnvironments(clientDir)).find((entry) => entry.name === 'build-2')
     ?.endpoints[0]?.deviceToken
   expect(savedToken).not.toBe(link.token)
-  expect(registry.validateToken(savedToken ?? '')?.deviceId).toBe(link.deviceId)
+  // Before the saved token signs in here: that sign-in would itself retire the link.
   expect(registry.validateToken(link.token)).toBeNull()
+  expect(registry.validateToken(savedToken ?? '')?.deviceId).toBe(link.deviceId)
 })
