@@ -39,3 +39,15 @@ describe('parseResumeInvocations at the `--` terminator', () => {
     ])
   })
 })
+
+describe('parseResumeInvocations through common process wrappers', () => {
+  it.each([
+    'ionice -c 3 claude --resume sess-1',
+    'stdbuf -oL claude --resume sess-1',
+    'taskset -c 0-3 claude --resume sess-1',
+    'chrt -f 50 claude --resume sess-1',
+    'flock /tmp/orca.lock claude --resume sess-1'
+  ])('finds the resumed agent in %s', (command) => {
+    expect(targets(command)).toEqual([{ provider: 'claude', target: 'sess-1' }])
+  })
+})

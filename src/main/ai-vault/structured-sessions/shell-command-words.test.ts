@@ -23,4 +23,20 @@ describe('commandProgramIndex', () => {
     expect(commandProgramIndex(['wsl', '-d', 'Ubuntu'])).toBe(-1)
     expect(commandProgramIndex(['wsl.exe', '--distribution', 'Ubuntu', '--cd', '/repo'])).toBe(-1)
   })
+
+  it('skips resource and locking wrappers before the agent program', () => {
+    const cases: [string, string][] = [
+      ['ionice -c 3 claude --resume sess-1', 'claude'],
+      ['stdbuf -oL claude --resume sess-1', 'claude'],
+      ['taskset -c 0-3 claude --resume sess-1', 'claude'],
+      ['taskset 0x3 claude --resume sess-1', 'claude'],
+      ['chrt -f 50 claude --resume sess-1', 'claude'],
+      ['flock /tmp/orca.lock claude --resume sess-1', 'claude']
+    ]
+    for (const [command, expectedProgram] of cases) {
+      const [words] = [...shellCommands(command)]
+      const programIndex = commandProgramIndex(words!)
+      expect(words?.[programIndex]).toBe(expectedProgram)
+    }
+  })
 })

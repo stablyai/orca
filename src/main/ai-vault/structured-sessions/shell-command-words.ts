@@ -106,6 +106,11 @@ const LAUNCHERS = new Set([
   'sudo',
   'nohup',
   'time',
+  'ionice',
+  'stdbuf',
+  'taskset',
+  'chrt',
+  'flock',
   'npx',
   'bunx',
   'wsl',
@@ -124,14 +129,24 @@ const WSL_VALUE_FLAGS = new Set([
 const LAUNCHER_VALUE_FLAGS = new Map<string, ReadonlySet<string>>([
   ['env', ENV_VALUE_FLAGS],
   ['sudo', new Set(['-u', '-g', '--user', '--group'])],
+  ['ionice', new Set(['-c', '--class', '-n', '--classdata', '-p', '--pid'])],
+  ['stdbuf', new Set(['-i', '--input', '-o', '--output', '-e', '--error'])],
+  ['taskset', new Set(['-p', '--pid', '-c', '--cpu-list'])],
+  ['flock', new Set(['-w', '--timeout', '-E', '--conflict-exit-code'])],
   ['wsl', WSL_VALUE_FLAGS],
   ['wsl.exe', WSL_VALUE_FLAGS]
+])
+const LAUNCHER_POSITIONAL_VALUES = new Map<string, number>([
+  ['chrt', 1],
+  ['flock', 1],
+  ['taskset', 1]
 ])
 
 /** Skip environment assignments and known launchers to find the program; return -1 if absent. */
 export function commandProgramIndex(words: readonly string[]): number {
   let launcher = ''
   let launcherIndex = -1
+  let positionalValues = 0
   for (let index = 0; index < words.length; index += 1) {
     const word = words[index]!
     if (ASSIGNMENT.test(word)) {
@@ -142,9 +157,20 @@ export function commandProgramIndex(words: readonly string[]): number {
       continue
     }
     if (launcher && word.startsWith('-')) {
-      if (LAUNCHER_VALUE_FLAGS.get(launcher)?.has(word)) {
+      const valueFlags = LAUNCHER_VALUE_FLAGS.get(launcher)
+      const inlineValue = word.indexOf('=')
+      const isInlineValueFlag =
+        inlineValue > 0 && valueFlags?.has(word.slice(0, inlineValue)) === true
+      if (valueFlags?.has(word) || isInlineValueFlag) {
         index += 1
+        if (isInlineValueFlag || launcher === 'taskset') {
+          positionalValues = 0
+        }
       }
+      continue
+    }
+    if (launcher && positionalValues > 0) {
+      positionalValues -= 1
       continue
     }
     const name = commandName(word)
@@ -155,6 +181,7 @@ export function commandProgramIndex(words: readonly string[]): number {
     }
     launcher = name
     launcherIndex = index
+    positionalValues = LAUNCHER_POSITIONAL_VALUES.get(name) ?? 0
   }
   return -1
 }
