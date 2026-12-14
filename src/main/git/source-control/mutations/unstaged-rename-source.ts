@@ -1,3 +1,5 @@
+import { lstat } from 'node:fs/promises'
+import * as path from 'node:path'
 import {
   type GitRuntimeOptions,
   gitOptionsForWorktree
@@ -58,8 +60,10 @@ export async function restoreMissingPaths(
       stdin: encodeGitPathspecs(gitPaths)
     })
   } catch (error) {
-    // Exit 1: a path was in the way and left alone.
-    if (!(typeof error === 'object' && error !== null && 'code' in error && error.code === 1)) {
+    // Git fails the same way for a path that exists again, which is fine, and for one it could not write.
+    try {
+      await Promise.all(gitPaths.map((gitPath) => lstat(path.join(worktreePath, gitPath))))
+    } catch {
       throw error
     }
   }

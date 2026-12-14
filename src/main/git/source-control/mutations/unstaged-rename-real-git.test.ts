@@ -1,5 +1,14 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -95,6 +104,20 @@ describe('unstaged rename rows against a real repository', () => {
     await discardChanges(repo, 'b.txt')
     expect(readFileSync(path.join(repo, 'a.txt'), 'utf8')).toBe(CONTENT)
   }, 30_000)
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'reports an old file that could not be restored',
+    async () => {
+      const folder = path.join(repo, 'old')
+      mkdirSync(folder)
+      git('mv', 'a.txt', 'old/a.txt')
+      git('commit', '-qm', 'into a folder')
+      renameSync(path.join(folder, 'a.txt'), path.join(repo, 'b.txt'))
+      git('add', '-N', 'b.txt')
+      chmodSync(folder, 0o555)
+      await expect(discardChanges(repo, 'b.txt')).rejects.toThrow('Permission denied')
+    }
+  )
 
   it('keeps the unstaged row of a staged rename to its own path', async () => {
     git('mv', 'a.txt', 'b.txt')
