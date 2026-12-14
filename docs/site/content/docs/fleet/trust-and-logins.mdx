@@ -143,6 +143,8 @@ sudo visudo -cf /etc/sudoers.d/orca-credential-gateway-ca
 
 Where the helper is itself unprivileged (for example it forwards to a signer in a separate container), set `ORCA_CREDENTIAL_GATEWAY_CA_SIGN` to its path and `ORCA_CREDENTIAL_GATEWAY_CA_SIGN_SUDO=0`.
 
+On a Windows coordinator there is no `sudo`: Orca runs the signer directly, as the coordinator's own user. Set `ORCA_CREDENTIAL_GATEWAY_CA_SIGN` to your signer, and keep the CA key readable only by that user or behind a signer it calls.
+
 ### 4. Turn it on
 
 Set these in the environment of the coordinator's Orca (for example the service definition that starts its `orca serve`), then restart it:

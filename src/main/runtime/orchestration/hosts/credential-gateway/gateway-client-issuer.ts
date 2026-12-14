@@ -42,8 +42,8 @@ async function defaultSigner(): Promise<string> {
 
 /**
  * The signer command line. By default the root-owned helper runs through `sudo -n` (the CA key is
- * root-only on a VM coordinator). `ORCA_CREDENTIAL_GATEWAY_CA_SIGN_SUDO=0` runs
- * `ORCA_CREDENTIAL_GATEWAY_CA_SIGN` directly:
+ * root-only on a VM coordinator); Windows has no sudo, so there it always runs directly.
+ * `ORCA_CREDENTIAL_GATEWAY_CA_SIGN_SUDO=0` runs `ORCA_CREDENTIAL_GATEWAY_CA_SIGN` directly:
  * for a coordinator whose helper is itself unprivileged and forwards to a signer that holds the key
  * (a container sidecar), where sudo does not exist. The argv after the program is the same either way.
  */
@@ -51,11 +51,13 @@ export function gatewayCaSignCommand(
   environmentId: string,
   days: number,
   env: NodeJS.ProcessEnv = process.env,
-  defaultHelper: string = DEFAULT_SIGNER
+  defaultHelper: string = DEFAULT_SIGNER,
+  platform: NodeJS.Platform = process.platform
 ): { program: string; args: string[] } {
   const helper = credentialGatewayEnv('ORCA_CREDENTIAL_GATEWAY_CA_SIGN', env) ?? defaultHelper
   const helperArgs = [environmentId, String(days)]
-  return credentialGatewayEnv('ORCA_CREDENTIAL_GATEWAY_CA_SIGN_SUDO', env) === '0'
+  return platform === 'win32' ||
+    credentialGatewayEnv('ORCA_CREDENTIAL_GATEWAY_CA_SIGN_SUDO', env) === '0'
     ? { program: helper, args: helperArgs }
     : { program: 'sudo', args: ['-n', helper, ...helperArgs] }
 }
