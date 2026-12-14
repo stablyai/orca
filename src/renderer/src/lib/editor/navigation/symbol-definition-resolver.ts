@@ -2,7 +2,6 @@ import type {
   SearchOptions,
   SearchResult
 } from '../../../../../shared/file-search/code-search-types'
-import { findNamedReexportAtCursor } from './ecmascript-module-exports'
 import {
   buildRipgrepExcludePattern,
   createTimedLruCache,
@@ -10,6 +9,7 @@ import {
   selectRankedCrossFileCandidates
 } from './definition-candidate-ranking'
 import { resolveDirectImportDefinitions } from './direct-import-definition-resolver'
+import { toModuleStartTarget } from './import-candidate-paths'
 import {
   extractImportSpecifierAtColumn,
   isImportOrExportLine,
@@ -20,6 +20,7 @@ import {
   resolveGrammarForFile,
   type TreeSitterGrammarId
 } from './language-grammar-registry'
+import { findNamedReexportAtCursor } from './named-reexport-specifiers'
 import { lookupSameFileDefinitions, type SameFileDefinitions } from './same-file-definition-scan'
 import { findDefinitionsInText, scanSameFileDefinitions } from './navigation-worker-client'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
@@ -35,6 +36,8 @@ export type SymbolDefinitionTarget = {
   endLine: number
   /** 1-based end column. */
   endColumn: number
+  /** True when the target is the start of a whole module rather than a declaration. */
+  isModule?: boolean
 }
 
 export type DefinitionSearchHost = {
@@ -139,7 +142,7 @@ export async function resolveSymbolDefinitions(
       return []
     }
     if (resolvedImport) {
-      const results = [{ ...resolvedImport, line: 1, column: 1, endLine: 1, endColumn: 1 }]
+      const results = [toModuleStartTarget(resolvedImport)]
       resolutionCache.set(cacheKey, results)
       return results
     }

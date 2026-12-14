@@ -11,6 +11,7 @@ export function useProviderSummaryUsage(
   const localAgy = useAppStore((s) => s.rateLimits.antigravity)
   const localAgyTarget = useAppStore((s) => s.rateLimits.antigravityTarget)
   const localAgyUsage = useAppStore((s) => s.rateLimits.antigravityAccounts)
+  const localAgyReads = useAppStore((s) => s.rateLimits.inactiveAntigravityReads)
   const geminiUsage = useAppStore((s) => s.rateLimits.gemini)
   const openCodeUsage = useAppStore((s) => s.rateLimits.opencodeGo)
   const openCodeConfigured = useAppStore((s) => s.rateLimits.opencodeGoApiKeyConfigured)
@@ -37,6 +38,11 @@ export function useProviderSummaryUsage(
         ? isRemoteAccountScope
           ? remoteRateLimits?.antigravityAccounts
           : localAgyUsage
+        : undefined,
+      inactiveReads: matchesAgyRuntime
+        ? isRemoteAccountScope
+          ? remoteRateLimits?.inactiveAntigravityReads
+          : localAgyReads
         : undefined
     }
   }

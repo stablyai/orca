@@ -1,7 +1,7 @@
 import type { Node, Tree } from '@vscode/tree-sitter-wasm'
 import { stripScriptComments } from '../../../../../shared/text/script-comment-stripping'
-import type { LocalSymbolImport } from './import-path-resolver'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
+import { NAMED_REEXPORT_PATTERN, parseNamedReexportItem } from './named-reexport-specifiers'
 import {
   collectSymbolCaptures,
   isOversizedOrMinifiedSource,
@@ -19,17 +19,12 @@ type BarrelReexportLink = {
 
 const MAX_STAR_REEXPORTS_PER_FILE = 8
 const MAY_CONTAIN_STAR_REEXPORT = /\bexport\s+(?:type\s+)?\*/
-const NAMED_REEXPORT_PATTERN =
-  /^[^\S\r\n]*export\s+(?:type\s+)?\{([^};]{0,2048})\}\s*from\s*['"]([^'"\n]{1,512})['"]/gm
 const NAMESPACE_REEXPORT_PATTERN =
   /^[^\S\r\n]*export\s+(?:type\s+)?\*\s+as\s+([$\w]+)\s+from\s*['"]([^'"\n]{1,512})['"]/gm
 const WILDCARD_REEXPORT_PATTERN = /^[^\S\r\n]*export\s+\*\s+from\s*['"]([^'"\n]{1,512})['"]/gm
-const ALIAS_EXPORT_PATTERN = /^([$\w]+)\s+as\s+([$\w]+)$/
 const DEFAULT_EXPORT_LINE_PATTERN = /\bexport\s+default\b/
 const LOCAL_DEFAULT_ALIAS = /\bas\s+default\b/
 const LINE_EXPORT_PREFIX = /^[^\S\r\n]*export\s+(?!default\b)/
-// Covers realistic re-exports (body capped at 2048, specifier at 512); a longer one is missed and falls back.
-const MAX_REEXPORT_STATEMENT_CHARS = 4096
 
 type ModuleExports = {
   links: BarrelReexportLink[]
@@ -152,10 +147,9 @@ function scanReexportLinks(
   const code = stripScriptComments(statementText, false)
   for (const [, body, specifier] of code.matchAll(NAMED_REEXPORT_PATTERN)) {
     for (const rawItem of body.split(',')) {
-      const item = rawItem.replace(/^\s*type\s+/, '').trim()
-      const alias = ALIAS_EXPORT_PATTERN.exec(item)
-      if (item && (alias ? alias[2] : item) === symbolName) {
-        links.push({ specifier, exportedName: alias ? alias[1] : item })
+      const parsed = parseNamedReexportItem(rawItem)
+      if (parsed?.exportedName === symbolName) {
+        links.push({ specifier, exportedName: parsed.sourceName })
       }
     }
   }
@@ -167,50 +161,6 @@ function scanReexportLinks(
   for (const [, specifier] of code.matchAll(WILDCARD_REEXPORT_PATTERN)) {
     addWildcard(specifier)
   }
-}
-
-/** Finds the `export { ... } from` binding of `symbolName` in the statement spanning the 1-based cursor, scanning a bounded window. */
-export function findNamedReexportAtCursor(
-  sourceText: string,
-  lineNumber: number,
-  column: number,
-  symbolName: string
-): LocalSymbolImport | null {
-  let lineStart = 0
-  for (let line = 1; line < lineNumber; line++) {
-    lineStart = sourceText.indexOf('\n', lineStart) + 1
-    if (lineStart === 0) {
-      return null
-    }
-  }
-  const cursor = lineStart + column - 1
-  const searchFrom = Math.max(0, cursor - MAX_REEXPORT_STATEMENT_CHARS)
-  if (lineStart < searchFrom) {
-    return null
-  }
-  // Statements begin at a line start, so the window opens at the first one in range.
-  const windowStart = searchFrom === 0 ? 0 : sourceText.indexOf('\n', searchFrom - 1) + 1
-  const scanText = sourceText.slice(windowStart, cursor + MAX_REEXPORT_STATEMENT_CHARS)
-  for (const match of scanText.matchAll(NAMED_REEXPORT_PATTERN)) {
-    const start = windowStart + match.index
-    if (start > cursor) {
-      break
-    }
-    // Monaco reports the word at its right edge too, so the statement end counts as inside.
-    if (cursor <= start + match[0].length) {
-      const links: BarrelReexportLink[] = []
-      scanReexportLinks(match[0], symbolName, links, () => {})
-      const link = links[0]
-      return link
-        ? {
-            specifier: link.specifier,
-            importedName: link.exportedName,
-            ...(link.exportedName === 'default' ? { isDefault: true } : {})
-          }
-        : null
-    }
-  }
-  return null
 }
 
 /** Reads top-level `export ... from` links and the `export { local as symbolName }` entry. */

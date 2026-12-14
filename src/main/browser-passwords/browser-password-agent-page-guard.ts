@@ -223,6 +223,29 @@ export function assertBrowserPasswordAgentMayMatch(
   }
 }
 
+/**
+ * Checks an agent `wait` condition against the page guard: `--fn` runs a page script, and `--url`,
+ * `--text` and an attribute, text or XPath selector can test a filled password.
+ */
+export function assertBrowserPasswordAgentMayWait(
+  webContentsId: number,
+  condition: { fn?: string; selector?: string; url?: string; text?: string } | undefined
+): void {
+  if (condition?.fn) {
+    claimBrowserPasswordAgentScript(webContentsId, 'wait-fn')
+  }
+  assertBrowserPasswordAgentMayMatch(webContentsId, '`wait`', condition?.selector)
+  if (condition?.url) {
+    // Why: the page URL can hold a filled password a page script copied into it, and a glob
+    // that matches or times out tests a guess at it.
+    assertBrowserPasswordAgentMayRead(webContentsId, '`wait --url`')
+  }
+  if (condition?.text) {
+    // Why: the page's text can hold a filled password a page script copied out of its field.
+    assertBrowserPasswordAgentMayRead(webContentsId, '`wait --text`')
+  }
+}
+
 /** Refuses an agent `get` that could return a filled password or test it through its selector. */
 export function assertBrowserPasswordAgentMayGet(
   webContentsId: number,
