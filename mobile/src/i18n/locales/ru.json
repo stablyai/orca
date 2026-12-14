@@ -9971,7 +9971,25 @@
       "pairComputer": "Сопрягите компьютер, чтобы увидеть здесь его агентов.",
       "noComputerTitle": "Нет подключённого компьютера",
       "noComputerBody": "Агенты появятся здесь, когда подключится компьютер.",
-      "loading": "Загрузка агентов…"
+      "loading": "Загрузка агентов…",
+      "showMore": "Показать ещё {{shown}}",
+      "remaining": "Осталось {{left}}",
+      "showMoreWorkspaces_one": "Показать ещё {{count}} рабочее пространство",
+      "showMoreWorkspaces_few": "Показать ещё {{count}} рабочих пространства",
+      "showMoreWorkspaces_many": "Показать ещё {{count}} рабочих пространств",
+      "showMoreWorkspaces_other": "Показать ещё {{count}} рабочих пространств",
+      "showMoreProjects_one": "Показать ещё {{count}} проект",
+      "showMoreProjects_few": "Показать ещё {{count}} проекта",
+      "showMoreProjects_many": "Показать ещё {{count}} проектов",
+      "showMoreProjects_other": "Показать ещё {{count}} проектов",
+      "showMoreAgents_one": "Показать ещё {{count}} агента",
+      "showMoreAgents_few": "Показать ещё {{count}} агента",
+      "showMoreAgents_many": "Показать ещё {{count}} агентов",
+      "showMoreAgents_other": "Показать ещё {{count}} агентов",
+      "showMoreComputers_one": "Показать ещё {{count}} компьютер",
+      "showMoreComputers_few": "Показать ещё {{count}} компьютера",
+      "showMoreComputers_many": "Показать ещё {{count}} компьютеров",
+      "showMoreComputers_other": "Показать ещё {{count}} компьютеров"
     },
     "actions": {
       "offlineHint": "Его компьютер не в сети.",
@@ -10013,7 +10031,12 @@
       "seenAgo": "Был {{ago}} назад",
       "seenJustNow": "Был только что",
       "clear": "Убрать",
-      "results": "Результаты"
+      "idle": "В ожидании",
+      "results": "Результаты",
+      "needYouCount_one": "{{count}} ждёт вас",
+      "needYouCount_few": "{{count}} ждут вас",
+      "needYouCount_many": "{{count}} ждут вас",
+      "needYouCount_other": "{{count}} ждут вас"
     },
     "swipe": {
       "read": "Прочитано",

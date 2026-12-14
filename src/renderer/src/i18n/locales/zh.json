@@ -15801,6 +15801,10 @@
               "pending": "正在同步…",
               "branch": "同步分支"
             },
+            "force_push": {
+              "pending": "正在强制推送…",
+              "branch": "强制推送"
+            },
             "430f1a62d4": "无法在主机上解决选中的话题",
             "updateReactionFailed": "更新回应失败，",
             "gitlabMoreActions": "更多 MR 操作",
@@ -16542,6 +16546,10 @@
                 "needs_sync": {
                   "title": "分支需要同步",
                   "body": "请在创建 {{reviewLabel}} 之前将此分支与其上游同步"
+                },
+                "needs_force_push": {
+                  "title": "分支需要强制推送",
+                  "body": "请先检查已分叉的分支，再于创建 {{reviewLabel}} 前执行强制推送。"
                 },
                 "auth_required": {
                   "title": "连接 {{provider}}",
@@ -27317,6 +27325,7 @@
         "sync": "同步因合并冲突而停止。请在源代码控制中解决冲突，然后提交合并",
         "pull": "拉取因合并冲突而停止。请在源代码控制中解决冲突，然后提交合并"
       },
+      "syncRequiresReview": "同步已停止。推送前请检查已分叉的分支。",
       "syncRemoteMoved": "同步失败 — 同步期间远程发生了更改。请重试",
       "forcePushRejected": "强制推送被拒绝 — 远程在上次获取后发生了更改。请先获取，再重试",
       "pushRejected": "推送被拒绝 — 远程有更改。请先拉取，再重试",
@@ -27473,6 +27482,8 @@
       "openInSidebarCopy": "输入你记得的内容，或询问智能体：“查找我们修复登录超时问题的那个会话”",
       "open": "打开",
       "enableOnAll": "在所有电脑上启用",
+      "wslHostNotRunning": "未运行。启动后可更改会话搜索。",
+      "wslHostUnavailable": "目前不可用。",
       "computersConsent": "每台计算机都会保留各自的智能体对话可搜索索引，已通过身份验证的配对客户端可以接收搜索结果"
     },
     "dialog": {
@@ -33262,6 +33273,7 @@
       "back": "返回",
       "update": "更新 {{bot}}",
       "copyMessage": "复制消息",
+      "copyFailed": "复制消息失败",
       "dropHint": "拖放到这里，或",
       "chooseFolder": "选择文件夹…",
       "replyPlaceholder": "如果它写了回复，请粘贴在这里",
@@ -35028,6 +35040,8 @@
       "unavailableOnPage": "在此页面不可用"
     },
     "usage": {
+      "blockedUntilReset": "已阻止，{{window}} 限额将在 {{duration}} 后重置",
+      "blockedUntilResetUnknown": "已阻止，直到 {{window}} 限额重置",
       "cursorModelsPool": "Cursor 模型"
     }
   },

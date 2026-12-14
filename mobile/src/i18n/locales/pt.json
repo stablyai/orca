@@ -7164,7 +7164,21 @@
       "pairComputer": "Pareie um computador para ver os agentes dele aqui.",
       "noComputerTitle": "Nenhum computador conectado",
       "noComputerBody": "Os agentes aparecem aqui assim que um computador se conecta.",
-      "loading": "Carregando agentes…"
+      "loading": "Carregando agentes…",
+      "showMore": "Mostrar mais {{shown}}",
+      "remaining": "{{left}} restantes",
+      "showMoreWorkspaces_one": "Mostrar mais {{count}} espaço de trabalho",
+      "showMoreWorkspaces_many": "Mostrar mais {{count}} espaços de trabalho",
+      "showMoreWorkspaces_other": "Mostrar mais {{count}} espaços de trabalho",
+      "showMoreProjects_one": "Mostrar mais {{count}} projeto",
+      "showMoreProjects_many": "Mostrar mais {{count}} projetos",
+      "showMoreProjects_other": "Mostrar mais {{count}} projetos",
+      "showMoreAgents_one": "Mostrar mais {{count}} agente",
+      "showMoreAgents_many": "Mostrar mais {{count}} agentes",
+      "showMoreAgents_other": "Mostrar mais {{count}} agentes",
+      "showMoreComputers_one": "Mostrar mais {{count}} computador",
+      "showMoreComputers_many": "Mostrar mais {{count}} computadores",
+      "showMoreComputers_other": "Mostrar mais {{count}} computadores"
     },
     "actions": {
       "offlineHint": "O desktop dele está offline.",
@@ -7206,7 +7220,11 @@
       "seenAgo": "Visto há {{ago}}",
       "seenJustNow": "Visto agora mesmo",
       "clear": "Limpar",
-      "results": "Resultados"
+      "idle": "Inativo",
+      "results": "Resultados",
+      "needYouCount_one": "{{count}} precisa de você",
+      "needYouCount_many": "{{count}} precisam de você",
+      "needYouCount_other": "{{count}} precisam de você"
     },
     "swipe": {
       "read": "Lido",

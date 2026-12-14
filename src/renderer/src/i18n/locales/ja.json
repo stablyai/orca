@@ -15801,6 +15801,10 @@
               "pending": "同期中…",
               "branch": "ブランチを同期"
             },
+            "force_push": {
+              "pending": "強制プッシュ中…",
+              "branch": "強制プッシュ"
+            },
             "430f1a62d4": "選択したスレッドをホスト上で解決できませんでした。",
             "updateReactionFailed": "反応を更新できませんでした。",
             "gitlabMoreActions": "その他の MR 操作",
@@ -16542,6 +16546,10 @@
                 "needs_sync": {
                   "title": "ブランチの同期が必要です",
                   "body": "{{reviewLabel}} を作成する前に、このブランチをアップストリームと同期してください。"
+                },
+                "needs_force_push": {
+                  "title": "ブランチの強制プッシュが必要です",
+                  "body": "分岐したブランチの内容を確認してから、{{reviewLabel}} を作成する前に強制プッシュしてください。"
                 },
                 "auth_required": {
                   "title": "{{provider}} に接続",
@@ -27317,6 +27325,7 @@
         "sync": "同期がマージ競合で停止しました。ソース管理で解決してから、マージをコミットしてください。",
         "pull": "プルがマージ競合で停止しました。ソース管理で解決してから、マージをコミットしてください。"
       },
+      "syncRequiresReview": "同期を停止しました。プッシュする前に、分岐したブランチの内容を確認してください。",
       "syncRemoteMoved": "同期に失敗しました — 同期中にリモートが変更されました。もう一度お試しください。",
       "forcePushRejected": "フォースプッシュが拒否されました — 最後のフェッチ以降にリモートが変更されました。先にフェッチしてから、もう一度お試しください。",
       "pushRejected": "プッシュが拒否されました — リモートに変更があります。先にプルしてから、もう一度お試しください。",
@@ -27473,7 +27482,9 @@
       "openInSidebar": "サイドバーで開く",
       "openInSidebarCopy": "覚えていることを入力するか、Agent に「ログインタイムアウトを修正したセッションを見つけてください」と尋ねます。",
       "open": "オープン",
-      "enableOnAll": "すべての端末で有効化"
+      "enableOnAll": "すべての端末で有効化",
+      "wslHostNotRunning": "実行中ではありません。セッション検索を変更するには起動してください。",
+      "wslHostUnavailable": "現在利用できません。"
     },
     "dialog": {
       "select": "選択",
@@ -33235,6 +33246,7 @@
       "importedBefore": "{{bot}} はこのボットから作成されました",
       "update": "{{bot}} を更新",
       "copyMessage": "メッセージをコピーする",
+      "copyFailed": "メッセージのコピーに失敗しました",
       "dropHint": "ここにドロップ、または",
       "chooseFolder": "フォルダーを選択…",
       "replyPlaceholder": "返信があれば貼り付けてください",
@@ -35042,6 +35054,8 @@
       "unavailableOnPage": "このページでは使用できません"
     },
     "usage": {
+      "blockedUntilReset": "{{window}} の上限が {{duration}} 後にリセットされるまでブロック中",
+      "blockedUntilResetUnknown": "{{window}} の上限がリセットされるまでブロック中",
       "cursorModelsPool": "Cursor モデル"
     }
   },

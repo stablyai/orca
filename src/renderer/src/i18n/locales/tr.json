@@ -16851,6 +16851,10 @@
               "pending": "Senkronize ediliyor…",
               "branch": "Branch'i Senkronize Et"
             },
+            "force_push": {
+              "pending": "Force push yapılıyor…",
+              "branch": "Force Push"
+            },
             "430f1a62d4": "Sunucudaki seçili yorum dizisi çözüldü olarak işaretlenemedi.",
             "updateReactionFailed": "Tepki güncellenemedi.",
             "gitlabMoreActions": "Diğer MR işlemleri",
@@ -17593,6 +17597,10 @@
                 "needs_sync": {
                   "title": "Branch senkronize edilmeli",
                   "body": "Bir {{reviewLabel}} oluşturmadan önce bu branch'i upstream'i ile senkronize edin."
+                },
+                "needs_force_push": {
+                  "title": "Dal için force push gerekiyor",
+                  "body": "Ayrışan dalları inceleyin, ardından {{reviewLabel}} oluşturmadan önce force push yapın."
                 },
                 "auth_required": {
                   "title": "{{provider}} bağlantısı kur",
@@ -27333,6 +27341,7 @@
         "sync": "Senkronizasyon merge çakışmaları nedeniyle durdu. Kaynak Kontrolü bölümünde çakışmaları çözün, ardından merge işlemini commit'leyin.",
         "pull": "Pull merge çakışmaları nedeniyle durdu. Kaynak Kontrolü bölümünde çakışmaları çözün, ardından merge işlemini commit'leyin."
       },
+      "syncRequiresReview": "Senkronizasyon durduruldu. Push yapmadan önce ayrışan dalları inceleyin.",
       "syncRemoteMoved": "Senkronizasyon yapılamadı — senkronizasyon sırasında remote değişti. Tekrar deneyin.",
       "forcePushRejected": "Force push reddedildi — son fetch'ten bu yana remote değişti. Önce fetch yapıp tekrar deneyin.",
       "pushRejected": "Push reddedildi — remote'da değişiklikler var. Önce pull yapıp tekrar deneyin.",
@@ -27534,6 +27543,8 @@
       "openInSidebarCopy": "Hatırladığınızı yazın veya bir ajana sorun: “giriş zaman aşımını düzelttiğimiz oturumu bul.”",
       "open": "Aç",
       "enableOnAll": "Her yerde etkinleştir",
+      "wslHostNotRunning": "Çalışmıyor. Oturum aramasını değiştirmek için başlatın.",
+      "wslHostUnavailable": "Şu anda kullanılamıyor.",
       "computersConsent": "Her bilgisayar ajan sohbetleri için kendi arama indeksini tutar. Kimliği doğrulanmış, eşleştirilmiş istemciler arama sonuçlarını alabilir."
     },
     "dialog": {
@@ -32099,6 +32110,7 @@
       "back": "Geri",
       "update": "{{bot}} botunu güncelle",
       "copyMessage": "Mesajı kopyala",
+      "copyFailed": "Mesaj kopyalanamadı",
       "dropHint": "Buraya bırakın veya",
       "chooseFolder": "bir klasör seçin…",
       "replyPlaceholder": "Bir yanıt yazdıysa yapıştırın",
@@ -35042,6 +35054,8 @@
       "unavailableOnPage": "Bu sayfada kullanılamaz"
     },
     "usage": {
+      "blockedUntilReset": "Sınır ({{window}}) {{duration}} içinde sıfırlanana kadar engellendi",
+      "blockedUntilResetUnknown": "Sınır ({{window}}) sıfırlanana kadar engellendi",
       "cursorModelsPool": "Cursor Modelleri"
     }
   },

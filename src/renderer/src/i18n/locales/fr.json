@@ -16671,6 +16671,10 @@
               "pending": "Synchronisation…",
               "branch": "Synchroniser la branche"
             },
+            "force_push": {
+              "pending": "Force push en cours…",
+              "branch": "Force Push"
+            },
             "430f1a62d4": "Impossible de résoudre le fil sélectionné côté hôte.",
             "updateReactionFailed": "Échec de la mise à jour de la réaction.",
             "gitlabMoreActions": "Plus d'actions MR",
@@ -17433,6 +17437,10 @@
                 "needs_sync": {
                   "title": "La branche doit être synchronisée",
                   "body": "Synchronisez cette branche avec son upstream avant de créer une {{reviewLabel}}."
+                },
+                "needs_force_push": {
+                  "title": "La branche nécessite un force push",
+                  "body": "Vérifiez les branches qui ont divergé, puis effectuez un force push avant de créer {{reviewLabel}}."
                 },
                 "auth_required": {
                   "title": "Connecter {{provider}}",
@@ -27801,6 +27809,7 @@
         "sync": "La synchronisation s'est arrêtée sur des conflits de fusion. Résolvez-les dans Contrôle de code source, puis commitez la fusion.",
         "pull": "Le pull s'est arrêté sur des conflits de fusion. Résolvez-les dans Contrôle de code source, puis commitez la fusion."
       },
+      "syncRequiresReview": "Synchronisation interrompue. Vérifiez les branches qui ont divergé avant de pousser.",
       "syncRemoteMoved": "La synchronisation a échoué — le dépôt distant a changé pendant la synchronisation. Réessayez.",
       "forcePushRejected": "Force push rejeté — le dépôt distant a changé depuis le dernier fetch. Faites d'abord un fetch, puis réessayez.",
       "pushRejected": "Push rejeté — le dépôt distant a des modifications. Faites d'abord un pull, puis réessayez.",
@@ -27970,7 +27979,9 @@
       "openInSidebar": "Ouvrir dans la barre latérale",
       "openInSidebarCopy": "Tapez ce dont vous vous souvenez ou demandez à un agent : « recherchez la session où nous avons corrigé le délai d'expiration de la connexion ».",
       "open": "Ouvrir",
-      "enableOnAll": "Activer partout"
+      "enableOnAll": "Activer partout",
+      "wslHostNotRunning": "N'est pas en cours d'exécution. Démarrez-le pour modifier la recherche de session.",
+      "wslHostUnavailable": "Indisponible pour le moment."
     },
     "dialog": {
       "select": "Sélectionner",
@@ -33317,6 +33328,7 @@
       "importedBefore": "{{bot}} est issu de ce bot",
       "update": "Mettre à jour {{bot}}",
       "copyMessage": "Copier le message",
+      "copyFailed": "Échec de la copie du message",
       "dropHint": "Déposez-le ici, ou",
       "chooseFolder": "choisissez un dossier…",
       "replyPlaceholder": "Collez sa réponse, s’il en a écrit une",
@@ -35660,6 +35672,8 @@
       "unavailableOnPage": "Non disponible sur cette page"
     },
     "usage": {
+      "blockedUntilReset": "Bloqué jusqu’à la réinitialisation de la limite ({{window}}) dans {{duration}}",
+      "blockedUntilResetUnknown": "Bloqué jusqu’à la réinitialisation de la limite ({{window}})",
       "cursorModelsPool": "Modèles Cursor"
     }
   },

@@ -16048,6 +16048,10 @@
               "pending": "Syncing…",
               "branch": "Sync Branch"
             },
+            "force_push": {
+              "pending": "Haciendo force push…",
+              "branch": "Force Push"
+            },
             "430f1a62d4": "No se pudo resolver el hilo seleccionado en el host.",
             "updateReactionFailed": "No se pudo actualizar la reacción.",
             "gitlabMoreActions": "Más acciones de MR",
@@ -16810,6 +16814,10 @@
                 "needs_sync": {
                   "title": "La rama necesita sincronizarse",
                   "body": "Sincroniza esta rama con su upstream antes de crear una solicitud de revisión ({{reviewLabel}})."
+                },
+                "needs_force_push": {
+                  "title": "La rama requiere force push",
+                  "body": "Revisa las ramas divergentes y luego haz force push antes de crear {{reviewLabel}}."
                 },
                 "auth_required": {
                   "title": "Conecta {{provider}}",
@@ -28051,6 +28059,8 @@
       "openInSidebar": "Abrir en la barra lateral",
       "openInSidebarCopy": "Escribe lo que recuerdes o pídele a un agente: «encuentra la sesión donde arreglamos el tiempo de espera de inicio de sesión».",
       "enableOnAll": "Activar en todos los equipos",
+      "wslHostNotRunning": "No está en ejecución. Inícialo para cambiar la búsqueda de sesiones.",
+      "wslHostUnavailable": "No disponible en este momento.",
       "computersConsent": "Cada equipo mantiene su propio índice de búsqueda de conversaciones de agentes. Los clientes emparejados autenticados pueden recibir resultados de búsqueda."
     },
     "dialog": {
@@ -28553,6 +28563,7 @@
         "sync": "La sincronización se detuvo por conflictos de merge. Resuélvelos en Control de código fuente y luego haz commit del merge.",
         "pull": "El pull se detuvo por conflictos de merge. Resuélvelos en Control de código fuente y luego haz commit del merge."
       },
+      "syncRequiresReview": "Sincronización detenida. Revisa las ramas divergentes antes de hacer push.",
       "syncRemoteMoved": "La sincronización falló — el remoto cambió durante la sincronización. Vuelve a intentarlo.",
       "forcePushRejected": "Force push rechazado — el remoto cambió desde el último fetch. Haz fetch primero y vuelve a intentarlo.",
       "pushRejected": "Push rechazado — hay cambios en el remoto. Haz pull primero y vuelve a intentarlo.",
@@ -33765,6 +33776,7 @@
       "importedBefore": "{{bot}} viene de este bot",
       "update": "Actualizar {{bot}}",
       "copyMessage": "Copiar mensaje",
+      "copyFailed": "No se pudo copiar el mensaje",
       "dropHint": "Suéltala aquí o",
       "chooseFolder": "elige una carpeta…",
       "replyPlaceholder": "Pega su respuesta, si escribió una",
@@ -35660,6 +35672,8 @@
       "unavailableOnPage": "No disponible en esta página"
     },
     "usage": {
+      "blockedUntilReset": "Bloqueado hasta que el límite {{window}} se restablezca en {{duration}}",
+      "blockedUntilResetUnknown": "Bloqueado hasta que el límite {{window}} se restablezca",
       "cursorModelsPool": "Modelos de Cursor"
     }
   },

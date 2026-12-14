@@ -11,7 +11,10 @@ import {
   type BotWindowClaim,
   type WindowClaim
 } from '../../../shared/window-ownership/window-claims'
-import type { WindowBoundsRect } from '../../../shared/window-ownership/window-ownership-contracts'
+import type {
+  WindowBoundsRect,
+  WindowDropPoint
+} from '../../../shared/window-ownership/window-ownership-contracts'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { translateMain } from '../../i18n/main-i18n'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -35,6 +38,7 @@ import { installSecondaryWindowQuitCloseLifecycle } from './secondary-window-qui
 export function seedAndResolveNewSecondaryWindowBounds(params: {
   readonly kind: SecondaryAppWindowKind
   readonly windowKey: string
+  readonly dropPoint?: WindowDropPoint
   readonly requestedBounds?: WindowBoundsRect | null
   readonly nativeSettings: NativeSettingsProjection | null
   readonly claims?: readonly WindowClaim[]
@@ -66,7 +70,17 @@ export function seedAndResolveNewSecondaryWindowBounds(params: {
     requestedBounds,
     sourceBounds,
     minimum: minimumSizeForAppWindowKind(kind),
-    workArea: resolveDisplayWorkAreaForBounds(sourceBounds)
+    dropPoint: params.dropPoint,
+    workArea: resolveDisplayWorkAreaForBounds(
+      params.dropPoint
+        ? {
+            x: Math.round(params.dropPoint.x),
+            y: Math.round(params.dropPoint.y),
+            width: 1,
+            height: 1
+          }
+        : sourceBounds
+    )
   })
   const initialWidth = resolvedBounds?.width ?? DEFAULT_SECONDARY_WINDOW_SIZE[kind].width
   const mainEditorZoom = clampEditorFontZoomLevel(nativeSettings?.getUI().editorFontZoomLevel ?? 0)

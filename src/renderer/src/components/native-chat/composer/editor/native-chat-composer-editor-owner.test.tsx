@@ -340,4 +340,33 @@ describe('props that change during an IME composition', () => {
       expect(pm.dom.getAttribute('aria-label')).toBe(look.placeholder)
     }
   )
+
+  it('keeps the caret collapsed when props update on compositionend before selectionchange (#67801)', () => {
+    const { editor, restyle } = setupEmptyComposer()
+    const pm = editor.view
+    pm.focus()
+    act(() => pm.dispatch(pm.state.tr.insertText('テスト ')))
+    pm.dom.dispatchEvent(new CompositionEvent('compositionstart'))
+    act(() => pm.dispatch(pm.state.tr.insertText('日本語', 5)))
+    act(() => pm.dispatch(pm.state.tr.setSelection(TextSelection.create(pm.state.doc, 5, 8))))
+
+    const holdSelectionChange = (event: Event): void => event.stopImmediatePropagation()
+    document.addEventListener('selectionchange', holdSelectionChange, true)
+    try {
+      document.getSelection()!.collapse(pm.dom.querySelector('p')!.firstChild!, 7)
+      pm.dom.dispatchEvent(new CompositionEvent('compositionend', { data: '日本語' }))
+      // ProseMirror has cleared view.composing, while selectionchange has not fired yet.
+      restyle({ placeholder: 'Message' })
+    } finally {
+      document.removeEventListener('selectionchange', holdSelectionChange, true)
+    }
+    act(() => {
+      document.dispatchEvent(new Event('selectionchange'))
+    })
+
+    expect(document.getSelection()!.isCollapsed).toBe(true)
+    expect(pm.state.selection.empty).toBe(true)
+    expect(pm.state.selection.head).toBe(8)
+    expect(pm.dom.getAttribute('aria-label')).toBe('Message')
+  })
 })
