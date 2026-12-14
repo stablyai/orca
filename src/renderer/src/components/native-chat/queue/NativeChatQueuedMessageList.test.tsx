@@ -422,3 +422,24 @@ it('keeps every control in a queued row a 24px target', () => {
     }
   }
 })
+
+it('hides the queued-card switch badge before any turn exists and shows it once a turn exists', () => {
+  const queue = controller([card(1, { switchesTo: 'codex', targetsOtherAgent: true })])
+  const { rerender: update } = render(
+    <TooltipProvider>
+      <NativeChatQueuedMessageList controller={queue} chatWorktreeId={null} hideSwitchBadge />
+    </TooltipProvider>
+  )
+  expect(screen.queryByText('Switches to Codex')).toBeNull()
+
+  update(
+    <TooltipProvider>
+      <NativeChatQueuedMessageList
+        controller={queue}
+        chatWorktreeId={null}
+        hideSwitchBadge={false}
+      />
+    </TooltipProvider>
+  )
+  expect(screen.getByText('Switches to Codex')).toBeTruthy()
+})
