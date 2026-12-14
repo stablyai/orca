@@ -722,4 +722,50 @@ describe('TelegramBridge', () => {
     ).toBe(true)
     bridge.stopWatching()
   })
+
+  it('does not close a queued message slot when draining a report reply row', async () => {
+    const { fake, stateStore, client, bot } = await createHarness()
+    const extId = 'telegram:100001001:500001:dm'
+    const rows: JournalConnectorReplyRow[] = [
+      {
+        account: telegramReplyAccount('100001001'),
+        deliveryId: 'report:abc123',
+        conversation: { source: 'telegram', externalId: extId },
+        sessionId: 's-1',
+        epoch: '',
+        messageId: '',
+        queued: false,
+        fill: {
+          answerDeliveryId: 'report:abc123',
+          outcome: 'answered',
+          prose: 'Background report ready',
+          filledAt: FIXED_NOW_MS
+        }
+      }
+    ]
+    const finishSlot = vi.fn(async () => undefined)
+    await drainTelegramOutboxForBot({
+      journal: {
+        read: async () => [],
+        fillOutcomes: async () => false,
+        readOwed: async () => rows.splice(0),
+        sent: async () => undefined
+      },
+      telegramBotId: '100001001',
+      client,
+      stateStore,
+      getBot: () => bot,
+      finishSlot,
+      progress: new TelegramAnswerProgress(),
+      now: () => FIXED_NOW_MS
+    })
+    expect(finishSlot).not.toHaveBeenCalled()
+    expect(
+      fake.recordedCalls.some(
+        (c) =>
+          c.method === 'sendMessage' &&
+          String(c.body.text ?? '').includes('Background report ready')
+      )
+    ).toBe(true)
+  })
 })

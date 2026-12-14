@@ -307,7 +307,8 @@ export class ChatTurns {
       if (replied === 'told') {
         return
       }
-      const words = originEnd.words(replied)
+      // `unsafe`: outbox recovery may still post this turn, so never also emit its words here.
+      const words = replied === 'unsafe' ? null : originEnd.words(replied)
       if (!heard && !reported) {
         // Only a turn adopted for a prompt before a restart or watch gap ends here.
         if (persistedAdopted && turn.opener?.itemId === persistedAdopted.itemId) {

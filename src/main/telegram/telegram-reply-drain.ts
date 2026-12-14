@@ -6,6 +6,7 @@ import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-o
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import {
   enqueueLocalTurnReply,
+  LOCAL_REPORT_DELIVERY_PREFIX,
   localOwnedTurnReplyProse
 } from '../external-conversations/local-connector-replies'
 import {
@@ -99,7 +100,7 @@ export async function handleTelegramTurnEndReply(input: {
       replyJournal,
       telegramReplyAccount(target.telegramBotId),
       event
-    )
+    ).catch(() => false)
     if (!queued && client) {
       await deliverTelegramAnswer({
         client,
@@ -169,8 +170,11 @@ async function drainAnswer(
   const externalId = first.conversation.externalId
   const target = parseTelegramConversationExternalId(externalId)!
   const fill = first.fill!
-  // A slot per message the answer covers, closed once: the first carries the reply target.
-  const fresh = group.filter((r) => !progress.rows.has(r.deliveryId))
+  // A slot per inbound message the answer covers; report rows have no slot of their own.
+  const fresh = group.filter(
+    (r) =>
+      !progress.rows.has(r.deliveryId) && !r.deliveryId.startsWith(LOCAL_REPORT_DELIVERY_PREFIX)
+  )
   if (fresh.length > 0) {
     const slot = await p.finishSlot(externalId, fresh.length)
     progress.slot ??= slot

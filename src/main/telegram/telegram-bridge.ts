@@ -143,21 +143,24 @@ export class TelegramBridge {
       return
     }
     const slot = await this.slots.open(client, target, externalId, msgId)
+    const place = {
+      kind: routed.isDm ? ('direct_message' as const) : ('group_message' as const),
+      id: message.chat.title ?? `@${routed.botRef.botUsername}`
+    }
     const asker = {
       userId: routed.senderId,
       name: routed.senderName,
       role: routed.role,
-      place: {
-        kind: routed.isDm ? ('direct_message' as const) : ('group_message' as const),
-        id: message.chat.title ?? `@${routed.botRef.botUsername}`
-      },
+      place,
       text,
       context: []
     }
+    const reply = { account: telegramReplyAccount(target.telegramBotId) }
+    const host = this.deps.host()
     try {
       const result = await deliverLocalMessage(
         seam,
-        this.deps.host(),
+        host,
         key,
         deliveryId,
         {
@@ -165,7 +168,7 @@ export class TelegramBridge {
           target: { kind: 'bot', botId: routed.bot.id },
           prompt: text,
           asker,
-          reply: { account: telegramReplyAccount(target.telegramBotId) }
+          reply
         },
         routed.isNewThread
       )
@@ -180,16 +183,17 @@ export class TelegramBridge {
 
   handleCallback(cb: TelegramRoutedCallback): Promise<void> {
     const client = this.deps.getClient(cb.botRef.telegramBotId)
-    return client
-      ? resolveTelegramCallback({
-          cb,
-          client,
-          seam: this.deps.seam(),
-          host: this.deps.host,
-          stopIndex: this.slots.stopIndex,
-          prompts: this.prompts
-        })
-      : Promise.resolve()
+    if (!client) {
+      return Promise.resolve()
+    }
+    return resolveTelegramCallback({
+      cb,
+      client,
+      seam: this.deps.seam(),
+      host: this.deps.host,
+      stopIndex: this.slots.stopIndex,
+      prompts: this.prompts
+    })
   }
 
   async drainReplies(onlyBotId?: string): Promise<void> {
@@ -258,11 +262,39 @@ export class TelegramBridge {
     }
     const { externalId } = event.conversation
     const target = parseTelegramConversationExternalId(externalId)
-    if (!target) {
+    const client = target ? this.deps.getClient(target.telegramBotId) : null
+    if (!target || (!client && event.kind !== 'turn-ended')) {
       return
     }
-    const client = this.deps.getClient(target.telegramBotId)
-    if (event.kind === 'turn-ended') {
+    if (event.kind === 'activity' && client) {
+      const head = this.slots.turns.get(externalId)?.[0]
+      const now = this.now()
+      if (
+        head?.statusMessageId &&
+        now - head.lastEditedAt >= (this.deps.statusThrottleMs ?? 3_000)
+      ) {
+        head.lastEditedAt = now
+        await client
+          .editMessageText({
+            chatId: target.chatId,
+            messageId: head.statusMessageId,
+            text: event.text || 'Working on it…',
+            replyMarkup: buildStopKeyboard(head.shortTurnId)
+          })
+          .catch(() => undefined)
+      }
+    } else if (event.kind === 'prompt' && client && event.answered) {
+      await retireTelegramPrompt(client, this.prompts, {
+        externalId,
+        promptId: event.prompt.promptId,
+        answeredWith: event.answeredWith
+      })
+    } else if (event.kind === 'prompt' && client) {
+      const posted = await postTelegramPrompt(client, target, externalId, event.prompt)
+      if (posted) {
+        this.prompts.set(posted.token, posted.entry)
+      }
+    } else if (event.kind === 'turn-ended') {
       await handleTelegramTurnEndReply({
         client,
         stateStore: this.deps.stateStore,
@@ -276,46 +308,14 @@ export class TelegramBridge {
       }
       const head = this.slots.turns.get(externalId)?.[0]
       await this.drainReplies(target.telegramBotId)
+      // Same head means the drain answered nothing here; otherwise the head is the next queued message.
+      // While a retry waits, the reply may still be owed, and its retry closes this slot itself.
       if (
         head &&
         this.slots.turns.get(externalId)?.[0] === head &&
         !this.retryTimers.has(target.telegramBotId)
       ) {
         await this.slots.finish(client, externalId)
-      }
-      return
-    }
-    if (!client) {
-      return
-    }
-    if (event.kind === 'activity') {
-      const head = this.slots.turns.get(externalId)?.[0]
-      const now = this.now()
-      if (
-        !head?.statusMessageId ||
-        now - head.lastEditedAt < (this.deps.statusThrottleMs ?? 3_000)
-      ) {
-        return
-      }
-      head.lastEditedAt = now
-      await client
-        .editMessageText({
-          chatId: target.chatId,
-          messageId: head.statusMessageId,
-          text: event.text || 'Working on it…',
-          replyMarkup: buildStopKeyboard(head.shortTurnId)
-        })
-        .catch(() => undefined)
-    } else if (event.kind === 'prompt' && event.answered) {
-      await retireTelegramPrompt(client, this.prompts, {
-        externalId,
-        promptId: event.prompt.promptId,
-        answeredWith: event.answeredWith
-      })
-    } else if (event.kind === 'prompt') {
-      const posted = await postTelegramPrompt(client, target, externalId, event.prompt)
-      if (posted) {
-        this.prompts.set(posted.token, posted.entry)
       }
     }
   }

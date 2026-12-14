@@ -103,3 +103,29 @@ it.each(['NO_REPLY The fix is in.', 'The fix is in.\n\nNO_REPLY'])(
     expect(answered?.lastAssistantMessage).toBe('The fix is in.')
   }
 )
+
+it('omits words when outbox filling is unsafe so recovery does not duplicate the reply', async () => {
+  const stamped = {
+    lastAssistantMessage: 'Delivered once.',
+    opener: workerMail,
+    stamps: [{ account: 'acct', conversation: thread, deliveryId: 'd1' }]
+  }
+  const [missingTurnItem] = await endTurn(stamped, async () => ({
+    covered: new Set(),
+    paused: false
+  }))
+  expect(missingTurnItem?.lastAssistantMessage).toBeUndefined()
+
+  const otherThread = { source: 'slack' as const, externalId: 'T0TEAM:C0OTHER:1.0:U0BOT' }
+  const [fillThrew] = await endTurn(
+    {
+      ...stamped,
+      turnItemId: 'turn-3',
+      stamps: [{ account: 'acct', conversation: otherThread, deliveryId: 'd2' }]
+    },
+    async () => {
+      throw new Error('db busy')
+    }
+  )
+  expect(fillThrew?.lastAssistantMessage).toBeUndefined()
+})
