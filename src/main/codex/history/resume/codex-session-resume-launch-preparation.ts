@@ -279,7 +279,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
           requireEligibleAutomaticAccount = true
         }
         await prepareCodexPinnedLaunchHome(resumeHome, systemHomePath)
-        if (requireEligibleAutomaticAccount) {
+        if (requireEligibleAutomaticAccount || requireCrossHomeSharing) {
           assertAutomaticOwnerEligible(resumeHome)
         }
         return resumeHome
@@ -299,7 +299,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     return {
       ...preparation,
       ...(keptOldAccount ? { windowsRestartKeptOldAccount: true } : {}),
-      ...(requireEligibleAutomaticAccount
+      ...(requireEligibleAutomaticAccount || requireCrossHomeSharing
         ? { validateDispatch: assertAutomaticOwnerEligible }
         : {}),
       reconcileSharedRuntimeAuth:

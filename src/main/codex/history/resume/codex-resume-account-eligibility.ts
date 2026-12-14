@@ -117,11 +117,13 @@ export function assertCodexAutomaticResumeOwnerEligible(args: {
   now: number
 }): void {
   const { settings, expectedSelectedAccountId } = args
+  if (args.requireSharing && (!settings || !isCodexHistorySharedAcrossAccounts(settings))) {
+    throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
+  }
   if (!settings || settings.automaticAccountSwitching !== true) {
     return
   }
   if (
-    (args.requireSharing && !isCodexHistorySharedAcrossAccounts(settings)) ||
     (expectedSelectedAccountId !== undefined &&
       hostSelectionId('codex', settings) !== expectedSelectedAccountId) ||
     isCodexHostHomeBlocked(
