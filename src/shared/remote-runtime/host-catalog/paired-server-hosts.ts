@@ -19,6 +19,7 @@ export type PairedServerHostInputs = {
   environments: readonly {
     id: string
     name?: string | null
+    runtimeId?: string | null
     source?: RuntimeEnvironmentSource
     orcadDeployment?: ManagedOrcadDeploymentSummary | null
     pairedDeviceId?: string
@@ -40,6 +41,8 @@ export type PairedServerHost = {
   pairedDeviceId: string | null
   /** The server's store identity from its last verified descriptor; null once contact is revoked. */
   installationId: string | null
+  /** The server process last verified, with its saved runtime as fallback. */
+  runtimeId: string | null
 }
 
 /** The servers the desktop shows, as its sidebar maps them; a managed server folds into its SSH host. */
@@ -48,7 +51,9 @@ export function describePairedServerHosts(inputs: PairedServerHostInputs): Paire
     inputs.environments,
     inputs.statusByEnvironmentId
   )
-  const configured = new Set(inputs.environments.map((environment) => environment.id))
+  const environmentById = new Map(
+    inputs.environments.map((environment) => [environment.id, environment])
+  )
   return pickerExecutionHosts(
     buildExecutionHostRegistry({
       repos: [],
@@ -62,7 +67,7 @@ export function describePairedServerHosts(inputs: PairedServerHostInputs): Paire
     })
   ).flatMap((entry) => {
     const parsed = parseExecutionHostId(entry.id)
-    if (parsed?.kind !== 'runtime' || !configured.has(parsed.environmentId)) {
+    if (parsed?.kind !== 'runtime' || !environmentById.has(parsed.environmentId)) {
       return []
     }
     return [
@@ -75,7 +80,12 @@ export function describePairedServerHosts(inputs: PairedServerHostInputs): Paire
         pairedDeviceId: deviceIds.get(parsed.environmentId) ?? null,
         installationId: verifiedInstallationId(
           inputs.statusByEnvironmentId.get(parsed.environmentId)
-        )
+        ),
+        runtimeId:
+          lastVerifiedRuntimeStatus(inputs.statusByEnvironmentId.get(parsed.environmentId))
+            ?.runtimeId ??
+          environmentById.get(parsed.environmentId)?.runtimeId ??
+          null
       }
     ]
   })

@@ -38,6 +38,7 @@ export type ExecutionHostRegistryEntry = {
 export type RuntimeEnvironmentSummary = {
   id: string
   name?: string | null
+  runtimeId?: string | null
   source?: RuntimeEnvironmentSource
   orcadDeployment?: ManagedOrcadDeploymentSummary | null
 }

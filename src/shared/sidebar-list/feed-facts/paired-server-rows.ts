@@ -88,7 +88,9 @@ const PairedServerHostFactsSchema = lazyZodSchema(() =>
     compatibility: z.string().nullable(),
     pairedDeviceId: z.string().nullable(),
     /** The server's verified store identity, which cross-store records name; older desktops omit it. */
-    installationId: z.string().nullable().optional().catch(undefined)
+    installationId: z.string().nullable().optional().catch(undefined),
+    /** The server process last verified, used to pair relayed copies with direct pairings. */
+    runtimeId: z.string().nullable().optional().catch(undefined)
   })
 )
 

@@ -93,7 +93,9 @@ export function flattenTerminalQuickCommandHosts(
 
 export function getTerminalQuickCommandHostOptions(
   settings: GlobalSettings | null | undefined,
-  runtimeEnvironments: readonly Pick<PublicKnownRuntimeEnvironment, 'id' | 'name'>[]
+  runtimeEnvironments: readonly (Pick<PublicKnownRuntimeEnvironment, 'id' | 'name'> & {
+    runtimeId?: string | null
+  })[]
 ): { id: ExecutionHostId; label: string; isDefaultLocalLabel?: boolean }[] {
   return buildExecutionHostRegistry({
     repos: [],

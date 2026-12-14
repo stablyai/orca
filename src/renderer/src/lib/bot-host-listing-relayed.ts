@@ -8,6 +8,10 @@ import { lastVerifiedRuntimeStatus } from '../../../shared/remote-runtime/host-s
 import { parseRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { isFollowableRelayedWslHost } from '../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import type { RelayedWslHostView } from '../../../shared/remote-runtime/relay/relayed-wsl-host-view'
+import {
+  directlyPairedTwinEnvironmentIds,
+  type RuntimeIdentityEnvironment
+} from '../../../shared/remote-runtime/relay/relayed-wsl-host-twin'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import type { BotHostListing, BotHostState } from './bot-catalog-snapshot'
@@ -25,14 +29,29 @@ export function listRelayedWslBotHosts(
     keptHostIds?: readonly ExecutionHostId[]
   },
   hosts: BotHostListing['hosts'][number][],
-  updateNeeded: ExecutionHostId[]
+  updateNeeded: ExecutionHostId[],
+  directlyListedEnvironments: readonly RuntimeIdentityEnvironment[]
 ): void {
+  const relayedById = new Map(
+    (input.relayedWslHosts ?? []).map((host) => [host.environmentId, host])
+  )
+  const onDirectPairing = (
+    relayed: Pick<RelayedWslHostView, 'environmentId' | 'runtimeId'>
+  ): boolean =>
+    directlyPairedTwinEnvironmentIds(relayed, {
+      environments: directlyListedEnvironments,
+      statuses: input.runtimeStatusByEnvironmentId
+    }).length > 0
   const listed = new Set<ExecutionHostId>()
   for (const host of input.relayedWslHosts ?? []) {
     if (
       input.runtimeEnvironmentCatalogHydrated &&
       !pairedMachineIds.has(host.pairedEnvironmentId)
     ) {
+      continue
+    }
+    // The direct pairing lists this computer already: its bots read once, from that route.
+    if (onDirectPairing(host)) {
       continue
     }
     const hostId = toRuntimeExecutionHostId(host.environmentId)
@@ -66,10 +85,21 @@ export function listRelayedWslBotHosts(
       continue
     }
     const parsed = parseExecutionHostId(hostId)
-    const target =
-      parsed?.kind === 'runtime' ? parseRelayedWslHostEnvironmentId(parsed.environmentId) : null
+    if (parsed?.kind !== 'runtime') {
+      continue
+    }
+    const target = parseRelayedWslHostEnvironmentId(parsed.environmentId)
+    if (!target) {
+      continue
+    }
     if (
-      target &&
+      onDirectPairing(
+        relayedById.get(parsed.environmentId) ?? { environmentId: parsed.environmentId }
+      )
+    ) {
+      continue
+    }
+    if (
       (!input.runtimeEnvironmentCatalogHydrated ||
         pairedMachineIds.has(target.pairedEnvironmentId)) &&
       !input.answeredRelayedMachines?.has(target.pairedEnvironmentId) &&

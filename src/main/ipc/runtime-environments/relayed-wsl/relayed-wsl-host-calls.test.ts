@@ -159,6 +159,7 @@ describe('relayed WSL host calls', () => {
             hostId: 'runtime:wsl%3AUbuntu',
             label: 'Ubuntu',
             relay: 'ready',
+            runtimeId: 'wsl-runtime',
             wsl: { distro: 'Ubuntu' }
           },
           { hostId: 'runtime:paired-mac', label: 'Mac', relay: 'ready' },
@@ -186,7 +187,8 @@ describe('relayed WSL host calls', () => {
         pairedName: 'Windows',
         label: 'Ubuntu',
         distro: 'Ubuntu',
-        relay: 'ready'
+        relay: 'ready',
+        runtimeId: 'wsl-runtime'
       },
       {
         environmentId: toRelayedWslHostEnvironmentId({

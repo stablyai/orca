@@ -108,7 +108,22 @@ export function computeBotHostListing(
     }
   }
   const pairedMachineIds = new Set((input.runtimeEnvironments ?? []).map((env) => env.id))
-  listRelayedWslBotHosts(input, pairedMachineIds, previous, hosts, updateNeeded)
+  // `hosts` holds the direct pairings so far: a host this client also pairs directly stands for its
+  // relayed copy, so its bots list once (relayed-wsl-host-twin.ts).
+  const directlyListedHosts = new Set(
+    hosts.filter((host) => host.state === 'live').map((host) => host.hostId)
+  )
+  const directlyListedEnvironments = (input.runtimeEnvironments ?? []).filter((environment) =>
+    directlyListedHosts.has(toRuntimeExecutionHostId(environment.id))
+  )
+  listRelayedWslBotHosts(
+    input,
+    pairedMachineIds,
+    previous,
+    hosts,
+    updateNeeded,
+    directlyListedEnvironments
+  )
   const sharedBotHosts = input.sharedBotHosts ?? []
   for (const shared of sharedBotHosts) {
     hosts.push({

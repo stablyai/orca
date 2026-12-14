@@ -104,7 +104,8 @@ export function buildFeedHostOptions(
     ),
     runtimeEnvironments: servers.map(({ parsed, host }) => ({
       id: parsed.environmentId,
-      name: host.label
+      name: host.label,
+      ...(host.runtimeId ? { runtimeId: host.runtimeId } : {})
     })),
     hostLabelOverrides: view.hostLabelOverrides,
     localHostLabel: view.localHostLabel,

@@ -18,6 +18,8 @@ export type RelayedWslHostView = {
   /** Its machine's Orca stopped it idle: a person's call here wakes it, and nothing automatic
    *  (a stream, a bot read) may, so it is followed only once a list says it is awake again. */
   idle?: true
+  /** The running server its machine last verified, used to pair it with a direct pairing of it. */
+  runtimeId?: string
 }
 
 /** One paired machine that vouched for the relay, and its WSL hosts; null when its list failed,

@@ -20,6 +20,7 @@ import {
   annotateRelayedWslHosts,
   readRelayedWslHosts
 } from '../remote-runtime/relay/relayed-wsl-hosts'
+import { directlyPairedTwinEnvironmentIds } from '../remote-runtime/relay/relayed-wsl-host-twin'
 import { getSshConnectionHealth, type EphemeralVmHostLifecycle } from './execution-host-health'
 import { applyEphemeralVmHostLifecycles } from './execution-host-vm-lifecycle'
 import type {
@@ -105,6 +106,55 @@ function addRuntimeHost(
     remoteControlState: remoteControl ?? null,
     ...(source ? { source } : {})
   })
+}
+
+/** A WSL host relayed through a machine this client also pairs directly is one computer: the direct
+ *  row stands for it while that pairing is available, as an SSH host stands for its managed server. */
+function mergeDirectlyPairedWslTwins(
+  hosts: Map<ExecutionHostId, ExecutionHostRegistryEntry>,
+  statusByEnvironmentId: RuntimeStatusByEnvironmentId | undefined,
+  runtimeEnvironments: readonly RuntimeEnvironmentSummary[]
+): void {
+  for (const view of readRelayedWslHosts()) {
+    const relayedHostId = toRuntimeExecutionHostId(view.environmentId)
+    const relayedHost = hosts.get(relayedHostId)
+    if (!relayedHost || relayedHost.mergedIntoHostId) {
+      continue
+    }
+    const shown = directlyPairedTwinEnvironmentIds(view, {
+      environments: runtimeEnvironments,
+      statuses: statusByEnvironmentId
+    })
+      .map((environmentId) => ({
+        environmentId,
+        host: hosts.get(toRuntimeExecutionHostId(environmentId))
+      }))
+      .find(
+        (candidate): candidate is { environmentId: string; host: ExecutionHostRegistryEntry } => {
+          if (!candidate.host || candidate.host.mergedIntoHostId) {
+            return false
+          }
+          // A picker without statuses still prefers a direct pairing; a known unavailable one leaves the relay shown.
+          return (
+            !statusByEnvironmentId?.get(candidate.environmentId) ||
+            candidate.host.health === 'available'
+          )
+        }
+      )
+    if (!shown) {
+      continue
+    }
+    const direct = shown.host
+    hosts.set(direct.id, {
+      ...direct,
+      aliasHostIds: [...(direct.aliasHostIds ?? []), relayedHostId]
+    })
+    hosts.set(relayedHostId, {
+      ...relayedHost,
+      label: direct.label,
+      mergedIntoHostId: direct.id
+    })
+  }
 }
 
 export function buildExecutionHostRegistry(args: {
@@ -229,6 +279,11 @@ export function buildExecutionHostRegistry(args: {
     runtimeEnvironments: args.runtimeEnvironments ?? [],
     sshConnectionStates: args.sshConnectionStates
   })
+  mergeDirectlyPairedWslTwins(
+    hosts,
+    args.runtimeStatusByEnvironmentId,
+    args.runtimeEnvironments ?? []
+  )
   applyEphemeralVmHostLifecycles(hosts, args.ephemeralVmHosts, args.runtimeStatusByEnvironmentId)
 
   const overrides = args.hostLabelOverrides

@@ -87,7 +87,7 @@ export function buildSidebarHostOptions(
     runtimeStatusByEnvironmentId?: ReadonlyMap<string, RuntimeEnvironmentStatus>
     runtimeEnvironments?: readonly Pick<
       PublicKnownRuntimeEnvironment,
-      'id' | 'name' | 'source' | 'orcadDeployment'
+      'id' | 'name' | 'source' | 'orcadDeployment' | 'runtimeId'
     >[]
     // Apply display-label overrides consistently across sidebar host controls.
     hostLabelOverrides?: ReadonlyMap<ExecutionHostId, string>

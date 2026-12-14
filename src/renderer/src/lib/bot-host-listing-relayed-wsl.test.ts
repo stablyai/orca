@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createStore } from 'zustand/vanilla'
+import type { Bot } from '../../../shared/bot-types'
 import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import { toRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { setRelayedWslHosts } from '../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import type { RelayedWslHostView } from '../../../shared/remote-runtime/relay/relayed-wsl-host-view'
@@ -18,7 +23,7 @@ import {
   installBotHostListing,
   type BotHostListingInput
 } from './bot-host-listing'
-import { readBotHostState, setBotHostListing } from './bot-catalog-snapshot'
+import { publishBots, readBotHostState, readBots, setBotHostListing } from './bot-catalog-snapshot'
 
 const MACHINE = 'win-desktop'
 const RELAYED = toRelayedWslHostEnvironmentId({
@@ -44,16 +49,44 @@ const machine = {
   pairingRevision: 1
 } as unknown as AppState['runtimeEnvironments'][number]
 
-const verified = (environmentId: string, capabilities: string[]) =>
+const verified = (
+  environmentId: string,
+  capabilities: string[],
+  runtimeId = `${environmentId}-runtime`
+) =>
   runtimeEnvironmentStatusFromSnapshot({
     environmentId,
     pairingRevision: 0,
     sequence: 1,
     checkedAt: 1,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: listing reads only capabilities.
-    status: { runtimeId: `${environmentId}-runtime`, capabilities } as RuntimeStatus,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: listing reads only status facts.
+    status: { runtimeId, capabilities } as RuntimeStatus,
     verification: 'verified',
     transport: 'ready'
+  })
+
+const unreachable = (environmentId: string, runtimeId: string) =>
+  runtimeEnvironmentStatusFromSnapshot({
+    environmentId,
+    pairingRevision: 0,
+    sequence: 1,
+    checkedAt: 1,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: listing reads only status facts.
+    status: { runtimeId } as RuntimeStatus,
+    verification: 'unavailable',
+    transport: 'disconnected'
+  })
+
+const connecting = (environmentId: string, runtimeId: string) =>
+  runtimeEnvironmentStatusFromSnapshot({
+    environmentId,
+    pairingRevision: 0,
+    sequence: 1,
+    checkedAt: 1,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: listing reads only status facts.
+    status: { runtimeId } as RuntimeStatus,
+    verification: 'checking',
+    transport: 'connecting'
   })
 
 function statuses(hostCapabilities: string[] | null, machineUp = true): RuntimeStatuses {
@@ -132,6 +165,134 @@ describe('bots on a paired machine’s own WSL host', () => {
       state: null,
       updateNeeded: false
     })
+  })
+})
+
+describe('a WSL host this client also pairs directly', () => {
+  const DIRECT = 'wsl-orcad'
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: listing reads only id, key and pairing.
+  const direct = {
+    id: DIRECT,
+    name: 'Ubuntu',
+    hostKeyFingerprint: 'fp-wsl',
+    pairingRevision: 1
+  } as unknown as AppState['runtimeEnvironments'][number]
+
+  const paired = (
+    relayedRuntimeId: string,
+    directRuntimeId: string | null = relayedRuntimeId
+  ): RuntimeStatuses =>
+    new Map([
+      [MACHINE, verified(MACHINE, [])],
+      [RELAYED, verified(RELAYED, [BOTS_MOBILE_RUNTIME_CAPABILITY], relayedRuntimeId)],
+      ...(directRuntimeId
+        ? [[DIRECT, verified(DIRECT, [BOTS_MOBILE_RUNTIME_CAPABILITY], directRuntimeId)] as const]
+        : [])
+    ])
+
+  const directEnvironment = (runtimeId: string) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: listing reads only id, key and pairing.
+    ({
+      ...direct,
+      runtimeId
+    }) as unknown as AppState['runtimeEnvironments'][number]
+
+  const computedListing = (
+    runtimeStatusByEnvironmentId: RuntimeStatuses,
+    runtimeEnvironments: AppState['runtimeEnvironments'] = [machine, direct]
+  ) =>
+    computeBotHostListing(
+      {
+        runtimeEnvironments,
+        runtimeEnvironmentCatalogHydrated: true,
+        folderWorkspaces: [],
+        runtimeStatusByEnvironmentId,
+        relayedWslHosts: [view()]
+      },
+      { state: () => null, updateNeeded: [] },
+      { webClient: false }
+    )
+
+  const listedStates = (
+    runtimeStatusByEnvironmentId: RuntimeStatuses,
+    runtimeEnvironments?: AppState['runtimeEnvironments']
+  ) =>
+    new Map(
+      computedListing(runtimeStatusByEnvironmentId, runtimeEnvironments).hosts.map((host) => [
+        host.hostId,
+        host.state
+      ])
+    )
+
+  const serverBot = (hostId: ExecutionHostId): Bot => ({
+    id: 'same-server-bot',
+    name: 'Release Helper',
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog stamps a runtime host on remote bots.
+    hostId: hostId as Bot['hostId'],
+    folder: 'release-helper',
+    folderWorkspaceId: 'release-helper-home',
+    chatSessionId: 'session-same-server',
+    agent: 'claude',
+    avatar: null,
+    paused: false,
+    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+    members: [],
+    slack: null,
+    linear: null,
+    github: null,
+    createdAt: 1,
+    updatedAt: 1
+  })
+
+  it('lists the host once, through the direct pairing rather than the relay too', () => {
+    const states = listedStates(paired('wsl-runtime'))
+    expect(states.get(toRuntimeExecutionHostId(DIRECT))).toBe('live')
+    expect(states.has(HOST)).toBe(false)
+  })
+
+  it('reads the server’s bots once, from the one host that lists them', () => {
+    const result = computedListing(paired('wsl-runtime'))
+    setBotHostListing(result)
+    try {
+      const sameServerHosts = result.hosts.filter(
+        (host) => host.state === 'live' && host.hostId !== LOCAL_EXECUTION_HOST_ID
+      )
+      expect(sameServerHosts.map((host) => host.hostId)).toEqual([toRuntimeExecutionHostId(DIRECT)])
+      for (const host of sameServerHosts) {
+        publishBots([serverBot(host.hostId)], undefined, host.hostId)
+      }
+      expect(readBots().filter((bot) => bot.id === 'same-server-bot')).toHaveLength(1)
+    } finally {
+      setBotHostListing({
+        hosts: [{ hostId: LOCAL_EXECUTION_HOST_ID, state: 'live' }],
+        updateNeeded: []
+      })
+    }
+  })
+
+  it('keeps the relayed copy while the direct pairing is not up', () => {
+    expect(listedStates(paired('wsl-runtime', null)).get(HOST)).toBe('live')
+  })
+
+  it('keeps the relayed copy while the direct pairing is configured but unreachable', () => {
+    for (const directStatus of [
+      unreachable(DIRECT, 'wsl-runtime'),
+      connecting(DIRECT, 'wsl-runtime')
+    ]) {
+      const states = listedStates(
+        new Map([
+          [MACHINE, verified(MACHINE, [])],
+          [RELAYED, verified(RELAYED, [BOTS_MOBILE_RUNTIME_CAPABILITY], 'wsl-runtime')],
+          [DIRECT, directStatus]
+        ]),
+        [machine, directEnvironment('wsl-runtime')]
+      )
+      expect(states.get(HOST)).toBe('live')
+    }
+  })
+
+  it('keeps a relayed host beside a direct pairing that names another runtime', () => {
+    expect(listedStates(paired('wsl-runtime', 'other-runtime')).get(HOST)).toBe('live')
   })
 })
 

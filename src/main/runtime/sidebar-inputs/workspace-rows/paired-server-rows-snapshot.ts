@@ -22,16 +22,27 @@ export function pairedServerRowsSnapshot(
           hostLabelOverrides: hostLabelOverrides
         })
       : []
-    ).map(({ environmentId, label, health, compatibility, pairedDeviceId, installationId }) => [
-      environmentId,
-      {
+    ).map(
+      ({
+        environmentId,
         label,
         health,
         compatibility,
         pairedDeviceId,
-        ...(installationId ? { installationId } : {})
-      }
-    ])
+        installationId,
+        runtimeId
+      }) => [
+        environmentId,
+        {
+          label,
+          health,
+          compatibility,
+          pairedDeviceId,
+          ...(installationId ? { installationId } : {}),
+          ...(runtimeId ? { runtimeId } : {})
+        }
+      ]
+    )
   )
   return {
     revision: revision,
