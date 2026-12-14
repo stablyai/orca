@@ -11,26 +11,36 @@ import type {
   TerminalCursorLine
 } from './terminal-cursor-line-context'
 
+/** Undimmed placeholders keep a set, non-bold foreground; typed text keeps the default one. */
+export function isPlaceholderStyledGlyph(cell: TerminalCursorCell): boolean {
+  return !cell.isFgDefault() && !cell.isBold()
+}
+
 function undimmedText<Cell extends TerminalCursorCell>(
   line: TerminalCursorLine<Cell>,
   clipped: ClippedTerminalLineColumns | undefined,
   fromX: number,
   trimRight: boolean,
   reusableCell?: Cell
-): string {
+): { text: string; placeholderStyle: boolean } {
   let text = ''
+  let placeholderStyle: boolean | undefined
   const end = clipped?.textEnd ?? line.length
   for (let x = fromX; x < end; x += 1) {
     const cell = line.getCell(x, reusableCell)
     if (!cell || cell.isDim() || cell.getWidth() === 0) {
       continue
     }
-    text += cell.getChars() || ' '
+    const chars = cell.getChars()
+    if (chars.trim()) {
+      placeholderStyle = (placeholderStyle ?? true) && isPlaceholderStyledGlyph(cell)
+    }
+    text += chars || ' '
   }
   if (!trimRight && clipped?.splitWideCell && fromX <= end) {
     text += ' '
   }
-  return trimRight ? text.trimEnd() : text
+  return { text: trimRight ? text.trimEnd() : text, placeholderStyle: placeholderStyle === true }
 }
 
 function readUndimmedTextAndFirstVisibleStyle<Cell extends TerminalCursorCell>(
@@ -141,6 +151,13 @@ export function readTerminalGridCursorLineContext<Cell extends TerminalCursorCel
     rowsBelowCustomForeground.push(scan?.firstVisibleStyle ?? false)
   }
   const trimAfterCursor = !(buffer.getLine(cursorRow + 1)?.isWrapped ?? false)
+  const afterCursor = undimmedText(
+    cursorLine,
+    cursorColumns,
+    buffer.cursorX,
+    trimAfterCursor,
+    reusableCell
+  )
   return {
     rows,
     typedRows,
@@ -160,13 +177,8 @@ export function readTerminalGridCursorLineContext<Cell extends TerminalCursorCel
           buffer.cursorX
         )
       : cursorLine.translateToString(true, 0, buffer.cursorX),
-    afterCursor: undimmedText(
-      cursorLine,
-      cursorColumns,
-      buffer.cursorX,
-      trimAfterCursor,
-      reusableCell
-    ),
+    afterCursor: afterCursor.text,
+    afterCursorPlaceholderStyle: afterCursor.placeholderStyle,
     rawAfterCursor: cursorColumns
       ? translateClippedTerminalLine(
           cursorLine,

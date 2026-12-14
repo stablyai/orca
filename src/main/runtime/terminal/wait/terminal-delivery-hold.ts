@@ -1,5 +1,6 @@
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import { antigravityComposerHoldsDraft } from '../../../../shared/terminal/input/antigravity-composer'
+import { readMiniMaxCodeComposerDraft } from '../../../../shared/terminal/input/minimax-code-composer'
 import { readOmpComposerDraft } from '../../../../shared/terminal/input/omp-composer'
 import { openCodeComposerHoldsDraft } from '../../../../shared/terminal/input/opencode-composer'
 import { piComposerHoldsDraft } from '../../../../shared/terminal/input/pi-composer'
@@ -22,7 +23,7 @@ export function isPtyActivelyTyping(facts: TerminalRunFactsRegister, ptyId: stri
   return lastTypedAt !== null && Date.now() - lastTypedAt < ACTIVE_TYPING_HOLD_MS
 }
 
-// Why: OpenCode, Pi, OMP, and Antigravity use custom or ASCII `>` composers outside `❯`/`›`/`»`.
+// Why: OpenCode, Pi, OMP, Antigravity, and MiniMax Code paint composers the `❯`/`›`/`»` reader misreads.
 function hasComposerDraft(
   agent: TerminalAgent | null,
   context: TerminalCursorContext | null
@@ -35,6 +36,9 @@ function hasComposerDraft(
   }
   if (context && agent === 'antigravity') {
     return antigravityComposerHoldsDraft(context)
+  }
+  if (agent === 'minimax-code') {
+    return !!readMiniMaxCodeComposerDraft(context)
   }
   if (agent === 'omp') {
     return !!(readOmpComposerDraft(context) ?? readTerminalComposerTypedText(context))
