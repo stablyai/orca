@@ -31,6 +31,8 @@ export type AiVaultScanOptions = {
   antigravityAppHome?: string
   /** Orca's managed Antigravity chat transcripts; resolved by the host process. */
   antigravityChatBrainDir?: string
+  /** Per-chat Antigravity session slot parents (`agy-sessions`, plus cross-drive fallback). */
+  antigravitySessionSlotsDirs?: readonly string[]
   includeAntigravityIdeSessions?: boolean
   copilotSessionsDir?: string
   cursorProjectsDir?: string
@@ -104,6 +106,12 @@ export type FileWithMtime = {
   nlink?: number
 }
 
+/** Takes files past a scan's `limit` instead of keeping them; `settle` applies its backpressure. */
+export type UnlimitedOverflowSink = {
+  add(file: FileWithMtime): void
+  settle(): Promise<void>
+}
+
 /** Numeric change stamp persisted in cache and search index `size_bytes` columns. */
 export function fileVersionStamp(
   file: Pick<FileWithMtime, 'sizeBytes' | 'revision'>
@@ -143,6 +151,8 @@ export type SessionFileDiscovery = {
   scopeFiles?: FileWithMtime[]
   // Conversation folder -> one top-level artifact file, seen while walking Antigravity brains.
   antigravityArtifactPaths?: ReadonlyMap<string, string>
+  // Names listed directly under an Antigravity brain root, one per conversation the root holds.
+  antigravityConversationIds?: ReadonlySet<string>
   // Declared roots not walked because they resolve to rootDir; rows under them are stale.
   aliasRootDirs?: readonly string[]
 }

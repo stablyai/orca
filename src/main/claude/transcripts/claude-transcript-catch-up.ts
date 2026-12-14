@@ -72,6 +72,8 @@ export async function catchUpClaudeTranscript(input: {
   logger?: StructuredAgentSessionLogger
   /** The transcript file, when the caller already found it. */
   transcriptPath?: string
+  /** True when this session routes via a custom endpoint, 3P provider, or external credential. */
+  externalAuth?: () => boolean
   /** A gone run's running turn: the import may join it, and reports where its rows ended it. */
   runningTurn?: {
     itemId: string
@@ -224,6 +226,7 @@ export async function catchUpClaudeTranscript(input: {
       items,
       rewound: planned.hasRows ? (tail?.rewound ?? !afterFirstPrompt) : null,
       check,
+      ...(input.externalAuth ? { externalAuth: input.externalAuth } : {}),
       ...(input.runningTurn
         ? {
             runningTurn: {

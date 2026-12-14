@@ -9,6 +9,7 @@ import {
   scheduleKeyboardAvoidanceMetrics
 } from '../viewport/keyboard-avoidance-metrics'
 import { emitModesIfChanged } from './mode-mirroring'
+import { handleDocumentPredictiveScroll, reconcileDocumentPredictiveEcho } from './predictive-echo'
 import { reportLaidOutCellBox } from '../viewport/laid-out-cell-box'
 
 type ObserverVisualSync = {
@@ -107,6 +108,7 @@ export function attachTermObservers(scope: TerminalDocumentScope) {
     scope.termObserverDisposables.push(
       scope.term.onScroll!(function () {
         scheduleObserverVisualSync(scope, true, true)
+        handleDocumentPredictiveScroll(scope)
       })
     )
   } catch {}
@@ -120,6 +122,7 @@ export function attachTermObservers(scope: TerminalDocumentScope) {
           reportScrolledUp(scope)
           scheduleKeyboardAvoidanceMetrics(scope)
           scheduleObserverVisualSync(scope, false, true)
+          reconcileDocumentPredictiveEcho(scope)
         })
       )
     }

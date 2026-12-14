@@ -23,8 +23,12 @@ import { botHostMcpAccess } from './bot-host-mcp-access'
 import { SessionMcpTools, type SessionHostMcpServers } from './session-mcp-tools'
 
 // An Orca sign-in to a host-list server is a list change its chats compare: only one whose server
-// it is restarts (its digest names the grant, never a token refresh or a lost sign-in).
-onMcpHostListSignInChanged(() => advanceBotToolsEpoch(mcpHostListFolder()))
+// it is restarts (its digest names the grant, never a token refresh or a lost-login probe).
+onMcpHostListSignInChanged((meta) => {
+  if (!meta?.displayOnly) {
+    advanceBotToolsEpoch(mcpHostListFolder())
+  }
+})
 
 /** `sessionId`: a chat's, whose agent may keep its tools across a restart (absent: a check's). */
 type LaunchRecord = { sessionId?: string; provider: string; location: { workspaceId: string } }

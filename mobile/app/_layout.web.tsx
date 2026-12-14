@@ -3,7 +3,6 @@ import { useWindowDimensions, View } from 'react-native'
 import { Slot, usePathname } from 'expo-router'
 import { SafeAreaFrameContext, SafeAreaInsetsContext } from 'react-native-safe-area-context'
 import { ZERO_SAFE_AREA_INSETS } from '../src/mobile-web-shell/bridge/page-geometry/bridge-safe-area-insets'
-import { DetailCardHostProvider } from '../src/components/detail-cards/detail-card-host'
 import { SideSafeArea } from '../src/layout/side-safe-area'
 import { usePageBridgeClient } from '../src/transport/connection/client-context.web'
 import { themedStyleSheet, useThemedStyles } from '../src/theme/themed-styles'
@@ -24,11 +23,9 @@ export default function PageRootLayout() {
     <SafeAreaFrameContext.Provider value={frame}>
       <SafeAreaInsetsContext.Provider value={insets}>
         <View style={[styles.root, transparent && styles.transparent]}>
-          <DetailCardHostProvider>
-            <SideSafeArea>
-              <Slot />
-            </SideSafeArea>
-          </DetailCardHostProvider>
+          <SideSafeArea>
+            <Slot />
+          </SideSafeArea>
         </View>
       </SafeAreaInsetsContext.Provider>
     </SafeAreaFrameContext.Provider>

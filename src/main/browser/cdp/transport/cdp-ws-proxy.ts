@@ -15,6 +15,7 @@ import type { AgentInputFocusGuard } from '../input/agent-input-focus-guard'
 import { CdpPageInputCommands, type ShowAgentPointer } from '../input/cdp-page-input-commands'
 import { admitCdpProxyRequest, verifyCdpProxyUpgrade } from './cdp-loopback-request-guard'
 import { parseCdpClientCommand } from './cdp-client-command'
+import { screenAgentCdpCommand } from './cdp-agent-storage-wipe-guard'
 import {
   assertRemoteCliPageAccess,
   runUnderRemoteCliPageAdmission
@@ -217,9 +218,8 @@ export class CdpWsProxy {
       }
       return
     }
-    const msg = envelope.command
-    const clientId = msg.id
-    this.responder.recordRequestSessionId(client, clientId, msg)
+    const clientId = envelope.command.id
+    this.responder.recordRequestSessionId(client, clientId, envelope.command)
     // Refuse every step of a revoked helper, including reads.
     try {
       assertRemoteCliPageAccess(this.webContents.id)
@@ -231,6 +231,13 @@ export class CdpWsProxy {
       )
       return
     }
+    // This socket only serves agents; a profile-wide cookie wipe signs the user out everywhere.
+    const screened = screenAgentCdpCommand(envelope.command.method, envelope.command.params)
+    if (screened.refusal !== null) {
+      this.responder.sendError(clientId, screened.refusal, client)
+      return
+    }
+    const msg = { ...envelope.command, params: screened.params }
 
     if (this.discovery.handleCommand(client, clientId, msg)) {
       return
@@ -271,22 +278,13 @@ export class CdpWsProxy {
       void this.pageCapture.handlePrintToPdf(client, clientId, msg.params ?? {})
       return
     }
-    if (msg.method === 'IO.read') {
-      const params = msg.params ?? {}
-      if (this.pageCapture.ownsHandle(params)) {
-        this.pageCapture.handleStreamRead(client, clientId, params)
-        return
-      }
-      this.debuggerChannel.forwardCommand(client, clientId, msg.method, params, msg.sessionId)
+    // Other streams fall through to the debugger.
+    if (msg.method === 'IO.read' && this.pageCapture.ownsHandle(msg.params ?? {})) {
+      this.pageCapture.handleStreamRead(client, clientId, msg.params ?? {})
       return
     }
-    if (msg.method === 'IO.close') {
-      const params = msg.params ?? {}
-      if (this.pageCapture.ownsHandle(params)) {
-        this.pageCapture.handleStreamClose(client, clientId, params)
-        return
-      }
-      this.debuggerChannel.forwardCommand(client, clientId, msg.method, params, msg.sessionId)
+    if (msg.method === 'IO.close' && this.pageCapture.ownsHandle(msg.params ?? {})) {
+      this.pageCapture.handleStreamClose(client, clientId, msg.params ?? {})
       return
     }
     // Root-session input needs guest routing; frame sessions already target their frame.

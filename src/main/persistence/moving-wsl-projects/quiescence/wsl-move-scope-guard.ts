@@ -351,6 +351,11 @@ export function isWslMoveWorkspaceHostOwned(workspaceId: string): boolean {
   return wslMoveHostDistro(wslMoveProjectRefForWorkspace(workspaceId)) !== null
 }
 
+/** A retained local row of a project a committed move gave to its WSL host; its Git runs there. */
+export function isWslMoveRepoHostOwned(repo: HostedRow & { id: string }): boolean {
+  return isLocalWslMoveRow(repo) && wslMoveHostDistro({ repoId: repo.id }) !== null
+}
+
 export function isLocalWslMoveRow(row: HostedRow): boolean {
   return !row.connectionId && isWslMoveSourceHost(row.executionHostId)
 }

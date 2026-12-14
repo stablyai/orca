@@ -8,13 +8,16 @@ export const REMOTE_RUNTIME_CONNECT_TIMEOUT_MS = 12_000
 /** The `ws` message for an elapsed `handshakeTimeout`; matched, never thrown by us. */
 export const WS_HANDSHAKE_TIMEOUT_MESSAGE = 'Opening handshake has timed out'
 
+/** ws's 30 s default would hold a CLI process open after its reply, waiting on a close frame a slow host may never answer. */
+const REMOTE_RUNTIME_CLOSE_TIMEOUT_MS = 1_000
+
 /** Keep this phrase: code-less subscribe IPC relies on RECOVERABLE_MESSAGE_FRAGMENTS and REMOTE_RUNTIME_UNREACHABLE_RE. */
 export const REMOTE_RUNTIME_CONNECT_FAILURE_PHRASE = 'Could not connect to the remote Orca runtime'
 
 export function remoteRuntimeConnectOptions<TOptions extends ClientOptions>(
   options?: TOptions,
   connectTimeoutMs?: number
-): TOptions & { handshakeTimeout: number } {
+): TOptions & { handshakeTimeout: number; closeTimeout: number } {
   return {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the empty default stands in for an absent TOptions; every property it could carry is optional, and the spread below is the only use.
     ...(options ?? ({} as TOptions)),
@@ -24,7 +27,8 @@ export function remoteRuntimeConnectOptions<TOptions extends ClientOptions>(
       Number.isFinite(connectTimeoutMs) &&
       connectTimeoutMs > 0
         ? connectTimeoutMs
-        : REMOTE_RUNTIME_CONNECT_TIMEOUT_MS
+        : REMOTE_RUNTIME_CONNECT_TIMEOUT_MS,
+    closeTimeout: REMOTE_RUNTIME_CLOSE_TIMEOUT_MS
   }
 }
 

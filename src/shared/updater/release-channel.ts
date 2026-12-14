@@ -47,8 +47,11 @@ const DEV_CHANNEL_PLATFORMS: Readonly<Record<DedicatedRepoChannel, readonly Node
 /** Shared availability copy must stay aligned with the platform table. */
 export const DEV_CHANNEL_PLATFORM_LABEL = 'macOS, Windows, and Linux'
 
-/** electron-builder publish channel for native Windows ARM64; x64 (including under ARM emulation) keeps `latest`. */
-export const WINDOWS_ARM64_UPDATE_CHANNEL = 'latest-arm64'
+/** Bridge update channels for signed Windows stable/RC builds; pre-bridge clients keep `latest*.yml`. */
+export const WINDOWS_X64_UPDATE_CHANNEL = 'stable'
+export const WINDOWS_ARM64_UPDATE_CHANNEL = 'stable-arm64'
+export const LEGACY_WINDOWS_X64_UPDATE_CHANNEL = 'latest'
+export const LEGACY_WINDOWS_ARM64_UPDATE_CHANNEL = 'latest-arm64'
 
 function isWindowsArm64Build(platform: NodeJS.Platform, arch: string | undefined): boolean {
   return platform === 'win32' && arch === 'arm64'
@@ -170,17 +173,28 @@ export function getReleaseNotesUrlForVersion(version: string | null): string {
 /** Require each platform’s updater manifest: missing/in-progress platform legs must not offer picker entries whose downloads 404. */
 const PLATFORM_UPDATE_MANIFESTS: Partial<Record<NodeJS.Platform, readonly string[]>> = {
   darwin: ['latest-mac.yml'],
-  win32: ['latest.yml'],
+  win32: [`${WINDOWS_X64_UPDATE_CHANNEL}.yml`, `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`],
   // Both, because one release carries x64 and arm64 and either makes it installable.
   linux: ['latest-linux.yml', 'latest-linux-arm64.yml']
 }
 
 export function getUpdateManifestNamesForPlatform(
   platform: NodeJS.Platform,
-  arch?: string
+  arch?: string,
+  channel?: ReleaseChannel
 ): readonly string[] {
-  if (isWindowsArm64Build(platform, arch)) {
-    return [`${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`]
+  if (platform === 'win32') {
+    // Unsigned dev channels (hourly/adhoc) live in dedicated repos and remain on latest.yml.
+    if (channel && hasDedicatedReleaseRepo(channel)) {
+      return [`${LEGACY_WINDOWS_X64_UPDATE_CHANNEL}.yml`]
+    }
+    if (isWindowsArm64Build(platform, arch)) {
+      return [`${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`]
+    }
+    if (arch) {
+      return [`${WINDOWS_X64_UPDATE_CHANNEL}.yml`]
+    }
+    return PLATFORM_UPDATE_MANIFESTS.win32 ?? []
   }
   if (platform === 'linux' && arch) {
     return [arch === 'x64' ? 'latest-linux.yml' : `latest-linux-${arch}.yml`]
@@ -188,13 +202,29 @@ export function getUpdateManifestNamesForPlatform(
   return PLATFORM_UPDATE_MANIFESTS[platform] ?? []
 }
 
-/** True when the release carries an artifact this platform's updater can install. */
+/** True when the release carries an artifact this platform's updater can install.
+ *  Windows main-repo releases accept legacy `latest*.yml` alongside `stable*.yml` so compatible
+ *  pre-bridge historical builds remain selectable in the release picker (pinned switching falls back
+ *  to `latest*.yml` only when `stable*.yml` is 404). */
 export function hasInstallableArtifactForPlatform(
   platform: NodeJS.Platform,
   assetNames: readonly string[],
-  arch?: string
+  arch?: string,
+  channel?: ReleaseChannel
 ): boolean {
-  const manifests = getUpdateManifestNamesForPlatform(platform, arch)
+  const manifests = [...getUpdateManifestNamesForPlatform(platform, arch, channel)]
+  if (platform === 'win32' && !(channel && hasDedicatedReleaseRepo(channel))) {
+    if (isWindowsArm64Build(platform, arch)) {
+      manifests.push(`${LEGACY_WINDOWS_ARM64_UPDATE_CHANNEL}.yml`)
+    } else if (arch) {
+      manifests.push(`${LEGACY_WINDOWS_X64_UPDATE_CHANNEL}.yml`)
+    } else {
+      manifests.push(
+        `${LEGACY_WINDOWS_X64_UPDATE_CHANNEL}.yml`,
+        `${LEGACY_WINDOWS_ARM64_UPDATE_CHANNEL}.yml`
+      )
+    }
+  }
   // Unknown platforms should fail with a download explanation rather than an empty picker.
   if (manifests.length === 0) {
     return true

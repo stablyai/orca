@@ -9,6 +9,9 @@ const { netRequestMock, netFetchMock } = vi.hoisted(() => ({
   netFetchMock: vi.fn()
 }))
 vi.mock('electron', () => ({ net: { request: netRequestMock, fetch: netFetchMock } }))
+vi.mock('../../network/http-client', () => ({
+  getMainHttpClient: () => ({ fetch: netFetchMock, proxySession: () => undefined })
+}))
 vi.mock('./updater-release-api-token', () => ({
   resolveReleaseApiToken: async () => null,
   rejectReleaseApiToken: () => {}
@@ -109,19 +112,19 @@ describe('remote server update distribution', () => {
     [
       'Windows app x64',
       { hostPlatform: 'win32', installMode: 'interactive', distribution: app('x64') },
-      ['latest.yml'],
+      ['stable.yml'],
       'ready'
     ],
     [
       'Windows app arm64',
       { hostPlatform: 'win32', installMode: 'interactive', distribution: app('arm64') },
-      ['latest-arm64.yml'],
+      ['stable-arm64.yml'],
       'ready'
     ],
     [
       'Windows app no report',
       { hostPlatform: 'win32', installMode: 'interactive' },
-      ['latest.yml', 'latest-arm64.yml'],
+      ['stable.yml', 'stable-arm64.yml'],
       'ready'
     ],
     [

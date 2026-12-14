@@ -2,13 +2,16 @@ import { net } from 'electron'
 import { parse } from 'yaml'
 import {
   getUpdateManifestNamesForPlatform,
-  WINDOWS_ARM64_UPDATE_CHANNEL
+  WINDOWS_ARM64_UPDATE_CHANNEL,
+  WINDOWS_X64_UPDATE_CHANNEL
 } from '../../../shared/updater/release-channel'
 import type {
   RemoteServerUpdateDistribution,
   RemoteServerUpdateInstallMode
 } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { readManifestDaemonProtocolVersion } from '../../../shared/updater/daemon-protocol-downgrade'
+import { answerProxyLoginOnce } from '../../network/electron-proxy-credentials'
+import { getMainHttpClient } from '../../network/http-client'
 import { isWindowsArm64 } from '../../windows-arm64'
 import { raceWithAbort } from './updater-release-delay'
 
@@ -21,7 +24,7 @@ export function getReleaseDownloadUrl(tag: string): string {
   return `${RELEASES_DOWNLOAD_BASE}/${encodeURIComponent(tag)}`
 }
 
-function getPlatformManifestName(): string {
+export function getPlatformManifestName(): string {
   if (process.platform === 'darwin') {
     return 'latest-mac.yml'
   }
@@ -32,7 +35,7 @@ function getPlatformManifestName(): string {
   if (isWindowsArm64()) {
     return `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`
   }
-  return 'latest.yml'
+  return `${WINDOWS_X64_UPDATE_CHANNEL}.yml`
 }
 
 function getReleaseManifestUrl(tag: string): string {
@@ -86,6 +89,10 @@ export function requestReleaseHead(
   }
   return new Promise((resolve) => {
     const request = net.request({ method: 'HEAD', url: assetUrl, redirect })
+    const proxySession = getMainHttpClient().proxySession()
+    if (proxySession) {
+      answerProxyLoginOnce(request, proxySession)
+    }
     let settled = false
     const onAbort = (): void => {
       try {
@@ -192,10 +199,7 @@ function parseDistribution(
   if (typeof kind !== 'string' || typeof arch !== 'string') {
     return null
   }
-  if (kind !== 'app' && kind !== 'server') {
-    return 'unknown-kind'
-  }
-  return { kind, arch: arch.trim() }
+  return kind === 'app' || kind === 'server' ? { kind, arch: arch.trim() } : 'unknown-kind'
 }
 
 function getExplicitDistributionProbeAssets(
@@ -212,26 +216,24 @@ function getExplicitDistributionProbeAssets(
     return ['latest-mac.yml']
   }
   if (hostPlatform === 'win32') {
-    return [distribution.arch === 'arm64' ? `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml` : 'latest.yml']
+    return [
+      `${distribution.arch === 'arm64' ? WINDOWS_ARM64_UPDATE_CHANNEL : WINDOWS_X64_UPDATE_CHANNEL}.yml`
+    ]
   }
-  if (hostPlatform === 'linux') {
-    return [distribution.arch === 'arm64' ? 'latest-linux-arm64.yml' : 'latest-linux.yml']
-  }
-  return null
+  return hostPlatform === 'linux'
+    ? [distribution.arch === 'arm64' ? 'latest-linux-arm64.yml' : 'latest-linux.yml']
+    : null
 }
 
 export function getRemoteServerRequiredAsset(
   target: RemoteServerReleaseTarget
 ): string | undefined {
-  const parsed = parseDistribution(target.distribution)
-  if (parsed === 'unknown-kind') {
+  const assets = getRemoteServerProbeAssets(target)
+  if (!assets || assets.length !== 1) {
     return undefined
   }
-  if (parsed) {
-    return getExplicitDistributionProbeAssets(target.hostPlatform, parsed)?.[0]
-  }
-  return target.hostPlatform === 'linux' && target.installMode === 'supervised-headless-serve'
-    ? ORCA_SERVER_SHA256SUMS_ASSET
+  return parseDistribution(target.distribution) || assets[0] === ORCA_SERVER_SHA256SUMS_ASSET
+    ? assets[0]
     : undefined
 }
 
@@ -239,19 +241,16 @@ export function getRemoteServerProbeAssets(
   target: RemoteServerReleaseTarget
 ): readonly string[] | null {
   const parsed = parseDistribution(target.distribution)
-  if (parsed === 'unknown-kind') {
-    return null
-  }
   if (parsed) {
-    return getExplicitDistributionProbeAssets(target.hostPlatform, parsed)
+    return parsed === 'unknown-kind'
+      ? null
+      : getExplicitDistributionProbeAssets(target.hostPlatform, parsed)
   }
-  if (target.hostPlatform === 'linux' && target.installMode === 'supervised-headless-serve') {
-    return [ORCA_SERVER_SHA256SUMS_ASSET]
-  }
-  if (target.hostPlatform === 'win32') {
-    return ['latest.yml', `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`]
-  }
-  return target.hostPlatform ? getUpdateManifestNamesForPlatform(target.hostPlatform) : []
+  return target.hostPlatform === 'linux' && target.installMode === 'supervised-headless-serve'
+    ? [ORCA_SERVER_SHA256SUMS_ASSET]
+    : target.hostPlatform
+      ? getUpdateManifestNamesForPlatform(target.hostPlatform)
+      : []
 }
 
 export async function probeRemoteServerTagReadiness(
@@ -294,7 +293,7 @@ export async function getPlatformManifestStatus(
     const fetchSignal = signal
       ? AbortSignal.any([AbortSignal.timeout(FETCH_TIMEOUT_MS), signal])
       : AbortSignal.timeout(FETCH_TIMEOUT_MS)
-    const res = await net.fetch(manifestUrl, { signal: fetchSignal })
+    const res = await getMainHttpClient().fetch(manifestUrl, { signal: fetchSignal })
     if (res.status === 404) {
       return status('not-ready')
     }

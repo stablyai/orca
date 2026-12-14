@@ -53,9 +53,9 @@ export function keptClaudeAgentRelay(
   return isKeptConnection(connection) ? connection.kept : null
 }
 
-/** The one note a chat shows when its kept agent couldn't take a message and a new one did; every
- *  message that agent turned away shares it. */
-export function noteKeptClaudeAgentReplaced(session: {
+/** The one note a chat shows when its agent (kept or faulted) couldn't take a message and a new one
+ *  did; every message that agent turned away shares it. */
+export function noteClaudeAgentReplaced(session: {
   events: StructuredAgentSessionEventSink | undefined
   acquisitionGeneration: string
 }): void {

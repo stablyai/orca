@@ -145,15 +145,16 @@ export type RefreshAgentsResult = {
 /** Refresh login-shell PATH so newly installed CLIs appear without restarting Orca. */
 export async function refreshShellPathAndDetectAgents(
   context?: PreflightRuntimeContext,
-  options?: InstalledAgentDetectionOptions
+  options?: InstalledAgentDetectionOptions,
+  force: boolean | 'if-idle' = true
 ): Promise<RefreshAgentsResult> {
+  const nextOptions = force === true ? { ...options, clearShimCache: true } : options
   const wslTarget = getPreflightWslTarget(context)
   if (wslTarget) {
     // Discard cached guest PATH before detecting a newly installed WSL CLI.
     invalidateWslGuestEnvironment(wslTarget.distro)
-    const agents = await detectInstalledAgents(context, options)
     return {
-      agents,
+      agents: await detectInstalledAgents(context, nextOptions),
       addedPathSegments: [],
       shellHydrationOk: true,
       pathSource: 'sync_seed_only',
@@ -161,11 +162,13 @@ export async function refreshShellPathAndDetectAgents(
     }
   }
 
-  const hydration = await hydrateShellPath({ force: true })
+  const hydration = await hydrateShellPath({ force })
   const added = hydration.ok ? mergePathSegments(hydration.segments) : []
-  const agents = await detectInstalledAgents(context, options)
+  if (force === true && process.platform === 'win32') {
+    await refreshAgentCommandSearchPath(true, context)
+  }
   return {
-    agents,
+    agents: await detectInstalledAgents(context, nextOptions),
     addedPathSegments: added,
     shellHydrationOk: hydration.ok,
     pathSource: hydration.ok ? 'shell_hydrate' : 'sync_seed_only',

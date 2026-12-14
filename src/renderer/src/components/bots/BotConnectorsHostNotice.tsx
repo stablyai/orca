@@ -140,14 +140,14 @@ function SignInWaiting({
         <span>
           {firstSignIn
             ? t(
-                'bots.host.signIn.waitingFirst',
-                'Log in with the Orca account {{host}} should use, in Orca’s browser for {{host}}. Check the page shows {{code}}.',
+                'bots.host.signIn.waitingFirstSystemBrowser',
+                'Log in with the Orca account {{host}} should use in your browser. Check the page shows {{code}}.',
                 { host, code }
               )
             : t(
-                'bots.host.signIn.waiting',
-                'Approve in Orca’s browser for {{host}}. Check the page shows {{code}}.',
-                { host, code }
+                'bots.host.signIn.waitingSystemBrowser',
+                'Approve in your browser. Check the page shows {{code}}.',
+                { code }
               )}
         </span>
       </p>
@@ -159,6 +159,7 @@ function SignInWaiting({
             void window.api.ui
               .writeClipboardText(view.prompt.verificationUrl)
               .then(() => toast.success(t('bots.host.signIn.copied', 'Link copied.')))
+              .catch(() => undefined)
           }
         >
           {t('bots.host.signIn.copyLink', 'Copy link')}
@@ -198,7 +199,6 @@ export function BotHostSignInControl({
         className="self-start"
         disabled={signIn.phase === 'starting'}
         onClick={() => {
-          showSignInBesidePage(hostId, bot)
           void startBotHostSignIn(hostId, bot ?? undefined)
         }}
       >

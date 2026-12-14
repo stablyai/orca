@@ -4,6 +4,7 @@ import {
   MobileConnectorSourceIcon,
   MobileGoogleMark
 } from '../../../bots/MobileConnectorSourceIcon'
+import { EVENT_GLYPH_SIZE } from './messages/MobileNativeChatEventRow'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 
 // Connectors draw their own logo; the rest a plain mark.
@@ -28,7 +29,7 @@ export function MobileAutomationMark({
   const colors = useMobileColors()
   const Icon = PLAIN[mark]
   return Icon ? (
-    <Icon size={14} color={colors.textMuted} strokeWidth={2} />
+    <Icon size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />
   ) : mark === 'google' ? (
     <MobileGoogleMark />
   ) : mark === 'github' || mark === 'slack' || mark === 'linear' ? (
