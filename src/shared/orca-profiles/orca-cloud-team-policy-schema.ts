@@ -16,6 +16,10 @@ const requiredPluginRuleSchema = lazyZodSchema(() =>
   })
 )
 
+export const agentCliPolicyModeSchema = lazyZodSchema(() =>
+  z.enum(['member', 'off', 'remind', 'auto', 'unknown']).catch('unknown')
+)
+
 export const orcaCloudTeamPolicySchema = lazyZodSchema(() =>
   z.object({
     orgIds: z.array(z.string().min(1)).min(1),
@@ -29,6 +33,7 @@ export const orcaCloudTeamPolicySchema = lazyZodSchema(() =>
     requiredPlugins: z.array(z.string().refine(isQualifiedPluginKey)).optional(),
     requiredPluginRules: z.array(requiredPluginRuleSchema).optional(),
     blockedPlugins: z.array(z.string().refine(isQualifiedPluginKey)).optional(),
+    agentCliUpdateMode: agentCliPolicyModeSchema.optional(),
     updateChannel: z.enum(['stable', 'rc']).optional(),
     updateDelayDays: z.number().int().min(0).max(90).optional(),
     minimumVersion: z.string().max(64).refine(isValidAppVersion).optional(),

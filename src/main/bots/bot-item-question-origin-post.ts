@@ -18,6 +18,7 @@ import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 import {
   botItemQuestionCardText,
   botItemQuestionChoices,
+  botItemQuestionOriginEnabled,
   botItemQuestionPostId,
   botItemQuestionSettledText,
   botItemQuestionThread,
@@ -57,6 +58,7 @@ export type PostedOriginAsk = {
 }
 
 export type BotItemQuestionOriginDeps = {
+  enabled?: boolean
   linkOfChat: (botId: string, chatId: string) => Promise<OriginThread | null>
   reportFact: (uid: string) => Promise<{
     item: Pick<BotItemRecord, 'status' | 'questionEvent'>
@@ -122,6 +124,9 @@ export function postBotItemQuestionToOrigin(
   record: AskedRecord,
   write: readonly Pick<BotItemEventRecord, 'id' | 'kind' | 'data'>[]
 ): Promise<void> {
+  if (!botItemQuestionOriginEnabled(deps)) {
+    return Promise.resolve()
+  }
   const asked = write.findLast((event) => event.kind === 'status' && event.data.to === 'needs_you')
   // Only this write's own ask: a later write's question (or the owner's) is never this one's to post.
   const own =

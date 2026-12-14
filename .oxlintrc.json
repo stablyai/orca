@@ -529,6 +529,7 @@
         "src/main/acp/options/acp-option-write-resolution.ts",
         "src/main/acp/options/acp-structured-options.ts",
         "src/main/acp/session/acp-structured-session-adapter.ts",
+        "src/main/acp/session/start/acp-structured-handshake.ts",
         "src/main/acp/timeline/acp-timeline-translator.ts"
       ],
       "rules": {

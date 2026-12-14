@@ -13,10 +13,8 @@ import type {
 import {
   agentSessionAttentionKey,
   agentSessionAttentionNews,
-  attentionOriginWasRead,
   structuredAttentionOrigin,
-  type AgentSessionAttentionEdge,
-  type StructuredAttentionRead
+  type AgentSessionAttentionEdge
 } from '../../../../../../shared/agent-session/view/agent-session-attention'
 import { applyAgentAttention, resolveAgentAttention } from '@/attention/agent-attention-policy'
 import {
@@ -59,6 +57,8 @@ import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getNotificationWorkspaceLabels } from '@/attention/notification-workspace-labels'
 import { createStructuredAttentionSurface } from './structured-attention-surface'
+import { readStructuredPrompt, type StructuredPromptReads } from './structured-prompt-reads'
+import { alertsOnViewedPrompts } from '../../../../../../shared/notifications/notification-source-gate'
 import { readBotBackgroundSessionTabs } from '../../../bots/bot-background-sessions'
 import { isBotBackgroundChatNews } from '../../../bots/bot-background-chat-news'
 import { readBotOwnChats } from '@/lib/bot-own-work'
@@ -78,16 +78,16 @@ export function dispatchStructuredPromptAttention(
   tab: StructuredTab,
   prompt: AgentSessionPromptAttention,
   subscriptionTarget?: RuntimeClientTarget,
-  readFrontier?: () => StructuredAttentionRead | undefined
+  readFrontiers?: () => StructuredPromptReads
 ): void {
-  dispatchStructuredAttention(tab, { type: 'prompt', prompt }, subscriptionTarget, readFrontier)
+  dispatchStructuredAttention(tab, { type: 'prompt', prompt }, subscriptionTarget, readFrontiers)
 }
 
 function dispatchStructuredAttention(
   tab: StructuredTab,
   edge: AgentSessionAttentionEdge,
   subscriptionTarget: RuntimeClientTarget | undefined,
-  readFrontier?: () => StructuredAttentionRead | undefined
+  readFrontiers?: () => StructuredPromptReads
 ): void {
   // Host outcomes outrank stale row state; absent outcomes from older hosts remain unknown and quiet.
   const news = agentSessionAttentionNews(edge)
@@ -100,11 +100,10 @@ function dispatchStructuredAttention(
     return
   }
   const origin = structuredAttentionOrigin(edge)
-  const promptWasRead = (): boolean => {
-    const read = readFrontier?.()
-    return edge.type === 'prompt' && read !== undefined && attentionOriginWasRead(origin, read)
-  }
-  if (promptWasRead()) {
+  const state = useAppStore.getState()
+  const alertsWhileViewed = alertsOnViewedPrompts(state.settings?.notifications)
+  const readPrompt = () => readStructuredPrompt(edge, origin, readFrontiers?.(), alertsWhileViewed)
+  if (readPrompt().read) {
     return
   }
   const bots = readBots()
@@ -113,7 +112,7 @@ function dispatchStructuredAttention(
     return
   }
   const attentionKey = agentSessionAttentionKey(edge)
-  const state = useAppStore.getState()
+  const surface = createStructuredAttentionSurface(state)
   const paneKey = chatPaneKey(tab.entityId)
   const readOrchestration = () => canonicalOrchestrationForRow(state, paneKey)
   const readExecutionHostId = () =>
@@ -166,7 +165,7 @@ function dispatchStructuredAttention(
         ),
       chatListOnlyNews: () => isTablessBotChatNews(bots, tab, edge)
     },
-    createStructuredAttentionSurface(state)
+    surface
   )
   if (!decision.admitted) {
     // A worker's finish raises no unread and a chat has no PTY, so stamp Recent here (#50660).
@@ -188,10 +187,15 @@ function dispatchStructuredAttention(
     : readStructuredChatTabName(tab, state)
   const sound = readAgentAttentionNotificationSound(state.settings ?? {})
   applyAgentAttention(decision, {
-    unread: state.markAgentAttentionUnread,
+    // A prompt the user has already seen earns no unread marker, only its alert.
+    unread: (unread) => {
+      if (!readPrompt().viewed) {
+        state.markAgentAttentionUnread(unread)
+      }
+    },
     requestDelivery: (request) => {
       // Unread writes can synchronously cause a genuine read before delivery.
-      if (promptWasRead()) {
+      if (readPrompt().read) {
         return
       }
       // Per-worktree mute keeps the unread writes above but drops the interruption.
@@ -218,6 +222,12 @@ function dispatchStructuredAttention(
           structuredOrigin: origin,
           // A local session's host is this app's own main, which already pushed its phones.
           ...(subscriptionTarget?.kind === 'local' ? { mobileDeliveredByHost: true } : {}),
+          ...(edge.type === 'prompt' &&
+          alertsWhileViewed &&
+          (readPrompt().viewed ||
+            surface.isSurfaceViewed({ workspaceId: tab.worktreeId, surfaceKey: paneKey }))
+            ? { viewedPrompt: true as const }
+            : {}),
           worktreeId: request.workspaceId,
           workspaceExecutionHostId: notificationWorkspaceExecutionHostForOwner(owner),
           ...(executionHost ? { executionHost } : {}),
