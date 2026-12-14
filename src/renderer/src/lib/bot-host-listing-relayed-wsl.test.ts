@@ -241,7 +241,11 @@ describe('a WSL host’s kept bots across restarts', () => {
 describe('a relayed WSL host this client also pairs directly', () => {
   const INSTALLATION = '11111111-2222-4333-8444-555555555555'
   const DIRECT = 'env-wsl-direct'
-  const withIdentity = (environmentId: string, installationId: string) =>
+  const withIdentity = (
+    environmentId: string,
+    installationId: string,
+    transport: 'ready' | 'disconnected' = 'ready'
+  ) =>
     runtimeEnvironmentStatusFromSnapshot({
       environmentId,
       pairingRevision: 0,
@@ -254,7 +258,7 @@ describe('a relayed WSL host this client also pairs directly', () => {
         hostDescriptor: { installationId }
       } as RuntimeStatus,
       verification: 'verified',
-      transport: 'ready'
+      transport
     })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: listing reads only id, key and pairing.
   const direct = {
@@ -282,7 +286,19 @@ describe('a relayed WSL host this client also pairs directly', () => {
       { state: () => null, updateNeeded: [] },
       { webClient: false }
     )
-    expect(result.hosts.map((entry) => entry.hostId)).toContain(toRuntimeExecutionHostId(DIRECT))
+    const listed = result.hosts.map((entry) => entry.hostId)
+    expect(listed).toContain(toRuntimeExecutionHostId(DIRECT))
+    expect(listed).not.toContain(HOST)
+  })
+
+  it('lists the relayed host’s agents live while only the relay reaches it', () => {
+    // The direct pairing's last verified status is kept across restarts; its link is down.
+    const both = new Map([
+      ...statuses([BOTS_MOBILE_RUNTIME_CAPABILITY]),
+      [DIRECT, withIdentity(DIRECT, INSTALLATION, 'disconnected')]
+    ])
+    const relayed = view({ installationId: INSTALLATION, runtimeId: 'rt-wsl' })
+    expect(listing(relayed, both, false, [machine, direct]).state).toBe('live')
   })
 
   it('still lists the relayed host when the direct pairing is another server', () => {

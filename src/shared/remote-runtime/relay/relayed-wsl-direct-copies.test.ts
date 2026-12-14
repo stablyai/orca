@@ -4,7 +4,7 @@
 // row, so anything opened through the relay keeps routing there.
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildExecutionHostRegistry } from '../../execution-host/execution-host-registry'
-import { toRuntimeExecutionHostId } from '../../execution-host/execution-host'
+import { toRuntimeExecutionHostId, type ExecutionHostId } from '../../execution-host/execution-host'
 import {
   indexExecutionHostsById,
   pickerExecutionHosts
@@ -41,7 +41,8 @@ function verified(
   environmentId: string,
   installationId: string,
   runtimeId: string,
-  verification: 'verified' | 'blocked' = 'verified'
+  verification: 'verified' | 'blocked' = 'verified',
+  transport: 'ready' | 'disconnected' = 'ready'
 ) {
   return runtimeEnvironmentStatusFromSnapshot({
     environmentId,
@@ -55,9 +56,12 @@ function verified(
       hostDescriptor: { installationId }
     } as unknown as RuntimeStatus,
     verification,
-    transport: 'ready'
+    transport
   })
 }
+
+// Kept across restarts: the last verified status, with no live link to the direct pairing.
+const unreachableDirect = () => verified(DIRECT, INSTALLATION, 'rt-wsl', 'verified', 'disconnected')
 
 const environments = [
   { id: WINDOWS, name: 'Windows PC' },
@@ -96,6 +100,12 @@ describe('relayedWslDirectCopies', () => {
   it('lets a relayed copy show again once the direct pairing is refused', () => {
     const refused = verified(DIRECT, INSTALLATION, 'rt-wsl', 'blocked')
     expect(relayedWslDirectCopies([view()], environments, statuses(refused)).size).toBe(0)
+  })
+
+  it('folds nothing while the direct link is down, however recently it verified', () => {
+    expect(relayedWslDirectCopies([view()], environments, statuses(unreachableDirect())).size).toBe(
+      0
+    )
   })
 
   it('folds nothing when two direct pairings could be the copy', () => {
@@ -157,5 +167,46 @@ describe('a relayed WSL host this client also pairs directly', () => {
     expect(pickerExecutionHosts(registry).map((host) => host.id)).toContain(
       toRuntimeExecutionHostId(RELAYED)
     )
+  })
+
+  it('keeps the relayed row, and its saved default, while only the relay reaches it', () => {
+    setRelayedWslHosts([view()])
+    const registry = buildExecutionHostRegistry({
+      repos: [],
+      settings: null,
+      runtimeEnvironments: environments,
+      runtimeStatusByEnvironmentId: statuses(unreachableDirect())
+    })
+    const relayedId = toRuntimeExecutionHostId(RELAYED)
+    const shown = pickerExecutionHosts(registry).map((host) => host.id)
+    expect(shown).toContain(relayedId)
+    expect(shown).toContain(toRuntimeExecutionHostId(DIRECT))
+    expect(registry.find((host) => host.id === relayedId)?.mergedIntoHostId).toBeUndefined()
+    // A default host saved on the relayed id resolves to the working route, not the offline one.
+    expect(indexExecutionHostsById(registry).get(relayedId)?.id).toBe(relayedId)
+  })
+
+  it('names the one row by the direct pairing’s rename, else by the relayed copy’s', () => {
+    setRelayedWslHosts([view()])
+    const relayedId = toRuntimeExecutionHostId(RELAYED)
+    const directId = toRuntimeExecutionHostId(DIRECT)
+    const labelOf = (hostLabelOverrides: Map<ExecutionHostId, string>) =>
+      buildExecutionHostRegistry({
+        repos: [],
+        settings: null,
+        runtimeEnvironments: environments,
+        runtimeStatusByEnvironmentId: statuses(),
+        hostLabelOverrides
+      }).find((host) => host.id === directId)?.label
+    // The person named this server on the relayed row; the folded row is that server.
+    expect(labelOf(new Map([[relayedId, 'Work WSL']]))).toBe('Work WSL')
+    expect(
+      labelOf(
+        new Map([
+          [relayedId, 'Work WSL'],
+          [directId, 'Ubuntu box']
+        ])
+      )
+    ).toBe('Ubuntu box')
   })
 })

@@ -9,23 +9,23 @@ import type {
   ExecutionHostRegistryEntry,
   RuntimeStatusByEnvironmentId
 } from '../../execution-host/execution-host-registry-entry'
-import {
-  isRuntimeHostContactRevoked,
-  lastVerifiedRuntimeStatus
-} from '../host-status/runtime-host-status'
+import { runtimeHostConnectionStateForEntry } from '../host-status/runtime-host-connection-state'
+import { lastVerifiedRuntimeStatus } from '../host-status/runtime-host-status'
 import type { RelayedWslHostView } from './relayed-wsl-host-view'
 
 type DirectIdentity = { environmentId: string; installationId: string; runtimeId?: string }
 
-/** Each directly paired server's identity from its last verified status; a revoked one has none,
- *  so its relayed copy shows again. */
+/** Each directly paired server's identity, only while this client's link to it is live (the verdict
+ *  bot listings use). Kept snapshots outlive the link, so a disconnected, redialling or revoked
+ *  pairing has none: its relayed copy, which may be the only route that works, shows again. */
 function directIdentities(
   environments: readonly { id: string }[],
   statuses: RuntimeStatusByEnvironmentId | undefined
 ): DirectIdentity[] {
   return environments.flatMap((environment) => {
     const entry = statuses?.get(environment.id)
-    if (!entry || isRuntimeHostContactRevoked(entry)) {
+    const connection = runtimeHostConnectionStateForEntry(entry)
+    if (connection !== 'connected' && connection !== 'workspace-window-closed') {
       return []
     }
     const status = lastVerifiedRuntimeStatus(entry)
