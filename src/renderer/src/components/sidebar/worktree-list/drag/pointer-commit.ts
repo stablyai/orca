@@ -66,7 +66,12 @@ export function commitWorktreePointerDrop(args: PointerDropCommitArgs): void {
     x: event.clientX,
     y: event.clientY
   })
-  if (isWorkspaceKanbanSidebarDropPointInBoard(event.clientX, event.clientY)) {
+  // Solidify a drag-opened board only on an in-board release so crossing it to detach restores it.
+  if (
+    isWorkspaceKanbanSidebarDropPointInBoard(event.clientX, event.clientY) ||
+    boardDropTarget.isPinDrop ||
+    Boolean(boardDropTarget.status)
+  ) {
     args.onWorkspaceBoardDragPreviewCommit()
   }
   if (boardDropTarget.isPinDrop) {

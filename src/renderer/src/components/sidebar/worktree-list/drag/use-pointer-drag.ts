@@ -74,7 +74,6 @@ export function useWorktreePointerDrag(args: {
       ctx,
       workspaceBoardOpen,
       onWorkspaceBoardDragPreviewStart,
-      onWorkspaceBoardDragPreviewCommit,
       shouldShowWorkspaceBoardDropIndicator,
       setWorktreeDragState,
       setDragOverStatus,
@@ -82,7 +81,6 @@ export function useWorktreePointerDrag(args: {
     })
   }, [
     ctx,
-    onWorkspaceBoardDragPreviewCommit,
     onWorkspaceBoardDragPreviewStart,
     setDragOverStatus,
     setPinDragOver,
