@@ -34,13 +34,14 @@ export function acpPermissionPresentation(
   if (!request) {
     throw new AcpRpcError(-32602, 'Invalid ACP permission request')
   }
-  return acpPermissionPresentationFromRequest(request, description)
+  return acpPermissionPresentationFromRequest(request, description, call)
 }
 
 /** Same, for a caller that already parsed the request. */
 export function acpPermissionPresentationFromRequest(
   request: RequestPermissionRequest,
-  description?: string
+  description?: string,
+  call?: () => AgentJournalToolCallItem | undefined
 ): AcpRequestPresentation {
   const { toolCall, options } = request
   const idOnly =
