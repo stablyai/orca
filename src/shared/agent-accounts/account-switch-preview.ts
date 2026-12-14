@@ -1,6 +1,7 @@
 import { accountsAfterInOrder } from './next-account-in-order'
 
 export type AccountSwitchSkipReason =
+  | 'integration'
   | 'wsl'
   | 'paused'
   | 'signed-out'

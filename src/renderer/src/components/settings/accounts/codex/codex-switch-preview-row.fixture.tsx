@@ -5,6 +5,7 @@ import { getDefaultSettings } from '../../../../../../shared/orca-profiles/const
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { AutomaticAccountSwitchingSetting } from '../providers/AutomaticAccountSwitchingSetting'
 import { AccountSwitchPreviewRow } from '../account-switch-preview-row'
+import { ProfileSwitchPreviews } from '../providers/profile-switch-previews'
 import { AntigravitySwitchPreviews } from '../providers/antigravity-switch-previews'
 import { previewCodexAccountSwitch } from '../../../../../../shared/agent-accounts/codex/codex-switch-preview'
 import { previewManagedAccountSwitch } from '../../../../../../shared/agent-accounts/managed-account-switch-preview'
@@ -70,22 +71,26 @@ function PreviewFixture({
               })}
               name={(id) => (id === 'backup' ? 'Personal' : `${id}@example.test`)}
             />
-            <AccountSwitchPreviewRow
-              label="Claude switch preview"
-              preview={previewManagedAccountSwitch({
-                accounts: settings.codexManagedAccounts.map((account) => ({
-                  ...account,
-                  host: true
-                })),
-                order: ids,
-                activeId: 'current',
-                cooldowns: { paused: now + 60 * 60_000 },
-                observations: indexAccountUsageObservations<ProviderRateLimits>(null, null),
-                isPaused: () => false,
-                now
-              })}
-              name={(id) => `claude-${id}@example.test`}
-            />
+            {([undefined, 'fableWeekly'] as const).map((modelWindow) => (
+              <AccountSwitchPreviewRow
+                key={modelWindow ?? 'claude'}
+                label={modelWindow ? 'Claude Fable switch preview' : 'Claude switch preview'}
+                preview={previewManagedAccountSwitch({
+                  modelWindow,
+                  accounts: settings.codexManagedAccounts.map((account) => ({
+                    ...account,
+                    host: true
+                  })),
+                  order: ids,
+                  activeId: 'current',
+                  cooldowns: { paused: now + 60 * 60_000 },
+                  observations: indexAccountUsageObservations<ProviderRateLimits>(null, null),
+                  isPaused: () => false,
+                  now
+                })}
+                name={(id) => `claude-${id}@example.test`}
+              />
+            ))}
             <AntigravitySwitchPreviews
               state={{
                 accounts: ids.map((id) => ({
@@ -105,6 +110,23 @@ function PreviewFixture({
               cooldowns={{ 'paused:gemini': now + 60 * 60_000 }}
               pausedAccounts={{ isPaused: () => false, toggle: () => {} }}
             />
+            {(['opencode', 'devin'] as const).map((provider) => (
+              <ProfileSwitchPreviews
+                key={provider}
+                provider={provider}
+                state={{
+                  activeAccountId: 'current',
+                  accounts: ['current', 'backup'].map((id) => ({
+                    id,
+                    label: id === 'current' ? 'Work' : 'Personal',
+                    createdAt: now,
+                    integrations: ['anthropic']
+                  }))
+                }}
+                pausedAccounts={{ isPaused: () => false }}
+                cooldowns={undefined}
+              />
+            ))}
           </>
         )}
       </SettingsGroup>

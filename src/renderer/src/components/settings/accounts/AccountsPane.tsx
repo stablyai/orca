@@ -40,7 +40,7 @@ import { renderCodexAccountsSection } from './codex/accounts-pane-codex-section'
 import { renderGeminiAccountsSection } from './providers/accounts-pane-gemini-section'
 import { renderOpenCodeAccountsSection } from './providers/accounts-pane-opencode-section'
 import { useUsageHostSettings } from './usage/use-usage-host-settings'
-import { ManagedDataAccountsSection } from './providers/ManagedDataAccountsSection'
+import { renderManagedDataSection } from './providers/ManagedDataAccountsSection'
 import { renderAccountsRemovalDialogs } from './accounts-pane-removal-dialogs'
 import { useAccountsPaneOrder } from './accounts-pane-order'
 import { useProviderSummaryUsage } from './use-provider-summary-usage'
@@ -305,7 +305,6 @@ export function AccountsPane({
   const model: AccountsPaneSectionModel = { ...baseModel, usageActions }
   // A desktop reads Grok/Cursor/Copilot from its own files; the web client gets its server's meter.
   const readsOwnerLocalAccounts = !isRemoteAccountScope || isWebClientLocation()
-  const managedDataShown = !searchQuery || /opencode|devin|account/i.test(searchQuery)
   const matches = (entries: ReturnType<typeof getAccountsLocationSearchEntries>): boolean =>
     matchesSettingsSearch(searchQuery, entries)
   const localSection = (
@@ -361,13 +360,9 @@ export function AccountsPane({
         />
       ) : null
     ) : null,
-    managedDataShown ? (
-      <ManagedDataAccountsSection key="opencode" provider="opencode" target={accountOwner} />
-    ) : null,
+    renderManagedDataSection(model, 'opencode'),
     matches(getAccountsOpencodeSearchEntries()) ? renderOpenCodeAccountsSection(model, t) : null,
-    managedDataShown ? (
-      <ManagedDataAccountsSection key="devin" provider="devin" target={accountOwner} />
-    ) : null,
+    renderManagedDataSection(model, 'devin'),
     ...renderAccountsUsageSections({
       searchQuery,
       accountOwnerKey,

@@ -28145,6 +28145,10 @@
     },
     "remoteScopeAccountsAddHere": "Showing accounts managed by {{value0}}. New accounts sign in there; you finish in this device’s browser.",
     "switchPreview": {
+      "devin": "Devin switch preview",
+      "openCode": "OpenCode switch preview ({{integration}})",
+      "openCodeDefault": "OpenCode switch preview (models without an integration prefix)",
+      "profiles": "Only new chats move to the next profile. Existing chats keep their original profile.",
       "codex": "Codex switch preview",
       "claude": "Claude switch preview",
       "claudeFable": "Claude Fable switch preview",
@@ -28157,6 +28161,7 @@
       "noBackup": "No other saved account.",
       "checks": "After a confirmed limit, Orca checks sign-in, session history access, and quota as needed.",
       "reason": {
+        "integration": "Integration unavailable",
         "wsl": "WSL account",
         "paused": "Paused for automatic switching",
         "signedOut": "Sign-in required",

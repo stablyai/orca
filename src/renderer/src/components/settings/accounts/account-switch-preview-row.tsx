@@ -6,11 +6,13 @@ import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosu
 export function AccountSwitchPreviewRow({
   label,
   preview,
-  name
+  name,
+  explanation
 }: {
   label: string
   preview: AccountSwitchPreview
   name: (id: string) => string
+  explanation?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const summary = preview.next
@@ -25,10 +27,11 @@ export function AccountSwitchPreviewRow({
       ? t('accounts.switchPreview.noneEligible', 'No eligible backup in the current snapshot.')
       : t('accounts.switchPreview.noBackup', 'No other saved account.')
   const detail = preview.next
-    ? t(
+    ? (explanation ??
+      t(
         'accounts.switchPreview.checks',
         'After a confirmed limit, Orca checks sign-in, session history access, and quota as needed.'
-      )
+      ))
     : null
   if (!preview.skipped.length) {
     return (
@@ -44,6 +47,7 @@ export function AccountSwitchPreviewRow({
     )
   }
   const reasons = {
+    integration: t('accounts.switchPreview.reason.integration', 'Integration unavailable'),
     wsl: t('accounts.switchPreview.reason.wsl', 'WSL account'),
     paused: t('accounts.switchPreview.reason.paused', 'Paused for automatic switching'),
     'signed-out': t('accounts.switchPreview.reason.signedOut', 'Sign-in required'),
