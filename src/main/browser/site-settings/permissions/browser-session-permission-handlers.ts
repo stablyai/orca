@@ -130,11 +130,12 @@ export function installBrowserSessionPermissionHandlers(
     }
     // Capture the requesting URL before async handling; opaque frames have no named site.
     const rawUrl = resolvePermissionNoticeUrl(webContents, details)
-    const notifyDenied = (): void =>
+    const notifyDenied = (blockedBy?: 'macos'): void =>
       browserManager.notifyPermissionDenied({
         guestWebContentsId: webContents.id,
         permission,
-        rawUrl
+        rawUrl,
+        blockedBy
       })
     if (deniesRemoteDrivenClipboardRead(permission, webContents.id, options)) {
       notifyDenied()
@@ -166,7 +167,7 @@ export function installBrowserSessionPermissionHandlers(
       // macOS also gates camera and mic per app; distinguish OS refusal from a site decision.
       const granted = await requestSystemMediaAccess(mediaRequest)
       if (!granted) {
-        notifyDenied()
+        notifyDenied('macos')
       }
       return granted
     }

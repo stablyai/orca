@@ -6,6 +6,8 @@ export type BrowserPermissionDeniedEvent = {
   permission: string
   /** Sanitized to origin/host so auth query params never leak into UI state. */
   origin: string
+  /** Set when macOS refused Orca's own camera or microphone access after the site was allowed. */
+  blockedBy?: 'macos'
 }
 
 /**
