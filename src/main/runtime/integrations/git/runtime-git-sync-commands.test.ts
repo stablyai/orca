@@ -54,9 +54,11 @@ describe('pulling over local ignored files', () => {
     localCommit?: boolean
     upstreamTracks?: string[]
     upstreamSymlinks?: string[]
+    upstreamSubmodules?: string[]
     baseTracks?: string[]
     localRemoves?: string[]
     localFiles?: Record<string, string>
+    localSymlinks?: string[]
   }
 
   // The upstream commit is fetched already, as Orca's background fetch leaves it.
@@ -98,8 +100,12 @@ describe('pulling over local ignored files', () => {
       }
       git(repoPath, 'commit', '-q', '-m', 'own')
     }
-    if (setup.upstreamTracks || setup.upstreamSymlinks) {
-      const tracked = [...(setup.upstreamTracks ?? []), ...(setup.upstreamSymlinks ?? [])]
+    if (setup.upstreamTracks || setup.upstreamSymlinks || setup.upstreamSubmodules) {
+      const tracked = [
+        ...(setup.upstreamTracks ?? []),
+        ...(setup.upstreamSymlinks ?? []),
+        ...(setup.upstreamSubmodules ?? [])
+      ]
       for (const name of setup.upstreamTracks ?? []) {
         mkdirSync(dirname(join(other, name)), { recursive: true })
         writeFileSync(join(other, name), 'SHARED=1\n')
@@ -110,6 +116,10 @@ describe('pulling over local ignored files', () => {
         symlinkSync('a.txt', join(other, name))
         git(other, 'add', '-f', name)
       }
+      for (const name of setup.upstreamSubmodules ?? []) {
+        const commit = git(other, 'rev-parse', 'HEAD').trim()
+        git(other, 'update-index', '--add', '--cacheinfo', `160000,${commit},${name}`)
+      }
       git(other, 'commit', '-q', '-m', `track ${tracked.join(' ')}`)
       git(other, 'push', '-q', 'origin', 'main')
       git(repoPath, 'fetch', '-q')
@@ -117,6 +127,10 @@ describe('pulling over local ignored files', () => {
     for (const [name, content] of Object.entries(setup.localFiles ?? {})) {
       mkdirSync(dirname(join(repoPath, name)), { recursive: true })
       writeFileSync(join(repoPath, name), content)
+    }
+    for (const name of setup.localSymlinks ?? []) {
+      mkdirSync(join(root, 'linked'), { recursive: true })
+      symlinkSync(join(root, 'linked'), join(repoPath, name))
     }
     return repoPath
   }
@@ -183,6 +197,18 @@ describe('pulling over local ignored files', () => {
             action: 'pull',
             refusal: 'local.env',
             headSubject: /^own$/,
+            file: ['local.env', MINE]
+          },
+          {
+            name: 'refuses a pull that crosses an ignored local symlink, and keeps the other ignored file',
+            setup: {
+              upstreamTracks: ['linked.env/file', 'local.env'],
+              localFiles: { 'local.env': MINE },
+              localSymlinks: ['linked.env']
+            },
+            action: 'pull',
+            refusal: 'local.env and 1 more',
+            headSubject: /^base$/,
             file: ['local.env', MINE]
           }
         ]
@@ -392,6 +418,28 @@ describe('pulling over local ignored files', () => {
       refusal: 'config/local.env',
       headSubject: /^base$/,
       file: ['config/local.env', MINE]
+    },
+    {
+      name: 'pulls a submodule into a folder that holds an ignored file',
+      setup: {
+        upstreamSubmodules: ['config'],
+        localFiles: { 'config/local.env': MINE }
+      },
+      action: 'pull',
+      refusal: null,
+      headSubject: /^track config$/,
+      file: ['config/local.env', MINE]
+    },
+    {
+      name: 'refuses a pull whose incoming submodule would replace an ignored file',
+      setup: {
+        upstreamSubmodules: ['config.env'],
+        localFiles: { 'config.env': MINE }
+      },
+      action: 'pull',
+      refusal: 'config.env',
+      headSubject: /^base$/,
+      file: ['config.env', MINE]
     },
     {
       name: 'pulls a path under a local ignored folder',
