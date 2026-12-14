@@ -10,5 +10,5 @@ export const fields = {
   queuePauseMarks: outcomeFormat3PauseMarks,
   inputEntries: z.array(z.tuple([z.string().min(1), inputEntrySchema])),
   inputCards: z.array(z.tuple([z.string().min(1), inputCardSchema])),
-  itemLaunchAccounts: z.array(z.tuple([z.string().min(1), z.unknown()])).optional()
+  itemLaunchAccounts: z.lazy(() => z.array(z.tuple([z.string().min(1), z.unknown()])).optional())
 } satisfies Record<Exclude<keyof JournalReducerState, 'inputs' | 'queries'>, z.ZodType>

@@ -7,14 +7,16 @@ import type { OrderedAccountProvider } from '../../../shared/agent-accounts/prov
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import { hostSelectionId } from './host-account-mutation-queue'
-import type { ManagedAccountLane } from './automatic-switch-reason'
+import type {
+  AutomaticAccountSwitchSkipReason,
+  ManagedAccountLane
+} from './automatic-switch-reason'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentProviderSessionMetadata } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { RuntimePtyWorktreeRecord } from '../../runtime/terminal/records/runtime-terminal-state-records'
-import type { AutomaticAccountSwitchSkipReason } from './automatic-switch-reason'
 
 export const MANAGED_ACCOUNT_LANES: Record<OrderedAccountProvider, ManagedAccountLane> = {
   claude: {
