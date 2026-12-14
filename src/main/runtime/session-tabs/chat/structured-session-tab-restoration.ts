@@ -1,8 +1,7 @@
 import {
   admitStructuredSessionTabPublication,
   projectStructuredSessionTab,
-  type StructuredSessionRawPublicationInput,
-  type StructuredSessionTabPublicationInput
+  type StructuredSessionRawPublicationInput
 } from './structured-session-tab-publication'
 import {
   collectVisibleLocalStructuredSessions,
@@ -13,7 +12,8 @@ import { OrcaRuntimeWithGetStructuredAgentSessionCreateSupport } from './structu
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { restoredChatTabChanges } from './restored-chat-tab-changes'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { filterRestorableStartupChatTabChanges } from './startup-chat-tab-batch'
+import type { PersonChatTabPublication } from '../person/person-session-tab-writes'
 import type { RuntimeRepoSearchRefs } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { RepoSearchRefSelectorForm } from '../../../git/refs/resolution/legacy-ref-selectors'
 import { REPO_SEARCH_REFS_DEFAULT_LIMIT as DEFAULT_REPO_SEARCH_REFS_LIMIT } from '../../../../shared/git/refs/repo-search-limits'
@@ -36,6 +36,7 @@ import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-
 import type { TerminalProcessInspection as PtyProcessInspection } from '../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { MainSessionTabRows } from '../layout/main-session-tab-rows'
 import { isReopenedChatTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
+import { windowOwns } from '../person/person-workspace-target'
 
 export type AgentLaunchScope = Parameters<
   OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce['getAgentLaunchPlatformForWorkspace']
@@ -53,6 +54,7 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
 
   protected async restoreStructuredAgentSessionTabsOnce(): Promise<void> {
     await this.prepareStructuredAgentSessionStartupRestoration()
+    await this.reconcileMigratedFolderWorkspaceSessions()
     const host = getStructuredAgentSessionHost()
     if (host?.getPersistedVisibleSessionTabIndex?.().present !== true) {
       await host?.deps?.store?.initializeSessionTabs?.().catch((error: unknown) =>
@@ -84,14 +86,16 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
       restored,
       (id) => this.hasCurrentLocalStructuredSessionTab(id)
     )
-    for (const [worktreeId, worktreeChanges] of changes) {
-      await this.changeWindowlessChatTabs(worktreeId, worktreeChanges, (change) =>
-        this.passiveStructuredSessionTabChangeEligible(change)
-      )
-    }
+    await this.changeWindowlessChatTabsBatch(
+      filterRestorableStartupChatTabChanges(this.store, changes),
+      (change) => this.passiveStructuredSessionTabChangeEligible(change)
+    )
+    // The host's saved visible rows are the host's own list (HOST_STATE_PERSON): only an owner
+    // person's write makes one, so a teammate's chat the owner opened restores to the owner.
     const { changedWorktrees } = this.projectVisibleSessionRows(
       restored.filter((session) => host?.isSessionTabVisible(session.sessionId) === true)
     )
+    this.personChatTabs.restore()
     const wasUnverifiable = this.structuredAgentSessionInventoryUnverifiable
     // No host means no one can say which chats exist; with none on disk, empty is the answer.
     this.structuredAgentSessionInventoryUnverifiable =
@@ -106,7 +110,6 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
 
   private projectVisibleSessionRows(rows: Iterable<VisibleStructuredSessionRow>, repair = false) {
     return projectVisibleStructuredSessionTabsBatch(this, rows, {
-      readSavedOrder: ORCA_LAYOUT_OWNER_IS_MAIN || !this.hasAuthoritativeWindow(),
       getLocalSession: () => this.store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID),
       fallbackSavedOrder: (id) => this.savedStructuredSessionTabOrder(id),
       reopenClosedTabs: (ids) => this.clientSessionTabSelections.reopenManyForAllClients(ids),
@@ -115,6 +118,7 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
             const keys =
               this.acceptedRendererMobileSnapshotByWorktree.get(id)?.rendererTabIdentityKeys
             return (
+              windowOwns(id) &&
               this.hasAuthoritativeWindow() &&
               this.selectMobileSessionTabsListeners(id).some(
                 (s) => s.scope === 'agent-sessions' && s.clientKind !== 'mobile'
@@ -135,10 +139,13 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
     this.emitChangedMobileSessionTabWorktrees(repairedWorktrees, 'reconciliation', true)
   }
 
-  async publishStructuredAgentSessionTab(
-    input: StructuredSessionTabPublicationInput
-  ): Promise<void> {
+  /** The one chat tab write. `person` is whom it is for, always named by the writer: a teammate's
+   *  in their own Home goes to their own list, any other to the host's (teammate-rules.ts, rule 4). */
+  async publishStructuredAgentSessionTab(input: PersonChatTabPublication): Promise<void> {
     input.workspaceAuthority?.check()
+    if (this.publishPersonChatTab(input)) {
+      return
+    }
     const { tabId, current, eligible } = await admitStructuredSessionTabPublication(input, () =>
       input.workspaceAuthority
         ? this.prepareStructuredAgentSessionStartupRestoration()
@@ -149,10 +156,7 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
     }
     let savedOrder: MainSessionTabRows | undefined
     // Window creates retain the window's own placement decision.
-    if (
-      (ORCA_LAYOUT_OWNER_IS_MAIN || !this.hasAuthoritativeWindow()) &&
-      !(ORCA_LAYOUT_OWNER_IS_MAIN && input.placedByWindow)
-    ) {
+    if (!input.placedByWindow) {
       const saving = this.saveWindowlessAgentSessionTab(input.workspaceId, {
         ...input,
         eligible,
@@ -184,10 +188,7 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
       tableId: current ?? null,
       presentation: {
         raw: this.currentLocalStructuredSessionPresentation(input.sessionId),
-        saved:
-          ORCA_LAYOUT_OWNER_IS_MAIN && input.placedByWindow
-            ? []
-            : [{ worktreeId: input.workspaceId, tabId }]
+        saved: input.placedByWindow ? [] : [{ worktreeId: input.workspaceId, tabId }]
       }
     })
   }
@@ -198,8 +199,7 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
     const savedOrder =
       'savedOrder' in input
         ? input.savedOrder
-        : (ORCA_LAYOUT_OWNER_IS_MAIN || !this.hasAuthoritativeWindow()) &&
-            !(ORCA_LAYOUT_OWNER_IS_MAIN && input.placedByWindow)
+        : !input.placedByWindow
           ? this.savedStructuredSessionTabOrder(input.workspaceId)
           : undefined
     projectStructuredSessionTab(this, { ...input, savedOrder }, (snapshot) =>
@@ -270,12 +270,7 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
     return { repo, repoPath: worktree.path }
   }
 
-  protected getHostedReviewExecutionOptions(
-    repo: Repo,
-    admissionTier?: GitAdmissionTier
-  ):
-    | { localGitExecOptions: LocalProjectGhExecOptions & { admissionTier?: GitAdmissionTier } }
-    | undefined {
+  protected getHostedReviewExecutionOptions(repo: Repo, admissionTier?: GitAdmissionTier) {
     const localGitOptions = {
       ...this.getLocalGitExecutionOptionArgs(repo)[0],
       ...(admissionTier && { admissionTier })
@@ -291,9 +286,7 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
   }
 
   protected getAgentLaunchPlatformForWorkspace(
-    scope: Pick<TerminalWorkspaceLaunchScope, 'repo' | 'path'> & {
-      connectionId?: string | null
-    }
+    scope: Pick<TerminalWorkspaceLaunchScope, 'repo' | 'path'> & { connectionId?: string | null }
   ): NodeJS.Platform {
     // Orchestration passes a repo-only scope; the platform never reads its id or folder.
     return agentLaunchPlatformForScope(this.requireStore(), {
@@ -304,19 +297,17 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
     })
   }
 
-  protected resolveAgentLaunchRuntime(
+  protected resolveAgentLaunchRuntime = (
     scope: TerminalWorkspaceLaunchScope,
     agent: TuiAgent | undefined
-  ): AgentLaunchRuntime {
-    return resolveAgentLaunchRuntime(this.requireStore(), scope, undefined, agent)
-  }
+  ): AgentLaunchRuntime => resolveAgentLaunchRuntime(this.requireStore(), scope, undefined, agent)
 
   /** A startup's fact: the workspace it starts in, else the new worktree a create is making. */
   protected resolveStartupAgentLaunchRuntime(
     repo: Repo,
     agent: TuiAgent,
     scope?: TerminalWorkspaceLaunchScope
-  ): ReturnType<typeof resolveStartupAgentLaunchRuntime> {
+  ) {
     const store = this.requireStore()
     return resolveStartupAgentLaunchRuntime(
       store,

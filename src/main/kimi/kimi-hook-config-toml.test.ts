@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import { createManagedCommandMatcher } from '../agent-hooks/installation/commands/managed-hook-command-matching'
+import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import {
   applyManagedKimiHooks,
   buildManagedKimiHooksBlock,
-  removeManagedKimiHooks
+  KIMI_HOOK_EVENTS,
+  readManagedKimiHookEvents,
+  removeManagedKimiHooks,
+  type ManagedCommandMatcher
 } from './kimi-hook-config-toml'
 
 const COMMAND =
@@ -11,8 +16,12 @@ const isManaged = (command: string | undefined): boolean =>
   typeof command === 'string' && command.includes('agent-hooks/kimi-hook.sh')
 const START_MARKER = '# >>> orca-managed-kimi-hooks (managed by Orca; do not edit) >>>'
 
-function install(configText: string): string {
-  const next = applyManagedKimiHooks(configText, COMMAND, isManaged)
+function install(
+  configText: string,
+  command = COMMAND,
+  isManagedCommand: ManagedCommandMatcher = isManaged
+): string {
+  const next = applyManagedKimiHooks(configText, command, isManagedCommand)
   if (!next?.installed) {
     throw new Error('install produced TOML Kimi cannot load')
   }
@@ -140,5 +149,27 @@ describe('inline hooks array', () => {
       text: inline,
       installed: false
     })
+  })
+})
+
+describe('TOML basic-string command ownership', () => {
+  const posixCommand = wrapPosixHookCommand('/home/u/.orca/agent-hooks/kimi-hook.sh')
+  const isManagedPosix = createManagedCommandMatcher('kimi-hook.sh')
+  const installPosix = (configText: string): string =>
+    install(configText, posixCommand, isManagedPosix)
+
+  it('counts every event in the POSIX block Orca writes', () => {
+    const events = readManagedKimiHookEvents(
+      buildManagedKimiHooksBlock(posixCommand),
+      isManagedPosix
+    )
+    expect([...events].sort()).toEqual([...KIMI_HOOK_EVENTS].sort())
+  })
+
+  it('replaces the POSIX block on a second install instead of appending another', () => {
+    const first = installPosix('default_model = "x"\n')
+    const reinstalled = installPosix(deleteEndMarker(first))
+    expect(reinstalled).toBe(first)
+    expect(reinstalled.match(/^\[\[hooks\]\]$/gm)).toHaveLength(9)
   })
 })

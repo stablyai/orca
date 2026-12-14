@@ -1,6 +1,14 @@
 import type { GitCommandRunner } from './git-effective-upstream'
+import {
+  canPushConfiguredMergeBranchTarget,
+  getGitConfigValue,
+  GitTrackingRefReadError,
+  hasConfiguredRemote,
+  isRemoteDefaultBranch,
+  remoteTrackingRefExists,
+  resolveConfiguredPushRemote
+} from './git-configured-branch-target'
 import { gitRefTargetsBranchOnRemote } from './git-remote-branch-name'
-import { findGitRemoteNameByFetchUrl } from './git-remote-url-index'
 import { createGitConfigSnapshotRunner } from '../commands/git-config-snapshot-runner'
 import { getGitCurrentBranchName } from '../refs/git-current-branch'
 
@@ -9,131 +17,130 @@ export type ResolvedGitPushTarget = {
   refspec: string
 }
 
-async function getConfigValue(runGit: GitCommandRunner, key: string): Promise<string | null> {
-  try {
-    const { stdout } = await runGit(['config', '--get', key])
-    const value = stdout.trim()
-    return value || null
-  } catch {
-    return null
-  }
-}
+export type GitPushTargetResolution =
+  | ({ kind: 'target' } & ResolvedGitPushTarget)
+  | { kind: 'first-publish'; remote?: string; requireAbsentRemoteBranch?: string }
+  | { kind: 'rejected'; message: string }
 
-function isUrlValuedRemote(remote: string): boolean {
-  return /^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(remote) || /^[^@/:]+@[^:]+:.+/.test(remote)
-}
-
-type ConfiguredPushRemote = {
-  remote: string
-  branchRemote: string | null
-}
-
-// remote -v replaces serial per-remote get-url calls while preserving insteadOf-expanded fetch URLs.
-async function findRemoteNameForUrl(
-  runGit: GitCommandRunner,
-  remoteUrl: string
-): Promise<string | null> {
-  try {
-    const { stdout } = await runGit(['remote', '-v'])
-    return findGitRemoteNameByFetchUrl(stdout, (candidateUrl) => candidateUrl === remoteUrl)
-  } catch {
-    return null
-  }
-}
-
-async function normalizePushRemote(runGit: GitCommandRunner, remote: string): Promise<string> {
-  if (!isUrlValuedRemote(remote)) {
-    return remote
-  }
-  return (await findRemoteNameForUrl(runGit, remote)) ?? remote
-}
-
-async function getConfiguredPushRemote(
-  runGit: GitCommandRunner,
-  branch: string
-): Promise<ConfiguredPushRemote | null> {
-  const branchRemote = await getConfigValue(runGit, `branch.${branch}.remote`)
-  const remote =
-    (await getConfigValue(runGit, `branch.${branch}.pushRemote`)) ??
-    (await getConfigValue(runGit, 'remote.pushDefault')) ??
-    branchRemote
-  if (!remote) {
-    return null
-  }
-  const normalizedRemote = await normalizePushRemote(runGit, remote)
-  // The two usually name the same URL; resolving it twice reads the remote table twice.
-  if (!branchRemote) {
-    return { remote: normalizedRemote, branchRemote: null }
-  }
-  return {
-    remote: normalizedRemote,
-    branchRemote:
-      branchRemote === remote ? normalizedRemote : await normalizePushRemote(runGit, branchRemote)
-  }
-}
-
-async function branchMergeTargetsConfiguredBase(
-  runGit: GitCommandRunner,
+function formatRejectedPushTargetMessage(
   branch: string,
   remote: string,
   branchRef: string
-): Promise<boolean> {
-  return gitRefTargetsBranchOnRemote(
-    await getConfigValue(runGit, `branch.${branch}.base`),
-    remote,
-    branchRef
-  )
+): string {
+  const reason =
+    branch === branchRef
+      ? 'it matches the recorded base branch'
+      : 'the tracked branch name does not match'
+  return `Refusing to push '${branch}' to '${remote}/${branchRef}' because ${reason}. Push explicitly or update the branch upstream.`
 }
 
-function canPushConfiguredMergeBranch(
-  pushRemote: ConfiguredPushRemote | null,
-  branch: string,
-  branchRef: string
-): boolean {
-  if (!pushRemote) {
-    return false
+async function canFallbackToOriginFirstPublish(
+  runGit: GitCommandRunner,
+  args: { branch: string; remote: string; branchRef: string; baseRef: string | null }
+): Promise<{ allowed: true; requireAbsentRemoteBranch?: string } | { allowed: false }> {
+  const { branch, remote, branchRef, baseRef } = args
+  if (await isRemoteDefaultBranch(runGit, 'origin', branch)) {
+    return { allowed: false }
   }
-  if (branchRef === branch) {
-    return true
+  const targetsRecordedBase = gitRefTargetsBranchOnRemote(baseRef, remote, branchRef)
+  if (remote === 'origin') {
+    if (targetsRecordedBase || (await isRemoteDefaultBranch(runGit, 'origin', branchRef))) {
+      return { allowed: true }
+    }
+  } else if (remote === 'upstream') {
+    const tracksUpstreamBase =
+      targetsRecordedBase ||
+      (await isRemoteDefaultBranch(runGit, 'upstream', branchRef, { verifyRemoteHead: 'fetch' }))
+    if (!tracksUpstreamBase || !(await hasConfiguredRemote(runGit, 'origin'))) {
+      return { allowed: false }
+    }
+  } else if (!targetsRecordedBase || !(await hasConfiguredRemote(runGit, 'origin'))) {
+    // Never redirect non-origin/non-upstream fork remotes to origin unless an explicit base recorded on that remote is being published for the first time.
+    return { allowed: false }
   }
-  // branch.merge belongs to branch.remote; pushDefault forks cannot inherit origin/main as their destination.
-  return pushRemote.remote !== 'origin' && pushRemote.branchRemote === pushRemote.remote
+  return (await remoteTrackingRefExists(runGit, 'origin', branch))
+    ? { allowed: false }
+    : { allowed: true, requireAbsentRemoteBranch: branch }
 }
 
-/** Resolve plain-push remote/refspec, or null for first publish (origin HEAD).
+async function resolveOriginFallbackOrReject(
+  runGit: GitCommandRunner,
+  args: { branch: string; remote: string; branchRef: string; baseRef: string | null }
+): Promise<GitPushTargetResolution> {
+  const fallback = await canFallbackToOriginFirstPublish(runGit, args)
+  if (fallback.allowed) {
+    return {
+      kind: 'first-publish',
+      remote: 'origin',
+      ...(fallback.requireAbsentRemoteBranch
+        ? { requireAbsentRemoteBranch: fallback.requireAbsentRemoteBranch }
+        : {})
+    }
+  }
+  return {
+    kind: 'rejected',
+    message: formatRejectedPushTargetMessage(args.branch, args.remote, args.branchRef)
+  }
+}
+
+async function resolveHeadPushTarget(
+  runGit: GitCommandRunner,
+  args: { branch: string; remote: string; baseRef: string | null }
+): Promise<GitPushTargetResolution> {
+  if (!gitRefTargetsBranchOnRemote(args.baseRef, args.remote, args.branch)) {
+    return { kind: 'target', remote: args.remote, refspec: 'HEAD' }
+  }
+  return resolveOriginFallbackOrReject(runGit, { ...args, branchRef: args.branch })
+}
+
+/** Resolve plain-push target, first-publish fallback, or explicit refusal.
  * Share local/SSH routing: an incorrect destination cannot be repaired by retrying. */
 export async function resolveConfiguredGitPushTarget(
   execGit: GitCommandRunner
-): Promise<ResolvedGitPushTarget | null> {
+): Promise<GitPushTargetResolution> {
   const runGit = createGitConfigSnapshotRunner(execGit)
   try {
     const branch = await getGitCurrentBranchName(runGit)
     if (!branch) {
-      return null
+      return { kind: 'first-publish' }
     }
-    const [pushRemote, mergeRef] = await Promise.all([
-      getConfiguredPushRemote(runGit, branch),
-      getConfigValue(runGit, `branch.${branch}.merge`)
+    const [pushRemote, mergeRef, baseRef] = await Promise.all([
+      resolveConfiguredPushRemote(runGit, branch),
+      getGitConfigValue(runGit, `branch.${branch}.merge`),
+      getGitConfigValue(runGit, `branch.${branch}.base`)
     ])
     const remote = pushRemote?.remote
-    if (!remote || remote === '.') {
-      return null
+    if (!pushRemote || !remote || remote === '.') {
+      return { kind: 'first-publish' }
     }
     if (!mergeRef) {
-      return { remote, refspec: 'HEAD' }
+      return await resolveHeadPushTarget(runGit, { branch, remote, baseRef })
     }
     const branchRef = mergeRef.replace(/^refs\/heads\//, '')
     if (!branchRef || branchRef === mergeRef) {
-      return null
+      return pushRemote.isExplicitPushRemote
+        ? await resolveHeadPushTarget(runGit, { branch, remote, baseRef })
+        : { kind: 'first-publish' }
     }
-    if (await branchMergeTargetsConfiguredBase(runGit, branch, remote, branchRef)) {
-      return null
+    if (branchRef !== branch && pushRemote.branchRemote !== remote) {
+      return await resolveHeadPushTarget(runGit, { branch, remote, baseRef })
     }
-    if (!canPushConfiguredMergeBranch(pushRemote, branch, branchRef)) {
-      return null
+    if (
+      await canPushConfiguredMergeBranchTarget(runGit, {
+        branch,
+        pushRemote,
+        branchRef,
+        baseRef,
+        verifyRemoteHead: true
+      })
+    ) {
+      return { kind: 'target', remote, refspec: `HEAD:${branchRef}` }
     }
-    return { remote, refspec: `HEAD:${branchRef}` }
-  } catch {
-    return null
+    return await resolveOriginFallbackOrReject(runGit, { branch, remote, branchRef, baseRef })
+  } catch (error) {
+    if (error instanceof GitTrackingRefReadError) {
+      throw error
+    }
+    return { kind: 'first-publish' }
   }
 }

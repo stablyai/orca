@@ -48,7 +48,9 @@ export const CLI_BOOLEAN_FLAGS = new Set([
   'me',
   'mobile',
   'mobile-pairing',
+  'new-window',
   'no-pairing',
+  'no-screenshot',
   'screen',
   'parent-current',
   'provision',
@@ -81,6 +83,11 @@ export const CLI_BOOLEAN_FLAGS = new Set([
   'wait',
   'yes'
 ])
+
+/** Only `=false` turns a global switch off; any other value keeps it on. */
+export function isCliSwitchValueOn(value: string): boolean {
+  return value !== 'false'
+}
 
 function commandPathStartsAt(
   argv: readonly string[],

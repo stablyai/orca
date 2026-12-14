@@ -1,16 +1,22 @@
 import { useRef, type RefObject } from 'react'
 import { ActivityIndicator, Pressable, Text, View, type HostInstance } from 'react-native'
-import { Plus } from 'lucide-react-native'
+import { ChevronDown, Plus } from 'lucide-react-native'
 import { summarizeBotPreview } from '../../../src/shared/bots/bot-collapsed-preview'
-import type { BotsListEndLine, Section } from '../worktree/workspace-list/workspace-list-types'
+import type {
+  BotsListEndLine,
+  Section,
+  WorktreeRowView
+} from '../worktree/workspace-list/workspace-list-types'
 import { pressedStyle, spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SectionHeader } from '../components/list/ListGroup'
+import { DisclosureChevron } from '../components/list/DisclosureChevron'
 import { AgentSpinner } from '../agents/presentation/AgentSpinner'
 import { useSharedNow } from '../hooks/use-now'
 import { MobileBotNeedsYouCount } from './MobileBotRowBadges'
+import { MobileBotAvatar } from './MobileBotAvatar'
 import { mobileBotRowNeedsYou } from './mobile-bot-row-line'
 
 /** The Bots section's header: the same header as a project's, with "+" before its chevron. */
@@ -133,6 +139,68 @@ export function MobileBotsShowMore({ hidden, onPress }: { hidden: number; onPres
   )
 }
 
+/** The Paused section after the active bots: its title and count with the chevron after them; folded,
+ *  a few faces and what they need. */
+export function MobileBotsPausedHeader({
+  facts,
+  onToggle
+}: {
+  facts: NonNullable<WorktreeRowView['botsPaused']>
+  onToggle: () => void
+}) {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const now = useSharedNow(30_000)
+  const needsYou = facts.open
+    ? 0
+    : facts.needs.reduce(
+        (sum, needs) => sum + mobileBotRowNeedsYou(needs.line, needs.agents, now),
+        0
+      )
+  const title = t('bots.list.paused', 'Paused')
+  return (
+    <Pressable
+      onPress={onToggle}
+      accessibilityRole="button"
+      accessibilityLabel={t(
+        'bots.list.pausedSummary',
+        '{{title}}, {{count}} bots, {{attention}} need you',
+        {
+          title,
+          count: facts.count,
+          attention: needsYou
+        }
+      )}
+      accessibilityState={{ expanded: facts.open }}
+      style={({ pressed }) => [styles.paused, pressed && styles.pausedPressed]}
+    >
+      <Text style={styles.pausedTitle} numberOfLines={1}>
+        {title}
+      </Text>
+      <Text style={styles.pausedCount}>{facts.count}</Text>
+      <DisclosureChevron expanded={facts.open} collapsedDeg={-90} expandedDeg={0}>
+        <ChevronDown size={15} color={colors.textMuted} strokeWidth={2.2} />
+      </DisclosureChevron>
+      <View style={styles.spacer} />
+      {facts.open ? null : (
+        <>
+          <View style={styles.faces}>
+            {facts.faces.map(({ id, avatar }, index) => (
+              <View key={id} style={[styles.face, index > 0 && styles.faceOverlap]}>
+                <MobileBotAvatar avatar={avatar} size={PAUSED_FACE} />
+              </View>
+            ))}
+          </View>
+          {needsYou > 0 ? <MobileBotNeedsYouCount count={needsYou} /> : null}
+        </>
+      )}
+    </Pressable>
+  )
+}
+
+const PAUSED_FACE = 18
+
 // Where a bot row's name starts: its padding, the 32 pt picture and its gap.
 const BOT_ROW_TEXT_INSET = spacing.lg + 32 + spacing.md
 // A 44 pt target around the 18 pt header line that leaves the header's height alone.
@@ -164,5 +232,22 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingRight: spacing.lg
   },
   showMorePressed: { backgroundColor: colors.translucentFill },
-  showMoreText: { ...type.footnote, color: colors.textSecondary }
+  showMoreText: { ...type.footnote, color: colors.textSecondary },
+  // Set apart from the bots above by space alone; its words start where the Bots header's do.
+  paused: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xsm,
+    minHeight: 44,
+    marginTop: spacing.sm,
+    paddingHorizontal: spacing.lg
+  },
+  pausedPressed: { backgroundColor: colors.translucentFill },
+  pausedTitle: { ...type.sectionHeader, color: colors.textSecondary, flexShrink: 1 },
+  pausedCount: { ...type.footnote, color: colors.textMuted, fontVariant: ['tabular-nums'] },
+  spacer: { flex: 1 },
+  faces: { flexDirection: 'row' },
+  // A ring in the list's colour keeps the overlapping faces apart.
+  face: { borderWidth: 2, borderColor: colors.bgBase, borderRadius: PAUSED_FACE / 4 + 2 },
+  faceOverlap: { marginLeft: -6 }
 }))

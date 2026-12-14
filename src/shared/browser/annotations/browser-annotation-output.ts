@@ -25,7 +25,7 @@ function annotationElementLabel(payload: BrowserGrabPayload): string {
   const base = accessibleName
     ? `${payload.target.tagName} "${inlineText(accessibleName)}"`
     : payload.target.textSnippet
-      ? `${payload.target.tagName} "${inlineText(payload.target.textSnippet).slice(0, 60)}"`
+      ? `${payload.target.tagName} "${inlineText(payload.target.textSnippet, 60)}"`
       : payload.target.tagName
   return react ? `${inlineText(react)} ${base}` : base
 }

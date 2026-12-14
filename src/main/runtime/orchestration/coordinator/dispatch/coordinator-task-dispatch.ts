@@ -2,8 +2,7 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { TaskRow } from '../../db/orchestration-records'
 import { buildDispatchPreamble } from '../../workers/launch/worker-dispatch-preamble'
 import {
-  buildWindowsDispatchBriefPointer,
-  resolveBriefPointerCliCommand,
+  buildWindowsDispatchBriefPointerForTarget,
   shouldUseWindowsDispatchBriefPointer
 } from '../../workers/launch/dispatch-brief-delivery'
 import { sendAgentTurn } from '../../turn-delivery/send-agent-turn'
@@ -71,6 +70,8 @@ export async function dispatchTaskToWorker(params: {
   // Return circuit breaks to the coordinator that owns the failed-task list.
   onCircuitBroken: (taskId: string) => void
   nestedWorkerMaxDepth: number
+  /** Whose the coordinator Run is, as stamped when it started; its Dispatches carry it. */
+  starter: string | null
 }): Promise<TaskDispatchResult> {
   const { db, runtime, task, targetHandle, baseDrift, onLog } = params
   // Refuse stale bases before creating dispatch context so recoverable drift cannot consume circuit-breaker budget.
@@ -95,7 +96,7 @@ export async function dispatchTaskToWorker(params: {
     assigneeHandle: targetHandle,
     ...assigneeAuthority(runtime, targetHandle),
     // This authenticated host-local loop is a system root, independent of CLI callers.
-    creator: { kind: 'system' },
+    creator: { kind: 'system', ...(params.starter ? { starter: params.starter } : {}) },
     maxDepth: params.nestedWorkerMaxDepth
   })
 
@@ -144,9 +145,11 @@ export async function dispatchTaskToWorker(params: {
       turn: usesBriefPointer
         ? {
             purpose: 'dispatch-brief-pointer',
-            body: buildWindowsDispatchBriefPointer(
+            body: buildWindowsDispatchBriefPointerForTarget(
               dispatch.id,
-              resolveBriefPointerCliCommand(cliTarget ?? { cliCommand: 'orca' }, devMode)
+              cliTarget,
+              devMode,
+              runtime
             ),
             operationId: dispatch.id
           }

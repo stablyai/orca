@@ -182,7 +182,7 @@ describe('agent CLI update card work', () => {
           from: '1',
           to: '2',
           status: 'running',
-          manualCommand: null
+          manual: null
         }))
       }
       const toast = (listOpen: boolean): React.JSX.Element => (

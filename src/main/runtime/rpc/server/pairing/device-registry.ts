@@ -92,7 +92,7 @@ export class DeviceRegistry extends DeviceRegistrySightings {
     )
     if (existing) {
       // Widen advertised reach, never narrow it and break an off-host link already handed out.
-      const widen = pairingReach === 'network' && existing.pairingReach === 'this-computer'
+      const widen = pairingReach === 'network' && existing.pairingReach !== 'network'
       // Removed on disk meanwhile: mint a fresh offer rather than hand out a revoked one.
       const offered = widen ? this.setPairingReach(existing, 'network') : existing
       return offered ?? this.addDevice(name, scope, pairingReach, grants, options)

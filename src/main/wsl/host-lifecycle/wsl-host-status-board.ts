@@ -7,6 +7,10 @@ export class WslHostStatusBoard {
 
   constructor(private readonly publish: (status: WslHostStatus) => void) {}
 
+  get(environmentId: string): WslHostStatus | undefined {
+    return this.statuses.get(environmentId)
+  }
+
   list(): WslHostStatus[] {
     return [...this.statuses.values()]
   }

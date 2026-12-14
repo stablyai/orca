@@ -10,6 +10,7 @@ import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/rem
 import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runtime/managed-orcad-api'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { managedServerOutcomeLabel } from './managed-server-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export type ManagedServerAction =
   | 'update'
@@ -100,7 +101,7 @@ export function useManagedServerLifecycle({
       }
     } catch (error) {
       if (mountedRef.current) {
-        setStatusError(error instanceof Error ? error.message : String(error))
+        setStatusError(readIpcErrorDetail(error) ?? String(error))
       }
     } finally {
       if (mountedRef.current) {
@@ -164,7 +165,7 @@ export function useManagedServerLifecycle({
       }
       onChanged()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(readIpcErrorDetail(error) ?? String(error))
     } finally {
       if (mountedRef.current) {
         setBusy(null)

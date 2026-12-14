@@ -1,4 +1,6 @@
-import { ExternalLink, GitPullRequestArrow } from 'lucide-react'
+import { ExternalLink } from 'lucide-react'
+import { AzureDevOpsIcon } from '../../icons/AzureDevOpsIcon'
+import { GiteaIcon } from '../../icons/GiteaIcon'
 import { Trans } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import {
@@ -27,7 +29,7 @@ export function AzureDevOpsIntegrationCard(): React.JSX.Element {
 
   return (
     <IntegrationCardShell
-      icon={<GitPullRequestArrow className="size-5" />}
+      icon={<AzureDevOpsIcon className="size-5" />}
       name="Azure DevOps"
       description={
         configured
@@ -149,13 +151,19 @@ export function AzureDevOpsIntegrationCard(): React.JSX.Element {
 
 export function GiteaIntegrationCard(): React.JSX.Element {
   const t = useTranslate()
-  const { statuses, unavailable, refresh } = usePreflightCardStatuses('gitea')
+  const { statuses, unavailable, host, refresh } = usePreflightCardStatuses('gitea')
   const status = unavailable ? 'unavailable' : statuses.giteaStatus
   const configured = status === 'configured'
+  const target = host?.target ?? null
+  const hostKey = !target
+    ? 'pending'
+    : target.kind === 'environment'
+      ? `environment:${target.environmentId}`
+      : 'local'
 
   return (
     <IntegrationCardShell
-      icon={<GitPullRequestArrow className="size-5" />}
+      icon={<GiteaIcon className="size-5" />}
       name="Gitea"
       description={
         configured
@@ -194,7 +202,12 @@ export function GiteaIntegrationCard(): React.JSX.Element {
     >
       {status !== 'checking' && configured ? (
         <IntegrationCardDetails>
-          <GiteaServerUrlForm onSaved={refresh} />
+          <GiteaServerUrlForm
+            key={hostKey}
+            target={target}
+            envOverrideActive={statuses.giteaBaseUrlFromEnv}
+            onSaved={refresh}
+          />
         </IntegrationCardDetails>
       ) : null}
       {status !== 'checking' && !configured ? (
@@ -231,7 +244,14 @@ export function GiteaIntegrationCard(): React.JSX.Element {
               )
             )}
           </p>
-          {status !== 'unavailable' ? <GiteaServerUrlForm onSaved={refresh} /> : null}
+          {status !== 'unavailable' ? (
+            <GiteaServerUrlForm
+              key={hostKey}
+              target={target}
+              envOverrideActive={statuses.giteaBaseUrlFromEnv}
+              onSaved={refresh}
+            />
+          ) : null}
           <div className="flex items-center gap-2">
             <Button
               variant="outline"
