@@ -5,8 +5,7 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { NATIVE_CHAT_RESUME_SETTING_SECTION_ID } from './native-chat-resume-setting-target'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_SETTING_SECTION_ID } from './native-chat-usage-limit-continue-setting-target'
-
-export const NATIVE_CHAT_AGENT_AUTO_RESTART_SETTING_SECTION_ID = 'native-chat-agent-auto-restart'
+import { getNativeChatAgentAutoRestartSearchEntry } from './native-chat-agent-auto-restart-search-entry'
 
 export const getChatBehaviorTitle = (t: Translate = translate): string =>
   t('components.settings.nativeChat.behaviorTitle', 'Behavior')
@@ -27,27 +26,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       ...translateSearchKeyword('components.settings.nativeChat.resumeSearchRelaunch', 'relaunch')
     ]
   },
-  agentAutoRestart: {
-    targetSectionId: NATIVE_CHAT_AGENT_AUTO_RESTART_SETTING_SECTION_ID,
-    title: translate(
-      'components.settings.nativeChat.agentAutoRestartTitle',
-      'Restart stopped chat agents'
-    ),
-    description: translate(
-      'components.settings.nativeChat.agentAutoRestartCopy',
-      "When a chat's agent is killed or crashes, Orca resumes it in the same session with the same settings, up to 3 times in 10 minutes. Never after /exit or Ctrl+C."
-    ),
-    keywords: [
-      ...translateSearchKeyword(
-        'components.settings.nativeChat.agentAutoRestartSearchCrash',
-        'crash'
-      ),
-      ...translateSearchKeyword(
-        'components.settings.nativeChat.agentAutoRestartSearchMemory',
-        'out of memory'
-      )
-    ]
-  },
+  agentAutoRestart: getNativeChatAgentAutoRestartSearchEntry(),
   autoContinueAfterUsageLimit: {
     targetSectionId: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_SETTING_SECTION_ID,
     title: translate(
