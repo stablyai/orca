@@ -63,6 +63,7 @@ describe('a notebook that is not formatted the way Jupyter writes it', () => {
       'escaped markup',
       jupyter.replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')
     ],
+    ['escaped angle brackets only', jupyter.replace('<', '\\u003c').replace('>', '\\u003e')],
     ['escaped non-ASCII', jupyter.replace('é', '\\u00e9').replace('😀', '\\ud83d\\ude00')],
     ['a literal \\u003c in text', jupyter.replace('<é & 😀>', '\\\\u003c')]
   ])('keeps its format when cells change: %s', (_, content) => {

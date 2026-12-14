@@ -46,7 +46,9 @@ function ensureCell(root: Record<string, unknown>, index: number): Record<string
 
 // Why: Colab can write `<`, `>` and `&` as `\u003c`, and Python's json.dump every non-ASCII character.
 const ESCAPED_CHARACTERS = [
-  { raw: /[<>&]/g, escape: /(?<!\\)(?:\\\\)*\\u00(?:3c|3e|26)/ },
+  { raw: /</g, escape: /(?<!\\)(?:\\\\)*\\u003c/ },
+  { raw: />/g, escape: /(?<!\\)(?:\\\\)*\\u003e/ },
+  { raw: /&/g, escape: /(?<!\\)(?:\\\\)*\\u0026/ },
   { raw: /[\u0080-\uffff]/g, escape: /(?<!\\)(?:\\\\)*\\u(?!00[0-7])[\da-f]{4}/ }
 ]
 
