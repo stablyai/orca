@@ -53,11 +53,12 @@ it.skipIf(process.platform === 'win32').each([
   async (_case, title, reportStatus, foregroundProcess, remoteLegacy) => {
     vi.useFakeTimers()
     const db = createDatabase('orca-agy-manual-ready-')
-    const { runtime, write } = await createRuntime(db, {
+    const { runtime } = await createRuntime(db, {
       launchAgent: null,
       ...(remoteLegacy ? { connectionId: 'ssh-test' } : {}),
       size: { cols: 80, rows: 24 }
     })
+    const write = vi.fn(() => true)
     let observationAvailable = !remoteLegacy
     let foregroundVisible = false
     const inspectProcess = vi.fn(async (ptyId: string) => ({
