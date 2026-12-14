@@ -91,6 +91,7 @@ export default function PendingNativeChatCreation({
   const now = useWorktreeCreationClock(status === 'creating' && held)
   const suppressFocus = entry?.request.suppressTerminalFocusOnCompletion === true
   const repair = useFailedSetupRepair(
+    creationId,
     entry?.request.workspaceRunContext?.hostId ?? entry?.request.executionHostId,
     status === 'error',
     t

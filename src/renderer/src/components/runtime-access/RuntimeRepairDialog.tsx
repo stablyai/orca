@@ -99,10 +99,10 @@ function RuntimeRepairForm({
         }
         return
       }
-      onRepaired?.()
       clearRuntimeCompatibilityCache(environmentId)
       await refreshRuntimeEnvironmentCatalog()
       await useAppStore.getState().readRuntimeHostStatusSnapshots()
+      onRepaired?.()
       toast.success(
         t('auto.components.settings.RuntimeRepairDialog.success', 'Re-paired with {{name}}', {
           name

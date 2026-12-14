@@ -36,6 +36,8 @@ export type FailedSetupRepair = {
 
 /** A failed setup whose host refused this computer offers Re-pair; after it, Retry, never an automatic replay. */
 export function useFailedSetupRepair(
+  /** The failed creation: one surface can switch between creations without remounting. */
+  creationId: string,
   hostId: string | null | undefined,
   failed: boolean,
   t: Translate
@@ -48,17 +50,18 @@ export function useFailedSetupRepair(
       : null
   )
   const revoked = useRuntimeHostStatusSelector(environmentId, isHostAccessRevoked)
-  const [open, setOpen] = useState(false)
-  const [repaired, setRepaired] = useState(false)
-  const openRepair = useCallback(() => setOpen(true), [])
+  const [openFor, setOpenFor] = useState<string | null>(null)
+  const [repairedFor, setRepairedFor] = useState<string | null>(null)
+  const repaired = repairedFor === creationId
+  const openRepair = useCallback(() => setOpenFor(creationId), [creationId])
   // A retry ends this failure; a later refusal offers Re-pair again.
   if (repaired && !failed) {
-    setRepaired(false)
+    setRepairedFor(null)
   }
   if (!environment || runtimePairingRepairRoute(environment) !== 'access-link') {
     return { state: null, message: null, openRepair, dialog: null }
   }
-  const state = !failed ? null : repaired ? 'repaired' : revoked ? 'rejected' : null
+  const state = !failed ? null : revoked ? 'rejected' : repaired ? 'repaired' : null
   return {
     state,
     message:
@@ -72,11 +75,11 @@ export function useFailedSetupRepair(
     openRepair,
     dialog: (
       <RuntimeRepairDialog
-        open={open}
-        onOpenChange={setOpen}
+        open={openFor === creationId}
+        onOpenChange={(next) => setOpenFor(next ? creationId : null)}
         environmentId={environment.id}
         name={environment.name}
-        onRepaired={() => setRepaired(true)}
+        onRepaired={() => setRepairedFor(creationId)}
       />
     )
   }

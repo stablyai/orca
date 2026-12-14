@@ -28,6 +28,7 @@ export default function WorktreeCreationPanel({
   // Depend on primitive status so stderr’s fresh entry objects cannot continuously reset the interval.
   const now = useWorktreeCreationClock(entry?.status === 'creating')
   const repair = useFailedSetupRepair(
+    creationId,
     entry?.request.workspaceRunContext?.hostId ?? entry?.request.executionHostId,
     entry?.status === 'error',
     t
