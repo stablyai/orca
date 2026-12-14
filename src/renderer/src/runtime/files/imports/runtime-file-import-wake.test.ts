@@ -109,6 +109,15 @@ it('keeps a drop going on the host its own probe woke, as that host answers anew
   expect(sent.map(({ method }) => method)).toContain('files.commitUpload')
 })
 
+it('still ends a drop whose host’s status was cleared, naming no runtime', async () => {
+  onProbe.current = () =>
+    useAppStore.getState().clearRuntimeEnvironmentStatus(context.target.environmentId)
+  await expect(drop({ wake: true })).rejects.toThrow(
+    'Runtime connection changed; retry the import.'
+  )
+  expect(sent.map(({ method }) => method)).not.toContain('files.commitUpload')
+})
+
 it('still ends a drop whose host came back as another runtime', async () => {
   onProbe.current = recordWokenHost('runtime-2')
   await expect(drop({ wake: true })).rejects.toThrow(

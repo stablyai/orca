@@ -11,11 +11,12 @@ import { getRuntimeDesktopSurface } from '../../../runtime/construction/runtime-
  */
 export function relayedWslHostCallBudgets(call: {
   wake?: boolean
+  wakeBudget?: false
   background?: boolean
   timeoutMs: number
   responseTimeoutMs?: number
 }): { wakeWait: boolean; timeoutMs: number; responseTimeoutMs?: number } {
-  const wakeWait = call.wake === true && call.background !== true
+  const wakeWait = call.wake === true && call.background !== true && call.wakeBudget !== false
   if (!wakeWait) {
     return { wakeWait, timeoutMs: call.timeoutMs, responseTimeoutMs: call.responseTimeoutMs }
   }

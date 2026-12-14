@@ -114,6 +114,8 @@ type RelayedCall = {
   background?: boolean
   /** A person asked for it: the one call that may reach a host its machine listed idle. */
   wake?: boolean
+  /** False for a person's follow-up to a call that already waited through the host's wake. */
+  wakeBudget?: false
   orchestrationRequestId?: string
   signal?: AbortSignal
   /** Called once the request is on the machine's socket. */
@@ -288,9 +290,11 @@ export async function connectRelayedWslHost(
   await callRelayedWslHost(userDataPath, target, { method: 'ui.get', timeoutMs, wake: true }).catch(
     () => undefined
   )
+  // The read above already waited through any wake: a hung machine must not hold Connect twice.
   return await callRelayedWslHost<RuntimeStatus>(userDataPath, target, {
     method: 'status.get',
     timeoutMs,
-    wake: true
+    wake: true,
+    wakeBudget: false
   })
 }

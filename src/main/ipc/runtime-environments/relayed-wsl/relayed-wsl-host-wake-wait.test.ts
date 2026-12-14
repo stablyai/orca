@@ -9,10 +9,15 @@ import {
   toRemoteRuntimeClientErrorLike
 } from '../../../../shared/remote-runtime/remote-runtime-client-error-classification'
 
-const { sent, timesOut } = vi.hoisted(() => ({
-  sent: new Array<{ method: string; timeoutMs: number; responseTimeoutMs?: number }>(),
-  timesOut: { value: false }
-}))
+const { sent, timesOut, failure } = vi.hoisted(() => {
+  // Any other failure the machine's socket throws.
+  const failure: { value: Error | null } = { value: null }
+  return {
+    sent: new Array<{ method: string; timeoutMs: number; responseTimeoutMs?: number }>(),
+    timesOut: { value: false },
+    failure
+  }
+})
 
 vi.mock('../connections/runtime-environment-request-connections', () => ({
   getRuntimeEnvironmentStatusSnapshot: () => ({
@@ -47,6 +52,9 @@ vi.mock('./relayed-wsl-host-connection', () => ({
       options?: { responseTimeoutMs?: number }
     ) => {
       sent.push({ method, timeoutMs, responseTimeoutMs: options?.responseTimeoutMs })
+      if (failure.value) {
+        throw failure.value
+      }
       if (timesOut.value) {
         throw new RemoteRuntimeClientError(
           'runtime_timeout',
@@ -58,7 +66,7 @@ vi.mock('./relayed-wsl-host-connection', () => ({
   })
 }))
 
-const { callRelayedWslHost } = await import('./relayed-wsl-host-calls')
+const { callRelayedWslHost, connectRelayedWslHost } = await import('./relayed-wsl-host-calls')
 const { noteRelayedWslHostsListed, clearRelayedWslHostIdleMarksForTests } =
   await import('./relayed-wsl-host-idle-marks')
 
@@ -82,6 +90,7 @@ beforeEach(() => {
   clearRelayedWslHostIdleMarksForTests()
   sent.length = 0
   timesOut.value = false
+  failure.value = null
 })
 
 describe('a call to a relayed WSL host its machine lists idle', () => {
@@ -131,6 +140,26 @@ describe('a call to a relayed WSL host its machine lists idle', () => {
     expect(isRecoverableRemoteRuntimeConnectionError(toRemoteRuntimeClientErrorLike(failure))).toBe(
       true
     )
+  })
+
+  it('gives Connect’s waking read the wake budget, and its status read only its own', async () => {
+    listIdle()
+    timesOut.value = true
+    // A hung machine: both reads time out; the status read's is Connect's answer.
+    await connectRelayedWslHost('/tmp', target, 15_000).catch(() => undefined)
+    expect(sent.map(({ method, timeoutMs }) => [method, timeoutMs])).toEqual([
+      ['ui.get', 60_000],
+      ['status.get', 15_000]
+    ])
+  })
+
+  it('passes any other failure of a person’s call through, without “still starting”', async () => {
+    listIdle()
+    failure.value = new RemoteRuntimeClientError('remote_runtime_unavailable', 'Closed.')
+    await expect(call({ wake: true })).rejects.toMatchObject({
+      code: 'remote_runtime_unavailable',
+      message: 'Closed.'
+    })
   })
 
   it('leaves a poll’s timeout as it was', async () => {

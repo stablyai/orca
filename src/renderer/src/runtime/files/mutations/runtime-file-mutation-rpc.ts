@@ -7,8 +7,10 @@ import {
   captureRuntimeEnvironmentRequestRevision,
   getRuntimeEnvironmentRevision
 } from '../../rpc/environment-revisions/runtime-environment-revision'
-import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
-import { useAppStore } from '@/store/index'
+import {
+  getRecordedRuntimeEnvironmentRuntimeId,
+  getRuntimeEnvironmentConnectionGeneration
+} from '@/store/slices/runtime-status/runtime-status-connection-generation'
 
 type RuntimeFileMutationTarget = { kind: 'environment'; environmentId: string }
 export type RuntimeFileImportSession = {
@@ -146,7 +148,7 @@ export function createRuntimeImportSessionGuard(
       // the same pairing, so the import keeps going; any other connection still ends it.
       if (
         expectedEnvironmentRuntimeId === undefined ||
-        recordedRuntimeId(environmentId) !== expectedEnvironmentRuntimeId
+        getRecordedRuntimeEnvironmentRuntimeId(environmentId) !== expectedEnvironmentRuntimeId
       ) {
         throw new Error('Runtime connection changed; retry the import.')
       }
@@ -154,10 +156,6 @@ export function createRuntimeImportSessionGuard(
     }
     assertCallerCurrent?.()
   }
-}
-
-function recordedRuntimeId(environmentId: string): string | undefined {
-  return useAppStore.getState().runtimeStatusByEnvironmentId.get(environmentId)?.status?.runtimeId
 }
 
 // Async so a stale session rejects rather than throws: cleanup's `.catch(() => {})` must see it.
