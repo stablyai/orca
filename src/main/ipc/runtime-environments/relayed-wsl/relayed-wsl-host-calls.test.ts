@@ -7,10 +7,12 @@ import {
   toRelayedWslHostEnvironmentId
 } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 
-const { snapshots, sent, disconnected, replyMeta, refusal } = vi.hoisted(() => {
+const { snapshots, sent, disconnected, replyMeta, refusal, rejection } = vi.hoisted(() => {
   const calls: unknown[][] = []
   const refusal: { next: { code: string; message: string } | null } = { next: null }
+  const rejection: { next: Error | null } = { next: null }
   return {
+    rejection,
     snapshots: new Map<string, unknown>(),
     sent: calls,
     disconnected: new Set<string>(),
@@ -34,6 +36,11 @@ vi.mock('./relayed-wsl-host-connection', () => ({
   relayedWslHostConnection: (environmentId: string, connection: unknown) => ({
     request: async (...args: unknown[]) => {
       sent.push([environmentId, connection, ...args])
+      const thrown = rejection.next
+      rejection.next = null
+      if (thrown) {
+        throw thrown
+      }
       const error = refusal.next
       refusal.next = null
       if (error) {
@@ -65,7 +72,9 @@ vi.mock('../../../../shared/remote-runtime/host-catalog/runtime-environments', a
 }))
 
 const { callRelayedWslHost, connectRelayedWslHost } = await import('./relayed-wsl-host-calls')
-const { listRelayedWslHosts, relayedWslHostsFrom } = await import('./relayed-wsl-host-list')
+const { listRelayedWslHosts } = await import('./relayed-wsl-host-list')
+const { relayedWslHostsFrom } =
+  await import('../../../../shared/remote-runtime/relay/relayed-wsl-host-rows')
 const { relayedWslMachineOffline } = await import('./relayed-wsl-host-calls')
 const { clearRelayedWslHostRuntimeIdsForTests } = await import('./relayed-wsl-host-runtime-ids')
 
@@ -81,6 +90,8 @@ beforeEach(() => {
   disconnected.clear()
   clearRelayedWslHostRuntimeIdsForTests()
   replyMeta.runtimeId = 'wsl-runtime'
+  refusal.next = null
+  rejection.next = null
 })
 
 describe('relayed WSL host calls', () => {
@@ -128,7 +139,8 @@ describe('relayed WSL host calls', () => {
         15_000,
         { executionHost: 'runtime:wsl%3AUbuntu' },
         undefined,
-        { idlePassive: undefined }
+        // Untagged and not listed idle: the machine counts it as use of the host.
+        { idlePassive: false }
       ]
     ])
   })
@@ -291,7 +303,24 @@ describe('relayed WSL host calls', () => {
     snapshots.set('windows', relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY]))
     await connectRelayedWslHost('/data', target)
     expect(holdsCleared).toEqual(['windows'])
-    expect(sent.map((args) => args[2])).toEqual(['status.get'])
+    expect(sent.map((args) => args[2])).toEqual(['ui.get', 'status.get'])
+  })
+
+  it('answers a Connect with its status read, whatever its waking call answered', async () => {
+    snapshots.set('windows', relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY]))
+    refusal.next = { code: 'remote_runtime_unavailable', message: 'asleep' }
+    expect(await connectRelayedWslHost('/data', target)).toMatchObject({
+      ok: true,
+      result: { runtimeId: 'wsl-runtime' }
+    })
+    expect(sent.map((args) => args[2])).toEqual(['ui.get', 'status.get'])
+  })
+
+  it('still reads the status when its waking call times out or finds no socket', async () => {
+    snapshots.set('windows', relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY]))
+    rejection.next = new Error('timed out')
+    expect(await connectRelayedWslHost('/data', target)).toMatchObject({ ok: true })
+    expect(sent.map((args) => args[2])).toEqual(['ui.get', 'status.get'])
   })
 })
 

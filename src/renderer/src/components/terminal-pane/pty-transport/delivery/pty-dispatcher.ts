@@ -1,15 +1,20 @@
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
+import {
+  clearOwnershipReleaseHoldForPty,
+  clearPtyDetachedFromWindow,
+  markPtyDetachedFromWindow
+} from '../../../../runtime/window-ownership/pty-ownership-release-hold'
 import { getTerminalNoticeLifetime } from '../../provider-notices/terminal-notice-lifetime'
 import { captureTerminalNoticeExitHandler } from './pty-notice-exit'
 import { TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT } from '../../../../../../shared/terminal/replay/terminal-scrollback-limits'
 import {
   clearProcessedPtyCharTotal,
-  deliverPtyDataWithDeferredAck,
   exposeE2eTerminalPtyAckGate,
   getProcessedPtyCharTotals
 } from './terminal-pty-ack-gate'
 import { clampUtf8Tail, type EagerBufferChunk } from './pty-eager-buffer-clamp'
 import {
-  bufferPreHandlerPtyData,
   clearPreHandlerPtyState,
   drainPreHandlerPtyData,
   drainPreHandlerPtyExit
@@ -18,21 +23,18 @@ import { deliverPtyExitToHandlers } from './pty-exit-delivery'
 import {
   clearReceivedPtyCharTotal,
   isPtyPushDeliveryBlackholed,
-  recordPtyDataReceived,
   startTerminalDeliveryWatchdog
 } from './terminal-delivery-watchdog'
 import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
 import { installTerminalFreezeReport } from '../../render-health/diagnostics/terminal-freeze-report'
 import {
-  bufferPtyShutdownData,
   bufferPtyShutdownReplayData,
-  isPtyDataHandlerShutdownPending,
   ptyDataHandlers,
-  ptyDataSidecars,
   ptyExitHandlers,
   ptyReplayHandlers
 } from '../shutdown/pty-shutdown-data-suspension'
 import { markCommittedPtyShutdowns } from '../shutdown/pty-shutdown-exit-deferral'
+import { handleDispatchedPtyData } from './pty-data-dispatch'
 
 // One IPC listener per channel routes by PTY ID, avoiding MaxListenersExceededWarning across many panes.
 
@@ -99,68 +101,6 @@ function attachPtyPushListeners(): void {
   attachPtySecondaryPushListeners(unsubscribes)
 }
 
-function handleDispatchedPtyData(
-  payload: {
-    id: string
-    data: string
-    seq?: number
-    rawLength?: number
-    transformed?: boolean
-    background?: boolean
-    droppedOutput?: boolean
-  } & Pick<PtyDataMeta, 'midEscape'>
-): void {
-  let meta: PtyDataMeta | undefined
-  if (typeof payload.seq === 'number') {
-    meta ??= {}
-    meta.seq = payload.seq
-  }
-  if (typeof payload.rawLength === 'number') {
-    meta ??= {}
-    meta.rawLength = payload.rawLength
-  }
-  if (payload.transformed === true) {
-    meta ??= {}
-    meta.transformed = true
-  }
-  if (payload.background === true) {
-    meta ??= {}
-    meta.background = true
-  }
-  if (payload.droppedOutput === true) {
-    meta ??= {}
-    meta.droppedOutput = true
-  }
-  if (payload.midEscape) {
-    meta = { ...meta, midEscape: payload.midEscape }
-  }
-  const chars = payload.rawLength ?? payload.data.length
-  const dispatch = (): void => {
-    if (isPtyDataHandlerShutdownPending(payload.id)) {
-      // Why: teardown output is speculative until the owner verifies sleep; retain it so a failed attempt resumes without losing terminal data.
-      bufferPtyShutdownData(payload.id, payload.data, meta)
-      return
-    }
-    const handler = ptyDataHandlers.get(payload.id)
-    if (handler) {
-      handler(payload.data, meta)
-    } else {
-      bufferPreHandlerPtyData(payload.id, payload.data, meta)
-    }
-    const sidecars = ptyDataSidecars.get(payload.id)
-    if (sidecars && sidecars.size > 0) {
-      // Why: snapshot before iterating — watchers often unsubscribe (or subscribe siblings) mid-iteration, and mutating the live Set would skip or double-fire.
-      const snapshot = Array.from(sidecars)
-      for (const watcher of snapshot) {
-        watcher(payload.data)
-      }
-    }
-  }
-  recordPtyDataReceived(payload.id, chars)
-  // Why deferred: main budgets by bytes PARSED not received; ACK fires when xterm consumes, and undelivered chunks settle at return so no PTY stays backpressured.
-  deliverPtyDataWithDeferredAck(payload.id, chars, dispatch)
-}
-
 function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
   const unsubscribeWriteUnavailable = window.api.pty.onWriteUnavailable?.((payload) => {
     ptyWriteUnavailableHandlers.get(payload.id)?.()
@@ -185,6 +125,8 @@ function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
       // Why: main drops its accounting on exit; drop totals too so a reused id restarts at zero on both sides.
       clearProcessedPtyCharTotal(payload.id)
       clearReceivedPtyCharTotal(payload.id)
+      clearOwnershipReleaseHoldForPty(payload.id)
+      clearPtyDetachedFromWindow(payload.id)
       const sidecars = ptyExitSidecars.get(payload.id)
       ptyExitSidecars.delete(payload.id)
       const primary = ptyExitHandlers.get(payload.id)
@@ -204,6 +146,33 @@ function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
       })
     })
   )
+  const unsubscribeDetached = window.api.pty.onDetached?.((payload) => {
+    // Why: main dropped this window's accounting on move; drop totals so returning/reused ids restart at zero.
+    clearProcessedPtyCharTotal(payload.id)
+    clearReceivedPtyCharTotal(payload.id)
+    clearPreHandlerPtyState(payload.id)
+    markPtyDetachedFromWindow(payload.id)
+    clearOwnershipReleaseHoldForPty(payload.id, { drainRemaining: true })
+  })
+  if (unsubscribeDetached) {
+    unsubscribes.push(unsubscribeDetached)
+  }
+  // Surface refused held input from a window move so users know typed keys were not written (REVIEW-55731).
+  const unsubscribeHeldInputRefused = window.api.pty.onHeldInputRefused?.((payload) => {
+    console.warn('[pty] held terminal input refused during window move:', {
+      chars: payload.chars,
+      reason: payload.reason
+    })
+    toast.warning(
+      translate(
+        'auto.components.Terminal.heldInputRefusedDuringMove',
+        'Some terminal input could not be delivered while moving windows.'
+      )
+    )
+  })
+  if (unsubscribeHeldInputRefused) {
+    unsubscribes.push(unsubscribeHeldInputRefused)
+  }
   // Why: main probes on suspected lost ACKs; replying with processed totals lets it reconcile instead of resetting blindly.
   const unsubscribeResync = window.api.pty.onDeliveryResyncRequest?.((payload) => {
     window.api.pty.respondDeliveryResync?.({

@@ -10,7 +10,7 @@ import { endAbandonedWorkerChild, killSpawnedCommandTree } from './spawned-comma
 import { DEFAULT_GIT_MAX_BUFFER } from '../git-exec-options'
 import {
   capturesOnWorker,
-  observeCapturedStderr,
+  observeCapturedOutput,
   resolveCaptureEnv,
   spawnedExecFile,
   workerExecFile,
@@ -222,7 +222,7 @@ export function execFileCapture(
             ...(process.platform === 'win32' ? { onOverflow: stop } : {})
           }
           child = useWorker
-            ? workerExecFile(command, args, workerOptions, complete)
+            ? workerExecFile(command, args, workerOptions, complete, options.boundOutputAfterExit)
             : ownedPosixGroup
               ? spawnedExecFile(command, captureOptions, complete, () =>
                   spawnNativeProcess(
@@ -278,9 +278,7 @@ export function execFileCapture(
       } else {
         child.once('close', reportChildTerminated)
       }
-      if (options.onStderr) {
-        observeCapturedStderr(child, options.onStderr)
-      }
+      observeCapturedOutput(child, options)
 
       // Non-interactive signers must see EOF instead of waiting on an open pipe.
       if ('id' in child) {
