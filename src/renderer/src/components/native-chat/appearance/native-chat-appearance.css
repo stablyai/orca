@@ -154,6 +154,17 @@
   pointer-events: auto;
 }
 
+/* Keep docked prompt cards and strips clear of wider classic scrollbar tracks (>12px) at narrow widths. */
+[data-native-chat-dock]
+  :is(
+    [data-native-chat-dock-clip],
+    [data-native-chat-prompt-strip],
+    [data-native-chat-install='strip']
+  ) {
+  margin-inline: auto;
+  max-width: calc(100cqi - var(--native-chat-scrollbar-track-reserve, 0px) * 2);
+}
+
 .native-chat-composer-card {
   padding-inline: clamp(
     0px,
