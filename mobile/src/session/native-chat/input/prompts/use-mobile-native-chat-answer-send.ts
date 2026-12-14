@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, type MutableRefObject } from 'react'
+import { translate } from '../../../../i18n/mobile-i18n'
 import {
   buildAskAnswerKeys,
   buildCodexAskAnswerKeys,
@@ -84,12 +85,16 @@ export function useMobileNativeChatAnswerSend(args: {
     async (prompt: AskPrompt, selections: AskAnswerSelection[]): Promise<boolean> => {
       if (nativeChatAskRequiresTerminal(agentRef.current)) {
         cancelPending()
-        onSendError('Answer this question in terminal view')
+        onSendError(
+          translate('chat.promptSend.answerInTerminalView', 'Answer this question in terminal view')
+        )
         return false
       }
       const handle = handleRef.current
       if (!client || !handle || !enabled) {
-        onSendError('Answer not sent (disconnected)')
+        onSendError(
+          translate('chat.promptSend.answerNotSentDisconnected', 'Answer not sent (disconnected)')
+        )
         return false
       }
       if (!hasAskAnswer(prompt, selections)) {
@@ -99,7 +104,7 @@ export function useMobileNativeChatAnswerSend(args: {
       const holds = writeHoldsRef.current
       const heldCount = holds.get(handle) ?? 0
       if (heldCount === 0 && !acquireMobileNativeChatTerminalWrite(handle)) {
-        onSendError('Answer not sent')
+        onSendError(translate('chat.promptSend.answerNotSent', 'Answer not sent'))
         return false
       }
       holds.set(handle, heldCount + 1)
@@ -119,7 +124,12 @@ export function useMobileNativeChatAnswerSend(args: {
         if (!predecessorSafe) {
           // Report fences on the live turn slot: lease loss bumps generation without Escape, and silence would invite retry on an advanced selector.
           if (writeTurnsRef.current.get(handle) === turn) {
-            onSendError('Answer not sent — check chat before retrying')
+            onSendError(
+              translate(
+                'chat.promptSend.answerNotSentCheckChat',
+                'Answer not sent — check chat before retrying'
+              )
+            )
           }
           return false
         }
@@ -180,10 +190,16 @@ export function useMobileNativeChatAnswerSend(args: {
             // Accepted or uncertain earlier keys may have advanced the selector; never invite blind replay as a definite non-send.
             onSendError(
               sawAcceptedGroup
-                ? 'Answer partly sent — check chat before retrying'
+                ? translate(
+                    'chat.promptSend.answerPartlySent',
+                    'Answer partly sent — check chat before retrying'
+                  )
                 : sawUnknownOutcome
-                  ? 'Answer unconfirmed — check chat before retrying'
-                  : 'Answer not sent'
+                  ? translate(
+                      'chat.promptSend.answerUnconfirmed',
+                      'Answer unconfirmed — check chat before retrying'
+                    )
+                  : translate('chat.promptSend.answerNotSent', 'Answer not sent')
             )
           }
           return false
@@ -200,7 +216,7 @@ export function useMobileNativeChatAnswerSend(args: {
             }))
           ) {
             if (generationRef.current === generation) {
-              onSendError('Answer not sent')
+              onSendError(translate('chat.promptSend.answerNotSent', 'Answer not sent'))
             }
             return false
           }

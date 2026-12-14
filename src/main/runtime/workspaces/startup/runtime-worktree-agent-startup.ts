@@ -31,7 +31,11 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeManagedWorktreeCreateArgs } from '../creation/runtime-managed-worktree-create-types'
 
 export type WorktreeStartupDraftPaste = { agent: TuiAgent; content: string }
-export type WorktreeStartupFollowup = { agent: TuiAgent; prompt: string }
+export type WorktreeStartupFollowup = {
+  agent: TuiAgent
+  prompt: string
+  beforePaste?: (ptyId: string) => Promise<string | undefined>
+}
 
 /** Require agent_started attribution on every host-built fresh launch. */
 type AttributedWorktreeStartupLaunch = WorktreeStartupLaunch & {

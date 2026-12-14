@@ -1,5 +1,6 @@
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { isBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-types'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
@@ -72,7 +73,9 @@ describe('OpenCode reactive wakeups', () => {
         return new FakeAcpChild(input, options, current)
       },
       onDispatchSettledLate: (settlement) => host?.settleLateDispatch(settlement),
-      onEvent: (event) => host?.handleAdapterEvent(event)
+      onEvent: (event) => host?.handleAdapterEvent(event),
+      onChildWorkEvidence: (sessionId, evidence, producer) =>
+        host?.publishChildWorkEvidence(sessionId, evidence, producer)
     })
     const registry = new StructuredAgentRegistry([
       { definition: acpStructuredAgentDefinition(spec), adapter }
@@ -146,12 +149,30 @@ describe('OpenCode reactive wakeups', () => {
       return res.ok ? res.page.items : []
     }
     const turns = async () => (await items()).flatMap((i) => readAgentJournalTurn(i.body) ?? [])
+    const backgroundTasks = async () =>
+      (await items()).flatMap((i) =>
+        i.body.kind === 'message' ? i.body.blocks.filter(isBackgroundTaskBlock) : []
+      )
 
     const prompt1 = await sendPrompt('Watch the CI run in the background.', 0)
     emitBgShell('in_progress')
     chunk('agent', 'msg_initial', 'Watching CI in the background.')
     agent().reply(prompt1, { stopReason: 'end_turn' })
     await eventually(() => expect(completions).toEqual(['success']))
+    await eventually(async () =>
+      expect(await backgroundTasks()).toEqual([
+        expect.objectContaining({
+          taskId: 'sh_1',
+          state: 'working',
+          kind: 'command',
+          label: 'gh run watch'
+        })
+      ])
+    )
+    // A running background shell keeps the live child open across an idle release attempt.
+    await host.releaseIdleSession(HOST_TEST_SESSION, true)
+    expect(agents).toHaveLength(1)
+    expect(adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(true)
 
     for (const body of [
       { sessionUpdate: 'session_info_update' },
@@ -180,6 +201,16 @@ describe('OpenCode reactive wakeups', () => {
     )
     wakeup('msg_shell_wakeup', ' All checks green.', 20_000)
     await eventually(() => expect(completions).toEqual(['success', 'success']))
+    await eventually(async () =>
+      expect(await backgroundTasks()).toEqual([
+        expect.objectContaining({
+          taskId: 'sh_1',
+          state: 'unverifiable',
+          kind: 'command',
+          label: 'gh run watch'
+        })
+      ])
+    )
 
     wakeup('msg_auto_reply', 'scheduled-turn-test', 20_000)
     await eventually(() => expect(completions).toEqual(['success', 'success', 'success']))
@@ -271,5 +302,213 @@ describe('OpenCode reactive wakeups', () => {
       }
     })
     expect(warnings).toEqual([])
+    // Reopen history catch-up must keep sh_1 settled rather than duplicating or relighting it.
+    expect(await backgroundTasks()).toEqual([
+      expect.objectContaining({
+        taskId: 'sh_1',
+        state: 'unverifiable',
+        label: 'gh run watch'
+      })
+    ])
+
+    // Spontaneous process exit settles any in-flight background shell durably in the journal.
+    const prompt4 = await sendPrompt('Start another background watch.', 2)
+    send({
+      sessionUpdate: 'tool_call',
+      toolCallId: 'call_bg_exit',
+      title: 'shell',
+      kind: 'execute',
+      status: 'in_progress',
+      rawInput: { command: 'sleep 120', background: true }
+    })
+    send({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'call_bg_exit',
+      status: 'completed',
+      rawOutput: { metadata: { status: 'running', shellID: 'sh_exit' } }
+    })
+    agent().reply(prompt4, { stopReason: 'end_turn' })
+    await eventually(async () =>
+      expect(await backgroundTasks()).toContainEqual(
+        expect.objectContaining({ taskId: 'sh_exit', state: 'working', label: 'sleep 120' })
+      )
+    )
+    agent().close()
+    await eventually(async () =>
+      expect(await backgroundTasks()).toContainEqual(
+        expect.objectContaining({ taskId: 'sh_exit', state: 'unverifiable', label: 'sleep 120' })
+      )
+    )
+  })
+
+  it('evicts idle OpenCode sessions despite passive command refreshes and expires stale wakePinned/synthetic holds', async () => {
+    const spec = acpLaunchSpecFor('opencode')!
+    const agents: AcpScriptedAgent[] = []
+    let host: StructuredAgentSessionHost | undefined
+    let nowMs = 1_800_000_000_000
+    const completions: string[] = []
+    const launch = async (providerHandle?: unknown) => ({
+      spec,
+      command: spec.command,
+      prefixArgs: [],
+      args: [],
+      cwd: tmpdir(),
+      env: {},
+      envToDelete: [],
+      fullAccess: false,
+      resume: providerHandle
+        ? {
+            sessionId: SESSION,
+            key: `acp:opencode:${SESSION}`,
+            mayBeUnsaved: async () => false,
+            lossKeys: []
+          }
+        : null
+    })
+    const adapter = new AcpStructuredSessionAdapter({
+      spec,
+      now: () => nowMs,
+      resolveLaunch: ({ identity }) => launch(identity.providerHandle),
+      readLaunch: (identity) => launch(identity.providerHandle),
+      dataDirectory: tmpdir(),
+      readProcessStartTime: async () => 1,
+      stopGraceMs: 1,
+      connect: (input, options) => {
+        const current = new AcpScriptedAgent()
+        agents.push(current)
+        current.on('initialize', (req) =>
+          current.reply(req, { protocolVersion: 1, agentCapabilities: { loadSession: true } })
+        )
+        current.on('session/new', (req) => current.reply(req, { sessionId: SESSION }))
+        current.on('session/load', (req) => current.reply(req, {}))
+        return new FakeAcpChild(input, options, current)
+      },
+      onDispatchSettledLate: (settlement) => host?.settleLateDispatch(settlement),
+      onEvent: (event) => host?.handleAdapterEvent(event),
+      onChildWorkEvidence: (sessionId, evidence, producer) =>
+        host?.publishChildWorkEvidence(sessionId, evidence, producer)
+    })
+    const registry = new StructuredAgentRegistry([
+      { definition: acpStructuredAgentDefinition(spec), adapter }
+    ])
+    const router = new StructuredAgentSessionAdapterRouter(registry, () => adapter.closeAll())
+    const rig = await createQueuedMessageTestRig({
+      now: () => nowMs,
+      idleSweep: { intervalMs: 10, idleMs: () => 30 * 60_000 },
+      attach: {
+        provider: 'opencode',
+        agent: 'opencode',
+        providerHandle: undefined,
+        accountHome: { kind: 'opencode', locator: { kind: 'unmanaged' } }
+      },
+      hostDeps: { agents: registry, adapter: router }
+    })
+    host = rig.host
+    const seenCommandDescriptions: string[] = []
+    const unsubscribeView = await host.subscribe({
+      id: 'test-evict-view',
+      sessionId: HOST_TEST_SESSION,
+      emit: (frame) => {
+        const commands = 'commands' in frame ? frame.commands : undefined
+        for (const command of commands ?? []) {
+          if (command.description) {
+            seenCommandDescriptions.push(command.description)
+          }
+        }
+      }
+    })
+    const unsubscribe = host.subscribeTurnCompletions({
+      id: 'test-evict-completions',
+      emit: (e) => e.type === 'completion' && completions.push(e.completion.outcome)
+    })
+    cleanup = async () => {
+      unsubscribeView()
+      unsubscribe()
+      await router.closeAll()
+      await rig.dispose()
+      agents.forEach((a) => a.close())
+    }
+    const agent = () => agents.at(-1)!
+    const sendUpdate = (update: Record<string, unknown>) =>
+      agent().notify('session/update', { sessionId: SESSION, update })
+    const promptFor = async (text: string, agentIndex: number) => {
+      expect(await rig.send(text).result).toMatchObject({ ok: true })
+      const frames = () =>
+        (agents[agentIndex]?.frames ?? []).filter((f) => f.method === 'session/prompt')
+      await vi.waitFor(() => expect(frames()).toHaveLength(1))
+      return frames()[0]!
+    }
+
+    // 1. Passive available_commands_update must not reset lastActivityAt or block idle eviction.
+    const p1 = await promptFor('Quick question.', 0)
+    sendUpdate({
+      sessionUpdate: 'agent_message_chunk',
+      messageId: 'm1',
+      content: { type: 'text', text: 'Done.' }
+    })
+    agent().reply(p1, { stopReason: 'end_turn' })
+    await eventually(() => expect(completions).toHaveLength(1))
+
+    for (const [index, stepMin] of [10, 10, 5].entries()) {
+      nowMs += stepMin * 60_000
+      const description = `v${index}`
+      sendUpdate({
+        sessionUpdate: 'available_commands_update',
+        availableCommands: [{ name: 'help', description }]
+      })
+      await eventually(() => expect(seenCommandDescriptions).toContain(description))
+    }
+    nowMs += 10 * 60_000
+    await eventually(() => expect(adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(false))
+
+    // 2. A wakePinned shell holds while fresh (5m) and expires past its 60m bounded hold.
+    const p2 = await promptFor('Start silent shell.', 1)
+    sendUpdate({
+      sessionUpdate: 'tool_call',
+      toolCallId: 'call_silent_bg',
+      title: 'shell',
+      kind: 'execute',
+      status: 'in_progress',
+      rawInput: { command: 'gh run watch', background: true }
+    })
+    sendUpdate({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'call_silent_bg',
+      status: 'completed',
+      rawOutput: { metadata: { status: 'running', shellID: 'sh_silent' } }
+    })
+    agent().reply(p2, { stopReason: 'end_turn' })
+    await eventually(() => expect(completions).toHaveLength(2))
+
+    nowMs += 5 * 60_000
+    await host.releaseIdleSession(HOST_TEST_SESSION, true)
+    expect(adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(true)
+
+    nowMs += 60 * 60_000
+    await eventually(() =>
+      expect(adapter.relayOpenWork(HOST_TEST_SESSION)).toEqual({ task: [], subagent: [] })
+    )
+    nowMs += 35 * 60_000
+    await eventually(() => expect(adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(false))
+
+    // 3. A hidden synthetic background task holds while fresh (5m) and expires past 60m.
+    const p3 = await promptFor('Leave tool running.', 2)
+    sendUpdate({
+      sessionUpdate: 'tool_call',
+      toolCallId: 'call_hidden_bg',
+      title: 'shell',
+      kind: 'execute',
+      status: 'in_progress',
+      rawInput: { command: 'sleep 999' }
+    })
+    agent().reply(p3, { stopReason: 'end_turn' })
+    await eventually(() => expect(completions).toHaveLength(3))
+
+    nowMs += 5 * 60_000
+    await host.releaseIdleSession(HOST_TEST_SESSION, true)
+    expect(adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(true)
+
+    nowMs += 65 * 60_000
+    await eventually(() => expect(adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(false))
   })
 })

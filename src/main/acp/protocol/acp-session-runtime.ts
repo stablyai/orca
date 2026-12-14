@@ -206,6 +206,15 @@ export class AcpSessionRuntime {
     )
   }
 
+  // This command's end_turn belongs only to its own request. Leave the primary prompt slot alone.
+  steerCommand(text: string): Promise<PromptResponse> {
+    const params: PromptRequest = {
+      sessionId: this.sessionId(),
+      prompt: [{ type: 'text', text: `/steer ${text}` }]
+    }
+    return this.call('session/prompt', params, PromptResponseSchema, undefined, 30_000)
+  }
+
   /** Stop and steering share this notification; the adapter owns their completion policy. */
   cancel(options: { meta?: CancelNotification['_meta'] } = {}): Promise<void> {
     if (!this.started) {
@@ -235,7 +244,8 @@ export class AcpSessionRuntime {
   async setModel(
     modelId: string,
     meta?: Meta,
-    timeoutMs: number | null = null
+    timeoutMs: number | null = null,
+    received?: (response: SetSessionModelResponse) => void
   ): Promise<SetSessionModelResponse> {
     const params: SetSessionModelRequest = {
       sessionId: this.sessionId(),
@@ -246,7 +256,7 @@ export class AcpSessionRuntime {
       'session/set_model',
       params,
       SetSessionModelResponseSchema,
-      undefined,
+      received,
       timeoutMs
     )
   }

@@ -2,10 +2,10 @@ import { expect, it, vi } from 'vitest'
 import type { DesktopNotificationSound } from '../runtime/construction/runtime-desktop-surface'
 import type { NotificationAuthorizationStatus } from '../ipc/notifications/notification-authorization-status'
 
-const { getTrustedUIRendererWebContents } = vi.hoisted(() => ({
-  getTrustedUIRendererWebContents: vi.fn()
+const { focusedFullWindow } = vi.hoisted(() => ({
+  focusedFullWindow: vi.fn()
 }))
-vi.mock('../ipc/ui', () => ({ getTrustedUIRendererWebContents }))
+vi.mock('../window/app-window-registry', () => ({ focusedFullWindow }))
 
 const { resolveChosenNotificationSound } = await import('./electron-notification-chosen-sound')
 
@@ -49,7 +49,8 @@ it.each<
 ])(
   '%o on %s, authorization %s, window %s -> silent %s, plays %s',
   async (sound, platform, authorization, window, silent, plays) => {
-    getTrustedUIRendererWebContents.mockReturnValue(rendererFor(window))
+    const webContents = rendererFor(window)
+    focusedFullWindow.mockReturnValue(webContents ? { window: { webContents } } : null)
     const readAuthorization = () =>
       authorization === 'unreadable'
         ? Promise.reject(new Error('helper failed'))

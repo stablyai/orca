@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import { MobileNativeChatQueuedMessages } from './MobileNativeChatQueuedMessages'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
+import { MobileNativeChatQueueAbovePromptContext } from '../../lower-region/mobile-native-chat-lower-region-context'
 import { useLargeSystemText } from '../../../../theme/use-large-system-text'
 
 vi.mock('react-native', () => vi.importActual('react-native-web'))
@@ -61,6 +62,47 @@ it.each([false, true])('keeps paused queue actions together with large text %s',
     expect(actionRow.nextElementSibling?.textContent).toBe(
       'A queued message is held and must be sent on its own.'
     )
+  } finally {
+    act(() => root.unmount())
+    container.remove()
+  }
+})
+
+it('shows a single-line header without disabled Send all or block text above a prompt card', () => {
+  vi.mocked(useLargeSystemText).mockReturnValue(false)
+  const card: MobileQueuedMessageCard = {
+    messageId: '0',
+    position: 0,
+    text: 'Run the tests',
+    state: 'waiting',
+    hold: 'turn',
+    line: 'Run the tests',
+    needsAttention: false,
+    caption: null
+  }
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  const render = (cards: MobileQueuedMessageCard[]) =>
+    act(() =>
+      root.render(
+        <MobileNativeChatQueueAbovePromptContext value={true}>
+          <MobileNativeChatQueuedMessages
+            cards={cards}
+            sendAll={{ block: 'prompt', send: async () => true }}
+          />
+        </MobileNativeChatQueueAbovePromptContext>
+      )
+    )
+  try {
+    render([card, { ...card, messageId: '1', position: 1 }])
+    const toggle = container.querySelector<HTMLElement>('[data-testid="queued-fold-toggle"]')!
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(container.textContent).toBe('Queued·2')
+    act(() => toggle.click())
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    render([{ ...card, hold: 'returned', needsAttention: true, caption: 'Send failed' }])
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
   } finally {
     act(() => root.unmount())
     container.remove()

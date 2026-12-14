@@ -163,14 +163,14 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
     for (const provider of sharedProviders) {
       this.lastActiveFailureRetryAtByProvider[provider] = now
     }
-    if (sharedProviders.includes('claude')) {
-      await this.fetchClaudeOnly()
+    const singleFetchers: Partial<Record<ActiveRateLimitProvider, () => Promise<void>>> = {
+      claude: () => this.fetchClaudeOnly(),
+      codex: () => this.fetchCodexOnly(),
+      kimi: () => this.fetchKimiOnly(),
+      grok: () => this.fetchGrokOnly()
     }
-    if (sharedProviders.includes('codex')) {
-      await this.fetchCodexOnly()
-    }
-    if (sharedProviders.includes('grok')) {
-      await this.fetchGrokOnly()
+    for (const provider of sharedProviders) {
+      await singleFetchers[provider]?.()
     }
   }
 

@@ -303,7 +303,7 @@ export class PluginMarketplaceInstaller {
     })
   }
 
-  private releaseCompatibilityError(listing: PluginMarketplaceListing): string | null {
+  releaseCompatibilityError(listing: PluginMarketplaceListing): string | null {
     return listing.release
       ? pluginCatalogReleaseCompatibilityError(listing.release, this.hostVersion)
       : null

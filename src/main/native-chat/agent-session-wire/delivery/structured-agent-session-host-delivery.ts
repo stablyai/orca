@@ -1,5 +1,6 @@
 // Open conversations with queued sends always need delivery; opening also wakes leftover recovery.
 
+import { syncStructuredSessionLocationFromStore } from '../host/structured-agent-session-host-tabs'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
@@ -62,6 +63,7 @@ export type StructuredAgentSessionConversationDelivery = {
   /** Settle edges affect status/steer holds without rows or renewed idle activity. */
   afterSettleEdge: (sessionId: string, journal: AgentSessionJournal) => void
   dispose: () => void
+  hasPendingWake: (id: string) => boolean
   /** After an account switch; see `retireStructuredAgentSessionChildOnOtherAccount`. */
   offAccount: (sessionId: string, committed: () => boolean) => Promise<void>
   adoptOpened: (
@@ -216,11 +218,13 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     stopping: input.clientDelivery.readStopping,
     now: () => deps.now?.() ?? Date.now(),
     acquireAborts,
-    recordRanOptions: (sessionId, fence) =>
+    recordRanOptions: (sessionId, fence, submission) =>
       createStructuredAgentSessionRanRecorder(
         { deps, sessions, now: () => deps.now?.() ?? Date.now() },
         sessionId,
-        fence
+        fence,
+        submission,
+        deps.bindWorkerRuntime?.(sessionId)
       )
   })
   const keptOpens = new StructuredAgentSessionKeptOpens({
@@ -240,6 +244,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     { session }: OpenedStructuredAgentSessionConversation
   ): Promise<void> => {
     sessions.set(sessionId, session)
+    syncStructuredSessionLocationFromStore(deps.store, sessionId, session)
     input.clientDelivery.publishRestored(sessionId)
     keptOpens.adopted(sessionId, session)
     await settleInterruptedStructuredAgentSessionCommands(deps, sessionId, session)
@@ -249,7 +254,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
       loop.wake(sessionId)
     }
   }
-  const afterCommit = createHostDeliveryAfterCommit({
+  const commitWakes = createHostDeliveryAfterCommit({
     deps,
     sessions,
     serialize: input.serialize,
@@ -282,10 +287,10 @@ export function createStructuredAgentSessionConversationDelivery(input: {
       switchHooks.clearSession(sessionId)
       keptOpens.closed(sessionId)
     },
-    afterCommit,
+    ...commitWakes,
     afterSettleEdge: (sessionId, journal) => {
       input.clientDelivery.publishStatusAndSettlement(sessionId)
-      afterCommit(sessionId, journal)
+      commitWakes.afterCommit(sessionId, journal)
     },
     adoptOpened,
     offAccount: (sessionId, committed) =>

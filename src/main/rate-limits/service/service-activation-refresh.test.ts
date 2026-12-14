@@ -393,3 +393,44 @@ it('immediately retries unavailable Codex when its host auth.json appears before
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+it('preserves Kimi usage past 30m during delegated-refresh-required and recovers via refreshKimi', async () => {
+  const service = new RateLimitService()
+  const kimi = vi.mocked(fetchKimiRateLimits)
+
+  try {
+    kimi.mockImplementation(async () => ({
+      ...reading('kimi', 34),
+      weekly: {
+        usedPercent: 18,
+        windowMinutes: 10_080,
+        resetsAt: start + 2 * 24 * 60 * 60 * 1000,
+        resetDescription: null
+      }
+    }))
+    expect((await service.refresh()).kimi?.weekly?.usedPercent).toBe(18)
+
+    // After 45m (> 30m generic stale threshold, < 24h long threshold), Kimi's 15m OAuth token expires.
+    vi.setSystemTime(start + 45 * 60 * 1000)
+    kimi.mockImplementation(async () => ({
+      provider: 'kimi',
+      session: null,
+      weekly: null,
+      updatedAt: Date.now(),
+      error: 'Kimi session expired — run kimi on the computer running Orca, then retry usage.',
+      status: 'error',
+      usageMetadata: { failureKind: 'delegated-refresh-required', source: 'oauth' }
+    }))
+    const afterExpiry = await service.refresh()
+    expect(afterExpiry.kimi?.status).toBe('error')
+    expect(afterExpiry.kimi?.weekly?.usedPercent).toBe(18)
+
+    // Explicit refreshKimi forces a fresh Kimi-only check and clears the stale error once token renews.
+    kimi.mockImplementation(async () => reading('kimi', 52))
+    const refreshed = await service.refreshKimi()
+    expect(refreshed.kimi?.status).toBe('ok')
+    expect(refreshed.kimi?.session?.usedPercent).toBe(52)
+  } finally {
+    service.stop()
+  }
+})

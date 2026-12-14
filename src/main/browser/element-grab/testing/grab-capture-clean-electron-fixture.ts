@@ -4,7 +4,10 @@ import { join } from 'node:path'
 import { app, BrowserWindow, webContents, nativeImage } from 'electron'
 import { applyBackgroundActivationPolicy } from '../../../window/activation/foreground-activation-policy'
 import { writeElectronFixtureResult } from '../../electron-fixtures/electron-fixture-result'
-import { letFixtureWindowPaint } from '../../electron-fixtures/electron-fixture-window'
+import {
+  letFixtureGuestPaint,
+  letFixtureWindowPaint
+} from '../../electron-fixtures/electron-fixture-window'
 import { verifyGrabPickLifetime } from './grab-pick-lifetime-electron-fixture'
 import {
   recoveryDiagnostics,
@@ -74,6 +77,7 @@ async function run(): Promise<void> {
     throw new Error('Missing attached guest')
   }
   const page = foundPage
+  letFixtureGuestPaint(page)
   while (page.isLoading()) {
     if (Date.now() > deadline) {
       throw new Error('Guest did not load')
@@ -189,6 +193,7 @@ async function run(): Promise<void> {
 }
 
 run().catch((error: unknown) => {
+  process.stderr.write(`[recovery-diag] ${JSON.stringify(recoveryDiagnostics)}\n`)
   process.stderr.write(`${String(error instanceof Error ? error.stack : error)}\n`)
   app.exit(1)
 })

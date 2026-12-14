@@ -18,6 +18,7 @@ import { useAppStore } from '@/store/index'
 import { shouldIgnoreTrimWhitespace } from '../../../../../shared/source-control/diff/diff-whitespace'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pull-request-types'
+import { appStoreActions } from '@/store/actions'
 
 type DiffLayout = 'unified' | 'split'
 
@@ -90,7 +91,7 @@ export function PRFilesDiffToolbar({
   const t = useTranslate()
   const diffShowWhitespace = useAppStore((s) => s.settings?.diffShowWhitespace)
   const diffWordWrap = useAppStore((s) => s.settings?.diffWordWrap)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const hideWhitespace = shouldIgnoreTrimWhitespace(diffShowWhitespace)
   const viewedCount = files.filter(isPRFileViewed).length
   const viewedPercent = files.length > 0 ? (viewedCount / files.length) * 100 : 0
