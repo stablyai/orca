@@ -75,9 +75,7 @@ function watchSource(
           approvals.set(id, Math.max(approvals.get(id) ?? 0, workerApprovalLapsesAt(approval)))
         }
       }
-      if (snapshot) {
-        publish()
-      }
+      return publish
     }
   )
   try {
@@ -117,6 +115,36 @@ export function watchWorkerTabs(runtime: OrcaRuntimeService, notify: (sessionId:
   const byRoot = new Map<string, Source>()
   const bySession = new Map<string, Source>()
   let db: OrchestrationDb | null | undefined
+  // A failed delivery must not interrupt another session's refresh or database cleanup.
+  const notifySession = (id: string) => {
+    try {
+      notify(id)
+    } catch (error) {
+      console.warn('[orchestration] publishing worker tab activity failed', error)
+    }
+  }
+  // Retry failed roots together. Healthy and idle chats never poll.
+  const pending = new Set<string>()
+  let retry: ReturnType<typeof setTimeout> | undefined
+  let delay = 500
+  const cancelRetry = () => {
+    clearTimeout(retry)
+    retry = undefined
+    delay = 500
+    pending.clear()
+  }
+  const scheduleRetry = () => {
+    if (!pending.size) {
+      cancelRetry()
+    } else if (!retry) {
+      retry = setTimeout(() => {
+        retry = undefined
+        delay = Math.min(delay * 2, 5000)
+        refresh([...pending])
+      }, delay)
+      retry.unref()
+    }
+  }
   const refresh = (roots: readonly string[], initial = false) => {
     if (!roots.length) {
       return
@@ -134,9 +162,15 @@ export function watchWorkerTabs(runtime: OrcaRuntimeService, notify: (sessionId:
         }
       } catch (error) {
         console.warn('[orchestration] reading chat tab activity failed', error)
+        for (const root of roots) {
+          pending.add(root)
+        }
+        scheduleRetry()
+        return
       }
     }
     for (const root of roots) {
+      pending.delete(root)
       const source = byRoot.get(root)
       if (!source) {
         continue
@@ -153,25 +187,32 @@ export function watchWorkerTabs(runtime: OrcaRuntimeService, notify: (sessionId:
               source.activity = activity
               // The synchronous first read is sent below, after cleanup has been registered.
               if (source.stop) {
-                source.sessions.forEach(notify)
+                source.sessions.forEach(notifySession)
               }
             }
           })
         }
       } catch (error) {
         source.activity = undefined
+        pending.add(root)
         console.warn('[orchestration] watching a chat source failed', error)
       }
       if (!initial && source.activity !== before) {
-        source.sessions.forEach(notify)
+        source.sessions.forEach(notifySession)
       }
     }
+    scheduleRetry()
   }
   const unsubscribe = runtime.watchWorkerDockSources((current, roots) => {
     if (current !== db) {
+      cancelRetry()
       for (const source of byRoot.values()) {
         source.stop?.()
         source.stop = undefined
+        if (source.activity) {
+          source.activity = undefined
+          source.sessions.forEach(notifySession)
+        }
       }
       db = current
       refresh([...byRoot.keys()])
@@ -220,12 +261,15 @@ export function watchWorkerTabs(runtime: OrcaRuntimeService, notify: (sessionId:
         if (!source.sessions.size) {
           source.stop?.()
           byRoot.delete(source.root)
+          pending.delete(source.root)
         }
       }
+      scheduleRetry()
     },
     activity: (id: string) => bySession.get(id)?.activity,
     close() {
       unsubscribe()
+      cancelRetry()
       for (const source of byRoot.values()) {
         source.stop?.()
       }

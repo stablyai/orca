@@ -24,18 +24,20 @@ export function subscribeWorkerApprovals(
 ): () => void {
   return subscribeWorkerApprovalReports(sources, (rows) => {
     const entries = rows.length ? approvalEntries(sources.workers()) : []
-    emit({ type: 'begin' })
-    for (const entry of entries) {
-      emit({ type: 'approval', entry })
+    return () => {
+      emit({ type: 'begin' })
+      for (const entry of entries) {
+        emit({ type: 'approval', entry })
+      }
+      emit({ type: 'complete' })
     }
-    emit({ type: 'complete' })
   })
 }
 
 /** Tab status only needs validated reports, not the crew's display rows. */
 export function subscribeWorkerApprovalReports(
   sources: Omit<WorkerApprovalStreamSources, 'workers'>,
-  deliver: (rows: ReturnType<typeof readCrewApprovals>) => void
+  prepare: (rows: ReturnType<typeof readCrewApprovals>) => () => void
 ): () => void {
   let alive = true
   let queued = false
@@ -48,6 +50,7 @@ export function subscribeWorkerApprovalReports(
     if (!alive) {
       return
     }
+    let deliver: () => void
     try {
       mailboxes ??= new Set(sources.mailboxes())
       const key = [...mailboxes].join('\n')
@@ -64,14 +67,17 @@ export function subscribeWorkerApprovalReports(
         return
       }
       previous = serialized
-      deliver(rows)
+      deliver = prepare(rows)
     } catch {
       // Read again on the next change rather than show a partial list.
       mailboxes = undefined
       mailed = true
       previous = undefined
       readMailboxes = undefined
+      return
     }
+    // A partial frame batch is a delivery failure, not an unreadable mailbox.
+    deliver()
   }
   const unwatch = sources.watch((facets) => {
     const addressed = facets.has('traffic') ? facets.trafficAddresses : undefined
@@ -92,13 +98,24 @@ export function subscribeWorkerApprovalReports(
     queued = true
     queueMicrotask(() => {
       queued = false
-      publish()
+      try {
+        publish()
+      } catch (error) {
+        stop()
+        console.warn('[orchestration] delivering worker approvals failed', error)
+      }
     })
   })
-  publish()
-  return () => {
+  const stop = () => {
     alive = false
     unwatch()
+  }
+  try {
+    publish()
+    return stop
+  } catch (error) {
+    stop()
+    throw error
   }
 }
 
