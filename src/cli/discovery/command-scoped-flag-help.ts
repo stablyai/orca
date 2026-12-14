@@ -201,6 +201,17 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     'retry-of':
       '--retry-of <dispatch_id> Retry a failed Dispatch in its workspace unless --worktree or --terminal is set'
   },
+  'orchestration worker-move': {
+    force: '--force                Cut a turn in progress and move now instead of queueing the move'
+  },
+  'orchestration host-remove': {
+    force:
+      '--force                Remove with its workers (app and phone only; refused from the CLI)'
+  },
+  'worktree move': {
+    force:
+      '--force                Move chats that are in a turn: the turn is cut and the agent resumes there'
+  },
   'orchestration run-show': {
     removed: '--removed              List the Tasks, Dispatches and workers removed from this Run',
     cursor: '--cursor <cursor>      Cursor printed by the previous page of removed work'
