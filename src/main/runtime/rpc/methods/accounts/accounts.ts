@@ -10,6 +10,7 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RateLimitService } from '../../../../rate-limits/service/rate-limit-service'
 import {
   AccountsUnsubscribeParams,
+  AnswerAccountSwitchParams,
   BeginClaudeSignInParams,
   FinishClaudeSignInParams,
   AddClaudeFromConfigDirParams,
@@ -28,6 +29,7 @@ import {
 } from '../../../../../shared/rpc-contract/accounts/accounts-params'
 import { HostAccountLaunchEnvParams } from '../../../../../shared/agent-launch/startup/host-account-launch-env'
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
+import { answerManualAccountSwitchRpc, selectManagedAccountRpc } from './manual-account-switch-rpc'
 
 // Why 10s: well under the CLI's 60s request timeout even when several Codex homes probe slowly.
 const STALE_USAGE_WAIT_MS = 10_000
@@ -165,25 +167,44 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     }
   }),
   defineMethod({
+    name: 'accounts.answerRunningSessions',
+    ...notShared('accounts-admin'),
+    params: AnswerAccountSwitchParams,
+    handler: (params, ctx) => answerManualAccountSwitchRpc(ctx.runtime, params, ctx)
+  }),
+  defineMethod({
     name: 'accounts.selectClaude',
     ...notShared('accounts-admin'),
     params: SelectClaudeAccountParams,
-    handler: async ({ accountId, ...options }, { runtime }) =>
-      runtime.selectClaudeAccount(accountId, options)
+    handler: ({ accountId, manualSwitchMode, ...options }, ctx) =>
+      selectManagedAccountRpc('claude', manualSwitchMode, ctx, () =>
+        ctx.runtime.selectClaudeAccount(
+          accountId,
+          manualSwitchMode ? { movesRunningSessions: true } : options
+        )
+      )
   }),
   defineMethod({
     name: 'accounts.selectCodex',
     ...notShared('accounts-admin'),
     params: SelectAccountParams,
-    handler: async (params, { runtime }) => runtime.selectCodexAccount(params.accountId)
+    handler: ({ accountId, manualSwitchMode }, ctx) =>
+      selectManagedAccountRpc('codex', manualSwitchMode, ctx, () =>
+        ctx.runtime.selectCodexAccount(accountId)
+      )
   }),
   defineMethod({
     // Use a distinct RPC: old hosts strip unknown target fields and could otherwise clear the host slot.
     name: 'accounts.selectCodexForTarget',
     ...notShared('accounts-admin'),
     params: SelectCodexAccountForTargetParams,
-    handler: async (params, { runtime }) =>
-      runtime.selectCodexAccountForTarget(params.accountId, params.target)
+    handler: ({ accountId, target, manualSwitchMode }, ctx) =>
+      selectManagedAccountRpc(
+        'codex',
+        target.runtime === 'host' ? manualSwitchMode : undefined,
+        ctx,
+        () => ctx.runtime.selectCodexAccountForTarget(accountId, target)
+      )
   }),
   defineMethod({
     name: 'accounts.consumeCodexResetCredit',

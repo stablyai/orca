@@ -11,6 +11,7 @@ import {
   snapshotBeforeStructuredAgentSessionStop,
   StructuredAgentSessionEvictionError
 } from './structured-agent-session-eviction'
+import { manualAccountSwitchKeepGuard } from '../recovery/structured-agent-session-outgrown-child'
 import { joinStructuredAgentSessionChildClose } from './structured-agent-session-child-close'
 import type { StructuredAgentSessionHostRuntimeState } from '../host/structured-agent-session-host-runtime-state'
 import type {
@@ -201,6 +202,7 @@ export async function closeStructuredAgentSessionConversationUnderSerialize(
     return false
   }
   context.sessions.delete(sessionId)
+  manualAccountSwitchKeepGuard.release(sessionId)
   context.closeStatus(sessionId)
   await session.journal.close()
   return true

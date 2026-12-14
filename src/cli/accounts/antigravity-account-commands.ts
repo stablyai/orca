@@ -10,6 +10,7 @@ import type { HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { formatAntigravityAccounts } from './account-list-format'
+import { printAccountSelectResult } from './account-selection'
 import { getWslAccountTarget } from './account-wsl-location'
 
 async function supportsAntigravityAccounts({ client }: HandlerContext): Promise<boolean> {
@@ -81,15 +82,26 @@ export function antigravityAccounts(ctx: HandlerContext) {
       if (accountId === null) {
         throw new RuntimeClientError('invalid_argument', 'Antigravity has no system default.')
       }
-      printResult(
-        await client.call<AntigravityAccountSelectResult>(
+      let response
+      try {
+        response = await client.call<AntigravityAccountSelectResult>(
           'accounts.antigravitySelect',
-          { target, accountId },
+          { target, accountId, manualSwitchMode: 'cli' },
           { timeoutMs }
-        ),
-        json,
-        formatAntigravitySelection
-      )
+        )
+      } catch (error) {
+        // Older hosts reject manualSwitchMode via .strict(); fall back to legacy params.
+        if (error instanceof RuntimeClientError && error.code === 'invalid_params') {
+          response = await client.call<AntigravityAccountSelectResult>(
+            'accounts.antigravitySelect',
+            { target, accountId },
+            { timeoutMs }
+          )
+        } else {
+          throw error
+        }
+      }
+      printAccountSelectResult(response, json, formatAntigravitySelection)
     },
     remove: async (accountId: string) =>
       printResult(

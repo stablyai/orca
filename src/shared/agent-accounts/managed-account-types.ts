@@ -1,5 +1,6 @@
 import type { CodexAccountSelectionTarget } from './codex/codex-selection-lane'
 import type { ClaudeAccountSwitchRunningSessions } from './claude/claude-account-switch-settings'
+import type { ManualAccountSwitchResult } from './manual-account-switch-types'
 
 export type ManagedDataAccountProvider = 'opencode' | 'devin'
 
@@ -17,6 +18,7 @@ export type ManagedDataAccountSummary = {
 export type ManagedDataAccountsState = {
   accounts: ManagedDataAccountSummary[]
   activeAccountId: string | null
+  manualSwitch?: ManualAccountSwitchResult
 }
 
 export type CodexManagedAccount = {
@@ -69,6 +71,7 @@ export type CodexRateLimitAccountsState = {
   activeAccountIdsByRuntime?: CodexManagedAccountRuntimeSelection
   /** Host’s real ~/.codex identity; omitted where unresolved, such as per-distro WSL. */
   systemDefault?: CodexSystemDefaultIdentity
+  manualSwitch?: ManualAccountSwitchResult
 }
 
 export type CodexManagedAccountRuntimeSelection = {
@@ -175,6 +178,7 @@ export type ClaudeHostRunningSessionsMove = {
 /** `runningSessions` is absent from older servers, and from hosts whose window moves its own. */
 export type ClaudeAccountSelectResult = ClaudeRateLimitAccountsState & {
   runningSessions?: ClaudeHostRunningSessionsMove
+  manualSwitch?: ManualAccountSwitchResult
 }
 
 /** Moves a host's running Claude sessions after a switch; a host without a window reports them. */

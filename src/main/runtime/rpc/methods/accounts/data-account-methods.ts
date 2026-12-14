@@ -3,7 +3,11 @@ import {
   RemoveDataAccountParams,
   SelectDataAccountParams
 } from '../../../../../shared/rpc-contract/accounts/accounts-params'
-import { dismissAutomaticAccountSwitchCuts } from '../../../../../shared/settings/host-owned-settings'
+import { getManagedDataAccountService } from '../../../../managed-data-accounts/service'
+import {
+  dismissProviderLimitFloor,
+  runStagedManualAccountSelect
+} from './manual-account-switch-rpc'
 import { defineMethod, notShared } from '../../core'
 
 // OpenCode and Devin saved profiles.
@@ -29,15 +33,22 @@ export const DATA_ACCOUNT_METHODS = [
     name: 'accounts.selectData',
     ...notShared('accounts-admin'),
     params: SelectDataAccountParams,
-    handler: async (params, { runtime }) => {
-      const state = await runtime.selectDataAccount(params.provider, params.accountId)
-      // A person picked this profile: limits that ended before now no longer switch it.
-      const store = runtime.requireStore?.()
-      const settings = store?.getSettings()
-      if (settings) {
-        store?.updateSettings?.(dismissAutomaticAccountSwitchCuts(settings, [params.provider]))
+    handler: async ({ provider, accountId, manualSwitchMode }, ctx) => {
+      if (!manualSwitchMode) {
+        const state = await ctx.runtime.selectDataAccount(provider, accountId)
+        dismissProviderLimitFloor(ctx.runtime, provider)
+        return state
       }
-      return state
+      return runStagedManualAccountSelect({
+        ctx,
+        provider,
+        mode: manualSwitchMode,
+        previousAccountId: getManagedDataAccountService().snapshot(provider).activeAccountId,
+        select: () => ctx.runtime.selectDataAccount(provider, accountId),
+        resolveLabel: (s) =>
+          s.accounts.find((a) => a.id === s.activeAccountId)?.label ?? 'System default',
+        dismissLimitFloor: true
+      })
     }
   }),
   defineMethod({

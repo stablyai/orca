@@ -1,4 +1,5 @@
 import type { ClaudeHostRunningSessionsMove } from '../managed-account-types'
+import type { ManualAccountSwitchResult } from '../manual-account-switch-types'
 
 /** Long enough to answer the macOS keychain's access or unlock dialog, which reading agy's login
  *  can raise. */
@@ -135,6 +136,7 @@ export type AntigravityAccountSelectionChange = {
 export type AntigravityAccountSelectResult = AntigravityAccountState & {
   runningTerminals?: AntigravityAccountSelectionChange
   runningSessions?: ClaudeHostRunningSessionsMove
+  manualSwitch?: ManualAccountSwitchResult
 }
 
 export type AntigravityAccountTarget = {

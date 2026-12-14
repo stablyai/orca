@@ -61,6 +61,14 @@ export function updateSettings(
   options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
 ): GlobalSettings {
   const sanitizedUpdates = normalizeWorkspaceDirSetting(stripRetiredGlobalSettings(updates))
+  if (
+    sanitizedUpdates.accountSwitchRunningSessions === 'ask' ||
+    sanitizedUpdates.accountSwitchRunningSessions === 'move' ||
+    sanitizedUpdates.accountSwitchRunningSessions === 'keep'
+  ) {
+    sanitizedUpdates.claudeAccountSwitchRunningSessions = undefined
+    sanitizedUpdates.antigravityAccountSwitchRunningSessions = undefined
+  }
   applyProviderAccountOrderUpdate(operations.state.settings, sanitizedUpdates)
   applyAutomaticAccountSwitchSettingsUpdate(operations.state.settings, updates, sanitizedUpdates)
   if (
