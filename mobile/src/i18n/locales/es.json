@@ -4641,7 +4641,9 @@
       "waitMoment": "Espere un momento.",
       "mailOwnerUnconfirmed": "Orca no pudo confirmar que este mensaje siga estando dirigido a este chat.",
       "pickDropsApprovals": "Ese agente no puede pedir aprobación antes de actuar, y este chat pide aprobación, así que el chat sigue con su agente actual.",
-      "pickUnavailable": "Ese agente no está disponible en el equipo donde se ejecuta este chat, así que el chat sigue con su agente actual. Instálalo en ese equipo o elige otro agente."
+      "pickUnavailable": "Ese agente no está disponible en el equipo donde se ejecuta este chat, así que el chat sigue con su agente actual. Instálalo en ese equipo o elige otro agente.",
+      "workerTaskOpen": "Este chat aún tiene una tarea de worker abierta.",
+      "waitForWorkerTask": "Inténtalo de nuevo cuando termine esa tarea."
     },
     "workerAutoClose": {
       "badge": "Worker",
@@ -5742,7 +5744,11 @@
       "backToFilter": "Volver a «Filtrar y mostrar»",
       "which": "Cuáles",
       "show": "Mostrar",
-      "whichAfterSearch": "Cuáles (borra la búsqueda para cambiar)"
+      "whichAfterSearch": "Cuáles (borra la búsqueda para cambiar)",
+      "gitlabInbox": "Origen de la bandeja de entrada",
+      "gitlabInboxDefault": "Copia local predeterminada",
+      "gitlabInboxScope": "Todos los pendientes de la cuenta seleccionada",
+      "gitlabInboxUnavailable": "No disponible"
     },
     "itemComments": {
       "noComments": "Aún no hay comentarios",
@@ -6338,7 +6344,8 @@
       "loadLinearContextFailed": "Error al cargar el contexto de Linear",
       "loadMoreGitHubTasksFailed": "Error al cargar más tareas de GitHub",
       "loadTasksFailed": "Error al cargar las tareas",
-      "updateIssueSourceFailed": "Error al actualizar el origen de problemas"
+      "updateIssueSourceFailed": "Error al actualizar el origen de problemas",
+      "gitlabInboxSourceUnavailable": "El origen de la bandeja de entrada seleccionado no está disponible."
     },
     "projectBoard": {
       "addProjectFailed": "Error al agregar el proyecto.",

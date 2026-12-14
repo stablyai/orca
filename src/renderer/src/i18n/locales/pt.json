@@ -14,7 +14,8 @@
       "versionUnreadable": "O Orca não conseguiu ler a versão do OpenCode. Execute o comando configurado do OpenCode com --version para verificar a saída ou omita a escolha do modelo."
     },
     "terminalPreparationFailed": "Não foi possível abrir um terminal para {{value0}}. Verifique a conexão do espaço de trabalho e as configurações do agente e tente novamente.",
-    "terminalPromptFailed": "O Orca abriu um terminal para {{value0}}, mas não conseguiu passar seu prompt. Envie o prompt nesse terminal."
+    "terminalPromptFailed": "O Orca abriu um terminal para {{value0}}, mas não conseguiu passar seu prompt. Envie o prompt nesse terminal.",
+    "wakeHost": "Desperte este host WSL e tente novamente."
   },
   "common": {
     "new": "Criar",
@@ -889,6 +890,14 @@
     "botWindow": {
       "offlineNotice": "O host está offline. As ações ficam indisponíveis até reconectar.",
       "offlineBot": "Bot offline"
+    },
+    "tabWindow": {
+      "deletedBotFallback": "Bot",
+      "unavailableWorkspaceFallback": "Espaço de trabalho",
+      "workspaceArchived": "Arquivado",
+      "botRemoved": "Bot excluído",
+      "botUnavailable": "Não foi possível carregar o bot",
+      "workspaceRemoved": "Espaço de trabalho de origem removido"
     }
   },
   "tray": {
@@ -2000,7 +2009,7 @@
       "elementCount": "{{count}} elementos"
     },
     "signInImport": {
-      "title": "Conectado a {{site}} no {{browser}}?",
+      "title": "Importar login de {{site}} do {{browser}}?",
       "never": "Não perguntar para este site",
       "importing": "Importando…",
       "retry": "Tentar novamente",
@@ -2012,7 +2021,13 @@
       "importedCount_many": "{{countLabel}} cookies de {{site}} importados do {{browser}}",
       "importedCount_other": "{{countLabel}} cookies de {{site}} importados do {{browser}}",
       "settingLabel": "Sugerir importar logins em páginas de login",
-      "settingDescription": "Quando uma página de login abre e outro navegador deste computador tem cookies mais recentes desse site, oferece importar apenas esse site."
+      "settingDescription": "Quando uma página de login abre e outro navegador deste computador tem cookies mais recentes desse site, oferece importar apenas esse site.",
+      "bannerLabel": "Importação de login do navegador",
+      "dontAsk": "Não perguntar",
+      "importAction": "Importar",
+      "importFailed": "Não foi possível importar o login do {{browser}}.",
+      "showDetails": "Mostrar detalhes",
+      "hideDetails": "Ocultar detalhes"
     },
     "cookieRefresh": {
       "errors": {
@@ -5791,7 +5806,8 @@
         "relayedWslHostMachineOffline": "O Orca está desconectado ({{machine}}). Reconecte-se ao Orca nesse computador e tente novamente.",
         "relayedWslHostNeedsUpdate": "Atualize o Orca neste host WSL ({{machine}}) para poder iniciar agentes nele a partir daqui.",
         "relayedWslHostStopped": "Este host WSL está parado. Inicie-o no Orca do computador que o executa ({{machine}}) e tente novamente.",
-        "relayedWslHostUnreachable": "Não é possível acessar este host WSL pelo computador que o executa ({{machine}}) no momento. Se o host estiver parado, inicie-o no Orca desse computador ({{machine}}) e tente novamente."
+        "relayedWslHostUnreachable": "Não é possível acessar este host WSL pelo computador que o executa ({{machine}}) no momento. Se o host estiver parado, inicie-o no Orca desse computador ({{machine}}) e tente novamente.",
+        "relayedWslHostAsleep": "{{distro}} em {{machine}} está em repouso. Desperte-o para continuar."
       },
       "fileOwnerRuntimeTarget": {
         "unresolved": "Não foi possível verificar qual host é dono deste arquivo. Reabra o arquivo e tente novamente."
@@ -6722,7 +6738,8 @@
             "machine": "Máquina",
             "currentWorkspace": "Espaço de trabalho atual",
             "unreachable": "Inacessível",
-            "show": "Mostrar"
+            "show": "Mostrar",
+            "view": "Exibição"
           }
         }
       },
@@ -9904,7 +9921,7 @@
           "manageKeys": "Gerenciar chaves",
           "addAccess": "Adicionar acesso",
           "setupSkillTitle": "2. Instalar a skill de agente",
-          "setupSkillBody": "Dá aos agentes de código o /orca-linear para leitura, atualizações, triagem e anexação de pull ou merge requests.",
+          "setupSkillBody": "Os agentes usam /orca-linear para fazer triagem de issues, publicar atualizações e vincular pull ou merge requests.",
           "setupVisibleTitle": "3. Mostrar o Linear em Tarefas",
           "setupVisibleBody": "Mantém o Linear no seletor de origens de Tarefas e nos atalhos da barra lateral.",
           "setupTitle": "Checklist de configuração",
@@ -25073,7 +25090,9 @@
         "notDoneGoalChangeIncomplete": "Não foi possível concluir a alteração do objetivo. Verifique o chat.",
         "mailOwnerUnconfirmed": "Orca não conseguiu confirmar se esta mensagem ainda se destina a este chat.",
         "pickDropsApprovals": "Esse agente não pode pedir aprovação antes de agir, e este chat pede aprovação, então o chat permanece no agente atual.",
-        "pickUnavailable": "Esse agente não está disponível no computador que executa este chat, então o chat permanece no agente atual. Instale-o lá ou escolha outro agente."
+        "pickUnavailable": "Esse agente não está disponível no computador que executa este chat, então o chat permanece no agente atual. Instale-o lá ou escolha outro agente.",
+        "workerTaskOpen": "Este chat ainda tem uma tarefa de worker aberta.",
+        "waitForWorkerTask": "Tente novamente após a conclusão dessa tarefa."
       },
       "newRowsAnnouncement": "Novas mensagens chegaram enquanto você estava ausente",
       "newRowsMarker": "Novas",
@@ -28558,7 +28577,8 @@
       "couldNotCheck": "Não foi possível verificar as outras contas de {{agent}}, então este chat permanece nesta conta.",
       "historyCannotMove": "{{agent}} ficou sem uso disponível, mas este chat não pode continuar em outra conta. Inicie um novo chat para usar outra conta.",
       "onwardMoved": "{{from}} não está conectado. Alternado para {{to}}.",
-      "onwardStopped": "{{from}} não está conectado e nenhuma outra conta de {{agent}} está pronta. Entre em {{from}} para continuar."
+      "onwardStopped": "{{from}} não está conectado e nenhuma outra conta de {{agent}} está pronta. Entre em {{from}} para continuar.",
+      "staysOnProfile": "Este chat permanece em {{from}}. Novos chats usam {{to}}."
     },
     "automaticSwitch": {
       "saveFailed": "Não foi possível salvar a troca automática de contas",
@@ -33004,7 +33024,8 @@
         "membersCount": "Membros {{count}}",
         "noMembers": "Nenhum bot neste grupo"
       },
-      "claimWindowFailed": "Não foi possível adicionar este grupo a esta janela."
+      "claimWindowFailed": "Não foi possível adicionar este grupo a esta janela.",
+      "attachmentsHostUnreachable": "Não é possível alcançar {{host}}. Verifique se ele está online e conectado e tente novamente."
     },
     "host": {
       "botWorkspaceUnavailable": "O espaço de trabalho deste agente não está disponível aqui agora, então a página não pode ser aberta nele.",

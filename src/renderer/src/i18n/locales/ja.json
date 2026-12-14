@@ -14,7 +14,8 @@
       "versionUnreadable": "OpenCode のバージョンを読み取れませんでした。設定された OpenCode コマンドに --version を付けて実行し出力を確認するか、モデルの指定を省略してください。"
     },
     "terminalPreparationFailed": "{{value0}} のターミナルを開けませんでした。ワークスペースの接続と Agent の設定を確認して、もう一度お試しください。",
-    "terminalPromptFailed": "Orca は {{value0}} のターミナルを開きましたが、プロンプトを渡せませんでした。そのターミナルでプロンプトを送信してください。"
+    "terminalPromptFailed": "Orca は {{value0}} のターミナルを開きましたが、プロンプトを渡せませんでした。そのターミナルでプロンプトを送信してください。",
+    "wakeHost": "この WSL ホストを起動してから、もう一度お試しください。"
   },
   "app": {
     "saving": {
@@ -3383,7 +3384,8 @@
         "relayedWslHostMachineOffline": "{{machine}} の Orca に接続されていません。そちらの Orca に再接続してから、もう一度お試しください。",
         "relayedWslHostNeedsUpdate": "ここからこの WSL ホストで Agent を起動するには、{{machine}} 上のこの WSL ホスト内で Orca を更新してください。",
         "relayedWslHostStopped": "この WSL ホストは停止しています。{{machine}} の Orca でホストを起動してから、もう一度お試しください。",
-        "relayedWslHostUnreachable": "現在、{{machine}} からこの WSL ホストに接続できません。ホストが停止している場合は、{{machine}} の Orca で起動してから、もう一度お試しください。"
+        "relayedWslHostUnreachable": "現在、{{machine}} からこの WSL ホストに接続できません。ホストが停止している場合は、{{machine}} の Orca で起動してから、もう一度お試しください。",
+        "relayedWslHostAsleep": "{{machine}} 上の {{distro}} はスリープ中です。続行するには起動してください。"
       },
       "fileOwnerRuntimeTarget": {
         "unresolved": "このファイルを所有するホストを確認できませんでした。ファイルを開き直してから、もう一度お試しください。"
@@ -6830,7 +6832,8 @@
             "machine": "マシン",
             "currentWorkspace": "現在のワークスペース",
             "unreachable": "接続できません",
-            "show": "表示"
+            "show": "表示",
+            "view": "表示形式"
           }
         }
       },
@@ -14160,7 +14163,7 @@
           "manageKeys": "キーを管理",
           "addAccess": "アクセスを追加",
           "setupSkillTitle": "2. Agent スキルをインストール",
-          "setupSkillBody": "Agent が /orca-linear で課題の参照、更新、トリアージ、プル／MR の添付を行えるようにします。",
+          "setupSkillBody": "Agent は /orca-linear を使って課題のトリアージ、更新の投稿、プルリクエストやマージリクエストのリンクを行います。",
           "setupVisibleTitle": "3. タスクに Linear を表示",
           "setupVisibleBody": "Linear をタスクのソース選択とサイドバーのショートカットに表示します。",
           "setupTitle": "セットアップチェックリスト",
@@ -22119,7 +22122,9 @@
         "pendingWork": "このコマンドを使用する前に、保留中の作業とメッセージが完了するまで待ってください。",
         "notDoneGoalChangeIncomplete": "目標の変更を完了できませんでした。チャットを確認してください。",
         "pickDropsApprovals": "その Agent は実行前に承認を求められず、このチャットでは承認が必要なため、現在の Agent を使い続けます。",
-        "pickUnavailable": "このチャットを実行しているコンピューターでは選んだ Agent を利用できないため、現在の Agent を使い続けます。そのコンピューターにインストールするか、別の Agent を選んでください。"
+        "pickUnavailable": "このチャットを実行しているコンピューターでは選んだ Agent を利用できないため、現在の Agent を使い続けます。そのコンピューターにインストールするか、別の Agent を選んでください。",
+        "workerTaskOpen": "このチャットには実行中のワーカータスクが残っています。",
+        "waitForWorkerTask": "そのタスクが終わってからもう一度お試しください。"
       },
       "composer": {
         "planMode": "計画",
@@ -26253,7 +26258,7 @@
       "elementCount": "{{count}} 個の要素"
     },
     "signInImport": {
-      "title": "{{browser}} で {{site}} にサインインしていますか?",
+      "title": "{{browser}} から {{site}} のログイン情報をインポートしますか?",
       "never": "このサイトでは確認しない",
       "importing": "インポート中…",
       "retry": "再試行",
@@ -26263,7 +26268,13 @@
       "settingLabel": "サインインページでログインのインポートを提案",
       "settingDescription": "サインインページが開き、このコンピュータの別のブラウザにそのサイトの新しい Cookie がある場合、そのサイトだけをインポートするよう提案します。",
       "imported_one": "{{browser}} から {{site}} の Cookie を {{count}} 件インポートしました",
-      "importedCount_one": "{{browser}} から {{site}} の Cookie を {{countLabel}} 件インポートしました"
+      "importedCount_one": "{{browser}} から {{site}} の Cookie を {{countLabel}} 件インポートしました",
+      "bannerLabel": "ブラウザのログインインポート",
+      "dontAsk": "確認しない",
+      "importAction": "インポート",
+      "importFailed": "{{browser}} からログイン情報をインポートできませんでした。",
+      "showDetails": "詳細を表示",
+      "hideDetails": "詳細を隠す"
     },
     "cookieRefresh": {
       "errors": {
@@ -26641,6 +26652,14 @@
     "botWindow": {
       "offlineNotice": "ホストがオフラインです。再接続されるまで操作できません。",
       "offlineBot": "オフラインのボット"
+    },
+    "tabWindow": {
+      "deletedBotFallback": "ボット",
+      "unavailableWorkspaceFallback": "ワークスペース",
+      "workspaceArchived": "アーカイブ済み",
+      "botRemoved": "ボットは削除されました",
+      "botUnavailable": "ボットを読み込めません",
+      "workspaceRemoved": "元のワークスペースは削除されました"
     }
   },
   "editor": {
@@ -27842,7 +27861,8 @@
       "couldNotCheck": "他の {{agent}} アカウントを確認できなかったため、このチャットは現在のアカウントのままです。",
       "historyCannotMove": "{{agent}} の使用量が上限に達しましたが、このチャットは別のアカウントで続行できません。別のアカウントを使うには新しいチャットを開始してください。",
       "onwardMoved": "{{from}} はサインインしていないため、{{to}} に切り替えました。",
-      "onwardStopped": "{{from}} はサインインしておらず、他に利用できる {{agent}} アカウントがありません。続行するには {{from}} にサインインしてください。"
+      "onwardStopped": "{{from}} はサインインしておらず、他に利用できる {{agent}} アカウントがありません。続行するには {{from}} にサインインしてください。",
+      "staysOnProfile": "このチャットは {{from}} のままになります。新しいチャットは {{to}} を使用します。"
     },
     "automaticSwitch": {
       "saveFailed": "アカウントの自動切り替え設定を保存できませんでした",
@@ -33115,7 +33135,8 @@
       "starting": "開始中…",
       "notStarted": "未開始",
       "renameThreadNeedsHostUpdate": "スレッド名を変更するには、{{host}} の Orca を更新してください。",
-      "claimWindowFailed": "このグループをこのウィンドウに追加できませんでした。"
+      "claimWindowFailed": "このグループをこのウィンドウに追加できませんでした。",
+      "attachmentsHostUnreachable": "{{host}} に接続できません。オンラインで接続されていることを確認してから、もう一度お試しください。"
     },
     "import": {
       "nudgeOne": "{{app}} にボットが見つかりました。",
