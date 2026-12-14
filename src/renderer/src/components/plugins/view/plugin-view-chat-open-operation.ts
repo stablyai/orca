@@ -8,17 +8,13 @@ import {
   activateStructuredAgentSessionTab
 } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import type { watchPluginChatOpen } from './plugin-chat-open-intent'
-import {
-  refreshPairedStructuredSessionTab,
-  withStructuredSessionRestoreTimeout
-} from '@/lib/agent-session/open/structured-session-restore'
-import {
-  legacyStructuredChatRenameOwner as recordedChatOwner,
-  structuredAgentSessionTargetForHost
-} from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { withStructuredSessionRestoreTimeout } from '@/lib/agent-session/open/structured-session-restore'
+import { legacyStructuredChatRenameOwner as recordedChatOwner } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { afterLayoutFrame } from '@/runtime/workspace-layout/frames/layout-frame-position'
 import { refreshLocalStructuredSessionWorktreeTabs } from '@/runtime/local-structured-session-tabs-sync/inventory-refresh'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import { blocksFolderWorkspaceActivation } from '../../../../../shared/folder-workspaces/folder-workspace-path-status'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
@@ -38,7 +34,7 @@ import type {
 export type ChatOpenRequest = Extract<PluginViewRequest, { kind: 'open-chat-session' }>
 type FailureReason = Extract<PluginChatOpenResult, { focused: false }>['reason']
 const UNAUTHORIZED = 'Orca could not authorize the chat navigation'
-const AMBIGUOUS_WORKSPACE = 'Use a host-qualified workspace ID'
+const AMBIGUOUS_WORKSPACE = 'Workspace ID matches multiple workspaces or hosts'
 
 export function unauthorized(requestId: string): PluginViewReply {
   return {
@@ -104,21 +100,23 @@ export async function runPluginChatOpen(
       message: AMBIGUOUS_WORKSPACE
     }
   }
-  if (!workspace || !intent) {
+  if (!workspace) {
     return refused('workspace-missing')
   }
-  const target = structuredAgentSessionTargetForHost(workspace.hostId)
-  if (!target || isBotGroupMemberSession(orcaSessionId)) {
+  if (workspace.hostId !== LOCAL_EXECUTION_HOST_ID || isBotGroupMemberSession(orcaSessionId)) {
     return refused('unsupported')
   }
-  const environmentId = target.kind === 'environment' ? target.environmentId : null
+  if (!intent) {
+    return refused('workspace-missing')
+  }
+  const target = { kind: 'local' } as const
   const workspaceScope = parseWorkspaceKey(workspace.id)
   const isBlocked = (state: AppState) =>
     workspaceScope?.type === 'folder' &&
     blocksFolderWorkspaceActivation(
       state.getFreshFolderWorkspacePathStatus(
         { scope: 'folder-workspace', folderWorkspaceId: workspaceScope.folderWorkspaceId },
-        { runtimeEnvironmentId: environmentId }
+        { runtimeEnvironmentId: null }
       )
     )
   if (isBlocked(initial)) {
@@ -136,15 +134,10 @@ export async function runPluginChatOpen(
       exactOwner: true
     })
   const refresh = () =>
-    target.kind === 'environment'
-      ? refreshPairedStructuredSessionTab(target.environmentId, workspace.id, orcaSessionId, {
-          signal,
-          wake: false
-        })
-      : withStructuredSessionRestoreTimeout(
-          refreshLocalStructuredSessionWorktreeTabs(workspace.id, { signal }),
-          { signal }
-        )
+    withStructuredSessionRestoreTimeout(
+      refreshLocalStructuredSessionWorktreeTabs(workspace.id, { signal }),
+      { signal }
+    )
   const workspaceStillMatches = () => {
     const state = useAppStore.getState()
     const now = resolvePluginChatWorkspace(state, workspaceId)
@@ -165,10 +158,7 @@ export async function runPluginChatOpen(
       if (!restore) {
         return refused('not-open')
       }
-      const recovery = await preparePluginChatRecovery(request, workspace.id, target, signal)
-      if (!recovery) {
-        return refused('unsupported')
-      }
+      const recovery = preparePluginChatRecovery(request, workspace.id, signal)
       const allowed = await authorizePluginChatOpen(requestId, signal)
       signal.throwIfAborted()
       if (!allowed) {
@@ -210,7 +200,13 @@ export async function runPluginChatOpen(
           }
           restored = true
           if (!findTab()) {
-            await refresh()
+            await waitForPromiseWithSignal(
+              new Promise<void>((resolve) => afterLayoutFrame(revealed.frameSeq, resolve)),
+              signal
+            )
+            if (!findTab()) {
+              await refresh()
+            }
           }
         }
       }
@@ -230,7 +226,7 @@ export async function runPluginChatOpen(
     const opened = intent.navigate(() => {
       const outcome = activateAndRevealWorkspaceWithOutcome(workspace.id, {
         executionHostId: workspace.hostId,
-        runtimeEnvironmentId: environmentId,
+        runtimeEnvironmentId: null,
         providesInitialSurface: true,
         withoutAgentWake: true
       })
@@ -241,8 +237,7 @@ export async function runPluginChatOpen(
         worktreeId: workspace.id,
         tabId: tab.id,
         target,
-        flashPane: true,
-        callerOnly: environmentId !== null
+        flashPane: true
       })
       return true
     })

@@ -67,10 +67,9 @@ const workspaceListResult = lazyZodSchema(() =>
     workspaces: z
       .array(
         z.object({
-          /** The selector for workspace methods. Git worktree identities also name their host. */
+          /** What every other workspace method takes; it names the host too, so a workspace that two
+           *  hosts both have is never ambiguous. */
           id: workspaceId,
-          /** The host-qualified selector for agent.openChat, when a project-group folder has a bare id. */
-          chatWorkspaceId: workspaceId.optional(),
           /** `folder`: a plain folder, with no Git branch. */
           kind: z.enum(['worktree', 'folder']),
           name: z.string().max(512),
@@ -260,7 +259,7 @@ const commandsRunResult = lazyZodSchema(() => z.object({ ran: z.literal(true) })
 export const PLUGIN_WORKSPACE_ACTIONS_API = {
   'workspace.list': spec({
     summary:
-      "Lists every workspace, Git worktrees and folders, on every host Orca reaches; `includeStatus` (host API 1.7) adds each one's agent status. `hostId` is the host a row records (`local`, `ssh:…`, `runtime:…`), or null when it records none, as for a project-group folder on this machine. For `agent.openChat`, use `chatWorkspaceId` when present, otherwise `id`.",
+      "Lists every workspace, Git worktrees and folders, on every host Orca reaches; `includeStatus` (host API 1.7) adds each one's agent status. `hostId` is the host a row records (`local`, `ssh:…`, `runtime:…`), or null when it records none, as for a project-group folder on this machine.",
     since: 3,
     scope: 'any-workspace',
     capability: 'workspace:read',

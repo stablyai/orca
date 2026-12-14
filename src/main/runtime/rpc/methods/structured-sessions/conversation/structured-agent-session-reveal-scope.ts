@@ -15,9 +15,7 @@ export function scopedChatRevealAdmission(
   params: {
     sessionId: string
     viewOnlyWorkspaceId: string
-    viewOnlyWorkspaceSelector?: string
-    localPluginChatOpenRequestId?: string
-    navigation?: 'caller'
+    localPluginChatOpenRequestId: string
   }
 ) {
   const {
@@ -25,33 +23,22 @@ export function scopedChatRevealAdmission(
     viewOnlyWorkspaceId: workspaceId,
     localPluginChatOpenRequestId: requestId
   } = params
-  const localDesktop =
-    ctx.caller?.kind === 'desktop' && (ctx.callerScope?.kind ?? 'owner') === 'owner'
-  const pairedDesktop =
-    params.navigation === 'caller' &&
-    ctx.caller?.kind === 'paired-device' &&
-    !ctx.caller.agent &&
-    ctx.callerScope?.kind === 'runtime-paired' &&
-    !ctx.callerScope.browser
-  if (ctx.signal?.aborted || (requestId ? !localDesktop : !pairedDesktop)) {
-    throw new Error('forbidden')
-  }
-  const recoverySelector = requestId ? pluginChatRecoverySelector(requestId, sessionId) : null
-  if (requestId && !recoverySelector) {
+  if (ctx.caller?.kind !== 'desktop' || (ctx.callerScope?.kind ?? 'owner') !== 'owner') {
     throw new Error('forbidden')
   }
   const check = () => {
-    if (ctx.signal?.aborted || (requestId && !pluginChatRecoverySelector(requestId, sessionId))) {
+    const selector = ctx.signal?.aborted ? null : pluginChatRecoverySelector(requestId, sessionId)
+    if (!selector) {
       throw new Error('forbidden')
     }
+    return selector
   }
-  check()
+  const recoverySelector = check()
   return {
     runtime: ctx.runtime,
     sessionId,
     workspaceId,
     recoverySelector,
-    pairedSelector: params.viewOnlyWorkspaceSelector ?? `id:${workspaceId}`,
     check
   }
 }
@@ -71,21 +58,11 @@ export async function readScopedChatRevealRecord(
     return { ok: false as const, chatUnavailable: 'not-found' as const }
   }
 
-  const matches = scope.recoverySelector
-    ? await matchesPluginChatRecoverySelector(
-        scope.recoverySelector,
-        record.location,
-        scope.runtime
-      )
-    : await scope.runtime.resolveStructuredAgentSessionLocation(scope.pairedSelector).then(
-        (location) =>
-          worktreeIdsEqual(location.workspaceId, record.location.workspaceId) &&
-          agentSessionExecutionLocationsEqual(
-            { ...location, workspaceId: record.location.workspaceId },
-            record.location
-          ),
-        () => false
-      )
+  const matches = await matchesPluginChatRecoverySelector(
+    scope.recoverySelector,
+    record.location,
+    scope.runtime
+  )
   scope.check()
   const current = store.getConversation(scope.sessionId)
   if (

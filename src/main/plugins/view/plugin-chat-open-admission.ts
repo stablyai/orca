@@ -1,8 +1,6 @@
 import type { PluginHostCallScope } from '../workers/host-api/plugin-host-call-scope'
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { worktreeIdsEqual } from '../../../shared/worktree/id'
 import type { RuntimeWorkspaceFileTargets } from '../../runtime/workspaces/workspace-file-session-targets'
 
@@ -53,12 +51,6 @@ export async function matchesPluginChatRecoverySelector(
 ): Promise<boolean> {
   if (location.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
     return false
-  }
-  if (
-    parseWorkspaceKey(location.workspaceId)?.type === 'folder' &&
-    selector === composeWorktreeHostIdentity(location.executionHostId, location.workspaceId)
-  ) {
-    return true
   }
   if (!selector.startsWith('identity:')) {
     return worktreeIdsEqual(selector, location.workspaceId)

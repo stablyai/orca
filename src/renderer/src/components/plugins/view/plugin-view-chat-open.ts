@@ -8,6 +8,7 @@ import {
   unauthorized,
   type ChatOpenRequest
 } from './plugin-view-chat-open-operation'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store'
 import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
 import type { PluginViewReply } from '../../../../../shared/plugins/view/plugin-view-protocol'
@@ -25,7 +26,12 @@ export async function openPluginChat(
   callerSignal: AbortSignal
 ): Promise<PluginViewReply> {
   const workspace = resolvePluginChatWorkspace(useAppStore.getState(), request.workspaceId)
-  if (!workspace || workspace === 'ambiguous' || callerSignal.aborted) {
+  if (
+    !workspace ||
+    workspace === 'ambiguous' ||
+    workspace.hostId !== LOCAL_EXECUTION_HOST_ID ||
+    callerSignal.aborted
+  ) {
     return runPluginChatOpen(request, callerSignal, workspace)
   }
   const key = JSON.stringify([

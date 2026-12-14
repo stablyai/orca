@@ -160,10 +160,10 @@ declare module 'orca/host' {
       result: { revision: string; themeId: string; mode: "dark" | "light"; delivery: "published" }
       surfaces: "worker"
     }
-    /** Lists every workspace, Git worktrees and folders, on every host Orca reaches; `includeStatus` (host API 1.7) adds each one's agent status. `hostId` is the host a row records (`local`, `ssh:…`, `runtime:…`), or null when it records none, as for a project-group folder on this machine. For `agent.openChat`, use `chatWorkspaceId` when present, otherwise `id`. Since host API 1.3. */
+    /** Lists every workspace, Git worktrees and folders, on every host Orca reaches; `includeStatus` (host API 1.7) adds each one's agent status. `hostId` is the host a row records (`local`, `ssh:…`, `runtime:…`), or null when it records none, as for a project-group folder on this machine. Since host API 1.3. */
     "workspace.list": {
       params: { includeStatus?: boolean } | undefined
-      result: { workspaces: { id: string; chatWorkspaceId?: string; kind: "worktree" | "folder"; name: string; project?: string | null; projectId?: string | null; path: string; branch: string | null; hostId: string | null; status?: { state: "working" | "permission" | "done" | "active" | "inactive"; unread: boolean; terminalCount: number; lastActivityAt: number | null } }[]; truncated: boolean; statusTruncated?: boolean }
+      result: { workspaces: { id: string; kind: "worktree" | "folder"; name: string; project?: string | null; projectId?: string | null; path: string; branch: string | null; hostId: string | null; status?: { state: "working" | "permission" | "done" | "active" | "inactive"; unread: boolean; terminalCount: number; lastActivityAt: number | null } }[]; truncated: boolean; statusTruncated?: boolean }
       surfaces: "worker"
     }
     /** Lists your projects (repositories and folders) on every host; `id` is what `workspace.list` rows name as `projectId`. `hostId` is always named: `local`, `ssh:…` or `runtime:…`. Since host API 1.7. */
@@ -280,7 +280,7 @@ declare module 'orca/host' {
       result: { sessions: { sessionId: string; agent: string; title: string; workspaceId: string | null; hostId: string; branch: string | null; createdAt: number | null; updatedAt: number; messageCount: number; totalTokens: number; running: boolean }[]; truncated: boolean }
       surfaces: "worker"
     }
-    /** Shows an existing native chat in Orca's desktop window without starting its agent. Check host.has before calling on older Orca releases. Since host API 1.11. */
+    /** Shows an existing native chat for a local workspace in Orca's desktop window without waking agents. Pass the workspace.list ID and the Orca session ID. Restores a closed tab by default. Check host.has on older Orca releases. Since host API 1.11. */
     "agent.openChat": {
       params: { workspaceId: string; orcaSessionId: string; restore?: boolean }
       result: { focused: true; restored: boolean } | { focused: false; restored: false; reason: "superseded" | "not-open" | "not-found" | "archived" | "workspace-missing" | "unsupported" | "host-unreachable" }

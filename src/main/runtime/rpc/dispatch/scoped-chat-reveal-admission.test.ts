@@ -15,10 +15,10 @@ import type { BotShareDevice } from '../server/pairing/bot-share-device-store'
 
 const SESSION_ID = 'synthetic-session'
 const PLUGIN_REQUEST_ID = '7575d62f-5056-4d2d-9410-0603c179fa2f'
-const PAIRED_PARAMS = {
+const SCOPED_PARAMS = {
   sessionId: SESSION_ID,
   viewOnlyWorkspaceId: 'fixture-workspace',
-  navigation: 'caller'
+  localPluginChatOpenRequestId: PLUGIN_REQUEST_ID
 } as const
 const SHARED_DEVICE: BotShareDevice = {
   scope: 'runtime',
@@ -68,7 +68,7 @@ it.each([
     }
     try {
       for (const method of ['agentSession.checkScopedReveal', 'agentSession.reveal']) {
-        expect(await dispatch(method, PAIRED_PARAMS, options)).toMatchObject({
+        expect(await dispatch(method, SCOPED_PARAMS, options)).toMatchObject({
           ok: false,
           error: { code: 'forbidden' }
         })
@@ -81,18 +81,31 @@ it.each([
 )
 
 it.each(['agentSession.checkScopedReveal', 'agentSession.reveal'])(
-  'fails closed at the %s handler with incomplete or shared paired authority',
+  'keeps %s local even when a paired caller has the active request ID',
   async (methodName) => {
     const { runtime, openLedger, installHost } = fixture()
     const method = STRUCTURED_AGENT_SESSION_REVEAL_METHODS.find(({ name }) => name === methodName)!
+    registerPluginChatOpen(
+      PLUGIN_REQUEST_ID,
+      { workspaceId: SCOPED_PARAMS.viewOnlyWorkspaceId, orcaSessionId: SESSION_ID, restore: true },
+      { assertActive: () => {} }
+    )
+    const device = {
+      scope: 'runtime',
+      deviceId: SHARED_DEVICE.deviceId,
+      name: 'Fixture Desktop',
+      pairedAt: 0,
+      lastSeenAt: 0
+    } as const
     try {
       for (const callerScope of [
         undefined,
-        { kind: 'runtime-paired', grants: [], browser: true } as const,
+        callerScopeOf(device),
+        callerScopeOf(device, true),
         botShareCallerScopeOf(SHARED_DEVICE, [BOTS_SHARE_WORKSPACES_CAPABILITY])
       ]) {
         await expect(
-          method.handler(PAIRED_PARAMS, {
+          method.handler(SCOPED_PARAMS, {
             runtime,
             caller: { kind: 'paired-device', deviceId: SHARED_DEVICE.deviceId },
             callerScope
@@ -108,11 +121,10 @@ it.each(['agentSession.checkScopedReveal', 'agentSession.reveal'])(
 
 it("preserves the workspace tier's ordinary caller reveal", async () => {
   const { dispatch } = fixture()
-  const { sessionId, navigation } = PAIRED_PARAMS
   expect(
     await dispatch(
       'agentSession.reveal',
-      { sessionId, navigation },
+      { sessionId: SESSION_ID, navigation: 'caller' },
       {
         callerScope: botShareCallerScopeOf(SHARED_DEVICE, [BOTS_SHARE_WORKSPACES_CAPABILITY]),
         pairedDeviceId: SHARED_DEVICE.deviceId
@@ -121,13 +133,13 @@ it("preserves the workspace tier's ordinary caller reveal", async () => {
   ).toMatchObject({ ok: false, error: { message: 'synthetic host boundary' } })
 })
 
-it('keeps local recovery bound to a live plugin request and admits a fully paired desktop', async () => {
+it('keeps local recovery bound to a live plugin request for the exact session', async () => {
   const { dispatch, openLedger } = fixture()
   let approved = true
   registerPluginChatOpen(
     PLUGIN_REQUEST_ID,
     {
-      workspaceId: PAIRED_PARAMS.viewOnlyWorkspaceId,
+      workspaceId: SCOPED_PARAMS.viewOnlyWorkspaceId,
       orcaSessionId: SESSION_ID,
       restore: true
     },
@@ -139,11 +151,7 @@ it('keeps local recovery bound to a live plugin request and admits a fully paire
       }
     }
   )
-  const params = {
-    sessionId: SESSION_ID,
-    viewOnlyWorkspaceId: PAIRED_PARAMS.viewOnlyWorkspaceId,
-    localPluginChatOpenRequestId: PLUGIN_REQUEST_ID
-  }
+  const params = SCOPED_PARAMS
   const method = 'agentSession.checkScopedReveal'
   const desktop = { caller: DESKTOP_RPC_CALLER }
   expect(await dispatch(method, params, desktop)).toMatchObject({
@@ -168,20 +176,4 @@ it('keeps local recovery bound to a live plugin request and admits a fully paire
     error: { message: 'forbidden' }
   })
   expect(openLedger).not.toHaveBeenCalled()
-  const device = {
-    scope: 'runtime',
-    deviceId: 'fixture-desktop',
-    name: 'Fixture Desktop',
-    pairedAt: 0,
-    lastSeenAt: 0
-  } as const
-  expect(
-    await dispatch(method, PAIRED_PARAMS, {
-      callerScope: callerScopeOf(device),
-      pairedDeviceId: device.deviceId
-    })
-  ).toMatchObject({
-    ok: false,
-    error: { message: 'synthetic ledger boundary' }
-  })
 })

@@ -67,22 +67,26 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
     share: 'not-shared',
     params: RevealParams,
     handler: async (params, ctx) => {
-      const viewOnly = params.viewOnlyWorkspaceId !== undefined
-      const pluginRequestId = params.localPluginChatOpenRequestId
+      const { viewOnlyWorkspaceId, localPluginChatOpenRequestId: pluginRequestId } = params
+      const viewOnly = viewOnlyWorkspaceId !== undefined
       const caller = params.navigation === 'caller' ? ctx.caller : undefined
+      if (
+        (viewOnly || pluginRequestId) &&
+        (!viewOnly || !pluginRequestId || params.navigation || params.botLinkTarget)
+      ) {
+        throw new Error('forbidden')
+      }
       const scope =
-        params.viewOnlyWorkspaceId === undefined
-          ? null
-          : scopedChatRevealAdmission(ctx, {
-              ...params,
-              viewOnlyWorkspaceId: params.viewOnlyWorkspaceId
+        viewOnly && pluginRequestId
+          ? scopedChatRevealAdmission(ctx, {
+              sessionId: params.sessionId,
+              viewOnlyWorkspaceId,
+              localPluginChatOpenRequestId: pluginRequestId
             })
+          : null
       const mayReveal = () =>
         !ctx.signal?.aborted &&
         (!pluginRequestId || !!pluginChatRecoverySelector(pluginRequestId, params.sessionId))
-      if ((pluginRequestId || params.viewOnlyWorkspaceSelector) && !scope) {
-        throw new Error('forbidden')
-      }
       if (params.navigation === 'caller' && caller?.kind !== 'paired-device') {
         throw new Error('forbidden')
       }
@@ -170,7 +174,7 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
           if (!mayReveal()) {
             throw new Error('forbidden')
           }
-          if (!worktreeIdsEqual(record.location.workspaceId, params.viewOnlyWorkspaceId!)) {
+          if (!worktreeIdsEqual(record.location.workspaceId, viewOnlyWorkspaceId)) {
             return { ok: false as const, chatUnavailable: 'not-found' as const }
           }
           if (clearedInto(record)) {

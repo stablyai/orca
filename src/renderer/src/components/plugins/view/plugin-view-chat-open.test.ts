@@ -13,6 +13,12 @@ import type { ChatOpenRequest } from './plugin-view-chat-open-operation'
 import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
 import { signalWorkspaceActivation } from '@/lib/workspace/activation/workspace-activation-signal'
 import { makeTabGroup, makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
+import {
+  beginLayoutFramePositions,
+  endLayoutFramePositions,
+  noteLayoutFramePosition
+} from '@/runtime/workspace-layout/frames/layout-frame-position'
+import { makeSnapshot } from '@/runtime/web-session-tabs-sync/testing/web-session-tabs-sync.test-fixture'
 import { selectFocusedTab } from '@/lib/focused-chat-workers'
 import { useTabGroupActivationCommands } from '@/components/tab-group/workspace-model/useTabGroupActivationCommands'
 
@@ -28,7 +34,7 @@ afterEach(() => {
   signalWorkspaceActivation()
 })
 
-it('refuses ambiguous workspace twins and uses the paired owner for a nested SSH worktree', () => {
+it('refuses ambiguous workspaces and keeps a nested SSH worktree with its paired owner', () => {
   const id = 'repo::/sample'
   const folder = makeFolderWorkspace({ id: 'sample', executionHostId: 'local' })
   const folderTwins = {
@@ -37,15 +43,6 @@ it('refuses ambiguous workspace twins and uses the paired owner for a nested SSH
     projectGroups: []
   }
   expect(resolvePluginChatWorkspace(folderTwins, 'folder:sample')).toBe('ambiguous')
-  expect(resolvePluginChatWorkspace(folderTwins, 'local|folder:sample')).toEqual({
-    id: 'folder:sample',
-    hostId: 'local'
-  })
-  expect(resolvePluginChatWorkspace(folderTwins, 'runtime:fixture|folder:sample')).toEqual({
-    id: 'folder:sample',
-    hostId: 'runtime:fixture'
-  })
-  expect(resolvePluginChatWorkspace(folderTwins, 'runtime:other|folder:sample')).toBeNull()
   const local = makeWorktree({ id, repoId: 'repo' })
   const paired = makeRuntimeOwnedWorktree({ id, repoId: 'paired', hostId: 'ssh:nested' }, 'fixture')
   expect(
@@ -147,7 +144,10 @@ const CHAT_TAB = {
   createdAt: 0
 }
 
-function liveChatFixture(authorizeChatOpen: (id: string) => Promise<boolean>): HTMLElement {
+function liveChatFixture(
+  authorizeChatOpen: (id: string) => Promise<boolean>,
+  call = async (_request: { method: string }): Promise<unknown> => ({ ok: true, result: {} })
+): HTMLElement {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   useAppStore.setState({
     worktreesByRepo: {
@@ -176,7 +176,7 @@ function liveChatFixture(authorizeChatOpen: (id: string) => Promise<boolean>): H
     configurable: true,
     value: {
       plugins: { authorizeChatOpen },
-      runtime: { call: async () => ({ ok: true, result: {} }) }
+      runtime: { call }
     }
   })
   vi.stubGlobal('CSS', { escape: (value: string) => value })
@@ -200,6 +200,85 @@ function request(requestId: string): ChatOpenRequest {
     restore: true
   }
 }
+
+it('coalesces concurrent recovery and selects the original session among same-title chats', async () => {
+  const sibling = { ...CHAT_TAB, id: 'sibling-tab', entityId: 'sibling-session' }
+  const frameSeq = 2
+  let reveals = 0
+  liveChatFixture(
+    async () => true,
+    async ({ method }) => {
+      if (method === 'agentSession.reveal') {
+        reveals++
+        return {
+          ok: true,
+          result: { ok: true, sessionId: CHAT_TAB.entityId, workspaceId: TARGET, frameSeq }
+        }
+      }
+      if (method === 'session.tabs.list') {
+        return { ok: true, result: makeSnapshot([], { worktree: TARGET }) }
+      }
+      return { ok: true, result: { ok: true } }
+    }
+  )
+  const group = makeTabGroup({
+    id: CHAT_TAB.groupId,
+    worktreeId: TARGET,
+    activeTabId: sibling.id,
+    tabOrder: [sibling.id]
+  })
+  useAppStore.setState({
+    unifiedTabsByWorktree: { [TARGET]: [sibling] },
+    groupsByWorktree: { [TARGET]: [group] }
+  })
+  beginLayoutFramePositions()
+  try {
+    const signal = new AbortController().signal
+    const replies = Promise.all([
+      openPluginChat(request('first-recovery'), signal),
+      openPluginChat(request('second-recovery'), signal)
+    ])
+    // The committed reveal can answer before the window draws its frame.
+    await vi.advanceTimersByTimeAsync(0)
+    expect(reveals).toBe(1)
+    expect(useAppStore.getState().activeWorktreeId).toBe(START)
+    useAppStore.setState({
+      unifiedTabsByWorktree: { [TARGET]: [sibling, CHAT_TAB] },
+      groupsByWorktree: { [TARGET]: [{ ...group, tabOrder: [sibling.id, CHAT_TAB.id] }] }
+    })
+    noteLayoutFramePosition(frameSeq)
+    expect(await replies).toMatchObject([
+      { ok: true, chatOpen: { focused: true, restored: true } },
+      { ok: true, chatOpen: { focused: true } }
+    ])
+    expect(selectFocusedTab(useAppStore.getState(), TARGET)?.entityId).toBe(CHAT_TAB.entityId)
+  } finally {
+    endLayoutFramePositions()
+  }
+})
+
+it('rejects a paired workspace without superseding a local open for the same session', async () => {
+  const permit = Promise.withResolvers<boolean>()
+  liveChatFixture(() => permit.promise)
+  const remoteId = 'paired::/target'
+  const { worktreesByRepo } = useAppStore.getState()
+  useAppStore.setState({
+    worktreesByRepo: {
+      ...worktreesByRepo,
+      paired: [makeRuntimeOwnedWorktree({ id: remoteId, repoId: 'paired' }, 'fixture')]
+    }
+  })
+  const signal = new AbortController().signal
+  const local = openPluginChat(request('local'), signal)
+  expect(await openPluginChat({ ...request('paired'), workspaceId: remoteId }, signal)).toEqual({
+    requestId: 'paired',
+    ok: true,
+    chatOpen: { focused: false, restored: false, reason: 'unsupported' }
+  })
+  permit.resolve(true)
+  expect(await local).toMatchObject({ ok: true, chatOpen: { focused: true, restored: false } })
+  expect(selectFocusedTab(useAppStore.getState(), TARGET)?.id).toBe(CHAT_TAB.id)
+})
 
 it('does not switch workspaces when explicit selection lands as authorization settles', async () => {
   const permit = Promise.withResolvers<boolean>()

@@ -118,15 +118,13 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
     if (callerScope.kind !== 'bot-share') {
       return admitted
     }
-    // Plain reveal retains the teammate route; scoped recovery requires a full host pairing.
+    // Plugin recovery is limited to the local desktop.
     const params = admitted.params
     if (
       method.name === 'agentSession.reveal' &&
       params &&
       typeof params === 'object' &&
-      ('viewOnlyWorkspaceId' in params ||
-        'viewOnlyWorkspaceSelector' in params ||
-        'localPluginChatOpenRequestId' in params)
+      ('viewOnlyWorkspaceId' in params || 'localPluginChatOpenRequestId' in params)
     ) {
       reportAgentShareFailure({ stage: 'admission_refused', reason: 'method_not_found' })
       return reject(
@@ -134,7 +132,7 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
           request.id,
           meta,
           'forbidden',
-          'Scoped chat recovery requires a full host pairing'
+          'Plugin chat recovery requires the local desktop'
         )
       )
     }

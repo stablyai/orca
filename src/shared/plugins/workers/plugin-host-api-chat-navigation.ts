@@ -39,7 +39,7 @@ export type PluginChatOpenResult = z.infer<typeof pluginChatOpenResult>
 export const PLUGIN_CHAT_NAVIGATION_API = {
   'agent.openChat': spec({
     summary:
-      "Shows an existing native chat in Orca's desktop window without starting its agent. Check host.has before calling on older Orca releases.",
+      "Shows an existing native chat for a local workspace in Orca's desktop window without waking agents. Pass the workspace.list ID and the Orca session ID. Restores a closed tab by default. Check host.has on older Orca releases.",
     since: 11,
     scope: 'any-workspace',
     capability: 'workspace:write',
@@ -47,7 +47,7 @@ export const PLUGIN_CHAT_NAVIGATION_API = {
     surfaces: WORKER_ONLY,
     params: lazyZodSchema(() =>
       z.strictObject({
-        /** From workspace.list, use chatWorkspaceId when present, otherwise id. */
+        /** The id of a local workspace from workspace.list. */
         workspaceId: pluginWorkspaceIdSchema,
         /** A bare Orca session id or an orca_session_id: address. */
         orcaSessionId: z

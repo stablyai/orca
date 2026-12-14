@@ -1,9 +1,4 @@
 import type { AppState } from '@/store/types'
-import {
-  composeWorktreeHostIdentity,
-  getWorktreeIdFromHostIdentity,
-  isWorktreeHostIdentity
-} from '../../../../../shared/worktree/host-qualified-identity'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
   selectFolderWorkspaces,
@@ -24,9 +19,7 @@ export function resolvePluginChatWorkspace(
   state: Pick<AppState, 'worktreesByRepo' | 'folderWorkspaces' | 'projectGroups'>,
   id: string
 ): PluginChatWorkspace | 'ambiguous' | null {
-  const qualified = isWorktreeHostIdentity(id)
-  const workspaceId = qualified ? getWorktreeIdFromHostIdentity(id) : id
-  const scope = parseWorkspaceKey(workspaceId)
+  const scope = parseWorkspaceKey(id)
   const rows: PluginChatWorkspace[] = []
   if (scope?.type === 'folder') {
     for (const folder of selectFolderWorkspaces(state)) {
@@ -34,9 +27,7 @@ export function resolvePluginChatWorkspace(
         continue
       }
       const hostId = getFolderWorkspaceHostId(folder, state.projectGroups)
-      if (!qualified || composeWorktreeHostIdentity(hostId, workspaceId) === id) {
-        rows.push({ id: workspaceId, hostId })
-      }
+      rows.push({ id, hostId })
     }
   } else {
     const identity = id.startsWith('identity:') ? id.slice('identity:'.length) : null
