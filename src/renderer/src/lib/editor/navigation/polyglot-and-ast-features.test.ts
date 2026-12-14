@@ -862,5 +862,14 @@ describe('Co-worker review regression invariants', () => {
     expect(rustKinds.get('Color')).toBe('enum')
     expect(rustKinds.get('Red')).toBe('constant')
     expect(rustKinds.get('Green')).toBe('constant')
+
+    const manyFunctions = Array.from({ length: 501 }, (_, i) => `fn f${i}() {}`)
+    const crowded = await findAllDefinitionsInText(
+      'rust',
+      ['pub enum Big { Red, Green, Blue }', ...manyFunctions, ''].join('\n')
+    )
+    expect(crowded).toHaveLength(500)
+    expect(crowded.some((s) => s.name === 'f498')).toBe(true)
+    expect(crowded.some((s) => s.name === 'Red')).toBe(false)
   })
 })
