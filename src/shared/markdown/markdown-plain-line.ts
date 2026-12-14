@@ -1,11 +1,16 @@
 import { replaceInlineCodeSpans } from './markdown-inline-code-spans'
+import { isEscapableMarkdownPunctuation, matchWindowsPathAt } from './markdown-plain-inline'
 
 // Code spans stand aside as numbered placeholders, so marks around them still pair. Built at runtime:
 // a literal control or private-use character in source is rewritten raw by the formatter and bundler.
 const OPEN = String.fromCharCode(1)
 const CLOSE = String.fromCharCode(2)
 const PLACEHOLDER = new RegExp(`${OPEN}(\\d+)${CLOSE}`, 'g')
-const DELIMITERS = new RegExp(`[${OPEN}${CLOSE}]`, 'g')
+// Escaped punctuation and Windows paths stand aside too, so no emphasis pass can consume them.
+const LITERAL_OPEN = String.fromCharCode(3)
+const LITERAL_CLOSE = String.fromCharCode(4)
+const LITERAL_PLACEHOLDER = new RegExp(`${LITERAL_OPEN}(\\d+)${LITERAL_CLOSE}`, 'g')
+const DELIMITERS = new RegExp(`[${OPEN}${CLOSE}${LITERAL_OPEN}${LITERAL_CLOSE}]`, 'g')
 // A `*` between a path separator and another separator or a file extension is a glob (`src/*/x`,
 // `C:\repo\*.ts`), as markdown-plain-delimiters reads it: it neither opens nor closes emphasis.
 const SEPARATOR_BESIDE_NON_GLOB = String.raw`[/\\](?=\*(?![/\\]|\.\w))`
@@ -162,16 +167,46 @@ function plainLine(
   codeSpans: CodeSpanPass
 ): string {
   const spans: string[] = []
+  const literals: string[] = []
   // The delimiters are dropped from the input first, so only real code spans become placeholders.
   const unmarked = codeSpans(
-    line.replace(DELIMITERS, ''),
+    protectLiterals(line.replace(DELIMITERS, ''), literals),
     (code) => `${OPEN}${spans.push(code) - 1}${CLOSE}`
   )
     .trim()
     .replace(/^(#{1,6}|>|[-*+]|\d+[.)])(?:\s+|$)/, '')
   return inline(unmarked)
     .replace(PLACEHOLDER, (_, index: string) => spans[Number(index)] ?? '')
+    .replace(LITERAL_PLACEHOLDER, (_, index: string) => literals[Number(index)] ?? '')
     .trim()
+}
+
+/** A backslash escape means its character literally, so `\*x\*` must not reach the emphasis pass,
+ *  which would drop the escaped char and leave the backslash. `C:\...`/`\\server\...` stay paths. */
+function protectLiterals(line: string, literals: string[]): string {
+  let text = ''
+  const placeholder = (literal: string): string =>
+    `${LITERAL_OPEN}${literals.push(literal) - 1}${LITERAL_CLOSE}`
+  for (let index = 0; index < line.length;) {
+    const path = matchWindowsPathAt(line, index)
+    // A bracket or backtick ends a link or code span; plainLinks and codeSpans still need to see it.
+    const stop = path.search(/[[\]`]/)
+    const literal = stop === -1 ? path : path.slice(0, stop)
+    if (literal) {
+      text += placeholder(literal)
+      index += literal.length
+      continue
+    }
+    const escaped = line[index] === '\\' ? line[index + 1] : undefined
+    if (isEscapableMarkdownPunctuation(escaped)) {
+      text += placeholder(escaped)
+      index += 2
+      continue
+    }
+    text += line[index] ?? ''
+    index += 1
+  }
+  return text
 }
 
 /** The first line of `text` with words, as plain words, or ''. `lineLimit` bounds the Markdown pass on one
