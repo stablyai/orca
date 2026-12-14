@@ -146,4 +146,6 @@ export const PHP_DEFINITIONS = `
 
 export const BASH_DEFINITIONS = `
   (function_definition name: (word) @name)
+  (program (variable_assignment name: (variable_name) @outline_name))
+  (program (declaration_command (variable_assignment name: (variable_name) @outline_name)))
 `
