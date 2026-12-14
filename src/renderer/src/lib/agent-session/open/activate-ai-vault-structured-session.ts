@@ -23,7 +23,7 @@ import { showChatOpenUnavailable, type ChatOpenUnavailable } from './chat-open-f
 import { openOnPairedServer, pairedServerToAsk } from './paired-server-open'
 import { openingSessionId } from './structured-session-restore'
 import { cancelPendingBotThreadOpen } from './bot-thread-open-lifecycle'
-import { historyChatOpenKey, watchChatOpenIntent } from './chat-open-intent'
+import { historyChatOpenKey, watchChatOpenIntent, type ChatOpenIntent } from './chat-open-intent'
 import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import {
   openBotGroupMemberRoom,
@@ -118,7 +118,7 @@ export async function activateAiVaultStructuredSession(
     const result = await openDesktopStructuredSessionWhileCurrent(
       source,
       { target: owner, deps: options?.deps, feedback: options?.feedback, retry },
-      current
+      intent
     )
     if (result.kind === 'superseded') {
       options?.onSuperseded?.()
@@ -150,16 +150,15 @@ export async function openDesktopStructuredSession(
   const intent = watchChatOpenIntent(
     options.deps?.signal ? undefined : historyChatOpenKey(source, host)
   )
-  return openDesktopStructuredSessionWhileCurrent(source, options, () => !intent.moved()).finally(
-    intent.stop
-  )
+  return openDesktopStructuredSessionWhileCurrent(source, options, intent).finally(intent.stop)
 }
 
 async function openDesktopStructuredSessionWhileCurrent(
   source: StructuredSessionOpenSource,
   options: DesktopStructuredSessionOpenOptions,
-  current: () => boolean
+  intent: ChatOpenIntent
 ): Promise<StructuredSessionOpenResult> {
+  const current = () => !intent.moved()
   const { target, deps, locate, feedback, retry } = options
   // Read when the open starts: the selection may move before it settles.
   const pairedHostId = openingPairedHostId(source, target)
@@ -169,7 +168,7 @@ async function openDesktopStructuredSessionWhileCurrent(
   const result = await openDesktopStructuredSessionInteraction(source, {
     target,
     deps,
-    current,
+    intent,
     locate,
     onGroupMember: (found) => {
       groupMember = found
@@ -213,7 +212,7 @@ async function openDesktopStructuredSessionWhileCurrent(
     openDesktopStructuredSessionWhileCurrent(
       source,
       { ...options, pairedServer: undefined, locate: undefined, target: host, feedback: onServer },
-      current
+      intent
     )
   )
 }

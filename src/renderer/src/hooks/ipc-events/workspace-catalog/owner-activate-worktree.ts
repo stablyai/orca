@@ -56,7 +56,7 @@ export function applyOwnerActivateWorktree(
     replyWorkspaceActivation(requestId, outcome)
     return
   }
-  const allowRuntimeEnvironment = Boolean(executionHostId?.startsWith('runtime:'))
+  const allowRuntimeEnvironment = Boolean(executionHostId)
   void worktreeRuntime
     .activateNotifiedWorktree(
       {

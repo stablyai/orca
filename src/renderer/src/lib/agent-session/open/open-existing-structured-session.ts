@@ -29,7 +29,7 @@ import {
 import { pairedBotThreadRecovery, revealedChat } from './paired-bot-thread-recovery'
 import { nextReceivedSessionTabsFrame } from '@/runtime/web-session-tabs-sync/state'
 import { refreshLocalStructuredSessionWorktreeTabs } from '@/runtime/local-structured-session-tabs-sync/inventory-refresh'
-import { historyChatOpenKey, watchChatOpenIntent } from './chat-open-intent'
+import { historyChatOpenKey, watchChatOpenIntent, type ChatOpenIntent } from './chat-open-intent'
 import { withChatOpenPickFence } from './chat-open-still-wanted'
 import type { StructuredSessionOpenAdapterDeps } from './structured-session-open-adapter-deps'
 
@@ -111,6 +111,7 @@ export function structuredSessionOpenOutcome(
 type DesktopInteractionOptions = {
   target?: RuntimeClientTarget
   deps?: StructuredSessionOpenAdapterDeps
+  intent?: ChatOpenIntent
   current?: () => boolean
   beforeEffect?: () => Promise<boolean>
   locate?: StructuredSessionOpenDeps['locate']
@@ -150,22 +151,23 @@ export async function openDesktopStructuredSessionInteraction(
   const key = options.deps?.signal
     ? undefined
     : historyChatOpenKey(source, executionHostIdForStructuredTarget(owner))
-  const intent = watchChatOpenIntent(key)
+  let ownedIntent: ChatOpenIntent | undefined
+  const intent = options.intent ?? (ownedIntent = watchChatOpenIntent(key))
   const pending = key === undefined ? undefined : activationsInFlight.get(key)
   if (pending?.current()) {
-    intent?.stop()
+    ownedIntent?.stop()
     return pending.result
   }
   const { deps, stop: stopPickFence } = withChatOpenPickFence(options.deps ?? defaultDeps, source)
   const current = () =>
-    options.current?.() !== false && deps.current?.() !== false && !intent?.moved()
+    options.current?.() !== false && deps.current?.() !== false && !intent.moved()
   let initialized = true
   const execute = async (): Promise<StructuredSessionOpenResult> => {
     if (!current()) {
       return { kind: 'superseded' }
     }
     if (options.initialize) {
-      initialized = (intent ? intent.navigate(options.initialize) : options.initialize()) !== false
+      initialized = intent.navigate(options.initialize) !== false
     }
     return initialized
       ? executeDesktopStructuredSession(source, owner, { ...deps, current }, options)
@@ -192,7 +194,7 @@ export async function openDesktopStructuredSessionInteraction(
     )
     .finally(() => {
       stopPickFence()
-      intent?.stop()
+      ownedIntent?.stop()
       if (key !== undefined && activationsInFlight.get(key)?.result === activation) {
         activationsInFlight.delete(key)
       }
