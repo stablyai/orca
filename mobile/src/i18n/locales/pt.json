@@ -3045,7 +3045,8 @@
       "computerRemoved": "Este host foi removido deste celular.",
       "couldNotLoad": "Falha ao carregar o host.",
       "couldNotSave": "Falha ao salvar o host.",
-      "save": "Salvar"
+      "save": "Salvar",
+      "updateStepsServerOld": "Este servidor está em uma versão mais antiga que não oferece suporte a atualizações entre máquinas. Atualize-o uma vez no próprio servidor e depois você poderá atualizá-lo daqui."
     },
     "updates": {
       "cliFailedTitle": "Falha ao atualizar {{product}}",
@@ -4079,6 +4080,7 @@
       "notSignedIn": "{{agent}} não está conectado à conta.",
       "previousExitUnverifiable": "Não foi possível parar a instância anterior de {{agent}}.",
       "sessionBackendChanged": "O login do Antigravity agora é diferente, então este chat continua em uma nova conversa que inclui as mensagens anteriores.",
+      "sessionReplacedForMcpServers": "A configuração dos servidores MCP da conversa salva pode estar desatualizada, por isso este chat continua em uma nova conversa com as mensagens anteriores.",
       "sessionRestoredWithHistory": "{{agent}} não conseguiu reabrir a sessão anterior, então este chat continua em uma nova conversa que inclui as mensagens anteriores.",
       "providerExitedAnswer": "{{agent}} parou, por isso sua resposta não foi enviada. Envie uma mensagem para continuar.",
       "providerExitedRejection": "{{agent}} parou antes de esta mensagem ser enviada.",
@@ -6748,6 +6750,7 @@
       "copyRunId": "Copiar ID da execução",
       "copyFailed": "Não foi possível copiar",
       "searchRuns": "Buscar execuções",
+      "searchAutomations": "Buscar automações",
       "filter": "Filtro",
       "filterActive": "Filtro, ativos: {{count}}",
       "reset": "Redefinir",
@@ -7146,7 +7149,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "Ociosos: {{count}}",
       "offlineTitle": "{{desktop}} está offline",
       "offlineMessage": "Reconecte-o para abrir este agente.",
       "actions": "Ações para {{title}}",
@@ -7203,7 +7205,8 @@
       "offlineSeenJustNow": "Offline · visto agora mesmo",
       "seenAgo": "Visto há {{ago}}",
       "seenJustNow": "Visto agora mesmo",
-      "clear": "Limpar"
+      "clear": "Limpar",
+      "results": "Resultados"
     },
     "swipe": {
       "read": "Lido",

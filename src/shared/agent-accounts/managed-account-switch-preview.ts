@@ -64,7 +64,7 @@ export function previewManagedAccountSwitch({
       runtime: 'host',
       wslDistro: null
     })
-    const { reading, spent, signedOut, staleToken } = readAccountSwitchUsage(
+    const { reading, spent, signedOut } = readAccountSwitchUsage(
       latest,
       lastAuthenticatedAt,
       modelWindow,
@@ -75,9 +75,6 @@ export function previewManagedAccountSwitch({
     }
     if (signedOut) {
       return 'signed-out'
-    }
-    if (staleToken) {
-      return 'stale-token'
     }
     const quotaKnown =
       reading?.status === 'ok' &&

@@ -1,8 +1,5 @@
 import { join } from 'node:path'
-import {
-  accountsAfterInOrder,
-  subscriptionSpentUntil
-} from '../../../shared/agent-accounts/next-account-in-order'
+import { accountsAfterInOrder } from '../../../shared/agent-accounts/next-account-in-order'
 import {
   normalizeProviderAccountOrder,
   type OrderedAccountProvider
@@ -27,7 +24,6 @@ import {
   type RecoveryHistorySubject
 } from './account-recovery-history'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
-import type { SwitchAccountCheckResult } from '../../rate-limits/service/service-types'
 import { claudeRecoveryLogin, hasCodexSubscription } from './next-account-sign-in'
 import { logNoAccountOnce, type SkippedAccountCandidate } from './next-account-skip-log'
 import {
@@ -81,17 +77,10 @@ const recoveryModelWindow = (chats: readonly RecoveryHistorySubject[]) =>
     ? 'fableWeekly'
     : undefined
 
-export type RejectedAccountCandidate = {
-  id: string
-  signedOutAt: number
-}
-
 export type NextHostAccountResolution =
-  | { candidate: AccountCandidate; rejected?: RejectedAccountCandidate[] }
+  | { candidate: AccountCandidate }
   | {
       reason: AutomaticAccountSwitchSkipReason
-      rejected?: RejectedAccountCandidate[]
-      couldNotCheck?: true
       /** Why each later account was passed over, for the log. */
       skipped?: SkippedAccountCandidate[]
     }
@@ -109,11 +98,6 @@ export async function resolveNextHostAccount(input: {
   affectedChats: readonly RecoveryHistorySubject[]
   now: number
   assertCurrent?: () => void
-  verifyAccount?: (
-    accountId: string,
-    lastAuthenticatedAt: number
-  ) => Promise<SwitchAccountCheckResult>
-  liveAccountHomes?: readonly string[]
 }): Promise<NextHostAccountResolution> {
   const { provider, settings, observations, cooldowns, launchEnv, activeAccount, now } = input
   const roster: readonly (ClaudeManagedAccount | CodexManagedAccount)[] =
@@ -140,46 +124,12 @@ export async function resolveNextHostAccount(input: {
     historyBlocked: false,
     coolingDown: false,
     notSignedIn: false,
-    couldNotCheck: false,
     paused: false
   }
-  const rejected: RejectedAccountCandidate[] = []
   const skipped: SkippedAccountCandidate[] = []
   const skip = (account: { id: string }, reason: SkippedAccountCandidate['reason']) => {
     skipped.push({ id: account.id, reason })
     flags[reason] = true
-  }
-  const normalizedLiveHomes = input.liveAccountHomes?.length
-    ? new Set(input.liveAccountHomes.map(normalizeRuntimePathForComparison))
-    : undefined
-  const canonicalLiveHomes = new Set<string>()
-  let canonicalizedLiveCount = 0
-  const isLiveHome = async (candidateHome: string): Promise<boolean> => {
-    const raw = input.liveAccountHomes
-    if (!raw?.length || !normalizedLiveHomes) {
-      return false
-    }
-    if (normalizedLiveHomes.has(normalizeRuntimePathForComparison(candidateHome))) {
-      return true
-    }
-    const candidateCanon = await resolveHome(candidateHome)
-    if (!candidateCanon) {
-      return false
-    }
-    if (canonicalLiveHomes.has(candidateCanon)) {
-      return true
-    }
-    while (canonicalizedLiveCount < raw.length) {
-      input.assertCurrent?.()
-      const liveCanon = await resolveHome(raw[canonicalizedLiveCount++])
-      if (liveCanon) {
-        canonicalLiveHomes.add(liveCanon)
-        if (liveCanon === candidateCanon) {
-          return true
-        }
-      }
-    }
-    return false
   }
 
   for (const account of candidates) {
@@ -226,7 +176,7 @@ export async function resolveNextHostAccount(input: {
       continue
     }
     const latest = latestAccountReading(observations, login.covered ? null : account.id)
-    const { reading, spent, signedOut, staleToken } = readAccountSwitchUsage(
+    const { spent, signedOut } = readAccountSwitchUsage(
       latest,
       account.lastAuthenticatedAt,
       modelWindow,
@@ -236,7 +186,7 @@ export async function resolveNextHostAccount(input: {
       skip(account, 'coolingDown')
       continue
     }
-    if (signedOut || staleToken || (await login.checkLogin?.()) !== true) {
+    if (signedOut || (await login.checkLogin?.()) !== true) {
       skip(account, 'notSignedIn')
       continue
     }
@@ -252,43 +202,15 @@ export async function resolveNextHostAccount(input: {
       skip(account, 'historyBlocked')
       continue
     }
-    if (
-      input.verifyAccount &&
-      reading?.status !== 'ok' &&
-      !login.covered &&
-      !(await isLiveHome(login.home))
-    ) {
-      const check = await input.verifyAccount(account.id, account.lastAuthenticatedAt)
-      input.assertCurrent?.()
-      if (check.kind === 'rejected') {
-        rejected.push({ id: account.id, signedOutAt: check.signedOutAt })
-        skip(account, 'notSignedIn')
-        continue
-      }
-      if (check.kind === 'unchecked') {
-        skip(account, 'couldNotCheck')
-        continue
-      }
-      if (
-        check.kind === 'ok' &&
-        subscriptionSpentUntil(check.reading, modelWindow, now) !== undefined
-      ) {
-        skip(account, 'coolingDown')
-        continue
-      }
-    }
     return {
       candidate: {
         id: account.id,
         label: getManagedAccountDisplayName(names, provider, account.id) ?? account.email
-      },
-      ...(rejected.length ? { rejected } : {})
+      }
     }
   }
   return {
     reason: pickAutomaticSwitchSkipReason(flags),
-    ...(rejected.length ? { rejected } : {}),
-    ...(flags.couldNotCheck ? { couldNotCheck: true as const } : {}),
     ...(skipped.length ? { skipped } : {})
   }
 }

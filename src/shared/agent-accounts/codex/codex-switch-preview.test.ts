@@ -96,3 +96,24 @@ it('keeps an account-scoped sign-out until a later sign-in', () => {
     })
   ).toEqual({ next: { id: 'backup', quotaKnown: false }, skipped: [] })
 })
+
+it('keeps a renewable Codex login eligible with unknown quota', () => {
+  const reading = spentReading('backup', now)
+  const observed: ProviderRateLimits = {
+    ...reading,
+    status: 'error',
+    session: null,
+    usageMetadata: { ...reading.usageMetadata, failureKind: 'stale-token' }
+  }
+  expect(
+    previewCodexAccountSwitch({
+      accounts: [account('backup')],
+      order: undefined,
+      activeId: null,
+      isPaused: () => false,
+      cooldowns: undefined,
+      observations: indexAccountUsageObservations(observed, null),
+      now
+    })
+  ).toEqual({ next: { id: 'backup', quotaKnown: false }, skipped: [] })
+})

@@ -2966,7 +2966,8 @@
       "computerRemoved": "此主机已从这部手机上移除",
       "couldNotLoad": "加载主机失败",
       "couldNotSave": "保存主机失败",
-      "save": "保存"
+      "save": "保存",
+      "updateStepsServerOld": "此服务器运行的是较旧版本，不支持跨设备更新。请在服务器本机更新一次，之后即可从此处更新。"
     },
     "updates": {
       "cliFailedTitle": "{{product}} 更新失败",
@@ -3953,6 +3954,7 @@
       "notDeliveredSendAgain": "此消息未送达。请重新发送以继续",
       "notSignedIn": "{{agent}} 尚未登录",
       "previousExitUnverifiable": "无法停止之前的 {{agent}}",
+      "sessionReplacedForMcpServers": "此聊天保存的对话可能使用了过时的 MCP 服务器配置，因此聊天会在新对话中继续，并保留之前的消息。",
       "sessionRestoredWithHistory": "{{agent}} 无法重新打开先前的会话，因此此聊天将在包含先前消息的新对话中继续。",
       "providerExitedAnswer": "{{agent}} 已停止，因此你的回答未发送。发送消息以继续",
       "providerExitedRejection": "{{agent}} 在发送此消息前已停止",
@@ -6575,6 +6577,7 @@
       "copyRunId": "复制运行 ID",
       "copyFailed": "无法复制",
       "searchRuns": "搜索运行记录",
+      "searchAutomations": "搜索自动化",
       "filter": "筛选",
       "filterActive": "筛选，已启用 {{count}} 项",
       "reset": "重置",
@@ -9549,7 +9552,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "{{count}} 个空闲",
       "offlineTitle": "{{desktop}} 已离线",
       "offlineMessage": "重新连接后即可打开此智能体",
       "actions": "{{title}} 的操作",
@@ -9605,7 +9607,8 @@
       "offlineSeenJustNow": "离线 · 刚刚在线",
       "seenAgo": "{{ago}}前在线",
       "seenJustNow": "刚刚在线",
-      "clear": "清除"
+      "clear": "清除",
+      "results": "结果"
     },
     "swipe": {
       "read": "已读",

@@ -53,8 +53,7 @@ export function AccountSwitchPreviewRow({
     'signed-out': t('accounts.switchPreview.reason.signedOut', 'Sign-in required'),
     cooldown: t('accounts.switchPreview.reason.cooldown', 'Waiting for quota reset'),
     spent: t('accounts.switchPreview.reason.spent', 'Cached quota exhausted'),
-    'same-login': t('accounts.switchPreview.reason.sameLogin', 'Uses the current login'),
-    'stale-token': t('accounts.switchPreview.reason.staleToken', 'Recent sign-in check failed')
+    'same-login': t('accounts.switchPreview.reason.sameLogin', 'Uses the current login')
   }
   return (
     <SettingsGroupDisclosure

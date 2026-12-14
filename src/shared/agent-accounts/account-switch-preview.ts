@@ -7,7 +7,6 @@ export type AccountSwitchSkipReason =
   | 'signed-out'
   | 'cooldown'
   | 'spent'
-  | 'stale-token'
   | 'same-login'
 
 export type AccountSwitchPreview = {

@@ -3045,7 +3045,8 @@
       "couldNotSave": "Impossible d'enregistrer l'hôte.",
       "save": "Enregistrer",
       "removeComputer": "Supprimer l'hôte",
-      "updateStepsDesktop": "Sur l'ordinateur, ouvrez Orca et recherchez des mises à jour."
+      "updateStepsDesktop": "Sur l'ordinateur, ouvrez Orca et recherchez des mises à jour.",
+      "updateStepsServerOld": "Ce serveur utilise une ancienne version qui ne prend pas en charge les mises à jour entre machines. Mettez-le à jour une fois sur le serveur lui-même, puis vous pourrez le mettre à jour d’ici."
     },
     "updates": {
       "cliFailedTitle": "Échec de la mise à jour de {{product}}",
@@ -4081,6 +4082,7 @@
       "notSignedIn": "{{agent}} n’est pas connecté.",
       "previousExitUnverifiable": "Impossible d'arrêter l'exécution précédente de {{agent}}.",
       "sessionBackendChanged": "Antigravity est désormais connecté différemment, donc ce chat continue dans une nouvelle conversation qui inclut ses messages précédents.",
+      "sessionReplacedForMcpServers": "Comme la configuration des serveurs MCP de la conversation enregistrée est peut-être obsolète, ce chat se poursuit dans une nouvelle conversation avec les messages précédents.",
       "sessionRestoredWithHistory": "{{agent}} n’a pas pu rouvrir sa session précédente, donc ce chat continue dans une nouvelle conversation qui inclut ses messages précédents.",
       "providerExitedAnswer": "{{agent}} s'est arrêté, donc votre réponse n'a pas été envoyée. Envoyez un message pour continuer.",
       "providerExitedRejection": "{{agent}} s'est arrêté avant l'envoi de ce message.",
@@ -6749,6 +6751,7 @@
       "copyRunId": "Copier l’ID d’exécution",
       "copyFailed": "Impossible de copier",
       "searchRuns": "Rechercher des exécutions",
+      "searchAutomations": "Rechercher des automatisations",
       "filter": "Filtre",
       "filterActive": "Filtre, filtres actifs : {{count}}",
       "reset": "Réinitialiser",
@@ -7146,7 +7149,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "Inactifs : {{count}}",
       "offlineTitle": "{{desktop}} est hors ligne",
       "offlineMessage": "Reconnectez-le pour ouvrir cet agent.",
       "actions": "Actions pour {{title}}",
@@ -7203,7 +7205,8 @@
       "offlineSeenJustNow": "Hors ligne · vu à l'instant",
       "seenAgo": "Vu il y a {{ago}}",
       "seenJustNow": "Vu à l'instant",
-      "clear": "Effacer"
+      "clear": "Effacer",
+      "results": "Résultats"
     },
     "swipe": {
       "read": "Lu",

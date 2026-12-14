@@ -27,9 +27,6 @@ export function readAccountSwitchUsage(
   return {
     reading,
     spent: subscriptionSpentUntil(reading, modelWindow, now) !== undefined,
-    signedOut: signedOutAt !== undefined && lastAuthenticatedAt <= signedOutAt,
-    staleToken:
-      reading?.usageMetadata?.failureKind === 'stale-token' &&
-      lastAuthenticatedAt <= reading.updatedAt
+    signedOut: signedOutAt !== undefined && lastAuthenticatedAt <= signedOutAt
   }
 }

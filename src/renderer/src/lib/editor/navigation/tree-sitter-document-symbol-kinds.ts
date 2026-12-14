@@ -14,23 +14,39 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   ) {
     current = current.parent
   }
+  // C++ pointer/reference/array fields (`char** argv`, `int& ref`, `int m[2][3]`) nest their name inside declarators.
+  while (/^(?:pointer|reference|array)_declarator$/.test(current.type) && current.parent) {
+    current = current.parent
+  }
   // C++ out-of-line definitions (`void Widget::draw()`) name their `function_declarator` via a `qualified_identifier`.
   if (current.type === 'qualified_identifier' && current.parent?.type === 'function_declarator') {
     current = current.parent
   }
+  // Ruby namespaced declarations (`class Admin::UsersController`) name their `class`/`module` via a `scope_resolution`.
+  const scopeOwner = current.type === 'scope_resolution' ? current.parent : null
+  if (scopeOwner?.type === 'class' || scopeOwner?.type === 'module') {
+    current = scopeOwner
+  }
   return current
 }
 
-/** Class fields: Java and C# `int count;` / `string _name;` declarators under a `field_declaration`, and PHP `public $name;` elements under a `property_declaration`. */
+/** Class fields: Java and C# `int count;` / `string _name;` declarators under a `field_declaration`, Java interface constants, C# `event Handler Changed;` fields, C++ and Go `field_declaration`s, PHP `public $name;` elements under a `property_declaration`, and Python class-body `name = ...` assignments. */
 export function isClassFieldDeclarator(decl: Node): boolean {
   if (decl.type === 'property_element') {
     return decl.parent?.type === 'property_declaration'
   }
+  if (decl.type === 'assignment') {
+    const body = decl.parent?.type === 'expression_statement' ? decl.parent.parent : null
+    return body?.type === 'block' && body.parent?.type === 'class_definition'
+  }
   return (
-    decl.type === 'variable_declarator' &&
-    (decl.parent?.type === 'field_declaration' ||
-      (decl.parent?.type === 'variable_declaration' &&
-        decl.parent.parent?.type === 'field_declaration'))
+    decl.type === 'field_declaration' ||
+    (decl.type === 'variable_declarator' &&
+      (decl.parent?.type === 'field_declaration' ||
+        decl.parent?.type === 'constant_declaration' ||
+        (decl.parent?.type === 'variable_declaration' &&
+          (decl.parent.parent?.type === 'field_declaration' ||
+            decl.parent.parent?.type === 'event_field_declaration'))))
   )
 }
 
@@ -63,19 +79,32 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
       return 'method'
     }
   }
+  if (parentType === 'type_spec') {
+    let typeChild = declNode.childForFieldName('type')
+    while (typeChild?.type === 'parenthesized_type') {
+      typeChild = typeChild.namedChildren.find((child) => child?.type !== 'comment') ?? null
+    }
+    const specType = typeChild?.type
+    if (specType === 'struct_type') {
+      return 'struct'
+    }
+    if (specType === 'interface_type') {
+      return 'interface'
+    }
+  }
   if (parentType === 'annotation_type_declaration' || /interface|trait/.test(parentType)) {
     return 'interface'
   }
   if (/class/.test(parentType)) {
     return 'class'
   }
-  if (/(?:^|_)struct|record/.test(parentType)) {
+  if (/(?:^|_)(?:struct|union)|record/.test(parentType)) {
     return 'struct'
   }
   if (/enum/.test(parentType)) {
     return 'enum'
   }
-  if (/method|constructor/.test(parentType)) {
+  if (/method|constructor|destructor/.test(parentType)) {
     return 'method'
   }
   if (/function|macro/.test(parentType)) {
@@ -90,7 +119,7 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
   if (/const|preproc/.test(parentType)) {
     return 'constant'
   }
-  if (/field|property/.test(parentType)) {
+  if (/field|property|event/.test(parentType)) {
     return 'property'
   }
   if (parentType === 'assignment' && declNode.childForFieldName('left')?.type === 'constant') {

@@ -12,7 +12,11 @@ import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { writeDurableSecureJsonFile } from '../../../../shared/secure-storage/secure-file'
 import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
-import { parkReason, wslMoveOrchestratorNoticeSchema } from './wsl-move-orchestrator-notice-schema'
+import {
+  parkReason,
+  wslMoveOrchestratorNoticeSchema,
+  wslMoveOrchestratorToldSkippedSchema
+} from './wsl-move-orchestrator-notice-schema'
 import type { WslMoveOrchestratorLoad } from './wsl-move-orchestrator-ports'
 
 const FILE_NAME = 'wsl-move-orchestrator.json'
@@ -119,6 +123,7 @@ const recordSchema = lazyZodSchema(() =>
     retakeAutomations: z.array(z.string()).max(1_000).optional().catch(undefined),
     notice: wslMoveOrchestratorNoticeSchema(),
     toldOf: parkReason().optional().catch(undefined),
+    toldSkipped: wslMoveOrchestratorToldSkippedSchema(),
     newDistroProjects: z
       .object({
         projects: z
