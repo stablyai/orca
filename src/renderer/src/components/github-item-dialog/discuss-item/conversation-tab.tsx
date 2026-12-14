@@ -59,6 +59,7 @@ import { ConversationTabDescription } from './conversation-tab-description'
 import { ConversationTabActivity } from './conversation-tab-activity'
 import { ConversationTabPRSidebar } from './conversation-tab-pr-sidebar'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export function ConversationTab({
   item,
@@ -179,12 +180,11 @@ export function ConversationTab({
       )
     } catch (err) {
       toast.error(
-        err instanceof Error
-          ? err.message
-          : translate(
-              'auto.components.GitHubItemDialog.58c73cb0d8',
-              'Failed to update description.'
-            )
+        readIpcErrorDetail(err) ??
+          translate(
+            'auto.components.GitHubItemDialog.58c73cb0d8',
+            'Failed to update description.'
+          )
       )
     } finally {
       setBodySaving(false)
