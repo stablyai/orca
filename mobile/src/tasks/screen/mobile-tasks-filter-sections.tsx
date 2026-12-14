@@ -69,7 +69,7 @@ type DrillRow = {
   onOpen?: () => void
 }
 
-function DrillGroup({
+export function DrillGroup({
   rows,
   pager
 }: {
