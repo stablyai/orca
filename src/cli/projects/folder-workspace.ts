@@ -2,7 +2,7 @@ import type { FolderWorkspaceCreateResult } from '../../shared/folder-workspaces
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
-import { formatFolderWorkspaceCreateResult } from './project-format'
+import { formatFolderWorkspaceCreateResult, withoutSetupFlagHint } from './project-format'
 import { resolveProjectGroupId } from './project-group-selector'
 
 export const FOLDER_WORKSPACE_HANDLERS: Record<string, CommandHandler> = {
@@ -16,6 +16,14 @@ export const FOLDER_WORKSPACE_HANDLERS: Record<string, CommandHandler> = {
       projectGroupId,
       ...(name ? { name } : {})
     })
-    printResult(result, json, formatFolderWorkspaceCreateResult)
+    // Both output formats drop advice for a --setup flag this command lacks.
+    const { warning } = result.result
+    printResult(
+      warning
+        ? { ...result, result: { ...result.result, warning: withoutSetupFlagHint(warning) } }
+        : result,
+      json,
+      formatFolderWorkspaceCreateResult
+    )
   }
 }
