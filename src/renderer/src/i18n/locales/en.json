@@ -27376,7 +27376,9 @@
       "missingCheckout": "Restore the original checkout at {{path}}, then refresh.",
       "stagedCount_other": "{{count}} staged only",
       "stagedCount_one": "{{count}} staged only",
-      "stagedCount": "{{count}} staged only"
+      "stagedCount": "{{count}} staged only",
+      "unavailableDiff": "File or checkout unavailable. Restore it or refresh the repository list.",
+      "retryDiff": "Retry diff"
     },
     "projectSecrets": {
       "checkFailedTitle": "Could not check required secrets on this host",
@@ -34682,6 +34684,9 @@
       "featureOff": "Off",
       "turnOn": "Turned off. Show it to turn it back on.",
       "moreOptions": "More options"
+    },
+    "createEntry": {
+      "outsideGit": "Create outside Git"
     }
   },
   "emulatorPane": {
