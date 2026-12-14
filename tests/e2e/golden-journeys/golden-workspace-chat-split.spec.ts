@@ -1,36 +1,15 @@
-import { randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, type Page } from '@stablyai/playwright-test'
 import { z } from 'zod'
-import { structuredAgentSessionCreateParams } from '../../../src/shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { test } from '../desktop/electron-fixtures/orca-app'
 import { waitForSessionReady } from '../desktop/renderer-probes/store'
+import { openNewTabMenu } from '../terminal/layout/terminal-tab-menu'
 import { dismissSetupScriptPrompts } from '../workspaces/sidebar/sidebar-setup-prompt'
 import { configureGoldenStubAgent, getGoldenStubAgentLaunchEnv } from './golden-stub-agent'
 
 test.use({ launchEnv: getGoldenStubAgentLaunchEnv() })
-
-async function createChat(page: Page, worktreeId: string): Promise<string> {
-  // Blank sessions exercise real chat ownership without starting a provider or sending a prompt.
-  const params = structuredAgentSessionCreateParams({
-    sessionId: randomUUID(),
-    worktree: `id:${worktreeId}`,
-    agent: 'claude',
-    randomUuid: randomUUID
-  })
-  const reply = await page.evaluate(
-    (params) => window.api.runtime.call({ method: 'agentSession.create', params }),
-    params
-  )
-  if (!reply.ok) {
-    throw new Error(`Could not create a chat: ${JSON.stringify(reply)}`)
-  }
-  return z
-    .object({ ok: z.literal(true), value: z.object({ tabId: z.string() }) })
-    .parse(reply.result).value.tabId
-}
 
 test('adds workspace chats to a grid without replacing drafts, then removes a view @golden', async ({
   orcaPage: page,
@@ -43,6 +22,7 @@ test('adds workspace chats to a grid without replacing drafts, then removes a vi
   await page.evaluate(() =>
     window.__store!.getState().updateSettings({
       uiLanguage: 'en',
+      nativeChatProviders: { claude: true },
       hostSettingOverrides: { local: { displayLabel: 'Local test host' } }
     })
   )
@@ -81,14 +61,26 @@ test('adds workspace chats to a grid without replacing drafts, then removes a vi
   )
   const row = (index: number) =>
     page.locator(`[role="option"][data-worktree-id="${worktreeIds[index]}"]`)
-  const tabIds: string[] = []
-  for (const worktreeId of worktreeIds) {
-    const tabId = await createChat(page, worktreeId)
-    tabIds.push(tabId)
-    await page.locator(`[role="option"][data-worktree-id="${worktreeId}"]`).click()
-    await page.locator(`[data-tab-id="${tabId}"]:visible`).click()
-  }
   const chats = page.locator('[data-native-chat-root="true"]:visible')
+  for (const index of worktreeIds.keys()) {
+    await row(index).click()
+    await expect(row(index)).toHaveAttribute('aria-current', 'page')
+    await openNewTabMenu(page)
+    await page
+      .getByRole('menuitem', { name: /^Claude(?:\s|$)/i })
+      .first()
+      .click()
+    await expect(chats.getByRole('textbox')).toBeVisible()
+  }
+  // The visible overlay can still belong to a previous tab while a chat opens.
+  const tabIds = await page.evaluate((ids) => {
+    const state = window.__store!.getState()
+    return ids.map(
+      (id) =>
+        state.groupsByWorktree[id]?.find((group) => group.id === state.activeGroupIdByWorktree[id])
+          ?.activeTabId
+    )
+  }, worktreeIds)
   const editor = (index: number) =>
     page
       .locator(`[data-structured-agent-session-overlay-tab-id="${tabIds[index]}"]:visible`)
