@@ -1,0 +1,58 @@
+import { expect, it } from 'vitest'
+import { buildAgentStartupPlan } from './tui-agent-startup'
+import { buildAgentResumeStartupPlan } from './tui-agent-resume-startup'
+import { buildSleepingAgentLaunchConfig } from '../../agent-session/lifecycle/resume/sleeping-agent-launch-config'
+import { codexProfileNameFromFileName } from './codex-profile'
+
+const launch = (profile: string) =>
+  buildAgentStartupPlan({
+    agent: 'codex',
+    prompt: '',
+    allowEmptyPromptLaunch: true,
+    cmdOverrides: {},
+    platform: 'linux',
+    shell: 'posix',
+    agentArgs: '--search',
+    sessionOptions: { profile, model: 'gpt-5.5' },
+    sessionOptionsOverrideAgentArgs: true
+  })
+
+it('keeps file-derived profile names that could escape argv or the Codex home out of the launch', () => {
+  for (const name of [
+    '../x',
+    'a/b',
+    'a\\b',
+    '..',
+    '-c',
+    '--config',
+    'x y',
+    "x'y",
+    'x;y',
+    '.hidden'
+  ]) {
+    expect(launch(name)).toBeNull()
+    expect(codexProfileNameFromFileName(`${name}.config.toml`)).toBeNull()
+  }
+  expect(codexProfileNameFromFileName('config.toml')).toBeNull()
+})
+
+it('starts, resumes and restarts a Codex thread with the profile it launched with', () => {
+  const launched = launch('local')!
+  expect(launched.launchCommand).toMatch(/^codex '--profile' 'local' /)
+  const recorded = buildSleepingAgentLaunchConfig(JSON.parse(JSON.stringify(launched.launchConfig)))
+  for (const sessionOptions of [undefined, { profile: 'local', model: 'gpt-5.5' }]) {
+    const resumed = buildAgentResumeStartupPlan({
+      agent: 'codex',
+      providerSession: { key: 'session_id', id: 'thread-1' },
+      cmdOverrides: {},
+      platform: 'linux',
+      shell: 'posix',
+      ...recorded,
+      sessionOptions,
+      sessionOptionsOverrideAgentArgs: true,
+      sessionOptionsOverrideRecordedCommand: sessionOptions !== undefined
+    })
+    expect(resumed!.launchCommand.match(/'--profile'/g)).toHaveLength(1)
+    expect(resumed!.launchCommand).toMatch(/^codex '--profile' 'local' .*'resume' 'thread-1'$/)
+  }
+})
