@@ -8,8 +8,8 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
 import { isCodexHistorySharedAcrossAccounts } from '../../../codex-accounts/runtime-home/routing/codex-history-sharing'
 import {
-  getOrcaManagedCodexHomePath,
-  getSystemCodexHomePath
+  getSystemCodexHomePath,
+  resolveOrcaManagedCodexHomePath
 } from '../../configuration/homes/codex-home-paths'
 import { resolveCodexPaneLaunchAccount } from '../../configuration/homes/codex-pane-launch-account'
 import { CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE } from '../../../ipc/pty/host-env/codex-home'
@@ -79,7 +79,7 @@ export function resolveCodexHostHomeOwner(
   if (
     launchCodexHomePath &&
     normalizeRuntimePathForComparison(launchCodexHomePath) ===
-      normalizeRuntimePathForComparison(getOrcaManagedCodexHomePath())
+      normalizeRuntimePathForComparison(resolveOrcaManagedCodexHomePath())
   ) {
     return hostSelectionId('codex', settings)
   }
