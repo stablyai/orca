@@ -45,10 +45,10 @@ export async function restoreReplacementModel(
   const { model: pinnedModel, effort: pinnedEffort } = launch.intendedOptions ?? {}
   const recorded = backend.recordedModel?.(launch.resume?.cursor)
   const raw = pinnedModel ?? recorded
-  const listed = raw ? options.read().models : []
-  if (!raw || listed.length === 0) {
+  if (!raw) {
     return undefined
   }
+  const listed = options.read().models
   const intended =
     !pinnedModel && pinnedEffort && !listed.some((model) => model.id === raw)
       ? (backend.recordedModel?.(launch.resume?.cursor, pinnedEffort) ?? raw)
@@ -122,7 +122,7 @@ export async function restoreReplacementModel(
   if (options.read().current.model !== targetModel) {
     throw unavailable()
   }
-  return options.concreteModelId()
+  return options.concreteModelId() ?? targetModel
 }
 
 /** The listed model (and level) a configured model name or id runs as, if the session offers it. */
