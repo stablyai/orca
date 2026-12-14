@@ -8,6 +8,7 @@ import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveOpenCodeDataDirectory } from '../../../opencode/accounts/opencode-data-directory'
 import { readOpenCodeGoCredential } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
+import { isSharedOpenCodeAccount } from '../../../managed-data-accounts/opencode-shared-store'
 import { resolveLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
 import {
   detectOpenCodeCredentialBackend,
@@ -124,7 +125,8 @@ function isMissingPathError(error: unknown): boolean {
  * V1 can also populate the table, so only V2 execution authority may select it.
  * Distinguish absent keys from database discovery/open/query failures; reads run in the SQLite worker. */
 export async function readOpenCodeCredentialDatabaseGoKey(
-  environment: NodeJS.ProcessEnv = process.env
+  environment: NodeJS.ProcessEnv = process.env,
+  credentialIds?: readonly string[]
 ): Promise<OpenCodeCredentialDatabaseGoKeyRead> {
   let sawUnreadable = false
   let paths: string[]
@@ -150,7 +152,7 @@ export async function readOpenCodeCredentialDatabaseGoKey(
     if (isWslUncPath(path)) {
       continue
     }
-    const read = await readOpenCodeGoCredential(path)
+    const read = await readOpenCodeGoCredential(path, credentialIds)
     if (read.status === 'found') {
       if (read.integration === 'opencode-go') {
         return { status: 'found', key: read.key }
@@ -177,10 +179,18 @@ export async function resolveOpenCodeGoApiKey(input: {
     return { status: 'found', key: override, tier: 'settings' }
   }
   const environment = input.environment ?? { ...process.env }
+  let managedCredentialIds: readonly string[] | undefined
   if (!input.environment) {
     const accounts = getManagedDataAccountService()
     accounts.restoreOriginalEnvironment(environment)
-    Object.assign(environment, accounts.launchEnvironment('opencode'))
+    const state = typeof accounts.list === 'function' ? accounts.list('opencode') : undefined
+    const active = state?.accounts.find((a) => a.id === state.activeAccountId)
+    if (active && state) {
+      Object.assign(environment, accounts.environmentForAccount('opencode', active.id, state))
+      managedCredentialIds = isSharedOpenCodeAccount(active) ? active.credentialIds : undefined
+    } else if (!state) {
+      Object.assign(environment, accounts.launchEnvironment('opencode'))
+    }
     // Cache-only: rc-file exports of Finder/service-started hosts live only in the login-shell capture.
     if (!trimmedKey(environment[OPENCODE_API_KEY_ENV])) {
       const shellKey = trimmedKey(
@@ -198,7 +208,10 @@ export async function resolveOpenCodeGoApiKey(input: {
   let databaseUnreadable = false
   let consoleLogin: OpenCodeConsoleLogin | undefined
   if (backend === 'v2') {
-    const fromDatabase = await readOpenCodeCredentialDatabaseGoKey(environment)
+    const fromDatabase = await readOpenCodeCredentialDatabaseGoKey(
+      environment,
+      managedCredentialIds
+    )
     if (fromDatabase.status === 'found') {
       return { status: 'found', key: fromDatabase.key, tier: 'opencode-credential-database' }
     }

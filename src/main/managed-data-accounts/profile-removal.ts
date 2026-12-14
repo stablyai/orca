@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
-import { readdir } from 'node:fs/promises'
+import { readdir, rename } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { removeHostTree } from '../filesystem/host-tree-removal'
@@ -8,6 +8,7 @@ import type {
   ManagedDataAccountsState
 } from '../../shared/agent-accounts/managed-account-types'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
+import { deleteSharedOpenCodeCredentials, pathExistsAsync } from './opencode-shared-store'
 
 export class ManagedDataAccountProfileRemoval {
   constructor(
@@ -32,17 +33,22 @@ export class ManagedDataAccountProfileRemoval {
     const pendingDirectory = join(this.root, provider, '.pending-delete', pathId)
     const metadataPath = join(this.root, provider, 'accounts.json')
     const rollbackPath = `${metadataPath}.${pathId}.rollback`
-    if (!state.accounts.some((account) => account.id === accountId)) {
+    const target = state.accounts.find((account) => account.id === accountId)
+    if (!target) {
       if (state.accounts.some((account) => account.id.toLowerCase() === accountId.toLowerCase())) {
         throw new Error('Managed account not found.')
       }
+      const backedUp = this.readRemovalBackup(rollbackPath, accountId)
       if (existsSync(directory)) {
-        if (!this.hasRemovalBackup(rollbackPath, accountId)) {
+        if (!backedUp) {
           throw new Error('Managed account not found.')
         }
+        await deleteSharedOpenCodeCredentials(this.root, provider, backedUp.credentialIds, state)
         this.quarantine(directory, pendingDirectory)
         changed()
-      } else if (!existsSync(pendingDirectory) && !this.hasRemovalBackup(rollbackPath, accountId)) {
+      } else if (backedUp) {
+        await deleteSharedOpenCodeCredentials(this.root, provider, backedUp.credentialIds, state)
+      } else if (!existsSync(pendingDirectory)) {
         throw new Error('Managed account not found.')
       }
       this.discardBackup(rollbackPath)
@@ -57,13 +63,29 @@ export class ManagedDataAccountProfileRemoval {
       throw new Error('Could not restrict account metadata backup permissions.')
     }
     let next: ManagedDataAccountsState
+    let quarantined = false
     try {
       next = publish({
         accounts: state.accounts.filter((account) => account.id !== accountId),
         activeAccountId: state.activeAccountId === accountId ? null : state.activeAccountId
       })
-      this.quarantine(directory, pendingDirectory)
+      if (await pathExistsAsync(directory)) {
+        this.quarantine(directory, pendingDirectory)
+        quarantined = true
+      }
+      await deleteSharedOpenCodeCredentials(this.root, provider, target.credentialIds, next)
     } catch (error) {
+      if (
+        quarantined &&
+        (await pathExistsAsync(pendingDirectory)) &&
+        !(await pathExistsAsync(directory))
+      ) {
+        try {
+          await rename(pendingDirectory, directory)
+        } catch {
+          // Best-effort restore of quarantined legacy directory.
+        }
+      }
       try {
         renameSync(rollbackPath, metadataPath)
       } catch (rollbackError) {
@@ -97,24 +119,30 @@ export class ManagedDataAccountProfileRemoval {
     renameSync(directory, pendingDirectory)
   }
 
-  private hasRemovalBackup(rollbackPath: string, accountId: string): boolean {
+  private readRemovalBackup(rollbackPath: string, accountId: string) {
     if (!existsSync(rollbackPath)) {
-      return false
+      return undefined
     }
     this.assertOwned(dirname(rollbackPath))
     this.assertOwned(rollbackPath)
     if (!lstatSync(rollbackPath).isFile()) {
-      return false
+      return undefined
     }
     try {
-      const backup = this.parseState(readFileSync(rollbackPath, 'utf8'))
-      return backup.accounts.some((account) => account.id.toLowerCase() === accountId.toLowerCase())
+      return this.parseState(readFileSync(rollbackPath, 'utf8')).accounts.find(
+        (account) => account.id.toLowerCase() === accountId.toLowerCase()
+      )
     } catch {
-      return false
+      return undefined
     }
   }
 
-  private async retryBackups(providerRoot: string, registered: Set<string>): Promise<void> {
+  private async retryBackups(
+    provider: ManagedDataAccountProvider,
+    providerRoot: string,
+    registered: Set<string>,
+    state: ManagedDataAccountsState
+  ): Promise<void> {
     const entries = await readdir(providerRoot, { withFileTypes: true })
     for (const entry of entries) {
       const accountId = /^accounts\.json\.(.+)\.rollback$/.exec(entry.name)?.[1]
@@ -128,9 +156,11 @@ export class ManagedDataAccountProfileRemoval {
       }
       const rollbackPath = join(providerRoot, entry.name)
       try {
-        if (!this.hasRemovalBackup(rollbackPath, accountId)) {
+        const backedUp = this.readRemovalBackup(rollbackPath, accountId)
+        if (!backedUp) {
           continue
         }
+        await deleteSharedOpenCodeCredentials(this.root, provider, backedUp.credentialIds, state)
         const pendingDirectory = join(providerRoot, '.pending-delete', accountId)
         this.quarantine(join(providerRoot, accountId), pendingDirectory)
         this.discardBackup(rollbackPath)
@@ -163,7 +193,11 @@ export class ManagedDataAccountProfileRemoval {
     }
   }
 
-  async retry(provider: ManagedDataAccountProvider, registered: Set<string>): Promise<void> {
+  async retry(
+    provider: ManagedDataAccountProvider,
+    registered: Set<string>,
+    state: ManagedDataAccountsState = { accounts: [], activeAccountId: null }
+  ): Promise<void> {
     const providerRoot = join(this.root, provider)
     if (!existsSync(providerRoot)) {
       return
@@ -172,7 +206,7 @@ export class ManagedDataAccountProfileRemoval {
       this.assertOwned(providerRoot)
       // UUID case variants can identify the same directory.
       const registeredIds = new Set([...registered].map((id) => id.toLowerCase()))
-      await this.retryBackups(providerRoot, registeredIds)
+      await this.retryBackups(provider, providerRoot, registeredIds, state)
       const pendingRoot = join(providerRoot, '.pending-delete')
       if (!existsSync(pendingRoot)) {
         return

@@ -9,21 +9,13 @@ import type {
 } from '../../shared/agent-accounts/managed-account-types'
 import { captureDataAccountCredentials } from './credential-capture'
 import { ManagedDataAccountProfileRemoval } from './profile-removal'
-import { managedDataAccountStateSchema } from './managed-data-account-state'
-import {
-  captureManagedDataAccountOriginalEnvironment,
-  restoreManagedDataAccountEnvironment
-} from '../../shared/agent-launch/environment/managed-data-account-environment'
-
-const MAX_INLINE_AUTH_BASELINES = 64
-const MAX_INLINE_AUTH_BYTES = 64 * 1024
-
-type InlineAuthBaseline = { value: string; selections: Set<string> }
+import * as ocState from './managed-data-account-state'
+import * as ocStore from './opencode-shared-store'
 
 export class ManagedDataAccountService {
   private pending: Promise<unknown> = Promise.resolve()
   private readonly listeners = new Set<() => void>()
-  private readonly inlineAuthBaselines = new Map<string, InlineAuthBaseline>()
+  private readonly inlineAuthBaselines = new Map<string, ocState.InlineAuthBaseline>()
   private readonly profileRemoval: ManagedDataAccountProfileRemoval
 
   constructor(
@@ -33,14 +25,15 @@ export class ManagedDataAccountService {
     this.profileRemoval = new ManagedDataAccountProfileRemoval(
       root,
       (path) => this.assertOwned(path),
-      (contents) => managedDataAccountStateSchema.parse(JSON.parse(contents)),
+      (contents) => ocState.managedDataAccountStateSchema.parse(JSON.parse(contents)),
       removeDirectory
     )
     if (existsSync(root)) {
       for (const provider of ['opencode', 'devin'] as const) {
         void this.mutate(async () => {
-          const registered = new Set(this.list(provider).accounts.map((account) => account.id))
-          await this.profileRemoval.retry(provider, registered)
+          const state = this.list(provider)
+          await this.profileRemoval.retry(provider, new Set(state.accounts.map((a) => a.id)), state)
+          await ocState.reconcileSharedOpenCodeStartup(this.ocCallbacks(), provider, state)
         }).catch(() => {
           console.warn(
             '[managed-data-accounts] Could not read accounts for private directory cleanup.'
@@ -69,6 +62,18 @@ export class ManagedDataAccountService {
         throw new Error('Managed account limit reached.')
       }
       const id = randomUUID()
+      if (provider === 'opencode') {
+        const shared = await ocState.addSharedOpenCodeAccount(
+          this.ocCallbacks(),
+          state,
+          id,
+          label,
+          sourceDataHome
+        )
+        if (shared) {
+          return shared
+        }
+      }
       const directory = join(this.root, provider, id)
       mkdirSync(directory, { recursive: true, mode: 0o700 })
       this.assertOwned(directory)
@@ -116,8 +121,23 @@ export class ManagedDataAccountService {
       const state = this.list(provider)
       const moves = when?.(state.activeAccountId) !== false
       const activeAccountId =
-        accountId === null ? null : this.requireAccount(provider, accountId).id
-      return moves ? this.persist(provider, { ...state, activeAccountId }) : state
+        accountId === null ? null : this.requireAccount(provider, accountId, state).id
+      if (!moves) {
+        return state
+      }
+      return provider === 'opencode' && activeAccountId !== null
+        ? ocState.selectOrEnrollOpenCodeAccount(this.ocCallbacks(), state, activeAccountId, true)
+        : this.persist(provider, { ...state, activeAccountId })
+    })
+  }
+
+  ensureSharedOpenCodeReady() {
+    return this.mutate(async () => {
+      const state = this.list('opencode')
+      const active = state.activeAccountId
+      return active
+        ? ocState.selectOrEnrollOpenCodeAccount(this.ocCallbacks(), state, active, false)
+        : state
     })
   }
 
@@ -158,6 +178,11 @@ export class ManagedDataAccountService {
 
   transcriptEnvironments(provider: ManagedDataAccountProvider): Record<string, string>[] {
     const state = this.list(provider)
+    if (provider === 'opencode') {
+      return ocState.openCodeTranscriptEnvironments(this.root, state, (id) =>
+        this.environmentForAccount(provider, id, state)
+      )
+    }
     const selected = state.accounts.filter((account) => account.id === state.activeAccountId)
     const others = state.accounts.filter((account) => account.id !== state.activeAccountId)
     return [...selected, ...others].map((account) =>
@@ -165,56 +190,11 @@ export class ManagedDataAccountService {
     )
   }
 
-  captureOriginalEnvironment(
-    environment: Record<string, string>,
-    selected: Record<string, string>
-  ): void {
-    const value = environment.OPENCODE_AUTH_CONTENT
-    let reference: string | undefined
-    if (value && selected.OPENCODE_AUTH_CONTENT === '') {
-      if (Buffer.byteLength(value, 'utf8') > MAX_INLINE_AUTH_BYTES) {
-        throw new Error('Inline authentication exceeds the managed launch limit.')
-      }
-      const selection = JSON.stringify([selected.XDG_DATA_HOME, selected.XDG_STATE_HOME])
-      const existing = [...this.inlineAuthBaselines].find(([, entry]) => entry.value === value)
-      if (existing) {
-        const [id, entry] = existing
-        if (
-          !entry.selections.has(selection) &&
-          entry.selections.size >= MAX_INLINE_AUTH_BASELINES
-        ) {
-          throw new Error('Managed inline authentication context limit reached.')
-        }
-        entry.selections.add(selection)
-        reference = id
-      } else {
-        if (this.inlineAuthBaselines.size >= MAX_INLINE_AUTH_BASELINES) {
-          throw new Error('Managed inline authentication baseline limit reached.')
-        }
-        reference = randomUUID()
-        this.inlineAuthBaselines.set(reference, { value, selections: new Set([selection]) })
-      }
-    }
-    captureManagedDataAccountOriginalEnvironment(environment, reference)
-  }
+  captureOriginalEnvironment = (env: Record<string, string>, selected: Record<string, string>) =>
+    ocState.captureInlineAuthBaseline(this.inlineAuthBaselines, env, selected)
 
-  restoreOriginalEnvironment(environment: Record<string, string | undefined>): void {
-    // Restoring copied references requires the original overlay captured by this service.
-    const selection = JSON.stringify([
-      environment.ORCA_DATA_ACCOUNT_DATA_HOME,
-      environment.ORCA_DATA_ACCOUNT_STATE_HOME
-    ])
-    const ownsSelection =
-      environment.ORCA_DATA_ACCOUNT_PROVIDER === 'opencode' &&
-      environment.OPENCODE_AUTH_CONTENT === '' &&
-      environment.OPENCODE_DB === 'opencode.db' &&
-      environment.XDG_DATA_HOME === environment.ORCA_DATA_ACCOUNT_DATA_HOME &&
-      environment.XDG_STATE_HOME === environment.ORCA_DATA_ACCOUNT_STATE_HOME
-    restoreManagedDataAccountEnvironment(environment, true, (reference) => {
-      const baseline = this.inlineAuthBaselines.get(reference)
-      return ownsSelection && baseline?.selections.has(selection) ? baseline.value : undefined
-    })
-  }
+  restoreOriginalEnvironment = (env: Record<string, string | undefined>) =>
+    ocState.restoreInlineAuthBaseline(this.inlineAuthBaselines, env)
 
   clearInlineAuthBaselines(): void {
     this.inlineAuthBaselines.clear()
@@ -223,15 +203,19 @@ export class ManagedDataAccountService {
   environmentForAccount(
     provider: ManagedDataAccountProvider,
     accountId: string,
-    state = this.list(provider)
+    state = this.list(provider),
+    options?: { legacy?: boolean }
   ): Record<string, string> {
-    const { directory } = this.requireAccount(provider, accountId, state)
-    return {
-      XDG_DATA_HOME: join(directory, 'data'),
-      XDG_STATE_HOME: join(directory, 'state'),
-      ...(provider === 'opencode' ? { OPENCODE_DB: 'opencode.db', OPENCODE_AUTH_CONTENT: '' } : {})
-    }
+    const { directory, shared } = this.requireAccount(provider, accountId, state, options?.legacy)
+    return shared
+      ? ocStore.sharedOpenCodeEnvironment(this.root)
+      : ocStore.accountDataEnv(provider, directory)
   }
+
+  private ocCallbacks = () => ({
+    root: this.root,
+    persist: (next: ManagedDataAccountsState) => this.persist('opencode', next)
+  })
 
   onChanged(listener: () => void): () => void {
     this.listeners.add(listener)
@@ -241,15 +225,21 @@ export class ManagedDataAccountService {
   private requireAccount(
     provider: ManagedDataAccountProvider,
     id: string,
-    state = this.list(provider)
-  ): { id: string; directory: string } {
+    state = this.list(provider),
+    preferLegacy = false
+  ): { id: string; directory: string; shared: boolean } {
     const account = state.accounts.find((entry) => entry.id.toLowerCase() === id.toLowerCase())
     if (!account) {
       throw new Error('Managed account not found.')
     }
-    const directory = join(this.root, provider, account.id.toLowerCase())
-    this.assertOwned(directory)
-    return { id: account.id, directory }
+    const legacyDir = join(this.root, provider, account.id.toLowerCase())
+    const shared =
+      provider === 'opencode' && ocStore.isSharedOpenCodeAccount(account) && !preferLegacy
+    const directory = shared ? ocStore.sharedOpenCodeDirectory(this.root) : legacyDir
+    if (!shared) {
+      this.assertOwned(directory)
+    }
+    return { id: account.id, directory, shared }
   }
 
   private persist(
@@ -263,14 +253,14 @@ export class ManagedDataAccountService {
 
   private readState(path: string): ManagedDataAccountsState {
     this.assertOwned(path)
-    return managedDataAccountStateSchema.parse(JSON.parse(readFileSync(path, 'utf8')))
+    return ocState.managedDataAccountStateSchema.parse(JSON.parse(readFileSync(path, 'utf8')))
   }
 
   private writeState(
     provider: ManagedDataAccountProvider,
     state: ManagedDataAccountsState
   ): ManagedDataAccountsState {
-    const checked = managedDataAccountStateSchema.parse(state)
+    const checked = ocState.managedDataAccountStateSchema.parse(state)
     const path = join(this.root, provider, 'accounts.json')
     if (existsSync(path)) {
       this.assertOwned(path)
@@ -281,15 +271,7 @@ export class ManagedDataAccountService {
     return checked
   }
 
-  private notifyChanged(): void {
-    for (const listener of this.listeners) {
-      try {
-        listener()
-      } catch {
-        console.warn('[managed-data-accounts] Account change listener failed.')
-      }
-    }
-  }
+  private notifyChanged = () => ocState.notifyAccountListeners(this.listeners)
 
   private assertOwned(path: string): void {
     if (
