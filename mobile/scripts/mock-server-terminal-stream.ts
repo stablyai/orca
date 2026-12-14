@@ -115,6 +115,10 @@ export function handleMockTerminalRequest(
       respond(success(request.id, { send: { handle: 'term-1', ok: true } }))
       return true
 
+    case 'terminal.updateViewport':
+      respond(success(request.id, { ok: true }))
+      return true
+
     case 'terminal.unsubscribe':
       clearTerminalStream(ws, String(request.params?.terminal ?? 'term-1'))
       respond(success(request.id, { unsubscribed: true }))

@@ -116,7 +116,7 @@ export function TaskPageGitHubList({
         </div>
 
         {tasksError ? (
-          <div className="border-b border-border px-4 py-4 text-sm text-destructive">
+          <div className="border-b border-border px-4 py-4 text-sm text-destructive wrap-anywhere">
             {tasksError}
           </div>
         ) : null}
@@ -162,7 +162,7 @@ export function TaskPageGitHubList({
                 aria-atomic="true"
                 className="flex items-center justify-between gap-3 border-b border-border/50 bg-destructive/10 px-4 py-3 text-sm text-destructive"
               >
-                <span>
+                <span className="wrap-anywhere">
                   {t('auto.components.TaskPage.0c0de0fc0e', "Couldn't load issues from")}{' '}
                   <span className="font-mono">
                     {err.source.owner}/{err.source.repo}
@@ -226,7 +226,7 @@ export function TaskPageGitHubList({
         ))}
 
         {showGitHubTaskSkeletons ? (
-          // Fill a typical viewport with shimmer rows to avoid a height jump when results arrive.
+          // Fill a typical viewport with placeholder rows to avoid a height jump when results arrive.
           <div className="divide-y divide-border/40">
             {Array.from({
               length: 12
@@ -239,39 +239,39 @@ export function TaskPageGitHubList({
                 )}
               >
                 <div className={GITHUB_TASK_STICKY_ID_CELL_CLASS}>
-                  <div className="h-6 w-16 animate-pulse rounded-md bg-muted/70" />
+                  <div className="h-6 w-16 rounded-md bg-muted/70" />
                 </div>
                 <div className={GITHUB_TASK_STICKY_TITLE_CELL_CLASS}>
-                  <div className="h-3.5 w-3/5 animate-pulse rounded bg-muted/70" />
-                  <div className="mt-1.5 h-3 w-2/5 animate-pulse rounded bg-muted/60" />
+                  <div className="h-3.5 w-3/5 rounded bg-muted/70" />
+                  <div className="mt-1.5 h-3 w-2/5 rounded bg-muted/60" />
                 </div>
                 {!showPRManagementColumns ? (
                   <div className="flex items-center">
-                    <div className="h-3 w-24 animate-pulse rounded bg-muted/60" />
+                    <div className="h-3 w-24 rounded bg-muted/60" />
                   </div>
                 ) : null}
                 {showPRManagementColumns ? (
                   <>
                     <div className="flex items-center">
-                      <div className="h-5 w-20 animate-pulse rounded-full bg-muted/70" />
+                      <div className="h-5 w-20 rounded-full bg-muted/70" />
                     </div>
                     <div className="flex items-center">
-                      <div className="h-5 w-20 animate-pulse rounded-full bg-muted/70" />
+                      <div className="h-5 w-20 rounded-full bg-muted/70" />
                     </div>
                     <div className="flex items-center">
-                      <div className="h-5 w-20 animate-pulse rounded-full bg-muted/70" />
+                      <div className="h-5 w-20 rounded-full bg-muted/70" />
                     </div>
                   </>
                 ) : (
                   <div className="flex items-center">
-                    <div className="h-5 w-14 animate-pulse rounded-full bg-muted/70" />
+                    <div className="h-5 w-14 rounded-full bg-muted/70" />
                   </div>
                 )}
                 <div className="flex items-center">
-                  <div className="h-3 w-20 animate-pulse rounded bg-muted/60" />
+                  <div className="h-3 w-20 rounded bg-muted/60" />
                 </div>
                 <div className="flex items-center justify-start lg:justify-end">
-                  <div className="h-7 w-16 animate-pulse rounded-md bg-muted/70" />
+                  <div className="h-7 w-16 rounded-md bg-muted/70" />
                 </div>
               </div>
             ))}

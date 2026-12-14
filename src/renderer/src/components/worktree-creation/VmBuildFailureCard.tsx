@@ -140,6 +140,12 @@ function CheckRow({
       )
       break
   }
+  const statusLabel =
+    check.status === 'fail'
+      ? t('auto.components.worktree.creation.VmBuildSheet.checkStatusFail', 'fail')
+      : check.status === 'warn'
+        ? t('auto.components.worktree.creation.VmBuildSheet.checkStatusWarn', 'warn')
+        : check.status
   return (
     <li
       // Rows arrive together; a short stagger lets the eye read them top to bottom.
@@ -153,7 +159,7 @@ function CheckRow({
             check.status === 'fail' ? 'text-destructive' : 'text-muted-foreground'
           )}
         >
-          {check.status}
+          {statusLabel}
         </span>
         <span className="min-w-0 break-words text-foreground">{message}</span>
       </div>

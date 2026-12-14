@@ -25,6 +25,7 @@ import type { ClaudeChildWorkDecoder } from '../child-work/claude-child-work-dec
 import type { ClaudeSlashCommandCatalog } from '../command-catalog/claude-slash-command-catalog'
 import type { ClaudeAtRestCommandCatalog } from '../command-catalog/claude-at-rest-commands'
 import type { ClaudeInitProof } from './startup/claude-structured-init-proof'
+import type { ClaudeLaunchExternalAuth } from './startup/claude-external-auth'
 import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { ClaudeNamingInputs } from '../conversation-naming/claude-naming-invocation'
@@ -203,12 +204,16 @@ export type ClaudeSession = {
   unbindReadingControl?: () => void
   /** Provider identity and initialize proof retained for the host-awaited open. */
   link: AgentSessionProviderHandleLink
+  /** True when Claude routes through a custom endpoint, 3P provider, or external credential. */
+  usesExternalAuth?: boolean
   initialization: {
     facts?: Promise<ClaudeInitializeFacts>
     proof: ClaudeInitProof
     account: ClaudeStructuredLaunch['account']
     /** The launch env's ANTHROPIC_CUSTOM_HEADERS carry a credential Claude sends without a login. */
     launchSendsCustomAuthHeader: boolean
+    /** Launch-time non-secret external-auth flags; settings env overrides once read. */
+    launchExternalAuth: ClaudeLaunchExternalAuth
     accountRecipe?: ClaudeStructuredLaunch['accountRecipe']
     resumesTranscript: boolean
     /** The account home the child writes its transcript in, pinned at launch. */
@@ -366,4 +371,6 @@ export type ClaudeAcquireCallbacks = {
   finishClose: (sessionId: string, attempt: ClaudeAcquisitionAttempt) => void
   trackBackgroundWrite?: (write: Promise<void>) => void
   settleExit: (sessionId: string, exit: ClaudeSessionExit) => Promise<void>
+  /** Whether a reader shows the session's prompt suggestions, or its creator just started it. */
+  promptSuggestionsRead?: (sessionId: string) => boolean
 }

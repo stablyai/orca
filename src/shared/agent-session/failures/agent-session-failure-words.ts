@@ -6,7 +6,12 @@ import {
   type SubmissionRejectionKind
 } from './agent-session-failure'
 import type { AgentSessionConversationCommand } from '../conversation-context/agent-session-conversation-command'
-import { cliMissingSentence, notSignedInSentence } from './agent-session-availability-sentences'
+import {
+  cliMissingSentence,
+  notSignedInSentence,
+  providerStartFailedSentence,
+  startRetry
+} from './agent-session-availability-sentences'
 import {
   agentCliInstallationFailureWords,
   sayAgentSessionFailureEnglish,
@@ -22,12 +27,12 @@ import {
 } from './agent-session-usage-limit-words'
 import { commandRefusedByReason } from './agent-session-command-refusal-words'
 import { agent, attachmentProblemSentence } from './agent-session-attachment-failure-words'
-import { isDoubaoSharedServiceStartFailure } from '../../agent-launch/startup/doubao-shared-service-failure'
 import { joinSentences } from '../../text/sentence-joining'
 import { modelUnavailableSentence } from './agent-session-model-failure-words'
 import { quotingPersonDetail } from './agent-session-failure-quoted-detail'
 import { requestTimeoutSeconds } from './agent-session-request-timeout'
 import { namingAgent, SETUP_REFUSAL_SENTENCES } from './agent-session-setup-refusal-words'
+import { mcpServerFailureLead } from './agent-session-mcp-server-failure'
 import {
   DISPATCH_REJECTED_CANCELLED,
   DISPATCH_REJECTED_CODEX_QUEUE_FULL,
@@ -91,22 +96,6 @@ function quotingForAgent(
     quotingPersonDetail(say, lead, quotedLead, fact.detail, agent(say, context))
 }
 
-/** The next step after a start or restart that failed: the command, or the message, again. */
-function startRetry(
-  say: AgentSessionFailureSay,
-  { command, retryControl, messageSubmitted }: AgentSessionFailureWordsContext,
-  sendAgain: 'sendToTryAgain' | 'sendAgainToTryOnceMore' = 'sendToTryAgain'
-): string[] {
-  if (retryControl) {
-    return []
-  }
-  return [
-    command
-      ? say('runCommandAgain', { command })
-      : say(messageSubmitted === false ? 'sendToTryAgain' : sendAgain)
-  ]
-}
-
 function couldNot(verb: 'couldNotStart' | 'couldNotRestart'): Sentence {
   return (context, fact, _surface, say) => {
     const installation = agentCliInstallationFailureWords(fact.refusal, say, context.hostName)
@@ -155,19 +144,14 @@ function couldNot(verb: 'couldNotStart' | 'couldNotRestart'): Sentence {
     return joinSentences(
       code && !START_REFUSAL_RESUMABLE[code]
         ? [failed, say('startNewChat')]
-        : [failed, ...startRetry(say, context)]
+        : [...mcpServerFailureLead(fact, say, failed), ...startRetry(say, context)]
     )
   }
 }
 
 const FAILURE_SENTENCES = {
   ...SETUP_REFUSAL_SENTENCES,
-  providerStartFailed: (context, fact, _surface, say) =>
-    joinSentences(
-      isDoubaoSharedServiceStartFailure(context.agentName, fact.detail?.text)
-        ? [say('doubaoSharedServiceUnavailable')]
-        : [say('providerStartFailed', agent(say, context)), ...startRetry(say, context)]
-    ),
+  providerStartFailed: providerStartFailedSentence,
   savedConversationMissing: (context, _fact, _surface, say) =>
     joinSentences([say('savedConversationMissing', agent(say, context)), say('startNewChat')]),
   claudeBackgroundSessionOwned: (context, _fact, _surface, say) =>
@@ -281,7 +265,9 @@ const FAILURE_SENTENCES = {
   previousExitUnverifiable: namingAgent('previousExitUnverifiable'),
   sessionNotRestored: namingAgent('sessionNotRestored'),
   sessionRestoredWithHistory: namingAgent('sessionRestoredWithHistory'),
-  sessionBackendChanged: (_context, _fact, _surface, say) => say('sessionBackendChanged')
+  sessionBackendChanged: (_context, _fact, _surface, say) => say('sessionBackendChanged'),
+  sessionReplacedForMcpServers: (_context, _fact, _surface, say) =>
+    say('sessionReplacedForMcpServers')
 } satisfies Record<AgentSessionFailureKind, Sentence>
 
 /** The sentence a person reads for this fact on this surface; never a marker. */

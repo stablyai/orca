@@ -21,7 +21,8 @@ import {
   startDesktopPresenceReporter
 } from '../notifications/desktop-presence-reporter'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
-import { initTelemetry, track } from '../telemetry/client'
+import { initTelemetry, isTelemetryEnabled, track } from '../telemetry/client'
+import { setBunAotRuntimeHealthSink } from '../runtime/bun-aot-runtime-health'
 import { trackRustNativeDaemonLaunch } from '../telemetry/rust-native-daemon-telemetry'
 import {
   getLastRustPtyHostLaunchStatus,
@@ -30,9 +31,9 @@ import {
 } from '../pty/rust-pty-host/pty-backend'
 import { setCodexTrustGrantTelemetry } from '../codex/trust/grants/codex-trust-grant-telemetry'
 import {
+  dedupeCodexSharedServerProblemTelemetry,
   setCodexServerLaunchTelemetry,
-  setCodexSharedServerProblemTelemetry,
-  type CodexSharedServerProblemReason
+  setCodexSharedServerProblemTelemetry
 } from '../codex/app-server/codex-server-launch-telemetry'
 import { initObservability } from '../observability/index'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
@@ -136,12 +137,17 @@ export function initializeMainProcessObservers(store: Store): void {
   initTelemetry(store, (start) =>
     runAfterFirstWindowShown(start, TELEMETRY_CLIENT_START_FALLBACK_MS)
   )
+  setBunAotRuntimeHealthSink({
+    isEnabled: isTelemetryEnabled,
+    track: (payload) => track('bun_aot_runtime_health', payload)
+  })
   // Inject tracking because plain-Node daemon/CLI imports of pty-backend cannot load Electron telemetry.
   const reportMainRustPtyHostLaunch = (status: RustPtyHostLaunchStatus): void => {
     trackRustNativeDaemonLaunch({
       daemon: 'terminal_host',
       outcome: status.outcome,
-      reason: status.reason
+      reason: status.reason,
+      ...(status.detail ? { detail: status.detail } : {})
     })
   }
   setRustPtyHostLaunchObserver(reportMainRustPtyHostLaunch)
@@ -159,12 +165,11 @@ export function initializeMainProcessObservers(store: Store): void {
       codexModesTracked.add(key)
     }
   })
-  const codexProblemsTracked = new Set<CodexSharedServerProblemReason>()
-  setCodexSharedServerProblemTelemetry((reason) => {
-    if (!codexProblemsTracked.has(reason) && track('codex_shared_server_problem', { reason })) {
-      codexProblemsTracked.add(reason)
-    }
-  })
+  setCodexSharedServerProblemTelemetry(
+    dedupeCodexSharedServerProblemTelemetry(isTelemetryEnabled, (props) =>
+      track('codex_shared_server_problem', props)
+    )
+  )
   const profileStateStartup = state.profileStateStartup
   if (profileStateStartup) {
     track('profile_state_authority_selected', {
@@ -247,7 +252,10 @@ export function startUsageBackend(usageWorktrees: UsageWorktreeHistory): {
   const backend = new BackendSupervisor(usageWorktrees, { role: 'usage' })
   state.backend = backend
   // Paired clients get a renderer's usage privileges, never the automation-only methods.
-  provideHostUsageAnalytics((call) => backend.callControl(BACKEND_PUBLIC_USAGE_METHOD, call))
+  provideHostUsageAnalytics(
+    (call) => backend.callControl(BACKEND_PUBLIC_USAGE_METHOD, call),
+    () => app.getPath('userData')
+  )
   return {
     claudeUsage: backend.automationClient('claudeUsage'),
     codexUsage: backend.automationClient('codexUsage')

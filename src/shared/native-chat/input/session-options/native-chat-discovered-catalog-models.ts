@@ -1,5 +1,6 @@
 import { doubaoCatalogModel } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-doubao'
 import { createClaudeCatalogOptions } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex'
+import { optionCatalogAgent } from '../../../agent-session/options/option-catalog-agent'
 import {
   getAgentSessionOptionCatalog,
   mergeCatalogModels,
@@ -26,12 +27,12 @@ export function catalogModelsFromModelDiscovery(
   agent: AgentType,
   result: NativeChatModelDiscoveryResult
 ): CatalogModel[] | null {
+  const isClaude = optionCatalogAgent(agent) === 'claude'
   if (
     !result.success ||
     result.models.length === 0 ||
     // Static fallback lists cannot stand in for the host's authoritative inventory.
-    ((agent === 'claude' ||
-      getAgentSessionOptionCatalog(agent)?.discoveredModelsAreAuthoritative) &&
+    ((isClaude || getAgentSessionOptionCatalog(agent)?.discoveredModelsAreAuthoritative) &&
       result.catalogOrigin !== 'probe')
   ) {
     return null
@@ -46,13 +47,12 @@ export function catalogModelsFromModelDiscovery(
     ...(model.isDefault ? { isDefault: true as const } : {}),
     ...(model.contextWindowTokens ? { contextWindowTokens: model.contextWindowTokens } : {}),
     ...(model.resolvedModel ? { resolvedModel: model.resolvedModel } : {}),
-    options:
-      agent === 'claude'
-        ? createClaudeCatalogOptions({
-            effortLevelIds: model.thinkingLevels?.map(({ id }) => id) ?? [],
-            supportsFastMode: model.supportsFastMode
-          })
-        : []
+    options: isClaude
+      ? createClaudeCatalogOptions({
+          effortLevelIds: model.thinkingLevels?.map(({ id }) => id) ?? [],
+          supportsFastMode: model.supportsFastMode
+        })
+      : []
   }))
 }
 
@@ -62,7 +62,7 @@ export function mergeDiscoveredCatalogModels(
   catalog: AgentSessionOptionCatalog,
   discovered: readonly CatalogModel[]
 ): CatalogModel[] {
-  if (agent === 'claude' || agent === 'doubao') {
+  if (optionCatalogAgent(agent) === 'claude' || agent === 'doubao') {
     return [...discovered]
   }
   return catalog.discoveredModelsAreAuthoritative

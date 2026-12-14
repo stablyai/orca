@@ -23,7 +23,7 @@ import {
   installFirstWorkAttemptNotifier,
   waitForFirstWorkAttempt
 } from '../../../agent-hooks/first-work/first-work-rename-attempts'
-import { sendToTrustedUIRenderer } from '../../ui'
+import { sendToAllFullWindows } from '../../../window/app-window-routing'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 
 type RetryArgs = { worktreeId: string; executionHostId?: string }
@@ -46,7 +46,7 @@ export function registerBranchAutoRenameRetryHandlers(
 ): void {
   const { store, runtime } = context
   installFirstWorkAttemptNotifier((event) =>
-    sendToTrustedUIRenderer('worktrees:branchAutoRenameAttempt', event)
+    sendToAllFullWindows('worktrees:branchAutoRenameAttempt', event)
   )
   ipc.handle(
     'worktrees:getBranchAutoRenameRetryAvailability',

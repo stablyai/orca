@@ -31,13 +31,19 @@ async function createRepo(): Promise<string> {
   return repoPath
 }
 
+// The same repository is reported with either Windows separator (#48150) or a trailing separator.
+const alternatePath = (repoPath: string): string =>
+  process.platform === 'win32' ? repoPath.replaceAll('\\', '/') : `${repoPath}/`
+
 function spyRemoteSpawns(): {
   getUrlCount: () => number
   remoteVerboseCount: () => number
+  remoteNameCount: () => number
 } {
   const original = gitRunner.gitExecFileAsync
   let getUrlCount = 0
   let remoteVerboseCount = 0
+  let remoteNameCount = 0
   vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation(async (args, options) => {
     if (args[0] === 'remote' && args[1] === 'get-url') {
       getUrlCount += 1
@@ -45,11 +51,15 @@ function spyRemoteSpawns(): {
     if (args[0] === 'remote' && args[1] === '-v') {
       remoteVerboseCount += 1
     }
+    if (args[0] === 'remote' && args.length === 1) {
+      remoteNameCount += 1
+    }
     return original(args, options)
   })
   return {
     getUrlCount: () => getUrlCount,
-    remoteVerboseCount: () => remoteVerboseCount
+    remoteVerboseCount: () => remoteVerboseCount,
+    remoteNameCount: () => remoteNameCount
   }
 }
 
@@ -78,14 +88,14 @@ describe('signed remote URL and stand-in probe caching', () => {
 
     const [a, b, c] = await Promise.all([
       readRemoteUrl({ repoPath }, 'origin'),
-      readRemoteUrl({ repoPath }, 'origin'),
+      readRemoteUrl({ repoPath: alternatePath(repoPath) }, 'origin'),
       getRemoteUrl(repoPath)
     ])
     expect(a?.trim()).toBe('https://github.com/stablyai/orca.git')
     expect(b?.trim()).toBe('https://github.com/stablyai/orca.git')
     expect(c).toBe('https://github.com/stablyai/orca.git')
 
-    const d = await readRemoteUrl({ repoPath }, 'origin')
+    const d = await readRemoteUrl({ repoPath: alternatePath(repoPath) }, 'origin')
     expect(d?.trim()).toBe('https://github.com/stablyai/orca.git')
     expect(spawns.getUrlCount()).toBe(1)
 
@@ -102,9 +112,9 @@ describe('signed remote URL and stand-in probe caching', () => {
     await expect(readRemoteUrl({ repoPath }, 'missing-remote')).rejects.toThrow(
       /No such remote 'missing-remote'/
     )
-    await expect(readRemoteUrl({ repoPath }, 'missing-remote')).rejects.toThrow(
-      /No such remote 'missing-remote'/
-    )
+    await expect(
+      readRemoteUrl({ repoPath: alternatePath(repoPath) }, 'missing-remote')
+    ).rejects.toThrow(/No such remote 'missing-remote'/)
     expect(spawns.getUrlCount()).toBe(1)
 
     git(repoPath, ['remote', 'add', 'missing-remote', 'https://github.com/stablyai/orca.git'])
@@ -121,12 +131,20 @@ describe('signed remote URL and stand-in probe caching', () => {
 
     const resolve = (name: string) => Promise.resolve(name === 'origin' ? null : `resolved:${name}`)
     expect(await resolveOriginWithStandIn(repoPath, null, {}, resolve)).toBe('resolved:github')
-    expect(await resolveOriginWithStandIn(repoPath, null, {}, resolve)).toBe('resolved:github')
-    expect(spawns.remoteVerboseCount()).toBe(1)
+    expect(await resolveOriginWithStandIn(alternatePath(repoPath), null, {}, resolve)).toBe(
+      'resolved:github'
+    )
+    expect({ names: spawns.remoteNameCount(), verbose: spawns.remoteVerboseCount() }).toEqual({
+      names: 1,
+      verbose: 1
+    })
 
     git(repoPath, ['remote', 'rename', 'github', 'primary'])
     expect(await resolveOriginWithStandIn(repoPath, null, {}, resolve)).toBe('resolved:primary')
-    expect(spawns.remoteVerboseCount()).toBe(2)
+    expect({ names: spawns.remoteNameCount(), verbose: spawns.remoteVerboseCount() }).toEqual({
+      names: 2,
+      verbose: 2
+    })
   })
 
   it('does not join an in-flight remote URL probe started under an older config signature', async () => {
@@ -175,7 +193,7 @@ describe('signed remote URL and stand-in probe caching', () => {
     const spawns = spyRemoteSpawns()
     const [u1, u2] = await Promise.all([
       readRemoteUrl({ repoPath }, 'github'),
-      readRemoteUrl({ repoPath }, 'github')
+      readRemoteUrl({ repoPath: alternatePath(repoPath) }, 'github')
     ])
     expect(u1?.trim()).toBe('https://github.com/stablyai/orca.git')
     expect(u2).toBe(u1)
@@ -191,7 +209,7 @@ describe('signed remote URL and stand-in probe caching', () => {
     const resolve = (name: string) => Promise.resolve(name === 'origin' ? null : `resolved:${name}`)
     const [s1, s2] = await Promise.all([
       resolveOriginWithStandIn(repoPath, null, {}, resolve),
-      resolveOriginWithStandIn(repoPath, null, {}, resolve)
+      resolveOriginWithStandIn(alternatePath(repoPath), null, {}, resolve)
     ])
     expect(s1).toBe('resolved:github')
     expect(s2).toBe('resolved:github')

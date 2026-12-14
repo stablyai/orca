@@ -1,13 +1,14 @@
 import { withTimeout } from '../../concurrency/promise-timeout-fallback'
 import {
   AGENT_CLI_UPDATE_AGENTS,
+  type AgentCliChannelLag,
   type AgentCliUpdate,
   type AgentCliUpdateAgent,
   type AgentCliUpdateRunResult
 } from './agent-cli-update'
 
-// Above the host's ten-minute updater limit plus its waits before and after; a later answer still settles the row.
-export const AGENT_CLI_UPDATE_RUN_TIMEOUT_MS = 12 * 60_000
+// Above the host's longest updater limit plus its waits before and after; a later answer still settles the row.
+export const AGENT_CLI_UPDATE_RUN_TIMEOUT_MS = 32 * 60_000
 // The host runs three --version probes (5s cap each, some read twice) at a time; 17 agents plus
 // release lookups can approach a minute.
 export const AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS = 2 * 60_000
@@ -30,6 +31,8 @@ export type AgentCliUpdateRun =
 /** One host's answer about the user's own agent CLIs, and the updates run there from this client. */
 export type AgentCliUpdateHost = {
   updates: readonly AgentCliUpdate[]
+  /** Models lagging behind the user's install channel; omitted when empty. */
+  channelLags?: readonly AgentCliChannelLag[]
   runs: Partial<Record<AgentCliUpdateAgent, AgentCliUpdateRun>>
   /** Agents updated during this app session; cleared if a later check sees them behind again. */
   updated?: Partial<Record<AgentCliUpdateAgent, true>>
@@ -43,7 +46,9 @@ export type AgentCliUpdateHostRow = {
 
 export function sameAgentCliUpdates(
   a: readonly AgentCliUpdate[],
-  b: readonly AgentCliUpdate[]
+  b: readonly AgentCliUpdate[],
+  channelLagsA?: readonly AgentCliChannelLag[],
+  channelLagsB?: readonly AgentCliChannelLag[]
 ): boolean {
   return (
     a.length === b.length &&
@@ -57,7 +62,8 @@ export function sameAgentCliUpdates(
         other.runnable === update.runnable &&
         JSON.stringify(other.models ?? []) === JSON.stringify(update.models ?? [])
       )
-    })
+    }) &&
+    JSON.stringify(channelLagsA ?? []) === JSON.stringify(channelLagsB ?? [])
   )
 }
 

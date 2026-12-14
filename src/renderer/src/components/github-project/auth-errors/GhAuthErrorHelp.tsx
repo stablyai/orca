@@ -329,8 +329,10 @@ export function GhAuthErrorHelp({
   if (variant === 'banner') {
     return (
       <div className="border-b border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
-        <div className="font-medium">{remedy.summary}</div>
-        {remedy.detail ? <div className="mt-0.5 opacity-80">{remedy.detail}</div> : null}
+        <div className="font-medium wrap-anywhere">{remedy.summary}</div>
+        {remedy.detail ? (
+          <div className="mt-0.5 opacity-80 wrap-anywhere">{remedy.detail}</div>
+        ) : null}
         <div className="mt-1 flex flex-wrap gap-1">
           {remedy.commands.map((c) => (
             <button
@@ -369,8 +371,10 @@ export function GhAuthErrorHelp({
 
   return (
     <div className="flex flex-col gap-2 text-sm">
-      <div className="text-foreground">{remedy.summary}</div>
-      {remedy.detail ? <div className="text-muted-foreground">{remedy.detail}</div> : null}
+      <div className="text-foreground wrap-anywhere">{remedy.summary}</div>
+      {remedy.detail ? (
+        <div className="text-muted-foreground wrap-anywhere">{remedy.detail}</div>
+      ) : null}
       <div className="flex flex-wrap gap-2">
         {remedy.commands.map((c) => (
           <Button

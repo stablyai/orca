@@ -1,6 +1,15 @@
+import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
+import type { AgentJournalItemIdentity } from '../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnScope } from '../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalMessageItem,
+  type AgentJournalNotAnswered
+} from '../../shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { journalDomainDatabasePath } from '../native-chat/agent-session-journal/database/journal-host-database'
+import Database from '../sqlite/sync-database'
 import {
   cleanupAntigravityReconcileHarnesses,
   seedCancelledNativeTurn,
@@ -201,5 +210,265 @@ it.each([
     'user:Tell a story',
     'user:Shorter',
     'user:In French'
+  ])
+})
+
+async function admitUserSubmission(
+  live: Live,
+  sessionId: string,
+  clientMessageId: string,
+  text: string,
+  turnScope: AgentJournalTurnScope
+): Promise<void> {
+  const body: AgentJournalMessageItem = {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text }]
+  }
+  await live.appendSubmission({
+    clientMessageId,
+    body,
+    payloadFingerprint: agentSessionSendBodyFingerprint(sessionId, body),
+    fence: 1,
+    origin: 'client',
+    source: { kind: 'user' },
+    handoverRecorded: true
+  })
+  await live.resolveDispatch({ clientMessageId, fence: 1, state: 'pending', turnScope })
+}
+
+async function acceptUserSubmission(
+  live: Live,
+  clientMessageId: string,
+  options?: {
+    answeredInTurn?: { turn: AgentJournalItemIdentity; via: 'steer' }
+    notAnswered?: AgentJournalNotAnswered
+  }
+): Promise<void> {
+  await live.settleLateDispatch({
+    clientMessageId,
+    fence: 1,
+    state: 'accepted',
+    providerIdentity: { provider: 'orca', clientMessageId },
+    ...(options?.answeredInTurn ? { answeredInTurn: options.answeredInTurn } : {}),
+    ...(options?.notAnswered ? { notAnswered: options.notAnswered } : {})
+  })
+}
+
+function patchSubmissionPayload(
+  root: string,
+  sessionId: string,
+  clientMessageId: string,
+  path: string,
+  sqlValueExpr: string,
+  bindValue?: string
+): void {
+  const db = new Database(journalDomainDatabasePath(join(root, 'state')))
+  try {
+    const stmt = db.prepare(
+      `UPDATE journal_submission_attempts
+       SET payload_json = json_set(payload_json, ?, ${sqlValueExpr})
+       WHERE session_id = ? AND message_id = ? AND current = 1`
+    )
+    if (bindValue !== undefined) {
+      stmt.run(path, bindValue, sessionId, clientMessageId)
+    } else {
+      stmt.run(path, sessionId, clientMessageId)
+    }
+  } finally {
+    db.close()
+  }
+}
+
+it.each([
+  ['different reply', 'Second reply.'],
+  ['identical reply', 'One reply.']
+])(
+  'detects an outside rewind of a later same-text turn after an accepted read-together steer (%s)',
+  async (_, laterReply) => {
+    const sessionId = `session-answered-steer-rewind-${laterReply}`
+    const harness = await setupHarness(sessionId)
+    const live = await harness.openForWrite()
+    const first = await seedCompletedNativeTurn(live, {
+      sessionId,
+      clientMessageId: 'msg-1',
+      prompt: 'Tell a story',
+      reply: 'Once.',
+      turnIndex: 1
+    })
+    const firstTurnScope: AgentJournalTurnScope = {
+      kind: 'turn',
+      turnItemId: first.turnItem.itemId
+    }
+    await admitUserSubmission(live, sessionId, 'msg-2', 'Shorter', firstTurnScope)
+    await admitUserSubmission(live, sessionId, 'msg-3', 'Again', firstTurnScope)
+
+    const groupTurnId = `p:${PROVIDER_SESSION_ID}:prompt:msg-2`
+    const groupTurnIdentity: AgentJournalItemIdentity = {
+      provider: 'legacy',
+      agent: 'antigravity',
+      sessionId,
+      recordId: `turn-lifecycle:${groupTurnId}`
+    }
+    const groupTurn = await live.appendItem(
+      groupTurnIdentity,
+      {
+        kind: 'turn',
+        turnId: groupTurnId,
+        state: 'completed',
+        outcome: 'success',
+        startedAt: NOW + 2000,
+        completedAt: NOW + 2500,
+        userItemId: 'orca:msg-2'
+      },
+      { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    await acceptUserSubmission(live, 'msg-2')
+    await acceptUserSubmission(live, 'msg-3', {
+      answeredInTurn: { turn: groupTurnIdentity, via: 'steer' }
+    })
+    await live.appendItem(
+      {
+        provider: 'legacy',
+        agent: 'antigravity',
+        sessionId,
+        recordId: `item:p:${PROVIDER_SESSION_ID}:reply:msg-2`
+      },
+      { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'One reply.' }] },
+      { fence: 1, turnScope: { kind: 'turn', turnItemId: groupTurn.itemId } }
+    )
+    expect(await live.reads.submission('msg-3')).toMatchObject({
+      dispatchState: 'accepted',
+      answeredInTurn: { turnItemId: groupTurn.itemId, via: 'steer' }
+    })
+
+    await admitUserSubmission(live, sessionId, 'msg-4', 'Again', AGENT_JOURNAL_THREAD_SCOPE)
+    const laterTurnId = `p:${PROVIDER_SESSION_ID}:prompt:msg-4`
+    const laterTurn = await live.appendItem(
+      {
+        provider: 'legacy',
+        agent: 'antigravity',
+        sessionId,
+        recordId: `turn-lifecycle:${laterTurnId}`
+      },
+      {
+        kind: 'turn',
+        turnId: laterTurnId,
+        state: 'completed',
+        outcome: 'success',
+        startedAt: NOW + 4000,
+        completedAt: NOW + 4500,
+        userItemId: 'orca:msg-4'
+      },
+      { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    await live.appendItem(
+      {
+        provider: 'legacy',
+        agent: 'antigravity',
+        sessionId,
+        recordId: `item:p:${PROVIDER_SESSION_ID}:reply:msg-4`
+      },
+      { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: laterReply }] },
+      { fence: 1, turnScope: { kind: 'turn', turnItemId: laterTurn.itemId } }
+    )
+    await acceptUserSubmission(live, 'msg-4')
+    await live.close()
+
+    expect(
+      await messagesAfterReopen(
+        harness,
+        agyTranscript('Tell a story', '> Once.', 'Shorter', 'Again', '> One reply.')
+      )
+    ).toEqual([
+      'user:Tell a story',
+      'assistant:Once.',
+      'user:Shorter',
+      'user:Again',
+      'assistant:One reply.'
+    ])
+  }
+)
+
+it('does not treat answeredInTurn: null as an answered steer on an unrecorded mid-turn send', async () => {
+  const sessionId = 'session-nullable-answered-in-turn'
+  const harness = await setupHarness(sessionId)
+  const live = await harness.openForWrite()
+  const running = await seedCancelledNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'msg-1',
+    prompt: 'Tell a story',
+    turnIndex: 1
+  })
+  await admitUserSubmission(live, sessionId, 'msg-2', 'Try again', {
+    kind: 'turn',
+    turnItemId: running.turnItem.itemId
+  })
+  await acceptUserSubmission(live, 'msg-2')
+  patchSubmissionPayload(harness.root, sessionId, 'msg-2', '$.answeredInTurn', "json('null')")
+  expect(await live.reads.submission('msg-2')).toMatchObject({
+    dispatchState: 'accepted',
+    answeredInTurn: null
+  })
+  await live.close()
+
+  expect(await messagesAfterReopen(harness, agyTranscript('Tell a story'))).toEqual([
+    'user:Tell a story',
+    'user:Try again'
+  ])
+})
+
+it.each(['stop', 'close'] as const)(
+  'keeps an unrecorded %s-marked steer even behind a completed turn without a turn scope',
+  async (notAnswered) => {
+    const sessionId = `session-not-answered-${notAnswered}`
+    const harness = await setupHarness(sessionId)
+    const live = await harness.openForWrite()
+    await seedCompletedNativeTurn(live, {
+      sessionId,
+      clientMessageId: 'msg-1',
+      prompt: 'Tell a story',
+      reply: 'Once.',
+      turnIndex: 1
+    })
+    await admitUserSubmission(live, sessionId, 'msg-2', 'Try again', AGENT_JOURNAL_THREAD_SCOPE)
+    await acceptUserSubmission(live, 'msg-2', { notAnswered })
+    expect(await live.reads.submission('msg-2')).toMatchObject({
+      dispatchState: 'accepted',
+      notAnswered
+    })
+    await live.close()
+
+    expect(await messagesAfterReopen(harness, agyTranscript('Tell a story', '> Once.'))).toEqual([
+      'user:Tell a story',
+      'assistant:Once.',
+      'user:Try again'
+    ])
+  }
+)
+
+it('ignores unrecognized notAnswered values on a normal turn so its outside rewind is detected', async () => {
+  const sessionId = 'session-unrecognized-not-answered'
+  const harness = await setupHarness(sessionId)
+  const live = await harness.openForWrite()
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'msg-1',
+    prompt: 'Tell a story',
+    reply: 'Once.',
+    turnIndex: 1
+  })
+  await admitUserSubmission(live, sessionId, 'msg-2', 'Rewound message', AGENT_JOURNAL_THREAD_SCOPE)
+  await acceptUserSubmission(live, 'msg-2')
+  patchSubmissionPayload(harness.root, sessionId, 'msg-2', '$.notAnswered', '?', 'future-reason')
+  expect(await live.reads.submission('msg-2')).toMatchObject({
+    dispatchState: 'accepted',
+    notAnswered: 'future-reason'
+  })
+  await live.close()
+
+  expect(await messagesAfterReopen(harness, agyTranscript('Tell a story', '> Once.'))).toEqual([
+    'user:Tell a story',
+    'assistant:Once.'
   ])
 })

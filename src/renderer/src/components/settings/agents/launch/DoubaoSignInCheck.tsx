@@ -1,7 +1,7 @@
 import { useDeferredPending } from '@/components/native-chat/mcp/use-deferred-pending'
 import { useState } from 'react'
 import { Check, Copy } from 'lucide-react'
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import type { DoubaoSignInStatus } from '../../../../../../shared/agent-launch/installation/doubao-sign-in-status'
 import { Button } from '@/components/ui/button'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
