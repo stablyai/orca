@@ -1,3 +1,5 @@
+import { hasUsageReadingResetChanged } from '../rate-limits/usage-readings-types'
+
 // Without a stored reset time, only a drop this large reads as a window reset rather than noise.
 const RESET_DROP_POINTS = 25
 
@@ -19,7 +21,7 @@ export function expandResets(points: readonly SeriesPoint[]): [number, number][]
         prevResetMs !== null &&
         prevResetMs > prevMs &&
         tMs >= prevResetMs &&
-        resetMs !== prevResetMs
+        hasUsageReadingResetChanged(prevResetMs / 1000, resetMs === null ? null : resetMs / 1000)
       if (storedReset || used < prevUsed - RESET_DROP_POINTS) {
         const boundaryMs = storedReset ? prevResetMs : tMs
         out.push([boundaryMs, prevUsed], [boundaryMs, 0])
@@ -30,24 +32,24 @@ export function expandResets(points: readonly SeriesPoint[]): [number, number][]
   return out
 }
 
+/** Usage at tMs; at a timestamp with several points (a reset), the last one, as the saved reading shows. */
 export function interpolateUsedAt(points: readonly [number, number][], tMs: number): number {
   if (points.length === 0) {
     return 0
   }
-  if (tMs <= points[0][0]) {
+  if (tMs < points[0][0]) {
     return points[0][1]
   }
-  const last = points.at(-1)
-  if (!last || tMs >= last[0]) {
-    return last ? last[1] : 0
+  const last = points.at(-1)!
+  if (tMs >= last[0]) {
+    return last[1]
   }
   for (let i = 1; i < points.length; i += 1) {
-    const prev = points[i - 1]
     const next = points[i]
-    if (tMs <= next[0]) {
+    if (next[0] > tMs) {
+      const prev = points[i - 1]
       const span = Math.max(1, next[0] - prev[0])
-      const ratio = (tMs - prev[0]) / span
-      return prev[1] + (next[1] - prev[1]) * ratio
+      return prev[1] + (next[1] - prev[1]) * ((tMs - prev[0]) / span)
     }
   }
   return last[1]
@@ -61,12 +63,8 @@ export function computeBucketBurn(
   if (points.length === 0 || toMs <= fromMs) {
     return 0
   }
-  // Why >= from: a reset exactly on the bucket start belongs to this bucket, not the one before.
-  // Why: the bucket ending at the newest reading must see a reset that lands on that reading.
-  const lastMs = points.at(-1)?.[0] ?? toMs
-  const interior = points.filter(
-    ([t]) => t >= fromMs && (t < toMs || (t === toMs && toMs >= lastMs))
-  )
+  // Why: points exactly on a boundary belong to the bucket ending there, whatever comes later.
+  const interior = points.filter(([t]) => t > fromMs && t <= toMs)
   const samples: number[] = [
     interpolateUsedAt(points, fromMs),
     ...interior.map(([, u]) => u),
