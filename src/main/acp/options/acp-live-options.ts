@@ -21,7 +21,8 @@ export async function readAcpLiveOptions(
     models: acpCatalogModels(session.spec.dialect, session.options)
   })
   const options = { ...read, catalogListing }
-  const steering: 'inject' | 'queue' = session.turns?.steersMail ? 'inject' : 'queue'
+  const steering: 'inject' | 'queue' =
+    session.turns?.steersMail || session.options.hasSteerCommand ? 'inject' : 'queue'
   return {
     ...options,
     current: {

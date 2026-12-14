@@ -7,6 +7,7 @@ import {
   CONNECTOR_PROMPT_LIMITS,
   type ConnectorPromptAudience
 } from '../../shared/connectors/connector-cloud-contract'
+import { fitsConnectorId } from './external-conversation-wire-id'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { opensConversationReport } from './external-conversation-turn-opener'
 
@@ -41,9 +42,6 @@ function wokenBy(opener: AgentJournalRenderItem | null): string | undefined {
   return name ? [...name].slice(0, CONNECTOR_PROMPT_LIMITS.maxWokenByChars).join('') : undefined
 }
 
-const fitsId = (id: string): boolean =>
-  id.length > 0 && id.length <= CONNECTOR_PROMPT_LIMITS.maxOpaqueIdLength
-
 export function promptAudience(
   link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'bot' | 'sessionId'>,
   prompt: Pick<PendingPrompt, 'promptId'>,
@@ -51,10 +49,10 @@ export function promptAudience(
 ): ConnectorPromptAudience {
   const raisedBy = promptRaisedBy(link, opener)
   const woken = raisedBy === 'orca' ? wokenBy(opener) : undefined
-  const open = fitsId(link.sessionId)
+  const open = fitsConnectorId(link.sessionId)
     ? {
         sessionId: link.sessionId,
-        ...(fitsId(prompt.promptId) ? { itemId: prompt.promptId } : {})
+        ...(fitsConnectorId(prompt.promptId) ? { itemId: prompt.promptId } : {})
       }
     : undefined
   return { raisedBy, ...(woken ? { wokenBy: woken } : {}), ...(open ? { open } : {}) }

@@ -20,6 +20,7 @@ import {
   type ManagedRuntimeCallPreparation
 } from '../managed-orcad/runtime-environment-managed-tunnel'
 import type { WslHostPhoneReach } from '../../../wsl/host-lifecycle/wsl-host-phone-reach'
+import { isWslHostIdleStopped } from '../../../wsl/host-lifecycle/wsl-host-idle-stop'
 import {
   getWslHostService,
   onWslHostStatusesChanged
@@ -62,6 +63,11 @@ export function retireMobileDesktopRelayEnvironment(environmentId: string): void
 const PHONE_CALL_PREPARATION: ManagedRuntimeCallPreparation = {
   wslStart: 'never',
   recipeVmHoldMs: RECIPE_VM_PHONE_OPEN_HOLD_MS
+}
+// A paired client's poll (its catalog load, status sync): never a wake of an idle-stopped host.
+const PHONE_BACKGROUND_PREPARATION: ManagedRuntimeCallPreparation = {
+  ...PHONE_CALL_PREPARATION,
+  background: true
 }
 
 // Why: a phone never starts a WSL host, so a host not ready here says where it can be started.
@@ -121,7 +127,11 @@ export function createRuntimeEnvironmentMobileRelayHosts(
           source: environment.source,
           orcadDeployment: environment.orcadDeployment,
           ...(isWslHostRuntimeEnvironment(environment)
-            ? { wslDistro: environment.orcadDeployment.distro }
+            ? {
+                wslDistro: environment.orcadDeployment.distro,
+                // Listed ready, as a phone's own call may wake it; clients follow it only awake.
+                ...(isWslHostIdleStopped(environment.id) ? { idleOnDesktop: true as const } : {})
+              }
             : {}),
           pairingRevision: pairingRevision(environment),
           runtimeId: environment.runtimeId,
@@ -136,25 +146,38 @@ export function createRuntimeEnvironmentMobileRelayHosts(
       (await findRelayableEnvironment(userDataPath, environmentId))?.reach != null,
     configuredIds: async () =>
       (await listEnvironments(userDataPath)).map((environment) => environment.id),
-    resolve: async (environmentId, openingMethod, signal) => {
+    resolve: async (environmentId, openingMethod, signal, openingBackground, audience) => {
       if (!(await findRelayableEnvironment(userDataPath, environmentId))) {
         return null
       }
+      const idleBefore = isWslHostIdleStopped(environmentId)
       const prepared = await prepareManagedRuntimeRequest(
         userDataPath,
         environmentId,
-        PHONE_CALL_PREPARATION,
+        {
+          ...(openingBackground ? PHONE_BACKGROUND_PREPARATION : PHONE_CALL_PREPARATION),
+          ...(audience === 'computer' ? { audience } : {})
+        },
         openingMethod,
         signal
       )
       const { environment } = prepared
+      const wokenByOpening = prepared.wokenPairingRevision === pairingRevision(environment)
+      if (openingMethod !== undefined) {
+        // Names what opened a client's link to the host and whether that woke it, so a host that
+        // restarts after an idle stop can be traced to its caller. Never the call's params.
+        console.debug('[mobile-relay] link to host opened', {
+          host: environmentId,
+          method: loggedMethod(openingMethod),
+          background: openingBackground === true,
+          wokeHost: wokenByOpening || (idleBefore && !isWslHostIdleStopped(environmentId))
+        })
+      }
       return {
         environmentId,
         fence: relayHostFence(environment),
         pairingRevision: pairingRevision(environment),
-        ...(prepared.wokenPairingRevision === pairingRevision(environment)
-          ? { wokenByOpening: true as const }
-          : {}),
+        ...(wokenByOpening ? { wokenByOpening: true as const } : {}),
         pairing: getPreferredPairingOffer(environment)
       }
     },
@@ -168,7 +191,11 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         options?.expected?.pairingRevision,
         undefined,
         {
-          preparation: PHONE_CALL_PREPARATION,
+          preparation: {
+            ...PHONE_CALL_PREPARATION,
+            ...(options?.audience === 'computer' ? { audience: options.audience } : {})
+          },
+          ...(options?.background ? { background: true } : {}),
           ...(options?.signal ? { signal: options.signal } : {}),
           ...(options?.expected?.runtimeId
             ? { expectedEnvironmentRuntimeId: options.expected.runtimeId }
@@ -271,6 +298,15 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         callbacks
       })
   }
+}
+
+// The method arrives unvalidated from a client's frame; a debug line keeps only a name's worth.
+const LOGGED_METHOD_MAX_LENGTH = 80
+
+function loggedMethod(method: string): string {
+  return method.length > LOGGED_METHOD_MAX_LENGTH
+    ? `${method.slice(0, LOGGED_METHOD_MAX_LENGTH)}…`
+    : method
 }
 
 function pairingRevision(environment: KnownRuntimeEnvironment): number {

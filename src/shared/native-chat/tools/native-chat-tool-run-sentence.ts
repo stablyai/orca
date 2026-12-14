@@ -6,6 +6,7 @@ import {
   type NativeChatToolCategoryCall
 } from './native-chat-tool-icon'
 import { toolInputCommand } from './native-chat-tool-summary'
+import { withoutCompanionDiffs } from './native-chat-companion-diff'
 import { isToolCallBlock, type NativeChatBlock } from '../native-chat-types'
 
 /** Shared singular/plural category copy; desktop translates and mobile formats directly. */
@@ -119,7 +120,7 @@ export function nativeChatToolRunSentence(
   { live = false }: { live?: boolean },
   words: NativeChatToolRunSentenceWords
 ): string | null {
-  const calls = blocks.filter(isToolCallBlock)
+  const calls = withoutCompanionDiffs(blocks.filter(isToolCallBlock))
   if (calls.length === 0) {
     return null
   }

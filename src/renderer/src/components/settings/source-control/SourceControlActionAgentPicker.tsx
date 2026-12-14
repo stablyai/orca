@@ -164,10 +164,7 @@ const SelectedSourceControlActionAgentPicker = memo(
         agent={props.agent}
         cli={props.cli}
         disabled={props.disabled}
-        emptyLabel={t(
-          'auto.components.settings.SourceControlAiActionRecipeDefaults.ee0e5c2a48',
-          'Use default agent'
-        )}
+        emptyLabel={t('settings.agents.defaultAgentTitle', 'Default agent')}
         draftForEntry={(entry) =>
           sourceControlPickerDraft(
             selection,
