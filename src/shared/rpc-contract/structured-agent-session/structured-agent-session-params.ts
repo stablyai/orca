@@ -192,6 +192,11 @@ export const HoldParams = lazyZodSchema(() =>
   z.object({ sessionId: SessionId, holderId: Identifier('Invalid holder id') }).strict()
 )
 
+/** `/restart`: stop this chat's idle agent so its next message starts the installed program. */
+export const RestartChatAgentParams = lazyZodSchema(() =>
+  z.object({ sessionId: SessionId }).strict()
+)
+
 /** Host-derived restart offers; dismiss listed session IDs, or all when absent.
  * Clients only name sessions the host listed, avoiding unknown-key requests to older hosts. */
 export const RestartResumableParams = lazyZodSchema(() =>
