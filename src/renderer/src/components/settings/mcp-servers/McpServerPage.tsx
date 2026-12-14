@@ -1,7 +1,8 @@
 // Settings › MCP servers › one server: its sign-in or connection status, its own details, which
 // agents and workspaces get it, and Remove. A plugin's server keeps its details and stays; its switches still work.
+import { SettingsBackButton, SettingsSubpageHeading } from '../navigation/SettingsBackButton'
 import React, { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, Ellipsis, Loader2, LogOut, RefreshCw, Trash2 } from 'lucide-react'
+import { Ellipsis, Loader2, LogOut, RefreshCw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
@@ -233,6 +234,11 @@ export function McpServerPage({
   if (!server || !list) {
     return (
       <div className="space-y-3 px-1" role="status">
+        <SettingsSubpageHeading
+          title={fallbackTitle}
+          label={t('settings.mcpServers.backToList', 'Back to MCP servers')}
+          onBack={onBack}
+        />
         {error ? (
           <>
             <p className="text-sm text-destructive">{error}</p>
@@ -240,10 +246,6 @@ export function McpServerPage({
               <Button variant="outline" size="sm" onClick={retryPage}>
                 <RefreshCw />
                 {t('settings.mcpServers.retry', 'Retry')}
-              </Button>
-              <Button variant="ghost" size="sm" onClick={onBack}>
-                <ChevronLeft />
-                {t('settings.mcpServers.backToList', 'Back to MCP servers')}
               </Button>
             </div>
           </>
@@ -311,6 +313,10 @@ export function McpServerPage({
         </div>
       ) : null}
       <div className="flex items-center gap-4 pb-2">
+        <SettingsBackButton
+          label={t('settings.mcpServers.backToList', 'Back to MCP servers')}
+          onBack={onBack}
+        />
         <BotToolLogo name={server.name} detail={server.detail} size="lg" />
         <div className="min-w-0 space-y-1">
           <h2 className="truncate text-2xl leading-tight font-semibold" title={title ?? undefined}>

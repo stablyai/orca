@@ -1,6 +1,7 @@
 import { useAppStore } from '@/store'
 import { activateWorktreeFromSidebar } from '@/lib/workspace/activation/sidebar-worktree-activation'
 import { requestScrollToCurrentWorkspaceReveal } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
+import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
@@ -37,10 +38,18 @@ export type SidebarStepTarget = {
  * step in Projects, as arrows in the focused list do.
  */
 export function stepSidebarWorkspace(
-  args: CycleArgs & { withBots: boolean }
+  args: CycleArgs & { withBots: boolean; onFocusProjectWindow?: () => void }
 ): SidebarStepTarget | null {
   const stop = resolveSidebarStop(args, new Set())
-  return stop ? toTarget(stop, args, new Set()) : null
+  if (!stop) {
+    return null
+  }
+  if (stop.section === 'project-window') {
+    args.onFocusProjectWindow?.()
+    void focusWindowByKey(stop.windowKey)
+    return null
+  }
+  return toTarget(stop, args, new Set())
 }
 
 function resolveSidebarStop(
@@ -61,8 +70,8 @@ function resolveSidebarStop(
 }
 
 function toTarget(
-  stop: SidebarCycleStop,
-  args: CycleArgs & { withBots: boolean },
+  stop: Exclude<SidebarCycleStop, { section: 'project-window' }>,
+  args: CycleArgs & { withBots: boolean; onFocusProjectWindow?: () => void },
   failed: Set<string>
 ): SidebarStepTarget {
   if (stop.section === 'projects') {
@@ -110,6 +119,11 @@ function toTarget(
         failed
       )
       if (next) {
+        if (next.section === 'project-window') {
+          args.onFocusProjectWindow?.()
+          void focusWindowByKey(next.windowKey)
+          return
+        }
         toTarget(next, args, failed).activate()
       }
     }

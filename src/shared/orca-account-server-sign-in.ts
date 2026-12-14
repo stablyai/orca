@@ -65,8 +65,27 @@ export type OrcaAccountApprovalPrompt = {
 // Keep in step with PRODUCTION_API_BASE_URL in profile-cloud-auth-config.ts if the sign-in host moves.
 const ORCA_CLOUD_SIGN_IN_PAGE_PREFIXES: readonly string[] = ['https://login.onorca.dev/']
 
-/** Whether `url` is an https page of Orca Cloud's own sign-in site. */
-export function isOrcaCloudSignInPage(url: string): boolean {
+/** Whether `url` has the same http(s) origin as `expectedUrl` (an origin or endpoint URL) with no userinfo. */
+export function isOnOrcaCloudOrigin(url: string, expectedUrl: string): boolean {
+  try {
+    const actual = new URL(url)
+    const expected = new URL(expectedUrl)
+    return (
+      (actual.protocol === 'https:' || actual.protocol === 'http:') &&
+      actual.origin === expected.origin &&
+      !actual.username &&
+      !actual.password
+    )
+  } catch {
+    return false
+  }
+}
+
+/** Whether `url` is a page of Orca Cloud's own sign-in site (configured origin, or production by default). */
+export function isOrcaCloudSignInPage(url: string, configuredOrigin?: string | null): boolean {
+  if (configuredOrigin) {
+    return isOnOrcaCloudOrigin(url, configuredOrigin)
+  }
   return ORCA_CLOUD_SIGN_IN_PAGE_PREFIXES.some((prefix) => url.startsWith(prefix))
 }
 
@@ -101,7 +120,8 @@ export function isSameOrcaCloudOrigin(
   try {
     const client = new URL(clientAuthorizeEndpoint).origin
     return (
-      request.authorizeOrigin === client && new URL(request.authorizeEndpoint).origin === client
+      request.authorizeOrigin === client &&
+      isOnOrcaCloudOrigin(request.authorizeEndpoint, clientAuthorizeEndpoint)
     )
   } catch {
     return false
