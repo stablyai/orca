@@ -45,7 +45,7 @@ export type AgentOpenResult = {
   workspaceId: string
   /** The chat's name; null when it has none, and for a terminal agent. */
   title: string | null
-  /** The host window was asked to show the agent's tab or pane. False without `--focus` and from a paired client, which never moves the host window. */
+  /** The host window was asked to show the agent and nothing took the request over. A chat: the window was asked. A terminal agent: the window showed the pane and no newer focus of the same terminal took over the request. False without `--focus` and from a paired client, which never moves the host window. */
   focused: boolean
 }
 

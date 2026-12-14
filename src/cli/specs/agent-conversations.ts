@@ -42,7 +42,7 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
       'A terminal agent is already a pane, so only --focus does anything: it brings the pane forward, as `orca terminal focus` does. A terminal agent with no open terminal (asleep) is refused; reopen its workspace in Orca first.',
       "Only a command run on the host itself moves that host's window. With --environment the tab opens on the paired host and its window stays where it is.",
       'A chat on another host is refused; run the command there or add `--environment <host>`.',
-      "`--json` reports `workspaceId`, `title`, `sessionId` (the chat opened; none for a terminal agent) and `focused`: true when --focus asked the host's Orca window to show it."
+      "`--json` reports `workspaceId`, `title`, `sessionId` (the chat opened; none for a terminal agent) and `focused`: true when --focus asked the host's Orca window to show it. A terminal agent reports false instead when a newer focus of the same terminal took over the request, or the window could not show the pane."
     ],
     examples: [
       'orca agent open orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 --focus --json'
