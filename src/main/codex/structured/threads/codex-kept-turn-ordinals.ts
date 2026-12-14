@@ -266,9 +266,13 @@ export function settleKeptCodexHelperTurns(
     }
     const ended = typeof completedAt === 'number' ? { completedAt } : {}
     const failed = error != null ? { error } : {}
-    notify('turn/completed', {
+    translator.handle({
+      type: 'notification',
+      sessionId,
       threadId,
-      turn: { id: turnId, status, items: [], ...ended, ...failed }
+      method: 'turn/completed',
+      ...(typeof completedAt === 'number' ? { observedAt: completedAt * 1000 } : {}),
+      params: { threadId, turn: { id: turnId, status, items: [], ...ended, ...failed } }
     })
   }
   translator.flush()

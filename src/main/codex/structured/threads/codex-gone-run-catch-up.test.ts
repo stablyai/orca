@@ -75,6 +75,10 @@ describe('codex D4 recovery', () => {
       resetsAt: resetSec * 1000,
       message: 'Quota hit'
     })
+    // A different turn_id is rejected even when its timestamp is >= began.
+    expect(
+      findMatchedUsageLimitEnd(`${tokenOnly}\n${failedTurn}`, 'turn-other', limitAt - 10_000)
+    ).toBeNull()
     // A newer task_started supersedes the earlier failure.
     expect(
       findMatchedUsageLimitEnd(

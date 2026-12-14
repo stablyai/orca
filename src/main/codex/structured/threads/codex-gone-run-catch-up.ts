@@ -17,6 +17,7 @@ import {
   providerDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import { nativeChatUsageLimitOfRow } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { isStructuredAgentSessionCommandTurnId } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { isNativeLocalLocation as supportsCodexStructuredLocation } from '../../../../shared/execution-host/execution-host'
 import {
@@ -27,7 +28,10 @@ import {
 import type { JsonRecord } from '../../../../shared/agent-hook-listener/providers/codex/codex-rollout-jsonl-format'
 import type { StructuredAgentSessionGoneRun } from '../../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import { resolveSessionFilePath } from '../../../native-chat/session-file-resolver'
-import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import {
+  getSystemCodexHomePath,
+  resolveOrcaManagedCodexHomePath
+} from '../../configuration/homes/codex-home-paths'
 
 const CATCH_UPS = new PrioritySemaphore(4)
 const SLOT_WAIT_MS = 5_000
@@ -35,11 +39,7 @@ const FIND_MS = 5_000
 const READ_MS = 5_000
 const MAX_TAIL_BYTES = 256 * 1024
 
-type MatchedCodexLimitEnd = {
-  at: number
-  resetsAt?: number
-  message?: string
-}
+type MatchedCodexLimitEnd = { at: number; resetsAt?: number; message?: string }
 
 export async function catchUpCodexGoneRun(
   input: StructuredAgentSessionGoneRun
@@ -66,20 +66,22 @@ export async function catchUpCodexGoneRun(
     return 'incomplete'
   }
   try {
-    const filePath = await findRollout(record, head.nativeId)
-    if (!filePath) {
-      return 'incomplete'
+    const found = await findRollout(record, head.nativeId)
+    if (found.status !== 'found') {
+      return found.status === 'incomplete' ? 'incomplete' : undefined
     }
-    const text = await readTailUtf8(filePath)
+    const text = await readTailUtf8(found.filePath)
     if (text === null) {
       return 'incomplete'
     }
-    const began = Math.max(running.requestedAt ?? 0, running.startedAt ?? 0)
-    const matched = findMatchedUsageLimitEnd(text, running.turnId, began)
-    if (!matched) {
-      return
+    const matched = findMatchedUsageLimitEnd(
+      text,
+      running.turnId,
+      Math.max(running.requestedAt ?? 0, running.startedAt ?? 0)
+    )
+    if (matched) {
+      await settleUsageLimitTurn(journal, record.currentFence, runningItem.itemId, matched)
     }
-    await settleUsageLimitTurn(journal, record.currentFence, runningItem.itemId, matched)
   } finally {
     release()
   }
@@ -88,38 +90,50 @@ export async function catchUpCodexGoneRun(
 async function findRollout(
   record: StructuredAgentSessionGoneRun['record'],
   threadId: string
-): Promise<string | null> {
+): Promise<{ status: 'found'; filePath: string } | { status: 'missing' | 'incomplete' }> {
   const launched = record.launchedAccount?.accountHome
   const homes = new Set<string>([
     ...(launched && isLegacyAgentSessionAccountHome(launched) ? [launched.path] : []),
     ...(isLegacyAgentSessionAccountHome(record.accountHome) ? [record.accountHome.path] : []),
+    resolveOrcaManagedCodexHomePath(),
     getSystemCodexHomePath()
   ])
   return withTimeoutSignal(FIND_MS, async (signal) => {
     for (const codexHome of homes) {
+      let failed = false
       const filePath = await waitForPromiseWithSignal(
         resolveSessionFilePath(
           'codex',
           threadId,
           { codexSessionsDirs: [join(codexHome, 'sessions')] },
           signal
-        ).catch(() => null),
+        ),
         signal
-      ).catch(() => null)
-      if (filePath) {
-        return filePath
-      }
-      if (signal.aborted) {
+      ).catch(() => {
+        failed = true
         return null
+      })
+      if (filePath) {
+        return { status: 'found', filePath }
+      }
+      if (signal.aborted || failed) {
+        return { status: 'incomplete' }
       }
     }
-    return null
+    return { status: 'missing' }
   })
 }
 
 async function readTailUtf8(filePath: string): Promise<string | null> {
   return withTimeoutSignal(READ_MS, async (signal) => {
-    const handle = await waitForPromiseWithSignal(open(filePath, 'r'), signal).catch(() => null)
+    const opening = open(filePath, 'r')
+    const handle = await waitForPromiseWithSignal(opening, signal).catch(() => {
+      void opening.then(
+        (h) => h.close().catch(() => {}),
+        () => {}
+      )
+      return null
+    })
     if (!handle) {
       return null
     }
@@ -144,7 +158,11 @@ async function readTailUtf8(filePath: string): Promise<string | null> {
     } catch {
       return null
     } finally {
-      await handle.close().catch(() => {})
+      if (signal.aborted) {
+        void handle.close().catch(() => {})
+      } else {
+        await handle.close().catch(() => {})
+      }
     }
   })
 }
@@ -179,7 +197,7 @@ export function findMatchedUsageLimitEnd(
     rateLimits = mergeCodexRolloutRateLimits(rateLimits, row)
     const payload =
       row.type === 'event_msg' &&
-      row.payload !== null &&
+      row.payload &&
       typeof row.payload === 'object' &&
       !Array.isArray(row.payload)
         ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: verified non-null non-array object
@@ -196,7 +214,9 @@ export function findMatchedUsageLimitEnd(
     const parsedAt = typeof row.timestamp === 'string' ? Date.parse(row.timestamp) : Number.NaN
     const at = Number.isFinite(parsedAt) ? parsedAt : undefined
     const matchesTurn =
-      end.turnId === runningTurnId || (at !== undefined && began > 0 && at >= began)
+      end.turnId && runningTurnId
+        ? end.turnId === runningTurnId
+        : at !== undefined && began > 0 && at >= began
     if (!matchesTurn) {
       continue
     }
@@ -223,47 +243,50 @@ async function settleUsageLimitTurn(
   if (!item || turn?.state !== 'running') {
     return
   }
+  const tail = await journal.history({ direction: 'tail', limit: 32 })
+  const hasStatus =
+    tail.result.ok &&
+    tail.result.page.items.some(
+      (row) =>
+        row.turnScope?.kind === 'turn' &&
+        row.turnScope.turnItemId === item.itemId &&
+        nativeChatUsageLimitOfRow(row) !== null
+    )
   const { outcome: _outcome, completedAt: _completedAt, durationMs: _durationMs, ...kept } = turn
-  const began = Math.max(turn.requestedAt ?? 0, turn.startedAt ?? 0)
-  const completedAt = Math.max(matched.at, began)
+  const completedAt = Math.max(matched.at, turn.requestedAt ?? 0, turn.startedAt ?? 0)
   const failure = agentSessionFailureFact('usageLimitReached', {
     ...(matched.resetsAt !== undefined ? { usageLimit: { resetsAt: matched.resetsAt } } : {}),
     ...(matched.message ? { detail: providerDiagnostic(matched.message, 'person') } : {})
   })
+  const turnMutation = {
+    kind: 'item' as const,
+    itemId: item.itemId,
+    body: agentJournalTurnBody({ ...kept, state: 'completed', outcome: 'failure', completedAt }),
+    turnScope: AGENT_JOURNAL_THREAD_SCOPE
+  }
   await journal.appendLifecycleBatch({
     settlementId: `codex-rollout-turn-end:${item.itemId}`,
     fence,
-    mutations: [
-      {
-        kind: 'item',
-        itemId: `codex-rollout-usage-limit:${item.itemId}`,
-        body: {
-          kind: 'status',
-          tone: 'warning',
-          ...agentSessionFailureWords(failure, { agentName: 'Codex', surface: 'row' })
-        },
-        turnScope: { kind: 'turn', turnItemId: item.itemId },
-        observedAt: completedAt
-      },
-      {
-        kind: 'item',
-        itemId: item.itemId,
-        body: agentJournalTurnBody({
-          ...kept,
-          state: 'completed',
-          outcome: 'failure',
-          completedAt
-        }),
-        turnScope: AGENT_JOURNAL_THREAD_SCOPE
-      }
-    ]
+    mutations: hasStatus
+      ? [turnMutation]
+      : [
+          {
+            kind: 'item',
+            itemId: `codex-rollout-usage-limit:${item.itemId}`,
+            body: {
+              kind: 'status',
+              tone: 'warning',
+              ...agentSessionFailureWords(failure, { agentName: 'Codex', surface: 'row' })
+            },
+            turnScope: { kind: 'turn', turnItemId: item.itemId },
+            observedAt: completedAt
+          },
+          turnMutation
+        ]
   })
 }
 
-async function withTimeoutSignal<T>(
-  ms: number,
-  run: (signal: AbortSignal) => Promise<T>
-): Promise<T> {
+async function withTimeoutSignal<T>(ms: number, run: (signal: AbortSignal) => Promise<T>) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), ms)
   try {
