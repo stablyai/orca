@@ -140,7 +140,13 @@ export abstract class RateLimitServiceCodebuddyLane extends RateLimitServiceFetc
     }
     const gateSignal = this.providerUsageAbortSignal('codebuddy')
     const stopSignal = this.codebuddyCycleAbortController.signal
-    const fetchSignal = AbortSignal.any([stopSignal, gateSignal])
+    // An explicitly authorized read while disabled must not be cancelled by the provider
+    // gate's own abort — the gate aborted when the provider was disabled, which is the
+    // exact state the user's refresh asked to read through. Non-authorized reads keep
+    // the gate so a mid-read disable still cancels and discards them.
+    const fetchSignal = allowDisabled
+      ? AbortSignal.any([stopSignal])
+      : AbortSignal.any([stopSignal, gateSignal])
     const previous = this.state.codebuddy
     this.updateState({
       ...this.state,

@@ -136,9 +136,23 @@ afterEach(() => {
  */
 class TestExposedService extends RateLimitService {
   private codebuddyEnabledOverride: boolean | null = null
+  private abortCodebuddyGate = false
 
   setCodebuddyEnabled(value: boolean): void {
     this.codebuddyEnabledOverride = value
+  }
+
+  /** Simulates the gate's own abort that a real disable transition installs. */
+  setCodebuddyGateAborted(value: boolean): void {
+    this.abortCodebuddyGate = value
+  }
+
+  protected override providerUsageAbortSignal(provider: GatedUsageProvider): AbortSignal {
+    const signal = super.providerUsageAbortSignal(provider)
+    if (provider === 'codebuddy' && this.abortCodebuddyGate) {
+      return AbortSignal.any([signal, AbortSignal.abort()])
+    }
+    return signal
   }
 
   callFetchCodebuddyOnly(options: {
@@ -319,6 +333,38 @@ describe('codebuddy lane queued round authorization', () => {
       const reading = (await service.getState()).codebuddy
       expect(reading?.usageMetadata?.failureKind).not.toBe('stale-token')
       expect(reading?.status).toBe('ok')
+      expect(
+        reading?.extraUsage && reading.extraUsage.unit === 'credits'
+          ? reading.extraUsage.balance
+          : null
+      ).toBe(42)
+    } finally {
+      service.stop()
+    }
+  })
+})
+
+describe('codebuddy authorized reads while disabled', () => {
+  it('publishes a real balance for an allowDisabled refresh even with an aborted gate', async () => {
+    ;({ authDir } = writeCredential('ONE'))
+
+    const service = new TestExposedService()
+    try {
+      // The provider is disabled: the gate installs its abort, and it stays aborted.
+      service.setCodebuddyEnabled(false)
+      service.setCodebuddyGateAborted(true)
+      httpFetch.mockImplementationOnce(async () => okResponse(42))
+
+      // The user's explicit refresh reads through the disabled state.
+      await service.callFetchCodebuddyOnly({
+        force: true,
+        ignoreRejectionLock: true,
+        allowDisabled: true
+      })
+
+      const reading = (await service.getState()).codebuddy
+      expect(reading?.status).toBe('ok')
+      expect(reading?.error).toBeNull()
       expect(
         reading?.extraUsage && reading.extraUsage.unit === 'credits'
           ? reading.extraUsage.balance
