@@ -24,6 +24,7 @@ import { JournalSqlScope } from '../../native-chat/agent-session-journal/journal
 import { JournalSqlStatusContext } from '../../native-chat/agent-session-journal/journal-sql-status-context'
 import { readJournalSqlUsageLimitCut } from '../../native-chat/agent-session-journal/journal-sql-status-cuts'
 import { eligibleAccountSwitchCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-switch-eligibility'
+import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import type { StructuredAgentSessionMutationContext } from '../../native-chat/agent-session-wire/operations/structured-agent-session-mutation-context'
 import {
   applyAgentSessionOwnerProof,
@@ -439,11 +440,18 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
       writeRecord(db, record)
       expect(record.launchedAccount?.accountId).toBe('acct-b')
 
-      // Old turn-1 still reports A even after record.launchedAccount moved to B.
+      // Old turn-1 still reports A (and is NOT treated as an unknown-account relaunch) even after record.launchedAccount moved to B.
       const reloadedOldCut = readJournalSqlUsageLimitCut(
         new JournalSqlStatusContext(new JournalSqlScope(db, SESSION_ID, EPOCH))
       )
       expect(reloadedOldCut?.launchAccount?.accountId).toBe('acct-a')
+      expect(
+        usageLimitCutLaunch(
+          record.launchedAccount,
+          reloadedOldCut?.fence,
+          reloadedOldCut?.launchAccount
+        ).relaunched
+      ).toBe(false)
 
       // New turn-2 on fence 4 is attributed to B.
       writeRootTurn(db, 'turn-2', 4, 'running')

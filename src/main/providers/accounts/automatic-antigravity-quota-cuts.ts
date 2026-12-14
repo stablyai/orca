@@ -29,6 +29,7 @@ import {
 } from './automatic-account-switch'
 import {
   agyCutAccount,
+  isProvenChargeCut,
   type AutomaticAccountSwitchCut,
   type AutomaticAccountSwitchResult,
   type AutomaticAccountSwitchSkip,
@@ -111,6 +112,7 @@ export function queuedAgyCooldowns(
       if (
         account === source &&
         !trigger.onward &&
+        isProvenChargeCut(trigger) &&
         trigger.cut.turnEndedAt > after &&
         trigger.cut.turnEndedAt <= now &&
         Number.isFinite(at) &&

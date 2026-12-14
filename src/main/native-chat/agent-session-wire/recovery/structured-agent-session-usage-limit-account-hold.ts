@@ -104,7 +104,11 @@ export class UsageLimitAccountHolds {
         ? (auto?.normalizeHitAccountId?.(record.provider, hit.accountId) ?? hit.accountId)
         : hit.accountId
     const savedGroup = this.savedAccounts.groupFor(id, record)
-    if (record && !limited.signedOut && cutLaunch.route !== 'unknown') {
+    if (
+      record &&
+      !limited.signedOut &&
+      (cutLaunch.route === 'managed' || cutLaunch.route === 'system')
+    ) {
       this.savedAccounts.note(
         record.provider,
         normalizedHitAccountId,

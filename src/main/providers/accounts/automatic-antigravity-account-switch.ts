@@ -1,7 +1,4 @@
-import {
-  cutCooldownResetAt,
-  nextAutomaticAccountSwitchState
-} from '../../../shared/settings/host-owned-settings'
+import { cutCooldownResetAt } from '../../../shared/settings/host-owned-settings'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import {
   agyCooldownKey,
@@ -59,6 +56,7 @@ import type {
   AutomaticAccountSwitchSkip,
   HostAutomaticAccountSwitchRequest
 } from './automatic-switch-adapter'
+import { isProvenChargeCut, nextProvenAgySwitchState } from './automatic-switch-adapter'
 
 export type { AutomaticAccountSwitchResult, HostAutomaticAccountSwitchRequest }
 type Runtime = Parameters<typeof applyAntigravityAccountSelection>[0]
@@ -192,7 +190,7 @@ export async function switchAntigravityAfterLimit(
             groupResets: undefined
           }
         : collectAgyGroupResets(
-            eligibleCuts.map((e) => e.trigger),
+            eligibleCuts.map((e) => e.trigger).filter(isProvenChargeCut),
             source,
             group,
             cutId,
@@ -228,15 +226,15 @@ export async function switchAntigravityAfterLimit(
                 if (!stillEligible(at)) {
                   return undefined
                 }
-                beforeState = deps.settings()
-                recorded = nextAutomaticAccountSwitchState(
-                  beforeState,
-                  'antigravity',
-                  onward ? undefined : agyCooldownKey(source, group),
+                const before = (beforeState = deps.settings())
+                recorded = nextProvenAgySwitchState(
+                  before,
+                  trigger,
+                  agyCooldownKey(source, group),
                   resetAt,
                   handledIds,
                   at,
-                  queuedAgyCooldowns(waiting, source, home, beforeState, at, groupResets)
+                  () => queuedAgyCooldowns(waiting, source, home, before, at, groupResets)
                 )
                 deps.saveState(recorded)
                 settings = deps.settings()

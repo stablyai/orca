@@ -1,3 +1,8 @@
+import {
+  nextAutomaticAccountSwitchState,
+  type AutomaticAccountSwitchSettings
+} from '../../../shared/settings/host-owned-settings'
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
@@ -40,7 +45,34 @@ export const agyCutAccount = ({
   return launch.route === 'unknown' ? undefined : launch.accountId
 }
 
+export const isProvenChargeCut = (cut: Pick<AutomaticAccountSwitchCut, 'sourceProof'>): boolean =>
+  cut.sourceProof === undefined ||
+  cut.sourceProof.kind === 'managed' ||
+  cut.sourceProof.kind === 'system'
+
+export function nextProvenAgySwitchState(
+  before: AutomaticAccountSwitchSettings,
+  trigger: AutomaticAccountSwitchCut,
+  cooldownKey: string,
+  resetAt: number,
+  handledIds: readonly string[],
+  at: number,
+  extraCooldowns: () => Readonly<Record<string, number>> | undefined
+) {
+  const proven = !trigger.onward && isProvenChargeCut(trigger)
+  return nextAutomaticAccountSwitchState(
+    before,
+    'antigravity',
+    proven ? cooldownKey : undefined,
+    resetAt,
+    handledIds,
+    at,
+    proven ? extraCooldowns() : undefined
+  )
+}
+
 export function provenManagedSwitchCooldown(
+  provider: OrderedAccountProvider,
   affected: readonly AutomaticAccountSwitchCut[],
   onward: boolean,
   now: number,
@@ -50,15 +82,16 @@ export function provenManagedSwitchCooldown(
   if (onward) {
     return { sourceKey: undefined, resetAt: 0 }
   }
-  const proven = affected.filter(
-    (e) =>
-      e.sourceProof === undefined ||
-      e.sourceProof.kind === 'managed' ||
-      e.sourceProof.kind === 'system'
-  )
+  const proven = affected.filter(isProvenChargeCut)
   const resetSource = proven.length > 0 ? proven : affected
+  const allSystem = proven.length > 0 && proven.every((e) => e.sourceProof?.kind === 'system')
   return {
-    sourceKey: proven.length > 0 ? sourceKey() : undefined,
+    sourceKey:
+      proven.length === 0
+        ? undefined
+        : allSystem
+          ? HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]
+          : sourceKey(),
     resetAt: Math.max(0, ...resetSource.map((e) => cutResetAt(e.cut, now)))
   }
 }

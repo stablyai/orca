@@ -41,8 +41,8 @@ export function usageLimitCutLaunch(
   /** Explicit route classification when proven; undefined on legacy records. */
   route?: AgentSessionLaunchedAccountRoute
 } {
-  const relaunched = launched !== undefined && fence !== undefined && launched.fence > fence
   const own = turnLaunchAccount ?? (launched && launched.fence === fence ? launched : undefined)
+  const relaunched = !own && launched !== undefined && fence !== undefined && launched.fence > fence
   return {
     home: own ? own.accountHome : null,
     relaunched,
