@@ -79,6 +79,9 @@ export function createWebWorkspaceSessionApi(): Partial<PreloadApi> {
           })
         )
       },
+      // Why: the browser store applies whole fields only. Explicit undefined keeps the web fallback
+      // proxy from claiming the entries fast path, whose caller reads `status` off the result.
+      patchEntries: undefined,
       // Why a no-op: web closes reach the host through its session-tab and terminal close RPCs.
       closeTerminalSurface: async () => {},
       // localStorage writes synchronously, so there is no deferred web flush.
