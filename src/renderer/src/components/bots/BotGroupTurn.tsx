@@ -54,6 +54,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   groupId,
   threadId,
   turn,
+  joinedUpdate,
   line,
   detached,
   session,
@@ -71,6 +72,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   groupId?: string
   threadId?: string
   turn: Turn
+  joinedUpdate?: boolean
   line?: BotGroupMessage
   detached?: true
   files: ReturnType<typeof useBotGroupFileContexts> extends Map<string, infer Context>
@@ -303,6 +305,8 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   if (quiet) {
     return null
   }
+  // A projected row, a rejection or a subagent view always keeps its usual spacing.
+  const joinedStatus = joinedUpdate && !rejection && !subagentOpen && rows.length === 0
   return (
     <BotGroupTranscriptOwner
       context={files}
@@ -316,7 +320,8 @@ export const BotGroupTurn = memo(function BotGroupTurn({
         <section
           data-group-turn={turn.operationId}
           data-group-bot={turn.botId}
-          className="space-y-4"
+          data-group-joined-status={joinedStatus || undefined}
+          className={joinedStatus ? undefined : 'space-y-4'}
           onKeyDown={(event) => closeNativeChatSubagentOnEscape(event, subagentKey)}
         >
           <NativeChatWorkingStatus

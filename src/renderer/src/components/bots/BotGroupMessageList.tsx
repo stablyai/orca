@@ -1,3 +1,4 @@
+import { cn } from '@/lib/class-names'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { defaultRangeExtractor, elementScroll, type Range } from '@tanstack/react-virtual'
 import { useWindowedVirtualizer } from '@/lib/list-interaction/use-windowed-command-virtualizer'
@@ -25,6 +26,54 @@ type BotGroupReadingAnchor =
   | { atEnd: false; messageId: string; offsetInRow: number }
 type BotGroupFileContexts = ReturnType<typeof useBotGroupFileContexts>
 type BotGroupFileContext = BotGroupFileContexts extends ReadonlyMap<string, infer V> ? V : never
+
+// A steer shares the opening turn's clock. Only compact it when both the room
+// record and the indexed journal agree it ended successfully with no reply.
+function isJoinedStatusPost(
+  message: TimelineMessage,
+  sessions: ReadonlyMap<string, BotGroupSession>
+): boolean {
+  const [turn] = message.turns
+  if (
+    message.author.kind !== 'bot' ||
+    message.detached ||
+    message.pausedAfter ||
+    message.remoteAsks?.length ||
+    message.turns.length !== 1 ||
+    !turn ||
+    turn.outcome !== 'success' ||
+    turn.reply !== null ||
+    turn.answer !== undefined ||
+    turn.error !== undefined ||
+    turn.failure ||
+    turn.revoked ||
+    turn.workerDispatchIds?.length
+  ) {
+    return false
+  }
+  const session = sessions.get(turn.sessionId)
+  if (!session || session.queuedMessages.holds(turn.operationId)) {
+    return false
+  }
+  // The journal resolves the latest attempt, including resubmitted queue cards.
+  const { submission } = session.groupTurnItems.readOperation(turn.operationId)
+  if (
+    submission?.dispatchState !== 'accepted' ||
+    submission.notAnswered !== undefined ||
+    submission.answeredInTurn?.via !== 'steer'
+  ) {
+    return false
+  }
+  const items = turn.frozenItems ?? session.groupTurnItems(turn.operationId)
+  const [item] = items
+  return (
+    items.length === 1 &&
+    item?.itemId === submission.answeredInTurn.turnItemId &&
+    item.body.kind === 'turn' &&
+    item.body.state === 'completed' &&
+    item.body.outcome === 'success'
+  )
+}
 
 export function BotGroupMessageList({
   messages,
@@ -83,9 +132,14 @@ export function BotGroupMessageList({
       if (!message) {
         return 140
       }
+      // A one-line update is 16 + 4 + 24 px, plus 12 px between posts. Starting
+      // at a full turn's estimate can shift the restored anchor by several rows.
+      if (isJoinedStatusPost(message, sessions)) {
+        return index < messages.length - 1 ? 56 : 44
+      }
       return 120 + message.turns.length * 180 + (message.remoteAsks?.length ?? 0) * 80
     },
-    [messages]
+    [messages, sessions]
   )
   // Unfold all loaded rows only while DOM Find-in-chat has an active query.
   const rangeExtractor = useCallback(
@@ -241,17 +295,21 @@ export function BotGroupMessageList({
         if (!message) {
           return null
         }
+        const joinedUpdate = isJoinedStatusPost(message, sessions)
         const previousEnd = virtualItems[position - 1]?.end ?? scrollMargin
         return (
           <Fragment key={item.key}>
             <div aria-hidden style={{ height: Math.max(0, item.start - previousEnd) }} />
             <div data-index={item.index} ref={measureRow} className="w-full">
               <div
-                className={
-                  item.index < messages.length - 1
-                    ? 'space-y-5 pb-6 empty:hidden'
-                    : 'space-y-5 empty:hidden'
-                }
+                className={cn(
+                  'empty:hidden',
+                  joinedUpdate
+                    ? 'flex flex-col gap-5 has-[>[data-group-joined-status]]:gap-1'
+                    : 'space-y-5',
+                  item.index < messages.length - 1 &&
+                    (joinedUpdate ? 'pb-6 has-[>[data-group-joined-status]]:pb-3' : 'pb-6')
+                )}
               >
                 {message.detached ? null : ownerRows.has(message.id) ? (
                   <MessageRow
@@ -271,6 +329,7 @@ export function BotGroupMessageList({
                     groupId={groupId}
                     threadId={threadId}
                     turn={turn}
+                    joinedUpdate={joinedUpdate}
                     line={message.fromItems && message.turns.length === 1 ? message : undefined}
                     detached={message.detached}
                     tabId={tabId}

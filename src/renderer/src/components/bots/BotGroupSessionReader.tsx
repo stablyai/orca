@@ -4,13 +4,15 @@ import { useStructuredAgentSession } from '../native-chat/session/structured/use
 import {
   createBotGroupJournalIndexer,
   type indexBotGroupJournal,
+  type BotGroupJournalLookup,
   type BotGroupTurn
 } from '../../../../shared/bots/bot-group'
 import { structuredAgentTurnAnchors } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { useBotGroupSessionHistoryPaging } from './use-bot-group-session-history-paging'
 
 export type BotGroupSession = ReturnType<typeof useStructuredAgentSession> & {
-  groupTurnItems: ReturnType<typeof indexBotGroupJournal>
+  groupTurnItems: ReturnType<typeof indexBotGroupJournal> &
+    Pick<BotGroupJournalLookup, 'readOperation'>
 }
 
 export function useBotGroupSessions(): {
