@@ -6,6 +6,7 @@ import { useBotGroupTurnRows } from './use-bot-group-turn-rows'
 import { createNativeChatMessageListProjection } from '../native-chat/conversation/projection/native-chat-message-list-projection'
 import { Reply, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { NativeChatWorkingStatus } from '../native-chat/conversation/turns/NativeChatWorkingStatus'
 import type { NativeChatTranscriptRowContext } from '../native-chat/messages/rows/NativeChatTranscriptRow'
 import { NativeChatTranscriptRowStack } from '../native-chat/viewport/virtualization/NativeChatTranscriptItems'
@@ -300,6 +301,12 @@ export const BotGroupTurn = memo(function BotGroupTurn({
       : noReplyKind === 'no-reply'
         ? t('components.native-chat.subagents.noReply', 'Ended without a reply')
         : null
+  const stopLabel = t('bots.groups.stopValue', 'Stop {{value0}}', {
+    value0: turn.botName
+  })
+  const replyLabel = t('bots.groups.replyToValue', 'Reply to {{value0}}', {
+    value0: turn.botName
+  })
   if (quiet) {
     return null
   }
@@ -333,27 +340,37 @@ export const BotGroupTurn = memo(function BotGroupTurn({
             actions={
               <>
                 {!turn.revoked && !rejection && (working || waiting) ? (
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={t('bots.groups.stopValue', 'Stop {{value0}}', {
-                      value0: turn.botName
-                    })}
-                    onClick={() => onStop(turn.botId)}
-                  >
-                    <Square className="size-3" />
-                  </Button>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={stopLabel}
+                        onClick={() => onStop(turn.botId)}
+                      >
+                        <Square className="size-3" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="top" sideOffset={4} collisionPadding={8}>
+                      {stopLabel}
+                    </TooltipContent>
+                  </Tooltip>
                 ) : null}
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={t('bots.groups.replyToValue', 'Reply to {{value0}}', {
-                    value0: turn.botName
-                  })}
-                  onClick={() => onReply(turn.botId)}
-                >
-                  <Reply className="size-3.5" />
-                </Button>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={replyLabel}
+                      onClick={() => onReply(turn.botId)}
+                    >
+                      <Reply className="size-3.5" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" sideOffset={4} collisionPadding={8}>
+                    {replyLabel}
+                  </TooltipContent>
+                </Tooltip>
               </>
             }
           />
