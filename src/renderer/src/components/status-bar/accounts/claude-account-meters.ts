@@ -68,14 +68,16 @@ export function getClaudeAccountChips(
   providers: readonly ProviderRateLimits[],
   enabled: boolean
 ): { meters: ClaudeAccountMeter[]; shown: ClaudeAccountMeter[]; usageChips: UsageChip[] } {
-  const owner = enabled
-    ? getOwnerAccountRows(
-        'claude',
-        ownerUsage,
-        resolveClaudeStatusAccountState(settings, EMPTY_CLAUDE_ACCOUNTS, null),
-        EMPTY_CLAUDE_ACCOUNTS
-      )
-    : null
+  // Why: a WSL owner's snapshot carries no saved-account readings, so its meters would stay pending.
+  const owner =
+    enabled && !ownerUsage.owner?.wslHostDistro
+      ? getOwnerAccountRows(
+          'claude',
+          ownerUsage,
+          resolveClaudeStatusAccountState(settings, EMPTY_CLAUDE_ACCOUNTS, null),
+          EMPTY_CLAUDE_ACCOUNTS
+        )
+      : null
   const meters = owner ? getClaudeAccountMeters(owner.roster, owner.inactiveAccounts) : []
   const shown = meters.filter((meter) => !hiddenIds.includes(meter.accountId))
   const accountChips = shown.map((meter): UsageChip => ({
