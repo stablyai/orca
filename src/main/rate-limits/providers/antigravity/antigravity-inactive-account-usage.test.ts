@@ -210,6 +210,17 @@ describe('antigravity-inactive-account-usage', () => {
     expect(winSpy).not.toHaveBeenCalled()
   })
 
+  it('skips macOS where agy may read the active Keychain login instead of the staged token', async () => {
+    const runSpy = vi.fn()
+    const result = await fetchInactiveAntigravityAccountUsage(
+      { id: 'acct-mac', credentials: makeCredential() },
+      { ...makeRunner(runSpy), platform: 'darwin' },
+      { usageRootDir: usageRoot }
+    )
+    expect(result).toEqual({ kind: 'skipped' })
+    expect(runSpy).not.toHaveBeenCalled()
+  })
+
   it('sweeps stale private homes', async () => {
     const orphan = join(usageRoot, 'orphan-crash-home')
     await mkdir(orphan, { recursive: true, mode: 0o700 })

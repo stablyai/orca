@@ -145,7 +145,9 @@ export async function fetchInactiveAntigravityAccountUsage(
     now?: () => number
   } = {}
 ): Promise<InactiveAntigravityReadResult> {
-  if (runner.platform === 'win32' || options.signal?.aborted) {
+  // macOS agy can resolve the active Keychain login even when HOME points at the staged file.
+  // The usage envelope has no account identity, so accepting that reading would misattribute it.
+  if (runner.platform === 'win32' || runner.platform === 'darwin' || options.signal?.aborted) {
     return { kind: 'skipped' }
   }
   const runtimeKey = localAccountRuntimeTargetKey({ runtime: 'host', wslDistro: null })
