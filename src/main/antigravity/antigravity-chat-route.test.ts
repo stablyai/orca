@@ -24,12 +24,9 @@ let listSessionsGate: PromiseWithResolvers<void> | null = null
 const tempHomes: string[] = []
 
 vi.mock('./agy-credential-presence', () => ({
-  agyCredentialPresenceWithSlot: async (
-    _homePath: string,
-    options?: { env?: NodeJS.ProcessEnv }
-  ) => {
+  agyCredentialPresence: async (_homePath: string, options?: { env?: NodeJS.ProcessEnv }) => {
     lastPresenceEnv = options?.env
-    return { presence: credentialPresence, unified: false }
+    return credentialPresence
   }
 }))
 
