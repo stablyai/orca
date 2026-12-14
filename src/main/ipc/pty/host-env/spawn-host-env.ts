@@ -34,6 +34,7 @@ import {
   shouldStripInheritedOrcaCodexHome
 } from './codex-home'
 import {
+  bindCodexResumeDispatchValidator,
   shouldSkipCodexResumePrep,
   type CodexResumeLaunch,
   type PrepareCodexResumeHomeArgs,
@@ -130,7 +131,8 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
 
 async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<PtySpawnHostEnv> {
   const { deps, codexSelectionTarget: target } = args
-  const skipResumePrep = await shouldSkipCodexResumePrep(args)
+  const skipPrepCheck = shouldSkipCodexResumePrep(args)
+  const skipResumePrep = skipPrepCheck instanceof Promise ? await skipPrepCheck : skipPrepCheck
   const codexResumePreparation = skipResumePrep
     ? null
     : deps.prepareCodexResumeHome({
@@ -184,13 +186,9 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     })
     selectedCodexHomePath = resolution instanceof Promise ? await resolution : resolution
   }
-  let validateCodexResumeDispatch: (() => void) | undefined
-  if (!skipResumePrep && codexResumeHome?.validateDispatch) {
-    const validate = codexResumeHome.validateDispatch
-    const boundHome = selectedCodexHomePath
-    validate(boundHome)
-    validateCodexResumeDispatch = () => validate(boundHome)
-  }
+  const validateCodexResumeDispatch = skipResumePrep
+    ? undefined
+    : bindCodexResumeDispatchValidator(codexResumeHome, selectedCodexHomePath)
   // Its pending check reads the home's state DB, which starts a stopped distro's UNC home (E9).
   if (
     launchesCodex &&

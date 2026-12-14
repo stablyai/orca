@@ -38,8 +38,10 @@ export type PrepareCodexResumeHomeArgs = {
   accountRestart?: Parameters<PrepareCodexSessionResume>[0]['accountRestart']
 }
 
-export async function shouldSkipCodexResumePrep(args: {
+export function shouldSkipCodexResumePrep(args: {
   preAdopted: boolean
+  launchAgent?: TuiAgent
+  resumeProviderSession?: AgentProviderSessionMetadata
   attachOnlyView?: boolean
   reattachCandidate?: boolean
   sessionId?: string
@@ -47,17 +49,40 @@ export async function shouldSkipCodexResumePrep(args: {
     hasPty?: (id: string) => boolean
     probePtyLiveness?: (id: string) => Promise<boolean | null>
   }
-}): Promise<boolean> {
-  if (args.preAdopted || args.attachOnlyView) {
+}): boolean | Promise<boolean> {
+  if (
+    args.preAdopted ||
+    args.attachOnlyView ||
+    args.launchAgent !== 'codex' ||
+    !args.resumeProviderSession
+  ) {
     return true
   }
   if (!args.reattachCandidate || !args.sessionId) {
     return false
   }
-  return (
-    args.provider.hasPty?.(args.sessionId) === true ||
-    (await args.provider.probePtyLiveness?.(args.sessionId).catch(() => null)) === true
-  )
+  if (args.provider.hasPty?.(args.sessionId) === true) {
+    return true
+  }
+  const probe = args.provider.probePtyLiveness?.(args.sessionId)
+  return probe
+    ? probe.then(
+        (live) => live === true,
+        () => false
+      )
+    : false
+}
+
+export function bindCodexResumeDispatchValidator(
+  codexResumeHome: Extract<CodexSessionResumePreparation, { outcome: 'resume' }> | null,
+  selectedCodexHomePath: string | null
+): (() => void) | undefined {
+  const validate = codexResumeHome?.validateDispatch
+  if (!validate) {
+    return undefined
+  }
+  validate(selectedCodexHomePath)
+  return () => validate(selectedCodexHomePath)
 }
 
 export function prepareCodexResumeHome(
