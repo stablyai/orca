@@ -1871,7 +1871,6 @@
         "failedCount": "{{value0}} 个失败",
         "failed": "失败",
         "retryAll": "全部重试",
-        "manualHelp": "手动更新 {{name}}",
         "updateAllNarrow": "全部更新",
         "retryAllNarrow": "全部重试"
       },

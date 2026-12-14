@@ -3940,7 +3940,6 @@
         "failedCount": "{{value0}} com falha",
         "failed": "Falhou",
         "retryAll": "Repetir todos",
-        "manualHelp": "Atualização manual de {{name}}",
         "updateAllNarrow": "Tudo",
         "retryAllNarrow": "Repetir"
       },
