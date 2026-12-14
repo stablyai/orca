@@ -267,6 +267,8 @@ export function BotGroupMessageList({
                 {message.turns.map((turn) => (
                   <BotGroupTurn
                     key={turn.operationId}
+                    findActive={findActive}
+                    leaveEnd={leaveEnd}
                     hostId={hostId}
                     groupId={groupId}
                     threadId={threadId}

@@ -2,7 +2,10 @@ import { useContext } from 'react'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { cn } from '@/lib/class-names'
 import { quietBotAnswer } from '../../../../../../shared/bot-quiet-result'
-import { useNativeChatBotAnswers } from './native-chat-bot-answer-context'
+import {
+  NativeChatPeerAnswerContext,
+  useNativeChatBotAnswers
+} from './native-chat-bot-answer-context'
 import { NativeChatBotFindUnfoldedContext } from '../../viewport/find/native-chat-find-query'
 import { nativeChatAgentRowWords } from './native-chat-message-row-words'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
@@ -87,6 +90,23 @@ export function NativeChatAssistantMessageRow({
     (words.length > 0 || hasImages) &&
     activeTurnIsWorking !== true
 
+  const peer = useContext(NativeChatPeerAnswerContext)
+  const markdown = shownWords ? (
+    <NativeChatPacedMarkdown
+      rowKey={message.id}
+      data-native-chat-find-entry={isSystem ? undefined : message.id}
+      savedRevision={message.journalRevision}
+      content={shownWords}
+      variant="document"
+      className="text-sm"
+      renderCodeBlock={isSystem ? NativeChatPlainCodeBlock : NativeChatCodeBlock}
+      linkifyFilePaths
+      {...(isSystem ? {} : NATIVE_CHAT_QUOTE_SOURCE_PROPS)}
+      visualMessageId={message.role === 'assistant' ? message.id : undefined}
+      // Only the live turn’s prose frontier can be mid-sentence; structured rows have no per-row streaming flag.
+      streaming={streaming}
+    />
+  ) : null
   return (
     <div
       ref={rowRef}
@@ -105,22 +125,7 @@ export function NativeChatAssistantMessageRow({
         runtimeContext={runtimeContext}
         enablePreview={runtimeContext !== undefined}
       />
-      {shownWords ? (
-        <NativeChatPacedMarkdown
-          rowKey={message.id}
-          data-native-chat-find-entry={isSystem ? undefined : message.id}
-          savedRevision={message.journalRevision}
-          content={shownWords}
-          variant="document"
-          className="text-sm"
-          renderCodeBlock={isSystem ? NativeChatPlainCodeBlock : NativeChatCodeBlock}
-          linkifyFilePaths
-          {...(isSystem ? {} : NATIVE_CHAT_QUOTE_SOURCE_PROPS)}
-          visualMessageId={message.role === 'assistant' ? message.id : undefined}
-          // Only the live turn’s prose frontier can be mid-sentence; structured rows have no per-row streaming flag.
-          streaming={streaming}
-        />
-      ) : null}
+      {markdown && peer?.messageId === message.id ? peer.wrap(markdown) : markdown}
       {quiet.nothingToReport ? (
         <p className="text-xs text-chat-foreground-faint">
           {t('bots.chat.nothingToReport', 'Nothing to report')}
