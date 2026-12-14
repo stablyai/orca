@@ -72,6 +72,10 @@ export abstract class OrcaRuntimeWithCreateAgentSession extends OrcaRuntimeWithG
           request.launchPreferences?.model ?? null,
           request.launchPreferences?.effort ?? null,
           request.launchPreferences?.mode ?? null,
+          // Spread, so a request without a profile keeps its earlier fingerprint.
+          ...(request.launchPreferences?.profile
+            ? ['profile', request.launchPreferences.profile]
+            : []),
           request.sessionOptions === undefined
             ? null
             : Object.entries(request.sessionOptions).sort(),
@@ -143,6 +147,9 @@ export abstract class OrcaRuntimeWithCreateAgentSession extends OrcaRuntimeWithG
             request.launchPreferences?.model ?? null,
             request.launchPreferences?.effort ?? null,
             request.launchPreferences?.mode ?? null,
+            ...(request.launchPreferences?.profile
+              ? ['profile', request.launchPreferences.profile]
+              : []),
             request.sessionOptions === undefined
               ? null
               : Object.entries(request.sessionOptions).sort(),

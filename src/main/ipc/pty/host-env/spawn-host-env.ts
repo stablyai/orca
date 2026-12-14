@@ -181,9 +181,15 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     selectedCodexHomePath = resolution instanceof Promise ? await resolution : resolution
   }
   // shortcut: a WSL Codex reads its distro's home, which this host does not check yet.
-  if (launchesCodex && !args.preAdopted && args.agentRunsOnThisHost && target.runtime !== 'wsl') {
-    await assertCodexProfileFileForLaunch({ launchCommand, selectedCodexHomePath, env: baseEnv })
-  }
+  const profileRecheckEnv =
+    launchesCodex && !args.preAdopted && args.agentRunsOnThisHost && target.runtime !== 'wsl'
+      ? await assertCodexProfileFileForLaunch({
+          launchCommand,
+          selectedCodexHomePath,
+          env: baseEnv
+        })
+      : undefined
+  const launchEnv = profileRecheckEnv ? { ...baseEnv, ...profileRecheckEnv } : baseEnv
   // Its pending check reads the home's state DB, which starts a stopped distro's UNC home (E9).
   if (
     launchesCodex &&
@@ -201,8 +207,8 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const hostEnv: PtySpawnHostEnv = {
     codexResumeLaunch,
     launchCommand,
-    baseEnv,
-    env: baseEnv,
+    baseEnv: launchEnv,
+    env: launchEnv,
     selectedCodexHomePath,
     codexResumeHomeSelected: Boolean(
       codexResumeHome && codexHomePathsEqual(selectedCodexHomePath, codexResumeHome.codexHomePath)
@@ -235,7 +241,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   }
   const wslDistro = target.runtime === 'wsl' ? args.expectedWslDistro : null
   // Preserve caller environment for reused renderer/split requests.
-  const env = { ...baseEnv }
+  const env = { ...launchEnv }
   try {
     await inheritOmpLaunchEnvironment(env, {
       isWsl,

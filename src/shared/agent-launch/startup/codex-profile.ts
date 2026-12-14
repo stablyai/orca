@@ -76,15 +76,20 @@ export function withCodexProfile(
       error: `The Codex command or its arguments already name another profile. Remove it to start with the profile "${profile}".`
     }
   }
+  const plainCommandRequired = {
+    ok: false,
+    error: 'A Codex profile needs a plain Codex command. Remove the command override in Settings.'
+  } as const
+  // A wrapper or compound line could hand the flag to another program, even one already named.
+  if (!head.ok || /[;&|<>`$()\n]/.test(command)) {
+    return plainCommandRequired
+  }
   if (named.length > 0) {
     return { ok: true, command }
   }
-  // A wrapper or compound line could hand the flag to another program; after `--` Codex reads a prompt.
-  if (!head.ok || /[;&|<>`$()\n]/.test(command) || headTokens.includes('--')) {
-    return {
-      ok: false,
-      error: 'A Codex profile needs a plain Codex command. Remove the command override in Settings.'
-    }
+  // After `--` Codex reads a prompt, so an appended profile would not select one.
+  if (headTokens.includes('--')) {
+    return plainCommandRequired
   }
   return {
     ok: true,

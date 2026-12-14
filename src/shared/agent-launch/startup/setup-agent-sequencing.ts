@@ -21,6 +21,13 @@ export const SETUP_WAIT_TIMEOUT_MESSAGE = 'Timed out waiting for setup before st
 export const SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV = 'ORCA_SEQUENCED_STARTUP_COMMAND'
 export const SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV = 'ORCA_SEQUENCED_STARTUP_SCRIPT'
 export const SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV = 'ORCA_SEQUENCED_SETUP_SCRIPT'
+/** The Codex profile file the host found at spawn; the wrapper refuses the agent if setup removed it. */
+export const SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV = 'ORCA_SEQUENCED_CODEX_PROFILE_FILE'
+const CODEX_PROFILE_REMOVED_MESSAGE =
+  'The Codex profile file was removed while setup ran, so Orca did not start Codex on its default provider:'
+// The gate runs this env script after setup; in the encoded gate it would pass the 6000-character budget.
+const POWERSHELL_CODEX_PROFILE_FILE = `$env:${SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV}`
+const POWERSHELL_CODEX_PROFILE_RECHECK = `if (${POWERSHELL_CODEX_PROFILE_FILE} -and -not (Test-Path -LiteralPath ${POWERSHELL_CODEX_PROFILE_FILE} -PathType Leaf)) { [Console]::Error.WriteLine(${quotePowerShellLiteral(CODEX_PROFILE_REMOVED_MESSAGE)} + ' ' + ${POWERSHELL_CODEX_PROFILE_FILE}); exit 1 }\n`
 
 export type SequencedSetupAgentCommands = {
   setupCommand: string
@@ -75,7 +82,8 @@ export function createSequencedSetupAgentCommands(args: {
       startupEnv: {
         [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: args.startupCommand,
         // Why env: inlined, the wrappers push the encoded gate past the pane's command-line budget.
-        [SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]: getPowerShellAgentWrappers()
+        [SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]:
+          POWERSHELL_CODEX_PROFILE_RECHECK + getPowerShellAgentWrappers()
       }
     }
   }
@@ -153,7 +161,7 @@ function buildPosixStartupScript(
     `rm -f ${marker} ${tmp} 2>/dev/null;`,
     // Announce success so “Waiting for setup...” does not linger. Install launch functions only after setup
     // may have supplied codex; a fresh bash does not read Orca’s wrapper.
-    `if [ "$status" = "0" ]; then echo ${quotePosixShellUnlessPlainNoAt(SETUP_COMPLETE_MESSAGE)} >&2;\n${getPosixCodexShellLaunchPreflight() + getPosixClaudeShellFunction()}if [ -n "\${${SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV}:-}" ]; then eval "\$${SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV}"; exit "$?"; else ${startupSuccessCommand}; fi; fi;`,
+    `if [ "$status" = "0" ]; then if [ -n "\${${SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV}:-}" ] && [ ! -f "\$${SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV}" ]; then echo ${quotePosixShellUnlessPlainNoAt(CODEX_PROFILE_REMOVED_MESSAGE)} "\$${SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV}" >&2; exit 1; fi; echo ${quotePosixShellUnlessPlainNoAt(SETUP_COMPLETE_MESSAGE)} >&2;\n${getPosixCodexShellLaunchPreflight() + getPosixClaudeShellFunction()}if [ -n "\${${SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV}:-}" ]; then eval "\$${SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV}"; exit "$?"; else ${startupSuccessCommand}; fi; fi;`,
     `echo "${SETUP_FAILED_MESSAGE_PREFIX}\${status:-1}); skipping agent startup. See the Setup terminal for details." >&2;`,
     'exit "${status:-1}";',
     'fi;',

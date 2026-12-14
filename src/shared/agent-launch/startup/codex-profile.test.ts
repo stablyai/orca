@@ -73,5 +73,8 @@ it('refuses a command override or arguments that name another profile or end Cod
   expect(plan('codex -p local --profile=other')).toBeNull()
   // After `--` Codex reads a prompt, so an appended profile would not select one.
   expect(plan('codex --')).toBeNull()
+  // A compound line could hand an already named profile to another program.
+  expect(plan('codex --search && echo', '--profile local')).toBeNull()
+  expect(plan('codex --profile local ; codex')).toBeNull()
   expect(plan('codex --profile local', '--profile=local')!.launchCommand).not.toMatch(/'--profile'/)
 })
