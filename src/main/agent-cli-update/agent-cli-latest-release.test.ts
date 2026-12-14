@@ -123,6 +123,68 @@ describe('unified Grok/Cursor CLI release lookup', () => {
     )
     expect(await latestAgentCliRelease({ kind: 'grok-unified', env })).toBeNull()
   })
+
+  it('reads native 1.x channels, honors overrides/mirrors/installer, falls back to GCS', async () => {
+    fetch.mockImplementation(async (url: string) => {
+      if (url === 'https://x.ai/cli/stable') {
+        return new Response('unavailable', { status: 503 })
+      }
+      if (url === 'https://storage.googleapis.com/grok-build-public-artifacts/cli/stable') {
+        return new Response('1.0.112\n')
+      }
+      if (url === 'https://x.ai/cli/alpha') {
+        return new Response('1.0.113\n')
+      }
+      if (url === 'https://x.ai/cli/enterprise') {
+        return new Response('1.0.100\n')
+      }
+      if (url.startsWith('https://x.ai/cli/unified/')) {
+        return new Response('2.0.15\n')
+      }
+      if (url === 'https://registry.npmjs.org/@xai-official%2fgrok/latest') {
+        return new Response(JSON.stringify({ version: '1.0.111' }))
+      }
+      return new Response('not found', { status: 404 })
+    })
+
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+    const env = { GROK_HOME: grokHome }
+
+    // Missing config defaults to stable and falls back to GCS when x.ai returns 503.
+    expect(await latestAgentCliRelease({ kind: 'grok-native', env })).toBe('1.0.112')
+
+    // BOM-prefixed config with installer = "internal" and mixed-case channel selects enterprise.
+    writeFileSync(
+      join(grokHome, 'config.toml'),
+      '\uFEFF[cli]\ninstaller = "internal"\nchannel = "Enterprise"\n'
+    )
+    expect(await latestAgentCliRelease({ kind: 'grok-native', env })).toBe('1.0.100')
+
+    // GROK_UPDATE_CHANNEL overrides config.toml; requirements.toml outranks both.
+    const alphaEnv = { ...env, GROK_UPDATE_CHANNEL: 'alpha' }
+    expect(await latestAgentCliRelease({ kind: 'grok-native', env: alphaEnv })).toBe('1.0.113')
+    writeFileSync(join(grokHome, 'requirements.toml'), '[cli]\nchannel = "enterprise"\n')
+    expect(await latestAgentCliRelease({ kind: 'grok-native', env: alphaEnv })).toBe('1.0.100')
+    rmSync(join(grokHome, 'requirements.toml'))
+
+    // Unknown/custom channels skip the public feed.
+    writeFileSync(join(grokHome, 'config.toml'), '[cli]\nchannel = "custom-canary"\n')
+    expect(await latestAgentCliRelease({ kind: 'grok-native', env })).toBeNull()
+
+    // Managed update_base skips native 1.x without affecting unified when artifact_base is unset.
+    writeFileSync(join(grokHome, 'config.toml'), '[cli]\nchannel = "stable"\n')
+    writeFileSync(
+      join(grokHome, 'managed_config.toml'),
+      '[cli]\nupdate_base = "https://mirror.example/cli"\n'
+    )
+    expect(await latestAgentCliRelease({ kind: 'grok-native', env })).toBeNull()
+    expect(await latestAgentCliRelease({ kind: 'grok-unified', env })).toBe('2.0.15')
+    rmSync(join(grokHome, 'managed_config.toml'))
+
+    // `@xai-official/grok` postinstall copies the binary to ~/.grok/bin/grok and writes installer = "npm".
+    writeFileSync(join(grokHome, 'config.toml'), '[cli]\ninstaller = "npm"\n')
+    expect(await latestAgentCliRelease({ kind: 'grok-native', env })).toBe('1.0.111')
+  })
 })
 
 it('keeps a previous native pin displayable but never fresh when refreshing failed', async () => {

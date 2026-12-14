@@ -4,9 +4,11 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { getMainHttpClient } from '../network/http-client'
 import {
+  fetchGrokNativeLatest,
   fetchGrokUnifiedLatest,
   grokUnifiedFeed,
   grokUnifiedPointer,
+  mapNativeGrokChannel,
   mapUnifiedGrokChannel,
   readGrokChannelPolicy,
   type GrokUnifiedFeed
@@ -42,6 +44,11 @@ export type AgentCliReleaseSource =
       kind: 'grok-unified'
       env?: Readonly<Record<string, string | undefined>>
       fallbackNpm?: string
+    }
+  /** The public native 1.x Grok Build feed (`stable`, `alpha`, or `enterprise`). */
+  | {
+      kind: 'grok-native'
+      env?: Readonly<Record<string, string | undefined>>
     }
 
 const ACP_REGISTRY = 'https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json'
@@ -234,6 +241,24 @@ export async function latestAgentCliReleaseWithFreshness(
       const pointer = grokUnifiedPointer()
       return lookUpVersion(`grok-unified ${feed} ${pointer}`, () =>
         fetchGrokUnifiedLatest(feed, pointer, fetchText, VERSION)
+      )
+    }
+    case 'grok-native': {
+      const policy = await readGrokChannelPolicy(source.env)
+      if (policy.installer === 'npm') {
+        return lookUpVersion('npm @xai-official/grok', () =>
+          npmDistTagVersion('@xai-official/grok')
+        )
+      }
+      if (policy.artifactBase || policy.updateBase) {
+        return unavailable
+      }
+      const channel = policy.channel ? mapNativeGrokChannel(policy.channel) : 'stable'
+      if (!channel) {
+        return unavailable
+      }
+      return lookUpVersion(`grok-native ${channel}`, () =>
+        fetchGrokNativeLatest(channel, fetchText, VERSION)
       )
     }
   }

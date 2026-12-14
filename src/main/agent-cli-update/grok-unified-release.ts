@@ -10,8 +10,9 @@ import { resolveGrokHomeDir } from '../../shared/agent-hook-listener/providers/g
 import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 
 export type GrokUnifiedFeed = 'unified' | 'unified-alpha'
+export type GrokNativeChannel = 'stable' | 'alpha' | 'enterprise'
 
-const GROK_UNIFIED_FEEDS = [
+const GROK_RELEASE_FEEDS = [
   'https://x.ai/cli',
   'https://storage.googleapis.com/grok-build-public-artifacts/cli'
 ] as const
@@ -21,11 +22,26 @@ const grokConfigSchema = lazyZodSchema(() =>
     cli: z
       .object({
         channel: z.unknown().optional(),
-        artifact_base: z.unknown().optional()
+        artifact_base: z.unknown().optional(),
+        update_base: z.unknown().optional(),
+        installer: z.unknown().optional()
       })
       .optional()
   })
 )
+
+export function mapNativeGrokChannel(channel: string): GrokNativeChannel | null {
+  switch (channel.trim().toLowerCase()) {
+    case 'stable':
+      return 'stable'
+    case 'alpha':
+      return 'alpha'
+    case 'enterprise':
+      return 'enterprise'
+    default:
+      return null
+  }
+}
 
 export function mapUnifiedGrokChannel(
   channel: string,
@@ -46,9 +62,14 @@ export function mapUnifiedGrokChannel(
   }
 }
 
-async function readGrokCliTable(
-  path: string
-): Promise<{ channel?: string; artifactBase?: string } | null> {
+type GrokCliTable = {
+  channel?: string
+  artifactBase?: string
+  updateBase?: string
+  installer?: string
+}
+
+async function readGrokCliTable(path: string): Promise<GrokCliTable | null> {
   let raw: string
   try {
     raw = await readFile(path, 'utf8')
@@ -64,9 +85,17 @@ async function readGrokCliTable(
       typeof parsed.data.cli.channel === 'string' ? parsed.data.cli.channel.trim() : ''
     const artifactBase =
       typeof parsed.data.cli.artifact_base === 'string' ? parsed.data.cli.artifact_base.trim() : ''
+    const updateBase =
+      typeof parsed.data.cli.update_base === 'string' ? parsed.data.cli.update_base.trim() : ''
+    const installer =
+      typeof parsed.data.cli.installer === 'string'
+        ? parsed.data.cli.installer.trim().toLowerCase()
+        : ''
     return {
       ...(channel ? { channel } : {}),
-      ...(artifactBase ? { artifactBase } : {})
+      ...(artifactBase ? { artifactBase } : {}),
+      ...(updateBase ? { updateBase } : {}),
+      ...(installer ? { installer } : {})
     }
   } catch {
     return null
@@ -76,13 +105,18 @@ async function readGrokCliTable(
 export async function readGrokChannelPolicy(
   env: Readonly<Record<string, string | undefined>> = process.env,
   platform: NodeJS.Platform = process.platform
-): Promise<{ artifactBase: boolean; channel: string | null }> {
+): Promise<{
+  artifactBase: boolean
+  updateBase: boolean
+  channel: string | null
+  installer: string | null
+}> {
   const homeDir =
     platform === 'win32'
       ? env.USERPROFILE?.trim() || env.HOME?.trim() || homedir()
       : env.HOME?.trim() || env.USERPROFILE?.trim() || homedir()
   const grokHome = resolveGrokHomeDir(env, homeDir)
-  // Fleet mirrors (`artifact_base`) and mandatory channel pins live in managed/requirements files.
+  // Fleet mirrors (`artifact_base` / `update_base`) and mandatory channel pins live in managed/requirements files.
   const requirementFiles = [
     ...(platform !== 'win32' ? ['/etc/grok/requirements.toml'] : []),
     join(grokHome, 'requirements.toml')
@@ -96,21 +130,31 @@ export async function readGrokChannelPolicy(
     Promise.all(managedFiles.map(readGrokCliTable)),
     readGrokCliTable(join(grokHome, 'config.toml'))
   ])
-  // Fleet mirrors (`artifact_base`) are honored only from managed/requirements files, not config.toml.
-  if ([...requirementTables, ...managedTables].some((table) => table?.artifactBase)) {
-    return { artifactBase: true, channel: null }
+  const installer = userTable?.installer ?? null
+  const policyTables = [...requirementTables, ...managedTables]
+  // Fleet mirrors (`artifact_base` / `update_base`) are honored only from managed/requirements files, not config.toml.
+  // `update_base` redirects only native 1.x builds; unified channels still read `artifact_base`.
+  const artifactBase = policyTables.some((table) => Boolean(table?.artifactBase))
+  const updateBase = policyTables.some((table) => Boolean(table?.updateBase))
+  if (artifactBase) {
+    return { artifactBase: true, updateBase, channel: null, installer }
   }
   // Precedence: requirements > GROK_UPDATE_CHANNEL > user config.toml > managed_config.toml.
   const requirementChannel = requirementTables.find((table) => table?.channel)?.channel
   if (requirementChannel) {
-    return { artifactBase: false, channel: requirementChannel }
+    return { artifactBase: false, updateBase, channel: requirementChannel, installer }
   }
   const override = env.GROK_UPDATE_CHANNEL?.trim()
   if (override) {
-    return { artifactBase: false, channel: override }
+    return { artifactBase: false, updateBase, channel: override, installer }
   }
   const managedChannel = managedTables.findLast((table) => table?.channel)?.channel
-  return { artifactBase: false, channel: userTable?.channel ?? managedChannel ?? null }
+  return {
+    artifactBase: false,
+    updateBase,
+    channel: userTable?.channel ?? managedChannel ?? null,
+    installer
+  }
 }
 
 /** Public unified Grok/Cursor feed this host follows; null for custom/enterprise channels or mirrors. */
@@ -131,19 +175,18 @@ export function grokUnifiedPointer(
   return platform === 'win32' ? 'latest-windows' : 'latest'
 }
 
-export async function fetchGrokUnifiedLatest(
-  feed: GrokUnifiedFeed,
-  pointer: 'latest' | 'latest-windows',
+async function fetchGrokFeedVersion(
+  path: string,
   fetchText: (url: string) => Promise<string>,
   versionPattern: RegExp
 ): Promise<string> {
   let lastError: unknown
-  for (const base of GROK_UNIFIED_FEEDS) {
+  for (const base of GROK_RELEASE_FEEDS) {
     try {
       const version =
-        (await fetchText(`${base}/${feed}/${pointer}`)).trim().split(/\r?\n/, 1)[0]?.trim() ?? ''
+        (await fetchText(`${base}/${path}`)).trim().split(/\r?\n/, 1)[0]?.trim() ?? ''
       if (!versionPattern.test(version)) {
-        throw new Error(`${base}/${feed}/${pointer} answered an unexpected version ${version}`)
+        throw new Error(`${base}/${path} answered an unexpected version ${version}`)
       }
       return version
     } catch (error) {
@@ -151,4 +194,21 @@ export async function fetchGrokUnifiedLatest(
     }
   }
   throw lastError
+}
+
+export function fetchGrokUnifiedLatest(
+  feed: GrokUnifiedFeed,
+  pointer: 'latest' | 'latest-windows',
+  fetchText: (url: string) => Promise<string>,
+  versionPattern: RegExp
+): Promise<string> {
+  return fetchGrokFeedVersion(`${feed}/${pointer}`, fetchText, versionPattern)
+}
+
+export function fetchGrokNativeLatest(
+  channel: GrokNativeChannel,
+  fetchText: (url: string) => Promise<string>,
+  versionPattern: RegExp
+): Promise<string> {
+  return fetchGrokFeedVersion(channel, fetchText, versionPattern)
 }

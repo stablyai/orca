@@ -122,15 +122,18 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
           ? { runnable: true, args: ['update'] }
           : { runnable: false, command: manualCodexUpdateCommand(realPath) }
   },
-  // Stock `grok update` follows npm's latest tag; unified agent-host installs (and Windows copies
-  // whose config selects a unified channel) follow the unified feed.
+  // Native 1.x `grok update` follows x.ai/cli/<channel>; npm installs follow npm's latest tag;
+  // unified agent-host installs (and Windows copies whose config selects a unified channel)
+  // follow the unified feed.
   grok: {
     latest: (installed, realPath, env) =>
       isUnifiedGrokBinary(realPath)
         ? { kind: 'grok-unified', env }
-        : !isNpmInstall(realPath) && isUnifiedCursorVersion(installed)
-          ? { kind: 'grok-unified', env, fallbackNpm: '@xai-official/grok' }
-          : npm('@xai-official/grok'),
+        : isNpmInstall(realPath)
+          ? npm('@xai-official/grok')
+          : isUnifiedCursorVersion(installed)
+            ? { kind: 'grok-unified', env, fallbackNpm: '@xai-official/grok' }
+            : { kind: 'grok-native', env },
     plan: selfUpdate('update')
   },
   // `opencode upgrade` stays on the installed major: 1.x ships as opencode-ai, 2.x as @opencode/cli.

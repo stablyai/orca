@@ -171,7 +171,14 @@ describe('cursor and grok unified CLI release sources', () => {
       'C:\\Users\\a\\.grok\\bin\\grok.exe',
       { kind: 'grok-unified', fallbackNpm: '@xai-official/grok' }
     ],
-    ['grok', '1.0.106', '/Users/a/.grok/bin/grok', { kind: 'npm', package: '@xai-official/grok' }],
+    ['grok', '1.0.106', '/Users/a/.grok/bin/grok', { kind: 'grok-native' }],
+    ['grok', '1.0.100', 'C:\\Users\\a\\.grok\\bin\\grok.exe', { kind: 'grok-native' }],
+    [
+      'grok',
+      '1.0.106',
+      '/usr/local/lib/node_modules/@xai-official/grok/bin/grok',
+      { kind: 'npm', package: '@xai-official/grok' }
+    ],
     [
       'grok',
       '2.0.0',
