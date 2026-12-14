@@ -18,7 +18,8 @@ export function AutomationAgentHint({ className }: { className?: string }): Reac
         className="underline underline-offset-2 hover:text-foreground"
         onClick={(event) => {
           event.preventDefault()
-          openHelpLink(AUTOMATIONS_DOCS_URL, { event: event.nativeEvent })
+          // Why: an in-app link switches the view and would drop the unsaved automation draft.
+          openHelpLink(AUTOMATIONS_DOCS_URL, { event: event.nativeEvent, destination: 'system' })
         }}
       >
         {t('auto.components.automations.AutomationAgentHint.link', 'Scheduled automations docs')}
