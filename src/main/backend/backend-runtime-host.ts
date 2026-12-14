@@ -127,7 +127,8 @@ export async function startDesktopBackendRuntimeHost(args: {
           runtime,
           agentHookServer,
           hostSend,
-          registerCleanup: registerPublisherCleanup
+          registerCleanup: registerPublisherCleanup,
+          getStore: () => activatedStore
         })
       },
       prepareCliLauncher: async () => {},
