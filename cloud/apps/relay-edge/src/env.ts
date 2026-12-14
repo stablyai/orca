@@ -80,6 +80,8 @@ export type Env = {
   DIRECTOR_FRONT_DOOR_URL?: string
   DIRECTOR_FRONT_DOOR_COUNTRIES?: string
   DIRECTOR_TAKE_BACK?: string
+  // Director calls through a trusted front door (front-door-director.ts), dark. Unset: off.
+  FRONT_DOOR_DIRECTOR?: string
 }
 
 export type EdgeClaims = {

@@ -7,10 +7,10 @@ import {
   acquireInstallLockParentCommand,
   lockAgeSecondsCommand,
   tryCreateInstallLockCommand,
-  tryStealInstallLockCommand,
   type InstallLockOwnerFile
 } from './remote-install-lock-commands'
 import type { InstallLockExitedOwner } from './remote-install-lock-exited-owner'
+import { stealInstallLock } from './remote-install-lock-steal'
 import {
   tryTakeOverExitedHolder,
   type HolderTakeoverState
@@ -240,18 +240,11 @@ export async function acquireInstallLock(
       const exitedOwner = await exitedOwnerFor(lockDir, options)
       // Recover stale locks immediately, then recheck as fresh locks age.
       const steal = await unlessUnconfirmed(
-        execHostCommand(
-          conn,
-          host,
-          tryStealInstallLockCommand(
-            host,
-            lockDir,
-            INSTALL_LOCK_STALE_SECONDS,
-            options?.owner,
-            exitedOwner
-          ),
-          { signal: options?.signal }
-        ),
+        stealInstallLock(conn, host, lockDir, INSTALL_LOCK_STALE_SECONDS, {
+          owner: options?.owner,
+          exitedOwner,
+          signal: options?.signal
+        }),
         'BUSY'
       )
       options?.signal?.throwIfAborted()

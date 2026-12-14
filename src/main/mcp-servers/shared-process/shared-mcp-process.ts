@@ -23,6 +23,7 @@ import {
 } from '@modelcontextprotocol/sdk/types.js'
 import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js'
 import { ChildStdioMcpTransport, logChildStderr } from './child-stdio-mcp-transport'
+import { prepareLinuxFdClosingLaunch } from '../../daemon/launch/daemon-fd-closing-exec'
 import { answerNoSession, answerSessionGone, cut } from './shared-mcp-http-answers'
 import { SharedMcpResourceSubscriptions } from './shared-mcp-resource-subscriptions'
 import { abortAll, initializeChild, McpPeer, minLoggingLevel } from './shared-mcp-peer'
@@ -192,15 +193,12 @@ export class SharedMcpProcess {
 
   private async start(prepare: () => Promise<SharedMcpLaunch>): Promise<void> {
     try {
-      const launch = await prepare()
+      const launch = await prepareLinuxFdClosingLaunch(prepare)
       if (this.stopped) {
         return
       }
       const child = this.spawn({
-        program: launch.program,
-        args: launch.args,
-        cwd: launch.cwd,
-        env: launch.env,
+        ...launch,
         stdio: 'pipe',
         // Its own process group on POSIX, so stopping it takes `npx`'s children too.
         detached: process.platform !== 'win32',

@@ -41,3 +41,32 @@ it('lets only a device streaming the asking page answer its prompt', async () =>
   expect(close).toHaveBeenCalledWith(requestId)
   expect(await respondToStreamedBrowserPagePrompt('laptop', answer)).toBe('rejected')
 })
+
+it('hides cookie-import prompts from bot-share teammates and rejects their answers', async () => {
+  const page = mockGuest(303)
+  const teammateShow = vi.fn()
+  const ownerShow = vi.fn()
+  addBrowserPagePromptViewer(page.id, {
+    pairedDeviceId: 'teammate',
+    ownerOnlyAllowed: false,
+    show: teammateShow,
+    close() {}
+  })
+  const prompt = {
+    kind: 'cookie-import' as const,
+    requester: page,
+    target: 'stream-viewers' as const,
+    details: () => ({ action: 'import' as const, sites: ['github.com'], sourceLabel: 'Chrome' }),
+    parseAnswer: (v: unknown) => (v === 'allow' || v === 'deny' ? v : undefined),
+    settle: vi.fn()
+  }
+  expect(openBrowserPagePrompt(prompt)).toBe('no-window')
+  addBrowserPagePromptViewer(page.id, { pairedDeviceId: 'owner', show: ownerShow, close() {} })
+  expect(openBrowserPagePrompt(prompt)).toBe('prompting')
+  expect(teammateShow).not.toHaveBeenCalled()
+  const ans = { requestId: ownerShow.mock.calls[0][0].requestId, answer: 'allow' }
+  const reply = respondToStreamedBrowserPagePrompt
+  expect(await reply('teammate', ans)).toBe('rejected')
+  expect(await reply('owner', ans, { isBotShare: true })).toBe('rejected')
+  expect(await reply('owner', ans)).toBe('answered')
+})

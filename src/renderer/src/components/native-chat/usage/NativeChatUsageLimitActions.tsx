@@ -260,7 +260,8 @@ export function NativeChatUsageLimitActionsProvider({
           initialCwd: directory.worktreePath,
           groupId: pane.groupId,
           launchSource: 'native_chat',
-          avoidSourceAgent: true
+          avoidSourceAgent: true,
+          replacedSessionId: pane.sessionId
         }
       })
     } else {
@@ -284,6 +285,7 @@ export function NativeChatUsageLimitActionsProvider({
     () => ({
       account,
       canAutoSwitch,
+      showAutoSwitchLabel: pane.agent === 'codex',
       disabled,
       preparing: handOffPreparing,
       ...(canHandOff || (loading && isTuiAgent(pane.agent))

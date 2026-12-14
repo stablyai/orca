@@ -51,7 +51,7 @@ ${GRAB_GUEST_DOM_NAV_SCRIPT}
     var tag = el.tagName.toLowerCase();
     var role = el.getAttribute('role');
     var text = getBoundedText(el, 40);
-    if (text.length > 40) text = text.slice(0, 37) + '...';
+    if (text.length > 40) text = sliceCodeUnits(text, 37) + '...';
     var w = Math.round(rect.width);
     var h = Math.round(rect.height);
     var parts = [tag];

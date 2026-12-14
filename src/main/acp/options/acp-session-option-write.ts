@@ -106,18 +106,39 @@ export async function writeAcpSessionOption(
     bound.key,
     write.method === 'config' ? write.value : write.modelId
   )
-  return boundAcpOptionWrite(options, bound, () =>
-    write.method === 'config'
-      ? connection
-          .setConfigOption(write.configId, write.value, undefined, undefined, timeoutMs)
-          .then((result) => () => {
-            assertValidWrittenConfig(options, bound.key, write.configId, result.configOptions)
-            options.adoptConfigOptions(result.configOptions)
-          })
-      : connection
-          .setModel(write.modelId, undefined, timeoutMs)
-          .then(() => () => options.adoptModel(write.modelId))
-  )
+  return boundAcpOptionWrite(options, bound, (onWire) => {
+    if (write.method === 'config') {
+      const apply = (result: { configOptions?: SessionConfigOption[] | null }) => () => {
+        assertValidWrittenConfig(options, bound.key, write.configId, result.configOptions)
+        options.adoptConfigOptions(result.configOptions)
+        if (options.dialect.requiresModelWrite && bound.key === 'model') {
+          const opt = result.configOptions?.find(
+            (o) => o.type === 'select' && o.id === write.configId
+          )
+          if (opt?.currentValue !== write.value) {
+            const detail = `the chat's model could not be confirmed as ${write.value}. Pick another model and try again`
+            throw withProviderDiagnostic(
+              new AgentSessionOptionRejectedError(detail),
+              providerDiagnostic(detail, 'person')
+            )
+          }
+        }
+      }
+      return connection
+        .setConfigOption(
+          write.configId,
+          write.value,
+          undefined,
+          onWire ? (result) => onWire(apply(result)) : undefined,
+          timeoutMs
+        )
+        .then(apply)
+    }
+    const apply = () => options.adoptModel(write.modelId)
+    return connection
+      .setModel(write.modelId, undefined, timeoutMs, onWire ? () => onWire(apply) : undefined)
+      .then(() => apply)
+  })
 }
 
 /** Only the current, still-awaited write may establish reusable option proof. */
@@ -125,7 +146,7 @@ export function boundAcpOptionWrite(
   options: AcpStructuredOptions,
   bound: AcpOptionWriteBound & { key: string; value: string },
   /** Resolves to the proof's adoption; a returned model marks selector proof. */
-  send: () => Promise<() => string | void>
+  send: (onWire?: (apply: () => string | void) => void) => Promise<() => string | void>
 ): Promise<void> {
   const { agent, timeoutMs, signal } = bound
   if (signal?.aborted) {
@@ -137,6 +158,28 @@ export function boundAcpOptionWrite(
   let failed = false
   let native: Promise<() => string | void> | null = null
   let completed = false
+  let released = false
+  let committed = false
+  const releaseWriting = (): void => {
+    if (!released) {
+      released = true
+      options.writing -= 1
+    }
+  }
+  // Committing in wire order prevents a later microtask from overwriting a batched session/update.
+  const commit = (apply: () => string | void): void => {
+    if (committed) {
+      return
+    }
+    committed = true
+    completed = true
+    releaseWriting()
+    if (options.writeRevision !== revision) {
+      throw new Error(`${agent} option write was superseded`)
+    }
+    const resolved = apply()
+    options.adoptOwnWrite(bound.key, bound.value, resolved ?? undefined)
+  }
   // A withdrawn control may still land, so this one is sent only after it settles.
   const applied = options
     .whenControlsSettle()
@@ -144,21 +187,13 @@ export function boundAcpOptionWrite(
       if (failed) {
         throw new Error(`${agent} option write was withdrawn before it was sent`)
       }
-      native = send()
+      native = send(commit)
       // Orca's own write stays in flight until the agent answers, so its echo is not drift.
-      const released = (): void => {
-        options.writing -= 1
-      }
-      native.then(released, released)
+      native.then(releaseWriting, releaseWriting)
       return native
     })
     .then((apply) => {
-      completed = true
-      if (options.writeRevision !== revision) {
-        throw new Error(`${agent} option write was superseded`)
-      }
-      const resolved = apply()
-      options.adoptOwnWrite(bound.key, bound.value, resolved ?? undefined)
+      commit(apply)
     })
   void applied.catch(() => {
     completed = true
@@ -175,7 +210,7 @@ export function boundAcpOptionWrite(
       failed = true
       settle()
       if (native === null) {
-        options.writing -= 1
+        releaseWriting()
       } else if (!completed) {
         // A local deadline/abort cannot cancel an already-sent native control.
         options.holdUntilSettled(native, bound.key)

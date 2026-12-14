@@ -42,13 +42,15 @@ const JIRA_ROUTE_START = /^(.*?)(?:\/jira\/(?!secure\/|projects\/)|\/secure\/|(?
 // Navigator: /issues or /issues/KEY at the root or under one context path; deeper paths are git tree
 // views, and lowercase slugs are not keys.
 const JIRA_NAVIGATOR_ROUTE = /^((?:\/[^/]+)?)\/issues(?:\/([A-Z][A-Z0-9_]*-\d+))?\/*$/
+// /browse/KEY, or the service desk customer portal's /servicedesk/customer/portal/<id>/KEY.
+const JIRA_ISSUE_PAGE_ROUTE = /^(.*)\/(?:browse|servicedesk\/customer\/portal\/\d+)\/([^/]+)\/*$/i
 
 function matchIssueRoute(url: URL): { issueKey: string; sitePath: string } | null {
-  const browse = url.pathname.match(/^(.*)\/browse\/([^/]+)\/*$/i)
-  if (browse) {
-    return { issueKey: browse[2], sitePath: browse[1] }
+  const issuePage = url.pathname.match(JIRA_ISSUE_PAGE_ROUTE)
+  if (issuePage) {
+    return { issueKey: issuePage[2], sitePath: issuePage[1] }
   }
-  // Board, list and navigator views keep the open issue in ?selectedIssue=; issue views put it after /issues/.
+  // Board, list and navigator views keep the open issue in ?selectedIssue=; issue views and service desk queues end the path with it.
   const navigatorRoute = url.pathname.match(JIRA_NAVIGATOR_ROUTE)
   if (navigatorRoute) {
     const issueKey = navigatorRoute[2] ?? url.searchParams.get('selectedIssue')
@@ -60,8 +62,9 @@ function matchIssueRoute(url: URL): { issueKey: string; sitePath: string } | nul
   }
   const rest = url.pathname.slice(start[0].length)
   const issueKey =
-    rest.match(/(?:^|\/)projects\/[^/]+\/issues\/([^/]+)\/*$/i)?.[1] ??
-    url.searchParams.get('selectedIssue')
+    rest.match(
+      /(?:^|\/)projects\/[^/]+\/(?:issues|queues\/(?:custom\/\d+|issue))\/([^/]+)\/*$/i
+    )?.[1] ?? url.searchParams.get('selectedIssue')
   return issueKey ? { issueKey, sitePath: start[1] } : null
 }
 
