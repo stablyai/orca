@@ -1,0 +1,96 @@
+import type { AppState } from '../../../types'
+import { isRemovedRuntimeHostId } from '../../../host-catalog/removed-runtime-host-rows'
+
+type RuntimeHostCacheState = Pick<
+  AppState,
+  | 'agentSenderPublicationsByHost'
+  | 'browserSessionProfilesByHostId'
+  | 'worktreeCatalogVersionByRepoHost'
+  | 'worktreeCatalogAuthorityByRepoHost'
+>
+
+/** `record` without the keys `drop` names, or the same object when it names none. */
+function omitKeysWhere<R extends object>(record: R, drop: (key: string) => boolean): R {
+  let next: R | null = null
+  for (const key of Object.keys(record)) {
+    if (drop(key)) {
+      next ??= { ...record }
+      Reflect.deleteProperty(next, key)
+    }
+  }
+  return next ?? record
+}
+
+/** Catalog version and authority keys are `repoId\0hostId`. */
+function repoHostKeyHost(key: string): string | null {
+  const split = key.indexOf('\0')
+  return split === -1 ? null : key.slice(split + 1)
+}
+
+/**
+ * Host-keyed caches a removed runtime host (or a WSL host its removed machine relayed) would
+ * otherwise keep for the rest of the run: its agent sender publications, its browser profile list,
+ * and its repos' catalog versions and authorities. Returns null when none holds such a key.
+ */
+export function pruneRemovedRuntimeHostCaches(
+  state: RuntimeHostCacheState,
+  removedEnvironmentIds: ReadonlySet<string>
+): Partial<RuntimeHostCacheState> | null {
+  const removedHost = (hostId: string | null): boolean =>
+    isRemovedRuntimeHostId(hostId, removedEnvironmentIds)
+  const removedRepoHost = (key: string): boolean => removedHost(repoHostKeyHost(key))
+  const agentSenderPublicationsByHost = omitKeysWhere(
+    state.agentSenderPublicationsByHost,
+    removedHost
+  )
+  const browserSessionProfilesByHostId = omitKeysWhere(
+    state.browserSessionProfilesByHostId,
+    removedHost
+  )
+  const worktreeCatalogVersionByRepoHost = omitKeysWhere(
+    state.worktreeCatalogVersionByRepoHost,
+    removedRepoHost
+  )
+  const worktreeCatalogAuthorityByRepoHost = omitKeysWhere(
+    state.worktreeCatalogAuthorityByRepoHost,
+    removedRepoHost
+  )
+  const patch: Partial<RuntimeHostCacheState> = {
+    ...(agentSenderPublicationsByHost !== state.agentSenderPublicationsByHost
+      ? { agentSenderPublicationsByHost }
+      : {}),
+    ...(browserSessionProfilesByHostId !== state.browserSessionProfilesByHostId
+      ? { browserSessionProfilesByHostId }
+      : {}),
+    ...(worktreeCatalogVersionByRepoHost !== state.worktreeCatalogVersionByRepoHost
+      ? { worktreeCatalogVersionByRepoHost }
+      : {}),
+    ...(worktreeCatalogAuthorityByRepoHost !== state.worktreeCatalogAuthorityByRepoHost
+      ? { worktreeCatalogAuthorityByRepoHost }
+      : {})
+  }
+  return Object.keys(patch).length > 0 ? patch : null
+}
+
+/** Repos that left `repos` in this removal: listed there, with no owner left on any host. */
+export function retiredRepoIdsOf(
+  repos: readonly { id: string }[],
+  ownerlessRepoIds: ReadonlySet<string>
+): ReadonlySet<string> {
+  return new Set(repos.map((repo) => repo.id).filter((repoId) => ownerlessRepoIds.has(repoId)))
+}
+
+/**
+ * Drops a repo's now-empty row list once the repo itself has left `repos` with no owner left: the
+ * key would otherwise read as "listed, no worktrees" if the same repo comes back on a re-pair. A
+ * repo still served by another host keeps its empty key, which there means exactly that.
+ */
+export function dropEmptyRowsOfRetiredRepos<T>(
+  rowsByRepo: Record<string, T[]>,
+  retiredRepoIds: ReadonlySet<string>
+): Record<string, T[]> {
+  return omitKeysWhere(
+    rowsByRepo,
+    (repoId) => retiredRepoIds.has(repoId) && rowsByRepo[repoId].length === 0
+  )
+}
