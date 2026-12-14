@@ -97,6 +97,7 @@ function isPackedYCbCr(page: UTIF.IFD): boolean {
   const compression = tagValues(page, 't259')[0] ?? 1
   return (
     tagValues(page, 't262')[0] === 6 &&
+    tagValues(page, 't258').length > 0 &&
     tagValues(page, 't258').every((bit) => bit === 8) &&
     sampleCount(page) === 3 &&
     subsampling[0] === 2 &&
@@ -109,7 +110,7 @@ function isPackedYCbCr(page: UTIF.IFD): boolean {
 }
 
 /** Throws unless toRGBA8 draws this photometric, bit depth and sample count correctly. */
-function assertDrawableLayout(page: UTIF.IFD): void {
+function assertDrawableLayout(page: UTIF.IFD, littleEndian: boolean): void {
   const bits = tagValues(page, 't258')
   const depth = bits[0] ?? 1
   const photometric = tagValues(page, 't262')[0] ?? (depth === 1 ? 0 : 2)
@@ -119,7 +120,8 @@ function assertDrawableLayout(page: UTIF.IFD): void {
     (samples !== null &&
       bits.every((bit) => bit === depth) &&
       UTIF_DRAWN_BITS[photometric]?.includes(depth) === true &&
-      (depth !== 32 || tagValues(page, 't339')[0] === 3) &&
+      // Why: 32-bit samples are floats, and only the RGB branch byte-swaps big-endian ones.
+      (depth !== 32 || (tagValues(page, 't339')[0] === 3 && (littleEndian || photometric === 2))) &&
       (photometric === 2
         ? depth === 8
           ? samples !== 2
@@ -170,15 +172,15 @@ async function inflatedSize(
   }
 }
 
-/** Whether raw Deflate data inflates to `min`..`max` bytes without being cut short. */
-async function inflatesWithin(data: Uint8Array, min: number, max: number): Promise<boolean> {
-  let probe = await inflatedSize(data, max, data.length)
+/** Whether raw Deflate data inflates to exactly `size` bytes, as utif2 copies no other. */
+async function inflatesTo(data: Uint8Array, size: number): Promise<boolean> {
+  let probe = await inflatedSize(data, size, data.length)
   if (probe.failedAt !== null) {
     // Why: padding after a complete stream fails like truncation; re-read the failing slice a
     // byte at a time to count all the output pako would keep.
-    probe = await inflatedSize(data, max, probe.failedAt - 2 * INFLATE_PROBE_SLICE_BYTES)
+    probe = await inflatedSize(data, size, probe.failedAt - 2 * INFLATE_PROBE_SLICE_BYTES)
   }
-  return probe.size >= min && probe.size <= max
+  return probe.size === size
 }
 
 // Why: utif2 zero-fills missing or short strips and inflates Deflate strips unbounded.
@@ -226,7 +228,7 @@ async function assertStripData(
   for (const [i, offset] of offsets.entries()) {
     // utif2 inflates each strip without its 2-byte zlib header and 4-byte checksum.
     const strip = new Uint8Array(bytes, offset + 2, Math.max(0, counts[i] - 6))
-    if (!(await inflatesWithin(strip, blockBytes(i), rowBytes * blockHeight))) {
+    if (!(await inflatesTo(strip, blockBytes(i)))) {
       throw new Error('TIFF compressed data is damaged or expands past the image size')
     }
   }
@@ -240,6 +242,7 @@ export async function decodeTiffFirstPage(
   maxEdge = Infinity
 ): Promise<OffscreenCanvas> {
   const first = readDecodableTiffPage(bytes)
+  const littleEndian = new DataView(bytes).getUint16(0) === 0x4949
   let source = bytes
   if (first.severalPages) {
     // Why: utif2 walks the whole directory chain, and a damaged later page directory must not be parsed (SubIFD and EXIF directories still are).
@@ -260,11 +263,11 @@ export async function decodeTiffFirstPage(
   assertDecodablePage(page, maxPixels)
   // Why: JPEG decoding rewrites YCbCr as RGB, so only its result can be checked.
   if (!JPEG_COMPRESSIONS.has(first.compression)) {
-    assertDrawableLayout(page)
+    assertDrawableLayout(page, littleEndian)
   }
   await assertStripData(page, source, first.compression)
   UTIF.decodeImage(source, page)
-  assertDrawableLayout(page)
+  assertDrawableLayout(page, littleEndian)
   const rgba = UTIF.toRGBA8(page)
   if (rgba.length < width * height * 4) {
     throw new Error('TIFF image data is incomplete')
