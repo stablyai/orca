@@ -108,7 +108,7 @@ public static class OrcaDesktopWin32 {
     private static extern bool IsWindowVisible(IntPtr hwnd);
 
     [DllImport("user32.dll")]
-    private static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+    public static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetWindow(IntPtr hwnd, uint command);
@@ -145,18 +145,24 @@ public static class OrcaDesktopWin32 {
     }
 
     // UI Automation includes owned file dialogs in the target tree even when another process hosts them.
-    public static uint ControlProcessId(IntPtr hwnd, int processId, IntPtr target) {
+    public static uint ControlProcessId(IntPtr hwnd, int processId, IntPtr target, out IntPtr dialog) {
+        dialog = IntPtr.Zero;
         uint owner;
         if (!IsWindow(hwnd) || GetWindowThreadProcessId(hwnd, out owner) == 0) { return 0; }
-        if (owner == (uint)processId) { return owner; }
 
         const uint rootAncestor = 2, rootOwner = 3;
-        var dialog = GetAncestor(hwnd, rootAncestor);
-        if (GetAncestor(dialog, rootOwner) != target || !IsTargetWindow(target, processId) ||
-            !IsTargetWindow(dialog, (int)owner)) { return 0; }
+        var root = GetAncestor(hwnd, rootAncestor);
+        if (root == IntPtr.Zero) { return 0; }
+        var matchingPid = owner == (uint)processId ? owner : 0;
+        if (root == target) { return matchingPid; }
+
         var className = new System.Text.StringBuilder(256);
-        GetClassName(dialog, className, className.Capacity);
-        return className.ToString() == "#32770" ? owner : 0;
+        if (GetClassName(root, className, className.Capacity) == 0) { return 0; }
+        if (className.ToString() != "#32770") { return matchingPid; }
+        if (GetAncestor(root, rootOwner) != target || !IsTargetWindow(target, processId) ||
+            !IsTargetWindow(root, (int)owner)) { return 0; }
+        dialog = root;
+        return owner;
     }
 
     // Process.MainWindowHandle's rule (first visible unowned window in z-order) without transient popups.
@@ -936,7 +942,8 @@ function Restore-OrcaWindow([IntPtr]$Handle, $RootElement) {
 function Test-OrcaTargetTookForeground([IntPtr]$Before, $Process) {
     $after = [OrcaDesktopWin32]::GetForegroundWindow()
     if ($after -eq $Before) { return $false }
-    [OrcaDesktopWin32]::ControlProcessId($after, $Process.Id, $Process.TargetWindow) -ne 0
+    $dialog = [IntPtr]::Zero
+    [OrcaDesktopWin32]::ControlProcessId($after, $Process.Id, $Process.TargetWindow, [ref]$dialog) -ne 0
 }
 
 function Test-OrcaWindowFocused([IntPtr]$WindowHandle) {
@@ -1080,17 +1087,33 @@ function Get-OrcaNativeEdit($Element, $Process) {
     }
 }
 
-function Assert-OrcaWindowOwner([IntPtr]$Handle, $Process) {
+function Assert-OrcaWindowOwner([IntPtr]$Handle, $Process, [switch]$PassThru) {
     # Why: a window handle can be recycled for another process between the tree read and the message.
-    $owner = [OrcaDesktopWin32]::ControlProcessId($Handle, $Process.Id, $Process.TargetWindow)
+    $dialog = [IntPtr]::Zero
+    $owner = [OrcaDesktopWin32]::ControlProcessId($Handle, $Process.Id, $Process.TargetWindow, [ref]$dialog)
     if ($owner -eq 0) {
         throw "stale element: the control's window no longer belongs to the target app; run get-app-state again and use a fresh element index"
     }
-    if ($owner -ne $Process.Id) {
-        $dialogProcess = Get-Process -Id $owner
-        Assert-OrcaProcessAllowed $dialogProcess
+    if ($dialog -ne [IntPtr]::Zero) {
+        $dialogProcess = if ($owner -eq $Process.Id) { $Process } else { Get-Process -Id $owner }
+        Assert-OrcaProcessAllowed $dialogProcess ([OrcaDesktopWin32]::GetWindowTitle($dialog))
         Assert-OrcaInputAllowed $dialogProcess
+        if ($PassThru) { return $dialog }
     }
+}
+
+function Get-OrcaElementDialog($Element, $Process) {
+    # A UIA child without an HWND shares its nearest native ancestor's window.
+    $current = $Element
+    for ($depth = 0; $null -ne $current -and $depth -le $MaxDepth; $depth++) {
+        $control = try { [IntPtr][int64]$current.Current.NativeWindowHandle } catch { break }
+        if ($control -ne [IntPtr]::Zero) {
+            if ([OrcaDesktopWin32]::GetAncestor($control, 2) -eq $Process.TargetWindow) { return $null }
+            return Assert-OrcaWindowOwner $control $Process -PassThru
+        }
+        $current = try { [Windows.Automation.TreeWalker]::RawViewWalker.GetParent($current) } catch { $null }
+    }
+    throw "stale element: cannot locate the control's window; run get-app-state again and use a fresh element index"
 }
 
 # The element's own window when it is a native control of BaseClass in the target app.
@@ -1113,19 +1136,32 @@ function Invoke-OrcaEditTextInsertion($Edit, [int]$Index, [string]$Text, [switch
     $style = [OrcaDesktopWin32]::GetWindowLong($Edit.handle, -16)
     if (($style -band 0x0800) -ne 0) { throw "element $Index text is not settable: the field is read-only" }
     $insert = ConvertTo-OrcaEditNewlines $Text $false
+    # RichEdit counts a line break as one character, even when readback returns CRLF.
+    $normalized = if ($Edit.rich) { ConvertTo-OrcaEditNewlines $Text $true } else { $insert }
     $before = if ($Edit.sensitive) { $null } else { [OrcaDesktopWin32]::GetEditText($Edit.handle, $EditReadbackLimit) }
-    $selection = [OrcaDesktopWin32]::GetEditSelection($Edit.handle)
+    $selection = if (-not $ReplaceAll) { [OrcaDesktopWin32]::GetEditSelection($Edit.handle) }
     # Why: an edit cuts text past its EM_SETLIMITTEXT limit, which would leave a partial write; refuse it untouched instead.
     $limit = [OrcaDesktopWin32]::SendControlMessage($Edit.handle, 0x00D5, [IntPtr]::Zero, [IntPtr]::Zero)
     if ($null -ne $limit -and $limit -gt 0) {
-        # Why: RichEdit counts a line break as one character, so its lengths are compared without CRLF.
-        # Why: a readback cut at the read limit holds only a prefix, so the field reports its own length then.
-        $current = if ($null -ne $before -and $before.Length -lt $EditReadbackLimit) { (ConvertTo-OrcaEditNewlines $before $Edit.rich).Length } else { [OrcaDesktopWin32]::SendControlMessage($Edit.handle, 0x000E, [IntPtr]::Zero, [IntPtr]::Zero) }
-        $replaced = if ($ReplaceAll) { $current } elseif ($null -ne $selection) { [Math]::Abs($selection[1] - $selection[0]) } else { 0 }
-        $length = $current - $replaced + (ConvertTo-OrcaEditNewlines $Text $Edit.rich).Length
-        if ($null -ne $current -and $length -gt $limit) { throw "element $Index text is not settable: the result would be $length characters, past the field's $limit-character limit" }
+        $length = $normalized.Length
+        if (-not $ReplaceAll) {
+            # Why: a readback cut at the read limit holds only a prefix, so the field reports its own length then.
+            $current = if ($null -ne $before -and $before.Length -lt $EditReadbackLimit) { (ConvertTo-OrcaEditNewlines $before $Edit.rich).Length } else { [OrcaDesktopWin32]::SendControlMessage($Edit.handle, 0x000E, [IntPtr]::Zero, [IntPtr]::Zero) }
+            if ($null -ne $current) {
+                $length += $current
+                if ($null -ne $selection) { $length -= [Math]::Abs($selection[1] - $selection[0]) }
+            }
+        }
+        if ($length -gt $limit) { throw "element $Index text is not settable: the result would be $length characters, past the field's $limit-character limit" }
     }
     Assert-OrcaWindowOwner $Edit.handle $Edit.process
+    if ($ReplaceAll) {
+        # EM_REPLACESEL preserves multiline change notifications without focusing the edit.
+        if ($null -eq [OrcaDesktopWin32]::SendControlMessage($Edit.handle, 0x00B1, [IntPtr]::Zero, [IntPtr](-1))) {
+            throw "window_not_responding: the text field did not answer in time; nothing was written"
+        }
+        Assert-OrcaWindowOwner $Edit.handle $Edit.process
+    }
     if (-not [OrcaDesktopWin32]::ReplaceEditSelection($Edit.handle, $insert)) {
         throw "window_not_responding: the text field did not answer the insertion in time; the text may still land, so run get-app-state before retrying"
     }
@@ -1133,14 +1169,15 @@ function Invoke-OrcaEditTextInsertion($Edit, [int]$Index, [string]$Text, [switch
     $after = if ($null -eq $before) { $null } else { [OrcaDesktopWin32]::GetEditText($Edit.handle, $EditReadbackLimit) }
     # Why: a text past the read limit can't show the whole result, so it neither proves nor disproves the insertion.
     if ($null -eq $after -or $before.Length -ge $EditReadbackLimit -or $after.Length -ge $EditReadbackLimit) { return $action }
-    # Why: RichEdit counts a line break as one character in its selection but may read it back as CRLF.
     $current = if ($Edit.rich) { ConvertTo-OrcaEditNewlines $before $true } else { $before }
     $actual = if ($Edit.rich) { ConvertTo-OrcaEditNewlines $after $true } else { $after }
     $expected = $null
-    if ($null -ne $selection -and [Math]::Max($selection[0], $selection[1]) -le $current.Length) {
+    if ($ReplaceAll) {
+        $expected = $normalized
+    } elseif ($null -ne $selection -and [Math]::Max($selection[0], $selection[1]) -le $current.Length) {
         $start = [Math]::Min($selection[0], $selection[1])
         $end = [Math]::Max($selection[0], $selection[1])
-        $expected = $current.Substring(0, $start) + (ConvertTo-OrcaEditNewlines $Text $Edit.rich) + $current.Substring($end)
+        $expected = $current.Substring(0, $start) + $normalized + $current.Substring($end)
     }
     if ($null -ne $expected -and $actual -ceq $expected) {
         $action.verification = [pscustomobject]@{ state = "verified"; property = "elementText" }
@@ -2014,8 +2051,8 @@ function Invoke-OrcaNativeButtonClick($Element, $Process) {
 }
 
 # False only when the element offers none of these patterns; a pattern that fails is an error, never a cue for a real click.
-function Invoke-OrcaPrimaryAction($Element, $Index, $Process) {
-    if (Invoke-OrcaNativeButtonClick $Element $Process) { return $true }
+function Invoke-OrcaPrimaryAction($Element, $Index, $Process, $Dialog) {
+    if ($null -eq $Dialog -and (Invoke-OrcaNativeButtonClick $Element $Process)) { return $true }
     foreach ($pattern in @(
         [Windows.Automation.InvokePattern]::Pattern,
         [Windows.Automation.SelectionItemPattern]::Pattern,
@@ -2144,12 +2181,6 @@ function Set-OrcaNativeComboValue($Element, $Process, [string]$Value) {
 function Set-OrcaNativeEditValue($Element, $Process, [int]$Index, [string]$Value) {
     $edit = Get-OrcaNativeEdit $Element $Process
     if ($null -eq $edit) { return $null }
-    # Why: UI Automation's ValuePattern focuses the field first, which activates its background window; selecting
-    # everything and replacing it runs the edit's own change notification, which WM_SETTEXT skips for multiline edits.
-    Assert-OrcaWindowOwner $edit.handle $edit.process
-    if ($null -eq [OrcaDesktopWin32]::SendControlMessage($edit.handle, 0x00B1, [IntPtr]::Zero, [IntPtr](-1))) {
-        throw "window_not_responding: the text field did not answer in time; nothing was written"
-    }
     $action = Invoke-OrcaEditTextInsertion $edit $Index $Value -ReplaceAll
     $verification = if ($action.verification.state -eq "verified") {
         [pscustomobject]@{ state = "verified"; property = "value" }
@@ -2426,7 +2457,8 @@ function Assert-OrcaElementFound($Element, $Record) {
 }
 
 # Screen point for real mouse input: the element's center when the request names one, else window-local x/y.
-function Get-OrcaPointerPoint($Element, $Record, $X, $Y, [string]$XName, [string]$YName, $WindowFrame) {
+function Get-OrcaPointerPoint($Element, $Record, $X, $Y, [string]$XName, [string]$YName, $WindowFrame, [string]$Boundary = "target window") {
+    if ($null -eq $WindowFrame) { throw "stale element: cannot read the $Boundary bounds; run get-app-state again" }
     if ($null -ne $Record) {
         $point = Get-OrcaElementScreenPoint $Element
         if ($null -eq $point) { throw "stale element frame; run get-app-state again and use a fresh element index" }
@@ -2444,7 +2476,7 @@ function Get-OrcaPointerPoint($Element, $Record, $X, $Y, [string]$XName, [string
         $screenX -ge ($WindowFrame.x + $WindowFrame.width) -or
         $screenY -ge ($WindowFrame.y + $WindowFrame.height)
     ) {
-        throw "point is outside the target window"
+        throw "point is outside the $Boundary"
     }
     @{
         x = $screenX
@@ -2723,6 +2755,7 @@ function Invoke-OrcaOperation($Operation) {
     $restoreWindow = [bool]$Operation.restoreWindow
     $windowFrame = if ($null -ne $Operation.windowBounds) { $Operation.windowBounds } else { Get-OrcaWindowFrame $handle $root }
     $element = Find-OrcaElement $root $Operation.element
+    $dialog = if ($null -ne $element) { Get-OrcaElementDialog $element $process }
     $fromElement = Find-OrcaElement $root $Operation.fromElement
     $toElement = Find-OrcaElement $root $Operation.toElement
     $typesIntoElement = $Operation.tool -eq "type_text" -and $null -ne $Operation.element
@@ -2755,19 +2788,37 @@ function Invoke-OrcaOperation($Operation) {
             $alternative = if ($null -eq $Operation.element) { "Click an element by --element-index instead when it lists Invoke, Select or Toggle." } else { "" }
             if ($null -eq $pointerNeed) {
                 $toggleBefore = Get-OrcaToggleState $element
-                if (Invoke-OrcaPrimaryAction $element $Operation.element.index $process) {
+                if (Invoke-OrcaPrimaryAction $element $Operation.element.index $process $dialog) {
                     $action = [pscustomobject]@{ path = "accessibility"; actionName = "primaryAction"; fallbackReason = $null }
                     break
                 }
                 $pointerNeed = "element $($Operation.element.index) has no Invoke, Select or Toggle action, so clicking it needs the real mouse"
                 $alternative = "For a text field, use set-value instead."
             }
-            if ($validatePointsBeforeRaise) { [void](Get-OrcaPointerPoint $element $Operation.element $Operation.x $Operation.y "x" "y" $windowFrame) }
+            $clickHandle = $handle
+            $clickRoot = $root
+            $boundary = "target window"
+            if ($null -ne $dialog) {
+                $clickHandle = $dialog
+                $clickRoot = Get-OrcaRootElement $process $dialog
+                $windowFrame = Get-OrcaWindowFrame $dialog $clickRoot
+                $validatePointsBeforeRaise = -not [OrcaDesktopWin32]::IsIconic($dialog)
+                $boundary = "target window (owned dialog)"
+            }
+            if ($validatePointsBeforeRaise) { [void](Get-OrcaPointerPoint $element $Operation.element $Operation.x $Operation.y "x" "y" $windowFrame $boundary) }
             if (-not $restoreWindow) {
                 throw (New-OrcaForegroundRefusal $process $pointerNeed $alternative)
             }
-            $windowFrame = Restore-OrcaPointerWindow $process $handle $root
-            $point = Get-OrcaPointerPoint $element $Operation.element $Operation.x $Operation.y "x" "y" $windowFrame
+            $windowFrame = Restore-OrcaPointerWindow $process $clickHandle $clickRoot
+            $point = Get-OrcaPointerPoint $element $Operation.element $Operation.x $Operation.y "x" "y" $windowFrame $boundary
+            if ($null -ne $dialog) {
+                if ($dialog -ne (Get-OrcaElementDialog $element $process)) {
+                    throw "stale element: the owned dialog changed; run get-app-state again and use a fresh element index"
+                }
+                if (-not (Test-OrcaWindowFocused $dialog)) {
+                    throw "window_not_focused: the owned dialog lost focus; no pointer input was sent"
+                }
+            }
             $cursor = Get-OrcaCursorPosition
             try {
                 Send-OrcaMouseClick $point.x $point.y $button $clickCount $Operation.modifiers
