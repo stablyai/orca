@@ -19,6 +19,13 @@ export const FEISHU_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('not_a_bot_session', notABotSessionLine('feishu'))
     }
     const to = getRequiredStringFlag(flags, 'ref').trim()
+    // A blank recipient names nobody; it must not quietly become the owner's DM.
+    if (!to) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Name the owner to send to, for example @owner.'
+      )
+    }
     const text = await readMessageText(flags, cwd, true)
     const appId = getOptionalStringFlag(flags, 'app')?.trim()
     const answer = await callBots<LarkOwnerDmPostResult>(client, 'bots.lark.postOwner', {

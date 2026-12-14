@@ -308,6 +308,78 @@ describe('BOT_LARK_METHODS', () => {
     )
   })
 
+  it('starts the Lark host on demand for a post, and refuses when it cannot start', async () => {
+    installBotChatSessions()
+    const posted: unknown[] = []
+    const readyHost = {
+      postToBotOwner: async (input: unknown) => {
+        posted.push(input)
+        return { ok: true, appId: APP_ID, chatId: 'oc_dm_ada' }
+      }
+    }
+    const withLifecycle = (ensureStarted: () => Promise<unknown>): RpcContext =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these runtime ports.
+      ({
+        runtime: {
+          larkHost: null,
+          bots: { list: () => bots, assertEnabled: () => {} },
+          larkHostLifecycle: {
+            ensureStarted,
+            startIfConfigured: async () => null,
+            recoverWith: async () => ({ status: 'failed', reason: 'host_start_failed' }),
+            credentialFilePath: () => ''
+          }
+        }
+      }) as unknown as RpcContext
+
+    // Not up yet: the lifecycle starts it, and the post goes through the host it returned.
+    expect(
+      await callMethod(
+        'bots.lark.postOwner',
+        { callerSessionId: BOT_CHAT, text: 'nightly check is green' },
+        withLifecycle(async () => ({ status: 'ready', host: readyHost }))
+      )
+    ).toEqual({ ok: true, appId: APP_ID, chatId: 'oc_dm_ada' })
+    expect(posted).toHaveLength(1)
+
+    // A cached startup failure is retried, and reported rather than posted.
+    const attempts: string[] = []
+    const failed = await callMethod(
+      'bots.lark.postOwner',
+      { callerSessionId: BOT_CHAT, text: 'nightly check is green' },
+      withLifecycle(async () => {
+        attempts.push('start')
+        return { status: 'failed', reason: 'credentials_unreadable' }
+      })
+    )
+    expect(failed).toEqual({
+      ok: false,
+      refusal: 'connector_start_failed',
+      error: 'credentials_unreadable'
+    })
+    expect(attempts).toEqual(['start'])
+    expect(posted).toHaveLength(1)
+
+    // Nothing to start and no host: the connector is off, with no post.
+    const off = await callMethod(
+      'bots.lark.postOwner',
+      { callerSessionId: BOT_CHAT, text: 'nightly check is green' },
+      withLifecycle(async () => ({ status: 'off' }))
+    )
+    expect(off).toEqual({ ok: false, refusal: 'connector_off' })
+    expect(posted).toHaveLength(1)
+
+    // An explicitly blank recipient is bad input, never "the owner".
+    await expect(
+      callMethod(
+        'bots.lark.postOwner',
+        { callerSessionId: BOT_CHAT, text: 'nightly check is green', to: '' },
+        withLifecycle(async () => ({ status: 'ready', host: readyHost }))
+      )
+    ).rejects.toThrow('Name the owner to send to.')
+    expect(posted).toHaveLength(1)
+  })
+
   it('runs startQr, pollQr (pending -> domain_switched -> save retry -> connected) and cancelQr', async () => {
     let pollCalls = 0
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {

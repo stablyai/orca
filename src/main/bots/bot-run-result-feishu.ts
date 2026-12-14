@@ -6,7 +6,29 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
 const COPY = {
   failed: "The result couldn't be posted to your Feishu DM.",
-  off: "Feishu / Lark isn't hosted on this computer, so the result wasn't posted."
+  off: "Feishu / Lark isn't hosted on this computer, so the result wasn't posted.",
+  startFailed: (reason: string): string =>
+    `Feishu / Lark couldn't start on this computer${
+      reason === 'credentials_unreadable'
+        ? ' (the saved credentials are unreadable)'
+        : reason
+          ? ` (${reason})`
+          : ''
+    }, so the result wasn't posted.`
+}
+
+/** The running host, starting it the way the connector's other entry points do; else why not. */
+async function startedLarkHost(
+  runtime: OrcaRuntimeService
+): Promise<{ host: OrcaRuntimeService['larkHost'] } | { error: string }> {
+  if (runtime.larkHost) {
+    return { host: runtime.larkHost }
+  }
+  const started = await runtime.larkHostLifecycle?.ensureStarted().catch(() => null)
+  if (started?.status === 'ready') {
+    return { host: started.host }
+  }
+  return { error: started?.status === 'failed' ? COPY.startFailed(started.reason) : COPY.off }
 }
 
 /** How the result path posts to Feishu. */
@@ -49,7 +71,11 @@ export async function deliverFeishuResult(
 export function runtimeFeishuResult(runtime: OrcaRuntimeService): FeishuResultDelivery {
   return {
     postToFeishuOwner: async (bot, text, uuid) => {
-      const host = runtime.larkHost
+      const started = await startedLarkHost(runtime)
+      if ('error' in started) {
+        return { ok: false, error: started.error }
+      }
+      const host = started.host
       if (!host) {
         return { ok: false, error: COPY.off }
       }

@@ -16,6 +16,7 @@ export const BOT_LARK_OFF = 'lark_off'
 /** Why a proactive post to the owner's DM sent nothing; the words live in the CLI. */
 export const LARK_OWNER_DM_REFUSALS = [
   'connector_off',
+  'connector_start_failed',
   'bot_not_found',
   'no_feishu_app',
   'app_not_found',
@@ -51,6 +52,14 @@ export function larkOwnerDmRefusalLine(
   switch (result.refusal) {
     case 'connector_off':
       return 'Feishu / Lark is off on this computer, so nothing was posted.'
+    case 'connector_start_failed':
+      return `Feishu / Lark couldn't start on this computer${
+        result.error === 'credentials_unreadable'
+          ? ' (the saved credentials are unreadable)'
+          : result.error
+            ? ` (${result.error})`
+            : ''
+      }, so nothing was posted.`
     case 'bot_not_found':
       return "This chat's bot is gone, so nothing was posted to Feishu."
     case 'no_feishu_app':

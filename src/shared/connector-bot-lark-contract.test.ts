@@ -3,6 +3,7 @@ import {
   LARK_GROUP_MSG_SCOPE,
   LARK_SETUP_TENANT_SCOPES,
   larkEndpoints,
+  larkOwnerDmRefusalLine,
   larkPermissionsImportJson
 } from './connector-bot-lark-contract'
 import { BotSchema, botLarkApps } from './bot-types'
@@ -119,5 +120,27 @@ describe('Feishu / Lark contracts and bot schema', () => {
     expect(conversationPlaceText({ source: 'lark', place: 'Engineering' })).toBe(
       'the Feishu / Lark thread in Engineering'
     )
+  })
+
+  describe('a refusal line for a Lark host that could not start', () => {
+    it('names the reason, and reads plainly for unreadable credentials', () => {
+      expect(
+        larkOwnerDmRefusalLine({
+          ok: false,
+          refusal: 'connector_start_failed',
+          error: 'host_start_failed'
+        })
+      ).toContain("couldn't start on this computer (host_start_failed)")
+      expect(
+        larkOwnerDmRefusalLine({
+          ok: false,
+          refusal: 'connector_start_failed',
+          error: 'credentials_unreadable'
+        })
+      ).toContain('(the saved credentials are unreadable)')
+      expect(larkOwnerDmRefusalLine({ ok: false, refusal: 'connector_start_failed' })).toContain(
+        "couldn't start on this computer, so nothing was posted"
+      )
+    })
   })
 })
