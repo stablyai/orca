@@ -315,9 +315,7 @@ export class WeixinHostService {
   getReplyProblem = (ilinkBotId: string): string | null =>
     this.replyProblems.get(ilinkBotId) ?? null
   listIgnored = (): ReturnType<WeixinRouter['recentIgnores']> => this.router.recentIgnores()
-  repliesFilled = (): void => {
-    void this.bridge.drainReplies()
-  }
+  repliesFilled = (): void => void this.bridge.drainReplies()
   listStatuses = (): ConnectorWeixinAccountStatus[] =>
     [...this.accounts.values()].map((credential) => this.toStatus(credential))
 

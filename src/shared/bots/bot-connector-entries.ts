@@ -9,11 +9,13 @@ import {
   botMembersFrom,
   botSlackApps,
   botTelegramBots,
+  botWeixinAccounts,
   type Bot,
   type BotDiscordServer,
   type BotLarkApp,
   type BotLinear,
-  type BotTelegramLink
+  type BotTelegramLink,
+  type BotWeixinAccount
 } from '../bot-types'
 import type { BotOwnTool, BotToolProblem } from '../bot-tools'
 import { COMPOSIO_SESSION_MCP_URL, type ComposioConnection } from '../composio/composio-apps'
@@ -61,6 +63,7 @@ type UntitledEntry<Connection, Tool extends AppTool> = { key: string; needsOwner
   | { kind: 'imessage'; imessage: IMessageCard }
   | { kind: 'telegram'; telegram: BotTelegramLink }
   | { kind: 'lark'; lark: BotLarkApp }
+  | { kind: 'weixin'; weixin: BotWeixinAccount }
   | {
       kind: 'github'
       /** None: GitHub as a whole, until it is linked and installed. */ installation?: ConnectorGitHubInstallation
@@ -91,6 +94,7 @@ export type BotConnectorFacts<Connection extends ComposioSignIn, Tool extends Ap
   discordNeedsOwner?: (server: BotDiscordServer) => boolean
   telegramNeedsOwner?: (tg: BotTelegramLink) => boolean
   larkNeedsOwner?: (app: BotLarkApp) => boolean
+  weixinNeedsOwner?: (account: BotWeixinAccount) => boolean
   github: {
     /** The orgs Orca is installed in where the host is linked; none until read. */
     installations: readonly ConnectorGitHubInstallation[]
@@ -122,6 +126,7 @@ type ConnectorBot = Pick<
   | 'discordServers'
   | 'telegramBots'
   | 'larkApps'
+  | 'weixinAccounts'
   | 'members'
   | 'github'
   | 'google'
@@ -243,6 +248,15 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
         hints: [app.botName, app.appId]
       }
     )
+  }
+  for (const account of botWeixinAccounts(bot)) {
+    const entry = {
+      kind: 'weixin' as const,
+      key: `weixin:${account.ilinkBotId}`,
+      weixin: account,
+      needsOwner: facts.weixinNeedsOwner?.(account) ?? false
+    }
+    add(entry, { service: 'WeChat', hints: [account.botName] })
   }
   if (bot.github) {
     const removed = bot.github.removedInstallationIds ?? []

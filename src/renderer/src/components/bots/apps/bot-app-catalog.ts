@@ -63,6 +63,7 @@ export const DIRECT_APPS: readonly BotDirectApp[] = [
   { route: 'connector', connector: 'telegram', category: 'chat' },
   { route: 'connector', connector: 'imessage', category: 'chat' },
   { route: 'connector', connector: 'lark', category: 'chat' },
+  { route: 'connector', connector: 'weixin', category: 'chat' },
   { route: 'connector', connector: 'linear', category: 'docs', composio: ['linear'] },
   { route: 'connector', connector: 'google', category: 'mail', composio: ['gmail'] },
   ...BOT_MCP_APPS.map(
@@ -98,6 +99,8 @@ export function directAppLine(app: BotDirectApp): string {
       return translate('bots.apps.line.telegram', 'Groups, topics, and direct messages')
     case 'lark':
       return translate('bots.apps.line.lark', 'Groups, threads, and direct messages')
+    case 'weixin':
+      return translate('bots.apps.line.weixin', 'Direct messages from the account you confirm')
     case 'linear':
       return translate('bots.apps.line.linear', 'Assigned issues and mentions')
     case 'google':

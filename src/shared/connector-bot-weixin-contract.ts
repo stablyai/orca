@@ -79,6 +79,10 @@ export type ConnectorWeixinLoginPollResult = {
   account?: ConnectorWeixinAccountStatus
 }
 
+export type ConnectorWeixinDiagnosticsResult = {
+  json: string
+}
+
 export type ConnectorWeixinFinishLoginResult =
   | { status: 'connected'; account: ConnectorWeixinAccountStatus }
   | { status: 'failed'; reason: string }

@@ -30536,7 +30536,8 @@
       "needYou_other": "{{count}} 个需要你",
       "addAnotherServer": "添加另一个服务器",
       "telegram": "在 Telegram 群组、论坛话题和私信中与 bot 聊天。",
-      "lark": "在飞书或 Lark 群组和私信中与 bot 聊天。"
+      "lark": "在飞书或 Lark 群组和私信中与 bot 聊天。",
+      "weixin": "只与你确认的那一个个人微信账号私聊。"
     },
     "files": {
       "tab": "文件"
@@ -31348,7 +31349,8 @@
         "intercom": "搜索对话、联系人和文章",
         "discord": "频道、讨论串和私信",
         "telegram": "群组、话题和私信",
-        "lark": "群组、讨论串和私信"
+        "lark": "群组、讨论串和私信",
+        "weixin": "仅与你确认的那一个账号私聊"
       },
       "mcp": {
         "adding": "正在添加 {{app}}…",
@@ -34084,6 +34086,62 @@
       "backTip": "返回（Esc）"
     },
     "offline": "离线",
+    "weixin": {
+      "serviceName": "微信",
+      "setup": {
+        "title": "把 {{name}} 连接到微信",
+        "intro": "用要和 {{name}} 对话的那个微信号扫码。只有这一个账号可以一对一发消息。",
+        "qrAria": "微信登录二维码",
+        "waiting": "用手机上的微信扫描这个二维码。",
+        "refreshing": "二维码已过期，正在显示新的二维码…",
+        "scanned": "已扫描。请在手机上确认登录。",
+        "enterCode": "输入微信在手机上显示的数字。",
+        "codeLabel": "微信上的数字",
+        "submitCode": "发送数字",
+        "codeRejected": "微信没有接受这组数字。",
+        "expired": "二维码已过期。",
+        "cancelled": "已取消设置。",
+        "failed": "无法开始微信登录，请重试。",
+        "tryAgain": "显示新的二维码",
+        "close": "关闭",
+        "connected": "已连接到微信",
+        "refreshed": "二维码已刷新 {{count}} 次。"
+      },
+      "card": {
+        "description": "只回复 {{handle}}",
+        "descriptionUnconfirmed": "等待你确认主人账号",
+        "howToAsk": "用你自己的微信给 {{name}} 发私信。它只在那一个会话里回复，绝不会主动发起对话。",
+        "replyOnly": "仅回复：不会主动发起对话、不会发到群聊，也不支持文件。",
+        "listensLocal": "{{host}} 唤醒时监听。",
+        "listensServer": "{{host}} 运行期间监听。",
+        "signedOut": "已退出登录",
+        "signedOutDetail": "微信拒绝了这个账号的登录，请重新扫码连接。",
+        "failedDetail": "无法在这台电脑上监听微信。",
+        "paused": "被微信暂停",
+        "pausedDetail": "微信暂停了该账号约一小时，之后会自动恢复。",
+        "needsOwner": "确认主人",
+        "confirmOwner": "确认主人",
+        "confirmOwnerDetail": "收到一个 Orca 尚未授权的账号发来的消息，未做任何回复。只有确认这是你的账号时再确认：{{userId}}",
+        "ownerConfirmed": "已确认主人",
+        "confirmOwnerFailed": "无法确认该主人账号。",
+        "retry": "重试",
+        "retryFailed": "无法重新开始监听微信。",
+        "reconnectingDetail": "与微信的连接断开，正在自动重试。",
+        "replyPaused": "回复已暂停",
+        "replyContextMissing": "这条回复所属的会话已不存在，因此没有发送。再给 bot 发一次消息即可重新打开会话。",
+        "replyContextStale": "微信不再接受该会话的回复上下文，因此没有发送。再给 bot 发一次消息即可继续。",
+        "scanAgain": "重新扫码",
+        "removeTitle": "断开 {{name}}？",
+        "removeNote": "这会在 {{host}} 上停止监听，并清除本机保存的登录信息。你的微信账号和聊天记录不受影响。",
+        "removeConfirm": "断开",
+        "removeAction": "断开…",
+        "removeFailed": "无法断开微信。",
+        "exportDiagnostics": "导出诊断信息",
+        "diagnosticsFailed": "无法导出诊断信息。",
+        "diagnosticsCopied": "诊断信息已复制到剪贴板",
+        "diagnosticsCopyFailed": "无法复制到剪贴板"
+      }
+    },
     "telegram": {
       "setup": {
         "title": "将 {{name}} 连接到 Telegram",

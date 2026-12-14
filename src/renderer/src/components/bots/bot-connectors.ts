@@ -20,6 +20,7 @@ import { useBotLark } from '@/lib/bot-lark-state'
 import { useBotLinear } from '@/lib/bot-linear-state'
 import { imessageState } from '@/lib/bot-imessage-state'
 import { useBotTelegram } from '@/lib/bot-telegram-state'
+import { useBotWeixin } from '@/lib/bot-weixin-state'
 import {
   botDiscordServers,
   botLarkApps,
@@ -36,6 +37,7 @@ import { LarkIcon } from '../icons/LarkIcon'
 import { LinearIcon } from '../icons/LinearIcon'
 import { SlackIcon } from '../icons/SlackIcon'
 import { TelegramIcon } from '../icons/TelegramIcon'
+import { WeixinIcon } from '../icons/WeixinIcon'
 import { useWebhooksConnector } from './webhooks/use-webhooks-connector'
 
 export type BotConnector = {
@@ -45,6 +47,7 @@ export type BotConnector = {
     | 'discord'
     | 'telegram'
     | 'lark'
+    | 'weixin'
     | 'google'
     | 'linear'
     | 'github'
@@ -79,6 +82,15 @@ export const BOT_CONNECTORS: readonly BotConnector[] = [
     available: true,
     add: 'link'
   },
+  {
+    id: 'weixin',
+    get label() {
+      return translate('bots.weixin.serviceName', 'WeChat')
+    },
+    Icon: WeixinIcon,
+    available: true,
+    add: 'link'
+  },
   { id: 'google', label: 'Google', Icon: GoogleIcon, available: true, add: 'link' },
   { id: 'linear', label: 'Linear', Icon: LinearIcon, available: true, add: 'link' },
   { id: 'github', label: 'GitHub', Icon: GitHubIcon, available: true, add: 'link' },
@@ -105,12 +117,14 @@ export function useBotConnectorAvailable(
   const discord = useBotDiscord(hostId)
   const telegram = useBotTelegram(hostId)
   const lark = useBotLark(hostId)
+  const weixin = useBotWeixin(hostId)
   const cloudOn = {
     linear: cloudHasIt(linear.status),
     github: cloudHasIt(github.status),
     discord: discord.status === 'ready' && discord.discord.allowed,
     telegram: localConnectorAvailable(telegram),
-    lark: localConnectorAvailable(lark)
+    lark: localConnectorAvailable(lark),
+    weixin: localConnectorAvailable(weixin)
   }
   return (connector) =>
     connector.available &&
@@ -119,7 +133,8 @@ export function useBotConnectorAvailable(
     connector.id === 'github' ||
     connector.id === 'discord' ||
     connector.id === 'telegram' ||
-    connector.id === 'lark'
+    connector.id === 'lark' ||
+    connector.id === 'weixin'
       ? cloudOn[connector.id]
       : true)
 }
@@ -136,6 +151,7 @@ export function connectorAdded(
     (id === 'discord' && botDiscordServers(bot).length > 0) ||
     (id === 'telegram' && botTelegramBots(bot).length > 0) ||
     (id === 'lark' && botLarkApps(bot).length > 0) ||
+    (id === 'weixin' && (bot.weixinAccounts?.length ?? 0) > 0) ||
     (id === 'linear' && botLinearWorkspaces(bot).length > 0) ||
     (id === 'github' && bot.github !== null) ||
     (id === 'google' && bot.google === true)

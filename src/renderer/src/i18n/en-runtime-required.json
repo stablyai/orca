@@ -2055,6 +2055,11 @@
         "change": "Signing secret: {{sender}} · Change…"
       }
     },
+    "weixin": {
+      "setup": {
+        "expired": "This code expired."
+      }
+    },
     "whoCanAsk": {
       "removeAllPrompt_one": "Remove all {{count}}?",
       "removeAllPrompt_other": "Remove all {{count}}?"

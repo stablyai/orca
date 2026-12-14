@@ -1,0 +1,57 @@
+# Personal Weixin Connector
+
+Connect an Orca bot to one personal Weixin account so you can ask it questions from a normal WeChat one-to-one chat. This connector is **reply-only**: Orca answers messages you send it, in the chat you sent them from. It never starts a chat, never posts to a group, and never sends files.
+
+Orca talks to Tencent's own iLink bot API over outbound HTTPS from the computer (or paired `orca serve` host) hosting the bot. Nothing goes through Orca Cloud.
+
+The wire protocol below is taken from Tencent's published reference: <https://github.com/Tencent/openclaw-weixin/blob/main/docs/protocol.md>. Two things are **not** established by that document and are treated as unverified here: whether group mentions reach the bot with a usable reply target, and whether a scanned account id equals the `from_user_id` on later messages. That is why this first version answers only private messages and only after you confirm the owner locally.
+
+## Setup
+
+1. Open the bot in Orca and go to **Connectors → Add → WeChat**.
+2. A sign-in QR appears. Scan it with the WeChat account that will talk to the bot.
+3. If WeChat asks for digits, type them into the dialog; they are sent only to Weixin.
+4. The card shows **Confirm the owner** until you say so. The first message from an unknown account only records that account as a candidate: nothing is answered and the bot does not wake until you confirm that it is yours.
+
+One account per bot. Scanning again replaces the account and clears what the old one had (see _Disconnect_ below).
+
+## Using It
+
+- Send the bot a direct message from the confirmed account. Orca answers in that same chat.
+- Plain text only: images, voice, files and video are ignored.
+- Group messages are refused outright: the published protocol does not document a reliable group mention or reply target, so Orca does not pretend to support it.
+
+## What You Get
+
+- **State on the card**: listening, reconnecting, paused by Weixin, signed out, or reply paused, with the reason.
+- **Retry**: restarts listening without rescanning, from the same message cursor.
+- **Scan again**: a new sign-in QR, e.g. after Weixin rejected the old sign-in.
+- **Disconnect**: stops listening on this computer, removes the stored sign-in, and deletes the message cursor, the seen-message claims and every reply binding for that account.
+- **Export diagnostics**: states, transitions, sanitized API errors and ignore counts. Never the token, the QR content, account ids or message text.
+
+## Message Cursor and Restarts
+
+`getupdates` is a long poll carrying `get_updates_buf`; Orca keeps exactly one poll in flight per account and saves the cursor only after a whole batch has been handled. A crash or a failed batch therefore replays from the same cursor, and each message is claimed by `message_id` (or `client_id`) before any work starts, so a replay is not handled twice and does not wake the bot again. Claims are kept for a day.
+
+The protocol's `ret: -14` answer pauses the account for an hour; Orca records the pause and stops polling until it expires. A 401/403 stops the poller and shows **Signed out**.
+
+## Replies
+
+Each answer is posted with the `context_token` of the message it answers. The binding is per conversation, and an answer is only sent when the binding still belongs to that same account and person:
+
+- no binding, a different person's binding, or a rebind elsewhere: nothing is sent, the reason shows on the card (`reply_context_missing`), and the pending answer is not retried forever.
+- a binding older than 24 hours: treated as stale (`reply_context_stale`); send the bot a new message to continue.
+- Weixin refusing the token: the binding is dropped and the reason shows.
+
+No proactive sends: Orca has no way to start a Weixin chat, so automations cannot post there either. That is a product decision for this version, not a claim about what the platform allows.
+
+## Not in This Version
+
+Multiple accounts per bot, media, group mentions, proactive sends and typing indicators are not implemented. Only the official hosts are accepted: an API base or redirect host that is not `https://ilinkai.weixin.qq.com` (or another `*.weixin.qq.com` / `*.wx.qq.com` host) is refused before a request is made.
+
+## Troubleshooting
+
+- **Signed out**: Weixin rejected the stored sign-in. Click **Scan again**.
+- **Reply paused**: the conversation the answer belonged to is gone. Send the bot a new message.
+- **Paused by Weixin**: the API answered `ret: -14`. Wait about an hour or click **Retry**.
+- **Nothing happens after confirming the owner**: only direct messages from that exact account id are answered, and only plain text.

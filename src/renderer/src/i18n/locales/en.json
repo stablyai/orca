@@ -31024,7 +31024,8 @@
       "needYou_other": "{{count}} need you",
       "addAnotherServer": "Add another server",
       "telegram": "Chat with the bot from Telegram groups, forum topics, and direct messages.",
-      "lark": "Chat with the bot from Feishu or Lark groups and direct messages."
+      "lark": "Chat with the bot from Feishu or Lark groups and direct messages.",
+      "weixin": "Chat with the bot in personal WeChat direct messages from the one account you confirm."
     },
     "files": {
       "tab": "Files"
@@ -33024,7 +33025,8 @@
         "intercom": "Search conversations, contacts and articles",
         "discord": "Channels, threads, and direct messages",
         "telegram": "Groups, topics, and direct messages",
-        "lark": "Groups, threads, and direct messages"
+        "lark": "Groups, threads, and direct messages",
+        "weixin": "Direct messages from the account you confirm"
       },
       "mcp": {
         "adding": "Adding {{app}}…",
@@ -34177,6 +34179,62 @@
         "title": "Sign out of Discord as @{{username}}?",
         "one": "{{bots}} answers on Discord now. It stops until you sign in as @{{username}} again.",
         "many": "{{bots}} answer on Discord now. They stop until you sign in as @{{username}} again."
+      }
+    },
+    "weixin": {
+      "serviceName": "WeChat",
+      "setup": {
+        "title": "Connect {{name}} to WeChat",
+        "intro": "Scan with the WeChat account that will talk to {{name}}. Only that account can ask, one to one.",
+        "qrAria": "WeChat sign-in code",
+        "waiting": "Scan this code with WeChat on your phone.",
+        "refreshing": "That code expired. Showing a new one…",
+        "scanned": "Scanned. Confirm the sign-in on your phone.",
+        "enterCode": "Enter the digits WeChat shows on your phone.",
+        "codeLabel": "Digits from WeChat",
+        "submitCode": "Send digits",
+        "codeRejected": "WeChat did not accept those digits.",
+        "expired": "This code expired.",
+        "cancelled": "Setup cancelled.",
+        "failed": "Could not start the WeChat sign-in. Try again.",
+        "tryAgain": "Show a new code",
+        "close": "Close",
+        "connected": "Connected to WeChat",
+        "refreshed": "Code refreshed {{count}} time(s)."
+      },
+      "card": {
+        "description": "Replies to {{handle}} only",
+        "descriptionUnconfirmed": "Waiting for you to confirm the owner",
+        "howToAsk": "Send {{name}} a direct message from your own WeChat. It replies in that chat only, and never starts one.",
+        "replyOnly": "Replies only: it cannot start a chat, send to a group, or carry files.",
+        "listensLocal": "Listens while {{host}} is awake.",
+        "listensServer": "Listens while {{host}} is running.",
+        "signedOut": "Signed out",
+        "signedOutDetail": "WeChat rejected this account sign-in. Scan again to reconnect.",
+        "failedDetail": "Could not listen to WeChat on this computer.",
+        "paused": "Paused by WeChat",
+        "pausedDetail": "WeChat paused this account for about an hour. It resumes on its own.",
+        "needsOwner": "Confirm the owner",
+        "confirmOwner": "Confirm owner",
+        "confirmOwnerDetail": "A message arrived from an account Orca has not authorized. Nothing was answered. Confirm it only if that account is yours: {{userId}}",
+        "ownerConfirmed": "Owner confirmed",
+        "confirmOwnerFailed": "Could not confirm that owner.",
+        "retry": "Retry",
+        "retryFailed": "Could not restart WeChat listening.",
+        "reconnectingDetail": "Lost the connection to WeChat. Retrying on its own.",
+        "replyPaused": "Reply paused",
+        "replyContextMissing": "The conversation this answer belongs to is gone, so nothing was sent. Message the bot again to reopen it.",
+        "replyContextStale": "WeChat no longer accepts the reply context for that chat, so nothing was sent. Message the bot again to continue.",
+        "scanAgain": "Scan again",
+        "removeTitle": "Disconnect {{name}}?",
+        "removeNote": "This stops listening on {{host}} and clears the sign-in from this computer. Your WeChat account and chats are untouched.",
+        "removeConfirm": "Disconnect",
+        "removeAction": "Disconnect…",
+        "removeFailed": "Could not disconnect WeChat.",
+        "exportDiagnostics": "Export diagnostics",
+        "diagnosticsFailed": "Could not export diagnostics.",
+        "diagnosticsCopied": "Diagnostics copied to clipboard",
+        "diagnosticsCopyFailed": "Could not copy to the clipboard"
       }
     },
     "telegram": {

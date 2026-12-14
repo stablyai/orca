@@ -31,6 +31,11 @@ const BotLarkSetupDialog = lazy(() =>
     default: module.BotLarkSetupDialog
   }))
 )
+const BotWeixinSetupDialog = lazy(() =>
+  import('./weixin/BotWeixinSetupDialog').then((module) => ({
+    default: module.BotWeixinSetupDialog
+  }))
+)
 const GoogleAccountsDialog = lazy(() =>
   import('./google/GoogleAccountsChoice').then((module) => ({
     default: module.GoogleAccountsDialog
@@ -126,6 +131,13 @@ export function useConnectorSetup(bot: Bot): {
           bot={bot}
           open
           onOpenChange={(next) => setSetupOpen(next ? 'lark' : null)}
+        />
+      ) : null}
+      {setupOpen === 'weixin' ? (
+        <BotWeixinSetupDialog
+          bot={bot}
+          open
+          onOpenChange={(next) => setSetupOpen(next ? 'weixin' : null)}
         />
       ) : null}
       {setupOpen === 'google-accounts' ? (
