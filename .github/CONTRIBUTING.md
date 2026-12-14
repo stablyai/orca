@@ -70,7 +70,7 @@ Version bumps, tags, and releases are maintainer-managed. Do not include release
 
 ### Community PRs
 
-We genuinely appreciate every bug fix, idea, and PR from the community. Because Orca ships fast with AI-assisted workflows, maintainers may directly adapt, re-implement, or fold your idea or fix into a fresh PR rather than going back and forth on the original PR first. When we do, we will credit you (including co-authorship where appropriate) and link back to your PR.
+We will credit you (including co-authorship where appropriate and a link back to your PR) whenever we build on your contribution. Because Orca ships fast with AI-assisted workflows, maintainers may directly adapt, re-implement, or fold your idea or fix into a fresh PR rather than going back and forth on the original PR first. We genuinely appreciate every bug fix, idea, and PR from the community.
 
 ## Getting Help
 

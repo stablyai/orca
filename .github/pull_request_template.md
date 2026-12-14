@@ -1,4 +1,4 @@
-> **Outside contributors:** Thanks for contributing! Because Orca ships fast with AI-assisted workflows, maintainers may directly adapt, re-implement, or fold your idea or fix into a fresh PR (with credit/co-authorship) rather than going back and forth here first ([details](https://github.com/stablyai/orca/blob/main/.github/CONTRIBUTING.md#community-prs)).
+> **Outside contributors:** We will credit you (with co-authorship where appropriate and a link back to your PR) if we build on your contribution—thanks for contributing! To keep AI-assisted shipping fast, maintainers may directly adapt or re-implement your idea or fix in a fresh PR rather than going back and forth here first ([details](https://github.com/stablyai/orca/blob/main/.github/CONTRIBUTING.md#community-prs)).
 
 ## ELI5
 
@@ -78,4 +78,4 @@ Ensure no issues in: Security, Cross-platform support (Linux, Windows, Mac), Rem
 - [ ] Self-reviewed for correctness, security, and performance
 - [ ] Cross-platform, SSH/remote, and path/shortcut impact considered (or N/A)
 - [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build` pass (or CI will cover; local preferred)
-- [ ] (Outside contributors) I understand maintainers may directly adapt or re-implement this idea/fix in a fresh PR with credit
+- [ ] (Outside contributors) I understand maintainers will credit me and may directly adapt or re-implement this idea/fix in a fresh PR
