@@ -1,9 +1,21 @@
-import { readdir, readFile, rmdir, unlink, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import {
+  chmod,
+  readdir,
+  readFile,
+  realpath,
+  rmdir,
+  rm,
+  stat,
+  unlink,
+  writeFile
+} from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseTree, type ParseError } from 'jsonc-parser'
 import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
+import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
 import { openCodeTuiPluginDirName } from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
 import { splitByteOrderMark } from '../../../shared/text/byte-order-mark'
 import {
@@ -88,6 +100,25 @@ async function readTextOrNull(path: string): Promise<string | null> {
   }
 }
 
+// Replace through a symlink so a dotfile-managed config keeps its link and mode.
+async function replaceTuiConfigAtomically(configPath: string, contents: string): Promise<void> {
+  const target = await realpath(configPath).catch(() => configPath)
+  const mode = await stat(target).then(
+    (stats) => stats.mode & 0o777,
+    () => undefined
+  )
+  const tmpPath = `${target}.${process.pid}.${randomUUID()}.tmp`
+  try {
+    await writeFile(tmpPath, contents, { encoding: 'utf8', mode })
+    if (mode !== undefined) {
+      await chmod(tmpPath, mode)
+    }
+    await renameFileWithWindowsRetryAsync(tmpPath, target)
+  } finally {
+    await rm(tmpPath, { force: true }).catch(() => {})
+  }
+}
+
 // OpenCode 1.x lists the TUI copy in tui.json; a dangling entry would fail its plugin load.
 async function unregisterOpenCodeTuiEntry(tuiEntry: string): Promise<void> {
   const configDir = dirname(dirname(dirname(tuiEntry)))
@@ -114,7 +145,8 @@ async function unregisterOpenCodeTuiEntry(tuiEntry: string): Promise<void> {
       }
     }
     if (next !== text) {
-      await writeFile(configPath, bom + next)
+      // Atomic like registration: a failed publish must not truncate the user's TUI config.
+      await replaceTuiConfigAtomically(configPath, bom + next)
     }
   }
 }
