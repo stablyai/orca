@@ -25,7 +25,6 @@ import type {
   WorktreeGroupBy
 } from '../../../../../../shared/sidebar-list/row-types'
 import { useTranslate } from '@/i18n/use-translate'
-import { REPO_HEADER_ACTION_BUTTON_CLASS } from './repo-header-action-button-class'
 import {
   handleRepoHeaderActionPointerDown,
   stopRepoHeaderKeyboardToggle,
@@ -82,7 +81,7 @@ export const OrphanRepoHeaderActionsMenu = React.memo(function OrphanRepoHeaderA
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                className={REPO_HEADER_ACTION_BUTTON_CLASS}
+                className="size-5 shrink-0 rounded-md text-muted-foreground transition-colors hover:bg-accent/70 hover:text-foreground"
                 data-repo-header-action=""
                 data-orphan-repo-header-action=""
                 aria-label={t(
