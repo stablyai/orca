@@ -15,6 +15,8 @@ import {
 import type { FeatureWallSetupProgress } from '../feature-wall/setup/feature-wall-setup-progress'
 import { SetupGuideProgressRing } from './SetupGuideProgressRing'
 import { useTranslate } from '@/i18n/use-translate'
+import { isMac } from '@/app-shell/chrome/app-window-chrome'
+import { preventSecondaryMenuSelection } from '@/components/ui/prevent-secondary-menu-selection'
 
 export function SetupGuideSidebarEntryBody({
   renderedProgress,
@@ -38,6 +40,7 @@ export function SetupGuideSidebarEntryBody({
       <ContextMenuTrigger asChild>
         <div
           ref={rowRef}
+          onPointerDown={preventSecondaryMenuSelection}
           className={cn(
             'flex w-full items-center rounded-md text-[13px] font-medium tracking-tight transition-colors',
             setupActive
@@ -48,7 +51,12 @@ export function SetupGuideSidebarEntryBody({
           <button
             type="button"
             data-contextual-tour-target="setup-guide-entry"
-            onClick={() => onOpenSetupGuide(firstUnfinishedSetupStepId)}
+            onClick={(event) => {
+              if (isMac && event.ctrlKey && !event.metaKey) {
+                return
+              }
+              onOpenSetupGuide(firstUnfinishedSetupStepId)
+            }}
             aria-current={setupActive ? 'page' : undefined}
             className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left"
           >
@@ -69,7 +77,12 @@ export function SetupGuideSidebarEntryBody({
             variant="ghost"
             size="xs"
             className="mr-1"
-            onClick={onHideSetupGuide}
+            onClick={(event) => {
+              if (isMac && event.ctrlKey && !event.metaKey) {
+                return
+              }
+              onHideSetupGuide()
+            }}
             aria-label={t(
               'auto.components.sidebar.SetupGuideSidebarEntry.b0a7bfc34c',
               'Hide from sidebar'
