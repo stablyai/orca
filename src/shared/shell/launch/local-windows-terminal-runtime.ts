@@ -3,7 +3,12 @@ import { terminalSpawnRepairRefusal } from '../../execution-host/project-runtime
 import type { GlobalSettings } from '../../settings/global-settings-types'
 
 type LocalWindowsTerminalRuntimeSettings =
-  | Partial<Pick<GlobalSettings, 'terminalWindowsShell' | 'terminalWindowsWslDistro'>>
+  | Partial<
+      Pick<
+        GlobalSettings,
+        'terminalWindowsShell' | 'terminalWindowsWslDistro' | 'terminalWindowsUseCustomShell'
+      >
+    >
   | undefined
 
 export type LocalWindowsTerminalRuntimeOptions = {
@@ -18,6 +23,16 @@ export function isWslShellName(shellPath: string | undefined): boolean {
 
 /** What a Windows-host spawn falls back to when neither the tab nor the setting names a Windows shell. */
 export const WINDOWS_HOST_LAST_RESORT_SHELL = 'powershell.exe'
+
+export function resolveConfiguredWindowsShell(
+  settings: LocalWindowsTerminalRuntimeSettings
+): string | undefined {
+  const savedShell = settings?.terminalWindowsShell
+  // Legacy WSL defaults predate project runtime selection.
+  return settings?.terminalWindowsUseCustomShell && isWslShellName(savedShell)
+    ? WINDOWS_HOST_LAST_RESORT_SHELL
+    : savedShell
+}
 
 /** A Windows-host runtime's shell: the tab's, else the setting's, skipping WSL choices it can't run. */
 export function getHostShellForProjectRuntime(
@@ -39,7 +54,7 @@ export function resolveLocalWindowsTerminalRuntimeOptions(args: {
   /** OpenSSH login shell; outranks only the shipped `powershell.exe` default, as on the relay. */
   sshLoginShell?: string
 }): LocalWindowsTerminalRuntimeOptions {
-  const configuredShell = args.settings?.terminalWindowsShell
+  const configuredShell = resolveConfiguredWindowsShell(args.settings)
   const settingsShell =
     args.sshLoginShell && (!configuredShell || configuredShell === 'powershell.exe')
       ? args.sshLoginShell

@@ -73,8 +73,12 @@ export function TerminalPane({
   const showWindowsShellSettings = !showPosixShellSettings || isWindowsTerminalHost
   const isMac = isMacUserAgent()
   const windowsShell = settings.terminalWindowsShell ?? 'powershell.exe'
+  const allowWindowsCustomShell =
+    isWindows && !showPosixShellSettings && hostScope?.target.kind !== 'environment'
   const showWindowsPowerShellImplementation =
-    showWindowsShellSettings && windowsShell === 'powershell.exe'
+    showWindowsShellSettings &&
+    windowsShell === 'powershell.exe' &&
+    !(allowWindowsCustomShell && settings.terminalWindowsUseCustomShell)
 
   const [shellValidationError, setShellValidationError] = useState<string | null>(null)
   const configuredShell = settings.terminalDefaultShell?.trim() ?? ''
@@ -289,9 +293,12 @@ export function TerminalPane({
       </SettingsGroup>
     ) : null,
     showWindowsShellSettings &&
-    matchesSettingsSearch(searchQuery, getTerminalWindowsShellSearchEntry()) ? (
+    (matchesSettingsSearch(searchQuery, getTerminalWindowsShellSearchEntry()) ||
+      (allowWindowsCustomShell &&
+        matchesSettingsSearch(searchQuery, getTerminalDefaultShellSearchEntry(t)))) ? (
       <TerminalWindowsShellSection
         key="windows-shell"
+        settings={settings}
         updateSettings={updateSettings}
         windowsShell={windowsShell}
         usesPwsh={
@@ -299,6 +306,7 @@ export function TerminalPane({
           settings.terminalWindowsPowerShellImplementation !== 'powershell.exe'
         }
         gitBashAvailable={gitBashAvailable}
+        allowCustomShell={allowWindowsCustomShell}
       />
     ) : null,
     matchesSettingsSearch(searchQuery, getTerminalRenderingSearchEntries()) ? (
