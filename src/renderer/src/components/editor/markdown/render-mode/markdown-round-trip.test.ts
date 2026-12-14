@@ -787,6 +787,25 @@ describe('fenced code after prose in a list item', () => {
   })
 
   it.each([
+    ['below a task', '1. a\n   - [ ] one\n         ```\n         x\n    - [ ] two'],
+    ['below a nested item', '1. a\n   - [ ] one\n     - sub\n           ```\n    - [ ] two']
+  ])('keeps the next task a sibling after an over-indented fence line %s', (_name, markdown) => {
+    const sibling = 'orderedList>listItem>taskList>taskItem>paragraph'
+    expect(textParents(markdown, 'two')).toEqual([sibling])
+    const once = roundTripMarkdown(markdown)
+    expect(textParents(once, 'two')).toEqual([sibling])
+    expect(roundTripMarkdown(once)).toBe(once)
+  })
+
+  it('keeps a fence inside a nested item of a task, with a task-like code line', () => {
+    const markdown =
+      '1. a\n   - [ ] one\n     - sub\n       - deep\n\n         ```\n         x\n    - [ ] y\n         ```\n   - [ ] two'
+    expect(codeBlocks(markdown).map((block) => block.text)).toHaveLength(1)
+    const sibling = 'orderedList>listItem>taskList>taskItem>paragraph'
+    expect(textParents(markdown, 'two')).toEqual([sibling])
+  })
+
+  it.each([
     ['1. lazy line', '1. a\n   - [ ] one\n   continuation', true],
     ['10. lazy line', '10. a\n    - [ ] one\n    continuation', true],
     ['2) lazy line', '2) a\n   - [ ] one\n   continuation', true],
