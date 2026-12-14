@@ -18,7 +18,10 @@ export function resolveOriginTurnEnd(input: {
   const { link } = linked
   const opener = turn.opener ?? turn.latestOpener
   const nonHome = link.bot?.kind !== 'bot-chat'
-  const matched = origin === 'local' && nonHome && conversationHeardTurn(linked, turn.originOpener)
+  const matched =
+    origin === 'local' &&
+    nonHome &&
+    conversationHeardTurn(linked, turn.originOpener, { requireActiveMirror: true })
   const originReported = matched && !turn.turnHasLocalSteer
   const turnId =
     originReported && ended.turnId === null ? (turn.turnStartedAt ?? ended.at) : ended.turnId
@@ -49,6 +52,6 @@ export function resolveOriginTurnEnd(input: {
         (current !== undefined &&
           current.link.source === link.source &&
           current.link.externalId === link.externalId &&
-          conversationHeardTurn(current, turn.originOpener)))
+          conversationHeardTurn(current, turn.originOpener, { requireActiveMirror: true })))
   }
 }

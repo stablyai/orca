@@ -65,6 +65,7 @@ export function PullRequestPageHeader({
   const ownerRepo = parseOwnerRepoFromItemUrl(workItem.url)
   const headBranch = workItem.branchName
   const baseBranch = workItem.baseRefName
+  const { additions, deletions } = displayWorkItem ?? workItem
   const stateBadgeItem = { ...workItem, state: localState }
   const workspaceLabel = hasAttachedWorkspace
     ? t('auto.components.PullRequestPage.c9e7094a7b', 'Resume workspace')
@@ -258,7 +259,34 @@ export function PullRequestPageHeader({
             </span>
           )}
         </span>
-        <span className="min-w-0 flex-1" />
+        <span className="@container/totals min-w-0 flex-1">
+          <span className="hidden gap-1 font-medium tabular-nums @min-[30ch]/totals:inline-flex">
+            {typeof additions === 'number' && (
+              <span className="text-[color:var(--git-decoration-added)]">
+                <span aria-hidden="true">+{additions.toLocaleString(intlLocale)}</span>
+                <span className="sr-only">
+                  {t(
+                    'auto.components.right.sidebar.source.control.branch.line.total.chip.8a9b97b666',
+                    '{{value0}} lines added',
+                    { value0: additions }
+                  )}
+                </span>
+              </span>
+            )}
+            {typeof deletions === 'number' && (
+              <span className="text-[color:var(--git-decoration-deleted)]">
+                <span aria-hidden="true">-{deletions.toLocaleString(intlLocale)}</span>
+                <span className="sr-only">
+                  {t(
+                    'auto.components.right.sidebar.source.control.branch.line.total.chip.52c366d88d',
+                    '{{value0}} lines deleted',
+                    { value0: deletions }
+                  )}
+                </span>
+              </span>
+            )}
+          </span>
+        </span>
         {attachedWorkspaceLabel ? (
           <span className="inline-flex min-w-0 shrink-[4] items-center gap-1.5 @max-2xl:hidden">
             <FolderKanban className="size-3.5 shrink-0" />

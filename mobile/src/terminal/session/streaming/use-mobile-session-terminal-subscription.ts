@@ -212,7 +212,7 @@ export function useMobileSessionTerminalSubscription(
             adoptDisplayMode(data.displayMode)
             // Refit after DOM settles because init can see transient scrollWidth.
             lifetime.scheduleSettledFit(ref)
-            // Measure viewport-less subscriptions after init, then retry within the bounded per-handle budget.
+            // Measure viewport-less subscriptions after init, then fit in place or retry within the bounded budget.
             runTerminalViewportFitPass({
               handle,
               seq,
@@ -220,6 +220,8 @@ export function useMobileSessionTerminalSubscription(
               hostRows,
               displayMode: typeof data.displayMode === 'string' ? data.displayMode : null,
               sentViewport: sentViewport ?? null,
+              client,
+              clientId,
               budget: viewportResubscribeBudgetRef.current,
               diagnostics,
               viewportRef,

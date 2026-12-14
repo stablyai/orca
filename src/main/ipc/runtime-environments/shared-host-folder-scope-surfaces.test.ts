@@ -1,6 +1,8 @@
+import { EventEmitter } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { BrowserWindow } from 'electron'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   bindPairedTeammateView,
@@ -20,6 +22,9 @@ import {
   SharedBotHostStore
 } from '../../bots/shared-with-me/shared-bot-host-store'
 import { createNotificationDeliveryService } from '../../notifications/notification-delivery-service'
+import { setWindowOwnershipReader } from '../../runtime/window-ownership/window-ownership-reader'
+import { registerAppWindow, resetAppWindowRegistryForTests } from '../../window/app-window-registry'
+import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { subscribePreparedRemoteRuntimeTransport } from './shared-host-folder-scope'
 
 const TEST_NOTIFICATION_SETTINGS: NotificationSettings = {
@@ -175,6 +180,28 @@ describe('shared-host folder scope surfaces (views, notifications, browser strea
   })
 
   it('routes main-raised notification clicks for shared agents to the share row and un-scopes mobile fanout', async () => {
+    const fakeWebContents = Object.assign(new EventEmitter(), {
+      id: 1,
+      isDestroyed: () => false,
+      send: (channel: string, payload: unknown) => {
+        hoisted.sentToWindow.push({ channel, payload })
+      }
+    })
+    const fakeWindow = Object.assign(new EventEmitter(), {
+      isDestroyed: () => false,
+      isFocused: () => false,
+      webContents: fakeWebContents
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: app-window-registry and selectWorkspace read only EventEmitter methods, isDestroyed/isFocused, and webContents.id/isDestroyed/send.
+    registerAppWindow(fakeWindow as unknown as BrowserWindow, { kind: 'main', restore: 'own' })
+    setWindowOwnershipReader({
+      ownerOf: () => MAIN_WINDOW_KEY,
+      claimsSnapshot: () => ({ claims: [], ownerByWorkspace: {}, revision: 0 })
+    })
+    cleanups.push(() => {
+      setWindowOwnershipReader(null)
+      resetAppWindowRegistryForTests()
+    })
     const { deliverNativeNotification } =
       await import('../notifications/native-notification-delivery')
     deliverNativeNotification(
@@ -190,12 +217,14 @@ describe('shared-host folder scope surfaces (views, notifications, browser strea
     )
     expect(hoisted.notificationClicks).toHaveLength(1)
     hoisted.notificationClicks[0]!()
-    expect(hoisted.sentToWindow).toContainEqual(
-      expect.objectContaining({
-        channel: 'ui:focusEditorTab',
-        payload: expect.objectContaining({ worktreeId: `folder:${SCOPED_FOLDER_ID}` })
-      })
-    )
+    await vi.waitFor(() => {
+      expect(hoisted.sentToWindow).toContainEqual(
+        expect.objectContaining({
+          channel: 'ui:focusEditorTab',
+          payload: expect.objectContaining({ worktreeId: `folder:${SCOPED_FOLDER_ID}` })
+        })
+      )
+    })
 
     const mobilePayloads: unknown[] = []
     const service = createNotificationDeliveryService({

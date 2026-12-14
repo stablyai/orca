@@ -1,3 +1,5 @@
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { EmulatorSessionInfo } from '../../../emulator/emulator-types'
 import type { StartupDraftNotPastedEvent } from '../../../../shared/agent-launch/contracts/startup-draft-not-pasted'
 import type { SleepingMailChange } from '../../../../shared/workspace/lifecycle/sleeping-mail-change'
 import type { TabViewModeChange } from '../../../../shared/workspace-layout/tab-view-mode-change'
@@ -46,8 +48,13 @@ import type {
   AgentPaneActivityChange
 } from '../../../../shared/agent-status/presentation/agent-list-status'
 
-export type FocusEditorTabOptions = { userInitiated: true } | { inPlace: true }
+export type ActivateWorktreeContext = {
+  hostId?: ExecutionHostId
+  fromCreate?: true
+  creatorWindowKey?: string
+}
 
+export type FocusEditorTabOptions = { userInitiated: true } | { inPlace: true }
 export type RuntimeNotifier = {
   automationsChanged?(payload: {
     selector?: { kind: 'self' } | { kind: 'ssh'; targetId: string } | { kind: 'orphan' }
@@ -76,7 +83,8 @@ export type RuntimeNotifier = {
     setup?: CreateWorktreeResult['setup'],
     startup?: WorktreeStartupLaunch,
     defaultTabs?: CreateWorktreeResult['defaultTabs'],
-    providesInitialSurface?: boolean
+    providesInitialSurface?: boolean,
+    context?: ActivateWorktreeContext
   ): boolean | void
   createTerminal(
     worktreeId: string,
@@ -225,6 +233,17 @@ export type RuntimeNotifier = {
   browserDriverChanged?(browserPageId: string, driver: RuntimeTerminalDriverState): void
   browserRemoteViewersChanged?(browserPageId: string, hasRemoteViewers: boolean): void
   clientHostedBrowserRowsChanged?(event: ClientHostedBrowserRowsEvent): void
+  emulatorAutoAttach?(
+    worktreeId: string,
+    info: EmulatorSessionInfo,
+    openTab?: boolean
+  ): boolean | void
+  emulatorPaneFocus?(worktreeId: string): boolean | void
+  emulatorSessionEnded?(
+    worktreeId: string,
+    deviceUdid: string,
+    deviceStopped: boolean
+  ): boolean | void
   /** The CLI, a phone or another client switched an agent's account on this host. */
   accountSelectedElsewhere?<A extends keyof AccountSelectedElsewhere>(
     agent: A,
