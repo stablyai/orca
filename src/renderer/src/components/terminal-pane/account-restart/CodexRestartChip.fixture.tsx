@@ -1,4 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { expectElementWraps } from '../../../component-fixtures/expect-element-wraps'
 import CodexRestartChip from './CodexRestartChip'
 
 const LEAF_1 = '11111111-1111-4111-8111-111111111111'
@@ -105,6 +106,11 @@ export const multiSessionNarrow360 = defineFixture({
   width: 360,
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture seeds only the slice fields CodexRestartChip reads.
   store: multiStore as never,
+  interact: (frame) =>
+    expectElementWraps(
+      () => frame.querySelector('[role="dialog"] button')?.parentElement,
+      'Codex restart actions'
+    ),
   render: () => (
     <PaneStage>
       <CodexRestartChip ptyId="pty-1" onReturnFocus={() => {}} />
