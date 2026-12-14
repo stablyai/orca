@@ -35,7 +35,8 @@ export function RuntimeServerRowInfo({
   const newerThanAppText = getRuntimeServerNewerThanAppText(remoteUpdate, t)
   const oldManualUpdate = getRuntimeServerOldManualUpdate(remoteUpdate, managedUpdateAvailable)
   return (
-    <span className="flex min-w-0 flex-1 shrink-100 items-center gap-1 overflow-hidden">
+    // Padding offset by negative margin keeps the (?) focus ring inside the clip without moving the line.
+    <span className="-my-0.5 -me-0.5 flex min-w-0 flex-1 shrink-100 items-center gap-1 overflow-hidden py-0.5 pe-0.5">
       {infoParts.length > 0 ? (
         <span className="min-w-0 shrink-100 truncate">{infoParts.join(' · ')}</span>
       ) : null}

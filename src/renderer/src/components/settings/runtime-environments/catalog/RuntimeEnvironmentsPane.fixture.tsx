@@ -282,6 +282,14 @@ export const unlistedDefault = paneFixture({
 export const missingDefault = paneFixture({ activeId: 'retired-server' })
 /** An older server that must be updated once by hand before remote updates work. */
 export const oldServerManualUpdate = paneFixture({ saved: [...servers, oldManualServer] })
+export const oldServerManualUpdateFocus = {
+  ...oldServerManualUpdate,
+  interact: async (frame: HTMLElement) => {
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    frame.querySelector<HTMLButtonElement>('button[aria-label="About manual update"]')?.focus()
+    await new Promise((resolve) => setTimeout(resolve, 120))
+  }
+}
 export const beforeHydration = paneFixture({ hydrated: false })
 export const minimumNoTargetVersion = paneFixture({
   width: 276,
