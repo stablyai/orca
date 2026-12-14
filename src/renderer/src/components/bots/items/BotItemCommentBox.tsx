@@ -116,7 +116,7 @@ function BotItemCommentField({
   const { draft, setDraft, flushDraftAppends } = useNativeChatDraft(scopeKey, ime.isComposing)
   const [caret, setCaret] = useState(draft.length)
   const access = useBotItemCommentAttachments(bot, item, attachTo)
-  // An outage blocks new files without changing the owner that uploads already under way check against.
+  // An outage hides Attach; uploads already under way keep their owner.
   const takesFiles = Boolean(access.session) && !access.hostNotice
   const { notices, setNotice } = useNativeChatComposerNotice(
     undefined,
@@ -165,7 +165,7 @@ function BotItemCommentField({
     terminalTabId: scopeKey,
     structuredWorktreeId: access.session ? attachTo?.worktreeId : undefined,
     structuredSession: access.session ?? undefined,
-    disabled: !takesFiles || hidden,
+    disabled: !access.session || hidden,
     attachResolvedPaths: attachments.attachResolvedPaths,
     pendingChips: attachments.pendingChips,
     setNotice
