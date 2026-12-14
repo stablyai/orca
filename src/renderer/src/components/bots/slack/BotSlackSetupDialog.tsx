@@ -178,7 +178,7 @@ function BotSlackSetupFlow({
       line={
         installedState?.state === 'installed' ? (
           t('bots.slack.connection.installedBy', 'installed by {{installer}}', {
-            installer: installedState.installerName ?? installedState.installerUserId
+            installer: installedState.installerName?.trim() || installedState.installerUserId
           })
         ) : reconnecting ? (
           <SlackOneLineIntro text={intro} />
