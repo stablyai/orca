@@ -137,10 +137,15 @@ function addGroupFolderPaths(
   if (folders.length === 0) {
     return
   }
+  // Collect each member's id copies once; resolving against the whole catalog rescans it per member.
+  const copiesById = new Map(folders.map((folder) => [folder.id, [] as typeof folders]))
+  for (const row of state.folderWorkspaces) {
+    copiesById.get(row.id)?.push(row)
+  }
   const index = buildFolderHostGroupIndex(state.projectGroups)
   for (const folder of folders) {
     const result = resolveQualifiedFolderWorkspaceResult(
-      state,
+      { ...state, folderWorkspaces: copiesById.get(folder.id) },
       folder.id,
       catalog.executionHostId,
       index
