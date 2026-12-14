@@ -132,39 +132,29 @@ function choiceList(property: Property): z.infer<typeof choiceSchema>[] | undefi
   return property.type === 'array' ? property.items?.anyOf : property.oneOf
 }
 
-/** The card shows a few fields; accepting a form whose required field it cut off would send it incomplete. */
-export function acpFormShowsEveryRequiredField(
+/** The card shows a few fields. An MCP server reads the answer as data, so a form with a field
+ *  the card cut off can't be answered: a required one would go incomplete, and an optional text
+ *  one would carry the "ask again" note the person never wrote. */
+export function acpFormShowsEveryField(
   params: unknown,
   presentation: AcpRequestPresentation
 ): boolean {
   const parsed = formSchema.safeParse(params)
-  if (!parsed.success) {
+  if (!parsed.success || presentation.body.kind !== 'question') {
     return false
   }
-  const { properties, required = [] } = parsed.data.requestedSchema
-  const requiredCount = new Set(required.filter((key) => Object.hasOwn(properties, key))).size
-  // Each shown required field is one question that can't be skipped.
-  const shown =
-    presentation.body.kind === 'question'
-      ? (presentation.body.questions ?? []).filter((question) => !question.skippable).length
-      : 0
-  return shown === requiredCount
+  const { properties, required } = parsed.data.requestedSchema
+  // A text companion rides on its choice field's question, so it needs no question of its own.
+  const { keys } = pairFormFields(properties, new Set(required))
+  return (presentation.body.questions ?? []).length === keys.length
 }
 
-/** Keeps form field identity while presenting choices and text on the existing question card.
- *  With `writeIns`, a choice field without a text companion also takes typed text as its value
- *  (added to an array's). */
-export function acpFormElicitationPresentation(
-  params: unknown,
-  { writeIns = false }: { writeIns?: boolean } = {}
-): AcpRequestPresentation {
-  const parsed = formSchema.safeParse(params)
-  if (!parsed.success) {
-    throw unsupportedForm()
-  }
-  const { message, requestedSchema } = parsed.data
-  const properties = requestedSchema.properties
-  const required = new Set(requestedSchema.required)
+/** Each field that gets its own question (`keys`), and the "other" text box that rides on a choice
+ *  field's question instead (`otherKeys`; `otherChoiceKeys` when the choice lists "other"). */
+function pairFormFields(
+  properties: Record<string, Property>,
+  required: ReadonlySet<string>
+): { keys: string[]; otherKeys: Map<string, string>; otherChoiceKeys: Set<string> } {
   const isTextCompanion = (candidate: string): boolean => {
     const other = properties[candidate]
     return (
@@ -201,6 +191,24 @@ export function acpFormElicitationPresentation(
   }
   const companions = new Set(otherKeys.values())
   const keys = Object.keys(properties).filter((key) => !companions.has(key))
+  return { keys, otherKeys, otherChoiceKeys }
+}
+
+/** Keeps form field identity while presenting choices and text on the existing question card.
+ *  With `writeIns`, a choice field without a text companion also takes typed text as its value
+ *  (added to an array's). */
+export function acpFormElicitationPresentation(
+  params: unknown,
+  { writeIns = false }: { writeIns?: boolean } = {}
+): AcpRequestPresentation {
+  const parsed = formSchema.safeParse(params)
+  if (!parsed.success) {
+    throw unsupportedForm()
+  }
+  const { message, requestedSchema } = parsed.data
+  const properties = requestedSchema.properties
+  const required = new Set(requestedSchema.required)
+  const { keys, otherKeys, otherChoiceKeys } = pairFormFields(properties, required)
   if (keys.length === 0) {
     throw unsupportedForm()
   }

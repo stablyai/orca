@@ -1,7 +1,7 @@
 import type { AcpRequestPresentation } from '../../../acp/acp-dialects/acp-dialect'
 import {
   acpFormElicitationPresentation,
-  acpFormShowsEveryRequiredField
+  acpFormShowsEveryField
 } from '../../../acp/requests/acp-form-elicitation'
 import { isCodexMcpToolApproval } from './codex-mcp-tool-approval'
 
@@ -16,5 +16,5 @@ export function codexMcpFormPresentation(params: unknown): AcpRequestPresentatio
   } catch {
     return null
   }
-  return acpFormShowsEveryRequiredField(params, presentation) ? presentation : null
+  return acpFormShowsEveryField(params, presentation) ? presentation : null
 }

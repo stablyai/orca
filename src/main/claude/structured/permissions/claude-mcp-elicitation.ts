@@ -6,7 +6,7 @@ import type { AcpRequestPresentation } from '../../../acp/acp-dialects/acp-diale
 import { pendingAcpResolution } from '../../../acp/acp-dialects/acp-dialect'
 import {
   acpFormElicitationPresentation,
-  acpFormShowsEveryRequiredField
+  acpFormShowsEveryField
 } from '../../../acp/requests/acp-form-elicitation'
 import { acpUrlElicitationPresentation } from '../../../acp/requests/acp-url-elicitation'
 import type { ClaudeElicitationForm } from './claude-prompt-registry'
@@ -112,8 +112,6 @@ export function claudeElicitationForm(request: ElicitationRequest): ClaudeElicit
   } catch {
     return null
   }
-  // Accepting a form whose required field the card cut off would send it incomplete.
-  return acpFormShowsEveryRequiredField(params, presentation)
-    ? fromPresentation(presentation)
-    : null
+  // A field the card cut off would go back missing or filled with a note the person never wrote.
+  return acpFormShowsEveryField(params, presentation) ? fromPresentation(presentation) : null
 }

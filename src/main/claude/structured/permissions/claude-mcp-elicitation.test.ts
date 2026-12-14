@@ -142,9 +142,43 @@ describe('claudeElicitationForm', () => {
           required: Array.from({ length: 12 }, (_, index) => `f${index}`)
         }
       }
+    ],
+    [
+      // Accepting it would send the server a note in a field the person never saw.
+      'an optional field the card would cut off',
+      {
+        requestedSchema: {
+          type: 'object',
+          properties: Object.fromEntries(
+            Array.from({ length: 5 }, (_, index) => [`f${index}`, { type: 'string' }])
+          ),
+          required: ['f0', 'f1', 'f2', 'f3']
+        }
+      }
     ]
   ])('shows no card for %s', (_, request) => {
     expect(claudeElicitationForm({ serverName: 's', message: 'm', ...request })).toBeNull()
+  })
+
+  it('shows a form whose extra field is the text box for a choice', () => {
+    const form = claudeElicitationForm({
+      serverName: 's',
+      message: 'm',
+      mode: 'form',
+      requestedSchema: {
+        type: 'object',
+        properties: {
+          f0: { type: 'string' },
+          f1: { type: 'string' },
+          f2: { type: 'string' },
+          region: { type: 'string', enum: ['eu-west', 'us-east'] },
+          region_other: { type: 'string' }
+        },
+        required: ['f0', 'f1', 'f2']
+      }
+    })
+    const questions = form?.body.kind === 'question' ? (form.body.questions ?? []) : []
+    expect(questions).toHaveLength(4)
   })
 })
 
