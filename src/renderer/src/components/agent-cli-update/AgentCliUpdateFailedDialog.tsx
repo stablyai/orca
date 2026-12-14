@@ -13,6 +13,7 @@ import {
   type AgentCliUpdateFailureRequest
 } from './agent-cli-update-failure-modal'
 import { useAgentCliUpdate } from './use-agent-cli-update'
+import { appStoreActions } from '@/store/actions'
 
 /** A failed update of the user's own CLI: the command Orca ran, where, and its output. */
 export default function AgentCliUpdateFailedDialog(): React.JSX.Element | null {
@@ -23,7 +24,7 @@ export default function AgentCliUpdateFailedDialog(): React.JSX.Element | null {
 
 function FailedDialog({ request }: { request: AgentCliUpdateFailureRequest }): React.JSX.Element {
   const t = useTranslate()
-  const closeModal = useAppStore((s) => s.closeModal)
+  const closeModal = appStoreActions.closeModal
   const target = useMemo(() => agentCliUpdateHostTarget(request.hostKey), [request.hostKey])
   const { update, run } = useAgentCliUpdate(target, request.agent)
   const host = useStructuredAgentSessionHostPlace(target)

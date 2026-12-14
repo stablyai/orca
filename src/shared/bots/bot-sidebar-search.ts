@@ -72,15 +72,15 @@ export function parseBotSearchQuery(query: string): BotSearchQuery | null {
   return { phrase, tokens: phrase.split(WHITESPACE).filter(Boolean) }
 }
 
-type IndexedText = FoldedBotSearchText & { wordStarts: number[] }
+export type IndexedText = FoldedBotSearchText & { wordStarts: number[] }
 
-function indexText(text: string): IndexedText {
+export function indexText(text: string): IndexedText {
   const folded = foldBotSearchText(text)
   const wordStarts = [...folded.folded.matchAll(WORD)].map((match) => match.index)
   return { ...folded, wordStarts }
 }
 
-function matchIndexed(text: IndexedText, query: BotSearchQuery): BotSearchRange[] | null {
+export function matchIndexed(text: IndexedText, query: BotSearchQuery): BotSearchRange[] | null {
   const at = text.folded.indexOf(query.phrase)
   if (at !== -1) {
     return [sourceRange(text, at, at + query.phrase.length)]

@@ -129,6 +129,14 @@ export function isBotGroupMemberSession(sessionId: string | null | undefined): s
   return sessionId?.startsWith('bot-group-member-') === true
 }
 
+/** The group room seat an automation's bot target runs in, if it runs in one. */
+export function botGroupRoomSeatOfTarget(
+  target: { runsIn: string; chat?: { sessionId: string } } | undefined
+): string | undefined {
+  const seat = target?.runsIn === 'chat' ? target.chat?.sessionId : undefined
+  return isBotGroupMemberSession(seat) ? seat : undefined
+}
+
 /** A remote member's id in mentions and reply audiences: bot ids are unique only per computer. */
 export const botGroupRemoteKey = remoteMemberKey
 
