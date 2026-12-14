@@ -49,6 +49,7 @@ export function splitWorkspaceLayoutPort(
 ): Pick<
   WindowOwnershipLayoutPort,
   | 'readWorkspace'
+  | 'isOutdatedHost'
   | 'hasLayoutPartition'
   | 'activeTabOfGroup'
   | 'tabLabel'
@@ -72,6 +73,7 @@ export function splitWorkspaceLayoutPort(
         ? r.readWorkspace(ws)
         : partitionOf(ws)?.layout.workspaces[getWorktreeIdFromHostIdentity(ws)]
     },
+    isOutdatedHost: (hostId) => deps.remoteLayouts?.()?.isOutdatedHost(hostId) ?? false,
     hasLayoutPartition: (ws) => {
       const r = pureRemoteOf(ws)
       return r ? r.hasLayoutPartition(ws) : partitionOf(ws) != null

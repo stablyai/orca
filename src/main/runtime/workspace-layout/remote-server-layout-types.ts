@@ -184,6 +184,7 @@ export type RemoteServerCatalogLookup = {
 
 export type RemoteSplitWorkspaceLayouts = {
   readonly isPureClientHost: (hostId: ExecutionHostId) => boolean
+  readonly isOutdatedHost: (hostId: ExecutionHostId) => boolean
   readonly readWorkspace: (ws: WorkspaceIdentity) => WorkspaceLayout | undefined
   readonly hasLayoutPartition: (ws: WorkspaceIdentity) => boolean
   readonly tabLabel: (ws: WorkspaceIdentity, tabId: string) => string | null

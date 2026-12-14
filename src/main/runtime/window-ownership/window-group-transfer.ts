@@ -50,7 +50,10 @@ export async function executeTabsMove(
   const ws = workspaceIdentityOf(hostId, workspaceKey)
   const layout = ports.layout.readWorkspace?.(ws)
   if (!layout || params.tabIds.length === 0) {
-    return { ok: false, code: 'item_not_found' }
+    return {
+      ok: false,
+      code: !layout && ports.layout.isOutdatedHost?.(hostId) ? 'host_outdated' : 'item_not_found'
+    }
   }
   if (params.tabIds.some((tabId) => groupOfTab(layout, tabId) === undefined)) {
     return { ok: false, code: 'item_not_found' }
