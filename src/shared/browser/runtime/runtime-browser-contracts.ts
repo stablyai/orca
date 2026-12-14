@@ -315,6 +315,8 @@ export type BrowserCaptureStartResult = { capturing: boolean }
 export type BrowserCaptureStopResult = { stopped: boolean }
 export type BrowserTabCreateResult = {
   browserPageId: string
+  /** Where the page actually opened after any fallback. Older hosts omit this. */
+  placement?: 'desktop' | 'server'
   /** Layout owner: the frame that shows the created tab; older hosts omit it. */
   frameSeq?: number
 }

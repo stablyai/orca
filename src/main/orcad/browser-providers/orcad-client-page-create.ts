@@ -1,3 +1,4 @@
+import type { BrowserTabCreateResult } from '../../../shared/browser/runtime/runtime-browser-contracts'
 import type { RuntimeBrowserCommands } from '../../runtime/browser/commands/browser-commands'
 import type { RuntimeBrowserCommandHost } from '../../runtime/browser/commands/browser-command-contracts'
 import { browserTabCreateClientPageStartsActive } from '../../runtime/browser/tabs/browser-tab-create-publication'
@@ -23,7 +24,7 @@ export async function createOrcadClientTab(
   engineAvailable: () => boolean,
   engineCanStream: () => boolean,
   requireCreatedPage: (value: unknown) => { browserPageId: string }
-): Promise<unknown> {
+): Promise<BrowserTabCreateResult> {
   if (params?.placement?.kind === 'client') {
     const placement = params.placement
     const worktree = params.worktree
@@ -37,8 +38,8 @@ export async function createOrcadClientTab(
   }
   const hasEngine = engineAvailable()
   const streamableEngine = hasEngine && engineCanStream()
-  const createOnEngine = async (): Promise<unknown> => {
-    const created = await forward([params, caller])
+  const createOnEngine = async (): Promise<BrowserTabCreateResult> => {
+    const created = requireCreatedPage(await forward([params, caller]))
     if (
       hasEngine &&
       browserTabCreateClientPageStartsActive(params?.activate) &&
@@ -46,7 +47,7 @@ export async function createOrcadClientTab(
     ) {
       await yieldClientPageSelection(host, params?.worktree)
     }
-    return created
+    return { ...created, placement: 'server' }
   }
   // Unstreamable engine tabs reach no client: this host's own agents get one only by asking (--headless).
   const isAgentDefaultCreate = !(
@@ -55,7 +56,7 @@ export async function createOrcadClientTab(
     caller?.opensPageLink
   )
   const refuseEngine = hasEngine && !streamableEngine && isAgentDefaultCreate
-  const engineOr = (mismatch: string | null): (() => Promise<unknown>) =>
+  const engineOr = (mismatch: string | null): (() => Promise<BrowserTabCreateResult>) =>
     refuseEngine ? () => Promise.reject(hiddenEngineTabRefusal(mismatch)) : createOnEngine
   const mismatch = pairedDesktopTabMismatch(params)
   // Agent tabs without a workspace cannot appear in any workspace's tab strip unless --headless is explicit.
@@ -85,9 +86,7 @@ export async function createOrcadClientTab(
       host,
       params ?? {},
       orcadBrowserProfileId(params?.profileId),
-      hasEngine && (asked || streamableEngine)
-        ? async () => requireCreatedPage(await fallback())
-        : undefined,
+      hasEngine && (asked || streamableEngine) ? fallback : undefined,
       caller?.signal,
       workspace
     )

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { BrowserTabCreateResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
@@ -85,7 +86,7 @@ export class RuntimeBrowserTabCreation {
   async browserTabCreate(
     requested: BrowserTabCreateRequest,
     caller?: BrowserTabCreateCaller
-  ): Promise<{ browserPageId: string }> {
+  ): Promise<BrowserTabCreateResult> {
     // A host with no window has no layout to split: its tab opens plain, here or on a paired desktop.
     const params =
       requested.split &&
@@ -145,7 +146,7 @@ export class RuntimeBrowserTabCreation {
     // Headless hosts use offscreen WebContents because no renderer webview exists.
     if (this.host.getAvailableAuthoritativeWindowId() === null) {
       const offscreen = this.host.getOffscreenBrowserBackend()
-      const createOffscreen = async (): Promise<{ browserPageId: string }> => {
+      const createOffscreen = async (): Promise<BrowserTabCreateResult> => {
         if (!offscreen) {
           throw new BrowserError('browser_error', 'This host does not support browser panes.')
         }
@@ -215,7 +216,7 @@ export class RuntimeBrowserTabCreation {
       }
       if (params.waitForRegistration === true) {
         void navigate().catch(() => {})
-        return { browserPageId }
+        return { browserPageId, placement: 'desktop' }
       }
       try {
         await navigate()
@@ -224,7 +225,7 @@ export class RuntimeBrowserTabCreation {
       }
     }
 
-    return { browserPageId }
+    return { browserPageId, placement: 'desktop' }
   }
 
   private async createOffscreenTab(
@@ -234,7 +235,7 @@ export class RuntimeBrowserTabCreation {
     url: string,
     worktreeId: string | undefined,
     focus: BrowserTabCreateFocusResolution
-  ): Promise<{ browserPageId: string }> {
+  ): Promise<BrowserTabCreateResult> {
     const startPage = (browserPageId?: string) =>
       offscreen.createTab({
         url,
@@ -281,7 +282,7 @@ export class RuntimeBrowserTabCreation {
     caller: BrowserTabCreateCaller | undefined,
     worktreeId: string | undefined,
     focus: BrowserTabCreateFocusResolution
-  ): Promise<{ browserPageId: string }> {
+  ): Promise<BrowserTabCreateResult> {
     await publishCreatedBrowserSessionTab(this.host, {
       placementKind: 'offscreen',
       browserPageId,
@@ -292,7 +293,7 @@ export class RuntimeBrowserTabCreation {
       ...(caller?.followsFromTabId ? { followsFromTabId: caller.followsFromTabId } : {}),
       targetGroupId: params.targetGroupId
     })
-    return { browserPageId }
+    return { browserPageId, placement: 'server' }
   }
 
   async browserOpenUrlOnClient(

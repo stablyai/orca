@@ -1,6 +1,7 @@
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
 import type {
   BrowserTabAnnotationsResult,
+  BrowserTabCreateResult,
   BrowserTabCurrentResult,
   BrowserTabListResult,
   BrowserTabShowResult,
@@ -95,7 +96,7 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
     // Why the caller's tab: the split should sit beside the terminal that ran the command, not
     // wherever the user last clicked. Spread conditionally so a plain create keeps its old payload.
     const callerTabId = process.env.ORCA_TAB_ID
-    const result = await client.call<{ browserPageId: string }>(
+    const result = await client.call<BrowserTabCreateResult>(
       'browser.tabCreate',
       {
         url,
@@ -108,7 +109,12 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
       },
       { timeoutMs: 60_000 }
     )
-    printResult(result, json, (v) => `Created tab ${v.browserPageId}`)
+    printResult(result, json, ({ browserPageId, placement }) => {
+      const created = `Created tab ${browserPageId}`
+      return placement === 'server' || placement === 'desktop'
+        ? `${created} on the ${placement}`
+        : created
+    })
   },
   'tab close': async ({ flags, client, cwd, json }) => {
     const index = getPresentNonNegativeIntegerFlag(flags, 'index')

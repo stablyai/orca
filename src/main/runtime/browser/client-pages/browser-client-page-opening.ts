@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { BrowserTabCreateResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { openClientPageTabFirst } from './browser-client-page-tab-record'
 import { BrowserError } from '../../../browser/browser-error'
 import { activeRpcBrowserPagePicker } from '../../../browser/agent-browser/session-routing/person-pick-hold'
@@ -74,9 +75,10 @@ export async function createBrowserClientPage(
   host: BrowserClientPageOpeningHost,
   params: BrowserClientPageCreateParams,
   context: BrowserClientPageContext
-): Promise<{ browserPageId: string }> {
+): Promise<BrowserTabCreateResult> {
   const start = (page = params.page) => startBrowserClientPage(host, { ...params, page }, context)
-  return openClientPageTabFirst(host, params, context, start) ?? start()
+  const created = await (openClientPageTabFirst(host, params, context, start) ?? start())
+  return { ...created, placement: 'desktop' }
 }
 
 async function startBrowserClientPage(
@@ -189,11 +191,11 @@ export async function createBrowserPageOnPairedHost(
   params: Omit<BrowserClientPageCreateParams, 'placement'> & { worktree?: string },
   browserProfileId: string,
   /** The server's own browser, used when no paired desktop takes the page. */
-  fallback?: () => Promise<{ browserPageId: string }>,
+  fallback?: () => Promise<BrowserTabCreateResult>,
   signal?: AbortSignal,
   /** The caller's own resolve of `params.worktree`, reused instead of resolving again. */
   resolvedWorktree?: Promise<ResolvedWorkspace>
-): Promise<{ browserPageId: string }> {
+): Promise<BrowserTabCreateResult> {
   signal?.throwIfAborted()
   const { worktree: selector, ...rest } = params
   const worktree = selector
