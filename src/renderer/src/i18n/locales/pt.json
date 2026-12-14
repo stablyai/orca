@@ -28172,6 +28172,14 @@
     "inputAriaLabel": "Entrada do terminal"
   },
   "fileExplorer": {
+    "worktree": {
+      "home": "Espaço de trabalho do bot",
+      "openPicker": "Espaço de trabalho: {{name}}. Abre a lista de worktrees.",
+      "search": "Pesquisar worktrees",
+      "noMatches": "Nenhum worktree correspondente",
+      "otherHost": "Outro host",
+      "otherHostHint": "Em outro host; este painel lê os arquivos através do host do bot."
+    },
     "root": {
       "label": "Raiz do explorador",
       "full": "Raiz do repositório",

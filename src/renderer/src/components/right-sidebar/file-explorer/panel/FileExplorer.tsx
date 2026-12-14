@@ -21,6 +21,8 @@ import {
   getListeningFileExplorerWorktreePath,
   getVisibleFileExplorerWorktreePath
 } from '../navigation/file-explorer-reset'
+import { FILE_EXPLORER_FULL_ROOT } from '../../../../../../shared/file-listing/file-explorer-display-root'
+import { useFileExplorerBrowseWorktree } from '../navigation/use-file-explorer-browse-worktree'
 import { FileExplorerBackgroundMenu } from './FileExplorerBackgroundMenu'
 import { FileExplorerFilesTreePane } from '../tree/FileExplorerFilesTreePane'
 import { FileExplorerToolbar } from './FileExplorerToolbar'
@@ -61,6 +63,8 @@ function FileExplorerFiles(): React.JSX.Element {
   const stoppedWslHost = useWslHostReadOutage(activeWorktreeId)
   const activeWorktree = useActiveWorktree()
   const activeRepo = useRepoById(activeWorktree?.repoId ?? null)
+  const { browsedPath, browsingOther, browsedWorktreeId, worktreeSwitcher } =
+    useFileExplorerBrowseWorktree({ activeWorktreeId, activeWorktree })
   // Why: a folder workspace has no repo row, so only the catalog owner names its SSH host.
   const openInOwner = useAppStore((s) =>
     getWorkspaceFileRevealOwner(s, activeWorktreeId, {
@@ -82,10 +86,16 @@ function FileExplorerFiles(): React.JSX.Element {
   const savedRoot = useAppStore((s) =>
     activeWorktreeId ? s.explorerDisplayRootByWorktree[activeWorktreeId] : undefined
   )
-  const rootOptions = useMemo(() => getExplorerDisplayRootOptions(activeWorktree), [activeWorktree])
-  const rootChoice = resolveExplorerDisplayRootChoice(rootOptions, savedRoot)
+  // Sparse scoping belongs to the panel's own worktree; a browsed worktree shows its full root.
+  const rootOptions = useMemo(
+    () => (browsingOther ? null : getExplorerDisplayRootOptions(activeWorktree)),
+    [activeWorktree, browsingOther]
+  )
+  const rootChoice = browsingOther
+    ? FILE_EXPLORER_FULL_ROOT
+    : resolveExplorerDisplayRootChoice(rootOptions, savedRoot)
   const rootNavigation = useFileExplorerRootNavigation(activeWorktreeId, rootChoice, rootOptions)
-  const worktreePath = activeWorktree?.taskFolderRoot ?? activeWorktree?.path ?? null
+  const worktreePath = browsedPath ?? activeWorktree?.taskFolderRoot ?? activeWorktree?.path ?? null
   const displayRootPath = getExplorerDisplayRootPath(worktreePath, rootChoice)
   const displayDepth = getExplorerDisplayDepth(worktreePath, displayRootPath)
   // Search results cover the tree; treat that like the old search view so hidden tree work pauses.
@@ -146,7 +156,12 @@ function FileExplorerFiles(): React.JSX.Element {
       ),
     [expanded, visibleFilesWorktreePath, displayRootPath, worktreePath]
   )
-  const tree = useFileExplorerTree(worktreePath, effectiveExpanded, activeWorktreeId)
+  // Re-root the tree under the browsed worktree: a different tree id resets caches and reloads.
+  const tree = useFileExplorerTree(
+    worktreePath,
+    effectiveExpanded,
+    browsingOther && browsedWorktreeId ? browsedWorktreeId : activeWorktreeId
+  )
   const searchControlRef = useRef<FileExplorerSearchControl>(null)
   const clearSearch = useCallback(() => searchControlRef.current?.clear(), [])
   const openSearch = useCallback(
@@ -209,6 +224,7 @@ function FileExplorerFiles(): React.JSX.Element {
   const paneState = useFileExplorerTreePaneState({
     onRevealOutsideRoot: rootNavigation.revealOutsideRoot,
     activeWorktreeId,
+    gitStatusWorktreeId: browsingOther && browsedWorktreeId ? browsedWorktreeId : activeWorktreeId,
     activeRepo,
     worktreePath,
     visibleFilesWorktreePath,
@@ -297,6 +313,7 @@ function FileExplorerFiles(): React.JSX.Element {
           {...getRouteForLocalPathOpenOwner(openInOwner)}
           workspaceId={activeWorktreeId}
           hostOnly={readOnly}
+          worktreeSwitcher={worktreeSwitcher}
           refresh={manualRefresh}
           canRefresh={!searchActive}
           canCollapseAll={canCollapseAll}
@@ -312,7 +329,7 @@ function FileExplorerFiles(): React.JSX.Element {
           searchToggleRef={searchToggleRef}
           onToggleSearch={toggleSearch}
         />
-        {activeWorktree?.isSparse && (
+        {activeWorktree?.isSparse && !browsingOther && (
           <FileExplorerScopeNotice
             rootSelect={
               rootOptions

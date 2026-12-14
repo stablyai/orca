@@ -27468,6 +27468,14 @@
     "undo": "실행 취소"
   },
   "fileExplorer": {
+    "worktree": {
+      "home": "봇 워크스페이스",
+      "openPicker": "워크스페이스: {{name}}. 워크트리 목록을 엽니다.",
+      "search": "워크트리 검색",
+      "noMatches": "일치하는 워크트리가 없습니다",
+      "otherHost": "다른 호스트",
+      "otherHostHint": "다른 호스트에 있습니다. 이 패널은 봇 자체 호스트를 통해 파일을 읽습니다."
+    },
     "root": {
       "label": "탐색기 루트",
       "full": "저장소 루트",

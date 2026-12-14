@@ -28670,6 +28670,14 @@
     "inputAriaLabel": "Ввод в терминал"
   },
   "fileExplorer": {
+    "worktree": {
+      "home": "Рабочее пространство бота",
+      "openPicker": "Рабочее пространство: {{name}}. Открывает список worktree.",
+      "search": "Поиск worktree",
+      "noMatches": "Нет подходящих worktree",
+      "otherHost": "Другой хост",
+      "otherHostHint": "На другом хосте; эта панель читает файлы через хост бота."
+    },
     "root": {
       "label": "Корень проводника",
       "full": "Корень репозитория",

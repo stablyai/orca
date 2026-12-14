@@ -27964,6 +27964,14 @@
     "undo": "Annuler"
   },
   "fileExplorer": {
+    "worktree": {
+      "home": "Espace de travail du bot",
+      "openPicker": "Espace de travail : {{name}}. Ouvre la liste des worktrees.",
+      "search": "Rechercher des worktrees",
+      "noMatches": "Aucun worktree correspondant",
+      "otherHost": "Autre hôte",
+      "otherHostHint": "Sur un autre hôte ; ce panneau lit les fichiers via l'hôte du bot."
+    },
     "root": {
       "label": "Racine de l’explorateur",
       "full": "Racine du dépôt",

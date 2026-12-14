@@ -27692,6 +27692,14 @@
     "inputAriaLabel": "Terminal input"
   },
   "fileExplorer": {
+    "worktree": {
+      "home": "Bot workspace",
+      "openPicker": "Workspace: {{name}}. Opens the worktree list.",
+      "search": "Search worktrees",
+      "noMatches": "No matching worktrees",
+      "otherHost": "Different host",
+      "otherHostHint": "On another host; this panel reads files through the bot's own host."
+    },
     "root": {
       "label": "Explorer root",
       "full": "Repository root",

@@ -27468,6 +27468,14 @@
     "undo": "元に戻す"
   },
   "fileExplorer": {
+    "worktree": {
+      "home": "Botのワークスペース",
+      "openPicker": "ワークスペース: {{name}}。ワークツリー一覧を開きます。",
+      "search": "ワークツリーを検索",
+      "noMatches": "一致するワークツリーはありません",
+      "otherHost": "別のホスト",
+      "otherHostHint": "別のホスト上にあります。このパネルはBot自身のホスト経由でファイルを読み取ります。"
+    },
     "root": {
       "label": "エクスプローラーのルート",
       "full": "リポジトリのルート",
