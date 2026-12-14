@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs'
+import { mkdir, rm } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
@@ -28,18 +29,19 @@ export class ManagedDataAccountService {
       (contents) => ocState.managedDataAccountStateSchema.parse(JSON.parse(contents)),
       removeDirectory
     )
-    if (existsSync(root)) {
-      for (const provider of ['opencode', 'devin'] as const) {
-        void this.mutate(async () => {
-          const state = this.list(provider)
-          await this.profileRemoval.retry(provider, new Set(state.accounts.map((a) => a.id)), state)
-          await ocState.reconcileSharedOpenCodeStartup(this.ocCallbacks(), provider, state)
-        }).catch(() => {
-          console.warn(
-            '[managed-data-accounts] Could not read accounts for private directory cleanup.'
-          )
-        })
-      }
+    for (const provider of ['opencode', 'devin'] as const) {
+      void this.mutate(async () => {
+        if (!(await ocStore.pathExistsAsync(root))) {
+          return
+        }
+        const state = this.list(provider)
+        await this.profileRemoval.retry(provider, new Set(state.accounts.map((a) => a.id)), state)
+        await ocState.reconcileSharedOpenCodeStartup(this.ocCallbacks(), provider, state)
+      }).catch(() => {
+        console.warn(
+          '[managed-data-accounts] Could not read accounts for private directory cleanup.'
+        )
+      })
     }
   }
 
@@ -75,7 +77,7 @@ export class ManagedDataAccountService {
         }
       }
       const directory = join(this.root, provider, id)
-      mkdirSync(directory, { recursive: true, mode: 0o700 })
+      await mkdir(directory, { recursive: true, mode: 0o700 })
       this.assertOwned(directory)
       try {
         const integrations = await captureDataAccountCredentials(
@@ -104,7 +106,7 @@ export class ManagedDataAccountService {
           // Unreadable registry metadata cannot prove the profile is unregistered.
         }
         if (!registered) {
-          rmSync(directory, { recursive: true, force: true })
+          await rm(directory, { recursive: true, force: true }).catch(() => {})
         }
         throw error
       }
@@ -179,8 +181,12 @@ export class ManagedDataAccountService {
   transcriptEnvironments(provider: ManagedDataAccountProvider): Record<string, string>[] {
     const state = this.list(provider)
     if (provider === 'opencode') {
-      return ocState.openCodeTranscriptEnvironments(this.root, state, (id) =>
-        this.environmentForAccount(provider, id, state)
+      return ocState.openCodeTranscriptEnvironments(
+        this.root,
+        state,
+        existsSync,
+        (p) => this.assertOwned(p),
+        (id) => this.environmentForAccount(provider, id, state)
       )
     }
     const selected = state.accounts.filter((account) => account.id === state.activeAccountId)
@@ -234,9 +240,11 @@ export class ManagedDataAccountService {
     }
     const legacyDir = join(this.root, provider, account.id.toLowerCase())
     const shared =
-      provider === 'opencode' && ocStore.isSharedOpenCodeAccount(account) && !preferLegacy
+      provider === 'opencode' &&
+      ocStore.isSharedOpenCodeAccount(account) &&
+      !(preferLegacy && existsSync(join(legacyDir, 'data')))
     const directory = shared ? ocStore.sharedOpenCodeDirectory(this.root) : legacyDir
-    if (!shared) {
+    if (!shared || existsSync(directory)) {
       this.assertOwned(directory)
     }
     return { id: account.id, directory, shared }
