@@ -4,6 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { RailPage, RailPageScroll } from '@/components/rail-page/RailPage'
 import { RailPageHeader, RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
+import { useRailPageEscape } from '@/components/rail-page/use-rail-page-escape'
 import { fleetCoordinatorLabel } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 import { FLEET_SNAPSHOT_UNREADABLE } from './use-fleet-dashboard'
 import { useFleetCoordinator } from './use-fleet-coordinator'
@@ -39,6 +40,7 @@ function isFleetTab(value: string): value is FleetTab {
 export default function FleetPage(): React.JSX.Element {
   const t = useTranslate()
   const closePage = useAppStore((s) => s.closeFleetPage)
+  useRailPageEscape(closePage)
   const view = useAppStore((s) => s.fleetView)
   const opened = useMemo<FleetCoordinatorRef>(
     () => ({ key: fleetTargetKey(view.target), target: view.target, label: view.label }),

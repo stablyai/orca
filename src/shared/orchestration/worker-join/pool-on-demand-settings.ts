@@ -6,6 +6,9 @@ import type { WorkWeight } from '../hosts/host-registry-contract'
 /** Label of an on-demand pool's manager link: Orca mints it with the install command, never by hand. */
 export const POOL_MANAGER_LINK_LABEL = 'orca:pool-manager'
 
+/** Host label marking a joined Orca as the manager of the pool it names; such a host takes no work. */
+export const POOL_MANAGER_LABEL = 'orca.dev/pool-manager'
+
 export const JOINABLE_POOL_MODES = ['fixed', 'on-demand'] as const
 export type JoinablePoolMode = (typeof JOINABLE_POOL_MODES)[number]
 

@@ -111,14 +111,17 @@ export function HostResourceBars({ levels }: { levels: HostResourceLevels }): Re
   return <HostMetricBarList metrics={metrics} compact />
 }
 
-/** A host's CPU, memory, disk and worker slots as bars. */
+/** A host's CPU, memory, disk and worker slots as bars; a host that takes no work leaves slots out. */
 export function FleetHostMetricBars({
   host,
-  at
+  at,
+  slots = true
 }: {
   host: FleetHost
   at: string
+  slots?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  return <HostMetricBarList metrics={hostResourceMetrics(t, fleetHostResourceSample(host, at))} />
+  const metrics = hostResourceMetrics(t, fleetHostResourceSample(host, at))
+  return <HostMetricBarList metrics={slots ? metrics : metrics.filter((m) => m.id !== 'slots')} />
 }

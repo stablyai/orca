@@ -146,6 +146,8 @@ export function FleetPoolsTab({
         <FleetSectionError error={join?.join.workers.error} />
         <FleetWorkerGroups
           tree={tree}
+          coordinator={coordinator}
+          at={snapshot.at}
           listClassName="space-y-2"
           renderEntry={(entry) => (
             <li key={entry.host.environmentId}>

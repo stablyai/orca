@@ -1,5 +1,7 @@
-import { useMemo, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
+import { ChevronDown } from 'lucide-react-native'
+import { DisclosureChevron } from '../components/list/DisclosureChevron'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
@@ -10,6 +12,7 @@ import type {
 import {
   fleetCoordinatorLabel,
   fleetHostStateLabel,
+  fleetPoolManagerState,
   type FleetTranslate
 } from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 import {
@@ -25,6 +28,10 @@ import {
   type FleetHostAgents
 } from '../../../src/shared/orchestration/fleet-dashboard/fleet-host-agents'
 import type { FleetHistory } from '../../../src/shared/orchestration/fleet-dashboard/fleet-history-contract'
+import {
+  isFleetHostExpanded,
+  setFleetHostExpanded
+} from '../../../src/shared/orchestration/fleet-dashboard/fleet-expanded-hosts'
 import type { JoinedWorker } from '../../../src/shared/orchestration/worker-join/worker-join-contract'
 import type { MobileFleetActions } from './use-mobile-fleet-actions'
 import type { WorkerJoinSheets } from './worker-join-sheet-state'
@@ -53,18 +60,22 @@ import { hostResourceMetrics } from './host-resource-metrics'
 function FleetHostBars({
   host,
   at,
-  history
+  history,
+  slots = true
 }: {
   host: FleetHost
   at: string
   history: FleetHistory | null
+  /** false for a host that takes no work (a pool's manager). */
+  slots?: boolean
 }) {
   const t = useMobileTranslation()
+  const metrics = hostResourceMetrics(t, fleetHostResourceSample(host, at))
   return (
     <>
       <MobileHostMetricBars
         compact
-        metrics={hostResourceMetrics(t, fleetHostResourceSample(host, at))}
+        metrics={slots ? metrics : metrics.filter((m) => m.id !== 'slots')}
       />
       {history ? (
         <MobileHostHistoryBars history={history} environmentId={host.environmentId} />
@@ -162,6 +173,7 @@ export function MobileFleetWorkerTree({
         onOpenReclaim={onOpenReclaim ? () => onOpenReclaim({ id: 'local', name: hostName }) : null}
       />
       <WorkerPart
+        expansionKey={`${selfKey}:machines`}
         title={t('fleet.tree.machines', 'VMs and machines ({{n}})', {
           n: tree.machines.reduce((n, g) => n + g.entries.length, 0)
         })}
@@ -173,6 +185,7 @@ export function MobileFleetWorkerTree({
         lowDisk={lowDisk}
       />
       <WorkerPart
+        expansionKey={`${selfKey}:pooled`}
         title={t('fleet.tree.kubernetes', 'Kubernetes and pools ({{n}})', {
           n: tree.pooled.reduce((n, g) => n + g.entries.length, 0)
         })}
@@ -231,7 +244,20 @@ export function MobileFleetWorkerTree({
   )
 }
 
+/** Open until the owner first closes it; kept per key while the app runs. */
+function useFleetSectionOpen(key: string): [boolean, () => void] {
+  const [open, setOpen] = useState(() => isFleetHostExpanded(key, true))
+  return [
+    open,
+    () => {
+      setFleetHostExpanded(key, !open)
+      setOpen(!open)
+    }
+  ]
+}
+
 function WorkerPart({
+  expansionKey,
   title,
   empty,
   groups,
@@ -240,6 +266,7 @@ function WorkerPart({
   onOpen,
   lowDisk
 }: {
+  expansionKey: string
   title: string
   empty: string
   groups: FleetWorkerGroup[]
@@ -250,57 +277,94 @@ function WorkerPart({
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
+  const [open, toggle] = useFleetSectionOpen(expansionKey)
+  // Pools fold one by one; the group draws its rows flat so ListGroup puts hairlines between them.
+  const [, setRevision] = useState(0)
+  const groupKey = (group: FleetWorkerGroup) => `${expansionKey}:${group.key}`
+  const toggleGroup = (group: FleetWorkerGroup) => {
+    setFleetHostExpanded(groupKey(group), !isFleetHostExpanded(groupKey(group), true))
+    setRevision((n) => n + 1)
+  }
+  const entryRow = (entry: FleetWorkerEntry) => (
+    <ListRow
+      key={entry.host.environmentId}
+      title={fleetHostName(entry.host)}
+      subtitle={joinedLine([
+        noResourcesText(t, entry.host),
+        entry.host.fleetRole === 'stopping' ? t('fleet.role.leaving', 'Leaving the fleet') : null,
+        computerUseText(t, entry.host),
+        entry.joined && !entry.joined.connected
+          ? t('fleet.join.workers.offline', 'not connected')
+          : null
+      ])}
+      fullWidthDetail
+      detail={<FleetHostBars host={entry.host} at={at} history={history} />}
+      value={fleetHostStateLabel(t, entry.host)}
+      valueColor={fleetStateColor(colors, entry.host)}
+      accessory={lowDisk(entry.host)}
+      navigates
+      onPress={() => onOpen(entry)}
+    />
+  )
+  const managerRow = (manager: FleetWorkerEntry) => (
+    <ListRow
+      key={`manager:${manager.host.environmentId}`}
+      title={t('fleet.tree.manager', 'Manager {{name}}', { name: fleetHostName(manager.host) })}
+      subtitle={noResourcesText(t, manager.host) ?? undefined}
+      fullWidthDetail
+      detail={<FleetHostBars host={manager.host} at={at} history={null} slots={false} />}
+      value={fleetPoolManagerState(t, manager) ?? undefined}
+      navigates
+      onPress={() => onOpen(manager)}
+    />
+  )
+  const groupRows = (group: FleetWorkerGroup): ReactNode[] => {
+    if (group.kind !== 'pooled') {
+      const head =
+        group.entries.length > 1 ? (
+          <ListRow
+            key={`${group.key}:head`}
+            title={t('fleet.tree.machine', '{{name}} · {{n}} servers on one machine', {
+              name: group.label,
+              n: group.entries.length
+            })}
+            wrapTitle
+          />
+        ) : null
+      return [head, ...group.entries.map(entryRow)]
+    }
+    const groupOpen = isFleetHostExpanded(groupKey(group), true)
+    return [
+      <ListRow
+        key={`${group.key}:head`}
+        title={t('fleet.tree.pool', 'Pool {{name}} · {{n}} members · {{load}} running', {
+          name: group.label,
+          n: group.entries.length,
+          load: fleetGroupLoad(group)
+        })}
+        wrapTitle
+        expanded={groupOpen}
+        accessory={
+          <DisclosureChevron expanded={groupOpen} collapsedDeg={-90} expandedDeg={0}>
+            <ChevronDown size={15} color={colors.textMuted} strokeWidth={2.2} />
+          </DisclosureChevron>
+        }
+        onPress={() => toggleGroup(group)}
+      />,
+      ...(groupOpen
+        ? [group.manager ? managerRow(group.manager) : null, ...group.entries.map(entryRow)]
+        : [])
+    ]
+  }
   return (
     <>
-      <SectionHeader title={title} />
-      <ListGroup>
-        {groups.length === 0 ? <ListRow title={empty} wrapTitle /> : null}
-        {groups.flatMap((group) => [
-          ...(group.kind === 'pooled' || group.entries.length > 1
-            ? [
-                <ListRow
-                  key={`${group.key}:head`}
-                  title={
-                    group.kind === 'pooled'
-                      ? t('fleet.tree.pool', 'Pool {{name}} · {{n}} members · {{load}} running', {
-                          name: group.label,
-                          n: group.entries.length,
-                          load: fleetGroupLoad(group)
-                        })
-                      : t('fleet.tree.machine', '{{name}} · {{n}} servers on one machine', {
-                          name: group.label,
-                          n: group.entries.length
-                        })
-                  }
-                  wrapTitle
-                />
-              ]
-            : []),
-          ...group.entries.map((entry) => (
-            <ListRow
-              key={entry.host.environmentId}
-              title={fleetHostName(entry.host)}
-              subtitle={joinedLine([
-                noResourcesText(t, entry.host),
-                entry.host.fleetRole === 'stopping'
-                  ? t('fleet.role.leaving', 'Leaving the fleet')
-                  : null,
-                computerUseText(t, entry.host),
-                entry.joined && !entry.joined.connected
-                  ? t('fleet.join.workers.offline', 'not connected')
-                  : null
-              ])}
-              fullWidthDetail
-              detail={<FleetHostBars host={entry.host} at={at} history={history} />}
-              value={fleetHostStateLabel(t, entry.host)}
-              valueColor={fleetStateColor(colors, entry.host)}
-              accessory={lowDisk(entry.host)}
-              navigates
-              onPress={() => onOpen(entry)}
-            />
-          ))
-        ])}
-      </ListGroup>
+      <SectionHeader title={title} expanded={open} onToggle={toggle} />
+      {open ? (
+        <ListGroup>
+          {groups.length === 0 ? <ListRow title={empty} wrapTitle /> : null}
+          {groups.flatMap(groupRows)}
+        </ListGroup>
+      ) : null}
     </>
   )
 }

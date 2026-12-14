@@ -115,7 +115,7 @@ export function FleetCoordinatorNode({
           <FleetHostMetricBars host={self} at={snapshot.at} />
         </div>
       ) : null}
-      {open && tree ? (
+      {open && tree && snapshot ? (
         <div className="mt-3 space-y-3 border-t border-border pt-3">
           <FleetHostAgentList state={agents} nowMs={nowMs} expansionKey={`${ref.key}:local`} />
           {self ? (
@@ -129,6 +129,8 @@ export function FleetCoordinatorNode({
           <FleetHistorySection scope={{ kind: 'host', environmentId: 'local' }} />
           <FleetWorkerGroups
             tree={tree}
+            coordinator={coordinator}
+            at={snapshot.at}
             renderEntry={(entry) => (
               <FleetWorkerRow
                 key={entry.host.environmentId}

@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 
 function isEditableElement(target: EventTarget | null): target is HTMLElement {
   return (
@@ -9,8 +10,8 @@ function isEditableElement(target: EventTarget | null): target is HTMLElement {
   )
 }
 
-/** Null leaves Escape alone (a pane embedded in Settings). */
-export function useMobilePageEscape(onClose: (() => void) | null): void {
+/** Esc closes a rail page; null leaves Escape alone (a pane embedded in Settings). */
+export function useRailPageEscape(onClose: (() => void) | null): void {
   // Why: mirror Automations/Tasks — Esc first exits field focus, then closes the page.
   useEffect(() => {
     if (!onClose) {
@@ -18,7 +19,11 @@ export function useMobilePageEscape(onClose: (() => void) | null): void {
     }
     const close = onClose
     function onKeyDown(event: KeyboardEvent): void {
-      if (event.key !== 'Escape' || event.defaultPrevented) {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) {
+        return
+      }
+      // Dialogs, sheets and menus own Escape before the page.
+      if (hasVisibleOverlay()) {
         return
       }
       const target = event.target

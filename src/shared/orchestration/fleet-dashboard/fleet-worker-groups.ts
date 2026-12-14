@@ -1,5 +1,6 @@
 import { COORDINATOR_HOST_ID } from '../hosts/host-registry-contract'
 import type { JoinedWorker } from '../worker-join/worker-join-contract'
+import { POOL_MANAGER_LABEL } from '../worker-join/pool-on-demand-settings'
 import type { FleetHost, FleetPool } from './fleet-dashboard-contract'
 
 /** Machines are joined hosts and paired servers; pooled are pool members (Kubernetes pods). */
@@ -19,6 +20,8 @@ export type FleetWorkerGroup = {
   /** The machine's or the pool's name. */
   label: string
   entries: FleetWorkerEntry[]
+  /** A pool's manager: it takes no work, so it is never one of the entries. */
+  manager: FleetWorkerEntry | null
 }
 
 /** remote: paired servers that are remote hosts only (the worker fleet keeps placed work off them). */
@@ -51,22 +54,27 @@ function appendTo(
   key: string,
   kind: FleetWorkerKind,
   label: string,
-  entry: FleetWorkerEntry
+  entry: FleetWorkerEntry,
+  asManager = false
 ): void {
-  const group = groups.get(key)
-  groups.set(
-    key,
-    group
-      ? { ...group, entries: [...group.entries, entry] }
-      : { key, kind, label, entries: [entry] }
-  )
+  const group = groups.get(key) ?? { key, kind, label, entries: [], manager: null }
+  if (!asManager) {
+    groups.set(key, { ...group, entries: [...group.entries, entry] })
+  } else if (group.manager === null || managerRank(entry) > managerRank(group.manager)) {
+    groups.set(key, { ...group, manager: entry })
+  }
+}
+
+// A replaced manager's row may linger until pruned: the connected one, else the live one, wins.
+function managerRank(entry: FleetWorkerEntry): number {
+  return entry.joined?.connected ? 2 : entry.host.leaseState === 'live' ? 1 : 0
 }
 
 const byLabel = (a: FleetWorkerGroup, b: FleetWorkerGroup): number =>
   String(a.label).localeCompare(String(b.label))
 
-/** A coordinator's workers (every host but itself), grouped by machine or by pool; remote hosts
- *  only apart, without worker rows. */
+/** A coordinator's workers (every host but itself), grouped by machine or by pool; a pool's manager
+ *  rides on its pool, never as a member; remote hosts only apart, without worker rows. */
 export function groupFleetWorkers(
   hosts: readonly FleetHost[],
   pools: readonly FleetPool[],
@@ -109,6 +117,18 @@ export function groupFleetWorkers(
     const join = joinedById.get(host.environmentId) ?? null
     if (host.fleetRole === 'remote' && join === null) {
       remote.push({ host, joined: null, pool: null })
+      continue
+    }
+    const managed = host.labels?.[POOL_MANAGER_LABEL] ?? null
+    if (typeof managed === 'string' && managed !== '') {
+      appendTo(
+        pooled,
+        `pool:${managed}`,
+        'pooled',
+        managed,
+        { host, joined: join, pool: managed },
+        true
+      )
       continue
     }
     const pool = poolOf(host, join, members)

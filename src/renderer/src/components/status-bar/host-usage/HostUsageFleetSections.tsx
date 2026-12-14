@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import {
+  fleetHostName,
   groupFleetWorkers,
   type FleetWorkerEntry,
   type FleetWorkerGroup
@@ -13,6 +14,7 @@ import {
 } from '../../../../../shared/orchestration/fleet-dashboard/fleet-worker-text'
 import { hostResourceLevels } from '../../../../../shared/orchestration/fleet-dashboard/fleet-host-resource-history-contract'
 import type { FleetHistory } from '../../../../../shared/orchestration/fleet-dashboard/fleet-history-contract'
+import { fleetPoolManagerState } from '../../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 import { fleetPoolMembersText } from '../../../../../shared/orchestration/fleet-dashboard/fleet-pool-members'
 import type {
   FleetHost,
@@ -127,6 +129,39 @@ function WorkerHostRow({
   )
 }
 
+/** A pool's manager: its name, state and room, never a worker of the pool; opens it in Fleet. */
+function PoolManagerRow({
+  entry,
+  onOpen
+}: {
+  entry: FleetWorkerEntry
+  onOpen: (environmentId: string) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const { host } = entry
+  const resources = host.facts?.resources ?? null
+  const state = fleetPoolManagerState(t, entry)
+  const title = t('fleet.tree.manager', 'Manager {{name}}', { name: fleetHostName(host) })
+  // Why: the whole card opens the host; the name button carries it for the keyboard.
+  return (
+    <li
+      className="flex cursor-pointer flex-col gap-1 rounded px-1 py-1 hover:bg-accent/70"
+      onClick={() => onOpen(host.environmentId)}
+      data-host-usage-pool-manager={host.environmentId}
+    >
+      <button
+        type="button"
+        className="flex w-full min-w-0 items-center gap-1.5 text-left"
+        aria-label={[title, state].filter(Boolean).join(' · ')}
+      >
+        <span className="min-w-0 flex-1 truncate text-foreground">{title}</span>
+        {state ? <span className="shrink-0 text-muted-foreground">{state}</span> : null}
+      </button>
+      {resources ? <HostResourceBars levels={hostResourceLevels(resources)} /> : null}
+    </li>
+  )
+}
+
 function PoolGroup({
   group,
   data,
@@ -147,6 +182,7 @@ function PoolGroup({
       <SectionToggle open={open} onToggle={toggle} title={group.label} detail={detail} indent />
       {open ? (
         <ul className="ml-3">
+          {group.manager ? <PoolManagerRow entry={group.manager} onOpen={onOpen} /> : null}
           {group.entries.map((entry) => (
             <WorkerHostRow
               key={entry.host.environmentId}

@@ -12,12 +12,18 @@ const LISTS = ['local:local', 'local:env-build-box-1'].flatMap((host) => [
   `${host}:placed`
 ])
 
+// The worker sections and the pool start open.
+const SECTIONS = ['local:machines', 'local:pooled', 'local:pool:ci-pool']
+
 function setup(): void {
   pretendMacUserAgent()
   stubSampleFleetRuntime()
   // Open lists outlive a fixture in the shot page; each fixture starts collapsed.
   for (const key of LISTS) {
     setFleetHostExpanded(key, false)
+  }
+  for (const key of SECTIONS) {
+    setFleetHostExpanded(key, true)
   }
   useAppStore.setState((s) => ({
     settings: s.settings ? { ...s.settings, experimentalFleetDashboard: true } : s.settings
@@ -96,5 +102,27 @@ export const pools = defineFixture({
     await settle(500)
     pickTab('Pools')
     await settle(800)
+  }
+})
+
+/** Kubernetes and pools: the pool's manager on its own line, not counted as a member. */
+export const hostsPoolManager = defineFixture({
+  ...page,
+  interact: async () => {
+    await settle(600)
+    document.querySelector('[data-fleet-pool-manager]')?.scrollIntoView({ block: 'center' })
+    await settle(200)
+  }
+})
+
+/** VMs and machines folded: its header stays, the pools follow right under it. */
+export const hostsMachinesCollapsed = defineFixture({
+  ...page,
+  interact: async () => {
+    await settle(600)
+    openList('[data-fleet-coordinator]', 'VMs and machines')
+    await settle(300)
+    document.querySelector('[data-fleet-pool-manager]')?.scrollIntoView({ block: 'center' })
+    await settle(200)
   }
 })

@@ -188,9 +188,8 @@ function FleetWorkerMenu({
   coordinator: FleetCoordinator
 }): React.JSX.Element {
   const t = useTranslate()
-  const { host, joined } = entry
+  const { host } = entry
   const actions = coordinator.actions
-  const dialogs = coordinator.join?.dialogs ?? null
   const away = host.lease?.awayExpected === true || host.leaseState === 'away'
   return (
     <DropdownMenu>
@@ -225,20 +224,37 @@ function FleetWorkerMenu({
           {t('fleet.action.trust', 'Trust…')}
         </DropdownMenuItem>
         <FleetHostRoleMenuItems host={host} actions={actions} />
-        {joined && dialogs ? (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              variant="destructive"
-              onSelect={() => dialogs.open({ kind: 'remove', worker: joined })}
-            >
-              {t('fleet.join.remove', 'Remove…')}
-            </DropdownMenuItem>
-          </>
-        ) : (
-          <FleetHostRemoveMenuItem host={host} actions={actions} />
-        )}
+        <FleetWorkerRemoveMenuItem entry={entry} coordinator={coordinator} />
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+/** Remove: a joined worker through its join (which retires its link seat), any other host directly. */
+export function FleetWorkerRemoveMenuItem({
+  entry,
+  coordinator,
+  separated = true
+}: {
+  entry: FleetWorkerEntry
+  coordinator: FleetCoordinator
+  /** Set apart from the items above it. */
+  separated?: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  const { host, joined } = entry
+  const dialogs = coordinator.join?.dialogs ?? null
+  return joined && dialogs ? (
+    <>
+      {separated ? <DropdownMenuSeparator /> : null}
+      <DropdownMenuItem
+        variant="destructive"
+        onSelect={() => dialogs.open({ kind: 'remove', worker: joined })}
+      >
+        {t('fleet.join.remove', 'Remove…')}
+      </DropdownMenuItem>
+    </>
+  ) : (
+    <FleetHostRemoveMenuItem host={host} actions={coordinator.actions} />
   )
 }

@@ -1,4 +1,5 @@
 import type { FleetEvent, FleetHost, CoordinatorReplicaStatus } from './fleet-dashboard-contract'
+import type { FleetWorkerEntry } from './fleet-worker-groups'
 
 /** The desktop's and the phone's translate: the same keys live in both catalogs. */
 export type FleetTranslate = (
@@ -34,6 +35,19 @@ export function fleetHostStateLabel(
   return running > 1
     ? t('fleet.state.workersRunning', '{{n}} workers running', { n: running })
     : t('fleet.state.noPlaced', 'No placed workers')
+}
+
+/** A pool manager's state: its tunnel when the join list is read, else its lease; it runs no workers. */
+export function fleetPoolManagerState(
+  t: FleetTranslate,
+  entry: Pick<FleetWorkerEntry, 'host' | 'joined'>
+): string | null {
+  if (entry.joined) {
+    return entry.joined.connected
+      ? t('fleet.join.workers.connected', 'connected')
+      : t('fleet.join.workers.offline', 'not connected')
+  }
+  return entry.host.leaseState ? fleetHostStateLabel(t, entry.host) : null
 }
 
 /** When the host was last heard from: its lease probe or its latest facts, whichever is newer (an

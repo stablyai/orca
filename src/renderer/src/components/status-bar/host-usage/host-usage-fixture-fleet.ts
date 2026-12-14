@@ -91,6 +91,11 @@ export const HOST_USAGE_FIXTURE_SNAPSHOT: FleetSnapshot = {
         ...withDisk(44_000, 50_000, 14_000, null),
         labels: { pool: 'ci-pool' },
         maxWorkers: 1
+      }),
+      host('ci-pool-manager', 'ci-pool-manager', 0, {
+        ...withDisk(9_000, 10_000, 600, 0.1),
+        labels: { 'orca.dev/pool-manager': 'ci-pool' },
+        maxWorkers: 0
       })
     ]
   },

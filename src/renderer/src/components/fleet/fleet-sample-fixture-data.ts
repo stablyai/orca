@@ -122,6 +122,14 @@ export const SAMPLE_HOSTS: FleetHost[] = [
     [],
     { cpus: 4, ramGib: 8, freeGib: 7, load1: 0.1, diskGib: 42 },
     { labels: { pool: SAMPLE_POOL_NAME }, maxWorkers: 1, accepts: ['light'] }
+  ),
+  // The pool's manager runs it and takes no work: Fleet shows it on the pool, never as a member.
+  sampleHost(
+    'env-ci-pool-manager',
+    'ci-pool-manager',
+    [],
+    { cpus: 1, ramGib: 1, freeGib: 0.6, load1: 0.1, diskGib: 10 },
+    { labels: { 'orca.dev/pool-manager': SAMPLE_POOL_NAME }, maxWorkers: 0 }
   )
 ]
 
