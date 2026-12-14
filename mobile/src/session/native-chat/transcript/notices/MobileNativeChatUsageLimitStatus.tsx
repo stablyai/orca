@@ -137,7 +137,7 @@ export function MobileNativeChatUsageLimitStatus({
                 {t('chat.usageLimit.autoContinueCancel', "Don't continue")}
               </Text>
             </>
-          ) : actions?.resume && !resetPassed ? (
+          ) : actions?.resume && !shownPassed ? (
             <>
               {' · '}
               <Text
@@ -160,7 +160,7 @@ export function MobileNativeChatUsageLimitStatus({
           )}
         </Text>
       ) : null}
-      {actions?.resumeFailed && !resetPassed ? (
+      {actions?.resumeFailed && !shownPassed ? (
         <Text style={meta}>
           {t(
             'chat.usageLimit.autoContinueResumeFailed',
