@@ -18,8 +18,9 @@ import {
   type TerminalUsageLimitDeps
 } from './terminal-usage-limit-detect'
 import {
+  isTerminalPaneCurrent,
+  maybeRememberTerminalOnward,
   moveTerminalPaneIfSpent,
-  rememberTerminalOnward,
   resolveTerminalOnwardAccount,
   runTerminalSwitch,
   settleTerminalOutcomeKey,
@@ -72,10 +73,14 @@ export class TerminalUsageLimit {
       // Avoid constructing the lazy switch runtime when switching has never been enabled.
       if (this.sawEnabled) {
         this.sawEnabled = false
+        this.pendingOnwardByPane.clear()
         this.deps.paneMover()?.clearHolderSnapshots()
       }
     } else {
       this.sawEnabled = true
+    }
+    if (isRestored) {
+      this.pendingOnwardByPane.delete(change.paneKey)
     }
     if (!isTurnEnd && !isRestored) {
       return
@@ -189,11 +194,9 @@ export class TerminalUsageLimit {
     const terminal = adapter.terminal!
     const pane = terminal.paneForKey
       ? terminal.paneForKey(paneKey)
-      : ((await terminal.panes()).find((candidate) => candidate.paneKey === paneKey) ?? null)
+      : ((await terminal.panes()).find((c) => c.paneKey === paneKey) ?? null)
     const account = pane ? terminal.paneAccount(pane) : undefined
-    const onwardAccount = pane
-      ? resolveTerminalOnwardAccount(onward, pane, account, terminal.hostAccount())
-      : undefined
+    const onwardAccount = pane && resolveTerminalOnwardAccount(onward, adapter, pane, account)
     if (!pane || account === undefined || (onward && !onwardAccount)) {
       return UNMOVED
     }
@@ -244,10 +247,14 @@ export class TerminalUsageLimit {
           return UNMOVED
         }
         const isCurrent = () =>
-          this.deps.isSwitchingEnabled() &&
-          isAgentPaneIdlePhase(this.deps.phaseOf(paneKey)) &&
-          this.deps.readHookRow(paneKey)?.stateStartedAt === row.stateStartedAt &&
-          (!terminal.paneForKey || terminal.paneForKey(paneKey)?.pty.ptyId === pane.pty.ptyId)
+          isTerminalPaneCurrent(
+            this.deps,
+            isAgentPaneIdlePhase,
+            terminal,
+            paneKey,
+            pane,
+            row.stateStartedAt
+          )
         if (!isCurrent()) {
           return UNMOVED
         }
@@ -260,7 +267,7 @@ export class TerminalUsageLimit {
           turnEndedAt,
           account,
           onward,
-          onwardAccount,
+          onwardAccount: onwardAccount ?? undefined,
           hostLaunchHome: this.deps.hostLaunchHome,
           isCurrent,
           setOriginalCut: (c) => {
@@ -283,16 +290,18 @@ export class TerminalUsageLimit {
       }
       await mover.whenIdle(adapter.provider)
       const outcome = await moveIfSpent(true)
-      if (outcome.outcome === 'moved' && originalCut) {
-        rememberTerminalOnward(
-          this.pendingOnwardByPane,
-          paneKey,
-          adapter.provider,
-          terminal,
-          pane.pty.ptyId,
-          originalCut
-        )
-      }
+      maybeRememberTerminalOnward(
+        this.pendingOnwardByPane,
+        paneKey,
+        adapter.provider,
+        terminal,
+        pane.pty,
+        account,
+        originalCut,
+        outcome,
+        this.deps.readHookRow(paneKey)?.stateStartedAt,
+        row.stateStartedAt
+      )
       trackTerminalSwitchContinued(adapter.provider, result, outcome, this.deps.now() - turnEndedAt)
       return outcome
     } finally {

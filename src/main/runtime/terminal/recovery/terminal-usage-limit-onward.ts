@@ -28,7 +28,9 @@ export type PendingTerminalOnward = {
   originalCut: AutomaticAccountSwitchCut['cut']
   cutId: string
   ptyId: string
+  incarnationId: string | null | undefined
   accountId: string
+  sourceAccountId: string | null
 }
 
 export type ActiveTerminalOnward = PendingTerminalOnward & { signedOutAt: number }
@@ -36,7 +38,7 @@ export type ActiveTerminalOnward = PendingTerminalOnward & { signedOutAt: number
 export function takeTerminalOnward(
   map: Map<string, PendingTerminalOnward>,
   paneKey: string,
-  row: Pick<AgentStatusIpcPayload, 'mainAgent' | 'stateStartedAt'> | null,
+  row: Pick<AgentStatusIpcPayload, 'mainAgent' | 'stateStartedAt' | 'turnEndDisposition'> | null,
   adapter: { provider: AutomaticSwitchProvider; terminal?: unknown } | undefined
 ): ActiveTerminalOnward | null {
   const pending = map.get(paneKey)
@@ -47,6 +49,7 @@ export function takeTerminalOnward(
   const err = row?.mainAgent?.outcome === 'failure' ? row.mainAgent.failure?.error : undefined
   const ok =
     adapter?.terminal &&
+    row?.turnEndDisposition !== 'ambiguous' &&
     pending.provider === adapter.provider &&
     ((adapter.provider === 'claude' && err === 'authentication_failed') ||
       (adapter.provider === 'codex' && err === 'unauthorized') ||
@@ -57,7 +60,9 @@ export function takeTerminalOnward(
     : null
 }
 
-export function rememberTerminalOnward<P extends { pty: { ptyId: string } }>(
+export function rememberTerminalOnward<
+  P extends { pty: { ptyId: string; incarnationId?: string | null } }
+>(
   map: Map<string, PendingTerminalOnward>,
   paneKey: string,
   provider: AutomaticSwitchProvider,
@@ -65,13 +70,17 @@ export function rememberTerminalOnward<P extends { pty: { ptyId: string } }>(
     paneForKey?: (paneKey: string) => P | null | undefined
     paneAccount: (pane: P) => string | null | undefined
   },
-  previousPtyId: string,
+  previousPty: { ptyId: string; incarnationId?: string | null },
+  sourceAccountId: string | null,
   originalCut: AutomaticAccountSwitchCut['cut']
 ): void {
   const replaced = terminal.paneForKey?.(paneKey)
-  const acct =
-    replaced && replaced.pty.ptyId !== previousPtyId ? terminal.paneAccount(replaced) : undefined
-  if (typeof acct !== 'string') {
+  const isNewIncarnation =
+    replaced &&
+    (replaced.pty.ptyId !== previousPty.ptyId ||
+      replaced.pty.incarnationId !== previousPty.incarnationId)
+  const acct = isNewIncarnation ? terminal.paneAccount(replaced) : undefined
+  if (typeof acct !== 'string' || acct === sourceAccountId) {
     return
   }
   map.delete(paneKey)
@@ -83,8 +92,59 @@ export function rememberTerminalOnward<P extends { pty: { ptyId: string } }>(
     originalCut,
     cutId: automaticSwitchCutIdentity(`terminal:${paneKey}`, originalCut),
     ptyId: replaced!.pty.ptyId,
-    accountId: acct
+    incarnationId: replaced!.pty.incarnationId,
+    accountId: acct,
+    sourceAccountId
   })
+}
+
+export function maybeRememberTerminalOnward(
+  map: Map<string, PendingTerminalOnward>,
+  paneKey: string,
+  provider: AutomaticSwitchProvider,
+  terminal: NonNullable<AutomaticSwitchAdapter['terminal']>,
+  previousPty: { ptyId: string; incarnationId?: string | null },
+  sourceAccountId: string | null,
+  originalCut: AutomaticAccountSwitchCut['cut'] | undefined,
+  outcome: TerminalLimitSwitchOutcome,
+  latestStamp: number | undefined,
+  startStamp: number
+): void {
+  if (
+    outcome.outcome !== 'moved' ||
+    !outcome.continued ||
+    !originalCut ||
+    (latestStamp !== undefined && latestStamp !== startStamp)
+  ) {
+    return
+  }
+  rememberTerminalOnward(
+    map,
+    paneKey,
+    provider,
+    terminal,
+    previousPty,
+    sourceAccountId,
+    originalCut
+  )
+}
+
+export function isTerminalPaneCurrent(
+  deps: Pick<TerminalUsageLimitDeps, 'isSwitchingEnabled' | 'phaseOf' | 'readHookRow'>,
+  isIdle: (phase: ReturnType<TerminalUsageLimitDeps['phaseOf']>) => boolean,
+  terminal: NonNullable<AutomaticSwitchAdapter['terminal']>,
+  paneKey: string,
+  pane: AutomaticSwitchTerminalPane,
+  startStamp: number
+): boolean {
+  const cur = terminal.paneForKey?.(paneKey)
+  return (
+    deps.isSwitchingEnabled() &&
+    isIdle(deps.phaseOf(paneKey)) &&
+    deps.readHookRow(paneKey)?.stateStartedAt === startStamp &&
+    (!terminal.paneForKey ||
+      (cur?.pty.ptyId === pane.pty.ptyId && cur?.pty.incarnationId === pane.pty.incarnationId))
+  )
 }
 
 export function withTerminalOnwardCut(
@@ -105,17 +165,20 @@ export function withTerminalOnwardCut(
 
 export function resolveTerminalOnwardAccount(
   onward: ActiveTerminalOnward | undefined,
+  adapter: Pick<AutomaticSwitchAdapter, 'onwardAccount'>,
   pane: AutomaticSwitchTerminalPane,
-  paneAccount: string | null | undefined,
-  hostAccount: string | null
+  paneAccount: string | null | undefined
 ): string | undefined {
-  if (!onward) {
+  if (
+    !onward ||
+    pane.pty.ptyId !== onward.ptyId ||
+    pane.pty.incarnationId !== onward.incarnationId ||
+    paneAccount !== onward.accountId ||
+    onward.accountId === onward.sourceAccountId
+  ) {
     return undefined
   }
-  if (pane.pty.ptyId !== onward.ptyId || paneAccount !== onward.accountId) {
-    return undefined
-  }
-  return hostAccount === onward.accountId ? onward.accountId : undefined
+  return adapter.onwardAccount?.(onward.cutId, undefined, onward.accountId)
 }
 
 export function settleTerminalOutcomeKey(
