@@ -3,6 +3,7 @@ import type { ConnectorTurnActivity } from './connector-turn-activity-contract'
 // Copies, not imports: the CLI compiles src/shared with rootDir src, so it can't reach cloud files.
 import type { ConnectorPrompt } from '../connector-prompt-contract'
 export * from '../connector-prompt-contract'
+export * from '../connector-item-ask-contract'
 export * from './connector-failure-contract'
 import type { ConnectorFailure } from './connector-failure-contract'
 import type { AgentCard } from '../bots/agent-card-contract'
@@ -69,6 +70,7 @@ export {
   CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE,
   CONNECTOR_REPLIES_OUTBOX_FEATURE,
   CONNECTOR_RESUME_FEATURE,
+  CONNECTOR_ITEM_ASK_CARD_FEATURE,
   type ConnectorCloudFeature
 } from '../connector-cloud-features'
 

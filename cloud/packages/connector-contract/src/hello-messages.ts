@@ -245,6 +245,9 @@ export const CONNECTOR_REPLIES_STOP_COVERED_FEATURE = 'replies.stopCovered'
 export const CONNECTOR_ANSWER_TEXT_FEATURE = 'answer.text'
 // A machine feature: it takes a send's `resume`, which continues a chat whose newest turn failed.
 export const CONNECTOR_RESUME_FEATURE = 'resume'
+// Both peers list this once the host-only item-ask sync and typed item_answer delivery are active.
+// Kept out of CONNECTOR_FEATURES and CONNECTOR_CLOUD_FEATURES until activation.
+export const CONNECTOR_ITEM_ASK_CARD_FEATURE = 'item.ask.card'
 export const ConnectorHelloResponseSchema = z.object({
   helloRev: SequenceSchema,
   features: z.array(z.string()).optional(),
