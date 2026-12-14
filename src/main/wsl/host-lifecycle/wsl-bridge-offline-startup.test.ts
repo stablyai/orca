@@ -31,6 +31,7 @@ import {
 } from './wsl-bridge-offline-rollout'
 import {
   noteWslMoveAutoMoveDownloadFailed,
+  noteWslMoveAutoMoveLive,
   resetWslMoveAutoMoveForTests
 } from './wsl-move-auto-move-policy'
 import { resolveMainWslBridgeOffline } from './wsl-bridge-offline-main-resolve'
@@ -159,6 +160,16 @@ describe('the bridge offline gate at launch', () => {
     expect(wslBridgeOfflineState()).toBe('rollout_out')
   })
 
+  it('checks Stage 2 at resolve: one not moving yet leaves offline off for the run', async () => {
+    // A cached policy decides Stage 2, which waits for a download: not moving at resolve.
+    cache({ autoMoveStage2Hardened: true, bridgeOffline: true })
+    await launch(IN_STAGE2)
+    // The download confirms Stage 2 before anything reads offline; the answer doesn't change.
+    noteWslMoveAutoMoveLive(100)
+    expect(wslBridgeOffline()).toBe(false)
+    expect(wslBridgeOfflineState()).toBe('rollout_out')
+  })
+
   it('is never offline where Stage 2 can’t move: WSL hosts off, or automatic moves off', async () => {
     cache({ bridgeOffline: true })
     for (const [settings, autoEnv] of [
@@ -262,11 +273,16 @@ describe('the bridge offline gate at launch', () => {
     cache({ bridgeOffline: true })
     await launch(IN_STAGE2)
     const gate = resolvedWslHostsGate()
+    // A fresh backend process: nothing of main's launch state, only the handed answer.
     resetWslBridgeOfflineForTests()
+    resetWslBridgeOfflineRolloutForTests()
     adoptWslHostsGate(gate)
     expect(wslBridgeOffline()).toBe(true)
+    // The backend's daily snapshot reports what it adopted.
+    expect(wslBridgeOfflineState()).toBe('on')
     // An older main sends no field: off.
     adoptWslHostsGate({ ...gate, bridgeOffline: undefined })
     expect(wslBridgeOffline()).toBe(false)
+    expect(wslBridgeOfflineState()).toBe('off')
   })
 })

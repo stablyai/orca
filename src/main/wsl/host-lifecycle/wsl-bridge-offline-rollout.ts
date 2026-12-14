@@ -8,6 +8,9 @@
  * owns the store runs no orchestrator: it takes main's answer, which stays off there. Deciding it
  * never touches a distro (E9).
  */
+// COMPAT(desktop-core-owner): neither this rollout nor Stage 2 runs in backend-owner mode
+// (ORCA_DESKTOP_CORE_OWNER=backend): no process there runs the move orchestrator, so offline stays
+// off. Both must be handed over to the backend before that flip makes it the default.
 import { wslMoveAutoMovesBridgeProjects } from '../../../shared/wsl-move/wsl-move-rollout-stage'
 import { noteWslBridgeOffline, wslBridgeOffline } from './wsl-bridge-offline'
 import { wslMoveAutoMoveBucket, wslMoveAutoMovesBucket } from './wsl-move-auto-move-policy'
@@ -35,7 +38,10 @@ export function noteWslBridgeOfflineAtLaunch(rollout: { qa: boolean } | { percen
  * Once the store has loaded: inside the rollout by the Stage 2 bucket, inside Stage 2, and only
  * where Stage 2 can actually move (`autoMoveEnabled`: the orchestrator runs here, the WSL hosts
  * setting is on, automatic moves aren't turned off). Decided once: a later store load can't
- * re-decide. If Stage 2 narrows past this install mid-run, offline turns off with it.
+ * re-decide. Stage 2 is checked here, at resolve, so the answer doesn't depend on when the first
+ * read lands: a Stage 2 that isn't moving yet (a policy-decided one waiting for its download)
+ * leaves offline off for the run. Offline can only turn off mid-run: if Stage 2 narrows past this
+ * install, offline turns off with it and stays off.
  */
 export function resolveWslBridgeOfflineForInstall(
   installId: string | undefined,
@@ -47,10 +53,13 @@ export function resolveWslBridgeOfflineForInstall(
   const percent = pendingPercent
   pendingPercent = null
   const bucket = wslMoveAutoMoveBucket(installId)
+  // Inside Stage 2 now and on every later use. Stage 2 can still widen once (a download confirms
+  // a policy-decided Stage 2); checking it now, and the sticky latch after, keep offline from
+  // switching on mid-run.
+  const insideStage2 = () => wslMoveAutoMovesBucket(bucket)
   noteWslBridgeOffline(
-    autoMoveEnabled && wslMoveAutoMovesBridgeProjects(percent, bucket),
-    // Inside Stage 2 now and on every later use: it only narrows, so offline latches off with it.
-    () => wslMoveAutoMovesBucket(bucket)
+    autoMoveEnabled && wslMoveAutoMovesBridgeProjects(percent, bucket) && insideStage2(),
+    insideStage2
   )
 }
 

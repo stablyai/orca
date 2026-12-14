@@ -73,8 +73,8 @@ export async function configureWslHostsGateFromDisk(
     // no policy, so the code's rollout applies to it; nothing here is expected to throw.
   }
   noteWslMoveAutoMoveAtLaunch(autoMove, fromCode)
-  // The bridge's end state, fixed for the run: the install's answer waits for the store (see
-  // wsl-bridge-offline-rollout). A prerelease QA override stands in for it, but, as Stage 2's QA,
+  // The bridge's end state, which can only turn off mid-run: the install's answer waits for the
+  // store (see wsl-bridge-offline-rollout). A prerelease QA override stands in for it, but, as Stage 2's QA,
   // never past a closed gate or a block: a block is the fast way to bring the bridge back.
   const qaOffline =
     gateOpen && !blocked ? wslBridgeOfflineQaOverride(process.env, appVersion) : null

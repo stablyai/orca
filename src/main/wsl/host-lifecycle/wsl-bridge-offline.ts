@@ -2,8 +2,8 @@
  * The bridge's end state (slice 10): local `\\wsl.localhost` projects that were never moved show
  * offline, and nothing reaches them through the bridge (terminals, agents, Git, file access). Its
  * rollout (the code's percent, a cached policy, or a prerelease QA override; see
- * wsl-bridge-offline-rollout) reaches only installs Stage 2 moves for. Fixed for the run, like the
- * gate: a mid-run flip could pull a live terminal from under the user. Deciding it never touches a
+ * wsl-bridge-offline-rollout) reaches only installs Stage 2 moves for. It can only turn off mid-run,
+ * never on: turning on could pull a live terminal from under the user. Deciding it never touches a
  * distro (E9).
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -21,8 +21,9 @@ import {
 } from '../../../shared/execution-host/execution-host'
 
 let offline = false
-// While on from a rollout: whether Stage 2 still moves for this install. Stage 2 only narrows during
-// a run, so once this says no, offline latches off for the run (fails safe, never back on).
+// While on from a rollout: whether Stage 2 still moves for this install. Stage 2 can widen once
+// mid-run (a download confirms a policy-decided Stage 2), so the latch is sticky: the first no turns
+// offline off for the rest of the run, and a later yes never turns it back on (fails safe).
 let stillAllowed: (() => boolean) | null = null
 let projectRoots: (() => readonly string[]) | null = null
 let cachedRoots: { at: number; keys: readonly string[] } | null = null
