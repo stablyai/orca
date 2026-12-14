@@ -34286,7 +34286,11 @@
         "groupAllDetail": "Adds group-read access so thread follow-ups work without another @mention. An admin may have to approve it.",
         "groupHeading": "Group messages",
         "pendingActivationBody": "{{org}} has not released {{name}}’s {{service}} app version yet, so {{service}} does not push messages to it.",
-        "pendingActivationDetail": "Direct messages and <code>@{{name}}</code> mentions work once the version is published; this screen updates by itself."
+        "pendingActivationDetail": "Direct messages and <code>@{{name}}</code> mentions work once the version is published; this screen updates by itself.",
+        "pendingActivationTitle": "Waiting for the app version to be published",
+        "pendingActivationStatus": "Waiting for {{org}} to publish the app version…",
+        "pendingActivationDetailMentionOnly": "Direct messages and <code>@{{name}}</code> mentions work once the version is published; a group thread it is already part of continues on the next <code>@{{name}}</code>. This screen updates by itself.",
+        "copyAppAdminLink": "Copy app admin link"
       },
       "service": {
         "feishu": "Feishu",
@@ -34375,7 +34379,8 @@
         "credentialsUnreadableDetail": "Couldn’t read the saved {{service}} credentials on {{host}}. They may have been saved by another copy of Orca. Setting it up again replaces saved {{service}} apps for all agents here.",
         "hostStartFailedDetail": "Couldn’t start {{service}} on {{host}}. Check file permissions or restart Orca.",
         "howToAskMentionOnly": "Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group. Group-read access is off, so continue a thread with another <code>@{{name}}</code>.",
-        "pendingActivationDetail": "<strong>{{name}}</strong>’s app version is not released in {{service}} yet. Publish it in the developer console; @mentions and direct messages start working then."
+        "pendingActivationDetail": "<strong>{{name}}</strong>’s app version is not released in {{service}} yet. Publish it in the developer console; @mentions and direct messages start working then.",
+        "pendingVersion": "Pending version release"
       }
     },
     "toolOauth": {

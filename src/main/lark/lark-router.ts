@@ -105,16 +105,13 @@ export class LarkRouter {
     if (event.chatType !== 'p2p' && event.chatType !== 'group') {
       return
     }
-    const mentionedBot = Boolean(
-      app.botOpenId && event.mentions.some((m) => m.openId === app.botOpenId)
-    )
-    // Without the group-read scope Feishu only pushes @-mentions, so any other group traffic that
-    // reaches us anyway is not this mode's to answer.
-    if (
-      event.chatType === 'group' &&
-      larkGroupMode(app.groupMode) === 'mention_only' &&
-      !mentionedBot
-    ) {
+    const mentionOnly = larkGroupMode(app.groupMode) === 'mention_only'
+    // Keyed on the mode, not on a resolved bot id: without the id, a mention in the payload is the
+    // only evidence, and mention-only never widens into group-read traffic (those stay dropped).
+    const mentionedBot = app.botOpenId
+      ? event.mentions.some((m) => m.openId === app.botOpenId)
+      : mentionOnly && event.mentions.length > 0
+    if (event.chatType === 'group' && mentionOnly && !mentionedBot) {
       return
     }
     this.deps.stateStore.recordSeenPerson(app.appId, event.senderOpenId, '', this.now())

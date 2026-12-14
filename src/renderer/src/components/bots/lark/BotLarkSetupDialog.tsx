@@ -237,7 +237,12 @@ export function BotLarkSetupDialog({
       : step.kind === 'manual-finish'
         ? t('bots.lark.manualFinish.title', 'Finish in {{service}}', { service })
         : step.kind === 'pending-admin'
-          ? t('bots.lark.setup.pendingTitle', 'Waiting for admin approval')
+          ? step.app.activationPending
+            ? t(
+                'bots.lark.setup.pendingActivationTitle',
+                'Waiting for the app version to be published'
+              )
+            : t('bots.lark.setup.pendingTitle', 'Waiting for admin approval')
           : updatingCredentials
             ? t('bots.lark.setup.updateCredentialsTitle', 'Update {{service}} credentials', {
                 service

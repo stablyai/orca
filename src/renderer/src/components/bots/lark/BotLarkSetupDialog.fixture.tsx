@@ -138,3 +138,36 @@ export const connectedManual = defineFixture({
     />
   )
 })
+export const pendingMentionOnly = defineFixture({
+  width: 560,
+  render: () => (
+    <Stage
+      height={420}
+      step={{
+        kind: 'pending-admin',
+        region: 'feishu',
+        app: {
+          ...APP,
+          groupMode: 'mention_only',
+          groupMsgStatus: 'not_requested',
+          activationPending: true
+        },
+        error: null
+      }}
+    />
+  )
+})
+export const pendingGroupRead = defineFixture({
+  width: 560,
+  render: () => (
+    <Stage
+      height={420}
+      step={{
+        kind: 'pending-admin',
+        region: 'feishu',
+        app: { ...APP, groupMode: 'all_group_messages', groupMsgStatus: 'pending_admin' },
+        error: null
+      }}
+    />
+  )
+})

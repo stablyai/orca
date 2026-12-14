@@ -4,10 +4,12 @@ import { gunzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../network/http-client'
 import {
+  LARK_BASE_TENANT_SCOPES,
   LARK_CALLBACKS,
   LARK_GROUP_MSG_SCOPE,
   LARK_GROUP_READ_TENANT_SCOPES,
-  LARK_TENANT_EVENTS
+  LARK_TENANT_EVENTS,
+  type LarkGroupMode
 } from '../../shared/connector-bot-lark-contract'
 import { beginLarkRegistration, pollLarkRegistration } from './lark-register-client'
 
@@ -174,6 +176,47 @@ describe('lark-register-client', () => {
     expect(serializedLogs).not.toContain('ABCD-EFGH')
     expect(serializedLogs).not.toContain('dev_code_1')
     expect(serializedLogs).not.toContain('sec_created_10')
+  })
+
+  it('requests im:message.group_msg in the QR addons only for the group-read mode', async () => {
+    const server = await startRegistrationServer((params, res) => {
+      if (params.get('action') === 'begin') {
+        sendJson(res, 200, {
+          device_code: 'dev_code_2',
+          verification_uri_complete:
+            'https://accounts.feishu.cn/oauth/v1/app/registration?code=QR2',
+          interval: 5,
+          expires_in: 600
+        })
+        return
+      }
+      sendJson(res, 200, { supported_auth_methods: ['client_secret'] })
+    })
+    closers.push(server.close)
+    const options = { accountsBaseUrlByRegion: { feishu: server.baseUrl }, now: () => 1_000 }
+    const requestedScopes = async (groupMode?: LarkGroupMode): Promise<unknown[]> => {
+      const session = await beginLarkRegistration(
+        { region: 'feishu', botName: 'Scout', ...(groupMode ? { groupMode } : {}) },
+        options
+      )
+      const raw = new URL(session.verificationUriComplete).searchParams.get('addons') ?? ''
+      const base64 = raw.replace(/-/g, '+').replace(/_/g, '/')
+      const addons: { scopes: { tenant: unknown[] } } = JSON.parse(
+        gunzipSync(Buffer.from(base64, 'base64')).toString('utf8')
+      )
+      return addons.scopes.tenant
+    }
+
+    const mentionOnly = await requestedScopes('mention_only')
+    expect(mentionOnly).toEqual([...LARK_BASE_TENANT_SCOPES])
+    expect(mentionOnly).not.toContain(LARK_GROUP_MSG_SCOPE)
+
+    const groupRead = await requestedScopes('all_group_messages')
+    expect(groupRead).toEqual([...LARK_GROUP_READ_TENANT_SCOPES])
+    expect(groupRead).toContain(LARK_GROUP_MSG_SCOPE)
+
+    // Apps saved before the mode pick existed still ask for group read.
+    expect(await requestedScopes()).toEqual([...LARK_GROUP_READ_TENANT_SCOPES])
   })
 
   it('handles symmetric feishu -> lark and lark -> feishu tenant_brand switches and expiry', async () => {

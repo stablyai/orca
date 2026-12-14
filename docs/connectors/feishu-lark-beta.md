@@ -23,17 +23,15 @@ Open **Connectors → Add → Feishu / Lark**, choose your region and how much g
 | **Only when mentioned** (default for a new app) | no group-read scope; `im:message.group_at_msg:readonly` only | direct messages, and group `@mentions` (a mention inside a thread continues that thread) | not needed for reading groups                                                       |
 | **Every group message**                         | adds `im:message.group_msg` (sensitive)                      | everything above, plus unmentioned follow-ups in a group thread                          | may be required; the panel then shows **Pending admin approval** with an admin link |
 
-**Only when mentioned** is the right choice for most orgs: nothing is asked of an admin, and `@mention` in a group starts a thread that Orca answers. It gives up one thing — an unmentioned follow-up inside a group thread. **That is enforced by Feishu, not by Orca:** without `im:message.group_msg` the platform only pushes group messages that `@mention` the app, so the bot never sees the follow-up at all and Orca has nothing to route. Granting group read is the only way back to unmentioned follow-ups; there is no connector setting that turns them on.
+**Only when mentioned** is the right choice for most orgs: nothing is asked of an admin, and `@mention` in a group starts a thread that Orca answers. It gives up one thing — an unmentioned follow-up inside a group thread. **That is enforced by Feishu, not by Orca:** without `im:message.group_msg` the platform only pushes group messages that `@mention` the app, so the bot never sees the follow-up at all and Orca has nothing to route. Granting group read is the only way back to unmentioned follow-ups, and the mode picker is where that grant is chosen — there is no separate toggle.
 
-The mode is picked during setup and stored with the app. Changing it later means removing the connector and setting it up again with the other mode; a later grant of `im:message.group_msg` does not switch a mention-only app into group-read, and Orca never reports the unrequested scope as missing or pending.
-
-The mode is picked during setup and stored with the app. Changing it later means removing the connector and setting it up again with the other mode; a later grant of `im:message.group_msg` does not switch a mention-only app into group-read, and Orca never reports the unrequested scope as missing or pending.
+The mode is picked during setup and stored with the app. Changing it later means removing the connector and setting it up again with **Every group message**; a later grant of `im:message.group_msg` does not switch a mention-only app into group-read, and Orca never reports the unrequested scope as missing or pending.
 
 #### Feishu (中国大陆): QR scan
 
 1. Choose **Feishu (中国大陆)** and how much group traffic the bot may read, then click **Show QR code**.
 2. Scan the QR code with the Feishu mobile app, or click **Open in browser**, and confirm app creation.
-   - In **Every group message** mode the QR request includes group-message access (`im:message.group_msg`), and the created app may wait for an admin: click **Copy admin approval link**, send it to an admin, and click **Check again** once approved. In **Only when mentioned** mode that scope is not requested and this screen never appears.
+   - In **Every group message** mode the QR request includes group-message access (`im:message.group_msg`), and the created app may wait for an admin: click **Copy admin approval link**, send it to an admin, and click **Check again** once approved. In **Only when mentioned** mode that scope is not requested, so no approval link is ever shown.
 3. To use an app you create yourself instead, click **Set up manually** and follow the Lark steps below in the Feishu Developer Console.
 
 #### Lark (International): manual setup

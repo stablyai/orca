@@ -38,6 +38,8 @@ function larkShape(current: BotLarkView): string | null {
       app.wsState,
       app.wsFailureReason,
       app.groupMsgStatus,
+      app.groupMode,
+      app.activationPending,
       app.ownerOpenId,
       app.pairingCode,
       app.lastInboundMessageAt

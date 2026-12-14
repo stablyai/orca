@@ -24,7 +24,7 @@ import { BotWhoCanAskInsetList } from '../BotWhoCanAskInsetList'
 import type { BotWhoCanAskService } from '../BotWhoCanAskList'
 import { useBotComputerLabel } from '../use-bot-host-label'
 import { CopyFieldRow } from './BotLarkSetupSteps'
-import { larkCardFace } from './bot-lark-card-face'
+import { larkCardFace, larkPendingLabel } from './bot-lark-card-face'
 import { formatLarkPairingCommand, larkAppDisplayName, larkAppSettingsUrl } from './lark-setup-step'
 
 const BotLarkSetupDialog = lazyWithRetry(() =>
@@ -291,7 +291,7 @@ export function BotLarkCard({
       </LarkCardCallout>
     ) : face.kind === 'pending-admin' ? (
       <LarkCardCallout
-        title={t('bots.lark.connection.pendingAdmin', 'Pending admin approval')}
+        title={larkPendingLabel(Boolean(face.live?.activationPending))}
         action={
           <Button
             size="xs"

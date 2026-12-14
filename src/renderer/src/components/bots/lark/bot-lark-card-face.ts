@@ -29,6 +29,12 @@ export type LarkCardFace = {
   live: ConnectorLarkAppStatus | null
 }
 
+/** The status of a Lark app that cannot take messages yet: a version release, or admin approval. */
+export const larkPendingLabel = (activationPending: boolean): string =>
+  activationPending
+    ? translate('bots.lark.connection.pendingVersion', 'Pending version release')
+    : translate('bots.lark.connection.pendingAdmin', 'Pending admin approval')
+
 export function larkCardFace(app: BotLarkApp, view: BotLarkView): LarkCardFace {
   const fallbackDesc = app.botName || app.tenantName || app.appId
   const installedBy = app.ownerName
@@ -142,7 +148,7 @@ export function larkCardFace(app: BotLarkApp, view: BotLarkView): LarkCardFace {
       kind: 'pending-admin',
       description: desc,
       status: {
-        label: translate('bots.lark.connection.pendingAdmin', 'Pending admin approval'),
+        label: larkPendingLabel(Boolean(live.activationPending)),
         tone: 'warning',
         listOnly: true
       },

@@ -215,6 +215,22 @@ describe('LarkRouter', () => {
     await groupRead.router.handleMessage(reply)
     expect(groupRead.routed).toHaveLength(1)
     expect(groupRead.routed[0]?.existingThreadId).toBe('omt_om_root')
+
+    // An unresolved bot id must not widen mention-only into group-read, but a mention in the
+    // payload still counts as addressed to us.
+    const unresolved = setup([
+      makeApp({ appId: APP_A, groupMode: 'mention_only', botOpenId: undefined })
+    ])
+    openThread(unresolved.stateStore)
+    await unresolved.router.handleMessage(reply)
+    expect(unresolved.routed).toHaveLength(0)
+    await unresolved.router.handleMessage({
+      ...reply,
+      messageId: 'om_thread_mention_unresolved',
+      mentions: [{ key: '@_user_1', openId: 'ou_bot_scout' }]
+    })
+    expect(unresolved.routed).toHaveLength(1)
+    expect(unresolved.routed[0]?.existingThreadId).toBe('omt_om_root')
   })
 
   it('caps owner pairing attempts (5 per sender, 10 per code) and refuses to replace an existing owner', async () => {
