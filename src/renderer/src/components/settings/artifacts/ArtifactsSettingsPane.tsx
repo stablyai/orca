@@ -19,6 +19,7 @@ import {
   type HostSettingsReply
 } from '../host-scope/use-host-setting'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import { appStoreActions } from '@/store/actions'
 
 type HowToStep = { key: string; title: string; description: string }
 
@@ -44,7 +45,7 @@ export function ArtifactsSettingsPane({
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
-  const openArtifactsPage = useAppStore((state) => state.openArtifactsPage)
+  const openArtifactsPage = appStoreActions.openArtifactsPage
   const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
   const signedIn = authStatus?.state === 'connected'
   const isWebClient = isWebClientLocation()
@@ -149,7 +150,7 @@ export function ArtifactsSettingsPane({
   ]
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <SettingsGroup>
         <SettingsSwitchRow
           label={t(
@@ -183,7 +184,7 @@ export function ArtifactsSettingsPane({
         />
         {!signedIn && !localTeamBlocked ? (
           <section data-settings-row="" className="flex flex-wrap items-center gap-4 py-3">
-            <div className="min-w-0 flex-1 space-y-1">
+            <div className="min-w-0 grow basis-48 space-y-1">
               <h3 className="text-sm font-medium">
                 {t('auto.components.settings.artifacts.signInTitle', 'Sign in to share artifacts')}
               </h3>

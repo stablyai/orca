@@ -15,15 +15,14 @@
     },
     {
       "id": "signing_in_splash",
-      "why": "agy paints `Signing in...` before its composer mounts and drops input typed behind it; hold until the composer, trust dialog, or login menu replaces it, even without OSC 7501 (#54349).",
+      "why": "agy paints `You are currently not signed in.` above `Signing in...` (both first-run and returning users) and later spinner ticks (`\\r ⣯ `) overwrite the partial `Signing in...` line in the tail; hold until the composer, trust dialog, or login menu replaces it, even without OSC 7501 (#54349, #63212).",
       "when": {
         "region": "text",
-        "find": { "lastOf": "not signed in." },
+        "find": { "lastOf": "you are currently not signed in." },
         "after": {
-          "all": [{ "contains": "signing in..." }],
           "none": [
             {
-              "regex": "─{8,}|\\? for shortcuts|select login method|no authentication methods available|do you trust"
+              "regex": "─{8,}|\\? for shortcuts|antigravity cli \\d|select login method|no authentication methods available|do you trust"
             }
           ]
         }

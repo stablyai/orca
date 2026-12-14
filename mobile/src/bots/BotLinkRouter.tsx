@@ -348,7 +348,7 @@ function BotLinkResolver({
         // A relayed server says which paired computer reaches it.
         return computer.serverLabel
           ? [{ value: choice.hostId, label: computer.serverLabel, subtitle: paired.name }]
-          : hostPickerOptions([paired]).map((option) => ({ ...option, value: choice.hostId }))
+          : hostPickerOptions(t, [paired]).map((option) => ({ ...option, value: choice.hostId }))
       })}
       selected=""
       onSelect={(hostId) => {

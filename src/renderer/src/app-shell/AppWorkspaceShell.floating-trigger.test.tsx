@@ -29,6 +29,7 @@ vi.mock('@/components/bots/hand-to-bot/hand-to-bot-open', () => ({
 }))
 vi.mock('@/components/bots/slack/SlackSetupMount', () => ({ SlackSetupMount: () => null }))
 vi.mock('@/components/bots/discord/DiscordSetupMount', () => ({ DiscordSetupMount: () => null }))
+vi.mock('@/components/bots/telegram/TelegramSetupMount', () => ({ TelegramSetupMount: () => null }))
 vi.mock('@/components/right-sidebar/visibility/right-sidebar-visibility', () => ({
   showsFloatingRightSidebarToggle: () => false
 }))
@@ -84,4 +85,24 @@ it('renders the floating workspace trigger outside the isolated content column',
   expect(container.querySelector('[data-workspace-shell-content]')).not.toBeNull()
   // main.css isolates the content column; the fixed trigger inside it would paint under the right sidebar.
   expect(trigger.closest('[data-workspace-shell-content]')).toBeNull()
+})
+
+it('hides the closed floating workspace trigger while Settings is open', () => {
+  const { queryByTestId } = render(
+    <AppWorkspaceShell
+      layout={{ ...layout, activeView: 'settings' }}
+      floatingWorkspace={{ ...floatingWorkspace, open: false }}
+    />
+  )
+  expect(queryByTestId('floating-trigger')).toBeNull()
+})
+
+it('keeps the floating workspace trigger visible in Settings when the floating panel is open', () => {
+  const { getByTestId } = render(
+    <AppWorkspaceShell
+      layout={{ ...layout, activeView: 'settings' }}
+      floatingWorkspace={{ ...floatingWorkspace, open: true }}
+    />
+  )
+  expect(getByTestId('floating-trigger')).toBeTruthy()
 })

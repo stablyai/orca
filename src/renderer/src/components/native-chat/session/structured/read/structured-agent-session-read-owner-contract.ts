@@ -38,7 +38,7 @@ export type StructuredAgentSessionReadOwner = {
   dispose: () => void
   getSnapshot: () => StructuredAgentSessionReadSnapshot
   loadOlder: StructuredAgentSessionLoadOlder
-  retainHistory: () => () => void
+  retainHistory: () => (keepLoaded?: boolean) => void
   trimHistory: () => void
   subscribe: (listener: () => void) => () => void
   subscribeCommandsChanged: (listener: () => void) => () => void

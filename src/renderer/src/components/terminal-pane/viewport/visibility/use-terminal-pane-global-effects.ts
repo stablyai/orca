@@ -98,9 +98,7 @@ export function useTerminalPaneGlobalEffects({
   })
   useTerminalWindowWakeRecovery({
     isVisible: rendererVisible,
-    isChatViewMode,
     managerRef,
-    isActiveRef,
     isVisibleRef,
     panePtyBindingsRef
   })

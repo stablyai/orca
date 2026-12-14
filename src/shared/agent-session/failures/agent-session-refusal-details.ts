@@ -53,6 +53,7 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     'continuationSuperseded',
     'promptPending',
     'backgroundTasksRunning',
+    'workerTaskOpen',
     'messagesUnsettled',
     /** The chat's queued messages hold too much text to show on every client. */
     'queueTooLarge',
@@ -208,7 +209,7 @@ type AgentSessionRefusalFactsByCode = {
   agent_session_operation_invalid: RewindFacts & {
     account?: AgentSessionAccountKind
     argumentProblem?: AgentSessionArgumentProblem
-    /** The chat's agent a `stopFailed` Stop could not stop, or stayed on when `pickUnavailable` refused a switch. */
+    /** The chat's agent a `stopFailed` Stop could not stop, stayed on when `pickUnavailable` refused a switch, or refused `autoPermissionUnavailable`. */
     agent?: TuiAgent
     /** The picked agent `pickUnavailable` could not switch to. */
     targetAgent?: TuiAgent
@@ -328,7 +329,9 @@ export function readAgentSessionRefusalDetails<C extends AgentSessionWireRefusal
       : {}),
     ...(argumentProblem ? { argumentProblem } : {}),
     ...(code === 'agent_session_operation_invalid' &&
-    (value.reason === 'stopFailed' || value.reason === 'pickUnavailable') &&
+    (value.reason === 'stopFailed' ||
+      value.reason === 'pickUnavailable' ||
+      value.reason === 'autoPermissionUnavailable') &&
     isNamedAgent(value.agent)
       ? { agent: value.agent }
       : {}),

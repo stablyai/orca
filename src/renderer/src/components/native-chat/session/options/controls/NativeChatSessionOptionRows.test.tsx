@@ -131,3 +131,33 @@ it("shows no chosen effort on a launch draft's Default stop, and an unreported l
     cleanup()
   }
 })
+
+it('right-aligns footer toggle chips inside the fixed-width chip slot across layouts', () => {
+  const singleChipShapes: SessionOptionDescriptor[][] = [
+    [effort(['low', 'medium', 'high']), FAST],
+    [effort(['low', 'medium', 'high', 'ultracode'])],
+    [effort(['low', 'medium', 'high']), TIERS]
+  ]
+  for (const layout of ['inline', 'menu', 'settings'] as const) {
+    for (const options of singleChipShapes) {
+      const { container } = render(
+        <NativeChatSessionOptionRows
+          options={options}
+          shownReason={null}
+          pendingIds={new Set()}
+          divided={false}
+          layout={layout}
+          onSet={() => {}}
+          onAction={() => {}}
+        />
+      )
+      const placeholder = [...container.querySelectorAll('.invisible')].find(
+        (node) => node.textContent === 'Fast'
+      )!
+      const chips = placeholder.parentElement!.parentElement!
+      const visibleChips = chips.lastElementChild!
+      expect(visibleChips.className.split(/\s+/)).toContain('justify-end')
+      cleanup()
+    }
+  }
+})

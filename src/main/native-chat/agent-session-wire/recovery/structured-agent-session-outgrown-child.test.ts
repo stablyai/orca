@@ -1,9 +1,48 @@
 import { describe, expect, it, vi } from 'vitest'
+import type {
+  AgentJournalMessageItem,
+  AgentJournalSubmission
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { childResetKeys } from '../options/structured-agent-session-launch-reset'
 import { retireOutgrownStructuredAgentSessionChild } from './structured-agent-session-outgrown-child'
 
 type Session = NonNullable<Parameters<typeof retireOutgrownStructuredAgentSessionChild>[1]>
 
-function usageLimitedSession(options: { usageLimited?: boolean; accountKey?: string } = {}) {
+const MAIL_NOTICE_MESSAGE: AgentJournalMessageItem = {
+  kind: 'message',
+  role: 'user',
+  blocks: [{ type: 'text', text: 'New agent mail arrived.' }],
+  from: {
+    kind: 'agent',
+    senders: [],
+    orchestration: {
+      message: 'mail-notice',
+      mailbox: 'bot-home',
+      dispatchId: null,
+      messages: []
+    }
+  }
+}
+
+const MAIL_NOTICE_SUBMISSION: AgentJournalSubmission = {
+  clientMessageId: 'mail-1',
+  fence: 1,
+  payloadFingerprint: 'fp-mail-1',
+  dispatchState: 'pending',
+  providerItemId: null,
+  reason: null,
+  submittedAt: 1000,
+  resolvedAt: null,
+  options: { model: 'claude-opus-4-6' }
+}
+
+function usageLimitedSession(
+  options: {
+    usageLimited?: boolean
+    accountKey?: string
+    nextMessage?: AgentJournalMessageItem | null
+  } = {}
+) {
   let sequence = 1
   let physicalEpoch = 'e'
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: retirement reads only the child's identity, phase, fence and close, the revision and these journal members.
@@ -21,7 +60,7 @@ function usageLimitedSession(options: { usageLimited?: boolean; accountKey?: str
         outgrownChild: async () => ({
           signedOut: false,
           usageLimited: options.usageLimited ?? true,
-          nextMessage: null,
+          nextMessage: options.nextMessage ?? null,
           newestTurnCompletedAt: undefined
         })
       }
@@ -40,8 +79,11 @@ async function retire(
     duringWorkRead?: () => void
     childWorkOpensBeforeStop?: boolean
     settledChildWork?: boolean
+    activeTurn?: boolean
     launchAccountKey?: string
     accountSwitch?: boolean
+    next?: AgentJournalSubmission
+    requiresModelTransitionRestart?: (next: AgentJournalSubmission) => boolean
   } = {}
 ): Promise<boolean> {
   let stopped = false
@@ -63,8 +105,8 @@ async function retire(
     : []
   const workAnswer = {
     kind: 'child-work' as const,
-    working: false,
-    activeTurn: false,
+    working: race.activeTurn === true,
+    activeTurn: race.activeTurn === true,
     actionablePrompt: false,
     newestTurnCompletedAt: undefined
   }
@@ -78,6 +120,10 @@ async function retire(
       childWorkOpen: () => childWorkOpen,
       providerHoldsDispatch: () => false
     },
+    ...(race.next ? { next: race.next } : {}),
+    ...(race.requiresModelTransitionRestart
+      ? { requiresModelTransitionRestart: race.requiresModelTransitionRestart }
+      : {}),
     ...(race.launchAccountKey !== undefined
       ? { launchAccountKey: () => race.launchAccountKey! }
       : {}),
@@ -155,5 +201,30 @@ describe('retireOutgrownStructuredAgentSessionChild', () => {
         accountSwitch: true
       })
     ).toBe(false)
+  })
+
+  it('retires an idle child on mail-notice for a model transition restart while keeping an active child', async () => {
+    const { session } = usageLimitedSession({
+      usageLimited: false,
+      nextMessage: MAIL_NOTICE_MESSAGE
+    })
+    const opts = {
+      next: MAIL_NOTICE_SUBMISSION,
+      requiresModelTransitionRestart: () => true
+    }
+
+    expect(await retire(session, { ...opts, activeTurn: true })).toBe(false)
+    expect(await retire(session, opts)).toBe(true)
+  })
+
+  it('retires an idle child on mail-notice for options-reset while keeping an active child', async () => {
+    const { session } = usageLimitedSession({
+      usageLimited: false,
+      nextMessage: MAIL_NOTICE_MESSAGE
+    })
+    childResetKeys.set(session.child!, new Set(['model']))
+
+    expect(await retire(session, { next: MAIL_NOTICE_SUBMISSION, activeTurn: true })).toBe(false)
+    expect(await retire(session, { next: MAIL_NOTICE_SUBMISSION })).toBe(true)
   })
 })

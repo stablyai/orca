@@ -24,6 +24,7 @@ import {
   type PanelMessageBudget
 } from '../../../../../shared/plugins/frames/plugin-panel-message-budget'
 import { translate } from '@/i18n/i18n'
+import type { PluginLinkClick } from '../../../../../shared/plugins/view/plugin-view-protocol'
 import {
   createPluginFrameGestureGate,
   createPluginFrameLanes,
@@ -40,6 +41,7 @@ export type PanelActionCall = {
   sessionToken: string
   action: string
   params?: unknown
+  click?: PluginLinkClick
 }
 
 /** A custom editor's document channel, riding the same frame. */
