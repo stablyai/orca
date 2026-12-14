@@ -25,6 +25,11 @@ export type WeComReplyDrainerDeps = {
   replyJournal: () => ConnectorReplyJournal | null
   send: WeComReplySender
   listBotIds: () => string[]
+  /**
+   * The platform's receipt for a placeholder that was sent: true/false once it answered, undefined
+   * when it has not said anything within this host's budget.
+   */
+  placeholderOutcome?: (externalId: string, deliveryId: string) => Promise<boolean | undefined>
   now?: () => number
   retryBaseMs?: number
 }
@@ -43,6 +48,8 @@ export class WeComReplyDrainer {
   private readonly attempts = new Map<string, number>()
   /** Cleared bots keep their generation, so a drain already in flight cannot re-arm a retry. */
   private readonly generation = new Map<string, number>()
+  /** Stopped for good: no new delivery starts and no retry is armed, whatever is still in flight. */
+  private stopped = false
 
   constructor(deps: WeComReplyDrainerDeps) {
     this.deps = deps
@@ -51,7 +58,10 @@ export class WeComReplyDrainer {
   }
 
   stop(): void {
-    for (const wecomBotId of this.generation.keys()) {
+    this.stopped = true
+    // Every bot this drainer knows about, plus any it is draining right now: a bot that never saw
+    // clearBot must not re-arm its retry from a drain that was already in flight at stop time.
+    for (const wecomBotId of [...this.generation.keys(), ...this.running.keys()]) {
       this.generation.set(wecomBotId, (this.generation.get(wecomBotId) ?? 0) + 1)
     }
     for (const timer of this.retryTimers.values()) {
@@ -82,6 +92,9 @@ export class WeComReplyDrainer {
   }
 
   async drain(onlyWeComBotId?: string): Promise<void> {
+    if (this.stopped) {
+      return
+    }
     const journal = this.deps.replyJournal()
     if (!journal) {
       return
@@ -153,6 +166,10 @@ export class WeComReplyDrainer {
     ids: readonly string[],
     wecomBotId: string
   ): Promise<boolean> {
+    if (this.stopped) {
+      // A row still owed stays owed: nothing is sent, and nothing is reported as delivered.
+      return false
+    }
     const parsed = parseWeComConversationExternalId(row.conversation.externalId)
     if (!parsed || parsed.wecomBotId !== wecomBotId) {
       return false
@@ -178,6 +195,13 @@ export class WeComReplyDrainer {
     }
     const text = localReplyText(row.fill)
     if (text !== null) {
+      const accepted = binding.streamId
+        ? await this.deps.placeholderOutcome?.(row.conversation.externalId, row.deliveryId)
+        : undefined
+      if (this.stopped) {
+        // Stopped while waiting for the receipt: the row stays owed and nothing is sent.
+        return false
+      }
       try {
         await sendWeComAnswer(this.deps.send, {
           wecomBotId,
@@ -188,7 +212,8 @@ export class WeComReplyDrainer {
                 stream: {
                   id: binding.streamId,
                   startedAt: binding.streamStartedAt,
-                  accepted: binding.placeholderAccepted === true
+                  // The receipt decides; without one, what the binding remembered decides.
+                  accepted: accepted ?? binding.placeholderAccepted === true
                 }
               }
             : {}),
@@ -224,6 +249,9 @@ export class WeComReplyDrainer {
   }
 
   private scheduleRetry(wecomBotId: string, startedInGeneration: number): void {
+    if (this.stopped) {
+      return
+    }
     // A bot cleared while this drain ran keeps its generation: nothing may re-arm its timer.
     if ((this.generation.get(wecomBotId) ?? 0) !== startedInGeneration) {
       return

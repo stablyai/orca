@@ -36,6 +36,7 @@ WeCom allows a single long connection per AI bot. Per its documentation, when an
 ## Replies and Limits
 
 - WeCom's callback expects an answer quickly — Orca opens a streamed reply immediately, so the answer starts in place, and finishes that stream with the agent's answer. The stream's acknowledgement is not waited on before the agent starts working.
+- Whether the answer finishes that stream or arrives as its own message follows the platform's receipt for the opening frame: accepted, it is finished in place; refused, or still unanswered when the answer is ready (Orca waits at most a second), the answer is posted as a separate message on the same callback, so the asker can see a placeholder and the answer beneath it. A turn that could not start is told the same way, and nothing here waits indefinitely.
 - A stream can be refreshed for at most **10 minutes**; a slower turn's answer is posted as its own Markdown message instead, on the same callback.
 - Per WeCom's documented limits, a conversation allows 30 messages a minute and 1000 an hour, and a reply is accepted for 24 hours after the message that asked. One turn sends two frames (the placeholder and its finish), not a message per token.
 - Long answers are cut at the platform's 20480-byte cap, on a character boundary.

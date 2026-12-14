@@ -7,6 +7,7 @@ import type {
 } from '../../shared/connector-bot-wecom-contract'
 import { WeComBridge } from './wecom-bridge'
 import { WeComCallbackAdmission } from './wecom-callback-admission'
+import { pairWeComOwner, type WeComOwnerPairingDeps } from './wecom-owner-pairing'
 import {
   defaultWeComCredentialStorePath,
   WeComCredentialStore,
@@ -40,6 +41,7 @@ export class WeComHostService {
   private readonly router: WeComRouter
   private readonly bridge: WeComBridge
   private readonly callbacks: WeComCallbackAdmission
+  private readonly ownerPairing: WeComOwnerPairingDeps
   private started = false
   private closed = false
   /** Frames from the platform, after dedupe and the router's admission: for tests and diagnostics. */
@@ -55,6 +57,18 @@ export class WeComHostService {
       new WeComCredentialStore(defaultWeComCredentialStorePath(deps.userDataPath))
     this.stateStore =
       deps.stateStore ?? new WeComStateStore(defaultWeComStateStorePath(deps.userDataPath))
+    this.ownerPairing = {
+      credentialStore: this.credentialStore,
+      stateStore: this.stateStore,
+      onCredentialUpdated: (wecomBotId, updated) => {
+        const live = this.live.get(wecomBotId)
+        if (live) {
+          live.credential = updated
+        }
+      },
+      ...(deps.onOwnerPaired ? { onOwnerPaired: deps.onOwnerPaired } : {}),
+      ...(deps.onStateChanged ? { onStateChanged: deps.onStateChanged } : {})
+    }
     this.callbacks = new WeComCallbackAdmission({
       stateStore: this.stateStore,
       ...(deps.now ? { now: deps.now } : {})
@@ -69,7 +83,8 @@ export class WeComHostService {
           await client.reply(reqId, { msgtype: 'markdown', markdown: { content: text } })
         }
       },
-      onOwnerPaired: (credential, senderUserId) => this.pairOwner(credential, senderUserId),
+      onOwnerPaired: (credential, senderUserId) =>
+        pairWeComOwner(this.ownerPairing, credential, senderUserId),
       ...(deps.now ? { now: deps.now } : {})
     })
     this.bridge = new WeComBridge({
@@ -85,6 +100,9 @@ export class WeComHostService {
       },
       listBotIds: () => [...this.live.keys()],
       replyJournal: () => deps.replyJournal?.() ?? null,
+      ...(deps.placeholderWaitMs !== undefined
+        ? { placeholderWaitMs: deps.placeholderWaitMs }
+        : {}),
       ...(deps.now ? { now: deps.now } : {})
     })
   }
@@ -117,12 +135,10 @@ export class WeComHostService {
     if (this.closed || !this.isEnabled()) {
       return
     }
-    const credentials = await this.credentialStore.listBots()
     const botIds = new Set(this.deps.getBots().map((bot) => bot.id))
-    for (const credential of credentials) {
-      if (botIds.has(credential.botId)) {
-        this.connectBot(credential)
-      }
+    const saved = await this.credentialStore.listBots()
+    for (const credential of saved.filter((entry) => botIds.has(entry.botId))) {
+      this.connectBot(credential)
     }
   }
 
@@ -255,25 +271,6 @@ export class WeComHostService {
     if (this.isEnabled()) {
       void this.bridge.drainReplies()
     }
-  }
-
-  /** The owner's first code makes them the only person this bot answers. */
-  private async pairOwner(credential: WeComBotCredential, senderUserId: string): Promise<void> {
-    const updated = await this.credentialStore.updateBot(credential.wecomBotId, {
-      ownerWecomUserId: senderUserId
-    })
-    const live = this.live.get(credential.wecomBotId)
-    if (updated && live) {
-      live.credential = updated
-    }
-    // A different owner means the previous owner's owed replies must not land: drop them.
-    this.stateStore.purgeBot(credential.wecomBotId)
-    await this.deps.onOwnerPaired?.({
-      wecomBotId: credential.wecomBotId,
-      botId: credential.botId,
-      ownerWecomUserId: senderUserId
-    })
-    this.deps.onStateChanged?.()
   }
 
   getClient(wecomBotId: string): WeComWsClient | null {

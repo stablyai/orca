@@ -49,8 +49,8 @@ describe('WeComStateStore', () => {
 
     store.purgeBot(BOT)
 
-    expect(store.getLastInboundMessageAt(BOT)).toBeUndefined()
-    expect(store.getLastInboundMessageAt(OTHER)).toBe(1_000)
+    expect(store.hasSeenMessage(BOT, 'msg-1', 1_000)).toBe(false)
+    expect(store.hasSeenMessage(OTHER, 'msg-2', 1_000)).toBe(true)
     expect(store.getReplyBinding(`${BOT}:single:zhangsan`, 'msg-1')).toBeNull()
   })
 

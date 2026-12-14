@@ -168,6 +168,8 @@ describe('WeCom review regressions', () => {
     const status = statusOf(await restarted.listBotStates())
     expect(status?.ownerWecomUserId).toBe(OWNER)
     expect(status?.pairingCode).toBeUndefined()
+    // A stopped lifecycle must not leave the next one disconnected.
+    await waitFor(() => restarted.connectedBotIds().includes(BOT_ID))
   })
 
   it('never pairs from a group message, even with the right code', async () => {
@@ -190,7 +192,7 @@ describe('WeCom review regressions', () => {
     expect((await credentialStore.getBot(BOT_ID))?.ownerWecomUserId).toBeUndefined()
   })
 
-  it('never pairs a stranger who guesses with the right code from another sender', async () => {
+  it('pairs whoever sends the code, because the code itself is the credential', async () => {
     const { service, server, credentialStore, paired } = await connect()
     const code = statusOf(await service.listBotStates())?.pairingCode
 
@@ -256,10 +258,9 @@ describe('WeCom review regressions', () => {
     expect(stateStore.getReplyBinding(`${BOT_ID}:single:${OWNER}`, 'msg-owed')).toBeNull()
   })
 
-  it('answers a platform re-push once when the first handling fails, and only once when it succeeds', async () => {
-    const { service, server, credentialStore, stateStore, paired } = await connect()
+  it('answers a platform re-push of the same callback once', async () => {
+    const { service, server, stateStore, paired } = await connect()
     const code = statusOf(await service.listBotStates())?.pairingCode
-    void credentialStore
     // A re-push of the same callback, twice: a paired-owner message wakes one turn, not two.
     server.pushMessage(server.connections[0]!, {
       msgid: 'msg-pair',

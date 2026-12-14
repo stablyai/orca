@@ -59,6 +59,31 @@ export async function openWeComReplyWindow(
   }
 }
 
+/** How long a delivery waits for a receipt that is still on its way; never unbounded. */
+export const WECOM_PLACEHOLDER_WAIT_MS = 1_000
+
+/**
+ * Waits at most `budgetMs` for `receipt`: true/false when the platform answered, undefined when it
+ * has not said anything yet. The frame is already out, so this only decides how to finish it.
+ */
+export async function withinPlaceholderBudget(
+  receipt: Promise<boolean>,
+  budgetMs: number
+): Promise<boolean | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const expiry = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), budgetMs)
+    timer.unref?.()
+  })
+  try {
+    return await Promise.race([receipt, expiry])
+  } finally {
+    if (timer) {
+      clearTimeout(timer)
+    }
+  }
+}
+
 /** Sends an answer into the callback it belongs to, preferring the stream it already opened. */
 export async function sendWeComAnswer(
   send: WeComReplySender,

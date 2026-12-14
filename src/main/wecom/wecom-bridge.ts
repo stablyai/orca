@@ -8,6 +8,8 @@ import {
   openWeComReplyWindow,
   sendWeComAnswer,
   weComStreamId,
+  WECOM_PLACEHOLDER_WAIT_MS,
+  withinPlaceholderBudget,
   type WeComReplySender
 } from './wecom-bridge-delivery'
 import { WeComReplyDrainer } from './wecom-reply-drainer'
@@ -26,32 +28,70 @@ export type WeComBridgeDeps = {
   replyJournal: () => ConnectorReplyJournal | null
   now?: () => number
   outboxRetryBaseMs?: number
+  /** How long a reply waits for the placeholder's receipt before choosing another way. */
+  placeholderWaitMs?: number
 }
 
 export class WeComBridge {
   private readonly deps: WeComBridgeDeps
   private readonly now: () => number
+  private readonly placeholderWaitMs: number
   private readonly drainer: WeComReplyDrainer
+  /** The live receipts of placeholders this process sent, one read each. */
+  private readonly openings = new Map<string, Promise<boolean>>()
 
   constructor(deps: WeComBridgeDeps) {
     this.deps = deps
     this.now = deps.now ?? Date.now
+    this.placeholderWaitMs = deps.placeholderWaitMs ?? WECOM_PLACEHOLDER_WAIT_MS
     this.drainer = new WeComReplyDrainer({
       stateStore: deps.stateStore,
       replyJournal: deps.replyJournal,
       send: deps.send,
       listBotIds: deps.listBotIds,
+      placeholderOutcome: (externalId, deliveryId) =>
+        this.placeholderReceipt(externalId, deliveryId),
       ...(deps.now ? { now: deps.now } : {}),
       ...(deps.outboxRetryBaseMs !== undefined ? { retryBaseMs: deps.outboxRetryBaseMs } : {})
     })
   }
 
   stop(): void {
+    this.openings.clear()
     this.drainer.stop()
   }
 
   clearBot(wecomBotId: string): void {
+    for (const key of this.openings.keys()) {
+      if (key.startsWith(`${wecomBotId}\0`)) {
+        this.openings.delete(key)
+      }
+    }
     this.drainer.clearBot(wecomBotId)
+  }
+
+  /**
+   * The platform's receipt for this callback's placeholder: read once, waiting at most the host's
+   * budget. Undefined means it has not said anything yet, so the answer takes another route.
+   */
+  private async placeholderReceipt(
+    externalId: string,
+    deliveryId: string
+  ): Promise<boolean | undefined> {
+    const key = `${externalId}\0${deliveryId}`
+    const opening = this.openings.get(key)
+    if (!opening) {
+      return undefined
+    }
+    this.openings.delete(key)
+    const receipt = await withinPlaceholderBudget(opening, this.placeholderWaitMs)
+    if (receipt !== undefined) {
+      // The persisted binding remembers it too, so a restart can still finish the stream.
+      this.deps.stateStore.updateReplyBinding(externalId, deliveryId, {
+        placeholderAccepted: receipt
+      })
+    }
+    return receipt
   }
 
   drainReplies(onlyWeComBotId?: string): Promise<void> {
@@ -77,6 +117,10 @@ export class WeComBridge {
       now
     })
     const streamId = weComStreamId(routed.msgid)
+    this.openings.set(
+      `${externalId}\0${routed.msgid}`,
+      opening.then((opened) => opened.accepted)
+    )
     this.deps.stateStore.rememberReplyBinding({
       wecomBotId,
       externalId,
@@ -124,12 +168,14 @@ export class WeComBridge {
         wecomBotId,
         reason: error instanceof Error ? error.message : 'unknown'
       })
-      // The stream is already out; its placeholder is what the asker saw, so the notice replaces it.
+      // The placeholder is already out; whether the platform took it decides how the notice lands.
+      const accepted =
+        (await this.placeholderReceipt(externalId, routed.msgid).catch(() => undefined)) === true
       await sendWeComAnswer(this.deps.send, {
         wecomBotId,
         reqId: routed.reqId,
         text: START_FAILED_NOTICE,
-        stream: { id: streamId, startedAt: now, accepted: true },
+        stream: { id: streamId, startedAt: now, accepted },
         now: this.now()
       }).catch(() => undefined)
     }

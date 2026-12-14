@@ -36,6 +36,8 @@ export type WeComHostServiceDeps = {
   wsUrl?: string
   /** Tests shrink the SDK's backoff; production leaves the SDK's own 1s..30s. */
   reconnectBaseMs?: number
+  /** How long a reply waits for the placeholder's receipt; production leaves the 1s budget. */
+  placeholderWaitMs?: number
   heartbeatIntervalMs?: number
   now?: () => number
 }

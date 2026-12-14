@@ -10,6 +10,17 @@ export type FakeFrame = {
   errmsg?: string
 }
 
+/** What the stand-in does with one reply frame: acknowledge it, refuse it, or stay silent. */
+export type FakeReplyVerdict = 'ack' | 'refuse' | 'ignore'
+
+/** A field of a frame body, read without a cast: these frames are plain JSON. */
+function fieldOf(value: unknown, key: string): unknown {
+  if (typeof value !== 'object' || value === null) {
+    return undefined
+  }
+  return Object.entries(value).find(([name]) => name === key)?.[1]
+}
+
 export type FakeWeComConnection = {
   socket: WebSocket
   /** Every frame this client sent, in order. */
@@ -32,6 +43,12 @@ export type FakeWeComServer = {
   ) => { reqId: string }
   /** Refuse the next reply frames with this errcode; null acks them. */
   refuseRepliesWith: (errcode: number | null) => void
+  /** Decide each reply frame's receipt; null returns to the default ack/refuse switch. */
+  setReplyPolicy: (policy: ((frame: FakeFrame) => FakeReplyVerdict) | null) => void
+  /** Keep every placeholder frame unacknowledged until `releaseHeldReplies`, like a slow platform. */
+  holdPlaceholders: () => void
+  /** Acknowledge the placeholders held so far, now. */
+  releaseHeldReplies: () => void
   replies: FakeFrame[]
   close: () => Promise<void>
 }
@@ -42,6 +59,9 @@ export async function startFakeWeComServer(): Promise<FakeWeComServer> {
   const replies: FakeFrame[] = []
   let subscribeErrcode: number | null = null
   let replyErrcode: number | null = null
+  let replyPolicy: ((frame: FakeFrame) => FakeReplyVerdict) | null = null
+  let holdingPlaceholders = false
+  const heldReplies: { socket: WebSocket; frame: FakeFrame }[] = []
   let reqSeq = 0
   const nextReqId = (prefix: string): string => `${prefix}_${(reqSeq += 1)}`
 
@@ -75,11 +95,20 @@ export async function startFakeWeComServer(): Promise<FakeWeComServer> {
       }
       if (frame.cmd === 'aibot_respond_msg') {
         replies.push(frame)
+        const isPlaceholder = fieldOf(fieldOf(frame.body, 'stream'), 'finish') === false
+        if (holdingPlaceholders && isPlaceholder) {
+          heldReplies.push({ socket, frame })
+          return
+        }
+        const verdict = replyPolicy?.(frame) ?? (replyErrcode === null ? 'ack' : 'refuse')
+        if (verdict === 'ignore') {
+          return
+        }
         socket.send(
           JSON.stringify(
-            replyErrcode === null
+            verdict === 'ack'
               ? { headers: { req_id: frame.headers.req_id }, errcode: 0, errmsg: 'ok' }
-              : { headers: { req_id: frame.headers.req_id }, errcode: replyErrcode, errmsg: 'no' }
+              : { headers: { req_id: frame.headers.req_id }, errcode: 40001, errmsg: 'no' }
           )
         )
       }
@@ -99,6 +128,20 @@ export async function startFakeWeComServer(): Promise<FakeWeComServer> {
     },
     refuseRepliesWith: (errcode) => {
       replyErrcode = errcode
+    },
+    setReplyPolicy: (policy) => {
+      replyPolicy = policy
+    },
+    holdPlaceholders: () => {
+      holdingPlaceholders = true
+    },
+    releaseHeldReplies: () => {
+      holdingPlaceholders = false
+      for (const { socket, frame } of heldReplies.splice(0)) {
+        socket.send(
+          JSON.stringify({ headers: { req_id: frame.headers.req_id }, errcode: 0, errmsg: 'ok' })
+        )
+      }
     },
     pushMessage: (connection, body) => {
       const reqId = nextReqId('callback')

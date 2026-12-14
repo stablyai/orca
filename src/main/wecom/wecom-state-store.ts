@@ -105,16 +105,6 @@ export class WeComStateStore {
     return true
   }
 
-  getLastInboundMessageAt(wecomBotId: string): number | undefined {
-    let latest: number | undefined
-    for (const entry of this.seenMessages.values()) {
-      if (entry.wecomBotId === wecomBotId && (latest === undefined || entry.seenAt > latest)) {
-        latest = entry.seenAt
-      }
-    }
-    return latest
-  }
-
   rememberReplyBinding(binding: WeComReplyBinding): void {
     this.replyBindings.set(pairKey(binding.externalId, binding.deliveryId), binding)
     const cutoff = binding.createdAt - WECOM_REPLY_BINDING_TTL_MS
