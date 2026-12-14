@@ -1,6 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
 
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { decideAgentLaunchMode } from '../../agent-launch/agent-launch-mode'
 import { AGENT_LAUNCH_METHODS } from '../../runtime/rpc/methods/agent-launch/agent-launch'
 import { pluginHostCallRevoked } from '../workers/host-api/plugin-host-call-scope'
 import { clearPluginOpenedTerminals } from '../workers/host-api/plugin-opened-terminals'
@@ -15,7 +16,11 @@ const prompt = 'Summarize this workspace'
 
 afterEach(() => clearPluginOpenedTerminals(plugin))
 
-function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } = {}) {
+function launchFixture({
+  pauseBeforeSpawn = false,
+  pauseBeforePrompt = false,
+  answer
+}: { pauseBeforeSpawn?: boolean; pauseBeforePrompt?: boolean; answer?: unknown } = {}) {
   const controller = new AbortController()
   const paused = Promise.withResolvers<void>()
   const resume = Promise.withResolvers<void>()
@@ -66,10 +71,25 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture supplies the runtime methods reached by terminal launch.
-  const callRuntime = pluginRuntimeRpc(
-    runtime as unknown as OrcaRuntimeService,
-    AGENT_LAUNCH_METHODS
-  )
+  const dispatch = pluginRuntimeRpc(runtime as unknown as OrcaRuntimeService, AGENT_LAUNCH_METHODS)
+  const launchParams: unknown[] = []
+  const promptDeliveries: unknown[] = []
+  const callRuntime = answer
+    ? (...args: Parameters<typeof dispatch>) => {
+        launchParams.push(args[1])
+        const params = args[1]
+        if (
+          params &&
+          typeof params === 'object' &&
+          'prompt' in params &&
+          params.prompt &&
+          typeof params.prompt === 'object'
+        ) {
+          promptDeliveries.push(params.prompt)
+        }
+        return Promise.resolve(answer).finally(settled.resolve)
+      }
+    : dispatch
   const services = bindPluginHostServices({
     pluginsDataDir: '',
     delegate: {
@@ -94,11 +114,16 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
     }
   }))
   return {
-    launch: (firstPrompt?: string) =>
+    launch: (firstPrompt?: string, followDefaultSurface?: boolean) =>
       hostCall(
         plugin,
         'agent.launch',
-        { workspaceId, agent: 'codex', ...(firstPrompt ? { prompt: firstPrompt } : {}) },
+        {
+          workspaceId,
+          agent: 'codex',
+          ...(firstPrompt ? { prompt: firstPrompt } : {}),
+          ...(followDefaultSurface ? { followDefaultSurface: true } : {})
+        },
         'worker'
       ),
     revoke: () => {
@@ -108,6 +133,8 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
     paused: paused.promise,
     resume: resume.resolve,
     settled: settled.promise,
+    launchParams,
+    promptDeliveries,
     terminals,
     writtenPrompts
   }
@@ -145,4 +172,87 @@ it('withholds the prompt when approval is revoked while the composer opens', asy
   fixture.resume()
   await fixture.settled
   expect(fixture.writtenPrompts).toEqual([])
+})
+
+it('follows the Chat tab default in opt-in mode and reports a structured chat session', async () => {
+  expect(
+    decideAgentLaunchMode({
+      placement: { agent: 'codex' },
+      settings: { nativeChatProviders: { codex: true } }
+    }).mode
+  ).toBe('structured')
+  const fixture = launchFixture({
+    answer: {
+      outcome: { kind: 'structured', sessionId: 'sess-1', handle: 'agent-session:sess-1' },
+      worktreeId: workspaceId,
+      receipt: {
+        mode: 'structured',
+        preferred: 'structured',
+        reason: 'user_default',
+        detail:
+          'Started a structured chat session, the default for new agent tabs in your settings.'
+      },
+      prompt: { delivery: 'submit', outcome: 'journaled', messageId: 'msg-1' }
+    }
+  })
+  await expect(fixture.launch(prompt, true)).resolves.toEqual({
+    ok: true,
+    value: {
+      terminalId: 'agent-session:sess-1',
+      sessionKind: 'chat',
+      sessionId: 'sess-1',
+      receipt: {
+        mode: 'structured',
+        preferred: 'structured',
+        reason: 'user_default',
+        detail:
+          'Started a structured chat session, the default for new agent tabs in your settings.'
+      }
+    }
+  })
+  expect(fixture.launchParams[0]).toMatchObject({
+    prompt: { text: prompt, delivery: 'submit' }
+  })
+  expect(fixture.promptDeliveries).toEqual([{ text: prompt, delivery: 'submit' }])
+  expect(fixture.launchParams[0]).not.toHaveProperty('surface')
+})
+
+it('keeps a terminal launch under the CLI tab default in opt-in mode', async () => {
+  expect(
+    decideAgentLaunchMode({
+      placement: { agent: 'codex' },
+      settings: { nativeChatProviders: { codex: false } }
+    }).mode
+  ).toBe('terminal')
+  const fixture = launchFixture({
+    answer: {
+      outcome: { kind: 'terminal', handle: terminalId },
+      worktreeId: workspaceId,
+      receipt: {
+        mode: 'terminal',
+        preferred: 'terminal',
+        reason: 'user_default',
+        detail: 'Started a terminal agent, the default for new agent tabs in your settings.'
+      },
+      prompt: { delivery: 'submit', outcome: 'handed-to-terminal' }
+    }
+  })
+  await expect(fixture.launch(prompt, true)).resolves.toEqual({
+    ok: true,
+    value: {
+      terminalId,
+      sessionKind: 'terminal',
+      receipt: {
+        mode: 'terminal',
+        preferred: 'terminal',
+        reason: 'user_default',
+        detail: 'Started a terminal agent, the default for new agent tabs in your settings.'
+      }
+    }
+  })
+  expect(fixture.launchParams[0]).toMatchObject({
+    prompt: { text: prompt, delivery: 'submit' }
+  })
+  expect(fixture.promptDeliveries).toEqual([{ text: prompt, delivery: 'submit' }])
+  expect(fixture.launchParams[0]).not.toHaveProperty('surface')
 })
