@@ -13122,6 +13122,26 @@
               "6efd8b2174": "PowerShell版本",
               "94792c10ac": "默认 Shell"
             }
+          },
+          "history": {
+            "scopeTitle": "按工作区保存 Shell 历史记录",
+            "scopeDescription": "关闭后使用 Shell 原有的历史记录。更改将应用于 macOS、Linux 和 WSL 上新开的 Bash、zsh 和 fish 会话。",
+            "search": {
+              "shell": "Shell",
+              "history": "历史记录",
+              "workspace": "工作区",
+              "worktree": "工作树",
+              "reverseSearch": "反向搜索",
+              "autosuggestions": "自动建议",
+              "shared": "共享",
+              "isolated": "隔离",
+              "arrowUp": "上箭头键",
+              "ctrlR": "Ctrl+R",
+              "histfile": "HISTFILE",
+              "zsh": "zsh",
+              "bash": "bash",
+              "fish": "fish"
+            }
           }
         },
         "voice": {

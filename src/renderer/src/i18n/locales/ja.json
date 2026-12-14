@@ -13161,6 +13161,26 @@
               "6efd8b2174": "PowerShell のバージョン",
               "94792c10ac": "デフォルトのシェル"
             }
+          },
+          "history": {
+            "scopeTitle": "ワークスペースごとにシェルの履歴を保存",
+            "scopeDescription": "オフにするとシェルの通常の履歴を使用します。変更は macOS、Linux、WSL 上の新しい Bash、zsh、fish セッションに適用されます。",
+            "search": {
+              "shell": "シェル",
+              "history": "履歴",
+              "workspace": "ワークスペース",
+              "worktree": "ワークツリー",
+              "reverseSearch": "逆方向検索",
+              "autosuggestions": "自動候補",
+              "shared": "共有",
+              "isolated": "分離",
+              "arrowUp": "上矢印",
+              "ctrlR": "Ctrl+R",
+              "histfile": "HISTFILE",
+              "zsh": "zsh",
+              "bash": "bash",
+              "fish": "fish"
+            }
           }
         },
         "voice": {

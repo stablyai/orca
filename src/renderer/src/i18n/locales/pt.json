@@ -7028,6 +7028,26 @@
               "6efd8b2174": "Versão do PowerShell",
               "94792c10ac": "Shell Padrão"
             }
+          },
+          "history": {
+            "scopeTitle": "Salvar o histórico do shell por espaço de trabalho",
+            "scopeDescription": "Desative para usar o histórico habitual do shell. As alterações valem para novas sessões de Bash, zsh e fish no macOS, Linux e WSL.",
+            "search": {
+              "shell": "shell",
+              "history": "histórico",
+              "workspace": "espaço de trabalho",
+              "worktree": "worktree",
+              "reverseSearch": "busca reversa",
+              "autosuggestions": "sugestões automáticas",
+              "shared": "compartilhado",
+              "isolated": "isolado",
+              "arrowUp": "seta para cima",
+              "ctrlR": "Ctrl+R",
+              "histfile": "HISTFILE",
+              "zsh": "zsh",
+              "bash": "bash",
+              "fish": "fish"
+            }
           }
         },
         "general": {
