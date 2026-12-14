@@ -10,6 +10,7 @@ import {
 } from '../../../../../../shared/terminal-themes/terminal-custom-themes'
 import { useMountedRef } from '../../../../hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export type ThemeImportMode = 'warp' | 'yaml'
 
@@ -59,9 +60,8 @@ export function useWarpThemeImport(
       return result
     } catch (err) {
       const message =
-        err instanceof Error
-          ? err.message
-          : t('auto.components.settings.useWarpThemeImport.unknown_error', 'Unknown error')
+        readIpcErrorDetail(err) ??
+        t('auto.components.settings.useWarpThemeImport.unknown_error', 'Unknown error')
       const failure: WarpThemeImportPreview = {
         found: false,
         themes: [],

@@ -131,7 +131,7 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
       ...(query ? [quoteCliCommandArgument(query)] : []),
       ...(inFolder ? [`--in ${quoteCliCommandArgument(inFolder)}`] : [])
     ]
-    printResult(result, json, (view) => formatDriveList(view, again.join(' ')))
+    printResult(result, json, (view) => formatDriveList(view, again.join(' '), limit))
   },
   'drive list': async ({ flags, client, json }) => {
     const folder = getRequiredStringFlag(flags, 'folder')
@@ -146,7 +146,8 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, (view) =>
       formatDriveList(
         view,
-        `${resolveInvokedCliCommand()} drive list ${quoteCliCommandArgument(folder)}`
+        `${resolveInvokedCliCommand()} drive list ${quoteCliCommandArgument(folder)}`,
+        limit
       )
     )
   },

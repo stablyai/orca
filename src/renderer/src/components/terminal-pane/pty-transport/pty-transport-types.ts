@@ -171,6 +171,8 @@ export type PtyTransportRecoveryState = {
   cause?: PtyRecoveryCause
   /** A retry is parked for an outside trigger; nothing retries on its own until then. */
   waiting?: true
+  /** Why a parked pane waits, when the reason has its own copy: the host's terminal has no process. */
+  waitReason?: 'no-pty'
   phase:
     | 'connecting'
     | 'connected'
@@ -183,6 +185,9 @@ export type PtyTransportRecoveryState = {
   epoch: number
   attempt: number
 }
+
+/** True once the pane reopened, false when held again, or skipped because its agent session runs in another tab. */
+export type PaneOwnerRetryOutcome = boolean | 'running-elsewhere'
 
 export type PtyTransport = {
   getPendingEscapeTailAnsi?: () => string
@@ -235,6 +240,11 @@ export type PtyTransport = {
     inputKind: TerminalInputKind,
     options?: AcceptedInputOptions
   ) => Promise<boolean>
+  sendInputBatchAccepted?: (
+    chunks: readonly string[],
+    inputKind: TerminalInputKind,
+    options?: AcceptedInputOptions
+  ) => Promise<boolean>
   /** Settles retained pre-connect input when a deferred spawn is abandoned before connect. */
   abandonPreconnectInput?: () => void
   claimViewport?: (cols: number, rows: number) => boolean
@@ -259,6 +269,8 @@ export type PtyTransport = {
   getRecoveryState?: () => PtyTransportRecoveryState
   /** Starts a fresh connection epoch while preserving the authoritative remote PTY identity. */
   retryRecovery?: () => boolean
+  /** A held pane's Retry; null when none is armed. */
+  retryPaneOwner?: () => Promise<PaneOwnerRetryOutcome> | null
   /**
    * The host the pane met stopped is running again: reopen a pane whose connect or attach was
    * refused and left it idle (no retry armed), the way it opened. False when there is none to reopen.
