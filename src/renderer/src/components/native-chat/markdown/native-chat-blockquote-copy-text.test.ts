@@ -43,3 +43,12 @@ it('keeps what is left of a tab after the marker, so a paragraph does not paste 
   // `>` at column 2 ends at column 3, so its tab spans one column and the marker takes it all.
   expect(copyFirstQuote('- item\n\n  >\tquoted')).toBe('quoted')
 })
+
+it('keeps a `>` that sits four columns past the quote as text on a lazy line', () => {
+  // Four columns of indent make the line paragraph text, so its `>` is not a marker.
+  expect(copyFirstQuote('> first\n    > literal')).toBe('first\n    > literal')
+  // Inside a list item, the four columns count from the item's content column.
+  expect(copyFirstQuote('- Step one:\n\n  > first\n      > literal')).toBe('first\n      > literal')
+  // A nested quote's marker is still a marker, so the nested quote stays quoted.
+  expect(copyFirstQuote('> first\n> > nested')).toBe('first\n> nested')
+})

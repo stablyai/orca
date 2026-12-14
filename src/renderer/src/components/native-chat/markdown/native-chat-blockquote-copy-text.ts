@@ -10,10 +10,17 @@ function columnAfter(text: string, startColumn = 0): number {
   return column
 }
 
+// CommonMark: up to three columns of indent may sit before `>`. With four or more, the line
+// is a lazy continuation and its `>` is text, so the line stays as written.
+const MAX_MARKER_INDENT = 3
+
 // CommonMark: the marker takes `>` and one column after it; the rest of a tab stays content.
-function withoutQuoteMarker(line: string, lineColumn: number): string {
+function withoutQuoteMarker(line: string, lineColumn: number, containerColumn: number): string {
   const marker = /^[ \t]*>/.exec(line)?.[0]
-  if (marker === undefined) {
+  if (
+    marker === undefined ||
+    columnAfter(marker.slice(0, -1), lineColumn) - containerColumn > MAX_MARKER_INDENT
+  ) {
     return line
   }
   const rest = line.slice(marker.length)
@@ -35,10 +42,15 @@ export function nativeChatBlockquoteCopyText(
     return ''
   }
   const firstLineColumn = columnAfter(source.slice(source.lastIndexOf('\n', start - 1) + 1, start))
+  // A quote that opens its block sits in a container starting at column 0. Inside a list item,
+  // the quote's own column is the closest bound on where the item's content starts.
+  const containerColumn = source.slice(0, start).trim() === '' ? 0 : firstLineColumn
   return source
     .slice(start, end)
     .split('\n')
-    .map((line, index) => withoutQuoteMarker(line, index === 0 ? firstLineColumn : 0))
+    .map((line, index) =>
+      withoutQuoteMarker(line, index === 0 ? firstLineColumn : 0, containerColumn)
+    )
     .join('\n')
     .trimEnd()
 }
