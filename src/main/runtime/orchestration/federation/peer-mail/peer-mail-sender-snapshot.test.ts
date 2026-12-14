@@ -145,3 +145,42 @@ describe('peerMailSenderSnapshot', () => {
     expect(sender?.botHostId).toBeUndefined()
   })
 })
+
+describe('peerMailSenderSnapshot origin', () => {
+  const CHAT = 'orca_session_id:0d31576f-309e-42f7-8cf4-7e79e47a2cc2'
+  const originOf = (
+    address: string,
+    hostId: string,
+    options: Parameters<typeof peerMailSenderSnapshot>[2]
+  ) =>
+    parseSnapshot(
+      peerMailSenderSnapshot('label', { name: 'Lead', computer: 'Box', address, hostId }, options)
+    )?.origin
+
+  it("keeps the sender's chat or terminal on another Orca, on its verified host", () => {
+    const own = { ownInstallationId: 'install-b' }
+    expect(originOf(CHAT, 'install-a', own)).toEqual({ hostId: 'install-a', address: CHAT })
+    expect(originOf('term_a1', 'install-a', own)).toEqual({
+      hostId: 'install-a',
+      address: 'term_a1'
+    })
+    expect(originOf(CHAT, 'install-x', { ...own, verifiedHostId: 'install-a' })).toEqual({
+      hostId: 'install-a',
+      address: CHAT
+    })
+  })
+
+  it('drops an origin that names this Orca, that it cannot check, or of a teammate', () => {
+    expect(originOf(CHAT, 'install-b', { ownInstallationId: 'install-b' })).toBeUndefined()
+    expect(originOf(CHAT, 'install-a', {})).toBeUndefined()
+    expect(
+      originOf(CHAT, 'install-a', { ownInstallationId: 'install-b', teammate: true })
+    ).toBeUndefined()
+  })
+
+  it('drops an address that is not a chat or terminal address', () => {
+    const own = { ownInstallationId: 'install-b' }
+    expect(originOf('dispatch:ctx_1', 'install-a', own)).toBeUndefined()
+    expect(originOf('../etc', 'install-a', own)).toBeUndefined()
+  })
+})

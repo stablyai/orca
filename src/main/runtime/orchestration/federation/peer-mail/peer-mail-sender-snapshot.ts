@@ -1,6 +1,8 @@
 import { agentMessageSenderName } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import { parseBotAvatar } from '../../../../../shared/bot-avatar'
 import type { PeerMailSender } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { isTerminalHandle } from '../../../../../shared/terminal/terminal-handle-prefix'
 
 export type PeerMailSenderSnapshotInput = Omit<PeerMailSender, 'bot'> & {
   bot?: Omit<NonNullable<PeerMailSender['bot']>, 'id'> & { id?: string }
@@ -37,7 +39,7 @@ function boundedId(value: string | null | undefined): string | undefined {
 }
 
 /** The card's sender for mail from a paired Orca, kept on the message: its label is the party, named by
- *  what that Orca sent. Display only; the sender's fields grant nothing here. */
+ *  what that Orca sent. A click opens only through a host this window already has. */
 export function peerMailSenderSnapshot(
   label: string,
   sender: PeerMailSenderSnapshotInput | undefined,
@@ -68,9 +70,20 @@ export function peerMailSenderSnapshot(
       ...(botId ? { botId } : {}),
       ...(botHostId ? { botHostId } : {}),
       ...(teammate ? { teammate: true } : {}),
-      ...(host ? { host } : {})
+      ...(host ? { host } : {}),
+      // Only another Orca's chat or terminal: a peer can point a click at nothing of this Orca.
+      // shortcut: direct mail has no verified id, so a peer can claim a third Orca's; upgrade when it has.
+      ...(!selfClaimed && ownId && resolvedHostId && opensThere(sender.address)
+        ? { origin: { hostId: resolvedHostId, address: sender.address } }
+        : {})
     }
   })
+}
+
+function opensThere(address: string | undefined): address is string {
+  return Boolean(
+    address && (parseOrcaSessionAddress(address) !== null || isTerminalHandle(address))
+  )
 }
 
 const EMOJI = /^\p{Extended_Pictographic}/u

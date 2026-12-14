@@ -82,7 +82,8 @@ const sender = lazyZodSchema(() =>
     botAvatar: salvaged,
     botId: salvaged,
     botHostId: salvaged,
-    teammate: salvaged
+    teammate: salvaged,
+    origin: salvaged
   })
 )
 const orchestration = lazyZodSchema(() =>
