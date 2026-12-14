@@ -189,8 +189,12 @@ describe('isAcpEditInsideScratchFolder', () => {
 
 describe('acpStructuredPermissionHandler scratch edit boundary', () => {
   it('auto-approves scratch edits only for deliverVisuals specs in confirmed accept-edits mode, and cancels when aborted', async () => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler invokes only prompts.handle.
-    const prompts = { handle: vi.fn(async () => PROMPTED) } as unknown as AcpStructuredPrompts
+    const promptsStub = {
+      withdrawalGeneration: 0,
+      handle: vi.fn(async () => PROMPTED)
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads withdrawalGeneration and invokes handle.
+    const prompts = promptsStub as unknown as AcpStructuredPrompts
     const makeHandler = (
       spec: typeof HERMES_LAUNCH_SPEC | typeof COPILOT_LAUNCH_SPEC,
       permission: 'accept-edits' | 'ask',
@@ -238,6 +242,12 @@ describe('acpStructuredPermissionHandler scratch edit boundary', () => {
     const aborted = new AbortController()
     aborted.abort()
     expect(await onAcceptEdits(ownReq, { id: 2, signal: aborted.signal })).toEqual(CANCELLED)
+
+    promptsStub.handle.mockClear()
+    const pending = onAcceptEdits(editRequest(join(workspace, 'outside.ts')), context)
+    promptsStub.withdrawalGeneration += 1
+    expect(await pending).toEqual(CANCELLED)
+    expect(promptsStub.handle).not.toHaveBeenCalled()
 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: nextAcpPermissionPickVersion only reads/keys the session object and permission field.
     nextAcpPermissionPickVersion(acceptChild as never, 'ask')

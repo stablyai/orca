@@ -67,14 +67,16 @@ export function acpStructuredPermissionHandler(
     if (canAutoApproveScratchEdit(child)) {
       const allow = request.options.find((option) => option.kind === 'allow_once')
       if (allow) {
+        const withdrawalGeneration = prompts.withdrawalGeneration
         const insideScratch = await isAcpEditInsideScratchFolder(request, {
           scratchFolder: child.visualsScratchFolder,
           cwd: child.cwd
         })
         const current = session()
-        // Re-check turn/abort state after filesystem I/O for both approval and prompt fallthrough.
+        // Re-check turn/abort/withdrawal state after filesystem I/O for both approval and prompt fallthrough.
         if (
           context.signal.aborted ||
+          prompts.withdrawalGeneration !== withdrawalGeneration ||
           current !== child ||
           !childState.isAcpReadySession(current) ||
           !current.turns?.acceptsRequests

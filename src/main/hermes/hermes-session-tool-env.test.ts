@@ -179,18 +179,12 @@ describe('publishHermesSessionToolEnv', () => {
     })
   })
 
-  it('registers only the minimal session env names so Windows bash -c never overflows', () => {
+  it('isolates per-session ORCA_CHAT_SCRATCH_DIR and inline visuals prompt sections in Python', async () => {
     expect(HERMES_SESSION_ENV_NAMES).toEqual([
       'ORCA_AGENT_SESSION_TOOL_TOKEN',
       'ORCA_CLI_COMMAND',
       'ORCA_CHAT_SCRATCH_DIR'
     ])
-    expect(getPluginInitSource()).toContain(
-      'SESSION_ENV_NAMES = ["ORCA_AGENT_SESSION_TOOL_TOKEN","ORCA_CLI_COMMAND","ORCA_CHAT_SCRATCH_DIR"]'
-    )
-  })
-
-  it('isolates per-session ORCA_CHAT_SCRATCH_DIR and inline visuals prompt sections in Python', async () => {
     const withdrawA = await publishHermesSessionToolEnv({
       env: { HERMES_HOME: home },
       providerSessionId: 'chat-a',
@@ -251,35 +245,34 @@ describe('publishHermesSessionToolEnv', () => {
         '}))'
       ].join('\n')
 
-      const pythonCandidates: readonly [string, readonly string[]][] =
+      const candidates =
         process.platform === 'win32'
-          ? [
-              ['py', ['-3']],
-              ['python3', []],
-              ['python', []]
-            ]
-          : [
-              ['python3', []],
-              ['python', []]
-            ]
-      let stdout: string | null = null
-      for (const [cmd, prefix] of pythonCandidates) {
+          ? [['py', '-3'], ['python3'], ['python']]
+          : [['python3'], ['python']]
+      let interpreter: readonly string[] | null = null
+      for (const [bin, ...args] of candidates) {
         try {
-          const res = await execFileAsync(cmd, [...prefix, '-c', script, pluginFile])
-          if (res.stdout.trim().startsWith('{')) {
-            stdout = res.stdout
+          const probe = await execFileAsync(bin, [
+            ...args,
+            '-c',
+            'import sys; print(sys.version_info[0])'
+          ])
+          if (probe.stdout.trim() === '3') {
+            interpreter = [bin, ...args]
             break
           }
         } catch {
           continue
         }
       }
-      if (stdout === null) {
+      if (interpreter === null) {
         if (process.platform === 'win32') {
           return
         }
         throw new Error('python3 is required to verify the Hermes plugin source')
       }
+      const [pythonBin, ...pythonArgs] = interpreter
+      const { stdout } = await execFileAsync(pythonBin, [...pythonArgs, '-c', script, pluginFile])
       expect(JSON.parse(stdout)).toEqual({
         env_names: ['ORCA_AGENT_SESSION_TOOL_TOKEN', 'ORCA_CLI_COMMAND', 'ORCA_CHAT_SCRATCH_DIR'],
         prompt_id: 'orca.inline-visuals',
