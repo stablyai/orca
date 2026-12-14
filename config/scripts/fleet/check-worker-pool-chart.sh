@@ -13,7 +13,7 @@ check() { # <golden file> <values...>
   if [ "${update:-}" = 1 ]; then
     printf '%s\n' "$rendered" >"$golden"
     echo "updated $golden"
-  elif ! diff -u "$golden" <(printf '%s\n' "$rendered"); then
+  elif ! diff -u -B -Z "$golden" <(printf '%s\n' "$rendered"); then
     echo "The rendered chart differs from $golden; run $0 --update if the change is intended." >&2
     exit 1
   fi
