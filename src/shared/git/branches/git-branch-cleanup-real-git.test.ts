@@ -308,6 +308,28 @@ describe('branch cleanup with real Git', () => {
     }
   )
 
+  it('keeps a branch whose edit main made only at another place with the same surrounding lines', async () => {
+    const block = (label: string, changed: string) => [label, 'a', 'b', 'c', changed, 'd', 'e', 'f']
+    const blocks = (first: string, second: string) => [
+      ...block('first', first),
+      ...block('second', second)
+    ]
+    await commitLines(blocks('old', 'old'), 'lines')
+    await git(remote, ['checkout', '-qb', 'feature'])
+    await commitLines(blocks('NEW', 'old'), 'feature edits the first block')
+    await git(remote, ['checkout', '-q', 'main'])
+    await commitLines(blocks('old', 'NEW'), 'main edits the second block')
+
+    await expect(
+      branchHasNoUnmergedChangesOnAnyTarget(
+        runGit,
+        'feature',
+        ['refs/heads/main'],
+        new GitCapabilityCache()
+      )
+    ).resolves.toBe(false)
+  })
+
   it('proves a squash of new and edited files after main adds a sibling', async () => {
     await mkdir(join(remote, 'dir'))
     await commit(remote, 'dir/edited')
