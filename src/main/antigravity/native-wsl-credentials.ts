@@ -80,6 +80,7 @@ if [ "$dst" != "$f" ]; then
     exit 1
   elif [ -f "$dst" ]; then
     dst_before=$(digest "$dst")
+    [ -n "$dst_before" ] || exit 1
   fi
 fi
 check_src
