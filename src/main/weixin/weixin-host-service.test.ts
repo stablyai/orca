@@ -11,6 +11,7 @@ import { FakeWeixinServer } from './__tests__/fake-weixin-server'
 import type { WeixinMessage } from './weixin-api-types'
 import { WeixinCredentialStore } from './weixin-credential-store'
 import { WeixinHostService } from './weixin-host-service'
+import { weixinDeliveryId } from './weixin-addressing'
 import { weixinReplyAccount } from './weixin-reply-drain'
 import { WeixinStateStore } from './weixin-state-store'
 
@@ -181,10 +182,10 @@ describe('WeixinHostService', () => {
     }
   }
 
-  const waitFor = (check: () => boolean): Promise<void> =>
+  const waitFor = (check: () => boolean | Promise<boolean>): Promise<void> =>
     vi.waitFor(
-      () => {
-        if (!check()) {
+      async () => {
+        if (!(await check())) {
           throw new Error('host did not reach that state')
         }
       },
@@ -207,14 +208,14 @@ describe('WeixinHostService', () => {
       // The answer goes back into the same conversation context.
       h.owed.push({
         account: weixinReplyAccount('ilink-1'),
-        deliveryId: 'd-1',
+        deliveryId: weixinDeliveryId('ilink-1', 'm:501'),
         conversation: { source: 'weixin', externalId: 'weixin:ilink-1:wxid_owner' },
         sessionId: 's-1',
         epoch: 'e-1',
         messageId: 'm-1',
         queued: false,
         fill: {
-          answerDeliveryId: 'ans-1',
+          answerDeliveryId: weixinDeliveryId('ilink-1', 'm:501'),
           outcome: 'answered',
           prose: 'It is green.',
           filledAt: NOW
@@ -292,16 +293,21 @@ describe('WeixinHostService', () => {
       const store = new WeixinStateStore(h.stateStorePath)
       await store.load()
       expect(store.getCursor('ilink-1')).toBe('')
-      expect(store.getReplyBinding('ilink-1', 'weixin:ilink-1:wxid_owner')).toBeNull()
+      expect(store.getReplyBinding('ilink-1', 'm:501')).toBeNull()
       h.owed.push({
         account: weixinReplyAccount('ilink-1'),
-        deliveryId: 'd-old',
+        deliveryId: weixinDeliveryId('ilink-1', 'm:501'),
         conversation: { source: 'weixin', externalId: 'weixin:ilink-1:wxid_owner' },
         sessionId: 's-1',
         epoch: 'e-1',
         messageId: 'm-1',
         queued: false,
-        fill: { answerDeliveryId: 'ans-old', outcome: 'answered', prose: 'stale', filledAt: NOW }
+        fill: {
+          answerDeliveryId: weixinDeliveryId('ilink-1', 'm:501'),
+          outcome: 'answered',
+          prose: 'stale',
+          filledAt: NOW
+        }
       })
       host.repliesFilled()
       // ast-grep-ignore: test-no-real-time-wait -- proving a disconnect silences a queued answer
@@ -336,6 +342,188 @@ describe('WeixinHostService', () => {
       await waitFor(() => host.loginStatus().state === 'scanned')
       host.cancelLogin()
       expect(host.loginStatus().state).toBe('cancelled')
+    } finally {
+      host.stop()
+    }
+  })
+
+  it("keeps a repeated sign-in's owner and dedupe progress but retires its old reply contexts", async () => {
+    const h = await harness()
+    const host = h.makeHost()
+    try {
+      h.fake.queueUpdates([ownerMessage()], 'cursor-1')
+      await host.start()
+      await waitFor(() => h.starts.length === 1)
+      await waitFor(() => h.fake.cursorsReceived().includes('cursor-1'))
+      const before = new WeixinStateStore(h.stateStorePath)
+      await before.load()
+      expect(before.getReplyBinding('ilink-1', 'm:501')?.contextToken).toBe('ctx-1')
+
+      // The same account scans again: a new sign-in for ilink-1 with a new token.
+      h.fake.queueQrStatus({
+        status: 'confirmed',
+        bot_token: 'second-sign-in-token',
+        ilink_bot_id: 'ilink-1',
+        baseurl: 'https://ilinkai.weixin.qq.com',
+        ilink_user_id: 'wxid_scan_hint'
+      })
+      await host.startLogin('bot-scout')
+      await waitFor(() => host.loginStatus().state === 'confirmed')
+      await waitFor(() =>
+        h.credentialStore
+          .getAccount('ilink-1')
+          .then((credential) => credential?.botToken === 'second-sign-in-token')
+      )
+
+      const after = new WeixinStateStore(h.stateStorePath)
+      await after.load()
+      // Owner and the dedupe cursor survive the re-scan; no context from before it does.
+      expect(host.listStatuses()[0]?.ownerUserId).toBe('wxid_owner')
+      expect(after.getCursor('ilink-1')).toBe('cursor-1')
+      expect(await after.claimMessage('ilink-1', 'm:501', NOW)).toBe(false)
+      expect(after.getReplyBinding('ilink-1', 'm:501')).toBeNull()
+
+      // The answer owed to a pre-scan message is not posted on the new sign-in.
+      h.owed.push({
+        account: weixinReplyAccount('ilink-1'),
+        deliveryId: weixinDeliveryId('ilink-1', 'm:501'),
+        conversation: { source: 'weixin', externalId: 'weixin:ilink-1:wxid_owner' },
+        sessionId: 's-1',
+        epoch: 'e-1',
+        messageId: 'm-1',
+        queued: false,
+        fill: {
+          answerDeliveryId: weixinDeliveryId('ilink-1', 'm:501'),
+          outcome: 'answered',
+          prose: 'pre-scan answer',
+          filledAt: NOW
+        }
+      })
+      host.repliesFilled()
+      await waitFor(() => h.acked.length === 1)
+      expect(h.fake.sentMessages()).toEqual([])
+      expect(host.listStatuses()[0]?.lastError).toBe('reply_context_missing')
+    } finally {
+      host.stop()
+    }
+  })
+
+  it('waits out a server pause instead of retrying around it, and restarts a reconnecting account', async () => {
+    const paused = await harness()
+    const pausedHost = paused.makeHost()
+    try {
+      const store = new WeixinStateStore(paused.stateStorePath, { persistDebounceMs: 0 })
+      await store.load()
+      await store.markSessionPaused('ilink-1', NOW + 60 * 60 * 1000)
+      await store.flush()
+      await pausedHost.start()
+      await waitFor(() => pausedHost.listStatuses()[0]?.pollState === 'session_paused')
+      expect(pausedHost.listStatuses()[0]?.sessionPausedUntil).toBe(NOW + 60 * 60 * 1000)
+      const polls = paused.fake.cursorsReceived().length
+      expect(await pausedHost.retryPoller('ilink-1')).toBe('session_paused')
+      // ast-grep-ignore: test-no-real-time-wait -- proving a refused retry starts no poll needs a quiet window
+      await new Promise((resolve) => setTimeout(resolve, 60))
+      expect(paused.fake.cursorsReceived().length).toBe(polls)
+    } finally {
+      pausedHost.stop()
+    }
+
+    const reconnecting = await harness()
+    const host = reconnecting.makeHost()
+    try {
+      await host.start()
+      await waitFor(() => host.listStatuses()[0]?.pollState === 'connected')
+      reconnecting.fake.failNext('getupdates', { kind: 'http', status: 503 })
+      reconnecting.fake.failNext('getupdates', { kind: 'http', status: 503 })
+      await waitFor(() => host.listStatuses()[0]?.pollState === 'reconnecting')
+      const polls = reconnecting.fake.cursorsReceived().length
+      expect(await host.retryPoller('ilink-1')).toBe('restarted')
+      await waitFor(() => host.listStatuses()[0]?.pollState === 'connected')
+      expect(reconnecting.fake.cursorsReceived().length).toBeGreaterThan(polls)
+    } finally {
+      host.stop()
+    }
+  })
+
+  it('clears a stale reply problem once a later answer is delivered', async () => {
+    const h = await harness()
+    const host = h.makeHost()
+    try {
+      h.fake.queueUpdates([ownerMessage()], 'cursor-1')
+      await host.start()
+      await waitFor(() => h.starts.length === 1)
+      // An answer for a message that was never seen: nothing is sent and the card says why.
+      h.owed.push({
+        account: weixinReplyAccount('ilink-1'),
+        deliveryId: weixinDeliveryId('ilink-1', 'm:900'),
+        conversation: { source: 'weixin', externalId: 'weixin:ilink-1:wxid_owner' },
+        sessionId: 's-1',
+        epoch: 'e-1',
+        messageId: 'm-900',
+        queued: false,
+        fill: {
+          answerDeliveryId: weixinDeliveryId('ilink-1', 'm:900'),
+          outcome: 'answered',
+          prose: 'orphan',
+          filledAt: NOW
+        }
+      })
+      host.repliesFilled()
+      await waitFor(() => host.listStatuses()[0]?.lastError === 'reply_context_missing')
+
+      h.owed.push({
+        account: weixinReplyAccount('ilink-1'),
+        deliveryId: weixinDeliveryId('ilink-1', 'm:501'),
+        conversation: { source: 'weixin', externalId: 'weixin:ilink-1:wxid_owner' },
+        sessionId: 's-1',
+        epoch: 'e-1',
+        messageId: 'm-501',
+        queued: false,
+        fill: {
+          answerDeliveryId: weixinDeliveryId('ilink-1', 'm:501'),
+          outcome: 'answered',
+          prose: 'delivered answer',
+          filledAt: NOW
+        }
+      })
+      host.repliesFilled()
+      await waitFor(() => h.fake.sentMessages().length === 1)
+      await waitFor(() => host.listStatuses()[0]?.lastError === undefined)
+    } finally {
+      host.stop()
+    }
+  })
+
+  it('drains a late fill without another message, and never posts the same answer twice', async () => {
+    const h = await harness()
+    const host = h.makeHost()
+    try {
+      h.fake.queueUpdates([ownerMessage()], 'cursor-1')
+      await host.start()
+      await waitFor(() => h.starts.length === 1)
+      // The turn ended before its answer was filled: no more inbound messages arrive.
+      h.owed.push({
+        account: weixinReplyAccount('ilink-1'),
+        deliveryId: weixinDeliveryId('ilink-1', 'm:501'),
+        conversation: { source: 'weixin', externalId: 'weixin:ilink-1:wxid_owner' },
+        sessionId: 's-1',
+        epoch: 'e-1',
+        messageId: 'm-501',
+        queued: false,
+        fill: {
+          answerDeliveryId: weixinDeliveryId('ilink-1', 'm:501'),
+          outcome: 'answered',
+          prose: 'late answer',
+          filledAt: NOW
+        }
+      })
+      host.repliesFilled()
+      host.repliesFilled()
+      await waitFor(() => h.acked.length === 1)
+      // ast-grep-ignore: test-no-real-time-wait -- proving the second wake posts nothing needs a quiet window
+      await new Promise((resolve) => setTimeout(resolve, 80))
+      expect(h.fake.sentMessages().map((message) => message.text)).toEqual(['late answer'])
+      expect(h.acked).toEqual([weixinDeliveryId('ilink-1', 'm:501')])
     } finally {
       host.stop()
     }

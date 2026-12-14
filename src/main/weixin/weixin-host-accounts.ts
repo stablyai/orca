@@ -13,6 +13,8 @@ export type WeixinAccountDeps = {
   getBots: () => readonly Bot[]
   updateBot?: WeixinUpdateBotFn
   stopPoller: (ilinkBotId: string) => Promise<void>
+  /** Marks the leaving account's owed answers handled, so no record dangles. */
+  clearOwedReplies?: (ilinkBotId: string) => Promise<void>
   onAccountDropped: (ilinkBotId: string) => void
   onStateChanged?: () => void
   toStatus: (credential: WeixinAccountCredential) => ConnectorWeixinAccountStatus
@@ -34,6 +36,11 @@ export async function attachWeixinLoginAccount(
       accounts.filter((entry) => entry.botId === botId && entry.ilinkBotId !== account.ilinkBotId)
     )
   const existing = await deps.credentialStore.getAccount(account.ilinkBotId)
+  // A new sign-in for the same account keeps its owner and dedupe progress but retires every
+  // context the old sign-in held, so no answer is posted with a token from before the scan.
+  if (existing && existing.botToken !== account.botToken) {
+    await deps.stateStore.dropBindingsForAccount(account.ilinkBotId).catch(() => undefined)
+  }
   const credential = await deps.credentialStore.saveAccount({
     ilinkBotId: account.ilinkBotId,
     botToken: account.botToken,
@@ -104,6 +111,7 @@ export async function detachWeixinAccount(
   const known = (await deps.credentialStore.getAccount(ilinkBotId)) ?? null
   deps.onAccountDropped(ilinkBotId)
   await deps.stopPoller(ilinkBotId) // else a running handler rewrites purged state
+  await deps.clearOwedReplies?.(ilinkBotId).catch(() => undefined)
   await deps.credentialStore.deleteAccount(ilinkBotId)
   await deps.stateStore.purgeAccount(ilinkBotId).catch(() => undefined)
   await deps.stateStore.flush().catch(() => undefined)

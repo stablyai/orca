@@ -18,7 +18,6 @@ import {
   type WeixinAccountDeps,
   type WeixinUpdateBotFn
 } from './weixin-host-accounts'
-import type { WeixinMessage } from './weixin-api-types'
 import { WeixinBridge } from './weixin-bridge'
 import {
   defaultWeixinCredentialStorePath,
@@ -27,6 +26,9 @@ import {
 } from './weixin-credential-store'
 import { WeixinLoginCoordinator } from './weixin-host-login'
 import type { WeixinLoginAccount } from './weixin-login-session'
+import { handleWeixinMessages } from './weixin-host-messages'
+import { clearOwedWeixinReplies } from './weixin-reply-drain'
+import { retryWeixinAccount, type WeixinRetryOutcome } from './weixin-host-recovery'
 import { WeixinPollerManager, type WeixinPollerDiagnostics } from './weixin-poller'
 import { WeixinProtocolClient, type WeixinProtocolClientOptions } from './weixin-protocol-client'
 import { WeixinRouter } from './weixin-router'
@@ -98,6 +100,12 @@ export class WeixinHostService {
         this.replyProblems.set(ilinkBotId, problem)
         this.deps.onStateChanged?.()
       },
+      onReplyDelivered: (ilinkBotId) => {
+        // An answer landed, so an older "reply paused" reason no longer describes this account.
+        if (this.replyProblems.delete(ilinkBotId)) {
+          this.deps.onStateChanged?.()
+        }
+      },
       ...(this.deps.now ? { now: this.deps.now } : {})
     })
     this.poller = new WeixinPollerManager({
@@ -105,7 +113,14 @@ export class WeixinHostService {
       clientOptions: this.clientOptions(),
       onStateChange: () => this.deps.onStateChanged?.(),
       onMessages: async (target, messages) => {
-        await this.handleMessages(target.ilinkBotId, messages)
+        await handleWeixinMessages(
+          {
+            account: this.accounts.get(target.ilinkBotId) ?? null,
+            router: this.router,
+            bridge: this.bridge
+          },
+          messages
+        )
       },
       ...(this.deps.now ? { now: this.deps.now } : {})
     })
@@ -223,6 +238,7 @@ export class WeixinHostService {
       getBots: this.deps.getBots,
       ...(this.deps.updateBot ? { updateBot: this.deps.updateBot } : {}),
       stopPoller: (id) => this.poller.stopAccount(id),
+      clearOwedReplies: (id) => clearOwedWeixinReplies(this.deps.replyJournal?.() ?? null, id),
       onAccountDropped: (id) => {
         this.accounts.delete(id)
         this.clients.delete(id)
@@ -269,41 +285,20 @@ export class WeixinHostService {
     await forgetWeixinBot(this.accountDeps(), botId)
   }
 
-  retryPoller(ilinkBotId: string): boolean {
-    const credential = this.accounts.get(ilinkBotId)
-    if (!credential || !this.isLive()) {
-      return false
-    }
-    this.replyProblems.delete(ilinkBotId)
-    this.startPollerFor(credential)
-    return true
-  }
-
-  private async handleMessages(
-    ilinkBotId: string,
-    messages: readonly WeixinMessage[]
-  ): Promise<void> {
-    const credential = this.accounts.get(ilinkBotId)
-    if (!credential) {
-      return
-    }
-    for (const message of messages) {
-      const decision = await this.router.route(credential, message)
-      if (decision.kind !== 'message') {
-        continue
-      }
-      try {
-        await this.bridge.dispatchInbound(decision)
-      } catch (error) {
-        // Released, so the replay after backoff tries this message again once.
-        await this.router.release(ilinkBotId, message).catch(() => undefined)
-        console.warn(
-          '[weixin-host] inbound handling failed:',
-          error instanceof Error ? error.message : String(error)
-        )
-        throw error
-      }
-    }
+  /** Restarts listening from the saved cursor. A server-side pause is waited out, not bypassed. */
+  async retryPoller(ilinkBotId: string): Promise<WeixinRetryOutcome> {
+    return await retryWeixinAccount(
+      {
+        credential: this.accounts.get(ilinkBotId) ?? null,
+        isLive: () => this.isLive(),
+        stateStore: this.stateStore,
+        stopPoller: (id) => this.poller.stopAccount(id),
+        startPoller: (credential) => this.startPollerFor(credential),
+        onProblemCleared: (id) => this.replyProblems.delete(id),
+        now: () => this.deps.now?.() ?? Date.now()
+      },
+      ilinkBotId
+    )
   }
 
   getClient = (ilinkBotId: string): WeixinProtocolClient | null =>
@@ -314,7 +309,8 @@ export class WeixinHostService {
     this.poller.getDiagnostics(ilinkBotId)
   getReplyProblem = (ilinkBotId: string): string | null =>
     this.replyProblems.get(ilinkBotId) ?? null
-  listIgnored = (): ReturnType<WeixinRouter['recentIgnores']> => this.router.recentIgnores()
+  listIgnored = (ilinkBotId: string): ReturnType<WeixinRouter['recentIgnores']> =>
+    this.router.recentIgnores(ilinkBotId)
   repliesFilled = (): void => void this.bridge.drainReplies()
   listStatuses = (): ConnectorWeixinAccountStatus[] =>
     [...this.accounts.values()].map((credential) => this.toStatus(credential))
@@ -324,7 +320,8 @@ export class WeixinHostService {
       credential,
       pendingOwner: this.stateStore.getPendingOwner(credential.ilinkBotId),
       poller: this.poller.getDiagnostics(credential.ilinkBotId),
-      replyProblem: this.replyProblems.get(credential.ilinkBotId) ?? null
+      replyProblem: this.replyProblems.get(credential.ilinkBotId) ?? null,
+      sessionPausedUntil: this.stateStore.getSessionPausedUntil(credential.ilinkBotId)
     })
   }
 }

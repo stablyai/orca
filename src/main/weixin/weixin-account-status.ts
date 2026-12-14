@@ -9,6 +9,8 @@ export type WeixinStatusFacts = {
   pendingOwner: WeixinPendingOwner | null
   poller: WeixinPollerDiagnostics
   replyProblem?: string | null
+  /** Epoch ms a server-side pause ends; absent when not paused. */
+  sessionPausedUntil?: number | null
 }
 
 export function weixinAccountStatus(facts: WeixinStatusFacts): ConnectorWeixinAccountStatus {
@@ -23,6 +25,7 @@ export function weixinAccountStatus(facts: WeixinStatusFacts): ConnectorWeixinAc
     ...(credential.ownerName ? { ownerName: credential.ownerName } : {}),
     ...(pendingOwner ? { pendingOwnerUserId: pendingOwner.userId } : {}),
     pollState: poller.pollState,
+    ...(facts.sessionPausedUntil ? { sessionPausedUntil: facts.sessionPausedUntil } : {}),
     ...(problem ? { lastError: problem } : poller.lastError ? { lastError: poller.lastError } : {})
   }
 }

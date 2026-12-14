@@ -1,14 +1,14 @@
-// Exportable Weixin diagnostics: states, transitions and counts only — no token, id or message text.
+// Exportable Weixin diagnostics: states, transitions and counts only — no token, account id or text.
 import type { WeixinIgnoreReason } from './weixin-addressing'
 import type { WeixinPollerDiagnostics } from './weixin-poller'
 import type { WeixinAccountCredential } from './weixin-credential-store'
-import { diagnosticsJson } from '../connector-cloud/connector-diagnostics'
 
 export type WeixinDiagnosticsInput = {
-  ilinkBotId: string
   credential: WeixinAccountCredential | null
   poller: WeixinPollerDiagnostics | null
   replyProblem?: string | null
+  pendingOwner?: boolean
+  /** This account's refusals only, so one bot's counts never name another account's traffic. */
   ignores?: readonly { reason: WeixinIgnoreReason }[]
   orcaVersion: string
 }
@@ -17,10 +17,9 @@ export type WeixinDiagnosticsBundle = {
   orcaVersion: string
   connector: 'weixin'
   account: {
-    ilinkBotId: string
     connected: boolean
     ownerConfirmed: boolean
-    baseHost: string | null
+    ownerPending: boolean
   }
   pollState: string
   lastError?: string
@@ -28,14 +27,6 @@ export type WeixinDiagnosticsBundle = {
   transitions: WeixinPollerDiagnostics['transitions']
   apiErrors: WeixinPollerDiagnostics['apiErrors']
   ignoredCounts: Record<string, number>
-}
-
-function hostOf(baseUrl: string): string | null {
-  try {
-    return new URL(baseUrl).host
-  } catch {
-    return null
-  }
 }
 
 export function buildWeixinDiagnosticsBundle(
@@ -49,10 +40,9 @@ export function buildWeixinDiagnosticsBundle(
     orcaVersion: input.orcaVersion,
     connector: 'weixin',
     account: {
-      ilinkBotId: input.ilinkBotId,
       connected: input.poller?.pollState === 'connected',
       ownerConfirmed: Boolean(input.credential?.ownerUserId),
-      baseHost: input.credential ? hostOf(input.credential.baseUrl) : null
+      ownerPending: input.pendingOwner === true
     },
     pollState: input.poller?.pollState ?? 'disconnected',
     ...(input.poller?.lastError ? { lastError: input.poller.lastError } : {}),
@@ -61,8 +51,4 @@ export function buildWeixinDiagnosticsBundle(
     apiErrors: input.poller?.apiErrors ?? [],
     ignoredCounts
   }
-}
-
-export function weixinDiagnosticsJson(bundle: WeixinDiagnosticsBundle) {
-  return diagnosticsJson(bundle)
 }

@@ -31,9 +31,13 @@ export class WeixinRouter {
     return this.deps.now?.() ?? Date.now()
   }
 
-  /** The last refused messages, for the connector's diagnostics; keeps counts only, never text. */
-  recentIgnores(): readonly { at: string; ilinkBotId: string; reason: WeixinIgnoreReason }[] {
-    return [...this.ignored]
+  /** The last refused messages for one account, for diagnostics; counts only, never text. */
+  recentIgnores(ilinkBotId: string): readonly {
+    at: string
+    ilinkBotId: string
+    reason: WeixinIgnoreReason
+  }[] {
+    return this.ignored.filter((entry) => entry.ilinkBotId === ilinkBotId)
   }
 
   private ignore(
@@ -54,7 +58,8 @@ export class WeixinRouter {
     const ilinkBotId = account.ilinkBotId
     const dedupKey = weixinMessageDedupKey(message)
     if (!dedupKey) {
-      return this.ignore(ilinkBotId, 'duplicate')
+      // Neither a message id nor a client id: there is nothing stable to claim it by.
+      return this.ignore(ilinkBotId, 'no_message_id')
     }
     // Claimed before any branch, so a replayed poll never re-notices or double-wakes.
     if (!(await this.deps.stateStore.claimMessage(ilinkBotId, dedupKey, this.now()))) {
@@ -99,12 +104,13 @@ export class WeixinRouter {
     const contextToken = message.context_token?.trim()
     if (!contextToken) {
       // Without a context token this message can never be answered in place.
-      return this.ignore(ilinkBotId, 'no_text')
+      return this.ignore(ilinkBotId, 'no_context')
     }
     const externalId = weixinConversationExternalId({ ilinkBotId, userId: senderId })
-    const isNewThread = this.deps.stateStore.getReplyBinding(ilinkBotId, externalId) === null
+    const isNewThread = !this.deps.stateStore.hasConversationBinding(ilinkBotId, externalId)
     await this.deps.stateStore.bindReply(ilinkBotId, {
       externalId,
+      messageKey: dedupKey,
       userId: senderId,
       contextToken,
       boundAt: this.now(),
@@ -116,6 +122,7 @@ export class WeixinRouter {
       account,
       message,
       externalId,
+      messageKey: dedupKey,
       text,
       senderId,
       role: 'owner',

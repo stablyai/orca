@@ -58,6 +58,8 @@ export type ConnectorWeixinAccountStatus = {
   /** A sender waiting for the local owner to confirm them; unconfirmed senders never wake the bot. */
   pendingOwnerUserId?: string
   pollState: WeixinPollState
+  /** Epoch ms when Weixin's own pause ends; only while `pollState` is `session_paused`. */
+  sessionPausedUntil?: number
   lastError?: string
 }
 

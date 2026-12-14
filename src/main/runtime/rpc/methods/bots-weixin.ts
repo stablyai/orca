@@ -122,9 +122,10 @@ export const BOT_WEIXIN_METHODS = [
     share: 'not-shared',
     params: BotWeixinAccount,
     handler: ({ ilinkBotId }, ctx) =>
-      weixinRpc.withHost(ctx, async (host) =>
-        host.retryPoller(ilinkBotId) ? ok(undefined) : fail('not_connected')
-      )
+      weixinRpc.withHost(ctx, async (host) => {
+        const outcome = await host.retryPoller(ilinkBotId)
+        return outcome === 'restarted' ? ok(undefined) : fail(outcome)
+      })
   }),
   defineMethod({
     name: 'bots.weixin.disconnect',
@@ -148,11 +149,10 @@ export const BOT_WEIXIN_METHODS = [
         ok(
           diagnosticsJson(
             buildWeixinDiagnosticsBundle({
-              ilinkBotId,
               credential: host.getCredential(ilinkBotId),
               poller: host.getPollerDiagnostics(ilinkBotId),
               replyProblem: host.getReplyProblem(ilinkBotId),
-              ignores: host.listIgnored(),
+              ignores: host.listIgnored(ilinkBotId),
               orcaVersion: resolveOrcaVersion()
             })
           )

@@ -204,22 +204,38 @@ export function installExternalConversations(
   }
 }
 
+/** Who hears that an answer was filled: every connector that posts answers from the outbox. */
+export type ConnectorReplyFilledTargets = {
+  getConnectorCloud?: () => { repliesFilled(): void } | null
+  telegramHost?: { repliesFilled(): void } | null
+  larkHost?: { repliesFilled(): void } | null
+  /** The local Weixin host, whose accounts drain their own outbox rows. */
+  weixin?: { service: { repliesFilled(): void } | null } | null
+}
+
+/** Called after a fill, so a late answer is posted without waiting for another message. */
+export function notifyConnectorRepliesFilled(runtime: ConnectorReplyFilledTargets): void {
+  const hosts = [
+    runtime.getConnectorCloud?.(),
+    runtime.telegramHost,
+    runtime.larkHost,
+    runtime.weixin?.service
+  ]
+  for (const host of hosts) {
+    host?.repliesFilled()
+  }
+}
+
 /** The reply outbox's fill, boot recovery and watch (design item 125), for one enabled seam. */
 function connectorReplyOutbox(
   store: ExternalConversationLinkStore,
-  runtime: {
-    getConnectorCloud?: () => { repliesFilled(): void } | null
-    telegramHost?: { repliesFilled(): void } | null
-    larkHost?: { repliesFilled(): void } | null
+  runtime: ConnectorReplyFilledTargets & {
     structuredAgentSessionLaunchContinuation?: { continued: Promise<unknown> }
   },
   signal: AbortSignal
 ): { fill: ConversationReplyFill; admitted: (sessionId: string) => void } {
   const journal = () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null
-  const filled = () =>
-    [runtime.getConnectorCloud?.(), runtime.telegramHost, runtime.larkHost].forEach((c) =>
-      c?.repliesFilled()
-    )
+  const filled = () => notifyConnectorRepliesFilled(runtime)
   const usageLimitDisposition = async (sessionId: string, turnItemId: string) =>
     getStructuredAgentSessionHost()?.usageLimitContinue.disposition(sessionId, turnItemId)
   const { retry, settleWith } = liveEmptyTurnRetry(journal, getStructuredAgentSessionHost, signal)

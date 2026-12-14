@@ -19,7 +19,7 @@ import {
 
 /** The protocol's own long-poll bound for a QR status request. */
 export const WEIXIN_QR_POLL_TIMEOUT_MS = 35_000
-export const WEIXIN_QR_LONG_POLL_TIMEOUT_MS = 40_000
+/** getUpdates carries the server's own wait; this only bounds a hung connection. */
 export const WEIXIN_UPDATES_TIMEOUT_MS = 40_000
 
 export const WEIXIN_SESSION_PAUSED_RET = -14
@@ -96,7 +96,7 @@ export class WeixinProtocolClient {
       'getQrcodeStatus',
       '/ilink/bot/get_qrcode_status',
       { qrcode: params.qrcode, verify_code: params.verifyCode },
-      { signal: params.signal, timeoutMs: WEIXIN_QR_LONG_POLL_TIMEOUT_MS }
+      { signal: params.signal, timeoutMs: WEIXIN_QR_POLL_TIMEOUT_MS }
     )
     const record = asRecord(body)
     return {

@@ -52,16 +52,18 @@ describe('WeixinStateStore', () => {
     await s.load()
     await s.bindReply('ilink-1', {
       externalId: 'weixin:ilink-1:wxid_owner',
+      messageKey: 'm:10',
       userId: 'wxid_owner',
       contextToken: 'ctx-1',
       boundAt: 1,
       messageId: 10
     })
-    expect(s.getReplyBinding('ilink-1', 'weixin:ilink-1:wxid_owner')?.contextToken).toBe('ctx-1')
+    expect(s.getReplyBinding('ilink-1', 'm:10')?.contextToken).toBe('ctx-1')
     await s.dropBindingsForUser('ilink-1', 'wxid_owner')
-    expect(s.getReplyBinding('ilink-1', 'weixin:ilink-1:wxid_owner')).toBeNull()
+    expect(s.getReplyBinding('ilink-1', 'm:10')).toBeNull()
     await s.bindReply('ilink-1', {
       externalId: 'weixin:ilink-1:wxid_owner',
+      messageKey: 'm:11',
       userId: 'wxid_owner',
       contextToken: 'ctx-2',
       boundAt: 2,
@@ -71,6 +73,88 @@ describe('WeixinStateStore', () => {
     expect(s.getCursor('ilink-1')).toBe('')
     expect(s.getReplyBinding('ilink-1', 'weixin:ilink-1:wxid_owner')).toBeNull()
     expect(s.getSessionPausedUntil('ilink-1')).toBeNull()
+  })
+
+  it('migrates a v1 file: claims and cursor stay, bindings become per message', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'weixin-state-v1-'))
+    dirs.push(dir)
+    const path = join(dir, 'state.json')
+    writeFileSync(
+      path,
+      JSON.stringify({
+        version: 1,
+        accounts: {
+          'ilink-1': {
+            cursor: 'cursor-old',
+            seenMessageIds: { 'm:7': 1_700_000_000_000 },
+            bindings: {
+              'weixin:ilink-1:wxid_owner': {
+                externalId: 'weixin:ilink-1:wxid_owner',
+                userId: 'wxid_owner',
+                contextToken: 'ctx-old',
+                boundAt: 1_700_000_000_000,
+                messageId: 7
+              },
+              'weixin:ilink-1:wxid_none': {
+                externalId: 'weixin:ilink-1:wxid_none',
+                userId: 'wxid_none',
+                contextToken: 'ctx-none',
+                boundAt: 1_700_000_000_000,
+                messageId: 0
+              }
+            }
+          }
+        }
+      }),
+      'utf8'
+    )
+    const store = new WeixinStateStore(path, { persistDebounceMs: 0 })
+    await store.load()
+    expect(store.getCursor('ilink-1')).toBe('cursor-old')
+    expect(store.getReplyBinding('ilink-1', 'm:7')?.contextToken).toBe('ctx-old')
+    // A v1 binding with no message id could not name one message, so it is not reused.
+    expect(store.getReplyBinding('ilink-1', 'm:0')).toBeNull()
+    await store.flush()
+    const reread = new WeixinStateStore(path)
+    await reread.load()
+    expect(reread.getCursor('ilink-1')).toBe('cursor-old')
+    expect(reread.getReplyBinding('ilink-1', 'm:7')?.messageKey).toBe('m:7')
+  })
+
+  it("drops every context of an account on a new sign-in, and one conversation's on demand", async () => {
+    const { store: s } = store({ persistDebounceMs: 0 })
+    await s.load()
+    await s.bindReply('ilink-1', {
+      externalId: 'weixin:ilink-1:wxid_owner',
+      messageKey: 'm:1',
+      userId: 'wxid_owner',
+      contextToken: 'ctx-1',
+      boundAt: 1,
+      messageId: 1
+    })
+    await s.bindReply('ilink-1', {
+      externalId: 'weixin:ilink-1:wxid_owner',
+      messageKey: 'm:2',
+      userId: 'wxid_owner',
+      contextToken: 'ctx-2',
+      boundAt: 2,
+      messageId: 2
+    })
+    expect(s.hasConversationBinding('ilink-1', 'weixin:ilink-1:wxid_owner')).toBe(true)
+    await s.dropBindingsForConversation('ilink-1', 'weixin:ilink-1:wxid_owner')
+    expect(s.getReplyBinding('ilink-1', 'm:1')).toBeNull()
+    expect(s.getReplyBinding('ilink-1', 'm:2')).toBeNull()
+    await s.bindReply('ilink-1', {
+      externalId: 'weixin:ilink-1:wxid_owner',
+      messageKey: 'm:3',
+      userId: 'wxid_owner',
+      contextToken: 'ctx-3',
+      boundAt: 3,
+      messageId: 3
+    })
+    await s.dropBindingsForAccount('ilink-1')
+    expect(s.getReplyBinding('ilink-1', 'm:3')).toBeNull()
+    expect(s.getCursor('ilink-1')).toBe('')
   })
 
   it('keeps an unreadable state file instead of overwriting it', async () => {

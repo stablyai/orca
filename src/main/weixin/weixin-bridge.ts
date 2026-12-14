@@ -10,7 +10,7 @@ import type { ExternalConversationHost } from '../external-conversations/externa
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import {
   parseWeixinConversationExternalId,
-  weixinMessageDedupKey,
+  weixinDeliveryId,
   type WeixinRoutedMessage
 } from './weixin-addressing'
 import type { WeixinProtocolClient } from './weixin-protocol-client'
@@ -26,6 +26,7 @@ export type WeixinBridgeDeps = {
   getBotForAccount: (ilinkBotId: string) => Bot | null
   replyJournal?: () => ConnectorReplyJournal | null
   onReplyProblem?: (ilinkBotId: string, problem: WeixinReplyProblem) => void
+  onReplyDelivered?: (ilinkBotId: string) => void
   now?: () => number
 }
 
@@ -59,8 +60,8 @@ export class WeixinBridge {
     this.startWatching()
     const { externalId, text, account, bot } = routed
     const key = { source: 'weixin' as const, externalId }
-    const dedup = weixinMessageDedupKey(routed.message)
-    const deliveryId = `wx:${account.ilinkBotId}:${dedup ?? externalId}`
+    // The inbound message's own id, which its answers are bound to.
+    const deliveryId = weixinDeliveryId(account.ilinkBotId, routed.messageKey)
     // A repeat of a delivery the seam already took starts no turn.
     if (seam.receipts.known(key, deliveryId)) {
       return
@@ -111,7 +112,8 @@ export class WeixinBridge {
           stateStore: this.deps.stateStore,
           getBot: () => this.deps.getBotForAccount(ilinkBotId),
           ...(this.deps.now ? { now: this.deps.now } : {}),
-          onProblem: (problem) => this.deps.onReplyProblem?.(ilinkBotId, problem)
+          onProblem: (problem) => this.deps.onReplyProblem?.(ilinkBotId, problem),
+          onDelivered: () => this.deps.onReplyDelivered?.(ilinkBotId)
         }).drain()
       } finally {
         this.draining.delete(ilinkBotId)

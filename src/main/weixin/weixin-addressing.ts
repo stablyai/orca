@@ -23,12 +23,36 @@ export function parseWeixinConversationExternalId(id: string): WeixinConversatio
   }
 }
 
+/** The delivery id of one inbound message; the reply outbox keeps it, so an answer finds its context. */
+export function weixinDeliveryId(ilinkBotId: string, messageKey: string): string {
+  return `wx:${encodeURIComponent(ilinkBotId)}:${messageKey}`
+}
+
+export function parseWeixinDeliveryId(
+  deliveryId: string
+): { ilinkBotId: string; messageKey: string } | null {
+  const parts = deliveryId.split(':')
+  if (parts.length < 4 || parts[0] !== 'wx') {
+    return null
+  }
+  try {
+    const ilinkBotId = decodeURIComponent(parts[1]!)
+    // The message key keeps its own `m:`/`c:` prefix, so everything after it belongs to the key.
+    const messageKey = parts.slice(2).join(':')
+    return ilinkBotId && messageKey ? { ilinkBotId, messageKey } : null
+  } catch {
+    return null
+  }
+}
+
 export type WeixinRoutedMessage = {
   kind: 'message'
   bot: Bot
   account: WeixinAccountCredential
   message: WeixinMessage
   externalId: string
+  /** The inbound message's stable id, which its answer is bound to. */
+  messageKey: string
   text: string
   senderId: string
   role: 'owner'
@@ -44,6 +68,8 @@ export const WEIXIN_IGNORE_REASONS = [
   'duplicate',
   'from_bot',
   'group_message',
+  'no_context',
+  'no_message_id',
   'no_text',
   'no_owner',
   'not_owner',

@@ -8,7 +8,7 @@ import {
 } from '../../shared/connector-bot-weixin-contract'
 import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sentence'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
-import { parseWeixinConversationExternalId } from './weixin-addressing'
+import { parseWeixinConversationExternalId, parseWeixinDeliveryId } from './weixin-addressing'
 import { WeixinApiError } from './weixin-api-types'
 import type { WeixinProtocolClient } from './weixin-protocol-client'
 import type { WeixinStateStore } from './weixin-state-store'
@@ -22,6 +22,30 @@ const SILENT_OUTCOMES = new Set(['quiet', 'unattributed', 'stop_covered'])
 
 export const weixinReplyAccount = (ilinkBotId: string): string => `weixin:${ilinkBotId}`
 
+/** Marks a leaving account's owed answers handled: a disconnected account leaves no dangling debt. */
+export async function clearOwedWeixinReplies(
+  journal: ConnectorReplyJournal | null,
+  ilinkBotId: string
+): Promise<void> {
+  if (!journal) {
+    return
+  }
+  for (let page = 0; page < 20; page += 1) {
+    const rows = await journal
+      .readOwed(weixinReplyAccount(ilinkBotId), null, PAGE_ROWS)
+      .catch(() => [])
+    if (rows.length === 0) {
+      return
+    }
+    await journal
+      .sent(rows.map((row) => ({ account: row.account, deliveryId: row.deliveryId })))
+      .catch(() => undefined)
+    if (rows.length < PAGE_ROWS) {
+      return
+    }
+  }
+}
+
 export type WeixinReplyProblem =
   | typeof WEIXIN_REPLY_CONTEXT_MISSING
   | typeof WEIXIN_REPLY_CONTEXT_STALE
@@ -33,6 +57,8 @@ export type DrainWeixinOutboxParams = {
   stateStore: WeixinStateStore
   getBot: () => Bot | null
   onProblem?: (problem: WeixinReplyProblem) => void
+  /** At least one answer was posted, so an older "reply paused" reason no longer holds. */
+  onDelivered?: () => void
   now?: () => number
 }
 
@@ -100,22 +126,26 @@ export class WeixinReplyDrain {
     const { journal, stateStore, ilinkBotId } = this.params
     const ack = () =>
       journal.sent(group.map((r) => ({ account: r.account, deliveryId: r.deliveryId })))
-    const binding = stateStore.getReplyBinding(ilinkBotId, first.conversation.externalId)
+    // A batch answers the earliest message it took; a single answer takes its own message.
+    const answered = parseWeixinDeliveryId(first.fill?.answerDeliveryId ?? first.deliveryId)
+    const binding = answered ? stateStore.getReplyBinding(ilinkBotId, answered.messageKey) : null
     const target = parseWeixinConversationExternalId(first.conversation.externalId)
-    if (
-      !binding ||
-      !target ||
-      target.ilinkBotId !== ilinkBotId ||
-      target.userId !== binding.userId
-    ) {
-      // A conversation Orca no longer holds a context for is never answered out of another one.
-      await stateStore.dropBindingsForUser(ilinkBotId, target?.userId ?? '')
+    const matches =
+      answered !== null &&
+      target !== null &&
+      answered.ilinkBotId === ilinkBotId &&
+      binding !== null &&
+      binding.externalId === first.conversation.externalId &&
+      target.ilinkBotId === ilinkBotId &&
+      target.userId === binding.userId
+    if (!matches || !binding) {
+      // No context for this exact message: never answered out of another message's or the newest.
       this.params.onProblem?.(WEIXIN_REPLY_CONTEXT_MISSING)
       await ack().catch(() => undefined)
       return true
     }
     if (this.now() - binding.boundAt > WEIXIN_REPLY_CONTEXT_TTL_MS) {
-      await stateStore.dropBindingsForUser(ilinkBotId, binding.userId)
+      await stateStore.dropBindingsForConversation(ilinkBotId, binding.externalId)
       this.params.onProblem?.(WEIXIN_REPLY_CONTEXT_STALE)
       await ack().catch(() => undefined)
       return true
@@ -136,8 +166,8 @@ export class WeixinReplyDrain {
           error instanceof WeixinApiError &&
           (error.kind === 'unauthorized' || error.kind === 'business')
         ) {
-          // The token was refused: retire it, so nothing else is posted into that conversation.
-          await stateStore.dropBindingsForUser(ilinkBotId, binding.userId)
+          // The token was refused: retire the conversation's contexts, so nothing else is posted.
+          await stateStore.dropBindingsForConversation(ilinkBotId, binding.externalId)
           this.params.onProblem?.(WEIXIN_REPLY_CONTEXT_STALE)
           await ack().catch(() => undefined)
           return true
@@ -147,6 +177,9 @@ export class WeixinReplyDrain {
       }
     }
     await ack().catch(() => undefined)
+    if (text) {
+      this.params.onDelivered?.()
+    }
     return true
   }
 }

@@ -113,13 +113,14 @@ export class WeixinLoginSession {
     this.options.onStatusChange?.(this.current())
   }
 
-  private client(): WeixinProtocolClient {
+  /** Status polls follow a redirect host; the bind QR itself is always fetched from the fixed host. */
+  private statusClient(): WeixinProtocolClient {
     return this.redirectClient ?? this.options.client
   }
 
   private async fetchQr(abort: AbortController): Promise<boolean> {
     try {
-      const qr = await this.client().getBotQrcode({ signal: abort.signal })
+      const qr = await this.options.client.getBotQrcode({ signal: abort.signal })
       if (abort.signal.aborted) {
         return false
       }
@@ -157,7 +158,7 @@ export class WeixinLoginSession {
       }
       let status: WeixinQrStatus
       try {
-        status = await this.client().getQrcodeStatus({
+        status = await this.statusClient().getQrcodeStatus({
           qrcode: this.qrcode,
           ...(this.verifyCode ? { verifyCode: this.verifyCode } : {}),
           signal: abort.signal
@@ -220,7 +221,7 @@ export class WeixinLoginSession {
     }
     if (status.status === 'scaned_but_redirect') {
       if (status.redirectHost) {
-        const redirected = this.client().forBaseUrl(`https://${status.redirectHost}`)
+        const redirected = this.statusClient().forBaseUrl(`https://${status.redirectHost}`)
         if (!redirected) {
           this.setStatus({ state: 'failed', reason: 'qr_untrusted_host' })
           return true
@@ -248,7 +249,7 @@ export class WeixinLoginSession {
     }
     this.setStatus({ state: 'refreshing', refreshCount: this.refreshCount })
     try {
-      const fetched = await this.client().getBotQrcode({ signal: abort.signal })
+      const fetched = await this.options.client.getBotQrcode({ signal: abort.signal })
       if (abort.signal.aborted) {
         return true
       }
