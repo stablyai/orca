@@ -144,6 +144,16 @@ export function orcadServeProcessSpec(
   }
   const inherited: ProcessSpec['stdio'] =
     args.recipeJson === true ? ['ignore', 'pipe', 'inherit'] : 'inherit'
+  // Preserve stripped BUN_OPTIONS for orcad's CA policy check without replaying arbitrary Bun flags.
+  const bunOptions = Object.entries(env)
+    .filter(([key, value]) => key.toUpperCase() === 'BUN_OPTIONS' && Boolean(value))
+    .map(([, value]) => value)
+    .join(' ')
+  if (bunOptions) {
+    env.ORCA_NODE_CA_OPTIONS = env.ORCA_NODE_CA_OPTIONS
+      ? `${env.ORCA_NODE_CA_OPTIONS} ${bunOptions}`
+      : bunOptions
+  }
   // Inherited BUN_BE_BUN would run compiled orcad as a plain interpreter; BUN_OPTIONS still runs in compiled binaries.
   deleteEnvKeys(env, ['BUN_BE_BUN', 'BUN_OPTIONS'])
   return {

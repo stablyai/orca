@@ -35,4 +35,13 @@ describe('orcadServeProcessSpec', () => {
     expect(spec.cwd).toBe('/slots/1.0.0')
     expect(spec.env).not.toHaveProperty('BUN_BE_BUN')
   })
+
+  it('stashes stripped BUN_OPTIONS into ORCA_NODE_CA_OPTIONS while preserving any existing stash', () => {
+    const spec = orcadServeProcessSpec(standaloneSelection, {}, '/profile', {
+      ORCA_NODE_CA_OPTIONS: '--use-openssl-ca',
+      BUN_OPTIONS: '--use-bundled-ca'
+    })
+    expect(spec.env).not.toHaveProperty('BUN_OPTIONS')
+    expect(spec.env?.ORCA_NODE_CA_OPTIONS).toBe('--use-openssl-ca --use-bundled-ca')
+  })
 })
