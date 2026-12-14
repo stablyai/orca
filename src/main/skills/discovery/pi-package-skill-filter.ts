@@ -1,9 +1,11 @@
 import { realpath, stat } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import {
+  matchGlobSegment,
   matchesPiSkillGlob,
   matchesPiSkillPattern,
-  normalizePiSkillPattern
+  normalizePiSkillPattern,
+  PI_MANIFEST_GLOB_NOCASE
 } from './pi-package-skill-glob'
 import { inspectPiSkillDir, isPathWithinPackageRoot } from './pi-package-source-path'
 
@@ -79,17 +81,25 @@ async function expandGlobEntry(
     return result
   }
   const remaining = clean.slice(staticPrefix ? staticPrefix.length + 1 : 0).split('/')
-  const maxDepth = remaining.includes('**') ? MAX_PI_PACKAGE_WALK_DEPTH : remaining.length
+  const finite = !remaining.includes('**')
+  const maxDepth = finite ? remaining.length : MAX_PI_PACKAGE_WALK_DEPTH
+  const fold = (value: string): string => (PI_MANIFEST_GLOB_NOCASE ? value.toLowerCase() : value)
+  // A finite glob names each level, so children that cannot match never spend the walk budget.
+  const mayMatchAt = (depth: number, child: string): boolean =>
+    !finite || matchGlobSegment(fold(remaining[depth]), fold(basename(child)))
   const visit = async (dirPath: string, ancestors: ReadonlySet<string>): Promise<void> => {
     const { realPath, hasSkillFile, childDirs } = await listDir(walk, dirPath)
     if (ancestors.has(realPath)) {
       return
     }
     const rel = toPosix(relative(packageRoot, dirPath))
-    if (rel && matchesPiSkillGlob(clean, rel)) {
+    if (rel && matchesPiSkillGlob(clean, rel, PI_MANIFEST_GLOB_NOCASE)) {
       result.dirs.push(dirPath)
     }
-    if (hasSkillFile && matchesPiSkillGlob(clean, rel ? `${rel}/SKILL.md` : 'SKILL.md')) {
+    if (
+      hasSkillFile &&
+      matchesPiSkillGlob(clean, rel ? `${rel}/SKILL.md` : 'SKILL.md', PI_MANIFEST_GLOB_NOCASE)
+    ) {
       result.skillDirs.push(dirPath)
     }
     if (ancestors.size >= maxDepth) {
@@ -99,7 +109,10 @@ async function expandGlobEntry(
       return
     }
     const chain = new Set(ancestors).add(realPath)
-    await Promise.all(childDirs.filter(isWalkedDir).map((child) => visit(child, chain)))
+    const children = childDirs.filter(
+      (child) => isWalkedDir(child) && mayMatchAt(ancestors.size, child)
+    )
+    await Promise.all(children.map((child) => visit(child, chain)))
   }
   await visit(searchBase, new Set())
   return result
@@ -162,18 +175,14 @@ async function manifestEntrySkillDirs(
   return [...new Set(groups.flat())]
 }
 
-function isBasenamePattern(pattern: string): boolean {
-  const clean = normalizePiSkillPattern(pattern)
-  return Boolean(clean) && !clean.includes('/') && clean !== '.' && clean !== '**'
-}
-
 function matchesAnyPattern(packageRoot: string, skillDir: string, patterns: string[]): boolean {
-  const rel = toPosix(relative(packageRoot, skillDir))
-  return (
-    matchesPiSkillPattern(rel, patterns) ||
-    patterns.some(
-      (pattern) => isBasenamePattern(pattern) && matchesPiSkillGlob(pattern, basename(skillDir))
-    )
+  return matchesPiSkillPattern(
+    {
+      rel: toPosix(relative(packageRoot, skillDir)),
+      absolute: toPosix(skillDir),
+      name: basename(skillDir)
+    },
+    patterns
   )
 }
 
@@ -273,7 +282,10 @@ export async function selectPiPackageSkillRoots(args: {
   const conventionDir = join(packageRoot, 'skills')
   const declared = manifest.skills?.length ? manifest.skills : undefined
   if (args.protect) {
-    return declared ? manifestEntryRoots(walk, packageRoot, declared) : [conventionDir]
+    const roots = declared ? await manifestEntryRoots(walk, packageRoot, declared) : [conventionDir]
+    // A linked skill folder resolves outside its package root, so each one the walk reaches is guarded too.
+    const skillDirs = await Promise.all(roots.map((root) => collectSkillDirs(walk, root)))
+    return [...new Set([...roots, ...skillDirs.flat()])]
   }
   const plainManifest = !declared || declared.every((e) => !isOverridePattern(e) && !hasGlobMeta(e))
   if (filter === undefined && !delta?.length && plainManifest) {

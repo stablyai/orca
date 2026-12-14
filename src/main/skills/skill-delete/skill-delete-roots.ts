@@ -33,26 +33,23 @@ export type SkillDeleteRootSet = {
   packageProtectionFailed?: boolean
 }
 
-// Without a cwd the ordinary roots cover every repo, so each repo's project settings must be read too.
+// Any registered repo's local package may own a home skill, so ownership reads every repo's project
+// settings; the result only blocks deletes, so it never widens the ordinary roots scoped to cwd.
 async function discoverDeletePiPackageRoots(
   home: string,
   cwd: string | undefined,
   repos: readonly Repo[]
 ): Promise<{ roots: SkillScanRoot[]; unverified: string[]; failed: boolean }> {
-  const scopes = cwd
-    ? [{ cwd }]
-    : [
-        {},
-        ...[
-          process.cwd(),
-          ...repos
-            .filter((repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
-            .map((repo) => repo.path)
-        ].map((path) => ({
-          cwd: path,
-          skipUserSettings: true
-        }))
-      ]
+  const otherCwds = [
+    ...(cwd ? [] : [process.cwd()]),
+    ...repos
+      .filter((repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
+      .map((repo) => repo.path)
+  ].filter((path) => path !== cwd)
+  const scopes = [
+    cwd ? { cwd } : {},
+    ...otherCwds.map((path) => ({ cwd: path, skipUserSettings: true }))
+  ]
   const unavailable: SkillScanRoot[] = []
   let failed = false
   const groups = await Promise.all(

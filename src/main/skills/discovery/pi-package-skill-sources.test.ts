@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { discoverPiPackageSkillSources, resolvePiAgentDir } from './pi-package-skill-sources'
 import { matchesPiSkillGlob, matchesPiSkillPattern } from './pi-package-skill-glob'
 import { resolvePiPackageRoot } from './pi-package-source-path'
-import type { SkillScanRoot } from './skill-discovery-sources'
 
 const tempDirs: string[] = []
 
@@ -156,10 +155,13 @@ describe('discoverPiPackageSkillSources', () => {
     expect(matchesPiSkillGlob('skills/foo[a/b]bar', 'skills/foo/bar')).toBe(false)
     expect(matchesPiSkillGlob('skills/[z-a]', 'skills/[z-a]')).toBe(true)
     expect(matchesPiSkillGlob(`${'a*'.repeat(25)}b`, `${'a'.repeat(30)}c`)).toBe(false)
-    expect(matchesPiSkillPattern('skills/group-a/my-skill', ['skills/group-*'])).toBe(true)
-    expect(matchesPiSkillPattern('Skills/Group-A/my-skill', ['skills/group-a'])).toBe(true)
-    expect(matchesPiSkillPattern('', ['SKILL.md'])).toBe(true)
-    expect(matchesPiSkillPattern('skills/foo', ['SKILL.md'])).toBe(false)
+    // Pi 1.8.0 minimatches settings filters, case-sensitively, against SKILL.md and its folder.
+    const dir = (rel: string) => ({ rel, absolute: `/pkg/${rel}`, name: rel.split('/').at(-1)! })
+    expect(matchesPiSkillPattern(dir('skills/group-a/my-skill'), ['skills/group-*'])).toBe(false)
+    expect(matchesPiSkillPattern(dir('skills/group-a/my-skill'), ['skills/**'])).toBe(true)
+    expect(matchesPiSkillPattern(dir('skills/group/deep'), ['skills/*/SKILL.md'])).toBe(false)
+    expect(matchesPiSkillPattern(dir('skills/top'), ['skills/*/SKILL.*'])).toBe(true)
+    expect(matchesPiSkillPattern(dir('skills/Foo'), ['skills/foo'])).toBe(false)
 
     const root = await createTempDir()
     const home = join(root, 'home')
@@ -197,7 +199,7 @@ describe('discoverPiPackageSkillSources', () => {
     await writeFile(
       join(home, '.pi', 'agent', 'settings.json'),
       JSON.stringify({
-        packages: [{ source: 'git:github.com/org/parent-filter', skills: ['skills'] }]
+        packages: [{ source: 'git:github.com/org/parent-filter', skills: ['skills/*'] }]
       })
     )
 
@@ -290,6 +292,39 @@ describe('discoverPiPackageSkillSources', () => {
     }
   }
 
+  it('reads object entries and empty user filters as Pi 1.8.0 does', async () => {
+    const root = await createTempDir()
+    const home = join(root, 'home')
+    const cwd = join(root, 'project')
+    const npm = join(home, '.pi', 'agent', 'npm', 'node_modules')
+    for (const name of ['object', 'plain', 'base']) {
+      await writeSkills(join(npm, name), ['skills/foo', 'skills/bar'])
+      await writeFile(join(npm, name, 'package.json'), JSON.stringify({ pi: { extensions: [] } }))
+    }
+    await writeFile(
+      join(home, '.pi', 'agent', 'settings.json'),
+      JSON.stringify({
+        packages: [
+          { source: 'npm:object', extensions: [] },
+          'npm:plain',
+          { source: 'npm:base', skills: [] }
+        ]
+      })
+    )
+    await mkdir(join(cwd, '.pi'), { recursive: true })
+    await writeFile(
+      join(cwd, '.pi', 'settings.json'),
+      JSON.stringify({
+        packages: [{ source: 'npm:base', autoload: false, skills: ['+skills/foo'] }]
+      })
+    )
+
+    const sources = await discoverPiPackageSkillSources({ homeDir: home, cwd, env: {} })
+    expect(sources.map((s) => s.path).sort()).toEqual(
+      [join(npm, 'object', 'skills'), join(npm, 'base', 'skills', 'foo')].sort()
+    )
+  })
+
   it('applies globs, exclusions and exact -path to final skills at any depth', async () => {
     const root = await createTempDir()
     const home = join(root, 'home')
@@ -367,9 +402,12 @@ describe('discoverPiPackageSkillSources', () => {
     await writeSkills(deltaProjectCopy, ['skills/a'])
     await writeSkills(broken, ['custom/foo'])
     await writeFile(join(broken, 'package.json'), '{ "pi": ')
+    const linkedSkill = join(root, 'agents-skills', 'foo')
+    await writeSkills(join(root, 'agents-skills'), ['foo'])
+    await symlink(linkedSkill, join(userCopy, 'skills', 'link'), 'dir')
     await writeFile(
       join(home, '.pi', 'agent', 'settings.json'),
-      JSON.stringify({ packages: ['npm:tool', 'npm:broken', 'npm:delta'] })
+      JSON.stringify({ packages: ['npm:tool', 'npm:delta'] })
     )
     await writeFile(
       join(cwd, '.pi', 'settings.json'),
@@ -381,22 +419,29 @@ describe('discoverPiPackageSkillSources', () => {
       })
     )
 
-    const unavailable: SkillScanRoot[] = []
     const sources = await discoverPiPackageSkillSources({
       homeDir: home,
       cwd,
       env: {},
-      forDeleteProtection: true,
-      unavailableOut: unavailable
+      forDeleteProtection: true
     })
-    expect(sources.map((s) => s.path).sort()).toEqual(
-      [
+    // A linked skill folder resolves outside the package, so it is guarded by its own root.
+    expect(sources.map((s) => s.path)).toEqual(
+      expect.arrayContaining([
         join(projectCopy, 'skills'),
         join(userCopy, 'skills'),
+        join(userCopy, 'skills', 'link'),
         join(deltaProjectCopy, 'skills'),
         join(deltaUserCopy, 'skills')
-      ].sort()
+      ])
     )
-    expect(unavailable.map((s) => s.path)).toEqual([broken])
+
+    await writeFile(
+      join(home, '.pi', 'agent', 'settings.json'),
+      JSON.stringify({ packages: ['npm:tool', 'npm:broken'] })
+    )
+    await expect(
+      discoverPiPackageSkillSources({ homeDir: home, cwd, env: {}, forDeleteProtection: true })
+    ).rejects.toThrow()
   })
 })

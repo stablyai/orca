@@ -107,8 +107,8 @@ async function scanRoot(
   const maxDepth = skillDirectoryMaxDepth(root.sourceKind)
   const skillFiles = await findSkillFiles(root.path, maxDepth, signal, {
     rejectUnreadableRoot,
-    // Pi treats a SKILL.md folder as a leaf, so nested skills excluded by package filters stay hidden.
-    stopAtSkillDirectories: root.id.startsWith('pi-package-')
+    // Pi treats a SKILL.md folder as a leaf, so nested skills Pi never loads stay hidden.
+    stopAtSkillDirectories: root.owner === 'pi'
   })
   // Bound per-package metadata fan-out so one large root cannot occupy every core.
   const skills = await runSkillCandidateTasks(
@@ -151,7 +151,7 @@ async function scanRoot(
 
 // A path can belong to home and repo roots with different depth; key by sourceKind too.
 function rootScanKey(root: SkillScanRoot): string {
-  const traversal = root.id.startsWith('pi-package-') ? 'pi-package' : 'default'
+  const traversal = root.owner === 'pi' ? 'pi' : 'default'
   return `${root.sourceKind}\0${[...root.providers].sort().join(',')}\0${traversal}\0${root.path}`
 }
 

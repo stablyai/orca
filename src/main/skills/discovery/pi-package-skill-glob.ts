@@ -78,7 +78,7 @@ function matchGlobToken(token: GlobSegmentToken, ch: string): boolean {
   }
 }
 
-function matchGlobSegment(pattern: string, target: string): boolean {
+export function matchGlobSegment(pattern: string, target: string): boolean {
   const tokens = tokenizeGlobSegment(pattern)
   let pi = 0
   let ti = 0
@@ -104,9 +104,13 @@ function matchGlobSegment(pattern: string, target: string): boolean {
   return pi === tokens.length
 }
 
-export function matchesPiSkillGlob(pattern: string, target: string): boolean {
-  const cleanPattern = normalizePiSkillPattern(pattern).toLowerCase()
-  const cleanTarget = normalizePiSkillPattern(target).toLowerCase()
+// Node's fs.globSync, which expands manifest globs, ignores case on macOS and Windows.
+export const PI_MANIFEST_GLOB_NOCASE = process.platform === 'darwin' || process.platform === 'win32'
+
+export function matchesPiSkillGlob(pattern: string, target: string, nocase = false): boolean {
+  const fold = (value: string): string => (nocase ? value.toLowerCase() : value)
+  const cleanPattern = fold(normalizePiSkillPattern(pattern))
+  const cleanTarget = fold(normalizePiSkillPattern(target))
   const patternSegs = cleanPattern ? cleanPattern.split('/') : []
   const targetSegs = cleanTarget ? cleanTarget.split('/') : []
   let pi = 0
@@ -133,17 +137,18 @@ export function matchesPiSkillGlob(pattern: string, target: string): boolean {
   return pi === patternSegs.length
 }
 
-export function matchesPiSkillPattern(relPath: string, patterns: readonly string[]): boolean {
-  const normalized = normalizePiSkillPattern(relPath)
+/** Pi's matchesAnyPattern for one skill folder: its SKILL.md or the folder, as a path or a name. */
+export function matchesPiSkillPattern(
+  skillDir: { rel: string; absolute: string; name: string },
+  patterns: readonly string[]
+): boolean {
+  const { rel, absolute, name } = skillDir
+  const skillFile = rel ? `${rel}/SKILL.md` : 'SKILL.md'
+  const candidates = [skillFile, 'SKILL.md', `${absolute}/SKILL.md`, rel, name, absolute]
   return patterns.some((pattern) => {
-    const raw = normalizePiSkillPattern(pattern)
-    if (!raw) {
-      return false
-    }
-    const clean = raw.replace(/(?:^|\/)SKILL\.md$/i, '')
-    if (!clean) {
-      return normalized === ''
-    }
-    return matchesPiSkillGlob(clean, normalized) || matchesPiSkillGlob(`${clean}/**`, normalized)
+    const clean = normalizePiSkillPattern(pattern)
+    return (
+      Boolean(clean) && candidates.some((target) => target && matchesPiSkillGlob(clean, target))
+    )
   })
 }

@@ -25,6 +25,8 @@ const PI_MANIFEST_RESOURCE_FIELDS = ['extensions', 'skills', 'prompts', 'themes'
 
 type ParsedPiPackageEntry = {
   source: string
+  /** Object form: Pi then reads an omitted `skills` as its default, not the manifest's resource gate. */
+  objectForm?: true
   skills?: string[]
   autoload?: boolean
 }
@@ -53,6 +55,7 @@ function parsePackageEntries(settings: Record<string, unknown> | null): ParsedPi
           : undefined
       entries.push({
         source: raw.source.trim(),
+        objectForm: true,
         ...(skills ? { skills } : {}),
         ...(raw.autoload === false ? { autoload: false } : {})
       })
@@ -154,6 +157,7 @@ export async function discoverPiPackageSkillSources(args: {
     /** A project copy Pi skips for a delta entry; delete still guards it. */
     deltaCopyRoot?: string
     labelName: string
+    objectForm?: true
     skillsFilter?: string[]
     delta?: string[]
   }
@@ -190,10 +194,6 @@ export async function discoverPiPackageSkillSources(args: {
         }
         continue
       }
-      if (entry.skills && entry.skills.length === 0 && !protect) {
-        resolvedPackages.delete(resolved.packageKey)
-        continue
-      }
       const fallbackPackageRoot =
         scope === 'project' && existing && existing.packageRoot !== resolved.packageRoot
           ? existing.packageRoot
@@ -201,6 +201,7 @@ export async function discoverPiPackageSkillSources(args: {
       resolvedPackages.set(resolved.packageKey, {
         ...resolved,
         ...(fallbackPackageRoot ? { fallbackPackageRoot } : {}),
+        ...(entry.objectForm ? { objectForm: true } : {}),
         ...(entry.skills ? { skillsFilter: entry.skills } : {})
       })
     }
@@ -217,7 +218,12 @@ export async function discoverPiPackageSkillSources(args: {
       args.unavailableOut?.push(makePiPackageRoot(packageRoot, pkg.labelName))
       return []
     }
-    const manifest = await readPiPackageManifest(packageRoot, protect, args.signal)
+    const read = await readPiPackageManifest(packageRoot, protect, args.signal)
+    // Pi's collectDefaultResources: a filtered package falls back to `skills/` unless pi.skills is set.
+    const manifest =
+      pkg.objectForm && pkg.skillsFilter === undefined
+        ? { ...read, hasResourceFields: read.skills !== undefined }
+        : read
     return selectPiPackageSkillRoots({
       packageRoot,
       manifest,
@@ -251,6 +257,10 @@ export async function discoverPiPackageSkillSources(args: {
       args.signal?.throwIfAborted()
       if (bounded.ok) {
         return bounded.value
+      }
+      // Links below the root may own skills anywhere, so the lexical root alone cannot guard them.
+      if (protect) {
+        throw new Error(`Unverified Pi package: ${pkg.packageRoot}`)
       }
       args.unavailableOut?.push(makePiPackageRoot(pkg.packageRoot, pkg.labelName))
       for (const copy of [pkg.fallbackPackageRoot, pkg.deltaCopyRoot]) {
