@@ -6,7 +6,7 @@ import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation
 import { NativeChatNoticeRow } from '../native-chat/messages/notices/NativeChatNoticeRow'
 import { NativeChatUserBubble } from '../native-chat/messages/rows/NativeChatUserBubble'
 import { Toaster } from '../ui/sonner'
-import { useConfirmBotHomeAgentSwitch } from './bot-home-chat-confirm'
+import { useConfirmBotHomeAgentSwitch } from './bot-home-agent-switch-confirm'
 import { BotChatSwitchScopeContext, showChatOnlySwitchToast } from './bot-chat-switch'
 
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))

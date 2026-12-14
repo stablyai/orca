@@ -3,6 +3,7 @@ import { parseWorkspaceKey } from '../workspace/identity/workspace-scope'
 import { isNonEmptyString, isPlainObject, parseExactHostId } from './window-claim-codec'
 
 export const BOT_OPEN_SETTINGS_PLACES = [
+  'agent',
   'permissions',
   'computer',
   'look-around',
@@ -81,11 +82,10 @@ export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
         ? { kind: 'itemNumber', number: raw.number }
         : null
     case 'settings': {
-      // The retired Agent and model page opens the root.
-      if (raw.place === undefined || raw.place === 'agent') {
-        return { kind: 'settings' }
+      if (raw.place !== undefined && !isBotOpenSettingsPlace(raw.place)) {
+        return null
       }
-      return isBotOpenSettingsPlace(raw.place) ? { kind: 'settings', place: raw.place } : null
+      return raw.place !== undefined ? { kind: 'settings', place: raw.place } : { kind: 'settings' }
     }
     case 'connectors': {
       if (raw.entryKey !== undefined && !isNonEmptyString(raw.entryKey)) {

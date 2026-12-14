@@ -3,6 +3,7 @@ import { useContext, useState } from 'react'
 import {
   Activity,
   BookOpen,
+  Bot as BotIcon,
   Brain,
   Eye,
   Laptop,
@@ -36,6 +37,7 @@ import { useBotPictureSetting } from '../../settings/bots/use-bot-picture-settin
 import { BotNameInlineEdit } from '../BotNameInlineEdit'
 import { BotPictureButton } from '../BotPictureButton'
 import { ACCOUNT_CONNECTORS, useBotConnectorState } from '../bot-connectors'
+import { botAgentLabel } from '../bot-presentation'
 import {
   countValue,
   lookAroundValue,
@@ -331,6 +333,13 @@ export function BotSettingsRoot({
         </div>
       </div>
       <SettingsInsetGroup title={t('settings.bots.agent', 'Agent')}>
+        <SettingsInsetRow
+          icon={<BotIcon />}
+          title={t('settings.bots.agent', 'Agent')}
+          value={botAgentLabel(bot.agent)}
+          page="agent"
+          onOpen={() => open('agent')}
+        />
         <SettingsInsetRow
           icon={<Shield />}
           title={t('settings.bots.permissions', 'Permissions')}
