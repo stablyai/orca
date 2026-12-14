@@ -335,6 +335,31 @@ describe('OpenCode shared terminal and worker resume', () => {
     await service.select('opencode', B)
     selectCalls.length = 0
 
+    // Even on the first terminal.paneAccount call after A->B, a turn predating the switch resolves to A,
+    // while a turn after the switch resolves to B via the shared per-service timeline.
+    const preSwitchRow = {
+      ...row,
+      stateStartedAt: NOW - 500,
+      mainAgent: { ...row.mainAgent!, stateStartedAt: NOW - 500 }
+    }
+    let activeRow: AgentStatusIpcPayload = preSwitchRow
+    const terminalWithSwitch = createManagedDataAutomaticTerminalAdapter(
+      'opencode',
+      ['opencode', 'opencode2'],
+      detectOpenCodeTerminalUsageLimit,
+      {
+        getPtyRecordForPaneKey: (k) => (k === 't1:abc' ? pty : undefined),
+        paneOfPty: (p) => ({ paneKey: p?.ptyId === 'pty-abc' ? 't1:abc' : null }),
+        getAgentStatusRowsForPane: (k) => (k === 't1:abc' ? [activeRow] : []),
+        snapshotAgyHostPtys: () => [pty]
+      },
+      () => service,
+      () => now
+    )
+    expect(terminalWithSwitch.paneAccount(terminalWithSwitch.paneForKey!('t1:abc')!)).toBe(A)
+    activeRow = row
+    expect(terminalWithSwitch.paneAccount(terminalWithSwitch.paneForKey!('t1:abc')!)).toBe(B)
+
     const restarted: { ptyId: string; sessionId?: string; useSelectedAccount?: boolean }[] = []
     const mover = new AutomaticPaneMover({
       isSwitchingEnabled: () => true,
