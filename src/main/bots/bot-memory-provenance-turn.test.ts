@@ -186,14 +186,52 @@ describe('where memories came from', () => {
     }
   })
 
-  it("a running Slack turn's fact stays tagged when an owner turn beside it ends first", async () => {
-    const { conversation, read, write } = bot('')
-    const chat = conversation('chat')
-    const slack = conversation('slack')
-    slack.running([said('a', asker('Dana')), edits('- X')])
-    write('- X\n')
-    await chat.ended(said('hi'))
-    expect(sources(read())).toEqual([['X', DANA]])
+  it.each(['message', 'read'])(
+    'credits the running Slack writer when a %s finishes first',
+    async (mode) => {
+      const { conversation, history, read, write } = bot('')
+      const chat = conversation('chat')
+      const slack = conversation('slack')
+      await slack.started()
+      await chat.started()
+      slack.running([
+        said('a', asker('Dana')),
+        { kind: 'turn', turnId: 't3', state: 'running' },
+        edits('- X')
+      ])
+      write('- X\n')
+      chat.running([said('hi'), { kind: 'turn', turnId: 't2', state: 'completed' }])
+      if (mode === 'read') {
+        chat.running([
+          { kind: 'tool-call', name: 'Read', input: { file_path: 'notes.md' }, state: 'completed' }
+        ])
+      }
+      await chat.ended()
+      expect(sources(read())).toEqual([['X', DANA]])
+      expect
+        .soft((await history()).map((row) => row.by))
+        .toEqual([{ kind: 'chat', sessionId: 'slack', source: DANA }])
+      await slack.ended()
+      expect(await slack.started()).toBeNull()
+      expect(await chat.started()).toContain('X')
+    }
+  )
+
+  it('leaves mixed edits unnamed and tells both chats about the other fact', async () => {
+    const { conversation, history, write } = bot('')
+    const first = conversation('first')
+    const second = conversation('second')
+    await first.started()
+    await second.started()
+    first.running([{ kind: 'turn', turnId: 't2', state: 'running' }, edits('- first')])
+    write('- first\n- second\n')
+    await second.ended({ kind: 'turn', turnId: 't2', state: 'completed' }, edits('- second'))
+    await first.ended()
+    expect((await history()).map((row) => row.by)).toEqual([
+      { kind: 'chat', sessionId: '', source: null }
+    ])
+    expect(await first.started()).toContain('- second')
+    expect(await second.started()).toContain('- first')
   })
 
   it("a missing or unreadable file keeps the record, so its facts come back when it's written again", async () => {

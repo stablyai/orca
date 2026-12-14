@@ -1,7 +1,11 @@
 // Labels a bot's automation runs carry, and which of its home files a turn's edits wrote.
 
-import { basename } from 'node:path'
-import type { AgentJournalItemBody } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { basename, resolve } from 'node:path'
+import { botMemoryLineKey, type BotMemoryChange } from '../../shared/bot-memory-lines'
+import type {
+  AgentJournalItemBody,
+  AgentJournalRenderItem
+} from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
 import {
   cleanBotMemoryLabel as clean,
@@ -30,13 +34,49 @@ function editedPaths(body: AgentJournalItemBody): string[] {
   if (body.kind !== 'tool-call') {
     return []
   }
-  const files = editFilesFromToolPair({
+  const files = landedFiles(body)
+  return (files ?? []).flatMap((file) => (file.oldPath ? [file.path, file.oldPath] : [file.path]))
+}
+
+function landedFiles(body: Extract<AgentJournalItemBody, { kind: 'tool-call' }>) {
+  return editFilesFromToolPair({
     name: body.name,
     input: body.input,
     state: body.state,
     ...(body.output ? { result: { output: body.output.head } } : {})
   })
-  return (files ?? []).flatMap((file) => (file.oldPath ? [file.path, file.oldPath] : [file.path]))
+}
+
+/** An overlapping turn can claim only facts its completed edits actually added to this bot's file. */
+export function wroteMemoryFacts(
+  turn: readonly AgentJournalRenderItem[],
+  folder: string,
+  change: BotMemoryChange
+): boolean {
+  if (change.removed.length || !change.added.length) {
+    return false
+  }
+  const path = resolve(folder, 'MEMORY.md')
+  const added = new Set<string>()
+  for (const { body } of turn) {
+    if (body.kind !== 'tool-call' || body.state !== 'completed') {
+      continue
+    }
+    for (const file of landedFiles(body) ?? []) {
+      if (file.truncated || resolve(folder, file.path) !== path) {
+        continue
+      }
+      for (const line of file.lines) {
+        if (line.kind === 'add') {
+          const key = botMemoryLineKey({ line: line.text, after: null })
+          if (key !== null) {
+            added.add(key)
+          }
+        }
+      }
+    }
+  }
+  return change.added.every((line) => added.has(botMemoryLineKey(line) ?? ''))
 }
 
 /** Whether an edit in the bot's own turn changed this home file. */

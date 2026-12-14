@@ -118,6 +118,7 @@ export type BotChatJournal = {
   /** Where the chat's person messages after `after` came from; all of them when null (a chat's
    *  first end since Orca started can't tell where its last end read through). Never its rows. */
   sourcesAfter: (sessionId: string, after: number | null) => Promise<BotMemorySources>
+  latestTurn: (sessionId: string) => Promise<readonly AgentJournalRenderItem[]>
   /** Whether any of the chat's turns ran at some point since `opened` (any, when that is unknown). */
   turnRanSince: (sessionId: string, opened: number | null) => Promise<boolean>
 }
@@ -126,6 +127,7 @@ export const NO_BOT_MEMORY_SOURCES: BotMemorySources = { places: [], urls: [] }
 
 export const NO_BOT_CHAT_JOURNAL: BotChatJournal = {
   sourcesAfter: async () => NO_BOT_MEMORY_SOURCES,
+  latestTurn: async () => [],
   turnRanSince: async () => false
 }
 
@@ -141,11 +143,18 @@ export function besideTurn(
   opened: number | null,
   chats: BotChatJournal,
   conversations: () => readonly BotTurnBeside[]
-): { label: () => Promise<string | null>; alone: () => Promise<boolean> } {
+) {
   let listed: readonly BotTurnBeside[] | undefined
   const others = () => (listed ??= conversations())
   let source: Promise<string | null> | undefined
-  let ranAlone: Promise<boolean> | undefined
+  let concurrent: Promise<string[]> | undefined
+  // An unreadable conversation may have run beside this one.
+  const alongside = () =>
+    (concurrent ??= Promise.all(
+      others().map(async ({ sessionId }) =>
+        (await chats.turnRanSince(sessionId, opened).catch(() => true)) ? [sessionId] : []
+      )
+    ).then((ids) => ids.flat()))
   const turnSources = (): BotMemorySources => botMemorySourcesOf(own.turn.map(({ body }) => body))
   return {
     label: () =>
@@ -158,10 +167,7 @@ export function besideTurn(
           chats.sourcesAfter(sessionId, scannedThrough).catch(() => NO_BOT_MEMORY_SOURCES)
         )
       ]).then(botMemorySourceLabel)),
-    // A conversation that can't be read may have run beside it.
-    alone: () =>
-      (ranAlone ??= Promise.all(
-        others().map(({ sessionId }) => chats.turnRanSince(sessionId, opened).catch(() => true))
-      ).then((ran) => !ran.some(Boolean)))
+    alongside,
+    alone: async () => (await alongside()).length === 0
   }
 }
