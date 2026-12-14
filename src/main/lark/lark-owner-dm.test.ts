@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
+import { larkOwnerDmRefusalLine } from '../../shared/connector-bot-lark-contract'
 import type {
   ExternalConversationLink,
   ExternalConversationOpener
@@ -464,6 +465,18 @@ describe('a bot that messages its paired owner on Feishu first', () => {
 
   describe('a bot bound to more than one Feishu/Lark app', () => {
     const sends = (server: FakeLarkServer) => server.ops.filter((op) => op.kind === 'send')
+    const assertRefusalNamesStaleApp = (
+      posted: Awaited<ReturnType<LarkHostService['postToBotOwner']>>,
+      stale: string,
+      bound: string[]
+    ): void => {
+      expect(posted).toEqual({
+        ok: false,
+        refusal: 'preferred_app_unavailable',
+        appIds: bound,
+        staleAppId: stale
+      })
+    }
 
     it('refuses without guessing when no app is preferred, and sends nothing', async () => {
       const { server, service } = await createHarness({ multiApp: true })
@@ -517,7 +530,71 @@ describe('a bot that messages its paired owner on Feishu first', () => {
       bots[0]!.larkApps = [{ appId: APP, region: 'lark' }]
       const before = sends(server).length
       const posted = await service.postToBotOwner({ botId: BOT_ID, text: 'Owner message: stale.' })
-      expect(posted).toEqual({ ok: false, refusal: 'preferred_app_unavailable', appIds: [APP] })
+      expect(posted).toEqual({
+        ok: false,
+        refusal: 'preferred_app_unavailable',
+        appIds: [APP],
+        staleAppId: APP_B
+      })
+      expect(sends(server)).toHaveLength(before)
+    })
+
+    it('names the removed preferred app, never the one still connected, in the refusal', async () => {
+      const { server, service, bots } = await createHarness({ multiApp: true })
+      bots[0]!.preferredLarkAppId = APP_B
+      bots[0]!.larkApps = [{ appId: APP, region: 'lark' }]
+      const before = sends(server).length
+      const posted = await service.postToBotOwner({ botId: BOT_ID, text: 'Owner message: stale.' })
+      assertRefusalNamesStaleApp(posted, APP_B, [APP])
+      expect(sends(server)).toHaveLength(before)
+
+      // What a person finally reads (CLI error, and the run's note) must point at the removed app.
+      const line = larkOwnerDmRefusalLine(posted as Extract<typeof posted, { ok: false }>)
+      expect(line).toContain(`(${APP_B})`)
+      expect(line).not.toContain(`(${APP})`)
+      expect(line).toContain('Choose a preferred app')
+    })
+
+    it('names the preferred app whose credentials went missing, not the other bound one', async () => {
+      const { server, service, credStore, bots } = await createHarness({ multiApp: true })
+      bots[0]!.preferredLarkAppId = APP_B
+      await credStore.deleteApp(APP_B)
+      const before = sends(server).length
+      const posted = await service.postToBotOwner({
+        botId: BOT_ID,
+        text: 'Owner message: no cred.'
+      })
+      assertRefusalNamesStaleApp(posted, APP_B, [APP, APP_B])
+      expect(sends(server)).toHaveLength(before)
+    })
+
+    it('gives an automation run the same stale-app sentence and sends nothing', async () => {
+      const { server, service, bots } = await createHarness({ multiApp: true })
+      bots[0]!.preferredLarkAppId = APP_B
+      bots[0]!.larkApps = [{ appId: APP, region: 'lark' }]
+      const notes: string[] = []
+      // SAFETY: the delivery reads only these deps.
+      const deps = {
+        // SAFETY: runtimeFeishuResult reads only runtime.larkHost.
+        ...runtimeFeishuResult({ larkHost: service } as unknown as OrcaRuntimeService),
+        runsInOwnerDm: () => false,
+        noteToRun: async (_sessionId: string, _noteId: string, text: string) => {
+          notes.push(text)
+        }
+      } as unknown as BotRunDeliveryDependencies
+      const before = sends(server).length
+      const completion = await deliverBotRunResult(deps, {
+        automation: { id: 'auto-1', name: 'Nightly check', dtstart: 1 },
+        run: { id: 'run-9', trigger: 'scheduled' },
+        // SAFETY: deliverBotRunResult reads id, name, agent and larkApps.
+        bot: bots[0] as unknown as Bot,
+        target: { runsIn: 'new', resultsTo: 'feishu', letBotReact: false },
+        sessionId: 'chat-run-9',
+        ended: { outcome: 'success', message: 'Owner message: run after removal.' }
+      })
+      expect(completion.error).toContain(`(${APP_B})`)
+      expect(notes.join('\n')).toContain(`(${APP_B})`)
+      expect(notes.join('\n')).not.toContain(`(${APP})`)
       expect(sends(server)).toHaveLength(before)
     })
 

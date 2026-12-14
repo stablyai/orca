@@ -16,6 +16,8 @@ import {
   chooseLarkProactiveApp,
   larkProactiveAppName
 } from '../../../../../shared/lark/lark-proactive-app'
+import { useBotLark } from '@/lib/bot-lark-state'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { AUTOMATION_EDITOR_SECTION_LABEL_CLASS, Field } from '../automation-page-parts'
 import { botResultsPlace } from '../../../../../shared/automation-bot-target'
 import {
@@ -28,7 +30,7 @@ import { botTargetChatTitle } from './automation-bot-runs-in-chat'
 
 type AutomationBotTargetFieldsProps = {
   target: AutomationBotTarget
-  bot: Pick<Bot, 'name' | 'slack' | 'linear' | 'larkApps' | 'preferredLarkAppId'> | null
+  bot: Pick<Bot, 'name' | 'hostId' | 'slack' | 'linear' | 'larkApps' | 'preferredLarkAppId'> | null
   /** Only Slack, GitHub or Linear events start it, so each run has a thread to answer in. */
   hasEventThread: boolean
   /** This computer's Orca Cloud binds an event's run to its thread. */
@@ -55,6 +57,8 @@ export function AutomationBotTargetFields({
   const chatLabel = t('automations.botTarget.chat', "{{name}}'s Chat", { name: botName })
   const choice = botResultsToChoice(target.resultsTo)
   const hasFeishu = bot ? botLarkApps(bot).length > 0 : false
+  // The host's own status for the app this would post through: only it can say "unpaired".
+  const liveLark = useBotLark(bot?.hostId ?? LOCAL_EXECUTION_HOST_ID, hasFeishu)
   // Which app would actually send: the bot's preferred one, its only one, or nothing yet.
   const feishuChoice = bot ? chooseLarkProactiveApp(bot) : null
   const feishuApp =
@@ -72,6 +76,13 @@ export function AutomationBotTargetFields({
   const feishuNeedsChoice = feishuRefusal === 'app_ambiguous'
   const feishuStale = feishuRefusal === 'preferred_app_unavailable'
   const feishuBlocked = feishuNeedsChoice || feishuStale
+  const feishuLive =
+    feishuChoice?.ok === true && liveLark.status === 'ready'
+      ? (liveLark.lark.apps.find((entry) => entry.appId === feishuChoice.appId) ?? null)
+      : null
+  // Explicitly unpaired on the host: say so instead of claiming the result can post. A record that
+  // simply lacks owner metadata is not evidence, since older links were written without it.
+  const feishuNeedsPairing = feishuLive !== null && !feishuLive.ownerOpenId
   const posted = typeof target.resultsTo === 'object' ? target.resultsTo : null
   // A place someone types; the Feishu DM is the bot's paired owner, never named.
   const namedPlace = posted && (choice === 'channel' || choice === 'linear') ? posted : null
@@ -193,15 +204,21 @@ export function AutomationBotTargetFields({
         {choice === 'feishu' && (feishuApp || feishuBlocked) ? (
           <p className="text-xs leading-5 text-muted-foreground" data-testid="feishu-app-hint">
             {feishuApp
-              ? t(
-                  feishuPreferred
-                    ? 'automations.botTarget.resultsToFeishuSendsPreferred'
-                    : 'automations.botTarget.resultsToFeishuSends',
-                  feishuPreferred
-                    ? 'Sends through {{app}} — this bot’s preferred app.'
-                    : 'Sends through {{app}}.',
-                  { app: larkProactiveAppName(feishuApp, botName) }
-                )
+              ? feishuNeedsPairing
+                ? t(
+                    'automations.botTarget.resultsToFeishuSendsNeedsPairing',
+                    'Sends through {{app}}, but that app has no paired owner yet: message it from the owner’s Feishu account and send the pairing code.',
+                    { app: larkProactiveAppName(feishuApp, botName) }
+                  )
+                : t(
+                    feishuPreferred
+                      ? 'automations.botTarget.resultsToFeishuSendsPreferred'
+                      : 'automations.botTarget.resultsToFeishuSends',
+                    feishuPreferred
+                      ? 'Sends through {{app}} — this bot’s preferred app.'
+                      : 'Sends through {{app}}.',
+                    { app: larkProactiveAppName(feishuApp, botName) }
+                  )
               : feishuStale
                 ? t(
                     'automations.botTarget.resultsToFeishuAppGoneHint',

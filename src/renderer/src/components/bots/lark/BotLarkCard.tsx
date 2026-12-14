@@ -357,7 +357,7 @@ export function BotLarkCard({
       }}
       body={
         <>
-          <BotLarkPreferredApp bot={bot} app={app} />
+          <BotLarkPreferredApp bot={bot} app={app} live={face.live} />
           <BotConnectorSection title={t('bots.connector.howToAsk', 'How to ask')}>
             <div className="mb-3 space-y-1.5 text-xs leading-5 text-muted-foreground">
               <p>

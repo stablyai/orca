@@ -148,7 +148,7 @@ export async function postToBotOwner(
 ): Promise<LarkOwnerDmPostResult> {
   const refuse = (
     refusal: LarkOwnerDmPostRefusal,
-    extra: { appIds?: string[]; error?: string } = {}
+    extra: { appIds?: string[]; staleAppId?: string; error?: string } = {}
   ): LarkOwnerDmPostResult => {
     console.warn('[lark-bridge] owner DM post refused', {
       botId: input.botId,
@@ -171,15 +171,18 @@ export async function postToBotOwner(
   const appIds = botLarkApps(bot).map((app) => app.appId)
   const chosen = chooseLarkProactiveApp(bot, input.appId)
   if (!chosen.ok) {
-    return refuse(chosen.refusal, chosen.appIds ? { appIds: chosen.appIds } : {})
+    return refuse(chosen.refusal, {
+      ...(chosen.appIds ? { appIds: chosen.appIds } : {}),
+      ...(chosen.staleAppId ? { staleAppId: chosen.staleAppId } : {})
+    })
   }
   const { appId } = chosen
   const credential = await host.credentialStore.getApp(appId)
   if (!credential) {
     // A preferred app whose credentials are gone must say so rather than fall back to another app.
-    return refuse(chosen.via === 'preferred' ? 'preferred_app_unavailable' : 'app_not_found', {
-      appIds
-    })
+    return chosen.via === 'preferred'
+      ? refuse('preferred_app_unavailable', { appIds, staleAppId: appId })
+      : refuse('app_not_found', { appIds })
   }
   const named = input.to?.trim().replace(/^@/, '').toLowerCase()
   const owner = credential.ownerOpenId?.toLowerCase()

@@ -53,10 +53,12 @@ describe('which app a bot’s own Feishu/Lark message goes through', () => {
   })
 
   it('refuses when the preferred app is no longer bound, even if another app remains', () => {
+    // The stale app is named separately: the bound list is still connected and must not be blamed.
     expect(chooseLarkProactiveApp(bot([APP_A], APP_B))).toEqual({
       ok: false,
       refusal: 'preferred_app_unavailable',
-      appIds: [APP_A]
+      appIds: [APP_A],
+      staleAppId: APP_B
     })
   })
 

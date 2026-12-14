@@ -7,6 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { updateBot } from '@/lib/bot-catalog'
 import { botLarkApps, type Bot, type BotLarkApp } from '../../../../../shared/bot-types'
 import {
+  larkAppName,
   larkProactiveAppName,
   preferredLarkApp
 } from '../../../../../shared/lark/lark-proactive-app'
@@ -24,10 +25,13 @@ async function savePreferred(bot: Bot, appId: string): Promise<Error | null> {
 
 export function BotLarkPreferredApp({
   bot,
-  app
+  app,
+  live
 }: {
   bot: Bot
   app: BotLarkApp
+  /** The host's own status for this app when it has one: absent means it cannot tell, not "unpaired". */
+  live?: { ownerOpenId?: string } | null
 }): React.JSX.Element {
   const t = useTranslate()
   const [saving, setSaving] = useState(false)
@@ -38,6 +42,8 @@ export function BotLarkPreferredApp({
   const otherPreferred = preferred && preferred.appId !== app.appId ? preferred : null
   // One app and no choice made: this app is what sends, so there is nothing to choose or make.
   const noChoiceNeeded = apps.length === 1 && !bot.preferredLarkAppId
+  // A host that lists this app without an owner has not paired it; the record alone cannot say.
+  const needsPairing = live !== undefined && live !== null && !live.ownerOpenId
 
   const makePreferred = async (): Promise<void> => {
     setSaving(true)
@@ -58,16 +64,21 @@ export function BotLarkPreferredApp({
       <div className="mb-3 space-y-2 text-xs leading-5 text-muted-foreground">
         <p className="text-foreground" data-testid="lark-app-identity">
           {t('bots.lark.preferred.thisApp', 'This app: {{name}}', {
-            name: larkProactiveAppName(app, bot.name)
+            name: larkAppName(app, bot.name)
           })}
           <span className="text-muted-foreground"> · {app.appId}</span>
         </p>
         {isPreferred ? (
           <p className="text-foreground" data-testid="lark-preferred-badge">
-            {t(
-              'bots.lark.preferred.isPreferred',
-              'Preferred: scheduled results and orca feishu post go through this app.'
-            )}
+            {needsPairing
+              ? t(
+                  'bots.lark.preferred.isPreferredUnpaired',
+                  'Preferred, but not paired yet: message this app from the owner’s Feishu account and send the pairing code before it can post.'
+                )
+              : t(
+                  'bots.lark.preferred.isPreferred',
+                  'Preferred: scheduled results and orca feishu post go through this app.'
+                )}
           </p>
         ) : (
           <p data-testid="lark-preferred-other">

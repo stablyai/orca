@@ -32,7 +32,15 @@ export type LarkOwnerDmPostRefusal = (typeof LARK_OWNER_DM_REFUSALS)[number]
 /** Where a proactive post to the bot's paired owner went, or why it refused. */
 export type LarkOwnerDmPostResult =
   | { ok: true; appId: string; chatId?: string }
-  | { ok: false; refusal: LarkOwnerDmPostRefusal; appIds?: string[]; error?: string }
+  | {
+      ok: false
+      refusal: LarkOwnerDmPostRefusal
+      /** The apps the bot still has, for a refusal that is about naming one of them. */
+      appIds?: string[]
+      /** The preferred app that went missing; a refusal about it names this, never the bound list. */
+      staleAppId?: string
+      error?: string
+    }
 
 /** A refusal in words: what was true, and what to do instead. */
 export function larkOwnerDmRefusalLine(
@@ -51,8 +59,11 @@ export function larkOwnerDmRefusalLine(
       return `This bot has no Feishu / Lark app${apps} by that id; nothing was posted.`
     case 'app_ambiguous':
       return `This bot has more than one Feishu / Lark app${apps}, and none is its preferred one; choose a preferred app for this bot in Orca's Feishu / Lark settings (or name one with --app), and nothing was posted.`
-    case 'preferred_app_unavailable':
-      return `This bot's preferred Feishu / Lark app${apps} is no longer connected, so nothing was posted. Choose a preferred app for this bot in Orca's Feishu / Lark settings.`
+    case 'preferred_app_unavailable': {
+      // The bound apps are still connected: only the app that went missing may be named here.
+      const stale = result.staleAppId ? ` (${result.staleAppId})` : ''
+      return `This bot's preferred Feishu / Lark app${stale} is no longer connected, so nothing was posted. Choose a preferred app for this bot in Orca's Feishu / Lark settings.`
+    }
     case 'empty_text':
       return 'The text is empty, so nothing was posted.'
     case 'not_paired':

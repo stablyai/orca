@@ -350,3 +350,54 @@ export const zhOnlyApp = defineFixture({
     </Frame>
   )
 })
+
+/** The preferred app the host lists without an owner: it must still be paired before it can post. */
+export const preferredAppNeedsPairing = defineFixture({
+  width: 440,
+  setup: () => {
+    shotsIn('en')()
+    stubLarkHost({
+      ...APP_RECORD,
+      ownerOpenId: undefined,
+      ownerName: undefined,
+      pairingCode: '246810',
+      botId: INVENTED_BOT.id,
+      groupMsgStatus: 'active',
+      wsState: 'connected'
+    })
+  },
+  render: () => (
+    <Frame>
+      <BotLarkCard
+        bot={{ ...TWO_APPS, preferredLarkAppId: APP_RECORD.appId }}
+        app={APP_RECORD}
+        defaultOpen
+      />
+    </Frame>
+  )
+})
+
+export const zhPreferredAppNeedsPairing = defineFixture({
+  width: 440,
+  setup: () => {
+    shotsIn('zh')()
+    stubLarkHost({
+      ...APP_RECORD,
+      ownerOpenId: undefined,
+      ownerName: undefined,
+      pairingCode: '246810',
+      botId: INVENTED_BOT.id,
+      groupMsgStatus: 'active',
+      wsState: 'connected'
+    })
+  },
+  render: () => (
+    <Frame>
+      <BotLarkCard
+        bot={{ ...TWO_APPS, preferredLarkAppId: APP_RECORD.appId }}
+        app={APP_RECORD}
+        defaultOpen
+      />
+    </Frame>
+  )
+})

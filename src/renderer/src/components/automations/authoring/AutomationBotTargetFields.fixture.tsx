@@ -2,6 +2,7 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type { AutomationBotTarget } from '../../../../../shared/automations/automation-definition'
 import type { Bot, BotLarkApp } from '../../../../../shared/bot-types'
 import { AutomationBotTargetFields } from './AutomationBotTargetFields'
+import { refreshBotLark } from '@/lib/bot-lark-state'
 import { useAppStore } from '@/store'
 
 const APP_A: BotLarkApp = {
@@ -49,6 +50,36 @@ function shotsIn(locale: 'en' | 'zh'): () => void {
 }
 
 const target: AutomationBotTarget = { botId: 'bot-scout', runsIn: 'new', resultsTo: 'feishu' }
+
+/** The host's own status for the app: no ownerOpenId is the explicit "not paired yet" state. */
+function stubUnpairedLarkApp(): void {
+  Reflect.set(window, 'api', {
+    runtime: {
+      call: async (args: { method: string; params?: unknown }) =>
+        args.method === 'bots.lark.state'
+          ? {
+              ok: true,
+              result: {
+                ok: true,
+                value: {
+                  apps: [
+                    {
+                      appId: APP_A.appId,
+                      region: 'lark',
+                      botId: 'bot-scout',
+                      botName: 'Work Helper',
+                      wsState: 'connected',
+                      pairingCode: '246810'
+                    }
+                  ]
+                }
+              }
+            }
+          : { ok: true, result: { ok: true, value: {} } }
+    }
+  })
+  void refreshBotLark('local')
+}
 
 /** The editor's Send results to row when the result goes to the bot's Feishu DM: it names the app
  *  that would send, or points at the settings that choose one. */
@@ -107,4 +138,37 @@ export const zhPreferredGone = defineFixture({
   width: 340,
   setup: shotsIn('zh'),
   render: () => <Form which={{ ...bot('cli_cccccccccccccccc'), larkApps: [APP_A] }} />
+})
+
+/** The chosen app exists on the host but has no paired owner yet: say so, do not claim it posts. */
+function PairingForm({ which }: { which: Bot }) {
+  return (
+    <aside className="w-[320px] border-l border-border/50 bg-muted/20 px-5 py-5">
+      <AutomationBotTargetFields
+        target={target}
+        bot={which}
+        threadReplies
+        hasEventThread={false}
+        onChange={() => {}}
+      />
+    </aside>
+  )
+}
+
+export const preferredNeedsPairing = defineFixture({
+  width: 340,
+  setup: () => {
+    shotsIn('en')()
+    stubUnpairedLarkApp()
+  },
+  render: () => <PairingForm which={bot(APP_A.appId)} />
+})
+
+export const zhPreferredNeedsPairing = defineFixture({
+  width: 340,
+  setup: () => {
+    shotsIn('zh')()
+    stubUnpairedLarkApp()
+  },
+  render: () => <PairingForm which={bot(APP_A.appId)} />
 })

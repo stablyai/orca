@@ -1,13 +1,47 @@
 // @vitest-environment happy-dom
 // The editor's Send results to row when the result would go to the bot's Feishu DM: it must name the
 // app that would send, or say the destination cannot be delivered to and where to fix that.
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
+import { refreshBotLark } from '@/lib/bot-lark-state'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { AutomationBotTarget } from '../../../../../shared/automations/automation-definition'
 import type { Bot, BotLarkApp } from '../../../../../shared/bot-types'
 import { AutomationBotTargetFields } from './AutomationBotTargetFields'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  Reflect.deleteProperty(window, 'api')
+})
+
+/** What the host's own status says about a bot's apps: only this can mean "unpaired". */
+function stubLarkState(apps: { appId: string; ownerOpenId?: string }[]): Promise<void> {
+  Reflect.set(window, 'api', {
+    runtime: {
+      call: async (args: { method: string; params?: unknown }) => {
+        if (args.method === 'bots.lark.state') {
+          return {
+            ok: true,
+            result: {
+              ok: true,
+              value: {
+                apps: apps.map((app) => ({
+                  appId: app.appId,
+                  region: 'lark',
+                  botId: 'bot-scout',
+                  wsState: 'connected',
+                  ...(app.ownerOpenId ? { ownerOpenId: app.ownerOpenId } : {})
+                }))
+              }
+            }
+          }
+        }
+        return { ok: true, result: { ok: true, value: {} } }
+      }
+    }
+  })
+  return refreshBotLark(LOCAL_EXECUTION_HOST_ID).then(() => undefined)
+}
 
 const APP_A: BotLarkApp = {
   appId: 'cli_a1b2c3d4e5f60001',
@@ -120,5 +154,28 @@ describe('Send results to, when the Feishu DM needs an app', () => {
     openMenu(trigger)
     const option = screen.getByRole('option', { name: /no preferred app/ })
     expect(option.getAttribute('aria-disabled')).not.toBe('true')
+  })
+
+  it('says the chosen app still needs pairing when the host says so, not that it can post', async () => {
+    await stubLarkState([{ appId: APP_A.appId }])
+    const { hint } = renderFields(bot({ apps: [APP_A] }))
+    await waitFor(() =>
+      expect(hint()?.textContent).toBe(
+        'Sends through Work Helper · f60001, but that app has no paired owner yet: message it from the owner’s Feishu account and send the pairing code.'
+      )
+    )
+  })
+
+  it('keeps claiming the app sends once the host reports it paired', async () => {
+    await stubLarkState([{ appId: APP_A.appId, ownerOpenId: 'ou_owner_ada' }])
+    const { hint } = renderFields(bot({ apps: [APP_A] }))
+    await waitFor(() => expect(hint()?.textContent).toBe('Sends through Work Helper · f60001.'))
+  })
+
+  it('does not call an old app unpaired just because the host lists no status for it', async () => {
+    // The record may be missing owner metadata on an older link; only an explicit host entry counts.
+    await stubLarkState([])
+    const { hint } = renderFields(bot({ apps: [APP_A] }))
+    expect(hint()?.textContent).toBe('Sends through Work Helper · f60001.')
   })
 })

@@ -258,8 +258,10 @@ describe('BotLarkCard status states and credential update', () => {
 
     it('names this app and offers to make it preferred when the bot has no preference yet', async () => {
       await openCard({ ...BOT, larkApps: [APP, APP_B] })
-      expect(screen.getByTestId('lark-app-identity').textContent).toContain(APP.appId)
-      expect(screen.getByTestId('lark-app-identity').textContent).toContain("Maya's agent")
+      // One identity: the app's name, then its full App ID — no repeated tail.
+      expect(screen.getByTestId('lark-app-identity').textContent).toBe(
+        `This app: Maya's agent · ${APP.appId}`
+      )
       expect(screen.getByTestId('lark-preferred-other').textContent).toMatch(/No preferred app yet/)
       fireEvent.click(screen.getByRole('button', { name: 'Make preferred' }))
       await waitFor(() =>
@@ -281,6 +283,22 @@ describe('BotLarkCard status states and credential update', () => {
         "Maya's second agent"
       )
       expect(screen.queryByTestId('lark-preferred-badge')).toBeNull()
+    })
+
+    it('says the preferred app still needs pairing when the host reports it unpaired', async () => {
+      // The host lists the app without an owner: that is the explicit "not paired" state.
+      liveApp = { ...liveApp, ownerOpenId: undefined }
+      await refreshBotLark(BOT.hostId)
+      await openCard({ ...BOT, larkApps: [APP, APP_B], preferredLarkAppId: APP.appId })
+      const badge = screen.getByTestId('lark-preferred-badge').textContent ?? ''
+      expect(badge).toMatch(/not paired yet/)
+      expect(badge).not.toMatch(/go through this app/)
+    })
+
+    it('keeps the delivery claim when the host reports the preferred app paired', async () => {
+      await refreshBotLark(BOT.hostId)
+      await openCard({ ...BOT, larkApps: [APP, APP_B], preferredLarkAppId: APP.appId })
+      expect(screen.getByTestId('lark-preferred-badge').textContent).toMatch(/go through this app/)
     })
 
     it('says a lone app already sends, with nothing to choose', async () => {
