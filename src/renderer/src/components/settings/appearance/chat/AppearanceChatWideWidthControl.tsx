@@ -64,9 +64,7 @@ export function AppearanceChatWideWidthControl({
       MAX_NATIVE_CHAT_WIDE_WIDTH,
       Math.max(MIN_NATIVE_CHAT_WIDE_WIDTH, Math.round(parsed))
     )
-    if (clamped !== appearance.wideWidth) {
-      onChange({ wideWidth: clamped })
-    }
+    onChange({ wideWidth: clamped })
   }
 
   return (
@@ -119,9 +117,7 @@ export function AppearanceChatWideWidthControl({
                   }}
                   onValueCommit={([value]) => {
                     endSliderDrag()
-                    if (value !== appearance.wideWidth) {
-                      onChange({ wideWidth: value })
-                    }
+                    onChange({ wideWidth: value })
                   }}
                 />
               </span>
