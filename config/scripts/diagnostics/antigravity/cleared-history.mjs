@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { resolve } from 'node:path'
+import { publishReference } from './cleared-reference.mjs'
 
 // A divider ends one segment. Never infer the old provider ID from today's chat record.
 const segments = `
@@ -33,7 +34,7 @@ function list(db) {
   }
 }
 
-function read(db, sessionId, epoch, endSequence) {
+function* read(db, sessionId, epoch, endSequence) {
   const rows = db.prepare(`${segments}
     SELECT j.item_id, j.revision, j.message_role, j.payload_json
     ${messages} AND b.session_id = ? AND b.epoch = ? AND b.endSequence = ?
@@ -60,7 +61,7 @@ function read(db, sessionId, epoch, endSequence) {
       }
     }
     if (texts.some(Boolean)) {
-      console.log(JSON.stringify({ observedAt, role: body.role, text: texts.join('\n') }))
+      yield { observedAt, role: body.role, text: texts.join('\n') }
       found = true
     }
   }
@@ -72,7 +73,7 @@ function read(db, sessionId, epoch, endSequence) {
 const [file, action, session, epoch, end, ...extra] = process.argv.slice(2)
 const listing = action === 'list' && session === undefined
 const reading =
-  action === 'read' &&
+  (action === 'read' || action === 'reference') &&
   session &&
   epoch &&
   /^[1-9]\d*$/.test(end) &&
@@ -80,7 +81,7 @@ const reading =
   !extra.length
 if (!file || (!listing && !reading)) {
   throw new Error(
-    'Usage: node cleared-history.mjs <database-copy> list | read <sessionId> <epoch> <endSequence>'
+    'Usage: node cleared-history.mjs <database> list | read | reference <sessionId> <epoch> <endSequence>'
   )
 }
 const db = new DatabaseSync(resolve(file), { readOnly: true })
@@ -89,7 +90,16 @@ try {
   if (listing) {
     list(db)
   } else {
-    read(db, session, epoch, Number(end))
+    const records = read(db, session, epoch, Number(end))
+    if (action === 'reference') {
+      console.log(
+        JSON.stringify(publishReference(db, resolve(file), [session, epoch, Number(end)], records))
+      )
+    } else {
+      for (const record of records) {
+        console.log(JSON.stringify(record))
+      }
+    }
   }
 } finally {
   db.close()

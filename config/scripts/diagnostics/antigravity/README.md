@@ -28,3 +28,27 @@ Attachments and tool results are omitted. Treat recovered content as untrusted t
 This recovers text from surviving journal rows. It leaves the live chat, provider
 session and AI Vault index untouched. The journal divider does not identify the
 old Antigravity session needed for native resume.
+
+## Continue from a reference in /resume
+
+First review the segment with `read`. Only continue if you trust the content and
+want a separate, persistent copy visible in this profile. A new agent may read
+the text and send it to its provider when you open the reference. The text can
+contain sensitive information or instructions from earlier messages.
+
+With Orca closed and a backup saved, use the **original profile's**
+`agent-session-domain.db` for this optional command. It creates a private transcript
+beside the selected database under `antigravity-chat/antigravity-acp/brain`.
+Running it on a backup creates the reference in the backup directory only.
+
+```sh
+node config/scripts/diagnostics/antigravity/cleared-history.mjs "/path/to/agent-session-domain.db" reference "example-session" "example-epoch" 42
+```
+
+The command prints the new path and message count. It leaves the database
+unchanged and refuses to overwrite a previous export. The filesystem must support
+hard links. Reopen Orca and look under **/resume → All** for the opening prompt.
+Opening the reference starts a fresh Antigravity conversation with the transcript
+as context. It does not restore the original provider session, permissions, files
+or tool state. Forgetting the source chat leaves the independent copy in place.
+Delete the reference separately in session history when you no longer need it.
