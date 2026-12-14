@@ -16,8 +16,9 @@ export type ClaudeAccountMovePane = {
 
 const MOVE_TIMEOUT_MS = 60_000
 
-/** This host's Claude terminal in `tabId`: `leafId`'s pane, else the active pane, else the tab's
- *  first Claude pane. Null when none runs or ran Claude, or the pane is on another machine. */
+/** This host's Claude terminal in `tabId`: `leafId`'s pane, else the active pane, else the only
+ *  pane of an unsplit tab. Null when none runs or ran Claude, or the pane is on another machine;
+ *  a tab's menu never restarts a split other than the one it names. */
 export function findClaudeAccountMovePane(
   state: AppState,
   tabId: string,
@@ -29,10 +30,11 @@ export function findClaudeAccountMovePane(
       panes.push(pane)
     }
   }
-  const activeLeafId = state.terminalLayoutsByTabId[tabId]?.activeLeafId
+  const layout = state.terminalLayoutsByTabId[tabId]
   const pane = leafId
     ? panes.find((candidate) => candidate.leafId === leafId)
-    : (panes.find((candidate) => candidate.leafId === activeLeafId) ?? panes[0])
+    : (panes.find((candidate) => candidate.leafId === layout?.activeLeafId) ??
+      (layout?.root?.type === 'split' ? undefined : panes[0]))
   if (!pane) {
     return null
   }
