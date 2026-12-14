@@ -14877,6 +14877,11 @@
           "checking": "正在检查 {{host}}…",
           "sealedElsewhereForgettable": "由 {{host}} 上的另一个 Orca 应用保存，此应用无法读取，请在该应用中更改，或在此处忘记它",
           "unreadableKey": "{{host}} 上的 Orca 无法读取已保存的密钥，请替换或忘记它",
+          "checkingNoName": "正在检查远程服务器…",
+          "outdatedNoName": "请更新远程服务器上的 Orca，才能将此密钥保存在那里",
+          "unreachableNoName": "无法连接远程服务器，因此不确定那里是否已保存密钥",
+          "sealedElsewhereForgettableNoName": "由远程服务器上的另一个 Orca 应用保存，此应用无法读取，请在该应用中更改，或在此处忘记它",
+          "unreadableKeyNoName": "远程服务器上的 Orca 无法读取已保存的密钥，请替换或忘记它",
           "miniMaxApiKeyDescription": "从 MiniMax 控制台 → API keys 粘贴 API 密钥，保存在 {{host}}，并在刷新用量时从那里发送到所选的 MiniMax 端点，API 密钥优先于 Cookie"
         },
         "useUsageHostSettings": {
@@ -15604,6 +15609,7 @@
           "balanceDescription": "已关联 DeepSeek API 账户的实时预付余额",
           "keyDescription": "粘贴来自 platform.deepseek.com 的 API 密钥。密钥保存在本地（系统支持时加密），只会发送到 api.deepseek.com 用于查询余额",
           "keyOnHostDescription": "粘贴来自 platform.deepseek.com 的 API 密钥。密钥保存在 {{host}} 上，只会从该主机发送到 api.deepseek.com 用于查询余额",
+          "keyOnHostDescriptionNoName": "粘贴来自 platform.deepseek.com 的 API 密钥。密钥保存在远程服务器上，只会从那里发送到 api.deepseek.com 用于查询余额",
           "keySaved": "DeepSeek API 密钥已保存",
           "keySaveFailed": "DeepSeek API 密钥更新失败",
           "title": "DeepSeek API"

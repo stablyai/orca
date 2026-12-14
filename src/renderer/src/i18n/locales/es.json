@@ -15124,6 +15124,11 @@
           "checking": "Comprobando {{host}}…",
           "sealedElsewhereForgettable": "Guardada por otra app de Orca en {{host}}, que esta no puede leer. Cámbiala en esa app u olvídala aquí.",
           "unreadableKey": "Orca en {{host}} no puede leer la clave guardada. Reemplázala u olvídala.",
+          "checkingNoName": "Comprobando el servidor remoto…",
+          "outdatedNoName": "Actualiza Orca en el servidor remoto para guardar esta clave allí.",
+          "unreachableNoName": "No se pudo conectar con el servidor remoto, así que no se sabe si hay una clave guardada allí.",
+          "sealedElsewhereForgettableNoName": "Guardada por otra app de Orca en el servidor remoto, que esta no puede leer. Cámbiala en esa app u olvídala aquí.",
+          "unreadableKeyNoName": "Orca en el servidor remoto no puede leer la clave guardada. Reemplázala u olvídala.",
           "miniMaxApiKeyDescription": "Pega la clave de API desde tu consola de MiniMax → API keys. Se guarda en {{host}} y se envía desde allí al endpoint de MiniMax seleccionado para actualizar el uso. La clave de API tiene prioridad sobre la cookie."
         },
         "useUsageHostSettings": {
@@ -15862,6 +15867,7 @@
           "balanceDescription": "Saldo prepago en tiempo real de la cuenta de API de DeepSeek vinculada.",
           "keyDescription": "Pega una clave de API de platform.deepseek.com. Se guarda localmente, cifrada cuando el SO lo admite, y se envía solo a api.deepseek.com para consultar el saldo.",
           "keyOnHostDescription": "Pega una clave de API de platform.deepseek.com. Se guarda en {{host}} y se envía desde allí solo a api.deepseek.com para consultar el saldo.",
+          "keyOnHostDescriptionNoName": "Pega una clave de API de platform.deepseek.com. Se guarda en el servidor remoto y se envía desde allí solo a api.deepseek.com para consultar el saldo.",
           "keySaved": "Clave de API de DeepSeek guardada."
         },
         "RemoteCliUsageAccountsSection": {

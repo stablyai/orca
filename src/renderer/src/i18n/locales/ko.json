@@ -14904,6 +14904,11 @@
           "checking": "{{host}} 확인 중…",
           "sealedElsewhereForgettable": "{{host}}의 다른 Orca 앱에서 저장되어 이 앱에서는 읽을 수 없습니다. 해당 앱에서 변경하거나 여기서 삭제하세요.",
           "unreadableKey": "{{host}}의 Orca가 저장된 키를 읽을 수 없습니다. 교체하거나 삭제하세요.",
+          "checkingNoName": "원격 서버 확인 중…",
+          "outdatedNoName": "이 키를 원격 서버에 저장하려면 해당 서버의 Orca를 업데이트하세요.",
+          "unreachableNoName": "원격 서버에 연결할 수 없어 키가 저장되어 있는지 알 수 없습니다.",
+          "sealedElsewhereForgettableNoName": "원격 서버의 다른 Orca 앱에서 저장되어 이 앱에서는 읽을 수 없습니다. 해당 앱에서 변경하거나 여기서 삭제하세요.",
+          "unreadableKeyNoName": "원격 서버의 Orca가 저장된 키를 읽을 수 없습니다. 교체하거나 삭제하세요.",
           "miniMaxApiKeyDescription": "MiniMax 콘솔 → API keys에서 API 키를 붙여 넣으세요. {{host}}에 저장되며, 사용량을 새로고침할 때 그곳에서 선택한 MiniMax 엔드포인트로 전송됩니다. API 키가 쿠키보다 우선합니다."
         },
         "useUsageHostSettings": {
@@ -15633,6 +15638,7 @@
           "balanceDescription": "연결된 DeepSeek API 계정의 실시간 선불 잔액입니다.",
           "keyDescription": "platform.deepseek.com의 API 키를 붙여넣으세요. 로컬에 저장되고 OS에서 지원하는 경우 암호화되며, 잔액 확인을 위해 api.deepseek.com으로만 전송됩니다.",
           "keyOnHostDescription": "platform.deepseek.com의 API 키를 붙여넣으세요. {{host}}에 저장되며 잔액 확인을 위해 해당 호스트에서 api.deepseek.com으로만 전송됩니다.",
+          "keyOnHostDescriptionNoName": "platform.deepseek.com의 API 키를 붙여넣으세요. 원격 서버에 저장되며 잔액 확인을 위해 해당 서버에서 api.deepseek.com으로만 전송됩니다.",
           "keySaved": "DeepSeek API 키가 저장되었습니다."
         },
         "RemoteCliUsageAccountsSection": {
