@@ -3,6 +3,7 @@ import { Columns2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { useWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import type { AppState } from '@/store/types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
@@ -19,13 +20,14 @@ export const WorkspaceChatSplitBadge = memo(function WorkspaceChatSplitBadge({
 }) {
   const t = useTranslate()
   const split = useWorkspaceChatSplitStore((state) => state.split)
+  const ownership = useWindowOwnershipSnapshot()
   const selectVisible = useMemo(() => {
     const included = split?.panes.some(
       (pane) => pane.worktreeId === worktreeId && pane.owner === owner
     )
-    const selectEntries = createWorkspaceChatSplitSelector(split)
+    const selectEntries = createWorkspaceChatSplitSelector(split, ownership)
     return (state: AppState) => Boolean(included && selectEntries(state))
-  }, [split, worktreeId, owner])
+  }, [split, worktreeId, owner, ownership])
   const visible = useAppStore(selectVisible)
   if (!visible) {
     return null

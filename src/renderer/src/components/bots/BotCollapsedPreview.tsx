@@ -31,6 +31,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { extractPinnedVirtualRange } from '@/lib/list-interaction/pinned-virtual-range'
 import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { useWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { BotAvatar } from './BotAvatar'
@@ -132,7 +133,11 @@ export function BotCollapsedPreview({
 }) {
   const t = useTranslate()
   const split = useWorkspaceChatSplitStore((state) => state.split)
-  const selectEntries = useMemo(() => createWorkspaceChatSplitSelector(split), [split])
+  const ownership = useWindowOwnershipSnapshot()
+  const selectEntries = useMemo(
+    () => createWorkspaceChatSplitSelector(split, ownership),
+    [split, ownership]
+  )
   const entries = useAppStore(selectEntries)
   const activeChat = useAppStore(
     useShallow((state) => {

@@ -1,4 +1,8 @@
 import { create } from 'zustand'
+import {
+  getWindowOwnershipSnapshot,
+  isTabOwnedByThisWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
 import type { AppState } from '@/store/types'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 import {
@@ -30,7 +34,8 @@ export const useWorkspaceChatSplitStore = create<{ split: WorkspaceChatSplit | n
 
 export function selectedWorkspaceChat(
   state: AppState,
-  worktreeId: string
+  worktreeId: string,
+  ownership = getWindowOwnershipSnapshot()
 ): WorkspaceChatSplitPane | null {
   const tab = selectActiveTabForWorktree(state, worktreeId)
   if (
@@ -42,12 +47,17 @@ export function selectedWorkspaceChat(
     return null
   }
   const owner = structuredAgentSessionOwnerForTab(state, tab)
-  return owner && structuredAgentSessionTargetForHost(owner)
+  return owner &&
+    structuredAgentSessionTargetForHost(owner) &&
+    isTabOwnedByThisWindow(worktreeId, tab.id, owner, ownership)
     ? { worktreeId, tabId: tab.id, owner }
     : null
 }
 
-export function createWorkspaceChatSplitSelector(split: WorkspaceChatSplit | null) {
+export function createWorkspaceChatSplitSelector(
+  split: WorkspaceChatSplit | null,
+  ownership = getWindowOwnershipSnapshot()
+) {
   let inputs: unknown[] | undefined
   let ownerInputs: WorktreeRuntimeOwnerState | null = null
   let entries: readonly ShownNativeChatSurfaceEntry[] | null = null
@@ -94,6 +104,7 @@ export function createWorkspaceChatSplitSelector(split: WorkspaceChatSplit | nul
         tab.contentType !== 'agent-session' ||
         !tab.agentSessionAgent ||
         structuredAgentSessionOwnerForTab(state, tab) !== pane.owner ||
+        !isTabOwnedByThisWindow(pane.worktreeId, pane.tabId, pane.owner, ownership) ||
         !structuredAgentSessionTargetForHost(pane.owner)
       ) {
         entries = null
