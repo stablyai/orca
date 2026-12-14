@@ -224,7 +224,7 @@ export function useIpynbDocumentEditing({
   const updateCellSource = useCallback(
     (index: number, source: string): void => {
       const cell = notebookRef.current?.cells[index]
-      if (!cell) {
+      if (!cell || cell.editable === false) {
         return
       }
       const key = getIpynbCellKey(cell, index)
@@ -254,7 +254,14 @@ export function useIpynbDocumentEditing({
       const latestContent = flushSourceDrafts()
       onDeactivateEditor()
       requestStructuralFrame(structuralFrameIdsRef, () => {
-        applyContent(getNextContent(latestContent))
+        // The index belongs to this snapshot. A reload may have replaced or protected the cell.
+        if (contentRef.current !== latestContent) {
+          return
+        }
+        const nextContent = getNextContent(latestContent)
+        if (nextContent !== latestContent) {
+          applyContent(nextContent)
+        }
       })
     },
     [applyContent, flushSourceDrafts, onDeactivateEditor]

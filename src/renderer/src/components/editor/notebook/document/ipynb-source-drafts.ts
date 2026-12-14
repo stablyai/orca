@@ -8,7 +8,7 @@ export type IpynbSourceDraftBase = { source: string; cellKinds: readonly IpynbCe
 
 export type IpynbSourceDraftRebase = {
   updates: { key: string; index: number; source: string }[]
-  /** Drafts whose cell changed or vanished since the draft began. */
+  /** Drafts whose cell changed, became read-only, or vanished. */
   dropped: string[]
   /** A dropped draft held typing that never reached the shared text. */
   lostTyping: boolean
@@ -28,6 +28,7 @@ export function rebaseIpynbSourceDrafts(
     // Position keys cannot identify cells reliably after a structural change.
     const unchanged =
       cell !== undefined &&
+      cell.editable !== false &&
       base !== undefined &&
       cell.source === base.source &&
       (cell.id !== null ||
