@@ -132,6 +132,9 @@ it('drops a pending pick when the shown tab moved away and back meanwhile', asyn
   const { listed, saved } = await host.selection()
   expect(listed).toBe(host.terminalRow)
   expect(saved).not.toBe(host.chat(host.a).saved)
+
+  await host.pick(`agent-session:${host.a}`)
+  expect((await host.selection()).saved).toBe(host.chat(host.a).saved)
 })
 
 it("saves the owner's pick in a teammate's Home beside an open desktop window", async () => {
