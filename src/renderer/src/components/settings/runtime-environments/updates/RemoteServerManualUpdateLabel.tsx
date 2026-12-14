@@ -5,6 +5,7 @@ import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-ru
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import {
   getRemoteServerManualUpdateHelp,
   getRemoteServerUpdatePhaseLabel,
@@ -115,7 +116,7 @@ export function RemoteServerManualUpdateLabel({
           side="top"
           align="end"
           sideOffset={4}
-          className="max-w-[260px] px-3 py-2 text-xs leading-5 whitespace-normal text-pretty"
+          className="max-w-[260px]"
           onPointerEnter={(event) => {
             if (event.pointerType !== 'touch') {
               show()
@@ -142,20 +143,22 @@ export function RemoteServerManualUpdateLabel({
             }
           }}
         >
-          <p>{help}</p>
-          {linkSteps ? (
-            <p>
-              <Button
-                ref={stepsLinkRef}
-                type="button"
-                variant="link-underlined"
-                size="inlineInherit"
-                onClick={() => void window.api.shell.openUrl(MANUAL_UPDATE_STEPS_URL)}
-              >
-                {t('settings.about.servers.howToUpdate', 'How to update')}
-              </Button>
-            </p>
-          ) : null}
+          <div className="px-3 py-2 text-xs leading-5 whitespace-normal text-pretty">
+            <p>{help}</p>
+            {linkSteps ? (
+              <p>
+                <Button
+                  ref={stepsLinkRef}
+                  type="button"
+                  variant="link-underlined"
+                  size="inlineInherit"
+                  onClick={() => openAppHttpLink(MANUAL_UPDATE_STEPS_URL)}
+                >
+                  {t('settings.about.servers.howToUpdate', 'How to update')}
+                </Button>
+              </p>
+            ) : null}
+          </div>
         </PopoverContent>
       </Popover>
     </span>
