@@ -116,7 +116,7 @@ export function WorktreeProjectGroupSubMenu({ model }: { model: WorktreeContextM
         <Folders className="size-3.5" />
         {t('auto.components.sidebar.WorktreeContextMenu.projectGroupSubmenu', 'Project Group')}
       </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent>
+      <DropdownMenuSubContent scrollable>
         <DropdownMenuItem onSelect={model.handleCreateGroupFromRepo} disabled={isDeleting}>
           <FolderPlus className="size-3.5" />
           {t('auto.components.sidebar.WorktreeContextMenu.503ec0f8e6', 'New group from project')}

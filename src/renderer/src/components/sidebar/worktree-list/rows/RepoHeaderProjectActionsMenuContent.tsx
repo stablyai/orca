@@ -124,7 +124,7 @@ export function RepoHeaderProjectActionsMenuContent({
             <FolderInput className="size-3.5" />
             {t('auto.components.sidebar.WorktreeList.4a08fb55f2', 'Move to group')}
           </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent>
+          <DropdownMenuSubContent scrollable>
             {moveChoices.map((group) => (
               <DropdownMenuItem
                 key={group.id}
