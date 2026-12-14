@@ -1,10 +1,11 @@
 import type { PermissionUpdate } from '@anthropic-ai/claude-agent-sdk'
 
-/** The settings files Claude writes a suggestion to; any other destination ends with the session. */
+/** The settings files Claude writes a suggestion to; any other destination ends with the session.
+ *  User settings are not named by path: a launch with its own CLAUDE_CONFIG_DIR keeps them there. */
 const SAVED_DESTINATION_FILES: Partial<Record<PermissionUpdate['destination'], string>> = {
   localSettings: '.claude/settings.local.json',
   projectSettings: '.claude/settings.json',
-  userSettings: '~/.claude/settings.json'
+  userSettings: 'your Claude user settings'
 }
 
 function savedFile(suggestion: PermissionUpdate): string | undefined {
@@ -33,20 +34,28 @@ function describeSuggestion(suggestion: PermissionUpdate): string {
   }
 }
 
-/** What "Always allow" saves, file by file; null when Claude suggested nothing that outlives the
- *  session, so the card offers no such choice. */
+/** What "Always allow" saves, file by file, then what it changes for this session only (the reply
+ *  sends every suggestion). Null when Claude suggested nothing that outlives the session, so the
+ *  card offers no such choice. */
 export function claudeSavedPermissionSummary(
   suggestions: readonly PermissionUpdate[]
 ): string | null {
   const byFile = new Map<string, string[]>()
+  const sessionOnly: string[] = []
   for (const suggestion of suggestions) {
     const file = savedFile(suggestion)
     if (file) {
       byFile.set(file, [...(byFile.get(file) ?? []), describeSuggestion(suggestion)])
+    } else {
+      sessionOnly.push(describeSuggestion(suggestion))
     }
   }
   if (byFile.size === 0) {
     return null
   }
-  return [...byFile].map(([file, changes]) => `Saves ${changes.join('; ')} to ${file}`).join('\n')
+  const lines = [...byFile].map(([file, changes]) => `Saves ${changes.join('; ')} to ${file}`)
+  if (sessionOnly.length > 0) {
+    lines.push(`Also for this session: ${sessionOnly.join('; ')}`)
+  }
+  return lines.join('\n')
 }
