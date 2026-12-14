@@ -117,7 +117,10 @@ it('rereads OpenCode sessions saved before synthetic text was skipped', async ()
       )
       .run(agent, agent, agent, 'title', 'resume')
     search
-      .prepare('INSERT INTO files(path, byte_offset, mtime_ms, session_row_id) VALUES (?, 0, 1, ?)')
+      .prepare(
+        `INSERT INTO files(path, byte_offset, mtime_ms, session_row_id, state, fail_count, failed_mtime_ms)
+         VALUES (?, 0, 1, ?, 'failed', 3, 1)`
+      )
       .run(agent, row.lastInsertRowid)
   }
   search.close()
@@ -134,12 +137,14 @@ it('rereads OpenCode sessions saved before synthetic text was skipped', async ()
   const keptRows = ['opencode', 'claude'].filter((path) => reopenedCache.read(path))
   reopenedCache.close()
   const reopenedSearch = openSessionSearchDatabase(searchPath)
-  const files = reopenedSearch.prepare('SELECT path, byte_offset FROM files ORDER BY path').all()
+  const files = reopenedSearch
+    .prepare('SELECT path, byte_offset, state, fail_count FROM files ORDER BY path')
+    .all()
   reopenedSearch.close()
 
   expect(keptRows).toEqual(['claude'])
   expect(files).toEqual([
-    { path: 'claude', byte_offset: 0 },
-    { path: 'opencode', byte_offset: -1 }
+    { path: 'claude', byte_offset: 0, state: 'failed', fail_count: 3 },
+    { path: 'opencode', byte_offset: -1, state: 'current', fail_count: 0 }
   ])
 })
