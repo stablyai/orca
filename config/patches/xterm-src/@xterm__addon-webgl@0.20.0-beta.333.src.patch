@@ -948,7 +948,7 @@ index bfd6fd76cebe8f55dce7bfad5406d4f7cd184320..dc31998bae93ad3efa7bb134bb8a506e
    /**
     * Incremented whenever cached glyph texture page mappings may be stale, such as after atlas page
 diff --git a/src/WebglRenderer.ts b/src/WebglRenderer.ts
-index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..17efc36f0800ffa21a7f09b23269c3064a7f50eb 100644
+index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..304539569110ecf5a3b24e0e69eab0b0027aca37 100644
 --- a/src/WebglRenderer.ts
 +++ b/src/WebglRenderer.ts
 @@ -130,6 +130,9 @@ export class WebglRenderer extends Disposable implements IRenderer {
@@ -1019,10 +1019,54 @@ index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..17efc36f0800ffa21a7f09b23269c306
      this._glyphRenderer.value.render(this._model);
      if (!this._cursorBlinkStateManager.value || this._cursorBlinkStateManager.value.isCursorVisible) {
        this._rectangleRenderer.value.renderCursor();
-@@ -618,7 +639,30 @@ export class WebglRenderer extends Disposable implements IRenderer {
+@@ -463,22 +484,25 @@ export class WebglRenderer extends Disposable implements IRenderer {
+       !this._coreService.isCursorHidden &&
+       (!this._cursorBlinkStateManager.value || this._cursorBlinkStateManager.value.isCursorVisible);
+     this._model.cursor = undefined;
+-    let modelUpdated = false;
++    let firstChangedRow = end + 1;
++    let lastChangedRow = -1;
+ 
+     for (y = start; y <= end; y++) {
+       row = y + terminal.buffer.ydisp;
+       const bufferLine = terminal.buffer.lines.get(row);
+       if (!bufferLine) {
++        firstChangedRow = Math.min(firstChangedRow, y);
++        lastChangedRow = y;
+         this._model.lineLengths[y] = 0;
+         for (x = 0; x < terminal.cols; x++) {
+           j = ((y * terminal.cols) + x) * RenderModelConstants.INDICIES_PER_CELL;
+-          modelUpdated = true;
+           this._nullModelCell(x, y, j, 0, 0, 0);
+         }
+         this._setRowBlinkState(y, false);
+         continue;
        }
+       line = bufferLine;
++      let rowUpdated = false;
+       let rowHasBlinkingCells = false;
+       this._model.lineLengths[y] = 0;
+       isCursorRow = cursorY === row;
+@@ -586,7 +610,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
+           continue;
+         }
+ 
+-        modelUpdated = true;
++        rowUpdated = true;
+ 
+         // Flag combined chars with a bit mask so they're easily identifiable
+         if (chars.length > 1) {
+@@ -616,9 +640,36 @@ export class WebglRenderer extends Disposable implements IRenderer {
+           x--; // Go back to the previous update cell for next iteration
+         }
+       }
++      if (rowUpdated) {
++        firstChangedRow = Math.min(firstChangedRow, y);
++        lastChangedRow = y;
++      }
        this._setRowBlinkState(y, rowHasBlinkingCells);
      }
+-    if (modelUpdated) {
 +    // Orca: partial-row refreshes that omit viewportRelativeCursorY previously left _model.cursor
 +    // undefined and wiped bar/underline/outline cursor vertices on updateCursor().
 +    if (
@@ -1045,8 +1089,8 @@ index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..17efc36f0800ffa21a7f09b23269c306
 +        };
 +      }
 +    }
-     if (modelUpdated) {
-+      this._glyphRenderer.value!.markRowsDirty(start, end);
++    if (lastChangedRow !== -1) {
++      this._glyphRenderer.value!.markRowsDirty(firstChangedRow, lastChangedRow);
        this._rectangleRenderer.value!.updateBackgrounds(this._model);
      }
      this._rectangleRenderer.value!.updateCursor(this._model);
