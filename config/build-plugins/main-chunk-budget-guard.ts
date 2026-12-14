@@ -96,7 +96,6 @@ const LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS: Readonly<
   'workspace-space-scan-worker-entry': 264 * 1024,
   'worktree-stat-worker-entry': 256 * 1024,
   'port-scan-command-worker-entry': 256 * 1024,
-  'warp-theme-parser-worker': 256 * 1024,
   'cdp-screenshot-stitch-worker-entry': 256 * 1024
 }
 
@@ -120,9 +119,11 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   'orchestration-reader-entry': 1024 * 1024,
   'worktree-catalog-worker-entry': 1024 * 1024,
   // Carries the shared packed-worker-zodfree bucket, which grew ~15 KB with the GitHub cache writer
-  // (#60825: 2.86 s of sync SQLite off main); splitting that bucket per consumer is the real lever.
-  'profile-state-writer-worker-entry': 1040 * 1024,
-  // Carries the shared watchdog bucket, which grew ~4.5 KB with known-secret-value redaction
+  // (#60825: 2.86 s of sync SQLite off main), then past 1040 KB with multi-window ownership code;
+  // splitting that bucket per consumer is the real lever.
+  'profile-state-writer-worker-entry': 1048 * 1024,
+  // Shares the packed-worker-zodfree bucket that multi-window ownership code grew by ~1 KB, and
+  // carries the shared watchdog bucket, which grew ~4.5 KB with known-secret-value redaction
   // (known-secret-values.ts, redaction-spans.ts); keeping that code out of workers that never
   // register secret values is the real lever.
   'codex-project-trust-worker-entry': 1032 * 1024,
@@ -133,7 +134,8 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   'parcel-watcher-process-entry': 1024 * 1024,
   'wsl-transcript-fs-process-entry': 1024 * 1024,
   // Own packed-worker-stt bucket (~38 KB closure); keep it off the shared zod-free bucket.
-  'stt-worker': 128 * 1024
+  'stt-worker': 128 * 1024,
+  'warp-theme-parser-worker': 1024 * 1024
 }
 
 const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
@@ -149,7 +151,9 @@ const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
   'foreign-sqlite-reader-entry': 1800 * 1024,
   'journal-sql-worker-entry': 2850 * 1024,
   'journal-sql-reader-entry': 2850 * 1024,
-  'orca-profiles/profile-index-store': 3000 * 1024
+  // Like every worker, carries the shared redactor (src/shared/observability/redactor.ts), which
+  // grew ~4 KB with known-secret-value redaction (known-secret-values.ts, redaction-spans.ts).
+  'orca-profiles/profile-index-store': 3008 * 1024
 }
 
 const PACKED_WORKER_CLOSURE_BUDGETS: Readonly<Record<string, number>> = {
