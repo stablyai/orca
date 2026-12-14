@@ -170,10 +170,7 @@ export type StructuredAgentSessionEndedChild = StructuredAgentSessionProviderChi
 export type StructuredAgentSessionHostSession = {
   workChanged?: () => void
   activityRead?: Promise<void>
-  switchCommand?: {
-    invocationId: string
-    completion: Promise<AgentSessionSwitchResult>
-  }
+  switchCommand?: { invocationId: string; completion: Promise<AgentSessionSwitchResult> }
   /** Enter only through session-map set, which binds delivery. */
   readonly journal: AgentSessionJournal
   params: AgentSessionAttachParams
@@ -307,6 +304,8 @@ export type StructuredAgentSessionHostDeps = {
   modelCatalog?: AgentModelCatalogService
   /** A tool-free run (`toolFreeSession`) launches asking, whatever its chat chose. */
   toolFreeSession?: (sessionId: string) => boolean
+  /** An ephemeral session saves no provider history on disk, so usage-limit auto-continue skips it. */
+  ephemeralSession?: (sessionId: string) => boolean
   /** True when the session may fall back to Ask after failing only Auto's CLI version gate. */
   autoVersionFallback?: (agent: string, installed: string, min: string, id: string) => boolean
   /** The account home a start of this chat would launch under now, read without side effects;
