@@ -100,3 +100,110 @@ it('resolves relative configFiles and credentialFiles against input.cwd', async 
     await rm(root, { recursive: true, force: true })
   }
 })
+
+it('invalidates the stamp when a wrapped binary, JS stub runtime, or owning package.json changes', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-catalog-wrapper-'))
+  try {
+    // 1. POSIX shell wrapper pointing to a separate packaged binary + package.json
+    const libDir = join(root, 'usr', 'lib', 'pi-coding-agent')
+    const binDir = join(root, 'usr', 'bin')
+    await mkdir(libDir, { recursive: true })
+    await mkdir(binDir, { recursive: true })
+    const wrappedBinary = join(libDir, 'pi')
+    const libPackageJson = join(libDir, 'package.json')
+    const shellWrapper = join(binDir, 'pi')
+    await writeFile(wrappedBinary, 'binary-v1', { mode: 0o755 })
+    await writeFile(libPackageJson, '{"version":"1.9.1"}')
+    await writeFile(
+      shellWrapper,
+      `#!/bin/sh\nexport PI_SKIP_VERSION_CHECK=1\nexec "${wrappedBinary}" "$@"\n`,
+      {
+        mode: 0o755
+      }
+    )
+
+    const beforeWrapperUpgrade = await agentModelCatalogInputStamp({
+      command: shellWrapper,
+      cwd: root,
+      env: {}
+    })
+    await writeFile(wrappedBinary, 'binary-v2-longer', { mode: 0o755 })
+    const afterBinaryUpgrade = await agentModelCatalogInputStamp({
+      command: shellWrapper,
+      cwd: root,
+      env: {}
+    })
+    expect(afterBinaryUpgrade).not.toBe(beforeWrapperUpgrade)
+
+    await writeFile(libPackageJson, '{"version":"1.10.0"}')
+    const afterPkgUpgrade = await agentModelCatalogInputStamp({
+      command: shellWrapper,
+      cwd: root,
+      env: {}
+    })
+    expect(afterPkgUpgrade).not.toBe(afterBinaryUpgrade)
+
+    // 2. pnpm/npm static 5-line JS stub (dist/bundle/cli.js -> ./cli-runtime.js + package.json)
+    const pkgRoot = join(root, 'global', 'node_modules', 'pi-coding-agent')
+    const bundleDir = join(pkgRoot, 'dist', 'bundle')
+    await mkdir(bundleDir, { recursive: true })
+    const cliStub = join(bundleDir, 'cli.js')
+    const cliRuntime = join(bundleDir, 'cli-runtime.js')
+    const pkgJson = join(pkgRoot, 'package.json')
+    await writeFile(
+      cliStub,
+      '#!/usr/bin/env node\nimport { createRequire } from "node:module";\ncreateRequire(import.meta.url)("./cli-runtime.js");\n',
+      { mode: 0o755 }
+    )
+    await writeFile(cliRuntime, 'console.log("v1")')
+    await writeFile(pkgJson, '{"version":"1.9.1"}')
+
+    const pnpmShim = join(root, 'pi-pnpm')
+    await writeFile(
+      pnpmShim,
+      '#!/bin/sh\nexec node "$basedir/global/node_modules/pi-coding-agent/dist/bundle/cli.js" "$@"\n',
+      { mode: 0o755 }
+    )
+    const beforeStubUpgrade = await agentModelCatalogInputStamp({
+      command: pnpmShim,
+      cwd: root,
+      env: {}
+    })
+    await writeFile(cliRuntime, 'console.log("v2-with-gpt-6.3-astra")')
+    const afterRuntimeUpgrade = await agentModelCatalogInputStamp({
+      command: pnpmShim,
+      cwd: root,
+      env: {}
+    })
+    expect(afterRuntimeUpgrade).not.toBe(beforeStubUpgrade)
+
+    await writeFile(pkgJson, '{"version":"1.10.0"}')
+    const afterStubPkgUpgrade = await agentModelCatalogInputStamp({
+      command: pnpmShim,
+      cwd: root,
+      env: {}
+    })
+    expect(afterStubPkgUpgrade).not.toBe(afterRuntimeUpgrade)
+
+    // 3. Windows .cmd shim (skips %dp0%\node.exe check and follows %dp0%\...\cli.js)
+    const cmdShim = join(root, 'pi.cmd')
+    await writeFile(
+      cmdShim,
+      '@ECHO off\r\nIF EXIST "%dp0%\\node.exe" (SET _prog=%dp0%\\node.exe)\r\n"%_prog%" "%dp0%\\global\\node_modules\\pi-coding-agent\\dist\\bundle\\cli.js" %*\r\n'
+    )
+    const beforeCmdUpgrade = await agentModelCatalogInputStamp({
+      command: cmdShim,
+      cwd: root,
+      env: {}
+    })
+    await writeFile(pkgJson, '{"version":"1.10.1"}')
+    const afterCmdUpgrade = await agentModelCatalogInputStamp({
+      command: cmdShim,
+      cwd: root,
+      env: {}
+    })
+    expect(afterCmdUpgrade).not.toBe(beforeCmdUpgrade)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})

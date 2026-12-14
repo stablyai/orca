@@ -608,3 +608,21 @@ it('treats a top-level Session not found for this session as session loss', () =
   expect(ANTIGRAVITY_ACP_DIALECT.sessionLost?.(lost('agy-1'), 'agy-1')).toBe(true)
   expect(ANTIGRAVITY_ACP_DIALECT.sessionLost?.(lost('agy-2'), 'agy-1')).toBe(false)
 })
+
+it('keeps a permission warning from ending on half an emoji at its cap', () => {
+  const params = {
+    sessionId: 'session-1',
+    toolCall: { toolCallId: 'call-1', title: 'Terminal' },
+    options: [
+      {
+        optionId: 'allow_always',
+        name: 'Allow Always',
+        kind: 'allow_always',
+        _meta: { 'agy.security.warning': { message: `${'!'.repeat(511)}\u{1F600} tail` } }
+      }
+    ]
+  }
+  expect(
+    ANTIGRAVITY_ACP_DIALECT.request?.('session/request_permission', params)?.body
+  ).toMatchObject({ kind: 'approval', description: '!'.repeat(511) })
+})

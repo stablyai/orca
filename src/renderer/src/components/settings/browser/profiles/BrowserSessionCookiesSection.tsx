@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { useGoogleCookieClear } from './use-google-cookie-clear'
 import { useProfileCookieClear } from './use-profile-cookie-clear'
 import type { BrowserSessionHostOption } from './browser-session-host-selection'
@@ -15,7 +16,7 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
-import { translateSearchKeyword } from '../../search/settings-search-keywords'
+import { getBrowserPaneSettingKeywords } from '../browser-pane-search'
 import { useIsCookieRefreshActive } from '../../../browser-pane/assemble-chrome/profile-routing/use-browser-cookie-refresh'
 
 type BrowserSessionCookiesSectionProps = {
@@ -50,6 +51,7 @@ export function BrowserSessionCookiesSection({
   onToggleSuggestSignInImport
 }: BrowserSessionCookiesSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const hostId = useId()
   const activeProfile = [defaultProfile, ...nonDefaultProfiles].find(
     (profile) => profile?.id === activeProfileId
   )
@@ -83,7 +85,8 @@ export function BrowserSessionCookiesSection({
     activeProfileId,
     translateBrowserSessionProfileLabel(
       activeProfile?.label || (activeProfileId === 'default' ? 'Default' : 'Browser profile'),
-      activeProfileId
+      activeProfileId,
+      t
     )
   )
   const activeProfileRefreshing = useIsCookieRefreshActive({
@@ -98,39 +101,11 @@ export function BrowserSessionCookiesSection({
         'auto.components.settings.BrowserPane.aa1074bfe9',
         'Manage browser profiles and import cookies from Chrome, Edge, Comet, or other browsers.'
       )}
-      keywords={[
-        ...translateSearchKeyword(
-          'auto.components.settings.browser.search.8a489aab8d',
-          'google',
-          undefined,
-          t
-        ),
-        ...translateSearchKeyword(
-          'browser.googleCookieClear.signInKeyword',
-          'sign-in',
-          undefined,
-          t
-        ),
-        ...translateSearchKeyword(
-          'browser.signInImport.settingLabel',
-          'Suggest importing logins on sign-in pages',
-          undefined,
-          t
-        ),
-        'cookies',
-        'session',
-        'import',
-        'auth',
-        'login',
-        'chrome',
-        'edge',
-        'arc',
-        'profile'
-      ]}
+      keywords={getBrowserPaneSettingKeywords('sessionCookies')}
       className="space-y-3 py-3"
     >
-      <div className="flex items-center justify-between gap-3">
-        <div className="space-y-0.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="min-w-0 grow basis-44 space-y-0.5">
           <Label>{t('auto.components.settings.BrowserPane.ddd634b250', 'Session & cookies')}</Label>
           <p className="text-xs text-muted-foreground">
             {t(
@@ -150,13 +125,13 @@ export function BrowserSessionCookiesSection({
       {hostOptions.length > 1 ? (
         <div
           data-settings-row=""
-          className="flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2"
+          className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-border/70 px-3 py-2"
         >
-          <div className="min-w-0 space-y-0.5">
-            <Label className="text-xs">
+          <div className="min-w-0 grow basis-32 space-y-0.5">
+            <Label htmlFor={hostId}>
               {t('auto.components.settings.BrowserPane.5e19a692f7', 'Host')}
             </Label>
-            <p className="truncate text-2xs text-muted-foreground">
+            <p className="wrap-anywhere text-2xs text-muted-foreground">
               {selectedHost?.detail ??
                 t(
                   'auto.components.settings.BrowserPane.6480776a03',
@@ -168,7 +143,7 @@ export function BrowserSessionCookiesSection({
             value={selectedHostId}
             onValueChange={(value) => onSelectHost(value as ExecutionHostId)}
           >
-            <SelectTrigger size="sm" className="max-w-48">
+            <SelectTrigger id={hostId} size="sm" className="max-w-[min(100%,12rem)]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent align="end">
@@ -237,8 +212,8 @@ export function BrowserSessionCookiesSection({
           onCheckedChange={onToggleSuggestSignInImport}
         />
       </div>
-      <div className="flex items-center justify-between gap-3 pt-3">
-        <div className="min-w-0 space-y-0.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-3">
+        <div className="min-w-0 grow basis-48 space-y-0.5">
           <Label>{t('browser.profileCookieClear.label', 'Cookies')}</Label>
           <p className="text-xs text-muted-foreground">{profileCookieClear.rowText}</p>
           {profileCookieClear.available ? null : (
@@ -262,8 +237,8 @@ export function BrowserSessionCookiesSection({
           {t('browser.profileCookieClear.action', 'Clear cookies…')}
         </Button>
       </div>
-      <div className="flex items-center justify-between gap-3 pt-3">
-        <div className="min-w-0 space-y-0.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-3">
+        <div className="min-w-0 grow basis-48 space-y-0.5">
           <Label>{t('browser.googleCookieClear.fe3f6e1721', 'Google cookies')}</Label>
           <p className="text-xs text-muted-foreground">
             {t(

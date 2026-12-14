@@ -301,7 +301,7 @@ export function RightPanelCommentComposer({
         ))}
       </div>
       {error && (
-        <div className="border-t border-border px-2.5 py-1.5 text-[11px] text-destructive">
+        <div className="border-t border-border px-2.5 py-1.5 text-[11px] text-destructive wrap-anywhere">
           {error}
         </div>
       )}

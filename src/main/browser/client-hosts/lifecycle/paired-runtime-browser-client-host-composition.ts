@@ -146,7 +146,9 @@ export class PairedRuntimeBrowserClientHostComposition<
     return !this.closed && this.executor.hostsPage(browserPageId)
   }
 
-  /** No page (live, creating, freed or failed), command or inventory refresh: the lease only holds the host awake. */
+  /** No page (live, creating, freed or failed), command or inventory refresh: the lease is held
+   *  while it hosts pages and released two minutes after the last one. On a WSL host it is
+   *  idle-passive and never holds the host awake. */
   isIdle(): boolean {
     const quiet = !this.closed && this.commandsInFlight === 0 && !this.inventoryRefreshPromise
     return quiet && this.executor.snapshotPageInventory().length === 0

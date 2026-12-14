@@ -99,6 +99,13 @@ const APPEARANCE_SETTING_KEYS = new Set([
   'matchTerminalInterface'
 ])
 
+export function clampNativeChatFontSize(value: number): number {
+  if (!Number.isFinite(value)) {
+    return DEFAULT_NATIVE_CHAT_FONT_SIZE
+  }
+  return Math.min(MAX_NATIVE_CHAT_FONT_SIZE, Math.max(MIN_NATIVE_CHAT_FONT_SIZE, Math.round(value)))
+}
+
 function normalizeSize(value: unknown, min: number, max: number, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value)
     ? Math.min(max, Math.max(min, Math.round(value)))

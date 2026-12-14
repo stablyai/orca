@@ -165,13 +165,13 @@ const TYPED_MARKER = /orca-mention:/gi
 
 /** A Slack message in two forms: `text` reads as Slack shows it (copy, titles, previews), with
  *  links as `text (url)`; `markdown` is what the chat draws, its mentions as `SLACK_MENTION_HREF`
- *  links and every label escaped. Null when the message holds no token. */
+ *  links and every label escaped. Null when the message holds no token or Slack escape. */
 export function slackMarkupShownText(text: string): { text: string; markdown: string } | null {
-  if (!text.includes('<')) {
+  if (!/[<&]/.test(text)) {
     return null
   }
   const segments = slackMarkupSegments(text)
-  if (segments.every((segment) => segment.kind === 'text')) {
+  if (segments.every((segment) => segment.kind === 'text') && decodeEntities(text) === text) {
     return null
   }
   const readable = segments.map((segment) =>
