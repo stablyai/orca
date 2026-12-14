@@ -60,7 +60,7 @@ export function useAiVaultSessionLaunchActions({
   targetState: AiVaultSessionResumeTargetState
   agentCmdOverrides?: Partial<Record<AiVaultAgent, string | null>>
   /** Switches to a terminal pane already running this session instead of launching a duplicate. */
-  resumeOpenSession?: (session: AiVaultSession) => boolean
+  resumeOpenSession?: (session: AiVaultSession) => Promise<boolean>
 }) {
   // An open dialog whose request is null is still saving the conversation on its host.
   const [continuation, setContinuation] = useState<{
@@ -151,12 +151,12 @@ export function useAiVaultSessionLaunchActions({
   )
 
   const handleResume = useCallback(
-    (session: AiVaultSession, targetWorktreeId?: string): void => {
+    async (session: AiVaultSession, targetWorktreeId?: string): Promise<void> => {
       if (session.structuredSession) {
         void activateAiVaultStructuredSession(session)
         return
       }
-      if (resumeOpenSession?.(session)) {
+      if (await resumeOpenSession?.(session)) {
         return
       }
       launchInTerminal(

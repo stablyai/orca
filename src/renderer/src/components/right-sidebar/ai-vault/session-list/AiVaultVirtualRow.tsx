@@ -19,10 +19,7 @@ import {
   type AiVaultSessionResumeState
 } from '../session-actions/ai-vault-session-resume'
 import './ai-vault-session-worktree'
-import {
-  aiVaultResumeInSessionWorkspaceLabel,
-  isAiVaultSessionInCurrentWorktree
-} from './ai-vault-session-worktree-affordances'
+import { isAiVaultSessionInCurrentWorktree } from './ai-vault-session-worktree-affordances'
 import {
   canJumpToAiVaultSessionWorktree,
   type AiVaultSessionWorktreeInfo
@@ -55,10 +52,7 @@ type AiVaultVirtualRowProps = {
   detailsExpanded: boolean
   vaultScope: AiVaultScope
   buildResumeStartup: (session: AiVaultSession, worktreeId?: string | null) => AiVaultResumeStartup
-  getOriginalPaneTarget: (
-    session: AiVaultSession,
-    resumable?: boolean
-  ) => AiVaultOriginalPaneTarget | null
+  getOriginalPaneTarget: (session: AiVaultSession) => AiVaultOriginalPaneTarget | null
   isStructuredSessionOpen: (session: AiVaultSession) => boolean
   getSessionLiveState: (session: AiVaultSession) => AgentDotState | null
   getWorktreeInfo: (session: AiVaultSession) => AiVaultSessionWorktreeInfo | null
@@ -143,8 +137,6 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
   }
 
   const originalPaneTarget = row.type === 'session' ? getOriginalPaneTarget(row.session) : null
-  const resumablePaneTarget =
-    row.type === 'session' ? getOriginalPaneTarget(row.session, true) : null
   const structuredSessionOpen = row.type === 'session' && isStructuredSessionOpen(row.session)
   const worktreeInfo = row.type === 'session' ? getWorktreeInfo(row.session) : null
   // Do not offer Jump for a session already in the on-screen workspace.
@@ -166,15 +158,10 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
     row.type === 'session'
       ? aiVaultSessionRowResumeGating(row.session, resumeState)
       : { resumeDisabled: true, canCopyResumeCommand: false }
-  const resumeLabel = resumeState
-    ? resumablePaneTarget && resumeState.blocked
-      ? aiVaultResumeInSessionWorkspaceLabel(resumablePaneTarget.worktreeId, t)
-      : aiVaultSessionResumeLabel(resumeState, t)
-    : ''
+  const resumeLabel = resumeState ? aiVaultSessionResumeLabel(resumeState, t) : ''
   const {
     canJumpToOriginalPane,
     resumeDisabled,
-    dragDisabled,
     resumeWorktreeId,
     resumeInNewChatWorkspaceId,
     resumeInNewCliWorktreeId
@@ -183,7 +170,6 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
       ? resolveAiVaultSessionRowChatActions({
           session: row.session,
           originalPaneTarget,
-          resumablePaneTarget,
           structuredSessionOpen,
           resumeState,
           resumeInChat,
@@ -192,7 +178,6 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
       : {
           canJumpToOriginalPane: false,
           resumeDisabled: true,
-          dragDisabled: true,
           resumeWorktreeId: null,
           resumeInNewChatWorkspaceId: null,
           resumeInNewCliWorktreeId: null
@@ -219,17 +204,6 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
           worktree: { worktreeId: null, disabled: true },
           newTab: { worktreeId: null, disabled: true }
         }
-  const paneResumeActions =
-    searchResumeAllowed && resumablePaneTarget
-      ? {
-          ...visibleResumeActions,
-          worktree: {
-            worktreeId: visibleResumeActions.worktree.worktreeId ?? resumablePaneTarget.worktreeId,
-            disabled: false
-          }
-        }
-      : visibleResumeActions
-
   return (
     <div
       ref={measureElement}
@@ -264,9 +238,8 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
           vaultScope={vaultScope}
           detailsExpanded={detailsExpanded}
           resumeDisabled={resumeDisabled}
-          dragDisabled={dragDisabled}
           resumeLabel={resumeLabel}
-          resumeActions={paneResumeActions}
+          resumeActions={visibleResumeActions}
           onToggleDetails={() => {
             onSelect?.(index)
             onToggleSessionDetails(row.session.id)
@@ -308,8 +281,8 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
               : undefined
           }
           onResumeInWorktree={() => {
-            if (searchResumeAllowed && paneResumeActions.worktree.worktreeId) {
-              onResume(row.session, paneResumeActions.worktree.worktreeId)
+            if (searchResumeAllowed && visibleResumeActions.worktree.worktreeId) {
+              onResume(row.session, visibleResumeActions.worktree.worktreeId)
             }
           }}
           onResumeInNewTab={() => {

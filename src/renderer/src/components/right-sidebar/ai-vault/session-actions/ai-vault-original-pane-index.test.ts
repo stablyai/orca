@@ -8,6 +8,7 @@ import type { OriginalPaneState } from './ai-vault-original-pane'
 import {
   buildAiVaultOriginalPaneIndex,
   findOriginalAiVaultSessionPaneInIndex,
+  findResumableAiVaultSessionPaneCandidateInIndex,
   findResumableAiVaultSessionPaneInIndex
 } from './ai-vault-original-pane-index'
 
@@ -109,14 +110,30 @@ function findResumable(state: OriginalPaneState, session: AiVaultSession) {
   return findResumableAiVaultSessionPaneInIndex(buildAiVaultOriginalPaneIndex(state), session)
 }
 
+function findResumableCandidate(state: OriginalPaneState, session: AiVaultSession) {
+  return findResumableAiVaultSessionPaneCandidateInIndex(
+    buildAiVaultOriginalPaneIndex(state),
+    session
+  )
+}
+
 describe('findResumableAiVaultSessionPaneInIndex', () => {
   it('returns the pane running the exact provider session', () => {
-    expect(findResumable(stateWith({ live: [liveEntry()] }), sessionFor())).toEqual({
+    const state = stateWith({ live: [liveEntry()] })
+    expect(findResumable(state, sessionFor())).toEqual({
       paneKey: PANE,
       worktreeId: WORKTREE,
       tabId: TAB,
       leafId: LEAF
     })
+    expect(findResumableCandidate(state, sessionFor())?.liveEntry?.paneKey).toBe(PANE)
+  })
+
+  it('reports a waking sleep record as the source, not a live row', () => {
+    const state = stateWith({ sleeping: [sleepingRecord({ origin: 'quit' })] })
+    const candidate = findResumableCandidate(state, sessionFor())
+    expect(candidate?.target.paneKey).toBe(PANE)
+    expect(candidate?.liveEntry).toBeNull()
   })
 
   it('ignores a prompt-only match', () => {

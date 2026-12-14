@@ -26,21 +26,19 @@ import {
   createLazyAiVaultOriginalPaneIndex,
   findAiVaultSessionLiveStateInIndex,
   findOriginalAiVaultSessionPaneInIndex,
-  findResumableAiVaultSessionPaneInIndex
+  findResumableAiVaultSessionPaneCandidateInIndex
 } from './ai-vault-original-pane-index'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 
 export function useAiVaultOriginalPaneActions(): {
-  getOriginalPaneTarget: (
-    session: AiVaultSession,
-    /** Only a pane already holding or waking this session, not finished history or a prompt guess. */
-    resumable?: boolean
-  ) => AiVaultOriginalPaneTarget | null
+  getOriginalPaneTarget: (session: AiVaultSession) => AiVaultOriginalPaneTarget | null
   getSessionLiveState: (session: AiVaultSession) => AgentDotState | null
   isStructuredSessionOpen: (session: AiVaultSession) => boolean
-  /** True when a pane already owns the provider session, so Resume must not launch a duplicate even if activating it shows a toast. */
-  resumeOpenSession: (session: AiVaultSession) => boolean
+  /** True when a pane provably runs the provider session, so Resume must not launch a duplicate. */
+  resumeOpenSession: (session: AiVaultSession) => Promise<boolean>
   /** Settles false when the pane is gone and nothing was switched. */
   jumpToOriginalPane: (session: AiVaultSession) => Promise<boolean>
   jumpToWorktree: (worktreeId: string) => void
@@ -89,10 +87,8 @@ export function useAiVaultOriginalPaneActions(): {
   )
 
   const getOriginalPaneTarget = useCallback(
-    (session: AiVaultSession, resumable = false) =>
-      resumable
-        ? findResumableAiVaultSessionPaneInIndex(getOriginalPaneIndex(), session)
-        : findOriginalAiVaultSessionPaneInIndex(getOriginalPaneIndex(), session),
+    (session: AiVaultSession) =>
+      findOriginalAiVaultSessionPaneInIndex(getOriginalPaneIndex(), session),
     [getOriginalPaneIndex]
   )
 
@@ -138,12 +134,22 @@ export function useAiVaultOriginalPaneActions(): {
   )
 
   const resumeOpenSession = useCallback(
-    (session: AiVaultSession): boolean => {
-      const target = findResumableAiVaultSessionPaneInIndex(getOriginalPaneIndex(), session)
-      if (!target) {
+    async (session: AiVaultSession): Promise<boolean> => {
+      const candidate = findResumableAiVaultSessionPaneCandidateInIndex(
+        getOriginalPaneIndex(),
+        session
+      )
+      if (!candidate) {
         return false
       }
-      focusOriginalPaneTarget(target, session.executionHostId)
+      // A retained live row survives crashes and kills; only a proven running agent may suppress launch.
+      if (
+        candidate.liveEntry &&
+        !(await livePaneIsRunningAgent(candidate.liveEntry, session.executionHostId))
+      ) {
+        return false
+      }
+      focusOriginalPaneTarget(candidate.target, session.executionHostId)
       return true
     },
     [getOriginalPaneIndex]
@@ -177,6 +183,29 @@ function focusOriginalPaneTarget(
     scrollToBottomIfOutputSinceLastView: true
   })
   return true
+}
+
+const RUNNING_AGENT_PROBE_TIMEOUT_MS = 3000
+
+async function livePaneIsRunningAgent(
+  entry: { terminalHandle?: string },
+  executionHostId: ExecutionHostId
+): Promise<boolean> {
+  const runtimeTarget = structuredAgentSessionTargetForHost(executionHostId)
+  if (!entry.terminalHandle || !runtimeTarget) {
+    return false
+  }
+  try {
+    const { isRunningAgent } = await callRuntimeRpc<{ isRunningAgent: boolean }>(
+      runtimeTarget,
+      'terminal.isRunningAgent',
+      { terminal: entry.terminalHandle },
+      { timeoutMs: RUNNING_AGENT_PROBE_TIMEOUT_MS }
+    )
+    return isRunningAgent
+  } catch {
+    return false
+  }
 }
 
 function revealSessionWorkspace(workspaceId: string, executionHostId?: ExecutionHostId): boolean {

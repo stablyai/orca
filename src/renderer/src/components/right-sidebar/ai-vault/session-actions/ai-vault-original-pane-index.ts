@@ -12,7 +12,7 @@ import {
 import { sweepTreatsAsFinished } from '@/lib/agent-session/resume/swept-sleep-record-settlement'
 import { aiVaultPaneMatchesSessionHost } from './ai-vault-original-pane-tabs'
 
-type LiveEntry = NonNullable<NonNullable<ReturnType<AcceptedAgentStatuses['get']>>>
+export type LiveEntry = NonNullable<NonNullable<ReturnType<AcceptedAgentStatuses['get']>>>
 type ConversationEntry = NonNullable<OriginalPaneState['agentConversationsByPaneKey'][string]>
 type SleepingEntry = NonNullable<OriginalPaneState['sleepingAgentSessionsByPaneKey'][string]>
 
@@ -206,35 +206,50 @@ export function findAiVaultSessionLiveStateInIndex(
   return promptMatchedStates.length === 1 ? promptMatchedStates[0] : null
 }
 
+export type AiVaultResumablePaneCandidate = {
+  target: AiVaultOriginalPaneTarget
+  /** The live row that proved the pane, or null when a waking sleep record did. */
+  liveEntry: LiveEntry | null
+}
+
 /** A pane already holding this exact provider session, live or waking on focus; never passive history or a prompt guess. */
+export function findResumableAiVaultSessionPaneCandidateInIndex(
+  index: AiVaultOriginalPaneIndex,
+  session: AiVaultSession
+): AiVaultResumablePaneCandidate | null {
+  const key = providerKey(historyAgentKey(session.agent), session.sessionId)
+  const matchesSessionHost = (target: AiVaultOriginalPaneTarget): boolean =>
+    aiVaultPaneMatchesSessionHost(index.state, target, session)
+  const live = firstResolvedPane(
+    index.state,
+    // A retired or sleeping status is a stopped agent; the sleep-record branch decides wake-on-focus.
+    index.liveByProvider.get(key)?.filter((entry) => !entry.resumeRetired && !entry.paneSleep),
+    matchesSessionHost
+  )
+  if (live) {
+    return { target: live.target, liveEntry: live.entry }
+  }
+  const sleeping = firstResolvedPane(
+    index.state,
+    // Finished sleep notes are display history; focusing them would swallow a legitimate resume.
+    index.sleepingByProvider.get(key)?.filter((record) => !sweepTreatsAsFinished(record)),
+    matchesSessionHost
+  )
+  return sleeping ? { target: sleeping.target, liveEntry: null } : null
+}
+
 export function findResumableAiVaultSessionPaneInIndex(
   index: AiVaultOriginalPaneIndex,
   session: AiVaultSession
 ): AiVaultOriginalPaneTarget | null {
-  const key = providerKey(historyAgentKey(session.agent), session.sessionId)
-  const matchesSessionHost = (target: AiVaultOriginalPaneTarget): boolean =>
-    aiVaultPaneMatchesSessionHost(index.state, target, session)
-  return (
-    firstResolvedPaneTarget(
-      index.state,
-      // A retired or sleeping status is a stopped agent; the sleep-record branch decides wake-on-focus.
-      index.liveByProvider.get(key)?.filter((entry) => !entry.resumeRetired && !entry.paneSleep),
-      matchesSessionHost
-    ) ??
-    firstResolvedPaneTarget(
-      index.state,
-      // Finished sleep notes are display history; focusing them would swallow a legitimate resume.
-      index.sleepingByProvider.get(key)?.filter((record) => !sweepTreatsAsFinished(record)),
-      matchesSessionHost
-    )
-  )
+  return findResumableAiVaultSessionPaneCandidateInIndex(index, session)?.target ?? null
 }
 
-function firstResolvedPaneTarget(
+function firstResolvedPane<T extends LiveEntry | SleepingEntry>(
   state: OriginalPaneState,
-  entries: readonly (LiveEntry | SleepingEntry)[] | undefined,
+  entries: readonly T[] | undefined,
   accepts: (target: AiVaultOriginalPaneTarget) => boolean = () => true
-): AiVaultOriginalPaneTarget | null {
+): { entry: T; target: AiVaultOriginalPaneTarget } | null {
   for (const entry of entries ?? []) {
     const target = resolveOriginalPaneTarget({
       state,
@@ -243,8 +258,16 @@ function firstResolvedPaneTarget(
       tabIdHint: entry.tabId
     })
     if (target && accepts(target)) {
-      return target
+      return { entry, target }
     }
   }
   return null
+}
+
+function firstResolvedPaneTarget(
+  state: OriginalPaneState,
+  entries: readonly (LiveEntry | SleepingEntry)[] | undefined,
+  accepts: (target: AiVaultOriginalPaneTarget) => boolean = () => true
+): AiVaultOriginalPaneTarget | null {
+  return firstResolvedPane(state, entries, accepts)?.target ?? null
 }
