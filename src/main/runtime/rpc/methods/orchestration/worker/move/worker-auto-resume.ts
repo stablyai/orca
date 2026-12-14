@@ -1,4 +1,5 @@
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import { readServerLease } from '../../../../../orchestration/db/federation/federation-lease-store'
 import { getRemoteDispatch } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import { getRemoteRunLink } from '../../../../../orchestration/db/remote-owned/remote-run-links'
 import { getTaskMoveGeneration } from '../../../../../orchestration/db/session-archive/session-archive-records'
@@ -239,6 +240,11 @@ export class WorkerAutoResume {
     const movedOn =
       record.task_settled_here !== 0 ||
       (move !== undefined && (move.current_dispatch_id !== dispatchId || move.state !== 'idle'))
+    const lease = federationLeases(runtime)?.getDispatchLease(dispatchId)
+    // The restart hold fences the old copy until the archived retry settles the attempt.
+    if (lease?.reason === 'pool_pod_recreated' && record.task_settled_here === 0) {
+      return
+    }
     if (!movedOn) {
       this.cancel(dispatchId)
     }
@@ -276,6 +282,13 @@ export class WorkerAutoResume {
       return
     }
     noteWorkerSuperseded(db, { conversationId: link.conversation_id, dispatchId: event.dispatchId })
+    const hold = readServerLease(db, event.environmentId)?.wakeHolds.find(
+      (candidate) => candidate.dispatchId === event.dispatchId
+    )
+    if (hold) {
+      await this.answerWake(event.dispatchId, event.environmentId, hold.wokeAt)
+      return
+    }
     await callRemoteOwnedServer(runtime, link, {
       method: 'orchestration.sessionArchiveSupersede',
       params: { dispatch: event.dispatchId, generation },

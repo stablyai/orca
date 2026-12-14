@@ -127,7 +127,11 @@ export function returnedOldCopyEvent(
 ): FederationLeaseEvent | null {
   const stored = readDispatchLease(db, dispatchId)
   const server = stored ? readServerLease(db, stored.environmentId) : null
-  if (!stored || server?.state !== 'live' || stored.state === 'lost') {
+  if (
+    !stored ||
+    server?.state !== 'live' ||
+    (stored.state === 'lost' && stored.reason !== 'pool_pod_recreated')
+  ) {
     return null
   }
   const lease = { ...stored, changedAt: new Date(now).toISOString() }

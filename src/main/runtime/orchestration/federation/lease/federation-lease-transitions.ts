@@ -109,11 +109,10 @@ export function stepDispatchLease(
   if (resolution === 'replaced' && now - (Date.parse(prev.changedAt) || 0) >= ZOMBIE_REPEAT_MS) {
     return move(seen, 'dispatch_zombie_seen')
   }
-  const heldForWake = serverLease.wakeHolds.some((hold) => hold.dispatchId === prev.dispatchId)
-  if (prev.state === 'lost' && prev.reason === 'pool_pod_recreated' && !heldForWake) {
+  if (prev.state === 'lost' && prev.reason === 'pool_pod_recreated') {
     return { lease: prev, event: null, changed: false }
   }
-  if (poolPod && prev.kind === 'remote_owned' && ranUnderOlderHost && !heldForWake) {
+  if (poolPod && prev.kind === 'remote_owned' && ranUnderOlderHost) {
     return move(
       { ...seen, state: 'lost', reason: 'pool_pod_recreated', evidence: null },
       prev.state === 'lost' ? null : 'dispatch_lost'
