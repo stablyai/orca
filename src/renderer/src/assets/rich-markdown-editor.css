@@ -296,6 +296,17 @@
   width: var(--rich-md-card-width);
 }
 
+.rich-markdown-editor-shell > .orca-diff-comment-popover .orca-diff-comment-popover-footer {
+  flex-wrap: wrap;
+}
+
+.rich-markdown-editor-shell
+  > .orca-diff-comment-popover
+  .orca-diff-comment-popover-footer
+  > button {
+  flex-grow: 1;
+}
+
 .rich-markdown-review-rail-actions {
   position: absolute;
   /* Why: (40px toolbar row - 26px action buttons) / 2 keeps these centered with the formatting buttons. */
