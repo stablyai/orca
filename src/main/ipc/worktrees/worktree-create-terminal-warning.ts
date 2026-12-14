@@ -1,13 +1,12 @@
 import { terminalStartFailureWarning } from '../../../shared/terminal/pty/lifecycle/terminal-start-failure-cause'
 import {
   appendCreateWarning,
+  joinWarningsWithAlsoLowercased,
   type CreateWarning
 } from '../../../shared/worktree/creation/create-warning-details'
 
 /** The local create's joiner: later sentences follow "Also", lowercased. */
-export function appendWorktreeCreateWarning(current: string | undefined, next: string): string {
-  return current ? `${current} Also ${next[0]?.toLowerCase() ?? ''}${next.slice(1)}` : next
-}
+export const appendWorktreeCreateWarning = joinWarningsWithAlsoLowercased
 
 /** A startup or setup terminal that failed during a local create, in its legacy sentence and typed. */
 export function appendWorktreeTerminalFailure(

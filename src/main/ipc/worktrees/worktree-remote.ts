@@ -1,12 +1,9 @@
 import {
-  appendWorktreeCreateWarning,
-  appendWorktreeTerminalFailure
-} from './worktree-create-terminal-warning'
-import {
   NO_CREATE_WARNING,
   combineCreateWarnings,
   createWarningFields,
   createWarningNotes,
+  joinWarningsWithAlsoLowercased as appendWorktreeCreateWarning,
   type CreateWarning
 } from '../../../shared/worktree/creation/create-warning-details'
 import { canCheckoutExistingLocalBranch } from '../../runtime/workspaces/creation/runtime-worktree-create-git'
@@ -505,6 +502,8 @@ async function spawnLocalStartupAndSetupTerminals(args: {
       surface: terminal.surface
     }
   } catch (error) {
+    // Lazy-loaded on the cold failure path so startup-failure classification stays out of main startup.
+    const { appendWorktreeTerminalFailure } = await import('./worktree-create-terminal-warning')
     createWarning = appendWorktreeTerminalFailure(
       createWarning,
       'startup',
@@ -542,6 +541,7 @@ async function spawnLocalStartupAndSetupTerminals(args: {
       )
       didSpawnSetup = true
     } catch (error) {
+      const { appendWorktreeTerminalFailure } = await import('./worktree-create-terminal-warning')
       createWarning = appendWorktreeTerminalFailure(createWarning, 'setup', worktree.path, error)
     }
   }

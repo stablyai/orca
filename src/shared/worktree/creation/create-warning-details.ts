@@ -132,6 +132,10 @@ export function appendCreateWarningNote(
 export const joinWarningsWithSpace: WarningJoin = (current, next) =>
   current ? `${current} ${next}` : next
 
+/** Later sentences follow "Also", lowercased, matching legacy local worktree create warnings. */
+export const joinWarningsWithAlsoLowercased: WarningJoin = (current, next) =>
+  current ? `${current} Also ${next[0]?.toLowerCase() ?? ''}${next.slice(1)}` : next
+
 /** Untyped sentences as one warning, skipping absent ones. */
 export function createWarningNotes(
   notes: readonly (string | undefined)[],
