@@ -300,7 +300,7 @@ export function renderSettingsPage(
             // Why a stable gutter: pages that start or stop scrolling must not shift sideways.
             view.isFocusedShortcutsPane
               ? 'overflow-hidden'
-              : 'overflow-y-auto scrollbar-sleek [scrollbar-gutter:stable]'
+              : 'settings-content-scroll overflow-y-auto scrollbar-sleek [scrollbar-gutter:stable]'
           )}
         >
           <div

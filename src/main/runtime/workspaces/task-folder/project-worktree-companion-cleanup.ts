@@ -113,6 +113,7 @@ export async function assertCompanionMembersCleanForRemoval(args: {
       continue
     }
     if (!(await pathExists(member.checkoutPath))) {
+      unreadableMembers.push(member.displayName)
       continue
     }
     try {
@@ -217,6 +218,9 @@ export async function cleanupCompanionMembersForWorktree(args: {
             ? ['worktree', 'remove', '--force', '--', member.checkoutPath]
             : ['worktree', 'remove', '--', member.checkoutPath]
           await runTaskFolderGit(member.sourcePath, removeArgs)
+        } else if (!args.force) {
+          // A moved checkout can still depend on its original registration and index.
+          throw new Error('Missing companion checkout')
         } else if (await pathExists(member.sourcePath)) {
           const wslDistro = parseWslUncPath(member.sourcePath)?.distro
           const companionGitOptions = wslDistro ? { wslDistro } : {}
@@ -274,6 +278,15 @@ export async function cleanupCompanionMembersForWorktree(args: {
         // Keep existing manifest intact on write failure.
       }
     }
+    // Retried removals only retain failed checkouts, so prune empty parents of completed ones now.
+    await cleanupLinkedRootEntriesAndEmptyParents(
+      rootIdentity,
+      args.taskFolderRoot,
+      [],
+      targetMembers
+        .filter((member) => !remainingMembers.includes(member))
+        .map((member) => member.checkoutPath)
+    ).catch(() => undefined)
     throw new Error(
       `Failed to remove companion checkouts: ${failedMembers.join(', ')}. Retry removal to clean up remaining members.`
     )
