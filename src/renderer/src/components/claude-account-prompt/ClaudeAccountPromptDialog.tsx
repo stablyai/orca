@@ -18,6 +18,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store'
 import { claudeAccountLabel } from '../settings/repository-claude-account'
 import {
@@ -43,17 +44,11 @@ export default function ClaudeAccountPromptDialog(): React.JSX.Element {
     getClaudeAccountPromptRequest
   )
   const activeModal = useAppStore((state) => state.activeModal)
-  const setContextualToursBlockingSurfaceVisible = useAppStore(
-    (state) => state.setContextualToursBlockingSurfaceVisible
-  )
   const [accountId, setAccountId] = useState(() => initialAccountId(request))
   const [remember, setRemember] = useState(true)
-  // Why: keeps the last request rendered while the dialog animates closed.
   const [displayed, setDisplayed] = useState(request)
   const selectLabelId = useId()
   const rememberId = useId()
-  // Why: New Workspace awaits this prompt while its composer modal stays open, so it layers on top
-  // like the composer's other nested dialogs instead of waiting for a modal that never closes.
   const open =
     request !== null && (activeModal === 'none' || activeModal === 'new-workspace-composer')
 
@@ -64,9 +59,9 @@ export default function ClaudeAccountPromptDialog(): React.JSX.Element {
   }
 
   useEffect(() => {
-    setContextualToursBlockingSurfaceVisible(open)
-    return () => setContextualToursBlockingSurfaceVisible(false)
-  }, [open, setContextualToursBlockingSurfaceVisible])
+    appStoreActions.setContextualToursBlockingSurfaceVisible(open)
+    return () => appStoreActions.setContextualToursBlockingSurfaceVisible(false)
+  }, [open])
 
   return (
     <Dialog
