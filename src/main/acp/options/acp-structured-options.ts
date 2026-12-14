@@ -256,7 +256,8 @@ export class AcpStructuredOptions {
     this.hasSteerCommand = !!this.dialect.steerCommand && commands.some((c) => c.name === 'steer')
     this.reportedCommands = commands
     this.commands = commands
-      .filter((command) => !withheld.includes(command.name))
+      // Match the case-insensitive check in acpDispatchPrompt, including unclassified commands.
+      .filter((command) => !withheld.includes(command.name.toLowerCase()))
       .map((row) => acpSessionSlashCommand(row, this.dialect, this.isBuiltin(row, commands)))
   }
 

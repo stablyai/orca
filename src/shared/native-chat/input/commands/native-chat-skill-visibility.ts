@@ -8,7 +8,10 @@ import {
   type NativeChatSessionSkill,
   type SlashCommandSuggestion
 } from './native-chat-slash-commands'
-import { isStructuredAgentSessionComposerCommand } from '../../../agent-session/view/structured-agent-session-composer'
+import {
+  isStructuredAgentSessionComposerCommand,
+  isStructuredAgentSessionHostCommand
+} from '../../../agent-session/view/structured-agent-session-composer'
 
 export function isNativeChatSkillForAgent(
   agent: AgentType,
@@ -38,12 +41,24 @@ export function isNativeChatSkillForAgent(
 /** Skills the session reported; undefined keeps the host disk scan (also for chats that keep scanned skills). */
 export function nativeChatSessionSkills(
   agent: AgentType,
-  reported: readonly AgentSessionSlashCommand[] | undefined
+  reported: readonly AgentSessionSlashCommand[] | undefined,
+  opensMcpPanel = false
 ): readonly NativeChatSessionSkill[] | undefined {
   const keepsScannedSkills = getNativeChatAgentProfile(agent)?.keepsScannedSkills === true
-  return reported !== undefined && !keepsScannedSkills
-    ? sessionReportedSkills(reported, agent)
-    : undefined
+  if (reported === undefined || keepsScannedSkills) {
+    return undefined
+  }
+  const skills = sessionReportedSkills(reported, agent)
+  if (agent !== 'qwen-code') {
+    return skills
+  }
+  // Qwen expands only leading slash tokens that reach the agent.
+  return skills
+    .filter(
+      ({ name }) =>
+        !isStructuredAgentSessionHostCommand(`/${name}`, false, agent, [], opensMcpPanel)
+    )
+    .map((skill) => ({ ...skill, leadingOnly: true }))
 }
 
 export function nativeChatPickerCommands(
