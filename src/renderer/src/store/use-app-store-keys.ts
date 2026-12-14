@@ -16,7 +16,10 @@ const getInitialAppStoreState = (): AppState =>
   typeof useAppStore.getInitialState === 'function'
     ? useAppStore.getInitialState()
     : useAppStore.getState()
-const subscribeAppStoreKeys = (keys: readonly AppStoreKey[], listener: () => void): (() => void) =>
+export const subscribeAppStoreKeys = (
+  keys: readonly AppStoreKey[],
+  listener: () => void
+): (() => void) =>
   typeof useAppStore.subscribeKeys === 'function'
     ? useAppStore.subscribeKeys(keys, listener)
     : useAppStore.subscribe(listener)

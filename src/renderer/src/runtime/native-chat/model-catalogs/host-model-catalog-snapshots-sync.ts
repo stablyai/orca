@@ -1,3 +1,4 @@
+import { isRemovedRuntimeEnvironmentId } from '@/store/host-catalog/removed-runtime-host-rows'
 import { useEffect } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -136,7 +137,7 @@ export function installHostModelCatalogSnapshotsSync(): () => void {
     for (const environmentId of environmentIds) {
       if (
         statuses.has(environmentId) &&
-        !state.removedRuntimeEnvironmentIds.has(environmentId) &&
+        !isRemovedRuntimeEnvironmentId(environmentId, state.removedRuntimeEnvironmentIds) &&
         !contactStops.has(environmentId)
       ) {
         contactStops.set(
@@ -148,7 +149,7 @@ export function installHostModelCatalogSnapshotsSync(): () => void {
   }
   const watchPairedHosts = (state: AppState, statuses: RuntimeStatuses): void => {
     for (const [environmentId, stop] of contactStops) {
-      if (state.removedRuntimeEnvironmentIds.has(environmentId)) {
+      if (isRemovedRuntimeEnvironmentId(environmentId, state.removedRuntimeEnvironmentIds)) {
         stop()
         contactStops.delete(environmentId)
         // A same-id re-add is a new host: its first status must not inherit these lists.
