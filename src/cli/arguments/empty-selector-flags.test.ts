@@ -497,6 +497,10 @@ describe('empty selector flags', () => {
     ],
     ['slack read', 'before', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],
     ['slack read', 'download', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],
+    // A blank selector on gate-list used to widen it to every gate, or to the caller's own Run.
+    ['orchestration gate-list', 'run', ['orchestration', 'gate-list'], []],
+    ['orchestration gate-list', 'task', ['orchestration', 'gate-list'], []],
+    ['orchestration gate-list', 'status', ['orchestration', 'gate-list'], []],
     [
       'slack read',
       'out',
