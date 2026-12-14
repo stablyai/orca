@@ -10428,8 +10428,7 @@
           "yamlDetected": "已已检测 <yaml>orca.yaml</yaml>",
           "yamlNotDetected": "未检测到 <yaml>orca.yaml</yaml>",
           "yamlNotDetectedDescription": "添加一个即可与团队共享脚本",
-          "copyTemplate": "复制模板",
-          "saveIssueCommandFailed": "保存 GitHub 议题命令失败。"
+          "copyTemplate": "复制模板"
         },
         "RepositoryIconPicker": {
           "2b7d27b93c": "使用 {{value0}} 仓库颜色",
@@ -15679,16 +15678,6 @@
           "terminalUseSeparateLightTheme": "单独使用浅色主题",
           "terminalWordSeparator": "分词符",
           "windowMaterial": "窗口材质"
-        },
-        "RepositorySourceControlAiLabels": {
-          "customizedForRepo": "已为此仓库自定义",
-          "globalCustomArgs": "全局自定义参数",
-          "globalCustomPrompt": "全局自定义提示词",
-          "noArgs": "无参数",
-          "orcaDefaultPrompt": "Orca 默认提示词",
-          "repoCustomArgs": "仓库自定义参数",
-          "repoCustomPrompt": "仓库自定义提示词",
-          "usingGlobalSettings": "使用全局设置"
         }
       },
       "right": {

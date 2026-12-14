@@ -10467,8 +10467,7 @@
           "yamlDetected": "<yaml>orca.yaml</yaml> を検出しました",
           "yamlNotDetected": "<yaml>orca.yaml</yaml> は検出されませんでした",
           "yamlNotDetectedDescription": "追加すると、スクリプトをチームと共有できます。",
-          "copyTemplate": "テンプレートをコピー",
-          "saveIssueCommandFailed": "GitHub Issue コマンドの保存に失敗しました。"
+          "copyTemplate": "テンプレートをコピー"
         },
         "RepositoryIconPicker": {
           "2b7d27b93c": "{{value0}} リポジトリカラーを使用する",
@@ -15679,16 +15678,6 @@
           "terminalUseSeparateLightTheme": "ライトモードで別テーマを使用",
           "terminalWordSeparator": "単語区切り文字",
           "windowMaterial": "ウィンドウマテリアル"
-        },
-        "RepositorySourceControlAiLabels": {
-          "customizedForRepo": "このリポジトリ用にカスタマイズ済み",
-          "globalCustomArgs": "グローバルのカスタム引数",
-          "globalCustomPrompt": "グローバルのカスタムプロンプト",
-          "noArgs": "引数なし",
-          "orcaDefaultPrompt": "Orca のデフォルトプロンプト",
-          "repoCustomArgs": "リポジトリのカスタム引数",
-          "repoCustomPrompt": "リポジトリのカスタムプロンプト",
-          "usingGlobalSettings": "グローバル設定を使用中"
         }
       },
       "right": {

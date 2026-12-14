@@ -11318,8 +11318,7 @@
           "yamlDetected": "<yaml>orca.yaml</yaml> détecté",
           "yamlNotDetected": "Aucun <yaml>orca.yaml</yaml> détecté",
           "yamlNotDetectedDescription": "Ajoutez-en un pour partager des scripts avec votre équipe.",
-          "copyTemplate": "Copier le modèle",
-          "saveIssueCommandFailed": "Échec de l'enregistrement de la commande d'issue GitHub."
+          "copyTemplate": "Copier le modèle"
         },
         "RepositoryIconPicker": {
           "2b7d27b93c": "Utiliser la couleur de dépôt {{value0}}",
@@ -16527,16 +16526,6 @@
           "terminalUseSeparateLightTheme": "Thème clair distinct",
           "terminalWordSeparator": "Séparateur de mots",
           "windowMaterial": "Matériau de la fenêtre"
-        },
-        "RepositorySourceControlAiLabels": {
-          "customizedForRepo": "Personnalisé pour ce dépôt",
-          "globalCustomArgs": "Arguments personnalisés globaux",
-          "globalCustomPrompt": "Prompt personnalisé global",
-          "noArgs": "Aucun argument",
-          "orcaDefaultPrompt": "Prompt par défaut d'Orca",
-          "repoCustomArgs": "Arguments personnalisés du dépôt",
-          "repoCustomPrompt": "Prompt personnalisé du dépôt",
-          "usingGlobalSettings": "Utilisation des paramètres globaux"
         }
       },
       "right": {

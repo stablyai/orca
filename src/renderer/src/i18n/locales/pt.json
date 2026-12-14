@@ -8069,8 +8069,7 @@
           "yamlDetected": "<yaml>orca.yaml</yaml> detectado",
           "yamlNotDetected": "Nenhum <yaml>orca.yaml</yaml> detectado",
           "yamlNotDetectedDescription": "Adicione um para compartilhar scripts com sua equipe.",
-          "copyTemplate": "Copiar modelo",
-          "saveIssueCommandFailed": "Falha ao salvar o comando de issue do GitHub."
+          "copyTemplate": "Copiar modelo"
         },
         "RepositoryPane": {
           "15a99d9b9f": "Caminhos relativos são resolvidos a partir da raiz deste projeto.",
@@ -13104,16 +13103,6 @@
           "terminalUseSeparateLightTheme": "Tema claro separado",
           "terminalWordSeparator": "Separador de palavras",
           "windowMaterial": "Material da janela"
-        },
-        "RepositorySourceControlAiLabels": {
-          "customizedForRepo": "Personalizado para este repositório",
-          "globalCustomArgs": "Argumentos personalizados globais",
-          "globalCustomPrompt": "Prompt personalizado global",
-          "noArgs": "Sem argumentos",
-          "orcaDefaultPrompt": "Prompt padrão do Orca",
-          "repoCustomArgs": "Argumentos personalizados do repositório",
-          "repoCustomPrompt": "Prompt personalizado do repositório",
-          "usingGlobalSettings": "Usando configurações globais"
         }
       },
       "right": {

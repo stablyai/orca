@@ -11489,8 +11489,7 @@
           "yamlDetected": "<yaml>orca.yaml</yaml> bulundu",
           "yamlNotDetected": "<yaml>orca.yaml</yaml> bulunamadı",
           "yamlNotDetectedDescription": "Betikleri ekibinizle paylaşmak için bu dosyayı ekleyin.",
-          "copyTemplate": "Şablonu kopyala",
-          "saveIssueCommandFailed": "GitHub sorun komutu kaydedilemedi."
+          "copyTemplate": "Şablonu kopyala"
         },
         "RepositoryIconPicker": {
           "2b7d27b93c": "{{value0}} reposunun rengini kullan",
@@ -16677,16 +16676,6 @@
           "terminalUseSeparateLightTheme": "Ayrı Açık Tema",
           "terminalWordSeparator": "Sözcük Ayırıcı",
           "windowMaterial": "Pencere Materyali"
-        },
-        "RepositorySourceControlAiLabels": {
-          "customizedForRepo": "Bu depo için özelleştirildi",
-          "globalCustomArgs": "Genel özel argümanlar",
-          "globalCustomPrompt": "Genel özel istem",
-          "noArgs": "Argüman yok",
-          "orcaDefaultPrompt": "Orca varsayılan istemi",
-          "repoCustomArgs": "Depo özel argümanları",
-          "repoCustomPrompt": "Depo özel istemi",
-          "usingGlobalSettings": "Genel ayarlar kullanılıyor"
         }
       },
       "right": {

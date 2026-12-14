@@ -797,9 +797,6 @@
         "ReleaseChannelSection": {
           "devChannelPlatforms": "macOS, Windows, and Linux"
         },
-        "RepositoryHooksSection": {
-          "saveIssueCommandFailed": "Failed to save GitHub issue command."
-        },
         "RepositoryRemoveProjectSection": {
           "checkoutCount_one": "{{count}} checkout",
           "checkoutCount_other": "{{count}} checkouts",
@@ -807,16 +804,6 @@
           "hostCount_other": "{{count}} hosts",
           "terminalWarning_one": "{{count}} open terminal in this project will be closed.",
           "terminalWarning_other": "{{count}} open terminals in this project will be closed."
-        },
-        "RepositorySourceControlAiLabels": {
-          "customizedForRepo": "Customized for this repository",
-          "globalCustomArgs": "Global custom args",
-          "globalCustomPrompt": "Global custom prompt",
-          "noArgs": "No args",
-          "orcaDefaultPrompt": "Orca default prompt",
-          "repoCustomArgs": "Repository custom args",
-          "repoCustomPrompt": "Repository custom prompt",
-          "usingGlobalSettings": "Using global settings"
         },
         "Settings": {
           "084d8fac5b": "Privacy & Security",

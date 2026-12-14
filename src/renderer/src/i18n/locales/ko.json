@@ -10428,8 +10428,7 @@
           "yamlDetected": "<yaml>orca.yaml</yaml> 감지됨",
           "yamlNotDetected": "<yaml>orca.yaml</yaml>이 감지되지 않음",
           "yamlNotDetectedDescription": "팀과 스크립트를 공유하려면 추가하세요.",
-          "copyTemplate": "템플릿 복사",
-          "saveIssueCommandFailed": "GitHub 이슈 명령을 저장하지 못했습니다."
+          "copyTemplate": "템플릿 복사"
         },
         "RepositoryIconPicker": {
           "2b7d27b93c": "{{value0}} 저장소 색상 사용",
@@ -15679,16 +15678,6 @@
           "terminalUseSeparateLightTheme": "별도의 라이트 테마 사용",
           "terminalWordSeparator": "단어 구분 기호",
           "windowMaterial": "창 재질"
-        },
-        "RepositorySourceControlAiLabels": {
-          "customizedForRepo": "이 저장소에 맞게 사용자 지정됨",
-          "globalCustomArgs": "전역 사용자 지정 인수",
-          "globalCustomPrompt": "전역 사용자 지정 프롬프트",
-          "noArgs": "인수 없음",
-          "orcaDefaultPrompt": "Orca 기본 프롬프트",
-          "repoCustomArgs": "저장소 사용자 지정 인수",
-          "repoCustomPrompt": "저장소 사용자 지정 프롬프트",
-          "usingGlobalSettings": "전역 설정 사용 중"
         }
       },
       "right": {
