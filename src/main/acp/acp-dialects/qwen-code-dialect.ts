@@ -72,6 +72,8 @@ export const QWEN_CODE_ACP_DIALECT: AcpDialect = {
   detachedReplies: DETACHED_REPLIES,
   request: qwenCodeQuestionRequest,
   reactiveWakeups: true,
+  // Older Qwen releases share the same source label for skills and file commands.
+  skillDescription: ({ _meta, description }) => (_meta?.isSkill === true ? description : null),
   compactCommand: '/compress',
   // Orca's /compact runs /compress, and /clear (also /reset, /new) would empty the session under
   // the chat's transcript.

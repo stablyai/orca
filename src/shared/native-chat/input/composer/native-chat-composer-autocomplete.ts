@@ -87,7 +87,7 @@ export function deriveComposerAutocomplete(
   const sigilQuery = profile?.skillPrefix === '$' ? matchSkillSigil(before) : null
   const midQuery =
     sigilQuery ??
-    (profile || (sessionSkills?.length ?? 0) > 0
+    (profile || sessionSkills?.some((skill) => !skill.leadingOnly)
       ? before.match(MID_PROMPT_SLASH_TRIGGER)?.[1]
       : undefined)
   const midPrefix = sigilQuery !== null ? '$' : '/'

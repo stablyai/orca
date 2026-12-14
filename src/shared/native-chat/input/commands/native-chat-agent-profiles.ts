@@ -138,7 +138,7 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillPrefix: '/',
     skillSourceOwner: 'droid'
   },
-  // Qwen lists its skills as commands once a session runs; Orca knows none of its skill folders.
+  // Only Qwen's session can identify the skills it exposes as slash commands.
   'qwen-code': null,
   // Cline's ACP reports no commands and sends a `/word` to the model as text.
   cline: null,

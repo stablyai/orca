@@ -95,7 +95,7 @@ export function mobileComposerCatalog({
     profile: getNativeChatAgentProfile(agent),
     commands: nativeChatPickerCommands(agent, commands, discovery.skills),
     discovery,
-    sessionSkills: nativeChatSessionSkills(agent, reported)
+    sessionSkills: nativeChatSessionSkills(agent, reported, structured?.mcpPanel)
   }
 }
 
