@@ -3045,7 +3045,8 @@
       "couldNotSave": "No se pudo guardar el host.",
       "save": "Guardar",
       "removeComputer": "Eliminar host",
-      "updateStepsDesktop": "En el equipo, abre Orca y busca actualizaciones."
+      "updateStepsDesktop": "En el equipo, abre Orca y busca actualizaciones.",
+      "updateStepsServerOld": "Este servidor usa una versión anterior que no admite actualizaciones entre equipos. Actualízalo una vez en el propio servidor y después podrás actualizarlo desde aquí."
     },
     "updates": {
       "cliFailedTitle": "Falló la actualización de {{product}}",
@@ -7148,7 +7149,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "Inactivos: {{count}}",
       "offlineTitle": "{{desktop}} está sin conexión",
       "offlineMessage": "Vuelve a conectarlo para abrir este agente.",
       "actions": "Acciones para {{title}}",
@@ -7205,7 +7205,8 @@
       "offlineSeenJustNow": "Sin conexión · visto ahora mismo",
       "seenAgo": "Visto hace {{ago}}",
       "seenJustNow": "Visto ahora mismo",
-      "clear": "Limpiar"
+      "clear": "Limpiar",
+      "results": "Resultados"
     },
     "swipe": {
       "read": "Leído",

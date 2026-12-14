@@ -1871,9 +1871,10 @@
         "failedCount": "{{value0}} 个失败",
         "failed": "失败",
         "retryAll": "全部重试",
-        "manualHelp": "手动更新 {{name}}",
         "updateAllNarrow": "全部更新",
-        "retryAllNarrow": "全部重试"
+        "retryAllNarrow": "全部重试",
+        "manualHelpIcon": "关于手动更新",
+        "howToUpdate": "如何更新"
       },
       "status": {
         "browserBlockGuidance": "结束浏览器进程（PID {{pids}}）后重试。其服务器会继续运行。",
@@ -3310,12 +3311,13 @@
         }
       },
       "claudeAgentRowView": {
-        "subagentNavigationSetup": "请在“设置 → 智能体”中启用 Claude 子智能体导航，然后在 Orca 中启动 Claude 2.1.300+。检查 keybindings.json 是否仍将 Ctrl+Alt+G、H 或 V 绑定到 command:orca-agent-view",
+        "subagentNavigationSetup": "请在“设置 → 智能体”中启用 Claude CLI 子智能体导航，然后在 Orca 中启动 Claude 2.1.300+。检查 keybindings.json 是否仍将 Ctrl+Alt+G、H 或 V 绑定到 command:orca-agent-view。",
         "permissionPrompt": "请先回应 Claude 的权限提示，再切换智能体",
         "openParentConversation": "打开父级对话",
         "parentViewFailed": "Claude 无法打开父级对话，请在 Claude 窗格中重试",
         "childViewFailed": "Claude 无法打开此智能体，请在 Claude 窗格中重试",
-        "parentNavigationSetup": "Claude 无法打开父级对话，请在“设置 → 智能体”中启用子智能体导航，然后在此窗格中重启 Claude"
+        "parentNavigationSetup": "Claude 无法打开父级对话，请在“设置 → 智能体”中启用子智能体导航，然后在此窗格中重启 Claude",
+        "subagentNavigationPolicyBlocked": "你所在组织的 Claude 策略阻止了插件，因此 Orca 无法从侧边栏打开子智能体。"
       },
       "wslHostWindowsDriveRefusal": {
         "addOnThisComputer": "在此计算机上添加",
@@ -4824,7 +4826,9 @@
         "labelCount_one": "{{count}} 个标签",
         "memberCount_one": "{{count}} 个成员",
         "changedFileCount_one": "{{count}} 个文件",
-        "shownCount_one": "已显示 {{count}} 项"
+        "shownCount_one": "已显示 {{count}} 项",
+        "gitlabSearchIssues": "搜索 GitLab 议题或 #123",
+        "gitlabSearchMrs": "搜索 GitLab 合并请求"
       },
       "Terminal": {
         "73768427cf": "关闭",
@@ -5808,7 +5812,9 @@
             "reattachingBody": "Orca 正在自动将此终端重新连接到 {{server}}",
             "serverReplacedTitle": "此主机运行的是另一个 Orca 服务器",
             "serverReplacedBody": "Orca 正以其他 SSH 用户连接主机，或者其服务器已重新安装，因此重新连接无法恢复此终端。请在设置中遗忘此服务器，然后连接 SSH 主机以配对当前服务器",
-            "serverReplacedButton": "打开服务器设置"
+            "serverReplacedButton": "打开服务器设置",
+            "terminalNotFoundTitle": "在 {{server}} 上未找到终端",
+            "terminalNotFoundBody": "恢复后 Orca 会自动重新附加。重新连接以立即尝试。"
           },
           "TerminalLinkActionPopover": {
             "openLink": "打开链接",
@@ -13886,17 +13892,18 @@
           "restarting": "正在重启…",
           "updated": "已更新",
           "failed": "更新失败",
-          "nodeServerHelp": "远程更新已关闭：此服务器运行 Orca 时没有内置更新程序，Orca 的 Node 服务器（orcad）就是这样。请在服务器上安装较新的 Orca 版本，然后重启 orca serve。",
-          "updaterNotStartedHelp": "远程更新已关闭：此服务器上的 Orca 尚未启动更新程序。请在服务器上重启 Orca 后再检查一次，或直接在服务器上更新。",
-          "headlessServeHelp": "远程更新已关闭：此服务器运行 orca serve 时没有更新监督程序，因此无法自行以新版本重启。请在服务器上更新 Orca，然后重启其服务。",
-          "systemPackageHelp": "远程更新已关闭：此服务器上的 Orca 是通过系统软件包或其他安装程序安装的，必须由它来更新。请按安装时的方式更新，例如 .deb 或 .rpm 使用 apt 或 dnf。",
-          "disabledByHostPolicyHelp": "远程更新已关闭。此服务器的管理员关闭了 Orca 更新。",
-          "devBuildHelp": "远程更新已关闭：此服务器运行的是开发版本。请从其源码目录更新。",
-          "legacyHelp": "此服务器无法远程更新，请在服务器主机上更新 Orca",
+          "nodeServerHelp": "请在服务器上安装较新的 Orca 版本，然后重启 orca serve。",
+          "updaterNotStartedHelp": "此服务器上的 Orca 尚未启动更新程序。请在服务器上重启 Orca 后再检查一次，或直接在服务器上更新。",
+          "headlessServeHelp": "此服务器运行 orca serve 时没有更新监督程序。请在服务器上更新 Orca，然后重启其服务。",
+          "systemPackageHelp": "请使用服务器的包管理器更新 Orca，例如 .deb 或 .rpm 使用 apt 或 dnf。",
+          "disabledByHostPolicyHelp": "此服务器的管理员关闭了 Orca 更新。",
+          "devBuildHelp": "此服务器运行的是开发版本。请从其源码目录更新。",
+          "legacyHelp": "请在服务器主机上更新 Orca。",
           "managedOverSshRowMenuHelp": "此桌面客户端通过 SSH 更新此服务器。请在“远程 Orca 服务器”中打开此服务器的 ⋯ 菜单，并选择“更新此主机上的 Orca”。",
           "olderThanClient": "版本低于此应用",
-          "pinnedUpdateUnsupportedHelp": "远程更新已关闭：此服务器版本过旧，无法执行你团队的更新策略。请在服务器上手动更新一次 Orca，以启用自动更新。",
-          "updatesDisabledByPolicyHelp": "远程更新已关闭：你的团队已禁用 Orca 更新。"
+          "pinnedUpdateUnsupportedHelp": "此服务器版本过旧，无法执行你团队的更新策略。请在服务器上更新一次 Orca，以启用自动更新。",
+          "updatesDisabledByPolicyHelp": "你的团队已禁用 Orca 更新。",
+          "oldOrcadUpdateHelp": "此服务器运行的是较旧版本，不支持跨设备更新。请在服务器本机更新一次，之后即可从此处更新。"
         },
         "BrowserLinkRoutingSetting": {
           "description": "在 Orca 内置浏览器中打开 Orca 各处的 http(s) 链接。登录页面和 {{shortcut}} 始终使用系统浏览器",
@@ -14637,7 +14644,11 @@
           "keyStoredOnHostHelp": "保存在 {{host}}，刷新用量时仅从那里发送到所选站点，它优先于 ZCode CLI 登录",
           "usingCliOnHostHelp": "Orca 从 {{host}} 上的 ZCode CLI 凭据存储读取所选的 Coding Plan，在下方保存 API 密钥即可在那里关联该套餐",
           "notConfiguredOnHostHelp": "在下方保存套餐 API 密钥，或在 {{host}} 上使用 ZCode CLI 登录",
-          "keyOnHostDescription": "从所选控制台的 API Keys 页面粘贴 API 密钥，保存在 {{host}}，刷新用量时仅从那里发送到该站点"
+          "keyOnHostDescription": "从所选控制台的 API Keys 页面粘贴 API 密钥，保存在 {{host}}，刷新用量时仅从那里发送到该站点",
+          "keyStoredOnHostHelpNoName": "保存在远程服务器上，刷新用量时仅从那里发送到所选站点，它优先于 ZCode CLI 登录",
+          "usingCliOnHostHelpNoName": "Orca 从远程服务器上的 ZCode CLI 凭据存储读取所选的 Coding Plan，在下方保存 API 密钥即可在那里关联该套餐",
+          "notConfiguredOnHostHelpNoName": "在下方保存套餐 API 密钥，或在远程服务器上使用 ZCode CLI 登录",
+          "keyOnHostDescriptionNoName": "从所选控制台的 API Keys 页面粘贴 API 密钥，保存在远程服务器上，刷新用量时仅从那里发送到该站点"
         },
         "NotificationHostToggles": {
           "offCount": "{{count}} 台已关闭",
@@ -14912,10 +14923,16 @@
           "unreachableNoName": "无法连接远程服务器，因此不确定那里是否已保存密钥",
           "sealedElsewhereForgettableNoName": "由远程服务器上的另一个 Orca 应用保存，此应用无法读取，请在该应用中更改，或在此处忘记它",
           "unreadableKeyNoName": "远程服务器上的 Orca 无法读取已保存的密钥，请替换或忘记它",
-          "miniMaxApiKeyDescription": "从 MiniMax 控制台 → API keys 粘贴 API 密钥，保存在 {{host}}，并在刷新用量时从那里发送到所选的 MiniMax 端点，API 密钥优先于 Cookie"
+          "miniMaxApiKeyDescription": "从 MiniMax 控制台 → API keys 粘贴 API 密钥，保存在 {{host}}，并在刷新用量时从那里发送到所选的 MiniMax 端点，API 密钥优先于 Cookie",
+          "storedOnHostNoName": "已保存在远程服务器上",
+          "miniMaxStorageNoName": "保存在远程服务器上，并在刷新用量时从那里发送到所选的 MiniMax 端点",
+          "cookieNeedsDesktopNoName": "远程服务器上没有可发送会话 Cookie 的 Orca 桌面应用，请改为保存 API 密钥",
+          "cookieNeedsDesktopLocal": "会话 Cookie 只能从 Orca 桌面应用发送，请改为保存 API 密钥",
+          "miniMaxApiKeyDescriptionNoName": "从 MiniMax 控制台 → API keys 粘贴 API 密钥，保存在远程服务器上，并在刷新用量时从那里发送到所选的 MiniMax 端点，API 密钥优先于 Cookie"
         },
         "useUsageHostSettings": {
-          "updateFailed": "无法更新 {{host}} 上的设置"
+          "updateFailed": "无法更新 {{host}} 上的设置",
+          "updateFailedNoName": "无法更新远程服务器上的设置"
         },
         "nodeDistMirrorDialog": {
           "action": "使用 Node.js 镜像…",
@@ -15132,15 +15149,19 @@
           "reclaimedNotStarted": "锁已清除，但 Orca 服务器未启动"
         },
         "claudeSubagentNavigation": {
-          "title": "Claude 子智能体导航",
-          "description": "从侧边栏打开 Claude 子智能体。会在 Claude 的 keybindings.json 中添加快捷键，并在新的 Orca 窗格中加载 Orca mod。需要 Claude 2.1.300+ 和状态钩子。关闭时会移除 Orca 添加的快捷键；你删除过的快捷键保持删除状态",
+          "title": "Claude CLI 子智能体导航",
+          "description": "点击侧边栏中的 Claude CLI 子智能体即可在其终端中打开。仅在 Claude CLI 终端中使用一个轻量 Orca 插件。关闭后不再加载。",
           "search": {
             "subagent": "子智能体",
             "navigation": "导航",
             "plugin": "插件",
             "mod": "mod",
             "shortcut": "快捷键"
-          }
+          },
+          "helpLabel": "关于 Claude 插件",
+          "helpTooltip": "为支持从侧边栏打开子智能体，Orca 会在新的 Claude CLI 终端中加载一个小型本地插件，并在 Claude 的按键绑定中添加快捷键。需要 Claude 2.1.300+ 和智能体状态钩子；你删除的快捷键会保持删除状态。",
+          "policyTitle": "已自动跳过。",
+          "policyBody": "你所在组织的 Claude 策略阻止了插件，因此 Claude CLI 会不带该插件正常启动。"
         },
         "ReleaseBuildPicker": {
           "build": "版本",
@@ -27009,7 +27030,30 @@
       "commitPlaceholder": "提交消息",
       "batchPushPr": "推送与 PR ({{count}})",
       "includedSummary": "已包含 {{included}} / {{total}} 个仓库",
-      "includeAll": "全部包含"
+      "includeAll": "全部包含",
+      "unavailable": "不可用",
+      "projectOverview": "原始检出",
+      "projectHint": "只读视图。请创建工作区以在独立分支上工作。",
+      "createWorkspace": "创建工作区",
+      "missingMember": "{{name}} 不可用",
+      "loadingOverview": "正在检查仓库…",
+      "detachedHead": "分离 HEAD",
+      "includeFile": "将 {{path}} 包含在提交中",
+      "changedDraft": "文件或分支已更改。提交前请检查所选内容。",
+      "reviewed": "确认选择",
+      "selectedCount_one": "已选择 1 个文件",
+      "selectedCount_other": "已选择 {{count}} 个文件",
+      "upgradeActions": "请更新主机上的 Orca 以安全地提交和推送。",
+      "unavailableWarning": "请刷新或排除不可用的仓库以继续。",
+      "detached": "请在提交或推送前检出一个分支。",
+      "hasConflicts": "请在提交或推送前解决合并冲突。",
+      "mixedBranches": "分支不一致。请选择单个仓库或对齐分支以继续。",
+      "missingCheckout": "请先在 {{path}} 恢复原始检出，然后刷新。",
+      "stagedCount": "{{count}} 项仅暂存",
+      "stagedCount_one": "{{count}} 项仅暂存",
+      "stagedCount_other": "{{count}} 项仅暂存",
+      "unavailableDiff": "文件或检出不可用。请恢复它们或刷新仓库列表。",
+      "retryDiff": "重试差异"
     },
     "sectionAgentStarted": "已在 {{value0}} 中启动",
     "actionSaveFailed": "无法保存此操作。请在设置中重试保存",
@@ -28252,7 +28296,11 @@
       },
       "notCheckedCount": "{{count}} 个未检查",
       "notDeletedChildrenChanged": "工作区未删除：打开此对话框期间其子工作区发生了变化。请重试。",
-      "notDeletedChildrenUpdateFailed": "工作区未删除：无法更新其子工作区。请重试。"
+      "notDeletedChildrenUpdateFailed": "工作区未删除：无法更新其子工作区。请重试。",
+      "taskBatchDescription": "从 Orca 中移除这些工作区，并删除其 Git worktree（包括被忽略的文件）。原始仓库和关联文件夹将保留。",
+      "taskDescription": "从磁盘删除此工作区中的所有 worktree（包括被忽略的文件）。原始仓库和关联文件夹将保留。",
+      "taskChanges": "删除前请先提交或储藏（stash）每个仓库中的更改。",
+      "taskUnavailable": "Orca 无法检查每个仓库。请将缺失的检出恢复到原始路径后重试。"
     },
     "archiveTrust": {
       "deletedApproveTitle": "批准 {{repo}} 的归档脚本？",
@@ -34613,6 +34661,9 @@
       "featureOff": "已关闭",
       "turnOn": "已关闭，显示它即可重新开启",
       "moreOptions": "更多选项"
+    },
+    "createEntry": {
+      "outsideGit": "在 Git 外创建"
     }
   },
   "emulatorPane": {
@@ -35061,7 +35112,12 @@
       "title": "成员基准分支（{{count}}）",
       "overrideCount": "已覆盖 {{count}} 项",
       "usingDefaults": "项目默认",
-      "memberInputAria": "{{name}} 的基准分支"
+      "memberInputAria": "{{name}} 的基准分支",
+      "choose": "仓库",
+      "include": "包含 {{name}}",
+      "selected": "{{count}} / {{total}}",
+      "selected_one": "{{count}} / {{total}}",
+      "selected_other": "{{count}} / {{total}}"
     }
   },
   "orchestration": {
@@ -35252,7 +35308,8 @@
     "moveBack": "移回",
     "moveBackFailed": "无法将这些标签页移回。",
     "chip_one": "{{count}} 个标签页在 {{window}} 中",
-    "chip_other": "{{count}} 个标签页在 {{window}} 中"
+    "chip_other": "{{count}} 个标签页在 {{window}} 中",
+    "hostOutdated": "请更新此工作区所在服务器上的 Orca，以便在窗口间移动其标签页。"
   },
   "agentOptions": {
     "modelDescription": {

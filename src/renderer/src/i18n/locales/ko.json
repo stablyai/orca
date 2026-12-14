@@ -1874,9 +1874,10 @@
         "failedCount": "{{value0}}개 실패",
         "failed": "실패",
         "retryAll": "모두 다시 시도",
-        "manualHelp": "{{name}} 수동 업데이트",
         "updateAllNarrow": "모두 업데이트",
-        "retryAllNarrow": "모두 다시 시도"
+        "retryAllNarrow": "모두 다시 시도",
+        "manualHelpIcon": "수동 업데이트 정보",
+        "howToUpdate": "업데이트 방법"
       },
       "status": {
         "browserBlockGuidance": "브라우저 프로세스(PID {{pids}})를 종료한 뒤 다시 시도하세요. 서버는 계속 실행됩니다.",
@@ -3312,8 +3313,9 @@
         "parentViewFailed": "Claude가 상위 대화를 열지 못했습니다. Claude 창에서 다시 시도하세요.",
         "childViewFailed": "Claude가 이 에이전트를 열지 못했습니다. Claude 창에서 다시 시도하세요.",
         "parentNavigationSetup": "Claude가 상위 대화를 열지 못했습니다. 설정 → 에이전트에서 서브에이전트 이동을 켠 뒤 이 창에서 Claude를 다시 시작하세요.",
-        "subagentNavigationSetup": "설정 → 에이전트에서 Claude 하위 에이전트 탐색을 활성화한 다음 Orca에서 Claude 2.1.300+를 실행하세요. keybindings.json에서 Ctrl+Alt+G, H 또는 V가 여전히 command:orca-agent-view에 바인딩되어 있는지 확인하세요.",
-        "permissionPrompt": "에이전트를 전환하기 전에 Claude의 권한 요청에 응답하세요."
+        "subagentNavigationSetup": "설정 → 에이전트에서 Claude CLI 하위 에이전트 탐색을 활성화한 다음 Orca에서 Claude 2.1.300+를 실행하세요. keybindings.json에서 Ctrl+Alt+G, H 또는 V가 여전히 command:orca-agent-view에 바인딩되어 있는지 확인하세요.",
+        "permissionPrompt": "에이전트를 전환하기 전에 Claude의 권한 요청에 응답하세요.",
+        "subagentNavigationPolicyBlocked": "조직의 Claude 정책이 플러그인을 차단하므로 Orca가 사이드바에서 하위 에이전트를 열 수 없습니다."
       },
       "dropFailureReason": {
         "tooLarge": "이 호스트에 업로드하기에는 너무 큽니다.",
@@ -4824,7 +4826,9 @@
           "linearViewNotFound": "저장된 Linear 보기를 찾을 수 없습니다.",
           "linearViewRestoreFailed": "저장된 Linear 보기를 복원하지 못했습니다."
         },
-        "shownCount_one": "{{count}}개 표시됨"
+        "shownCount_one": "{{count}}개 표시됨",
+        "gitlabSearchIssues": "GitLab 이슈 또는 #123 검색",
+        "gitlabSearchMrs": "GitLab 머지 요청 검색"
       },
       "Terminal": {
         "73768427cf": "닫기",
@@ -5808,7 +5812,9 @@
             "reattachingBody": "Orca가 이 터미널을 {{server}}에 자동으로 다시 연결하고 있습니다.",
             "serverReplacedTitle": "이 호스트에서 다른 Orca 서버가 실행 중입니다",
             "serverReplacedBody": "Orca가 다른 SSH 사용자로 호스트에 연결하거나 서버가 다시 설치되어 다시 연결해도 이 터미널을 복원할 수 없습니다. 설정에서 이 서버의 ‘잊기…’를 선택한 다음 SSH 호스트에 연결하여 현재 서버와 페어링하세요.",
-            "serverReplacedButton": "서버 설정 열기"
+            "serverReplacedButton": "서버 설정 열기",
+            "terminalNotFoundTitle": "{{server}}에서 터미널을 찾을 수 없음",
+            "terminalNotFoundBody": "다시 사용할 수 있게 되면 Orca가 다시 연결합니다. 지금 시도하려면 다시 연결하세요."
           },
           "TerminalLinkActionPopover": {
             "openLink": "링크 열기",
@@ -13886,17 +13892,18 @@
           "restarting": "다시 시작 중…",
           "updated": "업데이트됨",
           "failed": "업데이트 실패",
-          "nodeServerHelp": "원격 업데이트가 꺼져 있습니다: 이 서버는 Orca의 Node 서버(orcad)처럼 기본 제공 업데이터 없이 Orca를 실행합니다. 서버에 최신 Orca 릴리스를 설치한 다음 orca serve를 다시 시작하세요.",
-          "updaterNotStartedHelp": "원격 업데이트가 꺼져 있습니다: 이 서버의 Orca가 업데이터를 시작하지 않았습니다. 서버에서 Orca를 다시 시작한 후 다시 확인하거나 서버에서 업데이트하세요.",
-          "headlessServeHelp": "원격 업데이트가 꺼져 있습니다: 이 서버는 업데이트 감독 프로세스 없이 orca serve를 실행하므로 새 버전으로 스스로 다시 시작할 수 없습니다. 서버에서 Orca를 업데이트한 다음 서비스를 다시 시작하세요.",
-          "systemPackageHelp": "원격 업데이트가 꺼져 있습니다: 이 서버의 Orca는 시스템 패키지나 다른 설치 프로그램으로 설치되어 그 방법으로 업데이트해야 합니다. 설치한 방법대로 업데이트하세요(예: .deb 또는 .rpm이면 apt나 dnf).",
-          "disabledByHostPolicyHelp": "원격 업데이트가 꺼져 있습니다. 이 서버의 관리자가 Orca 업데이트를 비활성화했습니다.",
-          "devBuildHelp": "원격 업데이트가 꺼져 있습니다: 이 서버는 개발 빌드를 실행합니다. 소스 체크아웃에서 업데이트하세요.",
-          "legacyHelp": "이 서버에서는 원격 업데이트를 사용할 수 없습니다. 서버에서 Orca를 업데이트하세요.",
+          "nodeServerHelp": "서버에 최신 Orca 릴리스를 설치한 다음 orca serve를 다시 시작하세요.",
+          "updaterNotStartedHelp": "이 서버의 Orca가 업데이터를 시작하지 않았습니다. 서버에서 Orca를 다시 시작한 후 다시 확인하거나 서버에서 업데이트하세요.",
+          "headlessServeHelp": "이 서버는 업데이트 감독 프로세스 없이 orca serve를 실행합니다. 서버에서 Orca를 업데이트한 다음 서비스를 다시 시작하세요.",
+          "systemPackageHelp": "서버의 패키지 관리자로 Orca를 업데이트하세요(예: .deb 또는 .rpm이면 apt나 dnf).",
+          "disabledByHostPolicyHelp": "이 서버의 관리자가 Orca 업데이트를 비활성화했습니다.",
+          "devBuildHelp": "이 서버는 개발 빌드를 실행합니다. 소스 체크아웃에서 업데이트하세요.",
+          "legacyHelp": "서버 호스트에서 Orca를 업데이트하세요.",
           "managedOverSshRowMenuHelp": "이 데스크톱 클라이언트는 SSH로 이 서버를 업데이트합니다. “원격 Orca 서버”에서 해당 서버의 ⋯ 메뉴를 열고 “이 호스트의 Orca 업데이트”를 선택하세요.",
           "olderThanClient": "이 앱보다 오래된 버전",
-          "pinnedUpdateUnsupportedHelp": "원격 업데이트가 꺼져 있습니다: 이 서버는 너무 오래되어 팀의 업데이트 정책을 적용할 수 없습니다. 자동 업데이트를 활성화하려면 서버에서 Orca를 수동으로 한 번 업데이트하세요.",
-          "updatesDisabledByPolicyHelp": "원격 업데이트가 꺼져 있습니다: 팀에서 Orca 업데이트를 비활성화했습니다."
+          "pinnedUpdateUnsupportedHelp": "이 서버는 너무 오래되어 팀의 업데이트 정책을 적용할 수 없습니다. 자동 업데이트를 활성화하려면 서버에서 Orca를 한 번 업데이트하세요.",
+          "updatesDisabledByPolicyHelp": "팀에서 Orca 업데이트를 비활성화했습니다.",
+          "oldOrcadUpdateHelp": "이 서버는 다른 기기에서의 업데이트를 지원하지 않는 구버전을 실행 중입니다. 서버에서 직접 한 번 업데이트하면 이후에는 여기에서 업데이트할 수 있습니다."
         },
         "BrowserLinkRoutingSetting": {
           "description": "Orca 어디에서든 http(s) 링크를 내장 브라우저에서 엽니다. 로그인 페이지와 {{shortcut}}은(는) 항상 시스템 브라우저를 사용합니다.",
@@ -14658,7 +14665,11 @@
           "keyStoredOnHostHelp": "{{host}}에 저장되며, 사용량을 새로고침할 때 그곳에서 선택한 사이트로만 전송됩니다. ZCode CLI 로그인보다 우선합니다.",
           "usingCliOnHostHelp": "Orca는 {{host}}의 ZCode CLI 자격 증명 저장소에서 선택한 Coding Plan을 읽습니다. 그곳에 플랜을 연결하려면 아래에 API 키를 저장하세요.",
           "notConfiguredOnHostHelp": "아래에 플랜 API 키를 저장하거나 {{host}}에서 ZCode CLI로 로그인하세요.",
-          "keyOnHostDescription": "선택한 콘솔의 API Keys 페이지에서 API 키를 붙여 넣으세요. {{host}}에 저장되며, 사용량을 새로고침할 때 그곳에서 해당 사이트로만 전송됩니다."
+          "keyOnHostDescription": "선택한 콘솔의 API Keys 페이지에서 API 키를 붙여 넣으세요. {{host}}에 저장되며, 사용량을 새로고침할 때 그곳에서 해당 사이트로만 전송됩니다.",
+          "keyStoredOnHostHelpNoName": "원격 서버에 저장되며, 사용량을 새로고침할 때 그곳에서 선택한 사이트로만 전송됩니다. ZCode CLI 로그인보다 우선합니다.",
+          "usingCliOnHostHelpNoName": "Orca는 원격 서버의 ZCode CLI 자격 증명 저장소에서 선택한 Coding Plan을 읽습니다. 그곳에 플랜을 연결하려면 아래에 API 키를 저장하세요.",
+          "notConfiguredOnHostHelpNoName": "아래에 플랜 API 키를 저장하거나 원격 서버에서 ZCode CLI로 로그인하세요.",
+          "keyOnHostDescriptionNoName": "선택한 콘솔의 API Keys 페이지에서 API 키를 붙여 넣으세요. 원격 서버에 저장되며, 사용량을 새로고침할 때 그곳에서 해당 사이트로만 전송됩니다."
         },
         "sshManagedHostRemove": {
           "descriptionServerHost": "Orca는 {{label}}에서 실행 중입니다. 원격 Orca 서버에서 {{label}}의 ⋯ 메뉴를 열고 중지…를 선택하여 호스트에서 Orca를 제거하세요. 호스트가 더 이상 없으면 잊기…를 선택하세요. 그 후 이 SSH 호스트를 제거할 수 있습니다.",
@@ -14939,10 +14950,16 @@
           "unreachableNoName": "원격 서버에 연결할 수 없어 키가 저장되어 있는지 알 수 없습니다.",
           "sealedElsewhereForgettableNoName": "원격 서버의 다른 Orca 앱에서 저장되어 이 앱에서는 읽을 수 없습니다. 해당 앱에서 변경하거나 여기서 삭제하세요.",
           "unreadableKeyNoName": "원격 서버의 Orca가 저장된 키를 읽을 수 없습니다. 교체하거나 삭제하세요.",
-          "miniMaxApiKeyDescription": "MiniMax 콘솔 → API keys에서 API 키를 붙여 넣으세요. {{host}}에 저장되며, 사용량을 새로고침할 때 그곳에서 선택한 MiniMax 엔드포인트로 전송됩니다. API 키가 쿠키보다 우선합니다."
+          "miniMaxApiKeyDescription": "MiniMax 콘솔 → API keys에서 API 키를 붙여 넣으세요. {{host}}에 저장되며, 사용량을 새로고침할 때 그곳에서 선택한 MiniMax 엔드포인트로 전송됩니다. API 키가 쿠키보다 우선합니다.",
+          "storedOnHostNoName": "원격 서버에 저장됨",
+          "miniMaxStorageNoName": "원격 서버에 저장되며, 사용량을 새로고침할 때 그곳에서 선택한 MiniMax 엔드포인트로 전송됩니다.",
+          "cookieNeedsDesktopNoName": "원격 서버에는 세션 쿠키를 보낼 Orca 데스크톱 앱이 없습니다. 대신 API 키를 저장하세요.",
+          "cookieNeedsDesktopLocal": "세션 쿠키는 Orca 데스크톱 앱에서만 보낼 수 있습니다. 대신 API 키를 저장하세요.",
+          "miniMaxApiKeyDescriptionNoName": "MiniMax 콘솔 → API keys에서 API 키를 붙여 넣으세요. 원격 서버에 저장되며, 사용량을 새로고침할 때 그곳에서 선택한 MiniMax 엔드포인트로 전송됩니다. API 키가 쿠키보다 우선합니다."
         },
         "useUsageHostSettings": {
-          "updateFailed": "{{host}}의 설정을 업데이트하지 못했습니다."
+          "updateFailed": "{{host}}의 설정을 업데이트하지 못했습니다.",
+          "updateFailedNoName": "원격 서버의 설정을 업데이트하지 못했습니다."
         },
         "nodeDistMirrorDialog": {
           "action": "Node.js 미러 사용…",
@@ -15449,15 +15466,19 @@
           "manualDeleteWarning": "이 홈 폴더를 공유하는 다른 머신에서 이 프로필로 Orca를 실행하고 있지 않은 경우에만 이 작업을 하세요."
         },
         "claudeSubagentNavigation": {
-          "title": "Claude 하위 에이전트 탐색",
-          "description": "사이드바에서 Claude 하위 에이전트를 엽니다. Claude의 keybindings.json에 단축키를 추가하고 새 Orca 창에서 Orca mod를 로드합니다. Claude 2.1.300 이상과 상태 훅이 필요합니다. 끄면 Orca의 단축키가 제거되며, 직접 삭제한 단축키는 삭제된 상태로 유지됩니다.",
+          "title": "Claude CLI 하위 에이전트 탐색",
+          "description": "사이드바에서 Claude CLI 하위 에이전트를 클릭하여 해당 터미널에서 엽니다. Claude CLI 터미널에서만 작은 Orca 플러그인을 사용합니다. 로드를 중지하려면 끄세요.",
           "search": {
             "subagent": "하위 에이전트",
             "navigation": "탐색",
             "plugin": "플러그인",
             "mod": "모드",
             "shortcut": "단축키"
-          }
+          },
+          "helpLabel": "Claude 플러그인 정보",
+          "helpTooltip": "사이드바에서 하위 에이전트를 열기 위해 Orca는 새 Claude CLI 터미널에 작은 로컬 플러그인을 로드하고 Claude 키 바인딩에 단축키를 추가합니다. Claude 2.1.300 이상과 에이전트 상태 훅이 필요하며, 직접 삭제한 단축키는 삭제된 상태로 유지됩니다.",
+          "policyTitle": "자동으로 건너뛰었습니다.",
+          "policyBody": "조직의 Claude 정책이 플러그인을 차단하므로 Claude CLI가 플러그인 없이 정상적으로 시작됩니다."
         },
         "PluginUpdateReview": {
           "title": "{{value0}} 업데이트 검토",
@@ -27009,7 +27030,30 @@
       "commitPlaceholder": "커밋 메시지",
       "batchPushPr": "푸시 및 PR ({{count}})",
       "includedSummary": "저장소 {{total}}개 중 {{included}}개 포함",
-      "includeAll": "모두 포함"
+      "includeAll": "모두 포함",
+      "unavailable": "사용 불가",
+      "projectOverview": "원본 체크아웃",
+      "projectHint": "읽기 전용 보기입니다. 별도 브랜치에서 작업하려면 워크스페이스를 만드세요.",
+      "createWorkspace": "워크스페이스 만들기",
+      "missingMember": "{{name}}을(를) 사용할 수 없음",
+      "loadingOverview": "저장소 확인 중…",
+      "detachedHead": "분리된 HEAD",
+      "includeFile": "커밋에 {{path}} 포함",
+      "changedDraft": "파일 또는 브랜치가 변경되었습니다. 커밋하기 전에 선택 항목을 검토하세요.",
+      "reviewed": "선택 확인",
+      "selectedCount_one": "파일 1개 선택됨",
+      "selectedCount_other": "파일 {{count}}개 선택됨",
+      "upgradeActions": "안전하게 커밋하고 푸시하려면 호스트의 Orca를 업데이트하세요.",
+      "unavailableWarning": "계속하려면 사용할 수 없는 저장소를 새로고침하거나 제외하세요.",
+      "detached": "커밋하거나 푸시하기 전에 브랜치를 체크아웃하세요.",
+      "hasConflicts": "커밋하거나 푸시하기 전에 병합 충돌을 해결하세요.",
+      "mixedBranches": "브랜치가 서로 다릅니다. 계속하려면 저장소를 하나 선택하거나 브랜치를 맞추세요.",
+      "missingCheckout": "{{path}}의 원본 체크아웃을 복원한 다음 새로고침하세요.",
+      "stagedCount": "{{count}}개 스테이징만 됨",
+      "stagedCount_one": "{{count}}개 스테이징만 됨",
+      "stagedCount_other": "{{count}}개 스테이징만 됨",
+      "unavailableDiff": "파일 또는 체크아웃을 사용할 수 없습니다. 복원하거나 저장소 목록을 새로고침하세요.",
+      "retryDiff": "Diff 다시 시도"
     },
     "sectionAgentStarted": "{{value0}}에서 시작했습니다",
     "actionSaveFailed": "이 작업을 저장하지 못했습니다. 설정에서 다시 저장해 보세요.",
@@ -28252,7 +28296,11 @@
       },
       "notCheckedCount": "미확인 {{count}}",
       "notDeletedChildrenChanged": "워크스페이스가 삭제되지 않았습니다: 이 창이 열려 있는 동안 하위 워크스페이스가 변경되었습니다. 다시 시도하세요.",
-      "notDeletedChildrenUpdateFailed": "워크스페이스가 삭제되지 않았습니다: 하위 워크스페이스를 업데이트하지 못했습니다. 다시 시도하세요."
+      "notDeletedChildrenUpdateFailed": "워크스페이스가 삭제되지 않았습니다: 하위 워크스페이스를 업데이트하지 못했습니다. 다시 시도하세요.",
+      "taskBatchDescription": "이 워크스페이스들을 Orca에서 제거하고 무시된 파일을 포함한 Git 워크트리를 삭제합니다. 원본 저장소와 연결된 폴더는 유지됩니다.",
+      "taskDescription": "무시된 파일을 포함하여 이 워크스페이스의 모든 워크트리를 디스크에서 삭제합니다. 원본 저장소와 연결된 폴더는 유지됩니다.",
+      "taskChanges": "삭제하기 전에 각 저장소의 변경 사항을 커밋하거나 스태시하세요.",
+      "taskUnavailable": "Orca가 모든 저장소를 확인하지 못했습니다. 누락된 체크아웃을 원래 경로로 복원한 후 다시 시도하세요."
     },
     "archiveTrust": {
       "deletedApproveTitle": "{{repo}}의 아카이브 스크립트를 승인하시겠습니까?",
@@ -34621,6 +34669,9 @@
       "featureOff": "꺼짐",
       "turnOn": "꺼져 있습니다. 표시하면 다시 켜집니다.",
       "moreOptions": "옵션 더 보기"
+    },
+    "createEntry": {
+      "outsideGit": "Git 외부에 만들기"
     }
   },
   "emulatorPane": {
@@ -35069,7 +35120,12 @@
       "title": "구성원 기준 브랜치 ({{count}})",
       "overrideCount": "{{count}}개 재정의됨",
       "usingDefaults": "프로젝트 기본값",
-      "memberInputAria": "{{name}}의 기준 브랜치"
+      "memberInputAria": "{{name}}의 기준 브랜치",
+      "choose": "저장소",
+      "include": "{{name}} 포함",
+      "selected": "{{total}}개 중 {{count}}개",
+      "selected_one": "{{total}}개 중 {{count}}개",
+      "selected_other": "{{total}}개 중 {{count}}개"
     }
   },
   "orchestration": {
@@ -35252,7 +35308,8 @@
     "moveBack": "되돌리기",
     "moveBackFailed": "탭을 되돌릴 수 없습니다.",
     "chip_one": "{{window}}에 탭 {{count}}개",
-    "chip_other": "{{window}}에 탭 {{count}}개"
+    "chip_other": "{{window}}에 탭 {{count}}개",
+    "hostOutdated": "이 워크스페이스의 탭을 창 간에 이동하려면 서버의 Orca를 업데이트하세요."
   },
   "agentOptions": {
     "modelDescription": {

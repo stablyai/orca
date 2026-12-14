@@ -53,6 +53,7 @@ export const GO_DEFINITIONS = `
   (type_spec name: (type_identifier) @name)
   (const_spec name: (identifier) @name)
   (var_spec name: (identifier) @name)
+  (type_spec type: (struct_type (field_declaration_list (field_declaration name: (field_identifier) @outline_name))))
 `
 
 export const RUST_DEFINITIONS = `
@@ -62,6 +63,7 @@ export const RUST_DEFINITIONS = `
   (enum_item name: (type_identifier) @name)
   (trait_item name: (type_identifier) @name)
   (type_item name: (type_identifier) @name)
+  (union_item name: (type_identifier) @name)
   (mod_item name: (identifier) @name)
   (const_item name: (identifier) @name)
   (static_item name: (identifier) @name)
@@ -89,6 +91,7 @@ export const CPP_DEFINITIONS = `
   (class_specifier name: (type_identifier) @name)
   (struct_specifier name: (type_identifier) @name)
   (enum_specifier name: (type_identifier) @name)
+  (union_specifier name: (type_identifier) @name body: (_))
   (type_definition declarator: (type_identifier) @name)
   (alias_declaration name: (type_identifier) @name)
   (namespace_definition name: (namespace_identifier) @name)

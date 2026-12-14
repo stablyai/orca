@@ -2926,7 +2926,8 @@
         "retryAll": "Retry all",
         "updateAllNarrow": "Update all",
         "retryAllNarrow": "Retry all",
-        "manualHelp": "Manual update for {{name}}",
+        "manualHelpIcon": "About manual update",
+        "howToUpdate": "How to update",
         "updatingCount": "{{value0}} updating",
         "failedCount": "{{value0}} failed",
         "failed": "Failed"
@@ -4370,7 +4371,8 @@
         "parentViewFailed": "Claude could not open the parent conversation. Try again in the Claude pane.",
         "childViewFailed": "Claude could not open this agent. Try again in the Claude pane.",
         "parentNavigationSetup": "Claude could not open the parent conversation. Enable subagent navigation in Settings → Agents, then restart Claude in this pane.",
-        "subagentNavigationSetup": "Enable Claude subagent navigation in Settings → Agents, then launch Claude 2.1.300+ in Orca. Check that keybindings.json still binds Ctrl+Alt+G, H, or V to command:orca-agent-view.",
+        "subagentNavigationPolicyBlocked": "Your organization’s Claude policy blocks plugins, so Orca can’t open subagents from the sidebar.",
+        "subagentNavigationSetup": "Enable Claude CLI subagent navigation in Settings → Agents, then launch Claude 2.1.300+ in Orca. Check that keybindings.json still binds Ctrl+Alt+G, H, or V to command:orca-agent-view.",
         "permissionPrompt": "Answer Claude’s permission prompt before switching agents."
       },
       "wslHostWindowsDriveRefusal": {
@@ -5888,7 +5890,9 @@
           "linearViewNotFound": "Saved Linear view was not found.",
           "linearViewRestoreFailed": "Failed to restore saved Linear view."
         },
-        "shownCount_one": "{{count}} shown"
+        "shownCount_one": "{{count}} shown",
+        "gitlabSearchIssues": "Search GitLab issues or #123",
+        "gitlabSearchMrs": "Search GitLab merge requests"
       },
       "Terminal": {
         "73768427cf": "Close",
@@ -14936,7 +14940,7 @@
           "updated": "Updated",
           "failed": "Update failed",
           "nodeServerHelp": "Install the newer Orca release on the server, then restart orca serve.",
-          "oldOrcadUpdateHelp": "Update {{name}} once on the server. After that you can update it from here.",
+          "oldOrcadUpdateHelp": "This server is on an older version that doesn't support cross-machine updates. Update it once on the server itself, then you can update it from here.",
           "updaterNotStartedHelp": "Orca on this server has not started its updater. Restart Orca there and check again, or update it on the server.",
           "headlessServeHelp": "This server runs orca serve without an update supervisor. Update Orca on the server, then restart its service.",
           "systemPackageHelp": "Update Orca on the server with its package manager, for example apt or dnf for a .deb or .rpm.",
@@ -15831,7 +15835,11 @@
           "keyStoredOnHostHelp": "Stored on {{host}} and sent from there only to the selected site for usage refreshes. It takes priority over the ZCode CLI sign-in.",
           "usingCliOnHostHelp": "Orca reads the selected Coding Plan from the ZCode CLI credential store on {{host}}. Save an API key below to link the plan there instead.",
           "notConfiguredOnHostHelp": "Save the plan API key below, or sign in with the ZCode CLI on {{host}}.",
-          "keyOnHostDescription": "Paste the API key from the selected console’s API Keys page. Stored on {{host}} and sent from there only to that site for usage refreshes."
+          "keyOnHostDescription": "Paste the API key from the selected console’s API Keys page. Stored on {{host}} and sent from there only to that site for usage refreshes.",
+          "keyStoredOnHostHelpNoName": "Stored on the remote server and sent from there only to the selected site for usage refreshes. It takes priority over the ZCode CLI sign-in.",
+          "usingCliOnHostHelpNoName": "Orca reads the selected Coding Plan from the ZCode CLI credential store on the remote server. Save an API key below to link the plan there instead.",
+          "notConfiguredOnHostHelpNoName": "Save the plan API key below, or sign in with the ZCode CLI on the remote server.",
+          "keyOnHostDescriptionNoName": "Paste the API key from the selected console’s API Keys page. Stored on the remote server and sent from there only to that site for usage refreshes."
         },
         "deltaMove": {
           "action": "Move the new projects…",
@@ -15937,10 +15945,16 @@
           "unreachableNoName": "Could not reach the remote server, so whether a key is saved there is unknown.",
           "sealedElsewhereForgettableNoName": "Saved by another Orca app on the remote server, which this one cannot read. Change it in that app, or forget it here.",
           "unreadableKeyNoName": "Orca on the remote server cannot read the saved key. Replace it or forget it.",
-          "miniMaxApiKeyDescription": "Paste the API key from your MiniMax console → API keys. Stored on {{host}} and sent from there to the selected MiniMax endpoint for usage refreshes. The API key takes priority over the cookie."
+          "miniMaxApiKeyDescription": "Paste the API key from your MiniMax console → API keys. Stored on {{host}} and sent from there to the selected MiniMax endpoint for usage refreshes. The API key takes priority over the cookie.",
+          "storedOnHostNoName": "Stored on the remote server",
+          "miniMaxStorageNoName": "Stored on the remote server and sent from there to the selected MiniMax endpoint for usage refreshes.",
+          "cookieNeedsDesktopNoName": "The remote server has no Orca desktop app to send a session cookie from. Save an API key instead.",
+          "cookieNeedsDesktopLocal": "Session cookies can only be sent from the Orca desktop app. Save an API key instead.",
+          "miniMaxApiKeyDescriptionNoName": "Paste the API key from your MiniMax console → API keys. Stored on the remote server and sent from there to the selected MiniMax endpoint for usage refreshes. The API key takes priority over the cookie."
         },
         "useUsageHostSettings": {
-          "updateFailed": "Could not update the setting on {{host}}."
+          "updateFailed": "Could not update the setting on {{host}}.",
+          "updateFailedNoName": "Could not update the setting on the remote server."
         },
         "nodeDistMirrorDialog": {
           "action": "Use a Node.js mirror…",
@@ -16146,8 +16160,12 @@
           "manualDeleteWarning": "Only do this if no other machine sharing this home runs Orca for this profile."
         },
         "claudeSubagentNavigation": {
-          "title": "Claude subagent navigation",
-          "description": "Open Claude subagents from the sidebar. Adds a shortcut to Claude’s keybindings.json and loads an Orca mod in new Orca panes. Requires Claude 2.1.300+ and status hooks. Turning off removes Orca’s shortcut; shortcuts you delete stay deleted.",
+          "title": "Claude CLI subagent navigation",
+          "description": "Click a Claude CLI subagent in the sidebar to open it in its terminal. Uses a small Orca plugin in Claude CLI terminals only. Turn off to stop loading it.",
+          "helpLabel": "About the Claude plugin",
+          "helpTooltip": "To open subagents from the sidebar, Orca loads a small local plugin in new Claude CLI terminals and adds a shortcut to Claude’s keybindings. Needs Claude 2.1.300+ and Agent status hooks; shortcuts you delete stay deleted.",
+          "policyTitle": "Skipped automatically.",
+          "policyBody": "Your organization’s Claude policy blocks plugins, so Claude CLI starts normally without it.",
           "search": {
             "subagent": "subagent",
             "navigation": "navigation",
@@ -27543,7 +27561,9 @@
       "openInSidebar": "Open in the sidebar",
       "openInSidebarCopy": "Type what you remember, or ask an agent: “find the session where we fixed the login timeout.”",
       "open": "Open",
-      "enableOnAll": "Enable everywhere"
+      "enableOnAll": "Enable everywhere",
+      "wslHostNotRunning": "Not running. Start it to change session search.",
+      "wslHostUnavailable": "Not available right now."
     },
     "dialog": {
       "select": "Select",
@@ -32143,6 +32163,7 @@
       "importedBefore": "{{bot}} came from this bot",
       "update": "Update {{bot}}",
       "copyMessage": "Copy message",
+      "copyFailed": "Failed to copy message",
       "dropHint": "Drop it here, or",
       "chooseFolder": "choose a folder…",
       "replyPlaceholder": "Paste its reply, if it wrote one",

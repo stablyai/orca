@@ -2545,9 +2545,10 @@
         "failedCount": "{{value0}} en échec",
         "failed": "Échec",
         "retryAll": "Tout réessayer",
-        "manualHelp": "Mise à jour manuelle de {{name}}",
         "updateAllNarrow": "Tout",
-        "retryAllNarrow": "Réessayer"
+        "retryAllNarrow": "Réessayer",
+        "manualHelpIcon": "À propos de la mise à jour manuelle",
+        "howToUpdate": "Comment mettre à jour"
       },
       "status": {
         "browserBlockGuidance": "Arrêtez le processus du navigateur (PID {{pids}}), puis réessayez. Son serveur continue de tourner.",
@@ -3993,8 +3994,9 @@
         "parentViewFailed": "Claude n'a pas pu ouvrir la conversation parente. Réessayez dans le volet Claude.",
         "childViewFailed": "Claude n'a pas pu ouvrir cet agent. Réessayez dans le volet Claude.",
         "parentNavigationSetup": "Claude n'a pas pu ouvrir la conversation parente. Activez la navigation entre sous-agents dans Paramètres → Agents, puis redémarrez Claude dans ce volet.",
-        "subagentNavigationSetup": "Activez la navigation des sous-agents Claude dans Paramètres → Agents, puis lancez Claude 2.1.300+ dans Orca. Vérifiez que keybindings.json associe toujours Ctrl+Alt+G, H ou V à command:orca-agent-view.",
-        "permissionPrompt": "Répondez à la demande d’autorisation de Claude avant de changer d’agent."
+        "subagentNavigationSetup": "Activez la navigation des sous-agents Claude CLI dans Paramètres → Agents, puis lancez Claude 2.1.300+ dans Orca. Vérifiez que keybindings.json associe toujours Ctrl+Alt+G, H ou V à command:orca-agent-view.",
+        "permissionPrompt": "Répondez à la demande d’autorisation de Claude avant de changer d’agent.",
+        "subagentNavigationPolicyBlocked": "La politique Claude de votre organisation bloque les plugins ; Orca ne peut donc pas ouvrir les sous-agents depuis la barre latérale."
       },
       "dropFailureReason": {
         "tooLarge": "Trop volumineux pour être envoyé vers cet hôte.",
@@ -5534,7 +5536,9 @@
           "linearProjectRestoreFailed": "Impossible de restaurer le projet Linear enregistré.",
           "linearViewNotFound": "La vue Linear enregistrée est introuvable.",
           "linearViewRestoreFailed": "Impossible de restaurer la vue Linear enregistrée."
-        }
+        },
+        "gitlabSearchIssues": "Rechercher des issues GitLab ou #123",
+        "gitlabSearchMrs": "Rechercher des merge requests GitLab"
       },
       "Terminal": {
         "73768427cf": "Fermer",
@@ -6558,7 +6562,9 @@
             "reattachingBody": "Orca reconnecte automatiquement ce terminal à {{server}}.",
             "serverReplacedTitle": "Cet hôte exécute un autre serveur Orca",
             "serverReplacedBody": "Orca se connecte à l’hôte avec un autre utilisateur SSH, ou son serveur a été réinstallé. La reconnexion ne peut donc pas restaurer ce terminal. Oubliez ce serveur dans les paramètres, puis connectez l’hôte SSH pour l’associer à son serveur actuel.",
-            "serverReplacedButton": "Ouvrir les paramètres du serveur"
+            "serverReplacedButton": "Ouvrir les paramètres du serveur",
+            "terminalNotFoundTitle": "Terminal introuvable sur {{server}}",
+            "terminalNotFoundBody": "Orca le rattachera dès son retour. Reconnectez-vous pour essayer maintenant."
           },
           "TerminalQuickCommandsSubmenu": {
             "3ccc7981bb": "Hôte indisponible",
@@ -14704,17 +14710,18 @@
           "restarting": "Redémarrage…",
           "updated": "Mis à jour",
           "failed": "Échec de la mise à jour",
-          "nodeServerHelp": "Les mises à jour à distance sont désactivées : ce serveur exécute Orca sans son programme de mise à jour intégré, comme le fait le serveur Node d’Orca (orcad). Installez la nouvelle version d’Orca sur le serveur, puis redémarrez orca serve.",
-          "updaterNotStartedHelp": "Les mises à jour à distance sont désactivées : Orca n’a pas démarré son programme de mise à jour sur ce serveur. Redémarrez Orca sur le serveur et vérifiez à nouveau, ou mettez-le à jour sur place.",
-          "headlessServeHelp": "Les mises à jour à distance sont désactivées : ce serveur exécute orca serve sans superviseur de mise à jour, il ne peut donc pas redémarrer sur une nouvelle version. Mettez à jour Orca sur le serveur, puis redémarrez son service.",
-          "systemPackageHelp": "Les mises à jour à distance sont désactivées : Orca a été installé sur ce serveur par un paquet système ou un autre installateur qui doit le mettre à jour. Mettez-le à jour de la même façon, par exemple avec apt ou dnf pour un .deb ou un .rpm.",
-          "disabledByHostPolicyHelp": "Les mises à jour à distance sont désactivées. L’administrateur de ce serveur a désactivé les mises à jour d’Orca.",
-          "devBuildHelp": "Les mises à jour à distance sont désactivées : ce serveur exécute une version de développement. Mettez-la à jour depuis son dépôt source.",
-          "legacyHelp": "Les mises à jour à distance ne sont pas disponibles pour ce serveur. Mettez Orca à jour sur le serveur.",
+          "nodeServerHelp": "Installez la nouvelle version d’Orca sur le serveur, puis redémarrez orca serve.",
+          "updaterNotStartedHelp": "Orca n’a pas démarré son programme de mise à jour sur ce serveur. Redémarrez Orca sur le serveur et vérifiez à nouveau, ou mettez-le à jour sur place.",
+          "headlessServeHelp": "Ce serveur exécute orca serve sans superviseur de mise à jour. Mettez à jour Orca sur le serveur, puis redémarrez son service.",
+          "systemPackageHelp": "Mettez à jour Orca sur le serveur avec son gestionnaire de paquets, par exemple apt ou dnf pour un .deb ou un .rpm.",
+          "disabledByHostPolicyHelp": "L’administrateur de ce serveur a désactivé les mises à jour d’Orca.",
+          "devBuildHelp": "Ce serveur exécute une version de développement. Mettez-la à jour depuis son dépôt source.",
+          "legacyHelp": "Mettez Orca à jour sur l’hôte du serveur.",
           "managedOverSshRowMenuHelp": "Ce client de bureau met à jour ce serveur via SSH. Dans « Serveurs Orca distants », choisissez « Mettre à jour Orca sur cet hôte » dans le menu ⋯ du serveur.",
           "olderThanClient": "Plus ancien que cette application",
-          "pinnedUpdateUnsupportedHelp": "Les mises à jour à distance sont désactivées : ce serveur est trop ancien pour appliquer la politique de mise à jour de votre équipe. Mettez Orca à jour manuellement sur le serveur une seule fois pour activer les mises à jour automatiques.",
-          "updatesDisabledByPolicyHelp": "Les mises à jour à distance sont désactivées : votre équipe a désactivé les mises à jour d’Orca."
+          "pinnedUpdateUnsupportedHelp": "Ce serveur est trop ancien pour appliquer la politique de mise à jour de votre équipe. Mettez Orca à jour une fois sur le serveur pour activer les mises à jour automatiques.",
+          "updatesDisabledByPolicyHelp": "Votre équipe a désactivé les mises à jour d’Orca.",
+          "oldOrcadUpdateHelp": "Ce serveur utilise une ancienne version qui ne prend pas en charge les mises à jour entre machines. Mettez-le à jour une fois sur le serveur lui-même, puis vous pourrez le mettre à jour d’ici."
         },
         "BrowserLinkRoutingSetting": {
           "description": "Ouvre les liens http(s) de tout Orca dans son navigateur intégré. Les pages de connexion et {{shortcut}} utilisent toujours votre navigateur système.",
@@ -15498,7 +15505,11 @@
           "keyStoredOnHostHelp": "Enregistrée sur {{host}} et envoyée depuis cet hôte uniquement au site sélectionné pour actualiser l’utilisation. Elle a priorité sur la connexion de la CLI ZCode.",
           "usingCliOnHostHelp": "Orca lit le Coding Plan sélectionné dans le magasin d’identifiants de la CLI ZCode sur {{host}}. Enregistrez une clé API ci-dessous pour y lier le plan.",
           "notConfiguredOnHostHelp": "Enregistrez la clé API du plan ci-dessous, ou connectez-vous avec la CLI ZCode sur {{host}}.",
-          "keyOnHostDescription": "Collez la clé API depuis la page API Keys de la console sélectionnée. Elle est enregistrée sur {{host}} et envoyée depuis cet hôte uniquement à ce site pour actualiser l’utilisation."
+          "keyOnHostDescription": "Collez la clé API depuis la page API Keys de la console sélectionnée. Elle est enregistrée sur {{host}} et envoyée depuis cet hôte uniquement à ce site pour actualiser l’utilisation.",
+          "keyStoredOnHostHelpNoName": "Enregistrée sur le serveur distant et envoyée depuis ce serveur uniquement au site sélectionné pour actualiser l’utilisation. Elle a priorité sur la connexion de la CLI ZCode.",
+          "usingCliOnHostHelpNoName": "Orca lit le Coding Plan sélectionné dans le magasin d’identifiants de la CLI ZCode sur le serveur distant. Enregistrez une clé API ci-dessous pour y lier le plan.",
+          "notConfiguredOnHostHelpNoName": "Enregistrez la clé API du plan ci-dessous, ou connectez-vous avec la CLI ZCode sur le serveur distant.",
+          "keyOnHostDescriptionNoName": "Collez la clé API depuis la page API Keys de la console sélectionnée. Elle est enregistrée sur le serveur distant et envoyée depuis ce serveur uniquement à ce site pour actualiser l’utilisation."
         },
         "sshManagedHostRemove": {
           "descriptionServerHost": "Orca s’exécute sur {{label}}. Dans Serveurs Orca distants, ouvrez le menu ⋯ de {{label}} et choisissez Arrêter… pour retirer Orca de l’hôte, ou Oublier… si l’hôte n’existe plus. Vous pourrez ensuite supprimer cet hôte SSH.",
@@ -15782,10 +15793,16 @@
           "unreachableNoName": "Impossible de joindre le serveur distant : on ne sait donc pas si une clé y est enregistrée.",
           "sealedElsewhereForgettableNoName": "Enregistrée par une autre application Orca sur le serveur distant, que celle-ci ne peut pas lire. Modifiez-la dans cette application ou oubliez-la ici.",
           "unreadableKeyNoName": "Orca sur le serveur distant ne peut pas lire la clé enregistrée. Remplacez-la ou oubliez-la.",
-          "miniMaxApiKeyDescription": "Collez la clé API depuis votre console MiniMax → API keys. Elle est enregistrée sur {{host}} et envoyée depuis cet hôte au point de terminaison MiniMax sélectionné pour actualiser l’utilisation. La clé API a priorité sur le cookie."
+          "miniMaxApiKeyDescription": "Collez la clé API depuis votre console MiniMax → API keys. Elle est enregistrée sur {{host}} et envoyée depuis cet hôte au point de terminaison MiniMax sélectionné pour actualiser l’utilisation. La clé API a priorité sur le cookie.",
+          "storedOnHostNoName": "Enregistrée sur le serveur distant",
+          "miniMaxStorageNoName": "Enregistrée sur le serveur distant et envoyée depuis ce serveur au point de terminaison MiniMax sélectionné pour actualiser l’utilisation.",
+          "cookieNeedsDesktopNoName": "Le serveur distant n’a pas l’application de bureau Orca pour envoyer un cookie de session. Enregistrez plutôt une clé API.",
+          "cookieNeedsDesktopLocal": "Les cookies de session ne peuvent être envoyés que depuis l’application de bureau Orca. Enregistrez plutôt une clé API.",
+          "miniMaxApiKeyDescriptionNoName": "Collez la clé API depuis votre console MiniMax → API keys. Elle est enregistrée sur le serveur distant et envoyée depuis ce serveur au point de terminaison MiniMax sélectionné pour actualiser l’utilisation. La clé API a priorité sur le cookie."
         },
         "useUsageHostSettings": {
-          "updateFailed": "Impossible de mettre à jour le réglage sur {{host}}."
+          "updateFailed": "Impossible de mettre à jour le réglage sur {{host}}.",
+          "updateFailedNoName": "Impossible de mettre à jour le réglage sur le serveur distant."
         },
         "nodeDistMirrorDialog": {
           "action": "Utiliser un miroir Node.js…",
@@ -16297,15 +16314,19 @@
           "manualDeleteWarning": "Ne faites cela que si aucune autre machine partageant ce dossier personnel n’exécute Orca pour ce profil."
         },
         "claudeSubagentNavigation": {
-          "title": "Navigation entre sous-agents Claude",
-          "description": "Ouvrez les sous-agents Claude depuis la barre latérale. Ajoute un raccourci au keybindings.json de Claude et charge un mod Orca dans les nouveaux volets Orca. Nécessite Claude 2.1.300+ et les hooks d’état. La désactivation supprime le raccourci d’Orca ; les raccourcis que vous supprimez restent supprimés.",
+          "title": "Navigation entre sous-agents Claude CLI",
+          "description": "Cliquez sur un sous-agent Claude CLI dans la barre latérale pour l’ouvrir dans son terminal. Utilise un petit plugin Orca uniquement dans les terminaux Claude CLI. Désactivez pour ne plus le charger.",
           "search": {
             "subagent": "sous-agent",
             "navigation": "navigation",
             "plugin": "plugin",
             "mod": "mod",
             "shortcut": "raccourci"
-          }
+          },
+          "helpLabel": "À propos du plugin Claude",
+          "helpTooltip": "Pour ouvrir les sous-agents depuis la barre latérale, Orca charge un petit plugin local dans les nouveaux terminaux Claude CLI et ajoute un raccourci aux raccourcis clavier de Claude. Nécessite Claude 2.1.300+ et les hooks d’état d’agent ; les raccourcis que vous supprimez restent supprimés.",
+          "policyTitle": "Ignoré automatiquement.",
+          "policyBody": "La politique Claude de votre organisation bloque les plugins ; Claude CLI démarre donc normalement sans lui."
         },
         "PluginUpdateReview": {
           "title": "Examiner la mise à jour de {{value0}}",
@@ -27489,7 +27510,32 @@
       "commitPlaceholder": "Message de commit",
       "batchPushPr": "Push & PR ({{count}})",
       "includedSummary": "{{included}} dépôts sur {{total}} inclus",
-      "includeAll": "Tout inclure"
+      "includeAll": "Tout inclure",
+      "unavailable": "Indisponible",
+      "projectOverview": "Checkouts d’origine",
+      "projectHint": "Vue en lecture seule. Créez un espace de travail pour travailler sur des branches distinctes.",
+      "createWorkspace": "Créer un espace de travail",
+      "missingMember": "{{name}} est indisponible",
+      "loadingOverview": "Vérification des dépôts…",
+      "detachedHead": "HEAD détaché",
+      "includeFile": "Inclure {{path}} dans le commit",
+      "changedDraft": "Les fichiers ou les branches ont changé. Vérifiez la sélection avant de commiter.",
+      "reviewed": "Confirmer la sélection",
+      "selectedCount_one": "{{count}} fichier sélectionné",
+      "selectedCount_many": "{{count}} fichiers sélectionnés",
+      "selectedCount_other": "{{count}} fichiers sélectionnés",
+      "upgradeActions": "Mettez à jour Orca sur l’hôte pour commiter et pousser en toute sécurité.",
+      "unavailableWarning": "Actualisez ou excluez les dépôts indisponibles pour continuer.",
+      "detached": "Basculez sur une branche avant de commiter ou de pousser.",
+      "hasConflicts": "Résolvez les conflits de fusion avant de commiter ou de pousser.",
+      "mixedBranches": "Les branches diffèrent. Sélectionnez un seul dépôt ou alignez les branches pour continuer.",
+      "missingCheckout": "Restaurez le checkout d’origine à {{path}}, puis actualisez.",
+      "stagedCount": "{{count}} uniquement indexés",
+      "stagedCount_one": "{{count}} uniquement indexé",
+      "stagedCount_many": "{{count}} uniquement indexés",
+      "stagedCount_other": "{{count}} uniquement indexés",
+      "unavailableDiff": "Fichier ou checkout indisponible. Restaurez-le ou actualisez la liste des dépôts.",
+      "retryDiff": "Réessayer le diff"
     },
     "sectionAgentStarted": "Démarré dans {{value0}}",
     "actionSaveFailed": "Impossible d’enregistrer cette action. Réessayez dans les paramètres.",
@@ -28885,7 +28931,11 @@
       },
       "notCheckedCount": "{{count}} non vérifié(s)",
       "notDeletedChildrenChanged": "Espace de travail non supprimé : ses espaces de travail enfants ont changé pendant que cette fenêtre était ouverte. Réessayez.",
-      "notDeletedChildrenUpdateFailed": "Espace de travail non supprimé : impossible de mettre à jour ses espaces de travail enfants. Réessayez."
+      "notDeletedChildrenUpdateFailed": "Espace de travail non supprimé : impossible de mettre à jour ses espaces de travail enfants. Réessayez.",
+      "taskBatchDescription": "Supprime ces espaces de travail d’Orca et efface leurs worktrees Git, y compris les fichiers ignorés. Les dépôts d’origine et les dossiers liés sont conservés.",
+      "taskDescription": "Supprime du disque tous les worktrees de cet espace de travail, y compris les fichiers ignorés. Les dépôts d’origine et les dossiers liés sont conservés.",
+      "taskChanges": "Commitez ou remisez les modifications dans chaque dépôt avant de supprimer.",
+      "taskUnavailable": "Orca n’a pas pu vérifier chaque dépôt. Restaurez les checkouts manquants à leur emplacement d’origine et réessayez."
     },
     "archiveTrust": {
       "deletedApproveTitle": "Approuver le script d’archivage de {{repo}} ?",
@@ -35208,6 +35258,9 @@
       "featureOff": "Désactivé",
       "turnOn": "Désactivé. Affichez-le pour le réactiver.",
       "moreOptions": "Plus d'options"
+    },
+    "createEntry": {
+      "outsideGit": "Créer hors Git"
     }
   },
   "emulatorPane": {
@@ -35684,7 +35737,13 @@
       "title": "Branches de base des membres ({{count}})",
       "overrideCount": "{{count}} remplacée(s)",
       "usingDefaults": "Valeurs par défaut du projet",
-      "memberInputAria": "Branche de base pour {{name}}"
+      "memberInputAria": "Branche de base pour {{name}}",
+      "choose": "Dépôts",
+      "include": "Inclure {{name}}",
+      "selected": "{{count}} sur {{total}}",
+      "selected_one": "{{count}} sur {{total}}",
+      "selected_many": "{{count}} sur {{total}}",
+      "selected_other": "{{count}} sur {{total}}"
     }
   },
   "orchestration": {
@@ -35876,7 +35935,8 @@
     "moveBackFailed": "Impossible de ramener les onglets.",
     "chip_one": "{{count}} onglet dans {{window}}",
     "chip_many": "{{count}} onglets dans {{window}}",
-    "chip_other": "{{count}} onglets dans {{window}}"
+    "chip_other": "{{count}} onglets dans {{window}}",
+    "hostOutdated": "Mettez à jour Orca sur le serveur de cet espace de travail pour déplacer ses onglets entre fenêtres."
   },
   "agentOptions": {
     "modelDescription": {

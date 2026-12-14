@@ -277,3 +277,68 @@ describe('Rust grouped {self} imports', () => {
     expect(separateLineTargets[0].isModule).toBeUndefined()
   })
 })
+
+describe('Rust nested use groups', () => {
+  beforeEach(() => {
+    clearDefinitionResolutionCache()
+  })
+
+  it('resolves items, aliases, and self inside rustfmt-style nested use groups', async () => {
+    const files: Record<string, string> = {
+      '/repo/src/lib.rs': `pub mod net;\npub mod util;\n`,
+      '/repo/src/net/mod.rs': `pub mod frame;\npub struct Conn;\npub struct Frame;\n`,
+      '/repo/src/net/frame.rs': `pub struct Frame;\npub fn parse(buf: &[u8]) -> usize { buf.len() }\n`,
+      '/repo/src/util.rs': `pub fn helper() {}\n`
+    }
+    const host: DefinitionSearchHost = {
+      searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false }),
+      readFile: async (p) => (files[p] ? { content: files[p] } : null),
+      pathsExist: async (paths) => paths.map((p) => p in files),
+      listDir: listDirOf(files)
+    }
+    const sourceText = [
+      'use crate::{',
+      '    net::{frame::{self, parse as parse_frame, Frame}, Conn},',
+      '    util::helper,',
+      '};',
+      'fn run(_: Frame, _: Conn) { parse_frame(&[]); helper(); frame::parse(&[]); }',
+      ''
+    ].join('\n')
+    const resolve = async (symbolName: string, text = sourceText): Promise<string[]> => {
+      const lines = text.split('\n')
+      const usageLine = lines.findIndex((line) => line.startsWith('fn run'))
+      const targets = await resolveSymbolDefinitions(
+        {
+          worktreePath: '/repo',
+          filePath: '/repo/src/client.rs',
+          relativePath: 'src/client.rs',
+          languageId: 'rust',
+          sourceText: text,
+          lineText: lines[usageLine],
+          lineNumber: usageLine + 1,
+          column: 1,
+          symbolName,
+          disableWorkspaceSearch: true
+        },
+        host
+      )
+      return targets.map((t) => `${t.relativePath}:${t.line}`)
+    }
+
+    expect(await resolve('Frame')).toEqual(['src/net/frame.rs:1'])
+    expect(await resolve('parse_frame')).toEqual(['src/net/frame.rs:2'])
+    expect(await resolve('Conn')).toEqual(['src/net/mod.rs:2'])
+    expect(await resolve('helper')).toEqual(['src/util.rs:1'])
+    expect(await resolve('frame')).toEqual(['src/net/frame.rs:1'])
+
+    const usage = 'fn run(_: Frame, _: Conn) {}\n'
+    const commentedBraceSources = [
+      `use crate::net::{\n    // Constructed with Frame { ...\n    Frame,\n    Conn,\n};\n${usage}`,
+      `use crate::net::{Frame, // the { frame\n    Conn};\n${usage}`
+    ]
+    for (const text of commentedBraceSources) {
+      expect(await resolve('Conn', text)).toEqual(['src/net/mod.rs:2'])
+      expect(await resolve('Frame', text)).toEqual(['src/net/mod.rs:3'])
+    }
+  })
+})
