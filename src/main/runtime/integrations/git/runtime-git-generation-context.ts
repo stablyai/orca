@@ -1,3 +1,5 @@
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import type { getPullRequestDraftContext } from '../../../text-generation/pull-request-context/pull-request-context'
@@ -59,6 +61,17 @@ export function getRuntimeGitGenerationSettings(
     )
   }
   return mergedSettings
+}
+
+/** Discovery accepts folder workspaces that lack a repo row, so also detect Windows WSL UNC paths. */
+export function localWslDistroForModelDiscovery(target: RuntimeGitTarget): string | undefined {
+  if (target.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
+    return undefined
+  }
+  return (
+    localGitOptionsForTarget(target).wslDistro ??
+    (process.platform === 'win32' ? parseWslUncPath(target.worktree.path)?.distro : undefined)
+  )
 }
 
 export function localAgentRuntimeTargetForTarget(

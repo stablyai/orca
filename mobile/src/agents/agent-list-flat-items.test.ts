@@ -70,10 +70,10 @@ describe('flattenAgentListItems', () => {
       )
     ).toEqual([
       ['heading', true],
-      ['row', 'host:host:lead', true, false, false],
+      ['row', 'host:host:w', true, false, false],
+      ['row', 'host:host:lead', false, false, true],
       ['row', 'host:host:lead>host:w', false, false, true],
-      ['row', 'host:host:idle', false, false, true],
-      ['row', 'host:host:w', false, true, true]
+      ['row', 'host:host:idle', false, true, true]
     ])
 
     const status = buildAgentList(input, {
@@ -84,15 +84,15 @@ describe('flattenAgentListItems', () => {
     const collapsed = flattenAgentListItems(status, 'status', () => false)
     expect(collapsed.at(-1)).toMatchObject({
       kind: 'idle-fold',
-      firstInGroup: false,
+      firstInGroup: true,
       lastInGroup: true,
-      showSeparator: true,
+      showSeparator: false,
       open: false
     })
     const idleKey = agentIdleDisclosureKey('status')
     const expanded = flattenAgentListItems(status, 'status', (k) => k === idleKey)
     expect(expanded.slice(-2)).toMatchObject([
-      { kind: 'idle-fold', lastInGroup: false, open: true },
+      { kind: 'idle-fold', firstInGroup: true, lastInGroup: false, open: true },
       { kind: 'row', firstInGroup: false, lastInGroup: true, showSeparator: true }
     ])
   })

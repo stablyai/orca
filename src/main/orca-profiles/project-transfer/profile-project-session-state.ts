@@ -8,11 +8,7 @@ import {
   sessionFieldsRemovedWithWorkspace
 } from './profile-project-session-field-disposition'
 import { removeWorkspaceSessionOwners } from '../../persistence/restoring-sessions/session-owner-removal'
-import {
-  isRepoWorktreeId,
-  ownerKeyBelongsToRepo,
-  removeRepoWorktreeRecord
-} from './profile-project-worktree-identity'
+import { isRepoWorktreeId, ownerKeyBelongsToRepo } from './profile-project-worktree-identity'
 
 function mergeTerminalTopologyRevisions(
   base: Record<string, number> | undefined,
@@ -143,13 +139,19 @@ export function removeRepoFromHostWorkspaceSessions(
 ): Partial<Record<ExecutionHostId, WorkspaceSessionState>> {
   // A moved repo's id names its host's live workspaces too; removing the local row spares them.
   if (isRecordedWslMovedRepo(repoId)) {
-    return { ...sessions }
+    return sessions ?? {}
   }
-  const next: Partial<Record<ExecutionHostId, WorkspaceSessionState>> = {}
+  let next: Partial<Record<ExecutionHostId, WorkspaceSessionState>> | null = sessions ? null : {}
   for (const [hostId, session] of Object.entries(sessions ?? {})) {
-    next[hostId as ExecutionHostId] = removeRepoFromWorkspaceSession(session, repoId)
+    const updated = removeRepoFromWorkspaceSession(session, repoId)
+    if (next) {
+      Reflect.set(next, hostId, updated)
+    } else if (updated !== session) {
+      next = { ...sessions }
+      Reflect.set(next, hostId, updated)
+    }
   }
-  return next
+  return next ?? sessions ?? {}
 }
 
 export function removeRepoFromWorkspaceSession(
@@ -171,28 +173,57 @@ export function removeRepoFromWorkspaceSession(
       }
     }
   }
-  const next =
-    ownerKeys.size > 0 ? removeWorkspaceSessionOwners(base, ownerKeys)! : structuredClone(base)
+  const afterOwners = ownerKeys.size > 0 ? removeWorkspaceSessionOwners(base, ownerKeys)! : base
+  let next: WorkspaceSessionState | null = null
+  const draft = (): WorkspaceSessionState => (next ??= { ...afterOwners })
   for (const field of SESSION_FIELDS_PRUNED_BY_OWNER_KEY) {
-    const record = next[field] as Record<string, unknown> | undefined
-    ;(next as Record<string, unknown>)[field] = removeRepoWorktreeRecord(record, repoId)
+    const raw: unknown = (next ?? afterOwners)[field]
+
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+      continue
+    }
+    let copy: Record<string, unknown> | null = null
+    for (const key of Object.keys(raw)) {
+      if (ownerKeyBelongsToRepo(key, repoId)) {
+        copy ??= { ...raw }
+        delete copy[key]
+      }
+    }
+    if (copy) {
+      Reflect.set(draft(), field, copy)
+    }
   }
-  if (next.terminalSurfaceTombstonesByPaneKey) {
-    next.terminalSurfaceTombstonesByPaneKey = Object.fromEntries(
-      Object.entries(next.terminalSurfaceTombstonesByPaneKey).filter(
-        ([, tombstone]) => !ownerKeyBelongsToRepo(tombstone.worktreeId, repoId)
-      )
+  if (afterOwners.terminalSurfaceTombstonesByPaneKey) {
+    const tombstones = afterOwners.terminalSurfaceTombstonesByPaneKey
+
+    let copy: typeof tombstones | null = null
+    for (const [key, tombstone] of Object.entries(tombstones)) {
+      if (ownerKeyBelongsToRepo(tombstone.worktreeId, repoId)) {
+        copy ??= { ...tombstones }
+        delete copy[key]
+      }
+    }
+    if (copy) {
+      draft().terminalSurfaceTombstonesByPaneKey = copy
+    }
+  }
+  if (afterOwners.activeWorktreeId && isRepoWorktreeId(repoId, afterOwners.activeWorktreeId)) {
+    draft().activeWorktreeId = null
+  }
+  const activeScope = afterOwners.activeWorkspaceKey
+    ? parseWorkspaceKey(afterOwners.activeWorkspaceKey)
+    : null
+  if (activeScope?.type === 'worktree' && isRepoWorktreeId(repoId, activeScope.worktreeId)) {
+    draft().activeWorkspaceKey = null
+  }
+  if (
+    afterOwners.activeWorktreeIdsOnShutdown?.some((worktreeId) =>
+      isRepoWorktreeId(repoId, worktreeId)
+    )
+  ) {
+    draft().activeWorktreeIdsOnShutdown = afterOwners.activeWorktreeIdsOnShutdown?.filter(
+      (worktreeId) => !isRepoWorktreeId(repoId, worktreeId)
     )
   }
-  if (next.activeWorktreeId && isRepoWorktreeId(repoId, next.activeWorktreeId)) {
-    next.activeWorktreeId = null
-  }
-  const activeScope = next.activeWorkspaceKey ? parseWorkspaceKey(next.activeWorkspaceKey) : null
-  if (activeScope?.type === 'worktree' && isRepoWorktreeId(repoId, activeScope.worktreeId)) {
-    next.activeWorkspaceKey = null
-  }
-  next.activeWorktreeIdsOnShutdown = next.activeWorktreeIdsOnShutdown?.filter(
-    (worktreeId) => !isRepoWorktreeId(repoId, worktreeId)
-  )
-  return next
+  return next ?? afterOwners
 }

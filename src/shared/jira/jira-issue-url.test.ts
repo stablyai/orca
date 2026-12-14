@@ -122,6 +122,13 @@ describe('parseJiraIssueUrl', () => {
       'SD-7',
       'https://jira.example.com',
       '/jira'
+    ],
+    [`${cloud}/jira/servicedesk/projects/SD/queues/issue/SD-123`, 'SD-123', cloud, ''],
+    [
+      'https://jira.example.com/projects/SD/queues/issue/SD-123',
+      'SD-123',
+      'https://jira.example.com',
+      ''
     ]
   ])('reads the issue from the board or issue view link %s', (url, issueKey, origin, sitePath) => {
     expect(parseJiraIssueUrl(url)).toEqual({ issueKey, origin, sitePath })

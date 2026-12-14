@@ -43,6 +43,8 @@ export type AutomaticAccountSwitchSkip = {
   /** Present when an onward hop stopped on this signed-out account. */
   onwardFrom?: string
   hop?: number
+  /** For `stays-on-profile`: the profile this chat keeps and the one new chats use. */
+  profiles?: { from: string; to: string }
 }
 
 export type AutomaticAccountSwitchResult =
@@ -112,7 +114,7 @@ export type AutomaticSwitchAdapter = {
   /** Returns the currently selected host account id when `cutId` is eligible for an onward hop. */
   onwardAccount?: (
     cutId: string,
-    record: AgentSessionRecord,
+    record: AgentSessionRecord | undefined,
     failedAccountId: string | undefined
   ) => string | undefined
   /** True while a signed-out continue's failing account is still selected and not re-authenticated. */

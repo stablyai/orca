@@ -2,6 +2,7 @@ import type { StateCreator } from 'zustand'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { hostCopyCodeText } from '@/lib/host-copy/host-copy-text'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type {
   ConnectCurrentOrcaProfileResult,
   CreateCloudLinkedOrcaProfileResult,
@@ -69,7 +70,7 @@ export const createOrcaProfilesAuthActions: StateCreator<
         toast.error(
           translate('auto.store.slices.orca.profiles.f0c9e11a6d', 'Failed to create cloud profile'),
           {
-            description: err instanceof Error ? err.message : String(err)
+            description: readIpcErrorDetail(err) ?? String(err)
           }
         )
         return null
@@ -138,7 +139,7 @@ export const createOrcaProfilesAuthActions: StateCreator<
           toast.error(
             translate('auto.store.slices.orca.profiles.33290e88ed', 'Failed to connect profile'),
             {
-              description: err instanceof Error ? err.message : String(err)
+              description: readIpcErrorDetail(err) ?? String(err)
             }
           )
         }
@@ -177,7 +178,7 @@ export const createOrcaProfilesAuthActions: StateCreator<
         toast.error(
           translate('auto.store.slices.orca.profiles.2f6c78a039', 'Failed to refresh profile auth'),
           {
-            description: err instanceof Error ? err.message : String(err)
+            description: readIpcErrorDetail(err) ?? String(err)
           }
         )
         return null
@@ -203,7 +204,7 @@ export const createOrcaProfilesAuthActions: StateCreator<
       } catch (err) {
         console.error('Failed to sign out of Orca profile:', err)
         toast.error(translate('auto.store.slices.orca.profiles.83600521e7', 'Failed to sign out'), {
-          description: err instanceof Error ? err.message : String(err)
+          description: readIpcErrorDetail(err) ?? String(err)
         })
         return null
       }
@@ -240,7 +241,7 @@ export const createOrcaProfilesAuthActions: StateCreator<
         toast.error(
           translate('auto.store.slices.orca.profiles.76deec8f58', 'Failed to switch organization'),
           {
-            description: err instanceof Error ? err.message : String(err)
+            description: readIpcErrorDetail(err) ?? String(err)
           }
         )
         return null

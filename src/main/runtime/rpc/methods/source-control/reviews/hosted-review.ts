@@ -1,3 +1,4 @@
+import { readTaskFolderReview } from '../../../../../source-control/task-folder-review'
 import { defineMethod } from '../../../core'
 import { supportsHostedReviewCreation } from '../../../../../../shared/source-control/hosted-review/hosted-review-creation-providers'
 import { UNSUPPORTED_HOSTED_REVIEW_PROVIDER } from '../../../../../source-control/hosted-review-creation'
@@ -22,6 +23,12 @@ export const HOSTED_REVIEW_METHODS = [
     share: 'not-shared',
     params: HostedReviewForBranch,
     handler: async (params, { runtime }) => {
+      if (params.taskFolderWorktreeId) {
+        return readTaskFolderReview(runtime.requireStore(), params.taskFolderWorktreeId, {
+          ...params,
+          repoPath: params.repo
+        })
+      }
       const fallbackGitHubPR =
         params.linkedGitHubPR == null ? (params.fallbackGitHubPR ?? null) : null
       return runtime.getHostedReviewForBranch({

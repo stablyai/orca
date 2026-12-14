@@ -67,8 +67,8 @@ export function flattenAgentListItems(
       section,
       first: sectionIndex === 0
     })
-    const groupEntries = expandRows(section, section.rows, '')
-    const idleRows = section.idleRows ?? []
+    const groupEntries = section.kind === 'idle' ? [] : expandRows(section, section.rows, '')
+    const idleRows = section.kind === 'idle' ? section.rows : []
     if (idleRows.length > 0) {
       const open = isOpen(idleKey)
       groupEntries.push({

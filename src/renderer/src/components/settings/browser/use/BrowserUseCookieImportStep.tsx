@@ -87,9 +87,9 @@ export function BrowserUseCookieImportStep({
       keywords={getBrowserUsePaneSearchEntries()[1].keywords}
       className="rounded-xl border border-border/60 bg-card/50 p-4"
     >
-      <div className="flex items-start gap-3">
+      <div className="flex flex-wrap items-start gap-3">
         <StepBadge index={2} state={cookiesImported ? 'done' : busy ? 'in-progress' : 'pending'} />
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="min-w-0 grow basis-40 space-y-1">
           <p className="text-sm font-medium">
             {t('auto.components.settings.BrowserUsePane.b3e79d1c51', 'Import browser cookies')}
           </p>
@@ -118,7 +118,7 @@ export function BrowserUseCookieImportStep({
           variant={cookiesImported ? 'outline' : 'default'}
           size="sm"
           disabled={busy}
-          className="gap-1.5"
+          className="ml-auto"
           onClick={() => void openImport()}
         >
           {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Import className="size-3.5" />}

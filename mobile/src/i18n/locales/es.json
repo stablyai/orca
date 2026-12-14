@@ -731,6 +731,7 @@
       "noEffortLevels": "No hay niveles de esfuerzo disponibles",
       "toggleOption": "Alternar {{value0}}",
       "ultra": "Supremo",
+      "persistent": "Persistente",
       "xhigh": "Muy alto",
       "xhighShort": "Muy alto",
       "ultracode": "Ultracode",
@@ -4071,6 +4072,7 @@
       "notSignedIn": "{{agent}} no ha iniciado sesión.",
       "previousExitUnverifiable": "No se pudo detener la ejecución anterior de {{agent}}.",
       "sessionBackendChanged": "Antigravity ahora tiene la sesión iniciada de otra forma, así que este chat continúa en una conversación nueva que incluye sus mensajes anteriores.",
+      "sessionReplacedForMcpServers": "Es posible que la configuración de los servidores MCP de la conversación guardada esté desactualizada, por lo que este chat continúa en una nueva conversación con los mensajes anteriores.",
       "sessionRestoredWithHistory": "{{agent}} no pudo reabrir su sesión anterior, así que este chat continúa en una conversación nueva que incluye sus mensajes anteriores.",
       "providerExitedAnswer": "{{agent}} se detuvo, así que su respuesta no se envió. Envíe un mensaje para continuar.",
       "providerExitedRejection": "{{agent}} se detuvo antes de que se enviara este mensaje.",
@@ -4640,7 +4642,9 @@
       "waitMoment": "Espere un momento.",
       "mailOwnerUnconfirmed": "Orca no pudo confirmar que este mensaje siga estando dirigido a este chat.",
       "pickDropsApprovals": "Ese agente no puede pedir aprobación antes de actuar, y este chat pide aprobación, así que el chat sigue con su agente actual.",
-      "pickUnavailable": "Ese agente no está disponible en el equipo donde se ejecuta este chat, así que el chat sigue con su agente actual. Instálalo en ese equipo o elige otro agente."
+      "pickUnavailable": "Ese agente no está disponible en el equipo donde se ejecuta este chat, así que el chat sigue con su agente actual. Instálalo en ese equipo o elige otro agente.",
+      "workerTaskOpen": "Este chat aún tiene una tarea de worker abierta.",
+      "waitForWorkerTask": "Inténtalo de nuevo cuando termine esa tarea."
     },
     "workerAutoClose": {
       "badge": "Worker",
@@ -5741,7 +5745,11 @@
       "backToFilter": "Volver a «Filtrar y mostrar»",
       "which": "Cuáles",
       "show": "Mostrar",
-      "whichAfterSearch": "Cuáles (borra la búsqueda para cambiar)"
+      "whichAfterSearch": "Cuáles (borra la búsqueda para cambiar)",
+      "gitlabInbox": "Origen de la bandeja de entrada",
+      "gitlabInboxDefault": "Copia local predeterminada",
+      "gitlabInboxScope": "Todos los pendientes de la cuenta seleccionada",
+      "gitlabInboxUnavailable": "No disponible"
     },
     "itemComments": {
       "noComments": "Aún no hay comentarios",
@@ -6337,7 +6345,8 @@
       "loadLinearContextFailed": "Error al cargar el contexto de Linear",
       "loadMoreGitHubTasksFailed": "Error al cargar más tareas de GitHub",
       "loadTasksFailed": "Error al cargar las tareas",
-      "updateIssueSourceFailed": "Error al actualizar el origen de problemas"
+      "updateIssueSourceFailed": "Error al actualizar el origen de problemas",
+      "gitlabInboxSourceUnavailable": "El origen de la bandeja de entrada seleccionado no está disponible."
     },
     "projectBoard": {
       "addProjectFailed": "Error al agregar el proyecto.",
@@ -6741,6 +6750,7 @@
       "copyRunId": "Copiar ID de ejecución",
       "copyFailed": "No se pudo copiar",
       "searchRuns": "Buscar ejecuciones",
+      "searchAutomations": "Buscar automatizaciones",
       "filter": "Filtrar",
       "filterActive": "Filtrar, filtros activos: {{count}}",
       "reset": "Restablecer",
@@ -9931,6 +9941,7 @@
     "allWorkspaces": "Todos los espacios de trabajo",
     "includingLater": "Incluidos los que se añadan más adelante",
     "appliesToNewNote": "Los cambios se aplican a las sesiones nuevas.",
+    "workspacesBotsHint": "Para los bots, activa también «{{setting}}» en los ajustes de Herramientas de cada bot.",
     "allAgents": "Todos los agentes",
     "agentsOf": "{{on}} de {{total}}",
     "workspacesAll": "Todos",
