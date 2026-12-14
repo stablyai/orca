@@ -1,4 +1,4 @@
-import { useCallback, type CSSProperties } from 'react'
+import { useCallback, useLayoutEffect, type CSSProperties } from 'react'
 import { Columns2, Grid2X2, Maximize2, Minimize2, RotateCcw, Rows2, X } from 'lucide-react'
 import { WorkspaceChatSplitGrid } from './WorkspaceChatSplitGrid'
 import { Button } from '@/components/ui/button'
@@ -6,7 +6,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { cn } from '@/lib/class-names'
-import { registerTabGroupBody } from '@/components/tab-group/retained-pane/tab-group-body-geometry'
+import {
+  refreshTabGroupBodyRect,
+  registerTabGroupBody
+} from '@/components/tab-group/retained-pane/tab-group-body-geometry'
 import { tabGroupBodyAnchorName } from '@/components/tab-group/retained-pane/tab-group-body-anchor'
 import {
   getRepoExecutionHostId,
@@ -136,6 +139,14 @@ export function WorkspaceChatSplitLayout({
   entries: readonly ShownNativeChatSurfaceEntry[]
 }): React.JSX.Element {
   const t = useTranslate()
+  // ResizeObserver misses moves between equal-sized cells when a pane leaves the grid.
+  useLayoutEffect(() => {
+    for (const { anchorGroupId } of entries) {
+      if (anchorGroupId) {
+        refreshTabGroupBodyRect(anchorGroupId)
+      }
+    }
+  }, [entries])
   const actions = [
     {
       label: t('workspaceChatSplit.sideBySide', 'Show chats side by side'),
