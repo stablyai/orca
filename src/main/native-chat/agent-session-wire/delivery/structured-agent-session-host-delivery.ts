@@ -97,6 +97,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     | 'publishRestored'
     | 'readChildWork'
     | 'childWorkOpen'
+    | 'childWorkIncomplete'
     | 'readStopping'
     | 'publishStatus'
     | 'publishStatusAndSettlement'
@@ -113,6 +114,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     deps,
     sessions,
     readChildWork: input.clientDelivery.readChildWork,
+    childWorkIncomplete: input.clientDelivery.childWorkIncomplete,
     childWorkOpen: input.clientDelivery.childWorkOpen
   }
   const retainedWork = (sessionId: string, continuingId?: string) =>

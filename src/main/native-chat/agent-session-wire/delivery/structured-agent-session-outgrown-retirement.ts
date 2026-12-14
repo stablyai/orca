@@ -27,7 +27,10 @@ export function retainedStructuredAgentSessionWork(
   source: {
     deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'adapter'>
     sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
-  } & Pick<StructuredAgentSessionClientDelivery, 'readChildWork' | 'childWorkOpen'>,
+  } & Pick<
+    StructuredAgentSessionClientDelivery,
+    'readChildWork' | 'childWorkOpen' | 'childWorkIncomplete'
+  >,
   id: string,
   continuingId?: string
 ): RetirementDeps['work'] {
@@ -38,6 +41,8 @@ export function retainedStructuredAgentSessionWork(
         kind: 'child-work'
       }),
     childWork: () => source.readChildWork(id),
+    canReleaseAgents: () =>
+      deps.store.getRecord(id)?.provider === 'claude' && !source.childWorkIncomplete(id),
     childWorkOpen: () => source.childWorkOpen(id),
     // Durable orchestration dispatch custody survives idle-child eviction, so only live child work blocks replacement.
     providerHoldsDispatch: () =>

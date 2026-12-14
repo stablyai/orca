@@ -67,6 +67,17 @@ const limitAssistant = (text: string) => ({
   message: { content: [{ type: 'text', text }] }
 })
 
+it('keeps the model window when Claude sends only the Fable refusal line', () => {
+  const row = new ClaudeUsageLimits().assistant(
+    limitAssistant("You've hit your Fable limit · resets Oct 20, 11pm (UTC)"),
+    NOW
+  )
+  expect(readAgentSessionFailureFact(row?.failure)?.usageLimit).toEqual({
+    window: 'weeklyModel',
+    resetsAt: Date.parse('2026-10-20T23:00:00Z')
+  })
+})
+
 it("reads the CLI's own limit line as a usage limit, with a rejection's reset", () => {
   const limits = new ClaudeUsageLimits()
   limits.observe(

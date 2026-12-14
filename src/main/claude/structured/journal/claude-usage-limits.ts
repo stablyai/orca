@@ -21,6 +21,7 @@ import { claudeLimitLine } from './claude-limit-line'
 const CLAUDE_LIMIT_WINDOWS: Record<string, AgentSessionUsageLimitWindow> = {
   five_hour: 'session',
   seven_day: 'weekly',
+  seven_day_fable: 'weeklyModel',
   seven_day_opus: 'weeklyModel',
   seven_day_sonnet: 'weeklyModel',
   seven_day_overage_included: 'weeklyModel',

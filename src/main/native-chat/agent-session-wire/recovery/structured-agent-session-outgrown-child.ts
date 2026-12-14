@@ -102,6 +102,31 @@ async function launchedWithOtherTools(
   return await changed().catch(() => false)
 }
 
+// A refused lead can leave subagents waiting forever. Commands and unobserved work still hold it.
+export function usageLimitedChildHasOpenWork(
+  reads: StructuredAgentSessionChildWorkReads & {
+    childWork: () => readonly AgentChildWorkView[] | undefined
+    canReleaseAgents?: () => boolean
+  },
+  work: JournalWorkAnswer<'child-work'> | null
+): boolean {
+  return structuredAgentSessionChildHasOpenWork(
+    {
+      ...reads,
+      childWorkOpen: () => {
+        if (!reads.childWorkOpen()) {
+          return false
+        }
+        const live = reads.canReleaseAgents?.()
+          ? reads.childWork()?.filter((child) => child.membership === 'live')
+          : undefined
+        return !live?.length || live.some((child) => child.kind !== 'agent')
+      }
+    },
+    work
+  )
+}
+
 /** Retire under serialization only when no work is owed; failed Stop leaves a close for startup to join. */
 export async function retireOutgrownStructuredAgentSessionChild(
   sessionId: string,
@@ -110,6 +135,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     /** Read records only for child endings the lead has not answered. */
     work: StructuredAgentSessionChildWorkReads & {
       childWork: () => readonly AgentChildWorkView[] | undefined
+      canReleaseAgents?: () => boolean
     }
     launchPermission?: () => Promise<AgentChatPermissionChoice | null>
     launchAccountHome?: () => Promise<AgentSessionAccountHome | null>
@@ -195,7 +221,9 @@ export async function retireOutgrownStructuredAgentSessionChild(
   const work = await deps.work.currentWork()
   const spentAccount = reason === 'usage-limit' || reason === 'signed-out'
   const owes = () =>
-    structuredAgentSessionChildHasOpenWork(deps.work, work) ||
+    (reason === 'usage-limit'
+      ? usageLimitedChildHasOpenWork(deps.work, work)
+      : structuredAgentSessionChildHasOpenWork(deps.work, work)) ||
     (!spentAccount && owesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork()))
   if (owes()) {
     return

@@ -40,31 +40,34 @@ async function retire(
     duringWorkRead?: () => void
     childWorkOpensBeforeStop?: boolean
     settledChildWork?: boolean
+    live?: 'agent' | 'command'
+    active?: boolean
     launchAccountKey?: string
     accountSwitch?: boolean
   } = {}
 ): Promise<boolean> {
   let stopped = false
-  let childWorkOpen = false
-  const childWork = race.settledChildWork
-    ? [
-        {
-          id: 'sub-1',
-          kind: 'agent' as const,
-          state: 'done' as const,
-          membership: 'settled' as const,
-          firstObservedAt: 100,
-          observedAt: 500,
-          settledAt: 500,
-          stoppable: false,
-          invocation: { invocationId: 'inv-1', generation: 1 }
-        }
-      ]
-    : []
+  let childWorkOpen = Boolean(race.live)
+  const childWork =
+    race.settledChildWork || race.live
+      ? [
+          {
+            id: 'sub-1',
+            kind: race.live ?? ('agent' as const),
+            state: 'done' as const,
+            membership: race.live ? ('live' as const) : ('settled' as const),
+            firstObservedAt: 100,
+            observedAt: 500,
+            settledAt: 500,
+            stoppable: false,
+            invocation: { invocationId: 'inv-1', generation: 1 }
+          }
+        ]
+      : []
   const workAnswer = {
     kind: 'child-work' as const,
     working: false,
-    activeTurn: false,
+    activeTurn: race.active === true,
     actionablePrompt: false,
     newestTurnCompletedAt: undefined
   }
@@ -75,6 +78,7 @@ async function retire(
         return workAnswer
       },
       childWork: () => childWork,
+      canReleaseAgents: () => true,
       childWorkOpen: () => childWorkOpen,
       providerHoldsDispatch: () => false
     },
@@ -90,7 +94,7 @@ async function retire(
         }
       : {}),
     stopAgent: async (_id, onlyIf) => {
-      childWorkOpen = race.childWorkOpensBeforeStop === true
+      childWorkOpen ||= race.childWorkOpensBeforeStop === true
       stopped = !onlyIf || onlyIf()
     },
     logger: { warn: vi.fn(), error: vi.fn() }
@@ -99,6 +103,13 @@ async function retire(
 }
 
 describe('retireOutgrownStructuredAgentSessionChild', () => {
+  it('releases stalled Claude agents after a refusal while a command or active turn still holds', async () => {
+    const { session } = usageLimitedSession()
+    expect(await retire(session, { live: 'agent' })).toBe(true)
+    expect(await retire(session, { live: 'command' })).toBe(false)
+    expect(await retire(session, { live: 'agent', active: true })).toBe(false)
+  })
+
   it('retires a usage-limited agent that stayed idle', async () => {
     const { session } = usageLimitedSession()
     expect(await retire(session)).toBe(true)

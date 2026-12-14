@@ -16,7 +16,7 @@ import {
   isUsageLimitChatOpen
 } from './structured-agent-session-usage-limit-disposition'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
-import { structuredAgentSessionChildHasOpenWork } from '../termination/structured-agent-session-idle-sweep'
+import { usageLimitedChildHasOpenWork } from './structured-agent-session-outgrown-child'
 import { retainedStructuredAgentSessionWork } from '../delivery/structured-agent-session-outgrown-retirement'
 import { sameAccountHome } from './structured-agent-session-usage-limit-relaunch'
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
@@ -263,7 +263,7 @@ export function start(
         return false
       }
       const work = retainedStructuredAgentSessionWork(context, id)
-      return structuredAgentSessionChildHasOpenWork(work, await work.currentWork())
+      return usageLimitedChildHasOpenWork(work, await work.currentWork())
     },
     send: (params) => host.send({ callerKey: 'trusted-local:usage-limit-continue' }, params),
     publish: delivery.publishStatus,
