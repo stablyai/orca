@@ -19,6 +19,7 @@ import {
 import { statusOf } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 import { BOT_ITEM_WAITING_CHECK_BACK_WHY } from './bot-item-waiting-check-back'
+import { isOwnerToldWorker, ownerToldWorkerMailLine } from './bot-item-worker-owner-message'
 
 const STATUS_WORDS: Record<BotItemStatus, string> = {
   planned: 'Planned',
@@ -93,6 +94,9 @@ export function botItemChangeMail(
         ? `Item ${item.number} has waited 3 days on '${inlineUntrusted(note, 400)}' with nothing set to wake you.`
         : `Item ${item.number} has waited 3 days with nothing set to wake you.`
       return `- ${waited} Check it, then set a wait, move it, or close it. (event ${botItemEventId(event.id)})`
+    }
+    if (isOwnerToldWorker(event)) {
+      return ownerToldWorkerMailLine(item.number, event)
     }
     const said = event.kind === 'commented' ? commentWords(event, imagesBefore) : ''
     imagesBefore += event.kind === 'commented' ? botItemCommentImages(event.data).length : 0
