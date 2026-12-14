@@ -12,6 +12,7 @@ export type MobileMediaPlaybackProps = {
   mimeType: string
   title: string
   onStreamFallback?: () => void
+  onStreamError?: (message: string) => void
   onRetry?: () => void
 }
 
@@ -27,15 +28,18 @@ export function MobileMediaPlayback({
   mimeType,
   title,
   onStreamFallback,
+  onStreamError,
   onRetry
 }: MobileMediaPlaybackProps) {
   const styles = useThemedStyles(filePreviewStylesSheet)
   const mediaRef = useRef<HTMLMediaElement>(null)
   const detachRef = useRef<(() => void) | null>(null)
   const fallbackRef = useRef(onStreamFallback)
+  const streamErrorRef = useRef(onStreamError)
   useEffect(() => {
     fallbackRef.current = onStreamFallback
-  }, [onStreamFallback])
+    streamErrorRef.current = onStreamError
+  }, [onStreamError, onStreamFallback])
   const [failure, setFailure] = useState('')
   const isAudio = mimeType.startsWith('audio/')
   // A 1ms media fragment nudges mobile WebViews to paint the first video frame before Play is tapped.
@@ -65,10 +69,12 @@ export function MobileMediaPlayback({
           detachRef.current = null
           fallbackRef.current?.()
         },
-        onError: (error) =>
-          failWith(
+        onError: (error) => {
+          const message =
             error instanceof Error && error.message ? error.message : unsupportedCodecMessage()
-          )
+          failWith(message)
+          streamErrorRef.current?.(message)
+        }
       })
       detachRef.current = detach
       return () => {
@@ -111,7 +117,11 @@ export function MobileMediaPlayback({
         fallbackRef.current()
         return
       }
-      setFailure((current) => current || unsupportedCodecMessage())
+      const message = unsupportedCodecMessage()
+      setFailure((current) => current || message)
+      if (stream !== undefined) {
+        streamErrorRef.current?.(message)
+      }
     }
   }
   if (isAudio) {

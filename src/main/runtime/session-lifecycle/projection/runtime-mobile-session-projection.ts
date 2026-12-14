@@ -6,7 +6,11 @@ import {
 } from '../../../../shared/agent-status/title/agent-title-owner'
 import { resolvePaneAgentOwnerRecord } from '../../../../shared/agent-status/identity/pane-agent-owner'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { RuntimeMobileSessionClientTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type {
+  RuntimeMobileSessionClientTab,
+  RuntimeMobileSessionTerminalTab
+} from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type {
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot
@@ -36,6 +40,14 @@ import {
 } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import { projectRuntimeMobileSessionTitle } from './runtime-mobile-session-title-projection'
 import { createRuntimeMobileTerminalSurfaceTitles } from './runtime-mobile-terminal-surface-title'
+
+function appliedSessionOptionsOf(
+  pty: RuntimePtyWorktreeRecord | null,
+  host: RuntimeMobileSessionProjectionHost
+): Pick<RuntimeMobileSessionTerminalTab, 'appliedSessionOptions'> {
+  const values = pty ? host.getUntypedLaunchSessionOptions(pty) : undefined
+  return values ? { appliedSessionOptions: { ...values } } : {}
+}
 
 export function projectRuntimeMobileSessionTabs(
   snapshot: RuntimeMobileSessionTabsSnapshot,
@@ -299,6 +311,7 @@ export function projectRuntimeMobileSessionTabs(
       ...(tab.launchDraftCreatedAt !== undefined
         ? { launchDraftCreatedAt: tab.launchDraftCreatedAt }
         : {}),
+      ...appliedSessionOptionsOf(terminalPty, host),
       isActive: tab.isActive,
       ...(terminalHandle
         ? { status: 'ready' as const, terminal: terminalHandle }

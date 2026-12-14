@@ -8,6 +8,7 @@ import {
   type WorkspaceSplitWindow
 } from '../../../../../shared/window-ownership/window-claims'
 import type {
+  WindowDropPoint,
   ClaimResult,
   TabWindowItem,
   WindowMoveTabsRequest
@@ -114,11 +115,13 @@ export function groupClaimOf(workspace: TabWindowWorkspace, groupId: string): Gr
 
 export async function moveTabToNewWindow(
   workspace: TabWindowWorkspace,
-  tabId: string
+  tabId: string,
+  dropPoint?: WindowDropPoint
 ): Promise<ClaimResult> {
   const item: TabWindowItem = { kind: 'tab', ...workspace, tabId }
   return await callRuntimeRpc<ClaimResult>(LOCAL_TARGET, 'window.claim', {
     item,
+    ...(dropPoint ? { dropPoint } : {}),
     target: 'new-window',
     cause: 'user',
     select: true

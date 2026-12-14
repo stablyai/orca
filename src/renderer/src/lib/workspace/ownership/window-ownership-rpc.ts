@@ -4,6 +4,7 @@ import type {
 } from '../../../../../shared/window-ownership/window-claims'
 import { isValidOwnershipSnapshot } from './window-ownership-snapshot-queries'
 import type {
+  WindowDropPoint,
   ClaimResult,
   ClaimTarget
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
@@ -15,7 +16,7 @@ const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 export async function claimWindowItem(
   item: WindowClaim,
   target: ClaimTarget,
-  options?: { readonly select?: boolean }
+  options?: { readonly select?: boolean; readonly dropPoint?: WindowDropPoint }
 ): Promise<ClaimResult> {
   if (typeof window === 'undefined' || !window.api?.runtime?.call) {
     return { ok: false, code: 'target_failed' }
@@ -24,6 +25,7 @@ export async function claimWindowItem(
     item,
     target,
     cause: 'user',
+    ...(options?.dropPoint ? { dropPoint: options.dropPoint } : {}),
     select: options?.select ?? true
   })
 }
@@ -31,7 +33,7 @@ export async function claimWindowItem(
 export async function claimWindowItems(
   items: readonly WindowClaim[],
   target: ClaimTarget,
-  options?: { readonly select?: boolean }
+  options?: { readonly select?: boolean; readonly dropPoint?: WindowDropPoint }
 ): Promise<ClaimResult> {
   if (typeof window === 'undefined' || !window.api?.runtime?.call) {
     return { ok: false, code: 'target_failed' }
@@ -46,6 +48,7 @@ export async function claimWindowItems(
     items,
     target,
     cause: 'user',
+    ...(options?.dropPoint ? { dropPoint: options.dropPoint } : {}),
     select: options?.select ?? true
   })
 }
