@@ -4,7 +4,9 @@ const REVEAL_TRIES = 30
 export function revealFleetHost(environmentId: string, tries = REVEAL_TRIES): void {
   window.requestAnimationFrame(() => {
     const id = CSS.escape(environmentId)
-    const card = document.querySelector(`[data-fleet-host="${id}"], [data-fleet-worker="${id}"]`)
+    const card = document.querySelector(
+      `[data-fleet-host="${id}"], [data-fleet-worker="${id}"], [data-fleet-remote-host="${id}"]`
+    )
     if (card) {
       card.scrollIntoView({ block: 'nearest' })
       return

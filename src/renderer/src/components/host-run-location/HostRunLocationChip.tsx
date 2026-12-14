@@ -5,9 +5,9 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { revealFleetHost } from '../status-bar/host-usage/reveal-fleet-host'
 import { useHostRunLocation, type HostRunLocationView } from './use-host-run-location'
+import { hostFleetDestination } from './host-fleet-destination'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type {
@@ -15,7 +15,6 @@ import type {
   HostRunLocationKind
 } from '../../../../shared/execution-host/host-run-location'
 import type { HostTrustTier } from '../../../../shared/orchestration/hosts/host-registry-contract'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { fleetTrustChoice } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 
 const KIND_ICONS: Record<HostRunLocationKind, typeof Laptop> = {
@@ -46,23 +45,6 @@ export function hostRunKindLabel(kind: HostRunLocationKind, t: Translate): strin
 
 function trustLabel(trust: HostTrustTier, t: Translate): string {
   return fleetTrustChoice(t, trust).label
-}
-
-/** Where a click takes the user: the coordinator's Fleet, scrolled to this host's card. */
-function fleetDestination(
-  view: HostRunLocationView
-): { target: RuntimeClientTarget; hostId: string | null } | null {
-  if (view.registry) {
-    return { target: view.registry.coordinator, hostId: view.registry.environmentId }
-  }
-  const { location } = view
-  if (location.kind !== 'coordinator') {
-    return null
-  }
-  const parsed = parseExecutionHostId(location.hostId)
-  return parsed?.kind === 'runtime'
-    ? { target: { kind: 'environment', environmentId: parsed.environmentId }, hostId: null }
-    : { target: { kind: 'local' }, hostId: null }
 }
 
 function isThisComputer(location: HostRunLocation): boolean {
@@ -99,7 +81,7 @@ export function HostRunLocationChipView({
   const openFleetPage = useAppStore((s) => s.openFleetPage)
   const { location } = view
   const Icon = KIND_ICONS[location.kind]
-  const destination = fleetDestination(view)
+  const destination = hostFleetDestination(view)
   const local = isThisComputer(location)
   const lines = [
     t('hostRunLocation.runsOn', 'Runs on {{name}}', { name: location.name }),
@@ -126,7 +108,7 @@ export function HostRunLocationChipView({
             if (!destination) {
               return
             }
-            openFleetPage({ target: destination.target })
+            openFleetPage(destination)
             if (destination.hostId) {
               revealFleetHost(destination.hostId)
             }

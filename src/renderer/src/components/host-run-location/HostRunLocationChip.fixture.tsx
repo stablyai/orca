@@ -6,7 +6,8 @@ import type { HostRunLocationView } from './use-host-run-location'
 const VIEWS: HostRunLocationView[] = [
   {
     location: { hostId: 'local', name: 'demo-laptop', kind: 'local', pool: null, trust: null },
-    registry: null
+    registry: null,
+    ownFleet: false
   },
   {
     location: {
@@ -16,7 +17,8 @@ const VIEWS: HostRunLocationView[] = [
       pool: null,
       trust: 'owner'
     },
-    registry: null
+    registry: null,
+    ownFleet: true
   },
   {
     location: {
@@ -26,7 +28,8 @@ const VIEWS: HostRunLocationView[] = [
       pool: null,
       trust: 'restricted'
     },
-    registry: null
+    registry: null,
+    ownFleet: false
   },
   {
     location: {
@@ -36,7 +39,8 @@ const VIEWS: HostRunLocationView[] = [
       pool: null,
       trust: 'owner'
     },
-    registry: null
+    registry: null,
+    ownFleet: false
   },
   {
     location: {
@@ -50,11 +54,13 @@ const VIEWS: HostRunLocationView[] = [
       facts: { hostClass: 'ephemeral', labels: { pool: 'light' }, trust: 'restricted' },
       coordinator: { kind: 'local' },
       environmentId: 'pod-1'
-    }
+    },
+    ownFleet: false
   },
   {
     location: { hostId: 'ssh:devbox', name: 'devbox', kind: 'ssh', pool: null, trust: null },
-    registry: null
+    registry: null,
+    ownFleet: false
   }
 ]
 

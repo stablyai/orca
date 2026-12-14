@@ -175,6 +175,7 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
           target: request?.target ?? { kind: 'local' },
           intent: request?.intent ?? null,
           label: request?.label ?? null,
+          hostId: request?.hostId ?? null,
           seq: state.fleetView.seq + 1
         },
         previousViewBeforeFleet:

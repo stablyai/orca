@@ -81,6 +81,8 @@ export type HostRunLocationView = {
   location: HostRunLocation
   /** The coordinator registry entry that named it, for opening it in Fleet. */
   registry: FleetRegistryHit | null
+  /** The host serves its own Fleet (this computer's is on, or the server advertises one). */
+  ownFleet: boolean
 }
 
 /** Name, kind, pool and trust of a host, as the chip and its tooltip show them. */
@@ -105,12 +107,13 @@ export function useHostRunLocation(hostId: ExecutionHostId, fleetOn: boolean): H
     (environmentId ? registryIndex.byEnvironmentId.get(environmentId) : undefined) ??
     (facts.installationId ? registryIndex.byInstallationId.get(facts.installationId) : undefined) ??
     null
+  const ownFleet = parsed?.kind === 'local' ? localCoordinator : facts.coordinator
   const location = resolveHostRunLocation({
     hostId,
     name,
     isVm,
-    isCoordinator: parsed?.kind === 'local' ? localCoordinator : facts.coordinator,
+    isCoordinator: ownFleet,
     registered: registry?.facts ?? null
   })
-  return { location, registry }
+  return { location, registry, ownFleet }
 }

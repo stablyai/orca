@@ -47,8 +47,14 @@ export default function FleetPage(): React.JSX.Element {
   const [selected, setSelected] = useState(opened)
   const [tab, setTab] = useState<FleetTab>('hosts')
   const [selectedOpen, setSelectedOpen] = useState(true)
-  // Each open of the page (a sidebar button or menu) starts at the coordinator it named.
-  useEffect(() => setSelected(opened), [opened, view.seq])
+  // Each open starts at the coordinator it named, open.
+  useEffect(() => {
+    setSelected(opened)
+    setSelectedOpen(true)
+    if (view.hostId) {
+      setTab('hosts')
+    }
+  }, [opened, view.hostId, view.seq])
   const coordinators = useFleetCoordinators(opened)
   const environments = useAppStore((s) => s.runtimeEnvironments)
   const pickerEnvironments = useMemo(() => {
