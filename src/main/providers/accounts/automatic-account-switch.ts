@@ -96,7 +96,7 @@ export async function switchAccountAfterLimit(
 ): Promise<AutomaticAccountSwitchResult | undefined> {
   let settings = deps.settings()
   const now = deps.now()
-  const after = automaticAccountSwitchAfter(settings, provider)
+  let after = automaticAccountSwitchAfter(settings, provider)
   const launchEnv = deps.launchEnv()
   if (
     after >= now ||
@@ -108,7 +108,6 @@ export async function switchAccountAfterLimit(
   const deadlineAt = now + SWITCH_LOCAL_OP_TIMEOUT_MS
   const bound = <T>(p: Promise<T>) => boundedSwitchAwait(p, deadlineAt, deps.now, superseded)
   const timed = <T>(p: Promise<T>) => withTimeoutResult(p, Math.max(1, deadlineAt - deps.now()))
-  const id = deps.lane.hostId(settings)
   let accounts = deps.lane.accounts(settings) ?? []
   const skipHome =
     provider === 'claude'
@@ -119,6 +118,11 @@ export async function switchAccountAfterLimit(
     ...deps,
     skipHome
   })
+  after = automaticAccountSwitchAfter(settings, provider)
+  if (after >= now || !deps.canPrepare()) {
+    return
+  }
+  const id = deps.lane.hostId(settings)
   accounts = deps.lane.accounts(settings) ?? []
   let paused = readPausedAccountIds(settings, provider)
   const handled = readAutomaticAccountSwitchHandledCuts(settings, provider)
