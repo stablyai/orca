@@ -42,7 +42,7 @@ export type BotConnectorStatus = { label: string; tone: BotConnectorStatusTone; 
 
 export const STATUS_DOT_CLASSES: Record<BotConnectorStatusTone, string> = {
   connected: 'size-1.5 shrink-0 rounded-full bg-status-success',
-  attention: 'size-1.5 shrink-0 rounded-full bg-foreground',
+  attention: 'size-1.5 shrink-0 rounded-full bg-status-warning',
   neutral: 'size-1.5 shrink-0 rounded-full bg-muted-foreground',
   warning: 'size-1.5 shrink-0 rounded-full bg-status-warning'
 }

@@ -12,6 +12,7 @@ import {
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { DSH_TRANSCRIPT_IMPORT } from './dsh-transcript-import'
+import { readDshConfiguredModel, resolveDshHomeForEnv } from './dsh-configured-model'
 
 // Chats and terminals share DSH's session store under `$DSH_HOME/sessions`; `--resume` reopens by id.
 const DSH_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -22,11 +23,6 @@ const DSH_SESSION_HISTORY: StructuredAgentSessionHistory = {
       targetless: [],
       markers: ['-r', '--resume']
     })
-}
-
-function resolveDshHomeForEnv(env: Readonly<Record<string, string>>, homePath: string): string {
-  const configured = env.DSH_HOME?.trim()
-  return configured ? configured : join(homePath, '.dsh')
 }
 
 function dshInstallDirectories(input: {
@@ -62,11 +58,11 @@ function dshInstallDirectories(input: {
   return [join(homePath, '.local', 'bin'), '/usr/local/bin']
 }
 
-/** Redirects a listing session's persistence to Orca's temp folder so user history stays untouched. */
-async function dshListingSessionFolderArgs(folder: string, args: string[]): Promise<string[]> {
+/** Keeps a listing or tool-free session's files in its own Orca run folder, out of user history. */
+async function dshSessionFolderArgs(folder: string, args: string[]): Promise<string[]> {
   const sessionsRoot = join(folder, 'sessions')
   await mkdir(sessionsRoot, { recursive: true, mode: 0o700 })
-  const patchPath = join(folder, 'listing-persistence.patch.json')
+  const patchPath = join(folder, 'session-persistence.patch.json')
   const patch = JSON.stringify([
     { id: 'session-persistence-jsonl', config: { root: sessionsRoot } },
     { id: 'session-query-sqlite', disabled: true }
@@ -118,12 +114,13 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
   account: directoryAccountBinding('DSH_HOME', (homePath) => join(homePath, '.dsh')),
   installDirectories: dshInstallDirectories,
   minimumVersions: ['0.2.0'],
+  configuredModel: (env) => readDshConfiguredModel(env),
   modelDiscovery: {
     kind: 'session',
     listingNamesConfiguredModel: false,
     inPrivateFolder: true,
     listsOnDemand: true,
-    argsInSessionFolder: dshListingSessionFolderArgs
+    argsInSessionFolder: dshSessionFolderArgs
   },
   modelConfigFiles: ({ env, homePath }) => {
     const dshHome = resolveDshHomeForEnv(env, homePath)
@@ -137,7 +134,8 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
       join(dshHome, 'settings.yaml'),
       join(dshHome, 'storages', 'settings.json'),
       join(dshHome, 'profiles', 'acp', 'cordis.patch.yml'),
-      join(dshHome, 'profiles', 'acp', 'package.json')
+      join(dshHome, 'profiles', 'acp', 'package.json'),
+      join(dshHome, 'profiles', 'desktop', 'cordis.patch.yml')
     ]
   },
   instructions: deliverDshInstructions,
@@ -146,5 +144,6 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
   sessionHistory: DSH_SESSION_HISTORY,
   // DSH ACP implements session/resume without transcript replay and has no session/delete.
   resumePreference: 'resume',
-  keepsEverySession: true
+  keepsEverySession: true,
+  toolFreeSessionStoreArgs: (folder) => dshSessionFolderArgs(folder, [])
 }

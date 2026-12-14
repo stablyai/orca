@@ -22,16 +22,20 @@ export function SkillUsageExamplesSection({
   const [selectedExampleId, setSelectedExampleId] = useState<string | null>(null)
 
   return (
-    <SettingsGroup title={heading} description={description} bodyClassName="py-4">
-      <div className="grid gap-2 sm:grid-cols-2">
+    <SettingsGroup
+      title={heading}
+      description={description}
+      bodyClassName="@container/examples py-4"
+    >
+      <div className="grid gap-2 @min-[520px]/examples:grid-cols-2">
         {examples.map((example) => {
           const Icon = resolveIcon(example)
           return (
             <Button
               key={example.id}
               type="button"
-              variant="ghost"
-              className="h-auto w-full justify-start whitespace-normal rounded-md border border-border/60 bg-muted/20 px-4 py-3 text-left hover:bg-muted/35 hover:text-foreground"
+              variant="outline"
+              className="h-auto w-full items-start justify-start @min-[520px]/examples:last:odd:col-span-2 whitespace-normal text-left"
               onClick={() => setSelectedExampleId(example.id)}
             >
               <div className="flex items-start gap-3">
