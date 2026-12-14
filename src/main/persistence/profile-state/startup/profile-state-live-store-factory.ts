@@ -2,7 +2,6 @@ import type { OnboardingAgentSurfaceCohort } from '../../../../shared/telemetry/
 import { ProtectedSecretPersistence } from '../../../credentials/protected-secret-persistence'
 import { hydrateProfileSecretsForLoad } from '../../loading-store/profile-loading/hydrate-profile-secrets'
 import { Store } from '../../loading-store/store'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { ensureProfileStatePreMigrationBackup } from '../backup/profile-state-pre-migration-backup'
 import { runProfileStateBackupWorker } from '../backup/profile-state-backup-worker'
 import {
@@ -47,9 +46,8 @@ export async function createLiveProfileStateStore(
   try {
     await authority.ready
     workerReady = true
-    // COMPAT(layout-owner): profile copy before the layout repairs at load; remove one release after the window-owned path is deleted.
+    // COMPAT(profile-pre-migration-backup): profile copy before the layout repairs at load; remove one release after the window-owned path is deleted.
     const skipLayoutOwnerLoadRepairs =
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
       (await ensureProfileStatePreMigrationBackup(options.databaseFile, options.profileId, (job) =>
         runProfileStateBackupWorker(job, {
           workerPath: workerOptions.backupWorkerPath,

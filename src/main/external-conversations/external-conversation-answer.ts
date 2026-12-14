@@ -27,13 +27,15 @@ export async function answerConversation(
   if (botRefusal) {
     return refused(botRefusal)
   }
-  // The cloud knows of its own answer, so it is never told as answered in Orca. Taken first: the
-  // agent may work on before the answer settles.
-  const keep = seam.events?.answering(link.paneKey, answer.promptId)
+  // The cloud knows of its own answer, so it is never told as answered in Orca. Taken before the
+  // agent hears it: the agent may work on before the answer settles.
+  let keep: (() => void) | undefined
   // Kept unless it surely landed: an unproven one at worst reads answered in Orca, as before.
   let outcome: Delivery | null = null
   try {
-    outcome = await answerChatPrompt(currentChat(host.chat), link, answer)
+    outcome = await answerChatPrompt(currentChat(host.chat), link, answer, (promptId) => {
+      keep = seam.events?.answering(link.paneKey, promptId)
+    })
     return outcome
   } finally {
     if (outcome?.outcome !== 'accepted') {

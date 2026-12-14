@@ -129,7 +129,6 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.inactiveClaudeAccountsGeneration += 1
     this.inactiveClaudeCache.clear()
     this.inactiveClaudeFetching.clear()
-    this.clearSwitchAccountChecks('claude:')
     this.lastInactiveClaudeFetchAt = 0
     this.lastClaudeCheckCompletedAt = null
     this.activeFailureStreakByProvider.claude = 0
@@ -163,11 +162,8 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     }
     this.abortAntigravityUsageFetch()
     this.antigravityFetchGeneration += 1
-    void (
-      (this.antigravitySnapshotGeneration += 1),
-      (this.antigravityAccounts = []),
-      this.clearSwitchAccountChecks('antigravity:')
-    )
+    this.antigravitySnapshotGeneration += 1
+    this.antigravityAccounts = []
     this.activeFailureStreakByProvider.antigravity = 0
     this.providerUsageGate.clearSuspendedReading('antigravity')
     const nextAntigravity = this.isProviderUsageEnabled('antigravity')
@@ -200,9 +196,10 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.inactiveCodexAccountsGeneration += 1
     this.pruneInactiveCodexState()
   }
-  attach(mainWindow: BrowserWindow): void {
+  attach(mainWindow: BrowserWindow, publishToWindows?: (state: RateLimitState) => void): void {
     this.detachWindowListeners?.()
     this.mainWindow = mainWindow
+    this.publishStateToWindows = publishToWindows ?? null
     const onResume = (allowVisibleBootstrap = false): void => {
       this.flushDesktopUsage()
       this.syncPollTimer()
@@ -234,15 +231,12 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.usageViewers += 1
     if (!hadViewer) {
       // Queue a follow-up cycle only if connecting this viewer actually re-enabled a provider.
-      const { sharedReEnabled } = this.reconcileProviderUsageInternal({
-        triggerRefresh: false
-      })
+      const { sharedReEnabled } = this.reconcileProviderUsageInternal({ triggerRefresh: false })
       const now = Date.now()
-      const unwindingAbortedAntigravity =
-        this.isAntigravityFetching && this.antigravityInFlightAborted
+      const unwinding = this.isAntigravityFetching && this.antigravityInFlightAborted
       if (this.isFetching) {
         this.triggerAntigravityLaneRefresh(now)
-      } else if (unwindingAbortedAntigravity && this.shouldRefreshAntigravityNow(now)) {
+      } else if (unwinding && this.shouldRefreshAntigravityNow(now)) {
         this.antigravityFetchQueued ??= { force: false }
       }
       if (
@@ -258,8 +252,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     return () => {
       if (!released) {
         released = true
-        this.usageViewers -= 1
-        if (this.usageViewers === 0) {
+        if (--this.usageViewers === 0) {
           this.reconcileProviderUsage()
         }
       }
@@ -290,7 +283,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.abortActiveFetchCycle()
     this.clearQueuedFetches()
     // prettier-ignore
-    void (this.inactiveClaudeFetching.clear(), this.inactiveCodexFetching.clear(), this.switchAccountChecks.clear(), this.resolveAndClearFetchIdleWaiters(), this.stopTimer())
+    void (this.inactiveClaudeFetching.clear(), this.inactiveCodexFetching.clear(), this.resolveAndClearFetchIdleWaiters(), this.stopTimer())
     this.clearDeferredStartupRefresh()
     this.detachWindowListeners?.()
     this.detachWindowListeners = null
