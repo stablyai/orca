@@ -1,5 +1,6 @@
+import { ArrowUpRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button'
 import type { BotRef } from '@/lib/bot-hosts'
 import { cn } from '@/lib/class-names'
 import { useBotForChat, useBotGroupForWorkspace } from '@/components/bots/bot-workspace'
@@ -10,8 +11,10 @@ import { botItemQuestionLine } from '../../../../../shared/bots/bot-item-ask'
 import { botItemHostWaitingAsk } from '../../../../../shared/bots/bot-item-question-answers'
 import type { NativeChatBotAskedItem } from '../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
-import { NativeChatEventOpenButton } from '../messages/events/NativeChatEventOpenButton'
 import { useBotItemLiveRead } from './bot-item-live-read'
+
+const ROW_CONTROL_SELECTOR =
+  'button, a, input, select, textarea, summary, [contenteditable], [tabindex], [role="button"], [role="link"], [role="menu"], [role="menuitem"]'
 
 /** One asked item: Needs you and Open while the host still waits on this ask; once it does not (an
  *  answer, a newer ask, a close) the item's status and the status row's open icon. */
@@ -38,7 +41,48 @@ function NeedsYouRow({
   const openLabel = t('components.native-chat.needsYou.open', 'Open')
   const openItem = home ? () => openBotItem(home, item.uid, ownerBotId) : null
   return (
-    <div data-bot-needs-you="" className="flex items-center gap-2 py-1">
+    <div
+      data-bot-needs-you=""
+      role={openItem ? 'button' : undefined}
+      tabIndex={openItem ? 0 : undefined}
+      className={cn(
+        'flex items-center gap-2 py-1',
+        openItem &&
+          'cursor-pointer rounded-md select-text hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
+      )}
+      onClick={(event) => {
+        if (
+          !openItem ||
+          event.defaultPrevented ||
+          !(event.target instanceof Element) ||
+          event.target.closest(ROW_CONTROL_SELECTOR) !== event.currentTarget
+        ) {
+          return
+        }
+        const selection = event.currentTarget.ownerDocument.getSelection()
+        if (
+          selection &&
+          !selection.isCollapsed &&
+          selection.getRangeAt(0).intersectsNode(event.currentTarget)
+        ) {
+          return
+        }
+        openItem()
+      }}
+      onKeyDown={(event) => {
+        if (
+          openItem &&
+          !event.defaultPrevented &&
+          event.target === event.currentTarget &&
+          (event.key === 'Enter' || event.key === ' ')
+        ) {
+          event.preventDefault()
+          if (!event.repeat) {
+            openItem()
+          }
+        }
+      }}
+    >
       {waiting ? (
         <span className="shrink-0 rounded-full bg-agent-question/[0.12] px-1.5 py-px text-xs font-medium text-agent-question-text dark:text-agent-question">
           {t('components.native-chat.needsYou.tag', 'Needs you')}
@@ -60,11 +104,9 @@ function NeedsYouRow({
         {botItemQuestionLine(item.question) || item.question}
       </p>
       {!openItem ? null : waiting ? (
-        <Button type="button" size="xs" variant="outline" className="shrink-0" onClick={openItem}>
-          {openLabel}
-        </Button>
+        <span className={buttonVariants({ size: 'xs', variant: 'outline' })}>{openLabel}</span>
       ) : (
-        <NativeChatEventOpenButton name={openLabel} onOpen={openItem} />
+        <ArrowUpRight className="m-1.5 size-3 shrink-0" aria-hidden />
       )}
     </div>
   )
