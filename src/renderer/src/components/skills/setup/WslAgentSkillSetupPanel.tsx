@@ -22,6 +22,7 @@ import {
 import { isOrcaCliAvailableOnPath } from '@/lib/skills/installation/agent-skill-cli-prerequisite'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export function WslAgentSkillSetupPanel({
   title,
@@ -195,13 +196,13 @@ export function WslAgentSkillSetupPanel({
         t('auto.components.settings.AgentSkillSetupPanel.copiedCommand', 'Copied command.')
       )
     } catch (error) {
+      const message = readIpcErrorDetail(error) ?? String(error)
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.AgentSkillSetupPanel.failedToCopyCommand',
-              'Failed to copy command.'
-            )
+        message ||
+          t(
+            'auto.components.settings.AgentSkillSetupPanel.failedToCopyCommand',
+            'Failed to copy command.'
+          )
       )
     }
   }
