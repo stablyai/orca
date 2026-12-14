@@ -236,6 +236,18 @@ describe('a window call to a relayed WSL host its machine lists idle', () => {
     expect(wakes).toHaveBeenCalledTimes(2)
   })
 
+  it('never sends a call first, or wakes it, for a status read nobody asked for, or a poll', async () => {
+    noteWslHostIdleStop(HOST)
+    await list(true)
+    state.sent.length = 0
+    await call('status.get')
+    await call('status.get', { background: true })
+    // A poll's own tag wins over a wake it carries too.
+    await call('status.get', { background: true, wake: true })
+    expect(state.sent.map(({ method }) => method)).not.toContain('ui.get')
+    expect(wakes).not.toHaveBeenCalled()
+  })
+
   it('never starts a distro that is itself stopped on a Connect', async () => {
     state.distroStopped = true
     const answer = await connectRelayedWslHost('/tmp', target)
