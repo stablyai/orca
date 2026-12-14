@@ -17,7 +17,8 @@ import { useBotMascotLayers, type BotOutfitArt, type BotPictureSize } from './bo
 
 /** A read that failed (its host away or unreachable) says nothing about the picture, so it never
  *  replaces one already shown; one that answered null means the host has no picture for the bot. */
-type UploadRead = { src: string | null } | 'failed'
+type LoadedUpload = { src: string | null; variants?: BotAvatarVariants }
+type UploadRead = LoadedUpload | 'failed'
 
 type UploadEntry = {
   version: string
@@ -76,7 +77,7 @@ function uploadRead(bot: BotRef, version: string, generation: number): Promise<U
           loadListeners.forEach((listener) => listener(key))
         }
       }
-      return { src: entry.src }
+      return { src: entry.src, variants: entry.variants }
     },
     (): UploadRead => {
       if (uploads.get(key) === entry) {
@@ -98,12 +99,16 @@ function loadedUploadRead(bot: BotRef, version: string): Promise<UploadRead> | n
 /** The shared cache's finished read of that version, if any: a data URL or null; undefined when none,
  *  or when it answered null before its host last came back (so it is read again). */
 export function peekBotUploadSrc(bot: BotRef, version: string): string | null | undefined {
+  return peekLoadedUpload(bot, version)?.src
+}
+
+function peekLoadedUpload(bot: BotRef, version: string): LoadedUpload | undefined {
   const cached = uploads.get(botRefKey(bot))
-  if (cached?.version !== version) {
+  if (cached?.version !== version || cached.src === undefined) {
     return undefined
   }
   return cached.loaded || cached.generation === botHostGeneration(bot.hostId)
-    ? cached.src
+    ? { src: cached.src, variants: cached.variants }
     : undefined
 }
 
@@ -141,27 +146,22 @@ export function useBotAvatarLook(
     wornBotOutfit(bot.avatarOutfit),
     size
   )
-  const poster = useUploadSrc(bot)
-  const entry =
-    poster && parsed?.kind === 'upload' && parsed.version.startsWith(BOT_AVATAR_VARIANTS_PREFIX)
-      ? uploads.get(botRefKey(bot))
-      : undefined
-  const variants =
-    entry && parsed?.kind === 'upload' && entry.version === parsed.version
-      ? entry.variants
-      : undefined
+  // Variants stay with the poster they loaded with; the shared entry may move to another version.
+  const { src: poster, variants } = useUploadSrc(bot)
   const src = useBotPictureSrc(poster, variants, working)
   return mascot ?? { src, poster, variants, outfit: null }
 }
 
-function useUploadSrc(bot: AvatarBot): string | null {
+const NO_UPLOAD: LoadedUpload = { src: null }
+
+function useUploadSrc(bot: AvatarBot): LoadedUpload {
   const parsed = parseBotAvatar(bot.avatar)
   const { hostId, id } = bot
   // The picture shown is bound to this host, bot and version.
   const uploadKey =
     parsed?.kind === 'upload' ? `${botRefKey({ hostId, id })}|${parsed.version}` : null
   const version = parsed?.kind === 'upload' ? parsed.version : null
-  const [upload, setUpload] = useState<{ key: string; src: string | null } | null>(null)
+  const [upload, setUpload] = useState<({ key: string } & LoadedUpload) | null>(null)
   const away = useBotHostAway(hostId)
   // A paired server's picture read while it was away (as at launch, from its kept list) failed;
   // its coming back reads it again, so the row never stays on the initial.
@@ -175,21 +175,23 @@ function useUploadSrc(bot: AvatarBot): string | null {
     // A version names the bytes, so a picture shown for it stays: an empty answer for the same version
     // never hides it, whatever the shared cache holds by then (another view may have put an older
     // version of this bot there).
-    const show = (src: string | null): void => {
+    const show = ({ src, variants }: LoadedUpload): void => {
       if (live) {
         setUpload((shown) =>
-          src === null && shown?.key === uploadKey && shown.src ? shown : { key: uploadKey, src }
+          src === null && shown?.key === uploadKey && shown.src
+            ? shown
+            : { key: uploadKey, src, variants }
         )
       }
     }
     // A picture loaded for this version by any read (another view's, or one from before the host came
     // back that answered late) shows here too.
     const showLoaded = (): boolean => {
-      const loaded = peekBotUploadSrc(ref, version)
-      if (loaded) {
+      const loaded = peekLoadedUpload(ref, version)
+      if (loaded?.src) {
         show(loaded)
       }
-      return Boolean(loaded)
+      return Boolean(loaded?.src)
     }
     const key = botRefKey(ref)
     const stopLoads = subscribeToBotUploadLoads((loadedKey) => {
@@ -201,7 +203,7 @@ function useUploadSrc(bot: AvatarBot): string | null {
     const pending = away ? loadedUploadRead(ref, version) : uploadRead(ref, version, generation)
     void pending?.then((read) => {
       if (read !== 'failed' && (read.src || !showLoaded())) {
-        show(read.src)
+        show(read)
       }
     })
     return () => {
@@ -209,5 +211,5 @@ function useUploadSrc(bot: AvatarBot): string | null {
       stopLoads()
     }
   }, [hostId, id, uploadKey, version, away, generation])
-  return uploadKey && upload?.key === uploadKey ? upload.src : null
+  return uploadKey && upload?.key === uploadKey ? upload : NO_UPLOAD
 }

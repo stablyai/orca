@@ -53,7 +53,7 @@ export async function avatarFromBlob(
   if (blob.size > MAX_BOT_AVATAR_SOURCE_BYTES) {
     throw new BotAvatarIntakeFailure('too_big')
   }
-  const bytes = new Uint8Array(await blob.arrayBuffer())
+  const bytes = new Uint8Array(await readOrTypeFailure(blob.arrayBuffer()))
   const original = isPotentiallyAnimatedRaster(bytes)
   if (original) {
     const size = readRasterImageDimensions(bytes)
@@ -66,7 +66,7 @@ export async function avatarFromBlob(
     }
   }
   const still = await avatarPngFromBlob(blob)
-  const animation = original ? await blobToBase64(blob) : undefined
+  const animation = original ? await readOrTypeFailure(blobToBase64(blob)) : undefined
   const png = workingFor?.png ?? still
   const variants = workingFor
     ? { idle: workingFor.variants?.idle, working: animation ?? still }
@@ -84,6 +84,13 @@ export async function avatarFromBlob(
     throw new BotAvatarIntakeFailure('motion_size')
   }
   return { png, variants }
+}
+
+// A file that became unreadable gets the same feedback as one that won't decode.
+function readOrTypeFailure<T>(read: Promise<T>): Promise<T> {
+  return read.catch(() => {
+    throw new BotAvatarIntakeFailure('type')
+  })
 }
 
 /** A square 512 px PNG (base64) from any image Blob, or a failure naming why not. */

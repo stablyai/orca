@@ -240,11 +240,12 @@ export class BotController {
         updated.avatarRevision = (bot.avatarRevision ?? 0) + 1
       }
       const next = stampBotLinkOwners(bot, updated, () => this.deps.accountUserId?.() ?? null)
-      if (home.known || pictureChoice) {
-        await writeBotHome(this.deps.filesystem, botHomeFolder(next, this.deps.botsRoot()), next)
-      }
+      // Before bot.json names the new picture, so a failed removal is retried rather than orphaned.
       if (updates.avatar !== undefined && next.avatar !== bot.avatar) {
         await removeBotAvatarVariants(this.deps, bot)
+      }
+      if (home.known || pictureChoice) {
+        await writeBotHome(this.deps.filesystem, botHomeFolder(next, this.deps.botsRoot()), next)
       }
       if (next.name !== bot.name) {
         store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })

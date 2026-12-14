@@ -100,6 +100,22 @@ describe('BotController', () => {
       expect(await bots.readAvatarImage(id)).toEqual(png)
     })
 
+    it('removes the companion on retry after a failed removal when a mascot replaces it', async () => {
+      const { id } = await bots.create({ name: 'Reviewer' })
+      const idle = Buffer.from('47494638396180008000', 'hex').toString('base64')
+      await bots.setAvatarImage(id, Buffer.from(squarePng(512)), 0, undefined, { idle })
+      const companions = () =>
+        readdirSync(botsRoot()).filter((name) => name.includes('avatar-variants'))
+      expect(companions()).toHaveLength(1)
+      const remove = vi
+        .spyOn(localBotHomeFilesystem, 'removeFile')
+        .mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'EACCES' }))
+      await expect(bots.update(id, { avatar: mascotAvatar('A1') })).rejects.toThrow('denied')
+      remove.mockRestore()
+      await bots.update(id, { avatar: mascotAvatar('A1') })
+      expect(companions()).toHaveLength(0)
+    })
+
     it('rejects non-raster, tiny and oversized companions before changing a picture', async () => {
       const { id } = await bots.create({ name: 'Reviewer' })
       const png = Buffer.from(squarePng(512))
