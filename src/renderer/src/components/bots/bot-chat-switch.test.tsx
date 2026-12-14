@@ -15,17 +15,9 @@ import { NativeChatNoticeRow } from '../native-chat/messages/notices/NativeChatN
 import { BotChatSwitchScopeContext, useBotChatHarnessSwitch } from './bot-chat-switch'
 
 const switchTo = vi.hoisted(() => vi.fn(async () => true))
-type ToastAction = { action: { label: string; onClick: () => void } }
-const toast = vi.hoisted(() =>
-  Object.assign(
-    vi.fn((_message: string, _options: ToastAction) => {}),
-    { success: vi.fn(), error: vi.fn() }
-  )
-)
-const openBotHomeTab = vi.hoisted(() => vi.fn(async () => true))
-const bots = vi.hoisted((): { list: Bot[]; page: Bot | null } => ({ list: [], page: null }))
+const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }))
+const bots = vi.hoisted((): { page: Bot | null } => ({ page: null }))
 vi.mock('sonner', () => ({ toast }))
-vi.mock('@/lib/bot-catalog', () => ({ openBotHomeTab, readBots: () => bots.list }))
 vi.mock('./bot-workspace', () => ({ useBotForWorkspace: () => bots.page }))
 vi.mock('../native-chat/session/options/structured/use-native-chat-harness-switch', () => ({
   useNativeChatHarnessSwitch: (): NativeChatHarnessSwitchControl => ({
@@ -61,7 +53,6 @@ const wrapper = ({ children }: { children: React.ReactNode }) => (
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-  bots.list = [bot]
   bots.page = bot
   const settings = { ...useAppStore.getState().settings!, skipBotAgentSwitchConfirm: false }
   useAppStore.setState({
@@ -135,17 +126,12 @@ describe("switching the agent in a bot's Home Chat", () => {
 })
 
 describe("switching the agent in a bot's side chat or Slack thread", () => {
-  it('switches at once, says the default stayed, and marks the divider This chat only', async () => {
+  it('switches at once without a toast and marks the divider This chat only with a tooltip', async () => {
     const { result } = renderHook(() => useSwitch('side-session'), { wrapper })
     await act(() => result.current.harnessSwitch!.switchTo('claude'))
     expect(screen.queryByText(/Switch Bot Builder to /)).toBeNull()
-    expect(switchTo).toHaveBeenCalledWith('claude', undefined, undefined)
-    expect(toast).toHaveBeenCalledTimes(1)
-    const [message, options] = toast.mock.calls[0]
-    expect(message).toMatch(/^Switched this chat to .+ — Bot Builder’s default is still .+\.$/)
-    expect(options.action.label).toBe('Open Home Chat')
-    options.action.onClick()
-    expect(openBotHomeTab).toHaveBeenCalledWith(bot)
+    expect(switchTo).toHaveBeenCalledWith('claude')
+    expect(toast).not.toHaveBeenCalled()
 
     const block = structuredAgentSessionStatusBlock({
       kind: 'status',
@@ -153,13 +139,20 @@ describe("switching the agent in a bot's side chat or Slack thread", () => {
       text: 'Switched',
       harnessSwitch: { fromAgent: 'antigravity', toAgent: 'claude' }
     })
+    const user = userEvent.setup()
     render(
-      <TooltipProvider>
+      <TooltipProvider delayDuration={0}>
         <BotChatSwitchScopeContext.Provider value={result.current.switchScope}>
           <NativeChatNoticeRow block={block} />
         </BotChatSwitchScopeContext.Provider>
       </TooltipProvider>
     )
     expect(screen.getByRole('separator').textContent).toContain('This chat only')
+    await user.tab()
+    expect(
+      await screen.findByRole('tooltip', {
+        name: /Bot Builder’s default stays .+\. Switch in Home Chat to change it\./
+      })
+    ).toBeTruthy()
   })
 })

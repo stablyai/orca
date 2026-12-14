@@ -34435,8 +34435,6 @@
       "continuesOnRemote": "This Home Chat continues on {model}, using its computer’s {{agent}} account"
     },
     "chatAgentSwitch": {
-      "toast": "Switched this chat to {{agent}} — {{name}}’s default is still {{defaultAgent}}.",
-      "openHome": "Open Home Chat",
       "thisChatOnly": "This chat only",
       "defaultStays": "{{name}}’s default stays {{agent}}. Switch in Home Chat to change it."
     }

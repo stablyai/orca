@@ -5,9 +5,8 @@ import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../shared/
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import { NativeChatNoticeRow } from '../native-chat/messages/notices/NativeChatNoticeRow'
 import { NativeChatUserBubble } from '../native-chat/messages/rows/NativeChatUserBubble'
-import { Toaster } from '../ui/sonner'
 import { useConfirmBotHomeAgentSwitch } from './bot-home-agent-switch-confirm'
-import { BotChatSwitchScopeContext, showChatOnlySwitchToast } from './bot-chat-switch'
+import { BotChatSwitchScopeContext } from './bot-chat-switch'
 
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 const SCOPE = { botName: 'Bot Builder', defaultAgent: 'antigravity' }
@@ -67,14 +66,10 @@ export const homeChatConfirm = defineFixture({
   )
 })
 
-/** A side chat, right after it switched to Claude: its divider and the notice that the default stayed. */
+/** A side chat, right after it switched to Claude: its "This chat only" divider and tooltip. */
 export const sideChatSwitched = defineFixture({
   width: 1280,
   interact: async () => {
-    showChatOnlySwitchToast({ botId: 'bot-builder', hostId: 'local', ...SCOPE }, 'claude')
-    for (let tries = 0; tries < 60 && !document.querySelector('[data-sonner-toast]'); tries++) {
-      await pause(50)
-    }
     const divider = document.querySelector('[data-native-chat-harness-switched]')
     for (const type of ['pointerenter', 'pointermove']) {
       divider?.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'mouse' }))
@@ -84,7 +79,6 @@ export const sideChatSwitched = defineFixture({
   render: () => (
     <BotChatSwitchScopeContext.Provider value={SCOPE}>
       <Transcript divider />
-      <Toaster closeButton toastOptions={{ className: 'font-sans text-sm' }} />
     </BotChatSwitchScopeContext.Provider>
   )
 })
