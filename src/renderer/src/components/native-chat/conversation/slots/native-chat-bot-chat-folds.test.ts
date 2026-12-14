@@ -135,10 +135,24 @@ function shape(slots: readonly NativeChatTranscriptSlot[]): string[] {
   })
 }
 
-it('leaves item bookkeeping out of a bot chat, and keeps it elsewhere', () => {
-  const messages = [row('you', 'user', 'Watch the release.'), commentNote('n1'), moveNote('n2')]
-  expect(shape(slotsOf(messages))).toEqual(['you'])
-  expect(shape(slotsOf(messages, { botChat: false }))).toContain('n1')
+it('hides item comments and status moves and keeps Needs you asks on desktop bot chat, paired hosts, and group rooms', () => {
+  const ownerComment = note('owner-c', {
+    noteId: 'owner-c',
+    by: 'owner',
+    entries: [{ ...ITEM, status: 'working', event: 'commented', text: 'Ship it.' }]
+  })
+  const messages = [
+    row('you', 'user', 'Watch the release.'),
+    commentNote('n1'),
+    ownerComment,
+    moveNote('n2'),
+    askNote('n3', 'e3')
+  ]
+  expect(shape(slotsOf(messages, { botChat: true }))).toEqual(['you', 'needs-you:item-7'])
+  expect(shape(slotsOf(messages, { botChat: false }))).toEqual(['you', 'needs-you:item-7'])
+  expect(
+    shape(buildNativeChatTranscriptSlots({ ...slotInput(messages), botChat: undefined }))
+  ).toEqual(['you', 'needs-you:item-7'])
 })
 
 it('keeps structured and legacy asks in the transcript after later owner writes', () => {

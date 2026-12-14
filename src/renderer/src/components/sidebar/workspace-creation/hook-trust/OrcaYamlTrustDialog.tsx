@@ -23,6 +23,7 @@ import {
   getDescription,
   getScriptHeading
 } from './orca-yaml-trust-copy'
+import { appStoreActions } from '@/store/actions'
 
 type ScriptKind = OrcaHookTrustKind
 
@@ -31,9 +32,9 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
   useUiLanguageRevision()
   const activeModal = useAppStore((s) => s.activeModal)
   const modalData = useAppStore((s) => s.modalData)
-  const closeModal = useAppStore((s) => s.closeModal)
-  const markOrcaHookScriptConfirmed = useAppStore((s) => s.markOrcaHookScriptConfirmed)
-  const markOrcaHookRepoAlwaysTrusted = useAppStore((s) => s.markOrcaHookRepoAlwaysTrusted)
+  const closeModal = appStoreActions.closeModal
+  const markOrcaHookScriptConfirmed = appStoreActions.markOrcaHookScriptConfirmed
+  const markOrcaHookRepoAlwaysTrusted = appStoreActions.markOrcaHookRepoAlwaysTrusted
 
   const isOpen = activeModal === 'confirm-orca-yaml-hooks'
   const repoId = typeof modalData.repoId === 'string' ? modalData.repoId : ''

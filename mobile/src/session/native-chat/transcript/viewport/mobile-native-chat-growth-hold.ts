@@ -34,11 +34,33 @@ export function resolveMobileNativeChatHeldRows(
   })
   return kept
     ? {
-        rows: [...liveRows.slice(0, from), ...heldRows.slice(from - at)],
+        rows:
+          from === 0 && at === 0
+            ? heldRows
+            : [...liveRows.slice(0, from), ...heldRows.slice(from - at)],
         heldFrom: from,
         heldAt: at
       }
     : unheld
+}
+
+export function resolveHeldRowDisclosure<Item, Result>(
+  held: { resolveRow?: (index: number, item: Item) => Result } | null,
+  resolveRow: ((index: number, item: Item) => Result) | undefined,
+  heldFrom: number,
+  heldAt: number
+): ((index: number, item: Item) => Result | undefined) | undefined {
+  if (!held) {
+    return resolveRow
+  }
+  const heldResolveRow = held.resolveRow
+  if (heldAt === 0 && (heldFrom === 0 || heldResolveRow === resolveRow)) {
+    return heldResolveRow
+  }
+  if (!resolveRow && !heldResolveRow) {
+    return undefined
+  }
+  return (i, item) => (i >= heldFrom ? heldResolveRow?.(i - heldAt, item) : resolveRow?.(i, item))
 }
 
 export function createMobileNativeChatGrowthHold(): MobileNativeChatGrowthHold & {

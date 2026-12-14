@@ -17,12 +17,13 @@ import {
   pickerExecutionHosts
 } from '../../../../../../shared/execution-host/managed-orcad-execution-host'
 import { translate } from '@/i18n/i18n'
-import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
+import { extractIpcErrorMessage, readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { toastSshConnectFailure } from '@/ssh/ssh-connect-failure-toast'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { defaultWslHostForAddProject } from './add-repo-default-wsl-host'
 import { addRepoOpenTargetHostId } from './add-repo-open-target-host'
+import { appStoreActions } from '@/store/actions'
 
 export function useAddRepoHostSelection({
   isOpen,
@@ -56,7 +57,7 @@ export function useAddRepoHostSelection({
   handleConnectAddProjectHost: (hostId: ExecutionHostId) => Promise<boolean>
 } {
   const settings = useAppStore((s) => s.settings)
-  const setSshConnectionState = useAppStore((s) => s.setSshConnectionState)
+  const setSshConnectionState = appStoreActions.setSshConnectionState
   const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   const { hostOptions } = useSidebarHostScopeOptions()
@@ -172,12 +173,11 @@ export function useAddRepoHostSelection({
           return true
         } catch (err) {
           toast.error(
-            err instanceof Error
-              ? err.message
-              : translate(
-                  'auto.components.sidebar.useAddRepoHostSelection.wslConnectionFailed',
-                  'Couldn’t start the WSL host.'
-                )
+            readIpcErrorDetail(err) ??
+              translate(
+                'auto.components.sidebar.useAddRepoHostSelection.wslConnectionFailed',
+                'Couldn’t start the WSL host.'
+              )
           )
           return false
         }

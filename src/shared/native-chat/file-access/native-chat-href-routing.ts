@@ -1,6 +1,9 @@
 import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
-import { isKnownExtensionlessFilename } from '../../file-links/extensionless-filenames'
-import { parseFileLinkLocation, type LineHashLocation } from '../../file-links/file-link-location'
+import {
+  isBareFileLinkLocation,
+  parseFileLinkLocation,
+  type LineHashLocation
+} from '../../file-links/file-link-location'
 import { fileUriToFilesystemPath } from '../../file-links/file-uri-path'
 import { encodeWellFormedURIComponent } from '../../text/well-formed-uri-component'
 
@@ -17,8 +20,6 @@ export type NativeChatHrefRoute =
 
 const WEB_SCHEME_PATTERN = /^(?:https?|mailto):/i
 const SCHEME_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*:/
-// Why: `README.md:5` and `Dockerfile:2` are file locations, though the scheme pattern matches them.
-const BARE_FILE_LOCATION_PATTERN = /^[^\s:/\\?#]+\.[\p{L}\p{N}_+-]+:\d+(?::\d+)?$/u
 export const NATIVE_CHAT_FILE_HREF_PREFIX = '#orca-native-chat-file='
 const NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX = '#orca-native-chat-file-path='
 const MAX_NATIVE_CHAT_FILE_HREF_DECODES = 4
@@ -94,11 +95,6 @@ function maybeDecodeHrefPath(value: string): string {
   }
 }
 
-function isBareExtensionlessFileLocation(value: string): boolean {
-  const location = parseFileLinkLocation(value)
-  return location?.line != null && isKnownExtensionlessFilename(location.pathText)
-}
-
 export function routeNativeChatHref(href: string | null | undefined): NativeChatHrefRoute {
   let trimmed = href?.trim()
   if (!trimmed) {
@@ -145,15 +141,14 @@ export function routeNativeChatHref(href: string | null | undefined): NativeChat
     }
     return toFileRoute(pathText, url.hash.slice(1))
   }
+  const { pathText, hash } = stripQueryAndHash(trimmed)
   if (
-    SCHEME_PATTERN.test(trimmed) &&
-    !isWindowsAbsolutePathLike(trimmed) &&
-    !BARE_FILE_LOCATION_PATTERN.test(trimmed) &&
-    !isBareExtensionlessFileLocation(trimmed)
+    SCHEME_PATTERN.test(pathText) &&
+    !isWindowsAbsolutePathLike(pathText) &&
+    !isBareFileLinkLocation(pathText)
   ) {
     return { kind: 'none' }
   }
-  const { pathText, hash } = stripQueryAndHash(trimmed)
   const decodedPathText = maybeDecodeHrefPath(pathText)
   return decodedPathText ? toFileRoute(decodedPathText, hash) : { kind: 'none' }
 }

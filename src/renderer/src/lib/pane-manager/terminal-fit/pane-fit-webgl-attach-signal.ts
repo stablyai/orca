@@ -4,14 +4,14 @@ import type { ManagedPane, ManagedPaneInternal } from '../pane-manager-types'
 type PaneFitWebglAttachHook = (pane: ManagedPaneInternal) => void
 
 let hook: PaneFitWebglAttachHook | null = null
-const fitSucceededListeners = new Set<() => void>()
+const fitSucceededListeners = new Set<(pane: ManagedPane) => void>()
 
 export function setPaneFitWebglAttachHook(next: PaneFitWebglAttachHook | null): void {
   hook = next
 }
 
 /** Subscribe to completed pane fits (resize, deferred metric flush, font load, DPR, WebGL). */
-export function onPaneFitSucceeded(listener: () => void): () => void {
+export function onPaneFitSucceeded(listener: (pane: ManagedPane) => void): () => void {
   fitSucceededListeners.add(listener)
   return () => {
     fitSucceededListeners.delete(listener)
@@ -26,7 +26,7 @@ export function notifyPaneFitSucceeded(pane: ManagedPane): void {
   }
   for (const listener of fitSucceededListeners) {
     try {
-      listener()
+      listener(pane)
     } catch {
       /* ignore — a fit observer failure must not break the fit that triggered it */
     }

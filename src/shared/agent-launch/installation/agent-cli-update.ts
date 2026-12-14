@@ -71,8 +71,20 @@ export type AgentCliUpdateRunResult =
   /** `command` is set once Orca ran one; absent when nothing ran or the host predates it. */
   | { ok: false; output: string; command?: string }
 
-/** `agentCliUpdate.check`'s answer; `current` (absent from older hosts) names agents read at their latest release. */
+/** Models on Orca's list that even the newest release on this install channel does not yet bring. */
+export type AgentCliChannelLag = {
+  agent: AgentCliUpdateAgent
+  installedVersion: string
+  channelLatestVersion: string
+  /** Newest first. */
+  models: AgentCliModelRequirement[]
+  /** Command to switch to a faster channel that satisfies these models, when one exists. */
+  switchCommand?: string
+}
+
+/** `agentCliUpdate.check`'s answer; `current` and `channelLags` are absent from older hosts (or omitted when empty). */
 export type AgentCliUpdateCheckResult = {
   updates: AgentCliUpdate[]
   current?: AgentCliUpdateAgent[]
+  channelLags?: AgentCliChannelLag[]
 }
