@@ -16,10 +16,7 @@ import {
 } from '../../../../../../shared/attachment-text/attachment-text-source'
 import { AttachmentTextScrollView } from './AttachmentTextScrollView'
 import { formatAttachmentPreviewError } from './native-chat-text-attachment-error'
-import {
-  createChatAttachmentReader,
-  type StagedChatAttachmentSource
-} from './native-chat-text-attachment-read'
+import { createChatAttachmentReader } from './native-chat-text-attachment-read'
 import { chatTextAttachmentName } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 
 const useAttachmentTextPreview = createAttachmentTextPreviewHook({
@@ -85,30 +82,23 @@ async function exportTextAttachment({
 export function NativeChatTextAttachmentPreview({
   path,
   text,
-  stagedSource,
+  stagedScope,
   target,
   runtimeContext,
   onClose
 }: {
   path: string
   text?: string
-  stagedSource?: StagedChatAttachmentSource
+  stagedScope?: string
   target: RuntimeClientTarget | null
   runtimeContext?: RuntimeFileOperationArgs | null
   onClose: () => void
 }) {
   const t = useTranslate()
   useUiLanguageRevision()
-  const stagedScope = stagedSource?.scope
-  const stagedPath = stagedSource?.path
   const read = useMemo(
-    () =>
-      createChatAttachmentReader(
-        target,
-        text,
-        stagedScope && stagedPath ? { scope: stagedScope, path: stagedPath } : undefined
-      ),
-    [stagedPath, stagedScope, target, text]
+    () => createChatAttachmentReader(target, text, stagedScope),
+    [stagedScope, target, text]
   )
   const { source, revision, busy, error, setError, setBusy, demand, retry } =
     useAttachmentTextPreview(path, read)
@@ -164,7 +154,7 @@ export function NativeChatTextAttachmentPreview({
   const menu = useNativeChatAttachmentPreviewActions({
     path,
     isUnsavedPaste: text !== undefined,
-    isClientFile: Boolean(stagedSource),
+    isClientFile: Boolean(stagedScope),
     target,
     runtimeContext,
     onOpened: close

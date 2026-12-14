@@ -2,8 +2,16 @@ import { nativeChatTextAttachmentParts } from '../../../../../shared/native-chat
 import type { NativeChatRuntimeSessionAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
 import type { NativeChatComposerDraft } from './native-chat-composer-draft-storage'
 import { releaseBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
-import * as uploads from './native-chat-staged-uploads'
+import {
+  getNativeChatStagedUploadState,
+  prepareStagedInputUploads,
+  runStagedUploadsForOwner,
+  setNativeChatStagedUploadRetryHandler,
+  setNativeChatStagedUploadState,
+  type StagedUploadPrepareControls
+} from './native-chat-staged-uploads'
 import * as queue from './native-chat-staged-upload-queue'
+
 export {
   addRestoredNativeChatDraftImages,
   hasRestoredNativeChatDraftPaths,
@@ -35,10 +43,11 @@ type StagedFiles = {
   activeRequests: Map<string, Set<string>>
 }
 const staged = new Map<string, StagedFiles>()
+
 const currentFiles = (f: StagedFiles): StagedFiles => (f.movedTo ? currentFiles(f.movedTo) : f)
 
 export const isNativeChatStagedUploadPath = (path: string): boolean =>
-  uploads.getNativeChatStagedUploadState(path) !== undefined || queue.hasTrackedStagedPath(path)
+  getNativeChatStagedUploadState(path) !== undefined || queue.hasTrackedStagedPath(path)
 
 export const getNativeChatStagedFilePaths = (s: string): string[] => [
   ...(staged.get(s)?.paths ?? [])
@@ -99,9 +108,9 @@ export function moveNativeChatStagedFiles(from: string, to: string): void {
     existing.draftPaths.forEach((path) => files.draftPaths.add(path))
     existing.leases.forEach((lease) => files.leases.add(lease))
     existing.heldInputs.forEach((held) => files.heldInputs.add(held))
-    for (const [target, targetUploads] of existing.uploads) {
+    for (const [target, uploads] of existing.uploads) {
       const held = files.uploads.get(target) ?? new Map<string, Promise<string>>()
-      targetUploads.forEach((upload, path) => held.set(path, held.get(path) ?? upload))
+      uploads.forEach((upload, path) => held.set(path, held.get(path) ?? upload))
       files.uploads.set(target, held)
     }
     for (const [path, requests] of existing.activeRequests) {
@@ -112,9 +121,9 @@ export function moveNativeChatStagedFiles(from: string, to: string): void {
     existing.movedTo = files
   }
   files.paths.forEach((path) => {
-    const state = uploads.getNativeChatStagedUploadState(path)
+    const state = getNativeChatStagedUploadState(path)
     if (state?.status === 'failed' && state.scope === from) {
-      uploads.setNativeChatStagedUploadState(path, { ...state, scope: to })
+      setNativeChatStagedUploadState(path, { ...state, scope: to })
     }
   })
   files.scope = to
@@ -202,9 +211,9 @@ function releaseFiles(files: StagedFiles, paths: string[]): void {
     queue.adjustTrackedPath(files.paths, path, false)
     files.draftPaths.delete(path)
     files.textReferences.delete(path)
-    files.uploads.forEach((targetUploads) => targetUploads.delete(path))
-    if (!queue.hasTrackedStagedPath(path) && uploads.getNativeChatStagedUploadState(path)) {
-      uploads.setNativeChatStagedUploadState(path, undefined)
+    files.uploads.forEach((uploads) => uploads.delete(path))
+    if (!queue.hasTrackedStagedPath(path) && getNativeChatStagedUploadState(path)) {
+      setNativeChatStagedUploadState(path, undefined)
     }
   }
   if (!files.paths.size) {
@@ -232,13 +241,11 @@ export function startNativeChatStagedUploads(
 ): Promise<void> {
   const files = paths.length ? staged.get(scope) : undefined
   return files
-    ? uploads.runStagedUploadsForOwner(() => currentFiles(files), owner, paths)
+    ? runStagedUploadsForOwner(() => currentFiles(files), owner, paths)
     : Promise.resolve()
 }
 
-uploads.setNativeChatStagedUploadRetryHandler(
-  (s, o, p) => void startNativeChatStagedUploads(s, o, [p])
-)
+setNativeChatStagedUploadRetryHandler((s, o, p) => void startNativeChatStagedUploads(s, o, [p]))
 
 /** Keep the submitted files across draft moves, and retain successful uploads after a partial failure. */
 export function captureNativeChatStagedInput(scope: string, input?: NativeChatStagedInput) {
@@ -268,7 +275,7 @@ export function captureNativeChatStagedInput(scope: string, input?: NativeChatSt
     prepare: async <T extends NativeChatStagedInput>(
       input: T,
       session: { sessionId: string; runtimeEnvironmentId: string | null; worktreeId?: string },
-      controls?: uploads.StagedUploadPrepareControls
+      controls?: StagedUploadPrepareControls
     ): Promise<T> => {
       if (!session.runtimeEnvironmentId) {
         return input
@@ -306,7 +313,7 @@ export function captureNativeChatStagedInput(scope: string, input?: NativeChatSt
           ![...owner.heldInputs, ...owner.leases].some((set) => set !== lease && set.has(path))
         )
       }
-      return uploads.prepareStagedInputUploads(
+      return prepareStagedInputUploads(
         () => currentFiles(captured),
         input,
         [...combined],

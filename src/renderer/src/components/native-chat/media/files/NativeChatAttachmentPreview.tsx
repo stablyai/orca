@@ -21,10 +21,7 @@ import {
 } from '../../../../../../shared/native-chat/attachments/native-chat-attachment-preview-kind'
 import { chatTextAttachmentName } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { NativeChatTextAttachmentPreview } from '../text/NativeChatTextAttachmentPreview'
-import {
-  createChatAttachmentReader,
-  type StagedChatAttachmentSource
-} from '../text/native-chat-text-attachment-read'
+import { createChatAttachmentReader } from '../text/native-chat-text-attachment-read'
 import { saveNativeChatAttachment } from './native-chat-attachment-save'
 import { NativeChatAttachmentPreviewHeader } from './NativeChatAttachmentPreviewHeader'
 import { useNativeChatAttachmentPreviewActions } from './use-native-chat-attachment-preview-actions'
@@ -36,8 +33,8 @@ type Props = {
   path: string
   /** A live paste's text, which may not be saved anywhere yet. */
   text?: string
-  /** A pending attachment still on this attaching device. */
-  stagedSource?: StagedChatAttachmentSource
+  /** Owning draft scope when the attachment is still pending on this device. */
+  stagedScope?: string
   target: RuntimeClientTarget | null
   runtimeContext?: RuntimeFileOperationArgs | null
   onClose: () => void
@@ -46,7 +43,7 @@ type Props = {
 export function NativeChatAttachmentPreview({
   path,
   text,
-  stagedSource,
+  stagedScope,
   target,
   runtimeContext,
   onClose
@@ -57,7 +54,7 @@ export function NativeChatAttachmentPreview({
       <NativeChatTextAttachmentPreview
         path={path}
         text={text}
-        stagedSource={stagedSource}
+        stagedScope={stagedScope}
         target={target}
         runtimeContext={runtimeContext}
         onClose={onClose}
@@ -68,7 +65,7 @@ export function NativeChatAttachmentPreview({
     <FilePreviewDialog
       path={path}
       kind={kind}
-      stagedSource={stagedSource}
+      stagedScope={stagedScope}
       target={target}
       runtimeContext={runtimeContext}
       onClose={onClose}
@@ -83,9 +80,9 @@ async function* storedRanges(
   maxBytes: number,
   signal: AbortSignal,
   onProgress: (bytes: number, total: number) => void = () => {},
-  stagedSource?: StagedChatAttachmentSource
+  stagedScope?: string
 ): AsyncGenerator<string> {
-  const read = createChatAttachmentReader(target, undefined, stagedSource)
+  const read = createChatAttachmentReader(target, undefined, stagedScope)
   for await (const range of attachmentBase64Ranges(
     (request) => read(request, signal),
     path,
@@ -117,7 +114,7 @@ async function loadStoredAttachment(
   target: RuntimeClientTarget | null,
   signal: AbortSignal,
   onProgress: (bytes: number, total: number) => void,
-  stagedSource?: StagedChatAttachmentSource
+  stagedScope?: string
 ): Promise<Loaded> {
   // Players and the grid need bytes; each range is decoded as it arrives, not in one pass at the end.
   const parts: Uint8Array<ArrayBuffer>[] = []
@@ -134,7 +131,7 @@ async function loadStoredAttachment(
       size = total
       onProgress(bytes, total)
     },
-    stagedSource
+    stagedScope
   )) {
     ranges.push(range)
     if (!whole) {
@@ -172,7 +169,7 @@ function loadErrorMessage(error: unknown, t: Translate): string {
 function FilePreviewDialog({
   path,
   kind,
-  stagedSource,
+  stagedScope,
   target,
   runtimeContext,
   onClose
@@ -189,8 +186,6 @@ function FilePreviewDialog({
   // Closing the dialog cancels its reads, a Save's included.
   const [closed] = useState(() => new AbortController())
   useEffect(() => () => closed.abort(), [closed])
-  const stagedScope = stagedSource?.scope
-  const stagedPath = stagedSource?.path
   useEffect(() => {
     if (!viewable) {
       return
@@ -198,15 +193,13 @@ function FilePreviewDialog({
     const controller = new AbortController()
     let mediaUrl: string | null = null
     setState({ status: 'loading', bytes: 0, total: 0 })
-    const stableStagedSource =
-      stagedScope && stagedPath ? { scope: stagedScope, path: stagedPath } : undefined
     loadStoredAttachment(
       path,
       kind,
       target,
       controller.signal,
       (bytes, total) => !controller.signal.aborted && setState({ status: 'loading', bytes, total }),
-      stableStagedSource
+      stagedScope
     ).then(
       (loaded) => {
         mediaUrl = loaded.mediaUrl
@@ -228,7 +221,7 @@ function FilePreviewDialog({
         URL.revokeObjectURL(mediaUrl)
       }
     }
-  }, [attempt, kind, path, stagedPath, stagedScope, target, viewable])
+  }, [attempt, kind, path, stagedScope, target, viewable])
 
   const loaded = state.status === 'ready' ? state : null
   const save = (): void => {
@@ -247,7 +240,7 @@ function FilePreviewDialog({
             AGENT_SESSION_ATTACHMENT_MAX_BYTES,
             signal,
             undefined,
-            stagedSource
+            stagedScope
           ),
       () => signal.throwIfAborted()
     ).then(
@@ -263,7 +256,7 @@ function FilePreviewDialog({
 
   const menu = useNativeChatAttachmentPreviewActions({
     path,
-    isClientFile: Boolean(stagedSource),
+    isClientFile: Boolean(stagedScope),
     canEditInApp: viewable,
     target,
     runtimeContext,
@@ -274,7 +267,7 @@ function FilePreviewDialog({
     return (
       <NativeChatTextAttachmentPreview
         path={path}
-        stagedSource={stagedSource}
+        stagedScope={stagedScope}
         target={target}
         runtimeContext={runtimeContext}
         onClose={onClose}

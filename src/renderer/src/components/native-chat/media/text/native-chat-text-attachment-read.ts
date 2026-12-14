@@ -16,7 +16,6 @@ import {
   readRuntimeFileChunk,
   statRuntimeReadTarget
 } from '@/runtime/files/reads/runtime-file-range-client'
-import type { RuntimeFileReadArgs } from '@/runtime/files/runtime-file-client-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { AttachmentTextRead } from '../../../../../../shared/attachment-text/attachment-text-source'
@@ -25,10 +24,13 @@ import { AttachmentOverSizeLimitError } from '../../../../../../shared/agent-ses
 import { AGENT_SESSION_TEXT_ATTACHMENT_READ_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { isNativeChatStagedFileInScope } from '../../drafts/native-chat-draft-attachment-staging'
 
-export type StagedChatAttachmentSource = {
-  scope: string
-  path: string
-}
+const STAGED_EXPIRED_ERROR = 'This attachment is no longer pending on this device.'
+const STAGED_CHANGED_ERROR = 'Attachment changed while it was loading.'
+const STAGED_READ_ERROR =
+  'Unable to read this attachment on this device. The file may have been removed or changed.'
+
+const wait = <T>(promise: Promise<T>, signal?: AbortSignal) =>
+  sharedPromiseSettlementWaiters(promise).wait({ signal, timeoutMs: 15_000 })
 
 export function isPairedStagedAttachmentTarget(
   target: RuntimeClientTarget | null | undefined,
@@ -41,14 +43,9 @@ export function isPairedStagedAttachmentTarget(
   )
 }
 
-const STAGED_EXPIRED_ERROR = 'This attachment is no longer pending on this device.'
-const STAGED_CHANGED_ERROR = 'Attachment changed while it was loading.'
-const STAGED_READ_ERROR =
-  'Unable to read this attachment on this device. The file may have been removed or changed.'
-
 function metadataSnapshot(size: number, mtime: number, ctime = 0): string {
-  const hex = (value: number) =>
-    Math.max(0, Math.trunc(Number.isFinite(value) ? value : 0))
+  const hex = (n: number) =>
+    Math.max(0, Math.trunc(Number.isFinite(n) ? n : 0))
       .toString(16)
       .padStart(16, '0')
       .slice(-16)
@@ -58,9 +55,7 @@ function metadataSnapshot(size: number, mtime: number, ctime = 0): string {
 async function readBlobChunk(
   blob: Blob,
   snapshot: string,
-  offset: number,
-  length: number,
-  expectedSnapshot?: string,
+  { offset, length, expectedSnapshot }: Parameters<AttachmentTextRead>[0],
   signal?: AbortSignal
 ) {
   signal?.throwIfAborted()
@@ -81,48 +76,44 @@ async function readBlobChunk(
   }
 }
 
-function createStagedChatAttachmentReader(
-  stagedSource: StagedChatAttachmentSource
-): AttachmentTextRead {
-  const assertCurrent = () => {
-    if (!isNativeChatStagedFileInScope(stagedSource.scope, stagedSource.path)) {
+function createStagedChatAttachmentReader(stagedScope: string): AttachmentTextRead {
+  let boundPath: string | undefined
+  const assertCurrent = (path = boundPath) => {
+    if (path && !isNativeChatStagedFileInScope(stagedScope, path)) {
       throw new Error(STAGED_EXPIRED_ERROR)
     }
-  }
-  const wait = <T>(promise: Promise<T>, signal?: AbortSignal) =>
-    sharedPromiseSettlementWaiters(promise).wait({ signal, timeoutMs: 15_000 })
-  const localArgs: RuntimeFileReadArgs = {
-    target: { kind: 'local' },
-    filePath: stagedSource.path,
-    access: userNamedFileAccess()
   }
   return Object.assign(
     async (request: Parameters<AttachmentTextRead>[0], signal?: AbortSignal) => {
       signal?.throwIfAborted()
-      assertCurrent()
-      if (request.path !== stagedSource.path) {
+      boundPath ??= request.path
+      if (request.path !== boundPath) {
         throw new Error(STAGED_EXPIRED_ERROR)
       }
-      if (isBrowserAttachmentFileToken(stagedSource.path)) {
-        const file = readBrowserAttachmentFile(stagedSource.path)
+      assertCurrent(request.path)
+      if (isBrowserAttachmentFileToken(request.path)) {
+        const file = readBrowserAttachmentFile(request.path)
         if (!file) {
           throw new Error(STAGED_EXPIRED_ERROR)
         }
         const chunk = await readBlobChunk(
           file,
           metadataSnapshot(file.size, file.lastModified),
-          request.offset,
-          request.length,
-          request.expectedSnapshot,
+          request,
           signal
         )
-        assertCurrent()
+        assertCurrent(request.path)
         return chunk
+      }
+      const localArgs = {
+        target: { kind: 'local' as const },
+        filePath: request.path,
+        access: userNamedFileAccess()
       }
       try {
         const stat = await wait(statRuntimeReadTarget(localArgs), signal)
         signal?.throwIfAborted()
-        assertCurrent()
+        assertCurrent(request.path)
         if (stat.isDirectory) {
           throw new Error(STAGED_READ_ERROR)
         }
@@ -140,18 +131,13 @@ function createStagedChatAttachmentReader(
           readRuntimeFileChunk(localArgs, null, request.offset, request.length),
           signal
         )
+        const after = await wait(statRuntimeReadTarget(localArgs), signal)
         signal?.throwIfAborted()
-        assertCurrent()
-        const expectedBytes = Math.min(request.length, stat.size - request.offset)
-        if (chunk.bytesRead !== expectedBytes) {
-          throw new Error(STAGED_CHANGED_ERROR)
-        }
-        const afterStat = await wait(statRuntimeReadTarget(localArgs), signal)
-        signal?.throwIfAborted()
-        assertCurrent()
+        assertCurrent(request.path)
         if (
-          afterStat.isDirectory ||
-          metadataSnapshot(afterStat.size, afterStat.mtime, afterStat.ctime) !== snapshot
+          chunk.bytesRead !== Math.min(request.length, stat.size - request.offset) ||
+          after.isDirectory ||
+          metadataSnapshot(after.size, after.mtime, after.ctime) !== snapshot
         ) {
           throw new Error(STAGED_CHANGED_ERROR)
         }
@@ -181,15 +167,14 @@ function createStagedChatAttachmentReader(
 export function createChatAttachmentReader(
   target: RuntimeClientTarget | null,
   text?: string,
-  stagedSource?: StagedChatAttachmentSource
+  stagedScope?: string
 ): AttachmentTextRead {
   if (text !== undefined) {
     const blob = new Blob([text])
-    return ({ offset, length, expectedSnapshot }, signal) =>
-      readBlobChunk(blob, '0'.repeat(64), offset, length, expectedSnapshot, signal)
+    return (request, signal) => readBlobChunk(blob, '0'.repeat(64), request, signal)
   }
-  if (stagedSource) {
-    return createStagedChatAttachmentReader(stagedSource)
+  if (stagedScope) {
+    return createStagedChatAttachmentReader(stagedScope)
   }
   if (!target) {
     return async () => {
@@ -202,8 +187,6 @@ export function createChatAttachmentReader(
     target = { kind: 'environment', environmentId }
   }
   const owner = target
-  const wait = <T>(promise: Promise<T>, signal?: AbortSignal) =>
-    sharedPromiseSettlementWaiters(promise).wait({ signal, timeoutMs: 15_000 })
   const expectedEnvironmentPairingRevision =
     owner.kind === 'environment'
       ? captureRuntimeEnvironmentRequestRevision(owner.environmentId)

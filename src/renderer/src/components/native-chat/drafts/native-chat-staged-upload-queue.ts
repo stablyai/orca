@@ -34,31 +34,27 @@ export function useNativeChatStagedScopePaths(
       if (!scope) {
         return () => {}
       }
-      const listeners = scopeListeners.get(scope) ?? new Set<() => void>()
-      scopeListeners.set(scope, listeners)
-      listeners.add(listener)
+      const set = scopeListeners.get(scope) ?? new Set<() => void>()
+      scopeListeners.set(scope, set)
+      set.add(listener)
       return () => {
-        listeners.delete(listener)
-        if (!listeners.size) {
-          scopeListeners.delete(scope)
-        }
+        set.delete(listener)
+        void (!set.size && scopeListeners.delete(scope))
       }
     },
     [scope]
   )
-  const snapshot = useCallback(
+  const snap = useCallback(
     () => (scope ? (stagedScopePaths.get(scope) ?? EMPTY_STAGED_PATHS) : EMPTY_STAGED_PATHS),
     [scope]
   )
-  return useSyncExternalStore(subscribe, snapshot, () => EMPTY_STAGED_PATHS)
+  return useSyncExternalStore(subscribe, snap, () => EMPTY_STAGED_PATHS)
 }
 
-export function useIsNativeChatStagedFileInScope(
+export const useIsNativeChatStagedFileInScope = (
   scope: string | null | undefined,
   path: string
-): boolean {
-  return useNativeChatStagedScopePaths(scope).has(path)
-}
+): boolean => useNativeChatStagedScopePaths(scope).has(path)
 
 export const adjustTrackedPath = (paths: Set<string>, p: string, add: boolean): void => {
   if (!(add ? !paths.has(p) : paths.delete(p))) {

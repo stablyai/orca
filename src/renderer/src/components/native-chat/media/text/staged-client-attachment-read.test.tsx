@@ -73,10 +73,7 @@ describe('staged client attachment reader', () => {
     ])
     stageNativeChatDraftFile(SCOPE_A, token)
 
-    const browserRead = createChatAttachmentReader(REMOTE_TARGET, undefined, {
-      scope: SCOPE_A,
-      path: token
-    })
+    const browserRead = createChatAttachmentReader(REMOTE_TARGET, undefined, SCOPE_A)
     const browserChunk = attachmentTextChunkSchema.parse(
       await browserRead({ path: token, offset: 0, length: 64 })
     )
@@ -87,10 +84,7 @@ describe('staged client attachment reader', () => {
 
     const desktopPath = '/Users/demo/notes.txt'
     stageNativeChatDraftFile(SCOPE_A, desktopPath)
-    const desktopRead = createChatAttachmentReader(REMOTE_TARGET, undefined, {
-      scope: SCOPE_A,
-      path: desktopPath
-    })
+    const desktopRead = createChatAttachmentReader(REMOTE_TARGET, undefined, SCOPE_A)
     const first = attachmentTextChunkSchema.parse(
       await desktopRead({ path: desktopPath, offset: 0, length: 64 })
     )

@@ -127,9 +127,7 @@ function StructuredAttachmentScope({
           key={JSON.stringify([selected.path, selected.stagedScope ?? null, context])}
           path={selected.path}
           text={selected.text}
-          stagedSource={
-            selected.stagedScope ? { scope: selected.stagedScope, path: selected.path } : undefined
-          }
+          stagedScope={selected.stagedScope}
           target={effectiveTarget}
           runtimeContext={context}
           onClose={() => setSelection(null)}
@@ -241,9 +239,7 @@ function AttachmentButton({
       {activeOpen ? (
         <NativeChatAttachmentPreview
           path={path}
-          stagedSource={
-            activeOpen === 'staged' && stagedScope ? { scope: stagedScope, path } : undefined
-          }
+          stagedScope={activeOpen === 'staged' ? (stagedScope ?? undefined) : undefined}
           target={effectiveTarget}
           runtimeContext={runtimeContext}
           onClose={() => setOpen(null)}
