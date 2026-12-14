@@ -113,6 +113,9 @@ export const AGENT_SESSION_FAILURE_KINDS = [
   'sessionNotRestored',
   'sessionRestoredWithHistory',
   'sessionBackendChanged',
+  /** Orca replaced a saved session that may hold an outdated MCP server setup, without trying to
+   *  reopen it; a fresh one with the chat's earlier messages continues it. */
+  'sessionReplacedForMcpServers',
   /** A queued or sent message could not switch the chat to its picked agent. */
   'agentSwitchFailed'
 ] as const

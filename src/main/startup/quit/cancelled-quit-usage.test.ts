@@ -18,7 +18,7 @@ vi.mock('electron', () => ({
   Notification: class {}
 }))
 vi.mock('../main-process-state', () => ({ mainProcessState: { isQuitting: false, core: {} } }))
-vi.mock('../cloud-startup/main-process-connector-startup', () => ({
+vi.mock('../cloud-startup/cloud-lifecycle', () => ({
   fenceMainProcessCloudOnQuit: vi.fn()
 }))
 vi.mock('../../orca-profiles/cloud-session/profile-cloud-session-owner', () => ({

@@ -7,6 +7,7 @@ import type {
   WorkerTerminalRetainedReason
 } from '../../terminal-authority/release/worker-terminal-ownership'
 import { OrchestrationError } from '../../orchestration-error'
+import { everyColumnOf } from '../row-column-lists'
 import type { OrchestrationDb } from '../orchestration-db'
 import { retainTerminalResourceInTransaction } from './worker-terminal-retain'
 
@@ -120,12 +121,21 @@ export function commitWorkerTerminalArchiveForRelease(
   }
 }
 
+const ARCHIVE_COLUMNS = everyColumnOf<WorkerTerminalArchiveRow>()([
+  'dispatch_id',
+  'resource_id',
+  'kind',
+  'content',
+  'created_at'
+])
+
 export function getWorkerTerminalArchive(
   this: OrchestrationDb,
   dispatchId: string
 ): WorkerTerminalArchiveRow | undefined {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit columns match WorkerTerminalArchiveRow.
   return this.db
-    .prepare('SELECT * FROM worker_terminal_archives WHERE dispatch_id = ?')
+    .prepare(`SELECT ${ARCHIVE_COLUMNS} FROM worker_terminal_archives WHERE dispatch_id = ?`)
     .get(dispatchId) as WorkerTerminalArchiveRow | undefined
 }
 

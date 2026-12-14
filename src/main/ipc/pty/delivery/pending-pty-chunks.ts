@@ -1,5 +1,5 @@
 import { PTY_BATCH_FLUSH_CHUNK_CHARS } from './constants'
-import { resolveSynchronizedOutputSafeSplit } from '../../../../shared/terminal/protocol/escape/terminal-synchronized-output-scan'
+import { resolveSynchronizedOutputWindowSplit } from '../../../../shared/terminal/protocol/escape/terminal-synchronized-output-scan'
 import type { PendingPtyData } from './pty-pending-data-drain-contract'
 
 const CHUNK_COMPACT_THRESHOLD = 32
@@ -89,20 +89,18 @@ export function takePendingPtyFlushSlice(
   let headIndex = pending.headIndex ?? 0
   let headOffset = pending.headOffset ?? 0
 
-  // The split scanner needs one extra character to distinguish a full window from the end.
-  const windowSize = limit + 1
   let windowStr = ''
-  if (chunks[headIndex].length - headOffset >= windowSize) {
-    windowStr = chunks[headIndex].slice(headOffset, headOffset + windowSize)
+  if (chunks[headIndex].length - headOffset >= limit) {
+    windowStr = chunks[headIndex].slice(headOffset, headOffset + limit)
   } else {
     const parts: string[] = []
     let gathered = 0
     let idx = headIndex
     let off = headOffset
-    while (idx < chunks.length && gathered < windowSize) {
+    while (idx < chunks.length && gathered < limit) {
       const src = chunks[idx]
       const avail = src.length - off
-      const take = Math.min(avail, windowSize - gathered)
+      const take = Math.min(avail, limit - gathered)
       parts.push(off === 0 && take === src.length ? src : src.slice(off, off + take))
       gathered += take
       idx += 1
@@ -111,7 +109,7 @@ export function takePendingPtyFlushSlice(
     windowStr = parts.length === 1 ? parts[0] : parts.join('')
   }
 
-  const splitAt = resolveSynchronizedOutputSafeSplit(windowStr, limit)
+  const splitAt = resolveSynchronizedOutputWindowSplit(windowStr)
   const chunk = splitAt === windowStr.length ? windowStr : windowStr.slice(0, splitAt)
   const remainingChars = totalChars - chunk.length
   if (remainingChars <= 0) {

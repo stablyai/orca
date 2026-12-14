@@ -1,11 +1,14 @@
 import { ipcMain, webContents, type IpcMainInvokeEvent } from 'electron'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { recordWindowPageAudioMuted } from '../../browser/guest-lifecycle/manager/window-page-rows'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { registerBrowserSiteDisplayHandlers } from './browser-site-display-ipc'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import type { BrowserViewportOverride } from '../../../shared/browser/workspaces/browser-workspace-types'
+import {
+  isBrowserViewportDimension,
+  isBrowserViewportScale
+} from '../../../shared/browser/guest-lifecycle/browser-viewport-limits'
 import { isValidBrowserGrabRect } from '../../../shared/browser/annotations/browser-annotation-viewport-report'
 import {
   isValidBrowserAnnotationViewportBridgeMarkers,
@@ -66,9 +69,6 @@ export function registerBrowserGuestViewHandlers(): void {
       }
       const guest = pageGuest(event, args.browserPageId)
       guest?.setAudioMuted(args.muted)
-      if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-        return Boolean(guest)
-      }
       // The tab's mute holds while its pages are freed; main-written rows read it from here.
       if (!isTrustedBrowserRenderer(event.sender) || typeof args.browserPageId !== 'string') {
         return false
@@ -148,6 +148,7 @@ export function registerBrowserGuestViewHandlers(): void {
       args: {
         browserPageId: string
         override: BrowserViewportOverride | null
+        reapplyOnLoad?: boolean
       }
     ) => {
       if (!isTrustedBrowserRenderer(event.sender)) {
@@ -156,26 +157,18 @@ export function registerBrowserGuestViewHandlers(): void {
       // Reject non-finite or negative renderer metrics before they can wedge CDP emulation.
       if (args.override !== null) {
         const { width, height, deviceScaleFactor, mobile } = args.override
-        const isFinitePositive = (n: unknown): n is number =>
-          typeof n === 'number' && Number.isFinite(n) && n > 0
-        if (!isFinitePositive(width) || width < 1 || width > 10000) {
-          return false
-        }
-        if (!isFinitePositive(height) || height < 1 || height > 10000) {
-          return false
-        }
         if (
-          !isFinitePositive(deviceScaleFactor) ||
-          deviceScaleFactor < 0.1 ||
-          deviceScaleFactor > 5
+          !isBrowserViewportDimension(width) ||
+          !isBrowserViewportDimension(height) ||
+          !isBrowserViewportScale(deviceScaleFactor) ||
+          typeof mobile !== 'boolean'
         ) {
           return false
         }
-        if (typeof mobile !== 'boolean') {
-          return false
-        }
       }
-      return browserManager.setViewportOverride(args.browserPageId, args.override)
+      return browserManager.setViewportOverride(args.browserPageId, args.override, {
+        source: args.reapplyOnLoad === true ? 'load' : 'user'
+      })
     }
   )
 

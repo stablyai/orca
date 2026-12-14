@@ -29,6 +29,7 @@ import {
   type HtmlImportMap
 } from './plugin-editor-html-scripts'
 import { isPluginSourceModulePath } from '../../../shared/plugins/frames/plugin-frame-source-modules'
+import { normalizePluginManifestEntryPath } from '../../../shared/plugins/installation/plugin-path-safety'
 
 export type PluginEditorCheckIssueCode =
   | 'editor_syntax'
@@ -135,7 +136,7 @@ export async function checkPluginEditorEntry(
   const issues: PluginEditorCheckIssue[] = []
   const warnings: PluginEditorCheckIssue[] = []
   const seen = new Set<string>()
-  const entryPath = posix.normalize(entry)
+  const entryPath = normalizePluginManifestEntryPath(entry)
   // Document-wide, as in Chromium: it maps every native module's bare imports.
   let importMap: HtmlImportMap = {}
   const exists = (path: string): Promise<boolean> =>

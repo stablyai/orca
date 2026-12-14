@@ -29,7 +29,7 @@ export function createRuntimeRunTerminalRetention(
   runtime: OrcaRuntimeService
 ): RunTerminalRetention {
   return createRunTerminalRetention({
-    listRuns: () => store.listAutomationRuns(),
+    listRuns: (automationId) => store.listAutomationRuns(automationId),
     terminalClientUse: (run) => {
       if (runTabWasFocused(runtime, run)) {
         return 'used'

@@ -41,7 +41,7 @@ export function isDocPreviewSession(candidate: Electron.Session): boolean {
 }
 
 // Block outbound requests that could exfiltrate grant-readable files.
-// Electron 43 DNS-prefetch bypasses these request hooks.
+// DNS prefetch bypasses these hooks; the guest renderer disables it.
 const DOC_PREVIEW_CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline'",
@@ -113,20 +113,26 @@ export async function handleDocPreviewRequest(request: Request): Promise<Respons
     const { createMediaRangeResponse } = await import('../../media/media-range-response')
     return createMediaRangeResponse(request, outcome.contentType, outcome.media)
   }
+  const headers = {
+    'Content-Type': outcome.contentType,
+    'Content-Security-Policy': DOC_PREVIEW_CONTENT_SECURITY_POLICY,
+    'Cache-Control': 'no-store'
+  }
+  if ('html' in outcome) {
+    const { streamDocPreviewHtml } = await import('./doc-preview-ranged-read')
+    const body = streamDocPreviewHtml(grant, outcome.html, request.signal, () => {
+      publishDocPreviewFailure({ grantId: grant.id, relativePath, reason: 'unreadable' })
+    })
+    return new Response(body, {
+      headers: { ...headers, 'Content-Length': String(outcome.html.size) }
+    })
+  }
   const bytes = outcome.bytes
   const body =
     bytes.buffer instanceof ArrayBuffer
       ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
       : new Uint8Array(bytes)
-  return new Response(body, {
-    status: 200,
-    headers: {
-      'Content-Type': outcome.contentType,
-      'Content-Security-Policy': DOC_PREVIEW_CONTENT_SECURITY_POLICY,
-      // Reload must re-read workspace files.
-      'Cache-Control': 'no-store'
-    }
-  })
+  return new Response(body, { headers })
 }
 
 export function isAllowedDocPreviewRequestUrl(url: string): boolean {
@@ -143,7 +149,7 @@ export function installDocPreviewProtocolHandler(): void {
   if (previewSession.protocol.isProtocolHandled(DOC_PREVIEW_SCHEME)) {
     return
   }
-  // Block network requests beyond CSP; explicit DNS-prefetch bypasses this hook.
+  // Block network requests beyond CSP.
   // Why first: if the block can't be held, previews never get their scheme and stay closed.
   holdBrowserSessionWebRequest(previewSession, 'onBeforeRequest', (details, callback) => {
     callback({ cancel: !isAllowedDocPreviewRequestUrl(details.url) })

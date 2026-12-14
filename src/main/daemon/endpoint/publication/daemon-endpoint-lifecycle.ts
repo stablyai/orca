@@ -28,6 +28,7 @@ export class DaemonEndpointLifecycle {
   private static readonly OWNERSHIP_POLL_MS = 30 * 1000
   private static readonly LOSS_CONFIRMATIONS = 2
   private ownedSocketIdentity: DaemonSocketIdentity | null = null
+  private ownedArtifactsPublished = false
   private ownershipTimer: ReturnType<typeof setInterval> | null = null
   private ownershipLossStreak = 0
   private ownershipLost = false
@@ -38,10 +39,27 @@ export class DaemonEndpointLifecycle {
     return this.options.tokenPath
   }
 
-  rebindTarget(params: { socketPath: string; tokenPath: string; pidPath?: string }): () => void {
+  isPublishedAt(params: { socketPath: string; tokenPath: string; pidPath?: string }): boolean {
+    return (
+      this.ownedArtifactsPublished &&
+      this.options.socketPath === params.socketPath &&
+      this.options.tokenPath === params.tokenPath &&
+      (params.pidPath === undefined || this.options.pidPath === (params.pidPath || null))
+    )
+  }
+
+  rebindTarget(params: { socketPath: string; tokenPath: string; pidPath?: string }): {
+    cleanupOldArtifacts: () => void
+    restorePrevious: () => void
+  } {
     const prev = {
+      socketPath: this.options.socketPath,
       tokenPath: this.options.tokenPath,
-      pidPath: this.options.pidPath
+      pidPath: this.options.pidPath,
+      ownedSocketIdentity: this.ownedSocketIdentity,
+      ownedArtifactsPublished: this.ownedArtifactsPublished,
+      ownershipLost: this.ownershipLost,
+      ownershipLossStreak: this.ownershipLossStreak
     }
     this.stopOwnershipWatch()
     this.options.socketPath = params.socketPath
@@ -50,14 +68,27 @@ export class DaemonEndpointLifecycle {
       this.options.pidPath = params.pidPath || null
     }
     this.ownedSocketIdentity = null
+    this.ownedArtifactsPublished = false
     this.ownershipLost = false
     this.ownershipLossStreak = 0
-    return () => {
-      if (prev.tokenPath !== this.options.tokenPath) {
-        void rm(prev.tokenPath, { force: true }).catch(() => {})
-      }
-      if (prev.pidPath && prev.pidPath !== this.options.pidPath) {
-        void rm(prev.pidPath, { force: true }).catch(() => {})
+    return {
+      cleanupOldArtifacts: () => {
+        if (prev.tokenPath !== this.options.tokenPath) {
+          void rm(prev.tokenPath, { force: true }).catch(() => {})
+        }
+        if (prev.pidPath && prev.pidPath !== this.options.pidPath) {
+          void rm(prev.pidPath, { force: true }).catch(() => {})
+        }
+      },
+      restorePrevious: () => {
+        this.options.socketPath = prev.socketPath
+        this.options.tokenPath = prev.tokenPath
+        this.options.pidPath = prev.pidPath
+        this.ownedSocketIdentity = prev.ownedSocketIdentity
+        this.ownedArtifactsPublished = prev.ownedArtifactsPublished
+        this.ownershipLost = prev.ownershipLost
+        this.ownershipLossStreak = prev.ownershipLossStreak
+        this.startOwnershipWatch()
       }
     }
   }
@@ -87,12 +118,13 @@ export class DaemonEndpointLifecycle {
     }
   }
 
-  async publish(bindPath: string): Promise<void> {
-    const outcome = await publishDaemonEndpoint(
-      bindPath,
-      this.options.socketPath,
-      probeSocketConnect
-    )
+  async publish(bindPath: string, options?: { isCancelled?: () => boolean }): Promise<void> {
+    const { socketPath, tokenPath, pidPath, launchNonce, token } = this.options
+    const outcome = await publishDaemonEndpoint(bindPath, socketPath, probeSocketConnect)
+    if (options?.isCancelled?.()) {
+      this.abandonBindPath(bindPath)
+      return
+    }
     if (outcome.status !== 'published') {
       this.options.log.log('endpoint-publish-declined', { reason: outcome.status })
       console.warn(`[daemon] Endpoint unavailable at startup: reason=${outcome.status}`)
@@ -101,24 +133,26 @@ export class DaemonEndpointLifecycle {
     this.ownedSocketIdentity = outcome.identity
     let publishedOwnership = false
     try {
-      this.options.publishEndpointOwnership(this.options.pidPath ?? undefined)
+      this.options.publishEndpointOwnership(pidPath ?? undefined)
       publishedOwnership = true
-      writeFileSync(this.options.tokenPath, this.options.token, { mode: 0o600 })
+      writeFileSync(tokenPath, token, { mode: 0o600 })
+      this.ownedArtifactsPublished = true
     } catch (error) {
-      if (publishedOwnership && this.options.pidPath && this.options.launchNonce) {
-        unlinkOwnedDaemonPidFile(this.options.pidPath, process.pid, this.options.launchNonce)
+      if (publishedOwnership && pidPath && launchNonce) {
+        unlinkOwnedDaemonPidFile(pidPath, process.pid, launchNonce)
       }
       this.ownedSocketIdentity = null
+      this.ownedArtifactsPublished = false
       throw error
     }
   }
 
-  retireUnstarted(): void {
-    this.stopOwnershipWatch()
-    this.unlinkOwnedArtifacts()
-  }
-
   unlinkOwnedArtifacts(): void {
+    if (!this.ownedArtifactsPublished) {
+      this.ownedSocketIdentity = null
+      return
+    }
+    this.ownedArtifactsPublished = false
     unlinkOwnedDaemonTokenFile(this.options.tokenPath, this.options.token)
     if (this.options.pidPath && this.options.launchNonce) {
       unlinkOwnedDaemonPidFile(this.options.pidPath, process.pid, this.options.launchNonce)

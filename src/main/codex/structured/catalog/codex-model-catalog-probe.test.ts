@@ -70,6 +70,26 @@ function createProbeHarness(options: {
   }
 }
 
+describe('codex-model-catalog-probe input stamp', () => {
+  it('restamps when the model_catalog_json file changes and keeps the stamp for identical bytes', async () => {
+    const home = await createTempCodexHome()
+    const catalog = join(home, 'models.json')
+    await writeFile(join(home, 'config.toml'), 'model_catalog_json = "models.json"\n')
+    const { probe } = createProbeHarness({ home, now: Date.now, onSession: () => ({}) })
+    const stamp = async () =>
+      (await probe.resolve!({ variable: 'CODEX_HOME', path: home }, home, 'recover')).inputStamp
+
+    await writeFile(catalog, '{"models":["alpha"]}')
+    const before = await stamp()
+    await writeFile(catalog, '{"models":["alpha","beta"]}')
+    const changed = await stamp()
+    await writeFile(catalog, '{"models":["alpha","beta"]}')
+
+    expect(changed).not.toBe(before)
+    expect(await stamp()).toBe(changed)
+  })
+})
+
 describe('codex-model-catalog-probe offline bundled fallback handling', () => {
   it('preserves cached account models and backs off when an expired re-list falls back to bundled models', async () => {
     const home = await createTempCodexHome()

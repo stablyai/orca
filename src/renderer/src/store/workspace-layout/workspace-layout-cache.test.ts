@@ -198,6 +198,16 @@ describe('MutableWorkspaceLayoutCache full-recompute parity', () => {
       for (const [key, prev] of previous) {
         expect(prev, `${step.name} previous[${key}]`).toBe(beforeKeys[key])
       }
+      for (const tabId of ['tab-a', 'tab-b', 'tab-c']) {
+        const expectedOwners = Object.entries(reference)
+          .filter(([, layout]) => layout.tabs.some((tab) => tab.entityId === tabId))
+          .map(([key]) => key)
+          .sort()
+        expect(
+          [...mutable.workspacesWithTabEntity(tabId)].sort(),
+          `${step.name} owners[${tabId}]`
+        ).toEqual(expectedOwners)
+      }
     }
 
     // Reconnect snapshot preserves object identity for unchanged workspaces.

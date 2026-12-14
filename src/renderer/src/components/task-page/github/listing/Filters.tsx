@@ -23,7 +23,7 @@ import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { resolveNewIssueOpenSeed } from '@/components/task-page/task-page-new-issue-draft'
 import { useAppStore } from '@/store/index'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
 import { hasUpstreamCandidateDivergence, hasDivergentSources } from '../../task-page-draft-storage'
 import IssueSourceIndicator from '@/components/github/IssueSourceIndicator'
@@ -113,6 +113,10 @@ export function TaskPageGitHubListChrome({
     githubPRGroupBy,
     setGitHubPRGroupBy
   } = model
+  const searchPlaceholder =
+    activeGithubTaskKind === 'prs'
+      ? t('auto.components.TaskPage.eee4df4c66', 'Search GitHub PRs...')
+      : t('auto.components.TaskPage.b15ceb409d', 'Search GitHub issues...')
   const savedPreset = normalizeGitHubTaskPreset(model.settings?.defaultTaskViewPreset)
   const savedQuery = getTaskPresetQuery(savedPreset)
   const defaultQuery =
@@ -328,11 +332,8 @@ export function TaskPageGitHubListChrome({
                 value={taskSearchInput}
                 onChange={handleTaskSearchChange}
                 onKeyDown={handleTaskSearchKeyDown}
-                placeholder={
-                  activeGithubTaskKind === 'prs'
-                    ? t('auto.components.TaskPage.eee4df4c66', 'Search GitHub PRs...')
-                    : t('auto.components.TaskPage.b15ceb409d', 'Search GitHub issues...')
-                }
+                aria-label={searchPlaceholder}
+                placeholder={searchPlaceholder}
                 density="compact"
                 surface="background"
                 inset="leadingIcon"
