@@ -5954,9 +5954,9 @@
           "BrowserTab": {
             "6e0bc8f3a8": "브라우저에서 열기",
             "1611a1324b": "닫기",
-            "5d6e89891f": "탭 복제",
-            "911542656f": "탭 고정",
-            "c5aaee8c39": "탭 고정 해제"
+            "5d6e89891f": "복제",
+            "911542656f": "고정",
+            "c5aaee8c39": "고정 해제"
           },
           "EditorFileTab": {
             "3da7445c84": "파일 이름 바꾸기 {{value0}}"
@@ -6839,11 +6839,11 @@
             "view": "보기"
           },
           "UsageMachineSwitcher": {
-            "activeBadge": "Active",
-            "filterPlaceholder": "Filter machines…",
-            "localActive": "Local · Active",
-            "localBadge": "Local",
-            "noMachines": "No matching machines"
+            "activeBadge": "활성",
+            "filterPlaceholder": "컴퓨터 필터링…",
+            "localActive": "로컬 · 활성",
+            "localBadge": "로컬",
+            "noMachines": "일치하는 컴퓨터 없음"
           }
         }
       },
@@ -24214,8 +24214,9 @@
         },
         "BrowserTab": {
           "closeOthers": "다른 탭 닫기",
-          "muteTab": "탭 음소거",
-          "unmuteTab": "탭 음소거 해제"
+          "muteTab": "음소거",
+          "unmuteTab": "음소거 해제",
+          "moveToSplit": "분할로 이동"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "다른 탭 닫기"
@@ -29871,7 +29872,8 @@
       "autoMovedNoticeSkippedNamesMore": "{{names}} 외 {{others}}개",
       "autoMovedNoticeOk": "확인",
       "autoStoppedNotice": "Orca가 {{distro}} 프로젝트의 자동 이동을 중지했습니다.",
-      "autoStoppedNoticeDetail": "설정에서 {{distro}} 호스트를 확인한 다음 다시 확인을 선택하세요."
+      "autoStoppedNoticeDetail": "설정에서 {{distro}} 호스트를 확인한 다음 다시 확인을 선택하세요.",
+      "autoLeftBehindNotice": "일부 {{distro}} 프로젝트가 이 컴퓨터에 남아 있습니다."
     },
     "bridgePrompt": {
       "label": "프로젝트를 {{distro}} 호스트로 이동",

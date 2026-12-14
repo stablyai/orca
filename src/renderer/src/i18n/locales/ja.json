@@ -5954,9 +5954,9 @@
           "BrowserTab": {
             "6e0bc8f3a8": "ブラウザで開く",
             "1611a1324b": "閉じる",
-            "5d6e89891f": "タブの複製",
-            "911542656f": "ピンタブ",
-            "c5aaee8c39": "タブの固定を解除する"
+            "5d6e89891f": "複製",
+            "911542656f": "ピン留め",
+            "c5aaee8c39": "ピン留め解除"
           },
           "EditorFileTab": {
             "3da7445c84": "ファイル {{value0}} の名前を変更します"
@@ -6839,11 +6839,11 @@
             "view": "表示形式"
           },
           "UsageMachineSwitcher": {
-            "activeBadge": "Active",
-            "filterPlaceholder": "Filter machines…",
-            "localActive": "Local · Active",
-            "localBadge": "Local",
-            "noMachines": "No matching machines"
+            "activeBadge": "アクティブ",
+            "filterPlaceholder": "マシンを絞り込む…",
+            "localActive": "ローカル · アクティブ",
+            "localBadge": "ローカル",
+            "noMachines": "一致するマシンがありません"
           }
         }
       },
@@ -24214,8 +24214,9 @@
         },
         "BrowserTab": {
           "closeOthers": "その他を閉じる",
-          "muteTab": "タブをミュート",
-          "unmuteTab": "タブのミュートを解除"
+          "muteTab": "ミュート",
+          "unmuteTab": "ミュート解除",
+          "moveToSplit": "分割へ移動"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "その他を閉じる"
@@ -29866,7 +29867,13 @@
       "autoMovedNoticeDetail": "今後はホストから開かれます。サイドバーでは「WSL ホストに移動済み」の下に表示されます。",
       "autoMovedNoticeOk": "OK",
       "autoStoppedNotice": "Orca は {{distro}} プロジェクトの自動移動を停止しました。",
-      "autoStoppedNoticeDetail": "設定で {{distro}} ホストを確認してから、「再確認」を選んでください。"
+      "autoStoppedNoticeDetail": "設定で {{distro}} ホストを確認してから、「再確認」を選んでください。",
+      "autoLeftBehindNotice": "一部の {{distro}} プロジェクトはこのコンピューターに残っています。",
+      "autoMovedNoticeSkipped_one": "{{count}} 件のプロジェクトは、フォルダーがすでに WSL ホスト上のプロジェクトとして登録されているため、このコンピューターに残りました。不要なコピーを削除してください。このコンピューターのコピーを残す場合は、先に {{distro}} ホスト側のプロジェクトを削除してから、設定でそのホストの「プロジェクトを移動」を使用してください。",
+      "autoMovedNoticeSkipped_other": "{{count}} 件のプロジェクトは、フォルダーがすでに WSL ホスト上のプロジェクトとして登録されているため、このコンピューターに残りました。不要なコピーを削除してください。このコンピューターのコピーを残す場合は、先に {{distro}} ホスト側のプロジェクトを削除してから、設定でそのホストの「プロジェクトを移動」を使用してください。",
+      "autoMovedNoticeSkippedNamed_one": "{{count}} 件のプロジェクト（{{names}}）は、フォルダーがすでに WSL ホスト上のプロジェクトとして登録されているため、このコンピューターに残りました。不要なコピーを削除してください。このコンピューターのコピーを残す場合は、先に {{distro}} ホスト側のプロジェクトを削除してから、設定でそのホストの「プロジェクトを移動」を使用してください。",
+      "autoMovedNoticeSkippedNamed_other": "{{count}} 件のプロジェクト（{{names}}）は、フォルダーがすでに WSL ホスト上のプロジェクトとして登録されているため、このコンピューターに残りました。不要なコピーを削除してください。このコンピューターのコピーを残す場合は、先に {{distro}} ホスト側のプロジェクトを削除してから、設定でそのホストの「プロジェクトを移動」を使用してください。",
+      "autoMovedNoticeSkippedNamesMore": "{{names}} ほか {{others}} 件"
     },
     "bridgePrompt": {
       "label": "プロジェクトを {{distro}} ホストに移動",
@@ -34769,7 +34776,28 @@
     "modelSectionRequires": "{{product}} {{version}}+ が必要",
     "modelSectionSwitchTarget": "{{target}} に切り替え",
     "modelSectionChannelLag": "{{product}} {{version}}+ が必要（チャンネル v{{latest}}）",
-    "retry": "再試行"
+    "retry": "再試行",
+    "allUpToDate": "すべての CLI は最新です",
+    "dismiss": "閉じる",
+    "dismissShortcut": "閉じる (Esc)",
+    "hideCommand": "コマンドを隠す",
+    "hideInstructions": "手順を隠す",
+    "machinesCount": "{{count}} 台のマシン",
+    "machinesCount_one": "{{count}} 台のマシン",
+    "machinesCount_other": "{{count}} 台のマシン",
+    "popoverTitle": "CLI の更新",
+    "retryFailedCount": "失敗を再試行 ({{count}})",
+    "retryFailedCount_one": "失敗を再試行 ({{count}})",
+    "retryFailedCount_other": "失敗を再試行 ({{count}})",
+    "runInTerminal": "ターミナルで実行",
+    "runInTerminalWithVersion": "ターミナルで実行 ({{versions}})",
+    "showCommand": "コマンドを表示",
+    "showErrorDetails": "エラーの詳細を表示",
+    "showInstructions": "手順を表示",
+    "updateAllCount": "すべて更新 ({{count}})",
+    "updateAllCount_one": "すべて更新 ({{count}})",
+    "updateAllCount_other": "すべて更新 ({{count}})",
+    "updateFailedFallback": "更新に失敗しました。"
   },
   "backgroundWorkerPaused": {
     "title": "クラッシュが繰り返されたため、一部のバックグラウンド処理を一時停止しました",

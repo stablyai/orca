@@ -7004,9 +7004,9 @@
           "BrowserTab": {
             "6e0bc8f3a8": "在瀏覽器中開啟",
             "1611a1324b": "關閉",
-            "5d6e89891f": "複製分頁",
-            "911542656f": "固定分頁",
-            "c5aaee8c39": "取消固定分頁"
+            "5d6e89891f": "複製",
+            "911542656f": "固定",
+            "c5aaee8c39": "取消固定"
           },
           "EditorFileTab": {
             "3da7445c84": "重新命名檔案 {{value0}}"
@@ -25260,8 +25260,9 @@
         },
         "BrowserTab": {
           "closeOthers": "關閉其他",
-          "muteTab": "將分頁靜音",
-          "unmuteTab": "取消分頁靜音"
+          "muteTab": "靜音",
+          "unmuteTab": "取消靜音",
+          "moveToSplit": "移至分割窗格"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "關閉其他"
@@ -29812,7 +29813,13 @@
       "autoMovedNoticeDetail": "它們現在會從該主機開啟。側邊欄會將它們列在「已移至 WSL 主機」下。",
       "autoMovedNoticeOk": "確定",
       "autoStoppedNotice": "Orca 已停止自動移動你的 {{distro}} 專案。",
-      "autoStoppedNoticeDetail": "請在「設定」中檢查 {{distro}} 主機，然後選擇「重新檢查」。"
+      "autoStoppedNoticeDetail": "請在「設定」中檢查 {{distro}} 主機，然後選擇「重新檢查」。",
+      "autoLeftBehindNotice": "部分 {{distro}} 專案留在此電腦上。",
+      "autoMovedNoticeSkipped_one": "{{count}} 個專案留在此電腦上，因為其資料夾已是 WSL 主機上的專案。請移除不需要的副本。若要改為保留此電腦上的副本，請先在 {{distro}} 主機上移除該專案，然後在設定中對該主機使用「移動專案」。",
+      "autoMovedNoticeSkipped_other": "{{count}} 個專案留在此電腦上，因為其資料夾已是 WSL 主機上的專案。請移除不需要的副本。若要改為保留此電腦上的副本，請先在 {{distro}} 主機上移除該專案，然後在設定中對該主機使用「移動專案」。",
+      "autoMovedNoticeSkippedNamed_one": "{{count}} 個專案留在此電腦上，因為其資料夾已是 WSL 主機上的專案：{{names}}。請移除不需要的副本。若要改為保留此電腦上的副本，請先在 {{distro}} 主機上移除該專案，然後在設定中對該主機使用「移動專案」。",
+      "autoMovedNoticeSkippedNamed_other": "{{count}} 個專案留在此電腦上，因為其資料夾已是 WSL 主機上的專案：{{names}}。請移除不需要的副本。若要改為保留此電腦上的副本，請先在 {{distro}} 主機上移除該專案，然後在設定中對該主機使用「移動專案」。",
+      "autoMovedNoticeSkippedNamesMore": "{{names}} 及其他 {{others}} 個"
     },
     "bridgePrompt": {
       "label": "將專案移至 {{distro}} 主機",
@@ -34773,7 +34780,28 @@
     "modelSectionRequires": "需要 {{product}} {{version}}+",
     "modelSectionSwitchTarget": "切換到 {{target}}",
     "modelSectionChannelLag": "需要 {{product}} {{version}}+（通道 v{{latest}}）",
-    "retry": "重試"
+    "retry": "重試",
+    "allUpToDate": "所有 CLI 皆為最新",
+    "dismiss": "關閉",
+    "dismissShortcut": "關閉 (Esc)",
+    "hideCommand": "隱藏指令",
+    "hideInstructions": "隱藏說明",
+    "machinesCount": "{{count}} 台電腦",
+    "machinesCount_one": "{{count}} 台電腦",
+    "machinesCount_other": "{{count}} 台電腦",
+    "popoverTitle": "CLI 更新",
+    "retryFailedCount": "重試失敗項目 ({{count}})",
+    "retryFailedCount_one": "重試失敗項目 ({{count}})",
+    "retryFailedCount_other": "重試失敗項目 ({{count}})",
+    "runInTerminal": "在終端機中執行",
+    "runInTerminalWithVersion": "在終端機中執行 ({{versions}})",
+    "showCommand": "顯示指令",
+    "showErrorDetails": "顯示錯誤詳細資訊",
+    "showInstructions": "顯示說明",
+    "updateAllCount": "全部更新 ({{count}})",
+    "updateAllCount_one": "全部更新 ({{count}})",
+    "updateAllCount_other": "全部更新 ({{count}})",
+    "updateFailedFallback": "更新失敗。"
   },
   "backgroundWorkerPaused": {
     "title": "部分背景工作在反覆當機後已暫停",
