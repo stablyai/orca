@@ -75,6 +75,7 @@ export default function ManualAccountSwitchDialog({
           <ManualAccountSwitchBlockedLines
             owner={owner}
             blocked={result.blocked}
+            counted
             onOpenSetting={() => onAnswer('keep', false)}
           />
         )}

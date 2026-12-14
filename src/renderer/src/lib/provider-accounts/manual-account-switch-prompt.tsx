@@ -39,7 +39,7 @@ function announceBlocked(
 ): void {
   if (blocked.length > 0) {
     toast.warning(
-      translate('accounts.manualSwitch.blockedTitle', 'Some terminals stayed off {{account}}', {
+      translate('accounts.manualSwitch.blockedTitle', "Some terminals didn't move to {{account}}", {
         account
       }),
       { description: <ManualAccountSwitchBlockedLines owner={owner} blocked={blocked} /> }

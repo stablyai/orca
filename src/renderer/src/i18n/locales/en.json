@@ -28156,13 +28156,13 @@
       "workers_other": "Includes {{count}} workers.",
       "keep": "Don't move",
       "move": "Move",
-      "blockedTitle": "Some terminals stayed off {{account}}",
+      "blockedTitle": "Some terminals didn't move to {{account}}",
       "saveFailed": "Couldn't save your choice. Change it in Settings → Accounts.",
       "answerFailed": "Couldn't move chats and terminals."
     },
     "runningSwitch": {
       "title": "After you switch accounts",
-      "description": "What happens to chats and terminals already running when you pick another account. Busy ones finish their current turn first. New sessions always use the new account, and sessions at a limit move right away.",
+      "description": "Chats and terminals already running when you switch.",
       "keyword": {
         "chat": "chat",
         "terminal": "terminal",

@@ -6,7 +6,7 @@ export const getRunningSessionSwitchSearchEntry = createLocalizedCatalog(() => (
   title: translate('accounts.runningSwitch.title', 'After you switch accounts'),
   description: translate(
     'accounts.runningSwitch.description',
-    'What happens to chats and terminals already running when you pick another account. Busy ones finish their current turn first. New sessions always use the new account, and sessions at a limit move right away.'
+    'Chats and terminals already running when you switch.'
   ),
   keywords: [
     ...translateSearchKeyword('auto.components.settings.accounts.search.06662af91e', 'account'),

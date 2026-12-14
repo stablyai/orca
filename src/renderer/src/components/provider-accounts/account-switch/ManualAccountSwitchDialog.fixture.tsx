@@ -46,7 +46,9 @@ export const withBlocked = dialog(
   ask({ chats: 1, terminals: 2, workers: 0 }, [
     'terminal_draft',
     'terminal_draft',
-    'codex_history_isolated'
+    'codex_history_isolated',
+    'opencode_separate_profile',
+    'unverified_conversation'
   ])
 )
 
