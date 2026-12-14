@@ -38,6 +38,8 @@ const POSIX_UNOPENABLE_PATH_OS_ERRORS: ReadonlySet<number> = new Set([1, 2, 13])
 
 function ignoreCompletedSearchTerminationError(): void {}
 
+const FOLDER_CHECK_TIMEOUT_MS = 2_000
+
 // Why: rg lets an include --glob override .gitignore, so `app/**` would also search app/node_modules; a path argument does not.
 // rg follows a link named as a path, so only a real folder inside the root qualifies.
 async function includedFolderTarget(
@@ -49,6 +51,29 @@ async function includedFolderTarget(
   return realRoot && (await realFolderUnderRoot(rootPath, realRoot, segments)) === 'real'
     ? segments.join('/')
     : null
+}
+
+/** A stalled disk must not hold the search: cancelling ends the wait, and a failed or slow check keeps the include glob. */
+async function checkIncludedFolder(
+  rootPath: string,
+  includePattern: string | undefined,
+  signal: AbortSignal | undefined
+): Promise<string | null> {
+  let stopWaiting = (): void => {}
+  const stopped = new Promise<null>((resolve) => {
+    stopWaiting = () => resolve(null)
+  })
+  const timer = setTimeout(stopWaiting, FOLDER_CHECK_TIMEOUT_MS)
+  signal?.addEventListener('abort', stopWaiting, { once: true })
+  try {
+    return await Promise.race([
+      includedFolderTarget(rootPath, includePattern).catch(() => null),
+      stopped
+    ])
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', stopWaiting)
+  }
 }
 
 export async function runBundledRipgrepTextSearch({
@@ -73,7 +98,7 @@ export async function runBundledRipgrepTextSearch({
     1,
     Math.min(options.maxResults ?? DEFAULT_SEARCH_MAX_RESULTS, DEFAULT_SEARCH_MAX_RESULTS)
   )
-  const folder = await includedFolderTarget(rootPath, options.includePattern)
+  const folder = await checkIncludedFolder(rootPath, options.includePattern, signal)
   throwIfSignalAborted(signal)
   return new Promise<SearchResult>((resolvePromise, rejectPromise) => {
     const rgArgs = folder
