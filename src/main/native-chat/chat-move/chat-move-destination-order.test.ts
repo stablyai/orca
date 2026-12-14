@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { workspaceLifecycleKey } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
 import { WorkspaceLifecycleQueue } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-queue'
+import { holdOffArrivals } from '../../runtime/workspaces/lifecycle/workspace-arrival-fence'
 import { inDestinationLifecycleOrder } from './chat-move-destination-order'
 
 const DESTINATION: Parameters<typeof inDestinationLifecycleOrder>[1] = {
@@ -57,6 +58,48 @@ describe('inDestinationLifecycleOrder', () => {
     commit.open()
     expect(await moving).toBe('moved')
     await removed
+    expect(log).toEqual(['commit start', 'commit end', 'delete'])
+  })
+
+  it('refuses the commit while a folder row removal holds the destination, with no queue', async () => {
+    const folder: typeof DESTINATION = {
+      executionHostId: LOCAL_EXECUTION_HOST_ID,
+      workspaceId: 'folder:fw-1'
+    }
+    const release = await holdOffArrivals(folder.workspaceId)
+    let committed = false
+    const commit = async () => {
+      committed = true
+      return 'moved'
+    }
+    expect(await inDestinationLifecycleOrder(null, folder, commit)).toBeNull()
+    expect(committed).toBe(false)
+    release()
+    expect(await inDestinationLifecycleOrder(null, folder, commit)).toBe('moved')
+  })
+
+  it('holds a folder row removal until a running commit is done, with no queue', async () => {
+    const folder: typeof DESTINATION = {
+      executionHostId: LOCAL_EXECUTION_HOST_ID,
+      workspaceId: 'folder:fw-2'
+    }
+    const log: string[] = []
+    const commit = gate()
+    const moving = inDestinationLifecycleOrder(null, folder, async () => {
+      log.push('commit start')
+      await commit.opened
+      log.push('commit end')
+      return 'moved'
+    })
+    const removing = holdOffArrivals(folder.workspaceId).then((release) => {
+      log.push('delete')
+      release()
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(log).toEqual(['commit start'])
+    commit.open()
+    expect(await moving).toBe('moved')
+    await removing
     expect(log).toEqual(['commit start', 'commit end', 'delete'])
   })
 })

@@ -25,6 +25,7 @@ import {
 } from './folder-workspace-unique-id-mutation'
 import type { RuntimeProjectGroupDependencies } from './runtime-project-group-controller'
 import type { BeforeCallerStop } from '../workspaces/removal/reply-before-caller-stop'
+import { holdOffArrivals } from '../workspaces/lifecycle/workspace-arrival-fence'
 
 export type FolderWorkspaceDeleteOptions = FolderWorkspaceMutationOptions & {
   runHooks?: boolean
@@ -122,7 +123,10 @@ export async function deleteFolderWorkspaceRow(
   let cleanupState: void | Promise<void> = undefined
   let archiveHookOverride: ArchiveHookOverride | undefined
   let archiveHookSkipped: ArchiveHookSkipped | undefined
+  let releaseArrivals: (() => void) | undefined
   try {
+    // A chat move into this folder is refused from here on; one already committing lands first.
+    releaseArrivals = await holdOffArrivals(folderWorkspaceKey(folderWorkspaceId))
     if (workspace) {
       const worktreeId = folderWorkspaceKey(folderWorkspaceId)
       if (!options.allowBotHome) {
@@ -202,6 +206,7 @@ export async function deleteFolderWorkspaceRow(
       ...(archiveHookSkipped ? { archiveHookSkipped } : {})
     }
   } finally {
+    releaseArrivals?.()
     await gate?.finish(false)
   }
 }
