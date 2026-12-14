@@ -19,10 +19,10 @@ export const getOrcaCloudBillingSearchEntries = createLocalizedCatalog(() => [
   }
 ])
 
-/** Orca Cloud › Orca API keys (and connected apps): one row that opens the web console. */
+/** Account › "Developer access": Orca API keys and connected apps, one row that opens the console. */
 export const getOrcaCloudApiConsoleSearchEntries = createLocalizedCatalog(() => [
   {
-    title: translate('settings.cloudConsole.api.orcaKeysTitle', 'Orca API keys'),
+    title: translate('settings.cloudConsole.developerAccess.title', 'Developer access'),
     description: translate(
       'settings.cloudConsole.api.searchDescription',
       'Create and revoke Orca API keys and disconnect MCP apps in your browser.'

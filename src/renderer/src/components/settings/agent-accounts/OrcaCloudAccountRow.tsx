@@ -80,9 +80,8 @@ export function AccountRow({
             {/* The quiet alternative: the agent's own login inside each workspace; Orca stores nothing. */}
             <Button
               type="button"
-              variant="ghost"
+              variant="ghost-muted"
               size="sm"
-              className="text-muted-foreground"
               title={t(
                 'agentSignInStrip.signInInsideWorkspaceDetail',
                 'Orca won’t store your sign-in. You’ll sign in again in each new workspace. Team API keys won’t be used for this agent.'
@@ -257,7 +256,7 @@ export function AccountRow({
   return (
     <>
       {content}
-      <li className="pb-3">
+      <div className="pb-3">
         <InlineError
           density="compact"
           title={t('orcaCloudAccounts.error.saveFailed', 'Couldn’t save to your Orca account.')}
@@ -265,7 +264,7 @@ export function AccountRow({
           retryLabel={t('orcaCloudAccounts.dismiss', 'Dismiss')}
           onRetry={() => setRowError(null)}
         />
-      </li>
+      </div>
     </>
   )
 }

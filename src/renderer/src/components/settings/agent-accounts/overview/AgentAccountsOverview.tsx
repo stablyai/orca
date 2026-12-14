@@ -16,6 +16,7 @@ import type { OverviewAction, OverviewRow } from './agent-accounts-overview-mode
 import { apiKeyOverridesDetail, overviewCellText } from './overview-copy'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { agentName } from '../orca-cloud-accounts-copy'
+import { SettingsGroup } from '../../section-layout/SettingsGroup'
 
 type AgentAccountsOverviewProps = {
   rows: readonly OverviewRow[]
@@ -151,19 +152,20 @@ export function AgentAccountsOverview(props: AgentAccountsOverviewProps): React.
       </div>
       {/* The page's one Sign in button is in the Orca Cloud part; this is only a muted note. */}
       {props.signedOutOfOrca ? (
-        <p className="px-1 text-xs text-muted-foreground">
+        <p className="text-settings-detail text-muted-foreground">
           {t('agentAccountsOverview.signedOutNote', 'Sign in to Orca to see Orca Cloud here.')}
         </p>
       ) : null}
-      <div className="overflow-hidden rounded-xl border border-border bg-card/50 shadow-xs">
+      {/* Upstream's group card; the table spans it. */}
+      <SettingsGroup bodyClassName="px-0">
         {props.loading ? (
-          <div aria-busy="true" className="flex flex-col gap-3 p-4">
+          <div aria-busy="true" className="flex flex-col gap-3 px-5 py-4">
             {[0, 1, 2].map((line) => (
               <Skeleton key={line} shape="small" className="h-3 w-3/5" />
             ))}
           </div>
         ) : shown.length === 0 ? (
-          <p role="status" className="px-4 py-3 text-sm text-muted-foreground">
+          <p role="status" className="px-5 py-3 text-sm text-muted-foreground">
             {t('agentAccountsOverview.nothingNeedsAttention', 'Nothing needs attention.')}
           </p>
         ) : (
@@ -236,19 +238,21 @@ export function AgentAccountsOverview(props: AgentAccountsOverviewProps): React.
             </tbody>
           </table>
         )}
-      </div>
+      </SettingsGroup>
       {onlyLocal ? (
-        <div className="rounded-xl border border-border px-4 py-3">
-          <p className="text-sm text-foreground">
-            {t('agentAccountsOverview.emptyTitle', 'Only this computer so far')}
-          </p>
-          <p className="text-xs text-muted-foreground">
-            {t(
-              'agentAccountsOverview.emptyDetail',
-              'When you add an SSH host, pair a machine or start a cloud workspace, its sign-ins show up here.'
-            )}
-          </p>
-        </div>
+        <SettingsGroup>
+          <div data-settings-row="" className="py-3">
+            <p className="text-sm text-foreground">
+              {t('agentAccountsOverview.emptyTitle', 'Only this computer so far')}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'agentAccountsOverview.emptyDetail',
+                'When you add an SSH host, pair a machine or start a cloud workspace, its sign-ins show up here.'
+              )}
+            </p>
+          </div>
+        </SettingsGroup>
       ) : null}
       <p role="status" aria-live="polite" className="sr-only">
         {props.summary}

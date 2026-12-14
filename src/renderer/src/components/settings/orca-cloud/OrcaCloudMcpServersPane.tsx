@@ -78,18 +78,18 @@ export function OrcaCloudMcpServersView({
     )
   }
   return (
-    <div className="space-y-3">
+    <div className="space-y-8">
       {workspaces.map((workspace) => {
         const name = workspace.name ?? t('settings.orcaCloud.mcp.unnamed', 'Cloud workspace')
         return (
-          <SettingsGroup key={workspace.runtimeId}>
+          // The workspace names its group, outside the card, as upstream groups are titled.
+          <SettingsGroup key={workspace.runtimeId} title={name}>
             <section
-              className="py-3"
+              className="py-1"
               aria-label={t('settings.orcaCloud.mcp.workspaceLabel', 'MCP servers in {{name}}', {
                 name
               })}
             >
-              <p className="truncate text-sm font-medium">{name}</p>
               {renderSync(workspace, workspaces.length === 1)}
             </section>
           </SettingsGroup>

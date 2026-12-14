@@ -10,6 +10,7 @@ import { useAppStore } from '@/store'
 import { useOrgRoster } from '../../billing/team/use-org-roster'
 import { CloudAgentSetupDialog } from '../../cloud-agent-setup/CloudAgentSetupDialog'
 import { SettingsGroupHeader } from '../section-layout/SettingsGroup'
+import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 import { ScopedTitle } from '../host-scope/settings-scope-pill'
 import { CloudSecretList, type CloudSecretPeople } from '../cloud-secrets/CloudSecretList'
 import { filterCloudSecretList, isCloudAgentKey } from '../cloud-secrets/cloud-agent-key-names'
@@ -20,7 +21,7 @@ import {
 } from '../cloud-secrets/use-cloud-secrets'
 import { AGENT_API_KEYS_ORCA_CLOUD_PART } from './agent-api-keys-anchors'
 
-function KeysOf({
+export function AgentApiKeysCloudScopeList({
   api,
   scope,
   canWrite,
@@ -37,9 +38,8 @@ function KeysOf({
   const model = filterCloudSecretList(useCloudSecretList(api, scope, null), isCloudAgentKey)
   const team = scope === 'org'
   return (
-    <div className="space-y-2">
-      <SettingsGroupHeader
-        className="px-0"
+    <div className="space-y-3">
+      <SettingsSubsectionHeader
         title={
           <ScopedTitle
             title={
@@ -114,8 +114,8 @@ function OrcaCloudKeys({ api }: { api: CloudSecretsApi }): React.JSX.Element {
   const caller = effective.status === 'ready' ? effective.value.caller : null
   const openSetup = (): void => setSetupOpen(true)
   return (
-    <div className="space-y-6">
-      <div className="flex justify-end">
+    <div className="space-y-8">
+      <div className="flex justify-start">
         <Button variant="outline" size="sm" onClick={openSetup}>
           {t('cloudSecrets.setUpAgent', 'Set up an agent')}
         </Button>
@@ -123,10 +123,16 @@ function OrcaCloudKeys({ api }: { api: CloudSecretsApi }): React.JSX.Element {
       <TeamPeople orgId={caller?.orgId ?? null} viewerUserId={caller?.userId ?? null}>
         {(people) => (
           // Remount after the setup dialog saves, so both lists read again.
-          <div key={revision} className="space-y-6">
-            <KeysOf api={api} scope="personal" canWrite people={people} onSetUpAgent={openSetup} />
+          <div key={revision} className="space-y-8">
+            <AgentApiKeysCloudScopeList
+              api={api}
+              scope="personal"
+              canWrite
+              people={people}
+              onSetUpAgent={openSetup}
+            />
             {caller?.orgId ? (
-              <KeysOf
+              <AgentApiKeysCloudScopeList
                 api={api}
                 scope="org"
                 canWrite={caller.canWrite.org}
@@ -171,18 +177,15 @@ export function AgentApiKeysOrcaCloudPart(): React.JSX.Element | null {
     return null
   }
   return (
+    // Upstream's group header for the part; each list below is a SettingsGroup (CloudSecretList).
     <section id={AGENT_API_KEYS_ORCA_CLOUD_PART} className="scroll-mt-8 space-y-4">
-      <div className="space-y-1 border-b border-border/60 pb-3">
-        <h3 className="text-lg font-semibold leading-tight text-foreground">
-          {t('agentApiKeys.cloudPart.title', 'Orca Cloud')}
-        </h3>
-        <p className="text-sm text-muted-foreground">
-          {t(
-            'agentApiKeys.cloudPart.description',
-            'Keys Orca Cloud gives agents in cloud workspaces, routines and bots. Write-only: you won’t see a value again after saving.'
-          )}
-        </p>
-      </div>
+      <SettingsGroupHeader
+        title={t('agentApiKeys.cloudPart.title', 'Orca Cloud')}
+        description={t(
+          'agentApiKeys.cloudPart.description',
+          'Keys Orca Cloud gives agents in cloud workspaces, routines and bots. Write-only: you won’t see a value again after saving.'
+        )}
+      />
       <OrcaCloudKeys api={api} />
     </section>
   )

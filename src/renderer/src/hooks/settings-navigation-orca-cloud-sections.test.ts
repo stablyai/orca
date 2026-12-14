@@ -12,6 +12,7 @@ import {
   labelAccountBilling,
   hasOrcaBillingAccount,
   ACCOUNT_BILLING_PLAN_ANCHOR,
+  ACCOUNT_DEVELOPER_ACCESS_ANCHOR,
   ACCOUNT_TEAM_ADMIN_ANCHOR
 } from './settings-navigation-orca-cloud-sections'
 import {
@@ -50,8 +51,7 @@ describe('Orca Cloud settings group', () => {
     expect(sections.map((section) => section.id)).toEqual([
       'cloud-billing',
       'cloud-secrets',
-      'cloud-environments',
-      'cloud-api-keys'
+      'cloud-environments'
     ])
     // Routines are managed in the web console: no section, no search.
     expect(
@@ -80,7 +80,6 @@ describe('Orca Cloud settings group', () => {
         .find((entry) => entry.id === id)!
         .searchEntries.flatMap((entry) => entry.keywords ?? [])
     expect(keywords('cloud-workspaces')).toContain('cloud workspaces')
-    expect(keywords('cloud-api-keys')).not.toContain('audit log')
     // Never without a control plane, whatever the role.
     expect(ids({ isOrcaTeamAdmin: true, isOrcaCloudApiAvailable: false })).toEqual([])
   })
@@ -90,12 +89,26 @@ describe('Orca Cloud settings group', () => {
     expect(buildOrcaCloudSettingsSections(options({ isWebClient: true }))).toEqual([])
   })
 
-  it('names the console keys "Orca API keys", apart from Agent API keys', () => {
-    const page = buildOrcaCloudSettingsSections(options({})).find(
-      (section) => section.id === 'cloud-api-keys'
+  it('finds Orca API keys on the Account page as Developer access, not a page of their own', () => {
+    expect(buildOrcaCloudSettingsSections(options({})).map((section) => section.id)).not.toContain(
+      'cloud-api-keys'
     )
-    expect(page?.title).toBe('Orca API keys')
-    expect(page?.searchEntries[0]?.title).toBe('Orca API keys')
+    const account = gatherOrcaCloudSettingsGroup(
+      buildSetupSettingsSections(options({})),
+      options({})
+    ).find((section) => section.id === 'orca-account')
+    const access = account?.searchEntries.filter(
+      (entry) => entry.targetSectionId === ACCOUNT_DEVELOPER_ACCESS_ANCHOR
+    )
+    expect(access?.map((entry) => entry.title)).toEqual(['Developer access'])
+    expect(access?.[0]?.keywords).toEqual(
+      expect.arrayContaining(['api key', 'token', 'mcp', 'cli'])
+    )
+    // Old links to the page land on the row.
+    expect(resolveAccountBillingTarget({ pane: 'cloud-api-keys' }, true)).toEqual({
+      pane: 'orca-account',
+      sectionId: ACCOUNT_DEVELOPER_ACCESS_ANCHOR
+    })
   })
 
   it('finds waking workspaces early on Account & billing', () => {

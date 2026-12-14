@@ -22,7 +22,7 @@ import type {
   SettingsNavTarget
 } from '@/components/settings/navigation/settings-navigation-types'
 import type { OrcaProfileAuthStatus } from '../../../shared/orca-profiles/orca-profiles'
-import { Boxes, Cloud, CreditCard, KeySquare, LockKeyhole } from 'lucide-react'
+import { Boxes, Cloud, CreditCard, LockKeyhole } from 'lucide-react'
 import type { SettingsNavigationBuildOptions } from '../components/settings/navigation/settings-navigation-build-options'
 
 /** One home for everything Orca Cloud; only builds with a control plane show it. */
@@ -87,19 +87,6 @@ export function buildOrcaCloudSettingsSections(
       icon: Boxes,
       searchEntries: getOrcaCloudEnvironmentsSearchEntries(),
       group
-    },
-    // Orca API keys (for the Orca CLI and MCP clients, not agents' model keys) and connected apps are
-    // managed in the web console: the page is one link row. Named so it isn't taken for Agent API keys.
-    {
-      id: 'cloud-api-keys',
-      title: t('settings.cloudConsole.api.orcaKeysTitle', 'Orca API keys'),
-      description: t(
-        'settings.cloudConsole.api.navDescription',
-        'Keys for the Orca CLI and MCP clients, and the apps connected to your account. Managed in your browser.'
-      ),
-      icon: KeySquare,
-      searchEntries: getOrcaCloudApiConsoleSearchEntries(),
-      group
     }
   ]
 }
@@ -134,6 +121,9 @@ export const ACCOUNT_BILLING_PLAN_ANCHOR = 'orca-account-plan-billing'
 /** The Account page's "Team & admin" row, which opens the web console (scroll anchor). */
 export const ACCOUNT_TEAM_ADMIN_ANCHOR = 'orca-account-team-admin'
 
+/** The Account page's "Developer access" row: Orca API keys and connected apps (scroll anchor). */
+export const ACCOUNT_DEVELOPER_ACCESS_ANCHOR = 'orca-account-developer-access'
+
 /**
  * In Orca Cloud builds the Orca account leads the one Orca Cloud group instead of sitting in
  * Set up. Agent accounts stays in AI capabilities, with parts for this computer, hosts and Orca
@@ -158,6 +148,11 @@ export function gatherOrcaCloudSettingsGroup(
     ...entry,
     targetSectionId: ACCOUNT_TEAM_ADMIN_ANCHOR
   }))
+  // Orca API keys and connected apps are the Account page's "Developer access" row (was a page).
+  const developerAccessEntries = getOrcaCloudApiConsoleSearchEntries().map((entry) => ({
+    ...entry,
+    targetSectionId: ACCOUNT_DEVELOPER_ACCESS_ANCHOR
+  }))
   const leadIds = ORCA_CLOUD_LEAD_IDS
   const leads = leadIds
     .map((id) => sections.find((section) => section.id === id))
@@ -175,6 +170,7 @@ export function gatherOrcaCloudSettingsGroup(
         ...section.searchEntries,
         ...billingEntries,
         ...teamAdminEntries,
+        ...developerAccessEntries,
         ...getOrcaCloudPredictiveWakeSearchEntries()
       ]
     }))
@@ -251,6 +247,10 @@ export function labelAccountBilling(
 export function resolveAccountBillingTarget<
   T extends { pane: SettingsNavTarget; sectionId?: string }
 >(target: T, combined: boolean): T {
+  // Old links to Orca API keys open the Account page's Developer access row.
+  if (combined && target.pane === 'cloud-api-keys') {
+    return { ...target, pane: 'orca-account', sectionId: ACCOUNT_DEVELOPER_ACCESS_ANCHOR }
+  }
   if (!combined || target.pane !== 'cloud-billing') {
     return target
   }

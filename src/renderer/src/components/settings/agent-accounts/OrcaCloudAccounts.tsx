@@ -10,7 +10,7 @@ import {
   ORCA_CLOUD_ACCOUNT_AGENTS,
   type OrcaCloudAccountAgent
 } from '../../../../../shared/orca-cloud-agents/orca-cloud-agents-wire'
-import { SettingsGroupHeader } from '../section-layout/SettingsGroup'
+import { SettingsGroup, SettingsGroupHeader } from '../section-layout/SettingsGroup'
 import { OrcaCloudSignedOutNotice } from '../orca-cloud/OrcaCloudSignedOutNotice'
 import { agentName } from './orca-cloud-accounts-copy'
 import type { OrcaCloudAccountsViewProps } from './orca-cloud-accounts-types'
@@ -55,21 +55,22 @@ function setupAnnouncement(
 function LoadingRows(): React.JSX.Element {
   const t = useTranslate()
   return (
-    <ul aria-busy="true" className="px-5">
+    <div aria-busy="true">
       {ORCA_CLOUD_ACCOUNT_AGENTS.map((agent) => (
-        <li
+        <div
           key={agent}
-          className="grid min-h-16 grid-cols-[5rem_minmax(0,1fr)] items-center gap-x-4 border-t border-border py-3 first:border-t-0"
+          data-settings-row=""
+          className="grid min-h-16 grid-cols-[5rem_minmax(0,1fr)] items-center gap-x-4 py-3"
         >
           <h4 className="text-sm font-medium text-foreground">{agentName(agent, t)}</h4>
           <div className="space-y-1.5">
             <Skeleton className="h-3.5 w-56" />
             <Skeleton className="h-3 w-80" />
           </div>
-        </li>
+        </div>
       ))}
-      <li className="sr-only">{t('orcaCloudAccounts.loading', 'Loading agent accounts…')}</li>
-    </ul>
+      <span className="sr-only">{t('orcaCloudAccounts.loading', 'Loading agent accounts…')}</span>
+    </div>
   )
 }
 
@@ -122,7 +123,7 @@ export function OrcaCloudAccountsView({
   } else if (load.kind === 'failed' || !rows) {
     body = (
       <InlineError
-        className="m-4"
+        className="my-4"
         title={t('orcaCloudAccounts.loadFailed', 'Couldn’t load your agent accounts.')}
         detail={t('orcaCloudAccounts.error.nothingChanged', 'Nothing was changed.')}
         retryLabel={t('orcaCloudAccounts.tryAgain', 'Try again')}
@@ -131,7 +132,7 @@ export function OrcaCloudAccountsView({
     )
   } else {
     body = (
-      <ul className="px-5">
+      <>
         {ORCA_CLOUD_ACCOUNT_AGENTS.map((agent) => (
           <AccountRow
             key={agent}
@@ -143,15 +144,13 @@ export function OrcaCloudAccountsView({
             initialRowError={initialRowError?.agent === agent ? initialRowError.error : null}
           />
         ))}
-      </ul>
+      </>
     )
   }
   return (
     <section id={ORCA_CLOUD_ACCOUNTS_SECTION_ID} className="space-y-3">
       {header}
-      <div className="overflow-hidden rounded-xl border border-border bg-card/50 shadow-xs">
-        {body}
-      </div>
+      <SettingsGroup>{body}</SettingsGroup>
       <p aria-live="polite" className="sr-only">
         {announcement}
       </p>

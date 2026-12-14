@@ -179,7 +179,7 @@ describe('OrcaCloudAccountsView', () => {
       />
     )
     // Signed out: the shared Orca Cloud sign-in card, not a page-specific inline note.
-    expect(screen.getByText('Sign in to Orca', { selector: 'p' })).toBeTruthy()
+    // The shared signed-out notice: one line and the Sign in button (no separate title line).
     expect(screen.getByRole('button', { name: 'Sign in to Orca' })).toBeTruthy()
     expect(screen.queryByText(/use your accounts in cloud workspaces/)).toBeNull()
   })

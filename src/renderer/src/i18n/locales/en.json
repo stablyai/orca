@@ -2714,14 +2714,15 @@
       "signInFailed": "Couldn’t sign you in to the console",
       "signInFailedDetail": "Your browser opened it anyway. Sign in there to continue.",
       "api": {
-        "description": "Create and revoke keys, and disconnect apps.",
-        "navDescription": "Keys for the Orca CLI and MCP clients, and the apps connected to your account. Managed in your browser.",
         "searchDescription": "Create and revoke Orca API keys and disconnect MCP apps in your browser.",
         "keywordApiKey": "api key",
         "keywordToken": "token",
         "keywordMcp": "mcp",
-        "keywordCli": "cli",
-        "orcaKeysTitle": "Orca API keys"
+        "keywordCli": "cli"
+      },
+      "developerAccess": {
+        "title": "Developer access",
+        "description": "API keys for the Orca CLI and MCP clients, and apps connected to your account. Opens in your browser."
       }
     },
     "mobile": {
@@ -36803,7 +36804,8 @@
     "projects": {
       "description": "A project on Orca Cloud sets its variables in its own settings, under Secrets & environment with Orca Cloud as the host.",
       "none": "No project runs on Orca Cloud yet. Turn it on in a project’s settings, under Orca Cloud.",
-      "open": "Open secrets"
+      "open": "Open secrets",
+      "title": "Projects on Orca Cloud"
     },
     "descriptionVariables": "Variables for your cloud workspaces: yours, your team’s, and per project. Any code in a workspace can read them.",
     "agentKeysMoved": "Agent model keys (Anthropic, OpenAI and others) are in Settings → Agent API keys, under Orca Cloud."

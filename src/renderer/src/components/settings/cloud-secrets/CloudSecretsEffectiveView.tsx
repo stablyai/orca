@@ -12,6 +12,7 @@ import { CloudEmptyState } from '../orca-cloud/CloudEmptyState'
 import { cloudSecretScopeLabel, cloudSecretsErrorCopy } from './cloud-secrets-copy'
 import { CloudSecretHint } from './CloudSecretHint'
 import type { Loadable } from './use-cloud-secrets'
+import { SettingsGroup } from '../section-layout/SettingsGroup'
 
 const DEFAULT_PRECEDENCE: CloudSecretsEffective['precedence'] = {
   env: ['repo', 'personal', 'org'],
@@ -35,7 +36,7 @@ function CloudSecretsPrecedence({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <ul className="space-y-1 rounded-md bg-muted/40 px-3 py-2.5 text-xs leading-5 text-muted-foreground">
+    <ul className="space-y-1 text-settings-detail text-muted-foreground">
       <li>
         {t(
           'cloudSecrets.precedence.envSentence',
@@ -65,15 +66,17 @@ export function CloudSecretsEffectiveView({
   const t = useTranslate()
   if (effective.status === 'loading') {
     return (
-      <div className="space-y-px rounded-md border border-border/60" aria-busy="true">
-        {[0, 1].map((row) => (
-          <div key={row} className="flex items-center gap-3 px-3 py-2.5">
-            <Skeleton className="h-3 w-40" />
-            <Skeleton className="ml-auto h-3 w-20" />
-          </div>
-        ))}
-        <span className="sr-only">{t('cloudSecrets.list.loading', 'Loading secrets…')}</span>
-      </div>
+      <SettingsGroup>
+        <div aria-busy="true">
+          {[0, 1].map((row) => (
+            <div key={row} data-settings-row="" className="flex items-center gap-3 py-3">
+              <Skeleton className="h-3 w-40" />
+              <Skeleton className="ml-auto h-3 w-20" />
+            </div>
+          ))}
+          <span className="sr-only">{t('cloudSecrets.list.loading', 'Loading secrets…')}</span>
+        </div>
+      </SettingsGroup>
     )
   }
   if (effective.status === 'failed') {
@@ -90,7 +93,7 @@ export function CloudSecretsEffectiveView({
     <div className="space-y-3">
       <CloudSecretsPrecedence precedence={precedence} />
       {secrets.length === 0 ? (
-        <div className="rounded-md border border-border/60">
+        <SettingsGroup>
           <CloudEmptyState
             icon={Layers}
             title={t('cloudSecrets.effective.emptyTitle', 'Nothing is injected yet')}
@@ -99,9 +102,10 @@ export function CloudSecretsEffectiveView({
               'Secrets you add in any scope show up here with the scope that wins.'
             )}
           />
-        </div>
+        </SettingsGroup>
       ) : (
-        <div className="overflow-hidden rounded-md border border-border/60">
+        // The group's card with the table spanning it; the first and last cells keep its 20px inset.
+        <SettingsGroup bodyClassName="px-0">
           <table className="w-full table-fixed text-xs">
             <colgroup>
               <col />
@@ -117,25 +121,25 @@ export function CloudSecretsEffectiveView({
                 <th>{t('cloudSecrets.effective.shadowed', 'Overrides')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border/60">
+            <tbody className="divide-y divide-border">
               {secrets.map((secret) => (
                 <tr key={secret.name} className="align-middle">
-                  <td className="px-3 py-2">
+                  <td className="py-2.5 pr-3 pl-5">
                     <span className="flex min-w-0 flex-col items-start gap-1">
                       <code className="font-mono break-all">{secret.name}</code>
                       <CloudSecretChips name={secret.name} />
                     </span>
                   </td>
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-2.5">
                     <Badge variant="outline">{cloudSecretScopeLabel(secret.scope, t)}</Badge>
                   </td>
-                  <td className="px-3 py-2 font-mono whitespace-nowrap text-muted-foreground">
+                  <td className="px-3 py-2.5 font-mono whitespace-nowrap text-muted-foreground">
                     <CloudSecretHint
                       hint={secret.hint}
                       canSeeHints={caller.canWrite[secret.scope]}
                     />
                   </td>
-                  <td className="truncate px-3 py-2 text-muted-foreground">
+                  <td className="truncate py-2.5 pr-5 pl-3 text-muted-foreground">
                     {secret.shadowed.length > 0
                       ? t('cloudSecrets.effective.overrides', 'Overrides {{scopes}}', {
                           scopes: secret.shadowed
@@ -148,7 +152,7 @@ export function CloudSecretsEffectiveView({
               ))}
             </tbody>
           </table>
-        </div>
+        </SettingsGroup>
       )}
     </div>
   )

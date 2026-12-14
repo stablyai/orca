@@ -46,6 +46,7 @@ import {
   type TeamWorkspaceFilters
 } from './team-workspaces-model'
 import { Filters, RowActionsMenu } from './TeamWorkspacesControls'
+import { SettingsGroup } from '../section-layout/SettingsGroup'
 
 // The control plane answers `team` as `mine` since team sharing went away; ask for that directly.
 
@@ -122,123 +123,123 @@ export function TeamWorkspacesSettings({ orgId }: { orgId: string | null }): Rea
       </div>
       <div
         aria-busy={stale || state.status === 'loading'}
-        className={cn(
-          'overflow-hidden rounded-md border border-border/60 transition-opacity motion-reduce:transition-none',
-          stale && 'opacity-60'
-        )}
+        className={cn('transition-opacity motion-reduce:transition-none', stale && 'opacity-60')}
       >
-        {state.status === 'error' ? (
-          <ErrorState
-            error={state.error}
-            reason={state.reason}
-            retrying={reading}
-            onRetry={refresh}
-            onSignIn={() => {
-              void signIn().then(refresh)
-            }}
-          />
-        ) : state.status !== 'ready' ? (
-          <SkeletonRows />
-        ) : rows.length === 0 ? (
-          <p className="px-3 py-8 text-center text-xs text-muted-foreground">
-            {all.length === 0
-              ? t(
-                  'settings.teamWorkspaces.emptyTeam',
-                  'No one on your team has a cloud workspace yet.'
-                )
-              : t('settings.teamWorkspaces.emptyFiltered', 'No workspaces match these filters.')}
-          </p>
-        ) : (
-          <table className="w-full table-fixed text-xs">
-            <colgroup>
-              <col />
-              <col className="w-16" />
-              <col className="w-36" />
-              <col className="w-32" />
-              <col className="w-20" />
-              <col className="w-10" />
-            </colgroup>
-            <thead className="border-b border-border/60 text-left text-muted-foreground">
-              <tr>
-                <th className="px-3 py-2 font-medium">
-                  {t('settings.teamWorkspaces.colName', 'Workspace')}
-                </th>
-                <th className="px-2 py-2 font-medium">
-                  {t('settings.teamWorkspaces.colNumber', 'No.')}
-                </th>
-                <th className="px-2 py-2 font-medium">
-                  {t('settings.teamWorkspaces.colCreatedBy', 'Created by')}
-                </th>
-                <th className="px-2 py-2 font-medium">
-                  {t('settings.teamWorkspaces.colState', 'State')}
-                </th>
-                <th className="px-2 py-2 font-medium">
-                  {t('settings.teamWorkspaces.colLastActive', 'Last active')}
-                </th>
-                <th className="px-2 py-2">
-                  <span className="sr-only">
-                    {t('settings.teamWorkspaces.colActions', 'Actions')}
-                  </span>
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/60">
-              {rows.map((w) => {
-                const creator = createdByOf(w)
-                const status = statusLabel(w, t)
-                return (
-                  <tr key={w.id} data-team-workspace-row={w.id} className="align-middle">
-                    <td className="px-3 py-2">
-                      <span className="block truncate text-sm font-medium text-foreground">
-                        {cloudWorkspaceTitle(w, t)}
-                      </span>
-                      {w.repo ? (
-                        <span className="block truncate text-muted-foreground">
-                          {repoLabel(w.repo.url)}
-                          {w.repo.branch ? ` · ${w.repo.branch}` : ''}
+        {/* Upstream's group card; the table spans it and its first column keeps the 20px inset. */}
+        <SettingsGroup bodyClassName="px-0">
+          {state.status === 'error' ? (
+            <ErrorState
+              error={state.error}
+              reason={state.reason}
+              retrying={reading}
+              onRetry={refresh}
+              onSignIn={() => {
+                void signIn().then(refresh)
+              }}
+            />
+          ) : state.status !== 'ready' ? (
+            <SkeletonRows />
+          ) : rows.length === 0 ? (
+            <p className="px-3 py-8 text-center text-xs text-muted-foreground">
+              {all.length === 0
+                ? t(
+                    'settings.teamWorkspaces.emptyTeam',
+                    'No one on your team has a cloud workspace yet.'
+                  )
+                : t('settings.teamWorkspaces.emptyFiltered', 'No workspaces match these filters.')}
+            </p>
+          ) : (
+            <table className="w-full table-fixed text-xs">
+              <colgroup>
+                <col />
+                <col className="w-16" />
+                <col className="w-36" />
+                <col className="w-32" />
+                <col className="w-20" />
+                <col className="w-10" />
+              </colgroup>
+              <thead className="border-b border-border text-left text-muted-foreground">
+                <tr>
+                  <th className="py-2.5 pr-3 pl-5 font-medium">
+                    {t('settings.teamWorkspaces.colName', 'Workspace')}
+                  </th>
+                  <th className="px-2 py-2 font-medium">
+                    {t('settings.teamWorkspaces.colNumber', 'No.')}
+                  </th>
+                  <th className="px-2 py-2 font-medium">
+                    {t('settings.teamWorkspaces.colCreatedBy', 'Created by')}
+                  </th>
+                  <th className="px-2 py-2 font-medium">
+                    {t('settings.teamWorkspaces.colState', 'State')}
+                  </th>
+                  <th className="px-2 py-2 font-medium">
+                    {t('settings.teamWorkspaces.colLastActive', 'Last active')}
+                  </th>
+                  <th className="px-2 py-2">
+                    <span className="sr-only">
+                      {t('settings.teamWorkspaces.colActions', 'Actions')}
+                    </span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {rows.map((w) => {
+                  const creator = createdByOf(w)
+                  const status = statusLabel(w, t)
+                  return (
+                    <tr key={w.id} data-team-workspace-row={w.id} className="align-middle">
+                      <td className="py-2.5 pr-3 pl-5">
+                        <span className="block truncate text-sm font-medium text-foreground">
+                          {cloudWorkspaceTitle(w, t)}
                         </span>
-                      ) : null}
-                    </td>
-                    <td className="px-2 py-2 font-mono text-muted-foreground tabular-nums">
-                      {w.number ? formatWorkspaceNumber(w.number) : '—'}
-                    </td>
-                    <td className="px-2 py-2">
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        <MemberAvatar
-                          userId={creator}
-                          directory={directory}
-                          selfId={selfId}
-                          size="sm"
+                        {w.repo ? (
+                          <span className="block truncate text-muted-foreground">
+                            {repoLabel(w.repo.url)}
+                            {w.repo.branch ? ` · ${w.repo.branch}` : ''}
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="px-2 py-2 font-mono text-muted-foreground tabular-nums">
+                        {w.number ? formatWorkspaceNumber(w.number) : '—'}
+                      </td>
+                      <td className="px-2 py-2">
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <MemberAvatar
+                            userId={creator}
+                            directory={directory}
+                            selfId={selfId}
+                            size="sm"
+                          />
+                          <span className="truncate">
+                            {memberName(directory, creator, selfId, t)}
+                          </span>
+                        </span>
+                      </td>
+                      <td className="px-2 py-2">
+                        <span className="flex items-center gap-1.5">
+                          <CloudStatusGlyph state={dotState(w)} size={14} />
+                          <span className="truncate">{status}</span>
+                        </span>
+                      </td>
+                      <td className="px-2 py-2 text-muted-foreground tabular-nums">
+                        {formatRelative(w.lastActivityAt, now, t, intlLocale)}
+                      </td>
+                      <td className="px-2 py-2 text-right">
+                        <RowActionsMenu
+                          workspace={w}
+                          canAdmin={canAdmin}
+                          onOpen={open}
+                          onSleep={archiveActions.sleep}
+                          onArchive={archiveActions.archive}
                         />
-                        <span className="truncate">
-                          {memberName(directory, creator, selfId, t)}
-                        </span>
-                      </span>
-                    </td>
-                    <td className="px-2 py-2">
-                      <span className="flex items-center gap-1.5">
-                        <CloudStatusGlyph state={dotState(w)} size={14} />
-                        <span className="truncate">{status}</span>
-                      </span>
-                    </td>
-                    <td className="px-2 py-2 text-muted-foreground tabular-nums">
-                      {formatRelative(w.lastActivityAt, now, t, intlLocale)}
-                    </td>
-                    <td className="px-2 py-2 text-right">
-                      <RowActionsMenu
-                        workspace={w}
-                        canAdmin={canAdmin}
-                        onOpen={open}
-                        onSleep={archiveActions.sleep}
-                        onArchive={archiveActions.archive}
-                      />
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        )}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          )}
+        </SettingsGroup>
       </div>
       {state.status === 'ready' && all.length > 0 ? (
         <p className="text-xs text-muted-foreground tabular-nums">

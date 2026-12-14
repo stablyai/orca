@@ -110,10 +110,7 @@ function ServerRow({
 export function CloudMcpSyncSkeleton(): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div
-      className="mt-2 flex min-h-6 items-center gap-1.5 border-t border-border/60 pt-2 text-xs"
-      aria-busy
-    >
+    <div className="flex min-h-6 items-center gap-1.5 py-2 text-xs" aria-busy>
       <span className="font-medium text-foreground">{t('cloudMcpSync.title', 'MCP servers')}</span>
       <span className="sr-only">{t('cloudMcpSync.loading', 'Loading MCP servers…')}</span>
       <Skeleton className="h-3 w-28" />
@@ -150,7 +147,7 @@ export function CloudMcpSyncPanel({
     </>
   )
   return (
-    <div className="mt-2 border-t border-border/60 pt-2 text-xs">
+    <div className="py-2 text-xs">
       <div className="flex min-h-6 items-center gap-2">
         {hasRows ? (
           <Button
@@ -227,7 +224,7 @@ export function CloudMcpSyncPanel({
             />
           ))}
         </ul>
-        <div className="flex items-center gap-2.5 border-t border-border/60 pt-2">
+        <div className="flex items-center gap-2.5 border-t border-border pt-2">
           <div className="min-w-0 flex-1">
             <p id={autoSyncLabelId} className="font-medium text-foreground">
               {t('cloudMcpSync.autoSync', 'Sync on connect')}
@@ -246,7 +243,7 @@ export function CloudMcpSyncPanel({
             aria-describedby={autoSyncHintId}
           />
         </div>
-        <p className="border-t border-border/60 pt-2 text-2xs text-muted-foreground">
+        <p className="border-t border-border pt-2 text-2xs text-muted-foreground">
           {lastSynced ? (
             <>
               <span>{lastSynced}</span>

@@ -1,7 +1,6 @@
 import { appStoreActions } from '@/store/actions'
-import { SettingsGroupHeader } from '@/components/settings/section-layout/SettingsGroup'
-import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
+import { SettingsGroup } from '@/components/settings/section-layout/SettingsGroup'
+import { SettingsSwitchRow } from '@/components/settings/form-controls/SettingsFormControls'
 import { useTranslate } from '@/i18n/use-translate'
 import { useCloudWorkspace } from '@/lib/orca-cloud/orca-cloud-workspace-store'
 import { useAppStore } from '@/store'
@@ -41,29 +40,25 @@ export function CloudPredictiveWakeSettingView({
     'auto.components.settings.orcaCloudPredictiveWake.title',
     'Wake sleeping workspaces early'
   )
+  // The same group and switch row as every upstream setting (Linear-style Settings).
   return (
-    <div className="space-y-3 border-t border-border/60 pt-5">
-      <SettingsGroupHeader
-        className="px-0"
-        title={t('auto.components.settings.orcaCloudPredictiveWake.group', 'Orca Cloud')}
+    <SettingsGroup
+      title={t('auto.components.settings.orcaCloudPredictiveWake.group', 'Orca Cloud')}
+    >
+      <SettingsSwitchRow
+        label={title}
+        description={t(
+          'auto.components.settings.orcaCloudPredictiveWake.description',
+          'Starts waking a workspace when you hover it or return to Orca, so it opens faster. Unopened, it sleeps again after {{count}} minutes. Early wakes add to your usage.',
+          {
+            count: idleMinutes,
+            defaultValue_one:
+              'Starts waking a workspace when you hover it or return to Orca, so it opens faster. Unopened, it sleeps again after {{count}} minute. Early wakes add to your usage.'
+          }
+        )}
+        checked={enabled}
+        onChange={onToggle}
       />
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0 shrink space-y-0.5">
-          <Label>{title}</Label>
-          <p className="text-xs text-muted-foreground">
-            {t(
-              'auto.components.settings.orcaCloudPredictiveWake.description',
-              'Starts waking a workspace when you hover it or return to Orca, so it opens faster. Unopened, it sleeps again after {{count}} minutes. Early wakes add to your usage.',
-              {
-                count: idleMinutes,
-                defaultValue_one:
-                  'Starts waking a workspace when you hover it or return to Orca, so it opens faster. Unopened, it sleeps again after {{count}} minute. Early wakes add to your usage.'
-              }
-            )}
-          </p>
-        </div>
-        <Switch checked={enabled} aria-label={title} onCheckedChange={onToggle} />
-      </div>
-    </div>
+    </SettingsGroup>
   )
 }
