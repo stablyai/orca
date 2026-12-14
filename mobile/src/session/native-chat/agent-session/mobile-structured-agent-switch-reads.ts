@@ -10,11 +10,13 @@ export type MobileStructuredSwitchRead = {
   >[]
 }
 
-/** What one read proves about this phone's sent messages: `deleted` cards left the queue untaken,
- *  `resolved` sends reached their agent or failed, so whatever switch they carried is over. */
+/** What one read proves about this phone's sent messages: `deleted` cards left the queue untaken;
+ *  `accepted` sends reached their agent, so the switch they carried has been made; `rejected` ones
+ *  failed, so it never will be. */
 export type MobileStructuredSwitchReadChange = {
   deleted: ReadonlySet<string>
-  resolved: ReadonlySet<string>
+  accepted: ReadonlySet<string>
+  rejected: ReadonlySet<string>
 }
 
 const NOTHING: ReadonlySet<string> = new Set()
@@ -24,18 +26,25 @@ export function mobileStructuredSwitchReadChange(
   next: MobileStructuredSwitchRead
 ): MobileStructuredSwitchReadChange {
   const queued = new Set(next.queued.map((card) => card.messageId))
-  const resolved = new Set<string>()
-  for (const submission of next.submissions) {
-    if (submission.dispatchState === 'accepted' || submission.dispatchState === 'rejected') {
-      // A returned card is still queued and can go again.
+  const accepted = new Set<string>()
+  const rejected = new Set<string>()
+  // A returned card is still queued and can go again; a cut queue may hide it.
+  if (next.queued[0]?.batchBlock !== 'incomplete') {
+    for (const submission of next.submissions) {
+      const into =
+        submission.dispatchState === 'accepted'
+          ? accepted
+          : submission.dispatchState === 'rejected'
+            ? rejected
+            : null
       for (const id of [submission.clientMessageId, submission.queuedMessageId]) {
-        if (id !== undefined && !queued.has(id)) {
-          resolved.add(id)
+        if (into && id !== undefined && !queued.has(id)) {
+          into.add(id)
         }
       }
     }
   }
-  return { deleted: deletedCards(prev, next, queued), resolved }
+  return { deleted: deletedCards(prev, next, queued), accepted, rejected }
 }
 
 /** Cards in `prev`'s queue missing from `next`'s without a hand-off. Only two reads of one live

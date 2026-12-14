@@ -3015,7 +3015,8 @@
     },
     "structuredComposerCommand": {
       "removeAttachments": "Remove attachments before using a chat-session command.",
-      "operationUnconfirmed": "Conversation operation was not confirmed."
+      "operationUnconfirmed": "Conversation operation was not confirmed.",
+      "switchPending": "This chat switches to another agent on your next message. Pick its model or effort after the switch."
     },
     "structuredSendDelivery": {
       "messageNotSent": "Message not sent"
@@ -4737,7 +4738,7 @@
     },
     "agentSwitch": {
       "title": "Agent",
-      "pending": "Switches to {{agent}} on your next message. It starts with its own model and effort.",
+      "pending": "Switches to {{agent}} on your next message. It starts with its own model and effort, and Full access does not carry over.",
       "caption": "From your next message, the agent you pick takes over and the conversation carries over.",
       "loading": "Loading agents",
       "loadFailed": "Could not list the other agents on this computer.",

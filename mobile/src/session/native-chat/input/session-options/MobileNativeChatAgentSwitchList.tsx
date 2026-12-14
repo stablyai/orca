@@ -15,6 +15,7 @@ import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { SessionOptionCaption, SessionOptionSummaryRow } from './MobileNativeChatSessionOptionRows'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { spacing } from '../../../../theme/mobile-theme'
+import { agentChatPermissionModes } from '../../../../../../src/shared/agent-launch/permissions/agent-chat-permission-support'
 import type { SessionOptionDescriptor } from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
 
 /** A structured chat that can continue on another agent from its next send. */
@@ -87,14 +88,16 @@ export function agentSwitchPillLabel(
     : undefined
 }
 
-/** Full access survives a pending switch only as Own: the host never carries an explicit Full
- *  access to another agent, which asks there. */
+/** Full access survives a pending switch as Own, or onto an agent with no approval modes, which
+ *  never asks; the host turns an explicit Full access into Ask on any other agent. */
 export function agentSwitchKeepsFullAccess(
   agentSwitch: MobileNativeChatAgentSwitch | null,
   permission: SessionOptionDescriptor | undefined
 ): boolean {
   return (
+    !agentSwitch ||
     !agentSwitchPending(agentSwitch) ||
+    agentChatPermissionModes(agentSwitch.selectedAgent) === null ||
     (permission?.kind.type === 'select' && permission.kind.currentValue === 'own')
   )
 }
@@ -122,9 +125,10 @@ export function useAgentSwitchOptionPage(args: {
     (page === AGENT_SWITCH_PAGE && agentSwitch === null)
   useEffect(() => {
     if (hidden || stranded) {
-      onNavigate(hidden && pending ? home : null)
+      // Home always shows the Agent row; with no Agent row there is nothing to show.
+      onNavigate(hidden && agentSwitch !== null ? home : null)
     }
-  }, [hidden, stranded, pending, home, onNavigate])
+  }, [hidden, stranded, agentSwitch, home, onNavigate])
   return shown
 }
 
@@ -161,7 +165,7 @@ export function MobileNativeChatAgentSwitchPendingCaption({
     <SessionOptionCaption>
       {t(
         'chat.agentSwitch.pending',
-        'Switches to {{agent}} on your next message. It starts with its own model and effort.',
+        'Switches to {{agent}} on your next message. It starts with its own model and effort, and Full access does not carry over.',
         { agent: mobileAgentSwitchLabel(agentSwitch.selectedAgent) }
       )}
     </SessionOptionCaption>

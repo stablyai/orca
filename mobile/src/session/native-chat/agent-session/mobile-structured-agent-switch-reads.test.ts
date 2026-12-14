@@ -44,7 +44,7 @@ describe('mobileStructuredSwitchReadChange', () => {
     expect(mobileStructuredSwitchReadChange(null, drained).deleted.size).toBe(0)
   })
 
-  it('reads a send as finished once accepted or rejected, unless its card is back in the queue', () => {
+  it('reads a send as finished once accepted or rejected, unless its card may still be queued', () => {
     const read: MobileStructuredSwitchRead = {
       queued: [{ messageId: 'returned' }],
       submissions: [
@@ -54,8 +54,12 @@ describe('mobileStructuredSwitchReadChange', () => {
         { clientMessageId: 'waiting', dispatchState: 'pending' }
       ]
     }
-    expect(mobileStructuredSwitchReadChange(null, read).resolved).toEqual(
-      new Set(['direct', 'fresh', 'drained', 'fresh-2'])
-    )
+    const change = mobileStructuredSwitchReadChange(null, read)
+    expect(change.accepted).toEqual(new Set(['fresh', 'drained']))
+    expect(change.rejected).toEqual(new Set(['direct', 'fresh-2']))
+    // A cut queue may hide a returned card, so nothing reads as finished.
+    const cut = { ...read, queued: [{ messageId: 'other', batchBlock: 'incomplete' as const }] }
+    const hidden = mobileStructuredSwitchReadChange(null, cut)
+    expect(hidden.accepted.size + hidden.rejected.size).toBe(0)
   })
 })

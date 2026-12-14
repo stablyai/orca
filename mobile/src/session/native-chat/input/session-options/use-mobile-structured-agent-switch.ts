@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
   observeMobileStructuredAgentSwitchRunning,
@@ -26,22 +26,14 @@ export function useMobileStructuredAgentSwitch(args: {
   const supported =
     enabled && isAgentSessionProviderSwitchReleased() && sessionId !== null && !!activeAgent
   const picked = useMobileStructuredAgentSwitchPick(supported ? sessionId : null)
-  // Read on the Agent page's first open, then kept for the chat's connection rather than per visit.
+  // Read only while the Agent page is open; its rows stay for the connection, so a reconnect with
+  // the page closed reads nothing, and a read that gave up starts again on the next visit.
   const [wantsAgents, setWantsAgents] = useState(false)
   const read = useMobileRegisteredAgentsRead(client, supported && connected && wantsAgents)
   const chatAgents = read.rows
-  const failedRef = useRef(read.failed)
-  useLayoutEffect(() => {
-    failedRef.current = read.failed
-  }, [read.failed])
-  // A read that gave up starts again on the page's next visit.
   const loadAgents = useCallback(() => {
     setWantsAgents(true)
-    return () => {
-      if (failedRef.current) {
-        setWantsAgents(false)
-      }
-    }
+    return () => setWantsAgents(false)
   }, [])
   useEffect(() => {
     if (sessionId && activeAgent) {

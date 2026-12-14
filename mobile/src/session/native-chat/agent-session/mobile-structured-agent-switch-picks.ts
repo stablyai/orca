@@ -27,8 +27,7 @@ const picks = new Map<string, string>()
 const pickedOver = new Map<string, string>()
 // Targets this phone's sends handed the host, oldest first, until the chat is seen running them.
 // Each keeps its messages' ids, so a deleted card's or a finished send's target expires.
-// `resolved` sends are dropped a read later, once the switch they made has been reported.
-type SentTarget = { agent: string; ids: Map<string, 'sent' | 'resolved'> }
+type SentTarget = { agent: string; ids: Map<string, 'sent' | 'accepted' | 'rejected'> }
 const sentTargets = new Map<string, SentTarget[]>()
 // The agent last seen running per chat, to tell a switch from a re-render.
 const lastRunning = new Map<string, string>()
@@ -93,11 +92,13 @@ function recordSentTarget(sessionId: string, agent: string, clientMessageId: str
   }
 }
 
-/** A sent target whose every message was deleted or finished can no longer land, so its agent
- *  arriving later is someone else's switch. */
+/** A sent target whose messages were deleted or finished can no longer land, so its agent arriving
+ *  later is someone else's switch. A failed send's target goes a read later; a delivered one's once
+ *  the status feed reports its agent (the journal can run ahead of the feed), along with every
+ *  older target. */
 function pruneMobileStructuredAgentSwitchTargets(
   sessionId: string,
-  { deleted, resolved }: MobileStructuredSwitchReadChange
+  { deleted, accepted, rejected }: MobileStructuredSwitchReadChange
 ): void {
   const sent = sentTargets.get(sessionId)
   if (!sent) {
@@ -105,16 +106,43 @@ function pruneMobileStructuredAgentSwitchTargets(
   }
   for (const entry of sent) {
     for (const [id, state] of entry.ids) {
-      if (deleted.has(id) || (resolved.has(id) && state === 'resolved')) {
+      if (deleted.has(id) || (rejected.has(id) && state === 'rejected')) {
         entry.ids.delete(id)
-      } else if (resolved.has(id)) {
-        entry.ids.set(id, 'resolved')
+      } else if (accepted.has(id) || rejected.has(id)) {
+        entry.ids.set(id, accepted.has(id) ? 'accepted' : 'rejected')
       }
     }
   }
-  const kept = sent.filter((entry) => entry.ids.size > 0)
+  const states = (entry: SentTarget) => [...entry.ids.values()]
+  const running = lastRunning.get(sessionId)
+  let landed = sent.findLastIndex(
+    (entry) =>
+      entry.agent === running && entry.ids.size > 0 && states(entry).every((s) => s === 'accepted')
+  )
+  // A card still waiting (the queue was reordered) can still switch.
+  if (sent.slice(0, landed + 1).some((entry) => states(entry).includes('sent'))) {
+    landed = -1
+  }
+  const kept = sent.slice(landed + 1).filter((entry) => entry.ids.size > 0)
   if (kept.length !== sent.length) {
     sentTargets.set(sessionId, kept)
+  }
+}
+
+/** Chats the host removed: nothing of theirs can land or be picked again. */
+export function forgetMobileStructuredAgentSwitchChats(sessionIds: readonly string[]): void {
+  for (const sessionId of sessionIds) {
+    sentTargets.delete(sessionId)
+    lastRunning.delete(sessionId)
+    pickedOver.delete(sessionId)
+    for (const [id, entry] of parked) {
+      if (entry.sessionId === sessionId) {
+        parked.delete(id)
+      }
+    }
+    if (picks.delete(sessionId)) {
+      notify(sessionId)
+    }
   }
 }
 
