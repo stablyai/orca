@@ -8,10 +8,8 @@ import {
   getExternalWorktreeNoticeFilterRepoIds
 } from './imported-worktrees-card-candidates'
 import { buildNewExternalWorktreesInboxCandidates } from './new-external-worktrees-inbox-candidates'
-import {
-  selectPendingWorktreeCreationKeys,
-  toPendingCreationRefs
-} from './pending-worktree-creation-keys'
+import { selectPendingWorktreeCreationKeys } from './pending-worktree-creation-keys'
+import { filterDesktopPendingCreationsForGroupFilter } from './pending-creation-group-filter'
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { getProjectGroupingSettings } from '../../../../../../shared/project/grouping/project-grouping-settings'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -41,6 +39,11 @@ import {
   filterReposForVisibleHosts,
   getVisibleSidebarHostIdSet
 } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
+import {
+  filterFolderWorkspacesForGroupFilter,
+  filterProjectGroupsForGroupFilter,
+  filterReposForGroupFilter
+} from '../../../../../../shared/workspace-view/project-group-filter'
 import { getEmptyProjectPlaceholderRepoIds } from '../../../../../../shared/sidebar-list/catalog/empty-project-placeholder-repos'
 import { readHiddenVmCheckouts } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import { selectWorkspaceBoardStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
@@ -105,16 +108,19 @@ export function computeRenderedSidebarRows(
     visibleHostIdSet,
     defaultHostId
   )
+  const groupFilteredRepos = projectWindowScope
+    ? hostVisibleRepos
+    : filterReposForGroupFilter(hostVisibleRepos, state.filterProjectGroupIds)
   const visibleRepos =
     !projectWindowScope && poppedOutFilter
       ? withoutPoppedOutRepos(
-          hostVisibleRepos,
+          groupFilteredRepos,
           poppedOutFilter.hidePoppedOutWorkspaces,
           poppedOutFilter.windowOwnership,
           defaultHostId,
           poppedOutFilter.thisWindowKey
         )
-      : hostVisibleRepos
+      : groupFilteredRepos
   // The mounted list's notice inputs: their rows decide which host sections exist.
   const noticeInputs = {
     repos: visibleRepos,
@@ -139,7 +145,10 @@ export function computeRenderedSidebarRows(
     nestLineage: true,
     projectGroups: projectWindowScope
       ? scopedProjectGroups
-      : filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIdSet, defaultHostId),
+      : filterProjectGroupsForGroupFilter(
+          filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIdSet, defaultHostId),
+          state.filterProjectGroupIds
+        ),
     // Same empty-project headers as the mounted list.
     placeholderRepoIds: projectWindowScope
       ? new Set<string>()
@@ -154,9 +163,13 @@ export function computeRenderedSidebarRows(
         }),
     importedWorktreesByRepo: buildImportedWorktreesCardCandidates(noticeInputs),
     newExternalWorktreesInboxByRepo: buildNewExternalWorktreesInboxCandidates(noticeInputs),
-    pendingCreations: toPendingCreationRefs(
-      selectPendingWorktreeCreationKeys(state.pendingWorktreeCreations)
-    ),
+    pendingCreations: filterDesktopPendingCreationsForGroupFilter({
+      pendingCreationKeys: selectPendingWorktreeCreationKeys(state.pendingWorktreeCreations),
+      pendingWorktreeCreations: state.pendingWorktreeCreations,
+      filterProjectGroupIds: state.filterProjectGroupIds,
+      repos: state.repos,
+      repoMap
+    }),
     projectGrouping: {
       projects: projection.projects,
       projectHostSetups: projection.setups,
@@ -164,16 +177,19 @@ export function computeRenderedSidebarRows(
     },
     folderWorkspaces: projectWindowScope
       ? scopedFolderWorkspaces
-      : withoutPoppedOutFolderWorkspaces(
-          filterFolderWorkspacesForVisibleHosts(
-            selectFolderWorkspaces(state),
-            projectGroups,
-            visibleHostIdSet,
-            defaultHostId
+      : filterFolderWorkspacesForGroupFilter(
+          withoutPoppedOutFolderWorkspaces(
+            filterFolderWorkspacesForVisibleHosts(
+              selectFolderWorkspaces(state),
+              projectGroups,
+              visibleHostIdSet,
+              defaultHostId
+            ),
+            poppedOutFilter?.hidePoppedOutWorkspaces,
+            poppedOutFilter?.windowOwnership,
+            poppedOutFilter?.thisWindowKey
           ),
-          poppedOutFilter?.hidePoppedOutWorkspaces,
-          poppedOutFilter?.windowOwnership,
-          poppedOutFilter?.thisWindowKey
+          state.filterProjectGroupIds
         ),
     // Why no hostLabelById: it only feeds display-only host context labels, never row order.
     defaultHostId,

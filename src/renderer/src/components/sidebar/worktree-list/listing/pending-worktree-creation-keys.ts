@@ -49,3 +49,23 @@ export function toPendingCreationRefs(keys: readonly string[]): PendingCreationR
         return { creationId: key.slice(0, separator), repoId: key.slice(separator + 1) }
       })
 }
+
+/** Attach each creation's execution host so group lookup can prefer that host's registration. */
+export function withPendingCreationExecutionHosts(
+  refs: readonly PendingCreationRef[],
+  pendingWorktreeCreations: AppState['pendingWorktreeCreations'] | undefined
+): PendingCreationRef[] {
+  if (!pendingWorktreeCreations || refs.length === 0) {
+    return refs as PendingCreationRef[]
+  }
+  let changed = false
+  const next = refs.map((ref) => {
+    const host = pendingWorktreeCreations[ref.creationId]?.request.executionHostId
+    if (!host || ref.executionHostId === host) {
+      return ref
+    }
+    changed = true
+    return { ...ref, executionHostId: host }
+  })
+  return changed ? next : (refs as PendingCreationRef[])
+}

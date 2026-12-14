@@ -34,6 +34,9 @@ function sameOptionalStringList(
 function haveSameVisibleOptions(a: VisibleWorktreeOptions, b: VisibleWorktreeOptions): boolean {
   return (
     a.filterRepoIds === b.filterRepoIds &&
+    a.filterProjectGroupIds === b.filterProjectGroupIds &&
+    a.folderGroupIdByWorkspaceId === b.folderGroupIdByWorkspaceId &&
+    a.repoOf === b.repoOf &&
     a.showSleepingWorkspaces === b.showSleepingWorkspaces &&
     a.tabsByWorktree === b.tabsByWorktree &&
     a.ptyIdsByTabId === b.ptyIdsByTabId &&
