@@ -53,6 +53,27 @@ describe('botNewChatAgents', () => {
     ])
   })
 
+  it('lists every agent when none starts a side chat, and never offers one that can’t', () => {
+    const noneStarts = settled([
+      { kind: 'chat-unavailable', agent: 'copilot', reason: 'too-old' },
+      { kind: 'cli', agent: 'copilot' },
+      { kind: 'chat-unavailable', agent: 'claude', reason: 'windows' },
+      { kind: 'cli', agent: 'claude' }
+    ])
+    expect(botNewChatAgents({ agent: 'claude' }, noneStarts)).toEqual([
+      { agent: 'claude', unavailable: 'windows' },
+      { agent: 'copilot', unavailable: 'too-old' }
+    ])
+    // The bot's own agent alone, still never startable: a CLI with no chat, or one to install first.
+    expect(botNewChatAgents({ agent: 'pi' }, settled([{ kind: 'cli', agent: 'pi' }]))).toEqual([
+      { agent: 'pi', unavailable: 'not-on-host' }
+    ])
+    const installFirst = settled([{ kind: 'chat', agent: 'claude', setup: true }], [])
+    expect(botNewChatAgents({ agent: 'claude' }, installFirst, true)).toEqual([
+      { agent: 'claude', unavailable: 'not-installed' }
+    ])
+  })
+
   it('keeps a CLI too old for chat listed, disabled, and never an agent with no chat', () => {
     const model = settled([
       { kind: 'chat', agent: 'claude' },

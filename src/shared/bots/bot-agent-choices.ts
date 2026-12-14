@@ -115,9 +115,34 @@ export function botNewChatAgents(
     return []
   }
   const rows = botChatRows(model.rows)
-  const listed = search ? rows : listAgentMenuRows(rows, '', bot.agent)
+  // A CLI too old for chat counts as ready to the listing, but starts no side chat.
+  const anyStarts = rows.some(agentMenuRowSupportsChat)
+  const listed = search || !anyStarts ? rows : listAgentMenuRows(rows, '', bot.agent)
   const enabled = ownAgentFirst(bot.agent, chatAgentsIn(listed, model))
-  return enabled.length > 0 ? enabled : [botAgentOnHost(bot.agent, model)]
+  return enabled.length > 0 ? enabled : [botAgentWithoutChat(bot.agent, model)]
+}
+
+/** The bot's own agent when its host runs no side chat on it, and why. */
+function botAgentWithoutChat(
+  agent: BotAgent,
+  model: Extract<BotAgentMenuModel, { state: 'settled' }>
+): BotNewChatAgent {
+  const own = botAgentOnHost(agent, model)
+  if (own.unavailable) {
+    return own
+  }
+  // Installed with no chat it can run here, or only offered to install first.
+  const installed = model.rows.some(
+    (row) => row.agent === agent && !(row.kind === 'chat' && row.setup)
+  )
+  return {
+    agent,
+    unavailable: installed
+      ? 'not-on-host'
+      : model.detection.detectedIds === null
+        ? 'check-failed'
+        : 'not-installed'
+  }
 }
 
 /** What an agent's home offers to start from its + menu, beside New Home Chat (every person's own). A
