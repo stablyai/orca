@@ -1,4 +1,6 @@
+import type * as Monaco from 'monaco-editor'
 import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { AppState } from '../../../types'
 import { link, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -259,8 +261,11 @@ describe('opening Unicode-equivalent local Mac filenames', () => {
     const wt = 'wt-nav-restore'
     const base = useAppStore.getState()
     const deferred = Promise.withResolvers<string | undefined>()
-    const openFile = vi.fn().mockReturnValueOnce(deferred.promise).mockReturnValue('/repo/a.ts')
-    useAppStore.setState({ openFile, setPendingEditorReveal: vi.fn() } as never)
+    const openFile = vi
+      .fn<AppState['openFile']>()
+      .mockReturnValueOnce(deferred.promise)
+      .mockReturnValue('/repo/a.ts')
+    useAppStore.setState({ openFile, setPendingEditorReveal: vi.fn() })
     editorNavigationHistory.clear(wt)
     for (const name of ['a.ts', 'b.ts', 'c.ts']) {
       editorNavigationHistory.record(
@@ -276,7 +281,8 @@ describe('opening Unicode-equivalent local Mac filenames', () => {
       )
     }
     const getPosition = vi.fn(() => ({ lineNumber: 1, column: 1 }))
-    const editor = { getPosition } as never
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: navigateEditorHistory only reads getPosition() on cross-file navigation.
+    const editor = { getPosition } as unknown as Monaco.editor.ICodeEditor
     const ctx = { worktreeId: wt, filePath: '/repo/c.ts', relativePath: 'c.ts' }
     try {
       expect(navigateEditorHistory('back', editor, ctx)).toBe(true)
