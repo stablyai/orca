@@ -37,7 +37,7 @@ export function usageLimitContinueHostCalls(
       return host
         .conversation(id)
         .then(({ journal: { reads } }) =>
-          continueTurnRuns(host, id, continueId, reads, CONTINUE_CONFIRM_WAIT_MS, false)
+          continueTurnRuns(host, id, continueId, reads, CONTINUE_CONFIRM_WAIT_MS, true)
         )
         .catch(() => false)
     },
@@ -60,7 +60,7 @@ function continueTurnRuns(
   continueId: string,
   reads: JournalReads,
   timeoutMs = CONTINUE_TURN_WAIT_MS,
-  requireRunningTurn = true
+  allowFastCompletion = false
 ): Promise<boolean> {
   return new Promise((resolve) => {
     let release = (): void => {}
@@ -87,15 +87,47 @@ function continueTurnRuns(
       try {
         do {
           recheck = false
-          const state = (await reads.submission(continueId))?.dispatchState
-          if (state !== 'pending' && state !== 'accepted') {
+          const sub = await reads.submission(continueId)
+          if (
+            !sub ||
+            (sub.dispatchState !== 'pending' && sub.dispatchState !== 'accepted') ||
+            sub.notAnswered
+          ) {
             return finish(false)
           }
-          if (
-            state === 'accepted' &&
-            (!requireRunningTurn || (await reads.runningTurn({ root: true })) !== null)
-          ) {
-            return finish(true)
+          if (sub.dispatchState === 'accepted') {
+            if (!allowFastCompletion) {
+              if ((await reads.runningTurn({ root: true })) !== null) {
+                return finish(true)
+              }
+            } else {
+              const turn = await reads.newestTurn()
+              const userIds = new Set(
+                [continueId, sub.providerItemId].filter((v): v is string => Boolean(v))
+              )
+              const matches =
+                turn !== null &&
+                ((turn.userItemId !== undefined && userIds.has(turn.userItemId)) ||
+                  (turn.userItemId === undefined &&
+                    turn.startedAt !== undefined &&
+                    turn.startedAt >= sub.submittedAt))
+              if (matches) {
+                if (turn.state === 'running') {
+                  return finish(true)
+                }
+                if (turn.state === 'completed') {
+                  return finish(
+                    turn.outcome !== 'failure' &&
+                      turn.outcome !== 'cancellation' &&
+                      turn.outcome !== 'superseded'
+                  )
+                }
+                return finish(false)
+              }
+              if (turn === null && (await reads.runningTurn({ root: true })) !== null) {
+                return finish(true)
+              }
+            }
           }
         } while (recheck && !settled)
       } catch {

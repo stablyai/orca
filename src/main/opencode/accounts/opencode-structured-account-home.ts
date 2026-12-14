@@ -7,7 +7,6 @@ import {
   type ManagedDataAccountService
 } from '../../managed-data-accounts/service'
 import { isSharedOpenCodeAccount } from '../../managed-data-accounts/opencode-shared-store'
-import { assertOpenCodeProfileAvailable } from '../../managed-data-accounts/opencode-account-runtime'
 import { profileOfDataHome } from '../../managed-data-accounts/profile-sign-in-marks'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { resolve } from 'node:path'
@@ -17,7 +16,7 @@ type AccountReader = Pick<
   ManagedDataAccountService,
   'list' | 'restoreOriginalEnvironment' | 'environmentForAccount'
 > &
-  Partial<Pick<ManagedDataAccountService, 'ensureSharedOpenCodeReady'>>
+  Partial<Pick<ManagedDataAccountService, 'reserveOpenCodeStore'>>
 
 function restoredEnvironment(
   environment: NodeJS.ProcessEnv,
@@ -108,11 +107,8 @@ export function openCodeAcpAccountBinding(
   return {
     pin: { accountLocatorKind: 'opencode' },
     recordsLaunchHome: true,
-    resolve: async () => {
-      const accounts = managedAccounts()
-      await accounts.ensureSharedOpenCodeReady?.()
-      return resolveStructuredOpenCodeAccountHome({ managedAccounts: accounts })
-    },
+    resolve: async () =>
+      resolveStructuredOpenCodeAccountHome({ managedAccounts: managedAccounts() }),
     environment: (home, env) => {
       if (isLegacyAgentSessionAccountHome(home)) {
         throw new Error('OpenCode chat requires a pinned data account')
@@ -133,26 +129,27 @@ export function openCodeAcpAccountBinding(
           state
         ).XDG_DATA_HOME
         if (env.XDG_DATA_HOME && env.XDG_DATA_HOME === sharedData) {
-          const ready = (await accounts.ensureSharedOpenCodeReady?.()) ?? state
+          const release = await accounts.reserveOpenCodeStore?.('shared')
+          const ready = accounts.list('opencode')
           const readyActive = ready.accounts.find((a) => a.id === ready.activeAccountId)
           if (readyActive && isSharedOpenCodeAccount(readyActive)) {
-            assertOpenCodeProfileAvailable(readyActive.id, 'shared')
-            return { key: readyActive.id, target: readyActive.id }
+            return { key: readyActive.id, target: readyActive.id, release }
           }
+          release?.()
           return { foreign: true }
         }
       }
       if (env.XDG_DATA_HOME) {
+        let legacyId: string | undefined
         try {
           const root = resolve(getAppEnvironment().getPath('userData'), 'managed-data-accounts')
-          const legacyId = profileOfDataHome('opencode', env.XDG_DATA_HOME, root)
-          if (legacyId) {
-            assertOpenCodeProfileAvailable(legacyId, 'legacy')
-          }
-        } catch (error) {
-          if (error instanceof Error && error.message.includes('already active in')) {
-            throw error
-          }
+          legacyId = profileOfDataHome('opencode', env.XDG_DATA_HOME, root)
+        } catch {
+          // Ignore outside app environment.
+        }
+        if (legacyId) {
+          const release = await accounts.reserveOpenCodeStore?.('legacy', legacyId)
+          return { foreign: true, release }
         }
       }
       return { foreign: true }

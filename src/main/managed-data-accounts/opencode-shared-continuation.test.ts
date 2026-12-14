@@ -3,13 +3,11 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import SyncDatabase from '../sqlite/sync-database'
-import { setOpenCodeSharedStoreRunnerForTests } from '../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import { runOpenCodeSharedStoreOp } from '../foreign-sqlite-readers/readers/opencode-shared-store-ops'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import type { AutomaticAccountSwitchCut } from '../providers/accounts/automatic-switch-adapter'
 import type { AccountSwitchSettings } from '../providers/accounts/automatic-switch-reason'
 import { createManagedDataSwitchAdapter } from './automatic-managed-data-account-switch'
-import { claimOpenCodeProfileProcess } from './opencode-account-runtime'
 import { sharedOpenCodeDatabasePath } from './opencode-shared-store'
 import { ManagedDataAccountService } from './service'
 import {
@@ -17,6 +15,8 @@ import {
   resolveStructuredOpenCodeAccountHome
 } from '../opencode/accounts/opencode-structured-account-home'
 import { sendUsageLimitContinue } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-send'
+import { usageLimitContinueHostCalls } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-goal-resume'
+import { createAccountSwitchVerdicts } from '../native-chat/agent-session-wire/recovery/structured-agent-session-switch-verdicts'
 
 const A = '11111111-1111-4111-8111-111111111111'
 const B = '22222222-2222-4222-8222-222222222222'
@@ -27,12 +27,10 @@ const RESET = NOW + 3_600_000
 let root: string
 
 beforeEach(() => {
-  setOpenCodeSharedStoreRunnerForTests(runOpenCodeSharedStoreOp)
   root = mkdtempSync(join(tmpdir(), 'orca-oc-cont-'))
 })
 
 afterEach(() => {
-  setOpenCodeSharedStoreRunnerForTests(undefined)
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -64,7 +62,7 @@ function seedSharedHarness(
       activeAccountId: accounts[0].id
     })
   )
-  const service = new ManagedDataAccountService(root)
+  const service = new ManagedDataAccountService(root, undefined, runOpenCodeSharedStoreOp)
   const state = {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test settings fixture.
     settings: { automaticAccountSwitching: true } as AccountSwitchSettings,
@@ -245,13 +243,71 @@ describe('shared OpenCode continuation and handover invariants', () => {
     expect(onAcceptedOk).toHaveBeenCalledTimes(1)
   })
 
-  it('prevents simultaneous legacy and shared processes for the same OpenCode profile', () => {
-    const releaseShared = claimOpenCodeProfileProcess(A, 'shared')
-    expect(() => claimOpenCodeProfileProcess(A, 'legacy')).toThrow(/already active in shared mode/)
-    releaseShared()
+  it('Gap 3: requires a matching started or fast-completed turn and ignores late confirmation after cancel', async () => {
+    let sub: { dispatchState: string; submittedAt: number; providerItemId: string | null } = {
+      dispatchState: 'accepted',
+      submittedAt: NOW,
+      providerItemId: null
+    }
+    let turn: {
+      turnId: string
+      state: 'running' | 'completed' | 'interrupted'
+      outcome?: 'success' | 'failure'
+      userItemId?: string
+    } | null = null
+    const listeners = new Set<() => void>()
+    const notify = () => listeners.forEach((fn) => fn())
+    const host = {
+      deps: { store: { getRecord: () => ({ provider: 'opencode2' }) }, logger: { warn: vi.fn() } },
+      send: vi.fn(),
+      changeThreadGoal: vi.fn(),
+      conversation: async () => ({
+        journal: {
+          reads: {
+            submission: async () => sub,
+            newestTurn: async () => turn,
+            runningTurn: async () => null
+          }
+        }
+      }),
+      observeConversationPublications: (_id: string, obs: { next: () => void }) => {
+        listeners.add(obs.next)
+        return () => listeners.delete(obs.next)
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal host double for usageLimitContinueHostCalls.
+    const calls = usageLimitContinueHostCalls(host as never, () => NOW)
 
-    const releaseLegacy = claimOpenCodeProfileProcess(A, 'legacy')
-    expect(() => claimOpenCodeProfileProcess(A, 'shared')).toThrow(/already active in legacy mode/)
-    releaseLegacy()
+    // 1. Bare dispatchState === 'accepted' with no started turn must NOT settle true.
+    let settled: boolean | undefined
+    const p1 = calls.confirmContinuation!('chat-1', 'cont-1')!.then((v) => (settled = v))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(settled).toBeUndefined()
+
+    // 2. Fast-completing matching turn confirms true.
+    turn = { turnId: 't-1', state: 'completed', outcome: 'success', userItemId: 'cont-1' }
+    notify()
+    expect(await p1).toBe(true)
+
+    // 3. Fast-failing matching turn resolves false.
+    turn = { turnId: 't-2', state: 'completed', outcome: 'failure', userItemId: 'cont-2' }
+    expect(await calls.confirmContinuation!('chat-1', 'cont-2')).toBe(false)
+
+    // 4. Late confirmContinued after failSwitched is ignored (neither marks moved nor runs onConfirmed).
+    const verdicts = createAccountSwitchVerdicts(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal context double for verdicts.
+      { deps: { store: { getRecord: () => null } } as never, now: () => NOW },
+      () => undefined,
+      () => undefined,
+      async () => null
+    )
+    const cut = sharedCut('chat-cancel', A, 'openai/gpt-5')
+    verdicts.recordCandidates([cut], cut, () => false, new Set(), new Set())
+    const onConfirmed = vi.fn()
+    verdicts.setSwitchedConfirmed(cut.id, cut.cut, onConfirmed)
+    await verdicts.failSwitched(cut.id, cut.cut, 'failed')
+    verdicts.confirmContinued(cut.id, cut.cut)
+    expect(onConfirmed).not.toHaveBeenCalled()
+    expect(verdicts.isMoved(cut.id, cut.cut)).toBe(false)
   })
 })
