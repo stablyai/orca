@@ -259,14 +259,17 @@ function formatComputerActionScreenshotFailure(result: ComputerActionResult): st
 }
 
 function formatComputerActionScreenshotPath(result: ComputerActionResult): string {
-  const path = result.screenshotStatus.state === 'captured' ? result.screenshot?.path : undefined
-  return path ? ` Screenshot saved to ${path}.` : ''
+  if (result.screenshotStatus.state !== 'captured' || !result.screenshot) {
+    return ''
+  }
+  const path = result.screenshot.path
+  return path ? ` Screenshot saved to ${path}.` : ' Screenshot captured but not saved to a file.'
 }
 
 function formatComputerScreenshotStatus(result: ComputerSnapshotResult): string {
   if (result.screenshotStatus.state === 'captured' && result.screenshot) {
     const bytes = result.screenshot.data
-      ? formatBase64PayloadByteCount(result.screenshot.data)
+      ? `${formatBase64PayloadByteCount(result.screenshot.data)}, not saved to a file`
       : `saved to ${result.screenshot.path ?? 'temporary file'}`
     const dimensions = `${result.screenshot.width}x${result.screenshot.height}`
     const scale = result.screenshot.scale
