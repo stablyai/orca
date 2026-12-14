@@ -1,3 +1,4 @@
+import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 import type { TerminalLimitSwitchOutcome } from './terminal-usage-limit-detect'
 
 export type TerminalOutcomeEntry = {
@@ -18,21 +19,34 @@ export const terminalRowTurnEndedAt = (row: {
 export const isTerminalOutcomeHandled = (
   entry: TerminalOutcomeEntry | undefined,
   row: { stateStartedAt: number; mainAgent?: { stateStartedAt?: number } }
-): boolean =>
-  Boolean(
-    entry &&
-    !entry.unhydrated &&
-    (entry.stateStartedAt === row.stateStartedAt ||
-      entry.turnEndedAt === terminalRowTurnEndedAt(row))
-  )
+): boolean => {
+  if (!entry || entry.unhydrated) {
+    return false
+  }
+  const same =
+    entry.stateStartedAt === row.stateStartedAt || entry.turnEndedAt === terminalRowTurnEndedAt(row)
+  if (same && entry.stateStartedAt !== row.stateStartedAt) {
+    entry.stateStartedAt = row.stateStartedAt
+  }
+  return same
+}
+
+export const seededLocalPaneChange = (paneKey: string, phase: AgentPhase, at: number) => ({
+  kind: 'seeded' as const,
+  paneKey,
+  workspace: { worktreeId: '', sshHostId: null },
+  phase,
+  at
+})
 
 export function markTerminalOutcomeUnhydrated(
   outcomeByPane: OutcomeByPane,
   paneKey: string,
-  stateStartedAt: number
+  stateStartedAt: number,
+  isRestored?: boolean
 ): void {
   const entry = outcomeByPane.get(paneKey)
-  if (entry?.stateStartedAt === stateStartedAt) {
+  if (isRestored && entry?.stateStartedAt === stateStartedAt) {
     entry.unhydrated = true
   }
 }

@@ -24,7 +24,7 @@ import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structure
 import type { RecoveryContextCache } from '../lifecycle/structured-session-recovery-options'
 import type { AntigravityHostSwitch } from '../../session-lifecycle/projection/antigravity-running-pane-account-move'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
-import { createPersistedPaneAccountOps } from '../../terminal/identity/terminal-pane-account-registry'
+import { createPersistedPaneAccountOps } from '../../terminal/identity/terminal-pane-account-match'
 import {
   AutomaticPaneMover,
   type AutomaticPaneMoveDeps

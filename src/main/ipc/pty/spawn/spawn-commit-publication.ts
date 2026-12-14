@@ -47,9 +47,6 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     { ...result, spawnRequestedAt: state.spawnRequestedAt },
     input.expectedSourceBinding
   )
-  if (result.isReattach === true && input.paneKey && !args.connectionId) {
-    runtime?.reconcileHydratedTerminalLimit?.(input.paneKey)
-  }
   input.spawnTiming?.log(result.id, {
     daemon: state.isDaemonHostSpawn,
     reattach: result.isReattach ?? false
@@ -66,13 +63,11 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
   if (result.isReattach !== true && input.paneKey && result.incarnationId) {
     const codexRecord = peekCodexPaneAccount(result.id)
     if (codexRecord?.selectionKey === 'host') {
-      const launchTokenHash = agentHookServer.getHydratedLaunchTokenHashForPaneKey(input.paneKey)
       recordTerminalPaneAccount(result.id, {
         provider: 'codex',
         paneKey: input.paneKey,
         incarnationId: result.incarnationId,
         accountId: codexRecord.accountId,
-        ...(launchTokenHash ? { launchTokenHash } : {}),
         ...(args.resumeProviderSession?.id ? { sessionId: args.resumeProviderSession.id } : {})
       })
     }
@@ -191,6 +186,14 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
         ? { launchEnv: input.codexLaunchEnv }
         : {})
   })
+  if (
+    result.isReattach === true &&
+    input.paneKey &&
+    !args.connectionId &&
+    state.codexSelectionTarget.runtime !== 'wsl'
+  ) {
+    runtime?.reconcileHydratedTerminalLimit?.(input.paneKey)
+  }
   return { kind: 'committed', result: input.response }
 }
 

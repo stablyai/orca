@@ -29,19 +29,22 @@ import {
   type PendingTerminalOnward
 } from './terminal-usage-limit-onward'
 import {
+  isTerminalPaneAccountsWarm,
+  warmTerminalPaneAccounts
+} from '../identity/terminal-pane-account-registry'
+import {
   isTerminalOutcomeHandled,
   markTerminalOutcomeUnhydrated,
+  seededLocalPaneChange,
   trackTerminalOutcome,
   type TerminalOutcomeEntry
 } from './terminal-outcome-tracking'
 
 export type { TerminalLimitSwitchOutcome, TerminalUsageLimitDeps }
-
 import {
   isAgentPaneIdlePhase,
   type AutomaticPaneMover
 } from '../../session-lifecycle/projection/automatic-pane-move'
-
 const UNMOVED: TerminalLimitSwitchOutcome = { outcome: 'unmoved' }
 
 /** Event-driven terminal usage-limit trigger and spent-account turn-end mover. */
@@ -71,14 +74,11 @@ export class TerminalUsageLimit {
     }
     const { isTurnEnd, isRestored } = observeTerminalLimitGate(change, isAgentPaneIdlePhase)
     const switchingEnabled = this.deps.isSwitchingEnabled()
-    if (!switchingEnabled) {
-      // Avoid constructing the lazy switch runtime when switching has never been enabled.
-      if (this.sawEnabled) {
-        this.sawEnabled = false
-        this.pendingOnwardByPane.clear()
-        this.deps.paneMover()?.clearHolderSnapshots()
-      }
-    } else {
+    if (!switchingEnabled && this.sawEnabled) {
+      this.sawEnabled = false
+      this.pendingOnwardByPane.clear()
+      this.deps.paneMover()?.clearHolderSnapshots()
+    } else if (switchingEnabled) {
       this.sawEnabled = true
     }
     if (isRestored) {
@@ -148,7 +148,7 @@ export class TerminalUsageLimit {
       this.settledOutcomeKeys,
       change.paneKey,
       eligibleRow,
-      this.handle(change.paneKey, eligibleRow, adapter, limit, now),
+      this.handle(change.paneKey, eligibleRow, adapter, limit, now, undefined, isRestored),
       limit !== null
     )
   }
@@ -156,17 +156,16 @@ export class TerminalUsageLimit {
   reconcileHydratedPane(paneKey: string): void {
     const phase = this.deps.phaseOf(paneKey)
     if (isAgentPaneIdlePhase(phase)) {
-      const workspace = { worktreeId: '', sshHostId: null }
-      this.observe({ kind: 'seeded', paneKey, workspace, phase, at: this.deps.now() })
+      this.observe(seededLocalPaneChange(paneKey, phase, this.deps.now()))
     }
   }
-
   awaitLimitSwitch(
     paneKey: string,
     stateStartedAt: number
   ): Promise<TerminalLimitSwitchOutcome> | null {
     const entry = this.outcomeByPane.get(paneKey)
-    return entry?.stateStartedAt === stateStartedAt
+    return entry &&
+      (entry.stateStartedAt === stateStartedAt || entry.turnEndedAt === stateStartedAt)
       ? entry.promise.then((outcome) => (entry.superseded ? { outcome: 'superseded' } : outcome))
       : null
   }
@@ -176,10 +175,8 @@ export class TerminalUsageLimit {
     return adapter && limit ? { provider: adapter.provider, label: adapter.label, limit } : null
   }
 
-  private adapterForAgent(agentType: string): AutomaticSwitchAdapter | undefined {
-    return [...this.deps.adapters().values()].find((a) =>
-      a.terminal?.agents.some((agent) => agent === agentType)
-    )
+  private adapterForAgent(t: string): AutomaticSwitchAdapter | undefined {
+    return [...this.deps.adapters().values()].find((a) => a.terminal?.agents.some((x) => x === t))
   }
 
   private async handle(
@@ -188,14 +185,18 @@ export class TerminalUsageLimit {
     adapter: AutomaticSwitchAdapter,
     limit: AutomaticSwitchTerminalLimit | null,
     now: number,
-    onward?: ActiveTerminalOnward
+    onward?: ActiveTerminalOnward,
+    isRestored?: boolean
   ): Promise<TerminalLimitSwitchOutcome> {
     const terminal = adapter.terminal!
+    if (isRestored && !isTerminalPaneAccountsWarm()) {
+      await warmTerminalPaneAccounts()
+    }
     const pane = terminal.paneForKey
       ? terminal.paneForKey(paneKey)
       : ((await terminal.panes()).find((c) => c.paneKey === paneKey) ?? null)
     if (!pane) {
-      markTerminalOutcomeUnhydrated(this.outcomeByPane, paneKey, row.stateStartedAt)
+      markTerminalOutcomeUnhydrated(this.outcomeByPane, paneKey, row.stateStartedAt, isRestored)
       return UNMOVED
     }
     const account = terminal.paneAccount(pane)
@@ -269,9 +270,7 @@ export class TerminalUsageLimit {
           onwardAccount: onwardAccount ?? undefined,
           hostLaunchHome: this.deps.hostLaunchHome,
           isCurrent,
-          setOriginalCut: (c) => {
-            originalCut ??= c
-          }
+          setOriginalCut: (c) => (originalCut ??= c)
         })
         this.inFlightSwitchByProvider.set(adapter.provider, switchPromise)
         try {

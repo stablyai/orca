@@ -3,13 +3,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  flushTerminalPaneAccounts,
   forgetTerminalPaneAccount,
-  matchTerminalPaneAccount,
   peekTerminalPaneAccount,
   recordTerminalPaneAccount,
   resetTerminalPaneAccountRegistryForTests,
   warmTerminalPaneAccounts
 } from './terminal-pane-account-registry'
+import { matchTerminalPaneAccount } from './terminal-pane-account-match'
 import {
   isTerminalOutcomeHandled,
   trackTerminalOutcome,
@@ -48,7 +49,8 @@ describe('terminal pane account registry and replay dedupe (D5)', () => {
       accountId: 'acct-agy-a'
     })
 
-    // Simulate app restart by clearing in-memory cache and warming from disk.
+    // Flush async persistence and simulate app restart by clearing in-memory cache and warming from disk.
+    await flushTerminalPaneAccounts()
     resetTerminalPaneAccountRegistryForTests()
     await warmTerminalPaneAccounts()
 
@@ -101,6 +103,7 @@ describe('terminal pane account registry and replay dedupe (D5)', () => {
 
     // Teardown clears persisted record.
     forgetTerminalPaneAccount('pty-1')
+    await flushTerminalPaneAccounts()
     resetTerminalPaneAccountRegistryForTests()
     await warmTerminalPaneAccounts()
     expect(peekTerminalPaneAccount('pty-1')).toBeNull()

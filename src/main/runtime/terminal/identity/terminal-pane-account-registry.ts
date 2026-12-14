@@ -1,5 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { getOrcaUserDataPath } from '../../../codex/configuration/homes/codex-home-paths'
@@ -11,7 +10,7 @@ export type TerminalPaneAccountRecord = {
   paneKey: string
   /** PTY process incarnation; required to reject reused PTY IDs after teardown. */
   incarnationId: string
-  /** Hydrated launch-token hash when available at bind time. */
+  /** Launch-token hash when bound to an explicit launch token. */
   launchTokenHash?: string
   /** Managed account ID, or null for proven system-default account. */
   accountId: string | null
@@ -19,19 +18,35 @@ export type TerminalPaneAccountRecord = {
   sessionId?: string
 }
 
-type RegistryFile = {
-  version: 1
-  panes: Record<string, TerminalPaneAccountRecord>
-}
+type RegistryFile = { version: 1; panes: Record<string, TerminalPaneAccountRecord> }
+
+const MAX_TRACKED_PANES = 2000
 
 let cached: RegistryFile | null = null
 let warmInFlight: Promise<void> | null = null
+let flushInFlight: Promise<void> | null = null
 const pending = new Map<string, TerminalPaneAccountRecord | null>()
 
 const registryPath = (): string => join(getOrcaUserDataPath(), 'terminal-pane-accounts.json')
 
 const isProvider = (v: unknown): v is TerminalPaneAccountProvider =>
   v === 'claude' || v === 'antigravity' || v === 'codex'
+
+const sameRecord = (
+  a: TerminalPaneAccountRecord | null | undefined,
+  b: TerminalPaneAccountRecord | null | undefined
+): boolean =>
+  a === b ||
+  Boolean(
+    a &&
+    b &&
+    a.provider === b.provider &&
+    a.paneKey === b.paneKey &&
+    a.incarnationId === b.incarnationId &&
+    a.accountId === b.accountId &&
+    a.launchTokenHash === b.launchTokenHash &&
+    a.sessionId === b.sessionId
+  )
 
 function parseRecord(raw: unknown): TerminalPaneAccountRecord | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -88,51 +103,94 @@ function parseRegistry(raw: string | null): RegistryFile {
   } catch {
     return empty
   }
-  return empty
+  return trimPanes(empty)
 }
 
-function loadSync(): RegistryFile {
-  if (cached) {
-    return cached
+function trimPanes(file: RegistryFile): RegistryFile {
+  const keys = Object.keys(file.panes)
+  if (keys.length <= MAX_TRACKED_PANES) {
+    return file
   }
-  try {
-    cached = parseRegistry(readFileSync(registryPath(), 'utf-8'))
-  } catch (error) {
-    if (!isDefinitiveAbsence(error)) {
-      return { version: 1, panes: {} }
+  const next: Record<string, TerminalPaneAccountRecord> = {}
+  for (const key of keys.slice(keys.length - MAX_TRACKED_PANES)) {
+    next[key] = file.panes[key]!
+  }
+  return { version: 1, panes: next }
+}
+
+function trimPending(): void {
+  while (pending.size > MAX_TRACKED_PANES) {
+    const oldest = pending.keys().next().value
+    if (oldest === undefined) {
+      break
     }
-    cached = { version: 1, panes: {} }
+    pending.delete(oldest)
   }
-  return cached
 }
 
-function flushSync(): void {
+async function flushAsync(): Promise<void> {
   if (pending.size === 0) {
     return
   }
-  const base = loadSync()
-  const next: RegistryFile = { version: 1, panes: { ...base.panes } }
-  for (const [ptyId, record] of pending) {
+  await warmTerminalPaneAccounts()
+  if (!cached) {
+    // Non-ENOENT read error: never overwrite an unreadable registry with an empty base.
+    return
+  }
+  const snapshot = [...pending.entries()]
+  let changed = false
+  const nextPanes: Record<string, TerminalPaneAccountRecord> = { ...cached.panes }
+  for (const [ptyId, record] of snapshot) {
     if (record) {
-      next.panes[ptyId] = record
-    } else {
-      delete next.panes[ptyId]
+      if (!sameRecord(nextPanes[ptyId], record)) {
+        nextPanes[ptyId] = record
+        changed = true
+      }
+    } else if (ptyId in nextPanes) {
+      delete nextPanes[ptyId]
+      changed = true
     }
   }
+  if (!changed) {
+    for (const [ptyId, record] of snapshot) {
+      if (pending.get(ptyId) === record) {
+        pending.delete(ptyId)
+      }
+    }
+    return
+  }
+  const next = trimPanes({ version: 1, panes: nextPanes })
   const path = registryPath()
-  const tmp = `${path}.${process.pid}.tmp`
+  const tmp = `${path}.${process.pid}.${Date.now()}.tmp`
   try {
-    mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(tmp, `${JSON.stringify(next)}\n`, { encoding: 'utf-8', mode: 0o600 })
-    renameSync(tmp, path)
+    await mkdir(dirname(path), { recursive: true })
+    await writeFile(tmp, `${JSON.stringify(next)}\n`, { encoding: 'utf-8', mode: 0o600 })
+    await rename(tmp, path)
     cached = next
-    pending.clear()
+    for (const [ptyId, record] of snapshot) {
+      if (pending.get(ptyId) === record) {
+        pending.delete(ptyId)
+      }
+    }
   } catch (error) {
     console.warn('[terminal-pane-accounts] Failed to persist registry:', error)
-    try {
-      rmSync(tmp, { force: true })
-    } catch {}
+    await rm(tmp, { force: true }).catch(() => {})
   }
+}
+
+function scheduleFlush(): void {
+  if (flushInFlight) {
+    return
+  }
+  const run = flushAsync().finally(() => {
+    if (flushInFlight === run) {
+      flushInFlight = null
+      if (pending.size > 0 && cached !== null) {
+        scheduleFlush()
+      }
+    }
+  })
+  flushInFlight = run
 }
 
 export function recordTerminalPaneAccount(
@@ -142,8 +200,17 @@ export function recordTerminalPaneAccount(
   if (!ptyId) {
     return
   }
+  const current = pending.has(ptyId) ? pending.get(ptyId) : cached?.panes[ptyId]
+  if (record === null && cached !== null && current == null) {
+    return
+  }
+  if (record !== null && sameRecord(current, record)) {
+    return
+  }
+  pending.delete(ptyId)
   pending.set(ptyId, record)
-  flushSync()
+  trimPending()
+  scheduleFlush()
 }
 
 export const forgetTerminalPaneAccount = (ptyId: string): void =>
@@ -190,103 +257,18 @@ export function warmTerminalPaneAccounts(): Promise<void> {
   return read
 }
 
-export type PersistedPaneAccountMatch =
-  | { matched: true; accountId: string | null }
-  | { matched: false; hasRecord: boolean }
-
-/** Validates persisted pane identity against current provider, pane, incarnation, token, and session. */
-export function matchTerminalPaneAccount(
-  record: TerminalPaneAccountRecord | null | undefined,
-  expected: {
-    provider: TerminalPaneAccountProvider
-    paneKey: string
-    incarnationId: string | null | undefined
-    launchTokenHash?: string | null
-    sessionId?: string | null
+export async function flushTerminalPaneAccounts(): Promise<void> {
+  while (flushInFlight) {
+    await flushInFlight
   }
-): PersistedPaneAccountMatch {
-  if (!record) {
-    return { matched: false, hasRecord: false }
-  }
-  const tokenMismatch =
-    Boolean(record.launchTokenHash) &&
-    Boolean(expected.launchTokenHash) &&
-    record.launchTokenHash !== expected.launchTokenHash
-  const sessionMismatch =
-    Boolean(record.sessionId) &&
-    Boolean(expected.sessionId) &&
-    record.sessionId !== expected.sessionId
-  if (
-    record.provider !== expected.provider ||
-    record.paneKey !== expected.paneKey ||
-    !expected.incarnationId ||
-    record.incarnationId !== expected.incarnationId ||
-    tokenMismatch ||
-    sessionMismatch
-  ) {
-    return { matched: false, hasRecord: true }
-  }
-  return { matched: true, accountId: record.accountId }
-}
-
-export type PersistedPaneAccountOps = {
-  match: (
-    provider: TerminalPaneAccountProvider,
-    pane: {
-      paneKey: string
-      pty: { ptyId: string; incarnationId?: string | null }
-      session?: { id: string } | null
-    }
-  ) => PersistedPaneAccountMatch
-  note: (
-    provider: 'claude' | 'antigravity',
-    ptyId: string,
-    accountId: string | null | undefined,
-    sessionId?: string | null
-  ) => void
-  forget: (ptyId: string) => void
-}
-
-export function createPersistedPaneAccountOps<T extends { incarnationId?: string | null }>(
-  ptysById: ReadonlyMap<string, T>,
-  paneOfPty: (pty: T | undefined) => { paneKey: string | null },
-  hooks: { getHydratedLaunchTokenHashForPaneKey(paneKey: string): string | undefined }
-): PersistedPaneAccountOps {
-  return {
-    match: (provider, pane) =>
-      matchTerminalPaneAccount(peekTerminalPaneAccount(pane.pty.ptyId), {
-        provider,
-        paneKey: pane.paneKey,
-        incarnationId: pane.pty.incarnationId,
-        launchTokenHash: hooks.getHydratedLaunchTokenHashForPaneKey(pane.paneKey),
-        sessionId: pane.session?.id
-      }),
-    note: (provider, ptyId, accountId, sessionId) => {
-      if (accountId === undefined) {
-        forgetTerminalPaneAccount(ptyId)
-        return
-      }
-      const pty = ptysById.get(ptyId)
-      const paneKey = paneOfPty(pty).paneKey
-      if (!pty?.incarnationId || !paneKey) {
-        return
-      }
-      const launchTokenHash = hooks.getHydratedLaunchTokenHashForPaneKey(paneKey)
-      recordTerminalPaneAccount(ptyId, {
-        provider,
-        paneKey,
-        incarnationId: pty.incarnationId,
-        accountId,
-        ...(launchTokenHash ? { launchTokenHash } : {}),
-        ...(sessionId ? { sessionId } : {})
-      })
-    },
-    forget: (ptyId) => forgetTerminalPaneAccount(ptyId)
+  if (pending.size > 0) {
+    await flushAsync()
   }
 }
 
 export function resetTerminalPaneAccountRegistryForTests(): void {
   cached = null
   warmInFlight = null
+  flushInFlight = null
   pending.clear()
 }
