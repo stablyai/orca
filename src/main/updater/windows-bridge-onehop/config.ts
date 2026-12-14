@@ -109,25 +109,40 @@ export function errorDetail(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)).slice(0, 200)
 }
 
+export type DownloadProgressTransition = 'unchanged' | 'progressed' | 'complete'
+
 export function createDownloadProgressTracker(): (progress: {
   percent: number
+  total?: number
   transferred?: number
-}) => boolean {
-  let lastTransferred = -1
-  let lastPercent = -1
+}) => DownloadProgressTransition {
+  let lastTransferred: number | null = null
+  let lastPercent: number | null = null
   return (progress) => {
+    const hasKnownTotal =
+      typeof progress.total === 'number' && Number.isFinite(progress.total) && progress.total > 0
+    const isComplete =
+      (hasKnownTotal &&
+        typeof progress.transferred === 'number' &&
+        Number.isFinite(progress.transferred) &&
+        progress.transferred >= (progress.total ?? 0)) ||
+      (Number.isFinite(progress.percent) && progress.percent >= 100)
+
+    let changed = false
     if (typeof progress.transferred === 'number' && Number.isFinite(progress.transferred)) {
-      if (progress.transferred > lastTransferred) {
+      if (progress.transferred !== lastTransferred) {
         lastTransferred = progress.transferred
-        return true
+        changed = true
       }
-      return false
-    }
-    if (Number.isFinite(progress.percent) && progress.percent > lastPercent) {
+    } else if (Number.isFinite(progress.percent) && progress.percent !== lastPercent) {
       lastPercent = progress.percent
-      return true
+      changed = true
     }
-    return false
+
+    if (isComplete) {
+      return 'complete'
+    }
+    return changed ? 'progressed' : 'unchanged'
   }
 }
 

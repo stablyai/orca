@@ -436,6 +436,71 @@ describe('runWindowsBridgeOneHop', () => {
     expect(await ceilingPromise).toEqual({ action: 'continue', reason: 'timeout' })
     expect(ceiling.token.cancel).toHaveBeenCalledTimes(1)
     expect(ceiling.fakeWindow.closedQuietly()).toBe(true)
+
+    // 5. Differential-to-full fallback (transferred resets below prior peak) resets stall clock and completes.
+    const fallback = makeRunnerHarness({
+      checkTimeoutMs: WINDOWS_BRIDGE_ONEHOP_CHECK_TIMEOUT_MS,
+      downloadStallTimeoutMs: WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_STALL_TIMEOUT_MS,
+      downloadMaxDurationMs: WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_MAX_DURATION_MS
+    })
+    const fallbackDownload = Promise.withResolvers<string[]>()
+    fallback.updater.downloadUpdateImpl = () => fallbackDownload.promise
+    const fallbackPromise = runWindowsBridgeOneHop(fallback.deps)
+    await vi.advanceTimersByTimeAsync(10_000)
+    fallback.updater.emit('download-progress', {
+      percent: 80,
+      total: 60_000_000,
+      transferred: 50_000_000
+    })
+    // Differential fails and full download restarts at low transferred bytes for > 30 s before passing 50 MB.
+    for (let step = 1; step <= 4; step++) {
+      await vi.advanceTimersByTimeAsync(15_000)
+      fallback.updater.emit('download-progress', {
+        percent: step * 5,
+        total: 120_000_000,
+        transferred: step * 5_000_000
+      })
+    }
+    expect(fallback.token.cancel).not.toHaveBeenCalled()
+    fallbackDownload.resolve(['C:\\tmp\\orca.exe'])
+    expect(await fallbackPromise).toEqual({ action: 'installing', targetVersion: '1.4.308' })
+
+    // 6. Post-download hash/Authenticode verification past 30 s does not stall-timeout, while 10 min ceiling still bounds it.
+    const slowVerify = makeRunnerHarness({
+      checkTimeoutMs: WINDOWS_BRIDGE_ONEHOP_CHECK_TIMEOUT_MS,
+      downloadStallTimeoutMs: WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_STALL_TIMEOUT_MS,
+      downloadMaxDurationMs: WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_MAX_DURATION_MS
+    })
+    const slowVerifyDownload = Promise.withResolvers<string[]>()
+    slowVerify.updater.downloadUpdateImpl = () => slowVerifyDownload.promise
+    const slowVerifyPromise = runWindowsBridgeOneHop(slowVerify.deps)
+    await vi.advanceTimersByTimeAsync(5_000)
+    slowVerify.updater.emit('download-progress', {
+      percent: 100,
+      total: 120_000_000,
+      transferred: 120_000_000
+    })
+    // Silent verification for 90 s (3x stall timeout) must NOT abort.
+    await vi.advanceTimersByTimeAsync(90_000)
+    expect(slowVerify.token.cancel).not.toHaveBeenCalled()
+    slowVerifyDownload.resolve(['C:\\tmp\\orca.exe'])
+    expect(await slowVerifyPromise).toEqual({ action: 'installing', targetVersion: '1.4.308' })
+
+    const hungVerify = makeRunnerHarness({
+      checkTimeoutMs: WINDOWS_BRIDGE_ONEHOP_CHECK_TIMEOUT_MS,
+      downloadStallTimeoutMs: WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_STALL_TIMEOUT_MS,
+      downloadMaxDurationMs: WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_MAX_DURATION_MS
+    })
+    hungVerify.updater.downloadUpdateImpl = () => new Promise(() => {})
+    const hungVerifyPromise = runWindowsBridgeOneHop(hungVerify.deps)
+    await vi.advanceTimersByTimeAsync(5_000)
+    hungVerify.updater.emit('download-progress', {
+      percent: 100,
+      total: 120_000_000,
+      transferred: 120_000_000
+    })
+    await vi.advanceTimersByTimeAsync(WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_MAX_DURATION_MS)
+    expect(await hungVerifyPromise).toEqual({ action: 'continue', reason: 'timeout' })
   })
 
   it('fails open on offline, signature failure, failed handoff, and unwritable state', async () => {

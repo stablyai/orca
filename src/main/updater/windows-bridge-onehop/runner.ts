@@ -227,7 +227,7 @@ export async function runWindowsBridgeOneHop<
     armPhaseTimer(downloadStallTimeoutMs)
     armCeilingTimer(downloadMaxDurationMs)
     ensureFinishingWindow('Downloading update, please wait...', null)
-    const didProgressAdvance = createDownloadProgressTracker()
+    const trackDownloadProgress = createDownloadProgressTracker()
     const progressHandler = (progress: {
       percent: number
       total?: number
@@ -236,7 +236,11 @@ export async function runWindowsBridgeOneHop<
       if (controller.signal.aborted || handedOffToInstaller) {
         return
       }
-      if (didProgressAdvance(progress)) {
+      const transition = trackDownloadProgress(progress)
+      if (transition === 'complete') {
+        clearTimeout(phaseTimer ?? undefined)
+        phaseTimer = null
+      } else if (transition === 'progressed') {
         armPhaseTimer(downloadStallTimeoutMs)
       }
       if (Number.isFinite(progress.percent)) {
