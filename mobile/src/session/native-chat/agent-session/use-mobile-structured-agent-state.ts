@@ -65,7 +65,8 @@ export function useMobileStructuredAgentState(
     // Reacquire holds after transport loss while keeping the transcript visible through the outage.
     connected: boolean
   },
-  showsPromptSuggestions = false
+  // subagentRows: the reader draws subagents' own transcripts, so it asks for every agent's rows.
+  reader: { showsPromptSuggestions?: boolean; subagentRows?: boolean } = {}
 ): {
   state: StructuredAgentSessionState
   stateRef: { readonly current: StructuredAgentSessionState }
@@ -80,6 +81,8 @@ export function useMobileStructuredAgentState(
   promptSuggestion: string | null
 } {
   const { client, connected, enabled, sessionId, sessionKey } = args
+  const showsPromptSuggestions = reader.showsPromptSuggestions === true
+  const subagentRows = reader.subagentRows === true
   const [promptSuggestionsFor, setPromptSuggestionsFor] =
     useState<PromptSuggestionNegotiation>(null)
   const commandsChanged = useRef(args.onCommandsChanged)
@@ -95,7 +98,7 @@ export function useMobileStructuredAgentState(
     enabled && sessionKey && !retained ? storedStructuredSessionState(sessionKey) : null
   const state = retained ?? stored ?? EMPTY_STRUCTURED_AGENT_SESSION
   const liveRead = enabled && sessionKey !== null && state.status === 'ready'
-  useNoteStructuredChatTranscript(client, liveRead ? sessionKey : null, state)
+  useNoteStructuredChatTranscript(client, liveRead ? sessionKey : null, state, subagentRows)
   const readingStore = useStoredChatTranscript({
     identity: enabled && sessionId ? sessionKey : null,
     read: !retained,
@@ -203,8 +206,7 @@ export function useMobileStructuredAgentState(
         promptSuggestionGate.onOpen
       ),
       coalesce: { ms: STREAMED_TEXT_COALESCE_MS },
-      // The chat opens each subagent's own transcript, so it reads every agent's rows.
-      subagentRows: true,
+      subagentRows,
       textAppend: hold.cached
         ? (hold.cached.textAppend ?? undefined)
         : hold.capabilities!.then((caps) => caps.textAppend),
@@ -233,8 +235,8 @@ export function useMobileStructuredAgentState(
     sessionId,
     sessionKey,
     showsPromptSuggestions,
-    supersede,
-    textPace
+    subagentRows,
+    supersede
   ])
 
   const retryRead = useCallback(() => setRetries((count) => count + 1), [])
@@ -296,7 +298,7 @@ export function useMobileStructuredAgentState(
       }
       let result: AgentSessionHistoryResult
       try {
-        const page = await olderHistoryPage(client, sessionId, cursor, timeoutMs)
+        const page = await olderHistoryPage(client, sessionId, cursor, timeoutMs, subagentRows)
         if (!page) {
           return 'failed'
         }
@@ -331,7 +333,7 @@ export function useMobileStructuredAgentState(
       // Subagent-only pages add no visible rows; keep paging until the reader has content or history ends.
       return page.items.some(isRootAgentJournalItem) ? 'drew' : 'drew-nothing'
     })
-  }, [apply, client, loadOlderPages, sessionId, sessionKey])
+  }, [apply, client, loadOlderPages, sessionId, sessionKey, subagentRows])
 
   // Auto-page once per invisible head: subagent-only windows cannot scroll to request earlier history, including byte-capped first pages.
   const drawsNothingFrom =

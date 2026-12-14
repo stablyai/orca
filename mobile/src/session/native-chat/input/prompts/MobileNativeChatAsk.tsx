@@ -80,6 +80,10 @@ type Props = {
   files?: MobileNativeChatAskFiles | null
   /** The step the card opens on, for a card that moved between the chat and the drawer. */
   initialStep?: number
+  /** Optional voice dictation for the free-text / "Other…" input. */
+  dictation?: AskDictation | null
+  /** The prompt occurrence, so an answer on its way locks the card wherever it is drawn. */
+  holdKey?: string
   onStepChange?: (index: number) => void
   /** Footer text by answered count, instead of the step position, where Send closes open questions. */
   progressLabel?: (answered: number, total: number) => string
@@ -102,6 +106,8 @@ export function MobileNativeChatAsk({
   autoFocus = true,
   files: askFiles = null,
   initialStep = 0,
+  dictation: askDictation = null,
+  holdKey,
   onStepChange
 }: Props): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
@@ -121,11 +127,11 @@ export function MobileNativeChatAsk({
     useMobileNativeChatAskAnswers(prompt, freeTextInputs, questionKeys, drafts)
   // Pasted or dropped answer text loses hidden characters as the composer's does, with its warning.
   const hidden = useMobileNativeChatHiddenCharacters(String(index), otherText[index] ?? '')
-  const hold = useMobileNativeChatAskHold(answerSendSource)
+  const hold = useMobileNativeChatAskHold(answerSendSource, holdKey)
   useEffect(() => onStepChange?.(index), [index, onStepChange])
   const busy = (): boolean => hold.requestOut() || hold.held || answerPending
   const submitting = hold.held || answerPending
-  const cancelBusy = busyControl === 'cancel' && hold.held
+  const cancelBusy = (busyControl === 'cancel' && hold.held) || hold.cancellingElsewhere
   const confirmBusy = submitting && !cancelBusy
   const [shownKeys, setShownKeys] = useState(questionKeys)
   // Counts lines answered elsewhere while on screen: the line that takes over opens as showStep opens it.

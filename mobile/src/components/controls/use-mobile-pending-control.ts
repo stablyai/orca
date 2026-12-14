@@ -1,28 +1,6 @@
-import { useRef, useState, useSyncExternalStore } from 'react'
+import { useRef, useState } from 'react'
 import { triggerSelection } from '../../platform/haptics/haptics'
-
-// Sends in flight by key, so a card remounted into another slot stays locked until its send settles.
-const heldSends = new Map<string, string>()
-const HELD_LIMIT = 50
-const listeners = new Set<() => void>()
-
-function hold(key: string, control: string | null): void {
-  heldSends.delete(key)
-  if (control !== null) {
-    heldSends.set(key, control)
-    if (heldSends.size > HELD_LIMIT) {
-      heldSends.delete(heldSends.keys().next().value ?? '')
-    }
-  }
-  for (const listener of listeners) {
-    listener()
-  }
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+import { heldSendControl, holdSend, useHeldSend } from './held-sends'
 
 /**
  * MobilePendingButton's rule for a group of controls that each send and wait: one send at a time,
@@ -40,12 +18,8 @@ export function useMobilePendingControl<Control extends string>(
 } {
   const { holdKey } = options
   const [local, setLocal] = useState<Control | null>(null)
-  const held = useSyncExternalStore(subscribe, () =>
-    holdKey === undefined
-      ? null
-      : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only this hook's run(control: Control) writes under a key, and a key names one card occurrence.
-        ((heldSends.get(holdKey) as Control | undefined) ?? null)
-  )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only this hook's run(control: Control) writes under a key, and a key names one card occurrence.
+  const held = useHeldSend(holdKey) as Control | null
   // Closes same-frame double taps before React disables the controls.
   const pendingRef = useRef<Control | null>(null)
   const set = (control: Control | null): void => {
@@ -53,12 +27,12 @@ export function useMobilePendingControl<Control extends string>(
     setLocal(control)
   }
   const run = async (control: Control, send: () => Promise<boolean>): Promise<boolean> => {
-    if (pendingRef.current !== null || (holdKey !== undefined && heldSends.has(holdKey))) {
+    if (pendingRef.current !== null || heldSendControl(holdKey) !== null) {
       return false
     }
     set(control)
     if (holdKey !== undefined) {
-      hold(holdKey, control)
+      holdSend(holdKey, control)
     }
     triggerSelection()
     let accepted = false
@@ -67,7 +41,7 @@ export function useMobilePendingControl<Control extends string>(
       return accepted
     } finally {
       if (holdKey !== undefined) {
-        hold(holdKey, null)
+        holdSend(holdKey, null)
       }
       if (!(accepted && options.holdAccepted)) {
         set(null)

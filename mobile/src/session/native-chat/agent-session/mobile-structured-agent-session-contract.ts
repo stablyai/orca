@@ -152,6 +152,8 @@ export type MobileStructuredAgentSessionArgs = {
   enabled: boolean
   /** Live transport only; gates the connection-scoped hold, and whether child rows may read live. */
   connected: boolean
+  /** The chat draws each subagent's own transcript, so it reads every agent's rows; Bots readers don't. */
+  subagentRows?: boolean
   /** Capability facts from the shared runtime status probe; null follows the legacy wire. */
   hostSupport: StructuredAgentSessionHostSupport | null
   hostAppVersion?: string | null

@@ -116,7 +116,9 @@ export async function olderHistoryPage(
   client: RpcClient,
   sessionId: string,
   cursor: AgentJournalCursor,
-  timeoutMs: number
+  timeoutMs: number,
+  /** The reader asks for every agent's rows on its live read too. */
+  subagentRows: boolean
 ) {
   const deadline = Date.now() + timeoutMs
   // Discovery may join a status read already out under its own longer timeout; stop waiting, let it land.
@@ -130,7 +132,7 @@ export async function olderHistoryPage(
     direction: 'before' as const,
     cursor,
     limit: AGENT_SESSION_HISTORY_MAX_LIMIT,
-    ...(caps.subagentRows ? { subagentRows: 1 as const } : {})
+    ...(subagentRows && caps.subagentRows ? { subagentRows: 1 as const } : {})
   }
   return { params, timeoutMs: left }
 }
