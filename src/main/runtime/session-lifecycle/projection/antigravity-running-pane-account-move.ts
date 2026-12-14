@@ -6,7 +6,10 @@ import {
   type AgentProviderSessionMetadata
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
-import { readAgentPaneForeground } from './agent-pane-foreground-read'
+import {
+  isAgyTerminalForegroundMovable,
+  readAgentPaneForeground
+} from './agent-pane-foreground-read'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import { agyTerminalIsForeign } from '../../../antigravity/agy-terminal-authority'
 import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
@@ -247,15 +250,16 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
     const terminal = pty?.connected ? this.agyTerminalOf(pty) : null
     const selected = AGY_HOST_SELECTION.current()
     const noted = this.agyTerminalNotes.get(ptyId)
-    const paneKey = terminal ? this.paneOfPty(terminal.pty).paneKey : null
-    return Boolean(
-      terminal &&
-      (terminal.session?.id ?? null) === (session?.id ?? null) &&
-      selected &&
-      noted &&
-      noted.account !== selected &&
-      !(paneKey && (await agyTerminalIsForeign(paneKey))) &&
-      (await this.agyInFront(ptyId)) === true
+    if (!terminal || !selected || !noted || noted.account === selected) {
+      return false
+    }
+    return isAgyTerminalForegroundMovable(
+      this.paneOfPty(terminal.pty).paneKey,
+      ptyId,
+      session?.id ?? null,
+      terminal.session?.id ?? null,
+      false,
+      this.agyInFront
     )
   }
 

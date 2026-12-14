@@ -18,7 +18,8 @@ export const AddDataAccountParams = lazyZodSchema(() =>
 )
 export const SelectDataAccountParams = lazyZodSchema(() =>
   ManagedDataAccountProviderParams.extend({
-    accountId: z.uuid().nullable()
+    accountId: z.uuid().nullable(),
+    manualSwitchMode: z.enum(['interactive', 'cli', 'headless']).optional()
   })
 )
 export const RemoveDataAccountParams = lazyZodSchema(() =>
@@ -52,8 +53,19 @@ export const SelectAccountParams = lazyZodSchema(() =>
   z.object({
     accountId: z
       .union([z.string().min(1, 'Missing accountId'), z.null()])
-      .transform((v) => (v === null ? null : v))
+      .transform((v) => (v === null ? null : v)),
+    manualSwitchMode: z.enum(['interactive', 'cli', 'headless']).optional()
   })
+)
+
+export const AnswerAccountSwitchParams = lazyZodSchema(() =>
+  z
+    .object({
+      askId: z.string().min(1).max(128),
+      action: z.enum(['move', 'keep']),
+      remember: z.boolean().optional()
+    })
+    .strict()
 )
 
 export const SelectClaudeAccountParams = lazyZodSchema(() =>

@@ -9,7 +9,8 @@ import type {
 import {
   launchedUnderOtherAccount,
   retireOutgrownStructuredAgentSessionChild,
-  structuredAgentSessionChildOwesWork
+  structuredAgentSessionChildOwesWork,
+  type OutgrownAccountReleaseOutcome
 } from '../recovery/structured-agent-session-outgrown-child'
 import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/journal-sql-work-answer'
 import {
@@ -54,7 +55,7 @@ type StructuredAgentSessionOutgrownRetirement = (
   next: AgentJournalSubmission | undefined,
   /** An account switch, told of a selection while `committed()` holds. */
   committed?: () => boolean
-) => Promise<void>
+) => Promise<OutgrownAccountReleaseOutcome>
 
 type AccountReadsDeps = Pick<
   StructuredAgentSessionHostDeps,
@@ -102,7 +103,7 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
   return async (sessionId, continuingId, next, committed) => {
     // Defer retirement while personal Stop holds handover; its next step decides.
     const session = (await input.readStopping(sessionId)) ? undefined : sessions.get(sessionId)
-    await retireOutgrownStructuredAgentSessionChild(sessionId, session, {
+    return retireOutgrownStructuredAgentSessionChild(sessionId, session, {
       next,
       requiresModelTransitionRestart: (submission) =>
         session?.child?.phase === 'ready' &&
@@ -172,15 +173,19 @@ export function retireStructuredAgentSessionChildOnOtherAccount(
     retire: StructuredAgentSessionOutgrownRetirement
     committed: () => boolean
   }
-): Promise<void> {
+): Promise<OutgrownAccountReleaseOutcome> {
   return input.serialize(sessionId, async () => {
     const session = input.sessions.get(sessionId)
-    if (!session?.child || input.delivering(sessionId)) {
-      return
+    if (!session?.child) {
+      return 'skipped'
+    }
+    if (input.delivering(sessionId)) {
+      return 'deferred'
     }
     const { submission } = await session.journal.reads.input({ kind: 'first-queued' })
-    if (!submission) {
-      await input.retire(sessionId, undefined, undefined, input.committed)
+    if (submission) {
+      return 'deferred'
     }
+    return input.retire(sessionId, undefined, undefined, input.committed)
   })
 }

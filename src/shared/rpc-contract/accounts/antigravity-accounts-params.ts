@@ -46,7 +46,8 @@ export const AntigravityAccountSelectParams = lazyZodSchema(() =>
       // The switching client's choice for the host's running terminals.
       runningSessions: z.enum(['ask', 'restart', 'keep']).optional(),
       // Answers the Ask an earlier switch to this account left open; never switches accounts itself.
-      answersAsk: z.literal(true).optional()
+      answersAsk: z.literal(true).optional(),
+      manualSwitchMode: z.enum(['interactive', 'cli', 'headless']).optional()
     })
     .strict()
 )

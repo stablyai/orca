@@ -101,6 +101,8 @@ async function launchedWithOtherTools(
   return await changed().catch(() => false)
 }
 
+export type OutgrownAccountReleaseOutcome = 'released' | 'deferred' | 'skipped'
+
 /** Retire under serialization only when no work is owed; failed Stop leaves a close for startup to join. */
 export async function retireOutgrownStructuredAgentSessionChild(
   sessionId: string,
@@ -130,9 +132,9 @@ export async function retireOutgrownStructuredAgentSessionChild(
       currentWorkOnce: () => Promise<JournalWorkAnswer<'child-work'> | null>
     }
   }
-): Promise<void> {
+): Promise<OutgrownAccountReleaseOutcome> {
   if (!session?.child) {
-    return
+    return 'skipped'
   }
   const { child } = session
   const { accountSwitch } = deps
@@ -146,7 +148,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
         deps.launchAuthRetired
       ))
     ) {
-      return
+      return 'skipped'
     }
     const unchanged = unchangedStructuredAgentSessionChild(session, child)
     const work = await accountSwitch.currentWorkOnce()
@@ -156,15 +158,18 @@ export async function retireOutgrownStructuredAgentSessionChild(
       structuredAgentSessionChildHasOpenWork(deps.work, answer) ||
       structuredAgentSessionChildOwesWakeUp(answer.newestTurnCompletedAt, deps.work.childWork())
     if (!work || owes(work)) {
-      return
+      return 'deferred'
     }
     // Anything written since that read, owed since, or the selection moving on keeps the agent.
-    await stopOutgrown(
-      sessionId,
-      deps,
-      () => unchanged() && !owes(work) && accountSwitch.committed()
-    )
-    return
+    let stopped = false
+    await stopOutgrown(sessionId, deps, () => {
+      if (unchanged() && !owes(work) && accountSwitch.committed()) {
+        stopped = true
+        return true
+      }
+      return false
+    })
+    return stopped ? 'released' : accountSwitch.committed() ? 'deferred' : 'skipped'
   }
   const facts = await session.journal.reads.outgrownChild({
     fence: child.fence,
@@ -196,7 +201,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
                   ? 'tools'
                   : null
   if (reason === null) {
-    return
+    return 'skipped'
   }
   const unchanged = unchangedStructuredAgentSessionChild(session, child)
   const work = await deps.work.currentWork()
@@ -206,12 +211,20 @@ export async function retireOutgrownStructuredAgentSessionChild(
     (!spentAccount &&
       structuredAgentSessionChildOwesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork()))
   if (owes()) {
-    return
+    return 'deferred'
   }
   // Says why, so an agent replaced instead of changed live can be traced.
   deps.logger.warn('replacing an outgrown agent', { scope: 'outgrown-child', sessionId, reason })
   // A wake-up or provider write after the work read is new work the stop must not cut.
-  await stopOutgrown(sessionId, deps, () => unchanged() && !owes())
+  let stopped = false
+  await stopOutgrown(sessionId, deps, () => {
+    if (unchanged() && !owes()) {
+      stopped = true
+      return true
+    }
+    return false
+  })
+  return stopped ? 'released' : 'deferred'
 }
 
 function stopOutgrown(

@@ -49,14 +49,20 @@ export function createManagedDataAutomaticTerminalAdapter(
     }
     const session = normalizeAgentProviderSession(row.providerSession) ?? null
     const profile = managedDataPaneProfile(pty.ptyId)
-    const cannotFollow =
-      !resumes || !session || !(profile?.provider === provider && profile.shared === true)
+    const sharedStore = profile?.provider === provider && profile.shared === true
+    const cannotFollow = !resumes || !session || !sharedStore
+    const cannotFollowReason =
+      !resumes || !sharedStore
+        ? ('opencode_separate_profile' as const)
+        : !session
+          ? ('unverified_conversation' as const)
+          : undefined
     return {
       agent,
       pty,
       paneKey,
       session,
-      ...(cannotFollow ? { cannotFollow: true } : {})
+      ...(cannotFollow ? { cannotFollow: true, cannotFollowReason } : {})
     }
   }
   let watched: ReturnType<typeof service> | null = null

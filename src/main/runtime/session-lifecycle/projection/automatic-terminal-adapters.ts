@@ -7,7 +7,6 @@ import {
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import { agyCooldownKey } from '../../../antigravity/agy-quota-group'
-import { agyTerminalIsForeign } from '../../../antigravity/agy-terminal-authority'
 import { normalizeClaudeRuntimeSelection } from '../../../claude-accounts/selection/runtime-selection'
 import {
   detectAntigravityTerminalUsageLimit,
@@ -19,7 +18,10 @@ import type {
 } from '../../../providers/accounts/automatic-switch-adapter'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { RuntimePtyController } from '../../terminal/lifecycle/runtime-pty-controller-contract'
-import { readAgentPaneForeground } from './agent-pane-foreground-read'
+import {
+  isAgyTerminalForegroundMovable,
+  isClaudePaneForegroundMovable
+} from './agent-pane-foreground-read'
 import { resolveHostClaudePaneFolder } from './claude-host-account-switch'
 
 type PaneRecord = { pty: RuntimePtyWorktreeRecord; session: AgentProviderSessionMetadata | null }
@@ -118,7 +120,14 @@ export function createClaudeAutomaticTerminalAdapter(
       pty: pane.pty,
       paneKey,
       session: pane.session,
-      ...(cannotFollow ? { cannotFollow: true } : {})
+      ...(cannotFollow
+        ? {
+            cannotFollow: true,
+            cannotFollowReason: team
+              ? ('agent_team_member' as const)
+              : ('unverified_conversation' as const)
+          }
+        : {})
     }
   }
   return {
@@ -172,15 +181,13 @@ export function createClaudeAutomaticTerminalAdapter(
     paneStillMoves: async (pane) => {
       const pty = rt.ptysById.get(pane.pty.ptyId)
       const current = pty?.connected ? rt.claudePaneOf(pty) : null
-      if (
-        !current ||
-        !pane.session ||
-        current.session?.id !== pane.session.id ||
-        isTeam(pane.pty.ptyId)
-      ) {
-        return false
-      }
-      return (await readAgentPaneForeground(rt.ptyController(), pane.pty.ptyId, 'claude')) === true
+      return isClaudePaneForegroundMovable(
+        rt.ptyController(),
+        pane.pty.ptyId,
+        pane.session?.id,
+        current?.session?.id,
+        !current || isTeam(pane.pty.ptyId)
+      )
     },
     noteRestarted: (ptyId, accountId, context) => {
       if (context?.previousPtyId) {
@@ -202,7 +209,9 @@ export function createAntigravityAutomaticTerminalAdapter(
     pty: terminal.pty,
     paneKey,
     session: terminal.session,
-    ...(!terminal.session ? { cannotFollow: true } : {})
+    ...(!terminal.session
+      ? { cannotFollow: true, cannotFollowReason: 'unverified_conversation' as const }
+      : {})
   })
   return {
     agents: ['antigravity'],
@@ -246,20 +255,21 @@ export function createAntigravityAutomaticTerminalAdapter(
     paneStillMoves: async (pane) => {
       const pty = rt.ptysById.get(pane.pty.ptyId)
       const terminal = pty?.connected ? rt.agyTerminalOf(pty) : null
-      if (
-        !terminal ||
-        !pane.session ||
-        terminal.session?.id !== pane.session.id ||
-        (await agyTerminalIsForeign(pane.paneKey))
-      ) {
+      if (!terminal) {
         return false
       }
-      const running = await rt.agyInFront(pane.pty.ptyId)
-      if (running === false) {
-        rt.forgetAgyInvocation(pane.pty.ptyId)
-        explicitlyNotedPtyIds.delete(pane.pty.ptyId)
-      }
-      return running === true
+      return isAgyTerminalForegroundMovable(
+        pane.paneKey,
+        pane.pty.ptyId,
+        pane.session?.id ?? null,
+        terminal.session?.id ?? null,
+        true,
+        rt.agyInFront,
+        () => {
+          rt.forgetAgyInvocation(pane.pty.ptyId)
+          explicitlyNotedPtyIds.delete(pane.pty.ptyId)
+        }
+      )
     },
     noteRestarted: (ptyId, accountId, context) => {
       if (context?.previousPtyId) {
