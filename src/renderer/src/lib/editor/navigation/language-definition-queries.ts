@@ -66,6 +66,7 @@ export const RUST_DEFINITIONS = `
   (const_item name: (identifier) @name)
   (static_item name: (identifier) @name)
   (macro_definition name: (identifier) @name)
+  (struct_item body: (field_declaration_list (field_declaration name: (field_identifier) @outline_name)))
 `
 
 export const JAVA_DEFINITIONS = `

@@ -552,6 +552,40 @@ describe('Co-worker review regression invariants', () => {
     expect(crowded.filter((s) => s.kind === 'method').map((s) => s.name)).toEqual(['first', 'last'])
   })
 
+  it('lists Rust struct fields in the document outline', async () => {
+    const rustSrc = [
+      'pub struct Config<T> {',
+      '    pub name: String,',
+      '    count: usize,',
+      '    items: Vec<T>,',
+      '}',
+      '',
+      'struct Point { x: i32, y: i32 }',
+      'impl Config<i32> {',
+      '    fn save(&self) {}',
+      '}',
+      ''
+    ].join('\n')
+    const symbols = await findAllDefinitionsInText('rust', rustSrc)
+    expect(symbols.map((s) => `${s.name}:${s.kind}`)).toEqual([
+      'Config:struct',
+      'name:property',
+      'count:property',
+      'items:property',
+      'Point:struct',
+      'x:property',
+      'y:property',
+      'save:method'
+    ])
+    expect(symbols.filter((s) => s.outlineOnly).map((s) => s.name)).toEqual([
+      'name',
+      'count',
+      'items',
+      'x',
+      'y'
+    ])
+  })
+
   it('classifies Java and C# constructors as method, not struct', async () => {
     const javaSrc = [
       'public class Repo {',
