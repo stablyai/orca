@@ -1,13 +1,19 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { requiredString } from '../rpc-param-primitives'
+import { OptionalString, requiredString } from '../rpc-param-primitives'
 import { ORCHESTRATION_FLEET_PAGE_MAX } from '../../orchestration/fleet/orchestration-fleet-projection'
 
 export const WorkerDispatchParams = lazyZodSchema(() =>
-  z.object({ dispatch: requiredString('Missing --dispatch') })
+  z.object({
+    dispatch: requiredString('Missing --dispatch'),
+    /** From the paired Orca coordinating this Run only: its worker on another host making this call. */
+    teammateFrom: OptionalString
+  })
 )
 
-export const WorkerRetainParams = lazyZodSchema(() => WorkerDispatchParams.strict())
+export const WorkerRetainParams = lazyZodSchema(() =>
+  WorkerDispatchParams.omit({ teammateFrom: true }).strict()
+)
 
 export const WORKER_TERMINAL_LIST_STATES = [
   'active',

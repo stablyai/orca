@@ -1,11 +1,16 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createOrchestrationRpcHarness } from '../../../rpc/methods/orchestration/rpc-test-harness'
-import type { RpcContext } from '../../../rpc/core'
+import { eraseRpcMethods, type RpcContext } from '../../../rpc/core'
+import { ORCHESTRATION_WORKER_STOP_METHODS } from '../../../rpc/methods/orchestration/worker/worker-stop'
+import { ORCHESTRATION_WORKER_CONTROL_METHODS } from '../../../rpc/methods/orchestration/worker/worker-control'
+import { routeRemoteOwnedCall } from './remote-owned-route'
 import type { MessageRow } from '../../db/orchestration-records'
 import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { recordRemoteStart, reserveRemotePlacement } from '../../db/remote-owned/remote-placements'
 import type { OrchestrationWorkerServer } from '../environment-transport'
 import { forwardWorkerMail } from './remote-worker-reply'
+import type { DispatchCreator } from '../../db/dispatch-depth'
+import { checkPeerAccess } from '../../../rpc/methods/orchestration/access/peer-run-access'
 
 const harness = createOrchestrationRpcHarness()
 afterEach(() => harness.cleanup())
@@ -93,7 +98,7 @@ function serverWithTwoWorkers() {
 }
 
 /** The coordinator of a Run with a worker on a paired server and two workers here. */
-function coordinatorWithRemoteWorker() {
+function coordinatorWithRemoteWorker(creator: DispatchCreator = { kind: 'system' }) {
   const home = harness.setup(false)
   const run = home.db.createRun({
     objective: 'o',
@@ -106,7 +111,7 @@ function coordinatorWithRemoteWorker() {
     taskId: 'task_0123456789ab',
     requestKey: 'k',
     create: { spec: 'w' },
-    creator: { kind: 'system' }
+    creator
   })
   recordRemoteStart(home.db, {
     conversationId: link.conversation_id,
@@ -131,7 +136,9 @@ function coordinatorWithRemoteWorker() {
       values,
       forward
     )
-  return { home, run, a, as, forward, send }
+  const call = (ctx: RpcContext, method: string, values: Record<string, unknown>) =>
+    forwardWorkerMail(home.runtime, ctx, method, { link, dispatchId: REMOTE }, values, forward)
+  return { home, run, a, as, forward, send, call }
 }
 
 it('refuses teammate mail whose declared sender is a worker the caller is not', async () => {
@@ -228,4 +235,104 @@ it("refuses a reply to a paired server's worker's mail from a caller it was not 
     'orchestration.send',
     expect.objectContaining({ subject: 'Re: Credentials', teammateFrom: `dispatch:${a}` })
   )
+})
+
+const TERM_A_PANE = 'tab_0:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa0'
+
+it.each(['orchestration.workerStop', 'orchestration.workerAbandon'])(
+  '%s of a worker on a paired server is refused from a worker that did not start it',
+  async (method) => {
+    const { home, as } = coordinatorWithRemoteWorker()
+    const callServer = vi.spyOn(home.runtime, 'callOrchestrationWorkerServer')
+    const rpc = eraseRpcMethods([
+      ...ORCHESTRATION_WORKER_STOP_METHODS,
+      ...ORCHESTRATION_WORKER_CONTROL_METHODS
+    ]).find((m) => m.name === method)!
+    const params = { dispatch: REMOTE }
+
+    await expect(
+      routeRemoteOwnedCall(
+        home.runtime,
+        rpc,
+        { id: 'r1', authToken: '', method, params },
+        params,
+        as('term_a')
+      )
+    ).rejects.toMatchObject({ code: 'forbidden' })
+    expect(callServer).not.toHaveBeenCalled()
+  }
+)
+
+it.each([
+  ['orchestration.workerRelease', {}],
+  ['orchestration.approvalAnswer', { prompt: 'p', decision: 'deny', reason: 'no' }],
+  ['orchestration.ask', { to: `dispatch:${REMOTE}`, question: 'q' }],
+  ['orchestration.wakeAnswer', { generation: 0, verdict: 'go', wokeAt: 'w' }],
+  ['orchestration.sessionArchiveSeal', { generation: 0 }]
+])(
+  '%s about a worker on a paired server is refused from a worker that did not start it',
+  async (method, values) => {
+    const { as, forward, call } = coordinatorWithRemoteWorker()
+
+    await expect(
+      call(as('term_a'), method, { dispatch: REMOTE, ...values, teammateFrom: FAR })
+    ).rejects.toMatchObject({ code: 'forbidden' })
+    expect(forward).not.toHaveBeenCalled()
+
+    await call(as('term_coord'), method, { dispatch: REMOTE, ...values, teammateFrom: FAR })
+    expect(forward).toHaveBeenCalledWith(method, { dispatch: REMOTE, ...values })
+  }
+)
+
+it('names the worker that started a worker on a paired server when it stops it there', async () => {
+  const { a, as, forward, call } = coordinatorWithRemoteWorker({
+    kind: 'terminal',
+    handle: 'term_a',
+    paneKey: TERM_A_PANE
+  })
+
+  await call(as('term_a'), 'orchestration.workerRelease', { dispatch: REMOTE })
+  expect(forward).toHaveBeenCalledWith('orchestration.workerRelease', {
+    dispatch: REMOTE,
+    teammateFrom: `dispatch:${a}`
+  })
+  await expect(
+    call(as('term_b'), 'orchestration.workerRelease', { dispatch: REMOTE })
+  ).rejects.toMatchObject({ code: 'forbidden' })
+})
+
+it("refuses a relayed worker's call on a server unless it names a worker elsewhere about this Run's worker", () => {
+  const { server, peer, a } = serverWithTwoWorkers()
+  const other = server.db.createRun({
+    objective: 'o',
+    coordinatorHandle: 'term_x',
+    coordinatorPaneKey: null
+  })
+  const otherTask = server.db.createTask({ runId: other.id, spec: 'x' })
+  const { dispatch: elsewhere } = server.db.createStartingWorkerDispatch({
+    creator: { kind: 'system' },
+    taskId: otherTask.id,
+    maxDepth: 10,
+    startOptions: { agent: 'codex' }
+  })
+  const caller = {
+    kind: 'peer',
+    address: 'peer:home',
+    terminalHandle: 'peer:home',
+    paneKey: 'peer:home',
+    orcaSessionId: null,
+    peerRun: peer
+  } as const
+  const stop = { kind: 'writes', targets: { dispatch: 'dispatch' } } as const
+
+  expect(() =>
+    checkPeerAccess(stop, { dispatch: a, teammateFrom: `dispatch:${a}` }, server.db, caller)
+  ).toThrow(expect.objectContaining({ code: 'forbidden' }))
+  expect(() =>
+    checkPeerAccess(stop, { dispatch: elsewhere.id, teammateFrom: FAR }, server.db, caller)
+  ).toThrow(expect.objectContaining({ code: 'dispatch_not_found' }))
+  expect(checkPeerAccess(stop, { dispatch: a, teammateFrom: FAR }, server.db, caller)).toEqual({
+    dispatch: a,
+    teammateFrom: FAR
+  })
 })

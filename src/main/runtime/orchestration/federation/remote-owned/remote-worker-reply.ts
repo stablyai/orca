@@ -10,6 +10,10 @@ import { OrchestrationError } from '../../orchestration-error'
 import { partyReadsMail } from '../../addressing/role-mailbox-reader'
 import { resolveOrchestrationCaller } from '../../../rpc/methods/orchestration/runs/run-scope'
 import type { OrchestrationPartyIdentity } from '../../../../../shared/orchestration/mailbox/orchestration-party-identity'
+import type { OrchestrationDb } from '../../db/orchestration-db'
+import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
+import { isEquivalentPaneKey } from '../../db/pane-key-match'
+import { isPersonCaller } from '../../../rpc/methods/orchestration/access/worker-approval-access'
 
 type Values = Record<string, unknown>
 type Forward = (method: string, params: Values) => Promise<unknown>
@@ -32,8 +36,84 @@ export async function forwardWorkerMail(
     return replyToRemoteWorker(runtime, ctx, subject, subject.replyTo, { from, body }, forward)
   }
   const sender =
-    method === 'orchestration.send' ? mailSender(runtime, ctx, subject, from, ownValues) : {}
+    method === 'orchestration.send'
+      ? mailSender(runtime, ctx, subject, from, ownValues)
+      : forwardedCaller(runtime, ctx, method, subject, from)
   return forward(method, { ...ownValues, ...sender })
+}
+
+/** Calls a worker of the Run may make about a worker on a paired server it started. */
+const STARTER_CALLS: ReadonlySet<string> = new Set([
+  'orchestration.workerStop',
+  'orchestration.workerRelease',
+  'orchestration.workerAbandon',
+  'orchestration.approvalAnswer'
+])
+/** Calls the server runs only as the Run's coordinator's, or its worker's from STARTER_CALLS. */
+const CALLER_CHECKED_CALLS: ReadonlySet<string> = new Set([
+  ...STARTER_CALLS,
+  'orchestration.ask',
+  'orchestration.wakeAnswer',
+  'orchestration.sessionArchiveSeal'
+])
+
+/**
+ * Who a call about a worker on a paired server comes from, as the server reads it, by mail's rule: a
+ * person, or the Run's coordinator, goes as the coordinator's; the worker here that started it is
+ * named; any other caller is refused before it has any effect. A caller with no session or terminal
+ * at all goes as the coordinator's, as the same call about a worker here runs for it.
+ */
+export function forwardedCaller(
+  runtime: OrcaRuntimeService,
+  ctx: RpcContext,
+  method: string,
+  subject: RemoteSubject,
+  from: string | undefined
+): Values {
+  const session = ctx.orchestrationCaller?.kind === 'peer' ? undefined : ctx.orchestrationCaller
+  const unidentified = !from && !ctx.orchestrationCompatibilityEvidence?.terminalHandle && !session
+  if (!CALLER_CHECKED_CALLS.has(method) || isPersonCaller(ctx) || unidentified) {
+    return {}
+  }
+  const db = runtime.getOrchestrationDb()
+  const starter = STARTER_CALLS.has(method)
+    ? authenticatedTeammateSender(
+        runtime,
+        ctx,
+        from,
+        ({ runId, dispatchId }) =>
+          runId === subject.link.run_id && startedRemoteDispatch(db, dispatchId, subject.dispatchId)
+      )
+    : null
+  return coordinatorOr(
+    runtime,
+    ctx,
+    subject,
+    from,
+    starter ? { teammateFrom: `dispatch:${starter.dispatchId}` } : undefined,
+    `Only this Run's coordinator${STARTER_CALLS.has(method) ? ', or the worker of the Run that started it, from its own terminal,' : ''} runs ${method} on ${subject.dispatchId ? `dispatch:${subject.dispatchId}` : 'a worker'} on its paired server. Nothing was sent.`
+  )
+}
+
+/** Whether a paired server's Dispatch was started from the terminal or session of this worker here. */
+function startedRemoteDispatch(
+  db: OrchestrationDb,
+  workerDispatchId: string,
+  remoteDispatchId: string | undefined
+): boolean {
+  const record = remoteDispatchId ? getRemoteDispatch(db, remoteDispatchId) : undefined
+  const worker = db.getDispatchContextById(workerDispatchId)
+  if (!record || !worker) {
+    return false
+  }
+  if (record.creator_orca_session_id) {
+    return record.creator_orca_session_id === worker.assignee_orca_session_id
+  }
+  return (
+    !!record.creator_pane_key &&
+    !!worker.assignee_pane_key &&
+    isEquivalentPaneKey(record.creator_pane_key, worker.assignee_pane_key)
+  )
 }
 
 /**
@@ -93,9 +173,27 @@ function mailSender(
   from: string | undefined,
   values: Values
 ): Values {
-  const teammate = teammateSender(runtime, ctx, subject, from, values)
-  if (teammate) {
-    return teammate
+  return coordinatorOr(
+    runtime,
+    ctx,
+    subject,
+    from,
+    teammateSender(runtime, ctx, subject, from, values),
+    `Only this Run's coordinator, or a worker of the Run sending status mail from its own terminal, mails ${String(values.to)} on its paired server. Nothing was sent.`
+  )
+}
+
+/** The worker's identity when it may make the call, else the Run's coordinator's, else refused. */
+function coordinatorOr(
+  runtime: OrcaRuntimeService,
+  ctx: RpcContext,
+  subject: RemoteSubject,
+  from: string | undefined,
+  worker: Values | undefined,
+  refusal: string
+): Values {
+  if (worker) {
+    return worker
   }
   const caller = declaredCaller(runtime, ctx, from)
   if (
@@ -104,26 +202,23 @@ function mailSender(
   ) {
     return {}
   }
-  throw new OrchestrationError(
-    'forbidden',
-    `Only this Run's coordinator, or a worker of the Run sending status mail from its own terminal, mails ${String(values.to)} on its paired server. Nothing was sent.`,
-    NO_EFFECTS
-  )
+  throw new OrchestrationError('forbidden', refusal, NO_EFFECTS)
 }
 
-/** The caller as this Orca's own commands know it: its session, or its declared terminal, fenced by
- *  the terminal's attestation when it has one. */
+/** The caller as this Orca's own commands know it: its session, or its declared (else attested)
+ *  terminal, fenced by the terminal's attestation when it has one. */
 function declaredCaller(
   runtime: OrcaRuntimeService,
   ctx: RpcContext,
   from: string | undefined
 ): OrchestrationPartyIdentity | null {
   const session = ctx.orchestrationCaller?.kind === 'peer' ? undefined : ctx.orchestrationCaller
-  if (!from && !session) {
+  const handle = from ?? ctx.orchestrationCompatibilityEvidence?.terminalHandle
+  if (!handle && !session) {
     return null
   }
   return resolveOrchestrationCaller(runtime, {
-    callerTerminalHandle: from ?? '',
+    callerTerminalHandle: handle ?? '',
     callerEvidence: ctx.orchestrationCompatibilityEvidence,
     callerSession: session
   })

@@ -11,6 +11,8 @@ export const ApprovalAnswerParams = lazyZodSchema(() =>
     prompt: requiredString('Missing --prompt'),
     decision: z.enum(['allow', 'deny']),
     reason: z.string().max(APPROVAL_REASON_MAX_CHARS).optional(),
-    from: OptionalString
+    from: OptionalString,
+    /** From the paired Orca coordinating this Run only: its worker on another host making this call. */
+    teammateFrom: OptionalString
   })
 )

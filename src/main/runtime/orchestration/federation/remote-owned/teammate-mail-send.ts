@@ -8,6 +8,7 @@ import { OrchestrationError } from '../../orchestration-error'
 import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
 import { partyReadsMail } from '../../addressing/role-mailbox-reader'
 import { authenticatedTeammateSender } from './teammate-sender-identity'
+import { admitRelayedTeammate } from './relayed-teammate-admission'
 import type { SendRecipientWarning } from '../../../rpc/methods/orchestration/messaging/send-recipient-warning'
 import type { SendParams } from '../../../rpc/methods/orchestration/messaging/send-params'
 
@@ -154,15 +155,7 @@ export async function teammateSend(
     return queueTeammateMailHome(runtime, ctx, send)
   }
   const db = runtime.getOrchestrationDb()
-  const to = admitTeammateFrom(db, ctx, { ...send, teammateFrom: params.teammateFrom })
-  const runId = db.getDispatchContextById(to.slice(DISPATCH_PREFIX.length))?.run_id
-  if (
-    !runId ||
-    ctx.orchestrationCaller?.kind !== 'peer' ||
-    runId !== ctx.orchestrationCaller.peerRun.run_id
-  ) {
-    throw new OrchestrationError('dispatch_not_found', `Dispatch ${to} was not found.`, NO_EFFECTS)
-  }
+  const { to, runId } = admitTeammateFrom(db, ctx, { ...send, teammateFrom: params.teammateFrom })
   const row = await deliverTeammateMailHere(
     runtime,
     db,
@@ -219,21 +212,15 @@ export async function deliverTeammateMailHere(
 
 /**
  * On the host a teammate's mail is delivered to: only the paired Orca coordinating the Run here
- * names the worker on another host it relays from, and only for a status mail to a worker here,
- * whose address it returns.
+ * names the worker on another host it relays from, and only for a status mail to a worker of that
+ * Run here, whose address and Run it returns.
  */
 function admitTeammateFrom(
   db: OrchestrationDb,
   ctx: Pick<RpcContext, 'orchestrationCaller'>,
   send: { teammateFrom: string; to?: string; type?: string; localOnly: readonly string[] }
-): string {
-  const named = send.teammateFrom.startsWith(DISPATCH_PREFIX)
-    ? send.teammateFrom.slice(DISPATCH_PREFIX.length)
-    : ''
+): { to: string; runId: string } {
   if (
-    ctx.orchestrationCaller?.kind !== 'peer' ||
-    !/^[^\s:]{1,128}$/.test(named) ||
-    db.getDispatchContextById(named) ||
     !send.to?.startsWith(DISPATCH_PREFIX) ||
     (send.type ?? 'status') !== 'status' ||
     send.localOnly.length > 0
@@ -244,5 +231,8 @@ function admitTeammateFrom(
       NO_EFFECTS
     )
   }
-  return send.to
+  const runId = admitRelayedTeammate(db, ctx.orchestrationCaller, send.teammateFrom, [
+    send.to.slice(DISPATCH_PREFIX.length)
+  ])
+  return { to: send.to, runId }
 }

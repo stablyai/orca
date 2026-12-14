@@ -44,7 +44,7 @@ import {
 import { settleUnansweredAbandon, stopRemoteWorker } from './remote-owned-stop'
 import { routeStartByPlacement, startOn, type HostRouted } from '../../hosts/host-start-routing'
 import { runsOnThisOrca } from '../../transfer/worker-transfer-coordinator-calls'
-import { forwardWorkerMail } from './remote-worker-reply'
+import { forwardedCaller, forwardWorkerMail } from './remote-worker-reply'
 import { remoteSubject, type RemoteSubject } from './remote-owned-subject'
 
 const LOCAL: HostRouted = { handled: false }
@@ -104,17 +104,30 @@ export async function routeRemoteOwnedCall(
     access.caller && stringField(values, access.caller),
     request.orchestrationRequestId
   )
-  if (request.method === 'orchestration.workerStop' && subject.dispatchId) {
-    return {
-      handled: true,
-      result: await stopRemoteWorker(runtime, subject.link, subject.dispatchId, forward)
+  if (
+    (request.method === 'orchestration.workerStop' ||
+      request.method === 'orchestration.workerAbandon') &&
+    subject.dispatchId
+  ) {
+    const caller = forwardedCaller(runtime, ctx, request.method, subject, undefined)
+    if (request.method === 'orchestration.workerStop') {
+      // Checked before it is owed; every send of an owed stop goes under one key, as the Run's debt.
+      return {
+        handled: true,
+        result: await stopRemoteWorker(runtime, subject.link, subject.dispatchId, forward)
+      }
     }
-  }
-  if (request.method === 'orchestration.workerAbandon' && subject.dispatchId) {
     try {
       return {
         handled: true,
-        result: await forwardToLink(runtime, subject, request.method, access, values, forward)
+        result: await forwardToLink(
+          runtime,
+          subject,
+          request.method,
+          access,
+          { dispatch: subject.dispatchId, ...caller },
+          forward
+        )
       }
     } catch (error) {
       if (!serverNeverAnswered(error) || !getOpenRemoteRunLink(db, subject.link.conversation_id)) {
