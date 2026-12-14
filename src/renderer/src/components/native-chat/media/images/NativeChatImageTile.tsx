@@ -118,11 +118,7 @@ function NativeChatImageTileContent({
   const { source, displaySrc, external } = useTranscriptImageSrc(block, effectiveContext, active)
   const label = nativeChatImageLabel(block)
   const viewImageLabel = t('components.native-chat.composer.viewAttachment', 'View image')
-  const tooltip = uploadFailed
-    ? uploadState.reason
-    : uploadProgress !== undefined
-      ? `${label} (${uploadProgress}%)`
-      : label
+  const tooltip = uploadProgress !== undefined ? `${label} (${uploadProgress}%)` : label
 
   useEffect(() => {
     const element = paneVisible ? ref.current : null

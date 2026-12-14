@@ -21,16 +21,14 @@ import { useNativeChatFileDrops } from '../attachments/intake/use-native-chat-fi
 import { useNativeChatComposerKeyDown } from './editor/use-native-chat-composer-keydown'
 import { useNativeChatSendLifecycle } from '../session/terminal/send/use-native-chat-send-lifecycle'
 import { useNativeChatComposerSessionOptions } from './controls/use-native-chat-composer-session-options'
-import {
-  useNativeChatDictation,
-  nativeChatDictationFieldProps
-} from './editor/use-native-chat-dictation'
+import * as Dictation from './editor/use-native-chat-dictation'
 import { useNativeChatPtyComposerSend } from './submit/use-native-chat-pty-composer-send'
 import { useNativeChatStructuredComposerSend } from './submit/use-native-chat-structured-composer-send'
 import { useImeEnterGestureOwnership } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useNativeChatComposerAppMenuSelection } from './focus/use-native-chat-composer-app-menu-selection'
 import { useNativeChatComposerSubmit } from './submit/use-native-chat-composer-submit'
 import { useNativeChatComposerCommandPicker } from './pickers/use-native-chat-composer-command-picker'
+import { useUploadNotices } from '../attachments/uploads/native-chat-upload-refusal-copy'
 import type * as C from './native-chat-composer-types'
 
 type ComposerHandle = C.NativeChatComposerHandle
@@ -131,8 +129,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         editor: { textareaRef, setDraft, setCaret, setActiveSuggestion },
         setNotice
       })
-    const { classifySend, clearSkillOrigin, completeItem, dismiss, handleDraftOrCaretChange } =
-      picker
+    const { completeItem } = picker
     const mentions = useNativeChatComposerMentions(room, draft, picker, {
       terminalTabId,
       structuredWorktreeId: structuredTransport?.worktreeId,
@@ -160,6 +157,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       setNotice
     })
     const { imageAttachments, attachResolvedPaths, clearImageAttachments } = attachments
+    const up = useUploadNotices(draftScopeKey, draft, attachments, mentions.notices, textareaRef)
 
     const fileDrops = useNativeChatFileDrops({
       paneKey,
@@ -209,7 +207,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       setNotice
     })
 
-    const dictation = useNativeChatDictation(textareaRef, disabled)
     // What option commands and PTY sends share to reach, and read, the agent's input line.
     const ptyCommandTarget = {
       agent,
@@ -227,17 +224,16 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       paneKey,
       structuredTransport
     })
-    const contextUsageSummary = useNativeChatContextUsageSummary(structuredTransport)
 
     // What every send does to the box once it takes the draft.
-    const draftEdits = { setDraft, setCaret, clearSkillOrigin }
+    const draftEdits = { setDraft, setCaret, clearSkillOrigin: picker.clearSkillOrigin }
     const sendStructured = useNativeChatStructuredComposerSend({
       agent,
       draftScopeKey,
       imageAttachments,
       structuredTransport,
       isComposing: imeEnterGesture.isComposing,
-      classifySend,
+      classifySend: picker.classifySend,
       ...draftEdits
     })
 
@@ -257,7 +253,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       imageAttachments,
       launchDraft: launchSeed?.launchDraft,
       launchDraftResolved: launchSeed?.launchDraftResolved === true,
-      classifySend,
+      classifySend: picker.classifySend,
       onOptimisticSend,
       optimisticSendOutcome,
       terminalTabId
@@ -272,6 +268,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       imageAttachments,
       disabled,
       ...mentions.submitHold,
+      held: mentions.submitHold.held || up.hasPermanentRefusal,
       sendPty,
       sendStructured,
       submitEmpty: launchPrompt?.onEmptySubmit,
@@ -294,6 +291,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       orcaCommand: !pending && !launchPrompt && orcaCommands.matchesDraft(draft),
       goalMode: goalMode.active,
       ...mentions.sendHold,
+      uploadRefusalBlocked: up.hasPermanentRefusal,
       sideChatOpening: !pending && !launchPrompt && sideChatOpening(draft),
       sideChatSent: !pending && !launchPrompt && sideChatSent(draft)
     })
@@ -338,7 +336,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       dispatchPickerCommand: editSession
         ? chooseEditItem
         : goalMode.interceptPick(orcaCommands.interceptPick(dispatchPickerCommand)),
-      dismissPicker: dismiss,
+      dismissPicker: picker.dismiss,
       interrupt: editSession?.cancel ?? (escapeStops ? interrupt : undefined),
       send,
       hasAttachments: imageAttachments.length > 0,
@@ -349,25 +347,25 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       setCaret
     })
 
-    const pickerOpen = mentions.autocomplete.mode !== 'none'
-    const steerChord = useNativeChatSteerChordPreview(root, sendButton, steerHead, send, pickerOpen)
+    const open = mentions.autocomplete.mode !== 'none'
+    const steerChord = useNativeChatSteerChordPreview(root, sendButton, steerHead, send, open)
 
     const draftEvents = useNativeChatDraftEvents({
       draft,
       setDraft,
       setCaret,
       setActiveSuggestion,
-      handleDraftOrCaretChange,
+      handleDraftOrCaretChange: picker.handleDraftOrCaretChange,
       flushDraftAppends,
       flushPendingAttachments: attachments.flushPendingAttachments
     })
 
-    const workspace = { terminalTabId, structuredTransport, isWorking }
-    const workspaceFooter =
-      editSession || launchPrompt ? undefined : <NativeChatComposerDetails {...workspace} />
+    const ws = { terminalTabId, structuredTransport, isWorking }
+    const footer = editSession || launchPrompt ? undefined : <NativeChatComposerDetails {...ws} />
+    const dict = Dictation.useNativeChatDictation(textareaRef, disabled)
     return (
       <div ref={root} data-native-chat-composer-scope={draftScopeKey}>
-        <NativeChatComposerRoomProvider mentions={mentions}>
+        <NativeChatComposerRoomProvider mentions={mentions} hostOffline={up.hostOfflineRowShown}>
           <NativeChatComposerField
             draftScopeKey={draftScopeKey}
             positionTarget={editSession ? undefined : terminalTabId}
@@ -382,7 +380,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             autocomplete={mentions.autocomplete}
             mentionFiles={mentions.listed}
             activeSuggestion={mentions.activeIndex ?? activeSuggestion}
-            notices={mentions.notices}
+            notices={up.notices}
             imageAttachments={imageAttachments}
             numberImages={Boolean(structuredTransport)}
             attachmentEnvironmentId={structuredTransport?.runtimeEnvironmentId ?? undefined}
@@ -391,7 +389,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             isStopping={isStopping}
             afterStop={afterStop}
             attachDisabled={attachDisabled}
-            {...nativeChatDictationFieldProps(dictation)}
+            {...Dictation.nativeChatDictationFieldProps(dict)}
             imeEnterGesture={imeEnterGesture}
             {...draftEvents}
             onKeyDown={handleKeyDown}
@@ -409,12 +407,12 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             onStop={interrupt}
             sessionOptionsSurface={sessionOptions.surface}
             sessionOptionsSnapshot={sessionOptions.snapshot}
-            contextUsage={contextUsageSummary}
+            contextUsage={useNativeChatContextUsageSummary(structuredTransport)}
             sessionOptionsPickerRequest={structuredTransport?.optionPickerRequest ?? null}
             harnessSwitch={structuredTransport?.harnessSwitch ?? null}
             agent={agent}
             launchPrompt={launchPrompt}
-            workspaceFooter={workspaceFooter}
+            workspaceFooter={footer}
             {...fieldOverrides}
           />
         </NativeChatComposerRoomProvider>

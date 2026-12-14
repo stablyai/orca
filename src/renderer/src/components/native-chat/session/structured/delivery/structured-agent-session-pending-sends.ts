@@ -1,9 +1,28 @@
+import type { AgentSessionAttachmentRefusalKind } from '../../../../../../../shared/agent-session/agent-session-attachments'
 import type {
   structuredAgentSessionSendBody,
   StructuredAgentSessionTargetSelection
 } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 // Keep unanswered sends in memory only for the sender and mounted views.
+
+export type StructuredAgentSessionUploadFailureReason =
+  | 'stalled'
+  | {
+      reason: string
+      retryable: false
+      kind?: AgentSessionAttachmentRefusalKind
+      byteLength?: number
+      sourcePath?: string
+      environmentId?: string
+      fileCount?: number
+    }
+  | {
+      reason: string
+      retryable: true
+      unreachable?: true
+      environmentId?: string
+    }
 
 export type StructuredAgentSessionPendingSend = {
   clientMessageId: string
@@ -24,7 +43,7 @@ export type StructuredAgentSessionPendingSend = {
   /** Waiting on this send's staged attachment uploads before dispatching. */
   uploadState?: 'uploading' | 'failed'
   /** Why an upload failed, when more specific than the generic failure notice. */
-  uploadFailureReason?: 'stalled'
+  uploadFailureReason?: StructuredAgentSessionUploadFailureReason
   /** A read past this acknowledgement supersedes the echo even when its row is off-page. */
   recordedCursor?: AgentJournalCursor
   /** Captured placement only, never evidence that the host received this input. */

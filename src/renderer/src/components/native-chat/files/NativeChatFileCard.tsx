@@ -88,11 +88,7 @@ export function NativeChatFileCard({
   )
   if (!action) {
     const uploadProgress = uploadProgressPercent(uploadState)
-    const title = uploadFailed
-      ? uploadState.reason
-      : uploadProgress !== undefined
-        ? `${name} (${uploadProgress}%)`
-        : path
+    const title = uploadProgress !== undefined ? `${name} (${uploadProgress}%)` : name
     return (
       <div className={className} aria-disabled title={title}>
         {content}

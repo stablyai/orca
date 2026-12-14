@@ -55,11 +55,7 @@ const STREAM_FRAMES = {
 }
 
 // The stager reports a path it cannot read with its own reason.
-const isDirectory = (path: string): Promise<boolean> =>
-  lstat(path).then(
-    (s) => s.isDirectory(),
-    () => false
-  )
+const statSource = (path: string) => lstat(path).catch(() => null)
 
 type UploadContext = AgentSessionAttachmentUploadTarget & {
   userDataPath: string
@@ -73,6 +69,7 @@ type AttachmentUploadOptions = {
   pipelinedChunks?: boolean
   streamedUpload?: UploadContext
   slotGate?: AttachmentBatchSlotGate
+  translate?: CopyTranslate
   onProgress?: (sentBytes: number, totalBytes: number) => void
 }
 
@@ -160,6 +157,11 @@ export function uploadBufferWith(
   buffer: Buffer,
   options?: Omit<AttachmentUploadOptions, 'slotGate'>
 ): Promise<AgentSessionAttachmentUploadCommitResult> {
+  if (buffer.byteLength > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
+    return Promise.reject(
+      new Error(uploadOverLimitMessage(name, buffer.byteLength, options?.translate))
+    )
+  }
   return uploadAttachment(
     call,
     sessionId,
@@ -187,7 +189,8 @@ export const uploadBufferToAgentSessionAttachments = (
   uploadBufferWith(environmentCall(context), context.sessionId, name, buffer, {
     signal: context.signal,
     pipelinedChunks: context.pipelinedChunks === true,
-    streamedUpload: streamedUploadContext(context)
+    streamedUpload: streamedUploadContext(context),
+    translate: context.translate
   })
 
 export async function uploadPasteToAgentSessionAttachments(
@@ -221,9 +224,22 @@ export async function uploadExternalPathsToAgentSessionAttachments(
     AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY,
     async (sourcePath, sourceIndex): Promise<() => void> => {
       context.signal?.throwIfAborted()
-      // Reject folders before staging walks and opens their contents.
-      if (await isDirectory(sourcePath)) {
+      // Reject folders and oversize regular files before generic staging walks or caps them at 2 GiB.
+      const sourceStat = await statSource(sourcePath)
+      if (sourceStat?.isDirectory()) {
         return () => result.skipped.push({ sourcePath, reason: 'unsupported', sourceIndex })
+      }
+      if (sourceStat?.isFile() && sourceStat.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
+        const reason = uploadOverLimitMessage(sourcePath, sourceStat.size, context.translate)
+        return () =>
+          result.failed.push({
+            sourcePath,
+            reason,
+            sourceIndex,
+            retryable: false,
+            refusalKind: 'over-limit',
+            byteLength: sourceStat.size
+          })
       }
       const staged = await stageOneSourceForRuntimeUpload(sourcePath, 0, {
         nameExtensionlessImages: true
@@ -239,7 +255,15 @@ export async function uploadExternalPathsToAgentSessionAttachments(
       }
       if (entry.byteLength > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
         const reason = uploadOverLimitMessage(sourcePath, entry.byteLength, context.translate)
-        return () => result.failed.push({ sourcePath, reason, sourceIndex })
+        return () =>
+          result.failed.push({
+            sourcePath,
+            reason,
+            sourceIndex,
+            retryable: false,
+            refusalKind: 'over-limit',
+            byteLength: entry.byteLength
+          })
       }
       try {
         const stored = await uploadAttachment(

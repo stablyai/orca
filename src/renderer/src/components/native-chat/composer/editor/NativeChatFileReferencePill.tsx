@@ -11,17 +11,17 @@ import {
   useNativeChatPastedTextState
 } from './native-chat-pasted-text-state'
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
-import { AlertCircle, FileX, Hourglass, RotateCw } from 'lucide-react'
+import { AlertCircle, FileX, Hourglass } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { basename } from '@/lib/path'
 import { getFileTypeIcon } from '@/lib/file-icons/file-type-icons'
 import { NativeChatUploadProgressRing } from '../../files/NativeChatUploadProgressRing'
 import { NativeChatPromptPill } from './NativeChatPromptPill'
 import {
-  retryNativeChatStagedUpload,
   uploadProgressPercent,
   useNativeChatStagedUploadState
 } from '../../drafts/native-chat-staged-uploads'
+import { NativeChatComposerHostOfflineContext } from '../../attachments/uploads/native-chat-upload-refusal-copy'
 import {
   explainNativeChatVideoNotesUnavailable,
   isNativeChatVideoPath
@@ -62,7 +62,9 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
   const pasted = unsaved || Boolean(pasteId) || isNativeChatPastedTextPath(path)
   const uploadState = useNativeChatStagedUploadState(path || undefined)
   const uploadProgress = uploadProgressPercent(uploadState)
-  const uploadFailed = uploadState?.status === 'failed'
+  const hostOfflineRowShown = useContext(NativeChatComposerHostOfflineContext)
+  const uploadFailed =
+    uploadState?.status === 'failed' && !(uploadState.unreachable && hostOfflineRowShown)
   // A video in the message box opens as any file does; notes on its frames are made from a link in
   // a reply, and a click says so (with nothing else to open, the click says only that).
   const video = !pasted && isNativeChatVideoPath(path)
@@ -99,14 +101,13 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
             : t('components.native-chat.composer.filePillLabel', 'File: {{name}}', { name: label })
       }
       selected={selected}
+      className={uploadFailed ? 'border-destructive/70 [&>svg]:text-destructive' : undefined}
       title={
         unsaved
           ? nativeChatPasteNotSavedNotice(t)
-          : uploadFailed
-            ? uploadState.reason
-            : uploadProgress !== undefined
-              ? `${label} (${uploadProgress}%)`
-              : path || undefined
+          : uploadProgress !== undefined
+            ? `${label} (${uploadProgress}%)`
+            : label
       }
       data-native-chat-file-reference={path}
     />
@@ -138,22 +139,6 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
       ) : (
         pill
       )}
-      {uploadFailed ? (
-        <button
-          type="button"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={(e) => {
-            e.stopPropagation()
-            retryNativeChatStagedUpload(path)
-          }}
-          title={uploadState.reason}
-          aria-label={t('components.native-chat.composer.retryUpload', 'Retry upload')}
-          className="ml-1 inline-flex shrink-0 cursor-pointer items-center gap-0.5 rounded px-1 text-2xs font-medium text-destructive hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-        >
-          <RotateCw className="size-2.5" aria-hidden />
-          {t('common.retry', 'Retry')}
-        </button>
-      ) : null}
     </NodeViewWrapper>
   )
 }

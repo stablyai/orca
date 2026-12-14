@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 export function NativeChatActionButton({
   primary = false,
   label,
+  icon,
   children,
   href,
   disabled,
@@ -10,12 +11,18 @@ export function NativeChatActionButton({
 }: {
   primary?: boolean
   label?: string
+  icon?: React.ReactNode
   children?: React.ReactNode
   href?: string
   disabled?: boolean
   onClick: () => void
 }): React.JSX.Element {
-  const content = children ?? label
+  const content = children ?? (
+    <>
+      {icon}
+      {label}
+    </>
+  )
   return (
     <Button
       type={href ? undefined : 'button'}

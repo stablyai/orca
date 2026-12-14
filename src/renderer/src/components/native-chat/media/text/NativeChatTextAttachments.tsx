@@ -1,11 +1,12 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { createContext, useContext, useState, useMemo, type ReactNode } from 'react'
-import { NativeChatFileCard, nativeChatFileType } from '../../files/NativeChatFileCard'
+import { NativeChatFileCard } from '../../files/NativeChatFileCard'
 import {
   uploadProgressPercent,
   useNativeChatStagedUploadState
 } from '../../drafts/native-chat-staged-uploads'
+import { nativeChatUploadCardMeta } from '../../attachments/uploads/native-chat-upload-refusal-copy'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import {
   nativeChatAttachmentDisplay,
@@ -117,7 +118,6 @@ function AttachmentButton({
   const visible = useContext(NativeChatMarkdownImageOwnerContext)?.isVisible ?? true
   const uploadState = useNativeChatStagedUploadState(path)
   const uploadProgress = uploadProgressPercent(uploadState)
-  const uploadFailed = uploadState?.status === 'failed'
   const name = chatTextAttachmentName(
     path,
     t('components.native-chat.composer.pastedTextLabel', 'Pasted text')
@@ -152,23 +152,16 @@ function AttachmentButton({
         variant="card"
         path={path}
         name={name}
-        // Type only in v1: a size would need an owner-scoped read per attachment.
-        meta={
-          uploadFailed
-            ? t('components.native-chat.composer.uploadFailed', 'Upload failed')
-            : uploadProgress !== undefined
-              ? `${t('components.native-chat.composer.uploadingLabel', 'Uploading')} ${uploadProgress}%`
-              : nativeChatFileType(path)
-        }
+        // Type only in v1; refused uploads show their refusal fact (size/status) without "Upload failed".
+        meta={nativeChatUploadCardMeta(path, uploadState, t)}
         uploadState={uploadState}
         action={
           canOpen
             ? {
                 label: actionLabel,
                 // The full name, which the card may truncate, alongside what a click does.
-                tooltip: uploadFailed
-                  ? uploadState.reason
-                  : uploadProgress !== undefined
+                tooltip:
+                  uploadProgress !== undefined
                     ? `${name} (${uploadProgress}%)`
                     : `${actionLabel}: ${name}`,
                 onOpen: (event) => {

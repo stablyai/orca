@@ -17,6 +17,7 @@ export type NativeChatComposerNotice = NativeChatComposerNoticeContent & {
   key: string
   action?: {
     label: string
+    icon?: React.ReactNode
     onClick: () => void
     disabled?: boolean
     primary?: boolean

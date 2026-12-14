@@ -1,11 +1,48 @@
 // The execution host owns chat attachments; paired clients upload bytes, local pastes write in place, and agents receive only host paths.
 
 import type { ImportSkipReason } from '../file-import/filesystem-import-result'
+import { englishTranslate, type CopyTranslate } from '../i18n/english-translate'
 
 /** Host userData store name; clients recognize stored paths without a round trip. */
 export const AGENT_SESSION_ATTACHMENTS_DIR_NAME = 'agent-session-attachments'
 
 export const AGENT_SESSION_ATTACHMENT_MAX_BYTES = 50 * 1024 * 1024
+
+/** Rounds up, so a size over a ceiling never renders as the ceiling itself. */
+export function formatByteCeiling(bytes: number): string {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  let value = bytes
+  let unit = 0
+  while (Math.ceil(value * 10) / 10 >= 1024 && unit < units.length - 1) {
+    value /= 1024
+    unit += 1
+  }
+  const rounded = Math.ceil(value * 10) / 10
+  return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)} ${units[unit]}`
+}
+
+export const uploadOverLimitMessage = (
+  sourcePath: string,
+  byteLength: number,
+  translate: CopyTranslate = englishTranslate
+): string =>
+  translate(
+    'nativeChat.attachments.upload.overLimit',
+    "'{{fileName}}' is {{fileSize}}, over the {{limit}} chat attachment limit",
+    {
+      fileName: sourcePath.split(/[\\/]/).findLast((part) => part.length > 0) ?? sourcePath,
+      fileSize: formatByteCeiling(byteLength),
+      limit: formatByteCeiling(AGENT_SESSION_ATTACHMENT_MAX_BYTES)
+    }
+  )
+
+export type AgentSessionAttachmentRefusalKind =
+  | 'over-limit'
+  | 'missing'
+  | 'permission-denied'
+  | 'old-host'
+  | 'symlink'
+  | 'unsupported'
 
 // Agents shrink images before their APIs see them, so these bound host memory, not API limits.
 export const AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT = 20
@@ -155,7 +192,14 @@ export type AgentSessionAttachmentPathUploadResult = {
   /** Input order; `path` is where the server stored the file. */
   uploaded: { sourcePath: string; path: string; sourceIndex?: number }[]
   skipped: { sourcePath: string; reason: ImportSkipReason; sourceIndex?: number }[]
-  failed: { sourcePath: string; reason: string; sourceIndex?: number }[]
+  failed: {
+    sourcePath: string
+    reason: string
+    sourceIndex?: number
+    retryable?: false
+    refusalKind?: AgentSessionAttachmentRefusalKind
+    byteLength?: number
+  }[]
 }
 
 export type AgentSessionAttachmentUploadProgressEvent = {

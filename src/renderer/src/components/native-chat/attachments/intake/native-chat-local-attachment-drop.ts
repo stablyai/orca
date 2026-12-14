@@ -2,8 +2,10 @@ import {
   readBrowserAttachmentFile,
   releaseBrowserAttachmentFiles
 } from '@/lib/files/drop/browser-attachment-files'
+import { basename } from '@/lib/path'
 import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
 import {
+  nativeChatAttachFailedNotice,
   nativeChatAttachmentOwnerChangedNotice,
   nativeChatAttachmentUnreadableNotice
 } from './native-chat-attachment-notices'
@@ -89,6 +91,7 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
       return
     }
     const readable: typeof pending = []
+    const unreadable: string[] = []
     for (const entry of pending) {
       if (isAbandoned()) {
         return
@@ -104,6 +107,7 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
         readable.push(entry)
       } catch {
         // Skip unreadable paths, matching workspace composer drops.
+        unreadable.push(entry.path)
         chips.drop(entry.chipId)
       }
     }
@@ -117,6 +121,9 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
     if (readable.length === 0) {
       setNotice(nativeChatAttachmentUnreadableNotice())
       return
+    }
+    if (unreadable.length > 0) {
+      setNotice(nativeChatAttachFailedNotice(unreadable.map((path) => basename(path))))
     }
     const prepared = pending.splice(0)
     const retainedPaths = new Set<string>()

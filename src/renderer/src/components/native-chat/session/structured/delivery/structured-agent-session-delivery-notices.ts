@@ -14,11 +14,15 @@ import type { AgentType } from '../../../../../../../shared/agent-status/contrac
 import { translate } from '@/i18n/i18n'
 import { agentSessionWriteNoticeText } from '../../../messages/notices/agent-session-write-notice-text'
 import type { NativeChatDeliveryNotice } from '../../../messages/rows/NativeChatMessageRow'
+import { nativeChatUploadDeliveryNoticeText } from '../../../attachments/uploads/native-chat-upload-refusal-copy'
 import {
   dismissStructuredAgentSessionPendingSend,
   retryStructuredAgentSessionPendingSend
 } from './structured-agent-session-message-sender'
-import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
+import type {
+  StructuredAgentSessionPendingSend,
+  StructuredAgentSessionUploadFailureReason
+} from './structured-agent-session-pending-sends'
 
 /** One shared value, so a rebuilt map re-renders no row still sending. */
 const STRUCTURED_AGENT_SESSION_DELIVERY_SENDING: NativeChatDeliveryNotice = { sending: true }
@@ -28,6 +32,7 @@ const NO_COMMANDS: ReadonlySet<string> = new Set()
 export function nativeChatUploadDeliveryNotice(args: {
   uploadState: 'uploading' | 'failed' | undefined
   stalled?: boolean
+  uploadFailureReason?: StructuredAgentSessionUploadFailureReason
   targetAgent?: AgentType
   onRetry: () => void
   onDismiss: () => void
@@ -45,17 +50,19 @@ export function nativeChatUploadDeliveryNotice(args: {
     }
   }
   if (args.uploadState === 'failed') {
+    const reason = args.uploadFailureReason ?? (args.stalled ? 'stalled' : undefined)
+    const isRefusal = typeof reason === 'object' && reason.retryable === false
+    const text =
+      reason !== undefined
+        ? nativeChatUploadDeliveryNoticeText(reason)
+        : translate('components.native-chat.composer.uploadFailed', 'Upload failed')
     return {
       sending: true,
       ...(args.targetAgent ? { targetAgent: args.targetAgent } : {}),
-      text: args.stalled
-        ? translate(
-            'components.native-chat.composer.uploadStalled',
-            'Upload stalled — check your connection and retry'
-          )
-        : translate('components.native-chat.composer.uploadFailed', 'Upload failed'),
-      onRetry: args.onRetry,
-      onDismiss: args.onDismiss
+      text,
+      ...(isRefusal
+        ? { onEdit: args.onDismiss }
+        : { onRetry: args.onRetry, onDismiss: args.onDismiss })
     }
   }
   return undefined
@@ -80,6 +87,7 @@ export function structuredAgentSessionDeliveryNotices(args: {
       const uploadNotice = nativeChatUploadDeliveryNotice({
         uploadState: entry.uploadState,
         stalled: entry.uploadFailureReason === 'stalled',
+        uploadFailureReason: entry.uploadFailureReason,
         ...(targetAgent ? { targetAgent } : {}),
         onRetry: () => retryStructuredAgentSessionPendingSend(entry.clientMessageId),
         onDismiss: () => dismissStructuredAgentSessionPendingSend(entry.clientMessageId)
