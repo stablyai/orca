@@ -216,7 +216,7 @@ async function runReconcile(
         const journalTurns = alignAntigravityJournalAttempts(baseline.journalTurns, read.turns)
         if (!journalTurns) {
           cacheOutcome = 'cooldown'
-          warn('attempt-alignment-too-large')
+          warn('attempt-alignment-unproven')
           return null
         }
         const matchedPrefix = findAntigravityReconcileMatchedPrefix(journalTurns, read.turns)

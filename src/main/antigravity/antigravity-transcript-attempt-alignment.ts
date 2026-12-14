@@ -167,9 +167,8 @@ export function alignAntigravityJournalAttempts(
   }
   const originallyRewound = new Set(original.slice(originalPrefix))
   const kept = new Set(aligned.slice(0, matchedPrefix))
-  // An omitted turn is not protected by the deletion planner's kept-turn scope fence.
-  // Require every native turn the old comparison retains to remain in the kept prefix.
+  // Conflicting retention proofs cannot authorize deletion through either comparison.
   return turns.some((turn) => !turn.importedOnly && !originallyRewound.has(turn) && !kept.has(turn))
-    ? original
+    ? null
     : aligned
 }

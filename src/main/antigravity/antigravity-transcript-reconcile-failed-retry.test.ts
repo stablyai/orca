@@ -11,6 +11,45 @@ import {
 
 afterEach(cleanupAntigravityReconcileHarnesses)
 
+it('defers a rewind when the original comparison would delete a proven successful retry', async () => {
+  const sessionId = 'agy-retry-retention-conflict'
+  const harness = await setupAntigravityReconcileHarness(sessionId)
+  const live = await harness.openForWrite()
+  await seedExecutorFailure(live, sessionId)
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'retry',
+    prompt: 'Inspect the build',
+    reply: 'The build passes.',
+    toolCall: { id: 'build-check', name: 'run_command' },
+    turnIndex: 2
+  })
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'following',
+    prompt: 'Inspect the tests',
+    reply: 'The tests pass.',
+    toolCall: { id: 'test-check', name: 'run_command' },
+    turnIndex: 3
+  })
+  const before = live.cursor()
+  await live.close()
+  await harness.writeTranscript(
+    [
+      transcriptLine(0, 'user', 'Inspect the build'),
+      transcriptLine(1, 'assistant', 'The build passes.')
+    ],
+    10
+  )
+  const reopened = await harness.openAtRest()
+  expect(reopened.journal.cursor()).toEqual(before)
+  expect(
+    (await harness.readItems(reopened.journal)).flatMap((item) =>
+      item.body.kind === 'tool-call' ? [item.body.callId] : []
+    )
+  ).toEqual(['build-check', 'test-check'])
+})
+
 function transcriptLine(step: number, role: 'user' | 'assistant', text: string): string {
   return JSON.stringify({
     step_index: step,
