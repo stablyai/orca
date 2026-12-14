@@ -37,6 +37,11 @@ import { selectStartableStoppedWslDistro } from '../../../wsl-host-stopped/use-s
 import { HostRenameDialog } from '../../host-lifecycle/HostRenameDialog'
 import { HostRemoveDialog } from '../../host-lifecycle/HostRemoveDialog'
 import { RuntimeRepairDialog } from '../../../runtime-access/RuntimeRepairDialog'
+import {
+  isHostAccessRevoked,
+  rejectedHostMessage
+} from '../../../runtime-access/rejected-host-repair'
+import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { resolveHostRemoval } from '../../host-lifecycle/host-rename-remove'
 import { translateHostDisplayLabel } from '../../../../runtime/hosts/display/execution-host-label'
 import { runWithFinally } from '@/lib/run-with-finally'
@@ -191,6 +196,21 @@ export function HostSectionHeaderMenuBody({
         } catch (err) {
           // Publish failed probes so the registry cannot retain stale compatibility.
           await useAppStore.getState().readRuntimeHostStatusSnapshots()
+          if (
+            repairRoute === 'access-link' &&
+            isHostAccessRevoked(readRuntimeHostStatusEntry(parsed.environmentId))
+          ) {
+            toast.error(rejectedHostMessage(row.label), {
+              action: {
+                label: translate(
+                  'auto.components.sidebar.HostSectionHeaderMenu.repair',
+                  'Re-pair…'
+                ),
+                onClick: () => setRepairOpen(true)
+              }
+            })
+            return
+          }
           toast.error(
             err instanceof Error
               ? err.message

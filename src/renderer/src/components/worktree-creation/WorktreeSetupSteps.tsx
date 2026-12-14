@@ -1,5 +1,5 @@
 import React from 'react'
-import { Circle, CircleCheck, CircleX, Loader2, RotateCcw } from 'lucide-react'
+import { Circle, CircleCheck, CircleX, Link2, Loader2, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { cn } from '@/lib/class-names'
@@ -49,6 +49,7 @@ export function WorktreeSetupSteps({
   error,
   errorHelp,
   onRetry,
+  onRepair,
   onDismiss
 }: {
   steps: readonly WorktreeSetupStep[]
@@ -57,6 +58,8 @@ export function WorktreeSetupSteps({
   error: string | null
   errorHelp?: string
   onRetry: () => void
+  /** Set when the host refused this computer: Re-pair takes Retry's place. */
+  onRepair?: () => void
   onDismiss: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -104,10 +107,17 @@ export function WorktreeSetupSteps({
             <p className="break-words text-xs text-muted-foreground">{errorHelp}</p>
           ) : null}
           <div className="flex items-center gap-1.5">
-            <Button type="button" variant="outline" size="xs" onClick={onRetry}>
-              <RotateCcw />
-              {t('auto.components.worktree.creation.WorktreeCreationPanel.34dd5ee38b', 'Retry')}
-            </Button>
+            {onRepair ? (
+              <Button type="button" variant="outline" size="xs" onClick={onRepair}>
+                <Link2 />
+                {t('auto.components.sidebar.HostSectionHeaderMenu.repair', 'Re-pair…')}
+              </Button>
+            ) : (
+              <Button type="button" variant="outline" size="xs" onClick={onRetry}>
+                <RotateCcw />
+                {t('auto.components.worktree.creation.WorktreeCreationPanel.34dd5ee38b', 'Retry')}
+              </Button>
+            )}
             <Button type="button" variant="ghost" size="xs" onClick={onDismiss}>
               {t('auto.components.worktree.creation.WorktreeCreationPanel.dabd226118', 'Dismiss')}
             </Button>
