@@ -15,11 +15,23 @@ export type StructuredAgentSwitchedEffort = (
   row: Pick<AgentSessionModelOption, 'efforts' | 'effortsKnown' | 'levelVariants'>
 ) => string | undefined
 
+export type StructuredAgentInstructionsReplacedAfterOpen = 'resume' | 'shared'
+
+export type StructuredAgentInstructionsPolicy = Pick<
+  StructuredAgentDefinition,
+  'instructionsEachStart' | 'instructionsReplacedAfterOpen'
+>
+
 export type StructuredAgentDefinition = AgentSessionStoredAgent & {
   capabilities: AgentSessionCapabilities
   /** Every start gives the agent its session's current standing instructions, a reopened
    *  conversation included; otherwise a reopened one keeps those it began with. */
   instructionsEachStart: boolean
+  /** When `instructionsEachStart` is false, whether a later launch can replace the conversation's
+   *  opening prompt (for example at compaction or on a backend without prompt snapshots): `'resume'`
+   *  when only this chat's own resumed launch can replace it (Claude), `'shared'` when another
+   *  chat's launch in the same folder can too (Hermes `.hermes.md`). Absent: the opening stays fixed. */
+  instructionsReplacedAfterOpen?: StructuredAgentInstructionsReplacedAfterOpen
   /** Whether the agent starts its own turn on background exit: `guaranteed` skips Orca wakes;
    *  `fallback` lets the agent wake itself first and wakes via Orca only if no turn starts. */
   wakesOnBackgroundExit?: 'guaranteed' | 'fallback'

@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { nativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
 import { nativeChatVisualsScratchNote } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { withOpenCodeInstructionsFile } from '../../opencode/opencode-inline-config'
+import type { StructuredAgentInstructionsReplacedAfterOpen } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import type { InitializeResponse } from '../generated/acp-protocol.generated'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
@@ -60,6 +61,8 @@ export type AcpInstructionsDelivery = {
   /** Every start of the agent gives it the current text, a reopened conversation included;
    *  otherwise a reopened one keeps the text it began with. */
   eachStart: boolean
+  /** See `StructuredAgentDefinition.instructionsReplacedAfterOpen`. */
+  replacedAfterOpen?: StructuredAgentInstructionsReplacedAfterOpen
   launch: AcpInstructionsLaunchInput
   /** Optional resume-only session `_meta` delivering a shared server's per-chat visuals scratch path. */
   resumeVisualsMeta?: (scratchFolder: string) => Record<string, unknown>
@@ -193,10 +196,13 @@ export const deliverCursorInstructions = givenEachStart(async ({ text }) => ({
 // Hermes builds its system prompt from the folder's `.hermes.md` at the first turn and again at
 // each compaction, so the file stays; every launch rewrites it with the current text. Only Hermes
 // reads it, ahead of AGENTS.md.
-export const deliverHermesInstructions = keptWithSession(async ({ text, cwd }) => {
-  await writeFolderContextFile(cwd, '.hermes.md', 'Hermes', text)
-  return {}
-})
+export const deliverHermesInstructions: AcpInstructionsDelivery = {
+  ...keptWithSession(async ({ text, cwd }) => {
+    await writeFolderContextFile(cwd, '.hermes.md', 'Hermes', text)
+    return {}
+  }),
+  replacedAfterOpen: 'shared'
+}
 
 // Kimi builds its system prompt from the folder's AGENTS.md files at `session/new` and keeps it
 // across reopens and compactions. Only Kimi reads `.kimi-code/AGENTS.md`; it stays, because a

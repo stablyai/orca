@@ -198,12 +198,12 @@ export function botStructuredSessionWiring(deps: {
     clientName: deps.clientName
   })
   return {
-    resolveSessionInstructions: async (record, launchDirectory, linkedSkills, eachStart) => {
+    resolveSessionInstructions: async (record, launchDirectory, linkedSkills, instructions) => {
       const bot = botOfRecord(record)
       const base = await botSessionInstructions(
         turnContext,
         bot ? [bot] : [],
-        { ...record, instructionsEachStart: eachStart },
+        { ...record, ...instructions },
         launchDirectory,
         linkedSkills
       )

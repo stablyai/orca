@@ -5,6 +5,7 @@
 // in the conversation's prompt, which compaction keeps, so each update stands on its own.
 
 import { diffArrays } from 'diff'
+import type { StructuredAgentInstructionsReplacedAfterOpen } from '../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { StructuredAgentSessionTurnContextPlan } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import { botTurnFingerprint as fingerprint } from './bot-turn-memory-update'
 import { botNameLine } from './bot-preamble'
@@ -80,29 +81,46 @@ function rulesChange(had: string, now: string): string | null {
   return parts.length > 0 && text.length * 2 < now.length ? text : null
 }
 
-/** The text the session's provider conversation was opened with, when this host kept it whole. */
-async function openedText(copies: BotRulesCopies, sessionId: string): Promise<string | null> {
-  const key = await copies.openedWith(sessionId).catch(() => null)
-  const text = key === null ? null : await copies.read(key).catch(() => null)
-  return text !== null && textKey(text) === key ? text : null
+/** The text the session's provider conversation was opened with, when this host kept it whole and
+ *  it still vouches for a diff to `nowKey`. After a divergent resume on an agent that can replace
+ *  its prompt on resume or compaction, the provider holds either `opened` or `resumed`: only a diff
+ *  targeting `resumed` produces the exact rules from either base, while any other target (including
+ *  back to `opened`) falls back to the whole text. */
+async function openedText(
+  copies: BotRulesCopies,
+  sessionId: string,
+  nowKey: string
+): Promise<{ text: string; exact: boolean } | null> {
+  const opening = await copies.opening(sessionId).catch(() => null)
+  if (!opening || (opening.resumed !== null && nowKey !== opening.resumed)) {
+    return null
+  }
+  const text = await copies.read(opening.opened).catch(() => null)
+  return text !== null && textKey(text) === opening.opened
+    ? { text, exact: opening.resumed === null }
+    : null
 }
 
 /** What an update sends: the lines that differ from the text the conversation was opened with, when
- *  this host kept it and they are much shorter, else the whole text; when they are the same, that. */
+ *  this host kept it and they are much shorter, else the whole text; when they are the same and the
+ *  provider is certain to still hold that opening, that. */
 async function rulesUpdateText(
   rules: BotTurnRules,
   copies: BotRulesCopies,
   sessionId: string
 ): Promise<string> {
   const now = rulesText(rules)
+  const nowKey = textKey(now)
   const [, opened] = await Promise.all([
     keepBotRulesCopy(copies, rules),
-    openedText(copies, sessionId)
+    !rules.rebuilt && rules.replacedAfterOpen === 'shared'
+      ? Promise.resolve(null)
+      : openedText(copies, sessionId, nowKey)
   ])
-  if (opened === now) {
+  if (opened?.exact && opened.text === now) {
     return OPENING_COPY
   }
-  const change = opened === null ? null : rulesChange(opened, now)
+  const change = opened === null ? null : rulesChange(opened.text, now)
   return change ? `${CHANGE_COPY}\n\n${change}` : `${COPY}\n\n${now}`
 }
 
@@ -118,6 +136,8 @@ export type BotLaunchedRules = {
   recorded: string | null
   /** Whether the agent rebuilds its prompt on every start, resumed or not. */
   rebuilt: boolean
+  /** See `StructuredAgentDefinition.instructionsReplacedAfterOpen`. */
+  replacedAfterOpen?: StructuredAgentInstructionsReplacedAfterOpen
 }
 
 export type BotTurnRules = {
@@ -129,27 +149,42 @@ export type BotTurnRules = {
   /** The session's receipt as this host last knew it. */
   recorded: string | null
   rebuilt: boolean
+  replacedAfterOpen?: StructuredAgentInstructionsReplacedAfterOpen
 }
 
 export function botLaunchedTurnRules(launch: BotLaunchedRules): BotTurnRules {
-  const { block, name, delivered, recorded, rebuilt } = launch
-  return { block, name, held: delivered ? botRulesKey(launch) : recorded, recorded, rebuilt }
+  const { block, name, delivered, recorded, rebuilt, replacedAfterOpen } = launch
+  return {
+    block,
+    name,
+    held: delivered ? botRulesKey(launch) : recorded,
+    recorded,
+    rebuilt,
+    ...(replacedAfterOpen ? { replacedAfterOpen } : {})
+  }
 }
 
 /** What a confirmed open records: the key, and whether any context it opens was given it. Its text
  *  is kept, and a conversation opened with it (a new one, or one whose prompt is rebuilt) remembers
- *  it, so a later update sends only what differs from it. */
+ *  it, so a later update sends only what differs from it. A resumed open on an agent that can
+ *  replace its prompt narrows or clears that remembered opening; a shared-folder agent clears it. */
 export function botLaunchedInstructions(
   rules: BotTurnRules,
   copies: BotRulesCopies = NO_BOT_RULES_COPIES,
   opened?: { sessionId: string; created: boolean }
 ): { key: string; rebuilt: boolean } {
   const key = botRulesKey(rules)
-  void keepBotRulesCopy(copies, rules).then(() =>
-    opened && (rules.rebuilt || opened.created)
-      ? copies.opened(opened.sessionId, key).catch(() => {})
-      : undefined
-  )
+  void keepBotRulesCopy(copies, rules)
+  if (opened) {
+    const { sessionId, created } = opened
+    if (!rules.rebuilt && rules.replacedAfterOpen === 'shared') {
+      void copies.forget(sessionId).catch(() => {})
+    } else if (rules.rebuilt || created) {
+      void copies.opened(sessionId, key).catch(() => {})
+    } else if (rules.replacedAfterOpen === 'resume') {
+      void copies.resumed(sessionId, key).catch(() => {})
+    }
+  }
   return { key, rebuilt: rules.rebuilt }
 }
 

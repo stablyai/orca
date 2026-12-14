@@ -48,6 +48,23 @@ describe('standing instructions on every start', () => {
     })
   })
 
+  it('declares when a non-rebuilt agent can replace its opening prompt after open', () => {
+    const replaced = Object.fromEntries(
+      [
+        CLAUDE_STRUCTURED_AGENT,
+        CODEX_STRUCTURED_AGENT,
+        PI_RPC_AGENT,
+        ...ACP_LAUNCH_SPECS.map(acpStructuredAgentDefinition)
+      ]
+        .filter((definition) => definition.instructionsReplacedAfterOpen !== undefined)
+        .map((definition) => [definition.agent, definition.instructionsReplacedAfterOpen])
+    )
+    expect(replaced).toEqual({
+      claude: 'resume',
+      hermes: 'shared'
+    })
+  })
+
   it('makes a reopened chat count as given its Tools and Rules only when its agent declares it', async () => {
     const bot = { id: 'b1', name: 'Scout', agent: 'cursor' as const, folderWorkspaceId: 'home' }
     const launchedWith = async (instructionsEachStart: boolean) => {
