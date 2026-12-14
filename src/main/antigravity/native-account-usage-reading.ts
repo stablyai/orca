@@ -262,10 +262,11 @@ export async function recordAntigravityUsageReading(
         }
       } else if (saved) {
         delete saved.signedOutAt
-        saved.usage = withStoredAntigravityReading(saved, target, {
+        const stamped = {
           ...limits,
           usageMetadata: { ...limits.usageMetadata, account: stampedAccount }
-        })
+        }
+        saved.usage = withStoredAntigravityReading(saved, target, stamped, 'active')
         await deps.store.write(latest)
       }
       return latest
@@ -291,13 +292,9 @@ export async function seedAntigravityCachedUsage(
       const saved = latest.accounts.find((entry) => entry.id === accountId)
       const existing = saved ? storedAntigravityReading(saved, target) : null
       if (saved && (!existing || existing.updatedAt < limits.updatedAt)) {
-        saved.usage = withStoredAntigravityReading(saved, target, {
-          ...limits,
-          usageMetadata: {
-            ...limits.usageMetadata,
-            account: { id: saved.id, email: resolveStoredAntigravityEmail(saved) }
-          }
-        })
+        const account = { id: saved.id, email: resolveStoredAntigravityEmail(saved) }
+        const stamped = { ...limits, usageMetadata: { ...limits.usageMetadata, account } }
+        saved.usage = withStoredAntigravityReading(saved, target, stamped, 'active')
         await deps.store.write(latest)
       }
     }

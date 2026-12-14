@@ -15,6 +15,7 @@ import {
   sweepStaleInactiveAntigravityHomes,
   toInactiveAntigravityRecordInput
 } from '../providers/antigravity/antigravity-inactive-account-usage'
+import { supportsInactiveAntigravityUsageOnPlatform } from '../providers/antigravity/antigravity-usage-command'
 import { isAntigravityUsageRuntimeUnsupported } from '../providers/antigravity/antigravity-usage-fetcher'
 import { createReadStatusPass } from './inactive-antigravity-read-status'
 import { isWithinReadFloor, prepareInactiveRunner } from './service-inactive-antigravity-runner'
@@ -57,7 +58,7 @@ export const canRunPass = (
   h: InactiveAntigravityQueueHost,
   r: AntigravityAccountUsageRecorder | null
 ): r is AntigravityAccountUsageRecorder =>
-  process.platform !== 'win32' &&
+  supportsInactiveAntigravityUsageOnPlatform() &&
   h.target().runtime === 'host' &&
   h.isEnabled() &&
   Boolean(r?.readInactiveCandidates && r?.recordInactiveReadings)
