@@ -154,4 +154,45 @@ describe('ClaudeKeptAgentResponder', () => {
       true
     ])
   })
+
+  it('routes MCP elicitations to onElicitation and declines unknown modes or missing handlers', async () => {
+    const lines: string[] = []
+    const asked: unknown[] = []
+    const req = (id: string, mode = 'form') => ({
+      type: 'control_request',
+      request_id: id,
+      request: {
+        subtype: 'elicitation',
+        mcp_server_name: 'deploy',
+        message: 'OK?',
+        mode,
+        display_name: 'Deploy'
+      }
+    })
+    const write = (line: string) => lines.push(line)
+    const responder = new ClaudeKeptAgentResponder(
+      { onElicitation: async (r) => (asked.push(r), { action: 'accept', content: {} }) },
+      undefined,
+      write
+    )
+    responder.observe(req('r1'))
+    responder.observe(req('r3', 'future_mode'))
+    new ClaudeKeptAgentResponder({}, undefined, write).observe(req('r2'))
+    await settle()
+    expect(asked).toEqual([
+      { serverName: 'deploy', message: 'OK?', mode: 'form', displayName: 'Deploy' }
+    ])
+    expect(
+      Object.fromEntries(
+        lines.map((l) => {
+          const { request_id, response } = JSON.parse(l).response
+          return [request_id, response]
+        })
+      )
+    ).toEqual({
+      r1: { action: 'accept', content: {} },
+      r2: { action: 'decline' },
+      r3: { action: 'decline' }
+    })
+  })
 })
