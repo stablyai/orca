@@ -4,7 +4,8 @@ import { aiVaultSessionAt } from './ai-vault-session-test-fixture'
 import { composeWorktreeId } from '../../worktree/id'
 import {
   canJumpToAiVaultSessionWorktree,
-  resolveAiVaultSessionWorktreeDisplay
+  resolveAiVaultSessionWorktreeDisplay,
+  type AiVaultSessionOwnerWorkspace
 } from './ai-vault-session-worktree'
 
 describe('resolveAiVaultSessionWorktreeDisplay task folder root', () => {
@@ -25,5 +26,67 @@ describe('resolveAiVaultSessionWorktreeDisplay task folder root', () => {
     })
     expect(info).toMatchObject({ status: 'active', worktreeId })
     expect(canJumpToAiVaultSessionWorktree(info)).toBe(true)
+  })
+})
+
+describe('resolveAiVaultSessionWorktreeDisplay equal-path ties', () => {
+  const first: AiVaultSessionOwnerWorkspace = {
+    id: composeWorktreeId('repo-1', '/work/repo'),
+    path: '/work/repo',
+    repoId: 'repo-1',
+    displayName: 'first'
+  }
+  const second: AiVaultSessionOwnerWorkspace = {
+    id: composeWorktreeId('repo-1', '/work/repo::workspace:second'),
+    path: '/work/repo',
+    repoId: 'repo-1',
+    displayName: 'second'
+  }
+  const elsewhere: AiVaultSessionOwnerWorkspace = {
+    id: composeWorktreeId('repo-1', '/work/other'),
+    path: '/work/other',
+    repoId: 'repo-1',
+    displayName: 'other'
+  }
+  const worktrees = [first, second, elsewhere]
+
+  it('keeps the first-listed workspace when no workspace is active', () => {
+    const info = resolveAiVaultSessionWorktreeDisplay({
+      session: aiVaultSessionAt('/work/repo'),
+      worktrees,
+      activeWorktreeId: null
+    })
+    expect(info).toMatchObject({ worktreeId: first.id })
+  })
+
+  it('prefers the active workspace when it ties for the same path', () => {
+    const info = resolveAiVaultSessionWorktreeDisplay({
+      session: aiVaultSessionAt('/work/repo'),
+      worktrees,
+      activeWorktreeId: second.id
+    })
+    expect(info).toMatchObject({ status: 'current', worktreeId: second.id, label: 'second' })
+  })
+
+  it('ignores an active workspace on a different path', () => {
+    const info = resolveAiVaultSessionWorktreeDisplay({
+      session: aiVaultSessionAt('/work/repo'),
+      worktrees,
+      activeWorktreeId: elsewhere.id
+    })
+    expect(info).toMatchObject({ worktreeId: first.id })
+  })
+
+  it('never overrides a recorded structured-session owner', () => {
+    const session = {
+      ...aiVaultSessionAt('/work/repo'),
+      structuredSession: { sessionId: 's-1', workspaceId: first.id }
+    }
+    const info = resolveAiVaultSessionWorktreeDisplay({
+      session,
+      worktrees,
+      activeWorktreeId: second.id
+    })
+    expect(info).toMatchObject({ worktreeId: first.id })
   })
 })

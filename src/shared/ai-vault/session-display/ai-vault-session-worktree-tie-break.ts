@@ -1,0 +1,63 @@
+// Equal-path ownership ties absorb every session into the first-listed workspace; the active workspace breaks them.
+
+import {
+  normalizeRuntimePathForComparison,
+  normalizeRuntimePathSeparators
+} from '../../file-access/cross-platform-path'
+import { aiVaultWorkspaceScopeRoot } from '../scanning/ai-vault-workspace-scope-root'
+import type { AiVaultSession } from '../contracts/ai-vault-types'
+import type {
+  AiVaultSessionOwnerWorkspace,
+  AiVaultSessionWorktreeInfo
+} from './ai-vault-session-worktree'
+
+export function aiVaultWorktreeCompactPath(pathValue: string): string {
+  const parts = normalizeRuntimePathSeparators(pathValue).split('/').filter(Boolean)
+  if (parts.length >= 2) {
+    return parts.slice(-2).join('/')
+  }
+  return parts[0] ?? pathValue
+}
+
+/** When the active workspace ties for the same path, the user's own context is the only signal left.
+ *  A recorded structured-session owner is exact, never a guess, so it is never overridden. */
+export function preferActiveWorktreeOnTiedOwnership(args: {
+  session: Pick<AiVaultSession, 'structuredSession'>
+  worktreeInfo: AiVaultSessionWorktreeInfo | null
+  activeWorktreeId: string | null
+  ownerWorkspaces: readonly AiVaultSessionOwnerWorkspace[]
+}): AiVaultSessionWorktreeInfo | null {
+  const { worktreeInfo, activeWorktreeId } = args
+  if (
+    !worktreeInfo?.worktreeId ||
+    !activeWorktreeId ||
+    worktreeInfo.worktreeId === activeWorktreeId ||
+    worktreeInfo.status === 'archived' ||
+    worktreeInfo.status === 'unavailable'
+  ) {
+    return worktreeInfo
+  }
+  if (args.session.structuredSession?.workspaceId === worktreeInfo.worktreeId) {
+    return worktreeInfo
+  }
+  const active = args.ownerWorkspaces.find(
+    (workspace) => workspace.id === activeWorktreeId && !workspace.isArchived
+  )
+  if (!active) {
+    return worktreeInfo
+  }
+  // Inside one cwd match, equal-length candidate paths are the same path; equality here means a tie.
+  const activeRoot = aiVaultWorkspaceScopeRoot(active)
+  if (
+    normalizeRuntimePathForComparison(activeRoot) !==
+    normalizeRuntimePathForComparison(worktreeInfo.path)
+  ) {
+    return worktreeInfo
+  }
+  return {
+    status: 'current',
+    label: active.displayName || aiVaultWorktreeCompactPath(activeRoot),
+    path: activeRoot,
+    worktreeId: active.id
+  }
+}

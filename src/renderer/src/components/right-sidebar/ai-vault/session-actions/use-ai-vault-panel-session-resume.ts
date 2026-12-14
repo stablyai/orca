@@ -17,7 +17,10 @@ import {
   useAiVaultSessionOwnerWorkspaces,
   useAiVaultSessionWorktreeResolver
 } from '../session-list/ai-vault-session-worktree'
-import { withAiVaultCurrentWorktreeStatus } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
+import {
+  preferActiveWorktreeOnTiedOwnership,
+  withAiVaultCurrentWorktreeStatus
+} from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 
 export function useAiVaultPanelSessionResume(args: {
   sessions: readonly AiVaultSession[]
@@ -36,8 +39,16 @@ export function useAiVaultPanelSessionResume(args: {
   // Stamp current per row to preserve the cached ownership resolver across streaming batches.
   const getSessionWorktreeInfo = useCallback(
     (session: AiVaultSession) =>
-      withAiVaultCurrentWorktreeStatus(resolveSessionWorktree(session), workspaceId),
-    [workspaceId, resolveSessionWorktree]
+      preferActiveWorktreeOnTiedOwnership({
+        session,
+        worktreeInfo: withAiVaultCurrentWorktreeStatus(
+          resolveSessionWorktree(session),
+          workspaceId
+        ),
+        activeWorktreeId: workspaceId,
+        ownerWorkspaces
+      }),
+    [workspaceId, resolveSessionWorktree, ownerWorkspaces]
   )
   const getSessionRowResumeArgs = useCallback(
     (session: AiVaultSession) => ({
