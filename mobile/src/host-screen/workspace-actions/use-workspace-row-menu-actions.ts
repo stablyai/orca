@@ -68,6 +68,10 @@ export function useWorkspaceRowMenuActions(args: {
   // The setting already pins every default branch, so a per-row toggle would do nothing.
   const defaultBranchPinnedBySetting =
     state.view.pinDefaultBranchToProject && row.isMainWorktree === true
+  const refusedNote = t(
+    'hostScreen.viewSettings.desktopRejected',
+    'The desktop did not take that change.'
+  )
   const muted = mutes?.[row.worktreeId] === true
   // A server row's writes go through the desktop; with that server unreachable they cannot land.
   const serverUnreachable =
@@ -182,14 +186,7 @@ export function useWorkspaceRowMenuActions(args: {
             icon: row.isPinnedInProject ? PinOff : Pin,
             onPress: () => {
               void toggleWorktreeProjectPin(client, hostCapabilities, row).then(
-                (accepted) =>
-                  accepted ||
-                  state.setActionError(
-                    t(
-                      'hostScreen.viewSettings.desktopRejected',
-                      'The desktop did not take that change.'
-                    )
-                  )
+                (accepted) => accepted || state.setActionError(refusedNote)
               )
               close()
             }
