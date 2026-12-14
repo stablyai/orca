@@ -3,6 +3,7 @@ import type {
   AgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionWorkspaceSleepResult } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-workspace-sleep'
+import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type {
   StructuredAgentSessionHostDeps,
@@ -210,4 +211,53 @@ async function settleWorkspaceSleepChat(
     return marked ? { stopped: true } : null
   }
   return journal ? journal.readInOrder(settle) : settle()
+}
+
+/** Archive a settled background run inside its lane, then stop its unloaded live child. */
+export function createStructuredAgentSessionIdleArchiver(
+  collaborators: () => {
+    deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'adapter'>
+    lifetime: Pick<StructuredAgentSessionConversationLifetime, 'stopAgent'>
+    sessions: StructuredAgentSessionConversations
+    conversationDelivery: StructuredAgentSessionConversationDelivery
+    runtimeState: StructuredAgentSessionHostRuntimeState
+    clientDelivery: StructuredAgentSessionClientDelivery
+    serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
+  }
+) {
+  return async (
+    id: string,
+    archive: (record: AgentSessionRecord) => Promise<boolean>
+  ): Promise<boolean> => {
+    const c = collaborators()
+    await c.conversationDelivery.loop.whenParked(id)
+    return c.serialize(id, async () => {
+      const record = c.deps.store.getRecord(id)
+      const session = c.sessions.get(id)
+      if (
+        !record ||
+        !session?.child ||
+        session.child.phase === 'starting' ||
+        c.runtimeState.hasDeliveryWork(id) ||
+        c.clientDelivery.childWorkOpen(id) ||
+        c.deps.adapter.holdsDispatch?.(id) === true
+      ) {
+        return false
+      }
+      const work = await c.clientDelivery.readCurrentWork(id)
+      const { submissions } = await session.journal.reads.input({ kind: 'recoverable-submissions' })
+      if (
+        work?.activeTurn() ||
+        work?.hasActionablePrompt() ||
+        submissions.some(isQueuedAgentJournalSubmission)
+      ) {
+        return false
+      }
+      const archived = await archive(record)
+      if (archived && c.sessions.get(id)?.child) {
+        await c.lifetime.stopAgent(id, { cause: 'evict', resting: true })
+      }
+      return archived
+    })
+  }
 }

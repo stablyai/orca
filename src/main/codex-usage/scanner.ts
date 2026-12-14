@@ -1,3 +1,4 @@
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { createUsageWorktreeResolver } from '../usage/worktree-attribution/usage-worktree-resolver'
 import {
   getLegacySourceSkipBytesByPath,
@@ -57,16 +58,28 @@ export async function scanCodexUsageFiles(
   )
 
   const readBytesByPath = new Map<string, number>()
+  const missingPaths = new Set<string>()
   const reusedByPath = new Map<string, CodexUsagePersistedFile>()
   const resumeByPath = new Map<string, CodexRolloutResumePlan>()
   const pathsToParse: string[] = []
   const STAT_BATCH_SIZE = 16
   for (let start = 0; start < files.length; start += STAT_BATCH_SIZE) {
     const batch = files.slice(start, start + STAT_BATCH_SIZE)
-    const infos = await Promise.all(batch.map((filePath) => getProcessedFileInfo(filePath)))
+    const infos = await Promise.all(
+      batch.map((filePath) =>
+        getProcessedFileInfo(filePath).catch((error: unknown) =>
+          isDefinitiveAbsence(error) ? null : Promise.reject(error)
+        )
+      )
+    )
     for (let i = 0; i < batch.length; i += 1) {
       const filePath = batch[i]
       const fileInfo = infos[i]
+      if (!fileInfo) {
+        missingPaths.add(filePath)
+        onFilesScanned?.(1)
+        continue
+      }
       const legacySourceSkipBytes = legacySourceSkipBytesByPath.get(filePath) ?? 0
       const previous = previousByPath.get(filePath)
       const mustReclaimDeferred = lostOwnerPath && previous?.hasDeferredClaims !== false
@@ -121,6 +134,9 @@ export async function scanCodexUsageFiles(
   // Forks copy usage records; retained claims and sorted-path parsing prevent double-counting.
   const eventOwnerByKey = new Map<string, string>()
   for (const filePath of files) {
+    if (missingPaths.has(filePath)) {
+      continue
+    }
     const retained = previousByPath.get(filePath)
     for (const eventKey of retained?.ownedEventKeys ?? []) {
       // First retained claim wins so conflicting projections stay deterministic.
@@ -133,7 +149,7 @@ export async function scanCodexUsageFiles(
   const parsedByPath = new Map<string, CodexUsagePersistedFile>()
   const readBudget = new UsageScanReadBudget()
   const checkpointDue = createUsageScanCheckpointClock()
-  let lostOwnerKeys = lostOwnerPath
+  let lostOwnerKeys = lostOwnerPath || missingPaths.size > 0
   const parseAndPublish = async (
     filePath: string,
     resume?: CodexRolloutResumePlan
@@ -150,8 +166,8 @@ export async function scanCodexUsageFiles(
       commitEventKey: (eventKey) => {
         eventOwnerByKey.set(eventKey, filePath)
       }
-    })
-    const currentKeys = new Set(processed.ownedEventKeys)
+    }).catch((error: unknown) => (isDefinitiveAbsence(error) ? null : Promise.reject(error)))
+    const currentKeys = new Set(processed?.ownedEventKeys ?? [])
     for (const key of previous?.ownedEventKeys ?? []) {
       if (eventOwnerByKey.get(key) === filePath && !currentKeys.has(key)) {
         eventOwnerByKey.delete(key)
@@ -159,7 +175,11 @@ export async function scanCodexUsageFiles(
       }
     }
     reusedByPath.delete(filePath)
-    parsedByPath.set(filePath, processed)
+    if (processed) {
+      parsedByPath.set(filePath, processed)
+    } else {
+      parsedByPath.delete(filePath)
+    }
   }
 
   for (const [index, filePath] of pathsToParse.entries()) {

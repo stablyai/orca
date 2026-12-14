@@ -23,7 +23,7 @@ import { structuredAgentSessionHostRestartResumeSurfaces } from '../recovery/str
 import * as conversation from '../delivery/structured-agent-session-host-delivery'
 import { wireStructuredAgentSessionQueuedMessages as wireQueuedMessages } from '../delivery/structured-agent-session-queued-wiring'
 import * as sessionLogger from './structured-agent-session-logger'
-import { createStructuredAgentSessionWorkspaceSleeper } from '../termination/structured-agent-session-workspace-sleep'
+import * as sleep from '../termination/structured-agent-session-workspace-sleep'
 import { createStructuredAgentSessionRewindCheckpoints as createCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
 
 export class StructuredAgentSessionHost {
@@ -138,7 +138,6 @@ export class StructuredAgentSessionHost {
   }
 
   private now = (): number => this.deps.now?.() ?? Date.now()
-
   hasSession = (sessionId: string): boolean => this.sessions.has(sessionId)
   loadedSessionIds = this.sessions.loadedSessionIds
   chatSessionCount = (): number => this.runtimeState.startFlights.countWith(this.loadedSessionIds())
@@ -185,11 +184,10 @@ export class StructuredAgentSessionHost {
 
   /** Stop a finished background run's agent now, as the idle sweep would; owed work keeps it, and
    *  so does a viewer unless `anyway`. */
-  releaseIdleSession = (id: string, anyway?: boolean, onlyAccountKey?: string) =>
-    this.lifetime.idleSweep.release(id, anyway, onlyAccountKey)
-
+  releaseIdleSession = (...a: [string, boolean?, string?]) => this.lifetime.idleSweep.release(...a)
+  archiveIdleSession = sleep.createStructuredAgentSessionIdleArchiver(() => this.collaborators())
   /** Stop hidden children too, using one bounded host snapshot. */
-  sleepWorkspace = createStructuredAgentSessionWorkspaceSleeper(() => this.collaborators())
+  sleepWorkspace = sleep.createStructuredAgentSessionWorkspaceSleeper(() => this.collaborators())
 
   serializeCreateIntent = this.tasks.serializeCreateIntent.bind(this.tasks)
 

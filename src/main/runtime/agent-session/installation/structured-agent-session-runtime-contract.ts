@@ -93,6 +93,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   ) => Promise<string | null>
   /** See `StructuredAgentLaunchSources.readOnlySession`. */
   readOnlySession?: (sessionId: string) => ReadOnlySessionMode | null
+  /** Whether a settled Codex session is a background run whose thread should archive. */
+  isBackgroundRunSession?: (record: AgentSessionRecord) => boolean
   /** See `StructuredAgentLaunchSources.prepareLaunch`. */
   prepareSessionLaunch?: (record: AgentSessionRecord, launchDirectory: string) => Promise<void>
   /** See `StructuredAgentLaunchSources.resolveToolServers`. */

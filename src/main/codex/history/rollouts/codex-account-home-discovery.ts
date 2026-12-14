@@ -21,9 +21,15 @@ export function getCodexAccountHomeSessionDirectories(): string[] {
             systemCodexHomePath: getSystemCodexHomePath(),
             expectedAccountId: entry.name
           })
-          const sessionsPath = join(accountHome, 'sessions')
-          // Why: a redirected sessions root could make usage scan unrelated, unbounded trees.
-          return lstatSync(sessionsPath).isDirectory() ? [sessionsPath] : []
+          return ['sessions', 'archived_sessions'].flatMap((dirName) => {
+            const dirPath = join(accountHome, dirName)
+            try {
+              // Why: a redirected sessions root could make usage scan unrelated, unbounded trees.
+              return lstatSync(dirPath).isDirectory() ? [dirPath] : []
+            } catch {
+              return []
+            }
+          })
         } catch {
           return []
         }

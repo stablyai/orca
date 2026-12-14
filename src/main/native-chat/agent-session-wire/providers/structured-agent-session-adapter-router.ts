@@ -99,17 +99,13 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     this.owner(input.sessionId).rewind?.(input) ??
     Promise.resolve({ ok: false, reason: 'unsupported' })
 
-  forkForRewind: NonNullable<Adapter['forkForRewind']> = (input) =>
-    this.capabilityOwner(input.record.sessionId, input.record.provider)?.adapter.forkForRewind?.(
-      input
-    ) ?? Promise.resolve({ ok: false, reason: 'unsupported' })
+  forkForRewind: NonNullable<Adapter['forkForRewind']> = (i) =>
+    this.forRecord(i.record)?.forkForRewind?.(i) ??
+    Promise.resolve({ ok: false, reason: 'unsupported' })
 
   /** Routed by the record's agent so a chat at rest still reaches its adapter. */
-  nameProviderConversation: NonNullable<Adapter['nameProviderConversation']> = (input) =>
-    this.capabilityOwner(
-      input.record.sessionId,
-      input.record.provider
-    )?.adapter.nameProviderConversation?.(input)
+  nameProviderConversation: NonNullable<Adapter['nameProviderConversation']> = (i) =>
+    this.forRecord(i.record)?.nameProviderConversation?.(i)
 
   stopProviderNaming = (): void =>
     this.adapters().forEach((adapter) => adapter.stopProviderNaming?.())
@@ -121,11 +117,14 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     }
   }
 
-  renameProviderSession: NonNullable<Adapter['renameProviderSession']> = (input) =>
-    this.capabilityOwner(
-      input.record.sessionId,
-      input.record.provider
-    )?.adapter.renameProviderSession?.(input) ?? Promise.resolve()
+  renameProviderSession: NonNullable<Adapter['renameProviderSession']> = (i) =>
+    this.forRecord(i.record)?.renameProviderSession?.(i) ?? Promise.resolve()
+
+  archiveProviderSession: NonNullable<Adapter['archiveProviderSession']> = (i) =>
+    this.forRecord(i.record)?.archiveProviderSession?.(i) ?? Promise.resolve('skipped')
+
+  private forRecord = (r: { sessionId: string; provider: string }) =>
+    this.capabilityOwner(r.sessionId, r.provider)?.adapter
 
   recoverRewind: NonNullable<Adapter['recoverRewind']> = (input) =>
     this.owner(input.sessionId).recoverRewind?.(input) ??

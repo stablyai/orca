@@ -350,6 +350,11 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     providerSessionId: string
     name: string
   }): Promise<void>
+  /** Archive a finished background run thread (Codex only); never throws. */
+  archiveProviderSession?(input: {
+    record: AgentSessionRecord
+    providerSessionId: string
+  }): Promise<'archived' | 'skipped' | 'failed'>
   /** Capture native invocation inputs at the committed explicit occurrence. */
   nameProviderConversation?(input: {
     record: AgentSessionRecord

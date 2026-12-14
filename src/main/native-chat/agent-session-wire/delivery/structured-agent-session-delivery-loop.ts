@@ -48,6 +48,10 @@ export class StructuredAgentSessionDeliveryLoop {
     return this.running.has(sessionId)
   }
 
+  whenParked(sessionId: string): Promise<void> {
+    return this.runs.get(sessionId) ?? Promise.resolve()
+  }
+
   dispose(): void {
     this.disposed = true
     const ids = [...this.running.keys()]

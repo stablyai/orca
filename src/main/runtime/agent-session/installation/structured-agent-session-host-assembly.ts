@@ -41,6 +41,7 @@ import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-sessi
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { observePRWatchCommittedRows } from '../lifecycle/pr-watch-runtime'
 import { toolFreeSession } from '../../../bots/bot-look-around-policy'
+import { attachCodexBackgroundRunArchive } from '../../../codex/structured/session-lifecycle/codex-background-run-archive'
 
 export async function installOnJournal(
   deps: StructuredAgentSessionRuntimeDeps,
@@ -50,6 +51,7 @@ export async function installOnJournal(
   const envResolvers = catalogOwner.environment
   let host: StructuredAgentSessionHost | null = null
   let chatFileCleanup: ChatFileCleanup | null = null
+  let stopBackgroundRunArchive: (() => void) | undefined
   const lifecycle = createStructuredAgentSessionLifecycleDelivery({
     handle: (event) => host?.handleAdapterEvent(event),
     noteOutcomeLost: (event) => host?.eventRecovery.noteLost(event),
@@ -242,8 +244,12 @@ export async function installOnJournal(
     detachCatalog = catalogOwner.attach({ store, host })
     void host.deps.modelCatalog?.prewarm()
     setStructuredAgentSessionHost(host)
+    stopBackgroundRunArchive = deps.isBackgroundRunSession
+      ? attachCodexBackgroundRunArchive(host, deps.isBackgroundRunSession)
+      : undefined
     turnAttention?.start()
   } catch (error) {
+    stopBackgroundRunArchive?.()
     turnAttention?.stop()
     stopTurnAttention?.()
     detachCatalog?.()
@@ -263,6 +269,7 @@ export async function installOnJournal(
       deps.logger
     ),
     stopBackgroundWork: () => {
+      stopBackgroundRunArchive?.()
       turnAttention?.stop()
       stopTurnAttention?.()
       const namingStopped = providerNaming.stop()

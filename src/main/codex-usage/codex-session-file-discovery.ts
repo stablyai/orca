@@ -68,24 +68,32 @@ export function getCodexSessionsDirectory(): string {
   return join(getOrcaManagedCodexHomePath(), 'sessions')
 }
 
-function ownedSessionsDirectory(home: string): string[] {
-  const sessionsPath = join(home, 'sessions')
-  try {
-    // Why: a redirected sessions root could make usage scan unrelated, unbounded trees.
-    return lstatSync(sessionsPath).isDirectory() ? [sessionsPath] : []
-  } catch {
-    return []
-  }
+const CODEX_SESSION_SUBDIRS = ['sessions', 'archived_sessions'] as const
+
+function ownedSessionsDirectories(home: string): string[] {
+  return CODEX_SESSION_SUBDIRS.flatMap((dirName) => {
+    const dirPath = join(home, dirName)
+    try {
+      // Why: a redirected sessions root could make usage scan unrelated, unbounded trees.
+      return lstatSync(dirPath).isDirectory() ? [dirPath] : []
+    } catch {
+      return []
+    }
+  })
 }
 
 export function getCodexSessionDirectories(): string[] {
-  // Include runtime, system and account homes to avoid undercounting multi-account usage.
+  const managedHome = getOrcaManagedCodexHomePath()
+  const systemHome = getSystemCodexHomePath()
+  // Include runtime, system, account homes and archived_sessions to avoid undercounting usage.
   return [
-    getCodexSessionsDirectory(),
-    join(getSystemCodexHomePath(), 'sessions'),
+    join(managedHome, 'sessions'),
+    join(managedHome, 'archived_sessions'),
+    join(systemHome, 'sessions'),
+    join(systemHome, 'archived_sessions'),
     ...getCodexAccountHomeSessionDirectories(),
     // Homes a paired desktop's chosen Codex accounts run in on this host.
-    ...listGuestCodexAccountHomes().flatMap(ownedSessionsDirectory)
+    ...listGuestCodexAccountHomes().flatMap(ownedSessionsDirectories)
   ].filter((dirPath, index, allDirPaths) => allDirPaths.indexOf(dirPath) === index)
 }
 
@@ -118,11 +126,12 @@ async function dedupeCodexSessionFileAliases(
       if (legacyCopyBridge.sourceSkipBytes !== null) {
         continue
       }
-      excludedAliases.add(
-        await getPhysicalFileAliasKey(
-          legacyCopyBridge.preferManagedCopy ? legacyCopyBridge.sourcePath : filePath
-        )
+      const excludedKey = await getPhysicalFileAliasKey(
+        legacyCopyBridge.preferManagedCopy ? legacyCopyBridge.sourcePath : filePath
       )
+      if (excludedKey) {
+        excludedAliases.add(excludedKey)
+      }
     }
   }
 
@@ -130,10 +139,7 @@ async function dedupeCodexSessionFileAliases(
   const uniqueFiles: string[] = []
   for (const [index, filePath] of [...new Set(files)].sort().entries()) {
     const aliasKey = await getCodexSessionFileAliasKey(filePath)
-    if (excludedAliases.has(aliasKey)) {
-      continue
-    }
-    if (seenAliases.has(aliasKey)) {
+    if (!aliasKey || excludedAliases.has(aliasKey) || seenAliases.has(aliasKey)) {
       continue
     }
     seenAliases.add(aliasKey)
@@ -145,18 +151,22 @@ async function dedupeCodexSessionFileAliases(
   return uniqueFiles
 }
 
-async function getCodexSessionFileAliasKey(filePath: string): Promise<string> {
+async function getCodexSessionFileAliasKey(filePath: string): Promise<string | null> {
   return getPhysicalFileAliasKey(filePath)
 }
 
-async function getPhysicalFileAliasKey(filePath: string): Promise<string> {
+async function getPhysicalFileAliasKey(filePath: string): Promise<string | null> {
   try {
     // Windows file IDs can exceed the precision of JavaScript numbers.
     const fileStat = await stat(filePath, { bigint: true })
     if (fileStat.ino !== 0n) {
       return `${fileStat.dev}:${fileStat.ino}`
     }
-  } catch {}
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return null
+    }
+  }
   return `path:${await canonicalizePath(filePath)}`
 }
 

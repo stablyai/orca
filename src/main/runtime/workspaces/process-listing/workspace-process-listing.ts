@@ -254,8 +254,8 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         refreshStructuredConversationTabTitle: (workspaceId, sessionId) =>
           this.refreshStructuredConversationTabTitle(workspaceId, sessionId),
         structuredAgentCatalogDependencies: () => this.structuredAgentCatalogDependencies(),
-        botStructuredSessionHostDeps: (requireStore) =>
-          this.botStructuredSessionHostDeps(requireStore),
+        botStructuredSessionHostDeps: (requireStore, isWorker) =>
+          this.botStructuredSessionHostDeps(requireStore, isWorker),
         usageLimitAutoContinueHostDeps: () => this.usageLimitAutoContinueHostDeps(),
         resolveStructuredAgentLaunchAccountHome: (record, purpose) =>
           this.resolveStructuredAgentLaunchAccountHome(record, purpose),

@@ -1,6 +1,11 @@
 import { botGroupSessionMembershipCurrent } from '../bots/bot-group-session-access'
 import type { OrcaRuntimeService } from './orca-runtime'
-import { sessionRepliesInSlack } from '../external-conversations/external-conversation-links'
+import {
+  findLinkForSession,
+  sessionRepliesInSlack
+} from '../external-conversations/external-conversation-links'
+import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import { isCodexBackgroundRun } from '../codex/structured/session-lifecycle/codex-background-run-archive'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
 import { botLinkedSkillsFolder } from '../bots/bot-skill-projects'
@@ -49,8 +54,22 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
   }
 
   /** The structured host's bot side: their sessions' tools and memory, Look around, and the queued-message gate. */
-  protected botStructuredSessionHostDeps(store: () => RuntimeStore) {
+  protected botStructuredSessionHostDeps(
+    store: () => RuntimeStore,
+    isWorker?: (record: AgentSessionRecord) => boolean
+  ) {
     return {
+      isBackgroundRunSession: (record: AgentSessionRecord) => {
+        const current = store()
+        return isCodexBackgroundRun(record, {
+          lookAround: this.lookAround,
+          bots: () => current.getBots?.() ?? [],
+          automations: () => current.listAutomations?.() ?? [],
+          automationRuns: () => current.listAutomationRuns?.() ?? [],
+          isThreadLinked: (id) => Boolean(findLinkForSession(current, id)),
+          ...(isWorker ? { isWorker } : {})
+        })
+      },
       owedItemAttachmentUploads: (stateDirectory: string, root: string) =>
         this.botItems.owedCommentAttachmentUploads(stateDirectory, root),
       ...botStructuredSessionWiring({

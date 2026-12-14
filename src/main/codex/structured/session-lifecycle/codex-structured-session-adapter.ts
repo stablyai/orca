@@ -37,6 +37,7 @@ import { runCodexBackgroundWorkProbes } from '../background-work/codex-backgroun
 import * as backgroundStops from '../background-work/codex-background-task-stops'
 import * as prompts from '../prompts/codex-structured-prompt-ownership'
 import { renameCodexProviderSession } from './codex-provider-session-rename'
+import { createCodexSessionArchiver } from './codex-background-run-archive'
 import { approveCodexAutoReviewDenial } from './codex-auto-review-approval'
 import * as codexRewind from '../threads/codex-structured-rewind'
 import * as turnEnd from '../turns/codex-structured-turn-end-settlement'
@@ -102,6 +103,9 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       session: this.sessions.get(input.record.sessionId),
       invocation: this.deps.providerInvocation
     })
+
+  archiveProviderSession: NonNullable<SessionAdapter['archiveProviderSession']> =
+    createCodexSessionArchiver(this.sessions, () => this.deps)
 
   permissionModeRequiresAcquisition = permission.codexNativeResumeRequirement(this.sessions)
   runningPermissionMode = permission.codexRunningPermissionMode(this.sessions)
