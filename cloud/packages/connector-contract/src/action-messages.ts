@@ -313,7 +313,12 @@ export const ConnectorReadMessageSchema = ConnectorRefViewSchema.extend({
   at: z.number().int().nonnegative(),
   // Its web link, where the source has one.
   url: z.string().url().optional(),
-  files: z.array(ConnectorMessageFileSchema).optional()
+  files: z.array(ConnectorMessageFileSchema).optional(),
+  // Each emoji's name, as Slack names it (with any skin tone), and how many reacted with it; absent
+  // with none.
+  reactions: z.record(z.string().min(1).max(256), z.number().int().positive()).optional(),
+  // A thread root's: how many replies its thread holds; absent on any other message.
+  replies: z.number().int().nonnegative().optional()
 })
 
 // A workspace the bot is in, as a place, with the places in it a rule names (Linear: its teams).
