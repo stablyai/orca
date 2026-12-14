@@ -49,6 +49,7 @@ describe('parseArgs', () => {
     [['worktree', 'set', '--worktree', 'active', '--no-parent=true'], 'no-parent'],
     [['google', 'disconnect', '--revoke=true'], 'revoke'],
     [['calendar', 'list', '--calendars=true'], 'calendars'],
+    [['computer', 'get-app-state', '--app', 'Finder', '--no-screenshot=false'], 'no-screenshot'],
     [['browser', 'identity', 'set', '--mode', 'clean', '--reset=true'], 'reset'],
     [['bot', 'look-around', 'set', '--weekdays-only=true'], 'weekdays-only'],
     [['bot', 'look-around', 'set', '--on=true'], 'on'],
