@@ -2386,7 +2386,8 @@
       },
       "noDiscordBots": "No bots on Discord yet",
       "noTelegramBots": "No bots on Telegram yet",
-      "noLarkBots": "No bots on Feishu / Lark yet"
+      "noLarkBots": "No bots on Feishu / Lark yet",
+      "noDingTalkBots": "No bots on DingTalk yet"
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
@@ -31061,7 +31062,8 @@
       "needYou_other": "{{count}} need you",
       "addAnotherServer": "Add another server",
       "telegram": "Chat with the bot from Telegram groups, forum topics, and direct messages.",
-      "lark": "Chat with the bot from Feishu or Lark groups and direct messages."
+      "lark": "Chat with the bot from Feishu or Lark groups and direct messages.",
+      "dingtalk": "Chat with the bot from DingTalk groups and direct messages."
     },
     "files": {
       "tab": "Files"
@@ -31445,6 +31447,7 @@
       "reachDiscord": "Post in Discord as {{name}}",
       "reachTelegram": "Post in Telegram as {{name}}",
       "reachLark": "Post in Feishu / Lark as {{name}}",
+      "reachDingTalk": "Post in DingTalk as {{name}}",
       "reachGitHub": "Comment, review and push on GitHub as you",
       "trust": "Add only people you’d trust at your keyboard.",
       "adviceHeading": "Before you share",
@@ -33062,7 +33065,8 @@
         "intercom": "Search conversations, contacts and articles",
         "discord": "Channels, threads, and direct messages",
         "telegram": "Groups, topics, and direct messages",
-        "lark": "Groups, threads, and direct messages"
+        "lark": "Groups, threads, and direct messages",
+        "dingtalk": "Group mentions and direct messages"
       },
       "mcp": {
         "adding": "Adding {{app}}…",
@@ -34506,6 +34510,92 @@
       "ownerPlaceholder": "+1 415 555 0123 or maya@example.com",
       "invalidOwner": "Enter an email or a phone number with + and the country code.",
       "sameOwner": "Use a different address from the accounts on this Mac."
+    },
+    "dingtalk": {
+      "serviceName": "DingTalk",
+      "whoCanAsk": {
+        "loadFailed": "Could not load people from DingTalk. Try again.",
+        "search": "Search people who messaged {{name}}",
+        "peopleSeen": "People who messaged {{name}}",
+        "noMatch": "No person matching “{{query}}”",
+        "noMatchDetail": "People appear here after they message {{name}} in DingTalk.",
+        "outsiders": "Everyone else is told that only the owner or invited people can ask.",
+        "notYet": "Reconnect DingTalk to add people."
+      },
+      "connection": {
+        "removeTitle": "Remove {{name}} from DingTalk?",
+        "removeNote": "Removing stops new work from DingTalk and clears its credentials from {{host}}. It does not delete the robot in DingTalk.",
+        "removeConfirm": "Remove",
+        "removeFailed": "Could not remove DingTalk. Try again.",
+        "howToAsk": "Send a direct message to <code>{{name}}</code> in DingTalk, or mention <code>@{{name}}</code> in a group.",
+        "updateCredentials": "Update credentials",
+        "credentialsUnreadableDetail": "Couldn’t read the saved DingTalk credentials on {{host}}. Setting it up again replaces saved DingTalk robots for all agents here.",
+        "hostStartFailedDetail": "Couldn’t start DingTalk on {{host}}. Check file permissions or restart Orca.",
+        "disconnected": "Disconnected",
+        "authErrorDetail": "DingTalk rejected the saved credentials. The robot may have been deleted or its Client Secret changed.",
+        "pairingNeeded": "Pairing needed",
+        "checkAgain": "Check again",
+        "exportDiagnostics": "Export diagnostics",
+        "diagnosticsFailed": "Could not export DingTalk diagnostics.",
+        "diagnosticsCopied": "Diagnostics copied to clipboard",
+        "diagnosticsCopyFailed": "Could not copy diagnostics to clipboard",
+        "listens": "Listens while {{host}} is awake.",
+        "listensServer": "Listens while {{host}} is running.",
+        "pairedWith": "paired with {{name}}",
+        "retrying": "Disconnected, retrying",
+        "howToAskUnnamed": "Send the robot a direct message in DingTalk, or mention it with @ in a group where it was added."
+      },
+      "pair": {
+        "cardLead": "Send this message to {{name}} in a DingTalk direct chat so Orca knows you own the robot.",
+        "copy": "Copy pairing message",
+        "title": "Pair your DingTalk account",
+        "connectedLine": "Connected · Stream connection is live",
+        "lead": "Find the robot in DingTalk and send it this message in a direct chat, so Orca knows you own it. Only you and people you invite can ask {{name}}.",
+        "noCode": "Too many codes this hour. Try again later.",
+        "waiting": "Waiting for your message in DingTalk…",
+        "failedLine": "Not connected · DingTalk refused the connection",
+        "connectingLine": "Connecting to DingTalk…"
+      },
+      "setup": {
+        "isIn": "{{name}} is in DingTalk",
+        "updateCredentialsTitle": "Update DingTalk credentials",
+        "connectBotTitle": "Connect {{name}} to DingTalk",
+        "startLead": "Scan a QR code with DingTalk to create a robot for {{name}} in your organization, or connect a robot you already have.",
+        "useExisting": "Use an existing robot",
+        "showQr": "Show QR code",
+        "getNewCode": "Get a new code",
+        "linkExpired": "Code expired.",
+        "waitingCountdown": "Waiting for scan · expires in {{time}}",
+        "waitingShort": "Waiting for scan…",
+        "qrTitle": "Scan QR code in DingTalk",
+        "scanLead": "Scan with the DingTalk app and confirm to create the robot, or open the link in your browser.",
+        "openInBrowser": "Open in browser",
+        "copyLink": "Copy link",
+        "useQrInstead": "Use QR code instead",
+        "done": "Done"
+      },
+      "error": {
+        "invalidCredentials": "DingTalk did not accept those credentials. Check the Client ID and Client Secret.",
+        "alreadyLinked": "Another agent already uses this robot. Remove it there first.",
+        "denied": "Creation was cancelled in DingTalk. Scan again or set up manually.",
+        "generic": "Could not connect to DingTalk. Try again or set up manually.",
+        "qrDenied": "Creation was cancelled in DingTalk.",
+        "qrGeneric": "Could not connect to DingTalk."
+      },
+      "manual": {
+        "devConsole": "Open the DingTalk Developer Console",
+        "step1Tail": "and open your robot’s app, or create an internal app with a <strong>Robot</strong>.",
+        "step2": "Set the robot’s message receiving mode to <strong>Stream</strong>, grant robot messaging and AI card permissions, and publish a version.",
+        "step3": "From <strong>Credentials & Basic Info</strong>, paste the <strong>Client ID</strong> (AppKey) and <strong>Client Secret</strong> (AppSecret).",
+        "clientId": "Client ID",
+        "clientIdPlaceholder": "ding…",
+        "clientSecret": "Client Secret",
+        "secretPlaceholder": "Paste Client Secret",
+        "digitalEmployee": "A digital employee backed by a robot connects the same way, with its robot’s Client ID and Secret. Use a robot no other app is connected to: DingTalk splits its messages between connections.",
+        "storageNote": "Stored on {{host}}. Never sent to Orca Cloud.",
+        "saveAndReconnect": "Save & reconnect",
+        "connect": "Connect"
+      }
     }
   },
   "plugins": {

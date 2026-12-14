@@ -1562,7 +1562,8 @@
       },
       "noDiscordBots": "Discord 上还没有 bots",
       "noTelegramBots": "Telegram 上还没有 bots",
-      "noLarkBots": "飞书 / Lark 上还没有 bots"
+      "noLarkBots": "飞书 / Lark 上还没有 bots",
+      "noDingTalkBots": "还没有机器人接入钉钉"
     },
     "automaticUpdates": {
       "title": "更新方式",
@@ -30583,7 +30584,8 @@
       "needYou_other": "{{count}} 个需要你",
       "addAnotherServer": "添加另一个服务器",
       "telegram": "在 Telegram 群组、论坛话题和私信中与 bot 聊天。",
-      "lark": "在飞书或 Lark 群组和私信中与 bot 聊天。"
+      "lark": "在飞书或 Lark 群组和私信中与 bot 聊天。",
+      "dingtalk": "在钉钉群聊和单聊中与机器人对话。"
     },
     "files": {
       "tab": "文件"
@@ -31395,7 +31397,8 @@
         "intercom": "搜索对话、联系人和文章",
         "discord": "频道、讨论串和私信",
         "telegram": "群组、话题和私信",
-        "lark": "群组、讨论串和私信"
+        "lark": "群组、讨论串和私信",
+        "dingtalk": "群内 @ 提及和单聊"
       },
       "mcp": {
         "adding": "正在添加 {{app}}…",
@@ -33254,7 +33257,8 @@
       "confirmRoleWarning": "在 {{server}} 中拥有 {{roles}} 角色的任何人（包括以后添加的人）都可以向 {{name}} 提出请求并使用其工具。审批仍需由你完成。",
       "reachDiscord": "以 {{name}} 的身份在 Discord 中发送消息",
       "reachTelegram": "以 {{name}} 的身份在 Telegram 中发送消息",
-      "reachLark": "以 {{name}} 的身份在飞书 / Lark 中发送消息"
+      "reachLark": "以 {{name}} 的身份在飞书 / Lark 中发送消息",
+      "reachDingTalk": "以 {{name}} 的身份在钉钉中发消息"
     },
     "import": {
       "nudgeOne": "在 {{app}} 中发现了一个 bot",
@@ -34451,6 +34455,92 @@
       "ownerPlaceholder": "+1 415 555 0123 或 maya@example.com",
       "invalidOwner": "请输入电子邮件地址，或带 + 和国家/地区代码的电话号码。",
       "sameOwner": "请使用与这台 Mac 上账户不同的地址。"
+    },
+    "dingtalk": {
+      "serviceName": "钉钉",
+      "whoCanAsk": {
+        "loadFailed": "无法从钉钉加载人员，请重试。",
+        "search": "搜索给 {{name}} 发过消息的人",
+        "peopleSeen": "给 {{name}} 发过消息的人",
+        "noMatch": "没有匹配“{{query}}”的人",
+        "noMatchDetail": "有人在钉钉中给 {{name}} 发消息后，会出现在这里。",
+        "outsiders": "其他人会收到提示：只有所有者或受邀的人可以提问。",
+        "notYet": "重新连接钉钉后即可添加人员。"
+      },
+      "connection": {
+        "removeTitle": "要将 {{name}} 从钉钉移除吗？",
+        "removeNote": "移除后将不再接收来自钉钉的新任务，并清除 {{host}} 上保存的凭证。不会删除钉钉中的机器人。",
+        "removeConfirm": "移除",
+        "removeFailed": "无法移除钉钉，请重试。",
+        "howToAsk": "在钉钉中私聊 <code>{{name}}</code>，或在群里 <code>@{{name}}</code>。",
+        "updateCredentials": "更新凭证",
+        "credentialsUnreadableDetail": "无法读取 {{host}} 上保存的钉钉凭证。重新设置会替换此处所有智能体保存的钉钉机器人。",
+        "hostStartFailedDetail": "无法在 {{host}} 上启动钉钉。请检查文件权限或重启 Orca。",
+        "disconnected": "已断开",
+        "authErrorDetail": "钉钉拒绝了已保存的凭证。机器人可能已被删除，或其 Client Secret 已更改。",
+        "pairingNeeded": "需要绑定",
+        "checkAgain": "重新检查",
+        "exportDiagnostics": "导出诊断信息",
+        "diagnosticsFailed": "无法导出钉钉诊断信息。",
+        "diagnosticsCopied": "诊断信息已复制到剪贴板",
+        "diagnosticsCopyFailed": "无法将诊断信息复制到剪贴板",
+        "listens": "{{host}} 唤醒时保持监听。",
+        "listensServer": "{{host}} 运行时保持监听。",
+        "pairedWith": "已与 {{name}} 绑定",
+        "retrying": "已断开，正在重试",
+        "howToAskUnnamed": "在钉钉中私聊这个机器人，或在已添加它的群里 @ 它。"
+      },
+      "pair": {
+        "cardLead": "在钉钉中私聊 {{name}} 并发送这条消息，让 Orca 确认你是机器人的所有者。",
+        "copy": "复制绑定消息",
+        "title": "绑定你的钉钉账号",
+        "connectedLine": "已连接 · Stream 长连接已建立",
+        "lead": "在钉钉中找到这个机器人，私聊发送下面的消息，让 Orca 确认你是所有者。只有你和你邀请的人可以向 {{name}} 提问。",
+        "noCode": "本小时生成的绑定码过多，请稍后再试。",
+        "waiting": "正在等待你在钉钉中发送消息…",
+        "failedLine": "未连接 · 钉钉拒绝了连接",
+        "connectingLine": "正在连接钉钉…"
+      },
+      "setup": {
+        "isIn": "{{name}} 已接入钉钉",
+        "updateCredentialsTitle": "更新钉钉凭证",
+        "connectBotTitle": "将 {{name}} 连接到钉钉",
+        "startLead": "用钉钉扫码，为 {{name}} 在你的组织中创建一个机器人；或连接你已有的机器人。",
+        "useExisting": "使用已有机器人",
+        "showQr": "显示二维码",
+        "getNewCode": "获取新二维码",
+        "linkExpired": "二维码已过期。",
+        "waitingCountdown": "等待扫码 · {{time}} 后过期",
+        "waitingShort": "等待扫码…",
+        "qrTitle": "用钉钉扫描二维码",
+        "scanLead": "用钉钉 App 扫码并确认创建机器人，或在浏览器中打开链接。",
+        "openInBrowser": "在浏览器中打开",
+        "copyLink": "复制链接",
+        "useQrInstead": "改用二维码",
+        "done": "完成"
+      },
+      "error": {
+        "invalidCredentials": "钉钉不接受这组凭证。请检查 Client ID 和 Client Secret。",
+        "alreadyLinked": "另一个智能体已在使用这个机器人。请先在那里移除。",
+        "denied": "已在钉钉中取消创建。请重新扫码或手动设置。",
+        "generic": "无法连接钉钉。请重试或手动设置。",
+        "qrDenied": "已在钉钉中取消创建。",
+        "qrGeneric": "无法连接钉钉。"
+      },
+      "manual": {
+        "devConsole": "打开钉钉开发者后台",
+        "step1Tail": "并打开机器人所在的应用，或创建一个带<strong>机器人</strong>能力的企业内部应用。",
+        "step2": "将机器人的消息接收模式设为 <strong>Stream 模式</strong>，授予机器人消息和 AI 卡片权限，并发布版本。",
+        "step3": "在<strong>凭证与基础信息</strong>中，粘贴 <strong>Client ID</strong>（AppKey）和 <strong>Client Secret</strong>（AppSecret）。",
+        "clientId": "Client ID",
+        "clientIdPlaceholder": "ding…",
+        "clientSecret": "Client Secret",
+        "secretPlaceholder": "粘贴 Client Secret",
+        "digitalEmployee": "由机器人承载的数字员工也用同样方式连接，填写其机器人的 Client ID 和 Secret。请使用没有被其他应用连接的机器人：钉钉会把消息分发到所有连接上。",
+        "storageNote": "保存在 {{host}} 上，不会发送到 Orca Cloud。",
+        "saveAndReconnect": "保存并重新连接",
+        "connect": "连接"
+      }
     }
   },
   "speechModelUpdate": {

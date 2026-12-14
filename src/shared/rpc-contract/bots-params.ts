@@ -315,6 +315,16 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
         appIds.has(member.workspaceId)
     )
   }
+  if (rest.dingtalkApps) {
+    // Drop DingTalk access entries for robots removed from this record.
+    const clientIds = new Set(rest.dingtalkApps.map((app) => app.clientId))
+    next.members = next.members.filter(
+      (member) =>
+        botMemberSource(member) !== 'dingtalk' ||
+        member.workspaceId === undefined ||
+        clientIds.has(member.workspaceId)
+    )
+  }
   if (permissionMode === null) {
     delete next.permissionMode
   } else if (permissionMode !== undefined) {

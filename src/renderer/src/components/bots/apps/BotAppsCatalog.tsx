@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotLark } from '@/lib/bot-lark-state'
+import { useBotDingTalk } from '@/lib/bot-dingtalk-state'
 import { useBotTelegram } from '@/lib/bot-telegram-state'
 import type { Bot } from '../../../../../shared/bot-types'
 import { COMPOSIO_PAGES } from '../../../../../shared/composio/composio-apps'
@@ -82,8 +83,11 @@ export function BotAppsCatalog({
   const state = useBotConnectorState(bot)
   const lark = useBotLark(bot.hostId)
   const telegram = useBotTelegram(bot.hostId)
+  const dingtalk = useBotDingTalk(bot.hostId)
   const startupErrorOf = (id: BotConnector['id']) =>
-    localConnectorStartupError(id === 'lark' ? lark : id === 'telegram' ? telegram : null)
+    localConnectorStartupError(
+      id === 'lark' ? lark : id === 'telegram' ? telegram : id === 'dingtalk' ? dingtalk : null
+    )
   const composio = useComposioBot(bot)
   const [view, setView] = useState<BotAppsView>('all')
   const [query, setQuery] = useState('')

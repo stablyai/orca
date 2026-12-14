@@ -5,9 +5,6 @@ import type { Bot } from '../../shared/bot-types'
 import type { AgentStatusOrchestrationContext } from '../../shared/agent-status/contracts/agent-status-types'
 import type { BotAccessRequestWatch } from '../bots/bot-access-request-watch'
 import type { ConnectorGitHubInstallations } from '../connector-cloud/connector-github-installations'
-import type { InstalledTelegramHost, TelegramHostService } from '../telegram/telegram-host-install'
-import type { IMessageHost } from '../imessage/imessage-host'
-import type { InstalledLarkHost, LarkHostService } from '../lark/lark-host-install'
 import { BotChangeNotices } from '../bots/bot-change-notices'
 import { deleteAutomationsOfBot } from '../bots/bot-automations-removal'
 import { syncBotAutomationAgents } from '../bots/bot-automation-agent-sync'
@@ -31,7 +28,7 @@ import type { WorkspaceLineage } from '../../shared/worktree/lineage-types'
 import { BotsDbWorkerClient } from '../bots/db-worker/bots-db-worker-client'
 import { profileAccountUserId } from '../orca-profiles/profile-account-user-id'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
-import { OrcaRuntimeWithBotTeamShare } from './orca-runtime-bot-team-share'
+import { OrcaRuntimeWithLocalConnectors } from './orca-runtime-local-connectors'
 import { watchBotSettingsChangeSources } from '../bots/bot-settings-change-sources'
 import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
 import type { BotChatTreeIndex } from '../bots/bot-chat-tree-index'
@@ -48,7 +45,7 @@ import {
   type ProjectBoundBotMcpScopesSnapshot
 } from '../bots/bot-project-session-context'
 
-export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
+export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLocalConnectors {
   /** Set at construction (orcad: as its account installs); a profile switch publishes another
    *  active profile while this store lives on. */
   protected servedOrcaProfileId: string | null = null
@@ -61,13 +58,6 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
     null
   /** The host's GitHub orgs as its connector says them; null on a host without a connector. */
   connectorGitHubInstallations: Pick<ConnectorGitHubInstallations, 'track'> | null = null
-  /** Local Telegram host lifecycle manager; lazily initialized once configured or setup starts. */
-  telegramHost: TelegramHostService | null = null
-  telegramHostLifecycle: Omit<InstalledTelegramHost, 'stop'> | null = null
-  /** Local Feishu/Lark host lifecycle manager; lazily initialized once a bot has a Lark app or setup starts. */
-  larkHost: LarkHostService | null = null
-  larkHostLifecycle: Omit<InstalledLarkHost, 'stop'> | null = null
-  imessageHost: IMessageHost | null = null
 
   private readonly botWriteListeners = new Set<() => void>()
   private lastProjectBoundBotMcpScopes: ProjectBoundBotMcpScopesSnapshot | null = null
@@ -137,12 +127,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
       const salvage = hostSalvageStore()
       void salvage.forget(botId).catch(() => undefined)
       await this.forgetSharedBot(botId)
-      void (
-        this.telegramHost
-          ? this.telegramHost.forgetBot(botId)
-          : this.telegramHostLifecycle?.startIfConfigured().then((h) => h?.forgetBot(botId))
-      )?.catch(() => undefined)
-      void this.larkHost?.forgetBot(botId).catch(() => undefined)
+      this.forgetLocalConnectorBot(botId)
       void this.bots.slackIcons.forget(botId).catch(() => undefined)
     }
   })

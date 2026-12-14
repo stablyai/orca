@@ -93,6 +93,21 @@ export const BotLarkAppId = lazyZodSchema(() => z.object({ appId: Id }))
 export const BotLarkPeople = lazyZodSchema(() => z.object({ appId: Id, query: Query }))
 export const BotLarkDisconnect = lazyZodSchema(() => z.object({ botId: Id, appId: Id }))
 
+export const BotDingTalkStartQr = lazyZodSchema(() => z.object({ botId: Id }))
+export const BotDingTalkQrSession = lazyZodSchema(() => z.object({ sessionId: Id }))
+export const BotDingTalkConnectManual = lazyZodSchema(() =>
+  z.object({
+    botId: Id,
+    clientId: z.string().trim().min(1).max(128),
+    clientSecret: z.string().trim().min(1).max(256),
+    /** Update an existing robot's secret in place; must match clientId. */
+    replaceClientId: z.string().trim().min(1).max(128).optional()
+  })
+)
+export const BotDingTalkClientId = lazyZodSchema(() => z.object({ clientId: Id }))
+export const BotDingTalkPeople = lazyZodSchema(() => z.object({ clientId: Id, query: Query }))
+export const BotDingTalkDisconnect = lazyZodSchema(() => z.object({ botId: Id, clientId: Id }))
+
 const Source = lazyZodSchema(() => z.enum(CONNECTOR_CONNECT_SOURCES))
 /** `switchAccount` is "Not you?", which lets the person pick another account. `addAccess` (GitHub):
  *  the trip adds access, for `workspace` if named; a host that has it answers `addAccess: true`. */

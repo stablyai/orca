@@ -3,6 +3,7 @@ import {
   BotSchema,
   type Bot,
   type BotAgent,
+  type BotDingTalkLink,
   type BotDiscordLink,
   type BotLarkLink,
   type BotLinearLink,
@@ -28,6 +29,7 @@ export {
   BotDiscordServerSchema,
   BotTelegramBotSchema,
   BotLarkAppSchema,
+  BotDingTalkAppSchema,
   BOT_MAX_CONNECTOR_WORKSPACES,
   BOT_MAX_DISCORD_SERVERS,
   BOT_MAX_SKILL_PROJECTS,
@@ -44,12 +46,14 @@ export {
   type BotDiscordServer,
   type BotTelegramBot,
   type BotLarkApp,
+  type BotDingTalkApp,
   type Bot,
   type BotSlackLink,
   type BotLinearLink,
   type BotDiscordLink,
   type BotTelegramLink,
-  type BotLarkLink
+  type BotLarkLink,
+  type BotDingTalkLink
 } from './bots/bot-record-schemas'
 
 export function isBotAgent(agent: string): agent is BotAgent {
@@ -101,6 +105,11 @@ export function botTelegramBots(bot: Pick<Bot, 'telegramBots'>): BotTelegramLink
 /** Connected local Feishu/Lark apps, in saved order. */
 export function botLarkApps(bot: Pick<Bot, 'larkApps'>): BotLarkLink[] {
   return bot.larkApps ?? []
+}
+
+/** Connected local DingTalk robots, in saved order. */
+export function botDingTalkApps(bot: Pick<Bot, 'dingtalkApps'>): BotDingTalkLink[] {
+  return bot.dingtalkApps ?? []
 }
 
 /** Whether any cloud connector is attached: Slack, Linear, GitHub, or Discord. */
@@ -189,6 +198,11 @@ export function discordMembersOf(members: readonly BotMember[], guildId: string)
 /** Feishu/Lark people allowed in one connected app. */
 export function larkMembersOf(members: readonly BotMember[], appId: string): BotMember[] {
   return botMembersFrom(members, 'lark').filter((member) => member.workspaceId === appId)
+}
+
+/** DingTalk people allowed on one connected robot. */
+export function dingtalkMembersOf(members: readonly BotMember[], clientId: string): BotMember[] {
+  return botMembersFrom(members, 'dingtalk').filter((member) => member.workspaceId === clientId)
 }
 
 /**
