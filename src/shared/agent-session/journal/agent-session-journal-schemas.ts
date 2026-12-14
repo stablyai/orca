@@ -167,6 +167,7 @@ const TurnLifecycleFields = {
   startedAt: z.number().finite().positive().optional(),
   requestedAt: z.number().finite().positive().optional(),
   completedAt: z.number().finite().positive().optional(),
+  outputTokens: z.lazy(() => z.number().int().positive().optional()),
   durationMs: z.number().finite().nonnegative().optional()
 }
 

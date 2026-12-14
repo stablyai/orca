@@ -37,6 +37,7 @@ export type NativeChatTranscriptRowContext = {
   hostAgentName?: string
   /** The chat this transcript shows, so its replies draw at once only text their own chat held. */
   heldTextSession?: string
+  readRate?: (now: number) => number | null
   /** Its agent saves replies as they grow, so a reply that redraws whole may show only saves. */
   savesAsRepliesGrow?: boolean
   /** The prompts the host says still wait on the person; absent from an older host. */
@@ -150,7 +151,9 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       bot={context.turnBot}
       startedAt={status.startedAt}
       workedSeconds={status.workedSeconds}
+      readRate={context.readRate}
       verdict={status.verdict}
+      averageTokensPerSecond={status.averageTokensPerSecond}
       joinsBelow={joinsBelow}
       expanded={expanded === true}
       onToggleExpanded={

@@ -32,6 +32,7 @@ export type StructuredAgentTurnTiming = {
   completedAt?: number
   /** The provider's own measurement; used when exact host endpoints are unavailable. */
   durationMs?: number
+  averageTokensPerSecond?: number
   /** Row append’s host clock; subtract start-to-append lag from the live anchor. */
   observedAt: number
   /** The turn's verdict, the provider's or the host-observed end's; absent when unknown. */
@@ -62,7 +63,25 @@ function readTiming(
       ? durationMs
       : undefined
   const verdict = agentTurnVerdict({ state, outcome: readAgentJournalTurnOutcome(turn) })
+  const ms =
+    turnMilliseconds({
+      startedAt,
+      requestedAt: requested,
+      completedAt: end,
+      durationMs: measured
+    }) ?? 0
+  const tokens = turn.outputTokens
+  const average =
+    state === 'completed' &&
+    verdict === 'success' &&
+    ms >= 1000 &&
+    tokens !== undefined &&
+    Number.isSafeInteger(tokens) &&
+    tokens >= 16
+      ? Math.round((tokens * 1000) / ms)
+      : 0
   return {
+    ...(average > 0 && { averageTokensPerSecond: average }),
     state,
     startedAt,
     ...(requested !== undefined ? { requestedAt: requested } : {}),
@@ -142,16 +161,21 @@ export function completedStructuredAgentTurnSeconds(
   if (!timing || (timing.state !== 'completed' && timing.state !== 'interrupted')) {
     return null
   }
+  const ms = turnMilliseconds(timing)
+  return ms === null ? null : Math.max(0, Math.floor(ms / 1000))
+}
+
+function turnMilliseconds(
+  timing: Pick<
+    StructuredAgentTurnTiming,
+    'requestedAt' | 'completedAt' | 'durationMs' | 'startedAt'
+  >
+): number | null {
+  const elapsed = timing.completedAt !== undefined ? timing.completedAt - timing.startedAt : null
   // A host-sent turn uses the live clock's own interval, so "Worked for" matches what it counted.
-  if (timing.requestedAt !== undefined && timing.completedAt !== undefined) {
-    return Math.max(0, Math.floor((timing.completedAt - timing.startedAt) / 1000))
-  }
-  if (timing.durationMs !== undefined) {
-    return Math.floor(timing.durationMs / 1000)
-  }
-  return timing.completedAt !== undefined
-    ? Math.max(0, Math.floor((timing.completedAt - timing.startedAt) / 1000))
-    : null
+  return timing.requestedAt !== undefined && elapsed !== null
+    ? elapsed
+    : (timing.durationMs ?? elapsed)
 }
 
 /** Convert elapsed host-only differences onto the client’s firstSeen clock to avoid skew. With hostNow, include pre-attach elapsed;
@@ -192,6 +216,9 @@ function settledTurnsOf(
         : {
             startedAt: timing.startedAt,
             workedSeconds,
+            ...(timing.averageTokensPerSecond && {
+              averageTokensPerSecond: timing.averageTokensPerSecond
+            }),
             ...(timing.verdict ? { verdict: timing.verdict } : {})
           }
     )

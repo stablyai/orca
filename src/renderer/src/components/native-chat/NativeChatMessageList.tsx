@@ -1,3 +1,4 @@
+import { useLiveOutputRate } from './conversation/turns/native-chat-output-rate'
 import type { NativeChatMessageListProps } from './native-chat-message-list-props'
 import { nativeChatTranscriptOuterClass } from './appearance/native-chat-appearance-style'
 import { NativeChatTranscriptViewport } from './NativeChatTranscriptViewport'
@@ -10,7 +11,7 @@ import { useNativeChatShownRows } from './conversation/slots/use-native-chat-sho
 import { useCallback, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store'
 import { nativeChatShowsTurnDiffSummary } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
-import { describeNativeChatActiveTurnLabel } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
+import { nativeChatVisibleActivity } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import { useNativeChatTranscriptProjection } from './conversation/projection/use-native-chat-transcript-projection'
 import { useNativeChatQuestionReceipts } from './conversation/projection/use-native-chat-question-receipts'
 import { useNativeChatTaskListPredecessors } from './tools/use-native-chat-task-list-predecessors'
@@ -195,12 +196,7 @@ export function NativeChatMessageList({
     }
   })
   useNativeChatSideChatForkPointReport(forkPoint)
-  const liveLineLabel = liveLine ? describeNativeChatActiveTurnLabel(liveLine) : null
-  const visibleLiveLine =
-    liveLine !== null &&
-    !(hasLiveTurnStatus && liveLineLabel?.source === 'status' && liveLineLabel.key === 'working')
-      ? liveLine
-      : null
+  const visibleLiveLine = nativeChatVisibleActivity(liveLine, hasLiveTurnStatus)
   // A message waiting behind the live turn draws after that turn's live activity, not inside it.
   const { slots, waitingSlots } = useMemo(
     () =>
@@ -315,7 +311,11 @@ export function NativeChatMessageList({
     slots: allSlots
   })
 
+  const atLiveEnd = isVisible && !session.returnToLive
+  const streaming = turnWorking && !stopping && !awaitingInput && !turnActivity?.retry
+  const readRate = useLiveOutputRate(transcriptKey, turnRows, atLiveEnd && streaming)
   const rowContext = useNativeChatTranscriptRowContext({
+    readRate,
     session,
     turnBot,
     hostWork,

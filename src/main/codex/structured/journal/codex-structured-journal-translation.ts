@@ -125,6 +125,9 @@ function createCodexTranslation(
       const primaryThreadId = deps.primaryThreadId?.() ?? null
       genericFrames.receive(event.type === 'notification' ? event.observedAt : undefined)
       if (event.type === 'notification' && primaryThreadId !== null) {
+        if (event.threadId === primaryThreadId) {
+          contextUsage.output.observe(event.method, event.params)
+        }
         // Register execution first so rows from this frame carry the child's run.
         observeCodexExecutionFrame(
           executions,
