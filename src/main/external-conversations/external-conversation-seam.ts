@@ -171,7 +171,10 @@ export class ExternalConversationSeam {
       workLinks: async (link) => (await host.bots?.workLinks(link)) ?? [],
       workerActivities: (links, options) => conversationWorkerActivities(host, links, options),
       promptsAudience: () => this.deps.promptsAudience?.() === true,
-      mirrorTurn: (sessionId) => this.deps.slackMirror?.()?.turnEnded(sessionId) ?? null,
+      mirrorTurn: (sessionId, heard) =>
+        this.deps.slackMirror?.()?.turnEnded(sessionId) ??
+        this.deps.larkMirror?.()?.turnEnded(sessionId, heard) ??
+        null,
       replyFill: () => this.deps.replyFill?.() ?? null,
       ...chatPromptFacts(host.chat),
       ...HOST_CLOCK
@@ -280,6 +283,7 @@ export class ExternalConversationSeam {
       }
     }
     if (asker && chat.bot) {
+      this.deps.larkMirror?.()?.recordOpener(key, asker)
       void nameLinkedPlace(this.deps, key, chat.bot.botId, asker.place, this.abort.signal)
     }
   }

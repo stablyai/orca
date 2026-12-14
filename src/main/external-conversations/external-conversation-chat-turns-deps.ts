@@ -27,8 +27,10 @@ export type ChatTurnsDeps = ConversationWorkersDeps &
     runningTurnReported: (sessionId: string) => boolean
     /** Read once per ended turn of a bot conversation. */
     workLinks: (link: ExternalConversationLink) => Promise<ConnectorWorkLink[]>
-    /** The ended Orca-typed turn's owner posts to its Slack thread (taken once), else null. */
-    mirrorTurn?: (sessionId: string) => SlackMirrorTurn | null
+    /** The ended Orca-typed turn's owner posts to its Slack thread (taken once), else null. `heard`:
+     *  the outbox owns the turn, so a mirror that would refuse it has nothing to report. Told for a
+     *  turn whose link went away mid-turn too, its turn dropped: an end drops its posted items. */
+    mirrorTurn?: (sessionId: string, heard: boolean) => SlackMirrorTurn | null
     /** Whom a chat's conversation acts for, as Orca recorded it (ConnectorActsFor). */
     actsForOf?: (sessionId: string) => string | undefined
     /** Whether the cloud routes or masks a prompt by who raised it (prompts.audience). Without

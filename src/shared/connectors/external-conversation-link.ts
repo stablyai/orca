@@ -52,6 +52,8 @@ export type ExternalConversationOpener = {
   name?: string
   /** A direct message with the bot, as opposed to a channel thread. */
   dm?: true
+  /** Their id in the source, as the connector's owner gate read it; main-process proof, never shown. */
+  openId?: string
 }
 
 export const SLACK_MIRROR_BLOCKS = ['thread_unavailable', 'not_in_channel'] as const

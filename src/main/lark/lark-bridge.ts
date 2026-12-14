@@ -17,6 +17,7 @@ import { patchResolvedLarkPromptCard, postLarkPromptCard } from './lark-prompt-d
 import { buildStatusCard } from './lark-cards'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import { LarkReplyDrainer, larkReplyAccount } from './lark-reply-drainer'
+import { deliverLarkMirrorTurn } from './lark-mirror'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouter } from './lark-router'
 import type { LarkStateStore } from './lark-state-store'
@@ -40,6 +41,8 @@ export type LarkBridgeDeps = {
   getClient: (appId: string) => LarkRestClient | null
   listConnectedAppIds: () => string[]
   getBotNameForApp: (appId: string) => string
+  /** The credential's trusted owner open_id; null while the app has no paired owner. */
+  getOwnerOpenId: (appId: string) => string | null
   resolveActorName?: (appId: string, openId: string) => string
   getRouter: () => LarkRouter
   replyJournal?: () => ConnectorReplyJournal | null
@@ -262,8 +265,8 @@ export class LarkBridge {
     const client = parsed ? this.deps.getClient(parsed.appId) : null
     const queue = this.turns.get(externalId)
     const turn = queue?.[0]
-    if (!parsed || !client || !queue || !turn) {
-      return
+    if (!parsed || !client || !queue || !turn || (event.kind === 'turn-ended' && event.mirror)) {
+      return deliverLarkMirrorTurn(this.deps, this.replyInThreadDisabled, client, event)
     }
     if (event.kind === 'activity') {
       const cardTurn = queue.at(-1)

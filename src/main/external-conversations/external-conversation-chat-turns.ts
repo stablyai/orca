@@ -234,18 +234,19 @@ export class ChatTurns {
       this.deps.turnEnded?.(paneKey)
     }
     const linked = this.deps.linkedFor(paneKey)
-    const mirrored = news.kind === 'turn-ended' ? this.deps.mirrorTurn?.(news.sessionId) : null
     if (!linked) {
       // Unlinked mid-turn, its end still closes the turn, so a relinked chat's next turn names its delivery.
       if (news.kind !== 'prompt') {
         this.deps.chatTurnOrigin(news.sessionId, this.startedAt.get(paneKey) ?? null)
         this.startedAt.delete(paneKey)
         this.dates.forget(paneKey)
+        // Told anyway, its turn dropped: the Slack mirror forgets the turn's posted items on an end,
+        // and no other end comes for a chat with no link.
+        this.deps.mirrorTurn?.(news.sessionId, false)
       }
       return
     }
     const at = conversationPane(linked.link, linked.workspace.worktreeId)
-    const shared = linked.link.bot?.kind === 'bot-chat'
     if (news.kind === 'prompt') {
       const prompt = this.shownPrompt(linked, true)
       if (prompt) {
@@ -265,6 +266,8 @@ export class ChatTurns {
     this.startedAt.delete(paneKey)
     this.dates.endedTurn(paneKey)
     const heard = this.told.delete(paneKey) || origin === 'delivery'
+    // Asked last: a turn the outbox owns is delivered, so a mirror refusal for it would lie.
+    const mirrored = this.deps.mirrorTurn?.(news.sessionId, heard) ?? null
     const adopted = this.prompts.adopted.delete(paneKey)
     const persistedAdopted = linked.link.adoptedTurn
     if (persistedAdopted) {
@@ -292,7 +295,7 @@ export class ChatTurns {
       return endAdoptedTurn(end, this.deps.promptsAudience)
     }
     // A turn begun in Orca never reached the conversation, so its end doesn't either.
-    if (shared && !heard && !persistedAdopted) {
+    if (linked.link.bot?.kind === 'bot-chat' && !heard && !persistedAdopted) {
       return end.leave.settle()
     }
     void news.readTurn().then(async (turn) => {

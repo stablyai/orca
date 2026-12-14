@@ -6,6 +6,7 @@ import type { DeliveryReceipts } from './external-conversation-delivery-receipts
 import type { ExternalConversationLinkStore } from './external-conversation-links'
 import type { ConversationPlaceNamer } from './external-conversation-place'
 import type { SlackMirror } from './slack-mirror'
+import type { LarkMirror } from '../lark/lark-mirror'
 // What the conversation seam reaches on the host it runs for, and the host's clock.
 import type { ConversationBots } from './external-conversation-bots'
 import type { AskerImages } from './connector-asker-images'
@@ -58,6 +59,8 @@ export type ExternalConversationSeamDeps = {
   /** A delivery was admitted to this chat through the reply outbox. */
   replyAdmitted?: (sessionId: string) => void
   slackMirror?: () => SlackMirror | null
+  /** The Feishu/Lark owner DM's mirror: a turn the DM didn't ask for posts its reply too. */
+  larkMirror?: () => LarkMirror | null
   /** A watch began, after its snapshot: turn ends held while none watched (the Slack mirror's
    *  among them) are told now. */
   watched?: () => void

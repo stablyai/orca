@@ -27,7 +27,8 @@ const ExternalConversationLinkSchema = lazyZodSchema(() =>
       .object({
         role: z.enum(['owner', 'member']),
         name: z.string().max(200).optional(),
-        dm: z.literal(true).optional()
+        dm: z.literal(true).optional(),
+        openId: z.string().max(200).optional()
       })
       .optional()
       .catch(undefined),

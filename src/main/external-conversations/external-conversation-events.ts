@@ -70,7 +70,8 @@ export type ConversationEvent =
       failure?: ConnectorFailure
       /** Pull requests the conversation's bot work opened. */
       links?: ConnectorWorkLink[]
-      /** An Orca-typed turn whose owner's words posted to the Slack thread: its reply posts too. */
+      /** An unasked turn whose reply posts to its bound conversation too: the Slack mirror, or a
+       *  Feishu/Lark owner DM's turn the conversation didn't ask for. */
       mirror?: true
       /** Whom a turn no delivery started acts for, so its final post counts as them on Slack. */
       turnFor?: ConnectorTurnFor
@@ -133,7 +134,7 @@ export type ConversationEventsDeps = {
   /** Whether the cloud routes a bot's prompts by who raised them (prompts.audience). */
   promptsAudience: () => boolean
   /** The ended turn's owner posts to its Slack thread, taken once; null when none posted. */
-  mirrorTurn?: (sessionId: string) => SlackMirrorTurn | null
+  mirrorTurn?: (sessionId: string, heard: boolean) => SlackMirrorTurn | null
   /** Whom a chat's conversation acts for, as Orca recorded it. */
   actsForOf?: (sessionId: string) => ConnectorActsFor | undefined
   replyFill?: () => ConversationReplyFill | null

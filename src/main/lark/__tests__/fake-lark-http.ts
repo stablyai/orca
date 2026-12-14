@@ -152,6 +152,16 @@ export function handleFakeLarkHttp(
   }
   if (path === '/open-apis/im/v1/messages' && req.method === 'POST') {
     const data = readFakeRecord(body)
+    const uuid = str(data.uuid)
+    // Lark dedups a repeated uuid server-side: a retry/re-run returns the first card, not a second.
+    const prior = uuid ? state.ops.find((op) => op.kind === 'send' && op.uuid === uuid) : undefined
+    if (prior) {
+      sendJson(res, 200, {
+        code: 0,
+        data: { message_id: prior.messageId, chat_id: data.receive_id }
+      })
+      return
+    }
     const messageId = state.nextMessageId('om_out')
     state.ops.push({
       kind: 'send',
@@ -159,7 +169,7 @@ export function handleFakeLarkHttp(
       targetId: str(data.receive_id),
       msgType: str(data.msg_type),
       content: str(data.content),
-      uuid: str(data.uuid)
+      uuid
     })
     sendJson(res, 200, { code: 0, data: { message_id: messageId, chat_id: data.receive_id } })
     return
@@ -175,6 +185,15 @@ export function handleFakeLarkHttp(
       sendJson(res, 400, { code: 230072, msg: 'reply_in_thread not supported in this chat' })
       return
     }
+    const uuid = str(data.uuid)
+    const prior = uuid ? state.ops.find((op) => op.kind === 'reply' && op.uuid === uuid) : undefined
+    if (prior) {
+      sendJson(res, 200, {
+        code: 0,
+        data: { message_id: prior.messageId, root_id: replyMatch[1] }
+      })
+      return
+    }
     const messageId = state.nextMessageId('om_reply')
     const threadId = data.reply_in_thread === true ? `omt_${replyMatch[1]}` : undefined
     state.ops.push({
@@ -184,7 +203,7 @@ export function handleFakeLarkHttp(
       msgType: str(data.msg_type),
       content: str(data.content),
       replyInThread: data.reply_in_thread === true,
-      uuid: str(data.uuid)
+      uuid
     })
     sendJson(res, 200, {
       code: 0,

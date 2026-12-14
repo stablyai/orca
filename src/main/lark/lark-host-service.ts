@@ -57,6 +57,7 @@ export class LarkHostService {
         const app = this.appsCache.get(appId)
         return this.deps.getBots().find((b) => b.id === app?.botId)?.name ?? app?.botName ?? 'Orca'
       },
+      getOwnerOpenId: (appId) => this.appsCache.get(appId)?.ownerOpenId ?? null,
       resolveActorName: (appId, openId) =>
         resolveLarkActorName(appId, openId, {
           app: this.appsCache.get(appId),

@@ -116,6 +116,7 @@ function setup(send: { outcome: 'accepted'; inTurn?: boolean }) {
     getClient: () => client,
     listConnectedAppIds: () => [APP],
     getBotNameForApp: () => 'Scout',
+    getOwnerOpenId: () => 'ou_owner',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge only calls registerPendingPrompt here
     getRouter: () => ({ registerPendingPrompt: () => {} }) as unknown as LarkRouter,
     replyJournal: () => journal
