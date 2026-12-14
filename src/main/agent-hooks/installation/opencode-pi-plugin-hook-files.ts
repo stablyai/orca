@@ -1,4 +1,4 @@
-import { readdir, readFile, rmdir, unlink, writeFile } from 'node:fs/promises'
+import { chmod, readdir, readFile, rm, rmdir, stat, unlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -6,6 +6,12 @@ import { parseTree, type ParseError } from 'jsonc-parser'
 import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import { openCodeTuiPluginDirName } from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
 import { splitByteOrderMark } from '../../../shared/text/byte-order-mark'
+import {
+  durableWriteTempPath,
+  renameDurable,
+  writeTempFileDurable
+} from '../../filesystem/durable-file-write'
+import { publishedPath } from '../../mcp-servers/agent-configs/agent-config-published-path'
 import {
   findActiveJsonNode,
   removeJsonNode
@@ -88,6 +94,20 @@ async function readTextOrNull(path: string): Promise<string | null> {
   }
 }
 
+// Temp file + rename: a failed write must not truncate the user's tui.json. Symlinks are written through.
+async function replaceTextFileAtomically(path: string, text: string): Promise<void> {
+  const target = await publishedPath(path)
+  const mode = (await stat(target)).mode & 0o777
+  const temporary = durableWriteTempPath(target)
+  try {
+    await writeTempFileDurable(temporary, text, mode)
+    await chmod(temporary, mode)
+    await renameDurable(temporary, target)
+  } finally {
+    await rm(temporary, { force: true }).catch(() => undefined)
+  }
+}
+
 // OpenCode 1.x lists the TUI copy in tui.json; a dangling entry would fail its plugin load.
 async function unregisterOpenCodeTuiEntry(tuiEntry: string): Promise<void> {
   const configDir = dirname(dirname(dirname(tuiEntry)))
@@ -114,15 +134,19 @@ async function unregisterOpenCodeTuiEntry(tuiEntry: string): Promise<void> {
       }
     }
     if (next !== text) {
-      await writeFile(configPath, bom + next)
+      await replaceTextFileAtomically(configPath, bom + next)
     }
   }
 }
 
 async function removeFile(path: string): Promise<void> {
-  await unlink(path)
-  if (path.endsWith(`${join('-tui', 'tui.js')}`)) {
+  const isTuiEntry = path.endsWith(`${join('-tui', 'tui.js')}`)
+  // Unregister first: if the tui.json rewrite fails, tui.js stays so a retry finds it again.
+  if (isTuiEntry) {
     await unregisterOpenCodeTuiEntry(path)
+  }
+  await unlink(path)
+  if (isTuiEntry) {
     const dir = dirname(path)
     if ((await readdir(dir)).length === 0) {
       await rmdir(dir)
