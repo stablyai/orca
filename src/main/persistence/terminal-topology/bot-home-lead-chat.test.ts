@@ -1,6 +1,7 @@
 // A windowless host's Store keeps a bot's Home first on its page when a client pins or unpins a side chat.
 import { describe, expect, it } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { LayoutCommand } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import {
@@ -10,10 +11,10 @@ import {
 
 const PAGE = folderWorkspaceKey('bot-ws')
 
-const BOT = {
+const BOT: Bot = {
   id: 'bot',
   name: 'Atlas',
-  hostId: LOCAL_HOST,
+  hostId: LOCAL_EXECUTION_HOST_ID,
   folder: 'atlas',
   folderWorkspaceId: 'bot-ws',
   agent: 'claude',
@@ -27,7 +28,7 @@ const BOT = {
   chatSessionId: 'home-session',
   createdAt: 1,
   updatedAt: 1
-} as unknown as Bot
+}
 
 const chat = (tabId: string, sessionId: string): LayoutCommand => ({
   type: 'openAgentSessionTab',

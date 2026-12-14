@@ -11,6 +11,8 @@ import {
   BOTS_HOME_PIN_RUNTIME_CAPABILITY as V1,
   BOTS_HOME_PIN_SIDE_CHATS_RUNTIME_CAPABILITY as V2
 } from '../../../../../shared/bot-runtime-capabilities'
+import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { pinRuleOfCapabilities } from '@/lib/bot-host-capability'
 import type { RuntimeStatuses } from '../runtime-status/views/runtime-status-subscriptions'
 import { createTestStore } from '../../testing/app-store-test-fixture'
@@ -50,9 +52,21 @@ function sideChat(hostId: ExecutionHostId, worktreeId: string): Tab {
   }
 }
 
+function runtimeStatus(capabilities: RuntimeCapability[]): RuntimeStatus {
+  return {
+    runtimeId: 'paired-runtime',
+    rendererGraphEpoch: 1,
+    graphStatus: 'ready',
+    authoritativeWindowId: null,
+    liveTabCount: 0,
+    liveLeafCount: 0,
+    capabilities
+  }
+}
+
 type Pin = {
   hostId?: ExecutionHostId
-  capabilities?: string[]
+  capabilities?: RuntimeCapability[]
   owner?: string | null
   routed?: boolean
   opts?: TabPinOptions
@@ -71,7 +85,7 @@ function pin({
   const store = createTestStore()
   store.setState({ unifiedTabsByWorktree: { [WS]: [sideChat(hostId, WS)] } })
   const statuses: RuntimeStatuses = new Map([
-    ['paired-env', { status: { capabilities } as never, checkedAt: 1 }]
+    ['paired-env', { status: runtimeStatus(capabilities), checkedAt: 1 }]
   ])
   const pinTab = vi.fn()
   refusingBotSideChats(store.getState, () => statuses, pinTab)('side', opts)

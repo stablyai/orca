@@ -10,7 +10,7 @@ import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-worksp
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { serverLayoutApplyFor } from '@/runtime/workspace-layout/server/server-layout-apply'
 import { parseRoutableExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
+import { isOwnWorkspaceKey } from '@/lib/workspace/ownership/own-workspace-entries'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../types'
 import type { RuntimeStatuses } from '../runtime-status/views/runtime-status-subscriptions'
@@ -20,7 +20,7 @@ import { findTabAndWorktree } from './tab-group-state'
 /** Whether a remote side chat's host refuses its pin outright: an older host, or a teammate's list,
  *  which the host serves without a layout to keep the pin in. */
 export function sideChatPinRefusedByRule(tab: Pick<Tab, 'worktreeId'>, rule: BotPinRule): boolean {
-  return rule === 'home-only' || (rule === 'home' && isPersonWorkspaceKey(tab.worktreeId))
+  return rule === 'home-only' || (rule === 'home' && !isOwnWorkspaceKey(tab.worktreeId))
 }
 
 /** Whether the pin goes to the host's main, which keeps it with Home first; drawn in this window

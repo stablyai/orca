@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import type { LayoutCommand } from '../workspace-layout-command-types'
+import type { CommandOf, LayoutCommand } from '../workspace-layout-command-types'
 import type { WorkspaceLayoutModel } from '../workspace-layout-model'
 import { build, testContext, WS } from './workspace-layout-command.test-fixture'
 import '../persistence/workspace-layout-save'
 
-const chat = (tabId: string, sessionId = `${tabId}-session`): LayoutCommand => ({
+const chat = (tabId: string, sessionId = `${tabId}-session`): CommandOf<'openAgentSessionTab'> => ({
   type: 'openAgentSessionTab',
   workspace: WS,
   tabId,
@@ -60,7 +60,7 @@ describe('setTabProps with a lead chat', () => {
           groupId: 'right',
           split: { besideGroupId: groupId, direction: 'right' }
         },
-        { ...chat('elsewhere', 'elsewhere-session'), groupId: 'right' } as LayoutCommand
+        { ...chat('elsewhere', 'elsewhere-session'), groupId: 'right' }
       ],
       model
     ).model
