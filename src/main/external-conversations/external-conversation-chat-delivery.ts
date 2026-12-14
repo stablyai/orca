@@ -21,7 +21,6 @@ import type { ConnectorMessage, ConversationKey, Delivery } from './external-con
 
 export type BotThreadSwitch = {
   resolve: (record: ConversationSwitchRecord) => StructuredAgentSessionTargetSelection | null
-  mark: (agent: string) => void
 }
 
 /** A native chat a conversation links to; chats run only on this host. */
@@ -40,6 +39,7 @@ export function chatLink(key: ConversationKey, chat: LinkableChat): ExternalConv
     paneKey: chatPaneKey(sessionId),
     sessionId,
     agent,
+    ...(bot?.kind === 'bot' ? { agentSwitchFence: 0 } : {}),
     ...(bot ? { bot } : {}),
     createdAt: Date.now()
   }
@@ -222,7 +222,7 @@ export class ChatDeliveries {
     }
     const outcome = await deliverToChat((await chats?.ensure()) ?? null, chatLink(key, chat), {
       ...delivery,
-      ...(chat.botSwitch ? { botSwitch: chat.botSwitch } : {}),
+      ...(chat.botSwitch ? { resolveSwitch: chat.botSwitch.resolve } : {}),
       admitted
     }).finally(() => {
       sending.delete(attempt)
