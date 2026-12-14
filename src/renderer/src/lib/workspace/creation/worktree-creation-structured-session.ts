@@ -17,6 +17,7 @@ import {
   seedCrossWindowWorktreeChatHandoff,
   type WorktreeCreationCrossWindowHandoff
 } from '@/lib/workspace/creation/worktree-creation-chat-draft-handoff'
+import { registerCrossWindowWorktreeChatHandoffSession } from '@/lib/workspace/creation/worktree-creation-cross-window-input-sync'
 import {
   openBackgroundDeclinedTerminal,
   openLayoutRefusedWorktreeTerminalFallback
@@ -230,7 +231,15 @@ export async function launchStructuredWorktreeSession(
         return { ...settled, cancelled: true, activation, primaryTabId }
       }
       chatOpened = primaryTabId !== null
-      queued.deliverToTab(primaryTabId, launch.promptDeliveryResult)
+      const deliveryDone = queued.deliverToTab(primaryTabId, launch.promptDeliveryResult)
+      registerCrossWindowWorktreeChatHandoffSession(
+        args.creationId,
+        primaryTabId,
+        agent,
+        handoff,
+        Boolean(plan.prompt?.trim() || promptAttachments?.length),
+        deliveryDone
+      )
       reached =
         chatOpened ||
         (!layoutRefused && launch.tab === null && (await launch.settlement).kind === 'terminal')

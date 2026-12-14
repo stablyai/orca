@@ -84,11 +84,6 @@ export default function PendingNativeChatCreation({
   const { composerError, reportComposerError } = useNativeChatComposerError(NO_COMMAND_CAUSES)
   const status = entry?.status
   const handedOff = entry?.chatInputHandedOff === true
-  const readOnly = entry?.chatInputReadOnly === true && status !== 'error'
-  const openingChatLabel = t(
-    'auto.components.worktree.creation.PendingNativeChatCreation.openingChat',
-    'Opening chat…'
-  )
   const heldMessage = entry ? pendingCreationHeldChatMessage(entry) : null
   const held = heldMessage !== null
   // After a send the steps card owns progress; before it, the empty state's loader line does.
@@ -98,7 +93,10 @@ export default function PendingNativeChatCreation({
   const transport = React.useMemo((): NativeChatStructuredComposerTransport => {
     const sendBlockedReason =
       handedOff && status !== 'error'
-        ? openingChatLabel
+        ? t(
+            'auto.components.worktree.creation.PendingNativeChatCreation.openingChat',
+            'Opening chat…'
+          )
         : status === 'error'
           ? t(
               'auto.components.worktree.creation.PendingNativeChatCreation.sendBlockedFailed',
@@ -159,7 +157,6 @@ export default function PendingNativeChatCreation({
   }, [
     creationId,
     handedOff,
-    openingChatLabel,
     options.snapshot,
     options.surface,
     reportComposerError,
@@ -280,7 +277,6 @@ export default function PendingNativeChatCreation({
                 draftScopeKey={pendingCreationChatDraftScopeKey(creationId)}
                 targetPtyId={null}
                 agent={agent}
-                unavailableHint={readOnly ? openingChatLabel : undefined}
                 structuredTransport={transport}
                 notices={notices}
                 workspacePending

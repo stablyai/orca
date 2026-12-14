@@ -176,7 +176,8 @@ export async function launchCreatedWorktreeInWindow(args: {
     startupAgent: result.worktree.createdWithAgent ?? undefined,
     backendSpawned,
     hostPlannedStartup: result.hostPlannedStartup === true,
-    focusOnCompletion: shouldActivateOnCompletion
+    focusOnCompletion: shouldActivateOnCompletion,
+    ...(crossWindowHandoff ? { skipRemovePending: true } : {})
   })
   return { ok: true }
 }

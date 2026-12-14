@@ -99,10 +99,21 @@ export type OwnershipWorktreeCreationLaunchPayload = {
   readonly isPairedHost?: boolean
 }
 
+export type OwnershipWorktreeCreationInputSyncPayload = {
+  readonly kind: 'worktree-creation-input-sync'
+  readonly creationId: string
+  readonly repoId: string
+  readonly composerDraftChanged: boolean
+  readonly composerDraft?: OwnershipWorktreeCreationComposerDraft
+  readonly newMessages?: readonly OwnershipWorktreeCreationQueuedChatMessage[]
+  readonly stagedAttachmentPaths?: readonly string[]
+}
+
 export type OwnershipAgentLaunchPayload =
   | OwnershipWorkItemDirectLaunchPayload
   | OwnershipSessionForkLaunchPayload
   | OwnershipWorktreeCreationLaunchPayload
+  | OwnershipWorktreeCreationInputSyncPayload
 
 export type OwnershipAgentLaunchRequest = {
   readonly requestId: string
@@ -173,7 +184,12 @@ function isOwnershipAgentLaunchRequest(raw: unknown): raw is OwnershipAgentLaunc
     return false
   }
   const kind = payload.kind
-  return kind === 'work-item-direct' || kind === 'session-fork' || kind === 'worktree-creation'
+  return (
+    kind === 'work-item-direct' ||
+    kind === 'session-fork' ||
+    kind === 'worktree-creation' ||
+    kind === 'worktree-creation-input-sync'
+  )
 }
 
 export function parseOwnershipAgentLaunchRequest(raw: unknown): OwnershipAgentLaunchRequest | null {

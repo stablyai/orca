@@ -1,6 +1,7 @@
 import { launchSessionForkInWindow } from '@/components/terminal-pane/session-fork/terminal-agent-session-fork-launch'
 import { translate } from '@/i18n/i18n'
 import { launchWorkItemDirectFromCrossWindowPayload } from '@/lib/workspace/creation/work-item/launch-work-item-direct-cross-window'
+import { applyCrossWindowWorktreeChatInputSync } from '@/lib/workspace/creation/worktree-creation-cross-window-input-sync'
 import { launchCreatedWorktreeFromCrossWindowPayload } from '@/lib/workspace/creation/worktree-creation-flow-launch'
 import {
   isWorkspaceOwnedByThisWindow,
@@ -63,6 +64,8 @@ async function executeOwnerWindowAgentLaunch(
     }
     case 'worktree-creation':
       return await launchCreatedWorktreeFromCrossWindowPayload(worktreeId, hostId, request.payload)
+    case 'worktree-creation-input-sync':
+      return applyCrossWindowWorktreeChatInputSync(request.payload)
   }
 }
 
