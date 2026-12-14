@@ -16,7 +16,10 @@ import { mergeWorktreeMetaForWrite } from '../loading-store/worktree-metadata/wo
 import { ownsRawIdBucket } from '../loading-store/workspace-lineage/metadata-lineage-operations'
 import { rebaseIfInside, relocationSessionPaths } from './repo-relocation-session-paths'
 import { getAutomationRunRepoId } from '../../../shared/automations/history/automation-run-identity'
-import { migrateWorktreeIdentity, migrateWorktreeSessions } from './worktree-identity-migration'
+import {
+  migrateWorktreeIdentity,
+  migrateSharedWorktreeSessions
+} from './worktree-identity-migration'
 
 export type RepoRelocationPersistenceOptions = {
   gitRemoteIdentity?: Repo['gitRemoteIdentity']
@@ -142,9 +145,10 @@ export function applyRepoRelocationToState(
       continue
     }
     const owns = (id: string) => ownsRawIdBucket(state, hostWorktreeTarget({ id, hostId }))
-    const migrate =
-      owns(oldWorktreeId) && owns(newWorktreeId) ? migrateWorktreeIdentity : migrateWorktreeSessions
-    const legacyChanged = migrate(state, oldWorktreeId, newWorktreeId, false, hostId, paths)
+    const legacyChanged =
+      owns(oldWorktreeId) && owns(newWorktreeId)
+        ? migrateWorktreeIdentity(state, oldWorktreeId, newWorktreeId, false, hostId, paths)
+        : migrateSharedWorktreeSessions(state, oldWorktreeId, newWorktreeId, hostId, paths)
     // Frontmatter keys span the whole partition, including nested worktrees.
     paths.skipFrontmatter = true
     const canonicalChanged = migrateWorktreeMetadataLocator(

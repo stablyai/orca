@@ -221,7 +221,25 @@ export function migrateWorktreeIdentity(
   return changed
 }
 
-export function migrateWorktreeSessions(
+export function migrateSharedWorktreeSessions(
+  state: WorktreeIdentityMigrationState,
+  oldWorktreeId: string,
+  newWorktreeId: string,
+  hostId: ExecutionHostId,
+  paths: WorktreeSessionPathRewriter
+): boolean {
+  let changed = migrateWorktreeSessions(state, oldWorktreeId, newWorktreeId, false, hostId, paths)
+  // Another host still uses the original preferences and may already own the destination.
+  for (const record of worktreeKeyedRecords(state)) {
+    if (oldWorktreeId in record && !(newWorktreeId in record)) {
+      record[newWorktreeId] = structuredClone(record[oldWorktreeId])
+      changed = true
+    }
+  }
+  return changed
+}
+
+function migrateWorktreeSessions(
   state: WorktreeIdentityMigrationState,
   oldWorktreeId: string,
   newWorktreeId: string,

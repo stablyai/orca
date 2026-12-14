@@ -96,7 +96,11 @@ export function renameTerminalSessions(dir: string, ids: ReadonlyMap<string, str
 }
 
 /** Bash and zsh history follows the hashed id; fish keeps its own file by session name. */
-export function renameShellHistories(root: string, ids: ReadonlyMap<string, string>): void {
+export function renameShellHistories(
+  root: string,
+  ids: ReadonlyMap<string, string>,
+  collision: 'skip' | 'fail' = 'skip'
+): void {
   if (!existsSync(root)) {
     return
   }
@@ -104,9 +108,13 @@ export function renameShellHistories(root: string, ids: ReadonlyMap<string, stri
   for (const [oldId, newId] of ids) {
     const from = join(root, hashWorktreeId(oldId))
     const to = join(root, hashWorktreeId(newId))
-    if (existsSync(from) && !existsSync(to)) {
-      renameSync(from, to)
-      renamed = true
+    if (existsSync(from)) {
+      if (!existsSync(to)) {
+        renameSync(from, to)
+        renamed = true
+      } else if (from !== to && collision === 'fail') {
+        throw new Error('Shell history already exists at the relocation destination')
+      }
     }
     // The history sweep keeps a folder whose meta names a live worktree.
     rewriteShellHistoryMeta(to, oldId, newId)

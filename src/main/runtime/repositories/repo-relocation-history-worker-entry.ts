@@ -22,7 +22,7 @@ function attempt(move: () => void): void {
 
 attempt(() => renameTerminalSessions(historyRoot, worktreeIds))
 for (const root of [historyRoot, ...wslRoots]) {
-  attempt(() => renameShellHistories(root, worktreeIds))
+  attempt(() => renameShellHistories(root, worktreeIds, 'fail'))
 }
 if (orchestrationDbPath) {
   attempt(() =>

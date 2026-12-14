@@ -26,6 +26,8 @@ it('moves local sessions and automation targets once even when SSH owns the raw 
     { displayName: 'Remote' },
     { instanceId: 'remote-instance', hostId: remote }
   )
+  state.ui.notificationsMutedByWorktree = { [oldId]: true }
+  state.ui.showDotfilesByWorktree = { [oldId]: true, [newId]: false }
   const original = {
     ...state.workspaceSession,
     activeWorktreeId: oldId,
@@ -92,6 +94,8 @@ it('moves local sessions and automation targets once even when SSH owns the raw 
     ])
   )
   expect(state.worktreeMeta[oldId]?.displayName).toBe('Remote')
+  expect(state.ui.notificationsMutedByWorktree).toEqual({ [oldId]: true, [newId]: true })
+  expect(state.ui.showDotfilesByWorktree).toEqual({ [oldId]: true, [newId]: false })
   expect(state.workspaceSession.activeWorktreeId).toBe(newId)
   expect(state.workspaceSession.markdownFrontmatterVisible).toEqual({ '/a/new/README.md': true })
   expect(state.workspaceSessionsByHostId.local?.activeWorktreeId).toBe(newId)

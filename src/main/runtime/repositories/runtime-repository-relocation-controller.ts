@@ -12,10 +12,6 @@ import { findProjectAtSameRealPath } from '../../workspaces/catalog/project-real
 import { assertNoProjectWorktreeCreate } from '../../workspaces/creation/worktree-create-in-flight'
 import { describeWslUncAccessDenied } from '../../wsl/filesystem/wsl-unc-access-denied'
 import type { StructuredSessionWorkspaceScope } from '../session-tabs/chat/structured-session-workspace-scope'
-import type {
-  StopTerminalsForWorktreeArgs,
-  StopTerminalsForWorktreeResult
-} from '../construction/runtime-host-service-calls'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { runtimePathsEqual } from '../workspaces/catalog/runtime-worktree-path-identity'
 import { runtimeRepoIsRegistrationCandidate } from '../workspaces/catalog/runtime-worktree-selection'
@@ -26,19 +22,19 @@ import {
   isSameOrSymlinkRoot,
   repairLinkedWorktrees
 } from './repo-relocation-git-checks'
-import { stopProjectProcessesForRelocation } from './repo-relocation-process-stop'
+import {
+  withProjectProcessesStopped,
+  type RepoRelocationProcessStopDeps
+} from './repo-relocation-process-stop'
 import { refuseWindowsDriveProject } from './windows-drive-folder-exemption'
 
-export type RuntimeRepositoryRelocationDependencies = {
+export type RuntimeRepositoryRelocationDependencies = RepoRelocationProcessStopDeps & {
   getStore: () => RuntimeStore | null
   resolveRepo: (selector: RuntimeRepoSelector) => Promise<Repo>
   assertAgentSessionStoreWritable: () => Promise<void>
   rekeyMigratedWorkspaceSessions: StructuredSessionWorkspaceScope['rekeyMigratedWorkspaceSessions']
   getOrchestrationDbPath?: () => string
   forgetTerminalTopology: (repoId: string) => void
-  stopTerminalsForWorktree: (
-    ...args: StopTerminalsForWorktreeArgs
-  ) => StopTerminalsForWorktreeResult
   invalidateResolvedWorktrees: () => void
   invalidateWorktreeScan: (repoId: string) => void
   notifyReposChanged: () => void
@@ -183,32 +179,39 @@ export class RuntimeRepositoryRelocationController {
     await this.deps.assertAgentSessionStoreWritable()
     const oldPath = repo.path
     const initialWorktreeIds = collectRelocatedWorktreeIds(store, repo, oldPath, newPath)
-    await stopProjectProcessesForRelocation(this.deps, repo, [...initialWorktreeIds.keys()])
+    const relocateRepoPath = store.relocateRepoPath.bind(store)
+    const { relocated, worktreeIds } = await withProjectProcessesStopped(
+      this.deps,
+      repo,
+      [...initialWorktreeIds.keys()],
+      () => {
+        assertWslMoveRepoWritable(store, repo)
+        assertNoProjectWorktreeCreate(repo)
 
-    assertWslMoveRepoWritable(store, repo)
-    assertNoProjectWorktreeCreate(repo)
-
-    const worktreeIds = collectRelocatedWorktreeIds(store, repo, oldPath, newPath)
-    for (const id of worktreeIds.keys()) {
-      if (!initialWorktreeIds.has(id)) {
-        throw new Error('Worktrees changed during relocation. Retry to stop the new worktrees.')
+        const worktreeIds = collectRelocatedWorktreeIds(store, repo, oldPath, newPath)
+        for (const id of worktreeIds.keys()) {
+          if (!initialWorktreeIds.has(id)) {
+            throw new Error('Worktrees changed during relocation. Retry to stop the new worktrees.')
+          }
+        }
+        const validated = new Map(sameHostRepos.map((row) => [row.id, row.path]))
+        // A newly registered symlink would not have participated in the realpath check.
+        if (
+          store
+            .getRepos()
+            .some(
+              (candidate) =>
+                candidate.id !== repo.id &&
+                runtimeRepoIsRegistrationCandidate(candidate, executionHostId) &&
+                validated.get(candidate.id) !== candidate.path
+            )
+        ) {
+          throw new Error('Registered projects changed during relocation. Retry the command.')
+        }
+        const relocated = relocateRepoPath(repo, newPath, worktreeIds, persistOptions)
+        return { relocated, worktreeIds }
       }
-    }
-    const validated = new Map(sameHostRepos.map((row) => [row.id, row.path]))
-    // A newly registered symlink would not have participated in the realpath check.
-    if (
-      store
-        .getRepos()
-        .some(
-          (candidate) =>
-            candidate.id !== repo.id &&
-            runtimeRepoIsRegistrationCandidate(candidate, executionHostId) &&
-            validated.get(candidate.id) !== candidate.path
-        )
-    ) {
-      throw new Error('Registered projects changed during relocation. Retry the command.')
-    }
-    const relocated = store.relocateRepoPath(repo, newPath, worktreeIds, persistOptions)
+    )
     try {
       await this.finishRelocation(store, relocated.repo)
     } finally {

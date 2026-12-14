@@ -3,7 +3,7 @@ import { buildSync } from 'esbuild'
 import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   getAppEnvironment,
@@ -128,13 +128,13 @@ async function setupRuntime(sandboxDir: string) {
   const dispatcher = new RpcDispatcher({ runtime, methods: [...REPO_METHODS] })
   const call = (method: string, params: RpcRequest['params']) =>
     dispatcher.dispatch({ id: 'req-1', authToken: 'test', method, params })
-  return { dataFile, journalDir, store, recordStore, journalDatabase, call }
+  return { runtime, dataFile, journalDir, store, recordStore, journalDatabase, call }
 }
 
 describe('repo.relocate', () => {
   it('relocates a moved Git repo across stores, histories, journal, and linked worktrees', async () => {
     const oldRepoPath = join(sandbox, 'old-parent', 'my-app')
-    const newRepoPath = join(sandbox, 'new-parent', 'my-app')
+    const newRepoPath = join(sandbox, 'new-parent', 'nested', 'my-app')
     const linkedWt = join(sandbox, 'linked-wt')
     await initGitRepo(oldRepoPath, 'initial', 'https://github.com/acme/my-app.git')
     await mkdir(join(oldRepoPath, 'packages'), { recursive: true })
@@ -353,7 +353,9 @@ describe('repo.relocate', () => {
     await mkdir(oldShellDir, { recursive: true })
     await writeFile(join(oldShellDir, 'meta.json'), JSON.stringify({ worktreeId: oldWorktreeId }))
 
-    await mkdir(join(sandbox, 'new-parent'), { recursive: true })
+    const admin = join(oldRepoPath, '.git', 'worktrees', 'linked-wt')
+    await writeFile(join(admin, 'gitdir'), `${relative(admin, join(linkedWt, '.git'))}\n`)
+    await mkdir(join(sandbox, 'new-parent', 'nested'), { recursive: true })
     await rename(oldRepoPath, newRepoPath)
 
     expect(await call('repo.relocate', { repo: `id:${repo.id}`, path: newRepoPath })).toMatchObject(
@@ -481,6 +483,18 @@ describe('repo.relocate', () => {
       const oldDir = join(getHistoryRoot(), hashWorktreeId(oldId))
       await mkdir(oldDir, { recursive: true })
       await writeFile(join(oldDir, 'history'), 'echo first')
+      const newDir = join(getHistoryRoot(), hashWorktreeId(newId))
+      await mkdir(newDir)
+      await writeFile(join(newDir, 'history'), 'echo second')
+      expect(await move()).toMatchObject({
+        ok: false,
+        error: { code: 'repo_relocation_incomplete', data: { pending: ['histories'] } }
+      })
+      expect(readPersistedState(dataFile).repos[0]).toMatchObject({
+        pendingRelocation: { chats: false, histories: true }
+      })
+      expect(readFileSync(join(newDir, 'history'), 'utf8')).toBe('echo second')
+      await rename(newDir, join(sandbox, 'saved-history'))
       expect(await move()).toMatchObject({ ok: true })
       expect(readFileSync(join(getHistoryRoot(), hashWorktreeId(newId), 'history'), 'utf8')).toBe(
         'echo first'
@@ -490,6 +504,42 @@ describe('repo.relocate', () => {
     } finally {
       journal.mockRestore()
     }
+  })
+
+  it('preserves the exiting pane and excludes spawns through the relocation commit', async () => {
+    const source = join(sandbox, 'source')
+    const destination = join(sandbox, 'destination')
+    await initGitRepo(source)
+    const { runtime, store, call } = await setupRuntime(sandbox)
+    await call('repo.add', { path: source, kind: 'git' })
+    const [repo] = store.getRepos()
+    const id = composeWorktreeId(repo.id, source)
+    const target = hostWorktreeTarget({ id, hostId: 'local' })
+    runtime.registerPty('active', id)
+    let spawnPath: Promise<string> | undefined
+    let reversible = false
+    runtime.setPtyController({
+      write: () => true,
+      kill: () => false,
+      getForegroundProcess: async () => null,
+      stopAndWait: async (ptyId) => {
+        reversible = runtime.intentionalPtyStops.isReversibleStopInFlight(ptyId)
+        spawnPath = runtime.acquireWorktreeTerminalSpawn(target).then((release) => {
+          release()
+          return store.getRepos()[0].path
+        })
+        await runtime.onPtyExit(ptyId, 0, undefined, { hostExitConfirmed: true })
+        return true
+      }
+    })
+    await rename(source, destination)
+    expect(await call('repo.relocate', { repo: `id:${repo.id}`, path: destination })).toMatchObject(
+      { ok: true }
+    )
+    expect({ spawnPath: await spawnPath, reversible }).toEqual({
+      spawnPath: destination,
+      reversible: true
+    })
   })
 
   it('allows only one project to claim a checkout during concurrent forced moves', async () => {

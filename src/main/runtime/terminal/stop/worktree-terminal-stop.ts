@@ -205,26 +205,35 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
         if (pastDeadline()) {
           return false
         }
+        // The exit can arrive before stopAndWait returns, so mark the pane for wake first.
+        const settle = options.keepHistory
+          ? this.intentionalPtyStops.mark(
+              ptyId,
+              'reversible',
+              this.ptysById.get(ptyId)?.incarnationId ?? null
+            )
+          : undefined
+        let confirmed = false
         try {
-          // Why: terminal.stop is a durable receipt; wait for provider exit so
-          // onPtyExit de-persists the tab before returning.
-          if (this.ptyController?.stopAndWait) {
-            // Why: the RPC deadline makes shutdown/list RPCs settle before the sweep deadline.
-            if (options.deadline !== undefined || options.keepHistory) {
-              return await this.ptyController.stopAndWait(ptyId, {
-                ...(options.keepHistory ? { keepHistory: true } : {}),
-                ...(options.deadline !== undefined
-                  ? { deadlineMs: teardownRpcDeadline(options.deadline) }
-                  : {})
-              })
-            }
+          if (!this.ptyController?.stopAndWait) {
+            return !options.keepHistory && Boolean(this.ptyController?.kill(ptyId))
+          }
+          if (options.deadline === undefined && !options.keepHistory) {
             return await this.ptyController.stopAndWait(ptyId)
           }
-          return !options.keepHistory && Boolean(this.ptyController?.kill(ptyId))
+          confirmed = await this.ptyController.stopAndWait(ptyId, {
+            ...(options.keepHistory ? { keepHistory: true } : {}),
+            ...(options.deadline !== undefined
+              ? { deadlineMs: teardownRpcDeadline(options.deadline) }
+              : {})
+          })
+          return confirmed
         } catch (error) {
           // A worktree sweep is best-effort per PTY; continue after provider errors.
           console.warn(`[runtime] failed to stop terminal ${ptyId}`, error)
           return false
+        } finally {
+          settle?.(confirmed)
         }
       }
       const stopResult = options.stopPty

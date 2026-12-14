@@ -201,6 +201,7 @@ export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreserv
       rekeyMigratedWorkspaceSessions: (pairs) => this.rekeyMigratedWorkspaceSessions(pairs),
       getOrchestrationDbPath: () => this.orchestrationDbPath(),
       forgetTerminalTopology: (repoId) => this.terminalTopologyRevisionByRepoId.delete(repoId),
+      terminalMutationLock: this.terminalMutationLock,
       stopTerminalsForWorktree: (...args) => this.stopTerminalsForWorktree(...args),
       invalidateResolvedWorktrees: () => this.invalidateResolvedWorktreeCache(),
       invalidateWorktreeScan: (repoId) => this.invalidateWorktreeScanCacheForRepo(repoId),
