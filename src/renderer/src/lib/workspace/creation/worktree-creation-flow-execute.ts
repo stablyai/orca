@@ -34,6 +34,7 @@ import {
   parseExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { isDirectUserPairedRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { dispatchWorktreeCreationInOwnerWindow } from '@/lib/workspace/creation/worktree-creation-cross-window-launch'
 import { launchCreatedWorktreeInWindow } from '@/lib/workspace/creation/worktree-creation-flow-launch'
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
@@ -230,7 +231,15 @@ function verifyRefusingHost(hostId: string | null | undefined, error: unknown): 
   if (host?.kind !== 'runtime' || !(error instanceof RuntimeRpcCallError)) {
     return
   }
-  if (error.code !== 'unauthorized') {
+  const environment = useAppStore
+    .getState()
+    .runtimeEnvironments.find((entry) => entry.id === host.environmentId)
+  // Managed, Connect and Relay hosts own their recovery; a forced check would bypass their backoff.
+  if (
+    error.code !== 'unauthorized' ||
+    !environment ||
+    !isDirectUserPairedRuntimeEnvironment(environment)
+  ) {
     return
   }
   void window.api.runtimeEnvironments

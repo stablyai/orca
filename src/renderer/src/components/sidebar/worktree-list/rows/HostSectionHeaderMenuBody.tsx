@@ -25,7 +25,10 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { sshConnectVerb } from '@/ssh/ssh-connect-verb'
 import { formatSshUserFacingError } from '@/components/settings/ssh/targets/ssh-user-facing-error'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { runtimePairingRepairRoute } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import {
+  isDirectUserPairedRuntimeEnvironment,
+  runtimePairingRepairRoute
+} from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { describeRuntimeCompatBlock } from '@/runtime/hosts/display/runtime-host-copy'
 import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
@@ -196,8 +199,12 @@ export function HostSectionHeaderMenuBody({
         } catch (err) {
           // Publish failed probes so the registry cannot retain stale compatibility.
           await useAppStore.getState().readRuntimeHostStatusSnapshots()
+          const environment = useAppStore
+            .getState()
+            .runtimeEnvironments.find((entry) => entry.id === parsed.environmentId)
           if (
-            repairRoute === 'access-link' &&
+            environment &&
+            isDirectUserPairedRuntimeEnvironment(environment) &&
             isHostAccessRevoked(readRuntimeHostStatusEntry(parsed.environmentId))
           ) {
             toast.error(rejectedHostMessage(row.label), {

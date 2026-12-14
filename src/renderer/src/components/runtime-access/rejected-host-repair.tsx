@@ -4,7 +4,7 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { runtimePairingRepairRoute } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { isDirectUserPairedRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeEnvironmentStatus } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { RuntimeRepairDialog } from './RuntimeRepairDialog'
 
@@ -66,7 +66,7 @@ export function useFailedSetupRepair(
   if (repaired && !failed) {
     setRepairedFor(null)
   }
-  if (!environment || runtimePairingRepairRoute(environment) !== 'access-link') {
+  if (!environment || !isDirectUserPairedRuntimeEnvironment(environment)) {
     return { state: null, message: null, openRepair, dialog: null }
   }
   // A refusal still showing the pairing the re-pair replaced is stale; a refusal of the new one is not.
