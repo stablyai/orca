@@ -56,7 +56,9 @@ export function prepareCodexResumeHome(
       target: args.target,
       launchEnv: args.launchEnv,
       accountRestart: args.accountRestart,
-      ...(args.useSelectedAccount ? { useSelectedAccount: true } : {})
+      ...(args.useSelectedAccount !== undefined
+        ? { useSelectedAccount: args.useSelectedAccount }
+        : {})
     })
   }
 }

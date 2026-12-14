@@ -126,6 +126,12 @@ export type AutomaticSwitchAdapter = {
     cutId: string
   ) => boolean
   terminal?: AutomaticSwitchTerminalAdapter
+  /** Advances a blocked Codex host selection once for a real resume launch. */
+  advanceBlockedSelectionForResume?(input: {
+    transcriptPath: string
+    activeHome: string
+    sourceHome: string
+  }): Promise<boolean>
   switch(
     request: HostAutomaticAccountSwitchRequest
   ): Promise<AutomaticAccountSwitchResult | undefined>

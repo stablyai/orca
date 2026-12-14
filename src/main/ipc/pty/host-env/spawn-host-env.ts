@@ -15,6 +15,7 @@ import {
   awaitWslAgentPluginGuestReadiness,
   loadWslHookRelayManager
 } from '../../../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
+import { setCodexResumeDispatchValidator } from '../../../codex/history/resume/codex-resume-account-eligibility'
 import type { CodexSessionResumePreparation } from '../../../codex/history/resume/codex-session-resume-home'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { isSafePtySessionId } from '../../../daemon/sessions/pty-session-id'
@@ -176,6 +177,15 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
         )
     })
     selectedCodexHomePath = resolution instanceof Promise ? await resolution : resolution
+  }
+  if (!args.preAdopted && args.resumeProviderSession) {
+    const validate = codexResumeHome?.validateDispatch
+    const boundHome = selectedCodexHomePath
+    validate?.(boundHome)
+    setCodexResumeDispatchValidator(
+      args.resumeProviderSession,
+      validate ? () => validate(boundHome) : null
+    )
   }
   // Its pending check reads the home's state DB, which starts a stopped distro's UNC home (E9).
   if (
