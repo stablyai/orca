@@ -12,6 +12,7 @@ import {
 import { DialogError } from '@/components/ui/dialog-parts'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import { runWorktreeBatchDelete } from '../../../sidebar/workspace-actions/deletion/delete-worktree-flow'
 import { toWorktreeDeleteIdentities } from '../../../sidebar/workspace-actions/deletion/worktree-delete-request'
@@ -35,7 +36,7 @@ export function SpaceReclaimDialog(): React.JSX.Element {
   const idleDays = useAppStore((s) =>
     normalizeSpaceReclaimIdleDays(s.settings?.workspaceSpaceReclaimIdleDays)
   )
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const hosts = useSpaceReclaimHosts()
   const { scanning, scan, rescan, dropCandidate } = useSpaceReclaimScan(hostId, idleDays)
   const [confirming, setConfirming] = useState<SpaceReclaimCandidate | null>(null)
