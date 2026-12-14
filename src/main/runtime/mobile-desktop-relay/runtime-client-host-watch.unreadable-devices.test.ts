@@ -2,6 +2,7 @@
 // refusal is worded per client. A phone keeps its text; a paired desktop client is told it is the
 // computer relaying the connection (not the server, nor itself) that can't read its devices.
 import { describe, expect, it } from 'vitest'
+import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
 import {
   UnreadableRelayedDevicesError,
   unreadableRelayedDevicesMessage,
@@ -11,7 +12,10 @@ import type { MobileDesktopRelayHost, MobileDesktopRelayHosts } from './mobile-d
 import type { RelayLink } from './mobile-desktop-relay-link'
 import { RuntimeClientHostWatch } from './runtime-client-host-watch'
 
-async function openRefusal(delegatedScope?: 'runtime'): Promise<unknown> {
+async function openRefusal(
+  delegatedScope?: 'runtime',
+  refusal: Error = new UnreadableRelayedDevicesError(unreadableRelayedDevicesMessage('phone'))
+): Promise<unknown> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: grantForOpen reads only these members.
   const hosts = {
     isOwnWslHost: async () => true,
@@ -21,7 +25,7 @@ async function openRefusal(delegatedScope?: 'runtime'): Promise<unknown> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: grantForOpen calls only get.
   const grants = {
     get: async () => {
-      throw new UnreadableRelayedDevicesError(unreadableRelayedDevicesMessage('phone'))
+      throw refusal
     }
   } as unknown as DelegatedPhoneGrantCache
   const watch = new RuntimeClientHostWatch({ hosts }, new Map(), grants, () => {})
@@ -53,5 +57,13 @@ describe('a relayed open whose desktop cannot read its own device list', () => {
     expect(await openRefusal('runtime')).toBe(
       'The computer relaying this connection cannot read its paired devices right now.'
     )
+  })
+
+  it('passes any other refusal to a desktop client unchanged', async () => {
+    const timeout = new RemoteRuntimeClientError(
+      'remote_runtime_unavailable',
+      'The server did not answer in time.'
+    )
+    expect(await openRefusal('runtime', timeout)).toBe('The server did not answer in time.')
   })
 })
