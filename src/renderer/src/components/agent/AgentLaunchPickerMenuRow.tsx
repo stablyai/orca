@@ -225,9 +225,6 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
             >
               <AgentIcon agent={entry.agent} size={14} />
               <span className="min-w-0 truncate text-left">{label}</span>
-              {anchorShortcut ? (
-                <DropdownMenuShortcut>{anchorShortcut}</DropdownMenuShortcut>
-              ) : null}
               {launchBlocked ? (
                 <span id={reasonId} className={ROW_STATUS_CLASS}>
                   {terminalPendingLabel()}
@@ -236,6 +233,9 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
                 <span className={ROW_STATUS_CLASS}>{chatUnavailableLabel(unavailable.reason)}</span>
               ) : surface === 'chat' && entrySetupLabel(entry) ? (
                 <span className={ROW_STATUS_CLASS}>{entrySetupLabel(entry)}</span>
+              ) : null}
+              {anchorShortcut ? (
+                <DropdownMenuShortcut>{anchorShortcut}</DropdownMenuShortcut>
               ) : null}
             </Button>
           </AgentDefaultContextMenu>
