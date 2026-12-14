@@ -24,6 +24,7 @@ import { useMarkdownPreviewAnnotations } from '../review/markdown-preview-annota
 type SearchReveal = {
   client: MarkdownPreviewDocumentClient
   query: string
+  matchCase: boolean
   match: MarkdownPreviewDocumentMatch | undefined
   settled: boolean
 }
@@ -31,6 +32,7 @@ type SearchReveal = {
 export function useMarkdownPreviewSearchReveal({
   client,
   query,
+  matchCase,
   activeMatch,
   blocks,
   components,
@@ -43,6 +45,7 @@ export function useMarkdownPreviewSearchReveal({
 }: {
   client: MarkdownPreviewDocumentClient
   query: string
+  matchCase: boolean
   activeMatch: MarkdownPreviewDocumentMatch | undefined
   blocks: MarkdownPreviewRenderedBlock[] | null
   components: Components
@@ -67,13 +70,18 @@ export function useMarkdownPreviewSearchReveal({
       return
     }
     const cancel = (): void => {
-      reveal.current = { client, query, match: activeMatch, settled: true }
+      reveal.current = { client, query, matchCase, match: activeMatch, settled: true }
     }
     return listenMarkdownPreviewScrollInput(container, cancel)
-  }, [activeMatch, client, query, rootRef])
+  }, [activeMatch, client, query, matchCase, rootRef])
   useEffect(() => {
     const previous = reveal.current
-    if (previous?.client === client && previous.query === query && previous.match === undefined) {
+    if (
+      previous?.client === client &&
+      previous.query === query &&
+      previous.matchCase === matchCase &&
+      previous.match === undefined
+    ) {
       // Manual input during indexing cancels its first result, while Next can still navigate.
       previous.match = activeMatch
       return
@@ -82,7 +90,7 @@ export function useMarkdownPreviewSearchReveal({
       rootRef.current?.dispatchEvent(new Event(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT))
       virtualizer.scrollToIndex(activeMatch.block, { align: 'center' })
     }
-  }, [activeMatch, client, navigationRequest, query, rootRef, virtualizer])
+  }, [activeMatch, client, navigationRequest, query, matchCase, rootRef, virtualizer])
   useEffect(() => {
     const body = bodyRef.current
     const container = rootRef.current
@@ -93,7 +101,10 @@ export function useMarkdownPreviewSearchReveal({
       ? body.querySelector<HTMLElement>(`[data-preview-block-index="${activeMatch.block}"]`)
       : null
     const ranges = block
-      ? applyMarkdownPreviewSearchHighlights(searchInstance, block, query, { documentOnly: true })
+      ? applyMarkdownPreviewSearchHighlights(searchInstance, block, query, {
+          documentOnly: true,
+          matchCase
+        })
       : []
     if (!block) {
       clearMarkdownPreviewSearchHighlights(searchInstance)
@@ -104,7 +115,10 @@ export function useMarkdownPreviewSearchReveal({
     const range = ranges[activeMatch?.occurrence ?? -1]
     const previous = reveal.current
     const same =
-      previous?.client === client && previous.query === query && previous.match === activeMatch
+      previous?.client === client &&
+      previous.query === query &&
+      previous.matchCase === matchCase &&
+      previous.match === activeMatch
     if (
       activeMatch &&
       range &&
@@ -130,7 +144,7 @@ export function useMarkdownPreviewSearchReveal({
         bounds.top < viewport.bottom &&
         !horizontalOffset
       ) {
-        reveal.current = { client, query, match: activeMatch, settled: true }
+        reveal.current = { client, query, matchCase, match: activeMatch, settled: true }
         container.dispatchEvent(new Event(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT))
       } else {
         scrollMarkdownPreviewTo(
@@ -138,7 +152,7 @@ export function useMarkdownPreviewSearchReveal({
           getMarkdownPreviewAnchorScrollTop(container, range, 'center'),
           scrollMarks
         )
-        reveal.current = { client, query, match: activeMatch, settled: false }
+        reveal.current = { client, query, matchCase, match: activeMatch, settled: false }
       }
     }
     return () => clearMarkdownPreviewSearchHighlights(searchInstance)
@@ -150,6 +164,7 @@ export function useMarkdownPreviewSearchReveal({
     client,
     components,
     query,
+    matchCase,
     rootRef,
     searchInstance,
     navigationRequest,
