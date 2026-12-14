@@ -68,6 +68,10 @@ Fill in every section of [`.github/pull_request_template.md`](https://github.com
 
 Version bumps, tags, and releases are maintainer-managed. Do not include release version changes unless a maintainer asks. Maintainers cut releases with the [Cut Release](https://github.com/stablyai/orca/actions/workflows/release-cut.yml) workflow.
 
+### Community PRs
+
+We genuinely appreciate every bug fix, idea, and PR from the community. Because Orca ships fast with AI-assisted workflows, maintainers may directly adapt, re-implement, or fold your idea or fix into a fresh PR rather than going back and forth on the original PR first. When we do, we will credit you (including co-authorship where appropriate) and link back to your PR.
+
 ## Getting Help
 
 Ask questions on [Discord](https://discord.gg/fzjDKHxv8Q), or open an [issue](https://github.com/stablyai/orca/issues/new/choose) for bugs and feature requests.
