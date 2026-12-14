@@ -25,7 +25,13 @@ import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data
 const REMOTE_BOT_HOME = '\0remote-bot-home'
 
 export type ResolvedWorkspaceBotOwner =
-  | { kind: 'bot'; installationId?: string; botId: string; how?: WorkspaceBotOwner['how'] }
+  | {
+      kind: 'bot'
+      installationId?: string
+      botId: string
+      how?: WorkspaceBotOwner['how']
+      placement?: WorkspaceBotOwner['placement']
+    }
   | { kind: 'home'; folderWorkspaceId: string }
   | { kind: 'remote-bot' }
 

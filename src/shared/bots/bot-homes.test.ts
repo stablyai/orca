@@ -373,4 +373,113 @@ describe('getBotWorkerWorktrees and sidebar parity (STA-24056)', () => {
       legacyChild.id
     ])
   })
+
+  it('lists explicit top-level stamped rows under Projects, skips Hide, and leaves old stamped rows under the agent', () => {
+    const homeNova = makeFolder('fw-nova-home')
+    const novaOwner: BotOwnerMatchTarget = {
+      botId: NOVA_ID,
+      hostId: 'local',
+      installationId: INST
+    }
+    const oldStamp: WorkspaceBotOwner = { installationId: INST, botId: NOVA_ID, how: 'created' }
+    const topLevelStamp: WorkspaceBotOwner = { ...oldStamp, placement: 'top-level' }
+
+    const explicitTop = makeWorktree('repo-1::/work/explicit-top', { botOwner: topLevelStamp })
+    const explicitTopChild = makeWorktree('repo-1::/work/explicit-top-child', {
+      botOwner: topLevelStamp
+    })
+    const explicitTopUnstampedChild = makeWorktree('repo-1::/work/explicit-top-unstamped-child')
+    const pairedExplicitTop = makeWorktree('repo-srv::/srv/paired-explicit-top', {
+      repoId: 'repo-srv',
+      hostId: 'runtime:env-srv',
+      botOwner: topLevelStamp
+    })
+    const explicitTopFolder = makeFolder('fw-explicit-top', topLevelStamp)
+    const explicitTopFolderRow = getFolderWorkspaceWorktree(explicitTopFolder)
+    const oldStampedTop = makeWorktree('repo-1::/work/old-stamped-top', { botOwner: oldStamp })
+    const childUnderHome = makeWorktree('repo-1::/work/home-child', { botOwner: oldStamp })
+
+    const childrenByParent = new Map<string, readonly Worktree[]>([
+      [getFolderWorkspaceHostIdentity(homeNova), [childUnderHome]],
+      [getWorktreeHostIdentity(explicitTop), [explicitTopChild, explicitTopUnstampedChild]]
+    ])
+    const allWorktrees = [
+      explicitTop,
+      explicitTopChild,
+      explicitTopUnstampedChild,
+      pairedExplicitTop,
+      oldStampedTop,
+      childUnderHome
+    ]
+    const allRows = [...allWorktrees, explicitTopFolderRow]
+
+    const hidden = getBotListedWorktreeIdentities([homeNova], childrenByParent, {
+      rows: allRows,
+      owners: [novaOwner]
+    })
+    expect(withoutBotListedWorktrees(allWorktrees, hidden).map((w) => w.id)).toEqual([
+      explicitTop.id,
+      explicitTopChild.id,
+      explicitTopUnstampedChild.id,
+      pairedExplicitTop.id
+    ])
+    expect(withoutBotListedFolderWorkspaces([explicitTopFolder], hidden).map((f) => f.id)).toEqual([
+      explicitTopFolder.id
+    ])
+
+    const tree = getBotWorkerWorktrees(homeNova, childrenByParent, {
+      rows: allRows,
+      owner: novaOwner
+    })
+    expect(new Set(tree.childWorktrees.map((w) => w.id))).toEqual(
+      new Set([childUnderHome.id, oldStampedTop.id])
+    )
+    expect(new Set(collectListedIdentities(tree))).toEqual(hidden)
+
+    const revealOwner: SidebarRevealOwner = {
+      kind: 'bot',
+      entryKey: `local/${NOVA_ID}`,
+      home: homeNova,
+      botId: NOVA_ID,
+      hostId: 'local',
+      installationId: INST,
+      hidden: false,
+      hostDown: false
+    }
+    const workerOwners = buildBotWorkerOwners([revealOwner], childrenByParent, allRows)
+    for (const projectRow of [
+      explicitTop,
+      explicitTopChild,
+      explicitTopUnstampedChild,
+      pairedExplicitTop,
+      explicitTopFolderRow
+    ]) {
+      const target = resolveSidebarRevealTarget({
+        botsEnabled: true,
+        hideBotCreatedWorkspaces: true,
+        owners: [revealOwner],
+        workerOwners,
+        activeView: 'terminal',
+        activeWorkspaceId: projectRow.id,
+        activeHostId: projectRow.hostId ?? 'local',
+        frontTab: null,
+        activeIsArchived: false
+      })
+      expect(target.section).toBe('projects')
+    }
+    for (const agentRow of [oldStampedTop, childUnderHome]) {
+      const target = resolveSidebarRevealTarget({
+        botsEnabled: true,
+        hideBotCreatedWorkspaces: true,
+        owners: [revealOwner],
+        workerOwners,
+        activeView: 'terminal',
+        activeWorkspaceId: agentRow.id,
+        activeHostId: agentRow.hostId ?? 'local',
+        frontTab: null,
+        activeIsArchived: false
+      })
+      expect(target.section).toBe('bots')
+    }
+  })
 })

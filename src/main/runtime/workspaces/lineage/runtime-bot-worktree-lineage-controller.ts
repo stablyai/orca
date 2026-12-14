@@ -93,6 +93,11 @@ export class BotWorktreeLineageController extends RuntimeWorktreeLineageControll
           childHostId
         )
       : resolution
-    return botCaller.botOwner ? { ...placed, botOwner: botCaller.botOwner } : placed
+    const botOwner = botCaller.botOwner
+      ? input.noParent === true
+        ? { ...botCaller.botOwner, placement: 'top-level' as const }
+        : botCaller.botOwner
+      : undefined
+    return botOwner ? { ...placed, botOwner } : placed
   }
 }

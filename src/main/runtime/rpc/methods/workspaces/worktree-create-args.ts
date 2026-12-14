@@ -104,7 +104,13 @@ export function buildManagedWorktreeCreateArgs(
     createdWithAgent: params.createdWithAgent ?? params.startupAgent,
     ...provenance,
     ...(params.botOwner && origin?.pairedDeviceId && origin.callerScope?.kind !== 'bot-share'
-      ? { botOwner: { ...params.botOwner, how: 'created' as const } }
+      ? {
+          botOwner: {
+            ...params.botOwner,
+            how: 'created' as const,
+            ...(params.noParent === true ? { placement: 'top-level' as const } : {})
+          }
+        }
       : {}),
     // Only user-visible creates offer offline fallback; automation retains the network error.
     ...(hostAutomationCreate ? {} : { allowLocalBaseFallback: true }),

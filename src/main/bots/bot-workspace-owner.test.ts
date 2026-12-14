@@ -244,15 +244,14 @@ describe('durable workspace botOwner (step 1)', () => {
     })
     vi.spyOn(controller, 'readStoreInstallationId').mockResolvedValue(INST_ALPHA)
 
+    const createdStamp = { installationId: INST_ALPHA, botId: BOT_NOVA_ID, how: 'created' } as const
+    const topStamp = { ...createdStamp, placement: 'top-level' } as const
+
     const workerRes = await controller.resolveCreate({
       parentWorkspace: `folder:${HOME_NOVA}`,
       callerTerminalHandle: 'term-bot-home'
     })
-    expect(workerRes.botOwner).toEqual({
-      installationId: INST_ALPHA,
-      botId: BOT_NOVA_ID,
-      how: 'created'
-    })
+    expect(workerRes.botOwner).toEqual(createdStamp)
     metas[workerId] = makeMeta(workerId, { botOwner: workerRes.botOwner })
 
     const topRes = await controller.resolveCreate({
@@ -260,11 +259,7 @@ describe('durable workspace botOwner (step 1)', () => {
       callerTerminalHandle: 'term-worker'
     })
     expect(topRes.kind).toBe('none')
-    expect(topRes.botOwner).toEqual({
-      installationId: INST_ALPHA,
-      botId: BOT_NOVA_ID,
-      how: 'created'
-    })
+    expect(topRes.botOwner).toEqual(topStamp)
     metas[topLevelId] = makeMeta(topLevelId, { botOwner: topRes.botOwner })
 
     const subRes = await controller.resolveCreate({
@@ -272,11 +267,7 @@ describe('durable workspace botOwner (step 1)', () => {
       callerTerminalHandle: 'term-top-level'
     })
     expect(subRes.kind).toBe('none')
-    expect(subRes.botOwner).toEqual({
-      installationId: INST_ALPHA,
-      botId: BOT_NOVA_ID,
-      how: 'created'
-    })
+    expect(subRes.botOwner).toEqual(topStamp)
 
     const topRow = mergeWorktree(
       'repo-demo',
@@ -290,16 +281,22 @@ describe('durable workspace botOwner (step 1)', () => {
       metas[topLevelId]
     )
     const subRow = makeWorktreeRow(subWorkerId, { botOwner: subRes.botOwner })
+    const legacyTopRow = makeWorktreeRow('repo-demo::/work/wt-legacy-top', {
+      botOwner: createdStamp
+    })
     const humanRow = makeWorktreeRow('repo-demo::/work/wt-human')
     const homeNova = store.getFolderWorkspace!(HOME_NOVA)!
 
     const hidden = getBotListedWorktreeIdentities([homeNova], new Map(), {
-      rows: [topRow, subRow, humanRow],
+      rows: [topRow, subRow, legacyTopRow, humanRow],
       owners: [{ botId: BOT_NOVA_ID, hostId: 'local', installationId: INST_ALPHA }]
     })
-    expect(hidden.has(getWorktreeHostIdentity(topRow))).toBe(true)
-    expect(hidden.has(getWorktreeHostIdentity(subRow))).toBe(true)
-    expect(hidden.has(getWorktreeHostIdentity(humanRow))).toBe(false)
+    expect([
+      hidden.has(getWorktreeHostIdentity(topRow)),
+      hidden.has(getWorktreeHostIdentity(subRow)),
+      hidden.has(getWorktreeHostIdentity(legacyTopRow)),
+      hidden.has(getWorktreeHostIdentity(humanRow))
+    ]).toEqual([false, false, true, false])
 
     const revealOwners = buildBotWorkerOwners(
       [
@@ -315,20 +312,20 @@ describe('durable workspace botOwner (step 1)', () => {
         }
       ],
       new Map(),
-      [topRow, subRow, humanRow]
+      [topRow, subRow, legacyTopRow, humanRow]
     )
-    expect(revealOwners.get(getWorktreeHostIdentity(topRow))).toEqual({
+    expect([
+      revealOwners.has(getWorktreeHostIdentity(topRow)),
+      revealOwners.has(getWorktreeHostIdentity(subRow)),
+      revealOwners.has(getWorktreeHostIdentity(humanRow))
+    ]).toEqual([false, false, false])
+    expect(revealOwners.get(getWorktreeHostIdentity(legacyTopRow))).toEqual({
       entryKey: `local/${BOT_NOVA_ID}`,
       ancestors: []
     })
-    expect(revealOwners.get(getWorktreeHostIdentity(subRow))).toEqual({
-      entryKey: `local/${BOT_NOVA_ID}`,
-      ancestors: []
-    })
-    expect(revealOwners.has(getWorktreeHostIdentity(humanRow))).toBe(false)
   })
 
-  it('keeps the dispatch task and run on a new top-level worker create from a bot home', async () => {
+  it('keeps the dispatch task and run on a new-child worker create from a bot home', async () => {
     const { store } = makeInMemoryStore()
     const folder = makeFolder(HOME_NOVA)
     const controller = new BotWorktreeLineageController({
@@ -340,8 +337,11 @@ describe('durable workspace botOwner (step 1)', () => {
     })
     vi.spyOn(controller, 'readStoreInstallationId').mockResolvedValue(INST_ALPHA)
     const dispatch = { taskId: 'task-1', orchestrationRunId: 'run-1' }
-    const create = { noParent: true, callerTerminalHandle: 'term', orchestrationContext: dispatch }
-    const res = await controller.resolveCreate(create)
+    const res = await controller.resolveCreate({
+      parentWorkspace: `folder:${HOME_NOVA}`,
+      callerTerminalHandle: 'term',
+      orchestrationContext: dispatch
+    })
     expect(res).toMatchObject({ parent: { workspaceKey: `folder:${HOME_NOVA}` }, ...dispatch })
   })
 
@@ -688,7 +688,8 @@ describe('durable workspace botOwner (step 1)', () => {
     expect(topFromLegacy.botOwner).toEqual({
       installationId: INST_ALPHA,
       botId: BOT_NOVA_ID,
-      how: 'created'
+      how: 'created',
+      placement: 'top-level'
     })
 
     // Deleted agent's stamp is ignored on read and never inherited onto new workspaces.

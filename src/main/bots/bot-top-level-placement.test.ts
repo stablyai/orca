@@ -1,0 +1,313 @@
+import { describe, expect, it, vi } from 'vitest'
+import { BotWorktreeLineageController } from '../runtime/workspaces/lineage/runtime-bot-worktree-lineage-controller'
+import { WorktreeCreate } from '../../shared/rpc-contract/workspaces/worktree-create-params'
+import { buildManagedWorktreeCreateArgs } from '../runtime/rpc/methods/workspaces/worktree-create-args'
+import { resolveWorkerWorktreeCreationTarget } from '../runtime/rpc/methods/orchestration/worker/start/placement/worker-worktree-creation'
+import { buildRuntimeWorktreePsSummaries } from '../runtime/workspaces/process-listing/runtime-worktree-ps-summaries'
+import { collectAgentWorkspaceSet } from '../runtime/workspaces/process-listing/agent-workspace-set'
+import { getBotListedWorktreeIdentities, getBotWorkerWorktrees } from '../../shared/bots/bot-homes'
+import {
+  buildBotWorkerOwners,
+  resolveSidebarRevealTarget
+} from '../../shared/sidebar-list/sidebar-reveal-target'
+import { getWorktreeHostIdentity } from '../../shared/worktree/host-qualified-identity'
+import { getFolderWorkspaceHostIdentity } from '../../shared/folder-workspaces/folder-workspace-worktree'
+import { normalizeFolderWorkspaces } from '../../shared/folder-workspaces/folder-workspaces'
+import { makeTestBot } from './bot.test-fixture'
+import type { WorktreeMeta } from '../../shared/worktree/meta-types'
+import type { Worktree } from '../../shared/worktree/types'
+import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
+import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
+import type { ResolvedWorktree } from '../runtime/workspaces/catalog/runtime-worktree-path-identity'
+
+const INST_ALPHA = 'inst-alpha'
+const AGENT_NOVA_ID = 'agent-nova'
+const HOME_NOVA = 'folder-home-nova'
+
+function stub<T>(value: unknown): T {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only the members exercised by the unit under test.
+  return value as T
+}
+
+function makeFolder(id: string): FolderWorkspace {
+  return {
+    id,
+    projectGroupId: 'pg-demo',
+    name: id,
+    folderPath: `/folders/${id}`,
+    connectionId: null,
+    executionHostId: 'local',
+    linkedTask: null,
+    comment: '',
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    lastActivityAt: 10,
+    createdAt: 1,
+    updatedAt: 1
+  }
+}
+
+function makeMeta(id: string, overrides: Partial<WorktreeMeta> = {}): WorktreeMeta {
+  return {
+    displayName: id,
+    comment: '',
+    linkedIssue: null,
+    linkedPR: null,
+    linkedLinearIssue: null,
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    lastActivityAt: 0,
+    instanceId: `${id}#1`,
+    ...overrides
+  }
+}
+
+function makeWorktreeRow(id: string, overrides: Partial<ResolvedWorktree> = {}): ResolvedWorktree {
+  const [repoId = 'repo-demo', path = `/work/${id}`] = id.split('::')
+  return {
+    id,
+    repoId,
+    path,
+    head: 'abc123',
+    branch: 'main',
+    isBare: false,
+    isMainWorktree: false,
+    displayName: id,
+    comment: '',
+    linkedIssue: null,
+    linkedPR: null,
+    linkedLinearIssue: null,
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    lastActivityAt: 10,
+    hostId: 'local',
+    instanceId: `${id}#1`,
+    lineage: null,
+    parentWorktreeId: null,
+    childWorktreeIds: [],
+    git: { path, head: 'abc123', branch: 'main', isBare: false, isMainWorktree: false },
+    ...overrides
+  }
+}
+
+describe('explicit top-level placement from an agent home', () => {
+  it('places --no-parent and new-top-level under the project while keeping new-child under the agent', async () => {
+    const folder = makeFolder(HOME_NOVA)
+    const metas: Record<string, WorktreeMeta> = {}
+    const store = stub<RuntimeStore>({
+      getSettings: () => ({ botsEnabled: true }),
+      getRepos: () => [{ id: 'repo-demo', displayName: 'Demo', path: '/repos/demo' }],
+      getBots: () => [
+        makeTestBot({ id: AGENT_NOVA_ID, name: 'Nova', folderWorkspaceId: HOME_NOVA })
+      ],
+      getFolderWorkspace: (id: string) => (id === HOME_NOVA ? folder : undefined),
+      getFolderWorkspaces: () => [folder],
+      getWorktreeMeta: (id: string) => metas[id],
+      getAllWorktreeMeta: () => metas,
+      peekWorktreeMetaForHost: (id: string) => metas[id],
+      getWorktreeLineage: () => undefined,
+      getAllWorktreeLineage: () => ({}),
+      getWorkspaceLineage: () => undefined,
+      getAllWorkspaceLineage: () => ({}),
+      getAllCrossStoreWorkspaceLineage: () => ({})
+    })
+    const controller = new BotWorktreeLineageController({
+      getStore: () => store,
+      getDb: () => null,
+      resolveWorkspace: async () => ({ kind: 'folder', folder, hostId: 'local' }),
+      showTerminal: async () => ({ worktreeId: `folder:${HOME_NOVA}` }),
+      getSessionWorkspaceKey: async (id) => {
+        if (id === 'sess-nova-home') {
+          return `folder:${HOME_NOVA}`
+        }
+        throw new Error('unknown_session')
+      }
+    })
+    vi.spyOn(controller, 'readStoreInstallationId').mockResolvedValue(INST_ALPHA)
+    const dispatch = { taskId: 'task-1', orchestrationRunId: 'run-1' }
+
+    // worktree create --no-parent from Home Chat stays top-level and keeps the durable owner stamp.
+    const cliCreateArgs = buildManagedWorktreeCreateArgs(
+      WorktreeCreate.parse({
+        repo: 'repo-demo',
+        noParent: true,
+        callerAgentSessionId: 'sess-nova-home'
+      }),
+      {}
+    )
+    const cliNoParentRes = await controller.resolveCreate(cliCreateArgs.lineage)
+    expect(cliNoParentRes).toEqual({
+      kind: 'none',
+      warnings: [],
+      botOwner: {
+        installationId: INST_ALPHA,
+        botId: AGENT_NOVA_ID,
+        how: 'created',
+        placement: 'top-level'
+      }
+    })
+
+    // worker-start --worktree new-top-level from Home Chat does the same.
+    const topTarget = await resolveWorkerWorktreeCreationTarget({
+      runtime: stub({ showManagedWorktree: vi.fn() }),
+      requestedWorktree: 'new-top-level',
+      repo: 'repo-demo',
+      callerWorktreeId: `folder:${HOME_NOVA}`
+    })
+    expect(topTarget).toEqual({ repoSelector: 'repo-demo' })
+    const topWorkerRes = await controller.resolveCreate({
+      noParent: true,
+      callerTerminalHandle: 'orca_session_id:sess-nova-home',
+      callerAgentSessionId: 'sess-nova-home',
+      orchestrationContext: dispatch
+    })
+    expect(topWorkerRes).toEqual({
+      kind: 'none',
+      warnings: [],
+      botOwner: {
+        installationId: INST_ALPHA,
+        botId: AGENT_NOVA_ID,
+        how: 'created',
+        placement: 'top-level'
+      }
+    })
+
+    // worker-start --worktree new-child from Home Chat stays under the agent and keeps dispatch lineage.
+    const childTarget = await resolveWorkerWorktreeCreationTarget({
+      runtime: stub({ showManagedWorktree: vi.fn() }),
+      requestedWorktree: 'new-child',
+      repo: 'repo-demo',
+      callerWorktreeId: `folder:${HOME_NOVA}`
+    })
+    expect(childTarget).toEqual({
+      repoSelector: 'repo-demo',
+      parentFolderWorkspace: `folder:${HOME_NOVA}`
+    })
+    const childWorkerRes = await controller.resolveCreate({
+      parentWorkspace: childTarget.parentFolderWorkspace,
+      noParent: false,
+      callerTerminalHandle: 'orca_session_id:sess-nova-home',
+      callerAgentSessionId: 'sess-nova-home',
+      orchestrationContext: dispatch
+    })
+    expect(childWorkerRes).toMatchObject({
+      kind: 'lineage',
+      parent: { workspaceKey: `folder:${HOME_NOVA}` },
+      ...dispatch,
+      botOwner: { installationId: INST_ALPHA, botId: AGENT_NOVA_ID, how: 'created' }
+    })
+    expect(childWorkerRes.botOwner?.placement).toBeUndefined()
+
+    // Sidebar lists explicit top-level creates under Projects, while ps attribution & sharing still see Nova.
+    const topId = 'repo-demo::/work/wt-home-no-parent'
+    const childId = 'repo-demo::/work/wt-home-child'
+    metas[topId] = makeMeta(topId, { botOwner: cliNoParentRes.botOwner })
+    metas[childId] = makeMeta(childId, { botOwner: childWorkerRes.botOwner })
+    const topRow = makeWorktreeRow(topId, { botOwner: cliNoParentRes.botOwner })
+    const childRow = makeWorktreeRow(childId, { botOwner: childWorkerRes.botOwner })
+    const childrenByParent = new Map<string, readonly Worktree[]>([
+      [getFolderWorkspaceHostIdentity(folder), [childRow]]
+    ])
+    const novaOwner = {
+      botId: AGENT_NOVA_ID,
+      hostId: 'local' as const,
+      installationId: INST_ALPHA
+    }
+    const hidden = getBotListedWorktreeIdentities([folder], childrenByParent, {
+      rows: [topRow, childRow],
+      owners: [novaOwner]
+    })
+    expect(hidden.has(getWorktreeHostIdentity(topRow))).toBe(false)
+    expect(hidden.has(getWorktreeHostIdentity(childRow))).toBe(true)
+
+    const agentTree = getBotWorkerWorktrees(folder, childrenByParent, {
+      rows: [topRow, childRow],
+      owner: novaOwner
+    })
+    expect(agentTree.childWorktrees.map((w) => w.id)).toEqual([childId])
+
+    const revealOwner = {
+      kind: 'bot' as const,
+      entryKey: `local/${AGENT_NOVA_ID}`,
+      home: folder,
+      botId: AGENT_NOVA_ID,
+      hostId: 'local' as const,
+      installationId: INST_ALPHA,
+      hidden: false,
+      hostDown: false
+    }
+    const workerOwners = buildBotWorkerOwners([revealOwner], childrenByParent, [topRow, childRow])
+    expect(
+      resolveSidebarRevealTarget({
+        botsEnabled: true,
+        hideBotCreatedWorkspaces: true,
+        owners: [revealOwner],
+        workerOwners,
+        activeView: 'terminal',
+        activeWorkspaceId: topId,
+        activeHostId: 'local',
+        frontTab: null,
+        activeIsArchived: false
+      })
+    ).toEqual({ section: 'projects', worktreeId: topId, executionHostId: 'local' })
+
+    const summaries = buildRuntimeWorktreePsSummaries({
+      store,
+      resolvedWorktrees: [topRow, childRow],
+      platformByRepoId: new Map([['repo-demo', 'darwin']])
+    })
+    expect([...summaries.values()].find((s) => s.worktreeId === topId)?.bot).toBe('Nova')
+    expect(
+      collectAgentWorkspaceSet(store, [topRow, childRow], AGENT_NOVA_ID, INST_ALPHA)?.keys.has(
+        `worktree:${topId}`
+      )
+    ).toBe(true)
+
+    // Children created under an explicit top-level workspace inherit top-level placement so they stay nested under it.
+    const childFromTopController = new BotWorktreeLineageController({
+      getStore: () => store,
+      getDb: () => null,
+      resolveWorkspace: async () => ({ kind: 'worktree', worktree: topRow }),
+      showTerminal: async () => ({ worktreeId: topId }),
+      getSessionWorkspaceKey: async () => {
+        throw new Error('unused')
+      }
+    })
+    vi.spyOn(childFromTopController, 'readStoreInstallationId').mockResolvedValue(INST_ALPHA)
+    const nestedUnderTop = await childFromTopController.resolveCreate({
+      parentWorktree: topId,
+      callerTerminalHandle: 'term-top'
+    })
+    expect(nestedUnderTop).toMatchObject({
+      kind: 'lineage',
+      botOwner: {
+        installationId: INST_ALPHA,
+        botId: AGENT_NOVA_ID,
+        how: 'created',
+        placement: 'top-level'
+      }
+    })
+
+    // Profile reload preserves folder botOwner.placement across restarts.
+    const topLevelFolder: FolderWorkspace = {
+      ...makeFolder('folder-top-level'),
+      botOwner: {
+        installationId: INST_ALPHA,
+        botId: AGENT_NOVA_ID,
+        how: 'created',
+        placement: 'top-level'
+      }
+    }
+    const reloaded = normalizeFolderWorkspaces(
+      [topLevelFolder],
+      [stub({ id: 'pg-demo', name: 'Demo', parentPath: '/folders', connectionId: null })]
+    )
+    expect(reloaded[0]?.botOwner).toEqual(topLevelFolder.botOwner)
+  })
+})

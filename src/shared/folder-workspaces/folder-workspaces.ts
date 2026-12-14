@@ -30,8 +30,12 @@ function normalizeWorkspaceBotOwner(value: unknown): WorkspaceBotOwner | undefin
   ) {
     return undefined
   }
+  const placement =
+    'placement' in value && value.placement === 'top-level'
+      ? { placement: 'top-level' as const }
+      : {}
   const released = 'released' in value && value.released === true ? { released: true as const } : {}
-  return { installationId, botId, how, ...released }
+  return { installationId, botId, how, ...placement, ...released }
 }
 
 export function normalizeFolderWorkspaceName(

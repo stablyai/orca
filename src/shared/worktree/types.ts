@@ -195,6 +195,8 @@ export type WorkspaceBotOwner = {
   installationId: string
   botId: string
   how: 'created' | 'handed-over'
+  /** Set when explicitly created without a parent (`--no-parent` / `new-top-level`); lists under its project. */
+  placement?: 'top-level'
   /** Set when the owning bot is deleted; hides it from live placement while keeping `how: 'created'` for cleanup. */
   released?: true
 }
