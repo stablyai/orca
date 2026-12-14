@@ -172,4 +172,25 @@ describe.each(WSL_ENVS)('closing a rowless server tab on %s', (env) => {
     )
     expect(closeWebRuntimeSessionTab).toHaveBeenCalledTimes(1)
   })
+
+  // A plain editor's file is not in diff mode, which isRowlessDiffView reads as rowless; only the
+  // tab's 'diff' kind keeps that check off editor tabs, whose session row must still be closed.
+  it('still asks session.tabs to close a plain editor tab of a held file', async () => {
+    setFrameDrawnServerWorkspaces(env, new Set([WS]))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a partial store fixture; notifyHostOfMirroredEditorClose reads only these fields once the file names its owner.
+    const state = {
+      openFiles: [{ id: HELD_FILE, worktreeId: WS, runtimeEnvironmentId: env, mode: 'edit' }],
+      unifiedTabsByWorktree: {
+        [WS]: [{ id: 'editor-1', entityId: HELD_FILE, contentType: 'editor' }]
+      }
+    } as unknown as MirroredEditorCloseState
+
+    expect(notifyHostOfMirroredEditorClose(state, WS, HELD_FILE)).toBe(true)
+    await vi.waitFor(() =>
+      expect(closeWebRuntimeSessionTab).toHaveBeenCalledWith(
+        expect.objectContaining({ tabId: 'editor-1', environmentId: env })
+      )
+    )
+    expect(closeWebRuntimeSessionTab).toHaveBeenCalledTimes(1)
+  })
 })
