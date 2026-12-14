@@ -23,14 +23,15 @@ const opt = (
   id: string,
   label: string,
   kind: SessionOptionDescriptor['kind'],
-  category?: SessionOptionDescriptor['category']
+  category?: SessionOptionDescriptor['category'],
+  valueSource: SessionOptionDescriptor['valueSource'] = 'reported'
 ): SessionOptionDescriptor => ({
   id,
   category,
   label,
   transport: 'agent-session',
   settable: true,
-  valueSource: 'reported',
+  valueSource,
   kind
 })
 
@@ -75,7 +76,11 @@ const AGY_ENTRY: AgentPickerEntry = {
   catalogRead: 'settled'
 }
 
-const buildSnapshot = (modelValue: string, effortValue: string): SessionOptionDescriptor[] => [
+const buildSnapshot = (
+  modelValue: string,
+  effortValue: string,
+  modelValueSource: SessionOptionDescriptor['valueSource'] = 'reported'
+): SessionOptionDescriptor[] => [
   opt(
     'model',
     'Model',
@@ -87,7 +92,8 @@ const buildSnapshot = (modelValue: string, effortValue: string): SessionOptionDe
         { value: 'gemini-4-carbon', label: 'Gemini 4 Carbon' }
       ]
     },
-    'model'
+    'model',
+    modelValueSource
   ),
   opt(
     'effort',
@@ -198,5 +204,67 @@ it('syncs host-reported effort after open model switches without losing in-fligh
   expect(pendingWrites[0]).toMatchObject({ id: 'effort', value: 'high' })
   expect(screen.getByRole('slider', { name: 'Effort' }).getAttribute('aria-valuetext')).toBe('High')
   await act(async () => pendingWrites.shift()!.resolve(buildSnapshot('gemini-4-neon', 'high')))
+  expect(screen.getByRole('slider', { name: 'Effort' }).getAttribute('aria-valuetext')).toBe('High')
+})
+
+it('preserves and syncs effort on settled sessions whose model valueSource is dispatched', async () => {
+  const pendingWrites: {
+    id: string
+    value: unknown
+    resolve: (next: SessionOptionDescriptor[]) => void
+  }[] = []
+  function DispatchedHarness() {
+    const [snapshot, setSnapshot] = useState(() =>
+      buildSnapshot('gemini-4-neon', 'xhigh', 'dispatched')
+    )
+    const surface: SessionOptionsSurface = {
+      getSnapshot: () => snapshot,
+      subscribe: () => () => {},
+      setOption: (id, value) =>
+        new Promise((resolve) => {
+          pendingWrites.push({
+            id,
+            value,
+            resolve: (next) => {
+              setSnapshot(next)
+              resolve({ snapshot: next })
+            }
+          })
+        }),
+      invokeAction: async () => ({ snapshot })
+    }
+    const harnessSwitch: NativeChatHarnessSwitchControl = {
+      activeAgent: 'antigravity',
+      selectedAgent: 'antigravity',
+      pendingSwitch: null,
+      switching: false,
+      entries: [AGY_ENTRY],
+      switchTo: async () => true
+    }
+    return (
+      <TooltipProvider>
+        <NativeChatSessionOptionPickers
+          surface={surface}
+          snapshot={snapshot}
+          isWorking={false}
+          harnessSwitch={harnessSwitch}
+          defaultOpen
+        />
+      </TooltipProvider>
+    )
+  }
+
+  render(<DispatchedHarness />)
+  // Opening a resting/unstarted session with a settled dispatched model must keep its effort.
+  expect(screen.getByRole('slider', { name: 'Effort' }).getAttribute('aria-valuetext')).toBe(
+    'Extra high'
+  )
+
+  await act(async () => fireEvent.click(screen.getByRole('option', { name: 'Gemini 4 Carbon' })))
+  await waitFor(() => expect(pendingWrites).toHaveLength(1))
+  await act(async () =>
+    pendingWrites.shift()!.resolve(buildSnapshot('gemini-4-carbon', 'high', 'dispatched'))
+  )
+  // Settling on Carbon with model valueSource still 'dispatched' must sync High effort.
   expect(screen.getByRole('slider', { name: 'Effort' }).getAttribute('aria-valuetext')).toBe('High')
 })

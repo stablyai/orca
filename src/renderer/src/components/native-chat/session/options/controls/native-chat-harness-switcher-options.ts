@@ -64,9 +64,9 @@ const descriptorValue = (row: SessionOptionDescriptor): string | undefined =>
 export function harnessSwitcherValue(
   picked: StructuredAgentSessionTargetSelection | undefined,
   activeAgent: string,
-  live: readonly SessionOptionDescriptor[]
+  live: readonly SessionOptionDescriptor[],
+  modelPending = false
 ): AgentPickerDraft | undefined {
-  const modelPending = live.some((row) => row.id === 'model' && row.valueSource === 'dispatched')
   const { model, ...options } = picked
     ? (picked.options ?? {})
     : Object.fromEntries(

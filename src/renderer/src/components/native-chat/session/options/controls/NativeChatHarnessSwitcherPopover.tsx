@@ -235,8 +235,8 @@ function HarnessSwitcherBody({
     [displayedCliUpdate, listedModelIds, searchQuery]
   )
   const value = useMemo(
-    () => harnessSwitcherValue(pickedTargetSelection, activeAgent, live),
-    [pickedTargetSelection, activeAgent, live]
+    () => harnessSwitcherValue(pickedTargetSelection, activeAgent, live, pendingIds.has(model.id)),
+    [pickedTargetSelection, activeAgent, live, pendingIds, model.id]
   )
   // Every pick goes on the draft the next send carries; the running agent's also applies now.
   // The surface (Enter, Use) is ignored: the composer only closes, it never opens anything.
