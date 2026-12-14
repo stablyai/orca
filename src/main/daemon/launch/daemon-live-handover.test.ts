@@ -22,7 +22,12 @@ import * as rustDaemonTelemetry from '../../telemetry/rust-native-daemon-telemet
 import { DaemonConnectionLostError } from '../protocol/daemon-errors'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
-import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
+import {
+  getDaemonPidPath,
+  getDaemonSocketPath,
+  getDaemonTokenPath,
+  publishDaemonPidFile
+} from './daemon-spawner'
 import {
   checkCanImportHandover,
   recoverAmbiguousSameProtocolHandover
@@ -689,6 +694,14 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
     const server = new DaemonServer({
       socketPath,
       tokenPath,
+      pidPath,
+      launchNonce: 'nonce-idle-1',
+      publishEndpointOwnership: (targetPidPath) =>
+        publishDaemonPidFile(targetPidPath ?? pidPath, {
+          pid: process.pid,
+          startedAtMs: Date.now(),
+          launchNonce: 'nonce-idle-1'
+        }),
       protocolVersion: PROTOCOL_VERSION,
       spawnSubprocess: (opts) => createPtySubprocess(opts)
     })
@@ -705,17 +718,41 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
       })
       expect(wrongOwner).toEqual({ cleaned: false, killedCount: 0 })
 
+      // Handover against a concurrent replacement whose PID differs from incumbentPid must decline without launching staged.
+      let unexpectedStagedLaunches = 0
+      const wrongIncumbentAttempt = createSameProtocolHandoverAttempt({
+        runtimeDir: dir,
+        socketPath,
+        tokenPath,
+        pidPath,
+        protocolVersion: PROTOCOL_VERSION,
+        leaseHandle: async (h) => h,
+        launchStaged: async () => {
+          unexpectedStagedLaunches += 1
+          return null
+        }
+      })
+      expect(await wrongIncumbentAttempt({ incumbentPid: exitedPid })).toEqual({
+        status: 'declined'
+      })
+      expect(unexpectedStagedLaunches).toBe(0)
+
       await adoptionClient.ensureConnectedWithin(3_000)
       // Deterministically simulate a first-call { retiring: false } (e.g. draining probe FIN) followed by real retirement on retry.
       const realRequest = adoptionClient.request.bind(adoptionClient)
       let shutdownCalls = 0
-      vi.spyOn(adoptionClient, 'request').mockImplementation(async (type, payload, timeoutMs) => {
+      const fakeRetryRequest: typeof adoptionClient.request = async <T>(
+        type: Parameters<typeof adoptionClient.request>[0],
+        payload: Parameters<typeof adoptionClient.request>[1],
+        timeoutMs?: number
+      ): Promise<T> => {
         if (type === 'shutdownIfIdle' && shutdownCalls === 0) {
           shutdownCalls += 1
-          return { retiring: false } as never
+          return JSON.parse('{"retiring":false}')
         }
-        return await realRequest(type, payload, timeoutMs)
-      })
+        return await realRequest<T>(type, payload, timeoutMs)
+      }
+      vi.spyOn(adoptionClient, 'request').mockImplementation(fakeRetryRequest)
       const first = await cleanupDaemonForProtocol(dir, PROTOCOL_VERSION, undefined, {
         idleOnly: true,
         existingClient: adoptionClient
@@ -724,8 +761,14 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
       expect(shutdownCalls).toBe(1)
       expect(adoptionClient.isConnected()).toBe(false)
 
+      // After orderly shutdownIfIdle, pidPath must be gone so a fresh replacement's publishDaemonPidFile (flag: 'wx') succeeds without EEXIST.
+      publishDaemonPidFile(pidPath, {
+        pid: process.pid,
+        startedAtMs: Date.now(),
+        launchNonce: 'nonce-replacement-1'
+      })
+
       // Concurrent replacement negative check: even when observedPid exited, a live PID in pidPath must NEVER report cleaned:true or incumbent-exited.
-      await writeFile(pidPath, JSON.stringify({ pid: process.pid }))
       expect(
         await cleanupDaemonForProtocol(dir, PROTOCOL_VERSION, undefined, {
           idleOnly: true,
@@ -763,18 +806,27 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
           )
         }
 
-        // Remove pidPath (orderly retirement unlinks pidPath, and on Linux pty-host-v1.pid is absent too).
+        // Leftover pidPath from an abruptly exited incumbent must be fenced-unlinked so publishDaemonPidFile (flag: 'wx') succeeds.
         await rm(pidPath, { force: true })
+        await writeFile(
+          pidPath,
+          JSON.stringify({ pid: exitedPid, launchNonce: 'nonce-abrupt-exit' })
+        )
         trackSpy.mockClear()
 
-        // Exited PID with unlinked pidPath reports cleaned:true (both before connect and after DaemonConnectionLostError).
         expect(
           await cleanupDaemonForProtocol(dir, PROTOCOL_VERSION, undefined, {
             idleOnly: true,
             observedPid: exitedPid
           })
         ).toEqual({ cleaned: true, killedCount: 0 })
+        publishDaemonPidFile(pidPath, {
+          pid: exitedPid,
+          startedAtMs: Date.now(),
+          launchNonce: 'nonce-after-reclaim'
+        })
 
+        // DaemonConnectionLostError during shutdownIfIdle (extends DaemonProtocolError) verifies exit and reclaims leftover pidPath.
         const fakeDropClient = new DaemonClient({
           socketPath,
           tokenPath,
@@ -791,6 +843,19 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
             observedPid: exitedPid
           })
         ).toEqual({ cleaned: true, killedCount: 0 })
+
+        // Draining incumbent without reusableClient (e.g. daemon-relay-entry.js) waits out exit before returning cleaned:true.
+        const drainingRelay = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 150)'])
+        try {
+          expect(
+            await cleanupDaemonForProtocol(dir, PROTOCOL_VERSION, undefined, {
+              idleOnly: true,
+              observedPid: drainingRelay.pid!
+            })
+          ).toEqual({ cleaned: true, killedCount: 0 })
+        } finally {
+          drainingRelay.kill()
+        }
 
         // Exited incumbent reports incumbent-exited without handover_failed telemetry (including on Linux without pty-host-v1.pid).
         expect(await attempt({ incumbentPid: exitedPid })).toEqual({ status: 'incumbent-exited' })

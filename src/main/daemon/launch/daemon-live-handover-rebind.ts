@@ -39,6 +39,19 @@ export function canHandOverWindowsSource(
   return platform !== 'win32' || client.getDaemonIdentity()?.windowsReleasableHostJob === true
 }
 
+export function sameProtocolIncumbentDeclineReason(
+  client: Pick<DaemonClient, 'getDaemonIdentity'>,
+  expectedIncumbentPid?: number
+): string | null {
+  if (
+    expectedIncumbentPid !== undefined &&
+    client.getDaemonIdentity()?.pid !== expectedIncumbentPid
+  ) {
+    return 'endpoint is already owned by a replacement daemon'
+  }
+  return canHandOverWindowsSource(client) ? null : 'windows_host_job_unreleasable'
+}
+
 export async function checkCanImportHandover(
   client: Pick<DaemonClient, 'request'>
 ): Promise<CanImportHandoverResult> {

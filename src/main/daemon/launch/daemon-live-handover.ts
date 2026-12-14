@@ -24,6 +24,7 @@ import {
   rebindCanonicalEndpoint,
   requestHandoverImport,
   retireLegacyHandoverSource,
+  sameProtocolIncumbentDeclineReason,
   stagingEndpointsFor,
   trackHandover,
   tryRecoverAmbiguousSameProtocolHandover
@@ -84,17 +85,18 @@ export async function trySameProtocolDaemonHandover(params: {
   onIncumbentExitedBeforeConnect?: () => void
   launchStaged: StagedDaemonLaunchFn
 }): Promise<DaemonProcessHandle | null> {
+  const { runtimeDir, socketPath, tokenPath, pidPath } = params
   const confirmIncumbentExited = (): Promise<boolean> =>
     confirmHandoverIncumbentExited({
-      socketPath: params.socketPath,
-      pidPath: params.pidPath,
+      socketPath,
+      pidPath,
       incumbentPid: params.incumbentPid,
       timeoutMs: INCUMBENT_EXIT_DRAIN_WAIT_MS,
       onExited: params.onIncumbentExitedBeforeConnect
     })
   const declineReason = await liveHandoverDeclineReason('same-protocol', {
-    runtimeDir: params.runtimeDir,
-    daemonPidPath: params.pidPath
+    runtimeDir,
+    daemonPidPath: pidPath
   })
   if (declineReason) {
     // On Linux, an idle daemon that already retired unlinks its PID/host files, causing a scope decline before connect.
@@ -109,14 +111,10 @@ export async function trySameProtocolDaemonHandover(params: {
     return null
   }
   const { stagingSocket, stagingTokenPath, stagingPidPath, cleanupStaging } = stagingEndpointsFor(
-    params.runtimeDir,
-    params.socketPath
+    runtimeDir,
+    socketPath
   )
-  const canonicalTarget = {
-    socketPath: params.socketPath,
-    tokenPath: params.tokenPath,
-    pidPath: params.pidPath
-  }
+  const canonicalTarget = { socketPath, tokenPath, pidPath }
   const incumbent = new DaemonClient({ ...canonicalTarget, protocolVersion })
   let stagedHandle: DaemonProcessHandle | null = null
   let stagedClient: DaemonClient | null = null
@@ -140,8 +138,9 @@ export async function trySameProtocolDaemonHandover(params: {
   try {
     await incumbent.ensureConnectedWithin(HANDOVER_CONNECT_TIMEOUT_MS)
     incumbentConnected = true
-    if (!canHandOverWindowsSource(incumbent)) {
-      logKeepingRunningDaemon(describeHandoverDeclineReason('windows_host_job_unreleasable'))
+    const connectedDecline = sameProtocolIncumbentDeclineReason(incumbent, params.incumbentPid)
+    if (connectedDecline) {
+      logKeepingRunningDaemon(describeHandoverDeclineReason(connectedDecline))
       incumbent.disconnect()
       return null
     }

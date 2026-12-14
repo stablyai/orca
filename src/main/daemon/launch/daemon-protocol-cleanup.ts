@@ -2,10 +2,7 @@ import { unlinkSync } from 'node:fs'
 import { DaemonClient } from '../transport/client/daemon-client'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { probeDaemonSocket as probeSocket } from './daemon-launch-paths'
-import {
-  isDaemonProcessConfirmedExited,
-  waitForDaemonEndpointAndProcessDead
-} from './daemon-live-handover-gate'
+import { waitForDaemonEndpointAndProcessDead } from './daemon-live-handover-gate'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
 import { killStaleDaemon } from './daemon-stale-kill'
 import {
@@ -93,7 +90,12 @@ export async function cleanupDaemonForProtocol(
     if (idleOnly) {
       const probe = await probeSocketConnect(socketPath)
       if (endpointIsProvenDead(probe)) {
-        const processExited = await isDaemonProcessConfirmedExited(pidPath, observedPid)
+        const processExited = await waitForDaemonEndpointAndProcessDead(
+          socketPath,
+          pidPath,
+          observedPid,
+          IDLE_ERROR_EXIT_WAIT_MS
+        )
         return { cleaned: processExited, killedCount: 0 }
       }
       if (probe !== 'connected') {
@@ -201,7 +203,15 @@ export async function cleanupDaemonForProtocol(
 
   if (didRequestShutdown && protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION) {
     if (idleOnly) {
-      if (!(await waitForDaemonEndpointProvenDead(socketPath))) {
+      if (
+        !(await waitForDaemonEndpointAndProcessDead(
+          socketPath,
+          pidPath,
+          observedPid,
+          DAEMON_SELF_SHUTDOWN_WAIT_MS,
+          { acceptUnlinkedAfterRetire: true }
+        ))
+      ) {
         return { cleaned: false, killedCount: 0 }
       }
       return { cleaned: true, killedCount, killedRelayCount }
@@ -231,18 +241,4 @@ async function waitForDaemonEndpointExit(socketPath: string): Promise<boolean> {
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
   return !(await probeSocket(socketPath))
-}
-
-async function waitForDaemonEndpointProvenDead(
-  socketPath: string,
-  timeoutMs = DAEMON_SELF_SHUTDOWN_WAIT_MS
-): Promise<boolean> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (endpointIsProvenDead(await probeSocketConnect(socketPath))) {
-      return true
-    }
-    await new Promise((resolve) => setTimeout(resolve, 50))
-  }
-  return endpointIsProvenDead(await probeSocketConnect(socketPath))
 }
