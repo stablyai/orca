@@ -136,18 +136,26 @@ export async function reconcileSharedOpenCodeStartup(
 export function openCodeTranscriptEnvironments(
   root: string,
   state: ManagedDataAccountsState,
+  pathExists: (path: string) => boolean,
+  assertOwned: (path: string) => void,
   envForAccount: (id: string) => Record<string, string>
 ): Record<string, string>[] {
-  const envs: Record<string, string>[] = [oc.sharedOpenCodeEnvironment(root)]
+  const envs: Record<string, string>[] = []
+  if (pathExists(oc.sharedOpenCodeDataHome(root))) {
+    assertOwned(oc.sharedOpenCodeDirectory(root))
+    envs.push(oc.sharedOpenCodeEnvironment(root))
+  }
   const ordered = [
     ...state.accounts.filter((x) => x.id === state.activeAccountId),
     ...state.accounts.filter((x) => x.id !== state.activeAccountId)
   ]
   for (const a of ordered) {
+    const dir = join(root, 'opencode', a.id.toLowerCase())
     if (!oc.isSharedOpenCodeAccount(a)) {
       envs.push(envForAccount(a.id))
-    } else {
-      envs.push(oc.accountDataEnv('opencode', join(root, 'opencode', a.id.toLowerCase())))
+    } else if (pathExists(join(dir, 'data'))) {
+      assertOwned(dir)
+      envs.push(oc.accountDataEnv('opencode', dir))
     }
   }
   return envs
@@ -196,17 +204,16 @@ export async function addSharedOpenCodeAccount(
     })
     await mkdir(join(cb.root, 'opencode', 'shared', 'state'), { recursive: true, mode: 0o700 })
     await assertOwnedAccountPathAsync(cb.root, oc.sharedOpenCodeDataHome(cb.root))
-    const snap = await runOpenCodeSharedStoreInWorker({
-      op: 'readLegacy',
-      legacyDbPath: sourceDb,
-      allowConversations: false,
-      destDbPath: dbPath
-    })
-    if (!snap) {
-      await oc.removeSharedDbFiles(dbPath)
-      throw new Error('Could not snapshot OpenCode credential database.')
-    }
     try {
+      const snap = await runOpenCodeSharedStoreInWorker({
+        op: 'readLegacy',
+        legacyDbPath: sourceDb,
+        allowConversations: false,
+        destDbPath: dbPath
+      })
+      if (!snap) {
+        throw new Error('Could not snapshot OpenCode credential database.')
+      }
       return cb.persist(build(snap))
     } catch (error) {
       await oc.removeSharedDbFiles(dbPath)
