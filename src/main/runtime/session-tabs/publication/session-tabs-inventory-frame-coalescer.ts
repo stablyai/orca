@@ -1,16 +1,7 @@
 // Coalesces overlapping full-inventory base-frame collections across concurrent initial subscribers
 // and retains a cross-subscriber frame cache keyed by workspace and freshness token.
 
-import type {
-  RuntimeMobileSessionTabsResult,
-  RuntimeMobileSessionTabsSnapshot,
-  RuntimeSyncedTab
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { endedByUser } from '../../../agent-hooks/server/pane-agent-identity'
-import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { windowStatusReplicaPool } from '../../session-graph/window-status-replica-pool'
-import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
+import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   assertActive,
   collectSlicedMobileSessionTabsFrames,
@@ -23,134 +14,25 @@ import {
   type SlicedFrameCollectionDeps
 } from './collect-session-tabs-frames'
 import {
-  computeSessionTabsFreshnessToken,
+  computeSessionTabsFreshnessEntry,
   freshnessTokensEqual,
   verifySessionTabsFrameCacheOracle,
-  type SessionTabsFrameFreshnessDeps,
   type SessionTabsFrameSliceContext
 } from './session-tabs-frame-freshness'
+import {
+  canReuseSessionTabsWithSliceStamp,
+  StoreWriteVersionTracker,
+  type SessionTabsFreshnessMeta
+} from './session-tabs-frame-slice-reuse'
+import {
+  captureSessionTabsSliceContext,
+  createSessionTabsFreshnessDeps,
+  type RuntimeSessionTabsFrameCollectorHost,
+  type SessionTabsFrameCacheInputs
+} from './session-tabs-frame-collector-context'
 import type { RuntimeMobileSessionProjectionHost } from '../../session-lifecycle/projection/runtime-mobile-session-projection-contract'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type {
-  RuntimeLeafRecord,
-  RuntimePtyWorktreeRecord
-} from '../../terminal/records/runtime-terminal-state-records'
-import type { OrcaRuntimeWithRuntimeId } from '../../construction/runtime-identity-state'
 
-export type SessionTabsFrameCacheInputs = {
-  readonly readHostMobileTerminalTheme: () => unknown
-  readonly readLivePtyWorktrees: () => ReadonlySet<string>
-  readonly savedWorkspaceTabsForWorktree: (worktreeId: string) => unknown
-  readonly projectFresh: (
-    snapshot: RuntimeMobileSessionTabsSnapshot,
-    projectionHost?: RuntimeMobileSessionProjectionHost
-  ) => RuntimeMobileSessionTabsResult
-  readonly canVerifyOracle: boolean
-}
-
-export type RuntimeSessionTabsFrameCollectorHost = {
-  readonly runtime: OrcaRuntimeWithRuntimeId
-  readonly readGraphStatus: () => string
-  readonly readAuthoritativeWindowId: () => number | null
-  readonly readRendererGeneration: () => string | null
-  readonly readStore: () => {
-    getBots?: () => unknown
-    hasWorkspaceSessionHost?: (hostId?: string | null) => boolean
-    getWorkspaceSession?: (hostId?: string | null) => unknown
-  } | null
-  readonly tabs: ReadonlyMap<string, RuntimeSyncedTab>
-  readonly leaves: ReadonlyMap<string, RuntimeLeafRecord>
-  readonly ptysById: ReadonlyMap<string, RuntimePtyWorktreeRecord>
-  readonly readPtyAvailability: (ptyId: string) => boolean | null
-  readonly mobileSessionTabsByWorktree: {
-    readonly size: number
-    get: (worktreeId: string) => RuntimeMobileSessionTabsSnapshot | undefined
-    hasOwedVersion: (worktreeId: string) => boolean
-    deliverySource: (worktreeId: string) => unknown
-  }
-  readonly readChangeSequence: () => number
-  readonly acceptedRendererMobileSnapshotByWorktree: ReadonlyMap<string, unknown>
-  readonly getAgentProviderSessionRowsForPaneFn?:
-    | ((paneKey: string) => AgentStatusIpcPayload[] | undefined)
-    | null
-  readonly getAgentProviderSessionSnapshotFn?: (() => AgentStatusIpcPayload[]) | null
-  readonly publicPaneStatusFn?:
-    | ((paneKey: string, terminalHandle: string | null) => AgentStatusIpcPayload[])
-    | null
-  readonly frameCacheInputs: SessionTabsFrameCacheInputs
-  readonly getLeafKey: (tabId: string, leafId: string) => string
-  readonly getUnpersistedTrackedTitleForPty: (ptyId: string | null) => string | null
-  readonly getPtyTitleDisplayClear: (ptyId: string | null) => unknown
-  readonly readPaneAgentIdentity: (paneKey: string) => Parameters<typeof endedByUser>[0]
-  readonly getListedBrowserTabsByPageId: (worktreeId: string) => ReadonlyMap<string, unknown>
-  readonly getMobileSessionProjectionHost: () => RuntimeMobileSessionProjectionHost
-  readonly toMobileSessionTabsResult: (
-    snapshot: RuntimeMobileSessionTabsSnapshot,
-    projectionHost?: RuntimeMobileSessionProjectionHost
-  ) => RuntimeMobileSessionTabsResult
-  readonly senders: {
-    buildForFramePass: () => (
-      worktreeId: string
-    ) => RuntimeMobileSessionTabsResult['agentSenderAssociations']
-    withPreparedPublication: <T>(
-      consume: () => T extends PromiseLike<unknown> ? never : T,
-      prepare?: boolean
-    ) => Promise<T>
-  }
-  readonly projectSessionTabsCensus: (
-    frames: readonly RuntimeMobileSessionTabsResult[],
-    clientNavigationId: string | undefined,
-    includeAgentSenders?: boolean
-  ) => RuntimeMobileSessionTabsResult[]
-  readonly releaseAgentSenderHistoryIfUnobserved: () => void
-}
-
-function captureSliceContext(
-  host: RuntimeSessionTabsFrameCollectorHost
-): SessionTabsFrameSliceContext {
-  const store = host.readStore()
-  return {
-    graphStatus: host.readGraphStatus(),
-    authoritativeWindowId: host.readAuthoritativeWindowId(),
-    rendererGeneration: host.readRendererGeneration(),
-    hostTerminalTheme: host.frameCacheInputs.readHostMobileTerminalTheme(),
-    bots: store?.getBots?.(),
-    teammateHomesSession: store?.hasWorkspaceSessionHost?.(TEAMMATE_HOMES_SESSION_PARTITION)
-      ? store.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
-      : null,
-    ownedWorkspaces: startedMainTerminalSurfaces(host.runtime)?.ownedWorkspaces() ?? null,
-    livePtyWorktrees: host.frameCacheInputs.readLivePtyWorktrees(),
-    hasProviderSnapshotFallback:
-      !host.getAgentProviderSessionRowsForPaneFn && Boolean(host.getAgentProviderSessionSnapshotFn),
-    structuredStore: getStructuredAgentSessionHost()?.deps?.store ?? null
-  }
-}
-
-function createFreshnessDeps(
-  host: RuntimeSessionTabsFrameCollectorHost
-): SessionTabsFrameFreshnessDeps {
-  return {
-    hasOwedVersion: (worktreeId) => host.mobileSessionTabsByWorktree.hasOwedVersion(worktreeId),
-    deliverySource: (worktreeId) => host.mobileSessionTabsByWorktree.deliverySource(worktreeId),
-    tabs: host.tabs,
-    leaves: host.leaves,
-    ptysById: host.ptysById,
-    getLeafKey: (tabId, leafId) => host.getLeafKey(tabId, leafId),
-    getPtyAvailability: (ptyId) => host.readPtyAvailability(ptyId),
-    getRendererStatusState: (paneKey) => windowStatusReplicaPool(host.runtime).paneState(paneKey),
-    getProviderSessionRows: (paneKey) => host.getAgentProviderSessionRowsForPaneFn?.(paneKey),
-    getStatusRows: (paneKey, terminalHandle) =>
-      host.publicPaneStatusFn?.(paneKey, terminalHandle) ?? [],
-    getTrackedTitle: (ptyId) => host.getUnpersistedTrackedTitleForPty(ptyId),
-    getTitleDisplayClear: (ptyId) => host.getPtyTitleDisplayClear(ptyId),
-    isPaneResumeRetired: (paneKey) => endedByUser(host.readPaneAgentIdentity(paneKey)),
-    hasLiveBrowserTabs: (worktreeId) => host.getListedBrowserTabsByPageId(worktreeId).size > 0,
-    getSavedWorkspaceTabs: (worktreeId) =>
-      host.frameCacheInputs.savedWorkspaceTabsForWorktree(worktreeId),
-    getAcceptedRendererSnapshot: (worktreeId) =>
-      host.acceptedRendererMobileSnapshotByWorktree.get(worktreeId)
-  }
-}
+export type { RuntimeSessionTabsFrameCollectorHost, SessionTabsFrameCacheInputs }
 
 export async function collectRuntimeSessionTabsFrames(
   coalescer: SessionTabsInventoryFrameCoalescer,
@@ -162,17 +44,42 @@ export async function collectRuntimeSessionTabsFrames(
 ): Promise<CollectedSessionTabsFrames> {
   let sliceHost: RuntimeMobileSessionProjectionHost | undefined
   let sliceContext: SessionTabsFrameSliceContext | undefined
-  const freshnessDeps = createFreshnessDeps(host)
+  const freshnessDeps = createSessionTabsFreshnessDeps(host)
+  const ensureSliceContext = (): SessionTabsFrameSliceContext => {
+    sliceContext ??= captureSessionTabsSliceContext(
+      host,
+      coalescer.readStoreWriteVersion(host.readStore())
+    )
+    return sliceContext
+  }
+  const readFreshnessEntry = (worktreeId: string) => {
+    const snapshot = host.mobileSessionTabsByWorktree.get(worktreeId)
+    return snapshot
+      ? computeSessionTabsFreshnessEntry(snapshot, ensureSliceContext(), freshnessDeps)
+      : undefined
+  }
   const deps: Omit<SlicedFrameCollectionDeps, 'frameCache' | 'pruneFrameCache'> = {
     readSnapshots,
     readCurrentSnapshot: (worktreeId) => host.mobileSessionTabsByWorktree.get(worktreeId),
-    readFreshnessToken: (worktreeId) => {
-      const snapshot = host.mobileSessionTabsByWorktree.get(worktreeId)
-      if (!snapshot) {
-        return undefined
+    readFreshnessToken: (worktreeId) => readFreshnessEntry(worktreeId)?.token,
+    readFreshnessEntry,
+    canReuseCachedFrame: (snapshot, cached) => {
+      const ctx = ensureSliceContext()
+      if (!ctx.sliceStamp) {
+        return false
       }
-      sliceContext ??= captureSliceContext(host)
-      return computeSessionTabsFreshnessToken(snapshot, sliceContext, freshnessDeps)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: meta was created by computeSessionTabsFreshnessEntry.
+      const meta = cached.meta as SessionTabsFreshnessMeta | undefined
+      return canReuseSessionTabsWithSliceStamp(
+        meta,
+        snapshot,
+        {
+          livePtyWorktrees: ctx.livePtyWorktrees,
+          hasProviderSnapshotFallback: ctx.hasProviderSnapshotFallback,
+          sliceStamp: ctx.sliceStamp
+        },
+        freshnessDeps
+      )
     },
     tokensEqual: freshnessTokensEqual,
     verifyCachedFrame: host.frameCacheInputs.canVerifyOracle
@@ -188,7 +95,10 @@ export async function collectRuntimeSessionTabsFrames(
     readChangeSequence: () => host.readChangeSequence(),
     beginSlice: () => {
       sliceHost = host.getMobileSessionProjectionHost()
-      sliceContext = captureSliceContext(host)
+      sliceContext = captureSessionTabsSliceContext(
+        host,
+        coalescer.readStoreWriteVersion(host.readStore())
+      )
     },
     projectFrame: (snapshot) => host.toMobileSessionTabsResult(snapshot, sliceHost),
     finalize: (baseFrames) => {
@@ -228,7 +138,14 @@ type SharedInFlightCollection = {
 
 export class SessionTabsInventoryFrameCoalescer {
   readonly frameCache = new Map<string, CachedSessionTabsFrame>()
+  private readonly storeWrites = new StoreWriteVersionTracker()
   private inFlight: SharedInFlightCollection | null = null
+
+  readStoreWriteVersion(
+    store: { onStateWritten?: (listener: () => void) => () => void } | null
+  ): number | undefined {
+    return this.storeWrites.read(store)
+  }
 
   async collect(
     deps: Omit<SlicedFrameCollectionDeps, 'frameCache' | 'pruneFrameCache'>

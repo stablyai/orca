@@ -8,7 +8,31 @@ import type {
   WorktreeMetaWriteListener
 } from '../../../persistence/loading-store/profile-writing/write-scheduling'
 import { WORKTREE_METADATA_DOMAINS } from '../../../persistence/profile-save-domains'
+import { isHeadlessBuiltPublication } from '../../session-tabs/publication/mobile-session-snapshot-equality'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
+import type { TerminalSurfaceIndex } from './terminal-surface-index'
+
+export function sameRowInputs(left: readonly unknown[], right: readonly unknown[]): boolean {
+  return left.length === right.length && left.every((input, index) => input === right[index])
+}
+
+export function sameRowPublicationEpoch(left: string, right: string): boolean {
+  return left === right || (isHeadlessBuiltPublication(left) && isHeadlessBuiltPublication(right))
+}
+
+/** A workspace main holds no layout for: only runtime pages it never listed keep a row. */
+export function emptyMainSessionRows(
+  worktreeId: string
+): NonNullable<ReturnType<TerminalSurfaceIndex['lastSessionTabsOf']>> {
+  return {
+    worktree: worktreeId,
+    activeGroupId: null,
+    activeTabId: null,
+    activeTabType: null,
+    tabGroups: [],
+    tabs: []
+  }
+}
 
 type ExternalRowCursor = {
   globalToken: string

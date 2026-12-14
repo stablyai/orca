@@ -14,15 +14,16 @@ import {
   isMainLayoutCacheOracleEnabled
 } from '../../terminal/surface/layout-cache-oracle-gate'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import {
-  hasValidMobileTerminalTabIdentity,
-  mobileTerminalTabPaneKey
-} from '../../session-lifecycle/projection/mobile-terminal-tab-pane-key'
+import { resolveValidMobileTerminalTabPaneKey } from '../../session-lifecycle/projection/mobile-terminal-tab-pane-key'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
 } from '../../terminal/records/runtime-terminal-state-records'
+import type {
+  SessionTabsFreshnessMeta,
+  SessionTabsSliceStamp
+} from './session-tabs-frame-slice-reuse'
 
 export type SessionTabsFrameSliceContext = {
   readonly graphStatus: string
@@ -34,7 +35,9 @@ export type SessionTabsFrameSliceContext = {
   readonly ownedWorkspaces: ReadonlySet<string> | null
   readonly livePtyWorktrees: ReadonlySet<string>
   readonly hasProviderSnapshotFallback: boolean
+  readonly sliceStamp?: SessionTabsSliceStamp
   readonly structuredStore: {
+    stateRevision?: () => number
     getConversation?: (sessionId: string) =>
       | {
           conversationName?: string | null
@@ -67,6 +70,7 @@ export type SessionTabsFrameFreshnessDeps = {
   readonly getPtyAvailability: (ptyId: string) => boolean | null
   readonly getRendererStatusState: (paneKey: string) => 'absent' | 'empty' | 'active'
   readonly getProviderSessionRows: (paneKey: string) => AgentStatusIpcPayload[] | undefined
+  readonly providerRowsIncludePublicStatus?: boolean
   readonly getStatusRows: (
     paneKey: string,
     terminalHandle: string | null
@@ -95,17 +99,21 @@ export function freshnessTokensEqual(left: unknown, right: unknown): boolean {
   return true
 }
 
+export type SessionTabsFreshnessEntry = {
+  readonly token: readonly unknown[]
+  readonly meta?: SessionTabsFreshnessMeta
+}
+
 /**
- * Compute a sound per-workspace freshness token capturing every external input read by
- * `toMobileSessionTabsResult`. Returns `undefined` for active/live workspaces (owed versions,
- * live PTYs, live browser tabs, un-inlined favicons, or active hook/replica status) so they
- * always project fresh, while idle background workspaces reuse cached frames in O(tabs).
+ * Compute a sound per-workspace freshness token and slice-reuse metadata capturing every external
+ * input read by `toMobileSessionTabsResult`. Returns `undefined` for active/live workspaces so they
+ * always project fresh, while idle background workspaces reuse cached frames.
  */
-export function computeSessionTabsFreshnessToken(
+export function computeSessionTabsFreshnessEntry(
   snapshot: RuntimeMobileSessionTabsSnapshot,
   ctx: SessionTabsFrameSliceContext,
   deps: SessionTabsFrameFreshnessDeps
-): readonly unknown[] | undefined {
+): SessionTabsFreshnessEntry | undefined {
   const worktreeId = snapshot.worktree
   if (
     deps.hasOwedVersion(worktreeId) ||
@@ -118,6 +126,8 @@ export function computeSessionTabsFreshnessToken(
   if (delivery === undefined) {
     return undefined
   }
+  const owned = ctx.ownedWorkspaces ? ctx.ownedWorkspaces.has(worktreeId) : false
+  const acceptedRendererSnapshot = deps.getAcceptedRendererSnapshot(worktreeId)
   const token: unknown[] = [
     delivery,
     ctx.graphStatus,
@@ -126,13 +136,19 @@ export function computeSessionTabsFreshnessToken(
     ctx.hostTerminalTheme,
     ctx.bots,
     ctx.teammateHomesSession,
-    ctx.ownedWorkspaces ? ctx.ownedWorkspaces.has(worktreeId) : false,
-    deps.getAcceptedRendererSnapshot(worktreeId)
+    owned,
+    acceptedRendererSnapshot
   ]
   let checkedSavedTabs = false
   let checkedLiveBrowsers = false
+  let hasAgentSessions = false
+  let hasBrowserTabs = false
+  let hasTerminalTabs = false
+  let hasBoundLeafPty = false
+  let hasProviderSessionTerminal = false
   for (const tab of snapshot.tabs) {
     if (tab.type === 'browser') {
+      hasBrowserTabs = true
       if (tab.faviconUrl?.startsWith('https:')) {
         return undefined
       }
@@ -145,9 +161,13 @@ export function computeSessionTabsFreshnessToken(
       continue
     }
     if (tab.type === 'agent-session') {
+      hasAgentSessions = true
       const paneKey = chatPaneKey(tab.sessionId)
       const hookRows = deps.getProviderSessionRows(paneKey)
-      if ((hookRows && hookRows.length > 0) || deps.getStatusRows(paneKey, null).length > 0) {
+      if (
+        (hookRows && hookRows.length > 0) ||
+        (!deps.providerRowsIncludePublicStatus && deps.getStatusRows(paneKey, null).length > 0)
+      ) {
         return undefined
       }
       if (!checkedSavedTabs) {
@@ -174,7 +194,9 @@ export function computeSessionTabsFreshnessToken(
     if (tab.type !== 'terminal') {
       continue
     }
-    if (!hasValidMobileTerminalTabIdentity(tab)) {
+    hasTerminalTabs = true
+    const paneKey = resolveValidMobileTerminalTabPaneKey(tab)
+    if (paneKey === null) {
       return undefined
     }
     if (tab.ptyId && deps.ptysById.has(tab.ptyId)) {
@@ -183,12 +205,12 @@ export function computeSessionTabsFreshnessToken(
     const syncedTab = deps.tabs.get(tab.parentTabId)
     const leaf = deps.leaves.get(deps.getLeafKey(tab.parentTabId, tab.leafId))
     if (leaf?.ptyId) {
+      hasBoundLeafPty = true
       const live = deps.getPtyAvailability(leaf.ptyId) ?? deps.ptysById.get(leaf.ptyId)?.connected
       if (live) {
         return undefined
       }
     }
-    const paneKey = mobileTerminalTabPaneKey(tab)
     const rendererState = ctx.authoritativeWindowId
       ? deps.getRendererStatusState(paneKey)
       : 'absent'
@@ -199,10 +221,14 @@ export function computeSessionTabsFreshnessToken(
     if (hookRows && hookRows.length > 0) {
       return undefined
     }
-    if (deps.getStatusRows(paneKey, null).length > 0) {
+    if (!deps.providerRowsIncludePublicStatus && deps.getStatusRows(paneKey, null).length > 0) {
       return undefined
     }
     const leafPtyId = leaf?.ptyId ?? null
+    const hasProviderSession = Boolean(tab.agentStatus?.providerSession)
+    if (hasProviderSession) {
+      hasProviderSessionTerminal = true
+    }
     token.push(
       rendererState,
       syncedTab?.title,
@@ -214,10 +240,31 @@ export function computeSessionTabsFreshnessToken(
       leaf?.lastOscTitleAt,
       leafPtyId ? deps.getTrackedTitle(leafPtyId) : null,
       leafPtyId ? deps.getTitleDisplayClear(leafPtyId) : undefined,
-      tab.agentStatus?.providerSession ? deps.isPaneResumeRetired(paneKey) : false
+      hasProviderSession ? deps.isPaneResumeRetired(paneKey) : false
     )
   }
-  return token
+  const meta: SessionTabsFreshnessMeta | undefined = ctx.sliceStamp
+    ? {
+        sliceStamp: ctx.sliceStamp,
+        deliverySource: delivery,
+        acceptedRendererSnapshot,
+        owned,
+        hasAgentSessions,
+        hasBrowserTabs,
+        hasTerminalTabs,
+        hasBoundLeafPty,
+        hasProviderSessionTerminal
+      }
+    : undefined
+  return { token, meta }
+}
+
+export function computeSessionTabsFreshnessToken(
+  snapshot: RuntimeMobileSessionTabsSnapshot,
+  ctx: SessionTabsFrameSliceContext,
+  deps: SessionTabsFrameFreshnessDeps
+): readonly unknown[] | undefined {
+  return computeSessionTabsFreshnessEntry(snapshot, ctx, deps)?.token
 }
 
 /** Verify a cached session-tabs base frame against a full recompute under `ORCA_LAYOUT_CACHE_ORACLE=1`. */

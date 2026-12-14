@@ -13,6 +13,12 @@ export class WindowStatusReplicaPool {
   private readonly byWindow = new Map<number, RendererStatusReplica>()
   /** Pane key → windows holding an active status row for it, oldest report first; the newest wins a merged read. */
   private readonly activeWindowsByPane = new Map<string, number[]>()
+  private _version = 0
+
+  /** Monotonic version bumped on any replica membership, active-row, epoch, or window change. */
+  get version(): number {
+    return this._version
+  }
 
   ensureReplica(windowId: number): RendererStatusReplica {
     let replica = this.byWindow.get(windowId)
@@ -35,6 +41,9 @@ export class WindowStatusReplicaPool {
   }
 
   clear(): void {
+    if (this.byWindow.size > 0 || this.activeWindowsByPane.size > 0) {
+      this._version += 1
+    }
     this.byWindow.clear()
     this.activeWindowsByPane.clear()
   }
@@ -48,6 +57,7 @@ export class WindowStatusReplicaPool {
     if (!result.accepted) {
       return result
     }
+    this._version += 1
     if (batch.type === 'snapshot') {
       this.forgetWindow(windowId)
     }
@@ -66,7 +76,8 @@ export class WindowStatusReplicaPool {
     worktrees: ReadonlySet<string>
   ): Set<string> {
     const replica = this.ensureReplica(windowId)
-    if (replica.currentEpoch() !== epoch) {
+    const epochChanged = replica.currentEpoch() !== epoch
+    if (epochChanged) {
       this.forgetWindow(windowId)
     }
     replica.beginEpoch(epoch)
@@ -80,6 +91,9 @@ export class WindowStatusReplicaPool {
     }
     for (const paneKey of incoming.keys()) {
       this.noteActive(windowId, replica, paneKey)
+    }
+    if (epochChanged || changed.size > 0 || previousPanes.length > 0 || incoming.size > 0) {
+      this._version += 1
     }
     return changed
   }
@@ -110,6 +124,7 @@ export class WindowStatusReplicaPool {
     }
     this.forgetWindow(windowId)
     this.byWindow.delete(windowId)
+    this._version += 1
     return affectedWorktrees
   }
 
@@ -141,6 +156,9 @@ export class WindowStatusReplicaPool {
 
   /** Lightweight check for session-tabs freshness without allocating a status envelope or shaping empty rows. */
   paneState(paneKey: string): 'absent' | 'empty' | 'active' {
+    if (this.byWindow.size === 0) {
+      return 'absent'
+    }
     if (this.activeWindowsByPane.has(paneKey)) {
       return 'active'
     }

@@ -26,11 +26,20 @@ type StoredProgramStatus = {
 /** Runtime-only facets are stitched at publication; noteState requires the chunk's facet first. */
 export class ProgramStatusFacetStore {
   private readonly byPaneKey = new Map<string, StoredProgramStatus>()
+  private _version = 0
+
+  get version(): number {
+    return this._version
+  }
 
   set(paneKey: string, facet: ProgramStatusFacet | null): boolean {
     const previous = this.byPaneKey.get(paneKey)
     if (facet === null) {
-      return this.byPaneKey.delete(paneKey)
+      const deleted = this.byPaneKey.delete(paneKey)
+      if (deleted) {
+        this._version += 1
+      }
+      return deleted
     }
     if (programStatusFacetsEqual(previous?.facet, facet)) {
       return false
@@ -43,6 +52,7 @@ export class ProgramStatusFacetStore {
         this.byPaneKey.delete(oldest)
       }
     }
+    this._version += 1
     return true
   }
 
@@ -101,7 +111,9 @@ export class ProgramStatusFacetStore {
   }
 
   delete(paneKey: string): void {
-    this.byPaneKey.delete(paneKey)
+    if (this.byPaneKey.delete(paneKey)) {
+      this._version += 1
+    }
   }
 
   move(fromPaneKey: string, toPaneKey: string): void {
@@ -111,10 +123,14 @@ export class ProgramStatusFacetStore {
     }
     this.byPaneKey.delete(fromPaneKey)
     this.byPaneKey.set(toPaneKey, stored)
+    this._version += 1
   }
 
   clear(): void {
-    this.byPaneKey.clear()
+    if (this.byPaneKey.size > 0) {
+      this.byPaneKey.clear()
+      this._version += 1
+    }
   }
 
   /** Stitch without mutating the stored row. */

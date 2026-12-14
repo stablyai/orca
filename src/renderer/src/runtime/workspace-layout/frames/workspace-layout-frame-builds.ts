@@ -35,6 +35,11 @@ import { loadWorkspaceLayoutWithoutReport } from '../../../../../shared/workspac
 import { nameBasedLoadContext } from '../../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import { withPendingTabFacts } from '../intents/layout-owner-pending-tab-facts'
 import { heldWithLocalEmptyGroups } from '../server/empty-group-holders'
+import {
+  normalizeReusedHydratedPatch,
+  partitionReusableHydratedWorkspaces,
+  scopeStateForFullBuild
+} from './workspace-layout-frame-hydrated-reuse'
 
 /** What the window's own commands hold as drawn; see buildLayoutFrameStorePatch. */
 export type LayoutFrameBuildHolds = {
@@ -105,11 +110,15 @@ export function fullLayoutFrameBuildPatch(
   state: AppState,
   cache: WorkspaceLayoutCache,
   keys: readonly string[],
-  holds: LayoutFrameBuildHolds
+  holds: LayoutFrameBuildHolds,
+  sessionSourceState: AppState = state
 ): LayoutFrameBuildPatch {
   const built = new Set(keys)
   const own = splitWorkspaceSessionByHost(
-    { ...buildWorkspaceSessionPayload(state), ...buildUnifiedTabSessionData(state) },
+    {
+      ...buildWorkspaceSessionPayload(sessionSourceState),
+      ...buildUnifiedTabSessionData(sessionSourceState)
+    },
     (key) => (built.has(key) ? LOCAL_EXECUTION_HOST_ID : OTHER_WORKSPACES)
   )[LOCAL_EXECUTION_HOST_ID]!
   const { facts, desktopView } = loadWorkspaceLayoutWithoutReport(
@@ -153,15 +162,43 @@ export function hasPatchKeys(patch: Partial<AppState>): boolean {
   return false
 }
 
+export type LayoutFrameFlushPatchResult = {
+  patch: LayoutFrameBuildPatch
+  /** Subset of `fullBuilt` that actually ran `fullLayoutFrameBuildPatch` (excluding hydrated reuse). */
+  actualFullBuilt: readonly string[]
+}
+
 /** One flush's builds as one store patch: each build reads the store as the one before left it. */
 export function layoutFrameFlushPatch(
   state: AppState,
   cache: WorkspaceLayoutCache,
   { fullBuilt, workspaceBuilt, rebound, titles }: LayoutFrameFlushBuilds,
   holds: LayoutFrameBuildHolds
-): LayoutFrameBuildPatch {
-  let patch: LayoutFrameBuildPatch =
-    fullBuilt.length > 0 ? fullLayoutFrameBuildPatch(state, cache, fullBuilt, holds) : {}
+): LayoutFrameFlushPatchResult {
+  let patch: LayoutFrameBuildPatch = {}
+  let actualFullBuilt: readonly string[] = fullBuilt
+  if (fullBuilt.length > 0) {
+    const { reused, needsFullBuild, normalizeTerminalLayoutTabIds, normalizeUnifiedWorkspaces } =
+      partitionReusableHydratedWorkspaces(state, cache, fullBuilt, holds)
+    actualFullBuilt = needsFullBuild
+    if (needsFullBuild.length > 0) {
+      const sessionSource =
+        reused.length > 0 ? scopeStateForFullBuild(state, needsFullBuild) : state
+      patch = fullLayoutFrameBuildPatch(state, cache, needsFullBuild, holds, sessionSource)
+    }
+    if (normalizeTerminalLayoutTabIds.length > 0 || normalizeUnifiedWorkspaces.length > 0) {
+      const current = hasPatchKeys(patch) ? { ...state, ...patch } : state
+      const normalized = normalizeReusedHydratedPatch(
+        current,
+        cache,
+        normalizeTerminalLayoutTabIds,
+        normalizeUnifiedWorkspaces
+      )
+      if (hasPatchKeys(normalized)) {
+        patch = hasPatchKeys(patch) ? { ...patch, ...normalized } : normalized
+      }
+    }
+  }
   let patchHasKeys = hasPatchKeys(patch)
   const fastPatchedKeys: string[] = []
   if (rebound.length > 0) {
@@ -216,5 +253,5 @@ export function layoutFrameFlushPatch(
       }
     }
   }
-  return patch
+  return { patch, actualFullBuilt }
 }

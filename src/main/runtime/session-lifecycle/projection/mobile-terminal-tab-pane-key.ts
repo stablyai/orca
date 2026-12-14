@@ -30,6 +30,26 @@ export function warnInvalidMobileTerminalTab(
   })
 }
 
+/** Single-pass validation and pane-key resolution for a mobile terminal tab row. */
+export function resolveValidMobileTerminalTabPaneKey(tab: {
+  parentTabId: string
+  leafId: string
+}): string | null {
+  if (
+    typeof tab.parentTabId !== 'string' ||
+    tab.parentTabId.length === 0 ||
+    typeof tab.leafId !== 'string' ||
+    tab.leafId.length === 0
+  ) {
+    return null
+  }
+  if (isTerminalLeafId(tab.leafId)) {
+    return isValidTerminalTabId(tab.parentTabId) ? `${tab.parentTabId}:${tab.leafId}` : null
+  }
+  const legacyPaneId = /^pane:(\d+)$/.exec(tab.leafId)?.[1] ?? null
+  return `${tab.parentTabId}:${legacyPaneId ?? tab.leafId}`
+}
+
 /** The pane key hooks and status rows name a terminal tab of a session snapshot by: its stable pane
  *  id, or a legacy numeric pane (`pane:1`) as `<tabId>:1`. */
 export function mobileTerminalTabPaneKey(tab: { parentTabId: string; leafId: string }): string {

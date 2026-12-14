@@ -4,6 +4,11 @@ import type { AppState } from '@/store/types'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
 import type { HeldDrawnTabs } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { FrameTitleChanges } from '../frames/frame-title-changes'
+import type {
+  LayoutFrameBuildHolds,
+  LayoutFrameBuildPatch
+} from '../frames/workspace-layout-frame-builds'
 import type { FrameApplyLiveTitles } from './frame-apply-live-titles'
 import { verifyRendererFrameApply } from './renderer-layout-cache-oracle-harness'
 import { isRendererLayoutCacheOracleEnabled } from './renderer-open-files-oracle-harness'
@@ -55,4 +60,45 @@ export function notifyLayoutFrameApplied(observation: LayoutFrameApplyObservatio
   if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
     verifyRendererFrameApply(observation)
   }
+}
+
+/** Notify test/e2e frame-apply observers (including the ORCA_LAYOUT_CACHE_ORACLE full-recompute check). */
+export function notifyFlushApplied(args: {
+  base: AppState
+  after: AppState
+  patch: LayoutFrameBuildPatch
+  treePatch: LayoutFrameBuildPatch
+  titles: FrameTitleChanges
+  cache: WorkspaceLayoutCache
+  changed: readonly string[]
+  fullBuilt: readonly string[]
+  workspaceBuilt: readonly string[]
+  rowFieldsTaken: LayoutFrameApplyObservation['rowFieldsTaken']
+  holds: LayoutFrameBuildHolds
+  selectTakenMovedTabs: (nextState: AppState) => AppState
+  liveTitles: LayoutFrameApplyObservation['liveTitles'] | null
+}): void {
+  if (
+    !(import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') ||
+    !isLayoutFrameApplyObserved()
+  ) {
+    return
+  }
+  notifyLayoutFrameApplied({
+    before: args.base,
+    after: args.after,
+    ...(args.titles.updates.length === 0 && args.titles.dropped.length === 0
+      ? { applied: args.selectTakenMovedTabs({ ...args.base, ...args.patch, ...args.treePatch }) }
+      : {}),
+    cache: args.cache,
+    changed: args.changed,
+    fullBuilt: args.fullBuilt,
+    workspaceBuilt: args.workspaceBuilt,
+    rowFieldsTaken: args.rowFieldsTaken,
+    held: args.holds.held,
+    hidesHosted: args.holds.hidesHosted,
+    bindsRows: args.holds.bindsRows,
+    selectTakenMovedTabs: args.selectTakenMovedTabs,
+    ...(args.liveTitles ? { liveTitles: args.liveTitles } : {})
+  })
 }

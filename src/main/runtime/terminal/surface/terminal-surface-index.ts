@@ -89,7 +89,7 @@ export class TerminalSurfaceIndex {
   constructor(private readonly deps: TerminalSurfaceIndexDeps) {}
 
   /** Follows each layout operation's end, which also keeps the projection's partitions cached. */
-  start(): void {
+  start(options?: { notifyInitial?: boolean }): void {
     if (this.stopWatching) {
       return
     }
@@ -98,7 +98,9 @@ export class TerminalSurfaceIndex {
     )
     this.hasStateWatcher = hasStateWatcher
     this.stopWatching = stop
-    this.deps.onChanged()
+    if (options?.notifyInitial !== false) {
+      this.deps.onChanged()
+    }
   }
 
   stop(): void {

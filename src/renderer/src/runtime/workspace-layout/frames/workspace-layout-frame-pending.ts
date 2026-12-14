@@ -226,7 +226,8 @@ export function markWorkspacesShown(
   shown: Set<string>,
   unshown: Set<string>,
   paneTreeKeys: Set<string>,
-  builtKeys: readonly string[]
+  builtKeys: readonly string[],
+  paneTreeCheckKeys: readonly string[] = builtKeys
 ): void {
   for (const key of builtKeys) {
     if (!cache[key]) {
@@ -234,6 +235,11 @@ export function markWorkspacesShown(
     }
     shown.add(key)
     unshown.delete(key)
+  }
+  for (const key of paneTreeCheckKeys) {
+    if (!cache[key]) {
+      continue
+    }
     // Against the store, not the frame: a held tab's tree may lag the pane trees drawn since.
     paneTreeKeys.add(key)
   }

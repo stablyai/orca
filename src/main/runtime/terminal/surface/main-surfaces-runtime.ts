@@ -58,7 +58,9 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
     const ownedBefore = this.activeScopedTitleAuthority
       ? (startedMainTerminalSurfaces(this)?.ownedWorkspaces() ?? null)
       : null
-    const composed = this.mainSurfaces().withMainSurfaces(windowId, graph, republishedByMain)
+    const composed = this.mainSurfaces().withMainSurfaces(windowId, graph, republishedByMain, {
+      coalesceRows: true
+    })
     if (ownedBefore && this.activeScopedTitleAuthority) {
       this.activeScopedTitleAuthority.recordOwnershipChange(
         ownedBefore,
@@ -76,13 +78,10 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
         generation,
         graph.viewByWorkspace
       )
-      // Main writes the rows of what it owns; an authoritative generation change seeds/restamps all,
-      // while incremental reports and secondary windows touch only their changed workspaces.
-      if (reset && windowId === this.authoritativeWindowId) {
-        this.refreshMainOwnedRows(undefined)
-      } else if (changedWorkspaces.length > 0) {
-        this.refreshMainOwnedRows(changedWorkspaces)
-      }
+      // Coalesce any pending row refresh into graph installation; refresh only changed workspaces after the initial build.
+      this.mainSurfaces().refreshOwnedRowsForGraphInstall({
+        scope: reset && windowId === this.authoritativeWindowId ? 'all' : changedWorkspaces
+      })
     }
     return composed
   }
@@ -203,6 +202,8 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       },
       paneStartFact: (paneKey, binding) => this.paneStartStatuses?.get(paneKey, binding) ?? null,
       readyGraphPublisher: () => (this.graphStatus === 'ready' ? this.authoritativeWindowId : null),
+      awaitingAuthoritativeWindowSync: () =>
+        this.hasHostWindow() && this.authoritativeRendererGeneration() === null,
       publish: (publisher, next) => {
         try {
           this.installWindowGraph(publisher, next, MAIN_REPUBLISH)

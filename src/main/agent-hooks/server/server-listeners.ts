@@ -17,18 +17,15 @@ import type {
 import { toAgentStatusIpcPayload } from './server-status-identity'
 import { combinedAgentStatusEntries } from './combined-agent-status-entries'
 import { PaneTimers } from './program-status/pane-timers'
-import { ProgramStatusFacetStore } from './program-status/facet-store'
 import { AgentHookServerAgentIdentities } from './server-agent-identities'
 import { publishedOrcaSessionId } from '../identity/pane-agent-identities'
 
 export abstract class AgentHookServerListeners extends AgentHookServerAgentIdentities {
-  protected statusChangeNotificationVersion = 0
   protected cliWriterExecutionMatches: CliWriterExecutionMatches | null = null
 
   setCliWriterExecutionMatcher(...args: Parameters<typeof cliWriterExecutionMatcher>): void {
     this.cliWriterExecutionMatches = cliWriterExecutionMatcher(...args)
   }
-  protected readonly programStatusFacets = new ProgramStatusFacetStore()
   /** Retry yielded OSC 7501 reports when hook precedence expires; programs may not resend. */
   protected readonly hookSilenceRechecks = new PaneTimers()
   /** Coalesce facet-only ticks that arrive at PTY chunk rate. */
@@ -228,6 +225,9 @@ export abstract class AgentHookServerListeners extends AgentHookServerAgentIdent
     paneKey: string,
     terminalHandle?: string | null
   ): AgentStatusIpcPayload[] {
+    if (!terminalHandle && !this.hasStatusRowForPane(paneKey)) {
+      return []
+    }
     const handlePaneKey = terminalHandle
       ? this.paneKeyByTerminalHandle.get(terminalHandle)
       : undefined
