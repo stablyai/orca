@@ -187,6 +187,9 @@ export const AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY =
 export const AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY =
   'agent-session.picked-agent-commands.v1' as const
 
+// The host relays Codex's thread-scoped realtime voice (agentSession.voiceConversation); older hosts lack the method.
+export const AGENT_SESSION_CODEX_VOICE_RUNTIME_CAPABILITY = 'agent-session.codex-voice.v1' as const
+
 // Individual client flags must not retain the unused host capability aggregate.
 export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
   [
@@ -250,6 +253,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_BACKGROUND_TASK_ROW_STOP_CAPABILITY,
     AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY,
     AGENT_SESSION_PR_EVENTS_RUNTIME_CAPABILITY,
+    AGENT_SESSION_CODEX_VOICE_RUNTIME_CAPABILITY,
     AGENT_SESSION_TEXT_APPEND_RUNTIME_CAPABILITY,
     AGENT_SESSION_TOOL_OUTPUT_APPEND_RUNTIME_CAPABILITY,
     AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY,

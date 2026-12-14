@@ -167,6 +167,19 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   steeringMode = (id: string) => this.live(id)?.steeringMode?.(id)
   takesSendNow = (id: string) => !!this.live(id)?.takesSendNow?.(id)
 
+  /** Only a live child can carry a voice session; a resting chat refuses rather than starting one. */
+  startVoiceConversation: NonNullable<Adapter['startVoiceConversation']> = (input) => {
+    const owner = this.liveOwnerOrNull(input.sessionId)
+    if (!owner?.startVoiceConversation) {
+      input.emit({ type: 'refused', reason: owner ? 'unsupported' : 'not-running' })
+      return { stop: () => {} }
+    }
+    return owner.startVoiceConversation(input)
+  }
+
+  listVoiceConversationVoices = async (sessionId: string): Promise<string[] | null> =>
+    (await this.liveOwnerOrNull(sessionId)?.listVoiceConversationVoices?.(sessionId)) ?? null
+
   requiresModelTransitionRestart: NonNullable<Adapter['requiresModelTransitionRestart']> = (
     input
   ) => this.liveOwnerOrNull(input.sessionId)?.requiresModelTransitionRestart?.(input) ?? false

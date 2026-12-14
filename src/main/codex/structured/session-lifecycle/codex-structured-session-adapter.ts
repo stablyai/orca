@@ -38,13 +38,14 @@ import * as backgroundStops from '../background-work/codex-background-task-stops
 import * as prompts from '../prompts/codex-structured-prompt-ownership'
 import { renameCodexProviderSession } from './codex-provider-session-rename'
 import { approveCodexAutoReviewDenial } from './codex-auto-review-approval'
-import * as codexRewind from '../threads/codex-structured-rewind'
 import * as turnEnd from '../turns/codex-structured-turn-end-settlement'
 import { codexAcquireFailure } from '../../app-server/codex-startup-outcome'
-import { openCodexStart, recoverCodexRewindAtStart } from './codex-structured-start-verdict'
+import { openCodexStart } from './codex-structured-start-verdict'
 import { CodexComposerPredictions } from '../turns/codex-composer-predictions'
 import { codexHoldsLiveProviderProcess } from './codex-live-provider-process'
 import { prepareCodexSessionDelete } from './codex-structured-session-close'
+import { codexRewindsForgettingVoice } from './codex-structured-rewind-voice'
+import { CodexRealtimeVoice } from '../realtime/codex-realtime-voice'
 
 export class CodexStructuredSessionAdapter implements SessionAdapter {
   private readonly sessions = new Map<string, CodexSession>()
@@ -52,8 +53,10 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   private readonly notificationRetries: ReturnType<typeof createCodexStructuredNotificationRetry>
   private readonly teardown: CodexStructuredSessionTeardown
   private readonly predictions = new CodexComposerPredictions(this.sessions, () => this.deps)
+  private readonly voice = new CodexRealtimeVoice()
 
   constructor(private readonly deps: CodexStructuredSessionAdapterDeps) {
+    this.deps = deps = this.voice.endWithChildren(deps, (id) => this.sessions.get(id)?.connection)
     this.atRestCommands = deps.atRestCommands
     this.notificationRetries = createCodexStructuredNotificationRetry({
       sessionFor: (sessionId) => this.sessions.get(sessionId),
@@ -124,7 +127,8 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
           this.emit(s, e)
         ),
       forceCloseUnexpected: (sessionId, fence, acquisitionGeneration, reason) =>
-        this.teardown.forceCloseUnexpected(sessionId, fence, acquisitionGeneration, reason)
+        this.teardown.forceCloseUnexpected(sessionId, fence, acquisitionGeneration, reason),
+      observeRealtime: this.voice.observe
     }).catch((error: unknown) => {
       throw codexAcquireFailure(error)
     })
@@ -268,14 +272,14 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       ? { supported: false, reason: 'history-not-paginated' }
       : { supported: true }
 
-  prepareRewind: NonNullable<SessionAdapter['prepareRewind']> = (input) =>
-    codexRewind.prepareCodexRewind(this.session(input.sessionId), input, this.deps.requestTimeoutMs)
-
-  rewind: NonNullable<SessionAdapter['rewind']> = (input) =>
-    codexRewind.rewindCodexSession(this.session(input.sessionId), input, this.deps.requestTimeoutMs)
-
-  recoverRewind: NonNullable<SessionAdapter['recoverRewind']> = (input) =>
-    recoverCodexRewindAtStart(this.sessions, input, this.deps.requestTimeoutMs)
+  private readonly rewinds = codexRewindsForgettingVoice(
+    this.sessions,
+    this.voice,
+    () => this.deps.requestTimeoutMs
+  )
+  prepareRewind: NonNullable<SessionAdapter['prepareRewind']> = this.rewinds.prepare
+  rewind: NonNullable<SessionAdapter['rewind']> = this.rewinds.rewind
+  recoverRewind: NonNullable<SessionAdapter['recoverRewind']> = this.rewinds.recover
 
   startupEnding = (id: string, generation: string) => this.acquisitions.endings.get(id, generation)
   retireStartup = (id: string, generation: string) =>
@@ -297,6 +301,12 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       () => this.sessions.get(input.sessionId) === session
     )
   }
+
+  startVoiceConversation: NonNullable<SessionAdapter['startVoiceConversation']> =
+    this.rewinds.startVoice
+  listVoiceConversationVoices = (sessionId: string) =>
+    this.voice.listVoices(this.sessions.get(sessionId))
+  confirmIdle = (sessionId: string) => this.voice.confirmIdle(sessionId)
 
   answerPrompt: SessionAdapter['answerPrompt'] = (request) =>
     prompts.answerCodexStructuredPrompt({ request, sessions: this.sessions })
