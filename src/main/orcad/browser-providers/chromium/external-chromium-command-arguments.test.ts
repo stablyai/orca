@@ -48,6 +48,10 @@ it('answers console and network with the newest entries the CLI prints', () => {
     normalizeExternalChromiumCommandResult('browserConsoleLog', { limit: 1 }, { messages })
   ).toEqual({ entries: [{ level: 'log', text: 'new' }], truncated: true })
 
+  expect(
+    normalizeExternalChromiumCommandResult('browserConsoleLog', { limit: 0 }, { messages })
+  ).toEqual({ entries: [], truncated: true })
+
   const requests = ['/old', '/new'].map((url) => ({ url, method: 'GET', status: 200 }))
   expect(
     normalizeExternalChromiumCommandResult('browserNetworkLog', { limit: 1 }, { requests })
