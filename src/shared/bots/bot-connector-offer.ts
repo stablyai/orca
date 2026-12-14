@@ -11,6 +11,12 @@ import { botLinearWorkspaces, botSlackApps, type Bot } from '../bot-types'
 import { googleBotAsk, type GoogleBotConnectState } from '../google/google-bot-connect-state'
 import { CONNECTOR_OFFER_NO_DIRECTIONS } from './connector-offer-directions'
 import {
+  BOT_MAX_GITHUB_REPOS,
+  GITHUB_REPO_FULL_NAME_PATTERN,
+  botGitHubRepos,
+  botGitHubReposInclude
+} from './bot-github-repos'
+import {
   orcaCloudNeedsSignIn,
   serverSignInSteps,
   thisHost,
@@ -43,7 +49,13 @@ export const ConnectorOfferSchema = lazyZodSchema(() =>
      *  Slack or Linear workspace). */
     addAccess: z.literal(true).optional(),
     /** The host is signed out of Orca: the card is a Sign in line for the source's events. */
-    signIn: z.literal(true).optional()
+    signIn: z.literal(true).optional(),
+    /** GitHub: the repositories (owner/name) the bot asks to be limited to. An older client drops it
+     *  and shows its card without them, which changes nothing. */
+    repos: z
+      .array(z.string().regex(GITHUB_REPO_FULL_NAME_PATTERN))
+      .max(BOT_MAX_GITHUB_REPOS)
+      .optional()
   })
 )
 
@@ -74,6 +86,9 @@ export function connectorOfferText(
       : `${signInWhat(offer.source)} need Orca Cloud sign-in. Sign in to Orca Cloud on your computer, then tell ${botName}.`
   }
   const name = CONNECTOR_OFFER_NAMES[offer.source]
+  if (offer.repos?.length) {
+    return `${botName} asks to listen to these GitHub repositories: ${offer.repos.join(', ')}. Choose them under Repositories on GitHub on ${botName}'s page in Orca on your computer.`
+  }
   if (offer.addAccess && offer.source !== 'google') {
     return `${botName} asks to add ${addAccessWhat(offer.source)}. Add them from ${name} on ${botName}'s page in Orca on your computer.`
   }
@@ -190,6 +205,32 @@ export function connectorOfferReply(
   return {
     offered: true,
     message: `Your owner now sees a Connect card for ${name}${workspace ? ` (${workspace})` : ''} in this chat; it turns to Connected once they connect it.${CONNECTOR_OFFER_NO_DIRECTIONS} Before using it, check with \`orca bot connectors\`.`
+  }
+}
+
+/** What `bot connectors --offer github --repos` answers. A bot already limited gets a card that adds them to
+ *  its repositories, never one that replaces them; a bot that hears every repository gets one that limits it. */
+export function gitHubReposOfferReply(
+  bot: Pick<Bot, 'github'>,
+  repos: readonly string[]
+): { offered: boolean; message: string } {
+  const list = repos.join(', ')
+  const chosen = bot.github ? botGitHubRepos(bot) : null
+  // A bot that hears every repository asks to be limited to these; only a limited one can have them all.
+  if (chosen !== null && botGitHubReposInclude(bot, repos)) {
+    return {
+      offered: false,
+      message: `GitHub already reaches you in these repositories: ${list}; no card was shown.`
+    }
+  }
+  const card = !bot.github
+    ? `a Connect card for GitHub in this chat; once it is connected, the card lets them limit you to these repositories: ${list}`
+    : chosen === null
+      ? `a card in this chat to limit your GitHub to these repositories: ${list}. Once they choose it, mentions, events and automations in any other repository stop reaching you`
+      : `a card in this chat to add these repositories to the ones you listen to: ${list}. The ones you have stay`
+  return {
+    offered: true,
+    message: `Your owner now sees ${card}. Until they choose, nothing changes.${CONNECTOR_OFFER_NO_DIRECTIONS} Check with \`orca bot connectors\`.`
   }
 }
 

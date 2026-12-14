@@ -1,6 +1,6 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
 import type { BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
-import { ownerOnly } from './bots-caller-gates'
+import { GITHUB_CHOICE_OWNER_ONLY, ownerDevicesOnly, ownerOnly } from './bots-caller-gates'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
 import { releaseHeldBotMail } from '../../../bots/bot-paused-mail'
@@ -44,6 +44,11 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
   const bot = await context.runtime.bots.update(params.botId, (current) => {
+    // Only taking GitHub off drops the bot's chosen repositories (an org write keeps them), so a reconnect
+    // would widen them; checked on the bot as saved, in the host's update queue, so it can't race the owner.
+    if (params.updates.github === null && current.github?.repos) {
+      ownerDevicesOnly(context, GITHUB_CHOICE_OWNER_ONLY)
+    }
     prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
     const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)
     projectChanged =

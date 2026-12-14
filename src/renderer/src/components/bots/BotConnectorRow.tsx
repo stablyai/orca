@@ -153,6 +153,8 @@ export function BotConnectorRow(props: {
   remove?: BotConnectorActions['remove']
   /** In place of How to ask and Who can ask: a connector's own body (Slack's). */
   body?: React.ReactNode
+  /** The connector's own parts, between How to ask and Who can ask (GitHub's Repositories). */
+  sections?: React.ReactNode
   /** Dialogs the row opens. */
   children?: React.ReactNode
 }): React.JSX.Element {
@@ -191,6 +193,7 @@ export function BotConnectorRow(props: {
               <BotHowToAsk text={props.howToAsk} />
             </p>
           </BotConnectorSection>
+          {props.sections}
           <BotWhoCanAskList bot={bot} service={people} />
         </>
       )}

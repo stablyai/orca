@@ -6,6 +6,7 @@ import {
   SUGGESTION_LIMITS
 } from '../bots/bot-look-around'
 import { OFFER_SOURCES } from '../bots/bot-connector-offer'
+import { BOT_MAX_GITHUB_REPOS, GITHUB_REPOS_WITH_WORKSPACE } from '../bots/bot-github-repos'
 import { OptionalString, requiredString } from './rpc-param-primitives'
 
 const text = (max: number, missing: string) => z.string().trim().min(1, missing).max(max)
@@ -64,11 +65,23 @@ export const BotConnectorOffer = lazyZodSchema(() =>
     .object({
       callerSessionId: requiredString('Run this from your chat.'),
       source: z.enum(OFFER_SOURCES),
-      workspace: z.string().trim().min(1).max(200).optional()
+      workspace: z.string().trim().min(1).max(200).optional(),
+      /** GitHub only: the repositories, as owner/name, the card asks the owner to limit the bot to. */
+      repos: z.array(z.string().trim().min(1).max(300)).min(1).max(BOT_MAX_GITHUB_REPOS).optional()
     })
     .refine((offer) => offer.source !== 'google' || offer.workspace === undefined, {
       message: 'Google takes no --workspace.',
       path: ['workspace']
+    })
+    .refine((offer) => offer.source === 'github' || offer.repos === undefined, {
+      message: '--repos goes with --offer github.',
+      path: ['repos']
+    })
+    // The repositories card only chooses within orgs the Orca app already reaches; an org is added on
+    // GitHub's install page, so the two are separate offers.
+    .refine((offer) => offer.repos === undefined || offer.workspace === undefined, {
+      message: GITHUB_REPOS_WITH_WORKSPACE,
+      path: ['repos']
     })
 )
 

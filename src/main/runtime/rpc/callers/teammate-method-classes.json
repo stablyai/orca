@@ -767,6 +767,7 @@
     "bots.discord.setDefaultBot",
     "bots.discord.unlink",
     "bots.github.setDefaultBot",
+    "bots.github.setRepos",
     "bots.github.unlink",
     "bots.groups.create",
     "bots.groups.delete",

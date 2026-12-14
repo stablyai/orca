@@ -8,6 +8,7 @@ import type {
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { botAutomationSetup } from '../../../../shared/bots/bot-agent-setup'
 import { withPatchPlaceRefs } from '../../../automations/bot-automation-place-refs'
+import { assertBotUsesGitHubRepos } from '../../../automations/bot-automation-github-repos'
 import {
   assertCloudTakesTriggers,
   withTriggerPeople
@@ -66,7 +67,11 @@ export async function botAutomationCreateRules(
   const placed = bot
     ? await withPatchPlaceRefs(lookups.placeRefs(), bot.id, { on: rules, bot: inChat })
     : {}
-  return { on: placed.on ?? rules, bot: placed.bot ?? inChat }
+  const on = placed.on ?? rules
+  if (bot) {
+    assertBotUsesGitHubRepos(bot, on)
+  }
+  return { on, bot: placed.bot ?? inChat }
 }
 
 export async function patchBotAutomationUpdate(
@@ -107,4 +112,9 @@ export async function patchBotAutomationUpdate(
     patch,
     await withPatchPlaceRefs(lookups.placeRefs(), current.bot.botId, patch, current)
   )
+  // New rules, or the saved ones moving to another bot, must be in that bot's repositories.
+  const retargeted = Boolean(updates.bot && updates.bot.botId !== current.bot.botId)
+  if (bot && (patch.on || retargeted)) {
+    assertBotUsesGitHubRepos(bot, patch.on ?? current.on)
+  }
 }

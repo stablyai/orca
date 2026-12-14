@@ -16,9 +16,16 @@ import {
   type ReplyTarget
 } from './external-conversation-types'
 
+/** Why a bot takes no conversation now; `github_repo_not_chosen`: it isn't in that GitHub repository. */
+export type ConversationBotRefusal = 'bot_not_found' | 'bot_paused' | 'github_repo_not_chosen'
+
+/** Where a delivery is. `admitted`: it answers a turn the bot already took there, so only a repository
+ *  known to be outside its choice refuses it, never one its id doesn't name. */
+export type ConversationWhere = ConversationOpener & { admitted?: true }
+
 export type ConversationBots = {
-  /** Why the bot takes no conversation now; null when it does. */
-  refusal(botId: string): 'bot_not_found' | 'bot_paused' | null
+  /** Why the bot takes no conversation now, or none in `where`; null when it does. */
+  refusal(botId: string, where?: ConversationWhere): ConversationBotRefusal | null
   /** A new chat for a thread, made for whom the delivery that opens it is from; or the bot's
    *  current Chat. */
   open(target: ExternalConversationBot, opener: ConversationOpener): Promise<LinkableChat>
@@ -40,7 +47,12 @@ export async function botChatFor(
   if (!bots) {
     return refused('bot_not_found')
   }
-  const refusal = bots.refusal(bot.botId)
+  // Every start and send asks with where it is, so a repository taken off the bot ends its threads there
+  // too. Built field by field: a delivery never brings `admitted`, which only an answer's check sets.
+  const refusal = bots.refusal(bot.botId, {
+    key,
+    ...(message.asker ? { asker: message.asker } : {})
+  })
   if (refusal) {
     return refused(refusal)
   }
