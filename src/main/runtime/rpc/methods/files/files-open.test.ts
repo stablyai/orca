@@ -11,9 +11,14 @@ function dispatchOpen(params: Record<string, unknown>) {
     kind: 'markdown',
     opened: true
   })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: files.open calls only openMobileFile on this runtime fixture.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: files.open calls only answerLayoutWrite and openMobileFile on this runtime fixture.
   const runtime = {
     getRuntimeId: () => 'test-runtime',
+    // Why: upstream made files.open a layout write, so its reply goes through runtime.answerLayoutWrite.
+    answerLayoutWrite: async (request: () => Promise<object>) => ({
+      ...(await request()),
+      frameSeq: 0
+    }),
     openMobileFile
   } as unknown as OrcaRuntimeService
   const dispatcher = new RpcDispatcher({ runtime, methods: FILE_METHODS })

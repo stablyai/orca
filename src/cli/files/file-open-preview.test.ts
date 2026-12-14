@@ -34,9 +34,16 @@ describe('orca file open --preview', () => {
     callMock.mockResolvedValueOnce(reply).mockResolvedValueOnce(reply)
     await main(['file', 'open', 'a.html', '--preview', '--worktree', 'id:wt-1'], '/tmp/repo')
     await main(['file', 'open', 'a.html', '--worktree', 'id:wt-1'], '/tmp/repo')
+    // Why: upstream's callFileOpen adds allowTaskFolderMembers: true to every CLI file open.
+    const base = {
+      worktree: 'id:wt-1',
+      relativePath: 'a.html',
+      navigation: 'caller',
+      allowTaskFolderMembers: true
+    }
     expect(callMock.mock.calls.map(([, params]) => params)).toEqual([
-      { worktree: 'id:wt-1', relativePath: 'a.html', navigation: 'caller', preview: true },
-      { worktree: 'id:wt-1', relativePath: 'a.html', navigation: 'caller' }
+      { ...base, preview: true },
+      base
     ])
   })
 
