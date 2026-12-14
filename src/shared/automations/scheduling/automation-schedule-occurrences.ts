@@ -15,11 +15,11 @@ const CRON_SCAN_DAYS = 9 * 366
 const CRON_SCAN_MINUTES = CRON_SCAN_DAYS * 24 * 60
 const DAY_CODES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'] as const
 
-function dayMatches(rule: ParsedRrule, calendar: ScheduleCalendar, timestamp: number): boolean {
+function dayMatches(rule: ParsedRrule, calendar: ScheduleCalendar, day: number): boolean {
   if (rule.freq === 'DAILY') {
     return true
   }
-  const code = DAY_CODES[calendar.fields(timestamp).weekday]
+  const code = DAY_CODES[calendar.fields(day).weekday]
   return rule.byDay.includes(code)
 }
 
@@ -51,8 +51,8 @@ function scanDayCandidates(
 }
 
 function rruleTimesOn(rule: ParsedRrule, calendar: ScheduleCalendar, day: number): number[] {
-  const candidate = calendar.atTime(day, rule.byHour, rule.byMinute)
-  return dayMatches(rule, calendar, candidate) ? [candidate] : []
+  // Why: BYDAY names the scheduled day, not the one a spring-forward gap moves the time into.
+  return dayMatches(rule, calendar, day) ? [calendar.atTime(day, rule.byHour, rule.byMinute)] : []
 }
 
 // Why: a fixed time resolves as an RRULE time does (RFC 5545): a fall-back repeat fires once, on
