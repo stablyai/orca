@@ -375,6 +375,30 @@ describe('branch cleanup with real Git', () => {
     ).resolves.toBe(squashed)
   })
 
+  it('keeps a branch whose merge commit adds a file when the merge count cannot be read', async () => {
+    await git(remote, ['checkout', '-qb', 'feature'])
+    await commit(remote, 'feature')
+    await git(remote, ['checkout', '-q', 'main'])
+    await commit(remote, 'main-only')
+    await git(remote, ['cherry-pick', 'feature'])
+    await git(remote, ['checkout', '-q', 'feature'])
+    await git(remote, ['merge', '-q', '--no-commit', '--no-ff', 'main~1'])
+    await commit(remote, 'merge-only')
+    const runGitWithoutMergeCount: GitBranchCleanupExec = (args, options) =>
+      args.includes('--merges')
+        ? Promise.reject(Object.assign(new Error('fatal: unable to read'), { code: 128 }))
+        : runGit(args, options)
+
+    await expect(
+      branchHasNoUnmergedChangesOnAnyTarget(
+        runGitWithoutMergeCount,
+        'feature',
+        ['refs/heads/main'],
+        new GitCapabilityCache()
+      )
+    ).resolves.toBe(false)
+  })
+
   it('never remembers a "not landed" that a failed read produced', async () => {
     await git(remote, ['checkout', '-qb', 'feature'])
     await commit(remote, 'feature')
