@@ -31,15 +31,15 @@ vi.mock('electron', () => ({
   }
 }))
 
-vi.mock('../ui', () => ({
-  getTrustedUIRendererWebContents: () => MAIN_WINDOW,
-  getTrustedUIRendererWindow: () => ({
-    isDestroyed: () => false,
-    webContents: {
-      isDestroyed: () => false,
-      send: (channel: string, payload: unknown) => state.sent.push([channel, payload])
-    }
-  })
+vi.mock('../../window/app-window-registry', () => ({
+  mainWindowWebContents: () => MAIN_WINDOW
+}))
+
+vi.mock('../../window/app-window-routing', () => ({
+  sendToMainWindow: (channel: string, payload: unknown) => {
+    state.sent.push([channel, payload])
+    return true
+  }
 }))
 
 vi.mock('../../wsl/host-lifecycle/wsl-host-gate', () => ({

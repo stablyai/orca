@@ -3,6 +3,7 @@ import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { PRCheckDetail } from '../checks/check-types'
 import type { GitHubIssueTimelineItem, PRComment } from '../comments/comment-types'
 import type {
+  CheckStatus,
   GitHubAssignableUser,
   GitHubPRFile,
   GitHubPRMergeMethodSettings,
@@ -46,6 +47,7 @@ export type GitHubWorkItem = {
   reviewRequests?: GitHubAssignableUser[]
   latestReviews?: GitHubPRReviewSummary[]
   assignees?: GitHubAssignableUser[]
+  checksStatus?: CheckStatus
   checksSummary?: ProviderCheckSummary
   mergeable?: PRMergeableState
   autoMergeEnabled?: boolean
