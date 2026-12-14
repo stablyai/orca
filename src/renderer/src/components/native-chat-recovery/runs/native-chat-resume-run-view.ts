@@ -1,4 +1,8 @@
-import type { ResumeCandidate, ResumeFailure } from '../tree/native-chat-resume-on-restart-grouping'
+import {
+  resumeOfferWitness,
+  type ResumeCandidate,
+  type ResumeFailure
+} from '../tree/native-chat-resume-on-restart-grouping'
 import { isResumeRunPendingPhase } from './native-chat-resume-run'
 import type { ResumeRun, ResumeRunHostStatus } from './native-chat-resume-run'
 
@@ -30,8 +34,13 @@ export type ResumeRunView = {
 
 const ORDER: Record<Category, number> = { attention: 0, 'in-progress': 1, resumed: 2, other: 3 }
 
-/** A host observation cannot settle this action’s unresolved delivery. */
-export function resumeRunFailures(run: ResumeRun | null, failed: readonly ResumeFailure[]) {
+/** A host observation cannot settle this action’s unresolved delivery, unless it lists a later cut of
+ *  the chat (`candidates` and `failed`, every row the host shows): that cut is offered afresh. */
+export function resumeRunFailures(
+  run: ResumeRun | null,
+  failed: readonly ResumeFailure[],
+  candidates: readonly ResumeCandidate[]
+) {
   const unknown = new Set(
     run?.inFlight
       ? []
@@ -39,10 +48,22 @@ export function resumeRunFailures(run: ResumeRun | null, failed: readonly Resume
           ?.filter((entry) => entry.outcome === 'unknown' || entry.outcome === 'pending')
           .map((entry) => entry.sessionId)
   )
+  // Each unresolved chat's cut as sent; a host row for a later cut of it releases the chat.
+  const unresolved = new Map(
+    (run?.entries ?? [])
+      .filter(({ candidate }) => unknown.has(candidate.sessionId))
+      .map(({ candidate }) => [candidate.sessionId, resumeOfferWitness(candidate)] as const)
+  )
+  for (const row of unresolved.size === 0 ? [] : [...candidates, ...failed]) {
+    const witness = unresolved.get(row.sessionId)
+    if (witness !== undefined && witness !== resumeOfferWitness(row)) {
+      unresolved.delete(row.sessionId)
+    }
+  }
   return new Map<string, ResumeFailure>([
     ...failed.map((failure) => [failure.sessionId, failure] as const),
     ...(run?.entries ?? [])
-      .filter((entry) => unknown.has(entry.candidate.sessionId))
+      .filter((entry) => unresolved.has(entry.candidate.sessionId))
       .map(
         ({ candidate }) =>
           [

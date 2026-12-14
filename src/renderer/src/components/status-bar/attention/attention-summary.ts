@@ -59,7 +59,7 @@ export function summarizeResumeHost(
   offer: Pick<NativeChatRestartOffer, 'candidates' | 'failed'>,
   run: ResumeRun | null
 ): ResumeHostSummary {
-  const failureBySession = resumeRunFailures(run, offer.failed)
+  const failureBySession = resumeRunFailures(run, offer.failed, offer.candidates)
   const view = run
     ? resumeRunView(run, offer.candidates, (id) => failureBySession.get(id), 'all')
     : null

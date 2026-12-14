@@ -238,7 +238,7 @@ export function createNativeChatRestartOccurrence(
         refresh: readNativeChatRestartOffer,
         failures: () => offer.failed,
         markUnsent: (ids, at) => {
-          markUnsentResumes(ids, at)
+          markUnsentResumes(ids, at, chats)
           publishAnswer(offer)
         }
       })
@@ -250,7 +250,7 @@ export function createNativeChatRestartOccurrence(
         if (run?.inFlight) {
           setRun(settledResumeRun(run, new Set(attempted), skipped, continued, last))
         }
-        if (markSettledResumes(continued, Date.now())) {
+        if (markSettledResumes(continued, Date.now(), chats)) {
           publishAnswer(offer)
         }
         if (last) {

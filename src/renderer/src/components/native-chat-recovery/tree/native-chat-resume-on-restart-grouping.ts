@@ -20,6 +20,8 @@ export type ResumeCandidate = {
   trigger: 'quit' | 'update' | 'crash'
   latestPrompt: string
   recordedAt: number
+  /** The work the cut stopped; an older host omits it. */
+  work?: { kind: 'turn' | 'submission'; id: string }
   /** Optional on the wire: an older host omits them, and a row must still render. */
   executionHostId?: ExecutionHostId
   workspaceKind?: AgentSessionWorkspaceKind
@@ -28,6 +30,12 @@ export type ResumeCandidate = {
   activity?: AgentSessionRestartActivity
   /** A terminal worker offered beside the chats: there is no chat to open. */
   surface?: 'terminal'
+}
+
+/** Which cut a row offers, as far as this window can tell. Rows with different witnesses are
+ *  different cuts; two cuts that alias (same millisecond, no work) read as one. */
+export function resumeOfferWitness(row: Pick<ResumeCandidate, 'recordedAt' | 'work'>): string {
+  return `${row.recordedAt}\0${row.work?.kind ?? ''}\0${row.work?.id ?? ''}`
 }
 
 /** Keep refused/unconfirmed offers until manual continuation, successful retry, dismissal or chat closure. */
