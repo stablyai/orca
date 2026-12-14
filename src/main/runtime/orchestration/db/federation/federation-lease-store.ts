@@ -299,11 +299,15 @@ export function resolveDispatchLease(
   return result.changes === 1
 }
 
-/** After a resume in place the lease watches again: live, unresolved. */
+/** After a resume the lease watches again, unresolved. Only a restart resumed in place goes back to
+ *  live; a lost one stays lost as stamped, else the next probe reads it as work started after the loss. */
 export function reopenDispatchLease(db: OrchestrationDb, dispatchId: string, now: string): void {
   db.db
     .prepare(
-      `UPDATE federation_dispatch_leases SET state = 'live', reason = NULL, resolution = NULL, changed_at = ?
+      `UPDATE federation_dispatch_leases SET resolution = NULL,
+         state = CASE WHEN state = 'restarted' THEN 'live' ELSE state END,
+         reason = CASE WHEN state = 'restarted' THEN NULL ELSE reason END,
+         changed_at = CASE WHEN state = 'restarted' THEN ? ELSE changed_at END
         WHERE dispatch_id = ?`
     )
     .run(now, dispatchId)
