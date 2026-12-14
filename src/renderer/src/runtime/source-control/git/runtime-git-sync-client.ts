@@ -2,6 +2,7 @@ import type {
   GitForkSyncExpectedUpstream,
   GitForkSyncResult
 } from '../../../../../shared/git/remotes/git-fork-sync'
+import type { GitUpstreamDivergedProbeMode } from '../../../../../shared/git/remotes/git-upstream-status'
 import type {
   GitAbortOperationRequest,
   GitUpstreamStatus,
@@ -69,14 +70,15 @@ export async function abortRuntimeGitRebase(
 export async function getRuntimeGitUpstreamStatus(
   context: RuntimeGitContext,
   pushTarget?: GitPushTarget,
-  options?: { background?: boolean }
+  options?: { background?: boolean; divergedProbeMode?: GitUpstreamDivergedProbeMode }
 ): Promise<GitUpstreamStatus> {
   const target = context.target
   if (target.kind === 'local' || !context.worktreeId) {
     return window.api.git.upstreamStatus({
       worktreePath: resolveLocalWorktreePath(context),
       connectionId: context.connectionId,
-      ...(pushTarget ? { pushTarget } : {})
+      ...(pushTarget ? { pushTarget } : {}),
+      ...(options?.divergedProbeMode ? { divergedProbeMode: options.divergedProbeMode } : {})
     })
   }
   return callRuntimeRpc<GitUpstreamStatus>(
@@ -84,7 +86,8 @@ export async function getRuntimeGitUpstreamStatus(
     'git.upstreamStatus',
     {
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
-      ...(pushTarget ? { pushTarget } : {})
+      ...(pushTarget ? { pushTarget } : {}),
+      ...(options?.divergedProbeMode ? { divergedProbeMode: options.divergedProbeMode } : {})
     },
     { timeoutMs: 15_000, background: options?.background }
   )

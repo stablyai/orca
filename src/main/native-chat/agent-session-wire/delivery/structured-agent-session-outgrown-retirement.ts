@@ -141,6 +141,18 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
           ? false
           : (kept ?? (await launchTools?.changed(sessionId)) === true)
       },
+      launchCliOutdated: async () => {
+        if (session?.child?.phase !== 'ready') {
+          return false
+        }
+        const outdated = await deps.adapter.requiresCliUpgradeRestart?.(
+          sessionId,
+          session.child.fence,
+          () => structuredAgentSessionChildOwesWork(input.retainedWork(sessionId, continuingId))
+        )
+        // Pending: reattached replay is not acked yet; fresh-input admission waits for it.
+        return outdated === true
+      },
       logger: deps.logger,
       ...(committed && session
         ? {

@@ -220,6 +220,7 @@ export async function createRuntimeFolderWorktree(args: {
         ...paneIdentity(request.startupPaneKey),
         env: args.startup.env,
         ...(args.startup.launchConfig ? { launchConfig: args.startup.launchConfig } : {}),
+        appliedSessionOptions: args.startup.sessionOptions,
         ...(args.createdWithAgent ? { launchAgent: args.createdWithAgent } : {}),
         ...(launchRuntime instanceof Error
           ? { startFailure: launchRuntime }

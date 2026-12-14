@@ -997,7 +997,8 @@ import {
   GitRemoteCommitUrl,
   GitRemoteFileUrl,
   GitSwitchBranch,
-  GitTargetedRemote
+  GitTargetedRemote,
+  GitUpstreamStatusParams
 } from './source-control/git-params'
 import {
   GitTaskFolderCommitMember,
@@ -1958,7 +1959,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.taskFolderStatus': WorktreeSelectorOfGitCoreParams,
   'git.undoLocalBaseBranchSync': GitLocalBaseBranchSyncOperation,
   'git.unstage': GitFilePath,
-  'git.upstreamStatus': GitTargetedRemote,
+  'git.upstreamStatus': GitUpstreamStatusParams,
   'github.addIssueComment': IssueComment,
   'github.addPRReviewComment': PRReviewComment,
   'github.addPRReviewCommentReply': PRReviewCommentReply,
