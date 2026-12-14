@@ -34,9 +34,9 @@ export function escapeWindowsPowerShellPrompt(command: string): string {
   if (command.slice(promptStart, promptEnd) !== quotePowerShellLiteral(prompt)) {
     return command
   }
-  const quoted = prompt.replace(
-    /(\\*)("|$)/g,
-    (_, slashes, quote) => slashes + slashes + quote + quote
+  // Why the second branch: it consumes a run that needs no doubling, so a long one is scanned once.
+  const quoted = prompt.replace(/(\\*)("|$)|\\+/g, (run, slashes, quote) =>
+    quote === undefined ? run : slashes + slashes + quote + quote
   )
   return (
     command.slice(0, promptStart) + quotePowerShellLiteral(`"${quoted}"`) + command.slice(promptEnd)
