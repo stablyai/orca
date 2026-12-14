@@ -19,6 +19,7 @@ import {
 } from './symbol-definition-resolver'
 import { resolveSymbolHoverPreview } from './symbol-hover-resolver'
 import { findAllDefinitionsInText } from './tree-sitter-document-queries'
+import { findDefinitionsInText } from './tree-sitter-runtime'
 
 describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgrep)', () => {
   beforeEach(() => {
@@ -503,6 +504,52 @@ describe('Co-worker review regression invariants', () => {
     expect(kinds.get('fetch')).toBe('method')
     expect(kinds.get('top_helper')).toBe('function')
     expect(kinds.get('inner_helper')).toBe('function')
+  })
+
+  it('lists Python class-level attributes in the document outline', async () => {
+    const pySrc = [
+      'class Repo:',
+      '    name = "repo"',
+      '    count: int = 0',
+      '    label: str',
+      '',
+      '    def save(self):',
+      '        local = 1',
+      '        self.name = "x"',
+      ''
+    ].join('\n')
+    const symbols = await findAllDefinitionsInText('python', pySrc)
+    expect(symbols.map((s) => `${s.name}:${s.kind}`)).toEqual([
+      'Repo:class',
+      'name:property',
+      'count:property',
+      'label:property',
+      'save:method'
+    ])
+    expect(symbols.filter((s) => s.outlineOnly).map((s) => s.name)).toEqual([
+      'name',
+      'count',
+      'label'
+    ])
+
+    const withModuleName = `name = "module"\n${pySrc}`
+    expect(await findDefinitionsInText('python', withModuleName, 'name')).toEqual([
+      { line: 1, column: 1, endLine: 1, endColumn: 5 }
+    ])
+
+    const manyAttributes = Array.from({ length: 600 }, (_, i) => `    a${i} = ${i}`)
+    const crowdedSrc = [
+      'class Big:',
+      '    def first(self):',
+      '        pass',
+      ...manyAttributes,
+      '    def last(self):',
+      '        pass',
+      ''
+    ].join('\n')
+    const crowded = await findAllDefinitionsInText('python', crowdedSrc)
+    expect(crowded).toHaveLength(500)
+    expect(crowded.filter((s) => s.kind === 'method').map((s) => s.name)).toEqual(['first', 'last'])
   })
 
   it('classifies Java and C# constructors as method, not struct', async () => {

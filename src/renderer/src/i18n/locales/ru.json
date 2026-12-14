@@ -14716,6 +14716,26 @@
               "6efd8b2174": "Версия PowerShell",
               "94792c10ac": "Оболочка по умолчанию"
             }
+          },
+          "history": {
+            "scopeTitle": "Сохранять историю оболочки отдельно для каждого рабочего пространства",
+            "scopeDescription": "Отключите, чтобы использовать обычную историю оболочки. Изменения применяются к новым сеансам Bash, zsh и fish в macOS, Linux и WSL.",
+            "search": {
+              "shell": "оболочка",
+              "history": "история",
+              "workspace": "рабочее пространство",
+              "worktree": "рабочее дерево",
+              "reverseSearch": "обратный поиск",
+              "autosuggestions": "автоподсказки",
+              "shared": "общая",
+              "isolated": "изолированная",
+              "arrowUp": "стрелка вверх",
+              "ctrlR": "Ctrl+R",
+              "histfile": "HISTFILE",
+              "zsh": "zsh",
+              "bash": "bash",
+              "fish": "fish"
+            }
           }
         },
         "voice": {
