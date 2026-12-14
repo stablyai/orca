@@ -21,8 +21,6 @@ type GrantsEntry = {
  *  Per server: relayed desktop/web clients are listed only for the WSL hosts they reached. */
 export type ListRelayedPhones = (environmentId: string) => readonly DelegatedPhone[] | null
 
-/** Each server's delegated phone grants, synced once per fence and shared by racing phones.
- *  A phone dropped here reaches every server that may hold it: now if in contact, else on return. */
 /** This relaying desktop's own device list could not be read, so no grant can be synced. */
 export class UnreadableRelayedDevicesError extends RemoteRuntimeClientError {
   constructor(message: string) {
@@ -37,6 +35,8 @@ export function unreadableRelayedDevicesMessage(audience: RelayedClientAudience)
     : 'This computer cannot read its paired phones right now.'
 }
 
+/** Each server's delegated phone grants, synced once per fence and shared by racing phones.
+ *  A phone dropped here reaches every server that may hold it: now if in contact, else on return. */
 export class DelegatedPhoneGrantCache {
   private readonly entries = new Map<string, GrantsEntry>()
   // Last contact per server; unknown until its first status.
