@@ -9,6 +9,14 @@ import type {
 } from './browser-history-result'
 import type { CursorDesktopProfileReadResult } from './cursor-profile-result'
 import { ForeignSqliteReaderClient } from './foreign-sqlite-reader-client'
+import { ForeignSqliteReaderLane } from './foreign-sqlite-reader-lane'
+import {
+  parseOpenCodeSharedStoreReply,
+  type CodexStateThreadInfo,
+  type OpenCodeSharedStoreReply
+} from './foreign-sqlite-reader-protocol'
+import type { OpenCodeSharedStoreOp } from './readers/opencode-shared-store-ops'
+import type { OpenCodeCapturedCredential } from '../managed-data-accounts/credential-capture'
 import { resolveForeignSqliteReaderEntryPath } from './foreign-sqlite-reader-entry-path'
 import type { BinderSessionRow, OpenCodeSessionCursor } from './opencode-binder-sessions-result'
 import type { OpenCodeGoStoredCredentialRead } from './opencode-go-credential-result'
@@ -16,7 +24,6 @@ import type {
   OpenCodePromptFailureQuery,
   OpenCodePromptFailureResult
 } from './opencode-prompt-failure-result'
-import type { CodexStateThreadInfo } from './foreign-sqlite-reader-protocol'
 import type { CodexStateDbBackfillRead } from './codex-state-db-backfill-result'
 import type { SiteCookieSourceRead } from './browser-site-cookie-source-result'
 import type { CodexStateDbIndexedThreadsResult } from '../codex/history/index/codex-state-db'
@@ -29,9 +36,20 @@ function defaultWorkerFactory(): Worker {
   return spawnWorkerThread(workerPath, { name: 'orca-foreign-sqlite-reader' })
 }
 
-const sharedClient = new ForeignSqliteReaderClient({
-  workerFactory: defaultWorkerFactory
-})
+const sharedWorkerOptions = { workerFactory: defaultWorkerFactory }
+const sharedClient = new ForeignSqliteReaderClient(sharedWorkerOptions)
+const openCodeSharedStoreLane = new ForeignSqliteReaderLane<OpenCodeSharedStoreReply>(
+  'openCodeSharedStore',
+  parseOpenCodeSharedStoreReply,
+  () => ({ ok: false, error: 'OpenCode shared credential store worker failed.' }),
+  {
+    ...sharedWorkerOptions,
+    log: (m) => console.warn(m),
+    timeoutMs: 10_000,
+    idleTeardownMs: 30_000
+  }
+)
+let openCodeSharedStoreSeq = 0
 
 const lastCursorProfileByPath = new Map<
   string,
@@ -121,8 +139,11 @@ export async function readCursorDesktopProfile(
 }
 
 /** OpenCode writes this database during every session, so a stat stamp would rarely skip the worker. */
-export function readOpenCodeGoCredential(dbPath: string): Promise<OpenCodeGoStoredCredentialRead> {
-  return sharedClient.readOpenCodeGoCredential(dbPath)
+export function readOpenCodeGoCredential(
+  dbPath: string,
+  credentialIds?: readonly string[]
+): Promise<OpenCodeGoStoredCredentialRead> {
+  return sharedClient.readOpenCodeGoCredential(dbPath, credentialIds)
 }
 
 export function readOpenCodePromptFailure(
@@ -199,4 +220,33 @@ export async function readOpenCodeBinderSessions(
     lastEmptyOpenCodeBinderStampByPath.delete(dbPath)
   }
   return result.value
+}
+
+type TestSharedStoreRunner = (
+  op: OpenCodeSharedStoreOp
+) => Promise<OpenCodeCapturedCredential[] | null> | OpenCodeCapturedCredential[] | null
+
+let testSharedStoreRunner: TestSharedStoreRunner | undefined
+
+export function setOpenCodeSharedStoreRunnerForTests(
+  runner: TestSharedStoreRunner | undefined
+): void {
+  testSharedStoreRunner = runner
+}
+
+export async function runOpenCodeSharedStoreInWorker(
+  payload: OpenCodeSharedStoreOp
+): Promise<OpenCodeCapturedCredential[] | null> {
+  if (testSharedStoreRunner) {
+    return await testSharedStoreRunner(payload)
+  }
+  const reply = await openCodeSharedStoreLane.read(`oc:${++openCodeSharedStoreSeq}`, (id) => ({
+    id,
+    kind: 'openCodeSharedStore',
+    payload
+  }))
+  if (!reply.ok) {
+    throw new Error(reply.error)
+  }
+  return reply.rows
 }

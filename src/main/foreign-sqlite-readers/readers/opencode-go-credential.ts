@@ -71,8 +71,18 @@ function consoleCredential(value: Record<string, unknown>): OpenCodeGoStoredCred
   })
 }
 
-/** Open only in a worker. A /connect Go key wins; otherwise the active OpenCode Console sign-in. */
-export function readOpenCodeGoStoredCredential(dbPath: string): OpenCodeGoStoredCredential {
+/** Open only in a worker. A /connect Go key wins; otherwise the active OpenCode Console sign-in.
+ *  When `credentialIds` is given (managed shared DB), restrict reads to those mapped IDs only. */
+export function readOpenCodeGoStoredCredential(
+  dbPath: string,
+  credentialIds?: readonly string[]
+): OpenCodeGoStoredCredential {
+  if (credentialIds && credentialIds.length === 0) {
+    return MISSING
+  }
+  const boundedIds = credentialIds?.slice(0, 64)
+  const idFilter = boundedIds ? ` AND id IN (${boundedIds.map(() => '?').join(', ')})` : ''
+  const idParams = boundedIds ?? []
   return readOpenCodeDatabase({
     dbPath,
     read: (db) => {
@@ -81,9 +91,9 @@ export function readOpenCodeGoStoredCredential(dbPath: string): OpenCodeGoStored
       }
       const goRows: unknown[] = db
         .prepare(
-          `SELECT value FROM credential WHERE integration_id = ? ${CREDENTIAL_ORDER} LIMIT 8`
+          `SELECT value FROM credential WHERE integration_id = ?${idFilter} ${CREDENTIAL_ORDER} LIMIT 8`
         )
-        .all(GO_INTEGRATION_ID)
+        .all(GO_INTEGRATION_ID, ...idParams)
       for (const row of goRows) {
         const value = credentialValue(row)
         const found =
@@ -102,9 +112,9 @@ export function readOpenCodeGoStoredCredential(dbPath: string): OpenCodeGoStored
       const login = credentialValue(
         db
           .prepare(
-            `SELECT value FROM credential WHERE integration_id = ? ${CREDENTIAL_ORDER} LIMIT 1`
+            `SELECT value FROM credential WHERE integration_id = ?${idFilter} ${CREDENTIAL_ORDER} LIMIT 1`
           )
-          .get(CONSOLE_INTEGRATION_ID)
+          .get(CONSOLE_INTEGRATION_ID, ...idParams)
       )
       return (login && consoleCredential(login)) ?? MISSING
     }
