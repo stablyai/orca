@@ -46,7 +46,7 @@ export function TaskPageGitLabItemList({
           </div>
         ) : null}
         {gitlabLoading && gitlabItems.length === 0 ? (
-          // Fill the viewport with placeholder rows to prevent a loading height jump.
+          // Fill the viewport with shimmer rows to prevent a loading height jump.
           <div className="divide-y divide-border/50">
             {Array.from({
               length: 12
@@ -58,12 +58,12 @@ export function TaskPageGitLabItemList({
                   LIST_TABLE_SPAN_TRACKS_CLASS
                 )}
               >
-                <div className="h-4 w-16 rounded bg-muted/70" />
+                <div className="h-4 w-16 animate-pulse rounded bg-muted/70" />
                 <div>
-                  <div className="h-4 w-3/5 rounded bg-muted/70" />
+                  <div className="h-4 w-3/5 animate-pulse rounded bg-muted/70" />
                 </div>
-                <div className="h-3 w-20 rounded bg-muted/60" />
-                <div className="h-3 w-20 rounded bg-muted/60" />
+                <div className="h-3 w-20 animate-pulse rounded bg-muted/60" />
+                <div className="h-3 w-20 animate-pulse rounded bg-muted/60" />
                 <div />
               </div>
             ))}
