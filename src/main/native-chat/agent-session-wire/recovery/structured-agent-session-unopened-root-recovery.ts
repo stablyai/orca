@@ -3,6 +3,7 @@
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { journalSqlReads } from '../../agent-session-journal/journal-sql-reads'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
+import { isOwnerObservationAtRest } from '../host/structured-agent-session-at-rest-history-refresh'
 import {
   openStructuredAgentSessionConversationJournal,
   type StructuredAgentSessionConversationOpenDeps
@@ -85,9 +86,8 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
         ) {
           return
         }
-        const full = deps.store.getRecord(sessionId)
         const view = deps.store.getConversation(sessionId)
-        if (!full || !view || full.lease.unreconciled || full.lease.handoffStage === 'recovering') {
+        if (!view || !isOwnerObservationAtRest(view.ownerObservation)) {
           return
         }
         if (await structuredAgentSessionKeptAtOpen(view)) {
@@ -163,6 +163,13 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
         rerunAll = false
         pendingIds.clear()
         await runBatch(next)
+      }
+    } catch (error) {
+      if (!disposed) {
+        deps.logger.warn('unopened running-root recovery batch failed', {
+          scope: 'unopened-root-recovery',
+          error
+        })
       }
     } finally {
       running = null

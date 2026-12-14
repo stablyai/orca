@@ -1,8 +1,17 @@
 import { createHash } from 'node:crypto'
 import type { JournalSqlDatabase } from '../../agent-session-journal/database/journal-sql-database'
 import { journalSqlReads } from '../../agent-session-journal/journal-sql-reads'
+import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  agentJournalTurnBody,
+  readAgentJournalTurn
+} from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { AgentSessionLaunchedAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import {
+  nativeChatUsageLimitOfRow,
+  type NativeChatUsageLimitCut
+} from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 
 /** Automatic continues a chain may spend before Orca leaves the chat to the person. */
 export const USAGE_LIMIT_CONTINUE_CHAIN_LIMIT = 5
@@ -117,4 +126,50 @@ export async function readMigratedSavedUsageLimitCut(
     options
   )
   return bounded ? { kind: 'bounded' } : { kind: 'read', cut }
+}
+
+/** Completes a running root turn as a usage-limit failure if its usage-limit status row already committed. */
+export async function repairRunningUsageLimitTurn(
+  journal: AgentSessionJournal,
+  fence: number
+): Promise<boolean> {
+  const running = await journal.reads.runningTurn({ root: true })
+  const turn = readAgentJournalTurn(running?.item.body)
+  if (!running || turn?.state !== 'running') {
+    return false
+  }
+  const tail = await journal.history({ direction: 'tail', limit: 32 })
+  const status = tail.result.ok
+    ? tail.result.page.items.find(
+        (row) =>
+          row.turnScope?.kind === 'turn' &&
+          row.turnScope.turnItemId === running.item.itemId &&
+          nativeChatUsageLimitOfRow(row) !== null
+      )
+    : undefined
+  if (!status) {
+    return false
+  }
+  const { outcome: _outcome, completedAt: _completedAt, durationMs: _durationMs, ...kept } = turn
+  const began = Math.max(turn.requestedAt ?? 0, turn.startedAt ?? 0)
+  const completedAt =
+    status.observedAt !== undefined ? Math.max(status.observedAt, began) : began || undefined
+  await journal.appendLifecycleBatch({
+    settlementId: `usage-limit-partial-commit:${running.item.itemId}`,
+    fence,
+    mutations: [
+      {
+        kind: 'item',
+        itemId: running.item.itemId,
+        body: agentJournalTurnBody({
+          ...kept,
+          state: 'completed',
+          outcome: 'failure',
+          ...(completedAt === undefined ? {} : { completedAt })
+        }),
+        turnScope: AGENT_JOURNAL_THREAD_SCOPE
+      }
+    ]
+  })
+  return true
 }

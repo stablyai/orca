@@ -67,16 +67,14 @@ export function createClaudeRunningTurnTracker(initiallyInTurn: boolean) {
         return
       }
       const message = frame ?? row
-      limits.observe(message, at ?? Date.now())
+      if (at !== undefined) {
+        limits.observe(message, at)
+      }
       if (canEnd && isClaudeTranscriptErrorRow(row)) {
-        const normalized =
-          typeof row.apiError === 'string' && !('api_error' in message)
-            ? { ...message, api_error: row.apiError }
-            : message
         const limit =
-          row.parent_tool_use_id == null ? limits.assistant(normalized, at ?? Date.now()) : null
+          at !== undefined && row.parent_tool_use_id == null ? limits.assistant(message, at) : null
         failed = true
-        end = limit ? { outcome: 'failure', ...(at === undefined ? {} : { at }) } : null
+        end = limit ? { outcome: 'failure', at } : null
         return
       }
       const ended = canEnd && isClaudeTranscriptFinalReply(row)

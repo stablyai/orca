@@ -169,7 +169,7 @@ export function readJournalSqlSignedOutContinue(
         chain: readUsageLimitChain(state, prev.item.itemId, prev.position).chain,
         ...(fence === undefined ? {} : { fence }),
         ...(limit.resetsAt !== undefined ? { resetsAt: limit.resetsAt } : {}),
-        turnEndedAt: prev.item.recoveredAt ?? prevTurn.completedAt,
+        turnEndedAt: prevTurn.completedAt ?? prev.item.recoveredAt,
         signedOut: { at: head.at, ...(head.fence !== undefined ? { fence: head.fence } : {}) }
       }
     }

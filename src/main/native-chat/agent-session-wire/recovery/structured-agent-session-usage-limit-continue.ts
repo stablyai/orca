@@ -291,6 +291,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       const visible = scopedIds ? null : openUsageLimitChats(this.deps.host.store)
       if (visible) {
         this.retainShown(visible)
+        this.deps.unopenedRoots?.schedule(visible)
         await this.cold.readUnread(visible)
       }
       const movedAny = await runUsageLimitContinueSweep({

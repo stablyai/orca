@@ -23,6 +23,7 @@ import { writeOwedProviderSwitchDivider } from '../operations/structured-agent-s
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import '../termination/structured-agent-session-dead-generation-settlement'
 import { settleStaleStructuredAgentSessionState } from '../termination/structured-agent-session-stale-state-settlement'
+import { repairRunningUsageLimitTurn } from '../recovery/structured-agent-session-usage-limit-chain'
 import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
 import type {
   StructuredAgentSessionHostDeps,
@@ -223,6 +224,7 @@ async function settleGoneGeneration(
       return true
     }
   }
+  await repairRunningUsageLimitTurn(journal, record.currentFence).catch(() => false)
   try {
     await settleStaleStructuredAgentSessionState({
       journal,
