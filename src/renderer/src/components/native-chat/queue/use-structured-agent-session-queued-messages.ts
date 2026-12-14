@@ -100,7 +100,8 @@ export function useStructuredAgentSessionQueuedMessages(args: {
           (queuedMessages ?? []).map((message) => message.messageId),
           isWorking,
           submissions
-        )
+        ),
+        args.chatAgent
       )
     ],
     [args.chatAgent, isWorking, sending, queuePaused, queuedMessages, submissions]

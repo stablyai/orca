@@ -35,6 +35,7 @@ export class AcpStructuredOptions {
   configOptions: SessionConfigOption[] = []
   private models: SessionModelState | null = null
   hasSteerCommand = false
+  steerReceipt?: string
   private commands: AgentSessionSlashCommand[] | undefined
   private reportedCommands: readonly AvailableCommand[] | undefined
   private isBuiltin: ReturnType<NonNullable<AcpDialect['builtinCommands']>> = () => false
@@ -259,9 +260,7 @@ export class AcpStructuredOptions {
       .map((row) => acpSessionSlashCommand(row, this.dialect, this.isBuiltin(row, commands)))
   }
 
-  readCommands(): AgentSessionSlashCommand[] | undefined {
-    return this.commands
-  }
+  readCommands = (): AgentSessionSlashCommand[] | undefined => this.commands
 
   offersEffort = (value: string): boolean =>
     menu.acpEffortAvailability(this.dialect, this.configOptions, this.models, value).offers

@@ -299,11 +299,11 @@ export async function readStructuredAgentSessionOptions(
       : {}),
     // Live children may narrow declared capabilities, never expand them.
     acceptsImages: capabilities?.imagePrompts === true && options.acceptsImages !== false,
-    steering: capabilities
-      ? capabilities.steering === 'inject' && options.steering !== 'queue'
-        ? 'inject'
-        : 'queue'
-      : undefined,
+    steering: agents.definition(agent)?.liveSteerCommand
+      ? (live?.steering ?? 'queue')
+      : capabilities?.steering === 'inject' && options.steering === 'queue'
+        ? 'queue'
+        : capabilities?.steering,
     ...structuredAgentSessionThreadGoalReport(capabilities?.threadGoal === true, goalSource, {
       ...contextFloor,
       afterFence: record?.providerContextBoundary?.afterFence

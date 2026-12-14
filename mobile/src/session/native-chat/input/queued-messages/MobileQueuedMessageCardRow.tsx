@@ -117,7 +117,7 @@ function QueuedMessageCardContents({
   const busy = busyControl !== undefined
   const sendNow = queuedMessageCardSendNowAction(
     card,
-    agentWorking && (steerInterrupts || !card.needsAttention),
+    agentWorking && (steerInterrupts || card.interruptsTurn || !card.needsAttention),
     steerInterrupts
   )
   const interrupts = sendNow === 'interrupt'
@@ -208,7 +208,9 @@ function QueuedMessageCardContents({
               label={
                 interrupts
                   ? t('session.queuedMessageCardRow.interrupt', 'Interrupt & send')
-                  : t('session.queuedMessageCardRow.sendNow', 'Send now')
+                  : sendNow === 'steer'
+                    ? t('chat.composer.sendSteer', 'Steer')
+                    : t('session.queuedMessageCardRow.sendNow', 'Send now')
               }
               iconOnly
               accessibilityHint={

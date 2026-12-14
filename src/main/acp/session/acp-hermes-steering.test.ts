@@ -1,4 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
+import { acpStructuredAgentDefinition } from './acp-structured-agent-definitions'
+import { optionRefreshHost } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-option-refresh.test-fixture'
 import { HERMES_LAUNCH_SPEC } from '../../hermes/hermes-acp-launch-spec'
 import { readAcpLiveOptions } from '../options/acp-live-options'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
@@ -21,7 +23,7 @@ const message = (text: string) => ({
 })
 
 async function runningHermes(advertise = true) {
-  const { session, agent, settled } = await acquireScriptedAcpRun({
+  const { session, agent, steps, settled } = await acquireScriptedAcpRun({
     toolFree: false,
     spec: HERMES_LAUNCH_SPEC
   })
@@ -56,7 +58,7 @@ async function runningHermes(advertise = true) {
   }
   const prompts = () => agent.frames.filter((frame) => frame.method === 'session/prompt')
   const cancels = () => agent.frames.filter((frame) => frame.method === 'session/cancel')
-  return { session, agent, settled, send, prompts, cancels }
+  return { session, agent, steps, settled, send, prompts, cancels }
 }
 
 it.each(['end_turn', 'cancelled'])(
@@ -138,4 +140,60 @@ it('hides withheld Hermes commands in any case but keeps longer names', () => {
     ['Reset', 'ResetNote', 'Resets'].map((name) => ({ name, description: name }))
   )
   expect(options.readCommands()?.map((command) => command.name)).toEqual(['ResetNote', 'Resets'])
+})
+
+it('offers injection only while the live Hermes command list includes steer', async () => {
+  const { session, agent, prompts } = await runningHermes(false)
+  const definition = acpStructuredAgentDefinition(HERMES_LAUNCH_SPEC)
+  const host = optionRefreshHost({ provider: 'hermes', options: {}, definition })
+  expect((await host.read()).steering).toBe('queue')
+  for (const name of ['help', 'steer', 'help']) {
+    agent.notify('session/update', {
+      sessionId: 'agent-1',
+      update: {
+        sessionUpdate: 'available_commands_update',
+        availableCommands: [{ name, description: 'Command' }]
+      }
+    })
+    await tick()
+    host.live = await readAcpLiveOptions(session)
+    expect((await host.read()).steering).toBe(name === 'steer' ? 'inject' : 'queue')
+  }
+  agent.reply(prompts()[0], { stopReason: 'end_turn' })
+})
+
+it.each([
+  ['standalone', 'Check the index.\u0085', 'Check the index.'],
+  ['gateway', '🙂'.repeat(81), `${'🙂'.repeat(80)}...\n`]
+])('absorbs only the in-flight Hermes %s receipt', async (_, text, preview) => {
+  const { agent, steps, send, prompts } = await runningHermes()
+  const chunk = (text: string) =>
+    agent.notify('session/update', {
+      sessionId: 'agent-1',
+      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }
+    })
+  const receipt = `⏩ Steer queued for the active turn: ${preview}`
+  send('follow-up', text)
+  await tick()
+  const prose = '⏩ Steer queued for the active turn: another example'
+  chunk('Still working. ')
+  chunk(prose)
+  chunk(receipt)
+  agent.reply(prompts()[1], { stopReason: 'end_turn' })
+  chunk(' Quoted: ')
+  chunk(receipt)
+  agent.reply(prompts()[0], { stopReason: 'end_turn' })
+  await tick()
+  expect(steps).toContainEqual(
+    expect.objectContaining({
+      resolution: expect.objectContaining({
+        kind: 'text-snapshot',
+        final: true,
+        body: expect.objectContaining({
+          role: 'assistant',
+          blocks: [{ type: 'text', text: `Still working. ${prose} Quoted: ${receipt}` }]
+        })
+      })
+    })
+  )
 })

@@ -292,7 +292,7 @@ export function MobileNativeChatQueuedMessages({
     menuCard !== undefined &&
     queuedMessageCardSendNowAction(
       menuCard,
-      agentWorking && (steerInterrupts || !menuCard.needsAttention),
+      agentWorking && (steerInterrupts || menuCard.interruptsTurn || !menuCard.needsAttention),
       steerInterrupts
     ) === 'interrupt'
   return (

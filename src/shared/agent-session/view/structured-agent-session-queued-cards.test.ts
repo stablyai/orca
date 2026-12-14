@@ -129,3 +129,33 @@ it('offers Interrupt & send on busy cross-agent cards while keeping idle Send an
   expect(queuedMessageCardSendNowAction(sameAgentAfterSwitch, true, false)).toBe('steer')
   expect(queuedMessageCardSendNowAction(sameAgentAfterSwitch, true, true)).toBe('interrupt')
 })
+
+it('warns before sending a card a running Hermes turn cannot take via /steer', () => {
+  const text = { type: 'text' as const, text: 'Follow up' }
+  const image = { type: 'image-ref' as const, path: 'photo.png' }
+  const drafts = [
+    [text],
+    [image],
+    [text, image],
+    [text, text],
+    [{ ...text, text: '\u0085 /help' }],
+    [{ ...text, text: '  ' }]
+  ].map((blocks, index) => {
+    const draft = message(String(index), index)
+    return { ...draft, body: { ...draft.body, blocks } }
+  })
+  const actions = (chatAgent: string, working: boolean) =>
+    projectQueuedMessageCards(drafts, [], { chatAgent, agentWorking: working }).map((card) =>
+      queuedMessageCardSendNowAction(card, working, false)
+    )
+  expect(actions('hermes', true)).toEqual([
+    'steer',
+    'interrupt',
+    'interrupt',
+    'interrupt',
+    'interrupt',
+    'interrupt'
+  ])
+  expect(actions('hermes', false)).toEqual(['send', 'send', 'send', 'send', 'send', 'send'])
+  expect(actions('codex', true)).toEqual(['steer', 'steer', 'steer', 'steer', 'steer', 'steer'])
+})

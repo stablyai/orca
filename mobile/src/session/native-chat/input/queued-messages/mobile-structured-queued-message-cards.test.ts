@@ -1,3 +1,4 @@
+import { queuedMessageCardSendNowAction } from '../../../../../../src/shared/agent-session/view/queued-message-send-now-action'
 import { expect, it } from 'vitest'
 import type { AgentSessionQueuedMessage } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
 import { translate } from '../../../../i18n/mobile-i18n'
@@ -43,4 +44,29 @@ it('shows the switch destination caption on mobile waiting cards without overrid
     'Paused'
   ])
   expect(cards.map((card) => card.waitsForAgent)).toEqual([undefined, true, undefined, true])
+})
+
+it('preserves interrupt semantics when a queued Hermes image is displayed as a caption', () => {
+  const draft = message('caption', 1)
+  const cards = mobileQueuedMessageCards(
+    [
+      message('Follow up', 0),
+      {
+        ...draft,
+        body: {
+          ...draft.body,
+          blocks: [...draft.body.blocks, { type: 'image-ref', path: 'photo.png' }]
+        }
+      },
+      message('/help', 2)
+    ],
+    [],
+    translate,
+    { chatAgent: 'hermes', agentWorking: true }
+  )
+  expect(cards.map((card) => queuedMessageCardSendNowAction(card, true, false))).toEqual([
+    'steer',
+    'interrupt',
+    'interrupt'
+  ])
 })

@@ -76,6 +76,16 @@ export function routeAcpSessionEvent(
     event.notification.sessionId === session.lane.translator.providerSessionId
   ) {
     const { update } = event.notification
+    const receipt = session.options.steerReceipt
+    if (
+      receipt &&
+      update.sessionUpdate === 'agent_message_chunk' &&
+      update.content.type === 'text' &&
+      (update.content.text === receipt || update.content.text === `${receipt}\n`)
+    ) {
+      session.options.steerReceipt = undefined
+      return
+    }
     if (update.sessionUpdate === 'available_commands_update') {
       session.options.adoptCommands(update.availableCommands)
     } else if (update.sessionUpdate === 'config_option_update') {
