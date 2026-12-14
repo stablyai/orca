@@ -30441,6 +30441,8 @@
       "loading": "Loading automations…",
       "loadFailed": "Couldn't load automations.",
       "retry": "Retry",
+      "oneHost": "Showing one host only.",
+      "allHosts": "All hosts",
       "pause": "Pause automation",
       "resume": "Resume automation"
     }

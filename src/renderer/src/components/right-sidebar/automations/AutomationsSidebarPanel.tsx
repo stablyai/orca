@@ -36,6 +36,18 @@ export default function AutomationsSidebarPanel(): React.JSX.Element {
         </Button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
+        {list.hostCatalog.resolution.effective.kind !== 'all' ? (
+          <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-muted-foreground">
+            <span>{t('automations.sidebar.oneHost', 'Showing one host only.')}</span>
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() => list.hostCatalog.selectHost({ kind: 'all' })}
+            >
+              {t('automations.sidebar.allHosts', 'All hosts')}
+            </Button>
+          </div>
+        ) : null}
         {ownerAction?.notice ? (
           <AutomationOwnerConflictNotice
             notice={ownerAction.notice}
