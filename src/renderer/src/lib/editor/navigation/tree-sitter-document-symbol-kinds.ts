@@ -25,10 +25,14 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   return current
 }
 
-/** Class fields: Java and C# `int count;` / `string _name;` declarators under a `field_declaration`, C++ `field_declaration`s, and PHP `public $name;` elements under a `property_declaration`. */
+/** Class fields: Java and C# `int count;` / `string _name;` declarators under a `field_declaration`, C++ `field_declaration`s, PHP `public $name;` elements under a `property_declaration`, and Python class-body `name = ...` assignments. */
 export function isClassFieldDeclarator(decl: Node): boolean {
   if (decl.type === 'property_element') {
     return decl.parent?.type === 'property_declaration'
+  }
+  if (decl.type === 'assignment') {
+    const body = decl.parent?.type === 'expression_statement' ? decl.parent.parent : null
+    return body?.type === 'block' && body.parent?.type === 'class_definition'
   }
   return (
     decl.type === 'field_declaration' ||
