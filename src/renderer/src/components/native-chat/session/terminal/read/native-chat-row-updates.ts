@@ -1,4 +1,8 @@
 import type { NativeChatMessage } from '../../../../../../../shared/native-chat/native-chat-types'
+import {
+  isNativeChatOversizedPlaceholder,
+  nativeChatRowMatchesOversizedPlaceholder
+} from '../../../../../../../shared/native-chat/transcript/messages/native-chat-oversized-placeholder'
 import { boundNativeChatWindow } from '../../../../../../../shared/native-chat/transcript/streaming/native-chat-merge'
 import type { ReadState } from './native-chat-live-session-contract'
 
@@ -33,27 +37,42 @@ export function mergeBoundedRowUpdates(
   current: ReadonlyMap<string, NativeChatMessage>,
   incoming: readonly NativeChatMessage[],
   baseMessages: readonly NativeChatMessage[],
-  liveIndexById: ReadonlyMap<string, number>
+  liveIndexById: ReadonlyMap<string, number>,
+  liveMessages: readonly NativeChatMessage[] = EMPTY_NATIVE_CHAT_MESSAGES
 ): ReadonlyMap<string, NativeChatMessage> {
   if (incoming.length === 0) {
     return current
   }
   const baseIds = new Set<string>()
+  const placeholders: NativeChatMessage[] = []
   for (const message of baseMessages) {
     baseIds.add(message.id)
+    if (isNativeChatOversizedPlaceholder(message)) {
+      placeholders.push(message)
+    }
   }
-  const isHeld = (id: string): boolean => liveIndexById.has(id) || baseIds.has(id)
+  for (const message of liveMessages) {
+    if (isNativeChatOversizedPlaceholder(message)) {
+      placeholders.push(message)
+    }
+  }
+  const isHeld = (message: NativeChatMessage): boolean =>
+    liveIndexById.has(message.id) ||
+    baseIds.has(message.id) ||
+    placeholders.some((placeholder) =>
+      nativeChatRowMatchesOversizedPlaceholder(placeholder, message)
+    )
   let changed = false
   const next = new Map<string, NativeChatMessage>()
   for (const [id, message] of current) {
-    if (isHeld(id)) {
+    if (isHeld(message)) {
       next.set(id, message)
     } else {
       changed = true
     }
   }
   for (const message of incoming) {
-    if (isHeld(message.id)) {
+    if (isHeld(message)) {
       next.set(message.id, message)
       changed = true
     }

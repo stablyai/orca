@@ -76,4 +76,19 @@ describe('nativeChatRpcAppendBatches', () => {
       expect(JSON.stringify(message)).not.toContain(HUGE)
     }
   })
+
+  it('bounds in-place and page placeholders whose row id exceeds the frame budget', () => {
+    const hugeId = 'i'.repeat(2_100_000)
+    const hugeRow = row(hugeId, 'assistant', HUGE, 7)
+    const page = boundNativeChatRpcPageByBytes([hugeRow], false, 0, BUDGET_BYTES)
+    const batches = nativeChatRpcStreamBatches([hugeRow], BUDGET_BYTES, true)
+    const [placeholder] = batches.flat()
+
+    expect(placeholder).toMatchObject({ id: page.messages[0]?.id, role: 'assistant' })
+    expect(placeholder?.id.length).toBeLessThanOrEqual(1024)
+    for (const batch of batches) {
+      expect(Buffer.byteLength(JSON.stringify(batch))).toBeLessThanOrEqual(BUDGET_BYTES)
+      expect(JSON.stringify(batch)).not.toContain(hugeId)
+    }
+  })
 })

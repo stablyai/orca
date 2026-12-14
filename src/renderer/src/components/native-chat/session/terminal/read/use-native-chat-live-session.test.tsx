@@ -122,3 +122,34 @@ it('fills a held oversized system placeholder when an updated row fits again', (
     { id: 'reply', role: 'assistant', blocks: [{ type: 'text', text: 'reply that fits' }] }
   ])
 })
+
+it('expands a collapsed oversized placeholder when an updated split row fits again', () => {
+  const publish = stubStream()
+  const { result } = renderHook(() =>
+    useNativeChatLiveSession({ paneKey: 'tab:leaf', agent: 'opencode', sessionId: 'session' })
+  )
+
+  act(() =>
+    publish({ type: 'snapshot', messages: [oversizedPlaceholder('msg', 7)], hasMore: false })
+  )
+  expect(result.current.messages).toMatchObject([{ id: 'msg', role: 'system' }])
+
+  const reasoning: NativeChatMessage = {
+    id: 'msg:reasoning',
+    role: 'reasoning',
+    blocks: [{ type: 'text', text: 'thought' }],
+    timestamp: 7,
+    source: 'transcript',
+    transcriptOffset: 7
+  }
+  act(() => publish({ type: 'updated', messages: [reasoning, row('msg', 'answer', 7)] }))
+  expect(result.current.messages.map(({ id, role }) => ({ id, role }))).toEqual([
+    { id: 'msg:reasoning', role: 'reasoning' },
+    { id: 'msg', role: 'assistant' }
+  ])
+  expect(
+    result.current.messages.flatMap((message) =>
+      message.blocks.map((block) => (block.type === 'text' ? block.text : ''))
+    )
+  ).toEqual(['thought', 'answer'])
+})

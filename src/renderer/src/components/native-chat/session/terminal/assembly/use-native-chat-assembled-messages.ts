@@ -1,6 +1,9 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
-import { isNativeChatOversizedPlaceholder } from '../../../../../../../shared/native-chat/transcript/messages/native-chat-oversized-placeholder'
+import {
+  isNativeChatOversizedPlaceholder,
+  nativeChatRowMatchesOversizedPlaceholder
+} from '../../../../../../../shared/native-chat/transcript/messages/native-chat-oversized-placeholder'
 import type { NativeChatMessage } from '../../../../../../../shared/native-chat/native-chat-types'
 import {
   applyAppends,
@@ -39,6 +42,35 @@ function sharesPrefix(
   return true
 }
 
+function applyRowUpdates(
+  held: readonly NativeChatMessage[],
+  updates: ReadonlyMap<string, NativeChatMessage>
+): NativeChatMessage[] {
+  const transcript: NativeChatMessage[] = []
+  for (const message of held) {
+    if (isNativeChatOversizedPlaceholder(message)) {
+      const collapsed: NativeChatMessage[] = []
+      for (const rewrite of updates.values()) {
+        if (nativeChatRowMatchesOversizedPlaceholder(message, rewrite)) {
+          collapsed.push(rewrite)
+        }
+      }
+      if (collapsed.length > 0) {
+        transcript.push(...collapsed)
+        continue
+      }
+    }
+    const rewrite = updates.get(message.id)
+    // Only a bounded placeholder may hand its id to a different role, once the row fits again.
+    transcript.push(
+      rewrite && (rewrite.role === message.role || isNativeChatOversizedPlaceholder(message))
+        ? rewrite
+        : message
+    )
+  }
+  return transcript
+}
+
 /** Keeps transcript assembly off the status-only render axis. */
 export function useNativeChatAssembledMessages(args: {
   agent: AgentType
@@ -56,16 +88,8 @@ export function useNativeChatAssembledMessages(args: {
     const held: readonly NativeChatMessage[] =
       appended.length > 0 ? [...baseMessages, ...appended] : baseMessages
     // The assembler keeps the first same-source copy of an id, so a rewrite must take its place first.
-    // Only a bounded placeholder may hand its id to a different role, once the row fits again.
-    const transcript = updates?.size
-      ? held.map((message) => {
-          const rewrite = updates.get(message.id)
-          return rewrite &&
-            (rewrite.role === message.role || isNativeChatOversizedPlaceholder(message))
-            ? rewrite
-            : message
-        })
-      : held
+    // A collapsed placeholder stands for its whole provider row, so a rewrite may expand it back.
+    const transcript = updates?.size ? applyRowUpdates(held, updates) : held
     const baseSignature = `${agent}\u0000${sessionId ?? ''}`
     const baseChanged =
       !committed ||
