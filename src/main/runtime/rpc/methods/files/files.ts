@@ -20,6 +20,7 @@ import { FILE_TERMINAL_ARTIFACT_METHODS } from './files-terminal-artifact-method
 import {
   ChatImageRead,
   FilePathsExist,
+  HostPathsExist,
   DocPreviewFileRead,
   DocPreviewFileReadChunk,
   FileListAll,
@@ -156,7 +157,8 @@ export const FILE_METHODS = [
         clientId,
         params.terminal ?? null,
         params.crossWorkspace === true,
-        params.nativeChatContext ?? null
+        params.nativeChatContext ?? null,
+        params.existenceOnly === true
       )
   }),
   ...FILE_TERMINAL_ARTIFACT_METHODS,
@@ -260,6 +262,15 @@ export const FILE_METHODS = [
     handler: async (params, { runtime }) =>
       runtime.pathsExistRuntimeFiles(params.worktree, params.relativePaths, {
         allowProjectFolderLinks: true
+      })
+  }),
+  defineMethod({
+    name: 'files.hostPathsExist',
+    ...notShared('workspace'),
+    params: HostPathsExist,
+    handler: async (params, { runtime }) =>
+      runtime.hostPathsExistRuntimeFiles(params.worktree, params.paths, {
+        filesOnly: params.filesOnly === true
       })
   }),
   defineMethod({

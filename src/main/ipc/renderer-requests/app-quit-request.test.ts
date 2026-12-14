@@ -1,9 +1,9 @@
 import { expect, it, vi } from 'vitest'
-import type { WebContents } from 'electron'
+import type { BrowserWindow, WebContents } from 'electron'
 
 vi.mock('electron', () => ({ BrowserWindow: {}, ipcMain: {}, webContents: {} }))
 
-const { setTrustedUIRendererWebContentsId } = await import('../ui')
+const { registerAppWindow } = await import('../../window/app-window-registry')
 const { handleAppQuitRequest } = await import('./app-quit-request')
 
 function quitRequest({
@@ -23,7 +23,14 @@ function quitRequest({
 }
 
 it('quits only for the trusted app window main frame', () => {
-  setTrustedUIRendererWebContentsId(7)
+  const contents = { id: 7, isDestroyed: () => false, once: vi.fn() }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the registry reads only these members
+  const window = {
+    isDestroyed: () => false,
+    once: vi.fn(),
+    webContents: contents
+  } as unknown as BrowserWindow
+  registerAppWindow(window, { kind: 'main', restore: 'own' })
   const quit = vi.fn()
 
   handleAppQuitRequest(quitRequest({ id: 8 }), quit)

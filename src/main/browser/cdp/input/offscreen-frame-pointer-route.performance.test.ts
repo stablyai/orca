@@ -1,5 +1,6 @@
 import type { WebContents } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { acquireElectronDebugger } from '../debugger/electron-debugger-lease'
 import { sendOffscreenPagePointerInput } from './offscreen-frame-pointer-route'
 
 // #48525 STA-18087: a click on a Server page must not list every browser target for each press.
@@ -127,5 +128,71 @@ describe('offscreen pointer routing', () => {
     }
     expect(await targetListingsForClicks(100, moves)).toEqual({ listings: 10, records: 10 })
     expect(await targetListingsForClicks(1_000, moves)).toEqual({ listings: 10, records: 10 })
+  })
+
+  // #66197: 60Hz stationary wheel bursts over a cross-site frame reuse the cached route and skip per-tick flushes while a stream holds the debugger.
+  it('bounds hit-tests and skips inline flush/focus-emulation across a 60Hz streamed wheel burst', async () => {
+    const { sent, send } = fakeBrowser(100, {
+      hit: { nodeName: 'IFRAME', frameId: CROSS_SITE_FRAME.targetId }
+    })
+    const wheelSessions: (string | undefined)[] = []
+    const sendWithAttach = async (
+      method: string,
+      params: Record<string, unknown>,
+      sessionId?: string
+    ): Promise<unknown> => {
+      if (method === 'Target.attachToTarget') {
+        return { sessionId: 'frame-session' }
+      }
+      if (method === 'Input.dispatchMouseEvent' && params.type === 'mouseWheel') {
+        wheelSessions.push(sessionId)
+      }
+      return await send(method, params, sessionId)
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the route and lease only inspect these WebContents members.
+    const guest = {
+      id: 42_001,
+      isDestroyed: () => false,
+      isOffscreen: () => false,
+      getURL: () => 'https://example.com/',
+      mainFrame: {
+        processId: 10,
+        origin: 'https://example.com',
+        framesInSubtree: [
+          { processId: 10, origin: 'https://example.com' },
+          { processId: 20, origin: 'https://embed.other.example' }
+        ]
+      },
+      debugger: { isAttached: () => true, attach: () => {}, detach: () => {} }
+    } as unknown as WebContents
+    const streamLease = acquireElectronDebugger(guest, { screencast: true })
+    const commandLease = acquireElectronDebugger(guest)
+    try {
+      for (let i = 0; i < 60; i += 1) {
+        await sendOffscreenPagePointerInput(guest, sendWithAttach, {
+          type: 'mouseWheel',
+          x: 50,
+          y: 50,
+          deltaX: 0,
+          deltaY: 40,
+          buttons: 0
+        })
+        vi.advanceTimersByTime(16)
+      }
+    } finally {
+      commandLease.release()
+      streamLease.release()
+    }
+    const moves = sent.filter(
+      (s) => s.method === 'Input.dispatchMouseEvent' && s.params.type === 'mouseMoved'
+    )
+    const nodeHits = sent.filter((s) => s.method === 'DOM.getNodeForLocation')
+    const focusEmulations = sent.filter((s) => s.method === 'Emulation.setFocusEmulationEnabled')
+    expect(wheelSessions).toHaveLength(60)
+    expect(wheelSessions.every((sid) => sid === 'frame-session')).toBe(true)
+    expect(moves).toHaveLength(0)
+    expect(focusEmulations).toHaveLength(0)
+    // 60 * 16ms = 960ms across 250ms cache windows -> at most 4 route resolutions (2 hits each: root + child).
+    expect(nodeHits.length).toBeLessThanOrEqual(8)
   })
 })

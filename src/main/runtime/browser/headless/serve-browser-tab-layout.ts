@@ -5,7 +5,6 @@ import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-s
 import { BLANK_BROWSER_TAB_STATE } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { applySingleWorkspaceBrowserLayout } from './serve-browser-single-workspace-layout'
 
 export type ServeBrowserPageState = {
@@ -191,14 +190,12 @@ export function withServeBrowserPageState(
   }
 }
 
-/** Switch point: a host's tab records no active page, so the page it shows is its first. */
+/** A host's tab records no active page, so the page it shows is its first. */
 function showsPage(
   tab: { id: string; activePageId?: string | null; pageIds?: string[] },
   pageId: string
 ): boolean {
-  return ORCA_LAYOUT_OWNER_IS_MAIN
-    ? (tab.activePageId ?? tab.pageIds?.[0] ?? tab.id) === pageId
-    : !tab.activePageId || tab.activePageId === pageId
+  return (tab.activePageId ?? tab.pageIds?.[0] ?? tab.id) === pageId
 }
 
 export type ServeBrowserPageProfile = {
