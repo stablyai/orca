@@ -14,6 +14,7 @@ function createService(
   platform: NodeJS.Platform = 'win32'
 ) {
   const assertion = { start: vi.fn(() => false), stop: vi.fn(), dispose: vi.fn() }
+  const windowsAssertion = { start: vi.fn(), stop: vi.fn(), dispose: vi.fn() }
   const stop = vi.fn()
   const published = vi.fn()
   const service = new AgentAwakeService({
@@ -22,10 +23,11 @@ function createService(
     logger: { debug: vi.fn(), warn: vi.fn() },
     macosAssertion: assertion,
     platform,
-    powerMonitor: null
+    powerMonitor: null,
+    windowsAssertion
   })
   service.subscribe(published)
-  return { service, published, stop }
+  return { service, published, stop, windowsAssertion }
 }
 
 describe('AgentAwakeService', () => {
@@ -33,68 +35,106 @@ describe('AgentAwakeService', () => {
     vi.useRealTimers()
   })
 
-  it('holds a single display blocker plus an app blocker only on Windows', () => {
-    for (const platform of ['darwin', 'linux', 'win32'] as const) {
-      let id = 0
-      const start = vi.fn(() => ++id)
-      const { service, stop } = createService(start, undefined, platform)
+  it('keeps the Windows system request effective while holding the display independently', () => {
+    const start = vi.fn(() => 0)
+    const { service, stop, windowsAssertion } = createService(start)
+    service.setMode('on')
+    service.setStatuses([])
+    expect(start.mock.calls).toEqual([['prevent-app-suspension']])
+    expect(windowsAssertion.start).toHaveBeenCalledOnce()
+    expect(service.getStatus().active).toBe(true)
+
+    windowsAssertion.stop.mockImplementationOnce(() => {
+      throw new Error('native stop failed')
+    })
+    service.setMode('off')
+    expect(windowsAssertion.stop).toHaveBeenCalledOnce()
+    expect(stop.mock.calls).toEqual([[0]])
+    expect(service.getStatus().active).toBe(false)
+    service.dispose()
+  })
+
+  it('keeps the existing Electron display fallback on macOS and Linux', () => {
+    for (const platform of ['darwin', 'linux'] as const) {
+      const start = vi.fn(() => 1)
+      const { service, windowsAssertion } = createService(start, undefined, platform)
       service.setMode('on')
       service.setStatuses([])
-      const app = platform === 'win32' ? [['prevent-app-suspension']] : []
-      expect(start.mock.calls).toEqual([...app, ['prevent-display-sleep']])
-      service.setMode('off')
-      expect(stop.mock.calls).toEqual(platform === 'win32' ? [[1], [2]] : [[1]])
+      expect(start.mock.calls).toEqual([['prevent-display-sleep']])
+      expect(windowsAssertion.start).not.toHaveBeenCalled()
       service.dispose()
     }
   })
 
-  it('releases both Windows blockers on idle and attempts both on dispose even if one throws', () => {
+  it('preserves the confirmed system request when Windows denies the display helper', () => {
+    const { service, stop, windowsAssertion } = createService(() => 7)
+    windowsAssertion.start.mockImplementation(() => {
+      throw new Error('helper blocked')
+    })
+    service.setMode('on')
+    service.setStatuses([])
+    expect(service.getStatus().active).toBe(true)
+    expect(windowsAssertion.start).toHaveBeenCalledOnce()
+    expect(stop).not.toHaveBeenCalled()
+    service.dispose()
+    expect(stop.mock.calls).toEqual([[7]])
+  })
+
+  it('releases both Windows holds on idle and on dispose even when Electron throws', () => {
     let id = 0
     const start = vi.fn(() => ++id)
-    const { service, stop } = createService(start)
+    const { service, stop, windowsAssertion } = createService(start)
     const working = { paneKey: 'pane', receivedAt: Date.now() }
     service.setMode('auto')
     service.setWslHostStatuses('host', [working])
     service.setWslHostStatuses('host', [working])
-    expect(start.mock.calls).toEqual([['prevent-app-suspension'], ['prevent-display-sleep']])
+    expect(start.mock.calls).toEqual([['prevent-app-suspension']])
+    expect(windowsAssertion.start).toHaveBeenCalledOnce()
     service.setWslHostStatuses('host', [])
-    expect(stop.mock.calls).toEqual([[1], [2]])
+    expect(stop.mock.calls).toEqual([[1]])
+    expect(windowsAssertion.stop).toHaveBeenCalledOnce()
+    expect(service.getStatus().active).toBe(false)
     service.setWslHostStatuses('host', [working])
+    expect(windowsAssertion.start).toHaveBeenCalledTimes(2)
     stop.mockImplementationOnce(() => {
       throw new Error('stop failed')
     })
     service.dispose()
-    expect(stop.mock.calls).toEqual([[1], [2], [3], [4]])
+    expect(stop.mock.calls).toEqual([[1], [2]])
+    expect(windowsAssertion.stop).toHaveBeenCalledTimes(2)
+    expect(service.getStatus().active).toBe(false)
   })
 
-  it('rolls back a failed display start and reports inactive until both blockers start', () => {
-    let fail = true
-    const { service, published, stop } = createService((type) => {
-      if (fail && type === 'prevent-display-sleep') {
+  it('only starts the Windows assertion after Electron confirms the system request', () => {
+    let confirmed = false
+    const start = vi
+      .fn(() => 7)
+      .mockImplementationOnce(() => {
         throw new Error('blocker unavailable')
-      }
-      return type === 'prevent-app-suspension' ? 7 : 8
-    })
+      })
+    const { service, published, windowsAssertion } = createService(start, () => confirmed)
 
     service.setMode('on')
-    expect(stop.mock.calls).toEqual([[7]])
     expect(service.getStatus()).toEqual({ mode: 'on', active: false })
     expect(published).toHaveBeenLastCalledWith({ mode: 'on', active: false })
+    expect(windowsAssertion.start).not.toHaveBeenCalled()
+    service.setStatuses([])
+    expect(service.getStatus().active).toBe(false)
+    expect(windowsAssertion.start).not.toHaveBeenCalled()
 
-    fail = false
-    service.setBlockedByTeam(true)
-    service.setBlockedByTeam(false)
+    confirmed = true
+    service.setStatuses([])
+    expect(windowsAssertion.start).toHaveBeenCalledOnce()
     expect(service.getStatus()).toEqual({ mode: 'on', active: true })
     expect(published).toHaveBeenLastCalledWith({ mode: 'on', active: true })
     service.dispose()
   })
 
-  it('drops a partial Windows hold without retrying on every agent heartbeat in auto mode', () => {
+  it('releases the display on a lost system request without restarting on heartbeats', () => {
     vi.useFakeTimers({ now: 1_000_000 })
-    let id = 0
-    let displayActive = true
-    const start = vi.fn(() => ++id)
-    const { service, stop } = createService(start, (id) => displayActive || id % 2 === 1)
+    let systemActive = true
+    const start = vi.fn(() => 7)
+    const { service, windowsAssertion, published } = createService(start, () => systemActive)
     const working: AgentAwakeStatus = {
       paneKey: 'pane-1',
       state: 'working',
@@ -105,16 +145,44 @@ describe('AgentAwakeService', () => {
     service.setMode('auto')
     service.updateStatus(working.paneKey, working)
     expect(service.getStatus().active).toBe(true)
-    displayActive = false
+    systemActive = false
     service.updateStatus(working.paneKey, working)
-    expect(stop.mock.calls).toEqual([[1], [3]])
+    expect(windowsAssertion.stop).toHaveBeenCalledOnce()
     expect(service.getStatus()).toEqual({ mode: 'auto', active: false })
+    expect(published).toHaveBeenLastCalledWith({ mode: 'auto', active: false })
 
     for (let i = 0; i < 5; i++) {
       service.observeStatusFreshness(working)
     }
-    expect(start).toHaveBeenCalledTimes(4)
-    expect(start).toHaveBeenCalledWith('prevent-app-suspension')
+    expect(start.mock.calls).toEqual([['prevent-app-suspension']])
+    expect(windowsAssertion.start).toHaveBeenCalledOnce()
+
+    systemActive = true
+    service.updateStatus(working.paneKey, working)
+    expect(service.getStatus().active).toBe(true)
+    systemActive = false
+    service.observeStatusFreshness(working)
+    expect(windowsAssertion.stop).toHaveBeenCalledTimes(2)
+    expect(published).toHaveBeenLastCalledWith({ mode: 'auto', active: false })
+    service.dispose()
+  })
+
+  it('fails closed when the Windows system request can no longer be verified', () => {
+    let available = true
+    const { service, stop, windowsAssertion } = createService(
+      () => 7,
+      () => {
+        if (!available) {
+          throw new Error('blocker unavailable')
+        }
+        return true
+      }
+    )
+    service.setMode('on')
+    available = false
+    expect(service.getStatus().active).toBe(false)
+    expect(windowsAssertion.stop).toHaveBeenCalledOnce()
+    expect(stop.mock.calls).toEqual([[7]])
     service.dispose()
   })
 
@@ -213,7 +281,7 @@ describe('AgentAwakeService', () => {
     expect(service.getStatus()).toEqual({ mode: 'auto', active: true })
     const stopsBeforeDispose = stop.mock.calls.length
     service.dispose()
-    expect(stop.mock.calls.length).toBe(stopsBeforeDispose + 2)
+    expect(stop.mock.calls.length).toBe(stopsBeforeDispose + 1)
     unbind()
   })
 
