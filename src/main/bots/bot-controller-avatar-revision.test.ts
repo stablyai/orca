@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -69,6 +69,53 @@ describe('BotController', () => {
     await closeTestStores()
     rmSync(testState.dir, { recursive: true, force: true })
     rmSync(osHome.dir, { recursive: true, force: true })
+  })
+
+  describe('avatar variants', () => {
+    it('keeps a still for legacy readers and versions the working picture independently', async () => {
+      const { id } = await bots.create({ name: 'Reviewer' })
+      const png = Buffer.from(squarePng(512))
+      const idle = Buffer.from('47494638396180008000', 'hex').toString('base64')
+      const first = await bots.setAvatarImage(id, png, 0, undefined, { idle })
+      const variants = { idle, working: Buffer.from(squarePng(256, 1)).toString('base64') }
+      const next = await bots.setAvatarImage(id, png, 1, undefined, variants)
+      expect(next.avatar).not.toBe(first.avatar)
+      // Teammates may read files within this folder. No original must be present.
+      expect(
+        readdirSync(join(botsRoot(), 'reviewer')).some((name) => name.includes('avatar-variants'))
+      ).toBe(false)
+      expect(
+        readdirSync(botsRoot()).filter((name) => name.includes('avatar-variants'))
+      ).toHaveLength(1)
+      expect(await bots.readAvatarImage(id)).toEqual(png)
+      expect(await bots.readAvatarVariants(id, png)).toEqual(variants)
+      await expect(bots.setAvatarImage(id, png, 1)).rejects.toThrow('bot_avatar_changed')
+      expect(await bots.readAvatarVariants(id, png)).toEqual(variants)
+      expect(await bots.readAvatarVariants(id, squarePng(512, 2))).toBeUndefined()
+      await bots.setAvatarImage(id, png, 2)
+      expect(
+        readdirSync(botsRoot()).filter((name) => name.includes('avatar-variants'))
+      ).toHaveLength(0)
+      expect(await bots.readAvatarVariants(id, png)).toBeUndefined()
+      expect(await bots.readAvatarImage(id)).toEqual(png)
+    })
+
+    it('rejects non-raster, tiny and oversized companions before changing a picture', async () => {
+      const { id } = await bots.create({ name: 'Reviewer' })
+      const png = Buffer.from(squarePng(512))
+      await bots.setAvatarImage(id, png)
+      const tooLarge = Buffer.alloc(2 * 1024 * 1024)
+      tooLarge.set(squarePng(128))
+      for (const data of [Buffer.from('<svg/>'), Buffer.from(squarePng(127)), tooLarge]) {
+        await expect(
+          bots.setAvatarImage(id, squarePng(512, 1), 1, undefined, {
+            working: data.toString('base64')
+          })
+        ).rejects.toThrow('bot_avatar_invalid')
+      }
+      expect(await bots.readAvatarImage(id)).toEqual(png)
+      expect(await bots.readAvatarVariants(id, png)).toBeUndefined()
+    })
   })
 
   describe('avatar revision', () => {

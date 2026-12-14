@@ -9,7 +9,14 @@ import { beginBotHostUpdate } from '@/lib/bot-host-refresh'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { wornBotOutfit, type BotAvatarOutfit } from '../../../../../shared/bots/bot-avatar-outfit'
-import { BOT_PICTURE_SAVE_DELAY_MS } from './bot-picture-setting-choices'
+import { useBotPictureSrc } from '@/components/bots/bot-avatar-motion'
+import { useBotAvatarLook } from '@/components/bots/bot-avatar-image'
+import { isUploadAvatar } from '../../../../../shared/bot-avatar'
+import {
+  BOT_PICTURE_SAVE_DELAY_MS,
+  PNG_DATA_URL_PREFIX,
+  type KeptPicture
+} from './bot-picture-setting-choices'
 import { useBotLookSave } from './use-bot-look-save'
 
 export function useBotPictureLook(
@@ -56,4 +63,22 @@ export function useBotPictureLook(
     },
     flush: look.flush
   }
+}
+
+// Keep the still separate from the displayed animation so Undo never sends a GIF as a PNG.
+export function useKeptPicture(bot: Bot, kept: KeptPicture | null) {
+  const loaded = useBotAvatarLook({
+    id: bot.id,
+    hostId: bot.hostId,
+    avatar: kept?.png ? null : (kept?.avatar ?? null)
+  })
+  const src = kept?.png ? `${PNG_DATA_URL_PREFIX}${kept.png}` : (loaded.poster ?? loaded.src)
+  const variants = kept?.png ? kept.variants : loaded.variants
+  const preview = useBotPictureSrc(src, variants)
+  const poster =
+    kept?.png ??
+    (isUploadAvatar(kept?.avatar ?? null) && src?.startsWith(PNG_DATA_URL_PREFIX)
+      ? src.slice(PNG_DATA_URL_PREFIX.length)
+      : null)
+  return { src, poster, variants, preview }
 }

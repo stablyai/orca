@@ -1,10 +1,15 @@
 // Where a bot's picture loads from: a bundled mascot, or its uploaded PNG read once per version.
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { readBotAvatarPng } from '@/lib/bot-catalog'
+import { readBotAvatarPictures, readBotAvatarPng } from '@/lib/bot-catalog'
 import { readBotHostState, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { botHostGeneration, useBotHostGeneration } from '@/lib/bot-host-link-read'
 import { botRefKey, type BotOnHost, type BotRef } from '@/lib/bot-hosts'
-import { parseBotAvatar } from '../../../../shared/bot-avatar'
+import { useBotPictureSrc } from './bot-avatar-motion'
+import {
+  BOT_AVATAR_VARIANTS_PREFIX,
+  parseBotAvatar,
+  type BotAvatarVariants
+} from '../../../../shared/bot-avatar'
 import type { Bot } from '../../../../shared/bot-types'
 import { wornBotOutfit } from '../../../../shared/bots/bot-avatar-outfit'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -20,6 +25,7 @@ type UploadEntry = {
   read: Promise<UploadRead>
   // The finished answer, for a caller that may not ask the host now; undefined until it lands.
   src?: string | null
+  variants?: BotAvatarVariants
   loaded: boolean
 }
 
@@ -49,8 +55,13 @@ function uploadRead(bot: BotRef, version: string, generation: number): Promise<U
     loaded: false,
     read: Promise.resolve<UploadRead>('failed')
   }
-  entry.read = readBotAvatarPng(bot).then(
-    (png): UploadRead => {
+  const pictures: Promise<{ png: string | null; variants?: BotAvatarVariants }> =
+    version.startsWith(BOT_AVATAR_VARIANTS_PREFIX)
+      ? readBotAvatarPictures(bot)
+      : readBotAvatarPng(bot).then((png) => ({ png }))
+  entry.read = pictures.then(
+    ({ png, variants }): UploadRead => {
+      entry.variants = variants
       // An empty answer ('' from a zero-length file) shows no picture, so it is read again like null.
       entry.src = png ? `data:image/png;base64,${png}` : null
       entry.loaded = entry.src !== null
@@ -115,8 +126,14 @@ type AvatarBot = Pick<Bot, 'id' | 'avatar' | 'avatarColor' | 'avatarOutfit'> & B
 /** The picture with its outfit's art as a second image over it, for a tile that can stack the two. */
 export function useBotAvatarLook(
   bot: AvatarBot,
-  size: BotPictureSize = 'small'
-): { src: string | null; outfit: BotOutfitArt | null } {
+  size: BotPictureSize = 'small',
+  working = false
+): {
+  src: string | null
+  outfit: BotOutfitArt | null
+  poster?: string | null
+  variants?: BotAvatarVariants
+} {
   const parsed = parseBotAvatar(bot.avatar)
   const mascot = useBotMascotLayers(
     parsed?.kind === 'mascot' ? parsed.id : null,
@@ -124,8 +141,17 @@ export function useBotAvatarLook(
     wornBotOutfit(bot.avatarOutfit),
     size
   )
-  const upload = useUploadSrc(bot)
-  return mascot ?? { src: upload, outfit: null }
+  const poster = useUploadSrc(bot)
+  const entry =
+    poster && parsed?.kind === 'upload' && parsed.version.startsWith(BOT_AVATAR_VARIANTS_PREFIX)
+      ? uploads.get(botRefKey(bot))
+      : undefined
+  const variants =
+    entry && parsed?.kind === 'upload' && entry.version === parsed.version
+      ? entry.variants
+      : undefined
+  const src = useBotPictureSrc(poster, variants, working)
+  return mascot ?? { src, poster, variants, outfit: null }
 }
 
 function useUploadSrc(bot: AvatarBot): string | null {

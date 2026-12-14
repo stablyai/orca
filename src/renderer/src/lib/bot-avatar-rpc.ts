@@ -1,4 +1,7 @@
-import type { BotPictureRevision } from '../../../shared/bot-avatar'
+import { BOTS_AVATAR_VARIANTS_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
+import { PAIRED_REQUEST_PARAMS_MAX_BYTES } from '../../../shared/remote-runtime/paired-request-budget'
+import { readBotHostStatus } from './bot-host-status'
+import type { BotAvatarVariants, BotPictureRevision } from '../../../shared/bot-avatar'
 import type { Bot } from '../../../shared/bot-types'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { pairedHostAvatarPng } from '@/components/bots/bot-avatar-upload'
@@ -18,15 +21,30 @@ function overPairedConnection(ref: BotRef): boolean {
 export async function uploadBotAvatar(
   ref: BotRef,
   png: string,
-  expected?: BotPictureRevision
+  expected?: BotPictureRevision,
+  variants?: BotAvatarVariants
 ): Promise<Bot> {
   try {
-    const { bot } = await callBotRpc<{ bot: Bot }>(ref, 'bots.avatar.upload', {
+    const paired = overPairedConnection(ref)
+    const params = {
       botId: ref.id,
-      png: overPairedConnection(ref) ? await pairedHostAvatarPng(png) : png,
+      png: paired ? await pairedHostAvatarPng(png) : png,
       expectedAvatarRevision: expected?.revision,
-      expectedAvatarEpoch: expected?.epoch
-    })
+      expectedAvatarEpoch: expected?.epoch,
+      ...(variants && { variants })
+    }
+    if (variants && paired) {
+      if (
+        new TextEncoder().encode(JSON.stringify(params)).length > PAIRED_REQUEST_PARAMS_MAX_BYTES
+      ) {
+        throw new Error('bot_avatar_paired_limit')
+      }
+      const host = await readBotHostStatus(ref.hostId)
+      if (!host?.capabilities?.includes(BOTS_AVATAR_VARIANTS_RUNTIME_CAPABILITY)) {
+        throw new Error('bot_avatar_old_host')
+      }
+    }
+    const { bot } = await callBotRpc<{ bot: Bot }>(ref, 'bots.avatar.upload', params)
     return stampBotHost(ref.hostId, bot)
   } finally {
     // A lost response can follow a committed write. The next Generate needs the host's revision.
@@ -48,6 +66,12 @@ export async function readBotGenerationRevision(
     throw new Error('bot_avatar_home_unreadable')
   }
   return token
+}
+
+export function readBotAvatarPictures(
+  bot: BotRef
+): Promise<{ png: string | null; variants?: BotAvatarVariants }> {
+  return callBotRpc(bot, 'bots.avatar.read', { botId: bot.id, withVariants: true })
 }
 
 /** The uploaded picture as base64 PNG, or null when the bot has none. */

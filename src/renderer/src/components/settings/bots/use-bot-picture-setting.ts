@@ -1,10 +1,9 @@
 // The bot settings picture: a step shows at once; one save at a time follows the latest choice.
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { BotPictureCustom, BotPictureValue } from '@/components/bots/BotPicturePicker'
-import { useBotAvatarLook } from '@/components/bots/bot-avatar-image'
 import { botFallback } from '../../../../../shared/bots/bot-avatar-fallback'
 import { useTranslate } from '@/i18n/use-translate'
-import { readBotAvatarPng, readHostBots } from '@/lib/bot-catalog'
+import { readHostBots } from '@/lib/bot-catalog'
 import { botRefKey } from '@/lib/bot-hosts'
 import {
   automaticBotPictureUploadInFlight,
@@ -16,19 +15,22 @@ import {
   generatedPictureDescription,
   useSavedPictureDescription
 } from '@/components/bots/generated-avatar-descriptions'
-import { isUploadAvatar, parseBotAvatar } from '../../../../../shared/bot-avatar'
+import {
+  type BotAvatarVariants,
+  isUploadAvatar,
+  parseBotAvatar
+} from '../../../../../shared/bot-avatar'
 import { withSlackIconPublish } from '../../bots/use-bot-slack-icons'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import type { BotAvatarOutfit } from '../../../../../shared/bots/bot-avatar-outfit'
-import { useBotPictureLook } from './use-bot-picture-look'
+import { useKeptPicture, useBotPictureLook } from './use-bot-picture-look'
 import { useSaveOnClose } from './use-save-on-close'
-import { sendBotPicture } from './bot-picture-setting-send'
+import { pictureBeforeUpload, sendBotPicture } from './bot-picture-setting-send'
 import {
   BOT_PICTURE_SAVE_DELAY_MS,
   choiceKey,
   keptFrom,
-  PNG_DATA_URL_PREFIX,
   savedChoice,
   type KeptPicture,
   type SaveLoop
@@ -43,7 +45,7 @@ export function useBotPictureSetting(
   value: BotPictureValue
   custom: BotPictureCustom | null
   pick: (value: BotPictureValue) => void
-  upload: (png: string, after: number) => void
+  upload: (png: string, after: number, variants?: BotAvatarVariants) => void
   /** Puts back the picture the last upload replaced. */
   undo: () => void
   /** The mascot's tile color shown; null is its own sky blue. */
@@ -61,12 +63,7 @@ export function useBotPictureSetting(
   const t = useTranslate()
   const [kept, setKeptState] = useState(() => keptFrom(bot.avatar, 0, -1))
   const [shown, setShown] = useState(() => savedChoice(bot.avatar))
-  const keptSrc = useBotAvatarLook({
-    id: bot.id,
-    hostId: bot.hostId,
-    avatar: kept?.png ? null : (kept?.avatar ?? null)
-  }).src
-  const src = kept?.png ? `${PNG_DATA_URL_PREFIX}${kept.png}` : keptSrc
+  const { src, poster, variants, preview } = useKeptPicture(bot, kept)
   const savedDescription = useSavedPictureDescription({
     id: bot.id,
     hostId: bot.hostId,
@@ -105,6 +102,9 @@ export function useBotPictureSetting(
   }
   useEffect(() => {
     live.src = src
+    if (kept && live.kept?.id === kept.id && poster) {
+      live.kept = { ...kept, png: poster, variants }
+    }
   })
   const setKept = (next: KeptPicture | null): void => {
     live.kept = next
@@ -182,30 +182,23 @@ export function useBotPictureSetting(
   const beforeUpload = useRef<{
     kept: KeptPicture | null
     shown: BotPictureValue
-    png: Promise<string | null>
+    picture: Promise<{ png: string | null; variants?: BotAvatarVariants }>
   } | null>(null)
 
-  const upload = (png: string, after: number): void => {
+  const upload = (png: string, after: number, variants?: BotAvatarVariants): void => {
     nextChoice()
     noteBotPictureChoice(key)
     const previous = live.kept
-    const replacesUpload = isUploadAvatar(previous?.avatar ?? null)
-    const shownPng = live.src?.startsWith(PNG_DATA_URL_PREFIX)
-      ? live.src.slice(PNG_DATA_URL_PREFIX.length)
-      : null
-    const known = previous?.png ?? (replacesUpload ? shownPng : null)
-    // Its bytes may still be loading: read them before the new upload overwrites them.
-    const pending = !known && replacesUpload
-    const previousPng = pending ? readBotAvatarPng(bot).catch(() => null) : Promise.resolve(known)
-    beforeUpload.current = { kept: previous, shown: live.shown, png: previousPng }
+    const { pending, picture } = pictureBeforeUpload(bot, live)
+    beforeUpload.current = { kept: previous, shown: live.shown, picture }
     const id = live.nextKeptId
     live.nextKeptId += 1
-    setKept({ id, avatar: null, png, after, replaced: live.kept })
+    setKept({ id, avatar: null, png, after, variants, replaced: live.kept })
     show({ kind: 'custom' })
     if (pending) {
       live.waits += 1
       syncOp()
-      void previousPng.then(() => {
+      void picture.then(() => {
         live.waits -= 1
         commit()
       })
@@ -224,7 +217,7 @@ export function useBotPictureSetting(
     noteBotPictureChoice(key)
     live.waits += 1
     syncOp()
-    void before.png.then((png) => {
+    void before.picture.then(({ png, variants }) => {
       live.waits -= 1
       if (choiceGeneration.current !== generation) {
         syncOp()
@@ -233,6 +226,7 @@ export function useBotPictureSetting(
       const kept = before.kept && {
         ...before.kept,
         png: before.kept.png ?? png,
+        variants,
         replaced: undefined
       }
       // An upload whose bytes could not be read can't be put back.
@@ -312,7 +306,8 @@ export function useBotPictureSetting(
   return {
     value: shown,
     custom: kept && {
-      src,
+      src: preview,
+      upload: poster ? { png: poster, variants } : undefined,
       fallback: botFallback({ name: bot.name, avatar: kept.avatar }),
       after: kept.after,
       ...(keptMascot?.kind === 'mascot' ? { mascot: keptMascot.id } : {}),

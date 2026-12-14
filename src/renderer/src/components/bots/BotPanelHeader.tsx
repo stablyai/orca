@@ -189,6 +189,7 @@ export function BotPanelHeader({
       <fieldset disabled={offline || readOnly} className="contents">
         <BotPictureButton
           bot={bot}
+          working={!bot.paused && !offline && working}
           picture={picture}
           avatarClassName="size-9 rounded-[9px] text-base"
           className="rounded-[9px]"

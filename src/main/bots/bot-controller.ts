@@ -16,7 +16,7 @@ import {
 // The bots on this computer, each homed in a folder workspace of the hidden Bots project group.
 import { BOT_IMPORT_REPLY_FILE } from '../../shared/bots/bot-import'
 import { join } from 'node:path'
-import { BOT_AVATAR_FILE, type BotPictureRevision, isUploadAvatar } from '../../shared/bot-avatar'
+import type { BotPictureRevision } from '../../shared/bot-avatar'
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import { botFolderName } from '../../shared/bots/bot-folder-name'
 import { assertBotNameFree, freeBotName } from './bot-free-name'
@@ -34,9 +34,13 @@ import { type BotSlackIcons, botSlackIconsOf } from './bot-slack-icon-store'
 import { type BotMemoryRecord, hostBotMemoryRecord } from './bot-memory-record'
 import { stampBotLinkOwners } from '../../shared/bot-link-owners'
 import {
+  type BotAvatarWriteOptions,
   botForManualPicture,
+  readBotAvatarImage,
   knownBotPicture,
+  readBotAvatarVariants,
   readBotHomePicture,
+  removeBotAvatarVariants,
   writeBotAvatarImage
 } from './bot-avatar-revision'
 import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-home-workspace'
@@ -239,6 +243,9 @@ export class BotController {
       if (home.known || pictureChoice) {
         await writeBotHome(this.deps.filesystem, botHomeFolder(next, this.deps.botsRoot()), next)
       }
+      if (updates.avatar !== undefined && next.avatar !== bot.avatar) {
+        await removeBotAvatarVariants(this.deps, bot)
+      }
       if (next.name !== bot.name) {
         store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })
       }
@@ -255,23 +262,12 @@ export class BotController {
   /** A square PNG of at least Slack's 512 px becomes the bot's picture, kept in its home. With
    *  `expectedAvatarRevision`, refused (bot_avatar_changed, nothing written) once any other picture,
    *  color or outfit write has landed since that revision. */
-  setAvatarImage(
-    botId: string,
-    png: Uint8Array,
-    expectedAvatarRevision?: number,
-    expectedAvatarEpoch?: string
-  ): Promise<Bot> {
+  setAvatarImage(botId: string, png: Uint8Array, ...options: BotAvatarWriteOptions): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
       const bot = requireStoredBot(store, botId)
-      const next = await writeBotAvatarImage(
-        this.deps,
-        bot,
-        png,
-        () => store.getFolderWorkspaces(),
-        expectedAvatarRevision,
-        expectedAvatarEpoch
-      )
+      const folders = () => store.getFolderWorkspaces()
+      const next = await writeBotAvatarImage(this.deps, bot, png, folders, ...options)
       store.saveBot(next)
       this.deps.notifyBotsWritten(false)
       return next
@@ -281,12 +277,12 @@ export class BotController {
   /** The uploaded picture's PNG; null when the bot shows a mascot, an emoji or its initial. */
   async readAvatarImage(botId: string): Promise<Buffer | null> {
     const bot = requireStoredBot(requireBotStore(this.deps.getStore()), botId)
-    if (!isUploadAvatar(bot.avatar)) {
-      return null
-    }
-    return this.deps.filesystem.readBytes(
-      join(botHomeFolder(bot, this.deps.botsRoot()), BOT_AVATAR_FILE)
-    )
+    return readBotAvatarImage(this.deps, bot)
+  }
+
+  async readAvatarVariants(botId: string, png: Uint8Array) {
+    const bot = requireStoredBot(requireBotStore(this.deps.getStore()), botId)
+    return readBotAvatarVariants(this.deps, bot, png)
   }
 
   /** Not a user edit: the Chat module names that person's Home Chat and its agent. Throws
@@ -343,6 +339,7 @@ export class BotController {
       }
       if (deleteFolder) {
         // Before the record goes, so a failed removal can be retried.
+        await removeBotAvatarVariants(this.deps, bot)
         await this.deps.filesystem.removeTree(folderPath)
       }
       store.removeBot(bot)

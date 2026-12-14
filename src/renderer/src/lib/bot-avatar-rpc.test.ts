@@ -19,7 +19,20 @@ vi.mock('@/app-shell/platform/web-client-location', () => ({
 vi.mock('./bot-catalog-snapshot', () => ({ stampBotHost: (_: unknown, bot: unknown) => bot }))
 vi.mock('./bot-host-refresh', () => ({ refreshBotHost: async () => {} }))
 
+vi.mock('./bot-host-status', () => ({ readBotHostStatus: async () => ({ capabilities: [] }) }))
+
 beforeEach(() => vi.clearAllMocks())
+
+it('refuses oversized or unsupported variants without writing to the paired host', async () => {
+  const target = { hostId: 'runtime:env', id: 'bot' } as const
+  await expect(
+    uploadBotAvatar(target, 'png', undefined, { working: 'A'.repeat(782208) })
+  ).rejects.toThrow('bot_avatar_paired_limit')
+  await expect(uploadBotAvatar(target, 'png', undefined, { working: 'small' })).rejects.toThrow(
+    'bot_avatar_old_host'
+  )
+  expect(mocks.rpc).not.toHaveBeenCalled()
+})
 
 async function sentPng(hostId: ExecutionHostId, webClient = false): Promise<unknown> {
   mocks.webClient.mockReturnValue(webClient)

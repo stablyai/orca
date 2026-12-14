@@ -84,7 +84,32 @@ export function readPngDimensions(bytes: Uint8Array): RasterImageDimensions | nu
   return positiveDimensions(readUint32Be(bytes, 16), readUint32Be(bytes, 20))
 }
 
-function readGifDimensions(bytes: Uint8Array): RasterImageDimensions | null {
+// APNG may have a different default image. acTL precedes the first IDAT in an animation.
+export function isAnimatedPng(bytes: Uint8Array): boolean {
+  if (!readPngDimensions(bytes)) {
+    return false
+  }
+  for (let offset = 8; hasBytes(bytes, offset, 12); offset += 12 + readUint32Be(bytes, offset)) {
+    if (matchesAscii(bytes, offset + 4, 'IDAT')) {
+      return false
+    }
+    if (matchesAscii(bytes, offset + 4, 'acTL')) {
+      return true
+    }
+  }
+  return false
+}
+
+/** GIF lacks a cheap animation flag. Keep its original, even if it has only one frame. */
+export function isPotentiallyAnimatedRaster(bytes: Uint8Array): boolean {
+  return Boolean(
+    readGifDimensions(bytes) ||
+    (matchesAscii(bytes, 12, 'VP8X') && (bytes[20] ?? 0) & 2 && readWebpDimensions(bytes)) ||
+    isAnimatedPng(bytes)
+  )
+}
+
+export function readGifDimensions(bytes: Uint8Array): RasterImageDimensions | null {
   if (
     !hasBytes(bytes, 0, 10) ||
     (!matchesAscii(bytes, 0, 'GIF87a') && !matchesAscii(bytes, 0, 'GIF89a'))
@@ -132,7 +157,7 @@ function readJpegDimensions(bytes: Uint8Array): RasterImageDimensions | null {
   return null
 }
 
-function readWebpDimensions(bytes: Uint8Array): RasterImageDimensions | null {
+export function readWebpDimensions(bytes: Uint8Array): RasterImageDimensions | null {
   if (
     !hasBytes(bytes, 0, 20) ||
     !matchesAscii(bytes, 0, 'RIFF') ||

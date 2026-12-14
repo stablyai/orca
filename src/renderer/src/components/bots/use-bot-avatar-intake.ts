@@ -4,7 +4,8 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { clipboardEventHasRealText } from '@/lib/clipboard/clipboard-real-text'
 import {
-  avatarPngFromBlob,
+  avatarFromBlob,
+  type BotAvatarUpload,
   BotAvatarIntakeFailure,
   droppedAvatarSource,
   isAvatarDrag,
@@ -34,7 +35,8 @@ export type BotAvatarIntake = {
   reading: boolean
   /** How many pictures it has taken: each one, even the same image again, is a new choice. */
   taken: number
-  take: (image: Blob) => void
+  take: (image: Blob, workingFor?: BotAvatarUpload) => void
+  removeWorking: (upload: BotAvatarUpload) => void
   /** Back to the hint; a decode in flight is dropped. */
   dismiss: () => void
   /** Another way of choosing a picture (Generate) takes the next turn: a decode in flight is dropped,
@@ -51,7 +53,7 @@ export function useBotAvatarIntakeState({
   onTake,
   disabled = false
 }: {
-  onPicture: (png: string) => void
+  onPicture: (png: string, variants?: BotAvatarUpload['variants']) => void
   /** The picture saves at once, so "Picture updated · Undo" follows it. */
   undoable: boolean
   /** A picture is being taken in: a choice as it begins, before it is read. The returned call runs
@@ -105,7 +107,28 @@ export function useBotAvatarIntakeState({
     return () => landed.current === id
   }
 
-  const take = (image: Blob): void => {
+  const place = ({ png, variants }: BotAvatarUpload): void => {
+    setReading(false)
+    landed.current += 1
+    setTaken((count) => count + 1)
+    latest.current.onPicture(png, variants)
+    settle()
+    if (latest.current.undoable) {
+      setLine({ kind: 'saved' }, SAVED_MS)
+    } else {
+      setLine(HINT)
+    }
+  }
+
+  const removeWorking = ({ png, variants }: BotAvatarUpload): void => {
+    if (!latest.current.disabled) {
+      dismiss()
+      settleTake.current = latest.current.onTake?.() ?? null
+      place({ png, variants: variants?.idle ? { idle: variants.idle } : undefined })
+    }
+  }
+
+  const take = (image: Blob, workingFor?: BotAvatarUpload): void => {
     if (latest.current.disabled) {
       return
     }
@@ -115,21 +138,12 @@ export function useBotAvatarIntakeState({
     settleTake.current = latest.current.onTake?.() ?? null
     setReading(true)
     setLine(HINT)
-    void avatarPngFromBlob(image).then(
-      (png) => {
+    void avatarFromBlob(image, workingFor).then(
+      ({ png, variants }) => {
         if (run.current !== id) {
           return
         }
-        setReading(false)
-        landed.current += 1
-        setTaken((count) => count + 1)
-        latest.current.onPicture(png)
-        settle()
-        if (latest.current.undoable) {
-          setLine({ kind: 'saved' }, SAVED_MS)
-        } else {
-          setLine(HINT)
-        }
+        place({ png, variants })
       },
       (error: unknown) => {
         if (run.current !== id) {
@@ -164,7 +178,7 @@ export function useBotAvatarIntakeState({
     []
   )
 
-  return { line, reading, taken, take, dismiss, claim, setDragging }
+  return { line, reading, taken, take, removeWorking, dismiss, claim, setDragging }
 }
 
 /** Takes pasted and dropped pictures into `intake` from the dialog or popover around `rootRef`; whether
@@ -274,7 +288,7 @@ export function useBotAvatarIntake({
 }: {
   /** The picker; paste and drop are taken from the dialog or popover around it. */
   rootRef: React.RefObject<HTMLElement | null>
-  onPicture: (png: string) => void
+  onPicture: (png: string, variants?: BotAvatarUpload['variants']) => void
   /** The picture saves at once, so "Picture updated · Undo" follows it. */
   undoable: boolean
 }): BotAvatarIntake & {

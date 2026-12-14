@@ -101,7 +101,11 @@ export function BotHoverDetails({
   return (
     <div className="flex flex-col">
       <div className="flex items-start gap-2.5">
-        <BotAvatar bot={bot} className="size-10 rounded-lg text-sm" />
+        <BotAvatar
+          bot={bot}
+          working={!down && !bot.paused && liveStatus === 'working'}
+          className="size-10 rounded-lg text-sm"
+        />
         <div className="flex min-w-0 flex-1 flex-col gap-1 self-center">
           <div className="flex min-w-0 items-center gap-1.5">
             <BotHoverHostIcon

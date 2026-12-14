@@ -2,6 +2,7 @@
 // use-bot-picture-setting.ts.
 import type { BotPictureValue } from '@/components/bots/BotPicturePicker'
 import {
+  type BotAvatarVariants,
   mascotAvatar,
   parseBotAvatar,
   PICKABLE_BOT_MASCOT_IDS
@@ -19,6 +20,7 @@ export type KeptPicture = {
   id: number
   avatar: string | null
   png: string | null
+  variants?: BotAvatarVariants
   after: number
   /** For an upload not yet confirmed: the kept picture it replaced, back if it is refused. */
   replaced?: KeptPicture | null

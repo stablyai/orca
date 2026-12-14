@@ -95,7 +95,12 @@ export function NativeChatPaneHeader({
       style={HEADER_STYLE}
     >
       {homeOf !== null && bot ? (
-        <BotHomeBanner bot={bot} note={homeNote} opensPage={sharedHost === null} />
+        <BotHomeBanner
+          bot={bot}
+          sessionId={nativeChat.sessionId}
+          note={homeNote}
+          opensPage={sharedHost === null}
+        />
       ) : null}
       <div className="pane-title-actions ml-auto flex shrink-0 items-center gap-0">
         {handOff && focused ? (

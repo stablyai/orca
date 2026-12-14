@@ -14,17 +14,20 @@ import { useBotPictureGenerating } from './avatar-generation-requests'
  *  made for it, from a picker open or closed. */
 export function BotAvatar({
   bot,
+  working,
   size,
   className,
   style
 }: {
   bot: Pick<Bot, 'id' | 'name' | 'avatar' | 'avatarColor' | 'avatarOutfit'> & BotOnHost
+  /** Supplied by live surfaces only. Historical messages and previews stay idle. */
+  working?: boolean
   /** 'large' for a picture over about 48 px, so an outfit draws its large art. */
   size?: BotPictureSize
   className?: string
   style?: React.CSSProperties
 }): React.JSX.Element {
-  const look = useBotAvatarLook(bot, size)
+  const look = useBotAvatarLook(bot, size, working)
   return (
     <BotAvatarTile
       src={look.src}

@@ -1,5 +1,9 @@
 // A bot's picture: one of Orca's mascots, an uploaded image kept in its home, or (from before mascots) an emoji.
-import { readPngDimensions } from './file-preview/raster-image-dimensions'
+import {
+  readGifDimensions,
+  readWebpDimensions,
+  readPngDimensions
+} from './file-preview/raster-image-dimensions'
 
 export type BotPictureRevision = { revision: number; epoch?: string }
 
@@ -59,6 +63,7 @@ export function isBotAvatarImage(png: Uint8Array): boolean {
 /** What a pasted or dropped picture may be before it is cropped: SVG is never read. */
 export const BOT_AVATAR_SOURCE_TYPES: ReadonlySet<string> = new Set([
   'image/png',
+  'image/apng',
   'image/jpeg',
   'image/webp',
   'image/gif',
@@ -67,6 +72,20 @@ export const BOT_AVATAR_SOURCE_TYPES: ReadonlySet<string> = new Set([
 export const MAX_BOT_AVATAR_SOURCE_BYTES = 10 * 1024 * 1024
 /** Smaller than this on the short side looks blurry once scaled to 512 px. */
 export const MIN_BOT_AVATAR_SOURCE_SIDE = 128
+
+// Animated originals and the optional working pose travel only between clients that opt in.
+// avatar.png stays the still, square idle frame used by Slack, Telegram and older clients.
+export type BotAvatarVariants = { idle?: string; working?: string }
+export const BOT_AVATAR_VARIANTS_PREFIX = 'motion-'
+
+export function isBotAvatarVariant(bytes: Uint8Array): boolean {
+  const dims = readPngDimensions(bytes) ?? readGifDimensions(bytes) ?? readWebpDimensions(bytes)
+  return (
+    dims !== null &&
+    Math.min(dims.width, dims.height) >= MIN_BOT_AVATAR_SOURCE_SIDE &&
+    Math.max(dims.width, dims.height) <= MAX_BOT_AVATAR_SIZE
+  )
+}
 
 export type ParsedBotAvatar =
   | { kind: 'mascot'; id: BotMascotId }
@@ -87,6 +106,10 @@ export function mascotAvatar(id: BotMascotId): string {
 
 export function uploadAvatar(version: string): string {
   return `${UPLOAD_PREFIX}${version}`
+}
+
+export function hasAvatarVariants(value: string | null): boolean {
+  return value?.startsWith(uploadAvatar(BOT_AVATAR_VARIANTS_PREFIX)) === true
 }
 
 export function isUploadAvatar(value: string | null): boolean {

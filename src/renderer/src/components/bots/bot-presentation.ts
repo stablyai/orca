@@ -140,10 +140,22 @@ export function botErrorMessage(error: unknown): string {
   if (error instanceof Error && error.message === 'bot_folder_not_owned') {
     return translate('bots.errors.folderNotOwned', "Couldn't verify this bot's folder.")
   }
+  if (error instanceof Error && error.message === 'bot_avatar_paired_limit') {
+    return translate(
+      'bots.errors.avatarPairedLimit',
+      'These pictures are too large to send to the paired computer. Choose smaller files.'
+    )
+  }
+  if (error instanceof Error && error.message === 'bot_avatar_old_host') {
+    return translate(
+      'bots.errors.avatarOldHost',
+      'Update Orca on the paired computer to use animated or working pictures.'
+    )
+  }
   if (error instanceof Error && error.message === 'bot_avatar_invalid') {
     return translate(
       'bots.errors.avatarInvalid',
-      'That picture could not be used. Pick a PNG or JPG image.'
+      'Use pictures up to 2 MB combined. Animated images must be at most 2000 px per side.'
     )
   }
   if (error instanceof Error && error.message === BOT_AVATAR_TOO_BUSY) {

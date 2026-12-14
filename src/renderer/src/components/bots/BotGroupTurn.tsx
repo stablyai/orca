@@ -98,7 +98,6 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     }),
     [hostId, turn.botId, turn.botName, turn.avatar, turn.avatarColor, turn.avatarOutfit]
   )
-  const { src, outfit } = useBotAvatarLook(bot)
   const replyBot = useMemo(
     () => ({ botId: turn.botId, botName: turn.botName }),
     [turn.botId, turn.botName]
@@ -131,6 +130,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   const queued = session?.queuedMessages.holds(turn.operationId)
   const finished = botGroupTurnHasSavedEnd(turn)
   const working = !finished && !turn.revoked && lifecycle?.state === 'running'
+  const { src, outfit } = useBotAvatarLook(bot, 'small', working)
   const rejection =
     (turn.error === undefined ? null : botCodedText(turn.error, turn.failure, t)) ??
     (submission?.dispatchState === 'rejected' ? submission.reason : null)

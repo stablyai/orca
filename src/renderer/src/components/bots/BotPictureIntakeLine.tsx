@@ -24,6 +24,8 @@ export function useIntakeErrorMessage(): (error: BotAvatarIntakeError) => string
   const t = useTranslate()
   return (error) => {
     switch (error) {
+      case 'motion_size':
+        return t('bots.avatar.intake.motionSize', 'Use up to 2 MB total and 2000 px per side.')
       case 'too_big':
         return t('bots.avatar.intake.tooBig', 'That image is over 10 MB.')
       case 'type':
