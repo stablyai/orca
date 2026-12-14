@@ -14,7 +14,8 @@
       "versionUnreadable": "Orca n’a pas pu lire la version d’OpenCode. Exécutez la commande OpenCode configurée avec --version pour vérifier sa sortie, ou ne précisez pas de modèle."
     },
     "terminalPreparationFailed": "Impossible d’ouvrir un terminal pour {{value0}}. Vérifiez la connexion de l’espace de travail et les paramètres de l’agent, puis réessayez.",
-    "terminalPromptFailed": "Orca a ouvert un terminal pour {{value0}}, mais n’a pas pu lui transmettre votre prompt. Envoyez le prompt dans ce terminal."
+    "terminalPromptFailed": "Orca a ouvert un terminal pour {{value0}}, mais n’a pas pu lui transmettre votre prompt. Envoyez le prompt dans ce terminal.",
+    "wakeHost": "Réveillez cet hôte WSL, puis réessayez."
   },
   "app": {
     "saving": {
@@ -595,7 +596,7 @@
       "elementCount": "{{count}} éléments"
     },
     "signInImport": {
-      "title": "Connecté à {{site}} dans {{browser}} ?",
+      "title": "Importer la connexion {{site}} depuis {{browser}} ?",
       "never": "Ne plus demander pour ce site",
       "importing": "Importation…",
       "retry": "Réessayer",
@@ -607,7 +608,13 @@
       "importedCount_many": "{{countLabel}} cookies de {{site}} importés depuis {{browser}}",
       "importedCount_other": "{{countLabel}} cookies de {{site}} importés depuis {{browser}}",
       "settingLabel": "Proposer d’importer les connexions sur les pages de connexion",
-      "settingDescription": "Quand une page de connexion s’ouvre et qu’un autre navigateur de cet ordinateur a des cookies plus récents pour ce site, propose d’importer uniquement ce site."
+      "settingDescription": "Quand une page de connexion s’ouvre et qu’un autre navigateur de cet ordinateur a des cookies plus récents pour ce site, propose d’importer uniquement ce site.",
+      "bannerLabel": "Importation de connexion du navigateur",
+      "dontAsk": "Ne plus demander",
+      "importAction": "Importer",
+      "importFailed": "Impossible d’importer la connexion depuis {{browser}}.",
+      "showDetails": "Afficher les détails",
+      "hideDetails": "Masquer les détails"
     },
     "cookieRefresh": {
       "errors": {
@@ -4194,7 +4201,8 @@
         "relayedWslHostMachineOffline": "Orca sur {{machine}} n’est pas connecté. Reconnectez-vous à Orca sur cet ordinateur, puis réessayez.",
         "relayedWslHostNeedsUpdate": "Mettez à jour Orca dans cet hôte WSL sur {{machine}} pour pouvoir y lancer des agents depuis ici.",
         "relayedWslHostStopped": "Cet hôte WSL est arrêté. Démarrez-le dans Orca sur {{machine}}, puis réessayez.",
-        "relayedWslHostUnreachable": "Cet hôte WSL est actuellement inaccessible depuis {{machine}}. S’il est arrêté, démarrez-le dans Orca sur {{machine}}, puis réessayez."
+        "relayedWslHostUnreachable": "Cet hôte WSL est actuellement inaccessible depuis {{machine}}. S’il est arrêté, démarrez-le dans Orca sur {{machine}}, puis réessayez.",
+        "relayedWslHostAsleep": "{{distro}} sur {{machine}} est en veille. Réveillez-le pour continuer."
       },
       "fileOwnerRuntimeTarget": {
         "unresolved": "Impossible de vérifier quel hôte possède ce fichier. Rouvrez le fichier et réessayez."
@@ -6324,6 +6332,9 @@
             "retry": "Réessayer",
             "retrying": "Nouvelle tentative…",
             "retryUnavailable": "Réessayez mais impossible de vous reconnecter pour l'instant. Réessayez sous peu.",
+            "ownerUnaskedDaemon": "Un ancien service de terminal exécute peut-être encore ce terminal, Orca n'en a donc pas démarré une deuxième copie. Quittez puis rouvrez Orca pour tenter de le reconnecter.",
+            "retryStillHeld": "Toujours en attente. Quittez puis rouvrez Orca.",
+            "retryRunningElsewhere": "Cette session d'agent est déjà en cours dans un autre onglet.",
             "openNewTerminal": "Ouvrir un nouveau terminal",
             "ownerUnknown": "Orca n'a pas pu vérifier le propriétaire de ce terminal.",
             "42b283ecfc": "Orca n'a pas pu reconnecter ce terminal en toute sécurité car l'hôte n'a pas pu vérifier sa session enregistrée. Orca a laissé la session enregistrée inchangée. Cliquez sur Réessayer pour essayer de vous reconnecter maintenant. S'il ne parvient toujours pas à se reconnecter, ouvrez un nouveau terminal.",
@@ -6664,9 +6675,9 @@
           "BrowserTab": {
             "6e0bc8f3a8": "Ouvrir dans le navigateur",
             "1611a1324b": "Fermer",
-            "5d6e89891f": "Dupliquer l'onglet",
-            "911542656f": "Épingler l'onglet",
-            "c5aaee8c39": "Détacher l'onglet"
+            "5d6e89891f": "Dupliquer",
+            "911542656f": "Épingler",
+            "c5aaee8c39": "Désépingler"
           },
           "EditorFileTab": {
             "3da7445c84": "Renommer le fichier {{value0}}"
@@ -6975,7 +6986,7 @@
             "moreSshHosts_one": "Trouver {{count}} autre hôte SSH…",
             "moreSshHosts_other": "Chercher parmi {{count}} autres hôtes SSH…",
             "moreSshHosts_many": "Chercher parmi {{count}} autres hôtes SSH…",
-            "runtime_unavailable_transport_up": "Orque indisponible"
+            "runtime_unavailable_transport_up": "Orca indisponible"
           },
           "StatusBar": {
             "9659e38343": "Ports",
@@ -7017,6 +7028,8 @@
             "4fba7dc1e7": "solde {{value0}}",
             "codexSignInSuccess": "Connecté à Codex",
             "codexSignInError": "Échec de la connexion à Codex. Veuillez réessayer.",
+            "codexSignInSuccessOnRuntime": "Connecté à Codex sur {{runtime}}",
+            "codexSignInFailedOnRuntime": "Échec de la connexion à Codex sur {{runtime}}.",
             "cursorUsageMenu": "Utilisation Cursor",
             "hiddenUsageProviders": "Aussi : {{value0}}",
             "zcodeUsageMenu": "Utilisation du code Z",
@@ -7362,8 +7375,7 @@
             "refreshing": "Actualisation…",
             "apiSpendTokens": "{{tokens}} tok",
             "apiKeyEstimate": "Clé API · est.",
-            "apiSpendToday": "aujourd’hui {{value}}",
-            "showingMachine": "Affichage de l’utilisation de {{machine}}"
+            "apiSpendToday": "aujourd’hui {{value}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Mise à jour de {{value0}}/{{value1}}",
@@ -7581,9 +7593,16 @@
           "UsageOptionsMenu": {
             "title": "Options d’utilisation",
             "machine": "Machine",
-            "currentWorkspace": "Espace de travail actuel",
             "unreachable": "Injoignable",
-            "show": "Afficher"
+            "show": "Afficher",
+            "view": "Affichage"
+          },
+          "UsageMachineSwitcher": {
+            "activeBadge": "Active",
+            "filterPlaceholder": "Filtrer les machines…",
+            "localActive": "Locale · Active",
+            "localBadge": "Locale",
+            "noMachines": "Aucune machine correspondante"
           }
         }
       },
@@ -11494,7 +11513,7 @@
           "updatingServers": "Mise à jour des serveurs…",
           "sshTunnelRequired": "Tunnel SSH requis",
           "serverWorkspaceWindowClosed": "Fenêtre de l'espace de travail fermée",
-          "serverRuntimeUnavailable": "Orque indisponible",
+          "serverRuntimeUnavailable": "Orca indisponible",
           "serverRuntimeUnavailableDescription": "Le transport SSH est connecté, mais le runtime Orca n'a pas répondu. L'hôte est peut-être toujours en cours d'exécution.",
           "serverReconnecting": "Reconnexion",
           "accessRevoked": "{{value0}} n'accepte plus cet ordinateur. Réassociez-le avec un nouveau lien d'accès.",
@@ -13997,6 +14016,26 @@
               "6efd8b2174": "Version de PowerShell",
               "94792c10ac": "Shell par défaut"
             }
+          },
+          "history": {
+            "scopeTitle": "Enregistrer l’historique du shell par espace de travail",
+            "scopeDescription": "Désactivez cette option pour utiliser l’historique habituel de votre shell. Les modifications s’appliquent aux nouvelles sessions Bash, zsh et fish sous macOS, Linux et WSL.",
+            "search": {
+              "shell": "shell",
+              "history": "historique",
+              "workspace": "espace de travail",
+              "worktree": "worktree",
+              "reverseSearch": "recherche inversée",
+              "autosuggestions": "suggestions automatiques",
+              "shared": "partagé",
+              "isolated": "isolé",
+              "arrowUp": "Flèche haut",
+              "ctrlR": "Ctrl+R",
+              "histfile": "HISTFILE",
+              "zsh": "zsh",
+              "bash": "bash",
+              "fish": "fish"
+            }
           }
         },
         "voice": {
@@ -14168,7 +14207,7 @@
                 "977e360b71": "Connectez un site Jira Cloud avec un jeton d'API, ou un Jira auto-hébergé avec un jeton d'accès personnel ou un nom d'utilisateur et mot de passe. Les identifiants sont stockés localement et chiffrés lorsque le stockage du runtime local le prend en charge.",
                 "statusConnected": "Connecté",
                 "statusNotConnected": "Non connecté",
-                "linearTokenName": "Votre jeton API linéaire",
+                "linearTokenName": "Votre jeton API Linear",
                 "connectedSiteSingular": "{{count}} site connecté",
                 "connectedSitePlural": "{{count}} sites connectés",
                 "connectedWorkspaceSingular": "{{count}} espace de travail connecté",
@@ -14525,11 +14564,11 @@
               "search": {
                 "title": "Linear",
                 "description": "Statut de la skill Linear, exemples d'utilisation et liens vers la configuration de Sources de tâches.",
-                "linear": "linéaire",
+                "linear": "linear",
                 "tickets": "billets",
                 "issues": "problèmes",
                 "skill": "compétence",
-                "orcaLinear": "orque-linéaire"
+                "orcaLinear": "orca-linear"
               }
             }
           }
@@ -14607,7 +14646,6 @@
         "LinearAgentSkillPane": {
           "title": "Linear",
           "description": "Fonctionnement de Linear dans Orca : parcourez les tickets, démarrez des espaces de travail liés et laissez les agents mettre à jour les tickets avec /orca-linear.",
-          "skillTitle": "Skill Linear",
           "howToUse": "Prompts d'exemple",
           "howToUseDescription": "Cliquez sur une carte pour copier un prompt. Utilisez-les dans un worktree lié à Linear après l'installation de la skill.",
           "manageConnectionHint": "Consultez les espaces de travail Linear connectés et les clés d'API dans",
@@ -14986,7 +15024,7 @@
           "manageKeys": "Gérer les clés",
           "addAccess": "Ajouter l'accès",
           "setupSkillTitle": "2. Installer la skill de l'agent",
-          "setupSkillBody": "Donne aux agents de codage /orca-linear pour la lecture, les mises à jour, le tri et la jointure de pull requests ou merge requests.",
+          "setupSkillBody": "Les agents utilisent /orca-linear pour trier les tickets, publier des mises à jour et lier des pull requests ou merge requests.",
           "setupVisibleTitle": "3. Afficher Linear dans Tâches",
           "setupVisibleBody": "Conserve Linear dans le sélecteur de sources Tâches et les raccourcis de la barre latérale.",
           "setupTitle": "Checklist de configuration",
@@ -15448,7 +15486,7 @@
           "notSaved": "Non enregistré",
           "keyPlaceholder": "Collez la clé API de votre plan de codage GLM",
           "replace": "Remplacer",
-          "save": "Sauvegarder",
+          "save": "Enregistrer",
           "forgetKey": "Clé oubliée",
           "keyHelp": "La même clé que vos outils de codage utilisent pour le plan (par exemple Claude Code avec ANTHROPIC_BASE_URL pointé vers le site). Le fait de changer de site ci-dessus modifie l'hôte qui le reçoit.",
           "usageTitle": "Utilisation du forfait",
@@ -15739,6 +15777,11 @@
           "checking": "Vérification de {{host}}…",
           "sealedElsewhereForgettable": "Enregistrée par une autre application Orca sur {{host}}, que celle-ci ne peut pas lire. Modifiez-la dans cette application ou oubliez-la ici.",
           "unreadableKey": "Orca sur {{host}} ne peut pas lire la clé enregistrée. Remplacez-la ou oubliez-la.",
+          "checkingNoName": "Vérification du serveur distant…",
+          "outdatedNoName": "Mettez à jour Orca sur le serveur distant pour y enregistrer cette clé.",
+          "unreachableNoName": "Impossible de joindre le serveur distant : on ne sait donc pas si une clé y est enregistrée.",
+          "sealedElsewhereForgettableNoName": "Enregistrée par une autre application Orca sur le serveur distant, que celle-ci ne peut pas lire. Modifiez-la dans cette application ou oubliez-la ici.",
+          "unreadableKeyNoName": "Orca sur le serveur distant ne peut pas lire la clé enregistrée. Remplacez-la ou oubliez-la.",
           "miniMaxApiKeyDescription": "Collez la clé API depuis votre console MiniMax → API keys. Elle est enregistrée sur {{host}} et envoyée depuis cet hôte au point de terminaison MiniMax sélectionné pour actualiser l’utilisation. La clé API a priorité sur le cookie."
         },
         "useUsageHostSettings": {
@@ -16477,6 +16520,7 @@
           "balanceDescription": "Solde prépayé en direct du compte API DeepSeek associé.",
           "keyDescription": "Collez une clé API depuis platform.deepseek.com. Stockée localement, chiffrée lorsque le système le prend en charge, et envoyée uniquement à api.deepseek.com pour vérifier le solde.",
           "keyOnHostDescription": "Collez une clé API depuis platform.deepseek.com. Stockée sur {{host}} et envoyée de là uniquement à api.deepseek.com pour vérifier le solde.",
+          "keyOnHostDescriptionNoName": "Collez une clé API depuis platform.deepseek.com. Stockée sur le serveur distant et envoyée de là uniquement à api.deepseek.com pour vérifier le solde.",
           "keySaved": "Clé API DeepSeek enregistrée."
         },
         "RemoteCliUsageAccountsSection": {
@@ -20778,7 +20822,7 @@
                 "annotation": {
                   "tray": {
                     "09a7c1df70": "Modifier l'annotation {{value0}}",
-                    "c16f932cb3": "Sauvegarder",
+                    "c16f932cb3": "Enregistrer",
                     "024467ceac": "Annuler",
                     "449d2c2629": "Intention d'annotation",
                     "includePageDetails": "Inclure les détails de la page",
@@ -21533,7 +21577,7 @@
           "unreadCount_many": "{{count}} non lus"
         },
         "clearCompleted": {
-          "undo": "Défaire",
+          "undo": "Annuler",
           "cleared_one": "{{count}} agent terminé retiré de la liste",
           "cleared_other": "{{count}} agents terminés retirés de la liste",
           "cleared_many": "{{count}} agents terminés retirés de la liste"
@@ -22236,7 +22280,7 @@
         "1f6b2c9d4e": "Ce que tu récupères",
         "8d2e4f7a1b": "Partage d'artefacts",
         "2c9a5b6e8d": "Publiez des fichiers HTML et Markdown et gérez chaque lien partagé depuis Orca.",
-        "6e3f1a9c5b": "Relais Orque",
+        "6e3f1a9c5b": "Orca Relay",
         "4b7d2e8f1a": "Connectez Orca Mobile à ce bureau via un réseau cellulaire ou n'importe quel réseau Wi-Fi.",
         "9a4c6b2d7e": "Partage de compétences",
         "3d8e5f1b9c": "Partagez vos compétences derrière un lien non répertorié et installez-les sur n'importe quelle machine que vous utilisez.",
@@ -22874,6 +22918,7 @@
         "autoPermissionUnavailable": "{{agent}} ne propose pas « Approuver pour moi » sur cet ordinateur ou ce compte. Choisissez une autre autorisation, puis renvoyez votre message.",
         "conversationOpenElsewhere": "Une autre fenêtre, un autre terminal ou un autre chat Codex maintient cette conversation ouverte. Fermez-la là-bas et réessayez.",
         "sessionBackendChanged": "Antigravity est désormais connecté différemment ; ce chat se poursuit donc dans une nouvelle conversation qui inclut ses messages précédents.",
+        "sessionReplacedForMcpServers": "Comme la configuration des serveurs MCP de la conversation enregistrée est peut-être obsolète, ce chat se poursuit dans une nouvelle conversation avec les messages précédents.",
         "sessionRestoredWithHistory": "{{agent}} n’a pas pu rouvrir sa session précédente ; ce chat se poursuit donc dans une nouvelle conversation qui inclut ses messages précédents.",
         "agentSwitchUnavailable": "{{targetAgent}} n’est pas disponible sur l’ordinateur qui exécute ce chat ; ce chat reste donc sur {{agent}}. Installez {{targetAgent}} là-bas ou choisissez un autre agent.",
         "agentSwitchNoAccount": "Impossible de passer à {{targetAgent}} : il n’est pas connecté ici. Connectez-vous à {{targetAgent}}, puis renvoyez ce message. Ce chat reste sur {{agent}}.",
@@ -22964,7 +23009,9 @@
         "pendingWork": "Attendez la fin du travail et des messages en attente avant d'utiliser cette commande.",
         "notDoneGoalChangeIncomplete": "Impossible de terminer la modification de l’objectif. Consultez le chat.",
         "pickDropsApprovals": "Cet agent ne peut pas demander d’autorisation avant d’agir, et ce chat demande votre approbation ; il conserve donc son agent actuel.",
-        "pickUnavailable": "Cet agent n’est pas disponible sur l’ordinateur qui exécute ce chat ; ce chat conserve donc son agent actuel. Installez-le là-bas ou choisissez un autre agent."
+        "pickUnavailable": "Cet agent n’est pas disponible sur l’ordinateur qui exécute ce chat ; ce chat conserve donc son agent actuel. Installez-le là-bas ou choisissez un autre agent.",
+        "workerTaskOpen": "Ce chat a encore une tâche de worker ouverte.",
+        "waitForWorkerTask": "Réessayez une fois cette tâche terminée."
       },
       "composer": {
         "planMode": "Planifier",
@@ -25077,8 +25124,9 @@
         },
         "BrowserTab": {
           "closeOthers": "Fermer les autres",
-          "muteTab": "Couper le son de l'onglet",
-          "unmuteTab": "Réactiver le son de l'onglet"
+          "muteTab": "Couper le son",
+          "unmuteTab": "Réactiver le son",
+          "moveToSplit": "Déplacer vers la scission"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "Fermer les autres"
@@ -27304,7 +27352,6 @@
       "showHostWindow": "{{host}} (Afficher la fenêtre)",
       "moveHostBackToMain": "{{host}} (Ramener dans la fenêtre principale)",
       "floatingTerminal": "Terminal flottant",
-      "destinationsFailed": "Impossible de charger les actions de fenêtre.",
       "busy": "L’espace de travail est déjà en cours de déplacement entre les fenêtres.",
       "archived": "Les espaces de travail archivés ne peuvent pas être ouverts dans une nouvelle fenêtre.",
       "notFound": "L’espace de travail n’est plus disponible.",
@@ -27323,6 +27370,14 @@
     "botWindow": {
       "offlineNotice": "L’hôte est hors ligne. Les actions sont indisponibles jusqu’à sa reconnexion.",
       "offlineBot": "Bot hors ligne"
+    },
+    "tabWindow": {
+      "deletedBotFallback": "Bot",
+      "unavailableWorkspaceFallback": "Espace de travail",
+      "workspaceArchived": "Archivé",
+      "botRemoved": "Bot supprimé",
+      "botUnavailable": "Impossible de charger le bot",
+      "workspaceRemoved": "Espace de travail source supprimé"
     }
   },
   "editor": {
@@ -27425,19 +27480,12 @@
       "prCountSummary": "{{open}}/{{total}} PR",
       "prPopoverTitle": "Pull requests",
       "refreshPrs": "Actualiser les pull requests",
-      "createPrShort": "Créer une PR",
       "noPr": "Aucune PR",
       "prRefreshFailed": "Impossible d’actualiser l’état des pull requests.",
-      "committed": "{{name}} commité ({{hash}})",
-      "pushed": "{{name}} poussé vers {{remote}} ({{branch}})",
       "batchCommitted": "{{summary}} commité",
       "batchPushed": "{{repos}} poussé(s)",
-      "batchCommitStaged": "Commiter les fichiers indexés ({{count}})",
-      "batchStageAllAndCommit": "Tout indexer et commiter ({{count}})",
-      "commitStaged": "Commiter les fichiers indexés",
       "commit": "Commiter",
       "batchCommit": "Commiter ({{count}})",
-      "stageAllAndCommit": "Tout indexer et commiter",
       "commitPlaceholder": "Message de commit",
       "batchPushPr": "Push & PR ({{count}})",
       "includedSummary": "{{included}} dépôts sur {{total}} inclus",
@@ -27862,7 +27910,7 @@
       "searchDescription": "Activez la recherche de session pour cet ordinateur et les serveurs associés, ou effacez les données de recherche.",
       "indexComputers": "Rechercher dans les sessions",
       "computersConsent": "Chaque ordinateur conserve son propre index consultable des conversations des agents. Les clients appairés authentifiés peuvent recevoir des résultats de recherche.",
-      "serverVersion": "Orque v{{version}}",
+      "serverVersion": "Orca v{{version}}",
       "rowSwitchLabel": "Sessions de recherche le {{host}}",
       "serverOffline": "Hors ligne",
       "serverTooOld": "Nécessite une version plus récente d’Orca.",
@@ -28070,7 +28118,7 @@
       "searchDescription": "Enregistrez et sélectionnez les comptes Google agy natifs sur l’hôte d’exécution.",
       "title": "Antigravity",
       "keyword": {
-        "antigravity": "antigravité",
+        "antigravity": "antigravity",
         "agy": "Agy",
         "google": "Google",
         "accounts": "comptes"
@@ -28088,7 +28136,7 @@
       "settingsIncomplete": "Choisissez un type de compte Antigravity et saisissez son projet et son emplacement Google Cloud.",
       "settingsLoadFailed": "Orca n’a pas pu charger vos paramètres de connexion Antigravity. Réessayez.",
       "settingsSaveFailed": "Orca n’a pas pu enregistrer vos paramètres de connexion Antigravity. Réessayez.",
-      "fd47b5a5dd": "Comptes antigravité",
+      "fd47b5a5dd": "Comptes Antigravity",
       "personalOption": "Votre forfait personnel Google AI",
       "enterpriseOption": "La licence de votre organisation",
       "apiKeyOption": "Une clé de Google AI Studio",
@@ -28150,7 +28198,6 @@
       "loginNow": "Connexion agy actuelle",
       "signedInUnread": "agy est connecté",
       "unreadDetail": "Affichez le compte pour savoir lequel c’est. macOS peut vous demander d’autoriser l’accès au trousseau.",
-      "unifiedLoginDetail": "Exécutez agy login dans un terminal pour changer de compte.",
       "showAccount": "Afficher le compte",
       "agyCli": "agy CLI",
       "agyUpdateAvailable": "v{{installed}} · v{{latest}} disponible",
@@ -28321,6 +28368,7 @@
     "remoteCodexAddFailed": "Impossible d’ajouter un compte Codex sur {{value0}}.",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "Revenir à la valeur par défaut du système pour le contexte WSL de cet hôte n'est pas encore possible d'ici.",
+      "claudeSwitchesHostOnly": "Ne change que l'hôte. WSL conserve son compte Claude actuel.",
       "claudeWslLanesNotReset": "Les comptes Claude WSL ne peuvent pas encore être réinitialisés d'ici.",
       "codexSystemDefaultIncludingWsl": "Utiliser votre connexion Codex {{value0}} actuelle, WSL compris.",
       "systemDefaultIncludingWsl": "{{value0}} · WSL compris"
@@ -28351,7 +28399,8 @@
       "couldNotCheck": "Impossible de vérifier les autres comptes {{agent}} ; ce chat reste donc sur celui-ci.",
       "historyCannotMove": "{{agent}} n’a plus de quota, mais ce chat ne peut pas continuer sur un autre compte. Démarrez un nouveau chat pour en utiliser un.",
       "onwardMoved": "Vous n’êtes pas connecté à {{from}}. Basculé sur {{to}}.",
-      "onwardStopped": "Vous n’êtes pas connecté à {{from}} et aucun autre compte {{agent}} n’est prêt. Connectez-vous à {{from}} pour continuer."
+      "onwardStopped": "Vous n’êtes pas connecté à {{from}} et aucun autre compte {{agent}} n’est prêt. Connectez-vous à {{from}} pour continuer.",
+      "staysOnProfile": "Ce chat reste sur {{from}}. Les nouveaux chats utilisent {{to}}."
     },
     "automaticSwitch": {
       "saveFailed": "Impossible d’enregistrer le changement de compte automatique",
@@ -30355,7 +30404,15 @@
       "autoMovedNoticeDetail": "Ils s'ouvrent désormais depuis l'hôte. La barre latérale les affiche sous Déplacés vers des hôtes WSL.",
       "autoMovedNoticeOk": "OK",
       "autoStoppedNotice": "Orca a cessé de déplacer vos projets {{distro}} de lui-même.",
-      "autoStoppedNoticeDetail": "Vérifiez l'hôte {{distro}} dans les réglages, puis sélectionnez Revérifier."
+      "autoStoppedNoticeDetail": "Vérifiez l'hôte {{distro}} dans les réglages, puis sélectionnez Revérifier.",
+      "autoLeftBehindNotice": "Certains projets {{distro}} restent sur cet ordinateur.",
+      "autoMovedNoticeSkipped_one": "{{count}} projet est resté sur cet ordinateur car son dossier existe déjà en tant que projet sur l’hôte WSL. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
+      "autoMovedNoticeSkipped_many": "{{count}} projets sont restés sur cet ordinateur car leur dossier existe déjà en tant que projet sur l’hôte WSL. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
+      "autoMovedNoticeSkipped_other": "{{count}} projets sont restés sur cet ordinateur car leur dossier existe déjà en tant que projet sur l’hôte WSL. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
+      "autoMovedNoticeSkippedNamed_one": "{{count}} projet est resté sur cet ordinateur car son dossier existe déjà en tant que projet sur l’hôte WSL : {{names}}. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
+      "autoMovedNoticeSkippedNamed_many": "{{count}} projets sont restés sur cet ordinateur car leur dossier existe déjà en tant que projet sur l’hôte WSL : {{names}}. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
+      "autoMovedNoticeSkippedNamed_other": "{{count}} projets sont restés sur cet ordinateur car leur dossier existe déjà en tant que projet sur l’hôte WSL : {{names}}. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
+      "autoMovedNoticeSkippedNamesMore": "{{names}} et {{others}} autres"
     },
     "bridgePrompt": {
       "label": "Déplacer les projets vers l'hôte {{distro}}",
@@ -33194,7 +33251,8 @@
       "renameThreadNeedsHostUpdate": "Mettez à jour Orca sur {{host}} pour renommer les fils.",
       "peerReadItems": "{{bot}} a lu une mise à jour de ses éléments",
       "pickLocalBot": "Choisissez un bot sur cet ordinateur",
-      "claimWindowFailed": "Impossible d’ajouter ce groupe à cette fenêtre."
+      "claimWindowFailed": "Impossible d’ajouter ce groupe à cette fenêtre.",
+      "attachmentsHostUnreachable": "Impossible de joindre {{host}}. Vérifiez qu’il est en ligne et connecté, puis réessayez."
     },
     "import": {
       "nudgeOne": "Nous avons trouvé un bot dans {{app}}.",
@@ -35268,9 +35326,7 @@
     "commandCopied": "Commande copiée",
     "commandNotCopied": "Impossible de copier la commande",
     "copyCommand": "Copier",
-    "manualHint": "À exécuter dans un terminal :",
     "noOutput": "La commande n'a rien affiché.",
-    "updateAll": "Tout mettre à jour",
     "thisComputer": "Cet ordinateur",
     "statusUpdating": "Mise à jour des CLI",
     "statusCount_one": "{{count}} mise à jour de CLI",
@@ -35303,7 +35359,6 @@
     "unreadAfterUpdate": "Orca n'a pas pu lire la version de {{location}} après la mise à jour.",
     "readsVersion": "Orca lit {{agent}} {{version}} depuis {{location}}.",
     "readsBehindLatest": "Orca lit {{agent}} {{version}} depuis {{location}} ; la dernière version est {{latest}}.",
-    "sectionHeading": "CLI",
     "failedStatus": "Échec",
     "cliOnHost": "{{cli}} sur {{host}}",
     "openInstructions": "Ouvrir les instructions de mise à jour",
@@ -35314,7 +35369,31 @@
     "modelSectionRequires": "Nécessite {{product}} {{version}}+",
     "modelSectionSwitchTarget": "Passer à {{target}}",
     "modelSectionChannelLag": "Nécessite {{product}} {{version}}+ (canal v{{latest}})",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "allUpToDate": "Toutes les CLI sont à jour",
+    "dismiss": "Ignorer",
+    "dismissShortcut": "Ignorer (Échap)",
+    "hideCommand": "Masquer la commande",
+    "hideInstructions": "Masquer les instructions",
+    "machinesCount": "{{count}} machines",
+    "machinesCount_one": "{{count}} machine",
+    "machinesCount_many": "{{count}} machines",
+    "machinesCount_other": "{{count}} machines",
+    "popoverTitle": "Mises à jour CLI",
+    "retryFailedCount": "Réessayer les échecs ({{count}})",
+    "retryFailedCount_one": "Réessayer l’échec ({{count}})",
+    "retryFailedCount_many": "Réessayer les échecs ({{count}})",
+    "retryFailedCount_other": "Réessayer les échecs ({{count}})",
+    "runInTerminal": "Exécuter dans le terminal",
+    "runInTerminalWithVersion": "Exécuter dans le terminal ({{versions}})",
+    "showCommand": "Afficher la commande",
+    "showErrorDetails": "Afficher les détails de l’erreur",
+    "showInstructions": "Afficher les instructions",
+    "updateAllCount": "Tout mettre à jour ({{count}})",
+    "updateAllCount_one": "Tout mettre à jour ({{count}})",
+    "updateAllCount_many": "Tout mettre à jour ({{count}})",
+    "updateAllCount_other": "Tout mettre à jour ({{count}})",
+    "updateFailedFallback": "Échec de la mise à jour."
   },
   "backgroundWorkerPaused": {
     "title": "Certaines tâches d'arrière-plan sont en pause après des plantages répétés",
@@ -35717,7 +35796,8 @@
       "computerNeedsUpdate": "L'ordinateur sur lequel cet hôte WSL s'exécute nécessite une mise à jour d'Orca pour l'ouvrir depuis ici.",
       "computerNotConnected": "L'ordinateur sur lequel cet hôte WSL s'exécute n'est pas connecté. Reconnectez-vous à lui, puis réessayez.",
       "updateFromHostComputer": "Mettez à jour cet hôte WSL depuis Orca sur l'ordinateur où il s'exécute.",
-      "machineCantReach": "{{machine}} ne peut pas joindre cet hôte WSL pour le moment. S'il est arrêté, démarrez-le dans Orca sur {{machine}}, puis réessayez."
+      "machineCantReach": "{{machine}} ne peut pas joindre cet hôte WSL pour le moment. S'il est arrêté, démarrez-le dans Orca sur {{machine}}, puis réessayez.",
+      "stillStarting": "L'hôte WSL sur {{machine}} est encore en cours de démarrage. Réessayez dans un instant."
     }
   },
   "installedBundleReplaced": {
@@ -35730,13 +35810,10 @@
   },
   "sidebarPill": {
     "avail": "Mise à jour d’Orca",
-    "cliDone": "{{product}} mis à jour",
-    "cliMan": "Mise à jour de {{product}}",
     "details": "Détails",
     "dl": "Téléchargement à {{p}} %",
     "orcaFail": "Échec de la mise à jour d’Orca",
     "prep": "Préparation…",
-    "prog": "Mise à jour {{c}}/{{n}}…",
     "ready": "Orca prêt",
     "readyTitle": "Orca v{{v}} prêt",
     "restart": "Redémarrer"

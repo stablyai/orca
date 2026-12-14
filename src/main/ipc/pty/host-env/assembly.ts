@@ -40,11 +40,11 @@ import { applyOpenCodeStatusPluginEnv, captureOpenCodeSourceConfig } from './ope
 import { applyRemoteViewerClipboardEnv } from './remote-viewer-clipboard-env'
 
 /** Mutate host-local PTY environment only for local execution; SSH cannot use these loopback endpoints or filesystem paths. */
-export async function buildPtyHostEnv(
+export function buildPtyHostEnv(
   id: string,
   baseEnv: Record<string, string>,
   opts: BuildPtyHostEnvOptions
-): Promise<Record<string, string>> {
+): Record<string, string> {
   mergePersistedWindowsPath(baseEnv)
   Object.assign(baseEnv, buildConfiguredProxyEnv(opts.networkProxySettings))
 
@@ -308,7 +308,7 @@ export async function buildPtyHostEnv(
     userDataPath: opts.userDataPath,
     resourcesPath: opts.resourcesPath
   })
-  await appendAgentFallbackDirsToChildPath(baseEnv, process.platform, {
+  appendAgentFallbackDirsToChildPath(baseEnv, process.platform, {
     includeCodexAppFallback: !opts.isWsl
   })
 

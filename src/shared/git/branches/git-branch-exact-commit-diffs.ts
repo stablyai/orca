@@ -3,7 +3,9 @@ import type { GitBranchCleanupExec } from './git-branch-cleanup'
 import { readOptionalGitRawStdout, readOptionalGitStdout } from './git-optional-stdout'
 
 const COMMIT_HEADER_LINE = /^commit ([0-9a-f]{40}|[0-9a-f]{64})$/gm
-const HUNK_HEADER_OR_BLANK_LINE = /^(?:@@ [^\n]*|)\n/gm
+// Why: the same edit at another place prints the same lines, so only a hunk's line range tells them apart.
+// The text after the range is the nearest heading above the hunk, which other commits may reword.
+const HUNK_HEADING_OR_BLANK_LINE = /^(?:(@@ [^@\n]* @@)[^\n]*|\n)/gm
 // Why: patch-id skips `\ No newline` markers; after a context line one only says both sides lack it.
 const NO_NEWLINE_MARKER_AFTER_CONTEXT = /^( [^\n]*)\n\\ [^\n]*/gm
 // Why: context stripped of whitespace as patch-id does, so diffs only match within one patch-id group.
@@ -42,7 +44,7 @@ function normalizeDiffSlice(slice: string): string {
   return slice
     .replace(NO_NEWLINE_MARKER_AFTER_CONTEXT, '$1')
     .replace(TEXT_INDEX_LINE, '')
-    .replace(HUNK_HEADER_OR_BLANK_LINE, '')
+    .replace(HUNK_HEADING_OR_BLANK_LINE, '$1')
     .replace(CONTEXT_LINE_WITH_WHITESPACE, (line) => ` ${line.replace(PATCH_ID_WHITESPACE, '')}`)
 }
 
@@ -66,7 +68,7 @@ async function yieldAfterEachSliceOfCommits(at: number): Promise<void> {
   }
 }
 
-/** Each listed commit's diff without hunk headers and context whitespace, keyed by commit OID. */
+/** Each listed commit's diff without hunk headings and context whitespace, keyed by commit OID. */
 async function readNormalizedCommitDiffs(
   runGit: GitBranchCleanupExec,
   commitOids: string[]
@@ -107,37 +109,37 @@ export async function branchOnlyCommitsLandExactly(
   targetOid: string,
   branchOid: string
 ): Promise<boolean> {
-  const marked = (
-    await readOptionalGitStdout(runGit, [
+  // Reject independent work without printing the entire target history for each branch.
+  const markedSide = (side: '--right-only' | '--left-only') =>
+    readOptionalGitStdout(runGit, [
       'rev-list',
       '--cherry-mark',
-      '--left-right',
+      side,
       '--no-merges',
       `${targetOid}...${branchOid}`
     ])
-  )?.split(/\r?\n/)
-  if (!marked || marked.some((line) => line.startsWith('>'))) {
+  const branch = (await markedSide('--right-only'))?.split(/\r?\n/)
+  if (!branch || !branch.every((line) => line.startsWith('='))) {
     return false
   }
-  const equivalent = marked.filter((line) => line.startsWith('=')).map((line) => line.slice(1))
-  if (equivalent.length === 0) {
+  const branchCommits = branch.map((line) => line.slice(1))
+  const target = await markedSide('--left-only')
+  if (!target) {
     return false
   }
-  const [branchOnly, diffs] = await Promise.all([
-    // `--left-right` prints `=` in place of the side for matched commits; this walk computes no patch-ids.
-    readOptionalGitStdout(runGit, ['rev-list', '--no-merges', `${targetOid}..${branchOid}`]),
-    readNormalizedCommitDiffs(runGit, equivalent)
-  ])
-  if (!branchOnly || !diffs) {
+  const twins = Array.from(target.matchAll(/^=([0-9a-f]+)$/gm), (match) => match[1])
+  if (twins.length < branchCommits.length) {
     return false
   }
-  const branchCommits = branchOnly.split(/\r?\n/)
-  const branchCommitSet = new Set(branchCommits)
+  const diffs = await readNormalizedCommitDiffs(runGit, [...branchCommits, ...twins])
+  if (!diffs) {
+    return false
+  }
   // Why: git pairs twins by patch-id lookup, so one target commit can vouch for several branch commits.
   const unclaimedTargetDiffs = new Map<string, number>()
-  for (const [at, oid] of equivalent.entries()) {
+  for (const [at, oid] of twins.entries()) {
     const diff = diffs.get(oid)
-    if (!branchCommitSet.has(oid) && diff !== undefined) {
+    if (diff !== undefined) {
       unclaimedTargetDiffs.set(diff, (unclaimedTargetDiffs.get(diff) ?? 0) + 1)
     }
     await yieldAfterEachSliceOfCommits(at)

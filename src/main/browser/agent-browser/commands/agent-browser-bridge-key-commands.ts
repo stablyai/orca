@@ -23,6 +23,8 @@ import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import { AgentBrowserBridgeCaptureCommands } from './agent-browser-bridge-capture-commands'
 import { clearStreamedBrowserClipboardCredit } from '../../guest-lifecycle/input/browser-streamed-clipboard-capture'
 import {
+  armViewerClipboardCapture,
+  runPreparedViewerClipboardCapture,
   runWithViewerClipboardCapture,
   type StreamedBrowserClipboardCaptureOption
 } from '../../guest-lifecycle/input/browser-streamed-clipboard-rpc'
@@ -118,7 +120,12 @@ export abstract class AgentBrowserBridgeKeyCommands extends AgentBrowserBridgeCa
     let releaseDebugger = (): void => {}
     try {
       releaseDebugger = acquireElectronDebugger(wc).release
+      const armed = armViewerClipboardCapture(wc, captureClipboard)
       await this.waitForPagePaint(wc, target.webContentsId)
+      // Keys travel apart from frame IPC, so a cold first key waits for the focused frame's bridge.
+      if (armed) {
+        await armed
+      }
       const send: GuestSessionCdpSender = (method, params, sessionId) =>
         sendGuestCdpCommand(wc, method, params, sessionId)
       const guardFocus = (): Promise<() => void> =>
@@ -130,7 +137,7 @@ export abstract class AgentBrowserBridgeKeyCommands extends AgentBrowserBridgeCa
           run = []
         }
       }
-      const captureResult = await runWithViewerClipboardCapture<{ clipboardText?: string }>(
+      const captureResult = await runPreparedViewerClipboardCapture<{ clipboardText?: string }>(
         wc,
         captureClipboard,
         async () => {
