@@ -23,6 +23,7 @@ import {
   serverHost,
   sourceHost,
   sourceName,
+  startRepoOf,
   MOVE_TO_HERE,
   takeMove,
   type MoveSource
@@ -214,15 +215,16 @@ async function runMove(
     // A lost host cannot serve its archive: the target's or this Orca's shared copy stands in.
     const from = kind === 'resuming' ? null : sourceHost(runtime, source)
     const relayed = await relayTurnForMove(runtime, ref, from, to)
+    // Else the project its start named there; with none the target would use the caller's workspace.
+    const repo = params.repo ?? relayed?.repoSelector ?? startRepoOf(runtime, source) ?? undefined
     if (kind === 'resuming') {
       // Checked before the start is pinned to this target, so the next candidate can take it.
-      const repo = params.repo ?? relayed?.repoSelector ?? undefined
       await requireTargetProject(runtime, { ...params, repo }, source, target)
     }
     // A move rolled back while it hung sends no start, and announces none it sent.
     requireOwnMove(setTaskMovePhase(db, source.taskId, move.generation, 'starting'), params)
     starting = true
-    const receipt = await startOnTarget(ctx, params, move, target?.name, relayed)
+    const receipt = await startOnTarget(ctx, { ...params, repo }, move, target?.name, relayed)
     const moved = dispatchIdOf(receipt)
     requireOwnMove(finishTaskMove(db, source.taskId, move.generation, moved), params)
     if (to.kind === 'server') {
@@ -281,9 +283,7 @@ async function startOnTarget(
     // The target makes the worktree from the archive; new-top-level is what a server accepts first.
     worktree: 'new-top-level',
     // A resume nobody typed names no project: the one the worker was started in.
-    ...(params.repo || archived?.repoSelector
-      ? { repo: params.repo ?? archived?.repoSelector }
-      : {}),
+    ...(params.repo ? { repo: params.repo } : {}),
     ...(targetName ? { on: targetName } : {}),
     // Without an archived turn the retry starts over from the Task.
     ...(archived

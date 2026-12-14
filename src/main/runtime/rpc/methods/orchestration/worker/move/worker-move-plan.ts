@@ -1,6 +1,7 @@
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import { runLifecycleWriteTransaction } from '../../../../../orchestration/db/lifecycle-write-transaction-runner'
+import { readHostTaskRepo } from '../../../../../orchestration/db/hosts/host-repo-store'
 import { getRemoteDispatch } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import {
   getRemoteRunLink,
@@ -147,4 +148,15 @@ export function sourceName(
     ? getRemoteRunLink(runtime.getOrchestrationDb(), source.conversationId)
     : undefined
   return link?.server_name ?? source.environmentId ?? MOVE_TO_HERE
+}
+
+/** The project the worker's start named on its host; null for a local worker or none named. */
+export function startRepoOf(
+  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
+  source: MoveSource
+): string | null {
+  return source.environmentId === null
+    ? null
+    : (readHostTaskRepo(runtime.getOrchestrationDb(), source.taskId, source.environmentId)
+        ?.hostRepo ?? null)
 }
