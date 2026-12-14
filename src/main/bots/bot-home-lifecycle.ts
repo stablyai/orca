@@ -49,8 +49,14 @@ export function botHomeLifecycle(
     | 'homeOfChat'
   >
 ) {
-  /** Retired first, so a failure restores the old tab and leaves the agent pointing at its old Home. */
-  const replace = async (host: BotChatHost, bot: Bot, of: BotHomeOf): Promise<string> => {
+  /** Retired first, so a failure restores the old tab and leaves the agent pointing at its old Home.
+   *  `firstTurn` runs once the new Home is saved, before Runs and queued messages come over. */
+  const replace = async (
+    host: BotChatHost,
+    bot: Bot,
+    of: BotHomeOf,
+    next: { sessionId?: string; firstTurn?: (sessionId: string) => Promise<void> } = {}
+  ): Promise<string> => {
     // A removed or declined teammate never gets a chat made for them.
     if (!botHomeOpenable(bot, of)) {
       throw new Error('bot_not_shared')
@@ -66,7 +72,7 @@ export function botHomeLifecycle(
         throw new Error(`bot_chat_close_failed: ${closed.reason ?? 'unknown'}`)
       }
     }
-    const sessionId = randomUUID()
+    const sessionId = next.sessionId ?? randomUUID()
     let saved: Bot
     try {
       await deps.createChat(bot, sessionId, of)
@@ -90,6 +96,7 @@ export function botHomeLifecycle(
           console.warn('[bots] the new Home tab was not brought to the front:', error)
         )
     }
+    await next.firstTurn?.(sessionId)
     await deps.handOverRuns?.(saved, of, replaced, sessionId)
     await carryQueuedMessages(host, replaced, sessionId)
     await deps.dropUnreadMail(bot, replaced)
