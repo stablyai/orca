@@ -90,6 +90,30 @@ describe('resolveAiVaultSessionWorktreeDisplay equal-path ties', () => {
     expect(info).toMatchObject({ worktreeId: first.id })
   })
 
+  it('skips the tie-break entirely when a recorded owner exists, even an archived one', () => {
+    const session = {
+      ...aiVaultSessionAt('/work/repo'),
+      structuredSession: { sessionId: 's-1', workspaceId: 'archived-workspace-c' }
+    }
+    const info = resolveAiVaultSessionWorktreeDisplay({
+      session,
+      worktrees,
+      activeWorktreeId: second.id
+    })
+    expect(info).toMatchObject({ worktreeId: first.id })
+  })
+
+  it('keeps the original owner when the active id is ambiguous across hosts', () => {
+    const localSecond: AiVaultSessionOwnerWorkspace = { ...second }
+    const remoteSecond: AiVaultSessionOwnerWorkspace = { ...second, hostId: 'ssh:remote-box' }
+    const info = resolveAiVaultSessionWorktreeDisplay({
+      session: aiVaultSessionAt('/work/repo'),
+      worktrees: [first, localSecond, remoteSecond],
+      activeWorktreeId: second.id
+    })
+    expect(info).toMatchObject({ worktreeId: first.id })
+  })
+
   it('ignores an active workspace on a different host despite the equal path', () => {
     const remoteOwner: AiVaultSessionOwnerWorkspace = {
       id: composeWorktreeId('repo-1', '/work/repo::workspace:remote'),

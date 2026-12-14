@@ -57,15 +57,18 @@ export function preferActiveWorktreeOnTiedOwnership(args: {
   ) {
     return worktreeInfo
   }
-  if (args.session.structuredSession?.workspaceId === worktreeInfo.worktreeId) {
+  // A recorded owner drives structured resume regardless of what the cwd fallback displays.
+  if (args.session.structuredSession?.workspaceId) {
     return worktreeInfo
   }
-  const active = args.ownerWorkspaces.find(
+  // Folder catalogs key rows by (host, id): an id repeated across hosts is ambiguous.
+  const activeRows = args.ownerWorkspaces.filter(
     (workspace) => workspace.id === activeWorktreeId && !workspace.isArchived
   )
-  if (!active) {
+  if (activeRows.length !== 1) {
     return worktreeInfo
   }
+  const active = activeRows[0]
   const sessionHostId = normalizeExecutionHostId(args.session.executionHostId)
   if (sessionHostId) {
     const activeHostId = resolveAiVaultOwnerWorkspaceHostId(
