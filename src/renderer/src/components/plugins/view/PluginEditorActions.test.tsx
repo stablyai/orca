@@ -4,6 +4,11 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { TabGroupStripActions } from '@/components/tab-group/panel/TabGroupStripActions'
+import { TabWindowStripChips } from '@/components/tab-group/panel/TabWindowStripChips'
+import {
+  setWindowOwnershipSnapshot,
+  workspaceIdentityForRenderer
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
@@ -18,6 +23,7 @@ const declineConfirmation = async () => false
 
 afterEach(() => {
   cleanup()
+  setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
   useAppStore.setState(useAppStore.getInitialState(), true)
   usePluginPanelsStore.setState(usePluginPanelsStore.getInitialState(), true)
   vi.unstubAllGlobals()
@@ -147,6 +153,62 @@ it('fits only whole plugin actions in a narrow TabGroupStripActions slot', async
     )
     expect(strip.queryAllByRole('button', { name: /^Run \d/ })).toHaveLength(count)
     expect(strip.getByRole('button', { name: 'Pane Actions' })).toBeDefined()
+    strip.unmount()
+  }
+  await worker.deactivate()
+})
+
+it('reserves Pane Actions before the tab minimum beside detached windows', async () => {
+  const { worktreeId, worker } = await fixture()
+  useAppStore.setState({
+    repos: [
+      { id: 'project', path: 'C:\\project', displayName: 'Project', badgeColor: '', addedAt: 0 }
+    ]
+  })
+  setWindowOwnershipSnapshot({
+    claims: [],
+    ownerByWorkspace: {},
+    splitByWorkspace: {
+      [workspaceIdentityForRenderer(worktreeId, 'local')]: [
+        { windowKey: 'w2', tabIds: ['two'] },
+        { windowKey: 'w3', tabIds: ['three'] }
+      ]
+    }
+  })
+  for (const [width, expectedMinimum] of [
+    [243, 51],
+    [320, 116]
+  ]) {
+    vi.spyOn(HTMLDivElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLDivElement
+    ) {
+      const measured = this.hasAttribute('data-row')
+        ? width
+        : this.querySelectorAll(':scope > [data-tab-window-chip]').length * 80
+      return new DOMRect(0, 0, measured, 24)
+    })
+    const strip = render(
+      <ConfirmationDialogContext.Provider value={declineConfirmation}>
+        <TooltipProvider>
+          <div data-row="">
+            <TabWindowStripChips worktreeId={worktreeId} groupId="group" />
+            <TabGroupStripActions
+              worktreeId={worktreeId}
+              groupId="group"
+              isFocused
+              hasSplitGroups
+            />
+          </div>
+        </TooltipProvider>
+      </ConfirmationDialogContext.Provider>
+    )
+    const row = strip.container.querySelector<HTMLElement>('[data-row]')!
+    expect(row.querySelectorAll('[data-tab-window-chip]')).toHaveLength(2)
+    expect(row.querySelector('[data-plugin-editor-actions]')).not.toBeNull()
+    expect(strip.getByRole('button', { name: 'Pane Actions' })).toBeDefined()
+    const tabMinimum = Number.parseFloat(row.style.getPropertyValue('--plugin-tab-min'))
+    expect(tabMinimum).toBe(expectedMinimum)
+    expect(width - 160 - tabMinimum).toBeGreaterThanOrEqual(24 + 8)
     strip.unmount()
   }
   await worker.deactivate()

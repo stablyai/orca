@@ -1,7 +1,7 @@
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RUNTIME_CONNECTION_CHANGED_MESSAGE } from '../../../web/runtime/client/web-runtime-request-registry'
 import { assertFileMutationOwnershipCapability } from '../../../../../shared/file-write/file-mutation-ownership'
-import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
+import { callRuntimeRpc, type RuntimeWriteGuard } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import {
   captureRuntimeEnvironmentRequestRevision,
@@ -73,7 +73,7 @@ export async function callRuntimeFileMutationWithCapabilities<TResult>(
   timeoutMs: number,
   expectedEnvironmentPairingRevision?: number,
   beforeSend?: () => void,
-  authorizeBeforeSend?: () => Promise<void>
+  authorizeBeforeSend?: RuntimeWriteGuard
 ): Promise<TResult> {
   const requestRevision = captureRuntimeEnvironmentRequestRevision(
     target.environmentId,
@@ -108,7 +108,7 @@ export async function callRuntimeFileMutation<TResult>(
   timeoutMs: number,
   expectedEnvironmentPairingRevision?: number,
   beforeSend?: () => void,
-  authorizeBeforeSend?: () => Promise<void>
+  authorizeBeforeSend?: RuntimeWriteGuard
 ): Promise<TResult> {
   const requestRevision = captureRuntimeEnvironmentRequestRevision(
     target.environmentId,

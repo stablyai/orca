@@ -46,6 +46,7 @@ export function TabGroupStripActions({
     <div
       className={cn(
         'group/strip-actions my-auto flex min-w-0 items-center gap-0.5 overflow-hidden pl-1.5 pr-0.5 transition-opacity duration-150 motion-reduce:transition-none',
+        '@min-[243px]/tab-strip:has-[[data-pane-actions-menu-trigger]]:min-w-8 @min-[243px]/tab-strip:justify-end',
         '@max-[243px]/tab-strip:[&>[data-plugin-editor-actions]]:hidden',
         hasSplitGroups &&
           !isFocused &&

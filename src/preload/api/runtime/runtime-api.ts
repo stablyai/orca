@@ -182,6 +182,8 @@ export type RuntimeApi = {
       wake?: boolean
       /** An orchestration write's retry key: the host keeps its receipt and replays it. */
       orchestrationRequestId?: string
+      /** Local authorization only. Never included in the remote request. */
+      pluginSaveRequestIds?: readonly string[]
     }) => Promise<RuntimeRpcResponse<unknown>>
     cancelSubscription: (args: { subscriptionId: string }) => Promise<void>
     subscribe: (

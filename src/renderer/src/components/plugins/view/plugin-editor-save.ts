@@ -92,7 +92,7 @@ export async function savePluginEditorFile(
     const operation = acquireEditorFileOperation(store.getState, file)
     const recordId = editorBufferIdOfView(store.getState(), file.id)
     const generation = captureEditorDiscardGeneration(recordId)
-    const checkTarget = async () => {
+    const checkTarget = async (): Promise<string[]> => {
       const context = operation.mutationContext()
       if (
         context.worktreePath !== root ||
@@ -105,6 +105,7 @@ export async function savePluginEditorFile(
       if (generation.discarded || target()?.id !== file.id) {
         throw new Error(refused.message)
       }
+      return [requestId]
     }
     await checkTarget()
     await requestEditorFileSave({ fileId: file.id, beforeWrite: checkTarget })

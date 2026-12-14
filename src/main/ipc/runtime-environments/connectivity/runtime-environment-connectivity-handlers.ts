@@ -6,6 +6,7 @@ import { RELAYED_WSL_HOST_LIST_STALE_CHANNEL } from '../../../../shared/remote-r
 import { withTestRelayReach } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
 import { clearRelayDialHolds } from '../connections/runtime-environment-relay-link'
 import { BrowserWindow, ipcMain } from 'electron'
+import { guardPluginEditorSaveDispatch } from '../../../plugins/view/plugin-view-renderer-relay'
 import {
   bindPairedTeammateView,
   clearPairedTeammateViews
@@ -267,10 +268,14 @@ function registerPassiveCallHandler(
   ipcMain.handle(
     'runtimeEnvironments:call',
     async (event, args: WindowCallArgs): Promise<RuntimeRpcResponse<unknown>> => {
+      const prepareGuard =
+        args.pluginSaveRequestIds === undefined
+          ? undefined
+          : guardPluginEditorSaveDispatch(event, args.pluginSaveRequestIds)
       if (isTeammateViewSelector(args.selector)) {
         return answerTeammateViewCall(args, isHostWindowDocument(event))
       }
-      const relayed = relayedWslHostCall(getUserDataPath(), args)
+      const relayed = relayedWslHostCall(getUserDataPath(), { ...args, prepareGuard })
       if (relayed) {
         return relayed
       }
@@ -287,7 +292,8 @@ function registerPassiveCallHandler(
             recordAnswer,
             { ...args, method, params },
             settingsReader,
-            readDesktopConnectorAccount
+            readDesktopConnectorAccount,
+            prepareGuard
           )
       )
       return scopeSharedHostWindowResponse(args.selector, args.method, response)

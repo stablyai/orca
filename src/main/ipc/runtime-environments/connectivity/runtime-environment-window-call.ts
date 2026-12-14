@@ -5,7 +5,10 @@ import {
 } from '../requests/runtime-environment-call-failure'
 import { desktopChatCreationHistory } from '../../../runtime/client/navigation/desktop-chat-creation-history'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type {
+  RuntimeRequestGuard,
+  RuntimeRpcResponse
+} from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { isRuntimeEnvironmentManuallyDisconnected } from './runtime-environment-manual-disconnect'
 import {
   callPairedRuntimeEnvironment,
@@ -47,6 +50,7 @@ export type WindowCallArgs = {
   wake?: boolean
   /** An orchestration write's retry key, as local IPC's `orchestration.requestId`. */
   orchestrationRequestId?: string
+  pluginSaveRequestIds?: readonly string[]
 }
 
 export async function callFromWindow(
@@ -54,7 +58,8 @@ export async function callFromWindow(
   recordAnswer: RecordRuntimeEnvironmentAnswer | undefined,
   args: WindowCallArgs,
   settingsReader?: RemoteServerPolicySettingsReader,
-  readDesktopConnectorAccount: () => string | null = () => null
+  readDesktopConnectorAccount: () => string | null = () => null,
+  prepareGuard?: RuntimeRequestGuard
 ): Promise<RuntimeRpcResponse<unknown>> {
   const slackSetup =
     args.method === BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD
@@ -147,7 +152,7 @@ export async function callFromWindow(
               slackSetup.data.expectedAccountId,
               readDesktopConnectorAccount
             )
-          : undefined,
+          : prepareGuard,
         expectedEnvironmentRuntimeId: expectedRuntimeId,
         responseTimeoutMs: args.responseTimeoutMs,
         background: args.background === true,

@@ -8,7 +8,10 @@ import {
 } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type {
+  RuntimeRequestGuard,
+  RuntimeRpcResponse
+} from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { getRuntimeEnvironmentStatusSnapshot } from '../connections/runtime-environment-request-connections'
 import { relayedWslHostConnection } from './relayed-wsl-host-connection'
 import {
@@ -111,6 +114,7 @@ type RelayedCall = {
   /** A person asked for it: the one call that may reach a host its machine listed idle. */
   wake?: boolean
   orchestrationRequestId?: string
+  prepareGuard?: RuntimeRequestGuard
   signal?: AbortSignal
   /** Called once the request is on the machine's socket. */
   onDispatched?: () => void
@@ -171,7 +175,12 @@ export async function callRelayedWslHost<TResult = unknown>(
       ...(orchestrationRequestId ? { orchestrationRequestId } : {})
     },
     call.signal,
-    { idlePassive, responseTimeoutMs: call.responseTimeoutMs, onDispatched: call.onDispatched }
+    {
+      idlePassive,
+      responseTimeoutMs: call.responseTimeoutMs,
+      onDispatched: call.onDispatched,
+      prepareGuard: call.prepareGuard
+    }
   )
   // Conservative: only an ok answer from the host's own known runtime proves it runs; the
   // machine's own answer, or an unknown runtime, waits for the next list instead.

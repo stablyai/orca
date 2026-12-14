@@ -1,5 +1,6 @@
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { LocalFileAccess } from '../../../../shared/file-access/local-file-access'
+import type { RuntimeWriteGuard } from '../rpc/calls/runtime-rpc-call'
 
 export type RuntimeReadableFileContent = {
   mediaUrl?: string
@@ -43,7 +44,7 @@ export type RuntimeFileOperationArgs = {
   /** The worktree owner's transport; never the focused server. */
   target: RuntimeClientTarget
   /** Recheck access after remote preflight, just before committing the target file. */
-  authorizeRemoteWrite?: () => Promise<void>
+  authorizeRemoteWrite?: RuntimeWriteGuard
   expectedEnvironmentPairingRevision?: number
   worktreeId: string | null | undefined
   worktreePath: string | null | undefined

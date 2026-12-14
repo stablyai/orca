@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { attachEditorAutosaveController } from '@/components/editor/autosave/editor-autosave-controller'
 import {
+  notifyEditorExternalFileChange,
   ORCA_EDITOR_SAVE_FILE_EVENT,
   requestEditorFileSave
 } from '@/components/editor/autosave/editor-autosave'
@@ -13,6 +14,13 @@ import {
   withLoadedBaselines
 } from '@/components/editor/autosave/editor-autosave-controller-test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import {
+  __clearSelfWriteRegistryForTests,
+  getRecentSelfWrite
+} from '@/components/editor/external-changes/editor-self-write-registry'
+import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { savePluginEditorFile } from './plugin-editor-save'
 
 const filePath = '/repo/src/task.py'
@@ -26,6 +34,9 @@ const request = {
 } as const
 
 afterEach(() => {
+  __clearSelfWriteRegistryForTests()
+  clearRuntimeCompatibilityCache()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -67,6 +78,67 @@ function fixture(relativePath: string = request.relativePath) {
   }
   return { disk, store, edit, stop, revoke }
 }
+
+it('carries the pending save to main and stamps the write after slow remote directory checks', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  const { store, edit, stop } = fixture()
+  const executionHostId = 'runtime:paired'
+  const workspace = makeWorktree({
+    id: 'wt-1',
+    repoId: 'repo-1',
+    path: '/repo',
+    hostId: executionHostId,
+    runtimeOwnerEnvironmentId: 'paired'
+  })
+  store.setState({
+    runtimeEnvironments: [publicRuntimeEnvironment({ id: 'paired' })],
+    worktreesByRepo: { 'repo-1': [workspace] },
+    activeWorkspaceExecutionHostId: executionHostId,
+    openFiles: [{ ...store.getState().openFiles[0], runtimeEnvironmentId: 'paired' }]
+  })
+  const writes: unknown[] = []
+  const call = async (args: Parameters<typeof window.api.runtimeEnvironments.call>[0]) => {
+    if (args.method === 'status.get') {
+      return createCompatibleRuntimeStatusResponse()
+    }
+    const response = { id: args.method, ok: true, _meta: { runtimeId: 'remote-runtime' } }
+    if (args.method === 'files.readDir') {
+      vi.setSystemTime(Date.now() + 1_600)
+      const result = [
+        { name: 'src', isDirectory: true, isSymlink: false },
+        { name: 'task.py', isDirectory: false, isSymlink: false }
+      ]
+      return { ...response, result }
+    }
+    writes.push({
+      method: args.method,
+      ids: args.pluginSaveRequestIds,
+      stamp: getRecentSelfWrite(filePath, 'paired')
+    })
+    return { ...response, result: { ok: true } }
+  }
+  Object.assign(window.api, { runtimeEnvironments: { call } })
+  try {
+    edit('saved')
+    const reply = await savePluginEditorFile({ ...request, executionHostId }, store)
+    expect(reply).toMatchObject({ ok: true })
+    expect(writes).toEqual([
+      { method: 'files.writeIfUnchanged', ids: ['save'], stamp: { content: 'saved' } }
+    ])
+    edit('later edit')
+    vi.setSystemTime(Date.now() + 2_900)
+    notifyEditorExternalFileChange({
+      worktreeId: workspace.id,
+      worktreePath: workspace.path,
+      relativePath: request.relativePath,
+      runtimeEnvironmentId: 'paired'
+    })
+    expect(store.getState().openFiles[0].externalMutation).not.toBe('changed')
+    expect(store.getState().editorDrafts[filePath]).toBe('later edit')
+  } finally {
+    stop()
+  }
+})
 
 it('saves a POSIX filename unchanged through the open editor', async () => {
   const relativePath = 'src/a:b.'

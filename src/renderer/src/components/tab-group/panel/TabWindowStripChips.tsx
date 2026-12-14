@@ -30,6 +30,7 @@ import type {
 } from '../../../../../shared/window-ownership/window-claims'
 import { getWorktreeIdFromHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import { getEffectiveLayoutForWorktree } from '../../terminal/workspace-mounting/split-group-mount'
+import { reservePaneActionsBesideChips } from './tab-strip-action-space'
 
 type ChipStatus = 'permission' | 'working' | null
 
@@ -150,7 +151,7 @@ function ChippedSplitWindows({
     return null
   }
   return (
-    <>
+    <div ref={reservePaneActionsBesideChips} className="flex shrink-0 items-stretch">
       {chipped.map((split) => (
         <TabWindowStripChip
           key={split.windowKey}
@@ -158,7 +159,7 @@ function ChippedSplitWindows({
           windowLabel={formatWindowLabel(split.windowKey, snapshot, t)}
         />
       ))}
-    </>
+    </div>
   )
 }
 

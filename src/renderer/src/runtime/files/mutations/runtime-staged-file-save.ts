@@ -15,7 +15,7 @@ import {
   STAGED_FILE_SAVE_RUNTIME_CAPABILITY
 } from '../../../../../shared/file-write/staged-file-save'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
-import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
+import { callRuntimeRpc, type RuntimeWriteGuard } from '../../rpc/calls/runtime-rpc-call'
 import { captureRuntimeEnvironmentRequestRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
 import {
   callRuntimeFileMutationWithCapabilities,
@@ -36,7 +36,7 @@ export async function writeRemoteFileStaged(
   precondition: FileWriteDiskPrecondition | undefined,
   tooLargeForHost: () => Error,
   beforeSend?: () => void,
-  authorizeBeforeSend?: () => Promise<void>
+  authorizeBeforeSend?: RuntimeWriteGuard
 ): Promise<FileWriteResult> {
   const bytes = new TextEncoder().encode(content)
   const pairingRevision = captureRuntimeEnvironmentRequestRevision(target.environmentId)

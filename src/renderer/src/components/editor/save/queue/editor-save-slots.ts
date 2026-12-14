@@ -3,6 +3,7 @@ import {
   type EditorDiscardGeneration
 } from '../flush/editor-discard-epoch'
 import type { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-file-operation-owner'
+import type { RuntimeWriteGuard } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { LocalFileAccess } from '../../../../../../shared/file-access/local-file-access'
 import type { EditorSaveResult, EditorSaveTrigger } from './editor-save-disk-precondition'
 
@@ -19,7 +20,7 @@ export type EditorSaveRequest = {
   fileId: string
   fallbackContent: string
   trigger: EditorSaveTrigger
-  beforeWrite?: () => Promise<void>
+  beforeWrite?: RuntimeWriteGuard
   /** Dirty when asked: finding the tab clean later means its edits were saved or dropped. */
   requestedDirty: boolean
   /** Preserve the saving view's kind if a different view takes over. */
@@ -35,7 +36,7 @@ type SaveSlot = {
   queued?: {
     request: EditorSaveRequest
     promise: Promise<EditorSaveResult>
-    guards: (() => Promise<void>)[]
+    guards: RuntimeWriteGuard[]
   }
 }
 
@@ -88,7 +89,8 @@ export function createEditorSaveSlots(
       }
       if (guards.length) {
         request.beforeWrite = async () => {
-          await Promise.all(guards.map((guard) => guard()))
+          const approvals = await Promise.all(guards.map((guard) => guard()))
+          return approvals.flatMap((ids) => ids ?? [])
         }
       }
       return run(request)

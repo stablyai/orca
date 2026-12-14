@@ -129,7 +129,7 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     }
     operation.assertAuthorityCurrent()
     const fileContext: RuntimeFileOperationArgs = operation.mutationContext()
-    const connectionId = fileContext.connectionId
+    const remote = Boolean(fileContext.connectionId || liveFile.runtimeEnvironmentId?.trim())
     const assertWriterCurrent = (): OpenFile => {
       operation.assertAuthorityCurrent()
       const current = liveEditorSaveWriter(
@@ -178,13 +178,6 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
         buffered
       )
     }
-    // Stamp before writing so watcher echoes cannot reload the editor’s own save.
-    recordSelfWrite(
-      liveFile.filePath,
-      contentToSave,
-      liveFile.runtimeEnvironmentId,
-      connectionId || liveFile.runtimeEnvironmentId?.trim() ? SELF_WRITE_REMOTE_TTL_MS : undefined
-    )
     let writeResult: FileWriteResult
     try {
       writeResult = await writeEditorSave(
@@ -199,6 +192,13 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
           if (discarded()) {
             throw new EditorSaveDiscardedError()
           }
+          // Remote approval can take longer than the watcher echo window.
+          recordSelfWrite(
+            liveFile.filePath,
+            contentToSave,
+            liveFile.runtimeEnvironmentId,
+            remote ? SELF_WRITE_REMOTE_TTL_MS : undefined
+          )
         },
         editorSaveGrant(liveFile, fileContext, () => store.getState())
       )
