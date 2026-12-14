@@ -45,6 +45,8 @@ export type CodexStructuredLaunch = CodexBotLaunchOptions & {
   permissionPolicy?: CodexStructuredPermissionPolicy
   /** Open on the chosen model to avoid a first-turn switch. */
   model?: string
+  /** The chat's Codex profile file, sent as config on every thread open, under Orca's own keys. */
+  profileConfig?: Record<string, unknown>
   /** Sealed child environment; envToDelete removes inherited keys. */
   env?: Record<string, string>
   envToDelete?: readonly string[]

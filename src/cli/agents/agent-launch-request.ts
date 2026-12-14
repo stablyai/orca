@@ -18,7 +18,8 @@ import {
   AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY,
-  AGENT_LAUNCH_CODEX_PROFILE_RUNTIME_CAPABILITY
+  AGENT_LAUNCH_CODEX_PROFILE_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_CODEX_PROFILE_CHAT_RUNTIME_CAPABILITY
 } from '../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { parseAgentSessionOperationTimestamp } from '../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
@@ -80,13 +81,8 @@ export function readCliAgentLaunch(
   target: { createsWorktree: boolean }
 ): CliAgentLaunch {
   const profile = readCodexProfileFlag(flags, agent)
+  // A profile opens a terminal unless the caller asks for a chat, which needs a newer host.
   const surface = readSurfaceFlag(flags) ?? (profile ? 'terminal' : undefined)
-  if (profile && surface === 'chat') {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      '--profile starts Codex as a terminal; omit --surface chat.'
-    )
-  }
   const checked = checkAgentLaunchModelPreferences({
     agent,
     surface,
@@ -205,6 +201,16 @@ export async function callAgentLaunch(
     throw new RuntimeClientError(
       'incompatible_runtime',
       'This Orca host cannot start Codex with a profile. Update Orca on the execution host, or omit --profile.'
+    )
+  }
+  if (
+    launch.sessionOptions?.[CODEX_PROFILE_SESSION_OPTION_ID] &&
+    launch.surface === 'chat' &&
+    !capabilities.includes(AGENT_LAUNCH_CODEX_PROFILE_CHAT_RUNTIME_CAPABILITY)
+  ) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'This Orca host can start Codex with a profile only as a terminal. Update Orca on the execution host, or omit --surface chat.'
     )
   }
   if (!capabilities.includes(AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY)) {

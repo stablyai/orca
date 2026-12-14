@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   codexProfileFileName,
+  codexProfileMissingMessage,
   codexProfilesInArgs,
   isCodexProfileName
 } from '../../../../shared/agent-launch/startup/codex-profile'
@@ -44,9 +45,7 @@ export async function assertCodexProfileFileForLaunch(args: {
       () => false
     )
     if (!isFile) {
-      throw new Error(
-        `Codex profile "${profile}" was not found: ${file} is not a file. Orca did not start Codex, because Codex would run on its default provider instead. Add the profile file to that Codex home, or start the tab without the profile.`
-      )
+      throw new Error(codexProfileMissingMessage(profile, file))
     }
   }
   // Setup can run for hours before the agent line, so the wrapper checks again just before it.

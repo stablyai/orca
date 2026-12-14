@@ -28,6 +28,11 @@ export function codexProfileNameFromFileName(fileName: string): string | null {
   return isCodexProfileName(name) ? name : null
 }
 
+/** Why both the terminal and chat paths refuse: Codex would run on its default provider. */
+export function codexProfileMissingMessage(profile: string, file: string): string {
+  return `Codex profile "${profile}" was not found: ${file} is not a file. Orca did not start Codex, because Codex would run on its default provider instead. Add the profile file to that Codex home, or start the tab without the profile.`
+}
+
 export function codexProfileFileName(name: string): string {
   return `${name}${CODEX_PROFILE_FILE_SUFFIX}`
 }
