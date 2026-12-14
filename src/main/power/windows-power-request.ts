@@ -13,6 +13,9 @@ type WindowsAwakeHoldOptions = {
 }
 
 let addonUnavailable = false
+// A refused request is retried at most this often, not on every agent status change.
+const ACQUIRE_RETRY_MS = 30_000
+let acquireRetryAt = 0
 let lastAcquireFailure: string | null = null
 
 /**
@@ -23,7 +26,7 @@ export function holdWindowsAwake(
   reason: string,
   options: WindowsAwakeHoldOptions = {}
 ): (() => void) | null {
-  if (addonUnavailable) {
+  if (addonUnavailable || Date.now() < acquireRetryAt) {
     return null
   }
   const logger = options.logger ?? console
@@ -49,6 +52,7 @@ export function holdWindowsAwake(
     lastAcquireFailure = null
     return () => native.releasePowerRequest(request)
   } catch (error) {
+    acquireRetryAt = Date.now() + ACQUIRE_RETRY_MS
     const failure = String(error)
     if (failure !== lastAcquireFailure) {
       lastAcquireFailure = failure
