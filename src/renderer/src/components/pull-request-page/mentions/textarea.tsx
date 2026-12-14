@@ -174,6 +174,7 @@ export function MentionTextarea({
           onKeyDown?.(event)
         }}
         placeholder={placeholder}
+        aria-label={placeholder}
         rows={rows}
         className={className}
       />
