@@ -38,6 +38,7 @@ import {
   resolveCodexStructuredInvocation,
   type CodexStructuredInvocationDeps
 } from '../launch/codex-structured-launch-resolution'
+import { observeCodexCatalogCliVersion } from '../launch/codex-launched-cli-freshness'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type {
   AgentModelCatalogProgress,
@@ -185,6 +186,10 @@ export function createCodexModelCatalogProbe(
             ...(signal ? { signal } : {})
           },
           async (rpc) => {
+            observeCodexCatalogCliVersion(
+              { command, prefixArgs, cwd: listIn ?? launchDirectory ?? process.cwd() },
+              rpc.initializeResult
+            )
             let latest: Awaited<ReturnType<typeof fetchCodexModelCatalogListing>> | undefined
             let accountKnown = false
             let accountRead: CodexAccountReadKind = 'unknown'

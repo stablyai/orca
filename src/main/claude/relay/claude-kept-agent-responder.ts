@@ -1,6 +1,7 @@
 import type {
   CanUseTool,
   HookCallback,
+  OnElicitation,
   OnUserDialog,
   Options as ClaudeAgentSdkOptions
 } from '@anthropic-ai/claude-agent-sdk'
@@ -22,6 +23,7 @@ const SILENT = Symbol('silent')
 export type ClaudeKeptAgentHandlers = {
   canUseTool?: CanUseTool
   onUserDialog?: OnUserDialog
+  onElicitation?: OnElicitation
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -240,7 +242,33 @@ export class ClaudeKeptAgentResponder {
       return result === null ? SILENT : result
     }
     if (subtype === 'elicitation') {
-      return { action: 'decline' }
+      if (!this.handlers.onElicitation) {
+        return { action: 'decline' }
+      }
+      if (
+        (request.mode !== undefined && request.mode !== 'form' && request.mode !== 'url') ||
+        (request.requested_schema !== undefined && !isRecord(request.requested_schema))
+      ) {
+        return { action: 'decline' }
+      }
+      const requestedSchema = request.requested_schema
+      const result = await this.handlers.onElicitation(
+        {
+          serverName: String(request.mcp_server_name ?? ''),
+          message: String(request.message ?? ''),
+          ...defined({
+            mode: request.mode,
+            requestedSchema,
+            url: optionalString(request.url),
+            elicitationId: optionalString(request.elicitation_id),
+            title: optionalString(request.title),
+            displayName: optionalString(request.display_name),
+            description: optionalString(request.description)
+          })
+        },
+        { signal, requestId: message.request_id }
+      )
+      return result === null ? SILENT : result
     }
     throw new Error(`Unsupported control request subtype: ${String(subtype)}`)
   }

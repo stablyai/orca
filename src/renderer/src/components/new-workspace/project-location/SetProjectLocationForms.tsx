@@ -70,7 +70,14 @@ export function ExistingFolderForm({
         </Button>
       </div>
       <Select value={setupKind} onValueChange={(value) => onKindChange(value as RepoKind)}>
-        <SelectTrigger className="h-9 text-xs">
+        <SelectTrigger
+          density="compact"
+          className="h-9"
+          aria-label={t(
+            'auto.components.new.workspace.SetProjectLocationDialog.projectType',
+            'Project type'
+          )}
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -126,6 +133,10 @@ export function CloneForm({
   onSubmit: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const cloneUrlLabel = t(
+    'auto.components.settings.RepositoryPane.cloneUrlPlaceholder',
+    'Repository URL'
+  )
   return (
     <div className="space-y-3">
       <StepBackButton
@@ -135,10 +146,8 @@ export function CloneForm({
       <Input
         value={cloneUrl}
         onChange={(event) => onCloneUrlChange(event.target.value)}
-        placeholder={t(
-          'auto.components.settings.RepositoryPane.cloneUrlPlaceholder',
-          'Repository URL'
-        )}
+        aria-label={cloneUrlLabel}
+        placeholder={cloneUrlLabel}
         className="h-9 min-w-0"
         spellCheck={false}
       />

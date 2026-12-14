@@ -17,7 +17,7 @@ export function registerClaudeAccountIpcHandlers(
   moveUnheldSessions: MoveUnheldClaudeSessions,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
-  ipc.handle('claudeAccounts:list', () => claudeAccounts.listAccounts())
+  ipc.handle('claudeAccounts:list', () => claudeAccounts.listAccountsAsync())
   ipc.handle(
     'claudeAccounts:add',
     (_event, args?: ClaudeAccountSelectionTarget & { copyLink?: boolean }) =>
@@ -36,7 +36,9 @@ export function registerClaudeAccountIpcHandlers(
   ipc.handle(
     'claudeAccounts:rename',
     (_event, args: { accountId: string; displayName: string | null }) =>
-      claudeAccounts.renameAccount(args.accountId, args.displayName)
+      claudeAccounts.withSystemDefaultSignInStatus(
+        claudeAccounts.renameAccount(args.accountId, args.displayName)
+      )
   )
   ipc.handle(
     'claudeAccounts:select',

@@ -41,7 +41,6 @@ export const LIGHTWEIGHT_CORE_ENTRY_NAMES = [
 
 export const LIGHTWEIGHT_WORKER_ENTRY_NAMES = [
   ...LIGHTWEIGHT_CORE_ENTRY_NAMES,
-  'warp-theme-parser-worker',
   'port-scan-command-worker-entry',
   'workspace-space-scan-worker-entry',
   'worktree-stat-worker-entry',
@@ -76,7 +75,8 @@ export const ZOD_FREE_WORKER_ENTRY_NAMES = [
   'github-cache-writer-worker-entry',
   'parcel-watcher-process-entry',
   'wsl-transcript-fs-process-entry',
-  'stt-worker'
+  'stt-worker',
+  'warp-theme-parser-worker'
 ] as const
 
 // Small Zod-using workers isolated from journal/markdown/CLI/daemon startup bundles.
@@ -171,6 +171,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-startup`, priority: 53.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-zod`, priority: 53 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-lazy`, priority: 52.5 },
+  { name: `${UNPACKED_CHUNK_PREFIX}cli-profile-startup`, priority: 50.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}cli-startup`, priority: 50 },
   { name: `${UNPACKED_CHUNK_PREFIX}cli`, priority: 45 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-startup`, priority: 40 },
