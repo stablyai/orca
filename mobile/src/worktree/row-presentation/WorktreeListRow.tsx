@@ -65,6 +65,8 @@ type Props = {
   status: WorktreeStatus | null
   onPress: (item: Worktree) => void
   onAgentPress?: (item: Worktree, paneKey: string) => void
+  /** Opens a bot row's settings, starting its Home Chat first when `paneKey` names none. */
+  onBotSettings?: (item: Worktree, paneKey: string, botId: string) => void
   statusLive?: boolean
   onLongPress?: (item: Worktree) => void
   onToggleLineage?: (item: WorkspaceListItem) => void
@@ -93,6 +95,7 @@ function WorktreeListRowComponent({
   status: rowStatus,
   onPress,
   onAgentPress,
+  onBotSettings,
   statusLive,
   onLongPress,
   onToggleLineage,
@@ -173,7 +176,10 @@ function WorktreeListRowComponent({
   }
 
   if (view.botFacts) {
-    const { chatSessionId } = view.botFacts.line
+    const {
+      botId,
+      line: { chatSessionId }
+    } = view.botFacts
     const homeChatPane = chatSessionId ? chatPaneKey(chatSessionId) : undefined
     return (
       <MobileBotHomeRow
@@ -192,8 +198,8 @@ function WorktreeListRowComponent({
         }}
         onLongPress={openActions}
         onSettings={
-          onAgentPress && !offline
-            ? () => onAgentPress(item, botSettingsPaneKey(homeChatPane))
+          onBotSettings && !offline
+            ? () => onBotSettings(item, botSettingsPaneKey(homeChatPane), botId)
             : undefined
         }
         onToggle={onToggleLineage ? () => onToggleLineage({ row: item, view }) : undefined}
