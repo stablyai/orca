@@ -248,6 +248,7 @@ export async function waitForDaemonEndpointAndProcessDead(
   while (Date.now() < deadline) {
     const outcome = await probeSocketConnect(socketPath)
     if (endpointIsProvenDead(outcome)) {
+      connectedChecks = 0
       if (await isDaemonProcessConfirmedExited(pidPath, knownPid, options)) {
         return true
       }

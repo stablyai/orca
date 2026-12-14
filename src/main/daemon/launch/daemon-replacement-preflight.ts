@@ -177,7 +177,7 @@ export async function prepareDaemonReplacement(
         const { cleaned } = await cleanupDaemonForProtocol(
           runtimeDir,
           PROTOCOL_VERSION,
-          undefined,
+          incumbentPid,
           {
             idleOnly: true,
             ...(adoptionClientForIdleCleanup

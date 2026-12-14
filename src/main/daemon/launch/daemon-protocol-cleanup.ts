@@ -209,7 +209,8 @@ export async function cleanupDaemonForProtocol(
           pidPath,
           observedPid,
           DAEMON_SELF_SHUTDOWN_WAIT_MS,
-          { acceptUnlinkedAfterRetire: true }
+          // Out-of-process daemons must confirm PID exit so disposeResources()/Rust host teardown cannot race replacement.
+          { acceptUnlinkedAfterRetire: observedPid === process.pid }
         ))
       ) {
         return { cleaned: false, killedCount: 0 }
