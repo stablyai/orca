@@ -5,16 +5,21 @@ name: Windows Azure Signing Twin
 # to the public R2 download mirror (https://downloads.orca.dev) to build SmartScreen reputation
 # for "Lovecast Inc. d/b/a Stably AI" before cutting over from SignPath.
 #
+# Trigger: manual `workflow_dispatch` on `main` at this revision (automatic post-publish dispatch
+# from `release-cut.yml` is deferred to follow-up PR #68991 so this workflow cannot run during a
+# release until proven end-to-end via `mode=test`).
+#
 # Hard safety invariants:
 # - Never uses contents:write; cannot touch GitHub Releases, tags, latest*.yml, or stable*.yml.
 # - Never submits SignPath requests or reads/writes SignPath PE caches.
-# - Azure signing runs exclusively behind the protected windows-signing environment approval on main.
-# - Dispatched asynchronously by release-cut.yml after publish-release succeeds so failures never
-#   block, fail, or delay a normal release.
+# - Azure signing runs exclusively behind the protected windows-signing environment approval on main,
+#   checks out only the trusted main workflow SHA (never PR-controlled code), and holds no R2 keys.
+# - R2 publication runs in a separate trusted job after verification and rechecks latest before
+#   advancing `latest/azure/*` pointers.
 # - R2 contract (see PR & verify-windows-azure-twin.mjs):
 #     release mode:
 #       https://downloads.orca.dev/releases/<tag>/azure/orca-windows-setup.exe          (immutable)
-#       https://downloads.orca.dev/releases/<tag>/azure/release.json                    (immutable)
+#       https://downloads.orca.dev/releases/<tag>/azure/release.json                    (merged per-arch catalog)
 #       https://downloads.orca.dev/latest/azure/orca-windows-setup.exe                  (stable pointer, updated only after verification for latest stable)
 #       https://downloads.orca.dev/latest/azure/release.json                            (stable pointer metadata)
 #     test mode (non-release proof):
@@ -52,7 +57,7 @@ on:
           - arm64
           - both
       update_latest:
-        description: 'release mode only: advance latest/azure/ when tag is the latest published stable release'
+        description: 'release mode only: advance latest/azure/ when tag is still the latest published stable release at upload time'
         required: false
         type: boolean
         default: true
@@ -187,7 +192,6 @@ jobs:
 
             COMPARE_STATUS="$(gh api "repos/stablyai/orca/compare/${RESOLVED_SHA}...main" --jq '.status' 2>/dev/null || echo "error")"
             if [ "$COMPARE_STATUS" != "identical" ] && [ "$COMPARE_STATUS" != "ahead" ]; then
-              # Allow testing an open non-fork PR head targeting main (same trust rule as azure-signing-smoke.yml).
               VERIFIED_PR="$(gh api --paginate --slurp "repos/stablyai/orca/commits/${RESOLVED_SHA}/pulls" | RESOLVED_SHA="$RESOLVED_SHA" node -e '
                 const fs = require("node:fs");
                 const sha = process.env.RESOLVED_SHA;
@@ -220,14 +224,46 @@ jobs:
             exit 1
           fi
 
-          SHIPS_ORCAD_TEMPLATE="false"
-          if gh api "repos/stablyai/orca/contents/config/scripts/orcad-distribution/template/packaged-orcad-template.cjs?ref=${RESOLVED_SHA}" >/dev/null 2>&1; then
+          # Distinguish confirmed HTTP 404 (older commit) from API/decode failures so transient errors never skip checks.
+          fetch_repo_file_optional() {
+            local file_path="$1"
+            local out_file="$2"
+            local status_file="${out_file}.http"
+            local err_file="${out_file}.err"
+            rm -f "$out_file" "$status_file" "$err_file"
+            local raw
+            if raw="$(gh api -i "repos/stablyai/orca/contents/${file_path}?ref=${RESOLVED_SHA}" 2>"$err_file")"; then
+              printf '%s\n' "$raw" | awk 'BEGIN{body=0} /^\r?$/{if(!body){body=1;next}} body{print}' >"$out_file"
+              echo "200" >"$status_file"
+              return 0
+            fi
+            if grep -q 'HTTP 404' "$err_file"; then
+              echo "404" >"$status_file"
+              return 0
+            fi
+            echo "::error::Failed to query ${file_path} at ${RESOLVED_SHA}: $(cat "$err_file")"
+            exit 1
+          }
+
+          TEMPLATE_META="${RUNNER_TEMP}/orcad-template-meta.json"
+          fetch_repo_file_optional "config/scripts/orcad-distribution/template/packaged-orcad-template.cjs" "$TEMPLATE_META"
+          if [ "$(cat "${TEMPLATE_META}.http")" = "200" ]; then
             SHIPS_ORCAD_TEMPLATE="true"
+          else
+            SHIPS_ORCAD_TEMPLATE="false"
           fi
 
-          SUPPORTS_MARKER="false"
-          if gh api "repos/stablyai/orca/contents/config/scripts/desktop-distribution/windows/windows-pe-short-version.cjs?ref=${RESOLVED_SHA}" --jq '.content' 2>/dev/null | base64 -d | grep -q 'ORCA_WINDOWS_SIGNING_PROVIDER'; then
-            SUPPORTS_MARKER="true"
+          MARKER_META="${RUNNER_TEMP}/short-version-meta.json"
+          fetch_repo_file_optional "config/scripts/desktop-distribution/windows/windows-pe-short-version.cjs" "$MARKER_META"
+          if [ "$(cat "${MARKER_META}.http")" = "404" ]; then
+            SUPPORTS_MARKER="false"
+          else
+            MARKER_CONTENT="$(jq -er '.content' "$MARKER_META" | base64 -d)"
+            if grep -Fq 'ORCA_WINDOWS_SIGNING_PROVIDER' <<<"$MARKER_CONTENT"; then
+              SUPPORTS_MARKER="true"
+            else
+              SUPPORTS_MARKER="false"
+            fi
           fi
 
           {
@@ -757,7 +793,7 @@ jobs:
               const exe = arch === "arm64" ? "orca-windows-setup-arm64.exe" : "orca-windows-setup.exe";
               if (doc.mode === "release") {
                 return `https://downloads.orca.dev/releases/${doc.tag}/azure/${exe}` +
-                  (doc.shouldUpdateLatest ? ` (and latest/azure/${exe})` : "");
+                  (doc.shouldUpdateLatest ? ` (and latest/azure/${exe} if still latest at upload)` : "");
               }
               return `https://downloads.orca.dev/test/azure-twin/${doc.runId}/${exe} (test path only)`;
             });
@@ -774,7 +810,7 @@ jobs:
               `- **Immutable Batch Artifact ID**: \`${process.env.BATCH_ARTIFACT_ID}\``,
               `- **batch-digests.json SHA-256**: \`${process.env.DIGESTS_SHA256}\``,
               `- **Target R2 URL(s)**: ${targetUrls.map((u) => `\`${u}\``).join(", ")}`,
-              "- **Safety**: Does NOT touch GitHub Releases, `latest*.yml`, `stable*.yml`, SignPath, or `latest/orca-windows-setup*.exe`.",
+              "- **Safety**: Signing runner executes only trusted `main` code (never PR code) and holds no R2 keys. Does NOT touch GitHub Releases, `latest*.yml`, `stable*.yml`, SignPath, or `latest/orca-windows-setup*.exe`.",
               "",
             ];
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n"), "utf8");
@@ -799,7 +835,10 @@ jobs:
           TEXT="Orca Windows Azure twin (${ARCHES}) for \`${TAG}\` (\`${SHORT_SHA}\`, ${SIG_COUNT} Azure signatures) is ready for \`windows-signing\` approval.\n<${RUN_URL}|Open GitHub Actions run to approve>"
           jq -n --arg text "$TEXT" '{text: $text}' | curl -fsS -X POST -H 'Content-Type: application/json' --data @- "$SLACK_WEBHOOK_URL" >/dev/null
 
-  sign-verify-and-upload:
+  # Privileged signing job: checks out ONLY the trusted main workflow SHA (never PR-controlled code),
+  # signs the reviewed data artifacts with Azure OIDC, verifies every output, and hands verified bytes
+  # to the separate publish-r2 job. Holds zero R2 write credentials and zero contents:write permissions.
+  sign-verify:
     needs:
       - preflight
       - build-unsigned
@@ -816,6 +855,9 @@ jobs:
       id-token: write
       contents: read
       actions: read
+    outputs:
+      signed_artifact_id: ${{ steps.upload-signed.outputs.artifact-id }}
+      verified_json_sha256: ${{ steps.verify-final.outputs.verified_json_sha256 }}
     steps:
       - name: Refuse rerun
         shell: pwsh
@@ -832,32 +874,25 @@ jobs:
           git config --global checkout.workers 0
           echo 'TrackFileAccess=false' >> "$GITHUB_ENV"
 
-      - name: Checkout validated source SHA
+      # Security boundary: check out ONLY the trusted main workflow commit (never an untrusted PR head)
+      # so pnpm / electron-builder / verification helpers on the Azure OIDC runner are always main-trusted.
+      - name: Checkout trusted main workflow ref
         uses: actions/checkout@v6
         with:
-          ref: ${{ needs.preflight.outputs.source_sha }}
+          ref: ${{ needs.preflight.outputs.workflow_sha }}
           persist-credentials: false
 
-      - name: Restore signing and verification helpers from workflow ref
+      - name: Verify checked-out commit matches trusted main workflow SHA
         shell: bash
         env:
-          EXPECTED_SHA: ${{ needs.preflight.outputs.source_sha }}
           WORKFLOW_SHA: ${{ needs.preflight.outputs.workflow_sha }}
         run: |
           set -euo pipefail
           actual="$(git rev-parse HEAD)"
-          if [ "$actual" != "$EXPECTED_SHA" ]; then
-            echo "::error::Checked out HEAD '$actual' does not match validated source_sha '$EXPECTED_SHA'."
+          if [ "$actual" != "$WORKFLOW_SHA" ]; then
+            echo "::error::Checked out HEAD '$actual' does not match trusted workflow_sha '$WORKFLOW_SHA'."
             exit 1
           fi
-          git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
-          git checkout "$WORKFLOW_SHA" -- \
-            config/scripts/desktop-distribution/nsis/replace-cached-nsis-elevate.mjs \
-            config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs \
-            config/scripts/desktop-distribution/windows/verify-windows-inner-signature.mjs \
-            config/scripts/desktop-distribution/windows/verify-windows-installer-archive.cjs \
-            config/scripts/desktop-distribution/windows/verify-windows-payload-signatures.mjs \
-            config/scripts/desktop-distribution/windows/windows-inner-signing-batch.mjs
 
       - name: Setup pnpm
         uses: pnpm/setup@v2
@@ -886,7 +921,7 @@ jobs:
             electron-builder-win-x64-
             electron-builder-win-
 
-      - name: Install dependencies for repack and verification
+      - name: Install trusted repack and verification dependencies
         uses: nick-fields/retry@v4
         with:
           timeout_minutes: 10
@@ -1031,7 +1066,6 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          # Ensure electron-builder NSIS toolset cache is populated before checking elevate.exe.
           node config/scripts/desktop-distribution/nsis/replace-cached-nsis-elevate.mjs --check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -1063,7 +1097,6 @@ jobs:
           BATCH_DIR: ${{ steps.prepare-batch.outputs.batch_dir }}
           ARCHES_CSV: ${{ needs.preflight.outputs.arches_csv }}
           SHIPS_ORCAD_TEMPLATE: ${{ needs.preflight.outputs.ships_orcad_template }}
-          MODE: ${{ needs.preflight.outputs.mode }}
           VERSION: ${{ needs.preflight.outputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
@@ -1154,9 +1187,10 @@ jobs:
               throw "Cached elevate.exe swap failed for $arch (exit $LASTEXITCODE)."
             }
 
+            # Always pass exact target version so main's checkout repacks the prepackaged app with the tag/test version.
             $env:ORCA_WINDOWS_ARM64_BUILD = $arm64Env
             $env:ORCA_WINDOWS_SIGNING_PROVIDER = 'azure'
-            $env:ORCA_LOCAL_BUILD_VERSION = if ($env:MODE -eq 'test') { $env:VERSION } else { '' }
+            $env:ORCA_LOCAL_BUILD_VERSION = $env:VERSION
             $env:ORCA_WIN_UNINSTALLER_SIGNED_PATH = $stagedUninstaller
             $prepackagedDir = Join-Path $env:GITHUB_WORKSPACE $unpacked
             $ebArgs = @('exec', 'electron-builder', '--config', 'config/electron-builder.config.cjs', '--win') + $builderArgs + @('--publish', 'never', '--prepackaged', $prepackagedDir)
@@ -1189,7 +1223,7 @@ jobs:
           exclude-environment-credential: true
           exclude-azure-cli-credential: false
 
-      - name: Verify final signed installer(s), inner payload, uninstaller, and app-update.yml before upload
+      - name: Verify final signed installer(s), inner payload, uninstaller, and app-update.yml before handoff
         id: verify-final
         shell: pwsh
         env:
@@ -1223,7 +1257,8 @@ jobs:
 
           $verifiedRecords = New-Object System.Collections.Generic.List[object]
           $evidenceDir = Join-Path $env:RUNNER_TEMP 'azure-twin-evidence'
-          New-Item -ItemType Directory -Force -Path $evidenceDir | Out-Null
+          $handoffDir = Join-Path $env:RUNNER_TEMP 'azure-twin-verified-handoff'
+          New-Item -ItemType Directory -Force -Path $evidenceDir, $handoffDir | Out-Null
 
           foreach ($arch in $arches) {
             $installerName = if ($arch -eq 'arm64') { 'orca-windows-setup-arm64.exe' } else { 'orca-windows-setup.exe' }
@@ -1236,31 +1271,37 @@ jobs:
             $signer = $sig.SignerCertificate
             $tsCert = $sig.TimeStamperCertificate
             if ($sig.Status -ne 'Valid' -or $null -eq $signer -or $null -eq $tsCert) {
-              throw "Outer installer $installerName failed Authenticode/timestamp check (Status=$($sig.Status), hasTs=$($null -ne $tsCert))"
+              $failures.Add("[$arch] outer installer $installerName failed Authenticode/timestamp check (Status=$($sig.Status), hasTs=$($null -ne $tsCert))")
+            } else {
+              node config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs verify-cn $signer.Subject
+              if ($LASTEXITCODE -ne 0) {
+                $failures.Add("[$arch] outer installer $installerName CN mismatch: $($signer.Subject)")
+              }
             }
-            node config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs verify-cn $signer.Subject
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
             $prevEap = $ErrorActionPreference
             $ErrorActionPreference = 'Continue'
             $verifyOut = & $signtool.FullName verify /pa /v $installerPath 2>&1
             $verifyExit = $LASTEXITCODE
             $ErrorActionPreference = $prevEap
+            $tsText = '<missing>'
             if ($verifyExit -ne 0) {
-              $verifyOut | ForEach-Object { Write-Host $_ }
-              throw "signtool verify /pa /v failed on $installerName (exit $verifyExit)"
+              $verifyOut | ForEach-Object { $report.Add("$_"); Write-Host $_ }
+              $failures.Add("[$arch] signtool verify /pa /v failed on $installerName (exit $verifyExit)")
+            } else {
+              $tsLine = ($verifyOut | Where-Object { "$_" -match 'The signature is timestamped:' } | Select-Object -First 1)
+              if ($null -eq $tsLine) {
+                $failures.Add("[$arch] signtool verify /pa /v did not report a timestamp on $installerName")
+              } else {
+                $tsText = "$tsLine".Trim()
+              }
             }
-            $tsLine = ($verifyOut | Where-Object { "$_" -match 'The signature is timestamped:' } | Select-Object -First 1)
-            if ($null -eq $tsLine) {
-              throw "signtool verify /pa /v did not report a timestamp on $installerName"
-            }
-            $tsText = "$tsLine".Trim()
-            $report.Add("OUTER INSTALLER: $installerName | Status=$($sig.Status) | Subject=$($signer.Subject) | Thumbprint=$($signer.Thumbprint) | $tsText")
+            $report.Add("OUTER INSTALLER: $installerName | Status=$($sig.Status) | Subject=$(if ($signer) { $signer.Subject } else { '<none>' }) | Thumbprint=$(if ($signer) { $signer.Thumbprint } else { '<none>' }) | $tsText")
 
             # 2. NSIS archive codecs & orcad-template manifest completeness.
             node config/scripts/desktop-distribution/windows/verify-windows-installer-archive.cjs $installerPath
             if ($LASTEXITCODE -ne 0) {
-              throw "verify-windows-installer-archive.cjs failed for $installerName"
+              $failures.Add("[$arch] verify-windows-installer-archive.cjs failed for $installerName")
             }
 
             # 3. Embedded signed NSIS uninstaller receipt + signature + timestamp.
@@ -1282,7 +1323,7 @@ jobs:
                   $failures.Add("[$arch] embedded uninstaller CN mismatch: $($uSig.SignerCertificate.Subject)")
                 }
               }
-              $report.Add("UNINSTALLER: embedded-sha256=$embedded | Status=$($uSig.Status) | Subject=$($uSig.SignerCertificate.Subject)")
+              $report.Add("UNINSTALLER: embedded-sha256=$embedded | Status=$($uSig.Status) | Subject=$(if ($uSig.SignerCertificate) { $uSig.SignerCertificate.Subject } else { '<none>' })")
             }
 
             # 4. Extract embedded 7z app payload from final signed installer and inspect every PE + app-update.yml + app.asar.
@@ -1293,67 +1334,67 @@ jobs:
             New-Item -ItemType Directory -Force -Path $extractDir | Out-Null
             & $7za x -t7z $installerPath "-o$extractDir" -y | Out-Null
             if ($LASTEXITCODE -ne 0) {
-              throw "Failed to extract embedded 7z payload from $installerPath (exit $LASTEXITCODE)"
-            }
+              $failures.Add("[$arch] failed to extract embedded 7z payload from $installerPath (exit $LASTEXITCODE)")
+            } else {
+              $listFile = Join-Path $env:BATCH_DIR "lists\inner-signing-list-$arch.txt"
+              $targets = @(Get-Content -LiteralPath $listFile | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+              foreach ($req in @('Orca.exe', 'resources\bin\orca.exe', 'resources\bin\orca-agent-hook.exe', 'resources\elevate.exe')) {
+                if ($targets -notcontains $req) { $targets += $req }
+              }
+              foreach ($rel in $targets) {
+                $full = Join-Path $extractDir $rel
+                if (-not (Test-Path -LiteralPath $full -PathType Leaf)) {
+                  $failures.Add("[$arch] missing from final installer payload: $rel")
+                  continue
+                }
+                $innerSig = Get-AuthenticodeSignature -LiteralPath $full
+                $innerSubj = if ($null -eq $innerSig.SignerCertificate) { '<none>' } else { $innerSig.SignerCertificate.Subject }
+                $report.Add("[$arch] $($innerSig.Status.ToString().PadRight(10)) $rel  <$innerSubj>  ts=$($null -ne $innerSig.TimeStamperCertificate)")
+                if ($innerSig.Status -ne 'Valid' -or $null -eq $innerSig.SignerCertificate -or $null -eq $innerSig.TimeStamperCertificate) {
+                  $failures.Add("[$arch] invalid or untimestamped inner PE: $rel ($($innerSig.Status), $innerSubj)")
+                  continue
+                }
+                node config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs verify-cn $innerSubj | Out-Null
+                if ($LASTEXITCODE -ne 0) {
+                  $failures.Add("[$arch] inner PE CN mismatch: $rel ($innerSubj)")
+                }
+              }
 
-            $listFile = Join-Path $env:BATCH_DIR "lists\inner-signing-list-$arch.txt"
-            $targets = @(Get-Content -LiteralPath $listFile | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
-            foreach ($req in @('Orca.exe', 'resources\bin\orca.exe', 'resources\bin\orca-agent-hook.exe', 'resources\elevate.exe')) {
-              if ($targets -notcontains $req) { $targets += $req }
-            }
-            foreach ($rel in $targets) {
-              $full = Join-Path $extractDir $rel
-              if (-not (Test-Path -LiteralPath $full -PathType Leaf)) {
-                $failures.Add("[$arch] missing from final installer payload: $rel")
-                continue
-              }
-              $innerSig = Get-AuthenticodeSignature -LiteralPath $full
-              $innerSubj = if ($null -eq $innerSig.SignerCertificate) { '<none>' } else { $innerSig.SignerCertificate.Subject }
-              $report.Add("[$arch] $($innerSig.Status.ToString().PadRight(10)) $rel  <$innerSubj>  ts=$($null -ne $innerSig.TimeStamperCertificate)")
-              if ($innerSig.Status -ne 'Valid' -or $null -eq $innerSig.SignerCertificate -or $null -eq $innerSig.TimeStamperCertificate) {
-                $failures.Add("[$arch] invalid or untimestamped inner PE: $rel ($($innerSig.Status), $innerSubj)")
-                continue
-              }
-              node config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs verify-cn $innerSubj | Out-Null
+              # Whole-payload PE scan: every .exe/.dll/.node must carry Azure CN or trusted Microsoft vendor signature.
+              $payloadSummaryPath = Join-Path $evidenceDir "payload-summary-$arch.json"
+              $payloadOut = @(node config/scripts/desktop-distribution/windows/verify-windows-payload-signatures.mjs $extractDir --summary $payloadSummaryPath)
               if ($LASTEXITCODE -ne 0) {
-                $failures.Add("[$arch] inner PE CN mismatch: $rel ($innerSubj)")
+                $payloadOut | ForEach-Object { Write-Host $_ }
+                $failures.Add("[$arch] whole-payload signature scan rejected one or more Windows binaries")
               }
-            }
+              $payloadOut | ForEach-Object { $report.Add($_) }
 
-            # Whole-payload PE scan: every .exe/.dll/.node must carry Azure CN or trusted Microsoft vendor signature.
-            $payloadSummaryPath = Join-Path $evidenceDir "payload-summary-$arch.json"
-            $payloadOut = @(node config/scripts/desktop-distribution/windows/verify-windows-payload-signatures.mjs $extractDir --summary $payloadSummaryPath)
-            if ($LASTEXITCODE -ne 0) {
-              $payloadOut | ForEach-Object { Write-Host $_ }
-              $failures.Add("[$arch] whole-payload signature scan rejected one or more Windows binaries")
-            }
-            $payloadOut | ForEach-Object { $report.Add($_) }
-
-            # Verify packaged app-update.yml dual publishers, app.asar version & signing_provider=azure, and PE arch.
-            $markerArg = if ($env:SUPPORTS_MARKER -eq 'true') { 'azure' } else { 'skip' }
-            node config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs verify-extracted $extractDir --arch $arch --version $env:VERSION --signing-provider $markerArg
-            if ($LASTEXITCODE -ne 0) {
-              $failures.Add("[$arch] verify-windows-azure-twin.mjs verify-extracted failed")
-            }
-            if ($env:MODE -eq 'release') {
-              node config/scripts/desktop-build/telemetry-contracts/verify-telemetry-constants.mjs $extractDir
+              # Verify packaged app-update.yml dual publishers, app.asar version & signing_provider=azure, and PE arch.
+              $markerArg = if ($env:SUPPORTS_MARKER -eq 'true') { 'azure' } else { 'skip' }
+              node config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs verify-extracted $extractDir --arch $arch --version $env:VERSION --signing-provider $markerArg
               if ($LASTEXITCODE -ne 0) {
-                $failures.Add("[$arch] verify-telemetry-constants.mjs failed on extracted final installer")
+                $failures.Add("[$arch] verify-windows-azure-twin.mjs verify-extracted failed")
+              }
+              if ($env:MODE -eq 'release') {
+                node config/scripts/desktop-build/telemetry-contracts/verify-telemetry-constants.mjs $extractDir
+                if ($LASTEXITCODE -ne 0) {
+                  $failures.Add("[$arch] verify-telemetry-constants.mjs failed on extracted final installer")
+                }
               }
             }
 
             Set-Content -LiteralPath (Join-Path $evidenceDir "evidence-$arch.txt") -Value ($report -join "`n") -Encoding utf8
             if ($failures.Count -gt 0) {
               $failures | ForEach-Object { Write-Host "::error::$_" }
-              throw "Pre-upload verification failed for $arch with $($failures.Count) error(s); refusing R2 upload."
+              throw "Pre-upload verification failed for $arch with $($failures.Count) error(s); refusing handoff to publish-r2."
             }
 
+            Copy-Item -LiteralPath $installerPath -Destination (Join-Path $handoffDir $installerName) -Force
             $fileItem = Get-Item -LiteralPath $installerPath
             $sha256 = (Get-FileHash -LiteralPath $installerPath -Algorithm SHA256).Hash.ToLowerInvariant()
             $verifiedRecords.Add([PSCustomObject]@{
               arch               = $arch
               filename           = $installerName
-              path               = $installerPath
               size               = $fileItem.Length
               sha256             = $sha256
               signerSubject      = $signer.Subject
@@ -1364,190 +1405,357 @@ jobs:
             Write-Host "Pre-upload verification PASSED for $arch ($installerName, $($fileItem.Length) bytes, sha256=$sha256, thumbprint=$($signer.Thumbprint))"
           }
 
-          $verifiedJsonPath = Join-Path $evidenceDir 'verified-installers.json'
+          $verifiedJsonPath = Join-Path $handoffDir 'verified-installers.json'
           $verifiedRecords | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $verifiedJsonPath -Encoding utf8
-          "verified_json=$verifiedJsonPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-          "evidence_dir=$evidenceDir" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          Copy-Item -LiteralPath $verifiedJsonPath -Destination (Join-Path $evidenceDir 'verified-installers.json') -Force
+          $verifiedJsonSha256 = (Get-FileHash -LiteralPath $verifiedJsonPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          "verified_json_sha256=$verifiedJsonSha256" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Upload verified signed installer handoff for publish-r2
+        id: upload-signed
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: azure-twin-verified-signed-${{ github.run_id }}
+          path: ${{ runner.temp }}/azure-twin-verified-handoff
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+          overwrite: false
+
+      - name: Upload Azure twin verification evidence (always, including failures)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: azure-twin-verification-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/azure-twin-evidence
+          retention-days: 30
+          if-no-files-found: ignore
+          overwrite: false
+
+  # Trusted publication job: holds R2 credentials (no Azure OIDC, no contents:write), verifies exact
+  # installer SHA-256 digests from sign-verify, merges per-arch release.json catalogs, and rechecks
+  # GitHub's current latest stable tag right before promoting latest/azure/* pointers.
+  publish-r2:
+    needs:
+      - preflight
+      - stage-for-approval
+      - sign-verify
+    if: >-
+      !cancelled() &&
+      needs.preflight.result == 'success' &&
+      needs.sign-verify.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Refuse rerun
+        env:
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          if [ "$RUN_ATTEMPT" != "1" ]; then
+            echo "::error::Refusing rerun in publish-r2 (run_attempt=$RUN_ATTEMPT). Dispatch a fresh run."
+            exit 1
+          fi
+
+      - name: Checkout R2 path helper from trusted main workflow ref
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.preflight.outputs.workflow_sha }}
+          filter: blob:none
+          sparse-checkout: |
+            /config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Download verified signed artifact by ID and verify SHA-256 digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNED_ARTIFACT_ID: ${{ needs.sign-verify.outputs.signed_artifact_id }}
+          VERIFIED_JSON_SHA256: ${{ needs.sign-verify.outputs.verified_json_sha256 }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$SIGNED_ARTIFACT_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid signed_artifact_id '$SIGNED_ARTIFACT_ID'."
+            exit 1
+          fi
+          if ! [[ "$VERIFIED_JSON_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Invalid verified_json_sha256 '$VERIFIED_JSON_SHA256'."
+            exit 1
+          fi
+          META="$(gh api "repos/stablyai/orca/actions/artifacts/${SIGNED_ARTIFACT_ID}")"
+          ART_RUN_ID="$(jq -r '.workflow_run.id' <<<"$META")"
+          ART_EXPIRED="$(jq -r '.expired' <<<"$META")"
+          if [ "$ART_RUN_ID" != "$RUN_ID" ] || [ "$ART_EXPIRED" != "false" ]; then
+            echo "::error::Signed artifact $SIGNED_ARTIFACT_ID does not belong to active run $RUN_ID (run=$ART_RUN_ID, expired=$ART_EXPIRED)."
+            exit 1
+          fi
+          HANDOFF_DIR="${RUNNER_TEMP}/publish-handoff"
+          rm -rf "$HANDOFF_DIR"
+          mkdir -p "$HANDOFF_DIR"
+          gh api "repos/stablyai/orca/actions/artifacts/${SIGNED_ARTIFACT_ID}/zip" > "${RUNNER_TEMP}/signed.zip"
+          unzip -q "${RUNNER_TEMP}/signed.zip" -d "$HANDOFF_DIR"
+
+          ACTUAL_JSON_SHA="$(sha256sum "${HANDOFF_DIR}/verified-installers.json" | awk '{print $1}')"
+          if [ "$ACTUAL_JSON_SHA" != "$VERIFIED_JSON_SHA256" ]; then
+            echo "::error::verified-installers.json SHA-256 mismatch: expected $VERIFIED_JSON_SHA256, got $ACTUAL_JSON_SHA"
+            exit 1
+          fi
+
+          node -e '
+            const crypto = require("node:crypto");
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const dir = process.argv[2];
+            const raw = JSON.parse(fs.readFileSync(path.join(dir, "verified-installers.json"), "utf8"));
+            const records = Array.isArray(raw) ? raw : [raw];
+            if (records.length === 0) throw new Error("verified-installers.json is empty");
+            for (const rec of records) {
+              const full = path.join(dir, rec.filename);
+              const bytes = fs.readFileSync(full);
+              const sha = crypto.createHash("sha256").update(bytes).digest("hex");
+              if (bytes.length !== Number(rec.size) || sha !== rec.sha256) {
+                throw new Error(`Signed installer digest mismatch for ${rec.filename}: expected ${rec.sha256} (${rec.size}B), got ${sha} (${bytes.length}B)`);
+              }
+              console.log(`Verified handoff installer: ${rec.filename} (${bytes.length}B, sha256=${sha})`);
+            }
+          ' "$HANDOFF_DIR"
 
       - name: Upload verified Azure twin installer(s) to R2 (downloads.orca.dev)
-        shell: pwsh
         env:
-          VERIFIED_JSON: ${{ steps.verify-final.outputs.verified_json }}
-          EVIDENCE_DIR: ${{ steps.verify-final.outputs.evidence_dir }}
+          GH_TOKEN: ${{ github.token }}
+          HANDOFF_DIR: ${{ runner.temp }}/publish-handoff
           MODE: ${{ needs.preflight.outputs.mode }}
           TAG: ${{ needs.preflight.outputs.tag }}
           VERSION: ${{ needs.preflight.outputs.version }}
           SOURCE_SHA: ${{ needs.preflight.outputs.source_sha }}
-          SHOULD_UPDATE_LATEST: ${{ needs.preflight.outputs.should_update_latest }}
+          UPDATE_LATEST_INPUT: ${{ inputs.update_latest }}
           RUN_ID: ${{ github.run_id }}
           TOTAL_SIGNATURES: ${{ needs.stage-for-approval.outputs.total_signature_count }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
         run: |
-          $ErrorActionPreference = 'Stop'
-          if ([string]::IsNullOrWhiteSpace($env:R2_ACCESS_KEY_ID) -or [string]::IsNullOrWhiteSpace($env:R2_SECRET_ACCESS_KEY)) {
-            throw 'R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY secrets are required to upload Azure twin installers.'
+          set -euo pipefail
+          if [ -z "$R2_ACCESS_KEY_ID" ] || [ -z "$R2_SECRET_ACCESS_KEY" ]; then
+            echo "::error::R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY secrets are required to upload Azure twin installers."
+            exit 1
+          fi
+
+          export AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID"
+          export AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
+          export AWS_DEFAULT_REGION="auto"
+          export AWS_EC2_METADATA_DISABLED="true"
+          export AWS_REQUEST_CHECKSUM_CALCULATION="when_required"
+          export AWS_RESPONSE_CHECKSUM_VALIDATION="when_required"
+
+          BUCKET="orca-downloads"
+          PUBLIC_BASE="https://downloads.orca.dev"
+          R2_ENDPOINT="https://57e6ddd3bb755dbf8e8dc7ff557e9014.r2.cloudflarestorage.com"
+
+          retry() {
+            local attempts="$1"; shift
+            local n=1 delay=3
+            until "$@"; do
+              if (( n >= attempts )); then return 1; fi
+              echo "Attempt $n failed, retrying in ${delay}s..." >&2
+              sleep "$delay"
+              n=$((n + 1))
+              delay=$(( delay < 60 ? delay * 2 : 60 ))
+            done
           }
 
-          $env:AWS_ACCESS_KEY_ID = $env:R2_ACCESS_KEY_ID
-          $env:AWS_SECRET_ACCESS_KEY = $env:R2_SECRET_ACCESS_KEY
-          $env:AWS_DEFAULT_REGION = 'auto'
-          $env:AWS_EC2_METADATA_DISABLED = 'true'
-          $env:AWS_REQUEST_CHECKSUM_CALCULATION = 'when_required'
-          $env:AWS_RESPONSE_CHECKSUM_VALIDATION = 'when_required'
+          # Normalize PowerShell single-object vs array JSON output into a guaranteed JSON array.
+          RECORDS_JSON="$(jq -c 'if type == "array" then . else [.] end' "${HANDOFF_DIR}/verified-installers.json")"
+          COUNT="$(jq 'length' <<<"$RECORDS_JSON")"
 
-          $bucket = 'orca-downloads'
-          $publicBase = 'https://downloads.orca.dev'
-          $r2Endpoint = 'https://57e6ddd3bb755dbf8e8dc7ff557e9014.r2.cloudflarestorage.com'
+          # Recheck current latest published stable tag live at promotion time so approval delays never regress latest/azure/.
+          PROMOTE_LATEST="false"
+          PROMOTE_NOTE=""
+          if [ "$MODE" = "release" ] && [ "$UPDATE_LATEST_INPUT" = "true" ]; then
+            if CURRENT_LATEST_TAG="$(gh api "repos/stablyai/orca/releases/latest" --jq '.tag_name')"; then
+              if [ "$CURRENT_LATEST_TAG" = "$TAG" ]; then
+                PROMOTE_LATEST="true"
+              else
+                PROMOTE_NOTE="Skipped latest/azure/ promotion: current latest release is ${CURRENT_LATEST_TAG} (this run is ${TAG})."
+                echo "::notice::${PROMOTE_NOTE}"
+              fi
+            else
+              PROMOTE_NOTE="Skipped latest/azure/ promotion: failed to query current latest release tag."
+              echo "::warning::${PROMOTE_NOTE}"
+            fi
+          fi
 
-          function Invoke-AwsRetry([string[]]$AwsArgs) {
-            for ($attempt = 1; $attempt -le 5; $attempt++) {
-              & aws @AwsArgs
-              if ($LASTEXITCODE -eq 0) { return }
-              if ($attempt -eq 5) { throw "aws CLI failed after 5 attempts: $($AwsArgs -join ' ')" }
-              $delay = [Math]::Min(60, 3 * [Math]::Pow(2, $attempt - 1))
-              Write-Host "aws upload attempt $attempt failed; retrying in ${delay}s..."
-              Start-Sleep -Seconds $delay
-            }
-          }
+          VERSIONED_META_KEY=""
+          LATEST_META_KEY=""
+          NEW_ASSETS_JSON="{}"
+          PENDING_LATEST_JSON="[]"
+          SUMMARY_ROWS=""
 
-          $records = @(Get-Content -LiteralPath $env:VERIFIED_JSON -Raw | ConvertFrom-Json)
-          $assetsMeta = [ordered]@{}
-          $summaryRows = New-Object System.Collections.Generic.List[string]
-          $versionedMetaKey = $null
-          $latestMetaKey = $null
+          for (( i = 0; i < COUNT; i++ )); do
+            ARCH="$(jq -r ".[$i].arch" <<<"$RECORDS_JSON")"
+            FILENAME="$(jq -r ".[$i].filename" <<<"$RECORDS_JSON")"
+            SIZE="$(jq -r ".[$i].size" <<<"$RECORDS_JSON")"
+            SHA256="$(jq -r ".[$i].sha256" <<<"$RECORDS_JSON")"
+            THUMBPRINT="$(jq -r ".[$i].signerThumbprint" <<<"$RECORDS_JSON")"
 
-          # Phase 1: upload immutable versioned (or test-path) installers first.
-          $pendingLatestCopies = New-Object System.Collections.Generic.List[object]
-          foreach ($rec in $records) {
-            $keyArgs = @('config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs', 'r2-keys', '--mode', $env:MODE, '--arch', $rec.arch, '--run-id', $env:RUN_ID)
-            if (-not [string]::IsNullOrWhiteSpace($env:TAG)) {
-              $keyArgs += @('--tag', $env:TAG)
-            }
-            $keysJson = (& node @keyArgs | Out-String).Trim()
-            if ($LASTEXITCODE -ne 0) { throw "r2-keys failed for $($rec.arch)" }
-            $keys = $keysJson | ConvertFrom-Json
+            KEY_ARGS=(config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs r2-keys --mode "$MODE" --arch "$ARCH" --run-id "$RUN_ID")
+            if [ -n "$TAG" ]; then
+              KEY_ARGS+=(--tag "$TAG")
+            fi
+            KEYS_JSON="$(node "${KEY_ARGS[@]}")"
+            VERSIONED_EXE_KEY="$(jq -r '.versionedExeKey' <<<"$KEYS_JSON")"
+            LATEST_EXE_KEY="$(jq -r '.latestExeKey // ""' <<<"$KEYS_JSON")"
+            VERSIONED_META_KEY="$(jq -r '.versionedMetaKey' <<<"$KEYS_JSON")"
+            LATEST_META_KEY="$(jq -r '.latestMetaKey // ""' <<<"$KEYS_JSON")"
 
-            $versionedMetaKey = $keys.versionedMetaKey
-            $latestMetaKey = $keys.latestMetaKey
-            $cacheControl = if ($env:MODE -eq 'release') { 'public, max-age=31536000, immutable' } else { 'public, max-age=60' }
-            $disposition = "attachment; filename=`"$($rec.filename)`""
+            if [ "$MODE" = "release" ]; then
+              CACHE_CONTROL="public, max-age=31536000, immutable"
+            else
+              CACHE_CONTROL="public, max-age=60"
+            fi
+            DISPOSITION="attachment; filename=\"${FILENAME}\""
 
-            Invoke-AwsRetry @(
-              's3', 'cp', $rec.path, "s3://$bucket/$($keys.versionedExeKey)",
-              '--endpoint-url', $r2Endpoint,
-              '--content-type', 'application/vnd.microsoft.portable-executable',
-              '--cache-control', $cacheControl,
-              '--content-disposition', $disposition,
-              '--only-show-errors'
-            )
-            $versionedUrl = "$publicBase/$($keys.versionedExeKey)"
-            Write-Host "Uploaded $versionedUrl"
+            retry 5 aws s3 cp "${HANDOFF_DIR}/${FILENAME}" "s3://${BUCKET}/${VERSIONED_EXE_KEY}" \
+              --endpoint-url "$R2_ENDPOINT" \
+              --content-type "application/vnd.microsoft.portable-executable" \
+              --cache-control "$CACHE_CONTROL" \
+              --content-disposition "$DISPOSITION" \
+              --only-show-errors
 
-            $latestUrl = $null
-            if ($env:MODE -eq 'release' -and $env:SHOULD_UPDATE_LATEST -eq 'true' -and $null -ne $keys.latestExeKey) {
-              $latestUrl = "$publicBase/$($keys.latestExeKey)"
-              $pendingLatestCopies.Add([PSCustomObject]@{
-                srcKey      = $keys.versionedExeKey
-                dstKey      = $keys.latestExeKey
-                disposition = $disposition
-                url         = $latestUrl
-                size        = $rec.size
-              })
-            }
+            VERSIONED_URL="${PUBLIC_BASE}/${VERSIONED_EXE_KEY}"
+            echo "Uploaded ${VERSIONED_URL}"
 
-            $assetsMeta[$rec.arch] = [ordered]@{
-              filename         = $rec.filename
-              url              = $versionedUrl
-              latestUrl        = $latestUrl
-              size             = $rec.size
-              sha256           = $rec.sha256
-              signerThumbprint = $rec.signerThumbprint
-            }
-            $summaryRows.Add("| ``$($rec.arch)`` | ``$versionedUrl`` | ``$(if ($latestUrl) { $latestUrl } else { '<not moved>' })`` | $($rec.size) | ``$($rec.sha256)`` | ``$($rec.signerThumbprint)`` |")
-          }
+            LATEST_URL=""
+            if [ "$PROMOTE_LATEST" = "true" ] && [ -n "$LATEST_EXE_KEY" ]; then
+              LATEST_URL="${PUBLIC_BASE}/${LATEST_EXE_KEY}"
+              PENDING_LATEST_JSON="$(jq -c \
+                --arg src "$VERSIONED_EXE_KEY" \
+                --arg dst "$LATEST_EXE_KEY" \
+                --arg disp "$DISPOSITION" \
+                --arg url "$LATEST_URL" \
+                --argjson size "$SIZE" \
+                '. + [{srcKey: $src, dstKey: $dst, disposition: $disp, url: $url, size: $size}]' <<<"$PENDING_LATEST_JSON")"
+            fi
 
-          $publishedAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-          $metaDoc = [ordered]@{
-            mode            = $env:MODE
-            tag             = if ([string]::IsNullOrWhiteSpace($env:TAG)) { $null } else { $env:TAG }
-            version         = $env:VERSION
-            commit          = $env:SOURCE_SHA
-            signingProvider = 'azure'
-            publisherCn     = 'Lovecast Inc. d/b/a Stably AI'
-            publishedAt     = $publishedAt
-            workflowRunId   = $env:RUN_ID
-            assets          = $assetsMeta
-          }
-          $metaPath = Join-Path $env:EVIDENCE_DIR 'r2-metadata.json'
-          ($metaDoc | ConvertTo-Json -Depth 6) | Set-Content -LiteralPath $metaPath -Encoding utf8
+            NEW_ASSETS_JSON="$(jq -c \
+              --arg arch "$ARCH" \
+              --arg filename "$FILENAME" \
+              --arg url "$VERSIONED_URL" \
+              --arg latestUrl "$LATEST_URL" \
+              --argjson size "$SIZE" \
+              --arg sha256 "$SHA256" \
+              --arg thumb "$THUMBPRINT" \
+              '. + {($arch): {filename: $filename, url: $url, latestUrl: (if $latestUrl == "" then null else $latestUrl end), size: $size, sha256: $sha256, signerThumbprint: $thumb}}' <<<"$NEW_ASSETS_JSON")"
 
-          $metaCache = if ($env:MODE -eq 'release') { 'public, max-age=31536000, immutable' } else { 'public, max-age=60' }
-          Invoke-AwsRetry @(
-            's3', 'cp', $metaPath, "s3://$bucket/$versionedMetaKey",
-            '--endpoint-url', $r2Endpoint,
-            '--content-type', 'application/json',
-            '--cache-control', $metaCache,
-            '--only-show-errors'
-          )
-          Write-Host "Uploaded $publicBase/$versionedMetaKey"
+            SUMMARY_ROWS="${SUMMARY_ROWS}| \`${ARCH}\` | \`${VERSIONED_URL}\` | \`${LATEST_URL:-<not moved>}\` | ${SIZE} | \`${SHA256}\` | \`${THUMBPRINT}\` |\n"
+          done
 
-          # Phase 2: advance latest/azure/* pointers ONLY after verification + versioned uploads succeed.
-          foreach ($copy in $pendingLatestCopies) {
-            Invoke-AwsRetry @(
-              's3', 'cp', "s3://$bucket/$($copy.srcKey)", "s3://$bucket/$($copy.dstKey)",
-              '--endpoint-url', $r2Endpoint,
-              '--metadata-directive', 'REPLACE',
-              '--content-type', 'application/vnd.microsoft.portable-executable',
-              '--cache-control', 'public, max-age=300',
-              '--content-disposition', $copy.disposition,
-              '--only-show-errors'
-            )
-            Write-Host "Updated latest pointer $($copy.url)"
-          }
-          if ($pendingLatestCopies.Count -gt 0 -and $null -ne $latestMetaKey) {
-            Invoke-AwsRetry @(
-              's3', 'cp', $metaPath, "s3://$bucket/$latestMetaKey",
-              '--endpoint-url', $r2Endpoint,
-              '--content-type', 'application/json',
-              '--cache-control', 'public, max-age=60',
-              '--only-show-errors'
-            )
-            Write-Host "Updated latest metadata $publicBase/$latestMetaKey"
-          }
+          # Preserve previously published architectures in releases/<tag>/azure/release.json when adding a second arch.
+          MERGED_ASSETS_JSON="$NEW_ASSETS_JSON"
+          if [ "$MODE" = "release" ]; then
+            EXISTING_META="${HANDOFF_DIR}/existing-release.json"
+            HEAD_ERR="${HANDOFF_DIR}/head.err"
+            if aws s3api head-object --bucket "$BUCKET" --key "$VERSIONED_META_KEY" --endpoint-url "$R2_ENDPOINT" >/dev/null 2>"$HEAD_ERR"; then
+              retry 5 aws s3 cp "s3://${BUCKET}/${VERSIONED_META_KEY}" "$EXISTING_META" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+              EXISTING_TAG="$(jq -r '.tag // ""' "$EXISTING_META")"
+              EXISTING_COMMIT="$(jq -r '.commit // ""' "$EXISTING_META")"
+              if [ "$EXISTING_TAG" != "$TAG" ] || [ "$EXISTING_COMMIT" != "$SOURCE_SHA" ]; then
+                echo "::error::Existing ${VERSIONED_META_KEY} has tag=${EXISTING_TAG} commit=${EXISTING_COMMIT}, refusing to overwrite with tag=${TAG} commit=${SOURCE_SHA}."
+                exit 1
+              fi
+              MERGED_ASSETS_JSON="$(jq -cn --argjson existing "$(jq '.assets // {}' "$EXISTING_META")" --argjson incoming "$NEW_ASSETS_JSON" '$existing + $incoming')"
+              echo "Merged existing architectures from ${VERSIONED_META_KEY}."
+            elif grep -Eq '404|Not Found|NoSuchKey' "$HEAD_ERR"; then
+              echo "No existing ${VERSIONED_META_KEY}; writing new catalog."
+            else
+              echo "::error::Unexpected R2 error checking existing ${VERSIONED_META_KEY}: $(cat "$HEAD_ERR")"
+              exit 1
+            fi
+          fi
 
-          # Phase 3: verify public HTTP reachability and exact Content-Length on uploaded objects.
-          foreach ($rec in $records) {
-            $url = $assetsMeta[$rec.arch].url
-            $headers = & curl.exe -fsSI $url
-            if ($LASTEXITCODE -ne 0) { throw "HEAD check failed for $url" }
-            $clLine = ($headers | Where-Object { $_ -match '(?i)^content-length:\s*(\d+)' } | Select-Object -First 1)
-            if ($null -eq $clLine -or [int64]($clLine -replace '(?i)^content-length:\s*', '').Trim() -ne [int64]$rec.size) {
-              throw "Content-Length mismatch for $url (expected $($rec.size), header: $clLine)"
-            }
-            Write-Host "Verified public download OK: $url ($($rec.size) bytes)"
-          }
+          PUBLISHED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          META_PATH="${HANDOFF_DIR}/r2-metadata.json"
+          jq -n \
+            --arg mode "$MODE" \
+            --arg tag "$TAG" \
+            --arg version "$VERSION" \
+            --arg commit "$SOURCE_SHA" \
+            --arg publishedAt "$PUBLISHED_AT" \
+            --arg runId "$RUN_ID" \
+            --argjson assets "$MERGED_ASSETS_JSON" \
+            '{
+              mode: $mode,
+              tag: (if $tag == "" then null else $tag end),
+              version: $version,
+              commit: $commit,
+              signingProvider: "azure",
+              publisherCn: "Lovecast Inc. d/b/a Stably AI",
+              publishedAt: $publishedAt,
+              workflowRunId: $runId,
+              assets: $assets
+            }' > "$META_PATH"
 
-          @(
-            '### Windows Azure Signing Twin — Published'
-            ''
-            "- **Mode**: ``$($env:MODE)``"
-            "- **Tag / Version**: ``$(if ($env:TAG) { $env:TAG } else { '<test>' })`` / ``$($env:VERSION)``"
-            "- **Commit**: ``$($env:SOURCE_SHA)``"
-            "- **Azure signatures spent**: **$($env:TOTAL_SIGNATURES)**"
-            "- **Metadata URL**: ``$publicBase/$versionedMetaKey``"
-            ''
-            '| Arch | Versioned / Test URL | Latest Pointer | Size (bytes) | SHA-256 | Cert Thumbprint |'
-            '| --- | --- | --- | ---: | --- | --- |'
-            $summaryRows
-          ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+          # Keep short cache on release.json so adding a second architecture becomes visible promptly.
+          retry 5 aws s3 cp "$META_PATH" "s3://${BUCKET}/${VERSIONED_META_KEY}" \
+            --endpoint-url "$R2_ENDPOINT" \
+            --content-type "application/json" \
+            --cache-control "public, max-age=60" \
+            --only-show-errors
+          echo "Uploaded ${PUBLIC_BASE}/${VERSIONED_META_KEY}"
 
-      - name: Upload Azure twin verification evidence
-        if: always() && steps.verify-final.outputs.evidence_dir != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: azure-twin-verification-evidence-${{ github.run_id }}
-          path: ${{ steps.verify-final.outputs.evidence_dir }}
-          retention-days: 30
-          if-no-files-found: ignore
-          overwrite: false
+          # Advance latest/azure/* pointers ONLY after versioned uploads succeed and latest tag was re-verified.
+          PENDING_COUNT="$(jq 'length' <<<"$PENDING_LATEST_JSON")"
+          for (( i = 0; i < PENDING_COUNT; i++ )); do
+            SRC_KEY="$(jq -r ".[$i].srcKey" <<<"$PENDING_LATEST_JSON")"
+            DST_KEY="$(jq -r ".[$i].dstKey" <<<"$PENDING_LATEST_JSON")"
+            DISP="$(jq -r ".[$i].disposition" <<<"$PENDING_LATEST_JSON")"
+            URL="$(jq -r ".[$i].url" <<<"$PENDING_LATEST_JSON")"
+            retry 5 aws s3 cp "s3://${BUCKET}/${SRC_KEY}" "s3://${BUCKET}/${DST_KEY}" \
+              --endpoint-url "$R2_ENDPOINT" \
+              --metadata-directive REPLACE \
+              --content-type "application/vnd.microsoft.portable-executable" \
+              --cache-control "public, max-age=300" \
+              --content-disposition "$DISP" \
+              --only-show-errors
+            echo "Updated latest pointer ${URL}"
+          done
+          if (( PENDING_COUNT > 0 )) && [ -n "$LATEST_META_KEY" ]; then
+            retry 5 aws s3 cp "$META_PATH" "s3://${BUCKET}/${LATEST_META_KEY}" \
+              --endpoint-url "$R2_ENDPOINT" \
+              --content-type "application/json" \
+              --cache-control "public, max-age=60" \
+              --only-show-errors
+            echo "Updated latest metadata ${PUBLIC_BASE}/${LATEST_META_KEY}"
+          fi
+
+          # Verify public HTTP reachability and exact Content-Length on every uploaded installer.
+          for (( i = 0; i < COUNT; i++ )); do
+            ARCH="$(jq -r ".[$i].arch" <<<"$RECORDS_JSON")"
+            SIZE="$(jq -r ".[$i].size" <<<"$RECORDS_JSON")"
+            URL="$(jq -r --arg a "$ARCH" '.[$a].url' <<<"$NEW_ASSETS_JSON")"
+            CL="$(curl -fsSI "$URL" | tr -d '\r' | awk 'tolower($1)=="content-length:" {print $2; exit}')"
+            if [ "$CL" != "$SIZE" ]; then
+              echo "::error::Content-Length mismatch for ${URL} (expected ${SIZE}, got ${CL:-<missing>})"
+              exit 1
+            fi
+            echo "Verified public download OK: ${URL} (${SIZE} bytes)"
+          done
+
+          {
+            echo "### Windows Azure Signing Twin — Published"
+            echo ""
+            echo "- **Mode**: \`${MODE}\`"
+            echo "- **Tag / Version**: \`${TAG:-<test>}\` / \`${VERSION}\`"
+            echo "- **Commit**: \`${SOURCE_SHA}\`"
+            echo "- **Azure signatures spent**: **${TOTAL_SIGNATURES}**"
+            echo "- **Metadata URL**: \`${PUBLIC_BASE}/${VERSIONED_META_KEY}\`"
+            if [ -n "$PROMOTE_NOTE" ]; then
+              echo "- **Latest pointer**: ${PROMOTE_NOTE}"
+            fi
+            echo ""
+            echo "| Arch | Versioned / Test URL | Latest Pointer | Size (bytes) | SHA-256 | Cert Thumbprint |"
+            echo "| --- | --- | --- | ---: | --- | --- |"
+            printf '%b' "$SUMMARY_ROWS"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -22,10 +22,17 @@ export function resetAppOpenedForSession(): void {
   warmWindowsSigningProvider()
 }
 
-export function buildAppOpenedMainOwnedProps(settings: GlobalSettings): AppOpenedMainOwnedProps {
+export function mergeAppOpenedProps(
+  callerProps: Readonly<Record<string, unknown>>,
+  settings: GlobalSettings,
+  platform: NodeJS.Platform = process.platform
+): Record<string, unknown> {
+  // Strip caller-supplied signing_provider so non-Windows renderers cannot spoof it.
+  const { signing_provider: _ignored, ...rest } = callerProps
   const signingProvider =
-    process.platform === 'win32' ? (getCachedWindowsSigningProvider() ?? 'unsigned') : undefined
+    platform === 'win32' ? (getCachedWindowsSigningProvider(platform) ?? 'unsigned') : undefined
   return {
+    ...rest,
     agent_dashboard_enabled: settings.experimentalAgentDashboardPopout === true,
     bun_aot_runtime_enabled: settings.experimentalBunAotRuntime === true,
     automatic_account_switching: settings.automaticAccountSwitching === true,

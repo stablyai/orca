@@ -238,62 +238,6 @@ export function verifyPeMachine(buf, arch, label = 'Orca.exe') {
   return machine
 }
 
-function readAsarHeader(asarPath) {
-  const fd = openSync(asarPath, 'r')
-  try {
-    const prefix = Buffer.alloc(16)
-    readSync(fd, prefix, 0, 16, 0)
-    const headerSize = prefix.readUInt32LE(12)
-    if (headerSize <= 0 || headerSize > 64 * 1024 * 1024) {
-      throw new Error(`Invalid ASAR header size ${headerSize}`)
-    }
-    const headerBuf = Buffer.alloc(headerSize)
-    readSync(fd, headerBuf, 0, headerSize, 16)
-    return {
-      header: JSON.parse(headerBuf.toString('utf8')),
-      dataOffset: 8 + prefix.readUInt32LE(4)
-    }
-  } finally {
-    closeSync(fd)
-  }
-}
-
-function readAsarEntry(asarPath, header, dataOffset, relPath) {
-  let node = header
-  for (const part of relPath.split('/')) {
-    node = node?.files?.[part]
-    if (!node) {
-      throw new Error(`Entry "${relPath}" missing from app.asar`)
-    }
-  }
-  if (node.unpacked) {
-    throw new Error(`Expected packed entry "${relPath}" inside app.asar`)
-  }
-  const fd = openSync(asarPath, 'r')
-  try {
-    const buf = Buffer.alloc(node.size)
-    readSync(fd, buf, 0, node.size, dataOffset + Number(node.offset))
-    return buf
-  } finally {
-    closeSync(fd)
-  }
-}
-
-function collectAsarPaths(node, prefix = '', out = []) {
-  if (!node || !node.files) {
-    return out
-  }
-  for (const [name, child] of Object.entries(node.files)) {
-    const next = prefix ? `${prefix}/${name}` : name
-    if (child.files) {
-      collectAsarPaths(child, next, out)
-    } else {
-      out.push(next)
-    }
-  }
-  return out
-}
-
 export function verifyExtractedAzureTwinPayload({
   extractDir,
   arch,
@@ -317,16 +261,16 @@ export function verifyExtractedAzureTwinPayload({
   if (asarSize > MAX_ASAR_BYTES) {
     throw new Error(`app.asar unexpectedly large (${asarSize} bytes) — check build contamination`)
   }
-  const { header, dataOffset } = readAsarHeader(asarPath)
-  const leaked = collectAsarPaths(header).filter((entry) =>
-    /orca-windows-setup.*\.exe$/i.test(entry)
+  // Use @electron/asar lazily so verify-cn and r2-keys stay dependency-free on minimal runners.
+  const { extractFile, listPackage } = createRequire(import.meta.url)('@electron/asar')
+  const asarEntries = listPackage(asarPath).map((entry) =>
+    entry.replace(/\\/g, '/').replace(/^\/+/, '')
   )
+  const leaked = asarEntries.filter((entry) => /orca-windows-setup.*\.exe$/i.test(entry))
   if (leaked.length > 0) {
     throw new Error(`Build contamination: app.asar contains installer(s): ${leaked.join(', ')}`)
   }
-  const pkg = JSON.parse(
-    readAsarEntry(asarPath, header, dataOffset, 'package.json').toString('utf8')
-  )
+  const pkg = JSON.parse(extractFile(asarPath, 'package.json').toString('utf8'))
   verifyAsarPackageJson(pkg, { expectedVersion, expectedSigningProvider })
 
   const orcaExePath = join(extractDir, 'Orca.exe')

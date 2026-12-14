@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createPackage } from '@electron/asar'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   AZURE_EXPECTED_PUBLISHER_CN,
@@ -9,14 +10,27 @@ import {
   parseDistinguishedNameForUpdater,
   verifyAppUpdateYmlContent,
   verifyAsarPackageJson,
-  verifyAzureSignatureRecord
+  verifyAzureSignatureRecord,
+  verifyExtractedAzureTwinPayload
 } from './verify-windows-azure-twin.mjs'
 import { readWindowsSigningProvider } from '../../../../src/main/telemetry/signing-provider'
+import { mergeAppOpenedProps } from '../../../../src/main/telemetry/app-opened-props'
+import { getDefaultSettings } from '../../../../src/shared/orca-profiles/constants'
 
 const require = createRequire(import.meta.url)
 const { buildElectronBuilderExtraMetadata } = require('./windows-pe-short-version.cjs')
 
 const tempDirs = []
+
+function makeMinimalPeHeader(machine) {
+  const buf = Buffer.alloc(128)
+  buf[0] = 0x4d
+  buf[1] = 0x5a
+  buf.writeUInt32LE(64, 60)
+  buf.write('PE\0\0', 64, 'ascii')
+  buf.writeUInt16LE(machine, 68)
+  return buf
+}
 
 afterEach(() => {
   while (tempDirs.length > 0) {
@@ -112,7 +126,65 @@ describe('verify-windows-azure-twin', () => {
     )
   })
 
-  it('round-trips build-time orcaSigningProvider metadata into Windows telemetry reader', async () => {
+  it('rejects malformed ASAR archives whose outer Pickle payload length is corrupted', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-azure-asar-'))
+    tempDirs.push(root)
+    const srcDir = join(root, 'src')
+    const extractDir = join(root, 'extracted')
+    mkdirSync(srcDir, { recursive: true })
+    mkdirSync(join(extractDir, 'resources'), { recursive: true })
+    writeFileSync(
+      join(srcDir, 'package.json'),
+      JSON.stringify({ version: '1.4.311', orcaSigningProvider: 'azure' })
+    )
+    const asarPath = join(extractDir, 'resources', 'app.asar')
+    await createPackage(srcDir, asarPath)
+    writeFileSync(
+      join(extractDir, 'resources', 'app-update.yml'),
+      [
+        'owner: stablyai',
+        'repo: orca',
+        'provider: github',
+        'publisherName:',
+        '  - SignPath Foundation',
+        '  - Lovecast Inc. d/b/a Stably AI'
+      ].join('\n')
+    )
+    writeFileSync(join(extractDir, 'Orca.exe'), makeMinimalPeHeader(0x8664))
+
+    expect(
+      verifyExtractedAzureTwinPayload({
+        extractDir,
+        arch: 'x64',
+        expectedVersion: '1.4.311',
+        expectedSigningProvider: 'azure'
+      }).signingProvider
+    ).toBe('azure')
+
+    // Zeroing only the first four bytes corrupts the outer Pickle payload length that @electron/asar validates.
+    // Write to a fresh path because @electron/asar caches parsed archives by file path.
+    const corruptExtractDir = join(root, 'extracted-corrupt')
+    mkdirSync(join(corruptExtractDir, 'resources'), { recursive: true })
+    const corrupted = Buffer.from(readFileSync(asarPath))
+    corrupted.writeUInt32LE(0, 0)
+    writeFileSync(join(corruptExtractDir, 'resources', 'app.asar'), corrupted)
+    writeFileSync(
+      join(corruptExtractDir, 'resources', 'app-update.yml'),
+      readFileSync(join(extractDir, 'resources', 'app-update.yml'))
+    )
+    writeFileSync(join(corruptExtractDir, 'Orca.exe'), makeMinimalPeHeader(0x8664))
+
+    expect(() =>
+      verifyExtractedAzureTwinPayload({
+        extractDir: corruptExtractDir,
+        arch: 'x64',
+        expectedVersion: '1.4.311',
+        expectedSigningProvider: 'azure'
+      })
+    ).toThrow()
+  })
+
+  it('round-trips build-time orcaSigningProvider metadata and strips spoofed caller values off Windows', async () => {
     const azureMeta = buildElectronBuilderExtraMetadata({
       packageVersion: '1.4.311',
       isWindowsBuild: true,
@@ -165,5 +237,13 @@ describe('verify-windows-azure-twin', () => {
 
     writeFileSync(join(dir, 'package.json'), JSON.stringify({}))
     expect(await readWindowsSigningProvider({ platform: 'win32', appPath: dir })).toBe('unsigned')
+
+    const settings = getDefaultSettings('/home')
+    const macMerged = mergeAppOpenedProps({ signing_provider: 'azure' }, settings, 'darwin')
+    expect('signing_provider' in macMerged).toBe(false)
+    const linuxMerged = mergeAppOpenedProps({ signing_provider: 'azure' }, settings, 'linux')
+    expect('signing_provider' in linuxMerged).toBe(false)
+    const winMerged = mergeAppOpenedProps({ signing_provider: 'azure' }, settings, 'win32')
+    expect(winMerged.signing_provider).toBe('unsigned')
   })
 })

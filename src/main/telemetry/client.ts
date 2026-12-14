@@ -38,11 +38,7 @@ import {
   trackedDashboardActiveDays
 } from './agent-dashboard-active-days'
 import { commonPropsSchema, validate } from './validator'
-import {
-  buildAppOpenedMainOwnedProps,
-  resetAppOpenedForSession,
-  runAppOpenedOnce
-} from './app-opened-props'
+import { mergeAppOpenedProps, resetAppOpenedForSession, runAppOpenedOnce } from './app-opened-props'
 import { setRolloutInstallId } from '../updater/rollout/rollout-flags'
 
 export { shouldOptOutSdkAtInit } from './posthog-transport'
@@ -240,17 +236,17 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
   ) {
     return false
   }
-  const mainOwnedProps =
+  const captureProps =
     name === 'app_opened'
-      ? buildAppOpenedMainOwnedProps(settings)
+      ? mergeAppOpenedProps(result.props, settings)
       : sampleRate < 1
-        ? { sample_rate: sampleRate }
-        : {}
+        ? { ...result.props, sample_rate: sampleRate }
+        : result.props
 
   if (name === 'native_chat_picker_item_accepted') {
     return rollUpPickerAccept(result.props, now, storeRef, track)
   }
-  enqueueCapture(name, { ...result.props, ...mainOwnedProps })
+  enqueueCapture(name, captureProps)
   noteTelemetryEventQueued(name, result.props, now, storeRef)
   if (dashboardActive) {
     saveDashboardActiveDay(storeRef, settings, dashboardActive.surface, dashboardActive.day)
