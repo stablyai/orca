@@ -97,6 +97,7 @@ export function GitHubItemDialogPRTabs({
       />
       <TabsList
         variant="line"
+        aria-label={t('auto.components.GitHubItemDialog.a2495e4784', 'Pull request')}
         className="mx-4 mt-2 justify-start gap-3 border-b border-border/60 bg-transparent"
       >
         <TabsTrigger value="conversation" className="px-2">
