@@ -31,7 +31,14 @@ function tokenizeNodeOptions(nodeOptions: string): string[] {
   let inQuotes = false
   let hasToken = false
 
-  for (const ch of nodeOptions) {
+  for (let i = 0; i < nodeOptions.length; i += 1) {
+    const ch = nodeOptions[i]
+    if (inQuotes && ch === '\\' && i + 1 < nodeOptions.length) {
+      i += 1
+      current += nodeOptions[i]
+      hasToken = true
+      continue
+    }
     if (ch === '"') {
       inQuotes = !inQuotes
       hasToken = true
