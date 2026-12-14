@@ -35,6 +35,11 @@ export function FolderGroupWslBridgeOfflineIndicator({
         'Orca no longer opens WSL folders from Windows. Move these folder workspaces to the {{distro}} host to keep using them, or remove them from Orca. Your files stay where they are.',
         { distro }
       )}
+      turnOnWhy={t(
+        'wslMove.offline.folderTurnOnWhy',
+        'Orca no longer opens WSL folders from Windows. Turn on WSL hosts, then move these folder workspaces to the {{distro}} host to keep using them, or remove them from Orca. Your files stay where they are.',
+        { distro }
+      )}
       only={() => wslBridgeOfflineFolderGroupRows(useAppStore.getState(), group, distro)}
       onRemove={() => onDelete(group.id, label, hostId)}
     />

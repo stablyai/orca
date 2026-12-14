@@ -29,17 +29,20 @@ import {
 /**
  * A leftover bridge project (a repo, or a folder group's workspaces) once the bridge is offline: no
  * terminals, agents, Git or files here. The menu offers the step that brings it back (convert WSL
- * 1, turn WSL hosts on, or Move) and Remove. Opening it reads the WSL registry (never wsl.exe), so
- * it never starts the distro. `why` is the header's own explanation; `only` preselects the move.
+ * 1, turn WSL hosts on, or Move) and Remove, and the text names that same step. Opening it reads
+ * the WSL registry (never wsl.exe), so it never starts the distro. `why` is the header's own
+ * explanation, with `turnOnWhy` its wording while WSL hosts are off; `only` preselects the move.
  */
 export function WslBridgeOfflineIndicator({
   distro,
   why,
+  turnOnWhy,
   only,
   onRemove
 }: {
   distro: string
   why: string
+  turnOnWhy: string
   only: () => WslMoveRowRef | readonly WslMoveRowRef[]
   onRemove: () => void
 }): React.JSX.Element {
@@ -58,7 +61,9 @@ export function WslBridgeOfflineIndicator({
           '{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, then move this project to its host, or remove it from Orca.',
           { distro, command: wslSetVersion2Command(distro) }
         )
-      : why
+      : step === 'turn-on'
+        ? turnOnWhy
+        : why
   return (
     <DropdownMenu onOpenChange={(open) => open && void refreshWslBridgeDistroRegistry()}>
       <DropdownMenuTrigger asChild>
