@@ -20,6 +20,10 @@ import {
   enrichAgentStatusIpcPayload,
   type AgentStatusRuntimeEnrichment
 } from './agent-status-ipc-boundary'
+import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
+import { appWindowByKey, focusedFullWindow, windowOfSender } from '../../window/app-window-registry'
+import { ownerOfTab } from '../../window/app-window-routing'
 
 type AgentHookHandlerDependencies = {
   getPtyIdForPaneKey?: (paneKey: string) => string | undefined
@@ -28,7 +32,7 @@ type AgentHookHandlerDependencies = {
 // Startup auto-installs hooks; renderer removal would misleadingly revert on the next launch.
 export function registerAgentHookHandlers(
   runtime?: AgentStatusRuntimeEnrichment &
-    Partial<Pick<OrcaRuntimeService, 'terminalWorkerRestartOffers'>> &
+    Partial<Pick<OrcaRuntimeService, 'terminalWorkerRestartOffers' | 'resolveWorkspaceIdentity'>> &
     Partial<OwnerWindowAgentStatusRuntime>,
   dependencies: AgentHookHandlerDependencies = {}
 ): void {
@@ -47,7 +51,8 @@ export function registerAgentHookHandlers(
         runtime?.getAgentStatusTerminalHandleForPaneKey(paneKey)
     })
   })
-  ipcMain.handle('agentStatus:getSnapshot', (): AgentStatusIpcPayload[] => {
+  ipcMain.handle('agentStatus:getSnapshot', (event): AgentStatusIpcPayload[] => {
+    const senderWindow = event?.sender ? windowOfSender(event.sender) : null
     // Pull after workspace hydration to replay enriched statuses without losing startup rows.
     return (
       agentHookServer
@@ -57,7 +62,24 @@ export function registerAgentHookHandlers(
         .filter(
           (entry) => entry.structuredHost === undefined && ownerWindowShowsAgentPane(runtime, entry)
         )
-        .map((entry) => enrichAgentStatusIpcPayload(entry, runtime))
+        .map((entry) => {
+          const enriched = enrichAgentStatusIpcPayload(entry, runtime)
+          if (!senderWindow || !enriched.worktreeId) {
+            return enriched
+          }
+          const hint = { connectionId: enriched.connectionId }
+          const ownerKey = ownerOfTab(
+            runtime?.resolveWorkspaceIdentity?.(enriched.worktreeId, hint) ??
+              workspaceIdentityFor(enriched.worktreeId, hint),
+            enriched.tabId
+          )
+          const effectTarget =
+            appWindowByKey(ownerKey) ?? (ownerKey === MAIN_WINDOW_KEY ? focusedFullWindow() : null)
+          if (effectTarget && effectTarget.webContentsId !== senderWindow.webContentsId) {
+            return { ...enriched, observeOnly: true as const }
+          }
+          return enriched
+        })
     )
   })
   ipcMain.handle('agentStatus:inferInterrupt', (_event, request: unknown): boolean => {

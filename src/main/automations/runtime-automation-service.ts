@@ -241,36 +241,12 @@ export function createRuntimeAutomationService(input: {
             }
           }
           if (run.sessionKind === 'chat') {
-            try {
-              // A bot automation sends its own prompt; any other chat run is launched with a receipt.
-              const automation = store
-                .listAutomations()
-                .find((entry) => entry.id === run?.automationId)
-              const sentByRun = Boolean(automation?.bot)
-              const { observeAutomationChatRun } =
-                await import('./observation/runtime-chat-run-observer')
-              if (sentByRun) {
-                const recovery = await import('./observation/self-sent-run-restart-recovery')
-                await recovery.sendRunPromptKeptAtRestart(runtime, run, options.signal)
-              }
-              return await observeAutomationChatRun(runtime, run, options.signal, sentByRun, {
-                automation
-              })
-            } catch (error) {
-              if (options.signal.aborted) {
-                throw error
-              }
-              console.error('[automations] chat run observation failed:', error)
-              const agent =
-                tuiAgentDisplayName(
-                  store.listAutomations().find((entry) => entry.id === run?.automationId)
-                    ?.agentId ?? 'Agent'
-                ) ?? 'Agent'
-              return {
-                status: 'dispatch_failed',
-                ...automationRunFailure('agentStoppedReporting', { agent })
-              }
-            }
+            const automation = store
+              .listAutomations()
+              .find((entry) => entry.id === run?.automationId)
+            const { observeRuntimeAutomationChatRun } =
+              await import('./launch/automation-chat-session-reuse')
+            return await observeRuntimeAutomationChatRun(runtime, run, automation, options.signal)
           }
         }
         const observation = await observer.observeCompletion(handle, { ...options, run })

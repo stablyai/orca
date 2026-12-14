@@ -418,8 +418,8 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
       expectedNames: ['Server', 'Start', 'New']
     },
     rust: {
-      code: `pub struct Engine {}\npub trait Runner {}\npub fn init() {}\n`,
-      expectedNames: ['Engine', 'Runner', 'init']
+      code: `pub struct Engine {}\nimpl Engine { pub fn start(&self) {} }\npub trait Runner { fn run(&self) {} }\npub fn init() {}\n`,
+      expectedNames: ['Engine', 'start', 'Runner', 'run', 'init']
     },
     java: {
       code: `public class App { public void main() {} }\n`,
@@ -438,8 +438,8 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
       expectedNames: ['Client', 'fetch']
     },
     php: {
-      code: `<?php\nclass Repo { public function find() {} }\n`,
-      expectedNames: ['Repo', 'find']
+      code: `<?php\nnamespace App\\Sub;\nclass Repo { public string $name; public const LIMIT = 1; public function find() {} }\n`,
+      expectedNames: ['App\\Sub', 'Repo', '$name', 'LIMIT', 'find']
     },
     bash: {
       code: `deploy() {\n  echo ok\n}\n`,
@@ -468,6 +468,15 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
 
     const pySymbols = await findAllDefinitionsInText('python', SAMPLES.python.code)
     expect(pySymbols.find((s) => s.name === 'run')?.kind).toBe('method')
+
+    const rustSymbols = await findAllDefinitionsInText('rust', SAMPLES.rust.code)
+    expect(rustSymbols.find((s) => s.name === 'start')?.kind).toBe('method')
+    expect(rustSymbols.find((s) => s.name === 'run')?.kind).toBe('method')
+    expect(rustSymbols.find((s) => s.name === 'init')?.kind).toBe('function')
+
+    const phpSymbols = await findAllDefinitionsInText('php', SAMPLES.php.code)
+    expect(phpSymbols.find((s) => s.name === 'App\\Sub')?.kind).toBe('module')
+    expect(phpSymbols.find((s) => s.name === '$name')?.kind).toBe('property')
 
     const rbSymbols = await findAllDefinitionsInText('ruby', SAMPLES.ruby.code)
     expect(rbSymbols.find((s) => s.name === 'DEFAULT_TIMEOUT')?.kind).toBe('constant')

@@ -81,9 +81,8 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
     )
     expect(modTargets.map((t) => `${t.relativePath}:${t.line}`)).toEqual(['src/app/billing.py:1'])
 
-    // Verify `from app import billing` includes submodule candidate before `__init__.py`.
     const subMod = findPythonAbsoluteSymbolImport(`from app import billing\n`, 'billing')
-    expect(subMod?.candidates).toContain('src/app/billing.py')
+    expect(subMod?.pythonSubmoduleCandidates).toContain('src/app/billing.py')
   })
 
   it('resolves Java explicit/static imports (across src/test/java -> src/main/java) and same-package siblings with package checks', async () => {
@@ -402,9 +401,8 @@ describe('Co-worker review regression invariants', () => {
       stripPythonTripleQuotedStrings(`"""\nfrom wrong import charge\n"""\nfrom pkg import thing\n`),
       'thing'
     )
-    expect(pyDoc?.candidates.indexOf('pkg/__init__.py')).toBeLessThan(
-      pyDoc?.candidates.indexOf('pkg/thing.py') ?? -1
-    )
+    expect(pyDoc?.candidates[0]).toBe('pkg/__init__.py')
+    expect(pyDoc?.pythonSubmoduleCandidates).toContain('pkg/thing.py')
     expect(
       findPythonAbsoluteSymbolImport(
         stripPythonTripleQuotedStrings(`"""\nfrom wrong import charge\n"""\n`),
@@ -534,6 +532,17 @@ describe('Co-worker review regression invariants', () => {
     expect(csKinds).toEqual(['Store:class', 'Store:method', 'Slot:struct'])
   })
 
+  it('classifies Java annotation declarations and C# delegate declarations', async () => {
+    const java = await findAllDefinitionsInText('java', '@interface Marker {}\ninterface Api {}')
+    expect(java.map(({ name, kind }) => [name, kind])).toEqual([
+      ['Marker', 'interface'],
+      ['Api', 'interface']
+    ])
+
+    const cs = await findAllDefinitionsInText('csharp', 'public delegate void Handler(int x);')
+    expect(cs.map(({ name, kind }) => [name, kind])).toEqual([['Handler', 'type']])
+  })
+
   it('classifies out-of-line C++ member definitions as function, not variable', async () => {
     const cppSrc = [
       'class Widget {',
@@ -552,7 +561,7 @@ describe('Co-worker review regression invariants', () => {
     ])
   })
 
-  it('lists Java and C# class fields as properties', async () => {
+  it('lists Java, C# and PHP class fields as properties', async () => {
     const javaSrc = [
       'public class Repo {',
       '  private final String name;',
@@ -576,6 +585,19 @@ describe('Co-worker review regression invariants', () => {
     expect(crowded).toHaveLength(500)
     expect(crowded.map((s) => s.name).slice(0, 3)).toEqual(['Big', 'f0', 'f1'])
     expect(crowded.find((s) => s.name === 'target')?.kind).toBe('method')
+
+    const manyProperties = Array.from({ length: 520 }, (_, i) => `  public $p${i};`)
+    const crowdedPhpSrc = [
+      '<?php',
+      'class Big {',
+      ...manyProperties,
+      '  public function save() {}',
+      '}',
+      ''
+    ].join('\n')
+    const crowdedPhp = await findAllDefinitionsInText('php', crowdedPhpSrc)
+    expect(crowdedPhp).toHaveLength(500)
+    expect(crowdedPhp.find((s) => s.name === 'save')?.kind).toBe('method')
 
     const csSrc = ['public class Store {', '  private readonly string _name;', '}', ''].join('\n')
     const csKinds = new Map(

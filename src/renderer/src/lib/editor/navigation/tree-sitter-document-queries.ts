@@ -23,6 +23,8 @@ export type DocumentSymbolKindName =
 export type DocumentSymbolItem = SymbolDefinitionSite & {
   name: string
   kind: DocumentSymbolKindName
+  /** From an `@outline_name` capture: listed in Go to Symbol, never a definition target. */
+  outlineOnly: boolean
   /** Full enclosing declaration range (1-based). */
   rangeStartLine: number
   rangeStartColumn: number
@@ -61,7 +63,7 @@ export async function findAllDefinitionsInText(
       // Fields only fill capacity left by other declarations so they never displace methods.
       const fields: DocumentSymbolItem[] = []
       for (const capture of grammar.query.captures(tree.rootNode)) {
-        if (capture.name !== 'name') {
+        if (capture.name !== 'name' && capture.name !== 'outline_name') {
           continue
         }
         const name = capture.node.text
@@ -84,6 +86,7 @@ export async function findAllDefinitionsInText(
         const item: DocumentSymbolItem = {
           name,
           kind: isField ? 'property' : classifyDocumentSymbolKind(declNode),
+          outlineOnly: capture.name === 'outline_name',
           ...site,
           rangeStartLine: declNode.startPosition.row + 1,
           rangeStartColumn: declNode.startPosition.column + 1,

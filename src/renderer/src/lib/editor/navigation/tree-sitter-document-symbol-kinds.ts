@@ -21,8 +21,11 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   return current
 }
 
-/** Java and C# variable declarators only: `int count;` and `string _name;` sit under a `field_declaration`. */
+/** Class fields: Java and C# `int count;` / `string _name;` declarators under a `field_declaration`, and PHP `public $name;` elements under a `property_declaration`. */
 export function isClassFieldDeclarator(decl: Node): boolean {
+  if (decl.type === 'property_element') {
+    return decl.parent?.type === 'property_declaration'
+  }
   return (
     decl.type === 'variable_declarator' &&
     (decl.parent?.type === 'field_declaration' ||
@@ -54,7 +57,13 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
       return 'method'
     }
   }
-  if (/interface|trait/.test(parentType)) {
+  if (parentType === 'function_item' || parentType === 'function_signature_item') {
+    const memberContainer = declNode.parent?.parent
+    if (memberContainer?.type === 'impl_item' || memberContainer?.type === 'trait_item') {
+      return 'method'
+    }
+  }
+  if (parentType === 'annotation_type_declaration' || /interface|trait/.test(parentType)) {
     return 'interface'
   }
   if (/class/.test(parentType)) {
@@ -72,7 +81,7 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
   if (/function|macro/.test(parentType)) {
     return 'function'
   }
-  if (/type_|alias/.test(parentType)) {
+  if (parentType === 'delegate_declaration' || /type_|alias/.test(parentType)) {
     return 'type'
   }
   if (/module|namespace|mod_/.test(parentType)) {

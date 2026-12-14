@@ -21,6 +21,7 @@ import {
   useSidebarKeyboardPreview
 } from './sidebar-keyboard-cycle-state'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { registerWorktreeViewportKeyboardHandler } from '../listing/visible-worktrees'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { focusActiveWorkspaceSurfaceFromSidebar, focusProjects } from './focus-workspace-surface'
 import type { WorktreeContextMenuDeleteIntent } from '../../workspace-actions/context-menu/worktree-context-menu-delete-intent'
@@ -34,7 +35,19 @@ const PREVIEW_COMMIT_MAX_MS = 200
 
 export { withKeyboardPreview } from './worktree-keyboard-cycle'
 
-export function useWorktreeListKeyboardNavigation(args: {
+export function useWorktreeListKeyboardNavigation({
+  rows,
+  activeWorktreeId,
+  activeWorkspaceExecutionHostId,
+  pinnedDisplayPolicy,
+  scrollRef,
+  activeModal,
+  markDirectScrollInput,
+  onKeyboardSelect,
+  focusedWorktree,
+  focusedWorkspaceExecutionHostId,
+  resolveDeleteIntent
+}: {
   rows: HostSectionRow[]
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
@@ -47,19 +60,6 @@ export function useWorktreeListKeyboardNavigation(args: {
   focusedWorkspaceExecutionHostId?: ExecutionHostId | null
   resolveDeleteIntent?: () => WorktreeContextMenuDeleteIntent | null
 }) {
-  const {
-    rows,
-    activeWorktreeId,
-    activeWorkspaceExecutionHostId,
-    pinnedDisplayPolicy,
-    scrollRef,
-    activeModal,
-    markDirectScrollInput,
-    onKeyboardSelect,
-    focusedWorktree,
-    focusedWorkspaceExecutionHostId,
-    resolveDeleteIntent
-  } = args
   const keybindings = useAppStore((s) => s.keybindings)
   useWorkspaceNeighborPrewarm({
     rows,
@@ -86,10 +86,8 @@ export function useWorktreeListKeyboardNavigation(args: {
   const previewCommitTimerRef = useRef<number | null>(null)
   const lastRepeatAtRef = useRef<number | null>(null)
   const clearPreviewCommitTimer = useCallback(() => {
-    if (previewCommitTimerRef.current !== null) {
-      window.clearTimeout(previewCommitTimerRef.current)
-      previewCommitTimerRef.current = null
-    }
+    window.clearTimeout(previewCommitTimerRef.current ?? undefined)
+    previewCommitTimerRef.current = null
   }, [])
   const dropPreview = useCallback(() => {
     clearPreviewCommitTimer()
@@ -123,10 +121,11 @@ export function useWorktreeListKeyboardNavigation(args: {
           ? previewState.target
           : null
       const focused = selectInList ? focusedWorktree : null
-      // Cycle actual rendered rows so collapse, pins, hosts and folder workspaces stay aligned with the screen.
+      // Cycle actual rendered rows so collapse, pins, hosts, folders and popped-out markers stay aligned with the screen.
       // The shortcut also crosses into the Bots section's rows; arrows in the focused list stay in it.
       const next = stepSidebarWorkspace({
         withBots: !selectInList,
+        onFocusProjectWindow: dropPreview,
         rows,
         pinnedDisplayPolicy,
         activeWorktreeId: preview?.worktreeId ?? focused?.id ?? activeWorktreeId,
@@ -242,6 +241,7 @@ export function useWorktreeListKeyboardNavigation(args: {
         resetDeleteGesture()
       }
     }
+    const unregisterViewportHandler = registerWorktreeViewportKeyboardHandler()
     addAppKeyListener('keydown', handleKeyDown)
     window.addEventListener('keyup', handleKeyUp, { capture: true })
     window.addEventListener('pointerdown', cancelNavigation, { capture: true })
@@ -249,6 +249,7 @@ export function useWorktreeListKeyboardNavigation(args: {
     window.addEventListener('focusout', handleFocusOut, { capture: true })
     window.addEventListener('blur', cancelNavigation)
     return () => {
+      unregisterViewportHandler()
       removeAppKeyListener('keydown', handleKeyDown)
       window.removeEventListener('keyup', handleKeyUp, { capture: true })
       window.removeEventListener('pointerdown', cancelNavigation, { capture: true })

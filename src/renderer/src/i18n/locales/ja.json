@@ -1781,7 +1781,8 @@
         "all": "すべてのワークスペース",
         "none": "ワークスペースなし",
         "allBut": "{{names}} 以外のすべて",
-        "only": "{{names}} のみ"
+        "only": "{{names}} のみ",
+        "botsHint": "ボットでは、各ボットのツール設定で「{{setting}}」もオンにする必要があります。"
       },
       "catalog": {
         "noMatch": "「{{query}}」に一致するサーバーはありません。",
@@ -2329,7 +2330,13 @@
     "toggleFullScreen": "フルスクリーンの切り替え",
     "undo": "元に戻す",
     "unhide": "すべて表示",
-    "zoom": "ズーム"
+    "zoom": "ズーム",
+    "bringAllToFront": "すべてを手前に移動",
+    "mainWindow": "メインウィンドウ",
+    "moveWorkspaceToNewWindow": "ワークスペースを新規ウィンドウへ移動",
+    "moveTabToNewWindow": "タブを新規ウィンドウへ移動",
+    "moveBackToMainWindow": "メインウィンドウに戻す",
+    "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
     "openOrca": "Orca を開く",
@@ -4620,6 +4627,7 @@
         "b15ceb409d": "GitHub Issue を検索…",
         "eee4df4c66": "GitHub PR を検索…",
         "e592d99051": "すべての Jira サイト",
+        "jiraSiteLabel": "Jira サイト",
         "d09b7631b7": "Jira サイトの切り替えに失敗しました。",
         "8029e2bd4d": "Linear で開く Linear チームを 1 つ選択",
         "609532fae7": "デフォルトのタスクソースを保存できませんでした。",
@@ -4832,7 +4840,8 @@
         "5b2c1a9e44": "Agent CLI が検出されません。インストールするか、設定で既定の Agent を選択してください。",
         "b7c1f0a934": "リモートホストに到達できなかったため、Orca はそこで作業がまだ実行されているかどうかを判断できません。とにかく窓を閉めますか？",
         "quitSnapshotSaveFailed": "終了がキャンセルされました: セッションのスナップショットを保存できませんでした ({{value0}})。",
-        "reloadSnapshotSaveFailed": "再読み込みをキャンセルしました: セッションのスナップショットを保存できませんでした ({{value0}})。"
+        "reloadSnapshotSaveFailed": "再読み込みをキャンセルしました: セッションのスナップショットを保存できませんでした ({{value0}})。",
+        "heldInputRefusedDuringMove": "ウィンドウ移動中に一部のターミナル入力を送信できませんでした。"
       },
       "TerminalSearch": {
         "db234b7519": "閉じる",
@@ -6611,9 +6620,6 @@
             "noUsageData": "使用量データなし",
             "detailed": "詳細",
             "compact": "コンパクト",
-            "footerDetailAria": "使用量フッターの詳細",
-            "detailedTooltip": "バー・ラベル・パーセントを含む完全な使用状況",
-            "compactTooltip": "簡潔な使用状況：プロバイダーごとに1つの概要",
             "notChecked": "未確認",
             "modelWeeklyLimit": "{{model}} の週間上限: {{usage}}",
             "resetsIn": "{{duration}}後にリセット",
@@ -6675,15 +6681,15 @@
             "contact_note": "ホストはまだ実行中の可能性があります。 Orca 接続のみが利用できません。",
             "last_connected": "最後に接続したのは {{value0}}",
             "reconnect_attempt": "{{value0}} を試みます",
-            "access_revoked": "Access revoked",
+            "access_revoked": "アクセス取り消し済み",
             "access_revoked_summary": "このサーバーはこのコンピュータへのアクセスを取り消しました",
             "access_revoked_explanation": "サーバーで発行した新規ペアリングリンクで再度ペアリングし、接続し直してください。",
             "managed_access_revoked_explanation": "Orca は SSH 経由で再ペアリングできませんでした。接続してもう一度お試しください。",
             "connect_access_revoked_explanation": "接続してもう一度お試しください。",
-            "update_required": "Update required",
+            "update_required": "更新が必要",
             "update_required_summary": "Orca のバージョンに互換性がありません",
             "update_required_explanation": "このコンピュータまたはサーバーの Orca を更新してから、再度接続してください。",
-            "repair": "Re-pair…",
+            "repair": "再ペアリング…",
             "open_settings": "設定を開く…",
             "server_replaced": "別のサーバー",
             "server_replaced_summary": "このホストでは、このコンピューターとペアリングしたものとは別の Orca サーバーが実行されています",
@@ -8120,7 +8126,8 @@
           "keepDefaultBranch": "デフォルトのブランチを除く",
           "keepDefaultBranchAria": "スリープ中のワークスペースを非表示にしてもデフォルトのブランチは表示したままにする",
           "otherClients": "他のクライアントのワークスペースを非表示にする",
-          "otherClientsAria": "共有リモートサーバー上の他の Orca クライアントから作成されたワークスペースを非表示にする"
+          "otherClientsAria": "共有リモートサーバー上の他の Orca クライアントから作成されたワークスペースを非表示にする",
+          "poppedOut": "別ウィンドウのワークスペースを非表示にする"
         },
         "SidebarWorkspaceOptionsMenu": {
           "95c9754653": "Agent アクティビティのレイアウト",
@@ -8382,7 +8389,7 @@
           "failedUnnestWorkspace": "ワークスペースの展開に失敗しました",
           "groupRenameFailed": "グループ名の変更に失敗しました",
           "groupRenameFailedDesc": "Orca はグループのホストに新規名前を確認できませんでした。再接続後、グループを再確認してください。",
-          "hostRepairRequired": "Re-pair required",
+          "hostRepairRequired": "再ペアリングが必要",
           "showChildWorkspaces_other": "{{count}} 件の子ワークスペースを表示",
           "hideChildWorkspaces_other": "{{count}} 件の子ワークスペースを非表示",
           "childCount_other": "子 {{count}} 件",
@@ -8796,7 +8803,7 @@
           "2d3e4f5a6b": "接続を確認",
           "3c4d5e6f7a": "ホストを管理…",
           "6e7f8a9b0c": "ホストを削除…",
-          "repair": "Re-pair…"
+          "repair": "再ペアリング…"
         },
         "WorkspaceKanbanDrawer": {
           "1975a4e480": "タスクステータスの同期に失敗しました",
@@ -9227,7 +9234,7 @@
           "c34fb1098d": "ターミナルタブが閉じられ、シャットダウンリクエストが送信されました。",
           "d9657ac204": "ターミナルセッションのシャットダウンリクエストが送信されました。",
           "e8f25bd903": "ターミナルクリーンアップを完了できませんでした。",
-          "01d6b7c64e": "ターミナルを開くと Agent が再起動します。リモートホスト上のターミナルは影響を受けません。",
+          "01d6b7c64e": "開いているターミナルと Agent が再起動します。リモートホスト上のターミナルは影響を受けません。",
           "922548bc66": "ターミナルサービスを再起動しますか?",
           "confirmRestart": "再起動",
           "busyRestarting": "再起動中…",
@@ -9235,7 +9242,7 @@
           "busyKilling": "終了中…"
         },
         "MacFolderAccessFixDialog": {
-          "stepAllow": "ファイルとフォルダーで Orca を許可する",
+          "stepAllow": "「ファイルとフォルダ」で Orca を許可する",
           "openSystemSettings": "システム設定を開く",
           "stepRestart": "Orca のターミナルサービスを再起動",
           "restartConsequence": "ターミナルを開くと Agent が再起動します。",
@@ -10234,7 +10241,7 @@
           "0cb93240b8": "システムは通知を表示しませんでした",
           "145227ca2b": "設定を開く",
           "d3d54e0915": "テスト通知が送信されました",
-          "115437bc35": "macOS バナーが表示されない場合は、Orca の通知を許可するを有効にします。",
+          "115437bc35": "macOS バナーが表示されない場合は、Orca の「通知を許可」をオンにしてください。",
           "7f45542625": "テスト通知が要求されました",
           "98d70fb261": "カスタム通知音を再生できませんでした",
           "c83b05a055": "このシステムでは通知はサポートされていません",
@@ -10644,8 +10651,8 @@
           "accessRevoked": "{{value0}} はこのコンピュータからの接続を受け付けなくなりました。新規アクセスリンクで再度ペアリングしてください。",
           "managedAccessRevoked": "{{value0}} はこのコンピューターを受け付けなくなり、Orca は SSH 経由で再ペアリングできませんでした。接続してもう一度お試しください。",
           "connectAccessRevoked": "{{value0}} はこのコンピューターを受け付けなくなりました。接続してもう一度お試しください。",
-          "repair": "Re-pair…",
-          "serverAccessRevoked": "Access revoked",
+          "repair": "再ペアリング…",
+          "serverAccessRevoked": "アクセス取り消し済み",
           "pairedTwice": "{{value0}} と同じサーバーが二重にペアリングされています。プロジェクトを編集できるよう、どちらかを削除してください。",
           "serverReplaced": "{{value0}} はこのコンピューターとペアリングした Orca サーバーではありません。Orca が別の SSH ユーザーとして接続しているか、サーバーが再インストールされました。ここで ⋯ メニューから「登録を解除…」を選び、SSH ホストに接続して現在のサーバーとペアリングしてください。",
           "6f303a89a3": "サーバーを切り替え",
@@ -11111,7 +11118,7 @@
           "2fba319f21": "レンダリング",
           "b637dd57a7": "WSL",
           "f61ac77f16": "Git Bash",
-          "0f1b8669e6": "コマンドプロンプト",
+          "0f1b8669e6": "コマンド プロンプト",
           "eb7fc4d98a": "PowerShell",
           "09bf02de9a": "新規ターミナルペインを開くときに使用されるシェル。新規ターミナルに対して有効になります。",
           "bd68f3170d": "Windows 上の新規ターミナルペインのデフォルトシェルを選択します。",
@@ -14880,10 +14887,10 @@
           "settingDescription": "追加した各 WSL 2 ディストリビューション内で Orca サーバーを実行し、Git、ファイル、ターミナルを Linux でネイティブに動作させます。オフにするとホストの追加やプロジェクトの移動ができなくなりますが、保存済みのホストは引き続きプロジェクトを提供します。"
         },
         "RuntimeRepairDialog": {
-          "title": "Re-pair {{name}}",
-          "submit": "Re-pair",
-          "success": "Re-paired with {{name}}",
-          "failed": "Re-pair failed",
+          "title": "{{name}} を再ペアリング",
+          "submit": "再ペアリング",
+          "success": "{{name}} と再ペアリングしました",
+          "failed": "再ペアリングに失敗しました",
           "descriptionShareComputer": "{{name}} はこのコンピューターを受け付けなくなりました。{{name}} で「設定 → リモート Orca サーバー → このコンピューターを共有」を開き、別の Orca 用のリンクを作成してここに貼り付けてください。"
         },
         "usageCredentialHost": {
@@ -17470,7 +17477,7 @@
           "powerShell": "PowerShell",
           "powerShellPwsh": "利用可能な場合は PowerShell 7+ を使い、代わりに Windows PowerShell を使用します。",
           "powerShellInbox": "対応するすべての Windows に搭載されている Windows PowerShell を使います。",
-          "commandPrompt": "コマンドプロンプト",
+          "commandPrompt": "コマンド プロンプト",
           "commandPromptDescription": "従来の cmd.exe の動作で新規ターミナルペインを開きます。",
           "gitBash": "Git Bash",
           "gitBashDescription": "Unix スタイルのシェル操作には Git for Windows の bash.exe を使います。",
@@ -17497,7 +17504,7 @@
             "permission": {
               "card": {
                 "f696515944": "macOS のダイアログで許可をクリックします。",
-                "721d2bedb6": "システム設定で Orca の通知を許可するをオンにします。"
+                "721d2bedb6": "システム設定で Orca の「通知を許可」をオンにします。"
               }
             }
           }
@@ -17590,7 +17597,8 @@
             "browseFolderHelp": "このホスト上の既存のチェックアウトまたはフォルダーを使用します。",
             "cloneFromUrl": "URL からクローン",
             "cloneFromUrlHelp": "このリポジトリのクローンを {{host}} に作成します。",
-            "saveLocation": "場所を設定する"
+            "saveLocation": "場所を設定する",
+            "projectType": "プロジェクトのタイプ"
           },
           "projectCombobox": {
             "recentHeading": "最近",
@@ -22188,6 +22196,7 @@
           "xhigh": "最高",
           "max": "最大",
           "ultra": "ウルトラ",
+          "persistent": "持続",
           "standard": "標準"
         },
         "noCommandsOrSkills": "一致するコマンドやスキルがありません",
@@ -23800,6 +23809,7 @@
         "notSent": "送信されませんでした: {{agent}} にサインインしていません。",
         "notSignedIn": "{{agent}} にサインインしていません。",
         "notSignedInOnAccount": "{{agent}} に「{{account}}」アカウントでサインインしていません。",
+        "notSignedInOnHost": "{{host}} の {{agent}} にサインインしていません。",
         "switchedAccountNotSignedIn": "Orca はこのチャットを「{{account}}」アカウントに切り替えましたが、そのアカウントにはサインインしていません。",
         "opensAntigravitySettings": "設定 → アカウント → Antigravity を開きます",
         "signIn": "サインイン",
@@ -23817,10 +23827,6 @@
         "settings": "サインイン設定…",
         "switched": "Antigravity は {{method}} を使用するようになりました。",
         "switchFailed": "Orca は Antigravity のサインイン方法を変更できませんでした。もう一度お試しください。",
-        "confirmTitle": "{{method}} に切り替えますか?",
-        "confirmBody": "このホストで実行中の Antigravity チャットが再起動します。進行中の返信は停止しますが、会話は残ります。",
-        "cancel": "キャンセル",
-        "confirm": "切り替え",
         "otherWays": "API キーまたは gcloud でサインインすることもできます。",
         "moreOptions": "その他のオプション…",
         "useApiKey": "Gemini API キーを使用",
@@ -25526,7 +25532,7 @@
       "useDaemonActions": {
         "restartFailed": "ターミナルサービスを再起動できませんでした。",
         "killAllSessionsDescription": "すべてのターミナルセッションとその Agent を終了します（タブが開いていないものも含む）。未保存の作業は失われます。",
-        "someSessionsUnchecked": "Some sessions couldn’t be checked."
+        "someSessionsUnchecked": "一部のセッションを確認できませんでした。"
       }
     },
     "sidebar": {
@@ -26249,11 +26255,9 @@
     },
     "signInImport": {
       "title": "{{browser}} で {{site}} にサインインしていますか?",
-      "detail": "{{browser}} ({{profile}}) から {{site}} の Cookie をインポートすると、そのログインをここで使えます。ほかのサイトは変わりません。",
       "never": "このサイトでは確認しない",
       "importing": "インポート中…",
       "retry": "再試行",
-      "import": "{{browser}} からインポート",
       "notNow": "後で",
       "imported_other": "{{browser}} から {{site}} の Cookie を {{count}} 件インポートしました",
       "importedCount_other": "{{browser}} から {{site}} の Cookie を {{countLabel}} 件インポートしました",
@@ -26597,6 +26601,47 @@
     },
     "agentMarkStack": {
       "summary": "{{agents}} · {{status}}"
+    },
+    "windowMarker": {
+      "inAnotherWindow": "別のウィンドウで開いています",
+      "inOtherWindows": "他のウィンドウで開いています",
+      "aggregateNeedsYou": "{{count}} 件の要対応",
+      "aggregateFailed": "{{count}} 件失敗",
+      "aggregateWorking": "{{count}} 件作業中",
+      "aggregateDone": "{{count}} 件完了"
+    },
+    "windowMenu": {
+      "openInNewWindow": "新規ウィンドウで開く",
+      "openCountInNewWindow_one": "{{count}} 件のワークスペースを新規ウィンドウで開く",
+      "openCountInNewWindow_other": "{{count}} 件のワークスペースを新規ウィンドウで開く",
+      "openProjectInNewWindow": "プロジェクトを新規ウィンドウで開く",
+      "moveToWindow": "ウィンドウへ移動",
+      "showWindow": "ウィンドウを表示",
+      "mainWindow": "メインウィンドウ",
+      "moveBackToMainWindow": "メインウィンドウに戻す",
+      "moveCountBackToMainWindow": "{{count}} 件をメインウィンドウに戻す",
+      "showHostWindow": "{{host}}（ウィンドウを表示）",
+      "moveHostBackToMain": "{{host}}（メインに戻す）",
+      "floatingTerminal": "フローティングターミナル",
+      "destinationsFailed": "ウィンドウ操作を読み込めませんでした。",
+      "busy": "ワークスペースはすでにウィンドウ間で移動中です。",
+      "archived": "アーカイブ済みのワークスペースは新規ウィンドウで開けません。",
+      "notFound": "ワークスペースは利用できなくなりました。",
+      "failed": "ワークスペースをウィンドウへ移動できませんでした。",
+      "projectOpenFailed": "プロジェクトを新規ウィンドウで開けませんでした。",
+      "moveBackFailed": "プロジェクトをメインウィンドウに戻せませんでした。",
+      "thisComputer": "このコンピュータ"
+    },
+    "projectWindow": {
+      "searchProject": "{{project}} を検索",
+      "settingsOpensInMain": "設定（メインウィンドウで開きます）",
+      "emptyWorkspaces": "{{project}} にワークスペースはありません",
+      "markerWindow": "ウィンドウ {{number}}",
+      "markerOtherWindow": "別のウィンドウ"
+    },
+    "botWindow": {
+      "offlineNotice": "ホストがオフラインです。再接続されるまで操作できません。",
+      "offlineBot": "オフラインのボット"
     }
   },
   "editor": {
@@ -27659,6 +27704,8 @@
       "systemDefault": "システムのデフォルト",
       "unnamedAccount": "Claude アカウント",
       "systemDefaultNamed": "システムのデフォルト: {{value0}}",
+      "systemDefaultMissingSignIn": "{{value0}} の Claude サインインが見つかりません。",
+      "systemDefaultExpiredSignIn": "{{value0}} の Claude ログインは再サインインが必要です。",
       "systemDefaultIsSaved": "システムのデフォルトは {{value0}} としてサインインしており、これは保存済みのアカウントでもあります。以前のバージョンの Orca がそのログインをここにコピーした可能性があります。自分のログインでない場合は、システムのデフォルトを選択して claude /login を実行してください。",
       "systemDefaultIsSavedDismiss": "閉じる",
       "signInRequired": "このアカウントを使用するにはもう一度サインインしてください",
@@ -27900,7 +27947,7 @@
       "alsoStop": "実行中のサーバーも停止する（Orca の外も含め、それを使うすべての Codex セッションが閉じます）",
       "couldNotTurnOff": "共有をオフにできませんでした。",
       "stopFailedAfterOff": "共有はオフになりましたが、サーバーは停止しませんでした。",
-      "turnOffAndStop": "Turn off and stop server"
+      "turnOffAndStop": "共有をオフにしてサーバーを停止"
     },
     "paneMove": {
       "failed": "ペインを新規タブに移動できませんでした。"
@@ -30290,7 +30337,7 @@
     "repaired": "Orca が権限を修復しました。適用するにはリロードしてください。",
     "repairing": "Orca が権限を修復しています。",
     "repairFailed": "Orca は権限を修復できませんでした。通常、フォルダーへの操作に管理者権限が必要な場合に発生します。",
-    "runCommands": "管理者権限のコマンドプロンプトで次のコマンドを実行し、Orca を再起動してください:"
+    "runCommands": "管理者権限のコマンド プロンプトで次のコマンドを実行し、Orca を再起動してください:"
   },
   "pet": {
     "importErrors": {
@@ -31409,7 +31456,8 @@
       "hideShared": "共有 Agent を非表示",
       "hideSleepingBots": "スリープ中のボットを非表示",
       "hideSleepingBotsAria": "実行中・要確認・未読のないボットを非表示にする",
-      "noneMatch": "これらのフィルターに一致するボットはありません。"
+      "noneMatch": "これらのフィルターに一致するボットはありません。",
+      "hidePoppedOut": "別ウィンドウのボットを隠す"
     },
     "new": {
       "agentClaude": "Claude Code",
@@ -31588,7 +31636,7 @@
         "title": "サインインして接続",
         "note": "ブラウザで Google のサインイン画面が開きます。Google のサインイン情報はこのコンピュータに残ります。",
         "warning": "このアプリはあなたが作成したばかりのものなので、Google に警告が表示されます。「詳細」、「Orca に移動」の順に選択し、次の画面ですべてのチェックボックスにチェックを入れてください。",
-        "noteOnHost": "{{host}} 用の Orca ブラウザで Google のサインイン画面が開きます。Google のサインイン情報は {{host}} に残ります。"
+        "noteOnHost": "ブラウザで Google のサインイン画面が開きます。Google のサインイン情報は {{host}} に残ります。"
       },
       "connected": {
         "heading": "Google に接続済み",
@@ -33067,7 +33115,8 @@
       "deliveryUnconfirmed": "配信未確認",
       "starting": "開始中…",
       "notStarted": "未開始",
-      "renameThreadNeedsHostUpdate": "スレッド名を変更するには、{{host}} の Orca を更新してください。"
+      "renameThreadNeedsHostUpdate": "スレッド名を変更するには、{{host}} の Orca を更新してください。",
+      "claimWindowFailed": "このグループをこのウィンドウに追加できませんでした。"
     },
     "import": {
       "nudgeOne": "{{app}} にボットが見つかりました。",
@@ -33411,8 +33460,6 @@
       "createBotToConnect": "接続するには {{host}} でボットを作成してください。",
       "botWorkspaceUnavailable": "この Agent のワークスペースは現在ここで利用できないため、そこでページを開けません。",
       "signIn": {
-        "waitingFirst": "{{host}} で使用する Orca アカウントで、{{host}} 用の Orca ブラウザからサインインしてください。ページに {{code}} が表示されていることを確認してください。",
-        "waiting": "{{host}} の Orca のブラウザで承認してください。ページに {{code}} が表示されていることを確認してください。",
         "copied": "リンクをコピーしました。",
         "copyLink": "リンクをコピー",
         "cancel": "キャンセル",
@@ -34326,6 +34373,33 @@
       "ownerOffline": "{{ownerName}} のコンピュータはオフラインです",
       "unshared": "この Agent の共有は解除されました。"
     },
+    "windowMenu": {
+      "busy": "ボットはすでにウィンドウ間で移動中です。",
+      "notFound": "ボットは利用できなくなりました。",
+      "failed": "ボットを新規ウィンドウで開けませんでした。",
+      "moveBackFailed": "ボットをメインウィンドウに戻せませんでした。",
+      "moveBackToMainWindow": "メインウィンドウに戻す",
+      "openCountInNewWindow_one": "{{count}} 件のボットを新規ウィンドウで開く",
+      "openCountInNewWindow_other": "{{count}} 件のボットを新規ウィンドウで開く"
+    },
+    "batchMenu": {
+      "pauseDisabled": "ボットを一時停止",
+      "pauseCount_one": "{{count}} 件のボットを一時停止",
+      "pauseCount_other": "{{count}} 件のボットを一時停止",
+      "resumeCount_one": "{{count}} 件のボットを再開",
+      "resumeCount_other": "{{count}} 件のボットを再開",
+      "markCountRead": "{{count}} 件を既読にする",
+      "markCountUnread": "{{count}} 件を未読にする",
+      "deleteDisabled": "ボットを削除…",
+      "deleteCount_one": "{{count}} 件のボットを削除…",
+      "deleteCount_other": "{{count}} 件のボットを削除…",
+      "deleteTitle_one": "{{count}} 件のボットを削除しますか？",
+      "deleteTitle_other": "{{count}} 件のボットを削除しますか？",
+      "deleteDescription": "フォルダーはソウルとメモリーとともにディスクに残ります：{{names}}。",
+      "deleteConfirm_one": "{{count}} 件のボットを削除",
+      "deleteConfirm_other": "{{count}} 件のボットを削除",
+      "andMore": "{{names}} 他 {{count}} 件"
+    },
     "sideChats": "サイドチャット",
     "imessage": {
       "description": "Mac の iMessage でチャットします。",
@@ -34450,7 +34524,7 @@
   "crashReport": {
     "freeze": {
       "includeRedacted": "保存済みのフリーズレポートと最近のログを含める（秘匿化済み）",
-      "uncheckAttachments": "Uncheck \"Include the saved freeze report and recent logs (redacted)\" and try again, or copy the details.",
+      "uncheckAttachments": "「保存済みのフリーズレポートと最近のログを含める（秘匿化済み）」のチェックを外してもう一度試すか、詳細をコピーしてください。",
       "attachmentsOmitted": "保存済みのフリーズレポートと診断ログは添付されませんでした: {{value0}}",
       "description": "何が起きたのかを把握するため、保存済みのフリーズレポートを送信してください。",
       "notSent": "フリーズレポートを送信できませんでした",
@@ -34560,6 +34634,7 @@
     "offline": "オフライン",
     "unconfirmed": "未確認",
     "loading": "読み込み中…",
+    "choose": "選択…",
     "automaticHelp": "セッションの合間に対応する CLI を更新",
     "veto": "{{host}} では自動更新を利用できません",
     "saved": "保存済み",
@@ -35047,6 +35122,65 @@
     "ready": "Orca の準備完了",
     "readyTitle": "Orca v{{v}} の準備完了",
     "restart": "再起動"
+  },
+  "window": {
+    "workspaceHeader": {
+      "moveBack": "戻す",
+      "moveBackToMain": "メインウィンドウに戻す",
+      "moveBackToProject": "プロジェクトウィンドウに戻す",
+      "moveBackToBot": "ボットウィンドウに戻す"
+    },
+    "tabHeader": {
+      "moveBackTo": "{{window}} に戻す",
+      "showWindow": "{{window}} を表示"
+    },
+    "split": {
+      "allTabsElsewhere": "すべてのタブは他のウィンドウにあります"
+    },
+    "ownership": {
+      "showAction": "表示",
+      "moveFailedTitle": "ワークスペースをウィンドウへ移動できませんでした",
+      "reparentedTitle": "{{name}} は親とともに {{window}} へ移動しました",
+      "moveFailedNoActiveWorkspace": "新規ウィンドウへ移動する前にワークスペースを選択してください",
+      "moveFailedArchived": "アーカイブ済みのワークスペースは新規ウィンドウで開けません"
+    }
+  },
+  "ownership": {
+    "createdElsewhere": {
+      "title": "{{name}} を {{window}} に作成しました",
+      "projectDescription": "{{project}} は専用のウィンドウで開かれています。",
+      "show": "表示",
+      "openWindow": "{{window}} を開く",
+      "agentLaunchFailedTitle": "{{window}} で Agent を起動できませんでした",
+      "agentLaunchFailedWithReason": "{{name}} は作成されましたが、Agent が起動しませんでした：{{reason}}",
+      "agentLaunchFailedDescription": "{{name}} は作成されましたが、Agent が起動しませんでした。開いて手動で起動してください。",
+      "agentLaunchTimedOutTitle": "{{window}} の応答がタイムアウトしました",
+      "agentLaunchTimedOutDescription": "{{name}} は作成されましたが、{{window}} から Agent 起動の確認がありませんでした。再起動する前に {{window}} を開いて確認してください。",
+      "promptCopied": "プロンプトをクリップボードにコピーしました",
+      "copyPrompt": "プロンプトをコピー",
+      "launchUnavailable": "ウィンドウをまたいだ Agent 起動は利用できません。",
+      "launchFailedFallback": "所有ウィンドウで Agent を起動できませんでした。"
+    },
+    "launchAgent": {
+      "workspaceMissing": "所有ウィンドウにワークスペースが見つかりませんでした。"
+    }
+  },
+  "floatingTerminal": {
+    "claimFailed": "フローティングターミナルをこのウィンドウへ移動できませんでした。"
+  },
+  "tabWindow": {
+    "moveToNewWindow": "新規ウィンドウへ移動",
+    "moveToWindow": "ウィンドウへ移動",
+    "moveGroupToNewWindow": "グループを新規ウィンドウへ移動",
+    "moveGroupToWindow": "グループをウィンドウへ移動",
+    "busy": "このワークスペースはすでにウィンドウ間で移動中です。",
+    "notFound": "このタブはもう開いていません。",
+    "failed": "そのウィンドウへ移動できませんでした。",
+    "showWindow": "ウィンドウを表示",
+    "moveBack": "戻す",
+    "moveBackFailed": "タブを戻せませんでした。",
+    "chip_one": "{{window}} に {{count}} 件のタブ",
+    "chip_other": "{{window}} に {{count}} 件のタブ"
   },
   "agentOptions": {
     "modelDescription": {

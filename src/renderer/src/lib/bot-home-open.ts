@@ -27,6 +27,15 @@ import {
 } from './shared-bot-pending-open'
 import { isSharedBotPlaceholder } from './shared-bot-placeholder'
 import { activateAndRevealFolderWorkspace } from './workspace/activation/worktree-activation'
+import {
+  isTabOwnedByThisWindow,
+  routeWorkspaceSelectionToOwner
+} from './workspace/ownership/window-ownership-client'
+import {
+  isBotHomeTabOwnedLocally,
+  isFromOwnerRouting,
+  routeBotHomeTabToOwner
+} from './workspace/ownership/route-bot-open'
 
 /** Keeps the bot's Chat, its Home tab, or creates one if it has none that still fits. */
 export async function openBotChat(bot: BotRef, rpc?: BotHomeOpenOptions['rpc']): Promise<string> {
@@ -47,8 +56,31 @@ export const openBotHome = (bot: Bot): boolean =>
     // Bots are not rows of the workspace list, so there is nothing there to reveal.
     revealInSidebar: false,
     // Its surface is this account's Home chat, which BotHomeChat opens on the page: never a seeded terminal.
-    providesInitialSurface: true
+    providesInitialSurface: true,
+    ...(isFromOwnerRouting() ? { fromOwnerRouting: true } : {})
   }) !== false
+
+function selectLocalActiveTabForWorktree(
+  state: ReturnType<typeof useAppStore.getState>,
+  worktreeId: string,
+  hostId: Bot['hostId']
+) {
+  const activeTab = selectActiveTabForWorktree(state, worktreeId)
+  if (activeTab && isTabOwnedByThisWindow(worktreeId, activeTab.id, hostId)) {
+    return activeTab
+  }
+  const tabs = state.unifiedTabsByWorktree[worktreeId] ?? []
+  for (const group of state.groupsByWorktree[worktreeId] ?? []) {
+    if (!group.activeTabId) {
+      continue
+    }
+    const candidate = tabs.find((tab) => tab.id === group.activeTabId)
+    if (candidate && isTabOwnedByThisWindow(worktreeId, candidate.id, hostId)) {
+      return candidate
+    }
+  }
+  return null
+}
 
 /**
  * Opens the bot's workspace on its last active tab, falling back to Home only when the workspace
@@ -70,11 +102,21 @@ export async function openBotWorkspace(
     return false
   }
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
+  // Route popped-out bots via workspace selection so the owning window keeps its active chat instead of forcing Home.
+  if (!isFromOwnerRouting() && routeWorkspaceSelectionToOwner(worktreeId, bot.hostId)) {
+    return true
+  }
   const hadPending = readSharedBotPendingOpen() !== null
   const opened =
     Boolean(useAppStore.getState().getKnownWorktreeById(worktreeId, bot.hostId)) && openBotHome(bot)
-  const activeTab = opened ? selectActiveTabForWorktree(useAppStore.getState(), worktreeId) : null
+  const activeTab = opened
+    ? selectLocalActiveTabForWorktree(useAppStore.getState(), worktreeId, bot.hostId)
+    : null
   if (activeTab) {
+    const currentState = useAppStore.getState()
+    if (currentState.activeGroupIdByWorktree[worktreeId] !== activeTab.groupId) {
+      currentState.focusGroup(worktreeId, activeTab.groupId)
+    }
     if (activeTab.contentType === 'agent-session') {
       requestNativeChatComposerFocus(activeTab.id)
     }
@@ -109,6 +151,36 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
     )
   }
   cancelPendingBotThreadOpen()
+  const readChatSessionId = (): Promise<string | null> =>
+    openBotChat(bot, options?.rpc).catch((error: unknown) => {
+      if (options?.rpc) {
+        throw error
+      }
+      console.error('Failed to open the bot chat:', error)
+      return null
+    })
+  // Why async too: the owner route resolves the chat before it applies `current`, so a passed
+  // deadline or a revoked approval must stop `bots.chat.open` here, and stop the routing itself.
+  const routeStillWanted = async (): Promise<boolean> =>
+    options?.current?.() !== false && (options?.beforeEffect ? await options.beforeEffect() : true)
+  if (!isBotHomeTabOwnedLocally(bot)) {
+    let superseded = false
+    const routed = await routeBotHomeTabToOwner(
+      bot,
+      async () => {
+        if (!(await routeStillWanted())) {
+          superseded = true
+          return null
+        }
+        return readChatSessionId()
+      },
+      () => !superseded && options?.current?.() !== false,
+      { draft: options?.draft }
+    )
+    if (routed !== null) {
+      return routed
+    }
+  }
   const intent = watchChatOpenIntent()
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
   let callerCurrentActive = true
@@ -155,13 +227,7 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
     if (!(await effectStillWanted())) {
       return false
     }
-    const chatSessionId = await openBotChat(bot, options?.rpc).catch((error: unknown) => {
-      if (options?.rpc) {
-        throw error
-      }
-      console.error('Failed to open the bot chat:', error)
-      return null
-    })
+    const chatSessionId = await readChatSessionId()
     pickFence.setSessionId(chatSessionId)
     if (!(await effectStillWanted(chatSessionId))) {
       return false

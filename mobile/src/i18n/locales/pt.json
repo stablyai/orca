@@ -753,6 +753,7 @@
       "noEffortLevels": "Nenhum nível de esforço disponível",
       "toggleOption": "Alternar {{value0}}",
       "ultra": "Ultra",
+      "persistent": "Persistente",
       "xhigh": "Extra alto",
       "xhighShort": "Extra alto",
       "ultracode": "Ultracode"
@@ -9931,6 +9932,7 @@
     "allWorkspaces": "Todos os espaços de trabalho",
     "includingLater": "Incluindo os adicionados depois",
     "appliesToNewNote": "As alterações valem para novas sessões.",
+    "workspacesBotsHint": "Para bots, ative também “{{setting}}” nas configurações de Ferramentas de cada bot.",
     "allAgents": "Todos os agentes",
     "agentsOf": "{{on}} de {{total}}",
     "workspacesAll": "Todos",

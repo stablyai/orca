@@ -6,6 +6,7 @@ import {
   readdir,
   readFile,
   readlink,
+  realpath,
   rm,
   stat,
   symlink,
@@ -25,7 +26,10 @@ import {
   prepareAntigravitySessionStore,
   resolveAntigravitySessionSlot
 } from './antigravity-session-store'
-import { deleteAntigravitySessionSlot } from './antigravity-session-slot-cleanup'
+import {
+  deleteAntigravitySessionSlot,
+  stripAntigravitySessionSlotDir
+} from './antigravity-session-slot-cleanup'
 
 const dirs: string[] = []
 const makeRoot = async (prefix: string) => {
@@ -234,7 +238,7 @@ describe('antigravity per-chat session store', () => {
         const slotId = join(antigravitySessionSlotDir(dataDir, sessionId), 'installation_id')
         expect((await stat(slotId)).ino).toBe(home.ino)
       }
-      expect(await readdir(canonical)).toEqual(['installation_id'])
+      expect((await readdir(canonical)).sort()).toEqual(['installation_id', 'plugin_bin'])
     }
   )
 
@@ -609,5 +613,133 @@ describe('antigravity per-chat session store', () => {
       })
     ).rejects.toThrow('aborted-mid-prep')
     expect(new Set(await readdir(join(dataDir, 'agy-sessions')))).toEqual(beforeSlots)
+  })
+
+  it('shares plugin_bin via Orca fallback when canonical is absent, then canonical once present, replacing legacy slot copies', async () => {
+    const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-plugin-bin-')
+    const prepare = (sessionId: string) =>
+      prepareAntigravitySessionStore({
+        dataDirectory: dataDir,
+        sessionId,
+        geminiDir,
+        canonicalAppDataDir: canonical,
+        isOrcaOwnedHome: false,
+        userHome,
+        isGoogleLogin: true,
+        clearOverrideAuthState: false
+      })
+
+    // Missing canonical is never created; slots share Orca's fallback folder outside agy-sessions.
+    const { slotDir: coldSlot } = await prepare('chat-no-canon')
+    await expect(stat(canonical)).rejects.toMatchObject({ code: 'ENOENT' })
+    const fallbackRoot = join(dataDir, 'agy-plugin-bin')
+    expect((await lstat(join(coldSlot, 'plugin_bin'))).isSymbolicLink()).toBe(true)
+    expect(await realpath(join(coldSlot, 'plugin_bin'))).toBe(await realpath(fallbackRoot))
+    await mkdir(join(coldSlot, 'plugin_bin', 'gcalendar'), { recursive: true })
+    await writeFile(join(coldSlot, 'plugin_bin', 'gcalendar', 'gcalendar'), 'fallback-bin')
+    const { slotDir: secondCold } = await prepare('chat-no-canon-2')
+    expect(await readFile(join(secondCold, 'plugin_bin', 'gcalendar', 'gcalendar'), 'utf8')).toBe(
+      'fallback-bin'
+    )
+
+    // Once canonical exists, slots link to canonical/plugin_bin and swap out legacy real copies.
+    await mkdir(canonical, { recursive: true })
+    const { slotDir: firstSlot } = await prepare('chat-first')
+    expect(await realpath(join(firstSlot, 'plugin_bin'))).toBe(
+      await realpath(join(canonical, 'plugin_bin'))
+    )
+    await mkdir(join(firstSlot, 'plugin_bin', 'gcalendar'), { recursive: true })
+    await writeFile(join(firstSlot, 'plugin_bin', 'gcalendar', 'gcalendar'), 'v1-bin', {
+      mode: 0o755
+    })
+
+    const legacySlot = antigravitySessionSlotDir(dataDir, 'chat-legacy-pbin')
+    await mkdir(join(legacySlot, 'plugin_bin', 'gcalendar'), { recursive: true })
+    await writeFile(join(legacySlot, 'plugin_bin', 'gcalendar', 'gcalendar'), 'stale-slot-copy')
+    await prepare('chat-legacy-pbin')
+    expect((await lstat(join(legacySlot, 'plugin_bin'))).isSymbolicLink()).toBe(true)
+    expect(await readFile(join(legacySlot, 'plugin_bin', 'gcalendar', 'gcalendar'), 'utf8')).toBe(
+      'v1-bin'
+    )
+    expect((await readdir(legacySlot)).some((n) => n.startsWith('.plugin_bin.'))).toBe(false)
+
+    // Deleting a linked slot never touches canonical plugin_bin; if canonical vanishes later,
+    // prepare re-links to fallback instead of leaving a dangling symlink.
+    await deleteAntigravitySessionSlot(dataDir, 'chat-first', { userHome })
+    expect(await readFile(join(canonical, 'plugin_bin', 'gcalendar', 'gcalendar'), 'utf8')).toBe(
+      'v1-bin'
+    )
+    await rm(canonical, { recursive: true, force: true })
+    await prepare('chat-legacy-pbin')
+    expect(await realpath(join(legacySlot, 'plugin_bin'))).toBe(await realpath(fallbackRoot))
+  })
+
+  it('guards aliased canonical plugin_bin from deletion and strips only real slot copies and swap backups at rest', async () => {
+    const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-plugin-bin-guard-')
+    await mkdir(canonical, { recursive: true })
+    const prepare = (sessionId: string) =>
+      prepareAntigravitySessionStore({
+        dataDirectory: dataDir,
+        sessionId,
+        geminiDir,
+        canonicalAppDataDir: canonical,
+        isOrcaOwnedHome: false,
+        userHome,
+        isGoogleLogin: true,
+        clearOverrideAuthState: false
+      })
+
+    // Data-loss & ELOOP guard: if canonical/plugin_bin resolves to or inside slot/plugin_bin,
+    // prepare leaves the real directory intact instead of deleting it or creating a symlink loop.
+    if (process.platform !== 'win32') {
+      const aliasedSlot = antigravitySessionSlotDir(dataDir, 'chat-aliased')
+      const nestedTarget = join(aliasedSlot, 'plugin_bin', 'nested')
+      await mkdir(nestedTarget, { recursive: true })
+      await writeFile(join(nestedTarget, 'keep'), 'precious')
+      await symlink(nestedTarget, join(canonical, 'plugin_bin'))
+      await prepare('chat-aliased')
+      await stripAntigravitySessionSlotDir(aliasedSlot, userHome)
+      expect(await stripAntigravitySessionSlotDir(aliasedSlot, userHome)).toBe(false)
+      expect(await readFile(join(nestedTarget, 'keep'), 'utf8')).toBe('precious')
+      await rm(join(canonical, 'plugin_bin'), { force: true })
+
+      const emptyAliasSlot = antigravitySessionSlotDir(dataDir, 'chat-empty-aliased')
+      await mkdir(join(emptyAliasSlot, 'plugin_bin'), { recursive: true })
+      await symlink(join(emptyAliasSlot, 'plugin_bin'), join(canonical, 'plugin_bin'))
+      await prepare('chat-empty-aliased')
+      expect((await lstat(join(emptyAliasSlot, 'plugin_bin'))).isDirectory()).toBe(true)
+      expect((await lstat(join(emptyAliasSlot, 'plugin_bin'))).isSymbolicLink()).toBe(false)
+      await rm(join(canonical, 'plugin_bin'), { force: true })
+
+      // Same alias protection holds for Orca-owned homes during idle strip.
+      const orcaHomeCanon = join(dataDir, 'antigravity-agy-chat', 'antigravity-acp')
+      await mkdir(orcaHomeCanon, { recursive: true })
+      const orcaAliasedSlot = antigravitySessionSlotDir(dataDir, 'chat-orca-aliased')
+      const orcaNested = join(orcaAliasedSlot, 'plugin_bin', 'nested')
+      await mkdir(orcaNested, { recursive: true })
+      await writeFile(join(orcaNested, 'keep'), 'orca-precious')
+      await symlink(orcaNested, join(orcaHomeCanon, 'plugin_bin'))
+      expect(await stripAntigravitySessionSlotDir(orcaAliasedSlot, userHome)).toBe(false)
+      expect(await readFile(join(orcaNested, 'keep'), 'utf8')).toBe('orca-precious')
+      await rm(join(orcaHomeCanon, 'plugin_bin'), { force: true })
+    }
+
+    // Strip at rest keeps shared symlinks (no churn) and removes real copies plus swap backups.
+    const { slotDir: linkedSlot } = await prepare('chat-linked')
+    await stripAntigravitySessionSlotDir(linkedSlot, userHome)
+    expect(await stripAntigravitySessionSlotDir(linkedSlot, userHome)).toBe(false)
+    expect((await lstat(join(linkedSlot, 'plugin_bin'))).isSymbolicLink()).toBe(true)
+
+    const idleLegacy = antigravitySessionSlotDir(dataDir, 'chat-idle-legacy')
+    await mkdir(join(idleLegacy, 'plugin_bin', 'gmail'), { recursive: true })
+    await writeFile(join(idleLegacy, 'plugin_bin', 'gmail', 'gmail'), 'idle-bloat')
+    await mkdir(join(idleLegacy, '.plugin_bin.999-abc.old'), { recursive: true })
+    await writeFile(join(idleLegacy, '.plugin_bin.999-abc.old', 'stale'), 'leftover')
+    expect(await stripAntigravitySessionSlotDir(idleLegacy, userHome)).toBe(true)
+    await expect(lstat(join(idleLegacy, 'plugin_bin'))).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(lstat(join(idleLegacy, '.plugin_bin.999-abc.old'))).rejects.toMatchObject({
+      code: 'ENOENT'
+    })
+    expect(await stripAntigravitySessionSlotDir(idleLegacy, userHome)).toBe(false)
   })
 })

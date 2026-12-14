@@ -744,6 +744,7 @@
       "noEffortLevels": "没有可用的推理强度选项",
       "toggleOption": "切换{{value0}}",
       "ultra": "极致",
+      "persistent": "持续",
       "xhigh": "Extra high",
       "xhighShort": "XHigh"
     },
@@ -9695,6 +9696,7 @@
     "allWorkspaces": "所有工作区",
     "includingLater": "包括之后添加的工作区",
     "appliesToNewNote": "更改将应用于新会话",
+    "workspacesBotsHint": "Bot 还需在各自的工具设置中开启“{{setting}}”。",
     "allAgents": "所有智能体",
     "agentsOf": "{{on}}/{{total}}",
     "workspacesAll": "全部",
