@@ -67,7 +67,9 @@ export async function readdGuard(
     return undefined
   }
   return async (added) => {
-    const owner = ownerTypedWords([{ title: null, lines: ownerChatLines(turn, 0) }])
+    // Only the owner's lines are read, and those need no turn records.
+    const lines = ownerChatLines({ items: turn, submissions: [] }, 0)
+    const owner = ownerTypedWords([{ title: null, lines }])
     const rows = await record.history(botId).catch(() => [])
     const out = linesToKeepOut(added, rows, owner.flat().join('\n'), now)
     const today = botMemoryDate(new Date(now))
