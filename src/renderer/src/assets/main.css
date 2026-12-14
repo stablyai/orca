@@ -3908,10 +3908,10 @@ html.native-shell .app-layout {
   animation: none;
 }
 
-/* The worker chip's running dot grid: an opacity-only wave (compositor), each cell delayed by its diagonal. */
+/* Six steps per half-second fade keep the worker wave on the spinner's 12 Hz clock. */
 @keyframes worker-dock-dot-wave {
   0%,
-  60%,
+  50%,
   100% {
     opacity: 0.3;
   }
@@ -3922,7 +3922,7 @@ html.native-shell .app-layout {
 
 .worker-dock-dot-grid > * {
   opacity: 0.9;
-  animation: worker-dock-dot-wave 2s ease-in-out infinite both;
+  animation: worker-dock-dot-wave 2s steps(6, end) infinite both;
 }
 
 /* Offscreen, the cells drop the wave instead of pausing it, so the reveal re-anchors their phase. */
