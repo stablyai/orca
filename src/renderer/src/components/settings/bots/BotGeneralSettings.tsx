@@ -1,11 +1,7 @@
-// A bot's general settings, one subpage each: its agent and model, and its permissions.
+// A bot's permissions subpage and its settings-root row value.
 import { useContext } from 'react'
 import { Check, Settings } from 'lucide-react'
-import { toast } from 'sonner'
 import { PermissionDefaultBadge } from '@/components/agent/launch-settings/AgentPermissionChoiceItems'
-import { useConfirmBotAgentSwitch } from '@/components/bots/bot-home-chat-confirm'
-import { useBotAgentMenu } from '@/components/bots/use-bot-agent-choices'
-import { BotAgentLaunchPicker, type BotAgentSetup } from '@/components/bots/BotAgentLaunchPicker'
 import {
   botDefaultPermissionBadgeLabel,
   botDefaultPermissionLabel,
@@ -13,7 +9,7 @@ import {
   botDefaultPermissionTooltip,
   botDefaultPermissionUnknownLabel
 } from '@/components/bots/bot-default-permission-copy'
-import { botAgentLabel, botErrorMessage } from '@/components/bots/bot-presentation'
+import { botAgentLabel } from '@/components/bots/bot-presentation'
 import { useBotComputerLabel, useBotHostLabel } from '@/components/bots/use-bot-host-label'
 import { useBotDefaultPermission } from '@/components/bots/use-bot-new-chat-permission'
 import { useBotComputerName } from '@/components/bots/settings-view/BotComputerPage'
@@ -28,7 +24,6 @@ import {
 } from '@/components/bots/settings-view/BotSettingsRows'
 import { openAgentSettingsAction } from '@/components/settings/navigation/open-agent-settings'
 import { useTranslate } from '@/i18n/use-translate'
-import { openBotChat } from '@/lib/bot-catalog'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { botTarget } from '@/lib/bot-hosts'
 import { cn } from '@/lib/class-names'
@@ -43,61 +38,8 @@ import {
 } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { useBotSettingsModel } from './use-bot-settings-model'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
-
-/** Agent and model: the picker, under its label at any width; switching agents asks first. */
-export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }): React.JSX.Element {
-  const t = useTranslate()
-  const menu = useBotAgentMenu(bot.hostId, true, bot.agent)
-  const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
-  const defaultModelHint = useBotSettingsModel(bot, worktreeId)
-  const confirmAgentSwitch = useConfirmBotAgentSwitch()
-  // The permission has its own subpage; the picker sets the agent and what it runs on.
-  const setAgentSetup = async ({ agent, launch }: BotAgentSetup): Promise<void> => {
-    if (agent === bot.agent) {
-      if (JSON.stringify(launch) !== JSON.stringify(bot.launch)) {
-        await update({ launch: launch ?? null })
-      }
-      return
-    }
-    if (
-      !(await confirmAgentSwitch(bot, agent)) ||
-      !(await update({ agent, launch: launch ?? null }))
-    ) {
-      return
-    }
-    // The Home Chat starts fresh now, not on its next message, so its tab already runs the new agent.
-    await openBotChat(bot).catch((error: unknown) => toast.error(botErrorMessage(error)))
-  }
-  return (
-    <SettingsInsetGroup>
-      <div className="flex flex-col gap-2 px-3 py-2.5">
-        <div className="min-w-0 text-[13px]">
-          <div className="font-medium leading-[18px]">{t('settings.bots.agent', 'Agent')}</div>
-          <p className="text-xs leading-4 text-muted-foreground">
-            {t(
-              'settings.bots.agentModelDescription',
-              'Used for bot conversations and automations. Model and option changes apply to existing Home Chats on their next message.'
-            )}
-          </p>
-        </div>
-        <BotAgentLaunchPicker
-          model={menu.model}
-          choices={menu.choices}
-          value={{ agent: bot.agent, launch: bot.launch, permissionMode: bot.permissionMode }}
-          worktreeId={worktreeId}
-          defaultModelHint={defaultModelHint}
-          withPermission={false}
-          variant="switcher"
-          onChange={(setup) => void setAgentSetup(setup)}
-        />
-      </div>
-    </SettingsInsetGroup>
-  )
-}
 
 const LINK_SLOT = '{link}'
 
