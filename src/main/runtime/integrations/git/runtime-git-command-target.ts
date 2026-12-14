@@ -1,3 +1,4 @@
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { SourceControlAiSettingsInput } from '../../../../shared/source-control/ai/source-control-ai-operation-resolution'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -18,6 +19,7 @@ import type {
 } from '../../../providers/git/local-provider'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../../text-generation/execution/commit-message-agent-environment'
+import type { AgentModelCatalogService } from '../../../native-chat/agent-model-catalog/agent-model-catalog-service-contract'
 import type { PullRequestLinkedIssueMeta } from '../../../source-control/pull-request-linked-issue'
 import { normalizeRuntimeRelativePath } from '../../files/paths/runtime-relative-paths'
 
@@ -35,8 +37,10 @@ export type RuntimeGitTarget = {
 
 export type RuntimeGitCommandHost = {
   resolveRuntimeGitTarget(selector: string): Promise<RuntimeGitTarget>
-  getRuntimeSettings(): SourceControlAiSettingsInput
+  getRuntimeSettings(): SourceControlAiSettingsInput &
+    Partial<Pick<GlobalSettings, 'agentDefaultEnv' | 'httpProxyUrl'>>
   getCommitMessageAgentEnvironment?(): CommitMessageAgentEnvironmentResolvers | undefined
+  getStructuredAgentModelCatalog?(): Promise<AgentModelCatalogService | undefined>
   /** `undefined` keeps cached metadata; `null` is the authoritative unlinked answer. */
   getWorktreeLinkedIssue?(worktreeId: string): number | null | undefined
   getWorktreeLinkedIssueMeta?(worktreeId: string): PullRequestLinkedIssueMeta | null | undefined

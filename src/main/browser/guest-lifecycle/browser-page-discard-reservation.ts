@@ -6,6 +6,7 @@ import {
   attemptBrowserGuestUnload,
   canAttemptBrowserGuestUnload
 } from './navigation/browser-guest-unload-policy'
+import { noteBrowserPageGuestEvicted } from '../extensions/tabs-and-windows/browser-extension-unloaded-pages'
 
 /** Whether a discard reservation would be granted right now, without taking one. */
 export function canReserveBrowserPageDiscard(pageId: string, guest: Electron.WebContents): boolean {
@@ -87,7 +88,11 @@ export async function reserveBrowserPageDiscard(
         }
       }
     })
-    return outcome === 'destroyed' && committed
+    if (outcome === 'destroyed' && committed) {
+      noteBrowserPageGuestEvicted(pageId)
+      return true
+    }
+    return false
   } finally {
     if (page.discardAbort === abortController) {
       page.discardAbort = null
