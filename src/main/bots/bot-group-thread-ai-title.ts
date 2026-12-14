@@ -114,12 +114,9 @@ function configuredThreadTitle(
 ): GenerateThreadTitle {
   return async (shouldExecute) => {
     const runtime = groups.runtime
-    const settings = () => runtime.requireStore().getSettings()
-    const recipe = resolveSourceControlActionRecipe({
-      settings: settings(),
-      actionId: 'conversationName'
-    })
-    if (settings().nativeChatAutoName === false || (!recipe.agentId && !recipe.agentArgs?.trim())) {
+    const settings = runtime.requireStore().getSettings()
+    const recipe = resolveSourceControlActionRecipe({ settings, actionId: 'conversationName' })
+    if (settings.nativeChatAutoName === false || (!recipe.agentId && !recipe.agentArgs?.trim())) {
       return null
     }
     const worktreeId = folderWorkspaceKey(groups.store.get(groupId).folderWorkspaceId)
@@ -130,7 +127,7 @@ function configuredThreadTitle(
     const { generateConversationNameFromContext, resolveCommitMessageSettings } =
       await import('../text-generation/commit-message-text-generation')
     const resolved = resolveCommitMessageSettings(
-      settings(),
+      settings,
       LOCAL_COMMIT_MESSAGE_HOST_KEY,
       'conversationName',
       null
@@ -153,7 +150,7 @@ function configuredThreadTitle(
       { firstPrompt },
       resolved.params,
       target,
-      () => shouldExecute() && settings().nativeChatAutoName !== false
+      () => shouldExecute() && runtime.requireStore().getSettings().nativeChatAutoName !== false
     )
     if (!result.success && !result.canceled) {
       console.warn('[bot-groups] naming a thread failed', result.error)
