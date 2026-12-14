@@ -50,6 +50,19 @@ export function noteRelayedWslMachineContactRegained(pairedEnvironmentId: string
   }
 }
 
+/** Paired machines removed: nothing of their contact outlives them, so a machine paired again
+ *  under the same id starts as any newly listed one does. */
+export function forgetRelayedWslMachineContact(pairedEnvironmentIds: readonly string[]): void {
+  for (const id of pairedEnvironmentIds) {
+    contactChangedAt.delete(id)
+  }
+  const next = new Set([...unverifiedMachines].filter((id) => !pairedEnvironmentIds.includes(id)))
+  if (next.size !== unverifiedMachines.size) {
+    unverifiedMachines = next
+    republish()
+  }
+}
+
 /** The machines a host-list read answered for, and when that read started. */
 export type RelayedWslMachinesListed = {
   machineIds: readonly string[]

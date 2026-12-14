@@ -126,9 +126,9 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
         args.botOwner ??
         (await this.resolveLineageForWorktreeCreate(lineageInput, repo).catch(() => undefined))
           ?.botOwner
-      const { createRuntimeFolderWorktree } = await import('./runtime-folder-worktree-create')
+      events.begin(repo.path, { isFolder: true })
       // A folder workspace is a registration, not a filesystem create, so it is host-agnostic.
-      return createRuntimeFolderWorktree({
+      return (await import('./runtime-folder-worktree-create')).createRuntimeFolderWorktree({
         request: botOwner ? { ...args, botOwner } : args,
         repo,
         startup: startup.effectiveStartup,

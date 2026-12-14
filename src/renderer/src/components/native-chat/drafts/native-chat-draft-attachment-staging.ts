@@ -60,7 +60,11 @@ export const getNativeChatStagedFilePaths = (s: string): string[] => [
 
 /** Drop local staging tracking without unlinking temp files when ownership transfers to another window. */
 export const detachNativeChatStagedFiles = (scope: string): void => {
-  staged.delete(scope)
+  const files = staged.get(scope)
+  if (files) {
+    files.paths.forEach((path) => adjustTrackedPath(files.paths, path, false))
+    staged.delete(scope)
+  }
 }
 
 export const hasNativeChatStagedFiles = (s: string): boolean => (staged.get(s)?.paths.size ?? 0) > 0

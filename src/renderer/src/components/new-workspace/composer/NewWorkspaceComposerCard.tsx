@@ -317,7 +317,13 @@ export default function NewWorkspaceComposerCard(
         />
         <NewWorkspaceComposerNameSection {...props} onNamePlainEnter={handleNamePlainEnter} />
         <ComposerMemberBaseBranchesSection
-          key={selectedProjectId ?? selectedRepoProjectId ?? repoId}
+          key={JSON.stringify([
+            selectedProjectId ?? selectedRepoProjectId,
+            repoId,
+            selectedRepoExecutionHostId,
+            props.selectedEphemeralVmRecipeId
+          ])}
+          isVm={Boolean(props.selectedEphemeralVmRecipeId)}
           projectId={selectedProjectId ?? selectedRepoProjectId}
           repoId={repoId}
           executionHostId={selectedRepoExecutionHostId}
