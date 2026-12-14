@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../../../shared/schema/lazy-zod-schema'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import { readServerLease } from '../../../../../orchestration/db/federation/federation-lease-store'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type {
   FederationDispatchLease,
@@ -26,6 +27,25 @@ export type LeaseHost = Pick<OrcaRuntimeService, 'getOrchestrationDb'> & {
 
 export function federationLeases(runtime: LeaseHost): FederationLeases | null {
   return runtime.getFederationLeases?.() ?? null
+}
+
+/** The recreated-pod fence records the incarnation that proved the old worker gone. */
+export function canResumeOnSource(
+  runtime: LeaseHost,
+  dispatchId: string,
+  environmentId: string
+): boolean {
+  const dispatch = federationLeases(runtime)?.getDispatchLease(dispatchId)
+  if (
+    dispatch?.environmentId !== environmentId ||
+    dispatch.state !== 'lost' ||
+    dispatch.reason !== 'pool_pod_recreated' ||
+    dispatch.hostIncarnation === null
+  ) {
+    return false
+  }
+  const server = readServerLease(runtime.getOrchestrationDb(), environmentId)
+  return server?.state === 'live' && server.hostIncarnation === dispatch.hostIncarnation
 }
 
 export type LeaseEventKind =

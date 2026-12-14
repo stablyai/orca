@@ -7,6 +7,7 @@ import { remoteWorkUnfinishedHere } from '../../../../../orchestration/db/federa
 import { dispatchStartedAfter } from '../../../../../orchestration/federation/lease/federation-lease-transitions'
 import { parkedPoolPods } from '../../../../../orchestration/worker-join/pool-manager/parked-pool-pods'
 import {
+  canResumeOnSource,
   federationLeases,
   movingOperationOf,
   type DispatchLeaseEvent,
@@ -60,18 +61,21 @@ export async function resumeCandidates(
   runtime: ResumeHost,
   event: DispatchLeaseEvent
 ): Promise<string[]> {
+  const exclude = canResumeOnSource(runtime, event.dispatchId, event.environmentId)
+    ? []
+    : [event.environmentId]
   if (runtime.pickWorkerTarget) {
     // Called as the runtime's method: placement's chooser reads its hosts through `this`.
     const pick = (request: WorkerTargetRequest): Promise<unknown> =>
       Promise.resolve().then(() => runtime.pickWorkerTarget?.(request))
-    return placementTargets(runtime, pick, event)
+    return placementTargets(runtime, pick, event, exclude)
   }
   const servers = await runtime.listOrchestrationWorkerServers().catch(() => [])
   const states = serverLeaseStates(runtime)
   return servers
     .filter((server) => {
       const state = states.get(server.environmentId)
-      return state === undefined || state === 'live'
+      return !exclude.includes(server.environmentId) && (state === undefined || state === 'live')
     })
     .map((server) => server.environmentId)
 }
@@ -80,7 +84,8 @@ export async function resumeCandidates(
 async function placementTargets(
   runtime: ResumeHost,
   pick: (request: WorkerTargetRequest) => Promise<unknown>,
-  event: DispatchLeaseEvent
+  event: DispatchLeaseEvent,
+  exclude: string[]
 ): Promise<string[]> {
   const record = getRemoteDispatch(runtime.getOrchestrationDb(), event.dispatchId)
   const recorded = recordedNeeds(runtime, event.dispatchId)
@@ -88,7 +93,7 @@ async function placementTargets(
     taskId: event.taskId,
     ...(record?.agent ? { agent: record.agent } : {}),
     ...recorded,
-    exclude: [event.environmentId],
+    exclude,
     needs: 'resume'
   }).catch((error: unknown) => ({
     ok: false,

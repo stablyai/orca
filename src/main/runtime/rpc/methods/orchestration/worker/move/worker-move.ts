@@ -34,7 +34,7 @@ import { claimLease, federationLeases, releaseFailedMoveLease } from './worker-m
 import { ARCHIVE_HERE, relayTurnForMove, type RelayedTurn } from './session-archive-relay'
 import { noticeWorkerMoved } from './worker-move-notice'
 import { reattachAfterMove } from './worker-move-attachments'
-import { requireLostSource } from './worker-move-lost-source'
+import { requireLostSource, requireDifferentTargetOrRecreatedPod } from './worker-move-lost-source'
 import { requireOwnMove, takeOverStuckReplacement } from './worker-move-stuck-resume'
 import {
   requireMoveTarget,
@@ -133,15 +133,18 @@ export async function moveWorker(
   const target =
     params.to === MOVE_TO_HERE ? null : await runtime.resolveOrchestrationWorkerServer(params.to)
   const targetKey = target?.environmentId ?? MOVE_TO_HERE
-  if ((target?.environmentId ?? null) === source.environmentId) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      `Dispatch ${params.dispatch} already runs on ${params.to}. No effects were applied.`,
-      { effectsApplied: false }
+  const checkTarget = () =>
+    requireDifferentTargetOrRecreatedPod(
+      runtime,
+      params,
+      source.environmentId,
+      target?.environmentId ?? null,
+      kind
     )
-  }
+  checkTarget()
   await requireMoveTarget(runtime, params, source, target, kind === 'moving')
   return withMoveTargetRoom(runtime, target, kind === 'moving', async () => {
+    checkTarget()
     const move = takeMove(runtime, source, params.dispatch, kind, targetKey)
     const done = trackMoveInFlight(source.taskId)
     try {

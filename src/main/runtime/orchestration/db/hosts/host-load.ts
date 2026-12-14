@@ -19,13 +19,17 @@ const JOBS = `SELECT request_key AS request_key, NULL AS dispatch_id, 0 AS uncon
   WHERE environment_id = ?1 AND state IN ('starting', 'running')`
 
 // Starts not yet answered, Dispatches the server owns that have not settled (with the request key
-// of the placement they were started under), and workers attached the older way.
+// of the placement they were started under), and workers attached the older way. A fenced pod
+// dispatch can still await recovery, but it no longer uses resources on the recreated member.
 const SERVER_WORK = `${JOBS}
   UNION ALL SELECT request_key, dispatch_id, 1 FROM remote_placements
     WHERE environment_id = ?1 AND state = 'reserved'
   UNION ALL SELECT (SELECT p.request_key FROM remote_placements p
                      WHERE p.dispatch_id = d.dispatch_id LIMIT 1), d.dispatch_id, 0
     FROM remote_dispatches d WHERE d.environment_id = ?1 AND d.${ACTIVE_REMOTE}
+      AND NOT EXISTS (SELECT 1 FROM federation_dispatch_leases l
+                      WHERE l.dispatch_id = d.dispatch_id AND l.state = 'lost'
+                        AND l.reason = 'pool_pod_recreated')
   UNION ALL SELECT NULL, d.id, 0 FROM dispatch_contexts d
     JOIN federated_dispatches f ON f.dispatch_id = d.id
     WHERE f.environment_id = ?1 AND d.${ACTIVE_LOCAL}`

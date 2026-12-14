@@ -2,6 +2,7 @@ import { OrchestrationError } from '../../../../../orchestration/orchestration-e
 import { getRemoteDispatch } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import { isPersonCaller } from '../../access/worker-approval-access'
 import { knownLost } from './resume-candidates'
+import { canResumeOnSource, type LeaseHost } from './worker-move-leases'
 import type { WorkerMoveCaller } from './worker-move'
 
 const LOST_PROBE_MS = 10_000
@@ -46,4 +47,27 @@ export async function requireLostSource(ctx: WorkerMoveCaller, dispatchId: strin
     )
   }
   console.info('[orchestration] a person confirmed a lost worker for resume', dispatchId)
+}
+
+export function requireDifferentTargetOrRecreatedPod(
+  runtime: LeaseHost,
+  params: { dispatch: string; to: string },
+  sourceId: string | null,
+  targetId: string | null,
+  kind: 'moving' | 'resuming'
+): void {
+  if (
+    targetId === sourceId &&
+    !(
+      kind === 'resuming' &&
+      targetId !== null &&
+      canResumeOnSource(runtime, params.dispatch, targetId)
+    )
+  ) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      `Dispatch ${params.dispatch} already runs on ${params.to}. No effects were applied.`,
+      { effectsApplied: false }
+    )
+  }
 }

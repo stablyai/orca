@@ -49,14 +49,13 @@ type WakeCallParams = {
 export type WorkerAutoResumeDeps = {
   runtime: OrcaRuntimeService
   setTimer: (run: () => void, delayMs: number) => Timer
-  /** Paired servers a lost worker may resume on, best first; the lost one is skipped. */
   /** Where a lost worker may resume, best first; `here` is this coordinator. */
   candidates: (event: DispatchLeaseEvent) => Promise<string[]>
 }
 
 /**
  * Resumes workers the lease monitor reports lost (lease lapsed and the host proven gone): each is
- * re-placed from its archive on another live server as a retry of its Task. One that answers again
+ * re-placed from its archive on a live server as a retry of its Task. One that answers again
  * before its resume starts is left alone; one that answers after it was replaced is stopped there.
  */
 export class WorkerAutoResume {
@@ -191,9 +190,7 @@ export class WorkerAutoResume {
       this.tries.delete(event.dispatchId)
       return
     }
-    const candidates = (await this.deps.candidates(event)).filter(
-      (server) => server !== event.environmentId
-    )
+    const candidates = await this.deps.candidates(event)
     console.info('[orchestration] resuming a lost worker', event.dispatchId, { candidates })
     for (const target of candidates) {
       try {
