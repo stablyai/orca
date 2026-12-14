@@ -134,18 +134,21 @@ export function resolvePickerPillCopy(
     const hasModel =
       (targetModel?.kind.type === 'select' && Boolean(targetModel.kind.currentValue)) ||
       Boolean(targetModelLabel ?? pendingSwitch.modelLabel)
+    const baseLabel =
+      hasModel && primary !== agent
+        ? t(
+            'chat.harnessSwitch.pillLabelWithModel',
+            'Switches to {{agent}} for your next message, {{model}}',
+            { agent, model: primary }
+          )
+        : t('chat.harnessSwitch.pendingNextTurn', 'Switches to {{agent}} for your next message', {
+            agent
+          })
     return {
       primary,
-      accessibleName:
-        hasModel && primary !== agent
-          ? t(
-              'chat.harnessSwitch.pillLabelWithModel',
-              'Switches to {{agent}} for your next message, {{model}}',
-              { agent, model: primary }
-            )
-          : t('chat.harnessSwitch.pendingNextTurn', 'Switches to {{agent}} for your next message', {
-              agent
-            })
+      accessibleName: permissionColor
+        ? `${baseLabel}, ${permissionDeferred ?? permissionReported ?? t('components.native-chat.composer.permissionFullAccess', 'Full access')}`
+        : baseLabel
     }
   }
   const primary = liveModel
@@ -342,9 +345,11 @@ export function MobileNativeChatAgentSubPage(props: {
               selected={entry.agent === selectedAgent}
               disabled={props.busy || switching || (unavailableReason != null && !isCurrent)}
               onPress={() => {
-                void (isCurrent
-                  ? props.harnessSwitch.cancelSwitch()
-                  : props.harnessSwitch.switchTo(entry.agent))
+                if (entry.agent !== selectedAgent) {
+                  void (isCurrent
+                    ? props.harnessSwitch.cancelSwitch()
+                    : props.harnessSwitch.switchTo(entry.agent))
+                }
                 props.onPicked()
               }}
             />
