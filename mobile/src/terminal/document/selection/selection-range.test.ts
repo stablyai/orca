@@ -41,3 +41,14 @@ it('stops at the row edge when the next row is a new line', async () => {
     focus: { col: 9, row: 0 }
   })
 })
+
+// The third character does not fit in column 4, so it wraps and leaves that cell empty.
+it.each([0, 1])(
+  'selects wrapped Chinese text across the empty last cell from row %i',
+  async (row) => {
+    expect(await pressedSelection('中文中文', 0, row, { cols: 5 })).toMatchObject({
+      anchor: { col: 0, row: 0 },
+      focus: { col: 3, row: 1 }
+    })
+  }
+)

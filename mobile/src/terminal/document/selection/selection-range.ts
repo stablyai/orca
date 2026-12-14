@@ -51,8 +51,17 @@ function wordCellRange(
   cols: number,
   separators: string
 ): TerminalSelectionRange | null {
-  const unitsOf = (line: TerminalDocumentLine | undefined) => line && selectionUnits(line, cols)
-  const units = unitsOf(buffer?.getLine(row))
+  const unitsOf = (lineRow: number) => {
+    const line = buffer?.getLine(lineRow)
+    const lineUnits = line && selectionUnits(line, cols)
+    const last = lineUnits?.at(-1)
+    const next = buffer && lineRow + 1 < buffer.length ? buffer.getLine(lineRow + 1) : undefined
+    // A wide character that did not fit wraps and leaves the last cell empty; that gap is not a word break.
+    const wrapGap = last?.blank && next?.isWrapped && next.getCell?.(0)?.getWidth?.() === 2
+    const pressedGap = lineRow === row && last?.start === col
+    return wrapGap && !pressedGap ? lineUnits?.slice(0, -1) : lineUnits
+  }
+  const units = unitsOf(row)
   const index = units?.findIndex((unit) => unit.start <= col && col <= unit.end) ?? -1
   if (!units || index < 0) {
     return null
@@ -78,7 +87,7 @@ function wordCellRange(
   // As in xterm, a word that reaches the row's edge goes on over the wrapped rows. getLine wraps
   // around on a full buffer, so stay inside the kept rows.
   while (start === 0 && range.start.row > 0 && buffer.getLine(range.start.row)?.isWrapped) {
-    const above = unitsOf(buffer.getLine(range.start.row - 1))
+    const above = unitsOf(range.start.row - 1)
     if (!above?.length || !joins(above[above.length - 1])) {
       break
     }
@@ -94,7 +103,7 @@ function wordCellRange(
     range.end.row + 1 < buffer.length &&
     buffer.getLine(range.end.row + 1)?.isWrapped
   ) {
-    const below = unitsOf(buffer.getLine(range.end.row + 1))
+    const below = unitsOf(range.end.row + 1)
     if (!below?.length || !joins(below[0])) {
       break
     }
