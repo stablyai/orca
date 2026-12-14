@@ -31,7 +31,8 @@ export async function importExternalPathsToRuntime(
   destinationDir: string,
   options?: {
     ensureDestinationDir?: boolean
-    assertCurrent?: () => void
+    /** The caller's fence, told the runtime the import's probe proved once it has one. */
+    assertCurrent?: (provenRuntimeId?: string) => void
     /** Local imports only; remote destinations stay root-relative. */
     access?: LocalFileAccess
     /** Remote `.orca/drops` uploads: name an extensionless image by its bytes. */

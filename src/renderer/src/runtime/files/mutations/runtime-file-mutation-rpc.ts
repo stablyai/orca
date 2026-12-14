@@ -8,7 +8,7 @@ import {
   getRuntimeEnvironmentRevision
 } from '../../rpc/environment-revisions/runtime-environment-revision'
 import {
-  getRecordedRuntimeEnvironmentRuntimeId,
+  fencedRuntimeConnectionGeneration,
   getRuntimeEnvironmentConnectionGeneration
 } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 
@@ -131,7 +131,8 @@ export function createRuntimeImportSessionGuard(
   environmentId: string,
   expectedEnvironmentPairingRevision: number | undefined,
   expectedEnvironmentConnectionGeneration: number,
-  assertCallerCurrent?: () => void,
+  /** The caller's own fence; told the runtime the probe proved, so it may hold to it too. */
+  assertCallerCurrent?: (provenRuntimeId?: string) => void,
   /** The runtime the import's probe proved and every send is pinned to. */
   expectedEnvironmentRuntimeId?: string
 ): () => void {
@@ -141,20 +142,19 @@ export function createRuntimeImportSessionGuard(
       throw new Error('Runtime pairing changed; retry the import.')
     }
     // Why: a replacement runtime keeps the pairing but invalidates its predecessor's capability proof.
-    const current = getRuntimeEnvironmentConnectionGeneration(environmentId)
-    if (current !== connectionGeneration) {
-      // A host the import's own probe woke from an idle stop answers as a new connection once the
-      // window records it. That is the runtime the probe proved and every send is pinned to, on
-      // the same pairing, so the import keeps going; any other connection still ends it.
-      if (
-        expectedEnvironmentRuntimeId === undefined ||
-        getRecordedRuntimeEnvironmentRuntimeId(environmentId) !== expectedEnvironmentRuntimeId
-      ) {
-        throw new Error('Runtime connection changed; retry the import.')
-      }
-      connectionGeneration = current
+    // A host the import's own probe woke from an idle stop answers as a new connection once the
+    // window records it. That is the runtime the probe proved and every send is pinned to, on the
+    // same pairing, so the import keeps going; any other connection still ends it.
+    const held = fencedRuntimeConnectionGeneration(
+      environmentId,
+      connectionGeneration,
+      expectedEnvironmentRuntimeId
+    )
+    if (held === null) {
+      throw new Error('Runtime connection changed; retry the import.')
     }
-    assertCallerCurrent?.()
+    connectionGeneration = held
+    assertCallerCurrent?.(expectedEnvironmentRuntimeId)
   }
 }
 

@@ -15,6 +15,27 @@ export function advanceRuntimeEnvironmentConnectionGeneration(environmentId: str
   return next
 }
 
+/**
+ * The connection generation a fence may hold to: its own if unchanged, or the current one when the
+ * connection moved to the runtime the fence's own call proved (a host that call woke answers as a
+ * new connection). Null when the connection moved anywhere else, or to no recorded runtime: the
+ * fence then ends its operation. The fence checks its pairing revision itself.
+ */
+export function fencedRuntimeConnectionGeneration(
+  environmentId: string,
+  fencedGeneration: number,
+  provenRuntimeId: string | undefined
+): number | null {
+  const current = getRuntimeEnvironmentConnectionGeneration(environmentId)
+  if (current === fencedGeneration) {
+    return current
+  }
+  return provenRuntimeId !== undefined &&
+    recordedRuntimeIdByEnvironment.get(environmentId) === provenRuntimeId
+    ? current
+    : null
+}
+
 export function getRecordedRuntimeEnvironmentRuntimeId(environmentId: string): string | undefined {
   return recordedRuntimeIdByEnvironment.get(environmentId)
 }
