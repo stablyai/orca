@@ -25,16 +25,17 @@ function splitIpynbSource(source: string): string[] {
 }
 
 // Why: 2.0, 1e-05 and integers past 2^53 do not survive a JS number, so keep their text for the save.
-function keepNumberText(key: string, value: unknown, context?: { source?: string }): unknown {
+function keepNumberText(_key: string, value: unknown, context?: { source?: string }): unknown {
   const source = context?.source
-  return typeof value === 'number' &&
-    source !== undefined &&
-    source !== String(value) &&
-    // These are read as numbers below.
-    key !== 'nbformat_minor' &&
-    key !== 'execution_count'
+  return typeof value === 'number' && source !== undefined && source !== String(value)
     ? JSON.rawJSON(source)
     : value
+}
+
+/** The number a parsed value stands for, whether or not its text was kept. */
+function notebookNumber(value: unknown): number | undefined {
+  const number = JSON.isRawJSON(value) ? Number(value.rawJSON) : value
+  return typeof number === 'number' ? number : undefined
 }
 
 function parseNotebookRoot(content: string): Record<string, unknown> {
@@ -103,7 +104,8 @@ export function updateIpynbCellKind(content: string, index: number, kind: IpynbC
   cell.cell_type = kind
   if (kind === 'code') {
     cell.outputs = Array.isArray(cell.outputs) ? cell.outputs : []
-    cell.execution_count = typeof cell.execution_count === 'number' ? cell.execution_count : null
+    cell.execution_count =
+      notebookNumber(cell.execution_count) === undefined ? null : cell.execution_count
     clearVscodeLanguageId(cell)
   } else {
     delete cell.outputs
@@ -113,7 +115,7 @@ export function updateIpynbCellKind(content: string, index: number, kind: IpynbC
 }
 
 function nbformatMinor(root: Record<string, unknown>): number {
-  return typeof root.nbformat_minor === 'number' ? root.nbformat_minor : 0
+  return notebookNumber(root.nbformat_minor) ?? 0
 }
 
 // Why: cell ids arrived in nbformat 4.5; older schemas reject one as an unknown property.
@@ -237,6 +239,8 @@ export function withIpynbCellIds(content: string): string {
   for (const cell of cells) {
     cell.id = typeof cell.id === 'string' ? cell.id : createBrowserUuid()
   }
-  root.nbformat_minor = Math.max(nbformatMinor(root), 5)
+  if (nbformatMinor(root) < 5) {
+    root.nbformat_minor = 5
+  }
   return serializeNotebook(content, root)
 }

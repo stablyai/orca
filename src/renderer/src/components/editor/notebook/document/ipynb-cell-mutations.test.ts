@@ -3,7 +3,8 @@ import {
   deleteIpynbCell,
   insertIpynbCell,
   updateIpynbCellKind,
-  updateIpynbCellSource
+  updateIpynbCellSource,
+  withIpynbCellIds
 } from './ipynb-cell-mutations'
 import { parseIpynb } from './ipynb-parse'
 import { BYTE_ORDER_MARK } from '../../../../../../shared/text/byte-order-mark'
@@ -58,7 +59,8 @@ describe('numbers a JS number cannot reproduce', () => {
    "execution_count": 3,
    "metadata": {
     "lr": 1e-05,
-    "scale": 2.0
+    "scale": 2.0,
+    "execution_count": 12345678901234567890
    },
    "outputs": [
     12345678901234567890
@@ -79,6 +81,13 @@ describe('numbers a JS number cannot reproduce', () => {
 }
 `
     expect(updateIpynbCellSource(content, 1, 'new')).toBe(content.replace('old', 'new'))
+  })
+
+  it('still counts a newer minor version written as 6.0 when cells get ids', () => {
+    const next = withIpynbCellIds(
+      '{"cells":[{"cell_type":"raw"}],"metadata":{},"nbformat":4,"nbformat_minor":6.0}'
+    )
+    expect(next).toContain('"nbformat_minor": 6.0\n')
   })
 })
 
