@@ -24,15 +24,10 @@ import { readUnstagedRenameSources, restoreMissingPaths } from './unstaged-renam
 
 const DISCARD_WRITE = ['restore', '--worktree'] as const
 
-export type DiscardOptions = GitRuntimeOptions & {
-  /** Undo the whole move when a discarded intent-to-add file is an unstaged rename's new path. */
-  restoreRenameSource?: boolean
-}
-
 export async function discardChanges(
   worktreePath: string,
   filePath: string,
-  options: DiscardOptions = {}
+  options: GitRuntimeOptions = {}
 ): Promise<void> {
   invalidateGitReadCaches()
   try {
@@ -66,10 +61,8 @@ export async function discardChanges(
     await removeSafeUntrackedDiscardTarget(worktreePath, filePath, async (targetPath) => {
       let renameSource: string | undefined
       if (intentToAdd) {
-        if (options.restoreRenameSource) {
-          const sources = await readUnstagedRenameSources(worktreePath, options)
-          renameSource = sources.get(gitReportedPath(targetPath, worktreePath, options))
-        }
+        const sources = await readUnstagedRenameSources(worktreePath, options)
+        renameSource = sources.get(gitReportedPath(targetPath, worktreePath, options))
         const removedPaths = await removeIntentToAddEntries(
           worktreePath,
           [targetPath],
@@ -103,7 +96,7 @@ async function cleanUntrackedPaths(
 export async function bulkDiscardChanges(
   worktreePath: string,
   filePaths: string[],
-  options: DiscardOptions = {}
+  options: GitRuntimeOptions = {}
 ): Promise<void> {
   invalidateGitReadCaches()
   if (filePaths.length === 0) {
@@ -142,7 +135,7 @@ export async function bulkDiscardChanges(
       [...untrackedPaths, ...intentToAddList],
       async () => {
         const renameSources =
-          options.restoreRenameSource && intentToAddList.length > 0
+          intentToAddList.length > 0
             ? await readUnstagedRenameSources(worktreePath, options)
             : undefined
         const removedIntentToAddPaths =

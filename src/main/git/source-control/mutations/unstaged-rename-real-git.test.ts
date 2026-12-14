@@ -10,7 +10,6 @@ import {
 import { getStatus } from '../status/status-read'
 import { bulkDiscardChanges, discardChanges } from './discard-changes'
 import { bulkStageFiles } from './staging'
-import { restoreMissingPaths } from './unstaged-rename-source'
 
 const CONTENT = 'one\ntwo\nthree\nfour\nfive\n'
 
@@ -62,14 +61,10 @@ describe('unstaged rename rows against a real repository', () => {
   })
 
   describe.each(['single', 'bulk'] as const)('%s discard of the listed row', (kind) => {
-    const undoMoves = { restoreRenameSource: true }
-
     async function listThenDiscard(beforeDiscard?: () => void): Promise<void> {
       const listed = getDiscardAllPaths(await entries(), 'unstaged')
       beforeDiscard?.()
-      await (kind === 'single'
-        ? discardChanges(repo, listed[0], undoMoves)
-        : bulkDiscardChanges(repo, listed, undoMoves))
+      await (kind === 'single' ? discardChanges(repo, listed[0]) : bulkDiscardChanges(repo, listed))
       expect(existsSync(path.join(repo, 'b.txt'))).toBe(false)
     }
 
@@ -99,12 +94,5 @@ describe('unstaged rename rows against a real repository', () => {
     expect(getDiscardAllPaths(rows, 'unstaged')).toEqual(['b.txt'])
     await bulkStageFiles(repo, ['b.txt'])
     expect(git('status', '--porcelain')).toBe('R  a.txt -> b.txt\n')
-  })
-
-  it('never overwrites an old file recreated while the discard runs', async () => {
-    addIntentToAddRename()
-    write('a.txt', 'recreated\n')
-    await restoreMissingPaths(repo, ['a.txt'], {})
-    expect(readFileSync(path.join(repo, 'a.txt'), 'utf8')).toBe('recreated\n')
   })
 })

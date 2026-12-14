@@ -114,11 +114,7 @@ export function registerFilesystemGitIndexHandlers(
         args.worktreePath,
         worktreePath
       )
-      await discardChanges(worktreePath, filePath, {
-        ...gitOptions,
-        admissionTier: 'interactive',
-        restoreRenameSource: true
-      })
+      await discardChanges(worktreePath, filePath, { ...gitOptions, admissionTier: 'interactive' })
     }
   )
 
@@ -157,8 +153,7 @@ export function registerFilesystemGitIndexHandlers(
       }
       await bulkDiscardChanges(worktreePath, validatedPaths, {
         ...gitOptions,
-        admissionTier: 'interactive',
-        restoreRenameSource: true
+        admissionTier: 'interactive'
       })
     }
   )
