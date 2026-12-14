@@ -13,6 +13,7 @@ import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
 import { editorTabFileAccess } from '@/lib/files/access/local-file-access'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import {
   fileOwnerUnresolvedMessage,
@@ -91,7 +92,7 @@ export function ExternalFileChangeCompareDialog({
         }
         setDiskState({
           kind: 'error',
-          message: err instanceof Error ? err.message : String(err)
+          message: readIpcErrorDetail(err) ?? String(err)
         })
       })
     return () => {

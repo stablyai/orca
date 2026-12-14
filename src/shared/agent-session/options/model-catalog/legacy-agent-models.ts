@@ -81,6 +81,10 @@ function coveredClaudeAliases(models: readonly ListedModel[]): (model: ListedMod
     }
   }
   return (model) => {
+    // Provider-routed models (e.g. provider-a/claude-sonnet-5-5) are explicit choices, not legacy aliases.
+    if (model.id.includes('/')) {
+      return null
+    }
     const alias = CLAUDE_ALIAS_ID.exec(model.id)
     const family = alias ? `${alias[1]}${alias[2] ?? ''}` : null
     const resolved = model.resolvedModel

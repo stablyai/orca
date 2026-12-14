@@ -23,7 +23,7 @@ import type {
 } from '../../runtime/agent-session/environment/shared-tool-process-session-env'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type * as discoveryPolicy from '../discovery/acp-model-discovery-policy'
-import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
+import type { AcpStructuredLaunch, AcpToolFreeStore } from './acp-structured-launch-resolution'
 import type * as acpProtocol from '../generated/acp-protocol.generated'
 import type { AcpConversationBackend } from './acp-conversation-backend-contract'
 
@@ -62,6 +62,7 @@ export type AcpPreparedAccount = AcpPreparedLogin | { foreign: true }
 export type AcpSharedServerRetireScope =
   | 'direct'
   | 'all'
+  | 'auth'
   | { accountKey: string }
   | { exceptAccountKey: string }
 
@@ -71,6 +72,9 @@ export function matchesSharedServerRetireIdentity(
   hasLoginRevision: boolean,
   scope: AcpSharedServerRetireScope
 ): boolean {
+  if (scope === 'auth') {
+    return true
+  }
   if (scope === 'direct') {
     return hasLoginRevision
   }
@@ -123,7 +127,7 @@ export type AcpLaunchAccount = {
  *  couldn't resolve its program or prepare its login, so only that agent's reattach may go on. */
 export type AcpKeptLaunch = 'running' | 'only'
 
-export type AcpLaunchSpec = {
+export type AcpLaunchSpec = AcpToolFreeStore & {
   agent: TuiAgent
   command: string
   /** The terminal agent's Command setting may name a different program than this chat server. */
@@ -289,7 +293,7 @@ export type AcpLaunchSpec = {
   conversationBackend?: AcpConversationBackend
   /** Extra ACP session metadata required by this provider's protocol implementation. */
   sessionMeta?: Readonly<Record<string, unknown>>
-  /** Conversation-only configuration, resolved again when a process reopens its session. */
+  /** Conversation-only configuration, resolved on open (`antigravity.systemPrompt` is sent on new only). */
   resolveSessionMeta?(input: {
     initialized: acpProtocol.InitializeResponse
     cwd: string

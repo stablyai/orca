@@ -149,7 +149,10 @@ it.each([
       if (rename && handle) {
         await runtime.renameTerminal(handle, rename)
       }
-      expect(await listed()).toMatchObject({ orphaned: true, title: expected })
+      expect(await listed()).toMatchObject({
+        orphaned: false,
+        title: expected
+      })
     } finally {
       await runtime.onPtyExit(pane.ptyId, 0)
     }

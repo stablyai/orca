@@ -30,6 +30,10 @@ export function rollbackFailedPtyBinding(
   tabId: string,
   leafId: string
 ): WorkspaceSessionState {
+  // Exact identity match restores the prior reference so earlier batch rollbacks unwind cleanly.
+  if (current === staged) {
+    return original
+  }
   const tab = (session: WorkspaceSessionState) =>
     session.tabsByWorktree[worktreeId]?.find((candidate) => candidate.id === tabId)
   const ownerState = (session: WorkspaceSessionState) => {
