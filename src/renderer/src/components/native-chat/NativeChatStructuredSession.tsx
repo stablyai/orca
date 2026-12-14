@@ -61,7 +61,10 @@ import { dispatchWasWithdrawn } from '../../../../shared/agent-session/requests/
 import { useNativeChatHostOutage } from '@/components/native-chat/host-access/use-native-chat-host-outage'
 import { useNativeChatHostOutageNotice } from '@/components/native-chat/host-access/use-native-chat-host-outage-notice'
 import { useBotForWorkspace } from '@/components/bots/bot-workspace'
-import { useNativeChatSwitchBot } from './session/options/structured/use-native-chat-switch-bot'
+import {
+  useNativeChatBotMaySwitchAgent,
+  useNativeChatSwitchBot
+} from './session/options/structured/use-native-chat-switch-bot'
 import { useNativeChatHostSendGate } from '@/components/native-chat/host-access/use-native-chat-host-send-gate'
 import { useStructuredAgentSessionStartFailureFacts } from '@/components/native-chat/messages/notices/use-structured-agent-session-start-failure-facts'
 import { pendingPromptsAllUnanswerableHere } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
@@ -158,6 +161,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const sessionActive = hostExecution.phase === 'ready' || controller.turnId !== null
   const installLayout = viewState.kind === 'empty' ? 'hero' : 'strip'
   const switchBot = useNativeChatSwitchBot(chatBot, ownerWorktreeId, props.target)
+  const botMaySwitchAgent = useNativeChatBotMaySwitchAgent(chatBot, ownerWorktreeId)
   const harnessSwitch = useNativeChatHarnessSwitch({
     sessionId: props.sessionId,
     target: props.target,
@@ -166,7 +170,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     stagedTargetSelection: hostExecution.stagedTargetSelection,
     turnRunning: controller.turnId !== null,
     bot: switchBot,
-    allowProviderSwitch: Boolean(chatBot || pageBot),
+    allowProviderSwitch: botMaySwitchAgent,
     worktreeId: ownerWorktreeId ?? undefined,
     transportEnabled: provisionalLaunch.transportEnabled,
     queuedCards: submits.queuedMessages.cards

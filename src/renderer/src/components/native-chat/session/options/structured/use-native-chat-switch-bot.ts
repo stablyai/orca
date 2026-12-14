@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useBotForChat } from '@/components/bots/bot-workspace'
+import { useBotForChat, useBotForWorkspace } from '@/components/bots/bot-workspace'
 import type { BotRef } from '@/lib/bot-hosts'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
@@ -18,4 +18,13 @@ export function useNativeChatSwitchBot(
     () => (id !== undefined && hostId !== undefined ? { id, hostId } : null),
     [id, hostId]
   )
+}
+
+/** Whether a chat may switch agents before the release: a bot's chat, or any chat on a bot's page. */
+export function useNativeChatBotMaySwitchAgent(
+  chatBot: object | null,
+  ownerWorktreeId: string | null | undefined
+): boolean {
+  const pageBot = useBotForWorkspace(ownerWorktreeId ?? null)
+  return Boolean(chatBot || pageBot)
 }

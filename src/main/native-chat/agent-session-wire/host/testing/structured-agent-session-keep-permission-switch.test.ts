@@ -116,4 +116,17 @@ describe('switchChatProvider keepPermissionMode', () => {
       permissionMode: 'ask'
     })
   })
+
+  it('refuses a set-agent or fallback switch while a turn is still running', async () => {
+    // A direct switch mid-turn would stop the running agent, so it waits for the turn instead.
+    const current = await createRig('full-access')
+    await openChat(current)
+    await current.workingSend()
+    const outcome = await current.host.switchChatProvider(SESSION, {
+      provider: 'codex',
+      keepPermissionMode: true
+    })
+    expect(outcome).toMatchObject({ ok: false, code: 'busy' })
+    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+  })
 })
