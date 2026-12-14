@@ -35,7 +35,7 @@ const lastRunning = new Map<string, string>()
 // the chat was seen running it before the journal confirmed the send.
 const parked = new Map<
   string,
-  { sessionId: string; agent: string; superseded: boolean; landed: boolean }
+  { sessionId: string; agent: string; superseded: boolean; landed: boolean; watched: boolean }
 >()
 const listeners = new Map<string, Set<() => void>>()
 
@@ -98,7 +98,7 @@ function recordSentTarget(sessionId: string, agent: string, clientMessageId: str
  *  older target, or once a later send was delivered too. */
 function pruneMobileStructuredAgentSwitchTargets(
   sessionId: string,
-  { deleted, accepted, rejected, overtaken }: MobileStructuredSwitchReadChange
+  { deleted, accepted, rejected, overtaken, listed }: MobileStructuredSwitchReadChange
 ): void {
   const sent = sentTargets.get(sessionId)
   if (!sent) {
@@ -127,7 +127,12 @@ function pruneMobileStructuredAgentSwitchTargets(
   const kept = sent
     .slice(landed + 1)
     .filter(
-      (entry) => entry.ids.size > 0 && ![...entry.ids.keys()].every((id) => overtaken.has(id))
+      (entry) =>
+        entry.ids.size > 0 &&
+        ![...entry.ids].every(
+          ([id, state]) =>
+            overtaken.has(id) || (state === 'accepted' && listed !== null && !listed.has(id))
+        )
     )
   if (kept.length !== sent.length) {
     sentTargets.set(sessionId, kept)
@@ -199,7 +204,7 @@ export function usePrunedMobileStructuredAgentSwitchTargets(
 function markParkedLanded(sessionId: string, running: string): boolean {
   let landed = false
   for (const entry of parked.values()) {
-    if (entry.sessionId === sessionId && entry.agent === running) {
+    if (entry.watched && entry.sessionId === sessionId && entry.agent === running) {
       entry.landed = true
       landed = true
     }
@@ -213,7 +218,18 @@ export function parkMobileStructuredAgentSwitchPick(
   agent: string,
   clientMessageId: string
 ): void {
-  parked.set(clientMessageId, { sessionId, agent, superseded: false, landed: false })
+  parked.set(clientMessageId, { sessionId, agent, superseded: false, landed: false, watched: true })
+}
+
+/** The chat closed with these sends unconfirmed: until its next open settles them, an arriving
+ *  agent can't be told to be theirs, so it isn't taken as this phone's switch. */
+export function unwatchMobileStructuredAgentSwitchPicks(clientMessageIds: readonly string[]): void {
+  for (const id of clientMessageIds) {
+    const entry = parked.get(id)
+    if (entry) {
+      entry.watched = false
+    }
+  }
 }
 
 /** The journal recorded an unconfirmed send (true) or its text went back to the composer (false). */

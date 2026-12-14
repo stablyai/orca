@@ -13,12 +13,16 @@ export type MobileStructuredSwitchRead = {
 /** What one read proves about this phone's sent messages: `deleted` cards left the queue untaken;
  *  `accepted` sends reached their agent, so the switch they carried has been made; `rejected` ones
  *  failed, so it never will be; `overtaken` accepted sends have a later accepted send behind them,
- *  so whatever switch they made was reported long ago. */
+ *  so whatever switch they made was reported long ago. Only a first read (the chat just opened)
+ *  says so: while watched, the status feed reports the switch, and a lagging one must not lose it. */
 export type MobileStructuredSwitchReadChange = {
   deleted: ReadonlySet<string>
   accepted: ReadonlySet<string>
   rejected: ReadonlySet<string>
   overtaken: ReadonlySet<string>
+  /** On a first read, every id the loaded journal names: an accepted send missing from it was
+   *  followed by enough sends to scroll it out, so it is overtaken too. */
+  listed: ReadonlySet<string> | null
 }
 
 const NOTHING: ReadonlySet<string> = new Set()
@@ -49,14 +53,21 @@ export function mobileStructuredSwitchReadChange(
       for (const id of [submission.clientMessageId, submission.queuedMessageId]) {
         if (into && id !== undefined && !queued.has(id)) {
           into.add(id)
-          if (into === accepted && (order[index] ?? newest) < newest) {
+          if (!prev && into === accepted && (order[index] ?? newest) < newest) {
             overtaken.add(id)
           }
         }
       }
     })
   }
-  return { deleted: deletedCards(prev, next, queued), accepted, rejected, overtaken }
+  const listed = prev
+    ? null
+    : new Set(
+        next.submissions.flatMap(({ clientMessageId, queuedMessageId }) =>
+          queuedMessageId === undefined ? [clientMessageId] : [clientMessageId, queuedMessageId]
+        )
+      )
+  return { deleted: deletedCards(prev, next, queued), accepted, rejected, overtaken, listed }
 }
 
 /** Cards in `prev`'s queue missing from `next`'s without a hand-off. Only two reads of one live

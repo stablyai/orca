@@ -306,6 +306,7 @@ export function useMobileStructuredSends(args: {
       mountedRef.current = false
       const held = holds.keys()
       holds.clear()
+      switchPicks.unwatchMobileStructuredAgentSwitchPicks(held)
       // A send still unconfirmed stays saved; the chat's next open waits on it again.
       releaseMobileNativeChatInFlightSends(mobileNativeChatInFlightSendIds(new Set(held)))
     }

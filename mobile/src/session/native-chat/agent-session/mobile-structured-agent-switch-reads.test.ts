@@ -68,6 +68,13 @@ describe('mobileStructuredSwitchReadChange', () => {
     expect(mobileStructuredSwitchReadChange(null, later).overtaken).toEqual(
       new Set(['fresh', 'drained'])
     )
+    // On opening, the ids the loaded journal names: a delivered send missing from it was overtaken.
+    expect(mobileStructuredSwitchReadChange(null, later).listed).toEqual(
+      new Set(['direct', 'fresh', 'drained', 'fresh-2', 'returned', 'waiting', 'next'])
+    )
+    expect(mobileStructuredSwitchReadChange(read, later).listed).toBeNull()
+    // A watched chat waits for the status feed instead.
+    expect(mobileStructuredSwitchReadChange(read, later).overtaken.size).toBe(0)
     // A cut queue may hide a returned card, so nothing reads as finished.
     const cut = { ...read, queued: [{ messageId: 'other', batchBlock: 'incomplete' as const }] }
     const hidden = mobileStructuredSwitchReadChange(null, cut)
