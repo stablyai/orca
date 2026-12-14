@@ -373,3 +373,62 @@ it('refuses to deliver a chat follow-up abandoned while choosing its preamble', 
 
   expect(await chat.submission(chatTaskOperationId(dispatch))).toBeUndefined()
 })
+
+it('refuses to deliver a chat follow-up when its worker begins stopping while choosing its preamble', async () => {
+  const SESSION_ID = testOrcaSessionId('8b3c4d5e-6f70-489a-9bcd-ef0123456789')
+  const chat = await createQueuedMessageTestRig({ sessionId: SESSION_ID })
+  rig = chat
+  setStructuredAgentSessionHost(chat.host)
+  await chat.store.setSessionTabVisibility(SESSION_ID, true)
+  const orchestration = new OrchestrationDb(':memory:')
+  db = orchestration
+  const run = orchestration.createRun({
+    objective: 'worker stopping during preamble read',
+    coordinatorHandle: 'term_coordinator',
+    coordinatorPaneKey: null
+  })
+  const assignee = formatOrcaSessionAddress(SESSION_ID)
+  const { dispatch } = orchestration.createStartingWorkerDispatch({
+    creator: { kind: 'terminal', handle: 'term_coordinator' },
+    maxDepth: Number.MAX_SAFE_INTEGER,
+    taskSpec: 'stopping worker follow-up',
+    taskRunId: run.id,
+    startOptions: { agent: 'codex' }
+  })
+  orchestration.markWorkerDispatchReady(dispatch.id)
+  orchestration.db
+    .prepare('UPDATE dispatch_contexts SET assignee_orca_session_id = ? WHERE id = ?')
+    .run(SESSION_ID, dispatch.id)
+  const loaded = orchestration.getDispatchContextById(dispatch.id)!
+
+  await expect(
+    sendChatTask({
+      db: orchestration,
+      dispatch: loaded,
+      from: { kind: 'agent', senders: [], orchestration: null },
+      preamble: async (sessionId, operationId, fence) => {
+        const text = await chooseSessionDispatchPreamble({
+          db: orchestration,
+          host: chat.host,
+          dispatchId: loaded.id,
+          sessionId,
+          operationId,
+          fence,
+          params: {
+            taskId: loaded.task_id,
+            dispatchId: loaded.id,
+            taskSpec: 'stopping worker follow-up',
+            coordinatorHandle: 'orca_session_id:99999999-2222-4333-8444-555555555555',
+            workerHandle: assignee
+          }
+        })
+        // Worker stop begins while sendChatTask is awaiting the preamble chooser; dispatch stays open.
+        orchestration.beginWorkerStop(loaded.id, 'epoch-1')
+        return text
+      }
+    })
+  ).rejects.toMatchObject({ code: 'dispatch_preamble_undelivered' })
+
+  expect(orchestration.getWorkerDispatch(loaded.id)?.state).toBe('stopping')
+  expect(await chat.submission(chatTaskOperationId(loaded))).toBeUndefined()
+})

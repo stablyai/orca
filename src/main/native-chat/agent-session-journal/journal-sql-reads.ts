@@ -129,6 +129,8 @@ export function journalSqlReads(
     latestStop: async () => (await read({ kind: 'latest-stop' })).stop,
     latestAcceptedSendUnopened: async () =>
       (await read({ kind: 'accepted-send-unopened' })).unopened,
+    sendContextRetained: async (operationId, fence) =>
+      (await read({ kind: 'send-context-retained', operationId, fence })).check,
     turnWasRemoved: async (turnId) => (await read({ kind: 'turn-removed', turnId })).removed,
     queue: async (operation, options) => (await read({ kind: 'queue', operation }, options)).result,
     statusIndicators: async (input) =>

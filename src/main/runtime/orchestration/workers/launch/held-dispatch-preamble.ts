@@ -22,7 +22,9 @@ import {
 const AGENTS_WITH_RECORDED_COMPACTION: ReadonlySet<string> = new Set(['claude', 'codex'])
 
 export type HeldPreambleHost = {
-  journalReads: (sessionId: string) => Promise<Pick<JournalSqlReads, 'operationWindow' | 'cursor'>>
+  journalReads: (
+    sessionId: string
+  ) => Promise<Pick<JournalSqlReads, 'sendContextRetained' | 'cursor'>>
   currentWorkAtRest: (
     sessionId: string
   ) => Promise<Pick<
@@ -134,31 +136,10 @@ async function heldDispatchPreamble(args: {
     return null
   }
   const reads = await host.journalReads(sessionId)
-  const { snapshot } = await reads.operationWindow({
-    operationIds: [held.operationId],
-    turnShape: true,
-    withoutToolOutput: true
-  })
-  const sent = snapshot.submissions.find(
-    (submission) => submission.clientMessageId === held.operationId
-  )
-  // The agent took it in the runtime this send goes to; a restart starts a new one, even on a resume.
-  if (
-    sent?.dispatchState !== 'accepted' ||
-    sent.submittedSequence === undefined ||
-    sent.fence !== fence
-  ) {
-    return null
-  }
-  const after = sent.submittedSequence
-  // A compaction (the agent's own or a /compact that ran) or a /clear may have dropped it.
-  const dropped = snapshot.items.some(
-    (item) =>
-      item.sequence > after &&
-      item.body.kind === 'status' &&
-      (item.body.presentation === 'compaction' || item.body.contextClear !== undefined)
-  )
-  if (dropped) {
+  // Targeted read at one journal cursor: checks that `held.operationId` was accepted under `fence`
+  // with no later compaction or `/clear` row, without scanning send history or non-status items.
+  const check = await reads.sendContextRetained(held.operationId, fence)
+  if (!check.retained) {
     return null
   }
   // Read after the journal, so a turn that started while it was read counts. A busy chat queues the
@@ -168,13 +149,10 @@ async function heldDispatchPreamble(args: {
     return null
   }
   // Both reads must see the journal at one committed position: work.cursor is the acknowledged
-  // cursor, so also check the committed head in case a compaction committed after the window read
+  // cursor, so also check the committed head in case a compaction committed after the check read
   // before the acknowledgement updated work.cursor.
   const head = await reads.cursor()
-  if (
-    !sameJournalCursor(work.cursor, snapshot.cursor) ||
-    !sameJournalCursor(head, snapshot.cursor)
-  ) {
+  if (!sameJournalCursor(work.cursor, check.cursor) || !sameJournalCursor(head, check.cursor)) {
     return null
   }
   // Checked again after the reads, with no I/O between here and the send: a restart, stop, rewind

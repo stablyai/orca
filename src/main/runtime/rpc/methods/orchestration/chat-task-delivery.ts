@@ -76,14 +76,17 @@ export async function sendChatTask(args: {
       delivery: 'queue',
       operationId,
       expectedRuntimeFence: observed.session.currentFence,
-      // Re-check inside the admission write so an abandon during `await args.preamble(...)` refuses the send.
+      // Re-check inside the admission write so an abandon or worker stop during `await args.preamble(...)` refuses the send.
       admitting: () => {
         const current = args.db.getDispatchContextById(args.dispatch.id)
         const worker = args.db.getWorkerDispatch(args.dispatch.id)
         if (
           !current ||
           !['pending', 'dispatched'].includes(current.status) ||
-          (worker && WORKER_SETTLED_STATES.includes(worker.state))
+          (worker &&
+            (WORKER_SETTLED_STATES.includes(worker.state) ||
+              worker.state === 'stopping' ||
+              worker.state === 'stop_unknown'))
         ) {
           throw new OrchestrationError(
             'dispatch_preamble_undelivered',

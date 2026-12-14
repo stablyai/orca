@@ -96,16 +96,24 @@ describe('follow-up dispatch preamble (#45461)', () => {
           throw new Error('journal unreadable')
         }
         return {
-          operationWindow: async () => {
+          sendContextRetained: async (operationId, fence) => {
             reads.journal += 1
-            const snapshot = {
-              sessionId: SESSION,
-              cursor: { epoch: 'e1', sequence },
-              items: [...items],
-              submissions: [...submissions]
-            }
+            const cursor = { epoch: 'e1', sequence }
+            const sent = submissions.find(
+              (submission) => submission.clientMessageId === operationId
+            )
+            const retained =
+              sent?.dispatchState === 'accepted' &&
+              sent.submittedSequence !== undefined &&
+              sent.fence === fence &&
+              !items.some(
+                (item) =>
+                  item.sequence > sent.submittedSequence! &&
+                  item.body.kind === 'status' &&
+                  (item.body.presentation === 'compaction' || item.body.contextClear !== undefined)
+              )
             duringJournalRead?.()
-            return { snapshot, complete: true }
+            return { cursor, retained }
           },
           cursor: async () => ({ epoch: 'e1', sequence: committedSequence ?? sequence })
         }

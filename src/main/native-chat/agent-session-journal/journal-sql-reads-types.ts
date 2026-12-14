@@ -31,6 +31,7 @@ import type {
   JournalOperationWindow,
   JournalOperationWindowAnchors
 } from './journal-domain-operation-window'
+import type { JournalSendContextRetained } from './journal-domain-send-context-retained'
 import type { JournalSqlFindReads } from './journal-find-reads'
 
 export type JournalSqlReads = AgentSessionJournalReads & {
@@ -115,6 +116,8 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   /** The saved latest Stop, without the host's settlement overlay. */
   latestStop(): Promise<JournalLatestStop | null>
   latestAcceptedSendUnopened(): Promise<boolean>
+  /** Whether `operationId` was accepted under `fence` with no later `/clear` or compaction row. */
+  sendContextRetained(operationId: string, fence: number): Promise<JournalSendContextRetained>
   turnWasRemoved(turnId: string): Promise<boolean>
   queue(
     operation: JournalSqlQueueRead,
