@@ -135,6 +135,49 @@ describe('resolveRepoExecutionHostPlatform for a paired machine’s relayed WSL 
     })
   })
 
+  // Its machine lists a host it stopped idle as unrelayable, with idle set (#66662).
+  const listIdle = (patch: { stopped?: true } = {}) =>
+    setRelayedWslHosts([
+      {
+        environmentId: relayedEnvironmentId,
+        pairedEnvironmentId: 'windows-pc',
+        pairedName: 'Windows PC',
+        label: 'Ubuntu',
+        distro: 'Ubuntu',
+        relay: 'unavailable',
+        idle: true,
+        ...patch
+      }
+    ])
+  const factOn = (statuses: Parameters<typeof resolveRepoExecutionHostPlatform>[1]) =>
+    resolveRepoExecutionHostPlatform(
+      state,
+      statuses,
+      { executionHostId: toRuntimeExecutionHostId(relayedEnvironmentId), path: '/home/me' },
+      () => undefined
+    )
+
+  it('withholds a launch on a host its machine stopped idle as asleep, with a Wake target', () => {
+    listIdle()
+    expect(factOn(machineLive())).toEqual({
+      kind: 'withheld',
+      reason: 'Ubuntu on Windows PC is asleep. Wake it to continue.',
+      recoveryMessage: 'Ubuntu on Windows PC is asleep. Wake it to continue.',
+      recovery: 'wakeHost',
+      wakeEnvironmentId: relayedEnvironmentId
+    })
+  })
+
+  it('says stopped over idle, and offline when its machine is not connected', () => {
+    listIdle({ stopped: true })
+    expect(factOn(machineLive())).toMatchObject({ recovery: 'reconnectServer' })
+    listIdle()
+    expect(factOn(new Map([['windows-pc', { status: null, checkedAt: 1 }]]))).toMatchObject({
+      recovery: 'reconnectServer',
+      reason: expect.stringMatching(/Orca on Windows PC isn’t connected/)
+    })
+  })
+
   it('says to reconnect when the machine is offline, though its last list said ready', () => {
     setRelayedWslHosts([
       {

@@ -158,3 +158,27 @@ it.each([
   expect(await poll()).toEqual({ step: 'connected' })
   expect(r.bindings[0].address).toBe('+442079460958')
 })
+
+it('invalidates the owner code on disconnect', async () => {
+  const r = rig()
+  const { code, poll } = await r.begin()
+  await r.setup({ action: 'disconnect', botId })
+  r.add(code, 0)
+  expect(await poll()).toEqual({ step: 'expired' })
+  expect(r.bindings).toEqual([])
+})
+
+it('expires an owner claim when the database rolls back', async () => {
+  const r = rig()
+  const { poll } = await r.begin()
+  r.writer.exec('DELETE FROM message')
+  expect(await poll()).toEqual({ step: 'expired' })
+})
+
+it('expires an unmatched poll finishing after the deadline', async () => {
+  const r = rig()
+  const { poll } = await r.begin()
+  const result = poll()
+  r.expire()
+  expect(await result).toEqual({ step: 'expired' })
+})
