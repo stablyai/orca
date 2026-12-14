@@ -1,7 +1,11 @@
 import {
+  MERGE_RECONCILIATION_PULL_ARGS,
   normalizeGitErrorMessage,
+  pullArgsSpecifyReconciliation,
   runPullWithDivergenceFallback
 } from '../../../shared/git/remotes/git-remote-error'
+import { hasUpstreamPatchIdCollision } from '../../../shared/git/remotes/git-upstream-status'
+import type { GitUpstreamStatus } from '../../../shared/git/status/git-status-types'
 import { resolveEffectiveGitUpstream } from '../../../shared/git/remotes/git-effective-upstream'
 import { resolveConfiguredGitPushTarget } from '../../../shared/git/remotes/git-push-target-resolution'
 import type { GitPushTarget } from '../../../shared/worktree/types'
@@ -23,7 +27,11 @@ import {
 } from '../source-control/git-read-cache-invalidation'
 import { readOperationInProgress } from '../source-control/mutations/git-conflict-operation'
 import { clearEffectiveUpstreamStatusCachesForWorktree } from '../source-control/upstream/effective-upstream-status-cache'
-import { invalidateGitUpstreamStatusReads } from '../source-control/upstream/upstream'
+import type { UpstreamGitExecOptions } from '../source-control/upstream/diverged-upstream-probe'
+import {
+  getUpstreamStatus,
+  invalidateGitUpstreamStatusReads
+} from '../source-control/upstream/upstream'
 import { runWithGitWorktreeOperationLock } from '../../../shared/git/worktrees/git-worktree-operation-lock'
 import { trackGitOperationWriters } from '../command-runner/git-writer-lifetime'
 
@@ -73,6 +81,53 @@ export async function gitPush(
   }
 }
 
+function toExactUpstreamStatusOptions(options: GitRuntimeOptions): UpstreamGitExecOptions {
+  return {
+    ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
+    ...(options.admissionTier ? { admissionTier: options.admissionTier } : {}),
+    divergedProbeMode: 'exact'
+  }
+}
+
+function shouldRefreshTrackingRefBeforePull(
+  status: GitUpstreamStatus,
+  hasPushTarget: boolean
+): boolean {
+  return status.ahead > 0 || (hasPushTarget && !status.hasUpstream)
+}
+
+async function runGitFetch(
+  worktreePath: string,
+  pushTarget: GitPushTarget | undefined,
+  options: GitRuntimeOptions,
+  { prune }: { prune: boolean }
+): Promise<void> {
+  const fetchArgs = prune ? ['fetch', '--prune'] : ['fetch']
+  invalidateGitUpstreamStatusReads()
+  try {
+    if (pushTarget) {
+      const target = await validateGitPushTarget(worktreePath, pushTarget, options)
+      const runtimeOptions = gitOptionsForWorktree(worktreePath, options)
+      await fetchForkRemoteWithStaleRefspecRepair(
+        (args, cwd) => gitExecFileAsync(args, { ...runtimeOptions, cwd }),
+        worktreePath,
+        target.remoteName,
+        () =>
+          gitExecFileAsync([...fetchArgs, target.remoteName], runtimeOptions).then(() => undefined)
+      )
+      return
+    }
+    await gitExecFileAsync(fetchArgs, gitOptionsForWorktree(worktreePath, options))
+  } finally {
+    // Sync reads upstream status right after fetch; always force a fresh patch-equivalence walk.
+    invalidateGitUpstreamStatusReads()
+    // Fetch can create origin/<branch> for a branch with no upstream; drop cached upstream answers for this repo.
+    await clearEffectiveUpstreamStatusCachesForWorktree(worktreePath, options)
+    // A status read still pending across Fetch may hold the old answer; later polls must start fresh.
+    statusReadLeaseOwner.invalidate()
+  }
+}
+
 async function gitPullWithArgs(
   worktreePath: string,
   pullArgs: string[],
@@ -109,7 +164,22 @@ async function gitPullWithArgs(
   }
 
   try {
-    await runPullWithDivergenceFallback(pullArgs, runPull)
+    let effectivePullArgs = pullArgs
+    if (!pullArgsSpecifyReconciliation(pullArgs)) {
+      const upstreamOptions = toExactUpstreamStatusOptions(options)
+      const initialStatus = await getUpstreamStatus(worktreePath, pushTarget, upstreamOptions)
+      if (hasUpstreamPatchIdCollision(initialStatus)) {
+        // Rebase skips commits sharing a whitespace-insensitive patch-id with upstream; merge keeps both via conflict flow.
+        effectivePullArgs = [...MERGE_RECONCILIATION_PULL_ARGS, ...pullArgs]
+      } else if (shouldRefreshTrackingRefBeforePull(initialStatus, pushTarget !== undefined)) {
+        await runGitFetch(worktreePath, pushTarget, options, { prune: false })
+        const refreshedStatus = await getUpstreamStatus(worktreePath, pushTarget, upstreamOptions)
+        if (hasUpstreamPatchIdCollision(refreshedStatus)) {
+          effectivePullArgs = [...MERGE_RECONCILIATION_PULL_ARGS, ...pullArgs]
+        }
+      }
+    }
+    await runPullWithDivergenceFallback(effectivePullArgs, runPull)
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'pull'))
   } finally {
@@ -173,40 +243,13 @@ export async function gitFetch(
   // Pruning needs packed-refs.lock; wait for an idle pack's rewrite window rather than failing Fetch.
   postponeRepoRefMaintenance()
   const lifetime = trackGitOperationWriters(options)
-  invalidateGitUpstreamStatusReads()
   try {
     await withRepoRefMaintenancePaused(
       'git-fetch',
-      async () => {
-        if (pushTarget) {
-          const target = await validateGitPushTarget(worktreePath, pushTarget, options)
-          const runtimeOptions = gitOptionsForWorktree(worktreePath, lifetime.options)
-          await fetchForkRemoteWithStaleRefspecRepair(
-            (args, cwd) => gitExecFileAsync(args, { ...runtimeOptions, cwd }),
-            worktreePath,
-            target.remoteName,
-            () =>
-              gitExecFileAsync(['fetch', '--prune', target.remoteName], runtimeOptions).then(
-                () => undefined
-              )
-          )
-          return
-        }
-        await gitExecFileAsync(
-          ['fetch', '--prune'],
-          gitOptionsForWorktree(worktreePath, lifetime.options)
-        )
-      },
+      () => runGitFetch(worktreePath, pushTarget, lifetime.options, { prune: true }),
       lifetime.waitForWriters
     )
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'fetch'))
-  } finally {
-    // Sync reads upstream status right after fetch; always force a fresh patch-equivalence walk.
-    invalidateGitUpstreamStatusReads()
-    // Fetch can create origin/<branch> for a branch with no upstream; drop cached upstream answers for this repo.
-    await clearEffectiveUpstreamStatusCachesForWorktree(worktreePath, options)
-    // A status read still pending across Fetch may hold the old answer; later polls must start fresh.
-    statusReadLeaseOwner.invalidate()
   }
 }

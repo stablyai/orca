@@ -18,7 +18,10 @@ import {
   markSyncPushStageError,
   resolveRemoteOperationErrorMessage
 } from '@/lib/source-control/remote/source-control-remote-error'
-import { shouldForcePushWithLeaseForUpstream } from '../../../../../../shared/git/remotes/git-upstream-status'
+import {
+  hasUpstreamPatchIdCollision,
+  shouldForcePushWithLeaseForUpstream
+} from '../../../../../../shared/git/remotes/git-upstream-status'
 
 export function createGitRemoteSync(
   _set: EditorSet,
@@ -35,7 +38,7 @@ export function createGitRemoteSync(
         const upstreamStatusBeforePull = await getRuntimeGitUpstreamStatus(context, pushTarget)
         if (
           shouldForcePushWithLeaseForUpstream(upstreamStatusBeforePull) ||
-          upstreamStatusBeforePull.hasPatchIdCollision === true
+          hasUpstreamPatchIdCollision(upstreamStatusBeforePull)
         ) {
           // Keep the comparison that stopped Sync even if a pre-fetch poll finishes later.
           beginRemoteMutationUpstreamRefresh(worktreeId)
