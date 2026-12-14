@@ -32,7 +32,7 @@ export function usageLimitContinueHostCalls(
     confirmContinuation: async (id, continueId) => {
       try {
         const { reads } = (await host.conversation(id)).journal
-        return await continueTurnRuns(host, id, continueId, reads, CONTINUE_CONFIRM_WAIT_MS)
+        return await continueTurnRuns(host, id, continueId, reads, CONTINUE_CONFIRM_WAIT_MS, false)
       } catch {
         return false
       }
@@ -55,7 +55,8 @@ function continueTurnRuns(
   sessionId: string,
   continueId: string,
   reads: JournalReads,
-  timeoutMs = CONTINUE_TURN_WAIT_MS
+  timeoutMs = CONTINUE_TURN_WAIT_MS,
+  requireRunningTurn = true
 ): Promise<boolean> {
   return new Promise((resolve) => {
     let release = (): void => {}
@@ -86,7 +87,10 @@ function continueTurnRuns(
           if (state !== 'pending' && state !== 'accepted') {
             return finish(false)
           }
-          if (state === 'accepted' && (await reads.runningTurn({ root: true })) !== null) {
+          if (
+            state === 'accepted' &&
+            (!requireRunningTurn || (await reads.runningTurn({ root: true })) !== null)
+          ) {
             return finish(true)
           }
         } while (recheck && !settled)

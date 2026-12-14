@@ -108,10 +108,15 @@ export async function sendUsageLimitContinue(args: {
     })
     if (result.ok) {
       if (deps.confirmContinuation && onAccepted) {
+        const failUnconfirmed = () => {
+          attempts.set(id, { ...attempt, unconfirmed: true })
+          deps.publish(id)
+          void onTerminalFailure?.('failed')
+        }
         void deps
           .confirmContinuation(id, mutation.envelope.clientOperationId)
-          .then((confirmed) => (confirmed ? onAccepted() : onTerminalFailure?.('failed')))
-          .catch(() => onTerminalFailure?.('failed'))
+          .then((confirmed) => (confirmed ? onAccepted() : failUnconfirmed()))
+          .catch(failUnconfirmed)
       } else {
         onAccepted?.()
       }

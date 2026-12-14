@@ -8,13 +8,12 @@ import {
   isSharedOpenCodeAccountHome,
   type AgentSessionAccountHome
 } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult,
   AutomaticAccountSwitchSkip
 } from '../providers/accounts/automatic-switch-adapter'
-import { isSharedOpenCodeAccount, sharedOpenCodeDataHome } from './opencode-shared-store'
+import { isSharedOpenCodeAccount } from './opencode-shared-store'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { join, relative, resolve } from 'node:path'
@@ -194,130 +193,5 @@ export function sharedOpenCodeSwitchResult(
     movedTo: destination.label,
     handled: ok,
     ...(rest.length ? { skippedReasons: staysOn(rest, destination.label) } : {})
-  }
-}
-
-export function activeSharedOpenCodeAccountId(state: ManagedDataAccountsState): string | null {
-  const active = state.activeAccountId
-  if (!active) {
-    return null
-  }
-  return isSharedOpenCodeAccount(state.accounts.find((a) => a.id === active)) ? active : null
-}
-
-const activeProfileProcesses = new Map<string, { mode: 'shared' | 'legacy'; count: number }>()
-
-/** Prevents simultaneous legacy per-profile and shared OpenCode processes on the same profile. */
-export function claimOpenCodeProfileProcess(
-  accountId: string,
-  mode: 'shared' | 'legacy'
-): () => void {
-  const key = accountId.toLowerCase()
-  const entry = activeProfileProcesses.get(key)
-  if (entry && entry.mode !== mode) {
-    throw new Error(`OpenCode profile ${accountId} is already active in ${entry.mode} mode.`)
-  }
-  activeProfileProcesses.set(key, { mode, count: (entry?.count ?? 0) + 1 })
-  let released = false
-  return () => {
-    if (released) {
-      return
-    }
-    released = true
-    const current = activeProfileProcesses.get(key)
-    if (!current) {
-      return
-    }
-    if (current.count <= 1) {
-      activeProfileProcesses.delete(key)
-    } else {
-      activeProfileProcesses.set(key, { mode: current.mode, count: current.count - 1 })
-    }
-  }
-}
-
-export function noteOpenCodeAuthObserved(
-  agent: string,
-  env: Readonly<Record<string, string>> | undefined,
-  signedIn: boolean
-): void {
-  try {
-    const root = resolve(getAppEnvironment().getPath('userData'), 'managed-data-accounts')
-    if (
-      env?.XDG_DATA_HOME &&
-      normalizeRuntimePathForComparison(env.XDG_DATA_HOME) ===
-        normalizeRuntimePathForComparison(sharedOpenCodeDataHome(root))
-    ) {
-      const id = activeSharedOpenCodeAccountId(getManagedDataAccountService().list('opencode'))
-      if (id) {
-        noteProfileSignInForAccount('opencode', id, signedIn)
-      }
-      return
-    }
-  } catch {
-    // Fall through to legacy profile path check.
-  }
-  noteProfileSignIn(agent, env, signedIn)
-}
-
-export function withOpenCodeSavedAccounts<
-  T extends { accountWitness: (provider: string) => string },
-  A extends {
-    launchAccountId: (record: AgentSessionRecord) => string | undefined
-    accountLabel: (provider: string, accountId: string) => { label: string } | undefined
-    subscribeAccounts: (changed: () => void) => () => void
-  }
->(sources: T, accounts: A, agyWitness: (provider: string) => string) {
-  let rev = 0
-  let watched: ManagedDataAccountService | undefined
-  const svc = () => {
-    const s = getManagedDataAccountService()
-    if (s !== watched) {
-      watched = s
-      rev += 1
-      s.onChanged(() => {
-        rev += 1
-      })
-    }
-    return s
-  }
-  return {
-    ...sources,
-    ...accounts,
-    launchAccountId: (r: AgentSessionRecord) => {
-      if (
-        (r.provider === 'opencode' || r.provider === 'opencode2') &&
-        isSharedOpenCodeAccountHome(r.accountHome)
-      ) {
-        const st = svc().list('opencode')
-        return activeSharedOpenCodeAccountId(st) ?? undefined
-      }
-      return accounts.launchAccountId(r)
-    },
-    accountLabel: (p: string, id: string) => {
-      if (p === 'opencode' || p === 'opencode2') {
-        const a = svc()
-          .list('opencode')
-          .accounts.find((e) => e.id === id)
-        return a ? { label: a.label } : undefined
-      }
-      return accounts.accountLabel(p, id)
-    },
-    subscribeAccounts: (changed: () => void) => {
-      const a = accounts.subscribeAccounts(changed)
-      const b = svc().onChanged(changed)
-      return () => {
-        a()
-        b()
-      }
-    },
-    accountWitness: (p: string) => {
-      const base = sources.accountWitness(p) + agyWitness(p)
-      if (p !== 'opencode' && p !== 'opencode2') {
-        return base
-      }
-      svc()
-      return `${base}:oc:${rev}`
-    }
   }
 }

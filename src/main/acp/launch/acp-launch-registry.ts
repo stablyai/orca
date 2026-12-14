@@ -6,9 +6,13 @@ import { directoryAccountBinding } from './acp-account-binding'
 import { openCodeAcpAccountBinding } from '../../opencode/accounts/opencode-structured-account-home'
 import {
   activeSharedOpenCodeAccountId,
+  cachedActiveSharedOpenCodeAccountId,
   claimOpenCodeProfileProcess,
   noteOpenCodeAuthObserved
-} from '../../managed-data-accounts/profile-sign-in-marks'
+} from '../../managed-data-accounts/opencode-account-runtime'
+import { profileOfDataHome } from '../../managed-data-accounts/profile-sign-in-marks'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { resolve } from 'node:path'
 import { getManagedDataAccountService } from '../../managed-data-accounts/service'
 import { isSharedOpenCodeAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { scrubOpenCodeAcpEnvironment } from '../../opencode/acp/opencode-acp-environment'
@@ -121,8 +125,8 @@ function openCodeLaunchSpec(
         const state = await getManagedDataAccountService().ensureSharedOpenCodeReady()
         return activeSharedOpenCodeAccountId(state) ?? ''
       },
-      current: () => activeSharedOpenCodeAccountId(getManagedDataAccountService().list('opencode')),
-      target: () => activeSharedOpenCodeAccountId(getManagedDataAccountService().list('opencode')),
+      current: () => cachedActiveSharedOpenCodeAccountId(),
+      target: () => cachedActiveSharedOpenCodeAccountId(),
       usedBy: (launch) =>
         'accountHome' in launch && isSharedOpenCodeAccountHome(launch.accountHome as never),
       launchedId: (launch, key) =>
@@ -132,10 +136,29 @@ function openCodeLaunchSpec(
       spawned: (proc, chat) => {
         if (chat.key) {
           proc.onExit(claimOpenCodeProfileProcess(chat.key, 'shared'))
+          return
+        }
+        const env = (proc as { spec?: { env?: Readonly<Record<string, string>> } }).spec?.env
+        if (env?.XDG_DATA_HOME) {
+          try {
+            const root = resolve(getAppEnvironment().getPath('userData'), 'managed-data-accounts')
+            const legacyId = profileOfDataHome('opencode', env.XDG_DATA_HOME, root)
+            if (legacyId) {
+              proc.onExit(claimOpenCodeProfileProcess(legacyId, 'legacy'))
+            }
+          } catch {
+            // Ignore outside app environment.
+          }
         }
       }
     },
-    onAuthObserved: (signedIn, launch) => noteOpenCodeAuthObserved(row.agent, launch.env, signedIn),
+    onAuthObserved: (signedIn, launch) => {
+      const prepared =
+        'preparedAccount' in launch
+          ? (launch as { preparedAccount?: { key?: string } }).preparedAccount
+          : undefined
+      noteOpenCodeAuthObserved(row.agent, launch.env, signedIn, prepared?.key)
+    },
     installDirectories: ({ homePath }) => [join(homePath, '.opencode', 'bin')],
     modelConfigFiles: openCodeModelConfigFiles,
     modelConfigEfforts: readOpenCodeConfigModelEfforts,

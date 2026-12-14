@@ -35,6 +35,9 @@ export function sessionAccountBinding(session: SessionAccountSource): SessionAcc
     if (home.locator.kind === 'unmanaged') {
       return { value: defaultValue() }
     }
+    if (home.locator.kind === 'shared') {
+      return { value: null }
+    }
     const binding = { kind: 'opencode' as const, id: home.locator.managedProfileId }
     return { key: JSON.stringify([session.agent, session.executionHostId, binding]), binding }
   }
