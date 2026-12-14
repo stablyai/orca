@@ -99,6 +99,7 @@ function catalogModelsFromHostCatalog(
     id: model.id,
     label: model.label,
     ...(model.description ? { description: model.description } : {}),
+    ...(model.resolvedModel ? { resolvedModel: model.resolvedModel } : {}),
     ...(model.isDefault ? { isDefault: true as const } : {}),
     options:
       agent === 'claude'
