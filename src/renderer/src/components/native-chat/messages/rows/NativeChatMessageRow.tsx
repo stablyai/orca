@@ -290,7 +290,7 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
     // The projection gave it the goal as its words: the owner's message; the rest was context.
     return (
       // Holds a prompt, so a "New" line under it leaves room for its hover actions.
-      <div data-native-chat-prompt-row className="flex flex-col gap-4">
+      <div className="flex flex-col gap-4">
         {divider}
         <NativeChatUserMessageRow
           message={message}
