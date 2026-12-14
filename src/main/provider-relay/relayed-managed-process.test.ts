@@ -53,4 +53,22 @@ describe('relayed managed process', () => {
     expect(managed.exitStatus).toMatchObject({ outcomeLost: true })
     expect(closes()).toBe(0)
   })
+
+  it('carries daemon stop reasons onto exitStatus and omits them for ordinary exits', async () => {
+    for (const [exit, expected] of [
+      [{ code: 0, signal: null, error: 'line-too-large' as const }, 'line-too-large'],
+      [{ code: 0, signal: null, idleStopped: true as const }, 'idle-stopped'],
+      [{ code: 0, signal: null, capStopped: true as const }, 'cap-stopped'],
+      [
+        { code: 0, signal: null, capStopped: true as const, idleStopped: true as const },
+        'cap-stopped'
+      ],
+      [{ code: 0, signal: null }, undefined]
+    ] as const) {
+      const { relay, managed } = await attachedAgent()
+      relay.sink().exit(exit)
+      await managed.exitPromise
+      expect(managed.exitStatus?.relayStop).toBe(expected)
+    }
+  })
 })

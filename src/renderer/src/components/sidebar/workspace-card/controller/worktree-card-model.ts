@@ -70,6 +70,9 @@ export type WorktreeCardProps = {
   nativeDragEnabled?: boolean
   affiliateListMode?: boolean
   statusPrDisplay?: WorktreeCardPrDisplay | null
+  /** Non-null when this row is a nested marker pointing at another owning window. */
+  windowMarkerLabel?: string | null
+  windowMarkerOwnerKey?: string | null
 }
 
 type DefaultedWorktreeCardProp =

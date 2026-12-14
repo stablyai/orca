@@ -744,6 +744,7 @@
       "noEffortLevels": "利用できる推論レベルがありません",
       "toggleOption": "{{value0}}を切り替える",
       "ultra": "ウルトラ",
+      "persistent": "持続",
       "xhigh": "最高",
       "xhighShort": "最高"
     },

@@ -13,7 +13,9 @@ import {
   buildLayoutFrameStorePatch,
   terminalLayoutsPatch
 } from '@/store/workspace-layout/frames/workspace-layout-frame-store-patch'
+import { droppedTerminalTabRecordsPatch } from '@/store/workspace-layout/frames/frame-dropped-terminal-tab-records'
 import { terminalLayoutsWithFrameBindings } from './workspace-layout-frame-bindings'
+import type { FrameTitleChanges } from './frame-title-changes'
 import { frameRowLiveBindingsPatch } from './frame-row-live-bindings'
 import type { HeldDrawnTabs } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
 import { layoutViewAndFactsOfStore } from '@/store/workspace-layout/frames/workspace-layout-frame-store-view'
@@ -132,11 +134,13 @@ export function workspaceLayoutFrameBuildPatch(
   return patchFromSlices(state, cache, keys, layoutViewAndFactsOfStore(state, keys), holds)
 }
 
-/** What one flush builds; a `rebound` workspace whose bindings only a build shows joins `workspaceBuilt`. */
+/** What one flush builds; a `rebound` workspace whose bindings only a build shows joins `workspaceBuilt`.
+ *  Rebound workspaces' tab title changes land in `titles`. */
 export type LayoutFrameFlushBuilds = {
   fullBuilt: readonly string[]
   workspaceBuilt: string[]
   rebound: readonly string[]
+  titles?: FrameTitleChanges
 }
 
 export function hasPatchKeys(patch: Partial<AppState>): boolean {
@@ -152,27 +156,36 @@ export function hasPatchKeys(patch: Partial<AppState>): boolean {
 export function layoutFrameFlushPatch(
   state: AppState,
   cache: WorkspaceLayoutCache,
-  { fullBuilt, workspaceBuilt, rebound }: LayoutFrameFlushBuilds,
+  { fullBuilt, workspaceBuilt, rebound, titles }: LayoutFrameFlushBuilds,
   holds: LayoutFrameBuildHolds
 ): LayoutFrameBuildPatch {
   let patch: LayoutFrameBuildPatch =
     fullBuilt.length > 0 ? fullLayoutFrameBuildPatch(state, cache, fullBuilt, holds) : {}
   let patchHasKeys = hasPatchKeys(patch)
+  const fastPatchedKeys: string[] = []
   if (rebound.length > 0) {
     const current = patchHasKeys ? { ...state, ...patch } : state
     let layouts = current.terminalLayoutsByTabId
     for (const key of rebound) {
       const layout = cache[key]
-      const next = layout && terminalLayoutsWithFrameBindings(layouts, key, layout)
+      const next =
+        layout && terminalLayoutsWithFrameBindings(current, layouts, key, layout, holds, titles)
       if (next) {
         layouts = next
+        fastPatchedKeys.push(key)
       } else {
         workspaceBuilt.push(key)
       }
     }
     const reboundPatch = terminalLayoutsPatch(current, layouts)
     if (hasPatchKeys(reboundPatch)) {
-      patch = patchHasKeys ? { ...patch, ...reboundPatch } : reboundPatch
+      const retiredPatch = droppedTerminalTabRecordsPatch(
+        current,
+        { ...current, ...reboundPatch },
+        fastPatchedKeys
+      )
+      const combined = { ...retiredPatch, ...reboundPatch }
+      patch = patchHasKeys ? { ...patch, ...combined } : combined
       patchHasKeys = true
     }
   }
@@ -185,7 +198,7 @@ export function layoutFrameFlushPatch(
     }
   }
   if (holds.bindsRows) {
-    const keys = [...fullBuilt, ...workspaceBuilt, ...rebound]
+    const keys = [...fullBuilt, ...workspaceBuilt, ...fastPatchedKeys]
     if (keys.length > 0) {
       const current = patchHasKeys ? { ...state, ...patch } : state
       const isHeld = (key: string, tabId: string): boolean =>
