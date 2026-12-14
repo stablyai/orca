@@ -7,6 +7,7 @@ import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useMobileSidebarOnboardingBadge } from './mobile-sidebar-onboarding-badge'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { isMacSecondaryClick } from '@/components/ui/prevent-secondary-menu-selection'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SetupGuideSidebarEntry } from '../../setup-guide/SetupGuideSidebarEntry'
@@ -174,7 +175,11 @@ const SidebarNav = React.memo(function SidebarNav({
               <ContextMenuTrigger asChild>
                 <button
                   type="button"
-                  onClick={openArtifactsPage}
+                  onClick={(event) => {
+                    if (!isMacSecondaryClick(event)) {
+                      openArtifactsPage()
+                    }
+                  }}
                   aria-current={artifactsActive ? 'page' : undefined}
                   className={cn(
                     'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] font-medium tracking-tight transition-colors',
@@ -203,7 +208,11 @@ const SidebarNav = React.memo(function SidebarNav({
               <ContextMenuTrigger asChild>
                 <button
                   type="button"
-                  onClick={openSkillsPage}
+                  onClick={(event) => {
+                    if (!isMacSecondaryClick(event)) {
+                      openSkillsPage()
+                    }
+                  }}
                   aria-current={skillsActive ? 'page' : undefined}
                   className={cn(
                     'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] font-medium tracking-tight transition-colors',
@@ -232,7 +241,11 @@ const SidebarNav = React.memo(function SidebarNav({
               <ContextMenuTrigger asChild>
                 <button
                   type="button"
-                  onClick={openAutomationsPage}
+                  onClick={(event) => {
+                    if (!isMacSecondaryClick(event)) {
+                      openAutomationsPage()
+                    }
+                  }}
                   aria-current={automationsActive ? 'page' : undefined}
                   className={cn(
                     'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] font-medium tracking-tight transition-colors',
