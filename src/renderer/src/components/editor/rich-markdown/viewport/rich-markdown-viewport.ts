@@ -61,9 +61,11 @@ export function handleRichMarkdownViewportReveal(view: EditorView, reason?: stri
 export function attachRichMarkdownViewport(
   editor: Editor,
   root: HTMLElement,
-  container: HTMLElement
+  container: HTMLElement,
+  tabId: string,
+  cacheKey: string
 ): () => void {
-  return new RichMarkdownViewport(editor, root, container).retire
+  return new RichMarkdownViewport(editor, root, container, tabId, cacheKey).retire
 }
 
 class RichMarkdownViewport {
@@ -83,7 +85,9 @@ class RichMarkdownViewport {
   constructor(
     private editor: Editor,
     private root: HTMLElement,
-    private container: HTMLElement
+    private container: HTMLElement,
+    tabId: string,
+    cacheKey: string
   ) {
     this.view = editor.view
     this.dom = this.view.dom
@@ -105,7 +109,7 @@ class RichMarkdownViewport {
     })
     owners.set(container, this)
     views.set(this.view, this)
-    this.history = new RichMarkdownHistory(root, container, (top) => {
+    this.history = new RichMarkdownHistory(tabId, cacheKey, root, container, (top) => {
       this.scroll(() => container.scrollTo({ top, behavior: 'instant' }))
     })
     this.channel.port1.onmessage = (event: MessageEvent<number>) => {

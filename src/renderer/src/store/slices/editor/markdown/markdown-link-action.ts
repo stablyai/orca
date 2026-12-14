@@ -101,6 +101,11 @@ export function createMarkdownLinkAction(
         column: number | undefined
       ): void => {
         const language = detectLanguage(file.filePath)
+        const linkedDocument =
+          language === 'markdown' &&
+          line === undefined &&
+          file.worktreeId === ctx.worktreeId &&
+          ctx.onMarkdownOpened
         const fileId = get().openFile(
           {
             filePath: file.filePath,
@@ -117,11 +122,15 @@ export function createMarkdownLinkAction(
             ...(file.operationProvenance ? { operationProvenance: file.operationProvenance } : {})
           },
           {
-            preview: true,
+            // Keep the source preview available for Back when following a Rich document link.
+            preview: !linkedDocument,
             targetGroupId: get().activeGroupIdByWorktree?.[file.worktreeId],
             recordReplacedPreview: true
           }
         )
+        if (linkedDocument) {
+          linkedDocument(fileId)
+        }
         // openFile already cleared any earlier anchor; the markdown surface drops it in source mode.
         if (target.anchor && line === undefined && language === 'markdown') {
           get().setPendingMarkdownAnchor({ fileId, anchor: target.anchor })
