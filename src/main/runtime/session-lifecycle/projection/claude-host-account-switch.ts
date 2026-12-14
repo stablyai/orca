@@ -42,29 +42,39 @@ export type AskedClaudeMove = {
   ptyIds: ReadonlySet<string>
 }
 
-/** The window's idle rule on this host's evidence: the terminal's own hook says the turn on
+/** The window's idle rule on this host's evidence: a hook from this live process says the turn on
  *  `sessionId` ended cleanly, with no draft, child, dispatch or remote viewer. */
 export function isClaudePaneIdleForSwitch(
   rows: readonly AgentStatusIpcPayload[],
   sessionId: string,
-  terminalHandle: string | undefined,
+  /** This process's handle, only when the pane's latest hook came from it. */
+  liveHandle: string | undefined,
+  orchestration: AgentStatusIpcPayload['orchestration'],
   readAttention: () => RuntimeTerminalAttention
 ): boolean {
   const row = rows.find((candidate) => candidate.agentType === 'claude')
-  // Launch placeholders, retained identities and unconfirmed restores prove nothing about this process.
+  // Launch placeholders, retained identities, slept or restored rows prove nothing about this process.
   if (
     !row ||
+    liveHandle === undefined ||
     row.providerSessionOnly ||
     row.restoredUnconfirmed ||
+    row.paneSleep ||
+    row.structuredHost ||
     row.claudeTaskWakeupPending ||
     row.executionHost === 'shared' ||
     normalizeAgentProviderSession(row.providerSession)?.id !== sessionId ||
-    (row.terminalHandle !== undefined && row.terminalHandle !== terminalHandle)
+    (row.terminalHandle !== undefined && row.terminalHandle !== liveHandle)
   ) {
     return false
   }
   const { lastInputAt, shownRemotely } = readAttention()
-  return isIdleForAccountSwitch(row, 'claude', lastInputAt, shownRemotely)
+  return isIdleForAccountSwitch(
+    { ...row, orchestration: row.orchestration ?? orchestration },
+    'claude',
+    lastInputAt,
+    shownRemotely
+  )
 }
 
 export function countClaudeSessionHolders(

@@ -7,6 +7,7 @@ import {
 import type { RuntimeTerminalAttention } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { isClaudePaneIdleForSwitch } from './claude-host-account-switch'
+import { resolveObservedAgentStatusBinding } from '../../../ipc/agent-hooks/agent-status-ipc-boundary'
 
 export type ClaudePane = {
   pty: RuntimePtyWorktreeRecord
@@ -60,10 +61,19 @@ export abstract class OrcaRuntimeWithClaudePaneEvidence extends OrcaRuntimeWithR
     if (!recorded || this.store?.getSettings().claudeAccountSwitchRunningSessions === 'keep') {
       return false
     }
+    const handle = this.handleByPtyId.get(pty.ptyId)
+    const observed = this.readObservedAgentStatusPaneIdentityFn(recorded)
+    // A hydrated row, or one an earlier process in this pane sent, says nothing about this one.
+    const binding =
+      observed.kind === 'observed'
+        ? resolveObservedAgentStatusBinding(recorded, this, observed)
+        : undefined
+    const live = binding && binding.kind !== 'unresolved' && binding.terminalHandle === handle
     return isClaudePaneIdleForSwitch(
       this.getAgentStatusRowsForPane(recorded),
       sessionId,
-      this.handleByPtyId.get(pty.ptyId),
+      live ? handle : undefined,
+      this.getAgentStatusOrchestrationContextForPaneKey(recorded),
       () => this.getTerminalAttention(pty.ptyId)
     )
   }
