@@ -3,6 +3,25 @@
 import type { BrowserHistorySqliteFormat } from './browser-history-result'
 import type { OpenCodeSessionCursor } from './opencode-binder-sessions-result'
 import type { OpenCodePromptFailureQuery } from './opencode-prompt-failure-result'
+import type { OpenCodeSharedStoreOp } from './readers/opencode-shared-store-ops'
+import type { OpenCodeCapturedCredential } from '../managed-data-accounts/credential-capture'
+
+export type OpenCodeSharedStoreReply =
+  | { ok: true; rows: OpenCodeCapturedCredential[] | null }
+  | { ok: false; error: string }
+
+export function parseOpenCodeSharedStoreReply(v: unknown): OpenCodeSharedStoreReply | null {
+  if (typeof v !== 'object' || v === null || !('ok' in v)) {
+    return null
+  }
+  if (v.ok === true && 'rows' in v && (v.rows === null || Array.isArray(v.rows))) {
+    return { ok: true, rows: v.rows }
+  }
+  if (v.ok === false && 'error' in v && typeof v.error === 'string') {
+    return { ok: false, error: v.error }
+  }
+  return null
+}
 
 type CursorProfileRequest = {
   id: number
@@ -26,6 +45,7 @@ type OpenCodeGoCredentialRequest = {
   id: number
   kind: 'openCodeGoCredential'
   dbPath: string
+  credentialIds?: readonly string[]
 }
 
 export type CodexStateThreadDescendant = {
@@ -143,6 +163,12 @@ type BrowserSiteCookieSourceRequest = {
   nowMs: number
 }
 
+type OpenCodeSharedStoreRequest = {
+  id: number
+  kind: 'openCodeSharedStore'
+  payload: OpenCodeSharedStoreOp
+}
+
 export type ForeignSqliteReaderRequest =
   | CursorProfileRequest
   | OpenCodeBinderSessionsRequest
@@ -154,6 +180,7 @@ export type ForeignSqliteReaderRequest =
   | CodexStateDbIndexedThreadsRequest
   | BrowserHistoryRequest
   | BrowserSiteCookieSourceRequest
+  | OpenCodeSharedStoreRequest
 
 export type ForeignSqliteReaderKind = ForeignSqliteReaderRequest['kind']
 
