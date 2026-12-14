@@ -28,6 +28,12 @@ let deferredSignIn: Promise<void> | null = null
 let notify = (): void => {}
 // Moves on release, so an attach still deciding then never starts a watch nobody follows.
 let generation = 0
+// Moves on every slot-check start, in-app sync, or release so stale watcher checks never publish.
+let slotEpoch = 0
+// Moves on slot-check start, in-app sync, or test reset (not release, as keyringSlot persists).
+let maskEpoch = 0
+
+export const agyUnifiedSlotEpoch = (): number => slotEpoch
 
 const activeSlot = () => resolveActiveAntigravitySlot({ userHome: home, keyringBypassed: false })
 
@@ -118,17 +124,20 @@ async function confirmSlotLogin(
   return effective?.readable && !effective.grantId ? 'absent' : 'disk'
 }
 
+export type AgyUnifiedSlotMove = {
+  epoch: number
+  confirm: (
+    effective: AgyLoginStoreSnapshot | undefined,
+    signal?: AbortSignal
+  ) => Promise<AgyFlagSlotLogin | undefined>
+}
+
 /** Reads what agy's login became, given the stores read after this call, if the flag moved it to
  *  another slot since last read. A move while an in-app sign-in holds agy's login is `deferred`:
  *  that sign-in reconciles it, and it is read again once the sign-in lets go, so one that failed or
  *  was cancelled still reports it. */
 export async function readAgyUnifiedFlagChange(): Promise<
-  | 'deferred'
-  | ((
-      effective: AgyLoginStoreSnapshot | undefined,
-      signal?: AbortSignal
-    ) => Promise<AgyFlagSlotLogin>)
-  | undefined
+  'deferred' | AgyUnifiedSlotMove | undefined
 > {
   if (!watcher || seenSlot === undefined) {
     return undefined
@@ -154,38 +163,66 @@ export async function readAgyUnifiedFlagChange(): Promise<
     }
     return 'deferred'
   }
+  const checkEpoch = ++slotEpoch
+  maskEpoch += 1
   seenSlot = next
   keyringSlot = undefined
-  return async (effective, signal) => {
-    const login = await confirmSlotLogin(next, effective, signal)
-    if ((login === 'unreadable' || login === 'present') && watcher === at && seenSlot === next) {
-      keyringSlot = next
+  return {
+    epoch: checkEpoch,
+    confirm: async (effective, signal) => {
+      if (watcher !== at || slotEpoch !== checkEpoch || seenSlot !== next) {
+        return undefined
+      }
+      const login = await confirmSlotLogin(next, effective, signal)
+      if (watcher !== at || slotEpoch !== checkEpoch || seenSlot !== next) {
+        return undefined
+      }
+      if (login === 'unreadable' || login === 'present') {
+        keyringSlot = next
+      }
+      return login
     }
-    return login
   }
 }
 
 /** Records the slot an in-app sign-in left agy on and restores keyring masking so a stale
- *  fallback file behind the new native login is not taken as the baseline. */
-export async function syncAgyUnifiedFlagSlot(): Promise<void> {
+ *  fallback file behind the new native login is not taken as the baseline, even if no watcher is
+ *  currently attached. */
+export async function syncAgyUnifiedFlagSlot(userHome?: string): Promise<void> {
+  slotEpoch += 1
+  const checkMaskEpoch = ++maskEpoch
   keyringSlot = undefined
   const at = watcher
-  if (!at) {
+  const targetHome = at ? home : (userHome ?? '')
+  if (!targetHome) {
     return
   }
-  const slot = await activeSlot()
-  if (watcher !== at) {
+  const slot = await resolveActiveAntigravitySlot({ userHome: targetHome, keyringBypassed: false })
+  if (maskEpoch !== checkMaskEpoch) {
     return
   }
-  seenSlot = slot
+  if (at !== null && watcher === at) {
+    seenSlot = slot
+  }
+  if (await antigravityUsesFileStoreAsync(process.env)) {
+    return
+  }
+  if (maskEpoch !== checkMaskEpoch) {
+    return
+  }
   const login = await confirmSlotLogin(slot, undefined)
-  if ((login === 'unreadable' || login === 'present') && watcher === at && seenSlot === slot) {
+  if (
+    (login === 'unreadable' || login === 'present') &&
+    maskEpoch === checkMaskEpoch &&
+    (watcher === null || seenSlot === undefined || seenSlot === slot)
+  ) {
     keyringSlot = slot
   }
 }
 
 export function releaseAgyUnifiedFlagWatch(): void {
   generation += 1
+  slotEpoch += 1
   watcher?.close()
   watcher = null
   notify = () => {}
@@ -196,5 +233,6 @@ export function releaseAgyUnifiedFlagWatch(): void {
 /** Test-only reset for process-local keyring masking state across isolated test cases. */
 export function resetAgyUnifiedFlagWatchForTesting(): void {
   releaseAgyUnifiedFlagWatch()
+  maskEpoch += 1
   keyringSlot = undefined
 }

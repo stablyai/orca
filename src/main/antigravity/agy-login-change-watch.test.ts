@@ -34,6 +34,7 @@ const state = vi.hoisted(
     keyringBypassed: boolean
     keychainRevision: AntigravityKeychainRevision | null | undefined | 'throw'
     keyring: Partial<Record<'legacy' | 'unified', string>> | 'locked'
+    onKeyringRead?: (slot: 'legacy' | 'unified') => Promise<void> | void
     signInHoldReads: number
     agy: unknown
     spawns: number
@@ -50,6 +51,7 @@ const state = vi.hoisted(
 )
 
 const readKeyring = async (slot: 'legacy' | 'unified') => {
+  await state.onKeyringRead?.(slot)
   if (state.keyring === 'locked') {
     throw new Error('The Antigravity Linux keyring could not be accessed.')
   }
@@ -180,6 +182,7 @@ beforeEach(async () => {
   state.keyringBypassed = true
   state.keychainRevision = null
   state.keyring = {}
+  state.onKeyringRead = undefined
   state.signInHoldReads = 0
   await mkdir(join(tempHome, '.gemini', 'antigravity-cli'), { recursive: true })
   AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
@@ -811,3 +814,48 @@ it.each(['linux', 'win32'] as const)(
     await vi.waitFor(() => expect(revisions()).toEqual([1, 4, 3]), { timeout: 3_000 })
   }
 )
+
+it('discards a superseded keyring unreadable result after an in-app sign-in reconciles a newer grant', async () => {
+  const legacyFile = join(tempHome, '.gemini', 'antigravity-cli', 'antigravity-oauth-token')
+  let unifiedReadStarted!: () => void
+  const unifiedReadReady = new Promise<void>((resolve) => {
+    unifiedReadStarted = resolve
+  })
+  let releaseUnifiedRead!: () => void
+  const unifiedReadGate = new Promise<void>((resolve) => {
+    releaseUnifiedRead = resolve
+  })
+  state.keyring = 'locked'
+  state.onKeyringRead = async (slot) => {
+    if (slot === 'unified') {
+      unifiedReadStarted()
+      await unifiedReadGate
+    }
+  }
+  const revisions = onDesktopKeyring('linux')
+  await watches[0]!.ready
+  await writeFile(desktopFlag(), '')
+  await unifiedReadReady
+
+  // In-app sign-in completes on the legacy file store while the unified keyring check is in flight.
+  state.keyring = {}
+  await rm(desktopFlag())
+  await writePrivateToken(legacyFile, loginA())
+  await reconcileAgyLoginWatchAfterInAppSignIn()
+  const afterSignIn = revisions()
+  expect(afterSignIn[0]).toBe(1)
+
+  // The stale unified keyring check now fails as unreadable; it must be discarded without clearing
+  // the newly verified legacy grant or retiring servers.
+  state.keyring = 'locked'
+  releaseUnifiedRead()
+  expect((await reconcileAgyDirectLoginFromDisk()).changed).toBe(false)
+  expect(revisions()).toEqual(afterSignIn)
+
+  // A subsequent real slot move runs only after the superseded publishChanges exits, proving the
+  // stale read neither retired servers nor emitted an extra follower notification.
+  state.keyring = { unified: loginB() }
+  await writeFile(desktopFlag(), '')
+  await vi.waitFor(() => expect(revisions()[2]).toBe(afterSignIn[2]! + 1), { timeout: 3_000 })
+  expect(revisions()).toEqual([afterSignIn[0]! + 1, afterSignIn[1]! + 1, afterSignIn[2]! + 1])
+})

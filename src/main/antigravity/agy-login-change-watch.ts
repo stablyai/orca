@@ -63,25 +63,38 @@ function check(): void {
   })
 }
 
+const safeLoginTarget = (): { home: string; stores: AgyLoginStore[] } => {
+  try {
+    const home = agyLoginHome()
+    return { home, stores: agyLoginStores(home) }
+  } catch {
+    return { home: '', stores: [] }
+  }
+}
+
 /** Synchronizes watched store snapshots and the unified flag's slot after an explicit in-app
  *  sign-in so the watcher does not report the same write a second time, and reconciles the
  *  direct-login baseline once. */
 export async function reconcileAgyLoginWatchAfterInAppSignIn(): Promise<boolean> {
-  await unifiedFlag.syncAgyUnifiedFlagSlot()
-  return reconcileInAppAgyDirectLogin((snapshots) =>
-    snapshots.forEach((snapshot, dir) => {
-      if (followers.size > 0 && seen.has(dir)) {
-        seen.set(dir, snapshot)
-      }
-    })
-  )
+  await unifiedFlag.syncAgyUnifiedFlagSlot(safeLoginTarget().home)
+  return reconcileInAppAgyDirectLogin((snapshots) => {
+    if (followers.size > 0) {
+      snapshots.forEach((snapshot, dir) => seen.has(dir) && seen.set(dir, snapshot))
+    }
+  })
 }
 
 async function publishChanges(): Promise<void> {
   const at = generation
+  const beforeEpoch = unifiedFlag.agyUnifiedSlotEpoch()
   // A flag an in-app sign-in moved is that sign-in's to count; nothing is read until it lets go.
   const slotMove = await unifiedFlag.readAgyUnifiedFlagChange()
   if (at !== generation || slotMove === 'deferred') {
+    return
+  }
+  const checkEpoch = slotMove ? slotMove.epoch : beforeEpoch
+  const isCurrent = () => at === generation && unifiedFlag.agyUnifiedSlotEpoch() === checkEpoch
+  if (!isCurrent()) {
     return
   }
   // Refresh every store on a slot move so macOS never mixes a new-slot keychain read with an old-slot file read.
@@ -92,10 +105,13 @@ async function publishChanges(): Promise<void> {
   for (const store of stores) {
     keychainReadAt = store.keychain ? performance.now() : keychainReadAt
     const next = await readAgyLoginStoreSnapshot(store, { signal: generationAbort?.signal })
-    if (at !== generation) {
+    if (!isCurrent()) {
       return
     }
     if (next.pending) {
+      if (slotMove) {
+        seen.set(store.dir, next)
+      }
       const retries = pendingSwitchRetries.get(store.dir) ?? 0
       if (retries < MAX_PENDING_SWITCH_RETRIES) {
         pendingSwitchRetries.set(store.dir, retries + 1)
@@ -119,11 +135,12 @@ async function publishChanges(): Promise<void> {
   // A moved desktop flag switches agy's keyring item, which the Linux keyring and Windows
   // Credential Manager show in no watched store, so the item it selects is read once.
   const effectiveNow = () => resolveEffectiveDirectLoginSnapshot(activeStores, seen)
-  const slotLogin = await slotMove?.(effectiveNow(), generationAbort?.signal)
+  const slotLogin = await slotMove?.confirm(effectiveNow(), generationAbort?.signal)
   if (
-    at === generation &&
+    !(slotMove && !slotLogin) &&
+    isCurrent() &&
     (moved || slotLogin) &&
-    (await publishAgyLoginStoreChange(effectiveNow(), () => at === generation, { slotLogin }))
+    (await publishAgyLoginStoreChange(effectiveNow(), isCurrent, { slotLogin }))
   ) {
     loginRevision += 1
     followers.forEach((follower) => follower(loginRevision))
@@ -277,14 +294,7 @@ export function followAgyLoginChanges(follower: (loginRevision: number) => void)
   release: () => void
 } {
   followers.add(follower)
-  let stores: AgyLoginStore[] = []
-  let home = ''
-  try {
-    home = agyLoginHome()
-    stores = agyLoginStores(home)
-  } catch {
-    // Nothing to watch on this host.
-  }
+  const { home, stores } = safeLoginTarget()
   generationAbort ??= new AbortController()
   const at = generation
   const watchSignal = generationAbort.signal
@@ -316,17 +326,14 @@ export function followAgyLoginChanges(follower: (loginRevision: number) => void)
     // flipping an unchanged `signedOut` status to `unknown` on mere attach (e.g. opening Settings).
     const effective = resolveEffectiveDirectLoginSnapshot(activeStores, seen)
     await publishAgyLoginStoreChange(effective, () => at === generation, { notifySignedOut: false })
-    if (at === generation) {
-      activeStores.forEach((store) => {
-        if (
-          newlyAttached.has(store.dir) &&
-          seen.get(store.dir)?.pending &&
-          (pendingSwitchRetries.get(store.dir) ?? 0) < MAX_PENDING_SWITCH_RETRIES
-        ) {
-          changed(store)
-        }
-      })
+    if (at !== generation) {
+      return
     }
+    const retryable = (store: AgyLoginStore) =>
+      newlyAttached.has(store.dir) &&
+      seen.get(store.dir)?.pending &&
+      (pendingSwitchRetries.get(store.dir) ?? 0) < MAX_PENDING_SWITCH_RETRIES
+    activeStores.filter(retryable).forEach(changed)
   })
   let released = false
   return {

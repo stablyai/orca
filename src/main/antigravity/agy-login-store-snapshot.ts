@@ -316,7 +316,7 @@ export async function publishAgyLoginStoreChange(
     if (!isCurrent()) {
       return false
     }
-    const grantId = effective?.grantId ?? null
+    const grantId = slotLogin === 'present' ? null : (effective?.grantId ?? null)
     if (selected === '' && (slotLogin === 'absent' || slotLogin === 'unreadable')) {
       // Retire the previous slot's pooled servers without bumping the quota-release login revision;
       // only a confirmed sign-out (`absent`) clears signed-in/catalog caches.
