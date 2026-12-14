@@ -1,0 +1,169 @@
+import { useContext, useEffect, useState } from 'react'
+import { Image, Pressable, Text, View } from 'react-native'
+import { MobileMarkdownRemoteImageGate } from '../../../../components/markdown/blocks/MobileMarkdownRemoteImageGate'
+import { classifyRemoteImageRefBlock } from '../../../../../../src/shared/native-chat/media/remote-chat-image-url'
+import type { NativeChatImageRefBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
+import {
+  isRenderableImageUri,
+  readHostChatImage,
+  type MobileNativeChatImageSource
+} from '../../visual/mobile-native-chat-image-preview'
+import { mobileNativeChatImageLabel } from './mobile-native-chat-image-label'
+import { stylesSheet, TEXT_SIZE } from '../messages/mobile-native-chat-message-styles'
+import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { pressedStyle } from '../../../../theme/mobile-theme'
+import { useThemedStyles } from '../../../../theme/themed-styles'
+
+export function ImageAttachment({
+  block,
+  fontScale,
+  onLongPress,
+  allowRemote = false
+}: {
+  block: NativeChatImageRefBlock
+  fontScale: number
+  onLongPress?: () => void
+  allowRemote?: boolean
+}): React.JSX.Element {
+  const remote = !allowRemote ? classifyRemoteImageRefBlock(block) : null
+  if (remote) {
+    const resolvedBlock = { ...block, url: remote.url }
+    return (
+      <MobileMarkdownRemoteImageGate
+        key={remote.url}
+        remote={remote}
+        alt={block.alt}
+        renderLoaded={() => (
+          <ImageAttachment
+            block={resolvedBlock}
+            fontScale={fontScale}
+            onLongPress={onLongPress}
+            allowRemote
+          />
+        )}
+      />
+    )
+  }
+  return <ImageAttachmentContent block={block} fontScale={fontScale} onLongPress={onLongPress} />
+}
+
+type HostRead = {
+  source: MobileNativeChatImageSource
+  path: string
+  round: number
+  uri: string | null
+}
+
+// Host paths cannot load on the phone; the chat's host reads them. A device preview that no longer
+// decodes falls back to that read, and a failed read stays retryable.
+function ImageAttachmentContent({
+  block,
+  fontScale,
+  onLongPress
+}: {
+  block: NativeChatImageRefBlock
+  fontScale: number
+  onLongPress?: () => void
+}): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const { openImage, imageSource } = useContext(MobileNativeChatRowOverlaysContext)
+  const direct = block.url ?? block.path
+  const [failedDirect, setFailedDirect] = useState<string | null>(null)
+  const [round, setRound] = useState(0)
+  const renderable = isRenderableImageUri(direct) && direct !== failedDirect ? direct : null
+  const hostPath =
+    !renderable && imageSource && block.path && !isRenderableImageUri(block.path)
+      ? block.path
+      : null
+  const [hostRead, setHostRead] = useState<HostRead | null>(null)
+  useEffect(() => {
+    if (!imageSource || !hostPath) {
+      return
+    }
+    const unmounted = new AbortController()
+    void readHostChatImage(imageSource, hostPath, unmounted.signal).then((uri) => {
+      if (!unmounted.signal.aborted) {
+        setHostRead({ source: imageSource, path: hostPath, round, uri })
+      }
+    })
+    return () => unmounted.abort()
+  }, [imageSource, hostPath, round])
+  const read =
+    hostPath &&
+    hostRead?.path === hostPath &&
+    hostRead.source === imageSource &&
+    hostRead.round === round
+      ? hostRead
+      : null
+  const hostReadFailed = read !== null && read.uri === null
+  useEffect(() => {
+    if (!hostReadFailed || !imageSource) {
+      return
+    }
+    // A read that failed while the host was away retries once the connection comes back.
+    let wasDown = imageSource.client.getState() !== 'connected'
+    return imageSource.client.onStateChange((state) => {
+      if (state !== 'connected') {
+        wasDown = true
+      } else if (wasDown) {
+        setRound((value) => value + 1)
+      }
+    })
+  }, [hostReadFailed, imageSource])
+  const uri = renderable ?? read?.uri
+  const label = block.alt?.trim() || t('chat.nativeChatProse.attachedImage', 'Attached image')
+  if (hostPath && !read) {
+    return <View style={styles.imageThumb} accessibilityLabel={label} />
+  }
+  if (!uri) {
+    // Never the host's path (another person's folders on a shared agent): the desktop's label.
+    const placeholder = `🖼 ${block.path ? mobileNativeChatImageLabel(block, t) : label}`
+    const retry = hostPath
+      ? () => setRound((value) => value + 1)
+      : failedDirect
+        ? () => setFailedDirect(null)
+        : null
+    if (!retry) {
+      return (
+        <Text style={[styles.imageRef, { fontSize: TEXT_SIZE * fontScale }]}>{placeholder}</Text>
+      )
+    }
+    const unavailable = t('chat.nativeChatProse.imageUnavailable', "Couldn't load image")
+    return (
+      <Pressable
+        style={({ pressed }) => pressed && pressedStyle}
+        onPress={retry}
+        onLongPress={onLongPress}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}. ${unavailable}`}
+        accessibilityHint={t('chat.nativeChatProse.retryImageHint', 'Tries to load it again')}
+      >
+        <Text style={[styles.imageRef, { fontSize: TEXT_SIZE * fontScale }]}>{placeholder}</Text>
+        <Text style={styles.imageRetry}>
+          {t('chat.nativeChatProse.imageRetry', "Couldn't load image · Tap to retry")}
+        </Text>
+      </Pressable>
+    )
+  }
+  const onError = (): void => {
+    if (renderable) {
+      setFailedDirect(renderable)
+    } else {
+      setHostRead((current) => (current?.uri === uri ? { ...current, uri: null } : current))
+    }
+  }
+  return (
+    <Pressable
+      style={({ pressed }) => pressed && pressedStyle}
+      onPress={() => openImage?.({ uri, label })}
+      onLongPress={onLongPress}
+      accessibilityRole="imagebutton"
+      accessibilityLabel={label}
+      accessibilityHint={t('chat.nativeChatProse.openImageHint', 'Opens the image full size')}
+    >
+      <Image source={{ uri }} style={styles.imageThumb} resizeMode="contain" onError={onError} />
+    </Pressable>
+  )
+}
