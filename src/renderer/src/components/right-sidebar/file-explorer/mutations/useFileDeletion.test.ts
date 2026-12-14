@@ -1,14 +1,19 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { useAppStore } from '@/store'
 import {
   drawTabsFromMain,
   type TabsDrawnFromMain
 } from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { ORCA_EDITOR_SAVE_FILE_EVENT } from '@/components/editor/autosave/editor-autosave'
 import type { EditorSaveFileDetail } from '@/components/editor/autosave/editor-autosave'
+import { getFileExplorerOperationOwner } from '../navigation/file-explorer-operation-owner'
 import {
   clearFileExplorerUndoHistory,
   redoFileExplorer,
@@ -176,7 +181,7 @@ it('redoes a delete only while the file and its open tab hold the text Undo rest
   const tabId = useAppStore.getState().openFiles[0].id
   await expect(redoFileExplorer()).resolves.toBe(true)
   expect(disk.has('/repo/notes.md')).toBe(false)
-  expect(closeFile).toHaveBeenCalledWith(tabId)
+  expect(closeFile).toHaveBeenCalledWith(tabId, { captureRecentlyClosed: false })
 
   await undoFileExplorer()
   disk.set('/repo/notes.md', Buffer.from('first\nsaved after undo\n'))
@@ -240,5 +245,168 @@ it('does not let Undo during the refresh after an unrestorable delete revert an 
     expect(disk.has('/repo/older.txt')).toBe(false)
     refresh.release()
     await waitForDeleteEnd()
+  })
+})
+
+describe('Reopen Closed Tab after an explorer delete', () => {
+  let main: TabsDrawnFromMain
+  let root: string
+  let worktreeId: string
+  const setSelectedPaths = vi.fn()
+
+  beforeEach(async () => {
+    useAppStore.setState(useAppStore.getInitialState(), true)
+    main = await drawTabsFromMain(useAppStore)
+    root = mkdtempSync(join(tmpdir(), 'orca-explorer-delete-'))
+    worktreeId = `repo-1::${root}`
+    useAppStore.setState({
+      activeWorktreeId: worktreeId,
+      repos: [{ id: 'repo-1', path: root, displayName: 'repo', badgeColor: '#000', addedAt: 0 }],
+      worktreesByRepo: {
+        'repo-1': [makeWorktree({ id: worktreeId, repoId: 'repo-1', path: root })]
+      }
+    })
+    vi.stubGlobal('api', {
+      fs: {
+        readFile: async ({ filePath }: { filePath: string }) => ({
+          content: readFileSync(filePath, 'utf8'),
+          isBinary: false
+        }),
+        writeFile: async ({ filePath, content }: { filePath: string; content: string }) => {
+          writeFileSync(filePath, content)
+          return { ok: true }
+        },
+        stat: async () => ({ size: 0, isDirectory: false, mode: 0o644, mtime: 0 }),
+        deletePath: async ({ targetPath }: { targetPath: string }) => {
+          rmSync(targetPath, { recursive: true, force: true })
+        }
+      }
+    })
+  })
+
+  afterEach(() => {
+    main.close()
+    rmSync(root, { recursive: true, force: true })
+    setSelectedPaths.mockClear()
+  })
+
+  async function openDocument(
+    relativePath: string,
+    placementWorkspaceId?: string
+  ): Promise<string> {
+    const filePath = join(root, relativePath)
+    mkdirSync(join(filePath, '..'), { recursive: true })
+    writeFileSync(filePath, '# doc\n')
+    useAppStore.getState().openFile(
+      {
+        filePath,
+        relativePath,
+        worktreeId,
+        runtimeEnvironmentId: null,
+        language: 'markdown',
+        mode: 'edit'
+      },
+      { suppressActiveRuntimeFallback: true, placementWorkspaceId }
+    )
+    await main.settle()
+    return useAppStore.getState().openFiles.find((file) => file.filePath === filePath)!.id
+  }
+
+  async function closeTab(fileId: string): Promise<void> {
+    useAppStore.getState().closeFile(fileId)
+    await main.settle()
+  }
+
+  async function deleteFromExplorer(relativePath: string, isDirectory: boolean): Promise<void> {
+    const { result } = renderHook(() =>
+      useFileDeletion({
+        activeWorktreeId: worktreeId,
+        openFiles: useAppStore.getState().openFiles,
+        closeFile: useAppStore.getState().closeFile,
+        refreshDir: async () => {},
+        setSelectedPaths,
+        isWindows: false
+      })
+    )
+    await act(async () => {
+      result.current.requestDelete({
+        name: relativePath.split('/').at(-1)!,
+        path: join(root, relativePath),
+        relativePath,
+        isDirectory,
+        isSymlink: false,
+        depth: 1,
+        operationOwner: getFileExplorerOperationOwner(worktreeId)
+      })
+      await vi.waitFor(() => expect(setSelectedPaths).toHaveBeenLastCalledWith(new Set()))
+    })
+    await main.settle()
+  }
+
+  async function reopenedPaths(): Promise<string[]> {
+    const reopened: string[] = []
+    while (useAppStore.getState().reopenClosedTab(worktreeId)) {
+      await main.settle()
+      reopened.push(useAppStore.getState().openFiles.at(-1)!.relativePath)
+    }
+    return reopened
+  }
+
+  it('drops the tabs under a deleted folder, closed before or by the delete, and keeps a sibling', async () => {
+    await closeTab(await openDocument('docs/closed.md'))
+    await closeTab(await openDocument('docs-old/n.md'))
+    await openDocument('docs/sub/open.md')
+    await deleteFromExplorer('docs', true)
+
+    expect(await reopenedPaths()).toEqual(['docs-old/n.md'])
+  })
+
+  it('drops a deleted file that a folder workspace also shows', async () => {
+    await openDocument('a.md')
+    await openDocument('a.md', 'folder:f1')
+    const shownIn = () =>
+      Object.entries(useAppStore.getState().unifiedTabsByWorktree).flatMap(([id, tabs]) =>
+        tabs.length > 0 ? [id] : []
+      )
+    expect(shownIn()).toEqual([worktreeId, 'folder:f1'])
+    const closeUnifiedTab = vi.fn(useAppStore.getState().closeUnifiedTab)
+    useAppStore.setState({ closeUnifiedTab })
+    await deleteFromExplorer('a.md', false)
+    // Main keeps its own reopen records unless the close is a cleanup.
+    expect(closeUnifiedTab).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ recordClose: 'cleanup' })
+    )
+
+    expect(shownIn()).toEqual([])
+    expect(useAppStore.getState().openFiles).toEqual([])
+    expect(await reopenedPaths()).toEqual([])
+  })
+
+  it('keeps the close order of the tabs that stay', async () => {
+    await closeTab(await openDocument('a.md'))
+    await closeTab(await openDocument('b.md'))
+    // A terminal was closed between the two.
+    useAppStore.setState({
+      recentlyClosedTabKindsByWorktree: { [worktreeId]: ['editor', 'terminal', 'editor'] }
+    })
+    await deleteFromExplorer('b.md', false)
+
+    expect(useAppStore.getState().recentlyClosedTabKindsByWorktree[worktreeId]).toEqual([
+      'terminal',
+      'editor'
+    ])
+  })
+
+  it('drops a restored file again once its delete is redone', async () => {
+    const filePath = join(root, 'a.md')
+    await openDocument('a.md')
+    await deleteFromExplorer('a.md', false)
+    await undoFileExplorer()
+    await closeTab(await openDocument('a.md'))
+    await redoFileExplorer()
+
+    expect(existsSync(filePath)).toBe(false)
+    expect(await reopenedPaths()).toEqual([])
   })
 })

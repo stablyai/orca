@@ -10,6 +10,7 @@ import type { TreeNode } from '../tree/file-explorer-types'
 import { captureFileExplorerOperationGuard } from '../navigation/file-explorer-operation-owner'
 import {
   getFileExplorerDeletionEditors,
+  retireDeletedPathEditors,
   settleDeletionEditors,
   type FileExplorerDeletionEditor
 } from './file-explorer-deletion-editors'
@@ -46,7 +47,7 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 type UseFileDeletionParams = {
   activeWorktreeId: string | null
   openFiles?: FileExplorerDeletionEditor[]
-  closeFile: (fileId: string) => void
+  closeFile: (fileId: string, opts?: { captureRecentlyClosed?: boolean }) => void
   refreshDir: (dirPath: string) => Promise<void>
   setSelectedPaths: (paths: Set<string>) => void
   isWindows: boolean
@@ -185,9 +186,7 @@ export function useFileDeletion({
                   await deleteRuntimePath(currentContext(), node.path, node.isDirectory, {
                     permanent
                   })
-                  for (const file of editors) {
-                    closeFile(file.id)
-                  }
+                  retireDeletedPathEditors(editors, closeFile, node.path, fileContext)
                   await refreshDir(parentDir)
                 }
               })
@@ -195,9 +194,7 @@ export function useFileDeletion({
               dropFileExplorerHistoryThrough(options.historyMark)
             }
 
-            for (const file of filesToClose) {
-              closeFile(file.id)
-            }
+            retireDeletedPathEditors(filesToClose, closeFile, node.path, fileContext)
 
             if (activeWorktreeId) {
               useAppStore.setState((state) => {

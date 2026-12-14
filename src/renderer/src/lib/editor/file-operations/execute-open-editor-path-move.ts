@@ -10,6 +10,7 @@ import {
   followsWorkingFileMove,
   remapOpenEditorTabsForPathChange
 } from '@/lib/editor/file-operations/remap-open-editor-tabs-for-path-change'
+import { remapRecentlyClosedEditorTabsForPathChange } from '@/lib/editor/file-operations/remap-recently-closed-editor-tabs-for-path-change'
 import { isPathInsideOrEqual } from '../../../../../shared/file-access/cross-platform-path'
 import { verifyLatchedMoveDestinations } from '@/hooks/useEditorExternalWatch'
 import { notifyHostOfMirroredEditorClose } from '@/runtime/web-session-tabs-sync/closing/close-mirrored-editor-tab'
@@ -145,6 +146,14 @@ export async function executeOpenEditorPathMove(args: {
           : base
       )
     }
+
+    remapRecentlyClosedEditorTabsForPathChange({
+      fromPath,
+      toPath,
+      worktreePath,
+      worktreeId,
+      owner
+    })
 
     // Close old mirrored host tabs after local rekey; close intent prevents snapshots resurrecting the old path.
     for (const file of mirroredAffected) {
