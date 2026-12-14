@@ -121,6 +121,7 @@ const WSL_RPC_INIT_TIMEOUT_MS = 40_000
 export async function runCodexAppServerProbe<T>(
   options: {
     codexHomePath?: string | null
+    codexCommand?: string | null
     networkProxySettings?: NetworkProxySettings
     envOverride?: NodeJS.ProcessEnv
     signal?: AbortSignal
@@ -141,7 +142,12 @@ export async function runCodexAppServerProbe<T>(
     ? ['-c', 'cli_auth_credentials_store=file', ...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
     : [...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
   const wslCodex = codexHomePath ? buildWslCodexCommand(codexHomePath, codexArgs) : null
-  const codexCommand = wslCodex ? 'codex' : await resolveCodexCommandAsync()
+  const codexCommand =
+    wslCodex || !options.codexCommand?.trim()
+      ? wslCodex
+        ? 'codex'
+        : await resolveCodexCommandAsync()
+      : options.codexCommand.trim()
   const env = withCliRuntimeOnPath(
     codexCommand,
     options.envOverride ?? {
