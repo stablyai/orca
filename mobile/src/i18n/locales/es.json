@@ -4072,6 +4072,7 @@
       "notSignedIn": "{{agent}} no ha iniciado sesión.",
       "previousExitUnverifiable": "No se pudo detener la ejecución anterior de {{agent}}.",
       "sessionBackendChanged": "Antigravity ahora tiene la sesión iniciada de otra forma, así que este chat continúa en una conversación nueva que incluye sus mensajes anteriores.",
+      "sessionReplacedForMcpServers": "Es posible que la configuración de los servidores MCP de la conversación guardada esté desactualizada, por lo que este chat continúa en una nueva conversación con los mensajes anteriores.",
       "sessionRestoredWithHistory": "{{agent}} no pudo reabrir su sesión anterior, así que este chat continúa en una conversación nueva que incluye sus mensajes anteriores.",
       "providerExitedAnswer": "{{agent}} se detuvo, así que su respuesta no se envió. Envíe un mensaje para continuar.",
       "providerExitedRejection": "{{agent}} se detuvo antes de que se enviara este mensaje.",

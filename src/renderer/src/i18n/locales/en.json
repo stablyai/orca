@@ -6893,6 +6893,8 @@
             "sessionEndedBody": "{{server}} closed this terminal's stream. Orca is reattaching it automatically.",
             "waitingTitle": "Waiting for {{server}}",
             "waitingBody": "Orca reattaches this terminal when the server offers it again or the connection changes. Reconnect to try now.",
+            "terminalNotFoundTitle": "Terminal not found on {{server}}",
+            "terminalNotFoundBody": "Orca reattaches it when it comes back. Reconnect to try now.",
             "downFor": "Down for {{duration}}",
             "tailscaleHint": "Check the Tailscale path:",
             "fallbackServerName": "the server",
@@ -14933,15 +14935,16 @@
           "restarting": "Restarting…",
           "updated": "Updated",
           "failed": "Update failed",
-          "nodeServerHelp": "Remote updates are off: this server runs Orca without its built-in updater, as Orca’s Node server (orcad) does. Install the newer Orca release on the server, then restart orca serve.",
-          "updaterNotStartedHelp": "Remote updates are off: Orca on this server has not started its updater. Restart Orca there and check again, or update it on the server.",
-          "headlessServeHelp": "Remote updates are off: this server runs orca serve without an update supervisor, so it cannot restart itself into a new version. Update Orca on the server, then restart its service.",
-          "systemPackageHelp": "Remote updates are off: Orca on this server was installed by a system package or another installer that has to update it. Update it the way it was installed, for example with apt or dnf for a .deb or .rpm.",
-          "pinnedUpdateUnsupportedHelp": "Remote updates are off: this server is too old to enforce your team’s update policy. Update Orca on the server manually once to enable automatic updates.",
-          "updatesDisabledByPolicyHelp": "Remote updates are off: your team disabled Orca updates.",
-          "disabledByHostPolicyHelp": "Remote updates are off: this server’s administrator turned off Orca updates.",
-          "devBuildHelp": "Remote updates are off: this server runs a development build. Update it from its source checkout.",
-          "legacyHelp": "Remote updates are unavailable for this server. Update Orca on the server host.",
+          "nodeServerHelp": "Install the newer Orca release on the server, then restart orca serve.",
+          "oldOrcadUpdateHelp": "Update {{name}} once on the server. After that you can update it from here.",
+          "updaterNotStartedHelp": "Orca on this server has not started its updater. Restart Orca there and check again, or update it on the server.",
+          "headlessServeHelp": "This server runs orca serve without an update supervisor. Update Orca on the server, then restart its service.",
+          "systemPackageHelp": "Update Orca on the server with its package manager, for example apt or dnf for a .deb or .rpm.",
+          "pinnedUpdateUnsupportedHelp": "This server is too old to enforce your team’s update policy. Update Orca on the server once to enable automatic updates.",
+          "updatesDisabledByPolicyHelp": "Your team disabled Orca updates.",
+          "disabledByHostPolicyHelp": "This server’s administrator turned off Orca updates.",
+          "devBuildHelp": "This server runs a development build. Update it from its source checkout.",
+          "legacyHelp": "Update Orca on the server host.",
           "managedOverSshRowMenuHelp": "This desktop updates this server over SSH. In Remote Orca Servers, choose Update Orca on this host in its ⋯ menu.",
           "olderThanClient": "Older than this app"
         },
@@ -27017,7 +27020,12 @@
       "title": "Member base branches ({{count}})",
       "overrideCount": "{{count}} overridden",
       "usingDefaults": "Project defaults",
-      "memberInputAria": "Base branch for {{name}}"
+      "memberInputAria": "Base branch for {{name}}",
+      "choose": "Repos",
+      "include": "Include {{name}}",
+      "selected_other": "{{count}} of {{total}}",
+      "selected_one": "{{count}} of {{total}}",
+      "selected": "{{count}} of {{total}}"
     }
   },
   "sourceControl": {
@@ -27341,23 +27349,39 @@
       "prCountSummary": "{{open}}/{{total}} PRs",
       "prPopoverTitle": "Pull requests",
       "refreshPrs": "Refresh pull requests",
-      "createPrShort": "Create PR",
       "noPr": "No PR",
       "prRefreshFailed": "Could not refresh pull request status.",
-      "committed": "Committed {{name}} ({{hash}})",
-      "pushed": "Pushed {{name}} to {{remote}} ({{branch}})",
       "batchCommitted": "Committed {{summary}}",
       "batchPushed": "Pushed {{repos}}",
-      "batchCommitStaged": "Commit staged ({{count}})",
-      "batchStageAllAndCommit": "Stage all & commit ({{count}})",
-      "commitStaged": "Commit staged",
       "commit": "Commit",
       "batchCommit": "Commit ({{count}})",
-      "stageAllAndCommit": "Stage all & commit",
       "commitPlaceholder": "Commit message",
       "batchPushPr": "Push & PR ({{count}})",
       "includedSummary": "{{included}} of {{total}} repos included",
-      "includeAll": "Include all"
+      "includeAll": "Include all",
+      "unavailable": "Unavailable",
+      "projectOverview": "Original checkouts",
+      "projectHint": "Read-only view. Create a workspace to work on separate branches.",
+      "createWorkspace": "Create workspace",
+      "missingMember": "{{name}} is unavailable",
+      "loadingOverview": "Checking repositories…",
+      "detachedHead": "Detached HEAD",
+      "includeFile": "Include {{path}} in commit",
+      "changedDraft": "The files or branches changed. Review the selection before committing.",
+      "reviewed": "Confirm selection",
+      "selectedCount_one": "1 file selected",
+      "selectedCount_other": "{{count}} files selected",
+      "upgradeActions": "Update Orca on the host to commit and push safely.",
+      "unavailableWarning": "Refresh or exclude unavailable repositories to continue.",
+      "detached": "Check out a branch before committing or pushing.",
+      "hasConflicts": "Resolve merge conflicts before committing or pushing.",
+      "mixedBranches": "Branches differ. Select one repository or align the branches to continue.",
+      "missingCheckout": "Restore the original checkout at {{path}}, then refresh.",
+      "stagedCount_other": "{{count}} staged only",
+      "stagedCount_one": "{{count}} staged only",
+      "stagedCount": "{{count}} staged only",
+      "unavailableDiff": "File or checkout unavailable. Restore it or refresh the repository list.",
+      "retryDiff": "Retry diff"
     },
     "projectSecrets": {
       "checkFailedTitle": "Could not check required secrets on this host",
@@ -28342,7 +28366,11 @@
         "submodulesNoForce": "This workspace has submodules."
       },
       "notDeletedChildrenChanged": "Workspace not deleted: its child workspaces changed while this was open. Try again.",
-      "notDeletedChildrenUpdateFailed": "Workspace not deleted: couldn't update its child workspaces. Try again."
+      "notDeletedChildrenUpdateFailed": "Workspace not deleted: couldn't update its child workspaces. Try again.",
+      "taskBatchDescription": "Removes these workspaces from Orca and deletes their Git worktrees, including ignored files. Original repositories and linked folders are kept.",
+      "taskDescription": "Deletes all worktrees in this workspace from disk, including ignored files. Original repositories and linked folders are kept.",
+      "taskChanges": "Commit or stash changes in each repository before deleting.",
+      "taskUnavailable": "Orca couldn’t check every repository. Restore missing checkouts to their original paths and try again."
     }
   },
   "projectBoard": {
@@ -30478,7 +30506,8 @@
       "computerNeedsUpdate": "The computer this WSL host runs on needs an Orca update to open it from here.",
       "computerNotConnected": "The computer this WSL host runs on isn’t connected. Reconnect to it, then try again.",
       "updateFromHostComputer": "Update this WSL host from Orca on the computer it runs on.",
-      "machineCantReach": "{{machine}} can’t reach this WSL host right now. If it’s stopped, start it in Orca on {{machine}}, then try again."
+      "machineCantReach": "{{machine}} can’t reach this WSL host right now. If it’s stopped, start it in Orca on {{machine}}, then try again.",
+      "stillStarting": "The WSL host on {{machine}} is still starting. Try again in a moment."
     }
   },
   "bots": {
@@ -34659,6 +34688,9 @@
       "featureOff": "Off",
       "turnOn": "Turned off. Show it to turn it back on.",
       "moreOptions": "More options"
+    },
+    "createEntry": {
+      "outsideGit": "Create outside Git"
     }
   },
   "emulatorPane": {
@@ -35146,6 +35178,7 @@
     "moveGroupToWindow": "Move Group to Window",
     "busy": "This workspace is already moving between windows.",
     "notFound": "This tab is no longer open.",
+    "hostOutdated": "Update Orca on this workspace’s server to move its tabs between windows.",
     "failed": "Could not move to that window.",
     "showWindow": "Show Window",
     "moveBack": "Move Back",

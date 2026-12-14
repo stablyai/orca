@@ -9,6 +9,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import type { RuntimeServerRowState } from './runtime-server-row-state'
+import { isOldOrcadManualUpdate } from '../updates/RemoteServerUpdateStatus'
 
 export type RuntimeServerProblemLine = { text: string; destructive: boolean }
 
@@ -112,7 +113,13 @@ export function getRuntimeServerProblemLine(
     !(remoteUpdate.managedOverSsh && managedUpdateAvailable)
   ) {
     return {
-      text: t('auto.components.settings.serverList.manualUpdate', 'Update Orca on the server host'),
+      text: isOldOrcadManualUpdate(remoteUpdate)
+        ? t(
+            'auto.components.settings.RemoteServerUpdateStatus.oldOrcadUpdateHelp',
+            'Update {{name}} once on the server. After that you can update it from here.',
+            { name: remoteUpdate.name }
+          )
+        : t('auto.components.settings.serverList.manualUpdate', 'Update Orca on the server host'),
       destructive: false
     }
   }

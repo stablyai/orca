@@ -6052,9 +6052,9 @@
           "BrowserTab": {
             "6e0bc8f3a8": "Abrir en el navegador",
             "1611a1324b": "Cerrar",
-            "5d6e89891f": "Duplicar pestaña",
-            "911542656f": "Fijar pestaña",
-            "c5aaee8c39": "Desanclar pestaña"
+            "5d6e89891f": "Duplicar",
+            "911542656f": "Fijar",
+            "c5aaee8c39": "Desfijar"
           },
           "EditorFileTab": {
             "3da7445c84": "Cambiar el nombre del archivo {{value0}}"
@@ -6975,11 +6975,11 @@
             "view": "Vista"
           },
           "UsageMachineSwitcher": {
-            "activeBadge": "Active",
-            "filterPlaceholder": "Filter machines…",
-            "localActive": "Local · Active",
+            "activeBadge": "Activa",
+            "filterPlaceholder": "Filtrar máquinas…",
+            "localActive": "Local · Activa",
             "localBadge": "Local",
-            "noMachines": "No matching machines"
+            "noMachines": "No hay máquinas coincidentes"
           }
         }
       },
@@ -22295,6 +22295,7 @@
         "autoPermissionUnavailable": "{{agent}} no ofrece Aprobar por mí en este equipo o con esta cuenta. Elige otro permiso y vuelve a enviar tu mensaje.",
         "conversationOpenElsewhere": "Otra ventana, terminal o chat de Codex tiene abierta esta conversación. Ciérrala allí e inténtalo de nuevo.",
         "sessionBackendChanged": "Antigravity ahora tiene la sesión iniciada de otra forma, así que este chat continúa en una conversación nueva que incluye sus mensajes anteriores.",
+        "sessionReplacedForMcpServers": "Es posible que la configuración de los servidores MCP de la conversación guardada esté desactualizada, por lo que este chat continúa en una nueva conversación con los mensajes anteriores.",
         "sessionRestoredWithHistory": "{{agent}} no pudo reabrir su sesión anterior, así que este chat continúa en una conversación nueva que incluye sus mensajes anteriores.",
         "agentSwitchUnavailable": "{{targetAgent}} no está disponible en el equipo donde se ejecuta este chat, así que el chat sigue con {{agent}}. Instala {{targetAgent}} en ese equipo o elige otro agente.",
         "agentSwitchNoAccount": "No se pudo cambiar a {{targetAgent}} porque no hay una sesión iniciada aquí. Inicia sesión en {{targetAgent}} y vuelve a enviar este mensaje. Este chat sigue con {{agent}}.",
@@ -24500,8 +24501,9 @@
         },
         "BrowserTab": {
           "closeOthers": "Cerrar otras",
-          "muteTab": "Silenciar pestaña",
-          "unmuteTab": "Reactivar sonido de la pestaña"
+          "muteTab": "Silenciar",
+          "unmuteTab": "Reactivar sonido",
+          "moveToSplit": "Mover a división"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "Cerrar otras"
@@ -28230,19 +28232,12 @@
       "prCountSummary": "{{open}}/{{total}} PR",
       "prPopoverTitle": "Pull requests",
       "refreshPrs": "Actualizar pull requests",
-      "createPrShort": "Crear PR",
       "noPr": "Sin PR",
       "prRefreshFailed": "No se pudo actualizar el estado de los pull requests.",
-      "committed": "Commit en {{name}} ({{hash}})",
-      "pushed": "Push de {{name}} a {{remote}} ({{branch}})",
       "batchCommitted": "Commit realizado: {{summary}}",
       "batchPushed": "Push realizado en {{repos}}",
-      "batchCommitStaged": "Confirmar preparados ({{count}})",
-      "batchStageAllAndCommit": "Preparar todo y confirmar ({{count}})",
-      "commitStaged": "Confirmar preparados",
       "commit": "Confirmar",
       "batchCommit": "Confirmar ({{count}})",
-      "stageAllAndCommit": "Preparar todo y confirmar",
       "commitPlaceholder": "Mensaje de commit",
       "batchPushPr": "Push y PR ({{count}})",
       "includedSummary": "{{included}} de {{total}} repositorios incluidos",
@@ -30409,7 +30404,15 @@
       "autoMovedNoticeDetail": "Ahora se abren desde el host. La barra lateral los muestra en Movidos a hosts de WSL.",
       "autoMovedNoticeOk": "Aceptar",
       "autoStoppedNotice": "Orca dejó de mover tus proyectos de {{distro}} por su cuenta.",
-      "autoStoppedNoticeDetail": "Revisa el host {{distro}} en Configuración y luego selecciona Verificar de nuevo."
+      "autoStoppedNoticeDetail": "Revisa el host {{distro}} en Configuración y luego selecciona Verificar de nuevo.",
+      "autoLeftBehindNotice": "Algunos proyectos de {{distro}} permanecen en este equipo.",
+      "autoMovedNoticeSkipped_one": "{{count}} proyecto permaneció en este equipo porque su carpeta ya es un proyecto en el host de WSL. Elimina la copia que no necesites. Para conservar la copia de este equipo, elimina primero el proyecto en el host {{distro}} y luego usa Mover proyectos en ese host en Configuración.",
+      "autoMovedNoticeSkipped_many": "{{count}} proyectos permanecieron en este equipo porque su carpeta ya es un proyecto en el host de WSL. Elimina la copia que no necesites. Para conservar la copia de este equipo, elimina primero el proyecto en el host {{distro}} y luego usa Mover proyectos en ese host en Configuración.",
+      "autoMovedNoticeSkipped_other": "{{count}} proyectos permanecieron en este equipo porque su carpeta ya es un proyecto en el host de WSL. Elimina la copia que no necesites. Para conservar la copia de este equipo, elimina primero el proyecto en el host {{distro}} y luego usa Mover proyectos en ese host en Configuración.",
+      "autoMovedNoticeSkippedNamed_one": "{{count}} proyecto permaneció en este equipo porque su carpeta ya es un proyecto en el host de WSL: {{names}}. Elimina la copia que no necesites. Para conservar la copia de este equipo, elimina primero el proyecto en el host {{distro}} y luego usa Mover proyectos en ese host en Configuración.",
+      "autoMovedNoticeSkippedNamed_many": "{{count}} proyectos permanecieron en este equipo porque su carpeta ya es un proyecto en el host de WSL: {{names}}. Elimina la copia que no necesites. Para conservar la copia de este equipo, elimina primero el proyecto en el host {{distro}} y luego usa Mover proyectos en ese host en Configuración.",
+      "autoMovedNoticeSkippedNamed_other": "{{count}} proyectos permanecieron en este equipo porque su carpeta ya es un proyecto en el host de WSL: {{names}}. Elimina la copia que no necesites. Para conservar la copia de este equipo, elimina primero el proyecto en el host {{distro}} y luego usa Mover proyectos en ese host en Configuración.",
+      "autoMovedNoticeSkippedNamesMore": "{{names}} y {{others}} más"
     },
     "bridgePrompt": {
       "label": "Mover proyectos al host {{distro}}",
@@ -35366,7 +35369,31 @@
     "modelSectionRequires": "Requiere {{product}} {{version}}+",
     "modelSectionSwitchTarget": "Cambiar a {{target}}",
     "modelSectionChannelLag": "Requiere {{product}} {{version}}+ (canal v{{latest}})",
-    "retry": "Reintentar"
+    "retry": "Reintentar",
+    "allUpToDate": "Todas las CLI están actualizadas",
+    "dismiss": "Descartar",
+    "dismissShortcut": "Descartar (Esc)",
+    "hideCommand": "Ocultar comando",
+    "hideInstructions": "Ocultar instrucciones",
+    "machinesCount": "{{count}} máquinas",
+    "machinesCount_one": "{{count}} máquina",
+    "machinesCount_many": "{{count}} máquinas",
+    "machinesCount_other": "{{count}} máquinas",
+    "popoverTitle": "Actualizaciones de CLI",
+    "retryFailedCount": "Reintentar fallidas ({{count}})",
+    "retryFailedCount_one": "Reintentar fallida ({{count}})",
+    "retryFailedCount_many": "Reintentar fallidas ({{count}})",
+    "retryFailedCount_other": "Reintentar fallidas ({{count}})",
+    "runInTerminal": "Ejecutar en la terminal",
+    "runInTerminalWithVersion": "Ejecutar en la terminal ({{versions}})",
+    "showCommand": "Mostrar comando",
+    "showErrorDetails": "Mostrar detalles del error",
+    "showInstructions": "Mostrar instrucciones",
+    "updateAllCount": "Actualizar todo ({{count}})",
+    "updateAllCount_one": "Actualizar todo ({{count}})",
+    "updateAllCount_many": "Actualizar todo ({{count}})",
+    "updateAllCount_other": "Actualizar todo ({{count}})",
+    "updateFailedFallback": "Error al actualizar."
   },
   "backgroundWorkerPaused": {
     "title": "Parte del trabajo en segundo plano se pausó tras fallar repetidamente",
@@ -35769,7 +35796,8 @@
       "computerNeedsUpdate": "El equipo en el que se ejecuta este host WSL necesita una actualización de Orca para abrirlo desde aquí.",
       "computerNotConnected": "El equipo en el que se ejecuta este host WSL no está conectado. Vuelve a conectarte a él e inténtalo de nuevo.",
       "updateFromHostComputer": "Actualiza este host WSL desde Orca en el equipo donde se ejecuta.",
-      "machineCantReach": "{{machine}} no puede conectarse a este host WSL en este momento. Si está detenido, inícialo en Orca en {{machine}} e inténtalo de nuevo."
+      "machineCantReach": "{{machine}} no puede conectarse a este host WSL en este momento. Si está detenido, inícialo en Orca en {{machine}} e inténtalo de nuevo.",
+      "stillStarting": "El host WSL en {{machine}} todavía se está iniciando. Inténtalo de nuevo en un momento."
     }
   },
   "installedBundleReplaced": {

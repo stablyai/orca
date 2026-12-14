@@ -3,7 +3,9 @@ import type { GitBranchCleanupExec } from './git-branch-cleanup'
 import { readOptionalGitRawStdout, readOptionalGitStdout } from './git-optional-stdout'
 
 const COMMIT_HEADER_LINE = /^commit ([0-9a-f]{40}|[0-9a-f]{64})$/gm
-const HUNK_HEADER_OR_BLANK_LINE = /^(?:@@ [^\n]*|)\n/gm
+// Why: the same edit at another place prints the same lines, so only a hunk's line range tells them apart.
+// The text after the range is the nearest heading above the hunk, which other commits may reword.
+const HUNK_HEADING_OR_BLANK_LINE = /^(?:(@@ [^@\n]* @@)[^\n]*|\n)/gm
 // Why: patch-id skips `\ No newline` markers; after a context line one only says both sides lack it.
 const NO_NEWLINE_MARKER_AFTER_CONTEXT = /^( [^\n]*)\n\\ [^\n]*/gm
 // Why: context stripped of whitespace as patch-id does, so diffs only match within one patch-id group.
@@ -42,7 +44,7 @@ function normalizeDiffSlice(slice: string): string {
   return slice
     .replace(NO_NEWLINE_MARKER_AFTER_CONTEXT, '$1')
     .replace(TEXT_INDEX_LINE, '')
-    .replace(HUNK_HEADER_OR_BLANK_LINE, '')
+    .replace(HUNK_HEADING_OR_BLANK_LINE, '$1')
     .replace(CONTEXT_LINE_WITH_WHITESPACE, (line) => ` ${line.replace(PATCH_ID_WHITESPACE, '')}`)
 }
 
@@ -66,7 +68,7 @@ async function yieldAfterEachSliceOfCommits(at: number): Promise<void> {
   }
 }
 
-/** Each listed commit's diff without hunk headers and context whitespace, keyed by commit OID. */
+/** Each listed commit's diff without hunk headings and context whitespace, keyed by commit OID. */
 async function readNormalizedCommitDiffs(
   runGit: GitBranchCleanupExec,
   commitOids: string[]
