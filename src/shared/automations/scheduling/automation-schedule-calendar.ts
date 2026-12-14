@@ -20,6 +20,7 @@ export type ScheduleCalendar = {
   /** Calendar steps, not 24h ones; DST days are not 24 hours long. */
   addDays: (day: number, days: number) => number
   atTime: (day: number, hour: number, minute: number) => number
+  fromWallTime: (wall: number) => number
 }
 
 export const LOCAL_SCHEDULE_CALENDAR: ScheduleCalendar = {
@@ -48,6 +49,13 @@ export const LOCAL_SCHEDULE_CALENDAR: ScheduleCalendar = {
     const date = new Date(day)
     date.setHours(hour, minute, 0, 0)
     return date.getTime()
+  },
+  fromWallTime: (wall) => {
+    const utc = new Date(wall)
+    const local = new Date(0)
+    local.setFullYear(utc.getUTCFullYear(), utc.getUTCMonth(), utc.getUTCDate())
+    local.setHours(utc.getUTCHours(), utc.getUTCMinutes(), 0, 0)
+    return local.getTime()
   }
 }
 
@@ -117,7 +125,8 @@ function zonedCalendar(timeZone: string): ScheduleCalendar {
     startOfDay: (timestamp) => instantOf(wallMidnight(timestamp)),
     addDays: (day, days) => instantOf(wallMidnight(day) + days * DAY_MS),
     atTime: (day, hour, minute) =>
-      instantOf(wallMidnight(day) + hour * 60 * MINUTE_MS + minute * MINUTE_MS)
+      instantOf(wallMidnight(day) + hour * 60 * MINUTE_MS + minute * MINUTE_MS),
+    fromWallTime: instantOf
   }
 }
 

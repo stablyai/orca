@@ -32,7 +32,11 @@ import {
   normalizeAutomationSessionReuse,
   normalizeAutomationSetupDecisionForWorkspaceMode
 } from './automation-context-migration'
-import { firstAutomationRunAt } from './automation-schedule-operations'
+import {
+  assertAutomationPauseDeadline,
+  firstAutomationRunAt
+} from './automation-schedule-operations'
+import { supportsAutomationTimedPause } from '../../../shared/automations/scheduling/automation-timed-pause'
 import { canonicalAutomationSchedule } from '../../../shared/automations/scheduling/automation-schedule-canonical-form'
 import { botAndTriggerFields } from './automation-bot-trigger-fields'
 import { refuseManagedOrcadHost } from '../../automations/ownership/orcad-fenced-automation'
@@ -84,6 +88,11 @@ export function createAutomation(
     options?.resolvedRepo
   )
   const now = Date.now()
+  assertAutomationPauseDeadline(
+    input.pauseUntil,
+    input.enabled !== false && supportsAutomationTimedPause(input),
+    now
+  )
   const workspaceId = input.workspaceMode === 'existing' ? (input.workspaceId ?? null) : null
   const workspaceSshPin = automationWorkspaceSshPin(operations.state, workspaceId)
   // v1 bots live on this computer and have no project to derive a host from.
@@ -143,6 +152,7 @@ export function createAutomation(
     rrule: canonicalAutomationSchedule(input.rrule),
     dtstart: input.dtstart,
     enabled: input.enabled ?? true,
+    ...(input.pauseUntil !== undefined ? { pauseUntil: input.pauseUntil } : {}),
     nextRunAt: firstAutomationRunAt(input, operations.storageAuthority, now),
     missedRunPolicy: 'run_once_within_grace',
     missedRunGraceMinutes: input.missedRunGraceMinutes ?? 720,

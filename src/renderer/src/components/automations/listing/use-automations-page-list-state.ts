@@ -44,6 +44,7 @@ export function useAutomationsPageListState({
     | 'listSearchQuery'
     | 'listFilter'
     | 'listSort'
+    | 'relativeNow'
     | 'selectedRowKey'
     | 'selectedExternalKey'
     | 'selectedAutomationRuns'
@@ -62,6 +63,7 @@ export function useAutomationsPageListState({
     listSearchQuery,
     listFilter,
     listSort,
+    relativeNow,
     selectedRowKey,
     selectedExternalKey,
     selectedAutomationRuns,
@@ -137,6 +139,7 @@ export function useAutomationsPageListState({
   } = useAutomationListSearch({
     listSearchQuery,
     listFilter,
+    now: listFilter.status === 'all' ? undefined : relativeNow,
     botHost,
     rows: visibleRows,
     externalAutomationEntries,
@@ -217,12 +220,13 @@ export function useAutomationsPageListState({
       sortAutomationListViewItems(
         buildAutomationListViewItems({
           rows: filteredRows,
-          externalEntries: filteredExternalAutomationEntries
+          externalEntries: filteredExternalAutomationEntries,
+          now: relativeNow
         }),
         listSort,
         sortLocale
       ),
-    [filteredExternalAutomationEntries, filteredRows, listSort, sortLocale]
+    [filteredExternalAutomationEntries, filteredRows, listSort, relativeNow, sortLocale]
   )
 
   return {

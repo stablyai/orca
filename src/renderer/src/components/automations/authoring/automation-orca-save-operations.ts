@@ -1,3 +1,4 @@
+import { activeAutomationPauseUntil } from '../../../../../shared/automations/scheduling/automation-timed-pause'
 import { toast } from 'sonner'
 import type {
   Automation,
@@ -173,11 +174,17 @@ export async function moveAutomationToDestination(
   const operationKey = `${source.id}:${target.entry.stableKey}`
   const creationKey = context.moveCreationKeysRef.current.get(operationKey) ?? createBrowserUuid()
   context.moveCreationKeysRef.current.set(operationKey, creationKey)
+  const pauseUntil = activeAutomationPauseUntil(source, Date.now())
   const created = toDispatchResult(
     await createAutomationAtDestination(
       target.authority,
       // Why: the destination refuses parts this host dropped; send the cadence that actually runs (#45519).
-      { ...input, rrule: withoutIgnoredRruleParts(input.rrule), creationKey },
+      {
+        ...input,
+        ...(pauseUntil !== undefined ? { pauseUntil } : {}),
+        rrule: withoutIgnoredRruleParts(input.rrule),
+        creationKey
+      },
       target.destination
     )
   )

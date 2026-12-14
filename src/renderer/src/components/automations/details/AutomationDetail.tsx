@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
-import { automationCadenceLabel } from './automation-when-label'
+import { automationCadenceLabel, automationDetailStatus } from './automation-when-label'
 import { formatUiNarrowDuration } from '@/i18n/relative-time-format'
 import {
   AUTOMATION_EDITOR_SECTION_LABEL_CLASS,
@@ -179,13 +179,10 @@ export function AutomationDetail({
     latestRun?.status === 'dispatch_failed' ? automationRunErrorText(latestRun, agentLabel) : null
 
   const whenLabel = automationCadenceLabel(automation, t, intlLocale)
-  const statusLabel = !automation.enabled
-    ? t('auto.components.automations.enablement.paused', 'Paused')
-    : needsMigration
-      ? t('auto.components.automations.AutomationDetail.needsMigration', 'Needs migration')
-      : t('auto.components.automations.AutomationDetail.active', 'Active')
+  const status = automationDetailStatus(automation, now, needsMigration, t, intlLocale)
   const metaParts = [
     { key: 'schedule', value: whenLabel },
+    { key: 'pause', value: status.pauseLabel },
     { key: 'project', value: projectName },
     { key: 'host', value: hostDisplay.label }
   ].filter((part) => Boolean(part.value))
@@ -317,11 +314,11 @@ export function AutomationDetail({
           <AutomationsPageTitle back={back} title={automation.name}>
             {automation.name}
           </AutomationsPageTitle>
-          <Badge variant={automation.enabled ? 'secondary' : 'outline'} className="shrink-0">
-            {automation.enabled && !needsMigration ? (
+          <Badge variant={status.active ? 'secondary' : 'outline'} className="shrink-0">
+            {status.active && !needsMigration ? (
               <span className="size-1.5 rounded-full bg-status-success" aria-hidden="true" />
             ) : null}
-            {statusLabel}
+            {status.statusLabel}
           </Badge>
         </div>
         <p className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 text-sm text-muted-foreground">

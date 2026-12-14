@@ -69,10 +69,13 @@ export async function runDueAutomations(input: {
 
 /** A wait's deadline is the exact time its owner named; only a schedule is spread. */
 export function automationIsDue(
-  automation: Pick<Automation, 'once' | 'createdAt' | 'nextRunAt'>,
+  automation: Pick<Automation, 'once' | 'createdAt' | 'nextRunAt' | 'pauseUntil'>,
   now: number,
   spreadMs: (occurrence: number) => number
 ): boolean {
+  if (automation.pauseUntil !== undefined && now < automation.pauseUntil) {
+    return false
+  }
   const onceDue = onceDueAt(automation)
   if (onceDue !== null) {
     return onceDue <= now

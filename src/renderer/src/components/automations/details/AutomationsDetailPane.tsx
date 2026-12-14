@@ -64,6 +64,7 @@ type AutomationsDetailPaneProps = {
   migrateAutomation?: (automation: Automation) => void
   isMigrating?: boolean
   toggleAutomation: (automation: Automation) => void
+  pauseAutomationUntil?: (deadline: number) => Promise<string | null>
   requestDeleteAutomation: (automation: Automation) => void
   openAutomationRunPage: (run: AutomationRun, origin: AutomationRunPageOrigin) => void
   showAllRuns: () => void
@@ -94,6 +95,7 @@ export function AutomationsDetailPane({
   migrateAutomation,
   isMigrating,
   toggleAutomation,
+  pauseAutomationUntil,
   requestDeleteAutomation,
   openAutomationRunPage,
   showAllRuns,
@@ -172,6 +174,8 @@ export function AutomationsDetailPane({
                 onRunNow={runNow}
                 onEdit={openEditDialog}
                 onToggle={toggleAutomation}
+                onPauseUntil={pauseAutomationUntil}
+                now={relativeNow}
                 onDelete={requestDeleteAutomation}
                 onCopyUrl={copyUrl}
               />

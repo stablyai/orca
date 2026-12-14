@@ -129,6 +129,7 @@ export const AutomationCreate = lazyZodSchema(() =>
       rrule: AutomationSchedule,
       dtstart: requiredNumber('Missing trigger start time'),
       enabled: OptionalBoolean,
+      pauseUntil: z.number().int().positive().max(8.64e15).optional(),
       missedRunGraceMinutes: OptionalPositiveInt,
       destination: Destination,
       // The native chat whose agent ran the command, to show the saved automation there.
@@ -168,6 +169,7 @@ export const AutomationUpdateFields = lazyZodSchema(() =>
       rrule: AutomationSchedule.optional(),
       dtstart: requiredNumber('Missing trigger start time').optional(),
       enabled: OptionalBoolean,
+      pauseUntil: z.number().int().positive().max(8.64e15).nullable().optional(),
       missedRunGraceMinutes: OptionalPositiveInt
     })
     .superRefine(refuseUnknownNamedZone)

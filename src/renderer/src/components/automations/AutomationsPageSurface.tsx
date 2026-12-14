@@ -307,6 +307,7 @@ export function AutomationsPageSurface({
           : crumbs(rootCrumb, automationCrumb(true))
       return (
         <AutomationsDetailPane
+          key={selectedRow?.key}
           back={controller.back}
           nav={nav}
           selected={selected}
@@ -357,6 +358,7 @@ export function AutomationsPageSurface({
           migrateAutomation={() => runSelectedRowAction(migrateAction.migrateAutomation)}
           isMigrating={!!selectedRow && migrateAction.migratingRowKey === selectedRow.key}
           toggleAutomation={() => runSelectedRowAction(managementActions.toggleAutomation)}
+          pauseAutomationUntil={managementActions.pauseAutomationUntil}
           requestDeleteAutomation={() =>
             runSelectedRowAction(managementActions.requestDeleteAutomation)
           }
