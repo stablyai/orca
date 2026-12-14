@@ -1,5 +1,4 @@
 import { lstat } from 'node:fs/promises'
-import * as path from 'node:path'
 import {
   type GitRuntimeOptions,
   gitOptionsForWorktree
@@ -8,6 +7,8 @@ import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { StatusPorcelainParser } from '../../../../shared/git/status/git-status-porcelain-parser'
 import { encodeGitPathspecs } from '../../../../shared/git/paths/git-pathspec-stdin'
+import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
+import { gitPathOnHost } from './tracked-restore-guard'
 
 /** Old path by new path for each unstaged rename, paired as the Source Control list pairs them. */
 export async function readUnstagedRenameSources(
@@ -61,8 +62,9 @@ export async function restoreMissingPaths(
     })
   } catch (error) {
     // Git fails the same way for a path that exists again, which is fine, and for one it could not write.
+    const hostWorktree = resolveWorktreeHostPath(worktreePath, options) ?? worktreePath
     try {
-      await Promise.all(gitPaths.map((gitPath) => lstat(path.join(worktreePath, gitPath))))
+      await Promise.all(gitPaths.map((gitPath) => lstat(gitPathOnHost(hostWorktree, gitPath))))
     } catch {
       throw error
     }
