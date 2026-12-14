@@ -15,14 +15,15 @@ export {
 
 const iso = (ms: number): string => new Date(ms).toISOString()
 
-/** The latest moment the dispatch may have started. SQLite's datetime('now') drops the fraction, so a
- *  record made in the loss's own second counts as after it; without one, the lease row's first stamp. */
-function dispatchStartedAt(
-  prev: StoredDispatchLease,
-  createdAt: string | null | undefined
-): number {
+/** SQLite's datetime('now') drops the fraction, so a record made in `at`'s own second counts as after it. */
+export function dispatchStartedAfter(
+  createdAt: string | null | undefined,
+  leaseChangedAt: string | null,
+  at: string | null
+): boolean {
   const created = Date.parse(exposeUtcTimestamp(createdAt ?? null) ?? '')
-  return Number.isFinite(created) ? created + 999 : Date.parse(prev.changedAt) || 0
+  const started = Number.isFinite(created) ? created + 999 : Date.parse(leaseChangedAt ?? '') || 0
+  return started > (Date.parse(at ?? '') || 0)
 }
 
 /** How often a replaced dispatch that still answers is reported again. */
@@ -65,7 +66,7 @@ export function stepDispatchLease(
   // Only work that existed when the loss was decided inherits it; work started since is merely unconfirmed.
   const startedAfterLoss =
     serverLease.state === 'lost' &&
-    dispatchStartedAt(prev, dispatchCreatedAt) > (Date.parse(serverLease.lostAt ?? '') || 0)
+    dispatchStartedAfter(dispatchCreatedAt, prev.changedAt, serverLease.lostAt)
   if (startedAfterLoss) {
     return prev.state === 'live'
       ? move({ state: 'suspect', reason: 'server_silent' }, null)

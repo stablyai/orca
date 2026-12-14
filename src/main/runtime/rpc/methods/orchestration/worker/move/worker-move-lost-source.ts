@@ -1,14 +1,15 @@
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import { getRemoteDispatch } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import { isPersonCaller } from '../../access/worker-approval-access'
-import { federationLeases } from './worker-move-leases'
+import { knownLost } from './resume-candidates'
 import type { WorkerMoveCaller } from './worker-move'
 
 const LOST_PROBE_MS = 10_000
 
 /**
  * `--lost` skips the seal, so silence alone never allows it: the lease must already say lost (with
- * evidence, or a person's confirmation), or a person asks and the server does not answer. Otherwise
+ * evidence, or a person's confirmation), its server was lost or its pool pod deleted after it
+ * started, or a person asks and the server does not answer. Otherwise
  * a network blip could leave the agent running on the old host beside the resumed one.
  */
 export async function requireLostSource(ctx: WorkerMoveCaller, dispatchId: string): Promise<void> {
@@ -21,7 +22,7 @@ export async function requireLostSource(ctx: WorkerMoveCaller, dispatchId: strin
       { effectsApplied: false }
     )
   }
-  if (federationLeases(runtime)?.getDispatchLease(dispatchId)?.state === 'lost') {
+  if (knownLost(runtime, dispatchId)) {
     return
   }
   if (!isPersonCaller(ctx)) {

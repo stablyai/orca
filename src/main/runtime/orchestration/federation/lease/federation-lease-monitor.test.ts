@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { commitServerProbe } from './federation-lease-commit'
+import { forgetInactiveDispatchLeases } from './federation-lease-decisions'
 import { FederationLeaseMonitor } from './federation-lease-monitor'
 
 const T0 = Date.parse('2026-12-01T10:00:00Z')
@@ -61,5 +62,38 @@ describe('FederationLeaseMonitor', () => {
     const lease = monitor.getDispatchLease('d-1')
     expect(lease?.state).toBe('lost')
     expect(lease?.resolution).toBeNull()
+  })
+
+  it('keeps a lost lease when its host later reports the worker stopped, not when it finished', () => {
+    const monitor = new FederationLeaseMonitor({
+      db: () => db,
+      transport: () => null,
+      evidence: null,
+      config: CONFIG,
+      now: () => now
+    })
+    monitor.confirmServerLost('env-1')
+    const report = db.db.prepare(
+      `UPDATE remote_dispatches SET status = ?, worker_state = ? WHERE dispatch_id = 'd-1'`
+    )
+
+    report.run('failed', 'stopped')
+    forgetInactiveDispatchLeases(db, new Set())
+    expect(monitor.getDispatchLease('d-1')?.state).toBe('lost')
+
+    // A resume of it that failed settled it here; it stays lost for the next try.
+    db.db.prepare(`UPDATE remote_dispatches SET task_settled_here = 2`).run()
+    db.db
+      .prepare(
+        `INSERT INTO task_move_generations (task_id, generation, current_dispatch_id, state)
+         VALUES ('task-1', 1, 'd-1', 'failed')`
+      )
+      .run()
+    forgetInactiveDispatchLeases(db, new Set())
+    expect(monitor.getDispatchLease('d-1')?.state).toBe('lost')
+
+    report.run('completed', 'succeeded')
+    forgetInactiveDispatchLeases(db, new Set())
+    expect(monitor.getDispatchLease('d-1')).toBeNull()
   })
 })

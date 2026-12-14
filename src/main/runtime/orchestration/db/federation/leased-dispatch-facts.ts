@@ -81,3 +81,27 @@ export function readLeasedDispatchFacts(
     .get(dispatchId) as FactsRow | undefined
   return remoteOwned ? toFacts('remote_owned')(remoteOwned) : null
 }
+
+/** Its Task's newest attempt, unfinished, and not settled here except by a resume of it that failed. */
+export function remoteWorkUnfinishedHere(db: OrchestrationDb, dispatchId: string): boolean {
+  return (
+    db.db
+      .prepare(
+        `SELECT 1 FROM remote_dispatches rd
+          WHERE rd.dispatch_id = ? AND rd.status <> 'completed'
+            AND (rd.worker_state IS NULL OR rd.worker_state <> 'succeeded')
+            AND (rd.task_settled_here = 0 OR EXISTS (
+              SELECT 1 FROM task_move_generations move
+               WHERE move.task_id = rd.task_id AND move.state = 'failed'
+                 AND move.current_dispatch_id = rd.dispatch_id))
+            AND NOT EXISTS (
+              SELECT 1 FROM remote_dispatches later
+               WHERE later.task_id = rd.task_id AND later.rowid > rd.rowid)
+            AND NOT EXISTS (
+              SELECT 1 FROM dispatch_contexts dc
+               WHERE dc.task_id = rd.task_id AND dc.id <> rd.dispatch_id
+                 AND dc.created_at > rd.created_at)`
+      )
+      .get(dispatchId) !== undefined
+  )
+}

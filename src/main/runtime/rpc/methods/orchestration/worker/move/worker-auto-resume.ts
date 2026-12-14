@@ -13,6 +13,7 @@ import {
   takeResumeRefusal
 } from './resume-candidates'
 import { noticeResumeGaveUp } from './worker-move-notice'
+import { parkedPoolPods } from '../../../../../orchestration/worker-join/pool-manager/parked-pool-pods'
 import { isFleetRunDispatch } from '../../../../../../automations/fleet/automation-fleet-dispatches'
 import {
   federationLeases,
@@ -99,7 +100,9 @@ export class WorkerAutoResume {
       return
     }
     const away = readServerAwayEvent(raw)
-    const grace = away ? AWAY_GRACE_MS.get(away.awayReason ?? '') : undefined
+    // A pool pod deleted with its volume kept is parked away, its agent gone with the pod.
+    const parked = away?.awayReason === 'pool_suspended' && parkedPoolPods().has(away.environmentId)
+    const grace = parked ? 0 : away ? AWAY_GRACE_MS.get(away.awayReason ?? '') : undefined
     if (away && grace !== undefined) {
       // A sleeping host's work moves from its last finished turn; the waking copy is a zombie. A
       // host that only fell silent gets a grace first, so a network blip moves nothing.

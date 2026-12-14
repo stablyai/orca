@@ -4,9 +4,13 @@ import {
   forgetDispatchLeases,
   listDispatchLeases,
   readDispatchLease,
-  readServerLease
+  readServerLease,
+  type StoredDispatchLease
 } from '../../db/federation/federation-lease-store'
-import { listActiveLeasedDispatches } from '../../db/federation/leased-dispatch-facts'
+import {
+  listActiveLeasedDispatches,
+  remoteWorkUnfinishedHere
+} from '../../db/federation/leased-dispatch-facts'
 import { emptyServerLease } from './federation-server-lease-step'
 
 /** Work still running on a server that nobody moved or abandoned: a host with any may not leave. */
@@ -40,7 +44,17 @@ export function forgetInactiveDispatchLeases(db: OrchestrationDb, active: Readon
   forgetDispatchLeases(
     db,
     listDispatchLeases(db)
-      .filter((lease) => !active.has(lease.dispatchId))
+      .filter((lease) => !active.has(lease.dispatchId) && !lostUnresumed(db, lease))
       .map((lease) => lease.dispatchId)
+  )
+}
+
+/** Kept though its host since reported the worker stopped, so a resume still finds it lost. */
+function lostUnresumed(db: OrchestrationDb, lease: StoredDispatchLease): boolean {
+  const kind = lease.resolution?.kind
+  return (
+    lease.state === 'lost' &&
+    (kind === undefined || kind === 'moving') &&
+    remoteWorkUnfinishedHere(db, lease.dispatchId)
   )
 }

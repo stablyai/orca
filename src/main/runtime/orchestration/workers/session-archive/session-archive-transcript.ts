@@ -8,6 +8,7 @@ import {
   type SessionArchiveTranscriptFile
 } from './session-archive-manifest'
 import { sha256File } from './session-archive-store'
+import { copyCodexRolloutForThisHost } from './codex-rollout-host-provider'
 
 export type TranscriptRoot = ConversationArchiveManifest['transcript']['root']
 
@@ -115,7 +116,9 @@ export async function restoreTranscript(args: {
     if (info.isDirectory()) {
       await copyPath(source, target, { recursive: true, force: true, filter: isNotSymlink })
     } else {
-      await copyFile(source, target)
+      await (transcript.root === 'codex-sessions'
+        ? copyCodexRolloutForThisHost(source, target)
+        : copyFile(source, target))
       restored ??= target
     }
   }

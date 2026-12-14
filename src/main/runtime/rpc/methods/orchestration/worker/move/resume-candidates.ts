@@ -3,6 +3,9 @@ import { lazyZodSchema } from '../../../../../../../shared/schema/lazy-zod-schem
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { getRemoteDispatch } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import { getTaskMoveGeneration } from '../../../../../orchestration/db/session-archive/session-archive-records'
+import { remoteWorkUnfinishedHere } from '../../../../../orchestration/db/federation/leased-dispatch-facts'
+import { dispatchStartedAfter } from '../../../../../orchestration/federation/lease/federation-lease-transitions'
+import { parkedPoolPods } from '../../../../../orchestration/worker-join/pool-manager/parked-pool-pods'
 import {
   federationLeases,
   movingOperationOf,
@@ -138,13 +141,41 @@ export function serverLeaseStates(runtime: LeaseHost): Map<string, string> {
   return new Map(servers.map((server) => [server.environmentId, server.state]))
 }
 
+/** Lost by its lease, or made before its server was lost or its pool pod deleted (parked, never lost). */
+export function knownLost(runtime: LeaseHost, dispatchId: string): boolean {
+  const leases = federationLeases(runtime)
+  if (!leases) {
+    return false
+  }
+  if (leases.getDispatchLease(dispatchId)?.state === 'lost') {
+    return true
+  }
+  const db = runtime.getOrchestrationDb()
+  const record = getRemoteDispatch(db, dispatchId)
+  if (!record || !remoteWorkUnfinishedHere(db, dispatchId)) {
+    return false
+  }
+  const server = leases.list().servers.find((s) => s.environmentId === record.environment_id)
+  const goneAt =
+    server?.state === 'lost'
+      ? server.lostAt
+      : server?.state === 'away' && parkedPoolPods().has(record.environment_id)
+        ? server.awaySince
+        : null
+  return (
+    goneAt !== null &&
+    goneAt !== undefined &&
+    !dispatchStartedAfter(record.created_at, null, goneAt)
+  )
+}
+
 /** Still lost and unresolved: nothing came back or re-placed it meanwhile. */
 export function stillLost(runtime: LeaseHost, dispatchId: string): boolean {
   const lease = federationLeases(runtime)?.getDispatchLease(dispatchId)
-  if (lease?.state !== 'lost') {
+  if (!knownLost(runtime, dispatchId)) {
     return false
   }
-  if (lease.resolution === null) {
+  if (!lease || lease.resolution === null) {
     return true
   }
   // A resume that failed keeps its `moving` claim; the next try continues that same move.
