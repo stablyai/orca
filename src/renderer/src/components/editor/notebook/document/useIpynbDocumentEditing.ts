@@ -14,6 +14,7 @@ import {
   captureViewEditGeneration
 } from '../../save/flush/editor-stale-view-edit'
 import {
+  applyIpynbStructuralChange,
   deleteIpynbCell,
   insertIpynbCell,
   moveIpynbCell,
@@ -251,15 +252,16 @@ export function useIpynbDocumentEditing({
 
   const applyStructuralChange = useCallback(
     (getNextContent: (latestContent: string) => string): void => {
-      const latestContent = flushSourceDrafts()
+      const requestedContent = flushSourceDrafts()
       onDeactivateEditor()
       requestStructuralFrame(structuralFrameIdsRef, () => {
-        // The index belongs to this snapshot. A reload may have replaced or protected the cell.
-        if (contentRef.current !== latestContent) {
-          return
-        }
-        const nextContent = getNextContent(latestContent)
-        if (nextContent !== latestContent) {
+        const currentContent = contentRef.current
+        const nextContent = applyIpynbStructuralChange(
+          requestedContent,
+          currentContent,
+          getNextContent
+        )
+        if (nextContent !== currentContent) {
           applyContent(nextContent)
         }
       })

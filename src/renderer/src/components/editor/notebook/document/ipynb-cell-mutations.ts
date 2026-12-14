@@ -47,6 +47,38 @@ function serializeNotebook(content: string, root: Record<string, unknown>): stri
   return withByteOrderMarkOf(content, `${JSON.stringify(root, null, 1)}\n`)
 }
 
+function notebookWithoutCodeOutputs(content: string): string {
+  const root = parseNotebookRoot(content)
+  const cells = (root.cells as unknown[]).map((cell) => {
+    if (!isRecord(cell) || cell.cell_type !== 'code') {
+      return cell
+    }
+    const { outputs: _outputs, execution_count: _executionCount, ...rest } = cell
+    return rest
+  })
+  return JSON.stringify({ ...root, cells })
+}
+
+export function applyIpynbStructuralChange(
+  requestedContent: string,
+  currentContent: string,
+  mutate: (content: string) => string
+): string {
+  if (requestedContent !== currentContent) {
+    // Index-based actions can follow output commits, but a reload may have changed their target.
+    try {
+      if (
+        notebookWithoutCodeOutputs(requestedContent) !== notebookWithoutCodeOutputs(currentContent)
+      ) {
+        return currentContent
+      }
+    } catch {
+      return currentContent
+    }
+  }
+  return mutate(currentContent)
+}
+
 export function updateIpynbCellSource(content: string, index: number, source: string): string {
   return updateIpynbCellSources(content, [{ index, source }])
 }

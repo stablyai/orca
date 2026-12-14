@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  applyIpynbStructuralChange,
   deleteIpynbCell,
   insertIpynbCell,
   updateIpynbCellKind,
+  updateIpynbCellRuns,
   updateIpynbCellSource,
   updateIpynbCellSources
 } from './ipynb-cell-mutations'
@@ -32,6 +34,38 @@ function cellAt(content: string, index: number): Record<string, unknown> {
   const parsed: { cells: Record<string, unknown>[] } = JSON.parse(content)
   return parsed.cells[index]
 }
+
+it('applies a queued deletion after an output commit but leaves a changed target alone', () => {
+  const notes = { id: 'notes', cell_type: 'markdown', metadata: {}, source: ['Notes'] }
+  const code = {
+    id: 'code',
+    cell_type: 'code',
+    metadata: {},
+    source: ['print(42)'],
+    execution_count: null,
+    outputs: []
+  }
+  const requested = bashNotebook([notes, code])
+  const updated = updateIpynbCellRuns(requested, [
+    {
+      index: 1,
+      outputs: [{ output_type: 'stream', name: 'stdout', text: '42\n' }],
+      executionCount: 1
+    }
+  ])
+  const deleteNotes = (content: string): string => deleteIpynbCell(content, 0)
+  const deleted = applyIpynbStructuralChange(requested, updated, deleteNotes)
+  expect(parseIpynb(deleted).cells).toMatchObject([
+    { id: 'code', executionCount: 1, outputs: [{ kind: 'stream', text: '42\n' }] }
+  ])
+
+  const reloaded = bashNotebook([code, notes])
+  expect(applyIpynbStructuralChange(requested, reloaded, deleteNotes)).toBe(reloaded)
+
+  const newlyProtected = bashNotebook([{ ...notes, metadata: { editable: false } }, code])
+  const convertNotes = (content: string): string => updateIpynbCellKind(content, 0, 'code')
+  expect(applyIpynbStructuralChange(requested, newlyProtected, convertNotes)).toBe(newlyProtected)
+})
 
 it('keeps protected notebook cells intact when editing and deleting', () => {
   const instructions = {
