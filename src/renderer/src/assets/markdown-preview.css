@@ -735,6 +735,10 @@
   border-radius: 6px;
 }
 
+.markdown-preview .markdown-body img[src]:not(a *, button *, [data-orca-image-carousel] *) {
+  cursor: zoom-in;
+}
+
 .markdown-light .orca-hl {
   color: var(--orca-hl-light);
 }

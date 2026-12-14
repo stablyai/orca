@@ -1114,6 +1114,10 @@
   border-radius: 8px;
 }
 
+.rich-markdown-editor img[src]:not(a *, button *, [data-orca-image-carousel] *) {
+  cursor: zoom-in;
+}
+
 .rich-markdown-editor .ProseMirror-selectednode {
   outline: 2px solid color-mix(in srgb, var(--ring) 78%, transparent);
   outline-offset: 2px;
