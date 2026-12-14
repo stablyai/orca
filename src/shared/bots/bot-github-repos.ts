@@ -128,15 +128,26 @@ export function withGitHubRepos(
   chosen: readonly BotGitHubRepo[],
   added: readonly BotGitHubRepo[]
 ): BotGitHubRepo[] {
-  const next = [...chosen]
+  let next = [...chosen]
   for (const repo of added) {
     const at = next.findIndex((entry) => sameChoice(entry, repo))
-    // One chosen again (maybe by a new name after a rename) takes that name, keeping a saved id.
     if (at === -1) {
       next.push(repo)
-    } else {
-      next[at] = { ...next[at], ...repo }
+      continue
     }
+    // One chosen again (maybe by a new name after a rename) takes that name, keeping a saved id, and
+    // absorbs every other entry naming the same repository; one with another id is another repository.
+    let merged: BotGitHubRepo = { ...next[at], ...repo }
+    const folded = new Set<number>()
+    next.forEach((entry, index) => {
+      const otherId = entry.repoId && merged.repoId && entry.repoId !== merged.repoId
+      if (index !== at && sameChoice(entry, repo) && !otherId) {
+        merged = { ...entry, ...merged }
+        folded.add(index)
+      }
+    })
+    next[at] = merged
+    next = next.filter((_, index) => !folded.has(index))
   }
   if (next.length > BOT_MAX_GITHUB_REPOS) {
     throw new GitHubReposTooManyError()

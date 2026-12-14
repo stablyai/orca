@@ -79,4 +79,26 @@ describe('a bot limited to some GitHub repositories', () => {
       )
     ).toEqual([{ fullName: 'acme/site', repoId: '777' }, { fullName: 'acme/api' }])
   })
+
+  it('folds every entry naming the re-chosen repository into one before counting the cap', () => {
+    const others = Array.from({ length: 98 }, (_, i) => ({ fullName: `acme/repo-${i}` }))
+    // A rename added by name while the cloud couldn't say its id, then resolved.
+    const chosen = [{ fullName: 'acme/old', repoId: '1' }, { fullName: 'acme/new' }, ...others]
+    const next = withGitHubRepos(chosen, [
+      { fullName: 'acme/new', repoId: '1' },
+      { fullName: 'acme/extra' }
+    ])
+    expect(next).toHaveLength(100)
+    expect(next.filter((repo) => repo.fullName === 'acme/new')).toEqual([
+      { fullName: 'acme/new', repoId: '1' }
+    ])
+  })
+
+  it('keeps entries with different ids apart even when they share a name', () => {
+    const chosen = [
+      { fullName: 'acme/web', repoId: '1' },
+      { fullName: 'acme/web', repoId: '2' }
+    ]
+    expect(withGitHubRepos(chosen, [{ fullName: 'acme/web' }])).toEqual(chosen)
+  })
 })
