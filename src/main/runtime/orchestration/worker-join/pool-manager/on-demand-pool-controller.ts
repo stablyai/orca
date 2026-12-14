@@ -29,12 +29,10 @@ import { closeHosts, podStates, type ControllerRuntime } from './pool-plan-effec
 import { settleMembers } from './pool-member-pruning'
 import { forgetPodTokens, notePodTokens } from './pool-pod-tokens'
 import { notePoolPodChanges, poolPodChanges } from './pool-pod-changes'
+import { PoolReconcileLoop } from './on-demand-pool-loop'
 
 export type { ControllerRuntime }
 
-const TICK_MS = 5_000
-/** Nothing waits, starts or changes: the next look comes later and later, up to this. */
-const QUIET_TICK_MAX_MS = 30_000
 /** A start re-asks on every placement try (at least every 15 s); one that stops asking is dropped. */
 const DEMAND_TTL_MS = 45_000
 const SYNC_TIMEOUT_MS = 30_000
@@ -50,9 +48,9 @@ type PoolState = {
 }
 
 const states = new Map<string, PoolState>()
-let timer: ReturnType<typeof setTimeout> | null = null
-let delayMs = TICK_MS
-let controllerRuntime: ControllerRuntime | null = null
+const loop = new PoolReconcileLoop<OrcaRuntimeService>((runtime) =>
+  isWorkerFleetOn(runtime) ? tickAll(runtime) : Promise.resolve(false)
+)
 
 function stateOf(pool: string): PoolState {
   let state = states.get(pool)
@@ -260,32 +258,13 @@ async function tickAll(runtime: ControllerRuntime): Promise<boolean> {
   return moving
 }
 
-function schedule(runtime: OrcaRuntimeService): void {
-  timer = setTimeout(() => {
-    const step = isWorkerFleetOn(runtime) ? tickAll(runtime) : Promise.resolve(false)
-    void step.then((moving) => {
-      delayMs = moving ? TICK_MS : Math.min(delayMs * 2, QUIET_TICK_MAX_MS)
-      schedule(runtime)
-    })
-  }, delayMs)
-  timer.unref?.()
-}
-
 /** Starts the reconcile loop of every on-demand pool (coordinator side; idle while the fleet is off). */
 export function startOnDemandPools(runtime: OrcaRuntimeService): void {
-  controllerRuntime = runtime
-  if (timer) {
-    return
-  }
-  schedule(runtime)
+  loop.start(runtime)
 }
 
-/** A new start: look now, and keep looking often while it waits. */
-function kick(): void {
-  delayMs = TICK_MS
-  if (controllerRuntime) {
-    void tickAll(controllerRuntime)
-  }
+export function stopOnDemandPools(): void {
+  loop.stop()
 }
 
 /** A start waits for a pod of this size in the pool; asked again on each placement try. */
@@ -306,7 +285,7 @@ export function requestPoolPod(
     expiresAtMs: nowMs + DEMAND_TTL_MS
   })
   if (!known) {
-    kick()
+    loop.kick()
   }
   return { queued: (state.status?.counts.queued ?? 0) > 0 }
 }
