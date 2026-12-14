@@ -33,13 +33,16 @@ async function entryKind(
     const info = await lstat(path)
     options.signal?.throwIfAborted()
     options.assertCurrent?.()
-    return info.isFile()
-      ? 'file'
-      : info.isDirectory()
-        ? 'directory'
-        : info.isSymbolicLink()
-          ? 'link'
-          : null
+    if (info.isFile()) {
+      return 'file'
+    }
+    if (info.isDirectory()) {
+      return 'directory'
+    }
+    if (info.isSymbolicLink()) {
+      return 'link'
+    }
+    return null
   } catch (error) {
     options.signal?.throwIfAborted()
     if (options.strictErrors && !isAbsentForUserError(error)) {

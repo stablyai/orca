@@ -23,6 +23,33 @@ export type LinkedSessionFolder =
 // the link's own text, so a link replaced while its old target hangs gets a fresh probe.
 const pendingProbes = new Map<string, { probe: Promise<LinkedSessionFolder>; startedAt: number }>()
 
+// A call on a dead mount holds one of libuv's threadpool threads (4 by default) until the mount
+// answers, and every async fs, zlib, crypto and DNS call in the process shares that pool. So at most
+// this many calls on link targets run at once per process. The rest queue, and each caller is still
+// bounded by its own deadline. Two, not one, so one dead mount leaves a slot for healthy links.
+const MAX_TARGET_CALLS = 2
+let targetCalls = 0
+const queuedTargetCalls: (() => void)[] = []
+
+function callTarget<T>(call: () => Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const run = (): void => {
+      targetCalls++
+      void call()
+        .then(resolve, reject)
+        .finally(() => {
+          targetCalls--
+          queuedTargetCalls.shift()?.()
+        })
+    }
+    if (targetCalls < MAX_TARGET_CALLS) {
+      run()
+    } else {
+      queuedTargetCalls.push(run)
+    }
+  })
+}
+
 /** Real path `linkPath` points at; dangling links are skipped. */
 export async function resolveLinkedSessionFolder(
   linkPath: string,
@@ -46,7 +73,13 @@ export async function resolveLinkedSessionFolder(
     // A probe past its deadline still holds a threadpool thread. Starting more while it hangs would
     // let links on the same dead mount take the threads every other filesystem call needs.
     if (hasStalledProbe()) {
-      return { kind: 'unreadable', error: stalledError(linkPath) }
+      return {
+        kind: 'unreadable',
+        error: unansweredError(
+          linkPath,
+          'was not read while another linked folder is not responding'
+        )
+      }
     }
     const probe: Promise<LinkedSessionFolder> = probeLinkedFolder(linkPath).finally(() => {
       if (pendingProbes.get(key)?.probe === probe) {
@@ -59,10 +92,10 @@ export async function resolveLinkedSessionFolder(
   // A probe already past its deadline is stuck; later callers give up without waiting again.
   const timeoutMs = pending.startedAt + LINKED_SESSION_FOLDER_TIMEOUT_MS - performance.now()
   if (timeoutMs <= 0) {
-    return { kind: 'unreadable', error: timeoutError(linkPath) }
+    return { kind: 'unreadable', error: timedOut(linkPath) }
   }
   try {
-    return await waitBounded(pending.probe, timeoutMs, signal, () => timeoutError(linkPath))
+    return await waitBounded(pending.probe, timeoutMs, signal, () => timedOut(linkPath))
   } catch (error) {
     return { kind: 'unreadable', error }
   }
@@ -81,7 +114,7 @@ function hasStalledProbe(): boolean {
 async function probeLinkedFolder(linkPath: string): Promise<LinkedSessionFolder> {
   try {
     // One call on the target: a link to a file fails its listing with ENOTDIR, which reads as absent.
-    return { kind: 'folder', target: await realpath(linkPath) }
+    return { kind: 'folder', target: await callTarget(() => realpath(linkPath)) }
   } catch (error) {
     return isMissingTranscriptPathError(error) ? { kind: 'skip' } : { kind: 'unreadable', error }
   }
@@ -96,23 +129,18 @@ function waitBounded<T>(
   return sharedPromiseSettlementWaiters(promise).wait({ signal, timeoutMs, createTimeoutError })
 }
 
-function timeoutError(linkPath: string): Error {
-  const seconds = LINKED_SESSION_FOLDER_TIMEOUT_MS / 1000
-  return Object.assign(new Error(`Linked folder ${linkPath} did not respond within ${seconds}s`), {
-    code: 'ETIMEDOUT'
-  })
-}
-
-function stalledError(linkPath: string): Error {
-  return Object.assign(
-    new Error(
-      `Linked folder ${linkPath} was not read while another linked folder is not responding`
-    ),
-    { code: 'ETIMEDOUT' }
+function timedOut(linkPath: string): Error {
+  return unansweredError(
+    linkPath,
+    `did not respond within ${LINKED_SESSION_FOLDER_TIMEOUT_MS / 1000}s`
   )
 }
 
-function cached<T>(cache: Map<string, T>, key: string, create: () => T): T {
+function unansweredError(linkPath: string, reason: string): Error {
+  return Object.assign(new Error(`Linked folder ${linkPath} ${reason}`), { code: 'ETIMEDOUT' })
+}
+
+function cached<K, T>(cache: Map<K, T>, key: K, create: () => T): T {
   let value = cache.get(key)
   if (value === undefined) {
     value = create()
@@ -130,6 +158,10 @@ type RootLinkListing =
   | { kind: 'links'; paths: readonly string[] }
   | { kind: 'unreadable'; error: unknown }
 
+type FirstLinks =
+  | { kind: 'links'; byTarget: Map<string, string> }
+  | { kind: 'unreadable'; error: unknown }
+
 /**
  * Decides each root child link from the folders on disk, not from what a walk has seen, so the full
  * scan and the workspace pass agree without sharing state. A folder is listed under one path only:
@@ -141,6 +173,7 @@ export class SessionRootChildLinks {
   // One scan reads each link and each root once, however many links ask about them.
   private readonly folders = new Map<string, Promise<LinkedSessionFolder>>()
   private readonly listings = new Map<string, Promise<RootLinkListing>>()
+  private readonly firstLinks = new Map<number, Promise<FirstLinks>>()
 
   constructor(
     private readonly rootDirs: readonly string[],
@@ -173,39 +206,38 @@ export class SessionRootChildLinks {
     if (holder !== -1) {
       return { kind: 'list', path: join(this.rootDirs[holder], basename(linked.target)) }
     }
-    const first = await this.firstEarlierLink(own, linkPath, linked.target)
+    const first = await this.firstLinksUpTo(own)
     this.signal?.throwIfAborted()
-    return first
+    return first.kind === 'links'
+      ? { kind: 'list', path: first.byTarget.get(linked.target) ?? linkPath }
+      : first
   }
 
   /**
-   * The first link to the same folder, by root order and then by name, which may be `linkPath`.
-   * Only earlier links are read, all at once, so a stalled link in a later root never holds this one.
+   * The first link to each folder in the roots up to `own`, by root order and then by name, worked
+   * out once per scan. Later roots are not read, so a stalled link there never holds this one.
    */
-  private async firstEarlierLink(
-    own: number,
-    linkPath: string,
-    target: string
-  ): Promise<RootChildLink> {
-    const listings = await Promise.all(
-      this.rootDirs.slice(0, own + 1).map((root) => this.listing(root))
-    )
-    const name = basename(linkPath)
-    const earlier: string[] = []
-    for (const [index, listing] of listings.entries()) {
-      if (listing.kind === 'unreadable') {
-        return listing
-      }
-      earlier.push(
-        ...(index === own ? listing.paths.filter((path) => basename(path) < name) : listing.paths)
+  private firstLinksUpTo(own: number): Promise<FirstLinks> {
+    return cached(this.firstLinks, own, async (): Promise<FirstLinks> => {
+      const listings = await Promise.all(
+        this.rootDirs.slice(0, own + 1).map((root) => this.listing(root))
       )
-    }
-    const folders = await Promise.all(earlier.map((path) => this.folder(path)))
-    const first = earlier.find((_path, index) => {
-      const folder = folders[index]
-      return folder.kind === 'folder' && folder.target === target
+      const paths: string[] = []
+      for (const listing of listings) {
+        if (listing.kind === 'unreadable') {
+          return listing
+        }
+        paths.push(...listing.paths)
+      }
+      const folders = await Promise.all(paths.map((path) => this.folder(path)))
+      const byTarget = new Map<string, string>()
+      for (const [index, folder] of folders.entries()) {
+        if (folder.kind === 'folder' && !byTarget.has(folder.target)) {
+          byTarget.set(folder.target, paths[index])
+        }
+      }
+      return { kind: 'links', byTarget }
     })
-    return { kind: 'list', path: first ?? linkPath }
   }
 
   private rootIndex(linkPath: string): number {
@@ -309,7 +341,10 @@ async function isInsideRootLinkedFolder(root: string, candidate: string): Promis
       return false
     }
     // A deeper link inside the target could point anywhere, so the real path must agree.
-    const real = await waitBounded(realpath(resolvedCandidate), LINKED_SESSION_FOLDER_TIMEOUT_MS)
+    const real = await waitBounded(
+      callTarget(() => realpath(resolvedCandidate)),
+      LINKED_SESSION_FOLDER_TIMEOUT_MS
+    )
     // Case-sensitive, since both come from realpath: Windows path comparison ignores case, which
     // would admit a case-variant sibling of the target in a case-sensitive folder.
     return real.startsWith(linked.target.endsWith(sep) ? linked.target : linked.target + sep)
