@@ -72,6 +72,7 @@ export function peerMailSenderSnapshot(
       ...(teammate ? { teammate: true } : {}),
       ...(host ? { host } : {}),
       // Only another Orca's chat or terminal: a peer can point a click at nothing of this Orca.
+      // shortcut: direct mail has no verified id, so a peer can claim a third Orca's; upgrade when it has.
       ...(!selfClaimed && ownId && resolvedHostId && opensThere(sender.address)
         ? { origin: { hostId: resolvedHostId, address: sender.address } }
         : {})
