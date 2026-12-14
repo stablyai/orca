@@ -212,7 +212,9 @@ export const storedAutomationRun = lazyZodSchema(() =>
       })
       .optional(),
     instructionsLength: z.number(),
-    home: text
+    home: text,
+    // A run's explicitly chosen Feishu result destination; absent on older records.
+    resultTarget: z.object({ kind: z.literal('feishu-owner-dm') }).optional()
   })
 )
 

@@ -362,6 +362,93 @@ describe('a turn the Feishu/Lark owner DM did not ask for', () => {
     )
   })
 
+  it('carries a run’s explicit Feishu result target to the mirror event', async () => {
+    const harness = (activeHarness = createHarness())
+    const opener = messageItem('run-1', {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'Nightly check: review the queue' }],
+      origin: 'automation-run',
+      automationRun: {
+        runId: 'run-1',
+        automation: {
+          id: 'auto-1',
+          name: 'Nightly check',
+          enabled: true,
+          nextRunAt: 2,
+          updatedAt: 1,
+          dtstart: 1,
+          rrule: 'FREQ=DAILY',
+          workspaceId: FOLDER_ID
+        },
+        trigger: 'scheduled',
+        scheduledFor: 1,
+        instructionsLength: 'Nightly check: '.length,
+        resultTarget: { kind: 'feishu-owner-dm' }
+      }
+    })
+
+    harness.setActiveTurn(opener)
+    harness.setRow(statusRow('working', 1_000))
+    harness.setRow(statusRow('done', 2_000))
+    await harness.emitCompletion({
+      turnId: 'turn-run-1',
+      opener,
+      outcome: 'success',
+      at: 2_000,
+      assistantText: 'Owner message: the queue is clear.'
+    })
+
+    expect(harness.events).toContainEqual(
+      expect.objectContaining({
+        kind: 'turn-ended',
+        mirror: 'run-posts-feishu'
+      })
+    )
+  })
+
+  it('carries no result target for a turn that did not choose one', async () => {
+    const harness = (activeHarness = createHarness())
+    const opener = messageItem('run-2', {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'Nightly check: review the queue' }],
+      origin: 'automation-run',
+      automationRun: {
+        runId: 'run-2',
+        automation: {
+          id: 'auto-1',
+          name: 'Nightly check',
+          enabled: true,
+          nextRunAt: 2,
+          updatedAt: 1,
+          dtstart: 1,
+          rrule: 'FREQ=DAILY',
+          workspaceId: FOLDER_ID
+        },
+        trigger: 'scheduled',
+        scheduledFor: 1,
+        instructionsLength: 'Nightly check: '.length
+      }
+    })
+
+    harness.setActiveTurn(opener)
+    harness.setRow(statusRow('working', 1_000))
+    harness.setRow(statusRow('done', 2_000))
+    await harness.emitCompletion({
+      turnId: 'turn-run-2',
+      opener,
+      outcome: 'success',
+      at: 2_000,
+      assistantText: 'Owner message: the queue is clear.'
+    })
+
+    const ended = harness.events.find(
+      (event) => event.kind === 'turn-ended' && event.mirror !== undefined
+    )
+    expect(ended && ended.kind === 'turn-ended' ? ended.mirror : undefined).toBe(true)
+  })
+
   it('does not mirror a turn that answered an inbound delivery', async () => {
     const harness = (activeHarness = createHarness())
     const opener = reportOpener('asked-1')

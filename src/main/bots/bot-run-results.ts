@@ -101,6 +101,9 @@ export type BotRunResult = {
   /** The conversation the run went to. */
   sessionId: string
   ended: BotTurnEnd
+  /** The run recorded an explicit Feishu result target when it started: the result path is then the
+   *  only delivery for that turn, and its DM mirror leaves the turn alone. */
+  feishuResultTarget?: true
 }
 
 const COPY = {
@@ -199,8 +202,9 @@ export async function deliverBotRunResult(
   }
   // A proactive DM to the bot's paired owner: the host proves the destination, or says why not.
   if (resultsTo === 'feishu') {
-    // The run happened in the owner DM itself: the mirror posts its turn end there already.
-    if (deps.runsInOwnerDm?.(result.sessionId, bot)) {
+    // A run that recorded its Feishu target posts here and nowhere else (its mirror turn is skipped).
+    // Only a run without that record falls back to the old same-DM rule.
+    if (!result.feishuResultTarget && deps.runsInOwnerDm?.(result.sessionId, bot)) {
       return completed
     }
     const error = await deliverFeishuResult(deps, {

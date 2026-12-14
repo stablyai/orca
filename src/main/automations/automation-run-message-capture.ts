@@ -63,6 +63,8 @@ export function captureAutomationRunMessage(
     return undefined
   }
   const wait = onceRunEnding(automation, run)
+  // An explicit Feishu result is recorded here, once: the result post and the DM mirror read this.
+  const feishuResult = automation.bot?.resultsTo === 'feishu'
   return {
     runId: run.id,
     automation: botAutomationFacts(automation),
@@ -72,6 +74,7 @@ export function captureAutomationRunMessage(
     ...(wait ? { wait } : {}),
     ...(automation.bot?.chat?.toConversation ? { toConversation: true as const } : {}),
     ...(run.event ? { event: runEvent(run.event, run, asker) } : {}),
+    ...(feishuResult ? { resultTarget: { kind: 'feishu-owner-dm' as const } } : {}),
     instructionsLength: automation.prompt.length
   }
 }

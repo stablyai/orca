@@ -16,6 +16,10 @@ import type { AgentJournalItemBody } from '../../shared/agent-session/journal/ag
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
 import { connectorReplyWords } from '../../shared/agent-session/journal/journal-connector-reply-turn'
+import {
+  readAutomationRunMessage,
+  type AutomationRunResultTarget
+} from '../../shared/automations/automation-run-message'
 import { isSlackDirectMessage } from '../../shared/connectors/slack-direct-message'
 import type { TurnLeave } from './external-conversation-thread-leaves'
 export type { SlackMirrorTurn } from './slack-mirror'
@@ -82,11 +86,12 @@ export function endMirroredTurn(
       return
     }
     const message = turnReply(link, read)
+    // A run that explicitly chose Feishu posts its result itself: this end is not mirrored.
     mirrored.release({
       ...end.ended,
       ...end.turnFor(read),
       origin: 'local',
-      mirror: true,
+      mirror: runResultTargetOf(read) ? 'run-posts-feishu' : true,
       ...(message ? { lastAssistantMessage: message } : {}),
       ...(end.news.outcome === 'failure'
         ? { failure: connectorFailure(read.failure, end.agent) }
@@ -95,6 +100,14 @@ export function endMirroredTurn(
     // Its line posts on its own once its end is let go and taken, kept owed until it posts.
     end.leave.settle('held')
   })
+}
+
+/** The result target the turn's run recorded, when it opened as an automation run that chose one. */
+function runResultTargetOf(turn: EndedChatTurn): AutomationRunResultTarget | undefined {
+  const body = turn.opener?.body
+  return body?.kind === 'message'
+    ? readAutomationRunMessage(body.automationRun)?.resultTarget
+    : undefined
 }
 
 // The turn as its conversation knows it (its turn-started `at`), and its length by the machine's

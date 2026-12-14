@@ -242,6 +242,8 @@ export function createBotAutomationDispatcher(
               automation,
               run,
               bot: target.bot,
+              // Same run, same recorded target: the result path alone posts a Feishu result.
+              ...(automationRun?.resultTarget ? { feishuResultTarget: true as const } : {}),
               target: {
                 runsIn,
                 resultsTo,

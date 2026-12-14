@@ -68,9 +68,16 @@ bot is not bound to is refused.
   preferred app (and `--app` can name one for a single post).
 - If the preferred app was removed or is no longer paired, nothing is sent through another app either
   — the refusal says to choose a preferred app again. The automation editor names the app a Feishu
-  result would use, says so when the preferred app is disconnected, and points at that setting when
-  it is missing; a saved task keeps showing its Feishu destination so it can be fixed, and a new one
-  cannot pick a destination that would not post.
+  result would use, says so when the preferred app is disconnected or still needs pairing, and points
+  at that setting when it is missing; a saved task keeps showing its Feishu destination so it can be
+  fixed, and a new one cannot pick a destination that would not post.
+
+**One delivery for an explicit result.** An automation that sends its result to Feishu delivers it
+through that one app, and that run's own DM turn is not mirrored: the result is not sent a second
+time through whichever app the conversation is bound to. When the run's single app cannot post — no
+preference with several apps, a preferred app that was removed, an owner that is not paired — nothing
+is sent, not even through the other app's DM, and the run says why. A long result is not shortened
+before it is sent: the DM gets a summary card and the full text as `reply.md`.
 
 The destination is always the owner identity on the app's credential — the same trusted owner the
 DM reply path uses. A member's DM and a group are refused, and the refusal is said in the run and
@@ -121,7 +128,9 @@ Secrets (`App Secret`, tokens), message contents, usernames, and chat/org names 
 
 - 只绑定一个应用且没有首选时，就用这个应用（与以前一致）。
 - 绑定了多个应用但没有首选时，不发送：拒绝信息会提示去选择首选应用（单次发送也可以用 `--app` 指定）。
-- 首选应用被移除或不再配对时，同样不会改投其他应用，而是拒绝并提示重新选择首选应用。自动化编辑器会显示飞书结果将用哪个应用发送；首选应用已断开时在这里直接说明，没有首选时指出设置入口。已保存的任务仍显示它的飞书目标以便修改，新任务不会选中发不出去的投递目标。
+- 首选应用被移除或不再配对时，同样不会改投其他应用，而是拒绝并提示重新选择首选应用。自动化编辑器会显示飞书结果将用哪个应用发送；首选应用已断开或还没配对时在这里直接说明，没有首选时指出设置入口。已保存的任务仍显示它的飞书目标以便修改，新任务不会选中发不出去的投递目标。
+
+**明确选飞书的结果只投递一次。** 把结果发到飞书的自动化只通过那一个应用投递，这段运行自己的飞书私信回合不再镜像，因此不会再从这段对话绑定的另一个应用发一遍。如果这个唯一应用发不出去（多应用但没设首选、首选被移除、主人还没配对），就什么都不发——也不会用另一个应用的私信兜底——并在这次运行里说明原因。较长的结果在发送前不会被截短：私信会收到摘要卡片和完整的 `reply.md`。
 
 目的地只可能是应用凭据上记录的主人身份（与私聊回复用的是同一个主人校验）：同事的私聊和群聊一律拒绝，拒绝原因会写进这次运行并记日志，默认不会发出任何消息。如果应用是在此功能之前完成绑定的，第一条主动消息会用主人的 `open_id` 发到同一个私聊（行为不变）；之后会记住 Lark 返回的会话 id。主人直接回复这条消息时，会继续同一个 Orca 对话（该私聊已经绑定时）。没有需要新增或打开的设置开关。
 

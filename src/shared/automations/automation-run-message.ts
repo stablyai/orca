@@ -28,6 +28,10 @@ export type AutomationRunMessageEvent = {
   webhook?: { hookId: string; callId: string; sample?: true; firstCall?: true }
 }
 
+/** Where a run's final result was explicitly sent, recorded when the run starts so the result post
+ *  and the DM mirror never decide separately. Only the owner DM of a Feishu/Lark app is a target. */
+export type AutomationRunResultTarget = { kind: 'feishu-owner-dm' }
+
 export type AutomationRunMessage = {
   runId: string
   /** As saved when it ran: a wait is deleted after, and a recurring one may be edited. */
@@ -45,6 +49,10 @@ export type AutomationRunMessage = {
   /** A teammate's automation: whom its run acts for (their account id); absent is the owner. Older
    *  hosts drop it and read the run as the owner's. */
   home?: string
+  /** Set when the automation's results were explicitly sent to Feishu: this run's result is posted by
+   *  the result path alone, and the DM mirror leaves that turn to it. Older hosts drop it, which
+   *  keeps the old behavior for runs they recorded. */
+  resultTarget?: AutomationRunResultTarget
 }
 
 const finite = lazyZodSchema(() => z.number().finite())
@@ -121,7 +129,12 @@ export const AutomationRunMessageSchema = lazyZodSchema(() =>
     toConversation: z.literal(true).optional(),
     event: EventSchema.optional(),
     instructionsLength: z.number().int().nonnegative(),
-    home: z.string().min(1).max(128).optional()
+    home: z.string().min(1).max(128).optional(),
+    // A malformed marker is dropped rather than the whole run: older hosts never wrote it.
+    resultTarget: z
+      .object({ kind: z.literal('feishu-owner-dm') })
+      .optional()
+      .catch(undefined)
   })
 )
 

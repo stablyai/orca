@@ -57,8 +57,7 @@ export type ConversationEvent =
   | (ConversationPane & { kind: 'turn-started'; at: number; deliveryId?: string })
   | (ConversationPane & {
       kind: 'turn-ended'
-      /** The ended turn's turn-started `at`; null when its start predates this watch. The cloud ends
-       *  its open turn when that is no newer, so a restart's end can name this start as a fence. */
+      /** The ended turn's turn-started `at`; null when it predates this watch (a restart's fence). */
       turnId: number | null
       /** Host verdict; null means none was recorded. */
       stopReason: AgentTurnOutcome | null
@@ -71,8 +70,9 @@ export type ConversationEvent =
       /** Pull requests the conversation's bot work opened. */
       links?: ConnectorWorkLink[]
       /** An unasked turn whose reply posts to its bound conversation too: the Slack mirror, or a
-       *  Feishu/Lark owner DM's turn the conversation didn't ask for. */
-      mirror?: true
+       *  Feishu/Lark owner DM's turn the conversation didn't ask for. `run-posts-feishu`: the run
+       *  chose Feishu for its result and posts it itself, so the DM mirror leaves this turn alone. */
+      mirror?: true | 'run-posts-feishu'
       /** Whom a turn no delivery started acts for, so its final post counts as them on Slack. */
       turnFor?: ConnectorTurnFor
       /** The thread's turn state only: its answer goes through the reply outbox. */

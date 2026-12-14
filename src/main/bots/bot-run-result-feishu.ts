@@ -1,8 +1,6 @@
 // An automation run's final message posted to the bot's paired owner's Feishu/Lark DM.
 import type { Bot } from '../../shared/bot-types'
-import { CONNECTOR_CLIENT_LIMITS } from '../../shared/connectors/connector-cloud-contract'
 import { larkOwnerDmRefusalLine } from '../../shared/connector-bot-lark-contract'
-import { capAnswer } from '../connector-cloud/connector-snapshot'
 import { larkOwnerPostUuid } from '../lark/lark-owner-dm'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
@@ -26,8 +24,15 @@ export async function deliverFeishuResult(
   deps: FeishuResultDelivery & FeishuResultNotes,
   input: { bot: Bot; sessionId: string; runId: string; message: string }
 ): Promise<string | undefined> {
-  const text = capAnswer(input.message, CONNECTOR_CLIENT_LIMITS.maxLastAssistantMessageBytes)
-  const posted = await deps.postToFeishuOwner(input.bot, text, `run-result:${input.runId}`)
+  // The whole result: the Lark layer sends a summary card plus a reply.md file when it is long, so
+  // cutting it here would lose the end of an answer the DM would otherwise get in full.
+  const posted = await deps
+    .postToFeishuOwner(input.bot, input.message, `run-result:${input.runId}`)
+    // A rejected post (an unreadable credential, say) is a delivery error, not a failed run.
+    .catch((error: unknown) => ({
+      ok: false as const,
+      error: error instanceof Error ? error.message : COPY.failed
+    }))
   if (posted.ok) {
     return undefined
   }
