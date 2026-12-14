@@ -2966,7 +2966,8 @@
       "couldNotSave": "ホストの保存に失敗しました。",
       "save": "保存",
       "removeComputer": "ホストを削除",
-      "updateStepsDesktop": "コンピュータで Orca を開き、アップデートを確認してください。"
+      "updateStepsDesktop": "コンピュータで Orca を開き、アップデートを確認してください。",
+      "updateStepsServerOld": "このサーバーは古いバージョンのため、別マシンからの更新に対応していません。サーバー上で一度更新すると、次からはここから更新できるようになります。"
     },
     "updates": {
       "cliFailedTitle": "{{product}} の更新に失敗しました",
@@ -6975,7 +6976,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "アイドル状態 {{count}} 件",
       "offlineTitle": "{{desktop}} はオフラインです",
       "offlineMessage": "この Agent を開くには、デスクトップを再接続してください。",
       "actions": "「{{title}}」の操作",
@@ -7031,7 +7031,8 @@
       "offlineSeenJustNow": "オフライン · 最終確認 たった今",
       "seenAgo": "最終確認 {{ago}}前",
       "seenJustNow": "最終確認 たった今",
-      "clear": "クリア"
+      "clear": "クリア",
+      "results": "検索結果"
     },
     "swipe": {
       "read": "既読",
