@@ -343,7 +343,7 @@
     "monaco-editor": "^0.55.1",
     "monaco-vim": "^0.4.4",
     "node-gyp": "12.4.0",
-    "oxc-transform-react": "~0.156.0",
+    "oxc-transform-react": "~0.152.0",
     "oxfmt": "^0.82.0",
     "oxlint": "^1.97.0",
     "oxlint-plugin-react-doctor": "0.9.14",
