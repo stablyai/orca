@@ -6755,8 +6755,7 @@
             "refreshing": "Actualizando…",
             "apiSpendTokens": "{{tokens}} tok",
             "apiKeyEstimate": "Clave de API · est.",
-            "apiSpendToday": "hoy {{value}}",
-            "showingMachine": "Mostrando uso de {{machine}}"
+            "apiSpendToday": "hoy {{value}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Actualizando {{value0}}/{{value1}}",
@@ -6971,10 +6970,16 @@
           "UsageOptionsMenu": {
             "title": "Opciones de uso",
             "machine": "Máquina",
-            "currentWorkspace": "Espacio de trabajo actual",
             "unreachable": "No se puede conectar",
             "show": "Mostrar",
             "view": "Vista"
+          },
+          "UsageMachineSwitcher": {
+            "activeBadge": "Active",
+            "filterPlaceholder": "Filter machines…",
+            "localActive": "Local · Active",
+            "localBadge": "Local",
+            "noMachines": "No matching machines"
           }
         }
       },
@@ -15129,6 +15134,11 @@
           "checking": "Comprobando {{host}}…",
           "sealedElsewhereForgettable": "Guardada por otra app de Orca en {{host}}, que esta no puede leer. Cámbiala en esa app u olvídala aquí.",
           "unreadableKey": "Orca en {{host}} no puede leer la clave guardada. Reemplázala u olvídala.",
+          "checkingNoName": "Comprobando el servidor remoto…",
+          "outdatedNoName": "Actualiza Orca en el servidor remoto para guardar esta clave allí.",
+          "unreachableNoName": "No se pudo conectar con el servidor remoto, así que no se sabe si hay una clave guardada allí.",
+          "sealedElsewhereForgettableNoName": "Guardada por otra app de Orca en el servidor remoto, que esta no puede leer. Cámbiala en esa app u olvídala aquí.",
+          "unreadableKeyNoName": "Orca en el servidor remoto no puede leer la clave guardada. Reemplázala u olvídala.",
           "miniMaxApiKeyDescription": "Pega la clave de API desde tu consola de MiniMax → API keys. Se guarda en {{host}} y se envía desde allí al endpoint de MiniMax seleccionado para actualizar el uso. La clave de API tiene prioridad sobre la cookie."
         },
         "useUsageHostSettings": {
@@ -15867,6 +15877,7 @@
           "balanceDescription": "Saldo prepago en tiempo real de la cuenta de API de DeepSeek vinculada.",
           "keyDescription": "Pega una clave de API de platform.deepseek.com. Se guarda localmente, cifrada cuando el SO lo admite, y se envía solo a api.deepseek.com para consultar el saldo.",
           "keyOnHostDescription": "Pega una clave de API de platform.deepseek.com. Se guarda en {{host}} y se envía desde allí solo a api.deepseek.com para consultar el saldo.",
+          "keyOnHostDescriptionNoName": "Pega una clave de API de platform.deepseek.com. Se guarda en el servidor remoto y se envía desde allí solo a api.deepseek.com para consultar el saldo.",
           "keySaved": "Clave de API de DeepSeek guardada."
         },
         "RemoteCliUsageAccountsSection": {
@@ -27303,7 +27314,6 @@
       "loginNow": "Sesión actual de agy",
       "signedInUnread": "agy tiene la sesión iniciada",
       "unreadDetail": "Muestra la cuenta para ver cuál es. macOS puede pedirte que permitas el acceso al llavero.",
-      "unifiedLoginDetail": "Ejecuta agy login en una terminal para cambiar de cuenta.",
       "showAccount": "Mostrar cuenta",
       "agyCli": "CLI de agy",
       "agyUpdateAvailable": "v{{installed}} · v{{latest}} disponible",
@@ -27474,6 +27484,7 @@
     "remoteCodexAddFailed": "No se pudo añadir una cuenta de Codex en {{value0}}.",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "Volver a poner el carril WSL de este host en el valor predeterminado del sistema aún no está disponible desde aquí.",
+      "claudeSwitchesHostOnly": "Solo cambia el host. WSL mantiene su cuenta de Claude actual.",
       "claudeWslLanesNotReset": "Las cuentas de Claude en WSL aún no se pueden restablecer desde aquí.",
       "codexSystemDefaultIncludingWsl": "Usar tu inicio de sesión actual de Codex de {{value0}}, incluido WSL.",
       "systemDefaultIncludingWsl": "{{value0}} · incluido WSL"

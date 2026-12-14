@@ -6635,8 +6635,7 @@
             "refreshing": "更新中…",
             "apiSpendTokens": "{{tokens}} トークン",
             "apiKeyEstimate": "API キー · 推定",
-            "apiSpendToday": "本日 {{value}}",
-            "showingMachine": "{{machine}} の使用量を表示中"
+            "apiSpendToday": "本日 {{value}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "{{value0}}/{{value1}}を更新中",
@@ -6835,10 +6834,16 @@
           "UsageOptionsMenu": {
             "title": "使用量オプション",
             "machine": "マシン",
-            "currentWorkspace": "現在のワークスペース",
             "unreachable": "接続できません",
             "show": "表示",
             "view": "表示形式"
+          },
+          "UsageMachineSwitcher": {
+            "activeBadge": "Active",
+            "filterPlaceholder": "Filter machines…",
+            "localActive": "Local · Active",
+            "localBadge": "Local",
+            "noMachines": "No matching machines"
           }
         }
       },
@@ -11926,7 +11931,7 @@
                 "001ca3f2af": "Create PR コンポーザーが開いたときに使用されるデフォルト。",
                 "eefd33788c": "PR 作成のデフォルト",
                 "d32936bb2a": "ブランチ",
-                "127d512e75": "commit",
+                "127d512e75": "コミット",
                 "d22a6459e4": "衝突",
                 "53e8504fb2": "ci",
                 "c46e665f7e": "チェック",
@@ -12633,8 +12638,8 @@
               "b949a7c0a0": "pnpm",
               "0b78c4a165": "起動",
               "2d8aff42be": "実行",
-              "1c5bdcd0f2": "repos",
-              "89d2a9ad9f": "repo",
+              "1c5bdcd0f2": "リポジトリ",
+              "89d2a9ad9f": "リポジトリ",
               "f58b92a48f": "プロジェクト",
               "8bf43c2dad": "グローバル",
               "a26ecdb77b": "スニペット",
@@ -12705,7 +12710,7 @@
             "cfad7ce5f3": "ai",
             "a47f51127e": "ソース管理",
             "6cc5c65e64": "プロジェクト固有の git 生成のオーバーライド。",
-            "cc876ca5f2": "repos",
+            "cc876ca5f2": "リポジトリ",
             "6469de5368": "プロジェクト",
             "3067595d82": "削除",
             "c86478c3d8": "このプロジェクトを Orca から削除します。",
@@ -14909,6 +14914,11 @@
           "checking": "{{host}} を確認しています…",
           "sealedElsewhereForgettable": "{{host}} の別の Orca アプリで保存されており、このアプリでは読み取れません。そのアプリで変更するか、ここで削除してください。",
           "unreadableKey": "{{host}} の Orca は保存済みのキーを読み取れません。置き換えるか削除してください。",
+          "checkingNoName": "リモートサーバーを確認しています…",
+          "outdatedNoName": "このキーをリモートサーバーに保存するには、そのサーバーの Orca を更新してください。",
+          "unreachableNoName": "リモートサーバーに接続できないため、キーが保存されているかどうかは不明です。",
+          "sealedElsewhereForgettableNoName": "リモートサーバーの別の Orca アプリで保存されており、このアプリでは読み取れません。そのアプリで変更するか、ここで削除してください。",
+          "unreadableKeyNoName": "リモートサーバーの Orca は保存済みのキーを読み取れません。置き換えるか削除してください。",
           "miniMaxApiKeyDescription": "MiniMax コンソールの API keys から API キーを貼り付けてください。{{host}} に保存され、使用量の更新時にそこから選択した MiniMax エンドポイントへ送信されます。API キーは Cookie より優先されます。"
         },
         "useUsageHostSettings": {
@@ -15638,6 +15648,7 @@
           "balanceDescription": "連携された DeepSeek API アカウントのリアルタイムなプリペイド残高です。",
           "keyDescription": "platform.deepseek.com から API キーを貼り付けてください。ローカルに保存され（OS が対応している場合は暗号化されます）、残高確認のために api.deepseek.com にのみ送信されます。",
           "keyOnHostDescription": "platform.deepseek.com から API キーを貼り付けてください。{{host}} に保存され、残高確認のために api.deepseek.com にのみ送信されます。",
+          "keyOnHostDescriptionNoName": "platform.deepseek.com から API キーを貼り付けてください。リモートサーバーに保存され、残高確認のためにそこから api.deepseek.com にのみ送信されます。",
           "keySaved": "DeepSeek API キーを保存しました。"
         },
         "RemoteCliUsageAccountsSection": {
@@ -16649,7 +16660,7 @@
                   "9e779995dd": "{{value0}} を作成",
                   "226b85a3a7": "フェッチ",
                   "323bb614aa": "コミットと同期",
-                  "2b8e6595fd": "Commit",
+                  "2b8e6595fd": "コミット",
                   "04d709801d": "マージせずにリモートから取得",
                   "titleCheckOutBranchToPush": "コミットをプッシュする前にブランチをチェックアウトしてください",
                   "titleLinkedReviewTargetUnavailable": "リンクされたレビューブランチのターゲットを利用できません",
@@ -16764,7 +16775,7 @@
               },
               "primary": {
                 "action": {
-                  "ed93b4f14f": "Commit",
+                  "ed93b4f14f": "コミット",
                   "946a8a05ea": "このブランチの {{value0}} を作成します",
                   "e7ffa46946": "{{value0}} を作成",
                   "95550cff15": "プッシュ",
@@ -17753,7 +17764,7 @@
           "WorktreeListSlide": {
             "357a519567": "アクティブ",
             "79a24ff530": "ピン留め済み",
-            "22971156df": "Repo",
+            "22971156df": "リポジトリ",
             "17f9e0d226": "最近",
             "0e3e809a4b": "フィルター",
             "b4271864bd": "MacBook Pro",
@@ -18071,7 +18082,7 @@
             "c30cd930ff": "PR の作成",
             "ea0100dd15": "すべて見る",
             "e725000cd7": "変更点",
-            "a079083a6c": "Commit",
+            "a079083a6c": "コミット",
             "7347fa5839": "メッセージ",
             "d1a7f15876": "AIでコミットメッセージを生成",
             "cd8a3a39d7": "3 コミット進んでいます"
@@ -27671,7 +27682,6 @@
       "loginNow": "現在の agy のログイン",
       "signedInUnread": "agy はサインイン済みです",
       "unreadDetail": "どのアカウントかを確認するにはアカウントを表示してください。macOS がキーチェーンへのアクセス許可を求めることがあります。",
-      "unifiedLoginDetail": "アカウントを変更するには、ターミナルで agy login を実行してください。",
       "showAccount": "アカウントを表示",
       "agyCli": "agy CLI",
       "agyUpdateAvailable": "v{{installed}} · v{{latest}} が利用可能",
@@ -27835,6 +27845,7 @@
     "remoteCodexAddFailed": "{{value0}} に Codex アカウントを追加できませんでした。",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "このホストの WSL レーンをシステムデフォルトに戻す操作は、まだここからは行えません。",
+      "claudeSwitchesHostOnly": "ホストのみ切り替えます。WSL は現在の Claude アカウントを維持します。",
       "claudeWslLanesNotReset": "WSL の Claude アカウントは、まだここからリセットできません。",
       "codexSystemDefaultIncludingWsl": "現在の {{value0}} の Codex ログインを使用します（WSL を含む）。",
       "systemDefaultIncludingWsl": "{{value0}} · WSL を含む"

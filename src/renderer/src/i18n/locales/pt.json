@@ -6510,8 +6510,7 @@
             "refreshing": "Atualizando…",
             "apiSpendTokens": "{{tokens}} tok",
             "apiKeyEstimate": "Chave de API · est.",
-            "apiSpendToday": "hoje {{value}}",
-            "showingMachine": "Exibindo uso de {{machine}}"
+            "apiSpendToday": "hoje {{value}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Atualizando {{value0}}/{{value1}}",
@@ -6737,10 +6736,16 @@
           "UsageOptionsMenu": {
             "title": "Opções de uso",
             "machine": "Máquina",
-            "currentWorkspace": "Espaço de trabalho atual",
             "unreachable": "Inacessível",
             "show": "Mostrar",
             "view": "Exibição"
+          },
+          "UsageMachineSwitcher": {
+            "activeBadge": "Active",
+            "filterPlaceholder": "Filter machines…",
+            "localActive": "Local · Active",
+            "localBadge": "Local",
+            "noMachines": "No matching machines"
           }
         }
       },
@@ -12328,6 +12333,11 @@
           "checking": "Verificando {{host}}…",
           "sealedElsewhereForgettable": "Salva por outro aplicativo Orca em {{host}}, que este não consegue ler. Altere-a naquele aplicativo ou esqueça-a aqui.",
           "unreadableKey": "O Orca em {{host}} não consegue ler a chave salva. Substitua-a ou esqueça-a.",
+          "checkingNoName": "Verificando o servidor remoto…",
+          "outdatedNoName": "Atualize o Orca no servidor remoto para salvar esta chave lá.",
+          "unreachableNoName": "Não foi possível acessar o servidor remoto, então não se sabe se há uma chave salva lá.",
+          "sealedElsewhereForgettableNoName": "Salva por outro aplicativo Orca no servidor remoto, que este não consegue ler. Altere-a naquele aplicativo ou esqueça-a aqui.",
+          "unreadableKeyNoName": "O Orca no servidor remoto não consegue ler a chave salva. Substitua-a ou esqueça-a.",
           "miniMaxApiKeyDescription": "Cole a chave de API do seu console MiniMax → API keys. Armazenada em {{host}} e enviada de lá ao endpoint MiniMax selecionado para atualizar o uso. A chave de API tem prioridade sobre o cookie."
         },
         "useUsageHostSettings": {
@@ -13113,6 +13123,7 @@
           "balanceDescription": "Saldo pré-pago ao vivo da conta vinculada da API do DeepSeek.",
           "keyDescription": "Cole uma chave de API de platform.deepseek.com. Armazenada localmente, criptografada quando o sistema operacional oferece suporte e enviada apenas para api.deepseek.com para verificações de saldo.",
           "keyOnHostDescription": "Cole uma chave de API de platform.deepseek.com. Armazenada em {{host}} e enviada de lá apenas para api.deepseek.com para verificações de saldo.",
+          "keyOnHostDescriptionNoName": "Cole uma chave de API de platform.deepseek.com. Armazenada no servidor remoto e enviada de lá apenas para api.deepseek.com para verificações de saldo.",
           "keySaved": "Chave de API do DeepSeek salva."
         },
         "RemoteCliUsageAccountsSection": {
@@ -28368,7 +28379,6 @@
       "loginNow": "Login atual do agy",
       "signedInUnread": "O agy está conectado",
       "unreadDetail": "Mostre a conta para ver qual é. O macOS pode pedir que você permita o acesso às Chaves.",
-      "unifiedLoginDetail": "Execute agy login em um terminal para trocar de conta.",
       "showAccount": "Mostrar conta",
       "agyCli": "agy CLI",
       "agyUpdateAvailable": "v{{installed}} · v{{latest}} disponível",
@@ -28551,6 +28561,7 @@
     "remoteCodexAddFailed": "Não foi possível adicionar uma conta do Codex em {{value0}}.",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "Ainda não é possível voltar a usar a conta padrão do sistema para o Claude no WSL deste host por aqui.",
+      "claudeSwitchesHostOnly": "Alterna apenas o host. O WSL mantém sua conta Claude atual.",
       "claudeWslLanesNotReset": "As contas Claude do WSL ainda não podem ser redefinidas aqui.",
       "codexSystemDefaultIncludingWsl": "Usar seu login atual do Codex em {{value0}}, incluindo o WSL.",
       "systemDefaultIncludingWsl": "{{value0}} · incluindo o WSL"
