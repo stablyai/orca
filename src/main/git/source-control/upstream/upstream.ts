@@ -169,8 +169,7 @@ async function walkDivergedUpstream(
         })
       },
       headOid,
-      upstreamOid,
-      { skipMerges: false, swallowErrors: false, checkLeftCollision: true }
+      upstreamOid
     )
     return {
       behindCommitsArePatchEquivalent: rightCommitsHaveExactLeftTwins,

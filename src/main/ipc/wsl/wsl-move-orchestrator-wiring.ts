@@ -153,7 +153,7 @@ function createOrchestrator(
     // A block learned this run, or the setting turned off, stops automatic moves at once.
     autoMoveEnabled: () =>
       process.env[WSL_MOVE_ORCHESTRATOR_AUTO_ENV] !== '0' && wslHostsOptedIn(store.getSettings()),
-    // Stage 2, from the remote policy.
+    // Stage 2: the code's rollout for this install, unless a cached policy decides it.
     autoMovesBridgeProjects: () => wslMoveAutoMovesBridgeProjectsFor(store),
     prepareHost: (distro, stillWanted) => prepareHost(userDataPath, distro, stillWanted),
     isDistroInUse: async (distro, check) =>

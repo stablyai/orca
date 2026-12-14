@@ -8,6 +8,7 @@ import {
   failure,
   linkKey,
   RelayLink,
+  relayLinkOpenBudgetMs,
   relayError,
   unavailable,
   type OpenedRelayLink,
@@ -258,8 +259,12 @@ export class MobileDesktopRelay {
     if (phone.connected?.() === false) {
       throw unavailable('The relayed request was cancelled.')
     }
-    const link = new RelayLink(environmentId, phone, this.options.allocateStreamId, (opening) =>
-      this.open(opening, method, background)
+    const link = new RelayLink(
+      environmentId,
+      phone,
+      this.options.allocateStreamId,
+      (opening) => this.open(opening, method, background),
+      relayLinkOpenBudgetMs(phone, background)
     )
     link.opened.catch((error: unknown) => this.endLink(link, relayError(error, String(error))))
     this.links.set(linkKey(phone.connectionId, environmentId), link)

@@ -14,7 +14,9 @@ export type ExactCommitDiffExec = (
 
 // Anchor on LF (not `/m`, which also treats bare CR as a line terminator and could split mid-line).
 const COMMIT_HEADER_LINE = /(?<=^|\n)commit ([0-9a-f]{40}|[0-9a-f]{64})(?=\n|$)/g
-const HUNK_HEADER_OR_BLANK_LINE = /(?<=^|\n)(?:@@ [^\n]*|)\n/g
+// Why: the same edit at another place prints the same lines, so only a hunk's line range tells them apart.
+// The text after the range is the nearest heading above the hunk, which other commits may reword.
+const HUNK_HEADING_OR_BLANK_LINE = /(?<=^|\n)(?:(@@ [^@\n]* @@)[^\n]*|\n)/g
 // Why: patch-id skips `\ No newline` markers; after a context line one only says both sides lack it.
 const NO_NEWLINE_MARKER_AFTER_CONTEXT = /(?<=^|\n)( [^\n]*)\n\\ [^\n]*/g
 // Why: context stripped of whitespace as patch-id does, so diffs only match within one patch-id group.
@@ -54,7 +56,7 @@ function normalizeDiffSlice(slice: string): string {
   return slice
     .replace(NO_NEWLINE_MARKER_AFTER_CONTEXT, '$1')
     .replace(TEXT_INDEX_LINE, '')
-    .replace(HUNK_HEADER_OR_BLANK_LINE, '')
+    .replace(HUNK_HEADING_OR_BLANK_LINE, '$1')
     .replace(CONTEXT_LINE_WITH_WHITESPACE, (line) => ` ${line.replace(PATCH_ID_WHITESPACE, '')}`)
 }
 
@@ -78,48 +80,21 @@ async function yieldAfterEachSliceOfCommits(at: number): Promise<void> {
   }
 }
 
-async function readGitTrimmedStdout(
-  runGit: ExactCommitDiffExec,
-  argv: string[],
-  swallowErrors: boolean
-): Promise<string | null> {
-  if (swallowErrors) {
-    return readOptionalGitStdout(runGit, argv)
-  }
-  const { stdout } = await runGit(argv)
-  return stdout.trim() || null
-}
-
-async function readGitRawStdout(
-  runGit: ExactCommitDiffExec,
-  argv: string[],
-  options: ExactCommitDiffExecOptions,
-  swallowErrors: boolean
-): Promise<string | null> {
-  if (swallowErrors) {
-    return readOptionalGitRawStdout(runGit, argv, options)
-  }
-  const { stdout } = await runGit(argv, options)
-  return stdout || null
-}
-
-/** Each listed commit's diff without hunk headers and context whitespace, keyed by commit OID. */
+/** Each listed commit's diff without hunk headings and context whitespace, keyed by commit OID. */
 async function readNormalizedCommitDiffs(
   runGit: ExactCommitDiffExec,
   commitOids: string[],
   swallowErrors: boolean
 ): Promise<Map<string, string> | null> {
+  const options: ExactCommitDiffExecOptions = {
+    stdin: `${commitOids.join('\n')}\n`,
+    encoding: 'latin1'
+  }
   // latin1 keeps one char per byte; UTF-8 decoding would collapse distinct invalid bytes to U+FFFD.
   // Only the runner's maxBuffer bounds the listing; overflow fails the read closed.
-  const stdout = await readGitRawStdout(
-    runGit,
-    DIFF_LOG_ARGS,
-    {
-      stdin: `${commitOids.join('\n')}\n`,
-      encoding: 'latin1'
-    },
-    swallowErrors
-  )
+  const stdout = swallowErrors
+    ? await readOptionalGitRawStdout(runGit, DIFF_LOG_ARGS, options)
+    : (await runGit(DIFF_LOG_ARGS, options)).stdout || null
   if (stdout === null) {
     return null
   }
@@ -140,6 +115,32 @@ async function readNormalizedCommitDiffs(
   return diffs
 }
 
+async function allRightCommitsHaveExactLeftTwins(
+  diffs: Map<string, string>,
+  leftTwins: string[],
+  rightCommits: string[]
+): Promise<boolean> {
+  // Why: git pairs twins by patch-id lookup, so one left commit can vouch for several right commits.
+  const unclaimedLeftDiffs = new Map<string, number>()
+  for (const [at, oid] of leftTwins.entries()) {
+    const diff = diffs.get(oid)
+    if (diff !== undefined) {
+      unclaimedLeftDiffs.set(diff, (unclaimedLeftDiffs.get(diff) ?? 0) + 1)
+    }
+    await yieldAfterEachSliceOfCommits(at)
+  }
+  for (const [at, oid] of rightCommits.entries()) {
+    const diff = diffs.get(oid)
+    const unclaimed = diff === undefined ? 0 : (unclaimedLeftDiffs.get(diff) ?? 0)
+    if (diff === undefined || unclaimed === 0) {
+      return false
+    }
+    unclaimedLeftDiffs.set(diff, unclaimed - 1)
+    await yieldAfterEachSliceOfCommits(at)
+  }
+  return true
+}
+
 export type ExactDiffTwinAnalysis = {
   rightCommitsHaveExactLeftTwins: boolean
   leftHasPatchIdCollision: boolean
@@ -153,102 +154,97 @@ export type ExactDiffTwinAnalysis = {
 export async function analyzeExactDiffTwins(
   runGit: ExactCommitDiffExec,
   leftOid: string,
-  rightOid: string,
-  options: { skipMerges: boolean; swallowErrors: boolean; checkLeftCollision: boolean }
+  rightOid: string
 ): Promise<ExactDiffTwinAnalysis> {
-  const { skipMerges, swallowErrors, checkLeftCollision } = options
-  const mergeArgs = skipMerges ? ['--no-merges'] : []
-  const marked = (
-    await readGitTrimmedStdout(
-      runGit,
-      ['rev-list', '--cherry-mark', '--left-right', ...mergeArgs, `${leftOid}...${rightOid}`],
-      swallowErrors
-    )
-  )?.split(/\r?\n/)
-  if (!marked) {
+  const markedStdout = (
+    await runGit(['rev-list', '--cherry-mark', '--left-right', `${leftOid}...${rightOid}`])
+  ).stdout.trim()
+  if (!markedStdout) {
     return { rightCommitsHaveExactLeftTwins: false, leftHasPatchIdCollision: false }
   }
+  const marked = markedStdout.split(/\r?\n/)
   const hasUnmatchedRight = marked.some((line) => line.startsWith('>'))
-  if (hasUnmatchedRight && !checkLeftCollision) {
-    return { rightCommitsHaveExactLeftTwins: false, leftHasPatchIdCollision: false }
-  }
   const equivalent = marked.filter((line) => line.startsWith('=')).map((line) => line.slice(1))
   if (equivalent.length === 0) {
     return { rightCommitsHaveExactLeftTwins: false, leftHasPatchIdCollision: false }
   }
-  const [rightOnly, diffs] = await Promise.all([
+  const [rightOnlyResult, diffs] = await Promise.all([
     // `--left-right` prints `=` in place of the side for matched commits; this walk computes no patch-ids.
-    readGitTrimmedStdout(
-      runGit,
-      ['rev-list', ...mergeArgs, `${leftOid}..${rightOid}`],
-      swallowErrors
-    ),
-    readNormalizedCommitDiffs(runGit, equivalent, swallowErrors)
+    runGit(['rev-list', `${leftOid}..${rightOid}`]),
+    readNormalizedCommitDiffs(runGit, equivalent, false)
   ])
-  if (!rightOnly || !diffs) {
+  const rightOnly = rightOnlyResult.stdout.trim()
+  if (!rightOnly) {
     return { rightCommitsHaveExactLeftTwins: false, leftHasPatchIdCollision: false }
+  }
+  if (!diffs) {
+    return { rightCommitsHaveExactLeftTwins: false, leftHasPatchIdCollision: true }
   }
   const rightCommits = rightOnly.split(/\r?\n/)
   const rightCommitSet = new Set(rightCommits)
-  // Why: git pairs twins by patch-id lookup, so one left commit can vouch for several right commits.
-  const unclaimedLeftDiffs = new Map<string, number>()
   const rightEquivalentDiffs = new Set<string>()
   const leftEquivalent: string[] = []
   for (const [at, oid] of equivalent.entries()) {
-    const diff = diffs.get(oid)
     if (rightCommitSet.has(oid)) {
+      const diff = diffs.get(oid)
       if (diff !== undefined) {
         rightEquivalentDiffs.add(diff)
       }
     } else {
       leftEquivalent.push(oid)
-      if (diff !== undefined) {
-        unclaimedLeftDiffs.set(diff, (unclaimedLeftDiffs.get(diff) ?? 0) + 1)
-      }
     }
     await yieldAfterEachSliceOfCommits(at)
   }
   let leftHasPatchIdCollision = false
-  if (checkLeftCollision) {
-    for (const [at, oid] of leftEquivalent.entries()) {
-      const diff = diffs.get(oid)
-      if (diff === undefined || !rightEquivalentDiffs.has(diff)) {
-        leftHasPatchIdCollision = true
-        break
-      }
-      await yieldAfterEachSliceOfCommits(at)
+  for (const [at, oid] of leftEquivalent.entries()) {
+    const diff = diffs.get(oid)
+    if (diff === undefined || !rightEquivalentDiffs.has(diff)) {
+      leftHasPatchIdCollision = true
+      break
     }
+    await yieldAfterEachSliceOfCommits(at)
   }
-  let rightCommitsHaveExactLeftTwins = !hasUnmatchedRight
-  if (rightCommitsHaveExactLeftTwins) {
-    for (const [at, oid] of rightCommits.entries()) {
-      const diff = diffs.get(oid)
-      const unclaimed = diff === undefined ? 0 : (unclaimedLeftDiffs.get(diff) ?? 0)
-      if (diff === undefined || unclaimed === 0) {
-        rightCommitsHaveExactLeftTwins = false
-        break
-      }
-      unclaimedLeftDiffs.set(diff, unclaimed - 1)
-      await yieldAfterEachSliceOfCommits(at)
-    }
-  }
+  const rightCommitsHaveExactLeftTwins =
+    !hasUnmatchedRight &&
+    (await allRightCommitsHaveExactLeftTwins(diffs, leftEquivalent, rightCommits))
   return { rightCommitsHaveExactLeftTwins, leftHasPatchIdCollision }
 }
 
+/**
+ * Why: patch-ids ignore all whitespace, even inside string literals, so a patch-id match alone can
+ * hide a real change. Every branch-only commit needs its own target twin whose diff is identical,
+ * with whitespace on +/- lines kept as is.
+ */
 export async function branchOnlyCommitsLandExactly(
   runGit: GitBranchCleanupExec,
   targetOid: string,
   branchOid: string
 ): Promise<boolean> {
-  const { rightCommitsHaveExactLeftTwins } = await analyzeExactDiffTwins(
-    runGit,
-    targetOid,
-    branchOid,
-    {
-      skipMerges: true,
-      swallowErrors: true,
-      checkLeftCollision: false
-    }
-  )
-  return rightCommitsHaveExactLeftTwins
+  // Reject independent work without printing the entire target history for each branch.
+  const markedSide = (side: '--right-only' | '--left-only') =>
+    readOptionalGitStdout(runGit, [
+      'rev-list',
+      '--cherry-mark',
+      side,
+      '--no-merges',
+      `${targetOid}...${branchOid}`
+    ])
+  const branch = (await markedSide('--right-only'))?.split(/\r?\n/)
+  if (!branch || !branch.every((line) => line.startsWith('='))) {
+    return false
+  }
+  const branchCommits = branch.map((line) => line.slice(1))
+  const target = await markedSide('--left-only')
+  if (!target) {
+    return false
+  }
+  const twins = Array.from(target.matchAll(/^=([0-9a-f]+)$/gm), (match) => match[1])
+  if (twins.length < branchCommits.length) {
+    return false
+  }
+  const diffs = await readNormalizedCommitDiffs(runGit, [...branchCommits, ...twins], true)
+  if (!diffs) {
+    return false
+  }
+  return allRightCommitsHaveExactLeftTwins(diffs, twins, branchCommits)
 }

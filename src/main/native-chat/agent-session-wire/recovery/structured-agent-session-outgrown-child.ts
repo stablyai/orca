@@ -29,7 +29,7 @@ type OutgrownChildReading = Pick<
 }
 
 /** Wait for the lead’s wake-up after child completion; unlike idle sweep, immediate restart has no window. */
-function owesWakeUp(
+export function structuredAgentSessionChildOwesWakeUp(
   ended: number | undefined,
   childWork: readonly AgentChildWorkView[] | undefined
 ): boolean {
@@ -77,16 +77,16 @@ export async function launchedUnderOtherAccount(
   if (!child || child.phase === 'starting' || child.close) {
     return false
   }
+  if (authRetired?.() === true) {
+    return true
+  }
   if (child.accountHome && current) {
     const home = await current().catch(() => null)
     if (home !== null && !agentSessionAccountHomesEqual(home, child.accountHome)) {
       return true
     }
   }
-  if (child.accountKey === undefined) {
-    return authRetired?.() === true
-  }
-  const key = currentKey?.() ?? null
+  const key = child.accountKey === undefined ? null : (currentKey?.() ?? null)
   return key !== null && key !== child.accountKey
 }
 
@@ -154,7 +154,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     // Child work and held sends change without a journal row, so the stop asks again at the end.
     const owes = (answer: JournalWorkAnswer<'child-work'>) =>
       structuredAgentSessionChildHasOpenWork(deps.work, answer) ||
-      owesWakeUp(answer.newestTurnCompletedAt, deps.work.childWork())
+      structuredAgentSessionChildOwesWakeUp(answer.newestTurnCompletedAt, deps.work.childWork())
     if (!work || owes(work)) {
       return
     }
@@ -203,7 +203,8 @@ export async function retireOutgrownStructuredAgentSessionChild(
   const spentAccount = reason === 'usage-limit' || reason === 'signed-out'
   const owes = () =>
     structuredAgentSessionChildHasOpenWork(deps.work, work) ||
-    (!spentAccount && owesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork()))
+    (!spentAccount &&
+      structuredAgentSessionChildOwesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork()))
   if (owes()) {
     return
   }
@@ -238,6 +239,6 @@ export async function structuredAgentSessionChildOwesWork(
   const current = await work.currentWork()
   return (
     structuredAgentSessionChildHasOpenWork(work, current) ||
-    owesWakeUp(current?.newestTurnCompletedAt, work.childWork())
+    structuredAgentSessionChildOwesWakeUp(current?.newestTurnCompletedAt, work.childWork())
   )
 }

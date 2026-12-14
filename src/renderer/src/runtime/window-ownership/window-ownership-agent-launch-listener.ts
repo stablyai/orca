@@ -61,6 +61,8 @@ async function executeOwnerWindowAgentLaunch(
       })
       return accepted ? { ok: true } : { ok: false }
     }
+    case 'worktree-creation-prepare':
+      return { ok: true }
     case 'worktree-creation':
       return await launchCreatedWorktreeFromCrossWindowPayload(worktreeId, hostId, request.payload)
   }
