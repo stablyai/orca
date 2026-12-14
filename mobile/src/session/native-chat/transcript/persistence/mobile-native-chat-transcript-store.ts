@@ -35,6 +35,8 @@ export type StoredStructuredChatTranscript = {
   kind: 'structured'
   savedAt: number
   journal: StoredStructuredJournal
+  /** The host sent every agent's rows; without it the copy may lack subagents' rows below its cursor. */
+  allAgentRows?: true
 }
 
 export type StoredChatTranscript = StoredTerminalChatTranscript | StoredStructuredChatTranscript

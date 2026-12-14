@@ -25,6 +25,7 @@ import {
 import { hostStatusSchema } from '../../../transport/hosts/host-status-reply-schema'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { RPC_REQUEST_MIN_ACK_MS } from '../../../transport/rpc/rpc-request-budget'
+import { withTimeout } from '../../../../../src/shared/concurrency/promise-timeout-fallback'
 
 export type HostSubscribeCapabilities = {
   textAppend: AgentSessionTextAppendCapabilities | null
@@ -91,9 +92,10 @@ export async function olderHistoryPage(
   timeoutMs: number
 ) {
   const deadline = Date.now() + timeoutMs
-  const { subagentRows } = await hostSubscribeCapabilities(client, timeoutMs)
+  // Discovery may join a status read already out under its own longer timeout; stop waiting, let it land.
+  const caps = await withTimeout(hostSubscribeCapabilities(client, timeoutMs), timeoutMs, null)
   const left = deadline - Date.now()
-  if (left < RPC_REQUEST_MIN_ACK_MS) {
+  if (!caps || left < RPC_REQUEST_MIN_ACK_MS) {
     return null
   }
   const params = {
@@ -101,7 +103,7 @@ export async function olderHistoryPage(
     direction: 'before' as const,
     cursor,
     limit: AGENT_SESSION_HISTORY_MAX_LIMIT,
-    ...(subagentRows ? { subagentRows: 1 as const } : {})
+    ...(caps.subagentRows ? { subagentRows: 1 as const } : {})
   }
   return { params, timeoutMs: left }
 }

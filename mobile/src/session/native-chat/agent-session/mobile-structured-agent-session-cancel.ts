@@ -102,7 +102,8 @@ async function sendStop(input: {
       ...(input.hostUpdate ? { hostUpdate: input.hostUpdate } : {})
     })
   if (result.status === 'accepted') {
-    return true
+    // A card Cancel the host leaves pending (Codex, for a live child's prompt) frees the card's controls.
+    return !('prompt' in input.fields) || result.value.cancelled
   }
   if (result.status === 'unknown') {
     input.onSendError(

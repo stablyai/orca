@@ -38,12 +38,12 @@ import {
 import { mobileStructuredAgentSessionWorking } from './mobile-structured-agent-session-working'
 import {
   reduceStructuredChatState,
-  noteChatTranscript,
+  resumableStructuredCursor,
   storedStructuredSessionState,
-  storedStructuredCopy,
   unconfirmedStructuredStateSavedAt
 } from '../transcript/persistence/mobile-native-chat-transcript-writer'
 import { useStoredChatTranscript } from '../transcript/persistence/use-stored-chat-transcript'
+import { useNoteStructuredChatTranscript } from './use-note-structured-chat-transcript'
 
 const MAX_RETAINED_SESSION_STATES = 32
 
@@ -88,14 +88,8 @@ export function useMobileStructuredAgentState(
   const stored =
     enabled && sessionKey && !retained ? storedStructuredSessionState(sessionKey) : null
   const state = retained ?? stored ?? EMPTY_STRUCTURED_AGENT_SESSION
-  // The phone's copy is written when a turn settles, on hidden and when the chat closes; never per frame.
   const liveRead = enabled && sessionKey !== null && state.status === 'ready'
-  useEffect(() => {
-    if (liveRead && sessionKey) {
-      const isLive = () => client?.getState() === 'connected'
-      noteChatTranscript(sessionKey, state, isLive, (at) => storedStructuredCopy(state, at))
-    }
-  }, [client, liveRead, sessionKey, state])
+  useNoteStructuredChatTranscript(client, liveRead ? sessionKey : null, state)
   const readingStore = useStoredChatTranscript({
     identity: enabled && sessionId ? sessionKey : null,
     read: !retained,
@@ -173,7 +167,7 @@ export function useMobileStructuredAgentState(
             : { type: 'error', message }
         )
       },
-      getCursor: () => stateRef.current.cursor,
+      getCursor: () => resumableStructuredCursor(stateRef.current),
       onContactLost: promptSuggestionGate.onContactLost,
       onHistoryReadInvalidated: supersede,
       readCurrentRequests: (request) =>
