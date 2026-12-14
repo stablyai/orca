@@ -10,7 +10,7 @@ import type {
 import {
   classifySortStampEvent,
   enterAgentPaneState,
-  isUnreadNews,
+  raisesUnreadFlag,
   REST_PANE,
   type AgentPaneState,
   type SortStampEvent
@@ -53,6 +53,8 @@ export type SortStampsSources = {
   ) => () => void
   /** Whether a client is looking at the workspace, or at the pane's tab. */
   isViewing: (worktreeId: string, paneKey: string | null) => boolean
+  /** The person's "unread only when an agent needs input" setting. */
+  unreadOnlyWhenNeedsInput: () => boolean
   /** A record's stamps or unread flag changed; clients re-list it. */
   onStampsWritten: (worktreeId: string) => void
   now: () => number
@@ -78,7 +80,9 @@ export class SortStampsProducer {
   }
 
   /** Follows the host lists' panes; subscribe before the detector attaches to its store. */
-  attachAgentTransitions(transitions: AgentTransitionDetector): () => void {
+  attachAgentTransitions(
+    transitions: Pick<AgentTransitionDetector, 'subscribeHostLists'>
+  ): () => void {
     return transitions.subscribeHostLists((change) => this.applyPaneChange(change))
   }
 
@@ -243,7 +247,7 @@ export class SortStampsProducer {
     }
     // Filters never gate this shared dot (clients' Filters differ); banners, sounds and pushes mute per surface.
     const raised =
-      isUnreadNews(event) &&
+      raisesUnreadFlag(event, this.sources.unreadOnlyWhenNeedsInput()) &&
       !this.sources.isViewing(workspace.worktreeId, paneKey) &&
       writeUnreadFlag(this.sources.store(), workspace, true)
     // After the raise: whether Done outranks Working depends on the flag this event leaves.

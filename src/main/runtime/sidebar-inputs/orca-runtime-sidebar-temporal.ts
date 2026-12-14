@@ -66,6 +66,8 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithDete
       isWslMoveProjectBlocked(this.store ?? undefined, wslMoveProjectRefForWorkspace(worktreeId)),
     onClientEvent: (listener, options) => this.onClientEvent(listener, options),
     isViewing: (worktreeId, paneKey) => this.workspaceViewers.isViewing(worktreeId, paneKey),
+    unreadOnlyWhenNeedsInput: () =>
+      this.store?.getSettings?.()?.notifications?.unreadOnlyWhenAgentNeedsInput === true,
     onStampsWritten: (worktreeId) => {
       this.invalidateResolvedWorktreeCache()
       this.sortStampNotices.schedule(worktreeId)
