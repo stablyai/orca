@@ -142,7 +142,8 @@ export type GitUpstreamStatus = {
   behindCommitsArePatchEquivalent?: boolean
   // True when a local commit shares a whitespace-insensitive patch-id with upstream without matching its exact diff; pull --rebase could drop it.
   hasPatchIdCollision?: boolean
-  // Upstream tip, read only for diverged branches by the same probe as patch equivalence.
+  // Tip OIDs read for diverged branches so rebase markers and fast polls notice any tip movement.
+  headOid?: string
   upstreamOid?: string
 }
 
