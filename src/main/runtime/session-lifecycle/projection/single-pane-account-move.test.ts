@@ -24,6 +24,7 @@ import {
 } from './single-pane-account-move'
 
 function makePty(ptyId: string, incarnationId = 'inc-1'): RuntimePtyWorktreeRecord {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial test stub; only accessed fields are populated.
   return {
     ptyId,
     incarnationId,
@@ -191,6 +192,7 @@ it('refuses Codex panes when Codex history sharing is off', async () => {
     agyPanePlans: async () => {},
     handleByPtyId: new Map(),
     claudeAgentTeams: { holdsHandle: () => false },
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial test stub; only accessed fields are populated.
     accounts: {
       getClaudeAccountsSnapshot: () => ({
         activeAccountId: null,
@@ -213,6 +215,7 @@ it('refuses Codex panes when Codex history sharing is off', async () => {
     agyTerminalOf: () => null,
     agyInFront: async () => false,
     forgetAgyInvocation: () => {},
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial test stub; only accessed fields are populated.
     codexPaneAccount: () => ({ selectionKey: 'host', accountId: 'codex-a' }) as never
   })
   const [pane] = await adapter.panes()
@@ -371,6 +374,7 @@ it('reports deferred for queued or delivering chats and released for idle off-ac
   ])
   const retire = vi.fn(async () => 'released' as const)
   const common = {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial test stub; only accessed fields are populated.
     sessions: sessions as never,
     serialize: async <T>(_id: string, task: () => Promise<T>) => task(),
     delivering: (id: string) => id === 's-delivering',
