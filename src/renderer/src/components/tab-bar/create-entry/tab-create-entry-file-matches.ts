@@ -1,5 +1,7 @@
 import {
+  composeQuickOpenText,
   lowerQuickOpenText,
+  NON_ASCII,
   QuickOpenPathRanker,
   rankQuickOpenFiles,
   type QuickOpenIndexedFile
@@ -13,6 +15,33 @@ export type ExistingFileMatch = {
 
 function normalizeFileMatchQuery(query: string): string {
   return query.trim().replace(/\\/g, '/')
+}
+
+// Pre-#67761 keys, copied from the parent of d950baf3f6603 (plan.md §2.1).
+export function oldQueryKey(query: string): string {
+  return composeQuickOpenText(normalizeFileMatchQuery(query).toLowerCase())
+}
+
+export function oldPathKey(path: string): string {
+  const slashed = path.includes('\\') ? path.replace(/\\/g, '/') : path
+  return NON_ASCII.test(path)
+    ? composeQuickOpenText(composeQuickOpenText(slashed).toLowerCase())
+    : slashed.toLowerCase()
+}
+
+export function oldBasenameKey(path: string): string {
+  const key = oldPathKey(path)
+  const nameEnd = key.endsWith('/') ? key.length - 1 : key.length
+  return key.slice(key.lastIndexOf('/', nameEnd - 1) + 1, nameEnd)
+}
+
+function preferOldKeyMatches(
+  matches: ExistingFileMatch[],
+  oldKey: (path: string) => string,
+  oldQuery: string
+): ExistingFileMatch[] {
+  const hit = (match: ExistingFileMatch) => oldKey(match.relativePath) === oldQuery
+  return [...matches.filter(hit), ...matches.filter((match) => !hit(match))]
 }
 
 function hasPathSeparator(query: string): boolean {
@@ -82,20 +111,29 @@ export function findExistingFileMatches(
     return []
   }
   const lowerQuery = lowerQuickOpenText(normalizedQuery)
-  const exactPathMatches = indexedFiles
-    .filter((file) => file.lowerPath === lowerQuery)
-    .map((file) => ({
-      kind: 'existing-file' as const,
-      matchKind: 'exact-path' as const,
-      relativePath: file.path
-    }))
-  const exactBasenameMatches = indexedFiles
-    .filter((file) => file.lowerFilename === lowerQuery)
-    .map((file) => ({
-      kind: 'existing-file' as const,
-      matchKind: 'exact-basename' as const,
-      relativePath: file.path
-    }))
+  const oldQuery = oldQueryKey(query)
+  const exactPathMatches = preferOldKeyMatches(
+    indexedFiles
+      .filter((file) => file.lowerPath === lowerQuery)
+      .map((file) => ({
+        kind: 'existing-file' as const,
+        matchKind: 'exact-path' as const,
+        relativePath: file.path
+      })),
+    oldPathKey,
+    oldQuery
+  )
+  const exactBasenameMatches = preferOldKeyMatches(
+    indexedFiles
+      .filter((file) => file.lowerFilename === lowerQuery)
+      .map((file) => ({
+        kind: 'existing-file' as const,
+        matchKind: 'exact-basename' as const,
+        relativePath: file.path
+      })),
+    oldBasenameKey,
+    oldQuery
+  )
   const exactMatches = dedupeMatches([...exactPathMatches, ...exactBasenameMatches])
   if (exactMatches.length >= limit) {
     return exactMatches.slice(0, limit)
