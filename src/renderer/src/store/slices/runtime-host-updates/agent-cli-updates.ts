@@ -311,7 +311,7 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
           target,
           'agentCliUpdate.run',
           { agent },
-          { timeoutMs: AGENT_CLI_UPDATE_RUN_TIMEOUT_MS }
+          { timeoutMs: 30_000, responseTimeoutMs: AGENT_CLI_UPDATE_RUN_TIMEOUT_MS }
         )
       ).finally(release)
       const settled = settleRun(key, agent, result)

@@ -14,10 +14,7 @@ import { getOptionalEmailAccountInlineLabel } from '../../../shared/agent-accoun
 import type { RateLimitRuntimeTarget } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { StoredAntigravityAccount } from '../../antigravity/native-account-store'
 import { storedAntigravityReading } from '../../antigravity/native-account-usage-schema'
-import type { SwitchAccountCheckResult } from '../../rate-limits/service/service-types'
 import {
-  markAntigravityVaultAccountSignedOut,
-  persistRejectedSwitchAccounts,
   pickAutomaticSwitchSkipReason,
   type AutomaticAccountSwitchSkipReason
 } from './automatic-switch-reason'
@@ -35,6 +32,8 @@ import {
 } from './automatic-account-switch'
 import type {
   AutomaticAccountSwitchCut,
+  AutomaticAccountSwitchResult,
+  AutomaticAccountSwitchSkip,
   HostAutomaticAccountSwitchRequest
 } from './automatic-switch-adapter'
 
@@ -163,12 +162,9 @@ export async function saveLateAgyCooldowns(
 export type AgySwitchCandidateResolution =
   | {
       candidate: { accountId: string; label: string }
-      rejected?: { id: string; signedOutAt: number }[]
     }
   | {
       reason: AutomaticAccountSwitchSkipReason
-      rejected?: { id: string; signedOutAt: number }[]
-      couldNotCheck?: true
     }
 
 export function createAgyCandidatePicker(
@@ -177,53 +173,24 @@ export function createAgyCandidatePicker(
   target: RateLimitRuntimeTarget,
   now: number,
   staleMs: number,
-  rateLimits: {
-    verifyAccountForSwitch: (
-      provider: 'antigravity',
-      accountId: string,
-      lastAuthenticatedAt: number
-    ) => Promise<SwitchAccountCheckResult>
-    peekAccountSwitchCheck: (
-      provider: 'antigravity',
-      accountId: string,
-      lastAuthenticatedAt: number
-    ) => SwitchAccountCheckResult
-  } | null,
   isCurrent: () => boolean
 ) {
-  const byGroup = new Map<string, AgySwitchCandidateResolution>()
-  /** `cacheOnly` reads only checks already settled, so a retried cut never reads an account twice. */
-  return async (
-    group: AgyQuotaGroup,
-    cacheOnly = false
-  ): Promise<AgySwitchCandidateResolution | undefined> => {
-    const key = `${group}|${cacheOnly}`
-    if (!byGroup.has(key)) {
-      const verifyAccount = rateLimits
-        ? cacheOnly
-          ? async (id: string, at: number) =>
-              rateLimits.peekAccountSwitchCheck('antigravity', id, at)
-          : (id: string, at: number) => rateLimits.verifyAccountForSwitch('antigravity', id, at)
-        : undefined
-      const picked = await resolveAgySwitchCandidate(
-        backups,
-        cooldowns,
-        group,
-        target,
-        now,
-        staleMs,
-        { verifyAccount, isCurrent }
-      )
+  const byGroup = new Map<AgyQuotaGroup, AgySwitchCandidateResolution>()
+  return (group: AgyQuotaGroup): AgySwitchCandidateResolution | undefined => {
+    if (!byGroup.has(group)) {
+      const picked = resolveAgySwitchCandidate(backups, cooldowns, group, target, now, staleMs, {
+        isCurrent
+      })
       if (!picked) {
         return undefined
       }
-      byGroup.set(key, picked)
+      byGroup.set(group, picked)
     }
-    return byGroup.get(key)
+    return byGroup.get(group)
   }
 }
 
-export async function resolveAgySwitchCandidate(
+export function resolveAgySwitchCandidate(
   backups: readonly { account: StoredAntigravityAccount }[],
   cooldowns: Readonly<Record<string, number>> | undefined,
   group: AgyQuotaGroup,
@@ -231,15 +198,10 @@ export async function resolveAgySwitchCandidate(
   now: number,
   staleMs: number,
   options?: {
-    verifyAccount?: (
-      accountId: string,
-      lastAuthenticatedAt: number
-    ) => Promise<SwitchAccountCheckResult>
     isCurrent?: () => boolean
   }
-): Promise<AgySwitchCandidateResolution | undefined> {
-  const flags = { coolingDown: false, notSignedIn: false, couldNotCheck: false }
-  const rejected: { id: string; signedOutAt: number }[] = []
+): AgySwitchCandidateResolution | undefined {
+  const flags = { coolingDown: false }
   for (const { account } of backups) {
     if (options?.isCurrent && !options.isCurrent()) {
       return undefined
@@ -257,47 +219,93 @@ export async function resolveAgySwitchCandidate(
       flags.coolingDown = true
       continue
     }
-    if (options?.verifyAccount && !freshReading) {
-      const check = await options.verifyAccount(account.id, account.updatedAt)
-      if (options.isCurrent && !options.isCurrent()) {
-        return undefined
-      }
-      if (check.kind === 'rejected') {
-        rejected.push({ id: account.id, signedOutAt: check.signedOutAt })
-        flags.notSignedIn = true
-        continue
-      }
-      if (check.kind === 'unchecked') {
-        flags.couldNotCheck = true
-        continue
-      }
-      if (check.kind === 'ok' && agyReadingVetoesGroup(check.reading, group, now, staleMs)) {
-        flags.coolingDown = true
-        continue
-      }
-    }
     return {
       candidate: {
         accountId: account.id,
         label: getOptionalEmailAccountInlineLabel(account, 'Google account')
-      },
-      ...(rejected.length ? { rejected } : {})
+      }
     }
   }
   return {
-    reason: pickAutomaticSwitchSkipReason(flags),
-    ...(rejected.length ? { rejected } : {}),
-    ...(flags.couldNotCheck ? { couldNotCheck: true as const } : {})
+    reason: pickAutomaticSwitchSkipReason(flags)
   }
 }
 
-export function persistAgyRejectedAccounts(
-  service: Parameters<typeof markAntigravityVaultAccountSignedOut>[0],
-  rejected: readonly { id: string; signedOutAt: number }[]
+export async function restoreAgySwitchOnFailure(
+  deps: {
+    settings: () => AccountSwitchSettings
+    saveState: (patch: AccountSwitchStatePatch) => void
+    flushState: () => Promise<void>
+  },
+  beforeState: AccountSwitchSettings | undefined,
+  recorded: AccountSwitchStatePatch | undefined,
+  shouldRestore: boolean
 ): Promise<void> {
-  return persistRejectedSwitchAccounts(rejected, (id, at) =>
-    markAntigravityVaultAccountSignedOut(service, id, at).then(() => undefined)
-  ).catch((error: unknown) => {
-    console.warn('[runtime] could not persist rejected Antigravity switch accounts', error)
-  })
+  if (!shouldRestore || !recorded || !beforeState) {
+    return
+  }
+  const { restoreAutomaticSwitchStatePatch } = await import('./automatic-switch-reason')
+  const patch = restoreAutomaticSwitchStatePatch(
+    deps.settings(),
+    beforeState,
+    recorded,
+    'antigravity'
+  )
+  if (patch) {
+    deps.saveState(patch)
+    await deps.flushState()
+  }
+}
+
+export function settleAgyTimedOutSelect(
+  selectP: Promise<{ activeAccountId: string | null } | undefined> | undefined,
+  accountId: string,
+  getState: () => {
+    beforeState: AccountSwitchSettings | undefined
+    recorded: AccountSwitchStatePatch | undefined
+    releaseWrite: (() => void) | undefined
+  },
+  isPrePublish: (error: unknown) => boolean,
+  deps: Parameters<typeof restoreAgySwitchOnFailure>[0]
+): void {
+  void selectP
+    ?.then(
+      (s): { ok: boolean; err: unknown } => ({
+        ok: s?.activeAccountId === accountId,
+        err: undefined
+      }),
+      (err: unknown): { ok: boolean; err: unknown } => ({ ok: false, err })
+    )
+    .then(async ({ ok, err }) => {
+      const { beforeState, recorded, releaseWrite } = getState()
+      releaseWrite?.()
+      await restoreAgySwitchOnFailure(
+        deps,
+        beforeState,
+        recorded,
+        !ok && (!releaseWrite || (err !== undefined && isPrePublish(err)))
+      )
+    })
+    .catch(() => {})
+}
+
+export function buildAgySwitchOutcome(
+  trigger: AutomaticAccountSwitchCut,
+  movedTo: string,
+  handledIds: readonly string[],
+  reasons: readonly AutomaticAccountSwitchSkip[],
+  eligibleCuts: readonly { trigger: AutomaticAccountSwitchCut }[],
+  onwardMeta: { label?: string; hop?: number } | undefined
+): AutomaticAccountSwitchResult {
+  const handledSet = new Set(handledIds)
+  const skippedReasons = reasons.filter((e) => !handledSet.has(agyCutId(e.cut)))
+  return {
+    ...trigger,
+    ...(onwardMeta ? { movedFrom: onwardMeta.label, hop: onwardMeta.hop } : {}),
+    movedTo,
+    handled: onwardMeta
+      ? [trigger]
+      : eligibleCuts.map((e) => e.trigger).filter((e) => handledSet.has(agyCutId(e))),
+    ...(skippedReasons.length ? { skippedReasons } : {})
+  }
 }

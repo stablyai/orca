@@ -17,6 +17,7 @@ export type SelfChat = Readonly<{
   chatGuid: string
   accountId: string
   dedicatedAccount?: string
+  destinations?: string[]
   botId?: string
 }>
 
@@ -161,16 +162,28 @@ export function disconnect(
 export function reconcileCursor(
   state: DatabaseSync,
   source: Source,
-  saved: { cursor: number; baseline: number; file: unknown }
+  saved: { cursor: number; baseline: number; file: unknown },
+  earliest: bigint,
+  connected: bigint
 ) {
   if (source.file === saved.file && source.high >= saved.cursor) {
     return saved
   }
   const { db, file } = source
-  const cursor = Number(
-    db.prepare('SELECT max(ROWID) AS id FROM message WHERE ROWID<=?').get(saved.cursor)?.id ?? 0
-  )
-  const baseline = Math.min(saved.baseline, cursor)
+  let cursor: number
+  if (file !== saved.file) {
+    state.exec('DELETE FROM missing_join')
+    // Row numbers belong to one file. Seek to the first recoverable timestamp in its replacement.
+    const first = db
+      .prepare('SELECT min(ROWID) AS id FROM message WHERE date>=? AND (date>? OR ROWID>?)')
+      .get(earliest, connected, saved.baseline)?.id
+    cursor = typeof first === 'number' ? first - 1 : source.high
+  } else {
+    cursor = Number(
+      db.prepare('SELECT max(ROWID) AS id FROM message WHERE ROWID<=?').get(saved.cursor)?.id ?? 0
+    )
+  }
+  const baseline = file === saved.file ? Math.min(saved.baseline, cursor) : cursor
   state.prepare('UPDATE checkpoint SET file=?, baseline=?, cursor=?').run(file, baseline, cursor)
   return { cursor, baseline }
 }

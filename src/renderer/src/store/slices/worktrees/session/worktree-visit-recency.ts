@@ -1,4 +1,5 @@
 import { runAsAutomaticDeselection } from '@/store/workspaces/selection/active-worktree-deselection-intent'
+import { linkRecordWrite } from '../../../record-transitions/keyed-record-transitions'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { AppState } from '../../../types'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
@@ -70,10 +71,12 @@ export function stampWorktreeVisit(
   if (!(now > prev)) {
     return s.lastVisitedAtByWorktreeId
   }
-  return {
-    ...s.lastVisitedAtByWorktreeId,
-    [getWorktreeVisitKey(worktreeId, ownerHostId)]: now
-  }
+  const visitKey = getWorktreeVisitKey(worktreeId, ownerHostId)
+  return linkRecordWrite(
+    { ...s.lastVisitedAtByWorktreeId, [visitKey]: now },
+    s.lastVisitedAtByWorktreeId,
+    [visitKey]
+  )
 }
 
 export function createPruneLastVisitedTimestamps(
@@ -201,10 +204,14 @@ export function createSeedActiveWorktreeLastVisitedIfMissing(
         return s
       }
       return {
-        lastVisitedAtByWorktreeId: {
-          ...s.lastVisitedAtByWorktreeId,
-          [key]: Date.now()
-        }
+        lastVisitedAtByWorktreeId: linkRecordWrite(
+          {
+            ...s.lastVisitedAtByWorktreeId,
+            [key]: Date.now()
+          },
+          s.lastVisitedAtByWorktreeId,
+          [key]
+        )
       }
     })
   }
