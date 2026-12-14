@@ -25,6 +25,7 @@ import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/re
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export function DeleteNestedWorktreesDialog({
   target,
@@ -77,7 +78,7 @@ export function DeleteNestedWorktreesDialog({
       }
     } catch (failure) {
       if (generation === request.current) {
-        setError(failure instanceof Error ? failure.message : String(failure))
+        setError(readIpcErrorDetail(failure) ?? String(failure))
       }
     }
   }
@@ -142,7 +143,7 @@ export function DeleteNestedWorktreesDialog({
               'Failed to delete workspace'
             ),
             {
-              description: failure instanceof Error ? failure.message : String(failure)
+              description: readIpcErrorDetail(failure) ?? String(failure)
             }
           )
         }
@@ -155,7 +156,7 @@ export function DeleteNestedWorktreesDialog({
             toast.error(
               t('worktree.nestedRemoval.refreshFailed', 'Could not refresh the workspace list'),
               {
-                description: failure instanceof Error ? failure.message : String(failure)
+                description: readIpcErrorDetail(failure) ?? String(failure)
               }
             )
           }
