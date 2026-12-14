@@ -110,6 +110,7 @@ export function useCommitMessagePickerDetection(
     () => new Set(listedAgentIds({ detected: detection.detectedIds, disabled: disabledTuiAgents })),
     [detection.detectedIds, disabledTuiAgents]
   )
+  const unreadyReason = detection.detectedIds === null ? 'check-failed' : 'not-installed'
   const entries = useMemo(() => {
     const built = baseEntries.map((entry): AgentPickerEntry => ({
       ...entry,
@@ -119,7 +120,7 @@ export function useCommitMessagePickerDetection(
           : {
               agent: entry.agent,
               kind: 'chat-unavailable',
-              reason: 'not-installed',
+              reason: unreadyReason,
               executionHostId
             }
       ]
@@ -128,7 +129,7 @@ export function useCommitMessagePickerDetection(
       ...built.filter((entry) => readyAgentIds.has(entry.agent)),
       ...built.filter((entry) => !readyAgentIds.has(entry.agent))
     ]
-  }, [baseEntries, readyAgentIds, executionHostId])
+  }, [baseEntries, readyAgentIds, executionHostId, unreadyReason])
   const loading =
     Boolean(detectionTarget) &&
     detection.detectedIds === null &&

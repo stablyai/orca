@@ -100,12 +100,16 @@ export function AutomationAgentLaunchPicker({
     const visibleIds = new Set(visibleAgents.map((agent) => agent.id))
     const observedRows = observation.model.rows.filter((row) => visibleIds.has(row.agent))
     const observedAgents = new Set(observedRows.map((row) => row.agent))
+    const unreadyReason =
+      observation.model.detection.detectedIds === null
+        ? ('check-failed' as const)
+        : ('not-installed' as const)
     const unreadyRows = visibleAgents
       .filter(({ id }) => !observedAgents.has(id))
       .map(({ id }) => ({
         kind: 'chat-unavailable' as const,
         agent: id,
-        reason: 'not-installed' as const,
+        reason: unreadyReason,
         executionHostId: host?.id
       }))
     return {

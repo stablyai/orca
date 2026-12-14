@@ -114,6 +114,7 @@ export function TerminalQuickCommandContentSection({
     'auto.components.terminal.quick.commands.TerminalQuickCommandDialog.026cfb232a',
     'Does not support prompt commands'
   )
+  const unreadyReason = detection.detectedIds === null ? 'check-failed' : 'not-installed'
   const entries = useMemo<AgentPickerEntry[]>(() => {
     const built = QUICK_COMMAND_AGENT_OPTIONS.map(({ id, label }): AgentPickerEntry => {
       const supported = supportsTerminalAgentQuickCommand(id)
@@ -128,7 +129,7 @@ export function TerminalQuickCommandContentSection({
             : {
                 agent: id,
                 kind: 'chat-unavailable',
-                reason: 'not-installed',
+                reason: unreadyReason,
                 executionHostId: hostId
               }
         ],
@@ -143,7 +144,7 @@ export function TerminalQuickCommandContentSection({
       ...built.filter((entry) => readyAgentIds.has(entry.agent) && entry.surfaces.length > 0),
       ...built.filter((entry) => !readyAgentIds.has(entry.agent) || entry.surfaces.length === 0)
     ]
-  }, [readyAgentIds, unsupportedLabel, hostId])
+  }, [readyAgentIds, unsupportedLabel, hostId, unreadyReason])
   const detectionLoading =
     detectionTarget !== undefined &&
     detection.detectedIds === null &&
