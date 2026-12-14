@@ -28051,6 +28051,8 @@
       "openInSidebar": "Abrir en la barra lateral",
       "openInSidebarCopy": "Escribe lo que recuerdes o pídele a un agente: «encuentra la sesión donde arreglamos el tiempo de espera de inicio de sesión».",
       "enableOnAll": "Activar en todos los equipos",
+      "wslHostNotRunning": "No está en ejecución. Inícialo para cambiar la búsqueda de sesiones.",
+      "wslHostUnavailable": "No disponible en este momento.",
       "computersConsent": "Cada equipo mantiene su propio índice de búsqueda de conversaciones de agentes. Los clientes emparejados autenticados pueden recibir resultados de búsqueda."
     },
     "dialog": {
@@ -33765,6 +33767,7 @@
       "importedBefore": "{{bot}} viene de este bot",
       "update": "Actualizar {{bot}}",
       "copyMessage": "Copiar mensaje",
+      "copyFailed": "No se pudo copiar el mensaje",
       "dropHint": "Suéltala aquí o",
       "chooseFolder": "elige una carpeta…",
       "replyPlaceholder": "Pega su respuesta, si escribió una",

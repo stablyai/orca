@@ -27473,7 +27473,9 @@
       "openInSidebar": "サイドバーで開く",
       "openInSidebarCopy": "覚えていることを入力するか、Agent に「ログインタイムアウトを修正したセッションを見つけてください」と尋ねます。",
       "open": "オープン",
-      "enableOnAll": "すべての端末で有効化"
+      "enableOnAll": "すべての端末で有効化",
+      "wslHostNotRunning": "実行中ではありません。セッション検索を変更するには起動してください。",
+      "wslHostUnavailable": "現在利用できません。"
     },
     "dialog": {
       "select": "選択",
@@ -33235,6 +33237,7 @@
       "importedBefore": "{{bot}} はこのボットから作成されました",
       "update": "{{bot}} を更新",
       "copyMessage": "メッセージをコピーする",
+      "copyFailed": "メッセージのコピーに失敗しました",
       "dropHint": "ここにドロップ、または",
       "chooseFolder": "フォルダーを選択…",
       "replyPlaceholder": "返信があれば貼り付けてください",
