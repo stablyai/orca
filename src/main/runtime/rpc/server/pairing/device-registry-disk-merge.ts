@@ -1,8 +1,5 @@
 import { readFileSync, statSync } from 'node:fs'
-import {
-  writeDurableSecureJsonFile,
-  writeSecureJsonFile
-} from '../../../../../shared/secure-storage/secure-file'
+import { writeDurableSecureJsonFile } from '../../../../../shared/secure-storage/secure-file'
 import type { DeviceEntry } from './device-entry'
 import { stripPlaintextTokensForDisk } from './device-token-hash'
 import { isMissingFileError, quarantineCorruptRegistry } from './device-registry-corruption'
@@ -98,15 +95,16 @@ export class DeviceRegistryWriter {
   }
 
   /**
-   * Returns what was written. Security transitions pass `durable`. The merge is published only if
-   * the file is still exactly what it was read from (compare-and-swap); otherwise another writer
-   * landed in between, so the save re-reads and re-merges. Without that, a save that read the file
-   * before an admin's revoke and renamed after it would put the revoked row back.
+   * Returns what was written. Every replacement is durably synced before publish. The merge is
+   * published only if the file is still exactly what it was read from (compare-and-swap);
+   * otherwise another writer landed in between, so the save re-reads and re-merges. Without that,
+   * a save that read the file before an admin's revoke and renamed after it would put the revoked
+   * row back.
    */
   write(
     before: readonly DeviceEntry[],
     next: readonly DeviceEntry[],
-    options: { durable?: boolean; backupCorrupt?: boolean; onCorruptBackedUp?: () => void } = {}
+    options: { backupCorrupt?: boolean; onCorruptBackedUp?: () => void } = {}
   ): DeviceEntry[] {
     const saving = new Set(next.map((device) => device.deviceId))
     for (const { deviceId } of before) {
@@ -148,8 +146,7 @@ export class DeviceRegistryWriter {
           : mergeDeviceRegistrySave(before, next, disk, this.removedIds)
       const persisted = merged.map(stripPlaintextTokensForDisk)
       let unchanged = true
-      const write = options.durable ? writeDurableSecureJsonFile : writeSecureJsonFile
-      write(this.registryPath, persisted, {
+      writeDurableSecureJsonFile(this.registryPath, persisted, {
         // Check before the rename (and each Windows retry); never publish over a superseded snapshot.
         shouldPublish: () => (unchanged = readRawRegistry(this.registryPath) === snapshot)
       })

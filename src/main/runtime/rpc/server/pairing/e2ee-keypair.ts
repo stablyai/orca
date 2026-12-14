@@ -5,7 +5,7 @@ import nacl from 'tweetnacl'
 import {
   hardenExistingSecureFile,
   isUnreadableError,
-  writeSecureJsonFile
+  writeDurableSecureJsonFile
 } from '../../../../../shared/secure-storage/secure-file'
 import {
   E2EE_KEYPAIR_FILENAME as KEYPAIR_FILENAME,
@@ -73,7 +73,7 @@ export function loadOrCreateE2EEKeypair(userDataPath: string): E2EEKeypair {
 /** Atomically replaces any stored keypair with a fresh one. */
 export function writeNewE2EEKeypair(
   userDataPath: string,
-  write: (path: string, value: unknown) => boolean = writeSecureJsonFile
+  write: (path: string, value: unknown) => boolean = writeDurableSecureJsonFile
 ): E2EEKeypair {
   const keypair = nacl.box.keyPair()
   const publicKeyB64 = Buffer.from(keypair.publicKey).toString('base64')

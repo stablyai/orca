@@ -100,14 +100,9 @@ export class DeviceRegistryStore {
     this.onPairedDevicesChanged = listener
   }
 
-  protected saveOrLog(
-    options: { durable?: boolean },
-    action: string,
-    before = this.devices,
-    next = this.devices
-  ): void {
+  protected saveOrLog(action: string, before = this.devices, next = this.devices): void {
     try {
-      this.devices = this.save(next, options, before)
+      this.devices = this.save(next, before)
     } catch (error) {
       console.error(`[runtime] Failed to ${action}:`, error)
     }
@@ -150,7 +145,7 @@ export class DeviceRegistryStore {
     }
     // Drop dead session-only keys and migrate legacy plaintext bearer tokens to hashes on boot.
     if (this.devices.length !== read.devices.length || hasPlaintextTokens(this.devices)) {
-      this.saveOrLog({ durable: true }, 'migrate device registry on startup', read.devices)
+      this.saveOrLog('migrate device registry on startup', read.devices)
     }
     this.pairedDevicesStructuralKey = pairedDevicesStructuralKeyOf(this.devices)
     this.pairedDevicesLabelsKey = pairedDevicesLabelsKeyOf(this.devices)
@@ -181,12 +176,10 @@ export class DeviceRegistryStore {
   /** Writes `devices` merged over the file as it is now; memory takes the result. */
   protected save(
     devices: readonly DeviceEntry[],
-    options: { durable?: boolean } = {},
     before: readonly DeviceEntry[] = this.devices
   ): DeviceEntry[] {
     this.assertReadable()
     const written = this.writer.write(before, devices, {
-      ...options,
       backupCorrupt: this.corruptFilePending,
       onCorruptBackedUp: () => {
         this.corruptFilePending = false

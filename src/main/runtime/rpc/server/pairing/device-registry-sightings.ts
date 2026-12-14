@@ -76,7 +76,7 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
       existing.parentDeviceId === undefined &&
       existing.forkedFrom === undefined &&
       existing.ephemeral !== true
-    if (existing.lastSeenAt === 0) {
+    if (existing.lastSeenAt === 0 || this.pendingFirstPairingNotifications.has(deviceId)) {
       if (isPrimary) {
         this.pendingFirstPairingNotifications.add(deviceId)
       }
@@ -90,7 +90,7 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
         : device
     )
     this.scheduleLastSeenFlush(LAST_SEEN_FLUSH_DELAY_MS)
-    return this.pendingFirstPairingNotifications.delete(deviceId) ? existing : null
+    return null
   }
 
   /** Upgrade a generic/date-based mobile label in memory and coalesce disk persistence with deferred sightings. */
