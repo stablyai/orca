@@ -36,6 +36,7 @@ import {
   folderBackedProjectGroupPathStatus
 } from './section-header-folder-group'
 import { RepoHeaderMenuScope } from './repo-header-project-actions'
+import { OrphanRepoHeaderAction } from './OrphanRepoHeaderAction'
 import { shouldIgnoreRepoHeaderToggle, toggleSectionHeaderCollapse } from './header-event-guards'
 import { SectionHeaderCollapseAffordance } from './SectionHeaderCollapseAffordance'
 import { getWorktreeOptionId } from './option-dom'
@@ -273,17 +274,20 @@ export function renderWorktreeSectionHeaderRow(
             </div>
 
             {isPinnedHeader ? null : (
-              <SectionHeaderActions
-                ctx={ctx}
-                row={row}
-                label={label}
-                projectGroupId={projectGroupId}
-                projectGroupHostId={projectGroupHostId}
-                folderBackedProjectGroup={folderBackedProjectGroup}
-                folderPathStatus={projectGroupPathStatus}
-              >
-                {ctx.foldBesideTitle ? null : collapseAffordance}
-              </SectionHeaderActions>
+              <>
+                <SectionHeaderActions
+                  ctx={ctx}
+                  row={row}
+                  label={label}
+                  projectGroupId={projectGroupId}
+                  projectGroupHostId={projectGroupHostId}
+                  folderBackedProjectGroup={folderBackedProjectGroup}
+                  folderPathStatus={projectGroupPathStatus}
+                >
+                  {ctx.foldBesideTitle ? null : collapseAffordance}
+                </SectionHeaderActions>
+                <OrphanRepoHeaderAction ctx={ctx} row={row} label={label} />
+              </>
             )}
           </div>
         </RepoHeaderMenuScope>

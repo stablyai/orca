@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import { OrphanRepoHeaderActionsMenu } from './repo-header-project-actions'
+import { OrphanRepoHeaderActionsMenu } from './OrphanRepoHeaderAction'
 
 export const headerAction = defineFixture({
   width: 360,
