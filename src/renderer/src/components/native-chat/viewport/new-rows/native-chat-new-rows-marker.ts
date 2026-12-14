@@ -9,6 +9,7 @@ import {
 import { useWindowActive } from '@/lib/window-activity/use-window-active'
 import { compareAgentJournalPositions } from '../../../../../../shared/agent-session/journal/agent-session-journal-position'
 import type { AgentJournalPosition } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { NativeChatExpandedTurnKeys } from '../../../../../../shared/native-chat/transcript/folding/native-chat-turn-fold'
 import { useAppStore } from '@/store'
 import { nativeChatMarksNewMessages } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import {
@@ -143,7 +144,7 @@ export type NativeChatNewRowsMarkerState = NativeChatNewRowsMarkerPlacement & {
 export function nativeChatNewRowsMarkerPlacement(
   slots: readonly NativeChatTranscriptSlot[],
   missed: NativeChatMissedRows | null,
-  expandedTurnKeys: ReadonlySet<string>
+  expandedTurnKeys: NativeChatExpandedTurnKeys
 ): NativeChatNewRowsMarkerPlacement | undefined {
   if (missed === null) {
     return undefined
@@ -194,7 +195,7 @@ function leaving(
   seen: Seen,
   slots: readonly NativeChatTranscriptSlot[],
   waitingSlots: readonly NativeChatTranscriptSlot[],
-  expandedTurnKeys: ReadonlySet<string>
+  expandedTurnKeys: NativeChatExpandedTurnKeys
 ): Seen {
   const marked =
     nativeChatNewRowsMarkerPlacement([...slots, ...waitingSlots], seen.missed, expandedTurnKeys) !==
@@ -211,7 +212,7 @@ export function useNativeChatNewRowsMarker(
   /** Rows held behind the running turn: seen and missed like any other, drawn outside `slots`. */
   waitingSlots: readonly NativeChatTranscriptSlot[],
   /** Open turns: only a shut turn's bar stands for missed rows it hides. */
-  expandedTurnKeys: ReadonlySet<string>,
+  expandedTurnKeys: NativeChatExpandedTurnKeys,
   /** The pane is the one showing, and shows what the host holds now. */
   isShowingLatest: boolean,
   /** This transcript within its chat tab, so a released view keeps where its reader left off. */

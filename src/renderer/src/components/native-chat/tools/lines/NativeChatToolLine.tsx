@@ -27,6 +27,7 @@ import {
 } from '../../../../../../shared/native-chat/tools/native-chat-diff'
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
+import { useNativeChatTurnDetailsOpen } from '../../messages/disclosure/use-native-chat-turn-details-open'
 import { NativeChatToolOutput } from './NativeChatToolOutput'
 
 const TARGET_CLASS =
@@ -85,7 +86,10 @@ export function NativeChatToolLine({
   disclosureKey?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const { open: expanded, setOpen: setExpanded } = useNativeChatDisclosure(disclosureKey, false)
+  const { open: expanded, setOpen: setExpanded } = useNativeChatDisclosure(
+    disclosureKey,
+    useNativeChatTurnDetailsOpen()
+  )
 
   const view = useMemo(
     () =>

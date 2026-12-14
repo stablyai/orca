@@ -28,6 +28,7 @@ import { NativeChatNewRowsMarker } from '../../viewport/new-rows/NativeChatNewRo
 import type { NativeChatNewRowsMarkerState } from '../../viewport/new-rows/native-chat-new-rows-marker'
 import { NativeChatBotUpdateFold } from './NativeChatBotUpdateFold'
 import { NativeChatBotNeedsYouCards } from '../../bot-items/NativeChatBotNeedsYouCard'
+import type { NativeChatExpandedTurnKeys } from '../../../../../../shared/native-chat/transcript/folding/native-chat-turn-fold'
 
 /** Memoize shared context so unchanged rows keep their props during transcript updates. */
 export type NativeChatTranscriptRowContext = {
@@ -44,7 +45,7 @@ export type NativeChatTranscriptRowContext = {
   expandSignal: boolean
   revealedDiff: NativeChatDiffReveal | null
   taskListPredecessors: ReadonlyMap<string, NativeChatTaskListPredecessors>
-  expandedTurnIds: ReadonlySet<string>
+  expandedTurnIds: NativeChatExpandedTurnKeys
   /** The conversation's newest turn, the only one an agent that forks at its tip can fork. */
   latestTurnKey?: string
   /** Keyed by message id: the user messages that did not go through, each with its own words. */

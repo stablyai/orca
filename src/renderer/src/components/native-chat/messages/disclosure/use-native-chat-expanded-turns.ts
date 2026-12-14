@@ -1,24 +1,32 @@
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
+import { useAppStore } from '@/store'
+import type { NativeChatExpandedTurnKeys } from '../../../../../../shared/native-chat/transcript/folding/native-chat-turn-fold'
 import {
   KEPT_TRANSCRIPTS_PER_TAB,
   useNativeChatViewState
 } from '../../pane/ownership/native-chat-view-memory'
 import { toggleNativeChatExpandedKey } from './native-chat-expanded-keys'
 
-const NO_EXPANDED_TURNS: ReadonlySet<string> = new Set()
+const NO_TOGGLED_TURNS: ReadonlySet<string> = new Set()
 
 /** A transcript's expanded turns, kept with its chat tab so a released view returns with them open. */
 export function useNativeChatExpandedTurns(
   transcriptKey: string
-): [ReadonlySet<string>, (turnKey: string) => void] {
-  const [expanded, setExpanded] = useNativeChatViewState(
+): [NativeChatExpandedTurnKeys, (turnKey: string) => void] {
+  const openByDefault = useAppStore((state) => state.settings?.nativeChatExpandTurnDetails === true)
+  // Why: the reader's toggles, which open folded turns by default and fold open ones when turns start expanded.
+  const [toggled, setToggled] = useNativeChatViewState(
     `expanded-turns:${transcriptKey}`,
-    NO_EXPANDED_TURNS,
+    NO_TOGGLED_TURNS,
     KEPT_TRANSCRIPTS_PER_TAB
   )
+  const expanded = useMemo<NativeChatExpandedTurnKeys>(
+    () => (openByDefault ? { has: (turnKey) => !toggled.has(turnKey) } : toggled),
+    [openByDefault, toggled]
+  )
   const toggle = useCallback(
-    (turnKey: string) => setExpanded((current) => toggleNativeChatExpandedKey(current, turnKey)),
-    [setExpanded]
+    (turnKey: string) => setToggled((current) => toggleNativeChatExpandedKey(current, turnKey)),
+    [setToggled]
   )
   return [expanded, toggle]
 }

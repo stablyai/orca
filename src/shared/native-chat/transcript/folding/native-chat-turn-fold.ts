@@ -291,6 +291,9 @@ export function nativeChatTurnAnswerRows(
   return answers
 }
 
+/** Which settled turns the reader sees open; a lookup, since with turns open by default it is not a list. */
+export type NativeChatExpandedTurnKeys = Pick<ReadonlySet<string>, 'has'>
+
 /** Fold settled, unexpanded turns when they gain a duration/status row. Running turns stay open; newly settled turns start collapsed without separate disclosure cleanup. */
 export function nativeChatTurnFold({
   rows,
@@ -299,7 +302,7 @@ export function nativeChatTurnFold({
 }: {
   rows: readonly NativeChatTurnFoldRow[]
   settledTurnKeys: ReadonlySet<string>
-  expandedTurnKeys: ReadonlySet<string>
+  expandedTurnKeys: NativeChatExpandedTurnKeys
 }): NativeChatTurnFold {
   const answers = nativeChatTurnAnswerRows(rows)
   const lastWorkByTurn = new Map<string, number>()

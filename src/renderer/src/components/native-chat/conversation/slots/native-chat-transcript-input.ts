@@ -9,6 +9,7 @@ import type { NativeChatSubagentHead } from '../../subagents/native-chat-subagen
 
 import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
 import type { NativeChatMarkdownImageSources } from '../../../../../../shared/native-chat/transcript/images/native-chat-generated-image-answers'
+import type { NativeChatExpandedTurnKeys } from '../../../../../../shared/native-chat/transcript/folding/native-chat-turn-fold'
 
 export type NativeChatTranscriptSlotsInput = {
   imageSources?: NativeChatMarkdownImageSources
@@ -25,8 +26,8 @@ export type NativeChatTranscriptSlotsInput = {
   }
   turnDiffs: ReadonlyMap<string, NativeChatTurnDiff>
   openedPullRequests?: ReadonlyMap<string, readonly NativeChatOpenedPullRequest[]>
-  /** Turns the reader opened. Everything else with a duration stays folded. */
-  expandedTurnKeys: ReadonlySet<string>
+  /** Turns the reader sees open. Everything else with a duration stays folded. */
+  expandedTurnKeys: NativeChatExpandedTurnKeys
   isWorking: boolean
   /** Session-level lifecycle, which outlives a transcript that never said "done". */
   lifecycleWorking: boolean
