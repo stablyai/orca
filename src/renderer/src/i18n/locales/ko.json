@@ -22068,6 +22068,7 @@
         "autoPermissionUnavailable": "이 컴퓨터 또는 계정에서는 {{agent}}의 ‘자동 승인’ 옵션을 사용할 수 없습니다. 다른 권한을 선택한 후 메시지를 다시 보내세요.",
         "conversationOpenElsewhere": "다른 Codex 창, 터미널 또는 채팅에서 이 대화가 열려 있습니다. 해당 위치에서 닫고 다시 시도하세요.",
         "sessionBackendChanged": "Antigravity 로그인 상태가 변경되어 이 채팅은 이전 메시지를 포함한 새 대화에서 계속됩니다.",
+        "sessionReplacedForMcpServers": "저장된 대화의 MCP 서버 설정이 오래되었을 수 있어 이 채팅은 이전 메시지를 포함한 새 대화에서 계속됩니다.",
         "sessionRestoredWithHistory": "{{agent}}에서 이전 세션을 다시 열 수 없어 이 채팅은 이전 메시지를 포함한 새 대화에서 계속됩니다.",
         "agentSwitchUnavailable": "이 채팅을 실행하는 컴퓨터에서 {{targetAgent}}을(를) 사용할 수 없어 이 채팅은 계속 {{agent}}을(를) 사용합니다. 해당 컴퓨터에 {{targetAgent}}을(를) 설치하거나 다른 에이전트를 선택하세요.",
         "agentSwitchNoAccount": "{{targetAgent}}(으)로 전환하지 못했습니다. 여기에서 로그인되어 있지 않습니다. {{targetAgent}}에 로그인한 다음 이 메시지를 다시 보내세요. 이 채팅은 계속 {{agent}}을(를) 사용합니다.",
