@@ -124,6 +124,12 @@ it('rejects hidden resets before prefixing and excludes commands, blank text and
       }
     })
   ).toBeUndefined()
+  expect(
+    acpSteerCommand(session, {
+      ...message('agent send'),
+      from: { kind: 'agent', senders: [], orchestration: null }
+    })
+  ).toBeDefined()
   expect(acpSteerCommand(session, message(' /help'))).toBeUndefined()
   expect(acpSteerCommand(session, message('\u001c '))).toBeUndefined()
   expect(

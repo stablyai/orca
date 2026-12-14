@@ -20,7 +20,7 @@ import type {
 } from './acp-turn-dispatch-contract'
 
 export function acpSteerCommand(session: AcpStructuredSession, body: AgentJournalMessageItem) {
-  if (!session.options.hasSteerCommand || !session.turns.running || body.from !== undefined) {
+  if (!session.options.hasSteerCommand || !session.turns.running || body.from?.orchestration) {
     return undefined
   }
   const text = acpCommandText(body)
