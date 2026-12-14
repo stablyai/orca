@@ -1,13 +1,10 @@
 import { useCallback } from 'react'
 import { hasUnsentBrowserNotes } from '@/store/slices/browser/annotations/browser-page-annotation'
 import { useAppStore } from '../../../store/index'
-import { editorTabsNeedingSavePrompt } from '@/store/slices/editor/tabs/editor-tab-close-target'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
-import { afterPendingTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
-import {
-  hasEditorFrameFlush,
-  runAfterEditorFramesFlush
-} from '../../editor/save/flush/editor-pending-flush'
+import { editorTabsNeedingSavePrompt } from '@/store/slices/editor/tabs/editor-tab-close-target'
+import { runAfterEditorFramesFlush } from '../../editor/save/flush/editor-pending-flush'
+import { editorPlacementIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { closeTerminalTab } from './terminal-tab-actions'
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
 import { closeBrowserWorkspaceTabOnHosts } from '@/runtime/browser/closing/browser-workspace-tab-close'
@@ -33,77 +30,83 @@ export function useTerminalBulkCloseActions(
       const tabs = state.unifiedTabsByWorktree[activeWorktreeId] ?? []
       const byId = new Map(tabs.map((tab) => [tab.id, tab]))
       const byEntity = new Map(tabs.map((tab) => [tab.entityId, tab]))
-      const selectedEditors = [
-        ...new Set(
-          tabIds.flatMap((id) => {
-            const tab = byId.get(id) ?? byEntity.get(id)
-            return tab && !tab.isPinned && isEditorTabContentType(tab.contentType) ? [tab] : []
-          })
-        )
-      ]
-      const promptIds = editorTabsNeedingSavePrompt(state, selectedEditors)
-      const closingEditorIds = selectedEditors
-        .filter((tab) => !promptIds.has(tab.id))
-        .map((tab) => tab.id)
-      for (const id of tabIds) {
-        const unifiedTab = byId.get(id) ?? byEntity.get(id)
-        // Bulk closes keep pinned tabs and tabs holding unsent browser notes open.
-        if (
-          unifiedTab?.isPinned ||
-          (unifiedTab?.contentType === 'browser' &&
-            hasUnsentBrowserNotes(state, unifiedTab.entityId))
-        ) {
-          continue
-        }
-        if (unifiedTab && isEditorTabContentType(unifiedTab.contentType)) {
-          continue
-        }
-        let browserCloseOptions: { reason: 'cleanup' } | undefined
-        if (unifiedTab?.contentType === 'browser') {
-          const plan = closeBrowserWorkspaceTabOnHosts({
-            state,
-            worktreeId: activeWorktreeId,
-            workspaceId: unifiedTab.entityId,
-            visibleTabId: unifiedTab.id,
-            focusedEnvironmentId: getActiveWorktreeRuntimeEnvironmentId(activeWorktreeId)
-          })
-          if (!plan.closesLocally) {
-            if (plan.removesVisibleTab) {
-              state.closeUnifiedTab(unifiedTab.id)
-            }
-            continue
+      const promptIds = new Set<string>()
+      const closingIds = tabIds.flatMap((id) => {
+        const tab = byId.get(id) ?? byEntity.get(id)
+        return tab?.isPinned ? [] : [tab?.id ?? id]
+      })
+      state.closeUnifiedTabs(closingIds, {
+        selectEditors: (batch) => {
+          const current = useAppStore.getState()
+          const live = editorPlacementIndex(current.unifiedTabsByWorktree).tabById
+          const closable = batch.filter((tab) => live.has(tab.id) && !live.get(tab.id)?.isPinned)
+          const dirty = editorTabsNeedingSavePrompt(current, closable)
+          dirty.forEach((id) => promptIds.add(id))
+          return closable.filter((tab) => !dirty.has(tab.id))
+        },
+        closeNonEditor: (tabId) => {
+          const state = useAppStore.getState()
+          const unifiedTab = editorPlacementIndex(state.unifiedTabsByWorktree).tabById.get(tabId)
+          if (
+            (byId.has(tabId) && !unifiedTab) ||
+            unifiedTab?.isPinned ||
+            (unifiedTab?.contentType === 'browser' &&
+              hasUnsentBrowserNotes(state, unifiedTab.entityId))
+          ) {
+            return
           }
-          browserCloseOptions = plan.localCloseReason
-            ? { reason: plan.localCloseReason }
-            : undefined
+          const id = unifiedTab?.entityId ?? tabId
+          let browserCloseOptions: { reason: 'cleanup' } | undefined
+          if (unifiedTab?.contentType === 'browser') {
+            const plan = closeBrowserWorkspaceTabOnHosts({
+              state,
+              worktreeId: activeWorktreeId,
+              workspaceId: unifiedTab.entityId,
+              visibleTabId: unifiedTab.id,
+              focusedEnvironmentId: getActiveWorktreeRuntimeEnvironmentId(activeWorktreeId)
+            })
+            if (!plan.closesLocally) {
+              if (plan.removesVisibleTab) {
+                state.closeUnifiedTab(unifiedTab.id)
+              }
+              return
+            }
+            browserCloseOptions = plan.localCloseReason
+              ? { reason: plan.localCloseReason }
+              : undefined
+          }
+          if (
+            unifiedTab?.contentType === 'terminal' &&
+            isWebRuntimeSessionActive(getActiveWorktreeRuntimeEnvironmentId(activeWorktreeId))
+          ) {
+            closeTerminalTab(unifiedTab.entityId, {
+              reason: 'user',
+              skipRunningProcessConfirm: true
+            })
+            return
+          }
+          if (unifiedTab?.contentType === 'agent-session') {
+            state.closeUnifiedTab(unifiedTab.id)
+            return
+          }
+          if ((state.tabsByWorktree[activeWorktreeId] ?? []).some((tab) => tab.id === id)) {
+            closeTab(id)
+          } else if (
+            (state.browserTabsByWorktree[activeWorktreeId] ?? []).some((tab) => tab.id === id)
+          ) {
+            closeBrowserTab(id, browserCloseOptions)
+            // closeBrowserTab announces the MRU target before guest teardown can trigger bridge fallback.
+            destroyWorkspaceWebviews(state.browserPagesByWorkspace, id)
+          } else if (unifiedTab?.contentType === 'simulator') {
+            state.closeUnifiedTab(unifiedTab.id)
+          }
+        },
+        settled: () => {
+          if (promptIds.size > 0) {
+            queueEditorCloseRequests([...promptIds])
+          }
         }
-        if (
-          unifiedTab?.contentType === 'terminal' &&
-          isWebRuntimeSessionActive(getActiveWorktreeRuntimeEnvironmentId(activeWorktreeId))
-        ) {
-          closeTerminalTab(unifiedTab.entityId, { reason: 'user', skipRunningProcessConfirm: true })
-          continue
-        }
-        if (unifiedTab?.contentType === 'agent-session') {
-          state.closeUnifiedTab(unifiedTab.id)
-          continue
-        }
-        if ((state.tabsByWorktree[activeWorktreeId] ?? []).some((tab) => tab.id === id)) {
-          closeTab(id)
-        } else if (
-          (state.browserTabsByWorktree[activeWorktreeId] ?? []).some((tab) => tab.id === id)
-        ) {
-          closeBrowserTab(id, browserCloseOptions)
-          // closeBrowserTab announces the MRU target before guest teardown can trigger bridge fallback.
-          destroyWorkspaceWebviews(state.browserPagesByWorkspace, id)
-        } else if (unifiedTab?.contentType === 'simulator') {
-          state.closeUnifiedTab(unifiedTab.id)
-        }
-      }
-      state.closeUnifiedTabs(closingEditorIds)
-      if (promptIds.size > 0) {
-        afterPendingTabs(closingEditorIds, () => queueEditorCloseRequests([...promptIds]))
-      }
+      })
     },
     [activeWorktreeId, closeBrowserTab, closeTab, queueEditorCloseRequests]
   )
@@ -113,13 +116,8 @@ export function useTerminalBulkCloseActions(
       const tabs = activeWorktreeId ? (state.unifiedTabsByWorktree[activeWorktreeId] ?? []) : []
       const entityByTab = new Map(tabs.map((tab) => [tab.id, tab.entityId]))
       const fileIdOf = (id: string): string => entityByTab.get(id) ?? id
-      // Why: a custom editor frame may still hold edits the dirty checks must see; only its tabs wait.
-      const framed = tabIds.filter((id) => hasEditorFrameFlush(state, fileIdOf(id)))
-      const framedIds = new Set(framed)
-      closeTabBarTabsNow(tabIds.filter((id) => !framedIds.has(id)))
-      if (framed.length > 0) {
-        runAfterEditorFramesFlush(state, framed.map(fileIdOf), () => closeTabBarTabsNow(framed))
-      }
+      // Read dirty state after mounted frames hand over their edits, preserving the requested order.
+      runAfterEditorFramesFlush(state, tabIds.map(fileIdOf), () => closeTabBarTabsNow(tabIds))
     },
     [activeWorktreeId, closeTabBarTabsNow]
   )
