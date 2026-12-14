@@ -145,6 +145,7 @@ export class RuntimeWorktreeBaseReconciliation {
         [
           'log',
           '--no-show-signature',
+          '--encoding=UTF-8',
           '--format=%s',
           '-n',
           '5',

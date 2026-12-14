@@ -71,6 +71,7 @@ function PartRow({
   const opens = Boolean(onOpen) && !empty
   return (
     <div
+      data-inset-row=""
       data-row-icon=""
       role={opens ? 'button' : undefined}
       tabIndex={opens ? 0 : undefined}

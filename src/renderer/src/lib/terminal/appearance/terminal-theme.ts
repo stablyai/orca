@@ -121,8 +121,8 @@ export function resolveEffectiveTerminalAppearance(
     systemPrefersDark
   )
   const dividerColor = useLightVariant
-    ? normalizeColor(settings.terminalDividerColorLight, DEFAULT_TERMINAL_DIVIDER_LIGHT)
-    : normalizeColor(settings.terminalDividerColorDark, DEFAULT_TERMINAL_DIVIDER_DARK)
+    ? validDividerColor(settings.terminalDividerColorLight, DEFAULT_TERMINAL_DIVIDER_LIGHT)
+    : validDividerColor(settings.terminalDividerColorDark, DEFAULT_TERMINAL_DIVIDER_DARK)
 
   return {
     mode,
@@ -175,6 +175,18 @@ export function normalizeColor(value: string | undefined, fallback: string): str
     return fallback
   }
   return trimmed
+}
+
+const HEX_COLOR_RE = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
+
+/** A divider color CSS can paint, else the mode default; an invalid one (a half-typed `#f`) would drop the line. */
+function validDividerColor(value: string | undefined, fallback: string): string {
+  const color = normalizeColor(value, fallback)
+  const valid =
+    typeof CSS !== 'undefined' && typeof CSS.supports === 'function'
+      ? CSS.supports('color', color)
+      : HEX_COLOR_RE.test(color)
+  return valid ? color : fallback
 }
 
 export function clampNumber(value: number, min: number, max: number): number {

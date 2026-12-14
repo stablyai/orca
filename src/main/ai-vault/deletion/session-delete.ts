@@ -1,9 +1,21 @@
-import { lstat, realpath } from 'node:fs/promises'
+import { lstat, readdir, realpath } from 'node:fs/promises'
+import { join } from 'node:path'
 import type {
   AiVaultDeleteSessionResult,
-  AiVaultSessionDeleteRemoval
+  AiVaultSessionDeleteRemoval,
+  AiVaultSessionDeleteWitness
 } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
-import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
+import {
+  isPathInsideOrEqual,
+  normalizeRuntimePathForComparison
+} from '../../../shared/file-access/cross-platform-path'
+import { hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import {
+  isAntigravityConversationOwnedOrUnknown,
+  withAntigravitySlotTurn
+} from '../../antigravity/antigravity-session-slot-lookup'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import * as agyPaths from '../scanners/antigravity/session-scanner-antigravity-paths'
 import {
   validateAiVaultSessionDeleteTarget,
   type ValidateAiVaultSessionDeleteTargetArgs
@@ -23,9 +35,47 @@ export async function deleteAiVaultSessionFile(
   if (!validation.allowed) {
     return { outcome: 'rejected', agent: validation.agent, reason: validation.reason }
   }
-  const { agent, removals, witness } = validation
+  const slotDir =
+    validation.agent === 'antigravity' &&
+    agyPaths.isAntigravitySessionSlotTranscriptPath(validation.resolvedPath)
+      ? agyPaths.antigravityHomeDirFromTranscriptPath(validation.resolvedPath)
+      : null
+  return slotDir
+    ? withAntigravitySlotTurn(slotDir, () =>
+        executeAiVaultSessionDelete(validation, removePath, slotDir)
+      )
+    : executeAiVaultSessionDelete(validation, removePath, null)
+}
+
+async function executeAiVaultSessionDelete(
+  validation: Extract<ReturnType<typeof validateAiVaultSessionDeleteTarget>, { allowed: true }>,
+  removePath: AiVaultSessionPathRemover,
+  slotDir: string | null
+): Promise<AiVaultDeleteSessionResult> {
+  const { agent, removals, witnesses } = validation
 
   try {
+    const convId = slotDir
+      ? agyPaths.antigravityConversationIdFromTranscriptPath(validation.resolvedPath)
+      : null
+    const dataDir = slotDir && hasAppEnvironment() ? getProfileUserDataPath() : null
+    if (slotDir) {
+      if (convId && (await isAntigravityConversationOwnedOrUnknown(convId, dataDir))) {
+        return { outcome: 'rejected', agent, reason: 'session-in-use' }
+      }
+      for (const dir of [slotDir, join(slotDir, 'brain')]) {
+        const st = await lstat(dir).catch((e: unknown) =>
+          isENOENT(e) ? null : isENOTDIR(e) ? 'not-dir' : Promise.reject(e)
+        )
+        if (st === 'not-dir' || (st && (st.isSymbolicLink() || !st.isDirectory()))) {
+          const reason =
+            st !== 'not-dir' && st.isSymbolicLink()
+              ? 'path-outside-known-roots'
+              : 'unexpected-target-kind'
+          return { outcome: 'rejected', agent, reason }
+        }
+      }
+    }
     // Batch same-distro WSL removals into one wsl.exe call with atomic pre-validation.
     const wslItems = [
       ...removals.map((removal) => ({
@@ -33,16 +83,12 @@ export async function deleteAiVaultSessionFile(
         recursive: removal.kind === 'directory',
         approvedRoots: removal.roots
       })),
-      ...(witness
-        ? [
-            {
-              path: witness.path,
-              recursive: false,
-              approvedRoots: witness.roots,
-              witnessOnly: true
-            }
-          ]
-        : [])
+      ...(witnesses ?? []).map((witness) => ({
+        path: witness.path,
+        recursive: witness.kind === 'chunk-directory',
+        approvedRoots: witness.roots,
+        witnessOnly: true
+      }))
     ]
     if (await tryDeleteWslUncPaths(wslItems)) {
       return { outcome: 'deleted' }
@@ -60,14 +106,14 @@ export async function deleteAiVaultSessionFile(
       }
       ready.push(removal)
     }
-    if (witness && ready.length > 0) {
-      const witnessInspection = await inspectLocalRemoval(witness, realRootsCache)
-      if (witnessInspection === 'missing') {
-        return { outcome: 'rejected', agent, reason: 'unexpected-target-kind' }
-      }
+    if (witnesses && witnesses.length > 0 && ready.length > 0) {
+      const witnessInspection = await inspectLocalWitnesses(witnesses, realRootsCache)
       if (witnessInspection !== 'ready') {
         return { outcome: 'rejected', agent, reason: witnessInspection }
       }
+    }
+    if (convId && (await isAntigravityConversationOwnedOrUnknown(convId, dataDir))) {
+      return { outcome: 'rejected', agent, reason: 'session-in-use' }
     }
     for (const removal of ready) {
       try {
@@ -89,6 +135,54 @@ export async function deleteAiVaultSessionFile(
       error: error instanceof Error ? error.message : String(error)
     }
   }
+}
+
+// One valid candidate proves the session, but every candidate on disk must be valid, as in the WSL batch check.
+async function inspectLocalWitnesses(
+  witnesses: readonly AiVaultSessionDeleteWitness[],
+  realRootsCache: Map<string, Promise<string>>
+): Promise<'ready' | 'unexpected-target-kind' | 'path-outside-known-roots'> {
+  let foundValid = false
+  for (const witness of witnesses) {
+    const { path, roots } = witness
+    const inspection = await inspectLocalRemoval(
+      { path, kind: witness.kind === 'file' ? 'file' : 'directory', roots },
+      realRootsCache
+    )
+    if (inspection === 'missing') {
+      continue
+    }
+    if (inspection !== 'ready') {
+      return inspection
+    }
+    if (witness.kind === 'file') {
+      foundValid = true
+      continue
+    }
+    let names: string[]
+    try {
+      names = await readdir(path)
+    } catch (error) {
+      if (isENOENT(error)) {
+        continue
+      }
+      throw error
+    }
+    for (const name of names.filter(agyPaths.isAntigravityChunkFileName)) {
+      const chunkInspection = await inspectLocalRemoval(
+        { path: join(path, name), kind: 'file', roots },
+        realRootsCache
+      )
+      if (chunkInspection === 'missing') {
+        continue
+      }
+      if (chunkInspection !== 'ready') {
+        return chunkInspection
+      }
+      foundValid = true
+    }
+  }
+  return foundValid ? 'ready' : 'unexpected-target-kind'
 }
 
 // Missing companions or externally removed transcripts are successful, idempotent removals.
@@ -135,7 +229,14 @@ async function inspectLocalRemoval(
         return pending
       })
     )
-    if (!realRoots.some((root) => isPathInsideOrEqual(root, realResolvedPath))) {
+    const withinAllowedRoot = realRoots.some(
+      (root) =>
+        isPathInsideOrEqual(root, realResolvedPath) &&
+        (removal.kind !== 'directory' ||
+          normalizeRuntimePathForComparison(realResolvedPath) !==
+            normalizeRuntimePathForComparison(root))
+    )
+    if (!withinAllowedRoot) {
       return 'path-outside-known-roots'
     }
   }

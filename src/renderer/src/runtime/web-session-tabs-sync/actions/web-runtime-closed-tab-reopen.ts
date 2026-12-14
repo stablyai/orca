@@ -4,7 +4,6 @@ import type {
   RuntimeReopenedClientBrowserTab,
   RuntimeSessionTabsReopenClosedResult
 } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { useAppStore } from '../../../store/index'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
@@ -32,9 +31,6 @@ export async function reopenServerClosedTab(
   environmentId: string,
   worktreeId: string
 ): Promise<ServerClosedTabReopen> {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return 'unsupported'
-  }
   if (
     !serverLayoutApplyRoute(environmentId, worktreeId) ||
     !isWebRuntimeSessionActive(environmentId)
@@ -132,12 +128,10 @@ function reopenOwnBrowserTab(worktreeId: string, tab: RuntimeReopenedClientBrows
         () => useAppStore.getState().setUnifiedTabColor(entry.id, color)
       )
     }
-    if (tab.isPinned) {
-      latest.pinTab(entry.id)
-    }
     restoreRecentlyClosedTabPosition(useAppStore.getState, worktreeId, created.id, {
       ...(tab.groupId ? { groupId: tab.groupId } : {}),
-      ...(tab.index !== undefined ? { groupIndex: tab.index } : {})
+      ...(tab.index !== undefined ? { groupIndex: tab.index } : {}),
+      ...(tab.isPinned ? { isPinned: true } : {})
     })
   })
 }

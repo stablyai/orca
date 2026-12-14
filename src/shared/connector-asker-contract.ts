@@ -110,6 +110,9 @@ export const ConnectorAsker = lazyZodSchema(() =>
     via: ConnectorAskerVia,
     // Another Slack app on the bot's Who can ask wrote it, not a person: userId is its bot user.
     app: z.literal(true).optional().catch(undefined),
+    // The Orca account the asker's Slack login is linked to, as the cloud stamped it: a teammate the
+    // bot is shared with, asking through Slack.
+    viaAccount: z.string().min(1).max(128).optional().catch(undefined),
     // Orca's own lines on where it was asked (GitHub: the branch, how to post there): the agent reads
     // them after the message, and the chat doesn't show them.
     note: z.string().min(1).max(4000).optional().catch(undefined)

@@ -14,7 +14,7 @@ import { RuntimeProjectGroupController } from '../../../runtime/repositories/run
 import { BotController } from '../../../bots/bot-controller'
 import { botsRootFolder, localBotHomeFilesystem } from '../../../bots/bot-home'
 import type { BotItemStatus } from '../../../../shared/bots/bot-items'
-import { ProducerRevision } from '../../sidebar-inputs/producer-revision'
+import { BotItemWriteRevisions } from '../../../bots/bot-item-write-revisions'
 import type { RpcContext } from '../core'
 import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
 
@@ -44,7 +44,7 @@ type Row = {
 let store: Store
 let bots: BotController
 let reads: PromiseWithResolvers<Row[]>[]
-let itemWrites: ProducerRevision
+let itemWrites: BotItemWriteRevisions
 /** Holds the controller's next bot create inside its queue until released. */
 let createGate: Promise<void> | null
 
@@ -71,7 +71,7 @@ beforeEach(() => {
   osHome.dir = mkdtempSync(join(tmpdir(), 'orca-bots-home-'))
   store = createStore()
   reads = []
-  itemWrites = new ProducerRevision()
+  itemWrites = new BotItemWriteRevisions()
   createGate = null
   const projectGroups = new RuntimeProjectGroupController({
     getStore: () => store,
@@ -171,7 +171,7 @@ it('keeps an unread the owner made valid again while the prune write waited behi
     x: { unread: 6 }
   })
   // ...while the owner un-snoozes x: an item write, with no mark write. Its unread decides the row again.
-  itemWrites.bump()
+  itemWrites.sent('ownerSnooze', [{ items: [{ uid: 'x', othersLastEventId: 6 }], until: null }])
   gate.resolve()
   await other
   expect(await prune).toEqual({ marks: { x: { unread: 6 } }, pruneUnverified: true })

@@ -44,14 +44,18 @@ export function mergeAcpTurnFailureEvidence(
   }: AcpTurnFailureReport
 ): AcpTurnFailureEvidence {
   const authenticationRequired = notSignedIn === true || previous?.notSignedIn === true
+  const needsDetail =
+    !previous?.text || (previous.frame === undefined && failureFrame !== undefined)
+  const detail =
+    needsDetail && text !== undefined ? (providerDiagnostic(text, 'person')?.text ?? '') : ''
+  // Later details can fill a missing frame only for the same diagnostic.
+  const frame = previous?.text
+    ? (previous.frame ??
+      (failureFrame !== undefined && previous.text === detail ? failureFrame : undefined))
+    : failureFrame
   return {
-    text:
-      previous?.text ||
-      (text === undefined ? '' : (providerDiagnostic(text, 'person')?.text ?? '')),
-    // The frame goes with the words it explains: an earlier diagnostic keeps its own.
-    ...(previous?.text
-      ? previous.frame !== undefined && { frame: previous.frame }
-      : failureFrame !== undefined && { frame: failureFrame }),
+    text: previous?.text || detail,
+    ...(frame !== undefined && { frame }),
     notSignedIn: authenticationRequired,
     modelNotSelected: modelNotSelected === true || previous?.modelNotSelected === true,
     usageLimited:

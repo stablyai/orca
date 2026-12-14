@@ -2,10 +2,11 @@ import { translate } from '@/i18n/i18n'
 import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotGroup } from '../../../../shared/bots/bot-group'
+import type { BotGroup, BotGroupRemoteMember } from '../../../../shared/bots/bot-group'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseRoutableExecutionHostId,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 
@@ -22,12 +23,11 @@ export function mixable(hostId: ExecutionHostId): boolean {
  *  no longer paired), drawn from what the room saved when it joined. */
 export function withUnlistedMembers(bots: readonly Bot[], group: BotGroup | undefined): Bot[] {
   const listed = new Set(bots.map(botRefKey))
-  const unlisted = (group?.remoteMembers ?? []).flatMap((member): Bot[] => {
-    const hostId = `runtime:${member.environmentId}` as const
-    return listed.has(botRefKey({ hostId, id: member.botId }))
+  const unlisted = (group?.remoteMembers ?? []).flatMap((member): Bot[] =>
+    listed.has(remoteMemberRefKey(member))
       ? []
       : [
-          stampBotHost(hostId, {
+          stampBotHost(toRuntimeExecutionHostId(member.environmentId), {
             id: member.botId,
             name: member.name,
             hostId: LOCAL_EXECUTION_HOST_ID,
@@ -48,7 +48,7 @@ export function withUnlistedMembers(bots: readonly Bot[], group: BotGroup | unde
             updatedAt: 0
           })
         ]
-  })
+  )
   return unlisted.length === 0 ? [...bots] : [...bots, ...unlisted]
 }
 
@@ -56,10 +56,13 @@ export function withUnlistedMembers(bots: readonly Bot[], group: BotGroup | unde
 export function groupMemberKeys(group: BotGroup): string[] {
   return [
     ...group.members.map((member) => botRefKey({ hostId: group.hostId, id: member.botId })),
-    ...(group.remoteMembers ?? []).map((member) =>
-      botRefKey({ hostId: `runtime:${member.environmentId}`, id: member.botId })
-    )
+    ...(group.remoteMembers ?? []).map(remoteMemberRefKey)
   ]
+}
+
+/** Keyed under the host id the catalog stamps on that computer's bots, so its row is the same. */
+function remoteMemberRefKey(member: Pick<BotGroupRemoteMember, 'environmentId' | 'botId'>): string {
+  return botRefKey({ hostId: toRuntimeExecutionHostId(member.environmentId), id: member.botId })
 }
 
 /** The picked bots on paired computers, as the room here saves them. A member whose computer is
@@ -98,10 +101,7 @@ export function remoteRoster(
     }
     const kept = bot
       ? undefined
-      : group?.remoteMembers?.find(
-          (member) =>
-            botRefKey({ hostId: `runtime:${member.environmentId}`, id: member.botId }) === key
-        )
+      : group?.remoteMembers?.find((member) => remoteMemberRefKey(member) === key)
     return kept
       ? [(({ computer: _computer, joinedAfter: _joinedAfter, ...rest }) => rest)(kept)]
       : []

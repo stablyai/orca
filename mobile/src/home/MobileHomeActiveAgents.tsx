@@ -49,7 +49,6 @@ export const MobileHomeActiveAgents = memo(function MobileHomeActiveAgents(props
   /** Rows still expected from computers that haven't read yet. */
   expected: number
   hosts: readonly HostProfile[]
-  now: number
   /** No section sits above it. */
   first: boolean
   onSeeAll: () => void
@@ -67,6 +66,7 @@ export const MobileHomeActiveAgents = memo(function MobileHomeActiveAgents(props
       {slots > 0 ? (
         <>
           <MobileHomeSectionHeading
+            flush
             title={t('home.activeAgents.heading', 'Active')}
             count={props.expected > 0 ? undefined : props.rows.length}
             aside={t('home.activeAgents.seeAll', 'See all agents')}
@@ -81,7 +81,6 @@ export const MobileHomeActiveAgents = memo(function MobileHomeActiveAgents(props
                   footer="workspace"
                   nameDesktop={props.hosts.length > 1}
                   hosts={props.hosts}
-                  now={props.now}
                   handlers={props.handlers}
                   staleStateEmpty
                 />

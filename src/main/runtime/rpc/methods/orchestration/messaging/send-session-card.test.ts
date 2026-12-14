@@ -32,7 +32,7 @@ afterEach(async () => {
 })
 
 it('keeps one passive sender row per accepted question or handoff across replay and restart', async () => {
-  const chat = (rig = await createQueuedMessageTestRig())
+  const chat = (rig = await createQueuedMessageTestRig({ supportsTurnInterrupt: false }))
   const recipient = 'session-beta'
   await expect(
     chat.host.attach(
@@ -292,4 +292,39 @@ it('keeps one passive sender row per accepted question or handoff across replay 
     result: { message: { id: replacementMail } }
   })
   expect(readSentSessionRequestPublication(db, reused)).toBeUndefined()
+
+  for (const interrupt of [false, true]) {
+    await chat.restartHostProcess()
+    setStructuredAgentSessionHost(chat.host)
+    expect(chat.host.hasSession(HOST_TEST_SESSION)).toBe(false)
+    const capture = vi.spyOn(chat.host, 'captureAgentStartDestination')
+    const publish = vi.spyOn(chat.host, 'appendAgentStart').mockRejectedValueOnce(appendFailure)
+    const request = interrupt ? 'fallback_question' : 'plain_question'
+    const input = {
+      ...question,
+      to: `dispatch:${followUp.id}`,
+      subject: request,
+      ...(interrupt ? { interrupt: true } : {})
+    }
+    const key = { ...receiptKey, requestId: request }
+    const result = {
+      message: { id: expect.any(String), to_handle: `run:${run.id}` },
+      ...(interrupt ? { interrupt: 'not available for this agent (delivered as normal mail)' } : {})
+    }
+    await expect(send(request, input)).resolves.toMatchObject({ ok: true, result })
+    expect(readSentSessionRequestPublication(db, key)).toMatchObject({ mailNudged: true })
+    expect(chat.host.hasSession(HOST_TEST_SESSION)).toBe(false)
+    await expect(send(request, input)).resolves.toMatchObject({
+      ok: true,
+      result: { ...result, mutation: { requestId: request, replayed: true } }
+    })
+    expect(capture).toHaveBeenCalledExactlyOnceWith(HOST_TEST_SESSION)
+    expect(publish).toHaveBeenCalledTimes(2)
+    expect(readSentSessionRequestPublication(db, key)).toBeUndefined()
+    expect(db.getInbox(10).filter((message) => message.subject === request)).toHaveLength(1)
+    const journal = await readTestHostJournal(chat.host, HOST_TEST_SESSION)
+    expect(journal.items.at(-1)?.body).toMatchObject({
+      sentSessionRequest: { purpose: 'question', subject: request }
+    })
+  }
 })

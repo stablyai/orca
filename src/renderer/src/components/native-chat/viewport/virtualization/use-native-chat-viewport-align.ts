@@ -3,6 +3,7 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
+import { nativeChatReadableViewportHeight } from '../scroll/use-native-chat-viewport-inset'
 
 /** How close to its target a jump counts as arrived: sub-pixel and zoom rounding. */
 export const ALIGN_ARRIVED_PX = 2
@@ -27,12 +28,15 @@ export function nativeChatScrollOffsetWithin(
  * How far a row draws above its own top: a slot that carries on a run of notes pulls up into the
  * row gap, so the window places it a gap below the row before while its first note sits higher.
  */
-export function nativeChatRowDrawnAbove(element: HTMLElement): number {
+export function nativeChatRowDrawnAbove(element: HTMLElement, rowTop?: number): number {
   const content = element.firstElementChild
   if (!(content instanceof HTMLElement)) {
     return 0
   }
-  return Math.max(0, element.getBoundingClientRect().top - content.getBoundingClientRect().top)
+  return Math.max(
+    0,
+    (rowTop ?? element.getBoundingClientRect().top) - content.getBoundingClientRect().top
+  )
 }
 
 export type NativeChatAlignEdge = 'start' | 'end'
@@ -179,7 +183,9 @@ export function useNativeChatViewportAlign({
         : (nativeChatScrollOffsetWithin(element, container) ?? rectOffsetWithin(element, container))
       const start = offset - drawnAbove
       const top =
-        edge === 'end' ? Math.max(0, start + element.offsetHeight - container.clientHeight) : start
+        edge === 'end'
+          ? Math.max(0, start + element.offsetHeight - nativeChatReadableViewportHeight(container))
+          : start
       alignRef.current = { offset: top, arrived: false }
       if (virtualizer.scrollElement) {
         virtualizer.scrollToOffset(top, { align: 'start', behavior: 'auto' })

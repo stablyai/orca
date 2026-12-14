@@ -3,8 +3,14 @@ import { ExternalLink, KeyRound, X } from 'lucide-react'
 import { isMacUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { formatBrowserPasskeyOriginLabel } from '../../../../../../shared/browser/prompts/browser-passkey-request'
-import { setBrowserPasskeyRequest, useBrowserPasskeyRequest } from './browser-passkey-request-state'
+import {
+  formatBrowserPasskeyOriginLabel,
+  resolveBrowserPasskeyExternalUrl
+} from '../../../../../../shared/browser/prompts/browser-passkey-request'
+import {
+  clearBrowserPasskeyRequest,
+  useBrowserPasskeyRequest
+} from './browser-passkey-request-state'
 
 export function BrowserPasskeyRequestBanner({
   origin,
@@ -102,10 +108,12 @@ export function BrowserPasskeyRequestBanner({
 
 export function BrowserPagePasskeyBanner({
   browserPageId,
-  onOpenExternal
+  pageUrl,
+  resolveOpenExternal
 }: {
   browserPageId: string
-  onOpenExternal: (() => void) | null
+  pageUrl: string
+  resolveOpenExternal: (url: string) => (() => void) | null
 }): React.JSX.Element | null {
   const passkeyRequest = useBrowserPasskeyRequest(browserPageId)
   const [dismissedRequestId, setDismissedRequestId] = useState<number | null>(null)
@@ -116,14 +124,17 @@ export function BrowserPagePasskeyBanner({
   }
 
   const cancelling = cancellingRequestId === passkeyRequest.requestId
+  const targetUrl = resolveBrowserPasskeyExternalUrl(pageUrl, passkeyRequest.origin)
+  const onOpenExternal =
+    resolveOpenExternal(targetUrl) ?? (targetUrl !== pageUrl ? resolveOpenExternal(pageUrl) : null)
   const handleCancelPasskey = (): void => {
     const activeRequestId = passkeyRequest.requestId
     setCancellingRequestId(activeRequestId)
     void window.api.browser
-      .cancelPasskeyRequest({ browserPageId })
+      .cancelPasskeyRequest({ browserPageId, requestId: activeRequestId })
       .then((cancelled) => {
         if (!cancelled) {
-          setBrowserPasskeyRequest(browserPageId, null)
+          clearBrowserPasskeyRequest(browserPageId, activeRequestId)
         }
       })
       .catch(() => {})

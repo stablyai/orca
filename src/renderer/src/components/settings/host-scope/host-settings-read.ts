@@ -1,4 +1,5 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { HostSettingsReply } from './use-host-setting'
 
 export type HostSettings = { settings: HostSettingsReply }
@@ -18,7 +19,9 @@ type HostSettingsRead = { result: Promise<HostSettings>; release: () => void }
 /** Joins the host's pending settings.get or starts one. `release` (call once) stops a read that
  *  no row waits for any more from reaching the host, unless it was already sent. */
 function joinHostSettingsRead(environmentId: string): HostSettingsRead {
-  let read = inFlightReads.get(environmentId)
+  const pairingRevision = getRuntimeEnvironmentRevision(environmentId)
+  const key = `${environmentId}@${pairingRevision ?? ''}`
+  let read = inFlightReads.get(key)
   if (!read) {
     const started: SharedHostSettingsRead = {
       result: Promise.resolve({ settings: {} }),
@@ -32,17 +35,18 @@ function joinHostSettingsRead(environmentId: string): HostSettingsRead {
       undefined,
       {
         timeoutMs: HOST_SETTINGS_TIMEOUT_MS,
+        expectedEnvironmentPairingRevision: pairingRevision,
         admissionSignal: started.admission.signal,
         beforeSend: () => {
           started.sent = true
         }
       }
     ).finally(() => {
-      if (inFlightReads.get(environmentId) === started) {
-        inFlightReads.delete(environmentId)
+      if (inFlightReads.get(key) === started) {
+        inFlightReads.delete(key)
       }
     })
-    inFlightReads.set(environmentId, started)
+    inFlightReads.set(key, started)
     read = started
   }
   const joined = read
@@ -55,8 +59,8 @@ function joinHostSettingsRead(environmentId: string): HostSettingsRead {
         return
       }
       joined.admission.abort()
-      if (inFlightReads.get(environmentId) === joined) {
-        inFlightReads.delete(environmentId)
+      if (inFlightReads.get(key) === joined) {
+        inFlightReads.delete(key)
       }
     }
   }
@@ -64,7 +68,8 @@ function joinHostSettingsRead(environmentId: string): HostSettingsRead {
 
 /** `afterPending`: a retry wants an answer newer than the read already under way. */
 export function readHostSettings(environmentId: string, afterPending = false): HostSettingsRead {
-  if (!afterPending || !inFlightReads.has(environmentId)) {
+  const key = `${environmentId}@${getRuntimeEnvironmentRevision(environmentId) ?? ''}`
+  if (!afterPending || !inFlightReads.has(key)) {
     return joinHostSettingsRead(environmentId)
   }
   let held = joinHostSettingsRead(environmentId)

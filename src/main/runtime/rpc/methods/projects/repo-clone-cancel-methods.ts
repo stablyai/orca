@@ -1,4 +1,4 @@
-import { defineMethod } from '../../core'
+import { defineMethod, notShared } from '../../core'
 import { RepositoryCloneCancelled } from '../../../repositories/repository-clone-operations'
 import {
   RepoCloneCancel,
@@ -9,7 +9,7 @@ import { projectRepoVisibilityForClient } from '../../workspace-client-views/rep
 export const REPO_CLONE_CANCEL_METHODS = [
   defineMethod({
     name: 'repo.cloneCancellable',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: RepoCloneCancellable,
     handler: async (params, context) => {
       if (!context.pairedDeviceId) {
@@ -34,7 +34,7 @@ export const REPO_CLONE_CANCEL_METHODS = [
   }),
   defineMethod({
     name: 'repo.cloneCancel',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: RepoCloneCancel,
     handler: async (params, context) => {
       if (!context.pairedDeviceId) {

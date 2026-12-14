@@ -38,18 +38,23 @@ function copyText(text: string): void {
 export function NativeChatContextMenuTargetItems({
   target,
   onQuote,
-  onSearch,
   rewind
 }: {
   target: NativeChatContextMenuTarget
   onQuote: (text: string) => void
-  /** Opens a web address the way a link in this chat opens. */
-  onSearch: (url: string) => void
   rewind: NativeChatRewindSurface | undefined
 }): React.JSX.Element {
   const t = useTranslate()
-  const { quoteText, link, codeText, messageText, rewindItemId, slackPostedItemId, replyTo } =
-    target
+  const {
+    quoteText,
+    link,
+    codeText,
+    messageText,
+    rewindItemId,
+    slackPostedItemId,
+    replyTo,
+    openSearch
+  } = target
   const slackMirror = useNativeChatSlackMirrorContext()
   const searchEngine = useAppStore((s) => s.browserDefaultSearchEngine) ?? DEFAULT_SEARCH_ENGINE
   const linkRows = link ? [link.primary, link.alternate, ...(link.secondaryActions ?? [])] : []
@@ -61,10 +66,10 @@ export function NativeChatContextMenuTargetItems({
           {t('components.native-chat.addSelectionToChat', 'Add to chat')}
         </DropdownMenuItem>
       ) : null}
-      {quoteText ? (
+      {quoteText && openSearch ? (
         <DropdownMenuItem
           onSelect={() =>
-            onSearch(
+            openSearch(
               buildSearchUrl(quoteText, searchEngine, {
                 kagiSessionLink: useAppStore.getState().browserKagiSessionLink
               })
