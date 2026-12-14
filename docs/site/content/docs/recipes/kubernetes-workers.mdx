@@ -258,3 +258,27 @@ For each start the coordinator:
 A member with no work for `--idle-suspend-min` minutes is suspended (`0` keeps members running); it keeps its volume, and the next start on the pool, or the next command or message for one of its workers, wakes it first. Reads such as `worker-show` never wake a member. `orca orchestration pool-list` shows each pool's members and their state; `pool-remove --destroy-members` destroys them and removes the pool; it refuses while a member is changing state or still runs work, since a member's volume goes with it.
 
 A restart of the coordinator finishes any step it cut short (create, resume, suspend, destroy): create is keyed by the instance ID, so running it again returns the same server.
+
+## Pool pods and the credential gateway
+
+When the coordinator runs a credential gateway (`ORCA_CREDENTIAL_GATEWAY_LISTEN`), pool members send their model, git and package traffic through it. Two things stand between a pod and the gateway, and both are settings, never addresses built into Orca:
+
+1. **The pool's NetworkPolicy.** Its public egress rule leaves out private ranges, so a gateway on a private address needs its own rule. Set it in the worker pool chart:
+
+   ```yaml
+   networkPolicy:
+     enabled: true
+     credentialGateway:
+       cidr: <gateway address>/32
+       port: <gateway port>
+   ```
+
+1. **The gateway's source list.** Pods leave the cluster from their node's address (SNAT), so the gateway sees the nodes, not the pods. List the nodes (or the range they are in) in `ORCA_CREDENTIAL_GATEWAY_ALLOW_SOURCES` on the coordinator, as comma-separated addresses or CIDR ranges:
+
+   ```text
+   ORCA_CREDENTIAL_GATEWAY_ALLOW_SOURCES=<node range>/24,<other node address>
+   ```
+
+   Once set, the gateway closes any connection from elsewhere before TLS or HTTP; loopback is always allowed. Unset, it takes connections from any source, as before. A list it cannot read (a name instead of an address, a prefix out of range, a `/0`) keeps the gateway from starting, with a warning in the log. Keep a host firewall in front of the gateway port with the same list.
+
+A node address is shared by every pod on that node, so it cannot tell pods apart. The gateway always requires mutual TLS (`ORCA_CREDENTIAL_GATEWAY_TLS_CERT`, `_KEY` and `_CLIENT_CA`): each member presents a client certificate signed by that client CA and naming its host (`orca-host:<environment id>`), which the coordinator issues it, and each launch token is honoured only from the host its certificate names.

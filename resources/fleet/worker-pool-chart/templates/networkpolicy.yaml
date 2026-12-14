@@ -43,6 +43,16 @@ spec:
               - 100.64.0.0/10
               - 169.254.0.0/16
     {{- end }}
+    {{- with .Values.networkPolicy.credentialGateway }}
+    {{- if .cidr }}
+    - to:
+        - ipBlock:
+            cidr: {{ .cidr }}
+      ports:
+        - protocol: TCP
+          port: {{ required "networkPolicy.credentialGateway.port is required with its cidr" (.port | int | default nil) }}
+    {{- end }}
+    {{- end }}
     {{- range .Values.networkPolicy.extraEgressCIDRs }}
     - to:
         - ipBlock:

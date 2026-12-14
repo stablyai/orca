@@ -49,6 +49,12 @@ spec:
               - 169.254.0.0/16
     - to:
         - ipBlock:
+            cidr: 10.0.0.10/32
+      ports:
+        - protocol: TCP
+          port: 8443
+    - to:
+        - ipBlock:
             cidr: 10.0.1.0/24
 
 ---

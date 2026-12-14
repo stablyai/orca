@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createServer as createTlsServer, request as httpsRequest } from 'node:https'
+import { Socket } from 'node:net'
 import { pipeline } from 'node:stream'
 import {
   CredentialGatewayUsageTap,
@@ -62,6 +63,8 @@ export type CredentialGatewayServerDeps = GatewayAccessDeps & {
   gitMirrorRoot: string
   /** One line per request: method, route, status; never a header or a body. */
   log?: (line: string) => void
+  /** Set from ORCA_CREDENTIAL_GATEWAY_ALLOW_SOURCES: a connection from elsewhere closes before TLS or HTTP. */
+  sourceAllowed?: (remoteAddress: string) => boolean
 }
 
 type UpstreamAnswer = {
@@ -300,6 +303,13 @@ export function startCredentialGatewayServer(
     },
     handle
   )
+  server.on('connection', (socket) => {
+    const address = socket instanceof Socket ? socket.remoteAddress : undefined
+    if (deps.sourceAllowed && !deps.sourceAllowed(address ?? '')) {
+      deps.log?.('connection from a source outside the allowed list closed')
+      socket.destroy()
+    }
+  })
   // No route upgrades: a client asking for a WebSocket hears it at once and falls back to HTTP.
   server.on('upgrade', (_req, socket) => {
     socket.end('HTTP/1.1 426 Upgrade Required\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')

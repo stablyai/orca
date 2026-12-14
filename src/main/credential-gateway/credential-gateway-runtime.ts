@@ -18,6 +18,7 @@ import { CredentialGatewayAccounting } from './credential-gateway-accounting'
 import { adoptLegacyGatewayDir } from './credential-gateway-legacy-dir'
 import { credentialGatewayEnv, credentialGatewayTls } from './credential-gateway-env'
 import { parseCredentialGatewayListenList } from './credential-gateway-listen'
+import { gatewaySourceGuardFromEnv } from './credential-gateway-sources'
 import { hostGitReadScope, gatewayReadScopeOfCheckout } from './credential-gateway-host-git'
 import {
   loadCredentialGatewayUsage,
@@ -219,7 +220,12 @@ export async function startCredentialGatewayFromEnvironment(
         limited: request.limited ? 1 : 0
       })
   )
+  const sourceAllowed = gatewaySourceGuardFromEnv(env)
+  if (sourceAllowed === null) {
+    return null
+  }
   const deps: CredentialGatewayServerDeps = {
+    ...(sourceAllowed ? { sourceAllowed } : {}),
     gitMirrorRoot: await adoptLegacyGatewayDir(
       getAppEnvironment().getPath('userData'),
       'model-relay-git',

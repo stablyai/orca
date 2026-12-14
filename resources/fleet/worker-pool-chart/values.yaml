@@ -121,6 +121,12 @@ networkPolicy:
   # Agents call model and git hosts: public egress except private ranges.
   allowPublicEgress: true
   extraEgressCIDRs: []
+  # The coordinator's credential gateway when it listens on a private address the egress rules above
+  # block: its address as a CIDR (e.g. <address>/32) and its port. The gateway sees the pods' traffic
+  # from their node's address (SNAT): list the nodes in ORCA_CREDENTIAL_GATEWAY_ALLOW_SOURCES there.
+  credentialGateway:
+    cidr: ""
+    port: 0
   # on-demand: the manager calls the Kubernetes API, usually on a private address; e.g. 10.96.0.1/32.
   apiServerCIDR: ""
   apiServerPort: 443

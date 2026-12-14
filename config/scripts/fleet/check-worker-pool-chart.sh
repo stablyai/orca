@@ -20,6 +20,11 @@ if helm template example "$chart" -f "$values" --set image.digest=latest >/dev/n
   echo "a tag-only image rendered" >&2
   exit 1
 fi
+# A credential gateway egress rule names its port.
+if helm template example "$chart" -f "$values" --set networkPolicy.credentialGateway.port=0 >/dev/null 2>&1; then
+  echo "a credential gateway egress rule rendered without a port" >&2
+  exit 1
+fi
 # Never an empty image: Orca's repository by default, and without a digest the chart's appVersion as tag.
 app=$(sed -n 's/^appVersion: *"\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$chart/Chart.yaml")
 if ! grep -q '^  repository: ghcr.io/stablyai/orca-worker$' "$chart/values.yaml" ||

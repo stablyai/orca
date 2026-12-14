@@ -18,3 +18,6 @@ networkPolicy:
   enabled: true
   extraEgressCIDRs:
     - 10.0.1.0/24
+  credentialGateway:
+    cidr: 10.0.0.10/32
+    port: 8443
