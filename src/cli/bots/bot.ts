@@ -161,7 +161,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       result,
       json,
       (value) =>
-        `Closed ${chatName(value)}. \`orca bot chats open ${value.chatId} --bot ${quotePosixDoubleQuotedUnlessPlain(value.bot)}\` brings it back.`
+        `Closed ${chatName(value)}. \`orca bot chats open ${value.chatId} --bot=${quotePosixDoubleQuotedUnlessPlain(value.bot)}\` brings it back.`
     )
   },
   'bot list': async ({ client, json }) => {
