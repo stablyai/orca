@@ -87,6 +87,7 @@ export function parseRuntimeHostSnapshot(value: unknown): MemorySnapshot | null 
   return {
     app,
     worktrees,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: totalMemory is validated above and is the only host field the popover reads.
     host: { ...(value.host as HostMemory), totalMemory },
     processMemoryMetric:
       value.processMemoryMetric === 'working-set' || value.processMemoryMetric === 'footprint'

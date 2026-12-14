@@ -151,7 +151,7 @@ export function useResourceUsageDerivedModel({
               repoRuntimeHostIdById,
               runtimeHostResources,
               // Embedded browser tabs run in this window, never on a shown server.
-              browserTabsByWorktree: serverHostId ? undefined : browserTabsByWorktree,
+              ...(serverHostId ? {} : { browserTabsByWorktree }),
               worktreeById,
               ambiguousWorktreeIds
             },
