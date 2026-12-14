@@ -6,7 +6,6 @@ import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-tr
 import type {
   AutomaticAccountSwitchResult,
   AutomaticSwitchAdapter,
-  AutomaticSwitchProvider,
   AutomaticSwitchTerminalLimit
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { automaticAccountSwitchReasonText } from '../../../providers/accounts/automatic-switch-reason'
@@ -21,6 +20,9 @@ import {
   noteDisabledOrRemoteTerminalLimit,
   noteLocalTerminalLimit,
   observeTerminalLimitGate,
+  TerminalSwitchFlights,
+  evictableOutcome,
+  type TerminalLimitOutcomeEntry,
   type TerminalLimitSwitchOutcome,
   type TerminalUsageLimitDeps
 } from './terminal-usage-limit-detect'
@@ -36,15 +38,9 @@ const UNMOVED: TerminalLimitSwitchOutcome = { outcome: 'unmoved' }
 
 /** Event-driven terminal usage-limit trigger and spent-account turn-end mover. */
 export class TerminalUsageLimit {
-  private readonly outcomeByPane = new Map<
-    string,
-    { stateStartedAt: number; promise: Promise<TerminalLimitSwitchOutcome>; superseded?: true }
-  >()
+  private readonly outcomeByPane = new Map<string, TerminalLimitOutcomeEntry>()
   private readonly settledOutcomeKeys = new Set<string>()
-  private readonly inFlightSwitchByProvider = new Map<
-    AutomaticSwitchProvider,
-    Promise<AutomaticAccountSwitchResult | undefined>
-  >()
+  private readonly flights = new TerminalSwitchFlights()
   private readonly limitReached = new AutomaticSwitchLimitReachedDeduper()
   private readonly startedAt: number
   private sawEnabled = false
@@ -129,8 +125,8 @@ export class TerminalUsageLimit {
         if (limit !== null && this.outcomeByPane.get(change.paneKey)?.promise === promise) {
           this.settledOutcomeKeys.delete(change.paneKey)
           this.settledOutcomeKeys.add(change.paneKey)
-          if (this.settledOutcomeKeys.size > 64) {
-            const oldest = this.settledOutcomeKeys.values().next().value!
+          const oldest = evictableOutcome(this.settledOutcomeKeys, this.outcomeByPane)
+          if (oldest !== undefined) {
             this.settledOutcomeKeys.delete(oldest)
             this.outcomeByPane.delete(oldest)
           }
@@ -151,9 +147,11 @@ export class TerminalUsageLimit {
     stateStartedAt: number
   ): Promise<TerminalLimitSwitchOutcome> | null {
     const entry = this.outcomeByPane.get(paneKey)
-    return entry?.stateStartedAt === stateStartedAt
-      ? entry.promise.then((outcome) => (entry.superseded ? { outcome: 'superseded' } : outcome))
-      : null
+    if (entry?.stateStartedAt !== stateStartedAt) {
+      return null
+    }
+    entry.read = true
+    return entry.promise.then((outcome) => (entry.superseded ? { outcome: 'superseded' } : outcome))
   }
   classifyLimit(row: AgentStatusIpcPayload, now: number) {
     const adapter = row.agentType ? this.adapterForAgent(row.agentType) : undefined
@@ -226,13 +224,18 @@ export class TerminalUsageLimit {
     try {
       const turnEndedAt = row.mainAgent?.stateStartedAt ?? row.stateStartedAt
       const after = adapter.after()
+      // A pane that never moves still learns why it stays after another limit moved the host.
+      const stillOnAccount = () =>
+        terminal.staysOnLaunchProfile === true || terminal.hostAccount() === account
       let result: AutomaticAccountSwitchResult | undefined
-      for (
-        let attempt = 0;
-        attempt < 2 && result === undefined && terminal.hostAccount() === account;
-        attempt++
-      ) {
-        const inFlight = this.inFlightSwitchByProvider.get(adapter.provider)
+      for (let attempt = 0; attempt < 2 && result === undefined && stillOnAccount(); attempt++) {
+        // A pane that never moves submits its own cut, so its facts are never another pane's.
+        const ownCut = terminal.staysOnLaunchProfile === true
+        for (let other = this.flights.other(adapter.provider, account, ownCut); other;) {
+          await other
+          other = this.flights.other(adapter.provider, account, ownCut)
+        }
+        const inFlight = this.flights.get(adapter.provider)
         if (inFlight) {
           result = await inFlight
           if (attempt === 0) {
@@ -285,19 +288,14 @@ export class TerminalUsageLimit {
           // A busy wait decides nothing, so the pane still follows a move another switch made.
           return answer && 'deferred' in answer && !answer.reasons.length ? undefined : answer
         })()
-        this.inFlightSwitchByProvider.set(adapter.provider, switchPromise)
-        try {
-          result = await switchPromise
-        } finally {
-          if (this.inFlightSwitchByProvider.get(adapter.provider) === switchPromise) {
-            this.inFlightSwitchByProvider.delete(adapter.provider)
-          }
-        }
+        result = await this.flights.run(adapter.provider, account, switchPromise)
         break
       }
       if (result && 'reasons' in result) {
-        const reason = result.reasons[0]?.reason
-        const reasonText = reason && automaticAccountSwitchReasonText(reason, adapter.label)
+        const skip = result.reasons[0]
+        const reasonText =
+          skip &&
+          automaticAccountSwitchReasonText(skip.reason, adapter.label, skip.profiles, 'worker')
         return reasonText ? { outcome: 'unmoved', reasonText } : UNMOVED
       }
       await mover.whenIdle(adapter.provider)

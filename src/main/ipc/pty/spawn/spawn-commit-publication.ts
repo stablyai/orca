@@ -13,6 +13,7 @@ import {
   recordCodexPaneAccountForSpawn
 } from '../host-env/codex-home'
 import { closeStartupQueryAuthorityForPty } from '../provider/registry'
+import { commitManagedDataPaneProfile } from '../../../managed-data-accounts/managed-data-pane-profiles'
 import { recordTerminalMcpPaneForSpawn } from '../../../mcp-servers/terminal/terminal-mcp-panes'
 import { commitAttachedPtySize } from '../delivery/attached-pty-size'
 import { ptySizes } from '../delivery/visibility-state'
@@ -58,6 +59,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     target: state.codexSelectionTarget,
     settings: deps.getSettings?.()
   })
+  commitManagedDataPaneProfile(result.id, result.isReattach === true)
   recordTerminalMcpPaneForSpawn({
     ptyId: result.id,
     isReattach: result.isReattach === true,

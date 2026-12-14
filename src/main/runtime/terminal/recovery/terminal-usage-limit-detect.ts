@@ -11,6 +11,7 @@ import {
 import { codexUsageLimitResetFromText } from '../../../codex/structured/catalog/codex-usage-limits'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type {
+  AutomaticAccountSwitchResult,
   AutomaticSwitchAdapter,
   AutomaticSwitchProvider,
   AutomaticSwitchTerminalLimit
@@ -33,6 +34,64 @@ export type TerminalUsageLimitDeps = {
   phaseOf: (paneKey: string) => AgentPhase
   readCooldowns: (provider: AutomaticSwitchProvider) => Readonly<Record<string, number>> | undefined
   now: () => number
+}
+
+type SwitchResult = AutomaticAccountSwitchResult | undefined
+
+export type TerminalLimitOutcomeEntry = {
+  stateStartedAt: number
+  promise: Promise<TerminalLimitSwitchOutcome>
+  superseded?: true
+  read?: true
+}
+
+/** A worker's report reads its verdict later: past 64, drop read verdicts first, unread ones only past 256. */
+export function evictableOutcome(
+  settled: ReadonlySet<string>,
+  entries: ReadonlyMap<string, TerminalLimitOutcomeEntry>
+): string | undefined {
+  const keys = settled.size > 64 ? [...settled] : []
+  return keys.find((key) => entries.get(key)?.read) ?? (keys.length > 256 ? keys[0] : undefined)
+}
+
+/** One in-flight terminal switch per provider; panes on its account share its result. */
+export class TerminalSwitchFlights {
+  private readonly byProvider = new Map<
+    AutomaticSwitchProvider,
+    { account: string | null; promise: Promise<SwitchResult> }
+  >()
+
+  /** A switch that only orders this one (another account's, or any for panes that submit their own cut). */
+  other(
+    provider: AutomaticSwitchProvider,
+    account: string | null,
+    anyAccount = false
+  ): Promise<unknown> | undefined {
+    const flight = this.byProvider.get(provider)
+    return flight && (anyAccount || flight.account !== account)
+      ? flight.promise.catch(() => undefined)
+      : undefined
+  }
+
+  get(provider: AutomaticSwitchProvider): Promise<SwitchResult> | undefined {
+    return this.byProvider.get(provider)?.promise
+  }
+
+  async run(
+    provider: AutomaticSwitchProvider,
+    account: string | null,
+    promise: Promise<SwitchResult>
+  ): Promise<SwitchResult> {
+    const flight = { account, promise }
+    this.byProvider.set(provider, flight)
+    try {
+      return await promise
+    } finally {
+      if (this.byProvider.get(provider) === flight) {
+        this.byProvider.delete(provider)
+      }
+    }
+  }
 }
 
 export const isTerminalAccountSpent = (
@@ -93,6 +152,21 @@ export function detectAntigravityTerminalUsageLimit(
     : null
 }
 
+// OpenCode's own typed limit names, as the row keeps them; billing refusals carry another code.
+const OPENCODE_LIMIT_ERRORS = new Set(['provider_rate_limit', 'provider_quota'])
+
+export function detectOpenCodeTerminalUsageLimit(
+  row: AgentStatusIpcPayload,
+  now: number
+): AutomaticSwitchTerminalLimit | null {
+  const failure = row.mainAgent?.outcome === 'failure' ? row.mainAgent.failure : undefined
+  if (!failure || !OPENCODE_LIMIT_ERRORS.has(failure.error)) {
+    return null
+  }
+  const resetsAt = usageLimitResetsAt(failure.resetsAt, now)
+  return resetsAt !== undefined ? { resetsAt } : {}
+}
+
 /** Pure limit classifier shared by terminal switch adapters and disabled/remote telemetry without constructing switch runtime. */
 export function detectTerminalUsageLimit(
   row: AgentStatusIpcPayload,
@@ -112,6 +186,10 @@ export function detectTerminalUsageLimit(
   if (row.agentType === 'antigravity') {
     const limit = detectAntigravityTerminalUsageLimit(row, now)
     return limit ? { provider: 'antigravity', limit } : null
+  }
+  if (row.agentType === 'opencode' || row.agentType === 'opencode2') {
+    const limit = detectOpenCodeTerminalUsageLimit(row, now)
+    return limit ? { provider: 'opencode', limit } : null
   }
   return null
 }

@@ -178,15 +178,22 @@ export function otherHostAccountsSkipReason(
 export function automaticAccountSwitchReasonText(
   reason: AutomaticAccountSwitchSkipReason,
   agent: string,
-  profiles?: { from: string; to: string }
+  profiles?: { from: string; to: string },
+  surface: 'chat' | 'worker' = 'chat'
 ): string {
   switch (reason) {
     case 'stays-on-profile':
-      return translate(
-        'accounts.automaticSwitchReason.staysOnProfile',
-        'This chat stays on {{from}}. New chats use {{to}}.',
-        { from: profiles?.from ?? agent, to: profiles?.to ?? agent }
-      )
+      return surface === 'worker'
+        ? translate(
+            'accounts.automaticSwitchReason.staysOnProfileWorker',
+            'This worker stays on {{from}}. New workers use {{to}}.',
+            { from: profiles?.from ?? agent, to: profiles?.to ?? agent }
+          )
+        : translate(
+            'accounts.automaticSwitchReason.staysOnProfile',
+            'This chat stays on {{from}}. New chats use {{to}}.',
+            { from: profiles?.from ?? agent, to: profiles?.to ?? agent }
+          )
     case 'no-other-account':
       return translate(
         'accounts.automaticSwitchReason.noOtherAccount',
@@ -194,11 +201,18 @@ export function automaticAccountSwitchReasonText(
         { agent }
       )
     case 'all-cooling-down':
-      return translate(
-        'accounts.automaticSwitchReason.allCoolingDown',
-        'All saved {{agent}} accounts are out of usage. This chat will continue once one resets.',
-        { agent }
-      )
+      // A worker's report says on its own whether Orca scheduled a continue.
+      return surface === 'worker'
+        ? translate(
+            'accounts.automaticSwitchReason.allCoolingDownWorker',
+            'All saved {{agent}} accounts are out of usage.',
+            { agent }
+          )
+        : translate(
+            'accounts.automaticSwitchReason.allCoolingDown',
+            'All saved {{agent}} accounts are out of usage. This chat will continue once one resets.',
+            { agent }
+          )
     case 'all-paused':
       return translate(
         'accounts.automaticSwitchReason.allPaused',

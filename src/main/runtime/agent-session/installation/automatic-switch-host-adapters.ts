@@ -14,8 +14,11 @@ import type {
 } from '../../../providers/accounts/automatic-account-switch'
 import type {
   AutomaticSwitchAdapter,
-  AutomaticSwitchProvider
+  AutomaticSwitchProvider,
+  AutomaticSwitchTerminalAdapter
 } from '../../../providers/accounts/automatic-switch-adapter'
+import { createManagedDataAutomaticTerminalAdapter } from '../../session-lifecycle/projection/managed-data-automatic-terminal-adapter'
+import { detectOpenCodeTerminalUsageLimit } from '../../terminal/recovery/terminal-usage-limit-detect'
 import { onwardAdapterMethods } from '../../../providers/accounts/automatic-switch-onward'
 import { createOtherSavedAccountCheck } from '../../../providers/accounts/other-saved-account'
 import type { AntigravityAccountSelectResult } from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
@@ -231,17 +234,33 @@ export function createHostAutomaticSwitchAdapters(
     }
   }
 
-  const dataAdapter = (provider: ManagedDataAccountProvider, label: string) =>
+  const dataAdapter = (
+    provider: ManagedDataAccountProvider,
+    label: string,
+    terminal?: AutomaticSwitchTerminalAdapter
+  ) =>
     createManagedDataSwitchAdapter(provider, label, {
       settings: deps.settings,
       saveState: (patch) => deps.requireStore().updateSettings?.(patch),
       service: getManagedDataAccountService,
       stateKey: (now, extra) => deps.stateKey(provider, now, extra),
-      now: Date.now
+      now: Date.now,
+      ...(terminal ? { terminal } : {})
     })
 
-  // OpenCode and OpenCode 2 share one profile pool, so one adapter decides both.
-  const openCode = dataAdapter('opencode', 'OpenCode')
+  // OpenCode and OpenCode 2 share one profile pool, so one adapter decides both, terminals included.
+  // Devin's Stop names no failure, so its terminals have no limit to start a switch from.
+  const openCode = dataAdapter(
+    'opencode',
+    'OpenCode',
+    createManagedDataAutomaticTerminalAdapter(
+      'opencode',
+      ['opencode', 'opencode2'],
+      detectOpenCodeTerminalUsageLimit,
+      deps.terminalRuntime,
+      getManagedDataAccountService
+    )
+  )
   const devin = dataAdapter('devin', 'Devin')
   onProfileSignIn((provider, id, signedIn) => {
     const adapter = provider === 'opencode' ? openCode : devin

@@ -12,7 +12,8 @@ import { readPausedAccountIds } from '../../shared/settings/paused-accounts'
 import { automaticSwitchCutIdentity } from '../providers/accounts/automatic-account-switch'
 import type {
   AutomaticAccountSwitchCut,
-  AutomaticSwitchAdapter
+  AutomaticSwitchAdapter,
+  AutomaticSwitchTerminalAdapter
 } from '../providers/accounts/automatic-switch-adapter'
 import {
   pickAutomaticSwitchSkipReason,
@@ -32,6 +33,7 @@ export type ManagedDataSwitchDeps = {
   >
   stateKey: (now: number, extra: string) => string
   now: () => number
+  terminal?: AutomaticSwitchTerminalAdapter
 }
 
 /** New chats move to the next usable profile; a limited chat keeps its own profile's store. */
@@ -70,6 +72,7 @@ export function createManagedDataSwitchAdapter(
     after: () => automaticAccountSwitchAfter(deps.settings(), provider),
     idle: () => true,
     stateKey: (now) => deps.stateKey(now, `:${profileRevision()}`),
+    ...(deps.terminal ? { terminal: deps.terminal } : {}),
     switch: async ({ cuts, isCurrent, commitAtCut }) => {
       profileRevision()
       const settings = deps.settings()
@@ -97,7 +100,10 @@ export function createManagedDataSwitchAdapter(
       const stays: AutomaticAccountSwitchCut[] = []
       const profiles = new Map<AutomaticAccountSwitchCut, string>()
       for (const cut of pending) {
-        const profile = profileOf(cut.home)
+        // A terminal names the profile its launch recorded; its cut's home is the host's.
+        const profile = cut.subject
+          ? state.accounts.find((a) => a.id === cut.launchedAccountId)?.id
+          : profileOf(cut.home)
         if (profile && active) {
           profiles.set(cut, profile)
           ;(profile === active.id ? onActive : stays).push(cut)
@@ -166,13 +172,15 @@ export function createManagedDataSwitchAdapter(
       let next: ManagedDataAccountSummary | undefined
       let integration: string | undefined
       for (const cut of onActive) {
-        integration = modelIntegration(provider, cut.record?.options?.model)
+        integration = modelIntegration(provider, cut.record?.options?.model ?? cut.subject?.model)
         // A model login that isn't one of the profile's saved integrations isn't the profile's.
         if (integration && !active.integrations.includes(integration)) {
           continue
         }
+        // A terminal stop that names no model could have used any of the active profile's logins.
+        const needs = integration ? [integration] : cut.subject ? active.integrations : []
         next = firstUsable(
-          rotation.filter((account) => !integration || account.integrations.includes(integration))
+          rotation.filter((account) => needs.every((id) => account.integrations.includes(id)))
         )
         if (next) {
           trigger = cut
