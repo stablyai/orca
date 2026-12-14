@@ -1,9 +1,13 @@
-import { analyzeAgentChoiceArgs } from '../choices/agent-choice-args'
-import { getAgentResumeLaunchModelArgs } from './agent-resume-argv'
+import { uniqueSourceArgValue } from '../choices/agent-choice-args'
+import { findSessionModelArgs, getAgentResumeLaunchModelArgs } from './agent-resume-argv'
 import {
   removeOverriddenAgentSessionArgs,
   resolveAgentSessionOptionLaunch
 } from '../../agent-session/options/launch/agent-session-option-launch'
+import {
+  isAntigravityDashLeveledModel,
+  removeAntigravityEffortArgs
+} from '../../agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { resolveAgentChoiceLayers, yieldAgentChoicesToArgs } from '../choices/agent-choice-layers'
 import { resolveTuiAgentLaunchRawArgs } from '../choices/tui-agent-launch-defaults'
 import {
@@ -113,20 +117,22 @@ export function resolveAgentLaunchCommand(args: {
   if (!trailingTokens.ok) {
     return { ok: false, error: `CLI arguments are invalid: ${trailingTokens.error}` }
   }
-  const sourceModels =
+  const modelContext =
     args.sessionOptions && !args.sessionOptions.model && args.agentArgs
-      ? analyzeAgentChoiceArgs(args.agent, args.agentArgs).occurrences.filter(
-          (entry) => entry.key === 'model' && entry.source
-        )
-      : []
-  const modelContext = sourceModels.length === 1 ? sourceModels[0].value : undefined
+      ? uniqueSourceArgValue(args.agent, args.agentArgs, 'model')
+      : undefined
+  const effortContext =
+    args.agentArgs && isAntigravityDashLeveledModel(args.agent, args.sessionOptions?.model)
+      ? uniqueSourceArgValue(args.agent, args.agentArgs, 'effort')
+      : undefined
   const resolvedOptions = resolveAgentSessionOptionLaunch(
     args.agent,
     args.sessionOptions,
     args.sessionOptionsOverrideAgentArgs ? [] : trailingTokens.tokens,
     !args.sessionOptionsOverrideAgentArgs,
     trailingTokens.tokens,
-    modelContext
+    modelContext,
+    effortContext
   )
   if (override && args.sessionOptionsOverrideAgentArgs) {
     const overrideTokens = tokenizeStartupCommand(override, args.shell)
@@ -139,7 +145,8 @@ export function resolveAgentLaunchCommand(args: {
       overrideTokens.tokens,
       false,
       overrideTokens.tokens,
-      modelContext
+      modelContext,
+      effortContext
     )
     if (
       Object.entries(resolvedOptions.appliedValues).some(
@@ -176,7 +183,7 @@ export function resolveAgentLaunchCommand(args: {
   const launchModelArgs =
     resumeModelArgs.length > 0 || args.agent === 'antigravity'
       ? ''
-      : render(sessionModelArgs(resolvedOptions.args))
+      : render(findSessionModelArgs(resolvedOptions.args, true))
   return {
     ok: true,
     command: withArgs(render(launchTokens), launchHead),
@@ -195,20 +202,6 @@ export function resolveAgentLaunchCommand(args: {
       ? { startupEnv: STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent] }
       : {})
   }
-}
-
-/** The resolved `--model <id>` (or `--model=<id>`, or Codex's `-m <id>`) tokens, without any other launch option. */
-function sessionModelArgs(tokens: readonly string[]): string[] {
-  for (let index = 0; index < tokens.length; index += 1) {
-    const token = tokens[index]
-    if (token.startsWith('--model=')) {
-      return [token]
-    }
-    if ((token === '--model' || token === '-m') && index + 1 < tokens.length) {
-      return [token, tokens[index + 1]]
-    }
-  }
-  return []
 }
 
 function insertBeforeTerminator(
@@ -301,6 +294,16 @@ export function terminalSessionOptionInputs(args: {
     ...choices.options,
     ...(choices.model ? { model: choices.model } : {}),
     ...(choices.permissionMode ? { permissionMode: choices.permissionMode } : {})
+  }
+  // A requested `-<level>` id keeps its level over default args it does not yield to (#66043).
+  if (
+    raw &&
+    args.agentArgs === undefined &&
+    !args.yieldToAgentArgs &&
+    isAntigravityDashLeveledModel(args.agent, args.sessionOptions?.model) &&
+    !extras?.kinds.has('effort')
+  ) {
+    raw = removeAntigravityEffortArgs(raw, args.shell)
   }
   return {
     agentArgs: raw,

@@ -1,4 +1,5 @@
 import { constants } from 'node:fs/promises'
+import { basename } from 'node:path'
 import { RuntimeTerminalFileGrants, type RuntimeTerminalFileGrantHost } from './file-grants'
 import type {
   RuntimeFilePreviewResult,
@@ -63,7 +64,9 @@ export class RuntimeTerminalArtifacts {
             grantId: grant.id,
             byteLength: stats.size,
             // Why: a grant serves text only; a binary file opens where its bytes editors page it.
-            ...(binary || isMobileBinaryPath(canonicalPath) ? { binary: true as const } : {})
+            ...(binary || isMobileBinaryPath(basename(canonicalPath))
+              ? { binary: true as const }
+              : {})
           }
         : undefined
     }
@@ -81,7 +84,7 @@ export class RuntimeTerminalArtifacts {
       absolutePath,
       clientId
     )
-    if (isMobileBinaryPath(grant.absolutePath)) {
+    if (isMobileBinaryPath(basename(grant.absolutePath))) {
       throw new Error('binary_file')
     }
     let content: string

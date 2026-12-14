@@ -124,13 +124,29 @@ function agyPostLinkFailureDetail(output: string, truncated = false): string | n
   return null
 }
 
-/** What a failed `agy acp --login` says, from its output. */
+/** Whether agy rejected `agy login --no-browser` as syntax it predates. */
+export const isUnsupportedAgyLoginCommand = (output: string): boolean =>
+  /unknown command "login"|(?:unknown flag|flag provided but not defined): --?no-browser(?![\w-])/i.test(
+    output
+  )
+
+/** What a failed `agy login` or `agy acp --login` says, from its output. */
 export function agyLoginFailure(
   output: string,
   options?: { beforeLink?: boolean; truncated?: boolean }
 ): string {
   if (output.includes('SUBSCRIPTION_REQUIRED')) {
     return ANTIGRAVITY_SUBSCRIPTION_REQUIRED
+  }
+  if (/unified Google session is active/i.test(output)) {
+    return 'Antigravity is signed in with a unified Google session. Run `agy login` in a terminal to sign in again.'
+  }
+  if (
+    /billing plan selection is required|select a plan(?:\s+for\b[^:\n]*)?:|enter plan number\s*\(/i.test(
+      output
+    )
+  ) {
+    return 'Antigravity needs a billing plan chosen for this account. Run `agy login` in a terminal to choose one, then try again.'
   }
   if (/onboarding failed|ineligible/i.test(output)) {
     return ANTIGRAVITY_ACCOUNT_INELIGIBLE
@@ -155,3 +171,15 @@ export function agyLoginFailure(
   }
   return SIGN_IN_FAILED
 }
+
+/** How one agy login run ended, null when it signed in. `exited`: agy ended with an exit code of
+ *  its own rather than a signal. */
+export type AgyLoginExit = null | {
+  tail: string
+  truncated: boolean
+  beforeLink: boolean
+  exited: boolean
+}
+
+export const agyLoginExitFailure = (exit: AgyLoginExit): string | null =>
+  exit && agyLoginFailure(exit.tail, exit)

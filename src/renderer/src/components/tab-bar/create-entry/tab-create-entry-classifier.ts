@@ -23,7 +23,6 @@ import {
   validateNewTabEntryRelativePath
 } from './tab-create-entry-path-validation'
 import { classifyExplicitUrl, classifyHostUrl } from './tab-create-entry-url-classification'
-import { htmlFilePathFromUrl } from '../../../../../shared/file-links/html-file-url'
 
 export type TabEntryOptionsContext = {
   allowAbsolutePaths?: boolean
@@ -46,7 +45,7 @@ export type TabEntryClassification =
   | { kind: 'search'; engine: SearchEngine; query: string }
   | { kind: 'new-file'; relativePath: string }
   | { kind: 'absolute-file'; filePath: string }
-  | { kind: 'html-file-url'; filePath: string }
+  | { kind: 'file-url'; filePath: string; hash?: string }
   | { kind: 'blocked'; message: string }
 
 export type TabEntryActionClassification = Exclude<
@@ -65,8 +64,9 @@ function tabEntryActionOptionId(classification: TabEntryActionClassification): s
     case 'new-file':
       return `${classification.kind}:${classification.relativePath}`
     case 'absolute-file':
-    case 'html-file-url':
       return `${classification.kind}:${classification.filePath}`
+    case 'file-url':
+      return `${classification.kind}:${classification.filePath}${classification.hash ?? ''}`
     case 'explicit-url':
     case 'host-url':
       return `${classification.kind}:${classification.url}`
@@ -168,11 +168,6 @@ export function getTabEntryOptions(
   }
   if (!trimmed) {
     return [emptyOption(t)]
-  }
-
-  const htmlFilePath = htmlFilePathFromUrl(trimmed)
-  if (htmlFilePath) {
-    return toOptions([{ kind: 'html-file-url', filePath: htmlFilePath }], limit)
   }
 
   if (isTabEntryAbsolutePathLike(trimmed)) {

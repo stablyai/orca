@@ -5,9 +5,18 @@ import { MobileStateView } from '../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { stylesSheet } from './mobile-session-styles'
 import { useThemedStyles } from '../theme/themed-styles'
+import { SessionShellRequestScope } from './session-shell-request'
 
 // Keep the screen importable by the page; native route modules mount the shell.
 export function MobileSessionRouteScreen() {
+  return (
+    <SessionShellRequestScope>
+      <MobileSessionRouteContent />
+    </SessionShellRequestScope>
+  )
+}
+
+function MobileSessionRouteContent() {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const controller = useMobileSessionController()
