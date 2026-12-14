@@ -26,8 +26,24 @@ export const MOBILE_HTML_PREVIEW_MAX_BYTES = 10 * 1024 * 1024
 const BINARY_PROBE_BYTES = 8192
 
 type FileStat = { size: number; mtime: number; ctime?: number }
-// One page: session tabs re-read on every visit, and an unchanged file need not cross the link again.
-let lastPage: { key: string; stat: FileStat; content: string } | null = null
+// Session tabs re-read on every visit; unchanged pages need not cross the link again. Holds at most the cap.
+const recentPages = new Map<string, { stat: FileStat; content: string }>()
+
+function rememberPage(key: string, stat: FileStat, content: string): void {
+  recentPages.delete(key)
+  recentPages.set(key, { stat, content })
+  let held = 0
+  for (const page of recentPages.values()) {
+    held += page.stat.size
+  }
+  for (const [oldest, page] of recentPages) {
+    if (held <= MOBILE_HTML_PREVIEW_MAX_BYTES) {
+      break
+    }
+    recentPages.delete(oldest)
+    held -= page.stat.size
+  }
+}
 
 function sameStat(a: FileStat, b: FileStat): boolean {
   return a.size === b.size && a.mtime === b.mtime && a.ctime === b.ctime
@@ -97,7 +113,8 @@ export async function readMobileHtmlFileViaChunks(
         allowEmpty: true,
         reuseCached(current) {
           stat = current
-          return lastPage?.key === key && sameStat(lastPage.stat, current) ? lastPage.content : null
+          const page = recentPages.get(key)
+          return page && sameStat(page.stat, current) ? page.content : null
         },
         onChunk(bytes) {
           // A terminal artifact was refused before any byte was seen, so check it is text here.
@@ -110,7 +127,7 @@ export async function readMobileHtmlFileViaChunks(
         refreshTerminalArtifactSource: options.refreshTerminalArtifactSource
       }
     )
-    lastPage = { key, stat, content }
+    rememberPage(key, stat, content)
     return { status: 'ready', content, byteLength: stat.size }
   } catch (error) {
     if (
