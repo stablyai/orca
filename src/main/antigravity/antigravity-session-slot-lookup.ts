@@ -152,16 +152,17 @@ export async function prepareAntigravitySlotResumeForTerminal(
     isConversationOwned?: (convId: string) => boolean | Promise<boolean>
   }
 ): Promise<boolean> {
-  const convId = agyPaths.antigravityConversationIdFromTranscriptPath(input.filePath)
-  const rawSlot = agyPaths.antigravityHomeDirFromTranscriptPath(input.filePath)
+  const { dataDirectory, filePath, sessionId } = input
+  const convId = agyPaths.antigravityConversationIdFromTranscriptPath(filePath)
+  const rawSlot = agyPaths.antigravityHomeDirFromTranscriptPath(filePath)
   const isOwned =
     input.isConversationOwned ??
-    ((id: string) => isAntigravityConversationOwnedOrUnknown(id, input.dataDirectory))
+    ((id: string) => isAntigravityConversationOwnedOrUnknown(id, dataDirectory))
   if (
     !convId ||
     !rawSlot ||
     !isSafeAntigravityConversationId(convId) ||
-    (input.sessionId !== undefined && input.sessionId.trim() !== convId) ||
+    (sessionId !== undefined && sessionId.trim() !== convId) ||
     (await isOwned(convId))
   ) {
     return false
@@ -169,24 +170,22 @@ export async function prepareAntigravitySlotResumeForTerminal(
   const slot = resolve(rawSlot)
   const plat = input.platform ?? process.platform
   const userHome = input.userHome ?? antigravityUserHome(process.env, plat)
-  const stat =
-    userHome && isNativeChatScratchFolderName(basename(slot))
-      ? await statSafe(fs.lstat(slot))
-      : null
+  if (!userHome || !isNativeChatScratchFolderName(basename(slot))) {
+    return false
+  }
+  const stat = await statSafe(fs.lstat(slot))
   const parent =
     stat && !stat.isSymbolicLink() && stat.isDirectory()
       ? await statSafe(fs.realpath(dirname(slot)))
       : null
-  const canonical = userHome ? join(userHome, '.gemini', 'antigravity-cli') : ''
+  const canonical = join(userHome, '.gemini', 'antigravity-cli')
   const norm = parent ? normPath(parent) : null
-  const roots = norm
-    ? antigravitySessionSlotRoots(input.dataDirectory, { userHome, platform: plat })
-    : []
+  const roots = norm ? antigravitySessionSlotRoots(dataDirectory, { userHome, platform: plat }) : []
   const realRoots = await Promise.all(roots.map((r) => statSafe(fs.realpath(r))))
   if (
     !norm ||
     lockKey(canonical) === lockKey(slot) ||
-    !realRoots.some((r) => r !== null && normPath(r) === norm)
+    !realRoots.some((r) => r && normPath(r) === norm)
   ) {
     return false
   }

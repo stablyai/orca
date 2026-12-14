@@ -200,18 +200,12 @@ export async function prepareAntigravitySlotTerminalResume(
   fallbackDataDirectory?: string
 ): Promise<void> {
   const dataDirectory = hasAppEnvironment() ? getProfileUserDataPath() : fallbackDataDirectory
-  if (
-    args.agent === 'antigravity' &&
-    !args.fork &&
-    !isWslUncPath(args.filePath) &&
-    dataDirectory &&
-    (await prepareAntigravitySlotResumeForTerminal({
-      dataDirectory,
-      filePath: args.filePath,
-      sessionId: args.sessionId
-    }))
-  ) {
-    await invalidateDeletedAiVaultSessionPaths(deletedCachePaths('antigravity', args.filePath))
+  const { agent, fork, filePath, sessionId } = args
+  if (agent !== 'antigravity' || fork || isWslUncPath(filePath) || !dataDirectory) {
+    return
+  }
+  if (await prepareAntigravitySlotResumeForTerminal({ dataDirectory, filePath, sessionId })) {
+    await invalidateDeletedAiVaultSessionPaths(deletedCachePaths('antigravity', filePath))
   }
 }
 
@@ -220,22 +214,17 @@ export async function ensureAntigravitySlotDeleteOwnership(
   ensureHost?: () => Promise<void>
 ): Promise<AiVaultDeleteSessionResult | null> {
   const path = typeof args?.filePath === 'string' ? args.filePath.trim() : ''
-  if (
-    args?.agent !== 'antigravity' ||
-    !ensureHost ||
-    !path ||
-    !isAntigravitySessionSlotTranscriptPath(resolve(path))
-  ) {
+  if (args?.agent !== 'antigravity' || !ensureHost || !path) {
+    return null
+  }
+  if (!isAntigravitySessionSlotTranscriptPath(resolve(path))) {
     return null
   }
   try {
     await ensureHost()
     return null
   } catch (e) {
-    return {
-      outcome: 'failed',
-      agent: args.agent,
-      error: e instanceof Error ? e.message : String(e)
-    }
+    const error = e instanceof Error ? e.message : String(e)
+    return { outcome: 'failed', agent: args.agent, error }
   }
 }

@@ -19,14 +19,13 @@ describe('cleared isolated-slot Antigravity resume & import', () => {
     const geminiDir = join(userHome, '.gemini')
     const canonical = store.antigravityCanonicalAppDataDir(geminiDir, false)
     const origin = store.antigravitySessionSlotDir(dataDir, 'chat-origin')
-    const id = '11111111-1111-4111-8111-111111111111'
-    const sib = '22222222-2222-4222-8222-222222222222'
+    const [id, sib] = ['conv-1', 'conv-2']
     const dbOf = (dir: string, conv = id) => join(dir, 'conversations', `${conv}.db`)
     const logsOf = (dir: string) => join(dir, 'brain', id, '.system_generated', 'logs')
-    const compact = join(logsOf(origin), 'transcript.jsonl')
-    const full = join(logsOf(origin), 'transcript_full.jsonl')
+    const logs = logsOf(origin)
+    const [compact, full] = [join(logs, 'transcript.jsonl'), join(logs, 'transcript_full.jsonl')]
     await mkdir(join(origin, 'conversations'), { recursive: true })
-    await mkdir(logsOf(origin), { recursive: true })
+    await mkdir(logs, { recursive: true })
     await writeFile(dbOf(origin), 'cleared-db')
     await writeFile(dbOf(origin, sib), 'sibling-db')
     await writeFile(compact, '{"content":"c"}\n')
@@ -49,8 +48,9 @@ describe('cleared isolated-slot Antigravity resume & import', () => {
       const admit = (p: string) => imp.admitTranscriptPath({ store: canonical, transcriptPath: p })
       const hits = [await imp.findTranscript(q), await admit(compact), await admit(dbOf(origin))]
       expect(hits).toEqual([full, full, null])
-      const turn = await slotLookup.withAntigravitySlotTurns([origin, `${origin}/.`], async () => 1)
-      expect(turn).toBe(1)
+      expect(
+        await slotLookup.withAntigravitySlotTurns([origin, `${origin}/.`], async () => 1)
+      ).toBe(1)
       const base = {
         dataDirectory: dataDir,
         sessionId: 'chat-adopted',
@@ -62,9 +62,10 @@ describe('cleared isolated-slot Antigravity resume & import', () => {
         clearOverrideAuthState: false,
         resumeNativeId: id
       }
+      const owned = () => true
       const blocked = await store.prepareAntigravitySessionStore({
         ...base,
-        isConversationOwnedByOtherChat: () => true
+        isConversationOwnedByOtherChat: owned
       })
       expect(blocked.commitMigration).toBeUndefined()
       const adopted = await store.prepareAntigravitySessionStore(base)
@@ -81,8 +82,11 @@ describe('cleared isolated-slot Antigravity resume & import', () => {
           sessionId,
           isConversationOwned
         })
-      const tRes = [await term('no'), await term(id, () => true), await term(id)]
-      expect(tRes).toEqual([false, false, true])
+      expect([await term('no'), await term(id, owned), await term(id)]).toEqual([
+        false,
+        false,
+        true
+      ])
       expect(await readFile(dbOf(canonical), 'utf8')).toBe('cleared-db')
       await expect(lstat(dbOf(adopted.slotDir))).rejects.toMatchObject({ code: 'ENOENT' })
     } finally {

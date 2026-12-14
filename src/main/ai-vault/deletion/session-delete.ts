@@ -15,12 +15,7 @@ import {
   withAntigravitySlotTurn
 } from '../../antigravity/antigravity-session-slot-lookup'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
-import {
-  antigravityConversationIdFromTranscriptPath,
-  antigravityHomeDirFromTranscriptPath,
-  isAntigravityChunkFileName,
-  isAntigravitySessionSlotTranscriptPath
-} from '../scanners/antigravity/session-scanner-antigravity-paths'
+import * as agyPaths from '../scanners/antigravity/session-scanner-antigravity-paths'
 import {
   validateAiVaultSessionDeleteTarget,
   type ValidateAiVaultSessionDeleteTargetArgs
@@ -42,8 +37,8 @@ export async function deleteAiVaultSessionFile(
   }
   const slotDir =
     validation.agent === 'antigravity' &&
-    isAntigravitySessionSlotTranscriptPath(validation.resolvedPath)
-      ? antigravityHomeDirFromTranscriptPath(validation.resolvedPath)
+    agyPaths.isAntigravitySessionSlotTranscriptPath(validation.resolvedPath)
+      ? agyPaths.antigravityHomeDirFromTranscriptPath(validation.resolvedPath)
       : null
   return slotDir
     ? withAntigravitySlotTurn(slotDir, () =>
@@ -60,9 +55,11 @@ async function executeAiVaultSessionDelete(
   const { agent, removals, witnesses } = validation
 
   try {
+    const convId = slotDir
+      ? agyPaths.antigravityConversationIdFromTranscriptPath(validation.resolvedPath)
+      : null
+    const dataDir = slotDir && hasAppEnvironment() ? getProfileUserDataPath() : null
     if (slotDir) {
-      const convId = antigravityConversationIdFromTranscriptPath(validation.resolvedPath)
-      const dataDir = hasAppEnvironment() ? getProfileUserDataPath() : null
       if (convId && (await isAntigravityConversationOwnedOrUnknown(convId, dataDir))) {
         return { outcome: 'rejected', agent, reason: 'session-in-use' }
       }
@@ -114,6 +111,9 @@ async function executeAiVaultSessionDelete(
       if (witnessInspection !== 'ready') {
         return { outcome: 'rejected', agent, reason: witnessInspection }
       }
+    }
+    if (convId && (await isAntigravityConversationOwnedOrUnknown(convId, dataDir))) {
+      return { outcome: 'rejected', agent, reason: 'session-in-use' }
     }
     for (const removal of ready) {
       try {
@@ -168,7 +168,7 @@ async function inspectLocalWitnesses(
       }
       throw error
     }
-    for (const name of names.filter(isAntigravityChunkFileName)) {
+    for (const name of names.filter(agyPaths.isAntigravityChunkFileName)) {
       const chunkInspection = await inspectLocalRemoval(
         { path: join(path, name), kind: 'file', roots },
         realRootsCache
