@@ -92,6 +92,11 @@ describe('a leftover bridge project', () => {
   it('shows offline, and Move routes to the existing move for this project', async () => {
     renderRepo({ offline: true, wsl1: false })
     await openMenu()
+    // The text names the step the menu offers.
+    expect(screen.getByText(/Move this project to the Ubuntu host/)).toBeTruthy()
+    expect(
+      screen.queryByText(/Turn on WSL hosts, then move this project to the Ubuntu host/)
+    ).toBeNull()
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Move to Ubuntu host…' }))
     expect(moveWslBridgeDistro).toHaveBeenCalledWith('Ubuntu', { kind: 'repo', id: 'repo-1' })
   })
@@ -127,6 +132,7 @@ describe('a leftover bridge project', () => {
       await screen.findByRole('menuitem', { name: 'Copy wsl --set-version Ubuntu 2' })
     ).toBeTruthy()
     expect(screen.getByText(/Convert it with wsl --set-version Ubuntu 2/)).toBeTruthy()
+    expect(screen.queryByText(/Move this project to the Ubuntu host/)).toBeNull()
     expect(screen.queryByRole('menuitem', { name: 'Move to Ubuntu host…' })).toBeNull()
     expect(screen.getByRole('menuitem', { name: 'Remove from Orca…' })).toBeTruthy()
   })
@@ -136,5 +142,10 @@ describe('a leftover bridge project', () => {
     await openMenu()
     expect(await screen.findByRole('menuitem', { name: 'Turn on WSL hosts' })).toBeTruthy()
     expect(screen.queryByRole('menuitem', { name: 'Move to Ubuntu host…' })).toBeNull()
+    // The text names turning WSL hosts on first, not a Move the menu doesn't offer.
+    expect(
+      screen.getByText(/Turn on WSL hosts, then move this project to the Ubuntu host/)
+    ).toBeTruthy()
+    expect(screen.queryByText(/Move this project to the Ubuntu host/)).toBeNull()
   })
 })
