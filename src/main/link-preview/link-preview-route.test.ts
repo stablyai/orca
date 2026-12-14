@@ -1,5 +1,23 @@
-import { describe, expect, it } from 'vitest'
-import { envProxyRoute, routeForProxyRule } from './link-preview-route'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { envProxyRoute, linkPreviewRoute, routeForProxyRule } from './link-preview-route'
+
+const mocks = vi.hoisted(() => ({
+  proxySession: vi.fn(),
+  readiness: vi.fn(),
+  resolveProxy: vi.fn(),
+  generation: vi.fn()
+}))
+
+vi.mock('../network/http-client', () => ({
+  getMainHttpClient: () => ({ proxySession: mocks.proxySession })
+}))
+vi.mock('../network/system-proxy-lookup-cache', () => ({
+  coalescedProxySessionReadiness: mocks.readiness,
+  coalescedResolveProxy: mocks.resolveProxy
+}))
+vi.mock('../network/proxy-settings', () => ({
+  proxySessionPolicyGeneration: mocks.generation
+}))
 
 describe('routeForProxyRule', () => {
   it('connects from here only when DIRECT comes first', () => {
@@ -40,5 +58,32 @@ describe('envProxyRoute', () => {
 
   it('skips the preview for a proxy Node cannot tunnel', () => {
     expect(envProxyRoute(page, { ALL_PROXY: 'socks5://127.0.0.1:1080' })).toBe('none')
+  })
+})
+
+describe('linkPreviewRoute', () => {
+  const page = new URL('https://example.com/post')
+  const session = {}
+
+  beforeEach(() => {
+    vi.resetAllMocks()
+    mocks.proxySession.mockReturnValue(session)
+    mocks.readiness.mockReturnValue(true)
+    mocks.generation.mockReturnValue('policy-1')
+  })
+
+  it('takes the route the current proxy policy gives', async () => {
+    mocks.resolveProxy.mockResolvedValue('PROXY proxy.test:8080')
+    await expect(linkPreviewRoute(page, new AbortController().signal)).resolves.toBe('proxy')
+    mocks.resolveProxy.mockResolvedValue('DIRECT')
+    await expect(linkPreviewRoute(page, new AbortController().signal)).resolves.toBe('direct')
+  })
+
+  it('skips the preview when a new proxy policy starts applying during the lookup', async () => {
+    mocks.resolveProxy.mockImplementation(async () => {
+      mocks.generation.mockReturnValue('policy-2')
+      return 'DIRECT'
+    })
+    await expect(linkPreviewRoute(page, new AbortController().signal)).resolves.toBe('none')
   })
 })

@@ -6,6 +6,7 @@ import {
   coalescedProxySessionReadiness,
   coalescedResolveProxy
 } from '../network/system-proxy-lookup-cache'
+import { proxySessionPolicyGeneration } from '../network/proxy-settings'
 import { parseSystemProxyRule } from '../network/system-proxy-pac-rules'
 
 /**
@@ -41,9 +42,17 @@ export async function linkPreviewRoute(url: URL, signal: AbortSignal): Promise<L
     ) {
       return 'none'
     }
-    return routeForProxyRule(
-      await waitForPromiseWithSignal(coalescedResolveProxy(proxySession, url.href), signal)
+    const generation = proxySessionPolicyGeneration(proxySession)
+    const pacResult = await waitForPromiseWithSignal(
+      coalescedResolveProxy(proxySession, url.href),
+      signal
     )
+    // A policy that started applying during the lookup can answer for the rules it replaces, and a
+    // stale DIRECT would bypass the new proxy.
+    if (generation !== proxySessionPolicyGeneration(proxySession)) {
+      return 'none'
+    }
+    return routeForProxyRule(pacResult)
   } catch {
     return 'none'
   }
