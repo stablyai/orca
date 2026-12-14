@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { writeFileAtomically } from '../filesystem/atomic-file-publication'
 import { type ConfigParseResult, type HermesConfig, parseHermesConfig } from './hermes-config-yaml'
 import { getHermesHome } from './hermes-default-home'
 import { resolveHooksJsonWritePath } from '../agent-hooks/installation/configuration/hook-config-write-path'
@@ -130,6 +131,12 @@ export function writePluginFiles(pluginDir = getPluginDir()): void {
     throw new Error(state.detail ?? UNMANAGED_HERMES_PLUGIN_DETAIL)
   }
   mkdirSync(pluginDir, { recursive: true })
-  writeFileSync(getManifestPath(pluginDir), getPluginManifest(), 'utf-8')
-  writeFileSync(getInitPath(pluginDir), getPluginInitSource(), 'utf-8')
+  for (const [filePath, contents] of [
+    [getManifestPath(pluginDir), getPluginManifest()],
+    [getInitPath(pluginDir), getPluginInitSource()]
+  ] as const) {
+    // Replaced whole, so a gateway loading the plugin never reads a half-written file.
+    const existing = statSync(filePath, { throwIfNoEntry: false })
+    writeFileAtomically(filePath, contents, existing ? { mode: existing.mode & 0o777 } : undefined)
+  }
 }
