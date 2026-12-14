@@ -286,12 +286,15 @@ async function performRuntimeLocalWorktreeCreate<T>(
       },
       timing: args.timing
     })
+    const staleBaseWarning = [git.staleBaseWarning, materialized.staleBaseWarning]
+      .filter(Boolean)
+      .join(' ')
     return {
       ...materialized,
       worktreePath: effectiveWorktreePath,
       created: git.created,
       addResult: git.addResult,
-      ...(git.staleBaseWarning ? { staleBaseWarning: git.staleBaseWarning } : {}),
+      ...(staleBaseWarning ? { staleBaseWarning } : {}),
       ...(base.baseFallback ? { baseFallback: base.baseFallback } : {})
     }
   } finally {

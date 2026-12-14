@@ -1916,7 +1916,6 @@ async function performLocalWorktreeCreate(
         taskRootPath: taskFolderRootPath,
         anchorCheckoutPath: created.path,
         branchName,
-        checkoutExistingBranch,
         refreshRemoteBase: settings.refreshLocalBaseRefOnWorktreeCreate,
         memberBaseBranches: args.memberBaseBranches
       })
@@ -2213,6 +2212,7 @@ async function performLocalWorktreeCreate(
   )
   const createWarning = [
     staleBaseWarning,
+    materializedTaskFolder?.staleBaseWarning,
     includeCopyWarning,
     addResult.upstreamWarning,
     stagedStartup.warning

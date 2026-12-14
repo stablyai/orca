@@ -98,11 +98,13 @@ export async function materializePlainFolderTaskFolder(args: {
   refreshRemoteBase?: boolean
 }): Promise<{
   taskFolderId: string
+  staleBaseWarning?: string
   taskFolderRoot: string
   members: TaskFolderMemberCheckout[]
   linkedRootEntries: string[]
 }> {
   const { plan, taskRootPath, branchName, baseBranch, memberBaseBranches } = args
+  const warnings: string[] = []
   const taskFolderId = crypto.randomUUID()
   const members: TaskFolderMemberCheckout[] = []
   const extraRoots: string[] = []
@@ -147,13 +149,14 @@ export async function materializePlainFolderTaskFolder(args: {
         continue
       }
 
-      const branchCreatedByOrca = await addTaskFolderGitMember({
+      await addTaskFolderGitMember({
         repoPath: companion.sourcePath,
         memberDisplayName: companion.displayName,
         memberOverrideBase: memberBaseBranches?.[companion.memberId],
         memberDefaultBase: companion.defaultBaseBranch,
         memberDefaultRemote: companion.defaultRemote,
         refreshRemoteBase: args.refreshRemoteBase,
+        onWarning: (warning) => warnings.push(warning),
         requestedBaseBranch: baseBranch,
         checkoutPath,
         branchName
@@ -162,7 +165,7 @@ export async function materializePlainFolderTaskFolder(args: {
         kind: 'git',
         sourcePath: companion.sourcePath,
         checkoutPath,
-        ...(branchCreatedByOrca ? { createdBranch: branchName } : {})
+        createdBranch: branchName
       })
 
       await copyCompanionIncludedFiles(companion.sourcePath, checkoutPath)
@@ -185,7 +188,7 @@ export async function materializePlainFolderTaskFolder(args: {
         branch: branchName,
         ...(gitdirPath ? { gitdirPath } : {}),
         ...(gitMarkerInode ? { gitMarkerInode, gitMarkerIdentityOrigin: 'creation' as const } : {}),
-        branchCreatedByOrca
+        branchCreatedByOrca: true
       })
     }
 
@@ -213,7 +216,13 @@ export async function materializePlainFolderTaskFolder(args: {
       { encoding: 'utf8', flag: 'wx' }
     )
 
-    return { taskFolderId, taskFolderRoot: taskRootPath, members, linkedRootEntries }
+    return {
+      ...(warnings.length ? { staleBaseWarning: warnings.join(' ') } : {}),
+      taskFolderId,
+      taskFolderRoot: taskRootPath,
+      members,
+      linkedRootEntries
+    }
   } catch (error) {
     await rollbackMaterialized(rollbacks, taskRootPath)
     throw error

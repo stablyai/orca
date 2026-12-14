@@ -174,13 +174,14 @@ export async function materializeCompanionMembersForWorktree(args: {
   branchName: string
   memberBaseBranches?: Record<string, string>
   refreshRemoteBase?: boolean
-  checkoutExistingBranch?: boolean
 }): Promise<{
   taskFolderId: string
+  staleBaseWarning?: string
   taskFolderRoot: string
   members: TaskFolderMemberCheckout[]
 }> {
   const { plan, taskRootPath, anchorCheckoutPath, branchName, memberBaseBranches } = args
+  const warnings: string[] = []
   const taskFolderId = crypto.randomUUID()
   const members: TaskFolderMemberCheckout[] = [
     {
@@ -230,14 +231,14 @@ export async function materializeCompanionMembersForWorktree(args: {
         continue
       }
 
-      const branchCreatedByOrca = await addTaskFolderGitMember({
+      await addTaskFolderGitMember({
         repoPath: companion.sourcePath,
         memberDisplayName: companion.displayName,
         memberOverrideBase: memberBaseBranches?.[companion.memberId],
         memberDefaultBase: companion.defaultBaseBranch,
         memberDefaultRemote: companion.defaultRemote,
         refreshRemoteBase: args.refreshRemoteBase,
-        checkoutExistingBranch: args.checkoutExistingBranch,
+        onWarning: (warning) => warnings.push(warning),
         checkoutPath,
         branchName
       })
@@ -245,7 +246,7 @@ export async function materializeCompanionMembersForWorktree(args: {
         kind: 'git',
         sourcePath: companion.sourcePath,
         checkoutPath,
-        ...(branchCreatedByOrca ? { createdBranch: branchName } : {})
+        createdBranch: branchName
       })
 
       await copyCompanionIncludedFiles(companion.sourcePath, checkoutPath)
@@ -274,7 +275,7 @@ export async function materializeCompanionMembersForWorktree(args: {
         branch: branchName,
         ...(gitdirPath ? { gitdirPath } : {}),
         ...(gitMarkerInode ? { gitMarkerInode, gitMarkerIdentityOrigin: 'creation' as const } : {}),
-        branchCreatedByOrca
+        branchCreatedByOrca: true
       })
     }
 
@@ -294,7 +295,12 @@ export async function materializeCompanionMembersForWorktree(args: {
       JSON.stringify(record, null, 2),
       'utf8'
     )
-    return { taskFolderId, taskFolderRoot: taskRootPath, members }
+    return {
+      ...(warnings.length ? { staleBaseWarning: warnings.join(' ') } : {}),
+      taskFolderId,
+      taskFolderRoot: taskRootPath,
+      members
+    }
   } catch (error) {
     await rollbackTaskFolderItems(rollbacks, taskRootPath)
     throw error

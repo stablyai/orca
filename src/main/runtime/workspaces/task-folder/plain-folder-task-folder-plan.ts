@@ -100,6 +100,7 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
   fallbackId: string
 }): Promise<{
   taskFolderId: string
+  staleBaseWarning?: string
   taskFolderRoot: string
   members: TaskFolderMemberCheckout[]
 } | null> {

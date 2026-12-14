@@ -112,6 +112,19 @@ async function statusToken(
       unstaged.slice(i, i + 16).map(async (change) => {
         try {
           const stat = await fs.lstat(path.join(root, change.path), { bigint: true })
+          if (stat.isDirectory()) {
+            // An already modified gitlink keeps the same porcelain and directory times across commits.
+            const head = await runProcess({
+              program: 'git',
+              args: [...windowsLongPathGitArgs(root), 'rev-parse', '--verify', 'HEAD'],
+              cwd: path.join(root, change.path),
+              env: { ...process.env, GIT_CEILING_DIRECTORIES: root }
+            })
+            if (head.code !== 0 || head.stdoutTruncated) {
+              throw new Error(`Could not verify the nested checkout at ${change.path}`)
+            }
+            return head.stdout.trim()
+          }
           return [stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(':')
         } catch (error) {
           if (
@@ -170,6 +183,11 @@ async function queryRepoStatus(
         changes: [],
         error: result.stderr.trim() || `git status exited with code ${result.code}`
       }
+    }
+    if (result.stdoutTruncated) {
+      throw new Error(
+        'Git status was truncated. Reduce the change set and refresh before reviewing.'
+      )
     }
     const parsed = parsePorcelainV2Status(result.stdout)
     return {

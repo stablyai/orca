@@ -147,6 +147,7 @@ type MemberBase = {
   memberDefaultBase?: string
   memberDefaultRemote?: string
   refreshRemoteBase?: boolean
+  onWarning?: (warning: string) => void
 }
 
 async function resolveTaskFolderMemberBaseRef(args: MemberBase): Promise<string | undefined> {
@@ -205,10 +206,9 @@ async function resolveTaskFolderMemberBaseRef(args: MemberBase): Promise<string 
       }
       try {
         await runRemoteTrackingBaseFetch(args.repoPath, base, options, 30_000)
-      } catch (error) {
-        throw new Error(
-          `Could not refresh ${base.base} in "${args.memberDisplayName}". Check the remote and base branch.`,
-          { cause: error }
+      } catch {
+        args.onWarning?.(
+          `Could not refresh ${base.base} in "${args.memberDisplayName}". Using the cached base, which may be out of date.`
         )
       }
       return base.ref
@@ -228,24 +228,13 @@ export async function addTaskFolderGitMember(
   args: MemberBase & {
     branchName: string
     checkoutPath: string
-    checkoutExistingBranch?: boolean
   }
-): Promise<boolean> {
+): Promise<void> {
   const branch = assertSafeGitArg(args.branchName, 'branch')
   if (await taskFolderBranchExists(args.repoPath, branch)) {
-    if (!args.checkoutExistingBranch || args.memberOverrideBase?.trim()) {
-      throw new Error(
-        `Branch "${branch}" already exists in "${args.memberDisplayName}". Choose a different branch name.`
-      )
-    }
-    await runTaskFolderGit(args.repoPath, [
-      'worktree',
-      'add',
-      '--end-of-options',
-      args.checkoutPath,
-      branch
-    ])
-    return false
+    throw new Error(
+      `Branch "${branch}" already exists in "${args.memberDisplayName}". Choose a different branch name.`
+    )
   }
   const base = await resolveTaskFolderMemberBaseRef(args)
   await runTaskFolderGit(args.repoPath, [
@@ -268,5 +257,4 @@ export async function addTaskFolderGitMember(
       wslDistro ? { wslDistro } : {}
     )
   }
-  return true
 }
