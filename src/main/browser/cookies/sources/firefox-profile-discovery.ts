@@ -13,6 +13,8 @@ import {
 } from './firefox-profiles-ini'
 
 const PROBE_CONCURRENCY = 8
+// Firefox's crash reporter always creates these in its app-data dir, which Linux scans for profiles.
+const APP_DATA_NON_PROFILE_DIRS = new Set(['Crash Reports', 'Pending Pings'])
 
 export type FirefoxFolderStat = {
   isDirectory: () => boolean
@@ -110,8 +112,14 @@ export async function discoverFirefoxProfilesWithFs(
     let entries: string[] = []
     try {
       const dirEntries = await fsApi.readDirEntries(location.profilesRoot)
+      const rootIsAppData = location.iniDir === location.profilesRoot
       entries = dirEntries
-        .filter((e) => e.isDirectory() && fsApi.isSafeDirName(e.name))
+        .filter(
+          (e) =>
+            e.isDirectory() &&
+            fsApi.isSafeDirName(e.name) &&
+            !(rootIsAppData && APP_DATA_NON_PROFILE_DIRS.has(e.name))
+        )
         .map((e) => e.name)
     } catch (error) {
       const code = errnoCode(error)

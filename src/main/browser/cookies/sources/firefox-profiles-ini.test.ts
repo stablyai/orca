@@ -349,6 +349,26 @@ describe('discoverFirefoxProfiles and detectFirefox with profiles.ini', () => {
   )
 
   it.runIf(process.platform === 'linux')(
+    'does not list the crash reporter folders Firefox keeps beside Linux profiles as profiles',
+    async () => {
+      const root = firefoxIniDir()
+      createProfileDir(join(root, 'p8m4t7zb.default-release'))
+      createProfileDir(join(root, 'k3x9w2qa.unregistered'))
+      mkdirSync(join(root, 'Crash Reports', 'events'), { recursive: true })
+      mkdirSync(join(root, 'Pending Pings'))
+      writeIni(
+        root,
+        '[Profile0]\nName=default-release\nIsRelative=1\nPath=p8m4t7zb.default-release\n'
+      )
+
+      expect((await discoverFirefoxProfiles()).map((profile) => profile.directory)).toEqual([
+        'p8m4t7zb.default-release',
+        'k3x9w2qa.unregistered'
+      ])
+    }
+  )
+
+  it.runIf(process.platform === 'linux')(
     'discovers Firefox 147+ profiles under $XDG_CONFIG_HOME/mozilla/firefox when ~/.mozilla is absent',
     async () => {
       const xdgRoot = join(sandbox, '.config', 'mozilla', 'firefox')
