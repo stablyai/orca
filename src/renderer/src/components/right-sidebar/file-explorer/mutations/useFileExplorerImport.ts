@@ -104,12 +104,16 @@ export function useFileExplorerImport({
         toast.error(message.title, { description: message.description })
       }
       if (!destination || prepared.paths.length === 0) {
+        if (prepared.paths.length > 0) {
+          console.warn('[file-explorer] drop discarded: no folder took it')
+        }
         clearNativeDragState()
         return
       }
       await runWithFinally(
         async () => {
           const reportImportError = (err: unknown): void => {
+            console.warn('[file-explorer] drop import failed', err)
             toast.error(
               extractIpcErrorMessage(
                 err,
@@ -139,7 +143,7 @@ export function useFileExplorerImport({
               },
               prepared.paths,
               destinationDir,
-              { assertCurrent: guard.assertCurrent }
+              { assertCurrent: guard.assertCurrent, wake: true }
             )
 
             const imported = results.filter((r) => r.status === 'imported')

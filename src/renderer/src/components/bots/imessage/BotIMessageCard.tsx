@@ -25,7 +25,7 @@ import { WhoCanAskInset } from '../BotWhoCanAskInsetList'
 
 type Operation = IMessageManagement['operation']
 function pauseDetail(t: Translate, card: IMessageCard, name: string) {
-  switch (card.problem) {
+  switch (card.deliveryUnknown ? undefined : card.problem) {
     case 'account':
       return t('bots.imessage.problemAccount', 'Messages is using a different account.')
     case 'chat':

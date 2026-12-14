@@ -89,7 +89,7 @@ export function InlineUsageBars({
 
   return (
     <div
-      className={`grid w-full items-center gap-1.5 ${isFetching ? 'animate-pulse motion-reduce:animate-none' : ''}`}
+      className={`grid w-full grid-cols-[2rem_minmax(0,1fr)_minmax(2rem,auto)_minmax(2.75rem,auto)] items-center gap-x-1 gap-y-1.5 ${isFetching ? 'animate-pulse motion-reduce:animate-none' : ''}`}
     >
       {usageWindows.map((window) => {
         const resetsAt =
@@ -110,7 +110,7 @@ export function InlineUsageBars({
           <div
             key={window.key}
             role="img"
-            className="flex min-w-0 items-center gap-1 text-3xs text-muted-foreground"
+            className="col-span-full grid min-w-0 grid-cols-subgrid items-center text-3xs text-muted-foreground"
             aria-label={`${window.label}: ${formatUsagePercentageLabel(window.used, display, t)}${
               resetsAt == null
                 ? ''
@@ -119,22 +119,22 @@ export function InlineUsageBars({
                   : `, ${t('auto.components.status.bar.InlineUsageBars.resetsIn', 'resets in {{duration}}', { duration: resetDuration })}`
             }`}
           >
-            <span className="w-8 shrink-0 truncate">{window.label}</span>
-            <div className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">
+            <span className="truncate">{window.label}</span>
+            <div className="h-1 overflow-hidden rounded-full bg-muted">
               <div
                 className={`h-full rounded-full ${usageBarClass(window.used)}`}
                 style={{ width: `${getDisplayedUsagePercentage(window.used, display)}%` }}
               />
             </div>
-            <span className="w-8 shrink-0 text-right tabular-nums">
+            <span className="text-right tabular-nums">
               {formatBareUsagePercentage(window.used, display, t)}
             </span>
-            <span className="w-11 shrink-0 break-all text-right tabular-nums">{resetDuration}</span>
+            <span className="text-right break-keep tabular-nums">{resetDuration}</span>
           </div>
         )
       })}
       {emptyState ? (
-        <span className="text-3xs text-muted-foreground">
+        <span className="col-span-full text-3xs text-muted-foreground">
           {emptyState.kind === 'sign-in'
             ? t('auto.components.status.bar.StatusBar.f19a63e7cd', 'Sign in to see usage')
             : emptyState.statusLabel}

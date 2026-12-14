@@ -237,4 +237,27 @@ describe('parseBotToolPaste', () => {
       args: ['docs-mcp']
     })
   })
+
+  it('joins backslash-continued start commands while still rejecting multi-line pastes', () => {
+    expect(parseBotToolPaste('FOO=1 npx -y \\\n  @scope/server-postgres', 'darwin')).toEqual({
+      name: 'postgres',
+      command: 'npx',
+      args: ['-y', '@scope/server-postgres'],
+      env: { FOO: '1' }
+    })
+    expect(parseBotToolPaste('npx -y \\\r\n  @scope/server-postgres', 'win32')).toEqual({
+      name: 'postgres',
+      command: 'npx',
+      args: ['-y', '@scope/server-postgres']
+    })
+    expect(() =>
+      parseBotToolPaste('npx -y @scope/server-postgres\nnpx -y @scope/server-github', 'darwin')
+    ).toThrow('balanced quotes')
+    expect(() =>
+      parseBotToolPaste('npx -y @scope/server-postgres\rnpx -y @scope/server-github', 'darwin')
+    ).toThrow('balanced quotes')
+    expect(() =>
+      parseBotToolPaste('claude mcp add a node x\rclaude mcp add b node y', 'darwin')
+    ).toThrow('balanced quotes')
+  })
 })

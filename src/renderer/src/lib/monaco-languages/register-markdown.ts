@@ -1,5 +1,4 @@
 import type * as Monaco from 'monaco-editor'
-import { withArkTsFences } from './arkts-markdown-fences'
 import {
   buildMarkdownHeadingSections,
   type MarkdownHeadingSection
@@ -45,7 +44,6 @@ export function registerMarkdownLanguage(monaco: MonacoModule): void {
     create: () =>
       import('./markdown-pierre-tokens')
         .then(({ createMarkdownTokensProvider }) => createMarkdownTokensProvider(monaco))
-        .then(withArkTsFences)
         .catch(async (error: unknown) => {
           console.warn('[markdown] @pierre/highlights failed to load; using Monarch', error)
           const { language } =
