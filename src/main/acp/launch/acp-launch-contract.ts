@@ -140,6 +140,10 @@ export type AcpLaunchSpec = {
     additionalDirs?: readonly string[]
     model?: string
   }): string[]
+  /** Extra arguments a tool-free run appends: the run starts in an empty folder, and an agent that
+   *  keeps its own session store would otherwise write the run into the user's history, where it
+   *  can neither be grouped (its folder is gone) nor recognized as Orca's. */
+  toolFreeArgs?(folder: string, args: readonly string[]): Promise<string[]>
   /** Filters user `agentDefaultArgs` down to flags compatible with this ACP server subcommand. */
   userLaunchArgs?(
     tokens: readonly string[],

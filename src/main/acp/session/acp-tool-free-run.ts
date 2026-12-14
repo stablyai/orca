@@ -41,7 +41,7 @@ export function withAcpToolFreeFolder(
       // Agents compare the session folder with their own resolved cwd (macOS /var is /private/var).
       const cwd = await realpath(folder.path)
       const composed = await part({ ...basis, launchDirectory: async () => cwd }, identity)
-      const { release } = composed.launch
+      const { release, spec, args } = composed.launch
       const releaseAll = async (): Promise<void> => {
         try {
           await release?.()
@@ -49,7 +49,14 @@ export function withAcpToolFreeFolder(
           await folder.remove()
         }
       }
-      return { ...composed, launch: { ...composed.launch, toolFree: { cwd }, release: releaseAll } }
+      // An agent that keeps its own session store would record this run in the user's history,
+      // where the missing folder leaves it ungroupable and unrecognizable as Orca's: let the agent
+      // keep those records in the same folder instead, so they leave with it.
+      const toolFreeArgs = spec.toolFreeArgs ? await spec.toolFreeArgs(folder.path, args) : args
+      return {
+        ...composed,
+        launch: { ...composed.launch, args: toolFreeArgs, toolFree: { cwd }, release: releaseAll }
+      }
     } catch (error) {
       await folder.remove()
       throw error

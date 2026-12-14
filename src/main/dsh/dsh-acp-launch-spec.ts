@@ -58,11 +58,15 @@ function dshInstallDirectories(input: {
   return [join(homePath, '.local', 'bin'), '/usr/local/bin']
 }
 
-/** Redirects a listing session's persistence to Orca's temp folder so user history stays untouched. */
-async function dshListingSessionFolderArgs(folder: string, args: string[]): Promise<string[]> {
+/** Redirects a session whose history is not the user's — a model listing, or a tool-free run such
+ *  as memory upkeep — to Orca's temp folder, so the user's own DSH history stays untouched. */
+export async function dshTemporarySessionFolderArgs(
+  folder: string,
+  args: string[]
+): Promise<string[]> {
   const sessionsRoot = join(folder, 'sessions')
   await mkdir(sessionsRoot, { recursive: true, mode: 0o700 })
-  const patchPath = join(folder, 'listing-persistence.patch.json')
+  const patchPath = join(folder, 'session-persistence.patch.json')
   const patch = JSON.stringify([
     { id: 'session-persistence-jsonl', config: { root: sessionsRoot } },
     { id: 'session-query-sqlite', disabled: true }
@@ -120,7 +124,7 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
     listingNamesConfiguredModel: false,
     inPrivateFolder: true,
     listsOnDemand: true,
-    argsInSessionFolder: dshListingSessionFolderArgs
+    argsInSessionFolder: dshTemporarySessionFolderArgs
   },
   modelConfigFiles: ({ env, homePath }) => {
     const dshHome = resolveDshHomeForEnv(env, homePath)
@@ -139,6 +143,7 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
     ]
   },
   instructions: deliverDshInstructions,
+  toolFreeArgs: dshTemporarySessionFolderArgs,
   absoluteMcpCommands: true,
   transcriptImport: DSH_TRANSCRIPT_IMPORT,
   sessionHistory: DSH_SESSION_HISTORY,
