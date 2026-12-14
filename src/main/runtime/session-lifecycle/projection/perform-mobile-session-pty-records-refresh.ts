@@ -19,6 +19,7 @@ import { includeTargetResolvedWorktree } from '../../workspaces/catalog/runtime-
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { navigationTargetsHost } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
+import { takeHostPickTicket } from '../../session-tabs/publication/host-tab-pick-order'
 import { isAutomaticTabActivation } from '../../../../shared/workspace-layout/tab-groups/tab-activation-intent'
 import { isWorktreeTerminalsSleepingError } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { sleptPaneAwaitsWake } from './slept-workspace-wake'
@@ -52,9 +53,9 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
   protected abstract shouldPersistHeadlessMobileSessionActivation(
     ...args: Parameters<MobileSessionNavigation['shouldPersistHeadlessMobileSessionActivation']>
   ): ReturnType<MobileSessionNavigation['shouldPersistHeadlessMobileSessionActivation']>
-  protected abstract claimHostTabPick(
-    ...args: Parameters<MobileSessionNavigation['claimHostTabPick']>
-  ): ReturnType<MobileSessionNavigation['claimHostTabPick']>
+  protected abstract saveHeadlessHostTabPick(
+    ...args: Parameters<MobileSessionNavigation['saveHeadlessHostTabPick']>
+  ): ReturnType<MobileSessionNavigation['saveHeadlessHostTabPick']>
   protected abstract activateHeadlessMobileSessionTerminalTab(
     ...args: Parameters<MobileSessionNavigation['activateHeadlessMobileSessionTerminalTab']>
   ): ReturnType<MobileSessionNavigation['activateHeadlessMobileSessionTerminalTab']>
@@ -140,6 +141,7 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
   ): Promise<RuntimeMobileSessionTabActivationResult> {
     const navigation = opts.navigation ?? (opts.notifyClients === false ? 'caller' : 'all')
     const targetsHost = navigationTargetsHost(navigation)
+    const ticket = opts.hostPickTicket ?? takeHostPickTicket()
     const explicitWorktreeId = this.getExplicitSessionWorktreeIdSelector(worktreeSelector)
     let worktreeId =
       explicitWorktreeId ?? (await this.resolveWorkspaceSelector(worktreeSelector)).id
@@ -167,7 +169,10 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
     const check = (sessionId?: string, actualWorktreeId = worktreeId) =>
       opts.beforeActivate?.({ sessionId, worktreeId: toWireWorkspaceId(actualWorktreeId) })
     check(tab.type === 'agent-session' ? tab.sessionId : undefined)
-    const saveHostPick = targetsHost ? this.claimHostTabPick(worktreeId) : null
+    const { hostPicks } = this.mobileSessionTabsByWorktree
+    if (targetsHost) {
+      hostPicks.record(worktreeId, ticket)
+    }
     if (tab.type === 'terminal') {
       // Serve-created/restored tabs may lack renderer adoption; materialize locally even when phone-only navigation suppresses desktop focus.
       const automatic = isAutomaticTabActivation(opts.intent)
@@ -269,9 +274,12 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
       if (targetsHost && (!windowOwns(worktreeId) || !this.notifier?.focusTerminal)) {
         if (
           !targetTab.isActive &&
+          hostPicks.isLatest(worktreeId, ticket) &&
           this.shouldPersistHeadlessMobileSessionActivation(snapshot!, targetTab)
         ) {
-          this.activateHeadlessMobileSessionTerminalTab(worktreeId, snapshot!, targetTab)
+          hostPicks.credit(ticket, () =>
+            this.activateHeadlessMobileSessionTerminalTab(worktreeId, snapshot!, targetTab)
+          )
         }
       } else if (targetsHost) {
         this.notifier?.focusTerminal?.(targetTab.parentTabId, worktreeId, targetTab.leafId)
@@ -291,7 +299,7 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
     }
     // A window owns desktop order/group authority; without one the host records the pick itself.
     if (targetsHost && (!windowOwns(worktreeId) || !this.notifier?.focusEditorTab)) {
-      saveHostPick?.(tab.id)
+      this.saveHeadlessHostTabPick(worktreeId, tab.id, ticket)
     } else if (targetsHost) {
       this.notifier?.focusEditorTab?.(tab.id, worktreeId)
     }

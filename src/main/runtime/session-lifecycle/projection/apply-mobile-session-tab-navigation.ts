@@ -4,6 +4,8 @@ import {
   selectMobileSessionTab
 } from '../../session-tabs/layout/mobile-session-tab-selection'
 import {
+  savedPickLags,
+  withLivePickHistory,
   withSavedActiveSessionTab,
   withSavedActiveTerminalPane
 } from '../../session-tabs/layout/saved-active-session-tab'
@@ -225,33 +227,27 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
     )
   }
 
-  private readonly latestHostTabPicks = new Map<string, symbol>()
-
-  /** Claims the host's pick before any wait; the returned save of a chat, editor or browser tab is
-   *  dropped if a later request or change moved the host meanwhile. */
-  protected claimHostTabPick(worktreeId: string): (tabId: string) => void {
-    const pick = Symbol()
-    this.latestHostTabPicks.set(worktreeId, pick)
-    const shownBefore = this.mobileSessionTabsByWorktree.get(worktreeId)?.activeTabId
-    return (tabId) => {
-      const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
-      const tab = snapshot?.tabs.find((candidate) => candidate.id === tabId)
-      if (
-        !snapshot ||
-        !tab ||
-        this.latestHostTabPicks.get(worktreeId) !== pick ||
-        (snapshot.activeTabId !== shownBefore && snapshot.activeTabId !== tabId) ||
-        this.windowOwnsMobileSessionSelection(snapshot)
-      ) {
-        return
-      }
-      const next = selectMobileSessionTab(
-        { ...snapshot, snapshotVersion: snapshot.snapshotVersion + 1 },
-        tab
-      )
-      this.persistHeadlessActiveSessionTab(worktreeId, tab, next)
-      this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, next))
+  /** Saves and publishes a chat, editor or browser pick no window will, unless a newer one stands. */
+  protected saveHeadlessHostTabPick(worktreeId: string, tabId: string, ticket: number): void {
+    const snapshots = this.mobileSessionTabsByWorktree
+    const snapshot = snapshots.get(worktreeId)
+    const tab = snapshot?.tabs.find((candidate) => candidate.id === tabId)
+    if (
+      !snapshot ||
+      !tab ||
+      !snapshots.hostPicks.stands(worktreeId, ticket, snapshot.activeTabId, tabId) ||
+      (windowOwns(worktreeId) && this.windowOwnsMobileSessionSelection(snapshot))
+    ) {
+      return
     }
+    const next = withLivePickHistory(
+      snapshot,
+      selectMobileSessionTab({ ...snapshot, snapshotVersion: snapshot.snapshotVersion + 1 }, tab)
+    )
+    this.persistHeadlessActiveSessionTab(worktreeId, tab, next)
+    snapshots.hostPicks.credit(ticket, () =>
+      this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, next))
+    )
   }
 
   protected activateHeadlessMobileSessionTerminalTab(
@@ -269,7 +265,7 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
       activeTab,
       snapshot.tabGroups
     )
-    const nextSnapshot = selectMobileSessionTab(
+    const selected = selectMobileSessionTab(
       {
         ...snapshot,
         activeGroupId:
@@ -284,6 +280,7 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
       },
       activeTab
     )
+    const nextSnapshot = withLivePickHistory(snapshot, selected)
     this.persistHeadlessActiveSessionTab(worktreeId, activeTab, nextSnapshot)
     this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, nextSnapshot))
   }
@@ -305,7 +302,7 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
     )
   }
 
-  /** Main's layout close leaves a headless group with no pick; save the one clients were handed. */
+  /** A layout close leaves a headless group's saved pick empty or behind; save the one clients got. */
   protected async persistHeadlessCloseSuccessors(
     queued: Promise<void>,
     worktreeIds: readonly string[]
@@ -315,11 +312,13 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
       const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
       const successor = snapshot && resolveMobileSessionActiveTab(snapshot, snapshot.tabs)
       const session = this.getWorkspaceSessionForWorktree(worktreeId)
-      const group = session?.tabGroups?.[worktreeId]?.find(
-        (candidate) => candidate.id === snapshot?.activeGroupId
-      )
       const windowSaves = windowOwns(worktreeId) && this.hasAuthoritativeWindow()
-      if (!windowSaves && successor && group?.activeTabId === null) {
+      if (
+        !windowSaves &&
+        session &&
+        successor &&
+        savedPickLags(session, worktreeId, snapshot, successor)
+      ) {
         this.persistHeadlessActiveSessionTab(worktreeId, successor, snapshot)
       }
     }

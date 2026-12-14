@@ -1,8 +1,14 @@
 // A windowless host has no desktop to record which tab is shown, so the runtime must.
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import { rig, settleTeammateRig } from '../../../bots/team-share/teammate-tabs.test-support'
+import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+import {
+  rig,
+  settleTeammateRig,
+  TEAMMATE
+} from '../../../bots/team-share/teammate-tabs.test-support'
 import {
   openTerminal,
   startTerminalsOnTheHost
@@ -12,48 +18,145 @@ import { chatTabCommandsSettled } from '../../terminal/layout/session-layout-app
 
 afterEach(settleTeammateRig)
 
-it("saves a headless host's chat pick, and on closing it the tab the desktop would show", async () => {
+/** A windowless host with one terminal and three chats, the terminal the host's pick. */
+async function headlessHost() {
   const r = await rig()
   publishHeadlessRuntimeGraph(r.runtime)
   startTerminalsOnTheHost(r)
   const worktree = `id:${r.workspace}`
   const terminalRow = (await openTerminal(r, 'owner-desk')).id
-  const lastTerminal = terminalRow.split('::')[0]
   const chats: string[] = []
   for (let index = 0; index < 3; index += 1) {
     chats.push(await r.create('owner-desk', worktree))
     await chatTabCommandsSettled()
   }
-  const [, shown, rightNeighbour] = z.tuple([z.string(), z.string(), z.string()]).parse(chats)
-  const selection = async () => {
-    await chatTabCommandsSettled()
+  const [a, b, c] = z.tuple([z.string(), z.string(), z.string()]).parse(chats)
+  const pick = (tabId: string) =>
+    r.call('owner-desk', 'session.tabs.activate', { worktree, tabId, navigation: 'host' })
+  const list = r.runtime.listMobileSessionTabs.bind(r.runtime)
+  const listing = vi.spyOn(r.runtime, 'listMobileSessionTabs')
+  /** Holds the next activation in its first wait, as a slow tab listing does. */
+  const holdNext = (tabId: string) => {
+    const reached = Promise.withResolvers<void>()
+    const gate = Promise.withResolvers<void>()
+    listing.mockImplementationOnce(async (...args) => {
+      reached.resolve()
+      await gate.promise
+      return list(...args)
+    })
+    const done = pick(tabId)
     return {
-      listed: (await r.runtime.listMobileSessionTabs(r.workspace)).activeTabId,
-      saved: r.profile.getWorkspaceSession('local').tabGroups?.[r.workspace]?.[0]?.activeTabId,
-      lastTerminal: r.profile.getWorkspaceSession('local').activeTabIdByWorktree?.[r.workspace]
+      reached: reached.promise,
+      finish: async () => {
+        gate.resolve()
+        await done
+      }
     }
   }
+  const selection = async () => {
+    await chatTabCommandsSettled()
+    const session = r.profile.getWorkspaceSession('local')
+    const groups = session.tabGroups?.[r.workspace]
+    const active = session.activeGroupIdByWorktree?.[r.workspace]
+    return {
+      listed: (await list(r.workspace)).activeTabId,
+      saved: (groups?.find((group) => group.id === active) ?? groups?.[0])?.activeTabId,
+      lastTerminal: session.activeTabIdByWorktree?.[r.workspace]
+    }
+  }
+  await pick(terminalRow)
+  const terminal = terminalRow.split('::')[0]
+  const chat = (sessionId: string) => ({
+    listed: `agent-session:${sessionId}`,
+    saved: structuredAgentSessionTabId(sessionId),
+    lastTerminal: terminal
+  })
+  const onTerminal = { listed: terminalRow, saved: terminal, lastTerminal: terminal }
+  return { r, worktree, a, b, c, pick, holdNext, selection, chat, terminalRow, onTerminal }
+}
+
+it("saves a headless host's chat pick, and on closing it the tab the desktop would show", async () => {
+  const host = await headlessHost()
+  await host.pick(`agent-session:${host.b}`)
+  expect(await host.selection()).toEqual(host.chat(host.b))
+
+  await host.r.call('owner-desk', 'agentSession.close', { sessionId: host.b })
+  expect(await host.selection()).toEqual(host.onTerminal)
+})
+
+it('closes back to the pick shown before, not the neighbour', async () => {
+  const host = await headlessHost()
+  for (const sessionId of [host.c, host.a, host.b]) {
+    await host.pick(`agent-session:${sessionId}`)
+  }
+
+  await host.r.call('owner-desk', 'agentSession.close', { sessionId: host.b })
+  expect(await host.selection()).toEqual(host.chat(host.a))
+})
+
+it('ranks host picks by arrival, not by which listing finished first', async () => {
+  const host = await headlessHost()
+  const earlier = host.holdNext(`agent-session:${host.a}`)
+  await earlier.reached
+  const later = host.holdNext(`agent-session:${host.b}`)
+  await later.reached
+  await earlier.finish()
+  await later.finish()
+  expect(await host.selection()).toEqual(host.chat(host.b))
+
+  const overtaken = host.holdNext(`agent-session:${host.c}`)
+  await overtaken.reached
+  await host.pick(host.terminalRow)
+  await overtaken.finish()
+  expect(await host.selection()).toEqual(host.onTerminal)
+})
+
+it('drops a pending pick when the shown tab moved away and back meanwhile', async () => {
+  const host = await headlessHost()
+  const pending = host.holdNext(`agent-session:${host.a}`)
+  await pending.reached
+  const made = z.object({ tab: z.object({ parentTabId: z.string(), leafId: z.string() }) }).parse(
+    await host.r.call('owner-desk', 'session.tabs.createTerminal', {
+      worktree: host.worktree,
+      activate: true,
+      navigation: 'host'
+    })
+  )
+  await host.r.call('owner-desk', 'session.tabs.close', {
+    worktree: host.worktree,
+    tabId: `${made.tab.parentTabId}::${made.tab.leafId}`,
+    reason: 'user'
+  })
+  await chatTabCommandsSettled()
+  await pending.finish()
+  const { listed, saved } = await host.selection()
+  expect(listed).toBe(host.terminalRow)
+  expect(saved).not.toBe(host.chat(host.a).saved)
+})
+
+it("saves the owner's pick in a teammate's Home beside an open desktop window", async () => {
+  const r = await rig({ firstOpen: true })
+  publishHeadlessRuntimeGraph(r.runtime)
+  startTerminalsOnTheHost(r)
+  const worktree = `id:${r.home}`
+  await r.list('mate-desk', worktree)
+  const home = personWorkspaceKey({
+    folderWorkspaceId: r.home.slice('folder:'.length),
+    ...TEAMMATE
+  })
+  const first = await r.create('mate-desk', worktree)
+  await r.create('mate-desk', worktree)
+  await chatTabCommandsSettled()
+  r.runtime.attachWindow(1)
+  await r.runtime.syncWindowGraph(1, { tabs: [], leaves: [], mobileSessionTabs: [] })
 
   await r.call('owner-desk', 'session.tabs.activate', {
     worktree,
-    tabId: terminalRow,
-    navigation: 'host'
+    tabId: `agent-session:${first}`,
+    navigation: 'host',
+    person: { accountId: TEAMMATE.accountId }
   })
-  await r.call('owner-desk', 'session.tabs.activate', {
-    worktree,
-    tabId: `agent-session:${shown}`,
-    navigation: 'host'
-  })
-  expect(await selection()).toEqual({
-    listed: `agent-session:${shown}`,
-    saved: structuredAgentSessionTabId(shown),
-    lastTerminal
-  })
-
-  await r.call('owner-desk', 'agentSession.close', { sessionId: shown })
-  expect(await selection()).toEqual({
-    listed: `agent-session:${rightNeighbour}`,
-    saved: structuredAgentSessionTabId(rightNeighbour),
-    lastTerminal
-  })
+  await chatTabCommandsSettled()
+  const groups = r.profile.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION).tabGroups?.[home]
+  expect(groups?.map((group) => group.activeTabId)).toEqual([structuredAgentSessionTabId(first)])
 })
