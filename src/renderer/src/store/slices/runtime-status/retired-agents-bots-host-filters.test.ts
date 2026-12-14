@@ -110,6 +110,39 @@ describe('a pruned Bots filter the Bots menu cannot show', () => {
     expect(removeW(bots, groups).botsVisibleHostIds).toEqual([LOCAL_EXECUTION_HOST_ID])
   })
 
+  it('keeps the filter while any kept host runs a bot, though another runs none', () => {
+    const store = createTestStore()
+    store.getState().setRuntimeEnvironments(machines)
+    store.getState().setBotsVisibleHostIds([LOCAL_EXECUTION_HOST_ID, KEPT, W])
+    botHosts.bots = [KEPT]
+
+    store.getState().setRuntimeEnvironments(machines.filter((machine) => machine.id === 'laptop'))
+
+    expect(store.getState().botsVisibleHostIds).toEqual([LOCAL_EXECUTION_HOST_ID, KEPT])
+  })
+
+  it('keeps a managed server saved by its SSH id whose bots run under its server id', () => {
+    const server = publicRuntimeEnvironment({
+      id: 'srv',
+      orcadDeployment: {
+        kind: 'ssh',
+        sshTargetId: 'box',
+        sshTargetGeneration: 1,
+        localPort: 6768,
+        remotePort: 6768
+      }
+    })
+    const store = createTestStore()
+    store.getState().setRuntimeEnvironments([server, ...machines])
+    const sshRow = toSshExecutionHostId('box')
+    store.getState().setBotsVisibleHostIds([sshRow, W])
+    botHosts.bots = [toRuntimeExecutionHostId('srv')]
+
+    store.getState().setRuntimeEnvironments([server])
+
+    expect(store.getState().botsVisibleHostIds).toEqual([sshRow])
+  })
+
   it("keeps a managed server's row whose bots run under its SSH id", () => {
     const server = publicRuntimeEnvironment({
       id: 'srv',
