@@ -95,3 +95,32 @@ export function noticeResumeGaveUp(
     console.warn('[orchestration] could not tell the Run a lost worker stays lost', lost, error)
   }
 }
+
+/** A host fell silent with this worker: it may still run there, so only the owner can call it gone. */
+export function noticeAwayNotReplaced(
+  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'notifyMessageArrived'>,
+  away: { taskId: string; dispatchId: string; environmentId: string }
+): void {
+  try {
+    const db = runtime.getOrchestrationDb()
+    const task = db.getTask(away.taskId)
+    const id = `msg_away_not_replaced_${away.dispatchId}`
+    if (!task || db.getMessageById(id)) {
+      return
+    }
+    const message = db.insertMessage({
+      id,
+      from: 'orca',
+      to: `run:${task.run_id}`,
+      subject: `Worker for ${away.taskId} is on a host that stopped answering`,
+      body: `Dispatch ${away.dispatchId} runs on a host that went away without proof it stopped, so Orca does not start a second copy. If that host is down, run orca orchestration server-lost --server ${away.environmentId} and Orca resumes the worker elsewhere; if it comes back, the worker continues there.`,
+      type: 'status',
+      priority: 'normal',
+      payload: JSON.stringify({ kind: 'worker_away_not_replaced', ...away }),
+      runId: task.run_id
+    })
+    runtime.notifyMessageArrived(message.to_handle, message.type)
+  } catch (error) {
+    console.warn('[orchestration] could not tell the Run its worker host went away', away, error)
+  }
+}

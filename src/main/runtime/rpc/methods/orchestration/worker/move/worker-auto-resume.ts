@@ -4,6 +4,7 @@ import { getRemoteDispatch } from '../../../../../orchestration/db/remote-owned/
 import { getRemoteRunLink } from '../../../../../orchestration/db/remote-owned/remote-run-links'
 import { getTaskMoveGeneration } from '../../../../../orchestration/db/session-archive/session-archive-records'
 import { callRemoteOwnedServer } from '../../../../../orchestration/federation/remote-owned/remote-owned-calls'
+import { errorMessage } from '../../../../../../../shared/errors/error-message'
 import { noteWorkerSuperseded } from './worker-superseded-hooks'
 import {
   moveCallerForTask,
@@ -13,7 +14,7 @@ import {
   stillLost,
   takeResumeRefusal
 } from './resume-candidates'
-import { noticeResumeGaveUp } from './worker-move-notice'
+import { noticeAwayNotReplaced, noticeResumeGaveUp } from './worker-move-notice'
 import { replaceWithinDeadline } from './worker-move-stuck-resume'
 import { parkedPoolPods } from '../../../../../orchestration/worker-join/pool-manager/parked-pool-pods'
 import { isFleetRunDispatch } from '../../../../../../automations/fleet/automation-fleet-dispatches'
@@ -22,13 +23,14 @@ import {
   readDispatchLeaseEvent,
   readServerAwayEvent,
   readServerWokeEvent,
-  type DispatchLeaseEvent
+  type DispatchLeaseEvent,
+  type ServerAwayEvent
 } from './worker-move-leases'
 
 /** A lost worker is resumed elsewhere at most this many times, each after its backoff. */
 export const AUTO_RESUME_BACKOFF_MS = [30_000, 120_000, 480_000] as const
 const SUPERSEDE_TIMEOUT_MS = 30_000
-// Away for these reasons a host's work moves (after this grace); a suspended pool resumes in place.
+// Away for these reasons past this grace, the Run is told to recover its worker; a suspended pool resumes in place.
 const AWAY_GRACE_MS: ReadonlyMap<string, number> = new Map([
   ['notice', 0],
   ['laptop_silent', 120_000]
@@ -101,15 +103,8 @@ export class WorkerAutoResume {
       return
     }
     const away = readServerAwayEvent(raw)
-    // A pool pod deleted with its volume kept is parked away, its agent gone with the pod.
-    const parked = away?.awayReason === 'pool_suspended' && parkedPoolPods().has(away.environmentId)
-    const grace = parked ? 0 : away ? AWAY_GRACE_MS.get(away.awayReason ?? '') : undefined
-    if (away && grace !== undefined) {
-      // A sleeping host's work moves from its last finished turn; the waking copy is a zombie. A
-      // host that only fell silent gets a grace first, so a network blip moves nothing.
-      for (const dispatchId of away.dispatchIds) {
-        this.resumeAway(dispatchId, away.environmentId, grace)
-      }
+    if (away) {
+      this.observeAway(away)
       return
     }
     const event = readDispatchLeaseEvent(raw)
@@ -130,7 +125,27 @@ export class WorkerAutoResume {
     }
   }
 
-  private resumeAway(dispatchId: string, environmentId: string, graceMs: number): void {
+  /**
+   * Only a parked pool pod is proven gone (its pod deleted): its work moves at once. Silence alone
+   * may hide a worker still running (a partition), so after a grace the Run is told how to recover.
+   */
+  private observeAway(away: ServerAwayEvent): void {
+    const parked = away.awayReason === 'pool_suspended' && parkedPoolPods().has(away.environmentId)
+    const grace = parked ? 0 : AWAY_GRACE_MS.get(away.awayReason ?? '')
+    if (grace === undefined) {
+      return
+    }
+    for (const dispatchId of away.dispatchIds) {
+      this.afterAway(dispatchId, away.environmentId, grace, parked)
+    }
+  }
+
+  private afterAway(
+    dispatchId: string,
+    environmentId: string,
+    graceMs: number,
+    parked: boolean
+  ): void {
     const db = this.deps.runtime.getOrchestrationDb()
     const record = getRemoteDispatch(db, dispatchId)
     // An automation's run places itself again by its own retries.
@@ -145,11 +160,16 @@ export class WorkerAutoResume {
     }
     const timer = this.deps.setTimer(() => {
       this.pending.delete(dispatchId)
-      // An ordinary wake within the grace leaves the worker in place.
-      if (serverLeaseStates(this.deps.runtime).get(environmentId) === 'away') {
-        void this.resume(event, { away: true })
-      } else if (stillLost(this.deps.runtime, dispatchId)) {
-        this.schedule(event)
+      // Lost meanwhile (the owner confirmed it): its own dispatch_lost found this timer pending.
+      if (stillLost(this.deps.runtime, dispatchId)) {
+        if (parked) {
+          void this.resume(event)
+        } else {
+          this.schedule(event)
+        }
+      } else if (serverLeaseStates(this.deps.runtime).get(environmentId) === 'away') {
+        // An ordinary wake within the grace leaves the worker in place.
+        noticeAwayNotReplaced(this.deps.runtime, event)
       }
     }, graceMs)
     this.pending.set(dispatchId, timer)
@@ -166,6 +186,7 @@ export class WorkerAutoResume {
     const delay = AUTO_RESUME_BACKOFF_MS[used]
     if (delay === undefined) {
       console.warn('[orchestration] lost worker not resumed again: attempts used up', event)
+      this.tries.delete(event.dispatchId)
       noticeResumeGaveUp(this.deps.runtime, event, takeResumeRefusal(event.dispatchId))
       return
     }
@@ -180,14 +201,28 @@ export class WorkerAutoResume {
   private cancel(dispatchId: string): void {
     this.pending.get(dispatchId)?.cancel()
     this.pending.delete(dispatchId)
-    this.tries.delete(dispatchId)
+    this.settle(dispatchId)
   }
 
-  private async resume(event: DispatchLeaseEvent, options: { away?: true } = {}): Promise<void> {
+  private settle(dispatchId: string): void {
+    this.tries.delete(dispatchId)
+    takeResumeRefusal(dispatchId)
+  }
+
+  private async resume(event: DispatchLeaseEvent): Promise<void> {
+    try {
+      await this.resumeOnce(event)
+    } catch (error) {
+      console.warn('[orchestration] resuming a lost worker threw', event.dispatchId, error)
+      this.schedule(event)
+    }
+  }
+
+  private async resumeOnce(event: DispatchLeaseEvent): Promise<void> {
     const { runtime } = this.deps
     // The lease may have recovered or been settled while this waited.
-    if (!options.away && !stillLost(runtime, event.dispatchId)) {
-      this.tries.delete(event.dispatchId)
+    if (!stillLost(runtime, event.dispatchId)) {
+      this.settle(event.dispatchId)
       return
     }
     const candidates = await this.deps.candidates(event)
@@ -199,17 +234,12 @@ export class WorkerAutoResume {
           target,
           from: moveCallerForTask(runtime, event.taskId, AUTO_RESUME_CALLER)
         })
-        this.tries.delete(event.dispatchId)
+        this.settle(event.dispatchId)
         return
       } catch (error) {
         // Refused before anything ran (no agent CLI there, no project): the next server may take it.
-        noteResumeRefusal(event.dispatchId, `${target}: ${errorText(error)}`)
-        console.warn(
-          '[orchestration] resuming a lost worker failed',
-          event.dispatchId,
-          target,
-          error
-        )
+        noteResumeRefusal(event.dispatchId, `${target}: ${errorMessage(error)}`)
+        console.warn('[orchestration] resuming a lost worker failed', event.dispatchId, target)
       }
     }
     this.schedule(event)
@@ -295,10 +325,6 @@ export class WorkerAutoResume {
       console.warn('[orchestration] stopping a replaced worker failed', event.dispatchId, error)
     )
   }
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 const autoResumes = new WeakMap<OrcaRuntimeService, WorkerAutoResume>()
