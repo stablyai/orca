@@ -51,3 +51,16 @@ it('round-trips a Gitea subpath review without crossing its port, base path or p
     url: 'https://github.com/team/project/pull/99'
   })
 })
+
+it('keeps Gitea installation-prefix case while matching repository-coordinate aliases', () => {
+  const reference = parseWorkspaceReferenceUrl(
+    'https://forge.example/Forge/Team/Project/pulls/99',
+    'gitea'
+  )
+  const alias = parseWorkspaceReferenceQuery('https://forge.example/Forge/team/project/pulls/99')
+  const otherInstallation = parseWorkspaceReferenceQuery(
+    'https://forge.example/forge/team/project/pulls/99'
+  )
+  expect(matchesWorkspaceReferenceQuery(reference, alias)).toBe(true)
+  expect(matchesWorkspaceReferenceQuery(reference, otherInstallation)).toBe(false)
+})

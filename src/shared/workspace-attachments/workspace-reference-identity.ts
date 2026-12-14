@@ -31,8 +31,7 @@ function referenceHostProvider(host: string): WorkspaceAttachment['provider'] | 
 
 const CASE_INSENSITIVE_PATH_PROVIDERS: ReadonlySet<WorkspaceAttachment['provider']> = new Set([
   'github',
-  'gitlab',
-  'gitea'
+  'gitlab'
 ])
 
 function referenceUrl(input: string): URL {
@@ -227,10 +226,15 @@ export function getProvenWorkspaceReferenceIdentity(item: WorkspaceAttachment): 
           : parsed.number === item.number)
       ) {
         const url = new URL(parsed.url!)
-        // These hosts route case-insensitively; stored URLs keep the user's casing.
-        const path = CASE_INSENSITIVE_PATH_PROVIDERS.has(parsed.provider)
-          ? url.pathname.toLowerCase()
-          : url.pathname
+        // Gitea installation paths retain their case; only repository coordinates fold.
+        const path =
+          parsed.provider === 'gitea'
+            ? url.pathname.replace(/\/[^/]+\/[^/]+\/(?:pulls|issues)\/\d+$/, (route) =>
+                route.toLowerCase()
+              )
+            : CASE_INSENSITIVE_PATH_PROVIDERS.has(parsed.provider)
+              ? url.pathname.toLowerCase()
+              : url.pathname
         // GitLab serves one issue at both /-/issues/N and /-/work_items/N.
         const canonicalPath =
           parsed.provider === 'gitlab'

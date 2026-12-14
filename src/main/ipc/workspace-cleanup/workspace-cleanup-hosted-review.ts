@@ -295,8 +295,11 @@ export function matchesWorkspaceCleanupHostedReview(
     number: evidence.number,
     url: evidence.url
   })
+  // Require the same scheme as well as the proven host, port and repository path.
   return (
     identity !== undefined &&
-    (attachment.url === undefined || getProvenWorkspaceReferenceIdentity(attachment) === identity)
+    (attachment.url === undefined ||
+      (getProvenWorkspaceReferenceIdentity(attachment) === identity &&
+        new URL(attachment.url).protocol === new URL(evidence.url).protocol))
   )
 }

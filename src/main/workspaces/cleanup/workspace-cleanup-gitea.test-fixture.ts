@@ -81,7 +81,11 @@ export function git(cwd: string, args: string[]): string {
   ).trim()
 }
 
-export async function createGiteaCleanupFixture(bot: boolean, idleDays = 0) {
+export async function createGiteaCleanupFixture(
+  bot: boolean,
+  idleDays = 0,
+  webBaseUrl = 'https://codeberg.org'
+) {
   const day = 24 * 60 * 60 * 1000
   const now = Date.now() + (idleDays > 0 ? (idleDays + 1) * day : 2 * 60 * 60 * 1000)
   vi.spyOn(Date, 'now').mockReturnValue(now)
@@ -92,7 +96,7 @@ export async function createGiteaCleanupFixture(bot: boolean, idleDays = 0) {
   git(repoPath, ['checkout', '-b', 'main'])
   git(repoPath, ['config', 'maintenance.auto', 'false'])
   git(repoPath, ['config', 'gc.auto', '0'])
-  git(repoPath, ['remote', 'add', 'origin', 'https://codeberg.org/cleanup/example.git'])
+  git(repoPath, ['remote', 'add', 'origin', `${webBaseUrl}/cleanup/example.git`])
   writeFileSync(join(repoPath, 'file.txt'), 'base\n')
   git(repoPath, ['add', '.'])
   git(repoPath, ['commit', '-m', 'init'])
@@ -163,7 +167,7 @@ export async function createGiteaCleanupFixture(bot: boolean, idleDays = 0) {
     title: 'Feature',
     state: 'closed',
     merged: true,
-    html_url: 'https://codeberg.org/cleanup/example/pulls/99',
+    html_url: `${webBaseUrl}/cleanup/example/pulls/99`,
     head: { sha: head, ref: 'feature' },
     updated_at: new Date(now).toISOString()
   }
@@ -171,7 +175,7 @@ export async function createGiteaCleanupFixture(bot: boolean, idleDays = 0) {
   let once = false
   let answered = false
   requestGitea.mockImplementation(async (baseUrl, path) => {
-    if (unavailable || baseUrl !== 'https://codeberg.org/api/v1') {
+    if (unavailable || baseUrl !== `${webBaseUrl}/api/v1`) {
       throw new Error('provider unavailable')
     }
     const match = /^\/repos\/cleanup\/example\/pulls\/(\d+)$/.exec(path)
@@ -183,7 +187,7 @@ export async function createGiteaCleanupFixture(bot: boolean, idleDays = 0) {
       const number = Number(match[1])
       return number === 99
         ? pr
-        : { ...pr, number, html_url: `https://codeberg.org/cleanup/example/pulls/${number}` }
+        : { ...pr, number, html_url: `${webBaseUrl}/cleanup/example/pulls/${number}` }
     }
     if (path === `/repos/cleanup/example/commits/${head}/status`) {
       return { statuses: [] }
