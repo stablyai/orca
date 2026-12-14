@@ -5,8 +5,15 @@ import {
 } from '../../filesystem/local-file-io/local-regular-file-read'
 import { MAX_HASHED_CONFIG_BYTES } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 import { assertJsonTextStructureWithinLimits } from '../../../shared/json-stream/json-text-structure-limit'
+import { withoutLeadingTerminalEscapes } from '../../../shared/json-stream/terminal-escape-prefix'
 import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
-import { OPENCODE_DEFAULT_VARIANT, openCodeVariantLabel } from './opencode-model-catalog-listing'
+import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { AcpModelConfigInput } from '../../acp/discovery/acp-model-discovery-policy'
+import {
+  OPENCODE_DEFAULT_VARIANT,
+  openCodeVariantLabel,
+  parseOpenCodeModelListing
+} from './opencode-model-catalog-listing'
 import { openCodeModelConfigFiles } from './opencode-model-config-files'
 
 const CONFIG_JSON_LIMITS = { structuralTokens: 64 * 1024, nestingDepth: 32 } as const
@@ -44,6 +51,25 @@ function parseJsoncObject(text: string): Record<string, unknown> | null {
     return errors.length === 0 && isRec(parsed) ? parsed : null
   } catch {
     return null
+  }
+}
+
+/** The service owns membership, while ACP can supply names and effort menus for matching IDs. */
+export function openCodeCatalogModels(stdout: string, input: AcpModelConfigInput) {
+  const sources = [...(input.configFiles?.values() ?? []), input.env.OPENCODE_CONFIG_CONTENT]
+  const disabled = new Set(
+    sources.flatMap((text) => {
+      const key = 'disabled_providers'
+      const ids = text?.includes(key) && parseJsoncObject(text.toString())?.[key]
+      return Array.isArray(ids) ? ids.filter(nonEmpty) : []
+    })
+  )
+  const listed = parseOpenCodeModelListing(withoutLeadingTerminalEscapes(stdout))
+  return (session: AgentSessionModelOption[]): AgentSessionModelOption[] => {
+    const byId = new Map(session.map((row) => [row.id, row]))
+    return (listed.length ? listed : session)
+      .filter(({ id }) => !disabled.has(id.split('/')[0]))
+      .map((row) => byId.get(row.id) ?? { ...row, effortsKnown: false as const })
   }
 }
 
