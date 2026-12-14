@@ -68,8 +68,12 @@ export function filterProjectTableRowsBySelectedRepos(
   table: GitHubProjectTable,
   lookupSlugMatches: ProjectRowSlugMatchLookup,
   slugIndexReady: boolean,
-  selectedRepoIds: ReadonlySet<string>
+  selectedRepoIds: ReadonlySet<string>,
+  scope: { allProjectsSelected: boolean; queryOverride?: string }
 ): GitHubProjectTable {
+  // GitHub can match a repository that hasn't been added to Orca. Its row opens by slug.
+  const includeUnregistered =
+    scope.allProjectsSelected && (scope.queryOverride ?? table.selectedView.filter).trim() !== ''
   const rows = table.rows.filter((row) => {
     // Drafts and restricted items belong to the Project, not a repository.
     // Keyed on kind so an older host's content-less Issue/PR rows stay hidden.
@@ -84,7 +88,9 @@ export function filterProjectTableRowsBySelectedRepos(
       selectedRepoIds
     })
     return (
-      resolution.status === 'selected_match' || resolution.status === 'ambiguous_selected_match'
+      resolution.status === 'selected_match' ||
+      resolution.status === 'ambiguous_selected_match' ||
+      (includeUnregistered && resolution.status === 'no_global_match')
     )
   })
   if (rows.length === table.rows.length && table.totalCount === rows.length) {

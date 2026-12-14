@@ -18,6 +18,10 @@ import {
   githubProjectHost,
   githubProjectIdentityKey
 } from '../../../../../shared/github/projects/project-identity'
+import {
+  getTaskEligibleRepos,
+  getTaskProjectPickerGroups
+} from '../../../../../shared/work-items/task-repo-selection'
 import type { ResolvedProjectSelection } from '../picker/project-picker-selection'
 import { listProjectViewsForRuntime } from '../picker/project-picker-runtime'
 import { filterProjectTableRowsBySelectedRepos } from './project-row-filtering'
@@ -35,6 +39,7 @@ export function useProjectViewTable(
   sourceTarget: RuntimeClientTarget
 ) {
   const settings = useAppStore((state) => state.settings)
+  const repos = useAppStore((state) => state.repos)
   const projectViewCache = useAppStore((state) => state.projectViewCache)
   const fetchProjectViewTable = appStoreActions.fetchProjectViewTable
   const activeProject = settings?.githubProjects?.activeProject ?? null
@@ -160,9 +165,16 @@ export function useProjectViewTable(
     }
   }, [activeProject, sourceTarget, sourceScope, viewListByProject])
 
+  const allProjectsSelected = useMemo(
+    () =>
+      getTaskProjectPickerGroups(getTaskEligibleRepos(repos), selectedRepoIds).every(({ repo }) =>
+        selectedRepoIds.has(repo.id)
+      ),
+    [repos, selectedRepoIds]
+  )
   const selectedRepoFingerprint = useMemo(
-    () => getSelectedRepoFingerprint(selectedRepoIds),
-    [selectedRepoIds]
+    () => getSelectedRepoFingerprint(selectedRepoIds, allProjectsSelected),
+    [selectedRepoIds, allProjectsSelected]
   )
   const filteredTable = useMemo(
     () =>
@@ -171,10 +183,18 @@ export function useProjectViewTable(
             table,
             lookupSlugMatches,
             slugIndexReady,
-            selectedRepoIds
+            selectedRepoIds,
+            { allProjectsSelected, queryOverride: currentAppliedOverride }
           )
         : null,
-    [lookupSlugMatches, selectedRepoIds, slugIndexReady, table]
+    [
+      allProjectsSelected,
+      currentAppliedOverride,
+      lookupSlugMatches,
+      selectedRepoIds,
+      slugIndexReady,
+      table
+    ]
   )
   const lastFilteredTableRef = useRef<CachedVisibleProjectTable | null>(null)
   const nextVisibleTableCache = getNextVisibleProjectTableCache({

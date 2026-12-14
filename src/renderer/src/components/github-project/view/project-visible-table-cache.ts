@@ -5,8 +5,11 @@ export type CachedVisibleProjectTable = {
   table: GitHubProjectTable
 }
 
-export function getSelectedRepoFingerprint(selectedRepoIds: ReadonlySet<string>): string {
-  return JSON.stringify([...selectedRepoIds].sort())
+export function getSelectedRepoFingerprint(
+  selectedRepoIds: ReadonlySet<string>,
+  allProjectsSelected: boolean
+): string {
+  return JSON.stringify([allProjectsSelected, [...selectedRepoIds].sort()])
 }
 
 export function getVisibleProjectTableCacheKey(
