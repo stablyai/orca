@@ -74,6 +74,8 @@ afterEach(() => {
 
 it('switches an idle bot chat at once through bots.chat.setAgent without staging a pick', async () => {
   const hook = renderHook(() => useNativeChatHarnessSwitch({ ...botArgs, turnRunning: false }))
+  // The command picker and the option pickers read this to offer the switch before the release.
+  expect(hook.result.current?.allowProviderSwitch).toBe(true)
   await act(async () => {
     expect(await hook.result.current?.switchTo('codex', CODEX.options)).toBe(true)
   })
@@ -120,6 +122,7 @@ it('keeps an ordinary chat unable to switch while unreleased', async () => {
   const hook = renderHook(() =>
     useNativeChatHarnessSwitch({ ...botArgs, bot: null, allowProviderSwitch: false })
   )
+  expect(hook.result.current?.allowProviderSwitch).toBeUndefined()
   await act(async () => {
     expect(await hook.result.current?.switchTo('codex')).toBe(false)
   })
