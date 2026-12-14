@@ -149,12 +149,12 @@ function containsImage(children: ReactNode): boolean {
   )
 }
 
-// A heading gets twice the block gap above it and sits close to what it introduces: the next
-// block drops its top margin so a wider one (tables, code) can't win the collapse. Blocks are
-// named because a `+ *` rule costs Blink style invalidation. Utilities, so item cards'
-// denser heading overrides still win.
+// A heading gets twice the 10px block gap above it and just the block gap under it, so it reads as
+// the start of what follows: blocks with wider margins (tables, code, quotes, headings) take the
+// block gap after a heading. Paragraphs and lists keep theirs, so item cards' denser heading
+// overrides space as before. Blocks are named because a `+ *` rule costs Blink style invalidation.
 const HEADING_SPACING =
-  'mt-5 mb-2 font-semibold first:mt-0 [&+:is(p,ul,ol,div,pre,blockquote,hr,h1,h2,h3,h4,h5,h6)]:mt-0'
+  'mt-5 mb-2.5 font-semibold first:mt-0 [&+:is(div,pre,blockquote,hr,h1,h2,h3,h4,h5,h6)]:mt-2.5'
 
 function nativeChatHeading(
   Tag: 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6',
