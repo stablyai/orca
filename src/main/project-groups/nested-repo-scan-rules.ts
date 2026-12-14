@@ -1,4 +1,12 @@
-import type { NestedRepoScanOptions } from '../../shared/project-group-types'
+import type { NestedRepoScanOptions } from '../../shared/project/groups/project-group-types'
+import {
+  compileGlobSegment,
+  compilePathSegments,
+  globSegmentMatches,
+  pathSegmentsMatch,
+  toWildmatchBytes,
+  type GlobSegment
+} from './gitignore-glob'
 
 export type NestedRepoDirectoryEntry = {
   name: string
@@ -17,6 +25,8 @@ export type NestedRepoScanFilesystem = {
 
 type IgnoreRule = {
   pattern: string
+  segmentPatterns: GlobSegment[]
+  memoizePathWalk: boolean
   negate: boolean
   basenameOnly: boolean
   baseSegments: string[]
@@ -72,7 +82,7 @@ export function normalizeNestedRepoScanOptions(options: unknown): NormalizedNest
   }
 }
 
-function shouldSkipDirectory(name: string, depth: number): boolean {
+export function shouldSkipNestedRepoDirectory(name: string, depth: number): boolean {
   if (VCS_METADATA_DIRS.has(name)) {
     return true
   }
@@ -80,36 +90,6 @@ function shouldSkipDirectory(name: string, depth: number): boolean {
     return true
   }
   return depth > 0 && name.startsWith('.')
-}
-
-function globSegmentMatches(pattern: string, value: string): boolean {
-  if (!pattern.includes('*') && !pattern.includes('?')) {
-    return pattern === value
-  }
-  const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&')
-  const regex = new RegExp(`^${escaped.replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]')}$`)
-  return regex.test(value)
-}
-
-function pathSegmentsMatch(patternSegments: string[], candidateSegments: string[]): boolean {
-  const matchFrom = (patternIndex: number, candidateIndex: number): boolean => {
-    if (patternIndex >= patternSegments.length) {
-      return candidateIndex >= candidateSegments.length
-    }
-    const pattern = patternSegments[patternIndex]
-    if (pattern === '**') {
-      return (
-        matchFrom(patternIndex + 1, candidateIndex) ||
-        (candidateIndex < candidateSegments.length && matchFrom(patternIndex, candidateIndex + 1))
-      )
-    }
-    return (
-      candidateIndex < candidateSegments.length &&
-      globSegmentMatches(pattern, candidateSegments[candidateIndex] ?? '') &&
-      matchFrom(patternIndex + 1, candidateIndex + 1)
-    )
-  }
-  return matchFrom(0, 0)
 }
 
 function parseGitignoreRules(content: string, baseSegments: string[]): IgnoreRule[] {
@@ -121,11 +101,18 @@ function parseGitignoreRules(content: string, baseSegments: string[]): IgnoreRul
       const negate = line.startsWith('!')
       const unprefixed = negate ? line.slice(1) : line
       const anchored = unprefixed.startsWith('/')
-      const pattern = unprefixed.replace(/^\/+/, '').replace(/\/+$/, '')
+      const pattern = toWildmatchBytes(unprefixed.replace(/^\/+/, '').replace(/\/+$/, ''))
+      const basenameOnly = !anchored && !pattern.includes('/')
+      const segmentPatterns = basenameOnly
+        ? [compileGlobSegment(pattern)]
+        : compilePathSegments(pattern)
       return {
         pattern,
+        segmentPatterns,
+        // Multiple ** segments can revisit pattern/candidate pairs exponentially.
+        memoizePathWalk: segmentPatterns.filter((segment) => segment === '**').length > 1,
         negate,
-        basenameOnly: !anchored && !pattern.includes('/'),
+        basenameOnly,
         baseSegments
       }
     })
@@ -138,20 +125,24 @@ export function isIgnoredNestedRepoDirectory(
   rules: IgnoreRule[]
 ): boolean {
   let ignored = false
+  const matchSegments = rules.length > 0 ? segments.map(toWildmatchBytes) : segments
   for (const rule of rules) {
     if (segments.length <= rule.baseSegments.length) {
       continue
     }
-    const relativeSegments = segments.slice(rule.baseSegments.length)
-    const patternSegments = rule.pattern.split('/')
+    // A rule without a slash tests only this folder's name: the scan never walks ignored folders.
     const matches = rule.basenameOnly
-      ? relativeSegments.some((segment) => globSegmentMatches(rule.pattern, segment))
-      : pathSegmentsMatch(patternSegments, relativeSegments)
+      ? globSegmentMatches(rule.segmentPatterns[0], matchSegments.at(-1) ?? '')
+      : pathSegmentsMatch(
+          rule.segmentPatterns,
+          matchSegments.slice(rule.baseSegments.length),
+          rule.memoizePathWalk
+        )
     if (matches) {
       ignored = !rule.negate
     }
   }
-  return ignored || shouldSkipDirectory(name, segments.length - 1)
+  return ignored || shouldSkipNestedRepoDirectory(name, segments.length - 1)
 }
 
 export async function readNestedRepoGitignoreRules(args: {

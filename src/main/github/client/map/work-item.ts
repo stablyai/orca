@@ -1,6 +1,8 @@
-import type { OwnerRepo } from '../../gh-utils'
+import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import { isDefaultGitHubHost } from '../../../../shared/github/repositories/repository-identity-key'
 import {
   authorFieldsFromUnknown,
+  createdAtFromUnknown,
   extractHeadOwnerLogin,
   usersFromUnknown,
   latestReviewsFromUnknown,
@@ -11,7 +13,10 @@ import {
   deriveWorkItemCheckSummary,
   type MainWorkItem
 } from './work-item-field-coercion'
-export function mapIssueWorkItem(item: Record<string, unknown>): MainWorkItem {
+export function mapIssueWorkItem(
+  item: Record<string, unknown>,
+  ownerRepo: OwnerRepo | null = null
+): MainWorkItem {
   return {
     id: `issue:${String(item.number)}`,
     type: 'issue',
@@ -29,8 +34,12 @@ export function mapIssueWorkItem(item: Record<string, unknown>): MainWorkItem {
           .filter(Boolean)
       : [],
     updatedAt: String(item.updated_at ?? item.updatedAt ?? ''),
+    ...createdAtFromUnknown(item),
     ...authorFieldsFromUnknown(item),
-    ...(item.assignees !== undefined ? { assignees: usersFromUnknown(item.assignees) } : {})
+    ...(typeof item.comments === 'number' ? { commentCount: item.comments } : {}),
+    ...(item.assignees !== undefined ? { assignees: usersFromUnknown(item.assignees) } : {}),
+    // GHES web URLs can name another host than the API; owner/repo stay URL-derived for renamed repos.
+    ...(ownerRepo?.host && !isDefaultGitHubHost(ownerRepo.host) ? { apiHost: ownerRepo.host } : {})
   }
 }
 
@@ -38,9 +47,8 @@ export function mapPullRequestWorkItem(
   item: Record<string, unknown>,
   baseOwnerRepo: OwnerRepo | null = null
 ): MainWorkItem {
-  // Why: fork PRs are disabled in the Start-from picker; compare head owner to the selected repo's owner.
   const headOwnerLogin = extractHeadOwnerLogin(item)
-  // Why: leave isCrossRepository undefined when the head owner is unknown, rather than falsely claiming "not a fork".
+  // Unknown head ownership must not be presented as proven same-repository.
   const isCrossRepository =
     headOwnerLogin !== null && baseOwnerRepo !== null
       ? headOwnerLogin !== baseOwnerRepo.owner
@@ -86,6 +94,7 @@ export function mapPullRequestWorkItem(
           .filter(Boolean)
       : [],
     updatedAt: String(item.updated_at ?? item.updatedAt ?? ''),
+    ...createdAtFromUnknown(item),
     ...authorFieldsFromUnknown(item),
     branchName:
       typeof item.head === 'object' && item.head !== null && 'ref' in item.head
@@ -122,12 +131,17 @@ export function mapPullRequestWorkItem(
       ? { checksSummary: deriveWorkItemCheckSummary(item.statusCheckRollup) }
       : {}),
     ...(mergeable ? { mergeable } : {}),
-    ...('autoMergeRequest' in item
-      ? { autoMergeEnabled: isAutoMergeEnabled(item.autoMergeRequest) }
+    ...('autoMergeRequest' in item || 'auto_merge' in item
+      ? { autoMergeEnabled: isAutoMergeEnabled(item.autoMergeRequest ?? item.auto_merge) }
       : {}),
-    ...('mergeStateStatus' in item
+    ...('mergeStateStatus' in item || 'mergeable_state' in item
       ? {
-          mergeStateStatus: typeof item.mergeStateStatus === 'string' ? item.mergeStateStatus : null
+          mergeStateStatus:
+            typeof item.mergeStateStatus === 'string'
+              ? item.mergeStateStatus
+              : typeof item.mergeable_state === 'string'
+                ? item.mergeable_state.toUpperCase()
+                : null
         }
       : {}),
     ...(typeof item.maintainerCanModify === 'boolean'

@@ -1,0 +1,308 @@
+import { normalizeFeatureTipIds } from '../../../../shared/feature-education/feature-tips'
+import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../shared/status-bar/status-bar-defaults'
+import type { StatusBarItem } from '../../../../shared/ui-chrome/ui-chrome-types'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { OnboardingChecklistState } from '../../../../shared/onboarding/onboarding-state-types'
+import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import { getDefaultOnboardingState } from '../../../../shared/onboarding/onboarding-defaults'
+import type { FeatureInteractionId } from '../../../../shared/feature-education/interactions/feature-interaction-catalog'
+import {
+  chatUiLaunchTipVariant,
+  parseChatUiLaunchTipAudience,
+  type ChatUiLaunchTipVariant
+} from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
+import { updateSettings as updateSettingsOperation } from '../../applying-settings/settings-update'
+import { getPersistedUI } from '../../applying-settings/ui-state-read'
+import { updatePersistedUI, type UIUpdateOperations } from '../../applying-settings/ui-state-update'
+import {
+  recordFeatureInteraction as recordFeatureInteractionOperation,
+  type FeatureInteractionOperations
+} from '../../applying-settings/feature-interaction-recording'
+
+import type { StoreRuntimeState } from '../store-runtime-state'
+import { persistGithubCache } from '../github-cache/github-cache-persistence'
+import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
+import { scheduleSave } from '../profile-writing/write-scheduling'
+import {
+  chatHistorySwitches,
+  createSettingsFlushRollback,
+  type ChatHistoryWrites
+} from './settings-flush-rollback'
+import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
+
+type ProfilePreferencesRuntime = Pick<
+  StoreRuntimeState,
+  | 'activeViewPreference'
+  | 'dataFile'
+  | 'githubCacheDirty'
+  | 'githubCachePersistedAt'
+  | 'githubCacheLegacyFileHash'
+  | 'githubCachePersistenceDisabled'
+  | 'githubCachePersistTimer'
+  | 'githubCacheRetryDelayMs'
+  | 'githubCacheWriteListeners'
+  | 'profileMaintenancePending'
+  | 'quitFlushStarted'
+  | 'writesFrozen'
+  | 'protectedSecrets'
+  | 'runDurableMutation'
+  | 'settingsChangeListeners'
+  | 'state'
+  | 'uiChangeListeners'
+>
+
+const profilePreferencesContext = Symbol('ProfilePreferences')
+type ProfilePreferencesContext = {
+  runtime: ProfilePreferencesRuntime
+  scheduling: WriteSchedulingOperations
+  chatHistoryWrites: ChatHistoryWrites
+}
+
+export class ProfilePreferences {
+  readonly [profilePreferencesContext]: ProfilePreferencesContext
+
+  constructor(runtime: ProfilePreferencesRuntime, scheduling: WriteSchedulingOperations) {
+    this[profilePreferencesContext] = {
+      runtime,
+      scheduling,
+      chatHistoryWrites: { deleteOrcaChatsWithWorkspace: 0, deleteAgentTranscriptsWithWorkspace: 0 }
+    }
+  }
+
+  getSettings(): GlobalSettings {
+    return this[profilePreferencesContext].runtime.state.settings
+  }
+
+  onSettingsChanged(
+    listener: (
+      updates: Partial<GlobalSettings>,
+      settings: GlobalSettings,
+      originWebContentsId?: number
+    ) => void
+  ): () => void {
+    const listeners = this[profilePreferencesContext].runtime.settingsChangeListeners
+    listeners.add(listener)
+    return () => listeners.delete(listener)
+  }
+
+  onUIChanged(listener: (ui: PersistedState['ui']) => void): () => void {
+    const listeners = this[profilePreferencesContext].runtime.uiChangeListeners
+    listeners.add(listener)
+    return () => listeners.delete(listener)
+  }
+
+  updateSettings(
+    updates: Partial<GlobalSettings>,
+    options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
+  ): GlobalSettings {
+    const { runtime, scheduling, chatHistoryWrites } = this[profilePreferencesContext]
+    return updateSettingsOperation(
+      {
+        state: runtime.state,
+        bumpLocalWorktreeScanGeneration,
+        removeRetainedBlob: (slot) => runtime.protectedSecrets.removeRetainedBlob(slot),
+        scheduleSave: () => {
+          for (const key of chatHistorySwitches) {
+            if (key in updates || 'deleteChatHistoryWithWorkspace' in updates) {
+              chatHistoryWrites[key] += 1
+            }
+          }
+          scheduleSave(scheduling, ['settings'])
+        },
+        notifySettingsChanged: (changed, originWebContentsId) =>
+          notifySettingsChanged(this, changed, originWebContentsId)
+      },
+      updates,
+      options
+    )
+  }
+
+  async updateSettingsAndFlush(
+    updates: Partial<GlobalSettings>,
+    options: {
+      notifyListeners?: boolean
+      originWebContentsId?: number
+      shouldUpdate?: (current: GlobalSettings) => boolean
+    } = {}
+  ): Promise<GlobalSettings> {
+    const { runtime, chatHistoryWrites } = this[profilePreferencesContext]
+    let changedUpdates: Partial<GlobalSettings> = {}
+    await runtime.runDurableMutation(() => {
+      const previous = runtime.state.settings
+      if (options.shouldUpdate && !options.shouldUpdate(previous)) {
+        return { value: undefined, persist: false }
+      }
+      const next = this.updateSettings(updates)
+      const previousEntries = new Map(Object.entries(previous))
+      const updateKeys = new Set(Object.keys(updates))
+      changedUpdates = Object.fromEntries(
+        Object.entries(next).filter(
+          ([key, value]) => updateKeys.has(key) && !Object.is(previousEntries.get(key), value)
+        )
+      )
+      const rollback = createSettingsFlushRollback(
+        runtime,
+        chatHistoryWrites,
+        previous,
+        next,
+        updates
+      )
+      // Never let a later unrelated flush persist an unconfirmed Auto choice.
+      return {
+        value: undefined,
+        writtenHostIds: [],
+        rollback,
+        rollbackOnIndeterminate: 'agentCliUpdateMode' in updates
+      }
+    })
+    if (options.notifyListeners && Object.keys(changedUpdates).length > 0) {
+      const currentEntries = new Map(Object.entries(runtime.state.settings))
+      const liveUpdates = Object.fromEntries(
+        Object.entries(changedUpdates).filter(([key, value]) =>
+          Object.is(currentEntries.get(key), value)
+        )
+      )
+      if (Object.keys(liveUpdates).length > 0) {
+        notifySettingsChanged(this, liveUpdates, options.originWebContentsId)
+      }
+    }
+    return this.getSettings()
+  }
+
+  getFeatureTipsSeenIds(): string[] {
+    return normalizeFeatureTipIds(
+      this[profilePreferencesContext].runtime.state.ui?.featureTipsSeenIds
+    )
+  }
+
+  isStatusBarItemEnabled(item: StatusBarItem): boolean {
+    const items = this[profilePreferencesContext].runtime.state.ui?.statusBarItems
+    return (items ?? DEFAULT_STATUS_BAR_ITEMS).includes(item)
+  }
+
+  getReleaseChannelOverride(): PersistedState['ui']['releaseChannelOverride'] {
+    return this[profilePreferencesContext].runtime.state.ui?.releaseChannelOverride
+  }
+
+  getUI(): PersistedState['ui'] {
+    return getPersistedUI(
+      this[profilePreferencesContext].runtime.state,
+      this[profilePreferencesContext].runtime.activeViewPreference.get()
+    )
+  }
+
+  updateUI(updates: Partial<PersistedState['ui']>): void {
+    updatePersistedUI(getUIUpdateOperations(this), updates)
+  }
+
+  recordFeatureInteraction(id: FeatureInteractionId): PersistedState['ui'] {
+    return recordFeatureInteractionOperation(getFeatureInteractionOperations(this), id)
+  }
+
+  getOnboarding(): PersistedState['onboarding'] {
+    const defaults = getDefaultOnboardingState()
+    return {
+      ...defaults,
+      ...this[profilePreferencesContext].runtime.state.onboarding,
+      checklist: {
+        ...defaults.checklist,
+        ...this[profilePreferencesContext].runtime.state.onboarding?.checklist
+      }
+    }
+  }
+
+  updateOnboarding(
+    updates: Partial<Omit<PersistedState['onboarding'], 'checklist'>> & {
+      checklist?: Partial<OnboardingChecklistState>
+    }
+  ): PersistedState['onboarding'] {
+    const current = this.getOnboarding()
+    this[profilePreferencesContext].runtime.state.onboarding = {
+      ...current,
+      ...updates,
+      checklist: {
+        ...current.checklist,
+        ...updates.checklist
+      }
+    }
+    scheduleSave(this[profilePreferencesContext].scheduling, ['onboarding'])
+    return this.getOnboarding()
+  }
+
+  getChatUiLaunchTipVariant(): ChatUiLaunchTipVariant {
+    return chatUiLaunchTipVariant(
+      parseChatUiLaunchTipAudience(
+        this[profilePreferencesContext].runtime.state.chatUiLaunchTipAudience
+      )
+    )
+  }
+
+  getGitHubCache(): PersistedState['githubCache'] {
+    return this[profilePreferencesContext].runtime.state.githubCache
+  }
+
+  setGitHubCache(cache: PersistedState['githubCache']): void {
+    // Cache polls write a sidecar at flush; scheduling a full profile save here amplifies every poll.
+    this[profilePreferencesContext].runtime.state.githubCache = cache
+    this[profilePreferencesContext].runtime.githubCacheDirty = true
+    persistGithubCache(this[profilePreferencesContext].runtime)
+    for (const listener of this[profilePreferencesContext].runtime.githubCacheWriteListeners) {
+      listener()
+    }
+  }
+
+  onGitHubCacheWritten(listener: () => void): () => void {
+    const listeners = this[profilePreferencesContext].runtime.githubCacheWriteListeners
+    listeners.add(listener)
+    return () => listeners.delete(listener)
+  }
+}
+
+export function notifySettingsChanged(
+  owner: ProfilePreferences,
+  updates: Partial<GlobalSettings>,
+  originWebContentsId?: number
+): void {
+  for (const listener of owner[profilePreferencesContext].runtime.settingsChangeListeners) {
+    listener(updates, owner[profilePreferencesContext].runtime.state.settings, originWebContentsId)
+  }
+}
+
+export function notifyUIChanged(owner: ProfilePreferences): void {
+  if (owner[profilePreferencesContext].runtime.uiChangeListeners.size === 0) {
+    return
+  }
+  const ui = owner.getUI()
+  for (const listener of owner[profilePreferencesContext].runtime.uiChangeListeners) {
+    // State is already applied; a broadcast failure must not fail the update (e.g. the shutdown checkpoint).
+    try {
+      listener(ui)
+    } catch (error) {
+      console.error('[preferences] UI change listener failed:', error)
+    }
+  }
+}
+
+export function getUIUpdateOperations(owner: ProfilePreferences): UIUpdateOperations {
+  const { runtime, scheduling } = owner[profilePreferencesContext]
+  return {
+    state: runtime.state,
+    removeRetainedBlob: (slot) => runtime.protectedSecrets.removeRetainedBlob(slot),
+    setActiveView: (activeView) => runtime.activeViewPreference.set(activeView),
+    getUI: () => owner.getUI(),
+    scheduleSave: () => scheduleSave(scheduling, ['ui']),
+    notifyUIChanged: () => notifyUIChanged(owner)
+  }
+}
+
+export function getFeatureInteractionOperations(
+  owner: ProfilePreferences
+): FeatureInteractionOperations {
+  const { runtime, scheduling } = owner[profilePreferencesContext]
+  return {
+    state: runtime.state,
+    scheduleSave: (domains) => scheduleSave(scheduling, domains),
+    notifyUIChanged: () => notifyUIChanged(owner),
+    getUI: () => owner.getUI()
+  }
+}

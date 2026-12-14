@@ -1,35 +1,34 @@
 import path from 'node:path'
+import { WorkspacePortPathIndex } from './workspace-port-path-index'
 import type {
   WorkspacePort,
   WorkspacePortOwner,
   WorkspacePortProbe
-} from '../../shared/workspace-ports'
+} from '../../shared/workspace/ports/workspace-ports'
 import type { AdvertisedUrlWatcher } from './advertised-url-watcher'
 import { connectHostForBindHost } from './local-workspace-port-address'
 import type {
   NormalizedWorkspacePortProbe,
   RawListeningPort
 } from './local-workspace-port-scan-state'
+import type { WorkspacePortProbeSnapshot } from './workspace-port-probe-cache'
+import {
+  refreshMissingTrackedWorktreeAliasesWithRealpath,
+  resolveCachedWorkspacePortProbesWithRealpath,
+  resolveWorkspacePortProbesWithRealpath
+} from './workspace-port-probe-realpath'
 
-const HTTP_PORTS: Record<number, true> = {
-  80: true,
-  3000: true,
-  3001: true,
-  4200: true,
-  5000: true,
-  5173: true,
-  5174: true,
-  8000: true,
-  8080: true,
-  8888: true
-}
-const HTTPS_PORTS: Record<number, true> = { 443: true, 8443: true }
+const HTTP_PORTS = new Set([80, 3000, 3001, 4200, 5000, 5173, 5174, 8000, 8080, 8888])
+const HTTPS_PORTS = new Set([443, 8443])
 
 export function attributePortToWorkspace(
   port: Pick<RawListeningPort, 'cwd' | 'commandLine'>,
   worktrees: WorkspacePortProbe[]
 ): WorkspacePortOwner | undefined {
-  return attributePortToNormalizedWorkspaces(port, normalizeWorkspacePortProbes(worktrees))
+  return attributePortToNormalizedWorkspaces(
+    port,
+    new WorkspacePortPathIndex(normalizeWorkspacePortProbes(worktrees))
+  )
 }
 
 export function normalizeWorkspacePortProbes(
@@ -41,37 +40,97 @@ export function normalizeWorkspacePortProbes(
   }))
 }
 
+export function resolveWorkspacePortProbes(
+  worktrees: readonly WorkspacePortProbe[],
+  requireFresh = false
+): Promise<{ probes: NormalizedWorkspacePortProbe[]; complete: boolean }> {
+  return resolveWorkspacePortProbesWithRealpath(
+    worktrees,
+    normalizeWorkspacePortProbes,
+    normalizeComparablePath,
+    requireFresh
+  )
+}
+
+export function resolveCachedWorkspacePortProbes(
+  snapshot: WorkspacePortProbeSnapshot,
+  now = Date.now()
+): Promise<{
+  getIndex: () => WorkspacePortPathIndex
+  worktreeIds: ReadonlySet<string>
+  complete: boolean
+  freshlyResolvedPaths: ReadonlySet<string>
+}> {
+  return resolveCachedWorkspacePortProbesWithRealpath(snapshot, normalizeComparablePath, now)
+}
+
+export function refreshMissingTrackedWorktreeAliases(
+  snapshot: WorkspacePortProbeSnapshot,
+  trackedWorktreeIds: Iterable<string>,
+  attributedPorts: readonly AttributedListeningPort[],
+  freshlyResolvedPaths: ReadonlySet<string>,
+  now = Date.now(),
+  timeoutMs?: number
+): Promise<{ aliasChanged: boolean; complete: boolean }> {
+  return refreshMissingTrackedWorktreeAliasesWithRealpath(
+    snapshot,
+    trackedWorktreeIds,
+    attributedPorts,
+    freshlyResolvedPaths,
+    normalizeComparablePath,
+    now,
+    timeoutMs
+  )
+}
+
 function attributePortToNormalizedWorkspaces(
   port: Pick<RawListeningPort, 'cwd' | 'commandLine'>,
-  worktrees: readonly NormalizedWorkspacePortProbe[]
+  index: WorkspacePortPathIndex
 ): WorkspacePortOwner | undefined {
   const cwd = port.cwd ? normalizeComparablePath(port.cwd) : null
-  const commandLine = port.commandLine ? normalizeComparableText(port.commandLine) : null
 
-  const cwdMatch = cwd
-    ? pickDeepestMatching(worktrees, ({ normalizedPath }) =>
-        isSameOrDescendant(cwd, normalizedPath)
-      )
-    : undefined
+  const cwdMatch = cwd ? index.findCwd(cwd) : undefined
   if (cwdMatch) {
     return toOwner(cwdMatch.worktree, 'cwd')
   }
 
-  if (!commandLine) {
+  if (!port.commandLine) {
     return undefined
   }
 
-  const commandMatch = pickDeepestMatching(worktrees, ({ normalizedPath }) =>
-    includesPathBoundary(commandLine, normalizedPath)
-  )
+  const commandMatch = index.findCommand(normalizeComparableText(port.commandLine))
   return commandMatch ? toOwner(commandMatch.worktree, 'command') : undefined
 }
-export function enrichPort(
-  port: RawListeningPort,
+type AttributedListeningPort = { port: RawListeningPort; owner: WorkspacePortOwner | undefined }
+
+export function attributePortsToWorkspaces(
+  ports: readonly RawListeningPort[],
   worktrees: readonly NormalizedWorkspacePortProbe[],
+  prebuiltIndex?: WorkspacePortPathIndex | (() => WorkspacePortPathIndex)
+): AttributedListeningPort[] {
+  let index: WorkspacePortPathIndex | undefined
+  const getIndex = (): WorkspacePortPathIndex => {
+    if (!index) {
+      index =
+        typeof prebuiltIndex === 'function'
+          ? prebuiltIndex()
+          : (prebuiltIndex ?? new WorkspacePortPathIndex(worktrees))
+    }
+    return index
+  }
+  return ports.map((port) => ({
+    port,
+    owner:
+      worktrees.length > 0 && (port.cwd || port.commandLine)
+        ? attributePortToNormalizedWorkspaces(port, getIndex())
+        : undefined
+  }))
+}
+
+export function enrichPort(
+  { port, owner }: AttributedListeningPort,
   urlWatcher: Pick<AdvertisedUrlWatcher, 'lookup'>
 ): WorkspacePort {
-  const owner = attributePortToNormalizedWorkspaces(port, worktrees)
   const base = {
     id: `${port.host}:${port.port}:${port.pid ?? 'unknown'}`,
     bindHost: port.host,
@@ -83,9 +142,7 @@ export function enrichPort(
   }
 
   if (owner) {
-    // Why: only enrich workspace-attributed ports. Container and external
-    // ports may have URLs printed in unrelated terminals — the worktree
-    // scoping is the primary false-positive filter.
+    // Limit URL enrichment to workspace-owned ports so unrelated terminals cannot label external/container ports.
     const advertised = urlWatcher.lookup(owner.worktreeId, port.port, port.pid)
     return {
       ...base,
@@ -102,26 +159,39 @@ export function enrichPort(
 }
 
 export function reconcileAdvertisedUrls(
-  ports: RawListeningPort[],
+  ports: readonly AttributedListeningPort[],
   worktrees: readonly NormalizedWorkspacePortProbe[],
-  urlWatcher: Pick<AdvertisedUrlWatcher, 'reconcileScan'>
+  urlWatcher: Pick<AdvertisedUrlWatcher, 'reconcileWorkspaces'> &
+    Partial<Pick<AdvertisedUrlWatcher, 'getTrackedWorktreeIds'>>,
+  scannedWorktreeIds?: ReadonlySet<string>
 ): void {
   const observationsByWorktree = new Map<string, { port: number; pid?: number }[]>()
-  for (const worktree of worktrees) {
-    observationsByWorktree.set(worktree.worktree.id, [])
-  }
-  for (const port of ports) {
-    const owner = attributePortToNormalizedWorkspaces(port, worktrees)
-    if (!owner) {
-      continue
+  if (urlWatcher.getTrackedWorktreeIds && scannedWorktreeIds) {
+    for (const { port, owner } of ports) {
+      if (!owner) {
+        continue
+      }
+      const list = observationsByWorktree.get(owner.worktreeId) ?? []
+      list.push({ port: port.port, pid: port.pid })
+      observationsByWorktree.set(owner.worktreeId, list)
     }
-    observationsByWorktree.get(owner.worktreeId)?.push({ port: port.port, pid: port.pid })
+    for (const worktreeId of urlWatcher.getTrackedWorktreeIds()) {
+      if (scannedWorktreeIds.has(worktreeId) && !observationsByWorktree.has(worktreeId)) {
+        observationsByWorktree.set(worktreeId, [])
+      }
+    }
+  } else {
+    for (const worktree of worktrees) {
+      observationsByWorktree.set(worktree.worktree.id, [])
+    }
+    for (const { port, owner } of ports) {
+      if (owner) {
+        observationsByWorktree.get(owner.worktreeId)?.push({ port: port.port, pid: port.pid })
+      }
+    }
   }
-  for (const [worktreeId, observations] of observationsByWorktree) {
-    // Why: the scanner sees port disappearance and PID changes before a lazy
-    // lookup would otherwise pin a stale banner to a new listener.
-    urlWatcher.reconcileScan([worktreeId], observations)
-  }
+  // Invalidate disappeared/changed listeners before lazy lookup can pin a stale banner.
+  urlWatcher.reconcileWorkspaces(observationsByWorktree)
 }
 
 export function compareWorkspacePorts(a: WorkspacePort, b: WorkspacePort): number {
@@ -131,13 +201,10 @@ export function compareWorkspacePorts(a: WorkspacePort, b: WorkspacePort): numbe
 }
 
 function inferProtocol(port: number): 'http' | 'https' | 'unknown' {
-  if (HTTPS_PORTS[port] === true) {
+  if (HTTPS_PORTS.has(port)) {
     return 'https'
   }
-  if (HTTP_PORTS[port] === true) {
-    return 'http'
-  }
-  return 'unknown'
+  return HTTP_PORTS.has(port) ? 'http' : 'unknown'
 }
 
 export function isContainerProcess(
@@ -160,51 +227,17 @@ function toOwner(
   }
 }
 
-function pickDeepestMatching<T extends { normalizedPath: string }>(
-  candidates: readonly T[],
-  predicate: (candidate: T) => boolean
-): T | undefined {
-  let best: T | undefined
-  for (const candidate of candidates) {
-    if (!predicate(candidate)) {
-      continue
-    }
-    if (!best || candidate.normalizedPath.length > best.normalizedPath.length) {
-      best = candidate
-    }
-  }
-  return best
-}
-
-function isSameOrDescendant(candidate: string, parent: string): boolean {
-  return candidate === parent || candidate.startsWith(`${parent}/`)
-}
-
-function includesPathBoundary(commandLine: string, normalizedPath: string): boolean {
-  let index = commandLine.indexOf(normalizedPath)
-  while (index !== -1) {
-    const before = index === 0 ? '' : commandLine[index - 1]
-    const after = commandLine[index + normalizedPath.length] ?? ''
-    const startsOnBoundary = before === '' || /\s|["'=]/.test(before)
-    const endsOnBoundary = after === '' || /[\s"'/:]/.test(after)
-    if (startsOnBoundary && endsOnBoundary) {
-      return true
-    }
-    index = commandLine.indexOf(normalizedPath, index + normalizedPath.length)
-  }
-  return false
-}
-
 function normalizeComparablePath(input: string): string {
   if (input.startsWith('/')) {
-    // Why: command-line evidence for SSH/WSL/POSIX workspaces can be evaluated
-    // on a Windows host; path.resolve would reinterpret "/repo" as "G:/repo".
+    // Windows may evaluate remote POSIX paths; native resolve would reinterpret /repo as G:/repo.
     return normalizeComparableText(path.posix.resolve(input))
   }
   return normalizeComparableText(path.resolve(input))
 }
 
 function normalizeComparableText(input: string): string {
-  const normalized = input.replace(/\\/g, '/').replace(/\/+/g, '/')
-  return process.platform === 'win32' ? normalized.toLowerCase() : normalized
+  // POSIX names may contain a literal backslash; only Windows paths need separator folding.
+  return process.platform === 'win32'
+    ? input.replace(/[\\/]+/g, '/').toLowerCase()
+    : input.replace(/\/+/g, '/')
 }

@@ -1,0 +1,202 @@
+/**
+ * The orchestrator's pure state machine: which trigger may start a distro's move, and what each
+ * preview, move result, distro check (R38) or user action leaves the distro in.
+ */
+import type { WslMoveOutcome } from './wsl-move-orchestrator-outcome'
+import type {
+  WslMoveOrchestratorRecord,
+  WslMoveOrchestratorTrigger
+} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { parkedMayStart, withNewBuildRetrySpent } from './wsl-move-orchestrator-park'
+import {
+  failedAttempt,
+  wslMoveMovingFrom,
+  WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS,
+  WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS,
+  WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS
+} from './wsl-move-orchestrator-failures'
+import { withWslMoveOwnMoveNotice } from './wsl-move-orchestrator-notice'
+import { withWslMoveOrchestratorState } from './wsl-move-orchestrator-record-state'
+import { wslMoveOrchestratorAnswerOf } from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
+
+export { withWslMoveOrchestratorState } from './wsl-move-orchestrator-record-state'
+export {
+  WSL_MOVE_ORCHESTRATOR_BACKOFF_MS,
+  WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS,
+  WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS,
+  WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS,
+  WSL_MOVE_ORCHESTRATOR_UNCOUNTED_RETRY_MS,
+  WSL_MOVE_ORCHESTRATOR_UNCOUNTED_WAIT_LIMIT
+} from './wsl-move-orchestrator-failures'
+
+export function newWslMoveOrchestratorRecord(
+  distro: string,
+  appVersion: string,
+  now: number
+): WslMoveOrchestratorRecord {
+  // `answer: null` marks this build's record: a missing key means one from before the field.
+  return {
+    distro,
+    state: { kind: 'pending' },
+    attempts: 0,
+    appVersion,
+    updatedAt: now,
+    answer: null
+  }
+}
+
+/** Whether a trigger may preview the distro's move now. Never true while one runs. */
+export function mayStartWslMove(
+  record: WslMoveOrchestratorRecord,
+  trigger: WslMoveOrchestratorTrigger,
+  now: number,
+  appVersion: string
+): boolean {
+  const { state } = record
+  if (state.kind === 'moving') {
+    return false
+  }
+  // The user's Move from `distro-replaced` moves to the new host; a gone distro has none.
+  if (trigger === 'user') {
+    return state.kind !== 'distro-gone'
+  }
+  // Stage 2 moves only distros that never answered the prompt, whatever state they reached since.
+  // A wake may still resume the user's own Move to a new host, which keeps the answer until it starts.
+  if (wslMoveOrchestratorAnswerOf(record) && !record.userAsked) {
+    return false
+  }
+  switch (state.kind) {
+    case 'idle':
+    case 'pending':
+    case 'deferred':
+    case 'waiting-for-host':
+    case 'done':
+      return true
+    case 'backoff':
+      return now >= state.nextAttemptAt
+    case 'parked':
+      return parkedMayStart(
+        state,
+        record.appVersion !== appVersion,
+        record.attempts < WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS
+      )
+    case 'distro-gone':
+    case 'distro-replaced':
+      return false
+  }
+}
+
+/** Ms until the timer re-checks this state; null when only a trigger may. */
+export function wslMoveOrchestratorTimerDelay(
+  record: WslMoveOrchestratorRecord,
+  now: number
+): number | null {
+  const { state } = record
+  if (state.kind === 'backoff') {
+    return Math.max(0, state.nextAttemptAt - now)
+  }
+  if (state.kind === 'done' && state.nextCheckAt !== undefined) {
+    return Math.max(0, state.nextCheckAt - now)
+  }
+  return state.kind === 'deferred'
+    ? (WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS[state.rechecks] ?? null)
+    : null
+}
+
+/** A done distro whose wait (if any) is over; unchanged when it was not waiting. */
+function settledDone(record: WslMoveOrchestratorRecord, now: number): WslMoveOrchestratorRecord {
+  const { state } = record
+  if (state.kind !== 'done' || (state.nextCheckAt === undefined && state.waits === undefined)) {
+    return record
+  }
+  return withWslMoveOrchestratorState(record, { kind: 'done', migrationId: state.migrationId }, now)
+}
+
+/**
+ * The record after a preview or move result. `start` marks the move running; the caller runs it
+ * and applies its result next.
+ */
+export const applyWslMoveOutcome: typeof outcomeRecord = (record, outcome, context) =>
+  withWslMoveOwnMoveNotice(
+    record,
+    withNewBuildRetrySpent(record, outcomeRecord(record, outcome, context), context.appVersion),
+    outcome,
+    context
+  )
+
+function outcomeRecord(
+  record: WslMoveOrchestratorRecord,
+  outcome: WslMoveOutcome,
+  context: {
+    now: number
+    appVersion: string
+    trigger: WslMoveOrchestratorTrigger
+    /** The move's own result, and it paused the user's terminals: only that spends an attempt. */
+    paused?: boolean
+  }
+): WslMoveOrchestratorRecord {
+  const { now, appVersion } = context
+  switch (outcome.next) {
+    case 'start':
+      return withWslMoveOrchestratorState(record, wslMoveMovingFrom(record.state), now)
+    case 'stay':
+      // Another run of this process owns the move; this one must not stay marked running.
+      return record.state.kind === 'moving'
+        ? withWslMoveOrchestratorState(record, { kind: 'pending' }, now)
+        : record
+    case 'idle':
+      // A distro moved earlier stays done: nothing new to move is its normal answer.
+      return record.state.kind === 'done'
+        ? settledDone(record, now)
+        : withWslMoveOrchestratorState(record, { kind: 'idle' }, now)
+    case 'deferred': {
+      // Only timer re-checks spend the series; a wake or the user starts it again.
+      const rechecks =
+        context.trigger === 'timer' && record.state.kind === 'deferred'
+          ? record.state.rechecks + 1
+          : 0
+      return withWslMoveOrchestratorState(
+        record,
+        { kind: 'deferred', blockers: outcome.blockers, rechecks },
+        now
+      )
+    }
+    case 'transient':
+      return failedAttempt(record, outcome.reason, now, appVersion, context.paused === true)
+    case 'parked':
+      return outcome.reason === 'not-now'
+        ? withWslMoveOrchestratorState(
+            record,
+            { kind: 'parked', reason: 'not-now', until: now + WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS },
+            now,
+            // A cancel is not the user's answer; an answer they already gave stays.
+            { answer: wslMoveOrchestratorAnswerOf(record) ?? null }
+          )
+        : withWslMoveOrchestratorState(
+            record,
+            {
+              kind: 'parked',
+              reason: outcome.reason,
+              ...(outcome.conflictPath ? { conflictPath: outcome.conflictPath } : {})
+            },
+            now,
+            // Refused after the move slept the user's terminals: an attempt, counted in total.
+            context.paused && outcome.reason === 'export-incomplete'
+              ? { attempts: record.attempts + 1, appVersion }
+              : {}
+          )
+    case 'waiting':
+      return withWslMoveOrchestratorState(
+        record,
+        { kind: 'waiting-for-host', migrationId: outcome.migrationId },
+        now
+      )
+    case 'done':
+      return withWslMoveOrchestratorState(
+        record,
+        { kind: 'done', migrationId: outcome.migrationId },
+        now,
+        { attempts: 0, appVersion }
+      )
+  }
+}

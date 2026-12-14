@@ -1,94 +1,142 @@
 import { useCallback, useMemo, useRef } from 'react'
 import type React from 'react'
 import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
-import type { HostSectionRow } from '../../host-section-rows'
-import { PINNED_GROUP_KEY } from '../grouping/group-keys'
+import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { WORKTREE_SIDEBAR_VIRTUAL_ROW_GAP } from '../viewport/virtual-rows'
-import { getWorkspaceStatusGroupKey } from '../../workspace-status'
-import { expandDraggedWorktreeIdsForVisibleLineage } from '../../worktree-manual-order'
-import { getWorktreeDragUnitGroups } from '../../worktree-drag-units'
+import '../../workspace-status/presentation/workspace-status'
+import { getWorkspaceStatusGroupKey } from '../../../../../../shared/workspace/status/workspace-statuses'
+import { expandDraggedWorktreeIdsForVisibleLineage } from './worktree-manual-order'
+import type { WorktreeRowGeometry } from '../viewport/use-row-geometry'
 import {
-  getWorktreeSidebarDragRectsForGroup,
   refreshWorktreeSidebarDragSession,
   type WorktreeSidebarDragRect,
   type WorktreeSidebarDragSession
-} from '../../worktree-sidebar-drag-autoscroll'
+} from './worktree-sidebar-drag-autoscroll'
 import {
   shouldReevaluateWorktreeSidebarDropAnchor,
   type WorktreeSidebarDragGrab,
   type WorktreeSidebarDropAnchor
-} from '../../worktree-sidebar-drag-geometry'
+} from './worktree-sidebar-drag-geometry'
 import {
   computeWorktreeSidebarDropPreview,
   type WorktreeSidebarDropPreview
-} from '../../worktree-sidebar-drop-preview'
-import { getWorktreeDragGroups, getWorktreeDragIndexes } from './groups'
+} from './worktree-sidebar-drop-preview'
+import {
+  getDragGroupHostHeaderKey,
+  getWorktreeDragGroups,
+  hasSidebarDragDropTarget,
+  hostScopedDragGroupKey
+} from './groups'
 import type { WorktreeItemRow } from '../listing/renderable-rows'
+import { getNaturalWorktreeKeys } from '../listing/natural-worktree-keys'
+import {
+  composeWorktreeHostIdentity,
+  getWorktreeHostIdentity,
+  getExecutionHostIdFromWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity
+} from '../../../../../../shared/worktree/host-qualified-identity'
+import type { DraggedWorktreeCopies } from './dragged-worktree-copies'
 
 export type WorktreeStatusDropRequest = {
   pointerY: number
   status: WorkspaceStatus
-  draggedIds: readonly string[]
+  /** Host identities, as the sidebar's drag groups key their members. */
+  draggedKeys: readonly string[]
+}
+
+const dragGroupsCache = new WeakMap<HostSectionRow[], ReturnType<typeof getWorktreeDragGroups>>()
+
+function getCachedWorktreeDragGroups(rows: HostSectionRow[]) {
+  let cached = dragGroupsCache.get(rows)
+  if (!cached) {
+    cached = getWorktreeDragGroups(rows)
+    dragGroupsCache.set(rows, cached)
+  }
+  return cached
 }
 
 export type WorktreeDragSession = ReturnType<typeof useWorktreeDragSession>
 
-// Owns the geometry side of a sidebar row drag: which groups exist, which ids travel
-// together, and where the insertion line lands for a given pointer position.
 export function useWorktreeDragSession(args: {
   rows: HostSectionRow[]
   scrollRef: React.RefObject<HTMLDivElement | null>
+  geometry: WorktreeRowGeometry
 }) {
-  const { rows, scrollRef } = args
+  const { rows, scrollRef, geometry } = args
+  const { getRects, getUnits } = geometry
   const worktreeDragSessionRef = useRef<WorktreeSidebarDragSession | null>(null)
-  // Why: cross-group hovers hit-test a group the session never captured, so hold
-  // that group's drop decision separately or a card expanding in the target group
-  // moves the insertion line under a still pointer.
+  // Units follow the dragged card; drop commits read them before the session clears.
+  const getWorktreeDragUnitGroups = useCallback(
+    () => getUnits(worktreeDragSessionRef.current?.draggingWorktreeId ?? null),
+    [getUnits]
+  )
+  // Hold cross-group drop anchors separately so expanding target cards cannot move the line under a still pointer.
   const statusDropAnchorsRef = useRef<Map<string, WorktreeSidebarDropAnchor>>(new Map())
 
-  const worktreeDragGroups = useMemo(() => getWorktreeDragGroups(rows), [rows])
-  const worktreeDragUnitGroups = useMemo(() => getWorktreeDragUnitGroups(rows), [rows])
-  const naturalDragWorktreeIds = useMemo(
-    () =>
-      new Set(
-        rows.flatMap((row) =>
-          row.type === 'item' && row.sectionKey !== PINNED_GROUP_KEY ? [row.worktree.id] : []
-        )
-      ),
-    [rows]
-  )
-  const worktreeLineageDragRows = useMemo(
-    () =>
-      rows
-        .filter((row): row is WorktreeItemRow => row.type === 'item')
-        .filter(
-          (row) =>
-            row.sectionKey !== PINNED_GROUP_KEY || !naturalDragWorktreeIds.has(row.worktree.id)
-        )
-        .map((row) => ({ worktreeId: row.worktree.id, depth: row.depth })),
-    [naturalDragWorktreeIds, rows]
-  )
+  const getWorktreeDragGroupsCb = useCallback(() => getCachedWorktreeDragGroups(rows), [rows])
+  const getWorktreeLineageDragRows = useCallback(() => {
+    let naturalDragWorktreeKeys: Set<string> | undefined
+    const lineageRows: {
+      worktreeId: string
+      hostId: WorktreeItemRow['worktree']['hostId']
+      depth: number
+    }[] = []
+    for (const row of rows) {
+      if (row.type !== 'item') {
+        continue
+      }
+      if (row.sectionKey === PINNED_GROUP_KEY) {
+        if (!naturalDragWorktreeKeys) {
+          naturalDragWorktreeKeys = getNaturalWorktreeKeys(rows)
+        }
+        if (naturalDragWorktreeKeys.has(getWorktreeHostIdentity(row.worktree))) {
+          continue
+        }
+      }
+      lineageRows.push({
+        worktreeId: row.worktree.id,
+        hostId: row.worktree.hostId,
+        depth: row.depth
+      })
+    }
+    return lineageRows
+  }, [rows])
   const getReorderDraggedIds = useCallback(
     (draggedIds: readonly string[]) =>
-      expandDraggedWorktreeIdsForVisibleLineage(worktreeLineageDragRows, draggedIds),
-    [worktreeLineageDragRows]
+      expandDraggedWorktreeIdsForVisibleLineage(getWorktreeLineageDragRows(), draggedIds),
+    [getWorktreeLineageDragRows]
   )
-  const getReorderUnitDraggedIds = useCallback(
-    (sourceGroupKey: string, reorderDraggedIds: readonly string[]) => {
-      const group = worktreeDragUnitGroups.find((candidate) => candidate.key === sourceGroupKey)
+  // Why by identity: by id, a dragged twin would also pull in its other-host copy's children.
+  const getReorderDraggedCopies = useCallback(
+    (copies: DraggedWorktreeCopies): DraggedWorktreeCopies =>
+      expandDraggedWorktreeIdsForVisibleLineage(
+        getWorktreeLineageDragRows().map((row) => ({
+          worktreeId: composeWorktreeHostIdentity(row.hostId, row.worktreeId),
+          depth: row.depth
+        })),
+        copies.map((copy) => composeWorktreeHostIdentity(copy.hostId, copy.id))
+      ).map((identity) => ({
+        id: getWorktreeIdFromHostIdentity(identity),
+        hostId: getExecutionHostIdFromWorktreeHostIdentity(identity)
+      })),
+    [getWorktreeLineageDragRows]
+  )
+  const getReorderUnitDraggedKeys = useCallback(
+    (sourceGroupKey: string, reorderDraggedKeys: readonly string[], draggingWorktreeId: string) => {
+      const group = getUnits(draggingWorktreeId).find(
+        (candidate) => candidate.key === sourceGroupKey
+      )
       if (!group) {
-        return reorderDraggedIds
+        return reorderDraggedKeys
       }
-      const unitIds = new Set(group.worktreeIds)
-      const filtered = reorderDraggedIds.filter((worktreeId) => unitIds.has(worktreeId))
-      return filtered.length > 0 ? filtered : reorderDraggedIds
+      const unitKeys = new Set(group.worktreeIds)
+      const filtered = reorderDraggedKeys.filter((key) => unitKeys.has(key))
+      return filtered.length > 0 ? filtered : reorderDraggedKeys
     },
-    [worktreeDragUnitGroups]
+    [getUnits]
   )
-  const { groupKeyByRowKey, groupIndexByRowKey } = useMemo(
-    () => getWorktreeDragIndexes(rows),
-    [rows]
-  )
+  const { groupKeyByRowKey, groupIndexByRowKey } = geometry.indexes
   const refreshWorktreeDragSession = useCallback((): boolean => {
     const session = worktreeDragSessionRef.current
     const container = scrollRef.current
@@ -98,13 +146,17 @@ export function useWorktreeDragSession(args: {
 
     const refreshedSession = refreshWorktreeSidebarDragSession({
       session,
-      groups: worktreeDragGroups,
-      unitGroups: worktreeDragUnitGroups,
-      rects: getWorktreeSidebarDragRectsForGroup(container, session.sourceGroupKey)
+      groups: getWorktreeDragGroupsCb(),
+      unitGroups: getUnits(session.draggingWorktreeId),
+      rects: getRects(
+        session.sourceGroupKey,
+        session.reorderUnitDraggedKeys,
+        session.draggingWorktreeId
+      )
     })
     worktreeDragSessionRef.current = refreshedSession
     return refreshedSession !== null
-  }, [scrollRef, worktreeDragGroups, worktreeDragUnitGroups])
+  }, [scrollRef, getWorktreeDragGroupsCb, getUnits, getRects])
   const computeWorktreeDropForGroup = useCallback(
     (dropArgs: {
       pointerY: number
@@ -119,7 +171,9 @@ export function useWorktreeDragSession(args: {
       if (!container) {
         return null
       }
-      const group = worktreeDragUnitGroups.find((candidate) => candidate.key === dropArgs.groupKey)
+      const group = getUnits(dropArgs.draggingWorktreeId ?? null).find(
+        (candidate) => candidate.key === dropArgs.groupKey
+      )
       if (!group) {
         return null
       }
@@ -137,7 +191,7 @@ export function useWorktreeDragSession(args: {
         anchor: dropArgs.anchor
       })
     },
-    [scrollRef, worktreeDragUnitGroups]
+    [scrollRef, getUnits]
   )
   const computeWorktreeDrop = useCallback(
     (pointerY: number): WorktreeSidebarDropPreview | null => {
@@ -147,8 +201,7 @@ export function useWorktreeDragSession(args: {
         return null
       }
       const scrollTop = container.scrollTop
-      // Why: only real pointer or scroll movement should re-decide the slot; a
-      // card growing under a still pointer must not move it.
+      // Reevaluate only on pointer/scroll movement so card growth cannot change a stationary drop target.
       const anchor = shouldReevaluateWorktreeSidebarDropAnchor({
         anchor: session.anchor,
         pointerY,
@@ -160,7 +213,7 @@ export function useWorktreeDragSession(args: {
         pointerY,
         groupKey: session.sourceGroupKey,
         rects: session.rects,
-        draggedIds: session.reorderUnitDraggedIds,
+        draggedIds: session.reorderUnitDraggedKeys,
         draggingWorktreeId: session.draggingWorktreeId,
         grab: session.grab,
         anchor
@@ -179,8 +232,11 @@ export function useWorktreeDragSession(args: {
       if (!container) {
         return null
       }
-      const groupKey = getWorkspaceStatusGroupKey(request.status)
       const session = worktreeDragSessionRef.current
+      const groupKey = hostScopedDragGroupKey(
+        getWorkspaceStatusGroupKey(request.status),
+        session ? getDragGroupHostHeaderKey(session.sourceGroupKey) : null
+      )
       const scrollTop = container.scrollTop
       const heldAnchor = statusDropAnchorsRef.current.get(groupKey) ?? null
       const anchor = shouldReevaluateWorktreeSidebarDropAnchor({
@@ -193,8 +249,8 @@ export function useWorktreeDragSession(args: {
       const preview = computeWorktreeDropForGroup({
         pointerY: request.pointerY,
         groupKey,
-        rects: getWorktreeSidebarDragRectsForGroup(container, groupKey),
-        draggedIds: request.draggedIds,
+        rects: getRects(groupKey, [], session?.draggingWorktreeId ?? null),
+        draggedIds: request.draggedKeys,
         draggingWorktreeId: session?.draggingWorktreeId ?? null,
         grab: session?.grab ?? null,
         anchor
@@ -210,35 +266,46 @@ export function useWorktreeDragSession(args: {
       }
       return preview
     },
-    [computeWorktreeDropForGroup, scrollRef]
+    [computeWorktreeDropForGroup, scrollRef, getRects]
   )
 
-  // Why: consumers pass session-derived callbacks into memoised cards; a fresh object every
-  // render would defeat those bail-outs.
+  const hasSidebarDropTarget = useCallback(
+    (sourceGroupKey: string): boolean =>
+      hasSidebarDragDropTarget(rows, getWorktreeDragGroupsCb(), sourceGroupKey),
+    [getWorktreeDragGroupsCb, rows]
+  )
+
+  // Keep session callback identity stable for memoized cards.
   return useMemo(
     () => ({
+      getRects,
       worktreeDragSessionRef,
       statusDropAnchorsRef,
-      worktreeDragGroups,
-      worktreeDragUnitGroups,
+      getWorktreeDragGroups: getWorktreeDragGroupsCb,
+      getWorktreeDragUnitGroups,
+      hasSidebarDropTarget,
       groupKeyByRowKey,
       groupIndexByRowKey,
       getReorderDraggedIds,
-      getReorderUnitDraggedIds,
+      getReorderDraggedCopies,
+      getReorderUnitDraggedKeys,
       refreshWorktreeDragSession,
       computeWorktreeDrop,
       computeWorktreeStatusDrop
     }),
     [
+      getRects,
       computeWorktreeDrop,
       computeWorktreeStatusDrop,
+      getReorderDraggedCopies,
       getReorderDraggedIds,
-      getReorderUnitDraggedIds,
+      getReorderUnitDraggedKeys,
       groupIndexByRowKey,
       groupKeyByRowKey,
+      hasSidebarDropTarget,
       refreshWorktreeDragSession,
-      worktreeDragGroups,
-      worktreeDragUnitGroups
+      getWorktreeDragGroupsCb,
+      getWorktreeDragUnitGroups
     ]
   )
 }

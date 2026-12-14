@@ -1,18 +1,38 @@
-import type { PersistedState } from '../../../shared/persisted-state-types'
-import type { ProjectHostSetup } from '../../../shared/project-types'
-import type { Repo } from '../../../shared/repo-types'
-import type { ExecutionHostId } from '../../../shared/execution-host'
-import { projectHostSetupProjectionFromRepos } from '../../../shared/project-host-setup-projection'
-import { carryProjectStateThroughIdentityChange } from '../../../shared/project-identity-succession'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import type { ProjectHostSetup } from '../../../shared/project/project-types'
+import type { Repo } from '../../../shared/repository/repo-types'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { projectHostSetupProjectionFromRepos } from '../../../shared/project/host-setup/project-host-setup-projection'
+import { carryProjectStateThroughIdentityChange } from '../../../shared/project/catalog/project-identity-succession'
+import { markWorktreeRouteInputsChanged } from '../../workspaces/catalog/local-worktree-scan-generation'
 
 export function projectHostSetupCompatibilityStateEqual(
   state: Pick<PersistedState, 'projects' | 'projectHostSetups'>,
   nextState: Pick<PersistedState, 'projects' | 'projectHostSetups'>
 ): boolean {
   return (
-    JSON.stringify(state.projects ?? []) === JSON.stringify(nextState.projects) &&
-    JSON.stringify(state.projectHostSetups ?? []) === JSON.stringify(nextState.projectHostSetups)
+    arraysEqualByJson(state.projects ?? [], nextState.projects ?? []) &&
+    arraysEqualByJson(state.projectHostSetups ?? [], nextState.projectHostSetups ?? [])
   )
+}
+
+// Shared row identities avoid whole-array serialization for mostly unchanged projections.
+function arraysEqualByJson<T>(a: readonly T[], b: readonly T[]): boolean {
+  if (a === b) {
+    return true
+  }
+  if (a.length !== b.length) {
+    return false
+  }
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] === b[i]) {
+      continue
+    }
+    if (JSON.stringify(a[i]) !== JSON.stringify(b[i])) {
+      return false
+    }
+  }
+  return true
 }
 
 export function isRepoBackedProjectHostSetup(
@@ -23,8 +43,10 @@ export function isRepoBackedProjectHostSetup(
   return repoId.length > 0 && (currentRepoIds.has(repoId) || setup.id === repoId)
 }
 
-function projectHostKey(setup: Pick<ProjectHostSetup, 'projectId' | 'hostId'>): string {
-  return `${setup.projectId}\u0000${setup.hostId}`
+function projectHostKey(
+  setup: Pick<ProjectHostSetup, 'projectId' | 'memberId' | 'hostId'>
+): string {
+  return `${setup.projectId}\u0000${setup.memberId ?? ''}\u0000${setup.hostId}`
 }
 
 export function mergeProjectHostSetupCompatibilityState(
@@ -40,7 +62,7 @@ export function mergeProjectHostSetupCompatibilityState(
   const projectedProjectIds = new Set(projection.projects.map((project) => project.id))
   const projectedSetupIds = new Set(projection.setups.map((setup) => setup.id))
   const projectedHosts = new Set(projection.setups.map(projectHostKey))
-  // Why: legacy/repo-backed setup rows reuse the repo id; keep only independent rows so repo deletion leaves no ghosts.
+  // Repo-backed setups derive from repos; retain only independent rows so deletions leave no ghosts.
   const independentSetups = (state.projectHostSetups ?? [])
     .filter((setup) => {
       if (projectedSetupIds.has(setup.id)) {
@@ -48,19 +70,19 @@ export function mergeProjectHostSetupCompatibilityState(
       }
       return !isRepoBackedProjectHostSetup(setup, currentRepoIds)
     })
-    // Why: follow the repo's project through a derived-id change so no ghost project row survives.
+    // Follow derived project-ID succession so renamed rows cannot leave ghost projects.
     .map((setup) => {
       const remappedProjectId = succession.remappedProjectIds.get(setup.projectId)
       return remappedProjectId ? { ...setup, projectId: remappedProjectId } : setup
     })
-    // Why: a project resolves to one setup per host. Once a repo projection covers that
-    // pair, a leftover placeholder is a ghost that shadows the ready row — it sorts first
-    // and reads back as "not set up". Runs after the remap so renamed rows are caught too.
+    // After remap, drop placeholders shadowed by ready projections for the same project/member/host.
     .filter((setup) => !projectedHosts.has(projectHostKey(setup)))
   const independentProjectIds = new Set(independentSetups.map((setup) => setup.projectId))
   const independentProjects = (state.projects ?? [])
     .filter(
-      (project) => independentProjectIds.has(project.id) && !projectedProjectIds.has(project.id)
+      (project) =>
+        (project.isStandalone === true || independentProjectIds.has(project.id)) &&
+        !projectedProjectIds.has(project.id)
     )
     .map((project) => ({
       ...project,
@@ -89,4 +111,15 @@ export function makeProjectHostSetupId(
     candidate = `${baseId}::${suffix}`
   }
   return candidate
+}
+
+/** Project membership decides each repo's Git runtime, so applying it changes catalog routes. */
+export function applyProjectHostSetupCompatibilityState(
+  state: Pick<PersistedState, 'projects' | 'projectHostSetups'>,
+  repos: readonly Repo[]
+): void {
+  const merged = mergeProjectHostSetupCompatibilityState(state, repos)
+  state.projects = merged.projects
+  state.projectHostSetups = merged.projectHostSetups
+  markWorktreeRouteInputsChanged()
 }

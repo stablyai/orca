@@ -1,9 +1,13 @@
 import type { AppState } from '../../../types'
 import type { EditorSlice } from '../types/editor-slice'
-import type { DiffSource, EditorOpenTargetOptions, OpenFile } from '../types/open-file'
-import { areLocalWindowsWslPathAliases } from '../../../../../../shared/cross-platform-path'
-import { getConnectionIdForFileFromState } from '@/lib/connection-owner-resolution'
-import { isLocalWindowsDesktopClient } from '@/lib/desktop-window-chrome'
+import type { EditorOpenTargetOptions, OpenFile } from '../types/open-file'
+import type { DiffSource } from '../../../../../../shared/editor/views/editor-tab-view-types'
+import { toSshExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { areLocalWindowsWslPathAliases } from '../../../../../../shared/file-access/wsl-path-aliases'
+import { getConnectionIdForFileFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
+import { isLocalWindowsDesktopClient } from '@/app-shell/chrome/desktop-window-chrome'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
+import { diffEditorFileId } from '../../../../../../shared/workspace-session/workspace-session-pane-ownership'
 
 export function runtimeOwnerKey(runtimeEnvironmentId: string | null | undefined): string | null {
   return runtimeEnvironmentId?.trim() || null
@@ -18,6 +22,25 @@ export function isSameEditorOwner(
     file.worktreeId === worktreeId &&
     runtimeOwnerKey(file.runtimeEnvironmentId) === runtimeOwnerKey(runtimeEnvironmentId)
   )
+}
+
+export function mayShareEditorBackingFile(candidate: OpenFile, file: OpenFile): boolean {
+  if (
+    candidate.filePath !== file.filePath ||
+    runtimeOwnerKey(candidate.runtimeEnvironmentId) !== runtimeOwnerKey(file.runtimeEnvironmentId)
+  ) {
+    return false
+  }
+  const candidateHost =
+    candidate.operationProvenance?.generation.route.executionHostId ??
+    (candidate.externalSshTargetId
+      ? toSshExecutionHostId(candidate.externalSshTargetId)
+      : undefined)
+  const fileHost =
+    file.operationProvenance?.generation.route.executionHostId ??
+    (file.externalSshTargetId ? toSshExecutionHostId(file.externalSshTargetId) : undefined)
+  // Missing provenance cannot prove that a retained view uses a different backing file.
+  return !candidateHost || !fileHost || candidateHost === fileHost
 }
 
 export function canReuseLocalWslAlias(
@@ -52,11 +75,7 @@ export function buildDiffEditorFileId(
   relativePath: string,
   runtimeEnvironmentId: string | null | undefined
 ): string {
-  const legacyId = `${worktreeId}::diff::${diffSource}::${relativePath}`
-  const runtimeKey = runtimeOwnerKey(runtimeEnvironmentId)
-  return runtimeKey
-    ? `editor-diff:${encodeURIComponent(worktreeId)}:${encodeURIComponent(runtimeKey)}:${encodeURIComponent(diffSource)}:${encodeURIComponent(relativePath)}`
-    : legacyId
+  return diffEditorFileId(worktreeId, diffSource, relativePath, runtimeEnvironmentId)
 }
 
 export function withDiffContentReloadRequest(file: OpenFile): OpenFile {
@@ -122,33 +141,18 @@ export function resolveEditorFileIdForOwner(
   if (existing) {
     return existing.id
   }
+  // Why: restore always names a server's file by its owned id; minting it on first open avoids a rename (and remount) at restart.
+  if (runtimeOwnerKey(runtimeEnvironmentId) !== null) {
+    return buildOwnedEditorFileId(filePath, worktreeId, runtimeEnvironmentId)
+  }
+  // Why: every frame restores floating files under their owned id; minting it here keeps main's tab on the same id.
+  if (worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
+    return buildOwnedEditorFileId(filePath, worktreeId, runtimeEnvironmentId)
+  }
   // Why: preview-only markdown tabs reserve their source id too; treat it like an open editor id so same-path owners don't collapse.
   return state.openFiles.some((file) =>
     isEditorFileIdOccupiedByOtherOwner(file, filePath, worktreeId, runtimeEnvironmentId)
   )
     ? buildOwnedEditorFileId(filePath, worktreeId, runtimeEnvironmentId)
     : filePath
-}
-
-export function getOpenedEditFileIdAfterOpen(
-  state: Pick<EditorSlice, 'openFiles' | 'activeFileIdByWorktree'>,
-  filePath: string,
-  worktreeId: string
-): string {
-  const activeFileId = state.activeFileIdByWorktree[worktreeId]
-  const activeFile = state.openFiles.find(
-    (file) =>
-      file.id === activeFileId &&
-      file.filePath === filePath &&
-      file.worktreeId === worktreeId &&
-      file.mode === 'edit'
-  )
-  if (activeFile) {
-    return activeFile.id
-  }
-  return (
-    state.openFiles.find(
-      (file) => file.filePath === filePath && file.worktreeId === worktreeId && file.mode === 'edit'
-    )?.id ?? filePath
-  )
 }

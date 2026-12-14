@@ -1,0 +1,329 @@
+import {
+  configuredDeclarationModels,
+  mergedAgentModelCatalogModels
+} from './agent-model-catalog-models'
+import {
+  configuredCatalogChoice,
+  configuredDefaultFacts,
+  type AgentModelCatalogConfiguredChoice,
+  type AgentModelCatalogConfiguredDefault
+} from './agent-model-catalog-configured-row'
+export {
+  unpickedSessionConfiguredChoice,
+  type AgentModelCatalogConfiguredChoice,
+  type AgentModelCatalogConfiguredDefault
+} from './agent-model-catalog-configured-row'
+import { withSeenRows, type SeenAgentModelRows } from './agent-model-catalog-seen-rows'
+import * as modelCatalogOwnership from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { fillUnknownModelEfforts } from '../../../shared/agent-session/options/model-catalog/agent-session-model-efforts'
+import type { AgentSessionUnavailable } from '../../../shared/agent-session/failures/agent-session-availability'
+import type {
+  AgentSessionFastModeSupport,
+  AgentSessionModelCatalogResult
+} from '../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+
+/** Discovery owns configured defaults/freshness; live listings supply membership and effort menus. */
+export type AgentModelCatalogSource = 'discovery' | 'live'
+
+export type AgentModelCatalogSuccess = {
+  models: AgentSessionModelOption[]
+  /** Transient probe progress; unvisited demands remain eligible for the next batch. */
+  attemptedModels?: readonly string[]
+  fastModeSupport?: AgentSessionFastModeSupport
+  origin: 'live-session' | 'probe'
+  complete?: boolean
+  accountKnown?: boolean
+  canPersistVerification?: false
+  /** True when the CLI fell back to a bundled list after failing to refresh remotely. */
+  offlineFallback?: true
+  configured?: { model?: string; effort?: string }
+  /** Launch-injected rows require independent account-catalog membership. */
+  launchOnlyModelId?: string
+  /** Successful model listings can still report that chats cannot start. */
+  unavailable?: AgentSessionUnavailable
+}
+
+export type AgentModelCatalogListing = {
+  models: AgentSessionModelOption[]
+  fastModeSupport?: AgentSessionFastModeSupport
+  origin: 'live-session' | 'probe'
+  at: number
+  complete?: boolean
+}
+
+// Keep wire types independent of the store's Node-only persistence.
+export type AgentModelCatalogLiveListing = {
+  models: AgentSessionModelOption[]
+  fastModeSupport?: AgentSessionFastModeSupport
+  /** Launch-injected rows require independent account-catalog membership. */
+  launchOnlyModelId?: string
+  /** null invalidates a stale default; absent means the session cannot resolve one. */
+  configuredDefault?: AgentModelCatalogConfiguredChoice | null
+}
+
+export function withLiveCatalogListing<
+  T extends Pick<AgentModelCatalogLiveListing, 'models' | 'fastModeSupport'>
+>(
+  options: T,
+  configuredDefault?: AgentModelCatalogConfiguredChoice | null
+): T & { catalogListing: AgentModelCatalogLiveListing } {
+  return {
+    ...options,
+    catalogListing: {
+      models: options.models,
+      ...(options.fastModeSupport ? { fastModeSupport: options.fastModeSupport } : {}),
+      ...(configuredDefault !== undefined ? { configuredDefault } : {})
+    }
+  }
+}
+
+export type AgentModelCatalogEntry = {
+  agent: string
+  fingerprint: string
+  discovered: AgentModelCatalogListing | null
+  live: AgentModelCatalogListing | null
+  configured: AgentModelCatalogConfiguredDefault | null
+  models: AgentSessionModelOption[]
+  fastModeSupport?: AgentSessionFastModeSupport
+  origin: 'live-session' | 'probe'
+  fetchedAt: number
+  /** Launch/config stamp observed when this entry's discovery ran. */
+  inputStamp?: string
+  verifiedAt?: number
+  /** True when the last discovery reported the account/CLI unavailable despite listing models. */
+  unavailable?: true
+  /** In memory only: rows listed in this process that the listings may lack. */
+  seen?: SeenAgentModelRows
+}
+
+export function agentModelCatalogResultFromEntry(
+  entry: AgentModelCatalogEntry,
+  namesDefault: boolean,
+  listingNamesConfiguredModel: boolean,
+  useConfigured = true
+): Exclude<AgentSessionModelCatalogResult, { origin: 'unknown' }> {
+  const namesConfigured =
+    listingNamesConfiguredModel || (useConfigured && entry.configured !== null)
+  const models = useConfigured ? entry.models : (entry.discovered?.models ?? entry.models)
+  return {
+    origin: entry.origin,
+    models: models.map((model) => (namesDefault ? { ...model } : { ...model, isDefault: false })),
+    ...(entry.fastModeSupport ? { fastModeSupport: entry.fastModeSupport } : {}),
+    fetchedAt: entry.fetchedAt,
+    listingNamesConfiguredModel: namesDefault && namesConfigured
+  }
+}
+
+export function agentModelCatalogEntry(
+  agent: string,
+  fingerprint: string,
+  discovered: AgentModelCatalogListing | null,
+  live: AgentModelCatalogListing | null,
+  configured: AgentModelCatalogConfiguredDefault | null,
+  inputStamp?: string,
+  unavailable?: true,
+  verifiedAt?: number
+): AgentModelCatalogEntry | null {
+  const newer = live && (!discovered || live.at >= discovered.at) ? live : discovered
+  if (!newer) {
+    return null
+  }
+  const older = newer === live ? discovered : live
+  const fastModeSupport = newer.fastModeSupport ?? older?.fastModeSupport
+  return {
+    agent,
+    fingerprint,
+    discovered,
+    live,
+    configured,
+    models: mergedAgentModelCatalogModels(
+      discovered,
+      live,
+      configured,
+      modelCatalogOwnership.usesModelSpecificAcpEfforts(agent)
+    ).map((model) =>
+      modelCatalogOwnership.independentAgentModelCatalog(agent) && discovered?.complete !== true
+        ? { ...model, isDefault: false }
+        : model
+    ),
+    ...(fastModeSupport ? { fastModeSupport } : {}),
+    origin: newer.origin,
+    fetchedAt: newer.at,
+    ...(inputStamp !== undefined ? { inputStamp } : {}),
+    ...(verifiedAt !== undefined ? { verifiedAt } : {}),
+    ...(unavailable ? { unavailable } : {})
+  }
+}
+
+export function agentModelCatalogEntryWithSuccess(
+  previous: AgentModelCatalogEntry | undefined,
+  identity: { agent: string; fingerprint: string },
+  success: AgentModelCatalogSuccess,
+  source: AgentModelCatalogSource,
+  at: number,
+  accountKnown = true
+): AgentModelCatalogEntry | null {
+  const unavailable =
+    source === 'discovery'
+      ? success.unavailable
+        ? true
+        : accountKnown
+          ? undefined
+          : previous?.unavailable
+      : previous?.unavailable
+  const entry = buildEntryWithSuccess(previous, identity, success, source, at)
+  if (!entry) {
+    return null
+  }
+  if (entry === previous) {
+    if ((previous.unavailable ?? undefined) === unavailable) {
+      return previous
+    }
+    const { unavailable: _previousUnavailable, ...rest } = previous
+    return { ...rest, ...(unavailable ? { unavailable } : {}) }
+  }
+  return {
+    ...entry,
+    ...(unavailable ? { unavailable } : {})
+  }
+}
+
+function buildEntryWithSuccess(
+  previous: AgentModelCatalogEntry | undefined,
+  identity: { agent: string; fingerprint: string },
+  success: AgentModelCatalogSuccess,
+  source: AgentModelCatalogSource,
+  at: number
+): AgentModelCatalogEntry | null {
+  if (modelCatalogOwnership.independentAgentModelCatalog(identity.agent)) {
+    if (source !== 'discovery' || success.models.length === 0) {
+      return null
+    }
+    if (success.complete !== true && previous?.discovered?.complete === true) {
+      return previous
+    }
+    const choice = configuredCatalogChoice(
+      success.models,
+      success.complete === true ? success.configured?.model : undefined
+    )
+    return agentModelCatalogEntry(
+      identity.agent,
+      identity.fingerprint,
+      {
+        models: configuredDeclarationModels(
+          success.models.map((row) => ({ ...row })),
+          choice ? { ...choice, effort: success.configured?.effort } : undefined
+        ),
+        origin: success.origin,
+        at,
+        complete: success.complete === true,
+        ...(success.fastModeSupport ? { fastModeSupport: success.fastModeSupport } : {})
+      },
+      null,
+      choice
+        ? {
+            ...choice,
+            at,
+            ...(success.configured?.effort ? { effort: success.configured.effort } : {})
+          }
+        : null
+    )
+  }
+  // A later listing must not forget a menu a chat confirmed; probes stay model-specific-only.
+  const models =
+    modelCatalogOwnership.usesModelSpecificAcpEfforts(identity.agent) ||
+    modelCatalogOwnership.confirmsListedEffortAtSend(identity.agent)
+      ? fillUnknownModelEfforts(success.models, previous?.models ?? [])
+      : success.models
+  if (models.length === 0) {
+    return null
+  }
+  const { agent, fingerprint } = identity
+  // Pi and agy listings name the model and level their settings start a chat on.
+  const settings = source === 'discovery' ? success.configured : undefined
+  const choice = settings?.model ? { modelId: settings.model, effort: settings.effort } : undefined
+  const listing: AgentModelCatalogListing = {
+    models: configuredDeclarationModels(
+      models.map((model) => ({ ...model })),
+      choice
+    ),
+    ...(success.fastModeSupport ? { fastModeSupport: success.fastModeSupport } : {}),
+    origin: success.origin,
+    at,
+    ...(typeof success.complete === 'boolean' ? { complete: success.complete } : {})
+  }
+  let configured = previous?.configured ?? null
+  if (choice) {
+    const facts = configuredDefaultFacts(choice, configured)
+    configured = facts && { ...facts, at }
+  } else if (settings) {
+    // The listing read the agent's settings but could not tell where its chats start.
+    configured = null
+  }
+  if (agent === 'pi' && source === 'discovery') {
+    return agentModelCatalogEntry(agent, fingerprint, listing, null, configured)
+  }
+  return source === 'discovery'
+    ? agentModelCatalogEntry(agent, fingerprint, listing, previous?.live ?? null, configured)
+    : agentModelCatalogEntry(agent, fingerprint, previous?.discovered ?? null, listing, configured)
+}
+
+export function entryWithConfiguredDefault(
+  entry: AgentModelCatalogEntry,
+  choice: AgentModelCatalogConfiguredChoice | null,
+  at: number,
+  source: AgentModelCatalogListing | null = entry.live
+): AgentModelCatalogEntry | null {
+  if (modelCatalogOwnership.independentAgentModelCatalog(entry.agent)) {
+    return null
+  }
+  const next = configuredDefaultFacts(choice, entry.configured)
+  const { agent, fingerprint, discovered, live } = entry
+  const models =
+    live && live === source ? configuredDeclarationModels(live.models, choice) : live?.models
+  const samePolicy =
+    JSON.stringify(next) === JSON.stringify(configuredDefaultFacts(entry.configured))
+  if (samePolicy && models === live?.models) {
+    return null
+  }
+  const rebuilt = agentModelCatalogEntry(
+    agent,
+    fingerprint,
+    discovered,
+    live && models && models !== live.models ? { ...live, models } : live,
+    samePolicy ? entry.configured : next && { ...next, at },
+    entry.inputStamp,
+    entry.unavailable,
+    entry.verifiedAt
+  )
+  return withSeenRows(rebuilt, entry.seen)
+}
+
+/** Display observations share listing lifetime but are never durable facts. */
+export function serializedAgentModelCatalogListing(
+  listing: AgentModelCatalogListing | null
+): AgentModelCatalogListing | null {
+  return (
+    listing && {
+      ...listing,
+      models: listing.models.map(({ declaredDefaultEffort: _declaration, ...model }) => model)
+    }
+  )
+}
+
+/** Exclude clocks so unchanged catalog facts do not trigger disk writes. */
+export function agentModelCatalogListingKey(entry: AgentModelCatalogEntry): string {
+  const facts = (listing: AgentModelCatalogListing | null): unknown =>
+    listing && [
+      listing.origin,
+      serializedAgentModelCatalogListing(listing)?.models,
+      listing.fastModeSupport ?? null,
+      listing.complete ?? null
+    ]
+  return JSON.stringify([
+    facts(entry.discovered),
+    facts(entry.live),
+    configuredDefaultFacts(entry.configured)
+  ])
+}
