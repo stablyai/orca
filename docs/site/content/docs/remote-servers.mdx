@@ -217,7 +217,15 @@ sudo tar -xzf "orca-server-linux-$arch.tar.gz" -C /opt/orca-server --strip-compo
 
 To pin a release, replace `latest/download` with `download/v<version>`, and keep that release's checksum in your script rather than downloading it next to the archive. The server needs glibc 2.28 or newer (Ubuntu 20.04, Debian 10, RHEL 8 and later).
 
-`orca-ide serve` takes the same flags as above, including `--supervise` under a service manager and `--recipe-json`. To update, stop the server, replace `/opt/orca-server` with a newer release, and start it again; paired clients cannot update it for you. For `orca-ide serve service install`, pass `--command /opt/orca-server/bin/orca-ide` or put `/opt/orca-server/bin` on `PATH`. A server-only install has no browser panes, dictation or paired web client, because those come with the desktop app.
+`orca-ide serve` takes the same flags as above, including `--supervise` under a service manager and `--recipe-json`. To update, stop the server, replace `/opt/orca-server` with a newer release, and start it again; paired clients cannot update it for you. For `orca-ide serve service install`, pass `--command /opt/orca-server/bin/orca-ide` or put `/opt/orca-server/bin` on `PATH`. Browser panes and a paired web client require the desktop app. The server-only tarball omits the local speech engine.
+
+For local dictation from a paired phone, install `transcribe-cpp` with its Linux native package in a trusted directory outside `/opt/orca-server`. Use the versions in the Orca release's `package.json` under `optionalDependencies`. Then pass the absolute path of that installation's `node_modules` to `orca serve`:
+
+```bash
+ORCA_SERVE_SPEECH_RECOGNIZER_DIR=/opt/orca-speech/node_modules /opt/orca-server/bin/orca-ide serve
+```
+
+For a systemd user service, set the same variable in the service environment and restart it. Orca prefers an engine bundled with the app, when present. After starting the server, download and select a model in Orca Mobile's Voice settings. After upgrading Orca, check the required engine version before restarting the service.
 
 ### `orca serve` as a service
 

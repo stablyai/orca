@@ -1,5 +1,7 @@
-import { dirname, join } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 import { hasSpeechEnginePackage } from '../../../shared/speech/native-recognizer/speech-recognizer-package'
+
+export const SERVE_SPEECH_RECOGNIZER_DIR_ENV = 'ORCA_SERVE_SPEECH_RECOGNIZER_DIR'
 
 /**
  * The installed app's node_modules holding transcribe-cpp, for orcad's on-device dictation
@@ -12,12 +14,15 @@ import { hasSpeechEnginePackage } from '../../../shared/speech/native-recognizer
 export function findAppSpeechRecognizerDir(
   appRoot: string,
   platform: string = process.platform,
-  arch: string = process.arch
+  arch: string = process.arch,
+  configuredDir = process.env[SERVE_SPEECH_RECOGNIZER_DIR_ENV]
 ): string | undefined {
   if (platform === 'win32') {
     return undefined
   }
-  return [join(dirname(appRoot), 'node_modules'), join(appRoot, 'node_modules')].find((dir) =>
-    hasSpeechEnginePackage(dir, platform, arch)
-  )
+  const candidates = [join(dirname(appRoot), 'node_modules'), join(appRoot, 'node_modules')]
+  if (platform === 'linux' && configuredDir && isAbsolute(configuredDir)) {
+    candidates.push(configuredDir)
+  }
+  return candidates.find((dir) => hasSpeechEnginePackage(dir, platform, arch))
 }
