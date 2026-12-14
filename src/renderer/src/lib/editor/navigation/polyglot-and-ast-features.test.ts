@@ -652,6 +652,46 @@ describe('Co-worker review regression invariants', () => {
     ).toEqual(['Store:class', '~Store:method'])
   })
 
+  it('lists and resolves Java interface constants and C# events', async () => {
+    const javaSrc = [
+      'public interface Config {',
+      '  int MAX_RETRIES = 3;',
+      '  String NAME = "a", ALIAS = "b";',
+      '  void run();',
+      '}',
+      ''
+    ].join('\n')
+    expect(
+      (await findAllDefinitionsInText('java', javaSrc)).map((s) => `${s.name}:${s.kind}`)
+    ).toEqual([
+      'Config:interface',
+      'MAX_RETRIES:property',
+      'NAME:property',
+      'ALIAS:property',
+      'run:method'
+    ])
+    expect(await findDefinitionsInText('java', javaSrc, 'MAX_RETRIES')).toEqual([
+      { line: 2, column: 7, endLine: 2, endColumn: 18 }
+    ])
+
+    const csSrc = [
+      'public class Bus {',
+      '  public event EventHandler Changed;',
+      '  public event EventHandler Closed { add {} remove {} }',
+      '}',
+      ''
+    ].join('\n')
+    expect(
+      (await findAllDefinitionsInText('csharp', csSrc)).map((s) => `${s.name}:${s.kind}`)
+    ).toEqual(['Bus:class', 'Changed:property', 'Closed:property'])
+    expect(await findDefinitionsInText('csharp', csSrc, 'Changed')).toEqual([
+      { line: 2, column: 29, endLine: 2, endColumn: 36 }
+    ])
+    expect(await findDefinitionsInText('csharp', csSrc, 'Closed')).toEqual([
+      { line: 3, column: 29, endLine: 3, endColumn: 35 }
+    ])
+  })
+
   it('lists Java, C# and PHP class fields as properties', async () => {
     const javaSrc = [
       'public class Repo {',

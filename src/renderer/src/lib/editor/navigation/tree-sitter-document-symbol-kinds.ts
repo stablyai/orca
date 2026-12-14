@@ -30,7 +30,7 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   return current
 }
 
-/** Class fields: Java and C# `int count;` / `string _name;` declarators under a `field_declaration`, C++ `field_declaration`s, PHP `public $name;` elements under a `property_declaration`, and Python class-body `name = ...` assignments. */
+/** Class fields: Java and C# `int count;` / `string _name;` declarators under a `field_declaration`, Java interface constants, C# `event Handler Changed;` fields, C++ `field_declaration`s, PHP `public $name;` elements under a `property_declaration`, and Python class-body `name = ...` assignments. */
 export function isClassFieldDeclarator(decl: Node): boolean {
   if (decl.type === 'property_element') {
     return decl.parent?.type === 'property_declaration'
@@ -43,8 +43,10 @@ export function isClassFieldDeclarator(decl: Node): boolean {
     decl.type === 'field_declaration' ||
     (decl.type === 'variable_declarator' &&
       (decl.parent?.type === 'field_declaration' ||
+        decl.parent?.type === 'constant_declaration' ||
         (decl.parent?.type === 'variable_declaration' &&
-          decl.parent.parent?.type === 'field_declaration')))
+          (decl.parent.parent?.type === 'field_declaration' ||
+            decl.parent.parent?.type === 'event_field_declaration'))))
   )
 }
 
@@ -117,7 +119,7 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
   if (/const|preproc/.test(parentType)) {
     return 'constant'
   }
-  if (/field|property/.test(parentType)) {
+  if (/field|property|event/.test(parentType)) {
     return 'property'
   }
   if (parentType === 'assignment' && declNode.childForFieldName('left')?.type === 'constant') {
