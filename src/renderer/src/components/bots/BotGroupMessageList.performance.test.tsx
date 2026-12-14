@@ -33,12 +33,14 @@ class TestResizeObserver implements ResizeObserver {
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
 it('keeps the mounted BotGroup window constant as the composer inset grows', () => {
   // PR #68004: the extended scrollbar must not mount extra rows behind the composer.
+  vi.useFakeTimers()
   vi.stubGlobal('ResizeObserver', TestResizeObserver)
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
     this: HTMLElement
