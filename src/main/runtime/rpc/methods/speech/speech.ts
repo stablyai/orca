@@ -1,4 +1,5 @@
 import { defineMethod } from '../../core'
+import { SPEECH_DICTATION_SERVER_METHODS } from './dictation-server'
 import {
   DictationChunk,
   DictationHandle,
@@ -100,5 +101,6 @@ export const SPEECH_METHODS = [
     share: 'not-shared',
     params: null,
     handler: async (_params, { runtime }) => runtime.clearOpenAiSpeechKey()
-  })
+  }),
+  ...SPEECH_DICTATION_SERVER_METHODS
 ]
