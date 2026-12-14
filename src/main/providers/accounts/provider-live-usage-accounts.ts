@@ -10,6 +10,7 @@ import type { UsageReadingAccount } from '../../../shared/agent-usage/rate-limit
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { isPendingManagedAccount } from '../../../shared/agent-accounts/pending-managed-account'
 
 export type LiveUsageProvider = 'claude' | 'codex'
 export type LiveUsageAccountResolver = (
@@ -64,7 +65,7 @@ export function providerLiveUsageAccounts(
         if (currentRouter) {
           add('claude', currentRouter.systemDefaultHome(), null)
           for (const account of current.claudeManagedAccounts) {
-            if (account.managedAuthRuntime !== 'wsl') {
+            if (account.managedAuthRuntime !== 'wsl' && !isPendingManagedAccount(account)) {
               try {
                 add(
                   'claude',

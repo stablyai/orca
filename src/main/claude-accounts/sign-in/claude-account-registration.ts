@@ -3,9 +3,15 @@ import { stat } from 'node:fs/promises'
 import { basename } from 'node:path'
 import type {
   ClaudeAccountSignIn,
+  ClaudeManagedAccount,
   ClaudeRateLimitAccountsState,
   ClaudeSignInRequest
 } from '../../../shared/agent-accounts/managed-account-types'
+import { isPendingManagedAccount } from '../../../shared/agent-accounts/pending-managed-account'
+import {
+  finishPendingClaudeRegistration,
+  type PendingClaudeSignInContext
+} from '../../providers/accounts/pending-account-registration'
 import {
   claudeStateFileAsync,
   isSameClaudeLogin,
@@ -34,6 +40,10 @@ const CLAUDE_LOGIN_WITHOUT_ACCOUNT_MESSAGE =
 
 /** Publish accounts only after login, so abandoned sign-ins never appear in the list. */
 export class ClaudeAccountRegistration {
+  private pendingAttemptSequence = 0
+  private readonly activePendingAttempts = new Map<string, number>()
+  private readonly blockedPendingCleanup = new Set<string>()
+
   constructor(
     private readonly deps: {
       store: ClaudeAccountStore
@@ -52,7 +62,7 @@ export class ClaudeAccountRegistration {
     request: ClaudeSignInRequest,
     login: (folder: ClaudeCommandConfig) => Promise<void>
   ): Promise<ClaudeRateLimitAccountsState> {
-    const { accountId, target, folder } = await this.prepare(request)
+    const { accountId, target, folder, pending } = await this.prepare(request)
     const signIn = { accountId, ...target }
     try {
       await login({
@@ -60,10 +70,10 @@ export class ClaudeAccountRegistration {
         linuxPath: target.runtime === 'wsl' ? folder.configDir : null,
         wslDistro: target.runtime === 'wsl' ? (target.wslDistro ?? null) : null
       })
-      return await this.finish(signIn, CLAUDE_LOGIN_WITHOUT_ACCOUNT_MESSAGE)
+      return await this.finish(signIn, CLAUDE_LOGIN_WITHOUT_ACCOUNT_MESSAGE, pending)
     } catch (error) {
       // Preserve the sign-in error if cleanup also fails.
-      await this.cancel(signIn).catch((cleanupError: unknown) =>
+      await this.cancel(signIn, pending?.attempt).catch((cleanupError: unknown) =>
         console.warn(
           '[claude-accounts] Could not delete an unfinished sign-in folder:',
           cleanupError
@@ -77,23 +87,53 @@ export class ClaudeAccountRegistration {
     const saved = request.accountId ? this.deps.selection.requireAccount(request.accountId) : null
     const target = saved ? getClaudeSelectionTargetForAccount(saved) : signInTarget(request)
     const accountId = saved?.id ?? randomUUID()
+    if (saved && isPendingManagedAccount(saved)) {
+      const attempt = ++this.pendingAttemptSequence
+      this.activePendingAttempts.set(accountId, attempt)
+      await this.clearPendingQuarantine(accountId, target)
+      const folder = await this.deps.runtimeAuth.prepareAccountFolder(accountId, target)
+      return {
+        accountId,
+        target,
+        folder,
+        pending: { expected: saved, attempt } as PendingClaudeSignInContext
+      }
+    }
     const folder = await this.deps.runtimeAuth.prepareAccountFolder(accountId, target)
-    return { accountId, target, folder }
+    return { accountId, target, folder, pending: undefined }
   }
 
-  async cancel(signIn: Omit<ClaudeAccountSignIn, 'configDir'>): Promise<void> {
+  async cancel(
+    signIn: Omit<ClaudeAccountSignIn, 'configDir'>,
+    pendingAttempt?: number
+  ): Promise<void> {
     invalidateClaudeLoginRenewalChecks()
-    if (!this.deps.selection.findAccount(signIn.accountId)) {
+    const saved = this.deps.selection.findAccount(signIn.accountId)
+    if (!saved) {
       await this.deps.runtimeAuth.removeAccountFolder(signIn.accountId, signInTarget(signIn))
+      return
+    }
+    if (isPendingManagedAccount(saved)) {
+      if (
+        pendingAttempt !== undefined &&
+        this.activePendingAttempts.get(signIn.accountId) !== pendingAttempt
+      ) {
+        return
+      }
+      await this.clearPendingQuarantine(signIn.accountId, getClaudeSelectionTargetForAccount(saved))
     }
   }
 
   async finish(
     signIn: Omit<ClaudeAccountSignIn, 'configDir'>,
-    notSignedInMessage = CLAUDE_SIGN_IN_NOT_FINISHED_MESSAGE
+    notSignedInMessage = CLAUDE_SIGN_IN_NOT_FINISHED_MESSAGE,
+    pendingContext?: PendingClaudeSignInContext
   ): Promise<ClaudeRateLimitAccountsState> {
     const { store, rateLimits, runtimeAuth, selection } = this.deps
     const saved = selection.findAccount(signIn.accountId)
+    if (pendingContext !== undefined || (saved !== undefined && isPendingManagedAccount(saved))) {
+      return this.finishPending(signIn, saved, pendingContext)
+    }
     const target = saved ? getClaudeSelectionTargetForAccount(saved) : signInTarget(signIn)
     // Merge onboarding into the state file created by login.
     const folder = await runtimeAuth.prepareAccountFolder(signIn.accountId, target)
@@ -165,6 +205,40 @@ export class ClaudeAccountRegistration {
     await runtimeAuth.syncForCurrentSelection(target)
     selection.refreshUsage(undefined, target)
     return selection.list()
+  }
+
+  private finishPending(
+    signIn: Omit<ClaudeAccountSignIn, 'configDir'>,
+    saved: ClaudeManagedAccount | undefined,
+    pendingContext: PendingClaudeSignInContext | undefined
+  ): Promise<ClaudeRateLimitAccountsState> {
+    return finishPendingClaudeRegistration({
+      signIn,
+      saved,
+      pendingContext,
+      deps: this.deps,
+      activeAttempts: this.activePendingAttempts,
+      blockedCleanup: this.blockedPendingCleanup,
+      clearQuarantine: (accountId, target) => this.clearPendingQuarantine(accountId, target)
+    })
+  }
+
+  private async clearPendingQuarantine(
+    accountId: string,
+    target: ClaudeAccountSelectionTarget
+  ): Promise<void> {
+    const current = this.deps.selection.findAccount(accountId)
+    // Never delete a previously usable folder or a racing commit that already completed.
+    if (current && !isPendingManagedAccount(current)) {
+      return
+    }
+    try {
+      await this.deps.runtimeAuth.removeAccountFolder(accountId, target)
+      this.blockedPendingCleanup.delete(accountId)
+    } catch (error) {
+      this.blockedPendingCleanup.add(accountId)
+      throw error
+    }
   }
 }
 

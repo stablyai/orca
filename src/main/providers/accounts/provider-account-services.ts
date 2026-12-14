@@ -17,6 +17,7 @@ import { createAccountRuntimeTargetSettingsSync } from '../../rate-limits/servic
 import { resolveInactiveCodexAccounts } from '../../rate-limits/inactive-codex-accounts'
 import { normalizeClaudeRuntimeSelection } from '../../claude-accounts/selection/runtime-selection'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
+import { isPendingManagedAccount } from '../../../shared/agent-accounts/pending-managed-account'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
@@ -257,7 +258,7 @@ export function createProviderAccountServices(
     const selection = normalizeClaudeRuntimeSelection(settings)
     const activeIds = new Set([selection.host, ...Object.values(selection.wsl)].filter(Boolean))
     const inactive = settings.claudeManagedAccounts
-      .filter((account) => !activeIds.has(account.id))
+      .filter((account) => !activeIds.has(account.id) && !isPendingManagedAccount(account))
       .map((account) => ({
         id: account.id,
         managedAuthRuntime: account.managedAuthRuntime,

@@ -26,6 +26,7 @@ import {
 } from './runtime-selection'
 import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
 import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../../shared/agent-accounts/claude/claude-sign-in-link'
+import { isPendingManagedAccount } from '../../../shared/agent-accounts/pending-managed-account'
 import {
   accountHoldsNoLogin,
   claudeSelectionApplier,
@@ -132,6 +133,9 @@ export class ClaudeAccountSelection {
       return savedWslClaudeAccountHome(account) ? summary : { ...summary, needsSignIn: true }
     }
     const home = this.runtimeAuth.router.accountHome(account.id)
+    if (isPendingManagedAccount(account)) {
+      return { ...summary, home, needsSignIn: true }
+    }
     const login = readClaudeFolderLogin(claudeStateFile(home))
     if (login) {
       const settings = this.store.getSettings()
@@ -156,12 +160,8 @@ export class ClaudeAccountSelection {
       : { ...summary, home, needsSignIn: true }
   }
 
-  private savedSummary(account: ClaudeManagedAccount): ClaudeManagedAccountSummary {
-    return savedClaudeManagedAccountSummary(
-      account,
-      this.store.getSettings().managedAccountDisplayNames
-    )
-  }
+  savedSummary = (account: ClaudeManagedAccount): ClaudeManagedAccountSummary =>
+    savedClaudeManagedAccountSummary(account, this.store.getSettings().managedAccountDisplayNames)
 
   async remove(accountId: string): Promise<ClaudeRateLimitAccountsState> {
     const account = this.requireAccount(accountId)
@@ -278,9 +278,8 @@ export class ClaudeAccountSelection {
       .catch((error: unknown) => console.warn('[claude-accounts] Usage unavailable:', error))
   }
 
-  findAccount(accountId: string): ClaudeManagedAccount | undefined {
-    return this.store.getSettings().claudeManagedAccounts.find((entry) => entry.id === accountId)
-  }
+  findAccount = (accountId: string): ClaudeManagedAccount | undefined =>
+    this.store.getSettings().claudeManagedAccounts.find((entry) => entry.id === accountId)
 
   requireAccount(accountId: string): ClaudeManagedAccount {
     const account = this.findAccount(accountId)
