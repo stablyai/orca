@@ -1,4 +1,7 @@
 // Markdown -> Telegram HTML converter, phone-friendly table cards, and balanced 4,096-char chunker.
+import { replaceInlineCodeSpans } from '../../shared/markdown/markdown-inline-code-spans'
+import { readFencedCodeBlock } from './telegram-markdown-code'
+import { replaceInlineLinks } from './telegram-markdown-links'
 
 export const TELEGRAM_MAX_MESSAGE_CHARS = 4096
 export const TELEGRAM_MAX_CAPTION_CHARS = 1024
@@ -17,15 +20,15 @@ function escapeAttr(url: string): string {
 
 function formatInlineMarkdown(raw: string): string {
   const codePlaceholders: string[] = []
-  let text = raw.replace(/`([^`\n]+)`/g, (_m, code: string) => {
+  let text = replaceInlineCodeSpans(raw, (code) => {
     const idx = codePlaceholders.length
     codePlaceholders.push(`<code>${escapeTelegramHtml(code)}</code>`)
     return `\uE000CODE${idx}\uE001`
   })
   const linkPlaceholders: string[] = []
-  text = text.replace(/\[([^\]]+)\]\(([^)\s\uE000]+)\)/g, (_m, label: string, url: string) => {
+  text = replaceInlineLinks(text, (label, url, rawUrl) => {
     if (!SAFE_LINK_PROTOCOL.test(url)) {
-      return `${label} (${url})`
+      return `${label} (${rawUrl})`
     }
     const idx = linkPlaceholders.length
     linkPlaceholders.push(`<a href="${escapeAttr(url)}">${formatInlineEmphasis(label)}</a>`)
@@ -45,10 +48,11 @@ function formatInlineMarkdown(raw: string): string {
 
 function formatInlineEmphasis(raw: string): string {
   let out = escapeTelegramHtml(raw)
-  out = out.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
-  out = out.replace(/~~(.+?)~~/g, '<s>$1</s>')
-  out = out.replace(/(^|[\s(])\*([^*\n]+)\*(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
-  out = out.replace(/(^|[\s(])_([^_\n]+)_(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
+  // Why: CommonMark emphasis needs a delimiter that touches text, so `2 * 3 * 4` stays literal.
+  out = out.replace(/\*\*(?=[^\s*])((?:(?!\*\*).)+)(?<=\S)\*\*/g, '<b>$1</b>')
+  out = out.replace(/~~(?=\S)((?:(?!~~).)+)(?<=\S)~~/g, '<s>$1</s>')
+  out = out.replace(/(^|[\s(])\*(?=\S)([^*\n]+)(?<=\S)\*(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
+  out = out.replace(/(^|[\s(])_(?=\S)([^_\n]+)(?<=\S)_(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
   return out
 }
 
@@ -96,24 +100,15 @@ export function markdownToTelegramHtml(markdown: string): string {
   let i = 0
   while (i < lines.length) {
     const line = lines[i] ?? ''
-    const fence = /^```([a-zA-Z0-9_+-]*)(?:\s.*)?$/.exec(line.trim())
-    if (fence) {
-      const lang = fence[1] ?? ''
-      const codeLines: string[] = []
-      i += 1
-      while (i < lines.length && !/^```+$/.test((lines[i] ?? '').trim())) {
-        codeLines.push(lines[i] ?? '')
-        i += 1
-      }
-      if (i < lines.length) {
-        i += 1
-      }
-      const body = escapeTelegramHtml(codeLines.join('\n'))
+    const codeBlock = readFencedCodeBlock(lines, i)
+    if (codeBlock) {
+      const body = escapeTelegramHtml(codeBlock.codeLines.join('\n'))
       blocks.push(
-        lang
-          ? `<pre><code class="language-${escapeAttr(lang)}">${body}</code></pre>`
+        codeBlock.lang
+          ? `<pre><code class="language-${escapeAttr(codeBlock.lang)}">${body}</code></pre>`
           : `<pre><code>${body}</code></pre>`
       )
+      i = codeBlock.nextLine
       continue
     }
     if (line.includes('|') && i + 1 < lines.length && isTableSeparatorLine(lines[i + 1] ?? '')) {
@@ -285,10 +280,15 @@ export function shouldAttachReplyDocument(markdown: string, chunks: readonly str
 }
 
 export function buildReplyDocumentSummary(markdown: string, maxChars = 600): string {
-  const plain = markdown
-    .replace(/```[\s\S]*?```/g, '[code block]')
-    .replace(/\s+/g, ' ')
-    .trim()
+  const lines = markdown.split(/\r\n?|\n/)
+  const summaryLines: string[] = []
+  let i = 0
+  while (i < lines.length) {
+    const codeBlock = readFencedCodeBlock(lines, i)
+    summaryLines.push(codeBlock ? '[code block]' : (lines[i] ?? ''))
+    i = codeBlock?.nextLine ?? i + 1
+  }
+  const plain = summaryLines.join(' ').replace(/\s+/g, ' ').trim()
   if (plain.length <= maxChars) {
     return plain
   }

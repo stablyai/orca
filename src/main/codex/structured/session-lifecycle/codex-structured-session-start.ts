@@ -18,6 +18,7 @@ import {
   CodexBackgroundTaskTracker,
   codexChildWorkSink
 } from '../background-work/codex-background-task-tracker'
+import { resolveCodexSubagentEfforts } from '../background-work/codex-subagent-effort'
 import type { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
 import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
@@ -203,7 +204,6 @@ export async function openCodexStructuredSession(
         )
       : { turns: [], spawns: [] }
   current()
-  const keptTurns = kept.turns
   const serviceTier = await waitForPromiseWithSignal(
     openedCodexServiceTier(opened, () =>
       readCodexConfiguredLaunchDefaults(connection, deps.requestTimeoutMs, launch.cwd)
@@ -212,7 +212,8 @@ export async function openCodexStructuredSession(
   )
   current()
   const catalogAccess = codexAcquireCatalogAccess(deps, launch, sessionId)
-  const freshThread = launch.resumeThreadId === null || opened.supersededThreadId !== undefined
+  const { supersededThreadId: supersedesThreadId } = opened
+  const freshThread = launch.resumeThreadId === null || supersedesThreadId !== undefined
   const fileLinkContext = codexFileLinkContextForThread(launch, freshThread, keptRunning || rebuilt)
   const session: CodexSession = {
     ...(launch.readOnly ? { readOnly: launch.readOnly } : {}),
@@ -234,7 +235,7 @@ export async function openCodexStructuredSession(
     },
     // A kept turn still running is Stop's to interrupt, as when it started live.
     activeTurnIds: new Set(
-      keptTurns.flatMap((turn) =>
+      kept.turns.flatMap((turn) =>
         turn.threadId === opened.threadId && turn.status === 'inProgress' ? [turn.turnId] : []
       )
     ),
@@ -249,7 +250,7 @@ export async function openCodexStructuredSession(
       ...(serviceTier ? { serviceTier } : {})
     },
     appliedTurnInputOptions: codexMessageInputOptions(input.options ?? {}, {
-      serviceTier: CODEX_DEFAULT_SERVICE_TIER,
+      serviceTier: serviceTier ?? CODEX_DEFAULT_SERVICE_TIER,
       interactionMode: 'default'
     }),
     appliedSettings: attempt.window.appliedSettings,
@@ -272,7 +273,7 @@ export async function openCodexStructuredSession(
   }
   restateKeptCodexBackgroundWork(
     session.backgroundTasks,
-    keptTurns,
+    kept.turns,
     connection.relay?.endedWork()?.command,
     connection.relay?.openWork()?.command ?? kept.open,
     kept.spawns,
@@ -282,6 +283,9 @@ export async function openCodexStructuredSession(
   connection.relay?.releaseOutput()
   current()
   acquisitions.deleteIfCurrent(sessionId, attempt)
+  if (kept.turns.length > 0 || kept.spawns.length > 0) {
+    resolveCodexSubagentEfforts(sessions, sessionId, session, deps)
+  }
   session.skillReport = new CodexSkillReport({
     connection,
     cwd: launch.cwd,
@@ -295,9 +299,7 @@ export async function openCodexStructuredSession(
   return {
     link: codexProviderHandleLink({
       threadId: opened.threadId,
-      ...(opened.supersededThreadId
-        ? { resumed: false, supersedesThreadId: opened.supersededThreadId }
-        : { resumed: !freshThread }),
+      ...(supersedesThreadId ? { resumed: false, supersedesThreadId } : { resumed: !freshThread }),
       fence: input.fence,
       linkId: deps.mintLinkId?.(),
       observedAt: deps.now?.() ?? Date.now(),

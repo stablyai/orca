@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { useCallback, useLayoutEffect } from 'react'
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, render, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
@@ -49,18 +49,61 @@ const bots: readonly Bot[] = [
   }
 ]
 
+const LARGE_BOT_COUNT = 18
+const largeBots: readonly Bot[] = Array.from({ length: LARGE_BOT_COUNT }, (_, i) => ({
+  id: `large-bot-${i}`,
+  name: `Bot ${i}`,
+  hostId: 'local',
+  folder: `bot-${i}`,
+  folderWorkspaceId: `w-large-${i}`,
+  agent: 'codex',
+  avatar: null,
+  paused: false,
+  permissionMode: 'ask',
+  notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+  members: [],
+  slack: null,
+  chatSessionId: null,
+  linear: null,
+  github: null,
+  createdAt: 1,
+  updatedAt: 1
+}))
+
+const largeGroup: BotGroup = {
+  id: 'large-group',
+  name: 'Large crew',
+  hostId: 'local',
+  revision: 1,
+  createdAt: 1,
+  folder: 'large-crew',
+  folderWorkspaceId: 'workspace-large',
+  replyMode: { kind: 'mentions' },
+  members: largeBots.map((bot, i) => ({ botId: bot.id, sessionId: `large-session-${i}` })),
+  threads: []
+}
+
 const readerMode = vi.hoisted(
   (): {
     mode: 'real' | 'repeat-same' | 'repeat-absent'
     captured: BotGroupSession | null
+    latestSessions: ReadonlyMap<string, BotGroupSession> | null
+    dockRenders: number
+    sessionListeners: Map<string, (event: unknown) => void>
   } => ({
     mode: 'real',
-    captured: null
+    captured: null,
+    latestSessions: null,
+    dockRenders: 0,
+    sessionListeners: new Map()
   })
 )
 
-vi.mock('@/lib/bot-group-list', () => ({ useBotGroups: () => [threadGroup] }))
-vi.mock('@/lib/bot-catalog', () => ({ useBots: () => bots }))
+const allGroups: readonly BotGroup[] = [threadGroup, largeGroup]
+const allBots: readonly Bot[] = [...bots, ...largeBots]
+
+vi.mock('@/lib/bot-group-list', () => ({ useBotGroups: () => allGroups }))
+vi.mock('@/lib/bot-catalog', () => ({ useBots: () => allBots }))
 vi.mock('./use-bot-group-transcript', () => ({
   useBotGroupTranscript: () => ({ data: null, apply: vi.fn(), loadEarlier: vi.fn() })
 }))
@@ -116,16 +159,59 @@ vi.mock('../native-chat/composer/NativeChatComposer', () => ({
   NativeChatComposer: () => null
 }))
 vi.mock('./BotGroupApprovalDock', () => ({
-  BotGroupApprovalDock: () => null
+  BotGroupApprovalDock: ({ sessions }: { sessions: ReadonlyMap<string, BotGroupSession> }) => {
+    readerMode.latestSessions = sessions
+    readerMode.dockRenders += 1
+    return null
+  }
 }))
 vi.mock('./use-bot-group-room-links', () => ({
   useBotGroupLinkContextFor: () => () => null
 }))
 vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
-  callStructuredAgentSession: vi.fn(async () => ({ ok: false, error: 'offline' }))
+  callStructuredAgentSession: vi.fn(
+    async (_target: unknown, method: string, params?: { sessionId?: string }) => {
+      if (method === 'agentSession.history' && params?.sessionId) {
+        return {
+          ok: true,
+          page: {
+            sessionId: params.sessionId,
+            epoch: 'epoch-0',
+            fence: 0,
+            direction: 'latest',
+            items: [],
+            removedItemIds: [],
+            submissions: [],
+            window: {
+              oldest: null,
+              newest: null,
+              nextCursor: { epoch: 'epoch-0', sequence: 0 }
+            },
+            hasOlder: false,
+            hasNewer: false
+          }
+        }
+      }
+      return { ok: false, error: 'offline' }
+    }
+  )
 }))
 vi.mock('@/runtime/native-chat/requests/structured-agent-session-subscriptions', () => ({
-  subscribeStructuredAgentSession: vi.fn(async () => ({ unsubscribe: () => {} })),
+  subscribeStructuredAgentSession: vi.fn(
+    async (_target: unknown, params: { sessionId?: string }, onEvent: (event: unknown) => void) => {
+      const sessionId = params?.sessionId
+      if (sessionId) {
+        readerMode.sessionListeners.set(sessionId, onEvent)
+      }
+      return {
+        unsubscribe: () => {
+          if (sessionId && readerMode.sessionListeners.get(sessionId) === onEvent) {
+            readerMode.sessionListeners.delete(sessionId)
+          }
+        }
+      }
+    }
+  ),
   subscribeStructuredAgentSessionStatus: vi.fn(async () => ({ unsubscribe: () => {} })),
   subscribeStructuredAgentSessionTurnCompletions: vi.fn(async () => ({ unsubscribe: () => {} }))
 }))
@@ -175,16 +261,24 @@ afterEach(() => {
   cleanup()
   readerMode.mode = 'real'
   readerMode.captured = null
+  readerMode.latestSessions = null
+  readerMode.dockRenders = 0
+  readerMode.sessionListeners.clear()
   resetStructuredAgentSessionReadOwnersForTests()
   vi.restoreAllMocks()
 })
 
-it('settles without React #185 for a thread room while loading and on repeated identical or absent session reports', () => {
+it('settles without React #185 for a thread room while loading and on repeated identical or absent session reports', async () => {
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+
   // 1. Real BotGroupSessionReader in a thread room while transcript data is null settles cleanly.
   readerMode.mode = 'real'
   const first = render(
     <BotGroupChat roomId="thread-1" tabId="tab-1" isVisible={false} isFocusedGroup={false} />
   )
+  await waitFor(() => {
+    expect(readerMode.latestSessions?.get('thread-session-a')).toBe(readerMode.captured)
+  })
   expect(readerMode.captured).not.toBeNull()
   first.unmount()
 
@@ -193,6 +287,14 @@ it('settles without React #185 for a thread room while loading and on repeated i
   const second = render(
     <BotGroupChat roomId="thread-1" tabId="tab-1" isVisible={false} isFocusedGroup={false} />
   )
+  await waitFor(() => {
+    expect(readerMode.latestSessions?.get('thread-session-a')).toBe(readerMode.captured)
+  })
+  const sameRenders = readerMode.dockRenders
+  const sameSessions = readerMode.latestSessions
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(readerMode.dockRenders).toBe(sameRenders)
+  expect(readerMode.latestSessions).toBe(sameSessions)
   second.unmount()
 
   // 3. Re-clearing an absent session on every render must bail out instead of looping.
@@ -200,5 +302,69 @@ it('settles without React #185 for a thread room while loading and on repeated i
   const third = render(
     <BotGroupChat roomId="thread-1" tabId="tab-1" isVisible={false} isFocusedGroup={false} />
   )
+  await waitFor(() => {
+    expect(readerMode.latestSessions?.has('absent-session')).toBe(false)
+    expect(readerMode.latestSessions?.has('thread-session-a')).toBe(true)
+  })
+  const absentRenders = readerMode.dockRenders
+  const absentSessions = readerMode.latestSessions
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(readerMode.dockRenders).toBe(absentRenders)
+  expect(readerMode.latestSessions).toBe(absentSessions)
   third.unmount()
+
+  expect(consoleError).not.toHaveBeenCalled()
+})
+
+it('does not throw React #185 when mounting a group with many bots emitting staggered SyncLane store updates', async () => {
+  readerMode.mode = 'real'
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const view = render(
+    <BotGroupChat roomId="large-group" tabId="tab-large" isVisible={true} isFocusedGroup={true} />
+  )
+  await waitFor(() => {
+    expect(readerMode.sessionListeners.size).toBe(LARGE_BOT_COUNT)
+  })
+
+  // Deliver 4 rounds of staggered microtask snapshots across 18 bots (72 SyncLane commits)
+  // before DefaultLane's macrotask fires. Without coalescing/startTransition in report(),
+  // React 19 increments nestedUpdateCount on each SyncLane commit and throws #185 past 50.
+  const entries = [...readerMode.sessionListeners.entries()]
+  let chain: Promise<void> = Promise.resolve()
+  for (let round = 1; round <= 4; round++) {
+    for (const [sessionId, onEvent] of entries) {
+      chain = chain.then(() => {
+        onEvent({
+          type: 'snapshot',
+          sessionId,
+          fence: round,
+          page: {
+            sessionId,
+            epoch: `epoch-${round}`,
+            fence: round,
+            direction: 'latest',
+            items: [],
+            removedItemIds: [],
+            submissions: [],
+            window: {
+              oldest: null,
+              newest: null,
+              nextCursor: { epoch: `epoch-${round}`, sequence: 0 }
+            },
+            hasOlder: false,
+            hasNewer: false
+          }
+        })
+      })
+    }
+  }
+  await chain
+  await waitFor(() => {
+    expect(readerMode.latestSessions?.size).toBe(LARGE_BOT_COUNT)
+    for (const member of largeGroup.members) {
+      expect(readerMode.latestSessions?.get(member.sessionId)?.epoch).toBe('epoch-4')
+    }
+  })
+  expect(consoleError).not.toHaveBeenCalled()
+  view.unmount()
 })

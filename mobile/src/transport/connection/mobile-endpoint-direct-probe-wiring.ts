@@ -54,7 +54,7 @@ export function createSupervisorNudgeRouter(args: {
   setForeground: (foreground: boolean, fromBackground?: boolean) => void
   directProbe: () => DirectReturnProbe
   directGrace: () => MobileRelayDirectGraceTimer
-  dependencies: Pick<MobileEndpointSupervisorDependencies, 'readLocalNetwork'>
+  dependencies: Pick<MobileEndpointSupervisorDependencies, 'readLocalNetwork' | 'onNetworkMoved'>
 }): MobileEndpointNudgeRouter {
   return new MobileEndpointNudgeRouter({
     logical: args.logical,
@@ -65,6 +65,7 @@ export function createSupervisorNudgeRouter(args: {
     scheduleDirectProbe: () => args.directProbe().schedule(0),
     readLocalNetwork: args.dependencies.readLocalNetwork,
     onNetworkChange: () => void args.directGrace().refreshLastGoodPath(),
+    onNetworkMoved: args.dependencies.onNetworkMoved,
     onLocalNetworkArrival: () => args.directProbe().arrive()
   })
 }

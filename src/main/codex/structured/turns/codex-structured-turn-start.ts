@@ -1,3 +1,4 @@
+import { peekMcpAppModelContext } from '../../../native-chat/mcp-apps/mcp-app-model-context'
 import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
 import { captureCodexMessageCompilerInputs } from '../catalog/codex-structured-service-tier'
 import {
@@ -146,7 +147,7 @@ export async function startCodexTurn(
           {
             threadId: host.threadId,
             clientUserMessageId: input.clientMessageId,
-            input: turnInputFor(host, body),
+            input: turnInputFor(host, body, input.mcpAppContext),
             ...(host.fileLinkContext ? { additionalContext: host.fileLinkContext.entries() } : {}),
             ...permission,
             ...nativeOptions,
@@ -233,8 +234,15 @@ export async function dispatchCodexTurn(
   const onReply = (): void => {
     answeredAt = session.dispatchEchoes.tick()
   }
+  // Taken only once the write may have reached Codex; a send admitted again carries it then.
+  const context = peekMcpAppModelContext(input.sessionId)
   try {
-    answer = await startCodexTurn(session, { ...input, timeoutMs, onReply })
+    answer = await startCodexTurn(session, {
+      ...input,
+      ...(context ? { mcpAppContext: context.text } : {}),
+      timeoutMs,
+      onReply
+    })
   } catch (error) {
     if (error instanceof StructuredAgentSessionInputNotAdmitted) {
       throw error
@@ -254,6 +262,7 @@ export async function dispatchCodexTurn(
       }
     }
     // Transport failure may follow a successful write; keep correlation for a later echo.
+    context?.delivered()
     session.dispatchEchoes.answered(
       input.clientMessageId,
       answeredAt ?? session.dispatchEchoes.tick()
@@ -263,6 +272,7 @@ export async function dispatchCodexTurn(
   if (!answer) {
     return { state: 'rejected', ...codexDispatchRejection(agentSessionFailureFact('queueFull')) }
   }
+  context?.delivered()
   // An answer read after the turn it names already ended is settled by that end.
   if (answer.turnId) {
     session.dispatchEchoes.bindTurn(

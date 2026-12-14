@@ -1,5 +1,5 @@
 import { Minus, Plus, RotateCcw, Settings } from 'lucide-react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '../../../store/index'
 import { formatPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
@@ -27,24 +27,31 @@ import {
   chatTerminalControlledHint,
   getChatWidthOptions
 } from '../../settings/appearance/chat/chat-appearance-search'
+import { withWindowNativeChatFontSize } from './native-chat-appearance-style'
 import { writeNativeChatAppearance } from './native-chat-appearance-write'
 import { writeNativeChatFontSize } from './native-chat-font-size-write'
 
 // Mounted only while the menu is open so closed pane headers hold no settings subscriptions.
 function NativeChatSettingsMenuItems(): React.JSX.Element {
   const t = useTranslate()
-  const { nativeChatAppearance, terminalFontSize, keybindings } = useAppStore(
-    useShallow((state) => ({
-      nativeChatAppearance: state.settings?.nativeChatAppearance,
-      terminalFontSize: state.settings?.nativeChatAppearance?.matchTerminalInterface
-        ? state.settings.terminalFontSize
-        : undefined,
-      keybindings: state.keybindings
-    }))
-  )
-  const { width } = resolveNativeChatAppearanceSettings(nativeChatAppearance)
-  const { fontSize, matching } = resolveNativeChatFontSizes({
+  const { nativeChatAppearance, windowNativeChatFontSize, terminalFontSize, keybindings } =
+    useAppStore(
+      useShallow((state) => ({
+        nativeChatAppearance: state.settings?.nativeChatAppearance,
+        windowNativeChatFontSize: state.nativeChatFontSize,
+        terminalFontSize: state.settings?.nativeChatAppearance?.matchTerminalInterface
+          ? state.settings.terminalFontSize
+          : undefined,
+        keybindings: state.keybindings
+      }))
+    )
+  const effectiveAppearance = withWindowNativeChatFontSize(
     nativeChatAppearance,
+    windowNativeChatFontSize
+  )
+  const { width } = resolveNativeChatAppearanceSettings(effectiveAppearance)
+  const { fontSize, matching } = resolveNativeChatFontSizes({
+    nativeChatAppearance: effectiveAppearance,
     terminalFontSize
   })
   const increaseShortcut = formatPrimaryShortcutLabel('zoom.in', keybindings)

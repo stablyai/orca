@@ -6,6 +6,7 @@ import {
   noteWslDistroMayHaveStopped,
   noteWslDistroWoken,
   WSL_STOP_CONFIRM_MS,
+  WSL_STOP_SETTLE_MS,
   type WslRunningDistrosRead
 } from '../../../wsl/discovery/wsl-background-distro-gate'
 
@@ -26,7 +27,7 @@ afterEach(() => {
 })
 
 /** A bridge pane spawned on boot `boot-a` exits; the distro now reports `boot-b`. */
-async function exitedPane() {
+async function exitedPane(shellExit = false) {
   let bootId = 'boot-a'
   const readBootId = vi.fn(async () => bootId)
   const identity = new WslBridgeBootIdentity({
@@ -38,7 +39,9 @@ async function exitedPane() {
   await vi.waitFor(() => expect(readBootId).toHaveBeenCalledTimes(1))
   bootId = 'boot-b'
   readBootId.mockClear()
-  identity.noteExit(distro)
+  identity.noteExit(distro, {
+    cause: shellExit ? { kind: 'exited', exitCode: 1, wslShellReportedExit: true } : undefined
+  })
   return { identity, readBootId, exitAt: performance.now() }
 }
 
@@ -156,5 +159,37 @@ describe('classifyWslBridgeExit', () => {
 
     expect(verdict).toBe(expected)
     expect(rebootedSinceSpawn).not.toHaveBeenCalled()
+  })
+
+  // `exit 1` in the pane: the guest shell reported it (a terminate kills the shell first).
+  it('delivers an exit the guest shell reported on the first list past the settle', async () => {
+    const { identity, readBootId, exitAt } = await exitedPane(true)
+    const readRunning = vi.fn<ReadRunningWslDistros>(async () => running())
+    let verdict: string | undefined
+    void classifyWslBridgeExit(distro, exitAt, readRunning, () =>
+      identity.rebootedSinceSpawn('session-1', distro)
+    ).then((answer) => (verdict = answer))
+
+    await vi.advanceTimersByTimeAsync(WSL_STOP_SETTLE_MS + 1)
+
+    expect(verdict).toBe('running')
+    expect(readRunning).toHaveBeenCalledTimes(1)
+    expect(readBootId).not.toHaveBeenCalled()
+  })
+
+  it('still waits out the confirm window for an exit no shell reported', async () => {
+    const { exitAt } = await exitedPane(false)
+    const readRunning = vi.fn<ReadRunningWslDistros>(async () =>
+      readRunning.mock.calls.length === 1 ? running() : STOPPED
+    )
+    let verdict: string | undefined
+    void classifyWslBridgeExit(distro, exitAt, readRunning, async () => false).then(
+      (answer) => (verdict = answer)
+    )
+
+    await vi.advanceTimersByTimeAsync(WSL_STOP_SETTLE_MS + 1)
+    expect(verdict).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(WSL_STOP_CONFIRM_MS)
+    expect(verdict).toBe('lost')
   })
 })
