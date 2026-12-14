@@ -110,4 +110,27 @@ describe('StructuredAgentSessionOpenChildWork history bounds', () => {
     tracker.observe(sessionId, [liveEdge('reused-runs', { runId: 'gen_0' })])
     expect(tracker.matches(sessionId, 'reused-runs', currentToken)).toBe(false)
   })
+
+  it('distinguishes open non-agent child work from open in-process agents across lifecycle edges', () => {
+    const tracker = new StructuredAgentSessionOpenChildWork()
+    const sessionId = 'session-kinds'
+
+    tracker.observe(sessionId, [liveEdge('sub-1', { runId: 'r-1' })])
+    expect(tracker.hasOpen(sessionId)).toBe(true)
+    expect(tracker.hasOpen(sessionId, 'non-agent')).toBe(false)
+
+    tracker.observe(sessionId, [liveEdge('command:bash-1')])
+    expect(tracker.hasOpen(sessionId, 'non-agent')).toBe(true)
+
+    const token = tracker.capture(sessionId, 'command:bash-1')
+    tracker.stopped(sessionId, 'command:bash-1', token!)
+    expect(tracker.hasOpen(sessionId)).toBe(true)
+    expect(tracker.hasOpen(sessionId, 'non-agent')).toBe(false)
+
+    tracker.observe(sessionId, [liveEdge('command:bash-2', { restart: true })])
+    expect(tracker.hasOpen(sessionId, 'non-agent')).toBe(true)
+    tracker.observe(sessionId, [{ type: 'session-ended', observedAt: 3 }])
+    expect(tracker.hasOpen(sessionId)).toBe(false)
+    expect(tracker.hasOpen(sessionId, 'non-agent')).toBe(false)
+  })
 })

@@ -97,7 +97,14 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     'reference-site': '--reference-site <id> Jira site for bare keys; see orca jira connection',
     pr: '--pr <number>          Linked GitHub pull request number',
     'gitlab-issue': '--gitlab-issue <number|url> Linked GitLab issue in the source project',
-    'gitlab-mr': '--gitlab-mr <number|url> Linked GitLab merge request in the source project'
+    'gitlab-mr': '--gitlab-mr <number|url> Linked GitLab merge request in the source project',
+    project:
+      '--project <id-or-name> Create on a ready host setup of this project instead of naming --repo',
+    host: '--host <host>          Host for --project or --project-host-setup when it is set up on more than one host',
+    'project-host-setup':
+      '--project-host-setup <id> Create on this project host setup (see orca project setups)',
+    'run-hooks':
+      '--run-hooks            Legacy alias for --setup run that also reveals the worktree'
   },
   'skills get': {
     full: '--full                 Print the full guide with bundled references',
@@ -200,7 +207,12 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   'worktree rm': {
     force:
-      '--force                Remove anyway: discards uncommitted and untracked files and unpushed submodule work, deletes a folder Git no longer tracks, and skips proof that terminals and agent sessions stopped; does not force branch deletion'
+      '--force                Remove anyway: discards uncommitted and untracked files and unpushed submodule work, deletes a folder Git no longer tracks, and skips proof that terminals and agent sessions stopped; does not force branch deletion',
+    'delete-branch':
+      '--delete-branch        Also delete the local branch, only when Orca proves it is merged',
+    'run-hooks': "--run-hooks            Run the repo's orca.yaml archive hook before removing",
+    'allow-failed-archive-hook':
+      '--allow-failed-archive-hook Remove anyway after the archive hook failed (requires --run-hooks)'
   },
   'worktree set': {
     unread: '--unread               Mark the workspace unread in the sidebar',

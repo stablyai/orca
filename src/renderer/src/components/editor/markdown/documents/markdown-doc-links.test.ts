@@ -83,4 +83,75 @@ describe('resolveMarkdownDocLink', () => {
       heading: null
     })
   })
+
+  it('resolves a POSIX note name with a literal backslash instead of the slash path', () => {
+    const literal = markdownDocument('notes\\2024.md')
+    const slashed = markdownDocument('notes/2024.md')
+    const index = getMarkdownDocumentIndex([literal, slashed])
+
+    expect(resolveMarkdownDocLink('notes\\2024.md', index)).toEqual({
+      status: 'resolved',
+      document: literal,
+      heading: null
+    })
+    expect(resolveMarkdownDocLink('notes\\2024', index)).toEqual({
+      status: 'resolved',
+      document: literal,
+      heading: null
+    })
+    expect(resolveMarkdownDocLink('notes/2024.md', index)).toEqual({
+      status: 'resolved',
+      document: slashed,
+      heading: null
+    })
+  })
+
+  it('still reads a typed backslash as a separator when no POSIX name contains one', () => {
+    const slashed = markdownDocument('notes/2024.md')
+    const index = getMarkdownDocumentIndex([slashed])
+
+    expect(resolveMarkdownDocLink('notes\\2024.md', index)).toEqual({
+      status: 'resolved',
+      document: slashed,
+      heading: null
+    })
+    expect(resolveMarkdownDocLink('notes\\2024.md#intro', index)).toEqual({
+      status: 'resolved',
+      document: slashed,
+      heading: 'intro'
+    })
+  })
+
+  it('strips a Windows-style dot prefix before reading backslashes as separators', () => {
+    const slashed = markdownDocument('notes/2024.md')
+    const index = getMarkdownDocumentIndex([slashed])
+
+    for (const target of ['.\\notes\\2024.md', '.\\notes\\2024', '.\\.\\notes\\2024.md']) {
+      expect(resolveMarkdownDocLink(target, index)).toEqual({
+        status: 'resolved',
+        document: slashed,
+        heading: null
+      })
+    }
+  })
+
+  it('opens a POSIX hash-qualified name with a literal backslash over its slash sibling', () => {
+    const literal = markdownDocument('notes\\2024#x.md')
+    const slashed = markdownDocument('notes/2024#x.md')
+    const index = getMarkdownDocumentIndex([literal, slashed])
+
+    expect(resolveMarkdownDocLink('notes\\2024#x.md', index)).toEqual({
+      status: 'resolved',
+      document: literal,
+      heading: null
+    })
+    expect(resolveMarkdownDocLink('notes/2024#x.md', index)).toEqual({
+      status: 'resolved',
+      document: slashed,
+      heading: null
+    })
+    expect(resolveMarkdownDocLink('notes\\2024#x.md', getMarkdownDocumentIndex([slashed]))).toEqual(
+      { status: 'resolved', document: slashed, heading: null }
+    )
+  })
 })

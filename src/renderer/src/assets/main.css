@@ -423,6 +423,12 @@
   --worktree-sidebar-border: #e5e5e5;
   --worktree-sidebar-section-divider: #d4d4d8;
   --worktree-sidebar-ring: #a1a1a1;
+  /* Popped-out sidebar marker rows: foreground mix percentages keeping name >= 4.5:1 and secondary >= 3:1. */
+  --window-marker-name-mix: 58%;
+  --window-marker-secondary-mix: 50%;
+  --window-marker-hover-name-mix: 90%;
+  --window-marker-hover-secondary-mix: 76%;
+  --window-marker-hover-bg-mix: 4.5%;
   --sidebar-seam-border: none;
   --sidebar: #fafafa;
   --sidebar-foreground: #0a0a0a;
@@ -605,6 +611,11 @@
   --worktree-sidebar-border: rgb(255 255 255 / 0.07);
   --worktree-sidebar-section-divider: rgb(255 255 255 / 0.14);
   --worktree-sidebar-ring: #737373;
+  --window-marker-name-mix: 53.5%;
+  --window-marker-secondary-mix: 46.5%;
+  --window-marker-hover-name-mix: 92%;
+  --window-marker-hover-secondary-mix: 78%;
+  --window-marker-hover-bg-mix: 5.5%;
   --sidebar-seam-border: none;
   --sidebar: #171717;
   --sidebar-foreground: #f0f0f0;
@@ -1128,18 +1139,22 @@ body[data-modal-overlay-open]
   --chat-source-background: var(--background);
   --chat-source-foreground: var(--foreground);
   --chat-source-muted-foreground: var(--muted-foreground);
-  --chat-canvas: color-mix(
-    in srgb,
-    var(--chat-source-foreground) var(--chat-canvas-mix),
-    var(--chat-source-background)
+  /* Snap to whole 8-bit channels (ties down) so compositor tiles never split a .5 mix across layers. */
+  --chat-canvas: rgb(
+    from
+      color-mix(
+        in srgb,
+        var(--chat-source-foreground) var(--chat-canvas-mix),
+        var(--chat-source-background)
+      )
+      round(nearest, r - 0.01, 1) round(nearest, g - 0.01, 1) round(nearest, b - 0.01, 1)
   );
   /* Full-bleed strips; clear where the chat root alone paints over a theme image (native-chat-appearance.css). */
   --chat-pane: var(--chat-canvas);
   /* Lifted over the pane so a subagent sheet's edge reads on a near-black canvas. */
-  --chat-sheet: color-mix(
-    in srgb,
-    var(--chat-source-foreground) var(--chat-sheet-mix),
-    var(--chat-canvas)
+  --chat-sheet: rgb(
+    from color-mix(in srgb, var(--chat-source-foreground) var(--chat-sheet-mix), var(--chat-canvas))
+      round(nearest, r - 0.01, 1) round(nearest, g - 0.01, 1) round(nearest, b - 0.01, 1)
   );
   --chat-foreground: color-mix(
     in srgb,
@@ -1831,6 +1846,9 @@ body[data-modal-overlay-open]
   border: 1px solid var(--sidebar-border);
   border-top: none;
   border-radius: var(--shell-card-radius);
+  /* Without a top border, match the inner radii so Chromium skips full-card clip masks. */
+  border-top-left-radius: var(--shell-card-radius) calc(var(--shell-card-radius) - 1px);
+  border-top-right-radius: var(--shell-card-radius) calc(var(--shell-card-radius) - 1px);
   background-color: var(--background);
   background-clip: padding-box;
 }
@@ -1838,6 +1856,7 @@ body[data-modal-overlay-open]
 /* Non-workspace pages sit below a 36px .titlebar, so keep the top hairline visible there. */
 [data-shell-card] .titlebar + * > [data-workspace-shell-content] {
   border-top: 1px solid var(--sidebar-border);
+  border-radius: var(--shell-card-radius);
 }
 
 [data-shell-card] [data-workspace-shell-content][data-shell-card-inset-left] {
@@ -2181,6 +2200,11 @@ body[data-modal-overlay-open]
 /* The strip sits on --tab-active-base here, so a docked tab's backing matches it too. */
 [data-shell-card] .terminal-tab-strip > [data-active-tab-dock] {
   --tab-dock-fill: var(--tab-active-base);
+}
+
+/* Keep live status updates on a thin layer instead of repainting the bottom workspace tile. */
+.app-layout > [data-orca-status-bar] {
+  will-change: opacity;
 }
 
 /* Blur source regions independently so status-bar animation cannot re-filter the workspace. */
@@ -2602,6 +2626,10 @@ html.native-shell .app-layout {
   border-bottom: 1px solid var(--border);
   -webkit-app-region: drag;
   user-select: none;
+}
+
+.titlebar-no-drag {
+  -webkit-app-region: no-drag;
 }
 
 /* Reserve the same 36px header height for macOS traffic lights and sidebar chrome. */
@@ -3432,6 +3460,61 @@ html.native-shell .app-layout {
   --border: color-mix(in oklab, var(--worktree-sidebar-foreground) 5%, var(--worktree-sidebar));
 }
 
+/* Popped-out sidebar marker rows (bots, workspaces, projects): contrast-safe greys with 40% greyscale avatar and window icon that brighten on hover. */
+.window-marker-row {
+  --window-marker-name: color-mix(
+    in srgb,
+    var(--worktree-sidebar-foreground) var(--window-marker-name-mix),
+    var(--worktree-sidebar)
+  );
+  --window-marker-secondary: color-mix(
+    in srgb,
+    var(--worktree-sidebar-foreground) var(--window-marker-secondary-mix),
+    var(--worktree-sidebar)
+  );
+  color: var(--window-marker-name);
+  --foreground: var(--window-marker-name);
+  --muted-foreground: var(--window-marker-secondary);
+}
+
+.window-marker-row:hover {
+  --window-marker-name: color-mix(
+    in srgb,
+    var(--worktree-sidebar-foreground) var(--window-marker-hover-name-mix),
+    var(--worktree-sidebar)
+  );
+  --window-marker-secondary: color-mix(
+    in srgb,
+    var(--worktree-sidebar-foreground) var(--window-marker-hover-secondary-mix),
+    var(--worktree-sidebar)
+  );
+}
+
+.window-marker-row:not([data-worktree-card-selected]):hover {
+  background: color-mix(
+    in srgb,
+    var(--worktree-sidebar-foreground) var(--window-marker-hover-bg-mix),
+    transparent
+  );
+}
+
+.window-marker-row [data-window-marker-avatar] {
+  filter: grayscale(1);
+  opacity: 0.4;
+}
+
+.window-marker-row:hover [data-window-marker-avatar] {
+  opacity: 0.75;
+}
+
+.window-marker-row [data-window-marker-badge] {
+  color: var(--window-marker-secondary);
+}
+
+.window-marker-row:hover [data-window-marker-badge] {
+  color: var(--worktree-sidebar-foreground);
+}
+
 .worktree-agent-row-hover:hover {
   background: var(--worktree-sidebar-accent);
 }
@@ -3834,10 +3917,10 @@ html.native-shell .app-layout {
   animation: none;
 }
 
-/* The worker chip's running dot grid: an opacity-only wave (compositor), each cell delayed by its diagonal. */
+/* Six steps per half-second fade keep the worker wave on the spinner's 12 Hz clock. */
 @keyframes worker-dock-dot-wave {
   0%,
-  60%,
+  50%,
   100% {
     opacity: 0.3;
   }
@@ -3848,7 +3931,7 @@ html.native-shell .app-layout {
 
 .worker-dock-dot-grid > * {
   opacity: 0.9;
-  animation: worker-dock-dot-wave 2s ease-in-out infinite both;
+  animation: worker-dock-dot-wave 2s steps(6, end) infinite both;
 }
 
 /* Offscreen, the cells drop the wave instead of pausing it, so the reveal re-anchors their phase. */
@@ -4210,6 +4293,17 @@ html.native-shell .app-layout {
 
 .settings-view-shell {
   animation: settings-shell-enter 180ms ease-out;
+}
+
+.settings-content-scroll {
+  container: settings-content / inline-size scroll-state;
+}
+
+/* Rasterize the scrolling column without its empty gutters on wide displays. */
+@container settings-content (width > 72rem) and scroll-state(scrollable: y) {
+  .settings-content-scroll > div > [data-settings-section]:only-child {
+    will-change: opacity;
+  }
 }
 
 /* A capped list flush with its card's rounded corner keeps the square thumb out of the curve,

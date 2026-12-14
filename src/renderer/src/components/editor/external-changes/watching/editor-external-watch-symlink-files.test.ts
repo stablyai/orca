@@ -27,14 +27,17 @@ const target: EditorExternalWatchTarget = {
   connectionId: undefined,
   runtimeEnvironmentId: null
 }
-// Typed like the bridge so a test can retarget the link to another path.
-const resolveSymlinkedFile = vi.fn(
-  async ({ filePath }: { rootPath: string; filePath: string }): Promise<string | null> =>
-    filePath === '/repo/link.md' ? '/repo/target.md' : null
+// Per path, so a test can retarget the link to another path.
+const resolveSymlinkedFile = vi.fn(async (filePath: string): Promise<string | null> =>
+  filePath === '/repo/link.md' ? '/repo/target.md' : null
+)
+const resolveSymlinkedFiles = vi.fn(
+  ({ filePaths }: { rootPath: string; filePaths: string[] }): Promise<(string | null)[]> =>
+    Promise.all(filePaths.map((filePath) => resolveSymlinkedFile(filePath)))
 )
 
 beforeEach(() => {
-  vi.stubGlobal('api', { fs: { resolveSymlinkedFile } })
+  vi.stubGlobal('api', { fs: { resolveSymlinkedFiles } })
 })
 
 afterEach(() => {
@@ -55,15 +58,17 @@ const payloadOf = (...events: FsChangedPayload['events']): FsChangedPayload => (
 })
 
 async function openLinkedTabs(): Promise<SymlinkedTabFiles> {
-  for (const relativePath of ['link.md', 'plain.md']) {
-    useAppStore.getState().openFile({
+  useAppStore.setState({
+    openFiles: ['link.md', 'plain.md'].map((relativePath) => ({
+      id: `/repo/${relativePath}`,
       filePath: `/repo/${relativePath}`,
       relativePath,
       worktreeId: 'wt',
       language: 'markdown',
+      isDirty: false,
       mode: 'edit'
-    })
-  }
+    }))
+  })
   const files = new SymlinkedTabFiles()
   files.sync(useAppStore.getState().openFiles, [target])
   await settleResolves(2)
@@ -126,9 +131,9 @@ it('follows a link that an event at the link retargets', async () => {
   resolveSymlinkedFile.mockResolvedValueOnce('/repo/other.md')
   handleFsChanged(payloadOf({ kind: 'create', absolutePath: '/repo/link.md' }))
   await settleResolves(3)
-  expect(resolveSymlinkedFile).toHaveBeenLastCalledWith({
+  expect(resolveSymlinkedFiles).toHaveBeenLastCalledWith({
     rootPath: '/repo',
-    filePath: '/repo/link.md'
+    filePaths: ['/repo/link.md']
   })
   vi.mocked(scheduleDebouncedEditorExternalReload).mockClear()
 
@@ -150,7 +155,7 @@ it('keeps a tab whose old target is deleted after an intermediate link was retar
   resolveSymlinkedFile.mockResolvedValueOnce('/repo/other.md')
   vi.useFakeTimers()
   handleFsChanged(payloadOf({ kind: 'delete', absolutePath: '/repo/target.md' }))
-  expect(resolveSymlinkedFile).toHaveBeenCalledTimes(3)
+  await settleResolves(3)
   await vi.advanceTimersByTimeAsync(EXTERNAL_MUTATION_DEBOUNCE_MS * 2)
   const linkTab = useAppStore.getState().openFiles.find((file) => file.relativePath === 'link.md')
   expect(linkTab?.externalMutation).toBeUndefined()
@@ -180,12 +185,23 @@ it('resolves links again after an overflow or a resync of their root', async () 
   expect(resolveSymlinkedFile).toHaveBeenCalledTimes(4)
 })
 
+it('checks every tab opened in one pass with one request per root', async () => {
+  await openLinkedTabs()
+  expect(resolveSymlinkedFiles).toHaveBeenCalledTimes(1)
+  expect(resolveSymlinkedFiles).toHaveBeenCalledWith({
+    rootPath: '/repo',
+    filePaths: ['/repo/link.md', '/repo/plain.md']
+  })
+})
+
 it('checks only newly opened tabs and forgets closed ones', async () => {
   const files = await openLinkedTabs()
   files.sync(useAppStore.getState().openFiles, [target])
   expect(resolveSymlinkedFile).toHaveBeenCalledTimes(2)
 
-  useAppStore.getState().closeFile('/repo/link.md')
+  useAppStore.setState((state) => ({
+    openFiles: state.openFiles.filter((file) => file.id !== '/repo/link.md')
+  }))
   expect(useAppStore.getState().openFiles.map((file) => file.relativePath)).toEqual(['plain.md'])
   files.sync(useAppStore.getState().openFiles, [target])
   const update = payloadOf({ kind: 'update', absolutePath: '/repo/target.md' })
