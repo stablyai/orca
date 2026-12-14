@@ -1,11 +1,17 @@
 import { z } from 'zod'
+import type { BoundedMap } from '../../../shared/collections/bounded-map'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import {
+  formatToolInput,
+  truncateToolDetail
+} from '../../../shared/native-chat/tools/native-chat-tool-summary'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import {
   pendingAcpResolution,
   type AcpDialect,
   type AcpRequestPresentation
 } from '../acp-dialects/acp-dialect'
+import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpToolTimeline } from '../timeline/acp-tool-timeline'
 import type { AcpSteerReadRequest } from '../turns/acp-steer-read-point'
 import { AcpRpcError } from '../transport/acp-errors'
@@ -17,9 +23,37 @@ import {
   isAgentJournalPromptIntent
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 
+export type AcpPermissionContext = Partial<
+  Record<'name' | 'title' | 'kind' | 'input' | 'content' | 'locations', string>
+>
+
+export function acpPermissionContext(
+  call: ToolCallUpdate,
+  previous?: AcpPermissionContext
+): AcpPermissionContext {
+  const text = (value?: string | null) => truncateToolDetail(value?.trim() ?? '')
+  const input = text(formatToolInput(call.rawInput))
+  const content = call.content?.map((block) => {
+    if (block.type === 'diff') {
+      return block.path
+    }
+    return block.type === 'content' && block.content.type === 'text' ? block.content.text : ''
+  })
+  const paths = call.locations?.map(({ path, line }) => (line == null ? path : `${path}:${line}`))
+  return {
+    name: text(call.name) || previous?.name,
+    title: text(call.title) || previous?.title,
+    kind: text(call.kind) || previous?.kind,
+    input: input && input !== '{}' && input !== '[]' ? input : previous?.input,
+    content: text(content?.filter(Boolean).join('\n')) || previous?.content,
+    locations: text(paths?.join('\n')) || previous?.locations
+  }
+}
+
 export function acpPermissionPresentation(
   params: unknown,
-  description?: string
+  description?: string,
+  permissions?: BoundedMap<string, AcpPermissionContext>
 ): AcpRequestPresentation {
   // Runtime parsing already reported dropped fields.
   const request = readAcpPermissionRequest(params, () => {})
@@ -27,12 +61,17 @@ export function acpPermissionPresentation(
     throw new AcpRpcError(-32602, 'Invalid ACP permission request')
   }
   const { toolCall, options } = request
+  const previous = permissions?.get(toolCall.toolCallId)
+  const { name, title, kind, input, content, locations } = acpPermissionContext(toolCall, previous)
+  const toolName = name || title || kind
+  const detail = [...new Set([input, content, locations].filter(Boolean))].join('\n')
   return {
     body: {
       kind: 'approval',
-      title: toolCall.title ?? 'Permission requested',
+      title: title || toolName || 'Permission requested',
+      ...(toolName ? { toolName } : {}),
       ...(description ? { description } : {}),
-      detail: null,
+      detail: truncateToolDetail(detail) || null,
       options: options.map((option) => ({
         id: option.optionId,
         label: option.name,
@@ -107,6 +146,7 @@ export function translateAcpRequest(
     sessionId: string
     dialect: AcpDialect
     tools: AcpToolTimeline
+    permissions: BoundedMap<string, AcpPermissionContext>
   }
 ): {
   events: ProviderTimelineEvent[]
@@ -162,7 +202,9 @@ export function translateAcpRequest(
   }
   const presentation =
     options.dialect.request?.(method, params) ??
-    (method === 'session/request_permission' ? acpPermissionPresentation(params) : undefined) ??
+    (method === 'session/request_permission'
+      ? acpPermissionPresentation(params, undefined, options.permissions)
+      : undefined) ??
     (method === ACP_FORM_ELICITATION_METHOD
       ? isAcpUrlElicitation(params)
         ? acpUrlElicitationPresentation(params)

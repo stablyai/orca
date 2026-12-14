@@ -5,6 +5,7 @@ import type {
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
+import { acpPermissionContext, type AcpPermissionContext } from '../requests/acp-timeline-requests'
 import { AcpItemOwnership } from './acp-item-ownership'
 import { AcpToolTimeline } from './acp-tool-timeline'
 import { AcpTurnMessages } from './acp-turn-messages'
@@ -13,6 +14,7 @@ import { AcpTurnStepBoundaries } from './acp-turn-step-boundaries'
 export class AcpTimelineOwnership {
   private readonly items = new AcpItemOwnership()
   readonly tools: AcpToolTimeline
+  readonly permissions = new BoundedMap<string, AcpPermissionContext>({ maxEntries: 128 })
   readonly messages: AcpTurnMessages
   readonly stepBoundaries: AcpTurnStepBoundaries
   private readonly dialect: AcpDialect
@@ -48,6 +50,17 @@ export class AcpTimelineOwnership {
     join: ProviderTimelineJoin
     numbersMessages: boolean
   }): { messageKey: string | undefined; events: ProviderTimelineEvent[] } {
+    const { update } = input
+    if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
+      const { toolCallId, status } = update
+      if (status === 'completed' || status === 'failed') {
+        this.permissions.delete(toolCallId)
+      } else {
+        const prior =
+          update.sessionUpdate === 'tool_call_update' ? this.permissions.get(toolCallId) : undefined
+        this.permissions.set(toolCallId, acpPermissionContext(update, prior))
+      }
+    }
     const backgroundProgress = this.observeToolBackground(input.turn, input.update)
     if (input.turn !== undefined && !backgroundProgress) {
       this.lastTurnUpdate = { turn: input.turn, at: Date.now() }
@@ -141,10 +154,11 @@ export class AcpTimelineOwnership {
     if (this.lastTurnUpdate?.turn === turn) {
       this.lastTurnUpdate = null
     }
-    if (this.asyncBackground.size > 0) {
+    if (this.asyncBackground.size > 0 || this.permissions.size > 0) {
       for (const key of this.items.keys(turn)) {
         if (key.startsWith('tool:')) {
           this.asyncBackground.delete(key.slice(5))
+          this.permissions.delete(key.slice(5))
         }
       }
     }
@@ -169,6 +183,7 @@ export class AcpTimelineOwnership {
     this.disposed = true
     this.lastTurnUpdate = null
     this.asyncBackground.clear()
+    this.permissions.clear()
     this.openForeground.clear()
     this.tools.dispose()
     this.messages.dispose()
