@@ -2,6 +2,7 @@ import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolv
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
 import { recordWebSessionCloseIntent } from './web-session-close-intent'
 import { isServerFrameDrawnWorkspace } from '../frame-drawn/frame-drawn-server-workspace-set'
+import { isRowlessDiffView } from '../../../../../shared/workspace-layout/published-layout/session-tabs-rowless-tabs'
 import { toHostSessionTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -44,7 +45,11 @@ export function notifyHostOfMirroredEditorClose(
     (tab) =>
       (tab.contentType === 'editor' || tab.contentType === 'diff') &&
       tab.entityId === fileId &&
-      (tabId === undefined || tab.id === tabId)
+      (tabId === undefined || tab.id === tabId) &&
+      // A combined diff has no session row: its close goes by the server's layout (#68892), and a
+      // tab_not_found here would redraw it. Read from the file as the close found it: this runs
+      // after the frame dropped the tab, when the server's frames no longer hold it.
+      !(frameDrawn && tab.contentType === 'diff' && isRowlessDiffView(file))
   )
   if (unifiedTabs.length === 0) {
     return false

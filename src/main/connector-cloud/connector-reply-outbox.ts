@@ -9,6 +9,7 @@ import {
   type ConnectorFailure
 } from '../../shared/connectors/connector-cloud-contract'
 import type {
+  JournalConnectorFilledReply,
   JournalConnectorReplyCut,
   JournalConnectorReplyCutRows,
   JournalConnectorReplyFill,
@@ -31,6 +32,7 @@ export type ConnectorReplyJournal = {
     limit: number
   ): Promise<JournalConnectorReplyRow[]>
   fillOutcomes(fills: readonly JournalConnectorReplyFill[]): Promise<boolean>
+  enqueueFilled?(row: JournalConnectorFilledReply): Promise<boolean>
   sent(keys: readonly JournalConnectorReplyKey[]): Promise<void>
 }
 

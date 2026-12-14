@@ -1,6 +1,7 @@
 import type { ConnectorFailure } from '../../../../shared/connectors/connector-cloud-contract'
 import type {
   JournalConnectorAcknowledgement,
+  JournalConnectorFilledReply,
   JournalConnectorReplyCut,
   JournalConnectorReplyCutRows,
   JournalConnectorReplyFill,
@@ -83,6 +84,11 @@ export class JournalSqlConnectorReplies {
       writer.maintain({ kind: 'connector-replies-fill', fills, now: Date.now() })
     )
     return result === true
+  }
+
+  /** Inserts a pre-filled outbox row if absent (idempotent per account + deliveryId). */
+  async enqueueFilled(row: JournalConnectorFilledReply): Promise<boolean> {
+    return await this.maintain({ kind: 'connector-replies-enqueue-filled', row })
   }
 
   /** Open rows a cut now owes a continuation; whether any changed. */
