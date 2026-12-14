@@ -936,9 +936,7 @@ function Restore-OrcaWindow([IntPtr]$Handle, $RootElement) {
 function Test-OrcaTargetTookForeground([IntPtr]$Before, $Process) {
     $after = [OrcaDesktopWin32]::GetForegroundWindow()
     if ($after -eq $Before) { return $false }
-    $owner = [uint32]0
-    [void][OrcaDesktopWin32]::GetWindowThreadProcessId($after, [ref]$owner)
-    $owner -eq $Process.Id
+    [OrcaDesktopWin32]::ControlProcessId($after, $Process.Id, $Process.TargetWindow) -ne 0
 }
 
 function Test-OrcaWindowFocused([IntPtr]$WindowHandle) {
@@ -1437,10 +1435,8 @@ function New-OrcaElementRecord($Element, [int]$Index, $WindowFrame) {
     $nativeWindowHandle = try { [int64]$Element.Current.NativeWindowHandle } catch { 0 }
     $className = Get-OrcaProperty $Element "ClassName"
     $patterns = @($Element.GetSupportedPatterns())
-    $actions = @(Get-OrcaActions $Element $patterns)
     if (Test-OrcaNativeSplitButton $className ([IntPtr]$nativeWindowHandle)) {
         $controlType = "ControlType.SplitButton"
-        if ($actions -notcontains "Invoke") { $actions += "Invoke" }
     }
     $value = Get-OrcaValueText $Element
     if ([string]::IsNullOrEmpty($value) -and $patterns -contains [Windows.Automation.RangeValuePattern]::Pattern) {
@@ -1463,7 +1459,7 @@ function New-OrcaElementRecord($Element, [int]$Index, $WindowFrame) {
         isDisabled = Test-OrcaElementDisabled $Element
         nativeWindowHandle = $nativeWindowHandle
         frame = Get-OrcaElementFrame $Element $WindowFrame
-        actions = $actions
+        actions = @(Get-OrcaActions $Element $patterns)
     }
 }
 
@@ -2017,16 +2013,7 @@ function Invoke-OrcaNativeButtonClick($Element, $Process) {
     $true
 }
 
-function Invoke-OrcaNativeSplitButton($Element, $Process) {
-    $handle = try { [IntPtr][int64]$Element.Current.NativeWindowHandle } catch { [IntPtr]::Zero }
-    if (-not (Test-OrcaNativeSplitButton (Get-OrcaProperty $Element "ClassName") $handle)) { return $false }
-    if (Test-OrcaElementDisabled $Element) { throw "element_not_enabled: the split button is disabled" }
-    Assert-OrcaWindowOwner $handle $Process
-    [void][OrcaDesktopWin32]::SendControlMessage($handle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)
-    $true
-}
-
-# A pattern that fails is an error, never a cue for a second press.
+# False only when the element offers none of these patterns; a pattern that fails is an error, never a cue for a real click.
 function Invoke-OrcaPrimaryAction($Element, $Index, $Process) {
     if (Invoke-OrcaNativeButtonClick $Element $Process) { return $true }
     foreach ($pattern in @(
@@ -2051,10 +2038,10 @@ function Invoke-OrcaPrimaryAction($Element, $Index, $Process) {
             throw "UI Automation $name failed on element ${Index}: $($failure.Message); no mouse click was sent in its place. Run get-app-state to check whether it took effect before retrying"
         }
     }
-    Invoke-OrcaNativeSplitButton $Element $Process
+    $false
 }
 
-function Invoke-OrcaNamedAction($Element, [string]$Action, $Process) {
+function Invoke-OrcaNamedAction($Element, [string]$Action) {
     $wanted = ""
     # Why: accept the rendered name ("ScrollToVisible") and macOS's spaced form ("scroll to visible").
     if ($null -ne $Action) { $wanted = ($Action -replace "\s+", "").ToLowerInvariant() }
@@ -2062,7 +2049,7 @@ function Invoke-OrcaNamedAction($Element, [string]$Action, $Process) {
         "invoke" {
             $pattern = $null
             if (-not $Element.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
-                return Invoke-OrcaNativeSplitButton $Element $Process
+                return $false
             }
             $pattern.Invoke()
             return $true
@@ -2795,7 +2782,7 @@ function Invoke-OrcaOperation($Operation) {
             if ((([string]$Operation.action) -replace "\s+", "").ToLowerInvariant() -in @("toggle", "invoke")) {
                 $toggleBefore = Get-OrcaToggleState $element
             }
-            if (-not (Invoke-OrcaNamedAction $element $Operation.action $process)) {
+            if (-not (Invoke-OrcaNamedAction $element $Operation.action)) {
                 throw "$($Operation.action) is not a valid secondary action"
             }
             $action = [pscustomobject]@{ path = "accessibility"; actionName = $Operation.action; fallbackReason = $null }
