@@ -74,3 +74,12 @@ it('counts the four columns from the list item content, not from an indented quo
   // A quote on the item's first line starts at the item's content column.
   expect(copyFirstQuote('1.  > first\n        > literal')).toBe('first\n        > literal')
 })
+
+it('removes the opening marker of a quote that starts on a footnote label line', () => {
+  // The footnote content column is 4, but the opening `>` sits after the label at column 9.
+  expect(copyFirstQuote('[^long]: > first\n    > second\n\nref [^long]')).toBe('first\nsecond')
+  // Later lines still count from the footnote content column, so a lazy `>` stays text.
+  expect(copyFirstQuote('[^long]: > first\n        > literal\n\nref [^long]')).toBe(
+    'first\n        > literal'
+  )
+})

@@ -48,11 +48,15 @@ export function nativeChatBlockquoteCopyText(
   // item the quote's own column is the closest bound on where the item's content starts.
   const containerColumn =
     knownContainerColumn ?? (source.slice(0, start).trim() === '' ? 0 : firstLineColumn)
+  // The quote's position starts at its opening `>`, so that marker is always the quote's own,
+  // even when it sits far past the container column (as after a footnote label).
   return source
     .slice(start, end)
     .split('\n')
     .map((line, index) =>
-      withoutQuoteMarker(line, index === 0 ? firstLineColumn : 0, containerColumn)
+      index === 0
+        ? withoutQuoteMarker(line, firstLineColumn, firstLineColumn)
+        : withoutQuoteMarker(line, 0, containerColumn)
     )
     .join('\n')
     .trimEnd()
