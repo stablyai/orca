@@ -33,6 +33,25 @@ describe('update blocked marker', () => {
     expect(updateBlockedMarkerPath({})).toBeUndefined()
   })
 
+  it('reads the UTF-16LE marker the installer writes, including non-ASCII paths', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-update-blocked-utf16-'))
+    dirs.push(dir)
+    const markerPath = join(dir, 'update-blocked.txt')
+    writeFileSync(
+      markerPath,
+      '\uFEFFpid=9\r\nimage=C:\\Program Files\\Orca\\José.exe\r\n',
+      'utf16le'
+    )
+    const record = vi.fn()
+
+    expect(reportUpdateBlockedMarker(markerPath, record)).toBe(true)
+    expect(record).toHaveBeenCalledWith(
+      'update_blocked_by_process',
+      { pid: 9, image: 'C:\\Program Files\\Orca\\José.exe' },
+      expect.objectContaining({ level: 'warn' })
+    )
+  })
+
   it('reports once and clears the marker', () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-update-blocked-'))
     dirs.push(dir)

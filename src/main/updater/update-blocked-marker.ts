@@ -8,6 +8,14 @@ export function updateBlockedMarkerPath(env: NodeJS.ProcessEnv = process.env): s
   return env.LOCALAPPDATA ? join(env.LOCALAPPDATA, 'Orca', 'update-blocked.txt') : undefined
 }
 
+/** NSIS writes UTF-16LE; an older/plain marker is UTF-8. */
+function decodeUpdateBlockedMarker(content: Buffer): string {
+  if (content[0] === 0xff && content[1] === 0xfe) {
+    return content.toString('utf16le', 2)
+  }
+  return content.includes(0) ? content.toString('utf16le') : content.toString('utf8')
+}
+
 export function parseUpdateBlockedMarker(content: string): UpdateBlockedMarker {
   let pid: number | undefined
   let image: string | undefined
@@ -38,13 +46,12 @@ export function reportUpdateBlockedMarker(
   if (!markerPath) {
     return false
   }
-  let content: string
+  let marker: UpdateBlockedMarker
   try {
-    content = readFileSync(markerPath, 'utf8')
+    marker = parseUpdateBlockedMarker(decodeUpdateBlockedMarker(readFileSync(markerPath)))
   } catch {
     return false
   }
-  const marker = parseUpdateBlockedMarker(content)
   record(
     'update_blocked_by_process',
     { ...marker },
