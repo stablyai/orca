@@ -59,6 +59,8 @@ export function isClaudePaneIdleForSwitch(
     liveHandle === undefined ||
     // Title and OSC replays (say after a reattach) restate a row; only Claude's own hook proves its turn ended.
     row.observation?.origin !== 'hook' ||
+    // A session start reports no finished turn.
+    row.sessionBoundary ||
     row.providerSessionOnly ||
     row.restoredUnconfirmed ||
     row.paneSleep ||

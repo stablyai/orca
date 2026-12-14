@@ -210,6 +210,7 @@ describe('isClaudePaneIdleForSwitch', () => {
     // Placeholders and other terminals' rows prove nothing about this process.
     expect(idle({ providerSessionOnly: true })).toBe(false)
     expect(idle({ restoredUnconfirmed: true })).toBe(false)
+    expect(idle({ sessionBoundary: true })).toBe(false)
     expect(idle({ observation: { ...done.observation!, origin: 'title' } })).toBe(false)
     expect(idle({ terminalHandle: 'h0' })).toBe(false)
     expect(idle({ providerSession: { key: 'session_id', id: 's0' } })).toBe(false)

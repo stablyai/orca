@@ -23,8 +23,9 @@ import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-te
 
 type ClaudePaneRestart = ClaudePane & {
   session: AgentProviderSessionMetadata
-  /** Moved under Ask only because it was idle: it must still be idle when stopped. */
-  whileIdle?: true
+  /** Moved under Ask only because it was idle, or is the untouched replacement of such a move:
+   *  it must still be so when stopped. */
+  whileIdle?: 'idle' | 'replacement'
 }
 
 /** The host moves its own running Claude terminals when its account switches: all of them on a host
@@ -168,7 +169,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
         canRestartPtyIds.add(pane.pty.ptyId)
         continue
       }
-      restart.push({ ...pane, session: pane.session, ...(whileIdle && { whileIdle }) })
+      restart.push({ ...pane, session: pane.session, ...(whileIdle && { whileIdle: 'idle' }) })
       this.restartingClaudePanes.add(pane.paneKey)
     }
     let askId: string | undefined
@@ -262,20 +263,21 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     pty: RuntimePtyWorktreeRecord,
     paneKey: string,
     session: AgentProviderSessionMetadata,
-    whileIdle?: true
+    whileIdle?: 'idle' | 'replacement'
   ): Promise<boolean> {
     let ptyId = pty.ptyId
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const epoch = this.claudeSelectionEpoch
       const restarting = ptyId
+      const replacement = attempt > 0 || whileIdle === 'replacement'
       const result = await this.restartAgentPaneInPlace(
         restarting,
         { agent: 'claude', providerSession: session, ...(whileIdle && { alreadyAtRest: true }) },
-        () => this.claudePaneStillMoves(restarting, session, attempt > 0),
+        () => this.claudePaneStillMoves(restarting, session, replacement),
         // Typing, a new turn or a viewer that arrived during the awaits keeps it where it is.
         (current) =>
           !whileIdle ||
-          (attempt > 0
+          (replacement
             ? this.claudeReplacementUntouched(current)
             : this.claudePaneIdleForAsk(current, session.id))
       )
@@ -306,7 +308,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     }
     this.claudePaneRestarts = this.claudePaneRestarts.then(() =>
       this.restartClaudePanes([
-        { pty: replaced, paneKey, session, ...(whileIdle && { whileIdle }) }
+        { pty: replaced, paneKey, session, ...(whileIdle && { whileIdle: 'replacement' }) }
       ])
     )
     return true
