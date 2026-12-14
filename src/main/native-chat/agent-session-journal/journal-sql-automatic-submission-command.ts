@@ -68,8 +68,14 @@ export function applyJournalSqlAutomaticSubmissionCommand(
     )
   }
   const { card, steer } = selected
-  const effectiveCardOptions = card
-    ? queuedCardTurnOptions(card, selection.cardPicksApply === true, {
+  const overrides = selection.queuedTargetOverrides
+  const effectiveTarget =
+    card && overrides && Object.hasOwn(overrides, card.messageId)
+      ? (overrides[card.messageId] ?? undefined)
+      : card?.targetSelection
+  const claimedCard = card ? { ...card, targetSelection: effectiveTarget } : undefined
+  const effectiveCardOptions = claimedCard
+    ? queuedCardTurnOptions(claimedCard, selection.cardPicksApply === true, {
         provider: selection.provider ?? selection.picks?.owner,
         providerSwitchedAtFence: selection.providerSwitchedAtFence
       })
@@ -122,8 +128,8 @@ export function applyJournalSqlAutomaticSubmissionCommand(
           body: card.body,
           payloadFingerprint: card.fingerprint,
           ...(effectiveCardOptions !== undefined ? { options: effectiveCardOptions } : {}),
-          ...(selection.cardPicksApply && card.targetSelection
-            ? { targetSelection: card.targetSelection }
+          ...(selection.cardPicksApply && claimedCard?.targetSelection
+            ? { targetSelection: claimedCard.targetSelection }
             : {})
         }
       },
@@ -144,7 +150,7 @@ export function applyJournalSqlAutomaticSubmissionCommand(
         clientMessageId: operation.clientMessageId,
         body: card.body,
         steer: steer === true,
-        ...(card.targetSelection ? { targetSelection: card.targetSelection } : {})
+        ...(claimedCard?.targetSelection ? { targetSelection: claimedCard.targetSelection } : {})
       } satisfies JournalAutomaticSubmissionResult,
       journalSqlInputCoordinates(target.epoch, result.coordinates),
       result.items.map((item) => item.itemId)

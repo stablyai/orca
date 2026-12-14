@@ -1,4 +1,6 @@
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
+import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type {
   StructuredAgentSessionCaller,
   StructuredAgentSessionHostSession
@@ -27,6 +29,15 @@ import {
 } from '../../../provider-relay/app-provider-relays'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 
+export type QueuedTargetRecord = Pick<
+  AgentSessionRecord,
+  'provider' | 'providerSwitchedAtFence' | 'stagedTargetSelection'
+>
+export type QueuedTargetPolicy = {
+  resolve: (record: QueuedTargetRecord) => StructuredAgentSessionTargetSelection | null
+  mark?: (agent: string) => void
+}
+
 /** Read host context lazily during field initialization; session touch renews idle activity. */
 export function wireStructuredAgentSessionQueuedMessages(
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession> & {
@@ -34,6 +45,7 @@ export function wireStructuredAgentSessionQueuedMessages(
   },
   context: () => StructuredAgentSessionMutationContext
 ) {
+  const queuedTargets = new Map<string, { sessionId: string; policy: QueuedTargetPolicy }>()
   const keptAgentPending = async (sessionId: string) => {
     const record = context().deps.store.getRecord(sessionId)
     const local = record?.location.executionHostId === LOCAL_EXECUTION_HOST_ID
@@ -65,6 +77,16 @@ export function wireStructuredAgentSessionQueuedMessages(
       const record = ctx.deps.store.getRecord(sessionId)
       const released =
         ctx.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
+      let queuedTargetOverrides:
+        | Record<string, StructuredAgentSessionTargetSelection | null>
+        | undefined
+      if (released && record && queuedTargets.size > 0) {
+        for (const [messageId, entry] of queuedTargets) {
+          if (entry.sessionId === sessionId) {
+            ;(queuedTargetOverrides ??= {})[messageId] = entry.policy.resolve(record)
+          }
+        }
+      }
       return {
         authority: captureHostStructuredAgentSessionWork(
           { store: ctx.deps.store, sessions },
@@ -101,13 +123,22 @@ export function wireStructuredAgentSessionQueuedMessages(
           ? { providerSwitchedAtFence: record.providerSwitchedAtFence }
           : {}),
         ...(released ? { cardPicksApply: true as const } : {}),
-        ...(released && record ? { picks: { owner: record.provider } } : {})
+        ...(released && record ? { picks: { owner: record.provider } } : {}),
+        ...(queuedTargetOverrides ? { queuedTargetOverrides } : {})
       }
     },
     submissionReceipt: (sessionId) => context().deps.store.submissionReceipt(sessionId),
     queuedAgentMessageOwed: (sessionId, from) =>
       context().deps.queuedAgentMessageOwed?.(sessionId, from) ?? 'owed',
     onMessageAdmitted: (message) => context().deps.onMessageAdmitted?.(message),
+    onCardClaimed: (messageId, targetAgent) => {
+      const entry = queuedTargets.get(messageId)
+      queuedTargets.delete(messageId)
+      if (entry && targetAgent) {
+        entry.policy.mark?.(targetAgent)
+      }
+    },
+    onDispose: () => queuedTargets.clear(),
     isProviderSwitchReleased: () =>
       context().deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased(),
     logger: deferredStructuredAgentSessionLogger(() => context().deps.logger)
@@ -144,6 +175,9 @@ export function wireStructuredAgentSessionQueuedMessages(
   return {
     drain,
     refresh,
+    watchQueuedTarget: (sessionId: string, messageId: string, policy: QueuedTargetPolicy) => {
+      queuedTargets.set(messageId, { sessionId, policy })
+    },
     onOpened: (sessionId: string) => {
       const journal = sessions.get(sessionId)?.journal
       if (journal) {
@@ -197,7 +231,10 @@ export function wireStructuredAgentSessionQueuedMessages(
     queuedMessageDelete: (
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof deleteQueuedStructuredAgentMessage>[2]
-    ) => deleteQueuedStructuredAgentMessage(context(), caller, params),
+    ) => {
+      queuedTargets.delete(params.messageId)
+      return deleteQueuedStructuredAgentMessage(context(), caller, params)
+    },
     queuedMessageMove: (
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof moveQueuedStructuredAgentMessage>[2]

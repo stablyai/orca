@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { Bot } from '../../shared/bot-types'
@@ -6,8 +6,7 @@ import { makeTestBot } from '../../shared/bots/bot.test-fixture'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { botConversations } from '../bots/bot-conversations'
-import { botEffectiveLaunchOptions } from '../bots/bot-start-options'
+import { runtimeBotConversations } from '../bots/bot-conversations'
 import {
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD_HANDLE
@@ -18,12 +17,12 @@ import {
   type QueuedMessageTestRig
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   chatPaneKey,
   type ConversationChat,
   type ConversationChatHost
 } from './external-conversation-chat'
-import { deliverToChat } from './external-conversation-chat-send'
 import { DeliveryReceipts } from './external-conversation-delivery-receipts'
 import type { ExternalConversationHost } from './external-conversation-host'
 import type { ExternalConversationLinkStore } from './external-conversation-link-index'
@@ -96,7 +95,6 @@ type Harness = {
   bot: () => Bot
   setBot: (next: Partial<Bot>) => void
   link: () => ExternalConversationLink
-  onLinked: ReturnType<typeof vi.fn<() => void>>
   dispose: () => Promise<void>
 }
 
@@ -113,6 +111,7 @@ async function createHarness(
     key?: ConversationKey
     linkOverrides?: Partial<ExternalConversationLink>
     botOverrides?: Partial<Bot>
+    beforeChatEnsure?: () => Promise<void>
   } = {}
 ): Promise<Harness> {
   const initialAgent = options.initialAgent ?? 'claude'
@@ -151,14 +150,12 @@ async function createHarness(
     }
   }
   const db = new OrchestrationDb(':memory:')
-  const onLinked = vi.fn<() => void>()
   const seam = new ExternalConversationSeam({
     store,
     receipts: new DeliveryReceipts(() => db),
     onWorkspaceRemoved: () => () => {},
     readHookRow: () => null,
-    onAgentPaneChange: () => () => {},
-    onLinked
+    onAgentPaneChange: () => () => {}
   })
   const rig = await createQueuedMessageTestRig({
     ...(initialAgent === 'claude' ? { agent: 'claude' as const } : {}),
@@ -172,27 +169,44 @@ async function createHarness(
     hostDeps: {
       isProviderSwitchReleased: () => true,
       resolveSwitchAccountHome: async (agent) => (agent === 'codex' ? CODEX_HOME : CLAUDE_HOME),
-      onMessageAdmitted: (message) => seam.messageAdmitted(message),
-      onProviderSwitched: (sessionId, provider) => seam.providerSwitched(sessionId, provider)
+      onMessageAdmitted: (message) => seam.messageAdmitted(message)
     }
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real host is what runtimeChatHost hands the seam.
   const chat = rig.host as unknown as ConversationChat
   const chatHost: ConversationChatHost = {
     current: () => chat,
-    ensure: async () => chat,
+    ensure: async () => {
+      await options.beforeChatEnsure?.()
+      return chat
+    },
     onChanged: () => () => {}
   }
-  const bots = botConversations({
-    bots: { enabled: () => true, list: () => [bot] },
-    ensureChat: async () => bot.chatSessionId ?? 'home-chat-alpha',
-    startSession: async () => {
-      throw new Error('unexpected new session open for linked thread')
+  // Drive the real runtimeBotConversations wiring (including botEffectiveLaunchOptions).
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtimeBotConversations reads only bots, botWork, requireStore, and home session lookup for bot-chat.
+  const runtimeStub = {
+    bots: {
+      enabled: () => true,
+      list: () => [bot],
+      setHome: async () => bot
     },
     botWork: { pullRequests: async () => [] },
-    launchOptions: (entry) => botEffectiveLaunchOptions({}, entry)
-  })
-  const host: ExternalConversationHost = { chat: chatHost, bots }
+    requireStore: () => ({ getSettings: () => ({}) }),
+    ensureStructuredAgentSessionHost: async () => {},
+    getOrchestrationDb: () => db
+  } as unknown as OrcaRuntimeService
+  const bots = runtimeBotConversations(runtimeStub)
+  const host: ExternalConversationHost = {
+    chat: chatHost,
+    bots: {
+      ...bots,
+      open: async (target) => ({
+        worktreeId: WORKTREE_ID,
+        sessionId: target.kind === 'bot-chat' ? (bot.chatSessionId ?? SESSION) : SESSION,
+        agent: bot.agent
+      })
+    }
+  }
   const dispose = async () => {
     seam.dispose('connectors_disabled')
     await rig.dispose()
@@ -208,7 +222,6 @@ async function createHarness(
       bot = { ...bot, ...next }
     },
     link: () => folderRecord.externalConversations![0]!,
-    onLinked,
     dispose
   }
 }
@@ -250,7 +263,40 @@ describe('connector thread agent switch on next inbound message', () => {
       leaveLine: 4,
       createdAt: 1_700_000_000_000
     })
-    expect(h.onLinked).toHaveBeenCalled()
+  })
+
+  it('switches the same thread twice when the bot changes agent again (Claude -> Codex -> Claude)', async () => {
+    const h = await createHarness({ initialAgent: 'claude' })
+    const first = await h.rig.workingSend()
+    await appendAssistantReply(h.rig, 'Initial Claude note.', 'turn-1')
+    await h.rig.settleAccepted(first, 'turn-1')
+
+    h.setBot({ agent: 'codex', launch: { model: 'gpt-6.2-sol' } })
+    expect(
+      await h.seam.send(h.host, SLACK_THREAD, 'd-to-codex', { text: 'First switch to Codex' })
+    ).toEqual({ outcome: 'accepted' })
+    await eventually(() => {
+      expect(h.rig.dispatch.mock.calls).toHaveLength(2)
+      expect(h.rig.store.getRecord(SESSION)?.provider).toBe('codex')
+    })
+    expect(h.link().agent).toBe('codex')
+    await h.rig.settleAccepted(h.rig.dispatch.mock.calls[1]![0].clientMessageId, 'turn-2')
+
+    h.setBot({ agent: 'claude', launch: { model: 'claude-opus-4-8' } })
+    expect(
+      await h.seam.send(h.host, SLACK_THREAD, 'd-back-to-claude', {
+        text: 'Second switch back to Claude'
+      })
+    ).toEqual({ outcome: 'accepted' })
+    await eventually(() => {
+      expect(h.rig.dispatch.mock.calls).toHaveLength(3)
+      expect(h.rig.store.getRecord(SESSION)?.provider).toBe('claude')
+    })
+    const thirdCall = h.rig.dispatch.mock.calls[2]!
+    expect(thirdCall[0].executionOptions?.model).toBe('claude-opus-4-8')
+    expect(dispatchedText(thirdCall)).toContain('Second switch back to Claude')
+    expect(h.link().agent).toBe('claude')
+    expect(await listDividers(h.rig)).toHaveLength(2)
   })
 
   it('applies to non-Slack connectors and seam.start on an existing linked thread', async () => {
@@ -310,31 +356,142 @@ describe('connector thread agent switch on next inbound message', () => {
     expect(h.rig.dispatch.mock.calls).toHaveLength(2)
   })
 
-  it('keeps a thread chat that the user switched by hand (providerSwitchedAtFence set)', async () => {
+  it('cancels a queued switch when the bot is switched back before the busy turn ends', async () => {
+    const h = await createHarness({ initialAgent: 'claude' })
+    const running = await h.rig.workingSend()
+    expect(h.rig.dispatch.mock.calls).toHaveLength(1)
+
+    h.setBot({ agent: 'codex', launch: { model: 'gpt-6.2-sol' } })
+    expect(
+      await h.seam.send(h.host, SLACK_THREAD, 'delivery-queued-switch-back', {
+        text: 'Queued while briefly on Codex'
+      })
+    ).toEqual({ outcome: 'accepted' })
+    expect(h.rig.dispatch.mock.calls).toHaveLength(1)
+    expect(h.link().agent).toBe('claude')
+
+    // Bot switches back to Claude before the running Claude turn finishes.
+    h.setBot({ agent: 'claude', launch: undefined })
+    await h.rig.settleAccepted(running, 'turn-1')
+
+    await eventually(() => expect(h.rig.dispatch.mock.calls).toHaveLength(2))
+    const secondCall = h.rig.dispatch.mock.calls[1]!
+    expect(h.rig.store.getRecord(SESSION)?.provider).toBe('claude')
+    expect(h.rig.store.getRecord(SESSION)?.providerSwitchedAtFence).toBeUndefined()
+    expect(secondCall[0].executionOptions?.model).toBeUndefined()
+    expect(dispatchedText(secondCall)).toContain('Queued while briefly on Codex')
+    expect(await listDividers(h.rig)).toHaveLength(0)
+    expect(h.link().agent).toBe('claude')
+  })
+
+  it('handles two concurrent inbound messages with one switch, one divider, and no duplicates', async () => {
+    const h = await createHarness({ initialAgent: 'claude' })
+    const first = await h.rig.workingSend()
+    await appendAssistantReply(h.rig, 'Prior Claude summary.', 'turn-1')
+    await h.rig.settleAccepted(first, 'turn-1')
+
+    h.setBot({ agent: 'codex', launch: { model: 'gpt-6.2-sol' } })
+    const [d1, d2] = await Promise.all([
+      h.seam.send(h.host, SLACK_THREAD, 'd-concurrent-1', { text: 'First concurrent ask' }),
+      h.seam.send(h.host, SLACK_THREAD, 'd-concurrent-2', { text: 'Second concurrent ask' })
+    ])
+    expect(d1).toEqual({ outcome: 'accepted' })
+    expect(d2).toEqual({ outcome: 'accepted' })
+
+    await eventually(() => {
+      expect(h.rig.dispatch.mock.calls).toHaveLength(2)
+      expect(h.rig.store.getRecord(SESSION)?.provider).toBe('codex')
+    })
+    const firstCodex = h.rig.dispatch.mock.calls[1]!
+    expect(dispatchedText(firstCodex)).toContain('Prior Claude summary.')
+    expect(dispatchedText(firstCodex)).toContain('First concurrent ask')
+    await h.rig.settleAccepted(firstCodex[0].clientMessageId, 'turn-2')
+
+    await eventually(() => expect(h.rig.dispatch.mock.calls).toHaveLength(3))
+    const secondCodex = h.rig.dispatch.mock.calls[2]!
+    expect(dispatchedText(secondCodex)).toContain('Second concurrent ask')
+    expect(await listDividers(h.rig)).toHaveLength(1)
+    expect(h.link().agent).toBe('codex')
+  })
+
+  it('reads the bot agent after delivery awaits so a mid-delivery switch-back does not switch', async () => {
+    let switchBackDuringEnsure: (() => void) | undefined
+    const h = await createHarness({
+      initialAgent: 'claude',
+      beforeChatEnsure: async () => {
+        switchBackDuringEnsure?.()
+      }
+    })
+    const first = await h.rig.workingSend()
+    await h.rig.settleAccepted(first, 'turn-1')
+    const before = h.rig.dispatch.mock.calls.length
+
+    h.setBot({ agent: 'codex', launch: { model: 'gpt-6.2-sol' } })
+    switchBackDuringEnsure = () => h.setBot({ agent: 'claude', launch: undefined })
+
+    expect(
+      await h.seam.send(h.host, SLACK_THREAD, 'd-stale-read', { text: 'Stay on Claude' })
+    ).toEqual({ outcome: 'accepted' })
+    await eventually(() => expect(h.rig.dispatch.mock.calls).toHaveLength(before + 1))
+    expect(h.rig.store.getRecord(SESSION)?.provider).toBe('claude')
+    expect(h.rig.store.getRecord(SESSION)?.providerSwitchedAtFence).toBeUndefined()
+    expect(await listDividers(h.rig)).toHaveLength(0)
+    expect(h.link().agent).toBe('claude')
+  })
+
+  it('keeps a thread chat switched by hand, both before and after a bot-driven switch', async () => {
     const h = await createHarness({ initialAgent: 'claude' })
     const first = await h.rig.workingSend()
     await h.rig.settleAccepted(first, 'turn-1')
 
-    // Simulate a manual in-chat switch to codex, setting providerSwitchedAtFence.
+    // 1. Bot-driven switch Claude -> Codex sets link.agent = 'codex'.
+    h.setBot({ agent: 'codex', launch: { model: 'gpt-6.2-sol' } })
+    expect(
+      await h.seam.send(h.host, SLACK_THREAD, 'd-bot-switch', { text: 'Move to Codex' })
+    ).toEqual({ outcome: 'accepted' })
+    await eventually(() => {
+      expect(h.rig.dispatch.mock.calls).toHaveLength(2)
+      expect(h.rig.store.getRecord(SESSION)?.provider).toBe('codex')
+    })
+    expect(h.link().agent).toBe('codex')
+    await h.rig.settleAccepted(h.rig.dispatch.mock.calls[1]![0].clientMessageId, 'turn-2')
+
+    // 2. User manually switches the chat back to Claude (record moves off link.agent).
     await h.rig.host.close(SESSION, 'evict')
     await h.rig.store.updateRecord(SESSION, {
       kind: 'commit-provider-switch',
+      commit: { provider: 'claude', accountHome: CLAUDE_HOME, now: 3 }
+    })
+    expect(h.rig.store.getRecord(SESSION)?.provider).toBe('claude')
+    expect(h.link().agent).toBe('codex')
+
+    // Next inbound message must honor the user's hand switch even though the bot is still Codex.
+    expect(
+      await h.seam.send(h.host, SLACK_THREAD, 'd-after-hand-switch', {
+        text: 'Stay on hand-switched agent'
+      })
+    ).toEqual({ outcome: 'accepted' })
+    await eventually(() => expect(h.rig.dispatch.mock.calls).toHaveLength(3))
+    expect(h.rig.store.getRecord(SESSION)?.provider).toBe('claude')
+    expect(dispatchedText(h.rig.dispatch.mock.calls[2]!)).toContain('Stay on hand-switched agent')
+
+    // 3. Hand switch before any bot-driven switch also stays put.
+    const prior = await createHarness({ initialAgent: 'claude' })
+    const pFirst = await prior.rig.workingSend()
+    await prior.rig.settleAccepted(pFirst, 'p-1')
+    await prior.rig.host.close(SESSION, 'evict')
+    await prior.rig.store.updateRecord(SESSION, {
+      kind: 'commit-provider-switch',
       commit: { provider: 'codex', accountHome: CODEX_HOME, now: 2 }
     })
-    expect(h.rig.store.getRecord(SESSION)?.providerSwitchedAtFence).toBeDefined()
-    expect(h.rig.store.getRecord(SESSION)?.provider).toBe('codex')
-    const before = h.rig.dispatch.mock.calls.length
-
-    // Bot is still on claude; next inbound message must leave the hand-switched chat on codex.
-    const delivery = await h.seam.send(h.host, SLACK_THREAD, 'delivery-hand-switched', {
-      text: 'Stay on manual agent'
-    })
-    expect(delivery).toEqual({ outcome: 'accepted' })
-
-    await eventually(() => expect(h.rig.dispatch.mock.calls).toHaveLength(before + 1))
-    expect(h.rig.store.getRecord(SESSION)?.provider).toBe('codex')
-    expect(dispatchedText(h.rig.dispatch.mock.calls[before]!)).toContain('Stay on manual agent')
-    expect(await listDividers(h.rig)).toHaveLength(0)
+    expect(
+      await prior.seam.send(prior.host, SLACK_THREAD, 'd-prior-hand', {
+        text: 'Keep initial manual switch'
+      })
+    ).toEqual({ outcome: 'accepted' })
+    await eventually(() => expect(prior.rig.dispatch.mock.calls).toHaveLength(2))
+    expect(prior.rig.store.getRecord(SESSION)?.provider).toBe('codex')
+    expect(await listDividers(prior.rig)).toHaveLength(0)
   })
 
   it('does not switch when the bot is switched back to X before the thread receives its next message', async () => {
@@ -358,7 +515,7 @@ describe('connector thread agent switch on next inbound message', () => {
     expect(h.link().agent).toBe('claude')
   })
 
-  it('handles old data with stale link.agent (both directions) and missing link.agent', async () => {
+  it('handles old data with stale link.agent in both directions', async () => {
     // 1. Stale link.agent already says codex while session record is still on claude.
     const staleNew = await createHarness({
       initialAgent: 'claude',
@@ -394,35 +551,12 @@ describe('connector thread agent switch on next inbound message', () => {
     const beforeOld = staleOld.rig.dispatch.mock.calls.length
     expect(
       await staleOld.seam.send(staleOld.host, SLACK_THREAD, 'delivery-stale-old', {
-        text: 'Repair link.agent without switching'
+        text: 'No switch when already on bot agent'
       })
     ).toEqual({ outcome: 'accepted' })
     await eventually(() => expect(staleOld.rig.dispatch.mock.calls).toHaveLength(beforeOld + 1))
     expect(staleOld.rig.store.getRecord(SESSION)?.provider).toBe('codex')
     expect(staleOld.rig.store.getRecord(SESSION)?.providerSwitchedAtFence).toBeUndefined()
-    expect(staleOld.link().agent).toBe('codex')
-
-    // 3. Link object with missing agent field delivered directly through deliverToChat.
-    const missing = await createHarness({ initialAgent: 'claude' })
-    const mFirst = await missing.rig.workingSend()
-    await missing.rig.settleAccepted(mFirst, 'm-1')
-    const mBefore = missing.rig.dispatch.mock.calls.length
-    const legacyLink = { ...missing.link() }
-    Reflect.deleteProperty(legacyLink, 'agent')
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: real host passed to deliverToChat.
-    const chat = missing.rig.host as unknown as ConversationChat
-    const outcome = await deliverToChat(chat, legacyLink, {
-      text: 'Switch with missing link.agent',
-      deliveryId: 'd-missing-agent',
-      signal: new AbortController().signal,
-      targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
-    })
-    expect(outcome).toEqual({ outcome: 'accepted' })
-    await eventually(() => {
-      expect(missing.rig.dispatch.mock.calls).toHaveLength(mBefore + 1)
-      expect(missing.rig.store.getRecord(SESSION)?.provider).toBe('codex')
-    })
-    expect(missing.link().agent).toBe('codex')
   })
 
   it('does not switch bot-chat (Home / group) links in place', async () => {

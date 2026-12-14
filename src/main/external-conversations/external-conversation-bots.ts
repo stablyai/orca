@@ -8,9 +8,11 @@ import type {
   ExternalConversationBot,
   ExternalConversationLink
 } from '../../shared/connectors/external-conversation-link'
+import { isNativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
 import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { linkedChat, type LinkableChat } from './external-conversation-chat-delivery'
 import { findLink, type ExternalConversationLinkStore } from './external-conversation-links'
+import { writeLinkFact } from './external-conversation-link-writes'
 import type { Bot } from '../../shared/bot-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { parseBotItemAskChoice } from '../bots/bot-item-question-origin-card'
@@ -85,10 +87,32 @@ export async function botChatFor(
     }
   }
   if (bot.kind === 'bot' && linked && linked.link.bot?.kind !== 'bot-chat') {
-    const targetSelection = bots.targetSelection?.(bot.botId)
+    const readTarget = bots.targetSelection
     return {
       ...linkedChat(linked.workspace.worktreeId, linked.link),
-      ...(targetSelection ? { targetSelection } : {})
+      ...(readTarget
+        ? {
+            botSwitch: {
+              resolve: (record) => {
+                const target = readTarget(bot.botId)
+                const linkAgent = findLink(store, key)?.link.agent
+                const handSwitched =
+                  record.providerSwitchedAtFence !== undefined && record.provider !== linkAgent
+                return target &&
+                  record.provider !== target.agent &&
+                  !handSwitched &&
+                  record.stagedTargetSelection === undefined
+                  ? target
+                  : null
+              },
+              mark: (agent) => {
+                if (isNativeChatAgent(agent)) {
+                  writeLinkFact(store, key, { agent }, linked.workspace)
+                }
+              }
+            }
+          }
+        : {})
     }
   }
   return { ...(await bots.open(bot, { key, ...message })), bot }

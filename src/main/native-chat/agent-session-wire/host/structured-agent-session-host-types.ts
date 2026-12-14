@@ -275,8 +275,6 @@ export type StructuredAgentSessionHostDeps = {
   queuedAgentMessageOwed?: (sessionId: string, from: AgentMessageSource) => QueuedMessageOwed
   /** A message the session took: one that opens its turn or joins its running one; must not throw. */
   onMessageAdmitted?: (message: AdmittedMessage) => void
-  /** A session committed an in-place harness switch to `provider`; must not throw. */
-  onProviderSwitched?: (sessionId: string, provider: StructuredAgentId) => void
   /** Advisory tab-hidden notice; failures are logged. */
   onSessionTabHidden?: (sessionId: string, tabId?: string) => void
   /** A permission pick committed, by `callerKey`; must not throw. */
@@ -347,7 +345,11 @@ export type StructuredAgentSessionHostDeps = {
 
 /** Whether a turn of this session that ended with this outcome is no news. */
 /** `usageLimited`: the turn ended at the agent's usage limit. */
-export type QuietTurnEnd = (id: string, outcome: 'success' | 'failure', limit?: boolean) => boolean
+export type QuietTurnEnd = (
+  sessionId: string,
+  outcome: 'success' | 'failure',
+  usageLimited?: boolean
+) => boolean
 
 export type SetUserConversationName = StructuredAgentSessionConversationNaming['setUserName']
 

@@ -6,7 +6,7 @@ import type { ExternalConversationLink } from '../../shared/connectors/external-
 import { connectorAskerPrompt, connectorPlainMessages } from '../../shared/connector-asker-prompt'
 import { CHAT_GONE_REFUSAL } from '../../shared/connectors/connector-cloud-contract'
 import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
-import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { QueuedTargetPolicy } from '../native-chat/agent-session-wire/delivery/structured-agent-session-queued-wiring'
 import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent-turn'
 import { refusalOf } from './external-conversation-chain'
 import { storedConnectorAsker } from '../../shared/connector-message-asker'
@@ -35,7 +35,7 @@ export async function deliverToChat(
     admitted?: () => (() => void) | void
     deliveryId?: string
     images?: readonly string[]
-    targetSelection?: StructuredAgentSessionTargetSelection
+    botSwitch?: QueuedTargetPolicy
   }
 ): Promise<Delivery> {
   if (!chat) {
@@ -66,7 +66,13 @@ export async function deliverToChat(
               delivery.images?.length ?? 0
             )
           : NOTHING_CARRIED
-      const outcome = await sendConnectorTurn(chat, link, delivery, carried, admit)
+      const { outcome, switchedAgent } = await sendConnectorTurn(
+        chat,
+        link,
+        delivery,
+        carried,
+        admit
+      )
       if (
         outcome.kind === 'refused' &&
         carried.cards.length > 0 &&
@@ -94,6 +100,9 @@ export async function deliverToChat(
           outcome.kind === 'sent' ? outcome.submission : null
         )
       }
+      if (outcome.kind === 'sent' && switchedAgent) {
+        delivery.botSwitch?.mark?.(switchedAgent)
+      }
       return dispatched === 'unknown'
         ? { outcome: 'unknown', reason: 'writer_failed' }
         : { outcome: 'accepted' }
@@ -109,24 +118,7 @@ export async function deliverToChat(
 // Reads of the carried cards before the message goes alone: each retry follows a person's change.
 const CARRY_READS = 3
 
-function botSwitchTargetSelection(
-  chat: ConversationChat,
-  link: ExternalConversationLink,
-  requested: StructuredAgentSessionTargetSelection | undefined
-): StructuredAgentSessionTargetSelection | undefined {
-  if (!requested || link.bot?.kind !== 'bot') {
-    return undefined
-  }
-  const record = chat.deps.store.getRecord?.(link.sessionId)
-  return record &&
-    record.provider !== requested.agent &&
-    record.providerSwitchedAtFence === undefined &&
-    record.stagedTargetSelection === undefined
-    ? requested
-    : undefined
-}
-
-function sendConnectorTurn(
+async function sendConnectorTurn(
   chat: ConversationChat,
   link: ExternalConversationLink,
   delivery: Parameters<typeof deliverToChat>[2],
@@ -145,8 +137,9 @@ function sendConnectorTurn(
   const carriedIds = [...carried.deliveryIds, ...(delivery.reply?.carried ?? [])]
   const directedSlack = [...(carried.directedSlack ?? []), ...(delivery.reply?.directedSlack ?? [])]
   const fence = chat.deps.store.getConversation(link.sessionId)?.currentFence ?? 0
-  const targetSelection = botSwitchTargetSelection(chat, link, delivery.targetSelection)
-  return sendAgentTurn({
+  const record = delivery.botSwitch ? chat.deps.store.getRecord?.(link.sessionId) : null
+  const targetSelection = record ? (delivery.botSwitch?.resolve(record) ?? undefined) : undefined
+  const outcome = await sendAgentTurn({
     kind: 'structured-session',
     host: chat,
     sessionId: link.sessionId,
@@ -197,6 +190,7 @@ function sendConnectorTurn(
       expectedRuntimeFence: fence,
       delivery: 'now',
       ...(targetSelection ? { targetSelection } : {}),
+      ...(targetSelection && delivery.botSwitch ? { queuedTarget: delivery.botSwitch } : {}),
       personsMessage: true,
       // Runs synchronously at admission, so a disable cannot interleave before the send.
       beforeRun: () => {
@@ -207,4 +201,5 @@ function sendConnectorTurn(
       }
     }
   })
+  return { outcome, switchedAgent: targetSelection?.agent }
 }

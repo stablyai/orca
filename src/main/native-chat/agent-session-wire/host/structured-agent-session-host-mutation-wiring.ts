@@ -106,6 +106,7 @@ export function createStructuredAgentSessionHostMutationContext(
     awaitDelivery: (sessionId) => input.conversationDelivery.loop.wake(sessionId),
     stopAgent: (sessionId, ending) => input.lifetime.stopAgent(sessionId, ending),
     wakeQueuedDrain: (sessionId) => input.queued.drain.schedule(sessionId),
+    watchQueuedTarget: input.queued.watchQueuedTarget,
     acquireAborts: input.runtimeState.acquireAborts,
     now: input.now,
     ...((input.rewindCheckpoints ?? input.deps.rewindCheckpoints)

@@ -4,7 +4,7 @@ import type {
   ConnectorTurnOrigin
 } from '../../shared/connectors/connector-cloud-contract'
 import type { NativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
-import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { QueuedTargetPolicy } from '../native-chat/agent-session-wire/delivery/structured-agent-session-queued-wiring'
 import type {
   ExternalConversationBot,
   ExternalConversationLink
@@ -20,7 +20,7 @@ export type LinkableChat = {
   sessionId: string
   agent: NativeChatAgent
   bot?: ExternalConversationBot
-  targetSelection?: StructuredAgentSessionTargetSelection
+  botSwitch?: QueuedTargetPolicy
 }
 
 export function chatLink(key: ConversationKey, chat: LinkableChat): ExternalConversationLink {
@@ -212,7 +212,7 @@ export class ChatDeliveries {
     }
     const outcome = await deliverToChat((await chats?.ensure()) ?? null, chatLink(key, chat), {
       ...delivery,
-      ...(chat.targetSelection ? { targetSelection: chat.targetSelection } : {}),
+      ...(chat.botSwitch ? { botSwitch: chat.botSwitch } : {}),
       admitted
     }).finally(() => {
       sending.delete(attempt)

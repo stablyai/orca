@@ -13,6 +13,7 @@ import type { MutationPlan } from './structured-agent-session-mutation-plans'
 import type { StructuredAgentSessionStopEnding } from '../termination/structured-agent-session-host-stop-event'
 import type { StructuredAgentSessionAcquireAborts } from '../startup/structured-agent-session-acquire-aborts'
 import type { StructuredAgentSessionDeliveryOrder } from '../delivery/structured-agent-session-delivery-order'
+import type { QueuedTargetPolicy } from '../delivery/structured-agent-session-queued-wiring'
 import type { CapturedChildWorkStops } from '../observations/structured-agent-session-status-ownership'
 import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
 import type { StructuredAgentSessionStartFlights } from '../startup/structured-agent-session-start-flight'
@@ -66,6 +67,7 @@ export type StructuredAgentSessionMutationContext = {
   stopAgent: (sessionId: string, ending: StructuredAgentSessionStopEnding) => Promise<void>
   /** Wake for row-free record-store gates; draft writes already notify through journal commits. */
   wakeQueuedDrain?: (sessionId: string) => void
+  watchQueuedTarget?: (sessionId: string, messageId: string, policy: QueuedTargetPolicy) => void
   /** Abort provider waits from outside the serialization they block. */
   acquireAborts: Pick<StructuredAgentSessionAcquireAborts, 'abort' | 'begin' | 'captureOperations'>
   /** Advance on accepted child picks so earlier reports cannot persist stale values. */

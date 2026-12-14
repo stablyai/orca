@@ -22,7 +22,7 @@ export function botConversations(deps: {
   /** A new native chat in the bot's home, acting for whom it is opened for. */
   startSession: (bot: Bot, actsFor: BotRequestAsker[]) => Promise<string>
   botWork: Pick<BotWorkRecord, 'pullRequests'>
-  launchOptions?: (bot: Bot) => Record<string, string>
+  launchOptions: (bot: Bot) => Record<string, string>
   pressItemAsk?: ConversationBots['pressItemAsk']
 }): ConversationBots {
   const find = (botId: string) => deps.bots.list().find((entry) => entry.id === botId)
@@ -62,7 +62,7 @@ export function botConversations(deps: {
         : [],
     targetSelection: (botId) => {
       const bot = find(botId)
-      const options = bot && deps.launchOptions?.(bot)
+      const options = bot && deps.launchOptions(bot)
       return bot
         ? { agent: bot.agent, ...(options && Object.keys(options).length > 0 ? { options } : {}) }
         : null

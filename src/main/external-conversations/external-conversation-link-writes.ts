@@ -1,4 +1,3 @@
-import { isNativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { externalConversationTitle } from '../../shared/external-conversation-title'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -7,7 +6,6 @@ import { chatLink, type LinkableChat } from './external-conversation-chat-delive
 import {
   findLink,
   findLinkForPane,
-  findLinksForSession,
   linksOf,
   readLinks,
   sameConversation,
@@ -56,27 +54,6 @@ export function writeLinkFact(
   }
   writeLink(store, linked.workspace, next)
   return true
-}
-
-/** Keeps a linked bot thread's recorded agent in sync with its session's current provider. */
-export function syncBotThreadLinkAgent(
-  store: ExternalConversationLinkStore,
-  sessionId: string,
-  provider: string | undefined
-): boolean {
-  if (!provider || !isNativeChatAgent(provider)) {
-    return false
-  }
-  let updated = false
-  for (const linked of findLinksForSession(store, sessionId)) {
-    if (
-      linked.link.bot?.kind === 'bot' &&
-      writeLinkFact(store, linked.link, { agent: provider }, linked.workspace)
-    ) {
-      updated = true
-    }
-  }
-  return updated
 }
 
 /** A bot thread's bot and whether someone muted it there; `not_bot` for another chat's link, null

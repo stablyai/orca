@@ -9,8 +9,8 @@ import {
 export type { EndedChatTurn } from './external-conversation-ended-turn'
 import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
-import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionMutationEnvelope } from '../../shared/agent-session/agent-session-wire'
+import type { QueuedTargetRecord } from '../native-chat/agent-session-wire/delivery/structured-agent-session-queued-wiring'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import {
   findLinkForSession,
@@ -44,12 +44,7 @@ export type ConversationChat = StructuredAgentTurnHost &
     deps: {
       store: {
         getConversation(sessionId: string): { currentFence: number } | null
-        getRecord?(
-          sessionId: string
-        ): Pick<
-          AgentSessionRecord,
-          'provider' | 'providerSwitchedAtFence' | 'stagedTargetSelection'
-        > | null
+        getRecord?(sessionId: string): QueuedTargetRecord | null
       }
     }
   }

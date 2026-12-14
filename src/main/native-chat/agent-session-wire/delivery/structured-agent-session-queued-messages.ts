@@ -37,6 +37,8 @@ export type QueuedMessageDrainDeps = {
   submissionReceipt?: (sessionId: string) => JournalOperationReceipt
   queuedAgentMessageOwed?: StructuredAgentSessionHostDeps['queuedAgentMessageOwed']
   onMessageAdmitted?: StructuredAgentSessionHostDeps['onMessageAdmitted']
+  onCardClaimed?: (messageId: string, targetAgent: string | undefined) => void
+  onDispose?: () => void
   /** Unreleased, claimed picks are ignored, so gate-off dispatch stays exactly as before. */
   isProviderSwitchReleased?: () => boolean
   logger: StructuredAgentSessionLogger
@@ -52,6 +54,7 @@ export class StructuredAgentSessionQueuedMessageDrain {
   /** Quit checks disposal before the step and append so cards remain recoverable without new handoffs. */
   dispose(): void {
     this.disposed = true
+    this.deps.onDispose?.()
   }
 
   schedule(sessionId: string): void {
@@ -159,6 +162,7 @@ export class StructuredAgentSessionQueuedMessageDrain {
       throw refused?.error ?? new Error('queued message was not admitted')
     }
     if (result.kind === 'claimed') {
+      this.deps.onCardClaimed?.(result.messageId, result.targetSelection?.agent)
       // A picked card is told at its handover, whatever agent the chat is on by then.
       if (!(this.deps.isProviderSwitchReleased?.() && result.targetSelection)) {
         this.admitted(sessionId, result)

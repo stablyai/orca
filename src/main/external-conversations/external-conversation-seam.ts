@@ -38,7 +38,7 @@ import {
   findConversationChat,
   type LinkedConversation
 } from './external-conversation-links'
-import { syncBotThreadLinkAgent, writeChatLink } from './external-conversation-link-writes'
+import { writeChatLink } from './external-conversation-link-writes'
 import {
   conversationId,
   type ConnectorMessage,
@@ -50,7 +50,7 @@ import {
 } from './external-conversation-types'
 
 import { fetchAskerImages } from './connector-asker-images'
-import { recordAdmittedTurn, recordDeliveredTurn } from './external-conversation-last-turn'
+import { recordAdmittedTurn, recordLastTurn } from './external-conversation-last-turn'
 export type { ExternalConversationSeamDeps } from './external-conversation-host'
 
 /** One enabled period: disabling settles queued work and aborts running work at its next boundary. */
@@ -291,13 +291,6 @@ export class ExternalConversationSeam {
     }
   }
 
-  /** A linked thread chat switched agents in place: keep its link's agent in sync. */
-  providerSwitched(sessionId: string, provider: string | undefined): void {
-    if (syncBotThreadLinkAgent(this.deps.store, sessionId, provider)) {
-      this.deps.onLinked?.()
-    }
-  }
-
   private unlinked(dropped: LinkedConversation): void {
     this.linked.delete(conversationId(dropped.link))
     this.events?.unlinked(dropped)
@@ -325,8 +318,10 @@ export class ExternalConversationSeam {
     }
     // A new conversation's link is written only once its chat took the message, after admission.
     if (delivered.outcome !== 'refused') {
-      const provider = host.chat?.current()?.deps.store.getRecord?.(chat.sessionId)?.provider
-      recordDeliveredTurn(this.deps, key, chat, provider)
+      recordLastTurn(this.deps, key, 'conversation', {
+        worktreeId: chat.worktreeId,
+        sshHostId: null
+      })
     }
     return delivered
   }
