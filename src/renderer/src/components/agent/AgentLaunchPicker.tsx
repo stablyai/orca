@@ -33,6 +33,7 @@ import {
 } from './agent-launch-picker-placement'
 import {
   agentPickerDraft,
+  agentPickerLaunchSurface,
   type AgentPickerDraft,
   type AgentPickerEntry
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
@@ -212,7 +213,7 @@ export const AgentLaunchPicker = memo(
         if (next && from) {
           rememberPickedAgentModel(from, next)
         }
-        onPick(picked, next, from, surface, permissionPicked)
+        onPick(picked, next, from, agentPickerLaunchSurface(next, surface), permissionPicked)
       },
       [onPick]
     )

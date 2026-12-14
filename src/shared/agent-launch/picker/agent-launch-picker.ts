@@ -184,6 +184,14 @@ export function agentPickerLaunchInputs(draft: AgentPickerDraft, entry?: AgentPi
   })
 }
 
+/** A Codex profile applies only to a terminal, so a draft that holds one always launches there. */
+export function agentPickerLaunchSurface<Surface extends AgentPickerSurface | undefined>(
+  draft: AgentPickerDraft | undefined,
+  requested: Surface
+): Surface | 'terminal' {
+  return draft?.codexProfile && draft.agent === 'codex' ? 'terminal' : requested
+}
+
 export function agentPickerFreshLaunchInputs(
   draft: AgentPickerDraft,
   destination: { surface: AgentPickerSurface; executionHostId: ExecutionHostId | undefined },

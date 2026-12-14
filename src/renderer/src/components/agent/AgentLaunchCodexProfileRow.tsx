@@ -18,6 +18,8 @@ function useCodexProfiles(entry: AgentPickerEntry): readonly string[] {
   const [profiles, setProfiles] = useState<readonly string[]>([])
   const executionHostId = entry.draftTarget?.executionHostId
   const worktreeId = entry.draftTarget?.worktreeId
+  // A project without a worktree yet still names its runtime, such as WSL, through its repo.
+  const repoId = entry.draftTarget?.repoId
   const offered = entry.agent === 'codex' && entry.surfaces.includes('terminal')
   useEffect(() => {
     setProfiles([])
@@ -29,7 +31,7 @@ function useCodexProfiles(entry: AgentPickerEntry): readonly string[] {
     callRuntimeRpc<{ profiles: string[] }>(
       target,
       'preflight.codexProfiles',
-      worktreeId ? { worktreeId } : {},
+      worktreeId ? { worktreeId } : repoId ? { repoId } : {},
       { background: true }
     ).then(
       (listed) => {
@@ -43,7 +45,7 @@ function useCodexProfiles(entry: AgentPickerEntry): readonly string[] {
     return () => {
       current = false
     }
-  }, [offered, executionHostId, worktreeId])
+  }, [offered, executionHostId, worktreeId, repoId])
   return profiles
 }
 
@@ -58,7 +60,10 @@ export function AgentLaunchCodexProfileRow({
   onEdit: (edit: AgentPickerEdit) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const profiles = useCodexProfiles(entry)
+  const listed = useCodexProfiles(entry)
+  // A kept choice stays shown when the host does not list it, so the user can still clear it.
+  const selected = draft.codexProfile
+  const profiles = selected && !listed.includes(selected) ? [...listed, selected] : listed
   if (!profiles.length) {
     return null
   }

@@ -1,6 +1,7 @@
 import {
   agentPickerLaunchInputs,
   agentPickerFreshLaunchInputs,
+  agentPickerLaunchSurface,
   type AgentPickerDraft,
   type AgentPickerEntry
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
@@ -86,7 +87,7 @@ export function quickWorkspacePickerInputs(
   return {
     launchInputs: agentPickerFreshLaunchInputs(
       draft,
-      { surface: draft.surface, executionHostId },
+      { surface: agentPickerLaunchSurface(draft, draft.surface), executionHostId },
       entry
     ),
     legacyLaunchInputs: agentPickerLaunchInputs(legacyDraft, entry)
