@@ -17,6 +17,7 @@ import {
   reattachedReportTurn,
   restoreFromReattachedReadyScreen
 } from '../wait/reattached-ready-screen'
+import { readTerminalWaitText } from '../wait/terminal-wait-tail-state'
 import {
   admitRestoredTerminalReport,
   hasCommandBoundarySinceReattach,
@@ -274,7 +275,7 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
       ...paneKeys.map((paneKey) => agentHookServer.readRestoredAgentStatus(paneKey))
     ]).then(async ([agent, , ...reports]) => {
       const report = reports.find((candidate) => candidate !== null) ?? null
-      const turn = reattachedReportTurn(agent, report)
+      const turn = reattachedReportTurn(agent, report, readTerminalWaitText(pty))
       // A host that cannot repaint (Windows ConPTY, older daemons) still restores a proven frame.
       const proven = !turn && !!agent && (await this.isRetainedFrameProven(ptyId, agent))
       if (!isCurrent()) {

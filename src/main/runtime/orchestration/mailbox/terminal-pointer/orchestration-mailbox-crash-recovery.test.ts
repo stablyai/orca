@@ -31,6 +31,15 @@ vi.mock('electron', () => ({
 }))
 
 const CLAUDE_COMPOSER = '\x1b[?2031h\x1b[?2004h│ ❯  │\x1b[?25h'
+const CODEX_PLAN_MENU = [
+  '  Proposed plan: fix the config restore',
+  '',
+  '  implement this plan?',
+  '  > 1. Yes, implement this plan',
+  '    2. No, stay in plan mode',
+  '  enter select · esc back'
+].join('\r\n')
+
 const CODEX_READY_SCREEN = [
   '\x1b[2J\x1b[H',
   '>_ OpenAI Codex (v0.158.0)',
@@ -59,7 +68,8 @@ async function reattachedIdleClaude() {
 }
 
 async function reattachedCodex(
-  report: { state: string; sessionBoundary?: boolean; turnEndedAt?: number } | null
+  report: { state: string; sessionBoundary?: boolean; turnEndedAt?: number } | null,
+  retainedText?: string
 ) {
   vi.useFakeTimers()
   const db = new OrchestrationDb(':memory:')
@@ -68,6 +78,9 @@ async function reattachedCodex(
   await runtime.listTerminals()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this test names only the payload pick the read returns.
   vi.spyOn(agentHookServer, 'readRestoredAgentStatus').mockResolvedValue(report as never)
+  if (retainedText !== undefined) {
+    runtime.seedTerminalRestoreTail(PTY_ID, { text: retainedText })
+  }
   runtime.startReattachedOutputClock(PTY_ID)
   runtime.restoreReattachedAgentStatus(PTY_ID)
   await vi.advanceTimersByTimeAsync(0)
@@ -238,6 +251,21 @@ describe('orchestration mailbox crash recovery', () => {
     await vi.advanceTimersByTimeAsync(10_000)
     expect(pointerCount(write)).toBe(1)
     expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+    db.close()
+  })
+
+  it('does not adopt a restored Codex rest over its retained plan menu', async () => {
+    // The turn reported done, but the menu owns the keyboard; idle here would let delivery pick a choice.
+    const { db, runtime, write } = await reattachedCodex(
+      { state: 'done', sessionBoundary: true, turnEndedAt: Date.now() - 4 * 24 * 60 * 60_000 },
+      CODEX_PLAN_MENU
+    )
+    const run = createBoundRun(db, 'Codex menu Run')
+    insertDirectRunMessage(db, run.id, 'While the plan menu is open')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(write)).toBe(0)
+    expect(runtime.readTerminalMailHold(TERMINAL_HANDLE)?.kind).toBe('unverified')
     db.close()
   })
 
