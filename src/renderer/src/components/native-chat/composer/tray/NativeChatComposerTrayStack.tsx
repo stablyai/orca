@@ -141,7 +141,12 @@ export function NativeChatComposerTrayStack({
             data-native-chat-composer-tray-frame=""
             className="overflow-hidden rounded-xl border border-chat-composer-border bg-muted text-xs text-muted-foreground"
           >
-            <div data-native-chat-tasks-slot="" className="empty:hidden" ref={registerSlot} />
+            <div
+              data-native-chat-tasks-slot=""
+              data-composer-tray-item=""
+              className="empty:hidden"
+              ref={registerSlot}
+            />
             {children}
           </div>
         </div>

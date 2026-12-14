@@ -192,6 +192,7 @@ export function NativeChatQueuedMessageList({
       ref={regionRef}
       aria-live="polite"
       data-native-chat-queue=""
+      data-composer-tray-item=""
       data-user-open={userOpen || undefined}
       data-editing={editing || undefined}
       data-list-focus={listFocused || undefined}
@@ -227,7 +228,7 @@ export function NativeChatQueuedMessageList({
               open={expanded}
               keepMounted
               // Folded for room unless the person opened it, is editing, or has focus in it.
-              className="[[data-native-chat-dock-fit~=queue]_[data-native-chat-queue]:not([data-user-open],[data-editing],[data-list-focus])_&]:hidden"
+              className="[[data-native-chat-dock-fit~=queue]_[data-native-chat-queue]:not([data-user-open],[data-editing],[data-list-focus])_&]:hidden!"
             >
               <ul
                 ref={listRef}

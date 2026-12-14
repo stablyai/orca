@@ -149,8 +149,8 @@
 
 /* Crisp 1px dividers between visible tray rows only (ignoring empty slots and mounted live regions). */
 [data-native-chat-composer-tray-frame]
-  > :is([data-composer-tray-row], :has([data-composer-tray-row]))
-  ~ :is([data-composer-tray-row], :has([data-composer-tray-row])) {
+  > :is([data-composer-tray-row], [data-composer-tray-item]:has([data-composer-tray-row]))
+  ~ :is([data-composer-tray-row], [data-composer-tray-item]:has([data-composer-tray-row])) {
   border-top: 1px solid var(--border);
 }
 
