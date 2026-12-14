@@ -150,9 +150,12 @@ export async function listIssues(args: YouTrackListIssuesArgs): Promise<YouTrack
   }
 }
 
-export async function getIssue(idReadable: string): Promise<YouTrackIssueResult> {
+export async function getIssue(
+  idReadable: string,
+  credentials?: YouTrackCredentials
+): Promise<YouTrackIssueResult> {
   try {
-    const credentials = await getCredentials()
+    credentials ??= await getCredentials()
     const raw = await youtrackRequest(
       credentials,
       `${issuePath(idReadable)}?fields=${encodeURIComponent(DETAIL_ISSUE_FIELDS)}`

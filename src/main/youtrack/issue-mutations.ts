@@ -9,6 +9,7 @@ import type {
 import { errorMessage, getCredentials, getIssue, issuePath } from './client'
 import { buildFieldPayload, DEFAULT_WORK_TIME, type WorkTime } from './field-payload'
 import { isRawRecord } from './raw-record'
+import { addYouTrackIssueLink, type YouTrackLinkIssue } from './issue-links'
 import { clearProjectFieldCaches, fetchProjectFields, fetchProjects } from './project-fields'
 import { youtrackRequest, type YouTrackCredentials } from './youtrack-request'
 
@@ -100,9 +101,12 @@ export async function updateIssueText(args: YouTrackUpdateTextArgs): Promise<You
   }
 }
 
-export async function createIssue(args: YouTrackCreateIssueArgs): Promise<YouTrackIssueResult> {
+export async function createIssue(
+  args: YouTrackCreateIssueArgs,
+  subtask?: { credentials: YouTrackCredentials; parent: YouTrackLinkIssue; linkId: string }
+): Promise<YouTrackIssueResult> {
   try {
-    const credentials = await getCredentials()
+    const credentials = subtask?.credentials ?? (await getCredentials())
     const schemas = await fetchProjectFields(credentials, args.projectId)
     const time = await getWorkTime(credentials)
     const customFields: Record<string, unknown>[] = []
@@ -121,7 +125,7 @@ export async function createIssue(args: YouTrackCreateIssueArgs): Promise<YouTra
       }
       customFields.push(built.payload)
     }
-    const raw = await youtrackRequest(credentials, '/api/issues?fields=idReadable', {
+    const raw = await youtrackRequest(credentials, '/api/issues?fields=id,idReadable', {
       method: 'POST',
       body: JSON.stringify({
         project: { id: args.projectId },
@@ -132,9 +136,32 @@ export async function createIssue(args: YouTrackCreateIssueArgs): Promise<YouTra
     })
     const idReadable =
       isRawRecord(raw) && typeof raw.idReadable === 'string' ? raw.idReadable : null
-    return idReadable
-      ? getIssue(idReadable)
-      : { ok: false, error: 'YouTrack did not return the created issue.' }
+    if (!idReadable) {
+      return {
+        ok: false,
+        error: 'YouTrack did not return the created issue. Check YouTrack before retrying.'
+      }
+    }
+    if (subtask) {
+      try {
+        if (!isRawRecord(raw) || typeof raw.id !== 'string') {
+          throw new Error('YouTrack did not return the database ID.')
+        }
+        await addYouTrackIssueLink(credentials, subtask.parent, { id: raw.id }, subtask.linkId)
+      } catch (error) {
+        return {
+          ok: false,
+          error: `Created ${idReadable}, but could not confirm its link to ${subtask.parent.idReadable}. Check the existing issue before retrying. ${errorMessage(error, 'Linking failed.')}`
+        }
+      }
+    }
+    const result = await getIssue(idReadable, credentials)
+    return result.ok
+      ? result
+      : {
+          ok: false,
+          error: `Created ${idReadable}, but could not load its details. ${result.error}`
+        }
   } catch (error) {
     return { ok: false, error: errorMessage(error, 'Failed to create the issue.') }
   }

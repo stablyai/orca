@@ -30,9 +30,17 @@ export const YOUTRACK_FLAG_HELP: Record<string, Record<string, string>> = {
     value: '--value <value>        Value; repeat for multi-value fields. Periods like "1d 4h"',
     clear: '--clear                Empty the field instead of setting it'
   },
+  'youtrack link add': {
+    ...TARGET_HELP,
+    type: '--type <direction>     Link as read from the source issue, e.g. "depends on"',
+    to: '--to <id>              Target issue ID or issue URL'
+  },
   'youtrack create': {
     ...BODY_HELP,
     project: '--project <key>        Project short name (PROJ), name, or ID',
+    parent: '--parent <id>          Create a subtask of this issue ID or URL',
+    'parent-current':
+      '--parent-current       Create a subtask of the current worktree’s linked issue',
     summary: '--summary <text>       Issue summary',
     field: '--field <name=value>   Set a field on create; repeat for more fields or values'
   }

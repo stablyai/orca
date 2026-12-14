@@ -10,9 +10,11 @@ export const YouTrackCurrentContext = z.object({
   remote: z.boolean().optional()
 })
 
+const issueReference = z.string().trim().min(1).max(4096)
+
 const issueTarget = {
   /** Issue ID ("PROJ-81") or an issue URL on the connected instance. */
-  id: z.string().trim().min(1).max(4096).optional(),
+  id: issueReference.optional(),
   current: YouTrackCurrentContext.optional()
 }
 
@@ -48,4 +50,15 @@ export const YouTrackIssueCreate = z.object({
     .array(z.object({ name: z.string().min(1).max(200), values: z.array(z.string().max(20_000)) }))
     .max(100)
     .optional()
+})
+
+export const YouTrackIssueLinkAdd = z.object({
+  ...issueTarget,
+  target: issueReference,
+  type: requiredString('Missing --type').pipe(z.string().max(200))
+})
+
+export const YouTrackSubtaskCreate = YouTrackIssueCreate.extend({
+  project: YouTrackIssueCreate.shape.project.optional(),
+  parent: z.object(issueTarget)
 })

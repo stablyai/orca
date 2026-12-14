@@ -164,16 +164,16 @@
     {
       "name": "orca-youtrack",
       "sourcePath": "skills/orca-youtrack",
-      "packageDigest": "34199202ed2a21c30030cde70169a03998d2cbd81379d32ea6e7cb01a12fdbfb",
+      "packageDigest": "7c12b8553a1119412f1502840f8937d872c69aded4704d5592cc9e07cbae8616",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 3232,
+          "size": 3252,
           "executable": false,
           "classification": "text",
-          "exactSha256": "988689cf8f657e8b8cc72cd019d51349d51b82167311f3c8ac2b7ae3cc752938",
-          "textNormalizedSha256": "988689cf8f657e8b8cc72cd019d51349d51b82167311f3c8ac2b7ae3cc752938",
-          "identitySha256": "988689cf8f657e8b8cc72cd019d51349d51b82167311f3c8ac2b7ae3cc752938"
+          "exactSha256": "f05a6bb954ca092e1a256a4073a0f3216ffaf29166a59686ddbf264088c31295",
+          "textNormalizedSha256": "f05a6bb954ca092e1a256a4073a0f3216ffaf29166a59686ddbf264088c31295",
+          "identitySha256": "f05a6bb954ca092e1a256a4073a0f3216ffaf29166a59686ddbf264088c31295"
         }
       ]
     },

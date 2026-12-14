@@ -57,6 +57,7 @@ export const YOUTRACK_COMMAND_SPECS: CommandSpec[] = [
     usage:
       'orca youtrack field set [<id>] [--current] --name <field> (--value <value>...|--clear) [--json]',
     allowedFlags: [...GLOBAL_FLAGS, ...TARGET_FLAGS, 'name', 'value', 'clear'],
+    booleanFlags: ['clear'],
     repeatableFlags: ['value'],
     positionalArgs: ['id'],
     examples: [
@@ -66,15 +67,39 @@ export const YOUTRACK_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['youtrack', 'link', 'add'],
+    summary: 'Link two existing YouTrack issues',
+    usage: 'orca youtrack link add (<id>|--current) --type <direction> --to <id> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, ...TARGET_FLAGS, 'type', 'to'],
+    positionalArgs: ['id'],
+    examples: [
+      'orca youtrack link add PROJ-81 --type "depends on" --to PROJ-92',
+      'orca youtrack link add --current --type "relates to" --to PROJ-92'
+    ]
+  },
+  {
     path: ['youtrack', 'create'],
-    summary: 'Create a YouTrack issue',
+    summary: 'Create a YouTrack issue or a subtask',
     usage:
-      'orca youtrack create --project <key> --summary <text> [--body <markdown>|--body-file <path|->] [--field <name=value>...] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'project', 'summary', 'body', 'body-file', 'field'],
+      'orca youtrack create --summary <text> [--project <key>] [--parent <id>|--parent-current] [--body <markdown>|--body-file <path|->] [--field <name=value>...] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'project',
+      'summary',
+      'body',
+      'body-file',
+      'field',
+      'parent',
+      'parent-current'
+    ],
     repeatableFlags: ['field'],
+    notes: [
+      'For a subtask, --project defaults to the parent’s project. Otherwise --project is required.'
+    ],
     examples: [
       'orca youtrack create --project PROJ --summary "Flaky e2e on deploy" --field Type=Bug',
-      'orca youtrack create --project PROJ --summary "Spike" --body-file spike.md --field Priority=Normal'
+      'orca youtrack create --project PROJ --summary "Spike" --body-file spike.md --field Priority=Normal',
+      'orca youtrack create --parent PROJ-81 --summary "Add retry tests"'
     ]
   }
 ]

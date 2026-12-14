@@ -128,20 +128,59 @@ export const YOUTRACK_HANDLERS: Record<string, CommandHandler> = {
     )
     printResult(response, json, formatYouTrackIssueSaved)
   },
-  'youtrack create': async ({ flags, client, cwd, json }) => {
-    const response = await client.call<{ issue: YouTrackIssue }>(
-      'youtrack.create',
+  'youtrack link add': async ({ flags, client, cwd, json }) => {
+    const response = await client.call<{ source: string; type: string; target: string }>(
+      'youtrack.linkAdd',
       {
-        project: getRequiredStringFlag(flags, 'project'),
-        summary: getRequiredStringFlag(flags, 'summary'),
-        description: await readCommandBody(flags, cwd, {
-          ...YOUTRACK_BODY_OPTIONS,
-          required: false
-        }),
-        fields: parseFieldFlags(getRepeatedStringFlag(flags, 'field'))
+        ...buildIssueTarget(flags, cwd, client.isRemote),
+        target: getRequiredStringFlag(flags, 'to'),
+        type: getRequiredStringFlag(flags, 'type')
       },
       { timeoutMs: WRITE_TIMEOUT_MS }
     )
+    printResult(response, json, ({ source, type, target }) => `${source} ${type} ${target}`)
+  },
+  'youtrack create': async ({ flags, client, cwd, json }) => {
+    const parentId = flags.has('parent') ? getRequiredStringFlag(flags, 'parent').trim() : undefined
+    if (parentId === '') {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--parent requires a YouTrack issue ID or URL'
+      )
+    }
+    const parentCurrent = flags.get('parent-current') === true
+    if (parentId && parentCurrent) {
+      throw new RuntimeClientError('invalid_argument', 'Use either --parent or --parent-current')
+    }
+    const parent = parentCurrent
+      ? { current: buildCurrentWorktreeContext(cwd, client.isRemote) }
+      : parentId
+        ? { id: parentId }
+        : undefined
+    const params = {
+      project: parent
+        ? getOptionalStringFlag(flags, 'project')
+        : getRequiredStringFlag(flags, 'project'),
+      summary: getRequiredStringFlag(flags, 'summary'),
+      description: await readCommandBody(flags, cwd, { ...YOUTRACK_BODY_OPTIONS, required: false }),
+      fields: parseFieldFlags(getRepeatedStringFlag(flags, 'field'))
+    }
+    if (parent) {
+      const response = await client.call<{ issue: YouTrackIssue; parent: string }>(
+        'youtrack.createSubtask',
+        { ...params, parent },
+        { timeoutMs: 180_000 }
+      )
+      printResult(
+        response,
+        json,
+        (result) => `${formatYouTrackIssueSaved(result)}\nSubtask of ${result.parent}`
+      )
+      return
+    }
+    const response = await client.call<{ issue: YouTrackIssue }>('youtrack.create', params, {
+      timeoutMs: WRITE_TIMEOUT_MS
+    })
     printResult(response, json, formatYouTrackIssueSaved)
   }
 }

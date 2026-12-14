@@ -6,13 +6,17 @@ import {
   YouTrackCommentAdd,
   YouTrackFieldSet,
   YouTrackIssueCreate,
+  YouTrackIssueLinkAdd,
   YouTrackIssueList,
   YouTrackIssueRead,
-  YouTrackStateSet
+  YouTrackStateSet,
+  YouTrackSubtaskCreate
 } from '../../../../shared/rpc-contract/youtrack-agent-params'
 import {
   addYouTrackCommentForAgents,
   createYouTrackIssueForAgents,
+  createYouTrackSubtaskForAgents,
+  linkYouTrackIssuesForAgents,
   listYouTrackIssuesForAgents,
   readYouTrackIssueForAgents,
   setYouTrackFieldForAgents,
@@ -67,6 +71,22 @@ export const YOUTRACK_METHODS = [
     share: 'not-shared',
     handler: async (params, { runtime }) =>
       setYouTrackFieldForAgents(params, callerWorktrees(runtime))
+  }),
+  defineMethod({
+    name: 'youtrack.linkAdd',
+    params: YouTrackIssueLinkAdd,
+    permission: 'workspace',
+    share: 'not-shared',
+    handler: async (params, { runtime }) =>
+      linkYouTrackIssuesForAgents(params, callerWorktrees(runtime))
+  }),
+  defineMethod({
+    name: 'youtrack.createSubtask',
+    params: YouTrackSubtaskCreate,
+    permission: 'workspace',
+    share: 'not-shared',
+    handler: async (params, { runtime }) =>
+      createYouTrackSubtaskForAgents(params, callerWorktrees(runtime))
   }),
   defineMethod({
     name: 'youtrack.create',
