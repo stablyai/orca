@@ -84,7 +84,7 @@ export function shouldUseNonLatinShortcutPhysicalFallback(
 ): boolean {
   // Non-Latin logical letters break Ctrl/Meta/Alt shortcuts on Windows/Linux; use physical fallback (#6274).
   if (getKeybindingPlatform(platform) === 'darwin') {
-    return false
+    return isMacControlNonLatinLetterChord(input)
   }
   if (!isWindowsLinuxShortcutChord(input)) {
     return false
@@ -109,6 +109,17 @@ export function shouldUseImeProcessChordPhysicalFallback(
     return hasModifier(input, 'control') || hasModifier(input, 'meta')
   }
   return isWindowsLinuxShortcutChord(input)
+}
+
+function isMacControlNonLatinLetterChord(input: KeybindingInput): boolean {
+  // Ctrl keeps the input source's letter on macOS (Korean Ctrl+M -> ㅡ); Option chords have their own fallback.
+  const key = input.key ?? ''
+  return (
+    hasModifier(input, 'control') &&
+    !hasModifier(input, 'alt') &&
+    /^\p{L}$/u.test(key) &&
+    !/\p{Script=Latin}/u.test(key)
+  )
 }
 
 function isWindowsLinuxShortcutChord(input: KeybindingInput): boolean {

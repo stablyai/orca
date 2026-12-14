@@ -15,7 +15,7 @@ it('records Home and End chords like the other navigation keys', () => {
   expect(keybindingFromInput(end, 'win32')).toEqual({ ok: true, value: 'Mod+Shift+End' })
 })
 
-it('reads a non-Latin Ctrl+letter by its physical key only on Windows and Linux', () => {
+it('reads a non-Latin Ctrl+letter by its physical key on Windows and Linux', () => {
   const russianCtrlV = { key: 'м', code: 'KeyV', ctrlKey: true }
   expect(keyTokenFromInput(russianCtrlV, 'win32')).toBe('V')
   expect(keyTokenFromInput(russianCtrlV, 'linux')).toBe('V')
@@ -24,6 +24,19 @@ it('reads a non-Latin Ctrl+letter by its physical key only on Windows and Linux'
   expect(keyTokenFromInput({ key: 'k', code: 'KeyV', ctrlKey: true }, 'win32')).toBe('K')
   // AltGr arrives as Ctrl+Alt and types text.
   expect(keyTokenFromInput({ ...russianCtrlV, altKey: true }, 'win32')).toBeNull()
+})
+
+it('reads a non-Latin Ctrl+letter by its physical key on macOS', () => {
+  const koreanCtrlM = { key: 'ㅡ', code: 'KeyM', control: true }
+  expect(keybindingFromInput(koreanCtrlM, 'darwin')).toEqual({ ok: true, value: 'Ctrl+M' })
+  expect(keybindingMatchesInput('Ctrl+M', koreanCtrlM, 'darwin')).toBe(true)
+  expect(keybindingMatchesInput('Ctrl+N', koreanCtrlM, 'darwin')).toBe(false)
+  const koreanCtrlShiftR = { key: 'ㄲ', code: 'KeyR', control: true, shift: true }
+  expect(keybindingMatchesInput('Ctrl+Shift+R', koreanCtrlShiftR, 'darwin')).toBe(true)
+  // Without Ctrl the letter is text; accented Latin letters and named keys are not aliased.
+  expect(keyTokenFromInput({ ...koreanCtrlM, control: false }, 'darwin')).toBeNull()
+  expect(keyTokenFromInput({ key: 'ü', code: 'BracketLeft', control: true }, 'darwin')).toBeNull()
+  expect(keyTokenFromInput({ key: 'Undo', code: 'KeyZ', control: true }, 'darwin')).toBeNull()
 })
 
 it('records and matches a non-Latin Alt+letter by its physical key', () => {
