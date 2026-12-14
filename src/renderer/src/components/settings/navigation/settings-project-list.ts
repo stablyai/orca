@@ -139,9 +139,8 @@ export function buildSettingsProjectList(
       !setups.some((setup) => namedProjects.has(setup.projectId)) &&
       isCheckoutGroupProjectId(project.id)
     ) {
-      const provider = project.providerIdentity
-      const defaultName = provider
-        ? `${provider.owner}/${provider.repo}`
+      const defaultName = project.id.startsWith('github:')
+        ? project.id.slice('github:'.length).split('/').slice(-2).join('/')
         : project.id.slice(project.id.indexOf('/') + 1)
       entry.checkoutGroup = {
         projectId: project.id,

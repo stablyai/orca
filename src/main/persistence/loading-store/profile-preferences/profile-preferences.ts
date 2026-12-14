@@ -147,12 +147,13 @@ export class ProfilePreferences {
         next,
         updates
       )
-      // Never let a later unrelated flush persist an unconfirmed Auto choice.
+      // A later flush or retry must not treat an unconfirmed choice as saved.
       return {
         value: undefined,
         writtenHostIds: [],
         rollback,
-        rollbackOnIndeterminate: 'agentCliUpdateMode' in updates
+        rollbackOnIndeterminate:
+          'agentCliUpdateMode' in updates || 'checkoutGroupDisplayNames' in updates
       }
     })
     if (options.notifyListeners && Object.keys(changedUpdates).length > 0) {

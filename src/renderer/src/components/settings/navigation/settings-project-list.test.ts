@@ -45,6 +45,25 @@ const folder = {
 const repos = [folder, local, clone, ssh, server, other]
 
 describe('Settings project grouping', () => {
+  it('keeps the same checkout group name and saved alias across clone order and GitHub casing', () => {
+    const mixed = { ...clone, upstream: { owner: 'Example', repo: 'Orca' } }
+    for (const copies of [
+      [mixed, local],
+      [local, mixed]
+    ]) {
+      const { projects, setups } = projectHostSetupProjectionFromRepos(copies)
+      const [entry] = buildSettingsProjectList(copies, {
+        projects,
+        projectHostSetups: setups,
+        checkoutGroupDisplayNames: { 'github:example/orca': 'Demo' }
+      })
+      expect(entry.checkoutGroup).toMatchObject({
+        defaultName: 'example/orca',
+        displayName: 'Demo'
+      })
+    }
+  })
+
   it('keeps every registered checkout in its host and reuses a previous split selection', () => {
     const projection = projectHostSetupProjectionFromRepos(repos)
     const [notes, project, unrelated] = buildSettingsProjectList(repos, {
