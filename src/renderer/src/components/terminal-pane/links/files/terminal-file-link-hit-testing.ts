@@ -13,6 +13,7 @@ import {
   captureWorktreeCreationGeneration,
   isWorktreeCreationGenerationCurrent
 } from '@/lib/workspace/creation/worktree-creation-ownership-generation'
+import { isFloatingWorkspaceId } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
 import {
   fileLinkTargetExists,
   mayCheckFileLinkTargetUnprompted,
@@ -58,8 +59,11 @@ export function openFilePathLinkAtBufferPosition(
   terminalColumns: number,
   deps: FileLinkHitTestDeps
 ): boolean {
+  const floatingSource = isFloatingWorkspaceId(deps.worktreeId)
   const creationGeneration =
-    deps.openWithSystemDefault === true ? undefined : captureWorktreeCreationGeneration()
+    deps.openWithSystemDefault === true
+      ? undefined
+      : captureWorktreeCreationGeneration(floatingSource)
   if (creationGeneration === null) {
     return false
   }
@@ -173,7 +177,8 @@ export function openFilePathLinkAtBufferPosition(
     if (
       gesture !== latestClickGesture ||
       !isLatestOpen() ||
-      (creationGeneration !== undefined &&
+      (!floatingSource &&
+        creationGeneration !== undefined &&
         !isWorktreeCreationGenerationCurrent(creationGeneration)) ||
       currentHost !== clickedHost
     ) {

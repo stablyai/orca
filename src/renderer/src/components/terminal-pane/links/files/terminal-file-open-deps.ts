@@ -7,6 +7,7 @@ import {
   rebaseWorktreeCreationGenerationAfterActivation
 } from '@/lib/workspace/creation/worktree-creation-ownership-generation'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { isFloatingWorkspaceId } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { isMissingRuntimePathError } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import {
@@ -138,7 +139,10 @@ export function captureTerminalEditorCreationGeneration(
   ) {
     return undefined
   }
-  return deps.terminalCreationGeneration ?? captureWorktreeCreationGeneration()
+  return (
+    deps.terminalCreationGeneration ??
+    captureWorktreeCreationGeneration(isFloatingWorkspaceId(deps.worktreeId))
+  )
 }
 
 const UNGUARDED_EDITOR_OPEN: { canSelect?: () => boolean } = {}
@@ -151,9 +155,11 @@ export function prepareTerminalEditorOpen(
   scopeKept: boolean,
   refuseScope: () => boolean
 ): { canSelect?: () => boolean } | null {
+  // The floating panel lives above main-pane creation and owns only its own isolated workspace.
+  const effectiveGeneration = isFloatingWorkspaceId(target.worktreeId) ? undefined : generation
   if (
     !isCurrentRequest() ||
-    (generation !== undefined && !isWorktreeCreationGenerationCurrent(generation))
+    (effectiveGeneration !== undefined && !isWorktreeCreationGenerationCurrent(effectiveGeneration))
   ) {
     return null
   }
@@ -161,15 +167,15 @@ export function prepareTerminalEditorOpen(
     refuseScope()
     return null
   }
-  let settlementGen = generation
+  let settlementGen = effectiveGeneration
   if (target.worktreeId) {
     activateAndRevealWorkspace(target.worktreeId, {
       providesInitialSurface: true,
       executionHostId: target.executionHostId
     })
-    if (generation !== undefined) {
+    if (effectiveGeneration !== undefined) {
       const rebased = rebaseWorktreeCreationGenerationAfterActivation(
-        generation,
+        effectiveGeneration,
         target.worktreeId,
         isCurrentRequest
       )

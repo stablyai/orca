@@ -34,10 +34,10 @@ function ensureSubscribed(): void {
   useAppStore.subscribeKeys?.(CREATION_KEYS, sync)
 }
 
-/** Captures the current creation generation, or null if worktree creation is already visible. */
-export function captureWorktreeCreationGeneration(): number | null {
+/** Captures the current creation generation, or null if creation is visible and not allowed. */
+export function captureWorktreeCreationGeneration(allowWhileVisible = false): number | null {
   ensureSubscribed()
-  return lastVisibleCreationId !== null ? null : generation
+  return !allowWhileVisible && lastVisibleCreationId !== null ? null : generation
 }
 
 export function isWorktreeCreationGenerationCurrent(captured: number): boolean {

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IBufferLine } from '@xterm/xterm'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { worktreeWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import {
   drawTabsFromMain,
@@ -73,12 +74,18 @@ const WT_A = `${TEST_REPO.id}::/work/alpha`
 const WT_B = `${TEST_REPO.id}::/work/beta`
 const GROUP_A = 'group-a'
 const GROUP_B = 'group-b'
+const GROUP_FLOAT = 'group-float'
 const TERM_A = 'term-a'
 const TERM_B = 'term-b'
+const TERM_FLOAT = 'term-float'
 const FILE_A = '/work/alpha/src/app.ts'
 const FILE_MD = '/work/alpha/docs/guide.md'
 const FILE_EXISTING = '/work/alpha/src/existing.ts'
 const FILE_B = '/work/beta/src/other.ts'
+const FILE_FLOAT_1 = '/work/float/notes.ts'
+const FILE_FLOAT_2 = '/work/float/menu.ts'
+const FILE_FLOAT_IMG = '/work/float/shot.png'
+const FILE_FLOAT_INFLIGHT = '/work/float/inflight.ts'
 
 const initialState = useAppStore.getState()
 let mainLayout: TabsDrawnFromMain | null = null
@@ -151,21 +158,24 @@ function cancelCreation(id: string): void {
   useAppStore.getState().removePendingWorktreeCreation(id, { cleanupVm: false })
 }
 
-async function setupLayout(extra?: {
-  id: string
-  filePath: string
-  relativePath: string
-  isPreview?: boolean
-}): Promise<void> {
+const makeWsTermTab = (id: string, groupId: string, worktreeId: string): Tab =>
+  makeUnifiedTab({ id, groupId, worktreeId, executionHostId: LOCAL_EXECUTION_HOST_ID })
+
+const makeWsGroup = (
+  id: string,
+  worktreeId: string,
+  activeTabId: string,
+  tabOrder = [activeTabId]
+) => makeTabGroup({ id, worktreeId, activeTabId, tabOrder, recentTabIds: [activeTabId] })
+
+async function setupLayout(
+  extra?: { id: string; filePath: string; relativePath: string; isPreview?: boolean },
+  opts?: { withFloating?: boolean }
+): Promise<void> {
   mainLayout?.close()
   mainLayout = null
   const wtATabs: Tab[] = [
-    makeUnifiedTab({
-      id: TERM_A,
-      groupId: GROUP_A,
-      worktreeId: WT_A,
-      executionHostId: LOCAL_EXECUTION_HOST_ID
-    }),
+    makeWsTermTab(TERM_A, GROUP_A, WT_A),
     ...(extra
       ? [
           makeUnifiedTab({
@@ -182,14 +192,10 @@ async function setupLayout(extra?: {
         ]
       : [])
   ]
-  const wtBTabs: Tab[] = [
-    makeUnifiedTab({
-      id: TERM_B,
-      groupId: GROUP_B,
-      worktreeId: WT_B,
-      executionHostId: LOCAL_EXECUTION_HOST_ID
-    })
-  ]
+  const wtBTabs: Tab[] = [makeWsTermTab(TERM_B, GROUP_B, WT_B)]
+  const floatTabs: Tab[] = opts?.withFloating
+    ? [makeWsTermTab(TERM_FLOAT, GROUP_FLOAT, FLOATING_TERMINAL_WORKTREE_ID)]
+    : []
   useAppStore.setState({
     ...initialState,
     repos: [TEST_REPO],
@@ -207,36 +213,55 @@ async function setupLayout(extra?: {
     pendingWorktreeCreations: {},
     activeTabType: 'terminal',
     activeFileId: null,
+    ...(opts?.withFloating
+      ? { floatingWorkspacePanelOpen: true, floatingWorkspacePath: '/work/float' }
+      : {}),
     tabsByWorktree: {
       [WT_A]: [makeTerminalRow(TERM_A, WT_A)],
-      [WT_B]: [makeTerminalRow(TERM_B, WT_B)]
+      [WT_B]: [makeTerminalRow(TERM_B, WT_B)],
+      ...(opts?.withFloating
+        ? {
+            [FLOATING_TERMINAL_WORKTREE_ID]: [
+              makeTerminalRow(TERM_FLOAT, FLOATING_TERMINAL_WORKTREE_ID)
+            ]
+          }
+        : {})
     },
-    unifiedTabsByWorktree: { [WT_A]: wtATabs, [WT_B]: wtBTabs },
+    unifiedTabsByWorktree: {
+      [WT_A]: wtATabs,
+      [WT_B]: wtBTabs,
+      ...(opts?.withFloating ? { [FLOATING_TERMINAL_WORKTREE_ID]: floatTabs } : {})
+    },
     groupsByWorktree: {
       [WT_A]: [
-        makeTabGroup({
-          id: GROUP_A,
-          worktreeId: WT_A,
-          activeTabId: TERM_A,
-          tabOrder: wtATabs.map((t) => t.id),
-          recentTabIds: [TERM_A]
-        })
+        makeWsGroup(
+          GROUP_A,
+          WT_A,
+          TERM_A,
+          wtATabs.map((t) => t.id)
+        )
       ],
-      [WT_B]: [
-        makeTabGroup({
-          id: GROUP_B,
-          worktreeId: WT_B,
-          activeTabId: TERM_B,
-          tabOrder: [TERM_B],
-          recentTabIds: [TERM_B]
-        })
-      ]
+      [WT_B]: [makeWsGroup(GROUP_B, WT_B, TERM_B)],
+      ...(opts?.withFloating
+        ? {
+            [FLOATING_TERMINAL_WORKTREE_ID]: [
+              makeWsGroup(GROUP_FLOAT, FLOATING_TERMINAL_WORKTREE_ID, TERM_FLOAT)
+            ]
+          }
+        : {})
     },
     layoutByWorktree: {
       [WT_A]: { type: 'leaf', groupId: GROUP_A },
-      [WT_B]: { type: 'leaf', groupId: GROUP_B }
+      [WT_B]: { type: 'leaf', groupId: GROUP_B },
+      ...(opts?.withFloating
+        ? { [FLOATING_TERMINAL_WORKTREE_ID]: { type: 'leaf', groupId: GROUP_FLOAT } }
+        : {})
     },
-    activeGroupIdByWorktree: { [WT_A]: GROUP_A, [WT_B]: GROUP_B },
+    activeGroupIdByWorktree: {
+      [WT_A]: GROUP_A,
+      [WT_B]: GROUP_B,
+      ...(opts?.withFloating ? { [FLOATING_TERMINAL_WORKTREE_ID]: GROUP_FLOAT } : {})
+    },
     openFiles: extra
       ? [
           {
@@ -306,10 +331,41 @@ function expectGroupPreserved(worktreeId: string, groupId: string, activeTabId: 
   )
 }
 
+function captureMenuPrimary(
+  filePath: string,
+  deps: { worktreeId: string; worktreePath: string; sourceTabId: string }
+): (() => void) | undefined {
+  let run: (() => void) | undefined
+  const init: unknown = { button: 0, metaKey: false, ctrlKey: false, preventDefault: vi.fn() }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal MouseEvent fields read by isTerminalLinkActionActivation
+  const event = init as MouseEvent
+  handleTerminalFileLink(filePath, null, null, event, deps, {
+    paneId: 1,
+    sourceOwner: { kind: 'local' },
+    pointerGesture: { dispose: () => {}, canRequestAction: () => true },
+    claimPtyMouse: () => true,
+    focusTerminal: () => {},
+    plainClickBehavior: 'actions',
+    request: (req) => {
+      run = req.primary?.run
+    }
+  })
+  return run
+}
+
+const openFromFloating = (filePath: string): void =>
+  openDetectedFilePath(filePath, null, null, {
+    worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
+    worktreePath: '/work/float',
+    sourceTabId: TERM_FLOAT,
+    guardWorktreeCreation: true
+  })
+
 beforeEach(() => {
   vi.clearAllMocks()
   rafQueue = []
   vi.stubGlobal('window', {
+    dispatchEvent: vi.fn(),
     api: {
       gh: { getPrForBranch: vi.fn(async () => null), getChecksForBranch: vi.fn(async () => null) }
     }
@@ -685,33 +741,11 @@ describe('guarded terminal editor opens on live main-owned layout', () => {
     expect(useAppStore.getState().pendingEditorReveal?.line).toBe(42)
 
     // Menu captures generation on invocation (not when menu built).
-    let runMenuPrimary: (() => void) | undefined
-    const clickInit: unknown = {
-      button: 0,
-      metaKey: false,
-      ctrlKey: false,
-      preventDefault: vi.fn()
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal MouseEvent fields read by isTerminalLinkActionActivation
-    const clickEvent = clickInit as MouseEvent
-    handleTerminalFileLink(
-      FILE_B,
-      null,
-      null,
-      clickEvent,
-      { worktreeId: WT_B, worktreePath: '/work/beta', sourceTabId: TERM_B },
-      {
-        paneId: 1,
-        sourceOwner: { kind: 'local' },
-        pointerGesture: { dispose: () => {}, canRequestAction: () => true },
-        claimPtyMouse: () => true,
-        focusTerminal: () => {},
-        plainClickBehavior: 'actions',
-        request: (req) => {
-          runMenuPrimary = req.primary?.run
-        }
-      }
-    )
+    const runMenuPrimary = captureMenuPrimary(FILE_B, {
+      worktreeId: WT_B,
+      worktreePath: '/work/beta',
+      sourceTabId: TERM_B
+    })
     startCreation('c-before-menu')
     cancelCreation('c-before-menu')
     runMenuPrimary?.()
@@ -729,5 +763,104 @@ describe('guarded terminal editor opens on live main-owned layout', () => {
     await flushAsync()
     expect(useAppStore.getState().openFiles.some((f) => f.filePath === FILE_EXISTING)).toBe(true)
     expect(useAppStore.getState().activeWorktreeId).toBe(WT_A)
+  })
+
+  it('keeps floating terminal links, menus, recent images, and in-flight opens usable during visible creation while isolating main-pane creation and guarding cross-workspace routes', async () => {
+    await setupLayout(undefined, { withFloating: true })
+    startCreation('c-float-visible')
+    const floatDeps = {
+      startupCwd: '/work/float',
+      worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
+      worktreePath: '/work/float',
+      sourceTabId: TERM_FLOAT
+    }
+
+    // Covered main-pane terminal click is still rejected during visible creation.
+    expect(
+      openFilePathLinkAtBufferPosition(makeBuffer(['see src/app.ts']), { x: 5, y: 1 }, 80, {
+        startupCwd: '/work/alpha',
+        worktreeId: WT_A,
+        worktreePath: '/work/alpha',
+        sourceTabId: TERM_A
+      })
+    ).toBe(false)
+
+    const activeFloatPath = () => {
+      const st = useAppStore.getState()
+      const id = st.activeFileIdByWorktree[FLOATING_TERMINAL_WORKTREE_ID]
+      return st.openFiles.find((f) => f.id === id)?.filePath
+    }
+
+    // 1. Direct click in uncovered floating panel opens inside floating panel during creating state.
+    expect(
+      openFilePathLinkAtBufferPosition(makeBuffer(['see notes.ts']), { x: 5, y: 1 }, 80, floatDeps)
+    ).toBe(true)
+    await layoutApplyTestTransport.settle()
+    await flushAsync()
+    let s = useAppStore.getState()
+    expect(activeFloatPath()).toBe(FILE_FLOAT_1)
+    expect(s.activeTabTypeByWorktree[FLOATING_TERMINAL_WORKTREE_ID]).toBe('editor')
+    expect(s.activePendingCreationId).toBe('c-float-visible')
+    expect(s.activeWorktreeId).toBe(WT_A)
+    expect(s.activeFileId).toBeNull()
+    expect(s.activeTabType).toBe('terminal')
+    expectGroupPreserved(WT_A, GROUP_A, TERM_A)
+
+    // 2. Menu action and recent-image click still work in floating panel when creation is in error state.
+    useAppStore
+      .getState()
+      .updatePendingWorktreeCreation('c-float-visible', { status: 'error', error: 'git failed' })
+    captureMenuPrimary(FILE_FLOAT_2, floatDeps)?.()
+    await layoutApplyTestTransport.settle()
+    await flushAsync()
+    expect(activeFloatPath()).toBe(FILE_FLOAT_2)
+
+    openFromFloating(FILE_FLOAT_IMG)
+    await layoutApplyTestTransport.settle()
+    await flushAsync()
+    s = useAppStore.getState()
+    expect(activeFloatPath()).toBe(FILE_FLOAT_IMG)
+    expect(s.activePendingCreationId).toBe('c-float-visible')
+    expect(s.activeFileId).toBeNull()
+
+    // 3. In-flight floating panel open survives a new main-pane creation starting without touching main pane.
+    layoutApplyTestTransport.answerWith('pending')
+    openFromFloating(FILE_FLOAT_INFLIGHT)
+    await flushAsync()
+    startCreation('c-float-inflight')
+    await settlePending()
+    s = useAppStore.getState()
+    expect(activeFloatPath()).toBe(FILE_FLOAT_INFLIGHT)
+    expect(s.activePendingCreationId).toBe('c-float-inflight')
+    expect(s.activeWorktreeId).toBe(WT_A)
+    expect(s.activeFileId).toBeNull()
+
+    // 4. Cross-workspace open from floating panel records visible generation: drops on later creation, succeeds otherwise.
+    const crossHostFile: HostWorkspaceFile = {
+      kind: 'host',
+      worktreeId: WT_B,
+      worktreePath: '/work/beta',
+      absolutePath: FILE_B,
+      executionHostId: LOCAL_EXECUTION_HOST_ID,
+      isDirectory: false
+    }
+    const crossHold = deferred<HostWorkspaceFile>()
+    vi.mocked(resolveHostWorkspaceFile).mockReturnValueOnce(crossHold.promise)
+    const openSentBeforeCross = layoutApplyTestTransport.sentOfType('openEditorTab').length
+    openFromFloating(FILE_B)
+    startCreation('c-float-later')
+    crossHold.resolve(crossHostFile)
+    await flushAsync()
+    expect(layoutApplyTestTransport.sentOfType('openEditorTab')).toHaveLength(openSentBeforeCross)
+    expect(useAppStore.getState().activePendingCreationId).toBe('c-float-later')
+    expect(useAppStore.getState().activeWorktreeId).toBe(WT_A)
+
+    // Without a later creation, cross-workspace open from uncovered floating panel proceeds to WT_B.
+    vi.mocked(resolveHostWorkspaceFile).mockResolvedValueOnce(crossHostFile)
+    openFromFloating(FILE_B)
+    await layoutApplyTestTransport.settle()
+    await flushAsync()
+    expect(useAppStore.getState().activeWorktreeId).toBe(WT_B)
+    expect(useAppStore.getState().activeFileId).toBe(FILE_B)
   })
 })
