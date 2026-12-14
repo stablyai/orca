@@ -1,12 +1,19 @@
 // Removing a paired machine retires the WSL hosts it relayed: their projects leave the sidebar with
 // it, and a catalog read still out for one of them can't bring its section back.
-import { expect, it } from 'vitest'
-import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
+import { afterEach, expect, it } from 'vitest'
+import {
+  connectedRuntimeStatus,
+  publicRuntimeEnvironment
+} from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../shared/repository/repo-types'
+import { makeProjectGroup } from '@/components/sidebar/workspace-creation/folder/folder-workspace-composer-submit-fixtures'
+import { makeFolderWorkspace } from '../../folder-workspaces/folder-workspace.test-fixture'
+import { setRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { relayedHostsOfRetiredMachines } from './relayed-hosts-of-retired-machines'
 import {
   claimHostCatalogFence,
   isHostCatalogIdentityCurrent
@@ -99,4 +106,78 @@ it('falls back to All hosts when the filter held only the removed machine’s ho
   // Not an empty view: a machine paired again under a new id shows its hosts.
   expect(store.getState().visibleWorkspaceHostIds).toBeNull()
   expect(store.getState().workspaceHostScope).toBe('all')
+})
+
+afterEach(() => {
+  setRelayedWslHosts([])
+})
+
+const REMOVED_HOST_ID = toRuntimeExecutionHostId(REMOVED_HOST)
+const known = () => ({ runtimeStatusByEnvironmentId: new Map() })
+
+// Each place this window may still know a removed machine's relayed host from, alone.
+it.each([
+  {
+    source: 'its machine’s listing',
+    state: () => {
+      setRelayedWslHosts([
+        {
+          environmentId: REMOVED_HOST,
+          pairedEnvironmentId: 'desk-pc',
+          pairedName: 'Desk PC',
+          label: 'Ubuntu',
+          distro: 'Ubuntu',
+          relay: 'ready'
+        }
+      ])
+      return known()
+    }
+  },
+  {
+    source: 'a status',
+    state: () => ({
+      runtimeStatusByEnvironmentId: new Map([[REMOVED_HOST, connectedRuntimeStatus('wsl', 1)]])
+    })
+  },
+  {
+    source: 'a project group',
+    state: () => ({
+      ...known(),
+      projectGroups: [{ ...makeProjectGroup(), executionHostId: REMOVED_HOST_ID }]
+    })
+  },
+  {
+    source: 'a folder',
+    state: () => ({
+      ...known(),
+      folderWorkspaces: [makeFolderWorkspace({ executionHostId: REMOVED_HOST_ID })]
+    })
+  }
+])('retires a relayed host known only from $source', ({ state }) => {
+  expect(relayedHostsOfRetiredMachines(state(), ['desk-pc'])).toEqual([REMOVED_HOST])
+  expect(relayedHostsOfRetiredMachines(state(), ['laptop'])).toEqual([])
+})
+
+it('retires the old relayed hosts when a machine is re-paired to a different peer under its id', () => {
+  const store = createTestStore()
+  store
+    .getState()
+    .setRuntimeEnvironments([publicRuntimeEnvironment({ id: 'desk-pc', pairingRevision: 1 })])
+  seedStore(store, {
+    repos: [repo('on-old-peer', REMOVED_HOST_ID), repo('local', 'local')],
+    hostWorkspaceStatuses: { [REMOVED_HOST]: [] }
+  })
+
+  store
+    .getState()
+    .setRuntimeEnvironments([publicRuntimeEnvironment({ id: 'desk-pc', pairingRevision: 2 })])
+
+  expect(store.getState().repos.map((kept) => kept.id)).toEqual(['local'])
+  expect(store.getState().hostWorkspaceStatuses).toEqual({})
+  // Still paired, so its hosts load again once the new peer's list names them.
+  const read = claimHostCatalogFence(store.getState, 'repos', {
+    kind: 'environment',
+    environmentId: REMOVED_HOST
+  })
+  expect(isHostCatalogIdentityCurrent(store.getState(), read)).toBe(true)
 })

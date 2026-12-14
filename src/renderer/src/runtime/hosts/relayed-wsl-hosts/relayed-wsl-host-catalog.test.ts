@@ -3,7 +3,15 @@ import type {
   RelayedWslHostMachine,
   RelayedWslHostView
 } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
-import { RelayedWslHostCatalog, RelayVouchWatch } from './relayed-wsl-host-catalog'
+import {
+  isRelayedWslMachineUnverified,
+  markRelayedWslMachineUnverified
+} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import {
+  forgetRelayedWslMachines,
+  RelayedWslHostCatalog,
+  RelayVouchWatch
+} from './relayed-wsl-host-catalog'
 
 const view = (pairedEnvironmentId: string, distro: string): RelayedWslHostView => ({
   environmentId: `relayed-wsl:${pairedEnvironmentId}:${distro}`,
@@ -127,6 +135,54 @@ it('drops a removed machine’s hosts at once, and a list read sent before its r
   expect(published.at(-1)?.answered).toEqual(['pc'])
 
   expect((await catalog.refresh()).map((host) => host.distro).sort()).toEqual(['Debian', 'Ubuntu'])
+})
+
+it('sends a new list read for a machine paired again while a read from before its removal is out', async () => {
+  const beforeRemoval = Promise.withResolvers<RelayedWslHostMachine[]>()
+  const afterRepairAnswer = Promise.withResolvers<RelayedWslHostMachine[]>()
+  const reads = [beforeRemoval.promise, afterRepairAnswer.promise]
+  const list = vi.fn(() => reads.shift()!)
+  const catalog = new RelayedWslHostCatalog(list, () => {})
+  const sentBeforeRemoval = catalog.refresh()
+
+  catalog.forget('win')
+  // Paired again: this refresh can't join the read sent before the removal.
+  const afterRepair = catalog.refresh()
+  expect(list).toHaveBeenCalledTimes(2)
+
+  // The old read settling first leaves the newer one shared, and restores nothing it listed.
+  beforeRemoval.resolve([{ pairedEnvironmentId: 'win', hosts: [view('win', 'Old')] }])
+  expect(await sentBeforeRemoval).toEqual([])
+  expect(catalog.refresh()).toBe(afterRepair)
+  expect(list).toHaveBeenCalledTimes(2)
+
+  afterRepairAnswer.resolve([{ pairedEnvironmentId: 'win', hosts: [view('win', 'Ubuntu')] }])
+  expect((await afterRepair).map((host) => host.distro)).toEqual(['Ubuntu'])
+})
+
+it('keeps a re-paired machine’s hosts when a read from before its removal answers last', async () => {
+  const beforeRemoval = Promise.withResolvers<RelayedWslHostMachine[]>()
+  const reads = [
+    beforeRemoval.promise,
+    Promise.resolve([{ pairedEnvironmentId: 'win', hosts: [view('win', 'Ubuntu')] }])
+  ]
+  const catalog = new RelayedWslHostCatalog(
+    () => reads.shift()!,
+    () => {}
+  )
+  const sentBeforeRemoval = catalog.refresh()
+  catalog.forget('win')
+  expect((await catalog.refresh()).map((host) => host.distro)).toEqual(['Ubuntu'])
+
+  // Its older answer lists nothing of the machine: it must not undo the newer read.
+  beforeRemoval.resolve([])
+  expect((await sentBeforeRemoval).map((host) => host.distro)).toEqual(['Ubuntu'])
+})
+
+it('forgets a removed machine’s lost contact along with its hosts', () => {
+  markRelayedWslMachineUnverified('removed-pc')
+  forgetRelayedWslMachines(['removed-pc'])
+  expect(isRelayedWslMachineUnverified('removed-pc')).toBe(false)
 })
 
 describe('RelayVouchWatch', () => {

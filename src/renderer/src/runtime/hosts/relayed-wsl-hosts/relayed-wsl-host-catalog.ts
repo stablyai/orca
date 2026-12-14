@@ -50,8 +50,11 @@ export class RelayedWslHostCatalog {
     if (current) {
       return current
     }
-    const read = this.load(machineId, fresh).finally(() => {
-      this.inflight.delete(machineId)
+    const read: HostRead = this.load(machineId, fresh).finally(() => {
+      // A machine's removal may have dropped this read already, and a newer one taken its place.
+      if (this.inflight.get(machineId) === read) {
+        this.inflight.delete(machineId)
+      }
     })
     this.inflight.set(machineId, read)
     return read
@@ -82,6 +85,10 @@ export class RelayedWslHostCatalog {
   forget(machineId: string): void {
     this.forgottenAt.set(machineId, this.sequence)
     this.lastPartial.delete(machineId)
+    // Reads already out (its own, or a full one) would show nothing of it once paired again; a
+    // refresh after this sends a new read instead of joining them.
+    this.inflight.delete(machineId)
+    this.inflight.delete(undefined)
     if (this.byMachine.delete(machineId)) {
       // Its machine's id, so publishing reads no other machine's host statuses.
       this.publish(
@@ -108,6 +115,10 @@ export class RelayedWslHostCatalog {
         (row) => sequence > (this.forgottenAt.get(row.pairedEnvironmentId) ?? 0)
       )
       if (machineId === undefined) {
+        // Full reads overlap only when a removal dropped the older one: the newer answer stands.
+        if (sequence < this.lastFull) {
+          return [...this.byMachine.values()].flat()
+        }
         this.lastFull = sequence
         for (const [id, read] of this.lastPartial) {
           if (read < sequence) {
