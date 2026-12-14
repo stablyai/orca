@@ -3953,6 +3953,7 @@
       "notDeliveredSendAgain": "此消息未送达。请重新发送以继续",
       "notSignedIn": "{{agent}} 尚未登录",
       "previousExitUnverifiable": "无法停止之前的 {{agent}}",
+      "sessionReplacedForMcpServers": "此聊天保存的对话可能使用了过时的 MCP 服务器配置，因此聊天会在新对话中继续，并保留之前的消息。",
       "sessionRestoredWithHistory": "{{agent}} 无法重新打开先前的会话，因此此聊天将在包含先前消息的新对话中继续。",
       "providerExitedAnswer": "{{agent}} 已停止，因此你的回答未发送。发送消息以继续",
       "providerExitedRejection": "{{agent}} 在发送此消息前已停止",

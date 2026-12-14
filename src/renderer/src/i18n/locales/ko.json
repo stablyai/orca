@@ -5954,9 +5954,9 @@
           "BrowserTab": {
             "6e0bc8f3a8": "브라우저에서 열기",
             "1611a1324b": "닫기",
-            "5d6e89891f": "탭 복제",
-            "911542656f": "탭 고정",
-            "c5aaee8c39": "탭 고정 해제"
+            "5d6e89891f": "복제",
+            "911542656f": "고정",
+            "c5aaee8c39": "고정 해제"
           },
           "EditorFileTab": {
             "3da7445c84": "파일 이름 바꾸기 {{value0}}"
@@ -6839,11 +6839,11 @@
             "view": "보기"
           },
           "UsageMachineSwitcher": {
-            "activeBadge": "Active",
-            "filterPlaceholder": "Filter machines…",
-            "localActive": "Local · Active",
-            "localBadge": "Local",
-            "noMachines": "No matching machines"
+            "activeBadge": "활성",
+            "filterPlaceholder": "컴퓨터 필터링…",
+            "localActive": "로컬 · 활성",
+            "localBadge": "로컬",
+            "noMachines": "일치하는 컴퓨터 없음"
           }
         }
       },
@@ -13121,6 +13121,26 @@
               "713c4a2f92": "Windows의 새 터미널 창에 대한 기본 셸을 선택합니다.",
               "6efd8b2174": "파워셸 버전",
               "94792c10ac": "기본 셸"
+            }
+          },
+          "history": {
+            "scopeTitle": "워크스페이스별로 셸 기록 저장",
+            "scopeDescription": "끄면 셸의 기본 기록을 사용합니다. 변경 사항은 macOS, Linux, WSL에서 새로 여는 Bash, zsh, fish 세션부터 적용됩니다.",
+            "search": {
+              "shell": "셸",
+              "history": "기록",
+              "workspace": "워크스페이스",
+              "worktree": "워크트리",
+              "reverseSearch": "역방향 검색",
+              "autosuggestions": "자동 제안",
+              "shared": "공유",
+              "isolated": "분리",
+              "arrowUp": "위쪽 화살표",
+              "ctrlR": "Ctrl+R",
+              "histfile": "HISTFILE",
+              "zsh": "zsh",
+              "bash": "bash",
+              "fish": "fish"
             }
           }
         },
@@ -22048,6 +22068,7 @@
         "autoPermissionUnavailable": "이 컴퓨터 또는 계정에서는 {{agent}}의 ‘자동 승인’ 옵션을 사용할 수 없습니다. 다른 권한을 선택한 후 메시지를 다시 보내세요.",
         "conversationOpenElsewhere": "다른 Codex 창, 터미널 또는 채팅에서 이 대화가 열려 있습니다. 해당 위치에서 닫고 다시 시도하세요.",
         "sessionBackendChanged": "Antigravity 로그인 상태가 변경되어 이 채팅은 이전 메시지를 포함한 새 대화에서 계속됩니다.",
+        "sessionReplacedForMcpServers": "저장된 대화의 MCP 서버 설정이 오래되었을 수 있어 이 채팅은 이전 메시지를 포함한 새 대화에서 계속됩니다.",
         "sessionRestoredWithHistory": "{{agent}}에서 이전 세션을 다시 열 수 없어 이 채팅은 이전 메시지를 포함한 새 대화에서 계속됩니다.",
         "agentSwitchUnavailable": "이 채팅을 실행하는 컴퓨터에서 {{targetAgent}}을(를) 사용할 수 없어 이 채팅은 계속 {{agent}}을(를) 사용합니다. 해당 컴퓨터에 {{targetAgent}}을(를) 설치하거나 다른 에이전트를 선택하세요.",
         "agentSwitchNoAccount": "{{targetAgent}}(으)로 전환하지 못했습니다. 여기에서 로그인되어 있지 않습니다. {{targetAgent}}에 로그인한 다음 이 메시지를 다시 보내세요. 이 채팅은 계속 {{agent}}을(를) 사용합니다.",
@@ -24193,8 +24214,9 @@
         },
         "BrowserTab": {
           "closeOthers": "다른 탭 닫기",
-          "muteTab": "탭 음소거",
-          "unmuteTab": "탭 음소거 해제"
+          "muteTab": "음소거",
+          "unmuteTab": "음소거 해제",
+          "moveToSplit": "분할로 이동"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "다른 탭 닫기"
@@ -29850,7 +29872,8 @@
       "autoMovedNoticeSkippedNamesMore": "{{names}} 외 {{others}}개",
       "autoMovedNoticeOk": "확인",
       "autoStoppedNotice": "Orca가 {{distro}} 프로젝트의 자동 이동을 중지했습니다.",
-      "autoStoppedNoticeDetail": "설정에서 {{distro}} 호스트를 확인한 다음 다시 확인을 선택하세요."
+      "autoStoppedNoticeDetail": "설정에서 {{distro}} 호스트를 확인한 다음 다시 확인을 선택하세요.",
+      "autoLeftBehindNotice": "일부 {{distro}} 프로젝트가 이 컴퓨터에 남아 있습니다."
     },
     "bridgePrompt": {
       "label": "프로젝트를 {{distro}} 호스트로 이동",
@@ -35165,7 +35188,8 @@
       "computerNeedsUpdate": "여기에서 열려면 이 WSL 호스트가 실행 중인 컴퓨터의 Orca를 업데이트해야 합니다.",
       "computerNotConnected": "이 WSL 호스트가 실행 중인 컴퓨터가 연결되어 있지 않습니다. 다시 연결한 후 시도하세요.",
       "updateFromHostComputer": "이 WSL 호스트가 실행 중인 컴퓨터의 Orca에서 업데이트하세요.",
-      "machineCantReach": "지금은 {{machine}}에서 이 WSL 호스트에 연결할 수 없습니다. 중지되어 있다면 {{machine}}의 Orca에서 시작한 후 다시 시도하세요."
+      "machineCantReach": "지금은 {{machine}}에서 이 WSL 호스트에 연결할 수 없습니다. 중지되어 있다면 {{machine}}의 Orca에서 시작한 후 다시 시도하세요.",
+      "stillStarting": "{{machine}}의 WSL 호스트가 아직 시작 중입니다. 잠시 후 다시 시도하세요."
     }
   },
   "sidebarPill": {

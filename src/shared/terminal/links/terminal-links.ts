@@ -106,6 +106,21 @@ function readWordGluedDriveRange(
   }
 }
 
+// Why: git diff headers prefix repo-root paths (`a/`, mnemonic `i/`, `1/`); like VS Code, offer them without.
+const GIT_DIFF_PATH_PREFIX_PATTERN = /^[abciow12]\//
+
+function readGitDiffUnprefixedRange(
+  lineText: string,
+  range: DetectedTerminalFileLinkRange
+): DetectedTerminalFileLinkRange | null {
+  const header = /^[-+]{3} /.test(lineText)
+    ? range.startIndex === 4
+    : lineText.startsWith('diff --git ')
+  return header && GIT_DIFF_PATH_PREFIX_PATTERN.test(range.text)
+    ? { text: range.text.slice(2), startIndex: range.startIndex + 2, endIndex: range.endIndex }
+    : null
+}
+
 const URI_PREFIX_CHAR_PATTERN = /^[A-Za-z0-9+./:-]$/
 
 function getImmediateUriPrefix(lineText: string, endIndex: number): string {
@@ -133,11 +148,13 @@ function detectLocalPathLinks(
 ): {
   paths: ParsedTerminalFileLink[]
   spacedPaths: ParsedTerminalFileLink[]
+  repoRootPaths: ParsedTerminalFileLink[]
 } {
   const paths: ParsedTerminalFileLink[] = []
   const spacedPaths: ParsedTerminalFileLink[] = []
+  const repoRootPaths: ParsedTerminalFileLink[] = []
   if (!hasPathSeparator(lineText)) {
-    return { paths, spacedPaths }
+    return { paths, spacedPaths, repoRootPaths }
   }
   let grownWordEndIndex = 0
   let matchEndIndex = 0
@@ -169,6 +186,11 @@ function detectLocalPathLinks(
         spacedPaths.push(readingLink)
       }
     }
+    const gitDiffUnprefixed = readGitDiffUnprefixedRange(lineText, range)
+    const gitDiffLink = gitDiffUnprefixed ? toParsedTerminalFileLink(gitDiffUnprefixed) : null
+    if (gitDiffLink) {
+      repoRootPaths.push(gitDiffLink)
+    }
     // A closer followed by prose may also be a literal filename; let the host settle that reading.
     if (parenthesizedRange && literalRange && literalRange.endIndex > range.endIndex) {
       const literalLink = toParsedTerminalFileLink(literalRange)
@@ -193,7 +215,7 @@ function detectLocalPathLinks(
       }
     }
   }
-  return { paths, spacedPaths }
+  return { paths, spacedPaths, repoRootPaths }
 }
 
 export type TerminalFileLinkReadings = {
@@ -201,6 +223,8 @@ export type TerminalFileLinkReadings = {
   links: ParsedTerminalFileLink[]
   /** A path continued across the following words or cut before glued prose; act on one only after the host finds it exists. */
   guesses: ParsedTerminalFileLink[]
+  /** Guesses git printed relative to the repository root (diff headers), not the cwd. */
+  repoRootGuesses: ParsedTerminalFileLink[]
 }
 
 export function extractTerminalFileLinkReadings(
@@ -209,7 +233,10 @@ export function extractTerminalFileLinkReadings(
 ): TerminalFileLinkReadings {
   const markdown = detectTerminalMarkdownFileLinks(lineText)
   const uriLinks = detectTerminalFileUriLinks(markdown.remainingText)
-  const { paths, spacedPaths } = detectLocalPathLinks(markdown.remainingText, windowsHost)
+  const { paths, spacedPaths, repoRootPaths } = detectLocalPathLinks(
+    markdown.remainingText,
+    windowsHost
+  )
   const claimingLinks = [...markdown.links, ...uriLinks, ...paths]
   const claimed = mergeTerminalFileLinkRanges(
     claimingLinks.map(({ startIndex, endIndex }): [number, number] => [startIndex, endIndex])
@@ -228,7 +255,8 @@ export function extractTerminalFileLinkReadings(
           ? []
           : (toParsedTerminalFileLink(range) ?? [])
       )
-    ].map(withLine)
+    ].map(withLine),
+    repoRootGuesses: repoRootPaths.map(withLine)
   }
 }
 

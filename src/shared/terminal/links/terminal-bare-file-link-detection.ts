@@ -82,7 +82,7 @@ function withoutLsMark(range: DetectedTerminalFileLinkRange): DetectedTerminalFi
 export function detectBareFilenameLinks(
   lineText: string,
   claimedRanges: readonly [number, number][]
-): TerminalFileLinkReadings {
+): Pick<TerminalFileLinkReadings, 'links' | 'guesses'> {
   const links: ParsedTerminalFileLink[] = []
   const guesses: ParsedTerminalFileLink[] = []
   for (const range of detectTerminalFileLinkRanges(lineText, WORD_TOKEN_REGEX)) {
