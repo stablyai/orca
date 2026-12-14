@@ -33,10 +33,11 @@ import {
   shouldSkipCodexHomeEnvForWindowsShell,
   shouldStripInheritedOrcaCodexHome
 } from './codex-home'
-import type {
-  CodexResumeLaunch,
-  PrepareCodexResumeHomeArgs,
-  PreparedCodexResumeHome
+import {
+  shouldSkipCodexResumePrep,
+  type CodexResumeLaunch,
+  type PrepareCodexResumeHomeArgs,
+  type PreparedCodexResumeHome
 } from './codex-resume'
 import { inheritOmpLaunchEnvironment } from './omp-launch-environment'
 import { promoteAgentTeamsShimPath } from './path'
@@ -85,7 +86,9 @@ type PtySpawnHostEnvArgs = {
   codexSelectionTarget: CodexAccountSelectionTarget
   /** An adopted stable pane launches nothing, so it gets no launch prep. */
   preAdopted: boolean
-  /** A reattach/attach-only request targeting a potentially live daemon PTY skips resume migration. */
+  /** Attach-only views never launch a new process. */
+  attachOnlyView?: boolean
+  /** A named-session request that may reattach to a live daemon PTY if it is still running. */
   reattachCandidate?: boolean
   isDaemonHostSpawn: boolean
   sessionId: string | undefined
@@ -127,7 +130,7 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
 
 async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<PtySpawnHostEnv> {
   const { deps, codexSelectionTarget: target } = args
-  const skipResumePrep = args.preAdopted || args.reattachCandidate === true
+  const skipResumePrep = await shouldSkipCodexResumePrep(args)
   const codexResumePreparation = skipResumePrep
     ? null
     : deps.prepareCodexResumeHome({

@@ -22,9 +22,8 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
     expectedWslDistro: ctx.expectedWslDistro,
     codexSelectionTarget: ctx.codexSelectionTarget,
     preAdopted: Boolean(ctx.preAdoptedStablePane),
-    reattachCandidate: Boolean(
-      attachOnlyViewOf(args) || (args.sessionId !== undefined && !ctx.ownsNewIncarnation)
-    ),
+    attachOnlyView: Boolean(attachOnlyViewOf(args)),
+    reattachCandidate: Boolean(args.sessionId !== undefined && !ctx.ownsNewIncarnation),
     isDaemonHostSpawn: ctx.isDaemonHostSpawn,
     sessionId: ctx.effectiveSessionId,
     callerNamedSession: args.sessionId !== undefined,

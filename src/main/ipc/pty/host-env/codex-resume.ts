@@ -38,6 +38,28 @@ export type PrepareCodexResumeHomeArgs = {
   accountRestart?: Parameters<PrepareCodexSessionResume>[0]['accountRestart']
 }
 
+export async function shouldSkipCodexResumePrep(args: {
+  preAdopted: boolean
+  attachOnlyView?: boolean
+  reattachCandidate?: boolean
+  sessionId?: string
+  provider: {
+    hasPty?: (id: string) => boolean
+    probePtyLiveness?: (id: string) => Promise<boolean | null>
+  }
+}): Promise<boolean> {
+  if (args.preAdopted || args.attachOnlyView) {
+    return true
+  }
+  if (!args.reattachCandidate || !args.sessionId) {
+    return false
+  }
+  return (
+    args.provider.hasPty?.(args.sessionId) === true ||
+    (await args.provider.probePtyLiveness?.(args.sessionId).catch(() => null)) === true
+  )
+}
+
 export function prepareCodexResumeHome(
   prepareCodexSessionResume: PrepareCodexSessionResume | undefined,
   args: PrepareCodexResumeHomeArgs
