@@ -406,7 +406,7 @@ export async function runOneHopCases({
         // Whole-case time includes two installs, so time the stall itself: stalled response to the bridge app's next request.
         const reqs = proxy.getRequests()
         const stallIndex = reqs.findIndex((r) => r.stalled)
-        const afterStall = stallIndex >= 0 ? reqs[stallIndex + 1] : null
+        const afterStall = stallIndex !== -1 ? reqs[stallIndex + 1] : null
         const stallMs = afterStall
           ? Date.parse(afterStall.ts) - Date.parse(reqs[stallIndex].ts)
           : null
