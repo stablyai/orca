@@ -82,7 +82,7 @@ function script(root: string, source: string): string {
 }
 
 describe('persistent profile state write worker', () => {
-  it('commits full, selective, automation and byte payloads, exports and releases the database', async () => {
+  it('commits full, selective, automation and byte payloads and releases the database', async () => {
     const f = fixture()
     const client = clientFor(f.initialization)
     await client.ready
@@ -99,19 +99,11 @@ describe('persistent profile state write worker', () => {
     const write = client.writeSerializedAutomationRuns([], [run])
     run.output = 'changed after capture'
     expect(await write).toBe(3)
-    const exported = join(f.root, 'state.json')
-    expect(await client.writeJsonExport(exported)).toBe(3)
-    expect(JSON.parse(readFileSync(exported, 'utf8'))).toEqual({
+    expect(readState(f.path, f.profileId)).toEqual({
       settings: { theme: 'dark' },
       ui: { note: 'hi \ud800' },
       automationRuns: [{ id: 'run-1', output: 'first' }]
     })
-    const dataFile = join(f.root, 'orca-data.json')
-    expect(await client.writeLatestJsonExport(dataFile)).toBe(3)
-    expect(readFileSync(`${dataFile}.sqlite-export.3.json`, 'utf8')).toBe(
-      readFileSync(exported, 'utf8')
-    )
-    expect(existsSync(dataFile)).toBe(false)
     expect(await client.writeSerializedState(Buffer.from('{"settings":{"theme":"light"}}'))).toBe(4)
     expect(await client.assertCurrentRevision()).toBe(4)
     await client.close()

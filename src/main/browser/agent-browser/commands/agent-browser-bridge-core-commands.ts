@@ -24,6 +24,7 @@ import { AgentBrowserBridgeQueue } from '../command-queue/agent-browser-bridge-q
 import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-browser-command-target'
 import { assertRemoteCliPageAccess } from '../../routing/input-ownership/remote-cli-page-admission'
 import { agentBrowserSnapshotArgs } from '../protocol/agent-browser-snapshot-arguments'
+import { runPageRead } from '../command-queue/agent-browser-page-read-lane'
 import { enrichSnapshotWithDomInteractiveFallback } from '../observation/agent-browser-snapshot-dom-fallback'
 import { getBrowserPasskeyRequest } from '../../webauthn/browser-passkey-requests'
 import { whenBrowserExtensionsReadyForPage } from '../../extensions/profile-sessions/browser-extension-page-start'
@@ -45,16 +46,19 @@ export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQ
       }
       const beforeUrl = wc.getURL()
       wc.on('did-navigate', onDocNavigate)
+      let liveTarget = target
       try {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's snapshot --json answers the snapshot and refs of BrowserSnapshotResult; page fields are set below.
-        const result = (await this.execAgentBrowser(
-          sessionName,
-          agentBrowserSnapshotArgs(options)
-        )) as BrowserSnapshotResult
+        const result = (await runPageRead(target.browserPageId, async () => {
+          // A process swap while the read waited its turn replaces the guest and drops its session.
+          liveTarget = this.resolveCommandTarget(worktreeId, target.browserPageId)
+          await this.ensureSession(sessionName, liveTarget.browserPageId, liveTarget.webContentsId)
+          return this.execAgentBrowser(sessionName, agentBrowserSnapshotArgs(options))
+        })) as BrowserSnapshotResult
         // The agent now holds this tree, so its next action diffs against a fresh baseline.
         this.forgetDeltaBaseline(sessionName)
         // Re-check liveness and admission: the page may have closed or navigated to an unpermitted document while the snapshot ran.
-        const liveWc = this.requireTargetWebContents(target)
+        const liveWc = this.requireTargetWebContents(liveTarget)
         assertRemoteCliPageAccess(liveWc.id)
         const currentUrl = liveWc.getURL()
         const currentTitle = liveWc.getTitle()

@@ -23,7 +23,8 @@ const BOT_A = {
   folderWorkspaceId: 'ws-a',
   agent: 'codex' as const,
   paused: false,
-  chatSessionId: '11111111-1111-4111-8111-111111111111'
+  chatSessionId: '11111111-1111-4111-8111-111111111111',
+  chatAgent: 'codex' as const
 }
 const BOT_B = {
   id: 'bot-b',
@@ -31,7 +32,8 @@ const BOT_B = {
   folderWorkspaceId: 'ws-b',
   agent: 'codex' as const,
   paused: false,
-  chatSessionId: '22222222-2222-4222-8222-222222222222'
+  chatSessionId: '22222222-2222-4222-8222-222222222222',
+  chatAgent: 'codex' as const
 }
 const SIDE_B = '33333333-3333-4333-8333-333333333333'
 

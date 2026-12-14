@@ -1,7 +1,18 @@
 import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
 
-// Use agy print-mode /usage: only agy can authenticate daily-cloudcode-pa using its OS-keyring Google credential.
-// agy 1.2.11 verified zero quota/tokens/turns and empty conversation_id; /usage and /quota resolve identically, but help lists /usage.
+// agy 1.5.22+ `usage` uses silent auth only; print mode can fall back to browser OAuth (#65208).
+const MIN_USAGE_SUBCOMMAND_VERSION = '1.5.22'
+
+export const ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS: readonly string[] = [
+  'usage',
+  '--output-format',
+  'json'
+]
+
+// Fallback for agy 1.1.11..1.5.21 before `agy usage` existed: only agy can authenticate
+// daily-cloudcode-pa using its OS-keyring Google credential. agy 1.2.11 verified zero
+// quota/tokens/turns and empty conversation_id; /usage and /quota resolve identically, but help lists /usage.
 export const ANTIGRAVITY_USAGE_ARGS: readonly string[] = [
   '-p',
   '/usage',
@@ -12,6 +23,12 @@ export const ANTIGRAVITY_USAGE_ARGS: readonly string[] = [
   '20s'
   // Never add --disable-slash-commands: agy 1.2.11 then sends /usage as a billed prompt and may answer 429 instead of quota.
 ]
+
+export function antigravityUsageArgsForVersion(version: string): readonly string[] {
+  return hasReachedAppVersion(version, MIN_USAGE_SUBCOMMAND_VERSION)
+    ? ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS
+    : ANTIGRAVITY_USAGE_ARGS
+}
 
 // Warm macOS reads take 2.1–2.6s; allow cold binary self-check too. Fetch has its own promise, so slow reads do not block cycle.
 export const ANTIGRAVITY_USAGE_TIMEOUT_MS = 30_000

@@ -304,7 +304,6 @@ export function createPtyForegroundProcessTracker(args: {
         return null
       }
     },
-    confirmShellForeground: () =>
-      confirmPtyShellForeground({ process: proc, shellPath: args.shellPath, isDead: args.isDead })
+    confirmShellForeground: (context) => confirmPtyShellForeground(args, context)
   }
 }

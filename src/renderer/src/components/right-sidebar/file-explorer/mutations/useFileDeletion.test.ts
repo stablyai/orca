@@ -1,19 +1,26 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from '@testing-library/react'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useAppStore } from '@/store/index'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
+import { useAppStore } from '@/store'
 import {
   drawTabsFromMain,
   type TabsDrawnFromMain
 } from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
+import { ORCA_EDITOR_SAVE_FILE_EVENT } from '@/components/editor/autosave/editor-autosave'
+import type { EditorSaveFileDetail } from '@/components/editor/autosave/editor-autosave'
 import { getFileExplorerOperationOwner } from '../navigation/file-explorer-operation-owner'
-import { clearFileExplorerUndoHistory, undoFileExplorer } from './fileExplorerUndoRedo'
+import {
+  clearFileExplorerUndoHistory,
+  redoFileExplorer,
+  undoFileExplorer
+} from './fileExplorerUndoRedo'
 import { useFileDeletion } from './useFileDeletion'
+import type { TreeNode } from '../tree/file-explorer-types'
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
   (
@@ -25,29 +32,49 @@ vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (import
     await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
   ).runtimeLayoutClientWithTestFrames(await importOriginal())
 )
-
 vi.mock('@/components/dismiss/confirmation/confirmation-dialog-context', () => ({
   useConfirmationDialog: () => async () => true
 }))
 
+let mainLayout: TabsDrawnFromMain | null = null
+
 afterEach(() => {
+  mainLayout?.close()
+  mainLayout = null
   clearFileExplorerUndoHistory()
+  useAppStore.setState(useAppStore.getInitialState(), true)
   vi.unstubAllGlobals()
 })
 
-it('undoes a delete only when the file text can be written back as the same entry', async () => {
-  const disk = new Map([
-    ['/repo/latin1.txt', Buffer.from('café\n', 'latin1')],
-    ['/repo/utf8.txt', Buffer.from('café\n')],
-    // A link reads as its target's text.
-    ['/repo/link.md', Buffer.from('# rules\n')]
-  ])
+function fileNode(name: string, isSymlink = false): TreeNode {
+  return {
+    name,
+    path: `/repo/${name}`,
+    relativePath: name,
+    isDirectory: false,
+    isSymlink,
+    depth: 0,
+    operationOwner: { kind: 'local' }
+  }
+}
+
+function renderDeletionOnDisk(disk: Map<string, Buffer>): {
+  closeFile: ReturnType<typeof vi.fn>
+  deleteFile: (name: string, isSymlink?: boolean) => Promise<void>
+  deleteBatch: (names: string[]) => Promise<void>
+  startDelete: (name: string, isSymlink?: boolean) => void
+  waitForDeleteEnd: () => Promise<void>
+  holdNextRefresh: () => { started: Promise<void>; release: () => void }
+} {
   vi.stubGlobal('api', {
     fs: {
-      readFile: async ({ filePath }: { filePath: string }) => ({
-        content: disk.get(filePath)!.toString('utf-8'),
-        isBinary: false
-      }),
+      readFile: async ({ filePath }: { filePath: string }) => {
+        const bytes = disk.get(filePath)
+        if (!bytes) {
+          throw new Error(`ENOENT: no such file or directory, open '${filePath}'`)
+        }
+        return { content: bytes.toString('utf-8'), isBinary: false }
+      },
       writeFile: async ({ filePath, content }: { filePath: string; content: string }) => {
         disk.set(filePath, Buffer.from(content))
         return { ok: true }
@@ -57,32 +84,70 @@ it('undoes a delete only when the file text can be written back as the same entr
       }
     }
   })
+  const closeFile = vi.fn()
   const setSelectedPaths = vi.fn()
+  let heldRefresh: { started: () => void; released: Promise<void> } | null = null
+  const holdNextRefresh = (): { started: Promise<void>; release: () => void } => {
+    const started = Promise.withResolvers<void>()
+    const released = Promise.withResolvers<void>()
+    heldRefresh = { started: started.resolve, released: released.promise }
+    return { started: started.promise, release: released.resolve }
+  }
+  const refreshDir = async (): Promise<void> => {
+    const hold = heldRefresh
+    heldRefresh = null
+    if (hold) {
+      hold.started()
+      await hold.released
+    }
+  }
   const { result } = renderHook(() =>
     useFileDeletion({
       activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID,
       openFiles: [],
-      closeFile: () => {},
-      refreshDir: async () => {},
+      closeFile,
+      refreshDir,
       setSelectedPaths,
       isWindows: false
     })
   )
-  const deleteFile = async (name: string, isSymlink = false): Promise<void> => {
+  const startDelete = (name: string, isSymlink = false): void => {
     setSelectedPaths.mockClear()
+    result.current.requestDelete(fileNode(name, isSymlink))
+  }
+  const waitForDeleteEnd = (): Promise<void> =>
+    vi.waitFor(() => expect(setSelectedPaths).toHaveBeenLastCalledWith(new Set()))
+  const deleteFile = async (name: string, isSymlink = false): Promise<void> => {
     await act(async () => {
-      result.current.requestDelete({
-        name,
-        path: `/repo/${name}`,
-        relativePath: name,
-        isDirectory: false,
-        isSymlink,
-        depth: 0,
-        operationOwner: { kind: 'local' }
-      })
-      await vi.waitFor(() => expect(setSelectedPaths).toHaveBeenLastCalledWith(new Set()))
+      startDelete(name, isSymlink)
+      await waitForDeleteEnd()
     })
   }
+  const deleteBatch = async (names: string[]): Promise<void> => {
+    await act(async () => {
+      setSelectedPaths.mockClear()
+      result.current.requestDeleteAll(names.map((name) => fileNode(name)))
+      await waitForDeleteEnd()
+    })
+  }
+  return {
+    closeFile,
+    deleteFile,
+    deleteBatch,
+    startDelete,
+    waitForDeleteEnd,
+    holdNextRefresh
+  }
+}
+
+it('undoes a delete only when the file text can be written back as the same entry', async () => {
+  const disk = new Map([
+    ['/repo/latin1.txt', Buffer.from('café\n', 'latin1')],
+    ['/repo/utf8.txt', Buffer.from('café\n')],
+    // A link reads as its target's text.
+    ['/repo/link.md', Buffer.from('# rules\n')]
+  ])
+  const { deleteFile } = renderDeletionOnDisk(disk)
 
   await deleteFile('latin1.txt')
   await undoFileExplorer()
@@ -95,6 +160,92 @@ it('undoes a delete only when the file text can be written back as the same entr
   await deleteFile('link.md', true)
   await undoFileExplorer()
   expect(disk.has('/repo/link.md')).toBe(false)
+})
+
+it('redoes a delete only while the file and its open tab hold the text Undo restored', async () => {
+  const disk = new Map([['/repo/notes.md', Buffer.from('first\n')]])
+  const { closeFile, deleteFile } = renderDeletionOnDisk(disk)
+  await deleteFile('notes.md')
+  await undoFileExplorer()
+
+  mainLayout = await drawTabsFromMain(useAppStore)
+  const store = useAppStore.getState()
+  store.openFile({
+    filePath: '/repo/notes.md',
+    relativePath: 'notes.md',
+    worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
+    language: 'markdown',
+    mode: 'edit'
+  })
+  await mainLayout.settle()
+  const tabId = useAppStore.getState().openFiles[0].id
+  await expect(redoFileExplorer()).resolves.toBe(true)
+  expect(disk.has('/repo/notes.md')).toBe(false)
+  expect(closeFile).toHaveBeenCalledWith(tabId, { captureRecentlyClosed: false })
+
+  await undoFileExplorer()
+  disk.set('/repo/notes.md', Buffer.from('first\nsaved after undo\n'))
+  await expect(redoFileExplorer()).rejects.toThrow()
+  expect(disk.get('/repo/notes.md')?.toString()).toBe('first\nsaved after undo\n')
+
+  await deleteFile('notes.md')
+  await undoFileExplorer()
+  store.setEditorDraft(tabId, 'first\ntyped after undo\n')
+  store.markFileDirty(tabId, true)
+  const saveTab = (event: Event): void => {
+    if (!(event instanceof CustomEvent)) {
+      return
+    }
+    const detail: EditorSaveFileDetail = event.detail
+    detail.claim()
+    disk.set('/repo/notes.md', Buffer.from(useAppStore.getState().editorDrafts[detail.fileId]))
+    detail.resolve()
+  }
+  window.addEventListener(ORCA_EDITOR_SAVE_FILE_EVENT, saveTab)
+  try {
+    await expect(redoFileExplorer()).rejects.toThrow()
+  } finally {
+    window.removeEventListener(ORCA_EDITOR_SAVE_FILE_EVENT, saveTab)
+  }
+  expect(disk.get('/repo/notes.md')?.toString()).toBe('first\ntyped after undo\n')
+  expect(closeFile).toHaveBeenCalledTimes(1)
+})
+
+it('keeps a batch text delete undoable while its unrestorable delete protects older history', async () => {
+  const disk = new Map([
+    ['/repo/older.txt', Buffer.from('older\n')],
+    ['/repo/x.txt', Buffer.from('x\n')],
+    ['/repo/latin1.bin', Buffer.from('café\n', 'latin1')]
+  ])
+  const { deleteFile, deleteBatch } = renderDeletionOnDisk(disk)
+
+  await deleteFile('older.txt')
+  await deleteBatch(['x.txt', 'latin1.bin'])
+  expect(disk.has('/repo/latin1.bin')).toBe(false)
+  await expect(undoFileExplorer()).resolves.toBe(true)
+  expect(disk.get('/repo/x.txt')?.toString()).toBe('x\n')
+  await expect(undoFileExplorer()).resolves.toBe(false)
+  expect(disk.has('/repo/older.txt')).toBe(false)
+})
+
+it('does not let Undo during the refresh after an unrestorable delete revert an older change', async () => {
+  const disk = new Map([
+    ['/repo/older.txt', Buffer.from('older\n')],
+    // A link reads as its target's text, so its delete records no undo entry.
+    ['/repo/link.md', Buffer.from('# rules\n')]
+  ])
+  const { deleteFile, startDelete, waitForDeleteEnd, holdNextRefresh } = renderDeletionOnDisk(disk)
+  await deleteFile('older.txt')
+
+  const refresh = holdNextRefresh()
+  await act(async () => {
+    startDelete('link.md', true)
+    await refresh.started
+    await expect(undoFileExplorer()).resolves.toBe(false)
+    expect(disk.has('/repo/older.txt')).toBe(false)
+    refresh.release()
+    await waitForDeleteEnd()
+  })
 })
 
 describe('Reopen Closed Tab after an explorer delete', () => {
@@ -117,7 +268,14 @@ describe('Reopen Closed Tab after an explorer delete', () => {
     })
     vi.stubGlobal('api', {
       fs: {
-        readFile: async () => ({ content: '', isBinary: false }),
+        readFile: async ({ filePath }: { filePath: string }) => ({
+          content: readFileSync(filePath, 'utf8'),
+          isBinary: false
+        }),
+        writeFile: async ({ filePath, content }: { filePath: string; content: string }) => {
+          writeFileSync(filePath, content)
+          return { ok: true }
+        },
         stat: async () => ({ size: 0, isDirectory: false, mode: 0o644, mtime: 0 }),
         deletePath: async ({ targetPath }: { targetPath: string }) => {
           rmSync(targetPath, { recursive: true, force: true })
@@ -191,47 +349,24 @@ describe('Reopen Closed Tab after an explorer delete', () => {
     return reopened
   }
 
-  it.each([
-    {
-      name: 'the open tab of a deleted file',
-      open: ['docs/a.md'],
-      closedFirst: [],
-      deleted: { path: 'docs/a.md', isDirectory: false },
-      reopened: []
-    },
-    {
-      name: 'every open tab under a deleted folder, and a sibling that stays',
-      open: ['docs/a.md', 'docs/sub/b.md', 'notes/n.md'],
-      closedFirst: [],
-      deleted: { path: 'docs', isDirectory: true },
-      reopened: ['notes/n.md']
-    },
-    {
-      name: 'a tab closed by hand before its folder was deleted',
-      open: [],
-      closedFirst: ['docs/a.md', 'notes/n.md'],
-      deleted: { path: 'docs', isDirectory: true },
-      reopened: ['notes/n.md']
-    }
-  ])('does not offer $name', async ({ open, closedFirst, deleted, reopened }) => {
-    for (const relativePath of closedFirst) {
-      await closeTab(await openDocument(relativePath))
-    }
-    for (const relativePath of open) {
-      await openDocument(relativePath)
-    }
-    await deleteFromExplorer(deleted.path, deleted.isDirectory)
-    // Tabs that survived the delete are closed by hand, so the stack holds every path still reopenable.
-    for (const fileId of useAppStore.getState().openFiles.map((file) => file.id)) {
-      await closeTab(fileId)
-    }
+  it('drops the tabs under a deleted folder, closed before or by the delete, and keeps a sibling', async () => {
+    await closeTab(await openDocument('docs/closed.md'))
+    await closeTab(await openDocument('docs-old/n.md'))
+    await openDocument('docs/sub/open.md')
+    await deleteFromExplorer('docs', true)
 
-    expect(await reopenedPaths()).toEqual(reopened)
+    expect(await reopenedPaths()).toEqual(['docs-old/n.md'])
   })
 
-  it('still reopens a tab the user closed by hand', async () => {
-    await closeTab(await openDocument('docs/a.md'))
+  it('drops a restored file again once its delete is redone', async () => {
+    const filePath = join(root, 'a.md')
+    await openDocument('a.md')
+    await deleteFromExplorer('a.md', false)
+    await undoFileExplorer()
+    await closeTab(await openDocument('a.md'))
+    await redoFileExplorer()
 
-    expect(await reopenedPaths()).toEqual(['docs/a.md'])
+    expect(existsSync(filePath)).toBe(false)
+    expect(await reopenedPaths()).toEqual([])
   })
 })

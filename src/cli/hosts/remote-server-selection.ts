@@ -12,12 +12,8 @@ export function describeRemoteServerSelection(
   if (typeof environment === 'string') {
     const selector: unknown = environment
     // An explicit local route suppresses ambient ORCA_ENVIRONMENT and pairing codes.
-    return isLocalEnvironmentSelector(selector)
-      ? undefined
-      : {
-          label: `--environment ${environment}`,
-          flag: `--environment ${quoteCliCommandArgument(environment)}`
-        }
+    const flag = `--environment ${quoteCliCommandArgument(environment)}`
+    return isLocalEnvironmentSelector(selector) ? undefined : { label: flag, flag }
   }
   if (flags.has('pairing-code')) {
     // Never echo a pairing code into output an agent may log.

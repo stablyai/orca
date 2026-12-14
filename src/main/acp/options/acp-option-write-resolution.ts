@@ -5,7 +5,7 @@ import {
   acpSelectByCategory,
   acpSelectChoices
 } from './acp-select-choices'
-import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import type { AcpDialect, AcpModelVariantFamilies } from '../acp-dialects/acp-dialect'
 import type {
   ModelInfo,
   SessionConfigOption,
@@ -50,8 +50,12 @@ export function resolveAcpOptionWrite(
     const option = acpSelectByCategory(configOptions, 'model')
     const rawModels = acpListedModels(option, models)
     const rawCurrent = (option?.currentValue ?? models?.currentModelId) || undefined
+    const families = dialect.modelVariantFamilies
     const resolved =
-      dialect.modelVariantFamilies?.resolveModelId(value, undefined, rawModels, rawCurrent) ?? null
+      families?.resolveModelId(value, undefined, rawModels, rawCurrent) ??
+      (families && option && models && !rawModels.some(({ id }) => id === value)
+        ? groupedFamilySelector(families, value, option, models)
+        : null)
     const model = resolved ?? acpChatModel(dialect, value, option)
     return option
       ? { method: 'config', configId: option.id, value: model }
@@ -107,57 +111,136 @@ function stripVariantEffortLabel(name: string): string | null {
   return name.slice(0, open).trimEnd()
 }
 
-function isSameVariantFamily(modelId: string, family: string, separator: ':' | '-'): boolean {
-  if (modelId === family) {
-    return true
+type VariantId = { family: string; separator: string; suffix: string }
+type GroupEntry = { info: ModelInfo; isVariant: boolean }
+
+function splitVariantId(modelId: string, colonOnly: boolean): VariantId | null {
+  const colon = modelId.lastIndexOf(':')
+  const at = colonOnly ? colon : Math.max(colon, modelId.lastIndexOf('-'))
+  const suffix = modelId.slice(at + 1)
+  if (at <= 0 || suffix.length === 0 || suffix.includes('/')) {
+    return null
   }
-  if (!modelId.startsWith(family) || modelId[family.length] !== separator) {
-    return false
-  }
-  const level = modelId.slice(family.length + 1)
-  return level.length > 0 && !level.includes('/') && !level.includes(separator)
+  return { family: modelId.slice(0, at), separator: modelId[at], suffix }
 }
 
-// agy groups `:<level>` / `-<level>` variants named `<selector name> (<Level>)` under one selector.
-function resolveGroupedVariantModel(
-  model: string,
-  effort: string,
-  available: readonly ModelInfo[],
-  choices: readonly SessionConfigSelectOption[]
-): string | undefined {
-  const group = choices.find((choice) => choice.value === model)?.name
-  if (!group || choices.some((choice) => choice.value !== model && choice.name === group)) {
+/** A grouped selector's variants by level. */
+type GroupedSelectorVariants = ReadonlyMap<string, ModelInfo>
+
+// A variant whose id is the family itself splits into a shorter prefix, so the longest wins.
+function groupVariants(
+  entries: readonly GroupEntry[],
+  colonOnly: boolean
+): GroupedSelectorVariants | undefined {
+  const splits = entries.map((entry) => ({
+    ...entry,
+    split: splitVariantId(entry.info.modelId, colonOnly)
+  }))
+  let family: VariantId | undefined
+  for (const { split, isVariant } of splits) {
+    if (isVariant && split && (!family || split.family.length > family.family.length)) {
+      family = split
+    }
+  }
+  if (!family) {
     return undefined
   }
-  const groupEntries: ModelInfo[] = []
-  let match: ModelInfo | undefined
-  const colonSuffix = `:${effort}`
-  const hyphenSuffix = `-${effort}`
-  for (const entry of available) {
-    const stripped = stripVariantEffortLabel(entry.name)
-    if (stripped !== group && entry.name !== group) {
+  const variants = new Map<string, ModelInfo>()
+  for (const { info, split, isVariant } of splits) {
+    if (info.modelId === family.family) {
       continue
     }
-    groupEntries.push(entry)
-    if (
-      stripped === group &&
-      entry.modelId.length > effort.length + 1 &&
-      (entry.modelId.endsWith(colonSuffix) || entry.modelId.endsWith(hyphenSuffix))
-    ) {
-      if (match && match.modelId !== entry.modelId) {
-        return undefined
-      }
-      match = entry
+    if (split?.family !== family.family || split.separator !== family.separator) {
+      return undefined
+    }
+    if (isVariant) {
+      variants.set(split.suffix, info)
     }
   }
-  if (!match) {
-    return undefined
+  return variants
+}
+
+/** agy lists a family's `:<level>` / `-<level>` variants, named `<group> (<Level>)`, under one
+ *  model select choice named `<group>`. Maps each of `values` whose name no other choice shares to
+ *  its variants, when they and any entry named `<group>` are all one family under one separator.
+ *  A `:` level may contain `-` (`c/g:extra-high`). */
+export function groupedSelectorVariants(
+  values: ReadonlySet<string>,
+  choices: readonly SessionConfigSelectOption[],
+  available: readonly ModelInfo[]
+): Map<string, GroupedSelectorVariants> {
+  // null once two choices share a name.
+  const valueByName = new Map<string, string | null>()
+  const groupByValue = new Map<string, string>()
+  for (const { value, name } of choices) {
+    const seen = valueByName.get(name)
+    valueByName.set(name, seen === undefined || seen === value ? value : null)
+    if (values.has(value) && !groupByValue.has(value)) {
+      groupByValue.set(value, name)
+    }
   }
-  const family = match.modelId.slice(0, -(effort.length + 1))
-  const separator = match.modelId[family.length] === ':' ? ':' : '-'
-  return groupEntries.every((entry) => isSameVariantFamily(entry.modelId, family, separator))
-    ? match.modelId
-    : undefined
+  const result = new Map<string, GroupedSelectorVariants>()
+  const groups = new Set(
+    [...groupByValue.values()].filter((name) => name !== '' && valueByName.get(name) !== null)
+  )
+  if (groups.size === 0) {
+    return result
+  }
+  const entriesByGroup = new Map<string, GroupEntry[]>()
+  const add = (group: string, info: ModelInfo, isVariant: boolean) => {
+    const entries = entriesByGroup.get(group)
+    if (entries) {
+      entries.push({ info, isVariant })
+    } else {
+      entriesByGroup.set(group, [{ info, isVariant }])
+    }
+  }
+  for (const info of available) {
+    if (groups.has(info.name)) {
+      add(info.name, info, false)
+    }
+    const group = stripVariantEffortLabel(info.name)
+    if (group !== null && groups.has(group)) {
+      add(group, info, true)
+    }
+  }
+  for (const [value, group] of groupByValue) {
+    const entries = entriesByGroup.get(group)
+    const variants = entries && (groupVariants(entries, false) ?? groupVariants(entries, true))
+    if (variants) {
+      result.set(value, variants)
+    }
+  }
+  return result
+}
+
+function groupedFamilySelector(
+  families: AcpModelVariantFamilies,
+  family: string,
+  option: SelectOption,
+  models: SessionModelState
+): string | null {
+  const efforts = families.efforts(family, acpListedModels(null, models))?.efforts
+  if (!efforts?.length) {
+    return null
+  }
+  const choices = acpSelectChoices(option)
+  const values = new Set(choices.map(({ value }) => value))
+  let match: string | null = null
+  for (const [selector, variants] of groupedSelectorVariants(
+    values,
+    choices,
+    models.availableModels
+  )) {
+    // The next option write applies effort, so the selector has to cover the whole family.
+    if (efforts.every(({ value }) => variants.get(value)?.modelId === `${family}:${value}`)) {
+      if (match !== null) {
+        return null
+      }
+      match = selector
+    }
+  }
+  return match
 }
 
 /** Concrete model id this session runs, resolving a family+effort pair against offered models. */
@@ -197,9 +280,11 @@ export function acpConcreteModelId(
       }
     }
     if (hasAvailable && !available!.some((entry) => entry.modelId === model)) {
-      const resolved = resolveGroupedVariantModel(model, effort, available!, choices)
+      const resolved = groupedSelectorVariants(new Set([model]), choices, available!)
+        .get(model)
+        ?.get(effort)
       if (resolved) {
-        return resolved
+        return resolved.modelId
       }
     }
   }

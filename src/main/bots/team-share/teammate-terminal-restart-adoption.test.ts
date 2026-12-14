@@ -100,7 +100,12 @@ it.each(['paired client', 'owner view'] as const)(
         ptyId: ptyId!,
         incarnationId: daemon.get(ptyId!)
       }
-      expect(await persistFreshPaneBinding(r.profile, binding, null)).toBe(true)
+      expect(
+        await persistFreshPaneBinding(r.profile, binding, null, {
+          ptyId: ptyId!,
+          incarnationIds: []
+        })
+      ).toBe(true)
     }
     // The teammate's in their partition, the owner's in `local`.
     expect(Object.values(savedLeaf(r, matesTab!, TEAM) ?? {})).toEqual([mates.ptyId])

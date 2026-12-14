@@ -1,3 +1,4 @@
+import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
@@ -89,7 +90,11 @@ export function recordQuickOpenFileVisit(state: AppState, file: OpenFile | undef
   ) {
     return
   }
-  const scope = quickOpenHistoryScope(state, file.worktreeId, worktree.path)
+  const scope = quickOpenHistoryScope(
+    state,
+    file.worktreeId,
+    workspaceFileRoot(worktree) ?? worktree.path
+  )
   if (!scope) {
     return
   }

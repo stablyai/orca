@@ -6,6 +6,7 @@ import { getRuntimeEnvironmentStatus } from '../status/runtime-environment-statu
 import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { prepareFencedRuntimeRequest } from './runtime-environment-request-preparation'
 import {
   requireWslHostWithoutStart,
@@ -38,7 +39,7 @@ import {
 
 const DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS = 15_000
 
-type CallOptions = {
+export type CallOptions = {
   prepareGuard?: Rpc.RuntimeRequestGuard
   prepareRequest?: Rpc.RuntimeRequestPreparation
   signal?: AbortSignal
@@ -76,6 +77,17 @@ export async function callPairedRuntimeEnvironment(
   envelope?: Rpc.RuntimeOrchestrationEnvelope,
   options?: CallOptions
 ): Promise<Rpc.RuntimeRpcResponse<unknown>> {
+  // A paired machine's own WSL host goes on that machine's relay, refused before sending when the
+  // machine can't relay; loaded only then, so every other call keeps this module's import graph.
+  if (parseRelayedWslHostEnvironmentId(selector)) {
+    const { callRelayedRuntimeEnvironment } = await import('./runtime-environment-relayed-call')
+    return callRelayedRuntimeEnvironment(userDataPath, selector, method, params, {
+      timeoutMs,
+      expectedEnvironmentPairingRevision,
+      envelope,
+      options
+    })
+  }
   const rawParams = prepareSharedHostOutboundParams(selector, method, params)
   if (method === 'status.get' && !options?.observeOnly) {
     let statusOptions = options
@@ -144,7 +156,10 @@ export async function callPairedRuntimeEnvironment(
               timeoutMs ?? DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS,
               envelope,
               options.signal,
-              ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
+              ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
+              undefined,
+              undefined,
+              options.responseTimeoutMs
             )
           }
           const prepared = await prepareFencedRuntimeRequest(
@@ -173,6 +188,7 @@ export async function callPairedRuntimeEnvironment(
             method,
             params: rawParams,
             timeoutMs: effectiveTimeoutMs,
+            responseTimeoutMs: options?.responseTimeoutMs,
             signal: options?.signal,
             prepareGuard: options?.prepareGuard,
             prepareRequest: options?.prepareRequest,
@@ -225,7 +241,8 @@ export async function callPairedRuntimeEnvironment(
             options?.signal,
             ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
             options?.prepareRequest,
-            options?.prepareGuard
+            options?.prepareGuard,
+            options?.responseTimeoutMs
           )
           markEnvironmentUsedFromResponse(userDataPath, currentEnvironment.id, response)
           return response

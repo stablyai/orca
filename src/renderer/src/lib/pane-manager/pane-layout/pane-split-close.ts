@@ -210,7 +210,13 @@ function teardownManagedPane(
   const successor =
     args.activePaneId === args.paneId ? findClosedPaneSuccessor(pane.container, args.panes) : null
   args.releasePaneIdentity(args.paneId)
-  removePaneContainer(args, pane)
+  const restructure = (): void => removePaneContainer(args, pane)
+  const wrapRestructure = args.managerOptions.restructureWhileUnzoomed
+  if (wrapRestructure) {
+    wrapRestructure(restructure)
+  } else {
+    restructure()
+  }
   if (reason === 'close') {
     // Closed UUID leaves never recur; detach/retire transfers ownership and must preserve scroll intent.
     releaseTerminalScrollIntentKey(closedLeafId)

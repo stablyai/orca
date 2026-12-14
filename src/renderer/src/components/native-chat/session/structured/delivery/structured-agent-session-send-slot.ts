@@ -12,10 +12,11 @@ import {
   type StructuredAgentSessionTargetSelection
 } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type {
-  StructuredAgentSessionSendOutcome,
-  StructuredAgentSessionSendSettlement,
-  StructuredAgentSessionSent
+import {
+  installStructuredAgentSessionUploadTeardown,
+  type StructuredAgentSessionSendOutcome,
+  type StructuredAgentSessionSendSettlement,
+  type StructuredAgentSessionSent
 } from './structured-agent-session-send-runtime'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../../shared/identifiers/non-secure-context-uuid'
 import {
@@ -25,9 +26,15 @@ import {
   type StructuredAgentSessionPendingSend
 } from './structured-agent-session-pending-sends'
 
+export type StructuredAgentSessionAttachmentPreparationControls = {
+  onProgress?: () => void
+  signal?: AbortSignal
+}
+
 export type StructuredAgentSessionAttachmentPreparation = (
   input: { text: string; attachments?: readonly StructuredAgentSessionAttachment[] },
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  controls?: StructuredAgentSessionAttachmentPreparationControls
 ) => Promise<{ text: string; attachments?: readonly StructuredAgentSessionAttachment[] }>
 
 export type StructuredAgentSessionSendInput = {
@@ -134,6 +141,9 @@ export function takeStructuredAgentSessionSendSlot(
     ...(input.uploadState ? { uploadState: input.uploadState } : {}),
     phase: 'sending',
     issued: false
+  }
+  if (input.uploadState !== undefined) {
+    installStructuredAgentSessionUploadTeardown()
   }
   publishStructuredAgentSessionSends(input.sessionId, {
     entries: [...getStructuredAgentSessionPendingSends(input.sessionId), entry],

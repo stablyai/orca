@@ -4,6 +4,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 
 import { type SettingsSearchEntry, matchesSettingsSearch } from '../../search/settings-search'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import { ProjectWindowsRuntimeSetting } from './ProjectWindowsRuntimeSetting'
 import type { ProjectRuntimeSessionSummary } from './repository-runtime-session-summary'
 import { useTranslate } from '@/i18n/use-translate'
@@ -69,16 +70,28 @@ export function RepositoryWindowsRuntimeSection({
         'auto.components.settings.RepositoryPane.projectRuntimeDescription',
         'Choose whether this project runs on Windows or WSL.'
       )}
-      keywords={[
-        repoDisplayName,
-        'runtime',
-        'execution',
-        'windows host',
-        'wsl',
-        'distro',
-        'agent runtime',
-        'skill runtime'
-      ]}
+      keywords={searchKeywords(
+        [
+          repoDisplayName,
+          { key: 'auto.components.settings.repository.search.runtime', fallback: 'runtime' },
+          { key: 'auto.components.settings.repository.search.execution', fallback: 'execution' },
+          {
+            key: 'auto.components.settings.repository.search.windowsHost',
+            fallback: 'windows host'
+          },
+          { key: 'auto.components.settings.repository.search.wsl', fallback: 'wsl' },
+          { key: 'auto.components.settings.repository.search.distro', fallback: 'distro' },
+          {
+            key: 'auto.components.settings.repository.search.agentRuntime',
+            fallback: 'agent runtime'
+          },
+          {
+            key: 'auto.components.settings.repository.search.skillRuntime',
+            fallback: 'skill runtime'
+          }
+        ],
+        t
+      )}
       className="space-y-3"
       forceVisible={forceVisible || matchesSettingsSearch(searchQuery, searchEntries)}
     >
