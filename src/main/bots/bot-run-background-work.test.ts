@@ -540,62 +540,57 @@ describe('automation runs with late Claude background work', () => {
     expect(posted).toEqual(['Build finished cleanly in 14s.'])
   })
 
-  it('settles at awake-time cap expiry with Turn 1 prose and non-fatal notice, ignoring sleep', async () => {
+  it('alerts on awake-time bound expiry while keeping the run open until the late answer lands, ignoring sleep', async () => {
     vi.useFakeTimers()
     let awake = 0
     const h = createRunHarness()
     const send = h.openRunPrompt('run-cap-1', 'Long check')
+    const alerts: string[] = []
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
     const watch = watchBotTurnEnds(h.host as never, {
       waitForBackgroundWork: true,
-      power: { awakeNow: () => awake },
-      backgroundWaitLimitMs: 60_000
+      power: { awakeNow: () => awake, wallNow: () => 0 },
+      maxRunningMs: 60_000
     })
     let settled = false
-    const endedPromise = watch.next(send).finally(() => (settled = true))
-
+    const endedPromise = watch
+      .next(send, { onStillWaiting: (id) => alerts.push(id) })
+      .finally(() => (settled = true))
     h.launchSubagentTurn('hang', 'Initial check done; deep scan running.')
     h.notifyTurnEnd()
     await vi.advanceTimersByTimeAsync(0)
     expect(settled).toBe(false)
-
-    // Wall timers advance 2 minutes while awake clock stays at 30s (machine slept): must NOT expire.
     awake = 30_000
     await vi.advanceTimersByTimeAsync(120_000)
-    expect(settled).toBe(false)
-
+    expect([settled, alerts]).toEqual([false, []])
     awake = 60_000
     await vi.advanceTimersByTimeAsync(35_000)
+    expect([settled, alerts.length]).toEqual([false, 1])
+    h.frame(taskNotif('tn-hang', 'agent_hang', 'toolu_hang', 'Deep scan done.'))
+    h.frame(assistantText('a-hang-done', 'Late scan result: all green.'))
+    h.frame(successResult('r-hang-2'))
+    h.notifyTurnEnd()
+    await vi.advanceTimersByTimeAsync(0)
     const ended = await endedPromise
-    expect(ended).toEqual({
-      outcome: 'success',
-      message: 'Initial check done; deep scan running.',
-      backgroundTimedOut: true
-    })
-
-    const { posted, deliver } = makeDeliveryDeps()
-    const completion = await deliver(ended)
-    expect(completion.status).toBe('dispatch_failed')
-    expect(completion.outputSnapshot?.content).toBe('Initial check done; deep scan running.')
-    expect(completion.error).toMatch(/Background work did not finish within 30 minutes/)
-    expect(posted).toEqual([])
+    expect(ended).toEqual({ outcome: 'success', message: 'Late scan result: all green.' })
   })
 
-  it('preserves a failed descendant turn outcome at cap expiry while another child stays live', async () => {
+  it('alerts on bound expiry while a second child stays live and settles once it finishes', async () => {
     vi.useFakeTimers()
     let awake = 0
     const h = createRunHarness()
     const send = h.openRunPrompt('run-cap-fail', 'Dual scan')
+    const alerts: string[] = []
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
     const watch = watchBotTurnEnds(h.host as never, {
       waitForBackgroundWork: true,
-      power: { awakeNow: () => awake },
-      backgroundWaitLimitMs: 60_000
+      power: { awakeNow: () => awake, wallNow: () => 0 },
+      maxRunningMs: 60_000
     })
     let settled = false
-    const endedPromise = watch.next(send).finally(() => (settled = true))
-
-    // Turn 1 launches two background subagents and settles.
+    const endedPromise = watch
+      .next(send, { onStillWaiting: (id) => alerts.push(id) })
+      .finally(() => (settled = true))
     h.frame(
       bgToolUse('a-cf-1', 'toolu_cf_a', 'Agent', { prompt: 'scan A', run_in_background: true })
     )
@@ -608,9 +603,6 @@ describe('automation runs with late Claude background work', () => {
     h.frame(successResult('r-cf-1'))
     h.notifyTurnEnd()
     await vi.advanceTimersByTimeAsync(0)
-    expect(settled).toBe(false)
-
-    // First child finishes and Turn 2 fails, while the second child stays live.
     h.frame(taskNotif('tn-cf-a', 'agent_cf_a', 'toolu_cf_a', 'scan A done'))
     h.frame({
       type: 'result',
@@ -621,12 +613,13 @@ describe('automation runs with late Claude background work', () => {
     })
     h.notifyTurnEnd()
     await vi.advanceTimersByTimeAsync(0)
-    expect(h.backgroundCount()).toBe(1)
-    expect(settled).toBe(false)
-
-    // Cap expires while the second child is still live: failed Turn 2 outcome must be preserved.
+    expect([h.backgroundCount(), settled]).toEqual([1, false])
     awake = 60_000
     await vi.advanceTimersByTimeAsync(35_000)
+    expect([settled, alerts.length]).toEqual([false, 1])
+    h.frame(taskNotif('tn-cf-b', 'agent_cf_b', 'toolu_cf_b', 'scan B done'))
+    h.notifyTurnEnd()
+    await vi.advanceTimersByTimeAsync(0)
     expect(await endedPromise).toMatchObject({ outcome: 'failure' })
   })
 
@@ -718,7 +711,8 @@ describe('automation runs with late Claude background work', () => {
     empty.h.frame(taskNotif('tn-empty', 'agent_empty', 'toolu_empty'))
     empty.h.frame(successResult('r-empty-2'))
     empty.h.notifyTurnEnd()
-    expect(await empty.ended).toEqual({ outcome: 'success', message: 'Started background audit.' })
+    // A5: once a wake turn runs, never fall back to Turn 1's hand-off line.
+    expect(await empty.ended).toEqual({ outcome: 'success', message: '' })
 
     const exited = await startWithSubagent('exit', 'Running diagnostics.')
     exited.h.setAgentExited()

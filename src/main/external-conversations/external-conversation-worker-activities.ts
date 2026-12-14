@@ -85,7 +85,7 @@ export async function conversationWorkerActivities(
   )
 }
 
-function workerActivityOf(workers: readonly WorkerFact[], tasks = 0): WorkerRead {
+export function workerActivityOf(workers: readonly WorkerFact[], tasks = 0): WorkerRead {
   const running = workers.filter(sessionWorkerIsRunning)
   const open = running.length
   const active = running.filter(

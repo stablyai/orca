@@ -248,14 +248,14 @@ describe('deliverBotRunResult status table', () => {
       errorMatch: /couldn't be posted/
     },
     {
-      name: 'backgroundTimedOut',
+      name: 'unavailable unread (closed run chat) alerts and leaves Home Chat note',
       result: makeResult({
-        ended: { outcome: 'success', message: 'Still working...', backgroundTimedOut: true }
+        ended: { unavailable: 'unread' }
       }),
       status: 'dispatch_failed',
       alert: true,
       homeNote: 'couldNotFinish',
-      errorMatch: /Background work did not finish within 30 minutes/
+      errorMatch: /couldn't read how this run's turn ended/
     },
     {
       name: 'non-delivery in runsIn chat alerts without Home Chat note',

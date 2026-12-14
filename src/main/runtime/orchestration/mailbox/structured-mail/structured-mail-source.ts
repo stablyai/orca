@@ -145,7 +145,9 @@ export function withConversationNotes(
     : !bound
       ? null
       : bound.answersThere
-        ? `[Orca: your final message and \`${cliCommand} bot reply\` (with any files) go to ${bound.place}.]`
+        ? bound.runResult
+          ? `[Orca: your final message is this run's result and goes to ${bound.place}.]`
+          : `[Orca: your final message and \`${cliCommand} bot reply\` (with any files) go to ${bound.place}.]`
         : `[Orca: this mail did not come from ${bound.place}, so your final message stays in Orca.]`
   const placed = [{ type: 'text' as const, text: place ? `${text}\n\n${place}` : text }]
   if (itemMail || bound?.answersThere) {

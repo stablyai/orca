@@ -27,6 +27,7 @@ import {
   runtimeBotOwnerNotice,
   type BotOwnerNoticeDeps
 } from './bot-could-not-finish'
+import { runtimeBotRunStillWaiting, runtimeBotRunWorkerReader } from './bot-run-worker-watch'
 import { chatTookRunResult } from './bot-automation-sessions'
 import { requireStructuredHost, runtimeBotChats } from './bot-chat-session'
 import { runtimeBotRunNotStarted, showBotRunNotStarted } from './bot-run-not-started'
@@ -111,8 +112,6 @@ const COPY = {
   chatFailed: "The result couldn't be sent to the bot's Chat.",
   notInThread:
     "Orca Cloud didn't link this event to a thread, so the result stayed in this run's conversation.",
-  backgroundTimedOut:
-    'Background work did not finish within 30 minutes, so this run finished with its latest update.',
   unavailable: {
     removed:
       "This run's message was removed from the Chat before it was sent, so no result was sent.",
@@ -130,13 +129,31 @@ export async function deliverBotRunResult(
   result: BotRunResult
 ): Promise<BotRunCompletion> {
   const { automation, bot, target, ended } = result
-  // result_unavailable: never another turn's answer in its place.
+  const failNotDelivered = async (
+    error: string,
+    outputSnapshot: BotRunCompletion['outputSnapshot'],
+    options?: { skipNote?: boolean }
+  ): Promise<BotRunCompletion> => {
+    notifyBotCouldNotFinish(
+      deps,
+      bot,
+      automation,
+      {
+        title: BOT_COULD_NOT_FINISH_COPY.title(bot.name),
+        body: BOT_COULD_NOT_FINISH_COPY.notDelivered(automation.name)
+      },
+      result.sessionId
+    )
+    if (!options?.skipNote) {
+      await resultNote.leave(deps, result, 'couldNotFinish', error)
+    }
+    return { status: 'dispatch_failed', outputSnapshot, error }
+  }
   if ('unavailable' in ended && ended.unavailable === 'shared') {
-    // Its prompt was handled in that turn; only its own result post is skipped.
     return { status: 'completed', outputSnapshot: null, error: COPY.unavailable.shared }
   }
   if ('unavailable' in ended) {
-    return { status: 'dispatch_failed', error: COPY.unavailable[ended.unavailable] }
+    return failNotDelivered(COPY.unavailable[ended.unavailable], null)
   }
   if (ended.outcome !== 'success') {
     notifyBotCouldNotFinish(
@@ -164,45 +181,20 @@ export async function deliverBotRunResult(
   const outputSnapshot = message
     ? { format: 'plain_text' as const, content: message, capturedAt: Date.now(), truncated: false }
     : null
-  const completed: BotRunCompletion = {
-    status: 'completed',
-    outputSnapshot
-  }
-  const failNotDelivered = async (
-    error: string,
-    options?: { skipNote?: boolean }
-  ): Promise<BotRunCompletion> => {
-    notifyBotCouldNotFinish(
-      deps,
-      bot,
-      automation,
-      {
-        title: BOT_COULD_NOT_FINISH_COPY.title(bot.name),
-        body: BOT_COULD_NOT_FINISH_COPY.notDelivered(automation.name)
-      },
-      result.sessionId
-    )
-    if (!options?.skipNote) {
-      await resultNote.leave(deps, result, 'couldNotFinish', error)
-    }
-    return { status: 'dispatch_failed', outputSnapshot, error }
-  }
-  if (ended.backgroundTimedOut) {
-    return failNotDelivered(COPY.backgroundTimedOut)
-  }
+  const completed: BotRunCompletion = { status: 'completed', outputSnapshot }
   if (quiet) {
     return completed
   }
   const { resultsTo } = target
   if (missedItsThread(automation, result.run, resultsTo)) {
-    return failNotDelivered(COPY.notInThread)
+    return failNotDelivered(COPY.notInThread, outputSnapshot)
   }
   // A run with nowhere to post or already running in the Chat needs no delivery.
   if (resultsTo === 'none' || (resultsTo === 'chat' && target.runsIn === 'chat')) {
     return completed
   }
   if (!message) {
-    return failNotDelivered(COPY.emptyResult)
+    return failNotDelivered(COPY.emptyResult, outputSnapshot)
   }
   if (resultsTo === 'thread') {
     if (target.threadPost) {
@@ -214,7 +206,7 @@ export async function deliverBotRunResult(
         await deps.turnForOf(result.sessionId)
       )
       if (!posted?.ok) {
-        return failNotDelivered(posted ? COPY.postFailed : COPY.cloudOff)
+        return failNotDelivered(posted ? COPY.postFailed : COPY.cloudOff, outputSnapshot)
       }
       await resultNote.noteNotices(deps.noteToRun, result, posted.value.notices)
     }
@@ -222,7 +214,9 @@ export async function deliverBotRunResult(
   }
   if (resultNote.takesNote(target)) {
     const noted = await resultNote.leave(deps, result, 'finished', message)
-    return noted.error ? failNotDelivered(noted.error, { skipNote: true }) : completed
+    return noted.error
+      ? failNotDelivered(noted.error, outputSnapshot, { skipNote: true })
+      : completed
   }
   if (resultsTo === 'chat') {
     try {
@@ -236,7 +230,7 @@ export async function deliverBotRunResult(
       return completed
     } catch (error) {
       console.warn('[bots] could not send a run result to the Chat', error)
-      return failNotDelivered(COPY.chatFailed)
+      return failNotDelivered(COPY.chatFailed, outputSnapshot)
     }
   }
   const text = capAnswer(message, CONNECTOR_CLIENT_LIMITS.maxLastAssistantMessageBytes)
@@ -255,7 +249,7 @@ export async function deliverBotRunResult(
       .catch((noteError: unknown) =>
         console.warn('[bots] could not note an unposted result in its run', noteError)
       )
-    return failNotDelivered(error)
+    return failNotDelivered(error, outputSnapshot)
   }
   const turnFor = 'channel' in resultsTo ? await deps.turnForOf(result.sessionId) : undefined
   const posted = await deps.postAsBot(
@@ -267,7 +261,7 @@ export async function deliverBotRunResult(
         : { postId, issue: place, text }
   )
   if (!posted?.ok) {
-    return failNotDelivered(posted ? COPY.postFailed : COPY.cloudOff)
+    return failNotDelivered(posted ? COPY.postFailed : COPY.cloudOff, outputSnapshot)
   }
   await resultNote.noteNotices(deps.noteToRun, result, posted.value?.notices)
   return completed
@@ -277,7 +271,11 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
   const chats = runtimeBotChats(runtime)
   return {
     watch: async () =>
-      watchBotTurnEnds(await requireStructuredHost(runtime), { waitForBackgroundWork: true }),
+      watchBotTurnEnds(await requireStructuredHost(runtime), {
+        waitForBackgroundWork: true,
+        readWorkers: runtimeBotRunWorkerReader(runtime)
+      }),
+    stillWaiting: (input) => runtimeBotRunStillWaiting(runtime, input),
     couldNotStart: (bot, automation, notStarted) => {
       alertBotCouldNotStart(runtimeBotOwnerNotice(runtime), bot, automation)
       if (notStarted) {

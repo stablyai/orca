@@ -118,7 +118,7 @@ export class AcpTimelineTranslator {
     const prompt = this.prompts.open(clientMessageId, at, open[0], open[1])
     this.backgroundTasks.touchWakePinned(at)
     this.ownership.messages.opened(prompt.promptId, this.options.numbersMessages === true, open[2])
-    this.agentTurns.resume()
+    this.agentTurns.resume(open[0] === undefined ? prompt.promptId : undefined)
     if (this.prompts.current?.opened) {
       this.ownership.operation().open(prompt.promptId)
     }
@@ -331,7 +331,7 @@ export class AcpTimelineTranslator {
     // Late frames must not reopen or retarget a prompt.
     this.started.set(turn, true)
     this.activeTurn = turn
-    return [...preempted, ...this.prompts.startOrOpen(turn, at)]
+    return [...preempted, ...this.agentTurns.openTurn(this.prompts, turn, at)]
   }
 
   private end(turn: string): void {

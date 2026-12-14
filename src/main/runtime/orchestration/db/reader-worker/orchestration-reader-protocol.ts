@@ -1,5 +1,9 @@
 // Electron-free: shared by the orchestration reader thread and its client.
-import type { ConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
+import type {
+  BotRunWorkerMailArgs,
+  BotRunWorkerMailResult,
+  ConnectorWorkerCandidates
+} from '../connector-workers/connector-worker-candidates'
 import type {
   WorkerTerminalListPageReadArgs,
   WorkerTerminalListPageReadResult,
@@ -23,8 +27,12 @@ import type { LinkedWorkerState } from '../../../../bots/bot-items-linked-worker
 /** Each read the thread runs, by name, with its arguments and answer. */
 export type OrchestrationReads = {
   connectorWorkerCandidates: {
-    args: { sessionIds: readonly string[]; now: number }
+    args: { sessionIds: readonly string[]; now: number; since?: string }
     value: ConnectorWorkerCandidates
+  }
+  botRunWorkerMail: {
+    args: BotRunWorkerMailArgs
+    value: BotRunWorkerMailResult
   }
   workerTerminalListPage: {
     args: WorkerTerminalListPageReadArgs
