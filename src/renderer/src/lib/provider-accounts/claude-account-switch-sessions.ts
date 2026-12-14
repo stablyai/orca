@@ -97,7 +97,7 @@ export type ClaudeAccountSnapshot = {
   accountId: string | null
 }
 
-/** After account selection applies, ask/restart/retain sessions on the outgoing account; show-confirmation leaves the caller’s toast. */
+/** After account selection applies, ask/restart/retain sessions not on the new account; show-confirmation leaves the caller’s toast. */
 export async function handleRunningClaudeSessionsAfterSwitch(args: {
   owner: RuntimeClientTarget
   target: CodexAccountSelectionTarget
@@ -238,7 +238,13 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
     previousAccountLabel: getClaudeAccountLabel(args.before.state, args.before.accountId),
     nextAccountLabel
   }
-  const openReview = (reviewSessions = sessions): void => {
+  const openReview = (
+    reviewSessions: ClaudeAccountSwitchPromptSessions = {
+      onAccount: [],
+      elsewhere: [],
+      cantMove: sessions.cantMove
+    }
+  ): void => {
     if (generation === switchGeneration) {
       setPrompt({
         id: generation,
@@ -248,8 +254,8 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
       })
     }
   }
-  // Why: other sessions are listed only alongside a move, so parallel-account users get no prompt.
-  if (sessions.onAccount.length === 0) {
+  const movable = [...sessions.onAccount, ...sessions.elsewhere]
+  if (movable.length === 0) {
     if (sharedCount > 0) {
       warnSharedSessions(sharedCount, labels.previousAccountLabel)
     }
@@ -264,18 +270,18 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
     }
     return announceHostMove(hostMove, before, after, restartUnheld, toastId)
   }
-  const listed = sessions.elsewhere.length + sessions.cantMove.length
+  const listed = sessions.cantMove.length
   const review = listed > 0 ? () => openReview() : undefined
   if (policy === 'restart') {
-    queueClaudeRestarts(sessions.onAccount.map((candidate) => candidate.ptyId))
-    const restarting = sessions.onAccount.length + (hostMove?.restarting ?? 0)
+    queueClaudeRestarts(movable.map((candidate) => candidate.ptyId))
+    const restarting = movable.length + (hostMove?.restarting ?? 0)
     // The host's terminals have no rows here, so Review lists only this window's.
     announceRestart(restarting, nextAccountLabel, listed + (hostMove?.notMoved ?? 0), review)
     return 'handled'
   }
   applySmartSwitchSessions({
     copy: claudeAccountSwitchCopy(),
-    sessions: sessions.onAccount,
+    sessions: movable,
     nextAccountLabel,
     extraRestarting: hostMove?.restarting ?? 0,
     otherNotMoved: listed + (hostMove?.notMoved ?? 0),

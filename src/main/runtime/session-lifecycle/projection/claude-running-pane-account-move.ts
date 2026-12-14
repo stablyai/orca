@@ -63,7 +63,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     return this.moveRunningClaudePanes(change)
   }
 
-  /** Moves this host's running Claude terminals off the account a switch left, except the ones a
+  /** Moves this host's running Claude terminals not on the newly selected account, except the ones a
    *  window holds (it moves those itself); says what it did. */
   moveRunningClaudePanes(
     change: ClaudeHostSelectionChange,
@@ -117,7 +117,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     | undefined
   > {
     const settings = this.store?.getSettings()
-    const { fromAccountId, movesHost } = claudeHostAccountSwitch(change)
+    const { toAccountId, movesHost } = claudeHostAccountSwitch(change)
     // The switching client's choice wins: this host's own setting is one no paired desktop edits.
     const policy = change.runningSessions ?? settings?.claudeAccountSwitchRunningSessions ?? 'ask'
     if (!movesHost || policy === 'keep') {
@@ -142,11 +142,12 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
         host,
         process.platform
       )
-      const onOutgoing = isClaudePaneOnAccount(folder, fromAccountId, host)
-      // The renderer's rule: an unread folder or session may be on the outgoing account.
-      const mayBeOnOutgoing = !pane.session || !folder || onOutgoing
-      // A window that holds the pane moves it itself.
-      if (heldPtyIds.has(pane.pty.ptyId) || folder?.kind === 'own-folder' || !mayBeOnOutgoing) {
+      // A window that holds the pane moves it itself; panes already on the target or in their own folder stay.
+      if (
+        heldPtyIds.has(pane.pty.ptyId) ||
+        folder?.kind === 'own-folder' ||
+        isClaudePaneOnAccount(folder, toAccountId, host)
+      ) {
         continue
       }
       const running = await readAgentPaneForeground(this.ptyController, pane.pty.ptyId, 'claude')
