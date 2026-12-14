@@ -388,18 +388,22 @@ describe('guarded terminal editor opens on live main-owned layout', () => {
     expect(isBeforeMiss()).toBe(true)
 
     const probeHold = deferred<boolean>()
-    vi.mocked(fileLinkTargetExists).mockReturnValueOnce(probeHold.promise)
+    vi.mocked(fileLinkTargetExists).mockReturnValue(probeHold.promise)
     expect(
       openFilePathLinkAtBufferPosition(
-        makeBuffer(['see src/app.ts and src/app.ts.bak']),
+        makeBuffer(['see src/my file.ts']),
         { x: 5, y: 1 },
         80,
         hitDeps
       )
     ).toBe(true)
+    expect(fileLinkTargetExists).toHaveBeenCalled()
+    expect(statUserOpenedPath).not.toHaveBeenCalled()
     startCreation('c-probe')
     probeHold.resolve(true)
     await flushAsync()
+    vi.mocked(fileLinkTargetExists).mockResolvedValue(true)
+    expect(statUserOpenedPath).not.toHaveBeenCalled()
     expect(useAppStore.getState().activePendingCreationId).toBe('c-probe')
     expect(layoutApplyTestTransport.sentOfType('openEditorTab')).toHaveLength(0)
     expect(useAppStore.getState().openFiles).toHaveLength(0)
