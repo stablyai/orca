@@ -53,7 +53,7 @@ export type SubprocessHandle = {
   /** Await process-table evidence captured after this confirmation request. */
   confirmForegroundProcess?(context?: { decision?: boolean }): Promise<string | null>
   /** Proves a fresh post-boundary PTY process tree contains only the shell. */
-  confirmShellForeground?(): Promise<boolean>
+  confirmShellForeground?(context?: 'idle'): Promise<boolean>
   /** The cached foreground agent with its proven pid, read together so a later lookup cannot pair one's name with another's pid (Windows keeps one; POSIX reads carry it in evidence). */
   foregroundAgent?(): ForegroundAgentIdentity | null
   /** The foreground identity lookup in flight, if any. */

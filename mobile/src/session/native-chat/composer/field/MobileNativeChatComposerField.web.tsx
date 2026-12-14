@@ -101,10 +101,18 @@ export function MobileNativeChatComposerField({
       document.dispatchEvent(new Event('orca-chat-keyboard-policy'))
     }
   }, [input, hardwareReturnEnabled])
+  const finishComposition = useEffectEvent((field: HTMLTextAreaElement) => {
+    composingText.current = ''
+    const currentField: unknown = input.current
+    if (currentField === field && !field.readOnly && field.value !== value) {
+      // Reconcile a DOM-only IME commit through the same change handler as typing.
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+  })
   // react-native-web forwards no paste prop; its TextInput ref is the textarea itself.
   useEffect(() => {
     const field: unknown = input.current
-    if (!(field instanceof HTMLElement)) {
+    if (!(field instanceof HTMLTextAreaElement)) {
       return
     }
     const listener = (event: ClipboardEvent) => paste(event)
@@ -117,7 +125,7 @@ export function MobileNativeChatComposerField({
     }
     const endComposition = () => {
       composing.current = false
-      composingText.current = ''
+      finishComposition(field)
     }
     const returnListener = () => {
       if (document.activeElement === field) {

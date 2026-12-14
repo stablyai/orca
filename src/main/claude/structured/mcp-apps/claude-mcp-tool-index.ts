@@ -92,20 +92,62 @@ class ClaudeMcpToolIndex {
   // Names a listing lacked, and when; listing again for them at once would repeat the same answer.
   private readonly missing = new Map<string, number>()
   private listedAt = Number.NEGATIVE_INFINITY
-  private listing: Promise<void> | null = null
+  private listing: Promise<McpServerStatus[]> | null = null
+  private generation = 0
+  private listSeq = 0
+  private appliedSeq = 0
 
   constructor(private readonly mcp: ClaudeMcpControls) {}
 
-  /** `fresh` lists again unless the last listing is recent, so an app's call sees a tool's current
-   *  visibility, not the one first listed for this connection. */
+  /** Clears cached entries when a server reconnects or toggles so stale visibility cannot linger. */
+  invalidate(): void {
+    this.generation += 1
+    this.entries = new Map()
+    this.missing.clear()
+    this.listedAt = Number.NEGATIVE_INFINITY
+    this.listing = null
+  }
+
+  /** Fetches a fresh MCP server status listing and updates the index unless invalidated in flight. */
+  refresh(): Promise<McpServerStatus[]> {
+    return this.list(true)
+  }
+
+  /** `fresh` revalidates a cached entry in the background after `STATUS_REFRESH_MS` without
+   *  blocking the caller's tool call, and bypasses the missing-name backoff on a cache miss. */
   async lookup(name: string, fresh = false): Promise<ClaudeMcpToolEntry | null> {
+    if (this.entries.has(name)) {
+      if (fresh && Date.now() - this.listedAt >= STATUS_REFRESH_MS) {
+        // Revalidate on the next turn so the caller's mcp_call reaches stdin before mcp_status.
+        const generation = this.generation
+        const scheduled = setImmediate(() => {
+          if (
+            this.generation === generation &&
+            !this.listing &&
+            Date.now() - this.listedAt >= STATUS_REFRESH_MS
+          ) {
+            void this.list().catch(() => {})
+          }
+        })
+        scheduled.unref?.()
+      }
+      return this.entries.get(name) ?? null
+    }
     const missedAt = this.missing.get(name)
     if (
-      (fresh || !this.entries.has(name)) &&
       (fresh || missedAt === undefined || Date.now() - missedAt >= MISSING_RETRY_MS) &&
       Date.now() - this.listedAt >= STATUS_REFRESH_MS
     ) {
+      let generation = this.generation
       await this.list()
+      // If a reconnect or toggle invalidated the index while waiting, await the replacement listing.
+      while (this.generation !== generation) {
+        generation = this.generation
+        if (this.entries.has(name) || Date.now() - this.listedAt < STATUS_REFRESH_MS) {
+          break
+        }
+        await this.list()
+      }
       if (this.entries.has(name)) {
         this.missing.delete(name)
       } else {
@@ -118,23 +160,34 @@ class ClaudeMcpToolIndex {
     return this.entries.get(name) ?? null
   }
 
-  private list(): Promise<void> {
-    this.listing ??= this.mcp
+  private list(forceNew = false): Promise<McpServerStatus[]> {
+    if (!forceNew && this.listing) {
+      return this.listing
+    }
+    const generation = this.generation
+    const seq = ++this.listSeq
+    const run = this.mcp
       .status()
       .then((statuses) => {
-        const entries = projectClaudeMcpTools(statuses)
-        // Servers that came or went may now answer a name that was missing.
-        if ([...entries.keys()].some((name) => !this.entries.has(name))) {
-          this.missing.clear()
+        if (this.generation === generation && seq > this.appliedSeq) {
+          this.appliedSeq = seq
+          const entries = projectClaudeMcpTools(statuses)
+          // Servers that came or went may now answer a name that was missing.
+          if ([...entries.keys()].some((name) => !this.entries.has(name))) {
+            this.missing.clear()
+          }
+          this.entries = entries
+          this.listedAt = Date.now()
         }
-        this.entries = entries
-        // Only a listing that answered is fresh; a failed one rejects, so no call runs on old entries.
-        this.listedAt = Date.now()
+        return statuses
       })
       .finally(() => {
-        this.listing = null
+        if (this.listing === run) {
+          this.listing = null
+        }
       })
-    return this.listing
+    this.listing = run
+    return run
   }
 }
 
