@@ -7,7 +7,7 @@ import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/ho
 import { invalidateAuthorizedRootsCache } from '../../ipc/worktrees/removal/registered-worktree-roots-cache'
 import { assertWslMoveRepoWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { resolveGitRouteForHost } from '../../providers/execution-host-provider-dispatch'
-import { relocateRepoHistories } from './repo-relocation-history'
+import { relocateRepoHistories, worktreeMoveBatches } from './repo-relocation-history'
 import { findProjectAtSameRealPath } from '../../workspaces/catalog/project-realpath-identity'
 import { assertNoProjectWorktreeCreate } from '../../workspaces/creation/worktree-create-in-flight'
 import { describeWslUncAccessDenied } from '../../wsl/filesystem/wsl-unc-access-denied'
@@ -208,8 +208,9 @@ export class RuntimeRepositoryRelocationController {
         ) {
           throw new Error('Registered projects changed during relocation. Retry the command.')
         }
-        const relocated = relocateRepoPath(repo, newPath, worktreeIds, persistOptions)
-        return { relocated, worktreeIds }
+        const ordered = new Map(worktreeMoveBatches([...worktreeIds]).flat())
+        const relocated = relocateRepoPath(repo, newPath, ordered, persistOptions)
+        return { relocated, worktreeIds: ordered }
       }
     )
     try {
@@ -227,7 +228,7 @@ export class RuntimeRepositoryRelocationController {
       throw new Error('Missing repository relocation recovery record')
     }
     await store.flushPendingOrThrowAsync?.()
-    let { chats, histories } = pending
+    let { chats, histories, remainingHistoryPairs } = pending
     if (chats) {
       try {
         if (retry) {
@@ -240,13 +241,22 @@ export class RuntimeRepositoryRelocationController {
     }
     if (histories) {
       try {
-        await relocateRepoHistories(new Map(pending.pairs), this.deps.getOrchestrationDbPath?.())
+        const batches = worktreeMoveBatches(remainingHistoryPairs ?? pending.pairs)
+        for (const [index, batch] of batches.entries()) {
+          await relocateRepoHistories(new Map(batch), this.deps.getOrchestrationDbPath?.())
+          if (index + 1 < batches.length) {
+            // Persist progress before the next batch reuses a vacated source directory.
+            remainingHistoryPairs = batches.slice(index + 1).flat()
+            store.saveRepoRelocationProgress(repo, { ...pending, chats, remainingHistoryPairs })
+            await store.flushPendingOrThrowAsync?.()
+          }
+        }
         histories = false
       } catch (error) {
         console.warn('[runtime] failed to move repository histories', error)
       }
     }
-    store.saveRepoRelocationProgress(repo, { ...pending, chats, histories })
+    store.saveRepoRelocationProgress(repo, { ...pending, chats, histories, remainingHistoryPairs })
     await store.flushPendingOrThrowAsync?.()
     if (chats || histories) {
       throw new IncompleteRepoRelocation(repo, [

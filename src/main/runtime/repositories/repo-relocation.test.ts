@@ -24,7 +24,7 @@ import {
   readPersistedState
 } from '../../persistence/persistence-test-harness'
 import { hashWorktreeId } from '../../pty/history/terminal-history-id'
-import { getHistoryRoot } from '../../pty/history/terminal-history-paths'
+import { getHistoryRoot, getHistoryRootWsl } from '../../pty/history/terminal-history-paths'
 import Database from '../../sqlite/sync-database'
 import {
   closeTestAgentSessionRecordStores,
@@ -445,6 +445,68 @@ describe('repo.relocate', () => {
     expect(await realpath(resolve(linkedWt, repairedCommonDir.trim()))).toBe(
       join(newRepoPath, '.git')
     )
+  })
+
+  it('moves nested shell histories once and keeps unrelated collisions retryable', async () => {
+    const source = join(sandbox, 'repo')
+    const destination = join(source, 'moved')
+    const nested = join(destination, 'moved')
+    await initGitRepo(source)
+    await gitExecFileAsync(['worktree', 'add', '-b', 'nested', destination], { cwd: source })
+    const extra = join(source, 'extra')
+    const movedExtra = join(destination, 'extra')
+    await gitExecFileAsync(['worktree', 'add', '-b', 'extra', extra], { cwd: source })
+    const { store, call, dataFile } = await setupRuntime(sandbox)
+    await call('repo.add', { path: source, kind: 'git' })
+    const [repo] = store.getRepos()
+    const id = (path: string) => composeWorktreeId(repo.id, path)
+    store.setWorktreeMeta(hostWorktreeTarget({ id: id(destination), hostId: 'local' }), {
+      displayName: 'Nested',
+      instanceId: 'nested'
+    })
+    store.setWorktreeMeta(hostWorktreeTarget({ id: id(extra), hostId: 'local' }), {
+      displayName: 'Extra',
+      instanceId: 'extra'
+    })
+    const root = getHistoryRoot()
+    const other = getHistoryRootWsl('test')
+    const dir = (base: string, path: string) => join(base, hashWorktreeId(id(path)))
+    const seed = async (base: string, path: string, contents: string) => {
+      await mkdir(dir(base, path), { recursive: true })
+      await writeFile(join(dir(base, path), 'history'), contents)
+      await writeFile(join(dir(base, path), 'meta.json'), JSON.stringify({ worktreeId: id(path) }))
+    }
+    await seed(root, source, 'main')
+    await seed(root, destination, 'linked')
+    await seed(other, extra, 'other linked')
+    await seed(other, movedExtra, 'unrelated')
+    const temp = join(sandbox, 'temp')
+    await rename(source, temp)
+    await mkdir(source)
+    await rename(temp, destination)
+    const move = () => call('repo.relocate', { repo: `id:${repo.id}`, path: destination })
+    expect(await move()).toMatchObject({
+      ok: false,
+      error: { code: 'repo_relocation_incomplete', data: { pending: ['histories'] } }
+    })
+    const read = (base: string, path: string) =>
+      readFileSync(join(dir(base, path), 'history'), 'utf8')
+    expect(read(root, destination)).toBe('main')
+    expect(read(root, nested)).toBe('linked')
+    expect(read(other, movedExtra)).toBe('unrelated')
+    expect(readPersistedState(dataFile).repos[0]).toMatchObject({
+      pendingRelocation: { histories: true }
+    })
+    await rename(dir(other, movedExtra), join(sandbox, 'saved'))
+    expect(await move()).toMatchObject({ ok: true })
+    expect(read(root, destination)).toBe('main')
+    expect(read(root, nested)).toBe('linked')
+    expect(read(other, movedExtra)).toBe('other linked')
+    for (const path of [destination, nested]) {
+      expect(JSON.parse(readFileSync(join(dir(root, path), 'meta.json'), 'utf8'))).toMatchObject({
+        worktreeId: id(path)
+      })
+    }
   })
 
   it('persists partial progress and resumes only unfinished steps at the same path', async () => {
