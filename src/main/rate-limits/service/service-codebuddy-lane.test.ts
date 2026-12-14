@@ -7,6 +7,7 @@ import { fetchActiveClaudeRateLimits } from '../providers/claude/claude-active-u
 import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
 import { fetchKimiRateLimits } from '../providers/kimi/kimi-fetcher'
 import { RateLimitService } from './rate-limit-service'
+import { getCodebuddyAuthDir } from '../providers/codebuddy/codebuddy-credentials'
 
 const { unavailable, codebuddyAuthDirHolder, httpFetch } = vi.hoisted(() => ({
   codebuddyAuthDirHolder: { dir: '/nonexistent-codebuddy-auth' },
@@ -75,15 +76,8 @@ let authDir: string
 
 /** Writes the credential where the platform lookup looks: <home>/Library/Application Support/… */
 function writeCredential(marker: string): { authDir: string } {
-  const authDir = join(
-    codebuddyAuthDirHolder.dir,
-    'Library',
-    'Application Support',
-    'CodeBuddyExtension',
-    'Data',
-    'Public',
-    'auth'
-  )
+  // The real platform lookup, resolved through the mocked homedir — identical on all three OSes.
+  const authDir = getCodebuddyAuthDir()
   mkdirSync(authDir, { recursive: true })
   writeFileSync(
     join(authDir, CREDENTIAL_FILENAME),
@@ -123,9 +117,15 @@ beforeEach(() => {
   authDir = mkdtempSync(join(tmpdir(), 'codebuddy-lane-'))
   authDirs.push(authDir)
   codebuddyAuthDirHolder.dir = authDir
+  // Pin the platform roots the real getCodebuddyAuthDir consults, so all three OSes resolve
+  // inside the isolated home instead of the machine's real data directories.
+  process.env.XDG_DATA_HOME = join(authDir, 'xdg-data')
+  process.env.LOCALAPPDATA = join(authDir, 'appdata-local')
 })
 
 afterEach(() => {
+  delete process.env.XDG_DATA_HOME
+  delete process.env.LOCALAPPDATA
   vi.useRealTimers()
 })
 
@@ -184,11 +184,9 @@ describe('codebuddy lane rejection lock', () => {
       await service.refreshIfStale()
       await vi.waitFor(async () => {
         const reading = (await service.getState()).codebuddy
-        writeFileSync(
-          '/tmp/lane-debug.txt',
-          `reading=${JSON.stringify(reading)} calls=${httpFetch.mock.calls.length}\n`
-        )
         expect(reading?.usageMetadata?.failureKind).toBe('stale-token')
+        // The lock binds to the digest the reading carries, not the directory.
+        expect(reading?.usageMetadata?.credentialFingerprint).toBeDefined()
       })
       expect(httpFetch).toHaveBeenCalledTimes(1)
 
@@ -196,9 +194,8 @@ describe('codebuddy lane rejection lock', () => {
       writeFileSync(join(authDir, 'another-provider.info'), 'unrelated')
       vi.setSystemTime(NOW + 6 * 60 * 1000)
       await service.refreshIfStale()
-      // A lock skip is a real async boundary; a couple of macrotask turns must not unlock it.
-      await new Promise((resolve) => setTimeout(resolve, 25))
-      await new Promise((resolve) => setTimeout(resolve, 25))
+      // Awaitable barrier: the detached lane kick has settled, so its skip decision is final.
+      await service.whenCodebuddyLaneSettles()
       expect(httpFetch).toHaveBeenCalledTimes(1)
 
       // Only rewriting the real credential file unlocks automatic reads.
@@ -238,15 +235,24 @@ describe('codebuddy lane stop handling', () => {
       void forced.then(() => {
         forcedSettled = true
       })
-      // Several real macrotask turns: the forced refresh stays queued behind the in-flight read.
-      await new Promise((resolve) => setTimeout(resolve, 25))
-      await new Promise((resolve) => setTimeout(resolve, 25))
+      // Awaitable barrier: several real macrotask turns prove the forced refresh stays queued
+      // behind the in-flight read without relying on a fixed sleep.
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      await new Promise((resolve) => setTimeout(resolve, 0))
       expect(forcedSettled).toBe(false)
 
-      // Stop aborts the in-flight read and resolves the queued waiter with the current snapshot.
+      // Stop resolves the queued waiter independently: the original HTTP request is still pending.
       service.stop()
-      resolveInflight(new Response('denied', { status: 401 }))
       await vi.waitFor(() => expect(forcedSettled).toBe(true))
+      expect((await service.getState()).codebuddy?.usageMetadata?.failureKind).not.toBe(
+        'stale-token'
+      )
+
+      // Only now end the original request; the post-stop guard must keep the state untouched.
+      resolveInflight(new Response('denied', { status: 401 }))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      await new Promise((resolve) => setTimeout(resolve, 0))
       expect((await service.getState()).codebuddy?.usageMetadata?.failureKind).not.toBe(
         'stale-token'
       )
