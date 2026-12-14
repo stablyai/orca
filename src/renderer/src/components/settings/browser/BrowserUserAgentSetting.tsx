@@ -6,6 +6,7 @@ import type {
 import { BROWSER_USER_AGENT_SETTINGS_TARGET_ID } from '@/components/settings/navigation/settings-navigation-types'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
@@ -47,7 +48,7 @@ export function BrowserUserAgentSetting(): React.JSX.Element {
       })
       .catch((reason) => {
         if (!disposed) {
-          setError(reason instanceof Error ? reason.message : String(reason))
+          setError(readIpcErrorDetail(reason) ?? String(reason))
         }
       })
     return () => {
@@ -69,7 +70,7 @@ export function BrowserUserAgentSetting(): React.JSX.Element {
           setStatus({ identity: result.identity, migrationNotice: null })
         }
       })
-      .catch((reason) => setError(reason instanceof Error ? reason.message : String(reason)))
+      .catch((reason) => setError(readIpcErrorDetail(reason) ?? String(reason)))
       .finally(() => setSaving(false))
   }
 
