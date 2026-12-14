@@ -7,6 +7,11 @@ import { subscribeStructuredAgentSessionVoice } from '@/runtime/native-chat/requ
 import { openMicrophoneCaptureStream } from '@/components/dictation/microphone-devices'
 import { CodexVoiceCall, type CodexVoiceCallState } from './codex-voice-call'
 import { noteCodexVoiceSource } from './codex-voice-catalog'
+import {
+  claimActiveVoiceCall,
+  isDictationHoldingMicrophone,
+  releaseActiveVoiceCall
+} from './native-chat-voice-exclusivity'
 import { AGENT_SESSION_VOICE_NAME_PATTERN } from '../../../../../shared/agent-session/agent-session-voice-conversation'
 
 export type NativeChatCodexVoice = {
@@ -89,16 +94,24 @@ export function useNativeChatCodexVoice(args: {
   const environmentId = target.kind === 'environment' ? target.environmentId : null
   const availability = useVoiceRelayAvailability(environmentId)
   const dictationState = useAppStore((store) => store.dictationState)
-  const dictating = dictationState === 'starting' || dictationState === 'listening'
+  const dictating = isDictationHoldingMicrophone(dictationState)
   const callRef = useRef<CodexVoiceCall | null>(null)
+  const callOwnerRef = useRef<symbol | null>(null)
   const [call, setCall] = useState<CodexVoiceCallState | null>(null)
 
   const stop = useCallback(() => {
     callRef.current?.stop()
+    if (callOwnerRef.current) {
+      releaseActiveVoiceCall(callOwnerRef.current)
+      callOwnerRef.current = null
+    }
   }, [])
 
   const start = useCallback(() => {
     if (callRef.current && callRef.current.current.phase !== 'ended') {
+      return
+    }
+    if (isDictationHoldingMicrophone(useAppStore.getState().dictationState)) {
       return
     }
     const voice = useAppStore.getState().settings?.voice
@@ -109,6 +122,7 @@ export function useNativeChatCodexVoice(args: {
       voice?.codexVoice && AGENT_SESSION_VOICE_NAME_PATTERN.test(voice.codexVoice)
         ? voice.codexVoice
         : undefined
+    const owner = Symbol('native-chat-voice-call')
     const next = new CodexVoiceCall(
       {
         openMicrophone: async () =>
@@ -132,11 +146,19 @@ export function useNativeChatCodexVoice(args: {
           )
       },
       (state) => {
+        if (state.phase === 'ended') {
+          releaseActiveVoiceCall(owner)
+          if (callOwnerRef.current === owner) {
+            callOwnerRef.current = null
+          }
+        }
         if (callRef.current === next) {
           setCall(state.phase === 'ended' && state.failure === null ? null : state)
         }
       }
     )
+    claimActiveVoiceCall(owner, () => next.stop())
+    callOwnerRef.current = owner
     callRef.current = next
     setCall(next.current)
     void next.start()
@@ -168,6 +190,10 @@ export function useNativeChatCodexVoice(args: {
     return () => {
       callRef.current?.stop()
       callRef.current = null
+      if (callOwnerRef.current) {
+        releaseActiveVoiceCall(callOwnerRef.current)
+        callOwnerRef.current = null
+      }
       setCall(null)
     }
   }, [sessionId, environmentId, visible])

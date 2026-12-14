@@ -111,3 +111,111 @@ it("starts Voice mode with the voice chosen in Settings, and Codex's own default
   })
   expect((await startWith(undefined))?.params).not.toHaveProperty('voice')
 })
+
+it('waits until dictation finishes its stopping tail before acquiring the microphone', async () => {
+  const getUserMedia = vi.fn(async () => fakeVoiceStream(new FakeVoiceTrack()))
+  vi.stubGlobal('navigator', {
+    mediaDevices: { getUserMedia, enumerateDevices: async () => [] }
+  })
+  vi.stubGlobal('RTCPeerConnection', function RTCPeerConnection() {
+    return new FakeVoicePeer().asPeer()
+  })
+  vi.stubGlobal('Audio', function Audio() {
+    return new FakeVoiceAudio().asAudio()
+  })
+  vi.stubGlobal('api', {
+    runtime: {
+      call: async () => ({ ok: true, result: { voices: null } }),
+      subscribe: async () => ({ unsubscribe: () => {} })
+    }
+  })
+
+  useAppStore.setState({ dictationState: 'stopping' })
+  const { result } = renderHook(() =>
+    useNativeChatCodexVoice({
+      sessionId: 'session-1',
+      target: { kind: 'local' },
+      agent: 'codex',
+      visible: true
+    })
+  )
+  expect(result.current?.dictating).toBe(true)
+
+  await act(async () => {
+    result.current?.start()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+  expect(getUserMedia).not.toHaveBeenCalled()
+  expect(result.current?.call).toBeNull()
+
+  act(() => useAppStore.setState({ dictationState: 'idle' }))
+  expect(result.current?.dictating).toBe(false)
+  await act(async () => {
+    result.current?.start()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+  expect(getUserMedia).toHaveBeenCalledTimes(1)
+  expect(result.current?.call?.phase).toBe('connecting')
+})
+
+it('ends an active split-pane voice call before starting a second pane call', async () => {
+  const firstTrack = new FakeVoiceTrack()
+  const secondTrack = new FakeVoiceTrack()
+  const tracks = [firstTrack, secondTrack]
+  let firstTrackStoppedBeforeSecondCapture = false
+  vi.stubGlobal('navigator', {
+    mediaDevices: {
+      getUserMedia: async () => {
+        const next = tracks.shift()!
+        if (next === secondTrack) {
+          firstTrackStoppedBeforeSecondCapture = firstTrack.stopped
+        }
+        return fakeVoiceStream(next)
+      },
+      enumerateDevices: async () => []
+    }
+  })
+  vi.stubGlobal('RTCPeerConnection', function RTCPeerConnection() {
+    return new FakeVoicePeer().asPeer()
+  })
+  vi.stubGlobal('Audio', function Audio() {
+    return new FakeVoiceAudio().asAudio()
+  })
+  vi.stubGlobal('api', {
+    runtime: {
+      call: async () => ({ ok: true, result: { voices: null } }),
+      subscribe: async () => ({ unsubscribe: () => {} })
+    }
+  })
+
+  const first = renderHook(() =>
+    useNativeChatCodexVoice({
+      sessionId: 'session-1',
+      target: { kind: 'local' },
+      agent: 'codex',
+      visible: true
+    })
+  )
+  const second = renderHook(() =>
+    useNativeChatCodexVoice({
+      sessionId: 'session-2',
+      target: { kind: 'local' },
+      agent: 'codex',
+      visible: true
+    })
+  )
+
+  await act(async () => {
+    first.result.current?.start()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+  expect(first.result.current?.call?.phase).toBe('connecting')
+
+  await act(async () => {
+    second.result.current?.start()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+  expect(firstTrackStoppedBeforeSecondCapture).toBe(true)
+  expect(first.result.current?.call).toBeNull()
+  expect(second.result.current?.call?.phase).toBe('connecting')
+})

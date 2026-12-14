@@ -29,6 +29,7 @@ import type { NativeChatContextUsageSummary } from '../../../../../../shared/nat
 import type { NativeChatOptionPickerRequest } from '../../session/options/controls/native-chat-option-picker-request'
 import type { NativeChatSteerChordPreview } from '../../../../../../shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
 import { NativeChatCodexVoiceButton } from '../../voice/NativeChatCodexVoiceButton'
+import { useAnyVoiceCallActive } from '../../voice/native-chat-voice-exclusivity'
 import { useNativeChatCodexVoiceControl } from '../../voice/use-native-chat-codex-voice'
 
 export type NativeChatComposerActionsProps = {
@@ -120,8 +121,9 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
     editSession && sendDisabled && saveReasonId ? editSession.saveBlockedReason : undefined
   const roomReplies = useContext(NativeChatRoomContext)?.replies
   const voice = useNativeChatCodexVoiceControl()
-  // Dictation and a voice call would both capture the microphone.
-  const voiceHoldsMicrophone = !!voice?.call && voice.call.phase !== 'ended'
+  const anyVoiceCallActive = useAnyVoiceCallActive()
+  // Dictation and a voice call in any pane would both capture the microphone.
+  const voiceHoldsMicrophone = anyVoiceCallActive || (!!voice?.call && voice.call.phase !== 'ended')
   const dictationDisabled = dictationUnavailable || (voiceHoldsMicrophone && !isDictating)
   const mode = useNativeChatPlanMode({
     surface: sessionOptionsSurface,
