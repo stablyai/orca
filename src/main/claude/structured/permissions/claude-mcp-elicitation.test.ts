@@ -21,21 +21,16 @@ const FORM: ElicitationRequest = {
   mode: 'form',
   requestedSchema: {
     type: 'object',
-    properties: {
-      target: { type: 'string', enum: ['staging', 'production'] },
-      replicas: { type: 'integer' }
-    },
-    required: ['target', 'replicas']
+    properties: { t: { type: 'string', enum: ['a', 'b'] }, n: { type: 'integer' } },
+    required: ['t', 'n']
   }
 }
 
 const launch = (readOnly?: 'look-around') => {
   const prompts = new ClaudePromptRegistry()
   const emit = vi.fn()
-  const handlers = claudeLaunchPermissions(
-    { sessionId: 's1', prompts, emit },
-    { options: {}, providerSessionId: 'p1', ...(readOnly ? { readOnly } : {}) }
-  ).handlers
+  const opts = { options: {}, providerSessionId: 'p1', ...(readOnly ? { readOnly } : {}) }
+  const { handlers } = claudeLaunchPermissions({ sessionId: 's1', prompts, emit }, opts)
   return { prompts, emit, onElicitation: handlers.onElicitation! }
 }
 const sig = new AbortController().signal
@@ -59,9 +54,12 @@ describe('claudeElicitationForm', () => {
 
     const s = { type: 'string' }
     const five = { f0: s, f1: s, f2: s, f3: s, f4: s }
+    const enum65 = Array.from({ length: 65 }, (_, i) => `v${i}`)
     for (const bad of [
       { mode: 'url' as const, url: 'file:///etc/passwd', elicitationId: 'e1' },
+      { requestedSchema: { type: 'string' } },
       { requestedSchema: { type: 'object', properties: {}, required: ['token'] } },
+      { requestedSchema: { type: 'object', properties: { pick: { ...s, enum: enum65 } } } },
       { requestedSchema: { type: 'object', properties: five, required: ['f0', 'f1', 'f2', 'f3'] } }
     ]) {
       expect(claudeElicitationForm({ serverName: 's', message: 'm', ...bad })).toBeNull()
@@ -104,10 +102,7 @@ describe('Claude elicitation invariants', () => {
         ]
       })
     )
-    expect(await accepted).toEqual({
-      action: 'accept',
-      content: { target: 'production', replicas: 3 }
-    })
+    expect(await accepted).toEqual({ action: 'accept', content: { t: 'b', n: 3 } })
 
     const dismissed = onElicitation(FORM, { signal: sig, requestId: 'r2' })
     const p2 = prompts.find('mcp-elicitation:r2')!.prompt
@@ -138,21 +133,22 @@ describe('Claude elicitation invariants', () => {
 
   it('revises opened URL cards on elicitation_complete and ignores declined/pending cards', () => {
     const revisions: JournalTimelineItemResolution[] = []
+    const noop = () => {}
     const jp = new ClaudeJournalPrompts({
       sink: {
-        appendItem: () => {},
-        appendTombstone: () => {},
-        publish: () => {},
+        appendItem: noop,
+        appendTombstone: noop,
+        publish: noop,
         tryReviseResolvedItemAndPublish: (_b, r) => (revisions.push(r), { accepted: true })
       },
       turnScope: () => ({ kind: 'thread' })
     })
     const { prompts, onElicitation } = launch()
     const open = (requestId: string, elicitationId: string) => {
-      const req = {
-        serverName: 'linear',
+      const req: ElicitationRequest = {
+        serverName: 'lin',
         message: 'Sign in',
-        mode: 'url' as const,
+        mode: 'url',
         url: 'https://linear.app/oauth',
         elicitationId
       }
@@ -163,12 +159,7 @@ describe('Claude elicitation invariants', () => {
     }
     const done = (elicitation_id: string, at: number) =>
       jp.completeElicitation(
-        {
-          type: 'system',
-          subtype: 'elicitation_complete',
-          mcp_server_name: 'linear',
-          elicitation_id
-        },
+        { type: 'system', subtype: 'elicitation_complete', mcp_server_name: 'lin', elicitation_id },
         at
       )
     jp.resolve(open('u1', 'e1').promptKey, true)
@@ -179,26 +170,23 @@ describe('Claude elicitation invariants', () => {
     jp.resolve(u2.promptKey, true)
     jp.resolve(open('u3', 'e3').promptKey, false)
     expect(done('e3', 7000)).toBe(true)
-    expect(revisions).toHaveLength(2)
-    expect(
-      revisions.map((r) =>
-        r.kind === 'approval-subject' && 'completedAt' in r.subject ? r.subject.completedAt : null
-      )
-    ).toEqual([5000, 6000])
+    const times = revisions.map((r) =>
+      r.kind === 'approval-subject' && 'completedAt' in r.subject ? r.subject.completedAt : null
+    )
+    expect(times).toEqual([5000, 6000])
     const body = u2.elicitation!.body
-    const res = revisions[1]
-    if (res?.kind === 'approval-subject') {
-      const declined = {
-        ...body,
-        resolution: {
-          state: 'resolved' as const,
-          selectedOptionId: 'decline',
-          resolvedBy: 'u',
-          resolvedAt: 1
-        }
+    const res = revisions[1]!
+    if (res.kind === 'approval-subject') {
+      const resolution = {
+        state: 'resolved' as const,
+        selectedOptionId: 'decline',
+        resolvedBy: 'u',
+        resolvedAt: 1
       }
       expect(resolveUrlApprovalSubject({ item: () => ({ body }) }, res)).toBeNull()
-      expect(resolveUrlApprovalSubject({ item: () => ({ body: declined }) }, res)).toBeNull()
+      expect(
+        resolveUrlApprovalSubject({ item: () => ({ body: { ...body, resolution } }) }, res)
+      ).toBeNull()
     }
   })
 })

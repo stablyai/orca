@@ -161,36 +161,21 @@ describe('ClaudeKeptAgentResponder', () => {
     const req = (id: string, mode = 'form') => ({
       type: 'control_request',
       request_id: id,
-      request: {
-        subtype: 'elicitation',
-        mcp_server_name: 'deploy',
-        message: 'OK?',
-        mode,
-        display_name: 'Deploy'
-      }
+      request: { subtype: 'elicitation', mcp_server_name: 'deploy', message: 'OK?', mode }
     })
     const write = (line: string) => lines.push(line)
-    const responder = new ClaudeKeptAgentResponder(
-      { onElicitation: async (r) => (asked.push(r), { action: 'accept', content: {} }) },
-      undefined,
-      write
-    )
+    const onElicitation = async (r: unknown) => (asked.push(r), { action: 'accept' as const })
+    const responder = new ClaudeKeptAgentResponder({ onElicitation }, undefined, write)
     responder.observe(req('r1'))
     responder.observe(req('r3', 'future_mode'))
     new ClaudeKeptAgentResponder({}, undefined, write).observe(req('r2'))
     await settle()
-    expect(asked).toEqual([
-      { serverName: 'deploy', message: 'OK?', mode: 'form', displayName: 'Deploy' }
-    ])
-    expect(
-      Object.fromEntries(
-        lines.map((l) => {
-          const { request_id, response } = JSON.parse(l).response
-          return [request_id, response]
-        })
-      )
-    ).toEqual({
-      r1: { action: 'accept', content: {} },
+    expect(asked).toEqual([{ serverName: 'deploy', message: 'OK?', mode: 'form' }])
+    const replies = Object.fromEntries(
+      lines.map((l) => [JSON.parse(l).response.request_id, JSON.parse(l).response.response])
+    )
+    expect(replies).toEqual({
+      r1: { action: 'accept' },
       r2: { action: 'decline' },
       r3: { action: 'decline' }
     })

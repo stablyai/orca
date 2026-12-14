@@ -29,11 +29,14 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function isEmptyFieldSchema(schema: unknown): boolean {
+function isEmptyFieldSchema(schema: Record<string, unknown> | undefined): boolean {
   if (schema === undefined) {
     return true
   }
-  if (!isPlainRecord(schema) || (Array.isArray(schema.required) && schema.required.length > 0)) {
+  if (
+    schema.required !== undefined &&
+    (!Array.isArray(schema.required) || schema.required.length > 0)
+  ) {
     return false
   }
   return (
@@ -110,7 +113,14 @@ export function claudeElicitationForm(request: ElicitationRequest): ClaudeElicit
   if (request.mode !== undefined && request.mode !== 'form') {
     return null
   }
-  if (isEmptyFieldSchema(request.requestedSchema)) {
+  const schema = request.requestedSchema
+  if (
+    schema !== undefined &&
+    (!isPlainRecord(schema) || (schema.type !== undefined && schema.type !== 'object'))
+  ) {
+    return null
+  }
+  if (isEmptyFieldSchema(schema)) {
     return confirmForm(request)
   }
   const params = {

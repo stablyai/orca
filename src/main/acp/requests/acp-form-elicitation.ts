@@ -6,7 +6,10 @@ import {
   legacyAgentSessionQuestionAnswers
 } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import type { AgentJournalQuestion } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS } from '../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
+import {
+  MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS,
+  MAX_JOURNAL_PROMPT_OPTIONS
+} from '../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
 import { pendingAcpResolution, type AcpRequestPresentation } from '../acp-dialects/acp-dialect'
 import { AcpRpcError } from '../transport/acp-errors'
 
@@ -144,9 +147,9 @@ export function acpFormShowsEveryField(
     return false
   }
   const { properties, required } = parsed.data.requestedSchema
-  // A text companion rides on its choice field's question, so it needs no question of its own.
-  const { keys } = pairFormFields(properties, new Set(required))
-  return (presentation.body.questions ?? []).length === keys.length
+  const questions = presentation.body.questions ?? []
+  const fits = questions.every((q) => q.options.length <= MAX_JOURNAL_PROMPT_OPTIONS)
+  return fits && questions.length === pairFormFields(properties, new Set(required)).keys.length
 }
 
 /** Each field that gets its own question (`keys`), and the "other" text box that rides on a choice
