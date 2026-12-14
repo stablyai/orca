@@ -9,11 +9,11 @@ import {
 } from './markdown-plain-delimiters'
 
 // Not all CommonMark punctuation: `\@ \/ \: \, \^` etc. are likelier paths, regex or TeX here.
-const ESCAPABLE_ASCII_PUNCT = new Set('\\`*_{}[]()#+-.!~|<>$%&'.split(''))
+export const ESCAPABLE_ASCII_PUNCT = new Set('\\`*_{}[]()#+-.!~|<>$%&'.split(''))
 const WHITESPACE = /\s/
 const ASCII_ALNUM = /[A-Za-z0-9]/
 const BARE_URL = /https?:\/\/[^\s<>()[\]]+/iy
-const WINDOWS_PATH = /(?:[A-Za-z]:\\|\\\\[A-Za-z0-9._-]+\\)[^\s<>()]*/y
+export const WINDOWS_PATH = /(?:[A-Za-z]:\\|\\\\[A-Za-z0-9._-]+\\)[^\s<>()]*/y
 const TRUNCATED_URL_TAIL = /^(?:https?:\/\/|mailto:)[^\s)]*$/i
 const FLATTENED_FENCE_LANG = /^([a-z][a-z0-9_+.#-]{0,23})(?:\s+|$)/i
 
@@ -225,7 +225,7 @@ export function stripInlineMarkdown(source: string, refDefs?: ReadonlySet<string
   return resolveDelimiters(tokens)
 }
 
-function trimTrailingEmphasisMarks(value: string): string {
+export function trimTrailingEmphasisMarks(value: string): string {
   let end = value.length
   while (end > 0 && ',.;:!?\'"]'.includes(value[end - 1])) {
     end -= 1
