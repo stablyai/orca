@@ -30,3 +30,22 @@ it('moves workers on the selected account with a switch and leaves pinned ones',
     mayUseAccounts: ['acct-a']
   })
 })
+
+it('keeps a selection change made while a usage-limit fallback was deciding', () => {
+  const tokens = new CredentialGatewayLaunchTokens()
+  const token = tokens.issue(launch('grant-follows-0002', true))
+  const seen = { accountId: 'acct-a', mayUseAccounts: ['acct-a'] }
+
+  tokens.followSelection('claude', 'acct-b')
+
+  expect(tokens.rebindIfUnchanged(token, seen, 'acct-c')).toBe(false)
+  expect(tokens.resolve(token)).toMatchObject({ accountId: 'acct-b' })
+  expect(
+    tokens.rebindIfUnchanged(
+      token,
+      { ...seen, accountId: 'acct-b', mayUseAccounts: ['acct-b'] },
+      'acct-c'
+    )
+  ).toBe(true)
+  expect(tokens.resolve(token)).toMatchObject({ accountId: 'acct-c' })
+})

@@ -218,11 +218,20 @@ export class CredentialGatewayLaunchTokens {
     return moved
   }
 
-  /** Moves the one launch behind `token` to another account. */
-  rebind(token: string, toAccountId: string | null): boolean {
+  /** Moves the one launch behind `token` to another account, only while it still stands on the
+   *  account and scope `seen` had: a newer selection or switch made meanwhile is kept. */
+  rebindIfUnchanged(
+    token: string,
+    seen: Pick<CredentialGatewayLaunch, 'accountId' | 'mayUseAccounts'>,
+    toAccountId: string | null
+  ): boolean {
     const key = digest(token).toString('hex')
     const launch = this.launches.get(key)
-    if (!launch) {
+    if (
+      !launch ||
+      launch.accountId !== seen.accountId ||
+      JSON.stringify(launch.mayUseAccounts) !== JSON.stringify(seen.mayUseAccounts)
+    ) {
       return false
     }
     this.put(key, { ...launch, accountId: toAccountId })

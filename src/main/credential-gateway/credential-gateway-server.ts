@@ -147,7 +147,8 @@ async function gateway(
       refuse(res, 503, "The coordinator's login is being renewed; try again shortly.")
       return
     }
-    if (!deps.tokens.resolve(token) || !deps.launchAllowed(launch)) {
+    const current = deps.tokens.resolve(token)
+    if (!current || !deps.launchAllowed(launch)) {
       refuse(res, 401, 'This launch has no gateway grant here.')
       return
     }
@@ -170,9 +171,17 @@ async function gateway(
         }
       )
       const next = await deps.onUsageLimit({ ...launch, accountId }, resetsAt)
-      if (next !== undefined && next !== accountId) {
+      // Only while no newer selection or switch moved the launch during the wait.
+      if (
+        next !== undefined &&
+        next !== accountId &&
+        deps.tokens.rebindIfUnchanged(
+          token,
+          { accountId, mayUseAccounts: current.mayUseAccounts },
+          next
+        )
+      ) {
         answer.body.resume()
-        deps.tokens.rebind(token, next)
         accountId = next
         switched = true
         refreshed = false
