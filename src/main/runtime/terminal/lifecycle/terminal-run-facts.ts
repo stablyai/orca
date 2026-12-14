@@ -168,8 +168,8 @@ export class TerminalRunFactsRegister {
     }
   }
 
-  /** The options Orca launched this process with, only while nobody has typed into it: an agent
-   *  changes its options only through input, so after that they may no longer hold. */
+  /** The options Orca launched this process with, only while no input has driven it (pointer
+   *  reports included, as a click can pick in a TUI): after that they may no longer hold. */
   readUntypedLaunchSessionOptions(
     ptyId: string,
     incarnationId: string | null
