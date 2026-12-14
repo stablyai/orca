@@ -72,6 +72,28 @@ it('lists the shipped models on mcode own default when config.yaml is absent or 
   }
 })
 
+it('lists an official model its config adds beyond what mcode shipped', () => {
+  // mcode fetches its catalog into config.yaml between releases, so it outgrows any shipped list.
+  expect(
+    listing(`
+defaultModel: minimax/DeepSeek-Flash
+provider:
+  minimax:
+    model_order: [MiniMax-M4, DeepSeek-Flash, MiniMax-M3.1-Flash, MiniMax-M3]
+    models:
+      MiniMax-M3: { name: M3, thinking_config: { mode: switchable, default_value: "true" }, variants: { none-thinking: {}, thinking: {} } }
+      MiniMax-M3.1-Flash: { name: M3.1-Flash, thinking_config: { mode: forced_on }, thinking: { effortOptions: [low, high], defaultEffort: low } }
+      MiniMax-M4: { name: M4, thinking_config: { mode: forced_on }, thinking: { effortOptions: [low, high], defaultEffort: low } }
+      DeepSeek-Flash: { name: DeepSeek-Flash, thinking_config: { mode: forced_on }, thinking: { effortOptions: [low, high], defaultEffort: high } }
+`)
+  ).toEqual([
+    [M4, 'MiniMax M4', false, ['low', 'high'], 'low'],
+    ['minimax/DeepSeek-Flash', 'DeepSeek-Flash', true, ['low', 'high'], 'high'],
+    [FLASH, 'MiniMax M3.1 Flash', false, ['low', 'high'], 'low'],
+    [M3, 'MiniMax M3', false, ['off', 'on'], 'on']
+  ])
+})
+
 const defaults = (config: string) =>
   mcodeConfigModelCatalog(parseMcodeConfig(config))
     .filter((row) => row.isDefault)

@@ -159,8 +159,12 @@ function sessionEntries(model: McodeModel): ModelInfo[] {
   })
 }
 
+/** The models mcode ships built in. */
+const SHIPPED = MCODE_SESSION_OPTION_CATALOG.models
+
 /** A shipped model as its sessions list it: an on/off row is a thinking switch, any other always thinks. */
-function shippedModel(modelId: string, shipped: CatalogModel): McodeModel {
+function shippedModel(shipped: CatalogModel): McodeModel {
+  const modelId = shipped.id.slice(shipped.id.indexOf('/') + 1)
   const effort = shipped.options.find((option) => option.id === 'effort')
   const select = effort?.kind.type === 'select' ? effort.kind : undefined
   const effortOptions = select?.choices.map((choice) => choice.value) ?? []
@@ -177,19 +181,28 @@ function shippedModel(modelId: string, shipped: CatalogModel): McodeModel {
     : { ...stated, variants: [], thinking: 'forced_on' }
 }
 
-/** Official models stay within the shipped catalog: the config can only drop one or restage its thinking. */
+/** Mirrors mcode: a provider's enabled models, those its `model_order` names first. */
+function enabledModels(provider: McodeConfigProvider | undefined): [string, McodeConfigModel][] {
+  const order = provider?.model_order ?? []
+  const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length)
+  return Object.entries(provider?.models ?? {})
+    .filter(([, model]) => model.enabled !== false)
+    .sort(([a], [b]) => rank(a) - rank(b))
+}
+
+/** The official models are those the config names, else what mcode ships: mcode fetches its catalog into
+ *  `config.yaml` between releases, so it outgrows any list shipped here. */
 function officialModels(config: McodeConfig | null): McodeModel[] {
-  const declared = config?.provider?.[OFFICIAL_PROVIDER]?.models
-  return MCODE_SESSION_OPTION_CATALOG.models.flatMap((shipped) => {
-    const modelId = shipped.id.slice(shipped.id.indexOf('/') + 1)
-    const entry = declared?.[modelId]
-    if (declared && (!entry || entry.enabled === false)) {
-      return []
-    }
+  const official = config?.provider?.[OFFICIAL_PROVIDER]
+  if (!official?.models) {
+    return SHIPPED.map(shippedModel)
+  }
+  return enabledModels(official).map(([modelId, entry]) => {
+    const shipped = SHIPPED.find((model) => model.id === `${OFFICIAL_PROVIDER}/${modelId}`)
     // The config restages a shipped model only where it states how the model thinks.
-    return entry && (entry.thinking_config || entry.thinking || entry.variants)
-      ? [configModel(OFFICIAL_PROVIDER, modelId, entry, false)]
-      : [shippedModel(modelId, shipped)]
+    return shipped && !(entry.thinking_config || entry.thinking || entry.variants)
+      ? shippedModel(shipped)
+      : configModel(OFFICIAL_PROVIDER, modelId, entry, false)
   })
 }
 
@@ -221,15 +234,9 @@ function customModels(config: McodeConfig | null): McodeModel[] {
     ) {
       return []
     }
-    const order = provider.model_order ?? []
-    const rank = (modelId: string) =>
-      order.includes(modelId) ? order.indexOf(modelId) : order.length
-    return Object.entries(provider.models ?? {})
-      .filter(([, model]) => model.enabled !== false)
-      .sort(([a], [b]) => rank(a) - rank(b))
-      .map(([modelId, model]) =>
-        configModel(`${CUSTOM_PROVIDER_PREFIX}${key}`, modelId, model, true)
-      )
+    return enabledModels(provider).map(([modelId, model]) =>
+      configModel(`${CUSTOM_PROVIDER_PREFIX}${key}`, modelId, model, true)
+    )
   })
 }
 
