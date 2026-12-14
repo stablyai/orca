@@ -25,7 +25,11 @@ export function isWorkspaceNotificationMutedBySidebarFilters(
     state.settings?.notifications?.notifyHiddenWorkspaces !== false ||
     !state.persistedUIReady ||
     !state.workspaceSessionReady ||
-    !sidebarHasActiveFilters(state, { ignorePoppedOut: true })
+    // Groups must not change notification muting: ignore that selection in the active-filter gate.
+    !sidebarHasActiveFilters(
+      { ...state, filterProjectGroupIds: [] },
+      { ignorePoppedOut: true }
+    )
   ) {
     return false
   }
@@ -53,6 +57,7 @@ export function isWorkspaceNotificationMutedBySidebarFilters(
     hiddenProjects: NO_HIDDEN_PROJECTS,
     hidePoppedOutWorkspaces: false,
     filterRepoIds: [],
+    filterProjectGroupIds: [],
     workspaceHostScope: ALL_EXECUTION_HOSTS_SCOPE,
     visibleWorkspaceHostIds: null
   })

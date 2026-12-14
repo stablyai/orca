@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { OptionChoiceSubmenu } from './OptionChoiceSubmenu'
 import SidebarRepositoryFilterSection from './SidebarRepositoryFilterSection'
+import { SidebarGroupFilterSection } from './SidebarGroupFilterSection'
 import {
   HidePoppedOutWorkspacesFilterRow,
   WorkspaceFilterOptionRow
@@ -40,6 +41,7 @@ import {
   type WorkspaceViewSection
 } from '../../../../../../shared/workspace-view/workspace-view-options'
 import { useTranslate } from '@/i18n/use-translate'
+import { countProjectGroupFilterChoices } from '../../../../../../shared/workspace-view/project-group-filter'
 import { SidebarGroupByToggle } from './SidebarGroupByToggle'
 import { HideBotCreatedFilterRow } from '@/components/bots/HideBotCreatedFilterRow'
 import {
@@ -160,6 +162,7 @@ function ProjectOrderOptionItem({ preserveWorkspaceBoardOpen }: OptionItemProps)
 /** One desktop control per shared option; a new option fails to compile until it has one. */
 const OPTION_ITEMS: Record<WorkspaceViewOptionKey, ComponentType<OptionItemProps>> = {
   hosts: HostsOptionItem,
+  groups: SidebarGroupFilterSection,
   projects: SidebarRepositoryFilterSection,
   groupBy: GroupByOptionItem,
   sortBy: SortByOptionItem,
@@ -224,6 +227,9 @@ export function WorkspaceOptionsMenuItems({
 }): JSX.Element {
   const t = useTranslate()
   const repoCount = useUserManagedRepos().length
+  const projectGroups = useAppStore((s) => s.projectGroups)
+  const repos = useAppStore((s) => s.repos)
+  const filterProjectGroupIds = useAppStore((s) => s.filterProjectGroupIds)
   const groupBy = useAppStore((s) => s.groupBy)
   const showSleepingWorkspaces = useAppStore((s) => s.showSleepingWorkspaces)
   const hideWorkspacesFromOtherDevices = useAppStore((s) => s.hideWorkspacesFromOtherDevices)
@@ -240,6 +246,8 @@ export function WorkspaceOptionsMenuItems({
     newCardStyle,
     hasRemoteHosts: projectScoped ? false : shouldShowHostScopeControls(hostOptions),
     projectCount: projectScoped ? 0 : repoCount,
+    groupChoiceCount: projectScoped ? 0 : countProjectGroupFilterChoices(projectGroups, repos),
+    hasGroupFilter: !projectScoped && filterProjectGroupIds.length > 0,
     mayHaveServerHosts: !runtimeEnvironmentCatalogHydrated || runtimeEnvironmentCount > 0
   })
     .map((entry) =>

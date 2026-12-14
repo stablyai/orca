@@ -43,6 +43,7 @@ import {
   filterReposForVisibleHosts,
   getVisibleSidebarHostIdSet
 } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
+import { filterReposForGroupFilter } from '../../../../../../shared/workspace-view/project-group-filter'
 import { mergeDraggedHostSectionOrder } from '../../../../../../shared/sidebar-list/hosts/host-section-order'
 import { withoutPoppedOutRepos } from '../../../../../../shared/sidebar-list/windows/popped-out-workspace-filter'
 import { sidebarWorkspaceRowFilters } from '../controls/sidebar-filter-actions'
@@ -144,7 +145,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
   const rankedIds = useOrderHeldWhileEngaged(useReusedArrayIdentity(ranked), sortBy)
   const index = useProjectRecencyHeldWhileEngaged(liveIndex, args.projectOrderBy)
 
-  const ownershipIndex = useWindowOwnershipIndex()
+const ownershipIndex = useWindowOwnershipIndex()
   const thisWindowKey = currentWindowKey()
   const hidePoppedOutWorkspaces =
     filterState.hidePoppedOutWorkspaces === true &&
@@ -154,7 +155,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     const visibleHosts = getVisibleSidebarHostIdSet(visibleWorkspaceHostIds, workspaceHostScope)
     const hostRepos = filterReposForVisibleHosts(repos, visibleHosts, defaultHostId)
     return withoutPoppedOutRepos(
-      hostRepos,
+      filterReposForGroupFilter(hostRepos, filterState.filterProjectGroupIds ?? []),
       hidePoppedOutWorkspaces,
       ownershipIndex,
       defaultHostId,
@@ -164,6 +165,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     repos,
     visibleWorkspaceHostIds,
     workspaceHostScope,
+    filterState.filterProjectGroupIds,
     defaultHostId,
     hidePoppedOutWorkspaces,
     ownershipIndex,

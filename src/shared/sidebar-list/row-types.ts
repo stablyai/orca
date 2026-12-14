@@ -157,7 +157,12 @@ export type ProjectWindowMarkerRow = {
 }
 
 /** Stable create/repo identity only: subscribing to full progress records would rebuild the list on phase/loader churn. */
-export type PendingCreationRef = { creationId: string; repoId: string }
+export type PendingCreationRef = {
+  creationId: string
+  repoId: string
+  /** When set, group lookup prefers this host's registration over the one-per-id map. */
+  executionHostId?: string
+}
 
 export type Row =
   | GroupHeaderRow

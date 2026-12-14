@@ -148,6 +148,7 @@ export const hostViewSettingsSchema = z
         z.boolean()
       ),
       filterRepoIds: salvagedOptional('filterRepoIds', z.array(z.string())),
+      filterProjectGroupIds: salvagedOptional('filterProjectGroupIds', z.array(z.string())),
       collapsedGroups: salvagedOptional('collapsedGroups', z.array(z.string())),
       workspaceStatuses: salvagedOptional(
         'workspaceStatuses',
