@@ -10,6 +10,7 @@ import {
 import type { BotConnectors } from '../../shared/bot-event-sources'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getPresentStringFlag } from '../arguments/flags'
+import { quotePosixDoubleQuotedUnlessPlain } from '../../shared/shell/launch/shell-argument-quoting'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
@@ -160,7 +161,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       result,
       json,
       (value) =>
-        `Closed ${chatName(value)}. \`orca bot chats open ${value.chatId}\` brings it back.`
+        `Closed ${chatName(value)}. \`orca bot chats open ${value.chatId} --bot ${quotePosixDoubleQuotedUnlessPlain(value.bot)}\` brings it back.`
     )
   },
   'bot list': async ({ client, json }) => {
