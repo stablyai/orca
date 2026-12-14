@@ -202,36 +202,46 @@ export class LarkReplyDrainer {
     const claimed = this.deps.claimStatusCard
       ? await this.deps.claimStatusCard(client, externalId, deliveryIds, answerDeliveryId)
       : (await this.deps.recallStatusCard(client, externalId, deliveryIds), undefined)
-    const updateStatusCard = claimed
-      ? claimed.alreadyPatched
-        ? async () => true
-        : (card: LarkCard2) =>
-            updateOrRecallStatusCard(
-              client,
-              this.deps.stateStore,
-              appId,
-              claimed.messageId,
-              card,
-              answerDeliveryId
-            )
-      : undefined
-    if (outcome === 'no_answer') {
-      await deliverLarkCard(client, target, buildNoteCard(markdown), {
+    try {
+      const updateStatusCard = claimed
+        ? claimed.alreadyPatched
+          ? async () => {
+              await this.deps.stateStore.flush({ throwOnError: true })
+              return true
+            }
+          : (card: LarkCard2) =>
+              updateOrRecallStatusCard(
+                client,
+                this.deps.stateStore,
+                appId,
+                claimed.messageId,
+                card,
+                {
+                  answerDeliveryId,
+                  releaseClaim: claimed.release
+                }
+              )
+        : undefined
+      if (outcome === 'no_answer') {
+        await deliverLarkCard(client, target, buildNoteCard(markdown), {
+          replyInThreadDisabled: this.deps.replyInThreadDisabled,
+          uuid: answerDeliveryId,
+          updateStatusCard
+        })
+        return
+      }
+      const footerText =
+        outcome === 'answered' && tookMs !== undefined
+          ? `${target.botName} · Took ${Math.max(1, Math.round(tookMs / 1_000))}s`
+          : target.botName
+      await deliverLarkAnswer(client, target, markdown, footerText, {
         replyInThreadDisabled: this.deps.replyInThreadDisabled,
         uuid: answerDeliveryId,
         updateStatusCard
       })
-      return
+    } finally {
+      claimed?.release()
     }
-    const footerText =
-      outcome === 'answered' && tookMs !== undefined
-        ? `${target.botName} · Took ${Math.max(1, Math.round(tookMs / 1_000))}s`
-        : target.botName
-    await deliverLarkAnswer(client, target, markdown, footerText, {
-      replyInThreadDisabled: this.deps.replyInThreadDisabled,
-      uuid: answerDeliveryId,
-      updateStatusCard
-    })
   }
 
   private scheduleRetry(appId: string): void {

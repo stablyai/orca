@@ -6,7 +6,9 @@ import { larkReplyAccount, parseLarkConversationExternalId } from './lark-messag
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
 import {
+  acquireStatusCardUpdate,
   deletePendingStatusCard,
+  isStatusCardRecalling,
   isStatusCardUpdating,
   patchLiveStatusCard,
   settleTurnEndStatusCard,
@@ -23,6 +25,7 @@ export {
 export type ClaimedLarkStatusCard = {
   messageId: string
   alreadyPatched: boolean
+  release: () => void
 }
 
 /** Posts a Thinking/Stop card if absent, recalls superseded cards, and persists the active card. */
@@ -59,7 +62,11 @@ export async function activateTurnStatusCard(params: {
       }
     }
     for (const persisted of stateStore.listPendingStatusCards(turn.appId, externalId)) {
-      if (persisted.messageId !== turn.statusMessageId && !persisted.patchedAnswerDeliveryId) {
+      if (
+        persisted.messageId !== turn.statusMessageId &&
+        !persisted.patchedAnswerDeliveryId &&
+        !isStatusCardUpdating(stateStore, turn.appId, persisted.messageId)
+      ) {
         void deletePendingStatusCard(client, stateStore, turn.appId, persisted.messageId)
       }
     }
@@ -173,17 +180,20 @@ export async function claimAnsweredTurnStatusCard(
     deliveryIds,
     stateStore,
     answerDeliveryId
-  )
+  ).filter((card) => !stateStore || !isStatusCardRecalling(stateStore, card.appId, card.messageId))
   if (cards.length === 0) {
     return undefined
   }
   const primary = cards.findLast((card) => card.alreadyPatched) ?? cards.at(-1)!
+  const release = stateStore
+    ? acquireStatusCardUpdate(stateStore, primary.appId, primary.messageId)
+    : () => undefined
   for (const stale of cards) {
     if (stale.messageId !== primary.messageId) {
       await deletePendingStatusCard(client, stateStore, stale.appId, stale.messageId)
     }
   }
-  return { messageId: primary.messageId, alreadyPatched: primary.alreadyPatched }
+  return { messageId: primary.messageId, alreadyPatched: primary.alreadyPatched, release }
 }
 
 /** Recalls only the answered turn's card (in-memory or persisted from before restart): once that turn
@@ -266,7 +276,7 @@ export async function sweepOrphanLarkStatusCards(
   )
   for (const card of candidates) {
     if (card.deliveryIds.every((id) => !owedDeliveries.has(id))) {
-      if (card.patchConfirmed) {
+      if (card.patchedAnswerDeliveryId) {
         stateStore.removePendingStatusCard(appId, card.messageId)
       } else {
         await deletePendingStatusCard(client, stateStore, appId, card.messageId)

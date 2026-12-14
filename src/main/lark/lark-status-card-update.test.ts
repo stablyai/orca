@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -161,16 +161,24 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
     await service.start()
     await server.waitForClient(APP_SCOUT)
 
+    const waitForPendingCard = (svc: LarkHostService, deliveryId: string) =>
+      vi.waitFor(() => {
+        const card = svc.stateStore
+          .listPendingStatusCards(APP_SCOUT)
+          .find((entry) => entry.deliveryIds.includes(deliveryId))
+        expect(card).toBeDefined()
+        return card!
+      })
     const emit = (event: ConversationEvent) => {
       for (const listener of listeners) {
         listener(event)
       }
     }
-    return { server, service, buildService, starts, rows, emit }
+    return { dir, statePath, server, service, buildService, waitForPendingCard, starts, rows, emit }
   }
 
   it('updates the status card in place without recall on answered, stopped, failed, no_answer, >24KB, and group thread turns', async () => {
-    const { server, service, starts, rows, emit } = await createHarness()
+    const { server, service, waitForPendingCard, starts, rows, emit } = await createHarness()
     const externalId = larkConversationExternalId(APP_SCOUT, 'oc_dm_inplace')
 
     const sendDm = (messageId: string, text: string) =>
@@ -251,12 +259,8 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
       }
     ]
     for (const [idx, item] of outcomes.entries()) {
-      const sendsBefore = server.ops.filter((op) => op.kind === 'send').length
       await sendDm(item.msgId, `prompt ${idx}`)
-      await vi.waitFor(() =>
-        expect(server.ops.filter((op) => op.kind === 'send').length).toBe(sendsBefore + 1)
-      )
-      const card = server.ops.findLast((op) => op.kind === 'send')!
+      const card = await waitForPendingCard(service, item.msgId)
       rows.push({
         account: larkReplyAccount(APP_SCOUT),
         deliveryId: item.msgId,
@@ -289,12 +293,8 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
     }
 
     // 3) >24KB answer updates the status card in place with the summary card and posts reply.md.
-    const sendsBeforeLong = server.ops.filter((op) => op.kind === 'send').length
     await sendDm('om_dm_long', 'write a very long report')
-    await vi.waitFor(() =>
-      expect(server.ops.filter((op) => op.kind === 'send').length).toBe(sendsBeforeLong + 1)
-    )
-    const longCard = server.ops.findLast((op) => op.kind === 'send')!
+    const longCard = await waitForPendingCard(service, 'om_dm_long')
     rows.push({
       account: larkReplyAccount(APP_SCOUT),
       deliveryId: 'om_dm_long',
@@ -495,19 +495,21 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
     let failSentCount = 1
     let blockSent = false
     const crashAckReached = Promise.withResolvers<void>()
-    const { server, service, buildService, starts, rows } = await createHarness({
-      persistState: true,
-      onJournalSent: () => {
-        if (failSentCount > 0) {
-          failSentCount -= 1
-          throw new Error('journal_sent_failed')
-        }
-        if (blockSent) {
-          crashAckReached.resolve()
-          throw new Error('simulated_crash_before_ack')
+    const { server, service, buildService, waitForPendingCard, starts, rows } = await createHarness(
+      {
+        persistState: true,
+        onJournalSent: () => {
+          if (failSentCount > 0) {
+            failSentCount -= 1
+            throw new Error('journal_sent_failed')
+          }
+          if (blockSent) {
+            crashAckReached.resolve()
+            throw new Error('simulated_crash_before_ack')
+          }
         }
       }
-    })
+    )
     const externalId = larkConversationExternalId(APP_SCOUT, 'oc_dm_b2')
 
     // 1) In-process retry after journal.sent throws once: retry skips re-patching and posts no second card.
@@ -561,8 +563,7 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
         content: JSON.stringify({ text: 'second question' })
       }
     })
-    await vi.waitFor(() => expect(server.ops.filter((op) => op.kind === 'send')).toHaveLength(2))
-    const card2 = server.ops.findLast((op) => op.kind === 'send')!
+    const card2 = await waitForPendingCard(service, 'om_dm_b2_crash')
 
     blockSent = true
     rows.push({
@@ -604,6 +605,80 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
       server.ops.filter((op) => op.kind === 'patch' && op.messageId === card2.messageId)
     ).toHaveLength(1)
     expect(server.ops.filter((op) => op.kind === 'send')).toHaveLength(2)
+    expect(server.ops.filter((op) => op.kind === 'delete')).toEqual([])
+  })
+
+  it('does not ack or recall a patched answer card when persisting patch confirmation fails', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { statePath, server, service, waitForPendingCard, rows } = await createHarness({
+      persistState: true
+    })
+    const externalId = larkConversationExternalId(APP_SCOUT, 'oc_dm_disk_fail')
+
+    await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
+      sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
+      message: {
+        message_id: 'om_dm_disk_fail',
+        chat_id: 'oc_dm_disk_fail',
+        chat_type: 'p2p',
+        message_type: 'text',
+        content: JSON.stringify({ text: 'check durability' })
+      }
+    })
+    const card = await waitForPendingCard(service, 'om_dm_disk_fail')
+    await service.stateStore.flush()
+
+    // Let pre-PATCH flush succeed, then break disk writes during the post-PATCH confirmation flush.
+    const realFlush = service.stateStore.flush.bind(service.stateStore)
+    let strictFlushCalls = 0
+    vi.spyOn(service.stateStore, 'flush').mockImplementation(async (options) => {
+      if (options?.throwOnError) {
+        strictFlushCalls += 1
+        if (strictFlushCalls === 2) {
+          rmSync(statePath, { force: true })
+          mkdirSync(statePath)
+        }
+      }
+      return realFlush(options)
+    })
+
+    rows.push({
+      account: larkReplyAccount(APP_SCOUT),
+      deliveryId: 'om_dm_disk_fail',
+      conversation: { source: 'lark', externalId },
+      sessionId: 'sess_disk',
+      epoch: 'ep_1',
+      messageId: 'm_disk',
+      queued: false,
+      fill: {
+        outcome: 'answered',
+        answerDeliveryId: 'om_dm_disk_fail',
+        prose: 'Answer written even when disk glitches.',
+        tookMs: 2_000,
+        filledAt: 1_700_000_002_000
+      }
+    })
+    service.repliesFilled()
+
+    await vi.waitFor(() => expect(strictFlushCalls).toBeGreaterThanOrEqual(3))
+    await vi.waitFor(() =>
+      expect(server.ops.some((op) => op.kind === 'patch' && op.messageId === card.messageId)).toBe(
+        true
+      )
+    )
+    // While disk writes fail, the row stays unacked and the patched answer card is never recalled or doubled.
+    expect(rows).toHaveLength(1)
+    expect(server.ops.filter((op) => op.kind === 'delete')).toEqual([])
+    expect(server.ops.filter((op) => op.kind === 'send')).toHaveLength(1)
+
+    // Restoring writability lets the retry flush confirmation, ack the journal, and drop the entry without recall.
+    rmdirSync(statePath)
+    await vi.waitFor(() => expect(rows).toEqual([]))
+    await vi.waitFor(() => expect(service.stateStore.listPendingStatusCards(APP_SCOUT)).toEqual([]))
+    expect(
+      server.ops.filter((op) => op.kind === 'patch' && op.messageId === card.messageId)
+    ).toHaveLength(1)
+    expect(server.ops.filter((op) => op.kind === 'send')).toHaveLength(1)
     expect(server.ops.filter((op) => op.kind === 'delete')).toEqual([])
   })
 })

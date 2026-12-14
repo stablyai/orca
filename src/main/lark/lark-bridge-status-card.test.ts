@@ -336,11 +336,55 @@ describe('LarkBridge status card recall', () => {
 
     owed.push(answeredRow(1, 'oc_dm'))
     const drainPromise = bridge.drainReplies(APP)
-    await Promise.resolve()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(patchOrder).toEqual(['activity:start'])
     activityGate.resolve()
     await drainPromise
 
     expect(patchOrder).toEqual(['activity:start', 'activity:end', 'answer'])
+    close()
+  })
+
+  it('does not let a concurrent inbound message recall a status card whose final update is in flight', async () => {
+    const { bridge, routed, owed, deleted, emitActivity, advanceNow, raw, close } = setup({
+      outcome: 'accepted'
+    })
+    const activityGate = Promise.withResolvers<void>()
+    let firstPatch = true
+    vi.spyOn(raw, 'patchCardMessage').mockImplementation(async () => {
+      if (firstPatch) {
+        firstPatch = false
+        await activityGate.promise
+      }
+    })
+
+    await bridge.dispatchInbound(routed('om_msg_0001'))
+    advanceNow(10_000)
+    emitActivity('Reading files…')
+    await vi.waitFor(() => expect(raw.patchCardMessage).toHaveBeenCalledTimes(1))
+
+    // Answer 1 claims om_card_1 and waits on the in-flight activity PATCH before writing patchedAnswerDeliveryId.
+    owed.push(answeredRow(1, 'oc_dm'))
+    const drainPromise = bridge.drainReplies(APP)
+    await new Promise<void>((resolve) => setImmediate(resolve))
+
+    // Inbound 2 arrives while Answer 1 holds final-update ownership of om_card_1: must not recall om_card_1.
+    await bridge.dispatchInbound(routed('om_msg_0002'))
+    expect(deleted).toEqual([])
+
+    activityGate.resolve()
+    await drainPromise
+
+    expect(deleted).toEqual([])
+    expect(raw.patchCardMessage).toHaveBeenCalledTimes(2)
+    expect(raw.patchCardMessage).toHaveBeenLastCalledWith(
+      'om_card_1',
+      expect.objectContaining({
+        body: expect.objectContaining({
+          elements: expect.arrayContaining([expect.objectContaining({ content: 'answer 1' })])
+        })
+      })
+    )
     close()
   })
 })

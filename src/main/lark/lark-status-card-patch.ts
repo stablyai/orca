@@ -6,9 +6,9 @@ import type { LarkRestClient } from './lark-rest-client'
 import { pairKey, type LarkPendingStatusCard } from './lark-state-codec'
 import type { LarkStateStore } from './lark-state-store'
 
-// Only one DELETE or final PATCH per card when turn end and outbox drain race, even if the client reconnects.
+// Coordinate DELETE and final PATCH ownership per card across concurrent inbound, activity, and drain paths.
 const recallsInFlight = new WeakMap<LarkStateStore, Set<string>>()
-const updatesInFlight = new WeakMap<LarkStateStore, Set<string>>()
+const updatesInFlight = new WeakMap<LarkStateStore, Map<string, number>>()
 const activityPatchesInFlight = new WeakMap<LarkStateStore, Map<string, Promise<void>>>()
 
 function cardSetFor(
@@ -23,12 +23,48 @@ function cardSetFor(
   return set
 }
 
+export function isStatusCardRecalling(
+  stateStore: LarkStateStore,
+  appId: string,
+  messageId: string
+): boolean {
+  return recallsInFlight.get(stateStore)?.has(pairKey(appId, messageId)) ?? false
+}
+
 export function isStatusCardUpdating(
   stateStore: LarkStateStore,
   appId: string,
   messageId: string
 ): boolean {
-  return updatesInFlight.get(stateStore)?.has(pairKey(appId, messageId)) ?? false
+  return (updatesInFlight.get(stateStore)?.get(pairKey(appId, messageId)) ?? 0) > 0
+}
+
+/** Acquires refcounted final-update ownership for a card so concurrent recalls cannot delete it. */
+export function acquireStatusCardUpdate(
+  stateStore: LarkStateStore,
+  appId: string,
+  messageId: string
+): () => void {
+  let counts = updatesInFlight.get(stateStore)
+  if (!counts) {
+    counts = new Map<string, number>()
+    updatesInFlight.set(stateStore, counts)
+  }
+  const key = pairKey(appId, messageId)
+  counts.set(key, (counts.get(key) ?? 0) + 1)
+  let released = false
+  return () => {
+    if (released) {
+      return
+    }
+    released = true
+    const next = (counts.get(key) ?? 1) - 1
+    if (next <= 0) {
+      counts.delete(key)
+    } else {
+      counts.set(key, next)
+    }
+  }
 }
 
 /** Serializes intermediate activity patches per card so a final answer patch can wait for them. */
@@ -49,7 +85,7 @@ export async function patchLiveStatusCard(
   const run = (prev ? prev.then(() => undefined) : Promise.resolve()).then(async () => {
     if (
       !stateStore.hasPendingStatusCard(appId, messageId) ||
-      updatesInFlight.get(stateStore)?.has(key)
+      isStatusCardUpdating(stateStore, appId, messageId)
     ) {
       return
     }
@@ -73,19 +109,31 @@ function findPendingCard(
   return stateStore.listPendingStatusCards(appId).find((card) => card.messageId === messageId)
 }
 
+function writeCardPatchStateInMemory(
+  stateStore: LarkStateStore,
+  appId: string,
+  messageId: string,
+  patch: { patchedAnswerDeliveryId?: string; patchConfirmed?: boolean }
+): boolean {
+  const existing = findPendingCard(stateStore, appId, messageId)
+  if (!existing) {
+    return false
+  }
+  const { patchedAnswerDeliveryId: _p, patchConfirmed: _c, ...base } = existing
+  stateStore.upsertPendingStatusCard({ ...base, ...patch })
+  return true
+}
+
 async function setCardPatchState(
   stateStore: LarkStateStore,
   appId: string,
   messageId: string,
   patch: { patchedAnswerDeliveryId?: string; patchConfirmed?: boolean }
 ): Promise<void> {
-  const existing = findPendingCard(stateStore, appId, messageId)
-  if (!existing) {
+  if (!writeCardPatchStateInMemory(stateStore, appId, messageId, patch)) {
     return
   }
-  const { patchedAnswerDeliveryId: _p, patchConfirmed: _c, ...base } = existing
-  stateStore.upsertPendingStatusCard({ ...base, ...patch })
-  await stateStore.flush()
+  await stateStore.flush({ throwOnError: true })
 }
 
 /** Updates a pending status card in place; on failure recalls it and returns false for new-card fallback. */
@@ -95,18 +143,19 @@ export async function updateOrRecallStatusCard(
   appId: string,
   messageId: string,
   card: LarkCard2,
-  answerDeliveryId?: string
+  options: { answerDeliveryId?: string; releaseClaim?: () => void } = {}
 ): Promise<boolean> {
+  const { answerDeliveryId, releaseClaim } = options
   const key = pairKey(appId, messageId)
   if (
     stateStore &&
-    (recallsInFlight.get(stateStore)?.has(key) ||
+    (isStatusCardRecalling(stateStore, appId, messageId) ||
       !stateStore.hasPendingStatusCard(appId, messageId))
   ) {
     return false
   }
-  const activeUpdates = stateStore ? cardSetFor(updatesInFlight, stateStore) : undefined
-  activeUpdates?.add(key)
+  const releaseOwn = stateStore ? acquireStatusCardUpdate(stateStore, appId, messageId) : undefined
+  let patchSucceeded = false
   try {
     if (stateStore) {
       await activityPatchesInFlight.get(stateStore)?.get(key)
@@ -118,6 +167,7 @@ export async function updateOrRecallStatusCard(
       }
     }
     await client.patchCardMessage(messageId, card)
+    patchSucceeded = true
     if (stateStore) {
       if (answerDeliveryId) {
         await setCardPatchState(stateStore, appId, messageId, {
@@ -130,8 +180,18 @@ export async function updateOrRecallStatusCard(
     }
     return true
   } catch (error) {
+    if (patchSucceeded) {
+      // Card already holds the answer: keep patchConfirmed in memory, never recall, and fail so the outbox retries durability.
+      console.warn('[lark-bridge] failed to persist patched status card state; will retry', {
+        appId,
+        messageId,
+        error
+      })
+      throw error
+    }
     if (stateStore && answerDeliveryId) {
-      await setCardPatchState(stateStore, appId, messageId, {})
+      writeCardPatchStateInMemory(stateStore, appId, messageId, {})
+      await stateStore.flush()
     }
     console.warn('[lark-bridge] status card update failed; falling back to recall and new card', {
       appId,
@@ -139,8 +199,9 @@ export async function updateOrRecallStatusCard(
       error
     })
   } finally {
-    activeUpdates?.delete(key)
+    releaseOwn?.()
   }
+  releaseClaim?.()
   await deletePendingStatusCard(client, stateStore, appId, messageId)
   return false
 }
@@ -159,7 +220,12 @@ export async function deletePendingStatusCard(
   const inFlight = cardSetFor(recallsInFlight, stateStore)
   const key = pairKey(appId, messageId)
   const existing = findPendingCard(stateStore, appId, messageId)
-  if (inFlight.has(key) || !existing || existing.patchConfirmed) {
+  if (
+    inFlight.has(key) ||
+    isStatusCardUpdating(stateStore, appId, messageId) ||
+    !existing ||
+    existing.patchedAnswerDeliveryId
+  ) {
     return
   }
   inFlight.add(key)

@@ -142,6 +142,21 @@ export function parseSnapshot(raw: string): LarkStateSnapshot | 'corrupt' | 'new
   return typeof version === 'number' && version > 1 ? 'newer' : 'corrupt'
 }
 
+export function listForApp<T extends { appId: string }>(
+  values: Iterable<T>,
+  appId: string,
+  sortByDesc: (entry: T) => number
+): T[] {
+  const out: T[] = []
+  for (const entry of values) {
+    if (entry.appId === appId) {
+      out.push({ ...entry })
+    }
+  }
+  out.sort((a, b) => sortByDesc(b) - sortByDesc(a))
+  return out
+}
+
 export function deleteForApp(map: Map<string, { appId: string }>, appId: string): boolean {
   let changed = false
   for (const [key, entry] of map) {
@@ -175,6 +190,23 @@ export async function readSnapshotFile(
     return { status: 'backup' }
   }
   return { status: 'ok', snapshot }
+}
+
+export function serializeSnapshot(snapshot: {
+  threads: Iterable<LarkThreadRecord>
+  seenPeople: Iterable<LarkSeenPerson>
+  seenMessages: Iterable<{ appId: string; messageId: string; seenAt: number }>
+  pendingStatusCards: LarkPendingStatusCard[]
+}): string {
+  return JSON.stringify({
+    version: 1,
+    threads: [...snapshot.threads],
+    seenPeople: [...snapshot.seenPeople],
+    seenMessages: [...snapshot.seenMessages],
+    ...(snapshot.pendingStatusCards.length > 0
+      ? { pendingStatusCards: snapshot.pendingStatusCards }
+      : {})
+  })
 }
 
 export async function writeSnapshotFile(filePath: string, payload: string): Promise<void> {
