@@ -340,6 +340,8 @@ export function NativeChatMessageList({
             onJump={navigation.jumpToLatest}
             label={scope.regionLabel}
             memoryKey={transcriptKey}
+            extendBehindDock={!scope.inSheet}
+            isVisible={isVisible}
             overlays={
               <>
                 <NativeChatMessageRail
