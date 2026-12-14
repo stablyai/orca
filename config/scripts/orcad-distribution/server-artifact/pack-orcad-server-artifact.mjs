@@ -188,10 +188,12 @@ if command -v readlink >/dev/null 2>&1 && resolved=$(readlink -f -- "$self" 2>/d
   self=$resolved
 fi
 root=$(CDPATH= cd -- "$(dirname -- "$self")/.." && pwd -P)
-if [ -n "\${NODE_OPTIONS:-}\${BUN_OPTIONS:-}" ]; then
-  ORCA_NODE_CA_OPTIONS="\${ORCA_NODE_CA_OPTIONS:-} \${NODE_OPTIONS:-} \${BUN_OPTIONS:-}"
-  export ORCA_NODE_CA_OPTIONS
-fi
+case " \${NODE_OPTIONS:-} \${BUN_OPTIONS:-} " in
+  *--use[-_]system[-_]ca*|*--no[-_]use[-_]system[-_]ca*|*--use[-_]bundled[-_]ca*|*--use[-_]openssl[-_]ca*|*--experimental[-_]config[-_]file*|*--experimental[-_]default[-_]config[-_]file*)
+    ORCA_OS_CA_POLICY_SET=1
+    export ORCA_OS_CA_POLICY_SET
+    ;;
+esac
 unset ORCA_APP_EXECUTABLE ORCA_SERVE_RUNTIME BUN_OPTIONS BUN_BE_BUN NODE_OPTIONS NODE_REPL_EXTERNAL_MODULE ELECTRON_RUN_AS_NODE
 if [ -f "$root/${SLOT_DIR}/.aot" ] && [ "$(cat "$root/${SLOT_DIR}/.aot" 2>/dev/null)" = "1" ]; then
   exec "$root/${SLOT_DIR}/orcad" --orca-internal-child cli "$@"

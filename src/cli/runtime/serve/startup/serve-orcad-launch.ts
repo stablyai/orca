@@ -11,6 +11,10 @@ import { runProcess, spawnProcess } from '@orca/process-host'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { deleteEnvKeys } from '../../../../shared/runtime/install-sibling-require'
 import {
+  hasStrippedCaPolicy,
+  ORCA_OS_CA_POLICY_SET_ENV
+} from '../../../../shared/network/os-ca-policy'
+import {
   ORCAD_LOCAL_SERVE_SELECTION_ENTRY,
   ORCAD_LOCAL_SERVE_SELECTION_FLAGS as FLAGS,
   SERVE_RUNTIME_ENV,
@@ -144,15 +148,9 @@ export function orcadServeProcessSpec(
   }
   const inherited: ProcessSpec['stdio'] =
     args.recipeJson === true ? ['ignore', 'pipe', 'inherit'] : 'inherit'
-  // Preserve stripped BUN_OPTIONS for orcad's CA policy check without replaying arbitrary Bun flags.
-  const bunOptions = Object.entries(env)
-    .filter(([key, value]) => key.toUpperCase() === 'BUN_OPTIONS' && Boolean(value))
-    .map(([, value]) => value)
-    .join(' ')
-  if (bunOptions) {
-    env.ORCA_NODE_CA_OPTIONS = env.ORCA_NODE_CA_OPTIONS
-      ? `${env.ORCA_NODE_CA_OPTIONS} ${bunOptions}`
-      : bunOptions
+  // Preserve stripped BUN_OPTIONS / parent execArgv CA policy as a boolean skip signal without replaying flags.
+  if (hasStrippedCaPolicy(env, ['BUN_OPTIONS'], process.execArgv)) {
+    env[ORCA_OS_CA_POLICY_SET_ENV] = '1'
   }
   // Inherited BUN_BE_BUN would run compiled orcad as a plain interpreter; BUN_OPTIONS still runs in compiled binaries.
   deleteEnvKeys(env, ['BUN_BE_BUN', 'BUN_OPTIONS'])

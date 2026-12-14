@@ -45,7 +45,7 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
       "Copies of a machine image share the server's pairing identity. Set ORCA_INSTANCE_ID to a value unique to each instance, or run `orca serve reset-identity` on each copy.",
       'Experimental and off by default: set ORCA_TERMINAL_PROCESS_CEILING=<n> (64 or more) before the terminal host starts to have the OS cap how many processes each terminal may run (Linux, through a systemd user scope per terminal, which needs a user manager that outlives logout; Windows, through a job per terminal). `orca serve` reports the ceiling as on or off, with the reason.',
       'Off by default: set ORCA_TERMINAL_MEMORY_MAX=<size> (256M or more) and ORCA_TERMINAL_MEMORY_SWAP_MAX=<size> (0 for no swap) before the terminal host starts to cap the memory and swap of each terminal on Linux, through the same per-terminal systemd user scope. A terminal over its limit has its largest process OOM-killed; the host and other terminals keep running. Sizes take K, M, G or T. A limit the host cannot enforce is skipped and logged in the terminal host log. No effect on macOS or Windows.',
-      'The orcad server trusts the host OS certificate store for its own HTTPS calls unless Node certificate settings are configured; set NODE_USE_SYSTEM_CA=0 to turn this off.'
+      "The orcad server adds the host OS certificate store to its own HTTPS calls unless Node certificate settings are configured; set NODE_USE_SYSTEM_CA=0 to stop Orca from adding them (does not remove the runtime's own trust)."
     ],
     examples: [
       'orca serve',

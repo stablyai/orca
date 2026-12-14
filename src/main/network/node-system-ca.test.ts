@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer as createHttpsServer, type Server as HttpsServer } from 'node:https'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -21,6 +22,56 @@ const after = [...tls.getCACertificates('default')]
 process.stdout.write(JSON.stringify({ ca: ca ?? null, before, after, systemCount: system.length }))
 `
 
+const HANDSHAKE_PROBE_SCRIPT = `
+import { createRequire } from 'node:module'
+import * as tls from 'node:tls'
+import {
+  directFetchWithOsTrust,
+  enableOsTrustForOrcaRequests,
+  getOsTrustCa
+} from ${JSON.stringify(HELPER_URL)}
+
+const { Agent, setGlobalDispatcher } = createRequire(${JSON.stringify(HELPER_URL)})('undici')
+
+const mode = process.argv[2]
+const url = process.argv[3]
+const certB = process.env.TEST_CERT_B ?? ''
+enableOsTrustForOrcaRequests()
+
+if (mode === 'global-dispatcher') {
+  setGlobalDispatcher(new Agent({ connect: { ca: [certB] } }))
+  let rejected = false
+  try {
+    await directFetchWithOsTrust(url)
+  } catch {
+    rejected = true
+  }
+  process.stdout.write(JSON.stringify({ rejected }))
+} else if (mode === 'default-dispatcher') {
+  const res = await directFetchWithOsTrust(url)
+  process.stdout.write(JSON.stringify({ status: res.status }))
+} else if (mode === 'post-resolution-restrict') {
+  const first = await getOsTrustCa()
+  const firstRes = await directFetchWithOsTrust(url)
+  tls.setDefaultCACertificates([certB])
+  const second = await getOsTrustCa()
+  let secondRejected = false
+  try {
+    await directFetchWithOsTrust(url)
+  } catch {
+    secondRejected = true
+  }
+  process.stdout.write(
+    JSON.stringify({
+      firstCount: first?.length ?? 0,
+      firstStatus: firstRes.status,
+      secondCa: second ?? null,
+      secondRejected
+    })
+  )
+}
+`
+
 type ProbeResult = {
   ca: string[] | null
   before: string[]
@@ -31,50 +82,71 @@ type ProbeResult = {
 describe('node-system-ca security boundary', () => {
   let workDir: string
   let fixtureCert: string
+  let fixtureCertB: string
   let fixtureCaPath: string
   let emptyCertDir: string
   let probePath: string
+  let handshakeProbePath: string
   let preloadPath: string
   let bundledConfigPath: string
   let noSystemConfigPath: string
+  let httpsServer: HttpsServer
+  let httpsPort: number
 
-  beforeAll(() => {
+  beforeAll(async () => {
     workDir = mkdtempSync(join(tmpdir(), 'orca-system-ca-'))
     const fixture = createSelfSignedCertForHost('127.0.0.1')
+    const fixtureB = createSelfSignedCertForHost('127.0.0.1')
     fixtureCert = fixture.cert
+    fixtureCertB = fixtureB.cert
     fixtureCaPath = join(workDir, 'fixture-ca.pem')
     emptyCertDir = join(workDir, 'empty-certs')
     probePath = join(workDir, 'probe.mjs')
+    handshakeProbePath = join(workDir, 'handshake-probe.mjs')
     preloadPath = join(workDir, 'preload.mjs')
     bundledConfigPath = join(workDir, 'bundled.config.json')
     noSystemConfigPath = join(workDir, 'no-system.config.json')
 
     writeFileSync(fixtureCaPath, fixtureCert)
     writeFileSync(probePath, PROBE_SCRIPT)
+    writeFileSync(handshakeProbePath, HANDSHAKE_PROBE_SCRIPT)
     writeFileSync(
       preloadPath,
       `import * as tls from 'node:tls'\ntls.setDefaultCACertificates([${JSON.stringify(fixtureCert)}])\n`
     )
     writeFileSync(bundledConfigPath, JSON.stringify({ nodeOptions: { 'use-bundled-ca': true } }))
     writeFileSync(noSystemConfigPath, JSON.stringify({ nodeOptions: { 'use-system-ca': false } }))
+
+    httpsServer = createHttpsServer({ key: fixture.key, cert: fixture.cert }, (_req, res) => {
+      res.writeHead(200).end('ok')
+    })
+    await new Promise<void>((resolve, reject) => {
+      httpsServer.once('error', reject)
+      httpsServer.listen(0, '127.0.0.1', () => {
+        const addr = httpsServer.address()
+        if (!addr || typeof addr === 'string') {
+          reject(new Error('Expected TCP address'))
+          return
+        }
+        httpsPort = addr.port
+        resolve()
+      })
+    })
   })
 
-  afterAll(() => {
+  afterAll(async () => {
+    await new Promise<void>((resolve) => httpsServer.close(() => resolve()))
     rmSync(workDir, { recursive: true, force: true })
   })
 
-  async function runProbe(opts: {
-    nodeArgs?: string[]
-    scriptArgs?: string[]
-    env?: Record<string, string | undefined>
-  }): Promise<ProbeResult> {
+  function cleanProbeEnv(extra?: Record<string, string | undefined>): NodeJS.ProcessEnv {
     const baseEnv: Record<string, string | undefined> = { ...process.env }
     for (const key of [
       'NODE_USE_SYSTEM_CA',
       'NODE_EXTRA_CA_CERTS',
       'NODE_OPTIONS',
       'ORCA_NODE_OPTIONS',
-      'ORCA_NODE_CA_OPTIONS',
+      'ORCA_OS_CA_POLICY_SET',
       'BUN_OPTIONS',
       'SSL_CERT_FILE',
       'SSL_CERT_DIR'
@@ -85,11 +157,18 @@ describe('node-system-ca security boundary', () => {
       baseEnv.SSL_CERT_FILE = fixtureCaPath
       baseEnv.SSL_CERT_DIR = emptyCertDir
     }
-    const env = { ...baseEnv, ...opts.env }
+    return { ...baseEnv, ...extra }
+  }
+
+  async function runProbe(opts: {
+    nodeArgs?: string[]
+    scriptArgs?: string[]
+    env?: Record<string, string | undefined>
+  }): Promise<ProbeResult> {
     const { stdout } = await execFileAsync(
       process.execPath,
       [...(opts.nodeArgs ?? []), probePath, ...(opts.scriptArgs ?? [])],
-      { env, cwd: workDir }
+      { env: cleanProbeEnv(opts.env), cwd: workDir }
     )
     const parsed: ProbeResult = JSON.parse(stdout)
     return parsed
@@ -122,15 +201,12 @@ describe('node-system-ca security boundary', () => {
       { name: 'NODE_USE_SYSTEM_CA=0', env: { NODE_USE_SYSTEM_CA: '0' } },
       { name: 'NODE_USE_SYSTEM_CA=1', env: { NODE_USE_SYSTEM_CA: '1' } },
       { name: 'NODE_EXTRA_CA_CERTS', env: { NODE_EXTRA_CA_CERTS: fixtureCaPath } },
+      { name: 'ORCA_OS_CA_POLICY_SET=1', env: { ORCA_OS_CA_POLICY_SET: '1' } },
       ...cliFlags.map((flag) => ({ name: `execArgv ${flag}`, nodeArgs: [flag] })),
       ...cliFlags.map((flag) => ({ name: `NODE_OPTIONS ${flag}`, env: { NODE_OPTIONS: flag } })),
       ...cliFlags.map((flag) => ({
         name: `ORCA_NODE_OPTIONS ${flag}`,
         env: { ORCA_NODE_OPTIONS: flag }
-      })),
-      ...cliFlags.map((flag) => ({
-        name: `ORCA_NODE_CA_OPTIONS ${flag}`,
-        env: { ORCA_NODE_CA_OPTIONS: flag }
       })),
       {
         name: 'config file use-bundled-ca (execArgv)',
@@ -162,5 +238,44 @@ describe('node-system-ca security boundary', () => {
       expect(result.ca, name).toBeNull()
       expect(result.after, name).toEqual(result.before)
     }
+  })
+
+  it('honors a restrictive global fetch dispatcher and post-resolution setDefaultCACertificates on real handshakes', async () => {
+    if (process.platform !== 'linux') {
+      return
+    }
+    const url = `https://127.0.0.1:${httpsPort}/`
+    const env = cleanProbeEnv({ TEST_CERT_B: fixtureCertB })
+
+    const [defaultRun, restrictedGlobalRun, postRestrictRun] = await Promise.all([
+      execFileAsync(process.execPath, [handshakeProbePath, 'default-dispatcher', url], {
+        env,
+        cwd: workDir
+      }),
+      execFileAsync(process.execPath, [handshakeProbePath, 'global-dispatcher', url], {
+        env,
+        cwd: workDir
+      }),
+      execFileAsync(process.execPath, [handshakeProbePath, 'post-resolution-restrict', url], {
+        env,
+        cwd: workDir
+      })
+    ])
+
+    const defaultOut: { status: number } = JSON.parse(defaultRun.stdout)
+    const restrictedGlobalOut: { rejected: boolean } = JSON.parse(restrictedGlobalRun.stdout)
+    const postRestrictOut: {
+      firstCount: number
+      firstStatus: number
+      secondCa: string[] | null
+      secondRejected: boolean
+    } = JSON.parse(postRestrictRun.stdout)
+
+    expect(defaultOut.status).toBe(200)
+    expect(restrictedGlobalOut.rejected).toBe(true)
+    expect(postRestrictOut.firstCount).toBeGreaterThan(0)
+    expect(postRestrictOut.firstStatus).toBe(200)
+    expect(postRestrictOut.secondCa).toBeNull()
+    expect(postRestrictOut.secondRejected).toBe(true)
   })
 })
