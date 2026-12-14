@@ -224,12 +224,9 @@ export function SshTargetCard({
 
       <div className="min-w-0 grow basis-52">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <TruncatedSidebarLabel
-            text={target.label}
-            className="max-w-full text-sm font-medium"
-            tooltipSide="top"
-            tooltipSideOffset={4}
-          />
+          <span className="min-w-0 max-w-full text-sm font-medium">
+            <TruncatedSidebarLabel text={target.label} tooltipSide="top" tooltipSideOffset={4} />
+          </span>
           {servedByOrcaServer ? (
             <Badge variant="hostContext" className="self-center">
               {t('auto.components.settings.SshTargetCard.orcaServer', 'Orca server')}
