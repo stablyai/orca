@@ -131,6 +131,7 @@ export type AgentStatusSlice = {
   clearMigrationUnsupportedPty: (ptyId: string) => void
 
   removeAgentStatus: (paneKey: string) => void
+  removeAgentStatuses: (paneKeys: readonly string[]) => void
 
   /** End process occupancy while a source-approved sleeping pane still owns its Done. */
   retireAgentStatusProcess: (paneKey: string, ptyId?: string) => void

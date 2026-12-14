@@ -1,5 +1,4 @@
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { isLocalHookConnectionId } from '../../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { clearAgentHookCompletionCoordinator } from '../../../components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 import { useAppStore } from '../../../store/index'
@@ -101,18 +100,24 @@ export function pruneMissingLocalRowsAfterReconnect(
     ...burstQueue.map((e) => e.paneKey),
     ...liveDuringPull
   ])
+  const toRemove: string[] = []
   for (const [paneKey, existing] of Array.from(store.agentStatusByPaneKey.entries())) {
+    // Only prune strictly local hook-server rows (`connectionId === null`, not process-derived); preserve WSL-host, remote, structured, and sleeping rows.
     if (
       keepPaneKeys.has(paneKey) ||
       existing.structuredHostOwned === true ||
       chatPaneKeySessionId(paneKey) !== null ||
       existing.paneSleep ||
-      !isLocalHookConnectionId(existing.connectionId ?? null)
+      existing.connectionId !== null ||
+      existing.observation?.origin === 'process'
     ) {
       continue
     }
     clearAgentHookCompletionCoordinator(paneKey)
-    store.removeAgentStatus(paneKey)
+    toRemove.push(paneKey)
+  }
+  if (toRemove.length > 0) {
+    store.removeAgentStatuses(toRemove)
   }
 }
 
@@ -121,16 +126,18 @@ export function loadMigrationUnsupportedSnapshotIfCurrent(isCurrent: () => boole
   if (typeof getSnapshot !== 'function') {
     return
   }
-  void getSnapshot().then((entries) => {
-    const store = useAppStore.getState()
-    if (!isCurrent() || !store.workspaceSessionReady) {
-      return
-    }
-    const index = createAgentStatusPaneRoutingIndex(store)
-    for (const entry of entries) {
-      if (entry.paneKey && resolvePaneKeyFromRoutingIndex(index, entry.paneKey).exists) {
-        store.setMigrationUnsupportedPty(entry)
+  void getSnapshot()
+    .then((entries) => {
+      const store = useAppStore.getState()
+      if (!isCurrent() || !store.workspaceSessionReady) {
+        return
       }
-    }
-  })
+      const index = createAgentStatusPaneRoutingIndex(store)
+      for (const entry of entries) {
+        if (entry.paneKey && resolvePaneKeyFromRoutingIndex(index, entry.paneKey).exists) {
+          store.setMigrationUnsupportedPty(entry)
+        }
+      }
+    })
+    .catch(() => {})
 }

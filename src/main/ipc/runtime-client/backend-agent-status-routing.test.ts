@@ -133,6 +133,9 @@ describe('backend agentStatus IPC & hook intake routing', () => {
       statusHooksEnabled: true
     })
     const applyAgentListUpdate = vi.fn()
+    const setAgentListPublication = vi.fn()
+    const ingestSyntheticTitleFrame = vi.fn()
+    let cleanupSenderCb: ((id: number) => void) | undefined
     const runtime = {
       getAgentStatusTerminalHandleForPaneKey: () => undefined,
       getAgentStatusOrchestrationContextForPaneKey: () => undefined,
@@ -140,7 +143,10 @@ describe('backend agentStatus IPC & hook intake routing', () => {
       getLaunchStatementForPaneKey: () => undefined,
       ptyOfStatusPane: () => null,
       terminalWorkerRestartOffers: { list: () => [] },
-      applyAgentListUpdate
+      applyAgentListUpdate,
+      setAgentListPublication,
+      ingestSyntheticTitleFrame,
+      getTrackedPtyTitle: () => null
     } as unknown as OrcaRuntimeService
     const coreIpcHost = createBackendCoreIpcHost()
     const callRuntimeControl = async (method: string, params: unknown, signal?: AbortSignal) =>
@@ -157,13 +163,22 @@ describe('backend agentStatus IPC & hook intake routing', () => {
       { callRuntimeControl },
       { trackSender: () => {}, getBackendIncarnation: () => 'inc-1' }
     )
-    const hostSend = (senderId: number | null, channel: string, args: unknown[]) =>
-      void forwarder.handleRuntimeControl(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, {
-        op: 'send',
-        senderId,
-        channel,
-        args
-      })
+    let inFlightHostSends = 0
+    let maxInFlightHostSends = 0
+    const hostSend = async (senderId: number | null, channel: string, args: unknown[]) => {
+      inFlightHostSends += 1
+      maxInFlightHostSends = Math.max(maxInFlightHostSends, inFlightHostSends)
+      try {
+        await forwarder.handleRuntimeControl(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, {
+          op: 'send',
+          senderId,
+          channel,
+          args
+        })
+      } finally {
+        inFlightHostSends -= 1
+      }
+    }
     cleanups.push(
       () => coreForwarder.dispose(),
       () => forwarder.dispose(),
@@ -187,7 +202,10 @@ describe('backend agentStatus IPC & hook intake routing', () => {
       },
       hasLiveDesktopRenderer: () => true,
       hostSend,
-      hostTrash: async () => {}
+      hostTrash: async () => {},
+      onSenderCleanupRegistered: (cb) => {
+        cleanupSenderCb = cb
+      }
     })
     coreForwarder.register()
 
@@ -203,15 +221,14 @@ describe('backend agentStatus IPC & hook intake routing', () => {
         .filter((r) => !r.providerSessionOnly)
         .map((r) => r.paneKey)
 
-    expect(
-      (
-        await post(
-          { hook_event_name: 'UserPromptSubmit', session_id: 's1', prompt: 'ship' },
-          PANE_1,
-          'tab-1'
-        )
-      ).status
-    ).toBe(204)
+    const r1 = await post(
+      { hook_event_name: 'UserPromptSubmit', session_id: 's1', prompt: 'ship' },
+      PANE_1,
+      'tab-1'
+    )
+    expect(r1.status).toBe(204)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(maxInFlightHostSends).toBeLessThanOrEqual(1)
     expect(sent(mainWin)[0]).toMatchObject({ paneKey: PANE_1, state: 'working' })
     expect(sent(mainWin)[0]).not.toHaveProperty('observeOnly')
     expect(sent(popoutWin)[0]).toMatchObject({
@@ -252,6 +269,7 @@ describe('backend agentStatus IPC & hook intake routing', () => {
     windows.delete(mainWin.webContentsId)
     popoutWin.sender.send.mockClear()
     await post({ hook_event_name: 'Stop', session_id: 's2' }, PANE_2, 'tab-2')
+    await new Promise((r) => setTimeout(r, 0))
     expect(sent(popoutWin)).toEqual([
       expect.objectContaining({ paneKey: PANE_2, state: 'working', ownerWindowClosed: true }),
       expect.objectContaining({ paneKey: PANE_2, state: 'done', ownerWindowClosed: true })
@@ -263,7 +281,14 @@ describe('backend agentStatus IPC & hook intake routing', () => {
     windows.set(mainWin.webContentsId, mainWin)
     ipcListeners
       .get('agentStatus:listVerdicts')
-      ?.forEach((fn) => (fn(popoutWin.event, null), fn(mainWin.event, null)))
+      ?.forEach(
+        (fn) => (
+          fn(popoutWin.event, { kind: 'reset', publication: { publishedAt: 1, verdicts: {} } }),
+          fn(mainWin.event, { kind: 'reset', publication: { publishedAt: 1, verdicts: {} } })
+        )
+      )
     expect(applyAgentListUpdate).toHaveBeenCalledTimes(1)
+    cleanupSenderCb?.(mainWin.sender.id)
+    expect(setAgentListPublication).toHaveBeenCalledWith(null)
   })
 })

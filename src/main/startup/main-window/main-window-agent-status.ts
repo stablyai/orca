@@ -35,10 +35,6 @@ import {
   resolveClosedMainEffectDelegate,
   seededDelegatePanes
 } from './closed-main-effect-delegate'
-import {
-  driveSyntheticTitleFromHookStatus,
-  stopSyntheticTitleSpinner
-} from './synthetic-title-runtime'
 
 export {
   clearClosedMainEffectDelegateState,
@@ -157,7 +153,6 @@ export function sendAgentStatusToFullWindows(
 export function deliverAgentStatusWindowPush(
   push: AgentStatusWindowPush,
   options?: {
-    driveSyntheticTitle?: boolean
     onRecordAgentState?: (agentType: string, status: string) => void
   }
 ): void {
@@ -196,9 +191,6 @@ export function deliverAgentStatusWindowPush(
   }
   sendAgentStatusToFullWindows(push.statusEvent, push.worktreeId, push.connectionId)
   appWindowOfKind('dashboard')?.webContents.send('agentStatus:set', push.statusEvent)
-  if (options?.driveSyntheticTitle && push.syntheticTitle) {
-    driveSyntheticTitleFromHookStatus(push.syntheticTitle)
-  }
   if (push.recordBreadcrumb) {
     ;(options?.onRecordAgentState ?? recordAgentStateCallback)?.(
       push.recordBreadcrumb.agentType,
@@ -208,16 +200,10 @@ export function deliverAgentStatusWindowPush(
 }
 
 /** Route an agent status clear event into main's window/title/delegate targets. */
-export function deliverAgentStatusClear(
-  clear: AgentStatusClearIpcPayload,
-  options?: { stopSyntheticTitle?: boolean }
-): void {
+export function deliverAgentStatusClear(clear: AgentStatusClearIpcPayload): void {
   if ('paneKey' in clear && typeof clear.paneKey === 'string') {
     clearClosedMainWorkingBaselineForPane(clear.paneKey)
     windowTitleStatus.clearWindowTitleAgentStatus(clear.paneKey)
-    if (options?.stopSyntheticTitle) {
-      stopSyntheticTitleSpinner(clear.paneKey)
-    }
   }
   sendToAllFullWindows('agentStatus:clear', clear)
   appWindowOfKind('dashboard')?.webContents.send('agentStatus:clear', clear)

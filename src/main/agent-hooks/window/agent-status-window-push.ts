@@ -1,7 +1,6 @@
 import type { EnrichedAgentHookEventPayload } from '../server/server-types'
 import { toAgentStatusIpcPayload } from '../server/server-status-identity'
 import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
-import type { ProgramStatusFacet } from '../../../shared/program-status/facet'
 import type { AgentAwakeStatus } from '../../power/agent-awake-status-lease'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
@@ -26,11 +25,6 @@ export type AgentStatusWindowPush = {
   worktreeId?: string
   connectionId: string | null
   statusEvent: Record<string, unknown>
-  syntheticTitle?: {
-    paneKey: string
-    payload: EnrichedAgentHookEventPayload['payload']
-    programStatus?: ProgramStatusFacet | null
-  }
   recordBreadcrumb?: { agentType: string; state: AgentStatusState }
 }
 
@@ -104,7 +98,6 @@ export function buildAgentStatusWindowPush(
         }),
       ...(row.isReplay === true && { isReplay: true })
     },
-    syntheticTitle: { paneKey, payload, programStatus: row.programStatus },
     ...(row.programStatusOnly !== true &&
       row.identityOnly !== true && {
         recordBreadcrumb: { agentType: payload.agentType ?? 'unknown', state: payload.state }

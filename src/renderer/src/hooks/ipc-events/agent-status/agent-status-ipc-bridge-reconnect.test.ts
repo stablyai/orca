@@ -7,9 +7,11 @@ import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/c
 import { registerAgentStatusIpcBridge } from './agent-status-ipc-bridge'
 
 const STALE = makePaneKey('tab-r', '11111111-1111-4111-8111-111111111111')
+const STALE_2 = makePaneKey('tab-r', '55555555-5555-4555-8555-555555555555')
 const KEPT = makePaneKey('tab-r', '22222222-2222-4222-8222-222222222222')
 const INFLIGHT = makePaneKey('tab-r', '33333333-3333-4333-8333-333333333333')
 const REMOTE = makePaneKey('tab-ssh', '44444444-4444-4444-8444-444444444444')
+const WSL = makePaneKey('tab-wsl', '66666666-6666-4666-8666-666666666666')
 const STRUCTURED = 'chat:session-1'
 
 describe('agent-status-ipc-bridge backend reconnect recovery', () => {
@@ -27,10 +29,14 @@ describe('agent-status-ipc-bridge backend reconnect recovery', () => {
     useAppStore.setState({
       ...initial,
       workspaceSessionReady: true,
-      folderWorkspaces: [makeFolderWorkspace({ id: 'rf', connectionId: 'ssh:host-1' })],
+      folderWorkspaces: [
+        makeFolderWorkspace({ id: 'rf', connectionId: 'ssh:host-1' }),
+        makeFolderWorkspace({ id: 'wf', connectionId: 'wsl:Ubuntu' })
+      ],
       tabsByWorktree: {
         'wt-r': [makeTab({ id: 'tab-r', worktreeId: 'wt-r' })],
-        'folder:rf': [makeTab({ id: 'tab-ssh', worktreeId: 'folder:rf' })]
+        'folder:rf': [makeTab({ id: 'tab-ssh', worktreeId: 'folder:rf' })],
+        'folder:wf': [makeTab({ id: 'tab-wsl', worktreeId: 'folder:wf' })]
       }
     })
     ;(globalThis as unknown as { window: Record<string, unknown> }).window = {
@@ -54,8 +60,10 @@ describe('agent-status-ipc-bridge backend reconnect recovery', () => {
       const base = { state: 'working' as const, agentType: 'claude' as const, prompt: '' }
       for (const [k, wt, tab, conn, structured] of [
         [STALE, 'wt-r', 'tab-r', null],
+        [STALE_2, 'wt-r', 'tab-r', null],
         [KEPT, 'wt-r', 'tab-r', null],
         [REMOTE, 'folder:rf', 'tab-ssh', 'ssh:host-1'],
+        [WSL, 'folder:wf', 'tab-wsl', 'wsl:Ubuntu'],
         [STRUCTURED, 'wt-r', undefined, null, true]
       ] as const) {
         s.setAgentStatus(
@@ -81,18 +89,27 @@ describe('agent-status-ipc-bridge backend reconnect recovery', () => {
         stateStartedAt: now
       }
       onSetCb!({ ...baseRow, paneKey: INFLIGHT, receivedAt: now + 100 })
+      let pruneCommits = 0
+      const unsubCount = useAppStore.subscribe(() => {
+        pruneCommits += 1
+      })
       deferred.resolve([{ ...baseRow, paneKey: KEPT, state: 'done' }])
       await Promise.resolve()
       await Promise.resolve()
+      unsubCount()
 
+      // 1 commit for applyAgentStatusBatch + 1 batched commit for removeAgentStatuses (not K commits).
+      expect(pruneCommits).toBe(2)
       const rows = useAppStore.getState().agentStatusByPaneKey
       expect([
         rows.has(STALE),
+        rows.has(STALE_2),
         rows.get(KEPT)?.state,
         rows.has(INFLIGHT),
         rows.has(REMOTE),
+        rows.has(WSL),
         rows.has(STRUCTURED)
-      ]).toEqual([false, 'done', true, true, true])
+      ]).toEqual([false, false, 'done', true, true, true, true])
       onReadyCb!('inc-2')
       expect(getSnapshot).toHaveBeenCalledTimes(2)
       onReadyCb!('inc-3')

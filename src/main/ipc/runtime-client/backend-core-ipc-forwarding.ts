@@ -65,7 +65,6 @@ export function routeAgentStatusHostSend(channel: string, args: unknown[]): bool
     'kind' in args[0]
   ) {
     deliverAgentStatusWindowPush(args[0] as AgentStatusWindowPush, {
-      driveSyntheticTitle: true,
       onRecordAgentState: (agentType, status) =>
         recordCoalescedCrashBreadcrumb({
           name: 'agent_state_changed',
@@ -78,7 +77,7 @@ export function routeAgentStatusHostSend(channel: string, args: unknown[]): bool
   }
   if (channel === 'agentStatus:clear') {
     if (args[0] && typeof args[0] === 'object') {
-      deliverAgentStatusClear(args[0] as AgentStatusClearIpcPayload, { stopSyntheticTitle: true })
+      deliverAgentStatusClear(args[0] as AgentStatusClearIpcPayload)
     }
     return true
   }
