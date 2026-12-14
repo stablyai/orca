@@ -160,6 +160,7 @@ export function McpRepoServersSection({
 
   return (
     <SettingsGroup
+      wrapAction
       title={t('settings.mcpServers.title', 'MCP servers')}
       description={t(
         'settings.mcpServers.repo.inheritedDescription',
@@ -167,7 +168,7 @@ export function McpRepoServersSection({
         { host: hostName }
       )}
       action={
-        <span className="flex items-center gap-1">
+        <span className="flex flex-wrap items-center gap-1">
           <Button variant="ghost" size="xs" onClick={() => openMcpServersSettings(target)}>
             <ExternalLink className="size-3.5" />
             {t('settings.mcpServers.repo.manageGlobal', 'Manage global')}
@@ -295,7 +296,7 @@ export function McpRepoServersSection({
           }
           action={
             contributing.length > 0 ? (
-              <span className="flex items-center gap-1">
+              <span className="flex flex-wrap items-center gap-1">
                 {contributing.map((config) => (
                   <Button
                     key={config.candidate.relativePath}

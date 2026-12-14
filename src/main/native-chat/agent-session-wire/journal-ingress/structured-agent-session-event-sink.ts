@@ -12,7 +12,7 @@ import type {
   AgentSessionTurnActivity
 } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionContextUsage } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
-import type { StructuredAgentSessionPublishOptions } from './structured-agent-session-dispatch'
+import * as dispatch from './structured-agent-session-dispatch'
 export type { StructuredAgentSessionPublishOptions } from './structured-agent-session-dispatch'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import type { JournalLifecycleIdentityMutationInput } from '../../agent-session-journal/writing/journal-lifecycle-mutation'
@@ -111,7 +111,7 @@ export type StructuredAgentSessionEventSink = StructuredAgentSessionTransitionSi
       identity: AgentJournalItemIdentity,
       options?: StructuredAgentSessionAppendOptions
     ): StructuredAgentSessionSinkAdmission
-    publish(options?: StructuredAgentSessionPublishOptions): void
+    publish(options?: dispatch.StructuredAgentSessionPublishOptions): void
     publishChildWork?: StructuredAgentSessionSinkQueue['publishChildWork']
     /** Not ok if any admitted write failed or close dropped it unwritten. */
     written?(): Promise<StructuredAgentSessionSinkBarrier>
@@ -169,7 +169,9 @@ export type StructuredAgentSessionEventSink = StructuredAgentSessionTransitionSi
       mutations: readonly JournalLifecycleIdentityMutationInput[],
       options?: StructuredAgentSessionAppendOptions
     ): StructuredAgentSessionSinkAdmission
-    tryPublish?(options?: StructuredAgentSessionPublishOptions): StructuredAgentSessionSinkAdmission
+    tryPublish?(
+      options?: dispatch.StructuredAgentSessionPublishOptions
+    ): StructuredAgentSessionSinkAdmission
     /** Couples durable-queue pressure to the exact provider stream producing it. */
     bindReadingControl?(control: StructuredAgentSessionReadingControl): () => void
   }
@@ -177,7 +179,7 @@ export type StructuredAgentSessionEventSink = StructuredAgentSessionTransitionSi
 export type StructuredAgentSessionEventTarget = {
   journal: SqlAgentSessionJournal
   fence: number
-  publish: (activity?: AgentSessionTurnActivity | null) => void
+  publish: (activity?: AgentSessionTurnActivity | null, renewActivity?: boolean) => void
   publishPromptSuggestion?: (suggestion: AgentSessionPromptSuggestion | null) => void
   publishContextUsage?: (contextUsage: AgentSessionContextUsage | null) => void
   /** Who is subscribed; `read` runs only when one of them can take what it reads. Null for nobody. */
@@ -266,13 +268,11 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
     })
   }
 
-  const publish = (
-    options: StructuredAgentSessionPublishOptions = {}
-  ): StructuredAgentSessionSinkAdmission =>
+  const publish = (o: dispatch.StructuredAgentSessionPublishOptions = {}) =>
     queue.submit({
       bytes: 1,
-      publicationKey: options.coalescingKey ?? 'publish',
-      run: (bound) => bound.publish()
+      publicationKey: dispatch.structuredPublishKey(o),
+      run: (bound) => bound.publish(undefined, o.activity !== false)
     })
 
   const appendItem = createStructuredAgentSessionItemAppend(queue)

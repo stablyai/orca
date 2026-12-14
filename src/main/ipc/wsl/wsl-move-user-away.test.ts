@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ powerMonitor: { getSystemIdleTime: () => 0, on: () => {} } }))
-vi.mock('../ui', () => ({ getTrustedUIRendererWindow: () => null }))
+vi.mock('../../window/app-window-registry', () => ({ fullAppWindows: () => [] }))
 
 const { WSL_MOVE_AUTO_IDLE_SECONDS, WSL_MOVE_RESUME_GRACE_MS, wslMovePresenceFrom } =
   await import('./wsl-move-user-away')
