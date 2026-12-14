@@ -1,4 +1,5 @@
 // Uploads that failed while their host was down say so, and retry once contact with it returns.
+// native-chat-staged-uploads loads this lazily: it reads the store, which statically imports that module.
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -12,9 +13,8 @@ import type { NativeChatStagedUploadState } from './native-chat-staged-uploads'
 
 type FailedUpload = Extract<NativeChatStagedUploadState, { status: 'failed' }>
 
-export const nativeChatStagedUploadWaitsForHost = (
-  st?: NativeChatStagedUploadState
-): st is FailedUpload => st?.status === 'failed' && st.unreachable === true
+const nativeChatStagedUploadWaitsForHost = (st?: NativeChatStagedUploadState): st is FailedUpload =>
+  st?.status === 'failed' && st.unreachable === true
 
 /** "Can't reach <host>", for an upload its host could not take. */
 export function nativeChatStagedUploadHostUnreachableNotice(environmentId: string): string {

@@ -7,11 +7,7 @@ import { describeDropSkipReason } from '@/lib/files/drop/drop-skip-reason-copy'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { NativeChatRuntimeSessionAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
 import { abortStagedUploadRequests, runWithUploadSlot } from './native-chat-staged-upload-queue'
-import {
-  failedNativeChatStagedUpload as failedUpload,
-  nativeChatStagedUploadWaitsForHost as waitsForHost,
-  syncNativeChatStagedUploadHostWatches
-} from './native-chat-staged-upload-host-wait'
+import type * as HostWait from './native-chat-staged-upload-host-wait'
 
 type Owner = NativeChatRuntimeSessionAttachmentOwner
 export type NativeChatStagedUploadState =
@@ -30,6 +26,8 @@ const uploadStates = new Map<string, NativeChatStagedUploadState>()
 const listenersByPath = new Map<string, Set<(path: string) => void>>()
 let progressSubscribed = false
 let retryHandler: ((s: string, o: Owner, p: string) => void) | null = null
+let hostWait: typeof HostWait | null = null
+const loadWait = async () => (hostWait ??= await import('./native-chat-staged-upload-host-wait'))
 
 export const setNativeChatStagedUploadRetryHandler = (h: NonNullable<typeof retryHandler>) =>
   void (retryHandler = h)
@@ -43,8 +41,8 @@ export const retryNativeChatStagedUpload = (p: string): void => {
 export function setNativeChatStagedUploadState(p: string, next?: NativeChatStagedUploadState) {
   const prev = uploadStates.get(p)
   void (next ? uploadStates.set(p, next) : uploadStates.delete(p))
-  if (waitsForHost(prev) || waitsForHost(next)) {
-    syncNativeChatStagedUploadHostWatches(uploadStates, retryNativeChatStagedUpload)
+  if (hostWait && [prev, next].some((st) => st?.status === 'failed' && st.unreachable)) {
+    hostWait.syncNativeChatStagedUploadHostWatches(uploadStates, retryNativeChatStagedUpload)
   }
   listenersByPath.get(p)?.forEach((l) => l(p))
 }
@@ -118,6 +116,7 @@ async function startUploadsForOwner(
   paths: readonly string[]
 ) {
   const uploader = await import('../attachments/uploads/native-chat-session-attachment-upload')
+  const { failedNativeChatStagedUpload: failedUpload } = await loadWait()
   const prepared = await uploader.prepareNativeChatSessionAttachmentUpload(owner)
   if (!prepared.ok) {
     return prepared
@@ -176,7 +175,7 @@ async function startUploadsForOwner(
       )
     })
   }
-  return { ok: true as const, key, uploads }
+  return { ok: true as const, key, uploads, failedUpload }
 }
 
 export async function runStagedUploadsForOwner(
@@ -184,6 +183,7 @@ export async function runStagedUploadsForOwner(
   owner: Owner,
   paths: readonly string[]
 ): Promise<void> {
+  const { failedNativeChatStagedUpload: failedUpload } = await loadWait()
   const fail = (reason: string) =>
     paths.forEach((p) => {
       const store = current()
@@ -244,7 +244,7 @@ export async function prepareStagedInputUploads<
       setNativeChatStagedUploadState(
         p,
         isStalled && store.paths.has(p)
-          ? failedUpload('Upload stalled', store.scope, owner)
+          ? started.failedUpload('Upload stalled', store.scope, owner)
           : undefined
       )
     })
