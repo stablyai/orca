@@ -113,23 +113,23 @@ export class GeminiLiveVoiceCall implements NativeChatVoiceCallHandle {
       case 'ready':
         this.clearConnectTimer()
         void this.beginAudioPipeline()
-        return
+        break
       case 'audio':
         try {
           this.player?.enqueue(event.pcmBase64)
         } catch {
           this.end({ kind: 'provider-error' })
         }
-        return
+        break
       case 'interrupted':
         this.player?.interrupt()
         this.update({ speaking: null })
-        return
+        break
       case 'turn-complete':
         break
       case 'transcript':
         this.caption({ id: event.itemId, role: event.role, text: event.text })
-        return
+        break
       case 'delegation': {
         const next: NativeChatVoiceDelegationIndicator | null =
           event.status === 'started'
@@ -140,11 +140,11 @@ export class GeminiLiveVoiceCall implements NativeChatVoiceCallHandle {
                 ? 'awaiting-answer'
                 : null
         this.update({ delegationStatus: next })
-        return
+        break
       }
       case 'error':
         this.providerMessage = event.message
-        return
+        break
       case 'ended':
         this.end(
           event.reason === 'requested'
@@ -153,7 +153,7 @@ export class GeminiLiveVoiceCall implements NativeChatVoiceCallHandle {
               ? { kind: 'provider-error', ...this.message() }
               : { kind: event.reason, ...this.message() }
         )
-        return
+        break
       case 'refused':
         this.end({ kind: event.reason })
         break

@@ -25,16 +25,18 @@ describe('Gemini Live PCM codec and renderer call lifecycle', () => {
     let playerInterrupted = 0
     let playerStopped = false
     const playedChunks: string[] = []
-    let emitHostEvent: ((event: AgentSessionGeminiLiveEvent) => void) | null = null
-    let emitCapturedChunk: ((pcm: string) => void) | null = null
-    let setPlaying: ((playing: boolean) => void) | null = null
+    const hooks: {
+      emitHostEvent?: (event: AgentSessionGeminiLiveEvent) => void
+      emitCapturedChunk?: (pcm: string) => void
+      setPlaying?: (playing: boolean) => void
+    } = {}
     const states: string[] = []
 
     const call = new GeminiLiveVoiceCall(
       {
         openMicrophone: async () => fakeVoiceStream(track),
         subscribe: async (onEvent) => {
-          emitHostEvent = onEvent
+          hooks.emitHostEvent = onEvent
           return {
             unsubscribe: () => {
               unsubscribed = true
@@ -48,7 +50,7 @@ describe('Gemini Live PCM codec and renderer call lifecycle', () => {
           streamEndCount += 1
         },
         startCapture: async ({ onChunk }) => {
-          emitCapturedChunk = onChunk
+          hooks.emitCapturedChunk = onChunk
           return {
             stop: () => {
               captureStopped = true
@@ -56,7 +58,7 @@ describe('Gemini Live PCM codec and renderer call lifecycle', () => {
           }
         },
         createPlayer: (onPlayingChange) => {
-          setPlaying = onPlayingChange
+          hooks.setPlaying = onPlayingChange
           return {
             enqueue: (pcm) => {
               playedChunks.push(pcm)
@@ -73,35 +75,37 @@ describe('Gemini Live PCM codec and renderer call lifecycle', () => {
         }
       },
       (state) => {
-        states.push(`${state.phase}:${state.muted}:${state.speaking ?? 'none'}:${state.delegationStatus ?? 'idle'}`)
+        states.push(
+          `${state.phase}:${state.muted}:${state.speaking ?? 'none'}:${state.delegationStatus ?? 'idle'}`
+        )
       }
     )
 
     await call.start()
     expect(call.current.phase).toBe('connecting')
 
-    emitHostEvent?.({ type: 'ready', voice: 'Puck' })
+    hooks.emitHostEvent?.({ type: 'ready', voice: 'Puck' })
     await Promise.resolve()
     await Promise.resolve()
     expect(call.current.phase).toBe('live')
 
-    emitCapturedChunk?.('PCM_UP_1')
+    hooks.emitCapturedChunk?.('PCM_UP_1')
     expect(sentAudio).toEqual(['PCM_UP_1'])
 
     call.setMuted(true)
     expect(streamEndCount).toBe(1)
-    emitCapturedChunk?.('PCM_MUTED')
+    hooks.emitCapturedChunk?.('PCM_MUTED')
     expect(sentAudio).toEqual(['PCM_UP_1'])
 
-    emitHostEvent?.({ type: 'audio', pcmBase64: 'PCM_DOWN_1', sampleRate: 24000 })
+    hooks.emitHostEvent?.({ type: 'audio', pcmBase64: 'PCM_DOWN_1', sampleRate: 24000 })
     expect(playedChunks).toEqual(['PCM_DOWN_1'])
     expect(call.current.speaking).toBe('assistant')
 
-    emitHostEvent?.({ type: 'interrupted' })
+    hooks.emitHostEvent?.({ type: 'interrupted' })
     expect(playerInterrupted).toBe(1)
     expect(call.current.speaking).toBeNull()
 
-    emitHostEvent?.({ type: 'delegation', callId: 'd1', status: 'awaiting-approval' })
+    hooks.emitHostEvent?.({ type: 'delegation', callId: 'd1', status: 'awaiting-approval' })
     expect(call.current.delegationStatus).toBe('awaiting-approval')
 
     call.stop()
@@ -110,18 +114,18 @@ describe('Gemini Live PCM codec and renderer call lifecycle', () => {
     expect(track.stopped).toBe(true)
     expect(unsubscribed).toBe(true)
     expect(call.current.phase).toBe('ended')
-    expect(setPlaying).not.toBeNull()
+    expect(hooks.setPlaying).toBeDefined()
     expect(states.length).toBeGreaterThan(0)
   })
 
   it('surfaces api-key-missing cleanly when host refuses without a key', async () => {
     const track = new FakeVoiceTrack()
-    let emitHostEvent: ((event: AgentSessionGeminiLiveEvent) => void) | null = null
+    const hooks: { emitHostEvent?: (event: AgentSessionGeminiLiveEvent) => void } = {}
     const call = new GeminiLiveVoiceCall(
       {
         openMicrophone: async () => fakeVoiceStream(track),
         subscribe: async (onEvent) => {
-          emitHostEvent = onEvent
+          hooks.emitHostEvent = onEvent
           return { unsubscribe: vi.fn() }
         },
         sendAudio: async () => {},
@@ -130,7 +134,7 @@ describe('Gemini Live PCM codec and renderer call lifecycle', () => {
       () => {}
     )
     await call.start()
-    emitHostEvent?.({ type: 'refused', reason: 'api-key-missing' })
+    hooks.emitHostEvent?.({ type: 'refused', reason: 'api-key-missing' })
     expect(call.current.phase).toBe('ended')
     expect(call.current.failure).toEqual({ kind: 'api-key-missing' })
     expect(track.stopped).toBe(true)
