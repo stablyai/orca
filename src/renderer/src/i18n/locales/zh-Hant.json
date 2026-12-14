@@ -7353,6 +7353,8 @@
             "a95969101f_other": "額度：{{value0}}",
             "codexSignInSuccess": "已登入 Codex",
             "codexSignInError": "Codex 登入失敗。請再試一次。",
+            "codexSignInSuccessOnRuntime": "已在 {{runtime}} 上登入 Codex",
+            "codexSignInFailedOnRuntime": "在 {{runtime}} 上登入 Codex 失敗。",
             "cursorUsageMenu": "Cursor 用量",
             "hiddenUsageProviders": "另有：{{value0}}",
             "zcodeUsageMenu": "ZCode 用量",

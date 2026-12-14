@@ -7613,6 +7613,8 @@
             "a95969101f_other": "{{value0}} кредита",
             "codexSignInSuccess": "Вход в Codex выполнен",
             "codexSignInError": "Не удалось войти в Codex. Повторите попытку.",
+            "codexSignInSuccessOnRuntime": "Вход в Codex выполнен ({{runtime}})",
+            "codexSignInFailedOnRuntime": "Не удалось войти в Codex ({{runtime}}).",
             "cursorUsageMenu": "Использование Cursor",
             "hiddenUsageProviders": "Также: {{value0}}",
             "zcodeUsageMenu": "Использование ZCode",
