@@ -15,6 +15,8 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import { relayedWslHostOf } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { taskSourceRelayedWslHost } from '../../../../../shared/work-items/task-source-relayed-wsl-host'
+import { useYouTrackStore } from '@/components/youtrack/youtrack-store'
+import { useYouTrackVisible } from '@/components/youtrack/use-youtrack-visible'
 
 export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFieldProps) {
   const t = useTranslate()
@@ -95,9 +97,12 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
     allowCrossRepoProjectAdd: props.allowCrossRepoProjectAdd ?? true
   }
   const actions = useSmartWorkspaceNameFieldActions(foundation, { ...search, activeEmojiShortcode })
+  const youtrackConnected = useYouTrackStore((state) => state.status.connected)
+  const youtrackVisible = useYouTrackVisible()
   const copy = getSmartWorkspaceNameFieldCopy(
     {
       ...search,
+      youtrackConnected: youtrackConnected && youtrackVisible,
       disabledPlaceholder: props.disabledPlaceholder
     },
     t

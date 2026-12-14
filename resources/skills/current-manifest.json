@@ -162,6 +162,22 @@
       ]
     },
     {
+      "name": "orca-youtrack",
+      "sourcePath": "skills/orca-youtrack",
+      "packageDigest": "34199202ed2a21c30030cde70169a03998d2cbd81379d32ea6e7cb01a12fdbfb",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "size": 3232,
+          "executable": false,
+          "classification": "text",
+          "exactSha256": "988689cf8f657e8b8cc72cd019d51349d51b82167311f3c8ac2b7ae3cc752938",
+          "textNormalizedSha256": "988689cf8f657e8b8cc72cd019d51349d51b82167311f3c8ac2b7ae3cc752938",
+          "identitySha256": "988689cf8f657e8b8cc72cd019d51349d51b82167311f3c8ac2b7ae3cc752938"
+        }
+      ]
+    },
+    {
       "name": "orchestration",
       "sourcePath": "skills/orchestration",
       "packageDigest": "36500960170bf0ffa91aed78c7a5044bc218b186aa4192d3f075c07407dd5784",

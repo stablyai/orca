@@ -56,6 +56,7 @@ export const LAZY_INTEGRATION_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] =
     ])
     return [...LINEAR_METHODS, ...LINEAR_AGENT_ACCESS_METHODS]
   }),
+  prefixRpcMethodGroup(['youtrack.'], async () => (await import('./youtrack')).YOUTRACK_METHODS),
   prefixRpcMethodGroup(
     ['jira.'],
     async () => (await import('./integrations/jira/jira')).JIRA_METHODS,

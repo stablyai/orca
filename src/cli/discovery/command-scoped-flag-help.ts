@@ -1,4 +1,5 @@
 import { COMPUTER_WAIT_DEFAULT_TIMEOUT_MS } from '../../shared/computer/computer-wait-timeout'
+import { YOUTRACK_FLAG_HELP } from '../youtrack-flag-help'
 
 // File focus differs from terminal create's shared --focus help.
 const FILE_OPEN_FOCUS_HELP =
@@ -286,7 +287,8 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     x: '--x <n>                Optional viewport CSS pixel x coordinate (requires --y)',
     y: '--y <n>                Optional viewport CSS pixel y coordinate (requires --x)',
     button: '--button <btn>         Mouse button: left (default), right, middle, back, or forward'
-  }
+  },
+  ...YOUTRACK_FLAG_HELP
 }
 
 export function formatCommandScopedFlagHelp(command: string, flag: string): string | undefined {

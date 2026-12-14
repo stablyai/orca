@@ -1,3 +1,4 @@
+import { useYouTrackSourceIssues } from '@/components/youtrack/use-youtrack-source-issues'
 import { useEffect, useMemo } from 'react'
 import { filterAvailableTaskProviders } from '../../../../../shared/work-items/task-providers'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -67,6 +68,8 @@ export function useSmartWorkspaceFieldAvailability({
   const t = useTranslate()
   const { disabled, textOnly, repoBackedSourcesDisabled, branchesEnabled, value } = props
   const { mode: storedMode, setMode, setDebouncedQuery } = state
+  const youtrackMode = disabled || textOnly || props.sourceSelected ? 'text' : storedMode
+  const youtrack = useYouTrackSourceIssues(value, state.debouncedQuery, youtrackMode)
   const preflightStatusCurrent = preflightStatusContextKey === expectedPreflightContextKey
   const glabInstalled = preflightStatusCurrent ? preflightStatus?.glab?.installed : undefined
   useEffect(() => {
@@ -111,6 +114,9 @@ export function useSmartWorkspaceFieldAvailability({
     }
     if (item.id === 'jira') {
       return jiraSourceConnected
+    }
+    if (item.id === 'youtrack') {
+      return youtrack.available
     }
     if (item.id === 'branches') {
       return branchesEnabled && !repoBackedSourcesDisabled
@@ -161,6 +167,8 @@ export function useSmartWorkspaceFieldAvailability({
     gitlabSourceAvailable,
     linearAvailable,
     availableModes,
-    mrStateFilters
+    mrStateFilters,
+    youtrackIssues: youtrack.issues,
+    youtrackLoading: youtrack.loading
   }
 }
