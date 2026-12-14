@@ -2,7 +2,6 @@ import path from 'node:path'
 import { waitForPromiseWithSignal } from '../../concurrency/abort-signal-reason'
 import { isRunnableCommandAsync } from './cli-fs-reads'
 import * as sr from './version-manager-shim-roots'
-
 export * from './version-manager-shim-roots'
 export type ShimProbeRunner = (spec: {
   program: string
@@ -86,7 +85,6 @@ async function runBoundedProbe(
     waiters.shift()?.()
   }
 }
-
 async function probeMiseBatch(
   program: string,
   runner: ShimProbeRunner,
@@ -132,7 +130,6 @@ async function probeMiseBatch(
   const dirs = sr.nonEmptyLines(plain.stdout)
   return { kind: 'names', names: await sr.collectRunnableNamesInDirs(dirs, platform, env) }
 }
-
 /** Returns false ONLY when candidatePath is a confirmed inactive version-manager shim. */
 export async function isActiveVersionManagerShimCandidate(
   candidatePath: string,
@@ -165,13 +162,13 @@ export async function isActiveVersionManagerShimCandidate(
   const cwdKey = sr.normalizeShimDir(cwd, isWin)
   const baseKey = `${options.hostKey ?? 'local'}\0${root.manager}\0${root.key}\0${cwdKey}\0${sr.computeShimEnvDigest(env, isWin)}`
   const cmdKey = isWin ? cmd.toLowerCase() : cmd
-
+  const itemKey = isWin ? candidatePath.toLowerCase() : candidatePath
   let bucket = buckets.get(baseKey)
   const fresh = Boolean(bucket && bucket.expiresAt > Date.now())
   if (bucket && (fresh || options.useCachedOnly)) {
     buckets.delete(baseKey)
     buckets.set(baseKey, bucket)
-    const cachedItem = bucket.items.get(cmdKey)
+    const cachedItem = bucket.items.get(itemKey)
     if (cachedItem) {
       return waitForPromiseWithSignal(cachedItem, options.signal)
     }
@@ -189,14 +186,14 @@ export async function isActiveVersionManagerShimCandidate(
   }
   const skipFs = options.skipLocalFsInspection === true
   const inspP: Promise<sr.ShimInspection> =
-    bucket.inspected.get(cmdKey) ??
+    bucket.inspected.get(itemKey) ??
     (skipFs
       ? Promise.resolve({ confirmed: root.manager !== 'proto' })
       : sr.inspectLocalVersionManagerShim(candidatePath, root, isWin, env))
-  bucket.inspected.set(cmdKey, inspP)
+  bucket.inspected.set(itemKey, inspP)
   const inspected = await waitForPromiseWithSignal(inspP, options.signal)
   if (!inspected.confirmed) {
-    bucket.items.set(cmdKey, Promise.resolve(true))
+    bucket.items.set(itemKey, Promise.resolve(true))
     return true
   }
   const rootKeys = new Set(roots.map((r) => r.key))
@@ -216,14 +213,14 @@ export async function isActiveVersionManagerShimCandidate(
     const batch = await waitForPromiseWithSignal(bucket.mise, options.signal)
     if (batch.kind === 'names') {
       const ok = batch.names.has(cmdKey)
-      bucket.items.set(cmdKey, Promise.resolve(ok))
+      bucket.items.set(itemKey, Promise.resolve(ok))
       return ok
     }
     if (batch.kind !== 'use-which') {
       return true
     }
   }
-  let itemP = bucket.items.get(cmdKey)
+  let itemP = bucket.items.get(itemKey)
   if (!itemP) {
     const args = root.manager === 'proto' ? ['bin', inspected.protoToolId!] : ['which', cmd]
     const spec = { program: mgr, args, cwd, env: probeEnv }
@@ -239,7 +236,7 @@ export async function isActiveVersionManagerShimCandidate(
       }
       return !sr.DEFINITIVE_INACTIVE_RE[root.manager].test(`${res.stdout}\n${res.stderr}`)
     })
-    bucket.items.set(cmdKey, itemP)
+    bucket.items.set(itemKey, itemP)
   }
   return waitForPromiseWithSignal(itemP, options.signal)
 }

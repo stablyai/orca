@@ -2,6 +2,7 @@ import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quo
 import path from 'node:path'
 import { buildPosixFallbackPathPrelude } from '../../../shared/shell/command-resolution/posix-version-manager-bin-dirs'
 import { buildPosixCommandPathLookupScript } from '../../../shared/shell/command-resolution/posix-command-path-lookup'
+import { toLinuxPath } from '../../../shared/file-access/wsl-paths'
 import type { ShimProbeRunner } from '../../../shared/shell/command-resolution/version-manager-shims'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 
@@ -64,8 +65,8 @@ export async function detectWslCommandsOnPath(
       return new Set()
     }
     const { pairs, guestEnv } = parseWslDetectedCommands(result.stdout)
-    const cwd =
-      options.cwd && path.posix.isAbsolute(options.cwd) ? options.cwd : (guestEnv.HOME ?? '/')
+    const guestPath = options.cwd ? toLinuxPath(options.cwd) : ''
+    const cwd = guestPath && path.posix.isAbsolute(guestPath) ? guestPath : (guestEnv.HOME ?? '/')
     const roots = shims.getVersionManagerShimRoots('linux', guestEnv, guestEnv.HOME ?? '')
     const rootByDir = new Map(roots.map((r) => [r.key, r]))
     const queries = new Map<string, readonly string[]>()

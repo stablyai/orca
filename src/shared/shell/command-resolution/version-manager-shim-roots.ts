@@ -3,7 +3,6 @@ import { lstat, open, readdir, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { isRunnableCommandAsync } from './cli-fs-reads'
-
 export type VersionManagerKind = 'mise' | 'asdf' | 'volta' | 'proto' | 'nodenv' | 'pyenv'
 export type ShimRoot = { manager: VersionManagerKind; dir: string; key: string }
 export type ShimInspection = {
@@ -29,7 +28,7 @@ export const DEFINITIVE_INACTIVE_RE: Record<VersionManagerKind, RegExp> = {
   proto: /not installed|not configured|no version|failed to locate|unable to find/i
 }
 const HEAD_RE: Record<Exclude<VersionManagerKind, 'proto'>, RegExp> = {
-  mise: /\bmise\b/i,
+  mise: /\bmise(?:\.exe)?\s+exec\b|#.*mise\s+shim/i,
   asdf: /\basdf\s+exec\b|asdf-plugin:/i,
   nodenv: /\bnodenv\b|NODENV_ROOT/i,
   pyenv: /\bpyenv\b|PYENV_ROOT/i,
@@ -48,13 +47,17 @@ const WIN_SPECS =
   'mise:LAD:mise/shims mise:HOME:AppData/Local/mise/shims volta:LAD:Volta/bin volta:HOME:AppData/Local/Volta/bin pyenv:PYENV_HOME:shims pyenv:PYENV:shims pyenv:HOME:.pyenv/pyenv-win/shims pyenv:LAD:Programs/pyenv-win/shims'.split(
     ' '
   )
-
 export const readEnvValue = (env: NodeJS.ProcessEnv, key: string, isWin: boolean) =>
   env[key] !== undefined || !isWin
     ? env[key]
     : Object.entries(env).find(([k]) => k.toLowerCase() === key.toLowerCase())?.[1]
 export const normalizeShimDir = (dir: string, isWin: boolean): string => {
-  const s = (isWin ? dir.trim().replace(/^"(.*)"$/, '$1') : dir).trim()
+  const s = isWin
+    ? dir
+        .trim()
+        .replace(/^"(.*)"$/, '$1')
+        .trim()
+    : dir
   const norm = (isWin ? path.win32 : path.posix)
     .normalize(s)
     .replace(isWin ? /(?<!^[A-Za-z]:)[\\/]+$/ : /(?<!^)\/+$/, '')
@@ -87,7 +90,6 @@ export function stripExeSuffix(name: string, isWin: boolean, env: NodeJS.Process
   )
   return hit ? name.slice(0, -hit.length) : name
 }
-
 export function getVersionManagerShimRoots(
   platform: NodeJS.Platform,
   env: NodeJS.ProcessEnv,
@@ -110,7 +112,6 @@ export function getVersionManagerShimRoots(
   }
   return [...byKey.values()]
 }
-
 export function hasVersionManagerShimDirectory(
   dirs: readonly string[],
   opts: { platform?: NodeJS.Platform; env?: NodeJS.ProcessEnv; homePath?: string } = {}
@@ -123,7 +124,6 @@ export function hasVersionManagerShimDirectory(
   )
   return dirs.some((d) => d.trim() && keys.has(normalizeShimDir(d, isWin)))
 }
-
 export function computeShimEnvDigest(env: NodeJS.ProcessEnv, isWin: boolean): string {
   const hash = createHash('sha256')
   const extra = Object.keys(env).filter((k) => /^(?:MISE|ASDF)_[A-Z0-9_]+_VERSION$/i.test(k))
@@ -135,7 +135,6 @@ export function computeShimEnvDigest(env: NodeJS.ProcessEnv, isWin: boolean): st
   }
   return hash.digest('hex').slice(0, 16)
 }
-
 export async function inspectLocalVersionManagerShim(
   candidatePath: string,
   root: ShimRoot,
@@ -181,7 +180,6 @@ export async function inspectLocalVersionManagerShim(
     ? { confirmed: true, protoToolId: id }
     : { confirmed: false }
 }
-
 export async function resolveVersionManagerExecutable(
   mgr: VersionManagerKind,
   platform: NodeJS.Platform,
@@ -229,7 +227,6 @@ export async function resolveVersionManagerExecutable(
   }
   return null
 }
-
 export async function collectRunnableNamesInDirs(
   dirs: readonly string[],
   platform: NodeJS.Platform,
