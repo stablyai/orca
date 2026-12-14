@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
+import { isNativeChatOversizedPlaceholder } from '../../../../../../../shared/native-chat/transcript/messages/native-chat-oversized-placeholder'
 import type { NativeChatMessage } from '../../../../../../../shared/native-chat/native-chat-types'
 import {
   applyAppends,
@@ -55,10 +56,14 @@ export function useNativeChatAssembledMessages(args: {
     const held: readonly NativeChatMessage[] =
       appended.length > 0 ? [...baseMessages, ...appended] : baseMessages
     // The assembler keeps the first same-source copy of an id, so a rewrite must take its place first.
+    // Only a bounded placeholder may hand its id to a different role, once the row fits again.
     const transcript = updates?.size
       ? held.map((message) => {
           const rewrite = updates.get(message.id)
-          return rewrite && rewrite.role === message.role ? rewrite : message
+          return rewrite &&
+            (rewrite.role === message.role || isNativeChatOversizedPlaceholder(message))
+            ? rewrite
+            : message
         })
       : held
     const baseSignature = `${agent}\u0000${sessionId ?? ''}`

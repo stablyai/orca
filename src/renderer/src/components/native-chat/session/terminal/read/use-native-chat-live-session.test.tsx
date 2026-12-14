@@ -19,6 +19,35 @@ const row = (id: string, text: string, offset: number): NativeChatMessage => ({
   transcriptOffset: offset
 })
 
+const oversizedPlaceholder = (id: string, offset: number): NativeChatMessage => ({
+  id,
+  role: 'system',
+  blocks: [
+    {
+      type: 'text',
+      text: 'This part of the chat was too large to show.',
+      presentation: 'history-item-too-large'
+    }
+  ],
+  timestamp: offset,
+  source: 'transcript',
+  transcriptOffset: offset
+})
+
+function stubStream(): (frame: NativeChatSubscriptionFrame) => void {
+  let publish: (frame: NativeChatSubscriptionFrame) => void = () => {}
+  vi.stubGlobal('api', {
+    nativeChat: {
+      readSession: () => new Promise(() => {}),
+      subscribe: (_args: unknown, onFrame: (frame: NativeChatSubscriptionFrame) => void) => {
+        publish = onFrame
+        return () => {}
+      }
+    }
+  })
+  return (frame) => publish(frame)
+}
+
 it('rewrites an updated row in place until a replacement starts a new transcript', async () => {
   let publish: (frame: NativeChatSubscriptionFrame) => void = () => {}
   const question = row('user-2', 'question', 2)
@@ -75,4 +104,21 @@ it('rewrites an updated row in place until a replacement starts a new transcript
   )
   expect(shown()).toEqual(['question', 'rewound'])
   expect(result.current.transcriptIdentity).not.toBe(opened.transcriptIdentity)
+})
+
+it('fills a held oversized system placeholder when an updated row fits again', () => {
+  const publish = stubStream()
+  const { result } = renderHook(() =>
+    useNativeChatLiveSession({ paneKey: 'tab:leaf', agent: 'opencode', sessionId: 'session' })
+  )
+
+  act(() =>
+    publish({ type: 'snapshot', messages: [oversizedPlaceholder('reply', 3)], hasMore: false })
+  )
+  expect(result.current.messages).toMatchObject([{ id: 'reply', role: 'system' }])
+
+  act(() => publish({ type: 'updated', messages: [row('reply', 'reply that fits', 3)] }))
+  expect(result.current.messages).toMatchObject([
+    { id: 'reply', role: 'assistant', blocks: [{ type: 'text', text: 'reply that fits' }] }
+  ])
 })

@@ -8,11 +8,11 @@ import { boundJournalKeyComponent } from '../../../../../shared/agent-session/jo
 import type { NativeChatTranscriptAgent } from '../../../../../shared/native-chat/native-chat-agent-support'
 import { HISTORY_PAGE_CONTENT_BUDGET_BYTES } from '../../../../native-chat/agent-session-wire/publication/history/agent-session-history-page-bounds'
 
-function oversizedRow(message: NativeChatMessage, preserveRole = false): NativeChatMessage {
+function oversizedRow(message: NativeChatMessage, inPlace = false): NativeChatMessage {
   const { text, presentation } = agentSessionHostStatusBody('history-item-too-large')
   return {
-    id: boundJournalKeyComponent(nativeChatSemanticRowId(message)),
-    role: preserveRole ? message.role : 'system',
+    id: inPlace ? message.id : boundJournalKeyComponent(nativeChatSemanticRowId(message)),
+    role: inPlace ? message.role : 'system',
     blocks: [{ type: 'text', text, presentation }],
     timestamp: message.timestamp,
     source: message.source,
@@ -86,15 +86,20 @@ export function boundNativeChatRpcPageByBytes(
 export function nativeChatRpcAppendBatches(
   messages: readonly NativeChatMessage[],
   budgetBytes: number,
-  preserveOversizedRole = false
+  inPlaceOversizedRows = false
 ): NativeChatMessage[][] {
   const batches: NativeChatMessage[][] = []
   let batch: NativeChatMessage[] = []
   let bytes = 2
   for (const group of rowGroups(messages)) {
     const whole = groupBytes(group)
+    // An update cannot drop omitted siblings, so an in-place bound keeps one row per projected id.
     const bounded =
-      2 + whole > budgetBytes ? [oversizedRow(group[0], preserveOversizedRole)] : group
+      2 + whole > budgetBytes
+        ? inPlaceOversizedRows
+          ? group.map((message) => oversizedRow(message, true))
+          : [oversizedRow(group[0])]
+        : group
     const size = bounded === group ? whole : groupBytes(bounded)
     if (batch.length > 0 && bytes + size > budgetBytes) {
       batches.push(batch)
@@ -114,9 +119,9 @@ export function nativeChatRpcAppendBatches(
 export function nativeChatRpcStreamBatches(
   messages: NativeChatMessage[],
   budgetBytes: number | undefined,
-  preserveOversizedRole = false
+  inPlaceOversizedRows = false
 ): NativeChatMessage[][] {
   return messages.length > 0 && budgetBytes !== undefined
-    ? nativeChatRpcAppendBatches(messages, budgetBytes, preserveOversizedRole)
+    ? nativeChatRpcAppendBatches(messages, budgetBytes, inPlaceOversizedRows)
     : [messages]
 }
