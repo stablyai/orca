@@ -3,6 +3,7 @@ import type { ManagedDataAccountProvider } from '../../../../shared/agent-accoun
 import { normalizeAgentProviderSession } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { managedDataPaneProfile } from '../../../managed-data-accounts/managed-data-pane-profiles'
+import { createSharedOpenCodeAccountHistory } from '../../../managed-data-accounts/opencode-account-runtime'
 import { isSharedOpenCodeAccount } from '../../../managed-data-accounts/opencode-shared-store'
 import type { ManagedDataAccountService } from '../../../managed-data-accounts/service'
 import type {
@@ -32,9 +33,11 @@ export function createManagedDataAutomaticTerminalAdapter(
   limit: (row: AgentStatusIpcPayload, now: number) => AutomaticSwitchTerminalLimit | null,
   rt: ManagedDataTerminalRuntime,
   service: () => Pick<ManagedDataAccountService, 'list' | 'onChanged'> &
-    Partial<Pick<ManagedDataAccountService, 'snapshot'>>
+    Partial<Pick<ManagedDataAccountService, 'snapshot'>>,
+  now: () => number = Date.now
 ): AutomaticSwitchTerminalAdapter {
   const resumes = provider === 'opencode'
+  const sharedHistory = resumes ? createSharedOpenCodeAccountHistory(service, now) : null
   const paneOf = (pty: RuntimePtyWorktreeRecord): AutomaticSwitchTerminalPane | null => {
     const paneKey = rt.paneOfPty(pty).paneKey
     if (!isLocalLivePty(pty) || isRemoteRuntimePtyId(pty.ptyId) || !paneKey) {
@@ -93,7 +96,19 @@ export function createManagedDataAutomaticTerminalAdapter(
     panes: async () => rt.snapshotAgyHostPtys().flatMap((pty) => paneOf(pty) ?? []),
     paneAccount: (pane) => {
       const profile = managedDataPaneProfile(pane.pty.ptyId)
-      return profile?.provider === provider ? profile.accountId : undefined
+      if (profile?.provider !== provider) {
+        return undefined
+      }
+      if (sharedHistory && profile.shared === true) {
+        const row = rt
+          .getAgentStatusRowsForPane(pane.paneKey)
+          .find((c) => agents.some((a) => a === c.agentType))
+        const turnAt = row?.mainAgent?.stateStartedAt ?? row?.stateStartedAt
+        if (typeof turnAt === 'number' && Number.isFinite(turnAt)) {
+          return sharedHistory.activeAt(turnAt)
+        }
+      }
+      return profile.accountId
     },
     ...(resumes
       ? {

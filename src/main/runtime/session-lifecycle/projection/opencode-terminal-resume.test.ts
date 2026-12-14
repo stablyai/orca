@@ -11,7 +11,11 @@ import {
 } from '../../../../shared/agent-launch/environment/managed-data-account-resume'
 import { createManagedDataAutomaticTerminalAdapter } from './managed-data-automatic-terminal-adapter'
 import { AutomaticPaneMover } from './automatic-pane-move'
+import { createManagedDataSwitchAdapter } from '../../../managed-data-accounts/automatic-managed-data-account-switch'
 import { sharedOpenCodeSwitchResult } from '../../../managed-data-accounts/profile-sign-in-marks'
+import { TerminalUsageLimit } from '../../terminal/recovery/terminal-usage-limit'
+import { detectOpenCodeTerminalUsageLimit } from '../../terminal/recovery/terminal-usage-limit-detect'
+import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-switch-reason'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { ManagedDataAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
@@ -230,5 +234,157 @@ describe('OpenCode shared terminal and worker resume', () => {
     expect(
       res && 'skippedReasons' in res ? res.skippedReasons?.map((r) => r.cut.id) : undefined
     ).toEqual(['t1:legacy'])
+  })
+
+  it('charges a shared OpenCode terminal/worker failure to the active login at failure time (A launch -> B active -> fails -> B marked, moves to C once, resumes on C)', async () => {
+    const C = '33333333-3333-4333-8333-333333333333'
+    const NOW = 1_800_000_000_000
+    let now = NOW
+    let activeId: string | null = A
+    const listeners = new Set<() => void>()
+    const selectCalls: (string | null)[] = []
+    const accounts = [
+      { id: A, label: 'A', integrations: ['openai'], credentialIds: ['c-a'], createdAt: 1 },
+      { id: B, label: 'B', integrations: ['openai'], credentialIds: ['c-b'], createdAt: 2 },
+      { id: C, label: 'C', integrations: ['openai'], credentialIds: ['c-c'], createdAt: 3 }
+    ]
+    const state = (): ManagedDataAccountsState => ({ activeAccountId: activeId, accounts })
+    const service = {
+      list: state,
+      snapshot: state,
+      environmentForAccount: () => ({}),
+      onChanged: (listener: () => void) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+      select: async (
+        _provider: string,
+        nextId: string | null,
+        guard?: (current: string | null) => boolean
+      ) => {
+        if (guard && !guard(activeId)) {
+          return state()
+        }
+        selectCalls.push(nextId)
+        activeId = nextId
+        for (const l of listeners) {
+          l()
+        }
+        return state()
+      }
+    }
+
+    const pty = makePty('pty-abc')
+    noteManagedDataLaunchProfile('pty-abc', { provider: 'opencode', accountId: A, shared: true })
+    commitManagedDataPaneProfile('pty-abc', false)
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal hook row fixture with typed OpenCode limit.
+    const row = {
+      agentType: 'opencode2',
+      state: 'done',
+      paneKey: 't1:abc',
+      connectionId: null,
+      structuredHost: false,
+      receivedAt: NOW + 5_000,
+      stateStartedAt: NOW + 4_500,
+      providerSession: { key: 'session_id', id: 'ses_abc_1' },
+      mainAgent: {
+        state: 'done',
+        stateStartedAt: NOW + 4_500,
+        outcome: 'failure',
+        failure: {
+          error: 'provider_rate_limit',
+          resetsAt: NOW + 3_600_000,
+          model: 'openai/gpt-5'
+        }
+      }
+    } as unknown as AgentStatusIpcPayload
+
+    const terminal = createManagedDataAutomaticTerminalAdapter(
+      'opencode',
+      ['opencode', 'opencode2'],
+      detectOpenCodeTerminalUsageLimit,
+      {
+        getPtyRecordForPaneKey: (k) => (k === 't1:abc' ? pty : undefined),
+        paneOfPty: (p) => ({ paneKey: p?.ptyId === 'pty-abc' ? 't1:abc' : null }),
+        getAgentStatusRowsForPane: (k) => (k === 't1:abc' ? [row] : []),
+        snapshotAgyHostPtys: () => [pty],
+        ptyController: () =>
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal foreground probe fixture.
+          ({ getForegroundProcess: async () => 'opencode2' }) as never
+      },
+      () => service,
+      () => now
+    )
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal settings fixture.
+    let settings = { automaticAccountSwitching: true } as AccountSwitchSettings
+    const switchAdapter = createManagedDataSwitchAdapter('opencode', 'OpenCode', {
+      settings: () => settings,
+      saveState: (patch) => {
+        settings = { ...settings, ...patch }
+      },
+      service: () => service,
+      stateKey: (t, extra) => `${t}${extra}`,
+      now: () => now,
+      terminal
+    })
+
+    // Host switches A -> B at NOW while the pane (launched on A) stays alive.
+    switchAdapter.stateKey(NOW)
+    await service.select('opencode', B)
+    selectCalls.length = 0
+
+    const restarted: { ptyId: string; sessionId?: string; useSelectedAccount?: boolean }[] = []
+    const mover = new AutomaticPaneMover({
+      isSwitchingEnabled: () => true,
+      continuesAfterUsageLimit: () => true,
+      phaseOf: () => 'done',
+      restartRefusalBeforeStop: () => null,
+      restartAgentPaneInPlace: async (ptyId, spec, beforeStop) => {
+        if (beforeStop && !(await beforeStop())) {
+          return { ok: false as const, reason: 'busy' as const }
+        }
+        restarted.push({
+          ptyId,
+          sessionId: spec.providerSession?.id,
+          useSelectedAccount: spec.useSelectedAccount
+        })
+        return { ok: true as const, ptyId: 'pty-abc-on-c' }
+      }
+    })
+
+    const trigger = new TerminalUsageLimit({
+      isSwitchingEnabled: () => true,
+      adapters: () => new Map([['opencode', switchAdapter]]),
+      paneMover: () => mover,
+      hostLaunchHome: async () => ({ kind: 'opencode', locator: { kind: 'shared' } }),
+      readHookRow: () => row,
+      phaseOf: () => 'done',
+      readCooldowns: () => settings.accountCooldowns?.opencode,
+      now: () => now
+    })
+
+    // Pane fails while B is active in the shared store.
+    now = NOW + 5_000
+    trigger.observe({
+      kind: 'moved',
+      paneKey: 't1:abc',
+      workspace: { worktreeId: 'wt-1', sshHostId: null },
+      from: 'working',
+      to: 'done',
+      at: now,
+      transition: 'turn-finished'
+    })
+    const outcome = await trigger.awaitLimitSwitch('t1:abc', row.stateStartedAt)
+
+    expect(outcome?.outcome).toBe('moved')
+    expect(selectCalls).toEqual([C])
+    expect(activeId).toBe(C)
+    expect(settings.accountCooldowns?.opencode?.[B]).toBe(NOW + 3_600_000)
+    expect(settings.accountCooldowns?.opencode?.[A]).toBeUndefined()
+    expect(restarted).toEqual([
+      { ptyId: 'pty-abc', sessionId: 'ses_abc_1', useSelectedAccount: true }
+    ])
   })
 })
