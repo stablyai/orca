@@ -54,12 +54,14 @@ function focusChatWhenListed(worktreeId: string, hostTabId: string): void {
 function selectChatInPlace(worktreeId: string, hostTabId: string, tab: Tab | undefined): void {
   const store = useAppStore.getState()
   if (!tab) {
+    const populated = (store.unifiedTabsByWorktree[worktreeId] ?? []).length > 0
     recordWebSessionFocusIntent(
       { environmentId: LOCAL_STRUCTURED_SESSION_OWNER },
       worktreeId,
       hostTabId,
       undefined,
-      resolveWebSessionVisibleTabId(store, worktreeId)
+      // A new workspace's Setup tab may be drawn before its chat; only a pick in a drawn one cancels this.
+      populated ? resolveWebSessionVisibleTabId(store, worktreeId) : undefined
     )
     return
   }

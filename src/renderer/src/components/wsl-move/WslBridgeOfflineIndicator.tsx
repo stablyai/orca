@@ -20,7 +20,10 @@ import {
   refreshWslBridgeDistroRegistry,
   useWslBridgeDistroRegistry
 } from '@/components/wsl-move/wsl-bridge-distro-registry'
-import { wslBridgeOfflineNextStep } from '@/components/wsl-move/wsl-bridge-offline'
+import {
+  wslBridgeOfflineNextStep,
+  type WslBridgeOfflineNextStep
+} from '@/components/wsl-move/wsl-bridge-offline'
 import {
   handleRepoHeaderActionPointerDown,
   stopRepoHeaderKeyboardToggle
@@ -28,21 +31,19 @@ import {
 
 /**
  * A leftover bridge project (a repo, or a folder group's workspaces) once the bridge is offline: no
- * terminals, agents, Git or files here. The menu offers the step that brings it back (convert WSL
- * 1, turn WSL hosts on, or Move) and Remove, and the text names that same step. Opening it reads
- * the WSL registry (never wsl.exe), so it never starts the distro. `why` is the header's own
- * explanation, with `turnOnWhy` its wording while WSL hosts are off; `only` preselects the move.
+ * terminals, agents, Git or files here. The menu always offers Remove, plus the step that brings it
+ * back: convert WSL 1, turn WSL hosts on, or Move. While moves are paused it offers no step. The
+ * text comes from `why`, the header's own wording for that same step. Opening the menu re-reads
+ * the WSL registry (never wsl.exe), so it never starts the distro. `only` preselects the move.
  */
 export function WslBridgeOfflineIndicator({
   distro,
   why,
-  turnOnWhy,
   only,
   onRemove
 }: {
   distro: string
-  why: string
-  turnOnWhy: string
+  why: (step: WslBridgeOfflineNextStep) => string
   only: () => WslMoveRowRef | readonly WslMoveRowRef[]
   onRemove: () => void
 }): React.JSX.Element {
@@ -54,16 +55,7 @@ export function WslBridgeOfflineIndicator({
   const title = t('wslMove.offline.title', 'Offline: opened from Windows in {{distro}}', {
     distro
   })
-  const hint =
-    step === 'convert'
-      ? t(
-          'wslMove.offline.wsl1',
-          '{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, then move this project to its host, or remove it from Orca.',
-          { distro, command: wslSetVersion2Command(distro) }
-        )
-      : step === 'turn-on'
-        ? turnOnWhy
-        : why
+  const hint = why(step)
   return (
     <DropdownMenu onOpenChange={(open) => open && void refreshWslBridgeDistroRegistry()}>
       <DropdownMenuTrigger asChild>

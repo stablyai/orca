@@ -342,3 +342,80 @@ describe('Rust nested use groups', () => {
     }
   })
 })
+
+describe('Rust use imports read from the syntax tree', () => {
+  beforeEach(() => {
+    clearDefinitionResolutionCache()
+  })
+
+  const files: Record<string, string> = {
+    '/repo/src/old.rs': `pub struct Config { pub old: bool }\n`,
+    '/repo/src/new.rs': `pub struct Config { pub new: bool }\n`,
+    '/repo/src/rt.rs': `pub struct Handle;\n`
+  }
+  const host: DefinitionSearchHost = {
+    searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false }),
+    readFile: async (p) => (files[p] ? { content: files[p] } : null),
+    pathsExist: async (paths) => paths.map((p) => p in files),
+    listDir: listDirOf(files)
+  }
+  const resolve = async (
+    lines: string[],
+    cursorLine: string,
+    symbolName = 'Config'
+  ): Promise<string[]> => {
+    const lineIndex = lines.indexOf(cursorLine)
+    const targets = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/src/client.rs',
+        relativePath: 'src/client.rs',
+        languageId: 'rust',
+        sourceText: lines.join('\n'),
+        lineText: cursorLine,
+        lineNumber: lineIndex + 1,
+        column: cursorLine.indexOf(symbolName) + 1,
+        symbolName,
+        disableWorkspaceSearch: true
+      },
+      host
+    )
+    return targets.map((t) => `${t.relativePath}:${t.line}`)
+  }
+  const usage = 'fn run() -> Config { Config { new: true } }'
+  const liveUse = 'use crate::new::Config;'
+
+  it('ignores a use inside a block comment', async () => {
+    const lines = ['/*', 'use crate::old::Config;', '*/', liveUse, usage, '']
+    expect(await resolve(lines, usage)).toEqual(['src/new.rs:1'])
+  })
+
+  it('ignores a use inside nested block comments', async () => {
+    const lines = ['/* outer', '/* inner */', 'use crate::old::Config;', '*/', liveUse, usage, '']
+    expect(await resolve(lines, usage)).toEqual(['src/new.rs:1'])
+  })
+
+  it('ignores a block-commented use above the live use when the cursor is on the live use', async () => {
+    const lines = ['/*', 'use crate::old::Config;', '*/', liveUse, usage, '']
+    expect(await resolve(lines, liveUse)).toEqual(['src/new.rs:1'])
+  })
+
+  it('reads uses inside macro invocations', async () => {
+    const callLine = 'fn run(_: Handle) {}'
+    const lines = ['cfg_rt! {', '    pub use crate::rt::Handle;', '}', callLine, '']
+    expect(await resolve(lines, callLine, 'Handle')).toEqual(['src/rt.rs:1'])
+  })
+
+  it('reads uses inside a macro_rules! body', async () => {
+    const lines = [
+      'macro_rules! make_config {',
+      '    () => {',
+      `        ${liveUse}`,
+      '    };',
+      '}',
+      usage,
+      ''
+    ]
+    expect(await resolve(lines, usage)).toEqual(['src/new.rs:1'])
+  })
+})
