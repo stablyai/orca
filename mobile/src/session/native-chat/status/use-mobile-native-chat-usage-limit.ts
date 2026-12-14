@@ -180,6 +180,7 @@ export function useMobileNativeChatUsageLimit(
     const cancelled = cut.turnItemId
     setCancellingCut(cancelled)
     setFailedCut(null)
+    setResumeFailedCut(null)
     void callAgentSession(client, 'agentSession.cancelUsageLimitContinue', {
       sessionId,
       turnItemId: cut.turnItemId,
@@ -189,7 +190,7 @@ export function useMobileNativeChatUsageLimit(
       .finally(() => setCancellingCut((current) => (current === cancelled ? null : current)))
   }, [cancelling, client, sessionId, cut, readState])
   const resume = useCallback(() => {
-    // Read the feed now: only re-enable an active cancelled cut before reset/failure.
+    // Read the feed now: only a cut the person cancelled re-arms; a failed one stays off.
     if (
       resuming ||
       !client ||
@@ -202,6 +203,7 @@ export function useMobileNativeChatUsageLimit(
     const resumed = cut.turnItemId
     setResumingCut(resumed)
     setResumeFailedCut(null)
+    setFailedCut(null)
     void callAgentSession(client, 'agentSession.resumeUsageLimitContinue', {
       sessionId,
       turnItemId: cut.turnItemId,
@@ -247,10 +249,9 @@ export function useMobileNativeChatUsageLimit(
       cancel: kind === 'scheduled' && canCancel ? cancel : null,
       cancelling,
       cancelFailed: failedCut === turnItemId && kind === 'scheduled',
-      resume: kind === 'cancelled' && state === 'cancelled' && canResume ? resume : null,
+      resume: state === 'cancelled' && canResume ? resume : null,
       resuming,
-      resumeFailed:
-        resumeFailedCut === turnItemId && kind === 'cancelled' && state === 'cancelled' && canResume,
+      resumeFailed: resumeFailedCut === turnItemId && state === 'cancelled' && canResume,
       // A re-ask at a later cursor keeps this cut's last answer, so the row never blanks out.
       canSwitchAccount:
         switchAnswer?.turnItemId === turnItemId ? switchAnswer.canSwitch : live ? undefined : false,

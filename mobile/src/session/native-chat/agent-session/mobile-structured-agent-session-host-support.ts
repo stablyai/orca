@@ -113,8 +113,8 @@ export type StructuredAgentSessionHostSupport = {
   usageLimitAutoContinue: boolean
   /** The host takes "Don't continue" from a phone. */
   usageLimitContinueCancel: boolean
-  /** The host takes "Continue automatically" (re-enable) from a phone. */
-  usageLimitContinueResume?: boolean
+  /** The host takes re-enabling a cancelled automatic continue from a phone. */
+  usageLimitContinueResume: boolean
   /** A send may name the usage-limit cut it continues. */
   sendUsageLimitContinuation: boolean
   /** The host saves Skip on an async question card for every device. */
