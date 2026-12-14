@@ -74,9 +74,11 @@ export type AntigravityJournalTurn = {
   turnItemIds: Set<string>
   /** Sent during another message's turn and never replied to: agy may not have recorded it yet. */
   unansweredSteer: boolean
+  /** Completed failure without a provider turn ID or assistant text; delivery is unproven. */
+  unansweredFailedAttempt: boolean
 }
 
-function antigravityUserPromptsMatch(
+export function antigravityUserPromptsMatch(
   journalTurn: AntigravityJournalTurn,
   transcriptTurn: AntigravityTranscriptTurn
 ): boolean {
@@ -115,7 +117,7 @@ function antigravityUserPromptsMatch(
   )
 }
 
-function antigravityAssistantsMatch(
+export function antigravityAssistantsMatch(
   journalTurn: AntigravityJournalTurn,
   transcriptTurn: AntigravityTranscriptTurn
 ): boolean {
@@ -199,30 +201,6 @@ export function antigravityRewindIsConfirmed(
     }
   }
   return true
-}
-
-/** Leaves out steers agy has not recorded, since their absence from the transcript is not a rewind. */
-export function withoutUnrecordedAntigravitySteers(
-  journalTurns: readonly AntigravityJournalTurn[],
-  transcriptTurns: readonly AntigravityTranscriptTurn[]
-): readonly AntigravityJournalTurn[] {
-  const rewound = (turns: readonly AntigravityJournalTurn[]): number =>
-    turns.length - findAntigravityReconcileMatchedPrefix(turns, transcriptTurns)
-  const steers = journalTurns.filter((turn) => turn.unansweredSteer)
-  let kept = journalTurns
-  let keptRewound = steers.length > 0 ? rewound(kept) : 0
-  for (const steer of steers) {
-    if (keptRewound === 0) {
-      return kept
-    }
-    const without = kept.filter((turn) => turn !== steer)
-    const withoutRewound = rewound(without)
-    if (withoutRewound < keptRewound) {
-      kept = without
-      keptRewound = withoutRewound
-    }
-  }
-  return kept
 }
 
 export function isContinuedOutsideDivider(body: AgentJournalItemBody): boolean {

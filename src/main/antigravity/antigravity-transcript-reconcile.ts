@@ -23,11 +23,9 @@ import {
   revalidateAntigravitySourceStamp
 } from './antigravity-transcript-source-discovery'
 import { planNormalizedAntigravityUserSteps } from './antigravity-transcript-prompt-digests'
-import {
-  findAntigravityReconcileMatchedPrefix,
-  withoutUnrecordedAntigravitySteers
-} from './antigravity-transcript-turn-matching'
+import { findAntigravityReconcileMatchedPrefix } from './antigravity-transcript-turn-matching'
 import { readAntigravityTranscriptTurns } from './antigravity-transcript-turns'
+import { alignAntigravityJournalAttempts } from './antigravity-transcript-attempt-alignment'
 
 const RECONCILE_CONCURRENCY = new PrioritySemaphore(4)
 const TOTAL_DEADLINE_MS = 10_000
@@ -172,7 +170,6 @@ async function runReconcile(
 
     let cacheOutcome: 'ok' | 'cooldown' | null = null
     let comparedCursor: string | null = null
-    const remainingMs = Math.max(1, deadline - Date.now())
     const outcome = await runHistoryCatchUp({
       agentName: 'Antigravity',
       scope: 'antigravity-transcript-reconcile',
@@ -182,7 +179,7 @@ async function runReconcile(
       ),
       signal: controller.signal,
       ...(input.assertCurrent ? { assertCurrent: input.assertCurrent } : {}),
-      timeoutMs: remainingMs,
+      timeoutMs: Math.max(1, deadline - Date.now()),
       logger: input.logger,
       readView: (history, signal) =>
         readAntigravityJournalView({
@@ -216,7 +213,12 @@ async function runReconcile(
         if (read.turns.length === 0) {
           return null
         }
-        const journalTurns = withoutUnrecordedAntigravitySteers(baseline.journalTurns, read.turns)
+        const journalTurns = alignAntigravityJournalAttempts(baseline.journalTurns, read.turns)
+        if (!journalTurns) {
+          cacheOutcome = 'cooldown'
+          warn('attempt-alignment-unproven')
+          return null
+        }
         const matchedPrefix = findAntigravityReconcileMatchedPrefix(journalTurns, read.turns)
         let normalizePlans: Awaited<ReturnType<typeof planNormalizedAntigravityUserSteps>>
         try {

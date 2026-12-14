@@ -8,7 +8,10 @@ import {
 } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import { compareAgentJournalItems } from '../../shared/agent-session/journal/agent-session-journal-position'
 import { isRootAgentJournalItem } from '../../shared/agent-session/journal/agent-session-journal-producer'
-import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import {
+  readAgentJournalTurn,
+  readAgentJournalTurnOutcome
+} from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { isQueuedAgentJournalSubmission } from '../../shared/agent-session/requests/agent-session-queued-submission'
 import { providerTimelineKeyPart } from '../native-chat/agent-session-timeline/provider-timeline-identity'
 import type { StructuredAgentSessionHistoryJournal } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
@@ -27,26 +30,16 @@ import {
   isForeignAntigravityMessage,
   maxJournalPosition,
   positionOfJournalItem,
-  type AntigravityJournalTurn,
   type PositionedJournalItem
 } from './antigravity-transcript-turn-matching'
+
+import type { AntigravityJournalView } from './antigravity-transcript-journal-types'
 
 export const MAX_RECONCILE_JOURNAL_ROWS = 16_384
 const MAX_RECONCILE_TEXT_BYTES = 16 * 1024 * 1024
 const ITEMS_PER_YIELD = 256
 
-export type AntigravityJournalView = {
-  physicalCursor: { epoch: string; sequence: number }
-  hasActiveWork: boolean
-  tooLarge: boolean
-  hasRows: boolean
-  contextFloorSequence: number
-  hasPriorConversation: boolean
-  conversationFloorPosition: PositionedJournalItem | null
-  queuedSubmissionIds: ReadonlySet<string>
-  journalTurns: readonly AntigravityJournalTurn[]
-  keptStepRevisions: ReadonlyMap<string, { revision: number; bodyDigest: string }>
-}
+export type { AntigravityJournalView } from './antigravity-transcript-journal-types'
 
 function emptyView(
   hasActiveWork: boolean,
@@ -159,6 +152,10 @@ export async function readAntigravityJournalView(input: {
                 sequenceIndex: item.sequenceIndex ?? 0,
                 turnId: turn.turnId,
                 ...(turn.userItemId ? { userItemId: turn.userItemId } : {}),
+                failedWithoutProviderTurn:
+                  turn.state === 'completed' &&
+                  readAgentJournalTurnOutcome(turn) === 'failure' &&
+                  turn.providerTurnId === undefined,
                 commandTurn: isStructuredAgentSessionCommandTurnId(turn.turnId),
                 ownership: classifyAntigravityTurnOwnership(turn.turnId, parsedId, namespacePrefix)
               })
