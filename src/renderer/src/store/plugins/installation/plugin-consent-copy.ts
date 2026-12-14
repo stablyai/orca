@@ -12,6 +12,9 @@ export function pluginTrustLabel(trust: PluginTrust, t: Translate = translate): 
     if (trust.serversOnly) {
       return t('auto.components.settings.pluginConsentCopy.addsMcpServers', 'Adds MCP servers')
     }
+    if (trust.skillsOnly) {
+      return t('auto.components.settings.pluginConsentCopy.addsAgentSkills', 'Adds agent skills')
+    }
     return trust.recipesOnly
       ? t('auto.components.settings.pluginConsentCopy.addsVmRecipes', 'Adds VM recipes')
       : t('auto.components.settings.pluginConsentCopy.addsCommands', 'Adds commands')
@@ -44,10 +47,15 @@ export function pluginTrustWarnings(trust: PluginTrust, t: Translate = translate
             'auto.components.settings.PluginConsentDialog.mcpServersWarning',
             'Gives your agents its MCP servers, which can start programs and act for them'
           )
-        : t(
-            'auto.components.settings.PluginConsentDialog.instructionalWarning',
-            'Its commands can act for you or your agents'
-          )
+        : trust.skillsOnly
+          ? t(
+              'auto.components.settings.PluginConsentDialog.agentSkillsWarning',
+              'Gives the agents Orca launches its skills, instructions they may follow when they act for you'
+            )
+          : t(
+              'auto.components.settings.PluginConsentDialog.instructionalWarning',
+              'Its commands can act for you or your agents'
+            )
     )
   }
   if (trust.panel && !trust.worker) {

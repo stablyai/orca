@@ -53,7 +53,8 @@ function useInstalledPluginContributionSource(
       vmRecipes: plugin.vmRecipes?.map((recipe) => recipe.name) ?? [],
       newFiles: plugin.newFiles ?? [],
       statusBarItems: statusBarItemTitles(plugin.statusBarItems),
-      mcpServers: plugin.mcpServers ?? []
+      mcpServers: plugin.mcpServers ?? [],
+      skills: plugin.skills ?? []
     }
   }, [plugin, appThemes, terminalThemes, iconThemes, syntaxes, languagePacks, failures])
 }
@@ -116,7 +117,14 @@ export function useInstalledPluginContributions(
   const live = useInstalledPluginContributionSource(plugin)
   const manifest = useInstalledPluginManifest(plugin)
   return useMemo(
-    () => (hasLiveContent(live) || !manifest ? live : manifestContributionSource(manifest)),
-    [live, manifest]
+    () =>
+      hasLiveContent(live) || !manifest
+        ? live
+        : // Why the host's skills: it read their names from the folders the manifest only points at.
+          {
+            ...manifestContributionSource(manifest),
+            ...(plugin?.skills ? { skills: live.skills } : {})
+          },
+    [live, manifest, plugin?.skills]
   )
 }

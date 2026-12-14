@@ -26,8 +26,10 @@ import {
   requiresPluginContentApproval
 } from '../../../shared/plugins/approval/plugin-consent-fingerprint'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { validateDeclaredPluginArtifacts } from '../artifacts/plugin-artifact-validation'
-import { validatePluginFontArtifacts } from '../media/plugin-font-files'
+import {
+  validateDeclaredPluginArtifacts,
+  validateDiscoveredPluginFiles
+} from '../artifacts/plugin-artifact-validation'
 import { readPluginManifestText } from '../artifacts/plugin-manifest-file'
 import { readPluginCurrentPointer } from '../installation/plugin-current-pointer'
 import { readPluginLockfile } from '../installation/plugin-install-lockfile-store'
@@ -62,6 +64,8 @@ export type ValidDiscoveredPlugin = {
   devRevision?: string | null
   /** Dev folders: the watcher's change count when this discovery read the folder. */
   devChangeCount?: number
+  /** Each skill it adds, read from its folders, so lists can name them. */
+  skills?: readonly { name: string; providers?: readonly string[] }[]
   isDev: boolean
 }
 
@@ -147,10 +151,9 @@ async function readManifestDir(
   if (!artifacts.ok) {
     return { pluginKey, rootDir, error: `invalid declared artifact: ${artifacts.error}`, isDev }
   }
-  // Why dev only: install already ran this on installed trees, which never change in place.
-  const fonts = isDev ? await validatePluginFontArtifacts(rootDir, manifest) : { ok: true as const }
-  if (!fonts.ok) {
-    return { pluginKey, rootDir, error: `invalid declared artifact: ${fonts.error}`, isDev }
+  const files = await validateDiscoveredPluginFiles(rootDir, manifest, isDev)
+  if (!files.ok) {
+    return { pluginKey, rootDir, error: `invalid declared artifact: ${files.error}`, isDev }
   }
   let consentContentIdentity: string | undefined
   if (installedContentHash && requiresPluginContentApproval(manifest)) {
@@ -182,6 +185,7 @@ async function readManifestDir(
     consentContentHash: consentContentIdentity ?? null,
     contentHash: null,
     ...(isDev && manifest.main ? { devRevision } : {}),
+    ...(files.skills ? { skills: files.skills } : {}),
     isDev
   }
 }

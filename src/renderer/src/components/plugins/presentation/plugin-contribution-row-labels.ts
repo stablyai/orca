@@ -69,6 +69,36 @@ export function mcpServerContributionRows(
   }))
 }
 
+export function newFileContributionRows(
+  newFiles: readonly { title: string; extension: string }[],
+  t: Translate = translate
+): PluginContribution[] {
+  // Why no name: the row title is the menu item itself, so title and detail read as one line.
+  const label = t('auto.components.settings.pluginContributions.newFileMenu', 'Adds to the + menu')
+  return newFiles.map((newFile, index) => ({
+    key: `newFiles:${index}`,
+    kind: 'newFiles',
+    title: newFile.title,
+    detail: newFile.extension ? `${label} · ${newFile.extension}` : label,
+    tone: 'default'
+  }))
+}
+
+/** Each skill with the agents it goes to when the plugin limits them. */
+export function skillContributionRows(
+  skills: readonly { name: string; detail: string }[],
+  t: Translate = translate
+): PluginContribution[] {
+  const label = t('auto.components.settings.PluginDetailSections.agentSkill', 'Agent skill')
+  return skills.map((skill, index) => ({
+    key: `skills:${index}`,
+    kind: 'skills',
+    title: skill.name,
+    detail: skill.detail ? `${label} · ${skill.detail}` : label,
+    tone: 'default'
+  }))
+}
+
 export function vmRecipeContributionRows(
   titles: readonly string[],
   t: Translate = translate

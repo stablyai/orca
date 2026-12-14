@@ -6,6 +6,7 @@ import { editor } from './plugin-editor-template'
 import { components } from './plugin-components-template'
 import { workerPanel } from './plugin-worker-panel-template'
 import { hook } from './plugin-hook-template'
+import { skill } from './plugin-skill-template'
 import type { PluginTemplate, PluginTemplateInput } from './plugin-template-files'
 import type { PluginTemplateName } from './plugin-template-names'
 
@@ -19,7 +20,8 @@ const TEMPLATES: Record<PluginTemplateName, (input: PluginTemplateInput) => Plug
   panel,
   components,
   'worker-panel': workerPanel,
-  hook
+  hook,
+  skill
 }
 
 export function renderPluginTemplate(

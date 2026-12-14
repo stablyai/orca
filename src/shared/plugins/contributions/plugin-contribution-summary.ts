@@ -57,6 +57,9 @@ const pluginMcpServerSummaryDetail = (
   return detail.length > 160 ? `${sliceAtCodeUnitLimit(detail, 159)}…` : detail
 }
 
+const pluginSkillProvidersDetail = (skill: { providers?: readonly string[] }) =>
+  skill.providers?.join(', ')
+
 function fileMatchDetail(match: PluginFileMatch): string | undefined {
   return [...match.extensions, ...match.filenames].join(', ') || undefined
 }
@@ -104,7 +107,8 @@ export function pluginContributionSummary(
     ),
     // Each item's text, or its id when it shows only an icon.
     ...named('statusBarItems', c.statusBarItems, (item) => item.text || item.id),
-    ...named('mcpServers', c.mcpServers, (server) => server.name, pluginMcpServerSummaryDetail)
+    ...named('mcpServers', c.mcpServers, (server) => server.name, pluginMcpServerSummaryDetail),
+    ...named('skills', c.skills, (skill) => skill.path, pluginSkillProvidersDetail)
   ].slice(0, PLUGIN_CONTRIBUTION_SUMMARY_LIMIT)
 }
 
