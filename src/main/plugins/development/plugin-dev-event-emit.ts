@@ -25,6 +25,7 @@ import {
   type PluginEventDeliveryContext,
   type PluginEventSkipReason
 } from '../events/plugin-event-delivery'
+import { assertNotPluginSafeModeForCli } from '../plugin-safe-mode'
 
 export type PluginDevEmitService = PluginDevFolderLookup & {
   options: { isPluginSystemEnabled: () => boolean }
@@ -129,6 +130,7 @@ export function assertPluginSystemEnabled(service: {
   options: { isPluginSystemEnabled: () => boolean }
 }): void {
   if (!service.options.isPluginSystemEnabled()) {
+    assertNotPluginSafeModeForCli()
     throw new PluginCliError(
       PLUGIN_SYSTEM_DISABLED_CODE,
       'Plugins are turned off on this Orca host.',

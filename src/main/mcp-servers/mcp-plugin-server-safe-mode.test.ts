@@ -1,3 +1,4 @@
+// @orca-isolated-worker -- sets ORCA_SAFE_MODE; safe mode is cached per module instance.
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
