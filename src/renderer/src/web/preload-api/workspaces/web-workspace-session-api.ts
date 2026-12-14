@@ -9,6 +9,10 @@ import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import {
+  applyWorkspaceSessionEntriesPatch,
+  type WorkspaceSessionEntriesPatch
+} from '../../../../../shared/workspace-session/workspace-session-entries-patch'
 import { sanitizeWebRuntimeWorkspaceSession } from './web-workspace-session'
 import { readLocalWebUIState } from '../preferences/web-ui-state'
 import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
@@ -78,6 +82,17 @@ export function createWebWorkspaceSessionApi(): Partial<PreloadApi> {
             ...patch
           })
         )
+      },
+      patchEntries: async (patch: WorkspaceSessionEntriesPatch, hostId) => {
+        const current = sanitizeWebRuntimeWorkspaceSession(
+          readJson(sessionStorageKeyForHost(hostId), getDefaultWorkspaceSession())
+        )
+        const next = applyWorkspaceSessionEntriesPatch(current, patch)
+        writeJson(
+          sessionStorageKeyForHost(hostId),
+          sanitizeWebRuntimeWorkspaceSession({ ...current, ...next })
+        )
+        return { status: 'applied' as const }
       },
       // Why a no-op: web closes reach the host through its session-tab and terminal close RPCs.
       closeTerminalSurface: async () => {},
