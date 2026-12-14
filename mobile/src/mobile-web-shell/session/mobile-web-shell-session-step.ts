@@ -1,10 +1,16 @@
 import { CHECKING } from '../host-gates/mobile-web-shell-gates'
-import { CLEAR_RETRY_FLAGS } from '../update-recovery/shell-failure-recovery'
 import type {
   MobileWebShellSession,
   MobileWebShellSessionEffect,
   MobileWebShellStep
 } from './mobile-web-shell-session-contract'
+
+export const CLEAR_RETRY_FLAGS = {
+  manifestFirst: false,
+  redownloadBuildId: null,
+  retryingSameBuildId: null,
+  sameBuildReopened: false
+} as const
 
 export function step(
   session: MobileWebShellSession,

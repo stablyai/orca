@@ -5,8 +5,7 @@ import type {
   MobileWebShellSessionEffect,
   MobileWebShellStep
 } from '../session/mobile-web-shell-session-contract'
-import { step } from '../session/mobile-web-shell-session-step'
-import { CLEAR_RETRY_FLAGS } from './shell-failure-recovery'
+import { CLEAR_RETRY_FLAGS, step } from '../session/mobile-web-shell-session-step'
 
 type StartFlow = (
   session: MobileWebShellSession,
