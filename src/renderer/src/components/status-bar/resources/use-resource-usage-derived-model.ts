@@ -45,7 +45,7 @@ export function useResourceUsageDerivedModel({
   open,
   orphansActive = open,
   resourceSnapshot,
-  runtimeHostResources,
+  serverHostId,
   sessions,
   resourceSessionBindings,
   repos,
@@ -62,8 +62,10 @@ export function useResourceUsageDerivedModel({
 }: {
   open: boolean
   orphansActive?: boolean
+  /** The shown machine's sample: this computer's, or the shown server's. */
   resourceSnapshot: MemorySnapshot | null
-  runtimeHostResources: readonly RuntimeHostResourceSample[]
+  /** The shown paired server; null shows this computer. */
+  serverHostId: RuntimeHostResourceSample['hostId'] | null
   sessions: readonly DaemonSession[]
   resourceSessionBindings: ResourceSessionBindingInputs
   repos: AppState['repos']
@@ -125,6 +127,13 @@ export function useResourceUsageDerivedModel({
   // Keep duplicate workspace IDs in the catalog; gate host attribution where the resource identity is ambiguous.
   const ambiguousWorktreeIds = useMemo(() => findAmbiguousWorktreeIds(allWorktrees), [allWorktrees])
 
+  const runtimeHostResources = useMemo<RuntimeHostResourceSample[]>(
+    () =>
+      serverHostId && resourceSnapshot
+        ? [{ hostId: serverHostId, worktrees: resourceSnapshot.worktrees }]
+        : [],
+    [serverHostId, resourceSnapshot]
+  )
   // A fresh cache per open, so a closed panel holds no rows.
   const mergeCache = useMemo(() => (open ? createResourceMergeCache() : undefined), [open])
   // Why: skip the merge when closed; the always-mounted segment recomputing on every keystroke-driven store mutation made the app laggy.
@@ -132,7 +141,7 @@ export function useResourceUsageDerivedModel({
     () =>
       open
         ? mergeSnapshotAndSessions(
-            resourceSnapshot,
+            serverHostId ? null : resourceSnapshot,
             sessions,
             {
               // Share all binding inputs with bulk selection so deferred SSH sessions also require single-row kill confirmation.
@@ -153,6 +162,7 @@ export function useResourceUsageDerivedModel({
       mergeCache,
       open,
       resourceSnapshot,
+      serverHostId,
       sessions,
       resourceSessionBindings,
       repoDisplayNameById,
@@ -195,6 +205,9 @@ export function useResourceUsageDerivedModel({
     }
     // The merge leaves out local samples for workspaces a paired machine hosts, chats included; those stay shared.
     return sharedAgentProcessUsage(resourceSnapshot, (worktree) => {
+      if (serverHostId) {
+        return true
+      }
       const repoId =
         resolveResourceFolderWorkspace(hostCtx, worktree.worktreeId)?.repoId ?? worktree.repoId
       return !resolveResourceWorkspaceHost(hostCtx, worktree.worktreeId, repoId).runtimeHostId
@@ -202,6 +215,7 @@ export function useResourceUsageDerivedModel({
   }, [
     open,
     resourceSnapshot,
+    serverHostId,
     worktreeById,
     ambiguousWorktreeIds,
     repoConnectionIdById,
@@ -210,14 +224,26 @@ export function useResourceUsageDerivedModel({
 
   // Why: orphan detection needs daemon inventory; keep it open-only so the closed badge never triggers a background global session scan.
   const orphanCount = useMemo(() => {
-    if (!orphansActive || !workspaceSessionReady || sessionsRereading) {
+    if (!orphansActive || !workspaceSessionReady || sessionsRereading || serverHostId) {
       return 0
     }
     return countUnboundDaemonSessions(sessions, resourceSessionBindings)
-  }, [orphansActive, sessions, resourceSessionBindings, workspaceSessionReady, sessionsRereading])
+  }, [
+    orphansActive,
+    sessions,
+    resourceSessionBindings,
+    workspaceSessionReady,
+    sessionsRereading,
+    serverHostId
+  ])
 
-  // Share daemon inventory for open and closed counts; wake hints are bindings, not a live session count.
-  const triggerSessionCount = sessionCount
+  // Share daemon inventory for open and closed counts; a shown server counts the sessions in its sample.
+  const triggerSessionCount = serverHostId
+    ? resourceSnapshot
+      ? resourceSnapshot.worktrees.reduce((sum, wt) => sum + wt.sessions.length, 0) +
+        (resourceSnapshot.unattributedTerminalCount ?? 0)
+      : null
+    : sessionCount
 
   const memoryMetricCopy = getResourceMemoryMetricCopy(
     resourceSnapshot?.processMemoryMetric ?? 'rss',
@@ -263,6 +289,9 @@ export function useResourceUsageDerivedModel({
     unifiedRepos,
     teammateRows,
     ownerSplit,
+    // A server that predates sending agents leaves its Agents value unknown, not zero.
+    agentsUnknown:
+      serverHostId !== null && resourceSnapshot !== null && !resourceSnapshot.agentProcesses,
     sharedAgentUsage,
     orphanCount,
     triggerSessionCount,

@@ -1,20 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import {
-  readRuntimeHostResources,
-  withRuntimeHostResult,
-  type RuntimeHostResourceResult,
-  type RuntimeHostResourceState
-} from './runtime-host-resources'
+import { readRuntimeHostResources, type RuntimeHostResourceResult } from './runtime-host-resources'
 
 const RUNTIME_RESOURCE_TIMEOUT_MS = 5_000
-const EMPTY_RESULTS: Readonly<Record<string, RuntimeHostResourceResult>> = {}
 
 function callDiagnosticsMemory(environmentId: string): Promise<unknown> {
+  // Older servers ignore includeAgents and reply without agents and chats.
   return callRuntimeRpc<unknown>(
     { kind: 'environment', environmentId },
     'diagnostics.memory',
-    undefined,
+    { includeAgents: true },
     {
       timeoutMs: RUNTIME_RESOURCE_TIMEOUT_MS,
       reuseRecentCompatibilityFailure: true
@@ -22,62 +17,65 @@ function callDiagnosticsMemory(environmentId: string): Promise<unknown> {
   )
 }
 
-/** Polls each paired server's own process samples while the Resource Manager is open. */
+type State = { key: string | null; result: RuntimeHostResourceResult | null }
+
+/** Polls the shown paired server's own sample while the Resource Manager shows it. */
 export function useRuntimeHostResources(
   open: boolean,
-  environmentIds: readonly string[],
+  environmentId: string | null,
   pollMs: number
-): Readonly<Record<string, RuntimeHostResourceResult>> {
-  const environmentKey = environmentIds.join('\n')
-  const sessionKey = open ? environmentKey : null
-  // Why keyed and reset on cleanup: a reopened panel or changed host set never shows old samples.
-  const [state, setState] = useState<RuntimeHostResourceState>({ key: null, results: {} })
+): { result: RuntimeHostResourceResult | null; refresh: () => void } {
+  const sessionKey = open ? environmentId : null
+  // Why keyed and reset on cleanup: a reopened panel or another server never shows old samples.
+  const [state, setState] = useState<State>({ key: null, result: null })
+  const pollRef = useRef<() => void>(() => {})
 
   useEffect(() => {
-    if (sessionKey === null || sessionKey === '') {
+    if (sessionKey === null) {
       return
     }
     let cancelled = false
-    const inFlight = new Set<string>()
-    const misses = new Map<string, number>()
+    let inFlight = false
+    let misses = 0
     const poll = (): void => {
-      for (const environmentId of sessionKey.split('\n')) {
-        // Why: a slow server must not stack requests or delay another server's sample.
-        if (inFlight.has(environmentId)) {
-          continue
-        }
-        inFlight.add(environmentId)
-        void readRuntimeHostResources(environmentId, callDiagnosticsMemory, () => !cancelled).then(
-          (result) => {
-            inFlight.delete(environmentId)
-            if (result === null) {
-              return
-            }
-            const missed =
-              result.status === 'unreachable' ? (misses.get(environmentId) ?? 0) + 1 : 0
-            misses.set(environmentId, missed)
-            if (!cancelled) {
-              setState((prev) =>
-                // One slow answer keeps a shown sample; with nothing shown yet, the failure shows now.
-                missed === 1 &&
-                prev.key === sessionKey &&
-                prev.results[environmentId]?.status === 'sampled'
-                  ? prev
-                  : withRuntimeHostResult(prev, sessionKey, environmentId, result)
-              )
-            }
-          }
-        )
+      // Why: a slow server must not stack requests.
+      if (inFlight) {
+        return
       }
+      inFlight = true
+      void readRuntimeHostResources(sessionKey, callDiagnosticsMemory, () => !cancelled).then(
+        (result) => {
+          inFlight = false
+          if (result === null || cancelled) {
+            return
+          }
+          misses = result.status === 'unreachable' ? misses + 1 : 0
+          setState((prev) =>
+            // One slow answer keeps a shown sample; with nothing shown yet, the failure shows now.
+            misses === 1 && prev.key === sessionKey && prev.result?.status === 'sampled'
+              ? prev
+              : prev.key === sessionKey &&
+                  prev.result?.status === result.status &&
+                  result.status !== 'sampled'
+                ? prev
+                : { key: sessionKey, result }
+          )
+        }
+      )
     }
+    pollRef.current = poll
     poll()
     const timer = window.setInterval(poll, pollMs)
     return () => {
       cancelled = true
+      pollRef.current = () => {}
       window.clearInterval(timer)
-      setState({ key: null, results: {} })
+      setState({ key: null, result: null })
     }
   }, [sessionKey, pollMs])
 
-  return state.key === sessionKey && sessionKey !== null ? state.results : EMPTY_RESULTS
+  return {
+    result: state.key === sessionKey && sessionKey !== null ? state.result : null,
+    refresh: () => pollRef.current()
+  }
 }

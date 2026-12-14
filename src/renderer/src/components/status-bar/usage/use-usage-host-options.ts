@@ -140,6 +140,18 @@ export function useUsageMachine(): UsageMachineView {
   )
 }
 
+/** This computer's name as the machine switch shows it; reads the hostname only when enabled. */
+export function useLocalMachineLabel(enabled: boolean): string {
+  const needsHostname = useAppStore(
+    (s) =>
+      enabled &&
+      !s.settings?.machineName?.trim() &&
+      !getHostSettingOverride(s.settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel')
+  )
+  const localHostname = useLocalHostname(needsHostname)
+  return useAppStore((s) => selectUsageMachineLabel(s, LOCAL_EXECUTION_HOST_ID, localHostname))
+}
+
 /** Local machine first, then each Orca server; unreachable remotes stay listed if pinned or active. */
 export function useUsageMachineOptions(
   pickedHostId: ExecutionHostId | null,

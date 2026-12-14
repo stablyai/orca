@@ -66,7 +66,7 @@ function localSnapshot(worktrees: WorktreeMemory[]): MemorySnapshot {
 }
 
 function peer(memory: number): RuntimeHostResourceSample {
-  return { hostId: 'runtime:b', hostLabel: 'B', worktrees: [sample('/peer', memory, true)] }
+  return { hostId: 'runtime:b', worktrees: [sample('/peer', memory, true)] }
 }
 
 describe('Resource Manager chat row reuse', () => {

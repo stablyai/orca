@@ -158,7 +158,7 @@ export function mergeSnapshotAndSessions(
     groups.addChatRowGroup(part)
   }
 
-  // Paired machines send terminals only, so their samples go straight to placement.
+  // A paired machine's samples go straight to placement, chats included when it sends them.
   for (const host of ctx.runtimeHostResources ?? []) {
     for (const wt of host.worktrees) {
       ingestSampledWorktree(wt, pairedSamplePlacement(ctx, host, wt))
