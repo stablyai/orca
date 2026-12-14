@@ -45,7 +45,7 @@ A bot you start from scratch greets you and asks what to work on first. Answer w
 
 The bot looks at what that task needs, does one small piece of it right away and shows you the result. Then it writes down what it's for, so every later chat starts from the same place. It keeps what it learns in its memory, so you can start a new chat for each job without repeating yourself.
 
-For code changes, the bot hands the work to a worker: a Claude Code or Codex session in its own new workspace (a git worktree), so its changes stay out of your checkout. Workers show up under the bot in the sidebar, and their pull requests come back to the bot.
+For fresh code work, the bot usually starts a worker in a new Git worktree under the bot in the sidebar. Its changes stay out of your checkout. You can also [continue work in an existing project workspace](#work-with-a-bot-on-a-project).
 
 A template comes with a purpose and, for some, abilities and schedules. Its schedules start turned off. Its automations and connectors are set up in the bot's first chat, once you pick the repo or channel.
 
@@ -98,13 +98,31 @@ Schedules can be hourly, daily, weekdays, weekly, cron or RRULE. The events a bo
   server awake.
 </Callout>
 
+## Work with a bot on a project
+
+Suppose you're fixing a Safari bug in the `checkout-retry` workspace of `acme/web` and want help from a bot called Scout. Choose where you want to follow the work.
+
+### Keep the project agent in charge
+
+In the project chat, ask your agent: "Ask the bot Scout which checkout failures customers reported. Use the answer to check our fix and report back here." Keep the workspace open to inspect the files. If you want separate implementation and review worktrees under this workspace, ask the project agent to start those workers.
+
+### Let the bot coordinate the fix
+
+1. Open Scout's chat and say: "Continue the Safari fix in the existing `checkout-retry` workspace of `acme/web`. Ask the worker there for an update first. Report the test results here." Include the server name if the workspace is on a paired server.
+2. Scout can message the worker already on the fix. If there's no live worker, it can start one in the workspace you named.
+3. Follow progress in Scout's chat. To see the files and diff, select `checkout-retry` in the project sidebar. You can leave it there. Asking Scout to **take over** the workspace moves it under the bot in the sidebar. Only Git worktrees can move this way.
+
+For an unrelated fix, ask Scout to start a new worktree in `acme/web`. Look under Scout in the sidebar for that worker.
+
+If you use the [orchestration CLI](/docs/cli/orchestration), `send --to bot:scout --type handoff` routes the job to Scout's Home Chat by default. Name the workspace in the message. For `worker-start`, `--worktree current` means the caller's workspace, even if you have a different project open on screen. To target an existing workspace, use its exact `--worktree` selector and omit `--repo`.
+
 ## Step in
 
 A bot's work stays in Orca, so you can pick it up at any point:
 
-- **A worker's workspace:** select the worker under the bot in the sidebar. You get its worktree with the editor, terminal and browser, where the worker left off.
+- **A worker's workspace:** open the workspace in the sidebar to pick up where the worker left off, with the editor, terminal and browser.
 - **A conversation from Slack, GitHub or Linear:** it has its own chat under the bot. In Slack, look for the **Open this thread in Orca** link in the thread. In Linear, open the bot's agent session on the issue and select **Open in Orca**.
-- **Its pull requests:** review them like any other. They come from a worker's branch, not from your checkout.
+- **Its pull requests:** review them like any other. Check the source branch and the diff before merging.
 
 ## Reach it from Slack, GitHub and Linear
 
