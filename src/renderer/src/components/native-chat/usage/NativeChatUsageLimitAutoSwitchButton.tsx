@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -45,7 +44,7 @@ export function UsageLimitAutoSwitchButton({
           aria-busy={saving || undefined}
           onClick={busy ? undefined : toggle}
         >
-          {on && <Check aria-hidden="true" className="size-3.5 shrink-0" />}
+          {on && <span className="size-1.5 shrink-0 rounded-full bg-foreground" aria-hidden />}
           <span className="max-w-full truncate">
             {t('accounts.directory.autoShort', 'Auto-switch')}
           </span>
