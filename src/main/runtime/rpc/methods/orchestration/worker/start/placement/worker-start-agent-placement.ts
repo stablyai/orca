@@ -1,3 +1,7 @@
+import {
+  workerSessionLaunchPreferences,
+  type WorkerSessionLaunchDefaults
+} from '../worker-session-launch-defaults'
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 /** Use the shared executor for new workers; structured worktrees omit startup agent, then resolve host support before chat creation.
  * Keep worker lineage/effects and background presentation in factories; caller passes the pre-decided mode.
@@ -66,6 +70,7 @@ type WorkerAgentPlacementArgs = {
   launch: {
     preferences: AgentLaunchPreferences | undefined
     receipt: OrchestrationWorkerLaunchReceipt
+    sessionDefaults?: WorkerSessionLaunchDefaults
   }
   effects: WorkerEffect[]
   /** Attributes a throw to the step that was running, the way the caller's own stages do. */
@@ -179,6 +184,11 @@ async function launchWorkerAgent(
           })
         },
         createWorktree: async ({ startupAgent, promisedAgentChat, onWorkspaceCreated }) => {
+          const launchPreferences =
+            args.launch.preferences ??
+            (startupAgent !== undefined
+              ? workerSessionLaunchPreferences(args.launch.sessionDefaults, agent, 'terminal')
+              : undefined)
           created = await createWorkerWorktree({
             runtime: args.runtime,
             db: args.db,
@@ -195,11 +205,17 @@ async function launchWorkerAgent(
             withAgentTerminal: startupAgent !== undefined,
             promisedAgentChat,
             onWorkspaceCreated,
-            ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
+            ...(launchPreferences ? { launchPreferences } : {}),
             ...(startupPrompt ? { startupPrompt } : {}),
             ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
             effects: args.effects
           })
+          if (launchPreferences && !args.launch.preferences) {
+            args.launch.receipt = structuredWorkerLaunchReceipt(
+              args.launch.receipt,
+              launchPreferences
+            )
+          }
           return {
             worktreeId: created.worktree.id,
             startupTerminalHandle: created.terminalHandle,
@@ -248,7 +264,11 @@ function launchedWorkerReceipt(
   args: WorkerAgentPlacementArgs,
   session: WorkerStructuredSession | null
 ): OrchestrationWorkerLaunchReceipt {
-  return session ? chatWorkerReceipt(args, session.options) : args.launch.receipt
+  if (session) {
+    return chatWorkerReceipt(args, session.options)
+  }
+  recordWorkerLaunchObservation(args.db, args.dispatchId, args.launch.receipt)
+  return args.launch.receipt
 }
 
 /** A chat runs on its session's saved options, whatever the start requested. */

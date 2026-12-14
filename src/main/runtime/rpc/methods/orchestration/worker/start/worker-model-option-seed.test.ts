@@ -42,6 +42,13 @@ type Scenario = {
   coordinatorPermission?: 'ask' | 'auto' | 'full-access'
   /** The coordinator chat's agent; a worker's own agent unless a scenario starts across agents. */
   coordinatorAgent?: TuiAgent
+  coordinatorCurrent?: {
+    model?: string
+    effort?: string
+    confirmed?: string[]
+    acceptedInputSources?: { model?: 'saved'; effort?: 'saved' }
+  }
+  terminalFallback?: boolean
   expected: Record<string, string>
 }
 
@@ -84,6 +91,36 @@ const CLAUDE_BOTH_SAVED = {
 }
 
 it.each<Scenario>([
+  {
+    name: 'same-agent terminal fallback inherits only supported model and effort',
+    agent: 'codex',
+    terminalFallback: true,
+    coordinatorCurrent: { model: 'gpt-6.2-sol', effort: 'high', confirmed: ['model', 'effort'] },
+    settings: {},
+    expected: { model: 'gpt-6.2-sol', effort: 'high' }
+  },
+  {
+    name: 'same-agent omitted selection inherits current effective picks rather than stale launch or settings',
+    agent: 'antigravity',
+    coordinatorCurrent: {
+      model: 'gemini-3-flash',
+      effort: 'high',
+      confirmed: ['model', 'effort']
+    },
+    settings: { agentLaunchChoices: { antigravity: { model: 'gemini-3-pro' } } },
+    expected: { model: 'gemini-3-flash', effort: 'high', permissionMode: 'full-access' }
+  },
+  {
+    name: 'saved current picks are inherited without copying unrelated session options',
+    agent: 'codex',
+    coordinatorCurrent: {
+      model: 'gpt-6.2-sol',
+      effort: 'high',
+      acceptedInputSources: { model: 'saved', effort: 'saved' }
+    },
+    settings: {},
+    expected: { model: 'gpt-6.2-sol', effort: 'high', permissionMode: 'full-access' }
+  },
   {
     name: 'Codex --model Sol with no saved Sol entry drops Terra effort and serviceTier',
     agent: 'codex',
@@ -292,7 +329,14 @@ it.each<Scenario>([
   const record = {
     ...agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: SESSION })),
     provider: scenario.coordinatorAgent ?? scenario.agent,
-    permissionMode: scenario.coordinatorPermission
+    permissionMode:
+      scenario.coordinatorPermission ?? (scenario.coordinatorCurrent ? 'full-access' : undefined),
+    options: {
+      model: 'stale-launch-model',
+      effort: 'low',
+      serviceTier: 'fast',
+      privateOption: 'never-inherit'
+    }
   }
   const caller: OrchestrationSessionCaller = {
     address: ADDRESS,
@@ -317,7 +361,9 @@ it.each<Scenario>([
       nativeChatProviders: { [scenario.agent]: true }
     })
   } as never)
-  vi.spyOn(runtime, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({ supported: true })
+  vi.spyOn(runtime, 'getStructuredAgentSessionCreateSupport').mockResolvedValue(
+    scenario.terminalFallback ? { supported: false, reason: 'agent' } : { supported: true }
+  )
   vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue()
   vi.spyOn(runtime, 'resolveStructuredAgentSessionCreateIntent').mockImplementation(
     async ({ envelope, agent: provider }) => ({
@@ -331,6 +377,7 @@ it.each<Scenario>([
     })
   )
   const host = {
+    readOptions: async () => ({ models: [], current: scenario.coordinatorCurrent ?? {} }),
     create,
     captureAgentStartDestination: () => null,
     publishBackgroundTasks: () => {},
@@ -358,17 +405,39 @@ it.each<Scenario>([
   try {
     const receipt = await startWorker(
       {
-        from: scenario.coordinatorPermission ? ADDRESS : 'term_coord',
+        from:
+          scenario.coordinatorPermission || scenario.coordinatorCurrent ? ADDRESS : 'term_coord',
         spec: 'Do work',
         agent: scenario.agent,
         ...(scenario.model ? { model: scenario.model } : {}),
         ...(scenario.effort ? { effort: scenario.effort } : {})
       },
-      { runtime, orchestrationCaller: scenario.coordinatorPermission ? caller : undefined }
+      {
+        runtime,
+        orchestrationCaller:
+          scenario.coordinatorPermission || scenario.coordinatorCurrent ? caller : undefined
+      }
     )
-    expect(receipt).toMatchObject({ mode: { mode: 'structured' } })
-    expect(create).toHaveBeenCalledTimes(1)
-    expect(create.mock.lastCall?.[1].options).toEqual(scenario.expected)
+    if (scenario.terminalFallback) {
+      expect(receipt).toMatchObject({
+        mode: { mode: 'terminal' },
+        launch: {
+          requested: { agent: scenario.agent, model: null, effort: null },
+          effective: {
+            agent: scenario.agent,
+            model: scenario.expected.model ?? null,
+            effort: scenario.expected.effort ?? null
+          }
+        }
+      })
+      expect(vi.mocked(runtime.createTerminal).mock.lastCall?.[1]?.launchPreferences ?? {}).toEqual(
+        scenario.expected
+      )
+    } else {
+      expect(receipt).toMatchObject({ mode: { mode: 'structured' } })
+      expect(create).toHaveBeenCalledTimes(1)
+      expect(create.mock.lastCall?.[1].options).toEqual(scenario.expected)
+    }
   } finally {
     setStructuredAgentSessionHost(null)
     db.close()
