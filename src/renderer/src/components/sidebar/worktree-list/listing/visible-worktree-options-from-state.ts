@@ -17,6 +17,8 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { getWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { createHostMatchingRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 
 /** Isolate store reads so sidebar, palette and keyboard shortcuts can share the pure visibility filter. */
 export function buildVisibleWorktreeOptionsFromState(
@@ -31,6 +33,7 @@ export function buildVisibleWorktreeOptionsFromState(
   const actsAsMain = canHidePoppedOut({ effectiveWindowKey: thisWindowKey })
   return {
     filterRepoIds: state.filterRepoIds,
+    filterProjectGroupIds: state.filterProjectGroupIds,
     showSleepingWorkspaces: state.showSleepingWorkspaces,
     tabsByWorktree: state.tabsByWorktree,
     ptyIdsByTabId: state.ptyIdsByTabId,
@@ -62,6 +65,10 @@ export function buildVisibleWorktreeOptionsFromState(
     visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
     defaultHostId,
     worktreeLineageById: state.worktreeLineageById,
+    folderGroupIdByWorkspaceId: new Map(
+      selectFolderWorkspaces(state).map((workspace) => [workspace.id, workspace.projectGroupId])
+    ),
+    repoOf: createHostMatchingRepoOf(state.repos, repoMap),
     lineageParentIdentities: selectSidebarLineageParentIdentities(state, statuses),
     preserveLineageParentOrder: state.sortBy === 'manual'
   }
