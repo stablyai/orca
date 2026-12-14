@@ -7,6 +7,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { holdBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
 import { AttachmentOverSizeLimitError } from '../../../../../../shared/agent-session/agent-session-attachment-paged-read'
+import { attachmentTextChunkSchema } from '../../../../../../shared/attachment-text/attachment-text-source'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import {
@@ -76,11 +77,9 @@ describe('staged client attachment reader', () => {
       scope: SCOPE_A,
       path: token
     })
-    const browserChunk = (await browserRead({ path: token, offset: 0, length: 64 })) as {
-      contentBase64: string
-      size: number
-      eof: boolean
-    }
+    const browserChunk = attachmentTextChunkSchema.parse(
+      await browserRead({ path: token, offset: 0, length: 64 })
+    )
     expect(atob(browserChunk.contentBase64)).toBe('browser bytes')
     expect(browserChunk.size).toBe(13)
     expect(browserChunk.eof).toBe(true)
@@ -92,10 +91,9 @@ describe('staged client attachment reader', () => {
       scope: SCOPE_A,
       path: desktopPath
     })
-    const first = (await desktopRead({ path: desktopPath, offset: 0, length: 64 })) as {
-      snapshot: string
-      contentBase64: string
-    }
+    const first = attachmentTextChunkSchema.parse(
+      await desktopRead({ path: desktopPath, offset: 0, length: 64 })
+    )
     expect(atob(first.contentBase64)).toBe('hello world')
     expect(window.api.fs.stat).toHaveBeenCalledWith(
       expect.objectContaining({ filePath: desktopPath, access: { kind: 'user-file' } })

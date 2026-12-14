@@ -238,7 +238,7 @@ export function BotItemCommentCard({
         ) : null}
         <BotItemCommentImages
           images={images}
-          stagedScope={waiting ? botItemCommentDraftScope(bot, item.uid) : undefined}
+          stagedScope={notice ? botItemCommentDraftScope(bot, item.uid) : undefined}
         />
         <BotItemCommentFiles paths={files} />
         {shape.decisions.length > 0 ? (

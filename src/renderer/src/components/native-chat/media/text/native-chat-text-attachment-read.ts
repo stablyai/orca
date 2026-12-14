@@ -146,6 +146,15 @@ function createStagedChatAttachmentReader(
         if (chunk.bytesRead !== expectedBytes) {
           throw new Error(STAGED_CHANGED_ERROR)
         }
+        const afterStat = await wait(statRuntimeReadTarget(localArgs), signal)
+        signal?.throwIfAborted()
+        assertCurrent()
+        if (
+          afterStat.isDirectory ||
+          metadataSnapshot(afterStat.size, afterStat.mtime, afterStat.ctime) !== snapshot
+        ) {
+          throw new Error(STAGED_CHANGED_ERROR)
+        }
         return {
           snapshot,
           size: stat.size,

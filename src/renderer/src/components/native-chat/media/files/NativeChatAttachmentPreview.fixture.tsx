@@ -20,16 +20,23 @@ const SAMPLE_TEXT = [
 
 function setupClientFile(path: string, size: number, content = SAMPLE_TEXT): void {
   stageNativeChatDraftFile(SCOPE, path)
-  const fsApi = window.api.fs as Record<string, unknown>
-  fsApi.stat = async () => ({ isDirectory: false, size, mtime: 1_700_000_000_000 })
-  fsApi.readFileChunk = async ({ offset, length }: { offset: number; length: number }) => {
-    const slice = content.slice(offset, offset + length)
-    return {
-      contentBase64: btoa(slice),
-      bytesRead: slice.length,
-      eof: offset + slice.length >= size
+  Reflect.set(window.api.fs, 'stat', async () => ({
+    isDirectory: false,
+    size,
+    mtime: 1_700_000_000_000
+  }))
+  Reflect.set(
+    window.api.fs,
+    'readFileChunk',
+    async ({ offset, length }: { offset: number; length: number }) => {
+      const slice = content.slice(offset, offset + length)
+      return {
+        contentBase64: btoa(slice),
+        bytesRead: slice.length,
+        eof: offset + slice.length >= size
+      }
     }
-  }
+  )
 }
 
 export const clientTextPreview = defineFixture({
