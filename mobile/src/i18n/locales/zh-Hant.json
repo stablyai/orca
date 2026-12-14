@@ -4513,7 +4513,9 @@
       "waitForTurn": "請等待代理程式完成回覆，或將其停止。",
       "waitMoment": "請稍候。",
       "pickDropsApprovals": "該代理程式無法在執行前詢問，而此聊天會請求核准，因此聊天會維持使用原本的代理程式。",
-      "pickUnavailable": "執行此聊天的電腦無法使用所選的代理程式，因此會維持使用目前的代理程式。請在該電腦安裝該代理程式或選擇其他代理程式。"
+      "pickUnavailable": "執行此聊天的電腦無法使用所選的代理程式，因此會維持使用目前的代理程式。請在該電腦安裝該代理程式或選擇其他代理程式。",
+      "workerTaskOpen": "此對話仍有未完成的工作任務。",
+      "waitForWorkerTask": "請在該任務結束後再試一次。"
     },
     "workerAutoClose": {
       "badge": "工作者",
@@ -5584,7 +5586,11 @@
       "backToFilter": "返回篩選",
       "which": "範圍",
       "show": "顯示",
-      "whichAfterSearch": "範圍（清除搜尋後即可變更）"
+      "whichAfterSearch": "範圍（清除搜尋後即可變更）",
+      "gitlabInbox": "收件匣來源",
+      "gitlabInboxDefault": "預設簽出",
+      "gitlabInboxScope": "所選帳戶的所有待辦事項",
+      "gitlabInboxUnavailable": "無法使用"
     },
     "itemComments": {
       "noComments": "尚無留言",
@@ -6172,7 +6178,8 @@
       "loadLinearContextFailed": "載入 Linear 資訊失敗",
       "loadMoreGitHubTasksFailed": "載入更多 GitHub 任務失敗",
       "loadTasksFailed": "載入任務失敗",
-      "updateIssueSourceFailed": "更新議題來源失敗"
+      "updateIssueSourceFailed": "更新議題來源失敗",
+      "gitlabInboxSourceUnavailable": "所選的收件匣來源無法使用。"
     },
     "projectBoard": {
       "addProjectFailed": "新增專案失敗。",

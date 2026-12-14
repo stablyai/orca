@@ -14,7 +14,8 @@
       "versionUnreadable": "Orca 无法读取 OpenCode 版本。请使用 --version 运行已配置的 OpenCode 命令以检查输出，或不指定模型。"
     },
     "terminalPreparationFailed": "无法为 {{value0}} 打开终端。请检查工作区连接和智能体设置，然后重试",
-    "terminalPromptFailed": "Orca 已为 {{value0}} 打开终端，但无法传递你的提示。请在该终端中发送提示"
+    "terminalPromptFailed": "Orca 已为 {{value0}} 打开终端，但无法传递你的提示。请在该终端中发送提示",
+    "wakeHost": "唤醒此 WSL 主机，然后重试。"
   },
   "app": {
     "saving": {
@@ -3490,7 +3491,8 @@
         "relayedWslHostMachineOffline": "未连接到 {{machine}} 上的 Orca。请重新连接该电脑上的 Orca 后重试。",
         "relayedWslHostNeedsUpdate": "要从这里在此 WSL 主机上启动智能体，请更新 {{machine}} 上此 WSL 主机内的 Orca。",
         "relayedWslHostStopped": "此 WSL 主机已停止。请在 {{machine}} 上的 Orca 中启动此主机后重试。",
-        "relayedWslHostUnreachable": "目前无法从 {{machine}} 连接到此 WSL 主机。如果主机已停止，请在 {{machine}} 上的 Orca 中启动此主机后重试。"
+        "relayedWslHostUnreachable": "目前无法从 {{machine}} 连接到此 WSL 主机。如果主机已停止，请在 {{machine}} 上的 Orca 中启动此主机后重试。",
+        "relayedWslHostAsleep": "{{machine}} 上的 {{distro}} 处于休眠状态。唤醒它以继续。"
       },
       "fileOwnerRuntimeTarget": {
         "unresolved": "无法确认此文件所属的主机，请重新打开文件后重试"
@@ -6830,7 +6832,8 @@
             "machine": "计算机",
             "currentWorkspace": "当前工作区",
             "unreachable": "无法连接",
-            "show": "显示"
+            "show": "显示",
+            "view": "视图"
           }
         }
       },
@@ -14160,7 +14163,7 @@
           "manageKeys": "管理密钥",
           "addAccess": "添加访问权限",
           "setupSkillTitle": "2. 安装智能体技能",
-          "setupSkillBody": "让智能体使用 /orca-linear 读取、更新、分类议题并附加拉取或合并请求",
+          "setupSkillBody": "智能体使用 /orca-linear 对议题进行分类、发布更新并关联拉取或合并请求。",
           "setupVisibleTitle": "3. 在任务中显示 Linear",
           "setupVisibleBody": "在任务来源选择器和侧边栏快捷键中保留 Linear",
           "setupTitle": "设置清单",
@@ -21996,7 +21999,9 @@
         "pendingWork": "在使用此命令之前，请等待挂起的工作和消息完成",
         "mailOwnerUnconfirmed": "Orca 无法确认此消息是否仍是发给此聊天的",
         "pickDropsApprovals": "该智能体无法在操作前请求批准，而此聊天要求批准，因此将继续使用当前智能体。",
-        "pickUnavailable": "运行此聊天的电脑无法使用所选智能体，因此会继续使用当前智能体。请在该电脑上安装所选智能体或选择其他智能体。"
+        "pickUnavailable": "运行此聊天的电脑无法使用所选智能体，因此会继续使用当前智能体。请在该电脑上安装所选智能体或选择其他智能体。",
+        "workerTaskOpen": "此对话仍有未完成的工作任务。",
+        "waitForWorkerTask": "请在该任务结束后重试。"
       },
       "composer": {
         "planMode": "规划",
@@ -26253,7 +26258,7 @@
       "elementCount": "{{count}} 个元素"
     },
     "signInImport": {
-      "title": "已在 {{browser}} 中登录 {{site}}?",
+      "title": "从 {{browser}} 导入 {{site}} 登录状态？",
       "never": "此网站不再询问",
       "importing": "正在导入…",
       "retry": "重试",
@@ -26263,7 +26268,13 @@
       "settingLabel": "在登录页面上建议导入登录信息",
       "settingDescription": "打开登录页面时,如果此电脑上的其他浏览器有该网站更新的 Cookie,则建议只导入该网站。",
       "imported_one": "已从 {{browser}} 导入 {{count}} 个 {{site}} Cookie",
-      "importedCount_one": "已从 {{browser}} 导入 {{countLabel}} 个 {{site}} Cookie"
+      "importedCount_one": "已从 {{browser}} 导入 {{countLabel}} 个 {{site}} Cookie",
+      "bannerLabel": "浏览器登录导入",
+      "dontAsk": "不再询问",
+      "importAction": "导入",
+      "importFailed": "无法从 {{browser}} 导入登录状态。",
+      "showDetails": "显示详情",
+      "hideDetails": "隐藏详情"
     },
     "cookieRefresh": {
       "errors": {
@@ -26641,6 +26652,14 @@
     "botWindow": {
       "offlineNotice": "主机已离线。重新连接前无法执行操作。",
       "offlineBot": "离线 bot"
+    },
+    "tabWindow": {
+      "deletedBotFallback": "Bot",
+      "unavailableWorkspaceFallback": "工作区",
+      "workspaceArchived": "已归档",
+      "botRemoved": "Bot 已删除",
+      "botUnavailable": "无法加载 Bot",
+      "workspaceRemoved": "源工作区已移除"
     }
   },
   "editor": {
@@ -27833,7 +27852,8 @@
       "couldNotCheck": "无法检查其他 {{agent}} 账户，因此此对话继续使用当前账户",
       "historyCannotMove": "{{agent}} 用量已用尽，但此对话无法切换到其他账户继续。请新建对话以使用其他账户",
       "onwardMoved": "{{from}} 未登录，已切换至 {{to}}",
-      "onwardStopped": "{{from}} 未登录，且没有其他可用的 {{agent}} 账户。请登录 {{from}} 以继续"
+      "onwardStopped": "{{from}} 未登录，且没有其他可用的 {{agent}} 账户。请登录 {{from}} 以继续",
+      "staysOnProfile": "此对话继续使用 {{from}}。新对话将使用 {{to}}。"
     },
     "order": {
       "handle": "调整 {{account}} 的顺序",
@@ -32624,7 +32644,8 @@
       "notStarted": "尚未启动",
       "renameThreadNeedsHostUpdate": "需要先更新 {{host}} 上的 Orca，才能重命名话题",
       "pickLocalBot": "选择本机上的 bot",
-      "claimWindowFailed": "无法将此分组添加到此窗口。"
+      "claimWindowFailed": "无法将此分组添加到此窗口。",
+      "attachmentsHostUnreachable": "无法连接到 {{host}}。请检查它是否在线且已连接，然后重试。"
     },
     "settingsView": {
       "project": "项目",

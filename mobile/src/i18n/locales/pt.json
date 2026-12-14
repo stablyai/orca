@@ -4641,7 +4641,9 @@
       "waitMoment": "Aguarde um momento.",
       "mailOwnerUnconfirmed": "Orca não conseguiu confirmar se esta mensagem ainda se destina a este chat.",
       "pickDropsApprovals": "Esse agente não pode pedir aprovação antes de agir, e este chat pede aprovação, então o chat permanece no agente atual.",
-      "pickUnavailable": "Esse agente não está disponível no computador que executa este chat, então o chat permanece no agente atual. Instale-o lá ou escolha outro agente."
+      "pickUnavailable": "Esse agente não está disponível no computador que executa este chat, então o chat permanece no agente atual. Instale-o lá ou escolha outro agente.",
+      "workerTaskOpen": "Este chat ainda tem uma tarefa de worker aberta.",
+      "waitForWorkerTask": "Tente novamente após a conclusão dessa tarefa."
     },
     "workerAutoClose": {
       "badge": "Worker",
@@ -6239,7 +6241,11 @@
       "backToFilter": "Voltar ao filtro",
       "which": "Quais",
       "show": "Mostrar",
-      "whichAfterSearch": "Quais (limpe a busca para alterar)"
+      "whichAfterSearch": "Quais (limpe a busca para alterar)",
+      "gitlabInbox": "Origem da caixa de entrada",
+      "gitlabInboxDefault": "Checkout padrão",
+      "gitlabInboxScope": "Todas as pendências da conta selecionada",
+      "gitlabInboxUnavailable": "Indisponível"
     },
     "itemComments": {
       "noComments": "Ainda não há comentários",
@@ -6338,7 +6344,8 @@
       "loadLinearContextFailed": "Falha ao carregar contexto do Linear",
       "loadMoreGitHubTasksFailed": "Falha ao carregar mais tarefas do GitHub",
       "loadTasksFailed": "Falha ao carregar tarefas",
-      "updateIssueSourceFailed": "Falha ao atualizar origem das issues"
+      "updateIssueSourceFailed": "Falha ao atualizar origem das issues",
+      "gitlabInboxSourceUnavailable": "A origem da caixa de entrada selecionada não está disponível."
     },
     "projectBoard": {
       "addProjectFailed": "Falha ao adicionar projeto.",

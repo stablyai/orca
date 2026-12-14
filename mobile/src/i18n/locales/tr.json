@@ -4517,7 +4517,9 @@
       "waitMoment": "Biraz bekleyin.",
       "mailOwnerUnconfirmed": "Orca bu mesajın hâlâ bu sohbet için olduğunu doğrulayamadı.",
       "pickDropsApprovals": "Bu ajan işlem yapmadan önce onay isteyemiyor ve bu sohbet onay gerektiriyor; bu nedenle sohbet kendi ajanıyla devam ediyor.",
-      "pickUnavailable": "Bu ajan, sohbetin çalıştığı bilgisayarda kullanılamıyor; bu nedenle sohbet kendi ajanıyla devam ediyor. Ajanı o bilgisayara yükleyin veya başka bir ajan seçin."
+      "pickUnavailable": "Bu ajan, sohbetin çalıştığı bilgisayarda kullanılamıyor; bu nedenle sohbet kendi ajanıyla devam ediyor. Ajanı o bilgisayara yükleyin veya başka bir ajan seçin.",
+      "workerTaskOpen": "Bu sohbette hâlâ açık bir çalışan görevi var.",
+      "waitForWorkerTask": "Bu görev bittikten sonra tekrar deneyin."
     },
     "workerAutoClose": {
       "badge": "Çalışan",
@@ -6077,7 +6079,11 @@
       "backToFilter": "Filtreye dön",
       "which": "Hangisi",
       "show": "Göster",
-      "whichAfterSearch": "Hangisi (değiştirmek için aramayı temizleyin)"
+      "whichAfterSearch": "Hangisi (değiştirmek için aramayı temizleyin)",
+      "gitlabInbox": "Gelen kutusu kaynağı",
+      "gitlabInboxDefault": "Varsayılan çalışma kopyası",
+      "gitlabInboxScope": "Seçili hesap için tüm yapılacaklar",
+      "gitlabInboxUnavailable": "Kullanılamıyor"
     },
     "itemComments": {
       "noComments": "Henüz yorum yok",
@@ -6176,7 +6182,8 @@
       "loadLinearContextFailed": "Linear bağlamı yüklenemedi",
       "loadMoreGitHubTasksFailed": "Daha fazla GitHub görevi yüklenemedi",
       "loadTasksFailed": "Görevler yüklenemedi",
-      "updateIssueSourceFailed": "Sorun kaynağı güncellenemedi"
+      "updateIssueSourceFailed": "Sorun kaynağı güncellenemedi",
+      "gitlabInboxSourceUnavailable": "Seçili gelen kutusu kaynağı kullanılamıyor."
     },
     "projectBoard": {
       "addProjectFailed": "Proje eklenemedi.",
