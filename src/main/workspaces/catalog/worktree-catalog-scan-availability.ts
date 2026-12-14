@@ -1,5 +1,4 @@
 import { realpath } from 'node:fs/promises'
-import { dirname } from 'node:path'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import { WorktreeCatalogUnavailableError } from '../../../shared/worktree/catalog/worktree-catalog-availability'
 import {
@@ -23,6 +22,18 @@ import {
 } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { listVisibleWorktreeGraphSharedStrict } from '../../git/worktrees/catalog/worktree-scan-cache'
 import { annotateSparseCheckoutStatus } from '../../git/worktrees/catalog/worktree-listing'
+
+export const UNAVAILABLE_ROOT_BACKOFF_BASE_MS = 60_000
+export const MAX_UNAVAILABLE_ROOT_BACKOFF_MS = 15 * 60_000
+export const MAX_UNAVAILABLE_ROOT_BACKOFF_EXPONENT = 4
+
+export function computeUnavailableRootBackoffMs(consecutiveFailures: number): number {
+  const exponent = Math.min(
+    Math.max(0, consecutiveFailures - 1),
+    MAX_UNAVAILABLE_ROOT_BACKOFF_EXPONENT
+  )
+  return Math.min(MAX_UNAVAILABLE_ROOT_BACKOFF_MS, UNAVAILABLE_ROOT_BACKOFF_BASE_MS * 2 ** exponent)
+}
 
 // An unmounted volume can expose an empty mount directory without Git metadata.
 export function isUnavailableWorktreeCatalogRoot(error: unknown): boolean {
@@ -85,8 +96,9 @@ async function catalogProvesExternalBareStore(
   }
 }
 
-// Bare-store layouts register the worktrees folder (#56444): a live sibling bare store or unlocked
-// live row inside the root proves it is not an empty mount. Locked rows skip Git's prune check.
+// Bare-store layouts register the project root or its worktrees folder (#56444): a live bare store
+// or unlocked live worktree inside the root proves it is not an empty mount. Locked rows skip Git's
+// prune check.
 function rowProvesRegisteredRoot(row: GitWorktreeInfo, root: string): boolean {
   if (row.prunable) {
     return false
@@ -94,9 +106,7 @@ function rowProvesRegisteredRoot(row: GitWorktreeInfo, root: string): boolean {
   if (areWorktreePathsEqual(row.path, root)) {
     return true
   }
-  return row.isBare
-    ? isWorktreePathDescendant(row.path, dirname(root))
-    : !row.locked && isWorktreePathDescendant(row.path, root)
+  return (row.isBare || !row.locked) && isWorktreePathDescendant(row.path, root)
 }
 
 async function catalogProvesCanonicalRoot(

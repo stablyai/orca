@@ -42,7 +42,7 @@ function isOutsideRootError(error: unknown): boolean {
 }
 
 export type LiveGitAttributesTracker = {
-  seedFromLiveIndex: () => Promise<void>
+  seedFromLiveIndex: (options?: { enableLfs?: boolean }) => Promise<void>
   getEnv: () => NodeJS.ProcessEnv | undefined
   getGitArgs: () => readonly string[]
   getCheckpointCoreAttributes: (commitOid: string) => Promise<CheckpointCoreAttributesResult>
@@ -66,6 +66,7 @@ export function createLiveGitAttributesTracker(input: {
   checkpointCoreAttrsPath: string
   extraWorktreeRoots?: readonly WorktreeRootBounds[]
 }): LiveGitAttributesTracker {
+  let lfsEnabled = input.lfsFilters.length > 0
   let seededLiveIndex = false
   let initialized = false
   let ancestorsSynced = false
@@ -140,7 +141,7 @@ export function createLiveGitAttributesTracker(input: {
   }
 
   const syncPathsFromTop = async (attrPathsFromTop: readonly string[]): Promise<void> => {
-    if (input.lfsFilters.length === 0 || attrPathsFromTop.length === 0) {
+    if (!lfsEnabled || attrPathsFromTop.length === 0) {
       return
     }
     const candidates = ancestorsSynced
@@ -230,8 +231,9 @@ export function createLiveGitAttributesTracker(input: {
     }
   }
 
-  const seedFromLiveIndex = async (): Promise<void> => {
-    if (seededLiveIndex || input.lfsFilters.length === 0) {
+  const seedFromLiveIndex = async (options?: { enableLfs?: boolean }): Promise<void> => {
+    lfsEnabled ||= Boolean(options?.enableLfs)
+    if (seededLiveIndex || !lfsEnabled) {
       return
     }
     seededLiveIndex = true
@@ -282,7 +284,7 @@ export function createLiveGitAttributesTracker(input: {
   const getCheckpointCoreAttributes = (
     commitOid: string
   ): Promise<CheckpointCoreAttributesResult> =>
-    input.lfsFilters.length === 0
+    !lfsEnabled
       ? Promise.resolve({ gitArgs: [], exemptPaths: new Set() })
       : prepareCheckpointCoreAttributesArgs({
           topTarget: input.topTarget,

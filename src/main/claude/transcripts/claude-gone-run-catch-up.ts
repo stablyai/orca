@@ -23,7 +23,7 @@ import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import { supportsClaudeStructuredLocation } from '../structured/launch/claude-structured-location-support'
 import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
 import type { ClaudeTranscriptTurnEnd } from './claude-transcript-turn-end'
-import { isStructuredAgentSessionCommandTurnId } from '../../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
+import { isStructuredAgentSessionCommandTurnId } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 
 type Journal = StructuredAgentSessionGoneRun['journal']
 

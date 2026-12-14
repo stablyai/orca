@@ -11,6 +11,7 @@ import {
 } from '../session/acp-structured-session-adapter-deps'
 import type { AcpStructuredChild } from '../session/children/acp-structured-child'
 import type { acpReopenTakeover } from '../session/start/acp-session-reopen-failure'
+import { applyAcpConfiguredModel, restoreReplacementModel } from './acp-new-session-model'
 import { applyAcpSessionOption } from './acp-session-option-write'
 import type { AcpStructuredOptions } from './acp-structured-options'
 
@@ -33,8 +34,11 @@ export async function completeAcpHandshakeLink(
     launch: AcpStructuredLaunch
     connection: AcpStructuredConnection
     options: AcpStructuredOptions
-    acquire: { fence: number }
-    deps: Pick<AcpStructuredSessionAdapterDeps, 'optionWriteTimeoutMs' | 'now' | 'mintLinkId'>
+    acquire: { fence: number; options?: Readonly<Record<string, string>> }
+    deps: Pick<
+      AcpStructuredSessionAdapterDeps,
+      'optionWriteTimeoutMs' | 'now' | 'mintLinkId' | 'logger'
+    >
     signal: AbortSignal
   },
   started: AcpSessionStarted,
@@ -47,20 +51,21 @@ export async function completeAcpHandshakeLink(
   if (started.kind === 'new' && launch.launchModel) {
     options.adoptLaunchModel(launch.launchModel)
   }
-  const restoredModel =
-    !kept && started.kind !== 'new'
-      ? backend?.offeredResumeModel?.(launch.resume?.cursor, started.response)
-      : undefined
-  if (restoredModel && options.concreteModelId() !== restoredModel) {
-    await applyAcpSessionOption(
-      { spec, connection, options },
-      { key: 'model', value: restoredModel },
-      {
-        agent: spec.agent,
-        timeoutMs: deps.optionWriteTimeoutMs ?? ACP_OPTION_WRITE_TIMEOUT_MS,
-        signal
-      }
-    )
+  const bound = {
+    agent: spec.agent,
+    timeoutMs: deps.optionWriteTimeoutMs ?? ACP_OPTION_WRITE_TIMEOUT_MS,
+    signal
+  }
+  const write = (key: 'model' | 'effort', value: string) =>
+    applyAcpSessionOption({ spec, connection, options }, { key, value }, bound)
+  const restoredModel = !kept
+    ? started.kind === 'new'
+      ? ((backend && takeover ? await restoreReplacementModel(input, backend, write) : undefined) ??
+        (await applyAcpConfiguredModel(input, started.response.models?.availableModels, bound)))
+      : backend?.offeredResumeModel?.(launch.resume?.cursor, started.response)
+    : undefined
+  if (started.kind !== 'new' && restoredModel && options.concreteModelId() !== restoredModel) {
+    await write('model', restoredModel)
     if (options.concreteModelId() !== restoredModel) {
       throw new Error(`${spec.agent} did not restore the saved model ${restoredModel}`)
     }
@@ -84,7 +89,13 @@ export function buildAcpHandshakeLink(input: {
   kept: boolean
   launch: Pick<
     AcpStructuredLaunch,
-    'antigravityChatAuth' | 'mcpServers' | 'botScopedMcp' | 'resume' | 'spec'
+    | 'antigravityChatAuth'
+    | 'mcpServers'
+    | 'orcaMcpServerNames'
+    | 'botScopedMcp'
+    | 'hostMcpConfigAbsent'
+    | 'resume'
+    | 'spec'
   >
   started: AcpSessionStarted
   options: Pick<AcpStructuredOptions, 'concreteModelId'>

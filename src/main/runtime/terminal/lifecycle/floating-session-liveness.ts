@@ -126,8 +126,10 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
     if (processDeathCertified) {
       this.clearLiveProgramStatusFacet(ptyId)
       this.reconcileAgentStatusForEndedProcessFn?.(this.collectAgentStatusPaneKeysForPty(ptyId))
+      void this.windowsAntigravityPromptFiles.discardForPty(ptyId)
     }
     this.advancePtyLifecycleGeneration(ptyId)
+    this.forgetAgyInvocation(ptyId)
     this.pairedRendererSessionOwnedPtyIds.delete(ptyId)
     this.terminalIdentity.removePty(ptyId)
     this.pendingPtyHandleReplacementFences.delete(ptyId)
@@ -139,6 +141,7 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
     this.ptyOutputSequenceById.delete(ptyId)
     this.providerSequenceInitializedPtys.delete(ptyId)
     this.providerSequenceOffsetByPtyId.delete(ptyId)
+    this.providerSequenceEndpointLossesByPtyId.delete(ptyId)
     this.reattachedProviderSequenceByPtyId.delete(ptyId)
     this.providerSnapshotPreferredPtys.delete(ptyId)
     this.providerModeTrackersByPtyId.delete(ptyId)

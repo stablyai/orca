@@ -62,19 +62,29 @@ enum JSONValue: Decodable {
 
 enum ProviderError: Error {
     case coded(String, String)
+    case accessibilityUntrusted(String)
 
     var code: String {
         switch self {
         case let .coded(code, _):
             return code
+        case .accessibilityUntrusted:
+            return "permission_denied"
         }
     }
 
     var message: String {
         switch self {
-        case let .coded(_, message):
+        case let .coded(_, message), let .accessibilityUntrusted(message):
             return message
         }
+    }
+
+    var isAccessibilityUntrusted: Bool {
+        if case .accessibilityUntrusted = self {
+            return true
+        }
+        return false
     }
 
     static let screenLocked = ProviderError.coded("screen_locked", SessionLockProbe.lockedMessage)
@@ -230,27 +240,10 @@ struct CapturedImage {
     let engine: String
 }
 
-/// Where an observed window is; only an on-screen one can take background pointer or key input.
-enum WindowVisibility {
-    case onScreen
-    case minimized
-    case appHidden
-    case otherSpace
-
-    var reason: String {
-        switch self {
-        case .onScreen: "is on screen"
-        case .minimized: "is minimized"
-        case .appHidden: "belongs to a hidden app"
-        case .otherSpace: "is on another Space"
-        }
-    }
-}
-
 /// A window an agent can observe: on screen, or off screen with an accessibility element it can still read.
 private struct ObservableWindow {
     let candidate: WindowCandidate
-    /// Off-screen windows carry the element found for them; on-screen ones are matched later.
+    /// Set for on-screen windows only when the app's window list was read; buildSnapshot matches the rest later.
     let element: AXUIElement?
     let visibility: WindowVisibility
 }
@@ -280,6 +273,12 @@ private struct WindowInventory {
     let windowIds: Set<CGWindowID>
 }
 
+private struct ScrollDirectionCacheKey: Hashable {
+    let pid: pid_t
+    let windowId: CGWindowID
+    let axis: ScrollDirection.Axis
+}
+
 final class Provider {
     private var snapshots: [String: Snapshot] = [:]
     private var snapshotEntries: [CachedSnapshotEntry] = []
@@ -288,8 +287,16 @@ final class Provider {
     private var otherSpaceLookups: [pid_t: OtherSpaceLookups] = [:]
     /// Set by a --restore-window click that went to a target window that never took focus, for the front-app restore after it.
     private var unfocusedTargetClick: UnfocusedTargetClick?
+    /// Set by an AXPress on a toggle, with its value before the press, for the readback after the action's observation.
+    private var pressedToggle: (element: AXUIElement, value: Int)?
     /// When this provider last asked each app process for its full accessibility tree.
     private var manualAccessibilityRequests: [pid_t: (launched: Date?, at: Date)] = [:]
+    /// Per window and axis, whether AXScroll*ByPage moves the scroll bar opposite its name (#56322).
+    private var invertedScrollAxes: [ScrollDirectionCacheKey: Bool] = [:]
+    /// Set when a secondary action's AX call answered with an error, for the observation after it to judge (#67042).
+    private var unconfirmedActionError: (action: String, error: AXError)?
+    /// Set once a Screen Recording check waited out its settle, so a helper without the grant waits once, not per snapshot.
+    private var screenCaptureDenied = false
 
     init() {
         // Why: the system-wide element sets the wait for every AX call in this process, so a hung app costs one bounded timeout whatever the macOS default.
@@ -343,6 +350,8 @@ final class Provider {
         // Why: raise once, before the action's reads, so the pre and post observations never raise again.
         let params = isForegroundRequest(requestParams) ? try recoverRequestedWindow(params: requestParams) : requestParams
         unfocusedTargetClick = nil
+        pressedToggle = nil
+        unconfirmedActionError = nil
         // Why: after the delivery read, so a click that brought the app forward still reports foreground.
         defer {
             if let click = unfocusedTargetClick, let userFrontApp {
@@ -361,11 +370,15 @@ final class Provider {
             if let before, after.showsSameState(as: before) {
                 if let changed = try observeLateChange(before: before, params: params) {
                     snapshot = changed
+                } else if let failure = unconfirmedActionError {
+                    throw ProviderError.coded("accessibility_error", "AXUIElementPerformAction(\(failure.action)) answered with AXError \(failure.error.rawValue) and the window shows no change about a second later, so it most likely did not run. Run get-app-state to check before retrying.")
                 } else {
                     // Why: an AX call can succeed and do nothing, as AXPress does on many web controls (#31758).
                     action["verification"] = unverifiedAction(reason: "suspected_noop")
                     snapshot = after
                 }
+            } else if before == nil, let failure = unconfirmedActionError {
+                throw ProviderError.coded("accessibility_error", "AXUIElementPerformAction(\(failure.action)) answered with AXError \(failure.error.rawValue); it may still have taken effect. Run get-app-state to check before retrying.")
             } else {
                 snapshot = after
             }
@@ -377,6 +390,11 @@ final class Provider {
                 action["verification"] = ["state": "unverified", "reason": "window_changed"]
             }
             snapshot = try observe(params: fallbackParams)
+        }
+        // Why: read after the observation, which gives a toggle the app applies a few milliseconds later (SwiftUI) time to land.
+        if action["verification"] == nil, let toggle = pressedToggle,
+           ToggleClickReadback.changed(toggle.element, from: toggle.value, ax: AccessibilityClickReadback()) {
+            action["verification"] = verifiedAction(property: "value")
         }
         // Why: measured after the settle reads, since apps that activate themselves on AXPress (Electron, sheet openers) do it a turn later.
         let frontAfter = frontmostObservation(of: app)
@@ -458,17 +476,32 @@ final class Provider {
         let offScreen = all.filter { !$0.isOnScreen && $0.layer == 0 }
         var elements: [CGWindowID: AXUIElement] = [:]
         var unreadable = Set<CGWindowID>()
-        if !offScreen.isEmpty {
+        let stageManager = StageManagerWindows.isEnabled
+        var status = AXError.success
+        var stalled = false
+        func mayBeOffStage(_ candidate: WindowCandidate) -> Bool {
+            stageManager && candidate.layer == 0 && StageManagerWindows.mayBeThumbnail(candidate.bounds)
+        }
+        if !offScreen.isEmpty || all.contains(where: mayBeOffStage) {
             var listed: CFTypeRef?
-            let status = AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &listed)
+            status = AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &listed)
             for window in (listed as? [AXUIElement]) ?? [] {
-                if let id = windowNumber(window) { elements[id] = window }
+                let readStart = CFAbsoluteTimeGetCurrent()
+                if let id = windowNumber(window) {
+                    elements[id] = window
+                } else if CFAbsoluteTimeGetCurrent() - readStart >= Double(AccessibilityMessaging.timeoutSeconds) * 0.9 {
+                    // Why: an app that stalls after listing its windows costs each read the messaging timeout while the request lock is held.
+                    stalled = true
+                    break
+                }
             }
+        }
+        if !offScreen.isEmpty {
             let unlisted = offScreen.map(\.windowId).filter { elements[$0] == nil }
             // Why: closed windows the app keeps belong to no Space; without SkyLight, try them all.
             let inSpaces = WindowSpaces.windowsInAnySpace(unlisted) ?? Set(unlisted)
             // Why: kAXWindowsAttribute leaves out windows on other Spaces; skip the lookup when the app stopped answering.
-            if status != .cannotComplete {
+            if status != .cannotComplete, !stalled {
                 // Why: the app still returns its main and focused window from another Space, which the remote-token
                 // scan misses until something has read that window once.
                 for attribute in [kAXMainWindowAttribute, kAXFocusedWindowAttribute] where !inSpaces.isSubset(of: elements.keys) {
@@ -483,9 +516,20 @@ final class Provider {
             unreadable = inSpaces.subtracting(elements.keys)
         }
         var appHidden: Bool?
+        /// The window at its accessibility frame, since CoreGraphics reports an off-stage window at its strip thumbnail.
+        func offStage(_ candidate: WindowCandidate, _ element: AXUIElement) -> ObservableWindow? {
+            guard mayBeOffStage(candidate), let frame = absoluteFrame(element),
+                  StageManagerWindows.isOffStage(windowServerBounds: candidate.bounds, accessibilityFrame: frame)
+            else { return nil }
+            var window = candidate
+            window.bounds = frame
+            window.isOnScreen = false
+            return ObservableWindow(candidate: window, element: element, visibility: .offStage(inStrip: candidate.isOnScreen))
+        }
         let windows = all.compactMap { candidate -> ObservableWindow? in
             if candidate.isOnScreen {
-                return ObservableWindow(candidate: candidate, element: nil, visibility: .onScreen)
+                let element = elements[candidate.windowId]
+                return element.flatMap { offStage(candidate, $0) } ?? ObservableWindow(candidate: candidate, element: element, visibility: .onScreen)
             }
             guard candidate.layer == 0, let element = elements[candidate.windowId] else { return nil }
             let visibility: WindowVisibility
@@ -493,6 +537,8 @@ final class Provider {
                 visibility = .minimized
             } else {
                 if appHidden == nil { appHidden = boolAttribute(appElement, kAXHiddenAttribute as String) == true }
+                // Why: Stage Manager takes windows past the visible strip off screen, still at their thumbnail's bounds.
+                if appHidden != true, let window = offStage(candidate, element) { return window }
                 visibility = appHidden == true ? .appHidden : .otherSpace
             }
             return ObservableWindow(candidate: candidate, element: element, visibility: visibility)
@@ -931,11 +977,34 @@ final class Provider {
 
     private func listWindows(params: [String: JSONValue]) throws -> [String: Any] {
         let app = try resolveApp(try requiredString(params, "app"))
-        let windows = windowInventory(app: app, appElement: AXUIElementCreateApplication(app.pid)).windows
-            .filter { $0.candidate.layer == 0 }
+        let appElement = AXUIElementCreateApplication(app.pid)
+        let listed = windowInventory(app: app, appElement: appElement).windows.filter { $0.candidate.layer == 0 }
+        // Why: without Screen Recording, CoreGraphics leaves out other apps' window titles; accessibility still reads them.
+        var accessibilityTitles: [CGWindowID: String] = [:]
+        let untitled = listed.filter { $0.candidate.title == nil }
+        if !untitled.isEmpty {
+            // Why: a hung app costs each read the messaging timeout while the request lock is held, so one such read ends the scan.
+            let deadline = CFAbsoluteTimeGetCurrent() + Double(AccessibilityMessaging.timeoutSeconds) * 0.9
+            // Why: an other-Space window's element comes from the inventory; the app's window list leaves it out.
+            for window in untitled where CFAbsoluteTimeGetCurrent() < deadline {
+                if let element = window.element, let title = stringAttribute(element, kAXTitleAttribute as String) {
+                    accessibilityTitles[window.candidate.windowId] = title
+                }
+            }
+            let missing = Set(untitled.map(\.candidate.windowId)).subtracting(accessibilityTitles.keys)
+            if !missing.isEmpty, CFAbsoluteTimeGetCurrent() < deadline {
+                for window in copyArray(appElement, kAXWindowsAttribute as String) ?? [] where CFAbsoluteTimeGetCurrent() < deadline {
+                    if let id = windowNumber(window), missing.contains(id), let title = stringAttribute(window, kAXTitleAttribute as String) {
+                        accessibilityTitles[id] = title
+                    }
+                }
+            }
+        }
+        let windows = listed
             .enumerated()
             .map { index, window -> [String: Any] in
                 let candidate = window.candidate
+                let title: String = candidate.title ?? accessibilityTitles[candidate.windowId] ?? ""
                 return [
                     "index": index,
                     "app": [
@@ -944,7 +1013,7 @@ final class Provider {
                         "pid": Int(app.pid),
                     ],
                     "id": Int(candidate.windowId),
-                    "title": candidate.title ?? "",
+                    "title": title,
                     "x": Int(candidate.bounds.origin.x.rounded()),
                     "y": Int(candidate.bounds.origin.y.rounded()),
                     "width": Int(candidate.bounds.width.rounded()),
@@ -991,8 +1060,7 @@ final class Provider {
             }
             // Why: agents retry failed observations. Only the explicit setup flow
             // should open macOS privacy prompts/settings; runtime calls stay quiet.
-            throw ProviderError.coded(
-                "permission_denied",
+            throw ProviderError.accessibilityUntrusted(
                 "Accessibility permission is required for Orca Computer Use. Run `orca computer permissions` or open Settings > Computer Use, grant Accessibility to Orca Computer Use, then retry."
             )
         }
@@ -1010,7 +1078,7 @@ final class Provider {
         let observable = inventory.windows
         let focused = try focusedWindow(appElement: appElement, app: app, inventory: inventory)
         let focusedTitle = stringAttribute(focused, kAXTitleAttribute as String) ?? app.name
-        let canCaptureScreenshot = includeScreenshot && screenCaptureTrustedSettled()
+        let canCaptureScreenshot = includeScreenshot && canCaptureScreen()
         guard let capture = WindowCapture.resolve(
             candidates: observable.map(\.candidate),
             titleHint: focusedTitle,
@@ -1065,7 +1133,8 @@ final class Provider {
             elements = kept.merging(renderer.records) { _, walked in walked }
             elementOrder = subtree.base.elementOrder.filter { kept[$0] != nil } + indexes.order
         }
-        let screenshot = includeScreenshot ? capture.screenshotPayload(screenshotOptions) : nil
+        // Why: what CoreGraphics captures of an off-stage window is its Stage Manager thumbnail.
+        let screenshot = includeScreenshot && !visibility.isOffStage ? capture.screenshotPayload(screenshotOptions) : nil
         let screenshotStatus: ScreenshotStatus = if screenshot != nil {
             .captured
         } else if includeScreenshot && !canCaptureScreenshot {
@@ -1099,6 +1168,13 @@ final class Provider {
             scope: subtree.map { SnapshotScope(rootIndex: $0.root.index, walkedIndexes: Set(indexes.order)) },
             appWindowIds: observable.filter { $0.visibility == .onScreen }.map(\.candidate.windowId).sorted()
         )
+    }
+
+    private func canCaptureScreen() -> Bool {
+        // Why: the settle covers a fresh helper's transient denials, so a helper without the grant waits it out once.
+        let granted = screenCaptureDenied ? screenCaptureTrusted() : screenCaptureTrustedSettled()
+        screenCaptureDenied = !granted
+        return granted
     }
 
     private func renderSnapshot(_ snapshot: Snapshot) -> [String: Any] {
@@ -1184,18 +1260,20 @@ final class Provider {
             if !foreground {
                 try requireNoForegroundEffect(clickEffect(button: button, modifiers: modifiers, on: record.element))
             }
-            let rowSelection = AccessibilityRowSelection()
-            let unselectedRow = modifiers.isEmpty && count <= 1 && button == .left
-                && RowSelectionClick.isUnselectedRow(record.element, ax: rowSelection)
+            let readback = AccessibilityClickReadback()
+            let plainClick = modifiers.isEmpty && count <= 1 && button == .left
+            let unselectedRow = plainClick && RowSelectionClick.isUnselectedRow(record.element, ax: readback)
+            let toggleValue = plainClick && !unselectedRow ? ToggleClickReadback.valueBeforePress(record.element, ax: readback) : nil
             if modifiers.isEmpty,
                count <= 1,
                button.hasAccessibilityAction,
                let actionName = try performClickAction(record: record, mouseButton: button) {
                 guard unselectedRow else {
+                    pressedToggle = toggleValue.map { (record.element, $0) }
                     return actionMetadata(path: "accessibility", actionName: actionName)
                 }
                 return rowClickMetadata(
-                    try RowSelectionClick.confirm(record.element, ax: rowSelection),
+                    try RowSelectionClick.confirm(record.element, ax: readback),
                     path: "accessibility",
                     actionName: actionName
                 )
@@ -1213,7 +1291,7 @@ final class Provider {
                 )
             }
             return rowClickMetadata(
-                try RowSelectionClick.confirm(record.element, ax: rowSelection),
+                try RowSelectionClick.confirm(record.element, ax: readback),
                 path: "synthetic",
                 actionName: nil
             )
@@ -1306,8 +1384,19 @@ final class Provider {
         if !isForegroundRequest(params) {
             try requireNoForegroundEffect(ForegroundEffect.ofAction(action, target: BackgroundInputTransport.pressTarget(record.element)))
         }
-        guard try performAction(record.element, action) else {
-            throw ProviderError.coded("accessibility_error", "AXUIElementPerformAction(\(action)) failed")
+        switch try sendAction(record.element, action) {
+        case .performed:
+            break
+        case .notOffered:
+            throw ProviderError.coded("accessibility_error", "element \(record.index) no longer offers \(action), so nothing was sent; run get-app-state again")
+        case let .failed(error):
+            // Why: these two say the element is gone or accessibility is off, so nothing ran.
+            if error == .invalidUIElement || error == .apiDisabled {
+                throw ProviderError.coded("accessibility_error", "AXUIElementPerformAction(\(action)) failed with AXError \(error.rawValue), so nothing ran; run get-app-state again")
+            }
+            // Why: an app can run an action and still answer with an error (Chrome's AXZoomWindow); a failure made callers run it twice.
+            unconfirmedActionError = (action, error)
+            return actionMetadata(path: "accessibility", actionName: action, fallbackReason: "actionReportedError")
         }
         return actionMetadata(path: "accessibility", actionName: action)
     }
@@ -1371,11 +1460,13 @@ final class Provider {
             return actionMetadata(path: "accessibility", actionName: "AXReplaceSelection", verification: verification)
         }
         let insertion = TextInput.Insertion(into: focused, text: text)
+        // Why: read before the keys, which can move focus; a focused list or tab acts on them instead of storing them (#67077).
+        let focusIsControl = focused.map { !BackgroundInputTransport.isChromiumNode($0) && TypedTextFocus.actsOnTypedKeys(role: stringAttribute($0, kAXRoleAttribute as String)) } ?? false
         try deliverKeys(try withTransportErrors { try BackgroundInputTransport.textEvents(text) }, snapshot: snapshot, params: params)
         return actionMetadata(
             path: "synthetic",
             actionName: "typeText",
-            verification: insertion?.verification() ?? unverifiedAction(reason: "synthetic_input")
+            verification: insertion?.verification() ?? unverifiedAction(reason: focusIsControl ? "focus_not_text_field" : "synthetic_input")
         )
     }
 
@@ -1438,7 +1529,7 @@ final class Provider {
         let pasteKeys = try Input.keyEvents("cmd+v")
         if !isForegroundRequest(params) {
             // Why: refuse before the clipboard is replaced, so clipboard history never records text that was not sent.
-            try requireBackgroundInputReachable(snapshot, input: "paste")
+            try requireBackgroundInputReachable(snapshot, input: "paste", isKeyInput: true)
         }
         let insertion = TextInput.Insertion(into: focused, text: text)
         try Input.withPasteboardText(text) {
@@ -1455,25 +1546,111 @@ final class Provider {
         let snapshot = try currentSnapshot(params: params)
         let direction = try scrollDirection(try requiredString(params, "direction"))
         let pages = try positiveNumber(params["pages"]?.number, defaultValue: 1, name: "pages")
+        let pageCount = pages.rounded() == pages ? boundedInteger(pages, as: Int.self) : nil
+        let scrollAX = AccessibilityScrollDelivery()
         if let elementIndex = try optionalInteger(params, "elementIndex") {
             let record = try element(snapshot, elementIndex)
-            let action = "AXScroll\(direction.capitalized)ByPage"
-            if pages.rounded() == pages, let pageCount = boundedInteger(pages, as: Int.self),
-               record.actions.contains(action) {
-                for _ in 0..<max(1, pageCount) {
-                    _ = try performAction(record.element, action)
-                }
-                return actionMetadata(path: "accessibility", actionName: action)
+            let target = enclosingScrollTarget(from: record.element, direction: direction, allowDirectUnverified: true, ax: scrollAX)
+            if scrollAX.unanswered { throw AccessibilityMessaging.appNotResponding(snapshot.app.name) }
+            if let target, !target.crossedWebArea, let pageCount,
+               let result = try runVerifiedPageScroll(
+                   scrollArea: target.scrollArea,
+                   direction: direction,
+                   pageCount: pageCount,
+                   snapshot: snapshot,
+                   allowUnverifiedAction: target.isDirectElement,
+                   ax: scrollAX
+               ) {
+                return result
             }
             guard let point = center(record.localFrame, in: snapshot.windowBounds) else {
                 throw ProviderError.coded("element_not_found", "element \(record.index) has no scrollable frame")
             }
-            try scrollPointer(at: point, direction: direction, pages: pages, snapshot: snapshot, params: params)
-            return actionMetadata(path: "synthetic", fallbackReason: "actionUnsupported")
+            return try scrollPointerObserved(at: point, direction: direction, pages: pages, pageCount: nil, snapshot: snapshot, params: params, target: target, fallbackReason: "actionUnsupported", ax: scrollAX)
         }
         let point = try coordinatePoint(params: params, xKey: "x", yKey: "y", snapshot: snapshot)
-        try scrollPointer(at: point, direction: direction, pages: pages, snapshot: snapshot, params: params)
-        return actionMetadata(path: "synthetic")
+        let target = scrollTargetAtPoint(point, direction: direction, snapshot: snapshot, ax: scrollAX)
+        if scrollAX.unanswered { throw AccessibilityMessaging.appNotResponding(snapshot.app.name) }
+        return try scrollPointerObserved(at: point, direction: direction, pages: pages, pageCount: pageCount, snapshot: snapshot, params: params, target: target, fallbackReason: nil, ax: scrollAX)
+    }
+
+    private func runVerifiedPageScroll(
+        scrollArea: AXUIElement,
+        direction: ScrollDirection,
+        pageCount: Int,
+        snapshot: Snapshot,
+        allowUnverifiedAction: Bool = false,
+        fallbackReason: String? = nil,
+        ax: AccessibilityScrollDelivery
+    ) throws -> [String: Any]? {
+        invertedScrollAxes = invertedScrollAxes.filter { pidIsLive($0.key.pid) }
+        let cacheKey = ScrollDirectionCacheKey(pid: snapshot.app.pid, windowId: snapshot.windowId, axis: direction.axis)
+        let outcome = try ScrollDelivery.performPageScroll(
+            scrollArea: scrollArea,
+            direction: direction,
+            pageCount: pageCount,
+            knownInverted: invertedScrollAxes[cacheKey] ?? false,
+            allowUnverifiedAction: allowUnverifiedAction,
+            ax: ax
+        )
+        switch outcome {
+        case let .moved(actionName, position, verified, detectedInverted):
+            if ax.unanswered { throw AccessibilityMessaging.unanswered(actionName) }
+            if let detectedInverted { invertedScrollAxes[cacheKey] = detectedInverted }
+            return actionMetadata(path: "accessibility", actionName: actionName, fallbackReason: fallbackReason, verification: verified ? verifiedAction(property: "scrollPosition") : nil, scrollPosition: position)
+        case let .atBoundary(actionName, position), let .noNetChange(actionName, position):
+            return actionMetadata(path: "accessibility", actionName: actionName, fallbackReason: fallbackReason, verification: unverifiedAction(reason: "suspected_noop"), scrollPosition: position)
+        case let .wrongDirection(actionName, position):
+            return actionMetadata(path: "accessibility", actionName: actionName, fallbackReason: fallbackReason, verification: unverifiedAction(reason: "scroll_direction_mismatch"), scrollPosition: position)
+        case .noEffect, .unsupported:
+            if ax.unanswered { throw AccessibilityMessaging.appNotResponding(snapshot.app.name) }
+            return nil
+        }
+    }
+
+    private func scrollPointerObserved(
+        at point: CGPoint,
+        direction: ScrollDirection,
+        pages: Double,
+        pageCount: Int?,
+        snapshot: Snapshot,
+        params: [String: JSONValue],
+        target: ScrollTarget?,
+        fallbackReason: String?,
+        ax: AccessibilityScrollDelivery
+    ) throws -> [String: Any] {
+        let before = target.flatMap { ax.scrollBarReading(of: $0.scrollArea, axis: direction.axis) }
+        if ax.unanswered { throw AccessibilityMessaging.appNotResponding(snapshot.app.name) }
+        try scrollPointer(at: point, direction: direction.rawValue, pages: pages, snapshot: snapshot, params: params)
+        guard let target, let before else {
+            return actionMetadata(path: "synthetic", fallbackReason: fallbackReason)
+        }
+        let after = ax.waitForScrollBarChange(of: target.scrollArea, axis: direction.axis, from: before.value, tolerance: before.tolerance())
+        if ax.unanswered { throw AccessibilityMessaging.unanswered("scroll") }
+        switch ScrollDelivery.classifyPointerScroll(before: before, after: after, direction: direction, crossedWebArea: target.crossedWebArea) {
+        case let .verified(position):
+            return actionMetadata(path: "synthetic", fallbackReason: fallbackReason, verification: verifiedAction(property: "scrollPosition"), scrollPosition: position)
+        case let .wrongDirection(position):
+            return actionMetadata(path: "synthetic", fallbackReason: fallbackReason, verification: unverifiedAction(reason: "scroll_direction_mismatch"), scrollPosition: position)
+        case let .unchangedNative(position, atBoundary):
+            // Why: some native AppKit views ignore background wheel events while accepting AXScroll*ByPage (#56322).
+            if !atBoundary, let pageCount,
+               let fallback = try runVerifiedPageScroll(scrollArea: target.scrollArea, direction: direction, pageCount: pageCount, snapshot: snapshot, fallbackReason: "syntheticNoEffect", ax: ax) {
+                return fallback
+            }
+            return actionMetadata(path: "synthetic", fallbackReason: fallbackReason, verification: unverifiedAction(reason: "suspected_noop"), scrollPosition: position)
+        case let .unchangedWeb(position):
+            return actionMetadata(path: "synthetic", fallbackReason: fallbackReason, verification: unverifiedAction(reason: "synthetic_input"), scrollPosition: position)
+        case .indeterminate:
+            return actionMetadata(path: "synthetic", fallbackReason: fallbackReason, verification: unverifiedAction(reason: "synthetic_input"))
+        }
+    }
+
+    private func scrollTargetAtPoint(_ point: CGPoint, direction: ScrollDirection, snapshot: Snapshot, ax: AccessibilityScrollDelivery) -> ScrollTarget? {
+        guard let hit = elementAtPoint(point, pid: snapshot.app.pid) else { return nil }
+        let recipient = pointerRecipient(of: hit, targetPID: snapshot.app.pid) { WindowCapture.candidates(pid: snapshot.app.pid) }
+        guard recipient == .focused(syntheticClickRecipient(pid: snapshot.app.pid, windowId: snapshot.windowId)) else { return nil }
+        return enclosingScrollTarget(from: hit, direction: direction, ax: ax)
     }
 
     private func drag(params: [String: JSONValue]) throws -> [String: Any] {
@@ -1594,12 +1771,199 @@ private func positiveNumber(_ value: Double?, defaultValue: Double, name: String
     }
 }
 
-private func scrollDirection(_ value: String) throws -> String {
+private func scrollDirection(_ value: String) throws -> ScrollDirection {
     switch ActionArgumentValidation.scrollDirection(value) {
     case let .success(value):
         return value
     case let .failure(error):
         throw ProviderError.coded("invalid_argument", error.message)
+    }
+}
+
+private struct ScrollTarget {
+    let scrollArea: AXUIElement
+    let crossedWebArea: Bool
+    let isDirectElement: Bool
+}
+
+private func enclosingScrollTarget(
+    from start: AXUIElement,
+    direction: ScrollDirection,
+    allowDirectUnverified: Bool = false,
+    ax: AccessibilityScrollDelivery
+) -> ScrollTarget? {
+    var current: AXUIElement? = start
+    var crossedWebArea = false
+    var selected: (scrollArea: AXUIElement, isDirectElement: Bool)?
+    var fallbackScrollArea: (scrollArea: AXUIElement, isDirectElement: Bool)?
+    for depth in 0..<64 {
+        guard !ax.unanswered, let node = current else { break }
+        let role = ax.stringAttribute(node, kAXRoleAttribute as String)
+        if role == "AXWebArea" {
+            crossedWebArea = true
+            if selected != nil { break }
+        }
+        if selected == nil {
+            let isDirectElement = depth == 0
+            let nodeActions = ax.availableActions(of: node)
+            let hasDirectPageAction = allowDirectUnverified && isDirectElement && nodeActions.contains(direction.pageAction)
+            let hasPageAction = nodeActions.contains(direction.pageAction) || nodeActions.contains(direction.opposite.pageAction)
+            if role == "AXScrollArea" {
+                if hasDirectPageAction || ax.scrollBarElement(of: node, axis: direction.axis) != nil {
+                    selected = (scrollArea: node, isDirectElement: isDirectElement)
+                    if crossedWebArea { break }
+                } else if fallbackScrollArea == nil {
+                    fallbackScrollArea = (scrollArea: node, isDirectElement: isDirectElement)
+                }
+            } else if hasDirectPageAction || (hasPageAction && ax.scrollBarElement(of: node, axis: direction.axis) != nil) {
+                selected = (scrollArea: node, isDirectElement: isDirectElement)
+                if crossedWebArea { break }
+            }
+        }
+        if role == kAXWindowRole as String || role == "AXApplication" {
+            break
+        }
+        current = ax.copyElement(node, kAXParentAttribute as String)
+    }
+    guard let chosen = selected ?? fallbackScrollArea else { return nil }
+    return ScrollTarget(scrollArea: chosen.scrollArea, crossedWebArea: crossedWebArea, isDirectElement: chosen.isDirectElement)
+}
+
+/// Once the app stops answering, later reads return nothing at once so a hung app costs one timeout, not dozens.
+private final class AccessibilityScrollDelivery: ScrollDeliveryAccessibility {
+    private(set) var unanswered = false
+
+    func availableActions(of element: AXUIElement) -> [String] {
+        guard !unanswered else { return [] }
+        var value: CFArray?
+        let start = CFAbsoluteTimeGetCurrent()
+        let result = AXUIElementCopyActionNames(element, &value)
+        unanswered = AccessibilityMessaging.timedOut(result, since: start)
+        guard result == .success, let value else { return [] }
+        return value as? [String] ?? []
+    }
+
+    func scrollBarElement(of scrollArea: AXUIElement, axis: ScrollDirection.Axis) -> AXUIElement? {
+        let attribute = axis == .vertical ? "AXVerticalScrollBar" : "AXHorizontalScrollBar"
+        if let bar = copyElement(scrollArea, attribute) {
+            return bar
+        }
+        guard !unanswered, let children = copyArray(scrollArea, kAXChildrenAttribute as String) else {
+            return nil
+        }
+        let expectedOrientation = axis == .vertical ? "AXVerticalOrientation" : "AXHorizontalOrientation"
+        for child in children {
+            guard !unanswered else { return nil }
+            guard stringAttribute(child, kAXRoleAttribute as String) == "AXScrollBar" else { continue }
+            if let orientation = stringAttribute(child, "AXOrientation") {
+                if orientation == expectedOrientation {
+                    return child
+                }
+                continue
+            }
+            if let frame = absoluteFrame(child), !frame.isEmpty, (frame.height >= frame.width) == (axis == .vertical) {
+                return child
+            }
+        }
+        return nil
+    }
+
+    func scrollBarReading(of element: AXUIElement, axis: ScrollDirection.Axis) -> ScrollBarReading? {
+        guard let bar = scrollBarElement(of: element, axis: axis),
+              let value = numberAttribute(bar, kAXValueAttribute as String)?.doubleValue,
+              value.isFinite
+        else {
+            return nil
+        }
+        let minValue = numberAttribute(bar, "AXMinValue")?.doubleValue
+        let maxValue = numberAttribute(bar, "AXMaxValue")?.doubleValue
+        guard !unanswered else { return nil }
+        let resolvedMin = (minValue?.isFinite == true) ? minValue! : 0
+        let resolvedMax = (maxValue?.isFinite == true) ? maxValue! : 1
+        guard resolvedMax > resolvedMin, (resolvedMin...resolvedMax).contains(value) else { return nil }
+        return ScrollBarReading(value: value, minValue: resolvedMin, maxValue: resolvedMax)
+    }
+
+    func runAction(_ action: String, on element: AXUIElement) throws -> Bool {
+        guard !unanswered else { return false }
+        return try performAction(element, action)
+    }
+
+    func waitForScrollBarChange(
+        of element: AXUIElement,
+        axis: ScrollDirection.Axis,
+        from previous: Double,
+        tolerance: Double
+    ) -> ScrollBarReading? {
+        var latest: ScrollBarReading?
+        var lastChanged: Double?
+        let deadline = CFAbsoluteTimeGetCurrent() + 0.25
+        _ = PermissionTrustSettling.settle(timeoutMs: 200, intervalMs: 25) {
+            guard !unanswered, CFAbsoluteTimeGetCurrent() < deadline else { return true }
+            guard let reading = scrollBarReading(of: element, axis: axis) else {
+                latest = nil
+                return true
+            }
+            latest = reading
+            if abs(reading.value - previous) > tolerance {
+                if let settled = lastChanged, abs(reading.value - settled) <= tolerance {
+                    return true
+                }
+                lastChanged = reading.value
+            }
+            return false
+        }
+        return latest
+    }
+
+    func stringAttribute(_ element: AXUIElement, _ attribute: String) -> String? {
+        guard let value = read(element, attribute),
+              CFGetTypeID(value) == CFStringGetTypeID(),
+              let string = value as? String
+        else {
+            return nil
+        }
+        let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    func copyElement(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
+        guard let value = read(element, attribute), CFGetTypeID(value) == AXUIElementGetTypeID() else {
+            return nil
+        }
+        return (value as! AXUIElement)
+    }
+
+    private func copyArray(_ element: AXUIElement, _ attribute: String) -> [AXUIElement]? {
+        read(element, attribute) as? [AXUIElement]
+    }
+
+    private func numberAttribute(_ element: AXUIElement, _ attribute: String) -> NSNumber? {
+        read(element, attribute) as? NSNumber
+    }
+
+    private func absoluteFrame(_ element: AXUIElement) -> CGRect? {
+        var point = CGPoint.zero
+        var size = CGSize.zero
+        guard let position = read(element, kAXPositionAttribute as String),
+              let extent = read(element, kAXSizeAttribute as String),
+              CFGetTypeID(position) == AXValueGetTypeID(),
+              CFGetTypeID(extent) == AXValueGetTypeID(),
+              AXValueGetValue(position as! AXValue, .cgPoint, &point),
+              AXValueGetValue(extent as! AXValue, .cgSize, &size)
+        else {
+            return nil
+        }
+        return CGRect(origin: point, size: size)
+    }
+
+    private func read(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
+        guard !unanswered else { return nil }
+        var value: CFTypeRef?
+        let start = CFAbsoluteTimeGetCurrent()
+        let result = AXUIElementCopyAttributeValue(element, attribute as CFString, &value)
+        unanswered = AccessibilityMessaging.timedOut(result, since: start)
+        return result == .success ? value : nil
     }
 }
 
@@ -1722,7 +2086,7 @@ private func focusedWindow(appElement: AXUIElement, app: AppDescriptor, inventor
             throw ProviderError.coded("permission_denied", "app '\(app.name)' has visible windows but macOS refuses accessibility reads (AX reads stayed blocked for \(outcome.waitedMs)ms after retries). macOS Accessibility may need Orca Computer Use toggled off and on again in System Settings.")
         }
     }
-    let offScreen = observable.filter { $0.element != nil }
+    let offScreen = observable.filter { $0.visibility != .onScreen && $0.element != nil }
     if let window = (offScreen.first { $0.visibility != .minimized } ?? offScreen.first)?.element {
         return window
     }
@@ -1993,9 +2357,10 @@ private func isForegroundRequest(_ params: [String: JSONValue]) -> Bool {
     params["restoreWindow"]?.bool == true
 }
 
-/// Refuses, before anything is sent, background pointer or key input the window cannot receive while off screen.
-private func requireBackgroundInputReachable(_ snapshot: Snapshot, input: String) throws {
-    guard snapshot.windowVisibility != .onScreen else { return }
+/// Refuses, before anything is sent, background pointer or key input the window cannot receive where it is.
+private func requireBackgroundInputReachable(_ snapshot: Snapshot, input: String, isKeyInput: Bool = false) throws {
+    let visibility = snapshot.windowVisibility
+    guard !(isKeyInput ? visibility.takesBackgroundKeys : visibility.takesBackgroundPointer) else { return }
     throw ProviderError.coded("background_unavailable", "window \(Int(snapshot.windowId)) of \(snapshot.app.name) \(snapshot.windowVisibility.reason), so background \(input) cannot reach it without bringing it forward; nothing was sent. Use its elements instead (click --element-index, set-value, type-text --element-index). Ask the user before retrying with --restore-window.")
 }
 
@@ -2131,7 +2496,7 @@ private func deliverKeys(_ events: [CGEvent], snapshot: Snapshot, params: [Strin
         }
         return
     }
-    try requireBackgroundInputReachable(snapshot, input: "key input")
+    try requireBackgroundInputReachable(snapshot, input: "key input", isKeyInput: true)
     try withTransportErrors {
         try BackgroundInputTransport.sendKeys(events, to: backgroundTarget(snapshot))
     }
@@ -2449,6 +2814,19 @@ private enum AccessibilityMessaging {
 }
 
 private func performAction(_ element: AXUIElement, _ action: String) throws -> Bool {
+    if case .performed = try sendAction(element, action) { return true }
+    return false
+}
+
+private enum ActionAnswer {
+    case performed
+    /// The element does not list the action, so nothing was sent.
+    case notOffered
+    /// The action was sent and the app answered with an error; it may have run anyway.
+    case failed(AXError)
+}
+
+private func sendAction(_ element: AXUIElement, _ action: String) throws -> ActionAnswer {
     var names: CFArray?
     let start = CFAbsoluteTimeGetCurrent()
     let namesResult = AXUIElementCopyActionNames(element, &names)
@@ -2459,7 +2837,7 @@ private func performAction(_ element: AXUIElement, _ action: String) throws -> B
           let names = names as? [String],
           names.contains(where: { $0.caseInsensitiveCompare(action) == .orderedSame })
     else {
-        return false
+        return .notOffered
     }
     let pressStart = CFAbsoluteTimeGetCurrent()
     let result = AXUIElementPerformAction(element, action as CFString)
@@ -2467,7 +2845,7 @@ private func performAction(_ element: AXUIElement, _ action: String) throws -> B
     if AccessibilityMessaging.timedOut(result, since: pressStart) {
         throw AccessibilityMessaging.unanswered(action)
     }
-    return result == .success
+    return result == .success ? .performed : .failed(result)
 }
 
 /// A file-name field (a Finder name cell) shows and reads back an AX write, but the file keeps its old name.
@@ -2486,11 +2864,15 @@ private func isSettable(_ element: AXUIElement, _ attribute: String) -> Bool {
 }
 
 /// Once the app stops answering, later reads return nothing at once so a hung app costs one timeout, not dozens.
-private final class AccessibilityRowSelection: RowSelectionAccessibility {
+private final class AccessibilityClickReadback: RowSelectionAccessibility, ToggleClickAccessibility {
     private var unanswered = false
 
     func role(of element: AXUIElement) -> String? {
         read(element, kAXRoleAttribute as String) as? String
+    }
+
+    func toggleValue(of element: AXUIElement) -> Int? {
+        (read(element, kAXValueAttribute as String) as? NSNumber)?.intValue
     }
 
     func isSelected(_ element: AXUIElement) -> Bool? {
@@ -2774,7 +3156,7 @@ private final class TreeRenderer {
         guard !ancestors.contains(where: { CFEqual($0, element) }) else { return }
 
         let role = reader.stringAttribute(element, kAXRoleAttribute as String) ?? "AXUnknown"
-        let children = reader.primaryChildren(element, role: role, windowBounds: windowBounds)
+        let children = reader.primaryChildren(element, role: role, ancestors: ancestors, windowBounds: windowBounds)
         let value = reader.valueString(element, role: role)
         let placeholder = reader.placeholderString(element)
         let rawActions = reader.actions(element)
@@ -3034,9 +3416,12 @@ private final class AXSnapshotReader {
         )
     }
 
-    func primaryChildren(_ element: AXUIElement, role: String, windowBounds: CGRect) -> [AXUIElement] {
-        if usesRowsAsPrimaryChildren(role: role), let rows = copyArray(element, kAXRowsAttribute as String), !rows.isEmpty {
-            return visibleRows(rows, parent: element, windowBounds: windowBounds)
+    func primaryChildren(_ element: AXUIElement, role: String, ancestors: [AXUIElement], windowBounds: CGRect) -> [AXUIElement] {
+        if usesRowsAsPrimaryChildren(role: role) {
+            let selected = visibleRows(parent: element, ancestors: ancestors, windowBounds: windowBounds)
+            if !selected.isEmpty {
+                return selected
+            }
         }
         return copyArray(element, kAXChildrenAttribute as String) ?? []
     }
@@ -3193,15 +3578,23 @@ private final class AXSnapshotReader {
         return CGRect(origin: point, size: size)
     }
 
-    private func visibleRows(_ rows: [AXUIElement], parent: AXUIElement, windowBounds: CGRect) -> [AXUIElement] {
-        guard let parentFrame = frame(parent, windowBounds: windowBounds) else {
-            return Array(rows.prefix(20))
+    private func visibleRows(parent: AXUIElement, ancestors: [AXUIElement], windowBounds: CGRect) -> [AXUIElement] {
+        let visibleAttr = copyArray(parent, "AXVisibleRows")
+        let scrollAreaFrames = ancestors.compactMap { ancestor -> CGRect? in
+            guard stringAttribute(ancestor, kAXRoleAttribute as String) == "AXScrollArea" else { return nil }
+            return frame(ancestor, windowBounds: windowBounds)
         }
-        let visible = rows.filter { row in
-            guard let rowFrame = frame(row, windowBounds: windowBounds) else { return false }
-            return rowFrame.intersects(parentFrame)
-        }
-        return Array((visible.isEmpty ? rows : visible).prefix(20))
+        let clip = VisibleRowSelection.clipRect(
+            windowSize: windowBounds.size,
+            parentFrame: frame(parent, windowBounds: windowBounds),
+            scrollAreaFrames: scrollAreaFrames
+        )
+        return VisibleRowSelection.select(
+            visibleRows: visibleAttr,
+            allRows: { copyArray(parent, kAXRowsAttribute as String) ?? [] },
+            clipRect: clip,
+            rowFrame: { frame($0, windowBounds: windowBounds) }
+        )
     }
 
     func isSecureTextElement(_ element: AXUIElement) -> Bool {
@@ -3319,7 +3712,8 @@ private func actionMetadata(
     path: String,
     actionName: String? = nil,
     fallbackReason: String? = nil,
-    verification: [String: Any]? = nil
+    verification: [String: Any]? = nil,
+    scrollPosition: ScrollPositionReport? = nil
 ) -> [String: Any] {
     var metadata: [String: Any] = [
         "path": path,
@@ -3328,6 +3722,13 @@ private func actionMetadata(
     ]
     if let verification {
         metadata["verification"] = verification
+    }
+    if let scrollPosition {
+        metadata["scrollPosition"] = [
+            "axis": scrollPosition.axis.rawValue,
+            "before": scrollPosition.before,
+            "after": scrollPosition.after,
+        ]
     }
     return metadata
 }
@@ -3352,10 +3753,10 @@ private func jsonNullable<T>(_ value: T?) -> Any {
 private struct WindowCandidate {
     let windowId: CGWindowID
     let layer: Int
-    let bounds: CGRect
+    var bounds: CGRect
     let title: String?
     let alpha: CGFloat
-    let isOnScreen: Bool
+    var isOnScreen: Bool
     let sharingState: Int?
 
     var score: Int {
@@ -3434,10 +3835,11 @@ private struct WindowCapture {
 
     /// Off-screen windows include minimized, hidden and other-Space ones, but also closed windows apps keep; see `windowInventory`.
     static func candidates(pid: pid_t, includeOffScreen: Bool = false) -> [WindowCandidate] {
-        windowInfos(includeOffScreen: includeOffScreen)
+        var sharingStateReadable: Bool?
+        return windowInfos(includeOffScreen: includeOffScreen)
             .compactMap { info in
                 guard info[kCGWindowOwnerPID as String] as? pid_t == pid else { return nil }
-                return candidate(info, includeOffScreen: includeOffScreen)
+                return candidate(info, includeOffScreen: includeOffScreen, sharingStateReadable: &sharingStateReadable)
             }
             .sorted { lhs, rhs in
                 lhs.score > rhs.score
@@ -3446,9 +3848,10 @@ private struct WindowCapture {
 
     /// Processes with an on-screen window at the normal level, the windows `list-windows` lists; leaves out the Dock, banners and overlays.
     static func ownersOfStandardWindows() -> Set<pid_t> {
-        Set(windowInfos(includeOffScreen: false).compactMap { info in
+        var sharingStateReadable: Bool?
+        return Set(windowInfos(includeOffScreen: false).compactMap { info in
             guard let owner = info[kCGWindowOwnerPID as String] as? pid_t,
-                  candidate(info, includeOffScreen: false)?.layer == 0
+                  candidate(info, includeOffScreen: false, sharingStateReadable: &sharingStateReadable)?.layer == 0
             else { return nil }
             return owner
         })
@@ -3469,7 +3872,8 @@ private struct WindowCapture {
         return CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
     }
 
-    private static func candidate(_ info: [String: Any], includeOffScreen: Bool) -> WindowCandidate? {
+    /// `sharingStateReadable` caches, for one window list, whether this process holds Screen Recording.
+    private static func candidate(_ info: [String: Any], includeOffScreen: Bool, sharingStateReadable: inout Bool?) -> WindowCandidate? {
         guard let number = info[kCGWindowNumber as String] as? NSNumber,
               let layer = info[kCGWindowLayer as String] as? Int,
               let boundsDictionary = info[kCGWindowBounds as String] as? NSDictionary,
@@ -3482,7 +3886,13 @@ private struct WindowCapture {
         let alpha = info[kCGWindowAlpha as String] as? CGFloat ?? 1
         guard alpha > 0.01 else { return nil }
         let sharing = (info[kCGWindowSharingState as String] as? NSNumber).map { $0.intValue }
-        if sharing == 0 { return nil }
+        if sharing == 0 {
+            // Why: without Screen Recording, CoreGraphics reports 0 for every other app's window, so 0 means
+            // "opted out of capture" only with the grant; dropping it otherwise hid every window (#67463).
+            let readable = sharingStateReadable ?? screenCaptureTrusted()
+            sharingStateReadable = readable
+            if readable { return nil }
+        }
         // Why: CoreGraphics omits the key for off-screen windows, and every window of an on-screen-only list is on screen.
         let isOnScreen = (info[kCGWindowIsOnscreen as String] as? Bool) ?? !includeOffScreen
         return WindowCandidate(
@@ -5116,15 +5526,15 @@ private final class SocketListener: @unchecked Sendable {
                     onSessionClaimed()
                 }
             }
-            let response = handleRequest(
+            let result = handleRequest(
                 provider: provider,
                 lock: providerLock,
                 request: request,
                 expectedToken: token,
                 authorizedPeer: authorizedPeer
             )
-            writeJSON(response, to: fd)
-            return true
+            writeJSON(result.response, to: fd)
+            return !result.closeSession
         }
     }
 
@@ -5335,23 +5745,65 @@ private func printPermissionStatus() {
 
 private let selfResponsibleMarker = "ORCA_COMPUTER_USE_SELF_RESPONSIBLE"
 
-// Why: TCC judges the spawner's responsible app, so the probe and dev agents disclaim it to be judged as this helper.
-private func becomeSelfResponsible(required: Bool) {
+private struct ResponsibilityDisclaimAPI {
     typealias ResponsiblePid = @convention(c) (pid_t) -> pid_t
     typealias SetDisclaim = @convention(c) (UnsafeMutablePointer<posix_spawnattr_t?>, Bool) -> Int32
+
+    let isSelfResponsible: Bool
+    let setDisclaim: SetDisclaim
+
+    static func resolve() -> ResponsibilityDisclaimAPI? {
+        let defaultHandle = UnsafeMutableRawPointer(bitPattern: -2)
+        guard let responsibleSymbol = dlsym(defaultHandle, "responsibility_get_pid_responsible_for_pid"),
+              let disclaimSymbol = dlsym(defaultHandle, "responsibility_spawnattrs_setdisclaim")
+        else {
+            return nil
+        }
+        let pid = getpid()
+        let responsiblePid = unsafeBitCast(responsibleSymbol, to: ResponsiblePid.self)(pid)
+        return ResponsibilityDisclaimAPI(
+            isSelfResponsible: responsiblePid == pid,
+            setDisclaim: unsafeBitCast(disclaimSymbol, to: SetDisclaim.self)
+        )
+    }
+}
+
+private func canStillDisclaimResponsibility() -> Bool {
+    guard getenv(selfResponsibleMarker) == nil,
+          let api = ResponsibilityDisclaimAPI.resolve()
+    else {
+        return false
+    }
+    return !api.isSelfResponsible
+}
+
+// Why: dev builds always disclaim (#51379); packaged agents disclaim only when unlocked and the parent lacks trust.
+private func shouldAgentBecomeSelfResponsible(arguments: [String]) -> Bool {
+    if arguments.contains("--self-responsible") || getenv(selfResponsibleMarker) != nil {
+        return true
+    }
+    guard canStillDisclaimResponsibility(), !SessionLockProbe.isLocked() else {
+        return false
+    }
+    guard !accessibilityTrustedSettled() else {
+        return false
+    }
+    // Why: the screen can lock mid-settle, making a valid parent grant read as untrusted.
+    return !SessionLockProbe.isLocked()
+}
+
+// Why: TCC judges the spawner's responsible app, so the probe and eligible agents disclaim it to be judged as this helper.
+private func becomeSelfResponsible(required: Bool) {
     func fail(_ message: String) {
         fputs("\(message)\n", stderr)
         if required {
             exit(70)
         }
     }
-    let defaultHandle = UnsafeMutableRawPointer(bitPattern: -2)
-    guard let responsibleSymbol = dlsym(defaultHandle, "responsibility_get_pid_responsible_for_pid"),
-          let disclaimSymbol = dlsym(defaultHandle, "responsibility_spawnattrs_setdisclaim")
-    else {
+    guard let api = ResponsibilityDisclaimAPI.resolve() else {
         return fail("computer-use helper needs macOS responsibility disclaim")
     }
-    if unsafeBitCast(responsibleSymbol, to: ResponsiblePid.self)(getpid()) == getpid() {
+    if api.isSelfResponsible {
         return
     }
     guard getenv(selfResponsibleMarker) == nil else {
@@ -5362,7 +5814,7 @@ private func becomeSelfResponsible(required: Bool) {
     posix_spawnattr_init(&attributes)
     // SETEXEC replaces this image in place, so the PID Orca owns stays the helper's PID.
     posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETEXEC))
-    _ = unsafeBitCast(disclaimSymbol, to: SetDisclaim.self)(&attributes, true)
+    _ = api.setDisclaim(&attributes, true)
     let executable = Bundle.main.executablePath ?? CommandLine.arguments[0]
     let status = posix_spawn(nil, executable, nil, &attributes, CommandLine.unsafeArgv, environ)
     posix_spawnattr_destroy(&attributes)
@@ -5374,24 +5826,38 @@ private func runStdio() {
     exit(13)
 }
 
+private struct RequestHandlingResult {
+    let response: Any
+    let closeSession: Bool
+}
+
 private func handleRequest(
     provider: Provider,
     lock: NSLock,
     request: Request,
     expectedToken: String?,
     authorizedPeer: Bool
-) -> Any {
+) -> RequestHandlingResult {
     if let expectedToken, request.token != expectedToken {
-        return ["id": request.id, "ok": false, "error": ["code": "permission_denied", "message": "invalid computer-use agent token"]]
+        return RequestHandlingResult(
+            response: ["id": request.id, "ok": false, "error": ["code": "permission_denied", "message": "invalid computer-use agent token"]],
+            closeSession: false
+        )
     }
     if expectedToken != nil && !authorizedPeer {
-        return ["id": request.id, "ok": false, "error": ["code": "permission_denied", "message": "computer-use agent peer is not authorized"]]
+        return RequestHandlingResult(
+            response: ["id": request.id, "ok": false, "error": ["code": "permission_denied", "message": "computer-use agent peer is not authorized"]],
+            closeSession: false
+        )
     }
     if request.method == "terminate" {
         DispatchQueue.main.async {
             NSApp.terminate(nil)
         }
-        return ["id": request.id, "ok": true, "result": ["ok": true]]
+        return RequestHandlingResult(
+            response: ["id": request.id, "ok": true, "result": ["ok": true]],
+            closeSession: false
+        )
     }
 
     do {
@@ -5402,11 +5868,24 @@ private func handleRequest(
             throw ProviderError.screenLocked
         }
         let result = try provider.handle(method: request.method, params: request.params ?? [:])
-        return ["id": request.id, "ok": true, "result": result]
+        return RequestHandlingResult(
+            response: ["id": request.id, "ok": true, "result": result],
+            closeSession: false
+        )
     } catch let error as ProviderError {
-        return ["id": request.id, "ok": false, "error": ["code": error.code, "message": error.message]]
+        // Why: exit on untrusted denial so the next spawn re-evaluates parent vs self attribution.
+        let closeSession = error.isAccessibilityUntrusted
+            && (canStillDisclaimResponsibility()
+                || (getenv(selfResponsibleMarker) != nil && !CommandLine.arguments.contains("--self-responsible")))
+        return RequestHandlingResult(
+            response: ["id": request.id, "ok": false, "error": ["code": error.code, "message": error.message]],
+            closeSession: closeSession
+        )
     } catch {
-        return ["id": request.id, "ok": false, "error": ["code": "accessibility_error", "message": String(describing: error)]]
+        return RequestHandlingResult(
+            response: ["id": request.id, "ok": false, "error": ["code": "accessibility_error", "message": String(describing: error)]],
+            closeSession: false
+        )
     }
 }
 
@@ -5476,9 +5955,6 @@ let permissionLocale = arguments.firstIndex(of: "--locale").flatMap { index -> S
 }
 let permissionCopy = PermissionWindowCopy(localeIdentifier: permissionLocale)
 if arguments.first == "--agent" {
-    if arguments.contains("--self-responsible") {
-        becomeSelfResponsible(required: false)
-    }
     guard arguments.count >= 2 else {
         fputs("usage: orca-computer-use-macos --agent <socket-path> --token-file <token-path>\n", stderr)
         exit(2)
@@ -5494,6 +5970,9 @@ if arguments.first == "--agent" {
     guard let token, !token.isEmpty else {
         fputs("orca-computer-use-macos --agent requires a non-empty --token-file\n", stderr)
         exit(2)
+    }
+    if shouldAgentBecomeSelfResponsible(arguments: arguments) {
+        becomeSelfResponsible(required: false)
     }
     runAgent(socketPath: arguments[1], token: token)
 } else if arguments.first == "--permissions" {

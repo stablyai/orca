@@ -103,9 +103,14 @@ export function formatLinearTeamMembers(result: LinearTeamMembersResult): string
     return `No Linear members found for ${safe(result.team.key)}.`
   }
   return result.members
-    .map(
-      (member) =>
-        `${padEndToTerminalWidth(safe(member.displayName ?? 'unknown'), 24)} ${safe(member.id ?? '')}`
+    .map((member) =>
+      [
+        `${padEndToTerminalWidth(safe(member.displayName), 24)} ${safe(member.id)}`,
+        member.name && member.name !== member.displayName ? safe(member.name) : '',
+        member.email ? `<${safe(member.email)}>` : ''
+      ]
+        .filter(Boolean)
+        .join('  ')
     )
     .join('\n')
 }

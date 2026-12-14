@@ -8,6 +8,7 @@ import { GIT_DIFF_METHODS } from './git-diff-methods'
 import {
   GitAbortOperation,
   GitBranchCompare,
+  GitBulkDiscard,
   GitBulkPaths,
   GitBulkStage,
   GitCheckIgnored,
@@ -148,16 +149,6 @@ export const GIT_METHODS = [
       runtime.getRuntimeGitCommitCompare(params.worktree, params.commitId)
   }),
   defineMethod({
-    name: 'git.upstreamStatus',
-    permission: 'workspace',
-    share: 'not-shared',
-    params: GitTargetedRemote,
-    handler: async (params, { runtime }) =>
-      params.pushTarget === undefined
-        ? runtime.getRuntimeGitUpstreamStatus(params.worktree)
-        : runtime.getRuntimeGitUpstreamStatus(params.worktree, params.pushTarget)
-  }),
-  defineMethod({
     name: 'git.fetch',
     permission: 'workspace',
     share: 'not-shared',
@@ -277,9 +268,9 @@ export const GIT_METHODS = [
     name: 'git.bulkDiscard',
     permission: 'workspace',
     share: 'not-shared',
-    params: GitBulkPaths,
+    params: GitBulkDiscard,
     handler: async (params, { runtime }) =>
-      runtime.bulkDiscardRuntimeGitPaths(params.worktree, params.filePaths)
+      runtime.bulkDiscardRuntimeGitPaths(params.worktree, params.filePaths, params.stagedPaths)
   }),
   defineMethod({
     name: 'git.remoteFileUrl',

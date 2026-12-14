@@ -77,6 +77,7 @@ export function checkDaemonHealthWithCoverage(
     }
     const removeSocketListeners = (): void => {
       sock?.off('error', onError)
+      sock?.off('close', onError)
       sock?.off('connect', onConnect)
       sock?.off('data', onData)
     }
@@ -86,7 +87,8 @@ export function checkDaemonHealthWithCoverage(
         type: 'hello',
         version: PROTOCOL_VERSION,
         token,
-        clientId: 'health-check',
+        // Unique per probe: the daemon evicts an older control socket that reuses a clientId.
+        clientId: `health-check-${randomUUID()}`,
         role: 'control',
         windowsProviderRelay: true
       }
@@ -146,6 +148,7 @@ export function checkDaemonHealthWithCoverage(
     }
     sock = connect({ path: socketPath })
     sock.on('error', onError)
+    sock.on('close', onError)
     sock.on('connect', onConnect)
 
     let buffer = ''

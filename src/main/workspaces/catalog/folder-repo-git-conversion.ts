@@ -18,6 +18,10 @@ import {
 } from '../../git/repositories/discovery/repo-detection'
 import { findExtraFolderWorkspaceIds } from './folder-workspace-meta-presence'
 import { findProjectHostSetup } from '../../../shared/project/host-setup/project-host-setup-target'
+import {
+  findWslHostWindowsDrivePath,
+  refuseWslHostWindowsDrivePath
+} from '../../runtime/terminal/launch/wsl-host-windows-drive-guard'
 
 export type FolderToGitConversion = {
   updates: Pick<Repo, 'folderUpgradeGitRootPath'>
@@ -37,6 +41,10 @@ function resolveRealPath(pathValue: string): string {
 export async function inspectFolderToGitConversion(
   repoPath: string
 ): Promise<{ conversion: FolderToGitConversion | null; ownershipError?: string }> {
+  // A WSL host's Windows-drive folder is agents-only: never a Git project, whatever .git it holds.
+  if (await findWslHostWindowsDrivePath(repoPath)) {
+    return { conversion: null }
+  }
   const { isRepo, ownershipError } = await inspectGitRepoAccessAsync(repoPath)
   if (!isRepo) {
     return { conversion: null, ownershipError }
@@ -70,6 +78,8 @@ export async function proveRepoKindChange(
   ) {
     return {}
   }
+  // Every explicit folder-to-Git path (repo.update, projectHostSetup.update) proves here first.
+  await refuseWslHostWindowsDrivePath(repo.path)
   const { conversion, ownershipError } = await inspectFolderToGitConversion(repo.path)
   if (!conversion) {
     throw new Error(

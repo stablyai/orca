@@ -2,6 +2,10 @@ import { getAgentRowPrimaryText } from '../../../src/shared/agent-status/present
 import { formatAgentToolPreviewLine } from '../../../src/shared/agent-status/presentation/agent-tool-preview'
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
 import { withoutNativeChatVisualDirectiveLines } from '../../../src/shared/native-chat/visuals/native-chat-visual-directive'
+import {
+  type ComposedSearchQuery,
+  includesComposedSearchText
+} from '../../../src/shared/quick-open/quick-open-path-search'
 import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { HomeAgentEntry } from '../worktree/catalog/home-worktree-info'
 import type { AgentStatusGroup } from './agent-list-rows'
@@ -54,8 +58,8 @@ export function agentListPreview(
   return prompt === title ? '' : prompt
 }
 
-/** Search covers what the row shows plus the prompt; `query` is already lower-cased. */
-export function agentListEntryMatches(entry: HomeAgentEntry, query: string): boolean {
+/** Search covers what the row shows plus the prompt. */
+export function agentListEntryMatches(entry: HomeAgentEntry, query: ComposedSearchQuery): boolean {
   const { agent } = entry
   return [
     agentListTitle(agent),
@@ -66,5 +70,5 @@ export function agentListEntryMatches(entry: HomeAgentEntry, query: string): boo
     formatAgentTypeLabel(agent.agentType),
     agent.prompt,
     agent.lastAssistantMessage
-  ].some((field) => field?.toLowerCase().includes(query))
+  ].some((field) => field != null && includesComposedSearchText(field.toLowerCase(), query))
 }

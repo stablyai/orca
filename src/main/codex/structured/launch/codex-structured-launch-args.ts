@@ -33,6 +33,7 @@ const DROPPED_VALUE_OPTIONS = new Set([
 const DROPPED_SWITCHES = new Set([
   '--dangerously-bypass-approvals-and-sandbox',
   '--yolo',
+  '--full-auto',
   '--approve-for-me',
   '--not-so-yolo',
   '--dangerously-bypass-hook-trust',
@@ -60,7 +61,8 @@ function inlineValue(token: string, option: string): string | undefined {
   if (token === option) {
     return undefined
   }
-  return token.startsWith('--') ? token.slice(option.length + 1) : token.slice(2)
+  // Why: clap drops one `=` after a short flag, so `-c=k=v` carries `k=v`.
+  return token.slice(option.length + (token[option.length] === '=' ? 1 : 0))
 }
 
 function isPermissionConfig(value: string): boolean {
@@ -126,8 +128,7 @@ export function codexArgsMcpServerNames(tokens: readonly string[]): string[] {
     if (option !== '-c' && option !== '--config') {
       continue
     }
-    // Codex also takes `-c=key=value`.
-    const value = (inlineValue(token, option) ?? tokens[++index] ?? '').replace(/^=(?=.*=)/, '')
+    const value = inlineValue(token, option) ?? tokens[++index] ?? ''
     const set = configMcpServerNames(value)
     if (set.table) {
       names = new Set()

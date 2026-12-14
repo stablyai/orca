@@ -1,4 +1,6 @@
 /* eslint-disable no-control-regex -- Terminal control-sequence parsing intentionally matches raw control bytes. */
+import { isCanonicalIpv4Loopback } from '../../shared/network/loopback-address'
+import { isPrivateIpv6Address } from '../../shared/network/private-ipv6-address'
 import { ESCAPE_SEQUENCE_PATTERN } from '../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import { ownRetainedString } from '../../shared/text/own-retained-string'
 import type {
@@ -87,14 +89,18 @@ function lastLineBreak(text: string): number {
 }
 
 export function stripTerminalControls(text: string): string {
-  return text
-    .replace(/\r\n/g, '\n')
-    .replace(/\r/g, '\n')
-    .replace(OSC_PATTERN, '')
-    .replace(CURSOR_MOVE_PATTERN, CURSOR_MOVE_URL_GUARD)
-    .replace(CSI_PATTERN, '')
-    .replace(ESCAPE_SEQUENCE_PATTERN, '')
-    .replace(CONTROL_PATTERN, '')
+  let out = text
+  if (out.includes('\r')) {
+    out = out.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+  }
+  if (out.includes('\x1b')) {
+    out = out
+      .replace(OSC_PATTERN, '')
+      .replace(CURSOR_MOVE_PATTERN, CURSOR_MOVE_URL_GUARD)
+      .replace(CSI_PATTERN, '')
+      .replace(ESCAPE_SEQUENCE_PATTERN, '')
+  }
+  return out.replace(CONTROL_PATTERN, '')
 }
 
 export function extractUrlCandidates(cleaned: string): URL[] {
@@ -135,7 +141,7 @@ function parseUrl(candidate: string): URL | null {
 export function classifyHost(hostname: string): HostKind {
   // Accept both Node-bracketed and bare IPv6 hostnames.
   const lower = hostname.toLowerCase().replace(/^\[|\]$/g, '')
-  if (lower === 'localhost' || lower === '127.0.0.1' || lower === '::1') {
+  if (lower === 'localhost' || lower === '::1' || isCanonicalIpv4Loopback(lower)) {
     return 'loopback'
   }
   if (isIpv4(lower)) {
@@ -145,7 +151,7 @@ export function classifyHost(hostname: string): HostKind {
     return 'public-ip'
   }
   if (isIpv6(lower)) {
-    if (isPrivateIpv6(lower)) {
+    if (isPrivateIpv6Address(lower)) {
       return 'private-ip'
     }
     return 'public-ip'
@@ -186,15 +192,6 @@ export function isUnspecifiedHost(hostname: string): boolean {
 
 function isIpv6(value: string): boolean {
   return value.includes(':') && /^[0-9a-f:]+$/.test(value)
-}
-
-function isPrivateIpv6(value: string): boolean {
-  // fc00::/7 (ULA) and fe80::/10 (link-local)
-  if (value.startsWith('fc') || value.startsWith('fd')) {
-    return true
-  }
-  const firstHextet = Number.parseInt(value.split(':', 1)[0], 16)
-  return Number.isFinite(firstHextet) && (firstHextet & 0xffc0) === 0xfe80
 }
 
 function hostKindScore(kind: HostKind): number {
