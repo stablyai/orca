@@ -56,6 +56,7 @@ export const GO_DEFINITIONS = `
   (type_spec type: (struct_type (field_declaration_list (field_declaration name: (field_identifier) @outline_name))))
 `
 
+// Macro invocation and macro_rules! bodies are opaque token trees, so their `use crate::y::Z;` imports are read from the macro text.
 export const RUST_DEFINITIONS = `
   (function_item name: (identifier) @name)
   (function_signature_item name: (identifier) @name)
@@ -68,6 +69,10 @@ export const RUST_DEFINITIONS = `
   (const_item name: (identifier) @name)
   (static_item name: (identifier) @name)
   (macro_definition name: (identifier) @name)
+  (use_declaration) @import
+  (mod_item !body) @import
+  (macro_invocation) @import
+  (macro_definition) @import
 `
 
 export const JAVA_DEFINITIONS = `

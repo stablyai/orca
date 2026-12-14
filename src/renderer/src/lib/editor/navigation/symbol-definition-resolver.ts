@@ -18,6 +18,7 @@ import {
 import {
   getFamilyIncludePattern,
   resolveGrammarForFile,
+  type LanguageFamilyId,
   type TreeSitterGrammarId
 } from './language-grammar-registry'
 import { findNamedReexportAtCursor } from './named-reexport-specifiers'
@@ -83,6 +84,7 @@ const MAX_CANDIDATE_FILES = 24
 const READ_CONCURRENCY = 6
 const CACHE_MAX_ENTRIES = 64
 const CACHE_TTL_MS = 5_000
+const PARSED_IMPORT_TEXT_FAMILIES: ReadonlySet<LanguageFamilyId> = new Set(['php', 'rust'])
 
 const resolutionCache = createTimedLruCache<SymbolDefinitionTarget[]>(
   CACHE_MAX_ENTRIES,
@@ -180,8 +182,11 @@ export async function resolveSymbolDefinitions(
   }
 
   // An import line's own binding is not its definition, so its same-file sites wait until direct imports miss.
-  // PHP scans first anyway: its `use` resolver reads the parsed import text, which excludes commented-out imports.
-  let sameFile = cursorOnImportLine && grammar.family !== 'php' ? null : await lookupSameFile()
+  // PHP and Rust scan first anyway: their import resolvers read the parsed import text, which excludes commented-out imports.
+  let sameFile =
+    cursorOnImportLine && !PARSED_IMPORT_TEXT_FAMILIES.has(grammar.family)
+      ? null
+      : await lookupSameFile()
   if (request.signal?.aborted) {
     return []
   }
