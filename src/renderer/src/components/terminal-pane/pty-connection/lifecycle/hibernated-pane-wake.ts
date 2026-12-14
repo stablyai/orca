@@ -53,17 +53,13 @@ function isRemoteAttachOrRecoveryActive(session: ConnectPanePtySession): boolean
 }
 
 export function wakeHibernatedPaneFromDesktop(session: ConnectPanePtySession): void {
-  if (
-    session.disposed ||
-    !session.hibernatedWakeTarget ||
-    session.stopWaitingForHibernatedSelection
-  ) {
+  if (session.disposed || !session.hibernatedWakeTarget) {
     return
   }
   const { worktreeId, tabId } = session.deps
   const selection = getPassiveTerminalSelection(worktreeId, tabId)
   if (selection === 'waiting') {
-    session.stopWaitingForHibernatedSelection = onExplicitTerminalSelection(
+    session.stopWaitingForHibernatedSelection ??= onExplicitTerminalSelection(
       (workspaceId, terminalId) => {
         if (workspaceId === worktreeId && terminalId === tabId) {
           session.stopWaitingForHibernatedSelection?.()
