@@ -4,7 +4,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import { getCompanionFileDiff, pushCompanionMember } from './project-worktree-companion-actions'
+import { collectMultiRepoWorkspaceStatus } from '../source-control/multi-repo-status-aggregator'
+import {
+  commitCompanionMember,
+  getCompanionFileDiff,
+  pushCompanionMember
+} from './project-worktree-companion-actions'
 import type * as TaskFolderGit from './task-folder-git'
 
 const forgeRemote = vi.hoisted(() => {
@@ -71,6 +76,38 @@ function companionStore(root: string) {
     getWorktreeMetaForHost: (worktreeId: string) => (worktreeId === 'task-ws' ? meta : undefined)
   }
 }
+
+async function readStatusToken(root: string) {
+  const { repositories } = await collectMultiRepoWorkspaceStatus({ workspaceRoot: root })
+  return repositories[0]?.statusToken
+}
+
+it('refuses a stale commit before touching the index and stages only reviewed literal paths', async () => {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-reviewed-')))
+  tempDirs.push(root)
+  git(root, 'init', '-q', '-b', 'main')
+  git(root, 'config', 'user.name', 'Test')
+  git(root, 'config', 'user.email', 'test@example.invalid')
+  git(root, 'commit', '--allow-empty', '-qm', 'init')
+  await fs.writeFile(path.join(root, '[a].txt'), 'reviewed')
+  const args = {
+    store: companionStore(root),
+    worktreeId: 'task-ws',
+    memberRootPath: root,
+    message: 'reviewed',
+    expectedStatus: await readStatusToken(root)
+  }
+  await fs.writeFile(path.join(root, 'a.txt'), 'late')
+  await expect(commitCompanionMember(args)).rejects.toThrow('Repository changed')
+  expect(gitOutput(root, 'diff', '--cached', '--name-only')).toBe('')
+  await commitCompanionMember({
+    ...args,
+    expectedStatus: await readStatusToken(root),
+    selectedPaths: ['[a].txt']
+  })
+  expect(gitOutput(root, 'ls-tree', '--name-only', 'HEAD')).toBe('[a].txt\n')
+  expect(gitOutput(root, 'status', '--porcelain')).toBe('?? a.txt\n')
+})
 
 function diffHeaders(diff: string): string[] {
   return diff.split('\n').filter((line) => line.startsWith('diff --git '))
@@ -152,7 +189,19 @@ it.each([
     git(root, 'tag', tag)
   }
 
+  const expectedStatus = await readStatusToken(root)
+  git(root, 'checkout', '-qb', 'other')
+  await expect(
+    pushCompanionMember({
+      store: companionStore(root),
+      worktreeId: 'task-ws',
+      memberRootPath: root,
+      expectedStatus
+    })
+  ).rejects.toThrow('Repository changed')
+  git(root, 'switch', 'release')
   const result = await pushCompanionMember({
+    expectedStatus,
     store: companionStore(root),
     worktreeId: 'task-ws',
     memberRootPath: root
@@ -196,6 +245,7 @@ it.each([
   forgeRemote.url = remoteUrl
 
   const result = await pushCompanionMember({
+    expectedStatus: await readStatusToken(root),
     store: companionStore(root),
     worktreeId: 'task-ws',
     memberRootPath: root

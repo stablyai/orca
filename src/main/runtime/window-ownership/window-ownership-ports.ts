@@ -96,6 +96,8 @@ export type WindowOwnershipLayoutPort = {
   publishOwnerChange(workspaces: readonly WorkspaceIdentity[]): void
   /** Main's current layout of one workspace; undefined when none is loaded. */
   readWorkspace?(ws: WorkspaceIdentity): WorkspaceLayout | undefined
+  /** Whether a paired server is too old for main to read or move its layouts. */
+  isOutdatedHost?(hostId: ExecutionHostId): boolean
   /** The tab a group shows, as its window last saved it. */
   activeTabOfGroup?(ws: WorkspaceIdentity, groupId: string): string | null | undefined
   /** A tab's label as main's layout knows it (its custom title, else its content's). */

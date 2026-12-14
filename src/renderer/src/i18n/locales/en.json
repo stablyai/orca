@@ -27019,7 +27019,12 @@
       "title": "Member base branches ({{count}})",
       "overrideCount": "{{count}} overridden",
       "usingDefaults": "Project defaults",
-      "memberInputAria": "Base branch for {{name}}"
+      "memberInputAria": "Base branch for {{name}}",
+      "choose": "Repos",
+      "include": "Include {{name}}",
+      "selected_other": "{{count}} of {{total}}",
+      "selected_one": "{{count}} of {{total}}",
+      "selected": "{{count}} of {{total}}"
     }
   },
   "sourceControl": {
@@ -27343,23 +27348,39 @@
       "prCountSummary": "{{open}}/{{total}} PRs",
       "prPopoverTitle": "Pull requests",
       "refreshPrs": "Refresh pull requests",
-      "createPrShort": "Create PR",
       "noPr": "No PR",
       "prRefreshFailed": "Could not refresh pull request status.",
-      "committed": "Committed {{name}} ({{hash}})",
-      "pushed": "Pushed {{name}} to {{remote}} ({{branch}})",
       "batchCommitted": "Committed {{summary}}",
       "batchPushed": "Pushed {{repos}}",
-      "batchCommitStaged": "Commit staged ({{count}})",
-      "batchStageAllAndCommit": "Stage all & commit ({{count}})",
-      "commitStaged": "Commit staged",
       "commit": "Commit",
       "batchCommit": "Commit ({{count}})",
-      "stageAllAndCommit": "Stage all & commit",
       "commitPlaceholder": "Commit message",
       "batchPushPr": "Push & PR ({{count}})",
       "includedSummary": "{{included}} of {{total}} repos included",
-      "includeAll": "Include all"
+      "includeAll": "Include all",
+      "unavailable": "Unavailable",
+      "projectOverview": "Original checkouts",
+      "projectHint": "Read-only view. Create a workspace to work on separate branches.",
+      "createWorkspace": "Create workspace",
+      "missingMember": "{{name}} is unavailable",
+      "loadingOverview": "Checking repositories…",
+      "detachedHead": "Detached HEAD",
+      "includeFile": "Include {{path}} in commit",
+      "changedDraft": "The files or branches changed. Review the selection before committing.",
+      "reviewed": "Confirm selection",
+      "selectedCount_one": "1 file selected",
+      "selectedCount_other": "{{count}} files selected",
+      "upgradeActions": "Update Orca on the host to commit and push safely.",
+      "unavailableWarning": "Refresh or exclude unavailable repositories to continue.",
+      "detached": "Check out a branch before committing or pushing.",
+      "hasConflicts": "Resolve merge conflicts before committing or pushing.",
+      "mixedBranches": "Branches differ. Select one repository or align the branches to continue.",
+      "missingCheckout": "Restore the original checkout at {{path}}, then refresh.",
+      "stagedCount_other": "{{count}} staged only",
+      "stagedCount_one": "{{count}} staged only",
+      "stagedCount": "{{count}} staged only",
+      "unavailableDiff": "File or checkout unavailable. Restore it or refresh the repository list.",
+      "retryDiff": "Retry diff"
     },
     "projectSecrets": {
       "checkFailedTitle": "Could not check required secrets on this host",
@@ -28344,7 +28365,11 @@
         "submodulesNoForce": "This workspace has submodules."
       },
       "notDeletedChildrenChanged": "Workspace not deleted: its child workspaces changed while this was open. Try again.",
-      "notDeletedChildrenUpdateFailed": "Workspace not deleted: couldn't update its child workspaces. Try again."
+      "notDeletedChildrenUpdateFailed": "Workspace not deleted: couldn't update its child workspaces. Try again.",
+      "taskBatchDescription": "Removes these workspaces from Orca and deletes their Git worktrees, including ignored files. Original repositories and linked folders are kept.",
+      "taskDescription": "Deletes all worktrees in this workspace from disk, including ignored files. Original repositories and linked folders are kept.",
+      "taskChanges": "Commit or stash changes in each repository before deleting.",
+      "taskUnavailable": "Orca couldn’t check every repository. Restore missing checkouts to their original paths and try again."
     }
   },
   "projectBoard": {
@@ -34662,6 +34687,9 @@
       "featureOff": "Off",
       "turnOn": "Turned off. Show it to turn it back on.",
       "moreOptions": "More options"
+    },
+    "createEntry": {
+      "outsideGit": "Create outside Git"
     }
   },
   "emulatorPane": {
@@ -35150,6 +35178,7 @@
     "moveGroupToWindow": "Move Group to Window",
     "busy": "This workspace is already moving between windows.",
     "notFound": "This tab is no longer open.",
+    "hostOutdated": "Update Orca on this workspace’s server to move its tabs between windows.",
     "failed": "Could not move to that window.",
     "showWindow": "Show Window",
     "moveBack": "Move Back",

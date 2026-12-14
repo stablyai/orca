@@ -1,48 +1,178 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MultiRepoWorkspaceStatusSnapshot } from '../../../../../../shared/project/source-control/multi-repo-source-control-types'
 import type { TaskFolderMemberCheckout } from '../../../../../../shared/project/task-folder/task-folder-types'
+import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import {
   getTaskFolderStatus,
   isUnknownTaskFolderMethodError,
   type TaskFolderSourceControlRoute
 } from '@/runtime/source-control/git/runtime-task-folder-client'
+import { ORCA_WORKTREE_FILE_CHANGE_EVENT } from '@/runtime/files/watching/worktree-file-change-event'
+import {
+  ORCA_TERMINAL_COMMAND_FINISHED_EVENT,
+  type TerminalCommandFinishedEventDetail
+} from '@/lib/terminal/output/terminal-command-finished-event'
+import { useAppStore } from '@/store'
+import {
+  ORCA_EDITOR_FILE_SAVED_EVENT,
+  type EditorFileSavedDetail
+} from '@/components/editor/autosave/editor-autosave'
+import {
+  installWindowVisibilityInterval,
+  isWindowVisible
+} from '@/lib/window-activity/window-visibility-interval'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
-/** Why the last read failed: an Orca too old to serve it, or the host's own reason. */
 export type TaskFolderStatusFailure = { kind: 'outdated-host' } | { kind: 'failed'; reason: string }
 
-/** The Task Folder's repositories; a failed read keeps the last snapshot, labeled, instead of looking clean. */
 export function useTaskFolderStatus(
   route: TaskFolderSourceControlRoute,
   taskFolderRoot: string,
-  members: readonly TaskFolderMemberCheckout[]
+  members: readonly TaskFolderMemberCheckout[],
+  enabled = true
 ) {
   const [snapshot, setSnapshot] = useState<MultiRepoWorkspaceStatusSnapshot | null>(null)
   const [failure, setFailure] = useState<TaskFolderStatusFailure | null>(null)
-  const loadSeqRef = useRef(0)
-
-  const loadStatus = useCallback(async (): Promise<void> => {
-    const seq = ++loadSeqRef.current
-    try {
-      const next = await getTaskFolderStatus(route, { workspaceRoot: taskFolderRoot, members })
-      if (loadSeqRef.current === seq) {
-        setSnapshot(next)
-        setFailure(null)
-      }
-    } catch (error) {
-      if (loadSeqRef.current === seq) {
-        setFailure(
-          isUnknownTaskFolderMethodError(error)
-            ? { kind: 'outdated-host' }
-            : { kind: 'failed', reason: readIpcErrorDetail(error) ?? String(error) }
-        )
-      }
-    }
-  }, [route, taskFolderRoot, members])
+  const [refreshing, setRefreshing] = useState(false)
+  const refresh = useRef<(() => void) | null>(null)
+  const loadStatus = useCallback(() => refresh.current?.(), [])
 
   useEffect(() => {
-    void loadStatus()
-  }, [loadStatus])
+    if (!enabled) {
+      return
+    }
+    let disposed = false
+    let reading = false
+    let queued = false
+    let burstDeadline = 0
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const roots = new Set(
+      [taskFolderRoot, ...members.map((m) => m.checkoutPath)].map(normalizeRuntimePathForComparison)
+    )
+    const repoIds = new Set(members.map((m) => m.repoId))
+    const environment = route.target.kind === 'environment' ? route.target.environmentId : null
+    // One in-flight scan plus one trailing read even during sustained agent writes.
+    async function read(): Promise<void> {
+      if (reading) {
+        queued = true
+        return
+      }
+      clearTimeout(timer)
+      timer = undefined
+      queued = false
+      reading = true
+      setRefreshing(true)
+      try {
+        const next = await getTaskFolderStatus(route, { workspaceRoot: taskFolderRoot, members })
+        if (!disposed) {
+          setSnapshot(next)
+          setFailure(null)
+        }
+      } catch (error) {
+        if (!disposed) {
+          setFailure(
+            isUnknownTaskFolderMethodError(error)
+              ? { kind: 'outdated-host' }
+              : { kind: 'failed', reason: readIpcErrorDetail(error) ?? String(error) }
+          )
+        }
+      }
+      reading = false
+      if (!disposed) {
+        if (queued && isWindowVisible()) {
+          void read()
+        } else {
+          setRefreshing(false)
+        }
+      }
+    }
+    function schedule(): void {
+      if (!isWindowVisible() || queued) {
+        return
+      }
+      const now = performance.now()
+      if (timer === undefined) {
+        burstDeadline = now + 2000
+      } else {
+        clearTimeout(timer)
+      }
+      if (now >= burstDeadline) {
+        timer = undefined
+        void read()
+        return
+      }
+      const delay = Math.min(350, burstDeadline - now)
+      timer = setTimeout(() => {
+        timer = undefined
+        if (isWindowVisible()) {
+          void read()
+        }
+      }, delay)
+    }
+    const fileChange = (event: WindowEventMap['orca:worktree-file-change']): void => {
+      const { payload, runtimeEnvironmentId } = event.detail
+      if (
+        environment === runtimeEnvironmentId &&
+        roots.has(normalizeRuntimePathForComparison(payload.worktreePath))
+      ) {
+        schedule()
+      }
+    }
+    const save = (event: Event): void => {
+      if (!(event instanceof CustomEvent) || !event.detail) {
+        return
+      }
+      const { fileId }: EditorFileSavedDetail = event.detail
+      const file = useAppStore.getState().openFiles.find((entry) => entry.id === fileId)
+      if (
+        file?.worktreeId === route.worktreeId &&
+        (file.runtimeEnvironmentId ?? null) === environment
+      ) {
+        schedule()
+      }
+    }
+    const command = (event: Event): void => {
+      if (!(event instanceof CustomEvent)) {
+        return
+      }
+      const detail: TerminalCommandFinishedEventDetail | undefined = event.detail
+      if (detail?.worktreeId === route.worktreeId) {
+        schedule()
+      }
+    }
+    const repoChange = ({ repoId }: { repoId: string }): void => {
+      if (repoIds.has(repoId)) {
+        schedule()
+      }
+    }
+    const bridge = environment === null ? window.api?.worktrees : undefined
+    const stopHead = bridge?.onHeadIdentitiesChanged?.(repoChange)
+    const stopMetadata = bridge?.onGitStatusMetadataChanged?.(repoChange)
+    window.addEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, fileChange)
+    window.addEventListener(ORCA_EDITOR_FILE_SAVED_EVENT, save)
+    window.addEventListener(ORCA_TERMINAL_COMMAND_FINISHED_EVENT, command)
+    refresh.current = () => void read()
+    // A companion may have no dedicated watcher, especially on paired hosts.
+    const stop = installWindowVisibilityInterval({
+      run: loadStatus,
+      intervalMs: 60_000,
+      slowWhileUnfocused: true
+    })
+    if (!isWindowVisible()) {
+      loadStatus()
+    }
+    return () => {
+      disposed = true
+      refresh.current = null
+      clearTimeout(timer)
+      stop()
+      stopHead?.()
+      stopMetadata?.()
+      window.removeEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, fileChange)
+      window.removeEventListener(ORCA_EDITOR_FILE_SAVED_EVENT, save)
+      window.removeEventListener(ORCA_TERMINAL_COMMAND_FINISHED_EVENT, command)
+    }
+  }, [enabled, route, taskFolderRoot, members, loadStatus])
 
-  return { snapshot, failure, loadStatus }
+  return { snapshot, failure, loadStatus, refreshing }
 }
