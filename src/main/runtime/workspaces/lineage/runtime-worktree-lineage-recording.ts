@@ -42,7 +42,14 @@ export type WorktreeLineageRecordingResolution =
       createdByTerminalHandle?: string
     }
   | CrossStoreLineageResolution
-  | { kind: 'none'; warnings: WorktreeLineageWarning[] }
+  | {
+      kind: 'none'
+      warnings: WorktreeLineageWarning[]
+      orchestrationRunId?: string
+      taskId?: string
+      coordinatorHandle?: string
+      createdByTerminalHandle?: string
+    }
 
 /** A parent in another Orca store; saved only in crossStoreLineageByChildKey. */
 export type CrossStoreLineageResolution = {
@@ -99,6 +106,30 @@ export function recordCreatedWorktreeLineage(
     return { lineage, workspaceLineage, ...recordCrossStoreLineage(store, worktree, resolution) }
   }
   if (resolution.kind !== 'lineage') {
+    if ((resolution.taskId || resolution.orchestrationRunId) && worktree.instanceId) {
+      const row: WorkspaceLineage = {
+        childWorkspaceKey: worktreeWorkspaceKey(worktree.id),
+        childInstanceId: worktree.instanceId,
+        origin: 'orchestration',
+        capture: { source: 'orchestration-context', confidence: 'explicit' },
+        ...(resolution.taskId ? { taskId: resolution.taskId } : {}),
+        ...(resolution.orchestrationRunId
+          ? { orchestrationRunId: resolution.orchestrationRunId }
+          : {}),
+        ...(resolution.coordinatorHandle
+          ? { coordinatorHandle: resolution.coordinatorHandle }
+          : {}),
+        ...(resolution.createdByTerminalHandle
+          ? { createdByTerminalHandle: resolution.createdByTerminalHandle }
+          : {}),
+        createdAt: Date.now()
+      }
+      const target = store ? worktreeRowTarget(store, worktree) : undefined
+      workspaceLineage =
+        target && store?.setFolderParentLineage
+          ? (store.setFolderParentLineage(target, row) ?? null)
+          : (store?.setWorkspaceLineage?.(row) ?? null)
+    }
     return { lineage, workspaceLineage, warnings }
   }
 

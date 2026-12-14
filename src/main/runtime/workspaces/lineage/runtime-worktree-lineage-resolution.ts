@@ -43,7 +43,14 @@ export type WorktreeLineageResolution = (
       createdByTerminalHandle?: string
     }
   | CrossStoreLineageResolution
-  | { kind: 'none'; warnings: WorktreeLineageWarning[] }
+  | {
+      kind: 'none'
+      warnings: WorktreeLineageWarning[]
+      orchestrationRunId?: string
+      taskId?: string
+      coordinatorHandle?: string
+      createdByTerminalHandle?: string
+    }
 ) & { botOwner?: WorkspaceBotOwner }
 
 export type WorktreeLineageCandidate = {
@@ -86,9 +93,20 @@ export async function resolveRuntimeWorktreeCreateLineage(
     )
   }
   if (input.noParent === true || input.crossStoreParent) {
-    return input.crossStoreParent
-      ? crossStoreCreateLineage({ ...input, crossStoreParent: input.crossStoreParent })
-      : { kind: 'none', warnings: [] }
+    if (input.crossStoreParent) {
+      return crossStoreCreateLineage({ ...input, crossStoreParent: input.crossStoreParent })
+    }
+    const context = input.orchestrationContext
+    return {
+      kind: 'none',
+      warnings: [],
+      ...(context?.taskId ? { taskId: context.taskId } : {}),
+      ...(context?.orchestrationRunId ? { orchestrationRunId: context.orchestrationRunId } : {}),
+      ...(context?.coordinatorHandle ? { coordinatorHandle: context.coordinatorHandle } : {}),
+      ...(context?.taskId && input.callerTerminalHandle
+        ? { createdByTerminalHandle: input.callerTerminalHandle }
+        : {})
+    }
   }
   if (input.parentWorkspace) {
     try {

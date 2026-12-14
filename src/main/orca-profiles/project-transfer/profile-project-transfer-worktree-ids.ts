@@ -22,7 +22,7 @@ export function collectTransferWorktreeIds(state: PersistedState, repoId: string
   }
   for (const [key, lineage] of Object.entries(state.workspaceLineageByChildKey)) {
     const child = parseWorkspaceKey(key)
-    const parent = parseWorkspaceKey(lineage.parentWorkspaceKey)
+    const parent = lineage.parentWorkspaceKey ? parseWorkspaceKey(lineage.parentWorkspaceKey) : null
     if (child?.type === 'worktree') {
       add(child.worktreeId)
     }

@@ -242,7 +242,9 @@ export function buildWorkspaceRows(catalog: {
   /** This store's saved cross-store parents, by child workspace key. */
   crossStoreLineageByChildKey?: Readonly<Record<string, unknown>>
   /** This store's workspace records (list 2), by child workspace key. */
-  workspaceLineageByChildKey?: Readonly<Record<string, WorkspaceLineageEdge>>
+  workspaceLineageByChildKey?: Readonly<
+    Record<string, NonNullable<Parameters<typeof folderLineageEdgeOf>[0]>>
+  >
 }): Map<HostScopedWorktreeKey, WorkspaceRow> {
   const rows = new Map<HostScopedWorktreeKey, WorkspaceRow>()
   const add = (

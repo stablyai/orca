@@ -64,7 +64,8 @@ function hasStoredRepoLineage(
     if (
       workspaceKeyBelongsToRepo(key, repoPrefix) ||
       workspaceKeyBelongsToRepo(lineage.childWorkspaceKey, repoPrefix) ||
-      workspaceKeyBelongsToRepo(lineage.parentWorkspaceKey, repoPrefix)
+      (lineage.parentWorkspaceKey !== undefined &&
+        workspaceKeyBelongsToRepo(lineage.parentWorkspaceKey, repoPrefix))
     ) {
       return true
     }

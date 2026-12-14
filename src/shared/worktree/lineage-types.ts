@@ -52,7 +52,8 @@ export type WorktreeLineage = {
 export type WorkspaceLineage = {
   childWorkspaceKey: WorkspaceKey
   childInstanceId?: string | null
-  parentWorkspaceKey: WorkspaceKey
+  /** Omitted for top-level worker records that carry task provenance without a parent link. */
+  parentWorkspaceKey?: WorkspaceKey
   parentInstanceId?: string | null
   origin: WorktreeLineageOrigin
   capture: WorktreeLineageCapture
@@ -64,10 +65,11 @@ export type WorkspaceLineage = {
 }
 
 /** The parts of a workspace record (list 2) a reader needs to place the child under its parent. */
-export type WorkspaceLineageEdge = Pick<
-  WorkspaceLineage,
-  'parentWorkspaceKey' | 'parentInstanceId' | 'childInstanceId'
->
+export type WorkspaceLineageEdge = {
+  parentWorkspaceKey: WorkspaceKey
+  parentInstanceId?: string | null
+  childInstanceId?: string | null
+}
 
 /** A parent saved in another Orca store; `instanceId` is identity, `workspaceKey` only a hint. */
 export type CrossStoreParentRef = {

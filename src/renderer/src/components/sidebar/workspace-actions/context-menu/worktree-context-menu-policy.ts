@@ -22,6 +22,7 @@ import {
 } from '../../../../../../shared/workspace/identity/workspace-scope'
 import type { Translate } from '@/i18n/use-translate'
 import { lineageStoreKeyOfRow } from '../../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
+import { isTopLevelBotWorkspace } from '../../../../../../shared/bots/bot-homes'
 
 export const WORKTREE_CONTEXT_MENU_SCOPE_ATTR = 'data-worktree-context-menu-scope'
 export const WORKTREE_NATIVE_CONTEXT_MENU_ATTR = 'data-worktree-native-context-menu'
@@ -73,12 +74,12 @@ export function hasWorktreeParentLink(
   const storeKey = lineageStoreKeyOfRow(worktree)
   return Boolean(
     getProjectedWorktreeLineage(worktree, lineageById) ||
-    workspaceLineageByChildKey[workspaceKeyOfRow(worktree.id)] ||
+    workspaceLineageByChildKey[workspaceKeyOfRow(worktree.id)]?.parentWorkspaceKey ||
     // A saved parent on another machine is removable even while it can't be found.
     (storeKey !== undefined &&
       crossStoreLineageByStoreKey?.[storeKey]?.[worktreeWorkspaceKey(worktree.id)]) ||
     // A workspace listed under an agent by durable botOwner alone still offers Move to Project.
-    matchBotOwner?.(worktree)
+    (!isTopLevelBotWorkspace(worktree) && matchBotOwner?.(worktree))
   )
 }
 

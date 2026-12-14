@@ -117,14 +117,16 @@ function rekeyWorkspaceLineageRecord(
   const next: PersistedState['workspaceLineageByChildKey'] = {}
   for (const [oldKey, lineage] of Object.entries(record)) {
     const newChildKey = rekeyWorkspaceKey(oldRepoId, newRepoId, oldKey as WorkspaceKey)
-    const newParentKey = rekeyWorkspaceKey(oldRepoId, newRepoId, lineage.parentWorkspaceKey)
+    const newParentKey = lineage.parentWorkspaceKey
+      ? rekeyWorkspaceKey(oldRepoId, newRepoId, lineage.parentWorkspaceKey)
+      : undefined
     if (newChildKey === oldKey && newParentKey === lineage.parentWorkspaceKey) {
       continue
     }
     next[newChildKey] = {
       ...structuredClone(lineage),
       childWorkspaceKey: newChildKey,
-      parentWorkspaceKey: newParentKey
+      ...(newParentKey !== undefined ? { parentWorkspaceKey: newParentKey } : {})
     }
   }
   return next

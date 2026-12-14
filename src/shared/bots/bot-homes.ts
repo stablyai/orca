@@ -125,6 +125,23 @@ export function isTopLevelBotWorkspace(row: Pick<Worktree, 'botOwner'>): boolean
   return row.botOwner?.placement === 'top-level'
 }
 
+/** Drops bot-listed rows from an ancestor map so a reparented child cannot restore them into Projects. */
+export function withoutBotListedAncestors(
+  ancestorByIdentity: ReadonlyMap<string, Worktree>,
+  botListed: ReadonlySet<string> | undefined
+): ReadonlyMap<string, Worktree> {
+  if (!botListed?.size) {
+    return ancestorByIdentity
+  }
+  const filtered = new Map<string, Worktree>()
+  for (const [identity, worktree] of ancestorByIdentity) {
+    if (!botListed.has(identity)) {
+      filtered.set(identity, worktree)
+    }
+  }
+  return filtered
+}
+
 export type BotWorkerStampedInput = {
   rows: readonly Worktree[]
   owner: BotOwnerMatchTarget

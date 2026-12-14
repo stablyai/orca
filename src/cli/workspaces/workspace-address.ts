@@ -249,7 +249,7 @@ type PsRowFacts = {
   hostId?: string | null
   identity?: { key: string }
   parentWorktreeId: string | null
-  workspaceLineage?: { parentWorkspaceKey: string } | null
+  workspaceLineage?: { parentWorkspaceKey?: string } | null
   crossStoreParent?: { parent: CrossStoreParentRef }
 }
 
@@ -258,7 +258,7 @@ type ShowRecordFacts = {
   hostId?: string | null
   identity?: { key: string }
   parentWorktreeId?: string | null
-  workspaceLineage?: { parentWorkspaceKey: string } | null
+  workspaceLineage?: { parentWorkspaceKey?: string } | null
   crossStoreLineage?: { parent: CrossStoreParentRef } | null
 }
 

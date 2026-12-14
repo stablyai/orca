@@ -4,7 +4,18 @@ import { WorktreeCreate } from '../../shared/rpc-contract/workspaces/worktree-cr
 import { buildManagedWorktreeCreateArgs } from '../runtime/rpc/methods/workspaces/worktree-create-args'
 import { resolveWorkerWorktreeCreationTarget } from '../runtime/rpc/methods/orchestration/worker/start/placement/worker-worktree-creation'
 import { buildRuntimeWorktreePsSummaries } from '../runtime/workspaces/process-listing/runtime-worktree-ps-summaries'
-import { collectAgentWorkspaceSet } from '../runtime/workspaces/process-listing/agent-workspace-set'
+import {
+  collectAgentWorkerWorkspaces,
+  collectAgentWorkspaceSet
+} from '../runtime/workspaces/process-listing/agent-workspace-set'
+import { recordCreatedWorktreeLineage } from '../runtime/workspaces/lineage/runtime-worktree-lineage-recording'
+import { normalizeWorkspaceLineageByChildKey } from '../persistence/applying-settings/ui-interaction-merge'
+import { readHostBotWorkspacePlace } from './bot-workspace-place'
+import {
+  worktreeWorkspaceKey,
+  type WorkspaceKey
+} from '../../shared/workspace/identity/workspace-scope'
+import type { WorkspaceLineage } from '../../shared/worktree/lineage-types'
 import { getBotListedWorktreeIdentities, getBotWorkerWorktrees } from '../../shared/bots/bot-homes'
 import {
   buildBotWorkerOwners,
@@ -100,6 +111,7 @@ describe('explicit top-level placement from an agent home', () => {
   it('places --no-parent and new-top-level under the project while keeping new-child under the agent', async () => {
     const folder = makeFolder(HOME_NOVA)
     const metas: Record<string, WorktreeMeta> = {}
+    const workspaceLineage: Record<WorkspaceKey, WorkspaceLineage> = {}
     const store = stub<RuntimeStore>({
       getSettings: () => ({ botsEnabled: true }),
       getRepos: () => [{ id: 'repo-demo', displayName: 'Demo', path: '/repos/demo' }],
@@ -113,8 +125,12 @@ describe('explicit top-level placement from an agent home', () => {
       peekWorktreeMetaForHost: (id: string) => metas[id],
       getWorktreeLineage: () => undefined,
       getAllWorktreeLineage: () => ({}),
-      getWorkspaceLineage: () => undefined,
-      getAllWorkspaceLineage: () => ({}),
+      getWorkspaceLineage: (key: WorkspaceKey) => workspaceLineage[key],
+      getAllWorkspaceLineage: () => workspaceLineage,
+      setFolderParentLineage: (_target: unknown, row: WorkspaceLineage) => {
+        workspaceLineage[row.childWorkspaceKey] = row
+        return row
+      },
       getAllCrossStoreWorkspaceLineage: () => ({})
     })
     const controller = new BotWorktreeLineageController({
@@ -170,6 +186,8 @@ describe('explicit top-level placement from an agent home', () => {
     expect(topWorkerRes).toEqual({
       kind: 'none',
       warnings: [],
+      ...dispatch,
+      createdByTerminalHandle: 'orca_session_id:sess-nova-home',
       botOwner: {
         installationId: INST_ALPHA,
         botId: AGENT_NOVA_ID,
@@ -268,6 +286,20 @@ describe('explicit top-level placement from an agent home', () => {
         `worktree:${topId}`
       )
     ).toBe(true)
+    // Notifications: explicit top-level notifies like a normal project workspace; new-child stays muted.
+    expect(readHostBotWorkspacePlace(store, topId)).toBeNull()
+    expect(readHostBotWorkspacePlace(store, childId)).toBe('below-home')
+
+    // Parentless workspaceLineage preserves taskId/orchestrationRunId across reloads and agent worker collection.
+    const recordedTop = recordCreatedWorktreeLineage(store, topRow, topWorkerRes)
+    expect(recordedTop.lineage).toBeNull()
+    expect(recordedTop.workspaceLineage).toMatchObject(dispatch)
+    expect(recordedTop.workspaceLineage?.parentWorkspaceKey).toBeUndefined()
+    const topKey = worktreeWorkspaceKey(topId)
+    expect(normalizeWorkspaceLineageByChildKey(workspaceLineage)[topKey]).toMatchObject(dispatch)
+    expect(
+      collectAgentWorkerWorkspaces(store, [topRow], [AGENT_NOVA_ID]).get(AGENT_NOVA_ID)
+    ).toEqual([{ key: topKey, taskId: dispatch.taskId }])
 
     // Children created under an explicit top-level workspace inherit top-level placement so they stay nested under it.
     const childFromTopController = new BotWorktreeLineageController({

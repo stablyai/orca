@@ -1,8 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { WorktreeCreate } from '../../shared/rpc-contract/workspaces/worktree-create-params'
+import { WorktreeResolveCallerParent } from '../../shared/rpc-contract/workspaces/worktree-query-params'
 import { CrossStoreParentRefSchema } from '../../shared/rpc-contract/workspaces/cross-store-parent-params'
 import { FederationAttachStartParams } from '../../shared/rpc-contract/orchestration/orchestration-federation-start-params'
+import { resolveCreateParentFields } from '../../cli/workspaces/worktree-parent-fields'
+import { RuntimeClient } from '../../cli/runtime/client'
+import { ORCA_AGENT_SESSION_ID_ENV } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { buildManagedWorktreeCreateArgs } from '../runtime/rpc/methods/workspaces/worktree-create-args'
 import { WORKTREE_SET_METHOD } from '../runtime/rpc/methods/workspaces/worktree-set-method'
 import { BOT_TAKE_OVER_METHOD } from '../runtime/rpc/methods/bots-take-over'
@@ -487,6 +491,49 @@ describe('paired-server durable workspace botOwner forwarding', () => {
     expect('reason' in resolved).toBe(false)
     if (!('reason' in resolved)) {
       expect(resolved.botOwner).toEqual(stamp)
+    }
+
+    // Paired CLI `worktree create --no-parent` from an agent Home sends botOwner with placement='top-level'.
+    const prevSession = process.env[ORCA_AGENT_SESSION_ID_ENV]
+    process.env[ORCA_AGENT_SESSION_ID_ENV] = 'sess-nova-home'
+    const callSpy = vi
+      .spyOn(RuntimeClient.prototype, 'call')
+      .mockImplementation(async (method, params) => {
+        if (method === 'worktree.resolveCallerParent') {
+          const parsed = WorktreeResolveCallerParent.parse(params)
+          return stub({
+            result: await controller.resolveCallerParentForAnotherStore(parsed, INST_ALPHA)
+          })
+        }
+        throw new Error(`unexpected method: ${method}`)
+      })
+    try {
+      const remoteClient = stub<RuntimeClient>({ isRemote: true, userDataPath: '/tmp/orca-cli' })
+      const parentFields = await resolveCreateParentFields(remoteClient, {
+        explicitParent: {},
+        inferredParent: undefined,
+        cwd: '/tmp',
+        flags: new Map(),
+        cwdContext: {},
+        callerTerminalHandle: undefined,
+        noParent: true
+      })
+      expect(parentFields).toEqual({
+        parentWorktree: undefined,
+        noParent: true,
+        botOwner: topLevelStamp
+      })
+      const parsedRemote = WorktreeCreate.parse({ repo: 'repo-demo', ...parentFields })
+      expect(
+        buildManagedWorktreeCreateArgs(parsedRemote, {}, { pairedDeviceId: 'dev-peer' }).botOwner
+      ).toEqual(topLevelStamp)
+    } finally {
+      callSpy.mockRestore()
+      if (prevSession === undefined) {
+        delete process.env[ORCA_AGENT_SESSION_ID_ENV]
+      } else {
+        process.env[ORCA_AGENT_SESSION_ID_ENV] = prevSession
+      }
     }
   })
 })

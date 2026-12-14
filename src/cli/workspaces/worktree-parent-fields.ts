@@ -5,6 +5,7 @@ import type {
   CrossStoreParentRef
 } from '../../shared/worktree/lineage-types'
 import type { WorkspaceBotOwner } from '../../shared/worktree/types'
+import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   assertFolderParentSetSupported,
   supportsCrossStoreLineage
@@ -16,7 +17,7 @@ import { resolveWorktreeCreateCwdContext } from '../workspace-selection/workspac
 import { mayNameFolderWorkspace } from '../workspace-selection/folder-workspace-selector'
 import { parentCwdNextSteps, withWorktreeSelectorRecovery } from './worktree-selector-recovery'
 import { getOptionalParentSelector } from '../workspace-selection/caller-folder-workspace'
-import type { CreateParentSelector } from './worktree-create-parent-selector'
+import { getEnvParentWorkspace, type CreateParentSelector } from './worktree-create-parent-selector'
 import {
   resolveCrossEnvironmentParent,
   resolveParentEnvironment
@@ -67,6 +68,7 @@ export async function resolveCreateParentFields(
     noParent
   }
   if (client.isRemote) {
+    const callerAgentSessionId = readInjectedAgentSessionId()
     const inferParent =
       !explicitParent.parentWorktree && !explicitParent.parentWorkspace && !noParent
     return {
@@ -74,10 +76,20 @@ export async function resolveCreateParentFields(
       ...(inferParent
         ? await inferCallerCrossStoreParent(
             client,
-            { envParentWorkspace: inferredParent, callerTerminalHandle: args.callerTerminalHandle },
+            {
+              envParentWorkspace: inferredParent,
+              callerTerminalHandle: args.callerTerminalHandle,
+              ...(callerAgentSessionId ? { callerAgentSessionId } : {})
+            },
             args.cwd
           )
-        : {})
+        : noParent
+          ? await resolveRemoteNoParentBotOwner(client, {
+              envParentWorkspace: getEnvParentWorkspace(),
+              callerTerminalHandle: args.callerTerminalHandle,
+              ...(callerAgentSessionId ? { callerAgentSessionId } : {})
+            })
+          : {})
     }
   }
   return {
@@ -95,7 +107,11 @@ export async function resolveCreateParentFields(
  * one note, and noParent keeps the server's own create-time inference from nesting it anyway. */
 async function inferCallerCrossStoreParent(
   client: RuntimeClient,
-  context: { envParentWorkspace: string | undefined; callerTerminalHandle: string | undefined },
+  context: {
+    envParentWorkspace: string | undefined
+    callerTerminalHandle: string | undefined
+    callerAgentSessionId?: string
+  },
   cwd: string
 ): Promise<Record<string, unknown>> {
   // Optional nesting must not hold up the server create behind a stalled Orca on this machine.
@@ -114,7 +130,12 @@ async function inferCallerCrossStoreParent(
       return {}
     }
   )
-  if (!context.envParentWorkspace && !context.callerTerminalHandle && !cwdContext.parentWorktree) {
+  if (
+    !context.envParentWorkspace &&
+    !context.callerTerminalHandle &&
+    !context.callerAgentSessionId &&
+    !cwdContext.parentWorktree
+  ) {
     return {}
   }
   const notNested = (reason: string): Record<string, unknown> => {
@@ -159,6 +180,45 @@ async function inferCallerCrossStoreParent(
     }
   } catch (error) {
     return notNested(error instanceof Error ? error.message : String(error))
+  }
+}
+
+/** Remote `--no-parent`: carry durable `botOwner` with `placement: 'top-level'` when an agent runs it. */
+async function resolveRemoteNoParentBotOwner(
+  client: RuntimeClient,
+  context: {
+    envParentWorkspace: string | undefined
+    callerTerminalHandle: string | undefined
+    callerAgentSessionId?: string
+  }
+): Promise<Record<string, unknown>> {
+  if (
+    !context.envParentWorkspace &&
+    !context.callerTerminalHandle &&
+    !context.callerAgentSessionId
+  ) {
+    return {}
+  }
+  const local = new RuntimeClient(
+    client.userDataPath,
+    CALLER_PARENT_INFERENCE_BUDGET_MS,
+    null,
+    null
+  )
+  try {
+    const resolved = (
+      await local.call<{ botOwner?: WorkspaceBotOwner } | { reason: string }>(
+        'worktree.resolveCallerParent',
+        context,
+        { timeoutMs: CALLER_PARENT_INFERENCE_BUDGET_MS }
+      )
+    ).result
+    if ('reason' in resolved || !resolved.botOwner) {
+      return {}
+    }
+    return { botOwner: { ...resolved.botOwner, placement: 'top-level' as const } }
+  } catch {
+    return {}
   }
 }
 

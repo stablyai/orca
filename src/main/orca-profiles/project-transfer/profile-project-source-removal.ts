@@ -62,7 +62,7 @@ function removeRepoWorktreeMetadata(state: PersistedState, repoId: string): void
   }
   for (const [key, lineage] of Object.entries(state.workspaceLineageByChildKey)) {
     const child = parseWorkspaceKey(key)
-    const parent = parseWorkspaceKey(lineage.parentWorkspaceKey)
+    const parent = lineage.parentWorkspaceKey ? parseWorkspaceKey(lineage.parentWorkspaceKey) : null
     if (
       (child?.type === 'worktree' && isRepoWorktreeId(repoId, child.worktreeId)) ||
       (parent?.type === 'worktree' && isRepoWorktreeId(repoId, parent.worktreeId))

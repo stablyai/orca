@@ -8,6 +8,7 @@ import { OrcaRuntimeWithCreateManagedWorktree } from '../runtime/workspaces/crea
 import { botOwnerOf, readHostBotWorkspacePlace } from './bot-workspace-place'
 import { buildRuntimeWorktreePsSummaries } from '../runtime/workspaces/process-listing/runtime-worktree-ps-summaries'
 import { collectAgentWorkspaceSet } from '../runtime/workspaces/process-listing/agent-workspace-set'
+import { recordCreatedWorktreeLineage } from '../runtime/workspaces/lineage/runtime-worktree-lineage-recording'
 import { updateRuntimeManagedWorktreeMetadata } from '../runtime/workspaces/metadata/runtime-managed-worktree-metadata'
 import { BOT_TAKE_OVER_METHOD } from '../runtime/rpc/methods/bots-take-over'
 import { withTeammateLists } from './team-share/teammate-workspace-lists'
@@ -287,45 +288,34 @@ describe('durable workspace botOwner (step 1)', () => {
     const humanRow = makeWorktreeRow('repo-demo::/work/wt-human')
     const homeNova = store.getFolderWorkspace!(HOME_NOVA)!
 
+    const rows = [topRow, subRow, legacyTopRow, humanRow]
     const hidden = getBotListedWorktreeIdentities([homeNova], new Map(), {
-      rows: [topRow, subRow, legacyTopRow, humanRow],
+      rows,
       owners: [{ botId: BOT_NOVA_ID, hostId: 'local', installationId: INST_ALPHA }]
     })
-    expect([
-      hidden.has(getWorktreeHostIdentity(topRow)),
-      hidden.has(getWorktreeHostIdentity(subRow)),
-      hidden.has(getWorktreeHostIdentity(legacyTopRow)),
-      hidden.has(getWorktreeHostIdentity(humanRow))
-    ]).toEqual([false, false, true, false])
+    const ids = rows.map(getWorktreeHostIdentity)
+    expect(ids.map((id) => hidden.has(id))).toEqual([false, false, true, false])
 
-    const revealOwners = buildBotWorkerOwners(
-      [
-        {
-          kind: 'bot',
-          entryKey: `local/${BOT_NOVA_ID}`,
-          home: homeNova,
-          botId: BOT_NOVA_ID,
-          hostId: 'local',
-          installationId: INST_ALPHA,
-          hidden: false,
-          hostDown: false
-        }
-      ],
-      new Map(),
-      [topRow, subRow, legacyTopRow, humanRow]
-    )
-    expect([
-      revealOwners.has(getWorktreeHostIdentity(topRow)),
-      revealOwners.has(getWorktreeHostIdentity(subRow)),
-      revealOwners.has(getWorktreeHostIdentity(humanRow))
-    ]).toEqual([false, false, false])
-    expect(revealOwners.get(getWorktreeHostIdentity(legacyTopRow))).toEqual({
+    const owner = {
+      kind: 'bot' as const,
       entryKey: `local/${BOT_NOVA_ID}`,
-      ancestors: []
-    })
+      home: homeNova,
+      botId: BOT_NOVA_ID,
+      hostId: 'local' as const,
+      installationId: INST_ALPHA,
+      hidden: false,
+      hostDown: false
+    }
+    const revealOwners = buildBotWorkerOwners([owner], new Map(), rows)
+    expect(ids.map((id) => revealOwners.get(id)?.entryKey)).toEqual([
+      undefined,
+      undefined,
+      owner.entryKey,
+      undefined
+    ])
   })
 
-  it('keeps the dispatch task and run on a new-child worker create from a bot home', async () => {
+  it('keeps the dispatch task and run on a new-top-level worker create from a bot home without nesting', async () => {
     const { store } = makeInMemoryStore()
     const folder = makeFolder(HOME_NOVA)
     const controller = new BotWorktreeLineageController({
@@ -338,11 +328,18 @@ describe('durable workspace botOwner (step 1)', () => {
     vi.spyOn(controller, 'readStoreInstallationId').mockResolvedValue(INST_ALPHA)
     const dispatch = { taskId: 'task-1', orchestrationRunId: 'run-1' }
     const res = await controller.resolveCreate({
-      parentWorkspace: `folder:${HOME_NOVA}`,
+      noParent: true,
       callerTerminalHandle: 'term',
       orchestrationContext: dispatch
     })
-    expect(res).toMatchObject({ parent: { workspaceKey: `folder:${HOME_NOVA}` }, ...dispatch })
+    expect(res).toMatchObject({ kind: 'none', ...dispatch, botOwner: { placement: 'top-level' } })
+    const row = makeWorktreeRow('repo-demo::/work/wt-home-top', { botOwner: res.botOwner })
+    const recorded = recordCreatedWorktreeLineage(store, row, res)
+    expect([recorded.lineage, recorded.workspaceLineage?.parentWorkspaceKey]).toEqual([
+      null,
+      undefined
+    ])
+    expect(recorded.workspaceLineage).toMatchObject(dispatch)
   })
 
   it('stamps the acting member bot on a group-home create and never stamps a human workspace', async () => {

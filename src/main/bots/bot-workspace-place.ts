@@ -225,7 +225,10 @@ export function botOwnerOf(
     const wsEdge = store.getWorkspaceLineage
       ? store.getWorkspaceLineage(workspaceKey)
       : store.getAllWorkspaceLineage?.()[workspaceKey]
-    if (wsEdge && (!wsEdge.childInstanceId || wsEdge.childInstanceId === childInstanceId)) {
+    if (
+      wsEdge?.parentWorkspaceKey &&
+      (!wsEdge.childInstanceId || wsEdge.childInstanceId === childInstanceId)
+    ) {
       const parentScope = parseWorkspaceKey(wsEdge.parentWorkspaceKey)
       if (
         parentScope?.type === 'folder' &&
@@ -296,7 +299,9 @@ export function readHostBotWorkspacePlace(
   if (isHome) {
     return 'home'
   }
-  return botOwnerOf(store, { workspaceId, executionHostId }, { readExtraHomeFolderIds }) !== null
-    ? 'below-home'
-    : null
+  const owner = botOwnerOf(store, { workspaceId, executionHostId }, { readExtraHomeFolderIds })
+  if (!owner || (owner.kind === 'bot' && owner.placement === 'top-level')) {
+    return null
+  }
+  return 'below-home'
 }

@@ -116,11 +116,11 @@ function isMigratedWorkspaceLineage(value: unknown): value is WorkspaceLineage {
     record.childWorkspaceKey,
     'orcad_migration_dormant_lineage_child_invalid'
   )
-  const parent = requiredString(
-    record.parentWorkspaceKey,
-    'orcad_migration_dormant_lineage_parent_invalid'
-  )
-  if (!parseWorkspaceKey(child) || !parseWorkspaceKey(parent)) {
+  const parent =
+    record.parentWorkspaceKey === undefined && (record.taskId || record.orchestrationRunId)
+      ? undefined
+      : requiredString(record.parentWorkspaceKey, 'orcad_migration_dormant_lineage_parent_invalid')
+  if (!parseWorkspaceKey(child) || (parent !== undefined && !parseWorkspaceKey(parent))) {
     throw new Error('orcad_migration_dormant_lineage_workspace_key_invalid')
   }
   parseLineageBase(record)

@@ -165,4 +165,73 @@ describe('readBotWorkspacePlace (desktop muting)', () => {
     expect(readBotWorkspacePlace(state, deadStampedId, { statuses })).toBeNull()
     expect(readBotWorkspacePlace(state, humanId, { statuses })).toBeNull()
   })
+
+  it('does not mute explicit top-level agent workspaces, their children, or top-level folders', () => {
+    const pairedHost = toRuntimeExecutionHostId('env-paired')
+    vi.spyOn(botCatalogSnapshot, 'readBots').mockReturnValue([
+      makeBot(BOT_NOVA_ID, HOME_NOVA, LOCAL_EXECUTION_HOST_ID),
+      makeBot(BOT_REMOTE_ID, 'folder-remote-home', pairedHost)
+    ])
+    vi.spyOn(botGroupCatalogSnapshot, 'readBotGroups').mockReturnValue([])
+
+    const explicitTopId = 'repo-demo::/work/wt-explicit-top'
+    const childOfExplicitTopId = 'repo-demo::/work/wt-child-of-explicit-top'
+    const pairedExplicitTopId = 'repo-demo::/work/wt-paired-explicit-top'
+    const nestedChildId = 'repo-demo::/work/wt-nested-child'
+    const explicitTopFolderId = 'folder-explicit-top'
+
+    const { state, statuses } = makeState({
+      folders: [
+        makeFolder(HOME_NOVA),
+        makeFolder(explicitTopFolderId, {
+          installationId: INST_ALPHA,
+          botId: BOT_NOVA_ID,
+          how: 'created',
+          placement: 'top-level'
+        })
+      ],
+      worktrees: [
+        makeWorktree(explicitTopId, {
+          botOwner: {
+            installationId: INST_ALPHA,
+            botId: BOT_NOVA_ID,
+            how: 'created',
+            placement: 'top-level'
+          }
+        }),
+        makeWorktree(childOfExplicitTopId),
+        makeWorktree(pairedExplicitTopId, {
+          hostId: pairedHost,
+          botOwner: {
+            installationId: INST_PAIRED,
+            botId: BOT_REMOTE_ID,
+            how: 'created',
+            placement: 'top-level'
+          }
+        }),
+        makeWorktree(nestedChildId, {
+          botOwner: { installationId: INST_ALPHA, botId: BOT_NOVA_ID, how: 'created' }
+        })
+      ],
+      worktreeLineageById: {
+        [childOfExplicitTopId]: {
+          worktreeId: childOfExplicitTopId,
+          worktreeInstanceId: `${childOfExplicitTopId}#1`,
+          parentWorktreeId: explicitTopId,
+          parentWorktreeInstanceId: `${explicitTopId}#1`,
+          origin: 'orchestration',
+          capture: { source: 'orchestration-context', confidence: 'explicit' },
+          createdAt: 1
+        }
+      }
+    })
+
+    expect(readBotWorkspacePlace(state, explicitTopId, { statuses })).toBeNull()
+    expect(readBotWorkspacePlace(state, childOfExplicitTopId, { statuses })).toBeNull()
+    expect(
+      readBotWorkspacePlace(state, pairedExplicitTopId, { executionHostId: pairedHost, statuses })
+    ).toBeNull()
+    expect(readBotWorkspacePlace(state, `folder:${explicitTopFolderId}`, { statuses })).toBeNull()
+    expect(readBotWorkspacePlace(state, nestedChildId, { statuses })).toBe('below-home')
+  })
 })

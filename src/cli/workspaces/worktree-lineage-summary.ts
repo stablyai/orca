@@ -62,7 +62,7 @@ export function printLineageSummary(
     console.error(formatCrossStoreParentLine(result.crossStoreLineage))
     return
   }
-  if (result.workspaceLineage) {
+  if (result.workspaceLineage?.parentWorkspaceKey) {
     const { parentWorkspaceKey, capture } = result.workspaceLineage
     console.error(
       `parent: ${parentWorkspaceKey} (${capture.confidence} from ${getLineageSourceLabel(capture.source)})`
