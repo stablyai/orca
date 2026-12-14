@@ -27314,7 +27314,6 @@
       "showHostWindow": "{{host}} (Afficher la fenêtre)",
       "moveHostBackToMain": "{{host}} (Ramener dans la fenêtre principale)",
       "floatingTerminal": "Terminal flottant",
-      "destinationsFailed": "Impossible de charger les actions de fenêtre.",
       "busy": "L’espace de travail est déjà en cours de déplacement entre les fenêtres.",
       "archived": "Les espaces de travail archivés ne peuvent pas être ouverts dans une nouvelle fenêtre.",
       "notFound": "L’espace de travail n’est plus disponible.",

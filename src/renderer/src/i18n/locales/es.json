@@ -27852,7 +27852,6 @@
       "showHostWindow": "{{host}} (Mostrar ventana)",
       "moveHostBackToMain": "{{host}} (Devolver a principal)",
       "floatingTerminal": "Terminal flotante",
-      "destinationsFailed": "No se pudieron cargar las acciones de ventana.",
       "busy": "El espacio de trabajo ya se está moviendo entre ventanas.",
       "archived": "Los espacios de trabajo archivados no se pueden abrir en una ventana nueva.",
       "notFound": "El espacio de trabajo ya no está disponible.",

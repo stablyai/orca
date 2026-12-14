@@ -871,7 +871,6 @@
       "showHostWindow": "{{host}} (Mostrar Janela)",
       "moveHostBackToMain": "{{host}} (Mover para Principal)",
       "floatingTerminal": "Terminal Flutuante",
-      "destinationsFailed": "Não foi possível carregar as ações de janela.",
       "busy": "O espaço de trabalho já está sendo movido entre janelas.",
       "archived": "Espaços de trabalho arquivados não podem ser abertos em uma nova janela.",
       "notFound": "O espaço de trabalho não está mais disponível.",

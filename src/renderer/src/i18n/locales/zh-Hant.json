@@ -338,7 +338,6 @@
       "showHostWindow": "{{host}}（顯示視窗）",
       "moveHostBackToMain": "{{host}}（移回主視窗）",
       "floatingTerminal": "浮動終端機",
-      "destinationsFailed": "無法載入視窗操作。",
       "busy": "工作區正在視窗間移動。",
       "archived": "已封存的工作區無法在新視窗中開啟。",
       "notFound": "工作區已無法使用。",

@@ -341,7 +341,6 @@
       "showHostWindow": "{{host}} (Fenster anzeigen)",
       "moveHostBackToMain": "{{host}} (Zurück ins Hauptfenster)",
       "floatingTerminal": "Schwebendes Terminal",
-      "destinationsFailed": "Fensteraktionen konnten nicht geladen werden.",
       "busy": "Arbeitsbereich wird bereits zwischen Fenstern verschoben.",
       "archived": "Archivierte Arbeitsbereiche können nicht in einem neuen Fenster geöffnet werden.",
       "notFound": "Arbeitsbereich ist nicht mehr verfügbar.",
