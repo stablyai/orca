@@ -50,12 +50,21 @@ export async function carryKeptAcpBackgroundWork(
     const { itemId } = rows.item('item', providerKey(key), namespace)
     return history.readInOrder((reads) => reads.itemDetail(itemId)).catch(() => null)
   }
+  const lastTurn = await history.reads.newestTurn().catch(() => null)
+  const lastTurnAt = lastTurn?.completedAt ?? lastTurn?.startedAt ?? 0
   for (let at = 0; at < taskIds.length; at += READ_BATCH) {
     const batch = taskIds.slice(at, at + READ_BATCH)
     for (const row of await Promise.all(batch.map((id) => read(`background-task:${id}`)))) {
       const blocks = row?.body.kind === 'message' ? backgroundTaskBlocks(row.body.blocks) : []
+      // Carry resumes the saved silence deadline; a fresh clock here would extend it on every reattach.
+      const resumedAt = Math.max(lastTurnAt, row?.observedAt ?? 0) || Date.now()
       for (const live of blocks.map((block) =>
-        translator.backgroundTasks.restate(block, namespace, wakeTaskIds.has(block.taskId))
+        translator.backgroundTasks.restate(
+          block,
+          namespace,
+          wakeTaskIds.has(block.taskId),
+          resumedAt
+        )
       )) {
         if (live) {
           child.lane?.publishChildWork(live)
