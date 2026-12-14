@@ -7,6 +7,8 @@ export type ManagedDataAccountSummary = {
   id: string
   label: string
   integrations: string[]
+  /** Native credential row IDs in shared OpenCode 2 storage, aligned with `integrations`. */
+  credentialIds?: string[]
   createdAt: number
   /** Set when Orca saw a sign-in fail on this profile; cleared when it signs in again. */
   signedOutAt?: number

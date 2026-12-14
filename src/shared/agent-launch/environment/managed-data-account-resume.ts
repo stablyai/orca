@@ -2,6 +2,11 @@
 export const MANAGED_DATA_ACCOUNT_RESUME_ENV = 'ORCA_DATA_ACCOUNT_ID'
 /** Requests the user's own store; older hosts reject it as an unknown account and fall back. */
 export const SYSTEM_DATA_ACCOUNT_RESUME_ID = 'system'
+/** Requests the shared OpenCode 2 managed store; requires an active managed OpenCode account. */
+export const SHARED_OPENCODE_DATA_ACCOUNT_RESUME_ID = 'shared'
+
+const OPENCODE_SHARED_STORE =
+  /[\\/]managed-data-accounts[\\/]opencode[\\/]shared[\\/]data[\\/]opencode[\\/]/i
 
 const OPENCODE_ACCOUNT_STORE =
   /[\\/]managed-data-accounts[\\/]opencode[\\/]([0-9a-f-]{36})[\\/]data[\\/]opencode[\\/]/i
@@ -22,6 +27,9 @@ export function managedDataAccountResumeEnv(session: {
         : null
   if (!store || !session.filePath) {
     return {}
+  }
+  if (store === OPENCODE_ACCOUNT_STORE && OPENCODE_SHARED_STORE.test(session.filePath)) {
+    return { [MANAGED_DATA_ACCOUNT_RESUME_ENV]: SHARED_OPENCODE_DATA_ACCOUNT_RESUME_ID }
   }
   const accountId = session.filePath.match(store)?.[1] ?? SYSTEM_DATA_ACCOUNT_RESUME_ID
   return { [MANAGED_DATA_ACCOUNT_RESUME_ENV]: accountId }

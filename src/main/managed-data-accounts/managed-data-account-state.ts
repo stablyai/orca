@@ -10,6 +10,7 @@ export const managedDataAccountStateSchema = lazyZodSchema(() =>
           id: z.uuid(),
           label: z.string().min(1).max(120),
           integrations: z.array(z.string()).max(64),
+          credentialIds: z.array(z.string().min(1)).max(64).optional(),
           createdAt: z.number(),
           signedOutAt: z.number().optional()
         })

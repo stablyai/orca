@@ -1,10 +1,12 @@
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import type { ManagedDataAccountProvider } from '../../shared/agent-accounts/managed-account-types'
 import { getManagedDataAccountService, type ManagedDataAccountService } from './service'
+import { isSharedOpenCodeAccount } from './opencode-shared-store'
 import { MANAGED_DATA_ACCOUNT_BASELINE_ENV_KEYS } from '../../shared/agent-launch/environment/managed-data-account-environment'
 import { getAgentLaunchExecutableName } from '../../shared/agent-launch/startup/agent-command-line-intent'
 import {
   MANAGED_DATA_ACCOUNT_RESUME_ENV,
+  SHARED_OPENCODE_DATA_ACCOUNT_RESUME_ID,
   SYSTEM_DATA_ACCOUNT_RESUME_ID
 } from '../../shared/agent-launch/environment/managed-data-account-resume'
 
@@ -41,7 +43,6 @@ export function applyManagedDataAccountEnvironment(
   )
   if (!selected.XDG_DATA_HOME) {
     if (provider === 'opencode' && requestedAccountId === SYSTEM_DATA_ACCOUNT_RESUME_ID) {
-      // Later launch checks can't see the consumed request; a bare marker means the System store.
       environment.ORCA_DATA_ACCOUNT_PROVIDER = provider
     }
     return { provider, accountId: null }
@@ -52,7 +53,6 @@ export function applyManagedDataAccountEnvironment(
   environment.ORCA_DATA_ACCOUNT_STATE_HOME = selected.XDG_STATE_HOME
   environment.ORCA_DATA_ACCOUNT_PROVIDER = provider
   if (provider === 'opencode') {
-    // Clear overrides that could bypass the selected profile's credentials.
     environment.OPENCODE_AUTH_CONTENT = ''
     environment.OPENCODE_DB = 'opencode.db'
   }
@@ -64,9 +64,11 @@ export type ManagedDataLaunchProfile = {
   accountId: string | null
 }
 
+type LaunchAccountService = Pick<ManagedDataAccountService, 'environmentForAccount' | 'list'>
+
 /** A resumed session's owning store wins; a removed owner falls back to the active account. */
 export function managedAccountLaunchEnvironment(
-  service: Pick<ManagedDataAccountService, 'environmentForAccount' | 'list'>,
+  service: LaunchAccountService,
   provider: ManagedDataAccountProvider,
   requestedAccountId: string | undefined
 ): Record<string, string> {
@@ -74,24 +76,34 @@ export function managedAccountLaunchEnvironment(
 }
 
 function resolveManagedAccountLaunch(
-  service: Pick<ManagedDataAccountService, 'environmentForAccount' | 'list'>,
+  service: LaunchAccountService,
   provider: ManagedDataAccountProvider,
   requestedAccountId: string | undefined
 ): { env: Record<string, string>; accountId: string | null } {
   if (requestedAccountId === SYSTEM_DATA_ACCOUNT_RESUME_ID) {
     return { env: {}, accountId: null }
   }
+  const state = service.list(provider)
+  if (provider === 'opencode' && requestedAccountId === SHARED_OPENCODE_DATA_ACCOUNT_RESUME_ID) {
+    const active = state.accounts.find((a) => a.id === state.activeAccountId)
+    if (!active || !isSharedOpenCodeAccount(active)) {
+      throw new Error('Select a saved OpenCode account to resume this shared conversation.')
+    }
+    return {
+      env: service.environmentForAccount('opencode', active.id, state),
+      accountId: active.id
+    }
+  }
   if (requestedAccountId) {
     try {
       return {
-        env: service.environmentForAccount(provider, requestedAccountId),
+        env: service.environmentForAccount(provider, requestedAccountId, state, { legacy: true }),
         accountId: requestedAccountId
       }
     } catch {
       // Removed owner.
     }
   }
-  const state = service.list(provider)
   const accountId = state.activeAccountId
   return accountId
     ? { env: service.environmentForAccount(provider, accountId, state), accountId }
