@@ -1,0 +1,422 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import { setSecretStore } from '../../shared/secure-storage/secret-store'
+import { makeTestBot } from '../bots/bot.test-fixture'
+import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
+import type {
+  ConversationEvent,
+  ConversationWatchListener
+} from '../external-conversations/external-conversation-events'
+import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { FakeLarkServer } from './__tests__/fake-lark-server'
+import { larkReplyAccount } from './lark-bridge'
+import { LarkCredentialStore } from './lark-credential-store'
+import { LarkHostService } from './lark-host-service'
+import { larkConversationExternalId } from './lark-message-text'
+import { LarkStateStore } from './lark-state-store'
+
+const APP_SCOUT = 'cli_a1b2c3d4e5f60001'
+const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
+
+describe('LarkHostService in-place status card updates against FakeLarkServer', () => {
+  const dirs: string[] = []
+  const servers: FakeLarkServer[] = []
+  const services: LarkHostService[] = []
+  let previousSecretStore: PropertyDescriptor | undefined
+
+  beforeEach(() => {
+    previousSecretStore = Object.getOwnPropertyDescriptor(globalThis, SECRET_STORE_SLOT)
+    setSecretStore({
+      isEncryptionAvailable: () => false,
+      describeProtectionGap: () => null,
+      encryptString: () => {
+        throw new Error('unused')
+      },
+      decryptString: () => {
+        throw new Error('unused')
+      }
+    })
+  })
+
+  afterEach(async () => {
+    vi.restoreAllMocks()
+    Object.defineProperty(
+      globalThis,
+      SECRET_STORE_SLOT,
+      previousSecretStore ?? { value: undefined, writable: true, configurable: true }
+    )
+    for (const service of services.splice(0)) {
+      service.stop()
+    }
+    for (const server of servers.splice(0)) {
+      await server.close()
+    }
+    for (const dir of dirs.splice(0)) {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  async function createHarness(
+    options: { patchError?: { httpStatus: number; code: number; msg: string } } = {}
+  ) {
+    const dir = mkdtempSync(join(tmpdir(), 'lark-card-update-'))
+    dirs.push(dir)
+    const server = new FakeLarkServer()
+    server.registerApp({
+      appId: APP_SCOUT,
+      appSecret: 'sec_scout_1',
+      botOpenId: 'ou_bot_scout',
+      botName: 'Scout',
+      patchError: options.patchError
+    })
+    await server.start()
+    servers.push(server)
+
+    const listeners = new Set<ConversationWatchListener>()
+    const linked = new Set<string>()
+    const starts: { externalId: string; prompt: string }[] = []
+    const rows: JournalConnectorReplyRow[] = []
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test seam only implements methods called by LarkBridge
+    const seam = {
+      watch: (_host: unknown, listener: ConversationWatchListener) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+      linkedChat: (key: { externalId: string }) =>
+        linked.has(key.externalId) ? { sessionId: `sess_${key.externalId}` } : null,
+      start: async (
+        _host: unknown,
+        key: { externalId: string },
+        _deliveryId: string,
+        input: { prompt: string }
+      ) => {
+        linked.add(key.externalId)
+        starts.push({ externalId: key.externalId, prompt: input.prompt })
+        return { conversation: key, initial: { outcome: 'accepted' as const } }
+      },
+      send: async () => ({ outcome: 'accepted' as const }),
+      answer: async () => ({ outcome: 'accepted' as const }),
+      cancel: async () => ({ outcome: 'accepted' as const })
+    } as unknown as ExternalConversationSeam
+
+    const journal: ConnectorReplyJournal = {
+      read: async () => [...rows],
+      readOwed: async (account) =>
+        rows.filter((r) => r.account === account && r.fill !== undefined),
+      fillOutcomes: async () => true,
+      sent: async (keys) => {
+        for (const k of keys) {
+          const idx = rows.findIndex(
+            (r) => r.account === k.account && r.deliveryId === k.deliveryId
+          )
+          if (idx !== -1) {
+            rows.splice(idx, 1)
+          }
+        }
+      }
+    }
+
+    const credStore = new LarkCredentialStore(join(dir, 'apps.enc'))
+    await credStore.saveApp({
+      appId: APP_SCOUT,
+      appSecret: 'sec_scout_1',
+      region: 'lark',
+      botId: 'bot-scout',
+      ownerOpenId: 'ou_owner_ada',
+      botOpenId: 'ou_bot_scout',
+      botName: 'Scout'
+    })
+
+    const service = new LarkHostService({
+      userDataPath: dir,
+      getBots: () => [makeTestBot({ id: 'bot-scout', name: 'Scout' })],
+      seam: () => seam,
+      host: () => ({}),
+      replyJournal: () => journal,
+      credentialStore: credStore,
+      stateStore: new LarkStateStore(':memory:'),
+      isEnabled: () => true,
+      domainOverride: server.baseUrl,
+      now: () => 1_700_000_000_000
+    })
+    services.push(service)
+    await service.start()
+    await server.waitForClient(APP_SCOUT)
+
+    const emit = (event: ConversationEvent) => {
+      for (const listener of listeners) {
+        listener(event)
+      }
+    }
+    return { server, service, starts, rows, emit }
+  }
+
+  it('updates the status card in place without recall on answered, stopped, failed, no_answer, >24KB, and group thread turns', async () => {
+    const { server, service, starts, rows, emit } = await createHarness()
+    const externalId = larkConversationExternalId(APP_SCOUT, 'oc_dm_inplace')
+
+    const sendDm = (messageId: string, text: string) =>
+      server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
+        sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
+        message: {
+          message_id: messageId,
+          chat_id: 'oc_dm_inplace',
+          chat_type: 'p2p',
+          message_type: 'text',
+          content: JSON.stringify({ text })
+        }
+      })
+
+    // 1) Normal DM answer: one send (Thinking/Stop) + one patch on the same messageId, no recall.
+    await sendDm('om_dm_norm', 'hello scout')
+    await vi.waitFor(() => expect(starts).toHaveLength(1))
+    const normCard = server.ops.find(
+      (op) => op.kind === 'send' && op.targetId === 'oc_dm_inplace' && op.content?.includes('Stop')
+    )!
+    rows.push({
+      account: larkReplyAccount(APP_SCOUT),
+      deliveryId: 'om_dm_norm',
+      conversation: { source: 'lark', externalId },
+      sessionId: 'sess_1',
+      epoch: 'ep_1',
+      messageId: 'm_norm',
+      queued: false,
+      fill: {
+        outcome: 'answered',
+        answerDeliveryId: 'om_dm_norm',
+        prose: 'Hello back!',
+        tookMs: 2_000,
+        filledAt: 1_700_000_002_000
+      }
+    })
+    service.repliesFilled()
+    emit({
+      kind: 'turn-ended',
+      conversation: { source: 'lark', externalId },
+      worktreeId: 'ws-scout',
+      paneKey: 'pane:1',
+      turnId: 1,
+      stopReason: 'success',
+      stateOnly: true,
+      at: 1_700_000_002_000
+    })
+    await vi.waitFor(() =>
+      expect(
+        server.ops.some(
+          (op) =>
+            op.kind === 'patch' &&
+            op.messageId === normCard.messageId &&
+            op.content?.includes('Hello back!')
+        )
+      ).toBe(true)
+    )
+    const normPatch = server.ops.find(
+      (op) => op.kind === 'patch' && op.messageId === normCard.messageId
+    )!
+    expect(normPatch.content).not.toContain('"tag":"button"')
+    expect(normPatch.content).toContain('Scout · Took 2s')
+    expect(server.ops.filter((op) => op.kind === 'delete')).toEqual([])
+    expect(server.ops.filter((op) => op.kind === 'send')).toHaveLength(1)
+
+    // 2) Stop pressed, turn error, and no_answer update their status cards in place with no recall.
+    const outcomes = [
+      { msgId: 'om_dm_stop', outcome: 'cancelled' as const, expectedText: 'Stopped on Orca.' },
+      {
+        msgId: 'om_dm_err',
+        outcome: 'failed' as const,
+        expectedText: 'The agent on Orca stopped before it answered. Send again to retry.'
+      },
+      {
+        msgId: 'om_dm_empty',
+        outcome: 'no_answer' as const,
+        expectedText: 'No reply was written. Ask again if you still need one.'
+      }
+    ]
+    for (const [idx, item] of outcomes.entries()) {
+      const sendsBefore = server.ops.filter((op) => op.kind === 'send').length
+      await sendDm(item.msgId, `prompt ${idx}`)
+      await vi.waitFor(() =>
+        expect(server.ops.filter((op) => op.kind === 'send').length).toBe(sendsBefore + 1)
+      )
+      const card = server.ops.findLast((op) => op.kind === 'send')!
+      rows.push({
+        account: larkReplyAccount(APP_SCOUT),
+        deliveryId: item.msgId,
+        conversation: { source: 'lark', externalId },
+        sessionId: 'sess_1',
+        epoch: 'ep_1',
+        messageId: `m_${idx}`,
+        queued: false,
+        fill: {
+          outcome: item.outcome,
+          answerDeliveryId: item.msgId,
+          filledAt: 1_700_000_010_000 + idx
+        }
+      })
+      service.repliesFilled()
+      await vi.waitFor(() =>
+        expect(
+          server.ops.some(
+            (op) =>
+              op.kind === 'patch' &&
+              op.messageId === card.messageId &&
+              op.content?.includes(item.expectedText)
+          )
+        ).toBe(true)
+      )
+      const patched = server.ops.findLast(
+        (op) => op.kind === 'patch' && op.messageId === card.messageId
+      )!
+      expect(patched.content).not.toContain('"tag":"button"')
+    }
+
+    // 3) >24KB answer updates the status card in place with the summary card and posts reply.md.
+    const sendsBeforeLong = server.ops.filter((op) => op.kind === 'send').length
+    await sendDm('om_dm_long', 'write a very long report')
+    await vi.waitFor(() =>
+      expect(server.ops.filter((op) => op.kind === 'send').length).toBe(sendsBeforeLong + 1)
+    )
+    const longCard = server.ops.findLast((op) => op.kind === 'send')!
+    rows.push({
+      account: larkReplyAccount(APP_SCOUT),
+      deliveryId: 'om_dm_long',
+      conversation: { source: 'lark', externalId },
+      sessionId: 'sess_1',
+      epoch: 'ep_1',
+      messageId: 'm_long',
+      queued: false,
+      fill: {
+        outcome: 'answered',
+        answerDeliveryId: 'om_dm_long',
+        prose: 'L'.repeat(26_000),
+        tookMs: 6_000,
+        filledAt: 1_700_000_020_000
+      }
+    })
+    service.repliesFilled()
+    await vi.waitFor(() => expect(server.ops.some((op) => op.msgType === 'file')).toBe(true))
+    expect(
+      server.ops.some(
+        (op) =>
+          op.kind === 'patch' &&
+          op.messageId === longCard.messageId &&
+          op.content?.includes('reply.md') &&
+          !op.content?.includes('"tag":"button"')
+      )
+    ).toBe(true)
+
+    // 4) Group @mention thread uses the same path: patches its initial threaded status card in place.
+    await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
+      sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
+      message: {
+        message_id: 'om_grp_inplace',
+        chat_id: 'oc_grp_1',
+        chat_type: 'group',
+        message_type: 'text',
+        content: JSON.stringify({ text: '@_user_1 check build' }),
+        mentions: [{ key: '@_user_1', id: { open_id: 'ou_bot_scout' }, name: 'Scout' }]
+      }
+    })
+    await vi.waitFor(() => expect(starts.some((s) => s.prompt === 'check build')).toBe(true))
+    const grpExternalId = starts.find((s) => s.prompt === 'check build')!.externalId
+    const grpCard = server.ops.find(
+      (op) => op.kind === 'reply' && op.targetId === 'om_grp_inplace'
+    )!
+    rows.push({
+      account: larkReplyAccount(APP_SCOUT),
+      deliveryId: 'om_grp_inplace',
+      conversation: { source: 'lark', externalId: grpExternalId },
+      sessionId: 'sess_grp',
+      epoch: 'ep_1',
+      messageId: 'm_grp',
+      queued: false,
+      fill: {
+        outcome: 'answered',
+        answerDeliveryId: 'om_grp_inplace',
+        prose: 'Build is green.',
+        tookMs: 3_000,
+        filledAt: 1_700_000_030_000
+      }
+    })
+    service.repliesFilled()
+    await vi.waitFor(() =>
+      expect(
+        server.ops.some(
+          (op) =>
+            op.kind === 'patch' &&
+            op.messageId === grpCard.messageId &&
+            op.content?.includes('Build is green.')
+        )
+      ).toBe(true)
+    )
+    expect(server.ops.filter((op) => op.kind === 'delete')).toEqual([])
+  })
+
+  it('falls back to recall plus a new card when PATCH fails so no answer is lost', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { server, service, starts, rows } = await createHarness({
+      patchError: {
+        httpStatus: 400,
+        code: 230031,
+        msg: 'Message can only be modified within 14 days after sending.'
+      }
+    })
+    const externalId = larkConversationExternalId(APP_SCOUT, 'oc_dm_patch_fail')
+
+    await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
+      sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
+      message: {
+        message_id: 'om_dm_pf',
+        chat_id: 'oc_dm_patch_fail',
+        chat_type: 'p2p',
+        message_type: 'text',
+        content: JSON.stringify({ text: 'answer even if patch fails' })
+      }
+    })
+    await vi.waitFor(() => expect(starts).toHaveLength(1))
+    const statusCard = server.ops.find(
+      (op) => op.kind === 'send' && op.targetId === 'oc_dm_patch_fail'
+    )!
+
+    rows.push({
+      account: larkReplyAccount(APP_SCOUT),
+      deliveryId: 'om_dm_pf',
+      conversation: { source: 'lark', externalId },
+      sessionId: 'sess_pf',
+      epoch: 'ep_1',
+      messageId: 'm_pf',
+      queued: false,
+      fill: {
+        outcome: 'answered',
+        answerDeliveryId: 'om_dm_pf',
+        prose: 'Fallback answer delivered.',
+        tookMs: 3_000,
+        filledAt: 1_700_000_003_000
+      }
+    })
+    service.repliesFilled()
+
+    await vi.waitFor(() =>
+      expect(
+        server.ops.some(
+          (op) =>
+            op.kind === 'send' &&
+            op.messageId !== statusCard.messageId &&
+            op.content?.includes('Fallback answer delivered.')
+        )
+      ).toBe(true)
+    )
+    expect(
+      server.ops.filter((op) => op.kind === 'delete' && op.messageId === statusCard.messageId)
+    ).toHaveLength(1)
+    expect(server.ops.filter((op) => op.kind === 'patch')).toEqual([])
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('status card update failed'),
+      expect.objectContaining({ appId: APP_SCOUT, messageId: statusCard.messageId })
+    )
+  })
+})

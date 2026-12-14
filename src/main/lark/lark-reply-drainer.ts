@@ -7,13 +7,14 @@ import {
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import {
   deliverLarkAnswer,
-  deliverLarkMessage,
+  deliverLarkCard,
   resolveLarkDeliveryTarget
 } from './lark-bridge-delivery'
-import { buildNoteCard } from './lark-cards'
+import { buildNoteCard, type LarkCard2 } from './lark-cards'
 import { larkReplyAccount } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
+import { updateOrRecallStatusCard } from './lark-status-cards'
 
 export { larkReplyAccount } from './lark-message-text'
 
@@ -30,7 +31,13 @@ export type LarkReplyDrainerDeps = {
   getBotNameForApp: (appId: string) => string
   replyJournal?: () => ConnectorReplyJournal | null
   replyInThreadDisabled: Set<string>
-  /** Recalls the live status card of the turn that answers these delivery ids. */
+  /** Claims the newest status card of the turn so the final reply can update it in place. */
+  claimStatusCard?: (
+    client: LarkRestClient,
+    externalId: string,
+    deliveryIds: readonly string[]
+  ) => Promise<string | undefined>
+  /** Recalls the live status card of the turn that answers these delivery ids when no reply card is sent. */
   recallStatusCard: (
     client: LarkRestClient,
     externalId: string,
@@ -177,24 +184,32 @@ export class LarkReplyDrainer {
   ): Promise<void> {
     const { outcome, answerDeliveryId, tookMs } = row.fill
     const externalId = row.conversation.externalId
-    await this.deps.recallStatusCard(client, externalId, deliveryIds)
     const markdown = localReplyText(row.fill)
-    if (markdown === null) {
+    const target =
+      markdown !== null
+        ? resolveLarkDeliveryTarget(
+            this.deps.stateStore,
+            this.deps.getBotNameForApp,
+            appId,
+            externalId
+          )
+        : null
+    if (markdown === null || !target) {
+      await this.deps.recallStatusCard(client, externalId, deliveryIds)
       return
     }
-    const target = resolveLarkDeliveryTarget(
-      this.deps.stateStore,
-      this.deps.getBotNameForApp,
-      appId,
-      externalId
-    )
-    if (!target) {
-      return
-    }
+    const statusMessageId = this.deps.claimStatusCard
+      ? await this.deps.claimStatusCard(client, externalId, deliveryIds)
+      : (await this.deps.recallStatusCard(client, externalId, deliveryIds), undefined)
+    const updateStatusCard = statusMessageId
+      ? (card: LarkCard2) =>
+          updateOrRecallStatusCard(client, this.deps.stateStore, appId, statusMessageId, card)
+      : undefined
     if (outcome === 'no_answer') {
-      await deliverLarkMessage(client, target, 'interactive', buildNoteCard(markdown), {
+      await deliverLarkCard(client, target, buildNoteCard(markdown), {
         replyInThreadDisabled: this.deps.replyInThreadDisabled,
-        uuid: answerDeliveryId
+        uuid: answerDeliveryId,
+        updateStatusCard
       })
       return
     }
@@ -204,7 +219,8 @@ export class LarkReplyDrainer {
         : target.botName
     await deliverLarkAnswer(client, target, markdown, footerText, {
       replyInThreadDisabled: this.deps.replyInThreadDisabled,
-      uuid: answerDeliveryId
+      uuid: answerDeliveryId,
+      updateStatusCard
     })
   }
 

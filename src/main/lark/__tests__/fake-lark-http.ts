@@ -11,6 +11,7 @@ export type FakeLarkAppConfig = {
   replyInThreadUnsupported?: boolean
   recalledMessageIds?: string[]
   reactionError?: { httpStatus: number; code: number; msg: string }
+  patchError?: { httpStatus: number; code: number; msg: string }
   chats?: { chatId: string; name: string; members: { openId: string; name: string }[] }[]
 }
 
@@ -221,6 +222,13 @@ export function handleFakeLarkHttp(
   }
   const msgMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)$/.exec(path)
   if (msgMatch && (req.method === 'PATCH' || req.method === 'DELETE')) {
+    if (req.method === 'PATCH' && app.patchError) {
+      sendJson(res, app.patchError.httpStatus, {
+        code: app.patchError.code,
+        msg: app.patchError.msg
+      })
+      return
+    }
     const data = req.method === 'PATCH' ? readFakeRecord(body) : {}
     state.ops.push({
       kind: req.method === 'PATCH' ? 'patch' : 'delete',
