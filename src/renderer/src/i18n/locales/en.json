@@ -17,6 +17,7 @@
     "connectSsh": "Connect to this workspace’s SSH host, then try again.",
     "sshUnavailable": "Terminal launch is unavailable on this SSH host. Open a terminal in the workspace and start the agent there.",
     "reconnectServer": "Reconnect to this workspace’s Orca server, then try again.",
+    "wakeHost": "Wake this WSL host, then try again.",
     "updateServer": "Update Orca on this workspace’s server, then try again.",
     "checkSettings": "Check the agent’s launch settings, then try again.",
     "invalidArgs": "The CLI arguments for {{value0}} have an unclosed quote. Fix them, then try again.",
@@ -4433,6 +4434,7 @@
         "relayedWslHostMachineOffline": "Orca on {{machine}} isn’t connected. Reconnect to it, then try again.",
         "relayedWslHostNeedsUpdate": "Update Orca in this WSL host on {{machine}} to launch agents on it from here.",
         "relayedWslHostStopped": "This WSL host is stopped. Start it in Orca on {{machine}}, then try again.",
+        "relayedWslHostAsleep": "{{distro}} on {{machine}} is asleep. Wake it to continue.",
         "relayedWslHostUnreachable": "{{machine}} can’t reach this WSL host right now. If it’s stopped, start it in Orca on {{machine}}, then try again."
       },
       "fileOwnerRuntimeTarget": {
@@ -14844,7 +14846,6 @@
         "LinearAgentSkillPane": {
           "title": "Linear",
           "description": "How Linear works in Orca: browse issues, start linked workspaces, and let agents update tickets with /orca-linear.",
-          "skillTitle": "Linear skill",
           "howToUse": "Example prompts",
           "howToUseDescription": "Click a card to copy a prompt. Use these in a Linear-linked worktree after the skill is installed.",
           "manageConnectionHint": "Review connected Linear workspaces and API keys in",
@@ -15164,7 +15165,7 @@
           "manageKeys": "Manage keys",
           "addAccess": "Add access",
           "setupSkillTitle": "2. Install the agent skill",
-          "setupSkillBody": "Gives coding agents /orca-linear for reading, updates, triage, and attaching pull or merge requests.",
+          "setupSkillBody": "Agents use /orca-linear to triage issues, post updates, and link pull or merge requests.",
           "setupVisibleTitle": "3. Show Linear in Tasks",
           "setupVisibleBody": "Keeps Linear in the Tasks source picker and sidebar shortcuts.",
           "setupTitle": "Setup checklist",
@@ -27815,6 +27816,7 @@
       "notSignedIn": "{{agent}} is out of usage. Your other accounts need signing in again before Orca can switch.",
       "couldNotCheck": "Couldn't check the other {{agent}} accounts, so this chat stays on this one.",
       "historyCannotMove": "{{agent}} is out of usage, but this chat can't continue on another account. Start a new chat to use one.",
+      "staysOnProfile": "This chat stays on {{from}}. New chats use {{to}}.",
       "onwardMoved": "{{from}} isn't signed in. Switched to {{to}}.",
       "onwardStopped": "{{from}} isn't signed in, and no other {{agent}} account is ready. Sign in to {{from}} to continue."
     },
@@ -29030,6 +29032,11 @@
       "pathConflictUnnamed": "Moving projects to the {{distro}} host is paused: a project is already on the host as a different project. Remove one of them, then Check again.",
       "autoMovedNotice": "Orca moved your {{distro}} projects to its WSL host while you were away.",
       "autoMovedNoticeDetail": "They open from the host now. The sidebar lists them under Moved to WSL hosts.",
+      "autoMovedNoticeSkipped_one": "{{count}} project stayed on this computer because its folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
+      "autoMovedNoticeSkipped_other": "{{count}} projects stayed on this computer because their folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
+      "autoMovedNoticeSkippedNamed_one": "{{count}} project stayed on this computer because its folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
+      "autoMovedNoticeSkippedNamed_other": "{{count}} projects stayed on this computer because their folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
+      "autoMovedNoticeSkippedNamesMore": "{{names}} and {{others}} more",
       "autoMovedNoticeOk": "OK",
       "autoStoppedNotice": "Orca stopped moving your {{distro}} projects on its own.",
       "autoStoppedNoticeDetail": "Check the {{distro}} host in Settings, then choose Check again."
@@ -31641,6 +31648,7 @@
       "stopCouldNotBeConfirmed": "Stop could not be confirmed.",
       "useEachBotSNativeSessionForCommands": "Use each bot’s native session for commands.",
       "attachmentsHostTooOld": "{{host}} needs an update to attach files in group chats.",
+      "attachmentsHostUnreachable": "Can't reach {{host}}. Check that it's online and connected, then try again.",
       "loadEarlierMessages": "Load earlier messages",
       "loadingGroup": "Loading group…",
       "manageMembers": "Manage members",

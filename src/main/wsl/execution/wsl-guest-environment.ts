@@ -29,7 +29,9 @@ type ProbeOutcome =
   | { kind: 'transient' }
 
 const inFlight = new Map<string, Promise<WslGuestEnvironment | null>>()
+const inFlightRefresh = new Map<string, Promise<WslGuestEnvironment | null>>()
 const resolved = new Map<string, WslGuestEnvironment>()
+const refreshVersion = new Map<string, number>()
 const retryAfter = new Map<string, number>()
 // A later caller with materially more budget deserves a retry after a starved probe.
 const probedWithBudget = new Map<string, number>()
@@ -93,34 +95,42 @@ function cacheKey(distro: string | undefined): string {
 export function getWslGuestEnvironment(
   distro: string | undefined,
   /** Respect the caller's remaining budget or probing may consume all time reserved for its actual command. */
-  budgetMs = PROBE_TIMEOUT_MS
+  budgetMs = PROBE_TIMEOUT_MS,
+  /** `'refresh'` re-probes atomically without evicting `resolved` for concurrent cached callers. */
+  mode: 'cached' | 'refresh' = 'cached'
 ): Promise<WslGuestEnvironment | null> {
   const key = cacheKey(distro)
-  const cached = resolved.get(key)
-  if (cached) {
-    return Promise.resolve(cached)
-  }
-  const retry = retryAfter.get(key)
-  if (retry !== undefined && Date.now() >= retry) {
-    inFlight.delete(key)
-    retryAfter.delete(key)
-    probedWithBudget.delete(key)
-  }
-  // Retry failed probes with >1.5x budget: meaningful headroom without reprobes for every caller.
-  const failedBudget = probedWithBudget.get(key)
-  if (failedBudget !== undefined && budgetMs > failedBudget * 1.5) {
-    inFlight.delete(key)
-    retryAfter.delete(key)
-    probedWithBudget.delete(key)
+  const isRefresh = mode === 'refresh'
+  if (!isRefresh) {
+    const cached = resolved.get(key)
+    if (cached) {
+      return Promise.resolve(cached)
+    }
+    const retry = retryAfter.get(key)
+    if (retry !== undefined && Date.now() >= retry) {
+      inFlight.delete(key)
+      retryAfter.delete(key)
+      probedWithBudget.delete(key)
+    }
+    // Retry failed probes with >1.5x budget: meaningful headroom without reprobes for every caller.
+    const failedBudget = probedWithBudget.get(key)
+    if (failedBudget !== undefined && budgetMs > failedBudget * 1.5) {
+      inFlight.delete(key)
+      retryAfter.delete(key)
+      probedWithBudget.delete(key)
+    }
+
+    // Dropping in-flight failures must not bypass cooldown and recreate the spawn burst.
+    const cooldown = retryAfter.get(key)
+    if (cooldown !== undefined && Date.now() < cooldown && !inFlight.has(key)) {
+      return Promise.resolve(resolved.get(key) ?? null)
+    }
   }
 
-  // Dropping in-flight failures must not bypass cooldown and recreate the spawn burst.
-  const cooldown = retryAfter.get(key)
-  if (cooldown !== undefined && Date.now() < cooldown && !inFlight.has(key)) {
-    return Promise.resolve(resolved.get(key) ?? null)
-  }
-
-  const existing = inFlight.get(key)
+  const flightMap = isRefresh ? inFlightRefresh : inFlight
+  const existing = isRefresh
+    ? (inFlightRefresh.get(key) ?? inFlight.get(key))
+    : (inFlight.get(key) ?? inFlightRefresh.get(key))
   if (existing) {
     // Join only within this caller's budget, not the starter's deadline.
     let timer: ReturnType<typeof setTimeout>
@@ -132,31 +142,42 @@ export function getWslGuestEnvironment(
       })
     ]).finally(() => clearTimeout(timer))
   }
+  const startRefreshVersion = refreshVersion.get(key) ?? 0
   // Publish before awaiting to collapse bursts; convert spawn rejection to transient or the cached rejection wedges WSL until restart.
   const probe = probeGuestEnvironment(distro, budgetMs)
     .catch((): ProbeOutcome => ({ kind: 'transient' }))
     .then((outcome) => {
-      if (inFlight.get(key) !== probe) {
+      if (flightMap.get(key) !== probe) {
         return outcome.kind === 'resolved' ? outcome.environment : null
       }
       if (outcome.kind === 'resolved') {
+        if (!isRefresh && (refreshVersion.get(key) ?? 0) !== startRefreshVersion) {
+          return resolved.get(key) ?? outcome.environment
+        }
+        if (isRefresh) {
+          refreshVersion.set(key, (refreshVersion.get(key) ?? 0) + 1)
+        }
         resolved.set(key, outcome.environment)
         retryAfter.delete(key)
         probedWithBudget.delete(key)
         return outcome.environment
+      }
+      if (isRefresh) {
+        return null
       }
       retryAfter.set(
         key,
         Date.now() + (outcome.kind === 'transient' ? TRANSIENT_RETRY_MS : REJECTED_RETRY_MS)
       )
       probedWithBudget.set(key, budgetMs)
-      // Discard transient null promises so cooldown and larger-budget escape can permit a new probe.
-      if (outcome.kind === 'transient' && inFlight.get(key) === probe) {
-        inFlight.delete(key)
-      }
       return null
     })
-  inFlight.set(key, probe)
+    .finally(() => {
+      if (flightMap.get(key) === probe) {
+        flightMap.delete(key)
+      }
+    })
+  flightMap.set(key, probe)
   return probe
 }
 
@@ -165,14 +186,18 @@ export function invalidateWslGuestEnvironment(distro?: string, all = false): voi
   // Undefined means default distro; a separate all flag avoids evicting every distro on default Refresh.
   if (all) {
     inFlight.clear()
+    inFlightRefresh.clear()
     resolved.clear()
+    refreshVersion.clear()
     retryAfter.clear()
     probedWithBudget.clear()
     return
   }
   const key = cacheKey(distro)
   inFlight.delete(key)
+  inFlightRefresh.delete(key)
   resolved.delete(key)
+  refreshVersion.delete(key)
   retryAfter.delete(key)
   probedWithBudget.delete(key)
 }

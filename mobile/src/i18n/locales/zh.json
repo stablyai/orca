@@ -4513,7 +4513,9 @@
       "waitMoment": "请稍候",
       "pickDropsApprovals": "该智能体无法在操作前请求批准，而此聊天要求批准，因此将继续使用当前智能体。",
       "pickUnavailable": "运行此聊天的电脑无法使用所选智能体，因此会继续使用当前智能体。请在该电脑上安装所选智能体或选择其他智能体。",
-      "requestLimit": "Orca 已达到请求上限。"
+      "requestLimit": "Orca 已达到请求上限。",
+      "workerTaskOpen": "此对话仍有未完成的工作任务。",
+      "waitForWorkerTask": "请在该任务结束后重试。"
     },
     "workerAutoClose": {
       "badge": "工作者",
@@ -5695,7 +5697,7 @@
       "loadingLabels": "正在加载标签…",
       "noAssignableUsers": "未找到此仓库中可指派的用户",
       "noLabels": "此仓库没有标签",
-      "none": "没有任何",
+      "none": "无",
       "removeLabels": "移除标签，以英文逗号分隔",
       "removeUsernames": "移除用户名，以英文逗号分隔",
       "saveTitle": "保存标题",
@@ -5822,7 +5824,11 @@
       "backToFilter": "返回筛选",
       "which": "范围",
       "show": "显示",
-      "whichAfterSearch": "范围（清除搜索后可更改）"
+      "whichAfterSearch": "范围（清除搜索后可更改）",
+      "gitlabInbox": "收件箱来源",
+      "gitlabInboxDefault": "默认检出",
+      "gitlabInboxScope": "所选账户的所有待办事项",
+      "gitlabInboxUnavailable": "不可用"
     },
     "itemComments": {
       "noComments": "暂无评论",
@@ -6172,7 +6178,8 @@
       "loadLinearContextFailed": "加载 Linear 上下文失败",
       "loadMoreGitHubTasksFailed": "加载更多 GitHub 任务失败",
       "loadTasksFailed": "加载任务失败",
-      "updateIssueSourceFailed": "更新议题源失败"
+      "updateIssueSourceFailed": "更新议题源失败",
+      "gitlabInboxSourceUnavailable": "所选收件箱来源不可用。"
     },
     "projectBoard": {
       "addProjectFailed": "添加项目失败。",

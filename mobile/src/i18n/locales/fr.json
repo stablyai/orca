@@ -4641,7 +4641,9 @@
       "waitForTurn": "Attendez que l'agent ait fini de répondre, ou arrêtez-le.",
       "waitMoment": "Patientez un instant.",
       "pickDropsApprovals": "Cet agent ne peut pas demander d’autorisation avant d’agir, et ce chat demande votre approbation ; il conserve donc son agent actuel.",
-      "pickUnavailable": "Cet agent n’est pas disponible sur l’ordinateur qui exécute ce chat ; ce chat conserve donc son agent actuel. Installez-le là-bas ou choisissez un autre agent."
+      "pickUnavailable": "Cet agent n’est pas disponible sur l’ordinateur qui exécute ce chat ; ce chat conserve donc son agent actuel. Installez-le là-bas ou choisissez un autre agent.",
+      "workerTaskOpen": "Ce chat a encore une tâche de worker ouverte.",
+      "waitForWorkerTask": "Réessayez une fois cette tâche terminée."
     },
     "workerAutoClose": {
       "badge": "Worker",
@@ -5742,7 +5744,11 @@
       "backToFilter": "Retour au filtre",
       "which": "Filtre",
       "show": "Afficher",
-      "whichAfterSearch": "Filtre (effacez la recherche pour en changer)"
+      "whichAfterSearch": "Filtre (effacez la recherche pour en changer)",
+      "gitlabInbox": "Source de la boîte de réception",
+      "gitlabInboxDefault": "Copie locale par défaut",
+      "gitlabInboxScope": "Toutes les tâches à faire du compte sélectionné",
+      "gitlabInboxUnavailable": "Indisponible"
     },
     "itemComments": {
       "noComments": "Aucun commentaire pour l'instant",
@@ -6338,7 +6344,8 @@
       "loadLinearContextFailed": "Échec du chargement du contexte Linear",
       "loadMoreGitHubTasksFailed": "Échec du chargement de plus de tâches GitHub",
       "loadTasksFailed": "Échec du chargement des tâches",
-      "updateIssueSourceFailed": "Échec de la mise à jour de la source d'issues"
+      "updateIssueSourceFailed": "Échec de la mise à jour de la source d'issues",
+      "gitlabInboxSourceUnavailable": "La source de boîte de réception sélectionnée n’est pas disponible."
     },
     "projectBoard": {
       "addProjectFailed": "Échec de l'ajout du projet.",
