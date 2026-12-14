@@ -12,13 +12,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import {
   getIndexedAllWorktrees,
-  getIndexedWorktreeById,
-  getIndexedWorktreeMap
+  getIndexedWorktreeById
 } from '@/store/slices/worktrees/listing/worktree-catalog-index'
-import { compareWorktreeDisplayName } from '../../../../../shared/worktree/display-name-order'
 import '@/components/sidebar/workspace-card/activity/worktree-card-empty-inputs'
 import { branchDisplayName } from '@/components/sidebar/workspace-card/identity/worktree-branch-display'
-import { getCyclicProjectedWorktreeLineageIds } from '../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
 import {
   clampWorktreeParentPickerIndex,
   filterWorktreeParentCandidates
@@ -28,18 +25,8 @@ import {
   COMBOBOX_POPOVER_SURFACE,
   PICKER_ROW_TITLE_CLASS
 } from '../type-ahead/type-ahead-combobox-styles'
-import {
-  sharesWorktreeLineageBoundary,
-  type WorktreeLineageBoundary
-} from '../../../../../shared/worktree/lineage/resolved-worktree-lineage'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import {
-  getRepoExecutionHostId,
-  getWorktreeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { isCrossStoreCreateParent } from '@/components/sidebar/workspace-actions/parenting/worktree-parent-candidates'
 import { ParentMachineBadge } from '@/components/sidebar/workspace-actions/parenting/ParentMachineBadge'
 import {
   getWorktreeHostIdentity,
@@ -49,14 +36,18 @@ import type {
   ComposerParentWorktreePickerProps,
   ParentWorktreeCandidateListProps
 } from './composer-parent-worktree-picker-props'
-import { getFolderWorkspaceSubtreeIds } from './composer-parent-worktree-subtree'
+import {
+  buildParentPickerRows,
+  parentPickerRowKey,
+  stepParentPickerRow
+} from './composer-parent-worktree-project-groups'
+import { useComposerParentWorktreeCandidates } from './use-composer-parent-worktree-candidates'
 
-// Own sizes, not the sidebar parent picker's: 40px title + subtitle rows, 28px None, 6 rows in view.
+// Own sizes, not the sidebar parent picker's: 40px title + subtitle rows, 28px None and headings, 6 rows in view.
 const CANDIDATE_ROW_HEIGHT = 40
-const NO_PARENT_ROW_HEIGHT = 28
+const ROW_HEIGHT_BY_KIND = { none: 28, project: 28, candidate: CANDIDATE_ROW_HEIGHT } as const
 const LIST_PADDING = 4
 const LIST_MAX_HEIGHT = 6 * CANDIDATE_ROW_HEIGHT + 2 * LIST_PADDING
-const NO_PARENT_ROW_KEY = 'no-parent'
 
 function ComposerParentWorktreePickerImpl({
   repoId,
@@ -198,86 +189,43 @@ function ParentWorktreeCandidateList({
   onSelect
 }: ParentWorktreeCandidateListProps): React.JSX.Element {
   const t = useTranslate()
-  const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const repoMap = useRepoMap()
-  const worktreeLineageById = useAppStore((s) => s.worktreeLineageById)
-  const workspaceLineageByChildKey = useAppStore((s) => s.workspaceLineageByChildKey)
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const optionIdPrefix = `${useId()}option`
   const [search, setSearch] = useState('')
   const [highlightedIndex, setHighlightedIndex] = useState(0)
 
-  const { candidates, valueOf, isCrossStoreCandidate } = useMemo(() => {
-    // Legacy rows inherit their real repo host, including candidates from another project.
-    const childRepo = repoMap.get(repoId)
-    const childBoundary: WorktreeLineageBoundary = {
-      hostId: executionHostId ?? (childRepo ? getRepoExecutionHostId(childRepo) : undefined)
-    }
-    const isCrossStoreCandidate = (candidate: Worktree): boolean =>
-      isCrossStoreCreateParent(childBoundary.hostId, candidate)
-    const worktreeMap = getIndexedWorktreeMap(worktreesByRepo)
-    const cyclicLineageIds = getCyclicProjectedWorktreeLineageIds(worktreeLineageById, worktreeMap)
-    const folderSubtreeIds = activeFolderWorkspaceId
-      ? getFolderWorkspaceSubtreeIds(
-          activeFolderWorkspaceId,
-          workspaceLineageByChildKey,
-          worktreeLineageById,
-          worktreeMap
-        )
-      : null
-    const listed = getIndexedAllWorktrees(worktreesByRepo)
-      .filter(
-        (candidate) =>
-          !candidate.isArchived &&
-          !isWorktreeRetiredByRemoval(candidate) &&
-          ((folderSubtreeIds === null && isCrossStoreCandidate(candidate)) ||
-            (sharesWorktreeLineageBoundary(childBoundary, {
-              ...candidate,
-              hostId: getWorktreeExecutionHostId(candidate, repoMap.get(candidate.repoId))
-            }) &&
-              !cyclicLineageIds.has(candidate.id) &&
-              (folderSubtreeIds === null || folderSubtreeIds.has(candidate.id))))
-      )
-      .sort(compareWorktreeDisplayName)
-    return {
-      candidates: listed,
-      valueOf: (candidate: Worktree): string =>
-        isCrossStoreCandidate(candidate) ? getWorktreeHostIdentity(candidate) : candidate.id,
-      isCrossStoreCandidate
-    }
-  }, [
-    activeFolderWorkspaceId,
-    executionHostId,
-    repoId,
-    repoMap,
-    workspaceLineageByChildKey,
-    worktreeLineageById,
-    worktreesByRepo
-  ])
+  const { groups, candidates, valueOf, isCrossStoreCandidate } =
+    useComposerParentWorktreeCandidates({ repoId, executionHostId, activeFolderWorkspaceId })
 
-  const filtered = useMemo(
-    () => filterWorktreeParentCandidates(candidates, search, repoMap),
-    [candidates, search, repoMap]
+  // Search results stay ranked (ties keep project order), so headings would split the best match from its peers.
+  const rows = useMemo(
+    () =>
+      buildParentPickerRows(
+        groups,
+        search.trim() ? filterWorktreeParentCandidates(candidates, search, repoMap) : null
+      ),
+    [groups, candidates, search, repoMap]
   )
-  const activeIndex = clampWorktreeParentPickerIndex(highlightedIndex, filtered.length + 1)
+  const clampedIndex = clampWorktreeParentPickerIndex(highlightedIndex, rows.length)
+  // A catalog update while open can shift a heading under the highlight.
+  const activeIndex =
+    rows[clampedIndex]?.kind === 'project'
+      ? stepParentPickerRow(rows, clampedIndex, 1)
+      : clampedIndex
 
-  // Virtualize None at index 0; external rows would shift geometry and make scrollToIndex land short.
+  // Virtualize None and headings as rows; external rows would shift geometry and make scrollToIndex land short.
   const virtualizer = useVirtualizer({
-    count: filtered.length + 1,
+    count: rows.length,
     getScrollElement: () => listRef.current,
-    estimateSize: (index) => (index === 0 ? NO_PARENT_ROW_HEIGHT : CANDIDATE_ROW_HEIGHT),
+    estimateSize: (index) => ROW_HEIGHT_BY_KIND[rows[index]?.kind ?? 'candidate'],
     overscan: PICKER_ROW_OVERSCAN,
     paddingStart: LIST_PADDING,
     paddingEnd: LIST_PADDING,
     scrollPaddingStart: LIST_PADDING,
     scrollPaddingEnd: LIST_PADDING,
-    getItemKey: (index) =>
-      index === 0
-        ? NO_PARENT_ROW_KEY
-        : filtered[index - 1]
-          ? getWorktreeHostIdentity(filtered[index - 1])
-          : index,
+    getItemKey: (index) => (rows[index] ? parentPickerRowKey(rows[index]) : index),
     // Seed the viewport until the popover measures next frame to avoid blank first paint.
     initialRect: { width: 0, height: LIST_MAX_HEIGHT }
   })
@@ -309,26 +257,26 @@ function ParentWorktreeCandidateList({
       const navigate = (nextIndex: number): void => {
         event.preventDefault()
         event.stopPropagation()
-        moveHighlight(clampWorktreeParentPickerIndex(nextIndex, filtered.length + 1))
+        moveHighlight(clampWorktreeParentPickerIndex(nextIndex, rows.length))
       }
       if (event.key === 'ArrowDown') {
-        navigate(activeIndex + 1)
+        navigate(stepParentPickerRow(rows, activeIndex, 1))
       } else if (event.key === 'ArrowUp') {
-        navigate(activeIndex - 1)
+        navigate(stepParentPickerRow(rows, activeIndex, -1))
       } else if (event.key === 'Home') {
         navigate(0)
       } else if (event.key === 'End') {
-        navigate(filtered.length)
+        navigate(rows.length - 1)
       } else if (event.key === 'Enter') {
-        const candidate = activeIndex === 0 ? null : filtered[activeIndex - 1]
-        if (activeIndex === 0 || candidate) {
+        const row = rows[activeIndex]
+        if (row && row.kind !== 'project') {
           event.preventDefault()
           event.stopPropagation()
-          onSelect(candidate ? valueOf(candidate) : null)
+          onSelect(row.kind === 'candidate' ? valueOf(row.candidate) : null)
         }
       }
     },
-    [activeIndex, filtered, moveHighlight, onSelect, valueOf]
+    [activeIndex, rows, moveHighlight, onSelect, valueOf]
   )
 
   // cmdk points aria-activedescendant at its empty registry; restore our virtual selection after each commit.
@@ -360,10 +308,29 @@ function ParentWorktreeCandidateList({
         <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
           {virtualRows.map((virtualRow) => {
             const rowIndex = virtualRow.index
-            const candidate = rowIndex === 0 ? null : filtered[rowIndex - 1]
-            if (rowIndex !== 0 && !candidate) {
+            const row = rows[rowIndex]
+            if (!row) {
               return null
             }
+            if (row.kind === 'project') {
+              return (
+                <div
+                  key={virtualRow.key}
+                  role="presentation"
+                  className="absolute top-0 right-1 left-1 flex items-end pr-1 pb-1 pl-1.5 text-xs font-medium text-muted-foreground"
+                  style={{
+                    height: virtualRow.size,
+                    transform: `translateY(${virtualRow.start}px)`
+                  }}
+                >
+                  <span className="truncate">
+                    {row.group.label ??
+                      t('auto.components.ComposerParentWorktreePicker.otherProjects', 'Other')}
+                  </span>
+                </div>
+              )
+            }
+            const candidate = row.kind === 'candidate' ? row.candidate : null
             const isHighlighted = rowIndex === activeIndex
             return (
               <div
@@ -414,7 +381,7 @@ function ParentWorktreeCandidateList({
             )
           })}
         </div>
-        {filtered.length === 0 && search.trim().length > 0 ? (
+        {rows.length === 1 && search.trim().length > 0 ? (
           <div className="py-6 text-center text-sm text-muted-foreground">
             {t('auto.components.ComposerParentWorktreePicker.noMatches', 'No matches.')}
           </div>
