@@ -7,13 +7,20 @@ import {
 } from '../src/notifications/delivery-policy/notification-viewing-policy'
 import { useCallback, useEffect, useRef } from 'react'
 import { View } from 'react-native'
-import { Stack, useGlobalSearchParams, usePathname, type ErrorBoundaryProps } from 'expo-router'
+import {
+  Stack,
+  ThemeProvider,
+  useGlobalSearchParams,
+  usePathname,
+  type ErrorBoundaryProps
+} from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import * as SplashScreen from 'expo-splash-screen'
 import * as Notifications from 'expo-notifications'
 import { startMobileAppearance } from '../src/theme/mobile-appearance'
 import { themedStyleSheet, useThemedStyles } from '../src/theme/themed-styles'
 import { useMobileColorScheme, useMobileColors } from '../src/theme/use-mobile-color-scheme'
+import { navigationThemeForScheme } from '../src/theme/navigation-theme'
 import { OrcaLogo } from '../src/components/icons/OrcaLogo'
 import { RpcClientProvider } from '../src/transport/connection/client-context'
 import { OrcaQueryProvider } from '../src/query/orca-query-provider'
@@ -225,61 +232,63 @@ export default function RootLayout() {
         <View style={styles.root} onLayout={onNavigatorLayout}>
           <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
           <NativeScreenErrorBoundary>
-            <SideRailProvider>
-              <SideSafeArea>
-                <Stack
-                  screenOptions={{
-                    headerStyle: { backgroundColor: colors.bgPanel },
-                    headerTintColor: colors.textPrimary,
-                    headerTitleStyle: { fontSize: 16, fontWeight: '600' },
-                    contentStyle: { backgroundColor: colors.bgBase },
-                    headerShadowVisible: false
-                    // Leave orientation unset: react-native-screens overrides rotation lock even for default; Android manifest fullUser honors the user’s setting.
-                  }}
-                >
-                  <Stack.Screen
-                    name="index"
-                    options={{
-                      headerShown: false,
-                      headerTitle: () => <OrcaLogo size={22} />
+            <ThemeProvider value={navigationThemeForScheme(colorScheme)}>
+              <SideRailProvider>
+                <SideSafeArea>
+                  <Stack
+                    screenOptions={{
+                      headerStyle: { backgroundColor: colors.bgPanel },
+                      headerTintColor: colors.textPrimary,
+                      headerTitleStyle: { fontSize: 16, fontWeight: '600' },
+                      contentStyle: { backgroundColor: colors.bgBase },
+                      headerShadowVisible: false
+                      // Leave orientation unset: react-native-screens overrides rotation lock even for default; Android manifest fullUser honors the user’s setting.
                     }}
-                  />
-                  <Stack.Screen name="pair-scan" options={{ headerShown: false }} />
-                  <Stack.Screen name="pair" options={{ headerShown: false }} />
-                  <Stack.Screen name="pair-confirm" options={{ headerShown: false }} />
-                  <Stack.Screen
-                    name="mobile-onboarding"
-                    options={{ headerShown: false, presentation: 'modal', gestureEnabled: false }}
-                  />
-                  <Stack.Screen name="settings" options={{ headerShown: false }} />
-                  <Stack.Screen name="appearance-settings" options={{ headerShown: false }} />
-                  <Stack.Screen name="terminal-settings" options={{ headerShown: false }} />
-                  <Stack.Screen name="terminal-font-settings" options={{ headerShown: false }} />
-                  <Stack.Screen name="terminal-keys" options={{ headerShown: false }} />
-                  <Stack.Screen name="native-chat-settings" options={{ headerShown: false }} />
-                  <Stack.Screen name="browser-settings" options={{ headerShown: false }} />
-                  <Stack.Screen name="voice-settings" options={{ headerShown: false }} />
-                  <Stack.Screen name="notifications" options={{ headerShown: false }} />
-                  <Stack.Screen name="troubleshoot" options={{ headerShown: false }} />
-                  <Stack.Screen name="troubleshoot-issue" options={{ headerShown: false }} />
-                  <Stack.Screen name="connection-log" options={{ headerShown: false }} />
-                  <Stack.Screen name="about" options={{ headerShown: false }} />
-                  <Stack.Screen name="h" options={{ headerShown: false }} />
-                  <Stack.Screen
-                    name="new-workspace"
-                    options={{
-                      headerShown: false,
-                      // Draws nothing of its own: the drawer is the page's, over Home.
-                      presentation: 'transparentModal',
-                      animation: 'none',
-                      contentStyle: { backgroundColor: 'transparent' }
-                    }}
-                  />
-                </Stack>
-              </SideSafeArea>
-              {/* Last, so its waiting drawer sits above whatever screen the link landed on. */}
-              <BotLinkRouter />
-            </SideRailProvider>
+                  >
+                    <Stack.Screen
+                      name="index"
+                      options={{
+                        headerShown: false,
+                        headerTitle: () => <OrcaLogo size={22} />
+                      }}
+                    />
+                    <Stack.Screen name="pair-scan" options={{ headerShown: false }} />
+                    <Stack.Screen name="pair" options={{ headerShown: false }} />
+                    <Stack.Screen name="pair-confirm" options={{ headerShown: false }} />
+                    <Stack.Screen
+                      name="mobile-onboarding"
+                      options={{ headerShown: false, presentation: 'modal', gestureEnabled: false }}
+                    />
+                    <Stack.Screen name="settings" options={{ headerShown: false }} />
+                    <Stack.Screen name="appearance-settings" options={{ headerShown: false }} />
+                    <Stack.Screen name="terminal-settings" options={{ headerShown: false }} />
+                    <Stack.Screen name="terminal-font-settings" options={{ headerShown: false }} />
+                    <Stack.Screen name="terminal-keys" options={{ headerShown: false }} />
+                    <Stack.Screen name="native-chat-settings" options={{ headerShown: false }} />
+                    <Stack.Screen name="browser-settings" options={{ headerShown: false }} />
+                    <Stack.Screen name="voice-settings" options={{ headerShown: false }} />
+                    <Stack.Screen name="notifications" options={{ headerShown: false }} />
+                    <Stack.Screen name="troubleshoot" options={{ headerShown: false }} />
+                    <Stack.Screen name="troubleshoot-issue" options={{ headerShown: false }} />
+                    <Stack.Screen name="connection-log" options={{ headerShown: false }} />
+                    <Stack.Screen name="about" options={{ headerShown: false }} />
+                    <Stack.Screen name="h" options={{ headerShown: false }} />
+                    <Stack.Screen
+                      name="new-workspace"
+                      options={{
+                        headerShown: false,
+                        // Draws nothing of its own: the drawer is the page's, over Home.
+                        presentation: 'transparentModal',
+                        animation: 'none',
+                        contentStyle: { backgroundColor: 'transparent' }
+                      }}
+                    />
+                  </Stack>
+                </SideSafeArea>
+                {/* Last, so its waiting drawer sits above whatever screen the link landed on. */}
+                <BotLinkRouter />
+              </SideRailProvider>
+            </ThemeProvider>
             {isRetiredGithubAndroidApp ? <AppMoveScreen /> : null}
           </NativeScreenErrorBoundary>
         </View>

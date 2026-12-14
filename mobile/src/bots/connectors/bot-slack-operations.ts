@@ -6,7 +6,8 @@ import {
   ConnectorBotSlackPostAsResponse,
   ConnectorBotSlackStateResponse,
   ConnectorSlackGrantResponse,
-  sanitizeSlackRefusalDetail
+  sanitizeSlackRefusalDetail,
+  slackFailureCarriesDetail
 } from '../../../../src/shared/connector-bot-slack-contract'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
@@ -21,8 +22,9 @@ const hostRefusal = z
     detail: z.string().optional().catch(undefined)
   })
   .transform((reply): { ok: false; error: string; detail?: string; [key: string]: unknown } => {
-    const detail =
-      reply.error === 'slack_refused' ? sanitizeSlackRefusalDetail(reply.detail) : undefined
+    const detail = slackFailureCarriesDetail(reply.error)
+      ? sanitizeSlackRefusalDetail(reply.detail)
+      : undefined
     if (detail !== undefined) {
       return { ...reply, detail }
     }

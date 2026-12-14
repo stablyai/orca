@@ -2,6 +2,8 @@ import type { spawnCodexAppServerConnection } from '../codex-app-server-connecti
 import type { CodexAppServerConnectionHandlers } from '../codex-app-server-connection-types'
 import { CodexAppServerTimeoutError } from '../codex-app-server-request-error'
 import { reportCodexSharedServerProblem } from '../codex-server-launch-telemetry'
+import type { CodexSharedServer } from './codex-shared-server'
+import { codexSharedServerProblemFacts } from './codex-shared-server-problem-facts'
 
 /** A request with no answer, and no other frame from the server, for this long means it hung. */
 export const CODEX_SHARED_SERVER_HUNG_MS = 120_000
@@ -10,7 +12,7 @@ const READING_RECHECK_MS = 5_000
 export function armReadingDeadline(
   ms: number,
   pausedMs: () => number,
-  onExpired: () => void,
+  onExpired: (readerPaused: boolean) => void,
   keepWaiting?: () => boolean
 ): () => void {
   const startedAt = performance.now()
@@ -22,9 +24,10 @@ export function armReadingDeadline(
     if (keepWaiting?.() === false) {
       return
     }
-    const readingMs = performance.now() - startedAt - (pausedMs() - pausedAtStart)
+    const pausedDuration = pausedMs() - pausedAtStart
+    const readingMs = performance.now() - startedAt - pausedDuration
     if (readingMs >= ms) {
-      onExpired()
+      onExpired(pausedDuration > 0)
     } else {
       timer = setTimeout(check, Math.max(READING_RECHECK_MS, ms - readingMs))
       timer.unref?.()
@@ -39,7 +42,7 @@ export function armReadingDeadline(
  *  to a fresh server on its next message. */
 export function retiringHungCodexServers(
   connect: typeof spawnCodexAppServerConnection,
-  pausedMs: () => number
+  server: CodexSharedServer
 ): typeof spawnCodexAppServerConnection {
   return async (launch, handlers = {}, spawnImpl) => {
     let frames = 0
@@ -64,12 +67,15 @@ export function retiringHungCodexServers(
       const framesBefore = frames
       const cancel = armReadingDeadline(
         CODEX_SHARED_SERVER_HUNG_MS,
-        pausedMs,
-        () => {
+        server.pausedMs,
+        (readerPaused) => {
           console.warn(
             `[codex-shared-server] pid ${connection.pid ?? '?'} answered nothing for ${CODEX_SHARED_SERVER_HUNG_MS} ms after ${method}; retiring it`
           )
-          reportCodexSharedServerProblem('hang_retired')
+          reportCodexSharedServerProblem(
+            'hang_retired',
+            codexSharedServerProblemFacts(server, 'request_silent', { readerPaused })
+          )
           void connection.close()
         },
         () => frames === framesBefore && !connection.closed

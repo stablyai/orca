@@ -10,7 +10,7 @@ import {
   shouldInspectOuterWrapperForegroundProcess
 } from '../../../../shared/agent-status/process/foreground-wrapper-agent'
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
-import { readPaneConsoleProcessIds } from './console-attached-processes'
+import { readPaneConsoleProcessIds, type ReadConsoleProcessIds } from './console-attached-processes'
 import { candidateMatchesContextPath, normalizeContextPaths } from './context-path-match'
 import {
   queryWindowsPaneProcessInventory,
@@ -25,7 +25,7 @@ export type AgentForegroundResolutionOptions = {
   /** Force confirmation scans even when node-pty reports a recognized name. */
   forceProcessScan?: boolean
   /** Lazily proves which global descendants still belong to this ConPTY, attached through `memberPid`. */
-  readWindowsConsoleAttachedProcessIds?: (memberPid: number) => Promise<ReadonlySet<number> | null>
+  readWindowsConsoleAttachedProcessIds?: ReadConsoleProcessIds
   /** When the pane was spawned; without it an exited root's orphans cannot be tied to the pane. */
   paneSpawnedAtMs?: number
   /** A contradictory full-table command line proves cached anchor PID reuse. */
@@ -79,7 +79,12 @@ export async function resolveWindowsAgentForegroundProcessWithAvailability(
   const readConsole = options.readWindowsConsoleAttachedProcessIds
   if (hasRecognizedCandidate && readConsole) {
     // Job membership retains detached descendants; only console attachment can exclude their byte authority.
-    const consoleProcessIds = await readPaneConsoleProcessIds(shellPid, inventory, readConsole)
+    const consoleProcessIds = await readPaneConsoleProcessIds(
+      shellPid,
+      inventory,
+      (candidate) => recognizeWindowsProcessCandidate(candidate) !== null,
+      readConsole
+    )
     if (!consoleProcessIds) {
       return { available: false, processName: null }
     }

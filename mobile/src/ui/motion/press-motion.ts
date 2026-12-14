@@ -16,6 +16,17 @@ export function pressScaleStyle(pressed: boolean, reduceMotion: boolean) {
   }
 }
 
+const PRESSED_OPACITY = 0.85
+
+/** Button press: the scale plus a dim to 0.85. Reduce Motion drops the scale and keeps the dim. */
+export function pressScaleDimStyle(pressed: boolean, reduceMotion: boolean) {
+  return {
+    transform: [{ scale: pressed && !reduceMotion ? PRESSED_SCALE : 1 }],
+    opacity: pressed ? PRESSED_OPACITY : 1,
+    ...cssTransition(['transform', 'opacity'], pressed ? duration.press : duration.fast, ease.out)
+  }
+}
+
 /** Row tap: a highlight layer behind the row's content, on at once, fading out after. No scale. */
 export function rowHighlightStyle(pressed: boolean, colors: UiColors) {
   return {

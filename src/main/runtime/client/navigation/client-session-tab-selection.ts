@@ -303,20 +303,27 @@ export class ClientSessionTabSelectionStore {
   }
 
   migrateWorktree(oldWorktreeId: string, newWorktreeId: string): void {
-    if (oldWorktreeId === newWorktreeId) {
-      return
+    this.migrateWorktrees([[oldWorktreeId, newWorktreeId]])
+  }
+
+  migrateWorktrees(pairs: readonly (readonly [string, string])[]): void {
+    let changed = false
+    for (const [oldWorktreeId, newWorktreeId] of pairs) {
+      if (oldWorktreeId === newWorktreeId) {
+        continue
+      }
+      changed =
+        migrateClientSessionTabWorktree(
+          this.statesByClient,
+          oldWorktreeId,
+          newWorktreeId,
+          (clientId, state) => {
+            this.syncClosedWorktree(clientId, oldWorktreeId, false)
+            this.syncClosedWorktree(clientId, newWorktreeId, state.closedTabIds.size > 0)
+          }
+        ) || changed
     }
-    if (
-      migrateClientSessionTabWorktree(
-        this.statesByClient,
-        oldWorktreeId,
-        newWorktreeId,
-        (clientId, state) => {
-          this.syncClosedWorktree(clientId, oldWorktreeId, false)
-          this.syncClosedWorktree(clientId, newWorktreeId, state.closedTabIds.size > 0)
-        }
-      )
-    ) {
+    if (changed) {
       this.persistNow()
     }
   }

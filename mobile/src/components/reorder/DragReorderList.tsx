@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode
 } from 'react'
-import { View } from 'react-native'
+import { View, type HostInstance } from 'react-native'
 import type Animated from 'react-native-reanimated'
 import {
   measure,
@@ -22,6 +22,7 @@ import {
   type SharedValue
 } from 'react-native-reanimated'
 import { triggerSelection } from '../../platform/haptics/haptics'
+import { attachDragReorderTouchScrollLock } from './drag-reorder-scroll-lock'
 import {
   dragReorderTarget,
   dragReorderLayout,
@@ -137,6 +138,15 @@ export function DragReorderList<ItemT>({
     }
   }, [positions, measurement])
   const activeKey = useSharedValue<string | null>(null)
+  const listRef = useRef<HostInstance>(null)
+  const usesRowLift = liftFromRow && rowPresentation === 'plain'
+  useEffect(
+    () =>
+      usesRowLift
+        ? attachDragReorderTouchScrollLock(listRef, () => activeKey.value !== null)
+        : undefined,
+    [activeKey, usesRowLift]
+  )
   const activeTop = useSharedValue(0)
   const dragStartTop = useSharedValue(0)
   const dragStartScrollY = useSharedValue(0)
@@ -344,7 +354,7 @@ export function DragReorderList<ItemT>({
   }
 
   return (
-    <View style={ready ? { height } : undefined}>
+    <View ref={listRef} style={ready ? { height } : undefined}>
       {items.map((item) => (
         <DragReorderRow
           key={itemKey(item)}

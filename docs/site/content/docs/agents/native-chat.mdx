@@ -59,6 +59,8 @@ Use `/fork` to fork from the latest response. In supported chats, use `/btw` or 
 
 In a Claude or Codex structured chat, choose `/plan` from the slash menu to enter **Plan** mode. The choice applies to the next fresh turn and stays with the chat when you reopen it. Use the Plan pill's exit action to return to Build; Codex also offers `/default`. Plan mode and permissions are separate, so choose the permission level appropriate for the work. See [Settings → Chat UI](/docs/settings#chat) for chat preferences.
 
+You can also type `/plan` followed by a prompt to enter Plan mode and send it in one step. In Codex chat, `/default` followed by a prompt returns to Build mode and sends the prompt.
+
 ## Continue a conversation in chat or the terminal
 
 To open a saved conversation in another form:
@@ -92,6 +94,7 @@ You can also switch the same terminal-backed session with **Switch between Chat 
 
 - Type a message and send (or stop a working turn). Attach files or images when the host supports it. You can drag files from the file tree or your desktop onto the composer — or anywhere in the chat pane — to add them as paths the agent can read. In updated local Codex chat, paste images from the app menu or clipboard; pending images appear as removable thumbnails before you send, and you can open a thumbnail for a larger preview. Files you attach show as filename pills in the composer. Unsent draft text and attachments stay with the pane across disconnect/reconnect when the host can restore them. A settled transcript also stays on screen while the same session reconnects, instead of blanking until the fresh load finishes (desktop and mobile share that retention).
 - Open a chat image and choose **Annotate** to place numbered pins or draw boxes and add notes. Close the viewer to add the marked image and notes to your draft, then send the message when ready.
+- For a local video linked in a chat reply, open the link in the media viewer, pause at a moment, and choose **Annotate** to place pins or boxes and write notes. Closing the viewer adds a marked image for each noted frame and the notes to your draft; send the message when ready. Notes on video frames are not available for remote chats or videos attached in the composer.
 - Select text in a file editor or terminal and use **Add to chat** from the right-click menu, or select text in a Markdown preview and use its floating **Add to chat** button. Choose an agent in the workspace or **New agent**; Orca inserts the quoted selection with its source into the target input without sending it. In terminals with right-click paste enabled, use `Ctrl`+right-click to open the menu.
 - Type `@` in the draft to pick workspace files or folders and insert them as paths the agent can read. The same suggestion popover appears on desktop and in mobile Chat UI.
 - To reply to a specific delivered message, choose **Reply** on the message or in its right-click menu. The composer shows a reply strip; click it to return to the original, or use **×** or `Escape` to cancel without losing your draft. Orca sends a short quote with your next message.
@@ -102,6 +105,7 @@ You can also switch the same terminal-backed session with **Switch between Chat 
 - Use **Rewind to here** on a sent message (the undo action on its hover strip) to take the conversation back to that point; the message returns to the composer so you can edit and resend. Rewind needs an idle agent with nothing waiting on you, and Codex rewinds the whole turn. When a workspace file snapshot is available, you can also select **Also rewind workspace files**. This undoes both agent and manual file edits since that turn; without it, file changes stay on disk. Stop any other active chat in the workspace before restoring files.
 - In updated structured Codex chat, active tool calls show live progress while they run. When a tool finishes, its activity settles into a compact row that you can expand to inspect command or result output.
 - Tool rows identify the action they performed, including MCP and web-search work, instead of exposing internal operation names. You can stop an individual running task from its row without stopping the other tasks in the session.
+- In Claude and Codex chats, a tool can show an interactive MCP App beneath its tool call. Depending on the app, you can interact with it, open it full screen, or send a message back to the chat. On the desktop client, apps may also offer to save a file.
 - Long sent messages fold behind a toggle, and a run of thoughts and tool calls between replies collapses into one expandable row, so a busy transcript stays readable.
 - When an agent asks a question with numbered choices, press the number key to answer; Orca advances to the next question.
 - Use the pane actions to split Chat UI or move it to another pane while keeping the same session.

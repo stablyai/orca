@@ -32,6 +32,7 @@ const NO_OWNER_ERROR_CODE = -32000
 
 /** One Codex app-server many chats lease; each chat's threads route to that chat alone. */
 export class CodexSharedServer implements CodexSharedLeaseHost {
+  readonly startedAt = Date.now()
   readonly leases = new Set<CodexSharedServerLease>()
   /** Not offered to new chats; stops once its last chat leaves. */
   draining = false
@@ -47,7 +48,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
   )
   readonly pausedMs = (): number => this.backlogs.pausedMs()
   readonly unanswered = new CodexSharedServerUnanswered(
-    (method) => retireUnansweredCodexServer(this, method),
+    (method, readerPaused) => retireUnansweredCodexServer(this, method, readerPaused),
     this.pausedMs
   )
   readonly threadClosings = new CodexThreadClosings()
@@ -300,11 +301,14 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     await this.physicalConnection.close()
   }
 
-  /** Whether the process's descendants (the chats' commands) were proven gone when it closed. */
+  /** Whether the process's descendants (the chats' commands) were proven gone when it closed. A
+   *  relayed close reports an exited tree for a lost relay or a hand-off too, but nothing was seen. */
   workloadVerdict = (): DescendantTreeVerdict =>
-    this.physicalConnection
-      ? (this.physicalConnection.closeResult?.tree ?? 'unverifiable')
-      : 'exited'
+    this.keep.exitUnobserved
+      ? 'unverifiable'
+      : this.physicalConnection
+        ? (this.physicalConnection.closeResult?.tree ?? 'unverifiable')
+        : 'exited'
 
   /** Settles once an exited server's process tree has been reaped and judged. */
   afterReap = (): Promise<void> => this.reaping ?? Promise.resolve()

@@ -1,4 +1,9 @@
-import { mergePersistedWindowsPath } from '../../pty/environment/windows-environment-path'
+import {
+  cachedPersistedWindowsPathSegments,
+  hasCachedPersistedWindowsPath,
+  mergePersistedWindowsPath
+} from '../../pty/environment/windows-environment-path'
+import { mergeWindowsPathSegments } from '../../pty/environment/windows-path-segment-merge'
 import {
   readGuestWindowsDriveMounts,
   withoutWindowsDriveMountDirs
@@ -15,7 +20,8 @@ function stringOnlyProcessEnv(env: NodeJS.ProcessEnv): Record<string, string> {
 }
 
 export function buildLocalPreflightEnv(
-  guestWindowsDriveMounts: readonly string[] = readGuestWindowsDriveMounts()
+  guestWindowsDriveMounts: readonly string[] = readGuestWindowsDriveMounts(),
+  options?: { useCachedWindowsPathOnly?: boolean }
 ): Record<string, string> | undefined {
   if (process.platform !== 'win32') {
     if (guestWindowsDriveMounts.length === 0) {
@@ -27,7 +33,11 @@ export function buildLocalPreflightEnv(
     return env
   }
   const env = stringOnlyProcessEnv(process.env)
-  // The running app must merge persisted Windows PATH to see newly installed CLIs.
-  mergePersistedWindowsPath(env)
+  if (options?.useCachedWindowsPathOnly && hasCachedPersistedWindowsPath()) {
+    mergeWindowsPathSegments(env, cachedPersistedWindowsPathSegments(), 'win32', process.env)
+  } else {
+    // Repopulate once if cold/invalidated (e.g. WM_SETTINGCHANGE), otherwise merge persisted Windows PATH.
+    mergePersistedWindowsPath(env)
+  }
   return env
 }

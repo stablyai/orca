@@ -37,6 +37,7 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
     after: () => after,
     idle: () => idle,
     stateKey: () => stateVersion,
+    hasOtherAccount: () => true,
     switch: async (request) => {
       const result = await switchHandler(request)
       if (result && !('reasons' in result)) {
@@ -158,6 +159,8 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
     setAfter: (v: number) => void (after = v),
     setAsleep: (v: boolean) => void (asleep = v),
     setIdle: (v: boolean) => void (idle = v),
+    // No answer, as Antigravity's adapter gives.
+    dropOtherAccount: () => void delete adapter.hasOtherAccount,
     bumpState: () => void (stateVersion += '+'),
     setSwitch: (fn: typeof switchHandler) => void (switchHandler = fn)
   }
@@ -351,20 +354,33 @@ it('keeps published status working while switching, folds Failed after into Move
       const s = ctx.rig.host.readStatusSummary(SESSION)
       expect(s?.status).toBe('working')
       expect(s?.turnOutcome ?? s?.usageLimitContinue).toBeUndefined()
+      expect(s?.usageLimitSwitch).toEqual({ turnItemId: turnId })
     })
     const verdict = ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, turnId)
     releaseSwitch()
     expect(await verdict).toBe('moved')
     await ctx.settleContinuations()
+    expect(ctx.rig.host.readStatusSummary(SESSION)?.usageLimitSwitch).toBeUndefined()
     await eventually(async () => {
       const { items } = await readTestJournalSnapshot(ctx.rig.journal())
       expect(selectStructuredAgentSettledTurns(items).get(userKey('user-silent'))).toBeNull()
     })
     ctx.bumpState()
-    ctx.setSwitch(async ({ cuts }) => ({ reasons: [{ cut: cuts[0], reason: 'no-other-account' }] }))
+    let releaseStays!: () => void
+    const staysGate = new Promise<void>((r) => (releaseStays = r))
+    ctx.setSwitch(async ({ cuts }) => {
+      await staysGate
+      return { reasons: [{ cut: cuts[0], reason: 'no-other-account' }] }
+    })
+    // Only a known other account is announced.
+    ctx.dropOtherAccount()
     await addUser('user-stays')
     await ctx.startTurn('turn-stays')
     const staysTurnId = await ctx.failWithUsageLimit('turn-stays', NOW + 20)
+    // Held as on main, with no switch to announce.
+    await eventually(() => expect(ctx.rig.host.readStatusSummary(SESSION)?.status).toBe('working'))
+    expect(ctx.rig.host.readStatusSummary(SESSION)?.usageLimitSwitch).toBeUndefined()
+    releaseStays()
     expect(await ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, staysTurnId)).toBe(
       'stays'
     )
@@ -378,6 +394,121 @@ it('keeps published status working while switching, folds Failed after into Move
     expect(selectStructuredAgentSettledTurns(items).get(userKey('user-stays'))?.verdict).toBe(
       'failure'
     )
+  } finally {
+    await ctx.rig.dispose()
+  }
+})
+
+it('releases a switched verdict to stays when new work or a provider switch supersedes the cut before continuation', async () => {
+  const ctx = await setupQuietSwitchRig('claude')
+  let switchCommits = 0
+  const track = (promise: Promise<'moved' | 'stays' | null>) => {
+    let result: 'moved' | 'stays' | null | 'pending' = 'pending'
+    void promise.then((value) => {
+      result = value
+    })
+    return () => result
+  }
+  try {
+    // 1. New work arrives after the switch commits (and switching turns off) before continuation runs.
+    let entered1!: () => void
+    const switchEntered1 = new Promise<void>((r) => (entered1 = r))
+    let release1!: () => void
+    const gate1 = new Promise<void>((r) => (release1 = r))
+    ctx.setSwitch(async ({ cuts }) => {
+      entered1()
+      await gate1
+      await ctx.journal.appendItem(
+        { provider: 'orca', clientMessageId: 'user-supersedes-sweep' },
+        { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'new work' }] },
+        { fence: ctx.fence(), turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+      switchCommits += 1
+      return { ...cuts[0], movedTo: 'acct-2@example.test', handled: cuts }
+    })
+    await ctx.startTurn('turn-superseded-sweep')
+    const sweepTurnId = await ctx.failWithUsageLimit('turn-superseded-sweep', NOW + 10)
+    await switchEntered1
+    const readSweepVerdict = track(
+      ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, sweepTurnId)
+    )
+    ctx.setAfter(Number.POSITIVE_INFINITY)
+    release1()
+    await ctx.rig.host.usageLimitContinue.tick()
+    await eventually(() => expect(readSweepVerdict()).toBe('stays'))
+
+    // 2. New work arrives in the session queue while the continuation send is in flight.
+    ctx.setAfter(0)
+    ctx.bumpState()
+    let entered2!: () => void
+    const switchEntered2 = new Promise<void>((r) => (entered2 = r))
+    let sendCalled!: () => void
+    const sendEntered = new Promise<void>((r) => (sendCalled = r))
+    let release2!: () => void
+    const gate2 = new Promise<void>((r) => (release2 = r))
+    let queueHold: Promise<void> | undefined
+    const origSend = ctx.rig.host.send
+    ctx.rig.host.send = (...args) => {
+      sendCalled()
+      return origSend.apply(ctx.rig.host, args)
+    }
+    ctx.setSwitch(async ({ cuts }) => {
+      entered2()
+      queueHold = ctx.rig.host.collaboratorsForTests().serialize(SESSION, async () => {
+        await gate2
+        await ctx.journal.appendItem(
+          { provider: 'orca', clientMessageId: 'user-supersedes-inflight' },
+          { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'new work in flight' }] },
+          { fence: ctx.fence(), turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+        )
+      })
+      switchCommits += 1
+      return { ...cuts[0], movedTo: 'acct-3@example.test', handled: cuts }
+    })
+    await ctx.startTurn('turn-superseded-inflight')
+    const inflightTurnId = await ctx.failWithUsageLimit('turn-superseded-inflight', NOW + 20)
+    await switchEntered2
+    const readInflightVerdict = track(
+      ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, inflightTurnId)
+    )
+    await sendEntered
+    ctx.rig.host.send = origSend
+    release2()
+    await queueHold
+    await eventually(() => expect(readInflightVerdict()).toBe('stays'))
+
+    // 3. In-chat provider switch invalidates the old cut while a switched verdict is pending.
+    ctx.bumpState()
+    let entered3!: () => void
+    const switchEntered3 = new Promise<void>((r) => (entered3 = r))
+    let release3!: () => void
+    const gate3 = new Promise<void>((r) => (release3 = r))
+    ctx.setSwitch(async ({ cuts }) => {
+      entered3()
+      await gate3
+      await ctx.rig.host.close(SESSION, 'evict')
+      await ctx.rig.store.updateRecord(SESSION, {
+        kind: 'commit-provider-switch',
+        commit: {
+          provider: 'codex',
+          accountHome: { variable: 'CODEX_HOME', path: '/tmp/orca-quiet-codex' },
+          now: NOW + 35
+        }
+      })
+      switchCommits += 1
+      return { ...cuts[0], movedTo: 'acct-4@example.test', handled: cuts }
+    })
+    await ctx.startTurn('turn-superseded-provider')
+    const providerTurnId = await ctx.failWithUsageLimit('turn-superseded-provider', NOW + 30)
+    await switchEntered3
+    const readProviderVerdict = track(
+      ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, providerTurnId)
+    )
+    release3()
+    await ctx.rig.host.usageLimitContinue.tick()
+    await eventually(() => expect(readProviderVerdict()).toBe('stays'))
+    expect(switchCommits).toBe(3)
+    expect(ctx.rig.dispatch).not.toHaveBeenCalled()
   } finally {
     await ctx.rig.dispose()
   }

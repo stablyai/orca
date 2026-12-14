@@ -3,17 +3,15 @@ import { forkProcess } from '@orca/process-host/fork-process'
 import type { ChildProcess } from 'node:child_process'
 import { access } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import {
-  isBunAotExecutable,
-  isBunStandaloneRuntime
-} from '../../../shared/runtime/bun-compiled-executable'
+import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
 import { deleteEnvKeys, nodeModeEnv } from '../../../shared/runtime/install-sibling-require'
-import { resolveDesktopBunAotRuntimePath } from '../../../shared/runtime/desktop-bun-aot-runtime'
 import { buildOrcaInternalChildArgs } from '../../../shared/runtime/orcad-internal-child'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { RuntimeClientError } from '../runtime-client-error'
 import { COMPUTER_SIDECAR_DEV_BUILD_ENV } from './computer-sidecar-dev-build-env'
 import { isComputerSidecarDiagnostic, logComputerDiagnostic } from './computer-sidecar-diagnostics'
+import { packagedProviderPathEnv } from './computer-sidecar-provider-path-env'
+import { resolveComputerSidecarRuntimeExec } from './computer-sidecar-runtime-exec'
 
 export type ComputerSidecarMethod =
   | 'capabilities'
@@ -152,9 +150,7 @@ export class ComputerSidecarProcess {
     }
     this.cleanupActiveChildListeners()
     this.child = null
-    const internalRuntimeExec = isBunAotExecutable()
-      ? process.execPath
-      : resolveDesktopBunAotRuntimePath()
+    const internalRuntimeExec = resolveComputerSidecarRuntimeExec()
     if (!internalRuntimeExec) {
       // Report the missing entry path before fork reduces it to an opaque exit code.
       try {
@@ -180,7 +176,14 @@ export class ComputerSidecarProcess {
           cwd: dirname(internalRuntimeExec),
           stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
           env: (() => {
-            const env = { ...baseEnv }
+            // Bun has no process.resourcesPath, so the compiled sidecar cannot find the packaged desktop scripts itself.
+            // baseEnv is spread last so an override the user already set wins.
+            const env = {
+              ...(typeof process.resourcesPath === 'string'
+                ? packagedProviderPathEnv(process.resourcesPath, process.platform)
+                : {}),
+              ...baseEnv
+            }
             deleteEnvKeys(env, ['BUN_OPTIONS', 'BUN_BE_BUN'])
             return env
           })()
