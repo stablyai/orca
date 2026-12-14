@@ -26,8 +26,16 @@ import { readInheritedPath } from '../ipc/pty/host-env/path'
 import { resolvePathEnvKey } from '../pty/environment/windows-path-segment-merge'
 import {
   findCodexAppBinDirectory,
-  normalizePathDir
+  normalizePathDir,
+  peekCachedCodexAppBinDirectory,
+  peekFreshCodexAppBinDirectory
 } from '../../shared/shell/command-resolution/codex-app-launcher'
+import { isRunnableCommandAsync } from '../../shared/shell/command-resolution/cli-fs-reads'
+import {
+  getExecutableNames,
+  normalizePathEntry
+} from '../../shared/shell/command-resolution/node-cli-command-resolution'
+import { joinPackageSubpath } from '../../shared/shell/command-resolution/windows-codex-msix-parsing'
 
 // Hermes ships only as a git checkout its installer builds with uv, and Google's installer keeps
 // agy current itself, so both stay the user's own install.
@@ -155,17 +163,62 @@ export function onManagedAgentUse(listener: (agent: ManagedAgentCliId) => void):
   managedUseListener = listener
 }
 
+async function hasCommandOnPathAsync(
+  commandName: string,
+  pathEntries: readonly string[],
+  platform: NodeJS.Platform
+): Promise<boolean> {
+  const names = getExecutableNames(platform, commandName)
+  for (const rawEntry of pathEntries) {
+    const dir = normalizePathEntry(platform, rawEntry.trim())
+    if (!dir) {
+      continue
+    }
+    for (const name of names) {
+      if (await isRunnableCommandAsync(platform, joinPackageSubpath(dir, name))) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+type AppendAgentFallbackDirsOptions = {
+  includeCodexAppFallback?: boolean
+  /** Probe the host for a bundled Codex desktop app if `codex` is absent from PATH. */
+  discoverCodexAppFallback?: boolean
+}
+
 /** Last on PATH, so sign-in commands and CLI tabs reach fallback launchers without shadowing existing CLIs. */
 export async function appendAgentFallbackDirsToChildPath(
   env: Record<string, string>,
   platform: NodeJS.Platform = process.platform,
-  options: { includeCodexAppFallback?: boolean } = {}
+  options: AppendAgentFallbackDirsOptions = {}
 ): Promise<void> {
   delete env.ORCA_MANAGED_AGENT_PATH
+  const separator = platform === 'win32' ? ';' : delimiter
+  let inheritedEntries: string[] | null = null
+  const getInheritedEntries = (): string[] =>
+    (inheritedEntries ??= readInheritedPath(env, platform).split(separator).filter(Boolean))
+
   let codexAppBin: string | null = null
-  if (options.includeCodexAppFallback !== false && !installedFolders.has('codex')) {
-    const homePath = platform === 'win32' ? (env.USERPROFILE ?? env.HOME) : env.HOME
-    codexAppBin = await findCodexAppBinDirectory(platform, homePath).catch(() => null)
+  if (
+    options.includeCodexAppFallback !== false &&
+    (platform === 'darwin' || platform === 'win32') &&
+    !installedFolders.has('codex')
+  ) {
+    const rawHome = platform === 'win32' ? (env.USERPROFILE ?? env.HOME) : env.HOME
+    const homePath = rawHome?.trim() || undefined
+    if (options.discoverCodexAppFallback === true) {
+      const cached = peekFreshCodexAppBinDirectory(platform, homePath)
+      if (cached !== undefined) {
+        codexAppBin = cached
+      } else if (!(await hasCommandOnPathAsync('codex', getInheritedEntries(), platform))) {
+        codexAppBin = await findCodexAppBinDirectory(platform, homePath).catch(() => null)
+      }
+    } else {
+      codexAppBin = peekCachedCodexAppBinDirectory(platform, homePath)
+    }
   }
   // Recollect after discovery so a managed Codex install that finished mid-await still takes precedence.
   const folders = MANAGED_AGENT_CLI_IDS.flatMap((agent) => {
@@ -179,8 +232,7 @@ export async function appendAgentFallbackDirsToChildPath(
     return
   }
   const key = resolvePathEnvKey(env, platform)
-  const separator = platform === 'win32' ? ';' : delimiter
-  const entries = readInheritedPath(env, platform).split(separator).filter(Boolean)
+  const entries = getInheritedEntries()
   const existingKeys = new Set(entries.map((entry) => normalizePathDir(entry, platform)))
   const missing = folders.filter((folder) => !existingKeys.has(normalizePathDir(folder, platform)))
   if (missing.length > 0) {

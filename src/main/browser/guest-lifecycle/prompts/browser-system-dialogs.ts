@@ -1,4 +1,4 @@
-import { ipcMain, webContents, type Session } from 'electron'
+import { ipcMain, webContents, webFrameMain, type Session } from 'electron'
 import {
   BROWSER_AGENT_LEAD_CHANNEL,
   BROWSER_AGENT_LEAD_QUERY_CHANNEL,
@@ -7,12 +7,11 @@ import {
   BROWSER_SYSTEM_DIALOGS_PRELOAD_FILE
 } from '../../../../shared/browser/guest-lifecycle/browser-system-dialogs'
 import {
-  STREAMED_BROWSER_CLIPBOARD_ACK_CHANNEL,
   STREAMED_BROWSER_CLIPBOARD_CHANNEL,
   STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL
 } from '../../../../shared/browser/guest-lifecycle/browser-streamed-clipboard'
 import {
-  handleStreamedBrowserClipboardAckIpc,
+  setBrowserClipboardFrameResolver,
   setBrowserClipboardServerPageCheck,
   shouldEnableStreamedBrowserClipboardOnFrameQuery
 } from '../input/browser-streamed-clipboard-arming'
@@ -64,11 +63,11 @@ export function listenForBrowserSystemDialogs(): void {
   ipcMain.handle(STREAMED_BROWSER_CLIPBOARD_CHANNEL, (event, payload: unknown) =>
     handleStreamedBrowserClipboardIpc(event, payload)
   )
-  ipcMain.on(STREAMED_BROWSER_CLIPBOARD_ACK_CHANNEL, (event, ackId: unknown) => {
-    handleStreamedBrowserClipboardAckIpc(event, ackId)
-  })
   setBrowserClipboardServerPageCheck((guestWebContentsId) =>
     browserManager.isListedAsServerPage(guestWebContentsId)
+  )
+  setBrowserClipboardFrameResolver(
+    (processId, routingId) => webFrameMain.fromId(processId, routingId) ?? null
   )
   ipcMain.on(BROWSER_PRINT_REFUSED_CHANNEL, (event) => {
     const frame = event.senderFrame ?? null
