@@ -2,10 +2,8 @@ import * as path from 'node:path'
 import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
 import type { GitPushTarget } from '../../../../shared/worktree/types'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
-import {
-  type DivergedUpstreamProbe,
-  parseDivergedUpstreamProbe
-} from '../../../../shared/git/remotes/git-upstream-status'
+import { analyzeExactDiffTwins } from '../../../../shared/git/branches/git-branch-exact-commit-diffs'
+import type { DivergedUpstreamProbe } from '../../../../shared/git/remotes/git-upstream-status'
 import {
   isNoUpstreamError,
   normalizeGitErrorMessage
@@ -13,6 +11,7 @@ import {
 import { getEffectiveGitUpstreamStatus } from '../../../../shared/git/remotes/git-effective-upstream'
 import { getPublishTargetStatus } from '../../../../shared/git/remotes/git-publish-target-status'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { isMaxBufferOverflowError } from '../../command-runner/process-capture/max-buffer-overflow'
 import { routeLocalGitOptions } from '../../command-runner/host-routing/local-git-runtime-route'
 import { validateGitPushTarget } from '../../remotes/push-target-validation'
 import {
@@ -149,25 +148,45 @@ async function readDivergedTipOids(
 
 async function walkDivergedUpstream(
   worktreePath: string,
-  symmetricRange: string,
-  options: GitExecOptions
+  headOid: string,
+  upstreamOid: string,
+  options: GitExecOptions,
+  onExactDiffRead?: () => void
 ): Promise<DivergedUpstreamProbe> {
-  const { stdout } = await gitExecFileAsync(
-    [
-      'log',
-      '--no-show-signature',
-      '--no-color',
-      // Topo order lists the upstream tip first, giving its OID without another process.
-      '--format=%m %H',
-      '--topo-order',
-      '--cherry-mark',
-      '--right-only',
-      symmetricRange,
-      '--'
-    ],
-    gitExecOptions(worktreePath, options)
-  )
-  return parseDivergedUpstreamProbe(stdout)
+  const baseExecOptions = gitExecOptions(worktreePath, options)
+  let ranExactDiffRead = false
+  try {
+    const { rightCommitsHaveExactLeftTwins, leftHasPatchIdCollision } = await analyzeExactDiffTwins(
+      (argv, execOptions) => {
+        if (argv[0] === 'log') {
+          ranExactDiffRead = true
+          onExactDiffRead?.()
+        }
+        return gitExecFileAsync(argv, {
+          ...baseExecOptions,
+          ...(execOptions?.stdin !== undefined ? { stdin: execOptions.stdin } : {}),
+          ...(execOptions?.encoding ? { encoding: execOptions.encoding } : {})
+        })
+      },
+      headOid,
+      upstreamOid
+    )
+    return {
+      behindCommitsArePatchEquivalent: rightCommitsHaveExactLeftTwins,
+      ...(leftHasPatchIdCollision ? { hasPatchIdCollision: true } : {}),
+      upstreamOid
+    }
+  } catch (error) {
+    // Overflow is deterministic for this commit pair; memoize false instead of re-overflowing every poll.
+    if (isMaxBufferOverflowError(error)) {
+      return {
+        behindCommitsArePatchEquivalent: false,
+        ...(ranExactDiffRead ? { hasPatchIdCollision: true } : {}),
+        upstreamOid
+      }
+    }
+    throw error
+  }
 }
 
 async function probeDivergedUpstream(
@@ -175,16 +194,30 @@ async function probeDivergedUpstream(
   upstreamName: string,
   options: GitExecOptions = {}
 ): Promise<DivergedUpstreamProbe> {
+  let sawPatchIdMatch = false
+  const markPatchIdMatch = (): void => {
+    sawPatchIdMatch = true
+  }
   try {
     const routed = routeLocalGitOptions({ ...options, cwd: worktreePath })
     const scopeOptions = routed.wslDistro ? { wslDistro: routed.wslDistro } : {}
     const readScope = (): Promise<string | null> =>
       readDivergedProbeScopeBounded(worktreePath, scopeOptions)
-    const scope = await readScope()
-    const tips =
-      scope === null ? null : await readDivergedTipOids(worktreePath, upstreamName, options)
+    const [scope, tips] = await Promise.all([
+      readScope(),
+      readDivergedTipOids(worktreePath, upstreamName, options)
+    ])
     if (!tips) {
-      return await walkDivergedUpstream(worktreePath, `HEAD...${upstreamName}`, options)
+      return { behindCommitsArePatchEquivalent: false }
+    }
+    if (scope === null) {
+      return await walkDivergedUpstream(
+        worktreePath,
+        tips.headOid,
+        tips.upstreamOid,
+        options,
+        markPatchIdMatch
+      )
     }
     const cacheKey = JSON.stringify([scope, tips.headOid, tips.upstreamOid])
     const existing = divergedUpstreamProbes.get(cacheKey)
@@ -201,16 +234,21 @@ async function probeDivergedUpstream(
       async () => ({
         probe: await walkDivergedUpstream(
           worktreePath,
-          `${tips.headOid}...${tips.upstreamOid}`,
-          options
+          tips.headOid,
+          tips.upstreamOid,
+          options,
+          markPatchIdMatch
         ),
         storedAtMs: Date.now()
       })
     )
     return entry.probe
   } catch {
-    // Failed patch-equivalence probes retain the conservative pull-first behavior.
-    return { behindCommitsArePatchEquivalent: false }
+    // Transient errors stay uncached; if a patch-id match was already seen, keep Sync from running pull --rebase.
+    return {
+      behindCommitsArePatchEquivalent: false,
+      ...(sawPatchIdMatch ? { hasPatchIdCollision: true } : {})
+    }
   }
 }
 

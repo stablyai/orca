@@ -1,18 +1,34 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { GitCommitHorizontal, GitPullRequest } from 'lucide-react'
+import { useCallback, useMemo, useState } from 'react'
+import { useStore } from 'zustand'
+import { AlertTriangle, GitCommitHorizontal, GitPullRequest, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { TaskFolderMemberCheckout } from '../../../../../../shared/project/task-folder/task-folder-types'
-import type { MultiRepoWorkspaceStatusSnapshot } from '../../../../../../shared/project/source-control/multi-repo-source-control-types'
+import type { MultiRepoRepositoryStatus } from '../../../../../../shared/project/source-control/multi-repo-source-control-types'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { TaskFolderPrStatusBadge } from './TaskFolderPrStatusBadge'
 import { TaskFolderRepoCard } from './TaskFolderRepoCard'
 import { TaskFolderRepoFilterBar } from './TaskFolderRepoFilterBar'
+import { TaskFolderStatusError } from './TaskFolderStatusError'
+import { useTaskFolderStatus } from './use-task-folder-status'
+import {
+  canPublishMember,
+  taskFolderReviewSession,
+  taskFolderReviewPlan
+} from './task-folder-review-session'
+import { useSourceControlSectionActive } from './worktree-scope'
+import {
+  commitTaskFolderMember,
+  pushTaskFolderMember,
+  type TaskFolderSourceControlRoute
+} from '@/runtime/source-control/git/runtime-task-folder-client'
 
 type TaskFolderUnifiedSourceControlProps = {
-  worktreeId: string
+  route: TaskFolderSourceControlRoute
+  taskFolderId?: string
   taskFolderRoot: string
   members: readonly TaskFolderMemberCheckout[]
   anchorCheckoutPath: string
@@ -20,389 +36,357 @@ type TaskFolderUnifiedSourceControlProps = {
 }
 
 export function TaskFolderUnifiedSourceControl({
-  worktreeId,
+  route,
+  taskFolderId,
   taskFolderRoot,
   members,
   anchorCheckoutPath,
   anchorContent
 }: TaskFolderUnifiedSourceControlProps): React.JSX.Element {
   const t = useTranslate()
-  const [snapshot, setSnapshot] = useState<MultiRepoWorkspaceStatusSnapshot | null>(null)
-  const [selectedRepoRoot, setSelectedRepoRoot] = useState<string>('all')
-  const [excludedRoots, setExcludedRoots] = useState<Record<string, boolean>>({})
-  const [batchMessage, setBatchMessage] = useState('')
-  const [commitMessages, setCommitMessages] = useState<Record<string, string>>({})
-  const [batchRunning, setBatchRunning] = useState(false)
-  const [committingRoot, setCommittingRoot] = useState<string | null>(null)
-  const [pushingRoot, setPushingRoot] = useState<string | null>(null)
-  const loadSeqRef = useRef(0)
-
-  const loadStatus = useCallback(async (): Promise<void> => {
-    const seq = ++loadSeqRef.current
-    try {
-      const next = await window.api.projects.getMultiRepoStatus({
-        worktreeId,
-        workspaceRoot: taskFolderRoot,
-        explicitMembers: [...members],
-        discoverNested: false
-      })
-      if (loadSeqRef.current === seq) {
-        setSnapshot(next)
+  const session = useMemo(
+    () => taskFolderReviewSession(route, taskFolderId ?? taskFolderRoot),
+    [route, taskFolderId, taskFolderRoot]
+  )
+  const { scope: savedScope, drafts, excluded, omitted, running } = useStore(session)
+  const scope = members.some(
+    (member) => member.kind === 'git' && member.checkoutPath === savedScope
+  )
+    ? savedScope
+    : 'all'
+  const [diffRefresh, setDiffRefresh] = useState(0)
+  const active = useSourceControlSectionActive()
+  const { snapshot, failure, loadStatus, refreshing } = useTaskFolderStatus(
+    route,
+    taskFolderRoot,
+    members,
+    active && !running
+  )
+  const {
+    repositories,
+    batch,
+    targets,
+    stagedOnly,
+    plan,
+    fileCount,
+    legacy,
+    warning,
+    fingerprint
+  } = useMemo(
+    () => taskFolderReviewPlan(members, snapshot, { scope, excluded, omitted }, t),
+    [members, snapshot, scope, excluded, omitted, t]
+  )
+  const blocked = Boolean(running || failure || !snapshot || refreshing || legacy)
+  const draft = drafts[scope]
+  const message = draft?.message ?? ''
+  const needsReview = Boolean(snapshot && message && draft.reviewed !== fingerprint)
+  const [pendingDiffs, setPendingDiffs] = useState<Record<string, string>>({})
+  const onDiffPending = useCallback((root: string, file: string, pending: boolean) => {
+    setPendingDiffs((prev) => {
+      const next = { ...prev }
+      if (pending) {
+        next[root] = file
+      } else {
+        delete next[root]
       }
-    } catch {
-      if (loadSeqRef.current === seq) {
-        setSnapshot(null)
+      return next
+    })
+  }, [])
+  const previewPending = plan.some(({ repo, paths }) => paths.includes(pendingDiffs[repo.rootPath]))
+  const commitDisabled =
+    previewPending || blocked || !!warning || needsReview || !message.trim() || !plan.length
+  const pushTargets = targets.filter(canPublishMember)
+  const pushDisabled =
+    blocked || !!warning || !pushTargets.length || pushTargets.length !== targets.length
+  const commitPlaceholder = t('sourceControl.multiRepo.commitPlaceholder', 'Commit message')
+  const reviewedDraft = message ? draft.reviewed : fingerprint
+  const updateMessage = (value: string, reviewed = reviewedDraft): void =>
+    session.setState((prev) => ({
+      drafts: { ...prev.drafts, [scope]: { message: value, reviewed } }
+    }))
+  const togglePath = (root: string, path: string): void =>
+    session.setState((prev) => {
+      const paths = new Set(prev.omitted[root])
+      if (!paths.delete(path)) {
+        paths.add(path)
       }
-    }
-  }, [worktreeId, taskFolderRoot, members])
+      return { omitted: { ...prev.omitted, [root]: paths } }
+    })
 
-  useEffect(() => {
-    void loadStatus()
-  }, [loadStatus])
-
-  const repositories = useMemo(() => snapshot?.repositories ?? [], [snapshot])
-  const totalChanges = useMemo(
-    () => repositories.reduce((sum, repo) => sum + repo.changes.length, 0),
-    [repositories]
-  )
-  const includedRepos = useMemo(
-    () => repositories.filter((repo) => !excludedRoots[repo.rootPath]),
-    [repositories, excludedRoots]
-  )
-  const includedDirtyRepos = useMemo(
-    () => includedRepos.filter((repo) => repo.changes.length > 0),
-    [includedRepos]
-  )
-  const includedStagedRepos = useMemo(
-    () => includedDirtyRepos.filter((repo) => repo.changes.some((change) => change.staged)),
-    [includedDirtyRepos]
-  )
-  const excludedCount = repositories.length - includedRepos.length
-
-  const toggleExclude = (rootPath: string): void => {
-    setExcludedRoots((prev) => ({ ...prev, [rootPath]: !prev[rootPath] }))
-  }
-
-  const handleSingleCommit = async (
-    rootPath: string,
-    displayName: string,
-    stagedOnly: boolean
+  const run = async (
+    action: 'commit' | 'push',
+    single?: MultiRepoRepositoryStatus
   ): Promise<void> => {
-    const message = (commitMessages[rootPath] ?? '').trim()
-    if (!message || committingRoot || batchRunning) {
+    if (blocked || session.getState().running) {
       return
     }
-    setCommittingRoot(rootPath)
-    try {
-      const res = await window.api.projects.commitCompanionMember({
-        worktreeId,
-        memberRootPath: rootPath,
-        message,
-        stageAllIfIndexEmpty: !stagedOnly
-      })
-      setCommitMessages((prev) => ({ ...prev, [rootPath]: '' }))
-      toast.success(
-        t('sourceControl.multiRepo.committed', 'Committed {{name}} ({{hash}})', {
-          name: displayName,
-          hash: res.commitHash
-        })
-      )
-      await loadStatus()
-      setCommittingRoot(null)
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
-      setCommittingRoot(null)
-    }
-  }
-
-  const handleSinglePushAndPr = async (rootPath: string, displayName: string): Promise<void> => {
-    if (pushingRoot || batchRunning) {
+    if (single ? !canPublishMember(single) : action === 'commit' ? commitDisabled : pushDisabled) {
       return
     }
-    setPushingRoot(rootPath)
-    try {
-      const res = await window.api.projects.pushCompanionMember({
-        worktreeId,
-        memberRootPath: rootPath
-      })
-      toast.success(
-        t('sourceControl.multiRepo.pushed', 'Pushed {{name}} to {{remote}} ({{branch}})', {
-          name: displayName,
-          remote: res.remote,
-          branch: res.branch
-        })
-      )
-      if (res.compareUrl) {
-        await openSystemHttpLink(res.compareUrl)
-      }
-      await loadStatus()
-      setPushingRoot(null)
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
-      setPushingRoot(null)
-    }
-  }
-
-  const handleBatchCommit = async (): Promise<void> => {
-    const message = batchMessage.trim()
-    const stagedOnly = includedStagedRepos.length > 0
-    const targetRepos = stagedOnly ? includedStagedRepos : includedDirtyRepos
-    if (!message || targetRepos.length === 0 || batchRunning) {
-      return
-    }
-    setBatchRunning(true)
-    const committedNames: string[] = []
-    const failures: string[] = []
-    for (const repo of targetRepos) {
-      try {
-        const res = await window.api.projects.commitCompanionMember({
-          worktreeId,
-          memberRootPath: repo.rootPath,
-          message,
-          stageAllIfIndexEmpty: !stagedOnly
-        })
-        committedNames.push(`${repo.displayName} (${res.commitHash})`)
-      } catch (error) {
-        failures.push(
-          `${repo.displayName}: ${error instanceof Error ? error.message : String(error)}`
-        )
-      }
-    }
-    if (committedNames.length > 0) {
-      setBatchMessage('')
-      toast.success(
-        t('sourceControl.multiRepo.batchCommitted', 'Committed {{summary}}', {
-          summary: committedNames.join(', ')
-        })
-      )
-    }
-    if (failures.length > 0) {
-      toast.error(failures.join('\n'))
-    }
-    await loadStatus()
-    setBatchRunning(false)
-  }
-
-  const handleBatchPushAndPr = async (): Promise<void> => {
-    if (includedRepos.length === 0 || batchRunning) {
-      return
-    }
-    setBatchRunning(true)
-    const pushedNames: string[] = []
-    const failures: string[] = []
-    for (const repo of includedRepos) {
-      try {
-        const res = await window.api.projects.pushCompanionMember({
-          worktreeId,
-          memberRootPath: repo.rootPath
-        })
-        pushedNames.push(repo.displayName)
-        if (res.compareUrl) {
-          await openSystemHttpLink(res.compareUrl)
+    const committing = action === 'commit'
+    const jobs = committing
+      ? plan
+      : (single ? [single] : pushTargets).map((repo) => ({ repo, paths: [] }))
+    session.setState({ running: action })
+    const succeeded: string[] = []
+    const errors: string[] = []
+    const execute = async (): Promise<void> => {
+      for (const { repo, paths } of jobs) {
+        try {
+          if (committing) {
+            const result = await commitTaskFolderMember(route, {
+              memberRootPath: repo.rootPath,
+              message: message.trim(),
+              stageAllIfIndexEmpty: !stagedOnly,
+              expectedStatus: repo.statusToken,
+              ...(!stagedOnly ? { selectedPaths: paths } : {})
+            })
+            succeeded.push(`${repo.displayName} (${result.commitHash})`)
+          } else {
+            const result = await pushTaskFolderMember(route, repo.rootPath, repo.statusToken)
+            succeeded.push(`${repo.displayName} → ${result.remote}/${result.branch}`)
+            if (result.compareUrl) {
+              await openSystemHttpLink(result.compareUrl)
+            }
+          }
+        } catch (error) {
+          errors.push(`${repo.displayName}: ${readIpcErrorDetail(error) ?? String(error)}`)
         }
-      } catch (error) {
-        failures.push(
-          `${repo.displayName}: ${error instanceof Error ? error.message : String(error)}`
+      }
+      if (succeeded.length) {
+        if (committing && !errors.length) {
+          updateMessage('')
+        }
+        toast.success(
+          committing
+            ? t('sourceControl.multiRepo.batchCommitted', 'Committed {{summary}}', {
+                summary: succeeded.join(', ')
+              })
+            : t('sourceControl.multiRepo.batchPushed', 'Pushed {{repos}}', {
+                repos: succeeded.join(', ')
+              })
         )
       }
+      if (errors.length) {
+        toast.error(errors.join('\n'))
+      }
     }
-    if (pushedNames.length > 0) {
-      toast.success(
-        t('sourceControl.multiRepo.batchPushed', 'Pushed {{repos}}', {
-          repos: pushedNames.join(', ')
-        })
-      )
-    }
-    if (failures.length > 0) {
-      toast.error(failures.join('\n'))
-    }
-    await loadStatus()
-    setBatchRunning(false)
+    await execute().finally(() => {
+      // Re-enable the mounted observer even if a different panel started the action.
+      session.setState({ running: null })
+    })
   }
 
-  const focusedRepo =
-    selectedRepoRoot === 'all'
-      ? null
-      : (repositories.find((repo) => repo.rootPath === selectedRepoRoot) ?? null)
-
-  const hasStagedInBatch = includedStagedRepos.length > 0
-  const batchCommitLabel = hasStagedInBatch
-    ? t('sourceControl.multiRepo.batchCommitStaged', 'Commit staged ({{count}})', {
-        count: includedStagedRepos.length
-      })
-    : t('sourceControl.multiRepo.batchStageAllAndCommit', 'Stage all & commit ({{count}})', {
-        count: includedDirtyRepos.length
-      })
-  const focusedHasStaged = Boolean(focusedRepo?.changes.some((change) => change.staged))
-  const focusedCommitLabel = focusedHasStaged
-    ? t('sourceControl.multiRepo.commitStaged', 'Commit staged')
-    : t('sourceControl.multiRepo.stageAllAndCommit', 'Stage all & commit')
+  if (anchorContent && failure && snapshot === null) {
+    return (
+      <>
+        <TaskFolderStatusError route={route} failure={failure} inline />
+        <Button
+          variant="link"
+          size="xs-tight"
+          className="self-start mx-2"
+          disabled={refreshing}
+          onClick={loadStatus}
+        >
+          {t('sourceControl.multiRepo.refresh', 'Refresh repositories')}
+        </Button>
+        {anchorContent}
+      </>
+    )
+  }
 
   return (
-    <div className="flex flex-1 flex-col">
+    <div className="flex min-w-0 flex-1 flex-col @container">
       <TaskFolderRepoFilterBar
         repositories={repositories}
-        totalChanges={totalChanges}
-        selectedRepoRoot={selectedRepoRoot}
-        onSelectRepoRoot={setSelectedRepoRoot}
-        onRefresh={() => void loadStatus()}
+        totalChanges={snapshot?.totalChangedFiles ?? 0}
+        selectedRepoRoot={scope}
+        onSelectRepoRoot={(next) => session.setState({ scope: next })}
+        onRefresh={() => {
+          setDiffRefresh((current) => current + 1)
+          loadStatus()
+        }}
+        refreshing={refreshing || !!running}
         rightSlot={
           <TaskFolderPrStatusBadge
+            route={route}
             repositories={repositories}
             members={members}
-            onPushAndPr={(rootPath, displayName) =>
-              void handleSinglePushAndPr(rootPath, displayName)
+            onPushAndPr={
+              blocked
+                ? undefined
+                : (root) => {
+                    const repo = repositories.find((item) => item.rootPath === root)
+                    if (repo) {
+                      void run('push', repo)
+                    }
+                  }
             }
           />
         }
       />
-
-      {selectedRepoRoot === anchorCheckoutPath ? (
+      {failure ? <TaskFolderStatusError route={route} failure={failure} /> : null}
+      {scope === anchorCheckoutPath && targets.length > 0 && !targets[0]?.error ? (
         anchorContent
       ) : (
-        <div className="flex flex-1 flex-col">
+        <>
           <div className="space-y-2 border-b border-border/60 px-3 py-2.5">
             <Input
-              value={focusedRepo ? (commitMessages[focusedRepo.rootPath] ?? '') : batchMessage}
-              onChange={(event) => {
-                const next = event.target.value
-                if (focusedRepo) {
-                  setCommitMessages((prev) => ({ ...prev, [focusedRepo.rootPath]: next }))
-                } else {
-                  setBatchMessage(next)
-                }
-              }}
+              density="compact"
+              value={message}
+              onChange={(event) => updateMessage(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.shiftKey) {
+                if (
+                  event.key === 'Enter' &&
+                  !event.shiftKey &&
+                  !event.altKey &&
+                  !event.repeat &&
+                  !event.nativeEvent.isComposing
+                ) {
                   event.preventDefault()
-                  if (focusedRepo) {
-                    void handleSingleCommit(
-                      focusedRepo.rootPath,
-                      focusedRepo.displayName,
-                      focusedHasStaged
-                    )
-                  } else {
-                    void handleBatchCommit()
-                  }
+                  void run('commit')
                 }
               }}
-              placeholder={
-                focusedRepo
-                  ? t('sourceControl.multiRepo.commitPlaceholder', 'Commit message...')
-                  : t(
-                      'sourceControl.multiRepo.batchCommitPlaceholder',
-                      'Commit message for {{count}} selected repo(s)...',
-                      { count: includedDirtyRepos.length }
-                    )
-              }
-              disabled={
-                focusedRepo
-                  ? committingRoot === focusedRepo.rootPath || focusedRepo.changes.length === 0
-                  : batchRunning || includedDirtyRepos.length === 0
-              }
+              aria-label={commitPlaceholder}
+              placeholder={commitPlaceholder}
+              disabled={!!running || !!failure || !snapshot}
             />
             <div className="grid grid-cols-2 gap-1.5">
               <Button
                 type="button"
-                variant="secondary"
-                size="xs"
-                disabled={
-                  focusedRepo
-                    ? committingRoot === focusedRepo.rootPath ||
-                      !(commitMessages[focusedRepo.rootPath] ?? '').trim() ||
-                      focusedRepo.changes.length === 0
-                    : batchRunning || !batchMessage.trim() || includedDirtyRepos.length === 0
-                }
-                onClick={() =>
-                  focusedRepo
-                    ? void handleSingleCommit(
-                        focusedRepo.rootPath,
-                        focusedRepo.displayName,
-                        focusedHasStaged
-                      )
-                    : void handleBatchCommit()
-                }
+                variant="composer-primary"
+                size="xs-tight"
+                className="min-w-0 w-full"
+                disabled={commitDisabled}
+                onClick={() => void run('commit')}
               >
-                <GitCommitHorizontal className="size-3" />
-                {focusedRepo ? focusedCommitLabel : batchCommitLabel}
+                {running === 'commit' ? (
+                  <Loader2 className="size-3 motion-safe:animate-spin" />
+                ) : (
+                  <GitCommitHorizontal className="hidden size-3.5 @min-[280px]:block" />
+                )}
+                <span className="truncate">
+                  {batch
+                    ? t('sourceControl.multiRepo.batchCommit', 'Commit ({{count}})', {
+                        count: plan.length
+                      })
+                    : t('sourceControl.multiRepo.commit', 'Commit')}
+                </span>
               </Button>
               <Button
                 type="button"
                 variant="outline"
-                size="xs"
-                disabled={
-                  focusedRepo
-                    ? pushingRoot === focusedRepo.rootPath
-                    : batchRunning || includedRepos.length === 0
-                }
-                onClick={() =>
-                  focusedRepo
-                    ? void handleSinglePushAndPr(focusedRepo.rootPath, focusedRepo.displayName)
-                    : void handleBatchPushAndPr()
-                }
+                size="xs-tight"
+                className="min-w-0 w-full"
+                disabled={pushDisabled}
+                onClick={() => void run('push')}
               >
-                <GitPullRequest className="size-3" />
-                {focusedRepo
-                  ? t('sourceControl.multiRepo.pushPr', 'Push & PR')
-                  : t('sourceControl.multiRepo.batchPushPr', 'Push & PR ({{count}})', {
-                      count: includedRepos.length
-                    })}
+                {running === 'push' ? (
+                  <Loader2 className="size-3 motion-safe:animate-spin" />
+                ) : (
+                  <GitPullRequest className="hidden size-3 @min-[280px]:block" />
+                )}
+                <span className="truncate">
+                  {batch
+                    ? t('sourceControl.multiRepo.batchPushPr', 'Push & PR ({{count}})', {
+                        count: pushTargets.length
+                      })
+                    : t('sourceControl.multiRepo.pushPr', 'Push & PR')}
+                </span>
               </Button>
             </div>
-            {!focusedRepo ? (
-              <div className="flex items-center justify-between gap-2 text-2xs text-muted-foreground">
-                <span>
-                  {t(
-                    'sourceControl.multiRepo.includedSummary',
-                    '{{included}} of {{total}} repos included',
-                    { included: includedRepos.length, total: repositories.length }
-                  )}
-                </span>
-                {excludedCount > 0 ? (
-                  <button
-                    type="button"
-                    onClick={() => setExcludedRoots({})}
-                    className="font-medium text-foreground hover:underline"
-                  >
-                    {t('sourceControl.multiRepo.includeAll', 'Include all')}
-                  </button>
-                ) : null}
+            {warning ? (
+              <div
+                role="status"
+                className="flex items-start gap-1.5 rounded-md bg-status-warning-background p-2 text-2xs text-foreground"
+              >
+                <AlertTriangle className="size-3.5 shrink-0 text-status-warning" />
+                {warning}
               </div>
             ) : null}
+            {needsReview && !warning && (
+              <div
+                role="status"
+                className="space-y-1 rounded-md bg-status-warning-background p-2 text-2xs text-foreground"
+              >
+                <p>
+                  {t(
+                    'sourceControl.multiRepo.changedDraft',
+                    'The files or branches changed. Review the selection before committing.'
+                  )}
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs-tight"
+                  disabled={blocked || previewPending}
+                  onClick={() => updateMessage(message, fingerprint)}
+                >
+                  {t('sourceControl.multiRepo.reviewed', 'Confirm selection')}
+                </Button>
+              </div>
+            )}
+            {snapshot && (
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-2xs text-muted-foreground tabular-nums">
+                <span>
+                  {stagedOnly
+                    ? t('sourceControl.multiRepo.stagedCount', '{{count}} staged only', {
+                        count: fileCount
+                      })
+                    : t('sourceControl.multiRepo.selectedCount', '{{count}} files selected', {
+                        count: fileCount,
+                        defaultValue_one: '1 file selected'
+                      })}
+                </span>
+                {batch && (
+                  <span className="flex items-center gap-1.5">
+                    {t(
+                      'sourceControl.multiRepo.includedSummary',
+                      '{{included}} of {{total}} repos included',
+                      { included: targets.length, total: repositories.length }
+                    )}
+                    {targets.length < repositories.length && (
+                      <Button
+                        variant="link"
+                        size="xs-tight"
+                        className="h-auto"
+                        disabled={!!running}
+                        onClick={() => session.setState({ excluded: {} })}
+                      >
+                        {t('sourceControl.multiRepo.includeAll', 'Include all')}
+                      </Button>
+                    )}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
-
-          {focusedRepo ? (
-            <TaskFolderRepoCard
-              key={`${worktreeId}:${focusedRepo.rootPath}`}
-              worktreeId={worktreeId}
-              repo={focusedRepo}
-              showIncludeToggle={false}
-              included
-              onToggleInclude={() => {}}
-              defaultExpanded
-              isPushing={pushingRoot === focusedRepo.rootPath}
-              onPushAndPr={() =>
-                void handleSinglePushAndPr(focusedRepo.rootPath, focusedRepo.displayName)
-              }
-            />
-          ) : (
-            <div className="divide-y divide-border/50">
-              {repositories.map((repo) => (
-                <TaskFolderRepoCard
-                  key={repo.rootPath}
-                  worktreeId={worktreeId}
-                  repo={repo}
-                  showIncludeToggle
-                  included={!excludedRoots[repo.rootPath]}
-                  onToggleInclude={() => toggleExclude(repo.rootPath)}
-                  defaultExpanded={repo.changes.length > 0}
-                  isPushing={pushingRoot === repo.rootPath}
-                  onPushAndPr={() => void handleSinglePushAndPr(repo.rootPath, repo.displayName)}
-                />
-              ))}
-            </div>
-          )}
-        </div>
+          <div className="divide-y divide-border/60">
+            {(batch ? repositories : targets).map((repo) => (
+              <TaskFolderRepoCard
+                key={repo.rootPath}
+                route={route}
+                repo={repo}
+                showIncludeToggle={batch}
+                included={!batch || !excluded[repo.rootPath]}
+                onToggleInclude={() =>
+                  session.setState((prev) => ({
+                    excluded: { ...prev.excluded, [repo.rootPath]: !prev.excluded[repo.rootPath] }
+                  }))
+                }
+                defaultExpanded={!batch || repo.changes.length > 0 || !!repo.error}
+                pushDisabled={blocked || !canPublishMember(repo)}
+                onDiffPending={onDiffPending}
+                onPushAndPr={() => void run('push', repo)}
+                diffRefresh={diffRefresh}
+                selectionDisabled={!!running}
+                stagedOnly={stagedOnly}
+                omitted={omitted[repo.rootPath]}
+                onTogglePath={(path) => togglePath(repo.rootPath, path)}
+              />
+            ))}
+          </div>
+        </>
       )}
     </div>
   )

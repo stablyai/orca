@@ -10,13 +10,17 @@ import {
 } from '../../../shared/shell/launch/startup-command-staging'
 import { resolvePtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
 import { getDaemonSessionResultMetadata } from '../protocol/daemon-create-or-attach-result'
+import { extractUncShareHost } from '../../../shared/file-access/unc-host'
 import { Session } from '../sessions/session'
 import {
   observeReturnedTerminalProcess,
   recoverUnpublishedTerminalSession,
   terminalSessionExitCode
 } from './terminal-host-returned-process'
-import { shellPathSupportsPtyStartupBarrier } from '../shell-readiness/shell-ready'
+import {
+  ptyLaunchSupportsStartupBarrier,
+  shellPathSupportsPtyStartupBarrier
+} from '../shell-readiness/shell-ready'
 import type { InternalCreateOrAttachOptions } from './terminal-host-agent-session-claim'
 import type { CreateOrAttachResult } from './terminal-host-create-contract'
 import { resolveDaemonSessionScrollbackRows } from '../sessions/daemon-session-scrollback-window'
@@ -72,7 +76,6 @@ export async function spawnAndPublishSession(
       terminalShellArgs: opts.terminalShellArgs,
       terminalWindowsWslDistro: opts.terminalWindowsWslDistro,
       terminalWindowsPowerShellImplementation: opts.terminalWindowsPowerShellImplementation,
-      ...(opts.useRustPtyHost === true ? { useRustPtyHost: true } : {}),
       isCanceled: opts.isCanceled,
       assertCreateAllowed: deps.assertCreateAllowed,
       ...(opts.cancelSignal ? { cancelSignal: opts.cancelSignal } : {})
@@ -101,6 +104,10 @@ export async function spawnAndPublishSession(
   // Reconcile fallback-shell capability or its first command could remain queued until timeout.
   const shellReadySupported =
     (opts.shellReadySupported ?? false) &&
+    (subprocess.shellPath === undefined || ptyLaunchSupportsStartupBarrier(subprocess.shellPath))
+  // A wsl.exe guest may be sh/dash, whose reader prints bracketed-paste markers literally.
+  const bracketedPasteSafe =
+    shellReadySupported &&
     (subprocess.shellPath === undefined || shellPathSupportsPtyStartupBarrier(subprocess.shellPath))
   // Why: output buffered before the session subscribes replays while it is constructed, so a root
   // found then is held and recorded once the session exists.
@@ -126,6 +133,7 @@ export async function spawnAndPublishSession(
     historySeedAfterContent: opts.historySeedAfterContent,
     ...(opts.startupIngress ? { startupIngress: opts.startupIngress } : {}),
     wslDistro,
+    uncHost: opts.cwd ? extractUncShareHost(opts.cwd) : undefined,
     // A WSL guest root rides only this live session's inventory row; it dies with the session.
     ...(wslDistro ? { onWslGuestRoot: (root) => recordRoot(root) } : {}),
     onExit: createSessionExitHandler(
@@ -205,7 +213,7 @@ export async function spawnAndPublishSession(
   }
   if (startupCommandWritten && opts.command) {
     staging.current = stageStartupCommand({
-      command: opts.command,
+      command: subprocess.startupCommand ?? opts.command,
       shellPath: subprocess.shellPath,
       orcaBuiltLine: opts.launchAgent !== undefined
     })
@@ -224,7 +232,7 @@ export async function spawnAndPublishSession(
     // Why: only Orca-wrapped shells advertise the paste-safe startup barrier.
     session.writeStartupCommand(
       buildStartupCommandSubmission(staging.current.command, {
-        bracketedPasteSafe: shellReadySupported
+        bracketedPasteSafe
       })
     )
   }

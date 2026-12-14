@@ -16,6 +16,11 @@ import { RepoScanUnavailableIndicator } from './RepoScanUnavailableIndicator'
 
 const TURNED_OFF = /WSL hosts are turned off/
 
+const userStart = vi.hoisted(() => ({ start: vi.fn(async () => true) }))
+vi.mock('@/runtime/hosts/wsl/wsl-host-user-start', () => ({
+  startWslHostAndReloadProjects: userStart.start
+}))
+
 const wslEnvironment: PublicKnownRuntimeEnvironment = {
   id: 'wsl-1',
   name: 'Ubuntu',
@@ -112,16 +117,10 @@ afterEach(() => {
 })
 
 describe('RepoScanUnavailableIndicator with WSL hosts turned off', () => {
-  it('explains the empty header and opens the WSL hosts setting', async () => {
-    const openSettingsTarget = vi.fn()
-    useAppStore.setState({ openSettingsPage: vi.fn(), openSettingsTarget })
+  it('explains the empty header and connects the host on a click, the user’s Connect', async () => {
     renderIndicator({ settingOn: false })
-    fireEvent.click(
-      await screen.findByRole('button', { name: /turned off in Settings → Remote Orca servers/ })
-    )
-    expect(openSettingsTarget).toHaveBeenCalledWith(
-      expect.objectContaining({ pane: 'servers', sectionId: 'wsl-hosts' })
-    )
+    fireEvent.click(await screen.findByRole('button', { name: /Connect$/ }))
+    expect(userStart.start).toHaveBeenCalledExactlyOnceWith('wsl-1')
   })
 
   it('stays hidden when the setting was never set, since unset means on', async () => {

@@ -39,6 +39,21 @@ export function capToolOutputText(
   return capJournalToolOutputEdges(text, text, byteLength)
 }
 
+/** Pre-caps a finished tool output while preserving the original byteLength and digest. */
+export function capToolOutputPayload(text: string): AgentJournalBoundedPayload {
+  const byteLength = Buffer.byteLength(text, 'utf8')
+  const digest = digestPayload(text)
+  if (byteLength <= JOURNAL_TOOL_OUTPUT_CAP_BYTES) {
+    return { head: text, byteLength, digest, truncated: false }
+  }
+  return {
+    head: capToolOutputText(text, byteLength),
+    byteLength,
+    digest,
+    truncated: true
+  }
+}
+
 /**
  * The saved row keeps an output's first and last bytes; the middle is gone for good, as in a
  * terminal's scrollback. An output a previous revision already saved whole is never cut later.
@@ -113,7 +128,8 @@ export function withSavedCutOutput(
     isCapCut(kept.output) &&
     body.output !== undefined &&
     // Rebuilt from the cut copy, or from the whole output it was cut from, of any tool.
-    (body.output.head === kept.output.head || isWholeOfCutOutput(body.output.head, kept.output))
+    ((!body.output.truncated && body.output.head === kept.output.head) ||
+      isWholeOfCutOutput(body.output.head, kept.output))
     ? { ...body, output: kept.output }
     : body
 }

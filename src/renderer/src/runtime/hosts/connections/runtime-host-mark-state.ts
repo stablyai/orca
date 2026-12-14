@@ -13,7 +13,7 @@ export type RuntimeHostMarkState =
   | 'connected'
   | 'connecting'
   | 'not-connected'
-  // Never dialed and its distro is stopped: focus never boots it, so Start (or Connect) does.
+  // Main confirmed its distro stopped, whatever the runtime status says: Start (or Connect) boots it.
   | 'distro-stopped'
   | 'disconnected'
 
@@ -35,6 +35,10 @@ export function runtimeHostMarkState(
   neverAsked: boolean,
   wsl: { state: WslHostConnectionState | undefined } | null
 ): RuntimeHostMarkState {
+  // Why first: a stopped distro leaves no runtime status entry, so the connection reads 'checking', not disconnected.
+  if (wsl?.state === 'distro-stopped') {
+    return 'distro-stopped'
+  }
   if (connection !== 'disconnected') {
     return 'connected'
   }
@@ -44,9 +48,6 @@ export function runtimeHostMarkState(
   // The launch connect (or any connect) publishes Connecting before its server answers.
   if (wsl.state === 'connecting' || wsl.state === 'reconnecting') {
     return 'connecting'
-  }
-  if (neverAsked && wsl.state === 'distro-stopped') {
-    return 'distro-stopped'
   }
   if (neverAsked && wsl.state !== 'failed' && wsl.state !== 'unverifiable') {
     return 'not-connected'

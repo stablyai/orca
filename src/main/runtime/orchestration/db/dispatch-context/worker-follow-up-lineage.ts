@@ -18,7 +18,10 @@ import { isLocalHookConnectionId } from '../../../../../shared/agent-hook-listen
 import type { DispatchContextRow } from '../orchestration-records'
 import type { WorkerTerminalResourceRow } from '../../terminal-authority/release/worker-terminal-ownership'
 import type { OrchestrationDb } from '../orchestration-db'
-import { DISPATCH_CONTEXT_COLUMN_LIST } from '../row-column-lists'
+import {
+  DISPATCH_CONTEXT_COLUMN_LIST,
+  WORKER_TERMINAL_RESOURCE_COLUMN_LIST
+} from '../row-column-lists'
 import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 import { OrchestrationError } from '../../orchestration-error'
@@ -292,10 +295,10 @@ export function findHeldWorkerResourceForPane(
   db: OrchestrationDb,
   paneKey: string
 ): WorkerTerminalResourceRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table is exactly its row shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_TERMINAL_RESOURCE_COLUMN_LIST names every column of WorkerTerminalResourceRow.
   return db.db
     .prepare(
-      `SELECT * FROM worker_terminal_resources
+      `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST}, process_boot_id FROM worker_terminal_resources
         WHERE pane_key = ? AND ownership_state != 'released' ORDER BY updated_at DESC LIMIT 1`
     )
     .get(paneKey) as WorkerTerminalResourceRow | undefined

@@ -1,11 +1,20 @@
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { ProjectSecretDeclaration } from '../../../../shared/project/project-config-types'
+import type {
+  ProjectConfig,
+  ProjectSecretDeclaration
+} from '../../../../shared/project/project-config-types'
+import type { Project } from '../../../../shared/project/project-types'
 import type {
   ProjectSecretBindingSummary,
   ProjectSecretCheckEntry
 } from '../../../../shared/project/secrets/project-secret-types'
+import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getProjectSetupRuntimeTarget } from '@/store/projects/project-host-routing'
+
+export function isProjectSecretsMethodUnsupportedError(error: unknown): boolean {
+  return hasRuntimeRpcErrorCode(error, 'method_not_found')
+}
 
 export type ProjectSecretBindingWriteArgs = Parameters<
   typeof window.api.projects.setSecretBinding
@@ -36,6 +45,23 @@ export async function listProjectSecretBindings(
     { timeoutMs: 15_000 }
   )
   return res.bindings
+}
+
+export async function syncProjectConfigToRemoteHost(
+  projectId: string,
+  config: ProjectConfig,
+  hostId: ExecutionHostId
+): Promise<void> {
+  const target = resolveTarget(hostId)
+  if (target.kind === 'local') {
+    return
+  }
+  await callRuntimeRpc<{ project: Project }>(
+    target,
+    'project.update',
+    { projectId, updates: { config } },
+    { timeoutMs: 15_000 }
+  )
 }
 
 export async function setProjectSecretBinding(

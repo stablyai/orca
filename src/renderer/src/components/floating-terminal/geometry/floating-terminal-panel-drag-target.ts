@@ -1,6 +1,10 @@
+const FLOATING_TERMINAL_DRAG_SURFACE =
+  '[data-tab-group-strip-id],[data-floating-terminal-drag-handle]'
 const FLOATING_TERMINAL_NO_DRAG_SELECTOR =
-  'button,input,textarea,select,[role="menuitem"],[data-testid="sortable-tab"],[data-floating-terminal-no-drag]'
+  'button,input,textarea,select,[role="menu"],[role="menuitem"],[data-tab-id],[data-client-hosted-browser-row-id],[data-floating-terminal-no-drag]'
 
-export function isFloatingTerminalDragTarget(target: EventTarget): boolean {
-  return !(target instanceof HTMLElement && target.closest(FLOATING_TERMINAL_NO_DRAG_SELECTOR))
+export function getFloatingTerminalDragSurface(target: EventTarget): Element | null {
+  return target instanceof Element && !target.closest(FLOATING_TERMINAL_NO_DRAG_SELECTOR)
+    ? target.closest(FLOATING_TERMINAL_DRAG_SURFACE)
+    : null
 }

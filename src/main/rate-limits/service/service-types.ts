@@ -8,6 +8,7 @@ import type { ClaudeAccountSelectionTarget } from '../../claude-accounts/selecti
 import type { KimiHomeResolution } from '../../kimi/kimi-runtime-home'
 import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { CodexRateLimitHomeResolution } from '../../codex-accounts/runtime-home/runtime-home-service-types'
+import { claudeConfigFolderKey } from '../../../shared/agent-accounts/claude/claude-pane-account-folder'
 
 export type InactiveCodexHome =
   | { kind: 'ready'; managedHomePath: string; backendUsageOnly?: boolean }
@@ -79,7 +80,7 @@ export type DeepSeekResolvedConfig = {
 export type GeminiCliOAuthEnabledResolver = () => boolean
 export type ClaudeOAuthUsageEnabledResolver = () => boolean
 export type MuseUsageEnabledResolver = () => boolean
-export type GatedUsageProvider = Exclude<ProviderRateLimits['provider'], 'kimi'>
+export type GatedUsageProvider = ProviderRateLimits['provider']
 export type ProviderUsagePolicy = 'enabled' | 'configured-only' | 'disabled'
 export type ProviderUsagePolicyContext = {
   hasPairedViewer: boolean
@@ -112,6 +113,7 @@ export const MAX_ACTIVE_FAILURE_STREAK = 8
 export const INDIVIDUALLY_REFRESHABLE_PROVIDERS: ReadonlySet<ActiveRateLimitProvider> = new Set([
   'claude',
   'codex',
+  'kimi',
   'grok',
   'antigravity'
 ])
@@ -165,7 +167,9 @@ export function toErrorMessage(error: unknown): string {
 }
 
 export function normalizeClaudeConfigDir(dir: string | null | undefined): string | null {
-  // Normalize Windows slashes for attribution while preserving Linux case sensitivity.
-  const trimmed = dir?.trim().replace(/\\/g, '/').replace(/\/+$/, '')
-  return trimmed || null
+  const trimmed = dir?.trim()
+  if (!trimmed) {
+    return null
+  }
+  return claudeConfigFolderKey(trimmed) || null
 }

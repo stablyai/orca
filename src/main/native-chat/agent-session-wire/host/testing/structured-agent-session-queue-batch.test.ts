@@ -37,9 +37,10 @@ async function seedQueue(
   bodies: AgentJournalMessageItem[],
   configure?: (
     index: number
-  ) => Partial<Parameters<ReturnType<typeof journal>['queuedMessages']['insert']>[0]>
+  ) => Partial<Parameters<ReturnType<typeof journal>['queuedMessages']['insert']>[0]>,
+  rigOptions?: Parameters<typeof createQueuedMessageTestRig>[0]
 ) {
-  const current = (rig = await createQueuedMessageTestRig())
+  const current = (rig = await createQueuedMessageTestRig(rigOptions))
   const opening = await current.workingSend()
   await current.settleAccepted(opening, 'opening')
   const identity = {
@@ -201,9 +202,21 @@ it('keeps provider-ambiguous batches out of the queue and never dispatches the r
 })
 
 it('sends returned cards without options superseded by a provider switch', async () => {
-  const finish = await seedQueue(['one', 'two'].map(hostTestMessage), (index) => ({
-    options: { model: index === 0 ? 'old-model-a' : 'old-model-b' }
-  }))
+  const finish = await seedQueue(
+    ['one', 'two'].map(hostTestMessage),
+    (index) => ({
+      options: { model: index === 0 ? 'old-model-a' : 'old-model-b' }
+    }),
+    {
+      hostDeps: {
+        isProviderSwitchReleased: () => true,
+        resolveSwitchAccountHome: async () => ({
+          variable: 'CLAUDE_CONFIG_DIR',
+          path: '/fixture/claude'
+        })
+      }
+    }
+  )
   await finish()
   const current = rig!
   const { messageIds } = await snapshot()
@@ -219,18 +232,17 @@ it('sends returned cards without options superseded by a provider switch', async
       expect((await journal().queuedMessages.get(id))?.state).toBe('returned')
     )
   }
-  const fields = { agent: 'claude' as const }
-  expect(
-    await current.host.mutations.switchProvider(QUEUED_RIG_CALLER, {
-      ...fields,
-      envelope: current.envelope(fields, 'agentSession.switchProvider', hostTestOperationId()),
-      accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/fixture/claude' }
-    })
-  ).toMatchObject({ ok: true })
-  await eventually(() => expect(current.store.getRecord(SESSION)?.provider).toBe('claude'))
-  expect(await sendAll(await snapshot())).toMatchObject({ ok: true })
+  const switchSend = current.send('Switch to Claude', undefined, {
+    fence: 1,
+    targetSelection: { agent: 'claude' }
+  })
+  expect(await switchSend.result).toMatchObject({ ok: true })
   await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(4))
-  expect(current.dispatch.mock.calls[3]![0].executionOptions?.model).toBeUndefined()
+  await current.settleAccepted(current.dispatch.mock.calls[3]![0].clientMessageId, 'turn-switch')
+  expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+  expect(await sendAll(await snapshot())).toMatchObject({ ok: true })
+  await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(5))
+  expect(current.dispatch.mock.calls[4]![0].executionOptions?.model).toBeUndefined()
 })
 
 it.each(['delete', 'edit', 'resume'] as const)(

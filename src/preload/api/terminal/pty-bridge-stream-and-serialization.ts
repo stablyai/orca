@@ -112,6 +112,7 @@ export const ptyStreamAndSerializationApi = {
       hostId?: string
       ptySourceDisowned?: true
       replacedByRestart?: true
+      hostLost?: true
     }) => void
   ): (() => void) => {
     const listener = (
@@ -124,6 +125,7 @@ export const ptyStreamAndSerializationApi = {
         hostId?: string
         ptySourceDisowned?: true
         replacedByRestart?: true
+        hostLost?: true
       }
     ) => callback(data)
     ipcRenderer.on('pty:exit', listener)
@@ -134,6 +136,21 @@ export const ptyStreamAndSerializationApi = {
       callback(data)
     ipcRenderer.on('pty:spawned', listener)
     return () => ipcRenderer.removeListener('pty:spawned', listener)
+  },
+  onDetached: (callback: (data: { id: string }) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: { id: string }) => callback(data)
+    ipcRenderer.on('pty:detached', listener)
+    return () => ipcRenderer.removeListener('pty:detached', listener)
+  },
+  onHeldInputRefused: (
+    callback: (data: { id: string; chars: number; reason: string }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { id: string; chars: number; reason: string }
+    ) => callback(data)
+    ipcRenderer.on('pty:heldInputRefused', listener)
+    return () => ipcRenderer.removeListener('pty:heldInputRefused', listener)
   },
   onSerializeBufferRequest: (
     callback: (data: {

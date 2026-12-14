@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
 import { COMMAND_SPECS } from '../specs'
-import { normalizeCommandPositionals, parseArgs, validateCommandAndFlags } from './args'
+import {
+  normalizeCommandPositionals,
+  parseArgs,
+  resolveHelpPath,
+  validateCommandAndFlags
+} from './args'
 import { getRepeatedStringFlag } from './flags'
 
 describe('parseArgs', () => {
@@ -57,6 +62,52 @@ describe('parseArgs', () => {
     expect(() => validateCommandAndFlags(COMMAND_SPECS, parsed)).toThrow(
       `--${flag} does not take a value.`
     )
+  })
+
+  it.each([
+    [['tab', 'move', '--tab', 't1', '--new-window']],
+    [['tab', 'move', '--tab=t1', '--back']],
+    [['tab', 'move', '--back', '--tab', 't1']]
+  ])('reads the tab id after --tab in %j', (argv) => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+    const parsed = normalizeCommandPositionals(COMMAND_SPECS, parseArgs(argv, paths, COMMAND_SPECS))
+
+    expect(parsed.commandPath).toEqual(['tab', 'move'])
+    expect(parsed.flags.get('tab')).toBe('t1')
+    expect(() => validateCommandAndFlags(COMMAND_SPECS, parsed)).not.toThrow()
+  })
+
+  it.each([
+    [['status', '--json'], true],
+    [['status', '--json=true'], true],
+    [['status', '--json=false'], false],
+    [['status', '--json', '--json=false'], false],
+    [['status', '--json=false', '--json'], true]
+  ])('reads the global json switch in %j', (argv, on) => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+    const parsed = parseArgs(argv, paths, COMMAND_SPECS)
+
+    expect(parsed.flags.has('json')).toBe(on)
+    expect(() => validateCommandAndFlags(COMMAND_SPECS, parsed)).not.toThrow()
+  })
+
+  it.each([
+    [['status', '--help=true'], ['status']],
+    [['status', '--help=false'], null]
+  ])('reads the global help switch in %j', (argv, helpPath) => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+
+    expect(resolveHelpPath(parseArgs(argv, paths, COMMAND_SPECS))).toEqual(helpPath)
+  })
+
+  it.each([
+    [['status', '--json='], 'json'],
+    [['status', '--json=1'], 'json'],
+    [['status', '--help=yes'], 'help']
+  ])('keeps any other value of a global switch on in %j', (argv, flag) => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+
+    expect(parseArgs(argv, paths, COMMAND_SPECS).flags.get(flag)).toBe(true)
   })
 
   it.each([

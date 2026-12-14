@@ -158,8 +158,8 @@ describe('sidebar batch worktree deletion', () => {
       return pathReads
     }
 
-    expect(await countFailurePathReads(75, 4)).toBe(149)
-    expect(await countFailurePathReads(750, 4)).toBe(1499)
-    expect(await countFailurePathReads(75, 8)).toBe(149)
+    expect(await countFailurePathReads(75, 4)).toBe(0)
+    expect(await countFailurePathReads(750, 4)).toBe(0)
+    expect(await countFailurePathReads(75, 8)).toBe(0)
   })
 })

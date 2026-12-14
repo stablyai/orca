@@ -9,6 +9,7 @@ import {
   SIDEBAR_PROJECTS_MIN_LIST_HEIGHT,
   computeSidebarBotsMaxHeight
 } from '../../../../shared/sidebar-bots-height'
+import { appStoreActions } from '@/store/actions'
 
 // The hook's numeric size; 0 renders the class's default 40% cap.
 const DEFAULT_CAP = 0
@@ -90,7 +91,7 @@ export function SidebarBotsSplit({
 }): React.JSX.Element {
   const t = useTranslate()
   const savedHeight = useAppStore((s) => s.sidebarBotsHeight)
-  const setSidebarBotsHeight = useAppStore((s) => s.setSidebarBotsHeight)
+  const setSidebarBotsHeight = appStoreActions.setSidebarBotsHeight
   const collapsed = useAppStore((s) => s.collapsedGroups.has(BOTS_GROUP_KEY))
   const fillsSidebar = projectsCollapsed && !collapsed
   const resizeDirection = projectsFirst ? -1 : 1
@@ -168,13 +169,13 @@ export function SidebarBotsSplit({
     // min-h-12 keeps the Bots header and its gap when a short sidebar shrinks the section.
     // While Bots search is open the section keeps room for the field and one or two rows,
     // and holds the height it opened with (holdSidebarBotsHeightForSearch).
-    // No static divider between Bots and Projects; the resize handle's line shows only on hover/focus.
+    // The border is the Bots/Projects divider, drawn whether or not the seam can be dragged.
     <div
       ref={containerRef}
       data-sidebar-bots-split=""
       className={cn(
-        'relative flex min-h-12 flex-col pb-2',
-        projectsFirst ? 'scroll-mt-1' : 'scroll-mb-1',
+        'relative flex min-h-12 flex-col border-worktree-sidebar-section-divider pb-2',
+        projectsFirst ? 'scroll-mt-1 border-t' : 'scroll-mb-1 border-b',
         'has-[[data-bot-sidebar-search=single-row]]:min-h-34 has-[[data-bot-sidebar-search=multiple-rows]]:min-h-47',
         fillsSidebar ? 'flex-1' : 'max-h-[40%]'
       )}
@@ -229,7 +230,7 @@ export function SidebarBotsSplit({
             event.currentTarget.scrollIntoView({ block: 'nearest', behavior: 'instant' })
           }}
         >
-          {/* Show the seam line on hover/focus; there is no static divider. */}
+          {/* Recolor the divider on hover. The handle sits 3px past the border from the padding box. */}
           <div
             className={cn(
               'absolute inset-x-0 h-px bg-transparent transition-colors group-hover:bg-worktree-sidebar-ring group-active:bg-worktree-sidebar-ring group-focus-visible:bg-worktree-sidebar-ring',

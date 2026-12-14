@@ -1,4 +1,5 @@
 /** What the WSL host service drives (the C3 holder, C5 connections and C6 liveness, or an e2e fake), and its dependencies. */
+import type { WslStoppedDistroRecheck } from './wsl-stopped-distro-recheck'
 import type {
   WslHostServerStop,
   WslHostStatus
@@ -65,4 +66,6 @@ export type WslHostServiceDependencies = {
   readRunningDistros?: () => Promise<WslRunningDistrosRead>
   /** Test seam: the distro's registration GUID (reg.exe, not wsl.exe); null when unreadable. */
   readDistroId?: (distro: string) => Promise<string | null>
+  /** Test seam: the throttled fresh running-list read a user's call takes after a cached stop. */
+  recheckStoppedDistros?: WslStoppedDistroRecheck
 }
