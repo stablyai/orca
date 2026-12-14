@@ -7,12 +7,6 @@ import type { Agent as UndiciAgent } from 'undici'
 const CA_POLICY_FLAG_RE =
   /(?:^|[\s"'])--(?:(?:no[-_])?use[-_](?:system|bundled|openssl)[-_]ca|experimental[-_](?:default[-_])?config[-_]file)(?=$|[\s="'])/
 
-type NodeCaCertificateType = 'default' | 'system' | 'bundled' | 'extra'
-
-type NodeTlsWithCaApi = {
-  getCACertificates?: (type: NodeCaCertificateType) => readonly string[]
-}
-
 let osTrustEnabled = false
 let cachedOsTrustCa: Promise<readonly string[] | undefined> | null = null
 let nodeOsTrustDispatcherPromise: Promise<UndiciAgent> | null = null
@@ -74,20 +68,19 @@ function resolveOsTrustCa(): readonly string[] | undefined {
   if (hasExplicitCaPolicyFlag(env, process.execArgv, process.argv) || hasRelativeSslCertEnv(env)) {
     return undefined
   }
-  const tlsApi = tls as unknown as NodeTlsWithCaApi
-  if (typeof tlsApi.getCACertificates !== 'function') {
+  if (typeof tls.getCACertificates !== 'function') {
     return undefined
   }
   try {
-    const defaultCerts = tlsApi.getCACertificates('default')
+    const defaultCerts = tls.getCACertificates('default')
     if (defaultCerts.length === 0) {
       return undefined
     }
-    const bundledCerts = tlsApi.getCACertificates('bundled')
+    const bundledCerts = tls.getCACertificates('bundled')
     if (!isSameCertSet(defaultCerts, bundledCerts)) {
       return undefined
     }
-    const systemCerts = tlsApi.getCACertificates('system')
+    const systemCerts = tls.getCACertificates('system')
     if (systemCerts.length === 0) {
       return undefined
     }
@@ -123,15 +116,13 @@ function isHttpsUrl(input: string | URL): boolean {
   }
 }
 
-type UndiciAgentConstructor = new (options: { connect: { ca: string[] } }) => UndiciAgent
-
 function getNodeOsTrustDispatcher(ca: readonly string[]): Promise<UndiciAgent> {
   if (!nodeOsTrustDispatcherPromise || nodeOsTrustDispatcherCa !== ca) {
     nodeOsTrustDispatcherCa = ca
     // Import Agent directly so bundlers skip undici's optional node:sqlite cache store.
     nodeOsTrustDispatcherPromise = import('undici/lib/dispatcher/agent.js')
-      .then((mod: unknown) => {
-        const Agent = ((mod as { default?: unknown }).default ?? mod) as UndiciAgentConstructor
+      .then((mod) => {
+        const Agent = mod.default
         return new Agent({ connect: { ca: [...ca] } })
       })
       .catch((error) => {
@@ -163,8 +154,10 @@ export async function directFetchWithOsTrust(
     return globalThis.fetch(input, init)
   }
   if ('bun' in process.versions) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Bun's global fetch accepts `tls.ca` on RequestInit at runtime.
     return globalThis.fetch(input, { ...init, tls: { ca: [...ca] } } as RequestInit)
   }
   const dispatcher = await getNodeOsTrustDispatcher(ca)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Node 24's built-in undici fetch accepts an undici Agent `dispatcher` on RequestInit at runtime.
   return globalThis.fetch(input, { ...init, dispatcher } as RequestInit)
 }

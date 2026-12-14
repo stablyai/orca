@@ -243,6 +243,7 @@ export function openProxiedRequest(
       method,
       headers: outgoingHeaders,
       connectSignal,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Node https.request only reads `ca`; preserving reference identity keeps WeakMap pool IDs stable.
       ...(ca ? { ca: ca as string[] } : {})
     }
     return httpsRequest(targetUrl, opts)
@@ -271,6 +272,7 @@ export function openProxiedRequest(
     ? httpsRequest({
         ...opts,
         servername: isIP(proxyHost) ? '' : proxyHost,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Node https.request only reads `ca`; preserving reference identity keeps WeakMap pool IDs stable.
         ...(ca ? { ca: ca as string[] } : {})
       })
     : httpRequest(opts)

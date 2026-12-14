@@ -91,7 +91,8 @@ describe('node-system-ca security boundary', () => {
       [...(opts.nodeArgs ?? []), probePath, ...(opts.scriptArgs ?? [])],
       { env, cwd: workDir }
     )
-    return JSON.parse(stdout) as ProbeResult
+    const parsed: ProbeResult = JSON.parse(stdout)
+    return parsed
   }
 
   it('includes the OS fixture CA with no policy and leaves Node defaults untouched', async () => {
