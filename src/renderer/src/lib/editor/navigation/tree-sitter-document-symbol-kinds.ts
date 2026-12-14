@@ -22,6 +22,11 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   if (current.type === 'qualified_identifier' && current.parent?.type === 'function_declarator') {
     current = current.parent
   }
+  // Ruby namespaced declarations (`class Admin::UsersController`) name their `class`/`module` via a `scope_resolution`.
+  const scopeOwner = current.type === 'scope_resolution' ? current.parent : null
+  if (scopeOwner?.type === 'class' || scopeOwner?.type === 'module') {
+    current = scopeOwner
+  }
   return current
 }
 
