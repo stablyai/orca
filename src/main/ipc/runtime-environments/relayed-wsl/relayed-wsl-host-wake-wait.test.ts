@@ -84,7 +84,7 @@ const listIdle = (): void =>
     }
   ])
 const call = (extra: { wake?: boolean; background?: boolean; responseTimeoutMs?: number } = {}) =>
-  callRelayedWslHost('/tmp', target, { method: 'status.get', timeoutMs: 15_000, ...extra })
+  callRelayedWslHost('/tmp', target, { method: 'files.stat', timeoutMs: 15_000, ...extra })
 
 beforeEach(() => {
   clearRelayedWslHostIdleMarksForTests()
@@ -94,10 +94,27 @@ beforeEach(() => {
 })
 
 describe('a call to a relayed WSL host its machine lists idle', () => {
-  it('waits through the wake for a person’s call, as an explorer drop', async () => {
+  it('waits through the wake for a person’s call', async () => {
     listIdle()
     await call({ wake: true, responseTimeoutMs: 15_000 })
-    expect(sent).toEqual([{ method: 'status.get', timeoutMs: 60_000, responseTimeoutMs: 60_000 }])
+    expect(sent).toEqual([{ method: 'files.stat', timeoutMs: 60_000, responseTimeoutMs: 60_000 }])
+  })
+
+  it('waits through the wake once for a person’s status read, as an explorer drop’s probe', async () => {
+    listIdle()
+    timesOut.value = true
+    // A hung machine: neither read answers; the status read's answer is the drop's, in words.
+    const answer = await callRelayedWslHost('/tmp', target, {
+      method: 'status.get',
+      timeoutMs: 15_000,
+      wake: true
+    })
+    expect(sent.map(({ method, timeoutMs }) => [method, timeoutMs])).toEqual([
+      ['ui.get', 60_000],
+      ['status.get', 15_000]
+    ])
+    expect(answer).toMatchObject({ ok: false, error: { code: 'runtime_timeout' } })
+    expect(answer.ok ? '' : answer.error.message).toContain('still starting')
   })
 
   it('keeps its own budget for a call nobody asked for, or a poll', async () => {

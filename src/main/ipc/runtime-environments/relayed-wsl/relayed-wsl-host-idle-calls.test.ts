@@ -221,6 +221,21 @@ describe('a window call to a relayed WSL host its machine lists idle', () => {
     expect(wakes).toHaveBeenCalledTimes(2)
   })
 
+  it('wakes it for a person’s status read, and for a second within 15 minutes, as a drop’s probe', async () => {
+    for (const drop of [1, 2]) {
+      noteWslHostIdleStop(HOST)
+      await list(true)
+      state.sent.length = 0
+      expect((await call('status.get', { wake: true })).ok, `drop ${drop}`).toBe(true)
+      // A call first, which the machine wakes for any time; the status read then finds it running.
+      expect(state.sent).toEqual([
+        { method: 'ui.get', idlePassive: false },
+        { method: 'status.get', idlePassive: false }
+      ])
+    }
+    expect(wakes).toHaveBeenCalledTimes(2)
+  })
+
   it('never starts a distro that is itself stopped on a Connect', async () => {
     state.distroStopped = true
     const answer = await connectRelayedWslHost('/tmp', target)

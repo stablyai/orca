@@ -128,6 +128,19 @@ export async function callRelayedWslHost<TResult = unknown>(
   call: RelayedCall
 ): Promise<RuntimeRpcResponse<TResult>> {
   const { method } = call
+  if (isPersonStatusWakeOfIdleHost(target, call)) {
+    // The machine wakes an idle host for a status read at most once per 15 minutes (a phone's
+    // screen polls it); a person's wake goes out as a call first, as Connect's does. Its answer, or
+    // its timeout, is the status read's to give, and that read already waited through the wake.
+    await callRelayedWslHost(userDataPath, target, {
+      method: 'ui.get',
+      timeoutMs: call.timeoutMs,
+      expectedEnvironmentPairingRevision: call.expectedEnvironmentPairingRevision,
+      signal: call.signal,
+      wake: true
+    }).catch(() => undefined)
+    return callRelayedWslHost<TResult>(userDataPath, target, { ...call, wakeBudget: false })
+  }
   if (UPDATER_WRITES.has(method)) {
     const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
     return {
@@ -189,7 +202,7 @@ export async function callRelayedWslHost<TResult = unknown>(
     )
   } catch (error) {
     const stillStarting =
-      budgets.wakeWait && listedIdle
+      call.wake === true && call.background !== true && listedIdle
         ? relayedWslHostStillStarting<TResult>(error, method, environment)
         : null
     if (stillStarting) {
@@ -210,6 +223,16 @@ export async function callRelayedWslHost<TResult = unknown>(
   }
   noteRelayedWslHostAnswer(target, environment.runtimeId, method, response)
   return machineRefusalForThisClient(response, environment)
+}
+
+function isPersonStatusWakeOfIdleHost(target: RelayedWslHostTarget, call: RelayedCall): boolean {
+  return (
+    call.method === 'status.get' &&
+    call.wake === true &&
+    call.background !== true &&
+    call.wakeBudget !== false &&
+    isRelayedWslHostListedIdle(target)
+  )
 }
 
 /** The paired machine refuses a host it can't reach in words for its own phone ("on your
