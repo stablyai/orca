@@ -44,9 +44,6 @@ export type NativeChatRowTypography = {
   charsPerLine: number
   /** Spacing and controls relative to the default; bounded separately from message text. */
   spacingScale: number
-  /** No pointer hovers here (touch), so every reply keeps its action row in flow; elsewhere only
-   *  the latest does and earlier ones show theirs over the gap below. */
-  noHover?: boolean
 }
 export const DEFAULT_ROW_TYPOGRAPHY: NativeChatRowTypography = {
   lineHeightPx: 22,
@@ -56,10 +53,8 @@ export const DEFAULT_ROW_TYPOGRAPHY: NativeChatRowTypography = {
 const PROSE_MIN_LINES = 1
 /** The bubble's padding. */
 const USER_BUBBLE_CHROME_PX = 20
-/** Room reserved below the bubble (`pb-3`) so its hover-only meta strip clears the next row. */
-const USER_META_HOVER_ROOM_PX = 12
-/** That row in flow where nothing hovers: its 24px buttons and the 2px gap above them. */
-const USER_META_ROW_PX = 26
+/** In-flow user footer: `gap-0.5` + `mt-0.5` (4px) above `h-6` (24px). */
+const USER_META_ROW_PX = 28
 const USER_FOLD_TOGGLE_PX = 24
 const IMAGE_STRIP_PX = 88
 /** Header margin and vertical padding; its summary can occupy two text lines. */
@@ -78,8 +73,8 @@ const STATUS_ROW_PX = 28
 const TURN_BAR_PX = 24
 const TURN_DIFF_PX = 28
 const RECEIPT_PX = 56
-/** The response's action row under its words (`h-5`). */
-const AGENT_CONTROLS_PX = 20
+/** In-flow response action row: `mt-2` (8px) + `h-5` (20px). */
+const AGENT_CONTROLS_PX = 28
 const ROW_MIN_PX = 24
 /** The gap between blocks (`gap-4`). Charge it inside a row only; the virtualizer owns inter-row
  *  gaps, which would otherwise compound drift. */
@@ -242,10 +237,7 @@ export function estimateNativeChatRowHeight(
           ? (NATIVE_CHAT_USER_MESSAGE_FOLDED_PX + USER_FOLD_TOGGLE_PX) * scale
           : content.textLines * typography.lineHeightPx
     if (content.role === 'user' && content.textLines > 0) {
-      height +=
-        (USER_BUBBLE_CHROME_PX +
-          (typography.noHover ? USER_META_ROW_PX : USER_META_HOVER_ROOM_PX)) *
-        scale
+      height += (USER_BUBBLE_CHROME_PX + USER_META_ROW_PX) * scale
     }
     if (content.imageCount > 0) {
       height += IMAGE_STRIP_PX * scale
