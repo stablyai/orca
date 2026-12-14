@@ -108,9 +108,7 @@ export function configureLocalPtyProvider(args: {
         : Promise.resolve(null),
       agentStatusHooksEnabled && claudeEnabled
         ? isClaudeSideloadingRefused({
-            configDir:
-              readEnvironmentVariable(baseEnv, 'CLAUDE_CONFIG_DIR', process.platform) ??
-              ptySettings?.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR,
+            configDir: readEnvironmentVariable(baseEnv, 'CLAUDE_CONFIG_DIR', process.platform),
             env: { ...process.env, ...baseEnv },
             machineOnly: ctx?.isWsl === true
           })

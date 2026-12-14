@@ -168,7 +168,7 @@ describe('claude-sideload-policy', () => {
     expect(await reader.isRefused({ configDir: join(root, 'other'), env })).toBe(false)
   })
 
-  it('caps drop-in files at 64, reads sequentially, and honors ordered boolean override precedence', async () => {
+  it('caps drop-in files at 64 in reverse precedence order with sequential reads', async () => {
     const root = await makeTempDir()
     const managedDir = join(root, 'managed')
     const dropInDir = join(managedDir, 'managed-settings.d')
@@ -182,11 +182,9 @@ describe('claude-sideload-policy', () => {
       const content =
         i === 10
           ? '{"disableSideloadFlags":true}'
-          : i === 60
+          : i === 79
             ? '{"disableSideloadFlags":false}'
-            : i === 75
-              ? '{"disableSideloadFlags":true}'
-              : '{}'
+            : '{}'
       await writeFile(join(dropInDir, `${prefix}-policy.json`), content)
     }
 
@@ -211,10 +209,19 @@ describe('claude-sideload-policy', () => {
       }
     })
 
-    // 60-policy.json (false) overrides 10-policy.json (true); 75-policy.json is past the 64 cap.
+    // Highest-precedence 79-policy.json (false) wins immediately on reverse scan.
     expect(
       await reader.isRefused({ configDir, env: { CLAUDE_CODE_MANAGED_SETTINGS_PATH: managedDir } })
     ).toBe(false)
+    expect(readCount).toBe(1)
+    expect(maxConcurrency).toBe(1)
+
+    // Remove 79-policy.json -> scans at most 64 highest-precedence files (78..15), skips 10-policy.json, falls back to managed-settings.json (true).
+    await rm(join(dropInDir, '79-policy.json'))
+    readCount = 0
+    expect(
+      await reader.isRefused({ configDir, env: { CLAUDE_CODE_MANAGED_SETTINGS_PATH: managedDir } })
+    ).toBe(true)
     expect(readCount).toBeLessThanOrEqual(64)
     expect(maxConcurrency).toBe(1)
   })

@@ -72,21 +72,26 @@ function isGuestClaudeSideloadRefused(env: NodeJS.ProcessEnv): boolean {
     override && override.toLowerCase().endsWith('.json')
       ? dirname(override)
       : override || '/etc/claude-code'
-  let effective = readGuestPolicyValue(managedFile)
+  let effective: boolean | undefined
   try {
     const dropInDir = join(managedDir, 'managed-settings.d')
     const entries = readdirSync(dropInDir)
       .filter((f) => f.endsWith('.json'))
       .sort()
+      .toReversed()
       .slice(0, MAX_GUEST_DROP_IN_FILES)
     for (const name of entries) {
       const next = readGuestPolicyValue(join(dropInDir, name))
       if (next !== undefined) {
         effective = next
+        break
       }
     }
   } catch {
     // Missing or unreadable drop-in dir.
+  }
+  if (effective === undefined) {
+    effective = readGuestPolicyValue(managedFile)
   }
   if (effective === true) {
     return true

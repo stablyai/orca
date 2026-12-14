@@ -189,6 +189,7 @@ export function ClaudeSubagentNavigationSetting({
   const targetEnvironmentId =
     hostScope.target.kind === 'environment' ? hostScope.target.environmentId : undefined
   const hostAvailable = hostScope.available
+  const configuredClaudeDir = settings.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR
 
   useEffect(() => {
     setPolicyBlocked(false)
@@ -214,7 +215,7 @@ export function ClaudeSubagentNavigationSetting({
     return () => {
       active = false
     }
-  }, [targetKind, targetEnvironmentId, hostAvailable])
+  }, [targetKind, targetEnvironmentId, hostAvailable, configuredClaudeDir])
 
   const title = getClaudeSubagentNavigationTitle(t)
   return (

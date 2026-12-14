@@ -258,9 +258,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null),
       agentStatusHooksEnabled && claudeEnabled
         ? isClaudeSideloadingRefused({
-            configDir:
-              readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR', process.platform) ??
-              ptySettings?.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR,
+            configDir: readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR', process.platform),
             env: { ...process.env, ...env },
             machineOnly: isWsl
           })
