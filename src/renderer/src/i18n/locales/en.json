@@ -27561,7 +27561,9 @@
       "openInSidebar": "Open in the sidebar",
       "openInSidebarCopy": "Type what you remember, or ask an agent: “find the session where we fixed the login timeout.”",
       "open": "Open",
-      "enableOnAll": "Enable everywhere"
+      "enableOnAll": "Enable everywhere",
+      "wslHostNotRunning": "Not running. Start it to change session search.",
+      "wslHostUnavailable": "Not available right now."
     },
     "dialog": {
       "select": "Select",
