@@ -29,6 +29,10 @@ export function taskPageWorkItemStatusSignature(item: GitHubWorkItem): string {
     sortedStrings(item.labels),
     sortedLogins(item.assignees),
     sortedLogins(item.reviewRequests),
+    // Lane inputs: a later team lookup can change them without moving updatedAt; null keeps "not read" apart from empty.
+    item.reviewTeamRequests ? sortedStrings(item.reviewTeamRequests) : null,
+    item.viewerTeamReviewRequested ?? null,
+    item.changesRequestedBy ? sortedStrings(item.changesRequestedBy) : null,
     item.reviewDecision ?? null,
     item.checksSummary?.state ?? null,
     item.checksSummary?.total ?? null,

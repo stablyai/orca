@@ -19,7 +19,11 @@ const viewerTeamsCache = new Map<string, { value: ViewerTeams | null; expiresAt:
 const viewerTeamsReads: CoalescedProbes<ViewerTeams | null> = new Map()
 
 function hasTeamRequest(item: MainWorkItem): boolean {
-  return item.type === 'pr' && item.state === 'open' && Boolean(item.reviewTeamRequests?.length)
+  return (
+    item.type === 'pr' &&
+    (item.state === 'open' || item.state === 'draft') &&
+    Boolean(item.reviewTeamRequests?.length)
+  )
 }
 
 function cacheViewerTeams(key: string, value: ViewerTeams | null, now: number): void {
@@ -96,7 +100,7 @@ async function readViewerTeams(
   })
 }
 
-/** Marks someone else's open PRs that request one of the viewer's teams, with one cached team read per account and host. */
+/** Marks someone else's open or draft PRs that request one of the viewer's teams, with one cached team read per account and host. */
 export async function hydrateWorkItemViewerTeamReviewRequests(
   items: MainWorkItem[],
   ownerRepo: OwnerRepo | null,
