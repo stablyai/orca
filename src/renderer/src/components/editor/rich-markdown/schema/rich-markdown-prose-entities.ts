@@ -21,6 +21,15 @@ export function preserveLiteralProseEntities(editor: Editor): void {
     if (/^\u00a0+$/.test(text) && node.marks?.length === 1 && node.marks[0].type === 'link') {
       return '&nbsp;'.repeat(text.length)
     }
+    // The serializer counts raw or `&nbsp;` spacing as an empty document, and trimming removes it.
+    if (
+      /^\u00a0+$/.test(text) &&
+      !node.marks?.length &&
+      parentNode?.type === 'paragraph' &&
+      parentNode.content?.length === 1
+    ) {
+      return '&#160;'.repeat(text.length)
+    }
     const encoded = encode(text, node, parentNode)
     // Unchanged output covers code, whose literal entity text must not be decoded.
     return encoded === text

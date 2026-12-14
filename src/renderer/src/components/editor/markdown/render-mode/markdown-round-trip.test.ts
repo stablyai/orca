@@ -466,6 +466,8 @@ describe('rich markdown entity references', () => {
   it.each([
     ['a&nbsp;b &mdash; &copy; &#123; &#x41;', 'a\u00a0b — © { A'],
     ['&#60;b&#62; &#38;copy; &copycat; a&#10;b', '&lt;b&gt; &amp;copy; &amp;copycat; a&amp;#10;b'],
+    ['&nbsp;&nbsp;', '&#160;&#160;'],
+    ['x\n\n&nbsp;&nbsp;', 'x\n\n&#160;&#160;'],
     ['`&copy;` [&nbsp;](https://a.b)', '`&copy;` [&nbsp;](https://a.b)']
   ])('reads the references in %j as their characters', (source, expected) => {
     expect(roundTripMarkdown(source)).toBe(expected)
