@@ -82,6 +82,7 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
   let appDisplayModes: string[] | undefined
   const extras = options.extras ?? {}
   const hostRequests = new Map<string, () => void>()
+  const appRequests = new Map<JsonRpcId, symbol>()
 
   const post = (message: unknown): void => {
     if (!disposed) {
@@ -112,15 +113,19 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
       return
     }
     pending += 1
-    void run().then(
-      (result) => {
-        pending -= 1
-        respond(id, result)
-      },
-      (error: unknown) => {
-        pending -= 1
-        fail(id, -32000, errorMessage(error))
+    const request = Symbol()
+    appRequests.set(id, request)
+    const settle = (send: () => void): void => {
+      pending -= 1
+      if (appRequests.get(id) !== request) {
+        return
       }
+      appRequests.delete(id)
+      send()
+    }
+    void run().then(
+      (result) => settle(() => respond(id, result)),
+      (error: unknown) => settle(() => fail(id, -32000, errorMessage(error)))
     )
   }
 
@@ -196,7 +201,10 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
   }
 
   const handleNotification = (method: string, params: Params): void => {
-    if (method === 'ui/notifications/initialized' && !initialized) {
+    if (method === 'notifications/cancelled' && isId(params.requestId)) {
+      // A cancelled request still occupies its in-flight slot until the underlying call settles.
+      appRequests.delete(params.requestId)
+    } else if (method === 'ui/notifications/initialized' && !initialized) {
       initialized = true
       sendToolCall()
       host.updateHostContext()
@@ -303,6 +311,7 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
       }),
     dispose: () => {
       disposed = true
+      appRequests.clear()
       for (const finish of hostRequests.values()) {
         finish()
       }
