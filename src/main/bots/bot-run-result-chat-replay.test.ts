@@ -8,18 +8,23 @@ const refused = (refusal: ReturnType<typeof refuse>) => ({
   outcome: { kind: 'refused' as const, refusal }
 })
 
-it('a run result replayed after a rename finds it already in the Chat; other refusals still fail', () => {
+it('a run result replayed after a rename counts as delivered only when the Chat took the earlier send', async () => {
   // As command admission refuses this run's result id when its text changed since it was sent.
   const reused = refuse(
     'agent_session_operation_conflict',
     { reason: 'operationIdReused' },
     'reused'
   )
-  expect(() => chatTookRunResult(refused(reused))).not.toThrow()
+  await expect(chatTookRunResult(refused(reused), 'id', async () => true)).resolves.toBeUndefined()
+  await expect(chatTookRunResult(refused(reused), 'id', async () => false)).rejects.toThrow(
+    'reused'
+  )
   const starting = refuse(
     'agent_session_conflict',
     { reason: 'chatStarting' },
     'The chat is still starting.'
   )
-  expect(() => chatTookRunResult(refused(starting))).toThrow('The chat is still starting.')
+  await expect(chatTookRunResult(refused(starting), 'id', async () => true)).rejects.toThrow(
+    'The chat is still starting.'
+  )
 })

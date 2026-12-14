@@ -294,7 +294,10 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
       deliverBotRunResult(
         {
           sendToChat: async (bot, home, text, from, messageId) =>
-            chatTookRunResult(await chats.sendToChat(bot.id, home, text, from, { messageId })),
+            chatTookRunResult(
+              await chats.sendToChat(bot.id, home, text, from, { messageId }),
+              messageId
+            ),
           noteToChat: resultNote.runtimeNoteToChat(runtime, chats),
           homeOf: (bot, target) => automationHome(runtime, bot, target),
           postAsBot: (bot, body) => runtime.getConnectorCloud()?.postAsBot(bot.id, body) ?? null,
