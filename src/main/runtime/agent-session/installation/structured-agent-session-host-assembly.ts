@@ -84,10 +84,12 @@ export async function installOnJournal(
     adapter,
     logger: deps.logger
   })
+  const isReadOnly = (sessionId: string): boolean =>
+    (deps.readOnlySession?.(sessionId) ?? null) !== null
   const isToolFree = (sessionId: string): boolean =>
     toolFreeSession(deps.readOnlySession?.(sessionId) ?? null)
   const nameProvider = (record: AgentSessionRecord): void => {
-    if (!isToolFree(record.sessionId)) {
+    if (!isReadOnly(record.sessionId)) {
       void providerNaming.push(record)
     }
   }
@@ -95,7 +97,7 @@ export async function installOnJournal(
     store,
     adapter,
     nameProviderConversation: (record) => {
-      if (!isToolFree(record.sessionId)) {
+      if (!isReadOnly(record.sessionId)) {
         void providerNaming.push(record, true)
       }
     },
