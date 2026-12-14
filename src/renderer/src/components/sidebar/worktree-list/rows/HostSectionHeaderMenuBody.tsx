@@ -206,7 +206,8 @@ export function HostSectionHeaderMenuBody({
                   'auto.components.sidebar.HostSectionHeaderMenu.repair',
                   'Re-pair…'
                 ),
-                onClick: () => setRepairOpen(true)
+                // A scrolled-away row's dialog is gone; its Settings row offers the same Re-pair.
+                onClick: () => (mountedRef.current ? setRepairOpen(true) : openManageHost(row))
               }
             })
             return
@@ -227,7 +228,7 @@ export function HostSectionHeaderMenuBody({
         }
       }
     )
-  }, [mountedRef, onBusyChange, repairRoute, row.blockedReason, row.hostId, row.label])
+  }, [mountedRef, onBusyChange, repairRoute, row])
 
   return (
     <>

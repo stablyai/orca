@@ -18,6 +18,11 @@ export function isHostAccessRevoked(entry: RuntimeEnvironmentStatus | undefined)
   )
 }
 
+/** Which pairing the host refused, so a refusal that predates a re-pair can be told apart. */
+function refusedPairingRevision(entry: RuntimeEnvironmentStatus | undefined): number | null {
+  return isHostAccessRevoked(entry) ? (entry?.snapshot?.pairingRevision ?? null) : null
+}
+
 export function rejectedHostMessage(name: string, t: Translate = translate): string {
   return t(
     'auto.components.runtimeAccess.rejectedHost.message',
@@ -49,10 +54,13 @@ export function useFailedSetupRepair(
       ? (s.runtimeEnvironments.find((entry) => entry.id === environmentId) ?? null)
       : null
   )
-  const revoked = useRuntimeHostStatusSelector(environmentId, isHostAccessRevoked)
+  const refusedRevision = useRuntimeHostStatusSelector(environmentId, refusedPairingRevision)
   const [openFor, setOpenFor] = useState<string | null>(null)
-  const [repairedFor, setRepairedFor] = useState<string | null>(null)
-  const repaired = repairedFor === creationId
+  const [repairedFor, setRepairedFor] = useState<{
+    creationId: string
+    refusedRevision: number | null
+  } | null>(null)
+  const repaired = repairedFor?.creationId === creationId
   const openRepair = useCallback(() => setOpenFor(creationId), [creationId])
   // A retry ends this failure; a later refusal offers Re-pair again.
   if (repaired && !failed) {
@@ -61,7 +69,10 @@ export function useFailedSetupRepair(
   if (!environment || runtimePairingRepairRoute(environment) !== 'access-link') {
     return { state: null, message: null, openRepair, dialog: null }
   }
-  const state = !failed ? null : revoked ? 'rejected' : repaired ? 'repaired' : null
+  // A refusal still showing the pairing the re-pair replaced is stale; a refusal of the new one is not.
+  const rejected =
+    refusedRevision !== null && !(repaired && repairedFor?.refusedRevision === refusedRevision)
+  const state = !failed ? null : rejected ? 'rejected' : repaired ? 'repaired' : null
   return {
     state,
     message:
@@ -79,7 +90,7 @@ export function useFailedSetupRepair(
         onOpenChange={(next) => setOpenFor(next ? creationId : null)}
         environmentId={environment.id}
         name={environment.name}
-        onRepaired={() => setRepairedFor(creationId)}
+        onRepaired={() => setRepairedFor({ creationId, refusedRevision })}
       />
     )
   }

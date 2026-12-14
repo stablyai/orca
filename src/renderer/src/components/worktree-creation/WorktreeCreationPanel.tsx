@@ -92,7 +92,7 @@ export default function WorktreeCreationPanel({
                 'Couldn’t create worktree'
               )}
             </span>
-            <span className="wrap-anywhere text-muted-foreground">
+            <span aria-live="polite" className="wrap-anywhere text-muted-foreground">
               {repair.message ??
                 entry.error ??
                 t(
