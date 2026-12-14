@@ -30,7 +30,8 @@ afterEach(async () => {
 })
 
 async function renderChoice(
-  requireListedChatAgents: boolean | undefined
+  requireListedChatAgents: boolean | undefined,
+  hostSettings: unknown = { nativeChatDefaults: null }
 ): Promise<{ offered: boolean; sent: boolean | undefined }> {
   let offered = false
   let sent: boolean | undefined
@@ -39,7 +40,7 @@ async function renderChoice(
       client: createFakeRpcClient(),
       connected: true,
       structuredHost: true,
-      hostSettings: { nativeChatDefaults: null },
+      hostSettings,
       agents: ['claude'],
       open: true,
       prefetch: false,
@@ -65,6 +66,22 @@ it.each([
 ] as const)('sends the saved %s pick for a create before the list arrives', async (pick, sent) => {
   stored.pick = pick
   expect(await renderChoice(true)).toEqual({ offered: false, sent })
+})
+
+it.each([
+  ['chat', true],
+  ['terminal', false],
+  [null, undefined]
+] as const)('sends a saved pick of %s before the host settings load', async (pick, sent) => {
+  stored.pick = pick
+  registered.rows = [{ agent: 'claude' }]
+  expect(await renderChoice(true, null)).toEqual({ offered: false, sent })
+})
+
+it('leaves the launch to a host whose settings have no chat defaults', async () => {
+  stored.pick = 'chat'
+  registered.rows = [{ agent: 'claude' }]
+  expect(await renderChoice(true, {})).toEqual({ offered: false, sent: undefined })
 })
 
 it('offers the pick once the list names the agent', async () => {

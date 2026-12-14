@@ -28,7 +28,7 @@ export function useMobileAgentSurfaceChoice(args: {
   agents: readonly TuiAgent[]
   open: boolean
   prefetch: boolean
-  /** Hide the switch until the host has listed its chat agents; a launch before that still sends the saved pick. */
+  /** Hide the switch until the host's settings and chat agents have loaded; a launch before that still sends the saved pick. */
   requireListedChatAgents?: boolean
 }): {
   surfaces: NewTabAgentSurfaces | null
@@ -59,7 +59,13 @@ export function useMobileAgentSurfaceChoice(args: {
       refresh()
     }
   }, [open, refresh])
-  const hostDefaults = useMemo(() => nativeChatDefaultsOf(args.hostSettings), [args.hostSettings])
+  const settingsPending = args.requireListedChatAgents === true && !args.hostSettings
+  const sendsPickEarly = settingsPending && picked.value !== null
+  const hostDefaults = useMemo(
+    // Why: a saved pick wins over the host's default, so it needs no settings; null only lets it resolve.
+    () => (sendsPickEarly ? null : nativeChatDefaultsOf(args.hostSettings)),
+    [args.hostSettings, sendsPickEarly]
+  )
   const surfaces = useMemo(
     () =>
       structuredHost
@@ -79,7 +85,7 @@ export function useMobileAgentSurfaceChoice(args: {
     },
     [persist, setValue]
   )
-  const offered = registered !== undefined || !args.requireListedChatAgents
+  const offered = !args.requireListedChatAgents || (registered !== undefined && !settingsPending)
   const surfaceChoice = useMemo(
     () => (surfaces && offered ? { selected: surfaces.selected, onSelect } : null),
     [offered, onSelect, surfaces]
