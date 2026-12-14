@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import {
   DEFAULT_NATIVE_CHAT_WIDE_WIDTH,
   MAX_NATIVE_CHAT_WIDE_WIDTH,
@@ -17,7 +17,7 @@ import { chatWideWidthDisabledHint, chatWideWidthDisabledTooltip } from './chat-
 type AppearanceChatWideWidthControlProps = {
   appearance: Required<NativeChatAppearanceSettings>
   entry: SettingsSearchEntry
-  shortcuts: { widen: string; narrow: string }
+  shortcuts: { widen: string | null; narrow: string | null }
   onChange: (updates: NativeChatAppearanceSettings) => void
   forceVisible?: boolean
 }
@@ -33,12 +33,18 @@ export function AppearanceChatWideWidthControl({
 }: AppearanceChatWideWidthControlProps): React.JSX.Element {
   const t = useTranslate()
   const inputId = useId()
+  const isPointerDraggingRef = useRef(false)
   const [sliderDraft, setSliderDraft] = useState<number | null>(null)
   const [inputDraft, setInputDraft] = useState<string | null>(null)
   const disabled = appearance.width !== 'wide'
-  const currentSliderValue = sliderDraft ?? appearance.wideWidth
+  const currentSliderValue = disabled ? appearance.wideWidth : (sliderDraft ?? appearance.wideWidth)
   const displayInputValue = inputDraft ?? String(currentSliderValue)
   const pxLabel = t('settings.appearance.chat.pixels', 'px')
+
+  const endSliderDrag = (): void => {
+    isPointerDraggingRef.current = false
+    setSliderDraft(null)
+  }
 
   const commitInput = (): void => {
     if (disabled || inputDraft === null) {
@@ -46,6 +52,7 @@ export function AppearanceChatWideWidthControl({
     }
     const trimmed = inputDraft.trim()
     setInputDraft(null)
+    endSliderDrag()
     if (trimmed === '') {
       return
     }
@@ -94,12 +101,24 @@ export function AppearanceChatWideWidthControl({
                   value={[currentSliderValue]}
                   thumbLabels={[entry.title]}
                   thumbValueLabels={[`${currentSliderValue} ${pxLabel}`]}
+                  onPointerDown={() => {
+                    if (!disabled) {
+                      isPointerDraggingRef.current = true
+                    }
+                  }}
+                  onPointerUp={endSliderDrag}
+                  onPointerCancel={endSliderDrag}
+                  onLostPointerCapture={endSliderDrag}
                   onValueChange={([value]) => {
                     setInputDraft(null)
-                    setSliderDraft(value)
+                    if (isPointerDraggingRef.current) {
+                      setSliderDraft(value)
+                    } else {
+                      setSliderDraft(null)
+                    }
                   }}
                   onValueCommit={([value]) => {
-                    setSliderDraft(null)
+                    endSliderDrag()
                     if (value !== appearance.wideWidth) {
                       onChange({ wideWidth: value })
                     }
@@ -123,6 +142,7 @@ export function AppearanceChatWideWidthControl({
                     commitInput()
                   } else if (e.key === 'Escape') {
                     setInputDraft(null)
+                    endSliderDrag()
                   }
                 }}
                 className="w-20"

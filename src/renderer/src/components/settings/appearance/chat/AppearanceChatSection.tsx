@@ -14,7 +14,10 @@ import {
   type NativeChatAppearanceSettings
 } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { useAppStore } from '../../../../store/index'
-import { formatPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import {
+  formatOptionalPrimaryShortcutLabel,
+  formatPrimaryShortcutLabel
+} from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import { AppearanceChatContrastControls } from './AppearanceChatContrastControls'
 import { AppearanceChatWideWidthControl } from './AppearanceChatWideWidthControl'
@@ -56,8 +59,8 @@ export function AppearanceChatSection({
   const keybindings = useAppStore((state) => state.keybindings)
   const increase = formatPrimaryShortcutLabel('zoom.in', keybindings)
   const decrease = formatPrimaryShortcutLabel('zoom.out', keybindings)
-  const widen = formatPrimaryShortcutLabel('chat.widen', keybindings)
-  const narrow = formatPrimaryShortcutLabel('chat.narrow', keybindings)
+  const widen = formatOptionalPrimaryShortcutLabel('chat.widen', keybindings)
+  const narrow = formatOptionalPrimaryShortcutLabel('chat.narrow', keybindings)
   const entries = getChatAppearanceEntriesByKey({ increase, decrease, widen, narrow }, t)
   const update = (updates: NativeChatAppearanceSettings): void => {
     void writeNativeChatAppearance(

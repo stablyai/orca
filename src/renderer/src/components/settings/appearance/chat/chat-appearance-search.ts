@@ -3,7 +3,10 @@ import type { Translate } from '@/i18n/use-translate'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translateSearchKeyword } from '../../search/settings-search-keywords'
 import type { SettingsSearchEntry } from '../../search/settings-search'
-import { formatPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import {
+  formatOptionalPrimaryShortcutLabel,
+  formatPrimaryShortcutLabel
+} from '@/lib/keyboard/useShortcutLabel'
 
 export function chatTerminalControlledHint(t: Translate = translate): string {
   return t('settings.appearance.chat.terminalControlledHint', 'Set by terminal interface.')
@@ -16,17 +19,37 @@ export function chatTerminalControlledTooltip(t: Translate = translate): string 
   )
 }
 
+function resolveWideWidthShortcuts(shortcuts?: { widen?: string | null; narrow?: string | null }): {
+  widen: string | null
+  narrow: string | null
+} {
+  return {
+    widen:
+      shortcuts?.widen === undefined
+        ? formatOptionalPrimaryShortcutLabel('chat.widen')
+        : shortcuts.widen,
+    narrow:
+      shortcuts?.narrow === undefined
+        ? formatOptionalPrimaryShortcutLabel('chat.narrow')
+        : shortcuts.narrow
+  }
+}
+
 export function chatWideWidthDisabledHint(
-  shortcuts?: { widen: string; narrow: string },
+  shortcuts?: { widen?: string | null; narrow?: string | null },
   t: Translate = translate
 ): string {
+  const { widen, narrow } = resolveWideWidthShortcuts(shortcuts)
+  if (!widen || !narrow) {
+    return t(
+      'settings.appearance.chat.wideWidthDisabledHintNoShortcuts',
+      'Select Wide above to adjust this.'
+    )
+  }
   return t(
     'settings.appearance.chat.wideWidthDisabledHint',
     'Select Wide above, or use {{widen}} / {{narrow}} in a chat.',
-    {
-      widen: shortcuts?.widen ?? formatPrimaryShortcutLabel('chat.widen'),
-      narrow: shortcuts?.narrow ?? formatPrimaryShortcutLabel('chat.narrow')
-    }
+    { widen, narrow }
   )
 }
 
@@ -179,10 +202,16 @@ const getChatAppearanceCatalog = createLocalizedCatalog(
 )
 
 export function getChatAppearanceEntriesByKey(
-  shortcuts?: { increase?: string; decrease?: string; widen?: string; narrow?: string },
+  shortcuts?: {
+    increase?: string
+    decrease?: string
+    widen?: string | null
+    narrow?: string | null
+  },
   t: Translate = translate
 ) {
   const entries = getChatAppearanceCatalog()
+  const { widen, narrow } = resolveWideWidthShortcuts(shortcuts)
   return {
     ...entries,
     textSize: {
@@ -198,14 +227,17 @@ export function getChatAppearanceEntriesByKey(
     },
     wideWidth: {
       ...entries.wideWidth,
-      description: t(
-        'settings.appearance.chat.wideWidthDescription',
-        'Maximum width when Wide is selected. {{widen}} / {{narrow}} in a chat adjust this too.',
-        {
-          widen: shortcuts?.widen ?? formatPrimaryShortcutLabel('chat.widen'),
-          narrow: shortcuts?.narrow ?? formatPrimaryShortcutLabel('chat.narrow')
-        }
-      )
+      description:
+        widen && narrow
+          ? t(
+              'settings.appearance.chat.wideWidthDescription',
+              'Maximum width when Wide is selected. {{widen}} / {{narrow}} in a chat adjust this too.',
+              { widen, narrow }
+            )
+          : t(
+              'settings.appearance.chat.wideWidthDescriptionNoShortcuts',
+              'Maximum width when Wide is selected.'
+            )
     }
   }
 }
