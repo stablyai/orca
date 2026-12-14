@@ -207,7 +207,10 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     target: props.target,
     agent: activeAgent,
     sessionId: props.sessionId,
-    isWorking: controller.isWorking || hostHeld,
+    // A reconnecting or offline host holds Send without a spinner; it returns by itself or by Reconnect.
+    isWorking:
+      controller.isWorking ||
+      (hostHeld && hostOutage?.kind !== 'reconnecting' && hostOutage?.kind !== 'offline'),
     reportComposerError,
     focusComposer,
     transport

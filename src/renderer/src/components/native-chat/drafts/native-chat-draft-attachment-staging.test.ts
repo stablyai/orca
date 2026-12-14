@@ -59,6 +59,28 @@ vi.mock('../attachments/uploads/native-chat-attachment-owner', () => ({
   resolveNativeChatRuntimeSessionAttachmentOwner: () => OWNER
 }))
 
+const host = vi.hoisted(() => ({
+  state: 'connected' as string,
+  regained: new Map<string, Set<() => void>>()
+}))
+
+vi.mock('@/runtime/hosts/connections/runtime-host-connection-state', () => ({
+  runtimeHostConnectionStateForEntry: () => host.state
+}))
+
+vi.mock('@/runtime/hosts/display/execution-host-display-label', () => ({
+  selectExecutionHostDisplayLabel: () => 'Remote Mac'
+}))
+
+vi.mock('@/runtime/hosts/connections/runtime-host-contact-regained', () => ({
+  subscribeRuntimeHostContactRegained: (environmentId: string, listener: () => void) => {
+    const listeners = host.regained.get(environmentId) ?? new Set()
+    host.regained.set(environmentId, listeners)
+    listeners.add(listener)
+    return () => listeners.delete(listener)
+  }
+}))
+
 function deferred<T>() {
   let resolve!: (value: T) => void
   let reject!: (error: unknown) => void
@@ -74,6 +96,7 @@ describe('native-chat staged remote uploads', () => {
   let progressListener: ((event: AgentSessionAttachmentUploadProgressEvent) => void) | null = null
 
   beforeEach(() => {
+    host.state = 'connected'
     uploadMocks.prepare.mockReset().mockResolvedValue({ ok: true, target: TARGET })
     uploadMocks.upload.mockReset()
     uploadMocks.abort.mockReset()
@@ -197,6 +220,47 @@ describe('native-chat staged remote uploads', () => {
     retryNativeChatStagedUpload('/tmp/shot.png')
     await vi.waitFor(() => expect(getNativeChatStagedUploadState('/tmp/shot.png')).toBeUndefined())
     expect(uploadMocks.upload).toHaveBeenCalledTimes(2)
+  })
+
+  it('retries an upload that failed while its host was down on the reconnect edge, and no other failure', async () => {
+    uploadMocks.upload.mockRejectedValue(new Error('Upload failed.'))
+    stageNativeChatDraftFile(scope, '/tmp/too-big.png')
+    await startNativeChatStagedUploads(scope, OWNER, ['/tmp/too-big.png'])
+    await vi.waitFor(() =>
+      expect(getNativeChatStagedUploadState('/tmp/too-big.png')).toMatchObject({
+        status: 'failed',
+        reason: 'Upload failed.'
+      })
+    )
+    host.state = 'reconnecting'
+    stageNativeChatDraftFile(scope, '/tmp/dropped.png')
+    await startNativeChatStagedUploads(scope, OWNER, ['/tmp/dropped.png'])
+    await vi.waitFor(() =>
+      expect(getNativeChatStagedUploadState('/tmp/dropped.png')).toMatchObject({
+        status: 'failed',
+        reason: "Can't reach Remote Mac",
+        unreachable: true
+      })
+    )
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(2)
+
+    host.state = 'connected'
+    uploadMocks.upload.mockReset().mockResolvedValue({
+      uploaded: [
+        { sourcePath: '/tmp/dropped.png', path: '/host/agent-session-attachments/u/d.png' }
+      ],
+      skipped: [],
+      failed: []
+    })
+    host.regained.get(OWNER.environmentId)?.forEach((listener) => listener())
+    await vi.waitFor(() =>
+      expect(getNativeChatStagedUploadState('/tmp/dropped.png')).toBeUndefined()
+    )
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(1)
+    expect(uploadMocks.upload.mock.calls[0]?.[0]).toEqual(['/tmp/dropped.png'])
+    expect(getNativeChatStagedUploadState('/tmp/too-big.png')).toMatchObject({ status: 'failed' })
+    // Nothing waits on the host any more, so its watch is gone.
+    expect(host.regained.get(OWNER.environmentId)?.size ?? 0).toBe(0)
   })
 
   it('re-uploads restored draft images alongside newly attached files, ignoring typed paths', async () => {

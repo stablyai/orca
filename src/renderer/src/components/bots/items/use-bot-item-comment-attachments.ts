@@ -2,6 +2,7 @@
 import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostHas, useBotHostVerified } from '@/lib/bot-host-status'
+import { botTarget } from '@/lib/bot-hosts'
 import type { NativeChatStructuredAttachmentSession } from '../../native-chat/attachments/uploads/native-chat-attachment-owner'
 import {
   BOTS_ITEM_ATTACHMENT_STAGING_RUNTIME_CAPABILITY,
@@ -11,6 +12,9 @@ import { botItemAttachmentTarget } from '../../../../../shared/agent-session/age
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { useBotHostLabel } from '../use-bot-host-label'
+import type { NativeChatComposerNotice } from '../../native-chat/composer/controls/native-chat-composer-notice'
+import { useNativeChatHostOutage } from '../../native-chat/host-access/use-native-chat-host-outage'
+import { useNativeChatHostOutageNotice } from '../../native-chat/host-access/use-native-chat-host-outage-notice'
 
 export type BotItemCommentAttachTarget = {
   /** The bot's folder workspace, which drops and pastes resolve their owner against. */
@@ -24,6 +28,8 @@ export type BotItemCommentAttachments = {
   session: NativeChatStructuredAttachmentSession | null
   /** Why a paste or drop can't attach, said in place of attaching. */
   blocked: string | null
+  /** The host's outage, said live while it lasts. */
+  hostNotice: NativeChatComposerNotice | null
 }
 
 export function useBotItemCommentAttachments(
@@ -34,6 +40,8 @@ export function useBotItemCommentAttachments(
   const t = useTranslate()
   const hostLabel = useBotHostLabel(bot.hostId)
   const environmentId = target?.runtimeEnvironmentId ?? null
+  const hostNotice = useNativeChatHostOutageNotice(useNativeChatHostOutage(botTarget(bot)))
+  const outageText = hostNotice?.text ?? null
   const hostVerified = useBotHostVerified(bot.hostId)
   const hostTakesComments = useBotHostHas(
     bot.hostId,
@@ -48,7 +56,10 @@ export function useBotItemCommentAttachments(
   const { id, gone, title } = item.chat
   const itemTarget =
     environmentId === null || hostTakesStaging ? botItemAttachmentTarget(item.uid) : null
-  return useMemo((): BotItemCommentAttachments => {
+  const access = useMemo((): Omit<BotItemCommentAttachments, 'hostNotice'> => {
+    if (outageText !== null) {
+      return { session: null, blocked: outageText }
+    }
     if (!hostTakes) {
       const host = hostLabel ?? t('bots.items.comment.thisServer', 'This server')
       return {
@@ -83,5 +94,18 @@ export function useBotItemCommentAttachments(
       session: { sessionId: itemTarget ?? id, runtimeEnvironmentId: environmentId },
       blocked: null
     }
-  }, [environmentId, gone, hostLabel, hostTakes, hostVerified, id, itemTarget, t, target, title])
+  }, [
+    environmentId,
+    gone,
+    hostLabel,
+    hostTakes,
+    hostVerified,
+    id,
+    itemTarget,
+    outageText,
+    t,
+    target,
+    title
+  ])
+  return { ...access, hostNotice }
 }
