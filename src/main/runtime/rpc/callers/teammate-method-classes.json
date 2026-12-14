@@ -713,6 +713,7 @@
     "agentCliUpdate.consentSet",
     "agentCliUpdate.run",
     "agentCliUpdate.subscribe",
+    "agentHooks.getClaudeSideloadPolicy",
     "agentHooks.prepareCodexForWslPane",
     "agentSession.restartContinue",
     "agentSession.restartLaunchSettled",

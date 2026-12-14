@@ -96,6 +96,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
           this.remoteServerLayouts.publishOwnerChange(workspaces)
         },
         reportedEditorFiles: (key, id) => this.windowPublishers.views.editorFilesForWindow(key, id),
+        isOutdatedHost: this.remoteServerLayouts.isOutdatedHost,
         ...this.splitWorkspaces.layoutPort()
       },
       catalog: createRuntimeWindowOwnershipCatalog({
