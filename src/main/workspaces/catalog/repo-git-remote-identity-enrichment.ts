@@ -86,7 +86,11 @@ function shouldWriteProbedIdentity(current: Repo, probed: Repo['gitRemoteIdentit
     return !(probed === null && existing === null)
   }
   // Missing identities permit access; retain resolved identities when probes find nothing.
-  return !!probed && probed.canonicalKey !== existing.canonicalKey
+  // Why: the canonical key drops the scheme and port that web links and ssh overrides read.
+  return (
+    !!probed &&
+    (probed.canonicalKey !== existing.canonicalKey || probed.remoteUrl !== existing.remoteUrl)
+  )
 }
 
 function getAutomaticGitHubIconRefresh(
