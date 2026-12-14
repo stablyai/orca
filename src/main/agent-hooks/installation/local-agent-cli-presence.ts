@@ -16,6 +16,7 @@ import {
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { normalizePathEntry } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { isRunnableCommandAsync } from '../../../shared/shell/command-resolution/cli-fs-reads'
+import { isActiveVersionManagerShimCandidate } from '../../../shared/shell/command-resolution/version-manager-shims'
 import {
   hydrateShellPath,
   mergePathSegments
@@ -125,6 +126,7 @@ async function probePathCandidate(
   dirs: readonly string[],
   platform: NodeJS.Platform,
   fileProbe: FileProbe,
+  validateCandidate: (candidatePath: string) => Promise<boolean>,
   pathExt?: string
 ): Promise<string | null> {
   if (!isSafeExecutableBasename(candidate)) {
@@ -132,8 +134,10 @@ async function probePathCandidate(
   }
   for (const dir of dirs) {
     for (const fileName of candidateFileNames(candidate, platform, pathExt)) {
-      if (await fileProbe.isExecutableFile(pathApiForPlatform(platform).join(dir, fileName))) {
-        return pathApiForPlatform(platform).join(dir, fileName)
+      const candidatePath = pathApiForPlatform(platform).join(dir, fileName)
+      if (await fileProbe.isExecutableFile(candidatePath)) {
+        // First PATH hit determines what a bare launch runs; a blocked shim shadows later entries.
+        return (await validateCandidate(candidatePath)) ? candidatePath : null
       }
     }
   }
@@ -195,10 +199,23 @@ export async function detectLocalManagedAgentCliPresence<K extends string = Agen
   const platform = options.platform ?? process.platform
   const delimiter = options.pathDelimiter ?? pathApiForPlatform(platform).delimiter
   const guestMounts = options.guestWindowsDriveMounts ?? readGuestWindowsDriveMounts()
-  const dirs = pathEntries(await resolveSearchPath(options, platform), delimiter, platform).filter(
+  const searchPath = await resolveSearchPath(options, platform)
+  const dirs = pathEntries(searchPath, delimiter, platform).filter(
     (dir) => !isUnderWindowsDriveMount(dir, guestMounts)
   )
   const homeDir = options.homeDir ?? homedir()
+  const shimEnv: NodeJS.ProcessEnv = {
+    ...process.env,
+    [resolvePathEnvKey(process.env, platform)]: searchPath,
+    ...(options.pathExt ? { PATHEXT: options.pathExt } : {})
+  }
+  const validateCandidate = (candidatePath: string): Promise<boolean> =>
+    isActiveVersionManagerShimCandidate(candidatePath, {
+      platform,
+      env: shimEnv,
+      homePath: homeDir,
+      cwd: homeDir
+    })
   const fileProbe = options.fileProbe ?? {
     isExecutableFile: (filePath: string) => isRunnableCommandAsync(platform, filePath)
   }
@@ -217,7 +234,7 @@ export async function detectLocalManagedAgentCliPresence<K extends string = Agen
   // Candidates probe independently; each keeps its own ordered PATH walk so first-match wins.
   const uniqueCandidates = [...candidates]
   const probed = await mapWithConcurrency(uniqueCandidates, CANDIDATE_PROBE_CONCURRENCY, (c) =>
-    probePathCandidate(c, dirs, platform, fileProbe, options.pathExt)
+    probePathCandidate(c, dirs, platform, fileProbe, validateCandidate, options.pathExt)
   )
   const found = new Map<string, string>()
   for (const [index, executablePath] of probed.entries()) {
@@ -234,9 +251,10 @@ export async function detectLocalManagedAgentCliPresence<K extends string = Agen
         result[target.agent] = { state: 'unknown' }
         continue
       }
-      result[target.agent] = (await fileProbe.isExecutableFile(expanded))
-        ? { state: 'found', executablePath: expanded }
-        : { state: 'missing' }
+      result[target.agent] =
+        (await fileProbe.isExecutableFile(expanded)) && (await validateCandidate(expanded))
+          ? { state: 'found', executablePath: expanded }
+          : { state: 'missing' }
       continue
     }
     const targetCandidates = [...target.executableCandidates, ...(override ? [override] : [])]

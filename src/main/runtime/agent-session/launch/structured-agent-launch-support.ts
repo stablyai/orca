@@ -73,7 +73,7 @@ export async function observeStructuredAgentLaunch(
         settings
       ),
     refreshShellOnMiss ? refreshHostAgentBaseEnvironmentAfterMiss : undefined,
-    { env: ({ env }) => env, cwd: once }
+    { env: ({ env }) => env, cwd: once, ...(isTuiAgent(agent) ? { agent } : {}) }
   )
   return checkAgentCliVersion(
     {

@@ -95,7 +95,8 @@ export function resolveCodexStructuredInvocation(
     {
       env: ({ environment }) => environment,
       cwd: deps.resolveWorkingDirectory,
-      signal: resolutionSignal(deps.signal, deps.operation)
+      signal: resolutionSignal(deps.signal, deps.operation),
+      agent: 'codex'
     },
     deps.operation
   )

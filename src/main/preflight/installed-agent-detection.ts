@@ -30,6 +30,8 @@ export type InstalledAgentDetectionOptions = {
   onlyTuiAgent?: TuiAgent
   /** Passive revalidation: reuse already-hydrated Windows registry PATH and Codex app dirs without new queries. */
   useCachedPathOnly?: boolean
+  /** Optional workspace/folder/repo cwd for version-manager shim resolution; host rosters default to home. */
+  cwd?: string
 }
 
 function activeDetectionCommands(
@@ -118,7 +120,8 @@ export async function detectInstalledAgents(
   ]
   const found = await detectAgentCommandsOnHost(probeCommands, {
     context,
-    ...(options?.useCachedPathOnly ? { useCachedPathOnly: true } : {})
+    ...(options?.useCachedPathOnly ? { useCachedPathOnly: true } : {}),
+    ...(options?.cwd ? { cwd: options.cwd } : {})
   })
   const detected = resolveDetectedTuiAgentIds(commands, found, runtime)
   // Orca's own copies live on this host, not in a WSL guest; terminals get their folders on PATH.

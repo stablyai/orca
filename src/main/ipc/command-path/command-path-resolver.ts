@@ -2,10 +2,7 @@ import { access, constants as fsConstants, stat } from 'node:fs/promises'
 import type { Stats } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
-import {
-  getExecutableNames,
-  stripWindowsPathQuotes
-} from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+import * as nodeCli from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { isRunnableWindowsAppExecutionAlias } from '../../../shared/shell/command-resolution/windows-app-execution-alias'
 import { forEachWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { directoryNameKey } from './command-path-directory'
@@ -20,6 +17,8 @@ export type ResolveCommandOptions = {
   cwd?: string
   /** Stop after this many matches; defaults to the complete list. */
   maxResults?: number
+  /** Optional agent-only hit collector receiving (dirIndex, command, candidatePath) before discarding paths. */
+  onCandidateHit?: (dirIndex: number, command: string, candidatePath: string) => void
 }
 
 // Windows environment keys are case-insensitive even though this Record is not.
@@ -48,7 +47,7 @@ function getWindowsBatchDetectionExtensions(env: NodeJS.ProcessEnv, command: str
   return [
     ...new Set([
       ...getWindowsPathSearchExtensions(env, command),
-      ...getExecutableNames('win32', command).map((name) => name.slice(command.length))
+      ...nodeCli.getExecutableNames('win32', command).map((name) => name.slice(command.length))
     ])
   ]
 }
@@ -68,7 +67,7 @@ function selectionScope(options: ResolveCommandOptions): string {
   const pathApi = isWin ? path.win32 : path.posix
   const needsCwd = pathValue
     .split(isWin ? ';' : ':')
-    .some((dir) => !pathApi.isAbsolute(isWin ? stripWindowsPathQuotes(dir) : dir))
+    .some((dir) => !pathApi.isAbsolute(isWin ? nodeCli.stripWindowsPathQuotes(dir) : dir))
   return JSON.stringify([
     platform,
     pathValue,
@@ -212,6 +211,7 @@ export async function findCommandsOnLocalPath(
   const found = new Set<string>()
   const bareCommands = new Set<string>()
   const isWin = (options.platform ?? process.platform) === 'win32'
+  const { onCandidateHit } = options
   for (const command of commands.filter(Boolean)) {
     if (command.includes('/') || (isWin && command.includes('\\'))) {
       if (await isCommandOnLocalPath(command, options)) {
@@ -224,24 +224,22 @@ export async function findCommandsOnLocalPath(
   if (bareCommands.size === 0) {
     return found
   }
-
   const env = options.env ?? process.env
   const isAbsolute = isWin ? path.win32.isAbsolute : path.posix.isAbsolute
-  const pathDirs = (readEnvCaseInsensitive(env, 'PATH') ?? '')
-    .split(isWin ? ';' : ':')
-    // The install-dir fallback also searches trimmed PATH entries.
-    .flatMap((dir) => [dir, dir.trim()])
-    .map((dir) => (isWin ? stripWindowsPathQuotes(dir) : dir))
-  const searchDirs = [...new Set(pathDirs.filter(isAbsolute))]
+  const searchDirs = [
+    ...new Set(
+      (readEnvCaseInsensitive(env, 'PATH') ?? '')
+        .split(isWin ? ';' : ':')
+        .flatMap((dir) => [dir, dir.trim()])
+        .map((dir) => (isWin ? nodeCli.stripWindowsPathQuotes(dir) : dir))
+        .filter(isAbsolute)
+    )
+  ]
   const extensions = new Map(
-    [...bareCommands].map((command) => [
-      command,
-      isWin ? getWindowsBatchDetectionExtensions(env, command) : ['']
-    ])
+    [...bareCommands].map((c) => [c, isWin ? getWindowsBatchDetectionExtensions(env, c) : ['']])
   )
-
   const allFound = Promise.withResolvers<void>()
-  const scanDirectory = async (dir: string): Promise<void> => {
+  const scanDirectory = async (dir: string, dirIndex: number): Promise<void> => {
     if (bareCommands.size === 0) {
       return
     }
@@ -258,18 +256,21 @@ export async function findCommandsOnLocalPath(
           if (names !== null && listed === undefined) {
             continue
           }
-          // POSIX stat must decide volume case sensitivity, even for a folded-name match.
           const candidate = joinCandidatePath(isWin, dir, isWin ? (listed ?? wanted) : wanted)
-          const candidateKey = isWin ? candidate.toLowerCase() : candidate
-          if (seenCandidates.has(candidateKey)) {
+          const key = isWin ? candidate.toLowerCase() : candidate
+          if (seenCandidates.has(key)) {
             continue
           }
-          seenCandidates.add(candidateKey)
+          seenCandidates.add(key)
           if (await isExecutableFile(candidate, isWin)) {
-            found.add(command)
-            bareCommands.delete(command)
-            if (bareCommands.size === 0) {
-              allFound.resolve()
+            if (onCandidateHit) {
+              onCandidateHit(dirIndex, command, candidate)
+            } else {
+              found.add(command)
+              bareCommands.delete(command)
+              if (bareCommands.size === 0) {
+                allFound.resolve()
+              }
             }
             break
           }
@@ -277,15 +278,14 @@ export async function findCommandsOnLocalPath(
       })
     )
   }
-  // Preserve first-directory hits; overlap later absence scans without waiting on unrelated ones.
   if (searchDirs.length > 0) {
-    await scanDirectory(searchDirs[0])
+    await scanDirectory(searchDirs[0], 0)
     await Promise.race([
       allFound.promise,
       forEachWithConcurrency(
-        searchDirs.slice(1),
+        searchDirs.slice(1).map((dir, i) => [dir, i + 1] as const),
         commands.length <= DIRECT_DETECTION_COMMAND_LIMIT ? 1 : 4,
-        scanDirectory
+        ([dir, i]) => scanDirectory(dir, i)
       )
     ])
   }
@@ -319,7 +319,7 @@ async function findLocalCommandPaths(
   const isAbsolute = isWin ? path.win32.isAbsolute : path.posix.isAbsolute
   const hasPathSeparator = command.includes('/') || (isWin && command.includes('\\'))
   const rawPathDirs = (readEnvCaseInsensitive(env, 'PATH') ?? '').split(isWin ? ';' : ':')
-  const pathDirs = isWin ? rawPathDirs.map(stripWindowsPathQuotes) : rawPathDirs
+  const pathDirs = isWin ? rawPathDirs.map(nodeCli.stripWindowsPathQuotes) : rawPathDirs
   // Separators bypass PATH; bare commands search PATH only so repo-planted binaries in cwd never shadow PATH on Windows.
   const searchDirs = hasPathSeparator ? [''] : pathDirs
   const extensions = isWin ? getWindowsPathSearchExtensions(env, command) : ['']

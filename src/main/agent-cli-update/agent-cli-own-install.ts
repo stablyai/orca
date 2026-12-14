@@ -8,6 +8,7 @@ import type { GlobalSettings } from '../../shared/settings/global-settings-types
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
 import { hasExplicitTuiLaunchCommand } from '../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import { resolveCliCommandAsync } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { isActiveVersionManagerShimCandidate } from '../../shared/shell/command-resolution/version-manager-shims'
 import { isCodexAppFallback } from '../../shared/shell/command-resolution/codex-app-launcher'
 import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
 import { installedManagedAgentCommand } from '../managed-agent-cli/managed-agent-cli-registry'
@@ -83,7 +84,11 @@ export async function findOwnAgentCli(
     WINDOWS_DRIVE_MOUNT.test(program) ||
     (agent === 'codex' &&
       isCodexAppFallback(program, effectivePathEnv) &&
-      installedManagedAgentCommand('codex') !== null)
+      installedManagedAgentCommand('codex') !== null) ||
+    !(await isActiveVersionManagerShimCandidate(program, {
+      env,
+      cwd: homePath ?? homedir()
+    }))
   ) {
     return null
   }

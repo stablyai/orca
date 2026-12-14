@@ -20,6 +20,7 @@ import {
   structuredAgentHostAlternativeReady
 } from '../../../agent-session/launch/structured-agent-launch-support'
 import { isPathInsideOrEqual } from '../../../../../shared/file-access/cross-platform-path'
+import { isActiveVersionManagerShimCandidate } from '../../../../../shared/shell/command-resolution/version-manager-shims'
 import { defineMethod, defineStreamingMethod } from '../../core'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -115,7 +116,7 @@ function acpInstallation(
   const dataDirectory = getProfileUserDataPath()
   const releases = spec.managedRuntime.root(dataDirectory)
   // Use the launch's own lookup to find external runtimes.
-  const findExternalCommand = async (): Promise<boolean> => {
+  const findExternal = async (): Promise<boolean> => {
     const settings = runtime.requireStore().getSettings()
     const env = {
       ...(await resolveHostStructuredAgentLaunchEnvironment(agent, settings)),
@@ -126,20 +127,19 @@ function acpInstallation(
         commandSettings: settings,
         dataDirectory
       })
-      return command !== spec.command && !isPathInsideOrEqual(releases, command)
-    } catch (error) {
-      // An unrunnable Command setting refuses start; it is not an external runtime copy.
-      if (isAgentSessionPreSpawnError(error)) {
-        return false
+      if (command !== spec.command && !isPathInsideOrEqual(releases, command)) {
+        if (await isActiveVersionManagerShimCandidate(command, { env })) {
+          return true
+        }
       }
-      throw error
+    } catch (error) {
+      if (!isAgentSessionPreSpawnError(error)) {
+        throw error
+      }
     }
+    return structuredAgentHostAlternativeReady(agent, runtime)
   }
-  // New chats start on a ready host program instead, so it needs no install.
-  const findExternal = async (): Promise<boolean> =>
-    (await findExternalCommand()) || (await structuredAgentHostAlternativeReady(agent, runtime))
-  const { launchGate } = spec
-  const managedRuntime = spec.managedRuntime
+  const { launchGate, managedRuntime } = spec
   // Chats, starts, copies, sign-ins and children not proven gone all hold the gate's fence.
   const fence = (work: () => Promise<void>): Promise<void> =>
     launchGate
