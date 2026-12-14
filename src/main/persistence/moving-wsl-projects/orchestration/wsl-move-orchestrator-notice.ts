@@ -30,8 +30,9 @@ export function withWslMoveOwnMoveNotice(
     }
     if (outcome.next === 'idle') {
       // Their Retry or Check again has no dialog: what stays is told now, whatever was told before.
+      // They just acted, so it may replace an unread needs-attention notice (as done/waiting clear it).
       const notice = leftBehindNotice(outcome)
-      return notice ? withWslMoveNotice(next, notice) : next
+      return notice ? withWslMoveNotice(withoutWslMoveNeedsAttention(next), notice) : next
     }
     // A forever-park the user's own move reached: their dialog said why, so it is marked told,
     // and the stored-park notice never later reads it as Orca's own.
@@ -44,7 +45,8 @@ export function withWslMoveOwnMoveNotice(
   const earned = earnedNotice(record, next, outcome)
   const told = withWslMoveNotice(next, earned)
   // A list that only shrank is not told; the mark follows it, so a repo that comes back is new.
-  return !earned && outcome.next === 'idle' && outcome.skipped?.length
+  // A settled run with no conflicts left clears it, so a conflict that returns later is told.
+  return !earned && outcome.next === 'idle' && outcome.settled
     ? withSkippedSeen(told, outcome)
     : told
 }

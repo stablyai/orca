@@ -126,7 +126,7 @@ describe('the notice of what an automatic move left on this computer', () => {
     expect(orchestrator.list()[0]?.notice).toEqual({ kind: 'moved', migrationId: 'm1' })
   })
 
-  it('shows no notice for the user’s own move, whose dialog listed them', async () => {
+  it('shows no notice when the user’s own Retry moves projects', async () => {
     startReturns(movedLeaving(refused))
     await orchestrator.trigger('Ubuntu', 'user')
     expect(orchestrator.list()[0]?.notice).toBeUndefined()
@@ -233,7 +233,7 @@ describe('the notice of what an automatic move left on this computer', () => {
     expect(kept?.toldSkipped).toEqual({ ids: ['app', 'site-again'] })
   })
 
-  it('never replaces an unread needs-attention notice, telling the list after it', () => {
+  it('never replaces an unread needs-attention notice on its own run, telling the list after it', () => {
     const attention: WslMoveOrchestratorRecord = {
       distro: 'Ubuntu',
       state: { kind: 'idle' },
@@ -254,6 +254,10 @@ describe('the notice of what an automatic move left on this computer', () => {
     expect(next.toldSkipped).toBeUndefined()
     const { notice: _dismissed, ...later } = next
     expect(earnsLeftBehind(later)).toBe(true)
+    // The user's own Retry just acted: what stays replaces the park they acted on.
+    const retried = withWslMoveOwnMoveNotice(attention, attention, outcome, { trigger: 'user' })
+    expect(retried.notice).toMatchObject({ kind: 'left-behind' })
+    expect(retried.toldSkipped).toEqual({ ids: ['app', 'site-again'] })
   })
 
   it('keeps the told list through the user’s own check that listed nothing', async () => {
@@ -284,6 +288,24 @@ describe('the notice of what an automatic move left on this computer', () => {
   it('marks nothing told for the user’s own move, which has no dialog to list it', async () => {
     startReturns(movedLeaving(refused))
     await orchestrator.trigger('Ubuntu', 'user')
+    expect(orchestrator.list()[0]?.toldSkipped).toBeUndefined()
+    nothingNew(refused)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(orchestrator.list()[0]?.notice).toMatchObject({ kind: 'left-behind' })
+  })
+
+  it('forgets the told list once no conflict is left, so a returning one is told', async () => {
+    nothingNew(refused)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    await orchestrator.userAction('Ubuntu', 'notice-seen')
+    vi.mocked(ports.preview).mockResolvedValueOnce({
+      outcome: 'refused',
+      code: 'wsl_move_unavailable'
+    })
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(orchestrator.list()[0]?.toldSkipped).toEqual({ ids: ['app', 'site-again'] })
+    nothingNew(refused.slice(2))
+    await orchestrator.trigger('Ubuntu', 'connect')
     expect(orchestrator.list()[0]?.toldSkipped).toBeUndefined()
     nothingNew(refused)
     await orchestrator.trigger('Ubuntu', 'connect')
