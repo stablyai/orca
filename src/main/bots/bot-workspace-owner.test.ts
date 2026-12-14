@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { BotWorktreeLineageController } from '../runtime/workspaces/lineage/runtime-bot-worktree-lineage-controller'
 import { OrcaRuntimeWithCreateManagedWorktree } from '../runtime/workspaces/creation/workspace-creation'
 import { OrcaRuntimeWithListManagedWorktrees } from '../runtime/workspaces/managed-workspace-operations'
+import { WORKTREE_SHOW_METHOD } from '../runtime/rpc/methods/workspaces/worktree-show-method'
 import { botOwnerOf, readHostBotWorkspacePlace } from './bot-workspace-place'
 import { buildRuntimeWorktreePsSummaries } from '../runtime/workspaces/process-listing/runtime-worktree-ps-summaries'
 import { collectAgentWorkspaceSet } from '../runtime/workspaces/process-listing/agent-workspace-set'
@@ -328,20 +329,24 @@ describe('durable workspace botOwner (step 1)', () => {
     })
     vi.spyOn(controller, 'readStoreInstallationId').mockResolvedValue(INST_ALPHA)
     const dispatch = { taskId: 'task-1', orchestrationRunId: 'run-1' }
-    const create = { noParent: true, callerTerminalHandle: 'term', orchestrationContext: dispatch }
-    const res = await controller.resolveCreate(create)
+    const req = { noParent: true, callerTerminalHandle: 'term', orchestrationContext: dispatch }
+    const res = await controller.resolveCreate(req)
     expect(res).toMatchObject({ kind: 'none', botOwner: { placement: 'top-level' } })
     const row = makeWorktreeRow('repo-demo::/work/wt-home-top', {
       orchestrationProvenance: res.orchestrationProvenance
     })
-    const rec = recordCreatedWorktreeLineage(store, row, res)
-    expect([rec.lineage, rec.workspaceLineage]).toEqual([null, null])
-    const shown = await OrcaRuntimeWithListManagedWorktrees.prototype.showManagedWorktree.call(
+    expect(recordCreatedWorktreeLineage(store, row, res).workspaceLineage).toBeNull()
+    const raw = await OrcaRuntimeWithListManagedWorktrees.prototype.showManagedWorktree.call(
       stub({ store, resolveWorkspaceSelector: async () => row }),
       `id:${row.id}`
     )
+    expect(raw.workspaceLineage).toBeNull()
+    const { worktree: shown } = await WORKTREE_SHOW_METHOD.handler(
+      { worktree: `id:${row.id}` },
+      stub({ runtime: { showManagedWorktree: async () => raw, readBotWorkspacePlace: () => null } })
+    )
     expect(shown.workspaceLineage).toMatchObject(dispatch)
-    expect(shown.workspaceLineage?.parentWorkspaceKey).toBeUndefined()
+    expect('parentWorkspaceKey' in (shown.workspaceLineage ?? {})).toBe(false)
   })
 
   it('stamps the acting member bot on a group-home create and never stamps a human workspace', async () => {
@@ -761,6 +766,7 @@ describe('durable workspace botOwner (step 1)', () => {
         botId: BOT_NOVA_ID,
         how: 'created'
       }
+      const prov = { taskId: 'task-save', orchestrationRunId: 'run-save' }
       const { store, metas } = makeInMemoryStore({ workspaceDir: wsDir })
       const folderRepo = {
         id: 'repo-folder',
@@ -785,7 +791,11 @@ describe('durable workspace botOwner (step 1)', () => {
           requireStore: () => store,
           resolveRepoSelector: async (sel: string) =>
             sel === folderRepo.id ? folderRepo : gitRepo,
-          resolveLineageForWorktreeCreate: async () => ({ kind: 'none' as const, botOwner: stamp }),
+          resolveLineageForWorktreeCreate: async () => ({
+            kind: 'none' as const,
+            botOwner: stamp,
+            orchestrationProvenance: prov
+          }),
           recordCreatedWorktreeLineage: () => ({}),
           notifyActivateWorktree: () => {},
           invalidateResolvedWorktreeCache: () => {},
@@ -808,36 +818,29 @@ describe('durable workspace botOwner (step 1)', () => {
         }
       )
 
-      const createdFolder =
-        await OrcaRuntimeWithCreateManagedWorktree.prototype.createManagedWorktree.call(
+      const expected = { botOwner: stamp, orchestrationProvenance: prov }
+      const create = (extra: Record<string, unknown>) =>
+        OrcaRuntimeWithCreateManagedWorktree.prototype.createManagedWorktree.call(
           stub(host),
-          {
-            repoSelector: folderRepo.id,
-            name: 'worker-folder-ws',
+          stub({
             setupDecision: 'skip',
             activate: false,
             runHooks: false,
-            lineage: { noParent: true }
-          }
+            lineage: { noParent: true, orchestrationContext: prov },
+            ...extra
+          })
         )
-      expect(createdFolder.worktree.botOwner).toEqual(stamp)
-      expect(metas[createdFolder.worktree.id]?.botOwner).toEqual(stamp)
+      const createdFolder = await create({ repoSelector: folderRepo.id, name: 'worker-folder-ws' })
+      expect(createdFolder.worktree).toMatchObject(expected)
+      expect(metas[createdFolder.worktree.id]).toMatchObject(expected)
 
-      const createdGit =
-        await OrcaRuntimeWithCreateManagedWorktree.prototype.createManagedWorktree.call(
-          stub(host),
-          {
-            repoSelector: gitRepo.id,
-            name: 'worker-git-ws',
-            baseBranch: 'main',
-            setupDecision: 'skip',
-            activate: false,
-            runHooks: false,
-            lineage: { noParent: true }
-          }
-        )
-      expect(createdGit.worktree.botOwner).toEqual(stamp)
-      expect(metas[createdGit.worktree.id]?.botOwner).toEqual(stamp)
+      const createdGit = await create({
+        repoSelector: gitRepo.id,
+        name: 'worker-git-ws',
+        baseBranch: 'main'
+      })
+      expect(createdGit.worktree).toMatchObject(expected)
+      expect(metas[createdGit.worktree.id]).toMatchObject(expected)
     } finally {
       rmSync(tmpRoot, { recursive: true, force: true })
     }

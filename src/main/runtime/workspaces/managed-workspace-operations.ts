@@ -4,11 +4,7 @@ import {
 } from '../../../shared/workspace/identity/workspace-scope'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type { OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree } from '../terminal/launch/terminal-workspace-scope'
-import type {
-  RuntimeWorktreeListResult,
-  WorktreeShowTaskLineage
-} from '../../../shared/worktree/catalog/runtime-worktree-contracts'
-import type { WorkspaceLineage } from '../../../shared/worktree/lineage-types'
+import type { RuntimeWorktreeListResult } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { DetectedWorktreeListResult, Worktree } from '../../../shared/worktree/types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoRowExecutionHostLookup } from '../../../shared/execution-host/worktree-execution-host-resolution'
@@ -145,28 +141,18 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspa
     })
     const childKey = worktreeWorkspaceKey(worktree.id)
     const crossStoreLineage = this.store?.getCrossStoreWorkspaceLineage?.(childKey)
-    const raw = this.store?.getWorkspaceLineage?.(childKey)
-    const saved =
-      raw && (!raw.childInstanceId || raw.childInstanceId === worktree.instanceId) ? raw : null
-    const prov = worktree.orchestrationProvenance
-    // Same-store parent record, or task provenance from the row when a top-level worker has none.
-    const workspaceLineage: WorkspaceLineage | WorktreeShowTaskLineage | null =
-      saved ??
-      (prov
-        ? {
-            childWorkspaceKey: childKey,
-            childInstanceId: worktree.instanceId ?? null,
-            origin: 'orchestration',
-            capture: { source: 'orchestration-context', confidence: 'explicit' },
-            taskId: prov.taskId,
-            ...(prov.orchestrationRunId ? { orchestrationRunId: prov.orchestrationRunId } : {}),
-            createdAt: worktree.createdAt ?? 0
-          }
-        : null)
+    const workspaceLineage = this.store?.getWorkspaceLineage?.(childKey)
     return {
       ...worktree,
       linkedItems: getWorkspaceAttachments(worktree),
-      workspaceLineage,
+      // This row's same-store parent record (a folder parent has no worktree lineage); a same-path
+      // twin's record reads as none.
+      workspaceLineage:
+        workspaceLineage &&
+        (!workspaceLineage.childInstanceId ||
+          workspaceLineage.childInstanceId === worktree.instanceId)
+          ? workspaceLineage
+          : null,
       // A parent on another machine; the same-store lineage fields stay null for it.
       ...(crossStoreLineage && crossStoreLineage.childInstanceId === worktree.instanceId
         ? { crossStoreLineage }

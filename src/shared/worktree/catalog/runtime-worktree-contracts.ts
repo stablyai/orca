@@ -212,20 +212,11 @@ export const UNCACHED_LINKED_PR_STATE = 'unknown'
 
 export type RuntimeWorktreeStatus = 'active' | 'working' | 'permission' | 'done' | 'inactive'
 
-/** Output-only `worktree.show` provenance for top-level worker rows that carry no parent link. */
-export type WorktreeShowTaskLineage = Omit<
-  WorkspaceLineage,
-  'parentWorkspaceKey' | 'parentInstanceId'
-> & {
-  parentWorkspaceKey?: undefined
-  parentInstanceId?: null
-}
-
 export type RuntimeWorktreeRecord = Worktree & {
   parentWorktreeId: string | null
   childWorktreeIds: string[]
   lineage: WorktreeLineage | null
-  workspaceLineage?: WorkspaceLineage | WorktreeShowTaskLineage | null
+  workspaceLineage?: WorkspaceLineage | null
   /** A parent in another Orca store (worktree.show); older hosts omit it. */
   crossStoreLineage?: CrossStoreWorkspaceLineage | null
   git: GitWorktreeInfo
@@ -234,7 +225,7 @@ export type RuntimeWorktreeRecord = Worktree & {
 export type RuntimeWorktreeCreateResult = {
   worktree: RuntimeWorktreeRecord
   lineage: WorktreeLineage | null
-  workspaceLineage?: WorkspaceLineage | WorktreeShowTaskLineage | null
+  workspaceLineage?: WorkspaceLineage | null
   crossStoreLineage?: CrossStoreWorkspaceLineage | null
   warnings: WorktreeLineageWarning[]
   warning?: string

@@ -13,6 +13,7 @@ import {
   federatedAttachParent,
   resolveFederatedChildParent
 } from '../runtime/orchestration/legacy-remote-home/federated-worker-child-parent'
+import { launchFederatedWorkerAgent } from '../runtime/orchestration/legacy-remote/federated-worker-agent-launch'
 import { BotWorktreeLineageController } from '../runtime/workspaces/lineage/runtime-bot-worktree-lineage-controller'
 import * as hostDescriptor from '../runtime/hosts/platform-probe/host-descriptor'
 import * as botChatSession from './bot-chat-session'
@@ -190,7 +191,7 @@ describe('paired-server durable workspace botOwner forwarding', () => {
         'orca_session_id:sess-nova',
         undefined
       )
-    ).toEqual({ botOwner: topLevelStamp })
+    ).toEqual({ botOwner: stamp })
     expect(resolveActorBotOwner).toHaveBeenCalledWith(`folder:${HOME_NOVA}`, 'sess-nova')
 
     await expect(
@@ -488,5 +489,35 @@ describe('paired-server durable workspace botOwner forwarding', () => {
     if (!('reason' in resolved)) {
       expect(resolved.botOwner).toEqual(stamp)
     }
+
+    // Paired federated worker launch stamps orchestrationProvenance and preserves top-level botOwner on create.
+    const createManagedWorktree = vi.fn(async (args: Record<string, unknown>) => ({
+      worktree: makeWorktreeRow('repo-demo::/work/wt-fed-top'),
+      startupTerminal: { handle: 'term-fed-1', id: 'term-fed-1' },
+      received: args
+    }))
+    await launchFederatedWorkerAgent({
+      runtime: stub({
+        showRepo: async () => ({ id: 'repo-demo', displayName: 'Demo', path: '/repos/demo' }),
+        createManagedWorktree,
+        listTerminals: async () => ({ terminals: [] }),
+        getStore: () => null
+      }),
+      db: stub({ recordRemoteAttachmentStage: vi.fn() }),
+      params: { ...parsedTopLevelAttach, name: 'fed-top-ws' },
+      agent: 'codex',
+      launchPreferences: undefined,
+      setupSource: 'federation',
+      effects: [],
+      onSetup: vi.fn(),
+      onStage: vi.fn()
+    })
+    expect(createManagedWorktree).toHaveBeenCalledWith(
+      expect.objectContaining({
+        botOwner: topLevelStamp,
+        orchestrationProvenance: { taskId: 'task-1', orchestrationRunId: 'run-1' },
+        lineage: { noParent: true }
+      })
+    )
   })
 })

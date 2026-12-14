@@ -124,7 +124,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
     const createRoute = resolveWorktreeCreateRoute(repo)
     if (isFolderRepo(repo)) {
       const folderLineage =
-        !args.botOwner || !args.orchestrationProvenance
+        !args.botOwner || (!args.orchestrationProvenance && lineageInput?.orchestrationContext)
           ? await this.resolveLineageForWorktreeCreate(lineageInput, repo).catch(() => undefined)
           : undefined
       events.begin(repo.path, { isFolder: true })

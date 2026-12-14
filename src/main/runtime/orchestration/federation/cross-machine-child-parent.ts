@@ -51,7 +51,7 @@ export async function resolveRemoteOwnedWorktreeLinkage(
   }
   if (worktree === 'new-top-level') {
     const botOwner = await resolveCrossMachineActorBotOwner(runtime, from, callerSession)
-    return botOwner ? { botOwner: { ...botOwner, placement: 'top-level' } } : {}
+    return botOwner ? { botOwner } : {}
   }
   return {}
 }

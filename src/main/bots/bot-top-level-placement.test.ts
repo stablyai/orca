@@ -10,6 +10,8 @@ import {
 } from '../runtime/workspaces/process-listing/agent-workspace-set'
 import { recordCreatedWorktreeLineage } from '../runtime/workspaces/lineage/runtime-worktree-lineage-recording'
 import { OrcaRuntimeWithListManagedWorktrees } from '../runtime/workspaces/managed-workspace-operations'
+import { WORKTREE_SHOW_METHOD } from '../runtime/rpc/methods/workspaces/worktree-show-method'
+import { updateRuntimeManagedWorktreeMetadata } from '../runtime/workspaces/metadata/runtime-managed-worktree-metadata'
 import { readHostBotWorkspacePlace } from './bot-workspace-place'
 import {
   worktreeWorkspaceKey,
@@ -130,6 +132,15 @@ describe('explicit top-level placement from an agent home', () => {
       setFolderParentLineage: (_target: unknown, row: WorkspaceLineage) => {
         workspaceLineage[row.childWorkspaceKey] = row
         return row
+      },
+      removeWorktreeLineage: (target: string | { id: string }) => {
+        const id = typeof target === 'string' ? target : target.id
+        delete workspaceLineage[worktreeWorkspaceKey(id)]
+      },
+      setWorktreeMeta: (target: string | { id: string }, patch: Partial<WorktreeMeta>) => {
+        const id = typeof target === 'string' ? target : target.id
+        metas[id] = { ...(metas[id] ?? makeMeta(id)), ...patch }
+        return metas[id]
       },
       getAllCrossStoreWorkspaceLineage: () => ({})
     })
@@ -311,21 +322,91 @@ describe('explicit top-level placement from an agent home', () => {
       expect(record.parentWorkspaceKey.length).toBeGreaterThan(0)
     }
 
-    const shownTop = await OrcaRuntimeWithListManagedWorktrees.prototype.showManagedWorktree.call(
-      stub({ store, resolveWorkspaceSelector: async () => topRow }),
-      `id:${topId}`
-    )
-    expect(shownTop.workspaceLineage).toMatchObject(dispatch)
-    expect(shownTop.workspaceLineage?.parentWorkspaceKey).toBeUndefined()
-
-    // Task provenance survives Move to Project (botOwner cleared).
-    const releasedTopRow = { ...topRow, botOwner: undefined }
-    const shownReleased =
-      await OrcaRuntimeWithListManagedWorktrees.prototype.showManagedWorktree.call(
-        stub({ store, resolveWorkspaceSelector: async () => releasedTopRow }),
-        `id:${topId}`
+    const showRaw = (row: ResolvedWorktree) =>
+      OrcaRuntimeWithListManagedWorktrees.prototype.showManagedWorktree.call(
+        stub({ store, resolveWorkspaceSelector: async () => row }),
+        `id:${row.id}`
       )
+    const callWorktreeShow = (row: ResolvedWorktree) =>
+      WORKTREE_SHOW_METHOD.handler(
+        { worktree: `id:${row.id}` },
+        stub({
+          runtime: {
+            showManagedWorktree: async () => showRaw(row),
+            readBotWorkspacePlace: (id: string) => readHostBotWorkspacePlace(store, id)
+          }
+        })
+      )
+
+    // showManagedWorktree (used by worktree.set and internal callers) never synthesizes a parentless lineage record.
+    expect((await showRaw(topRow)).workspaceLineage).toBeNull()
+
+    // worktree.show / worktree current projects orchestrationProvenance into workspaceLineage when no parent exists.
+    const shownTop = (await callWorktreeShow(topRow)).worktree
+    expect(shownTop.workspaceLineage).toMatchObject(dispatch)
+    expect('parentWorkspaceKey' in (shownTop.workspaceLineage ?? {})).toBe(false)
+
+    // worktree.show never mixes a synthesized same-store workspaceLineage with a crossStoreLineage parent.
+    const crossStoreTopRow = makeWorktreeRow(topId, { orchestrationProvenance: dispatch })
+    const shownWithCrossParent = await WORKTREE_SHOW_METHOD.handler(
+      { worktree: `id:${topId}` },
+      stub({
+        runtime: {
+          showManagedWorktree: async () => ({
+            ...(await showRaw(crossStoreTopRow)),
+            crossStoreLineage: {
+              childWorkspaceKey: topKey,
+              childInstanceId: crossStoreTopRow.instanceId ?? null,
+              parent: {
+                installationId: 'inst-other',
+                workspaceKey: worktreeWorkspaceKey('repo-demo::/work/remote-parent'),
+                instanceId: 'remote-parent#1'
+              },
+              inferredFrom: 'orchestration-context',
+              createdAt: 1
+            }
+          }),
+          readBotWorkspacePlace: () => null
+        }
+      })
+    )
+    expect(shownWithCrossParent.worktree.workspaceLineage).toBeNull()
+
+    // worktree.set removing an orchestrated workspace's parent returns no parentless lineage record,
+    // while task provenance survives on the row for worktree.show.
+    const childWithProv = makeWorktreeRow(childId, {
+      botOwner: childWorkerRes.botOwner,
+      orchestrationProvenance: dispatch
+    })
+    metas[childId] = makeMeta(childId, {
+      botOwner: childWorkerRes.botOwner,
+      orchestrationProvenance: dispatch
+    })
+    const setAfterUnnest = await updateRuntimeManagedWorktreeMetadata({
+      store,
+      selector: `id:${childId}`,
+      updates: { lineage: { noParent: true } },
+      ports: {
+        resolveWorktree: async () => childWithProv,
+        resolveParent: async () => {
+          throw new Error('unused')
+        },
+        validateParent: () => {},
+        showWorktree: async () => showRaw({ ...childWithProv, botOwner: metas[childId]?.botOwner }),
+        invalidateResolved: () => {},
+        invalidateScan: () => {},
+        notifyChanged: () => {}
+      }
+    })
+    expect(setAfterUnnest).toMatchObject({ workspaceLineage: null })
+    expect(metas[childId]?.botOwner).toBeUndefined()
+    expect(metas[childId]?.orchestrationProvenance).toEqual(dispatch)
+
+    const shownReleased = (
+      await callWorktreeShow({ ...childWithProv, botOwner: metas[childId]?.botOwner })
+    ).worktree
     expect(shownReleased.workspaceLineage).toMatchObject(dispatch)
+    expect('parentWorkspaceKey' in (shownReleased.workspaceLineage ?? {})).toBe(false)
 
     expect(
       collectAgentWorkerWorkspaces(store, [topRow], [AGENT_NOVA_ID]).get(AGENT_NOVA_ID)
