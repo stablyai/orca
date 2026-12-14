@@ -51,3 +51,10 @@ export const keyboardFocus = oldServer(async (frame) => {
   frame.querySelector<HTMLButtonElement>(HELP)?.focus()
   await nextFrame()
 })
+export const updateFocus = oldServer(async (frame) => {
+  await expandServers(frame)
+  Array.from(frame.querySelectorAll<HTMLButtonElement>('button'))
+    .findLast((button) => button.textContent?.trim() === 'Update')
+    ?.focus()
+  await nextFrame()
+})

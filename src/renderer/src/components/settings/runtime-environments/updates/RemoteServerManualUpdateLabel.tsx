@@ -148,7 +148,7 @@ export function RemoteServerManualUpdateLabel({
               <Button
                 ref={stepsLinkRef}
                 type="button"
-                variant="link"
+                variant="link-underlined"
                 size="inlineInherit"
                 onClick={() => void window.api.shell.openUrl(MANUAL_UPDATE_STEPS_URL)}
               >

@@ -357,7 +357,7 @@ export function GeneralRemoteServerUpdates({
         summary={<ServerUpdateSummary entries={entries} armed={allArmed} />}
         open={open}
         onOpenChange={setOpenAndRefresh}
-        nestedClassName="max-h-60 overflow-y-auto overscroll-contain scrollbar-sleek scroll-py-2"
+        nestedClassName="-me-[3px] max-h-60 overflow-x-hidden overflow-y-auto overscroll-contain pe-[3px] scrollbar-sleek scroll-py-2"
         control={
           <div
             ref={actionRef}
