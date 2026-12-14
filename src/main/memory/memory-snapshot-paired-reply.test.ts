@@ -100,7 +100,21 @@ describe('the memory snapshot a paired machine receives', () => {
   })
 
   it('keeps agentProcesses, chats, chat-only worktrees and full totals when includeAgents is true, still clearing restored pane keys', () => {
-    const reply = toPairedMemoryReply(snapshot, { includeAgents: true })
+    const withAgents = { ...snapshot }
+    recordPairedReplyParts(withAgents, {
+      rowsDiffer: true,
+      hasChatOnlyRows: true,
+      readTerminalHistory: () => [100],
+      terminalSeries: [
+        { worktreeId: 'repo::/mixed', usage: { cpu: 1, memory: 100, privateMemory: 0 } }
+      ],
+      hasPrivateMemory: false,
+      restoredSessionIds: new Map([['repo::/mixed', new Set(['s1'])]]),
+      restoredRows: [0],
+      totals: { totalCpu: 2, totalMemory: 1_100 }
+    })
+
+    const reply = toPairedMemoryReply(withAgents, { includeAgents: true })
     expect(reply).toEqual({
       app: { cpu: 1, memory: 1_000, history: [1_000] },
       worktrees: [
