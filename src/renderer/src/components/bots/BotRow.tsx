@@ -124,7 +124,13 @@ export function BotRow({
   return (
     <>
       <BotSidebarRow
-        avatar={<BotAvatar bot={bot} className="size-8 rounded-md text-sm" />}
+        avatar={
+          <BotAvatar
+            bot={bot}
+            working={!offline && !bot.paused && status === 'working'}
+            className="size-8 rounded-md text-sm"
+          />
+        }
         name={bot.name}
         nameMark={shareLine ? <BotShareMark line={shareLine} /> : null}
         windowBadge={

@@ -4,10 +4,18 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
   BOT_AVATAR_FILE,
+  hasAvatarVariants,
+  BOT_AVATAR_VARIANTS_PREFIX,
+  type BotAvatarVariants,
+  MAX_BOT_AVATAR_BYTES,
+  isBotAvatarVariant,
   isBotAvatarImage,
+  isUploadAvatar,
   parseBotAvatar,
   uploadAvatar
 } from '../../shared/bot-avatar'
+import { isAnimatedPng } from '../../shared/file-preview/raster-image-dimensions'
+import { BotAvatarVariantsSchema } from '../../shared/rpc-contract/bot-avatar-params'
 import type { Bot } from '../../shared/bot-types'
 import { BotAvatarColorSchema } from '../../shared/bots/bot-avatar-color'
 import { BotStoredOutfitSchema } from '../../shared/bots/bot-avatar-outfit'
@@ -127,15 +135,120 @@ export function botForManualPicture(
   return { ...bot, avatarRevisionEpoch: randomUUID(), generatedOverMascot: undefined }
 }
 
+function pictureVersion(png: Uint8Array, extra: string): string {
+  const hash = createHash('sha256').update(png).update(extra).digest('hex').slice(0, 16)
+  return uploadAvatar(extra ? BOT_AVATAR_VARIANTS_PREFIX + hash : hash)
+}
+
+// Shared members can read the bot's home. Keep metadata and uncropped originals outside it.
+// Hash the id so even an imported id cannot determine a path.
+function variantsPrefix(bot: Bot): string {
+  return `.avatar-variants-${createHash('sha256').update(bot.id).digest('hex')}-`
+}
+
+// One file per picture version, so the previous one survives until bot.json names the next.
+function variantsPath(homes: RevisionHomes, bot: Bot, avatar: string | null): string {
+  const version = createHash('sha256')
+    .update(avatar ?? '')
+    .digest('hex')
+    .slice(0, 16)
+  return join(homes.botsRoot(), `${variantsPrefix(bot)}${version}.json`)
+}
+
+/** Removes the bot's companions except the one its saved picture names; none with `keepCurrent` false. */
+export async function removeBotAvatarVariants(
+  homes: RevisionHomes,
+  bot: Bot,
+  keepCurrent = false
+): Promise<void> {
+  const prefix = variantsPrefix(bot)
+  const keep =
+    keepCurrent && hasAvatarVariants(bot.avatar) ? variantsPath(homes, bot, bot.avatar) : null
+  const names = await homes.filesystem.listNames(homes.botsRoot())
+  for (const name of names) {
+    const path = join(homes.botsRoot(), name)
+    if (name.startsWith(prefix) && path !== keep) {
+      await homes.filesystem.removeFile(path)
+    }
+  }
+}
+
+/** After bot.json is saved: a failure leaves stale files for the next picture write or delete. */
+export async function pruneBotAvatarVariants(homes: RevisionHomes, bot: Bot): Promise<void> {
+  await removeBotAvatarVariants(homes, bot, true).catch(() => undefined)
+}
+
+// Never hand the renderer a URL or arbitrary media.
+function encodeVariants(png: Uint8Array, variants?: BotAvatarVariants): string {
+  if (!variants?.idle && !variants?.working) {
+    return ''
+  }
+  let size = png.byteLength
+  for (const image of [variants.idle, variants.working]) {
+    if (!image) {
+      continue
+    }
+    const bytes = Buffer.from(image, 'base64')
+    size += bytes.length
+    if (
+      !isBotAvatarVariant(bytes) ||
+      bytes.toString('base64') !== image ||
+      size > MAX_BOT_AVATAR_BYTES
+    ) {
+      throw new Error('bot_avatar_invalid')
+    }
+  }
+  return JSON.stringify({ idle: variants.idle, working: variants.working })
+}
+
+/** A missing, damaged or out-of-date companion must not break the ordinary still. */
+export async function readBotAvatarVariants(
+  homes: RevisionHomes,
+  bot: Bot,
+  png: Uint8Array
+): Promise<BotAvatarVariants | undefined> {
+  if (!hasAvatarVariants(bot.avatar)) {
+    return undefined
+  }
+  const path = variantsPath(homes, bot, bot.avatar)
+  try {
+    const stat = await homes.filesystem.statFile(path)
+    if (!stat || stat.size > Math.ceil(MAX_BOT_AVATAR_BYTES / 3) * 4 + 64) {
+      return undefined
+    }
+    const extra = await homes.filesystem.readText(path)
+    if (extra && pictureVersion(png, extra) === bot.avatar) {
+      const variants = BotAvatarVariantsSchema.parse(JSON.parse(extra))
+      if (encodeVariants(png, variants) === extra) {
+        return variants
+      }
+    }
+  } catch {
+    // A still-only client can replace the PNG without ever writing the companion.
+  }
+  return undefined
+}
+
+export async function readBotAvatarImage(homes: RevisionHomes, bot: Bot): Promise<Buffer | null> {
+  return isUploadAvatar(bot.avatar)
+    ? homes.filesystem.readBytes(join(botHomeFolder(bot, homes.botsRoot()), BOT_AVATAR_FILE))
+    : null
+}
+
+export type BotAvatarWriteOptions = [
+  expectedAvatarRevision?: number,
+  expectedAvatarEpoch?: string,
+  variants?: BotAvatarVariants
+]
+
 export async function writeBotAvatarImage(
   homes: RevisionHomes,
   bot: Bot,
   png: Uint8Array,
   workspaces: Workspaces,
-  expectedAvatarRevision?: number,
-  expectedAvatarEpoch?: string
+  ...[expectedAvatarRevision, expectedAvatarEpoch, variants]: BotAvatarWriteOptions
 ): Promise<Bot> {
-  if (!isBotAvatarImage(png)) {
+  if (!isBotAvatarImage(png) || isAnimatedPng(png)) {
     throw new Error('bot_avatar_invalid')
   }
   const folder = botHomeFolder(bot, homes.botsRoot())
@@ -151,10 +264,10 @@ export async function writeBotAvatarImage(
   ) {
     throw new Error('bot_avatar_changed')
   }
-  const version = createHash('sha256').update(png).digest('hex').slice(0, 16)
+  const extra = encodeVariants(png, variants)
   const next: Bot = {
     ...current,
-    avatar: uploadAvatar(version),
+    avatar: pictureVersion(png, extra),
     avatarRevision: revision + 1,
     updatedAt: Date.now()
   }
@@ -167,7 +280,11 @@ export async function writeBotAvatarImage(
   } else {
     delete next.generatedOverMascot
   }
-  await homes.filesystem.writeBytes(join(folder, BOT_AVATAR_FILE), png)
+  if (extra) {
+    await homes.filesystem.replaceBytes(variantsPath(homes, bot, next.avatar), Buffer.from(extra))
+  }
+  await homes.filesystem.replaceBytes(join(folder, BOT_AVATAR_FILE), png)
   await writeBotHome(homes.filesystem, folder, next)
+  await pruneBotAvatarVariants(homes, next)
   return next
 }

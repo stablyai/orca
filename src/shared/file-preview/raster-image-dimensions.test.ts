@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { readRasterImageDimensions } from './raster-image-dimensions'
+import {
+  hasApngHiddenStill,
+  isPotentiallyAnimatedRaster,
+  readRasterImageDimensions
+} from './raster-image-dimensions'
 
 function pngHeader(width: number, height: number): Buffer {
   const png = Buffer.alloc(24)
@@ -74,6 +78,45 @@ function icoWithPayload(payload: Buffer, width = 1, height = 1): Buffer {
   header.writeUInt32LE(header.byteLength, 18)
   return Buffer.concat([header, payload])
 }
+
+describe('isPotentiallyAnimatedRaster', () => {
+  it('recognizes APNG control before the image data, not text in the data', () => {
+    const png = Buffer.concat([pngHeader(128, 128), Buffer.alloc(9), Buffer.alloc(20)])
+    png.writeUInt32BE(8, 33)
+    png.write('acTL', 37)
+    expect(isPotentiallyAnimatedRaster(png)).toBe(true)
+    png.write('IDAT', 37)
+    png.write('acTL', 41)
+    expect(isPotentiallyAnimatedRaster(png)).toBe(false)
+  })
+
+  it('keeps GIFs and WebPs flagged as animated, not still WebPs', () => {
+    expect(isPotentiallyAnimatedRaster(Buffer.from('47494638396180008000', 'hex'))).toBe(true)
+    const webp = Buffer.alloc(30)
+    webp.write('RIFF')
+    webp.write('WEBPVP8X', 8)
+    webp.writeUInt32LE(10, 16)
+    expect(isPotentiallyAnimatedRaster(webp)).toBe(false)
+    webp[20] = 2
+    expect(isPotentiallyAnimatedRaster(webp)).toBe(true)
+  })
+})
+
+describe('hasApngHiddenStill', () => {
+  const chunk = (type: string): Buffer => {
+    const bytes = Buffer.alloc(12)
+    bytes.write(type, 4, 'ascii')
+    return bytes
+  }
+  const png = (...types: string[]): Buffer =>
+    Buffer.concat([pngHeader(128, 128), Buffer.alloc(9), ...types.map(chunk)])
+
+  it('flags an APNG only when its still image comes before the first frame control', () => {
+    expect(hasApngHiddenStill(png('acTL', 'IDAT', 'fcTL', 'fdAT', 'IEND'))).toBe(true)
+    expect(hasApngHiddenStill(png('acTL', 'fcTL', 'IDAT', 'fcTL', 'fdAT', 'IEND'))).toBe(false)
+    expect(hasApngHiddenStill(png('IDAT', 'IEND'))).toBe(false)
+  })
+})
 
 describe('readRasterImageDimensions', () => {
   it('reads BMP dimensions including top-down images', () => {

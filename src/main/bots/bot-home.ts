@@ -38,6 +38,7 @@ export type BotHomeFilesystem = {
   /** Creates missing parents; false when `path` itself already existed, so two creators never share it. */
   reserveDirectory(path: string): Promise<boolean>
   makeDirectory(path: string): Promise<void>
+  removeFile(path: string): Promise<void>
   removeTree(path: string): Promise<void>
 }
 
@@ -85,6 +86,7 @@ export const localBotHomeFilesystem: BotHomeFilesystem = {
   makeDirectory: async (path) => {
     await mkdir(path, { recursive: true })
   },
+  removeFile: (path) => rm(path, { force: true }),
   removeTree: (path) => rm(path, { recursive: true, force: true })
 }
 

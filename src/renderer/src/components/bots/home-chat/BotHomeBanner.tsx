@@ -1,8 +1,10 @@
 // The chat pill always shows avatar + name (no tooltip needed); header containers at most 260 CSS px wide hide it entirely.
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { hasAvatarVariants } from '../../../../../shared/bot-avatar'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotOnHost } from '@/lib/bot-hosts'
+import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { BotAvatar } from '../BotAvatar'
 import './bot-home-banner.css'
 
@@ -17,17 +19,23 @@ function openBotActivityPanel(): void {
  *  teammate's). A shared agent has no Activity panel here, so its pill opens nothing. */
 export function BotHomeBanner({
   bot,
+  sessionId,
   note,
   opensPage = true
 }: {
-  bot: Pick<Bot, 'id' | 'name' | 'avatar'> & BotOnHost
+  bot: Pick<Bot, 'id' | 'name' | 'avatar' | 'paused'> & BotOnHost
+  sessionId: string
   note?: string
   opensPage?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const pane = hasAvatarVariants(bot.avatar) && !bot.paused ? chatPaneKey(sessionId) : null
+  const working = useAppStore(
+    (state) => pane !== null && state.agentStatusByPaneKey.get(pane)?.state === 'working'
+  )
   const content = (
     <>
-      <BotAvatar bot={bot} className="rounded-full text-3xs" />
+      <BotAvatar bot={bot} working={working} className="rounded-full text-3xs" />
       <span data-bot-home-banner-name="">{bot.name}</span>
       {note ? (
         <span data-bot-home-banner-note="" className="shrink-0 font-normal text-muted-foreground">

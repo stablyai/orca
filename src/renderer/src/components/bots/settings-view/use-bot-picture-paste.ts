@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import { useBotPictureSetting } from '../../settings/bots/use-bot-picture-setting'
-import { avatarPngFromBlob, BotAvatarIntakeFailure, pastedAvatarSource } from '../bot-avatar-intake'
+import { avatarFromBlob, BotAvatarIntakeFailure, pastedAvatarSource } from '../bot-avatar-intake'
 import { useIntakeErrorMessage } from '../BotPictureIntakeLine'
 import { pictureMascotIndex } from '../BotPicturePicker'
 import { updateBotReporting } from '../bot-update-reporting'
@@ -31,10 +31,10 @@ export function useBotPicturePaste(bot: Bot): (event: React.ClipboardEvent) => v
         : pictureMascotIndex(picture.value, picture.custom)
     // A choice as the paste begins, so a picture asked for meanwhile doesn't land on top of it.
     const settle = picture.beginIntake()
-    void avatarPngFromBlob(image)
+    void avatarFromBlob(image)
       .then(
-        (png) => {
-          picture.upload(png, after)
+        ({ png, variants }) => {
+          picture.upload(png, after, variants)
           toast.success(t('bots.avatar.intake.saved', 'Picture updated'), {
             action: { label: t('bots.avatar.intake.undo', 'Undo'), onClick: picture.undo }
           })

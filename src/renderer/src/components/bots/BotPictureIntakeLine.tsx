@@ -24,10 +24,17 @@ export function useIntakeErrorMessage(): (error: BotAvatarIntakeError) => string
   const t = useTranslate()
   return (error) => {
     switch (error) {
+      case 'motion_size':
+        return t('bots.avatar.intake.motionSize', 'Use up to 2 MB total and 2000 px per side.')
       case 'too_big':
         return t('bots.avatar.intake.tooBig', 'That image is over 10 MB.')
       case 'type':
         return t('bots.avatar.intake.type', "Orca can't read that image. Try PNG or JPEG.")
+      case 'motion_still':
+        return t(
+          'bots.avatar.intake.motionStill',
+          "This animated PNG's still image isn't its first frame. Try a GIF or WebP."
+        )
       case 'too_small':
         return t('bots.avatar.intake.tooSmall', 'Too small. Use an image at least 128 px.')
     }

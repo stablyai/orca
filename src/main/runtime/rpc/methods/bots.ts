@@ -215,7 +215,8 @@ export const BOT_METHODS = [
         params.botId,
         Buffer.from(params.png, 'base64'),
         params.expectedAvatarRevision,
-        params.expectedAvatarEpoch
+        params.expectedAvatarEpoch,
+        params.variants
       )
     })
   }),
@@ -224,10 +225,18 @@ export const BOT_METHODS = [
     permission: 'workspace',
     share: SHARE_BY_BOT,
     params: BotAvatarRead,
-    handler: async (params, { runtime }) =>
-      params.catalogRevision === undefined
-        ? { png: (await runtime.bots.readAvatarImage(params.botId))?.toString('base64') ?? null }
-        : runtime.bots.generationRevision(params.botId, params.catalogRevision, params.catalogEpoch)
+    handler: async ({ botId, catalogRevision, catalogEpoch, withVariants }, context) => {
+      if (catalogRevision !== undefined) {
+        return context.runtime.bots.generationRevision(botId, catalogRevision, catalogEpoch)
+      }
+      const png = await context.runtime.bots.readAvatarImage(botId)
+      // Originals can carry metadata and pixels outside the crop. Teammates see only the poster.
+      const variants =
+        withVariants && png && !botShareScopeOf(context)
+          ? await context.runtime.bots.readAvatarVariants(botId, png)
+          : undefined
+      return { png: png?.toString('base64') ?? null, ...(variants && { variants }) }
+    }
   }),
   defineMethod({
     name: 'bots.avatar.slackIcon.wanted',

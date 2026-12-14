@@ -1,3 +1,4 @@
+import { useBotPictureSrc } from './bot-avatar-motion'
 import { useMemo } from 'react'
 import { isListedBotHost } from '@/lib/bot-hosts'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -18,6 +19,7 @@ export type BotChatIdentity = {
   showName?: boolean
   name: string
   src: string | null
+  workingSrc?: string | null
   /** The outfit's art, drawn over `src`. */
   outfit?: BotOutfitArt | null
   fallback: string
@@ -60,14 +62,16 @@ export function useBotChatOwner(
 ) {
   const ownerWorktreeId = useNativeChatTabOwnerWorktreeId(props.tabId)
   const turnBot = useBotChatIdentity(ownerWorktreeId, props.sessionId, props.target)
-  const { src, outfit } = useBotAvatarLook(turnBot ?? NO_BOT_AVATAR)
+  const { src, outfit, variants } = useBotAvatarLook(turnBot ?? NO_BOT_AVATAR)
+  // Rows share this identity. Only the running turn should display its working picture.
+  const workingSrc = useBotPictureSrc(null, turnBot?.paused ? undefined : variants, true)
   // Keyed on what it shows, not the Bot object: a re-read bot is a new object, and a new identity here
   // would re-render every mounted row of the chat.
   const name = turnBot?.name ?? null
   const fallback = turnBot ? botFallback(turnBot) : null
   const identity = useMemo<BotChatIdentity | null>(
-    () => (name !== null && fallback !== null ? { name, src, outfit, fallback } : null),
-    [name, src, outfit, fallback]
+    () => (name !== null && fallback !== null ? { name, src, workingSrc, outfit, fallback } : null),
+    [name, src, workingSrc, outfit, fallback]
   )
   return { ownerWorktreeId, turnBot: identity, bot: turnBot }
 }
