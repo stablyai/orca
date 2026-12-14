@@ -6,7 +6,6 @@ export type SmartWorkspaceCommandRowKind =
   | 'branch'
   | 'linear'
   | 'jira'
-  | 'avenapm'
   | 'jira-account'
 
 export type SmartWorkspaceCommandRow = {
@@ -14,7 +13,7 @@ export type SmartWorkspaceCommandRow = {
   value: string
 }
 
-export type SmartWorkspaceSourceIntent = 'github' | 'gitlab' | 'linear' | 'jira' | 'avenapm' | null
+export type SmartWorkspaceSourceIntent = 'github' | 'gitlab' | 'linear' | 'jira' | null
 
 export function resolveSmartWorkspaceCommandValue({
   currentValue,

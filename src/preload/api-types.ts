@@ -11,7 +11,6 @@ import type {
   ZcodePlanCredentialsApi
 } from './api/agent-accounts/agent-account-api'
 import type { HooksApi } from './api/agent-hooks/agent-hook-api'
-import type { AvenaPMApi } from './api/avenapm-api'
 import type { TopoMcpApi } from '../shared/mcp/topo-mcp-secret-api'
 import type { HarnessApi } from '../shared/harness/harness-run-types'
 import type { SkillsApi } from './api/skills/agent-skill-api'
@@ -204,7 +203,6 @@ export type PreloadApi = {
     clearApiKey: () => Promise<{ apiKeyConfigured: boolean }>
   }
   minimaxCredentials: MinimaxCredentialsApi
-  avenapm: AvenaPMApi
   topoMcp: TopoMcpApi
   harness: HarnessApi
   zcodePlanCredentials: ZcodePlanCredentialsApi

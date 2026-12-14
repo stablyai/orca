@@ -5996,58 +5996,7 @@
           "linearViewNotFound": "Saved Linear view was not found.",
           "linearViewRestoreFailed": "Failed to restore saved Linear view."
         },
-        "shownCount_one": "{{count}} shown",
-        "avenapmPromptCopied": "Ticket prompt copied",
-        "avenapmPromptCopyFailed": "Couldn’t copy the prompt",
-        "avenapmStatusOpen": "Open",
-        "avenapmStatusTodo": "To do",
-        "avenapmStatusInProgress": "In progress",
-        "avenapmStatusInReview": "In review",
-        "avenapmStatusDone": "Done",
-        "avenapmConnectTitle": "Connect AvenaPM",
-        "avenapmConnectDescription": "Sign in with your Avena Google account to browse the operation queue and start work from its tickets.",
-        "avenapmConnecting": "Waiting for browser sign-in…",
-        "avenapmSignIn": "Sign in with Google",
-        "avenapmCancel": "Cancel",
-        "avenapmHide": "Hide AvenaPM",
-        "avenapmRefresh": "Refresh",
-        "avenapmSignOut": "Sign out of AvenaPM",
-        "avenapmSignedInAs": "Signed in as {{value0}}",
-        "avenapmEmpty": "No tickets in this view.",
-        "avenapmUnassigned": "Unassigned",
-        "avenapmCopyPrompt": "Copy prompt for {{value0}}",
-        "avenapmCopyPromptShort": "Copy agent prompt",
-        "avenapmOpenTicket": "Open {{value0}} in AvenaPM",
-        "avenapmOpenInAvenaPM": "Open in AvenaPM",
-        "avenapmSource": "AvenaPM",
-        "avenapmCreatedAgo": "created {{value0}}",
-        "avenapmUpdatedAgo": "updated {{value0}}",
-        "avenapmAssigneeMe": "Assigned to me",
-        "avenapmAssigneeAnyone": "Anyone",
-        "avenapmClassAll": "All types",
-        "avenapmClassSome": "{{count}} types",
-        "avenapmSearch": "Search by ID, title or person",
-        "avenapmSortAssignee": "Assignee",
-        "avenapmGroupClassification": "Classification",
-        "avenapmSortBy": "Sort by",
-        "avenapmGroupBy": "Group by",
-        "avenapmClearFilters": "Clear filters",
-        "avenapmStatusArchived": "Archived",
-        "avenapmClassFire": "Fire",
-        "avenapmClassBug": "Bug",
-        "avenapmClassUx": "UX",
-        "avenapmClassFeature": "Feature",
-        "avenapmClassUnclassified": "Unclassified",
-        "avenapmWorkUnstarted": "Not started",
-        "avenapmWorkActive": "Being worked on",
-        "avenapmWorkAll": "All",
-        "avenapmSortTriage": "Triage (AvenaPM)",
-        "avenapmSortNewest": "Newest first",
-        "avenapmSortOldest": "Oldest first",
-        "avenapmSortUpdated": "Recently updated",
-        "avenapmSortPriority": "Priority",
-        "avenapmSortStatus": "Status",
-        "avenapmGroupNone": "No grouping"
+        "shownCount_one": "{{count}} shown"
       },
       "Terminal": {
         "73768427cf": "Close",
@@ -12424,14 +12373,7 @@
           "integrationsLink": "Integrations",
           "skillHint": ". After Linear is connected, usage examples stay under Settings → Linear.",
           "incompleteBannerBodyWithLinear": "Hide providers you do not use, or expand a card and finish its steps. For Linear: API access, the agent skill, and Show in Tasks.",
-          "30255b39dc": "Task providers",
-          "connectAvenaPMTitle": "Sign in to AvenaPM",
-          "avenapmSignedInAs": "Signed in as {{value0}}",
-          "connectAvenaPMDescription": "Use your Avena Google account in the browser; Topo keeps a personal token.",
-          "signOutAvenaPM": "Sign out",
-          "signInAvenaPM": "Sign in with Google",
-          "avenapmLabel": "AvenaPM",
-          "avenapmDescription": "Sign in with Google to browse the AvenaPM operation queue in Tasks."
+          "30255b39dc": "Task providers"
         },
         "TerminalAppearanceSection": {
           "db632cb50e": "Opacity applied to panes that are not currently active.",
@@ -19010,9 +18952,7 @@
             "crossRepoDifferentTaskSource": "The GitHub URL points to {{repo}}, which is different from the selected task source.",
             "crossRepoDifferentProject": "The GitHub URL points to {{repo}}, which is different from the selected project.",
             "useAsWorkspaceName": "Use <name>\"{{name}}\"</name> as workspace name",
-            "createNewBranchNamed": "Create new branch <name>{{name}}</name>",
-            "avenapmMode": "AvenaPM",
-            "searchAvenaPM": "Search AvenaPM tickets by ID or title"
+            "createNewBranchNamed": "Create new branch <name>{{name}}</name>"
           },
           "ProjectCombobox": {
             "empty": "No projects match your search.",
@@ -19043,8 +18983,7 @@
                   "b1418294ea": "Start typing to search GitLab MRs and issues.",
                   "80e7791c93": "No matching branches.",
                   "b4e65d98a6": "Start typing to search Linear issues.",
-                  "5ba5d3e516": "Start typing to search Jira issues, or paste an issue URL.",
-                  "avenapm": "Start typing to search AvenaPM tickets by ID or title."
+                  "5ba5d3e516": "Start typing to search Jira issues, or paste an issue URL."
                 }
               }
             }
@@ -21609,13 +21548,6 @@
               "category": "Maintenance",
               "name": "Hourly maintenance check",
               "prompt": "Check for stuck work, stale generated files, failing validation, and anything that needs human attention. Report only actionable issues."
-            },
-            "avenapmTicket": {
-              "category": "Avena PM",
-              "label": "Automatic ticket",
-              "description": "Each hour, take the next unowned ticket from the queue and run it through the Harness ticket flow up to the PR.",
-              "name": "Automatic Avena PM ticket",
-              "prompt": "Take the next ticket from the Avena PM operations queue and resolve it with the Harness flow «Ticket automático (Avena PM)».\n1. List the queue with `listar_tareas_cola`. Pick the oldest ticket in «Por hacer», with no owner, that belongs to this repository. If there is none, reply «Sin tickets» and stop without starting anything.\n2. Start the flow in this workspace: `topo harness start --flow avenapm-ticket --field ticket=<ID> --field correo=<your-email>` (use `$TOPO_CLI_COMMAND` if `topo` is not on the PATH). Replace <your-email> in this prompt with the email you take tickets with.\n3. Follow the protocol it prints until the flow ends: `topo harness status`, do the task, report it with `topo harness complete`, and run `topo harness wait` while Topo runs steps with other agents.\nNobody will answer questions during this run: never wait for a person. When the flow cannot go on, it comments and pauses the ticket on its own."
             }
           },
           "list": {

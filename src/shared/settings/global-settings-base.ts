@@ -148,6 +148,4 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     skipClaudeRateLimitResetConfirm: boolean
     /** One-shot flag: profiles still on the pre-reskin app font or terminal themes move to the current defaults once; later picks stick. */
     reskinDefaultsMigrated?: boolean
-    /** Why: one-shot guard to make AvenaPM visible for existing profiles once, without re-adding after a later opt-out. */
-    visibleTaskProvidersDefaultedForAvenaPM: boolean
   }

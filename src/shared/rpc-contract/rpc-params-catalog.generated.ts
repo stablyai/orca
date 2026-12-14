@@ -176,7 +176,6 @@ import {
   AutomationUpdate
 } from './automations/automation-params'
 import { AutomationRunApprove } from './automations/automation-run-control-params'
-import { AvenaPMQueueParams } from './avenapm-params'
 import {
   BotAvatarRead,
   BotAvatarUpload,
@@ -1516,7 +1515,6 @@ export const RPC_PARAMS_BY_METHOD = {
   'automation.runs': AutomationRuns,
   'automation.show': AutomationId,
   'automation.update': AutomationUpdate,
-  'avenapm.queue': AvenaPMQueueParams,
   'bitbucket.connect': BitbucketConnectParams,
   'bitbucket.disconnect': null,
   'bitbucket.status': null,

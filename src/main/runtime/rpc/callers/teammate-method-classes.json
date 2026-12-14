@@ -676,7 +676,6 @@
     "automation.runApprove",
     "automation.runCancel",
     "automation.runResume",
-    "avenapm.queue",
     "bots.automations.preview",
     "github.hostSignInCancel",
     "github.hostSignInStart",

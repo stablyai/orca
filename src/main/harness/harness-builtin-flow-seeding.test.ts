@@ -1,14 +1,53 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   createHarnessExampleFlow,
   HARNESS_EXAMPLE_FLOW_ID,
   HARNESS_EXAMPLE_FLOW_VERSION
 } from '../../shared/harness/harness-example-flow'
-import {
-  HARNESS_TICKET_FLOW_ID,
-  HARNESS_TICKET_FLOW_VERSION
-} from '../../shared/harness/harness-ticket-flow'
+import { EMPTY_HARNESS_PROJECT } from '../../shared/harness/harness-flow-normalize'
+import type { HarnessFlow } from '../../shared/harness/harness-flow-types'
 import { withCurrentBuiltins, type HarnessSeedFile } from './harness-builtin-flow-seeding'
+
+const { SECOND_FLOW_ID, SECOND_FLOW_VERSION, createSecondBuiltinFlow } = vi.hoisted(() => {
+  const SECOND_FLOW_ID = 'second-builtin'
+  const SECOND_FLOW_VERSION = 2
+
+  function createSecondBuiltinFlow(now: number): HarnessFlow {
+    return {
+      schemaVersion: 1,
+      id: SECOND_FLOW_ID,
+      name: 'Segundo flujo',
+      description: '',
+      scope: { kind: 'global' },
+      basedOnFlowId: null,
+      defaultAgent: 'claude',
+      sharedInstructions: '',
+      project: EMPTY_HARNESS_PROJECT,
+      nodes: [],
+      edges: [],
+      updatedAt: now
+    }
+  }
+
+  return { SECOND_FLOW_ID, SECOND_FLOW_VERSION, createSecondBuiltinFlow }
+})
+
+// Exercises withCurrentBuiltins' multi-builtin seeding/ordering logic against a second synthetic
+// built-in flow, independent of whichever real flows HARNESS_BUILTIN_FLOWS currently ships.
+vi.mock('../../shared/harness/harness-builtin-flows', () => ({
+  HARNESS_BUILTIN_FLOWS: [
+    {
+      id: HARNESS_EXAMPLE_FLOW_ID,
+      version: HARNESS_EXAMPLE_FLOW_VERSION,
+      create: createHarnessExampleFlow
+    },
+    {
+      id: SECOND_FLOW_ID,
+      version: SECOND_FLOW_VERSION,
+      create: createSecondBuiltinFlow
+    }
+  ]
+}))
 
 const EMPTY: HarnessSeedFile = {
   seeded: false,
@@ -21,15 +60,12 @@ const EMPTY: HarnessSeedFile = {
 describe('withCurrentBuiltins', () => {
   it('seeds every built-in flow into a new file, in catalog order', () => {
     const next = withCurrentBuiltins(EMPTY, 5)!
-    expect(next.flows.map((flow) => flow.id)).toEqual([
-      HARNESS_EXAMPLE_FLOW_ID,
-      HARNESS_TICKET_FLOW_ID
-    ])
+    expect(next.flows.map((flow) => flow.id)).toEqual([HARNESS_EXAMPLE_FLOW_ID, SECOND_FLOW_ID])
     expect(next).toMatchObject({
       seeded: true,
       exampleVersion: HARNESS_EXAMPLE_FLOW_VERSION,
       exampleSeededAt: 5,
-      builtins: { [HARNESS_TICKET_FLOW_ID]: { version: HARNESS_TICKET_FLOW_VERSION, seededAt: 5 } }
+      builtins: { [SECOND_FLOW_ID]: { version: SECOND_FLOW_VERSION, seededAt: 5 } }
     })
     expect(withCurrentBuiltins(next, 9)).toBeNull()
   })
@@ -45,7 +81,7 @@ describe('withCurrentBuiltins', () => {
     }
     const next = withCurrentBuiltins(file, 7)!
     expect(next.flows.map((flow) => [flow.id, flow.name])).toEqual([
-      [HARNESS_TICKET_FLOW_ID, 'Ticket automático (Avena PM)'],
+      [SECOND_FLOW_ID, 'Segundo flujo'],
       [HARNESS_EXAMPLE_FLOW_ID, 'Mío']
     ])
     expect(next.exampleSeededAt).toBe(1)
@@ -57,10 +93,10 @@ describe('withCurrentBuiltins', () => {
       seeded: true,
       exampleVersion: 1,
       exampleSeededAt: 1,
-      builtins: { [HARNESS_TICKET_FLOW_ID]: { version: 0, seededAt: 1 } }
+      builtins: { [SECOND_FLOW_ID]: { version: 0, seededAt: 1 } }
     }
     const next = withCurrentBuiltins(file, 7)!
     expect(next.flows).toEqual([])
-    expect(next.builtins[HARNESS_TICKET_FLOW_ID]!.version).toBe(HARNESS_TICKET_FLOW_VERSION)
+    expect(next.builtins[SECOND_FLOW_ID]!.version).toBe(SECOND_FLOW_VERSION)
   })
 })

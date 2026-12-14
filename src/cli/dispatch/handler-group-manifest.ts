@@ -1,7 +1,6 @@
 import type { CommandHandler } from './dispatch'
 import { AGENT_HANDLER_GROUPS } from '../agents/agent-handler-groups'
 import { AUTH_HANDLER_GROUP } from '../accounts/auth-handler-group'
-import { AVENAPM_HANDLER_GROUP } from '../avenapm/avenapm-handler-group'
 import { HARNESS_HANDLER_GROUP } from '../harness/harness-handler-group'
 import { BRAIN_HANDLER_GROUP } from '../brain/brain-handler-group'
 import { CLOUD_ACCOUNT_HANDLER_GROUP } from '../cloud-accounts/cloud-accounts-handler-group'
@@ -281,6 +280,5 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     name: 'github-sign-in',
     keys: ['github login'],
     load: async () => (await import('../accounts/github-sign-in.js')).GITHUB_SIGN_IN_HANDLERS
-  },
-  AVENAPM_HANDLER_GROUP
+  }
 ]

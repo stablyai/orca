@@ -12,7 +12,6 @@ import {
   resolveSmartWorkspaceCommandValue,
   type SmartWorkspaceSourceIntent
 } from '../../../../../shared/new-workspace/smart-workspace-command-value'
-import { getAvenaPMComposerTasks } from './use-avenapm-composer-source'
 import {
   buildSmartWorkspaceSourceRows,
   getVisibleBranchResults,
@@ -49,8 +48,6 @@ export function useWorkItemSourcePresentation(
     gitlabSourceAvailable,
     gitlabItems,
     jiraIssues,
-    avenapmTasks,
-    avenapmLoading,
     linearAvailable,
     linearStatusChecked,
     linearIssues,
@@ -125,7 +122,6 @@ export function useWorkItemSourcePresentation(
         value,
         debouncedQuery
       }),
-      avenapmTasks: getAvenaPMComposerTasks(avenapmTasks, mode, value),
       linearAvailable: linearAvailable && !linearUrlLookupFailed,
       linearIssues: prioritizeSmartWorkspaceLinearIssueResults(
         value,
@@ -159,7 +155,6 @@ export function useWorkItemSourcePresentation(
     jiraSource.intent,
     jiraSource.issue,
     jiraIssues,
-    avenapmTasks,
     linearAvailable,
     linearIssues,
     linearUrlIntentOwnsInput,
@@ -200,10 +195,6 @@ export function useWorkItemSourcePresentation(
     }
     if (parseGitLabIssueOrMRLink(trimmed) !== null) {
       return 'gitlab'
-    }
-    // Why: a typed ticket ID only yields AvenaPM rows when it exactly matches one.
-    if (mode === 'smart' && rows.some((row) => row.kind === 'avenapm')) {
-      return 'avenapm'
     }
     if (linearAvailable) {
       const linearIntent = parseBoundedSmartWorkspaceLinearIssueInput(trimmed)
@@ -250,12 +241,7 @@ export function useWorkItemSourcePresentation(
     linearLoading && (!linearUrlIntentOwnsInput || showLinearUrlLoadingFeedback)
   const loading = jiraSource.intent
     ? jiraSource.loading
-    : githubLoading ||
-      gitlabLoading ||
-      branchesLoading ||
-      visibleLinearLoading ||
-      jiraLoading ||
-      avenapmLoading
+    : githubLoading || gitlabLoading || branchesLoading || visibleLinearLoading || jiraLoading
   // Why: only spin on first load, not refreshes with retained rows.
   const showSearchSpinner = loading && searchResultRows.length === 0
   const ActiveInputIcon =

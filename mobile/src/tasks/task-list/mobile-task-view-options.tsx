@@ -8,8 +8,7 @@ export const PROVIDER_LABELS: Record<TaskProvider, string> = {
   github: 'GitHub',
   gitlab: 'GitLab',
   linear: 'Linear',
-  jira: 'Jira',
-  avenapm: 'AvenaPM'
+  jira: 'Jira'
 }
 
 export function providerEmptyLabel(t: Translate, provider: TaskProvider): string {
@@ -22,8 +21,6 @@ export function providerEmptyLabel(t: Translate, provider: TaskProvider): string
       return t('tasks.taskViewOptions.noLinearTasks', 'No Linear tasks')
     case 'jira':
       return t('tasks.taskViewOptions.noJiraTasks', 'No Jira tasks')
-    case 'avenapm':
-      return t('tasks.taskViewOptions.noAvenaPMTasks', 'No AvenaPM tasks')
   }
 }
 

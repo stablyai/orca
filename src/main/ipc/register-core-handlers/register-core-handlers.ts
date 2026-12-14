@@ -16,7 +16,6 @@ import { registerGitHubHandlers } from '../source-control/github'
 import { registerLazyGitLabHandlers } from '../source-control/lazy-gitlab-handlers'
 import { registerLazyLinearHandlers } from '../linear/lazy-linear-handlers'
 import { registerLazyJiraHandlers } from '../jira/lazy-jira-handlers'
-import { registerAvenaPMHandlers } from '../avenapm/register-handlers'
 import { registerTopoMcpHandlers } from '../mcp/register-topo-mcp-handlers'
 import { registerLazyCrashReportingHandlers } from '../crash-reporting/lazy-crash-reporting-handlers'
 import { registerStatsHandlers } from '../stats'
@@ -137,7 +136,6 @@ export async function registerCoreHandlers(
     registerLazySecondaryIpcHandlers(store, stats, runtime, keybindings)
     registerLazyLinearHandlers()
     registerLazyJiraHandlers(store, commitMessageAgentEnv)
-    registerAvenaPMHandlers()
     registerTopoMcpHandlers()
     if (crashReports) {
       registerLazyCrashReportingHandlers(crashReports)

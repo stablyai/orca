@@ -6008,8 +6008,7 @@
       "noGitLabTasks": "No hay tareas de GitLab",
       "noJiraTasks": "No hay tareas de Jira",
       "noLinearTasks": "No hay tareas de Linear",
-      "reportedSubtitle": "Issues sin resolver que has reportado",
-      "noAvenaPMTasks": "No hay tareas de AvenaPM"
+      "reportedSubtitle": "Issues sin resolver que has reportado"
     },
     "tasksCreateDrawers": {
       "connect": "Conectar",

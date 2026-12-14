@@ -10,7 +10,6 @@ import {
 } from '../../../tasks/screen-state/mobile-task-runtime-operations'
 import {
   filterAvailableTaskProviders,
-  isMobileTaskProvider,
   normalizeVisibleTaskProviders,
   type TaskProvider
 } from '../../../../../src/shared/work-items/task-providers'
@@ -190,9 +189,7 @@ export function useNewWorkspaceRuntimeContext(
       const availableProviders = filterAvailableTaskProviders(visibleProviders, {
         gitlabInstalled: glabInstalled,
         linearConnected
-      })
-        .filter((provider) => visibleProviders.includes(provider))
-        .filter(isMobileTaskProvider)
+      }).filter((provider) => visibleProviders.includes(provider))
       publish({ availableProviders })
       const [jiraRes] = await jiraProbe
       if (!stale) {

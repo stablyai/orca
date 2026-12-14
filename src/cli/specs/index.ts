@@ -33,7 +33,6 @@ import { SPEECH_COMMAND_SPECS } from './speech'
 import { HARNESS_COMMAND_SPECS } from './harness'
 import { BRAIN_COMMAND_SPECS } from './brain'
 import { CLOUD_ACCOUNT_COMMAND_SPECS } from './cloud-accounts'
-import { AVENAPM_COMMAND_SPECS } from './avenapm'
 import { GITHUB_SIGN_IN_COMMAND_SPECS } from './github-sign-in'
 import { TERMINAL_DAEMON_COMMAND_SPECS } from './terminal-daemon'
 import { EMULATOR_COMMAND_SPECS } from './emulator'
@@ -91,7 +90,6 @@ export const COMMAND_SPECS: CommandSpec[] = [
   ...HARNESS_COMMAND_SPECS,
   ...BRAIN_COMMAND_SPECS,
   ...CLOUD_ACCOUNT_COMMAND_SPECS,
-  ...AVENAPM_COMMAND_SPECS,
   ...GITHUB_SIGN_IN_COMMAND_SPECS,
   ...TERMINAL_DAEMON_COMMAND_SPECS,
   ...INTROSPECTION_COMMAND_SPECS,
