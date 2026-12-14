@@ -20,6 +20,7 @@ import type { GitHubWorkItem } from '../../../../../shared/github/work-items/wor
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import { translate } from '@/i18n/i18n'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 
 type RuntimeHost = GitHubRuntimeHost | null
 
@@ -276,7 +277,7 @@ export async function fixBrokenGitHubChecks({
       )
     }
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
+    const message = readIpcErrorMessage(err) ?? String(err)
     console.error('Failed to start fix checks agent', err)
     toast.error(
       translate(
