@@ -136,10 +136,17 @@ describe('Antigravity full-screen composer readiness (#67170)', () => {
 describe('Antigravity full-screen first-paste submission', () => {
   it.each([
     { name: 'dropped paste', echoMs: null, userEdited: false, submits: false },
+    {
+      name: 'dropped paste with an SGR 90 placeholder',
+      echoMs: null,
+      userEdited: false,
+      submits: false,
+      brightBlack: true
+    },
     { name: 'slow echo', echoMs: 700, userEdited: false, submits: true },
     { name: 'late echo', echoMs: 2200, userEdited: false, submits: false },
     { name: 'user typing while echo is pending', echoMs: 700, userEdited: true, submits: false }
-  ])('$name', async ({ echoMs, userEdited, submits }) => {
+  ])('$name', async ({ echoMs, userEdited, submits, brightBlack }) => {
     const runtime = new OrcaRuntimeService()
     const ptyId = 'pty-agy-full-screen-submit'
     const prompt = 'Read the test brief.'
@@ -152,7 +159,9 @@ describe('Antigravity full-screen first-paste submission', () => {
     )
       .replace(
         /> Auto mode:[^\r]+/,
-        '>\x1b[2m Accept-edits mode: file edits auto-approved (shift+tab to cycle)\x1b[22m'
+        brightBlack
+          ? '> \x1b[90mAuto mode: edits & safe commands auto-approved (shift+tab to cycle)\x1b[39m'
+          : '>\x1b[2m Accept-edits mode: file edits auto-approved (shift+tab to cycle)\x1b[22m'
       )
       .replace('? for shortcuts', '0% context')
       .replace('1.5.29', '1.5.30')

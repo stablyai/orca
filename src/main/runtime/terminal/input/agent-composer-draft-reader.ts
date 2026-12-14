@@ -294,8 +294,12 @@ export function classifyAntigravityEmulatorComposer(emulator: {
     return 'ready'
   }
   const cursor = emulator.getCursorLineContext()
-  const draft = readAntigravityComposerDraft(cursor)
-  if (!cursor || draft === null || antigravityComposerHoldsDraft(cursor)) {
+  // SGR 90 mode hints survive in typed rows. The draft guard recognizes them at the idle caret.
+  if (
+    !cursor ||
+    readAntigravityComposerDraft(cursor) === null ||
+    antigravityComposerHoldsDraft(cursor)
+  ) {
     return 'ready'
   }
   const { lines } = projectTerminalRows(emulator.getVisibleRows())
@@ -304,7 +308,6 @@ export function classifyAntigravityEmulatorComposer(emulator: {
     const screen = { lines, alternateScreen: true }
     if (
       cursor.cursorHidden ||
-      draft !== '' ||
       readScreenInputVeto(
         'antigravity',
         () => screen,
