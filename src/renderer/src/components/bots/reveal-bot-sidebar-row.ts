@@ -4,11 +4,21 @@ import { readBotsEnabled } from '@/lib/bot-catalog'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
 import { botSidebarHostShown } from '../../../../shared/bots/bot-sidebar-host-filter'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
+import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
-type RevealableEntry = { kind: 'bot' | 'group'; paused: boolean; hostId: ExecutionHostId }
+type RevealableEntry = {
+  kind: 'bot' | 'group'
+  paused: boolean
+  hostId: ExecutionHostId
+  homeWorkspaceKey?: string
+}
 
 const READY_DEADLINE_MS = 500
+
+// Cmd+K needs the mounted list's scoped membership before a virtual seek can find a folded bot.
+export const botSidebarGroupUnfolders = new WeakMap<HTMLElement, (id: string) => void>()
 
 // One owner for "show a Bots row": the sidebar search (focuses the row's name) and Cmd+K (never moves focus).
 
@@ -70,6 +80,10 @@ export function revealBotSidebarRow({
   if (store.collapsedGroups.has(BOTS_GROUP_KEY)) {
     store.toggleCollapsedGroup(BOTS_GROUP_KEY)
   }
+  const list = getList()
+  if (list) {
+    botSidebarGroupUnfolders.get(list)?.(sidebarKey)
+  }
   let retries = defer ? 1 : 0
   let seekDeadline: number | null = null
   const step = (): void => {
@@ -128,6 +142,12 @@ export function canRevealBotSidebarEntry(entry: RevealableEntry): boolean {
       state.botSidebarView.hideSharedBots &&
       isSharedBotHost(entry.hostId)
     ) &&
+    !(
+      state.botSidebarView.hidePoppedOutBots &&
+      canHidePoppedOut() &&
+      entry.homeWorkspaceKey !== undefined &&
+      getWorkspaceMarkerWindowKey(entry.homeWorkspaceKey, entry.hostId) !== null
+    ) &&
     botSidebarHostShown(entry.hostId, state.botsVisibleHostIds, isSharedBotHost) &&
     !sidebarSearchHasQuery
   )
@@ -160,7 +180,7 @@ function destinationTabHasFocus(tabId: string): boolean {
 }
 
 /**
- * Cmd+K's reveal: once the opened tab has committed and holds focus, scrolls to an already-unfolded row,
+ * Cmd+K's reveal: once the opened tab has committed and holds focus, reveals the row in the open section,
  * never moving focus. Every step re-checks, live: no newer palette opening or selection, still within the
  * deadline, focus still in that tab, and the entry still listed under the current view options.
  */

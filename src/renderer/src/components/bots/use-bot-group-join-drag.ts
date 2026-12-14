@@ -79,11 +79,13 @@ export type BotGroupJoinDrag = {
 
 export function useBotGroupJoinDrag({
   listRef,
-  targets
+  targets,
+  poppedOutEntryKeys
 }: {
   listRef: React.RefObject<HTMLElement | null>
   /** Each listed group by row key. */
   targets: ReadonlyMap<string, BotGroupJoinTarget>
+  poppedOutEntryKeys: ReadonlySet<string>
 }): BotGroupJoinDrag {
   const [drop, setDrop] = useState<BotGroupDrop>(BETWEEN)
   const [draggingId, setDraggingId] = useState<string | null>(null)
@@ -198,8 +200,8 @@ export function useBotGroupJoinDrag({
       if (!session || move.pointerId !== session.pointerId) {
         return
       }
-      // A release can land before these listeners do.
-      if (hasPointerBeenReleased(move)) {
+      // A release or a new window's claim can land before these listeners do.
+      if (hasPointerBeenReleased(move) || poppedOutEntryKeys.has(session.bot.key)) {
         end(false)
         return
       }
@@ -246,7 +248,7 @@ export function useBotGroupJoinDrag({
         session.pointerY = up.clientY
         track(session)
       }
-      end(true)
+      end(!poppedOutEntryKeys.has(session.bot.key))
     }
     // Rows move under a still pointer while the list scrolls (wheel or the reorder's autoscroll).
     const list = listRef.current
@@ -282,7 +284,7 @@ export function useBotGroupJoinDrag({
       window.removeEventListener('blur', onBlur)
       list?.removeEventListener('scroll', onScroll)
     }
-  }, [armed, end, track, listRef])
+  }, [armed, end, track, listRef, poppedOutEntryKeys])
 
   // A drag torn down mid-flight takes its floating copy with it.
   useEffect(() => () => sessionRef.current?.preview?.preview.remove(), [])

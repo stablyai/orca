@@ -50,6 +50,26 @@ export function getBotSidebarListRows<B, G, W>(
   return [...groupRows, ...ungrouped]
 }
 
+/** Selection ranges and shortcuts share the first visible occurrence of each host-qualified row. */
+export function getVisibleBotSidebarEntries<B, G, W>(
+  rows: readonly BotSidebarListRow<B, G, W>[]
+): BotSidebarEntry<B, G, W>[] {
+  const entries = new Map<string, BotSidebarEntry<B, G, W>>()
+  for (const row of rows) {
+    if (!entries.has(row.id)) {
+      entries.set(row.id, row)
+    }
+    if (row.kind === 'group' && row.open) {
+      for (const member of row.members) {
+        if (!entries.has(member.id)) {
+          entries.set(member.id, member)
+        }
+      }
+    }
+  }
+  return [...entries.values()]
+}
+
 /** Whether `botId` is listed only inside a folded group, and which group to unfold to show it. */
 export function botSidebarGroupToUnfold<B, G, W>(
   rows: readonly BotSidebarListRow<B, G, W>[],

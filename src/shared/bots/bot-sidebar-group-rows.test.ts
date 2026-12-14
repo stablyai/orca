@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { BotSidebarEntry } from './bot-sidebar-entries'
-import { getBotSidebarListRows, type BotSidebarListRow } from './bot-sidebar-group-rows'
+import {
+  getBotSidebarListRows,
+  getVisibleBotSidebarEntries,
+  type BotSidebarListRow
+} from './bot-sidebar-group-rows'
 
 type Bot = { hostId: string; id: string }
 type Group = {
@@ -49,6 +53,31 @@ function lines(rows: readonly Row[]): string[] {
       : [`bot ${row.id}`]
   )
 }
+
+it('keeps folded members out of batch selection and takes the first visible copy of a shared bot', () => {
+  const rows = getBotSidebarListRows(
+    [
+      bot('solo'),
+      bot('shared'),
+      bot('hidden'),
+      group('a', ['hidden', 'shared']),
+      group('b', ['shared']),
+      group('c', ['shared'])
+    ],
+    memberIdsOf,
+    'local/b'
+  )
+  const bothOpen = rows.map((row) =>
+    row.kind === 'group' && row.id === 'local/c' ? { ...row, open: true } : row
+  )
+  expect(getVisibleBotSidebarEntries(bothOpen).map((entry) => entry.id)).toEqual([
+    'local/a',
+    'local/b',
+    'local/shared',
+    'local/c',
+    'local/solo'
+  ])
+})
 
 describe('getBotSidebarListRows', () => {
   it('lists a bot under every group it is in, or once at the bottom, never both', () => {

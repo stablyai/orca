@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
-import { useSidebarKeyboardPreview } from '@/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state'
+import { useRowKeyboardPreview } from '@/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state'
+import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   clearBotsKeyboardCycleEntries,
@@ -8,16 +9,19 @@ import {
   type BotsKeyboardCycleEntry
 } from '@/components/sidebar/worktree-list/navigation/bots-keyboard-cycle-entries'
 import type { Bot } from '../../../../shared/bot-types'
-import { botsListIsCyclable, planBotsCycleRows } from './bots-keyboard-cycle-rows'
+import {
+  botsListIsCyclable,
+  planBotsCycleRows,
+  type BotsCycleListEntry
+} from './bots-keyboard-cycle-rows'
 import { openBotFromSidebar } from './BotRow'
-import type { BotSidebarRow } from './use-bot-sidebar-rows'
 
 /**
  * Hands the Previous/Next workspace shortcut the Bots rows on screen, in order: one per bot, read
  * at key press so folds, search and reordering apply. Worker lines under a bot are not stops.
  */
 export function useBotsKeyboardCyclePublication(args: {
-  entries: readonly BotSidebarRow[]
+  entries: readonly BotsCycleListEntry<Bot>[]
   listRef: React.RefObject<HTMLDivElement | null>
   /** The list is unfolded and has rows. */
   listShown: boolean
@@ -35,7 +39,7 @@ export function useBotsKeyboardCyclePublication(args: {
 }
 
 function readCycleEntries(args: {
-  entries: readonly BotSidebarRow[]
+  entries: readonly BotsCycleListEntry<Bot>[]
   listRef: React.RefObject<HTMLDivElement | null>
   listShown: boolean
   onOpenBot: () => void
@@ -66,11 +70,25 @@ function readCycleEntries(args: {
  * Which bot row lights. A held key previews a row before it opens, as in Projects: the preview
  * stands for the open workspace, so only the previewed row is highlighted.
  */
-export function useBotsActiveHome(activeWorkspaceId: string | null): {
-  keyboardPreview: ReturnType<typeof useSidebarKeyboardPreview>
+export function useBotsActiveHome(
+  activeWorkspaceId: string | null,
+  entries: readonly BotsCycleListEntry<Bot>[]
+): {
+  keyboardPreview: ReturnType<typeof useRowKeyboardPreview>
   isActiveHome: (bot: Bot, homeId: string) => boolean
 } {
-  const keyboardPreview = useSidebarKeyboardPreview()
+  const homes = useMemo(() => {
+    const keys = new Set<string>()
+    for (const entry of entries) {
+      if (entry.kind === 'bot') {
+        keys.add(composeWorktreeHostIdentity(entry.bot.hostId, folderWorkspaceKey(entry.home.id)))
+      }
+    }
+    return keys
+  }, [entries])
+  const keyboardPreview = useRowKeyboardPreview((preview) =>
+    homes.has(composeWorktreeHostIdentity(preview.executionHostId, preview.worktreeId))
+  )
   const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
   const isActiveHome = (bot: Bot, homeId: string): boolean => {
     const key = folderWorkspaceKey(homeId)

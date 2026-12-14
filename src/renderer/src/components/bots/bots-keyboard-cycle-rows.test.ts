@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { resolveCycledSidebarStop } from '@/components/sidebar/worktree-list/navigation/sidebar-section-keyboard-cycle'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { getBotSidebarListRows } from '../../../../shared/bots/bot-sidebar-group-rows'
+import {
+  getBotSidebarListRows,
+  getVisibleBotSidebarEntries
+} from '../../../../shared/bots/bot-sidebar-group-rows'
 import { planBotsCycleRows } from './bots-keyboard-cycle-rows'
 
 const bot = (id: string, hostId: ExecutionHostId = 'local') => ({
@@ -31,18 +34,18 @@ describe('planBotsCycleRows', () => {
   )
 
   it('steps through open members in room order, then ungrouped bots, skipping folded members and group rows', () => {
-    expect(planBotsCycleRows(list).map((row) => row.entryKey)).toEqual([
-      'local/lead',
-      'local/scout',
-      'local/solo'
-    ])
+    expect(planBotsCycleRows(getVisibleBotSidebarEntries(list)).map((row) => row.entryKey)).toEqual(
+      ['local/lead', 'local/scout', 'local/solo']
+    )
   })
 
   it('stops at the first visible copy of a bot and keeps its namesake on another computer', () => {
-    const rows = planBotsCycleRows([
-      group('research', scout, lead),
-      group('release', qa, scout, bot('scout', 'runtime:server-1'))
-    ])
+    const rows = planBotsCycleRows(
+      getVisibleBotSidebarEntries([
+        group('research', scout, lead),
+        group('release', qa, scout, bot('scout', 'runtime:server-1'))
+      ])
+    )
     expect(rows.map((row) => [row.entryKey, row.worktreeId, row.executionHostId])).toEqual([
       ['local/scout', 'folder:home-scout', 'local'],
       ['local/lead', 'folder:home-lead', 'local'],
@@ -52,7 +55,10 @@ describe('planBotsCycleRows', () => {
   })
 
   it('enters at the first stop going down or the last going up when a fold hides the active bot', () => {
-    const botsEntries = planBotsCycleRows(list).map((row) => ({ ...row, open: () => true }))
+    const botsEntries = planBotsCycleRows(getVisibleBotSidebarEntries(list)).map((row) => ({
+      ...row,
+      open: () => true
+    }))
     const step = (direction: 'up' | 'down') =>
       resolveCycledSidebarStop({
         rows: [],

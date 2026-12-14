@@ -7,12 +7,11 @@ import type {
 } from '../../../../shared/bots/bot-sidebar-group-rows'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { BotGroupRow } from './BotGroupRow'
-import { BotSidebarDragFrame, BotSidebarEntry, type BotSidebarEntryDrag } from './BotSidebarEntry'
+import { BotSidebarDragFrame, type BotSidebarEntryDrag } from './BotSidebarEntry'
 import { toggleBotGroupOpen } from './bot-sidebar-open-group'
-import type { BotGroupJoinDrag } from './use-bot-group-join-drag'
+import type { BotSidebarRowSelection } from './use-bot-sidebar-selection'
 
-// Members keep the room's order, so their drag only joins another group; no reorder measures them.
-const MEMBER_DRAG_BUCKET = 'bots:group-members'
+type GroupRow = BotSidebarGroupRow<Bot, BotGroup, FolderWorkspace>
 
 /** A group's entry in the Bots section: its stacked-faces row, then its members while open. */
 export function BotSidebarGroupBlock({
@@ -20,51 +19,31 @@ export function BotSidebarGroupBlock({
   faces,
   signals,
   isActive,
-  isActiveHome,
+  renderBot,
   drag,
-  join,
-  renameKey,
-  onRenameConsumed,
+  dropTarget,
+  selection,
   onOpen,
   onManageMembers,
   onDelete
 }: {
-  row: BotSidebarGroupRow<Bot, BotGroup, FolderWorkspace>
+  row: GroupRow
   /** Every member's bot, as loaded, for the row's faces and second line. */
   faces: readonly Bot[]
   signals: BotGroupMemberSignals
   isActive: boolean
-  isActiveHome: (bot: Bot, homeId: string) => boolean
+  renderBot: (member: GroupRow['members'][number], index: number) => React.JSX.Element
   drag: BotSidebarEntryDrag | undefined
-  /** Set while rows can drag: a bot dropped on this row joins the group. */
-  join: BotGroupJoinDrag | null
-  /** The member row whose name starts renaming, by entry key. */
-  renameKey: string | null
-  onRenameConsumed: (entryKey: string) => void
+  dropTarget: boolean
+  selection: BotSidebarRowSelection
   onOpen: () => void
   onManageMembers: () => void
   onDelete: () => void
 }): React.JSX.Element {
-  const memberDrag = (member: (typeof row.members)[number], index: number) =>
-    join
-      ? ({
-          index,
-          bucket: MEMBER_DRAG_BUCKET,
-          dragging: join.draggingId === member.id,
-          settling: false,
-          offset: 0,
-          onPointerDown: (event) =>
-            join.begin(
-              event,
-              { key: member.id, id: member.bot.id, hostId: member.bot.hostId },
-              true
-            )
-        } satisfies BotSidebarEntryDrag)
-      : undefined
   return (
     <BotSidebarDragFrame id={row.id} drag={drag}>
       {/* The row a dragged bot drops on to join; only the row, never the members under it. */}
-      <div data-bot-group-drop-target={row.id}>
+      <div data-bot-group-drop-target={drag ? row.id : undefined}>
         <BotGroupRow
           group={row.group}
           home={row.home}
@@ -74,7 +53,8 @@ export function BotSidebarGroupBlock({
           onManageMembers={onManageMembers}
           onDelete={onDelete}
           dragHandle={drag !== undefined}
-          dropTarget={join?.targetId === row.id}
+          dropTarget={dropTarget}
+          selection={selection}
           fold={
             row.members.length > 0
               ? { open: row.open, signals, onToggle: () => toggleBotGroupOpen(row.id) }
@@ -84,20 +64,7 @@ export function BotSidebarGroupBlock({
       </div>
       {row.open ? (
         // Members sit one step in: 10px past a top-level row.
-        <div className="flex flex-col pl-2.5">
-          {row.members.map((member, index) => (
-            <BotSidebarEntry
-              key={member.id}
-              bot={member.bot}
-              home={member.home}
-              isActive={isActiveHome(member.bot, member.home.id)}
-              onOpen={onOpen}
-              drag={memberDrag(member, index)}
-              beginRename={renameKey === member.id}
-              onBeginRenameConsumed={() => onRenameConsumed(member.id)}
-            />
-          ))}
-        </div>
+        <div className="flex flex-col pl-2.5">{row.members.map(renderBot)}</div>
       ) : null}
     </BotSidebarDragFrame>
   )

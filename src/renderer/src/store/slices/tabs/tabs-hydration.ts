@@ -201,15 +201,13 @@ export function buildHydratedTabState(
         canonicalActiveTabId && tabOwners.get(canonicalActiveTabId) !== g.id
           ? (sanitizedRecent.at(-1) ?? ownedTabOrder[0] ?? null)
           : canonicalActiveTabId
-      const recentTabIds =
-        activeTabId && sanitizedRecent.at(-1) !== activeTabId
-          ? [...sanitizedRecent.filter((id) => id !== activeTabId), activeTabId]
-          : sanitizedRecent
+      // On main-owned layouts, avoid mutating untouched groups' MRU order on hydration; tab activation records the leaving active tab lazily.
+      const recentTabIds = sanitizedRecent
       return {
         ...g,
         tabOrder,
         activeTabId,
-        recentTabIds
+        ...(g.recentTabIds === undefined ? {} : { recentTabIds })
       }
     })
     const hydratedGroups = validatedGroups.filter((group, index) => {

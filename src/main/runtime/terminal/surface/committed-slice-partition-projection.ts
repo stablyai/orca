@@ -88,7 +88,8 @@ function projectCommittedWorkspace(
   for (let index = 0; index < tabs.length; index++) {
     const tab = tabs[index]!
     const entry = unifiedEntries[index]!
-    if (entry.id !== tab.id) {
+    // Reject rewritten entityIds (e.g. check-details owner-scope rewrite from held views) so base loads stay name-based.
+    if (entry.id !== tab.id || entry.entityId !== tab.entityId) {
       return null
     }
     if (entry.lastFocusedAt !== undefined) {

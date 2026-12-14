@@ -23,10 +23,17 @@ import {
   botGroupFoldMark,
   type BotGroupMemberSignals
 } from '../../../../shared/bots/bot-sidebar-group-rows'
-import { BotSidebarRow } from './BotSidebarRow'
-import { botErrorMessage } from './bot-presentation'
+import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
+import { BotRowWindowMenuItems } from './BotRowContextMenu'
+import { botErrorMessage, botErrorText } from './bot-presentation'
 import { botGroupFaces } from '../../../../shared/bots/bot-group-face-layout'
 import { BotGroupFaces } from './BotGroupFaces'
+import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
+import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  getSidebarWorkspaceMarkerWindowKey,
+  useWindowOwnershipIndex
+} from '@/lib/workspace/ownership/window-ownership-index'
 import { BotGroupFoldToggle } from './BotGroupFoldToggle'
 import { BotRowHostIcon } from './BotRow'
 import { useBotHostLabel } from './use-bot-host-label'
@@ -55,7 +62,8 @@ export function BotGroupRow({
   onDelete,
   dragHandle = false,
   dropTarget = false,
-  fold = null
+  fold = null,
+  selection
 }: {
   group: BotGroup
   home: FolderWorkspace
@@ -69,10 +77,17 @@ export function BotGroupRow({
   /** A dragged bot is over the row and would join the group on drop. */
   dropTarget?: boolean
   fold?: BotGroupRowFold | null
+  selection?: BotSidebarRowSelection
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
   const workspaceId = folderWorkspaceKey(home.id)
+  const ownershipIndex = useWindowOwnershipIndex()
+  const windowMarkerKey = getSidebarWorkspaceMarkerWindowKey(
+    workspaceId,
+    group.hostId,
+    ownershipIndex
+  )
   const now = useNow(60_000)
   // Recompute only when agentStatusEpoch or group changes (turn/state updates and freshness ticks).
   const [selectGroupStatus] = useState(createBotGroupStatusSelector)
@@ -93,20 +108,28 @@ export function BotGroupRow({
         />
       }
       name={group.name}
+      windowBadge={
+        windowMarkerKey ? <WindowMarkerBadge windowKey={windowMarkerKey} variant="icon" /> : null
+      }
+      windowMarkerKey={windowMarkerKey}
       workspaceId={workspaceId}
       hostId={LOCAL_EXECUTION_HOST_ID}
       status={status}
       isUnread={home.isUnread}
       // A member's unread bolds the group's name, open or folded.
       titleUnread={home.isUnread || (fold?.signals.unread ?? false)}
-      isActive={isActive}
+      isActive={isActive && !windowMarkerKey}
       expanded={fold ? fold.open : undefined}
       dragHandle={dragHandle}
       dropTarget={dropTarget}
       onOpen={() => {
+        if (windowMarkerKey) {
+          void focusWindowByKey(windowMarkerKey).catch(() => {})
+          return
+        }
         void openBotGroup(group)
           .then(onOpen)
-          .catch((error: unknown) => toast.error(String(error)))
+          .catch((error: unknown) => toast.error(botErrorText(error)))
       }}
       onRename={async (name) => {
         try {
@@ -119,14 +142,16 @@ export function BotGroupRow({
           throw new Error(botErrorMessage(error))
         }
       }}
-      age={botRowLineAge(line, now, intlLocale)}
+      age={windowMarkerKey ? null : botRowLineAge(line, now, intlLocale)}
       line={
-        <BotRowLineView
-          line={line}
-          unread={home.isUnread}
-          now={now}
-          leading={hostLabel ? <BotRowHostIcon label={hostLabel} /> : null}
-        />
+        windowMarkerKey ? null : (
+          <BotRowLineView
+            line={line}
+            unread={home.isUnread}
+            now={now}
+            leading={hostLabel ? <BotRowHostIcon label={hostLabel} /> : null}
+          />
+        )
       }
       trailing={
         fold ? (
@@ -149,6 +174,17 @@ export function BotGroupRow({
           latest={<BotHoverLatestLine line={line} now={now} />}
         />
       )}
+      menuHeader={
+        windowMarkerKey ? (
+          <BotRowWindowMenuItems
+            bot={group}
+            home={home}
+            windowKey={windowMarkerKey}
+            offline={false}
+            allowPopOut={false}
+          />
+        ) : null
+      }
       menuItems={
         <ContextMenuItem onSelect={onManageMembers}>
           <Users className="size-3.5" />
@@ -164,6 +200,7 @@ export function BotGroupRow({
           </ContextMenuItem>
         </>
       }
+      selection={selection}
     />
   )
 }

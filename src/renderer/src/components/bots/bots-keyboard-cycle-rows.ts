@@ -1,7 +1,10 @@
 // The Bots rows the Previous/Next workspace shortcut can step to and the homes they open.
-import type { BotSidebarListRow } from '../../../../shared/bots/bot-sidebar-group-rows'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+
+export type BotsCycleListEntry<B> =
+  | { kind: 'bot'; id: string; bot: B; home: { id: string } }
+  | { kind: 'group' }
 
 /** One row the shortcut steps through: a bot's own row, which opens its home. */
 export type BotsCycleRow<B> = {
@@ -23,25 +26,18 @@ export function botsListIsCyclable(list: {
 
 /** One stop per visible bot, in list order, including rows the virtual list hasn't mounted yet. */
 export function planBotsCycleRows<B extends { hostId: ExecutionHostId }>(
-  rows: readonly BotSidebarListRow<B, unknown, { id: string }>[]
+  entries: readonly BotsCycleListEntry<B>[]
 ): BotsCycleRow<B>[] {
-  const stops: BotsCycleRow<B>[] = []
-  const seen = new Set<string>()
-  for (const row of rows) {
-    if (row.kind === 'group' && !row.open) {
-      continue
-    }
-    for (const { id, bot, home } of row.kind === 'bot' ? [row] : row.members) {
-      if (!seen.has(id)) {
-        seen.add(id)
-        stops.push({
-          entryKey: id,
-          bot,
-          worktreeId: folderWorkspaceKey(home.id),
-          executionHostId: bot.hostId
-        })
-      }
-    }
-  }
-  return stops
+  return entries.flatMap((entry) =>
+    entry.kind === 'bot'
+      ? [
+          {
+            entryKey: entry.id,
+            bot: entry.bot,
+            worktreeId: folderWorkspaceKey(entry.home.id),
+            executionHostId: entry.bot.hostId
+          }
+        ]
+      : []
+  )
 }

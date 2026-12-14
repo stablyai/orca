@@ -12,6 +12,11 @@ import {
   createFlatJsonFieldSlot,
   scanFlatJsonObjectBuffer
 } from '../rollouts/flat-json-object-buffer-scan'
+import {
+  auditCoverageCache,
+  type LedgerLease,
+  type LedgerRange
+} from '../rollouts/codex-session-ledger-cache'
 import type { CodexSessionBackfillSummary } from './codex-session-backfill-types'
 
 const UNICODE_ESCAPE_BYTES = Buffer.from('\\u')
@@ -79,8 +84,18 @@ export function createCodexSessionAuditAppender(auditLogPath: string) {
 
 export async function readCodexSessionBackfillAuditCoverage(
   auditLogPath: string
+): Promise<LedgerLease<CodexSessionBackfillAuditCoverage>> {
+  return auditCoverageCache.read([auditLogPath], '', (previous, ranges) =>
+    foldCoverage(auditLogPath, previous, ranges?.[0])
+  )
+}
+
+async function foldCoverage(
+  auditLogPath: string,
+  previous?: CodexSessionBackfillAuditCoverage,
+  range?: LedgerRange
 ): Promise<CodexSessionBackfillAuditCoverage> {
-  const coverage: CodexSessionBackfillAuditCoverage = {
+  const coverage = previous ?? {
     fileEventIds: new Set<string>(),
     diagnosticEventIds: new Set<string>(),
     hasRunSummary: false
@@ -109,6 +124,7 @@ export async function readCodexSessionBackfillAuditCoverage(
       }
     },
     {
+      range,
       throwOnReadFailure: true,
       shouldParseBuffer: (buf, start, end) =>
         bufferSliceContains(buf, start, end, FILE_EVENT_ID_BYTES) ||

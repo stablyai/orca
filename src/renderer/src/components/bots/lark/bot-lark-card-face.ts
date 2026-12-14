@@ -4,13 +4,19 @@ import type { BotLarkView } from '@/lib/bot-lark-state'
 import type { BotLarkApp } from '../../../../../shared/bot-types'
 import type { ConnectorLarkAppStatus } from '../../../../../shared/connector-bot-lark-contract'
 import type { BotConnectorStatus } from '../bot-connector-row-parts'
-import { connectorReconnectingStatus } from '../bot-connector-status'
+import {
+  connectorReconnectingStatus,
+  localConnectorStartupError,
+  localConnectorStartupStatus
+} from '../bot-connector-status'
 
 export type LarkCardKind =
   | 'connected'
   | 'reconnecting'
   | 'pending-admin'
   | 'auth-error'
+  | 'credentials-unreadable'
+  | 'host-start-failed'
   | 'failed-retrying'
   | 'disconnected'
   | 'pairing-needed'
@@ -39,6 +45,14 @@ export function larkCardFace(app: BotLarkApp, view: BotLarkView): LarkCardFace {
         label: translate('settings.bots.discordStatus.checking', 'Checking'),
         tone: 'neutral'
       },
+      live: null
+    }
+  }
+  const startupError = localConnectorStartupError(view)
+  if (startupError) {
+    return {
+      ...localConnectorStartupStatus(startupError),
+      description: installedBy,
       live: null
     }
   }
