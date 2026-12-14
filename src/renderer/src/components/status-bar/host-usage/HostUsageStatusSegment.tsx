@@ -4,6 +4,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatMib } from '../../../../../shared/orchestration/hosts/host-resources-contract'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
@@ -47,7 +48,7 @@ export function HostUsageStatusSegment(): React.JSX.Element | null {
       : null
   )
   const fleetOn = useAppStore((s) => s.settings?.experimentalFleetDashboard === true)
-  const openFleetPage = useAppStore((s) => s.openFleetPage)
+  const openFleetPage = appStoreActions.openFleetPage
   const coordinates = useAppStore((s) =>
     target?.kind === 'environment'
       ? fleetOffer(s.runtimeStatusByEnvironmentId.get(target.environmentId)) !== 'none'

@@ -1,5 +1,6 @@
 import { lazy, useEffect } from 'react'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 
 const FleetPage = lazy(() => import('./FleetPage'))
 
@@ -10,7 +11,7 @@ export function FleetPageGate(): React.JSX.Element | null {
   const localEnabled = useAppStore((s) => s.settings?.experimentalFleetDashboard === true)
   const remote = useAppStore((s) => s.fleetView.target.kind === 'environment')
   const settingsLoaded = useAppStore((s) => s.settings !== null && s.settings !== undefined)
-  const closeFleetPage = useAppStore((s) => s.closeFleetPage)
+  const closeFleetPage = appStoreActions.closeFleetPage
   const enabled = remote || localEnabled
   useEffect(() => {
     if (settingsLoaded && !enabled) {

@@ -1,5 +1,6 @@
 import { Network } from 'lucide-react'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME } from '../sidebar/chrome/sidebar-nav-controls'
@@ -8,7 +9,7 @@ import { useDefaultFleetRequest } from './fleet-coordinators'
 /** The Fleet page's sidebar row; mounted only while the experiment is on. */
 export default function FleetSidebarEntry(): React.JSX.Element {
   const t = useTranslate()
-  const openFleetPage = useAppStore((s) => s.openFleetPage)
+  const openFleetPage = appStoreActions.openFleetPage
   const defaultRequest = useDefaultFleetRequest()
   // The page picks its host itself, so the row is current whichever host it shows.
   const active = useAppStore((s) => s.activeView === 'fleet')

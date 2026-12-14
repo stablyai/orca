@@ -1,5 +1,5 @@
 import { Container, Cpu, Laptop, Network, Server, SquareTerminal } from 'lucide-react'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { cn } from '@/lib/class-names'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -78,7 +78,7 @@ export function HostRunLocationChipView({
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const openFleetPage = useAppStore((s) => s.openFleetPage)
+  const openFleetPage = appStoreActions.openFleetPage
   const { location } = view
   const Icon = KIND_ICONS[location.kind]
   const destination = hostFleetDestination(view)

@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { fleetOffer, type FleetOffer } from './fleet-coordinators'
 import type { FleetViewIntent } from '../../../../shared/orchestration/fleet-dashboard/fleet-view-request'
@@ -14,7 +15,7 @@ export function useHostFleetOpen(
   open: (intent?: FleetViewIntent) => void
 } {
   const offer = useRuntimeHostStatusViewSelector(environmentId, fleetOffer)
-  const openFleetPage = useAppStore((s) => s.openFleetPage)
+  const openFleetPage = appStoreActions.openFleetPage
   const active = useAppStore(
     (s) =>
       s.activeView === 'fleet' &&

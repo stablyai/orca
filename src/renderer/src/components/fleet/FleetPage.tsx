@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { RailPage, RailPageScroll } from '@/components/rail-page/RailPage'
@@ -39,7 +40,7 @@ function isFleetTab(value: string): value is FleetTab {
  *  workers, pools and history, with the owner's actions. */
 export default function FleetPage(): React.JSX.Element {
   const t = useTranslate()
-  const closePage = useAppStore((s) => s.closeFleetPage)
+  const closePage = appStoreActions.closeFleetPage
   useRailPageEscape(closePage)
   const view = useAppStore((s) => s.fleetView)
   const opened = useMemo<FleetCoordinatorRef>(
