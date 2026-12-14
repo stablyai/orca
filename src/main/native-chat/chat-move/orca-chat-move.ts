@@ -25,6 +25,7 @@ import {
   providerRelayRunLiveness
 } from '../../provider-relay/app-provider-relays'
 import { inDestinationLifecycleOrder } from './chat-move-destination-order'
+import { sourceWorkspaceIds } from './chat-move-source-workspaces'
 
 const MOVABLE_PROVIDERS: ReadonlySet<string> = new Set(['claude', 'codex'])
 
@@ -319,23 +320,4 @@ async function commitMove(
   return moved.size > 0
     ? { outcome: 'moved', workspaceId: target.workspaceId, sessionIds: [...moved] }
     : { outcome: 'unchanged', workspaceId: target.workspaceId }
-}
-
-/** The workspaces the chat's sessions are filed under, other than `toWorkspaceId`; null when one is gone. */
-function sourceWorkspaceIds(
-  host: ChatHost,
-  sessionIds: readonly string[],
-  toWorkspaceId: string
-): Set<string> | null {
-  const from = new Set<string>()
-  for (const id of sessionIds) {
-    const record = host.deps.store.getRecord(id)
-    if (!record) {
-      return null
-    }
-    if (record.location.workspaceId !== toWorkspaceId) {
-      from.add(record.location.workspaceId)
-    }
-  }
-  return from
 }
