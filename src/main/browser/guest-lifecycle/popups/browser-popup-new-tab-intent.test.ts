@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { ObservedBrowserGuestGesture } from '../input/browser-guest-input-gesture'
 import {
-  hasExplicitBrowserPopupWindowFeatures,
   isBrowserTabPopupRequest,
   isNewBrowserTabPopupIntent,
   isOAuthAuthorizationUrl,
   waitsForPopupOpener
 } from './browser-popup-new-tab-intent'
+import { hasExplicitBrowserPopupWindowFeatures } from './browser-popup-window-features'
 
 const desktopGesture: ObservedBrowserGuestGesture = {
   byAgent: false,
