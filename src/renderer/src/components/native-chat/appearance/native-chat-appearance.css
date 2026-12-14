@@ -221,6 +221,11 @@
   padding-top: 0;
 }
 
+/* PTY chats keep a hidden composer wrapper after the tray stack when a prompt card is open. */
+[data-native-chat-composer-tray-stack]:has(+ [data-native-chat-dock-contents][hidden]:last-child) {
+  padding-bottom: 0.75rem;
+}
+
 /* Whatever scrolls in a question card (a long question, its options, or the whole body in a short pane) fades at
    the bottom while more lies below, and the footer casts a rule and shadow over it; both clear
    at the end of the scroll. The dock itself fades the same way once it scrolls. */

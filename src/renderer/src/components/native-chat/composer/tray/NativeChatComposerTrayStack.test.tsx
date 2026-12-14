@@ -214,3 +214,46 @@ it('animates Tasks, Goal, and Queue disclosures, keeps queue mounted while colla
   expect(stack.hasAttribute('data-native-chat-dock-animating')).toBe(false)
   expect(invalidate).toHaveBeenCalledTimes(1)
 })
+
+it('clears dock-animating and invalidates fit via fallback timer when a row unmounts mid-animation', () => {
+  vi.useFakeTimers()
+  try {
+    const invalidate = vi.fn()
+    const renderStack = (showTasks: boolean) => (
+      <div data-native-chat-root="">
+        <NativeChatComposerTrayProvider>
+          {showTasks ? (
+            <NativeChatDockedTaskList messages={taskMessages} turnKeys={['turn-1']} />
+          ) : null}
+          <div data-native-chat-dock="">
+            <NativeChatComposerTrayStack />
+          </div>
+        </NativeChatComposerTrayProvider>
+      </div>
+    )
+    const { container, rerender } = render(renderStack(true))
+    const dock = container.querySelector('[data-native-chat-dock]')!
+    dock.addEventListener(NATIVE_CHAT_DOCK_INVALIDATE_EVENT, invalidate)
+
+    const stack = container.querySelector<HTMLElement>('[data-native-chat-composer-tray-stack]')!
+    fireEvent.click(screen.getByRole('button', { name: /Tasks/i }))
+    const taskContent = stack.querySelector<HTMLElement>('[data-slot="collapsible-content"]')!
+
+    act(() => {
+      taskContent.dispatchEvent(new Event('animationstart', { bubbles: true }))
+    })
+    expect(stack.hasAttribute('data-native-chat-dock-animating')).toBe(true)
+
+    // Unmount Tasks before animationend can fire.
+    rerender(renderStack(false))
+    expect(stack.hasAttribute('data-native-chat-dock-animating')).toBe(true)
+
+    act(() => {
+      vi.advanceTimersByTime(300)
+    })
+    expect(stack.hasAttribute('data-native-chat-dock-animating')).toBe(false)
+    expect(invalidate).toHaveBeenCalledTimes(1)
+  } finally {
+    vi.useRealTimers()
+  }
+})

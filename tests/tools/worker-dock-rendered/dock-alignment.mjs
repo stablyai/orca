@@ -37,7 +37,7 @@ const measure = (page) =>
     return rows.flatMap(([name, selector]) => {
       const root = document.querySelector(selector)
       const box = root && bordered(root)
-      if (!box) {
+      if (!box || box.getClientRects().length === 0) {
         return []
       }
       const rect = box.getBoundingClientRect()
@@ -66,7 +66,8 @@ for (const width of [320, 390, 720]) {
           .map((row) => `${row.name} L${row.left} R${row.right ?? '-'} I${row.icon ?? '-'}`)
           .join(' | ')
         console.log(`  ${scene} ${theme}: ${table}`)
-        const base = rows.find((row) => row.name === 'composer' || row.name === 'prompt')
+        const base =
+          rows.find((row) => row.name === 'composer') ?? rows.find((row) => row.name === 'prompt')
         assert(base, 'no base row')
         const centered = new Set(['chip', 'panel'])
         const inset = base.name === 'composer' ? 8 : 0

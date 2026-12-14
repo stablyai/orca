@@ -11,6 +11,7 @@ import { invalidateNativeChatDockFit } from '../../pane/dock/native-chat-dock-fi
 
 const RegisterSlotContext = createContext<RefCallback<HTMLElement> | null>(null)
 const SlotContext = createContext<HTMLElement | null>(null)
+const SETTLE_FALLBACK_MS = 280
 
 function isCollapseTarget(target: EventTarget | null): target is HTMLElement {
   return (
@@ -58,6 +59,22 @@ export function NativeChatComposerTrayStack({
       return
     }
     const active = new Set<HTMLElement>()
+    let settleTimer: number | null = null
+    const clearSettleTimer = (): void => {
+      if (settleTimer !== null) {
+        window.clearTimeout(settleTimer)
+        settleTimer = null
+      }
+    }
+    const settleAll = (): void => {
+      clearSettleTimer()
+      if (active.size === 0) {
+        return
+      }
+      active.clear()
+      stack.removeAttribute('data-native-chat-dock-animating')
+      invalidateNativeChatDockFit(stack)
+    }
     const matchesEvent = (event: Event): event is Event & { target: HTMLElement } => {
       if (
         event.type.startsWith('transition') &&
@@ -74,12 +91,20 @@ export function NativeChatComposerTrayStack({
       }
       active.add(event.target)
       stack.setAttribute('data-native-chat-dock-animating', '')
+      clearSettleTimer()
+      settleTimer = window.setTimeout(settleAll, SETTLE_FALLBACK_MS)
     }
     const end = (event: Event): void => {
       if (!matchesEvent(event) || !active.delete(event.target)) {
         return
       }
+      for (const element of active) {
+        if (!element.isConnected) {
+          active.delete(element)
+        }
+      }
       if (active.size === 0) {
+        clearSettleTimer()
         stack.removeAttribute('data-native-chat-dock-animating')
         invalidateNativeChatDockFit(stack)
       }
@@ -97,10 +122,7 @@ export function NativeChatComposerTrayStack({
       stack.removeEventListener('animationcancel', end)
       stack.removeEventListener('transitionend', end)
       stack.removeEventListener('transitioncancel', end)
-      if (active.size > 0) {
-        stack.removeAttribute('data-native-chat-dock-animating')
-        invalidateNativeChatDockFit(stack)
-      }
+      settleAll()
     }
   }, [])
 
