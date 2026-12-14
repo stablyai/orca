@@ -7,7 +7,8 @@ import type {
 
 export type PreflightStatus = {
   git: { installed: boolean }
-  gh: { installed: boolean; authenticated: boolean }
+  // Only the native desktop reports a path. Null means automatic detection.
+  gh: { installed: boolean; authenticated: boolean; customPath?: string | null }
   /** Absent on payloads predating GitLab support. */
   glab?: { installed: boolean; authenticated: boolean }
   bitbucket?: { configured: boolean; authenticated: boolean; account: string | null }
@@ -44,6 +45,7 @@ export type PreflightRuntimeContext = {
 }
 
 export type PreflightApi = {
+  changeGhPath?: (action: 'choose' | 'reset') => Promise<'changed' | 'cancelled' | 'invalid'>
   check: (
     args?: PreflightRuntimeContext & { force?: boolean; wakeWslDistro?: boolean }
   ) => Promise<PreflightStatus>

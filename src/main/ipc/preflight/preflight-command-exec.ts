@@ -12,6 +12,7 @@ import {
   listLocalCommandPaths
 } from '../command-path/command-path-resolver'
 import { buildLocalPreflightEnv } from './preflight-local-env'
+import { readLocalGhPath } from '../command-path/local-gh-path'
 import { withConfiguredProxyEnv } from '../../network/configured-proxy-child-env'
 import { runPreflightCommandInWsl } from './preflight-wsl-command'
 import type { WslPreflightTarget } from './preflight-wsl-agent-detection'
@@ -164,10 +165,29 @@ export async function findRunnableLocalCommand(
   command: string,
   options: { terminationBarrier?: boolean } = {}
 ): Promise<LocalCommandProbe> {
+  if (command === 'gh') {
+    const override = await readLocalGhPath()
+    if (override) {
+      return (await isGitHubCli(override))
+        ? { status: 'available', binary: override }
+        : { status: 'exec_failed', binary: override }
+    }
+  }
   const publishSelection = beginLocalCommandSelection(command)
   const result = await probeRunnableLocalCommand(command, options.terminationBarrier === true)
   await publishSelection(result.status === 'available' ? result.binary : null)
   return result
+}
+
+export async function isGitHubCli(binary: string): Promise<boolean> {
+  try {
+    const { stdout } = await execLocalPreflightCommandOrThrow(binary, ['--version'], {
+      terminationBarrier: true
+    })
+    return /^gh version \d+\./m.test(stdout)
+  } catch {
+    return false
+  }
 }
 
 async function probeRunnableLocalCommand(

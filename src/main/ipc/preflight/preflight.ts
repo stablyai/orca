@@ -1,4 +1,6 @@
 import { ipcMain } from 'electron'
+import { readLocalGhPath } from '../command-path/local-gh-path'
+import { changeGhPath } from './change-gh-path'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
 import { runPreflightCheck } from '../../preflight/agent-detection'
@@ -51,13 +53,19 @@ export function registerPreflightHandlers(
       agentCmdOverrides: settings.agentCmdOverrides
     }
   }
+  ipc.handle('preflight:changeGhPath', changeGhPath)
   ipc.handle(
     'preflight:check',
     async (
       _event,
       args?: PreflightRuntimeContext & PreflightWake & { force?: boolean }
     ): Promise<PreflightStatus> => {
-      return runPreflightAct(args, () => runPreflightCheck(args?.force, args))
+      const status = await runPreflightAct(args, () => runPreflightCheck(args?.force, args))
+      if (getPreflightWslTarget(args)) {
+        return status
+      }
+      const gh = { ...status.gh, customPath: await readLocalGhPath() }
+      return { ...status, gh }
     }
   )
 

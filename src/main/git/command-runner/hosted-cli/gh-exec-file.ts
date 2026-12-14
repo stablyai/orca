@@ -1,3 +1,4 @@
+import { readLocalGhPath } from '../../../ipc/command-path/local-gh-path'
 import {
   classifyGhRateLimitBucket,
   createGhRateLimitBlockedError,
@@ -123,6 +124,7 @@ export async function ghExecFileWithScopeAsync(
   }
   args = applyGhHostToArgs(args, options.host)
   let resolved = resolveCommand('gh', args, options.cwd, options.wslDistro, { env: options.env })
+  let customPath: string | null | undefined
   // Skip blocked API buckets; exempt reset probes and local token reads, and isolate host/runtime quotas.
   const rateLimitBucket = classifyGhRateLimitBucket(args)
   const rateLimitExempt = isGhRateLimitProbe(args) || isGhLocalOnlyCommand(args)
@@ -184,14 +186,18 @@ export async function ghExecFileWithScopeAsync(
       if (lifetime) {
         await lifetime.waitPending(options.signal)
       }
-      const availability = GhExecutableAbsenceBatch.assertAvailable(
-        resolved,
-        boundEnv ?? options.env ?? process.env
-      )
+      // Windows has already expanded bare gh to a PATH candidate. Override only after
+      // host routing, including an explicit fallback from WSL to the native CLI.
+      if (!resolved.wsl && customPath === undefined) {
+        customPath = await readLocalGhPath()
+      }
+      const availability =
+        !customPath &&
+        GhExecutableAbsenceBatch.assertAvailable(resolved, boundEnv ?? options.env ?? process.env)
       if (availability) {
         await availability
       }
-      const command = resolved
+      const command = customPath && !resolved.wsl ? { ...resolved, binary: customPath } : resolved
       const { stdout, stderr } = await withBridgeCliDistroSlot(
         command,
         { signal: options.signal, timeoutMs, urgent: !idempotent },
@@ -266,7 +272,8 @@ export async function ghExecFileWithScopeAsync(
         resolved.wsl === null &&
         !options.cwd &&
         !options.wslDistro &&
-        isHostCommandMissing(err, 'gh')
+        isHostCommandMissing(err, 'gh') &&
+        !customPath
       ) {
         const wslResolved = await resolveDefaultWslCliFallback('gh', args)
         if (wslResolved) {
@@ -300,11 +307,13 @@ export async function ghExecFileWithScopeAsync(
         await sleep(delayMs, options.signal)
         continue
       }
-      await GhExecutableAbsenceBatch.recordMissing(
-        resolved,
-        boundEnv ?? options.env ?? process.env,
-        err
-      )
+      if (!customPath) {
+        await GhExecutableAbsenceBatch.recordMissing(
+          resolved,
+          boundEnv ?? options.env ?? process.env,
+          err
+        )
+      }
       throw err
     } finally {
       lifetime?.seal()
