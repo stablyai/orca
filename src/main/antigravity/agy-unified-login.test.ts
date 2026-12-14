@@ -329,6 +329,19 @@ describe("agy's unified login in isolated homes", () => {
     }
   )
 
+  it("copies the unified login during agy's hour on its files after a keyring timeout", async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+    store.files = false
+    const { userHome, agyDir } = userHomeWith({ unified: true, marker: true })
+    // agy timed out on the keyring just now, so it reads and writes only its files for an hour.
+    mkdirSync(join(agyDir, 'cache'))
+    writeFileSync(join(agyDir, 'cache', 'antigravity-keyring-unavailable'), '')
+    const slot = tempDir()
+    expect(await copyAgyLoginIntoAppDataDir(slot, userHome, true, {})).toBe(true)
+    expect(readFileSync(join(slot, UNIFIED), 'utf8')).toBe('unified-login')
+    expect(existsSync(join(slot, MARKER))).toBe(true)
+  })
+
   it('never counts a unified token without its session flag as a file login', async () => {
     const { userHome } = userHomeWith({ unified: true })
     expect(await agyCredentialPresence(userHome, { env: FILE_STORE })).toBe('absent')
