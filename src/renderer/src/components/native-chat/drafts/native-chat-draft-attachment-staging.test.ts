@@ -233,6 +233,12 @@ describe('native-chat staged remote uploads', () => {
       })
     )
     host.state = 'reconnecting'
+    // The uploader reports a dropped link as a failed entry, not a rejection.
+    uploadMocks.upload.mockResolvedValueOnce({
+      uploaded: [],
+      skipped: [],
+      failed: [{ sourcePath: '/tmp/dropped.png', reason: 'Runtime environment disconnected' }]
+    })
     stageNativeChatDraftFile(scope, '/tmp/dropped.png')
     await startNativeChatStagedUploads(scope, OWNER, ['/tmp/dropped.png'])
     await vi.waitFor(() =>

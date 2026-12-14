@@ -149,11 +149,10 @@ async function startUploadsForOwner(
         return up.path
       }
       const sk = res.skipped.find((f) => f.sourcePath === source)
-      throw failure.hostAnsweredUploadError(
-        sk
-          ? (describeDropSkipReason(sk.reason) ?? sk.reason)
-          : res.failed.find((f) => f.sourcePath === source)?.reason || 'Upload failed.'
-      )
+      // A skip is the host's own answer; a failed entry may be the dropped link itself.
+      throw sk
+        ? failure.hostAnsweredUploadError(describeDropSkipReason(sk.reason) ?? sk.reason)
+        : new Error(res.failed.find((f) => f.sourcePath === source)?.reason || 'Upload failed.')
     })
     uploads.set(source, saved)
     void saved.catch((err) => {
