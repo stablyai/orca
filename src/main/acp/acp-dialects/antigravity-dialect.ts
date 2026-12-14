@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { diffFromToolCall } from '../../../shared/native-chat/tools/native-chat-diff'
 import {
   ANTIGRAVITY_VERIFICATION_REQUIRED,
   isAntigravityVerificationNotice
@@ -214,6 +216,27 @@ const AGY_GOAL_DESCRIPTION = 'Run until the specified goal is completely finishe
 // agy drops it from the prompt before the model reads it (agy 1.5.25). Paths keep their slashes.
 const CONTEXT_COMMAND_SLASH = /(^|[\s\u0085])\/(?=[^\s\u0085/]+(?![^\s\u0085]))/g
 
+// agy 1.5 sends every edit twice: the edit tool's own call carries the change, and its completion
+// repeats the same file as a `diff` content block. The call's row already draws that diff, so keep
+// the companion block only when the call cannot show it (failed/running, no readable change, or a
+// completion that reports more files than the call named).
+const AGY_EDIT_TOOL_NAMES = new Set([
+  'write_to_file',
+  'write_file',
+  'replace_file_content',
+  'multi_replace_file_content',
+  'edit_file'
+])
+
+function diffRepeatsCall(call: AgentJournalToolCallItem, diffCount: number): boolean {
+  return (
+    diffCount === 1 &&
+    call.state === 'completed' &&
+    AGY_EDIT_TOOL_NAMES.has(call.name) &&
+    diffFromToolCall(call.name, call.input) !== null
+  )
+}
+
 export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   // With forms, ask_question carries a write-in field per question; permissions cannot carry text.
   clientCapabilities: { elicitation: { form: {} } },
@@ -233,6 +256,7 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   // Older releases end the turn while subagents run; before 1.5.10 results wait for a prompt (#52194).
   outdatedBelow: { version: '1.5.15', notice: 'antigravity-outdated' },
   normalizeToolUpdate,
+  diffRepeatsCall,
   promptErrorDetail,
   sessionLost: (error, sessionId) => {
     const detail = acpErrorDataWords(error.data)

@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { ANTIGRAVITY_ACP_DIALECT, antigravityListedFamilySelection } from './antigravity-dialect'
 import { acpConcreteModelId } from '../options/acp-model-menu'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
@@ -625,4 +626,62 @@ it('keeps a permission warning from ending on half an emoji at its cap', () => {
   expect(
     ANTIGRAVITY_ACP_DIALECT.request?.('session/request_permission', params)?.body
   ).toMatchObject({ kind: 'approval', description: '!'.repeat(511) })
+})
+
+// agy 1.5 sends an edit twice: the call carries it, and its completion repeats the file as a diff
+// block. The collapsed tool run counted both, so two edited files read as four.
+function editAndItsCompanionDiff(
+  status: string,
+  diffs: { path: string; oldText?: string; newText: string }[]
+) {
+  return [
+    {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'e1',
+      title: 'edit_file',
+      kind: 'edit',
+      status: 'pending',
+      rawInput: { TargetFile: '/r/SOUL.md', TargetContent: 'a\n', ReplacementContent: 'b\n' }
+    },
+    {
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'e1',
+      status,
+      content: diffs.map((diff) => ({ type: 'diff', ...diff }))
+    }
+  ]
+}
+
+function keptDiffPaths(updates: object[]) {
+  const lane = new AcpTimelineTranslator({ sessionId: 's', dialect: ANTIGRAVITY_ACP_DIALECT })
+  lane.openPrompt('p', 1)
+  return updates.flatMap((update) =>
+    lane
+      .notification('session/update', { sessionId: 's', update }, 2)
+      .flatMap((event) => ('body' in event && event.body.kind === 'diff' ? [event.body.path] : []))
+  )
+}
+
+it("drops the diff block that repeats a completed agy edit's own call", () => {
+  expect(
+    keptDiffPaths(
+      editAndItsCompanionDiff('completed', [{ path: '/r/SOUL.md', oldText: 'a\n', newText: 'b\n' }])
+    )
+  ).toEqual([])
+})
+
+it('keeps the companion diff when the call cannot show the edit', () => {
+  expect(
+    keptDiffPaths(
+      editAndItsCompanionDiff('failed', [{ path: '/r/SOUL.md', oldText: 'a\n', newText: 'b\n' }])
+    )
+  ).toEqual(['/r/SOUL.md'])
+  expect(
+    keptDiffPaths(
+      editAndItsCompanionDiff('completed', [
+        { path: '/r/SOUL.md', oldText: 'a\n', newText: 'b\n' },
+        { path: '/r/MEMORY.md', oldText: 'a\n', newText: 'b\n' }
+      ])
+    )
+  ).toEqual(['/r/SOUL.md', '/r/MEMORY.md'])
 })
