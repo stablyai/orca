@@ -17,6 +17,7 @@ import {
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { createOrchestrationRpcHarness } from '../rpc/methods/orchestration/rpc-test-harness'
 import { RpcDispatcher } from '../rpc/dispatcher'
+import { SqlAgentSessionJournal } from '../../native-chat/agent-session-journal/journal-sql-store'
 import { AGENT_CONVERSATION_METHODS } from '../rpc/methods/agent-conversations/agent-conversation-methods'
 
 const CHAT = testOrcaSessionId('7a2d3e4f-5b6c-4d7e-8f90-a1b2c3d4e5f6')
@@ -220,4 +221,32 @@ it("a working chat's compaction queues behind its turn, as its composer's does",
   await current.host.flushStreamedEvents(CHAT)
   expect(await compact()).toMatchObject({ status: 'done', command: 'compact', state: 'queued' })
   expect(await current.drafts(CHAT)).toHaveLength(1)
+})
+
+/** Revokes the plugin as a journal write of `kind` enters the chat's lane, before it commits. */
+function revokeAtJournalWrite(kind: string, revoke: () => void) {
+  const write = SqlAgentSessionJournal.prototype.write
+  vi.spyOn(SqlAgentSessionJournal.prototype, 'write').mockImplementation(function (
+    this: SqlAgentSessionJournal,
+    ...args: Parameters<SqlAgentSessionJournal['write']>
+  ) {
+    if (args[0].kind === kind) {
+      revoke()
+    }
+    return write.apply(this, args)
+  })
+}
+
+it("a plugin revoked while the clear waits in the chat's journal lane does not commit it", async () => {
+  const { rig: current, clear, revoke } = await start()
+  revokeAtJournalWrite('context-clear', revoke)
+  await expect(clear(true)).rejects.toThrow('plugin approval revoked')
+  expect(current.store.getConversation(CHAT)?.conversationCommand).toBeUndefined()
+})
+
+it('a plugin revoked while its compaction is being admitted sends nothing', async () => {
+  const { rig: current, compact, revoke } = await start()
+  revokeAtJournalWrite('submission', revoke)
+  await expect(compact(true)).rejects.toThrow('plugin approval revoked')
+  expect(current.dispatch).not.toHaveBeenCalled()
 })

@@ -301,7 +301,7 @@ Every agent, chat or terminal, has an Orca session ID (`orca_session_id:<id>`), 
 
 `agent wait <request-id>` waits, up to `--timeout` seconds (default 60, at most 600), for the turn that took that message, on the same host as the send. `done` means that turn ended, with its outcome; only `success` means it answered, and `shared` means the message joined a turn another message opened. `timed_out` means it is still queued or running; `unproven` means Orca can't tell which turn handled it; `fenced` means the chat's conversation was replaced; `refused` means the agent refused it before any turn. It exits 0 only for `done`, 2 for `timed_out` and 1 otherwise.
 
-`agent clear` runs a chat's own `/clear`, as typing it in the chat does: the chat keeps its tab and Orca session ID and starts a new conversation after a Context cleared divider. `agent compact` runs its `/compact`. Neither shows or focuses the chat. A chat that is working, waiting on a prompt or running background tasks refuses a clear, and nothing changes; a working chat queues a compact behind its turn instead, and the command answers once compaction starts. Terminal agents are refused.
+`agent clear` runs a chat's own `/clear`, as typing it in the chat does: the chat keeps its tab and Orca session ID and starts a new conversation after a Context cleared divider. `agent compact` runs its `/compact`. Neither shows or focuses the chat. A chat that is working, waiting on a prompt or running background tasks refuses a clear, and nothing changes; a working chat queues a compact behind its turn instead. The command answers once an idle chat starts compacting, or once a working chat has queued it; it does not wait for the compaction to finish. Terminal agents are refused.
 
 ## Chats
 

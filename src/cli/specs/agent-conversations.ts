@@ -83,7 +83,7 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'id'],
     positionalArgs: ['id'],
     notes: [
-      "Runs the chat's own /compact. It answers once the agent starts compacting, not when it finishes. A working chat queues it behind the current turn, as its composer does; a chat waiting on a prompt or running background tasks refuses it, and so does an agent Orca has no /compact for. Terminal agents are refused."
+      "Runs the chat's own /compact. It answers once the agent starts compacting, not when it finishes. A working chat queues it behind the current turn, as its composer does, and it answers once queued; a chat waiting on a prompt or running background tasks refuses it, and so does an agent Orca has no /compact for. Terminal agents are refused."
     ],
     examples: ['orca agent compact orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 --json']
   },

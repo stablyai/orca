@@ -164,11 +164,14 @@ async function clearUnderSerialize(
         if (!ctx.operationReceipt) {
           throw new Error('agent_session_clear_receipt_missing')
         }
-        // Revoked while the agent stopped: it stays stopped, but the conversation is not cleared.
-        params.assertActive?.()
         await ctx.journal.write(
           { kind: 'context-clear', boundary: providerContextBoundaryForClear(clear) },
-          () => ({ receipt: ctx.operationReceipt })
+          () => {
+            // In the chat's journal lane, right before the clear commits: revoked while the agent
+            // stopped, or behind another write, the agent stays stopped but nothing is cleared.
+            params.assertActive?.()
+            return { receipt: ctx.operationReceipt }
+          }
         )
         return { ok: true, value: completed }
       }

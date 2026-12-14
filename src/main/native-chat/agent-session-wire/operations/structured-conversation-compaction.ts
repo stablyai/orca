@@ -139,6 +139,7 @@ function acceptStructuredConversationCommand(
     ...(params.instructions ? { instructions: params.instructions } : {}),
     ...(params.delivery ? { delivery: params.delivery } : {}),
     ...(params.idle ? { idle: true } : {}),
+    ...(params.assertActive ? { admitting: params.assertActive } : {}),
     priorRecord
   })
   return runAfterRewindStart(context, caller.callerKey, params.envelope, plan, (selection) =>
@@ -194,7 +195,6 @@ function acceptUnderSerialize(
         if (blocked) {
           return blocked
         }
-        params.assertActive?.()
         return plan.run(ctx)
       }
     },

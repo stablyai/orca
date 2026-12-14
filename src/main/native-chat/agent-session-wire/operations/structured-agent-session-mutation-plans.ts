@@ -201,6 +201,8 @@ export function conversationCommandPlan(params: {
   instructions?: string
   delivery?: 'queue-if-active'
   idle?: true
+  /** Runs in the journal lane right before the submission commits; a throw refuses it. */
+  admitting?: () => void
   priorRecord: () => AgentSessionConversationCommandResult | null
 }): MutationPlan<ConversationCommandAcceptance> {
   const clientMessageId = params.envelope.clientOperationId
@@ -216,7 +218,8 @@ export function conversationCommandPlan(params: {
         clientMessageId,
         ...(params.idle ? { origin: 'host' } : { origin: 'client', source: USER_MESSAGE_SOURCE }),
         payloadFingerprint: params.envelope.payloadFingerprint,
-        body: structuredAgentSessionCompactBody(params.instructions, params.idle)
+        body: structuredAgentSessionCompactBody(params.instructions, params.idle),
+        ...(params.admitting ? { admitting: params.admitting } : {})
       })
       return sent.ok ? { ok: true, value: { clientMessageId } } : sent
     },
