@@ -166,7 +166,7 @@ export function useHostJiraConnection(hostScope: SettingsHostScope): HostJiraCon
   return useHostIntegrationConnection(hostScope, JIRA_ADAPTER)
 }
 
-function toPickedCardConnection<
+export function toPickedCardConnection<
   Status extends { connected: boolean },
   ConnectArg,
   ConnectResult extends { ok: boolean; error?: string },

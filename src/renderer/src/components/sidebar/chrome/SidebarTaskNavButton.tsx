@@ -86,6 +86,9 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
   const linearStatus = useAppStore((s) => s.linearStatus)
   const linearStatusChecked = useAppStore((s) => s.linearStatusChecked)
   const checkLinearConnection = appStoreActions.checkLinearConnection
+  const itsaplanChecked = useAppStore((s) => s.itsaplanStatus !== null)
+  const itsaplanConnected = useAppStore((s) => s.itsaplanStatus?.connected === true)
+  const refreshItsaplanStatus = appStoreActions.refreshItsaplanStatus
   const prefetchWorkItems = appStoreActions.prefetchWorkItems
   const activeRepoId = useAppStore((s) => s.activeRepoId)
   const landingTaskQuery = useAppStore((s) =>
@@ -102,13 +105,15 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
         preferredVisibleTaskProviders,
         {
           gitlabInstalled: preflightStatusCurrent && preflightStatus?.glab?.installed === true,
-          linearConnected: linearStatus.connected === true
+          linearConnected: linearStatus.connected === true,
+          itsaplanConnected
         },
         defaultTaskSource
       ),
     [
       defaultTaskSource,
       linearStatus.connected,
+      itsaplanConnected,
       preferredVisibleTaskProviders,
       preflightStatusCurrent,
       preflightStatus?.glab?.installed
@@ -126,8 +131,13 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
     if (!linearStatusChecked) {
       void checkLinearConnection()
     }
+    if (!itsaplanChecked) {
+      void refreshItsaplanStatus()
+    }
   }, [
     checkLinearConnection,
+    itsaplanChecked,
+    refreshItsaplanStatus,
     linearStatusChecked,
     preflightStatusChecked,
     preflightStatusCurrent,

@@ -8,11 +8,14 @@ import { EmulatorViewers } from '../emulator/emulator-viewers'
 import type { RuntimeBrowserScreencastController } from '../browser/screencast/runtime-browser-screencast-controller'
 import { createRuntimeBrowserCommands } from '../browser/installation/runtime-browser-commands-factory'
 import type { RuntimeJiraCommands } from '../integrations/jira/runtime-jira-commands'
+import type { RuntimeItsaplanCommands } from '../integrations/itsaplan/runtime-itsaplan-commands'
 import type { RpcBinarySender } from '../rpc/transports/rpc-binary-sender'
 import {
   bindLazyAsyncMethods,
   EMULATOR_COMMAND_NAMES,
-  JIRA_ASYNC_COMMAND_NAMES
+  ITSAPLAN_COMMAND_NAMES,
+  JIRA_ASYNC_COMMAND_NAMES,
+  loadItsaplanCommands
 } from './lazy-edge-command-bindings'
 
 type PublicMethods<T> = Pick<T, keyof T>
@@ -36,6 +39,7 @@ type ViewedEmulatorCommand = 'emulatorAttach' | 'emulatorShutdown' | 'emulatorKi
 
 export type RuntimeEdgeCommandSurface = BrowserSurface &
   PublicMethods<RuntimeJiraCommands> &
+  PublicMethods<RuntimeItsaplanCommands> &
   Omit<PublicMethods<RuntimeEmulatorCommands>, ViewedEmulatorCommand> &
   Pick<EmulatorViewers, ViewedEmulatorCommand>
 
@@ -207,6 +211,7 @@ export class RuntimeEdgeCommandController {
         this.jiraInstance
           ? this.jiraInstance.jiraCancelGenerateIssueSummary(cancelArgs, owner)
           : { ok: true },
+      ...bindLazyAsyncMethods(loadItsaplanCommands, ITSAPLAN_COMMAND_NAMES),
       ...bindBrowserMethods(this.browser, BROWSER_COMMAND_NAMES),
       ...bindLazyAsyncMethods(() => this.loadEmulator(), EMULATOR_COMMAND_NAMES),
       // Attaches and pane closes are counted per viewer, so one person's close keeps another's stream.

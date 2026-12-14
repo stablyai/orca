@@ -31,6 +31,8 @@ export function useFeatureWallTaskSourcePresentation(
   const jiraStatus = useAppStore((s) => s.jiraStatus)
   const jiraStatusChecked = useAppStore((s) => s.jiraStatusChecked)
   const jiraStatusContextKey = useAppStore((s) => s.jiraStatusContextKey)
+  const itsaplanStatus = useAppStore((s) => s.itsaplanStatus)
+  const itsaplanStatusContextKey = useAppStore((s) => s.itsaplanStatusContextKey)
   const checkJiraConnection = appStoreActions.checkJiraConnection
   const settings = useAppStore((s) => s.settings)
   const expectedPreflightContextKey = useAppStore((s) =>
@@ -86,6 +88,8 @@ export function useFeatureWallTaskSourcePresentation(
     jiraStatus,
     jiraStatusChecked,
     jiraStatusContextKey,
+    itsaplanStatus,
+    itsaplanStatusContextKey,
     providerRuntimeContextKey
   })
 

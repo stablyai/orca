@@ -25,9 +25,10 @@ import type { LinearIssueData } from '@/store/slices/linear/linear-issue-read'
 import type { LinearIssueView } from '@/store/slices/linear/linear-issue-read-lifecycle'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 import { localPreflightContextKey } from '../../../runtime/hosts/preflight/local-preflight-context-key'
-import type {
-  NormalizedWorkItemSourceSearchProps,
-  RepoBackedSearchTarget
+import {
+  resolveSelectedRepoOption,
+  type NormalizedWorkItemSourceSearchProps,
+  type RepoBackedSearchTarget
 } from '../name-field/smart-workspace-name-field-model'
 
 export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearchProps) {
@@ -82,10 +83,7 @@ export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearc
     }))
   )
   const selectedRepo = useMemo(
-    () =>
-      props.selectedRepo !== undefined
-        ? props.selectedRepo
-        : (repos.find((repo) => repo.id === repoId) ?? null),
+    () => resolveSelectedRepoOption({ selectedRepo: props.selectedRepo, repos, repoId }),
     [props.selectedRepo, repoId, repos]
   )
   const githubSourceContext = useMemo(() => {
