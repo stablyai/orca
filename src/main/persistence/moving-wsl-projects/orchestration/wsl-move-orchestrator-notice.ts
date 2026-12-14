@@ -91,11 +91,15 @@ function earnedNotice(
   next: WslMoveOrchestratorRecord,
   outcome: WslMoveOutcome
 ): WslMoveOrchestratorNotice | null {
-  if (outcome.next === 'done') {
-    return { kind: 'moved', migrationId: outcome.migrationId }
-  }
-  if (outcome.next === 'waiting') {
-    return { kind: 'moved', migrationId: outcome.migrationId, pending: true }
+  if (outcome.next === 'done' || outcome.next === 'waiting') {
+    const { migrationId, skipped, skippedMore } = outcome
+    return {
+      kind: 'moved',
+      migrationId,
+      ...(outcome.next === 'waiting' ? { pending: true as const } : {}),
+      ...(skipped ? { skipped } : {}),
+      ...(skippedMore ? { skippedMore } : {})
+    }
   }
   return wslMoveNeedsAttention(record, next)
 }

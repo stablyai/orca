@@ -96,9 +96,12 @@ export function withWslMoveAutoMoveNoticeConfirmed(
   finishedMigrationId: string | undefined
 ): WslMoveOrchestratorRecord {
   const { notice } = record
-  return notice?.kind === 'moved' && notice.pending && notice.migrationId === finishedMigrationId
-    ? { ...record, notice: { kind: 'moved', migrationId: notice.migrationId } }
-    : record
+  if (notice?.kind !== 'moved' || !notice.pending || notice.migrationId !== finishedMigrationId) {
+    return record
+  }
+  // What the move left on this computer stays on the notice.
+  const { pending: _committed, ...shown } = notice
+  return { ...record, notice: shown }
 }
 
 /** Turns back on the re-take automations `next` stops holding: never left off unseen. */
