@@ -106,3 +106,15 @@ export function dropEmptyRowsOfRetiredRepos<T>(
     (repoId) => retiredRepoIds.has(repoId) && rowsByRepo[repoId].length === 0
   )
 }
+
+/** Detected listings holding only the repos that still have rows, each with its kept rows. */
+export function withDetectedRows<L extends { worktrees: readonly unknown[] }>(
+  detected: Record<string, L>,
+  rowsByRepo: Record<string, L['worktrees']>
+): Record<string, L> {
+  return Object.fromEntries(
+    Object.entries(detected).flatMap(([repoId, result]) =>
+      rowsByRepo[repoId] ? [[repoId, { ...result, worktrees: rowsByRepo[repoId] }]] : []
+    )
+  )
+}

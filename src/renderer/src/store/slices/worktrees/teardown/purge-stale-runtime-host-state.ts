@@ -26,7 +26,8 @@ import { pruneRemovedRuntimeHostMetadata } from './removed-runtime-host-metadata
 import {
   dropEmptyRowsOfRetiredRepos,
   pruneRemovedRuntimeHostCaches,
-  retiredRepoIdsOf
+  retiredRepoIdsOf,
+  withDetectedRows
 } from './removed-runtime-host-caches'
 import { dropWorktreeRowsForRemovedRuntimeEnvironments } from './stale-runtime-worktree-rows'
 import { retireRemovedHostStamps } from './worktree-purge-state'
@@ -274,15 +275,8 @@ export function createPurgeStaleRuntimeHostState(
           }
 
           const detectedWorktreesByRepo = detectedChanged
-            ? Object.fromEntries(
-                Object.entries(s.detectedWorktreesByRepo).flatMap(([repoId, result]) =>
-                  detectedWorktreeRows[repoId]
-                    ? [[repoId, { ...result, worktrees: detectedWorktreeRows[repoId] }]]
-                    : []
-                )
-              )
+            ? withDetectedRows(s.detectedWorktreesByRepo, detectedWorktreeRows)
             : s.detectedWorktreesByRepo
-
           return {
             ...purgeState,
             ...retireRemovedHostStamps(
