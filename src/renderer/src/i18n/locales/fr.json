@@ -6983,7 +6983,7 @@
             "moreSshHosts_one": "Trouver {{count}} autre hôte SSH…",
             "moreSshHosts_other": "Chercher parmi {{count}} autres hôtes SSH…",
             "moreSshHosts_many": "Chercher parmi {{count}} autres hôtes SSH…",
-            "runtime_unavailable_transport_up": "Orque indisponible"
+            "runtime_unavailable_transport_up": "Orca indisponible"
           },
           "StatusBar": {
             "9659e38343": "Ports",
@@ -11503,7 +11503,7 @@
           "updatingServers": "Mise à jour des serveurs…",
           "sshTunnelRequired": "Tunnel SSH requis",
           "serverWorkspaceWindowClosed": "Fenêtre de l'espace de travail fermée",
-          "serverRuntimeUnavailable": "Orque indisponible",
+          "serverRuntimeUnavailable": "Orca indisponible",
           "serverRuntimeUnavailableDescription": "Le transport SSH est connecté, mais le runtime Orca n'a pas répondu. L'hôte est peut-être toujours en cours d'exécution.",
           "serverReconnecting": "Reconnexion",
           "accessRevoked": "{{value0}} n'accepte plus cet ordinateur. Réassociez-le avec un nouveau lien d'accès.",
@@ -14177,7 +14177,7 @@
                 "977e360b71": "Connectez un site Jira Cloud avec un jeton d'API, ou un Jira auto-hébergé avec un jeton d'accès personnel ou un nom d'utilisateur et mot de passe. Les identifiants sont stockés localement et chiffrés lorsque le stockage du runtime local le prend en charge.",
                 "statusConnected": "Connecté",
                 "statusNotConnected": "Non connecté",
-                "linearTokenName": "Votre jeton API linéaire",
+                "linearTokenName": "Votre jeton API Linear",
                 "connectedSiteSingular": "{{count}} site connecté",
                 "connectedSitePlural": "{{count}} sites connectés",
                 "connectedWorkspaceSingular": "{{count}} espace de travail connecté",
@@ -14534,11 +14534,11 @@
               "search": {
                 "title": "Linear",
                 "description": "Statut de la skill Linear, exemples d'utilisation et liens vers la configuration de Sources de tâches.",
-                "linear": "linéaire",
+                "linear": "linear",
                 "tickets": "billets",
                 "issues": "problèmes",
                 "skill": "compétence",
-                "orcaLinear": "orque-linéaire"
+                "orcaLinear": "orca-linear"
               }
             }
           }
@@ -22244,7 +22244,7 @@
         "1f6b2c9d4e": "Ce que tu récupères",
         "8d2e4f7a1b": "Partage d'artefacts",
         "2c9a5b6e8d": "Publiez des fichiers HTML et Markdown et gérez chaque lien partagé depuis Orca.",
-        "6e3f1a9c5b": "Relais Orque",
+        "6e3f1a9c5b": "Orca Relay",
         "4b7d2e8f1a": "Connectez Orca Mobile à ce bureau via un réseau cellulaire ou n'importe quel réseau Wi-Fi.",
         "9a4c6b2d7e": "Partage de compétences",
         "3d8e5f1b9c": "Partagez vos compétences derrière un lien non répertorié et installez-les sur n'importe quelle machine que vous utilisez.",
@@ -27880,7 +27880,7 @@
       "searchDescription": "Activez la recherche de session pour cet ordinateur et les serveurs associés, ou effacez les données de recherche.",
       "indexComputers": "Rechercher dans les sessions",
       "computersConsent": "Chaque ordinateur conserve son propre index consultable des conversations des agents. Les clients appairés authentifiés peuvent recevoir des résultats de recherche.",
-      "serverVersion": "Orque v{{version}}",
+      "serverVersion": "Orca v{{version}}",
       "rowSwitchLabel": "Sessions de recherche le {{host}}",
       "serverOffline": "Hors ligne",
       "serverTooOld": "Nécessite une version plus récente d’Orca.",
@@ -28088,7 +28088,7 @@
       "searchDescription": "Enregistrez et sélectionnez les comptes Google agy natifs sur l’hôte d’exécution.",
       "title": "Antigravity",
       "keyword": {
-        "antigravity": "antigravité",
+        "antigravity": "antigravity",
         "agy": "Agy",
         "google": "Google",
         "accounts": "comptes"
@@ -28106,7 +28106,7 @@
       "settingsIncomplete": "Choisissez un type de compte Antigravity et saisissez son projet et son emplacement Google Cloud.",
       "settingsLoadFailed": "Orca n’a pas pu charger vos paramètres de connexion Antigravity. Réessayez.",
       "settingsSaveFailed": "Orca n’a pas pu enregistrer vos paramètres de connexion Antigravity. Réessayez.",
-      "fd47b5a5dd": "Comptes antigravité",
+      "fd47b5a5dd": "Comptes Antigravity",
       "personalOption": "Votre forfait personnel Google AI",
       "enterpriseOption": "La licence de votre organisation",
       "apiKeyOption": "Une clé de Google AI Studio",
