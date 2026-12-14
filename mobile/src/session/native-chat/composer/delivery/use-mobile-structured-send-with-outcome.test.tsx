@@ -41,6 +41,10 @@ afterEach(() => {
 function mountSender(options: {
   modeOutcome?: SelectionOutcome
   commandPending?: { current: boolean }
+  queueCapable?: boolean
+  queueFollowUps?: boolean
+  switchProvider?: boolean
+  targetSelection?: { agent: string; options?: Record<string, string> }
 }) {
   const selectionController = createStructuredSessionSelectionController(() => {})
   const baseOptionState: StructuredAgentSessionOptionState = {
@@ -79,8 +83,8 @@ function mountSender(options: {
       client,
       sessionId: 'session-1',
       enabled: true,
-      queueCapable: false,
-      queueFollowUps: false,
+      queueCapable: options.queueCapable ?? false,
+      queueFollowUps: options.queueFollowUps ?? false,
       commandsWait: false,
       stateRef: { current: state },
       stopping: false,
@@ -100,7 +104,12 @@ function mountSender(options: {
       },
       onSendError,
       sendSelection: () => structuredAgentSessionMessageSendControl(view(), false),
-      hostSupport: { sendSkills: true, sendsWithoutFence: false }
+      targetSelection: options.targetSelection,
+      hostSupport: {
+        sendSkills: true,
+        sendsWithoutFence: false,
+        switchProvider: options.switchProvider ?? false
+      }
     })
     return null
   }
@@ -172,4 +181,55 @@ it('preserves a picked /plan skill with arguments without switching mode', async
   expect(sendMessage).toHaveBeenCalledWith(
     expect.objectContaining({ text: '/plan describe the architecture', selection: {} })
   )
+})
+
+it('sends targetSelection and forces queue-if-active while omitting stale options on cross-agent switch', async () => {
+  const { send } = mountSender({
+    queueCapable: true,
+    queueFollowUps: false,
+    switchProvider: true,
+    targetSelection: { agent: 'codex', options: { model: 'gpt-6.3-astra' } }
+  })
+  const outcome = await send('switch to codex')
+  expect(outcome).toBe('accepted')
+  expect(sendMessage).toHaveBeenCalledWith(
+    expect.objectContaining({
+      text: 'switch to codex',
+      delivery: 'queue-if-active',
+      targetSelection: { agent: 'codex', options: { model: 'gpt-6.3-astra' } }
+    })
+  )
+  const sentArg = (sendMessage.mock.calls as unknown as [Record<string, unknown>][])[0]?.[0]
+  expect(sentArg?.selection).toBeUndefined()
+  expect(sentArg?.options).toBeUndefined()
+  expect(sentArg?.optionsAgent).toBeUndefined()
+})
+
+it('stamps optionsAgent and active targetSelection on v2 hosts, and omits both on legacy hosts', async () => {
+  const v2 = mountSender({ switchProvider: true })
+  expect(await v2.send('stay on claude')).toBe('accepted')
+  expect(sendMessage).toHaveBeenCalledWith(
+    expect.objectContaining({
+      targetSelection: { agent: 'claude' },
+      optionsAgent: 'claude'
+    })
+  )
+  sendMessage.mockClear()
+  act(() => renderer?.unmount())
+
+  const legacy = mountSender({ switchProvider: false })
+  expect(await legacy.send('legacy send')).toBe('accepted')
+  const legacyArg = (sendMessage.mock.calls as unknown as [Record<string, unknown>][])[0]?.[0]
+  expect(legacyArg?.targetSelection).toBeUndefined()
+  expect(legacyArg?.optionsAgent).toBeUndefined()
+
+  // Queued cross-agent send on a non-v2 host rejects with an error instead of dropping targetSelection.
+  sendMessage.mockClear()
+  expect(
+    await legacy.send('queued switch', undefined, undefined, [], [], {
+      targetSelection: { agent: 'codex' }
+    })
+  ).toBe('rejected')
+  expect(sendMessage).not.toHaveBeenCalled()
+  expect(legacy.onSendError).toHaveBeenCalledWith("This host doesn't support switching agents.")
 })

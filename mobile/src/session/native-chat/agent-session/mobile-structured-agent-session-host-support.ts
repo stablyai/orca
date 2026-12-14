@@ -28,8 +28,13 @@ import {
   AGENT_SESSION_PHONE_USAGE_LIMIT_CONTINUE_CANCEL_RUNTIME_CAPABILITY,
   AGENT_SESSION_SKIP_ASYNC_QUESTIONS_RUNTIME_CAPABILITY,
   AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY,
-  AGENT_SESSION_QUEUED_MESSAGE_SKILLS_EDIT_RUNTIME_CAPABILITY
+  AGENT_SESSION_QUEUED_MESSAGE_SKILLS_EDIT_RUNTIME_CAPABILITY,
+  AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY,
+  AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY,
+  AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY
 } from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { isAgentSessionProviderSwitchReleased } from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { isRemoteServerOlderThanClientVersion } from '../../../../../src/shared/remote-runtime/host-updates/remote-server-version-skew'
 import { AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-session/view/agent-session-attention-capabilities'
 import {
   AGENT_SESSION_SEND_SELECTION_RUNTIME_CAPABILITY,
@@ -117,11 +122,52 @@ export type StructuredAgentSessionHostSupport = {
   phoneProviderAccountSwitch?: boolean
   /** agentSession.subscribe installs the structured host itself; skip legacy hold/release RTT. */
   subscribeInstallsHost?: boolean
+  switchProvider?: boolean
+  stagedTargetSelection?: boolean
+  pickedAgentCommands?: boolean
+}
+
+export type MobileHarnessSwitchUnavailableReason =
+  | 'host-unreachable'
+  | 'host-outdated'
+  | 'host-unsupported'
+
+export function mobileHarnessSwitchUnavailableReason(args: {
+  connected: boolean
+  enabled: boolean
+  hostSupport: StructuredAgentSessionHostSupport | null
+  hostAppVersion?: string | null
+  clientAppVersion?: string | null
+}): MobileHarnessSwitchUnavailableReason | null {
+  return !isAgentSessionProviderSwitchReleased() || !args.enabled
+    ? null
+    : !args.connected || args.hostSupport === null
+      ? 'host-unreachable'
+      : args.hostSupport.switchProvider === true
+        ? null
+        : isRemoteServerOlderThanClientVersion(args.hostAppVersion, args.clientAppVersion)
+          ? 'host-outdated'
+          : 'host-unsupported'
+}
+
+export function queuedMessageControlHostFlags(
+  hostSupport: StructuredAgentSessionHostSupport | null
+) {
+  return {
+    batchCapable: hostSupport?.queueBatch === true,
+    imagesCapable: hostSupport?.queuedMessageImageEdit === true,
+    skillsCapable: hostSupport?.queuedMessageSkillsEdit === true,
+    reorderCapable: hostSupport?.queuedMessageReorder === true,
+    editCapable: hostSupport ? hostSupport.queuedMessageEdit === true : null
+  }
 }
 
 export function structuredAgentSessionHostSupport(
   capabilities: readonly string[]
 ): StructuredAgentSessionHostSupport {
+  const switchProvider =
+    isAgentSessionProviderSwitchReleased() &&
+    capabilities.includes(AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY)
   return {
     commandsOnRequest: capabilities.includes(AGENT_SESSION_COMMANDS_ON_REQUEST_CAPABILITY),
     coherentModelCatalog: capabilities.includes(AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY),
@@ -180,6 +226,11 @@ export function structuredAgentSessionHostSupport(
     ),
     subscribeInstallsHost: capabilities.includes(
       AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY
-    )
+    ),
+    switchProvider,
+    stagedTargetSelection:
+      switchProvider && capabilities.includes(AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY),
+    pickedAgentCommands:
+      switchProvider && capabilities.includes(AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY)
   }
 }

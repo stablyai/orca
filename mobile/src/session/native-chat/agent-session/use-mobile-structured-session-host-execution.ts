@@ -1,5 +1,6 @@
-import { useCallback, useSyncExternalStore } from 'react'
+import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import type { AgentSessionStatusSummary } from '../../../../../src/shared/agent-session/agent-session-wire'
+import type { StructuredAgentSessionTargetSelection } from '../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { mobileStructuredSessionStatusFeed } from './mobile-structured-session-status-feed'
 
@@ -44,4 +45,33 @@ export function useMobileStructuredSessionLaunchDirectory(
   args: HostExecutionArgs
 ): string | undefined {
   return useHostSummaryValue(args, (summary) => summary?.launchDirectory)
+}
+
+export function useMobileStructuredSessionHostAgent(args: HostExecutionArgs): string | null {
+  return useHostSummaryValue(args, (summary) => summary?.agent ?? null)
+}
+
+export function useMobileStructuredSessionStagedTargetSelection(
+  args: HostExecutionArgs
+): StructuredAgentSessionTargetSelection | null | undefined {
+  const encoded = useHostSummaryValue(args, (s) =>
+    s === undefined ? undefined : JSON.stringify(s.stagedTargetSelection ?? null)
+  )
+  return useMemo(
+    () =>
+      encoded === undefined
+        ? undefined
+        : (JSON.parse(encoded) as StructuredAgentSessionTargetSelection | null),
+    [encoded]
+  )
+}
+
+export function useMobileStructuredSessionHostContext(
+  args: HostExecutionArgs & { fallbackAgent: string | null }
+) {
+  return {
+    effectiveAgent: useMobileStructuredSessionHostAgent(args) ?? args.fallbackAgent,
+    stagedTargetSelection: useMobileStructuredSessionStagedTargetSelection(args),
+    hostStopping: useMobileStructuredSessionHostStopping(args)
+  }
 }

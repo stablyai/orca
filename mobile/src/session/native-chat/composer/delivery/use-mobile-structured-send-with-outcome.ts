@@ -5,7 +5,10 @@ import { useCallback } from 'react'
 import { mobileStructuredAgentSessionWorking } from '../../agent-session/mobile-structured-agent-session-working'
 import { agentSessionVisibleFailureFacts } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
 import { tuiAgentDisplayName } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
-import type { StructuredAgentSessionSendControl } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
+import type {
+  StructuredAgentSessionSendControl,
+  StructuredAgentSessionTargetSelection
+} from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { MAX_SKILL_REFS } from '../../../../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import type { StructuredAgentSessionComposerOptions } from '../../../../../../src/shared/agent-session/view/structured-agent-session-composer'
@@ -13,7 +16,7 @@ import { structuredAgentSessionGoalObjective } from '../../../../../../src/share
 import { translate } from '../../../../i18n/mobile-i18n'
 import type { AgentSessionSlashCommand } from '../../../../../../src/shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
-import { mobileStructuredSendQueues } from './mobile-structured-send-queue-rule'
+import { resolveMobileStructuredSendControl } from './mobile-structured-send-queue-rule'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type {
   MobileNativeChatSendIntent,
@@ -76,8 +79,11 @@ export function useMobileStructuredSendWithOutcome(args: {
   /** The chat's own model and effort each send carries; absent for an older host, which takes neither. */
   sendSelection?: () => Pick<StructuredAgentSessionSendControl, 'options' | 'selection'>
   sendOptions?: () => Readonly<Record<string, string>> | undefined
-  // An older host refuses a send body carrying `skills`; there the `$name` text stands alone.
-  hostSupport?: Pick<StructuredAgentSessionHostSupport, 'sendSkills' | 'sendsWithoutFence'> | null
+  targetSelection?: StructuredAgentSessionTargetSelection
+  hostSupport?: Pick<
+    StructuredAgentSessionHostSupport,
+    'sendSkills' | 'sendsWithoutFence' | 'switchProvider'
+  > | null
 }): (
   text: string,
   images?: string[],
@@ -86,34 +92,6 @@ export function useMobileStructuredSendWithOutcome(args: {
   skills?: readonly AgentJournalSkillRef[],
   intent?: MobileNativeChatSendIntent
 ) => Promise<MobileNativeChatSendOutcome> {
-  const {
-    accept,
-    acknowledge,
-    agent,
-    client,
-    commandPending,
-    commandsWait,
-    controller,
-    enabled,
-    onClearSent,
-    reject,
-    holdUnconfirmed,
-    onSendError,
-    queueCapable,
-    queueFollowUps,
-    queueSendsNext,
-    sendOptions,
-    sendsOut,
-    sessionCommands,
-    sendSelection,
-    sessionId,
-    stateRef,
-    stopping,
-    hostSupport
-  } = args
-  const takesSkills = hostSupport?.sendSkills === true
-  const fenceless = hostSupport?.sendsWithoutFence === true
-  // A refusal only a newer Orca fixes names the chat's computer.
   const hostUpdate = useHostUpdateToast().message
   return useCallback(
     async (
@@ -124,9 +102,28 @@ export function useMobileStructuredSendWithOutcome(args: {
       pickedSkills?: readonly AgentJournalSkillRef[],
       intent?: MobileNativeChatSendIntent
     ): Promise<MobileNativeChatSendOutcome> => {
+      const { accept, acknowledge, agent, client, enabled, reject, holdUnconfirmed, onSendError } =
+        args
+      const { commandPending, commandsWait, controller, onClearSent, sendsOut, sessionCommands } =
+        args
+      const { queueCapable, queueFollowUps, queueSendsNext, sendOptions, sendSelection } = args
+      const { sessionId, stateRef, stopping, targetSelection, hostSupport } = args
+      const takesSkills = hostSupport?.sendSkills === true
+      const fenceless = hostSupport?.sendsWithoutFence === true
+      const switchCapable = hostSupport?.switchProvider === true
       const currentFence = stateRef.current.fence
       if (!client || !sessionId || !enabled || (currentFence === null && !fenceless)) {
         onSendError(sendCopy.messageNotSentDisconnectedText())
+        return 'rejected'
+      }
+      const explicitTarget = intent?.targetSelection ?? intent?.queued?.targetSelection
+      if (explicitTarget && !switchCapable) {
+        onSendError(
+          translate(
+            'chat.sendError.switchProviderUnsupported',
+            "This host doesn't support switching agents."
+          )
+        )
         return 'rejected'
       }
       const timeoutMs = timeoutForDeadline(deadline)
@@ -236,13 +233,26 @@ export function useMobileStructuredSendWithOutcome(args: {
       ) {
         return 'rejected'
       }
-      // Capture selection after any mode switch so the outgoing send carries the updated mode.
-      const captured = sendSelection?.() ?? { options: sendOptions?.() }
+      const sendControl = resolveMobileStructuredSendControl({
+        agent,
+        switchCapable,
+        queueCapable,
+        queueFollowUps,
+        state: stateRef.current,
+        alternate: intent?.alternate,
+        isWorking: mobileStructuredAgentSessionWorking(stateRef.current) || queueSendsNext,
+        stopping,
+        isOrdinaryComposerSend: !intent?.usageLimitContinuationOfTurnItemId && !intent?.message,
+        explicitTarget,
+        stagedTarget: targetSelection,
+        captureSelection: () => sendSelection?.() ?? { options: sendOptions?.() }
+      })
       const send = {
         clientMessageId: intent?.clientMessageId ?? structuredSessionOperationId(),
         body,
         queuedAt: Date.now(),
-        ...captured,
+        options: sendControl.options,
+        selection: sendControl.selection,
         afterSequence: stateRef.current.cursor?.sequence,
         ...(stopping ? { sentWhileStopping: true as const } : {})
       }
@@ -251,20 +261,11 @@ export function useMobileStructuredSendWithOutcome(args: {
       const outcome = await sendsOut.trackSend(sendMobileStructuredAgentSessionMessage)({
         client,
         sessionId,
-        // As the desktop's: a shared agent's host takes every send with no fence.
         expectedRuntimeFence: fenceless ? null : currentFence,
         text: wireText,
         attachments: imageAttachments,
         skills,
-        // Resolved from the chat as it is now: a hold-menu choice made mid-turn may land after it.
-        ...(mobileStructuredSendQueues(queueCapable, queueFollowUps, stateRef.current, {
-          alternate: intent?.alternate,
-          isWorking: mobileStructuredAgentSessionWorking(stateRef.current) || queueSendsNext,
-          stopping
-        })
-          ? { delivery: 'queue-if-active' as const }
-          : {}),
-        ...captured,
+        ...sendControl,
         ...(intent?.usageLimitContinuationOfTurnItemId
           ? { usageLimitContinuationOfTurnItemId: intent.usageLimitContinuationOfTurnItemId }
           : {}),
@@ -282,32 +283,6 @@ export function useMobileStructuredSendWithOutcome(args: {
       }
       return outcome
     },
-    [
-      accept,
-      acknowledge,
-      agent,
-      client,
-      commandPending,
-      commandsWait,
-      controller,
-      enabled,
-      hostUpdate,
-      onClearSent,
-      reject,
-      holdUnconfirmed,
-      onSendError,
-      queueCapable,
-      queueFollowUps,
-      queueSendsNext,
-      sendOptions,
-      sendsOut,
-      sessionCommands,
-      sendSelection,
-      sessionId,
-      stateRef,
-      stopping,
-      takesSkills,
-      fenceless
-    ]
+    [args, hostUpdate]
   )
 }

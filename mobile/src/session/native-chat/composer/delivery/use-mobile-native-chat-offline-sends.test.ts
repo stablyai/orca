@@ -29,12 +29,21 @@ describe('useMobileNativeChatOfflineQueue', () => {
   let releasePending: (() => void) | null = null
   let pendingSend: Promise<boolean> | null = null
 
-  function Harness({ lock, send }: { lock: MobileNativeChatInputLockReason | null; send: Send }) {
+  function Harness({
+    lock,
+    send,
+    readTargetSelection
+  }: {
+    lock: MobileNativeChatInputLockReason | null
+    send: Send
+    readTargetSelection?: () => { agent: string; options?: Record<string, string> } | undefined
+  }) {
     queue = useMobileNativeChatOfflineQueue({
       scope: SCOPE,
       inputLockReason: lock,
       held: false,
-      send
+      send,
+      readTargetSelection
     })
     return null
   }
@@ -177,5 +186,40 @@ describe('useMobileNativeChatOfflineQueue', () => {
     expect(
       readMobileNativeChatOfflineSends(SCOPE).map(({ text, paused }) => [text, paused])
     ).toEqual([['maybe landed', 'failed']])
+  })
+
+  it('snapshots targetSelection when queueing offline and carries it through drain', async () => {
+    const receivedIntents: (MobileNativeChatSendIntent | undefined)[] = []
+    const send = vi.fn<Send>(async (_text, intent) => {
+      receivedIntents.push(intent)
+      return true
+    })
+    await act(async () => {
+      renderer = create(
+        createElement(Harness, {
+          lock: 'disconnected',
+          send,
+          readTargetSelection: () => ({ agent: 'codex', options: { model: 'gpt-6.3-astra' } })
+        })
+      )
+    })
+    await act(async () => {
+      await queue?.send('run on codex')
+    })
+    expect(readMobileNativeChatOfflineSends(SCOPE)[0]?.targetSelection).toEqual({
+      agent: 'codex',
+      options: { model: 'gpt-6.3-astra' }
+    })
+
+    await reconnect(send)
+    expect(receivedIntents[0]?.targetSelection).toEqual({
+      agent: 'codex',
+      options: { model: 'gpt-6.3-astra' }
+    })
+    expect(receivedIntents[0]?.queued?.targetSelection).toEqual({
+      agent: 'codex',
+      options: { model: 'gpt-6.3-astra' }
+    })
+    expect(readMobileNativeChatOfflineSends(SCOPE)).toEqual([])
   })
 })

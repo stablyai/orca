@@ -36,6 +36,12 @@ import {
   setMobileNativeChatDraftSource
 } from './mobile-native-chat-draft-persistence'
 import {
+  dropMobileNativeChatDraftTargetSelection,
+  mobileNativeChatDraftTargetScopes,
+  readMobileNativeChatDraftTargetSelection,
+  restoreMobileNativeChatDraftTargetSelection
+} from './mobile-native-chat-draft-target'
+import {
   isSavedDraftKept,
   type MobileNativeChatSavedDraft
 } from './mobile-native-chat-saved-drafts'
@@ -187,6 +193,7 @@ export function clearMobileNativeChatDraftForSend(
 
 function retireTabText(scope: string): boolean {
   const changed = drafts.delete(scope)
+  dropMobileNativeChatDraftTargetSelection(scope)
   mobileNativeChatLaunchDraftSeeds.delete(scope)
   retireMobileNativeChatInFlightSends(scope)
   dropMobileNativeChatOfflineSends(scope)
@@ -255,6 +262,7 @@ setMobileNativeChatDraftSource({
     const scopes = [
       ...drafts.keys(),
       ...mobileNativeChatDraftInputScopes(),
+      ...mobileNativeChatDraftTargetScopes(),
       ...inFlightByScope.keys(),
       ...mobileNativeChatOfflineSendScopes()
     ]
@@ -266,6 +274,7 @@ setMobileNativeChatDraftSource({
       )
       const inputs = readMobileNativeChatDraftInputs(scope)
       const text = userText(scope)
+      const targetSelection = readMobileNativeChatDraftTargetSelection(scope)
       const draft: MobileNativeChatSavedDraft = {
         text,
         skills: text === '' ? [] : inputs.skills,
@@ -274,7 +283,8 @@ setMobileNativeChatDraftSource({
         images: inputs.images.flatMap(({ path }) => (!path || sending.has(path) ? [] : [{ path }])),
         files: savedMobileNativeChatFiles(inputs.files).filter((file) => !sending.has(file.path)),
         inFlight,
-        queued: savedMobileNativeChatOfflineSends(scope, inFlight)
+        queued: savedMobileNativeChatOfflineSends(scope, inFlight),
+        ...(targetSelection ? { targetSelection } : {})
       }
       if (isSavedDraftKept(draft)) {
         saved.set(scope, draft)
@@ -285,6 +295,7 @@ setMobileNativeChatDraftSource({
   restore: (scope, saved) => {
     registerSavedMobileNativeChatInFlightSends(scope, saved.inFlight)
     restoreMobileNativeChatOfflineSends(scope, saved.queued ?? [])
+    restoreMobileNativeChatDraftTargetSelection(scope, saved.targetSelection)
     const current = drafts.get(scope)
     const inputs = readMobileNativeChatDraftInputs(scope)
     // Any write before the load finished, a clear or send included, outranks the saved draft; only untouched prefill yields.

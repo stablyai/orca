@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import type { MobileSessionItemLink } from '../../mobile-session-item-target'
 import type { MobileComposerWriter } from '../composer/drafts/mobile-native-chat-draft-store'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
@@ -10,6 +10,7 @@ import type { StructuredAgentSessionHostSupport } from '../agent-session/mobile-
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import { useMobileNativeChatSession } from './use-mobile-native-chat-session'
 import { useMobileStructuredAgentSession } from '../agent-session/use-mobile-structured-agent-session'
+import { useMobileStructuredSessionStagedTargetSelection } from '../agent-session/use-mobile-structured-session-host-execution'
 import { useMobileStructuredSessionCommands } from '../composer/commands/use-mobile-structured-session-commands'
 import type { MobileNativeChatResolution } from './mobile-native-chat-eligibility'
 import type { MobileNativeChatSendErrorReporter } from '../composer/delivery/use-mobile-native-chat-send-error'
@@ -68,13 +69,30 @@ export function useMobileNativeChatSessionLane({
   )
   const agent = resolution?.agent ?? null
   const sessionId = resolution?.sessionId ?? null
+  const statusStagedTarget = useMobileStructuredSessionStagedTargetSelection({
+    client,
+    sessionId: structured ? sessionId : null,
+    enabled: enabled && structured && connState === 'connected' && hostSupport?.statusFeed === true
+  })
+  const pickedAgent = useMemo(
+    () =>
+      structured &&
+      hostSupport?.pickedAgentCommands === true &&
+      statusStagedTarget &&
+      agent &&
+      statusStagedTarget.agent !== agent
+        ? { agent: statusStagedTarget.agent, permissionMode: statusStagedTarget.permissionMode }
+        : undefined,
+    [agent, hostSupport?.pickedAgentCommands, statusStagedTarget, structured]
+  )
   // One read serves both send-side ownership and the composer's `/` menu.
   const sessionCommands = useMobileStructuredSessionCommands({
     client,
     hostId,
     sessionId: structured ? sessionId : null,
     commandsOnRequest: hostSupport?.commandsOnRequest === true,
-    enabled: enabled && connState === 'connected'
+    enabled: enabled && connState === 'connected',
+    pickedAgent
   })
   const bridgeSession = useMobileNativeChatSession({
     client,

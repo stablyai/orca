@@ -1,6 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import type { StructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { PendingNativeChatImage } from '../attachments/mobile-native-chat-image-attachment'
 import type { PendingNativeChatFile } from '../attachments/mobile-native-chat-file-attachment'
 import { saveMobileNativeChatDraft } from '../drafts/mobile-native-chat-draft-persistence'
@@ -26,6 +27,7 @@ export type MobileNativeChatOfflineSend = {
   readonly files: readonly PendingNativeChatFile[]
   readonly skills: readonly AgentJournalSkillRef[]
   readonly skillOrigin: string | null
+  readonly targetSelection?: StructuredAgentSessionTargetSelection
   /** Set once it may only go on a tap: its send didn't go through, or Orca closed before it went. */
   readonly paused?: 'failed' | 'closed'
   /** On its way: it keeps its place until the send settles, but takes no new action. */
@@ -113,7 +115,8 @@ export function savedMobileNativeChatOfflineSends(
             skills: send.skills,
             skillOrigin: send.skillOrigin,
             images: send.images.map(({ path }) => ({ path })),
-            files: savedMobileNativeChatFiles(send.files)
+            files: savedMobileNativeChatFiles(send.files),
+            ...(send.targetSelection ? { targetSelection: send.targetSelection } : {})
           }
         ]
   )
