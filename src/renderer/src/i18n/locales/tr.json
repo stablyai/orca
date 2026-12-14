@@ -2909,7 +2909,6 @@
         "failedCount": "{{value0}} başarısız",
         "failed": "Başarısız",
         "retryAll": "Tümünü yeniden dene",
-        "manualHelp": "{{name}} için manuel güncelleme",
         "updateAllNarrow": "Tümü",
         "retryAllNarrow": "Yeniden dene"
       },

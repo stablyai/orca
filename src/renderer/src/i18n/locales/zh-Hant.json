@@ -2909,7 +2909,6 @@
         "failedCount": "{{value0}} 個失敗",
         "failed": "失敗",
         "retryAll": "全部重試",
-        "manualHelp": "手動更新 {{name}}",
         "updateAllNarrow": "全部更新",
         "retryAllNarrow": "全部重試"
       },

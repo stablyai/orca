@@ -126,8 +126,7 @@ export function getRemoteServerManualUpdateHelp(
     if (isOldOrcadManualUpdate(entry)) {
       return t(
         'auto.components.settings.RemoteServerUpdateStatus.oldOrcadUpdateHelp',
-        'Update {{name}} once on the server. After that you can update it from here.',
-        { name: entry.name }
+        "This server is on an older version that doesn't support cross-machine updates. Update it once on the server itself, then you can update it from here."
       )
     }
     return headless
