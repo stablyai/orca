@@ -101,6 +101,21 @@ export const confirmOwner = defineFixture({
   )
 })
 
+export const pausedByWeixin = defineFixture({
+  width: 440,
+  setup: () =>
+    stubWeixinHost({
+      ...LIVE,
+      pollState: 'session_paused',
+      sessionPausedUntil: Date.UTC(2026, 11, 14, 21, 40)
+    }),
+  render: () => (
+    <Frame>
+      <BotWeixinCard bot={INVENTED_BOT} account={ACCOUNT} defaultOpen />
+    </Frame>
+  )
+})
+
 export const replyPaused = defineFixture({
   width: 440,
   setup: () => stubWeixinHost({ ...LIVE, lastError: 'reply_context_stale' }),

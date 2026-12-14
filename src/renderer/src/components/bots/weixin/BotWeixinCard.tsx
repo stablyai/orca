@@ -3,7 +3,7 @@ import React, { useMemo, useState } from 'react'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { WeixinIcon } from '@/components/icons/WeixinIcon'
 import { Button } from '@/components/ui/button'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { botWeixinCalls } from '@/lib/bot-weixin-calls'
 import { refreshBotWeixin, useBotWeixin, type BotWeixinView } from '@/lib/bot-weixin-state'
 import { toast } from 'sonner'
@@ -47,11 +47,24 @@ function liveFor(view: BotWeixinView, ilinkBotId: string): ConnectorWeixinAccoun
     : null
 }
 
+type CardFace = {
+  status: BotConnectorStatus | null
+  problem: string | null
+  /** Set while Weixin itself paused the account: Retry would not help and is not offered. */
+  pausedUntil?: number
+}
+
+function resumeTime(intlLocale: string, until: number): string {
+  return new Intl.DateTimeFormat(intlLocale, { hour: 'numeric', minute: '2-digit' }).format(
+    new Date(until)
+  )
+}
+
 function statusOf(
   t: Translate,
   live: ConnectorWeixinAccountStatus | null,
   ownerUserId: string | undefined
-): { status: BotConnectorStatus | null; problem: string | null } {
+): CardFace {
   if (!live) {
     return { status: null, problem: null }
   }
@@ -75,8 +88,9 @@ function statusOf(
       status: { label: t('bots.weixin.card.paused', 'Paused by WeChat'), tone: 'warning' },
       problem: t(
         'bots.weixin.card.pausedDetail',
-        'WeChat paused this account for about an hour. It resumes on its own.'
-      )
+        'WeChat paused this account. It resumes on its own; retrying does not skip the wait.'
+      ),
+      ...(live.sessionPausedUntil ? { pausedUntil: live.sessionPausedUntil } : {})
     }
   }
   if (live.pollState === 'reconnecting' || live.pollState === 'connecting') {
@@ -129,7 +143,8 @@ export function BotWeixinCard({
   const live = liveFor(view, account.ilinkBotId)
   const ownerUserId = live?.ownerUserId ?? account.ownerUserId
   const pendingOwner = live?.pendingOwnerUserId ?? null
-  const { status, problem } = statusOf(t, live, ownerUserId)
+  const intlLocale = useIntlLocale()
+  const { status, problem, pausedUntil } = statusOf(t, live, ownerUserId)
   const [busy, setBusy] = useState(false)
   const [setupOpen, setSetupOpen] = useState(false)
   const isLocal = bot.hostId === LOCAL_EXECUTION_HOST_ID
@@ -170,7 +185,15 @@ export function BotWeixinCard({
     void run(async () => {
       const res = await botWeixinCalls(bot.hostId).retry({ ilinkBotId: account.ilinkBotId })
       if (!res.ok) {
-        toast.error(t('bots.weixin.card.retryFailed', 'Could not restart WeChat listening.'))
+        toast.error(
+          res.error === 'session_paused'
+            ? t(
+                'bots.weixin.card.retryPaused',
+                'WeChat paused this account. It resumes on its own.'
+              )
+            : t('bots.weixin.card.retryFailed', 'Could not restart WeChat listening.')
+        )
+        void refreshBotWeixin(bot.hostId)
         return
       }
       void refreshBotWeixin(bot.hostId)
@@ -237,6 +260,12 @@ export function BotWeixinCard({
         'WeChat rejected this account sign-in. Scan again to reconnect.'
       )}
     </BotConnectorNotice>
+  ) : pausedUntil ? (
+    <BotConnectorNotice>
+      {t('bots.weixin.card.pausedUntil', 'WeChat paused this account until about {{time}}.', {
+        time: resumeTime(intlLocale, pausedUntil)
+      })}
+    </BotConnectorNotice>
   ) : live?.pollState === 'reconnecting' ? (
     <BotConnectorNotice
       actionLabel={t('bots.weixin.card.retry', 'Retry')}
@@ -270,7 +299,7 @@ export function BotWeixinCard({
           onClick: () => setSetupOpen(true)
         },
         stop:
-          live?.pollState === 'connected'
+          live?.pollState === 'connected' || pausedUntil
             ? null
             : { label: t('bots.weixin.card.retry', 'Retry'), onClick: retry },
         remove: {

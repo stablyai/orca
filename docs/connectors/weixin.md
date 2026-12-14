@@ -13,7 +13,7 @@ The wire protocol below is taken from Tencent's published reference: <https://gi
 3. If WeChat asks for digits, type them into the dialog; they are sent only to Weixin.
 4. The card shows **Confirm the owner** until you say so. The first message from an unknown account only records that account as a candidate: nothing is answered and the bot does not wake until you confirm that it is yours.
 
-One account per bot. Scanning again replaces the account and clears what the old one had (see _Disconnect_ below).
+One account per bot. Scanning again for the **same** account keeps the owner you confirmed and the message cursor, claims and dedupe progress, but retires every reply context the previous sign-in held, so nothing from before the scan is posted afterwards. Scanning a **different** account removes the old account entirely (see _Disconnect_).
 
 ## Using It
 
@@ -23,35 +23,40 @@ One account per bot. Scanning again replaces the account and clears what the old
 
 ## What You Get
 
-- **State on the card**: listening, reconnecting, paused by Weixin, signed out, or reply paused, with the reason.
-- **Retry**: restarts listening without rescanning, from the same message cursor.
+- **State on the card**: listening, reconnecting, paused by Weixin (with the time it resumes), signed out, or reply paused, with the reason.
+- **Retry**: restarts listening without rescanning, from the same message cursor. It is not offered while Weixin has paused the account: that pause is honoured, and a Retry request during it is refused rather than used to skip the wait.
 - **Scan again**: a new sign-in QR, e.g. after Weixin rejected the old sign-in.
-- **Disconnect**: stops listening on this computer, removes the stored sign-in, and deletes the message cursor, the seen-message claims and every reply binding for that account.
-- **Export diagnostics**: states, transitions, sanitized API errors and ignore counts. Never the token, the QR content, account ids or message text.
+- **Disconnect**: stops listening on this computer, removes the stored sign-in, deletes the message cursor, the seen-message claims and every reply context for that account, and marks its still-owed answers handled so no record dangles.
+- **Export diagnostics**: states, transitions, sanitized API errors and ignore counts for that account only. Never the token, the QR content, the account id, the host name or message text.
 
 ## Message Cursor and Restarts
 
-`getupdates` is a long poll carrying `get_updates_buf`; Orca keeps exactly one poll in flight per account and saves the cursor only after a whole batch has been handled. A crash or a failed batch therefore replays from the same cursor, and each message is claimed by `message_id` (or `client_id`) before any work starts, so a replay is not handled twice and does not wake the bot again. Claims are kept for a day.
+`getupdates` is a long poll carrying `get_updates_buf`; Orca keeps exactly one poll in flight per account and saves the cursor only after a whole batch has been handled. A crash or a failed batch therefore replays from the same cursor, and each message is claimed by `message_id` (or `client_id`) before any work starts, so a replay is not handled twice and does not wake the bot again. Claims are kept for a day. A message with neither id cannot be deduped, so it is dropped and counted as `no_message_id`.
 
-The protocol's `ret: -14` answer pauses the account for an hour; Orca records the pause and stops polling until it expires. A 401/403 stops the poller and shows **Signed out**.
+The protocol's `ret: -14` answer pauses the account for an hour; Orca records the pause, stops polling and waits it out — Retry does not bypass it. A 401/403 stops the poller and shows **Signed out**.
 
 ## Replies
 
-Each answer is posted with the `context_token` of the message it answers. The binding is per conversation, and an answer is only sent when the binding still belongs to that same account and person:
+Each answer is posted with the `context_token` of the message it answers, kept per inbound message rather than per conversation. If you send A and then B, A's answer takes A's own token even when B has already arrived or finished first; the conversation's newest token is never borrowed. When one answer covers several queued messages, it takes the token of the batch's earliest message, so a merged answer still targets a message in that batch.
 
-- no binding, a different person's binding, or a rebind elsewhere: nothing is sent, the reason shows on the card (`reply_context_missing`), and the pending answer is not retried forever.
-- a binding older than 24 hours: treated as stale (`reply_context_stale`); send the bot a new message to continue.
-- Weixin refusing the token: the binding is dropped and the reason shows.
+An answer is only sent when the store still holds that exact message's context and it belongs to the same account and person:
+
+- no context for that message (never seen, or retired with a new sign-in), another person's context, or an answer that did not come from Weixin at all: nothing is sent, the reason shows on the card (`reply_context_missing`), and the pending answer is not retried forever.
+- a context older than 24 hours: treated as stale (`reply_context_stale`); send the bot a new message to continue.
+- Weixin refusing the token: that conversation's contexts are dropped and the reason shows.
+- A later answer that does arrive clears the reason, so **Reply paused** does not stick after the connector works again.
 
 No proactive sends: Orca has no way to start a Weixin chat, so automations cannot post there either. That is a product decision for this version, not a claim about what the platform allows.
 
 ## Not in This Version
 
-Multiple accounts per bot, media, group mentions, proactive sends and typing indicators are not implemented. Only the official hosts are accepted: an API base or redirect host that is not `https://ilinkai.weixin.qq.com` (or another `*.weixin.qq.com` / `*.wx.qq.com` host) is refused before a request is made.
+Multiple accounts per bot, media, group mentions, proactive sends and typing indicators are not implemented. Only the official hosts are accepted: an API base or redirect host that is not `https://ilinkai.weixin.qq.com` (or another `*.weixin.qq.com` / `*.wx.qq.com` host) is refused before a request is made. A redirect host is followed for sign-in status polls only; the bind QR itself is always fetched from `https://ilinkai.weixin.qq.com`, and a status poll is bounded at 35 seconds, as the published client does.
+
+Messages refused before any work starts are counted under their reason: `group_message`, `from_bot`, `not_owner`, `no_owner`, `no_text`, `no_context`, `no_message_id` and `duplicate`.
 
 ## Troubleshooting
 
 - **Signed out**: Weixin rejected the stored sign-in. Click **Scan again**.
 - **Reply paused**: the conversation the answer belonged to is gone. Send the bot a new message.
-- **Paused by Weixin**: the API answered `ret: -14`. Wait about an hour or click **Retry**.
+- **Paused by Weixin**: the API answered `ret: -14`. Wait it out; the card shows when it resumes, and Retry is not offered for the duration.
 - **Nothing happens after confirming the owner**: only direct messages from that exact account id are answered, and only plain text.

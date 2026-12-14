@@ -55,6 +55,9 @@ function needPage(entry: PhoneConnectorEntry): ConnectorPage | null {
     case 'lark':
     case 'webhooks':
       return null
+    // Local Weixin has no phone page yet, as the other local connectors have none.
+    case 'weixin':
+      return null
   }
 }
 
