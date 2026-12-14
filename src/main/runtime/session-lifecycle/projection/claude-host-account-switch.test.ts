@@ -215,9 +215,9 @@ describe('isClaudePaneIdleForSwitch', () => {
     expect(idle({ providerSession: { key: 'session_id', id: 's0' } })).toBe(false)
     expect(idle({ state: 'working' })).toBe(false)
     expect(idle({ interrupted: true })).toBe(false)
-    expect(idle({ orchestration: { dispatchId: 'd1', dispatchStatus: 'running' } as never })).toBe(
-      false
-    )
+    expect(
+      idle({ orchestration: { taskId: 't1', dispatchId: 'd1', dispatchStatus: 'dispatched' } })
+    ).toBe(false)
     // Only a hook from the live process counts.
     expect(
       isClaudePaneIdleForSwitch([done], 's1', undefined, undefined, () => ({
