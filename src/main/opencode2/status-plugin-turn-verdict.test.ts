@@ -30,11 +30,11 @@ it('two stopped roots awaiting verdicts hold Idle for one window, not one each',
 it("the pane's Idle carries the newest failed root turn since the last Idle, once", () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the source declares exactly these bindings.
   const state = new Function(
-    `${getStatusPluginRuntimeStateSource().join('\n')}\nreturn { turnErrorBySessionID, takeTurnError, pending(props) { desiredStatus = 'idle'; statusDeliveryDirty = true; desiredStatusProperties = props } }`
+    `${getStatusPluginRuntimeStateSource().join('\n')}\nreturn { turnErrorBySessionID, takeTurnError, pending(props, delivered) { desiredStatus = 'idle'; statusDeliveryDirty = true; desiredStatusKey = 'idle:a'; deliveredStatusKey = delivered ? 'idle:a' : 'busy:a'; desiredStatusProperties = props } }`
   )() as {
     turnErrorBySessionID: Map<string, { sent: boolean; fields: Record<string, unknown> }>
     takeTurnError(preferredSessionID?: string): Record<string, unknown> | undefined
-    pending(props: Record<string, unknown>): void
+    pending(props: Record<string, unknown>, delivered: boolean): void
   }
   const quota = { root_state: 'done', root_turn_error_name: 'provider.quota' }
   const rateLimit = { ...quota, root_turn_error_name: 'provider.rate-limit' }
@@ -48,6 +48,9 @@ it("the pane's Idle carries the newest failed root turn since the last Idle, onc
   expect(state.takeTurnError('a')).toEqual(rateLimit)
   expect(state.takeTurnError('a')).toBeUndefined()
   // That Idle's post failed and waits to retry: a new Idle before the retry keeps its failure.
-  state.pending({ sessionID: 'a', ...rateLimit })
+  state.pending({ sessionID: 'a', ...rateLimit }, false)
   expect(state.takeTurnError('a')).toEqual(rateLimit)
+  // Once that Idle landed, a later re-post (another instance closing) goes out clean.
+  state.pending({ sessionID: 'a', ...rateLimit }, true)
+  expect(state.takeTurnError('a')).toBeUndefined()
 })
