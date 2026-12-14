@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
-import { chmod, mkdir, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app } from 'electron'
 import { parse } from 'yaml'
 import { runProcess } from '@topo/process-host'
+import { rm } from '../../filesystem/asar-transparent-fs'
 import { getReleaseDownloadUrl } from '../releases/updater-release-readiness'
 
 /**
@@ -146,6 +147,7 @@ export async function downloadUnsignedMacUpdate(
     throw new Error(`The release has no macOS ${process.arch} archive.`)
   }
   const workDir = join(app.getPath('temp'), `topo-update-${version}`)
+  // A retry finds the previous extraction, whose app.asar patched fs would recurse into.
   await rm(workDir, { recursive: true, force: true })
   await mkdir(workDir, { recursive: true })
   const zipPath = join(workDir, 'update.zip')
