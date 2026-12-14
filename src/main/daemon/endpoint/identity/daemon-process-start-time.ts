@@ -1,5 +1,5 @@
-import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { endianness } from 'node:os'
 import {
   getProcessOutputFields,
   iterateProcessOutputLines
@@ -8,21 +8,50 @@ import { getPsProcessIdentity } from './daemon-process-identity-query'
 
 export const START_TIME_TOLERANCE_MS = 1_500
 
+const AT_NULL = 0
+const AT_CLKTCK = 17
+
 let cachedLinuxTicksPerSecond: number | null = null
 
-// CLK_TCK is fixed for the kernel's lifetime; forking getconf per read blocked the main thread.
+export function parseLinuxAuxvClkTck(
+  auxv: Buffer,
+  options?: { wordSize?: 4 | 8; littleEndian?: boolean }
+): number | null {
+  const wordSize =
+    options?.wordSize ?? (process.arch.includes('64') || process.arch === 's390x' ? 8 : 4)
+  const littleEndian = options?.littleEndian ?? endianness() === 'LE'
+  const pairBytes = wordSize * 2
+  const readWord = (offset: number): number => {
+    if (wordSize === 8) {
+      return Number(littleEndian ? auxv.readBigUInt64LE(offset) : auxv.readBigUInt64BE(offset))
+    }
+    return littleEndian ? auxv.readUInt32LE(offset) : auxv.readUInt32BE(offset)
+  }
+  for (let offset = 0; offset + pairBytes <= auxv.length; offset += pairBytes) {
+    const type = readWord(offset)
+    const value = readWord(offset + wordSize)
+    if (type === AT_NULL) {
+      break
+    }
+    if (type === AT_CLKTCK) {
+      return Number.isSafeInteger(value) && value > 0 ? value : null
+    }
+  }
+  return null
+}
+
+// Read AT_CLKTCK from procfs instead of forking getconf synchronously on the main thread.
 function getLinuxTicksPerSecond(): number | null {
   if (cachedLinuxTicksPerSecond !== null) {
     return cachedLinuxTicksPerSecond
   }
-  const ticksPerSecond = Number(
-    execFileSync('getconf', ['CLK_TCK'], {
-      encoding: 'utf8',
-      timeout: 1_000
-    }).trim()
-  )
-  if (Number.isFinite(ticksPerSecond) && ticksPerSecond > 0) {
-    cachedLinuxTicksPerSecond = ticksPerSecond
+  try {
+    const ticksPerSecond = parseLinuxAuxvClkTck(readFileSync('/proc/self/auxv'))
+    if (ticksPerSecond !== null) {
+      cachedLinuxTicksPerSecond = ticksPerSecond
+    }
+  } catch {
+    return null
   }
   return cachedLinuxTicksPerSecond
 }

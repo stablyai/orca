@@ -45,10 +45,12 @@ export function ConnectWaiting({
         <Loader2 className="size-4 shrink-0 animate-spin" />
         {label}
       </p>
-      {action ?? (
+      {action === undefined ? (
         <Button size="sm" variant="ghost" onClick={onCancel}>
           {t('bots.connect.cancel', 'Cancel')}
         </Button>
+      ) : (
+        action
       )}
     </div>
   )

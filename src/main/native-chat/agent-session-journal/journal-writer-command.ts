@@ -30,6 +30,7 @@ import type {
   JournalDeadGenerationSettlementInput,
   JournalStaleSettlementInput,
   JournalPromptMutationInput,
+  JournalPromptDeliveredInput,
   JournalUnheldTurnsSettlementInput,
   JournalStartFailureSettlementInput,
   JournalItemAppendInput,
@@ -127,6 +128,7 @@ export type JournalWriterInputOperation =
     }
   | { kind: 'queue-update'; input: QueuedMessageUpdate }
   | { kind: 'queue-hold'; messageIds: readonly string[]; reason: QueuedMessageHoldReason }
+  | { kind: 'queue-return'; messageIds: readonly string[] }
   | { kind: 'queue-withdraw'; messageIds: readonly string[] }
   | { kind: 'queue-move'; input: { messageId: string } & AgentSessionQueuedMessageMoveAnchor }
   /** keepQueued releases a hold only: a card picked for another agent never joins the running turn. */
@@ -201,4 +203,4 @@ export type JournalWriterSettlementOperation =
   | { kind: 'dead-generation-settle'; input: JournalDeadGenerationSettlementInput }
   | { kind: 'unheld-turns-settle'; input: JournalUnheldTurnsSettlementInput }
   | { kind: 'start-failure-settle'; input: JournalStartFailureSettlementInput }
-  | { kind: 'prompt-mutate'; input: JournalPromptMutationInput }
+  | { kind: 'prompt-mutate'; input: JournalPromptMutationInput | JournalPromptDeliveredInput }

@@ -10,6 +10,7 @@ import {
   type BotConnectors
 } from '../../shared/bot-event-sources'
 import { CONNECTOR_SOURCE_NAMES } from '../../shared/connectors/external-conversation-link'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { RuntimeClientError } from '../runtime/connection/types'
 import * as own from './automation-own-trigger-spec'
 import { offeredEvents } from './automation-offered-events'
@@ -58,7 +59,7 @@ export function formatAutomationTriggerOptions(
     }
     if (source === 'gmail' || source === 'calendar') {
       return bot && !heard?.includes(source)
-        ? `${source}: none of these start ${bot.name}: Google is off for it. Its owner can turn it on with \`orca google bot "${bot.name}" --on\`.`
+        ? `${source}: none of these start ${bot.name}: Google is off for it. Its owner can turn it on with \`orca google bot ${quoteCliCommandArgument(bot.name)} --on\`.`
         : GOOGLE_TRIGGER_OPTIONS[source]
     }
     const words: Record<string, string> = EVENT_WORDS[source]

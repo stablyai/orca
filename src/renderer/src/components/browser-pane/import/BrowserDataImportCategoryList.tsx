@@ -22,6 +22,8 @@ type BrowserDataImportCategoryListProps = {
   effectiveSelection: BrowserDataImportSelection
   activeCategories: BrowserDataImportSelection
   onToggle: (category: BrowserImportCategory, checked: boolean) => void
+  /** Shown under the Cookies row while cookies are selected. */
+  cookiesDetail?: React.ReactNode
 }
 
 export function BrowserDataImportCategoryList({
@@ -33,7 +35,8 @@ export function BrowserDataImportCategoryList({
   importing,
   effectiveSelection,
   activeCategories,
-  onToggle
+  onToggle,
+  cookiesDetail
 }: BrowserDataImportCategoryListProps): React.JSX.Element {
   const t = useTranslate()
 
@@ -94,20 +97,12 @@ export function BrowserDataImportCategoryList({
           </>
         )
 
-        if (isRunningRow) {
-          return (
-            <div
-              key={category}
-              className="flex items-center justify-between gap-3 px-3.5 py-3 opacity-80"
-            >
-              {rowContent}
-            </div>
-          )
-        }
-
-        return (
+        const row = isRunningRow ? (
+          <div className="flex items-center justify-between gap-3 px-3.5 py-3 opacity-80">
+            {rowContent}
+          </div>
+        ) : (
           <label
-            key={category}
             htmlFor={switchId}
             className={cn(
               'flex items-center justify-between gap-3 px-3.5 py-3 transition-colors',
@@ -116,6 +111,12 @@ export function BrowserDataImportCategoryList({
           >
             {rowContent}
           </label>
+        )
+        return (
+          <div key={category}>
+            {row}
+            {category === 'cookies' && checked ? cookiesDetail : null}
+          </div>
         )
       })}
     </div>

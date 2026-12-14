@@ -184,6 +184,46 @@ describe('redactor — server-mode path redaction', () => {
     expect(span.exit.cause).toBe('Error: spawn git ENOENT in [redacted:path]')
   })
 
+  it.each([
+    {
+      name: 'unquoted //wsl.localhost and //wsl$ roots',
+      input: 'open //wsl.localhost/Ubuntu/home/alice/secret.txt and //wsl$/Debian/home/bob/x now',
+      expected: 'open [redacted:path] and [redacted:path] now'
+    },
+    {
+      name: "Orca's own //wsl/<distro> alias",
+      input: 'remap //wsl/ubuntu/home/alice/repo done',
+      expected: 'remap [redacted:path] done'
+    },
+    {
+      name: 'quoted roots with spaces',
+      input:
+        'read "//wsl.localhost/Ubuntu/My Docs/alice/secret.txt" and \'//wsl/ubuntu/My Docs/b.txt\' done',
+      expected: 'read [redacted:path] and [redacted:path] done'
+    },
+    {
+      name: 'escaped spaces',
+      input: 'read //wsl.localhost/Ubuntu/My\\ Docs/alice/secret.txt done',
+      expected: 'read [redacted:path] done'
+    },
+    {
+      name: 'label:// refusal codes',
+      input: 'folder_workspace_path_missing://wsl.localhost/Ubuntu/home/alice/repo',
+      expected: 'folder_workspace_path_missing:[redacted:path]'
+    },
+    {
+      name: 'lookalike hosts and https URLs',
+      input:
+        'keep //wsl.localhost.example.com/share, //wslfoo/x, https://wsl.localhost.example.com/a and https://github.com/stablyai/orca',
+      expected:
+        'keep //wsl.localhost.example.com/share, //wslfoo/x, https://wsl.localhost.example.com/a and https://github.com/stablyai/orca'
+    }
+  ])('redacts forward-slash WSL paths in server mode: $name', ({ input, expected }) => {
+    const once = redactString(input, 'server')
+    expect(once).toBe(expected)
+    expect(redactString(once, 'server')).toBe(once)
+  })
+
   it('redacts whole Windows and space-containing home paths without touching tilde prose', () => {
     const input =
       'read ~\\acme\\secret.txt and "~/My Notes/a.txt", \'~\\My Docs\\b.txt\', `~/My Notes/c.txt` and ~/My\\ Notes/d.txt'

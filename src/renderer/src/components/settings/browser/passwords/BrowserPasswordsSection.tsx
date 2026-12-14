@@ -219,8 +219,8 @@ function BrowserPasswordsProfile({
 
   return (
     <>
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0 space-y-0.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="min-w-0 grow basis-44 space-y-0.5">
           <Label>{getBrowserPasswordsSearchEntry(t).title}</Label>
           <p className="text-xs text-muted-foreground">
             {t(
@@ -230,7 +230,7 @@ function BrowserPasswordsProfile({
             )}
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
           <BrowserPasswordImportMenu
             browserProfileId={browserProfileId}
             disabled={actionsDisabled}

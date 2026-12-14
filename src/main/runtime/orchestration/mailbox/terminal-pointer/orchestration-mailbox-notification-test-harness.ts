@@ -17,7 +17,6 @@ import type {
 import { OrchestrationDb } from '../../db/orchestration-db'
 import type { RuntimeStore } from '../../../construction/runtime-store-contract'
 import { MAILBOX_REPO, mailboxLayoutStore } from './orchestration-mailbox-layout-store.test-fixture'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   bindPaneFirst,
   registerBoundPty
@@ -153,24 +152,20 @@ export async function createRuntime(
 ): Promise<MailboxNotificationHarness> {
   const restartedStore: RuntimeStore | null = options.restartOf?.['store'] ?? null
   const agentStatusRowListeners = new Set<(paneKey: string) => void>()
-  const runtime = new MailboxRuntime(
-    restartedStore ?? (ORCA_LAYOUT_OWNER_IS_MAIN ? mailboxLayoutStore() : null),
-    undefined,
-    {
-      getAgentStatusSnapshot: options.getAgentStatusSnapshot,
-      getAgentStatusSnapshotForPane: options.getAgentStatusSnapshotForPane,
-      getPublicAgentStatusSnapshotForPane: options.getPublicAgentStatusSnapshotForPane,
-      checkHookAgentPresence: options.checkHookAgentPresence,
-      subscribeAgentStatusRowChanges: (listener) => {
-        agentStatusRowListeners.add(listener)
-        return () => agentStatusRowListeners.delete(listener)
-      },
-      attestAgentHookCompatibilityAuthority: ({ paneKey }) =>
-        paneKey === PANE_KEY || paneKey.startsWith(`${SECOND_TAB_ID}:`)
-          ? { paneKey, source: 'current_hook' }
-          : null
-    }
-  )
+  const runtime = new MailboxRuntime(restartedStore ?? mailboxLayoutStore(), undefined, {
+    getAgentStatusSnapshot: options.getAgentStatusSnapshot,
+    getAgentStatusSnapshotForPane: options.getAgentStatusSnapshotForPane,
+    getPublicAgentStatusSnapshotForPane: options.getPublicAgentStatusSnapshotForPane,
+    checkHookAgentPresence: options.checkHookAgentPresence,
+    subscribeAgentStatusRowChanges: (listener) => {
+      agentStatusRowListeners.add(listener)
+      return () => agentStatusRowListeners.delete(listener)
+    },
+    attestAgentHookCompatibilityAuthority: ({ paneKey }) =>
+      paneKey === PANE_KEY || paneKey.startsWith(`${SECOND_TAB_ID}:`)
+        ? { paneKey, source: 'current_hook' }
+        : null
+  })
   const write = vi.fn(() => true)
   const requestRepaint = vi.fn(async (_ptyId: string) => true)
   const notifyAgentStatusRowChanged = (paneKey: string): void => {
@@ -240,7 +235,9 @@ export async function createRuntime(
         paneRuntimeId: 1,
         ptyId: PTY_ID
       }
-    ]
+    ],
+    // mountedLeaves tells main this pane is live rather than cold-parked.
+    mountedLeaves: [{ tabId: TAB_ID, leafId: LEAF_ID, paneRuntimeId: 1 }]
   })
   return { runtime, write, requestRepaint, notifyAgentStatusRowChanged }
 }
@@ -297,6 +294,10 @@ export async function registerSecondPane(
         paneRuntimeId: 2,
         ptyId: SECOND_PTY_ID
       }
+    ],
+    mountedLeaves: [
+      ...(includeFirstPane ? [{ tabId: TAB_ID, leafId: LEAF_ID, paneRuntimeId: 1 }] : []),
+      { tabId: SECOND_TAB_ID, leafId, paneRuntimeId: 2 }
     ]
   })
 }

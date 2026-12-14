@@ -18,7 +18,11 @@ import type {
 } from '../../../shared/native-chat/native-chat-types'
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpAgentError } from '../transport/acp-errors'
-import type { StructuredAgentListedSelection } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
+import type { AcpModelCommand } from './acp-model-command-dialect'
+import type {
+  StructuredAgentListedSelection,
+  StructuredAgentSwitchedEffort
+} from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
 import type {
   AvailableCommand,
@@ -44,9 +48,11 @@ export type AcpAdvertisedEfforts = {
   efforts: AgentSessionOptionChoice[]
   defaultEffort?: string
   declaredDefaultEffort?: string | null
+  levelVariants?: true
 }
 
-export type AcpListedModelChoice = { id: string; label: string; description?: string }
+type AcpListedModel = { id: string; label: string; description?: string }
+export type AcpListedModelChoice = AcpListedModel & { levelVariants?: true }
 
 export type AcpModelVariantFamilies = {
   collapseChoices(models: readonly AcpListedModelChoice[]): AcpListedModelChoice[]
@@ -161,6 +167,9 @@ export type AcpDialectNotification =
       >
       /** Failure came from an assistant reply chunk; hold until turn end and flush as text if more turn output follows. */
       provisionalFailure?: true
+      /** A held provisional failure fails the turn only when the prompt fails; any other end
+       *  flushes it as text. */
+      commitOnlyOnFailure?: true
       usage?: AgentSessionContextUsage
       /** A model response completed; see `usageAwaitsResponse`. */
       responded?: true
@@ -202,11 +211,6 @@ export type AcpPromptCancel = 'stop' | 'steer' | 'close'
 
 /** Undefined means a normally ended /compact succeeded. */
 export type AcpCompactionReply = { outcome: 'skipped' | 'failed'; detail: string }
-
-/** What the agent's own model command reported: the model it now runs, or why it refused. */
-export type AcpModelCommandReply =
-  | { applied: string }
-  | { refused: 'notSignedIn' | 'modelUnavailable'; detail: string }
 
 /** A listed chat model and the choices a CLI model id encodes for it. */
 export type AcpListedChatModel = {
@@ -252,6 +256,8 @@ export type AcpDialect = {
   /** A second `session/prompt` sent while one runs steers it in place without `session/cancel`;
    *  requires the agent to reply to the active prompt before emitting the steered prompt's updates. */
   promptSteers?: true
+  /** An advertised /steer command answers independently of the running prompt. */
+  steerCommand?: true
   /** Calls still running at a prompt's end were backgrounded, and the agent later resumes work
    *  unprompted to report them; that work arrives with no open turn. */
   reactiveWakeups?: true
@@ -260,6 +266,9 @@ export type AcpDialect = {
   /** Each model step ends with `usage_update` before any tool calls it requested; a later step in
    *  the same prompt after a visible reply with no tool call marks an in-turn wakeup boundary. */
   usageEndsModelStep?: true
+  /** A non-empty `plan` after a visible reply with no intervening tool call is a todo reminder
+   *  sending the agent back to work, so it marks an in-turn reply boundary (OMP). */
+  planEndsReply?: true
   /** The used count omits the system prompt until the session's first model response, so it is
    *  held back until one completes. */
   usageAwaitsResponse?: true
@@ -276,6 +285,8 @@ export type AcpDialect = {
   normalizeToolUpdate?(update: ToolCallUpdate): ToolCallUpdate
   /** A diff with no old text is a file the call created; others also omit it for edits. */
   diffNullOldTextIsNewFile?: true
+  /** The call's own input already shows its edits, so its `diffCount` diff items would show each file twice. */
+  diffRepeatsCall?(call: AgentJournalToolCallItem, diffCount: number): boolean
   toolName?(update: ToolCallUpdate): string | undefined
   toolBackgroundTasks?(
     update: ToolCallUpdate,
@@ -315,6 +326,7 @@ export type AcpDialect = {
   modelVariantFamilies?: AcpModelVariantFamilies
   /** A saved model id the chat lists as another row and effort, e.g. a family's level id. */
   listedSelection?: StructuredAgentListedSelection
+  switchedEffort?: StructuredAgentSwitchedEffort
   /** Native thinking choices remain valid across models; the agent clamps unsupported levels. */
   clampsUnlistedEffort?: true
   /** Opt-in because advertising forms changes agent behaviour; requests use the generic handlers. */
@@ -392,20 +404,11 @@ export type AcpDialect = {
   /** CLI efforts some of the chat server's models spell differently, as those models' ids. */
   chatEffortIds?: ReadonlyMap<string, string>
   /** The agent's own model command resolves selections its model option cannot name. */
-  modelCommand?: {
-    /** Only the model option's own "unknown model" refusal sends the value to the command. */
-    refusedByOption(error: AcpAgentError): boolean
-    /** The prompt failed because no model resolved, not because the agent is signed out. */
-    noModel(error: AcpAgentError): boolean
-    /** The first release whose command resolves what its option refuses; older ones take ids only. */
-    resolvesSelectorsFrom: string
-    text(value: string): string
-    reply(text: string): AcpModelCommandReply
-  }
+  modelCommand?: AcpModelCommand
   /** The agent reads a mentioned file only from a resource link, not from `@path` text. */
   linksFileMentions?: true
   /** The agent runs slash commands named mid-prompt; this escapes them in context Orca prepends to
-   *  a message (not the person's own words) and in the whole naming turn. */
+   *  a message or quotes in it (not the person's own words) and in the whole naming turn. */
   escapeContextCommands?(text: string): string
   /** The agent joins a prompt's text blocks with nothing between them, so Orca ends each one that
    *  another follows with a break. */

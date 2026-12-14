@@ -1,4 +1,8 @@
-import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  AntigravityChatBilledMethod,
+  ProviderRateLimits,
+  RateLimitState
+} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import { AccountUsagePublication } from './account-usage-publication'
 import { RateLimitServiceReadings } from './service-readings'
@@ -12,6 +16,62 @@ export abstract class RateLimitServicePublication extends RateLimitServiceReadin
 
   setAccountUsageDeltasEnabled(read: () => boolean): void {
     this.accountUsageDeltasEnabled = read
+  }
+
+  private antigravityChatBilledMethod: () => AntigravityChatBilledMethod | undefined = () =>
+    undefined
+  private billedAntigravity: { source: ProviderRateLimits; published: ProviderRateLimits } | null =
+    null
+
+  /** Chats can bill a key or gcloud instead of the account whose plan the windows show. */
+  followAntigravityChatBilling(
+    read: () => AntigravityChatBilledMethod | undefined,
+    onChanged: (listener: () => void) => unknown
+  ): void {
+    this.antigravityChatBilledMethod = read
+    let published = read()
+    // A save that keeps the billed source, or a host with usage off, has nothing new to show.
+    onChanged(() => {
+      const next = read()
+      if (next !== published) {
+        published = next
+        if (this.isProviderUsageEnabled('antigravity')) {
+          this.pushToRenderer()
+        }
+      }
+    })
+  }
+
+  /** The Antigravity reading clients get. While chats bill a key or gcloud it names that source
+   *  and carries no plan windows, which chats don't spend. One object per reading, so
+   *  republishing re-renders nothing. */
+  protected publishedAntigravity(): ProviderRateLimits | null {
+    const source = this.state.antigravity
+    const method = this.antigravityChatBilledMethod()
+    // A provider whose usage is turned off stays off.
+    if (!source || !method || !this.isProviderUsageEnabled('antigravity')) {
+      return source
+    }
+    const kept = this.billedAntigravity
+    if (kept?.source === source && kept.published.usageMetadata?.chatBilledMethod === method) {
+      return kept.published
+    }
+    const published: ProviderRateLimits = {
+      provider: 'antigravity',
+      session: null,
+      weekly: null,
+      updatedAt: source.updatedAt,
+      error: null,
+      status: 'unavailable',
+      // Which runtime answered still routes a WSL workspace to this reading.
+      usageMetadata: {
+        chatBilledMethod: method,
+        readingAccount: source.usageMetadata?.readingAccount,
+        authProvenance: source.usageMetadata?.authProvenance
+      }
+    }
+    this.billedAntigravity = { source, published }
+    return published
   }
 
   private publicationPending = false
@@ -42,6 +102,7 @@ export abstract class RateLimitServicePublication extends RateLimitServiceReadin
   }
 
   protected abstract getStateForAccountStream(): Promise<AccountStreamUsage>
+  protected abstract isProviderUsageEnabled(provider: 'antigravity'): boolean
 
   protected pushToRenderer(): void {
     const prev = this.lastSwitchState
@@ -131,7 +192,11 @@ export abstract class RateLimitServicePublication extends RateLimitServiceReadin
           continue
         }
         this.publicationPending = false
-        if (!this.stateListeners.size && (!this.mainWindow || this.mainWindow.isDestroyed())) {
+        if (
+          !this.stateListeners.size &&
+          !this.publishStateToWindows &&
+          (!this.mainWindow || this.mainWindow.isDestroyed())
+        ) {
           continue
         }
         const claudeGeneration = this.claudeFetchGeneration
@@ -172,7 +237,9 @@ export abstract class RateLimitServicePublication extends RateLimitServiceReadin
             // One failing listener must not interrupt delivery.
           }
         }
-        if (this.mainWindow && !this.mainWindow.isDestroyed()) {
+        if (this.publishStateToWindows) {
+          this.publishStateToWindows(state.rateLimits)
+        } else if (this.mainWindow && !this.mainWindow.isDestroyed()) {
           this.mainWindow.webContents.send('rateLimits:update', state.rateLimits)
         }
       }

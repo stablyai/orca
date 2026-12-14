@@ -1,15 +1,17 @@
 import './constants'
 import { ORCA_BROWSER_PARTITION } from '../browser/browser-session-partition'
 import type { ExecutionHostId } from '../execution-host/execution-host'
+import type { HostCopyCode } from '../host-copy/host-copy'
 import type { OrcaCloudCapabilities } from './orca-cloud-capabilities'
 import type { OrcaManagedAuthGateState } from './orca-managed-policy'
 
 export const ORCA_PROFILE_INDEX_SCHEMA_VERSION = 1
 export const DEFAULT_LOCAL_ORCA_PROFILE_ID = 'local-default'
 export const DEFAULT_LOCAL_ORCA_PROFILE_NAME = 'Personal'
-/** Main -> renderer push when the stored auth status changed without the renderer asking. */
-export const ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL = 'orcaProfiles:authStatusChanged'
-export const ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL = 'orcaProfiles:signInProgressChanged'
+export {
+  ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL,
+  ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL
+} from './orca-profile-channels'
 const LEGACY_ORCA_BROWSER_SESSION_PARTITION_PREFIX = 'persist:orca-browser-session-'
 
 export type OrcaProfileAvatar = {
@@ -28,6 +30,12 @@ export type OrcaProfileCloudSummary = {
   activeOrgId?: string
   activeOrgName?: string
   linkedAt: number
+  lastAgentCliLock?: {
+    profileId: string
+    userId: string
+    cloudProfileId: string
+    mode: 'not_governed' | 'member' | 'off' | 'remind' | 'auto' | 'unknown'
+  }
 }
 
 export type OrcaCloudOrgSummary = {
@@ -45,6 +53,8 @@ export type OrcaProfileAuthState = 'local' | 'unconfigured' | 'connected' | 'rec
 export type OrcaProfileAuthStatus = {
   activeProfileId: string
   configured: boolean
+  /** Configured Orca Cloud sign-in origin (e.g. production or staging), when cloud auth is configured. */
+  signInOrigin?: string
   state: OrcaProfileAuthState
   persistence: OrcaCloudSessionPersistence
   cloud?: OrcaProfileCloudSummary
@@ -179,6 +189,9 @@ export type ConnectCurrentOrcaProfileResult =
       status: 'failed'
       auth: OrcaProfileAuthStatus
       error: string
+      /** A HOST_COPY code for `error`, so a client can show it in its own language. */
+      errorCode?: HostCopyCode
+      errorParams?: Record<string, string>
     }
 
 export type CreateCloudLinkedOrcaProfileResult =
@@ -243,71 +256,6 @@ export type RefreshCurrentOrcaProfileAuthResult =
       auth: OrcaProfileAuthStatus
       error: string
     }
-
-// Mirror the server’s fixed role enum so UI options cannot drift from accepted API values.
-export type OrcaOrgRole = 'owner' | 'admin' | 'member'
-
-export type OrcaOrgMember = {
-  // Provisioned teammates without sign-in have no userId; disable mutations requiring that key.
-  userId: string | null
-  email: string
-  displayName?: string
-  role: OrcaOrgRole
-}
-
-export type OrcaOrgPendingInvite = {
-  email: string
-  role: OrcaOrgRole
-  createdAt: number
-}
-
-export type OrcaOrgMembersRoster = {
-  members: OrcaOrgMember[]
-  pendingInvites: OrcaOrgPendingInvite[]
-  viewerRole: OrcaOrgRole
-  canManageMembers: boolean
-}
-
-export type OrcaProfileOrgMembersListArgs = {
-  orgId: string
-}
-
-export type OrcaProfileOrgMemberInviteArgs = {
-  orgId: string
-  email: string
-  role: OrcaOrgRole
-}
-
-export type OrcaProfileOrgInviteRevokeArgs = {
-  orgId: string
-  email: string
-}
-
-export type OrcaProfileOrgMemberChangeRoleArgs = {
-  orgId: string
-  userId: string
-  role: OrcaOrgRole
-}
-
-export type OrcaProfileOrgMemberRemoveArgs = {
-  orgId: string
-  userId: string
-}
-
-export type OrcaProfileOrgMembersListResult =
-  | { status: 'ok'; roster: OrcaOrgMembersRoster }
-  | { status: 'unconfigured' | 'reconnect-required' }
-  | { status: 'failed'; error: string }
-
-export type OrcaOrgInviteConflictReason = 'already_member' | 'already_invited'
-export type OrcaOrgMutationInvalidReason = 'cannot_change_own_role' | 'cannot_remove_self'
-
-export type OrcaProfileOrgMemberMutationResult =
-  | { status: 'ok' }
-  | { status: 'unconfigured' | 'reconnect-required' | 'forbidden' | 'not-found' }
-  | { status: 'conflict'; reason: OrcaOrgInviteConflictReason }
-  | { status: 'invalid'; reason: OrcaOrgMutationInvalidReason }
-  | { status: 'failed'; error: string }
 
 export function createDefaultLocalOrcaProfile(now: number): OrcaProfileSummary {
   return {

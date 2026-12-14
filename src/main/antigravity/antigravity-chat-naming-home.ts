@@ -8,6 +8,7 @@ import {
   type AgentSessionAccountHome
 } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { resolveAntigravityChatAuthConfig } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 import { agyCredentialPresence } from './agy-credential-presence'
 import { antigravityKeyringFallbackMarker } from './native-credential-backend'
 import { agySignsInWithPersonalGoogle, isAntigravityHostAccountHome } from './antigravity-host-acp'
@@ -83,7 +84,9 @@ export async function admitsAntigravityNaming(
   if (await exists(antigravityKeyringFallbackMarker(user))) {
     return false
   }
-  const presence = await agyCredentialPresence(user)
+  const presence = await agyCredentialPresence(user, {
+    env: resolveProviderChildEnv(launch, process.env)
+  })
   const google = method === 'oauth-personal' || method === 'oauth-business'
   return presence === 'present' || (presence === 'absent' && !google)
 }

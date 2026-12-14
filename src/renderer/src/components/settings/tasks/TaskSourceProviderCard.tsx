@@ -98,7 +98,7 @@ export function TaskSourceProviderCard({
           {icon}
         </span>
 
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="min-w-0 grow basis-40 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-sm font-semibold text-foreground">{name}</p>
             <IntegrationStatusPill tone={TASK_PROVIDER_SETUP_STATUS_TONE[status]}>
@@ -116,7 +116,7 @@ export function TaskSourceProviderCard({
           <p className="text-xs text-muted-foreground">{description}</p>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-2">
           {!expanded ? (
             <Button
               type="button"
