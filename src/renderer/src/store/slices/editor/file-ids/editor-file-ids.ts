@@ -177,7 +177,11 @@ export function isEditorFileIdOccupiedByOtherOwner(
   if (isSameEditorOwner(file, worktreeId, runtimeEnvironmentId)) {
     return false
   }
-  return file.id === filePath || file.markdownPreviewSourceFileId === filePath
+  return (
+    file.id === filePath ||
+    file.markdownPreviewSourceFileId === filePath ||
+    file.id === `markdown-preview::${filePath}`
+  )
 }
 
 export function matchesEditorMode(
@@ -192,7 +196,7 @@ export function getReusableOpenFileModes(mode: OpenFile['mode']): readonly OpenF
   return [mode]
 }
 
-export function resolveMarkdownPreviewSourceFileId(
+export function resolveMarkdownPreviewTarget(
   state: AppState,
   file: Pick<
     OpenFile,
@@ -203,22 +207,58 @@ export function resolveMarkdownPreviewSourceFileId(
     | 'terminalArtifactGrantId'
     | 'operationProvenance'
   >,
-  runtimeEnvironmentId: string | null | undefined
-): string {
-  const existingPreviewSourceId = findReusableEditorFile(state, file, runtimeEnvironmentId, [
-    'markdown-preview'
-  ])?.markdownPreviewSourceFileId
-  const existingEditId =
-    existingPreviewSourceId === undefined
-      ? findReusableEditorFile(state, file, runtimeEnvironmentId, ['edit'])?.id
+  runtimeEnvironmentId: string | null | undefined,
+  explicitSourceFileId?: string
+): { id: string; sourceFileId: string } {
+  const explicitSource =
+    explicitSourceFileId !== undefined
+      ? state.openFiles.find((open) => open.id === explicitSourceFileId)
       : undefined
-  return (
-    existingPreviewSourceId ??
-    existingEditId ??
+  const fileWithSourceAuthority = explicitSource
+    ? {
+        ...file,
+        externalSshTargetId: file.externalSshTargetId ?? explicitSource.externalSshTargetId,
+        terminalArtifactGrantId:
+          file.terminalArtifactGrantId ?? explicitSource.terminalArtifactGrantId,
+        operationProvenance: file.operationProvenance ?? explicitSource.operationProvenance
+      }
+    : file
+  const existingPreview =
+    (explicitSourceFileId !== undefined
+      ? state.openFiles.find(
+          (open) =>
+            open.mode === 'markdown-preview' &&
+            isSameEditorOwner(open, file.worktreeId, runtimeEnvironmentId) &&
+            (open.markdownPreviewSourceFileId === explicitSourceFileId ||
+              open.id === `markdown-preview::${explicitSourceFileId}`)
+        )
+      : undefined) ??
+    findReusableEditorFile(state, fileWithSourceAuthority, runtimeEnvironmentId, [
+      'markdown-preview'
+    ])
+  const fileWithPreviewAuthority =
+    existingPreview && explicitSourceFileId === undefined
+      ? {
+          ...file,
+          externalSshTargetId: file.externalSshTargetId ?? existingPreview.externalSshTargetId,
+          terminalArtifactGrantId:
+            file.terminalArtifactGrantId ?? existingPreview.terminalArtifactGrantId,
+          operationProvenance: file.operationProvenance ?? existingPreview.operationProvenance
+        }
+      : fileWithSourceAuthority
+  const liveEditId =
+    explicitSourceFileId ??
+    findReusableEditorFile(state, fileWithPreviewAuthority, runtimeEnvironmentId, ['edit'])?.id
+  const sourceFileId =
+    liveEditId ??
+    existingPreview?.markdownPreviewSourceFileId ??
     resolveEditorFileIdForOwner(state, file.filePath, file.worktreeId, runtimeEnvironmentId, [
       'edit'
     ])
-  )
+  return {
+    id: existingPreview?.id ?? `markdown-preview::${sourceFileId}`,
+    sourceFileId
+  }
 }
 
 export function resolveEditorFileIdForOwner(
