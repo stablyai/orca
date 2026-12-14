@@ -4,7 +4,10 @@ import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
 } from '../../../shared/agent-accounts/managed-account-types'
-import type { ClaudeHostSelectionChange } from '../../../shared/agent-accounts/claude/claude-pane-account-folder'
+import type {
+  ClaudeHostAskNotice,
+  ClaudeHostSelectionChange
+} from '../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type { AntigravityAccountSelectionChange } from '../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { CodexConfigSyncStatus } from '../../../shared/agent-accounts/codex/codex-config-sync-types'
 import type {
@@ -85,6 +88,7 @@ export type ClaudeAccountsApi = {
     heldPtyIds: string[]
   }) => Promise<ClaudeHostRunningSessionsMove | undefined>
   onSelectedElsewhere?: (callback: (change: ClaudeAccountSelectionChange) => void) => () => void
+  onHostAskChanged?: (callback: (notice: ClaudeHostAskNotice) => void) => () => void
 }
 
 export type AntigravityAccountsApi = {

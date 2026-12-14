@@ -41,6 +41,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
   private askedClaudeMove: AskedClaudeMove | undefined
   /** Counts the switches that moved the host's account: a plan from before the latest opens no Ask. */
   private claudeHostSwitches = 0
+  private claudeHostChange: ClaudeHostSelectionChange | undefined
 
   /** A window moves its own panes and hands over the rest; a host without one moves them all. */
   protected onClaudeAccountSelected(
@@ -71,6 +72,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     if (answered || claudeHostAccountSwitch(change).movesHost) {
       this.askedClaudeMove = undefined
       this.claudeHostSwitches += 1
+      this.claudeHostChange = move
     }
     const hostSwitch = this.claudeHostSwitches
     // The switch is already saved: a failed plan must not fail its reply.
@@ -199,6 +201,22 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     return panes
   }
 
+  /** An idle move refused at its stop joins the latest switch's Ask, which the window shows again. */
+  private reaskClaudePane(ptyId: string): void {
+    const change = this.askedClaudeMove?.change ?? this.claudeHostChange
+    if (!change || this.store?.getSettings().claudeAccountSwitchRunningSessions === 'keep') {
+      return
+    }
+    const askId = this.askedClaudeMove?.askId ?? String(this.claudeHostSwitches)
+    const ptyIds = new Set(this.askedClaudeMove?.ptyIds).add(ptyId)
+    this.askedClaudeMove = { change, askId, ptyIds }
+    const count = ptyIds.size
+    this.notifier?.claudeHostAskChanged?.({
+      change,
+      move: { restarting: 0, notMoved: count, canRestart: count, askId }
+    })
+  }
+
   private async restartClaudePanes(panes: readonly ClaudePaneRestart[]): Promise<void> {
     for (const { pty, paneKey, session, whileIdle } of panes) {
       let requeued = false
@@ -270,18 +288,25 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
       const epoch = this.claudeSelectionEpoch
       const restarting = ptyId
       const replacement = attempt > 0 || whileIdle === 'replacement'
+      let idleRefused = false
       const result = await this.restartAgentPaneInPlace(
         restarting,
         { agent: 'claude', providerSession: session, ...(whileIdle && { alreadyAtRest: true }) },
         () => this.claudePaneStillMoves(restarting, session, replacement),
         // Typing, a new turn or a viewer that arrived during the awaits keeps it where it is.
-        (current) =>
-          !whileIdle ||
-          (replacement
-            ? this.claudeReplacementUntouched(current)
-            : this.claudePaneIdleForAsk(current, session.id))
+        (current) => {
+          idleRefused =
+            whileIdle !== undefined &&
+            !(replacement
+              ? this.claudeReplacementUntouched(current)
+              : this.claudePaneIdleForAsk(current, session.id))
+          return !idleRefused
+        }
       )
       if (!result.ok) {
+        if (idleRefused) {
+          this.reaskClaudePane(restarting)
+        }
         // After a stop (create_failed) the pane shows a failed start; a view or Start resumes it.
         console.warn('[runtime] a Claude terminal did not move to the selected account', {
           ptyId: restarting,

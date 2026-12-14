@@ -28,6 +28,7 @@ import {
 import { moveUnheldClaudeSessions } from './claude-account-switch-unheld-sessions'
 import {
   claudeLaunchAccountId,
+  type ClaudeHostAskNotice,
   type ClaudeHostFolders
 } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import {
@@ -95,6 +96,22 @@ export const answerClaudeAccountSwitchPrompt: AccountSwitchPromptAnswer = (
 export type ClaudeAccountSnapshot = {
   state: ClaudeHostFolders
   accountId: string | null
+}
+
+/** The host kept a terminal it meant to move unasked: offer its open Ask's Restart, as after the switch. */
+export function reaskUnheldClaudeSessions({ change, move }: ClaudeHostAskNotice): void {
+  const ownerKey = hostOwnerKey({ kind: 'local' })
+  const generation = hostAskGenerationByOwner.get(ownerKey)
+  const restart = () =>
+    hostAskGenerationByOwner.get(ownerKey) === generation
+      ? moveUnheldClaudeSessions({
+          ...change,
+          runningSessions: 'restart',
+          answersAskFor: change.after.accountId,
+          ...(move.askId ? { answersAskId: move.askId } : {})
+        })
+      : Promise.resolve(undefined)
+  announceHostMove(move, change.before, change.after, restart, hostAskToastId(ownerKey))
 }
 
 /** After account selection applies, ask/restart/retain sessions on the outgoing account; show-confirmation leaves the caller’s toast. */

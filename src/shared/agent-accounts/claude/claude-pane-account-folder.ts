@@ -1,5 +1,6 @@
 import type {
   ClaudeAccountSelectionChange,
+  ClaudeHostRunningSessionsMove,
   ClaudeManagedAccount,
   ClaudeRateLimitAccountsState
 } from '../managed-account-types'
@@ -41,6 +42,12 @@ export type ClaudeHostFolders = Pick<
 export type ClaudeHostSelectionChange = Omit<ClaudeAccountSelectionChange, 'before' | 'after'> & {
   before: { state: ClaudeHostFolders; accountId: string | null }
   after: { state: ClaudeHostFolders; accountId: string | null }
+}
+
+/** The host's open Ask grew after its reply: a terminal it meant to move unasked got input first. */
+export type ClaudeHostAskNotice = {
+  change: ClaudeHostSelectionChange
+  move: ClaudeHostRunningSessionsMove
 }
 
 /** Where a pane's Claude keeps its config, read from its transcript path. */

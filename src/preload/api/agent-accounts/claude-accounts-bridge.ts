@@ -3,7 +3,10 @@ import type {
   ClaudeAccountSelectionChange,
   ClaudeHostRunningSessionsMove
 } from '../../../shared/agent-accounts/managed-account-types'
-import type { ClaudeHostSelectionChange } from '../../../shared/agent-accounts/claude/claude-pane-account-folder'
+import type {
+  ClaudeHostAskNotice,
+  ClaudeHostSelectionChange
+} from '../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type { PreloadApi } from '../../api-types'
 
 export const claudeAccountsApi = {
@@ -34,5 +37,11 @@ export const claudeAccountsApi = {
       callback(change)
     ipcRenderer.on('claudeAccounts:selectedElsewhere', listener)
     return () => ipcRenderer.removeListener('claudeAccounts:selectedElsewhere', listener)
+  },
+  onHostAskChanged: (callback: (notice: ClaudeHostAskNotice) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, notice: ClaudeHostAskNotice) =>
+      callback(notice)
+    ipcRenderer.on('claudeAccounts:hostAskChanged', listener)
+    return () => ipcRenderer.removeListener('claudeAccounts:hostAskChanged', listener)
   }
 } satisfies PreloadApi['claudeAccounts']
