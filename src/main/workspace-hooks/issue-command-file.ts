@@ -1,7 +1,8 @@
 // .orca/issue-command is local; orca.yaml supplies the tracked project default.
 import { readFileSync, existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
-import { lstat, readFile, realpath } from 'node:fs/promises'
+import { lstat, readFile, realpath, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
+import { replaceLocalFileBytesIfUnchanged } from '../filesystem/local-file-io/local-disk-bytes-replace'
 import { loadHooks, loadHooksAsync } from './hooks'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
 import {
@@ -211,7 +212,15 @@ export async function writeIssueCommand(
     if (!(await isIssueCommandIgnoredByGit(repoPath, options))) {
       ensureOrcaDirIgnored(repoPath)
     }
-    writeFileSync(filePath, `${trimmed}\n`, 'utf-8')
+    // A partial in-place write would leave a truncated override; swap a complete temp file in instead.
+    const written = await replaceLocalFileBytesIfUnchanged(
+      filePath,
+      (tempPath) => writeFile(tempPath, `${trimmed}\n`, 'utf8'),
+      {}
+    )
+    if (!written.ok) {
+      throw new Error('Could not replace the issue command file')
+    }
   } catch (err) {
     console.error('[hooks] Failed to write issue command:', err)
     throw err

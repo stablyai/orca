@@ -5,14 +5,28 @@ import { revealPairedClientWindow } from './paired-client-window-reveal'
 // Reuse stored pairing on relaunch; re-pairing would mint a second credential/device identity.
 export async function selectPairedRuntimeEnvironment(
   page: Page,
-  args: { name: string; pairingUrl: string; reusedProfile: boolean }
+  args: { name: string; pairingUrl: string; reusedProfile: boolean; allowOffline?: boolean }
 ): Promise<string> {
-  return page.evaluate(async ({ name, pairingUrl, reusedProfile }) => {
+  return page.evaluate(async ({ name, pairingUrl, reusedProfile, allowOffline }) => {
     const store = window.__store
     if (!store) {
       throw new Error('Paired desktop store is unavailable')
     }
     const existing = reusedProfile ? await window.api.runtimeEnvironments.list() : []
+    if (allowOffline && reusedProfile) {
+      const environmentId = existing[0]?.id
+      if (!environmentId) {
+        throw new Error(
+          'Offline relaunch requires an already-paired runtime environment in the reused profile'
+        )
+      }
+      store.getState().setRuntimeEnvironments(existing)
+      await store
+        .getState()
+        .refreshRuntimeEnvironmentStatus(environmentId)
+        .catch(() => false)
+      return environmentId
+    }
     const environmentId =
       existing[0]?.id ??
       (

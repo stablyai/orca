@@ -10,7 +10,10 @@ import type {
 } from '../host/structured-agent-session-host-types'
 import { adapterSupportsCreateIfDeclared } from '../providers/structured-agent-session-provider-support'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
-import { structuredAgentSessionChildOwesWork } from '../recovery/structured-agent-session-outgrown-child'
+import {
+  structuredAgentSessionChildOwesWakeUp,
+  structuredAgentSessionChildOwesWork
+} from '../recovery/structured-agent-session-outgrown-child'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
 import * as switchRecord from '../../../runtime/agent-session/records/agent-session-record-provider-switch'
 import {
@@ -46,6 +49,43 @@ export function hostSupportsTargetAgent(
     deps.agents.definition(agent) !== null &&
     adapterSupportsCreateIfDeclared(deps.adapter, record.location, agent)
   )
+}
+
+export type ProviderSwitchOwedWorkBlock = 'workerTaskOpen' | 'backgroundTasksRunning'
+
+/** Persistent work on the outgoing agent that would park handover past turn end. */
+export async function sessionProviderSwitchOwedWorkBlock(
+  context: ProviderSwitchHostContext,
+  sessionId: string,
+  session: StructuredAgentSessionHostSession | undefined,
+  options?: { skipChildWork?: boolean }
+): Promise<ProviderSwitchOwedWorkBlock | null> {
+  const record = context.deps.store.getConversation(sessionId)
+  if (record !== null && context.deps.hasOpenDispatch?.(record) === true) {
+    return 'workerTaskOpen'
+  }
+  if (options?.skipChildWork || !session) {
+    return null
+  }
+  if (context.childWorkOpen(sessionId)) {
+    return 'backgroundTasksRunning'
+  }
+  if (context.readChildWork(sessionId)?.some((work) => work.settledAt !== undefined)) {
+    const workHost = { store: context.deps.store, sessions: context.sessions }
+    const current = await readHostStructuredAgentSessionWork(workHost, sessionId, {
+      kind: 'child-work'
+    })
+    if (
+      context.childWorkOpen(sessionId) ||
+      structuredAgentSessionChildOwesWakeUp(
+        current.newestTurnCompletedAt,
+        context.readChildWork(sessionId)
+      )
+    ) {
+      return 'backgroundTasksRunning'
+    }
+  }
+  return null
 }
 
 export async function sessionOwesWorkForProviderSwitch(

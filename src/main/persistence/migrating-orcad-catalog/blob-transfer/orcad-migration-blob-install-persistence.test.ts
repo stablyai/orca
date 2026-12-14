@@ -152,14 +152,16 @@ describe('OrcadMigrationBlobInstallPersistence terminal history', () => {
     syscalls.length = 0
 
     persistence.installPendingOrcadMigrationReceivedBlobs()
-    const claimed = await claimMovedPaneHistorySession(
-      async () => ({ connectionId: null }),
-      persistence,
-      { worktreeId, tabId, leafId }
-    )
+    const claimed = await claimMovedPaneHistorySession({
+      worktreeId,
+      tab: { parentTabId: tabId, leafId },
+      session: runtime.state.workspaceSession,
+      resolveLaunchScope: async () => ({ connectionId: null }),
+      store: persistence
+    })
 
     const sessionId = movedPaneHistorySessionId(worktreeId, paneKey)
-    expect(claimed).toBe(sessionId)
+    expect(claimed.sessionId).toBe(sessionId)
     const sessionDir = join(historyRoot, getHistorySessionDirName(sessionId))
     const firstSteps = [
       ...new Set(

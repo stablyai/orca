@@ -82,13 +82,13 @@ export function BranchPrefixSetting({
               )}
         </p>
       </div>
-      <div className="flex w-fit gap-1 rounded-md border border-border/50 p-1">
+      <div className="flex w-fit max-w-full flex-wrap gap-1 rounded-md border border-border/50 p-1">
         {(['git-username', 'custom', 'none'] as const).map((option) => (
           <button
             key={option}
             disabled={!ready}
             onClick={() => void strategy.update(option)}
-            className={`rounded-sm px-3 py-1 text-sm transition-colors disabled:pointer-events-none disabled:opacity-50 ${
+            className={`grow rounded-sm px-3 py-1 text-sm transition-colors disabled:pointer-events-none disabled:opacity-50 ${
               branchPrefix === option
                 ? 'bg-accent font-medium text-accent-foreground'
                 : 'text-muted-foreground hover:text-foreground'
