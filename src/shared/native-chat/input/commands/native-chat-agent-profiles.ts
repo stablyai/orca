@@ -159,8 +159,12 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     keepsScannedSkills: true,
     expandsSlashCommandsFromText: true
   },
-  // Orca knows no Qoder skill folders yet; live sessions report their own commands.
-  qoder: null,
+  // Qoder reports skills only once a session starts, so resting chats rely on the scan.
+  qoder: {
+    skillPrefix: '/',
+    skillSourceOwner: 'qoder'
+  },
+  // Orca defines no qoder-cn skill roots; only its session reports the skills it loads.
   'qoder-cn': null
 }
 
