@@ -564,6 +564,24 @@ describe('a Home Chat for each person', () => {
     expect(activeTab()).toBe('side-chat')
   })
 
+  it('starts a new Home from its handoff, ahead of mail sent while it resets', async () => {
+    const { chats, host } = await setup()
+    const sent: { sessionId: string; body: string }[] = []
+    const send = host.send.bind(host)
+    host.send = async (caller, params) => {
+      sent.push({ sessionId: params.envelope.sessionId, body: JSON.stringify(params.body) })
+      return send(caller, params)
+    }
+    const resetting = chats.reset('bot-1', 'owner', 'Open: the PR 12 review.')
+    // Mail for the Home arrives while the reset still holds it.
+    void chats.sendToChat('bot-1', 'owner', 'A worker report').catch(() => {})
+    const next = await resetting
+    await vi.waitFor(() => expect(sent).toHaveLength(2))
+    expect(sent.map((entry) => entry.sessionId)).toEqual([next, next])
+    expect(sent[0].body).toContain('Open: the PR 12 review.')
+    expect(sent[1].body).toContain('A worker report')
+  })
+
   it('makes the old Home active again when its replacement cannot be made', async () => {
     const { chats, makeActive, activeTab, failCreates } = await setup()
     makeActive(HOST_TEST_SESSION)

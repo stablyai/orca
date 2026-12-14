@@ -101,11 +101,13 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     hidden: true,
     summary:
       'Start a new Home Chat: the bot forgets this conversation but keeps its soul and memory',
-    usage: 'orca bot new-chat [--bot <name>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot'],
+    usage: 'orca bot new-chat [--bot <name>] [--seed <text> | --seed-file <path|->] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'seed', 'seed-file'],
     notes: [
-      'The old chat stays in history. Run from a bot’s Home Chat it starts that bot’s, once its owner asks.'
-    ]
+      'The old chat stays in history. Run from a bot’s Home Chat it starts that bot’s, once its owner asks.',
+      '--seed or --seed-file carries a handoff into the new Home Chat: it is that chat’s first turn, ahead of any mail, after SOUL.md and MEMORY.md load. Pass - to read it from stdin.'
+    ],
+    examples: ['orca bot new-chat --bot ranger --seed-file handoff.md']
   },
   {
     path: ['bot', 'memory', 'forget'],

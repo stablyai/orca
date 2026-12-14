@@ -31,6 +31,7 @@ import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/st
 import { createStructuredAgentSessionForWorktree } from '../runtime/rpc/methods/structured-sessions/creation/structured-agent-session-create'
 import { createBackgroundStructuredAgentSession } from '../runtime/rpc/methods/structured-agent-session-create-background'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
+import { admitBotChatSeed, admittingHost } from './bot-chat-admission'
 import type { StructuredAgentSessionCloseOutcome } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import type { BotController } from './bot-controller'
 import {
@@ -148,13 +149,19 @@ export function botChatSessions(deps: BotChatDependencies) {
     )
 
   /** Starts a new Home for that person; the old conversation stops and leaves the tab bar but stays
-   *  in history. Holds the retired Home's session key too, so a send into it can't race the close. */
-  const reset = (botId: string, of: BotHomeOf): Promise<string> =>
+   *  in history. Holds the retired Home's session key too, so a send into it can't race the close.
+   *  With `seed`, the new Home's first turn is that handoff, admitted before the Home's lock is let
+   *  go, so no mail reaches the new Home ahead of it. */
+  const reset = (botId: string, of: BotHomeOf, seed?: string): Promise<string> =>
     underLock(homeLockKey(botId, of), botId, async (host, bot) => {
       const retiring = botHome(bot, of)
       const key = sessionLockKey(botId, retiring ? botHomeRootOf(host)(retiring) : '')
       const sessionId = await runKeyedSerializedOperation(queues, key, () => replace(host, bot, of))
-      return shown(host, bot, of, sessionId)
+      const next = await shown(host, bot, of, sessionId)
+      if (seed) {
+        await admitBotChatSeed(host, botId, next, seed)
+      }
+      return next
     })
 
   const adoptContinuedHome = (botId: string, of: BotHomeOf, replaced: string, next: string) =>
@@ -178,12 +185,7 @@ export function botChatSessions(deps: BotChatDependencies) {
   ): Promise<Delivered> => {
     let delivered: Promise<Delivered> | undefined
     return underLock(key, botId, async (host, bot) => {
-      let admitted = (): void => {}
-      const admission = new Promise<void>((resolve) => (admitted = resolve))
-      const admitting: StructuredAgentTurnHost = {
-        send: (...args) => host.send(...args).finally(admitted),
-        waitForSendSettlement: (...args) => host.waitForSendSettlement(...args)
-      }
+      const { admitting, admission } = admittingHost(host)
       delivered = work(host, bot, admitting)
       await Promise.race([admission, delivered])
     }).then(() => delivered!)

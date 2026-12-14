@@ -17,6 +17,7 @@ import { withBotOfferAnswer } from '../bots/bot-offer-answers'
 import { type BotCancelledWait, withBotCancelledWait } from '../bots/bot-cancelled-waits'
 import { withUnrecordedBotHomeAgents } from '../bots/bot-home-of'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
+import { BOT_NEW_CHAT_SEED_MAX_CHARS } from '../bots/bot-new-chat-seed'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
 
 export * from './bots-lifecycle-params'
@@ -66,18 +67,26 @@ export const BotChatsSeen = lazyZodSchema(() =>
 /** The bot's Chat: open it (created on first use), or reset it to a new conversation. */
 export const BotChat = lazyZodSchema(() => z.object({ botId: requiredString('Missing bot id') }))
 
-/** New Home Chat. `orca bot new-chat` from a bot's own chat names it by that chat instead. */
-export const BotChatReset = lazyZodSchema(() =>
+/** A bot named by id, or from a bot's own chat by that chat. */
+const BotOrCallerChat = lazyZodSchema(() =>
   z.object({
     botId: OptionalString,
     callerSessionId: OptionalString
   })
 )
 
+/** New Home Chat. `orca bot new-chat` from a bot's own chat names it by that chat instead.
+ *  `seed`: a handoff the new Home Chat starts with, ahead of any mail. */
+export const BotChatReset = lazyZodSchema(() =>
+  BotOrCallerChat.extend({
+    seed: z.string().min(1).max(BOT_NEW_CHAT_SEED_MAX_CHARS).optional()
+  })
+)
+
 /** A fact to take out of a bot's MEMORY.md, by its words; from a bot's own chat with no botId,
  *  that bot's. */
 export const BotMemoryForget = lazyZodSchema(() =>
-  BotChatReset.extend({
+  BotOrCallerChat.extend({
     fact: requiredString('Missing fact')
   })
 )

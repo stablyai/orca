@@ -50,7 +50,8 @@ import { botShareScopeOf, emptyChatReusableBy } from '../../../bots/team-share/b
 import { startBotShareSession } from '../../../bots/team-share/bot-share-session-start'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 
-/** New Home Chat: from Orca, a script, or the bot's own Home Chat, whatever started its turn. */
+/** New Home Chat: from Orca, a script, or the bot's own Home Chat, whatever started its turn. With
+ *  `seed`, the new Home Chat starts from that handoff. */
 async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
   const { runtime } = context
   runtime.bots.assertEnabled()
@@ -63,7 +64,7 @@ async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
     rootOf: createChatOrcaSessionIdResolver()
   })
   // Its old Home's queued messages move over; requests it never read are dropped.
-  const sessionId = await runtimeBotChats(runtime).reset(bot.id, of)
+  const sessionId = await runtimeBotChats(runtime).reset(bot.id, of, params.seed)
   return { sessionId }
 }
 
