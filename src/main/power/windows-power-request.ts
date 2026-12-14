@@ -1,6 +1,7 @@
 import { powerMonitor } from 'electron'
 import { createRequire } from 'node:module'
 import type * as WindowsPower from '@orca/windows-power'
+import { holdPowerSaveBlocker } from './power-save-blocker-hold'
 import { onSystemResume } from './system-power-lifecycle'
 
 const requireFromMain = createRequire(__filename)
@@ -107,8 +108,32 @@ export function holdWindowsAwakeRenewed(
   return stop
 }
 
+/** The renewed hold for work with no service behind it: Electron's blocker stands in whenever Windows refuses the request. */
+export function holdWindowsAwakeWithFallback(reason: string): () => void {
+  let releaseFallback: (() => void) | null = null
+  const holdFallback = (): void => {
+    releaseFallback = holdPowerSaveBlocker(windowsFallbackBlockerType())
+  }
+  const releaseNative = holdWindowsAwakeRenewed(reason, { onLost: holdFallback })
+  if (!releaseNative) {
+    holdFallback()
+  }
+  return () => {
+    releaseNative?.()
+    releaseFallback?.()
+  }
+}
+
 const acPowerListeners = new Set<() => void>()
-const notifyAcPower = (): void => Array.from(acPowerListeners).forEach((listener) => listener())
+const notifyAcPower = (): void => {
+  for (const listener of Array.from(acPowerListeners)) {
+    try {
+      listener()
+    } catch (error) {
+      console.warn('[agent-awake] Windows power request renewal failed', error)
+    }
+  }
+}
 
 // One powerMonitor listener however many holds are live, so bot runs can't trip its listener limit.
 function onAcPower(listener: () => void): () => void {

@@ -12,7 +12,7 @@ import { registerSystemResumeBroadcast } from '../power/system-resume-broadcast'
 import { recordWakeSignal } from '../power/wake-signal-clock'
 import { installBackgroundRunAwakeHold } from '../power/background-run-awake-hold'
 import { holdPowerSaveBlocker } from '../power/power-save-blocker-hold'
-import { holdWindowsAwakeRenewed } from '../power/windows-power-request'
+import { holdWindowsAwakeWithFallback } from '../power/windows-power-request'
 import { isKeepAwakeBlockedByTeam } from '../power/keep-awake-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
@@ -71,9 +71,9 @@ export function initializeMainProcessObservers(store: Store): void {
     if (isKeepAwakeBlockedByTeam()) {
       return () => {}
     }
-    const windowsRelease =
-      process.platform === 'win32' ? holdWindowsAwakeRenewed('An Orca bot is working') : null
-    return windowsRelease ?? holdPowerSaveBlocker('prevent-app-suspension')
+    return process.platform === 'win32'
+      ? holdWindowsAwakeWithFallback('An Orca bot is working')
+      : holdPowerSaveBlocker('prevent-app-suspension')
   })
   state.stopDesktopPresenceReporter = startDesktopPresenceReporter({
     readAway: () => readDesktopAwayState(powerMonitor),
