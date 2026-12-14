@@ -123,3 +123,20 @@ export function getCodexSelectionTargetForAccount(
   }
   return { runtime: 'host' }
 }
+
+export function createCodexHostSelectionTracker(getSettings: () => CodexAccountSelectionSettings) {
+  let revision = 0
+  return {
+    getRevision: () => revision,
+    async track<T>(forceBump: boolean, operation: () => Promise<T>): Promise<T> {
+      const before = normalizeCodexRuntimeSelection(getSettings()).host
+      try {
+        return await operation()
+      } finally {
+        if (forceBump || normalizeCodexRuntimeSelection(getSettings()).host !== before) {
+          revision += 1
+        }
+      }
+    }
+  }
+}

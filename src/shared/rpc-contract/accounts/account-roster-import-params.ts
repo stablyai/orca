@@ -7,19 +7,20 @@ export const ACCOUNT_ROSTER_IMPORT_CAPABILITY = 'accounts.importRoster.v1'
 export const ACCOUNT_ROSTER_MAX_ROWS = 64
 export const ACCOUNT_ROSTER_MAX_PAYLOAD_BYTES = 64 * 1024
 
-export const hasControlChar = (value: string): boolean =>
-  [...value].some((ch) => {
-    const code = ch.charCodeAt(0)
-    return code < 0x20 || code === 0x7f
-  })
+export const hasControlChar = (v: string): boolean =>
+  [...v].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127)
+
+const textEncoder = new TextEncoder()
+export const fitsRosterPayloadLimit = (value: unknown): boolean =>
+  textEncoder.encode(JSON.stringify(value)).byteLength <= ACCOUNT_ROSTER_MAX_PAYLOAD_BYTES
 
 const safeText = (max: number) =>
   z
     .string()
-    .trim()
-    .min(1)
     .max(max)
     .refine((v) => !hasControlChar(v), 'Control characters are not allowed.')
+    .transform((v) => v.trim())
+    .refine((v) => v.length >= 1, 'Value must not be empty.')
 const optionalSafeText = (max: number) => safeText(max).nullable().optional()
 const safeEmail = safeText(254).refine((v) => v.includes('@'), 'Invalid email address.')
 
@@ -51,15 +52,10 @@ const withBoundedSelection = <T extends z.ZodTypeAny>(rowSchema: T) =>
       selectedIndex: z.number().int().min(0).nullable().optional()
     })
     .strict()
-    .superRefine((v, ctx) => {
-      if (typeof v.selectedIndex === 'number' && v.selectedIndex >= v.accounts.length) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['selectedIndex'],
-          message: 'Selected account index is out of range.'
-        })
-      }
-    })
+    .refine(
+      (v) => typeof v.selectedIndex !== 'number' || v.selectedIndex < v.accounts.length,
+      'Selected account index is out of range.'
+    )
 
 export const AccountRosterImportV1ParamsSchema = lazyZodSchema(() =>
   z
@@ -70,6 +66,7 @@ export const AccountRosterImportV1ParamsSchema = lazyZodSchema(() =>
       automaticAccountSwitching: z.boolean().optional()
     })
     .strict()
+    .refine(fitsRosterPayloadLimit, 'Account copy request exceeds the maximum allowed size.')
 )
 
 export type ClaudeRosterImportRow = z.infer<typeof ClaudeImportRowSchema>
@@ -82,7 +79,6 @@ export type AccountRosterReasonCode =
   | 'identityConflict'
   | 'windowsUnsupported'
   | 'providerFailed'
-
 export type AccountRosterRowOutcome = {
   provider: 'claude' | 'codex'
   index: number
@@ -91,13 +87,11 @@ export type AccountRosterRowOutcome = {
   needsSignIn: boolean
   reason?: AccountRosterReasonCode
 }
-
 export type AccountRosterProviderResult = {
   outcomes: AccountRosterRowOutcome[]
   selectionRevision: number
   selectedTargetAccountId: string | null
 }
-
 export type AccountRosterImportV1Result = {
   claude?: AccountRosterProviderResult
   codex?: AccountRosterProviderResult

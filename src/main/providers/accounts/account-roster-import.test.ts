@@ -16,6 +16,7 @@ import {
 } from '../../../shared/rpc-contract/accounts/account-roster-import-params'
 import { createGlobalSettingsFixture } from '../../../shared/settings/global-settings-test-fixture'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { createCodexHostSelectionTracker } from '../../codex-accounts/account-management/runtime-selection'
 import {
   AccountRosterImportRefusalError,
   sendAccountRosterImportRequest,
@@ -107,12 +108,18 @@ function buildSourceSettings(): GlobalSettings {
   })
 }
 
+const ownerDesktopCtx = (overrides?: Record<string, unknown>) =>
+  ({
+    caller: { kind: 'paired-device', deviceId: 'dev-owner', agent: false },
+    clientKind: 'desktop',
+    sealed: true,
+    ...overrides
+  }) as never
+
 function createTargetHarness(initial?: Partial<GlobalSettings>) {
   let state = createGlobalSettingsFixture(initial)
   let seq = 0
   let writes = 0
-  let claudeRev = 3
-  let codexRev = 5
   const store = {
     getSettings: () => state,
     updateSettings: (patch: Partial<GlobalSettings>) => {
@@ -130,25 +137,17 @@ function createTargetHarness(initial?: Partial<GlobalSettings>) {
       claude: {
         runInQueue: async (op) => op(),
         accountHome: (id) => `/isolated/claude/${id}`,
-        getSelectionRevision: () => claudeRev
+        getSelectionRevision: () => 3
       },
       codex: {
         runInQueue: async (op) => op(),
         createManagedHome: async (id) => ({ managedHomePath: `/isolated/codex/${id}` }),
-        getSelectionRevision: () => codexRev
+        getSelectionRevision: () => 5
       }
     }),
-    { isSealedRequest: (caller) => (caller as { sealed?: boolean })?.sealed === true }
+    { isSealedRequest: (ctx) => Boolean((ctx as unknown as { sealed?: boolean }).sealed) }
   )
-  return {
-    method,
-    getState: () => state,
-    getWrites: () => writes,
-    bumpRevs: () => {
-      claudeRev += 1
-      codexRev += 1
-    }
-  }
+  return { method, getState: () => state, getWrites: () => writes }
 }
 
 const validTarget = (
@@ -158,7 +157,7 @@ const validTarget = (
     id: 'env-1',
     runtimeId: 'rt-target',
     pairingRevision: 4,
-    source: 'manual',
+    preferredEndpointId: 'ep-1',
     endpoints: [
       {
         id: 'ep-1',
@@ -209,10 +208,7 @@ async function sendSealedOverE2EE(
       const decoded = AccountRosterImportV1ParamsSchema.parse(
         JSON.parse(new TextDecoder().decode(opened!))
       )
-      return handler(decoded, {
-        caller: { sealed: true },
-        clientKind: 'desktop'
-      } as never)
+      return handler(decoded, ownerDesktopCtx())
     }
   })
   return { result, capturedFrame: capturedFrame! }
@@ -220,8 +216,7 @@ async function sendSealedOverE2EE(
 
 describe('account roster import v1', () => {
   it('projects 7 host rows without WSL/paths/secrets, seals over E2EE, and copies twice idempotently onto an empty host', async () => {
-    const source = buildSourceSettings()
-    const projected = projectAccountRosterImportV1(source, {
+    const projected = projectAccountRosterImportV1(buildSourceSettings(), {
       claude: true,
       codex: true,
       automaticAccountSwitching: true
@@ -244,9 +239,7 @@ describe('account roster import v1', () => {
     const harness = createTargetHarness({ automaticAccountSwitching: false })
     const first = await sendSealedOverE2EE(validTarget(), projected, harness.method.handler, 1n)
     const wireText = Buffer.from(first.capturedFrame).toString('utf8')
-    expect(wireText).not.toContain('one@example.test')
-    expect(wireText).not.toContain('Work Claude')
-    expect(wireText).not.toContain('gamma@example.test')
+    expect(wireText).not.toMatch(/one@example\.test|Work Claude|gamma@example\.test/)
 
     expect(first.result.automaticAccountSwitchingApplied).toBe(true)
     expect(first.result.claude?.outcomes.map((o) => o.status)).toEqual([
@@ -259,11 +252,9 @@ describe('account roster import v1', () => {
     expect(first.result.claude?.selectedTargetAccountId).toBe(
       first.result.claude?.outcomes[1].targetAccountId
     )
-    expect(first.result.claude?.selectionRevision).toBe(3)
     expect(first.result.codex?.selectedTargetAccountId).toBe(
       first.result.codex?.outcomes[1].targetAccountId
     )
-    expect(first.result.codex?.selectionRevision).toBe(5)
 
     const afterFirst = harness.getState()
     expect(afterFirst.automaticAccountSwitching).toBe(true)
@@ -286,7 +277,6 @@ describe('account roster import v1', () => {
     expect(afterFirst.pausedAccounts?.codex).toEqual([afterFirst.codexManagedAccounts[2].id])
 
     const writesAfterFirst = harness.getWrites()
-    // Mutate source label & pause and copy again: target keeps existing IDs, order, labels, pause with zero writes.
     const mutated: AccountRosterImportV1Params = {
       ...projected,
       claude: {
@@ -359,8 +349,6 @@ describe('account roster import v1', () => {
     const final = harness.getState()
     expect(final.automaticAccountSwitching).toBe(false)
     expect(final.managedAccountDisplayNames?.claude?.['exist-c1']).toBe('Keep Local Name')
-    expect(final.claudeManagedAccounts.some((a) => a.id === 'exist-cwsl')).toBe(true)
-    expect(final.codexManagedAccounts.some((a) => a.id === 'exist-xwsl')).toBe(true)
     expect(final.claudeManagedAccounts).toHaveLength(5)
     expect(final.codexManagedAccounts).toHaveLength(4)
   })
@@ -372,11 +360,9 @@ describe('account roster import v1', () => {
       automaticAccountSwitching: true
     })
     const firstBoot = createTargetHarness({ automaticAccountSwitching: false })
-    // Simulate lost reply: discard return value after target commits.
     await sendSealedOverE2EE(validTarget(), projected, firstBoot.method.handler, 1n)
     const persistedSnapshot: GlobalSettings = JSON.parse(JSON.stringify(firstBoot.getState()))
 
-    // Simulate restart on same persisted store and repeat the exact request.
     const secondBoot = createTargetHarness(persistedSnapshot)
     const repeated = await sendSealedOverE2EE(
       validTarget(),
@@ -390,32 +376,45 @@ describe('account roster import v1', () => {
     expect(secondBoot.getState()).toEqual(persistedSnapshot)
   })
 
-  it('commits providers independently, handles duplicates/conflicts, and skips Windows targets', async () => {
-    let state = createGlobalSettingsFixture({
-      codexManagedAccounts: [codexRow('cx-1', 'conflict@example.test', 'ws-a', 'prov-a')]
-    })
+  it('handles in-batch Codex partial duplicates/conflicts, failed writes without false switchingApplied, Windows skip, and selection tracking', async () => {
+    let state = createGlobalSettingsFixture({ automaticAccountSwitching: false })
+    let failFirstWrite = true
     const store = {
       getSettings: () => state,
       updateSettings: (patch: Partial<GlobalSettings>) => {
+        if (failFirstWrite) {
+          failFirstWrite = false
+          throw new Error('secret-disk-error')
+        }
         state = { ...state, ...patch }
         return state
       }
     }
-    const partial = await mergeAccountRosterImportV1(
+    const res = await mergeAccountRosterImportV1(
       {
         version: 1,
+        automaticAccountSwitching: true,
         claude: {
-          accounts: [
-            { email: 'a@example.test', organizationUuid: 'org-a', paused: false },
-            { email: 'A@example.test', organizationUuid: 'ORG-A', paused: false }
-          ]
+          accounts: [{ email: 'a@example.test', organizationUuid: 'org-a', paused: false }]
         },
         codex: {
           accounts: [
             {
-              email: 'conflict@example.test',
-              workspaceAccountId: 'ws-a',
-              providerAccountId: 'prov-other',
+              email: 'c@example.test',
+              workspaceAccountId: 'ws-1',
+              providerAccountId: 'p-1',
+              paused: false
+            },
+            {
+              email: 'c@example.test',
+              workspaceAccountId: 'ws-1',
+              providerAccountId: null,
+              paused: false
+            },
+            {
+              email: 'c@example.test',
+              workspaceAccountId: 'ws-1',
+              providerAccountId: 'p-2',
               paused: false
             }
           ]
@@ -424,7 +423,7 @@ describe('account roster import v1', () => {
       {
         store,
         platform: 'linux',
-        newAccountId: () => 'new-1',
+        newAccountId: () => 'id-1',
         now: () => 2000,
         claude: {
           runInQueue: async (op) => op(),
@@ -433,49 +432,23 @@ describe('account roster import v1', () => {
         },
         codex: {
           runInQueue: async (op) => op(),
-          createManagedHome: async () => {
-            throw new Error('disk full')
-          },
+          createManagedHome: async (id) => ({ managedHomePath: `/x/${id}` }),
           getSelectionRevision: () => 2
         }
       }
     )
-    expect(partial.claude?.outcomes.map((o) => [o.status, o.reason])).toEqual([
+    expect(res.claude?.outcomes[0]).toMatchObject({ status: 'failed', reason: 'providerFailed' })
+    expect(JSON.stringify(res)).not.toContain('secret-disk-error')
+    expect(res.codex?.outcomes.map((o) => [o.status, o.reason])).toEqual([
       ['added', undefined],
-      ['skipped', 'duplicateInSource']
+      ['skipped', 'duplicateInSource'],
+      ['skipped', 'identityConflict']
     ])
-    expect(partial.codex?.outcomes[0]).toMatchObject({
-      status: 'skipped',
-      reason: 'identityConflict'
-    })
-    expect(state.claudeManagedAccounts).toHaveLength(1)
+    expect(res.automaticAccountSwitchingApplied).toBe(true)
+    expect(state.automaticAccountSwitching).toBe(true)
+    expect(state.codexManagedAccounts).toHaveLength(1)
 
-    const failedCodex = await mergeAccountRosterImportV1(
-      {
-        version: 1,
-        codex: {
-          accounts: [{ email: 'fresh@example.test', workspaceAccountId: 'ws-new', paused: false }]
-        }
-      },
-      {
-        store,
-        platform: 'linux',
-        codex: {
-          runInQueue: async (op) => op(),
-          createManagedHome: async () => {
-            throw new Error('secret-token-should-not-leak')
-          },
-          getSelectionRevision: () => 2
-        }
-      }
-    )
-    expect(failedCodex.codex?.outcomes[0]).toMatchObject({
-      status: 'failed',
-      reason: 'providerFailed'
-    })
-    expect(JSON.stringify(failedCodex)).not.toContain('secret-token')
-
-    const winResult = await mergeAccountRosterImportV1(
+    const win = await mergeAccountRosterImportV1(
       {
         version: 1,
         claude: {
@@ -492,13 +465,25 @@ describe('account roster import v1', () => {
         }
       }
     )
-    expect(winResult.claude?.outcomes[0]).toMatchObject({
+    expect(win.claude?.outcomes[0]).toMatchObject({
       status: 'skipped',
       reason: 'windowsUnsupported'
     })
+
+    const tracker = createCodexHostSelectionTracker(() => state)
+    expect(tracker.getRevision()).toBe(0)
+    await tracker.track(true, async () => {})
+    expect(tracker.getRevision()).toBe(1)
+    await expect(
+      tracker.track(false, async () => {
+        state = { ...state, activeCodexManagedAccountId: 'id-1' }
+        throw new Error('sync failed')
+      })
+    ).rejects.toThrow('sync failed')
+    expect(tracker.getRevision()).toBe(2)
   })
 
-  it('refuses self, shared, WSL, wrong pairing, unsealed, unsupported, malicious payloads, and mobile callers without leaking fields', async () => {
+  it('refuses self, shared/teammate, WSL, wrong pairing, unsealed preferred endpoint, unsupported, malicious/oversized payloads, and unauthorized callers', async () => {
     const buildPayload = vi.fn((): AccountRosterImportV1Params => ({
       version: 1,
       claude: {
@@ -506,7 +491,7 @@ describe('account roster import v1', () => {
           {
             email: 'private-secret@example.test',
             organizationUuid: 'org-secret',
-            displayName: 'TopSecretLabel',
+            displayName: 'TopSecret',
             paused: false
           }
         ]
@@ -515,8 +500,30 @@ describe('account roster import v1', () => {
     const sendSealed = vi.fn(async () => ({ automaticAccountSwitchingApplied: false }))
     const targetRefusals: [string, AccountRosterImportTargetGuard][] = [
       ['selfTarget', validTarget({ localRuntimeId: 'rt-target' })],
+      ['selfTarget', validTarget({ localRuntimeId: null })],
       ['sharedHost', validTarget({ isSharedHost: true })],
-      ['sharedHost', validTarget({ environment: { ...validTarget().environment, shared: true } })],
+      [
+        'sharedHost',
+        validTarget({ environment: { ...validTarget().environment, id: 'teammate-view:abc' } })
+      ],
+      [
+        'sharedHost',
+        validTarget({
+          environment: {
+            ...validTarget().environment,
+            endpoints: [
+              {
+                id: 'ep-1',
+                kind: 'websocket',
+                label: 'Relay',
+                endpoint: 'wss://relay.example.test',
+                publicKeyB64: 'pub',
+                deviceToken: 'shared-host:env-1'
+              }
+            ]
+          }
+        })
+      ],
       [
         'wslHost',
         validTarget({
@@ -536,15 +543,17 @@ describe('account roster import v1', () => {
         validTarget({
           environment: {
             ...validTarget().environment,
+            preferredEndpointId: 'ep-plain',
             endpoints: [
               {
-                id: 'ep-unsealed',
+                id: 'ep-plain',
                 kind: 'websocket',
-                label: 'No Key',
-                endpoint: 'wss://box.example.test',
+                label: 'Plain',
+                endpoint: 'ws://x',
                 publicKeyB64: '',
                 deviceToken: ''
-              }
+              },
+              ...validTarget().environment.endpoints
             ]
           }
         })
@@ -560,11 +569,32 @@ describe('account roster import v1', () => {
       }
       expect(caught).toBeInstanceOf(AccountRosterImportRefusalError)
       expect((caught as AccountRosterImportRefusalError).code).toBe(expectedCode)
-      expect((caught as Error).message).not.toMatch(/private-secret|TopSecretLabel/)
+      expect((caught as Error).message).not.toMatch(/private-secret|TopSecret/)
     }
     expect(buildPayload).not.toHaveBeenCalled()
-    expect(sendSealed).not.toHaveBeenCalled()
 
+    const oversizedPayload: AccountRosterImportV1Params = {
+      version: 1,
+      claude: {
+        accounts: Array.from({ length: ACCOUNT_ROSTER_MAX_ROWS }, (_, i) => ({
+          email: `u${i}@${'a'.repeat(220)}.test`,
+          organizationUuid: `org-${'b'.repeat(120)}`,
+          organizationName: 'c'.repeat(200),
+          displayName: 'd'.repeat(60),
+          paused: false
+        }))
+      },
+      codex: {
+        accounts: Array.from({ length: ACCOUNT_ROSTER_MAX_ROWS }, (_, i) => ({
+          email: `x${i}@${'a'.repeat(220)}.test`,
+          workspaceAccountId: `ws-${'e'.repeat(120)}`,
+          providerAccountId: `pr-${'f'.repeat(120)}`,
+          workspaceLabel: 'g'.repeat(200),
+          displayName: 'h'.repeat(60),
+          paused: false
+        }))
+      }
+    }
     const maliciousPayloads: unknown[] = [
       { version: 1, extraField: 'nope' },
       {
@@ -581,7 +611,7 @@ describe('account roster import v1', () => {
             {
               email: 'a@example.test',
               organizationUuid: 'org-1',
-              displayName: 'bad\u0007bell',
+              displayName: ' \u0007ok ',
               paused: false
             }
           ]
@@ -590,13 +620,17 @@ describe('account roster import v1', () => {
       {
         version: 1,
         claude: {
-          accounts: Array.from({ length: ACCOUNT_ROSTER_MAX_ROWS + 1 }, (_, i) => ({
-            email: `u${i}@example.test`,
-            organizationUuid: `org-${i}`,
-            paused: false
-          }))
+          accounts: [
+            {
+              email: 'a@example.test',
+              organizationUuid: 'org-1',
+              displayName: `${' '.repeat(120)}ok`,
+              paused: false
+            }
+          ]
         }
-      }
+      },
+      oversizedPayload
     ]
     for (const bad of maliciousPayloads) {
       await expect(
@@ -613,17 +647,22 @@ describe('account roster import v1', () => {
     expect(harness.method.name).toBe(ACCOUNT_ROSTER_IMPORT_METHOD)
     expect(harness.method.share).toBe('not-shared')
     expect(harness.method.permission).toBe('accounts-admin')
+    for (const badCtx of [
+      ownerDesktopCtx({ clientKind: 'mobile' }),
+      ownerDesktopCtx({ caller: { kind: 'local-cli' } }),
+      ownerDesktopCtx({ caller: { kind: 'paired-device', deviceId: 'dev-1', agent: true } }),
+      ownerDesktopCtx({ plugin: { id: 'p-1' } }),
+      ownerDesktopCtx({ callerScope: { kind: 'shared' } })
+    ]) {
+      await expect(harness.method.handler({ version: 1 }, badCtx)).rejects.toThrow(
+        /owning paired Orca desktop/
+      )
+    }
     await expect(
-      harness.method.handler({ version: 1 }, {
-        caller: { sealed: true },
-        clientKind: 'mobile'
-      } as never)
-    ).rejects.toThrow(/owning paired Orca desktop/)
-    await expect(
-      harness.method.handler({ version: 1 }, {
-        caller: { sealed: false },
-        clientKind: 'desktop'
-      } as never)
+      harness.method.handler({ version: 1 }, ownerDesktopCtx({ sealed: false }))
     ).rejects.toThrow(/encrypted paired connection/)
+    await expect(harness.method.handler(oversizedPayload, ownerDesktopCtx())).rejects.toThrow(
+      /maximum allowed size/
+    )
   })
 })

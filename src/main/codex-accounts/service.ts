@@ -17,6 +17,7 @@ import { CodexManagedHomePath } from './managed-homes/codex-managed-home-path'
 import { CodexManagedHomeLifecycle } from './managed-homes/codex-managed-home-lifecycle'
 import { CodexResetCreditCoordinator } from './reset-credits/codex-reset-credit-coordinator'
 import { CodexAccountSelection } from './account-management/codex-account-selection'
+import { createCodexHostSelectionTracker } from './account-management/runtime-selection'
 import {
   HostAccountMutationQueue,
   markManagedAccountSignedOut
@@ -56,13 +57,11 @@ export class CodexAccountService {
   // Serialize settings read-modify-write operations to prevent overlapping account changes losing updates.
   private readonly mutations: HostAccountMutationQueue
   readonly accountMutationIdle = () => this.mutations.idle()
-  private selectionRevision = 0
-  readonly getSelectionRevision = (): number => this.selectionRevision
-  readonly runAccountMutation = <T>(operation: () => Promise<T>): Promise<T> =>
-    this.serializeMutation(operation)
-
-  private serializeMutation<T>(operation: () => Promise<T>): Promise<T> {
-    return this.mutations.person(operation)
+  private readonly selectionTracker: ReturnType<typeof createCodexHostSelectionTracker>
+  readonly getSelectionRevision = () => this.selectionTracker.getRevision()
+  readonly runAccountMutation = <T>(op: () => Promise<T>) => this.serializeMutation(op)
+  private serializeMutation<T>(op: () => Promise<T>, bump = false): Promise<T> {
+    return this.mutations.person(() => this.selectionTracker.track(bump, op))
   }
   private readonly renameListeners = new Set<() => void>()
   private cancelPendingCodexLogin: (() => boolean) | null = null
@@ -84,6 +83,7 @@ export class CodexAccountService {
     lifecycle: CodexAccountServiceLifecycle = {}
   ) {
     this.mutations = new HostAccountMutationQueue('codex', store)
+    this.selectionTracker = createCodexHostSelectionTracker(() => store.getSettings())
     this.managedHomePaths = new CodexManagedHomePath()
     this.managedHomes = new CodexManagedHomeLifecycle(this.managedHomePaths)
     this.identity = new CodexAccountIdentity((path, accountId) =>
@@ -254,16 +254,14 @@ export class CodexAccountService {
     target?: CodexAccountSelectionTarget
   ): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.serializeMutation(async () => {
-      const state = await this.selection.select(accountId, target)
-      this.selectionRevision += 1
-      return state
-    })
+    return this.serializeMutation(() => this.selection.select(accountId, target), true)
   }
 
   selectHostAccountIfIdle(accountId: string, beforeCommit: (stillIdle: () => boolean) => void) {
     return this.mutations.automaticSwitchIfIdle((stillIdle) =>
-      this.selection.select(accountId, { runtime: 'host' }, () => beforeCommit(stillIdle))
+      this.selectionTracker.track(true, () =>
+        this.selection.select(accountId, { runtime: 'host' }, () => beforeCommit(stillIdle))
+      )
     )
   }
 
