@@ -41,9 +41,10 @@ export function WorkspaceGridViewEmptyCell({
         isFocused={isFocused}
         windowCorners={workspaceGridViewCellWindowCorners(rect)}
       />
-      <div className="flex flex-1 items-center justify-center bg-background">
+      {/* A narrow cell shrinks its action with an ellipsis instead of clipping it at the cell edge. */}
+      <div className="flex min-w-0 flex-1 items-center justify-center bg-background px-2">
         {isOpening ? (
-          <span className="text-xs text-muted-foreground">
+          <span className="min-w-0 truncate text-xs text-muted-foreground">
             {t(
               'auto.components.workspace-grid-view.WorkspaceGridViewEmptyCell.openingWorkspace',
               'Opening workspace…'
@@ -58,12 +59,15 @@ export function WorkspaceGridViewEmptyCell({
               'Open Workspace: {{value0}}',
               { value0: spokenName }
             )}
+            className="min-w-0 max-w-full"
             onClick={() => focusWorkspaceGridViewMember(workspaceId)}
           >
-            {t(
-              'auto.components.workspace-grid-view.WorkspaceGridViewEmptyCell.openWorkspace',
-              'Open Workspace'
-            )}
+            <span className="truncate">
+              {t(
+                'auto.components.workspace-grid-view.WorkspaceGridViewEmptyCell.openWorkspace',
+                'Open Workspace'
+              )}
+            </span>
           </Button>
         )}
       </div>
