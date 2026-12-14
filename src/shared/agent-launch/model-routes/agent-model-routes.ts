@@ -9,6 +9,9 @@ export type AgentModelRoute = {
   command: string
   /** The id the server lists, when the agent names the model differently (Pi's `provider/id`). */
   served?: string
+  /** Launch env the wrapper really runs with (a Hermes profile's HERMES_HOME), so Orca's own
+   *  bookkeeping for the chat, such as where its tools find their identity, uses the same folder. */
+  env?: Record<string, string>
 }
 
 // Pi picks models as `provider/id`; the source id is the provider its wrapper config names.
@@ -25,6 +28,7 @@ export type AgentModelRouteSource = {
   apiKeyFile?: string
   agents: TuiAgent[]
   command: string
+  env?: Record<string, string>
 }
 
 export type AgentModelRouteSettings = {
@@ -37,7 +41,13 @@ type RouteSettings = AgentModelRouteSettings & {
   agentCmdOverrides?: Partial<Record<TuiAgent, string>>
 }
 
-type RouteFields = { model?: unknown; label?: unknown; command?: unknown; served?: unknown }
+type RouteFields = {
+  model?: unknown
+  label?: unknown
+  command?: unknown
+  served?: unknown
+  env?: unknown
+}
 type SourceFields = { [K in keyof AgentModelRouteSource]?: unknown }
 
 // Model ids are spliced into a launch command, so only plain id characters are routed.
@@ -45,6 +55,18 @@ const ROUTABLE_MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]*$/
 
 function text(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
+}
+
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
+
+function routeEnv(value: unknown): { env?: Record<string, string> } {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return {}
+  }
+  const entries = Object.entries(value).filter(
+    (entry): entry is [string, string] => ENV_NAME.test(entry[0]) && typeof entry[1] === 'string'
+  )
+  return entries.length ? { env: Object.fromEntries(entries) } : {}
 }
 
 export function normalizeAgentModelRoutes(value: unknown): AgentModelRoutes {
@@ -61,7 +83,15 @@ export function normalizeAgentModelRoutes(value: unknown): AgentModelRoutes {
       const command = text(route?.command)
       const served = text(route?.served)
       return ROUTABLE_MODEL_ID.test(model) && command
-        ? [{ model, label: text(route?.label) || model, command, ...(served ? { served } : {}) }]
+        ? [
+            {
+              model,
+              label: text(route?.label) || model,
+              command,
+              ...(served ? { served } : {}),
+              ...routeEnv(route?.env)
+            }
+          ]
         : []
     })
     if (kept.length) {
@@ -91,7 +121,8 @@ export function normalizeAgentModelRouteSources(value: unknown): AgentModelRoute
         baseUrl: baseUrl.replace(/\/+$/, ''),
         ...(apiKeyFile ? { apiKeyFile } : {}),
         agents,
-        command
+        command,
+        ...routeEnv(source?.env)
       }
     ]
   })
@@ -112,7 +143,8 @@ export function routesFromLiveModels(
             model,
             label: `${served} · ${source.label}`,
             command: source.command.replaceAll('{agent}', agent).replaceAll('{model}', served),
-            ...(model !== served ? { served } : {})
+            ...(model !== served ? { served } : {}),
+            ...(source.env ? { env: { ...source.env } } : {})
           })
         }
       }
@@ -220,4 +252,14 @@ export function routedSessionCommandSettings<S extends RouteSettings>(
       basis.record.provider,
       basis.record.options?.model
     )
+}
+
+/** A chat's command settings and the env its route adds, both by the model it was saved with. */
+export function routedSessionLaunch<S extends RouteSettings>(basis: RoutedSessionBasis<S>) {
+  return {
+    resolveCommandSettings: routedSessionCommandSettings(basis),
+    resolveRouteEnv: (): Record<string, string> | undefined =>
+      agentModelRoute(basis.commandSettings(), basis.record.provider, basis.record.options?.model)
+        ?.env
+  }
 }

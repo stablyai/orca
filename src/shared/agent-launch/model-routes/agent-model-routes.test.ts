@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   crossesAgentModelRoute,
   launchModelFromArgs,
+  normalizeAgentModelRouteSources,
   normalizeAgentModelRoutes,
   routesFromLiveModels,
   withAgentModelRouteCommand,
@@ -43,6 +44,16 @@ describe('agent model routes', () => {
     expect(
       normalizeAgentModelRoutes({ pi: [{ model: 'x`id`', label: 'x', command: '/bin/x' }] })
     ).toEqual({})
+  })
+
+  it('carries a source env with valid names onto its saved routes', () => {
+    const [withEnv] = normalizeAgentModelRouteSources([
+      { ...source, env: { HERMES_HOME: '/h/profiles/rapid', 'BAD NAME': 'x', N: 1 } }
+    ])
+    const saved = normalizeAgentModelRoutes(
+      routesFromLiveModels([{ source: withEnv!, models: ['m'] }])
+    )
+    expect(saved.claude?.[0]?.env).toEqual({ HERMES_HOME: '/h/profiles/rapid' })
   })
 
   it('swaps the command only for a routed model and leaves other launches untouched', () => {
