@@ -2,6 +2,7 @@ import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it } from 'vitest'
 import {
   claudeOwesOwnStart,
+  claudeOwnOpeningMode,
   claudeOwnSettingsStartInAuto,
   setClaudeOwnAwarePermissionMode,
   type ClaudeOwnSettingsFacts
@@ -57,6 +58,31 @@ describe("a chat on Claude's own settings", () => {
       'auto'
     )
     expect(build({ ownStartsInAuto: true, permissionPick: 1 })).toBe('default')
+  })
+
+  it('names the mode its first message will run in before Claude reports one', () => {
+    // A Manual opening stays unnamed until the settings say whether it becomes the auto start.
+    expect(claudeOwnOpeningMode(own())).toBeUndefined()
+    expect(claudeOwnOpeningMode(own({ ownStartsInAuto: true }))).toBe('auto')
+    expect(claudeOwnOpeningMode(own({ ownStartsInAuto: false }))).toBe('ask')
+    expect(claudeOwnOpeningMode(own({ ownStartsInAuto: true, autoDisabled: true }))).toBe('ask')
+    const opened = (permissionMode: string | null): string | undefined =>
+      claudeOwnOpeningMode(own({ firstRootInit: { permissionMode } }))
+    expect(opened('acceptEdits')).toBe('accept-edits')
+    expect(opened('auto')).toBe('auto')
+    expect(opened('plan')).toBe('plan')
+    expect(opened('bypassPermissions')).toBe('full-access')
+    // An older CLI names no opening mode, and Orca has no name for some.
+    expect(opened(null)).toBeUndefined()
+    expect(opened('dontAsk')).toBeUndefined()
+    // A mode Orca launched with or one picked in the chat is not Claude's own.
+    const chosen = [
+      own({ launchIntent: { permissionMode: 'default' }, ownStartsInAuto: false }),
+      own({ permissionPick: 1, ownStartsInAuto: false })
+    ]
+    for (const each of chosen) {
+      expect(claudeOwnOpeningMode(each)).toBeUndefined()
+    }
   })
 
   it('owes that start to any input, as an opening message names no mode', () => {

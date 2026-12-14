@@ -76,11 +76,16 @@ export function readClaudeReportedPermissionMode(
   ) {
     return undefined
   }
-  return readClaudePermissionMode(message.permissionMode)
+  return claudePermissionModeName(message.permissionMode)
 }
 
 /** Claude's wire name for a permission mode, in Orca's names; null for one Orca doesn't know. */
 export function readClaudePermissionMode(mode: unknown): string | null {
+  return claudePermissionModeName(mode)
+}
+
+/** Orca's name for a mode as Claude names it; null where Orca has none. */
+export function claudePermissionModeName(mode: unknown): string | null {
   switch (mode) {
     case 'default':
       return 'ask'
