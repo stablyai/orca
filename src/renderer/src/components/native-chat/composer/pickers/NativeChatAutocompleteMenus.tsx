@@ -27,7 +27,10 @@ import {
 } from './NativeChatPickerParts'
 import { NativeChatMentionChatList } from './NativeChatMentionChatList'
 import { cn } from '@/lib/class-names'
-import { localizeSlashCommandDescription } from './native-chat-slash-command-descriptions'
+import {
+  localizeBuiltinSkillDescription,
+  localizeSlashCommandDescription
+} from './native-chat-slash-command-descriptions'
 import { nativeChatPickerEmptyText } from './native-chat-picker-empty-text'
 
 export const NativeChatPickerMenu = memo(function NativeChatPickerMenu({
@@ -174,10 +177,10 @@ function PickerOption({
   const annotation = getPickerAnnotation(item, t)
   const description =
     item.kind === 'command'
-      ? localizeSlashCommandDescription(item.name, item.description)
+      ? localizeSlashCommandDescription(item.name, item.description, t)
       : item.unavailableReason
         ? localizeSkillUnavailableReason(item.unavailableReason, t)
-        : item.description
+        : localizeBuiltinSkillDescription(item.name, item.description, t)
   const unavailable = item.kind === 'skill' && Boolean(item.unavailableReason)
   return (
     <PickerOptionButton
