@@ -2,12 +2,7 @@
 
 import { parseWslUncPath } from '../../file-access/wsl-paths'
 import { splitWorktreeIdForFilesystem } from '../../worktree/id'
-import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID,
-  normalizeExecutionHostId,
-  type ExecutionHostId
-} from '../../execution-host/execution-host'
+import { normalizeExecutionHostId, type ExecutionHostId } from '../../execution-host/execution-host'
 import {
   createNormalizedPathInsideOrEqualMatcher,
   isRuntimePathAbsolute,
@@ -19,7 +14,8 @@ import { matchAiVaultSessionCwdCandidates } from '../scanning/ai-vault-session-c
 import { aiVaultWorkspaceScopeRoot } from '../scanning/ai-vault-workspace-scope-root'
 import {
   aiVaultWorktreeCompactPath,
-  preferActiveWorktreeOnTiedOwnership
+  preferActiveWorktreeOnTiedOwnership,
+  resolveAiVaultOwnerWorkspaceHostId
 } from './ai-vault-session-worktree-tie-break'
 
 export { aiVaultWorktreeCompactPath, preferActiveWorktreeOnTiedOwnership }
@@ -76,7 +72,8 @@ export function resolveAiVaultSessionWorktreeInfo({
       activeWorktreeId
     ),
     activeWorktreeId,
-    ownerWorkspaces: worktrees
+    ownerWorkspaces: worktrees,
+    repos
   })
 }
 
@@ -172,7 +169,8 @@ export function resolveAiVaultSessionWorktreeDisplay(args: {
       args.activeWorktreeId
     ),
     activeWorktreeId: args.activeWorktreeId,
-    ownerWorkspaces: args.worktrees
+    ownerWorkspaces: args.worktrees,
+    repos: args.repos
   })
 }
 
@@ -261,9 +259,7 @@ function buildWorktreeCandidates(
   const repoById = new Map(repos.map((repo) => [repo.id, repo]))
   for (const worktree of worktrees) {
     const repo = repoById.get(worktree.repoId)
-    const hostId =
-      normalizeExecutionHostId(worktree.hostId) ??
-      (repo ? getRepoExecutionHostId(repo) : LOCAL_EXECUTION_HOST_ID)
+    const hostId = resolveAiVaultOwnerWorkspaceHostId(worktree, repo)
     const root = aiVaultWorkspaceScopeRoot(worktree)
     if (hasUsablePath(root)) {
       candidates.push(...makeWorktreeCandidates(worktree, root, hostId, 'current-path'))

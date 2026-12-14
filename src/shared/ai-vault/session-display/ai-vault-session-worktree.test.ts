@@ -89,4 +89,45 @@ describe('resolveAiVaultSessionWorktreeDisplay equal-path ties', () => {
     })
     expect(info).toMatchObject({ worktreeId: first.id })
   })
+
+  it('ignores an active workspace on a different host despite the equal path', () => {
+    const remoteOwner: AiVaultSessionOwnerWorkspace = {
+      id: composeWorktreeId('repo-1', '/work/repo::workspace:remote'),
+      path: '/work/repo',
+      repoId: 'repo-1',
+      displayName: 'remote',
+      hostId: 'ssh:remote-box'
+    }
+    const session = {
+      ...aiVaultSessionAt('/work/repo'),
+      executionHostId: 'ssh:remote-box' as const
+    }
+    const info = resolveAiVaultSessionWorktreeDisplay({
+      session,
+      worktrees: [remoteOwner, first],
+      activeWorktreeId: first.id
+    })
+    expect(info).toMatchObject({ worktreeId: remoteOwner.id })
+  })
+
+  it('prefers the active workspace on the same remote host', () => {
+    const remoteFirst: AiVaultSessionOwnerWorkspace = {
+      ...first,
+      hostId: 'ssh:remote-box'
+    }
+    const remoteSecond: AiVaultSessionOwnerWorkspace = {
+      ...second,
+      hostId: 'ssh:remote-box'
+    }
+    const session = {
+      ...aiVaultSessionAt('/work/repo'),
+      executionHostId: 'ssh:remote-box' as const
+    }
+    const info = resolveAiVaultSessionWorktreeDisplay({
+      session,
+      worktrees: [remoteFirst, remoteSecond],
+      activeWorktreeId: remoteSecond.id
+    })
+    expect(info).toMatchObject({ status: 'current', worktreeId: remoteSecond.id })
+  })
 })

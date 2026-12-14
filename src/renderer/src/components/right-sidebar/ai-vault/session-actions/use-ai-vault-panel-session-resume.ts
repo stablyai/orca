@@ -46,9 +46,10 @@ export function useAiVaultPanelSessionResume(args: {
           workspaceId
         ),
         activeWorktreeId: workspaceId,
-        ownerWorkspaces
+        ownerWorkspaces,
+        repos
       }),
-    [workspaceId, resolveSessionWorktree, ownerWorkspaces]
+    [workspaceId, resolveSessionWorktree, ownerWorkspaces, repos]
   )
   const getSessionRowResumeArgs = useCallback(
     (session: AiVaultSession) => ({
