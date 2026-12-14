@@ -2,7 +2,7 @@ import type { Position } from 'unist'
 
 const TAB_STOP = 4
 
-function columnAfter(text: string, startColumn = 0): number {
+export function columnAfter(text: string, startColumn = 0): number {
   let column = startColumn
   for (const char of text) {
     column = char === '\t' ? column + TAB_STOP - (column % TAB_STOP) : column + 1
@@ -34,7 +34,9 @@ function withoutQuoteMarker(line: string, lineColumn: number, containerColumn: n
 /** A quote's Markdown without its `>` markers, as "Copy message" copies Markdown. */
 export function nativeChatBlockquoteCopyText(
   source: string,
-  position: Position | undefined
+  position: Position | undefined,
+  /** Where the quote's container starts its content (see remarkNativeChatQuoteContainerColumn). */
+  knownContainerColumn?: number
 ): string {
   const start = position?.start.offset
   const end = position?.end.offset
@@ -42,9 +44,10 @@ export function nativeChatBlockquoteCopyText(
     return ''
   }
   const firstLineColumn = columnAfter(source.slice(source.lastIndexOf('\n', start - 1) + 1, start))
-  // A quote that opens its block sits in a container starting at column 0. Inside a list item,
-  // the quote's own column is the closest bound on where the item's content starts.
-  const containerColumn = source.slice(0, start).trim() === '' ? 0 : firstLineColumn
+  // Without a known column: a quote that opens its block sits at column 0, and inside a list
+  // item the quote's own column is the closest bound on where the item's content starts.
+  const containerColumn =
+    knownContainerColumn ?? (source.slice(0, start).trim() === '' ? 0 : firstLineColumn)
   return source
     .slice(start, end)
     .split('\n')

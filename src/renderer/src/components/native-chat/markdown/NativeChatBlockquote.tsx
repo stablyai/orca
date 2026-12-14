@@ -11,10 +11,13 @@ const InsideNativeChatBlockquote = createContext(false)
 /** Quotes are often drafts to send on, so they get their own copy target like code fences. */
 export function NativeChatBlockquote({
   position,
+  containerColumn,
   callout,
   children
 }: {
   position: Position | undefined
+  /** Where the quote's container starts its content, when the parse recorded it. */
+  containerColumn: number | undefined
   /** A GitHub callout draws as a callout: no button, and quotes inside it stay nested. */
   callout: boolean
   children: ReactNode
@@ -23,7 +26,9 @@ export function NativeChatBlockquote({
   const source = useContext(CommentMarkdownBlockSourceContext)
   const nested = useContext(InsideNativeChatBlockquote)
   const text =
-    callout || nested || source === null ? '' : nativeChatBlockquoteCopyText(source, position)
+    callout || nested || source === null
+      ? ''
+      : nativeChatBlockquoteCopyText(source, position, containerColumn)
   const content = (
     <InsideNativeChatBlockquote.Provider value={nested || callout || text !== ''}>
       {children}

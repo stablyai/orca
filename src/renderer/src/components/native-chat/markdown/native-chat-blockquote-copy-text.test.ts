@@ -1,8 +1,14 @@
+import remarkGfm from 'remark-gfm'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import type { Nodes } from 'mdast'
 import { expect, it } from 'vitest'
 import { nativeChatBlockquoteCopyText } from './native-chat-blockquote-copy-text'
+import {
+  QUOTE_CONTAINER_COLUMN_PROPERTY,
+  readQuoteContainerColumn,
+  remarkNativeChatQuoteContainerColumn
+} from './native-chat-blockquote-container-column'
 
 function firstBlockquote(node: Nodes): Nodes | undefined {
   if (node.type === 'blockquote') {
@@ -14,8 +20,16 @@ function firstBlockquote(node: Nodes): Nodes | undefined {
 }
 
 function copyFirstQuote(markdown: string): string {
-  const quote = firstBlockquote(unified().use(remarkParse).parse(markdown))
-  return nativeChatBlockquoteCopyText(markdown, quote?.position)
+  const processor = unified()
+    .use(remarkParse)
+    .use(remarkGfm)
+    .use(remarkNativeChatQuoteContainerColumn)
+  const tree = processor.parse(markdown)
+  // The plugin marks quotes in place, so the parsed tree carries its columns after the run.
+  processor.runSync(tree, markdown)
+  const quote = firstBlockquote(tree)
+  const column = quote?.data?.hProperties?.[QUOTE_CONTAINER_COLUMN_PROPERTY]
+  return nativeChatBlockquoteCopyText(markdown, quote?.position, readQuoteContainerColumn(column))
 }
 
 it('copies the Markdown a quote holds without its markers, wherever the quote sits', () => {
@@ -51,4 +65,12 @@ it('keeps a `>` that sits four columns past the quote as text on a lazy line', (
   expect(copyFirstQuote('- Step one:\n\n  > first\n      > literal')).toBe('first\n      > literal')
   // A nested quote's marker is still a marker, so the nested quote stays quoted.
   expect(copyFirstQuote('> first\n> > nested')).toBe('first\n> nested')
+})
+
+it('counts the four columns from the list item content, not from an indented quote', () => {
+  // The item's content starts at column 2, so six columns is a lazy line and five is a marker.
+  expect(copyFirstQuote('- item\n\n    > first\n      > literal')).toBe('first\n      > literal')
+  expect(copyFirstQuote('- item\n\n    > first\n     > second')).toBe('first\nsecond')
+  // A quote on the item's first line starts at the item's content column.
+  expect(copyFirstQuote('1.  > first\n        > literal')).toBe('first\n        > literal')
 })
