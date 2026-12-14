@@ -4,6 +4,7 @@ import { posix, win32 } from 'node:path'
 import type { CliFsReads } from './cli-fs-reads'
 import {
   clearWindowsCodexAppDirCache,
+  peekWindowsCodexAppBinDirectoriesCached,
   readWindowsCodexAppBinDirectoriesAsync,
   readWindowsCodexAppBinDirectoriesCached,
   type CodexAppDiscoveryOptions
@@ -88,6 +89,17 @@ export function isCodexAppFallback(
     .split(win ? ';' : posix.delimiter)
     .some((e) => e.trim() && normalizePathDir(e, eff) === dir)
 }
+
+export const peekCodexAppBinDirectoriesCached = (
+  platform: NodeJS.Platform = process.platform,
+  home = homedir(),
+  env = process.env
+): string[] | undefined =>
+  platform === 'darwin'
+    ? macosAppDirs(home)
+    : platform === 'win32'
+      ? peekWindowsCodexAppBinDirectoriesCached(home, env)
+      : []
 
 export const readCodexAppBinDirectoriesSync = (
   platform: NodeJS.Platform = process.platform,
