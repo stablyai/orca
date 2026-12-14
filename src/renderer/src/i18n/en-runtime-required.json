@@ -28,6 +28,14 @@
         "ownerSilent": "The device that started this sign-in stopped answering.",
         "superseded": "An account change on this host stopped the sign-in. Start it again."
       }
+    },
+    "manualSwitch": {
+      "titleChats_one": "Move {{count}} chat to {{account}}?",
+      "titleChats_other": "Move {{count}} chats to {{account}}?",
+      "titleTerminals_one": "Move {{count}} terminal to {{account}}?",
+      "titleTerminals_other": "Move {{count}} terminals to {{account}}?",
+      "workers_one": "Includes {{count}} worker.",
+      "workers_other": "Includes {{count}} workers."
     }
   },
   "activityInbox": {

@@ -158,27 +158,8 @@ describe('System default lanes', () => {
     await runSystemDefaultSelect([wslLane, hostLane], owner, pane.run, select)
 
     expect(pane.setCodexAccounts).toHaveBeenCalledWith(wslCleared)
-    expect(mocks.markRestart).toHaveBeenCalledTimes(1)
-    expect(mocks.markRestart.mock.calls[0][0]).toMatchObject({ target: wslLane })
     expect(mocks.toastError).toHaveBeenCalledTimes(1)
     expect(pane.setCodexAction.mock.calls).toEqual([['select:system'], ['idle']])
-  })
-
-  it('raises one restart prompt when several lanes change', async () => {
-    const pane = paneRunner(state('wsl-account', 'host-account'))
-    const select = vi.fn().mockResolvedValue(state(null))
-
-    await runSystemDefaultSelect([wslLane, hostLane], owner, pane.run, select)
-
-    expect(mocks.markRestart).toHaveBeenCalledTimes(1)
-    const prompt = mocks.markRestart.mock.calls[0][0]
-    expect(prompt).toMatchObject({
-      target: hostLane,
-      previousAccountLabel: 'wsl-account, host-account',
-      nextAccountLabel: 'System default'
-    })
-    expect(prompt).not.toHaveProperty('previousAccountId')
-    expect(mocks.toastError).not.toHaveBeenCalled()
   })
 })
 

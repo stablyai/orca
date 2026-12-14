@@ -12,10 +12,6 @@ import {
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
 import { ANTIGRAVITY_ACCOUNT_ORDER_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
-import {
-  handleRunningAntigravityTerminalsAfterSelect,
-  readAntigravityRunningSessionsPolicy
-} from '@/lib/provider-accounts/antigravity-account-switch-sessions'
 import { AccountProvider, ProviderDirectory, useAccountFilter } from '../account-provider'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
@@ -181,23 +177,9 @@ export function AntigravityAccountsSection({
           const startedAt = captureSequence()
           if (action === 'Select' && accountId) {
             setSelectingId(accountId)
-            const previous = state
-            const next = await selectAntigravityAccount(
-              owner,
-              target,
-              accountId,
-              readAntigravityRunningSessionsPolicy()
-            )
+            const next = await selectAntigravityAccount(owner, target, accountId)
             apply(next, startedAt)
-            if (
-              handleRunningAntigravityTerminalsAfterSelect({
-                owner,
-                target,
-                previous,
-                next,
-                accountId
-              }) !== 'handled'
-            ) {
+            if (next.manualSwitch?.decision !== 'ask') {
               announceAntigravityAccountSwitch(next, accountId, target.runtime === 'host')
             }
             return

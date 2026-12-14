@@ -15,21 +15,54 @@ export type ManualAccountSwitchBlockedReason =
   | 'saved_layout_differs'
   | 'restart_failed'
 
+// Every blocked reason comes from a terminal move; `many` follows "N terminals:".
 export const MANUAL_ACCOUNT_SWITCH_BLOCKED_MESSAGES: Readonly<
-  Record<ManualAccountSwitchBlockedReason, string>
+  Record<ManualAccountSwitchBlockedReason, { one: string; many: string }>
 > = {
-  opencode_separate_profile:
-    'This conversation belongs to a separate OpenCode profile. Switch back to that profile to continue.',
-  codex_history_isolated: 'Turn on Share Codex history across accounts to move this session.',
-  terminal_draft: 'Finish or clear your draft to move this terminal.',
-  unverified_conversation: "Orca couldn't verify this conversation. Leave it open and try again.",
-  shared_conversation:
-    'Another pane is showing this conversation. Close the duplicate pane to move it.',
-  agent_team_member:
-    'This terminal belongs to a Claude Agent Team and stays on its current account.',
-  viewer_cannot_follow: 'A connected viewer cannot follow a restart of this terminal.',
-  saved_layout_differs: 'This pane layout changed before the terminal could restart.',
-  restart_failed: 'This terminal could not restart onto the selected account.'
+  opencode_separate_profile: {
+    one: 'This terminal uses a different OpenCode profile. Switch back to that profile to continue.',
+    many: 'They use a different OpenCode profile. Switch back to that profile to continue.'
+  },
+  codex_history_isolated: {
+    one: 'Turn on Share Codex history across accounts to move this terminal.',
+    many: 'Turn on Share Codex history across accounts to move them.'
+  },
+  terminal_draft: {
+    one: 'Finish or clear your draft to move this terminal.',
+    many: 'Finish or clear your draft to move them.'
+  },
+  unverified_conversation: {
+    one: "Orca couldn't check this terminal. Switch accounts again to retry.",
+    many: "Orca couldn't check them. Switch accounts again to retry."
+  },
+  shared_conversation: {
+    one: 'Another pane shows the same agent. Close the duplicate pane to move this terminal.',
+    many: 'Another pane shows the same agent. Close the duplicate panes to move them.'
+  },
+  agent_team_member: {
+    one: 'This terminal is part of a Claude agent team and stays on its account.',
+    many: 'They are part of a Claude agent team and stay on their account.'
+  },
+  viewer_cannot_follow: {
+    one: 'A connected viewer can’t follow this terminal. Close it there, then switch accounts again.',
+    many: 'A connected viewer can’t follow them. Close them there, then switch accounts again.'
+  },
+  saved_layout_differs: {
+    one: 'This terminal’s layout changed. Switch accounts again to move it.',
+    many: 'Their layout changed. Switch accounts again to move them.'
+  },
+  restart_failed: {
+    one: 'This terminal couldn’t restart on the new account. Switch accounts again to retry.',
+    many: 'They couldn’t restart on the new account. Switch accounts again to retry.'
+  }
+}
+
+export const manualAccountSwitchBlockedLine = (
+  reason: ManualAccountSwitchBlockedReason,
+  count: number
+): string => {
+  const copy = MANUAL_ACCOUNT_SWITCH_BLOCKED_MESSAGES[reason]
+  return count === 1 ? copy.one : `${count} terminals: ${copy.many}`
 }
 
 export type ManualAccountSwitchBlockedGroup = {
@@ -80,6 +113,6 @@ export function groupManualAccountSwitchBlocked(
   return Array.from(counts, ([reason, count]) => ({
     reason,
     count,
-    message: MANUAL_ACCOUNT_SWITCH_BLOCKED_MESSAGES[reason]
+    message: manualAccountSwitchBlockedLine(reason, count)
   }))
 }

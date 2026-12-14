@@ -23,7 +23,7 @@ it('formats CLI kept-session counts with singular, plural, zero omission, and bl
   expect(formatManualSwitchCliNote(undefined)).toBeNull()
   expect(formatManualSwitchCliNote(makeManualSwitch({ keptCount: 0 }))).toBeNull()
   expect(formatManualSwitchCliNote(makeManualSwitch({ keptCount: 1 }))).toBe(
-    '1 running session stayed on its account.'
+    '1 running chat or terminal stayed on its account.'
   )
   expect(
     formatManualSwitchCliNote(
@@ -34,13 +34,13 @@ it('formats CLI kept-session counts with singular, plural, zero omission, and bl
             reason: 'opencode_separate_profile',
             count: 1,
             message:
-              'This conversation belongs to a separate OpenCode profile. Switch back to that profile to continue.'
+              'This terminal uses a different OpenCode profile. Switch back to that profile to continue.'
           }
         ]
       })
     )
   ).toBe(
-    '3 running sessions stayed on their accounts. This conversation belongs to a separate OpenCode profile. Switch back to that profile to continue.'
+    '3 running chats and terminals stayed on their accounts. This terminal uses a different OpenCode profile. Switch back to that profile to continue.'
   )
 })
 
@@ -56,7 +56,7 @@ it('writes CLI kept-session note to stdout in text mode and to stderr in JSON mo
       () => 'Claude accounts'
     )
     expect(logSpy).toHaveBeenCalledWith(
-      'Claude accounts\n2 running sessions stayed on their accounts.'
+      'Claude accounts\n2 running chats and terminals stayed on their accounts.'
     )
     expect(stderrSpy).not.toHaveBeenCalled()
 
@@ -67,7 +67,9 @@ it('writes CLI kept-session note to stdout in text mode and to stderr in JSON mo
       true,
       () => 'Claude accounts'
     )
-    expect(stderrSpy).toHaveBeenCalledWith('2 running sessions stayed on their accounts.\n')
+    expect(stderrSpy).toHaveBeenCalledWith(
+      '2 running chats and terminals stayed on their accounts.\n'
+    )
     const jsonOut = String(logSpy.mock.calls[0]?.[0] ?? '')
     expect(() => JSON.parse(jsonOut)).not.toThrow()
   } finally {

@@ -12,10 +12,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import { selectAntigravityAccount } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
 import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-account-list-store'
 import {
-  handleRunningAntigravityTerminalsAfterSelect,
-  readAntigravityRunningSessionsPolicy
-} from '@/lib/provider-accounts/antigravity-account-switch-sessions'
-import {
   announceAntigravityAccountSwitch,
   announceAntigravityAccountSwitchFailure
 } from '@/lib/provider-accounts/antigravity-account-switch-toasts'
@@ -37,7 +33,6 @@ const HOST: AntigravityAccountTarget = { runtime: 'host' }
 async function selectChatAccount(
   owner: ChatAccountAction['target'],
   chatAction: ChatAccountAction,
-  previous: AntigravityAccountState | null,
   accountId: string,
   t: ReturnType<typeof useTranslate>
 ): Promise<AntigravityAccountState | null | undefined> {
@@ -51,21 +46,8 @@ async function selectChatAccount(
       )
       return null
     }
-    const next = await selectAntigravityAccount(
-      owner,
-      HOST,
-      accountId,
-      readAntigravityRunningSessionsPolicy()
-    )
-    if (
-      handleRunningAntigravityTerminalsAfterSelect({
-        owner,
-        target: HOST,
-        previous,
-        next,
-        accountId
-      }) !== 'handled'
-    ) {
+    const next = await selectAntigravityAccount(owner, HOST, accountId)
+    if (next.manualSwitch?.decision !== 'ask') {
       announceAntigravityAccountSwitch(next, accountId)
     }
     return next
@@ -97,7 +79,7 @@ export function AntigravityChatSwitcherMenu({
     }
     setSwitching(true)
     const startedAt = captureSequence()
-    const next = await selectChatAccount(owner, chatAction, state, accountId, t)
+    const next = await selectChatAccount(owner, chatAction, accountId, t)
     if (next) {
       apply(next, startedAt)
     }

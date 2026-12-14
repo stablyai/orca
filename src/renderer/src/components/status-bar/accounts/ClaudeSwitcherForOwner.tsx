@@ -31,11 +31,9 @@ import {
   buildClaudeStatusSwitchGroups,
   getClaudeStatusRuntimeKey,
   signedInClaudeAccountCount,
-  getClaudeStatusActiveId,
   normalizeClaudeStatusRuntimeTarget,
   resolveClaudeStatusAccountState
 } from './status-bar-claude-accounts'
-import { handleRunningClaudeSessionsAfterSwitch } from '@/lib/provider-accounts/claude-account-switch-sessions'
 import { AccountRuntimeToggle } from '../composition/StatusBarAccountControls'
 import { InlineUsageSignInAction } from '../usage/InlineProviderUsage'
 import { isClaudeAccountNotChecked, renderClaudeRowUsage } from './AccountUsageGauge'
@@ -145,7 +143,6 @@ export function ClaudeSwitcherForOwner({
     if (isSwitching) {
       return
     }
-    const previousActiveAccountId = getClaudeStatusActiveId(accountState, target)
     setIsSwitching(true)
     await runWithFinally(
       async () => {
@@ -159,7 +156,7 @@ export function ClaudeSwitcherForOwner({
             )
             return
           }
-          const { runningSessions, ...next } = await selectClaudeProviderAccount(runtimeTarget, {
+          const next = await selectClaudeProviderAccount(runtimeTarget, {
             accountId,
             runtime: target.runtime,
             wslDistro: target.wslDistro
@@ -171,16 +168,6 @@ export function ClaudeSwitcherForOwner({
           // Why: remote selections live on the server; local GlobalSettings are untouched, so refetching is pure churn.
           if (!hasActiveRuntimeEnvironment) {
             await fetchSettings()
-          }
-          const nextActiveAccountId = getClaudeStatusActiveId(next, target)
-          if (runningSessions || (!chatAction && previousActiveAccountId !== nextActiveAccountId)) {
-            void handleRunningClaudeSessionsAfterSwitch({
-              owner: runtimeTarget,
-              target,
-              before: { state: accountState, accountId: previousActiveAccountId ?? null },
-              after: { state: next, accountId: nextActiveAccountId ?? null },
-              ...(runningSessions ? { hostMove: runningSessions } : {})
-            })
           }
         } catch (error) {
           console.error('Failed to switch Claude account from status bar:', error)

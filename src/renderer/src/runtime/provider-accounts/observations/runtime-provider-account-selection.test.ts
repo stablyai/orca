@@ -51,18 +51,7 @@ describe('remote provider account selection', () => {
     expect(mocks.rpc).toHaveBeenCalledWith(
       remote,
       'accounts.selectCodex',
-      { accountId: 'wsl-account' },
-      expect.any(Object)
-    )
-  })
-
-  it('keeps host selections on the plain Codex method', async () => {
-    await selectCodexProviderAccount(remote, { accountId: null, runtime: 'host' })
-
-    expect(mocks.rpc).toHaveBeenCalledWith(
-      remote,
-      'accounts.selectCodex',
-      { accountId: null },
+      { accountId: 'wsl-account', manualSwitchMode: 'interactive' },
       expect.any(Object)
     )
   })

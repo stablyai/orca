@@ -5,7 +5,8 @@ import type {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { translate } from '@/i18n/i18n'
-import { readClaudeRunningSessionsPolicy } from '@/lib/provider-accounts/claude-account-switch-sessions'
+import { presentManualAccountSwitch } from '@/lib/provider-accounts/manual-account-switch-prompt'
+import type { ManualAccountSwitchResult } from '../../../../../shared/agent-accounts/manual-account-switch-types'
 import { REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS } from './runtime-provider-accounts-client'
 
 export type ProviderAccountSelection = {
@@ -25,20 +26,26 @@ export async function selectClaudeProviderAccount(
   target: RuntimeClientTarget,
   selection: ProviderAccountSelection
 ): Promise<ClaudeAccountSelectResult> {
-  if (target.kind === 'environment') {
-    // No targeted Claude select RPC: a null ID would clear the host's own slot, not its WSL lane.
-    if (selection.runtime === 'wsl' && selection.accountId === null) {
-      throw new Error(claudeRemoteWslDefaultUnavailableMessage())
-    }
-    return callRuntimeRpc<ClaudeAccountSelectResult>(
-      target,
-      'accounts.selectClaude',
-      // Why the policy: the server's own setting is not the one this app's Settings edits.
-      { accountId: selection.accountId, runningSessions: readClaudeRunningSessionsPolicy() },
-      { timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS }
-    )
+  // No targeted Claude select RPC: a null ID would clear the host's own slot, not its WSL lane.
+  if (
+    target.kind === 'environment' &&
+    selection.runtime === 'wsl' &&
+    selection.accountId === null
+  ) {
+    throw new Error(claudeRemoteWslDefaultUnavailableMessage())
   }
-  return window.api.claudeAccounts.select(selection)
+  // This window's WSL lanes keep IPC; the host decides what happens to its running work.
+  return target.kind === 'local' && selection.runtime === 'wsl'
+    ? window.api.claudeAccounts.select(selection)
+    : presented(
+        target,
+        await callRuntimeRpc<ClaudeAccountSelectResult>(
+          target,
+          'accounts.selectClaude',
+          { accountId: selection.accountId, manualSwitchMode: 'interactive' },
+          { timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS }
+        )
+      )
 }
 
 export async function selectCodexProviderAccount(
@@ -60,12 +67,37 @@ export async function selectCodexProviderAccount(
         { timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS }
       )
     }
-    return callRuntimeRpc<CodexRateLimitAccountsState>(
+    return presented(
       target,
-      'accounts.selectCodex',
-      { accountId: selection.accountId },
-      { timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS }
+      await callRuntimeRpc<CodexRateLimitAccountsState>(
+        target,
+        'accounts.selectCodex',
+        { accountId: selection.accountId, manualSwitchMode: 'interactive' },
+        { timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS }
+      )
     )
   }
-  return window.api.codexAccounts.select(selection)
+  return selection.runtime === 'wsl'
+    ? window.api.codexAccounts.select(selection)
+    : presented(
+        target,
+        await callRuntimeRpc<CodexRateLimitAccountsState>(
+          target,
+          'accounts.selectCodexForTarget',
+          {
+            accountId: selection.accountId,
+            target: { runtime: 'host' },
+            manualSwitchMode: 'interactive'
+          },
+          { timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS }
+        )
+      )
+}
+
+function presented<T extends { manualSwitch?: ManualAccountSwitchResult }>(
+  target: RuntimeClientTarget,
+  result: T
+): T {
+  presentManualAccountSwitch(target, result.manualSwitch)
+  return result
 }

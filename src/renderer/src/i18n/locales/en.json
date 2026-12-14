@@ -28144,7 +28144,35 @@
       "oldAgy": "Update agy to read this account's usage",
       "notReadInactive": "Updates when this account is active"
     },
-    "remoteScopeAccountsAddHere": "Showing accounts managed by {{value0}}. New accounts sign in there; you finish in this device’s browser."
+    "remoteScopeAccountsAddHere": "Showing accounts managed by {{value0}}. New accounts sign in there; you finish in this device’s browser.",
+    "manualSwitch": {
+      "titleChats_one": "Move {{count}} chat to {{account}}?",
+      "titleChats_other": "Move {{count}} chats to {{account}}?",
+      "titleTerminals_one": "Move {{count}} terminal to {{account}}?",
+      "titleTerminals_other": "Move {{count}} terminals to {{account}}?",
+      "title": "Move {{count}} running chats and terminals to {{account}}?",
+      "body": "Busy ones finish their current turn first. Unsent input is kept.",
+      "workers_one": "Includes {{count}} worker.",
+      "workers_other": "Includes {{count}} workers.",
+      "keep": "Don't move",
+      "move": "Move",
+      "blockedTitle": "Some terminals stayed off {{account}}",
+      "saveFailed": "Couldn't save your choice. Change it in Settings → Accounts.",
+      "answerFailed": "Couldn't move chats and terminals."
+    },
+    "runningSwitch": {
+      "title": "After you switch accounts",
+      "description": "What happens to chats and terminals already running when you pick another account. Busy ones finish their current turn first. New sessions always use the new account, and sessions at a limit move right away.",
+      "keyword": {
+        "chat": "chat",
+        "terminal": "terminal",
+        "move": "move"
+      },
+      "saveFailed": "Couldn't save this setting.",
+      "ask": "Ask each time",
+      "move": "Move to new account",
+      "keep": "Keep on current account"
+    }
   },
   "fileSearch": {
     "failed": "Search failed. Try again.",

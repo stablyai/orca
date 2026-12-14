@@ -88,8 +88,8 @@ export function formatManualSwitchCliNote(
   }
   const base =
     manualSwitch.keptCount === 1
-      ? '1 running session stayed on its account.'
-      : `${manualSwitch.keptCount} running sessions stayed on their accounts.`
+      ? '1 running chat or terminal stayed on its account.'
+      : `${manualSwitch.keptCount} running chats and terminals stayed on their accounts.`
   const blocked = manualSwitch.blocked.map((group) => group.message).join(' ')
   return blocked ? `${base} ${blocked}` : base
 }

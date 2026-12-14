@@ -16,7 +16,7 @@ import {
   ACCOUNTS_MINIMAX_SECTION_ID,
   getAccountsMiniMaxSearchEntries
 } from './accounts-minimax-search'
-import { getRunningSessionSwitchSearchEntries } from './running-session-switch-search'
+import { getRunningSessionSwitchSearchEntry } from './account-switch-running-search'
 import {
   ACCOUNTS_ZCODE_SECTION_ID,
   getAccountsZcodePlanSearchEntries
@@ -55,7 +55,8 @@ export const getAccountsLocationSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.accounts.search.9f70aa706c', 'provider'),
       ...translateSearchKeyword('auto.components.settings.accounts.search.e02c136ad0', 'auth')
     ]
-  }
+  },
+  { targetSectionId: 'accounts-running-switch', ...getRunningSessionSwitchSearchEntry() }
 ])
 
 export const getAccountsCodexSearchEntries = createLocalizedCatalog(() => [
@@ -227,10 +228,6 @@ export const getAccountsAntigravitySearchEntries = createLocalizedCatalog(() => 
       ...translateSearchKeyword('accounts.antigravity.chatTitle', 'Antigravity Chat'),
       ...translateSearchKeyword('accounts.antigravity.terminalTitle', 'agy in the terminal')
     ]
-  },
-  {
-    targetSectionId: 'accounts-antigravity-terminals',
-    ...getRunningSessionSwitchSearchEntries().antigravity
   }
 ])
 
