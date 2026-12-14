@@ -4,6 +4,7 @@ import {
   type LinkPreviewResult
 } from '../../shared/browser/link-preview'
 import { readNetworkProxySettings } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
+import { REMOTE_RPC_MAX_CONTENT_BYTES } from '../../shared/remote-runtime/rpc/remote-rpc-content-budget'
 import { fetchLinkPreviewResource } from './link-preview-page-fetch'
 import { decodeHtmlBody, readLinkPreviewMetadata } from './link-preview-page-metadata'
 
@@ -11,6 +12,8 @@ const DEADLINE_MS = 5_000
 // YouTube puts its og tags ~780 KB into the page.
 const MAX_PAGE_BYTES = 1024 * 1024
 const MAX_IMAGE_BYTES = 1024 * 1024
+// A document image is as large as its base64 data URL can be in one reply to a phone.
+const MAX_DOCUMENT_IMAGE_BYTES = Math.floor(((REMOTE_RPC_MAX_CONTENT_BYTES - 1024) * 3) / 4)
 const MAX_FAVICON_BYTES = 64 * 1024
 const PAGE_TTL_MS = 10 * 60_000
 const UNAVAILABLE_TTL_MS = 60_000
@@ -25,32 +28,83 @@ const FAVICON_TYPES = new Set([
   'image/vnd.microsoft.icon',
   'image/svg+xml'
 ])
+// A Markdown document's own images: README badges are SVG, drawn in an <img> where script can't run.
+const DOCUMENT_IMAGE_TYPES = new Set([...IMAGE_TYPES, 'image/svg+xml'])
 const UNAVAILABLE: LinkPreviewResult = { kind: 'unavailable' }
 
-type CacheEntry = { promise: Promise<LinkPreviewResult>; expiresAt: number; bytes: number }
-const cache = new Map<string, CacheEntry>()
-let cacheBytes = 0
+type CacheEntry<T> = { promise: Promise<T>; expiresAt: number; bytes: number }
+type Cache<T> = { entries: Map<string, CacheEntry<T>>; bytes: number }
+// Document images get their own budget, so a README's badges never evict chat link previews.
+const pageCache: Cache<LinkPreviewResult> = { entries: new Map(), bytes: 0 }
+const imageCache: Cache<string | null> = { entries: new Map(), bytes: 0 }
 let lastProxyUrl = ''
 let lastProxyBypass = ''
 
-function clearCache(): void {
-  cache.clear()
-  cacheBytes = 0
+/** Drops cached previews and images when the proxy settings change, since they decide what loads. */
+function clearCachesOnProxyChange(): void {
+  const proxySettings = readNetworkProxySettings()
+  const proxyUrl = proxySettings?.httpProxyUrl ?? ''
+  const proxyBypass = proxySettings?.httpProxyBypassRules ?? ''
+  if (proxyUrl === lastProxyUrl && proxyBypass === lastProxyBypass) {
+    return
+  }
+  lastProxyUrl = proxyUrl
+  lastProxyBypass = proxyBypass
+  for (const cache of [pageCache, imageCache]) {
+    cache.entries.clear()
+    cache.bytes = 0
+  }
 }
 
-function removeCacheEntry(key: string): void {
-  cacheBytes -= cache.get(key)?.bytes ?? 0
-  cache.delete(key)
+function removeCacheEntry<T>(cache: Cache<T>, key: string): void {
+  cache.bytes -= cache.entries.get(key)?.bytes ?? 0
+  cache.entries.delete(key)
 }
 
-function evictOldest(keep: string): void {
-  while (cache.size > MAX_CACHE_ENTRIES || cacheBytes > MAX_CACHE_BYTES) {
-    const oldest = cache.keys().next().value
+function evictOldest<T>(cache: Cache<T>, keep: string): void {
+  while (cache.entries.size > MAX_CACHE_ENTRIES || cache.bytes > MAX_CACHE_BYTES) {
+    const oldest = cache.entries.keys().next().value
     if (oldest === undefined || oldest === keep) {
       return
     }
-    removeCacheEntry(oldest)
+    removeCacheEntry(cache, oldest)
   }
+}
+
+/** One load per key while it is fresh. `size` is what a loaded value holds against the byte
+ *  budget, or null when it is unavailable, which is kept only briefly. */
+function cachedLoad<T>(
+  cache: Cache<T>,
+  key: string,
+  load: () => Promise<T>,
+  size: (value: T) => number | null,
+  unavailableTtlMs = UNAVAILABLE_TTL_MS
+): Promise<T> {
+  const cached = cache.entries.get(key)
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.promise
+  }
+  removeCacheEntry(cache, key)
+  const entry: CacheEntry<T> = {
+    promise: load().then((value) => {
+      const bytes = size(value)
+      entry.expiresAt = Date.now() + (bytes === null ? unavailableTtlMs : PAGE_TTL_MS)
+      if (bytes !== null && cache.entries.get(key) === entry) {
+        entry.bytes = bytes
+        cache.bytes += entry.bytes
+        // Re-insert as newest so the budget evicts older entries, not this one.
+        cache.entries.delete(key)
+        cache.entries.set(key, entry)
+        evictOldest(cache, key)
+      }
+      return value
+    }),
+    expiresAt: Number.POSITIVE_INFINITY,
+    bytes: 0
+  }
+  cache.entries.set(key, entry)
+  evictOldest(cache, key)
+  return entry.promise
 }
 
 /** Never throws; blocked, failed and title-less pages are all `unavailable`. */
@@ -59,41 +113,77 @@ export function getLinkPreview(request: LinkPreviewRequest): Promise<LinkPreview
   if (!key) {
     return Promise.resolve(UNAVAILABLE)
   }
-  const proxySettings = readNetworkProxySettings()
-  const proxyUrl = proxySettings?.httpProxyUrl ?? ''
-  const proxyBypass = proxySettings?.httpProxyBypassRules ?? ''
-  if (proxyUrl !== lastProxyUrl || proxyBypass !== lastProxyBypass) {
-    lastProxyUrl = proxyUrl
-    lastProxyBypass = proxyBypass
-    clearCache()
+  clearCachesOnProxyChange()
+  return cachedLoad(
+    pageCache,
+    key,
+    () => loadLinkPreview(key).catch(() => UNAVAILABLE),
+    (result) => (result.kind === 'page' ? linkPreviewSize(result.preview) : null)
+  )
+}
+
+/** An image a Markdown document shows, for a phone whose shell has no network: fetched by the same
+ *  guarded, cookie-free, bounded GET as preview images. Null when blocked, failed or not an image. */
+export function getLinkPreviewImage(url: string): Promise<string | null> {
+  const key = cacheKey(url)
+  // https only, like the phone shell's own image policy: cleartext bytes could be swapped in transit.
+  if (!key?.startsWith('https:')) {
+    return Promise.resolve(null)
   }
-  const now = Date.now()
-  const cached = cache.get(key)
-  if (cached && cached.expiresAt > now) {
-    return cached.promise
+  clearCachesOnProxyChange()
+  return cachedLoad(
+    imageCache,
+    key,
+    () => {
+      // The deadline covers the wait for a slot too, so a queue of dead hosts can't hold one back.
+      const signal = AbortSignal.timeout(DEADLINE_MS)
+      return withImageFetchSlot(signal, () =>
+        fetchImageDataUrl(key, DOCUMENT_IMAGE_TYPES, MAX_DOCUMENT_IMAGE_BYTES, signal, true)
+      ).catch(() => null)
+    },
+    (dataUrl) => dataUrl?.length ?? null,
+    // A failed image is not remembered, so the phone's Retry fetches it again.
+    0
+  )
+}
+
+// A document with many images queues its fetches instead of opening a socket for each at once.
+const MAX_IMAGE_FETCHES = 6
+let imageFetches = 0
+const waitingImageFetches = new Set<() => void>()
+
+function admitNextImageFetch(): void {
+  if (imageFetches < MAX_IMAGE_FETCHES) {
+    waitingImageFetches.values().next().value?.()
   }
-  removeCacheEntry(key)
-  const entry: CacheEntry = {
-    promise: loadLinkPreview(key)
-      .catch(() => UNAVAILABLE)
-      .then((result) => {
-        entry.expiresAt = Date.now() + (result.kind === 'page' ? PAGE_TTL_MS : UNAVAILABLE_TTL_MS)
-        if (result.kind === 'page' && cache.get(key) === entry) {
-          entry.bytes = linkPreviewSize(result.preview)
-          cacheBytes += entry.bytes
-          // Re-insert as newest so the budget evicts older previews, not this one.
-          cache.delete(key)
-          cache.set(key, entry)
-          evictOldest(key)
-        }
-        return result
-      }),
-    expiresAt: Number.POSITIVE_INFINITY,
-    bytes: 0
+}
+
+async function withImageFetchSlot(
+  signal: AbortSignal,
+  fetch: () => Promise<string | null>
+): Promise<string | null> {
+  if (imageFetches >= MAX_IMAGE_FETCHES) {
+    await new Promise<void>((resolve) => {
+      const wake = (): void => {
+        waitingImageFetches.delete(wake)
+        signal.removeEventListener('abort', wake)
+        resolve()
+      }
+      waitingImageFetches.add(wake)
+      signal.addEventListener('abort', wake)
+    })
   }
-  cache.set(key, entry)
-  evictOldest(key)
-  return entry.promise
+  if (signal.aborted) {
+    admitNextImageFetch()
+    return null
+  }
+  imageFetches += 1
+  try {
+    return await fetch()
+  } finally {
+    imageFetches -= 1
+    admitNextImageFetch()
+  }
 }
 
 function cacheKey(raw: string): string | null {
@@ -164,9 +254,16 @@ async function fetchImageDataUrl(
   url: string,
   mimeTypes: ReadonlySet<string>,
   maxBytes: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  httpsOnly = false
 ): Promise<string | null> {
-  const image = await fetchLinkPreviewResource(url, { kind: 'image', mimeTypes, maxBytes, signal })
+  const image = await fetchLinkPreviewResource(url, {
+    kind: 'image',
+    mimeTypes,
+    maxBytes,
+    signal,
+    httpsOnly
+  })
   return image && image.body.length > 0
     ? `data:${image.mimeType};base64,${image.body.toString('base64')}`
     : null

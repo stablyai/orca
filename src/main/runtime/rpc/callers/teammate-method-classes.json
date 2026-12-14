@@ -1060,6 +1060,7 @@
     "linear.testConnection",
     "linear.updateIssue",
     "linkPreview.get",
+    "linkPreview.image",
     "managedRuntime.cancel",
     "managedRuntime.install",
     "managedRuntime.remove",
