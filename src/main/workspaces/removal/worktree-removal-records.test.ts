@@ -1,9 +1,13 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as sidecarSnapshot from '../../filesystem/sidecar-snapshot-file'
-import { readWorktreeRemovalRecords, type WorktreeRemovalRecord } from './worktree-removal-records'
+import {
+  readWorktreeRemovalRecords,
+  worktreeRemovalRecordsFile,
+  type WorktreeRemovalRecord
+} from './worktree-removal-records'
 import {
   closeWorktreeRemovalRecords,
   failedWorktreeRemovals,
@@ -285,5 +289,43 @@ describe('worktree removal records group-commit persistence', () => {
     const loadedAfterTrash = await readWorktreeRemovalRecords(dir)
     expect(loadedAfterTrash.map((r) => r.worktreeId)).toEqual(['repo::wt-1'])
     expect(loadedAfterTrash[0]?.trashPath).toBe(trashPath)
+  })
+
+  it('drops malformed optional origin without losing the pending removal record', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-removal-origin-parse-'))
+    createdDirs.push(dir)
+    const validOrigin = {
+      client: 'cleanup-runner',
+      deviceId: '0123456789abcdef',
+      runId: '11111111-2222-4333-8444-555555555555'
+    } as const
+    await writeFile(
+      worktreeRemovalRecordsFile(dir),
+      JSON.stringify({
+        version: 1,
+        removals: [
+          { ...makeRecord(1), origin: validOrigin },
+          { ...makeRecord(2), origin: { client: 'not-a-client', deviceId: '0123456789abcdef' } },
+          { ...makeRecord(3), origin: { client: 'mobile', deviceId: 'Bearer secret-token' } },
+          { ...makeRecord(4), origin: { client: 'cleanup-runner', runId: 'not-a-uuid' } },
+          { ...makeRecord(5), origin: 'corrupt' }
+        ]
+      })
+    )
+    const loaded = await readWorktreeRemovalRecords(dir)
+    expect(loaded.map((r) => r.worktreeId)).toEqual([
+      'repo::wt-1',
+      'repo::wt-2',
+      'repo::wt-3',
+      'repo::wt-4',
+      'repo::wt-5'
+    ])
+    expect(loaded[0]?.origin).toEqual(validOrigin)
+    expect(loaded.slice(1).map((r) => r.origin)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined
+    ])
   })
 })

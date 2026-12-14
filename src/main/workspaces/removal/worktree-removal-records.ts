@@ -6,6 +6,10 @@ import {
   writeSidecarSnapshot
 } from '../../filesystem/sidecar-snapshot-file'
 import { isWorktreeTrashPath } from './worktree-trash'
+import {
+  parseWorktreeRemovalOrigin,
+  type WorktreeRemovalOrigin
+} from '../../observability/worktree-removal-trace'
 
 const RECORDS_FILE_NAME = 'orca-worktree-removals.json'
 const RECORDS_VERSION = 1
@@ -27,6 +31,8 @@ export type WorktreeRemovalRecord = {
   deleteBranch: boolean
   force: boolean
   requestedAt: number
+  /** Best-effort caller attribution captured on admission for startup replay traces. */
+  origin?: WorktreeRemovalOrigin
   /** Cleanup failed; files, Git ownership or metadata may still need an explicit retry. */
   failure?: WorktreeRemovalFailure
 }
@@ -73,6 +79,7 @@ function parseRecord(value: unknown): WorktreeRemovalRecord | null {
   ) {
     return null
   }
+  const origin = parseWorktreeRemovalOrigin(value.origin)
   return {
     worktreeId: value.worktreeId,
     repoId: value.repoId,
@@ -85,6 +92,7 @@ function parseRecord(value: unknown): WorktreeRemovalRecord | null {
     force: value.force,
     requestedAt: value.requestedAt,
     ...(typeof value.gitdir === 'string' && value.gitdir ? { gitdir: value.gitdir } : {}),
+    ...(origin ? { origin } : {}),
     ...(failure ? { failure } : {})
   }
 }

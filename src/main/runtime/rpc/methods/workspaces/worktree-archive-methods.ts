@@ -8,6 +8,7 @@ import {
 } from '../../../workspaces/lifecycle/workspace-lifecycle-commands'
 import { defineMethod } from '../../core'
 import { resolvePairedCallerHostId } from '../pairing/paired-caller-host-id'
+import { captureRpcWorktreeRemovalOrigin } from '../../../../observability/worktree-removal-trace'
 
 // Not on the mobile allowlist or in the CLI until archive ships (WORKSPACE_ARCHIVE_SUPPORTED).
 export const WORKTREE_ARCHIVE_METHODS = [
@@ -16,7 +17,9 @@ export const WORKTREE_ARCHIVE_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: WorktreeArchive,
-    handler: async (params, { runtime }) => {
+    handler: async (params, context) => {
+      const { runtime } = context
+      const withRemovalOrigin = captureRpcWorktreeRemovalOrigin(context)
       const hostId = resolvePairedCallerHostId(
         () => runtime.listRepos(),
         params.worktree,
@@ -28,10 +31,12 @@ export const WORKTREE_ARCHIVE_METHODS = [
         hostId,
         () => runtime.resolveWorktreeRemovalTarget(params.worktree, hostId),
         (target, selectedHost) =>
-          runtime.archiveManagedWorktree(`id:${target.id}`, {
-            ...(selectedHost ? { hostId: selectedHost } : {}),
-            resolvedTarget: target
-          })
+          withRemovalOrigin(() =>
+            runtime.archiveManagedWorktree(`id:${target.id}`, {
+              ...(selectedHost ? { hostId: selectedHost } : {}),
+              resolvedTarget: target
+            })
+          )
       )
     }
   }),

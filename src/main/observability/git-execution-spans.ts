@@ -186,7 +186,11 @@ function shouldRecordGitSpan(
   meta: GitSpanArgs,
   record: { durationMs: number; startTimeUnixNano: string; exit: { _tag: string } }
 ): boolean {
-  if (record.exit._tag !== 'Success' || record.durationMs >= GIT_FAST_SUCCESS_THRESHOLD_MS) {
+  if (
+    gitCommandVariant(meta.args) === 'worktree-remove' ||
+    record.exit._tag !== 'Success' ||
+    record.durationMs >= GIT_FAST_SUCCESS_THRESHOLD_MS
+  ) {
     return true
   }
 

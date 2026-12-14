@@ -47,6 +47,7 @@ import { WORKTREE_SHOW_METHOD } from './worktree-show-method'
 import { WORKTREE_SET_METHOD } from './worktree-set-method'
 import { runApprovedCreatedWorktreeSetup } from '../../../workspaces/creation/created-worktree-approved-setup'
 import { worktreeCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
+import { captureRpcWorktreeRemovalOrigin } from '../../../../observability/worktree-removal-trace'
 
 export const WORKTREE_METHODS = [
   ...WORKTREE_CATALOG_METHODS,
@@ -226,6 +227,7 @@ export const WORKTREE_METHODS = [
       if (runtime.ownsRecipeWorkspaceRemoval?.(params)) {
         return runtime.removeRecipeWorkspace(params)
       }
+      const withRemovalOrigin = captureRpcWorktreeRemovalOrigin(context)
       // Translate a paired client's runtime-local host spelling before host-qualified reads.
       const resolvedHostId = resolvePairedCallerHostId(
         () => runtime.listRepos(),
@@ -242,21 +244,22 @@ export const WORKTREE_METHODS = [
           resolvedHostId,
           params,
           () => runtime.resolveWorktreeRemovalTarget(params.worktree, resolvedHostId),
-          (target, removal) => {
-            const options = {
-              ...removal,
-              resolvedTarget: target,
-              waitForBackgroundRemoval: waitsForWorktreeRemoval(context, params),
-              ...(beforeCallerStop ? { beforeCallerStop } : {})
-            }
-            return params.approvedNestedWorktrees
-              ? runtime.removeManagedWorktreeWithNested(
-                  `id:${target.id}`,
-                  params.approvedNestedWorktrees,
-                  options
-                )
-              : runtime.removeManagedWorktree(`id:${target.id}`, options)
-          }
+          (target, removal) =>
+            withRemovalOrigin(() => {
+              const options = {
+                ...removal,
+                resolvedTarget: target,
+                waitForBackgroundRemoval: waitsForWorktreeRemoval(context, params),
+                ...(beforeCallerStop ? { beforeCallerStop } : {})
+              }
+              return params.approvedNestedWorktrees
+                ? runtime.removeManagedWorktreeWithNested(
+                    `id:${target.id}`,
+                    params.approvedNestedWorktrees,
+                    options
+                  )
+                : runtime.removeManagedWorktree(`id:${target.id}`, options)
+            })
         )
       const outcome = await removeAnsweringCallerFirst(params, params.worktree, remove)
       if (outcome.kind === 'accepted') {

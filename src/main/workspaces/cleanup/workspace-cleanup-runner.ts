@@ -251,6 +251,7 @@ export class WorkspaceCleanupRunner {
     trigger: WorkspaceCleanupRunTrigger,
     only?: WorkspaceCleanupScopedSelection
   ): Promise<WorkspaceCleanupRun> {
+    const runId = randomUUID()
     const startedAt = Date.now()
     const rows: WorkspaceCleanupRunRow[] = []
     let error: string | undefined
@@ -283,6 +284,7 @@ export class WorkspaceCleanupRunner {
           now: () => Date.now(),
           readAutomationIndex: passAutomationIndex.read,
           expectedBranches: only?.expectedBranches,
+          removalOrigin: { client: RUNNER_GIT_CAUSE.reason, runId },
           signal: this.abort.signal
         })
       )
@@ -300,7 +302,7 @@ export class WorkspaceCleanupRunner {
     // After removals, so this run's deleted workspaces are gone from disk; a rule failure doesn't block it.
     const sweep = stopped || only ? {} : await this.chatHistory.sweepIfDue(trigger, startedAt)
     const run = summarizeWorkspaceCleanupRun({
-      id: randomUUID(),
+      id: runId,
       trigger,
       startedAt,
       finishedAt: Date.now(),

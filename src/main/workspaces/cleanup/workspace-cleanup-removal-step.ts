@@ -36,6 +36,7 @@ import {
   createPassBotAutomationIndex,
   type BotAutomationIndex
 } from './workspace-cleanup-bot-holds'
+import type { WorktreeRemovalOrigin } from '../../observability/worktree-removal-trace'
 
 /** The evaluator's verdict plus the checks only a live host can make; any doubt keeps the workspace. */
 async function decideWorkspaceCleanup(
@@ -166,6 +167,12 @@ type FolderRecheckResult =
       >
     }
 
+type CleanupRemovalResult<TRef> = {
+  ref: TRef
+  reason: NonNullable<WorkspaceCleanupRunRow['reason']>
+  outcome: RemovalOutcome
+}
+
 /** Re-checks independent workspaces one at a time and each local folder group once (with a fresh
  * paired-server read), while strictly preserving the caller's deepest-path-first removal order. */
 export async function removeWorkspacesForCleanup<TRef>(args: {
@@ -176,10 +183,9 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
   now: () => number
   readAutomationIndex?: () => BotAutomationIndex
   expectedBranches?: Readonly<Record<string, string>>
+  removalOrigin?: WorktreeRemovalOrigin
   signal?: AbortSignal
-}): Promise<
-  { ref: TRef; reason: NonNullable<WorkspaceCleanupRunRow['reason']>; outcome: RemovalOutcome }[]
-> {
+}): Promise<CleanupRemovalResult<TRef>[]> {
   const { runtime, store, removals, signal } = args
   const localAutomationIndex = args.readAutomationIndex
     ? null
@@ -206,11 +212,7 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
       }
     }
     const folderRechecks = new Map<string, FolderRecheckResult>()
-    const results: {
-      ref: TRef
-      reason: NonNullable<WorkspaceCleanupRunRow['reason']>
-      outcome: RemovalOutcome
-    }[] = []
+    const results: CleanupRemovalResult<TRef>[] = []
     for (const { workspace, ref, reason } of removals) {
       if (signal?.aborted) {
         break
@@ -298,6 +300,7 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
         recheck: entry.evaluation,
         readAutomationIndex,
         now: args.now,
+        removalOrigin: args.removalOrigin,
         signal
       })
       if (folderKey && outcome.outcome !== 'removed' && outcome.outcome !== 'archived') {

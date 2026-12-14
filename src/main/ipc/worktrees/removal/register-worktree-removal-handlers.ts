@@ -11,6 +11,14 @@ import {
 } from '../../../../shared/worktree/removal/structured-session-teardown-refusal'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { withWorktreeSpan } from '../../../observability/instrumentation'
+import { hasActiveTraceSink } from '../../../observability/tracer'
+import {
+  applyWorktreeRemovalSpanAttributes,
+  getWorktreeRemovalOrigin,
+  runWithWorktreeRemovalOrigin,
+  worktreeRemovalOriginFromWindowSender
+} from '../../../observability/worktree-removal-trace'
+import { resolveFullWindowSender } from '../../session-write-trace'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { parseWorktreeId } from '../paths/worktree-logic'
 import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
@@ -83,7 +91,8 @@ export function registerWorktreeRemovalHandlers(
     }
 
     // Coalesce concurrent UI requests so only one operation touches Git and disk.
-    const removal = withWorktreeSpan({ stage: 'remove', path: worktreePath }, async () => {
+    const removal = withWorktreeSpan({ stage: 'remove', path: worktreePath }, async (span) => {
+      applyWorktreeRemovalSpanAttributes(span, getWorktreeRemovalOrigin(), 'remove')
       const nested = args.approvedNestedWorktrees
         ? await removeApprovedNestedWorktrees({
             context,
@@ -160,9 +169,12 @@ export function registerWorktreeRemovalHandlers(
   ipc.handle(
     'worktrees:remove',
     async (
-      _event,
+      event,
       args: RemoveWorktreeArgs
     ): Promise<RemoveWorktreeResult | WorktreeRemovalRefusedReply> => {
+      const origin = hasActiveTraceSink()
+        ? worktreeRemovalOriginFromWindowSender(resolveFullWindowSender(event))
+        : undefined
       const repo = resolveRepoForExecutionHost(
         store,
         parseWorktreeId(args.worktreeId).repoId,
@@ -175,7 +187,7 @@ export function registerWorktreeRemovalHandlers(
               workspaceLifecycleKey(getRepoExecutionHostId(repo), args.worktreeId),
               {
                 kind: 'delete',
-                run: () => remove(args),
+                run: () => runWithWorktreeRemovalOrigin(origin, () => remove(args)),
                 lostContact: deleteLostContact,
                 observe: observeTerminals(context.runtime, `id:${args.worktreeId}`),
                 delete: {
@@ -185,7 +197,7 @@ export function registerWorktreeRemovalHandlers(
                 }
               }
             )
-          : remove(args))
+          : runWithWorktreeRemovalOrigin(origin, () => remove(args)))
       } catch (error) {
         // Electron forwards only the message; the refusal's proof must cross as data.
         if (error instanceof StructuredSessionTeardownRefusedError) {

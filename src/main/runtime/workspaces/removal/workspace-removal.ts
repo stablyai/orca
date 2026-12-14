@@ -17,6 +17,7 @@ import {
   type RuntimeWorktreeRemovalTarget
 } from '../catalog/runtime-worktree-selection'
 import { withWorktreeSpan } from '../../../observability/instrumentation'
+import { applyCurrentWorktreeRemovalSpanAttributes } from '../../../observability/worktree-removal-trace'
 import {
   assertWslMoveWorkspaceWritable,
   isWslMoveSourceHost
@@ -58,7 +59,6 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
     options: RemoveManagedWorktreeOptions = {}
   ): Promise<RemoveWorktreeResult & { warning?: string }> {
     const { force = false, runHooks = false, allowUnverifiedPtyStop = false } = options
-    const allowFailedArchiveHook = options.allowFailedArchiveHook ?? false
     const store = this.requireStore()
     const cleanupHostId = parseExecutionHostId(options.hostId)?.id
     const removalTarget =
@@ -94,23 +94,21 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
       ...worktreeHostIdentity(store, removalTarget.id, fenceHostId)
     }
     const emitRemoved = (): void => this.emitWorktreeLifecycle(removed)
-    const cleanupScopeKey = preservedBranchCleanupScopeKey({
+    const scopeKey = preservedBranchCleanupScopeKey({
       worktreeId: removalTarget.id,
       hostId: cleanupHostId
     })
     const key = options.beforeCallerStop ? null : getRuntimeWorktreeRemovalOptionsKey(options)
-    const inFlightRemoval = this.removeManagedWorktreeInFlight.get(
-      cleanupScopeKey,
-      removalTarget.id,
-      key
-    )
-    if (inFlightRemoval) {
+    const inFlight = this.removeManagedWorktreeInFlight.get(scopeKey, removalTarget.id, key)
+    if (inFlight) {
       return options.waitForBackgroundRemoval
-        ? mods.finishAcceptedWorktreeRemoval(await inFlightRemoval, removalTarget.id, cleanupHostId)
-        : inFlightRemoval
+        ? mods.finishAcceptedWorktreeRemoval(await inFlight, removalTarget.id, cleanupHostId)
+        : inFlight
     }
-    const removal = (async (): Promise<RemoveWorktreeResult & { warning?: string }> =>
-      withWorktreeSpan({ stage: 'remove', path: removalTarget.path }, async () => {
+    const removal = withWorktreeSpan<RemoveWorktreeResult & { warning?: string }>(
+      { stage: 'remove', path: removalTarget.path },
+      async (span) => {
+        applyCurrentWorktreeRemovalSpanAttributes(span, options.archive ? 'archive' : 'remove')
         if (repoOwner.kind === 'ambiguous') {
           throw new Error(
             `Workspace identity is ambiguous across hosts: ${removalTarget.id}. Retry with an explicit host.`
@@ -131,7 +129,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           removalHostId,
           repo,
           force,
-          archive: { runHooks, allowFailedArchiveHook },
+          archive: { runHooks, allowFailedArchiveHook: options.allowFailedArchiveHook ?? false },
           beforeCallerStop: options.beforeCallerStop
         })
         if (orphanOrFolderResult) {
@@ -257,7 +255,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           hasLocalOptions: Object.keys(localWorktreeGitOptions).length > 0,
           force,
           runHooks,
-          allowFailedArchiveHook,
+          allowFailedArchiveHook: options.allowFailedArchiveHook ?? false,
           allowUnverifiedPtyStop,
           deleteBranch,
           ...localRemovalBranchPolicy(options),
@@ -290,21 +288,19 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           onRemoved: emitRemoved,
           publish: () => this.publishWorktreeRemovalChange(repo!.id)
         })
-      }))()
-    this.removeManagedWorktreeInFlight.track(cleanupScopeKey, key, removal)
+      }
+    )
+    this.removeManagedWorktreeInFlight.track(scopeKey, key, removal)
     try {
       const accepted = await removal
-      // A background removal emits this when Git finishes instead.
       if (!accepted.removing && !accepted.replacementCheckoutAtPath) {
         emitRemoved()
       }
-      if (!options.waitForBackgroundRemoval) {
-        return accepted
-      }
-      // oxlint-disable-next-line typescript/return-await -- the in-flight entry covers acceptance only, not the background wait
-      return mods.finishAcceptedWorktreeRemoval(accepted, removalTarget.id, cleanupHostId)
+      return options.waitForBackgroundRemoval
+        ? mods.finishAcceptedWorktreeRemoval(accepted, removalTarget.id, cleanupHostId)
+        : accepted
     } finally {
-      this.removeManagedWorktreeInFlight.release(cleanupScopeKey, removal)
+      this.removeManagedWorktreeInFlight.release(scopeKey, removal)
     }
   }
 }

@@ -33,6 +33,10 @@ import {
   evaluateWithCleanupBlocker,
   withCleanupHostBlockers
 } from './workspace-cleanup-host-evidence'
+import {
+  runWithWorktreeRemovalOrigin,
+  type WorktreeRemovalOrigin
+} from '../../observability/worktree-removal-trace'
 
 export function describeRemovalError(error: unknown): string {
   return errorMessage(error).split(/\r?\n/)[0] || 'Removal failed.'
@@ -108,6 +112,7 @@ export async function deleteCheckedWorkspace(args: {
   recheck: Extract<WorkspaceCleanupEvaluation, { action: 'delete' | 'archive' }>
   readAutomationIndex: () => BotAutomationIndex
   now: () => number
+  removalOrigin?: WorktreeRemovalOrigin
   signal?: AbortSignal
 }): Promise<RemovalOutcome> {
   const { runtime, store, workspace, recheck, readAutomationIndex, now, signal } = args
@@ -231,7 +236,7 @@ export async function deleteCheckedWorkspace(args: {
       workspaceLifecycleKey(hostId, worktreeId),
       {
         kind: 'delete',
-        run,
+        run: () => runWithWorktreeRemovalOrigin(args.removalOrigin, run),
         lostContact: deleteLostContact,
         observe: observeTerminals(runtime, selector),
         // A manual removal must not join a cleanup that can be vetoed.

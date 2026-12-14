@@ -34,6 +34,11 @@ import {
   setWorktreeRemovalRecordsDirectory
 } from './worktree-removal-table'
 import { worktreeRemovalLifetime } from './worktree-removal-lifetime'
+import { withWorktreeSpan } from '../../observability/instrumentation'
+import {
+  applyWorktreeRemovalReplaySpanAttributes,
+  getWorktreeRemovalOrigin
+} from '../../observability/worktree-removal-trace'
 
 export type BackgroundWorktreeRemovalJob = {
   /** Abort only the checkout delete on orderly quit. */
@@ -114,12 +119,14 @@ export function startBackgroundWorktreeRemoval(
     return pending
   }
   const { worktree, ...accepted } = args.removal
+  const origin = getWorktreeRemovalOrigin()
   const record: WorktreeRemovalRecord = {
     ...accepted,
     worktreePath: worktree.path,
     branch: normalizeLocalBranchRef(worktree.branch),
     head: worktree.head,
-    requestedAt: Date.now()
+    requestedAt: Date.now(),
+    ...(origin ? { origin } : {})
   }
   const settlement = addPendingRemoval(record)
   runBackgroundWorktreeRemoval(record, args, recordWorktreeRemoval(record))
@@ -181,7 +188,19 @@ export function resumeInterruptedWorktreeRemovals(
   }
   for (const record of pendingWorktreeRemovals.values()) {
     if (!jobsByWorktreeId.has(record.worktreeId)) {
-      runBackgroundWorktreeRemoval(record, jobFor(record), Promise.resolve())
+      const job = jobFor(record)
+      runBackgroundWorktreeRemoval(
+        record,
+        {
+          ...job,
+          run: (stopSignal) =>
+            withWorktreeSpan({ stage: 'remove', path: record.worktreePath }, (span) => {
+              applyWorktreeRemovalReplaySpanAttributes(span, record.origin)
+              return job.run(stopSignal)
+            })
+        },
+        Promise.resolve()
+      )
     }
   }
 }
