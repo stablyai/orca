@@ -52,7 +52,10 @@ describe('gitlab:updateMR review cache invalidation', () => {
     ipcHandlers.clear()
     updateMRMock.mockReset()
     invalidateMock.mockReset()
-    registerGitLabMergeRequestMutationHandlers(store)
+    registerGitLabMergeRequestMutationHandlers(store, {
+      handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
+        ipcHandlers.set(channel, handler)
+    } as unknown as Parameters<typeof registerGitLabMergeRequestMutationHandlers>[1])
   })
 
   it('invalidates the review cache after an MR update', async () => {
