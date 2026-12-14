@@ -26,22 +26,24 @@ export function syncStagedScopePaths(scope: string, paths?: ReadonlySet<string>)
 export const isNativeChatStagedFileInScope = (s: string | null | undefined, p: string): boolean =>
   Boolean(s && stagedScopePaths.get(s)?.has(p))
 
+function subscribeStagedScope(scope: string | null | undefined, listener: () => void): () => void {
+  if (!scope) {
+    return () => {}
+  }
+  const set = scopeListeners.get(scope) ?? new Set<() => void>()
+  scopeListeners.set(scope, set)
+  set.add(listener)
+  return () => {
+    set.delete(listener)
+    void (!set.size && scopeListeners.delete(scope))
+  }
+}
+
 export function useNativeChatStagedScopePaths(
   scope: string | null | undefined
 ): ReadonlySet<string> {
   const subscribe = useCallback(
-    (listener: () => void) => {
-      if (!scope) {
-        return () => {}
-      }
-      const set = scopeListeners.get(scope) ?? new Set<() => void>()
-      scopeListeners.set(scope, set)
-      set.add(listener)
-      return () => {
-        set.delete(listener)
-        void (!set.size && scopeListeners.delete(scope))
-      }
-    },
+    (listener: () => void) => subscribeStagedScope(scope, listener),
     [scope]
   )
   const snap = useCallback(
@@ -51,10 +53,17 @@ export function useNativeChatStagedScopePaths(
   return useSyncExternalStore(subscribe, snap, () => EMPTY_STAGED_PATHS)
 }
 
-export const useIsNativeChatStagedFileInScope = (
+export function useIsNativeChatStagedFileInScope(
   scope: string | null | undefined,
   path: string
-): boolean => useNativeChatStagedScopePaths(scope).has(path)
+): boolean {
+  const subscribe = useCallback(
+    (listener: () => void) => subscribeStagedScope(scope, listener),
+    [scope]
+  )
+  const snap = useCallback(() => isNativeChatStagedFileInScope(scope, path), [path, scope])
+  return useSyncExternalStore(subscribe, snap, () => false)
+}
 
 export const adjustTrackedPath = (paths: Set<string>, p: string, add: boolean): void => {
   if (!(add ? !paths.has(p) : paths.delete(p))) {

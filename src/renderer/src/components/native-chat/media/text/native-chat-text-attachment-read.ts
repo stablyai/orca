@@ -105,48 +105,48 @@ function createStagedChatAttachmentReader(stagedScope: string): AttachmentTextRe
         assertCurrent(request.path)
         return chunk
       }
+      if (getPairedWebClientEnvironmentId(useAppStore.getState()) !== null) {
+        throw new Error(STAGED_EXPIRED_ERROR)
+      }
       const localArgs = {
         target: { kind: 'local' as const },
         filePath: request.path,
         access: userNamedFileAccess()
       }
       try {
-        const stat = await wait(statRuntimeReadTarget(localArgs), signal)
-        signal?.throwIfAborted()
-        assertCurrent(request.path)
-        if (stat.isDirectory) {
-          throw new Error(STAGED_READ_ERROR)
-        }
-        if (stat.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
-          throw new AttachmentOverSizeLimitError('This file is too large to preview.')
-        }
-        const snapshot = metadataSnapshot(stat.size, stat.mtime, stat.ctime)
-        if (request.expectedSnapshot && request.expectedSnapshot !== snapshot) {
-          throw new Error(STAGED_CHANGED_ERROR)
-        }
-        if (stat.size === 0 || request.offset >= stat.size) {
-          return { snapshot, size: stat.size, bytesRead: 0, contentBase64: '', eof: true }
-        }
         const chunk = await wait(
           readRuntimeFileChunk(localArgs, null, request.offset, request.length),
           signal
         )
-        const after = await wait(statRuntimeReadTarget(localArgs), signal)
         signal?.throwIfAborted()
         assertCurrent(request.path)
+        const meta =
+          chunk.size !== undefined && chunk.mtime !== undefined
+            ? { size: chunk.size, mtime: chunk.mtime, ctime: chunk.ctime ?? 0 }
+            : await wait(statRuntimeReadTarget(localArgs), signal).then((stat) => {
+                if (stat.isDirectory) {
+                  throw new Error(STAGED_READ_ERROR)
+                }
+                return { size: stat.size, mtime: stat.mtime, ctime: stat.ctime ?? 0 }
+              })
+        signal?.throwIfAborted()
+        assertCurrent(request.path)
+        if (meta.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
+          throw new AttachmentOverSizeLimitError('This file is too large to preview.')
+        }
+        const snapshot = metadataSnapshot(meta.size, meta.mtime, meta.ctime)
         if (
-          chunk.bytesRead !== Math.min(request.length, stat.size - request.offset) ||
-          after.isDirectory ||
-          metadataSnapshot(after.size, after.mtime, after.ctime) !== snapshot
+          (request.expectedSnapshot && request.expectedSnapshot !== snapshot) ||
+          chunk.bytesRead !== Math.min(request.length, Math.max(0, meta.size - request.offset))
         ) {
           throw new Error(STAGED_CHANGED_ERROR)
         }
         return {
           snapshot,
-          size: stat.size,
+          size: meta.size,
           bytesRead: chunk.bytesRead,
           contentBase64: chunk.contentBase64,
-          eof: request.offset + chunk.bytesRead >= stat.size
+          eof: request.offset + chunk.bytesRead >= meta.size
         }
       } catch (error) {
         signal?.throwIfAborted()

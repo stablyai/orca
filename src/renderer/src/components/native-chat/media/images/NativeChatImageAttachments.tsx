@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '../../../../lib/class-names'
 import { getRuntimeEnvironmentRegistration } from '../../../../runtime/rpc/environment-revisions/runtime-environment-revision'
 import { resolveImageAbsolutePath } from '../../../editor/markdown/link-routing/markdown-preview-links'
@@ -30,7 +30,10 @@ import {
   classifyRemoteImageRefBlock,
   isApprovedRemoteChatImageUrl
 } from '../../../../../../shared/native-chat/media/remote-chat-image-url'
-import { useNativeChatStagedScopePaths } from '../../drafts/native-chat-draft-attachment-staging'
+import {
+  useIsNativeChatStagedFileInScope,
+  useNativeChatStagedScopePaths
+} from '../../drafts/native-chat-draft-attachment-staging'
 import { NativeChatImageTile } from './NativeChatImageTile'
 import {
   ImageLabelChip,
@@ -88,12 +91,30 @@ export function NativeChatImageViewer({
   /** Opens ready to place notes, as Annotate in the chat's image set asks. */
   startAnnotating?: boolean
 }): React.JSX.Element {
-  const stagedPaths = useNativeChatStagedScopePaths(stagedScope)
   const block = index === null ? undefined : blocks[index]
-  const effectiveContext = isStagedTranscriptImage(block, stagedPaths)
+  const inStagedScope = useIsNativeChatStagedFileInScope(
+    block?.path ? stagedScope : null,
+    block?.path ?? ''
+  )
+  const stagedNow = Boolean(block?.path && !block.url?.trim()) && inStagedScope
+  const [wasStagedPath, setWasStagedPath] = useState<string | null>(null)
+  if (stagedNow && block?.path && wasStagedPath !== block.path) {
+    setWasStagedPath(block.path)
+  } else if (block === undefined && wasStagedPath !== null) {
+    setWasStagedPath(null)
+  }
+  const stagedExpired = Boolean(block?.path && wasStagedPath === block.path && !stagedNow)
+  useEffect(() => {
+    if (stagedExpired) {
+      onIndexChange(null)
+    }
+  }, [stagedExpired, onIndexChange])
+  const effectiveContext = stagedNow
     ? LOCAL_STAGED_IMAGE_CONTEXT
-    : runtimeContext
-  const read = useTranscriptImageSrc(block, effectiveContext, block !== undefined)
+    : stagedExpired
+      ? null
+      : runtimeContext
+  const read = useTranscriptImageSrc(block, effectiveContext, block !== undefined && !stagedExpired)
   // The read keeps the last image's source until the next one's loads: never show it under this name.
   const [left, setLeft] = useState<{ index: number; src: string | undefined } | null>(null)
   const displaySrc =
@@ -211,10 +232,19 @@ function useStoredImageContexts(
           },
     [environmentId, revision]
   )
+  const [seenStaged] = useState(() => new Set<string>())
+  for (const block of images) {
+    if (isStagedTranscriptImage(block, stagedPaths) && block.path) {
+      seenStaged.add(block.path)
+    }
+  }
   const storedImages = stored ? new Set(images.filter(readsFromChatStore)) : null
   return (block) => {
     if (isStagedTranscriptImage(block, stagedPaths)) {
       return LOCAL_STAGED_IMAGE_CONTEXT
+    }
+    if (stagedScope && block?.path && !block.url?.trim() && seenStaged.has(block.path)) {
+      return null
     }
     if (stored && block && storedImages?.has(block)) {
       return stored

@@ -13,10 +13,7 @@ import {
   NativeChatUploadPendingDisc,
   NativeChatUploadProgressRing
 } from '../../files/NativeChatUploadProgressRing'
-import {
-  isNativeChatStagedUploadPath,
-  useIsNativeChatStagedFileInScope
-} from '../../drafts/native-chat-draft-attachment-staging'
+import { useIsNativeChatStagedFileInScope } from '../../drafts/native-chat-draft-attachment-staging'
 import {
   retryNativeChatStagedUpload,
   uploadProgressPercent,
@@ -198,7 +195,7 @@ function NativeChatImageThumbnail({
   const readEnvironmentId =
     hostEnvironmentId &&
     isAgentSessionAttachmentStorePath(attachment.path) &&
-    !(notesScopeKey ? stagedInScope : isNativeChatStagedUploadPath(attachment.path))
+    !(notesScopeKey && stagedInScope)
       ? hostEnvironmentId
       : undefined
   const expectedEnvironmentPairingRevision = useAppStore((state) => {

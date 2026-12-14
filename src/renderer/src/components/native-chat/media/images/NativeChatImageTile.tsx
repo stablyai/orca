@@ -14,7 +14,6 @@ import {
 import { NativeChatRemoteImageGate } from './NativeChatRemoteImageGate'
 import {
   ImageLabelChip,
-  isStagedTranscriptImage,
   LOCAL_STAGED_IMAGE_CONTEXT,
   useTranscriptImageSrc,
   type ImageRef
@@ -23,7 +22,7 @@ import {
   NativeChatUploadFailedAlert,
   NativeChatUploadProgressRing
 } from '../../files/NativeChatUploadProgressRing'
-import { useNativeChatStagedScopePaths } from '../../drafts/native-chat-draft-attachment-staging'
+import { useIsNativeChatStagedFileInScope } from '../../drafts/native-chat-draft-attachment-staging'
 import {
   uploadProgressPercent,
   useNativeChatStagedUploadState
@@ -120,13 +119,20 @@ function NativeChatImageTileContent({
   if (!active && thumbnailErrorSrc !== null) {
     setThumbnailErrorSrc(null)
   }
-  const stagedPaths = useNativeChatStagedScopePaths(stagedScope)
+  const inStagedScope = useIsNativeChatStagedFileInScope(stagedScope, block.path ?? '')
+  const stagedNow = Boolean(block.path && !block.url?.trim()) && inStagedScope
+  const [wasStagedPath, setWasStagedPath] = useState<string | null>(null)
+  if (stagedNow && block.path && wasStagedPath !== block.path) {
+    setWasStagedPath(block.path)
+  }
   const uploadState = useNativeChatStagedUploadState(block.path)
   const uploadProgress = uploadProgressPercent(uploadState)
   const uploadFailed = uploadState?.status === 'failed'
-  const effectiveContext = isStagedTranscriptImage(block, stagedPaths)
+  const effectiveContext = stagedNow
     ? LOCAL_STAGED_IMAGE_CONTEXT
-    : runtimeContext
+    : block.path && wasStagedPath === block.path
+      ? null
+      : runtimeContext
   const { source, displaySrc, external } = useTranscriptImageSrc(block, effectiveContext, active)
   const label = nativeChatImageLabel(block)
   const viewImageLabel = t('components.native-chat.composer.viewAttachment', 'View image')

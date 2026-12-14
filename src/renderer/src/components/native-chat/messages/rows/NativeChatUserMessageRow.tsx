@@ -73,6 +73,58 @@ function UserMessageMeta({
   )
 }
 
+function PendingUserBubbleContent({
+  messageId,
+  prose,
+  markdown,
+  shownMarkdown,
+  drawn,
+  replyQuote,
+  structuredAttachments,
+  runtimeContext,
+  onRefolded
+}: {
+  messageId: string
+  prose: ReturnType<typeof deriveNativeChatRowContent>['prose']
+  markdown: string
+  shownMarkdown: string
+  drawn?: string
+  replyQuote: ReturnType<typeof nativeChatReplyQuoteOf>
+  structuredAttachments: boolean
+  runtimeContext?: RuntimeFileOperationArgs | null
+  onRefolded: () => void
+}): React.JSX.Element {
+  const sessionId = useContext(NativeChatMarkdownImageOwnerContext)?.sessionId
+  const stagedScope = sessionId ? structuredAgentSessionDraftScopeKey(sessionId) : null
+  return markdown ? (
+    <>
+      <NativeChatImageAttachments
+        blocks={prose}
+        runtimeContext={runtimeContext}
+        stagedScope={stagedScope}
+        enablePreview={runtimeContext !== undefined}
+      />
+      {replyQuote ? <NativeChatReplyQuoteChip quote={replyQuote} /> : null}
+      <NativeChatUserMessageBody
+        messageId={messageId}
+        markdown={shownMarkdown}
+        drawnMarkdown={drawn}
+        structuredAttachments={structuredAttachments}
+        runtimeContext={runtimeContext}
+        stagedScope={stagedScope}
+        onRefolded={onRefolded}
+      />
+    </>
+  ) : (
+    <NativeChatImageAttachments
+      blocks={prose}
+      runtimeContext={runtimeContext}
+      stagedScope={stagedScope}
+      enablePreview={runtimeContext !== undefined}
+    />
+  )
+}
+
 export function NativeChatUserMessageRow({
   message,
   markdown,
@@ -99,11 +151,6 @@ export function NativeChatUserMessageRow({
   const from = message.from
   const sending = deliveryNotice?.sending === true
   const temporary = isNativeChatTemporaryUserMessage(message)
-  const imageOwner = useContext(NativeChatMarkdownImageOwnerContext)
-  const stagedScope =
-    temporary && imageOwner?.sessionId
-      ? structuredAgentSessionDraftScopeKey(imageOwner.sessionId)
-      : null
   // Only the transcript's own message keeps its id: a pending send or launch prompt loses it on
   // settling, with or without a delivery notice, and so does a sending or not-sent row.
   const replyable = deliveryNotice === undefined && !temporary
@@ -172,12 +219,23 @@ export function NativeChatUserMessageRow({
         />
       ) : (
         <NativeChatUserBubble className="select-text">
-          {markdown ? (
+          {temporary ? (
+            <PendingUserBubbleContent
+              messageId={message.id}
+              prose={prose}
+              markdown={markdown}
+              shownMarkdown={shownMarkdown}
+              drawn={drawn}
+              replyQuote={replyQuote}
+              structuredAttachments={structuredAttachments}
+              runtimeContext={runtimeContext}
+              onRefolded={onRefolded}
+            />
+          ) : markdown ? (
             <>
               <NativeChatImageAttachments
                 blocks={prose}
                 runtimeContext={runtimeContext}
-                stagedScope={stagedScope}
                 enablePreview={runtimeContext !== undefined}
               />
               {replyQuote ? <NativeChatReplyQuoteChip quote={replyQuote} /> : null}
@@ -187,7 +245,6 @@ export function NativeChatUserMessageRow({
                 drawnMarkdown={drawn}
                 structuredAttachments={structuredAttachments}
                 runtimeContext={runtimeContext}
-                stagedScope={stagedScope}
                 onRefolded={onRefolded}
               />
             </>
@@ -195,7 +252,6 @@ export function NativeChatUserMessageRow({
             <NativeChatImageAttachments
               blocks={prose}
               runtimeContext={runtimeContext}
-              stagedScope={stagedScope}
               enablePreview={runtimeContext !== undefined}
             />
           )}

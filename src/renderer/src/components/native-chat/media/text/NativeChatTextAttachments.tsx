@@ -3,6 +3,7 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { createContext, useContext, useState, useMemo, type ReactNode } from 'react'
 import { NativeChatFileCard, nativeChatFileType } from '../../files/NativeChatFileCard'
 import {
+  isNativeChatStagedFileInScope,
   useIsNativeChatStagedFileInScope,
   useNativeChatStagedScopePaths
 } from '../../drafts/native-chat-draft-attachment-staging'
@@ -73,16 +74,18 @@ function StructuredAttachmentScope({
   const visible = imageOwner?.isVisible ?? true
   const owner = JSON.stringify(context)
   const fileOpen = useNativeChatFileOpen()
-  const stagedPaths = useNativeChatStagedScopePaths(draftScopeKey)
   const [selection, setSelection] = useState<{
     owner: string
     path: string
     text?: string
     stagedScope?: string
   } | null>(null)
+  const selectedStagedAlive = useIsNativeChatStagedFileInScope(
+    selection?.stagedScope,
+    selection?.path ?? ''
+  )
   const expired = Boolean(
-    selection?.stagedScope &&
-    (selection.stagedScope !== draftScopeKey || !stagedPaths.has(selection.path))
+    selection?.stagedScope && (selection.stagedScope !== draftScopeKey || !selectedStagedAlive)
   )
   // Only the preview retires when its chat hides, changes owner, or releases its staged file.
   if (selection && (selection.owner !== owner || !visible || expired)) {
@@ -94,7 +97,7 @@ function StructuredAttachmentScope({
       Boolean(
         draftScopeKey &&
         isPairedStagedAttachmentTarget(effectiveTarget, path) &&
-        stagedPaths.has(path)
+        isNativeChatStagedFileInScope(draftScopeKey, path)
       )
     return {
       canOpen: (path) =>
@@ -118,7 +121,7 @@ function StructuredAttachmentScope({
         }
       }
     }
-  }, [context, draftScopeKey, effectiveTarget, fileOpen, owner, stagedPaths, visible])
+  }, [context, draftScopeKey, effectiveTarget, fileOpen, owner, visible])
   return (
     <NativeChatAttachmentOpener.Provider value={opener}>
       {children}

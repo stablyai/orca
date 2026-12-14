@@ -17,14 +17,19 @@ import {
 import { structuredAgentSessionDraftScopeKey } from '../../drafts/native-chat-draft-scope'
 import { NativeChatLinkClickContext } from '../../links/actions/native-chat-link-click-context'
 import { NativeChatMarkdownImageOwnerContext } from '../images/native-chat-markdown-image-owner'
+import { NativeChatImageTile } from '../images/NativeChatImageTile'
 import { isStagedTranscriptImage } from '../images/transcript-image-source'
 import { NativeChatUserMessageRow } from '../../messages/rows/NativeChatUserMessageRow'
 import { createChatAttachmentReader } from './native-chat-text-attachment-read'
 
 const callRuntimeRpc = vi.fn()
+const getPairedWebClientEnvironmentId = vi.fn<() => string | null>(() => null)
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: (...args: unknown[]) => callRuntimeRpc(...args)
+}))
+vi.mock('@/app-shell/platform/paired-web-client-host', () => ({
+  getPairedWebClientEnvironmentId: () => getPairedWebClientEnvironmentId()
 }))
 
 const REMOTE_TARGET = { kind: 'environment' as const, environmentId: 'env-remote' }
@@ -45,13 +50,17 @@ const OWNER_A = {
 
 beforeEach(() => {
   callRuntimeRpc.mockReset()
+  getPairedWebClientEnvironmentId.mockReturnValue(null)
   Reflect.set(window, 'api', {
     fs: {
       stat: vi.fn().mockResolvedValue({ isDirectory: false, size: 11, mtime: 1000, ctime: 900 }),
       readFileChunk: vi.fn().mockResolvedValue({
         contentBase64: btoa('hello world'),
         bytesRead: 11,
-        eof: true
+        eof: true,
+        size: 11,
+        mtime: 1000,
+        ctime: 900
       })
     },
     shell: { openFilePath: vi.fn().mockResolvedValue(true) },
@@ -89,35 +98,81 @@ describe('staged client attachment reader', () => {
       await desktopRead({ path: desktopPath, offset: 0, length: 64 })
     )
     expect(atob(first.contentBase64)).toBe('hello world')
-    expect(window.api.fs.stat).toHaveBeenCalledWith(
+    expect(window.api.fs.readFileChunk).toHaveBeenCalledWith(
       expect.objectContaining({ filePath: desktopPath, access: { kind: 'user-file' } })
     )
+    // Single IPC per chunk: fstat metadata rides on readFileChunk, so fs.stat is not called.
+    expect(window.api.fs.stat).not.toHaveBeenCalled()
     expect(callRuntimeRpc).not.toHaveBeenCalled()
 
     // File mutation invalidates the snapshot instead of mixing bytes.
-    vi.mocked(window.api.fs.stat).mockResolvedValueOnce({
-      isDirectory: false,
+    vi.mocked(window.api.fs.readFileChunk).mockResolvedValueOnce({
+      contentBase64: btoa('hello world!'),
+      bytesRead: 12,
+      eof: true,
       size: 12,
-      mtime: 2000
+      mtime: 2000,
+      ctime: 900
     })
     await expect(
       desktopRead({ path: desktopPath, offset: 0, length: 64, expectedSnapshot: first.snapshot })
     ).rejects.toThrow('Attachment changed')
 
     // Over-budget files throw AttachmentOverSizeLimitError.
-    vi.mocked(window.api.fs.stat).mockResolvedValueOnce({
-      isDirectory: false,
+    vi.mocked(window.api.fs.readFileChunk).mockResolvedValueOnce({
+      contentBase64: '',
+      bytesRead: 0,
+      eof: false,
       size: AGENT_SESSION_ATTACHMENT_MAX_BYTES + 1,
-      mtime: 1000
+      mtime: 1000,
+      ctime: 900
     })
     await expect(desktopRead({ path: desktopPath, offset: 0, length: 1 })).rejects.toBeInstanceOf(
       AttachmentOverSizeLimitError
     )
 
+    // Paired web rejects non-token local paths instead of routing them to window.api.fs (remote RPC).
+    getPairedWebClientEnvironmentId.mockReturnValue('env-remote')
+    await expect(desktopRead({ path: desktopPath, offset: 0, length: 64 })).rejects.toThrow(
+      'no longer pending'
+    )
+    getPairedWebClientEnvironmentId.mockReturnValue(null)
+
     // Releasing the staged scope expires the reader and never falls back to the server.
     releaseNativeChatStagedFiles(SCOPE_A)
     await expect(desktopRead({ path: desktopPath, offset: 0, length: 64 })).rejects.toThrow(
       'no longer pending'
+    )
+    expect(callRuntimeRpc).not.toHaveBeenCalled()
+  })
+
+  it('never falls back to host RPCs when a mounted staged image tile is released', () => {
+    const imgPath = '/Users/demo/pending-shot.png'
+    stageNativeChatDraftFile(SCOPE_A, imgPath)
+    const { rerender } = render(
+      <TooltipProvider>
+        <NativeChatImageTile
+          block={{ type: 'image-ref', path: imgPath }}
+          onOpen={() => {}}
+          runtimeContext={REMOTE_CONTEXT}
+          stagedScope={SCOPE_A}
+        />
+      </TooltipProvider>
+    )
+    expect(callRuntimeRpc).not.toHaveBeenCalled()
+
+    act(() => {
+      releaseNativeChatStagedFiles(SCOPE_A)
+    })
+    rerender(
+      <TooltipProvider>
+        <NativeChatImageTile
+          block={{ type: 'image-ref', path: imgPath }}
+          onOpen={() => {}}
+          runtimeContext={REMOTE_CONTEXT}
+          stagedScope={SCOPE_A}
+        />
+      </TooltipProvider>
     )
     expect(callRuntimeRpc).not.toHaveBeenCalled()
   })
