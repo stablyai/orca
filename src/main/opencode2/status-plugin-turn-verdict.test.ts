@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { getStatusPluginDeliverySource } from '../opencode/status-hooks/plugin-source/status-plugin-delivery-source'
 import { getStatusPluginRuntimeStateSource } from '../opencode/status-hooks/plugin-source/status-plugin-runtime-state-source'
+import { getOpenCodePluginSource } from '../opencode/status-hooks/plugin-source/status-plugin-module-source'
 import { getTuiTurnVerdictHoldSource } from './status-plugin-tui-verdict-source'
 
 // The plugins run inside OpenCode; these load their real source the same way.
@@ -83,6 +84,51 @@ it("the pane's Idle carries the newest failed root turn once, and keeps it until
     await plugin.busy('d')
     await plugin.idle('d')
     expect(plugin.posted.at(-1)).toEqual({ name: 'SessionIdle', sessionID: 'd' })
+  } finally {
+    plugin.clearStatusRetry()
+  }
+})
+
+it("a root's new turn retires its failure that never reached Orca", async () => {
+  const source = getOpenCodePluginSource()
+    .replace(/^export const /gm, 'const ')
+    .replace(/^export default /gm, 'const pluginExport = ')
+    .replaceAll('import.meta.url', '"file:///plugin/index.js"')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the module declares these bindings.
+  const plugin = new Function(
+    `${source}
+    let postSucceeds = false;
+    const posted = [];
+    function hookEndpointKey() { return "endpoint"; }
+    async function post(name, properties) { posted.push({ name, ...properties }); return postSucceeds; }
+    activeFactoryIDs.add(1);
+    rootSessionById.set("a", "a");
+    return {
+      posted,
+      clearStatusRetry,
+      postSucceeds(value) { postSucceeds = value; },
+      event(type, properties) { clearStatusRetry(); return handleLifecycleEvent({}, { type, properties: { sessionID: "a", ...properties } }, 1); },
+    };`
+  )() as {
+    posted: Record<string, unknown>[]
+    clearStatusRetry(): void
+    postSucceeds(value: boolean): void
+    event(type: string, properties?: Record<string, unknown>): Promise<void>
+  }
+  try {
+    // A fails while Orca is unreachable, so its errored Idle and the next turn's Busy never land.
+    await plugin.event('session.status', { status: { type: 'busy' } })
+    await plugin.event('session.error', { error: { name: 'provider.quota' } })
+    await plugin.event('session.idle')
+    expect(plugin.posted.at(-1)).toMatchObject({
+      name: 'SessionIdle',
+      root_turn_error_name: 'provider.quota'
+    })
+    await plugin.event('session.status', { status: { type: 'busy' } })
+    // The re-prompted turn finishes cleanly once Orca is back: its Idle carries no old failure.
+    plugin.postSucceeds(true)
+    await plugin.event('session.idle')
+    expect(plugin.posted.at(-1)).toEqual({ name: 'SessionIdle', sessionID: 'a' })
   } finally {
     plugin.clearStatusRetry()
   }
