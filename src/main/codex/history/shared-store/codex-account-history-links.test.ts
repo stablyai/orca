@@ -161,6 +161,45 @@ describe('shareCodexAccountHistory', () => {
     expect(f.warnings).toEqual([])
   })
 
+  it('recovers unique notes from legacy memories.orca-profile-merge folders without clobbering', async () => {
+    const f = fixture()
+    mkdirSync(join(f.store, 'memories', 'rollout_summaries'), { recursive: true })
+    writeFileSync(join(f.store, 'memories', 'MEMORY.md'), 'store index\n')
+    expect(await f.share()).toBe('shared')
+
+    // Case 1: old build linked memories and left an undrained merge folder (unique + conflicting files).
+    symlinkSync(join(f.store, 'memories'), join(f.account, 'memories'), 'junction')
+    mkdirSync(join(f.account, 'memories.orca-profile-merge', 'rollout_summaries'), {
+      recursive: true
+    })
+    writeFileSync(join(f.account, 'memories.orca-profile-merge', 'MEMORY.md'), 'older local\n')
+    writeFileSync(
+      join(f.account, 'memories.orca-profile-merge', 'rollout_summaries', 'unique.md'),
+      'account unique\n'
+    )
+    // Case 2: old build crashed after renaming memories_v2 to pending before creating a link.
+    mkdirSync(join(f.account, 'memories_v2.orca-profile-merge'), { recursive: true })
+    writeFileSync(join(f.account, 'memories_v2.orca-profile-merge', 'MEMORY.md'), 'v2 pending\n')
+
+    expect(await f.share()).toBe('shared')
+
+    expect(lstatSync(join(f.account, 'memories')).isSymbolicLink()).toBe(false)
+    expect(readFileSync(join(f.account, 'memories', 'MEMORY.md'), 'utf8')).toBe('store index\n')
+    expect(
+      readFileSync(join(f.account, 'memories', 'rollout_summaries', 'unique.md'), 'utf8')
+    ).toBe('account unique\n')
+    // Conflicting pre-share file stays safely in the merge folder; unique file moved out.
+    expect(readFileSync(join(f.account, 'memories.orca-profile-merge', 'MEMORY.md'), 'utf8')).toBe(
+      'older local\n'
+    )
+    expect(
+      existsSync(join(f.account, 'memories.orca-profile-merge', 'rollout_summaries', 'unique.md'))
+    ).toBe(false)
+    expect(readFileSync(join(f.account, 'memories_v2', 'MEMORY.md'), 'utf8')).toBe('v2 pending\n')
+    expect(existsSync(join(f.account, 'memories_v2.orca-profile-merge'))).toBe(false)
+    expect(f.warnings).toEqual([])
+  })
+
   it('recovers interrupted memories migrations and leaves failed passes retryable', async () => {
     const f = fixture()
     mkdirSync(join(f.store, 'memories'), { recursive: true })
