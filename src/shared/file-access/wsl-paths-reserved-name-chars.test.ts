@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  joinWslUncGitPath,
   parseWslUncPath,
   toLinuxPath,
   toWindowsWslDrivePath,
@@ -54,5 +55,48 @@ describe('Linux names with characters a Windows path cannot hold', () => {
     const windowsPath = toWindowsWslDrivePath('/mnt/c/work/a\\b c:d')
     expect(windowsPath).toBe('C:\\work\\a\uF05Cb c\uF03Ad')
     expect(toLinuxPath(windowsPath!)).toBe('/mnt/c/work/a\\b c:d')
+  })
+})
+
+describe('joinWslUncGitPath', () => {
+  const base = String.raw`\\wsl.localhost\Ubuntu\home\u\repo`
+
+  it.each([
+    ['What is this?.md', 'What is this\uF03F.md'],
+    ['star*.txt', 'star\uF02A.txt'],
+    ['say "hi".txt', 'say \uF022hi\uF022.txt'],
+    ['lt<gt>.txt', 'lt\uF03Cgt\uF03E.txt'],
+    ['a\\b.txt', 'a\uF05Cb.txt'],
+    ['pipe|x.txt', 'pipe\uF07Cx.txt'],
+    ['c:d.txt', 'c\uF03Ad.txt'],
+    ['plain.txt', 'plain.txt'],
+    ['dir/what?.md', 'dir\\what\uF03F.md'],
+    ['/dir//file.txt', 'dir\\file.txt']
+  ])('spells %s the way the share names it', (gitPath, windowsTail) => {
+    expect(joinWslUncGitPath(base, gitPath)).toBe(`${base}\\${windowsTail}`)
+  })
+
+  it('reads back as the Linux path git reported', () => {
+    const joined = joinWslUncGitPath(`${base}\\`, 'dir/a\\b?.txt')
+    expect(parseWslUncPath(joined!)?.linuxPath).toBe('/home/u/repo/dir/a\\b?.txt')
+  })
+
+  it('keeps forward slashes when the worktree is spelled with them', () => {
+    expect(joinWslUncGitPath('//wsl.localhost/Ubuntu/home/u/repo', 'dir/what?.md')).toBe(
+      '//wsl.localhost/Ubuntu/home/u/repo/dir/what\uF03F.md'
+    )
+  })
+
+  it.each([
+    String.raw`C:\Users\u\repo`,
+    '/home/u/repo',
+    String.raw`\\server\share\repo`,
+    String.raw`\\wsl.localhost`
+  ])('leaves %s to the caller', (otherBase) => {
+    expect(joinWslUncGitPath(otherBase, 'what?.md')).toBeNull()
+  })
+
+  it('returns the worktree itself for an empty path', () => {
+    expect(joinWslUncGitPath(base, '')).toBe(base)
   })
 })

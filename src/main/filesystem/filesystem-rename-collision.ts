@@ -1,6 +1,7 @@
 import { lstat, realpath } from './asar-transparent-fs'
 import type { Stats } from 'node:fs'
 import { basename, dirname } from 'node:path'
+import { FileWriteRefusedError } from '../../shared/file-write/file-write-disk-precondition'
 
 function isENOENT(error: unknown): boolean {
   return (
@@ -65,5 +66,7 @@ export async function assertNoClobberRenameDestinationAvailable(
     return
   }
 
-  throw new Error(`A file or folder named '${basename(newPath)}' already exists in this location`)
+  throw new FileWriteRefusedError(
+    `A file or folder named '${basename(newPath)}' already exists in this location`
+  )
 }

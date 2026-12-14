@@ -6,10 +6,12 @@ import {
   BACKEND_PUBLIC_USAGE_METHOD,
   UsageCallParams
 } from '../../shared/backend/backend-service-contract'
+import { BACKEND_RUNTIME_RPC_LIMITS } from '../../shared/backend/backend-runtime-contract'
 import { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { agentTokenUsageDailySchema } from '../../shared/telemetry/schemas/telemetry-agent-token-usage-schema'
 import { backendMessagePort, type BackendNativePort } from './backend-message-port'
+import { createBackendChildIpcParent, type BackendParentChannel } from './backend-ipc-port'
 import { createDesktopBackendEnvironment } from './node-service-environment'
 import { BackendDocumentPeers } from './backend-document-peers'
 import { BackendServiceLifetime, activateBackendServices } from './service-composition'
@@ -21,26 +23,23 @@ import { installWindowsIsolatedSpawner } from '../startup/windows-startup/window
 import { dropE2eSpawnLogOutsideE2e } from '../startup/testing/e2e-spawn-log-env'
 import { ignoreInheritedWslHostsGateState } from '../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 import type { createUsageService } from './usage-service'
+import type { DesktopBackendRuntimeHost } from './backend-runtime-host'
 import type { UsageWorktreeCatalog } from '../usage/usage-store-host'
 import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal-listener-guard'
+import { stripElectronJsFlagsFromExecArgv } from '../worker-threads/strip-electron-js-flags'
+import { stripInternalCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
 import { DESKTOP_OWNER_POLL_MS, watchDesktopOwner } from './backend-desktop-owner-watch'
 
 // A fatal V8 trap must crash, never spin on a JS fault-signal listener.
 installFatalSignalListenerGuard()
+stripElectronJsFlagsFromExecArgv()
+stripInternalCompileCacheEnv()
 dropE2eSpawnLogOutsideE2e()
 clearWindowsStdHandleInheritance()
 installWindowsIsolatedSpawner()
 ignoreInheritedWslHostsGateState()
 
-const parent:
-  | {
-      on(
-        event: 'message',
-        listener: (event: { data: unknown; ports: BackendNativePort[] }) => void
-      ): unknown
-      postMessage(message: unknown): void
-    }
-  | undefined = process.parentPort
+const parent: BackendParentChannel | undefined = process.parentPort ?? createBackendChildIpcParent()
 if (!parent) {
   throw new Error('Backend must be launched by its desktop supervisor.')
 }
@@ -49,13 +48,14 @@ const lifetime = new BackendServiceLifetime()
 const abort = new AbortController()
 let control: BackendPortRpc | undefined
 let usage: ReturnType<typeof createUsageService> | undefined
-const documents = new BackendDocumentPeers(
-  incarnation,
-  async (_binding, method, params, signal) => {
-    await usage!.ready
-    return usage!.invoke(method, params, false, signal)
+let runtimeHost: DesktopBackendRuntimeHost | undefined
+const documents = new BackendDocumentPeers(incarnation, async (binding, method, params, signal) => {
+  if (runtimeHost) {
+    return runtimeHost.invokeDocument(binding, method, params, signal)
   }
-)
+  await usage!.ready
+  return usage!.invoke(method, params, false, signal)
+})
 let stopping: Promise<void> | undefined
 let booting = false
 let startup: Promise<void> | undefined
@@ -148,8 +148,15 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
         void stop()
         return null
       }
+      if (runtimeHost) {
+        return runtimeHost.invokeControl(method, params, signal)
+      }
       if (!usage) {
-        throw new Error('Usage is still starting. Try again shortly.')
+        throw new Error(
+          isRuntime
+            ? 'Orca backend is still starting. Try again shortly.'
+            : 'Usage is still starting. Try again shortly.'
+        )
       }
       await usage.ready
       // Paired clients reach usage through main's runtime RPC, with a renderer's privileges.
@@ -161,7 +168,9 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
     },
     () => {
       void stop()
-    }
+    },
+    undefined,
+    isRuntime ? { limits: BACKEND_RUNTIME_RPC_LIMITS } : undefined
   )
   progress('service-lock')
   const lock = await acquireServiceLock(config.paths.userData)
@@ -180,6 +189,18 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
     watchdog: !isRuntime,
     registerCleanup: (cleanup) => lifetime.add(cleanup),
     activate: async (registerCleanup) => {
+      if (isRuntime) {
+        const { startDesktopBackendRuntimeHost } = await import('./backend-runtime-host')
+        runtimeHost = await startDesktopBackendRuntimeHost({
+          config,
+          control: control!,
+          abortSignal: abort.signal,
+          progress,
+          registerCleanup,
+          runQuitHandlers: () => host.runQuitHandlers()
+        })
+        return
+      }
       const { createUsageService } = await import('./usage-service')
       abort.signal.throwIfAborted()
       const call = async (method: string, params?: unknown): Promise<unknown> => {
@@ -243,7 +264,7 @@ parent.on('message', (event) => {
     port?.close()
     return
   }
-  if (message?.type === 'client' && port && usage && !stopping) {
+  if (message?.type === 'client' && port && (usage || runtimeHost) && !stopping) {
     documents.admit(message, backendMessagePort(port))
     return
   }

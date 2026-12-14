@@ -39,13 +39,10 @@ export const GRAB_GUEST_CONTENT_SCRIPT = `  function getSelectedText(doc) {
           if (value) {
             var start = textNode === range.startContainer ? range.startOffset : 0;
             var end = textNode === range.endContainer ? range.endOffset : value.length;
-            if (end > start + remaining) {
-              end = start + remaining;
-            }
             if (textNode === range.startContainer) {
               start = Math.min(start, value.length);
             }
-            value = value.slice(start, end);
+            value = sliceCodeUnits(value.slice(start, end), remaining);
             appendNormalizedText(acc, value, BUDGET.selectedTextMaxLength);
           }
           node = walker.nextNode();

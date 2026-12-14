@@ -62,6 +62,7 @@ export function antigravityDiscoveries(
   const keepScopeFiles = scopeWalksAgentFiles('antigravity', options.scopePaths)
   return rootDirs.map((rootDir) => {
     const antigravityArtifactPaths = new Map<string, string>()
+    const antigravityConversationIds = new Set<string>()
     const chunkOnlyLogsDirs: string[] = []
     return discoverFiles({
       rootDir,
@@ -72,6 +73,11 @@ export function antigravityDiscoveries(
       filePredicate: ANTIGRAVITY_SESSION_SOURCE.filePredicate,
       directoryPredicate: shouldDescendAntigravityLogsDirectory,
       onDirectoryEntries: (dirPath, entries) => {
+        if (dirPath === rootDir) {
+          for (const entry of entries) {
+            antigravityConversationIds.add(entry.name)
+          }
+        }
         recordAntigravityArtifactPath(antigravityArtifactPaths, rootDir, dirPath, entries)
         recordChunkOnlyAntigravityLogsDir(chunkOnlyLogsDirs, rootDir, dirPath, entries)
       },
@@ -91,6 +97,6 @@ export function antigravityDiscoveries(
         )
       )
       .then((discovery) => completeAntigravityTranscriptPairs(discovery, issues))
-      .then((discovery) => ({ ...discovery, antigravityArtifactPaths }))
+      .then((discovery) => ({ ...discovery, antigravityArtifactPaths, antigravityConversationIds }))
   })
 }

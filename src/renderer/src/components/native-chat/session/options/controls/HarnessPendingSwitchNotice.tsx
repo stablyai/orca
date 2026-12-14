@@ -20,15 +20,12 @@ export function HarnessPendingSwitchNotice({
       role="status"
       className="flex shrink-0 items-center justify-between gap-2 border-t border-border px-2.5 py-1.5 text-xs text-muted-foreground"
     >
-      {/* A steer stays with the running agent, so only Cancel shows until a send would switch. */}
       <span>
-        {harnessSwitch.nextSendSteers
-          ? null
-          : t(
-              'components.native-chat.harnessSwitch.pendingNextTurn',
-              'Switches to {{agent}} for your next message',
-              { agent: structuredAgentLabel(harnessSwitch.pendingSwitch.agent) }
-            )}
+        {t(
+          'components.native-chat.harnessSwitch.pendingNextTurn',
+          'Switches to {{agent}} for your next message',
+          { agent: structuredAgentLabel(harnessSwitch.pendingSwitch.agent) }
+        )}
       </span>
       <Button
         type="button"

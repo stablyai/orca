@@ -1,11 +1,13 @@
 import type Database from '../../sqlite/sync-database'
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalSubmission } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalLatestStop } from './context-epochs/journal-stop-turn-end'
 import { compareQueuedRows } from './input-order/journal-queued-row-index'
 import { deriveQueuePauses, type DerivedQueuePause } from './queued-messages/queued-message-pause'
-import { journalUserStopInForce } from './queued-messages/queued-message-pause-marks'
+import {
+  journalUserStopInForce,
+  type JournalReopenFloor
+} from './queued-messages/queued-message-pause-marks'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
 import {
   readJournalDomainQueueRow,
@@ -132,7 +134,7 @@ export function journalDomainQueueAwaitsReopen(db: Database.Database, target: Ta
 export function readJournalDomainQueuePauses(
   db: Database.Database,
   target: Target,
-  reopenFloor: AgentJournalCursor | null,
+  reopenFloor: JournalReopenFloor | null,
   rows = readJournalDomainLiveQueueRows(db, target)
 ): DerivedQueuePause[] {
   const cards = rows

@@ -79,13 +79,14 @@ export function createTabsGroupActions(
   'ensureWorktreeRootGroup' | 'focusGroup' | 'closeEmptyGroup' | 'createEmptySplitGroup'
 > {
   return {
-    ensureWorktreeRootGroup: (worktreeId, orderSlot) => {
+    ensureWorktreeRootGroup: (worktreeId, orderSlot, options) => {
       const existingGroups = get().groupsByWorktree[worktreeId] ?? []
       if (!orderSlot && existingGroups.length > 0) {
         return get().activeGroupIdByWorktree[worktreeId] ?? existingGroups[0].id
       }
 
-      let groupId = workspaceRootGroupId(worktreeId)
+      // Main makes an open naming an unknown id a new group of this window, and refuses a hidden one.
+      let groupId = options?.freshId ? createBrowserUuid() : workspaceRootGroupId(worktreeId)
       set((state) => {
         const groups = state.groupsByWorktree[worktreeId] ?? []
         const reserved =

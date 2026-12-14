@@ -32,6 +32,7 @@ import type {
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { appStoreActions } from '@/store/actions'
 
 export async function startCheckRunDetailsFixWithAI(args: {
   worktreeId: string
@@ -120,10 +121,10 @@ export function useCheckRunDetailsFixWithAI(args: {
   const t = useTranslate()
   const [isFixing, setIsFixing] = useState(false)
   const settings = useAppStore((state) => state.settings)
-  const updateSettings = useAppStore((state) => state.updateSettings)
-  const updateRepo = useAppStore((state) => state.updateRepo)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
+  const updateSettings = appStoreActions.updateSettings
+  const updateRepo = appStoreActions.updateRepo
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const openSettingsPage = appStoreActions.openSettingsPage
   const repo = useMemo(() => resolveCheckRunDetailsFixRepo(args.worktreeId), [args.worktreeId])
   const worktree = useMemo(() => {
     if (!args.worktreeId) {

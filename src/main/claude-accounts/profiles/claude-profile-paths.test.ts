@@ -17,7 +17,12 @@ vi.mock('node:fs', async (original) => {
   const fs = await original<typeof NodeFs>()
   return { ...fs, unlinkSync: vi.fn(fs.unlinkSync) }
 })
-import { describeClaudeProfile, prepareClaudeProfileDirectory } from './claude-profile-paths'
+import {
+  describeClaudeProfile,
+  prepareClaudeProfileDirectory,
+  readUserClaudeConfigDir,
+  readUserClaudeConfigDirAsSet
+} from './claude-profile-paths'
 
 const caseInsensitive = (() => {
   const dir = mkdtempSync(join(tmpdir(), 'claude-case-probe-'))
@@ -146,5 +151,21 @@ describe('Claude profile namespace', () => {
     expect(() =>
       prepareClaudeProfileDirectory(dataRoot, describeClaudeProfile(dataRoot, 'a', local), userHome)
     ).toThrow('separate directories')
+  })
+
+  it('handles Windows case-insensitive CLAUDE_CONFIG_DIR env keys and injected path casing', () => {
+    expect(
+      readUserClaudeConfigDirAsSet(
+        {
+          claude_config_dir: 'c:\\Users\\Alice\\orca\\claude-profiles\\a\\home',
+          ORCA_CLAUDE_INJECTED_CONFIG_DIR: 'C:\\Users\\Alice\\orca\\claude-profiles\\a\\home',
+          orca_claude_user_config_dir: 'C:\\Users\\Alice\\.claude-custom'
+        },
+        'win32'
+      )
+    ).toBe('C:\\Users\\Alice\\.claude-custom')
+    expect(readUserClaudeConfigDir({ claude_config_dir: 'C:\\Users\\Alice\\.work' }, 'win32')).toBe(
+      'C:\\Users\\Alice\\.work'
+    )
   })
 })

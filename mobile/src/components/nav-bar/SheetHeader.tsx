@@ -21,6 +21,10 @@ type SheetHeaderProps = {
   subtitle?: string
   /** What a screen reader hears for the subtitle, e.g. a time in full. */
   subtitleAccessibilityLabel?: string
+  /** A small mark before the subtitle, e.g. a status icon. */
+  subtitleLeading?: ReactNode
+  /** Tapping the title block, e.g. to scroll the page back to its top. */
+  onTitlePress?: () => void
   /** "Cancel" or "Reset"; omit for a plain list sheet. */
   leading?: SheetTextAction
   /** A back chevron instead of a leading text action, on a page pushed inside the sheet. */
@@ -47,6 +51,8 @@ export function SheetHeader({
   titleAccessibilityLabel,
   subtitle,
   subtitleAccessibilityLabel,
+  subtitleLeading,
+  onTitlePress,
   leading,
   onBack,
   leadingButton,
@@ -106,7 +112,15 @@ export function SheetHeader({
             )}
           </View>
           {!titleAboveActions ? (
-            <View style={styles.center}>
+            // Without onTitlePress it is disabled and takes no touches, as a View. With it, screen readers hear
+            // one header (title and subtitle) that a double tap activates.
+            <Pressable
+              style={styles.center}
+              onPress={onTitlePress}
+              disabled={!onTitlePress}
+              accessible={!!onTitlePress}
+              accessibilityRole={onTitlePress ? 'header' : undefined}
+            >
               {title && titleLeading ? (
                 <View style={styles.titleRow}>
                   {titleLeading}
@@ -130,15 +144,18 @@ export function SheetHeader({
                 </Text>
               ) : null}
               {subtitle !== undefined ? (
-                <Text
-                  style={styles.subtitle}
-                  numberOfLines={1}
-                  accessibilityLabel={subtitleAccessibilityLabel}
-                >
-                  {subtitle}
-                </Text>
+                <View style={styles.titleRow}>
+                  {subtitleLeading}
+                  <Text
+                    style={[styles.subtitle, styles.titleShrink]}
+                    numberOfLines={1}
+                    accessibilityLabel={subtitleAccessibilityLabel}
+                  >
+                    {subtitle}
+                  </Text>
+                </View>
               ) : null}
-            </View>
+            </Pressable>
           ) : (
             <View style={styles.center} />
           )}

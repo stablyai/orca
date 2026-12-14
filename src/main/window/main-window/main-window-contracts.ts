@@ -23,6 +23,8 @@ export type CreateMainWindowOptions = {
   getIsQuitting?: () => boolean
   /** Clear the quit latch if renderer beforeunload vetoes app.quit. */
   onQuitAborted?: () => void
+  /** Freeze ownership state on Windows session-end alongside window-list persistence. */
+  onSessionEnd?: () => void
   onRendererProcessGone?: (
     details: Electron.RenderProcessGoneDetails,
     webContentsId: number,

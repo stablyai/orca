@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH } from '../../../shared/agent-status/child-work/agent-status-child-work'
 import { OPENCODE_ACP_DIALECT } from '../acp-dialects/opencode-dialect'
 import { AcpTimelineTranslator } from './acp-timeline-translator'
 
@@ -108,5 +109,36 @@ describe('OpenCode child sessions', () => {
     expect(late.map((edge) => (edge.type === 'live' ? edge.child.handle.runId : 'other'))).toEqual([
       undefined
     ])
+  })
+
+  it('caps a streamed reply without splitting an emoji or refilling past it', () => {
+    const lane = new AcpTimelineTranslator({ sessionId: 'root', dialect: OPENCODE_ACP_DIALECT })
+    lane.openPrompt('prompt-1', 1)
+    const report = (params: Record<string, unknown>, at: number): void => {
+      lane.notification('opencode/session/child_update', { ...child, ...params }, at)
+    }
+    const says = (text: string, at: number): void => {
+      report(
+        {
+          type: 'update',
+          update: {
+            sessionUpdate: 'agent_message_chunk',
+            messageId: 'msg-1',
+            content: { type: 'text', text }
+          }
+        },
+        at
+      )
+    }
+    const kept = 'a'.repeat(AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH - 1)
+    report({ type: 'status', status: 'created' }, 2)
+    report({ type: 'status', status: 'running' }, 3)
+    says(kept, 4)
+    says('\u{1F600}', 5)
+    says('Z tail', 6)
+    report({ type: 'status', status: 'completed' }, 7)
+
+    const ended = lane.subagents.drainEvidence().flatMap((e) => (e.type === 'ended' ? [e] : []))
+    expect(ended.map(({ lastMessage }) => lastMessage)).toEqual([kept])
   })
 })

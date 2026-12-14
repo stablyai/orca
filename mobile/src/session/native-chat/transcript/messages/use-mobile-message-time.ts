@@ -10,6 +10,8 @@ export type MobileMessageTime = {
   label: (at: number) => string
   /** The label with today named too ("Today 2:56 PM"), for a line that stands alone. */
   dayLabel: (at: number) => string
+  /** A status row's: the time today, else only the day. */
+  compact: (at: number) => string
   full: (at: number) => string
 }
 
@@ -41,6 +43,16 @@ export function useMobileMessageTime(enabled = true): MobileMessageTime {
         return label(at)
       }
       return t('chat.messageTime.today', 'Today {{time}}', { time: label(at) })
+    },
+    compact: (at) => {
+      const date = valid(at)
+      return date
+        ? formatter.formatCompact(
+            date,
+            today.date,
+            t('settings.bots.memoryHistory.yesterday', 'Yesterday')
+          )
+        : ''
     },
     full: (at) => {
       const date = valid(at)

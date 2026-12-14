@@ -19,6 +19,8 @@ export type TerminalOscLinkTargetOptions = {
   allowUncHost: boolean
   /** Permit only this specific non-WSL UNC server (the workspace's own SMB host). */
   allowedUncHost?: string | null
+  /** This machine's hostname, passed only for terminals whose files live on this machine. */
+  localHostname?: string | null
 }
 
 /** What an OSC 8 hyperlink's URI points at; callers resolve paths against their own cwd. */
@@ -67,7 +69,8 @@ export function classifyTerminalOscLinkTarget(
   }
   const target = resolveTerminalFileUrlTarget(parsed, {
     allowUncHost: options.allowUncHost,
-    allowedUncHost: options.allowedUncHost
+    allowedUncHost: options.allowedUncHost,
+    localHostname: options.localHostname
   })
   return target ? { kind: 'file-url', target } : null
 }

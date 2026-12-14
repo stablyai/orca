@@ -8,6 +8,7 @@ import { OptionalBoolean } from '../rpc-param-primitives'
 import { sleepingAgentLaunchConfigSchema } from '../../workspace-session/workspace-session-sleeping-agents'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
+import { SessionTabResumeHint } from './session-tab-resume-hint-params'
 import { LEGACY_MAX_QUICK_COMMAND_AGENT_PROMPT_LENGTH } from '../../terminal/quick-commands/terminal-quick-command-prompt-limit'
 import {
   ResumeProviderSessionParam,
@@ -50,7 +51,10 @@ export const ActivateTab = lazyZodSchema(() =>
 export const BotLinkActivateTab = lazyZodSchema(() =>
   ActivateTab.extend({
     botLinkTarget: BotLinkOpenTargetSchema.optional(),
-    person: SessionTabListPerson.optional()
+    person: SessionTabListPerson.optional(),
+    // Sent ungated: older hosts' non-strict schema strips it.
+    // A malformed hint is dropped, never the open.
+    resumeHint: SessionTabResumeHint.optional().catch(undefined)
   })
 )
 

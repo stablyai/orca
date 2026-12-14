@@ -68,7 +68,7 @@ export function SkillInstallDialog({
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<SkillInstallResult | null>(null)
   const [destinationPreview, setDestinationPreview] = useState<SkillInstallPreview | null>(null)
-  const installProgress = useSkillInstallProgress()
+  const installProgress = useSkillInstallProgress(open)
   const detectedAgents = useSkillInstallDetectedAgents({
     environmentId,
     wslDistro: executionTarget?.distro ?? null
@@ -334,7 +334,7 @@ export function SkillInstallDialog({
         )}
 
         {!bundleVersion && error ? (
-          <p className="text-xs text-destructive" role="alert">
+          <p className="text-xs text-destructive wrap-anywhere" role="alert">
             {error}
           </p>
         ) : null}

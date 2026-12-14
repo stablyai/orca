@@ -4,13 +4,11 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import { toast } from 'sonner'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
 import { basename } from '@/lib/path'
-import { bulkUnstageRuntimeGitPaths } from '@/runtime/source-control/git/runtime-git-working-tree-client'
+import { discardStagedRuntimeGitPaths } from '@/runtime/source-control/git/runtime-git-working-tree-client'
 import { translate } from '@/i18n/i18n'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import {
-  discardPathsWithFallback,
   getDiscardAllPaths,
-  getEntryMutationPaths,
   runDiscardAllForArea,
   type DiscardAllArea
 } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
@@ -23,28 +21,7 @@ import {
 import type { PendingDiscardConfirmation } from './discard-dialog'
 import type { SourceControlEntryGroups } from '../../../../../../shared/source-control/listing/source-control-section-order'
 import { runWithFinally } from '@/lib/run-with-finally'
-
-// A rename discards two paths in steps, so a rejected bulk call can leave one of them done.
-async function discardEntryPaths(
-  entry: GitStatusEntry,
-  discardMany: (paths: string[]) => Promise<void>,
-  discardOne: (path: string) => Promise<void>
-): Promise<void> {
-  const paths = getEntryMutationPaths(entry)
-  if (paths.length === 1) {
-    await discardOne(entry.path)
-    return
-  }
-  const errors: unknown[] = []
-  const result = await discardPathsWithFallback(paths, {
-    discardMany,
-    discardOne,
-    onError: (error) => errors.push(error)
-  })
-  if (result.failed.length > 0) {
-    throw errors[0]
-  }
-}
+import { runGitPathMutationWithEditorsHeld } from './git-path-mutation-editor-hold'
 
 export function useSourceControlDiscardConfirmation({
   activeRepoTarget,
@@ -82,7 +59,7 @@ export function useSourceControlDiscardConfirmation({
     async (entry: GitStatusEntry): Promise<void> => {
       // Catch only discard; later refresh failure must not claim a successful discard failed.
       try {
-        await discardEntryPaths(entry, discardMany, discardSingle)
+        await discardSingle(entry.path)
       } catch (error) {
         console.error('[SourceControl] discard failed', error)
         // Bulk callers aggregate discardSingle failures into their own single toast.
@@ -94,20 +71,12 @@ export function useSourceControlDiscardConfirmation({
           worktreeId: activeWorktreeId,
           worktreeName: worktreePath ? basename(worktreePath) : null
         })
-        // A failed discard can still have changed files, so the rows must not stay stale.
-        await refreshActiveGitStatusAfterMutation()
         return
       }
       dismissSourceControlEntryFailureToast(activeWorktreeId)
       await refreshActiveGitStatusAfterMutation()
     },
-    [
-      activeWorktreeId,
-      discardMany,
-      discardSingle,
-      refreshActiveGitStatusAfterMutation,
-      worktreePath
-    ]
+    [activeWorktreeId, discardSingle, refreshActiveGitStatusAfterMutation, worktreePath]
   )
 
   // Bulk discard preserves unresolved/local resolutions; shared sequencing also supports older SSH per-file fallback.
@@ -127,16 +96,21 @@ export function useSourceControlDiscardConfirmation({
           // Aggregate per-file errors into one toast rather than spamming partial failures.
           const errors: unknown[] = []
           const result = await runDiscardAllForArea(area, paths, {
-            bulkUnstage: (filePaths) =>
-              bulkUnstageRuntimeGitPaths(
-                {
-                  // Route unstaging through workspace ownership rather than focused runtime.
-                  target: requireGitOwnerTarget(activeRepoTarget),
-                  worktreeId: activeWorktreeId,
-                  worktreePath,
-                  connectionId
-                },
-                filePaths
+            // Pending autosaves land first so the host's status read counts them as unstaged edits.
+            discardStaged: (filePaths) =>
+              runGitPathMutationWithEditorsHeld(
+                { worktreeId: activeWorktreeId, worktreePath, repoTarget: activeRepoTarget },
+                filePaths,
+                () =>
+                  discardStagedRuntimeGitPaths(
+                    {
+                      target: requireGitOwnerTarget(activeRepoTarget),
+                      worktreeId: activeWorktreeId,
+                      worktreePath,
+                      connectionId
+                    },
+                    filePaths
+                  )
               ),
             discardMany,
             discardOne: discardSingle,
@@ -148,28 +122,15 @@ export function useSourceControlDiscardConfirmation({
           if (result.aborted) {
             toast.error(
               translate(
-                'auto.components.right.sidebar.SourceControl.a5e5a11090',
-                'Discard all failed — unable to unstage files before discard'
+                'auto.components.right.sidebar.SourceControl.discardStagedFailed',
+                'Could not discard staged changes'
               ),
               { description: readGitCommandFailureMessage(errors[0]) }
             )
           } else if (result.failed.length > 0) {
             // Limit bulk failures to the first error and sample paths so the toast stays readable.
             const firstMsg = readGitCommandFailureMessage(errors[0])
-            const sample = result.failed.slice(0, 3).join(', ')
-            const hiddenCount = result.failed.length - 3
-            const samplePaths =
-              hiddenCount > 0
-                ? translate(
-                    'auto.components.right.sidebar.SourceControl.discardFailedSampleMore',
-                    '{{paths}}, +{{count}} more',
-                    {
-                      paths: sample,
-                      count: hiddenCount,
-                      defaultValue_one: '{{paths}}, +{{count}} more'
-                    }
-                  )
-                : sample
+            const samplePaths = formatSamplePaths(result.failed)
             toast.error(
               translate(
                 'auto.components.right.sidebar.SourceControl.discardFailed',
@@ -190,8 +151,22 @@ export function useSourceControlDiscardConfirmation({
               }
             )
           }
+          if (result.kept.length > 0) {
+            toast.info(
+              translate(
+                'auto.components.right.sidebar.SourceControl.discardStagedKeptWorktree',
+                'Unstaged {{count}} files without changing their working copies',
+                {
+                  count: result.kept.length,
+                  defaultValue_one: 'Unstaged {{count}} file without changing its working copy'
+                }
+              ),
+              { description: formatSamplePaths(result.kept) }
+            )
+          }
+          // An aborted staged discard may have unstaged paths before it failed, so refresh anyway.
+          await refreshActiveGitStatusAfterMutation()
           if (!result.aborted) {
-            await refreshActiveGitStatusAfterMutation()
             clearSelection()
           }
         },
@@ -269,4 +244,20 @@ export function useSourceControlDiscardConfirmation({
     cancelPendingDiscard,
     confirmPendingDiscard
   }
+}
+
+function formatSamplePaths(paths: readonly string[]): string {
+  const sample = paths.slice(0, 3).join(', ')
+  const hiddenCount = paths.length - 3
+  return hiddenCount > 0
+    ? translate(
+        'auto.components.right.sidebar.SourceControl.discardFailedSampleMore',
+        '{{paths}}, +{{count}} more',
+        {
+          paths: sample,
+          count: hiddenCount,
+          defaultValue_one: '{{paths}}, +{{count}} more'
+        }
+      )
+    : sample
 }

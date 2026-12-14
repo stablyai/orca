@@ -6,6 +6,7 @@ import { decodePairingOffer } from '../../../../../shared/remote-runtime/pairing
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrcaRuntimeRpcServer } from '../runtime-rpc'
 import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
+import { createOwnerPairingOffer } from './pairing-offer-requests'
 
 const RELAY_HOST_ID = 'relayHostId00001'
 const NOW = 1_800_000_000_000
@@ -56,11 +57,12 @@ describe('automatic mobile Relay pairing persistence', () => {
     await server.start()
     try {
       let observedDevicesDuringFailure: unknown[] | null = null
+      let mintError = new Error('relay_signed_out')
       server.setMobileRelayPairingProvider({
         createPairingRelay: async () => {
           // Simulates inspecting orca-devices.json or quitting mid-wait before Relay rejects.
           observedDevicesDuringFailure = readRegistryFile(userDataPath)
-          throw new Error('relay_signed_out')
+          throw mintError
         },
         onDeviceRevokeQueued: () => {},
         getEndpoints: async () => {
@@ -97,6 +99,25 @@ describe('automatic mobile Relay pairing persistence', () => {
         exposure: 'as-bound'
       })
       expect(failedAfterLocal).toMatchObject({ available: false, reason: 'relay_mint_failed' })
+      expect(
+        server
+          .getDeviceRegistry()
+          ?.listDevices()
+          .map((d) => d.deviceId)
+      ).toEqual([localDeviceId])
+
+      // `orca pair --mobile --relay --rotate` keeps the LAN offer too and names the real cause.
+      mintError = new Error('relay_control_closed_4409')
+      const ownerOffer = await createOwnerPairingOffer(
+        server,
+        { scope: 'mobile', relay: true, rotate: true },
+        async () => null
+      )
+      expect(ownerOffer).toMatchObject({
+        available: false,
+        reason: 'relay_mint_failed',
+        relayFailure: { code: 'relay_control_closed_4409', stage: 'create_pairing_relay' }
+      })
       expect(
         server
           .getDeviceRegistry()

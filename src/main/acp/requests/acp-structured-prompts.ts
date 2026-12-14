@@ -12,6 +12,7 @@ import { ACP_FORM_ELICITATION_METHOD } from './acp-form-elicitation'
 import { acpUrlElicitationPresentation, isAcpUrlElicitation } from './acp-url-elicitation'
 import type { AcpRequestContext } from '../transport/acp-json-rpc-peer'
 import type { AcpStructuredLane } from '../journal/acp-structured-lane'
+import type { ProviderTimelineWithdrawalCause } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 
 type OpenRequest = {
   key: string
@@ -29,6 +30,7 @@ type OpenRequest = {
 
 export class AcpStructuredPrompts {
   private readonly open = new Map<string, OpenRequest>()
+  private _withdrawalGeneration = 0
 
   constructor(
     private readonly lane: () => AcpStructuredLane | null,
@@ -38,6 +40,11 @@ export class AcpStructuredPrompts {
 
   get size(): number {
     return this.open.size
+  }
+
+  /** Advances on every Stop, prompt-end withdrawal, or clear so pre-await requests cannot outlive it. */
+  get withdrawalGeneration(): number {
+    return this._withdrawalGeneration
   }
 
   handle(method: string, params: unknown, context: AcpRequestContext): Promise<unknown> {
@@ -146,16 +153,21 @@ export class AcpStructuredPrompts {
   }
 
   /** Cancel unclaimed requests; let claimed answers finish saving. */
-  withdrawAll(): void {
-    this.withdrawWhere(() => true)
+  withdrawAll(cause?: ProviderTimelineWithdrawalCause): void {
+    this._withdrawalGeneration += 1
+    this.withdrawWhere(() => true, cause)
   }
 
   /** Cancel requests the agent abandoned when this prompt ended. */
   withdrawPrompt(clientMessageId: string): void {
+    this._withdrawalGeneration += 1
     this.withdrawWhere((entry) => entry.abandonedWithPrompt === clientMessageId)
   }
 
-  private withdrawWhere(matches: (entry: OpenRequest) => boolean): void {
+  private withdrawWhere(
+    matches: (entry: OpenRequest) => boolean,
+    cause?: ProviderTimelineWithdrawalCause
+  ): void {
     for (const entry of this.open.values()) {
       if (!matches(entry)) {
         continue
@@ -163,17 +175,20 @@ export class AcpStructuredPrompts {
       if (entry.claimed) {
         entry.withdrawing = true
       } else {
-        this.withdraw(entry)
+        this.withdraw(entry, cause)
       }
     }
   }
 
-  private withdraw(entry: OpenRequest): void {
+  private withdraw(entry: OpenRequest, cause?: ProviderTimelineWithdrawalCause): void {
     entry.settle(entry.presentation.reply(null))
-    this.lane()?.apply([{ type: 'request.withdrawn', request: entry.key }])
+    this.lane()?.apply([
+      { type: 'request.withdrawn', request: entry.key, ...(cause ? { cause } : {}) }
+    ])
   }
 
   clear(): void {
+    this._withdrawalGeneration += 1
     this.open.clear()
     this.lane()?.agentTurn.awaitRequests(false)
   }

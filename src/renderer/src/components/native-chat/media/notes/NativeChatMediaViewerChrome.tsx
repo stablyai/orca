@@ -1,29 +1,16 @@
 import { useRef } from 'react'
-import {
-  ChevronLeft,
-  ChevronRight,
-  Copy,
-  Download,
-  MessageSquare,
-  X,
-  ZoomIn,
-  ZoomOut
-} from 'lucide-react'
-import { toast } from 'sonner'
+import { ChevronLeft, ChevronRight, MessageSquare, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { hasCustomTitleBar, hasMacTrafficLights } from '@/app-shell/chrome/app-window-chrome'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
-import {
-  clipboardImageCopyErrorDescription,
-  imageCopyFailedMessage
-} from '@/lib/clipboard/images/clipboard-image-copy'
 import type { PanZoomViewport } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
-import { imageClipboardPngDataUrl } from '@/components/editor/document-images/image-png-export'
+import { NativeChatMediaViewerFileActions } from './NativeChatMediaViewerFileActions'
+import type { NativeChatMediaViewerLayout } from './use-native-chat-media-viewer-narrow'
 import { NativeChatMediaNotesPanel } from './NativeChatMediaNotesPanel'
-import { nativeChatNoteTimesNeedTenths } from './native-chat-media-notes'
+import { nativeChatNoteTimeDigits } from './native-chat-media-notes'
 import type { NativeChatMediaViewerStep } from './native-chat-media-viewport-keys'
 import type { NativeChatNotesConfirm, NativeChatNotesEditor } from './use-native-chat-notes-editor'
 
@@ -94,7 +81,11 @@ export function NativeChatMediaViewerDock({
   frozenTop = null,
   onFreezeTop,
   onAnnotate,
-  onShowNotes
+  onShowNotes,
+  onOpenInEditor,
+  zoomLockedReason = null,
+  transport = null,
+  notice
 }: {
   title: string
   src: string | null
@@ -115,32 +106,18 @@ export function NativeChatMediaViewerDock({
   onFreezeTop?: (top: number | null) => void
   onAnnotate: () => void
   onShowNotes: () => void
+  /** A video opened from a link: its editor tab, in place of Copy and Download. */
+  onOpenInEditor?: () => void
+  /** Why zoom is off right now (a video being annotated); null when it isn't. */
+  zoomLockedReason?: string | null
+  /** A video's playback bar, shown above the dock. */
+  transport?: React.ReactNode
+  /** A line said above the controls, seen without hovering: why notes can't be made here, or how
+   *  the frames will be sent. Null: a video's line, empty now. Undefined: no line (an image). */
+  notice?: string | null
 }): React.JSX.Element {
   const t = useTranslate()
   const dockWrapperRef = useRef<HTMLDivElement>(null)
-  const copy = async (): Promise<void> => {
-    if (!src) {
-      return
-    }
-    try {
-      const image = new Image()
-      image.src = src
-      await image.decode()
-      await window.api.ui.writeClipboardImage(
-        await imageClipboardPngDataUrl(
-          src,
-          { width: image.naturalWidth, height: image.naturalHeight },
-          null
-        )
-      )
-      toast.success(t('components.native-chat.notes.copied', 'Copied as PNG'))
-    } catch (error) {
-      toast.error(imageCopyFailedMessage(), {
-        description: clipboardImageCopyErrorDescription(error)
-      })
-    }
-  }
-
   const zoomPercent = Math.round(panZoom.scale * 100)
   const canToggleZoom = panZoom.scale > 0 && (!panZoom.isFitted || panZoom.canZoomIn)
   const toggleZoom = (): void => {
@@ -181,8 +158,12 @@ export function NativeChatMediaViewerDock({
         }
       : undefined
   const zoomClickZoomsIn = panZoom.isFitted || panZoom.zoom < 1 - 1e-3
+  // Held still under the pointer only where the dock follows the picture (an image). A video's
+  // dock (the one with a notice line) stays at the bottom with its taller stack; held, a stage
+  // that shrinks (the notes sheet opening) would leave the stack over the sheet.
+  const followsPicture = notice === undefined
   const lockDockPosition = (): void => {
-    if (frozenTop === null && dockWrapperRef.current) {
+    if (frozenTop === null && followsPicture && dockWrapperRef.current) {
       onFreezeTop?.(dockWrapperRef.current.offsetTop)
     }
   }
@@ -192,13 +173,32 @@ export function NativeChatMediaViewerDock({
       ref={dockWrapperRef}
       style={dockStyle}
       className={cn(
-        'pointer-events-none absolute left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 justify-center',
+        'pointer-events-none absolute left-1/2 z-20 flex w-full max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-col items-center gap-1.5',
         desiredTop === null && (aboveSheet ? 'bottom-3' : 'bottom-4')
       )}
     >
+      {notice !== undefined ? (
+        // Always there and always one line high, so the row it takes is kept clear of the frame
+        // (a capture would read it) and a screen reader hears each change of words.
+        <p
+          role="status"
+          title={notice ?? undefined}
+          className={cn(
+            'h-6 max-w-[min(32rem,100%)] truncate rounded-lg px-2.5 py-1 text-center text-xs leading-4 text-media-paper-foreground/85',
+            notice && 'pointer-events-auto bg-media-surface shadow-floating backdrop-blur-md'
+          )}
+        >
+          {notice ?? ''}
+        </p>
+      ) : null}
+      {transport}
       <div
         role="group"
-        aria-label={t('components.native-chat.notes.controls', 'Image controls')}
+        aria-label={
+          transport
+            ? t('components.native-chat.notes.videoControls', 'Video controls')
+            : t('components.native-chat.notes.controls', 'Image controls')
+        }
         onPointerEnter={(event) => {
           if (event.pointerType === 'mouse') {
             lockDockPosition()
@@ -255,10 +255,11 @@ export function NativeChatMediaViewerDock({
           type="button"
           variant="media-dock-ghost"
           size="toolbar"
-          disabled={!canToggleZoom}
+          disabled={!canToggleZoom && !zoomLockedReason}
+          aria-disabled={zoomLockedReason ? true : undefined}
           aria-label={zoomActionLabel}
-          title={zoomActionLabel}
-          onClick={toggleZoom}
+          title={zoomLockedReason ?? zoomActionLabel}
+          onClick={() => !zoomLockedReason && toggleZoom()}
         >
           {zoomClickZoomsIn ? (
             <ZoomIn aria-hidden className="size-3.5" />
@@ -304,33 +305,12 @@ export function NativeChatMediaViewerDock({
             <span className="tabular-nums">{noteCount}</span>
           </Button>
         ) : null}
-        <Button
-          type="button"
-          onClick={() => void copy()}
-          aria-disabled={!src}
-          aria-label={t('components.native-chat.notes.copy', 'Copy image')}
-          title={t('components.native-chat.notes.copy', 'Copy image')}
-          variant="media-dock-ghost"
-          size="icon-toolbar"
-        >
-          <Copy className="size-3.5" />
-        </Button>
-        <Button
-          asChild
-          variant="media-dock-ghost"
-          size="icon-toolbar"
-          aria-disabled={!src}
-          className={cn(!src && 'pointer-events-none')}
-        >
-          <a
-            href={src ?? undefined}
-            download={title}
-            aria-label={t('components.native-chat.notes.download', 'Download')}
-            title={t('components.native-chat.notes.download', 'Download')}
-          >
-            <Download className="size-3.5" />
-          </a>
-        </Button>
+        <NativeChatMediaViewerFileActions
+          title={title}
+          src={src}
+          onOpenInEditor={onOpenInEditor}
+          noteCount={noteCount}
+        />
       </div>
     </div>
   )
@@ -339,30 +319,36 @@ export function NativeChatMediaViewerDock({
 /** Positioned holder for the notes panel (right card on desktop, bottom sheet when narrow). */
 export function NativeChatMediaNotesHolder({
   editor,
-  narrow,
+  layout,
   onHide,
   onConfirmed,
   onEditorClosed
 }: {
   editor: NativeChatNotesEditor
-  narrow: boolean
+  /** Beside the media, slimmer and flush right beside a video in a mid-width window, or a sheet. */
+  layout: NativeChatMediaViewerLayout
   onHide: () => void
   onConfirmed: (reason: NativeChatNotesConfirm['reason']) => void
   onEditorClosed: () => void
 }): React.JSX.Element {
+  const narrow = layout === 'sheet'
+  const compact = layout === 'compact'
   return (
     <div
       className={cn(
         'absolute z-10',
         narrow
           ? 'inset-x-0 bottom-0 flex max-h-[54%] flex-col'
-          : 'top-12 right-3 flex max-h-[calc(100%-6rem)]'
+          : compact
+            ? 'top-12 right-0 flex max-h-[calc(100%-6rem)]'
+            : 'top-12 right-3 flex max-h-[calc(100%-6rem)]'
       )}
     >
       <NativeChatMediaNotesPanel
         editor={editor}
-        preciseTimes={nativeChatNoteTimesNeedTenths(editor.notes)}
+        timeDigits={nativeChatNoteTimeDigits(editor.notes)}
         narrow={narrow}
+        compact={compact}
         onHide={onHide}
         onConfirmed={onConfirmed}
         onEditorClosed={onEditorClosed}

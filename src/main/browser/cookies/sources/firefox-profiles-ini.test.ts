@@ -39,6 +39,7 @@ beforeEach(() => {
   sandbox = realpathSync.native(mkdtempSync(join(tmpdir(), 'orca-firefox-ini-')))
   vi.stubEnv('HOME', sandbox)
   vi.stubEnv('APPDATA', join(sandbox, 'AppData'))
+  vi.stubEnv('XDG_CONFIG_HOME', join(sandbox, '.config'))
 })
 
 afterEach(() => {
@@ -344,6 +345,42 @@ describe('discoverFirefoxProfiles and detectFirefox with profiles.ini', () => {
       expect(
         detected ? (await selectBrowserProfile(detected, profiles[2].directory))?.cookiesPath : null
       ).toBe(join(snapCustom, 'cookies.sqlite'))
+    }
+  )
+
+  it.runIf(process.platform === 'linux')(
+    'discovers Firefox 147+ profiles under $XDG_CONFIG_HOME/mozilla/firefox when ~/.mozilla is absent',
+    async () => {
+      const xdgRoot = join(sandbox, '.config', 'mozilla', 'firefox')
+      const profile = createProfileDir(join(xdgRoot, 'ab12cd34.default-release'))
+      writeIni(
+        xdgRoot,
+        '[Profile0]\nName=default-release\nIsRelative=1\nPath=ab12cd34.default-release\nDefault=1\n'
+      )
+
+      expect((await detectFirefox())?.cookiesPath).toBe(join(profile, 'cookies.sqlite'))
+    }
+  )
+
+  it.runIf(process.platform === 'linux')(
+    'discovers Firefox 147+ Flatpak profiles under the app XDG config folder',
+    async () => {
+      const flatpakXdgRoot = join(
+        sandbox,
+        '.var',
+        'app',
+        'org.mozilla.firefox',
+        'config',
+        'mozilla',
+        'firefox'
+      )
+      const profile = createProfileDir(join(flatpakXdgRoot, 'ef56gh78.default-release'))
+      writeIni(
+        flatpakXdgRoot,
+        '[Profile0]\nName=default-release\nIsRelative=1\nPath=ef56gh78.default-release\nDefault=1\n'
+      )
+
+      expect((await detectFirefox())?.cookiesPath).toBe(join(profile, 'cookies.sqlite'))
     }
   )
 })

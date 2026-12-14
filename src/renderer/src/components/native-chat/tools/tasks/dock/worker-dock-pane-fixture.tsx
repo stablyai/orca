@@ -111,7 +111,7 @@ function FixtureTranscript({ overlay, end }: { overlay?: FixtureOverlay; end?: R
           setAway(!atEnd)
         }}
       >
-        <div className={nativeChatTranscriptOuterClass(false)}>
+        <div className={nativeChatTranscriptOuterClass()}>
           <div
             data-native-chat-transcript-column=""
             className={`${NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS} text-sm text-chat-foreground`}
@@ -255,7 +255,7 @@ export function workerDockFixturePane(
   return (
     <div
       data-native-chat-root=""
-      className="native-chat-appearance flex h-[calc(100vh-2rem)] flex-col bg-chat-canvas"
+      className="native-chat-appearance flex h-[calc(100vh-2rem)] flex-col bg-chat-canvas [container-type:size]"
       style={nativeChatAppearanceStyle({})}
     >
       {more.hosted ? (

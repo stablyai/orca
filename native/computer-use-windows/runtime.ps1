@@ -190,6 +190,15 @@ public static class OrcaDesktopWin32 {
     private static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
 
     [DllImport("user32.dll")]
+    private static extern IntPtr GetDC(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern int ReleaseDC(IntPtr hwnd, IntPtr hdc);
+
+    [DllImport("gdi32.dll", SetLastError = true)]
+    private static extern bool BitBlt(IntPtr destHdc, int destX, int destY, int width, int height, IntPtr srcHdc, int srcX, int srcY, uint rop);
+
+    [DllImport("user32.dll")]
     private static extern bool GetClientRect(IntPtr hwnd, out RECT rect);
 
     [DllImport("user32.dll")]
@@ -408,6 +417,34 @@ public static class OrcaDesktopWin32 {
         // Why: PrintWindow waits on the target's WM_PRINT with no timeout; a stuck render must not stall the serve loop.
         thread.Join(timeoutMilliseconds);
         return capture.Take();
+    }
+
+    // Fallback screen-region capture via GDI BitBlt when PrintWindow renders blank; avoids the managed desktop-capture call that trips Defender AMSI in PowerShell.
+    public static System.Drawing.Bitmap CaptureScreenRegion(int x, int y, int width, int height) {
+        const uint srcCopy = 0x00CC0020;
+        if (width <= 0 || height <= 0) { return null; }
+        var screenDc = GetDC(IntPtr.Zero);
+        if (screenDc == IntPtr.Zero) { return null; }
+        System.Drawing.Bitmap bitmap = null;
+        try {
+            bitmap = new System.Drawing.Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+            using (var graphics = System.Drawing.Graphics.FromImage(bitmap)) {
+                var destDc = graphics.GetHdc();
+                try {
+                    if (!BitBlt(destDc, 0, 0, width, height, screenDc, x, y, srcCopy)) {
+                        return null;
+                    }
+                } finally {
+                    graphics.ReleaseHdc(destDc);
+                }
+            }
+            var result = bitmap;
+            bitmap = null;
+            return result;
+        } finally {
+            if (bitmap != null) { bitmap.Dispose(); }
+            ReleaseDC(IntPtr.Zero, screenDc);
+        }
     }
 
     private static System.Drawing.Bitmap RenderWindow(IntPtr hwnd, int width, int height) {
@@ -1236,6 +1273,37 @@ function Get-OrcaExpandCollapseActions($Element) {
     @()
 }
 
+# A check box or switch as on, off or mixed; empty when the element has no toggle state.
+function Get-OrcaToggleState($Element) {
+    try {
+        $state = $Element.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState
+    } catch {
+        return ""
+    }
+    switch ($state) {
+        ([Windows.Automation.ToggleState]::On) { return "on" }
+        ([Windows.Automation.ToggleState]::Off) { return "off" }
+        ([Windows.Automation.ToggleState]::Indeterminate) { return "mixed" }
+    }
+    ""
+}
+
+# Why: Invoke and Toggle return without error whether or not the control changed, so its state reading back
+# changed is what verifies the press; the app can apply it a moment after the call returns.
+function Add-OrcaToggleVerification($Action, $Element, [string]$Before) {
+    if ([string]::IsNullOrEmpty($Before)) { return }
+    $deadline = [DateTime]::UtcNow.AddMilliseconds(300)
+    while ($true) {
+        $after = Get-OrcaToggleState $Element
+        if (-not [string]::IsNullOrEmpty($after) -and $after -ne $Before) {
+            $Action | Add-Member -NotePropertyName verification -NotePropertyValue ([pscustomobject]@{ state = "verified"; property = "value" })
+            return
+        }
+        if ([DateTime]::UtcNow -ge $deadline) { return }
+        Start-Sleep -Milliseconds 25
+    }
+}
+
 function Get-OrcaActions($Element, $Patterns = $null) {
     if ($null -eq $Patterns) { $Patterns = @($Element.GetSupportedPatterns()) }
     $actions = New-Object System.Collections.Generic.List[string]
@@ -1362,6 +1430,7 @@ function New-OrcaElementRecord($Element, [int]$Index, $WindowFrame) {
         localizedControlType = Get-OrcaProperty $Element "LocalizedControlType"
         className = $className
         value = $value
+        toggleState = if ($patterns -contains [Windows.Automation.TogglePattern]::Pattern) { Get-OrcaToggleState $Element } else { "" }
         isSelected = Test-OrcaElementSelected $Element
         isDisabled = Test-OrcaElementDisabled $Element
         nativeWindowHandle = $nativeWindowHandle
@@ -1440,6 +1509,10 @@ function Render-OrcaTree($RootElement, $WindowFrame, [bool]$CompactBrowserTabs =
         $traits = if ($record.isDisabled) { " (disabled)" } else { "" }
         $line = "$($record.index) $role$traits $(Format-OrcaSnapshotText $title)".TrimEnd()
         $line += Format-OrcaValueSegment $roleKey $title $record.value
+        # Why: a check box or switch publishes its state only through TogglePattern; without it the line read the same on and off (#67862).
+        if (-not [string]::IsNullOrEmpty($record.toggleState) -and [string]::IsNullOrWhiteSpace($record.value)) {
+            $line += ", Value: $($record.toggleState)"
+        }
         if (-not [string]::IsNullOrWhiteSpace($genericSummary) -and $genericSummary -ne $title) {
             $line += ", Text: " + (Format-OrcaSnapshotText $genericSummary)
         } elseif ($roleKey -in @("row", "data item", "list item")) {
@@ -1646,22 +1719,19 @@ function Get-OrcaBoundedScreenshotPayload([System.Drawing.Bitmap]$Bitmap, $Reque
 function Get-OrcaScreenshot($ScreenshotRequest, $WindowFrame, [IntPtr]$WindowHandle) {
     if ($null -eq $ScreenshotRequest -or $null -eq $WindowFrame) { return $null }
     $bitmap = $null
-    $graphics = $null
     try {
         $width = [int][Math]::Max(1, [Math]::Round($WindowFrame.width))
         $height = [int][Math]::Max(1, [Math]::Round($WindowFrame.height))
         $bitmap = [OrcaDesktopWin32]::CaptureWindow($WindowHandle, $width, $height, $WindowResponseTimeoutMilliseconds)
         if ($null -eq $bitmap) {
             # Screen copy shows whatever is on top, so it is only the fallback for windows that render blank.
-            $bitmap = New-Object System.Drawing.Bitmap $width, $height
-            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-            $graphics.CopyFromScreen([int][Math]::Round($WindowFrame.x), [int][Math]::Round($WindowFrame.y), 0, 0, $bitmap.Size)
+            $bitmap = [OrcaDesktopWin32]::CaptureScreenRegion([int][Math]::Round($WindowFrame.x), [int][Math]::Round($WindowFrame.y), $width, $height)
         }
+        if ($null -eq $bitmap) { return $null }
         Get-OrcaBoundedScreenshotPayload $bitmap $ScreenshotRequest
     } catch {
         $null
     } finally {
-        if ($null -ne $graphics) { $graphics.Dispose() }
         if ($null -ne $bitmap) { $bitmap.Dispose() }
     }
 }
@@ -2624,6 +2694,7 @@ function Invoke-OrcaOperation($Operation) {
     # Why: a stale or frameless target must fail before any refusal or raise; a minimized window has no frames until restored.
     $validatePointsBeforeRaise = -not [OrcaDesktopWin32]::IsIconic($handle)
     $action = $null
+    $toggleBefore = ""
 
     switch ($Operation.tool) {
         "click" {
@@ -2643,6 +2714,7 @@ function Invoke-OrcaOperation($Operation) {
                 else { $null }
             $alternative = if ($null -eq $Operation.element) { "Click an element by --element-index instead when it lists Invoke, Select or Toggle." } else { "" }
             if ($null -eq $pointerNeed) {
+                $toggleBefore = Get-OrcaToggleState $element
                 if (Invoke-OrcaPrimaryAction $element $Operation.element.index $process) {
                     $action = [pscustomobject]@{ path = "accessibility"; actionName = "primaryAction"; fallbackReason = $null }
                     break
@@ -2666,6 +2738,10 @@ function Invoke-OrcaOperation($Operation) {
         }
         "perform_secondary_action" {
             if ($null -eq $element) { throw "unknown element_index" }
+            # Why: only these two change a toggle, so other actions skip the readback wait.
+            if ((([string]$Operation.action) -replace "\s+", "").ToLowerInvariant() -in @("toggle", "invoke")) {
+                $toggleBefore = Get-OrcaToggleState $element
+            }
             if (-not (Invoke-OrcaNamedAction $element $Operation.action)) {
                 throw "$($Operation.action) is not a valid secondary action"
             }
@@ -2771,6 +2847,8 @@ function Invoke-OrcaOperation($Operation) {
     }
     # Why: an app can activate itself and hand the foreground back during the observe, so sample before it too.
     $patternTookForeground = $action.path -eq "accessibility" -and (Test-OrcaTargetTookForeground $foregroundBefore $process)
+    # After the foreground sample, which must not wait on the readback.
+    if ($action.path -eq "accessibility") { Add-OrcaToggleVerification $action $element $toggleBefore }
 
     try {
         try {

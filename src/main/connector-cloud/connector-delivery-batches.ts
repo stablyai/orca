@@ -7,6 +7,7 @@ import {
 } from '../../shared/connectors/connector-cloud-contract'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { parseBotItemAskChoice } from '../bots/bot-item-question-origin-card'
 import {
   dispatchDelivery,
   refuse,
@@ -61,9 +62,12 @@ export function connectorDeliveryUnits(
     }
     const key = JSON.stringify([delivery.conversation.source, delivery.conversation.externalId])
     const batch = open.get(key)
-    // A resume runs alone: its not_failed check guards only its own turn.
+    // A resume or item-ask choice press runs alone: neither joins nor carries a chat turn's sends.
     const eligible =
-      (delivery.kind === 'start' || (delivery.kind === 'send' && !delivery.resume)) &&
+      ((delivery.kind === 'start' && !parseBotItemAskChoice(delivery.choice)) ||
+        (delivery.kind === 'send' &&
+          !delivery.resume &&
+          !parseBotItemAskChoice(delivery.choice))) &&
       !held(delivery)
     if (
       batch &&

@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/mobile-i18n'
 import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
 import { githubTaskKey, requireGitHubTaskTarget } from './github-task-identity'
 import type { GithubCheckFileActionsModel } from './use-mobile-tasks-github-check-file-actions'
@@ -134,7 +135,9 @@ export function useMobileTasksGithubReplyMergeActions<
               )
             )
         if (replyResult.ok === false) {
-          throw new Error(replyResult.error ?? 'Failed to reply')
+          throw new Error(
+            replyResult.error ?? translate('tasks.itemActions.replyFailed', 'Failed to reply')
+          )
         }
         clearDraft()
         if (!isCurrent()) {
@@ -165,7 +168,11 @@ export function useMobileTasksGithubReplyMergeActions<
           return
         }
         triggerError()
-        setError(err instanceof Error ? err.message : 'Failed to reply')
+        setError(
+          err instanceof Error
+            ? err.message
+            : translate('tasks.itemActions.replyFailed', 'Failed to reply')
+        )
       } finally {
         finish()
       }
@@ -188,7 +195,12 @@ export function useMobileTasksGithubReplyMergeActions<
         return
       }
       if (item.provider === 'github' && isGitHubPrMergeBlocked(item)) {
-        setError('GitHub reports merge conflicts. Open in GitHub to continue.')
+        setError(
+          translate(
+            'tasks.itemActions.githubMergeConflicts',
+            'GitHub reports merge conflicts. Open in GitHub to continue.'
+          )
+        )
         return
       }
       const finish = tryBeginMutation()
@@ -231,7 +243,9 @@ export function useMobileTasksGithubReplyMergeActions<
                 )
               )
         if (merged.ok === false) {
-          throw new Error(merged.error ?? 'Failed to merge')
+          throw new Error(
+            merged.error ?? translate('tasks.itemActions.mergeFailed', 'Failed to merge')
+          )
         }
         triggerSuccess()
         refreshList()
@@ -244,7 +258,11 @@ export function useMobileTasksGithubReplyMergeActions<
           return
         }
         triggerError()
-        setError(err instanceof Error ? err.message : 'Failed to merge')
+        setError(
+          err instanceof Error
+            ? err.message
+            : translate('tasks.itemActions.mergeFailed', 'Failed to merge')
+        )
       } finally {
         finish()
       }
@@ -301,7 +319,14 @@ export function useMobileTasksGithubReplyMergeActions<
         refreshList()
       } catch (err) {
         triggerError()
-        setError(err instanceof Error ? err.message : 'Failed to update Linear issue')
+        setError(
+          err instanceof Error
+            ? err.message
+            : translate(
+                'tasks.itemActions.updateLinearIssueFailed',
+                'Failed to update Linear issue'
+              )
+        )
       } finally {
         finish()
       }

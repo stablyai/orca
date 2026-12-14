@@ -53,7 +53,7 @@ export function NativeChatMemoryUpdatedRow({
   return (
     <Collapsible className="min-w-0 max-w-full">
       <CollapsibleTrigger variant="chat">
-        <span className="min-w-0">{botMemoryUpdatedSummary(note)}</span>
+        <span className="min-w-0">{botMemoryUpdatedSummary(note, t)}</span>
         <ChevronRight
           aria-hidden
           className="mt-1 size-3.5 shrink-0 transition-transform duration-150 group-data-[state=open]:rotate-90 motion-reduce:transition-none"

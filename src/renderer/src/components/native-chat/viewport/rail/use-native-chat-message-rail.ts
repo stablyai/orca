@@ -9,6 +9,10 @@ import { flushSync } from 'react-dom'
 import { findActiveNativeChatRailItem } from './native-chat-active-rail-item'
 import { ALIGN_ARRIVED_PX } from '../virtualization/use-native-chat-viewport-align'
 import {
+  nativeChatReadableViewport,
+  nativeChatReadableViewportHeight
+} from '../scroll/use-native-chat-viewport-inset'
+import {
   buildNativeChatRailItems,
   mergeNativeChatRailOutline,
   NATIVE_CHAT_RAIL_MAX_TICKS,
@@ -101,7 +105,7 @@ export function useNativeChatMessageRail({
       const top = element.scrollTop
       const slotIndex = previousItemsRef.current.find((item) => item.id === clicked.id)?.slotIndex
       const row = virtualItemsRef.current.find((item) => item.index === slotIndex)
-      if (row && row.end > top && row.start < top + element.clientHeight) {
+      if (row && row.end > top && row.start < top + nativeChatReadableViewportHeight(element)) {
         if (clicked.offset == null) {
           clicked.offset = row.start - top
         }
@@ -159,19 +163,26 @@ export function useNativeChatMessageRail({
     }
   }, [items, readActiveId])
 
-  // Measure before paint because rail-dependent padding would otherwise shift transcript text.
+  // CSS @container owns transcript horizontal padding; measure only sizes the rail overlay.
   useLayoutEffect(() => {
     const element = scrollRef.current
     if (!element || typeof ResizeObserver === 'undefined') {
       return
     }
+    const readable = nativeChatReadableViewport(element) ?? element
     const measure = (): void => {
+      if (element.clientWidth <= 0 || readable.clientHeight <= 0) {
+        return
+      }
       setWideEnough(element.clientWidth >= NATIVE_CHAT_RAIL_MIN_WIDTH_PX)
-      setMaxTicks(nativeChatRailTickCapacity(element.clientHeight))
+      setMaxTicks(nativeChatRailTickCapacity(readable.clientHeight))
     }
     measure()
     const observer = new ResizeObserver(() => flushSync(measure))
     observer.observe(element)
+    if (readable !== element) {
+      observer.observe(readable)
+    }
     return () => observer.disconnect()
   }, [scrollRef])
 

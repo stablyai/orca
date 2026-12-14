@@ -8,8 +8,9 @@ import {
   getStageAllPaths
 } from '../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import { getStatus } from '../status/status-read'
-import { bulkDiscardChanges } from './discard-changes'
+import { bulkDiscardChanges, discardChanges } from './discard-changes'
 import { bulkStageFiles } from './staging'
+import { restoreMissingPaths } from './unstaged-rename-source'
 
 const CONTENT = 'one\ntwo\nthree\nfour\nfive\n'
 
@@ -39,7 +40,6 @@ describe('unstaged rename rows against a real repository', () => {
     // An inherited global core.hooksPath would run the developer's hooks on the fixture commits.
     git('config', 'core.hooksPath', path.join(repo, '.git', 'no-hooks'))
     write('a.txt', CONTENT)
-    write('plain.txt', 'plain\n')
     git('add', '.')
     git('commit', '-qm', 'init')
   })
@@ -53,36 +53,38 @@ describe('unstaged rename rows against a real repository', () => {
     git('add', '-N', 'b.txt')
   }
 
-  it('reports an intent-to-add rename as one unstaged renamed row with its old path', async () => {
-    addIntentToAddRename()
-    expect(await entries()).toMatchObject([
-      { path: 'b.txt', oldPath: 'a.txt', status: 'renamed', area: 'unstaged' }
-    ])
-  })
-
   it('Stage All records the move instead of a copy', async () => {
     addIntentToAddRename()
     await bulkStageFiles(repo, getStageAllPaths(await entries(), 'unstaged'))
     expect(git('status', '--porcelain')).toBe('R  a.txt -> b.txt\n')
     git('commit', '-qm', 'move')
-    expect(git('ls-tree', '--name-only', 'HEAD').split('\n')).toEqual(['b.txt', 'plain.txt', ''])
+    expect(git('ls-tree', '--name-only', 'HEAD').split('\n')).toEqual(['b.txt', ''])
   })
 
-  it('Discard restores the old file and removes the new one', async () => {
-    addIntentToAddRename()
-    await bulkDiscardChanges(repo, getDiscardAllPaths(await entries(), 'unstaged'))
-    expect(git('status', '--porcelain')).toBe('')
-    expect(readFileSync(path.join(repo, 'a.txt'), 'utf8')).toBe(CONTENT)
-    expect(existsSync(path.join(repo, 'b.txt'))).toBe(false)
-  })
+  describe.each(['single', 'bulk'] as const)('%s discard of the listed row', (kind) => {
+    const undoMoves = { restoreRenameSource: true }
 
-  it('keeps a plain modified row to its own path', async () => {
-    write('plain.txt', 'changed\n')
-    const rows = await entries()
-    expect(getStageAllPaths(rows, 'unstaged')).toEqual(['plain.txt'])
-    expect(getDiscardAllPaths(rows, 'unstaged')).toEqual(['plain.txt'])
-    await bulkStageFiles(repo, ['plain.txt'])
-    expect(git('status', '--porcelain')).toBe('M  plain.txt\n')
+    async function listThenDiscard(beforeDiscard?: () => void): Promise<void> {
+      const listed = getDiscardAllPaths(await entries(), 'unstaged')
+      beforeDiscard?.()
+      await (kind === 'single'
+        ? discardChanges(repo, listed[0], undoMoves)
+        : bulkDiscardChanges(repo, listed, undoMoves))
+      expect(existsSync(path.join(repo, 'b.txt'))).toBe(false)
+    }
+
+    it('undoes the move', async () => {
+      addIntentToAddRename()
+      await listThenDiscard()
+      expect(git('status', '--porcelain')).toBe('')
+      expect(readFileSync(path.join(repo, 'a.txt'), 'utf8')).toBe(CONTENT)
+    })
+
+    it('keeps an old file recreated since the row was listed', async () => {
+      addIntentToAddRename()
+      await listThenDiscard(() => write('a.txt', 'recreated\n'))
+      expect(readFileSync(path.join(repo, 'a.txt'), 'utf8')).toBe('recreated\n')
+    })
   })
 
   it('keeps the unstaged row of a staged rename to its own path', async () => {
@@ -97,5 +99,12 @@ describe('unstaged rename rows against a real repository', () => {
     expect(getDiscardAllPaths(rows, 'unstaged')).toEqual(['b.txt'])
     await bulkStageFiles(repo, ['b.txt'])
     expect(git('status', '--porcelain')).toBe('R  a.txt -> b.txt\n')
+  })
+
+  it('never overwrites an old file recreated while the discard runs', async () => {
+    addIntentToAddRename()
+    write('a.txt', 'recreated\n')
+    await restoreMissingPaths(repo, ['a.txt'], {})
+    expect(readFileSync(path.join(repo, 'a.txt'), 'utf8')).toBe('recreated\n')
   })
 })

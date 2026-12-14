@@ -4,14 +4,24 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import type { ClaudeManagedAccount } from '../../../../../shared/agent-accounts/managed-account-types'
 import {
+  hasSwitchDestination,
+  switchDestinationBlock
+} from '../../../../../shared/agent-accounts/switch-destination'
+import { readPausedAccountIds } from '../../../../../shared/settings/paused-accounts'
+import {
   AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
   type AutomaticAccountSwitchProvider
 } from '../../../../../shared/settings/host-owned-settings'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_SETTING_SECTION_ID } from '../../settings/chat/native-chat-usage-limit-continue-setting-target'
 
-const localClaudeCache = new WeakMap<readonly ClaudeManagedAccount[], boolean>()
-let pendingClaude: { roster: readonly ClaudeManagedAccount[]; promise: Promise<boolean> } | null =
-  null
+// Signed-in host Claude account ids, or none when fewer than two are proven.
+type ClaudeSignedInIds = readonly { id: string }[]
+const NO_CLAUDE_IDS: ClaudeSignedInIds = []
+const localClaudeCache = new WeakMap<readonly ClaudeManagedAccount[], ClaudeSignedInIds>()
+let pendingClaude: {
+  roster: readonly ClaudeManagedAccount[]
+  promise: Promise<ClaudeSignedInIds>
+} | null = null
 
 export const isAutomaticAccountSwitchProvider = (
   agent: string
@@ -21,15 +31,18 @@ export const isAutomaticAccountSwitchProvider = (
 const hasTwo = <T>(items: readonly T[] | null | undefined, match: (item: T) => boolean): boolean =>
   (items ?? []).filter(match).length >= 2
 
+const isSignedInHostClaude = (a: { managedAuthRuntime?: 'host' | 'wsl'; needsSignIn?: true }) =>
+  a.managedAuthRuntime !== 'wsl' && !a.needsSignIn
+
 const hasTwoClaude = (
   accounts: readonly { managedAuthRuntime?: 'host' | 'wsl'; needsSignIn?: true }[] | undefined
-) => hasTwo(accounts, (a) => a.managedAuthRuntime !== 'wsl' && !a.needsSignIn)
+) => hasTwo(accounts, isSignedInHostClaude)
 
 function readLocalClaudeSwitchableEvidence(
   roster: readonly ClaudeManagedAccount[]
-): Promise<boolean> {
+): Promise<ClaudeSignedInIds> {
   if (!hasTwoClaude(roster)) {
-    return Promise.resolve(false)
+    return Promise.resolve(NO_CLAUDE_IDS)
   }
   const cached = localClaudeCache.get(roster)
   if (cached !== undefined) {
@@ -39,9 +52,10 @@ function readLocalClaudeSwitchableEvidence(
     return pendingClaude.promise
   }
   const promise = window.api.claudeAccounts.list().then((state) => {
-    const proven = hasTwoClaude(state.accounts)
-    localClaudeCache.set(roster, proven)
-    return proven
+    const signedIn = state.accounts.filter(isSignedInHostClaude).map(({ id }) => ({ id }))
+    const ids = signedIn.length >= 2 ? signedIn : NO_CLAUDE_IDS
+    localClaudeCache.set(roster, ids)
+    return ids
   })
   const entry = { roster, promise }
   pendingClaude = entry
@@ -55,7 +69,7 @@ function readLocalClaudeSwitchableEvidence(
   return promise
 }
 
-/** True once local account lists prove 2+ switchable saved accounts for `provider`. */
+/** Whether another saved account can take over on this host. */
 export function useLocalSwitchableAccountEvidence({
   enabled,
   provider
@@ -70,9 +84,25 @@ export function useLocalSwitchableAccountEvidence({
     enabled && provider === 'codex' ? s.settings?.codexManagedAccounts : undefined
   )
   const rates = useAppStore((s) => (enabled && provider === 'antigravity' ? s.rateLimits : null))
+  const paused = useAppStore((s) =>
+    enabled && provider ? s.settings?.pausedAccounts?.[provider] : undefined
+  )
+  const activeId = useAppStore((s) =>
+    !enabled
+      ? null
+      : provider === 'claude'
+        ? (s.settings?.activeClaudeManagedAccountIdsByRuntime?.host ??
+          s.settings?.activeClaudeManagedAccountId ??
+          null)
+        : provider === 'codex'
+          ? (s.settings?.activeCodexManagedAccountIdsByRuntime?.host ??
+            s.settings?.activeCodexManagedAccountId ??
+            null)
+          : null
+  )
   const [loaded, setLoaded] = useState<{
     roster: readonly ClaudeManagedAccount[]
-    proven: boolean
+    ids: ClaudeSignedInIds
   } | null>(null)
   const cached =
     enabled && provider === 'claude' && claude ? localClaudeCache.get(claude) : undefined
@@ -89,9 +119,9 @@ export function useLocalSwitchableAccountEvidence({
     }
     let cancelled = false
     void readLocalClaudeSwitchableEvidence(claude)
-      .then((proven) => {
+      .then((ids) => {
         if (!cancelled) {
-          setLoaded({ roster: claude, proven })
+          setLoaded({ roster: claude, ids })
         }
       })
       .catch(() => undefined)
@@ -103,20 +133,33 @@ export function useLocalSwitchableAccountEvidence({
   if (!enabled || !provider) {
     return false
   }
+  const pausedIds = readPausedAccountIds({ pausedAccounts: { [provider]: paused } }, provider)
   if (provider === 'antigravity') {
+    const accounts = rates?.antigravityAccounts ?? []
     return (
       rates != null &&
       rates.antigravityTarget?.runtime !== 'wsl' &&
       !rates.antigravity?.usageMetadata?.unverifiableOwner &&
-      (rates.antigravityAccounts?.length ?? 0) >= 2
+      accounts.length >= 2 &&
+      hasSwitchDestination(
+        accounts.map((a) => ({ id: a.accountId })),
+        (accounts.find((a) => a.selected) ?? accounts.find((a) => a.active))?.accountId,
+        pausedIds
+      )
     )
   }
   if (provider === 'codex') {
-    return hasTwo(codex, (a) => a.managedHomeRuntime !== 'wsl')
+    // System default is a source, but never a saved destination.
+    if (activeId !== null) {
+      const source = codex?.find((a) => a.id === activeId)
+      if (!source || switchDestinationBlock(source, pausedIds) === 'other-runtime') {
+        return false
+      }
+    }
+    return hasSwitchDestination(codex ?? [], activeId, pausedIds)
   }
-  return cached !== undefined
-    ? cached
-    : loaded !== null && loaded.roster === claude && loaded.proven
+  const ids = cached ?? (loaded !== null && loaded.roster === claude ? loaded.ids : NO_CLAUDE_IDS)
+  return ids.length >= 2 && hasSwitchDestination(ids, activeId, pausedIds)
 }
 
 /** Whether Orca will send the continue itself at the reset, as a usage-limit row shows it. */

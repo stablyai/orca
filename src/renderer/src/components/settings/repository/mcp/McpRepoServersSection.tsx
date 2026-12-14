@@ -19,6 +19,7 @@ import { SettingsGroup, SettingsGroupSubsection } from '../../section-layout/Set
 import { useMcpServers, useStableMcpTarget } from '../../mcp-servers/use-mcp-servers'
 import { isMcpWorkspaceOn, withMcpWorkspace } from '../../mcp-servers/mcp-server-workspace-choice'
 import {
+  mcpServerKeyMissing,
   mcpServerLine,
   mcpServerNeedsSignIn,
   mcpServerStatus,
@@ -159,6 +160,7 @@ export function McpRepoServersSection({
 
   return (
     <SettingsGroup
+      wrapAction
       title={t('settings.mcpServers.title', 'MCP servers')}
       description={t(
         'settings.mcpServers.repo.inheritedDescription',
@@ -166,7 +168,7 @@ export function McpRepoServersSection({
         { host: hostName }
       )}
       action={
-        <span className="flex items-center gap-1">
+        <span className="flex flex-wrap items-center gap-1">
           <Button variant="ghost" size="xs" onClick={() => openMcpServersSettings(target)}>
             <ExternalLink className="size-3.5" />
             {t('settings.mcpServers.repo.manageGlobal', 'Manage global')}
@@ -213,6 +215,7 @@ export function McpRepoServersSection({
           const title = mcpServerTitle(server.name)
           const status = mcpServerStatus(server, undefined, hostName, t)
           const needsSignIn = mcpServerNeedsSignIn(server)
+          const keyMissing = mcpServerKeyMissing(server)
           const saving = savingIds.has(server.id)
           const isOn = isMcpWorkspaceOn(server.workspaces, repo.id)
           const isInherited =
@@ -248,6 +251,14 @@ export function McpRepoServersSection({
                       }
                     >
                       {t('settings.mcpServers.signIn', 'Sign in')}
+                    </Button>
+                  ) : keyMissing && !server.plugin ? (
+                    <Button
+                      variant="secondary"
+                      size="pill"
+                      onClick={() => openMcpServersSettings(target, server.id, { enterKey: true })}
+                    >
+                      {t('bots.toolApp.enterKey', 'Enter key')}
                     </Button>
                   ) : null}
                   <Switch
@@ -285,7 +296,7 @@ export function McpRepoServersSection({
           }
           action={
             contributing.length > 0 ? (
-              <span className="flex items-center gap-1">
+              <span className="flex flex-wrap items-center gap-1">
                 {contributing.map((config) => (
                   <Button
                     key={config.candidate.relativePath}

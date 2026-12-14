@@ -91,7 +91,8 @@ export class EmulatorViewers {
 
   async emulatorShutdown(
     params: ShutdownParams,
-    viewer: EmulatorViewer = HOST_EMULATOR_VIEWER
+    viewer: EmulatorViewer = HOST_EMULATOR_VIEWER,
+    options?: { callerWindowKey?: string }
   ): ReturnType<Commands['emulatorShutdown']> {
     const worktreeId = params.worktree
       ? await this.host.resolveEmulatorCleanupWorkspaceId(params.worktree)
@@ -103,7 +104,7 @@ export class EmulatorViewers {
         return { ok: true }
       }
     }
-    const result = await (await this.commands()).emulatorShutdown(params)
+    const result = await (await this.commands()).emulatorShutdown(params, options)
     if (worktreeId && !params.managedOnly) {
       this.byWorktree.delete(worktreeId)
     }

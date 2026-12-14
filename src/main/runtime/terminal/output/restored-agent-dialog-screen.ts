@@ -1,13 +1,15 @@
 import { OrcaRuntimeWithVisibleSnapshotPreview } from './terminal-visible-state'
 import { TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS } from '../wait/terminal-interactive-probe-budget'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { showsClaudeDialog } from '../wait/claude-open-dialog-hold'
+import { isClaudeDialogHoldingPane, showsAgentDialog } from '../wait/claude-open-dialog-hold'
 import { detectTerminalWaitBlockedReason } from '../wait/terminal-wait-detection'
 import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { RuntimeTerminalRowMetadata } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
   evaluateAntigravityDeliveryScreenHold,
+  hasAntigravityInteractiveSignalHold,
+  isAntigravityConfirmedPermissionScreen,
   isAntigravityMailGuardTarget,
   type AntigravityDeliveryScreenHold
 } from '../wait/antigravity-mail-screen-guard'
@@ -77,6 +79,19 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
       : this.readCaughtUpRuledScreen(ptyId)
   }
 
+  protected isClaudeDialogHoldingPty(ptyId: string): boolean {
+    const join = this.readHookRowJoinForPty(ptyId)
+    return isClaudeDialogHoldingPane({
+      row: join ? selectFreshExplicitAgentStatusRow(join, { ignoreStaleness: true }) : null,
+      respawnedAt: this.agentPromptExplicitStatusFloorByPtyId.get(ptyId),
+      readScreenLines: () => this.readLiveTerminalScreenLines(ptyId),
+      readTrustedScreenLines: () =>
+        this.getPaneAgentForTuiIdle(ptyId) === 'claude'
+          ? (this.readCurrentTrustedScreen(ptyId)?.lines ?? null)
+          : null
+    })
+  }
+
   /** Bounded async catch-up of the trusted screen before sending a sensitive keystroke like Enter.
    *  Never uses loadVisibleTerminalState's primary-screen empty fallback on provider-preferred PTYs. */
   protected async catchUpTrustedScreen(ptyId: string): Promise<void> {
@@ -143,9 +158,28 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
     )
   }
 
+  protected isAntigravityAwaitingUserInput(ptyId: string): boolean {
+    return (
+      this.isAntigravityMailGuardTarget(ptyId) &&
+      (this.hasAntigravitySignalHold(ptyId) ||
+        isAntigravityConfirmedPermissionScreen(this.readCurrentTrustedScreen(ptyId)))
+    )
+  }
+
+  private hasAntigravitySignalHold(ptyId: string): boolean {
+    return hasAntigravityInteractiveSignalHold({
+      pty: this.ptysById.get(ptyId),
+      getHookJoin: () => this.readHookRowJoinForPty(ptyId),
+      respawnedAt: this.agentPromptExplicitStatusFloorByPtyId.get(ptyId)
+    })
+  }
+
   protected readAntigravityDeliveryScreenHold(ptyId: string): AntigravityDeliveryScreenHold {
     if (!this.isAntigravityMailGuardTarget(ptyId)) {
       return null
+    }
+    if (this.hasAntigravitySignalHold(ptyId)) {
+      return 'prompt'
     }
     return evaluateAntigravityDeliveryScreenHold({
       screen: this.readCurrentTrustedScreen(ptyId),
@@ -218,7 +252,7 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
   private ruleOutRestoredAgentDialog(ptyId: string, lines: readonly string[] | null | undefined) {
     if (
       lines?.some((line) => line.trim() !== '') &&
-      !showsClaudeDialog(lines) &&
+      !showsAgentDialog(lines) &&
       detectTerminalWaitBlockedReason(lines.join('\n')) === null
     ) {
       this.restoredAgentDialogRuledOutPtys.add(ptyId)

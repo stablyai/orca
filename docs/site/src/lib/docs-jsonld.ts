@@ -4,12 +4,20 @@ const SITE_URL = 'https://orca.dev'
 
 const ORGANIZATION = {
   '@type': 'Organization',
-  name: 'Stably AI',
+  name: 'Lovecast Inc. d/b/a Stably AI',
   legalName: 'Lovecast Inc. d/b/a Stably AI',
   url: 'https://stably.ai',
   logo: {
     '@type': 'ImageObject',
     url: `${SITE_URL}/docs/logo.svg`
+  },
+  address: {
+    '@type': 'PostalAddress',
+    streetAddress: '2261 Market Street, STE 31863',
+    addressLocality: 'San Francisco',
+    addressRegion: 'CA',
+    postalCode: '94114',
+    addressCountry: 'US'
   },
   sameAs: [
     'https://github.com/stablyai/orca',

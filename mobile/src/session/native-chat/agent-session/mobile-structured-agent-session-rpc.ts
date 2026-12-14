@@ -19,6 +19,7 @@ import {
 import { mobileAgentSessionWriteNoticeText } from './agent-session-write-notice-copy'
 import { structuredSessionOperationId } from './structured-session-operation-id'
 import { isRpcDeliveryUnknown } from '../../../transport/rpc/rpc-delivery-ambiguity'
+import { trackHostRequest } from '../../../query/host-request-stall'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { isLogicalClientCutoverError } from '../../../transport/connection/logical-client-cutover-error'
 import { MOBILE_NATIVE_CHAT_MIN_WRITE_TIMEOUT_MS } from '../composer/delivery/mobile-native-chat-send'
@@ -91,6 +92,14 @@ export function agentSessionReadFailureText(failure: unknown): string {
     : String(failure)
 }
 
+const TRACKED_AGENT_SESSION_READS = new Set([
+  'agentSession.history',
+  'agentSession.options',
+  'agentSession.currentRequests',
+  'agentSession.modelCatalog',
+  'agentSession.accountUsage'
+])
+
 export async function callAgentSession<TResult>(
   client: RpcClient,
   method: string,
@@ -98,11 +107,14 @@ export async function callAgentSession<TResult>(
   timeoutMs = STRUCTURED_SEND_TIMEOUT_MS,
   options?: { failWhenDisconnected?: boolean }
 ): Promise<TResult> {
-  const response = await client.sendRequest(method, params, {
+  const pending = client.sendRequest(method, params, {
     timeoutMs,
     budgetSpansConnect: true,
     ...(options?.failWhenDisconnected ? { failWhenDisconnected: true } : {})
   })
+  const response = await (TRACKED_AGENT_SESSION_READS.has(method)
+    ? trackHostRequest(client, pending)
+    : pending)
   if (!response.ok) {
     throw new RpcRefusedError(response.error.code, response.error.message, response.error.data)
   }

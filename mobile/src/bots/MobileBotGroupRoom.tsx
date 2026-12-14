@@ -7,13 +7,14 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MobileBotGroupReader, useMobileBotGroupSessions } from './MobileBotGroupTurns'
 import { useMemo, useState } from 'react'
 import { Keyboard, View } from 'react-native'
-import { ChevronLeft, Ellipsis, ListChecks } from 'lucide-react-native'
+import { ChevronLeft, Ellipsis } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileSessionKeyboardLift } from '../terminal/session/input-controls/use-mobile-session-keyboard-lift'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { ItemsIcon } from '../components/icons/ItemsIcons'
 import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import {
@@ -114,7 +115,7 @@ export function MobileBotGroupRoom({
     [bots]
   )
   const group = data?.group
-  const { recipientId, roomMentions, faces, audience, photos, attachPhotos } =
+  const { recipientId, roomMentions, faces, audience, photos, attachPhotos, imageSource } =
     useMobileBotGroupComposer(group, bots, composerDraft, client, takesPhotos, setError)
   const dictation = useMobileBotGroupDictation({
     client,
@@ -124,7 +125,8 @@ export function MobileBotGroupRoom({
     groupId,
     threadId: threads.threadId,
     title: anyRoomGroup?.name ?? '',
-    draft: composerDraft
+    draft: composerDraft,
+    deferSetupSheet: itemsOpen
   })
   const dockComposer = { draftKey: composerDraft.key, photos, mic: dictation.mic }
   const selectedMember = group?.members.find((member) => member.botId === recipientId)
@@ -160,6 +162,7 @@ export function MobileBotGroupRoom({
   }
   const workingCount =
     group?.members.filter((member) => sessions.get(member.sessionId)?.isWorking).length ?? 0
+  const repliesLabel = t('bots.groups.repliesValue', 'Replies: {{value0}}', { value0: audience })
   return (
     <View
       style={[
@@ -204,7 +207,7 @@ export function MobileBotGroupRoom({
           <>
             {itemsOnPhone ? (
               <NavBarButton
-                icon={ListChecks}
+                icon={ItemsIcon}
                 active={itemsOpen}
                 accessibilityLabel={t('session.header.items', 'Items')}
                 onPress={() => setItemsOpen(true)}
@@ -277,7 +280,7 @@ export function MobileBotGroupRoom({
             )}
             disabled={!connected}
             onAttachImage={attachPhotos}
-            attachments={[...photos.images]}
+            {...{ attachments: [...photos.images], imageSource }}
             onRemoveAttachment={photos.remove}
             isAttaching={photos.uploading}
             roomMentions={roomMentions}
@@ -285,13 +288,9 @@ export function MobileBotGroupRoom({
               // The row's free width, so a long name truncates on the +'s line instead of wrapping.
               <View style={styles.repliesSlot}>
                 <ModelPill
-                  primary={t('bots.groups.repliesValue', 'Replies: {{value0}}', {
-                    value0: audience
-                  })}
+                  primary={repliesLabel}
                   warning={false}
-                  accessibleName={t('bots.groups.repliesValue', 'Replies: {{value0}}', {
-                    value0: audience
-                  })}
+                  accessibleName={repliesLabel}
                   disabled={!group || !connected}
                   onPress={() => {
                     setMenu('replies')
@@ -386,6 +385,7 @@ export function MobileBotGroupRoom({
           online={connected}
           hostName={hostName}
           onOpenRoom={threads.openRoom}
+          dictation={dictation}
         />
       ) : null}
       {menu === 'members' && group ? (

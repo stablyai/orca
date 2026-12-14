@@ -2,20 +2,27 @@
 
 import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 
-import type {
-  LayoutApplyReply,
-  LayoutCommandResult
-} from '../../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { LayoutApplyReply } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { AppState } from '@/store/types'
 import type { LayoutApplyHandlers, WindowLayoutCommand } from '../commands/layout-apply-send'
 import { serverLayoutApplyRoute, type ServerLayoutApplyRoute } from './server-layout-apply-routes'
 import { serverEditorFileId, serverEditorViewFile } from './server-layout-editor-ids'
-import { reownedDiffEditorFileId } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
 import {
-  areDesktopOwnBrowserEntries,
-  isDesktopOwnBrowserTab,
-  type DesktopBrowserPages
-} from './desktop-own-browser-tab'
+  ownedEditorFileId,
+  parseOwnedEditorFileId,
+  reownedDiffEditorFileId
+} from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
+import { areDesktopOwnBrowserEntries, isDesktopOwnBrowserTab } from './desktop-own-browser-tab'
+import {
+  desktopResultForServerCommand,
+  isRemoteClientRoutedCommand,
+  routesSplitCommandThroughDesktopMain,
+  SERVER_REMOTE_CLIENT_LAYOUT_COMMANDS,
+  translateRemoteClientLayoutCommand,
+  type ServerRemoteClientDrawn
+} from './server-remote-client-apply'
+
+export { SERVER_REMOTE_CLIENT_LAYOUT_COMMANDS }
 
 /** Server main accepts placement, pane resize/move, props/nonterminal names, chat panes, default-tabs marks, editor opens and a desktop's own browser tabs (open, pages, close). Never send other close/start/sleep/wake intents: local-window close assumes terminals already stopped, and terminal lifecycle needs server RPC side effects. */
 export const SERVER_ROUTED_LAYOUT_COMMANDS = [
@@ -33,6 +40,7 @@ export const SERVER_ROUTED_LAYOUT_COMMANDS = [
   'movePaneToNewTab',
   'setDefaultTabsApplied',
   'openEditorTab',
+  'clearEditorFileUntitled',
   'openBrowserTab',
   'openBrowserPage',
   'closeBrowserPage',
@@ -77,10 +85,13 @@ function isServerRouted(
 export type ServerLayoutApply = {
   route: ServerLayoutApplyRoute
   command: WindowLayoutCommand
+  /** When true, desktop main runs S6/S7 ownership routing (claim joining/quiesce) before forwarding to the server. */
+  viaDesktopMain?: true
 }
 
 /** The window's drawn tabs, which place a routed move among the server's tabs. */
-export type ServerMoveDrawnTabs = Partial<Pick<AppState, 'groupsByWorktree'>> & DesktopBrowserPages
+export type ServerMoveDrawnTabs = Partial<Pick<AppState, 'groupsByWorktree'>> &
+  ServerRemoteClientDrawn
 
 /** Null when the intent keeps today's path: off the list, a workspace no server frames draw, or a
  *  tab the server's frames do not hold. */
@@ -90,7 +101,9 @@ export function serverLayoutApplyFor(
   command: WindowLayoutCommand,
   drawn: ServerMoveDrawnTabs = {}
 ): ServerLayoutApply | null {
-  if (!isServerRouted(command, drawn, worktreeId)) {
+  const baseRouted = isServerRouted(command, drawn, worktreeId)
+  const remoteClientRouted = !baseRouted && isRemoteClientRoutedCommand(command, drawn, worktreeId)
+  if (!baseRouted && !remoteClientRouted) {
     return null
   }
   const route = serverLayoutApplyRoute(environmentId, worktreeId)
@@ -101,6 +114,13 @@ export function serverLayoutApplyFor(
     // An older server holds none of the window's empty groups and would refuse, redrawing the pane
     // away: they stay the window's, as today.
     return null
+  }
+  if (routesSplitCommandThroughDesktopMain(environmentId, worktreeId, command)) {
+    return { route, command, viaDesktopMain: true }
+  }
+  if (remoteClientRouted) {
+    const translated = translateRemoteClientLayoutCommand(command, worktreeId, route, drawn)
+    return translated ? { route, command: translated } : null
   }
   if (
     command.type === 'setGroupRatios' ||
@@ -117,6 +137,15 @@ export function serverLayoutApplyFor(
   if (command.type === 'openEditorTab') {
     // A new tab has no server id yet: editor tab ids are kept, so the proposed one is the server's.
     return { route, command: serverEditorOpen(worktreeId, command) }
+  }
+  if (command.type === 'clearEditorFileUntitled') {
+    // Translate desktop's server-owned file id to the server's own (unowned) file id.
+    const parsed = parseOwnedEditorFileId(command.fileId)
+    const fileId =
+      parsed && parsed.worktreeId === worktreeId && parsed.runtimeKey === environmentId
+        ? ownedEditorFileId(parsed.filePath, worktreeId, undefined)
+        : command.fileId
+    return { route, command: { ...command, fileId } }
   }
   if (command.type === 'closeTabs') {
     // A tab the server's frames never held is this desktop's alone to close.
@@ -152,7 +181,7 @@ function namesWindowEmptyGroup(
     return true
   }
   const groupId =
-    command.type === 'moveTab'
+    command.type === 'moveTab' || command.type === 'moveTabs'
       ? command.toGroupId
       : command.type === 'splitGroup'
         ? command.besideGroupId
@@ -246,7 +275,10 @@ export function handleServerLayoutReply(
   handlers: LayoutApplyHandlers
 ): void {
   if (reply?.ok) {
-    handlers.apply(resultForDesktop(reply.result, server.route), {
+    const result = server.viaDesktopMain
+      ? reply.result
+      : desktopResultForServerCommand(reply.result, server.route, server.command)
+    handlers.apply(result, {
       framesKey: server.route.environmentId,
       routed: true
     })
@@ -256,13 +288,4 @@ export function handleServerLayoutReply(
   console.warn(`[layout-owner] ${type} refused by the server:`, code)
   server.route.redraw()
   handlers.refused?.(code)
-}
-
-function resultForDesktop(
-  result: LayoutCommandResult,
-  route: ServerLayoutApplyRoute
-): LayoutCommandResult {
-  return result.tabId === undefined
-    ? result
-    : { ...result, tabId: route.desktopTabId(result.tabId) }
 }

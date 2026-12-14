@@ -108,7 +108,11 @@ export function applyJournalDomainSubmission(
   const floor = facts.reopenFloor
   if (floor?.epoch === target.epoch) {
     const sequence = initial.sequence + 1
-    writeJournalDomainQueueReopenMark(db, target, sequence, floor.sequence)
+    // Each standing floor is written with its own cause: a close part waits for the person.
+    writeJournalDomainQueueReopenMark(db, target, sequence, floor.sequence, 'restart')
+    if (floor.held) {
+      writeJournalDomainQueueReopenMark(db, target, sequence, floor.held, 'close')
+    }
     appendJournalSqlEvent(
       db,
       target,

@@ -122,3 +122,28 @@ it.each(['constructor', '__proto__'])(
     ).rejects.toThrow(`There is no Gmail label "${name}".`)
   }
 )
+
+it.each([
+  ['a missing label', 'Missing', 'There is no Gmail label "Missing".'],
+  ['Trash', 'Trash', "Orca doesn't move mail to Trash or Spam; archive it instead."]
+])('creates no --add label when --remove names %s', async (_case, remove, error) => {
+  const { api, writes } = fakeGmail([])
+
+  await expect(
+    modifyGmail(api, { refs: ['gmail:msg:1234567890abcdef'], add: ['Follow Up'], remove: [remove] })
+  ).rejects.toThrow(error)
+  expect(writes).toEqual([])
+})
+
+it('refuses a label named in both --add and --remove before creating it', async () => {
+  const { api, writes } = fakeGmail([])
+
+  await expect(
+    modifyGmail(api, {
+      refs: ['gmail:msg:1234567890abcdef'],
+      add: ['Follow Up'],
+      remove: [' follow up ']
+    })
+  ).rejects.toThrow('"follow up" is in both --add and --remove; pick one.')
+  expect(writes).toEqual([])
+})

@@ -207,6 +207,23 @@ function partitionSkippedImportMessage(summary: BrowserCookieImportSummary): str
   )
 }
 
+export function browserCookieImportSummaryNotes(
+  summary: BrowserCookieImportSummary,
+  execution: BrowserCookieImportExecution
+): {
+  warningNote: string | null
+  partitionNote: string | null
+  googleNote: string | null
+  locationNote: string | null
+} {
+  return {
+    warningNote: summary.warning ? formatCookieImportWarning(summary.warning) : null,
+    partitionNote: partitionSkippedImportMessage(summary),
+    googleNote: summary.googleCookiesSkipped ? googleCookiesSkippedMessage(execution) : null,
+    locationNote: cookieImportLocationDescription(execution)
+  }
+}
+
 // Degraded imports still return ok:true; every caller must surface their warning instead of unqualified success (#9355).
 // One import is one toast: stacked toasts let a later warning hide the imported count (#59254).
 export function emitBrowserCookieImportToast(
@@ -214,12 +231,14 @@ export function emitBrowserCookieImportToast(
   successMessage: string,
   execution: BrowserCookieImportExecution
 ): void {
-  const warning = summary.warning
-  const warningNote = warning ? formatCookieImportWarning(warning) : null
+  const { warningNote, partitionNote, googleNote, locationNote } = browserCookieImportSummaryNotes(
+    summary,
+    execution
+  )
   // An undecryptable profile that imported nothing must not lead with an "Imported 0 cookies" title.
   const warningIsTitle = warningNote !== null && summary.importedCookies === 0
   // Undecryptable cookies are part of skippedCookies, so the warning note replaces this count.
-  const skipped = warning
+  const skipped = summary.warning
     ? 0
     : Math.max(
         0,
@@ -232,21 +251,19 @@ export function emitBrowserCookieImportToast(
       ? ` ${translate('auto.lib.browser.cookie.import.toast.cookiesSkipped', '{{value0}} cookies skipped.', { value0: skipped })}`
       : ''
   const title = warningIsTitle ? warningNote : `${successMessage}${skippedSuffix}`
-  const partitionNote = partitionSkippedImportMessage(summary)
-  const googleNote = summary.googleCookiesSkipped ? googleCookiesSkippedMessage(execution) : null
   const notes = [
-    cookieImportLocationDescription(execution),
+    locationNote,
     warningIsTitle ? null : warningNote,
     partitionNote,
     googleNote
   ].filter((note): note is string => note !== null)
   // Google cookies are withheld by design, so on their own they leave the import a success.
-  const show = warning || partitionNote ? toast.warning : toast.success
+  const show = summary.warning || partitionNote ? toast.warning : toast.success
   show(title, {
     ...(notes.length > 0
       ? { description: notes.join('\n'), classNames: { description: 'whitespace-pre-line' } }
       : {}),
     // Notes need longer than the default 4 s to read.
-    duration: warning || partitionNote || googleNote ? 12000 : undefined
+    duration: summary.warning || partitionNote || googleNote ? 12000 : undefined
   })
 }
