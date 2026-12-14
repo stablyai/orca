@@ -21,6 +21,8 @@ type LinkEntry = {
   targetKey: string | undefined
   /** The target's folder when the target lies outside the root, which no root watch sees. */
   outsideFolder: string | undefined
+  /** While re-resolving a link last seen outside: that target, kept if it is gone so its recreation still reaches the tab. */
+  lastOutsideKey: string | undefined
 }
 
 /** Open tabs on symlinked files: reports each change to a target under its links too, and asks to watch outside targets' folders. */
@@ -43,6 +45,8 @@ export class SymlinkedTabFiles {
     if (targets !== this.rootsTargets) {
       this.rootsTargets = targets
       this.rootsByWorktreeId = localFileRootsByWorktreeId(targets)
+      // Why: a workspace trimmed from the watched set must release its outside folders too, and get them back on return.
+      this.publishOutsideFolders()
     }
     let checked = 0
     for (const file of openFiles) {
@@ -147,12 +151,17 @@ export class SymlinkedTabFiles {
 
   private resolve(tabId: string, linkPath: string, root: EditorExternalWatchTarget): void {
     const rootPath = root.worktreePath
+    const previous = this.links.get(tabId)
     const entry: LinkEntry = {
       linkPath,
       linkKey: normalizeRuntimePathForComparison(linkPath),
       root,
       targetKey: undefined,
-      outsideFolder: undefined
+      outsideFolder: previous?.outsideFolder,
+      lastOutsideKey:
+        previous?.outsideFolder === undefined
+          ? undefined
+          : (previous.targetKey ?? previous.lastOutsideKey)
     }
     this.links.set(tabId, entry)
     if (this.pendingByRoot.size === 0) {
@@ -184,6 +193,8 @@ export class SymlinkedTabFiles {
               entry.outsideFolder = isPathInsideOrEqual(rootPath, target)
                 ? undefined
                 : parentDirForWatchPath(target)
+            } else if (entry.lastOutsideKey !== undefined) {
+              entry.targetKey = entry.lastOutsideKey
             } else {
               this.links.delete(tabId)
             }
@@ -195,9 +206,10 @@ export class SymlinkedTabFiles {
   }
 
   private publishOutsideFolders(): void {
+    const watchedKeys = new Set(this.rootsTargets?.map(getEditorExternalWatchTargetKey))
     const entries = new Set<string>()
     for (const { root, outsideFolder } of this.links.values()) {
-      if (outsideFolder !== undefined) {
+      if (outsideFolder !== undefined && watchedKeys.has(getEditorExternalWatchTargetKey(root))) {
         // Why the folder as its own link: only a watch on that folder is known to see the target.
         entries.add(
           JSON.stringify([getEditorExternalWatchTargetKey(root), outsideFolder, outsideFolder])

@@ -233,3 +233,46 @@ it('asks to watch an outside target folder while its link tab is open, and reloa
   files.sync(useAppStore.getState().openFiles, [target])
   expect(foldersKeys.at(-1)).toBe('[]')
 })
+
+async function openOutsideLinkedTab(foldersKeys: string[]): Promise<SymlinkedTabFiles> {
+  resolveSymlinkedFile.mockResolvedValueOnce('/home/notes/target.md')
+  useAppStore.getState().openFile({
+    filePath: '/repo/link.md',
+    relativePath: 'link.md',
+    worktreeId: 'wt',
+    language: 'markdown',
+    mode: 'edit'
+  })
+  const files = new SymlinkedTabFiles((key) => foldersKeys.push(key))
+  files.sync(useAppStore.getState().openFiles, [target])
+  await settleResolves(1)
+  return files
+}
+
+it('keeps following an outside target that is deleted and recreated', async () => {
+  const foldersKeys: string[] = []
+  const files = await openOutsideLinkedTab(foldersKeys)
+  const outside = (event: FsChangedPayload['events'][number]): FsChangedPayload => ({
+    worktreePath: '/home/notes',
+    events: [event]
+  })
+  resolveSymlinkedFile.mockResolvedValueOnce(null)
+  files.withLinkEvents(outside({ kind: 'delete', absolutePath: '/home/notes/target.md' }), null)
+  await settleResolves(2)
+  expect(foldersKeys).toHaveLength(1)
+
+  const { handleFsChanged, dispose } = handlerFor(files)
+  handleFsChanged(outside({ kind: 'create', absolutePath: '/home/notes/target.md' }))
+  expect(reloadedPaths()).toEqual(['link.md'])
+  dispose()
+})
+
+it('drops an outside folder while its workspace is not watched, and asks again when it is', async () => {
+  const foldersKeys: string[] = []
+  const files = await openOutsideLinkedTab(foldersKeys)
+  const openFiles = useAppStore.getState().openFiles
+  files.sync(openFiles, [])
+  expect(foldersKeys.at(-1)).toBe('[]')
+  files.sync(openFiles, [target])
+  expect(foldersKeys.at(-1)).toBe(foldersKeys[0])
+})
