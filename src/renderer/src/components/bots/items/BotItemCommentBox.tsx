@@ -23,6 +23,7 @@ import { useNativeChatComposerHandle } from '../../native-chat/composer/editor/u
 import { useNativeChatDraftEvents } from '../../native-chat/composer/editor/use-native-chat-draft-events'
 import type { NativeChatComposerHandle } from '../../native-chat/composer/native-chat-composer-types'
 import { NativeChatImageAttachmentPreview } from '../../native-chat/attachments/chips/NativeChatImageAttachmentPreview'
+import { nativeChatImageSendBlock } from '../../native-chat/attachments/chips/native-chat-image-reattach'
 import { useNativeChatComposerAttachments } from '../../native-chat/attachments/chips/use-native-chat-composer-attachments'
 import { useNativeChatFileDrops } from '../../native-chat/attachments/intake/use-native-chat-file-drops'
 import type { NativeChatAttachmentOwner } from '../../native-chat/attachments/uploads/native-chat-attachment-owner'
@@ -114,13 +115,20 @@ function BotItemCommentField({
   const ime = useImeEnterGestureOwnership()
   const { draft, setDraft, flushDraftAppends } = useNativeChatDraft(scopeKey, ime.isComposing)
   const [caret, setCaret] = useState(draft.length)
-  const { notices, setNotice } = useNativeChatComposerNotice()
+  const access = useBotItemCommentAttachments(bot, item, attachTo)
+  // An outage hides Attach; uploads already under way keep their owner.
+  const takesFiles = Boolean(access.session) && !access.hostNotice
+  const { notices, setNotice } = useNativeChatComposerNotice(
+    undefined,
+    access.hostNotice,
+    scopeKey,
+    draft
+  )
   const box = useRef<HTMLDivElement | null>(null)
   const input = useRef<NativeChatComposerInput | null>(null)
   const composer = useRef<NativeChatComposerHandle | null>(null)
   useKeepFloatingTerminalTriggerClear(box)
   const dictation = useNativeChatDictation(input, false)
-  const access = useBotItemCommentAttachments(bot, item, attachTo)
   const [activeSuggestion, setActiveSuggestion] = useState(0)
   const { picker, mentions, commentSkills } = useBotItemCommentPickers({
     bot,
@@ -229,16 +237,18 @@ function BotItemCommentField({
   const holdEscape = !empty || mentions.autocomplete.mode !== 'none'
   const caretToEnd = useBotItemCommentBoxHandle(ref, {
     scopeKey,
+    box,
     input: () => input.current,
     field,
     composer,
+    isComposing: ime.isComposing,
     reply,
     setDraft,
     holdEscape
   })
   // The thumbnails' order numbers their pills, as in chat.
   const imageRow = useMemo(() => images.map(({ id }) => id), [images])
-  const pending = images.some((image) => image.pending) || attachments.pastedTextSaving
+  const pending = nativeChatImageSendBlock(images).holdsSend || attachments.pastedTextSaving
   const send = (): void => {
     if (empty || pending || mentions.sendHeld) {
       return
@@ -365,7 +375,7 @@ function BotItemCommentField({
           </div>
         ) : null}
         <div className={cn('flex flex-wrap items-end gap-0.5', nav && BOT_ITEM_TOOL_ROW_TOUCH_FIT)}>
-          {access.session ? <NativeChatAttachButton onAttach={fileDrops.pickAttachments} /> : null}
+          {takesFiles ? <NativeChatAttachButton onAttach={fileDrops.pickAttachments} /> : null}
           <div ref={field} className={cn('min-w-0 flex-1', layout.slot)}>
             <NativeChatPromptEditor
               key={scopeKey}

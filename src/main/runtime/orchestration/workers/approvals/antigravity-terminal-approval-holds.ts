@@ -91,6 +91,13 @@ export class AntigravityTerminalApprovalHolds {
     return this.byApprovalId.has(approvalId)
   }
 
+  hasOpenApproval(paneKey?: string): boolean {
+    const hold = paneKey === undefined ? undefined : this.openByPane.get(paneKey)
+    return paneKey === undefined
+      ? this.openByPane.size > 0
+      : hold !== undefined && this.stillBound(hold)
+  }
+
   /** Closes an open hold promptly once the pane leaves the prompt for working or rest. */
   observePaneChange(change: AgentPaneChange): void {
     const hold = this.openByPane.get(change.paneKey)

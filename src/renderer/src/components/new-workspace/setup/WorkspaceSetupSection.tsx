@@ -5,6 +5,7 @@ import type { SetupDecision } from '../../../../../shared/worktree/create-types'
 import type { SetupAgentStartupPolicy } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ComposerSetupFailure } from '../composer/new-workspace-composer-card-props'
@@ -60,7 +61,7 @@ export function WorkspaceSetupSection({
     const showWaitBeforeAgent = Boolean(startupPolicy && resolvedSetupDecision === 'run')
     return (
       <div className="flex flex-col">
-        <div className="flex min-h-[38px] flex-col justify-center gap-1.5 border-b border-border py-1.5">
+        <div className="flex min-h-[38px] flex-col justify-center border-b border-border py-1.5">
           <div className="flex min-w-0 items-center justify-between gap-2">
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5">
               <span className="shrink-0 whitespace-nowrap text-xs font-medium text-muted-foreground">
@@ -96,7 +97,7 @@ export function WorkspaceSetupSection({
                   </span>
                   <ChevronDown
                     className={cn(
-                      'size-3 shrink-0 transition-transform',
+                      'size-3 shrink-0 transition-transform motion-reduce:transition-none',
                       detailsOpen && 'rotate-180'
                     )}
                   />
@@ -114,32 +115,36 @@ export function WorkspaceSetupSection({
             </div>
           </div>
 
-          {detailsOpen && setupConfig ? (
-            <div className="mt-0.5 flex min-w-0 flex-col gap-2 rounded-md border border-border bg-muted/35 p-2.5">
-              {activeSetupFailure && activeSetupFailure.exitCode != null ? (
-                <div className="font-mono text-[10.5px] font-medium text-destructive">
-                  {t(
-                    'auto.components.NewWorkspaceComposerCard.setupExitCode',
-                    'Exit code {{code}}',
-                    {
-                      code: activeSetupFailure.exitCode
-                    }
-                  )}
+          <Collapse open={Boolean(detailsOpen && setupConfig)}>
+            <div className="pt-2">
+              {setupConfig ? (
+                <div className="flex min-w-0 flex-col gap-2 rounded-md border border-border bg-muted/35 p-2.5">
+                  {activeSetupFailure && activeSetupFailure.exitCode != null ? (
+                    <div className="font-mono text-[10.5px] font-medium text-destructive">
+                      {t(
+                        'auto.components.NewWorkspaceComposerCard.setupExitCode',
+                        'Exit code {{code}}',
+                        {
+                          code: activeSetupFailure.exitCode
+                        }
+                      )}
+                    </div>
+                  ) : null}
+                  <pre className="m-0 max-h-48 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] font-mono text-[11.5px] leading-relaxed text-foreground scrollbar-sleek">
+                    {setupConfig.command}
+                  </pre>
+                  {activeSetupFailure?.errorOutput ? (
+                    <pre className="m-0 max-h-40 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] rounded border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 font-mono text-[11px] leading-snug text-destructive scrollbar-sleek">
+                      {activeSetupFailure.errorOutput}
+                    </pre>
+                  ) : null}
                 </div>
               ) : null}
-              <pre className="m-0 max-h-48 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] font-mono text-[11.5px] leading-relaxed text-foreground scrollbar-sleek">
-                {setupConfig.command}
-              </pre>
-              {activeSetupFailure?.errorOutput ? (
-                <pre className="m-0 max-h-40 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] rounded border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 font-mono text-[11px] leading-snug text-destructive scrollbar-sleek">
-                  {activeSetupFailure.errorOutput}
-                </pre>
-              ) : null}
             </div>
-          ) : null}
+          </Collapse>
 
           {requiresExplicitSetupChoice ? (
-            <div className="space-y-1.5 pt-1">
+            <div className="space-y-1.5 pt-2.5">
               <WorkspaceSetupChoice
                 decision={setupDecision}
                 onChange={onSetupDecisionChange}
@@ -156,22 +161,26 @@ export function WorkspaceSetupSection({
           ) : null}
         </div>
 
-        {showWaitBeforeAgent && startupPolicy ? (
-          <div className="flex min-h-[38px] items-center justify-between gap-3 border-b border-border py-1">
-            <span className="min-w-0 truncate text-xs font-medium text-muted-foreground">
-              {startupPolicy.label}
-            </span>
-            <Switch
-              checked={startupPolicy.value === 'wait-for-setup'}
-              onCheckedChange={() =>
-                startupPolicy.onChange(
-                  startupPolicy.value === 'wait-for-setup' ? 'start-immediately' : 'wait-for-setup'
-                )
-              }
-              aria-label={startupPolicy.label}
-            />
-          </div>
-        ) : null}
+        <Collapse open={showWaitBeforeAgent}>
+          {startupPolicy ? (
+            <div className="flex min-h-[38px] items-center justify-between gap-3 border-b border-border py-1">
+              <span className="min-w-0 truncate text-xs font-medium text-muted-foreground">
+                {startupPolicy.label}
+              </span>
+              <Switch
+                checked={startupPolicy.value === 'wait-for-setup'}
+                onCheckedChange={() =>
+                  startupPolicy.onChange(
+                    startupPolicy.value === 'wait-for-setup'
+                      ? 'start-immediately'
+                      : 'wait-for-setup'
+                  )
+                }
+                aria-label={startupPolicy.label}
+              />
+            </div>
+          ) : null}
+        </Collapse>
       </div>
     )
   }

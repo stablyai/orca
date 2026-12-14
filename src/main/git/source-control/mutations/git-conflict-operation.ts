@@ -21,6 +21,15 @@ export async function detectConflictOperation(
   worktreePath: string,
   options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
 ): Promise<GitConflictOperation> {
+  const operation = await readOperationInProgress(worktreePath, options)
+  return operation === null || operation === 'git am' ? 'unknown' : operation
+}
+
+/** The paused operation that Orca must not move HEAD under, or null when none is paused. */
+export async function readOperationInProgress(
+  worktreePath: string,
+  options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
+): Promise<Exclude<GitConflictOperation, 'unknown'> | 'git am' | null> {
   const gitDir = await resolveGitDir(worktreePath, options)
   const mergeHead = path.join(gitDir, 'MERGE_HEAD')
   const cherryPickHead = path.join(gitDir, 'CHERRY_PICK_HEAD')
@@ -33,13 +42,16 @@ export async function detectConflictOperation(
     await Promise.all(
       [mergeHead, cherryPickHead, rebaseMergeDir, rebaseApplyDir, revertHead].map(pathExists)
     )
-  const hasRebaseDir = hasRebaseMergeDir || hasRebaseApplyDir
 
   if (hasMergeHead) {
     return 'merge'
   }
-  if (hasRebaseDir) {
+  if (hasRebaseMergeDir) {
     return 'rebase'
+  }
+  if (hasRebaseApplyDir) {
+    // git am shares rebase-apply with apply-backend rebases and marks itself with `applying`.
+    return (await pathExists(path.join(rebaseApplyDir, 'applying'))) ? 'git am' : 'rebase'
   }
   if (hasCherryPickHead) {
     return 'cherry-pick'
@@ -47,11 +59,11 @@ export async function detectConflictOperation(
   if (hasRevertHead) {
     return 'revert'
   }
-  return 'unknown'
+  return null
 }
 
 /** Treat inaccessible paths as absent without throwing. */
-async function pathExists(target: string): Promise<boolean> {
+export async function pathExists(target: string): Promise<boolean> {
   try {
     await access(target)
     return true

@@ -18,6 +18,7 @@ import {
   type PluginAutoUpdater
 } from '../../plugins/catalog/plugin-auto-updater'
 import { createStaleMarketplaceRefresh } from '../../plugins/catalog/plugin-marketplace-stale-refresh'
+import { pluginViewListing } from '../../plugins/catalog/plugin-marketplace-projection'
 import type { PluginInstallStatsService } from '../../plugins/catalog/plugin-install-stats-service'
 import type { PluginUpdateReviewNotices } from '../../plugins/catalog/plugin-update-review-notices'
 import type {
@@ -144,7 +145,7 @@ export function registerPluginMarketplaceHandlers(
   })
   ipc.handle('plugins:listMarketplacePlugins', async (_event, args: unknown) => {
     await ensureOfficialSeed(listMarketplaceSchema.parse(args).waitForRefresh === true)
-    return services.marketplace.listPlugins()
+    return (await services.marketplace.listPlugins()).map(pluginViewListing)
   })
   ipc.handle('plugins:previewMarketplacePlugin', async (_event, args: unknown) => {
     const parsed = marketplacePluginSchema.parse(args)
@@ -166,8 +167,8 @@ export function registerPluginMarketplaceHandlers(
   })
   ipc.handle('plugins:previewMarketplaceUpdate', async (_event, args: unknown) => {
     const { pluginKey } = installedPluginSchema.parse(args)
-    // Why refresh: the review is the user checking for updates, so a stale cached catalog would
-    // offer the installed version back ("2.3.1 → 2.3.1, already installed").
+    // Why refresh: when the cache offers nothing newer, the review is the user checking for
+    // updates, and a stale catalog would offer the installed version back ("2.3.1 → 2.3.1").
     await refreshInstalledPluginCatalog(services, pluginKey)
     const preview = await services.installer.previewInstalledUpdate(pluginKey)
     const installed = pluginService.findValidPlugin(pluginKey)

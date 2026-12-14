@@ -3,6 +3,7 @@ import type {
   GitForkSyncExpectedUpstream,
   GitForkSyncResult
 } from '../../../../shared/git/remotes/git-fork-sync'
+import type { GitUpstreamDivergedProbeMode } from '../../../../shared/git/remotes/git-upstream-status'
 import type {
   GitAbortOperationRequest,
   ContinueRebaseAction,
@@ -114,12 +115,17 @@ export class RuntimeGitSyncCommands {
 
   async getRuntimeGitUpstreamStatus(
     worktreeSelector: string,
-    pushTarget?: GitPushTarget
+    pushTarget?: GitPushTarget,
+    options?: { divergedProbeMode?: GitUpstreamDivergedProbeMode }
   ): Promise<GitUpstreamStatus> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     // A poll no user asked for: never start a stopped WSL distro (E9).
     await assertRuntimeReadWslDistroRunning(target, localGitOptionsForTarget(target).wslDistro)
-    return requireRuntimeGitProvider(target).getUpstreamStatus(target.worktree.path, pushTarget)
+    return requireRuntimeGitProvider(target).getUpstreamStatus(
+      target.worktree.path,
+      pushTarget,
+      options
+    )
   }
 
   async fetchRuntimeGit(

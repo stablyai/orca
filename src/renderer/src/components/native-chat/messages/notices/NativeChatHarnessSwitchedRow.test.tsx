@@ -42,9 +42,6 @@ describe('harness-switched inline notice', () => {
       text: 'Context compacted',
       presentation: 'compaction'
     })
-    expect(nativeChatNoticeLook(block)).toEqual({
-      kind: 'divider',
-      label: 'compaction'
-    })
+    expect(nativeChatNoticeLook(block)).toEqual({ kind: 'compaction', failure: null })
   })
 })

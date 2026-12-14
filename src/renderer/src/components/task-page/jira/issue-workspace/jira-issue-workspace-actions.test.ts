@@ -10,4 +10,10 @@ describe('buildJiraBranchName', () => {
       })
     ).toBe('shop-482-mobile-app-crashes-on-launch-when-the-saved-session')
   })
+
+  it('folds accented letters the way the workspace name does', () => {
+    expect(buildJiraBranchName({ key: 'ABC-12', title: 'Café menu crash' })).toBe(
+      'abc-12-cafe-menu-crash'
+    )
+  })
 })

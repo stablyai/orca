@@ -260,6 +260,22 @@ export function runningMode(sessions: Sessions): NonNullable<Adapter['runningPer
   }
 }
 
+/** Settings/restricted refusals persist across restarts; `not-launched` Full access clears on restart. */
+export function refusedByPolicy(
+  sessions: Sessions
+): NonNullable<Adapter['permissionModeRefusedByPolicy']> {
+  return (sessionId, mode) => {
+    const session = sessions.get(sessionId)
+    if (!session) {
+      return false
+    }
+    if (mode === 'full-access') {
+      return session.bypassDisabled === true && session.bypassRefusal !== 'not-launched'
+    }
+    return mode === 'auto' && session.autoDisabled === true
+  }
+}
+
 export function applyLive(
   sessions: Sessions,
   timeoutMs: () => number | undefined

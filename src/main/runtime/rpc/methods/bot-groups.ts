@@ -1,6 +1,7 @@
 import {
   BotGroupCreate,
   BotGroupRead,
+  BotGroupTurnRows,
   BotGroupSend,
   BotGroupUpdate,
   BotGroupStop,
@@ -38,6 +39,7 @@ export const BOT_GROUP_METHODS = [
   defineMethod({
     name: 'bots.groups.list',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     handler: (_params, { runtime }) => ({
       groups: runtime.bots.enabled() ? runtimeBotGroups(runtime).store.listing() : []
@@ -46,6 +48,7 @@ export const BOT_GROUP_METHODS = [
   defineMethod({
     name: 'bots.groups.create',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotGroupCreate,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
@@ -56,6 +59,7 @@ export const BOT_GROUP_METHODS = [
   defineMethod({
     name: 'bots.groups.update',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotGroupUpdate,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
@@ -66,6 +70,7 @@ export const BOT_GROUP_METHODS = [
   defineMethod({
     name: 'bots.groups.reorder',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotGroupReorder,
     handler: (params, context) => {
       assertBotGroupOwner(context)
@@ -80,20 +85,31 @@ export const BOT_GROUP_METHODS = [
   defineMethod({
     name: 'bots.groups.read',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotGroupRead,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
       context.runtime.bots.assertEnabled()
-      return runtimeBotGroups(context.runtime).read(
-        params.groupId,
-        params.beforeSequence,
-        params.threadId
-      )
+      return runtimeBotGroups(context.runtime).read(params)
+    }
+  }),
+  defineMethod({
+    name: 'bots.groups.turnRows',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotGroupTurnRows,
+    handler: async (params, context) => {
+      assertBotGroupOwner(context)
+      context.runtime.bots.assertEnabled()
+      return {
+        items: await runtimeBotGroups(context.runtime).turnRows(params, context.signal)
+      }
     }
   }),
   defineMethod({
     name: 'bots.groups.send',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotGroupSend,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
@@ -107,6 +123,7 @@ export const BOT_GROUP_METHODS = [
   defineMethod({
     name: 'bots.groups.stop',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotGroupStop,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
@@ -122,6 +139,7 @@ export const BOT_GROUP_METHODS = [
   defineMethod({
     name: 'bots.groups.newThread',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotGroupNewThread,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
@@ -132,6 +150,7 @@ export const BOT_GROUP_METHODS = [
   defineMethod({
     name: 'bots.groups.renameThread',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotGroupRenameThread,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
@@ -142,6 +161,7 @@ export const BOT_GROUP_METHODS = [
   defineMethod({
     name: 'bots.groups.delete',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotGroupDelete,
     handler: async (params, context) => {
       assertBotGroupOwner(context)

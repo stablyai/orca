@@ -35,6 +35,7 @@ import { getRuntimeTargetHostId } from '../../runtime/rpc/targets/runtime-client
 import { mergeFetchedHostProjectCatalog } from '../../../../shared/project/catalog/project-compatibility-host-merge'
 import { scheduleSafeAutoForkSync } from './safe-auto-fork-sync'
 import { noteLiveRepoCatalogApplied } from './saved-host-catalog-rows'
+import { dropReplacedDistroSessionBindings } from './live-catalog-stale-bindings'
 import {
   withWslMovedRepoIds,
   withWslMovedSetupScriptDismissals
@@ -113,6 +114,7 @@ export function createAllHostRepoCatalogActions(
           }
         })
         noteLiveRepoCatalogApplied(get, catalog.hostId)
+        dropReplacedDistroSessionBindings(set, get, catalog.hostId, catalog.repos)
         // Why: keep the safe-auto fork sync (as fetchRepos does) so cold-start, which now routes here, still updates safe-auto forks.
         scheduleSafeAutoForkSync(hostRepos)
         if (options?.onHostLoaded) {

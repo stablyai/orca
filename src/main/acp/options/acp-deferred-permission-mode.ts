@@ -27,10 +27,8 @@ import {
   scheduleDeferredSettledHint
 } from './acp-deferred-permission-retry'
 
-export {
-  acpDeferredPermissionHooks,
-  type AcpDeferredPermissionHooks
-} from './acp-live-permission-mode'
+export { type AcpDeferredPermissionHooks } from './acp-live-permission-mode'
+export { acpDeferredPermissionHooks } from './acp-deferred-permission-hooks'
 
 type FailedPermission = {
   mode: AgentChatPermissionMode

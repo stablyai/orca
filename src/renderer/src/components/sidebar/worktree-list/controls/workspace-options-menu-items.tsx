@@ -1,4 +1,9 @@
 import { Fragment, type ComponentType, type JSX } from 'react'
+import {
+  isProjectWindow,
+  isSingleWorkspaceWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useAppStore } from '@/store'
 import {
   DropdownMenuItem,
@@ -12,7 +17,10 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { OptionChoiceSubmenu } from './OptionChoiceSubmenu'
 import SidebarRepositoryFilterSection from './SidebarRepositoryFilterSection'
-import { WorkspaceFilterOptionRow } from './workspace-filter-option-row'
+import {
+  HidePoppedOutWorkspacesFilterRow,
+  WorkspaceFilterOptionRow
+} from './workspace-filter-option-row'
 import {
   getSidebarHostVisibilityLabel,
   shouldShowHostScopeControls,
@@ -215,7 +223,7 @@ export function WorkspaceOptionsMenuItems({
   showClearProjectFilter: boolean
 }): JSX.Element {
   const t = useTranslate()
-  const repoCount = useAppStore((s) => s.repos.length)
+  const repoCount = useUserManagedRepos().length
   const groupBy = useAppStore((s) => s.groupBy)
   const showSleepingWorkspaces = useAppStore((s) => s.showSleepingWorkspaces)
   const hideWorkspacesFromOtherDevices = useAppStore((s) => s.hideWorkspacesFromOtherDevices)
@@ -224,15 +232,25 @@ export function WorkspaceOptionsMenuItems({
   const runtimeEnvironmentCount = useAppStore((s) => s.runtimeEnvironments.length)
   const runtimeEnvironmentCatalogHydrated = useAppStore((s) => s.runtimeEnvironmentCatalogHydrated)
   const { hostOptions } = useSidebarHostScopeOptions()
+  const projectScoped = isProjectWindow() || isSingleWorkspaceWindow()
   const sections = getShownWorkspaceViewSections({
     groupBy,
     hideSleepingWorkspaces: !showSleepingWorkspaces,
     hideWorkspacesFromOtherDevices,
     newCardStyle,
-    hasRemoteHosts: shouldShowHostScopeControls(hostOptions),
-    projectCount: repoCount,
+    hasRemoteHosts: projectScoped ? false : shouldShowHostScopeControls(hostOptions),
+    projectCount: projectScoped ? 0 : repoCount,
     mayHaveServerHosts: !runtimeEnvironmentCatalogHydrated || runtimeEnvironmentCount > 0
   })
+    .map((entry) =>
+      projectScoped
+        ? {
+            ...entry,
+            options: entry.options.filter((option) => option.key !== 'projectOrderBy')
+          }
+        : entry
+    )
+    .filter((entry) => entry.options.length > 0)
 
   return (
     <>
@@ -268,8 +286,13 @@ export function WorkspaceOptionsMenuItems({
               </Fragment>
             )
           })}
-          {/* Desktop-only: bots live on this computer, so it stays out of the shared option list. */}
-          {section === 'filters' && <HideBotCreatedFilterRow />}
+          {/* Desktop-only filters stay out of the shared mobile/desktop option list. */}
+          {section === 'filters' && (
+            <>
+              <HidePoppedOutWorkspacesFilterRow />
+              <HideBotCreatedFilterRow />
+            </>
+          )}
         </Fragment>
       ))}
     </>

@@ -40,6 +40,11 @@ function panelIconIssue(icon: unknown): string | null {
   return isObjectIcon(icon) ? pluginPanelPathIconIssue(icon) : null
 }
 
+/** `Panel "<title>"`, safe to log on one line; starts every panel warning. */
+export function pluginPanelWarningLabel(title: unknown): string {
+  return `Panel ${quoted(title)}`
+}
+
 type RawEntry = Record<PropertyKey, unknown>
 
 /** A contribution point whose entries take a panel-style icon, and what shows when it is dropped. */
@@ -54,7 +59,7 @@ const quoted = (value: unknown) => `"${typeof value === 'string' ? loggable(valu
 
 const PANEL_ICONS: IconPoint = {
   key: 'panels',
-  label: (panel) => `Panel ${quoted(panel.title)}`,
+  label: (panel) => pluginPanelWarningLabel(panel.title),
   fallback: 'Showing the puzzle icon instead.',
   since: PLUGIN_PANEL_PATH_ICON_SINCE
 }

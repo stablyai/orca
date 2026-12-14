@@ -221,6 +221,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
         repoId: repo.id,
         repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
         branch,
+        currentHeadOid: activeWorktree?.head ?? null,
         userRefresh: true,
         linkedGitHubPR: linkedPR,
         fallbackGitHubPR: fallbackGitHubPRNumber,
@@ -257,6 +258,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
       repoId: repo.id,
       repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
       branch,
+      currentHeadOid: activeWorktree?.head ?? null,
       userRefresh: true,
       linkedGitHubPR: linkedPR,
       fallbackGitHubPR: refreshedPR?.number ?? fallbackGitHubPRNumber,
@@ -268,6 +270,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
   }, [
     activeGitLabReview,
     activeReview?.provider,
+    activeWorktree?.head,
     activeWorktreeId,
     branch,
     fallbackGitHubPRNumber,

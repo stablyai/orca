@@ -22,12 +22,12 @@ export function describeCoordinatorAnswer(
   const commands = [
     ...(approve
       ? [
-          `\`orchestration approve --dispatch ${dispatchId} --prompt ${approvalId} --reason "<reason>"\``
+          `\`orchestration approve --dispatch ${dispatchId} --prompt ${approvalId} --reason '<reason>'\``
         ]
       : []),
     ...(deny
       ? [
-          `\`orchestration deny --dispatch ${dispatchId} --prompt ${approvalId} --reason "<what to do instead>"\``
+          `\`orchestration deny --dispatch ${dispatchId} --prompt ${approvalId} --reason '<what to do instead>'\``
         ]
       : [])
   ]
@@ -70,7 +70,9 @@ export function describeApprovalClosed(approval: WorkerApprovalPayload): string 
           ...(outcome?.reasonDelivered
             ? []
             : [
-                "The agent's answer could not carry the reason, so it was sent to the worker as mail."
+                outcome?.decision === 'allow'
+                  ? "The agent's answer could not carry the reason, so it is only offered to the worker as mail while the dispatch runs."
+                  : "The agent's answer could not carry the reason, so it was sent to the worker as mail."
               ])
         ]
       : []),

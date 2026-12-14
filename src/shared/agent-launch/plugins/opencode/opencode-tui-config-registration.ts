@@ -1,7 +1,15 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { applyEdits, modify, parse, type ParseError } from 'jsonc-parser'
+import {
+  applyEdits,
+  findNodeAtLocation,
+  modify,
+  parseTree,
+  type Edit,
+  type ParseError
+} from 'jsonc-parser'
+import { splitByteOrderMark } from '../../../text/byte-order-mark'
 import {
   writeCanonicalOpenCodePluginAtomically,
   writeOverlayOpenCodePluginAtomically
@@ -18,39 +26,48 @@ export function registerOpenCodeTuiPlugin(
   const configPath =
     ['tui.jsonc', 'tui.json'].map((name) => join(configDir, name)).find(existsSync) ??
     join(configDir, 'tui.json')
-  const text = existsSync(configPath) ? readFileSync(configPath, 'utf8') : '{}\n'
+  const raw = existsSync(configPath) ? readFileSync(configPath, 'utf8') : '{}\n'
+  const { bom, text } = splitByteOrderMark(raw)
   const errors: ParseError[] = []
-  const config: unknown = parse(text, errors, { allowTrailingComma: true })
-  if (errors.length || typeof config !== 'object' || !config || Array.isArray(config)) {
+  const root = parseTree(text, errors, { allowTrailingComma: true })
+  if (errors.length || root?.type !== 'object') {
     throw new InvalidOpenCodeTuiConfigError('Cannot register OpenCode TUI plugin in invalid config')
   }
-  const previous = 'plugin' in config ? config.plugin : undefined
-  if (previous !== undefined && !Array.isArray(previous)) {
+  const list = findNodeAtLocation(root, ['plugin'])
+  if (list && list.type !== 'array') {
     throw new InvalidOpenCodeTuiConfigError(
       'Cannot register OpenCode TUI plugin in invalid plugin list'
     )
   }
   const sourceDir = existsSync(configPath) ? dirname(realpathSync(configPath)) : configDir
-  const entries: unknown[] = previous ?? []
   const plugin = pathToFileURL(entry).href
-  const rebase = (item: unknown): unknown =>
-    ownership === 'overlay' && typeof item === 'string' && /^\.{1,2}[\\/]/.test(item)
+  const rebase = (item: string): string =>
+    ownership === 'overlay' && /^\.{1,2}[\\/]/.test(item)
       ? pathToFileURL(resolve(sourceDir, item)).href
       : item
-  const plugins = entries.map((item) =>
-    Array.isArray(item) && typeof item[0] === 'string'
-      ? [rebase(item[0]), ...item.slice(1)]
-      : rebase(item)
-  )
-  if (!plugins.includes(plugin)) {
-    plugins.push(plugin)
+  // Edit single elements: replacing the whole list would drop the user's comments inside it.
+  const edits: Edit[] = []
+  let registered = false
+  for (const item of list?.children ?? []) {
+    const node = item.type === 'array' ? item.children?.[0] : item
+    if (node?.type !== 'string') {
+      continue
+    }
+    const value = rebase(node.value)
+    registered ||= node === item && value === plugin
+    if (value !== node.value) {
+      edits.push({ offset: node.offset, length: node.length, content: JSON.stringify(value) })
+    }
   }
-  const updated = applyEdits(
-    text,
-    modify(text, ['plugin'], plugins, {
-      formattingOptions: { tabSize: 2, insertSpaces: true }
-    })
-  )
+  const rebased = applyEdits(text, edits)
+  const updated = registered
+    ? rebased
+    : applyEdits(
+        rebased,
+        modify(rebased, list ? ['plugin', -1] : ['plugin'], list ? plugin : [plugin], {
+          formattingOptions: { tabSize: 2, insertSpaces: true }
+        })
+      )
   if (updated === text) {
     return
   }
@@ -58,5 +75,5 @@ export function registerOpenCodeTuiPlugin(
     ownership === 'canonical'
       ? writeCanonicalOpenCodePluginAtomically
       : writeOverlayOpenCodePluginAtomically
-  write(configPath, updated)
+  write(configPath, bom + updated)
 }

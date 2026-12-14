@@ -219,8 +219,8 @@ it(
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
       for (const [icon, orca, manifestVersion, reason] of [
-        [{ path: 'M0 0L1' }, '>=1.4.291', 2, 'needs 2 numbers per segment'],
-        ['icons/item.svg', '>=1.4.291', 2, 'file icons are not supported'],
+        [{ path: 'M0 0L1' }, '>=1.4.311', 2, 'needs 2 numbers per segment'],
+        ['icons/item.svg', '>=1.4.311', 2, 'file icons are not supported'],
         [{ path: 'M0 0' }, '>=1.4.160', 1, 'path icons require manifest format 2']
       ] as const) {
         await write(icon, orca, manifestVersion)
@@ -240,9 +240,9 @@ it(
     // Why: hosts from the panel path icon release refuse it outright, even though newer ones drop it.
     await write({ path: 'nope' }, `>=${PLUGIN_PANEL_PATH_ICON_SINCE}`)
     expect((await validatePluginTarget(dir)).errors.join('\n')).toContain(
-      'must be at least >=1.4.291, because contributes.statusBarItems[0].icon needs Orca 1.4.291'
+      'must be at least >=1.4.311, because contributes.statusBarItems[0].icon needs Orca 1.4.311'
     )
-    await write('databse', '>=1.4.291')
+    await write('databse', '>=1.4.311')
     expect((await validatePluginTarget(dir)).errors.join('\n')).toContain(
       'contributes.statusBarItems[0].icon'
     )

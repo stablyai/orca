@@ -1,9 +1,11 @@
 import type { ConnectorFailure } from '../../../../shared/connectors/connector-cloud-contract'
 import type {
+  JournalConnectorAcknowledgement,
   JournalConnectorReplyCut,
   JournalConnectorReplyCutRows,
   JournalConnectorReplyFill,
   JournalConnectorReplyKey,
+  JournalConnectorReplyReadOptions,
   JournalConnectorReplyRetryRows,
   JournalConnectorReplyRow
 } from '../../../../shared/agent-session/journal/journal-connector-reply'
@@ -19,11 +21,16 @@ export class JournalSqlConnectorReplies {
     private readonly db: Pick<JournalSqlDatabase, 'readers' | 'serialize' | 'readOnly'>
   ) {}
 
-  /** Rows not yet accepted: one chat's, or all of them. */
-  async read(sessionId?: string): Promise<JournalConnectorReplyRow[]> {
+  /** Rows not yet accepted: one chat's, specific keys, unfilled only, or all of them. */
+  async read(
+    sessionId?: string,
+    options?: JournalConnectorReplyReadOptions
+  ): Promise<JournalConnectorReplyRow[]> {
     const result = await this.db.readers.database({
       kind: 'connector-replies',
-      ...(sessionId === undefined ? {} : { sessionId })
+      ...(sessionId === undefined ? {} : { sessionId }),
+      ...(options?.keys === undefined ? {} : { keys: options.keys }),
+      ...(options?.unfilledOnly ? { unfilledOnly: true as const } : {})
     })
     if (result.kind !== 'connector-replies') {
       throw new Error('journal reader returned no connector replies')
@@ -98,6 +105,23 @@ export class JournalSqlConnectorReplies {
       { kind: 'connector-replies-retry-hold', rows },
       rows.keys.length + rows.claims.length
     )
+  }
+
+  async acknowledge(
+    acknowledgement: JournalConnectorAcknowledgement
+  ): Promise<JournalConnectorReplyKey[]> {
+    if (this.db.readOnly) {
+      return []
+    }
+    const result = await this.db.serialize(LANE, (writer) =>
+      writer.maintain({ kind: 'connector-replies-acknowledge', acknowledgement })
+    )
+    return typeof result === 'object' &&
+      result !== null &&
+      'kind' in result &&
+      result.kind === 'connector-reply-acknowledgements'
+      ? result.keys
+      : []
   }
 
   /** The claiming message never became the continuation: its rows are their cut's again. */

@@ -5,6 +5,7 @@ import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { HOST_OFFLINE } from './bot-slack-operations'
 import { CONNECT_ON_HOST } from './connect-host-trip'
+import { CONNECT_UPDATE_MOBILE } from './connect-in-phone-browser'
 import { CONNECT_NOT_ROUTED } from './use-phone-connect-trip'
 
 /** Google's sign-in shares only the trip's own codes (offline, not routed). */
@@ -33,6 +34,12 @@ export function connectorAccountErrorMessage(
         'bots.host.errors.notRouted',
         '{{service}}’s page has to open in Orca’s browser for {{host}}. Reconnect {{host}}, then start again.',
         { service, host: hostName }
+      )
+    case CONNECT_UPDATE_MOBILE:
+      return t(
+        'bots.host.errors.updateMobile',
+        'Update Orca Mobile to connect {{service}} from this phone.',
+        { service }
       )
     case CONNECT_ON_HOST:
       return t('bots.connect.finishOnHost', 'Finish connecting {{service}} in Orca on {{host}}.', {

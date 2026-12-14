@@ -4,6 +4,7 @@ import type {
   PluginHostListEntry,
   PluginHostPanel
 } from '../../../../../shared/plugins/plugin-list-entry'
+import type { PluginStatusBarItemAlignment } from '../../../../../shared/plugins/contributions/plugin-status-bar-item-contribution'
 import type { PluginStatusBarOverrides } from '../../../../../shared/plugins/contributions/plugin-status-bar-state'
 import type { PluginDeclarativeTone } from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
 import {
@@ -23,6 +24,7 @@ export type ActivePluginStatusBarItem = {
   text?: string
   icon?: string
   iconPath?: PluginHostPanel['iconPath']
+  alignment: PluginStatusBarItemAlignment
   tone: PluginDeclarativeTone
   tooltip: string
   command: ActivePluginCommand | null
@@ -54,6 +56,7 @@ export function collectPluginStatusBarItems(
   overrides: PluginStatusBarOverrides,
   t?: Translate
 ): ActivePluginStatusBarItem[] {
+  let names: ReadonlyMap<string, string> | undefined
   return plugins.filter(isLivePlugin).flatMap((plugin) =>
     (plugin.statusBarItems ?? []).flatMap((declared) => {
       const item = { ...declared, ...overrides[plugin.pluginKey]?.[declared.id] }
@@ -61,8 +64,8 @@ export function collectPluginStatusBarItems(
         return []
       }
       const command = plugin.commands.find((candidate) => candidate.id === declared.command)
-      const names = installedPluginDisplayNames(plugins, t)
-      const pluginName = names.get(plugin.pluginKey) ?? plugin.name
+      const pluginNames = (names ??= installedPluginDisplayNames(plugins, t))
+      const pluginName = pluginNames.get(plugin.pluginKey) ?? plugin.name
       return [
         {
           key: `${plugin.pluginKey}/${declared.id}`,
@@ -70,9 +73,10 @@ export function collectPluginStatusBarItems(
           ...(item.text ? { text: item.text } : {}),
           ...(item.icon ? { icon: item.icon } : {}),
           ...(item.iconPath ? { iconPath: item.iconPath } : {}),
+          alignment: declared.alignment ?? 'right',
           tone: item.tone ?? 'neutral',
           tooltip: item.tooltip || pluginName,
-          command: command ? fromPlugin(plugin, command, names) : null
+          command: command ? fromPlugin(plugin, command, pluginNames) : null
         }
       ]
     })

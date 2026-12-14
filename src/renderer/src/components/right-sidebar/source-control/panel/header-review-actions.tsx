@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { PrimaryActionTooltip } from '../review/source-control-primary-action-tooltip'
-import { HostedReviewHeaderLink, HostedReviewIcon } from '../review/hosted-review-header-chrome'
+import { HostedReviewHeaderLink } from '../review/hosted-review-header-chrome'
 
 export function HostedReviewToolbarLink({
   review,
@@ -18,13 +18,10 @@ export function HostedReviewToolbarLink({
 }): React.JSX.Element {
   // Shares the branch row: the link keeps its size and the branch name truncates instead.
   return (
-    <div className="flex shrink-0 items-center gap-1 text-[11.5px] leading-none">
-      <HostedReviewIcon review={review} className="size-3 shrink-0" />
-      <HostedReviewHeaderLink
-        review={review}
-        onOpenHostedReviewInChecks={onOpenHostedReviewInChecks}
-      />
-    </div>
+    <HostedReviewHeaderLink
+      review={review}
+      onOpenHostedReviewInChecks={onOpenHostedReviewInChecks}
+    />
   )
 }
 

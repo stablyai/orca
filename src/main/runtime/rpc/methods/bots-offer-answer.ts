@@ -1,6 +1,10 @@
 // An owner's press on a card, told to the agent as a hidden card answer: it queues behind a running
 // turn and draws as nothing, where a typed one could steer that turn under the owner's name.
-import { BotOfferAnswerParams } from '../../../../shared/bots/bot-offer-answers'
+import {
+  BOT_OFFER_DISMISS_ANSWER,
+  BotOfferAnswerParams
+} from '../../../../shared/bots/bot-offer-answers'
+import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 import { runtimeBotChats } from '../../../bots/bot-chat-session'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import type { OrcaRuntimeService } from '../../orca-runtime'
@@ -46,9 +50,18 @@ export async function tellBotCardAnswer(
 export const BOT_OFFER_ANSWER_METHOD = defineMethod({
   name: 'bots.offer.answer',
   permission: 'workspace',
+  share: SHARE_BY_BOT,
   params: BotOfferAnswerParams,
   handler: async ({ botId, sessionId, text }, context) => {
     ownerOnly(context, 'Only your owner answers offer cards, in Orca.')
+    if (context.callerScope?.kind === 'bot-share') {
+      if (text !== BOT_OFFER_DISMISS_ANSWER) {
+        throw new InvalidArgumentError('Only the owner can accept offer cards.')
+      }
+      if (!sessionId) {
+        throw new InvalidArgumentError('Missing chat session.')
+      }
+    }
     context.runtime.bots.assertEnabled()
     return tellBotCardAnswer(context.runtime, botId, sessionId, text)
   }
