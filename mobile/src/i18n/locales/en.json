@@ -2763,6 +2763,7 @@
       "shareFailed": "Couldn't share {{name}}",
       "shareTooLarge": "Files larger than 256 MB can’t be shared from the phone",
       "shareHostOutdated": "Update Orca where this workspace runs to share files",
+      "shareFileChanged": "File changed while sharing. Try sharing it again",
       "uploadHere": "Upload here",
       "uploadFiles": "Upload files",
       "noFreeCopyName": "No free name for a copy of {{name}}"

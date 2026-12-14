@@ -61,8 +61,17 @@ export function previewErrorFromRefusal(error: RpcFailure['error']): MobileFileP
   return previewError(error.message || error.code)
 }
 
+// The host refuses with the bare token (maybe behind an "Error:" prefix); a file path that contains it is not a refusal.
+function hasRefusalToken(text: string, token: string): boolean {
+  const normalized = text.trim().toLowerCase()
+  return normalized === token || normalized.endsWith(`: ${token}`)
+}
+
 export function isFileTooLargePreviewRefusal(error: RpcFailure['error']): boolean {
-  return `${error.code} ${error.message}`.toLowerCase().includes('file_too_large')
+  return (
+    hasRefusalToken(error.code, 'file_too_large') ||
+    hasRefusalToken(error.message, 'file_too_large')
+  )
 }
 
 export function terminalArtifactPreviewChangedError(): MobileFilePreviewResult {
@@ -78,7 +87,7 @@ export function terminalArtifactPreviewChangedError(): MobileFilePreviewResult {
 
 export function previewError(message: string): MobileFilePreviewResult {
   const normalized = message.toLowerCase()
-  if (normalized === 'binary_file' || normalized.includes('binary_file')) {
+  if (hasRefusalToken(normalized, 'binary_file')) {
     return {
       status: 'error',
       message: translate(
@@ -89,7 +98,7 @@ export function previewError(message: string): MobileFilePreviewResult {
       reason: 'binary'
     }
   }
-  if (normalized === 'file_too_large' || normalized.includes('file_too_large')) {
+  if (hasRefusalToken(normalized, 'file_too_large')) {
     return {
       status: 'error',
       message: translate(

@@ -109,7 +109,8 @@ export function MobileFilePreviewBody({
                   activeClient,
                   source,
                   refusal,
-                  { refreshGrant: true, signal }
+                  // A down runtime must stay retryable, not read as an expired link.
+                  { refreshGrant: true, signal, throwWhenHostUnavailable: true }
                 )
                 if (refreshed && !signal?.aborted) {
                   options.onTerminalArtifactSourceRefreshed?.(refreshed)

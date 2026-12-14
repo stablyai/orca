@@ -84,12 +84,12 @@ export function createHostFileDownloadTargets() {
       return {
         target: { source: 'terminalArtifact', artifact },
         key,
-        refreshTerminalArtifactSource: async (source, refusal) => {
+        refreshTerminalArtifactSource: async (source, refusal, signal) => {
           const refreshed = await refreshTerminalArtifactSourceAfterGrantFailure(
             client,
             source,
             refusal,
-            { isCurrent, throwWhenHostUnavailable: true }
+            { isCurrent, signal, throwWhenHostUnavailable: true }
           )
           if (refreshed) {
             renewedGrant = { key, pageGrantId: file.grantId, source: refreshed }

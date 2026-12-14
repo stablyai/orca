@@ -6,7 +6,10 @@ import {
 } from '../../../../src/shared/file-preview/raster-image-preview-limits'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
-import type { MobileTerminalArtifactPreviewSource } from '../terminal-artifacts/mobile-terminal-artifact-grant-refresh'
+import {
+  TerminalArtifactResolveUnavailableError,
+  type MobileTerminalArtifactPreviewSource
+} from '../terminal-artifacts/mobile-terminal-artifact-grant-refresh'
 import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
 import {
   isOfficeDocumentMime,
@@ -264,7 +267,8 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
           } else if (!controller.signal.aborted) {
             setState({
               error:
-                error instanceof Error
+                error instanceof Error &&
+                !(error instanceof TerminalArtifactResolveUnavailableError)
                   ? error.message
                   : translate('files.fileMediaPreview.loadFailed', 'Unable to load media'),
               // Only a new tap on the link mints a grant, so Retry would fail the same way.

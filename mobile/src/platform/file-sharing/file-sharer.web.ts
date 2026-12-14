@@ -43,10 +43,10 @@ export function useFileSharer(): FileSharer | null {
             )
           }
           if (error instanceof NativeVerbError && error.reason === 'native_file_changed') {
-            throw new Error(
+            throw new FileShareRefusedError(
               translate(
-                'files.fileMediaDownload.fileChanged',
-                'File changed during download. Retry the preview'
+                'files.fileExplorerRowActions.shareFileChanged',
+                'File changed while sharing. Try sharing it again'
               )
             )
           }

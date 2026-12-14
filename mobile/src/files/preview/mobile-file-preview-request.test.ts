@@ -49,9 +49,12 @@ describe('loadMobileFilePreview for files the preview cannot render', () => {
     const missing = client({
       id: '1',
       ok: false,
-      error: { code: 'runtime_error', message: 'ENOENT: no such file' }
+      error: {
+        code: 'runtime_error',
+        message: "ENOENT: no such file or directory, open '/repo/binary_file.txt'"
+      }
     })
-    const result = await loadMobileFilePreview(missing, 'wt-1', 'gone.txt')
+    const result = await loadMobileFilePreview(missing, 'wt-1', 'binary_file.txt')
     expect(result).toMatchObject({ status: 'error' })
     expect(result).not.toHaveProperty('reason')
   })
