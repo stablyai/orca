@@ -73,7 +73,7 @@ export class CoordinatorWorkerTunnels {
     return mux.openStream()
   }
 
-  private closeAll(): void {
+  closeAll(): void {
     for (const ws of this.sockets) {
       ws.terminate()
     }

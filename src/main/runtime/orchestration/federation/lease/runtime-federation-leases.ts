@@ -6,7 +6,11 @@ import { commandEvidenceProvider } from './federation-lease-evidence'
 import { evidenceNamePattern } from './federation-lease-providers'
 import { FederationLeaseMonitor } from './federation-lease-monitor'
 import { federationLeaseConfig } from './federation-lease-probe'
-import { runtimeHostGatewayPause, runtimeHostWakeFreeze } from '../wake/runtime-host-wake-freeze'
+import {
+  runtimeHostGatewayPause,
+  runtimeHostWakeFreeze,
+  stopRuntimeHostGatewayPause
+} from '../wake/runtime-host-wake-freeze'
 import { isWorkerFleetOn } from '../worker-fleet-switch'
 
 type LeaseRuntime = {
@@ -55,6 +59,16 @@ export function runtimeFederationLeases(
 
 export function stopRuntimeFederationLeases(runtime: LeaseRuntime): void {
   monitors.get(runtime)?.stop()
+}
+
+/** The fleet was turned off: what ensureFederationLiveness started stops, as if it had never run.
+ *  Wake holds stay: they fence work a home may already have replaced. */
+export function stopFederationLiveness(runtime: OrcaRuntimeService): void {
+  stopRuntimeFederationLeases(runtime)
+  stopRuntimeHostGatewayPause(runtime)
+  void import('../../../rpc/methods/orchestration/worker/move/worker-auto-resume')
+    .then((module) => module.stopWorkerAutoResume(runtime))
+    .catch((error: unknown) => console.warn('[orchestration] auto-resume did not stop', error))
 }
 
 /** Adds each listed worker's lease, when it runs on a paired server, so lists show suspect/lost/restarted. */

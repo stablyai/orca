@@ -161,14 +161,13 @@ export class WorkerAutoResume {
     const timer = this.deps.setTimer(() => {
       this.pending.delete(dispatchId)
       // Lost meanwhile (the owner confirmed it): its own dispatch_lost found this timer pending.
-      if (stillLost(this.deps.runtime, dispatchId)) {
-        if (parked) {
-          void this.resume(event)
-        } else {
-          this.schedule(event)
-        }
+      const lost = stillLost(this.deps.runtime, dispatchId)
+      if (lost && parked) {
+        void this.resume(event)
+      } else if (lost) {
+        this.schedule(event)
       } else if (serverLeaseStates(this.deps.runtime).get(environmentId) === 'away') {
-        // An ordinary wake within the grace leaves the worker in place.
+        // Not back within the grace, and not proven stopped: only its owner can call it gone.
         noticeAwayNotReplaced(this.deps.runtime, event)
       }
     }, graceMs)
@@ -328,6 +327,11 @@ export class WorkerAutoResume {
 }
 
 const autoResumes = new WeakMap<OrcaRuntimeService, WorkerAutoResume>()
+
+/** Stops this runtime's auto-resume (the fleet was turned off); ensureWorkerAutoResume starts it again. */
+export function stopWorkerAutoResume(runtime: OrcaRuntimeService): void {
+  autoResumes.get(runtime)?.stop()
+}
 
 /** Starts this runtime's auto-resume once its lease monitor exists; a no-op on builds without one. */
 export function ensureWorkerAutoResume(runtime: OrcaRuntimeService): void {

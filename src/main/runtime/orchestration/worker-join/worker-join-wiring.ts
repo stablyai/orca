@@ -8,13 +8,17 @@ import {
 } from '../../../../shared/orchestration/worker-join/worker-join-link'
 import { isPrivateJoinAddress } from './coordinator-join-endpoint'
 import { CoordinatorWorkerTunnels } from './coordinator-worker-tunnels'
-import { setCoordinatorWorkerTunnels } from './coordinator-worker-tunnels-instance'
+import {
+  coordinatorWorkerTunnels,
+  setCoordinatorWorkerTunnels
+} from './coordinator-worker-tunnels-instance'
 import { createJoinAdmitter } from './coordinator-join-admission'
 import { whenWorkerJoinHost, workerJoinHost, type WorkerJoinHost } from './worker-join-host'
 import { readJoinFileLink, readWorkerJoinedState } from './worker-join-state'
 import { WorkerTunnelClient, type WorkerTunnelTarget } from './worker-tunnel-client'
 import { setWorkerRole } from './worker-role'
-import { startOnDemandPools } from './pool-manager/on-demand-pool-controller'
+import { startOnDemandPools, stopOnDemandPools } from './pool-manager/on-demand-pool-controller'
+import { stopFederationLiveness } from '../federation/lease/runtime-federation-leases'
 import { podJoinToken } from './pool-manager/pool-manager-role'
 
 let client: WorkerTunnelClient | null = null
@@ -37,13 +41,48 @@ export function wireWorkerJoin(runtime: OrcaRuntimeService): void {
   startOnDemandPools(runtime)
   whenWorkerJoinHost((host) => {
     if (isWorkerFleetOn(runtime)) {
-      void startWorkerSide(host).catch((error: unknown) =>
-        console.warn(
-          '[worker-join] could not start:',
-          error instanceof Error ? error.message : error
-        )
-      )
+      startWorkerSideLogged(host)
     }
+  })
+  followWorkerFleetSwitch(runtime)
+}
+
+function startWorkerSideLogged(host: WorkerJoinHost): void {
+  void startWorkerSide(host).catch((error: unknown) =>
+    console.warn('[worker-join] could not start:', error instanceof Error ? error.message : error)
+  )
+}
+
+/** The one place the fleet switch is followed at runtime: off stops what a start with it off never
+ *  starts (leases, auto-resume, gateway pauses, the pool loop, tunnels both ways); on starts them
+ *  as at startup. A joined worker keeps its joined state and rejoins when turned on again. */
+function followWorkerFleetSwitch(runtime: OrcaRuntimeService): void {
+  let store: ReturnType<OrcaRuntimeService['requireStore']>
+  try {
+    store = runtime.requireStore()
+  } catch {
+    // Headless serve without settings: its switch is the environment, fixed for the process.
+    return
+  }
+  store.onSettingsChanged?.((updates) => {
+    if (!('experimentalWorkerFleet' in updates)) {
+      return
+    }
+    if (isWorkerFleetOn(runtime)) {
+      runtime.ensureOrchestrationPeerMailRelay()
+      startOnDemandPools(runtime)
+      const host = workerJoinHost()
+      if (host) {
+        startWorkerSideLogged(host)
+      }
+      return
+    }
+    stopFederationLiveness(runtime)
+    stopOnDemandPools()
+    coordinatorWorkerTunnels()?.closeAll()
+    client?.stop()
+    client = null
+    setWorkerRole(false)
   })
 }
 
