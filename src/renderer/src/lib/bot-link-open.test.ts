@@ -271,11 +271,17 @@ describe('bot deep-link open reliability', () => {
     const slowPeerList = deferred<{ bots: Bot[] }>()
     pendingCleanup.push(() => slowPeerList.resolve({ bots: [] }))
 
-    mocks.callRuntimeRpc.mockImplementation((target: { kind: string }, method: string) =>
-      method === 'bots.list' && target.kind === 'environment'
-        ? slowPeerList.promise
-        : Promise.resolve({ bots: [] })
-    )
+    mocks.callRuntimeRpc.mockImplementation((target: { kind: string }, method: string) => {
+      if (method === 'bots.list' && target.kind === 'environment') {
+        return slowPeerList.promise
+      }
+      if (method === 'bots.items.owner.show') {
+        return Promise.resolve({
+          item: { uid: 'uid-12', number: 12, owner: { botId: lateBot.id } }
+        })
+      }
+      return Promise.resolve({ bots: [] })
+    })
 
     const open = openBotLinkItem(lateBot.id, 12)
     await vi.waitFor(() =>
