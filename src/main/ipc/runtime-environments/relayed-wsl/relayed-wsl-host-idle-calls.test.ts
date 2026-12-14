@@ -23,6 +23,8 @@ type MachineState = {
   machineAnswersNext: boolean
   // The machines paired here.
   paired: string[]
+  // The distro itself is stopped (not stopped idle by Orca): nothing runs, nothing may start it.
+  distroStopped: boolean
 }
 const { state } = vi.hoisted(() => {
   const state: MachineState = {
@@ -32,7 +34,8 @@ const { state } = vi.hoisted(() => {
     gate: null,
     wakeFor: () => 'never',
     machineAnswersNext: false,
-    paired: ['windows']
+    paired: ['windows'],
+    distroStopped: false
   }
   return { state }
 })
@@ -151,14 +154,19 @@ beforeEach(async () => {
   state.hostRuntimeId = 'wsl-runtime'
   state.machineAnswersNext = false
   state.paired = ['windows']
+  state.distroStopped = false
+  // Each case starts with the host awake, whatever the last one left.
+  if (isWslHostIdleStopped(HOST)) {
+    await wakeWslHostAfterIdleStop(HOST, async () => {})
+  }
   state.wakeFor = phoneReach.phoneWakeFor
   wakes.mockReset()
   state.gate = new phoneReach.WslHostPhoneGate({
     statuses: () => [],
     records: () => [{ environmentId: HOST, distro: 'Ubuntu' }],
     connector: {
-      get: () => (isWslHostIdleStopped(HOST) ? null : bridge),
-      reachability: async () => 'available'
+      get: () => (isWslHostIdleStopped(HOST) || state.distroStopped ? null : bridge),
+      reachability: async () => (state.distroStopped ? 'stopped' : 'available')
     },
     isEnabled: () => true,
     hasServerFiles: () => true,
@@ -195,7 +203,29 @@ describe('a window call to a relayed WSL host its machine lists idle', () => {
     noteWslHostIdleStop(HOST)
     expect((await connectRelayedWslHost('/tmp', target)).ok).toBe(true)
     expect(wakes).toHaveBeenCalledExactlyOnceWith(HOST)
-    expect(state.sent).toEqual([{ method: 'status.get', idlePassive: false }])
+    // A call first: any machine wakes for it; the status read then reaches a running host.
+    expect(state.sent).toEqual([
+      { method: 'ui.get', idlePassive: false },
+      { method: 'status.get', idlePassive: false }
+    ])
+  })
+
+  it('wakes it for a second Connect within 15 minutes of a status read’s wake', async () => {
+    noteWslHostIdleStop(HOST)
+    await list(true)
+    // A status read woke it, using up its machine's status allowance for 15 minutes.
+    expect((await call('status.get', { wake: true })).ok).toBe(true)
+    noteWslHostIdleStop(HOST)
+    await list(true)
+    expect((await connectRelayedWslHost('/tmp', target)).ok).toBe(true)
+    expect(wakes).toHaveBeenCalledTimes(2)
+  })
+
+  it('never starts a distro that is itself stopped on a Connect', async () => {
+    state.distroStopped = true
+    const answer = await connectRelayedWslHost('/tmp', target)
+    expect(answer).toMatchObject({ ok: false, error: { code: 'remote_runtime_unavailable' } })
+    expect(wakes).not.toHaveBeenCalled()
   })
 
   it('tags nothing new on a host listed awake, and keeps an explicit poll tagged', async () => {
