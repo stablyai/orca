@@ -220,6 +220,25 @@ describe('use-native-chat-kept-row-sizes invariants', () => {
     expect(virtualizer.itemSizeCache.get('r3')).toBe(180)
   })
 
+  it("keeps a row's fractional height, and the cached one while hidden", () => {
+    const virtualizer = createFakeVirtualizer([makeItem(0, 'r0', 25)])
+    const el = document.createElement('div')
+    el.setAttribute('data-index', '0')
+
+    const size = measureNativeChatRowElement(
+      el,
+      makeResizeEntry(25.125),
+      asVirtualizer(virtualizer)
+    )
+    expect(size).toBe(25.125)
+
+    virtualizer.itemSizeCache.set('r0', size)
+    virtualizer.options.useCachedMeasurements = true
+    expect(measureNativeChatRowElement(el, makeResizeEntry(0), asVirtualizer(virtualizer))).toBe(
+      25.125
+    )
+  })
+
   it('drops unmeasured seeded rows that leave the visible range before ResizeObserver fires', () => {
     const seededRows = [makeItem(0, 'r0', 120), makeItem(1, 'r1', 140)]
     const kept: KeptRowSizes = { width: 800, rows: seededRows }

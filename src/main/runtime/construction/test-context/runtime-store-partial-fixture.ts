@@ -28,6 +28,7 @@ export function partialRuntimeStore(overrides: PartialRuntimeStore = {}): Runtim
     addRepo: unstubbedWrite('addRepo'),
     updateRepo: unstubbedWrite('updateRepo'),
     setWorktreeMeta: unstubbedWrite('setWorktreeMeta'),
+    setWorktreeMetaBatch: unstubbedWrite('setWorktreeMetaBatch'),
     removeWorktreeMeta: unstubbedWrite('removeWorktreeMeta'),
     ...members,
     getSettings: () => ({
