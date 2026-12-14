@@ -449,5 +449,31 @@ describe('OpenCode background shell tasks', () => {
       'wake-task': [['sh_1']],
       subagent: []
     })
+
+    // Cancelled and aborted child sessions close open subagent markers so they cannot pin idle eviction.
+    const subagentWork = new ProviderRelayOpenWork(
+      acpRelayOpenWork({ tasks: [], subagents: ['c1', 'c2'] })
+    )
+    const reader = new ProviderRelayWorkReader(markers.markers)
+    for (const [id, status] of [
+      ['c1', 'cancelled'],
+      ['c2', 'aborted']
+    ] as const) {
+      const line = JSON.stringify({
+        jsonrpc: '2.0',
+        method: 'opencode/session/child_update',
+        params: {
+          rootSessionId: SESSION,
+          childSessionId: id,
+          parentSessionId: SESSION,
+          type: 'status',
+          status
+        }
+      })
+      for (const change of reader.read(line)) {
+        subagentWork.apply(change)
+      }
+    }
+    expect(subagentWork.busy).toBe(false)
   })
 })

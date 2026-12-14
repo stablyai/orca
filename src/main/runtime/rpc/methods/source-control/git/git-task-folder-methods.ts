@@ -57,6 +57,8 @@ export const GIT_TASK_FOLDER_METHODS = [
         worktreeId: await resolveLocalTaskFolderWorktreeId(runtime, params.worktree),
         memberRootPath: params.memberRootPath,
         message: params.message,
+        expectedStatus: params.expectedStatus,
+        selectedPaths: params.selectedPaths,
         ...(params.stageAllIfIndexEmpty === undefined
           ? {}
           : { stageAllIfIndexEmpty: params.stageAllIfIndexEmpty })
@@ -71,7 +73,8 @@ export const GIT_TASK_FOLDER_METHODS = [
       pushCompanionMember({
         store: runtime.requireStore(),
         worktreeId: await resolveLocalTaskFolderWorktreeId(runtime, params.worktree),
-        memberRootPath: params.memberRootPath
+        memberRootPath: params.memberRootPath,
+        expectedStatus: params.expectedStatus
       })
   }),
   defineMethod({

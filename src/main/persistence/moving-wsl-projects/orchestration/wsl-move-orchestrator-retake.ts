@@ -16,6 +16,7 @@ import {
   withoutUserAsk
 } from './wsl-move-orchestrator-record-compare'
 import { withWslMoveOrchestratorState } from './wsl-move-orchestrator-transitions'
+import { withSkippedSeen } from './wsl-move-orchestrator-notice'
 import { withWslMoveNewDistroProjects } from './wsl-move-orchestrator-new-distro-projects'
 import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
 
@@ -96,9 +97,12 @@ export function withWslMoveAutoMoveNoticeConfirmed(
   finishedMigrationId: string | undefined
 ): WslMoveOrchestratorRecord {
   const { notice } = record
-  return notice?.kind === 'moved' && notice.pending && notice.migrationId === finishedMigrationId
-    ? { ...record, notice: { kind: 'moved', migrationId: notice.migrationId } }
-    : record
+  if (notice?.kind !== 'moved' || !notice.pending || notice.migrationId !== finishedMigrationId) {
+    return record
+  }
+  // What the move left on this computer stays on the notice, and is told now it shows.
+  const { pending: _committed, ...shown } = notice
+  return withSkippedSeen({ ...record, notice: shown }, shown)
 }
 
 /** Turns back on the re-take automations `next` stops holding: never left off unseen. */
