@@ -9,7 +9,7 @@ import {
 import { GITHUB_ID_PATTERN, GITHUB_LOGIN_PATTERN } from '../connector-bot-github-contract'
 import { DISCORD_SNOWFLAKE_PATTERN } from '../connector-bot-discord-contract'
 import { TELEGRAM_NUMERIC_ID_PATTERN } from '../connector-bot-telegram-contract'
-import { LarkRegionSchema } from '../connector-bot-lark-contract'
+import { LarkGroupModeSchema, LarkRegionSchema } from '../connector-bot-lark-contract'
 import { CONNECTOR_CONNECT_SOURCES } from '../connectors/connector-cloud-contract'
 import { CONNECTOR_LINK_SOURCES } from '../connectors/connector-links-contract'
 
@@ -77,7 +77,9 @@ export const BotDiscordDefaultBot = lazyZodSchema(() =>
   })
 )
 
-export const BotLarkStartQr = lazyZodSchema(() => z.object({ botId: Id, region: LarkRegionSchema }))
+export const BotLarkStartQr = lazyZodSchema(() =>
+  z.object({ botId: Id, region: LarkRegionSchema, groupMode: LarkGroupModeSchema })
+)
 export const BotLarkQrSession = lazyZodSchema(() => z.object({ sessionId: Id }))
 export const BotLarkConnectManual = lazyZodSchema(() =>
   z.object({
@@ -85,6 +87,8 @@ export const BotLarkConnectManual = lazyZodSchema(() =>
     region: LarkRegionSchema,
     appId: z.string().trim().min(1).max(128),
     appSecret: z.string().trim().min(1).max(256),
+    /** Omitted keeps the saved app's mode (secret rotation); setup always sends the picked one. */
+    groupMode: LarkGroupModeSchema.optional(),
     /** Update an existing app's secret in place; must match appId and its saved region. */
     replaceAppId: z.string().trim().min(1).max(128).optional()
   })

@@ -1,6 +1,7 @@
 // Direct 1:1 appId -> botId router, Who-can-ask authorization, 1/hr notice cap, and card callbacks.
 import { localSenderRole } from '../external-conversations/local-connector-admission'
 import type { Bot } from '../../shared/bot-types'
+import { larkGroupMode } from '../../shared/connector-bot-lark-contract'
 import type { LarkAppCredential } from './lark-credential-store'
 import { asLarkString } from './lark-http-transport'
 import { extractLarkMessageText, parseLarkConversationExternalId } from './lark-message-text'
@@ -101,6 +102,21 @@ export class LarkRouter {
     ) {
       return
     }
+    if (event.chatType !== 'p2p' && event.chatType !== 'group') {
+      return
+    }
+    const mentionedBot = Boolean(
+      app.botOpenId && event.mentions.some((m) => m.openId === app.botOpenId)
+    )
+    // Without the group-read scope Feishu only pushes @-mentions, so any other group traffic that
+    // reaches us anyway is not this mode's to answer.
+    if (
+      event.chatType === 'group' &&
+      larkGroupMode(app.groupMode) === 'mention_only' &&
+      !mentionedBot
+    ) {
+      return
+    }
     this.deps.stateStore.recordSeenPerson(app.appId, event.senderOpenId, '', this.now())
     const text = extractLarkMessageText(event.msgType, event.content, event.mentions, app.botOpenId)
     const role = this.resolveSenderRole(app, bot, event.senderOpenId)
@@ -112,12 +128,6 @@ export class LarkRouter {
       await this.routeTopLevel(app, bot, event, text, role, false)
       return
     }
-    if (event.chatType !== 'group') {
-      return
-    }
-    const mentionedBot = Boolean(
-      app.botOpenId && event.mentions.some((m) => m.openId === app.botOpenId)
-    )
     const thread = this.deps.stateStore.findThread(app.appId, {
       threadId: event.threadId,
       rootMessageId: event.rootId

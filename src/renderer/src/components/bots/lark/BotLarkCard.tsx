@@ -10,6 +10,7 @@ import { refreshBotHost } from '@/lib/bot-catalog'
 import { botLarkCalls } from '@/lib/bot-lark-calls'
 import { refreshBotLark, useBotLark } from '@/lib/bot-lark-state'
 import { larkMembersOf, type Bot, type BotLarkApp } from '../../../../../shared/bot-types'
+import { LARK_LEGACY_GROUP_MODE } from '../../../../../shared/connector-bot-lark-contract'
 import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { AttentionDot } from '../AttentionDot'
@@ -229,11 +230,18 @@ export function BotLarkCard({
   }
 
   const appName = larkAppDisplayName(app.botName, bot.name, face.live?.botName)
-  const howToAsk = t(
-    'bots.lark.connection.howToAsk',
-    'Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group to start a thread. Reply inside the thread to continue.',
-    { name: appName, ...HOW_TO_ASK_ESCAPED }
-  )
+  const mentionOnly = (face.live?.groupMode ?? LARK_LEGACY_GROUP_MODE) === 'mention_only'
+  const howToAsk = mentionOnly
+    ? t(
+        'bots.lark.connection.howToAskMentionOnly',
+        'Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group. Group-read access is off, so continue a thread with another <code>@{{name}}</code>.',
+        { name: appName, ...HOW_TO_ASK_ESCAPED }
+      )
+    : t(
+        'bots.lark.connection.howToAsk',
+        'Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group to start a thread. Reply inside the thread to continue.',
+        { name: appName, ...HOW_TO_ASK_ESCAPED }
+      )
 
   const pairingCode = face.kind === 'pairing-needed' ? face.live?.pairingCode : undefined
   const lead =
@@ -297,11 +305,19 @@ export function BotLarkCard({
       >
         <p className="text-xs leading-relaxed text-muted-foreground">
           <BotHowToAsk
-            text={t(
-              'bots.lark.connection.pendingAdminDetail',
-              'An org admin in {{org}} must approve group-message access before {{name}} can follow replies without <code>@{{name}}</code>.',
-              { org: place, name: appName, ...HOW_TO_ASK_ESCAPED }
-            )}
+            text={
+              face.live?.activationPending
+                ? t(
+                    'bots.lark.connection.pendingActivationDetail',
+                    '<strong>{{name}}</strong>’s app version is not released in {{service}} yet. Publish it in the developer console; @mentions and direct messages start working then.',
+                    { name: appName, service }
+                  )
+                : t(
+                    'bots.lark.connection.pendingAdminDetail',
+                    'An org admin in {{org}} must approve group-message access before {{name}} can follow replies without <code>@{{name}}</code>.',
+                    { org: place, name: appName, ...HOW_TO_ASK_ESCAPED }
+                  )
+            }
           />
         </p>
       </LarkCardCallout>
@@ -379,7 +395,11 @@ export function BotLarkCard({
         <Suspense fallback={null}>
           <BotLarkSetupDialog
             bot={bot}
-            replaceApp={{ appId: app.appId, region: app.region }}
+            replaceApp={{
+              appId: app.appId,
+              region: app.region,
+              ...(face.live?.groupMode ? { groupMode: face.live.groupMode } : {})
+            }}
             open
             onOpenChange={setUpdatingCredentials}
           />

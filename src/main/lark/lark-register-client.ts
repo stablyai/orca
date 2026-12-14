@@ -3,9 +3,10 @@ import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
 import {
   LARK_CALLBACKS,
-  LARK_SETUP_TENANT_SCOPES,
   LARK_TENANT_EVENTS,
   larkEndpoints,
+  larkTenantScopes,
+  type LarkGroupMode,
   type LarkRegion
 } from '../../shared/connector-bot-lark-contract'
 import { mainSessionFetch } from '../network/main-session-fetch'
@@ -102,7 +103,7 @@ async function encodeLarkAddons(addons: {
 
 async function buildLarkRegistrationUrl(
   rawUrl: string,
-  input: { botName: string; botDesc?: string },
+  input: { botName: string; botDesc?: string; groupMode?: LarkGroupMode },
   userCode?: string
 ): Promise<string> {
   const url = new URL(rawUrl)
@@ -116,7 +117,7 @@ async function buildLarkRegistrationUrl(
   url.searchParams.set('desc', input.botDesc ?? `Ask ${input.botName} from Feishu or Lark.`)
   const encodedAddons = await encodeLarkAddons({
     preset: false,
-    scopes: { tenant: [...LARK_SETUP_TENANT_SCOPES] },
+    scopes: { tenant: [...larkTenantScopes(input.groupMode)] },
     events: { items: { tenant: [...LARK_TENANT_EVENTS] } },
     callbacks: { items: [...LARK_CALLBACKS] }
   })
@@ -130,6 +131,7 @@ export async function beginLarkRegistration(
     region: LarkRegion
     botName: string
     botDesc?: string
+    groupMode?: LarkGroupMode
   },
   options?: LarkRegisterOptions
 ): Promise<LarkRegistrationSession> {

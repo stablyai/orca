@@ -78,6 +78,23 @@ export const connected = defineFixture({
   )
 })
 
+export const mentionOnly = defineFixture({
+  width: 440,
+  setup: () =>
+    stubLarkHost({
+      ...APP_RECORD,
+      botId: INVENTED_BOT.id,
+      groupMode: 'mention_only',
+      groupMsgStatus: 'not_requested',
+      wsState: 'connected'
+    }),
+  render: () => (
+    <Frame>
+      <BotLarkCard bot={INVENTED_BOT} app={APP_RECORD} defaultOpen />
+    </Frame>
+  )
+})
+
 export const pendingAdmin = defineFixture({
   width: 440,
   setup: () =>

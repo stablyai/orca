@@ -9,6 +9,7 @@ import type {
   ConnectorLarkQrPollResult,
   ConnectorLarkQrStartResult,
   ConnectorLarkState,
+  LarkGroupMode,
   LarkRegion
 } from '../../../shared/connector-bot-lark-contract'
 import { connectorHostCall as call } from './bot-connector-host-calls'
@@ -16,7 +17,7 @@ import { connectorHostCall as call } from './bot-connector-host-calls'
 export function botLarkCalls(hostId: ExecutionHostId) {
   return {
     state: () => call<ConnectorLarkState>(hostId, 'bots.lark.state'),
-    startQr: (args: { botId: string; region: LarkRegion }) =>
+    startQr: (args: { botId: string; region: LarkRegion; groupMode: LarkGroupMode }) =>
       call<ConnectorLarkQrStartResult>(hostId, 'bots.lark.startQr', args),
     pollQr: (args: { sessionId: string }) =>
       call<ConnectorLarkQrPollResult>(hostId, 'bots.lark.pollQr', args),
@@ -26,6 +27,7 @@ export function botLarkCalls(hostId: ExecutionHostId) {
       region: LarkRegion
       appId: string
       appSecret: string
+      groupMode?: LarkGroupMode
       replaceAppId?: string
     }) => call<ConnectorLarkManualConnectResult>(hostId, 'bots.lark.connectManual', args),
     completePairing: (args: { appId: string }) =>

@@ -8,7 +8,11 @@ import { RadioGroup, RadioGroupItemSlot } from '@/components/ui/radio-group'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { cn } from '@/lib/class-names'
-import type { LarkRegion } from '../../../../../shared/connector-bot-lark-contract'
+import {
+  LARK_GROUP_MODES,
+  type LarkGroupMode,
+  type LarkRegion
+} from '../../../../../shared/connector-bot-lark-contract'
 import { AttentionDot } from '../AttentionDot'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
 import { formatQrCountdown } from '../connector-qr-countdown'
@@ -122,11 +126,75 @@ export function RegionPicker(p: {
   )
 }
 
+export function GroupModePicker(p: {
+  groupMode: LarkGroupMode
+  onPick: (m: LarkGroupMode) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const copy: Record<LarkGroupMode, { label: string; detail: string }> = {
+    mention_only: {
+      label: t('bots.lark.setup.groupMentionOnly', 'Only when mentioned'),
+      detail: t(
+        'bots.lark.setup.groupMentionOnlyDetail',
+        'No group-read permission and no admin approval. Thread follow-ups need another @mention.'
+      )
+    },
+    all_group_messages: {
+      label: t('bots.lark.setup.groupAll', 'Every group message'),
+      detail: t(
+        'bots.lark.setup.groupAllDetail',
+        'Adds group-read access so thread follow-ups work without another @mention. An admin may have to approve it.'
+      )
+    }
+  }
+  return (
+    <RadioGroup
+      value={p.groupMode}
+      onValueChange={(value) => {
+        if (value === 'mention_only' || value === 'all_group_messages') {
+          p.onPick(value)
+        }
+      }}
+      aria-label={t('bots.lark.setup.groupHeading', 'Group messages')}
+    >
+      {LARK_GROUP_MODES.map((mode) => {
+        const on = p.groupMode === mode
+        return (
+          <RadioGroupItemSlot key={mode} value={mode}>
+            <button
+              type="button"
+              className={cn(
+                'flex w-full items-start gap-2.5 rounded-lg border px-3 py-[9px] text-left text-[13px] transition-colors',
+                on ? 'border-primary bg-accent/40' : 'border-border bg-background hover:bg-muted/40'
+              )}
+            >
+              <span
+                aria-hidden
+                className={cn(
+                  'mt-1 size-3.5 shrink-0 rounded-full border',
+                  on ? 'border-[4px] border-primary' : 'border-muted-foreground/60'
+                )}
+              />
+              <span className="min-w-0">
+                <span className="block font-medium leading-tight">{copy[mode].label}</span>
+                <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
+                  {copy[mode].detail}
+                </span>
+              </span>
+            </button>
+          </RadioGroupItemSlot>
+        )
+      })}
+    </RadioGroup>
+  )
+}
+
 export function LarkRegionAndQrSteps(
   p: LarkStepCommon & {
     step: Extract<LarkSetupStep, { kind: 'region' | 'qr' }>
     remainingMs: number
     onPickRegion: (region: LarkRegion) => void
+    onPickGroupMode: (mode: LarkGroupMode) => void
     onShowQr: () => void
     onManual: () => void
   }
@@ -198,6 +266,12 @@ export function LarkRegionAndQrSteps(
         </p>
         <RegionPicker region={p.step.region} onPick={p.onPickRegion} />
       </div>
+      <div>
+        <p className="mb-2 text-xs font-medium text-muted-foreground">
+          {t('bots.lark.setup.groupHeading', 'Group messages')}
+        </p>
+        <GroupModePicker groupMode={p.step.groupMode} onPick={p.onPickGroupMode} />
+      </div>
       <LarkErrorAlert error={p.step.error} service={p.service} />
       <DialogFooter className="items-center">
         {canQr && (
@@ -242,22 +316,37 @@ export function LarkPendingAdminStep(
   const t = useTranslate()
   const org = p.step.app.tenantName || t('bots.lark.setup.yourOrg', 'Your organization')
   const appName = larkAppDisplayName(p.step.app.botName, p.botName)
+  const activation = Boolean(p.step.app.activationPending)
   return (
     <div className="space-y-4">
       <p className="text-sm leading-relaxed">
-        {t(
-          'bots.lark.setup.pendingBody',
-          '{{org}} requires a {{service}} admin to approve {{name}}’s group-message permission before it can read unmentioned thread replies.',
-          { org, service: p.service, name: p.botName }
-        )}
+        {activation
+          ? t(
+              'bots.lark.setup.pendingActivationBody',
+              '{{org}} has not released {{name}}’s {{service}} app version yet, so {{service}} does not push messages to it.',
+              { org, service: p.service, name: p.botName }
+            )
+          : t(
+              'bots.lark.setup.pendingBody',
+              '{{org}} requires a {{service}} admin to approve {{name}}’s group-message permission before it can read unmentioned thread replies.',
+              { org, service: p.service, name: p.botName }
+            )}
       </p>
       <p className="text-xs leading-relaxed text-muted-foreground">
         <BotHowToAsk
-          text={t(
-            'bots.lark.setup.pendingDetail',
-            'Direct messages and <code>@{{name}}</code> mentions work once the app is enabled. Follow-ups without <code>@{{name}}</code> start automatically once an admin approves.',
-            { name: appName, ...HOW_TO_ASK_ESCAPED }
-          )}
+          text={
+            activation
+              ? t(
+                  'bots.lark.setup.pendingActivationDetail',
+                  'Direct messages and <code>@{{name}}</code> mentions work once the version is published; this screen updates by itself.',
+                  { name: appName, ...HOW_TO_ASK_ESCAPED }
+                )
+              : t(
+                  'bots.lark.setup.pendingDetail',
+                  'Direct messages and <code>@{{name}}</code> mentions work once the app is enabled. Follow-ups without <code>@{{name}}</code> start automatically once an admin approves.',
+                  { name: appName, ...HOW_TO_ASK_ESCAPED }
+                )
+          }
         />
       </p>
       <div className="flex items-center gap-2 text-[13px] text-muted-foreground" role="status">

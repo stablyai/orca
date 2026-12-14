@@ -26,6 +26,7 @@ import {
   LarkCredentialStore,
   type LarkAppCredentialInput
 } from '../../../lark/lark-credential-store'
+import { larkProbeMetadata } from '../../../lark/lark-access-probe'
 import { buildLarkDiagnosticsBundle } from '../../../lark/lark-diagnostics'
 import { LarkRestClient } from '../../../lark/lark-rest-client'
 import type { LarkHostService } from '../../../lark/lark-host-service'
@@ -70,10 +71,13 @@ export const BOT_LARK_METHODS = [
     permission: 'accounts-admin',
     share: 'not-shared',
     params: BotLarkStartQr,
-    handler: ({ botId, region }, ctx): Promise<ConnectorLarkResult<ConnectorLarkQrStartResult>> =>
+    handler: (
+      { botId, region, groupMode },
+      ctx
+    ): Promise<ConnectorLarkResult<ConnectorLarkQrStartResult>> =>
       larkRpc.withSetupHost(ctx, async () => {
         const bot = ctx.runtime.bots.list().find((entry) => entry.id === botId)
-        return bot ? startLarkQrSession(botId, bot.name, region) : fail('bot_not_found')
+        return bot ? startLarkQrSession(botId, bot.name, region, groupMode) : fail('bot_not_found')
       })
   }),
   defineMethod({
@@ -213,13 +217,9 @@ export const BOT_LARK_METHODS = [
             region: cred.region,
             ...(host.domainOverride ? { baseUrl: host.domainOverride } : {})
           })
-        const probe = await client.probeAccess()
+        const probe = await client.probeAccess({ groupMode: cred.groupMode })
         if (probe.status !== 'auth_error') {
-          await host.updateAppMetadata(appId, {
-            groupMsgStatus: probe.groupMsgStatus,
-            ...(probe.botOpenId ? { botOpenId: probe.botOpenId } : {}),
-            ...(probe.botName ? { botName: probe.botName } : {})
-          })
+          await host.updateAppMetadata(appId, larkProbeMetadata(probe))
           const savedEntry = ctx.runtime.bots
             .list()
             .find((b) => b.id === cred.botId)

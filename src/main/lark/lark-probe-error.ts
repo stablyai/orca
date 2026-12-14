@@ -1,4 +1,4 @@
-import type { LarkAccessProbeResult } from './lark-rest-client'
+import type { LarkAccessProbeResult } from './lark-access-probe'
 import { isLarkAuthError, isLarkPermissionPendingError, LarkApiError } from './lark-http-transport'
 
 export function classifyProbeError(

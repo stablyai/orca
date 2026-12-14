@@ -4,8 +4,10 @@ import { chmod, mkdir, readFile, unlink } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import * as z from 'zod'
 import {
+  LarkGroupModeSchema,
   LarkGroupMsgStatusSchema,
   LarkRegionSchema,
+  type LarkGroupMode,
   type LarkGroupMsgStatus,
   type LarkRegion
 } from '../../shared/connector-bot-lark-contract'
@@ -32,6 +34,8 @@ const LarkAppCredentialSchema = lazyZodSchema(() =>
     botOpenId: z.string().min(1).optional(),
     botName: z.string().optional(),
     groupMsgStatus: LarkGroupMsgStatusSchema.optional(),
+    groupMode: LarkGroupModeSchema.optional(),
+    activationPending: z.boolean().optional(),
     installationId: z.string().min(1).optional(),
     updatedAt: z.string().min(1)
   })
@@ -55,6 +59,8 @@ export type LarkAppCredential = {
   botOpenId?: string
   botName?: string
   groupMsgStatus?: LarkGroupMsgStatus
+  groupMode?: LarkGroupMode
+  activationPending?: boolean
   installationId?: string
   updatedAt: string
 }

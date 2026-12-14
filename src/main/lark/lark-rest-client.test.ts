@@ -191,6 +191,8 @@ describe('LarkRestClient', () => {
   it('classifies pending admin approval vs connected vs auth error in probeAccess', async () => {
     let mode: 'connected' | 'pending_scope' | 'inactive_bot' | 'auth_error' | 'list_auth_error' =
       'connected'
+    // Mention-only must never touch the group-read APIs, so no scope error can be reported.
+    let messageReadCalls = 0
 
     const server = await startMockServer((req, _body, res) => {
       if (req.url === '/open-apis/auth/v3/tenant_access_token/internal') {
@@ -220,6 +222,7 @@ describe('LarkRestClient', () => {
         return
       }
       if (req.url?.startsWith('/open-apis/im/v1/messages')) {
+        messageReadCalls += 1
         if (mode === 'list_auth_error') {
           sendJson(res, 401, { code: 10014, msg: 'invalid token' })
           return
@@ -259,10 +262,27 @@ describe('LarkRestClient', () => {
       errorCode: 99991672
     })
 
+    // Mention-only: a refused group read is the mode working as intended, not a pending approval.
+    messageReadCalls = 0
+    expect(await makeClient().probeAccess({ groupMode: 'mention_only' })).toEqual({
+      status: 'connected',
+      botOpenId: 'ou_bot_probe',
+      botName: 'Scout',
+      groupMsgStatus: 'not_requested'
+    })
+    expect(messageReadCalls).toBe(0)
+
     mode = 'inactive_bot'
     expect(await makeClient().probeAccess()).toMatchObject({
       status: 'pending_admin',
       groupMsgStatus: 'pending_admin'
+    })
+    expect(await makeClient().probeAccess({ groupMode: 'mention_only' })).toEqual({
+      status: 'pending_admin',
+      botOpenId: 'ou_bot_probe',
+      botName: 'Scout',
+      groupMsgStatus: 'not_requested',
+      activationPending: true
     })
 
     mode = 'list_auth_error'

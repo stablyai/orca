@@ -1,5 +1,6 @@
 // A new manual app reads "pending admin approval" until its version is released; pairing and
 // answered messages probe again and refresh the cached state when approval clears.
+import { larkProbeMetadata } from './lark-access-probe'
 import type { LarkAppCredential } from './lark-credential-store'
 import type { LarkRestClient } from './lark-rest-client'
 
@@ -18,7 +19,8 @@ export async function recheckLarkApproval(
   options: { lastCheckedAt: Map<string, number>; now?: number }
 ): Promise<void> {
   const { appId } = app
-  if (app.groupMsgStatus !== 'pending_admin') {
+  // Mention-only apps are never blocked on the group-read scope; only a pending app version is.
+  if (app.groupMsgStatus !== 'pending_admin' && !app.activationPending) {
     return
   }
   const now = options.now ?? Date.now()
@@ -28,15 +30,16 @@ export async function recheckLarkApproval(
   }
   options.lastCheckedAt.set(appId, now)
   try {
-    const probe = await host.getRestClient(appId)?.probeAccess()
-    if (probe && probe.status !== 'auth_error' && probe.groupMsgStatus !== app.groupMsgStatus) {
+    const probe = await host.getRestClient(appId)?.probeAccess({ groupMode: app.groupMode })
+    if (
+      probe &&
+      probe.status !== 'auth_error' &&
+      (probe.groupMsgStatus !== app.groupMsgStatus ||
+        Boolean(probe.activationPending) !== Boolean(app.activationPending))
+    ) {
       await host.updateAppMetadata(
         appId,
-        {
-          groupMsgStatus: probe.groupMsgStatus,
-          ...(probe.botOpenId ? { botOpenId: probe.botOpenId } : {}),
-          ...(probe.botName ? { botName: probe.botName } : {})
-        },
+        larkProbeMetadata(probe),
         (existing) => existing.installationId === app.installationId && existing.botId === app.botId
       )
     }

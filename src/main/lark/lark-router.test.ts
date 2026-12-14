@@ -172,6 +172,51 @@ describe('LarkRouter', () => {
     expect(routed).toHaveLength(0)
   })
 
+  it('routes only @-mentions in mention-only mode, and unmentioned thread replies once group read is on', async () => {
+    const reply = {
+      appId: APP_A,
+      messageId: 'om_thread_reply',
+      chatId: 'oc_grp',
+      chatType: 'group',
+      threadId: 'omt_om_root',
+      rootId: 'om_root',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'and the second one?' }),
+      senderOpenId: 'ou_owner_ada',
+      senderType: 'user',
+      mentions: []
+    }
+    const openThread = (store: LarkStateStore) =>
+      store.upsertThread({
+        appId: APP_A,
+        threadId: 'omt_om_root',
+        rootMessageId: 'om_root',
+        chatId: 'oc_grp',
+        botId: 'bot-scout'
+      })
+
+    const mentionOnly = setup([makeApp({ appId: APP_A, groupMode: 'mention_only' })])
+    openThread(mentionOnly.stateStore)
+    await mentionOnly.router.handleMessage(reply)
+    expect(mentionOnly.routed).toHaveLength(0)
+    expect(mentionOnly.notices).toHaveLength(0)
+
+    // An @mention in the same thread still continues that thread.
+    await mentionOnly.router.handleMessage({
+      ...reply,
+      messageId: 'om_thread_mention',
+      mentions: [{ key: '@_user_1', openId: 'ou_bot_scout' }]
+    })
+    expect(mentionOnly.routed).toHaveLength(1)
+    expect(mentionOnly.routed[0]?.existingThreadId).toBe('omt_om_root')
+
+    const groupRead = setup([makeApp({ appId: APP_A, groupMode: 'all_group_messages' })])
+    openThread(groupRead.stateStore)
+    await groupRead.router.handleMessage(reply)
+    expect(groupRead.routed).toHaveLength(1)
+    expect(groupRead.routed[0]?.existingThreadId).toBe('omt_om_root')
+  })
+
   it('caps owner pairing attempts (5 per sender, 10 per code) and refuses to replace an existing owner', async () => {
     // 1) Existing owner cannot be replaced through pairing.
     const withOwner = setup([makeApp({ appId: APP_A, ownerOpenId: 'ou_owner_ada' })])

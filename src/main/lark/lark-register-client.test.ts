@@ -6,7 +6,7 @@ import { setMainHttpClient } from '../network/http-client'
 import {
   LARK_CALLBACKS,
   LARK_GROUP_MSG_SCOPE,
-  LARK_SETUP_TENANT_SCOPES,
+  LARK_GROUP_READ_TENANT_SCOPES,
   LARK_TENANT_EVENTS
 } from '../../shared/connector-bot-lark-contract'
 import { beginLarkRegistration, pollLarkRegistration } from './lark-register-client'
@@ -140,7 +140,7 @@ describe('lark-register-client', () => {
     )
     expect(decodedAddons).toEqual({
       preset: false,
-      scopes: { tenant: [...LARK_SETUP_TENANT_SCOPES] },
+      scopes: { tenant: [...LARK_GROUP_READ_TENANT_SCOPES] },
       events: { items: { tenant: [...LARK_TENANT_EVENTS] } },
       callbacks: { items: [...LARK_CALLBACKS] }
     })

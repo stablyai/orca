@@ -49,18 +49,35 @@ function Stage({ step, height }: { step: LarkSetupStep; height: number }) {
 
 export const regionFeishu = defineFixture({
   width: 560,
-  render: () => <Stage height={320} step={{ kind: 'region', region: 'feishu', error: null }} />
+  render: () => (
+    <Stage
+      height={320}
+      step={{ kind: 'region', region: 'feishu', groupMode: 'mention_only', error: null }}
+    />
+  )
 })
 export const regionLark = defineFixture({
   width: 560,
-  render: () => <Stage height={320} step={{ kind: 'region', region: 'lark', error: null }} />
+  render: () => (
+    <Stage
+      height={320}
+      step={{ kind: 'region', region: 'lark', groupMode: 'all_group_messages', error: null }}
+    />
+  )
 })
 export const qr = defineFixture({
   width: 560,
   render: () => (
     <Stage
       height={440}
-      step={{ kind: 'qr', region: 'feishu', session: makeSession(), expired: false, error: null }}
+      step={{
+        kind: 'qr',
+        region: 'feishu',
+        groupMode: 'mention_only',
+        session: makeSession(),
+        expired: false,
+        error: null
+      }}
     />
   )
 })
@@ -69,7 +86,14 @@ export const qrExpired = defineFixture({
   render: () => (
     <Stage
       height={440}
-      step={{ kind: 'qr', region: 'feishu', session: makeSession(), expired: true, error: null }}
+      step={{
+        kind: 'qr',
+        region: 'feishu',
+        groupMode: 'mention_only',
+        session: makeSession(),
+        expired: true,
+        error: null
+      }}
     />
   )
 })
@@ -81,6 +105,7 @@ export const qrDenied = defineFixture({
       step={{
         kind: 'qr',
         region: 'feishu',
+        groupMode: 'mention_only',
         session: makeSession(),
         expired: false,
         error: 'denied'

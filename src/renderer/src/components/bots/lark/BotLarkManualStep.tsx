@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { LarkRegion } from '../../../../../shared/connector-bot-lark-contract'
+import { LARK_GROUP_MSG_SCOPE } from '../../../../../shared/connector-bot-lark-contract'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
 import {
   CopyFieldRow,
@@ -130,9 +131,22 @@ export function LarkManualStep(
               )}
             />
             <CopyFieldRow
-              text={larkManualPermissionsJson()}
+              text={larkManualPermissionsJson(p.step.groupMode)}
               label={t('bots.lark.manual.copyPermissions', 'Copy permissions JSON')}
             />
+            <p className="text-xs leading-snug text-muted-foreground">
+              {p.step.groupMode === 'mention_only'
+                ? t(
+                    'bots.lark.manual.permissionsMentionOnly',
+                    'No group-read access: {{name}} answers @mentions, and a thread follow-up needs another @mention.',
+                    { name: p.botName }
+                  )
+                : t(
+                    'bots.lark.manual.permissionsGroupRead',
+                    'Includes <code>{{scope}}</code> so thread follow-ups work without another @mention. An admin may have to approve it.',
+                    { scope: LARK_GROUP_MSG_SCOPE, ...HOW_TO_ASK_ESCAPED }
+                  )}
+            </p>
           </li>
           <li className="space-y-2">
             <BotHowToAsk

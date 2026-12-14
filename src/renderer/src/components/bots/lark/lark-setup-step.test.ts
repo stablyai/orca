@@ -25,7 +25,12 @@ describe('lark-setup-step', () => {
   it('transitions region -> qr -> domain switch -> pending-admin -> connected -> not_you', () => {
     let step = INITIAL_LARK_SETUP_STEP
     step = reduceLarkSetupStep(step, { type: 'pick_region', region: 'lark' })
-    expect(step).toEqual({ kind: 'region', region: 'lark', error: null })
+    expect(step).toEqual({
+      kind: 'region',
+      region: 'lark',
+      groupMode: 'mention_only',
+      error: null
+    })
 
     step = reduceLarkSetupStep(step, {
       type: 'qr_started',
@@ -50,7 +55,47 @@ describe('lark-setup-step', () => {
     expect(step.kind).toBe('connected')
 
     step = reduceLarkSetupStep(step, { type: 'not_you' })
-    expect(step).toEqual({ kind: 'region', region: 'feishu', error: null })
+    expect(step).toEqual({
+      kind: 'region',
+      region: 'feishu',
+      groupMode: 'mention_only',
+      error: null
+    })
+  })
+
+  it('keeps the picked group mode through QR and manual setup', () => {
+    let step = reduceLarkSetupStep(INITIAL_LARK_SETUP_STEP, {
+      type: 'pick_group_mode',
+      groupMode: 'all_group_messages'
+    })
+    expect(step.kind === 'region' && step.groupMode).toBe('all_group_messages')
+
+    step = reduceLarkSetupStep(step, {
+      type: 'qr_started',
+      session: {
+        sessionId: 'sess-4',
+        verificationUriComplete: 'https://accounts.feishu.cn/oauth/v1/app/registration?code=MODE',
+        intervalSec: 5,
+        expiresAt: 1_700_000_600_000,
+        region: 'feishu'
+      }
+    })
+    expect(step.kind === 'qr' && step.groupMode).toBe('all_group_messages')
+
+    const manual = reduceLarkSetupStep(
+      { kind: 'region', region: 'feishu', groupMode: 'mention_only', error: null },
+      { type: 'open_manual' }
+    )
+    expect(manual.kind === 'manual' && manual.groupMode).toBe('mention_only')
+    const finished = reduceLarkSetupStep(manual, {
+      type: 'manual_connected',
+      app: SAMPLE_APP,
+      connectedAt: 1_700_000_000_000
+    })
+    expect(finished.kind === 'manual-finish' && finished.groupMode).toBe('mention_only')
+
+    const back = reduceLarkSetupStep(finished, { type: 'open_region' })
+    expect(back.kind === 'region' && back.groupMode).toBe('mention_only')
   })
 
   it('handles QR expiry', () => {
@@ -79,6 +124,7 @@ describe('lark-setup-step', () => {
     expect(step).toEqual({
       kind: 'manual-finish',
       region: 'lark',
+      groupMode: 'mention_only',
       app: { ...SAMPLE_APP, region: 'lark', ownerOpenId: undefined },
       connectedAt: 1_700_000_000_000,
       pairingCode: '482913',
@@ -106,7 +152,7 @@ describe('lark-setup-step', () => {
     })
 
     const noPair = reduceLarkSetupStep(
-      { kind: 'manual', region: 'lark', error: null },
+      { kind: 'manual', region: 'lark', groupMode: 'mention_only', error: null },
       {
         type: 'manual_connected',
         app: { ...SAMPLE_APP, region: 'lark' },
@@ -122,7 +168,8 @@ describe('lark-setup-step', () => {
     expect(larkAdminApprovalUrl('lark', 'cli_a1b2c3d4e5f60001')).toBe(
       'https://www.larksuite.com/admin/app/cli_a1b2c3d4e5f60001'
     )
-    expect(larkManualPermissionsJson()).toContain('"im:message.group_msg"')
+    expect(larkManualPermissionsJson('all_group_messages')).toContain('"im:message.group_msg"')
+    expect(larkManualPermissionsJson('mention_only')).not.toContain('"im:message.group_msg"')
     expect(larkRegionSupportsQr('feishu')).toBe(true)
     expect(larkRegionSupportsQr('lark')).toBe(LARK_INTERNATIONAL_QR_ENABLED)
   })

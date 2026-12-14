@@ -1,6 +1,6 @@
 // Typed Feishu/Lark Open API client built on plain fetch transport.
 import { randomUUID } from 'node:crypto'
-import type { LarkGroupMsgStatus, LarkRegion } from '../../shared/connector-bot-lark-contract'
+import type { LarkGroupMode, LarkRegion } from '../../shared/connector-bot-lark-contract'
 import {
   asLarkNumber,
   asLarkRecord,
@@ -10,7 +10,7 @@ import {
   type LarkRawRecord,
   type LarkRestClientOptions
 } from './lark-http-transport'
-import { classifyProbeError } from './lark-probe-error'
+import { probeLarkAccess, type LarkAccessProbeResult } from './lark-access-probe'
 
 export {
   isLarkAuthError,
@@ -19,6 +19,7 @@ export {
   LarkApiError
 } from './lark-http-transport'
 export type { LarkApiErrorRecord, LarkRestClientOptions } from './lark-http-transport'
+export type { LarkAccessProbeResult } from './lark-access-probe'
 
 export type LarkBotInfo = { openId: string; appName: string; activateStatus: number }
 export type LarkMessageResult = {
@@ -41,14 +42,6 @@ export type LarkListedMessage = {
   senderType?: string
   bodyContent?: string
 }
-export type LarkAccessProbeResult = {
-  status: 'connected' | 'pending_admin' | 'auth_error'
-  botOpenId?: string
-  botName?: string
-  groupMsgStatus: LarkGroupMsgStatus
-  errorCode?: number | null
-}
-
 type OutboundMsgType = 'text' | 'interactive' | 'file' | 'image' | 'post'
 type PageResult<T> = { items: T[]; hasMore: boolean; pageToken?: string }
 
@@ -287,33 +280,8 @@ export class LarkRestClient {
     }
   }
 
-  async probeAccess(): Promise<LarkAccessProbeResult> {
-    let info: LarkBotInfo
-    try {
-      info = await this.getBotInfo()
-    } catch (error) {
-      const failed = classifyProbeError(error, {})
-      if (failed) {
-        return failed
-      }
-      throw error
-    }
-    const id = { botOpenId: info.openId || undefined, botName: info.appName || undefined }
-    if (info.activateStatus !== 2) {
-      return { status: 'pending_admin', ...id, groupMsgStatus: 'pending_admin' }
-    }
-    try {
-      const chat = (await this.listChats({ pageSize: 1 })).items[0]
-      if (!chat) {
-        // No chat to read from: group messages are untested, not working.
-        return { status: 'connected', ...id, groupMsgStatus: 'unknown' }
-      }
-      await this.listMessages({ containerId: chat.chatId, pageSize: 1 })
-      return { status: 'connected', ...id, groupMsgStatus: 'active' }
-    } catch (error) {
-      return (
-        classifyProbeError(error, id) ?? { status: 'connected', ...id, groupMsgStatus: 'unknown' }
-      )
-    }
+  /** `groupMode: 'mention_only'` never touches the group-read APIs, so it cannot report a missing scope. */
+  probeAccess(options: { groupMode?: LarkGroupMode } = {}): Promise<LarkAccessProbeResult> {
+    return probeLarkAccess(this, options)
   }
 }

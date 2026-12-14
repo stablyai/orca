@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  LARK_BASE_TENANT_SCOPES,
   LARK_GROUP_MSG_SCOPE,
-  LARK_SETUP_TENANT_SCOPES,
+  LARK_GROUP_READ_TENANT_SCOPES,
   larkEndpoints,
-  larkPermissionsImportJson
+  larkPermissionsImportJson,
+  larkTenantScopes
 } from './connector-bot-lark-contract'
 import { BotSchema, botLarkApps } from './bot-types'
 import { stampBotLinkOwners } from './bot-link-owners'
@@ -49,15 +51,24 @@ describe('Feishu / Lark contracts and bot schema', () => {
   })
 
   it('includes im:message.group_msg in setup scopes and manual import JSON without extra tenant or contact scopes', () => {
-    expect(LARK_SETUP_TENANT_SCOPES).toContain(LARK_GROUP_MSG_SCOPE)
-    expect(LARK_SETUP_TENANT_SCOPES).not.toContain('tenant:tenant:readonly')
-    expect(LARK_SETUP_TENANT_SCOPES).not.toContain('contact:user.base:readonly')
+    expect(LARK_GROUP_READ_TENANT_SCOPES).toContain(LARK_GROUP_MSG_SCOPE)
+    expect(LARK_GROUP_READ_TENANT_SCOPES).not.toContain('tenant:tenant:readonly')
+    expect(LARK_GROUP_READ_TENANT_SCOPES).not.toContain('contact:user.base:readonly')
     const parsed: unknown = JSON.parse(larkPermissionsImportJson())
     expect(parsed).toEqual({
       scopes: {
-        tenant: [...LARK_SETUP_TENANT_SCOPES],
+        tenant: [...LARK_GROUP_READ_TENANT_SCOPES],
         user: []
       }
+    })
+  })
+
+  it('leaves im:message.group_msg out of mention-only scopes and its import JSON', () => {
+    expect(larkTenantScopes('mention_only')).toEqual([...LARK_BASE_TENANT_SCOPES])
+    expect(larkTenantScopes('mention_only')).not.toContain(LARK_GROUP_MSG_SCOPE)
+    expect(larkTenantScopes('all_group_messages')).toEqual([...LARK_GROUP_READ_TENANT_SCOPES])
+    expect(JSON.parse(larkPermissionsImportJson('mention_only'))).toEqual({
+      scopes: { tenant: [...LARK_BASE_TENANT_SCOPES], user: [] }
     })
   })
 

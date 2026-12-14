@@ -14,20 +14,31 @@
 
 ### Setup
 
-Open **Connectors → Add → Feishu / Lark** and choose your region. Feishu sets up with a QR scan; Lark (International) sets up manually.
+Open **Connectors → Add → Feishu / Lark**, choose your region and how much group traffic the bot may read. Feishu sets up with a QR scan; Lark (International) sets up manually.
+
+#### Group-message modes
+
+| Mode                                            | Tenant scope asked for                                       | What reaches the bot                                                                                       | Admin approval                                                                      |
+| ----------------------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| **Only when mentioned** (default for a new app) | no group-read scope; `im:message.group_at_msg:readonly` only | direct messages, group `@mentions`, and replies inside a thread it already started when Feishu pushes them | not needed for reading groups                                                       |
+| **Every group message**                         | adds `im:message.group_msg` (sensitive)                      | everything above, plus unmentioned follow-ups in a group thread                                            | may be required; the panel then shows **Pending admin approval** with an admin link |
+
+**Only when mentioned** is the right choice for most orgs: nothing is asked of an admin, and `@mention` in a group starts a thread that Orca answers. It gives up one thing — an unmentioned follow-up inside a group thread is not delivered to the bot, so the next message has to `@mention` it again (or reply inside the thread where Feishu still pushes it).
+
+The mode is picked during setup and stored with the app. Changing it later means removing the connector and setting it up again with the other mode; a later grant of `im:message.group_msg` does not switch a mention-only app into group-read, and Orca never reports the unrequested scope as missing or pending.
 
 #### Feishu (中国大陆): QR scan
 
-1. Choose **Feishu (中国大陆)** and click **Show QR code**.
+1. Choose **Feishu (中国大陆)** and how much group traffic the bot may read, then click **Show QR code**.
 2. Scan the QR code with the Feishu mobile app, or click **Open in browser**, and confirm app creation.
-   - Orca requests group-message access (`im:message.group_msg`) at setup so threads can accept follow-up replies without repeating `@mention`. If your org requires admin approval, click **Copy admin approval link**, send it to an admin, and click **Check again** once approved.
+   - In **Every group message** mode the QR request includes group-message access (`im:message.group_msg`), and the created app may wait for an admin: click **Copy admin approval link**, send it to an admin, and click **Check again** once approved. In **Only when mentioned** mode that scope is not requested and this screen never appears.
 3. To use an app you create yourself instead, click **Set up manually** and follow the Lark steps below in the Feishu Developer Console.
 
 #### Lark (International): manual setup
 
-1. Choose **Lark** and click **Set up manually**.
+1. Choose **Lark**, how much group traffic the bot may read, then click **Set up manually**.
 2. Click **Open Lark Developer Console** and click **Create Custom App**, named after your Orca agent.
-3. In **Add Features**, enable **Bot**. In **Permissions & Scopes**, batch-import the permissions JSON (**Copy permissions JSON** in the dialog).
+3. In **Add Features**, enable **Bot**. In **Permissions & Scopes**, batch-import the permissions JSON (**Copy permissions JSON** in the dialog — it matches the mode you picked: no `im:message.group_msg` in **Only when mentioned**).
 4. In **Credentials & Basic Info**, copy the **App ID** (for example `cli_a1b2c3d4e5f60001`) and **App Secret** into Orca and click **Connect**. Orca connects first, then shows the remaining console steps under **Finish in Lark**:
    1. **Events & Callbacks → Event configuration:** set Subscription mode to **Receive events through persistent connection**, then **Verify** and **Save**.
    2. **Add Events:** add `im.message.receive_v1` (Messenger tab → "Message received").
@@ -38,7 +49,7 @@ Open **Connectors → Add → Feishu / Lark** and choose your region. Feishu set
 ### Core Verification Checklist
 
 1. **Direct message:** Send `Summarize today's deploy` to your newly created app (for example `Scout`). Verify the `👀` reaction, live-updating status card with **Stop**, and final answer card.
-2. **Group `@mention` & threads:** Add the app to a test group and send `@Scout check staging logs`. Confirm a thread opens, then send an unmentioned follow-up inside that thread.
+2. **Group `@mention` & threads:** Add the app to a test group and send `@Scout check staging logs`. Confirm a thread opens. In **Every group message** mode, send an unmentioned follow-up inside that thread and confirm it is answered; in **Only when mentioned** mode confirm the same follow-up is ignored and another `@Scout …` continues the thread.
 3. **Interactive cards:** Trigger an approval or question prompt and click a button on both desktop and mobile. Confirm the card resolves within 3 seconds and non-owners cannot approve owner-only prompts.
 4. **Who can ask:** Have an uninvited teammate `@mention` the app (expect one plain-text decline per hour, no thread). Add them under **Who can ask** in Orca and confirm their next mention succeeds.
 5. **Long replies:** Trigger a response larger than 24 KB and confirm Orca posts a summary card plus a `reply.md` file attachment.
@@ -51,7 +62,7 @@ Open the connector's **⋯** menu and choose **Export diagnostics** to copy a re
 - `region`, `orcaVersion`, `platform`, masked `appId` (`cli_****0001`),
 - WebSocket state and the last 20 state transitions,
 - Last 20 API error statuses/codes and query-stripped endpoint paths,
-- Group-message permission status (`active` / `pending_admin` / `missing` / `unknown`).
+- Group-message permission status (`active` / `pending_admin` / `missing` / `unknown` / `not_requested`; `not_requested` is mention-only mode).
 
 Secrets (`App Secret`, tokens), message contents, usernames, and chat/org names are **never** included.
 
@@ -68,10 +79,12 @@ Secrets (`App Secret`, tokens), message contents, usernames, and chat/org names 
 ### 扫码连接步骤
 
 1. 在 Orca 中打开 **Connectors → Add → Feishu / Lark**。
-2. 选择 **Feishu (中国大陆)**，点击 **Show QR code**。
-3. 使用飞书手机端「扫一扫」扫描二维码（或点击 **Open in browser**）并确认创建专属应用。
-   - 若企业开启了应用审核，可点击 **Copy admin approval link** 将审批链接发给管理员，审批完成后点击 **Check again**。
-4. 如需手动配置，可点击 **Set up manually**：在开发者后台创建自建应用、导入权限 JSON，将 `App ID` 与 `App Secret` 粘贴到 Orca 并点击 **Connect**；随后按弹窗中的 **Finish in Feishu** 步骤，以「长连接」方式订阅 `im.message.receive_v1` 与 `card.action.trigger`，发布版本，并在私聊中发送弹窗显示的 `pair <code>` 消息完成绑定。
+2. 选择 **Feishu (中国大陆)**，再选择机器人能读取多少群消息：
+   - **Only when mentioned**（新建应用默认）：不申请 `im:message.group_msg`，只接收私聊、群内 `@机器人` 消息，以及飞书仍会推送的、机器人已发起话题内的回复。无需管理员审批右；**代价**是话题里不带 `@` 的追问收不到，需要再 `@` 一次。
+   - **Every group message**：额外申请 `im:message.group_msg`（敏感权限），话题内不带 `@` 的追问也能继续。企业可能要求管理员审批；面板会显示 **Pending admin approval** 与审批链接。
+3. 点击 **Show QR code**，使用飞书手机端「扫一扫」扫描二维码（或点击 **Open in browser**）并确认创建专属应用。
+   - 仅 **Every group message** 模式会带上群消息权限申请，若企业开启了应用审核，可点击 **Copy admin approval link** 将审批链接发给管理员，审批完成后点击 **Check again**。
+4. 如需手动配置，可点击 **Set up manually**：在开发者后台创建自建应用、导入权限 JSON（内容随所选模式变化）、将 `App ID` 与 `App Secret` 粘贴到 Orca 并点击 **Connect**；随后按弹窗中的 **Finish in Feishu** 步骤，以「长连接」方式订阅 `im.message.receive_v1` 与 `card.action.trigger`，发布版本，并在私聊中发送弹窗显示的 `pair <code>` 消息完成绑定。
 
 > Lark（国际版）目前仅支持上述手动配置，不提供扫码创建。
 

@@ -1,5 +1,6 @@
 // Local actor display-name resolution (no extra Lark scopes) and owner-pairing completion.
 import { botMemberSource, type Bot } from '../../shared/bot-types'
+import { larkProbeMetadata } from './lark-access-probe'
 import type { LarkAppCredential } from './lark-credential-store'
 import type { LarkOwnerPairedMetadata } from './lark-host-service-types'
 import type { LarkRestClient } from './lark-rest-client'
@@ -54,19 +55,13 @@ export async function completeLarkOwnerPairing(
 ): Promise<void> {
   const probe = await host
     .getRestClient(app.appId)
-    ?.probeAccess()
+    ?.probeAccess({ groupMode: app.groupMode })
     .catch(() => null)
   const updated = await host.updateAppMetadata(
     app.appId,
     {
       ownerOpenId,
-      ...(probe && probe.status !== 'auth_error'
-        ? {
-            groupMsgStatus: probe.groupMsgStatus,
-            ...(probe.botOpenId ? { botOpenId: probe.botOpenId } : {}),
-            ...(probe.botName ? { botName: probe.botName } : {})
-          }
-        : {})
+      ...(probe && probe.status !== 'auth_error' ? larkProbeMetadata(probe) : {})
     },
     (existing) =>
       existing.installationId === app.installationId &&

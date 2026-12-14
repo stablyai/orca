@@ -6,10 +6,35 @@ export type LarkRegion = (typeof LARK_REGIONS)[number]
 
 export const LarkRegionSchema = lazyZodSchema(() => z.enum(LARK_REGIONS))
 
-export const LARK_GROUP_MSG_STATUSES = ['active', 'pending_admin', 'missing', 'unknown'] as const
+export const LARK_GROUP_MSG_STATUSES = [
+  'active',
+  'pending_admin',
+  'missing',
+  'unknown',
+  'not_requested'
+] as const
 export type LarkGroupMsgStatus = (typeof LARK_GROUP_MSG_STATUSES)[number]
 
 export const LarkGroupMsgStatusSchema = lazyZodSchema(() => z.enum(LARK_GROUP_MSG_STATUSES))
+
+/**
+ * How much group traffic the app may read: `mention_only` asks for no group-read scope,
+ * `all_group_messages` adds `im:message.group_msg` (may need an org admin's approval).
+ */
+export const LARK_GROUP_MODES = ['mention_only', 'all_group_messages'] as const
+export type LarkGroupMode = (typeof LARK_GROUP_MODES)[number]
+
+export const LarkGroupModeSchema = lazyZodSchema(() => z.enum(LARK_GROUP_MODES))
+
+/** Apps saved before the mode pick existed already asked for group read. */
+export const LARK_LEGACY_GROUP_MODE: LarkGroupMode = 'all_group_messages'
+
+/** New setup starts mention-only: it needs no admin approval to work. */
+export const LARK_SETUP_DEFAULT_GROUP_MODE: LarkGroupMode = 'mention_only'
+
+export function larkGroupMode(mode: LarkGroupMode | undefined): LarkGroupMode {
+  return mode ?? LARK_LEGACY_GROUP_MODE
+}
 
 export const BOT_LARK_OFF = 'lark_off'
 
@@ -60,7 +85,17 @@ export const LARK_BASE_TENANT_SCOPES = [
   'im:chat.members:bot_access'
 ] as const
 
-export const LARK_SETUP_TENANT_SCOPES = [...LARK_BASE_TENANT_SCOPES, LARK_GROUP_MSG_SCOPE] as const
+export const LARK_GROUP_READ_TENANT_SCOPES = [
+  ...LARK_BASE_TENANT_SCOPES,
+  LARK_GROUP_MSG_SCOPE
+] as const
+
+/** Mention-only never asks for the group-read scope, so no approval link is ever needed. */
+export function larkTenantScopes(mode: LarkGroupMode | undefined): readonly string[] {
+  return larkGroupMode(mode) === 'mention_only'
+    ? LARK_BASE_TENANT_SCOPES
+    : LARK_GROUP_READ_TENANT_SCOPES
+}
 
 export const LARK_TENANT_EVENTS = [
   'im.message.receive_v1',
@@ -71,11 +106,13 @@ export const LARK_TENANT_EVENTS = [
 export const LARK_CALLBACKS = ['card.action.trigger'] as const
 
 /** JSON payload for batch-importing permissions during manual Developer Console setup. */
-export function larkPermissionsImportJson(): string {
+export function larkPermissionsImportJson(
+  mode: LarkGroupMode | undefined = LARK_LEGACY_GROUP_MODE
+): string {
   return JSON.stringify(
     {
       scopes: {
-        tenant: [...LARK_SETUP_TENANT_SCOPES],
+        tenant: [...larkTenantScopes(mode)],
         user: []
       }
     },
@@ -98,6 +135,9 @@ export type ConnectorLarkAppStatus = {
   ownerOpenId?: string
   ownerName?: string
   groupMsgStatus?: LarkGroupMsgStatus
+  groupMode?: LarkGroupMode
+  /** The app version itself is not published/enabled yet, in any mode. */
+  activationPending?: boolean
   wsState: 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'failed'
   wsFailureReason?: LarkWsFailureReason
   pairingCode?: string

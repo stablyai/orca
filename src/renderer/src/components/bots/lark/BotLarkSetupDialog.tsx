@@ -11,7 +11,12 @@ import { installWindowVisibilityInterval } from '@/lib/window-activity/window-vi
 import type { Bot, BotLarkApp } from '../../../../../shared/bot-types'
 import type {
   ConnectorLarkAppStatus,
+  LarkGroupMode,
   LarkRegion
+} from '../../../../../shared/connector-bot-lark-contract'
+import {
+  LARK_LEGACY_GROUP_MODE,
+  LARK_SETUP_DEFAULT_GROUP_MODE
 } from '../../../../../shared/connector-bot-lark-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { ConnectorSetupHeader, SignedInAs, connectorSetupFor } from '../connector-connect-parts'
@@ -76,7 +81,7 @@ export function BotLarkSetupDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Update credentials in place for an existing Lark app without removing it first. */
-  replaceApp?: Pick<BotLarkApp, 'appId' | 'region'>
+  replaceApp?: Pick<BotLarkApp, 'appId' | 'region'> & { groupMode?: LarkGroupMode }
   initialStep?: LarkSetupStep
 }): React.JSX.Element {
   const t = useTranslate()
@@ -89,7 +94,12 @@ export function BotLarkSetupDialog({
   const startStep: LarkSetupStep =
     initialStep ??
     (replaceApp
-      ? { kind: 'manual', region: replaceApp.region, error: null }
+      ? {
+          kind: 'manual',
+          region: replaceApp.region,
+          groupMode: replaceApp.groupMode ?? LARK_LEGACY_GROUP_MODE,
+          error: null
+        }
       : INITIAL_LARK_SETUP_STEP)
   const [step, dispatch] = useReducer(reduceLarkSetupStep, startStep)
   const [busy, setBusy] = useState(false)
@@ -119,10 +129,10 @@ export function BotLarkSetupDialog({
     dispatch({ type: 'reset' })
     onOpenChange(false)
   }
-  const startQr = async (region: 'feishu' | 'lark') => {
+  const startQr = async (region: 'feishu' | 'lark', groupMode: LarkGroupMode) => {
     cancelActiveQr()
     const attempt = attemptRef.current
-    const res = await withBusy(setBusy, () => calls.startQr({ botId: bot.id, region }))
+    const res = await withBusy(setBusy, () => calls.startQr({ botId: bot.id, region, groupMode }))
     if (attemptRef.current !== attempt) {
       if (res.ok) {
         void calls.cancelQr({ sessionId: res.value.sessionId })
@@ -274,12 +284,15 @@ export function BotLarkSetupDialog({
     const replacing = replaceAppId
     const lockedAppId = replacing ?? appId
     const lockedRegion = replacing && replaceApp ? replaceApp.region : step.region
+    const pickedMode = 'groupMode' in step ? step.groupMode : LARK_SETUP_DEFAULT_GROUP_MODE
     const res = await withBusy(setBusy, () =>
       calls.connectManual({
         botId: bot.id,
         region: lockedRegion,
         appId: lockedAppId,
         appSecret,
+        // A secret rotation keeps the mode the app was set up with.
+        ...(replacing ? {} : { groupMode: pickedMode }),
         ...(replacing ? { replaceAppId: replacing } : {})
       })
     )
@@ -352,7 +365,8 @@ export function BotLarkSetupDialog({
           step={step}
           remainingMs={remainingMs}
           onPickRegion={pickRegion}
-          onShowQr={() => void startQr(step.region)}
+          onPickGroupMode={(groupMode) => dispatch({ type: 'pick_group_mode', groupMode })}
+          onShowQr={() => void startQr(step.region, step.groupMode)}
           onManual={() => {
             cancelActiveQr()
             dispatch({ type: 'open_manual' })
