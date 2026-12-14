@@ -10,8 +10,20 @@ const FALSE_CONFIG_VALUES = new Set(['', 'false', 'no', 'off', '0'])
 
 type Git = (args: string[]) => Promise<{ stdout: string }>
 
+type IncomingEntry = { path: string; isSubmodule: boolean }
+
 function splitPaths(stdout: string): string[] {
   return stdout.split('\0').filter(Boolean)
+}
+
+/** `--raw -z` alternates `:<old mode> <new mode> <old id> <new id> <status>` with the path. */
+function parseRawDiff(stdout: string): IncomingEntry[] {
+  const fields = splitPaths(stdout)
+  const entries: IncomingEntry[] = []
+  for (let i = 0; i + 1 < fields.length; i += 2) {
+    entries.push({ path: fields[i + 1], isSubmodule: fields[i].split(' ')[1] === '160000' })
+  }
+  return entries
 }
 
 /** `git config --get` prints the same for a valueless `rebase` (true) and `rebase =` (false), so read the -z listing. */
@@ -84,12 +96,12 @@ async function readIgnoredFilesInTheWay(
   options: GitRuntimeOptions
 ): Promise<string[]> {
   const git: Git = (args) => gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
-  const diffNames = async (range: string[], filter: string): Promise<string[]> =>
-    splitPaths(
+  const diffEntries = async (range: string[], filter: string): Promise<IncomingEntry[]> =>
+    parseRawDiff(
       (
         await git([
           'diff',
-          '--name-only',
+          '--raw',
           '-z',
           `--diff-filter=${filter}`,
           '--no-renames',
@@ -99,18 +111,24 @@ async function readIgnoredFilesInTheWay(
         ])
       ).stdout
     )
-  let added = await diffNames(['HEAD', incomingTarget], 'A')
+  let added = await diffEntries(['HEAD', incomingTarget], 'A')
   if (added.length > 0 && !(await pullRebases(git))) {
     // Merging leaves alone a path the local branch deleted and upstream did not touch since the fork point.
-    const changedUpstream = new Set(await diffNames([`HEAD...${incomingTarget}`], 'AMT'))
-    added = added.filter((path) => changedUpstream.has(path))
+    const changedUpstream = new Set(
+      (await diffEntries([`HEAD...${incomingTarget}`], 'AMT')).map(({ path }) => path)
+    )
+    added = added.filter(({ path }) => changedUpstream.has(path))
   }
-  const ignored = await checkIgnoredPaths(worktreePath, added, options)
-  const folders = parentPaths(ignored)
+  const files = added.filter((entry) => !entry.isSubmodule).map(({ path }) => path)
+  // check-ignore rejects the whole batch for one path beyond a symlink, so then look at every path's parents.
+  const ignored = await checkIgnoredPaths(worktreePath, files, options).catch(() => files)
+  // Git puts a submodule into an existing folder and keeps that folder's files, so only a file there is in the way.
+  const submodules = added.filter((entry) => entry.isSubmodule).map(({ path }) => path)
+  const folders = new Set([...parentPaths([...ignored, ...submodules]), ...submodules])
   const blockingFiles = (await listIgnoredFiles(git, [...folders], '--directory')).filter((path) =>
     folders.has(path)
   )
-  return [...new Set([...(await listIgnoredFiles(git, added)), ...blockingFiles])]
+  return [...new Set([...(await listIgnoredFiles(git, files)), ...blockingFiles])]
 }
 
 /**
