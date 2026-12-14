@@ -28059,7 +28059,11 @@
         "about": "Über die Claude-Nutzungsabfrage"
       },
       "organizationSuffix": "Organisation ···{{suffix}}",
-      "personalOrganization": "Persönlich"
+      "personalOrganization": "Persönlich",
+      "switchThreshold": {
+        "title": "Claude-Konten frühzeitig wechseln",
+        "description": "Prozentsatz des 5-Stunden- oder Wochenlimits, ab dem gewechselt wird. Leer lassen, um bis zum Limit zu warten."
+      }
     },
     "codex": {
       "usageSignInLabel": "Abgemeldet",
