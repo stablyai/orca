@@ -24,6 +24,7 @@ import {
   type AgentPickerSurface
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import { formatKeybinding } from '../../../../shared/keybindings/formatting'
+import { codexProfileChatOffered } from '@/lib/agent-session/launch/codex-profile-chat-support'
 
 const AgentLaunchPromptComposer = lazy(() =>
   import('./AgentLaunchPromptComposer').then((m) => ({ default: m.AgentLaunchPromptComposer }))
@@ -120,9 +121,11 @@ export function AgentLaunchSetupFooter({
   onLaunch: (surface: AgentPickerSurface, prompt?: string) => boolean | void | Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
-  // A Codex profile applies only to a terminal, so this launch offers only that.
+  // A host without profile chats starts a Codex profile only as a terminal, so this launch offers only that.
   const entry: AgentPickerEntry =
-    draft?.codexProfile && pickedEntry.surfaces.includes('terminal')
+    draft?.codexProfile &&
+    pickedEntry.surfaces.includes('terminal') &&
+    !codexProfileChatOffered(pickedEntry.draftTarget?.executionHostId)
       ? { ...pickedEntry, surfaces: ['terminal'], defaultSurface: 'terminal' }
       : pickedEntry
   const composer = useRef<NativeChatComposerHandle>(null)

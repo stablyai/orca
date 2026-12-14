@@ -29985,7 +29985,8 @@
     "surfaceTerminal": "Terminal",
     "codexProfile": "Profile",
     "codexProfileDescription": "Codex config profile for this tab. A profile opens Codex as a terminal.",
-    "codexNoProfile": "No profile"
+    "codexNoProfile": "No profile",
+    "codexProfileChatDescription": "Codex config profile for this tab, in a terminal or a chat."
   },
   "automations": {
     "externalManagers": {

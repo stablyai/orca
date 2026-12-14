@@ -22,6 +22,7 @@ import { activeAgentNotesSendFailureMessage } from '@/lib/agent-session/messagin
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
 import { readAgentMenuTerminalPending } from './agent-menu-launch-facts'
+import { codexProfileChatOffered } from '@/lib/agent-session/launch/codex-profile-chat-support'
 
 export type QuickLaunchAgentMenuItemsProps = {
   worktreeId: string
@@ -67,7 +68,11 @@ export function useTabAgentMenuLaunch({
 }) {
   const runLaunch = useCallback(
     (row: NewTabAgentMenuRow, draft?: AgentPickerDraft, pickerEntry?: AgentPickerEntry) => {
-      const surface = agentPickerLaunchSurface(draft, row.kind === 'chat' ? 'chat' : 'terminal')
+      const surface = agentPickerLaunchSurface(
+        draft,
+        row.kind === 'chat' ? 'chat' : 'terminal',
+        codexProfileChatOffered(row.executionHostId)
+      )
       if (
         disabled ||
         row.kind === 'chat-unavailable' ||

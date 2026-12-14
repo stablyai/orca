@@ -9,6 +9,7 @@ import type {
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { AgentPickerEdit } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
 import { isCodexProfileName } from '../../../../shared/agent-launch/startup/codex-profile'
+import { codexProfileChatOffered } from '@/lib/agent-session/launch/codex-profile-chat-support'
 
 // Not a valid profile name, so it can never collide with one.
 const NO_PROFILE = '-'
@@ -73,10 +74,15 @@ export function AgentLaunchCodexProfileRow({
         {
           id: 'codexProfile',
           label: t('agentPicker.codexProfile', 'Profile'),
-          description: t(
-            'agentPicker.codexProfileDescription',
-            'Codex config profile for this tab. A profile opens Codex as a terminal.'
-          ),
+          description: codexProfileChatOffered(entry.draftTarget?.executionHostId)
+            ? t(
+                'agentPicker.codexProfileChatDescription',
+                'Codex config profile for this tab, in a terminal or a chat.'
+              )
+            : t(
+                'agentPicker.codexProfileDescription',
+                'Codex config profile for this tab. A profile opens Codex as a terminal.'
+              ),
           category: 'model_config',
           kind: {
             type: 'select',

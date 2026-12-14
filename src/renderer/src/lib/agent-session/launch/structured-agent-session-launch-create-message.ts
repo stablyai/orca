@@ -33,6 +33,7 @@ import {
 import { structuredAgentSessionDrawnValues } from '../../../../../shared/agent-session/options/view/structured-agent-session-option-snapshot'
 import { encodeStructuredAgentSessionOptionValue } from '../../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
 import { structuredAgentSessionOwnValue } from '../../../../../shared/agent-session/options/reconciliation/structured-agent-session-option-state'
+import { CODEX_PROFILE_SESSION_OPTION_ID } from '../../../../../shared/agent-launch/startup/codex-profile'
 
 /** Freeze what create carries once; later evidence must join this exact input.
  *  `hostTakesExplicitOptions`: the host advertises the create options-mode capability. */
@@ -47,11 +48,16 @@ export function prepareStructuredLaunchCreateMessage(
   if (!hostTakesExplicitOptions) {
     omitStructuredLaunchPermissionMode(state)
   }
-  // Options without a model overlay the host's remembered model selection.
+  // A fork inherits its source's profile; the option lists of a launch do not carry one.
+  const profile =
+    intent.agent === 'codex' && !intent.params.forkFrom
+      ? intent.explicitLaunchOptions?.[CODEX_PROFILE_SESSION_OPTION_ID]
+      : undefined
+  // Options without a model overlay the host's remembered model selection; a profile names its own.
   const optionsMode: StructuredAgentSessionCreateParams['optionsMode'] =
     !intent.params.forkFrom &&
     hostTakesExplicitOptions &&
-    state.selection.explicit?.model !== undefined
+    (state.selection.explicit?.model !== undefined || profile !== undefined)
       ? 'replace-model-selection'
       : undefined
   if (intent.createMessageSupport !== true) {
@@ -75,10 +81,13 @@ export function prepareStructuredLaunchCreateMessage(
     state,
     firstMessage !== undefined
   )
-  const options =
+  const compatible =
     requested && state.selection.explicit && !optionsMode
       ? structuredLaunchCompatibleOptions(intent.agent, requested)
       : requested
+  const options = profile
+    ? { ...compatible, [CODEX_PROFILE_SESSION_OPTION_ID]: profile }
+    : compatible
   const params = {
     ...intent.params,
     ...(firstMessage

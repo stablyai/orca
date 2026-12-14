@@ -33,10 +33,10 @@ import {
 } from './agent-launch-picker-placement'
 import {
   agentPickerDraft,
-  agentPickerLaunchSurface,
   type AgentPickerDraft,
   type AgentPickerEntry
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import { codexProfileLaunchSurface } from '@/lib/agent-session/launch/codex-profile-chat-support'
 
 export { launchModelLabel } from './agent-launch-model-label'
 
@@ -213,7 +213,7 @@ export const AgentLaunchPicker = memo(
         if (next && from) {
           rememberPickedAgentModel(from, next)
         }
-        onPick(picked, next, from, agentPickerLaunchSurface(next, surface), permissionPicked)
+        onPick(picked, next, from, codexProfileLaunchSurface(next, surface, from), permissionPicked)
       },
       [onPick]
     )
