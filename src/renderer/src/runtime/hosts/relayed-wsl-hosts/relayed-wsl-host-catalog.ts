@@ -85,9 +85,9 @@ export class RelayedWslHostCatalog {
   forget(machineId: string): void {
     this.forgottenAt.set(machineId, this.sequence)
     this.lastPartial.delete(machineId)
-    // Reads already out (its own, or a full one) would show nothing of it once paired again; a
-    // refresh after this sends a new read instead of joining them.
-    this.inflight.delete(machineId)
+    // A full read already out would show nothing of it once paired again: a refresh after this
+    // sends a new one instead of joining it. Its own read stays shared: a fresh relist queues
+    // behind it, and an answer from it is ignored (see load).
     this.inflight.delete(undefined)
     if (this.byMachine.delete(machineId)) {
       // Its machine's id, so publishing reads no other machine's host statuses.

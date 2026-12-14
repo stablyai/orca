@@ -14,6 +14,7 @@ import { makeProjectGroup } from '@/components/sidebar/workspace-creation/folder
 import { makeFolderWorkspace } from '../../folder-workspaces/folder-workspace.test-fixture'
 import { setRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { relayedHostsOfRetiredMachines } from './relayed-hosts-of-retired-machines'
+import { hostFilterWithoutRetiredHosts } from './retired-visible-workspace-hosts'
 import {
   claimHostCatalogFence,
   isHostCatalogIdentityCurrent
@@ -180,4 +181,33 @@ it('retires the old relayed hosts when a machine is re-paired to a different pee
     environmentId: REMOVED_HOST
   })
   expect(isHostCatalogIdentityCurrent(store.getState(), read)).toBe(true)
+})
+
+it('keeps the host filter entry of a host re-paired under its id, which is still listed', () => {
+  const store = createTestStore()
+  store
+    .getState()
+    .setRuntimeEnvironments([publicRuntimeEnvironment({ id: 'wsl-ubuntu', pairingRevision: 1 })])
+  store.getState().setVisibleWorkspaceHostIds(['runtime:wsl-ubuntu', 'local'])
+
+  store
+    .getState()
+    .setRuntimeEnvironments([publicRuntimeEnvironment({ id: 'wsl-ubuntu', pairingRevision: 2 })])
+
+  expect(store.getState().visibleWorkspaceHostIds).toEqual(['runtime:wsl-ubuntu', 'local'])
+})
+
+it('moves a scope left on a removed host to All hosts, keeping the hosts still listed', () => {
+  expect(
+    hostFilterWithoutRetiredHosts(
+      {
+        visibleWorkspaceHostIds: ['local', toRuntimeExecutionHostId(KEPT_HOST)],
+        workspaceHostScope: REMOVED_HOST_ID
+      },
+      new Set(['desk-pc'])
+    )
+  ).toEqual({
+    visibleWorkspaceHostIds: ['local', toRuntimeExecutionHostId(KEPT_HOST)],
+    workspaceHostScope: 'all'
+  })
 })

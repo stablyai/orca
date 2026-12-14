@@ -175,7 +175,8 @@ export const createRuntimeStatusSlice: (
       get().purgeStaleRuntimeHostState?.(retiredEnvironmentIds)
       get().forgetAgentCliUpdateHosts?.(retiredEnvironmentIds)
       get().clearHostWorkspaceStatuses?.(retiredEnvironmentIds)
-      const hostFilter = hostFilterWithoutRetiredHosts(get(), new Set(retiredEnvironmentIds))
+      // Removed only: a re-paired host is still listed, and its saved filter entry still means it.
+      const hostFilter = hostFilterWithoutRetiredHosts(get(), new Set(removedIds))
       if (hostFilter) {
         set(hostFilter)
       }
