@@ -104,8 +104,8 @@ function statusEntryIdentity(entry: MobileGitStatusEntry, scope: DiffReviewScope
     String(entry.added ?? ''),
     String(entry.removed ?? ''),
     entry.conflictStatus ?? '',
-    // Why: restaging can keep the line counts. Older hosts omit the blob id and keep the count-only identity.
-    ...(entry.area === 'staged' && entry.indexOid ? [entry.indexOid] : [])
+    // Why: restaging or index rewrites can keep line counts; omit when absent so older hosts keep the count-only identity.
+    ...(entry.indexOid ? [entry.indexOid] : [])
   ])
 }
 
