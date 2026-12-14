@@ -310,7 +310,7 @@ export function BotLarkCard({
                 ? t(
                     'bots.lark.connection.pendingActivationDetail',
                     '<strong>{{name}}</strong>’s app version is not released in {{service}} yet. Publish it in the developer console; @mentions and direct messages start working then.',
-                    { name: appName, service }
+                    { name: appName, service, ...HOW_TO_ASK_ESCAPED }
                   )
                 : t(
                     'bots.lark.connection.pendingAdminDetail',

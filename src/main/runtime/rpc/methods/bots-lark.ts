@@ -26,9 +26,8 @@ import {
   LarkCredentialStore,
   type LarkAppCredentialInput
 } from '../../../lark/lark-credential-store'
-import { larkProbeMetadata } from '../../../lark/lark-access-probe'
 import { buildLarkDiagnosticsBundle } from '../../../lark/lark-diagnostics'
-import { LarkRestClient } from '../../../lark/lark-rest-client'
+import { checkLarkApprovalNow } from '../../../lark/lark-approval-check'
 import type { LarkHostService } from '../../../lark/lark-host-service'
 import { listLarkCandidatePeople } from '../../../lark/lark-people-directory'
 import { botLarkApps } from '../../../../shared/bot-types'
@@ -204,39 +203,31 @@ export const BOT_LARK_METHODS = [
     share: 'not-shared',
     params: BotLarkAppId,
     handler: ({ appId }, ctx): Promise<ConnectorLarkResult<ConnectorLarkCheckApprovalResult>> =>
-      larkRpc.withHost(ctx, async (host) => {
-        const cred = await host.credentialStore.getApp(appId)
-        if (!cred) {
-          return fail('app_not_found')
-        }
-        const client =
-          host.getRestClient(appId) ??
-          new LarkRestClient({
-            appId: cred.appId,
-            appSecret: cred.appSecret,
-            region: cred.region,
-            ...(host.domainOverride ? { baseUrl: host.domainOverride } : {})
-          })
-        const probe = await client.probeAccess({ groupMode: cred.groupMode })
-        if (probe.status !== 'auth_error') {
-          await host.updateAppMetadata(appId, larkProbeMetadata(probe))
-          const savedEntry = ctx.runtime.bots
-            .list()
-            .find((b) => b.id === cred.botId)
-            ?.larkApps?.find((entry) => entry.appId === appId)
-          const nextBotName = probe.botName ?? cred.botName
-          if (nextBotName && nextBotName !== savedEntry?.botName) {
-            await ctx.runtime.bots
-              .update(cred.botId, (saved) => ({
-                larkApps: (saved.larkApps ?? []).map((entry) =>
-                  entry.appId === appId ? { ...entry, botName: nextBotName } : entry
+      larkRpc.withHost(ctx, async (host) =>
+        checkLarkApprovalNow(
+          {
+            getApp: (id) => host.credentialStore.getApp(id),
+            getRestClient: (id) => host.getRestClient(id),
+            domainOverride: host.domainOverride,
+            updateAppMetadata: (id, patch, expected) => host.updateAppMetadata(id, patch, expected),
+            onBotName: async (botId, id, botName) => {
+              const saved = ctx.runtime.bots
+                .list()
+                .find((b) => b.id === botId)
+                ?.larkApps?.find((entry) => entry.appId === id)
+              if (saved?.botName === botName) {
+                return
+              }
+              await ctx.runtime.bots.update(botId, (current) => ({
+                larkApps: (current.larkApps ?? []).map((entry) =>
+                  entry.appId === id ? { ...entry, botName } : entry
                 )
               }))
-              .catch(() => undefined)
-          }
-        }
-        return ok({ status: probe.status, groupMsgStatus: probe.groupMsgStatus })
-      })
+            }
+          },
+          appId
+        )
+      )
   }),
   defineMethod({
     name: 'bots.lark.people',

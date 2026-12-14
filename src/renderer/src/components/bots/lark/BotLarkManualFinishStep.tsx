@@ -167,8 +167,49 @@ export function LarkManualFinishStep(
   const appName = larkAppDisplayName(p.step.app.botName, p.botName)
   const sv = { name: appName, service: p.service, ...HOW_TO_ASK_ESCAPED }
   const consoleUrl = larkAppSettingsUrl(p.step.region, p.step.app.appId)
+  const activationPending = Boolean(p.step.app.activationPending)
   return (
     <div className="space-y-4">
+      {activationPending ? (
+        <div className="space-y-1.5 rounded-lg border border-border bg-muted/40 p-3">
+          <p className="text-[13px] font-medium text-foreground">
+            {t(
+              'bots.lark.setup.pendingActivationTitle',
+              'Waiting for the app version to be published'
+            )}
+          </p>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            <BotHowToAsk
+              text={t(
+                'bots.lark.setup.pendingActivationBody',
+                '{{org}} has not released {{name}}’s {{service}} app version yet, so {{service}} does not push messages to it.',
+                {
+                  org: p.step.app.tenantName || t('bots.lark.setup.yourOrg', 'Your organization'),
+                  name: p.botName,
+                  service: p.service
+                }
+              )}
+            />
+          </p>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            <BotHowToAsk
+              text={
+                p.step.groupMode === 'mention_only'
+                  ? t(
+                      'bots.lark.setup.pendingActivationDetailMentionOnly',
+                      'Direct messages and <code>@{{name}}</code> mentions work once the version is published; a group thread it is already part of continues on the next <code>@{{name}}</code>. This screen updates by itself.',
+                      { name: appName, ...HOW_TO_ASK_ESCAPED }
+                    )
+                  : t(
+                      'bots.lark.setup.pendingActivationDetail',
+                      'Direct messages and <code>@{{name}}</code> mentions work once the version is published; this screen updates by itself.',
+                      { name: appName, ...HOW_TO_ASK_ESCAPED }
+                    )
+              }
+            />
+          </p>
+        </div>
+      ) : null}
       <ol className="list-decimal space-y-3 pl-4 text-[13px] leading-relaxed text-muted-foreground marker:text-muted-foreground">
         <li>
           <BotHowToAsk

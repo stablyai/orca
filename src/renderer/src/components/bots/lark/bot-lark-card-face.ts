@@ -132,6 +132,20 @@ export function larkCardFace(app: BotLarkApp, view: BotLarkView): LarkCardFace {
       live
     }
   }
+  // An unpublished version blocks every message, so publishing guidance comes before pairing: asking
+  // someone to DM an app that cannot receive messages is a dead end.
+  if (live.activationPending) {
+    return {
+      kind: 'pending-admin',
+      description: desc,
+      status: {
+        label: larkPendingLabel(true),
+        tone: 'warning',
+        listOnly: true
+      },
+      live
+    }
+  }
   if (!live.ownerOpenId) {
     return {
       kind: 'pairing-needed',
@@ -143,7 +157,7 @@ export function larkCardFace(app: BotLarkApp, view: BotLarkView): LarkCardFace {
       live
     }
   }
-  if (live.groupMsgStatus === 'pending_admin' || live.activationPending) {
+  if (live.groupMsgStatus === 'pending_admin') {
     return {
       kind: 'pending-admin',
       description: desc,

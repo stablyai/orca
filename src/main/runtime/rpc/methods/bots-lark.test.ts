@@ -267,26 +267,36 @@ describe('BOT_LARK_METHODS', () => {
     const startMethod = BOT_LARK_METHODS.find((m) => m.name === 'bots.lark.startQr')
     expect(startMethod?.params).toBe(BotLarkStartQr)
 
-    const start = async (raw: unknown): Promise<string[]> => {
+    const start = async (raw: unknown): Promise<{ scopes: string[]; registeredMode?: string }> => {
       const res = await callMethod<{
         ok: boolean
-        value?: { sessionId: string; verificationUriComplete: string }
+        value?: { sessionId: string; verificationUriComplete: string; groupMode?: string }
       }>('bots.lark.startQr', BotLarkStartQr.parse(raw), ctx)
       expect(res.ok).toBe(true)
-      const { sessionId, verificationUriComplete } = res.value!
+      const { sessionId, verificationUriComplete, groupMode } = res.value!
       await callMethod('bots.lark.cancelQr', { sessionId }, ctx)
-      return requestedTenantScopes(verificationUriComplete)
+      return { scopes: requestedTenantScopes(verificationUriComplete), registeredMode: groupMode }
     }
 
     // An older renderer sends no mode: the scan still asks for group read, as before the picker.
-    expect(await start({ botId: 'bot-scout', region: 'feishu' })).toContain('im:message.group_msg')
-    // Both explicit modes travel through unchanged.
+    expect(await start({ botId: 'bot-scout', region: 'feishu' })).toEqual({
+      scopes: expect.arrayContaining(['im:message.group_msg']),
+      registeredMode: 'all_group_messages'
+    })
+    // Both explicit modes travel through unchanged, and the answer names the mode it registered so the
+    // dialog has one source of truth for what it asked for.
     expect(
       await start({ botId: 'bot-scout', region: 'feishu', groupMode: 'mention_only' })
-    ).not.toContain('im:message.group_msg')
+    ).toEqual({
+      scopes: expect.not.arrayContaining(['im:message.group_msg']),
+      registeredMode: 'mention_only'
+    })
     expect(
       await start({ botId: 'bot-scout', region: 'feishu', groupMode: 'all_group_messages' })
-    ).toContain('im:message.group_msg')
+    ).toEqual({
+      scopes: expect.arrayContaining(['im:message.group_msg']),
+      registeredMode: 'all_group_messages'
+    })
     // A bad mode is refused rather than silently defaulted.
     expect(
       BotLarkStartQr.safeParse({ botId: 'bot-scout', region: 'feishu', groupMode: 'group_read' })

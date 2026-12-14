@@ -155,6 +155,8 @@ export type ConnectorLarkQrStartResult = {
   expiresAt: number
   expiresInSec?: number
   region: LarkRegion
+  /** The mode this registration actually requests; older hosts omit it. */
+  groupMode?: LarkGroupMode
 }
 
 export type ConnectorLarkQrPollResult =

@@ -96,7 +96,9 @@ export function reduceLarkSetupStep(state: LarkSetupStep, event: LarkSetupEvent)
       return {
         kind: 'qr',
         region: event.session.region,
-        groupMode: modeOf(state),
+        // The host reports the mode it actually registered; a pick that lands while the request is in
+        // flight must not make the dialog claim a narrower mode than the one being requested.
+        groupMode: event.session.groupMode ?? modeOf(state),
         session: event.session,
         expired: false,
         error: null

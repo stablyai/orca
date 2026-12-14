@@ -63,6 +63,37 @@ describe('lark-setup-step', () => {
     })
   })
 
+  it('keeps the mode the host registered when a pick lands while the request is in flight', () => {
+    const session = {
+      sessionId: 'sess-race',
+      verificationUriComplete: 'https://accounts.feishu.cn/oauth/v1/app/registration?code=RACE',
+      intervalSec: 5,
+      expiresAt: 1_700_000_600_000,
+      region: 'feishu' as const
+    }
+    let step = reduceLarkSetupStep(INITIAL_LARK_SETUP_STEP, {
+      type: 'pick_group_mode',
+      groupMode: 'all_group_messages'
+    })
+    // The request left with group read; the user moves the picker before it answers.
+    step = reduceLarkSetupStep(step, { type: 'pick_group_mode', groupMode: 'mention_only' })
+    step = reduceLarkSetupStep(step, {
+      type: 'qr_started',
+      session: { ...session, groupMode: 'all_group_messages' }
+    })
+    expect(step.kind === 'qr' && step.groupMode).toBe('all_group_messages')
+
+    // An older host omits the registered mode; the dialog keeps the local pick as it always did.
+    const legacy = reduceLarkSetupStep(
+      reduceLarkSetupStep(INITIAL_LARK_SETUP_STEP, {
+        type: 'pick_group_mode',
+        groupMode: 'mention_only'
+      }),
+      { type: 'qr_started', session }
+    )
+    expect(legacy.kind === 'qr' && legacy.groupMode).toBe('mention_only')
+  })
+
   it('keeps the picked group mode through QR and manual setup', () => {
     let step = reduceLarkSetupStep(INITIAL_LARK_SETUP_STEP, {
       type: 'pick_group_mode',

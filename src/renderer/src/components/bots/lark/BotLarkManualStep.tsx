@@ -10,12 +10,8 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { LarkRegion } from '../../../../../shared/connector-bot-lark-contract'
 import { LARK_GROUP_MSG_SCOPE } from '../../../../../shared/connector-bot-lark-contract'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
-import {
-  CopyFieldRow,
-  LarkErrorAlert,
-  RegionPicker,
-  type LarkStepCommon
-} from './BotLarkSetupSteps'
+import { CopyFieldRow, LarkErrorAlert, type LarkStepCommon } from './BotLarkSetupSteps'
+import { RegionPicker } from './lark-setup-pickers'
 import {
   larkAppSettingsUrl,
   larkDeveloperConsoleUrl,
@@ -135,17 +131,21 @@ export function LarkManualStep(
               label={t('bots.lark.manual.copyPermissions', 'Copy permissions JSON')}
             />
             <p className="text-xs leading-snug text-muted-foreground">
-              {p.step.groupMode === 'mention_only'
-                ? t(
-                    'bots.lark.manual.permissionsMentionOnly',
-                    'No group-read access: {{name}} answers @mentions, and a thread follow-up needs another @mention.',
-                    { name: p.botName }
-                  )
-                : t(
+              {p.step.groupMode === 'mention_only' ? (
+                t(
+                  'bots.lark.manual.permissionsMentionOnly',
+                  'No group-read access: {{name}} answers @mentions, and a thread follow-up needs another @mention.',
+                  { name: p.botName, ...HOW_TO_ASK_ESCAPED }
+                )
+              ) : (
+                <BotHowToAsk
+                  text={t(
                     'bots.lark.manual.permissionsGroupRead',
                     'Includes <code>{{scope}}</code> so thread follow-ups work without another @mention. An admin may have to approve it.',
                     { scope: LARK_GROUP_MSG_SCOPE, ...HOW_TO_ASK_ESCAPED }
                   )}
+                />
+              )}
             </p>
           </li>
           <li className="space-y-2">

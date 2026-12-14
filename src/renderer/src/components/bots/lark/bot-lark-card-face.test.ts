@@ -162,6 +162,57 @@ describe('larkCardFace', () => {
     ).toMatchObject({ kind: 'pairing-needed', status: { tone: 'attention' } })
   })
 
+  it('shows the unpublished-version state before asking for pairing', () => {
+    // An app whose version is not released cannot receive the DM that pairing waits for.
+    const unpublished = larkCardFace(
+      { ...APP, ownerOpenId: undefined },
+      {
+        status: 'ready',
+        lark: {
+          apps: [
+            {
+              ...APP,
+              ownerOpenId: undefined,
+              botId: 'bot-scout',
+              wsState: 'connected',
+              groupMode: 'mention_only',
+              groupMsgStatus: 'not_requested',
+              activationPending: true,
+              pairingCode: '482913'
+            }
+          ]
+        }
+      }
+    )
+    expect(unpublished).toMatchObject({
+      kind: 'pending-admin',
+      status: { label: 'Pending version release', tone: 'warning' }
+    })
+
+    // Once the version is published the pairing guidance comes back.
+    expect(
+      larkCardFace(
+        { ...APP, ownerOpenId: undefined },
+        {
+          status: 'ready',
+          lark: {
+            apps: [
+              {
+                ...APP,
+                ownerOpenId: undefined,
+                botId: 'bot-scout',
+                wsState: 'connected',
+                groupMode: 'mention_only',
+                groupMsgStatus: 'not_requested',
+                pairingCode: '482913'
+              }
+            ]
+          }
+        }
+      )
+    ).toMatchObject({ kind: 'pairing-needed' })
+  })
+
   it('does not repeat botName in connector title and description when tenantName and ownerName are absent', () => {
     const nameless: BotLarkApp = {
       appId: 'cli_a1b2c3d4e5f60009',

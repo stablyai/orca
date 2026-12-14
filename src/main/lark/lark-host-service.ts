@@ -113,6 +113,11 @@ export class LarkHostService {
               lastCheckedAt: this.approvalRecheckAt,
               now: this.deps.now?.()
             })
+            // The probe can outlive a remove and re-add for another agent; answering with the
+            // replacement's bot would attribute this message to the wrong conversation.
+            if (this.appsCache.get(event.appId)?.botId !== app.botId) {
+              return
+            }
           }
           return this.router.handleMessage(event)
         },

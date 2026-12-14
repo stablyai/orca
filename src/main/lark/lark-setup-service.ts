@@ -60,9 +60,10 @@ export async function startLarkQrSession(
   try {
     const session = await beginLarkRegistration({ region, botName, groupMode })
     const sessionId = randomUUID()
+    const requestedMode = larkGroupMode(groupMode)
     qrSessions.set(sessionId, {
       botId,
-      groupMode: larkGroupMode(groupMode),
+      groupMode: requestedMode,
       session,
       controller: new AbortController()
     })
@@ -75,7 +76,9 @@ export async function startLarkQrSession(
         intervalSec: session.intervalSec,
         expiresAt: session.expiresAt,
         expiresInSec,
-        region: session.region
+        region: session.region,
+        // The renderer's single source of truth for what this request asked for.
+        groupMode: requestedMode
       }
     }
   } catch (error) {

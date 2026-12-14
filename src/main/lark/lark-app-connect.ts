@@ -80,7 +80,9 @@ export async function saveAndConnectLarkApp(
     ...(baseUrl ? { baseUrl } : {})
   })
   const existing = initialHost ? await initialHost.credentialStore.getApp(input.appId) : null
-  const sameInstallation = existing?.botId === input.botId && existing.region === input.region
+  const sameApp = (candidate: typeof existing): candidate is NonNullable<typeof existing> =>
+    Boolean(candidate && candidate.botId === input.botId && candidate.region === input.region)
+  const sameInstallation = sameApp(existing)
   // Re-saving an app keeps the mode it was set up with unless setup picked a new one.
   const groupMode = larkGroupMode(
     input.groupMode ?? (sameInstallation ? existing?.groupMode : undefined)
@@ -89,17 +91,25 @@ export async function saveAndConnectLarkApp(
   if (probe.status === 'auth_error') {
     return { status: 'auth_error', error: 'invalid_credentials' }
   }
-  const existingOwner = sameInstallation ? existing.ownerOpenId : undefined
+  // Pairing can complete while the probe runs, and this save replaces the whole record: read the
+  // owners the store learned instead of resurrecting the snapshot taken before the probe.
+  const latest = initialHost ? await initialHost.credentialStore.getApp(input.appId) : null
+  const latestApp = sameApp(latest) ? latest : null
+  const storedOwner =
+    latestApp?.ownerOpenId ?? (sameInstallation ? existing?.ownerOpenId : undefined)
   const ownerOpenId =
-    input.ownerOpenId ??
-    existingOwner ??
-    (await client.getApplicationCreator(input.appId))?.creatorId
-  const tenantName = input.tenantName ?? (sameInstallation ? existing.tenantName : undefined)
+    input.ownerOpenId ?? storedOwner ?? (await client.getApplicationCreator(input.appId))?.creatorId
+  const tenantName =
+    input.tenantName ??
+    latestApp?.tenantName ??
+    (sameInstallation ? existing?.tenantName : undefined)
   const ownerName =
     input.ownerName ??
-    (sameInstallation && ownerOpenId && existing.ownerOpenId === ownerOpenId
-      ? existing.ownerName
-      : undefined)
+    (ownerOpenId && latestApp?.ownerOpenId === ownerOpenId
+      ? latestApp.ownerName
+      : sameInstallation && ownerOpenId && existing?.ownerOpenId === ownerOpenId
+        ? existing.ownerName
+        : undefined)
   const credInput: LarkAppCredentialInput = {
     appId: input.appId,
     appSecret: input.appSecret,
