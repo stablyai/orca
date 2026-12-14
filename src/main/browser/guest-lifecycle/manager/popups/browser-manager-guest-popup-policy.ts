@@ -5,7 +5,6 @@ import {
 } from '../../input/browser-guest-input-gesture'
 import {
   isNewBrowserTabPopupIntent,
-  isBrowserTabPopupRequest,
   isSystemBrowserChordPopupRequest,
   waitsForPopupOpener,
   normalizeBrowserPopupUrl,
@@ -157,7 +156,9 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
     const answersAsTab =
       childOpener === undefined
         ? isNewBrowserTabPopupIntent(request) && !waitsForPopupOpener(request, observed, options)
-        : childOpener === null && isBrowserTabPopupRequest(request)
+        : // The created child bypassed the initial intent check, so re-apply it: a noopener OAuth
+          // popup has no opener by design but must still stay a popup.
+          childOpener === null && isNewBrowserTabPopupIntent(request)
     if (!ownerContext || !newTabUrl || !answersAsTab) {
       return false
     }

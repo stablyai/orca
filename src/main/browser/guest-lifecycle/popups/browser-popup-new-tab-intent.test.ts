@@ -4,6 +4,7 @@ import {
   hasExplicitBrowserPopupWindowFeatures,
   isBrowserTabPopupRequest,
   isNewBrowserTabPopupIntent,
+  isOAuthAuthorizationUrl,
   waitsForPopupOpener
 } from './browser-popup-new-tab-intent'
 
@@ -74,5 +75,10 @@ describe('waitsForPopupOpener and isNewBrowserTabPopupIntent', () => {
     expect(isNewBrowserTabPopupIntent({ ...video, ...request() })).toBe(true)
     expect(isNewBrowserTabPopupIntent({ ...oauth, ...request() })).toBe(false)
     expect(isNewBrowserTabPopupIntent({ url: 'about:blank', ...request() })).toBe(false)
+    // The null-opener child branch re-applies this exclusion (a noopener OAuth popup has no
+    // opener by design, yet must stay a popup rather than become a tab).
+    expect(isOAuthAuthorizationUrl(oauth.url)).toBe(true)
+    expect(isOAuthAuthorizationUrl(video.url)).toBe(false)
+    expect(isOAuthAuthorizationUrl('not a url')).toBe(false)
   })
 })
