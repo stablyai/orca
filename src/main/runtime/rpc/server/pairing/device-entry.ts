@@ -20,6 +20,8 @@ export type PairedDeviceAccountLookup = (
 export type DeviceEntry = {
   deviceId: string
   name: string
+  /** Local display override; never replaces the device-reported name. */
+  nickname?: string
   // Legacy plaintext bearer read from older orca-devices.json files; never written back to disk.
   token?: string
   // SHA-256 hex digest of the bearer token; keyed rows have neither token nor tokenHash.

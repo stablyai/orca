@@ -4,6 +4,7 @@ import type { MobilePairingConnectionMode } from '../../../shared/remote-runtime
 import type { RuntimePairingReach } from '../../../shared/remote-runtime/pairing/runtime-pairing-reach'
 import type { MobileRelayMintFailure } from '../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
 import type { RuntimeAccessGrant } from '../../../shared/remote-runtime/host-catalog/runtime-access-grants'
+import type { MobileDeviceNicknameParams } from '../../../shared/remote-runtime/pairing/mobile-device-nickname'
 
 export type MobileApi = {
   listNetworkInterfaces: () => Promise<{
@@ -74,6 +75,8 @@ export type MobileApi = {
     devices: {
       deviceId: string
       name: string
+      detectedName?: string
+      nickname?: string
       pairedAt: number
       lastSeenAt: number
       usesLegacyEncryption?: boolean
@@ -83,6 +86,7 @@ export type MobileApi = {
   revokeDevice: (args: {
     deviceId: string
   }) => Promise<{ revoked: boolean; alreadyRevoked?: boolean }>
+  setDeviceNickname: (args: MobileDeviceNicknameParams) => Promise<{ saved: boolean }>
   listRuntimeAccessGrants: () => Promise<{ grants: RuntimeAccessGrant[] }>
   revokeRuntimeAccess: (args: {
     deviceId: string

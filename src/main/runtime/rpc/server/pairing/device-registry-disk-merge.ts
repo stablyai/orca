@@ -32,13 +32,24 @@ export function mergeDeviceRegistrySave(
   removed: ReadonlySet<string> = new Set()
 ): DeviceEntry[] {
   const known = new Set([...before.map((device) => device.deviceId), ...removed])
-  const onDisk = new Set(disk.devices.map((device) => device.deviceId))
+  const onDisk = new Map(disk.devices.map((device) => [device.deviceId, device]))
   const saving = new Set(next.map((device) => device.deviceId))
-  const diskLastSeen = new Map(disk.devices.map((device) => [device.deviceId, device.lastSeenAt]))
+  const previousNicknames = new Map(before.map((device) => [device.deviceId, device.nickname]))
   return [
     ...next
       .filter((device) => onDisk.has(device.deviceId) || !known.has(device.deviceId))
-      .map((device) => withLatestSighting(device, diskLastSeen.get(device.deviceId))),
+      .map((device) => {
+        const saved = onDisk.get(device.deviceId)
+        const sighting = withLatestSighting(device, saved?.lastSeenAt)
+        // New forks inherit the latest anchor nickname, including a concurrent reset.
+        const nickname =
+          device.forkedFrom !== undefined && !known.has(device.deviceId) && !saved
+            ? onDisk.get(device.forkedFrom)?.nickname
+            : previousNicknames.get(device.deviceId) === device.nickname
+              ? saved?.nickname
+              : device.nickname
+        return nickname === device.nickname ? sighting : { ...sighting, nickname }
+      }),
     ...disk.devices.filter((device) => !known.has(device.deviceId) && !saving.has(device.deviceId))
   ]
 }

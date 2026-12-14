@@ -1,4 +1,5 @@
 import { usesLegacyE2EE } from '../runtime/rpc/server/pairing/device-sighting'
+import { MobileDeviceNicknameParamsSchema } from '../../shared/remote-runtime/pairing/mobile-device-nickname'
 import { app, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import type { RuntimeAccessGrant } from '../../shared/remote-runtime/host-catalog/runtime-access-grants'
@@ -172,7 +173,9 @@ export function registerMobileHandlers(
         .filter((d) => isPairedMobileDevice(d) && !isSupersededMobileTokenRow(d, all))
         .map((d) => ({
           deviceId: d.deviceId,
-          name: d.name,
+          name: d.nickname ?? d.name,
+          detectedName: d.name,
+          ...(d.nickname ? { nickname: d.nickname } : {}),
           pairedAt: d.pairedAt,
           lastSeenAt: d.lastSeenAt,
           usesLegacyEncryption: usesLegacyE2EE(d),
@@ -211,6 +214,16 @@ export function registerMobileHandlers(
       return { revoked: false, alreadyRevoked: true }
     }
     return { revoked }
+  })
+
+  ipc.handle('mobile:setDeviceNickname', (event, args: unknown) => {
+    if (!isWindowRenderer(event)) {
+      return { saved: false }
+    }
+    const { deviceId, nickname } = MobileDeviceNicknameParamsSchema.parse(args)
+    return {
+      saved: rpcServer.getDeviceRegistry()?.setMobileDeviceNickname(deviceId, nickname) ?? false
+    }
   })
 
   ipc.handle('mobile:revokeRuntimeAccess', (_event, args: { deviceId: string }) => {

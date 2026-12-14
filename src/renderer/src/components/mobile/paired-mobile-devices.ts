@@ -3,6 +3,8 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react'
 export type PairedMobileDevice = {
   deviceId: string
   name: string
+  detectedName?: string
+  nickname?: string
   pairedAt: number
   lastSeenAt: number
   // The device's last sign-in used the older E2EE framing.

@@ -6,6 +6,7 @@ import { DeviceRegistryWriter } from './device-registry-disk-merge'
 import { isPairedMobileDevice, type DeviceEntry, type TokenDeviceEntry } from './device-entry'
 import { hasPlaintextTokens, matchesDeviceToken } from './device-token-hash'
 import { usesLegacyE2EE } from './device-sighting'
+import { sanitizeDeviceLabel } from '../../../../../shared/remote-runtime/pairing/device-key-proof'
 
 export type PairedDevicesChange = {
   /** True when only paired mobile display names changed; skips browser-row and relay-roster rebuilds. */
@@ -64,6 +65,21 @@ export class DeviceRegistryStore {
   matchesDeviceToken(deviceId: string, token: string): boolean {
     const device = this.getDevice(deviceId)
     return device !== null && matchesDeviceToken(device, token)
+  }
+
+  setMobileDeviceNickname(deviceId: string, value: string | null): boolean {
+    this.adoptExternalEdits({ fresh: true })
+    const current = this.getDevice(deviceId)
+    if (!current || !isPairedMobileDevice(current)) {
+      return false
+    }
+    const nickname = sanitizeDeviceLabel(value, '')
+    if ((current.nickname ?? '') === nickname) {
+      return true
+    }
+    return this.replaceRow(deviceId, ({ nickname: _previous, ...device }) =>
+      nickname ? { ...device, nickname } : device
+    )
   }
 
   protected pendingOffersWithSessionTokens(offers: readonly DeviceEntry[]): TokenDeviceEntry[] {
@@ -238,6 +254,6 @@ function pairedDevicesLabelsKeyOf(devices: readonly DeviceEntry[]): string {
   return JSON.stringify(
     devices
       .filter((device) => isPairedMobileDevice(device))
-      .map((device) => [device.deviceId, device.name])
+      .map((device) => [device.deviceId, device.name, device.nickname])
   )
 }

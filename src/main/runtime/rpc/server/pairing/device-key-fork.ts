@@ -60,6 +60,7 @@ export function planDeviceKeyFork(
   const entry: DeviceEntry = {
     deviceId: randomUUID(),
     name: label,
+    ...(legacy.nickname ? { nickname: legacy.nickname } : {}),
     scope: legacy.scope,
     ...(legacy.grants ? { grants: [...legacy.grants] } : {}),
     pairingReach: legacy.pairingReach,
