@@ -8,6 +8,7 @@ import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
 import { fetchKimiRateLimits } from '../providers/kimi/kimi-fetcher'
 import { RateLimitService } from './rate-limit-service'
 import { getCodebuddyAuthDir } from '../providers/codebuddy/codebuddy-credentials'
+import type { GatedUsageProvider } from './service-types'
 
 const { unavailable, codebuddyAuthDirHolder, httpFetch } = vi.hoisted(() => ({
   codebuddyAuthDirHolder: { dir: '/nonexistent-codebuddy-auth' },
@@ -129,6 +130,33 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+/**
+ * Drives the protected lane entry directly so queue-direction semantics are reachable, and
+ * toggles the provider's enable gate to simulate mid-read disable transitions.
+ */
+class TestExposedService extends RateLimitService {
+  private codebuddyEnabledOverride: boolean | null = null
+
+  setCodebuddyEnabled(value: boolean): void {
+    this.codebuddyEnabledOverride = value
+  }
+
+  callFetchCodebuddyOnly(options: {
+    force?: boolean
+    ignoreRejectionLock?: boolean
+    allowDisabled?: boolean
+  }): Promise<void> {
+    return this.fetchCodebuddyOnly(options)
+  }
+
+  protected override isProviderUsageEnabled(provider: GatedUsageProvider): boolean {
+    if (provider === 'codebuddy' && this.codebuddyEnabledOverride !== null) {
+      return this.codebuddyEnabledOverride
+    }
+    return super.isProviderUsageEnabled(provider)
+  }
+}
+
 describe('codebuddy lane rejection lock', () => {
   it('locks the credential version the meter rejected, not a file written mid-request', async () => {
     ;({ authDir } = writeCredential('ONE'))
@@ -214,6 +242,94 @@ describe('codebuddy lane rejection lock', () => {
   })
 })
 
+describe('codebuddy lane queued round authorization', () => {
+  it('does not execute or publish an unauthorized round queued behind an authorized one', async () => {
+    ;({ authDir } = writeCredential('ONE'))
+    let resolveInflight!: (response: Response) => void
+    httpFetch.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveInflight = resolve
+        })
+    )
+
+    const service = new TestExposedService()
+    try {
+      service.setCodebuddyEnabled(true)
+      // The user's manual refresh is the authorized round in flight.
+      const authorized = service.callFetchCodebuddyOnly({
+        force: true,
+        ignoreRejectionLock: true,
+        allowDisabled: true
+      })
+      await vi.waitFor(() => expect(httpFetch).toHaveBeenCalledTimes(1))
+
+      // A watcher-style dispatch queues an unauthorized round behind it.
+      const unauthorized = service.callFetchCodebuddyOnly({ force: true })
+
+      // The provider disables while both are pending.
+      service.setCodebuddyEnabled(false)
+      resolveInflight(new Response('denied', { status: 401 }))
+      await authorized
+      await unauthorized
+
+      // The authorized round publishes by explicit user request…
+      const reading = (await service.getState()).codebuddy
+      expect(reading?.usageMetadata?.failureKind).toBe('stale-token')
+      // …but the unauthorized round never reached the meter.
+      expect(httpFetch).toHaveBeenCalledTimes(1)
+    } finally {
+      service.stop()
+    }
+  })
+
+  it('executes and records an authorized round queued behind a watcher round', async () => {
+    ;({ authDir } = writeCredential('ONE'))
+    let resolveInflight!: (response: Response) => void
+    httpFetch.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveInflight = resolve
+        })
+    )
+
+    const service = new TestExposedService()
+    try {
+      service.setCodebuddyEnabled(true)
+      // The watcher round is unauthorized and in flight.
+      const watcher = service.callFetchCodebuddyOnly({ force: true })
+      await vi.waitFor(() => expect(httpFetch).toHaveBeenCalledTimes(1))
+
+      // The user's manual refresh queues with its own authorization.
+      const authorized = service.callFetchCodebuddyOnly({
+        force: true,
+        ignoreRejectionLock: true,
+        allowDisabled: true
+      })
+
+      // The provider disables mid-flight.
+      service.setCodebuddyEnabled(false)
+      resolveInflight(new Response('denied', { status: 401 }))
+
+      // The lane loop runs both rounds sequentially: the watcher round's stale-token result
+      // is discarded by the mid-read disable, while the authorized round records its balance.
+      httpFetch.mockImplementationOnce(async () => okResponse(42))
+      await Promise.all([watcher, authorized])
+      expect(httpFetch).toHaveBeenCalledTimes(2)
+      const reading = (await service.getState()).codebuddy
+      expect(reading?.usageMetadata?.failureKind).not.toBe('stale-token')
+      expect(reading?.status).toBe('ok')
+      expect(
+        reading?.extraUsage && reading.extraUsage.unit === 'credits'
+          ? reading.extraUsage.balance
+          : null
+      ).toBe(42)
+    } finally {
+      service.stop()
+    }
+  })
+})
+
 describe('codebuddy lane stop handling', () => {
   it('releases queued forced refreshes on stop and publishes nothing from the aborted read', async () => {
     ;({ authDir } = writeCredential('ONE'))
@@ -235,14 +351,15 @@ describe('codebuddy lane stop handling', () => {
       void forced.then(() => {
         forcedSettled = true
       })
-      // Awaitable barrier: several real macrotask turns prove the forced refresh stays queued
-      // behind the in-flight read without relying on a fixed sleep.
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      await new Promise((resolve) => setTimeout(resolve, 0))
+      // Deterministic barrier: refreshCodebuddy runs synchronously to its parked
+      // waitForCodebuddyLaneIdle await (the lock check is skipped), and the only settle path
+      // is gated on the deferred below — so two microtask turns guarantee it is parked.
+      await Promise.resolve()
+      await Promise.resolve()
       expect(forcedSettled).toBe(false)
 
-      // Stop resolves the queued waiter independently: the original HTTP request is still pending.
+      // Stop resolves the queued waiter independently: the original HTTP promise is still
+      // pending here, so the waiter's release cannot have been caused by the read ending.
       service.stop()
       await vi.waitFor(() => expect(forcedSettled).toBe(true))
       expect((await service.getState()).codebuddy?.usageMetadata?.failureKind).not.toBe(
@@ -251,8 +368,7 @@ describe('codebuddy lane stop handling', () => {
 
       // Only now end the original request; the post-stop guard must keep the state untouched.
       resolveInflight(new Response('denied', { status: 401 }))
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      await new Promise((resolve) => setTimeout(resolve, 0))
+      await service.whenCodebuddyLaneSettles()
       expect((await service.getState()).codebuddy?.usageMetadata?.failureKind).not.toBe(
         'stale-token'
       )

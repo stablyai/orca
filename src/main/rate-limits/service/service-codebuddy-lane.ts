@@ -13,7 +13,8 @@ import { RateLimitServiceFetchQueue } from './service-fetch-queue'
 export abstract class RateLimitServiceCodebuddyLane extends RateLimitServiceFetchQueue {
   private codebuddyLaneStartedAt = 0
   private codebuddyLaneRunning = false
-  private codebuddyLaneQueued: boolean | null = null
+  /** Each queued round keeps its own authorization: a queued round never inherits the initiator's. */
+  private codebuddyLaneQueued: { force: boolean; allowDisabled: boolean } | null = null
   private codebuddyLaneIdleResolvers: (() => void)[] = []
   private codebuddyCycleAbortController = new AbortController()
   private codebuddyLaneStopped = false
@@ -60,6 +61,7 @@ export abstract class RateLimitServiceCodebuddyLane extends RateLimitServiceFetc
     allowDisabled?: boolean
   }): Promise<void> {
     const force = options?.force === true
+    const allowDisabled = options?.allowDisabled === true
     if (this.codebuddyLaneStopped) {
       return
     }
@@ -82,7 +84,8 @@ export abstract class RateLimitServiceCodebuddyLane extends RateLimitServiceFetc
     }
     if (this.codebuddyLaneRunning) {
       if (force) {
-        this.codebuddyLaneQueued = true
+        // The queuer keeps its own authorization; the running round's never leaks into it.
+        this.codebuddyLaneQueued = { force: true, allowDisabled }
         // A forced refresh must return the reading it caused, not the stale snapshot;
         // a stop during the wait resolves with whatever the last applied reading is.
         await this.waitForCodebuddyLaneIdle()
@@ -90,12 +93,11 @@ export abstract class RateLimitServiceCodebuddyLane extends RateLimitServiceFetc
       return
     }
     this.codebuddyLaneRunning = true
-    const allowDisabled = options?.allowDisabled === true
     try {
-      let nextForce: boolean | null = force
-      while (nextForce !== null && !this.publicationStopped) {
-        await this.runFetchCodebuddyOnlyCycle({ force: nextForce, allowDisabled })
-        nextForce = this.codebuddyLaneQueued
+      let next: { force: boolean; allowDisabled: boolean } | null = { force, allowDisabled }
+      while (next !== null && !this.publicationStopped) {
+        await this.runFetchCodebuddyOnlyCycle(next)
+        next = this.codebuddyLaneQueued
         this.codebuddyLaneQueued = null
       }
     } finally {
