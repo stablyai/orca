@@ -608,6 +608,31 @@ describe('Co-worker review regression invariants', () => {
     ])
   })
 
+  it('lists and resolves Ruby classes and modules declared with a namespace path', async () => {
+    const rbSrc = [
+      'class Admin::UsersController < ApplicationController',
+      '  def index',
+      '  end',
+      'end',
+      'module Billing::Gateways::Stripe',
+      'end',
+      'class ::TopLevel',
+      'end',
+      ''
+    ].join('\n')
+    const symbols = await findAllDefinitionsInText('ruby', rbSrc)
+    expect(symbols.map((s) => `${s.name}:${s.kind}:${s.line}`)).toEqual([
+      'UsersController:class:1',
+      'index:method:2',
+      'Stripe:module:5',
+      'TopLevel:class:7'
+    ])
+    expect(symbols[0]).toMatchObject({ column: 14, rangeStartLine: 1, rangeEndLine: 4 })
+    expect(await findDefinitionsInText('ruby', rbSrc, 'UsersController')).toEqual([
+      { line: 1, column: 14, endLine: 1, endColumn: 29 }
+    ])
+  })
+
   it('lists C++ and C# destructors in the document outline', async () => {
     const cppSrc = [
       'class Widget {',
