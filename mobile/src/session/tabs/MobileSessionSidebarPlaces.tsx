@@ -14,7 +14,6 @@ import type { MobileSessionController } from '../use-mobile-session-controller'
 import { SIDEBAR_MARK_SIZE, SidebarRow } from './MobileSessionSidebarRow'
 import { useCachedHostWorktrees } from './use-cached-host-worktrees'
 import type { MobileSessionSidebar } from './use-mobile-session-sidebar'
-import { placeClosesSidebar } from './mobile-session-sidebar-places'
 
 type IconProps = { size?: number; color?: string; strokeWidth?: number }
 type Place = {
@@ -59,8 +58,9 @@ export function MobileSessionSidebarPlaces({
     [worktrees, worktreeId]
   )
   const prState = pr && pr.state !== UNCACHED_LINKED_PR_STATE ? pr.state : null
+  // An overlay sidebar closes for a place that docks beside the session; a pushed page slides over it.
   const go = (open: () => void) => () => {
-    if (placeClosesSidebar({ sidebarDocked: sidebar.docked, placeDocks: canDockPanel })) {
+    if (!sidebar.docked && canDockPanel) {
       sidebar.close()
     }
     open()
