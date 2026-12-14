@@ -297,7 +297,8 @@ export async function readStructuredAgentSessionOptions(
     ...(capabilities?.compact && capabilities.compactInstructions
       ? { compactInstructions: true }
       : {}),
-    // Live children may narrow declared capabilities, never expand them.
+    // Live reports can narrow capabilities. For adapters declaring liveSteerCommand,
+    // the running agent's command list decides whether steering is available.
     acceptsImages: capabilities?.imagePrompts === true && options.acceptsImages !== false,
     steering: agents.definition(agent)?.liveSteerCommand
       ? (live?.steering ?? 'queue')

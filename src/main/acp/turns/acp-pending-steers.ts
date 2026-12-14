@@ -29,9 +29,12 @@ export function acpSteerCommand(session: AcpStructuredSession, body: AgentJourna
     if (!options.hasSteerCommand || !connection.steerCommand) {
       return undefined
     }
-    options.steerReceipt = options.dialect.steerCommand?.receipt(text)
+    const receipt = options.dialect.steerCommand?.receipt(text)
+    options.steerReceipt = receipt
     const clear = () => {
-      options.steerReceipt = undefined
+      if (options.steerReceipt === receipt) {
+        options.steerReceipt = undefined
+      }
     }
     return connection.steerCommand(text, clear).finally(clear)
   }
