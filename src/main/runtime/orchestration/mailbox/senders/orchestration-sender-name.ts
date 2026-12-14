@@ -318,17 +318,18 @@ export function orchestrationSenderAgent(
 export function structuredChatNaming(
   sessionId: string,
   sources: Pick<SenderNamingSources, 'records' | 'chatTab' | 'store'>
-): { ownName: string | null; fallback: string; agent: AgentType; bot: boolean } | null {
+) {
   const running = resolveLineageRunningSession(sources.records, sessionId)
   const record = running.kind === 'here' ? running.record : null
   if (!record) {
     return null
   }
-  const { location, provider, conversationNameSource } = record
+  const { location, provider: agent, conversationNameSource } = record
   const tab = sources.chatTab(location.workspaceId, record.sessionId)
-  const fallback = tab?.label.trim() || defaultAgentChatLabel(provider)
+  const fallback = tab?.label.trim() || defaultAgentChatLabel(agent)
   const shown = sources.records ? agentSessionRecordShownName(sources.records, record) : null
   const botName = homeBotName(sources.store, location.workspaceId)
   const name = structuredChatDisplayName(tab?.customLabel, shown, '', conversationNameSource)
-  return { ownName: botName || name || null, fallback, agent: provider, bot: Boolean(botName) }
+  const chatName = name || null
+  return { ownName: botName || chatName, chatName, fallback, agent, bot: Boolean(botName) }
 }

@@ -8,6 +8,7 @@ import {
   type ConversationNameTab
 } from '../../../../../shared/agent-status/presentation/agent-row-conversation-name'
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import { BOT_HOME_NAME } from '../../../../../shared/bots/bot-home-of'
 import { structuredAgentSessionIdFromTabId } from '../../../../../shared/agent-session/view/structured-agent-session-tab-id'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -151,7 +152,13 @@ export class RuntimeOrchestrationSenderNames {
       const chatSessionId = structuredAgentSessionIdFromTabId(tabId)
       if (chatSessionId !== null) {
         const chat = structuredChatNaming(chatSessionId, chatSources)
-        return chat ? chat.ownName || chat.fallback : null
+        // A bot's own Home row is the bot; every other chat is its own title, never the bot's name again.
+        if (!chat) {
+          return null
+        }
+        return chat.bot && chat.chatName === BOT_HOME_NAME
+          ? chat.ownName
+          : chat.chatName || chat.fallback
       }
       const record = { worktreeId, tabId, ptyId: source.ptyId ?? null }
       const pane = this.paneNaming(record, source.paneKey, session)
