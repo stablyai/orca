@@ -216,4 +216,33 @@ describe('useExplorerFinishedWorkers', () => {
     await settle()
     expect(result.current.get('c1')?.map((entry) => entry.key)).toEqual(['p2'])
   })
+
+  it('retries a failed shape on its own timer while the bot stays idle', async () => {
+    vi.useFakeTimers()
+    try {
+      const all = [worker('s1'), worker('s2'), worker('p2')]
+      let failing = true
+      callBotRpc.mockImplementation(async () => {
+        if (failing) {
+          throw new Error('host unavailable')
+        }
+        return { chats: [{ ...chat('c1', [all[2]], 3), finishedTotal: 3 }] }
+      })
+      const { result } = renderHook(() =>
+        useExplorerFinishedWorkers(bot, [chat('c1', [all[0], all[1]], 3)])
+      )
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(result.current.size).toBe(0)
+      failing = false
+      // No refresh ever arrives: only the scheduled retry wakes the shape up.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000 + 1)
+      })
+      expect(result.current.get('c1')?.map((entry) => entry.key)).toEqual(['p2'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

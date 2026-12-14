@@ -30,6 +30,10 @@ export function useExplorerFinishedWorkers(
   const [pagesByBot, setPagesByBot] = useState<
     ReadonlyMap<string, ReadonlyMap<string, readonly BotChatTreeWorker[]>>
   >(new Map())
+  // The chat-tree reader is event-driven: an idle bot never refreshes `chats` on its own, so a
+  // failed shape is re-attempted by this timer instead of waiting for the next refresh.
+  const [retryTick, setRetryTick] = useState(0)
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   // One run per shape change: the poll re-creates `chats` each read, so identity is useless as a key.
   const runs = useRef(new Map<string, number>())
   // Shapes whose last run hit a failure; they are retried after a pause instead of never.
@@ -118,10 +122,17 @@ export function useExplorerFinishedWorkers(
         }
       }
       settled = true
-      if (failed) {
-        failures.current.add(signature)
-      } else {
-        failures.current.delete(signature)
+      // A cancelled run owns nothing: the replacement run's markers are not its business.
+      if (!stale) {
+        if (failed) {
+          failures.current.add(signature)
+          if (retryTimer.current) {
+            clearTimeout(retryTimer.current)
+          }
+          retryTimer.current = setTimeout(() => setRetryTick((tick) => tick + 1), RETRY_AFTER_MS)
+        } else {
+          failures.current.delete(signature)
+        }
       }
       if (!stale && collected.size > 0) {
         setPagesByBot((current) => {
@@ -141,7 +152,17 @@ export function useExplorerFinishedWorkers(
         runs.current.delete(signature)
       }
     }
-  }, [bot, signature, wanted, botKey])
+  }, [bot, signature, wanted, botKey, retryTick])
+
+  // The scheduled retry has no other wake-up once the component is gone.
+  useEffect(
+    () => () => {
+      if (retryTimer.current) {
+        clearTimeout(retryTimer.current)
+      }
+    },
+    []
+  )
 
   return pagesByBot.get(botKey) ?? NO_PAGES
 }
