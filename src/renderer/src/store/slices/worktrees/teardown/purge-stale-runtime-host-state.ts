@@ -18,6 +18,7 @@ import {
 } from '../../../../../../shared/workspace/identity/workspace-scope'
 import {
   dropRuntimeHostedCatalogRows,
+  isRemovedRuntimeEnvironmentId,
   isRemovedRuntimeHostId
 } from '../../../host-catalog/removed-runtime-host-rows'
 import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-record-fields'
@@ -102,7 +103,7 @@ export function createPurgeStaleRuntimeHostState(
                   continue
                 }
                 const ownerWasRemoved = row.runtimeOwnerEnvironmentId
-                  ? removed.has(row.runtimeOwnerEnvironmentId)
+                  ? isRemovedRuntimeEnvironmentId(row.runtimeOwnerEnvironmentId, removed)
                   : isRemovedRuntimeHostId(row.hostId, removed)
                 const ownerSet = ownerWasRemoved
                   ? repoIdsWithRemovedOwners
@@ -171,7 +172,10 @@ export function createPurgeStaleRuntimeHostState(
             ) {
               continue
             }
-            const survivors = workspaceSurvivingHosts(s, id, removedHostIds)
+            // A removed machine's relayed WSL host went with it, so it is no survivor either.
+            const survivors = workspaceSurvivingHosts(s, id, removedHostIds).filter(
+              (hostId) => !isRemovedRuntimeHostId(hostId, removed)
+            )
             if (survivors.length === 1 && parseExecutionHostId(survivors[0])?.kind === 'runtime') {
               survivingRestoredSessionOwners = {
                 ...survivingRestoredSessionOwners,
@@ -203,7 +207,8 @@ export function createPurgeStaleRuntimeHostState(
           const removedRows = [...worktreeDrop.removedRows, ...detectedDrop.removedRows]
           for (const row of removedRows) {
             const runtimeHostId =
-              row.runtimeOwnerEnvironmentId && removed.has(row.runtimeOwnerEnvironmentId)
+              row.runtimeOwnerEnvironmentId &&
+              isRemovedRuntimeEnvironmentId(row.runtimeOwnerEnvironmentId, removed)
                 ? toRuntimeExecutionHostId(row.runtimeOwnerEnvironmentId)
                 : undefined
             addRemovedWorktreeTarget(row.id, runtimeHostId ?? row.hostId)

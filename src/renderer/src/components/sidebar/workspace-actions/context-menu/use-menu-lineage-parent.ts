@@ -9,6 +9,7 @@ import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-
 import { getEligibleWorktreeParents } from '../parenting/worktree-parent-candidates'
 import { useEligibleFolderParents } from '../parenting/use-eligible-folder-parents'
 import { useBotOwnerMatcher } from '@/components/bots/use-worktree-bot'
+import { isTopLevelBotWorkspace } from '../../../../../../shared/bots/bot-homes'
 import { EMPTY_CYCLIC_LINEAGE_IDS, hasWorktreeParentLink } from './worktree-context-menu-policy'
 
 /** The menu's parent facts: its links (a parent on another machine included), the parent to open,
@@ -31,7 +32,8 @@ export function useMenuLineageParent(args: {
     botsEnabled
   } = data
   const matchBotOwner = useBotOwnerMatcher(
-    botsEnabled && Boolean(worktree.botOwner && !worktree.botOwner.released)
+    botsEnabled &&
+      Boolean(worktree.botOwner && !worktree.botOwner.released && !isTopLevelBotWorkspace(worktree))
   )
   const hasLineageLink = (item: Worktree): boolean =>
     hasWorktreeParentLink(
