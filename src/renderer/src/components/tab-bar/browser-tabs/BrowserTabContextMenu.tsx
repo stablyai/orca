@@ -12,6 +12,7 @@ import { TabWorkspaceLayoutMenuSection } from '../pane-actions/TabWorkspaceLayou
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { resolveBrowserTabReferencePageId } from '../pane-actions/tab-reference'
 import { BrowserTabOpenExternallyItem } from './browser-tab-open-externally-item'
+import { BrowserTabOpenInFloatingWorkspaceItem } from './browser-tab-open-in-floating-workspace-item'
 import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
 
 export function BrowserTabContextMenu({
@@ -104,6 +105,7 @@ export function BrowserTabContextMenu({
       </ContextMenuItem>
       <CloseSplitPaneMenuItem menuKind="context" onCloseSplitPane={onCloseSplitPane} />
       <BrowserTabOpenExternallyItem tab={tab} onOpen={onOpenExternally} />
+      <BrowserTabOpenInFloatingWorkspaceItem tab={tab} />
     </ContextMenuContent>
   )
 }
