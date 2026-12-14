@@ -32,6 +32,7 @@ const CANDIDATES = prepareNameMatchCandidates(PATHS, ROOT)
 const ROW_ACTIONS: NameMatchRowActions = {
   open: noop,
   copyPaths: noop,
+  insertPaths: noop,
   startNew: noop,
   startRename: noop,
   duplicate: noop,

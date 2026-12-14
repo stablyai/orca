@@ -1,4 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import type React from 'react'
 import type { TreeNode } from '../tree/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
@@ -13,6 +15,7 @@ import {
   updateFileExplorerSelectionPaths,
   type FileExplorerSelectionMode
 } from './file-explorer-selection'
+import { insertFileExplorerPathsInActivePane } from './file-explorer-path-insertion'
 
 type UseFileExplorerSelectionResult = {
   selectedPath: string | null
@@ -28,12 +31,15 @@ type UseFileExplorerSelectionResult = {
   moveSelection: (targetPath: string, mode: FileExplorerSelectionMode) => void
   preserveSelectionForContextMenu: (node: TreeNode) => void
   copyPathsForNode: (node: TreeNode, pathKind: 'absolute' | 'relative') => void
+  insertPaths: (nodes: readonly TreeNode[], pathKind: 'absolute' | 'relative') => void
+  insertPathsForNode: (node: TreeNode, pathKind: 'absolute' | 'relative') => void
 }
 
 export function useFileExplorerSelection(
   rowProjection: FileExplorerRowProjection,
   isMac: boolean,
-  pathOwner: LocalPathOpenOwner
+  pathOwner: LocalPathOpenOwner,
+  workspaceId: string | null
 ): UseFileExplorerSelectionResult {
   const [selectionState, setSelectionState] = useState(createEmptyFileExplorerSelection)
   const selectionStateRef = useRef(selectionState)
@@ -115,16 +121,101 @@ export function useFileExplorerSelection(
     )
   }, [])
 
-  const copyPathsForNode = useCallback((node: TreeNode, pathKind: 'absolute' | 'relative') => {
+  const actionNodesForNode = useCallback((node: TreeNode): TreeNode[] => {
     const { selectedPaths } = selectionStateRef.current
     const selectedNodes = selectedPaths.has(node.path)
       ? rowProjectionRef.current.getRowsByPaths(selectedPaths)
       : []
-    const actionNodes = selectedNodes.length > 0 ? selectedNodes : [node]
-    void window.api.ui.writeClipboardText(
-      formatFileExplorerPathsForClipboard(actionNodes, pathKind, pathOwnerRef.current)
-    )
+    return selectedNodes.length > 0 ? selectedNodes : [node]
   }, [])
+
+  const copyPaths = useCallback(
+    (nodes: readonly TreeNode[], pathKind: 'absolute' | 'relative'): Promise<void> =>
+      window.api.ui.writeClipboardText(
+        formatFileExplorerPathsForClipboard(nodes, pathKind, pathOwnerRef.current)
+      ),
+    []
+  )
+
+  const copyPathsForNode = useCallback(
+    (node: TreeNode, pathKind: 'absolute' | 'relative') => {
+      void copyPaths(actionNodesForNode(node), pathKind).catch(() => {
+        toast.error(
+          translate(
+            'fileExplorer.insertPath.copyFailed',
+            'The paths could not be copied to the clipboard.'
+          )
+        )
+      })
+    },
+    [actionNodesForNode, copyPaths]
+  )
+
+  const insertPaths = useCallback(
+    (nodes: readonly TreeNode[], pathKind: 'absolute' | 'relative') => {
+      const copyFallback = async (
+        nodesToCopy: readonly TreeNode[],
+        partial: boolean
+      ): Promise<void> => {
+        if (nodesToCopy.length === 0) {
+          return
+        }
+        const copied = await copyPaths(nodesToCopy, pathKind).then(
+          () => true,
+          () => false
+        )
+        if (copied) {
+          toast.info(
+            partial
+              ? translate(
+                  'fileExplorer.insertPath.copiedPartialFallback',
+                  'Some paths were inserted, so the remaining paths were copied instead.'
+                )
+              : translate(
+                  'fileExplorer.insertPath.copiedFallback',
+                  'The paths were copied instead.'
+                )
+          )
+          return
+        }
+        toast.error(
+          partial
+            ? translate(
+                'fileExplorer.insertPath.copyPartialFailed',
+                'Some paths were inserted, but the remaining paths could not be copied to the clipboard.'
+              )
+            : translate(
+                'fileExplorer.insertPath.copyFailed',
+                'The paths could not be copied to the clipboard.'
+              )
+        )
+      }
+      if (!workspaceId) {
+        void copyFallback(nodes, false)
+        return
+      }
+      void (async () => {
+        try {
+          const result = await insertFileExplorerPathsInActivePane(nodes, pathKind, workspaceId)
+          if (result.status === 'partial') {
+            await copyFallback(nodes.slice(result.insertedCount), true)
+          } else if (result.status === 'unavailable') {
+            await copyFallback(nodes, false)
+          }
+        } catch {
+          await copyFallback(nodes, false)
+        }
+      })()
+    },
+    [copyPaths, workspaceId]
+  )
+
+  const insertPathsForNode = useCallback(
+    (node: TreeNode, pathKind: 'absolute' | 'relative') => {
+      insertPaths(actionNodesForNode(node), pathKind)
+    },
+    [actionNodesForNode, insertPaths]
+  )
 
   return {
     selectedPath: selectionState.activePath,
@@ -135,6 +226,8 @@ export function useFileExplorerSelection(
     selectRowWithModifiers,
     moveSelection,
     preserveSelectionForContextMenu,
-    copyPathsForNode
+    copyPathsForNode,
+    insertPaths,
+    insertPathsForNode
   }
 }

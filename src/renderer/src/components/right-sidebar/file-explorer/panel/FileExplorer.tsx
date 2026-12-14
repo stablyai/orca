@@ -201,7 +201,7 @@ function FileExplorerFiles(): React.JSX.Element {
     }
   }, [activeWorktreeId, toggleShowDotfilesForWorktree])
   const isMac = useMemo(() => navigator.userAgent.includes('Mac'), [])
-  const selection = useFileExplorerSelection(rowProjection, isMac, openInOwner)
+  const selection = useFileExplorerSelection(rowProjection, isMac, openInOwner, activeWorktreeId)
   const selectedNode = selection.selectedPath
     ? rowProjection.getRowByPath(selection.selectedPath)
     : null
@@ -255,6 +255,7 @@ function FileExplorerFiles(): React.JSX.Element {
     searchActive,
     clearSearch,
     pathOwner: openInOwner,
+    insertPaths: selection.insertPaths,
     displayRootPath,
     connectionId: activeRepo?.connectionId ?? null,
     runtimeDownloadContext: paneState.runtimeDownloadContext,

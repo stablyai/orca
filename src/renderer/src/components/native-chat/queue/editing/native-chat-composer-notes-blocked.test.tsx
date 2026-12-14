@@ -35,6 +35,7 @@ function notesBlocked(options: { disabled?: boolean; acceptsImages?: boolean }) 
       handle: { current: own },
       ref,
       draftScopeKey: 'agent-session:notes-blocked',
+      terminalTabId: 'terminal-tab',
       agent: 'claude',
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub; outside an edit the hook reads only acceptsImages and optionSnapshot of the transport.
       structuredTransport: transport as unknown as NativeChatStructuredComposerTransport,
