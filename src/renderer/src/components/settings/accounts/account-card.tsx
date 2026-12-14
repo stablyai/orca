@@ -30,17 +30,13 @@ export function AccountCardTag({
   )
 }
 
-/** Stands in for account cards while there are none to show, such as no saved accounts yet. */
+/** Stands in for account cards while they load. */
 export function AccountCardPlaceholder({
   children
 }: {
   children: React.ReactNode
 }): React.JSX.Element {
-  return (
-    <div className="rounded-md border border-dashed border-border/70 px-3 py-4 text-xs text-muted-foreground">
-      {children}
-    </div>
-  )
+  return <div className="py-2 text-xs text-muted-foreground">{children}</div>
 }
 
 export function AccountCard({

@@ -27918,7 +27918,8 @@
       "notConnected": "Not connected",
       "accountCount": "{{value0}} accounts",
       "addAccount": "Add account",
-      "addAccountHint": "Switch between multiple accounts"
+      "addAccountHint": "Switch between multiple accounts",
+      "autoLimit": "Switch when a limit is reached."
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} is out of usage. You only have one {{agent}} account saved, so there's nothing to switch to.",
