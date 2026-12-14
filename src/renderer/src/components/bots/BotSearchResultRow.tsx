@@ -1,5 +1,5 @@
 import React, { memo } from 'react'
-import { useWorktreeActivityStatus } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
+import { useBotWorkspaceActivityStatus } from './use-bot-home-status'
 import { WORKTREE_CARD_SURFACE_CLASS_NAME } from '@/components/sidebar/workspace-card/surface/worktree-card-surface'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOffline } from '@/lib/bot-host-views'
@@ -185,7 +185,10 @@ function BotResultPicture({
   windowMarker?: boolean
 }): React.JSX.Element {
   const offline = useBotHostOffline(bot.hostId)
-  const status = foldBotStatus(useWorktreeActivityStatus(folderWorkspaceKey(home.id)), bot.paused)
+  const status = foldBotStatus(
+    useBotWorkspaceActivityStatus(folderWorkspaceKey(home.id)),
+    bot.paused
+  )
   const badge = {
     status: offline || status === 'inactive' ? null : status,
     sleeping: useBotAvatarBadgeSleeping(folderWorkspaceKey(home.id), status, bot.hostId)
