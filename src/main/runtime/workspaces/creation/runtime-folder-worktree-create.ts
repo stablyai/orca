@@ -162,7 +162,6 @@ export async function createRuntimeFolderWorktree(args: {
       ...(request.workspaceStatus !== undefined ? { workspaceStatus: request.workspaceStatus } : {})
     })
   )
-  copy?.recorded()
   args.onWorkspaceCreated?.(worktreeId)
   const worktree = mergeRuntimeFolderWorkspace(repo, worktreeId, meta)
   deps.invalidateResolvedWorktrees()

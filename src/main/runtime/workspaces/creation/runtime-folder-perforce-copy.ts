@@ -15,8 +15,6 @@ export type RuntimeFolderPerforceCopy = {
   anchor: PerforceCopyAnchor
   /** Metadata the copy's workspace records beside the folder-workspace defaults. */
   meta: Partial<WorktreeMeta>
-  /** Call after the meta write: a copy's folder is an authorized root only once it is recorded. */
-  recorded: () => void
   result: Pick<CreateWorktreeResult, 'perforceCopy'>
 }
 
@@ -40,9 +38,12 @@ export async function createRuntimeFolderPerforceCopy(
   )
   return {
     worktreeId: copy.worktreeId,
-    anchor: { worktreePath: copy.worktreePath, discard: copy.discard },
+    anchor: {
+      worktreePath: copy.worktreePath,
+      discard: copy.discard,
+      recorded: invalidateAuthorizedRootsCache
+    },
     meta: { perforceStream: copy.summary.stream },
-    recorded: invalidateAuthorizedRootsCache,
     result: { perforceCopy: copy.summary }
   }
 }

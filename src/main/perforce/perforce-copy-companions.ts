@@ -29,6 +29,8 @@ type CompanionStore = Parameters<typeof cleanupStoredWorktreeCompanions>[0] & ob
 export type PerforceCopyAnchor = {
   worktreePath: string
   discard: () => Promise<unknown>
+  /** Runs once the workspace is recorded: a copy's folder is an authorized root only from then. */
+  recorded?: () => void
 }
 
 /**
@@ -93,7 +95,9 @@ export async function persistFolderWorkspace<T>(
     return persistWithTaskFolderRollback(taskFolder, persist)
   }
   try {
-    return persist()
+    const persisted = persist()
+    copy.recorded?.()
+    return persisted
   } catch (error) {
     await copy.discard().catch(() => undefined)
     if (taskFolder) {
