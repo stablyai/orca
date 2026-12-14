@@ -14133,15 +14133,15 @@
           "uiWarning": "Ejecuta el código del editor dentro de Orca para dibujar su vista. Orca muestra a qué puede acceder y pregunta antes de activarlo."
         },
         "PluginConsentProvenance": {
-          "official": "Official",
-          "bundled": "Bundled with Orca",
-          "local": "Local folder",
-          "community": "Community",
-          "source": "Source",
-          "sourceLabel": "Source",
-          "commit": "Pinned commit",
+          "official": "Oficial",
+          "bundled": "Incluido con Orca",
+          "local": "Carpeta local",
+          "community": "Comunidad",
+          "source": "Origen",
+          "sourceLabel": "Origen",
+          "commit": "Commit fijado",
           "localCommit": "Carpeta local: sin commit",
-          "indexCommit": "Index commit"
+          "indexCommit": "Commit del índice"
         },
         "PluginDevelopmentSection": {
           "saveFailed": "No se pudieron guardar las rutas de plugins de desarrollo.",
@@ -14195,16 +14195,16 @@
           "manageSources": "Gestionar fuentes",
           "refreshing": "Actualizando…",
           "refresh": "Actualizar",
-          "noInstalledTitle": "No plugins installed",
+          "noInstalledTitle": "No hay plugins instalados",
           "noInstalled": "Los complementos que instala aparecen aquí.",
           "loading": "Cargando plugins del catálogo…",
           "tryAgain": "Intentar de nuevo",
           "noSourcesTitle": "No hay catálogos configurados",
           "addSource": "Añadir catálogo",
-          "noResultsTitle": "No matching plugins",
+          "noResultsTitle": "Ningún plugin coincide",
           "noResults": "Ningún plugin del catálogo coincide con esta búsqueda.",
           "clearSearch": "Borrar búsqueda",
-          "emptyTitle": "Nothing listed yet",
+          "emptyTitle": "Aún no hay nada en la lista",
           "empty": "Los catálogos configurados no incluyen ningún plugin."
         },
         "PluginMarketplaceListingRow": {
@@ -14251,7 +14251,7 @@
         "PluginsSettingsSection": {
           "systemLabel": "Sistema de plugins",
           "loading": "Cargando plugins…",
-          "noInstalledResultsTitle": "No matching plugins",
+          "noInstalledResultsTitle": "Ningún plugin coincide",
           "noInstalledResults": "Ningún complemento instalado coincide con esta búsqueda.",
           "emptyTitle": "Aún no hay complementos instalados",
           "empty": "Abre la pestaña Todos para instalar complementos desde un catálogo.",
