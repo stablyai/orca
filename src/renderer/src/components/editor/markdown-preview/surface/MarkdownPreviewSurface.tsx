@@ -126,6 +126,9 @@ export function MarkdownPreviewSurface({
         innerClassName="flex min-h-0"
       >
         <MarkdownTableOfContentsPanel
+          key={scrollCacheKey}
+          stateKey={scrollCacheKey}
+          itemsReady={showTableOfContents && (!largePreview || documentState.status === 'ready')}
           virtualized={largePreview}
           items={
             largePreview
