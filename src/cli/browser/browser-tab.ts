@@ -13,6 +13,7 @@ import { printResult } from '../output/command-result-output'
 import {
   getOptionalNonNegativeIntegerFlag,
   getOptionalStringFlag,
+  getPresentNonNegativeIntegerFlag,
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -110,17 +111,20 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, (v) => `Created tab ${v.browserPageId}`)
   },
   'tab close': async ({ flags, client, cwd, json }) => {
-    const index = getOptionalNonNegativeIntegerFlag(flags, 'index')
-    // An empty value, like an unset shell variable, must fail: the host would close the active tab.
-    if (flags.has('index') && index === undefined) {
-      throw new RuntimeClientError('invalid_argument', 'Missing value for --index.')
-    }
+    const index = getPresentNonNegativeIntegerFlag(flags, 'index')
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<{ closed: boolean }>('browser.tabClose', {
       index,
       ...target
     })
-    printResult(result, json, () => 'Tab closed')
+    const closed = result.result.closed !== false
+    printResult(result, json, () =>
+      closed ? 'Tab closed' : 'No tab closed: Orca found no browser tab to close.'
+    )
+    // A headless host reports closed: false when it found no page, so `tab close && next` stops.
+    if (!closed) {
+      process.exitCode = 1
+    }
   },
   exec: async ({ flags, client, cwd, json }) => {
     const command = getRequiredStringFlag(flags, 'command')

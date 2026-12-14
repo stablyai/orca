@@ -21,12 +21,12 @@ import {
   ANTIGRAVITY_MIN_USAGE_VERSION,
   ANTIGRAVITY_PROBE_ENV,
   ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS,
-  ANTIGRAVITY_USAGE_ARGS,
   ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES,
   ANTIGRAVITY_USAGE_TIMEOUT_MS,
   ANTIGRAVITY_VERSION_ARGS,
   ANTIGRAVITY_VERSION_TIMEOUT_MS,
-  antigravityCommandName
+  antigravityCommandName,
+  antigravityUsageArgsForVersion
 } from './antigravity-usage-command'
 import {
   antigravityUsageCancelled as cancelled,
@@ -49,6 +49,7 @@ import {
   stdoutShowsModelTurn
 } from './antigravity-usage-response'
 import {
+  ANTIGRAVITY_NO_QUOTA_REASON,
   ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON,
   antigravitySpawnFailureMessage,
   buildMissingAntigravityReadingResult,
@@ -207,11 +208,11 @@ async function readAntigravityUsage(
     return cancelled(now())
   }
 
-  let supportedVersion = false
+  let supportedVersion: string | null = null
   let detectedVersion: string | null = null
   if (verifyVersion) {
     const check = await verifyVersion()
-    supportedVersion = check.supported
+    supportedVersion = check.supported ? check.version : null
     detectedVersion = check.version
   } else {
     // WSL runs cannot cheaply stat the guest binary; recheck before spending quota on /usage.
@@ -239,8 +240,10 @@ async function readAntigravityUsage(
     supportedVersion =
       detectedVersion !== null &&
       hasReachedAppVersion(detectedVersion, ANTIGRAVITY_MIN_USAGE_VERSION)
+        ? detectedVersion
+        : null
   }
-  if (!supportedVersion) {
+  if (supportedVersion === null) {
     return unavailable(
       detectedVersion
         ? `Antigravity usage needs agy ${ANTIGRAVITY_MIN_USAGE_VERSION} or newer (found ${detectedVersion}). Update the agy CLI to show quota in the status bar.`
@@ -250,7 +253,10 @@ async function readAntigravityUsage(
     )
   }
 
-  const result = await run(ANTIGRAVITY_USAGE_ARGS, ANTIGRAVITY_USAGE_TIMEOUT_MS)
+  const result = await run(
+    antigravityUsageArgsForVersion(supportedVersion),
+    ANTIGRAVITY_USAGE_TIMEOUT_MS
+  )
 
   const reading = parseAntigravityUsageStdout(result.stdout)
   // Check valid reading before model-turn evidence (even on timeout/abort) so a billed turn latches unsupported immediately.
@@ -280,11 +286,7 @@ async function readAntigravityUsage(
   }
 
   if (reading.buckets.length === 0) {
-    return unavailable(
-      'Antigravity usage is not available. agy reported no quota for this account.',
-      'usage-unavailable',
-      now()
-    )
+    return unavailable(ANTIGRAVITY_NO_QUOTA_REASON, 'usage-unavailable', now())
   }
 
   return projectAntigravityUsageLimits(reading, now())

@@ -29,6 +29,7 @@ import {
   setMobileNativeChatDraftText,
   type MobileComposerWriter
 } from '../../composer/drafts/mobile-native-chat-draft-store'
+import { translate } from '../../../../i18n/mobile-i18n'
 import { nativeChatTextWithFileReferences } from '../../composer/attachments/mobile-native-chat-file-attachment'
 
 export type MobileQueuedMessageInlineEditor = {
@@ -128,7 +129,7 @@ export function closeMobileQueuedEditDraft(
       !dirty
     )
     if (dirty) {
-      notice?.('Your edit is in the chat box.')
+      notice?.(translate('chat.queuedMessages.editInChatBox', 'Your edit is in the chat box.'))
     }
   } else {
     closeMobileNativeChatEditInputs(edit.scopeKey)

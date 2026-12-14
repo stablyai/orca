@@ -31,6 +31,8 @@ export type RuntimeStatusSlice = {
     options?: { force?: true }
   ) => Promise<boolean>
   hydrateRuntimeEnvironmentStatuses: () => Promise<void>
+  /** Probes listed hosts that have no status yet, once per pairing. */
+  probeUnprobedRuntimeEnvironments: () => void
 }
 
 export type RuntimeStatusStoreState = RuntimeStatusSlice &

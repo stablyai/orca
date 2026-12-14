@@ -124,6 +124,21 @@ export function wslMoveOrchestratorLine(
           { distro: record.distro, reason: pausedReason(state.reason, t) }
         )
       }
+    case 'path-conflict':
+      return {
+        kind: 'paused',
+        text: state.conflictPath
+          ? t(
+              'wslMove.orchestrator.pathConflict',
+              'Moving projects to the {{distro}} host is paused: {{path}} is already on the host as a different project. Remove one of them, then Check again.',
+              { distro: record.distro, path: shortPath(state.conflictPath) }
+            )
+          : t(
+              'wslMove.orchestrator.pathConflictUnnamed',
+              'Moving projects to the {{distro}} host is paused: a project is already on the host as a different project. Remove one of them, then Check again.',
+              { distro: record.distro }
+            )
+      }
     case 'finish-pending':
       // Check again is the user's step, which finishes it now; on its own it waits for a restart.
       return {
@@ -139,6 +154,12 @@ export function wslMoveOrchestratorLine(
     case 'not-now':
       return null
   }
+}
+
+/** A long path keeps its end, which names the project. */
+function shortPath(path: string): string {
+  const chars = Array.from(path)
+  return chars.length > 120 ? `…${chars.slice(-119).join('')}` : path
 }
 
 /** Short and calm: these wait for the user, and nothing was lost. */

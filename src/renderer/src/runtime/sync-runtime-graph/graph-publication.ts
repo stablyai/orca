@@ -35,7 +35,6 @@ import {
   readLiveRuntimePaneTitles,
   readLiveTerminalTabTitle
 } from '@/store/keyed-subscriptions/live-tab-title-store'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { changedWindowWorkspaceViews, commitWindowViewReport } from './window-workspace-views'
 import {
   appliedOrchestrationRevision,
@@ -52,19 +51,19 @@ export async function syncRuntimeGraph(): Promise<void> {
   const systemPrefersDark = getSystemPrefersDark()
   const ambiguousTerminalTabIds = collectAmbiguousTerminalTabIds(state.tabsByWorktree)
   const generatedTitlesEnabled = state.settings?.tabAutoGenerateTitle === true
+  const publicationInputs = mobileSessionPublicationInputs(state, systemPrefersDark)
   const mobileSessionTabs = buildMobileSessionTabSnapshots(
     state,
     systemPrefersDark,
+    ambiguousTerminalTabIds,
+    publicationInputs
+  )
+  // Main writes the rows of what it owns; this window reports what it shows.
+  const windowViews = changedWindowWorkspaceViews(
+    state,
+    publicationInputs!,
     ambiguousTerminalTabIds
   )
-  // Switch point: main writes the rows of what it owns; this window reports what it shows.
-  const windowViews = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? changedWindowWorkspaceViews(
-        state,
-        mobileSessionPublicationInputs(state, systemPrefersDark),
-        ambiguousTerminalTabIds
-      )
-    : null
   const publication = partitionMobileSessionPublication(mobileSessionTabs)
   const fontSize = state.settings?.terminalFontSize ?? 14
   const gridSizes = getCachedTerminalGroupGridSizes(fontSize, state.settings)
@@ -112,8 +111,8 @@ export async function syncRuntimeGraph(): Promise<void> {
       continue
     }
     const manager = registeredTab.getManager()
-    // Switch point: main lists this workspace's panes; the window says only which it shows.
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && mainListsWorkspaceTerminals(state, registeredTab.worktreeId)) {
+    // Main lists this workspace's panes; the window says only which it shows.
+    if (mainListsWorkspaceTerminals(state, registeredTab.worktreeId)) {
       addMountedPanes(graph, registeredTab.tabId, manager?.getPanes() ?? [], state)
       continue
     }

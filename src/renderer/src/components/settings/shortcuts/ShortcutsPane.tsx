@@ -1,4 +1,4 @@
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import React, { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -25,6 +25,7 @@ import type {
   KeybindingInput,
   KeybindingOverrides
 } from '../../../../../shared/keybindings/types'
+import { appStoreActions } from '@/store/actions'
 
 const EMPTY_COMMON_OVERRIDES: KeybindingOverrides = {}
 
@@ -35,8 +36,8 @@ export function ShortcutsPane(): React.JSX.Element {
   const terminalShortcutPolicy = useAppStore(
     (state) => state.settings?.terminalShortcutPolicy ?? 'orca-first'
   )
-  const updateSettings = useAppStore((state) => state.updateSettings)
-  const disableKeybindingAction = useAppStore((state) => state.disableKeybindingAction)
+  const updateSettings = appStoreActions.updateSettings
+  const disableKeybindingAction = appStoreActions.disableKeybindingAction
   const {
     platform,
     catalog,
@@ -153,7 +154,13 @@ export function ShortcutsPane(): React.JSX.Element {
       if (mountedRef.current) {
         setErrors((prev) => ({
           ...prev,
-          [actionId]: error instanceof Error ? error.message : 'Failed to disable shortcut.'
+          [actionId]:
+            error instanceof Error
+              ? error.message
+              : t(
+                  'auto.components.settings.ShortcutsPane.errors.disableFailed',
+                  'Failed to disable shortcut.'
+                )
         }))
       }
     }
@@ -169,8 +176,8 @@ export function ShortcutsPane(): React.JSX.Element {
   const showPolicy = matchesSettingsSearch(searchQuery, getTerminalShortcutPolicySearchEntry())
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-6 overflow-hidden">
-      <section className="flex min-h-0 flex-1 flex-col space-y-3">
+    <div className="@container/shortcuts flex h-full min-h-0 flex-col gap-6 overflow-hidden">
+      <section className="flex min-h-0 flex-1 flex-col space-y-3 @max-[720px]/shortcuts:overflow-y-auto @max-[720px]/shortcuts:scrollbar-sleek">
         {showPolicy ? (
           <SettingsGroup>
             <ShortcutTerminalPolicyControl
@@ -204,8 +211,8 @@ export function ShortcutsPane(): React.JSX.Element {
 
         <KeybindingFileDiagnostics diagnostics={keybindingSnapshot?.diagnostics ?? []} />
 
-        {/* Below xl, give the rail only content height and the list the remaining space; equal auto rows can overlap. */}
-        <div className="grid min-h-0 flex-1 gap-6 max-xl:grid-rows-[auto_minmax(0,1fr)] xl:grid-cols-[16rem_minmax(0,1fr)]">
+        {/* Scroll filters and bindings together when stacked so short windows cannot hide the list. */}
+        <div className="grid shrink-0 grid-cols-1 gap-6 @min-[720px]/shortcuts:min-h-0 @min-[720px]/shortcuts:flex-1 @min-[720px]/shortcuts:grid-cols-[16rem_minmax(0,1fr)]">
           <ShortcutFilterRail
             searchInputRef={shortcutSearchRef}
             query={shortcutQuery}

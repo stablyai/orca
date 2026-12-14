@@ -43,6 +43,8 @@ export type AutomaticAccountSwitchSkip = {
   /** Present when an onward hop stopped on this signed-out account. */
   onwardFrom?: string
   hop?: number
+  /** For `stays-on-profile`: the profile this chat keeps and the one new chats use. */
+  profiles?: { from: string; to: string }
 }
 
 export type AutomaticAccountSwitchResult =
@@ -53,7 +55,11 @@ export type AutomaticAccountSwitchResult =
       handled?: readonly AutomaticAccountSwitchCut[]
       skippedReasons?: readonly AutomaticAccountSwitchSkip[]
     })
-  | { reasons: readonly AutomaticAccountSwitchSkip[] }
+  | {
+      reasons: readonly AutomaticAccountSwitchSkip[]
+      /** Not decided this attempt (agy was busy): the sweep tries them again. Never also in `reasons`. */
+      deferred?: readonly AutomaticAccountSwitchCut[]
+    }
 
 export type AutomaticSwitchTerminalPane = {
   agent: TuiAgent

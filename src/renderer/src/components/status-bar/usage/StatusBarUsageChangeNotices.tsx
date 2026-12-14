@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { useAppStore } from '@/store/index'
 import { StatusBarUsageChangeNoticeCard } from './StatusBarUsageChangeNoticeCard'
 import { useUsagePercentageDisplayChangeNotice } from './UsagePercentageDisplayChangeNotice'
+import { appStoreActions } from '@/store/actions'
 
 export function StatusBarUsageChangeNotices({
   children,
@@ -17,7 +18,7 @@ export function StatusBarUsageChangeNotices({
   const t = useTranslate()
   const ready = useAppStore((s) => s.persistedUIReady)
   const dismissed = useAppStore((s) => s.statusBarCompactChangeNoticeDismissed)
-  const dismiss = useAppStore((s) => s.dismissStatusBarCompactChangeNotice)
+  const dismiss = appStoreActions.dismissStatusBarCompactChangeNotice
   const mode = useAppStore((s) => s.statusBarUsageMode)
   const visible = useAppStore((s) => s.statusBarVisible)
   const modal = useAppStore((s) => s.activeModal)

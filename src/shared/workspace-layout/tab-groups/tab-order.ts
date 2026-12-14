@@ -82,6 +82,15 @@ export function applyTabOrderSortValues(tabs: Tab[], tabOrder: string[]): Tab[] 
   })
 }
 
+/** Where the pinned run of `order` ends: its first unpinned tab, or its length. */
+export function pinnedRunEnd(
+  order: readonly string[],
+  tabById: ReadonlyMap<string, PinnedTab>
+): number {
+  const firstUnpinnedIndex = order.findIndex((id) => !tabById.get(id)?.isPinned)
+  return firstUnpinnedIndex === -1 ? order.length : firstUnpinnedIndex
+}
+
 /** Insert after an anchor only within the same pin partition; otherwise append within the new tab’s partition, preserving sibling order. */
 export function insertTabIdIntoOrder(
   tabOrder: readonly string[],
@@ -92,8 +101,7 @@ export function insertTabIdIntoOrder(
 ): string[] {
   const tabById = new Map(tabs.map((tab) => [tab.id, tab]))
   const order = dedupeTabOrder([...tabOrder]).filter((id) => id !== tabId)
-  const firstUnpinnedIndex = order.findIndex((id) => !tabById.get(id)?.isPinned)
-  const pinnedPrefixEnd = firstUnpinnedIndex === -1 ? order.length : firstUnpinnedIndex
+  const pinnedPrefixEnd = pinnedRunEnd(order, tabById)
   const anchorIndex = anchorTabId ? order.indexOf(anchorTabId) : -1
   const anchorIsPinned = anchorIndex !== -1 && tabById.get(order[anchorIndex])?.isPinned === true
   let index = isPinned ? pinnedPrefixEnd : order.length

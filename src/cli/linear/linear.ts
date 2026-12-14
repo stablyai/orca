@@ -27,8 +27,8 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getPresentNonBlankRepeatedStringFlag,
   getPresentStringFlag,
-  getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import {
@@ -254,7 +254,7 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
         ? getRequiredNonNegativeIntegerFlag(flags, 'estimate')
         : undefined,
       dueDate: flags.has('due-date') ? getDueDateFlag(flags, 'due-date') : undefined,
-      labels: getRepeatedStringFlag(flags, 'label'),
+      labels: getPresentNonBlankRepeatedStringFlag(flags, 'label'),
       parentInput,
       parentCurrent,
       workspaceId,

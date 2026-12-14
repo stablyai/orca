@@ -5,11 +5,6 @@ import type {
   RemoteServerUpdaterSnapshot
 } from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
 import type { UpdateCheckOptions } from '../../../../shared/updater/update-status-types'
-import {
-  assertHostUpdateAllowed,
-  isHostUpdatesDisabledByPolicy,
-  type HostUpdatePolicyFetch
-} from './host-update-policy'
 
 type MaybePromise<T> = T | Promise<T>
 
@@ -43,7 +38,6 @@ const unavailableSnapshot = (runtimeId: string): RemoteServerUpdaterSnapshot => 
 
 let configured = false
 let warnedSnapshotUnavailable = false
-let configuredFetch: HostUpdatePolicyFetch = globalThis.fetch
 let adapter: RemoteServerUpdaterAdapter = {
   getSnapshot: unavailableSnapshot,
   check: () => {
@@ -60,13 +54,11 @@ let adapter: RemoteServerUpdaterAdapter = {
 export function configureRemoteServerUpdater(
   next: RemoteServerUpdaterAdapter,
   installMode: RemoteServerUpdateInstallMode,
-  advertisesCapability = true,
-  fetchFn: HostUpdatePolicyFetch = globalThis.fetch
+  advertisesCapability = true
 ): void {
   adapter = next
   configuredInstallMode = installMode
   configured = advertisesCapability
-  configuredFetch = fetchFn
 }
 
 /** Host shutdown joins the updater's in-flight work here; a host whose updater owns none resolves at once. */
@@ -79,44 +71,26 @@ export function isRemoteServerUpdaterConfigured(): boolean {
   return configured
 }
 
-function currentHostAppVersion(): string {
-  return process.env.ORCA_APP_VERSION ?? '0.0.0-dev'
-}
-
 // Why: status.get and updater.getStatus await this; an updater that fails to load (#53031) must degrade to unavailable, not fail them.
 export async function getRemoteServerUpdaterSnapshot(
   runtimeId: string
 ): Promise<RemoteServerUpdaterSnapshot> {
-  let snapshot: RemoteServerUpdaterSnapshot
   try {
-    snapshot = await adapter.getSnapshot(runtimeId)
+    return await adapter.getSnapshot(runtimeId)
   } catch (error) {
     // Why: the updater import rejection is cached, so this would repeat on every status read until restart.
     if (!warnedSnapshotUnavailable) {
       warnedSnapshotUnavailable = true
       console.warn('[updater] updater snapshot unavailable:', error)
     }
-    snapshot = unavailableSnapshot(runtimeId)
+    return unavailableSnapshot(runtimeId)
   }
-  return isHostUpdatesDisabledByPolicy(snapshot.appVersion)
-    ? {
-        ...snapshot,
-        support: {
-          ...snapshot.support,
-          automatic: false,
-          reason: 'disabled-by-host-policy'
-        }
-      }
-    : snapshot
 }
 
 export async function checkRemoteServerUpdater(
   runtimeId: string,
   options?: UpdateCheckOptions
 ): Promise<RemoteServerUpdaterSnapshot> {
-  await assertHostUpdateAllowed(currentHostAppVersion(), options?.targetTag, {
-    fetch: configuredFetch
-  })
   return options ? await adapter.check(runtimeId, options) : await adapter.check(runtimeId)
 }
 
@@ -130,8 +104,5 @@ export async function installRemoteServerUpdater(
   runtimeId: string,
   options?: RemoteServerUpdateInstallOptions
 ): Promise<RemoteServerUpdateInstallResult> {
-  await assertHostUpdateAllowed(currentHostAppVersion(), options?.expectedVersion, {
-    fetch: configuredFetch
-  })
   return options ? await adapter.install(runtimeId, options) : await adapter.install(runtimeId)
 }

@@ -34,6 +34,14 @@ describe('noticeLineText', () => {
     )
   })
 
+  it('translates the host words for an MCP replacement', () => {
+    const row = agentSessionFailureWords(agentSessionFailureFact('sessionReplacedForMcpServers'), {
+      surface: 'row',
+      agentName: 'Antigravity'
+    })
+    expect(lineText(row.text, row.failure)).toBe('[session.failure.sessionReplacedForMcpServers]')
+  })
+
   it('keeps host text the fact does not fully describe', () => {
     const row = hostRow()
     const withExtra = `${row.text} (session abc123)`

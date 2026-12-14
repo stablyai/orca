@@ -12,6 +12,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { CLIPBOARD_IMAGE_TOO_LARGE_ERROR } from '../../../../../../src/shared/clipboard/clipboard-image'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
+import { waitForRpcClientReconnected } from '../../../../transport/rpc/rpc-client-reconnect-wait'
 import type { ConnectionState } from '../../../../transport/connection/connection-state'
 import { useMediaPicker } from '../../../../platform/media-picking/media-picker'
 import {
@@ -32,6 +33,9 @@ import {
   fitMobileAgentImages,
   MobileImageCountError
 } from '../../../../files/attachments/mobile-agent-image-fit'
+
+// Covers a Wi-Fi to cellular handoff or relay redial; a longer outage still ends the pick with the images already uploaded.
+const NATIVE_CHAT_IMAGE_UPLOAD_RECONNECT_WAIT_MS = 20_000
 
 type CurrentRef<T> = { readonly current: T }
 type UploadedNativeChatImage = Omit<PendingNativeChatImage, 'id'>
@@ -118,6 +122,11 @@ export function useMobileNativeChatImageUpload(args: {
           canContinue: () => destination.active,
           client,
           getConnectionId: getActiveWorktreeConnectionId,
+          waitForReconnect: async () =>
+            (await waitForRpcClientReconnected(
+              client,
+              NATIVE_CHAT_IMAGE_UPLOAD_RECONNECT_WAIT_MS
+            )) && destination.active,
           pickImages: (from) =>
             typeof from === 'string'
               ? picker.pickImages(from)
