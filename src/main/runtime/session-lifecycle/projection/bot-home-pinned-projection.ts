@@ -7,7 +7,7 @@ import type { BotHomeOf } from '../../../../shared/bots/bot-home-of'
 import { projectRuntimeMobileSessionTabs } from './runtime-mobile-session-projection'
 import type { RuntimeMobileSessionProjectionHost } from './runtime-mobile-session-projection-contract'
 
-/** The client payload, with a bot's Home pinned and its side chats unpinned; derived here, never persisted.
+/** The client payload, with a bot's Home pinned and every other chat's pin spelled out; derived here, never persisted.
  *  `home` is the agent's Home the list is in: a teammate's own workspace pins their Home there. */
 export function projectTabsWithBotHomePins(
   store: Parameters<typeof botHomeSessionId>[0],
