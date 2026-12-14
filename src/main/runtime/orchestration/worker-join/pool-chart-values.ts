@@ -66,6 +66,9 @@ export function poolChartOwnSettings(pool: JoinablePool): [string[], unknown][] 
     [['persistence', 'enabled'], pool.persistentStorage ?? true],
     [['persistence', 'storageClass'], pool.storageClass ?? ''],
     [['persistence', 'size'], `${pool.storageGib}Gi`],
+    ...(onDemand && pool.volumeOnRetire
+      ? ([[['persistence', 'onRetire'], pool.volumeOnRetire]] satisfies [string[], unknown][])
+      : []),
     ...(onDemand && pool.managerCpu !== undefined
       ? ([[['manager', 'resources', 'requests', 'cpu'], String(pool.managerCpu)]] satisfies [
           string[],

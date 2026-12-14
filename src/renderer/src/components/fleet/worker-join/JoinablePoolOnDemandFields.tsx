@@ -1,7 +1,10 @@
 import { useTranslate } from '@/i18n/use-translate'
 import type { JoinablePoolForm } from '../../../../../shared/orchestration/fleet-dashboard/joinable-pool-form'
 
-export type PoolTextField = Exclude<keyof JoinablePoolForm, 'trust' | 'persistentStorage' | 'mode'>
+export type PoolTextField = Exclude<
+  keyof JoinablePoolForm,
+  'trust' | 'persistentStorage' | 'mode' | 'volumeOnRetire'
+>
 
 type FieldRenderer = (
   key: PoolTextField,
@@ -76,6 +79,28 @@ export function OnDemandAdvancedFields({ field }: { field: FieldRenderer }): Rea
           'A worker kept open with nothing running loses its pod after this long; reopening it starts a new one (its volume comes back with persistent storage). 0: never. Recommended: 30'
         )
       )}
+    </div>
+  )
+}
+
+/** Opt-in: heavy work gets a pod of at least this size instead of a default or warm one. */
+export function OnDemandHeavyPodFields({ field }: { field: FieldRenderer }): React.JSX.Element {
+  const t = useTranslate()
+  const off = t('fleet.join.ondemand.heavyOff', 'off')
+  return (
+    <div className="grid gap-1 text-sm">
+      <span>{t('fleet.join.ondemand.heavySize', 'Heavy pod size (optional)')}</span>
+      <div className="grid grid-cols-3 gap-3">
+        {field('heavyCpu', t('fleet.join.pool.cpuPerPod', 'CPU'), undefined, off)}
+        {field('heavyMemoryGib', t('fleet.join.pool.memory', 'RAM (GiB)'), undefined, off)}
+        {field('heavyDiskGib', t('fleet.join.ondemand.disk', 'Disk (GiB)'), undefined, off)}
+      </div>
+      <span className="text-xs text-muted-foreground">
+        {t(
+          'fleet.join.ondemand.heavySizeHint',
+          'Heavy work (heavy builds and agents) gets its own pod of at least this size, never a default or warm one; it counts against max pods and the totals. Empty: heavy work is sized like any other.'
+        )}
+      </span>
     </div>
   )
 }

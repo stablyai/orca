@@ -3,6 +3,7 @@ import { OrchestrationError } from '../orchestration-error'
 import { refuseWhenWorkerFleetOff } from '../federation/worker-fleet-switch'
 import { createJoinablePool } from '../db/hosts/joinable-pool-store'
 import type {
+  JoinablePool,
   JoinablePoolDetails,
   JoinablePoolInput,
   JoinablePoolInstallCommand
@@ -42,8 +43,26 @@ export async function updateJoinablePoolAsOwner(
     )
   }
   const coordinator = await resolveCoordinatorJoinEndpoint(runtime)
-  const pool = createJoinablePool(runtime.getOrchestrationDb(), normalizedInput(input))
+  const pool = createJoinablePool(
+    runtime.getOrchestrationDb(),
+    normalizedInput(mergedPoolEdit(current, input))
+  )
   return poolDetails(runtime, pool, coordinator)
+}
+
+const carried = <T extends object>(stored: T, edit: T): T => ({
+  ...stored,
+  ...Object.fromEntries(Object.entries(edit).filter(([, value]) => value !== undefined))
+})
+
+/** The edit over the stored pool: fields it does not carry (an older client) keep their value; null clears. */
+export function mergedPoolEdit(current: JoinablePool, input: JoinablePoolInput): JoinablePoolInput {
+  // What the manager reported is the store's own, read fresh when it writes.
+  const { createdAt: _createdAt, runningImage: _image, podSizes: _sizes, ...stored } = current
+  const merged = carried<JoinablePoolInput>(stored, input)
+  return stored.onDemand && input.onDemand
+    ? { ...merged, onDemand: carried(stored.onDemand, input.onDemand) }
+    : merged
 }
 
 /** `helm upgrade --reuse-values` with the chart values that changed (all of them before the
@@ -67,6 +86,12 @@ export async function joinablePoolUpgradeCommandAsOwner(
   const running = poolManagerStatus(pool.name)?.chart ?? null
   const paths = running
     ? poolChartDrift(pool, running)
-    : ['image.repository', 'image.digest', 'persistence.enabled', 'persistence.storageClass']
+    : [
+        'image.repository',
+        'image.digest',
+        'persistence.enabled',
+        'persistence.storageClass',
+        'persistence.onRetire'
+      ]
   return { command: renderPoolUpgradeCommand(pool, chart, paths) }
 }

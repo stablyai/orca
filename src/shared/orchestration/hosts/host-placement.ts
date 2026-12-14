@@ -18,6 +18,8 @@ export type PlacementCandidate = HostWithLogins & {
   fit?: HostFit
   /** An on-demand pod its pool is removing or cleaning: it takes nothing new. */
   closing?: boolean
+  /** A pod of a pool with a heavy size: whether it is that large (heavy work goes only there). */
+  heavyPod?: boolean | 'unknown'
 }
 
 export type PlacementRequest = {
@@ -114,6 +116,9 @@ function refusal(
         : `does not accept ${request.weight} work`
     return { why, room: false }
   }
+  if (request.weight === 'heavy' && host.heavyPod === false) {
+    return { why: 'is smaller than the heavy pod size of its pool', room: false }
+  }
   // Agent before room: a full host that can never run the agent must not make a start queue.
   const agent = request.agent
     ? agentRefusal(
@@ -126,6 +131,10 @@ function refusal(
     : null
   if (agent) {
     return { why: agent, room: false }
+  }
+  if (request.weight === 'heavy' && host.heavyPod === 'unknown') {
+    // Its pool manager has not reported its size yet (e.g. just after a restart): a start may wait.
+    return { why: 'waits for its pool manager to report its pod size', room: true }
   }
   const noRoom = roomRefusal(host, request)
   return noRoom ? { why: noRoom, room: true } : null

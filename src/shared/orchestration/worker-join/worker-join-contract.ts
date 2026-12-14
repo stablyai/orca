@@ -1,5 +1,9 @@
 import type { HostTrustTier, WorkWeight } from '../hosts/host-registry-contract'
-import type { JoinablePoolMode, OnDemandPoolSettings } from './pool-on-demand-settings'
+import type {
+  JoinablePoolMode,
+  OnDemandPoolSettings,
+  PoolVolumeOnRetire
+} from './pool-on-demand-settings'
 import type { PoolManagerStatus } from './pool-manager-contract'
 
 /** Machines ask to become workers of one coordinator with a link it minted; they then dial out to it. */
@@ -51,6 +55,8 @@ export type JoinablePool = {
   persistentStorage?: boolean
   storageClass: string | null
   storageGib: number
+  /** on-demand with persistence: what a retired pod's volume does. Absent or null: the chart's reuse. */
+  volumeOnRetire?: PoolVolumeOnRetire | null
   /** Absent (older pools): fixed. */
   mode?: JoinablePoolMode
   /** on-demand only; absent fields take the recommended defaults. */
@@ -61,6 +67,8 @@ export type JoinablePool = {
   networkPolicy?: boolean
   /** The image its manager last reported running; a change there (a helm upgrade) updates `image`. */
   runningImage?: string
+  /** on-demand: the size of each live or resumable pod (by name) its manager last reported. */
+  podSizes?: Record<string, JoinablePoolSize>
   createdAt: string
 }
 

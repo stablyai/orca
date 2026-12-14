@@ -19,6 +19,7 @@ import type {
 import { WORKER_JOIN_METHODS } from '../../../../../shared/orchestration/worker-join/worker-join-methods'
 import { isWorkerFleetOn } from '../../federation/worker-fleet-switch'
 import { listJoinablePools, noteRunningImage } from '../../db/hosts/joinable-pool-store'
+import { notePodSizes } from './pool-pod-sizes'
 import { membersByPod, poolManager, syncPodsSlots } from './pool-pod-members'
 import { noteRoomFreed } from '../../hosts/host-placement-wait'
 import { freePlannedPods } from './pool-pod-free'
@@ -202,7 +203,8 @@ async function tickPool(runtime: ControllerRuntime, pool: JoinablePool): Promise
     lastSyncAt: new Date(nowMs).toISOString(),
     lastError: result.errors.length ? result.errors.join('; ') : null
   }
-  if (plan.status.idle > 0 && state.demands.size > 0) {
+  const sizesChanged = notePodSizes(runtime.getOrchestrationDb(), pool, result.pods)
+  if ((plan.status.idle > 0 || sizesChanged) && state.demands.size > 0) {
     noteRoomFreed()
   }
   return changes > 0 || state.demands.size > 0 || plan.status.starting > 0

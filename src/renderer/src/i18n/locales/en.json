@@ -35654,7 +35654,6 @@
         "editTitle": "Edit pool {{name}}",
         "save": "Save",
         "mode": "Pods",
-        "modeFixed": "Fixed set",
         "defaultPodSize": "Default pod size",
         "mediumDiskSize": "Medium (2 CPU, 4 GiB RAM, 10 GiB disk)",
         "persistentOnDemandHint": "One volume per workspace’s pod: reattached when its worker starts again, deleted with its host. Off: temporary disk, and a freed pod is cleaned and reused.",
@@ -35662,7 +35661,15 @@
         "editAppliesNow": "Applies now: the manager picks these up within seconds, no helm needed. Image and storage changes need a helm upgrade.",
         "onDemandAgentsDescription": "The chart installs a small manager that makes pods as agents need them, a few agents per pod, and deletes a pod once its agents ended. Warm pods make starts fast.",
         "agentsPerPodOnDemandHint": "Agents one pod runs at once; a pod is added only when every pod is full. Auto: one per 1 CPU and 2 GiB of the pod size. 1: a pod per agent.",
-        "modeOnDemandAgents": "As agents need them (on demand)"
+        "modeOnDemandKind": "On demand (pods made per agent)",
+        "modeFixedKind": "Fixed pods (StatefulSet)",
+        "modeOnDemandHint": "Pods made per agent as work needs them; each goes when its work ends.",
+        "modeFixedHint": "A StatefulSet keeps the set number of long-lived pods running, each with its own volume.",
+        "volumeOnRetire": "Volume when a pod goes",
+        "volumeReuse": "Reuse",
+        "volumeDelete": "Delete",
+        "volumeOnRetireHint": "Reuse keeps clones for the next pod; Delete frees the disk when a pod goes.",
+        "volumeFixedKept": "Fixed pods keep their volumes when they go (StatefulSet retention: Retain)."
       },
       "workers": {
         "pool": "pool {{name}}",
@@ -35791,7 +35798,10 @@
         "agentSlots": "Agents",
         "slotCounts": "{{used}} running · {{free}} free on {{pods}} pod(s)",
         "podSlots": "{{used}}/{{slots}} agents",
-        "agentsShort": "{{used}}/{{slots}} agents"
+        "agentsShort": "{{used}}/{{slots}} agents",
+        "heavySize": "Heavy pod size (optional)",
+        "heavyOff": "off",
+        "heavySizeHint": "Heavy work (heavy builds and agents) gets its own pod of at least this size, never a default or warm one; it counts against max pods and the totals. Empty: heavy work is sized like any other."
       }
     },
     "sidebar": {

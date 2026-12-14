@@ -18,6 +18,7 @@ import { drainingHostIds } from '../db/hosts/host-drain-store'
 import { isFleetDashboardOn, type FleetSwitchHost } from '../fleet-dashboard/fleet-dashboard-switch'
 import type { WorkerFleetHost } from '../federation/worker-fleet-switch'
 import { resolveHostRoles } from './host-fleet-role'
+import { heavyPodHosts } from '../worker-join/pool-manager/on-demand-pool-placement'
 import { readOwnComputerUse } from '../../hosts/host-computer-use'
 
 export type HostRegistryRuntime = HostFactsRuntime & {
@@ -167,6 +168,7 @@ export async function listRegisteredHosts(
   // A drain only holds while the owner has Fleet on; turned off, the host takes work again.
   const draining = isFleetDashboardOn(runtime) ? drainingHostIds(db) : new Set<string>()
   const roles = resolveHostRoles(runtime, servers, loads)
+  const heavyPods = heavyPodHosts(db)
   const entries = [
     { environmentId: COORDINATOR_HOST_ID, name: COORDINATOR_HOST_ID, peerFingerprint: null },
     ...servers
@@ -189,6 +191,7 @@ export async function listRegisteredHosts(
       probeError: asked.get(environmentId)?.probeError ?? null,
       logins: asked.get(environmentId)?.logins ?? null,
       ...(draining.has(environmentId) ? { draining: true } : {}),
+      ...(heavyPods.has(environmentId) ? { heavyPod: heavyPods.get(environmentId) } : {}),
       ...roles.get(environmentId)
     }
   })

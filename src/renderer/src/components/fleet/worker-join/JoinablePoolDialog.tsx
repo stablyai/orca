@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { ChevronRight } from 'lucide-react'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import {
@@ -16,9 +15,11 @@ import { FleetDialogFrame } from '../FleetDialogFrame'
 import type { JoinablePool } from '../../../../../shared/orchestration/worker-join/worker-join-contract'
 import {
   OnDemandAdvancedFields,
+  OnDemandHeavyPodFields,
   OnDemandMainFields,
   type PoolTextField
 } from './JoinablePoolOnDemandFields'
+import { JoinablePoolStorageFields } from './JoinablePoolStorageFields'
 import {
   POD_SIZE_KEYS,
   POD_SIZE_PRESETS,
@@ -27,7 +28,6 @@ import {
   joinablePoolFormOf,
   podSizePresetOf,
   readJoinablePoolForm,
-  recommendedStorageGib,
   workerImageVersionMismatch,
   type JoinablePoolForm,
   type PodSizePreset
@@ -150,16 +150,16 @@ export function JoinablePoolDialog({
             }}
           >
             <ToggleGroupItem value="on-demand">
-              {t('fleet.join.pool.modeOnDemandAgents', 'As agents need them (on demand)')}
+              {t('fleet.join.pool.modeOnDemandKind', 'On demand (pods made per agent)')}
             </ToggleGroupItem>
             <ToggleGroupItem value="fixed">
-              {t('fleet.join.pool.modeFixed', 'Fixed set')}
+              {t('fleet.join.pool.modeFixedKind', 'Fixed pods (StatefulSet)')}
             </ToggleGroupItem>
           </ToggleGroup>
           <span className="text-xs text-muted-foreground">
-            {recommended(
-              t('fleet.join.pool.modeOnDemandAgents', 'As agents need them (on demand)')
-            )}
+            {`${poolKindHint(t, onDemand)} ${recommended(
+              t('fleet.join.pool.modeOnDemandKind', 'On demand (pods made per agent)')
+            )}`}
           </span>
         </div>
         {onDemand ? (
@@ -207,6 +207,7 @@ export function JoinablePoolDialog({
             )}
           </span>
         </div>
+        {onDemand ? <OnDemandHeavyPodFields field={field} /> : null}
         {field(
           'image',
           t('fleet.join.pool.image', 'Image'),
@@ -289,40 +290,12 @@ export function JoinablePoolDialog({
                 t('fleet.join.pool.labels', 'Labels'),
                 t('fleet.join.pool.labelsHint', 'key=value, separated by commas.')
               )}
-              <label className="flex items-start gap-2 text-sm">
-                <Checkbox
-                  checked={form.persistentStorage}
-                  onCheckedChange={(checked) => set({ persistentStorage: checked === true })}
-                />
-                <span className="grid gap-1">
-                  <span>{t('fleet.join.pool.persistent', 'Persistent storage per pod')}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {onDemand
-                      ? t(
-                          'fleet.join.pool.persistentOnDemandHint',
-                          'One volume per workspace’s pod: reattached when its worker starts again, deleted with its host. Off: temporary disk, and a freed pod is cleaned and reused.'
-                        )
-                      : t(
-                          'fleet.join.pool.persistentHint',
-                          'Keeps each pod’s workspaces and agent state on its own volume, so a restarted pod resumes its work in place. Off: pods use temporary disk; a restarted pod starts empty and its work moves to another host.'
-                        )}
-                  </span>
-                </span>
-              </label>
-              {form.persistentStorage ? (
-                <div className="grid grid-cols-2 gap-3">
-                  {field(
-                    'storageGib',
-                    t('fleet.join.pool.storageSize', 'Size (GiB)'),
-                    recommended(String(recommendedStorageGib(form)))
-                  )}
-                  {field(
-                    'storageClass',
-                    t('fleet.join.pool.diskClass', 'Disk class (optional)'),
-                    t('fleet.join.pool.diskClassHint', 'Empty: the cluster default.')
-                  )}
-                </div>
-              ) : null}
+              <JoinablePoolStorageFields
+                form={form}
+                set={set}
+                field={field}
+                recommended={recommended}
+              />
             </div>
           </CollapsibleContent>
         </Collapsible>
@@ -347,6 +320,18 @@ function editDescription(
   )
 }
 
+function poolKindHint(t: ReturnType<typeof useTranslate>, onDemand: boolean): string {
+  return onDemand
+    ? t(
+        'fleet.join.pool.modeOnDemandHint',
+        'Pods made per agent as work needs them; each goes when its work ends.'
+      )
+    : t(
+        'fleet.join.pool.modeFixedHint',
+        'A StatefulSet keeps the set number of long-lived pods running, each with its own volume.'
+      )
+}
+
 function podSizeLabel(t: ReturnType<typeof useTranslate>, key: PodSizePreset): string {
   if (key === 'small') {
     return t('fleet.join.pool.sizeSmall', 'Small')
@@ -366,6 +351,9 @@ function fieldOfSchema(key: TextField): string {
   }
   if (key === 'maxCpu' || key === 'maxMemoryGib' || key === 'maxDiskGib') {
     return 'maxSize'
+  }
+  if (key === 'heavyCpu' || key === 'heavyMemoryGib' || key === 'heavyDiskGib') {
+    return 'heavySize'
   }
   if (key === 'totalMemoryGib') {
     return 'totalMemoryMib'

@@ -4,6 +4,7 @@ import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { TextField } from '../components/composer-input/TextField'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
+import { MobilePoolKindPicker, MobileVolumeOnRetirePicker } from './MobilePoolKindFields'
 import { SettingsNote } from '../settings/settings-screen-frame'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
@@ -23,7 +24,10 @@ import {
   type JoinablePoolForm
 } from '../../../src/shared/orchestration/fleet-dashboard/joinable-pool-form'
 
-type TextKey = Exclude<keyof JoinablePoolForm, 'trust' | 'persistentStorage' | 'mode'>
+type TextKey = Exclude<
+  keyof JoinablePoolForm,
+  'trust' | 'persistentStorage' | 'mode' | 'volumeOnRetire'
+>
 type Field = { key: TextKey; label: string; numeric: boolean; hint?: string; placeholder?: string }
 
 /** Create (or, with `pool`, edit) a joinable pool on the phone, with Worker system login. */
@@ -127,6 +131,33 @@ export function MobileJoinablePoolSheet({
         }
       ]
     : []
+  const off = t('fleet.join.ondemand.heavyOff', 'off')
+  const heavy: Field[] = onDemand
+    ? [
+        {
+          key: 'heavyCpu',
+          label: t('fleet.join.ondemand.heavyCpu', 'Heavy pod: CPU (optional)'),
+          numeric: true,
+          placeholder: off
+        },
+        {
+          key: 'heavyMemoryGib',
+          label: t('fleet.join.ondemand.heavyMemory', 'Heavy pod: RAM (GiB)'),
+          numeric: true,
+          placeholder: off
+        },
+        {
+          key: 'heavyDiskGib',
+          label: t('fleet.join.ondemand.heavyDisk', 'Heavy pod: disk (GiB)'),
+          numeric: true,
+          placeholder: off,
+          hint: t(
+            'fleet.join.ondemand.heavySizeHint',
+            'Heavy work (heavy builds and agents) gets its own pod of at least this size, never a default or warm one; it counts against max pods and the totals. Empty: heavy work is sized like any other.'
+          )
+        }
+      ]
+    : []
   const main: Field[] = [
     ...(pool
       ? []
@@ -142,6 +173,7 @@ export function MobileJoinablePoolSheet({
     },
     { key: 'memoryGib', label: t('fleet.join.pool.memory', 'RAM (GiB)'), numeric: true },
     { key: 'diskGib', label: t('fleet.join.ondemand.disk', 'Disk (GiB)'), numeric: true },
+    ...heavy,
     {
       key: 'image',
       label: t('fleet.join.pool.image', 'Image'),
@@ -255,6 +287,11 @@ export function MobileJoinablePoolSheet({
         }}
       />
       <ScrollView keyboardShouldPersistTaps="handled">
+        <MobilePoolKindPicker
+          mode={form.mode}
+          locked={!!pool}
+          onChange={(mode) => setForm((prev) => ({ ...prev, mode }))}
+        />
         {pool ? (
           <SettingsNote>
             {impact?.helm
@@ -267,23 +304,7 @@ export function MobileJoinablePoolSheet({
                   'Applies now: the manager picks these up within seconds, no helm needed. Image and storage changes need a helm upgrade.'
                 )}
           </SettingsNote>
-        ) : (
-          <View style={styles.switchRow}>
-            <Text style={styles.switchLabel}>
-              {t('fleet.join.pool.modeOnDemandAgents', 'As agents need them (on demand)')}
-            </Text>
-            <MobileSwitch
-              accessibilityLabel={t(
-                'fleet.join.pool.modeOnDemandAgents',
-                'As agents need them (on demand)'
-              )}
-              value={onDemand}
-              onValueChange={(on) =>
-                setForm((prev) => ({ ...prev, mode: on ? 'on-demand' : 'fixed' }))
-              }
-            />
-          </View>
-        )}
+        ) : null}
         {main.map(renderField)}
         {mismatch ? (
           <SettingsNote>
@@ -312,6 +333,13 @@ export function MobileJoinablePoolSheet({
             'Keeps each pod’s workspaces and agent state on its own volume, so a restarted pod resumes its work in place. Off: pods use temporary disk; a restarted pod starts empty and its work moves to another host.'
           )}
         </SettingsNote>
+        {form.persistentStorage ? (
+          <MobileVolumeOnRetirePicker
+            onDemand={onDemand}
+            value={form.volumeOnRetire}
+            onChange={(volumeOnRetire) => setForm((prev) => ({ ...prev, volumeOnRetire }))}
+          />
+        ) : null}
         {storage.map(renderField)}
         <SettingsNote>
           {t(

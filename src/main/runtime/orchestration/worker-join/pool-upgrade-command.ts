@@ -4,6 +4,7 @@ import type {
 } from '../../../../shared/orchestration/worker-join/worker-join-contract'
 import type { PoolChartValues } from '../../../../shared/orchestration/worker-join/pool-manager-contract'
 import { poolChartOwnSettings } from './pool-chart-values'
+import { poolMode } from '../../../../shared/orchestration/worker-join/pool-on-demand-settings'
 import { renderHelmSets, shellWord } from '../../../../shared/orchestration/helm/helm-command-words'
 import { pinnedChartRef } from '../../../../shared/orchestration/worker-join/worker-chart-pin'
 
@@ -27,6 +28,14 @@ export function poolChartDrift(pool: JoinablePool, running: PoolChartValues | nu
   }
   if (pool.storageGib !== running.storageGib) {
     drift.push('persistence.size')
+  }
+  // Only on-demand pools set it; an older manager reports none and runs the chart's reuse.
+  if (
+    poolMode(pool) === 'on-demand' &&
+    pool.volumeOnRetire &&
+    pool.volumeOnRetire !== (running.volumeRetire ?? 'reuse')
+  ) {
+    drift.push('persistence.onRetire')
   }
   if (pool.managerCpu !== undefined && pool.managerCpu !== running.managerCpu) {
     drift.push('manager.resources.requests.cpu')

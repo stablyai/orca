@@ -3,7 +3,11 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { HOST_TRUST_TIERS, WORK_WEIGHTS } from '../hosts/host-registry-contract'
 import { HOST_JOIN_LINK_MAX_TTL_SECONDS, JOIN_LINK_KINDS } from './worker-join-contract'
 import { JOIN_LINK_MAX_CHARACTERS } from './worker-join-link'
-import { JOINABLE_POOL_MODES, POOL_MANAGER_LINK_LABEL } from './pool-on-demand-settings'
+import {
+  JOINABLE_POOL_MODES,
+  POOL_MANAGER_LINK_LABEL,
+  POOL_VOLUME_ON_RETIRE
+} from './pool-on-demand-settings'
 
 const poolName = () =>
   z
@@ -58,12 +62,21 @@ export const OnDemandSettingsSchema = lazyZodSchema(() =>
       minIdle: z.number().int().min(0).max(64),
       maxPods: z.number().int().min(1).max(256),
       maxSize: PodSize().nullable(),
+      // Absent: older pools (heavy work sized like any other), or an edit that keeps the stored one.
+      heavySize: PodSize().nullable().optional(),
       totalCpu: z.number().positive().max(4096).nullable(),
       totalMemoryMib: z.number().int().min(512).max(16_777_216).nullable(),
       idleTimeoutMinutes: z.number().int().min(0).max(10_080)
     })
     .strict()
     .refine((s) => s.minIdle <= s.maxPods, { message: 'min idle pods cannot exceed max pods' })
+    .refine(
+      (s) =>
+        !s.heavySize ||
+        ((s.totalCpu === null || s.heavySize.cpu <= s.totalCpu) &&
+          (s.totalMemoryMib === null || s.heavySize.memoryMib <= s.totalMemoryMib)),
+      { message: 'the heavy pod size cannot exceed the total CPU or RAM', path: ['heavySize'] }
+    )
 )
 
 export const JoinablePoolInputSchema = lazyZodSchema(() =>
@@ -83,13 +96,17 @@ export const JoinablePoolInputSchema = lazyZodSchema(() =>
       persistentStorage: z.boolean().optional(),
       storageClass: z.string().min(1).max(253).nullable(),
       storageGib: z.number().int().min(1).max(4096),
+      // An edit without it keeps the stored value; null clears it.
+      volumeOnRetire: z.enum(POOL_VOLUME_ON_RETIRE).nullable().optional(),
       mode: z.enum(JOINABLE_POOL_MODES).optional(),
       onDemand: OnDemandSettingsSchema.optional(),
       managerCpu: z.number().positive().max(16).optional(),
       managerMemoryMib: z.number().int().min(128).max(65_536).optional(),
       networkPolicy: z.boolean().optional(),
       // The image the pool's manager last reported running; set by the coordinator, not the form.
-      runningImage: z.string().max(512).regex(WORKER_IMAGE_DIGEST).optional()
+      runningImage: z.string().max(512).regex(WORKER_IMAGE_DIGEST).optional(),
+      // Set by the coordinator from its manager's reports, not the form.
+      podSizes: z.record(z.string().min(1).max(253), PodSize()).optional()
     })
     .strict()
 )

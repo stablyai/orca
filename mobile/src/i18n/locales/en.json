@@ -10065,7 +10065,15 @@
         "editNeedsHelm": "Image, storage and other chart values need a helm upgrade: after saving, the card offers Copy upgrade command. Pods, sizes, limits and trust apply now.",
         "editAppliesNow": "Applies now: the manager picks these up within seconds, no helm needed. Image and storage changes need a helm upgrade.",
         "agentsPerPodOnDemandHint": "Agents one pod runs at once; a pod is added only when every pod is full. Auto: one per 1 CPU and 2 GiB of the pod size. 1: a pod per agent.",
-        "modeOnDemandAgents": "As agents need them (on demand)"
+        "modeOnDemandHint": "Pods made per agent as work needs them; each goes when its work ends.",
+        "modeFixedHint": "A StatefulSet keeps the set number of long-lived pods running, each with its own volume.",
+        "volumeOnRetire": "Volume when a pod goes",
+        "volumeReuse": "Reuse",
+        "volumeDelete": "Delete",
+        "volumeOnRetireHint": "Reuse keeps clones for the next pod; Delete frees the disk when a pod goes.",
+        "volumeFixedKept": "Fixed pods keep their volumes when they go (StatefulSet retention: Retain).",
+        "modeOnDemandShort": "On demand",
+        "modeFixedShort": "Fixed pods"
       },
       "workers": {
         "pool": "pool {{name}}",
@@ -10132,7 +10140,12 @@
         "totalMemory": "Total RAM (GiB)",
         "idleTimeout": "Idle timeout (minutes)",
         "idleTimeoutHint": "A worker kept open with nothing running loses its pod after this long; reopening it starts a new one (its volume comes back with persistent storage). 0: never. Recommended: 30",
-        "disk": "Disk (GiB)"
+        "disk": "Disk (GiB)",
+        "heavyOff": "off",
+        "heavyCpu": "Heavy pod: CPU (optional)",
+        "heavyMemory": "Heavy pod: RAM (GiB)",
+        "heavyDisk": "Heavy pod: disk (GiB)",
+        "heavySizeHint": "Heavy work (heavy builds and agents) gets its own pod of at least this size, never a default or warm one; it counts against max pods and the totals. Empty: heavy work is sized like any other."
       }
     },
     "pools": {

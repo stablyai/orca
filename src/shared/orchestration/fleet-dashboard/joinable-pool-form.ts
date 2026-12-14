@@ -7,7 +7,8 @@ import {
   onDemandSettings,
   podSlots,
   poolMode,
-  type JoinablePoolMode
+  type JoinablePoolMode,
+  type PoolVolumeOnRetire
 } from '../worker-join/pool-on-demand-settings'
 
 /** Pod sizes the dialog offers; any field stays editable after picking one. */
@@ -38,6 +39,8 @@ export type JoinablePoolForm = {
   persistentStorage: boolean
   storageClass: string
   storageGib: string
+  /** on-demand with persistent storage: a retired pod's volume is kept for the next pod, or deleted. */
+  volumeOnRetire: PoolVolumeOnRetire
   /** Pod disk (GiB); on-demand pods ask for it as ephemeral storage. */
   diskGib: string
   /** on-demand: warm pods kept ready, and pods at once. */
@@ -47,6 +50,10 @@ export type JoinablePoolForm = {
   maxCpu: string
   maxMemoryGib: string
   maxDiskGib: string
+  /** on-demand: the least pod heavy work gets; all empty: off. */
+  heavyCpu: string
+  heavyMemoryGib: string
+  heavyDiskGib: string
   /** on-demand: caps on all pods together; empty: none. */
   totalCpu: string
   totalMemoryGib: string
@@ -71,6 +78,9 @@ export function joinablePoolFormDefaults(workerImage: string | null): JoinablePo
     maxCpu: '',
     maxMemoryGib: '',
     maxDiskGib: '',
+    heavyCpu: '',
+    heavyMemoryGib: '',
+    heavyDiskGib: '',
     totalCpu: '',
     totalMemoryGib: '',
     idleTimeoutMinutes: String(DEFAULT_ON_DEMAND_SETTINGS.idleTimeoutMinutes),
@@ -81,7 +91,8 @@ export function joinablePoolFormDefaults(workerImage: string | null): JoinablePo
     agentsPerPod: '',
     persistentStorage: false,
     storageClass: '',
-    storageGib: String(STORAGE_GIB_PER_AGENT * 2)
+    storageGib: String(STORAGE_GIB_PER_AGENT * 2),
+    volumeOnRetire: 'reuse'
   }
 }
 
@@ -152,12 +163,16 @@ export function joinablePoolFormOf(pool: JoinablePool): JoinablePoolForm {
     persistentStorage: pool.persistentStorage ?? true,
     storageClass: pool.storageClass ?? '',
     storageGib: String(pool.storageGib),
+    volumeOnRetire: pool.volumeOnRetire ?? 'reuse',
     diskGib: pool.size.ephemeralMib ? gib(pool.size.ephemeralMib) : '',
     minIdle: String(onDemand.minIdle),
     maxPods: String(onDemand.maxPods),
     maxCpu: onDemand.maxSize ? String(onDemand.maxSize.cpu) : '',
     maxMemoryGib: onDemand.maxSize ? gib(onDemand.maxSize.memoryMib) : '',
     maxDiskGib: onDemand.maxSize?.ephemeralMib ? gib(onDemand.maxSize.ephemeralMib) : '',
+    heavyCpu: onDemand.heavySize ? String(onDemand.heavySize.cpu) : '',
+    heavyMemoryGib: onDemand.heavySize ? gib(onDemand.heavySize.memoryMib) : '',
+    heavyDiskGib: onDemand.heavySize?.ephemeralMib ? gib(onDemand.heavySize.ephemeralMib) : '',
     totalCpu: onDemand.totalCpu === null ? '' : String(onDemand.totalCpu),
     totalMemoryGib: onDemand.totalMemoryMib === null ? '' : gib(onDemand.totalMemoryMib),
     idleTimeoutMinutes: String(onDemand.idleTimeoutMinutes)
@@ -178,23 +193,24 @@ export function joinablePoolEditImpact(
     'managerMemoryMib',
     'networkPolicy'
   ] as const
+  // A field the edit does not carry keeps its stored value (the coordinator merges).
+  const changed = (k: keyof JoinablePoolInput) =>
+    after[k] !== undefined && JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null)
   const helm =
-    chartKeys.some((k) => JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null)) ||
+    chartKeys.some(changed) ||
+    // Absent is the chart's reuse.
+    (after.volumeOnRetire !== undefined &&
+      (before.volumeOnRetire ?? 'reuse') !== (after.volumeOnRetire ?? 'reuse')) ||
     (poolMode(before) === 'fixed' &&
       (before.maxMembers !== after.maxMembers ||
         JSON.stringify(before.size) !== JSON.stringify(after.size)))
-  const liveKeys = [
-    'onDemand',
-    'size',
-    'labels',
-    'trust',
-    'accepts',
-    'memberMaxWorkers',
-    'maxMembers'
-  ] as const
-  const live = liveKeys.some(
-    (k) => JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null)
-  )
+  const liveKeys = ['size', 'labels', 'trust', 'accepts', 'memberMaxWorkers', 'maxMembers'] as const
+  const kept = Object.entries(after.onDemand ?? {}).filter(([, value]) => value !== undefined)
+  const onDemandAfter = { onDemand: { ...onDemandSettings(before), ...Object.fromEntries(kept) } }
+  const live =
+    liveKeys.some((k) => JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null)) ||
+    (after.onDemand !== undefined &&
+      JSON.stringify(onDemandSettings(before)) !== JSON.stringify(onDemandSettings(onDemandAfter)))
   return { live, helm }
 }
 
@@ -232,6 +248,9 @@ export function readJoinablePoolForm(
   const maxCpu = optionalNumber(form.maxCpu)
   const maxMemory = optionalNumber(form.maxMemoryGib)
   const totalMemory = optionalNumber(form.totalMemoryGib)
+  const heavyCpu = optionalNumber(form.heavyCpu)
+  const heavyMemory = optionalNumber(form.heavyMemoryGib)
+  const heavyDisk = optionalNumber(form.heavyDiskGib)
   const parsed = JoinablePoolInputSchema.safeParse({
     name,
     mode: form.mode,
@@ -248,6 +267,15 @@ export function readJoinablePoolForm(
                     cpu: maxCpu ?? 64,
                     memoryMib: maxMemory === null ? 262_144 : Math.round(maxMemory * MIB_PER_GIB),
                     ephemeralMib: form.maxDiskGib.trim() ? mibOf(form.maxDiskGib) : 0
+                  },
+            // Any heavy field turns it on; CPU and RAM left empty take the default pod's.
+            heavySize:
+              heavyCpu === null && heavyMemory === null && heavyDisk === null
+                ? null
+                : {
+                    cpu: heavyCpu ?? Number(form.cpu),
+                    memoryMib: mibOf(heavyMemory === null ? form.memoryGib : form.heavyMemoryGib),
+                    ephemeralMib: heavyDisk === null ? 0 : mibOf(form.heavyDiskGib)
                   },
             totalCpu: optionalNumber(form.totalCpu),
             totalMemoryMib: totalMemory === null ? null : Math.round(totalMemory * MIB_PER_GIB),
@@ -267,7 +295,8 @@ export function readJoinablePoolForm(
     namespace: form.namespace.trim() || name,
     persistentStorage: form.persistentStorage,
     storageClass: form.persistentStorage ? form.storageClass.trim() || null : null,
-    storageGib: form.persistentStorage ? Number(form.storageGib) : 20
+    storageGib: form.persistentStorage ? Number(form.storageGib) : 20,
+    ...(onDemand && form.persistentStorage ? { volumeOnRetire: form.volumeOnRetire } : {})
   })
   if (!parsed.success) {
     const path = parsed.error.issues[0]?.path ?? []

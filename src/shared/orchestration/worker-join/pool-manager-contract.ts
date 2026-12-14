@@ -1,4 +1,5 @@
 import type { JoinablePoolSize } from './worker-join-contract'
+import type { PoolVolumeOnRetire } from './pool-on-demand-settings'
 import type { ObservedPoolPod, PoolPlanStatus, PoolPodCreate } from './pool-pod-plan'
 
 /** The chart values an on-demand pool's manager runs with (helm sets them, Orca cannot). */
@@ -9,7 +10,7 @@ export type PoolChartValues = {
   namespace: string
   persistence: boolean
   /** What a retired pod's volume does (persistence.onRetire); absent from older managers: reuse. */
-  volumeRetire?: 'reuse' | 'delete'
+  volumeRetire?: PoolVolumeOnRetire
   /** The chart's agentsPerPod; null or absent: Auto (by the pod's size). The pool's own setting wins. */
   agentsPerPod?: number | null
   storageClass: string | null

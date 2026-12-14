@@ -1,5 +1,6 @@
 import type { JoinablePool, JoinablePoolSize } from './worker-join-contract'
 import type { WorkNeeds } from '../hosts/host-resources-contract'
+import type { WorkWeight } from '../hosts/host-registry-contract'
 
 /** fixed: a StatefulSet of long-lived members. on-demand: a manager makes pods as agents need them. */
 /** Label of an on-demand pool's manager link: Orca mints it with the install command, never by hand. */
@@ -7,6 +8,10 @@ export const POOL_MANAGER_LINK_LABEL = 'orca:pool-manager'
 
 export const JOINABLE_POOL_MODES = ['fixed', 'on-demand'] as const
 export type JoinablePoolMode = (typeof JOINABLE_POOL_MODES)[number]
+
+/** The chart's persistence.onRetire: reuse keeps a retired pod's volume for the next pod; delete frees it. */
+export const POOL_VOLUME_ON_RETIRE = ['reuse', 'delete'] as const
+export type PoolVolumeOnRetire = (typeof POOL_VOLUME_ON_RETIRE)[number]
 
 /** What the manager of an on-demand pool reads from the coordinator; changes apply live. */
 export type OnDemandPoolSettings = {
@@ -16,6 +21,8 @@ export type OnDemandPoolSettings = {
   maxPods: number
   /** The largest pod one start may ask for; null: no cap beyond the pool's totals. */
   maxSize: JoinablePoolSize | null
+  /** Heavy work gets a pod of at least this size, never a default or warm one; null: off. */
+  heavySize?: JoinablePoolSize | null
   /** Caps on what all pods ask for together; null: none. */
   totalCpu: number | null
   totalMemoryMib: number | null
@@ -33,6 +40,7 @@ export const DEFAULT_ON_DEMAND_SETTINGS: OnDemandPoolSettings = {
   minIdle: 1,
   maxPods: 5,
   maxSize: null,
+  heavySize: null,
   totalCpu: null,
   totalMemoryMib: null,
   idleTimeoutMinutes: 30
@@ -98,6 +106,43 @@ export function podSizeForStart(
     memoryMib: Math.round(clamp(memoryMib, maxSize?.memoryMib)),
     ephemeralMib: Math.round(clamp(ephemeralMib, maxSize?.ephemeralMib || undefined))
   }
+}
+
+/** Each dimension at the larger of the two. */
+export const largerPodSize = (a: JoinablePoolSize, b: JoinablePoolSize): JoinablePoolSize => ({
+  cpu: Math.max(a.cpu, b.cpu),
+  memoryMib: Math.max(a.memoryMib, b.memoryMib),
+  ephemeralMib: Math.max(a.ephemeralMib, b.ephemeralMib)
+})
+
+/** The per-pod maximum, raised to the heavy size where that is larger; null: no cap. */
+export function effectiveMaxSize(
+  settings: Pick<OnDemandPoolSettings, 'maxSize' | 'heavySize'>
+): JoinablePoolSize | null {
+  const { maxSize, heavySize } = settings
+  if (!maxSize || !heavySize) {
+    return maxSize
+  }
+  // Disk 0 on the maximum is no disk cap; it stays so.
+  return {
+    ...largerPodSize(maxSize, heavySize),
+    ...(maxSize.ephemeralMib ? {} : { ephemeralMib: 0 })
+  }
+}
+
+/** The pod one start of this weight gets: heavy work at least the pool's heavy size when it has one. */
+export function podSizeForWork(
+  weight: WorkWeight,
+  needs: Pick<WorkNeeds, 'cpu' | 'ramMib' | 'diskMib'>,
+  source: StartSizeSource,
+  defaultSize: JoinablePoolSize,
+  settings: Pick<OnDemandPoolSettings, 'maxSize' | 'heavySize'>
+): JoinablePoolSize {
+  if (weight !== 'heavy' || !settings.heavySize) {
+    return podSizeForStart(needs, source, defaultSize, settings.maxSize)
+  }
+  const size = podSizeForStart(needs, source, defaultSize, effectiveMaxSize(settings))
+  return largerPodSize(size, settings.heavySize)
 }
 
 /** a holds at least b in every dimension (disk 0 means unset: any disk will do). */

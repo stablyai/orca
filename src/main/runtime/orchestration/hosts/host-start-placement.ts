@@ -181,9 +181,13 @@ export async function placeBySelector(
       }
       const placed = key ? claimHostPlacement(db, key, pin) : pin
       settlePoolDemand(demandKey)
-      const notes = [planDrift(verdict, placement.prefer, environmentId), grown?.note].filter(
-        (n): n is string => !!n
-      )
+      const notes = [
+        planDrift(verdict, placement.prefer, environmentId),
+        grown?.note,
+        weight === 'heavy' && chosen?.heavyPod === true
+          ? `Heavy work: ${chosen.name} is a heavy pod of its pool.`
+          : null
+      ].filter((n): n is string => !!n)
       const explanation = {
         ...explainPlacement(on, needs, verdict, chosen?.environmentId ?? null),
         ...(notes.length > 0 ? { note: notes.join(' ') } : {})

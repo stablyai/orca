@@ -1,7 +1,8 @@
 import type { OrchestrationDb } from '../orchestration-db'
 import type {
   JoinablePool,
-  JoinablePoolInput
+  JoinablePoolInput,
+  JoinablePoolSize
 } from '../../../../../shared/orchestration/worker-join/worker-join-contract'
 import { JoinablePoolInputSchema } from '../../../../../shared/orchestration/worker-join/worker-join-params'
 
@@ -44,8 +45,14 @@ export function getJoinablePool(db: OrchestrationDb, name: string): JoinablePool
 export function createJoinablePool(db: OrchestrationDb, input: JoinablePoolInput): JoinablePool {
   const { name, ...parsed } = JoinablePoolInputSchema.parse(input)
   // An edit from the form keeps what the manager last reported.
-  const runningImage = parsed.runningImage ?? getJoinablePool(db, name)?.runningImage
-  const config = runningImage ? { ...parsed, runningImage } : parsed
+  const stored = getJoinablePool(db, name)
+  const runningImage = parsed.runningImage ?? stored?.runningImage
+  const podSizes = parsed.podSizes ?? stored?.podSizes
+  const config = {
+    ...parsed,
+    ...(runningImage ? { runningImage } : {}),
+    ...(podSizes ? { podSizes } : {})
+  }
   db.db
     .prepare(
       `INSERT INTO joinable_pools (name, config, created_at)
@@ -53,11 +60,30 @@ export function createJoinablePool(db: OrchestrationDb, input: JoinablePoolInput
        ON CONFLICT(name) DO UPDATE SET config = excluded.config`
     )
     .run(name, JSON.stringify(config))
-  const stored = getJoinablePool(db, name)
-  if (!stored) {
+  const saved = getJoinablePool(db, name)
+  if (!saved) {
     throw new Error('Joinable pool was not stored')
   }
-  return stored
+  return saved
+}
+
+/** Records the pod sizes its manager reported (by pod name); false when they did not change. */
+export function notePoolPodSizes(
+  db: OrchestrationDb,
+  name: string,
+  podSizes: Record<string, JoinablePoolSize>
+): boolean {
+  const pool = getJoinablePool(db, name)
+  if (!pool || JSON.stringify(pool.podSizes ?? {}) === JSON.stringify(podSizes)) {
+    return false
+  }
+  const { createdAt: _createdAt, ...input } = pool
+  const parsed = JoinablePoolInputSchema.safeParse({ ...input, podSizes })
+  if (!parsed.success) {
+    return false
+  }
+  createJoinablePool(db, parsed.data)
+  return true
 }
 
 export function deleteJoinablePool(db: OrchestrationDb, name: string): boolean {
