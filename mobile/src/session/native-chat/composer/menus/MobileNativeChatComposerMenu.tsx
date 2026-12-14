@@ -26,7 +26,7 @@ export type ComposerMenuRow =
 
 /** The chat's host's bots under `@`, and one level down a bot's chats. */
 export type MentionBotRow =
-  | { kind: 'bot'; id: string; bot: MentionBot; chats: boolean }
+  | { kind: 'bot'; id: string; bot: MentionBot; chats: boolean; section: 'recent' | 'bots' }
   | { kind: 'bot-back'; id: string; bot: MentionBot }
   | { kind: 'bot-chat'; id: string; bot: MentionBot; chat: BotChatRow }
   | {
@@ -45,12 +45,40 @@ export function isMentionBotRow(row: ComposerMenuRow): row is MentionBotRow {
   )
 }
 
-const HEADINGS: Partial<Record<ComposerMenuRow['kind'], string>> = {
-  command: 'Commands',
-  skill: 'Skills',
-  file: 'Files',
-  member: 'Agents',
-  bot: 'Agents'
+type HeadingGroup = 'command' | 'skill' | 'file' | 'member' | 'recent' | 'bots'
+
+function headingGroupOf(row: ComposerMenuRow | undefined): HeadingGroup | null {
+  if (!row) {
+    return null
+  }
+  switch (row.kind) {
+    case 'command':
+    case 'skill':
+    case 'file':
+    case 'member':
+      return row.kind
+    case 'bot':
+      return row.section
+    default:
+      return null
+  }
+}
+
+function headingLabel(group: HeadingGroup, t: ReturnType<typeof useMobileTranslation>): string {
+  switch (group) {
+    case 'command':
+      return t('components.native-chat.composer.commands', 'Commands')
+    case 'skill':
+      return t('components.native-chat.composer.skills', 'Skills')
+    case 'file':
+      return t('components.native-chat.composer.files', 'Files')
+    case 'member':
+      return t('components.native-chat.composer.agents', 'Agents')
+    case 'recent':
+      return t('components.native-chat.composer.recent', 'Recent')
+    case 'bots':
+      return t('components.native-chat.composer.bots', 'Bots')
+  }
 }
 
 export function MobileNativeChatComposerSuggestions({
@@ -87,6 +115,7 @@ export function MobileNativeChatComposerMenu({
   nestedScrollEnabled?: boolean
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
   return (
     <View testID="native-chat-composer-menu-card" style={styles.card}>
       <ScrollView
@@ -95,7 +124,11 @@ export function MobileNativeChatComposerMenu({
         style={styles.scroll}
       >
         {rows.map((row, index) => {
-          const heading = rows[index - 1]?.kind !== row.kind ? HEADINGS[row.kind] : undefined
+          const group = headingGroupOf(row)
+          const heading =
+            group !== null && headingGroupOf(rows[index - 1]) !== group
+              ? headingLabel(group, t)
+              : undefined
           return (
             <View key={row.id}>
               {heading ? <Text style={styles.heading}>{heading}</Text> : null}

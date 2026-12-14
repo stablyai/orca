@@ -1955,6 +1955,12 @@
         "showMoreFiles": "Show {{count}} more"
       },
       "composer": {
+        "commands": "Commands",
+        "skills": "Skills",
+        "agents": "Agents",
+        "recent": "Recent",
+        "bots": "Bots",
+        "files": "Files",
         "planMode": "Plan",
         "exitPlanMode": "Exit plan mode",
         "pastedTextLabel": "Pasted text",

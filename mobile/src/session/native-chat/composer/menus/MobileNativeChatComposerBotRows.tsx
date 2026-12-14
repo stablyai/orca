@@ -35,7 +35,7 @@ export function MobileNativeChatComposerBotRow({
           ? t('bots.chat.mentionOwnChats', 'Your other chats')
           : null
       return (
-        <View style={[styles.row, bot.paused && styles.dimmed]}>
+        <View style={styles.row}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={note ? `${bot.name}, ${note}` : bot.name}
@@ -46,7 +46,7 @@ export function MobileNativeChatComposerBotRow({
           >
             <MobileBotAvatar avatar={bot.avatar} size={20} />
             <View style={styles.body}>
-              <Text style={styles.name} numberOfLines={1}>
+              <Text style={[styles.name, bot.paused && styles.dimmed]} numberOfLines={1}>
                 {bot.name}
               </Text>
               {note ? (
