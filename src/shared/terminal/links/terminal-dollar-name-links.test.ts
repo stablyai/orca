@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest'
+import { extractTerminalFileLinkReadings } from './terminal-links'
+import { readingsAt } from './terminal-file-link-readings.test-support'
+
+describe('terminal paths with a $ in a name', () => {
+  it.each([
+    ['src/routes/$postId.tsx', 'src/routes/$postId.tsx', null, null],
+    ['app/routes/users.$id.tsx:12:5 - error TS2304', 'app/routes/users.$id.tsx', 12, 5],
+    ['at /repo/src/$team/$postId/edit.tsx:3', '/repo/src/$team/$postId/edit.tsx', 3, null],
+    ['(build/Outer$Inner.class)', 'build/Outer$Inner.class', null, null]
+  ])('guesses the whole path in %s', (lineText, pathText, line, column) => {
+    const whole = { pathText, line, column }
+    expect(readingsAt(lineText, lineText.indexOf(pathText))).toContainEqual(whole)
+    expect(readingsAt(lineText, lineText.lastIndexOf('$') + 1)).toContainEqual(whole)
+  })
+
+  it('guesses the repo-root path of a git diff header', () => {
+    expect(
+      extractTerminalFileLinkReadings('+++ b/src/routes/$postId.tsx').repoRootGuesses
+    ).toMatchObject([{ pathText: 'src/routes/$postId.tsx', startIndex: 6, endIndex: 28 }])
+  })
+
+  it('never offers a $ path without the host check', () => {
+    const { links } = extractTerminalFileLinkReadings('rm -rf build/$TARGET/a.ts $HOME/b.ts')
+    expect(links.filter((link) => link.pathText.includes('$'))).toEqual([])
+  })
+})

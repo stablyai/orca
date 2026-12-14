@@ -5,8 +5,11 @@ import {
 import { sliceCandidatePastRootSegments } from '../../file-access/cross-platform-path'
 import { resolveExplicitFileLinkTarget } from '../../file-links/explicit-file-link-target'
 import { detectBareFilenameLinks } from './terminal-bare-file-link-detection'
+import { readDollarNameRange } from './terminal-dollar-name-path'
 import {
   hasPathSeparator,
+  LOCAL_PATH_CHAR,
+  LOCAL_PATH_LOCATION,
   mergeTerminalFileLinkRanges,
   readParenthesizedTerminalPathRange,
   toParsedTerminalFileLink,
@@ -21,7 +24,6 @@ import {
 } from './terminal-spaced-path-candidates'
 import { detectTerminalFileUriLinks } from './terminal-file-uri-link'
 import { createTerminalLineSuffixReader } from './terminal-file-link-line-suffix'
-import { TERMINAL_LINE_HASH_FRAGMENT } from './terminal-file-url-target'
 import { detectTerminalMarkdownFileLinks } from './terminal-markdown-file-links'
 
 export type ParsedTerminalFileLink = {
@@ -47,8 +49,7 @@ const RELATIVE_WORD_ROOT = String.raw`[\p{L}\p{N}\p{M}._-]+[\\/]`
 // Why an ASCII boundary: `psql:/a.sql:12` ends a word in `l:`, not drive L; CJK prose (`见C:\a.ts`) still starts a drive.
 const ASCII_WORD_CHAR = '[A-Za-z0-9_]'
 const LOCAL_PATH_ROOTS = String.raw`~[\\/]|[\\/]|\.{1,2}[\\/]|(?<!${ASCII_WORD_CHAR})[A-Za-z]:[\\/]|${RELATIVE_WORD_ROOT}`
-const LOCAL_PATH_CHAR = String.raw`[\p{L}\p{N}\p{M}._~\-/%+@\\()[\]\u30FB\uFF65\u301C\uFF5E]`
-const LOCAL_PATH_BODY = String.raw`${LOCAL_PATH_CHAR}*(?::\d+)?(?::\d+)?(?:${TERMINAL_LINE_HASH_FRAGMENT})?`
+const LOCAL_PATH_BODY = `${LOCAL_PATH_CHAR}*${LOCAL_PATH_LOCATION}`
 // Why: only a Windows host reads URL-style `/E:/…` (rendered Markdown) as one drive path; POSIX keeps `/a:/b` as a `:` list.
 const WINDOWS_ROOTED_DRIVE_ROOT = String.raw`\/[A-Za-z]:\/`
 // Why: a UNC host or share may end in `$` (`\\wsl$`, `\\server\C$`); elsewhere `$` stays shell text (`$HOME`, `$Recycle.Bin`).
@@ -164,6 +165,7 @@ function detectLocalPathLinks(
   }
   let grownWordEndIndex = 0
   let matchEndIndex = 0
+  let dollarPathEndIndex = 0
   const pathRegex = windowsHost ? WINDOWS_HOST_LOCAL_PATH_REGEX : LOCAL_PATH_REGEX
   for (const match of lineText.matchAll(pathRegex)) {
     const rawStart = match.index ?? 0
@@ -192,7 +194,17 @@ function detectLocalPathLinks(
         spacedPaths.push(readingLink)
       }
     }
-    const gitDiffUnprefixed = readGitDiffUnprefixedRange(lineText, range)
+    // Why: a path inside an earlier `$` path shares its end; rereading would rescan the rest of the word.
+    const dollarPath =
+      rawStart < dollarPathEndIndex ? null : readDollarNameRange(lineText, rawStart, matchEndIndex)
+    if (dollarPath) {
+      dollarPathEndIndex = dollarPath.endIndex
+    }
+    const dollarLink = dollarPath ? toParsedTerminalFileLink(dollarPath) : null
+    if (dollarLink) {
+      spacedPaths.push(dollarLink)
+    }
+    const gitDiffUnprefixed = readGitDiffUnprefixedRange(lineText, dollarPath ?? range)
     const gitDiffLink = gitDiffUnprefixed ? toParsedTerminalFileLink(gitDiffUnprefixed) : null
     if (gitDiffLink) {
       repoRootPaths.push(gitDiffLink)
