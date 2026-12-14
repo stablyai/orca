@@ -1,5 +1,6 @@
 import type { Editor, EditorEvents } from '@tiptap/core'
 import type { EditorView } from '@tiptap/pm/view'
+import { keepRichMarkdownScrollAnchorOnResize } from './rich-markdown-width-scroll-anchor'
 
 type Scroll = () => void
 type Handoff = { source: EventTarget | null; top: number; left: number; id: number }
@@ -57,7 +58,12 @@ export function attachRichMarkdownViewport(
   root: HTMLElement,
   container: HTMLElement
 ): () => void {
-  return new RichMarkdownViewport(editor, root, container).retire
+  const viewport = new RichMarkdownViewport(editor, root, container)
+  const releaseScrollAnchor = keepRichMarkdownScrollAnchorOnResize(editor, container)
+  return () => {
+    releaseScrollAnchor()
+    viewport.retire()
+  }
 }
 
 class RichMarkdownViewport {
