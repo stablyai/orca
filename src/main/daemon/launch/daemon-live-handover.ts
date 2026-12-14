@@ -11,10 +11,7 @@ import {
   liveHandoverDeclineReason,
   logKeepingRunningDaemon
 } from './daemon-live-handover-gate'
-import {
-  releaseDaemonAdoptionLease,
-  takeDaemonAdoptionLeaseRelease
-} from './daemon-endpoint-adoption'
+import { releaseDaemonAdoptionLease } from './daemon-endpoint-adoption'
 import {
   abortExportedHandover,
   canHandOverWindowsSource,
@@ -33,25 +30,6 @@ export { liveHandoverDeclineReason }
 
 const HANDOVER_CONNECT_TIMEOUT_MS = 5_000
 const HANDOVER_RPC_TIMEOUT_MS = 15_000
-
-export function createSameProtocolHandoverAttempt(
-  params: Parameters<typeof trySameProtocolDaemonHandover>[0] & {
-    leaseHandle: (handle: DaemonProcessHandle) => Promise<DaemonProcessHandle>
-  }
-): () => Promise<DaemonProcessHandle | null> {
-  return async () => {
-    const handle = await trySameProtocolDaemonHandover(params)
-    if (!handle) {
-      return null
-    }
-    const releaseStagingLease = takeDaemonAdoptionLeaseRelease(handle)
-    try {
-      return await params.leaseHandle(handle)
-    } finally {
-      releaseStagingLease?.()
-    }
-  }
-}
 
 export type StagedDaemonLaunchFn = (
   stagingSocketPath: string,
