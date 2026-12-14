@@ -34,7 +34,9 @@ import {
 const mode = process.argv[2]
 const url = process.argv[3]
 const certB = process.env.TEST_CERT_B ?? ''
-enableOsTrustForOrcaRequests()
+if (mode !== 'sync-throwing-fetch' && mode !== 'async-rejecting-fetch') {
+  enableOsTrustForOrcaRequests()
+}
 
 if (mode === 'global-dispatcher') {
   const { Agent, setGlobalDispatcher } = createRequire(${JSON.stringify(HELPER_URL)})('undici')
@@ -69,6 +71,24 @@ if (mode === 'global-dispatcher') {
     rejected = true
   }
   process.stdout.write(JSON.stringify({ ca: ca ?? null, rejected }))
+} else if (mode === 'sync-throwing-fetch') {
+  globalThis.fetch = () => {
+    throw new Error('custom fetch sync failure')
+  }
+  let threw = false
+  try {
+    enableOsTrustForOrcaRequests()
+  } catch {
+    threw = true
+  }
+  const ca = await getOsTrustCa()
+  process.stdout.write(JSON.stringify({ threw, ca: ca ?? null }))
+} else if (mode === 'async-rejecting-fetch') {
+  globalThis.fetch = () => Promise.reject(new Error('custom fetch async rejection'))
+  enableOsTrustForOrcaRequests()
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  const ca = await getOsTrustCa()
+  process.stdout.write(JSON.stringify({ ca: ca ?? null }))
 } else if (mode === 'default-dispatcher') {
   const res1 = await directFetchWithOsTrust(url)
   const res2 = await directFetchWithOsTrust(url)
@@ -288,38 +308,53 @@ setGlobalDispatcher(
     const url = `https://127.0.0.1:${httpsPort}/`
     const env = cleanProbeEnv({ TEST_CERT_B: fixtureCertB })
 
-    const [defaultRun, restrictedGlobalRun, factoryGlobalRun, preloadFactoryRun, postRestrictRun] =
-      await Promise.all([
-        execFileAsync(process.execPath, [handshakeProbePath, 'default-dispatcher', url], {
+    const [
+      defaultRun,
+      restrictedGlobalRun,
+      factoryGlobalRun,
+      preloadFactoryRun,
+      syncThrowRun,
+      asyncRejectRun,
+      postRestrictRun
+    ] = await Promise.all([
+      execFileAsync(process.execPath, [handshakeProbePath, 'default-dispatcher', url], {
+        env,
+        cwd: workDir
+      }),
+      execFileAsync(process.execPath, [handshakeProbePath, 'global-dispatcher', url], {
+        env,
+        cwd: workDir
+      }),
+      execFileAsync(process.execPath, [handshakeProbePath, 'factory-dispatcher', url], {
+        env,
+        cwd: workDir
+      }),
+      execFileAsync(
+        process.execPath,
+        [
+          `--import=${pathToFileURL(preloadDispatcherPath).href}`,
+          handshakeProbePath,
+          'preload-factory-dispatcher',
+          url
+        ],
+        {
           env,
           cwd: workDir
-        }),
-        execFileAsync(process.execPath, [handshakeProbePath, 'global-dispatcher', url], {
-          env,
-          cwd: workDir
-        }),
-        execFileAsync(process.execPath, [handshakeProbePath, 'factory-dispatcher', url], {
-          env,
-          cwd: workDir
-        }),
-        execFileAsync(
-          process.execPath,
-          [
-            `--import=${pathToFileURL(preloadDispatcherPath).href}`,
-            handshakeProbePath,
-            'preload-factory-dispatcher',
-            url
-          ],
-          {
-            env,
-            cwd: workDir
-          }
-        ),
-        execFileAsync(process.execPath, [handshakeProbePath, 'post-resolution-restrict', url], {
-          env,
-          cwd: workDir
-        })
-      ])
+        }
+      ),
+      execFileAsync(process.execPath, [handshakeProbePath, 'sync-throwing-fetch', url], {
+        env,
+        cwd: workDir
+      }),
+      execFileAsync(process.execPath, [handshakeProbePath, 'async-rejecting-fetch', url], {
+        env,
+        cwd: workDir
+      }),
+      execFileAsync(process.execPath, [handshakeProbePath, 'post-resolution-restrict', url], {
+        env,
+        cwd: workDir
+      })
+    ])
 
     const defaultOut: { status1: number; status2: number } = JSON.parse(defaultRun.stdout)
     const restrictedGlobalOut: { rejected: boolean } = JSON.parse(restrictedGlobalRun.stdout)
@@ -327,6 +362,8 @@ setGlobalDispatcher(
     const preloadFactoryOut: { ca: string[] | null; rejected: boolean } = JSON.parse(
       preloadFactoryRun.stdout
     )
+    const syncThrowOut: { threw: boolean; ca: string[] | null } = JSON.parse(syncThrowRun.stdout)
+    const asyncRejectOut: { ca: string[] | null } = JSON.parse(asyncRejectRun.stdout)
     const postRestrictOut: {
       firstCount: number
       firstStatus: number
@@ -340,6 +377,9 @@ setGlobalDispatcher(
     expect(factoryGlobalOut.rejected).toBe(true)
     expect(preloadFactoryOut.ca).toBeNull()
     expect(preloadFactoryOut.rejected).toBe(true)
+    expect(syncThrowOut.threw).toBe(false)
+    expect(syncThrowOut.ca).toBeNull()
+    expect(asyncRejectOut.ca).toBeNull()
     expect(postRestrictOut.firstCount).toBeGreaterThan(0)
     expect(postRestrictOut.firstStatus).toBe(200)
     expect(postRestrictOut.secondCa).toBeNull()

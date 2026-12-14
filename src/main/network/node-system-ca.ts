@@ -97,8 +97,15 @@ export function enableOsTrustForOrcaRequests(): void {
       return
     }
     // Trigger Node's built-in lazy global dispatcher so later setGlobalDispatcher() calls are detectable by identity.
+    // On any throw or rejection from a custom global fetch, fail safe and skip Orca OS trust.
     if (typeof globalThis.fetch === 'function') {
-      void Promise.resolve(globalThis.fetch('data:,')).catch(() => {})
+      try {
+        void Promise.resolve(globalThis.fetch('data:,')).catch(() => {
+          enabled = false
+        })
+      } catch {
+        return
+      }
     }
     startupGlobalDispatcher = Reflect.get(globalThis, UNDICI_GLOBAL_DISPATCHER_SYMBOL)
   }
