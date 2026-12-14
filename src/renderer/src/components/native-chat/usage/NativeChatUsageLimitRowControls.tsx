@@ -6,7 +6,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -197,12 +196,13 @@ function UsageLimitResumeMenuTool({
                 time: autoTime ?? ownResetTime
               })
             : defaultLabel
+  const selected = switchingOn ? 'switch' : autoContinueOn ? 'reset' : ''
   const resumeLabel = ownResetTime
     ? t(
         'components.native-chat.usageLimitActions.resumeOnResetAt',
         'Resume when usage resets ({{time}})',
         {
-          time: ownResetTime
+          time: labeled ? ownResetTime.replace(/\s/g, '\u00a0') : ownResetTime
         }
       )
     : t('components.native-chat.usageLimitActions.resumeOnReset', 'Resume when usage resets')
@@ -217,6 +217,12 @@ function UsageLimitResumeMenuTool({
       }
     })
   }
+  const switchClass = labeled
+    ? 'flex min-w-0 flex-1 flex-col py-[3px] leading-snug'
+    : 'inline-flex items-center gap-1.5'
+  const resetClass = labeled ? 'py-[3px] leading-snug font-medium text-foreground' : undefined
+  const Choice = labeled ? DropdownMenuItem : DropdownMenuRadioItem
+  const choiceProps = labeled ? { role: 'menuitemradio' as const } : { indicator: 'check' as const }
   return (
     <DropdownMenu
       modal={false}
@@ -257,37 +263,37 @@ function UsageLimitResumeMenuTool({
         align={labeled ? 'start' : 'end'}
         className={
           labeled
-            ? 'w-64 max-w-[calc(100vw-1rem)] max-h-[min(20rem,var(--radix-dropdown-menu-content-available-height))]'
+            ? 'w-72 max-w-[calc(100vw-1rem)] max-h-[min(20rem,var(--radix-dropdown-menu-content-available-height))]'
             : undefined
         }
         data-usage-limit-portal={portalOwnerId ?? ''}
         onCloseAutoFocus={(e) => (closing || !isKeyboardOrVirtualFocus()) && e.preventDefault()}
       >
         {labeled && (
-          <DropdownMenuLabel>
-            {defaultLabel} · {t('components.settings.hostScope.thisComputer', 'This computer')}
-          </DropdownMenuLabel>
+          <div className="flex flex-wrap justify-between gap-x-2 px-2.5 pt-1.5 pb-1 text-2xs text-muted-foreground">
+            <span className="font-medium">{defaultLabel}</span>
+            <span className="font-normal text-muted-foreground/75">
+              {t('components.settings.hostScope.thisComputer', 'This computer')}
+            </span>
+          </div>
         )}
-        <DropdownMenuRadioGroup value={switchingOn ? 'switch' : autoContinueOn ? 'reset' : ''}>
-          <DropdownMenuRadioItem
+        <DropdownMenuRadioGroup value={selected}>
+          <Choice
             value="switch"
-            indicator="check"
+            {...choiceProps}
+            aria-checked={selected === 'switch'}
             disabled={busy}
             onSelect={() => pick(turnOnAutomaticAccountSwitching, true)}
           >
-            <span
-              className={
-                labeled ? 'flex min-w-0 flex-col gap-1' : 'inline-flex items-center gap-1.5'
-              }
-            >
-              <span>
+            <span className={switchClass}>
+              <span className={labeled ? 'font-medium text-foreground' : undefined}>
                 {t(
                   'components.native-chat.usageLimitActions.switchAccountsAutomatically',
                   'Switch accounts automatically'
                 )}
               </span>
               {labeled ? (
-                <span className="text-xs text-muted-foreground">
+                <span className="mt-0.5 text-xs leading-snug text-muted-foreground">
                   {t(
                     'accounts.directory.auto',
                     'Try the next eligible account when a usage limit is reached.'
@@ -299,26 +305,27 @@ function UsageLimitResumeMenuTool({
                 </span>
               ) : null}
             </span>
-          </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem
+            {labeled && switchingOn && <Check className="size-3.5 shrink-0" />}
+          </Choice>
+          <Choice
             value="reset"
-            indicator="check"
+            {...choiceProps}
+            aria-checked={selected === 'reset'}
             disabled={busy}
             onSelect={() => pick(selectResumeOnUsageReset)}
           >
-            {resumeLabel}
-          </DropdownMenuRadioItem>
+            <span className={resetClass}>{resumeLabel}</span>
+            {labeled && selected === 'reset' && <Check className="ml-auto size-3.5 shrink-0" />}
+          </Choice>
         </DropdownMenuRadioGroup>
         {auto.kind === 'scheduled' ? (
           <>
             {!labeled && <DropdownMenuSeparator />}
-            <DropdownMenuItem inset disabled={busy} onSelect={auto.cancel}>
+            <DropdownMenuItem inset={!labeled} disabled={busy} onSelect={auto.cancel}>
               {t(
                 'components.native-chat.usageLimitActions.cancelAt',
                 "Don't continue at {{time}}",
-                {
-                  time: autoTime
-                }
+                { time: autoTime }
               )}
             </DropdownMenuItem>
           </>

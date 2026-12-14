@@ -122,6 +122,7 @@ it.each([true, false])(
         <UsageLimitAutoContinueTool
           auto={{ kind: 'off', resume }}
           autoTime="3:00 PM"
+          ownResetTime="3:00 PM"
           canAutoSwitch
           labeled
           portalOwnerId="card"
@@ -137,6 +138,10 @@ it.each([true, false])(
     expect(
       choice.closest('[data-usage-limit-portal]')?.getAttribute('data-usage-limit-portal')
     ).toBe('card')
+    const reset = screen.getByRole('menuitemradio', { name: /Resume when usage resets/ })
+    expect(reset.getAttribute('aria-checked')).toBe('true')
+    expect(reset.textContent).toContain('3:00\u00a0PM')
+    expect(choice.getAttribute('aria-checked')).toBe('false')
     expect(screen.queryByText('Recommended')).toBeNull()
     fireEvent.click(choice)
     expect(trigger.getAttribute('aria-disabled')).toBe('true')

@@ -351,3 +351,24 @@ export const codexAutoSwitchUnavailable = fixture(
   { ...codexLimit, autoSwitch: false, auto: 'off' },
   { widths }
 )
+
+export const codexAutoSwitchMenu = defineFixture({
+  ...fixture(
+    { ...codexLimit, auto: 'off' },
+    {
+      widths,
+      interact: (frame) => {
+        frame
+          .querySelector('button[aria-pressed][aria-haspopup="menu"]')
+          ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+      }
+    }
+  ),
+  store: {
+    settings: {
+      ...getDefaultSettings('/home/fixture'),
+      automaticAccountSwitching: false,
+      nativeChatAutoContinueAfterUsageLimit: true
+    }
+  }
+})
