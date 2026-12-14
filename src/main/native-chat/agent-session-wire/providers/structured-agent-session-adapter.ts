@@ -271,6 +271,13 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     fence: number
     executionOptions?: AgentSessionExecutionOptions
   }): boolean
+  /** The live child runs an older CLI binary or version than the currently installed one;
+   *  `'pending'` means a reattached replay must finish acking before replacement. */
+  requiresCliUpgradeRestart?(
+    sessionId: string,
+    fence: number,
+    owesWork: () => Promise<boolean>
+  ): Promise<boolean | 'pending'> | boolean
   /** Captures only this input's pending answer/output in the supplied live acquisition. */
   capturePendingOutput?(input: {
     sessionId: string
