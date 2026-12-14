@@ -8637,7 +8637,7 @@
           "updateAction_many": "Обновить {{count}} навыков"
         },
         "SkillUpdateRow": {
-          "replaceWithOrca": "Заменить копией из Orca (с резервной копией)"
+          "replaceWithOrca": "Заменить копией из этой версии Orca (с резервной копией)"
         },
         "SkillFreshnessStatusPill": {
           "updateAvailable": "Доступно обновление",
