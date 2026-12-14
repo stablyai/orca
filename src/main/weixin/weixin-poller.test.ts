@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { WeixinMessage } from './weixin-api-types'
 import { WEIXIN_SESSION_PAUSE_MS, WeixinPollerManager } from './weixin-poller'
 import { WeixinStateStore } from './weixin-state-store'
@@ -24,15 +24,12 @@ describe('WeixinPollerManager', () => {
     return new WeixinStateStore(join(dir, 'state.json'), { persistDebounceMs: 0 })
   }
 
-  async function waitFor(check: () => boolean, timeoutMs = 3000): Promise<void> {
-    const start = Date.now()
-    while (!check()) {
-      if (Date.now() - start > timeoutMs) {
-        throw new Error('timed out')
+  const waitFor = (check: () => boolean): Promise<void> =>
+    vi.waitFor(() => {
+      if (!check()) {
+        throw new Error('not yet')
       }
-      await new Promise((resolve) => setTimeout(resolve, 5))
-    }
-  }
+    })
 
   it('polls from the saved cursor and keeps it when a batch handler fails', async () => {
     const { FakeWeixinServer } = await import('./__tests__/fake-weixin-server')
@@ -55,7 +52,8 @@ describe('WeixinPollerManager', () => {
       }
     })
     try {
-      fake.queueUpdates([{ message_id: 11 } as WeixinMessage], 'cursor-1')
+      const update: WeixinMessage = { message_id: 11 }
+      fake.queueUpdates([update], 'cursor-1')
       manager.startAccount({ ilinkBotId: ACCOUNT, botId: 'bot-1', botToken: TOKEN, baseUrl })
       await waitFor(() => handled.length === 1)
       expect(handled).toEqual([[11]])
@@ -116,11 +114,14 @@ describe('WeixinPollerManager', () => {
     try {
       manager.startAccount({ ilinkBotId: ACCOUNT, botId: 'bot-1', botToken: TOKEN, baseUrl })
       await waitFor(() => manager.getState(ACCOUNT) === 'connected')
-      const before = fake.recordedCalls().filter((c) => c.path.endsWith('getupdates')).length
+      const polls = () => fake.recordedCalls().filter((c) => c.path.endsWith('getupdates')).length
+      expect(polls()).toBeGreaterThan(0)
       await manager.stopAccount(ACCOUNT)
+      expect(manager.getState(ACCOUNT)).toBe('disconnected')
+      const settled = polls()
+      // ast-grep-ignore: test-no-real-time-wait -- proving a stopped poller makes no new call needs a quiet window
       await new Promise((resolve) => setTimeout(resolve, 60))
-      const after = fake.recordedCalls().filter((c) => c.path.endsWith('getupdates')).length
-      expect(after).toBe(before)
+      expect(polls()).toBe(settled)
       expect(manager.getState(ACCOUNT)).toBe('disconnected')
     } finally {
       await fake.close()

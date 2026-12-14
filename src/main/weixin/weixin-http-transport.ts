@@ -1,5 +1,6 @@
 // Minimal JSON-over-HTTPS transport for the Weixin bot API: official hosts only, no SDK, no bridge.
 import {
+  isWeixinRecord,
   loopbackWeixinBaseUrl,
   trustedWeixinBaseUrl,
   WEIXIN_APP_ID,
@@ -188,10 +189,10 @@ export class WeixinHttpTransport {
 
 /** Response codes the protocol documents as failures, checked the way each endpoint's client does. */
 export function weixinBusinessError(body: unknown): { ret: number; message: string } | null {
-  if (typeof body !== 'object' || body === null) {
+  if (!isWeixinRecord(body)) {
     return null
   }
-  const record = body as Record<string, unknown>
+  const record = body
   const ret = typeof record.ret === 'number' ? record.ret : undefined
   const errcode = typeof record.errcode === 'number' ? record.errcode : undefined
   const code = ret !== undefined && ret !== 0 ? ret : errcode

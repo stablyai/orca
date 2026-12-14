@@ -8,8 +8,8 @@ import type { ConnectorGitHubInstallations } from '../connector-cloud/connector-
 import type { InstalledTelegramHost, TelegramHostService } from '../telegram/telegram-host-install'
 import type { IMessageHost } from '../imessage/imessage-host'
 import type { InstalledLarkHost, LarkHostService } from '../lark/lark-host-install'
-import type { InstalledWeixinHost, WeixinHostService } from '../weixin/weixin-host-install'
 import { forgetLocalConnectorBot } from '../connector-cloud/local-connector-host-lifecycle'
+import { forgetWeixinHostBot, type WeixinHostSlot } from '../weixin/weixin-host-install'
 import { BotChangeNotices } from '../bots/bot-change-notices'
 import { deleteAutomationsOfBot } from '../bots/bot-automations-removal'
 import { syncBotAutomationAgents } from '../bots/bot-automation-agent-sync'
@@ -69,9 +69,8 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   /** Local Feishu/Lark host lifecycle manager; lazily initialized once a bot has a Lark app or setup starts. */
   larkHost: LarkHostService | null = null
   larkHostLifecycle: Omit<InstalledLarkHost, 'stop'> | null = null
-  /** Local personal Weixin host lifecycle manager; lazily initialized once a bot has an account or setup starts. */
-  weixinHost: WeixinHostService | null = null
-  weixinHostLifecycle: Omit<InstalledWeixinHost, 'stop'> | null = null
+  /** Local personal Weixin host and its lazy lifecycle; both filled once a bot has an account. */
+  weixin: WeixinHostSlot = { service: null, lifecycle: null }
   imessageHost: IMessageHost | null = null
 
   private readonly botWriteListeners = new Set<() => void>()
@@ -139,13 +138,12 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
       void this.botWork.forgetBot(botId)
       await this.botItems.forgetBot(botId)
       this.bots.memory.removed(botId)
-      void hostSalvageStore()
-        .forget(botId)
-        .catch(() => undefined)
+      const salvage = hostSalvageStore()
+      void salvage.forget(botId).catch(() => undefined)
       await this.forgetSharedBot(botId)
       forgetLocalConnectorBot(this.telegramHost, this.telegramHostLifecycle, botId)
       void this.larkHost?.forgetBot(botId).catch(() => undefined)
-      forgetLocalConnectorBot(this.weixinHost, this.weixinHostLifecycle, botId)
+      forgetWeixinHostBot(this.weixin, botId)
       void this.bots.slackIcons.forget(botId).catch(() => undefined)
     }
   })
@@ -306,15 +304,14 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
     this.botChangeNotices.changed({ kinds: ['settings'] })
   )
 
+  private currentBotMcpScopes(): ProjectBoundBotMcpScopesSnapshot | null {
+    return this.bots.enabled()
+      ? snapshotProjectBoundBotMcpScopes(this.bots.list(), this.store ?? undefined)
+      : null
+  }
+
   private syncProjectBoundBotMcpScopesSnapshot(): void {
-    if (!this.bots.enabled()) {
-      this.lastProjectBoundBotMcpScopes = null
-      return
-    }
-    this.lastProjectBoundBotMcpScopes = snapshotProjectBoundBotMcpScopes(
-      this.bots.list(),
-      this.store ?? undefined
-    )
+    this.lastProjectBoundBotMcpScopes = this.currentBotMcpScopes()
   }
 
   /** Project/repo catalog changes can shift a project-bound bot's MCP workspace key and checklist exclusions. */

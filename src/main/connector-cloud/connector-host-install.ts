@@ -282,12 +282,12 @@ export function installConnectorHost({
       onStateChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] })
     },
     onInstance: (service) => {
-      runtime.weixinHost = service
+      runtime.weixin.service = service
     }
   })
-  runtime.weixinHostLifecycle = weixinInstall
+  runtime.weixin.lifecycle = weixinInstall
   stops.push(() => {
-    runtime.weixinHostLifecycle = null
+    runtime.weixin.lifecycle = null
     weixinInstall.stop()
   })
   // Connect Linear's login lasts a day: refresh it after startup's rush, and on wake where the host says.

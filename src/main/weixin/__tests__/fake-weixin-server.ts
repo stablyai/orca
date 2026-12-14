@@ -1,6 +1,6 @@
 // Deterministic offline fake of Tencent's Weixin iLink bot API, for tests only (loopback HTTP).
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
-import type { WeixinMessage } from '../weixin-api-types'
+import { isWeixinRecord, type WeixinMessage } from '../weixin-api-types'
 
 export type FakeWeixinCall = {
   method: string
@@ -75,12 +75,13 @@ export class FakeWeixinServer {
     return this.calls
       .filter((call) => call.path === '/ilink/bot/sendmessage')
       .map((call) => {
-        const msg = (call.body.msg ?? {}) as Record<string, unknown>
+        const msg = isWeixinRecord(call.body.msg) ? call.body.msg : {}
         const items = Array.isArray(msg.item_list) ? msg.item_list : []
-        const first = (items[0] ?? {}) as { text_item?: { text?: string } }
+        const first = isWeixinRecord(items[0]) ? items[0] : {}
+        const textItem = isWeixinRecord(first.text_item) ? first.text_item : {}
         return {
           toUserId: String(msg.to_user_id ?? ''),
-          text: String(first.text_item?.text ?? ''),
+          text: String(textItem.text ?? ''),
           contextToken: String(msg.context_token ?? ''),
           clientId: String(msg.client_id ?? '')
         }
@@ -122,7 +123,8 @@ export class FakeWeixinServer {
     let body: Record<string, unknown> = {}
     if (raw) {
       try {
-        body = JSON.parse(raw) as Record<string, unknown>
+        const parsed: unknown = JSON.parse(raw)
+        body = isWeixinRecord(parsed) ? parsed : {}
       } catch {
         body = {}
       }

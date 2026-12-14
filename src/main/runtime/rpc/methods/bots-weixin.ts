@@ -26,8 +26,8 @@ const fail = <T>(error: string): WeixinRpcResult<T> => ({ ok: false, error })
 const weixinRpc = createLocalConnectorRpc<RpcContext, WeixinHostService, WeixinAccountCredential>({
   offError: BOT_WEIXIN_OFF,
   isEnabled: weixinConnectorOn,
-  getHost: (ctx) => ctx.runtime.weixinHost,
-  getLifecycle: (ctx) => ctx.runtime.weixinHostLifecycle,
+  getHost: (ctx) => ctx.runtime.weixin.service,
+  getLifecycle: (ctx) => ctx.runtime.weixin.lifecycle,
   overwriteCredentials: (filePath, credential) =>
     new WeixinCredentialStore(filePath).overwriteWithAccount(credential)
 })

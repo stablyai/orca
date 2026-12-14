@@ -119,7 +119,7 @@ export class WeixinStateStore {
     }
     const parsed = PersistedStateSchema.safeParse(parsedJson)
     if (parsed.success) {
-      this.state = parsed.data as PersistedState
+      this.state = { version: 1, accounts: parsed.data.accounts }
       return
     }
     // Keep an unreadable or newer-version file instead of overwriting it.

@@ -1,6 +1,7 @@
 // The Weixin bot endpoints Orca uses: bind QR, long-poll cursor reads, text sends and lifecycle notes.
 import { randomBytes } from 'node:crypto'
 import {
+  isWeixinRecord,
   trustedWeixinBaseUrl,
   WEIXIN_BOT_AGENT,
   WEIXIN_CHANNEL_VERSION,
@@ -26,7 +27,7 @@ export const WEIXIN_SESSION_PAUSED_RET = -14
 export type WeixinProtocolClientOptions = WeixinTransportOptions & { botAgent?: string }
 
 function asRecord(value: unknown): Record<string, unknown> {
-  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
+  return isWeixinRecord(value) ? value : {}
 }
 
 function asString(value: unknown): string | undefined {

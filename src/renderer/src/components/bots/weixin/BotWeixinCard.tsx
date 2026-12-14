@@ -28,6 +28,19 @@ import { BotWeixinSetupDialog } from './BotWeixinSetupDialog'
 
 const WEIXIN = { id: 'weixin', Icon: WeixinIcon } as const
 
+/** Runs one card action with its busy flag, outside the component so React Compiler keeps it. */
+async function withBusy(
+  setBusy: (busy: boolean) => void,
+  work: () => Promise<void>
+): Promise<void> {
+  setBusy(true)
+  try {
+    await work()
+  } finally {
+    setBusy(false)
+  }
+}
+
 function liveFor(view: BotWeixinView, ilinkBotId: string): ConnectorWeixinAccountStatus | null {
   return view.status === 'ready'
     ? (view.weixin.accounts.find((entry) => entry.ilinkBotId === ilinkBotId) ?? null)
@@ -133,14 +146,7 @@ export function BotWeixinCard({
     [bot.name, t]
   )
 
-  const run = async (work: () => Promise<void>): Promise<void> => {
-    setBusy(true)
-    try {
-      await work()
-    } finally {
-      setBusy(false)
-    }
-  }
+  const run = (work: () => Promise<void>): Promise<void> => withBusy(setBusy, work)
 
   const confirmOwner = (): void => {
     if (!pendingOwner) {

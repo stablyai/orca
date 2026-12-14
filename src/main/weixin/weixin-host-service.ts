@@ -5,7 +5,6 @@ import {
   type ConnectorWeixinAccountStatus,
   type ConnectorWeixinLoginStatus
 } from '../../shared/connector-bot-weixin-contract'
-import type { WeixinUpdateBotFn } from './weixin-host-accounts'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
@@ -16,7 +15,8 @@ import {
   confirmWeixinOwner,
   detachWeixinAccount,
   forgetWeixinBot,
-  type WeixinAccountDeps
+  type WeixinAccountDeps,
+  type WeixinUpdateBotFn
 } from './weixin-host-accounts'
 import type { WeixinMessage } from './weixin-api-types'
 import { WeixinBridge } from './weixin-bridge'

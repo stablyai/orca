@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeWeixinServer } from './__tests__/fake-weixin-server'
 import { WeixinLoginSession, type WeixinLoginAccount } from './weixin-login-session'
 import { WeixinProtocolClient } from './weixin-protocol-client'
@@ -32,15 +32,12 @@ describe('WeixinLoginSession', () => {
       pollDelayMs: 1
     })
 
-  async function waitFor(check: () => boolean, timeoutMs = 2000): Promise<void> {
-    const start = Date.now()
-    while (!check()) {
-      if (Date.now() - start > timeoutMs) {
-        throw new Error(`timed out; state was ${current.state}`)
+  const waitFor = (check: () => boolean): Promise<void> =>
+    vi.waitFor(() => {
+      if (!check()) {
+        throw new Error(`state was ${current.state}`)
       }
-      await new Promise((resolve) => setTimeout(resolve, 2))
-    }
-  }
+    })
 
   it('shows the bind QR, then the confirmed account with its official base', async () => {
     fake.queueQrStatus({ status: 'scaned' })
@@ -131,6 +128,7 @@ describe('WeixinLoginSession', () => {
     expect(login.current().state).toBe('cancelled')
     await login.settled()
     const settled = polled()
+    // ast-grep-ignore: test-no-real-time-wait -- proving the cancel stopped polling needs a quiet window
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(polled()).toBe(settled)
   })

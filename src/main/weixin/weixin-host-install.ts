@@ -1,7 +1,9 @@
 // Lazy host installer for personal Weixin: zero modules and zero files until configured or setup starts.
 import {
+  forgetLocalConnectorBot,
   installLocalConnectorHost,
-  type InstalledLocalConnectorHost
+  type InstalledLocalConnectorHost,
+  type LocalConnectorHostHandle
 } from '../connector-cloud/local-connector-host-lifecycle'
 import { defaultWeixinCredentialStorePath } from './weixin-credential-store'
 import type { WeixinHostService, WeixinHostServiceDeps } from './weixin-host-service'
@@ -18,6 +20,21 @@ export type InstallWeixinHostOptions = {
 }
 
 export type InstalledWeixinHost = InstalledLocalConnectorHost<WeixinHostService>
+
+/** The lazy lifecycle the runtime keeps, plus the one call it makes when a bot is deleted. */
+export type WeixinHostLifecycle = Pick<
+  LocalConnectorHostHandle<WeixinHostService>,
+  'ensureStarted' | 'startIfConfigured' | 'recoverWith' | 'credentialFilePath' | 'endpointOverride'
+>
+
+/** The runtime's one Weixin slot: the live host, and the lifecycle that can restart it on demand. */
+export type WeixinHostSlot = {
+  service: WeixinHostService | null
+  lifecycle: WeixinHostLifecycle | null
+}
+
+export const forgetWeixinHostBot = (slot: WeixinHostSlot, botId: string): void =>
+  forgetLocalConnectorBot(slot.service, slot.lifecycle, botId)
 
 export function installWeixinHost(options: InstallWeixinHostOptions): InstalledWeixinHost {
   const isEnabled = options.isEnabled ?? options.deps.isEnabled ?? weixinConnectorOn

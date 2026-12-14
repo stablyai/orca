@@ -8,8 +8,13 @@ export const WEIXIN_CHANNEL_VERSION = '3.0.1/orca'
 export const WEIXIN_BOT_AGENT = 'Orca'
 
 /** Official domains the bot API answers on; anything else is refused before a request is made. */
-const OFFICIAL_API_HOSTS = ['ilinkai.weixin.qq.com'] as const
-const OFFICIAL_HOST_SUFFIXES = ['.weixin.qq.com', '.wx.qq.com'] as const
+const OFFICIAL_API_HOSTS: readonly string[] = ['ilinkai.weixin.qq.com']
+const OFFICIAL_HOST_SUFFIXES: readonly string[] = ['.weixin.qq.com', '.wx.qq.com']
+
+/** A JSON object from the wire, without a cast: every field is read by one of the readers below. */
+export function isWeixinRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
 
 export type WeixinApiErrorKind =
   | 'url_rejected'
@@ -53,7 +58,7 @@ export function trustedWeixinBaseUrl(value: string): string | null {
   }
   const host = url.hostname.toLowerCase()
   const official =
-    (OFFICIAL_API_HOSTS as readonly string[]).includes(host) ||
+    OFFICIAL_API_HOSTS.includes(host) ||
     OFFICIAL_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix))
   if (!official) {
     return null

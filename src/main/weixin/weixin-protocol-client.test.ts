@@ -28,10 +28,9 @@ describe('Weixin official host guard', () => {
     expect(() => new WeixinProtocolClient({ baseUrl: 'https://evil.test' })).toThrow(WeixinApiError)
     const real = new WeixinProtocolClient({ token: TOKEN })
     expect(real.forBaseUrl('https://evil.test')).toBeNull()
-    expect(real.forBaseUrl('https://ilinkai.weixin.qq.com')?.baseInfo()).toEqual({
-      channel_version: expect.stringMatching(/^3\./) as unknown as string,
-      bot_agent: 'Orca'
-    })
+    const baseInfo = real.forBaseUrl('https://ilinkai.weixin.qq.com')?.baseInfo()
+    expect(baseInfo?.channel_version.startsWith('3.')).toBe(true)
+    expect(baseInfo?.bot_agent).toBe('Orca')
   })
 })
 
@@ -65,10 +64,8 @@ describe('WeixinProtocolClient', () => {
     expect(qrCall!.query.bot_type).toBe('3')
     expect(qrCall!.body).toEqual({ local_token_list: [] })
     expect(updatesCall!.headers.authorization).toBe(`Bearer ${TOKEN}`)
-    expect(updatesCall!.body).toEqual({
-      get_updates_buf: '',
-      base_info: { channel_version: expect.any(String) as unknown as string, bot_agent: 'Orca' }
-    })
+    expect(updatesCall!.body.get_updates_buf).toBe('')
+    expect(updatesCall!.body.base_info).toMatchObject({ bot_agent: 'Orca' })
   })
 
   it('reads the bind QR content and the confirmed credentials', async () => {
@@ -112,8 +109,7 @@ describe('WeixinProtocolClient', () => {
       text: 'On it'
     })
     const [call] = fake.recordedCalls()
-    const msg = call!.body.msg as Record<string, unknown>
-    expect(msg).toMatchObject({
+    expect(call!.body.msg).toMatchObject({
       from_user_id: '',
       to_user_id: 'wxid_owner',
       message_type: 2,
@@ -121,10 +117,13 @@ describe('WeixinProtocolClient', () => {
       context_token: 'ctx-1',
       item_list: [{ type: 1, text_item: { text: 'On it' } }]
     })
-    expect(String(msg.client_id)).toMatch(/^orca-[a-f0-9]{16}$/)
-    expect(fake.sentMessages()).toEqual([
-      { toUserId: 'wxid_owner', text: 'On it', contextToken: 'ctx-1', clientId: msg.client_id }
-    ])
+    const [sent] = fake.sentMessages()
+    expect(sent).toMatchObject({
+      toUserId: 'wxid_owner',
+      text: 'On it',
+      contextToken: 'ctx-1'
+    })
+    expect(sent?.clientId).toMatch(/^orca-[a-f0-9]{16}$/)
   })
 
   it('fails a reply on a business return code', async () => {

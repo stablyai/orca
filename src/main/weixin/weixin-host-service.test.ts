@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BotSchema, type Bot } from '../../shared/bot-types'
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
@@ -31,6 +31,8 @@ type Harness = {
   sentProblems: string[]
   makeHost: () => WeixinHostService
 }
+
+const dummyHost = (): ExternalConversationHost => ({})
 
 function makeBot(): Bot {
   return BotSchema.parse({
@@ -85,7 +87,7 @@ describe('WeixinHostService', () => {
     const stateStorePath = join(dir, 'state.json')
     const owed: JournalConnectorReplyRow[] = []
     const acked: string[] = []
-    const starts: { externalId: string; deliveryId: string }[] = []
+    const starts: { externalId: string; deliveryId: string; prompt: string }[] = []
     const sentProblems: string[] = []
     let knownDelivery = false
     const journal: ConnectorReplyJournal = {
@@ -104,7 +106,7 @@ describe('WeixinHostService', () => {
     }
     const shouldThrow = [...(options?.startShouldThrow ?? [])]
     const linked = new Set<string>()
-    const seam = {
+    const seamStub = {
       receipts: { known: () => knownDelivery },
       watch: () => () => undefined,
       linkedChat: (key: { externalId: string }) =>
@@ -115,7 +117,7 @@ describe('WeixinHostService', () => {
         _id: string,
         input: { prompt: string }
       ) => {
-        starts.push({ externalId: key.externalId, deliveryId: _id, prompt: input.prompt } as never)
+        starts.push({ externalId: key.externalId, deliveryId: _id, prompt: input.prompt })
         return { outcome: 'accepted' as const }
       },
       start: async (
@@ -128,18 +130,20 @@ describe('WeixinHostService', () => {
           throw new Error('seam start failed')
         }
         linked.add(key.externalId)
-        starts.push({ externalId: key.externalId, deliveryId, prompt: input.prompt } as never)
+        starts.push({ externalId: key.externalId, deliveryId, prompt: input.prompt })
         knownDelivery = true
         return { conversation: key, initial: { outcome: 'accepted' as const } }
       }
-    } as unknown as ExternalConversationSeam
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the members the bridge calls are faked
+    const seam = seamStub as unknown as ExternalConversationSeam
     const bot = makeBot()
     const host = () =>
       new WeixinHostService({
         userDataPath: dir,
         getBots: () => [bot],
         seam: () => seam,
-        host: () => ({}) as ExternalConversationHost,
+        host: dummyHost,
         replyJournal: () => journal,
         credentialStore,
         stateStore: new WeixinStateStore(stateStorePath, { persistDebounceMs: 0 }),
@@ -177,15 +181,16 @@ describe('WeixinHostService', () => {
     }
   }
 
-  async function waitFor(check: () => boolean, timeoutMs = 4000): Promise<void> {
-    const start = Date.now()
-    while (!check()) {
-      if (Date.now() - start > timeoutMs) {
-        throw new Error('timed out waiting for the host')
-      }
-      await new Promise((resolve) => setTimeout(resolve, 5))
-    }
-  }
+  const waitFor = (check: () => boolean): Promise<void> =>
+    vi.waitFor(
+      () => {
+        if (!check()) {
+          throw new Error('host did not reach that state')
+        }
+      },
+      // The poller's own backoff between a failed batch and its retry is a second.
+      { timeout: 8_000 }
+    )
 
   it('wakes the bot once for an owner DM, answers in place, and never replays after a restart', async () => {
     const h = await harness()
@@ -217,14 +222,13 @@ describe('WeixinHostService', () => {
       })
       host.repliesFilled()
       await waitFor(() => h.acked.length === 1)
-      expect(h.fake.sentMessages()).toEqual([
-        {
-          toUserId: 'wxid_owner',
-          text: 'It is green.',
-          contextToken: 'ctx-1',
-          clientId: expect.stringMatching(/^orca-/) as unknown as string
-        }
-      ])
+      const [sent] = h.fake.sentMessages()
+      expect(sent).toMatchObject({
+        toUserId: 'wxid_owner',
+        text: 'It is green.',
+        contextToken: 'ctx-1'
+      })
+      expect(sent?.clientId).toMatch(/^orca-/)
     } finally {
       host.stop()
     }
@@ -235,6 +239,7 @@ describe('WeixinHostService', () => {
     try {
       await restarted.start()
       await waitFor(() => h.fake.cursorsReceived().some((cursor) => cursor === 'cursor-1'))
+      // ast-grep-ignore: test-no-real-time-wait -- proving a replayed batch woke nothing needs a quiet window
       await new Promise((resolve) => setTimeout(resolve, 80))
       expect(h.starts).toHaveLength(1)
     } finally {
@@ -264,6 +269,7 @@ describe('WeixinHostService', () => {
       h.fake.queueUpdates([ownerMessage()], 'cursor-1')
       await host.start()
       await waitFor(() => host.listStatuses()[0]?.pendingOwnerUserId === 'wxid_owner')
+      // ast-grep-ignore: test-no-real-time-wait -- proving an unconfirmed sender never wakes the bot
       await new Promise((resolve) => setTimeout(resolve, 60))
       expect(h.starts).toEqual([])
       const confirmed = await host.confirmOwner('ilink-1', 'wxid_owner', 'Maya')
@@ -298,6 +304,7 @@ describe('WeixinHostService', () => {
         fill: { answerDeliveryId: 'ans-old', outcome: 'answered', prose: 'stale', filledAt: NOW }
       })
       host.repliesFilled()
+      // ast-grep-ignore: test-no-real-time-wait -- proving a disconnect silences a queued answer
       await new Promise((resolve) => setTimeout(resolve, 60))
       expect(h.fake.sentMessages()).toEqual([])
     } finally {
@@ -314,7 +321,7 @@ describe('WeixinHostService', () => {
         userDataPath: h.dir,
         getBots: () => [h.bot],
         seam: () => h.seam,
-        host: () => ({}) as ExternalConversationHost,
+        host: dummyHost,
         isEnabled: () => false,
         apiBaseUrl: h.baseUrl,
         allowLoopbackBase: true

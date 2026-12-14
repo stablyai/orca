@@ -195,7 +195,9 @@ export function BotWeixinSetupDialog({
         return t('bots.weixin.setup.cancelled', 'Setup cancelled.')
       case 'failed':
         return t('bots.weixin.setup.failed', 'Could not start the WeChat sign-in. Try again.')
-      default:
+      case 'confirmed':
+        return t('bots.weixin.setup.connected', 'Connected to WeChat')
+      case 'idle':
         return null
     }
   }

@@ -111,14 +111,13 @@ describe('WeixinReplyDrain', () => {
       boundAt: NOW - 1_000
     })
     expect(await drain.drain()).toBe(true)
-    expect(fake.sentMessages()).toEqual([
-      {
-        toUserId: 'wxid_owner',
-        text: 'Here is the answer',
-        contextToken: 'ctx-1',
-        clientId: expect.stringMatching(/^orca-/) as unknown as string
-      }
-    ])
+    const [sent] = fake.sentMessages()
+    expect(sent).toMatchObject({
+      toUserId: 'wxid_owner',
+      text: 'Here is the answer',
+      contextToken: 'ctx-1'
+    })
+    expect(sent?.clientId).toMatch(/^orca-/)
     expect(acked).toEqual(['d-1'])
     expect(store.getReplyBinding('ilink-1', EXTERNAL_ID)?.contextToken).toBe('ctx-1')
   })
