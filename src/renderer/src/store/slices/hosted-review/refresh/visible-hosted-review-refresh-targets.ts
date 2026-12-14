@@ -29,6 +29,7 @@ import {
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
 import { isWslHostOffForForge } from '../../../github/repositories/wsl-host-off-forge'
+import { withBridgeFlag } from './bridge-review-blur-pause'
 import type { PRSnapshotReply } from '../../../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 
 export function* getVisibleHostedReviewWorkspaces(
@@ -188,7 +189,7 @@ export function getVisibleHostedReviewRefreshTargets(
       hasReview: review ? true : fetchedAt !== null ? false : null,
       selected
     }
-    const target: VisibleHostedReviewRefreshTarget = {
+    const target = withBridgeFlag(repo, {
       key,
       revision: `${candidate.currentHeadOid ?? ''}|${linkedReviewHintKey(hints)}`,
       fetchedAt:
@@ -260,7 +261,7 @@ export function getVisibleHostedReviewRefreshTargets(
           (beforeFetchedAt === undefined || afterFetchedAt > beforeFetchedAt)
         )
       }
-    }
+    })
     const branchRevisions = revisions.get(key) ?? new Map<string, string>()
     branchRevisions.set(id, target.revision)
     revisions.set(key, branchRevisions)

@@ -67,6 +67,7 @@ export class DaemonToolRelayFront {
   readonly kept = new DaemonToolRelayKeptGrants()
   /** Told once the front's work is gone, after it alone kept the daemon from retiring. */
   onSettled: (() => void) | null = null
+  private refusesNewAgents = false
   private recheck = false
 
   constructor(
@@ -95,9 +96,14 @@ export class DaemonToolRelayFront {
     return (this.server ? 1 : 0) + this.held.size + this.answering.size + 2 * this.pipes.size
   }
 
+  /** Once this start can keep no more agents, new launches take no front and go app-bound. */
+  refuseNewAgents(): void {
+    this.refusesNewAgents = true
+  }
+
   /** This start's front port, listening from the first ask until the daemon exits. */
   open(): Promise<number> {
-    if (this.disposed) {
+    if (this.disposed || this.refusesNewAgents) {
       return Promise.reject(new Error('Tool relay front closed'))
     }
     this.listening ??= new Promise<number>((resolve, reject) => {

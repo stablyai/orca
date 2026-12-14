@@ -7,7 +7,6 @@ import { LoadedStateParsingOperations } from './profile-loading/loaded-state-par
 import { StateSerializationSecretHandlingOperations } from './profile-writing/state-serialization-secret-handling'
 import { PrimaryStateWriteOperations } from './profile-writing/primary-state-writes'
 import { scheduleSave, WriteSchedulingOperations } from './profile-writing/write-scheduling'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { WriteFlushBarrierOperations } from './profile-writing/write-flush-barriers'
 import { ProfilePreferences } from './profile-preferences/profile-preferences'
 import { RepoLifecycleOperations } from './project-catalog/repo-lifecycle-operations'
@@ -17,6 +16,7 @@ import { SessionSnapshotOperations } from './workspace-sessions/session-snapshot
 import { MetadataLineageOperations } from './workspace-lineage/metadata-lineage-operations'
 import { CrossStoreLineagePersistence } from './workspace-lineage/cross-store-lineage-persistence'
 import { FolderParentLineagePersistence } from './workspace-lineage/folder-parent-lineage-persistence'
+import { WorktreeIdentityAdoption } from './workspace-lineage/worktree-identity-adoption'
 import { ProjectCollectionOperations } from './project-catalog/project-collection-operations'
 import { AutomationPersistence } from './automation-state/automation-persistence'
 import { MobileTabSelectionPersistence } from './profile-preferences/mobile-tab-selection-persistence'
@@ -48,6 +48,7 @@ export type StoreDomainOperations = WriteSchedulingOperations &
   MetadataLineageOperations &
   CrossStoreLineagePersistence &
   FolderParentLineagePersistence &
+  WorktreeIdentityAdoption &
   ProfilePreferences &
   SessionHostPartitionOperations &
   SessionSnapshotOperations &
@@ -77,6 +78,7 @@ export type StoreDomains = {
   metadata: MetadataLineageOperations
   crossStoreLineage: CrossStoreLineagePersistence
   folderParentLineage: FolderParentLineagePersistence
+  worktreeIdentityAdoption: WorktreeIdentityAdoption
   projects: ProjectCollectionOperations
   automations: AutomationPersistence
   mobileTabSelections: MobileTabSelectionPersistence
@@ -110,6 +112,7 @@ export const STORE_DOMAIN_OPERATION_CLASSES = [
   MetadataLineageOperations,
   CrossStoreLineagePersistence,
   FolderParentLineagePersistence,
+  WorktreeIdentityAdoption,
   ProfilePreferences,
   SessionHostPartitionOperations,
   SessionSnapshotOperations,
@@ -186,6 +189,7 @@ export function createStoreDomains(runtime: StoreRuntimeState): StoreDomains {
     metadata,
     crossStoreLineage: new CrossStoreLineagePersistence(runtime, scheduling),
     folderParentLineage: new FolderParentLineagePersistence(runtime, scheduling),
+    worktreeIdentityAdoption: new WorktreeIdentityAdoption(runtime, metadata),
     projects,
     automations,
     mobileTabSelections,
@@ -199,9 +203,7 @@ export function createStoreDomains(runtime: StoreRuntimeState): StoreDomains {
       runtime,
       sessions,
       // Retry persistence for terminal closes retained after failed writes; a close edits sessions only.
-      ORCA_LAYOUT_OWNER_IS_MAIN
-        ? () => scheduleSave(scheduling, WORKSPACE_SESSION_DOMAINS)
-        : undefined
+      () => scheduleSave(scheduling, WORKSPACE_SESSION_DOMAINS)
     ),
     sshProfiles,
     retiredWorktreeNames,

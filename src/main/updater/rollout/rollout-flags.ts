@@ -4,19 +4,52 @@
  * block is absent, invalid, or out of the entry's version range, so the payload only moves what it names.
  */
 import { createHash, randomUUID } from 'node:crypto'
-import { readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { compareVersions, isPrereleaseVersion, isValidVersion } from '../releases/updater-fallback'
+import {
+  openLocalRegularFile,
+  readLocalFileBounded
+} from '../../filesystem/local-file-io/local-regular-file-read'
 
-export const ROLLOUT_FLAG_NAMES = ['mac-menu-bar-helper'] as const
+export const ROLLOUT_FLAG_NAMES = [
+  'mac-menu-bar-helper',
+  'shared-codex-servers',
+  'journal-stored-output-writes',
+  'journal-text-tail-writes',
+  'legacy-journal-delete'
+] as const
 export type RolloutFlagName = (typeof ROLLOUT_FLAG_NAMES)[number]
 
+// A flag on everywhere has only its kill switch: `on` at any percent changes nothing.
+const BAKED_ON: ReadonlySet<RolloutFlagName> = new Set([
+  'journal-stored-output-writes',
+  'journal-text-tail-writes'
+])
+
+// Irreversible work: off on every build, prerelease included, until the block admits a share.
+const BAKED_OFF: ReadonlySet<RolloutFlagName> = new Set(['legacy-journal-delete'])
+
 /** Prerelease (hourly/team) builds dogfood each flip before any stable percentage. */
-export function bakedRolloutFlag(_name: RolloutFlagName, appVersion: string): boolean {
-  return isPrereleaseVersion(appVersion)
+export function bakedRolloutFlag(name: RolloutFlagName, appVersion: string): boolean {
+  if (BAKED_OFF.has(name)) {
+    return false
+  }
+  return BAKED_ON.has(name) || isPrereleaseVersion(appVersion)
+}
+
+let installIdForCohorts: string | null = null
+
+/** The telemetry install id, set once at startup, for flags that resolve away from settings. */
+export function setRolloutInstallId(installId: string | null): void {
+  installIdForCohorts = installId || null
+}
+
+export function rolloutInstallId(): string | null {
+  return installIdForCohorts
 }
 
 // Why not strict: a newer server may add fields; an entry this build can't read falls back alone.
@@ -136,18 +169,39 @@ export function resolveRolloutFlag(name: RolloutFlagName, context: RolloutFlagCo
   return context.installId ? rolloutBucket(context.installId, name) < percent : baked
 }
 
+type RolloutConfigListener = (config: RolloutConfig) => void
+const listeners = new Set<RolloutConfigListener>()
+
+/** Each readable block as it arrives, for flags that apply mid-run; launch-time flags ignore it. */
+export function onRolloutConfigReceived(listener: RolloutConfigListener): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
 const CACHE_FILE = 'rollout-flags.json'
+const MAX_CACHE_BYTES = 64 * 1024
 let cachedConfig: RolloutConfig | null = null
 let cachedText: string | null = null
 let lastRecorded: RolloutConfig | null = null
 let loading: Promise<void> | null = null
-// At most one save in flight plus one folded pending patch, so a stalled disk can't queue payloads.
+// Blocks wait only for the saved file to load, never for a save; one save runs at a time, of the newest.
 let pending: RolloutPatch | null = null
+let unsaved: RolloutConfig | null = null
+let loaded = false
 let saving: Promise<void> | null = null
+
+async function readRolloutCache(): Promise<string> {
+  const { handle, stats } = await openLocalRegularFile(join(getCanonicalUserDataPath(), CACHE_FILE))
+  try {
+    return (await readLocalFileBounded(handle, MAX_CACHE_BYTES, stats.size)).toString('utf8')
+  } finally {
+    await handle.close()
+  }
+}
 
 /** Launch-time flips read the last received block; a new block applies from the next launch. */
 export function loadCachedRolloutConfig(): Promise<void> {
-  loading ??= readFile(join(getCanonicalUserDataPath(), CACHE_FILE), 'utf8').then(
+  loading ??= readRolloutCache().then(
     (text) => {
       cachedText = text
       cachedConfig = parseRolloutConfig({ rollout: { version: 1, flags: JSON.parse(text) } })
@@ -162,6 +216,13 @@ export function cachedRolloutConfig(): RolloutConfig | null {
   return cachedConfig
 }
 
+let receivedConfig: RolloutConfig | null = null
+
+/** The newest block this process holds, received or saved, for flags that apply mid-run. */
+export function latestRolloutConfig(): RolloutConfig | null {
+  return receivedConfig ?? cachedConfig
+}
+
 /** Saves each readable block; a failed fetch or unreadable block keeps the last one so a kill switch can't lift. */
 export function recordRolloutPayload(payload: unknown): Promise<void> {
   let patch: RolloutPatch | null
@@ -174,18 +235,61 @@ export function recordRolloutPayload(payload: unknown): Promise<void> {
   if (patch) {
     pending = pending ? foldRolloutPatches(pending, patch) : patch
     saving ??= drainRolloutSaves()
+    if (loaded) {
+      applyReceivedRollout()
+    }
   }
   return saving ?? Promise.resolve()
+}
+
+/** Applies what arrived at once, so a kill switch never waits behind a slow save. */
+function applyReceivedRollout(): void {
+  if (!pending) {
+    return
+  }
+  // Against what this process last received, not last saved: a failed save must not lift a switch.
+  const config = applyRolloutPatch(pending, receivedConfig ?? lastRecorded)
+  pending = null
+  // Held before notifying and whatever the save does, so a writer opened later starts from it.
+  receivedConfig = config
+  unsaved = config
+  queueRolloutDelivery()
+}
+
+let deliveryQueued = false
+
+/** One queued delivery of the newest block, so a listener recording a block can't leave another stale. */
+function queueRolloutDelivery(): void {
+  if (deliveryQueued) {
+    return
+  }
+  deliveryQueued = true
+  queueMicrotask(() => {
+    deliveryQueued = false
+    const config = receivedConfig
+    if (!config) {
+      return
+    }
+    for (const listener of listeners) {
+      try {
+        listener(config)
+      } catch (error) {
+        console.warn('[rollout] a rollout flag listener failed', error)
+      }
+    }
+  })
 }
 
 async function drainRolloutSaves(): Promise<void> {
   try {
     await loadCachedRolloutConfig()
+    loaded = true
+    applyReceivedRollout()
     // One write at a time, newest last, so an older write can't land after a newer block.
-    while (pending) {
-      const patch = pending
-      pending = null
-      await saveRolloutConfig(applyRolloutPatch(patch, lastRecorded))
+    while (unsaved) {
+      const config = unsaved
+      unsaved = null
+      await saveRolloutConfig(config)
     }
   } finally {
     saving = null
@@ -213,9 +317,13 @@ async function saveRolloutConfig(config: RolloutConfig): Promise<void> {
 
 export function resetRolloutConfigForTests(): void {
   cachedConfig = null
+  receivedConfig = null
   cachedText = null
   lastRecorded = null
   loading = null
   pending = null
+  unsaved = null
+  loaded = false
+  deliveryQueued = false
   saving = null
 }

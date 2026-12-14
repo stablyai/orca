@@ -10,6 +10,10 @@ import type {
 import * as hostVisibility from '../../../../src/shared/workspace-view/workspace-host-visibility'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { WorktreeCardProperty } from '../../../../src/shared/ui-chrome/ui-chrome-types'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../src/shared/quick-open/quick-open-path-search'
 import { hostScreenStylesSheet } from '../host-screen-styles'
 import { withoutPhoneHiddenProperties } from './phone-card-property-choices'
 import type { HostScreenController } from '../use-host-screen-controller'
@@ -53,7 +57,7 @@ function checklistValue(
   t: Translate
 ): string {
   const count = checkedLabels.length
-  const summary = summarizeChecklist(checkedLabels, total, allLabel)
+  const summary = summarizeChecklist(checkedLabels, total, allLabel, t)
   return count === 0 && count < total
     ? t('hostScreen.workspaceOptionControls.none', 'None')
     : count > 1 && count < total
@@ -129,10 +133,10 @@ function ProjectsPage({ controller }: WorkspaceOptionProps) {
   const t = useMobileTranslation()
   const { settings, state } = controller
   const [query, setQuery] = useState('')
-  const needle = query.trim().toLowerCase()
+  const needle = toComposedSearchQuery(query.trim())
   const selected = state.view.filters.filterRepoIds
   const repos = controller.sectionsResult.uniqueRepos.filter(
-    (repo) => !needle || repo.name.toLowerCase().includes(needle)
+    (repo) => !needle.lower || includesComposedSearchText(repo.name.toLowerCase(), needle)
   )
   return (
     <>
@@ -280,14 +284,15 @@ function filterSwitch(
     framed: true,
     Row: function FilterSwitch({ controller, label }: WorkspaceOptionProps) {
       const value = controller.state.view.filters[key]
-      // The exemption's absence means on (#8873), so only an explicit false reads as off.
-      const on = isExemption ? value !== false : value === true
+      // The exemption's absence means on (#8873), so only an explicit false reads as off. The hide
+      // filters read as what they show: on unless that kind is hidden.
+      const on = isExemption ? value !== false : value !== true
       return (
         <SwitchRow
           label={label}
           value={on}
           indent={isExemption}
-          onChange={(next) => controller.settings.setFilter(key, next)}
+          onChange={(next) => controller.settings.setFilter(key, isExemption ? next : !next)}
         />
       )
     }
@@ -297,24 +302,11 @@ function filterSwitch(
 export const WORKSPACE_OPTION_CONTROLS: Record<WorkspaceViewOptionKey, WorkspaceOptionControl> = {
   hosts: { kind: 'page', value: hostsValue, Page: HostsPage },
   projects: { kind: 'page', value: projectsValue, Page: ProjectsPage },
-  groupBy: {
-    kind: 'inline',
-    framed: false,
-    Row: function GroupByRow({ controller }) {
-      const styles = useThemedStyles(hostScreenStylesSheet)
-      const t = useMobileTranslation()
-      return (
-        <MobileSegmentedControl
-          segments={groupByChoices(t).map(({ id, label }) => ({ value: id, label }))}
-          selected={controller.state.view.groupBy}
-          onSelect={controller.settings.handleGroupChange}
-          fill
-          onSheet
-          style={styles.optionSegmented}
-        />
-      )
-    }
-  },
+  groupBy: choicePage(
+    groupByChoices,
+    (controller) => controller.state.view.groupBy,
+    (controller) => controller.settings.handleGroupChange
+  ),
   sortBy: choicePage(
     sortByChoices,
     (controller) => controller.state.view.sortBy,

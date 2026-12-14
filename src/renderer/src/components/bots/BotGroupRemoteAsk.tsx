@@ -70,7 +70,13 @@ export function BotGroupRemoteAsk({ ask }: { ask: RemoteAsk }): React.JSX.Elemen
       {detail ? (
         <p className="text-xs text-chat-foreground-faint [overflow-wrap:anywhere]">{detail}</p>
       ) : null}
-      {quiet?.words ? <NativeChatMarkdown content={quiet.words} variant="document" /> : null}
+      {quiet?.words ? (
+        <NativeChatMarkdown
+          content={quiet.words}
+          variant="document"
+          className="text-sm text-chat-foreground"
+        />
+      ) : null}
       {quiet?.nothingToReport ? (
         <p className="text-xs text-chat-foreground-faint">
           {t('bots.chat.nothingToReport', 'Nothing to report')}

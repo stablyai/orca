@@ -174,6 +174,29 @@ export function MobileBotSlackSetup(props: {
             title={t('bots.slack.setup.settingUp', 'Setting up your Slack app…')}
           />
         )
+      case 'prepare':
+        return (
+          <>
+            <SettingsNote>
+              {t(
+                'bots.slack.setup.prepare',
+                'Continue to set up this bot’s Slack app, then approve it in Slack.'
+              )}
+            </SettingsNote>
+            <SettingsSection>
+              <ListRow
+                title={
+                  step.update
+                    ? t('bots.slack.connection.update', 'Update in Slack')
+                    : t('bots.slack.setup.continue', 'Continue setup')
+                }
+                accent
+                disabled={!props.online}
+                onPress={() => setup.setUp(step.teamId)}
+              />
+            </SettingsSection>
+          </>
+        )
       case 'token':
         return (
           <>
@@ -194,7 +217,7 @@ export function MobileBotSlackSetup(props: {
                       )
                   : t(
                       'bots.slack.token.kept',
-                      'Orca Cloud keeps this token encrypted, so your next bots in this workspace need one click.'
+                      'Orca Cloud keeps this token encrypted so your next bots in this workspace can reuse it.'
                     )
               }
             >
@@ -345,7 +368,7 @@ export function MobileBotSlackSetup(props: {
         return (
           <MobileStateView
             iconElement={mark}
-            title={slackErrorMessage(step.code, props.hostName, t)}
+            title={slackErrorMessage(step, props.hostName, t)}
             action={
               props.online
                 ? { label: t('bots.slack.setup.retry', 'Try again'), onPress: setup.retry }

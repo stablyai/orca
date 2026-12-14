@@ -158,8 +158,7 @@ function launchProcessSpecOnWorker(
     program: spec.program,
     args,
     cwd: spec.cwd,
-    // The worker's env is a copy from its start; send main's current one.
-    env: spec.env ?? process.env,
+    ...(spec.env !== undefined ? { env: spec.env } : {}),
     ...(ownedPosixGroup ? { terminationBarrier: true as const } : {})
   })
   recordSubprocessSpawn(spec.program, args, performance.now() - startedAt)
@@ -243,11 +242,32 @@ function launchProcessSpecOnWorker(
             ([, guestEnded]) => guestEnded
           )
         : treeEnded
+    const verifiedTreeProof =
+      typeof barrier === 'object'
+        ? proven
+        : stopping
+          ? stopping.settled.then((verdict) => verdict === 'exited')
+          : rootExited
+            ? Promise.resolve(false)
+            : treeEnded
+    void verifiedTreeProof.then((verified) => {
+      if (verified) {
+        spec.onTreeTerminationVerified?.()
+      }
+    })
     if (lifetimeEndsOnLoss) {
       onTerminated()
       return
     }
-    reportWhenAbandonedRootEnds(child.pid, proven, onTerminated)
+    if (typeof barrier === 'object') {
+      void proven.then((guestEnded) => {
+        if (guestEnded) {
+          onTerminated()
+        }
+      })
+      return
+    }
+    reportWhenAbandonedRootEnds(child, proven, onTerminated)
   })
   return {
     child: launched,

@@ -9,18 +9,22 @@ import type { AcpDialect } from '../../acp-dialects/acp-dialect'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
 import { AcpAgentError, acpErrorDataWords } from '../../transport/acp-errors'
 import { acpAuthenticationRequired, acpPromptErrorDetail } from '../../turns/acp-prompt-failure'
+import { withProviderFailedMcpServer } from '../../../provider-process/provider-failed-mcp-server'
 
 /** Keep the rejection's type and retry meaning; diagnostics belong to the existing Details. */
 export function withAcpStartupDiagnostic(
   error: unknown,
-  connection: AcpStructuredConnection,
+  connection: Pick<AcpStructuredConnection, 'stderrTail'>,
   dialect: AcpDialect
 ): void {
-  if (
-    !(error instanceof AcpAgentError) ||
-    acpAuthenticationRequired(dialect, error) ||
-    providerDiagnosticOf(error)
-  ) {
+  if (!(error instanceof AcpAgentError) || acpAuthenticationRequired(dialect, error)) {
+    return
+  }
+  const failedMcpServer = dialect.startupMcpServerFailure?.(error)
+  if (failedMcpServer) {
+    withProviderFailedMcpServer(error, failedMcpServer)
+  }
+  if (providerDiagnosticOf(error)) {
     return
   }
   let words = acpPromptErrorDetail(dialect, error)

@@ -12,6 +12,7 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { waitForNextTabRegistration } from './browser-tab-registration-wait'
+import { isBrowserDomNavDirection } from '../../../shared/browser/element-grab/browser-dom-navigation'
 import type {
   BrowserSetGrabModeArgs,
   BrowserSetGrabModeResult,
@@ -23,7 +24,9 @@ import type {
   BrowserCaptureSelectionScreenshotArgs,
   BrowserCaptureSelectionScreenshotResult,
   BrowserExtractHoverArgs,
-  BrowserExtractHoverResult
+  BrowserExtractHoverResult,
+  BrowserNavigateGrabArgs,
+  BrowserNavigateGrabResult
 } from '../../../shared/browser/element-grab/browser-grab-types'
 import {
   GRAB_BUDGET,
@@ -49,6 +52,7 @@ export function registerBrowserGrabHandlers(ipc: IpcHandleRegistrar = ipcMain): 
       'browser:grabPickedElementPresent',
       'browser:captureSelectionScreenshot',
       'browser:extractHoverPayload',
+      'browser:navigateGrabSelection',
       'browser:captureCleanPage'
     ]) {
       ipcMain.removeHandler(channel)
@@ -231,6 +235,31 @@ export function registerBrowserGrabHandlers(ipc: IpcHandleRegistrar = ipcMain): 
       const payload = await browserManager.extractHoverPayload(args.browserPageId, guest)
       if (!payload) {
         return { ok: false, reason: 'No element hovered' }
+      }
+      return { ok: true, payload }
+    }
+  )
+
+  ipc.handle(
+    'browser:navigateGrabSelection',
+    async (event, args: BrowserNavigateGrabArgs): Promise<BrowserNavigateGrabResult> => {
+      if (!isTrustedBrowserRenderer(event.sender)) {
+        return { ok: false, reason: 'Not authorized' }
+      }
+      if (typeof args?.browserPageId !== 'string' || !isBrowserDomNavDirection(args.direction)) {
+        return { ok: false, reason: 'Invalid navigation direction' }
+      }
+      const guest = browserManager.getAuthorizedGuest(args.browserPageId, event.sender.id)
+      if (!guest) {
+        return { ok: false, reason: 'Guest not ready' }
+      }
+      const payload = await browserManager.navigateGrabSelection(
+        args.browserPageId,
+        args.direction,
+        guest
+      )
+      if (!payload) {
+        return { ok: false, reason: 'No element to navigate' }
       }
       return { ok: true, payload }
     }

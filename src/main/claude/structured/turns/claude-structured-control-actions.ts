@@ -6,6 +6,8 @@ import {
   ClaudeControlRequestError,
   ClaudeControlRequestTimeoutError
 } from '../../sdk-transport/claude-agent-sdk-control-requests'
+import { providerDiagnosticOf } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionCancelOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
 import { settleCancelledClaudeDispatchWaiters } from '../dispatch/claude-structured-dispatch'
 import type { ClaudeLateDispatchSettlement } from './claude-replay-turn-resolution'
 import type { ClaudeSession } from '../claude-structured-session-state'
@@ -18,6 +20,51 @@ export function supportsClaudeQueuedInterruptCancellation(session: ClaudeSession
 }
 
 export type ClaudeTurnCancellationGuard = () => boolean | Promise<boolean>
+
+/** A card Claude drops after Orca's interrupt records that its turn ended, unless Claude refused. */
+async function interruptMarkingOpenCards<T>(
+  session: ClaudeSession,
+  interrupt: () => Promise<T>
+): Promise<T> {
+  const unmark = session.translator?.journalPrompts.markTurnStopped()
+  try {
+    return await interrupt()
+  } catch (error) {
+    if (error instanceof ClaudeControlRequestError) {
+      unmark?.()
+    }
+    throw error
+  }
+}
+
+/** Turn-only interrupt via the Agent SDK query's own interrupt(), keeping queued sends and the process. */
+export async function interruptClaudeTurnOnly(
+  request: { sessionId: string; turnId: string; fence: number },
+  sessions: Map<string, ClaudeSession>,
+  timeoutMs?: number
+): Promise<AgentSessionCancelOutcome> {
+  const session = sessions.get(request.sessionId)
+  if (!session || session.fence !== request.fence) {
+    return { cancelled: false, refusal: { turnNotRunning: true } }
+  }
+  const liveTurnId = session.translator?.currentTurnId ?? null
+  if (liveTurnId !== request.turnId && session.translator?.commandTurnId !== request.turnId) {
+    return { cancelled: false, refusal: { turnNotRunning: true } }
+  }
+  const boundedTimeoutMs = Math.min(timeoutMs ?? CLAUDE_STOP_GRACE_MS, CLAUDE_STOP_GRACE_MS)
+  try {
+    await interruptMarkingOpenCards(session, () =>
+      session.connection.interrupt({ timeoutMs: boundedTimeoutMs })
+    )
+    return { cancelled: true, turnId: request.turnId }
+  } catch (error) {
+    if (error instanceof ClaudeControlRequestError) {
+      const detail = providerDiagnosticOf(error)
+      return { cancelled: false, refusal: detail ? { detail } : {} }
+    }
+    throw error
+  }
+}
 
 /** Cancel queued sends atomically when supported; otherwise withdraw UUIDs from the interrupt receipt. */
 export async function cancelClaudeTurn(
@@ -38,10 +85,12 @@ export async function cancelClaudeTurn(
   }
   const cancelQueued = supportsClaudeQueuedInterruptCancellation(session)
   try {
-    const receipt = await session.connection.interrupt({
-      ...(cancelQueued ? { cancelQueued: true } : {}),
-      timeoutMs: interruptTimeout
-    })
+    const receipt = await interruptMarkingOpenCards(session, () =>
+      session.connection.interrupt({
+        ...(cancelQueued ? { cancelQueued: true } : {}),
+        timeoutMs: interruptTimeout
+      })
+    )
     if (cancelQueued) {
       settleCancelledClaudeDispatchWaiters(session, receipt?.cancelled ?? [], onDispatchSettledLate)
     } else {

@@ -1,4 +1,5 @@
-import { lstatSync, readdirSync, rmSync } from 'node:fs'
+import { lstatSync, rmSync } from 'node:fs'
+import { readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 
@@ -63,12 +64,12 @@ export function deleteFishHistoryFile(session: string, dirs: Iterable<string>): 
 }
 
 /** Age guards protect post-snapshot workspaces; an empty live set may mean failed hydration. */
-export function sweepOrphanedFishHistoryFiles(
+export async function sweepOrphanedFishHistoryFiles(
   liveWorktreeHashes: ReadonlySet<string>,
   dirs: Iterable<string>,
   minAgeMs = 0,
   now = Date.now()
-): number {
+): Promise<number> {
   if (liveWorktreeHashes.size === 0) {
     return 0
   }
@@ -76,7 +77,7 @@ export function sweepOrphanedFishHistoryFiles(
   for (const dir of new Set(dirs)) {
     let entries: string[]
     try {
-      entries = readdirSync(dir)
+      entries = await readdir(dir)
     } catch {
       continue
     }
@@ -86,6 +87,7 @@ export function sweepOrphanedFishHistoryFiles(
         continue
       }
       const path = join(dir, entry)
+      // Keep age check and unlink atomic so a reopened worktree cannot write between them.
       if (minAgeMs > 0 && !isOlderThan(path, minAgeMs, now)) {
         continue
       }

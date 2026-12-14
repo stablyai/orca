@@ -4,8 +4,26 @@ import type {
   AutomationRun,
   AutomationRunUsage
 } from '../../../shared/automations/history/automation-run'
+import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { Store } from '../../persistence/loading-store/store'
+import { AutomationRunNotFoundError } from '../../persistence/scheduling-automations/automation-run-update-guard'
+import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { AutomationRunWriter } from './run-writer'
+
+/** The run's chat record names the provider's session id, which the usage index keys exactly (#55925). */
+function resolveRunProviderSessionId(
+  run: AutomationRun,
+  provider: 'claude' | 'codex'
+): string | null {
+  if (run.sessionKind !== 'chat' || !run.chatSessionId) {
+    return null
+  }
+  const record = readAgentSessionRecordStore()?.getRecord(run.chatSessionId)
+  if (record?.provider !== provider) {
+    return null
+  }
+  return agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle.nativeId ?? null
+}
 
 function createUnavailableAutomationUsage(
   collectedAt: number,
@@ -86,6 +104,7 @@ export async function collectAutomationRunUsage({
       .getAutomationRunUsage({
         worktreeId: run.workspaceId,
         terminalSessionId: run.terminalSessionId,
+        providerSessionId: resolveRunProviderSessionId(run, 'claude'),
         startedAt: run.startedAt,
         completedAt: collectedAt
       })
@@ -101,6 +120,7 @@ export async function collectAutomationRunUsage({
       .getAutomationRunUsage({
         worktreeId: run.workspaceId,
         terminalSessionId: run.terminalSessionId,
+        providerSessionId: resolveRunProviderSessionId(run, 'codex'),
         startedAt: run.startedAt,
         completedAt: collectedAt
       })
@@ -126,15 +146,20 @@ export async function writeAutomationRunUsage(input: {
     codexUsage: input.codexUsage
   })
   // Retention may prune the finalized run while usage collection awaits.
-  if (!store.listAutomationRuns(run.automationId).some((entry) => entry.id === run.id)) {
-    return run
+  try {
+    return await input.runs.updateRun({
+      runId: run.id,
+      expectedAutomationId: run.automationId,
+      status: run.status,
+      workspaceId: run.workspaceId,
+      terminalSessionId: run.terminalSessionId,
+      usage,
+      error: run.error
+    })
+  } catch (error) {
+    if (error instanceof AutomationRunNotFoundError) {
+      return run
+    }
+    throw error
   }
-  return input.runs.updateRun({
-    runId: run.id,
-    status: run.status,
-    workspaceId: run.workspaceId,
-    terminalSessionId: run.terminalSessionId,
-    usage,
-    error: run.error
-  })
 }

@@ -23,6 +23,7 @@ import { useNativeChatComposerHandle } from '../../native-chat/composer/editor/u
 import { useNativeChatDraftEvents } from '../../native-chat/composer/editor/use-native-chat-draft-events'
 import type { NativeChatComposerHandle } from '../../native-chat/composer/native-chat-composer-types'
 import { NativeChatImageAttachmentPreview } from '../../native-chat/attachments/chips/NativeChatImageAttachmentPreview'
+import { nativeChatImageSendBlock } from '../../native-chat/attachments/chips/native-chat-image-reattach'
 import { useNativeChatComposerAttachments } from '../../native-chat/attachments/chips/use-native-chat-composer-attachments'
 import { useNativeChatFileDrops } from '../../native-chat/attachments/intake/use-native-chat-file-drops'
 import type { NativeChatAttachmentOwner } from '../../native-chat/attachments/uploads/native-chat-attachment-owner'
@@ -38,6 +39,7 @@ import {
 import { imageReferencesToPromptMarkers } from '../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers'
 import {
+  focusBotItemCommentPaddingClick,
   useBotItemCommentBoxHandle,
   type BotItemCommentBoxHandle
 } from './use-bot-item-comment-box-handle'
@@ -49,6 +51,7 @@ import { BOT_ITEM_LIMITS, type BotItem } from '../../../../../shared/bots/bot-it
 import { botItemCommentDraftScope } from './bot-item-comment-draft'
 import { useKeepFloatingTerminalTriggerClear } from '../../floating-terminal/trigger/floating-terminal-trigger-keep-clear'
 import { BOT_ITEM_TOOL_ROW_TOUCH_FIT } from './BotItemStepper'
+import { BOT_ITEM_BOX_INSET, BOT_ITEM_BOX_PADDING } from './bot-item-gutter'
 import {
   BotItemReplyingTo,
   useBotItemReplyMark,
@@ -112,13 +115,20 @@ function BotItemCommentField({
   const ime = useImeEnterGestureOwnership()
   const { draft, setDraft, flushDraftAppends } = useNativeChatDraft(scopeKey, ime.isComposing)
   const [caret, setCaret] = useState(draft.length)
-  const { notices, setNotice } = useNativeChatComposerNotice()
+  const access = useBotItemCommentAttachments(bot, item, attachTo)
+  // An outage hides Attach; uploads already under way keep their owner.
+  const takesFiles = Boolean(access.session) && !access.hostNotice
+  const { notices, setNotice } = useNativeChatComposerNotice(
+    undefined,
+    access.hostNotice,
+    scopeKey,
+    draft
+  )
   const box = useRef<HTMLDivElement | null>(null)
   const input = useRef<NativeChatComposerInput | null>(null)
   const composer = useRef<NativeChatComposerHandle | null>(null)
   useKeepFloatingTerminalTriggerClear(box)
   const dictation = useNativeChatDictation(input, false)
-  const access = useBotItemCommentAttachments(bot, item, attachTo)
   const [activeSuggestion, setActiveSuggestion] = useState(0)
   const { picker, mentions, commentSkills } = useBotItemCommentPickers({
     bot,
@@ -223,17 +233,22 @@ function BotItemCommentField({
   const images = attachments.imageAttachments
   const leads = !reply.quote && images.length + mentions.notices.length === 0
   const layout = useBotItemCommentStacked(draft, field, reply.crowded, leads)
+  const empty = !draft.trim() && images.length === 0
+  const holdEscape = !empty || mentions.autocomplete.mode !== 'none'
   const caretToEnd = useBotItemCommentBoxHandle(ref, {
     scopeKey,
+    box,
     input: () => input.current,
+    field,
     composer,
+    isComposing: ime.isComposing,
     reply,
-    setDraft
+    setDraft,
+    holdEscape
   })
   // The thumbnails' order numbers their pills, as in chat.
   const imageRow = useMemo(() => images.map(({ id }) => id), [images])
-  const pending = images.some((image) => image.pending) || attachments.pastedTextSaving
-  const empty = !draft.trim() && images.length === 0
+  const pending = nativeChatImageSendBlock(images).holdsSend || attachments.pastedTextSaving
   const send = (): void => {
     if (empty || pending || mentions.sendHeld) {
       return
@@ -317,24 +332,8 @@ function BotItemCommentField({
       settle()
     }
   })
-  const focusAtEnd = (event: React.MouseEvent<HTMLDivElement>): void => {
-    const target = event.target
-    const control =
-      target instanceof Element
-        ? target.closest(
-            '[contenteditable], textarea, button, a, input, select, [role="button"], [tabindex]'
-          )
-        : null
-    if (
-      !input.current ||
-      // Only controls inside the card keep the click; the item pane around it is focusable too.
-      (control && event.currentTarget.contains(control)) ||
-      window.getSelection()?.toString()
-    ) {
-      return
-    }
-    caretToEnd()
-  }
+  const focusAtEnd = (event: React.MouseEvent<HTMLDivElement>): void =>
+    focusBotItemCommentPaddingClick(event, input.current, caretToEnd)
   return (
     // Click-to-focus for the padding; the editor itself stays the keyboard target.
     // The chat composer's surface: attach, the text, then mic and send at its foot.
@@ -344,7 +343,9 @@ function BotItemCommentField({
         data-native-chat-composer-scope={scopeKey}
         onClick={focusAtEnd}
         className={cn(
-          'mx-3 mb-3 mt-2 flex shrink-0 cursor-text flex-col rounded-xl border border-chat-composer-border bg-chat-composer-surface p-2 shadow-xs',
+          BOT_ITEM_BOX_INSET,
+          BOT_ITEM_BOX_PADDING,
+          'mb-3 mt-2 flex shrink-0 cursor-text flex-col rounded-xl border border-chat-composer-border bg-chat-composer-surface shadow-xs',
           reply.glowing && 'native-chat-composer-glow'
         )}
       >
@@ -374,7 +375,7 @@ function BotItemCommentField({
           </div>
         ) : null}
         <div className={cn('flex flex-wrap items-end gap-0.5', nav && BOT_ITEM_TOOL_ROW_TOUCH_FIT)}>
-          {access.session ? <NativeChatAttachButton onAttach={fileDrops.pickAttachments} /> : null}
+          {takesFiles ? <NativeChatAttachButton onAttach={fileDrops.pickAttachments} /> : null}
           <div ref={field} className={cn('min-w-0 flex-1', layout.slot)}>
             <NativeChatPromptEditor
               key={scopeKey}

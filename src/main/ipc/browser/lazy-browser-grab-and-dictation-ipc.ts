@@ -15,7 +15,8 @@ const BROWSER_GRAB_IPC_CHANNELS = [
   'browser:grabPickedElementPresent',
   'browser:cancelGrab',
   'browser:captureSelectionScreenshot',
-  'browser:extractHoverPayload'
+  'browser:extractHoverPayload',
+  'browser:navigateGrabSelection'
 ] as const
 
 const BROWSER_DICTATION_IPC_CHANNELS = ['browser:insertDictationText'] as const

@@ -1,9 +1,9 @@
 // The "new since you last looked" mark an Items list opens with, and the tab marking itself opened.
 import { useEffect, useRef, useState } from 'react'
-import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
-import { noteBotItemsSeen } from '@/lib/bot-items-seen'
+import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
+import { noteBotItemsSeen, readBotItemsSeen } from '@/lib/bot-items-seen'
 import type { Bot } from '../../../../../shared/bot-types'
-import { parseBotItemEventId } from '../../../../../shared/bots/bot-items'
+import { botItemEventId, parseBotItemEventId } from '../../../../../shared/bots/bot-items'
 import { KEPT_ITEM_LISTS, type BotItemsRead } from './use-bot-items'
 
 /** Each bot's mark as this window's last open moved it: a kept read from before that open is older. */
@@ -21,14 +21,16 @@ function laterMark(read: string | null, opened: string | undefined): string | nu
  *  lands, the kept list shows with the newest mark this window knows. A group's list reads its members'
  *  marks this way; only a bot's own tab moves them. */
 export function useBotItemsSeenMark(
-  bot: BotRef,
+  bot: Pick<Bot, 'id' | 'hostId' | 'itemsSeen'>,
   read: BotItemsRead | null,
   landed: boolean
 ): string | null {
   const [atOpen, setAtOpen] = useState<string | null>(null)
   const seen = read?.seenEventId ?? null
   if (atOpen === null && seen !== null && landed) {
-    setAtOpen(seen)
+    // A read another surface kept open may predate a cursor move that sent no items notice.
+    const known = readBotItemsSeen(bot)
+    setAtOpen(laterMark(seen, known > 0 ? botItemEventId(known) : undefined))
   }
   return atOpen ?? (landed ? null : laterMark(seen, openedMarks.get(botRefKey(bot))))
 }

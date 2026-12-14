@@ -1,11 +1,15 @@
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  normalizeExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { parseWorkspaceSessionSalvaging } from '../../../../shared/workspace-session/workspace-session-salvage'
+import { dedupeWorkspaceSessionBrowserWorkspaces } from '../../../../shared/workspace-session/workspace-session-browser-dedupe'
 import { withoutRedundantGlobalFields } from '../../../../shared/workspace-session/workspace-session-host-field-ownership'
+import {
+  isExecutionHostPartition,
+  normalizeWorkspaceSessionPartitionId,
+  type WorkspaceSessionPartitionId
+} from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { isTeammateViewHostId } from '../../../../shared/workspace/identity/teammate-view-owner-name'
+import { withoutTeammateWorkspaces } from '../../window-session-write'
 
 export function workspaceSessionSalvageLogDetails(result: {
   droppedCount: number
@@ -23,16 +27,23 @@ export function parseWorkspaceSessionsByHostId(
   raw: unknown,
   defaults: WorkspaceSessionState,
   localSession?: WorkspaceSessionState
-): { partitions: Partial<Record<ExecutionHostId, WorkspaceSessionState>>; repaired: boolean } {
+): {
+  partitions: Partial<Record<WorkspaceSessionPartitionId, WorkspaceSessionState>>
+  repaired: boolean
+} {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return { partitions: {}, repaired: raw !== undefined }
   }
   let repaired = false
-  const partitions: Partial<Record<ExecutionHostId, WorkspaceSessionState>> = {}
+  const partitions: Partial<Record<WorkspaceSessionPartitionId, WorkspaceSessionState>> = {}
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
-    const hostId = normalizeExecutionHostId(key)
-    // Reject local/invalid aliases so they cannot shadow the canonical local partition.
-    if (!hostId || hostId === LOCAL_EXECUTION_HOST_ID) {
+    const hostId = normalizeWorkspaceSessionPartitionId(key)
+    // Reject local/invalid aliases so they cannot shadow the canonical local partition, and drop
+    // any leaked teammate-view host partition.
+    if (!hostId || hostId === LOCAL_EXECUTION_HOST_ID || isTeammateViewHostId(hostId)) {
+      if (isTeammateViewHostId(hostId)) {
+        repaired = true
+      }
       continue
     }
     const result = parseWorkspaceSessionSalvaging(value)
@@ -51,10 +62,19 @@ export function parseWorkspaceSessionsByHostId(
       )
       repaired = true
     }
+    // Teammate homes legitimately live in `team:homes`; every execution-host partition strips
+    // leaked teammate-view focus, tabs and person keys.
+    const cleaned = isExecutionHostPartition(hostId)
+      ? withoutTeammateWorkspaces(result.value)
+      : result.value
+    const deduped = dedupeWorkspaceSessionBrowserWorkspaces(cleaned)
+    if (deduped !== result.value) {
+      repaired = true
+    }
     // Drop redundant fields before defaults restore required map entries.
     partitions[hostId] = {
       ...defaults,
-      ...withoutRedundantGlobalFields(result.value, localSession)
+      ...withoutRedundantGlobalFields(deduped, localSession)
     }
   }
   return { partitions, repaired }

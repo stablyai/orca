@@ -40,6 +40,7 @@ export function NativeChatUserMessageBody({
         renderText={(text) => (
           <NativeChatMarkdown
             rowKey={messageId}
+            data-native-chat-find-entry={messageId}
             content={text}
             variant="document"
             slackMentions={drawnMarkdown !== undefined}

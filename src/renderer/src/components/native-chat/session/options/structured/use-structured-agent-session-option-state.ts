@@ -26,6 +26,8 @@ import {
 } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { recomputeOn } from '@/lib/recompute-on'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { onProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
 import { createStructuredAgentSessionOptionsReadOwner } from '../../../../../../../shared/agent-session/options/reconciliation/structured-agent-session-options-read-owner'
 
 import { firstFrameOptionState } from './structured-agent-session-option-first-frame'
@@ -99,6 +101,7 @@ export function useStructuredAgentSessionOptionState(args: {
             reportedThreadGoal: acceptedSupport.result.reportedThreadGoal,
             contextUsage: acceptedSupport.result.contextUsage,
             acceptsImages: acceptedSupport.result.acceptsImages,
+            steering: acceptedSupport.result.steering,
             canSwitchAccount: acceptedSupport.result.canSwitchAccount === true,
             canSwitchAntigravityAccount:
               acceptedSupport.result.canSwitchAntigravityAccount === true,
@@ -199,6 +202,16 @@ export function useStructuredAgentSessionOptionState(args: {
       rereadOptions()
     }
   }, [contextRefresh, rereadOptions])
+  const orderHostId = getRuntimeTargetHostId(target)
+  const watchesRemoteOrder =
+    target.kind === 'environment' && (agent === 'claude' || agent === 'codex')
+  useEffect(
+    () =>
+      watchesRemoteOrder
+        ? onProviderAccountOrderChanged(() => rereadOptions(), orderHostId)
+        : undefined,
+    [watchesRemoteOrder, orderHostId, rereadOptions]
+  )
   useStructuredSessionSelectionReads({
     controller,
     target,

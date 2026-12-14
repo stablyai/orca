@@ -1,10 +1,8 @@
 import { toast } from 'sonner'
 import { openOrchestrationDispatch } from '@/lib/agent-session/open/open-agent-message-sender'
 import { showChatOpenUnavailable } from '@/lib/agent-session/open/chat-open-failure-toast'
-import {
-  structuredSessionOpenFeedbackText,
-  type StructuredSessionOpenFeedback
-} from '@/lib/agent-session/open/activate-ai-vault-structured-session'
+import type { StructuredSessionOpenFeedback } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
+import { structuredSessionOpenFeedbackText } from '@/lib/agent-session/open/structured-session-open-feedback-text'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { SentAgentMention } from '../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 

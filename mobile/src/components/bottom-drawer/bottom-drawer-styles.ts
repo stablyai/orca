@@ -1,5 +1,5 @@
 import { Platform, StyleSheet } from 'react-native'
-import { radii, spacing } from '../../theme/mobile-theme'
+import { layout, radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
 export const bottomDrawerStylesSheet = themedStyleSheet((colors) => ({
@@ -32,7 +32,8 @@ export const bottomDrawerStylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.sheetSurface,
     borderTopLeftRadius: radii.floating,
     borderTopRightRadius: radii.floating,
-    paddingHorizontal: spacing.md,
+    // Groups sit at Settings' inset, so row text lands at 68 and section headers at 32.
+    paddingHorizontal: layout.groupInset,
     ...Platform.select({
       ios: {
         shadowColor: '#000',

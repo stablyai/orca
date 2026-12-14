@@ -1,9 +1,6 @@
 import { cn } from '@/lib/class-names'
 import { useTabDragActive } from '../../tab-group/drag/tab-drag-context'
-import {
-  TERMINAL_TAB_CONTAINER_WIDTH_CLASSES,
-  CONTENT_TAB_CONTAINER_WIDTH_CLASSES
-} from './tab-width-rules'
+import { TAB_CONTAINER_WIDTH_CLASSES, TAB_RENAME_WIDTH_CLASSES } from './tab-width-rules'
 
 type TabStripSlotProps = {
   className: string
@@ -12,21 +9,15 @@ type TabStripSlotProps = {
 }
 
 /** Dock the active slot at viewport edges except during drag, when overlapping rects would corrupt drop targets. */
-export function useTabStripSlotProps(
-  tabId: string,
-  isActive: boolean,
-  sizing: 'content' | 'terminal' = 'content'
-): TabStripSlotProps {
+export function useTabStripSlotProps(tabId: string, isActive: boolean): TabStripSlotProps {
   const isTabDragActive = useTabDragActive()
   const docks = isActive && !isTabDragActive
   return {
+    // Docking styles live in main.css, scoped to an enabled strip scroller.
     className: cn(
-      sizing === 'terminal'
-        ? TERMINAL_TAB_CONTAINER_WIDTH_CLASSES
-        : CONTENT_TAB_CONTAINER_WIDTH_CLASSES,
-      // Reserve a stable editing width without measuring or storing layout in React.
-      'has-[[data-tab-rename-input]]:w-[300px] has-[[data-tab-rename-input]]:flex-none',
-      docks && 'sticky inset-x-0 z-10'
+      'flex h-full items-center',
+      TAB_CONTAINER_WIDTH_CLASSES,
+      TAB_RENAME_WIDTH_CLASSES
     ),
     'data-tab-strip-slot': tabId,
     'data-active-tab-dock': docks ? '' : undefined

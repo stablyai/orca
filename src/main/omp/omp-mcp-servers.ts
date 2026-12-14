@@ -54,7 +54,7 @@ async function readOmpSettings(agentDir: string): Promise<Record<string, unknown
 }
 
 /** OMP takes a named profile's folder, under its own home, over PI_CODING_AGENT_DIR. */
-function ompAgentDir(env: Readonly<Record<string, string>>): string | undefined {
+export function ompAgentDir(env: Readonly<Record<string, string>>): string | undefined {
   const profile = normalizedOmpProfile(env.OMP_PROFILE ?? env.PI_PROFILE)
   return profile
     ? join(

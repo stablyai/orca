@@ -1,5 +1,6 @@
 // Google's sign-in as a page inside the bot's settings, the trip Linear and GitHub use: Google's page opens
 // in Orca's browser on the host, whose own loopback takes the return, and shows here in the sign-in sheet.
+// Where nothing can show it there, it opens in this phone's browser and its address is pasted back, as a tool's is.
 import { useEffect, useRef, type ReactNode } from 'react'
 import { ArrowUpRight } from 'lucide-react-native'
 import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
@@ -9,6 +10,7 @@ import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
+import { hostCopyCodeText } from '../../session/native-chat/host-copy-text'
 import { MobileGoogleMark } from '../MobileConnectorSourceIcon'
 import { connectorAccountErrorMessage } from './mobile-connector-account-copy'
 import { HOST_OFFLINE } from './bot-slack-operations'
@@ -19,15 +21,22 @@ import type { PhoneGoogle } from './phone-google-accounts'
 import { GOOGLE_SIGN_IN_FAILED } from './connect-host-trip'
 import { CONNECT_NOT_ROUTED, usePhoneConnectTrip, useSignInOnOpen } from './use-phone-connect-trip'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { MobileBotToolSignInPage } from '../tools/MobileBotToolSignInPage'
+import { usePastedGoogleSignIn } from './connect-in-phone-browser'
 
-function signInError(code: string, hostName: string, t: Translate): string {
+function signInError(
+  code: string,
+  hostName: string,
+  t: Translate,
+  hostCode: string | undefined
+): string {
   if (code === HOST_OFFLINE || code === CONNECT_NOT_ROUTED) {
     return connectorAccountErrorMessage('google', code, hostName, t)
   }
-  // Otherwise the host's own sentence, as the desktop shows it.
+  // Otherwise the host's own sentence, as the desktop shows it, in the phone's language by its code.
   return code === GOOGLE_SIGN_IN_FAILED || code === 'expired'
     ? t('bots.google.signInRun.failed', 'The Google sign-in failed. Try again.')
-    : code
+    : (hostCopyCodeText(hostCode, t) ?? code)
 }
 
 export function MobileBotGoogleSignIn(props: {
@@ -47,7 +56,10 @@ export function MobileBotGoogleSignIn(props: {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const { hostName, ask } = props
-  const { trip, start, cancel, showSignIn } = usePhoneConnectTrip('google', props.google.refresh)
+  const { trip, start, cancel, showSignIn, finish } = usePhoneConnectTrip(
+    'google',
+    props.google.refresh
+  )
   useSignInOnOpen(true, trip, () => start(ask))
   const waiting = trip.status === 'waiting'
   const close = () => {
@@ -69,7 +81,23 @@ export function MobileBotGoogleSignIn(props: {
     }
   })
 
-  const error = trip.status === 'failed' ? signInError(trip.error, hostName, t) : null
+  const here = trip.status === 'waiting' ? (trip.here ?? null) : null
+  const pasted = usePastedGoogleSignIn(here, finish, cancel)
+  if (here) {
+    return (
+      <MobileBotToolSignInPage
+        app={BOT_CONNECTOR_NAMES.google}
+        hostName={hostName}
+        signIn={pasted}
+        disabled={!props.online}
+        banner={props.banner}
+        onClose={close}
+      />
+    )
+  }
+
+  const error =
+    trip.status === 'failed' ? signInError(trip.error, hostName, t, trip.errorCode) : null
   return (
     <>
       <SheetHeader

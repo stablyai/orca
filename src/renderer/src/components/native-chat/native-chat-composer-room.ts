@@ -35,18 +35,10 @@ import {
 } from './composer/pickers/use-native-chat-mention-files'
 import { useNativeChatMentionChatDrill } from './composer/pickers/use-native-chat-mention-chat-drill'
 import { nativeChatMentionChatOptions } from './composer/pickers/NativeChatMentionChatList'
-import {
-  NativeChatCrewContext,
-  useNativeChatCrewState
-} from '../orchestration-crew/use-native-chat-crew'
-import {
-  crewAgentMentions,
-  rankNativeChatCrewMentions,
-  NO_CREW_AGENT_MENTIONS
-} from '../orchestration-crew/native-chat-crew-mentions'
 import type { NativeChatMentionToken } from './composer/editor/native-chat-composer-input'
 import { useNativeChatHostSessions } from './composer/pickers/use-native-chat-host-sessions'
 import type { HostSessionSelf } from './composer/pickers/native-chat-host-session-mentions'
+import { useNativeChatKeptMentionHighlight } from './composer/pickers/use-native-chat-kept-mention-highlight'
 
 const memberOf = (room: NativeChatComposerRoom | undefined, value: string) =>
   room?.mentions.find((mention) => nativeChatMentionValue(mention) === value)
@@ -54,7 +46,7 @@ const memberOf = (room: NativeChatComposerRoom | undefined, value: string) =>
 const NO_MATCHES: NativeChatMentionFiles = { files: [], loading: false, failed: false }
 const NO_NOTICES: readonly NativeChatComposerNotice[] = []
 const NO_VALUES: readonly string[] = []
-const NO_MEMBERS: NativeChatComposerRoom['mentions'] = []
+const keepHighlight = () => {}
 
 /** While a pickable member's name matches, an `@` query may hold spaces (`@eng n`). */
 export function useNativeChatMentionNameMatches(
@@ -79,6 +71,7 @@ export function useNativeChatComposerMentions(
   },
   {
     caret: caretAt,
+    caretState,
     notices = NO_NOTICES,
     self,
     ...files
@@ -86,6 +79,12 @@ export function useNativeChatComposerMentions(
     terminalTabId: string
     structuredWorktreeId: string | undefined
     caret?: number
+    /** The composer's caret and highlighted `@` row; with it, rows that arrive late keep the highlight. */
+    caretState?: {
+      caret: number
+      activeSuggestion: number
+      setActiveSuggestion: (next: number | ((previous: number) => number)) => void
+    }
     /** The composer's own chat or terminal; with it, `@` also lists the host's other ones. */
     self?: HostSessionSelf
     /** The composer's own notices; a picked chat that can't go adds its own. */
@@ -93,7 +92,7 @@ export function useNativeChatComposerMentions(
   }
 ) {
   const t = useTranslate()
-  const caret = caretAt ?? draft.length
+  const caret = caretState?.caret ?? caretAt ?? draft.length
   const { completeMention } = picker
   const typedQuery =
     picker.autocomplete.mode === 'mention' ? (picker.autocomplete.query ?? null) : null
@@ -128,28 +127,8 @@ export function useNativeChatComposerMentions(
     ...files,
     query: room && !room.withFiles ? null : fileQuery
   })
-  // The strip's own crew subscription: rows only while `@` is open, never a read per keystroke.
-  const crew = useContext(NativeChatCrewContext)
-  const menuOpen = query !== null
-  const crewRows = useNativeChatCrewState(menuOpen ? crew : null).rows
-  const wantCrewRows = menuOpen ? crew?.wantRows : undefined
-  useEffect(() => wantCrewRows?.(), [wantCrewRows])
-  const crewHost = crew
-    ? crew.target.kind === 'local'
-      ? 'local'
-      : crew.target.environmentId
-    : null
-  const crewAgents = useMemo(
-    () =>
-      crewRows && crewHost ? crewAgentMentions(crewRows, crewHost, t) : NO_CREW_AGENT_MENTIONS,
-    [crewRows, crewHost, t]
-  )
-  const agents = useMemo(
-    () => (query !== null ? rankNativeChatCrewMentions(crewAgents.mentions, query) : NO_VALUES),
-    [crewAgents, query]
-  )
   // A group room's `@` names its members only.
-  const host = useNativeChatHostSessions(ownRoom ? null : query, self, crewAgents, files)
+  const host = useNativeChatHostSessions(ownRoom ? null : query, self, files)
   const ranked = useMemo(
     () => (room && query !== null ? rankNativeChatRoomMembers(room.mentions, query, recent) : null),
     [room, query, recent]
@@ -164,26 +143,27 @@ export function useNativeChatComposerMentions(
     [host.loading, workspaceFiles]
   )
   const mentionFiles = useMemo<NativeChatMentionFiles>(() => {
-    // The room's bots lead the list, above this chat's crew agents, then the host's chats and terminals.
-    const named = [...agents, ...host.values]
+    // The room's bots lead the list, then the host's chats and terminals, then files.
     if (!room) {
-      return named.length > 0 ? { ...listing, files: [...named, ...listing.files] } : listing
+      return host.values.length > 0
+        ? { ...listing, files: [...host.values, ...listing.files] }
+        : listing
     }
     if (room.withFiles) {
       return fileQuery === null
-        ? { files: [...pickable, ...named], loading: host.loading, failed: false }
-        : { ...listing, files: [...pickable, ...named, ...listing.files] }
+        ? { files: [...pickable, ...host.values], loading: host.loading, failed: false }
+        : { ...listing, files: [...pickable, ...host.values, ...listing.files] }
     }
     return query === null
       ? NO_MATCHES
-      : { files: [...pickable, ...named], loading: false, failed: false }
-  }, [room, query, fileQuery, agents, host, pickable, listing])
+      : { files: [...pickable, ...host.values], loading: false, failed: false }
+  }, [room, query, fileQuery, host, pickable, listing])
   const botIdOf = useCallback((value: string) => memberOf(room, value)?.id ?? null, [room])
   const chooseMention = useCallback(
     (value: string) => {
-      const agent = host.references.get(value)
-      if (agent) {
-        completeMention(value, agent, drill.parent?.from)
+      const reference = host.references.get(value)
+      if (reference) {
+        completeMention(value, reference, drill.parent?.from)
         return
       }
       const id = botIdOf(value)
@@ -223,21 +203,13 @@ export function useNativeChatComposerMentions(
             matches: ranked?.matches,
             recentCount: ranked?.recentCount ?? 0,
             query: query ?? '',
-            agents: crewAgents.mentions,
             host,
             ...(drillPicker ? { chats: { picker: drillPicker, drill } } : {})
           }
-        : crewAgents.mentions.length + host.values.length > 0
-          ? {
-              replies: null,
-              mentions: NO_MEMBERS,
-              withFiles: true,
-              unavailable: NO_VALUES,
-              agents: crewAgents.mentions,
-              host
-            }
+        : host.values.length > 0
+          ? { replies: null, mentions: [], withFiles: true, unavailable: NO_VALUES, host }
           : null,
-    [room, draft, ranked, query, drillPicker, drill, crewAgents, host]
+    [room, draft, ranked, query, drillPicker, drill, host]
   )
 
   const handleKey = useCallback(
@@ -314,6 +286,25 @@ export function useNativeChatComposerMentions(
   )
   const allNotices = useMemo(() => (notice ? [...notices, notice] : notices), [notices, notice])
 
+  const sendHeldReason = useMemo(() => {
+    const held = chosen.held
+    if (!held) {
+      return undefined
+    }
+    if (held.pick.state === 'unavailable') {
+      return typeof held.pick.why === 'string' && held.pick.why.trim() !== ''
+        ? held.pick.why
+        : t('components.native-chat.composer.mentionUnavailable', "Can't send to this chat")
+    }
+    return t('components.native-chat.composer.mentionChecking', "Checking the bot's chat…")
+  }, [chosen.held, t])
+
+  useNativeChatKeptMentionHighlight(
+    { mentionFiles, autocomplete },
+    caretState?.activeSuggestion ?? 0,
+    caretState?.setActiveSuggestion ?? keepHighlight
+  )
+
   return {
     autocomplete,
     notices: allNotices,
@@ -328,6 +319,10 @@ export function useNativeChatComposerMentions(
     handleKey,
     /** A picked chat Send can't carry yet: still being checked, or unavailable. */
     sendHeld: chosen.held !== null,
+    /** Hover reason when a picked bot chat holds Send. */
+    sendHeldReason,
+    sendHold: { mentionHold: chosen.held !== null, mentionHoldReason: sendHeldReason },
+    submitHold: { held: chosen.held !== null, heldReason: sendHeldReason },
     chooser: chosen.chooser
   }
 }

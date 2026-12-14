@@ -5,6 +5,8 @@ import {
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { clearMigrationUnsupportedPtysForPaneKey } from '../../../agent-hooks/observations/migration-unsupported-pty-state'
 import { registerPty } from '../../../memory/pty-registry'
+import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import {
   codexReattachedHomeRouteField,
@@ -14,6 +16,7 @@ import { closeStartupQueryAuthorityForPty } from '../provider/registry'
 import { recordTerminalMcpPaneForSpawn } from '../../../mcp-servers/terminal/terminal-mcp-panes'
 import { commitAttachedPtySize } from '../delivery/attached-pty-size'
 import { ptySizes } from '../delivery/visibility-state'
+import { startGridToRecord } from '../../../runtime/terminal/layout/pane-grid-recording'
 import { rememberPaneKeyForPty } from '../pane/key-state'
 import {
   pendingByPaneKey,
@@ -71,12 +74,22 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     }
   }
   // Admission must precede reflow: a replaced spawn cannot resize its successor's model.
-  commitAttachedPtySize({
+  const committedSize = commitAttachedPtySize({
     result,
     requested: { cols: args.cols, rows: args.rows },
     cachedBeforeAttach: state.provisionalPtySize?.cachedBeforeAttach,
     reflowHeadlessTerminalToPtyGrid: runtime?.reflowHeadlessTerminalToPtyGrid?.bind(runtime)
   })
+  const start = result.isReattach
+    ? null
+    : startGridToRecord(
+        result.coldRestore,
+        committedSize,
+        state.provisionalPtySize?.startGridUnmeasured ?? true
+      )
+  if (start) {
+    runtime?.notePaneStartGrid?.(result.id, start.grid, start.keepSaved)
+  }
   if (state.effectiveSessionAppId !== undefined && state.effectiveSessionAppId !== result.id) {
     ptySizes.delete(state.effectiveSessionAppId)
   }
@@ -131,6 +144,16 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     resumeArgvDropped: input.resumeArgvDropped,
     result
   })
+  const boundTarget = spawnWorktreeTarget(
+    input.registration.worktreeId ?? undefined,
+    args.connectionId
+  )
+  if (boundTarget) {
+    runtime?.windowOwnership?.bindPty(
+      result.id,
+      workspaceIdentityOf(boundTarget.hostId, boundTarget.id)
+    )
+  }
   // Inventory cannot infer background/reattached PTYs from mounted views.
   deps.sendPtySpawnedToRenderer(result.id)
   deps.options?.onCodexHomePtySpawned?.({

@@ -54,17 +54,63 @@ export async function initializeChild(
 
 const SEVERITY = LoggingLevelSchema.options
 
+/** The most verbose (lowest-severity) logging level requested across active sessions, or null. */
+export function minLoggingLevel(levels: Iterable<LoggingLevel | null>): LoggingLevel | null {
+  let minIndex = Infinity
+  let min: LoggingLevel | null = null
+  for (const level of levels) {
+    if (level === null) {
+      continue
+    }
+    const index = SEVERITY.indexOf(level)
+    if (index !== -1 && index < minIndex) {
+      minIndex = index
+      min = level
+    }
+  }
+  return min
+}
+
+export function jsonRpcRequestIds(body: unknown): (string | number)[] {
+  const items = Array.isArray(body) ? body : [body]
+  const ids: (string | number)[] = []
+  for (const item of items) {
+    if (
+      typeof item === 'object' &&
+      item !== null &&
+      'method' in item &&
+      'id' in item &&
+      (typeof item.id === 'string' || typeof item.id === 'number')
+    ) {
+      ids.push(item.id)
+    }
+  }
+  return ids
+}
+
+export function abortAll(aborts: Map<string | number, AbortController>): void {
+  for (const controller of aborts.values()) {
+    controller.abort()
+  }
+  aborts.clear()
+}
+
 /**
  * One agent session's server end, introduced as the child: its info, capabilities and instructions,
  * at the agent's protocol version when Orca speaks it. `wants` says whether a log line at `level`
  * passes the session's own `logging/setLevel`.
  */
-export function agentSessionPeer(child: InitializeResult): {
+export function agentSessionPeer(
+  child: InitializeResult,
+  onSetLevel?: (level: LoggingLevel) => Promise<void> | void
+): {
   peer: McpPeer
   wants: (level: LoggingLevel) => boolean
+  level: () => LoggingLevel | null
 } {
   const peer = new McpPeer()
   let threshold: LoggingLevel | null = null
+  let levelVersion = 0
   peer.setRequestHandler(InitializeRequestSchema, ({ params }) => ({
     protocolVersion: SUPPORTED_PROTOCOL_VERSIONS.includes(params.protocolVersion)
       ? params.protocolVersion
@@ -74,13 +120,24 @@ export function agentSessionPeer(child: InitializeResult): {
     ...(child.instructions ? { instructions: child.instructions } : {})
   }))
   if (child.capabilities.logging) {
-    peer.setRequestHandler(SetLevelRequestSchema, ({ params }) => {
+    peer.setRequestHandler(SetLevelRequestSchema, async ({ params }) => {
+      const previous = threshold
+      const version = ++levelVersion
       threshold = params.level
+      try {
+        await onSetLevel?.(params.level)
+      } catch (error) {
+        if (levelVersion === version) {
+          threshold = previous
+        }
+        throw error
+      }
       return {}
     })
   }
   return {
     peer,
-    wants: (level) => threshold === null || SEVERITY.indexOf(level) >= SEVERITY.indexOf(threshold)
+    wants: (level) => threshold === null || SEVERITY.indexOf(level) >= SEVERITY.indexOf(threshold),
+    level: () => threshold
   }
 }

@@ -3,6 +3,7 @@ import { mobileForkAccessibleName } from '../session/fork/mobile-fork-marked-nam
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { triggerMediumImpact } from '../platform/haptics/haptics'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 import { isAntigravityReferenceSession } from '../../../src/shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
@@ -63,7 +64,14 @@ export function AgentHistorySessionRow({
           void onResume(session)
         }
       }}
-      onLongPress={session && onLongPress ? () => onLongPress(session) : undefined}
+      onLongPress={
+        session && onLongPress
+          ? () => {
+              triggerMediumImpact()
+              onLongPress(session)
+            }
+          : undefined
+      }
       delayLongPress={onLongPress ? 400 : undefined}
       disabled={disabled}
       accessibilityRole="button"

@@ -95,7 +95,7 @@ export function StatusBarUsageFormatSetting({
       '{buckets}',
       t(
         'auto.components.settings.StatusBarUsageFormatSetting.placeholder.namedUsagePools',
-        'named usage pools, e.g. Cursor plan pools'
+        'named usage pools, e.g. Antigravity and Cursor plan pools'
       )
     ],
     [
@@ -118,9 +118,9 @@ export function StatusBarUsageFormatSetting({
     }
     return renderUsageFormatTemplate(
       template,
-      buildUsageFormatValues(sampleLimits(now), { display, now, locale })
+      buildUsageFormatValues(sampleLimits(now), { display, now, locale, t })
     )
-  }, [display, hasTemplate, now, template, locale])
+  }, [display, hasTemplate, now, template, locale, t])
 
   return (
     <div className="space-y-2">

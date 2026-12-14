@@ -4,13 +4,16 @@
 import { useRef, useState, type ReactNode, type RefObject } from 'react'
 import { View, type TextInputInstance } from 'react-native'
 import {
-  COMPOSER_COMPACT_CONTROL_SIZE,
-  MESSAGE_MIN_HEIGHT
+  COMPOSER_CONTROL_SIZE,
+  COMPOSER_LINE_HEIGHT
 } from '../../components/composer-input/composer-input-styles'
 import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { MobileBotItemCompactTextMeasure } from './MobileBotItemCompactTextMeasure'
 import type { CompactTextMeasurement } from './bot-item-comment-box-expansion'
+
+// The field's 2 pt text inset sits inside this, so its line centres on the 38 pt controls, as chat's pill.
+const LINE_FIELD_TOP = (COMPOSER_CONTROL_SIZE - COMPOSER_LINE_HEIGHT) / 2 - 2
 
 export function MobileBotItemCommentBoxRow({
   open,
@@ -76,7 +79,9 @@ export function MobileBotItemCommentBoxRow({
       <View
         style={[
           styles.actions,
-          open ? styles.actionsBelow : { minHeight: Math.max(MESSAGE_MIN_HEIGHT, idleFieldHeight) }
+          open
+            ? styles.actionsBelow
+            : { minHeight: Math.max(COMPOSER_CONTROL_SIZE, idleFieldHeight + 2 * LINE_FIELD_TOP) }
         ]}
         pointerEvents="box-none"
       >
@@ -107,7 +112,7 @@ export function MobileBotItemCommentBoxRow({
   )
 }
 
-/** The compact send button's height, so a larger round control sits level with it and the line. */
+/** The controls' row height, so every round control sits level with the others and the line. */
 export function MobileBotItemCommentBoxSlot({ children }: { children: ReactNode }) {
   const styles = useThemedStyles(stylesSheet)
   return <View style={styles.slot}>{children}</View>
@@ -123,16 +128,16 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingVertical: spacing.sm
   },
   // Over the action row, whose controls sit either side of it.
-  lineField: { position: 'absolute', top: 0, width: 'auto', zIndex: 1 },
+  lineField: { position: 'absolute', top: LINE_FIELD_TOP, width: 'auto', zIndex: 1 },
   actions: {
-    minHeight: MESSAGE_MIN_HEIGHT,
+    minHeight: COMPOSER_CONTROL_SIZE,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between'
   },
   actionsBelow: { marginTop: spacing.sm },
   lead: { paddingEnd: spacing.sm },
-  slot: { height: COMPOSER_COMPACT_CONTROL_SIZE, justifyContent: 'center' },
+  slot: { height: COMPOSER_CONTROL_SIZE, justifyContent: 'center' },
   trail: {
     flexDirection: 'row',
     alignItems: 'center',

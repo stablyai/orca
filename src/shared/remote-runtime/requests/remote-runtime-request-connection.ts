@@ -33,6 +33,7 @@ import * as sealedFrame from '../remote-runtime-sealed-frame'
 import { sendRemoteRuntimeTokenAuth } from '../remote-runtime-client-handshake'
 import { remoteRuntimeClientCapabilities } from '../remote-runtime-client-capabilities'
 import type { RuntimeCapability } from '../protocol/protocol-version'
+import { pairedRuntimeTokenCredential } from '../pairing/paired-runtime-connection'
 type ConnectionState = 'closed' | 'awaiting_ready' | 'awaiting_authenticated' | 'ready'
 const IDLE_CLOSE_MS = 60_000
 
@@ -47,7 +48,8 @@ export class RemoteRuntimeRequestConnection {
 
   constructor(
     private readonly connection: PairedRuntimeConnection,
-    private readonly additionalClientCapabilities: readonly RuntimeCapability[] = []
+    private readonly additionalClientCapabilities: readonly RuntimeCapability[] = [],
+    private readonly onReady?: () => void
   ) {}
 
   isReady(): boolean {
@@ -69,7 +71,7 @@ export class RemoteRuntimeRequestConnection {
       preparedRequest = prepareRemoteRuntimeRequest(this.pendingRequests, () =>
         serializeRemoteRuntimeRpcRequest({
           requestId,
-          deviceToken: this.connection.credential.deviceToken,
+          deviceToken: pairedRuntimeTokenCredential(this.connection).deviceToken,
           method,
           params
         })
@@ -231,7 +233,7 @@ export class RemoteRuntimeRequestConnection {
     this.state = 'awaiting_authenticated'
     void sendRemoteRuntimeTokenAuth({
       handshake,
-      deviceToken: this.connection.credential.deviceToken,
+      credential: pairedRuntimeTokenCredential(this.connection),
       clientCapabilities: remoteRuntimeClientCapabilities(this.additionalClientCapabilities),
       stillAwaiting: () => this.handshake === handshake && this.state === 'awaiting_authenticated',
       send: (authFrame) => this.ws?.send(authFrame),
@@ -250,7 +252,7 @@ export class RemoteRuntimeRequestConnection {
       return
     }
     this.state = 'ready'
-    resolveRemoteRuntimeRequestReadyWaiters(this.readyWaiters)
+    resolveRemoteRuntimeRequestReadyWaiters(this.readyWaiters, this.onReady)
     this.scheduleIdleCloseIfUnused()
   }
 
@@ -309,9 +311,7 @@ export class RemoteRuntimeRequestConnection {
     }
     this.clearIdleCloseTimer()
     this.idleCloseTimer = setTimeout(() => this.close(), IDLE_CLOSE_MS)
-    if (typeof this.idleCloseTimer.unref === 'function') {
-      this.idleCloseTimer.unref()
-    }
+    this.idleCloseTimer.unref?.()
   }
 
   private clearIdleCloseTimer(): void {

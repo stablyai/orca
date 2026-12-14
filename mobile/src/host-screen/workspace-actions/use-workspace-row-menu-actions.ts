@@ -88,7 +88,8 @@ export function useWorkspaceRowMenuActions(args: {
       .map((action) => ({
         ...action,
         label: t('hostScreen.hostScreenOverlays.handOffToAgent', 'To an agent'),
-        group: undefined
+        group: undefined,
+        navigates: true
       })),
     // A server's workspace would move under a bot on another computer, which only the desktop
     // builds; a folder workspace can't be handed to a bot (worktree.set refuses its id).
@@ -114,7 +115,8 @@ export function useWorkspaceRowMenuActions(args: {
             label: handOffLabel,
             icon: Bot,
             renderIcon: undefined,
-            navigates: true,
+            // The bot form and the two-way choice are steps; only agent history is a page.
+            navigates: handOffChoices.length === 1 && handOffChoices[0].navigates === true,
             ...(handOffChoices.length > 1
               ? { skipAutoClose: true, onPress: () => onChooseHandOff(handOffChoices) }
               : {})

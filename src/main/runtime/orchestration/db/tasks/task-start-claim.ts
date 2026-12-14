@@ -91,7 +91,8 @@ export function claimTaskForStart(
       // A later attempt on a paired server, not the local one named, is the Task's latest.
       placement?.dispatch_id != null ||
       !priorSettled ||
-      !['failed', 'blocked'].includes(task.status)
+      // A worker that exited put its Task back to ready; retrying from it is retrying that attempt.
+      !['failed', 'blocked', 'ready'].includes(task.status)
     ) {
       throw taskNotStartableError(
         db,

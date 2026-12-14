@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { AgentModelCatalogInternPool } from './agent-model-catalog-intern'
 import {
+  catalogRow,
   decodeCatalogRowJson,
   encodeCatalogRowJson,
-  needsCatalogRowCompression
+  needsCatalogRowCompression,
+  parseCatalogEntry
 } from './agent-model-catalog-row-codec'
 
 describe('agent-model-catalog-row-codec', () => {
@@ -28,9 +31,53 @@ describe('agent-model-catalog-row-codec', () => {
     expect(await decodeCatalogRowJson(raw)).toBe(raw)
   })
 
+  it('keeps the marker of a model whose levels are separate model ids', () => {
+    const efforts = [{ value: 'low', label: 'Low' }]
+    const entry = parseCatalogEntry(
+      {
+        agent: 'antigravity',
+        fingerprint: 'fp-4',
+        discovered: {
+          origin: 'probe',
+          at: 1,
+          models: [
+            { id: 'gateway/custom', label: 'Custom', efforts, levelVariants: true },
+            { id: 'gemini-4-neon', label: 'Neon', efforts }
+          ]
+        }
+      },
+      new AgentModelCatalogInternPool()
+    )
+    expect(entry?.models.map((model) => model.levelVariants)).toEqual([true, undefined])
+    expect(JSON.parse(catalogRow(entry!).json).discovered.models[0].levelVariants).toBe(true)
+  })
+
   it('leaves small rows uncompressed', async () => {
     const small = JSON.stringify({ agent: 'devin', fingerprint: 'fp-2', discovered: null })
     expect(needsCatalogRowCompression(small)).toBe(false)
     expect(await encodeCatalogRowJson(small)).toBe(small)
   })
+
+  it('compresses multi-MiB rows and reads them back', async () => {
+    const raw = catalogJsonOfSize(5 * 1024 * 1024)
+    const encoded = await encodeCatalogRowJson(raw)
+    expect(encoded.startsWith('z1:')).toBe(true)
+    expect(await decodeCatalogRowJson(encoded)).toBe(raw)
+  })
+
+  it('keeps rows above the decode limit readable without queueing a rewrite on load', async () => {
+    const raw = catalogJsonOfSize(65 * 1024 * 1024)
+    const encoded = await encodeCatalogRowJson(raw)
+    expect(encoded).toBe(raw)
+    expect(await decodeCatalogRowJson(encoded)).toBe(raw)
+    expect(needsCatalogRowCompression(encoded)).toBe(false)
+  })
 })
+
+function catalogJsonOfSize(bytes: number): string {
+  return JSON.stringify({
+    agent: 'opencode',
+    fingerprint: 'fp-3',
+    discovered: { models: [{ id: 'provider/model', label: 'x'.repeat(bytes) }] }
+  })
+}

@@ -1,6 +1,7 @@
 import type { ExecutionHostId } from '../../execution-host/execution-host'
+import type { Row } from '../row-types'
 import type { HostSectionRow } from './host-section-rows'
-import { PINNED_GROUP_KEY } from '../sections/group-keys'
+import { PINNED_GROUP_KEY, isProjectGroupHeaderKey } from '../sections/group-keys'
 
 export function isHostLaneSectionKey(key: string): boolean {
   return (
@@ -15,23 +16,76 @@ export function getHostSectionCollapseKey(key: string, hostId: ExecutionHostId):
   return hostId === 'local' || !isHostLaneSectionKey(key) ? key : `${key}:host:${hostId}`
 }
 
-export function deferHostSectionCollapse(collapsedGroups: Set<string>): Set<string> {
-  if (![...collapsedGroups].some(isHostLaneSectionKey)) {
+/** Host-lane and (if sections may draw) project-group collapse wait so each header copy places. */
+export function deferHostSectionCollapse(
+  collapsedGroups: Set<string>,
+  deferProjectGroups: boolean
+): Set<string> {
+  const isDeferred = (key: string): boolean =>
+    isHostLaneSectionKey(key) || (deferProjectGroups && isProjectGroupHeaderKey(key))
+  if (![...collapsedGroups].some(isDeferred)) {
     return collapsedGroups
   }
-  return new Set([...collapsedGroups].filter((key) => !isHostLaneSectionKey(key)))
+  return new Set([...collapsedGroups].filter((key) => !isDeferred(key)))
+}
+
+/** Group header keys under a collapsed ancestor; planned rows keep the parentage sections drop. */
+function getGroupsUnderCollapsedGroup(
+  plannedRows: readonly Row[],
+  collapsedGroups: ReadonlySet<string>
+): ReadonlySet<string> {
+  const hidden = new Set<string>()
+  if (![...collapsedGroups].some(isProjectGroupHeaderKey)) {
+    return hidden
+  }
+  // Planned rows list a group's header before its child groups', so each parent is seen first.
+  const hidesChildrenByGroupId = new Map<string, boolean>()
+  for (const row of plannedRows) {
+    if (row.type !== 'header' || !row.projectGroup || !('parentGroupId' in row.projectGroup)) {
+      continue
+    }
+    const { id, parentGroupId } = row.projectGroup
+    const underCollapsed = !!parentGroupId && hidesChildrenByGroupId.get(parentGroupId) === true
+    if (underCollapsed) {
+      hidden.add(row.key)
+    }
+    hidesChildrenByGroupId.set(id, underCollapsed || collapsedGroups.has(row.key))
+  }
+  return hidden
 }
 
 export function scopeHostSectionCollapse(args: {
   rows: readonly HostSectionRow[]
+  /** The rows addHostSectionRows sectioned: every project group header the plan listed. */
+  plannedRows: readonly Row[]
   collapsedGroups: ReadonlySet<string>
 }): HostSectionRow[] {
+  const groupsUnderCollapsedGroup = getGroupsUnderCollapsedGroup(
+    args.plannedRows,
+    args.collapsedGroups
+  )
   let sectionCollapsed = false
+  // A collapsed project group hides its host section's rows until a header at its depth or above.
+  let collapsedGroupDepth: number | null = null
   return args.rows.flatMap((row): HostSectionRow[] => {
     if (row.type === 'host-header') {
       sectionCollapsed = false
+      collapsedGroupDepth = null
     }
     if (row.type === 'header') {
+      const depth = row.projectGroupDepth ?? 0
+      if (isProjectGroupHeaderKey(row.key)) {
+        if (groupsUnderCollapsedGroup.has(row.key)) {
+          return []
+        }
+        sectionCollapsed = false
+        collapsedGroupDepth = args.collapsedGroups.has(row.key) ? depth : null
+        return [row]
+      }
+      if (collapsedGroupDepth !== null && depth > collapsedGroupDepth) {
+        return []
+      }
+      collapsedGroupDepth = null
       sectionCollapsed = false
       if (!isHostLaneSectionKey(row.key)) {
         return [row]
@@ -45,6 +99,6 @@ export function scopeHostSectionCollapse(args: {
       sectionCollapsed = args.collapsedGroups.has(collapseKey)
       return [{ ...row, collapseKey }]
     }
-    return sectionCollapsed ? [] : [row]
+    return sectionCollapsed || collapsedGroupDepth !== null ? [] : [row]
   })
 }

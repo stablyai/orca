@@ -6,7 +6,7 @@ import { ensureProfileStateAuthorityMarker } from '../database/profile-state-aut
 import type { ProfileStateAuthorityInitialState } from '../../loading-store/profile-writing/profile-state-authority'
 import { openProfileStateDatabase } from '../database/profile-state-database'
 import { isSqliteAvailable as isProfileStateSqliteAvailable } from '../../../sqlite/sync-database'
-import { ProfileStateDatabaseOpenError } from '../database/profile-state-database-errors'
+import { isNonCorruptProfileStateOpenError } from '../database/profile-state-database-errors'
 import { ProfileStateSqliteAuthority } from '../profile-state-sqlite-authority'
 import { ProfileStateDocumentCorruptionError } from '../documents/profile-state-document-validation'
 import {
@@ -45,6 +45,8 @@ export type ProfileStateAuthorityBootstrapOptions = {
   profileId: string
   /** Admit empty profiles before their first Store write. */
   allowEmptyProfileState?: boolean
+  /** Skip main-thread quick_check only when a worker gates publication on its own check. */
+  verifyBootstrapReadIntegrity?: boolean
 }
 
 export function bootstrapProfileStateAuthority(
@@ -77,7 +79,9 @@ export function bootstrapProfileStateAuthority(
     )
   }
 
-  const authority = new ProfileStateSqliteAuthority(options.databaseFile, options.profileId)
+  const authority = new ProfileStateSqliteAuthority(options.databaseFile, options.profileId, {
+    verifyBootstrapReadIntegrity: options.verifyBootstrapReadIntegrity
+  })
   try {
     const initialState =
       classification === 'both'
@@ -89,13 +93,15 @@ export function bootstrapProfileStateAuthority(
         'diverged-json'
       )
     }
-    ensureProfileStateAuthorityMarker(options.databaseFile)
+    if (options.verifyBootstrapReadIntegrity !== false) {
+      ensureProfileStateAuthorityMarker(options.databaseFile)
+    }
     return { classification, authority, initialState, migrated: false }
   } catch (error) {
     authority.close()
     if (
       error instanceof ProfileStateAuthorityBootstrapError ||
-      (error instanceof ProfileStateDatabaseOpenError && error.code === 'newer-schema')
+      isNonCorruptProfileStateOpenError(error)
     ) {
       throw error
     }

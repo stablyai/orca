@@ -14,6 +14,8 @@ import { SidebarBotsSplit, SidebarProjectsListSlot } from './SidebarBotsSplit'
 import { SidebarContentViewport } from './SidebarContentViewport'
 import SidebarHeader from './chrome/SidebarHeader'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { useBotsEnabled } from '@/lib/bot-catalog'
 
 function bot(id: string, name: string, mascot: BotMascotId, sidebarOrder: number): Bot {
   return {
@@ -47,7 +49,7 @@ const BOTS = [
 // The Projects rows' scroll container, so bot rows line up against it.
 function ProjectsStandIn(): React.JSX.Element {
   return (
-    <div className="worktree-sidebar-scrollbar h-full overflow-y-auto overflow-x-hidden pl-1 scrollbar-sleek">
+    <div className="worktree-sidebar-scrollbar h-full overflow-y-auto overflow-x-hidden pl-1">
       {Array.from({ length: 12 }, (_, index) => (
         <div
           key={index}
@@ -159,3 +161,45 @@ export const overflowWithWorkspaces = defineFixture({
     </ConfirmationDialogProvider>
   )
 })
+
+// The sidebar's own choice of whether Bots shows, as index.tsx makes it.
+function OnboardingSidebarFrame(): React.JSX.Element {
+  const botsShown = useBotsEnabled()
+  return (
+    <div
+      className="flex flex-col bg-worktree-sidebar text-worktree-sidebar-foreground"
+      style={{ height: 360 }}
+    >
+      <SidebarContentViewport>
+        {botsShown ? (
+          <SidebarBotsSplit>
+            <SidebarBotsSection onOpenBot={() => {}} />
+          </SidebarBotsSplit>
+        ) : null}
+        <SidebarHeader collapsible={botsShown} onWorkspaceBoardMenuOpenChange={() => {}} />
+        <SidebarProjectsListSlot botsShown={botsShown}>
+          <ProjectsStandIn />
+        </SidebarProjectsListSlot>
+      </SidebarContentViewport>
+    </div>
+  )
+}
+
+function onboarding({ skipped, width = 300 }: { skipped: boolean; width?: number }) {
+  return defineFixture({
+    width,
+    store: { settings: { ...getDefaultSettings('/home/me'), botsEnabled: !skipped } },
+    setup: () => stubBots([]),
+    render: () => (
+      <ConfirmationDialogProvider>
+        <OnboardingSidebarFrame />
+      </ConfirmationDialogProvider>
+    )
+  })
+}
+
+/** No bots yet: the first-bot card under the Bots header. Enable bots on after a Skip looks the same. */
+export const onboardingCard = onboarding({ skipped: false })
+/** Skipped: bots are off, so no Bots section at all and Projects at the top. */
+export const onboardingSkipped = onboarding({ skipped: true })
+export const onboardingSkippedNarrow = onboarding({ skipped: true, width: 220 })

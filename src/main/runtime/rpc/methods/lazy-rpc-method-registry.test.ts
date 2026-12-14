@@ -16,6 +16,10 @@ describe('lazy RPC method registry partition', () => {
         expect(eagerNames.has(method.name)).toBe(false)
         expect(seenLazyNames.has(method.name)).toBe(false)
         expect(group.matches(method.name)).toBe(true)
+        // LazyRpcMethodLoader picks the first matching group; an earlier prefix must never shadow it.
+        expect(DEFAULT_LAZY_RPC_METHOD_GROUPS.find((entry) => entry.matches(method.name))).toBe(
+          group
+        )
         expect(declaredStreaming.has(method.name)).toBe(isStreamingMethod(method))
         seenLazyNames.add(method.name)
       }

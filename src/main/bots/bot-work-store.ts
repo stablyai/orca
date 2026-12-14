@@ -34,6 +34,9 @@ export type BotWorkHost = string
 
 export { BOT_WORK_CLOSE_REASONS, type BotWorkCloseReason } from './bot-work-rows'
 
+export const BOT_WORK_CLOSED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
+export const BOT_WORK_PRUNE_BATCH_LIMIT = 256
+
 export type BotWorkRow = BotWorkRef & {
   botId: string
   address: BotWorkAddress
@@ -260,6 +263,32 @@ export class BotWorkStore {
       this.db.exec('ROLLBACK')
       throw error
     }
+  }
+
+  /** Deletes up to `limit` closed rows older than `olderThanMs` before `now`. */
+  pruneClosed(
+    now = Date.now(),
+    olderThanMs = BOT_WORK_CLOSED_RETENTION_MS,
+    limit = BOT_WORK_PRUNE_BATCH_LIMIT
+  ): number {
+    const cappedLimit = Math.max(0, Math.floor(limit))
+    if (cappedLimit === 0) {
+      return 0
+    }
+    const cutoff = now - Math.max(0, olderThanMs)
+    return Number(
+      this.db
+        .prepare(
+          `DELETE FROM bot_work
+            WHERE rowid IN (
+              SELECT rowid FROM bot_work
+               WHERE closed_at IS NOT NULL AND closed_at < ?
+               ORDER BY closed_at ASC
+               LIMIT ?
+            )`
+        )
+        .run(cutoff, cappedLimit).changes
+    )
   }
 
   shrinkMemory(): void {

@@ -32,6 +32,7 @@ function getCrewReadModel(runtime: OrcaRuntimeWithCrewOperations): CrewReadModel
           {
             store: host.getStore(),
             watchChanges: host.crewChanges.subscribeWithIdle,
+            watchFreshness: host.crewStatusFreshness.subscribe,
             watchTransitions: (listener) => host.agentTransitions.subscribe(listener),
             watchClient: host.onClientEvent
           },
@@ -43,20 +44,6 @@ function getCrewReadModel(runtime: OrcaRuntimeWithCrewOperations): CrewReadModel
     crewReadModels.set(runtime, model)
   }
   return model
-}
-
-export function getOrchestrationCrewSnapshot(
-  runtime: OrcaRuntimeWithCrewOperations,
-  party: string
-) {
-  return getCrewReadModel(runtime).read(party)
-}
-
-export function watchOrchestrationCrew(
-  runtime: OrcaRuntimeWithCrewOperations,
-  party: string
-): (wake: () => void) => () => void {
-  return (wake) => getCrewReadModel(runtime).subscribe(wake, party)
 }
 
 /** A chat coordinator's worker approvals: its own mailbox and its Runs', read only on their changes. */

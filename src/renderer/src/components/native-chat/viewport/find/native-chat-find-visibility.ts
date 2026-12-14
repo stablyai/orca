@@ -1,3 +1,5 @@
+import type { DomTextSearchScope } from '@/lib/text-search/dom-text-search-highlights'
+
 // Share visibility rules between picking and revealing so a match deemed visible is never needlessly scrolled.
 
 type Box = Pick<DOMRect, 'top' | 'bottom' | 'left' | 'right'>
@@ -102,4 +104,30 @@ export function nativeChatFindScrollDelta(match: Box, view: Box, bar: Box | null
   const underBar = bar !== null && match.left < bar.right && match.right > bar.left
   const top = underBar ? Math.max(view.top, bar.bottom) : view.top
   return (match.top + match.bottom) / 2 - (top + view.bottom) / 2
+}
+
+/** Row chrome, not transcript (timestamps, copy): marked, so find counts only message text. */
+const SKIPPED_TEXT_SELECTOR = '.sr-only, [hidden], [data-native-chat-find-skip]'
+/** A streamed reply's text node while its words fade in: each new word is its own element. */
+export const WORD_GROUP_SELECTOR = '[data-word-group]'
+
+export function visibleTextScope(reuse: Range[], foldSearchVariants: boolean): DomTextSearchScope {
+  const rejected = new Map<HTMLElement, boolean>()
+  return {
+    rejectElement: (element) => {
+      let reject = rejected.get(element)
+      if (reject === undefined) {
+        reject =
+          element.closest(SKIPPED_TEXT_SELECTOR) !== null ||
+          (typeof element.checkVisibility === 'function' &&
+            !element.checkVisibility({ visibilityProperty: true }))
+        rejected.set(element, reject)
+      }
+      return reject
+    },
+    // Highlighted code and fading reply words split text into spans; match across them.
+    joinedTextSelector: `code, ${WORD_GROUP_SELECTOR}`,
+    matchOptions: { foldSearchVariants },
+    reuse
+  }
 }

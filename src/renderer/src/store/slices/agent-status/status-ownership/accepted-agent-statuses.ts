@@ -1,14 +1,17 @@
-import { structuralValuesEqualIgnoringUndefined as equal } from '../../../../../../shared/collections/structural-value-equality'
-import { isAiVaultTitleAgent } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-title'
 import { AgentStatusProjection } from '../projection/agent-status-projection'
 import type { AgentStatusChange } from '../contracts/agent-status-contract'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import {
+  AcceptedAgentStatusSessionTabIndex,
+  collectSessionRevisionChanges
+} from './accepted-agent-status-session-tab-index'
 
 export type AgentStatusReplacement = readonly [string, AgentStatusEntry | null]
 
 const EMPTY_PENDING_MAP = new Map<string, AgentStatusEntry | null>()
 const EMPTY_CHANGES: AgentStatusChange[] = []
 const EMPTY_REFRESHES: readonly string[] = []
+const EMPTY_TAB_CHANGES: ReadonlySet<string> = new Set()
 const NOOP_COMMIT = (): void => {}
 
 /** Live read handle; capture() is the explicit historical-snapshot boundary. Records are immutable. */
@@ -17,6 +20,7 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
   titleRevision = 0
   /** Like titleRevision, but over every agent's session identity (the saved terminal names read it). */
   sessionRevision = 0
+  private sessionTabCursor: number
   private pending: Map<string, AgentStatusEntry | null> | null = null
   private operations: AgentStatusReplacement[] = []
   private moved = new Set<string>()
@@ -29,9 +33,10 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
   constructor(
     private readonly rows = new Map<string, AgentStatusEntry>(),
     readonly projection = new AgentStatusProjection(),
-    private sleepingCount = 0
+    private readonly sessionTabIndex = new AcceptedAgentStatusSessionTabIndex()
   ) {
     this.count = rows.size
+    this.sessionTabCursor = sessionTabIndex.journal.cursor()
   }
 
   subscribe(key: string, listener: () => void): () => void {
@@ -48,9 +53,6 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
   get size(): number {
     return this.pending ? this.count : this.rows.size
   }
-  get awakeSize(): number {
-    return this.size - this.sleepingCount
-  }
 
   get(key: string): AgentStatusEntry | undefined {
     return this.pending?.has(key) ? (this.pending.get(key) ?? undefined) : this.rows.get(key)
@@ -62,16 +64,16 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
   replace(replacements: Iterable<AgentStatusReplacement>): AcceptedAgentStatuses {
     const draft = this.pending
       ? this
-      : new AcceptedAgentStatuses(this.rows, this.projection, this.sleepingCount)
+      : new AcceptedAgentStatuses(this.rows, this.projection, this.sessionTabIndex)
     draft.titleRevision = this.titleRevision
     draft.sessionRevision = this.sessionRevision
+    draft.sessionTabCursor = this.sessionTabCursor
     draft.pending ??= new Map()
     for (const [key, value] of replacements) {
       const prior = draft.get(key)
       if (prior === (value ?? undefined)) {
         continue
       }
-      draft.sleepingCount += Number(Boolean(value?.paneSleep)) - Number(Boolean(prior?.paneSleep))
       if (value === null && prior) {
         draft.count--
       } else if (value !== null && !prior) {
@@ -90,9 +92,10 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
   refresh(keys: readonly string[]): AcceptedAgentStatuses {
     const draft = this.pending
       ? this
-      : new AcceptedAgentStatuses(this.rows, this.projection, this.sleepingCount)
+      : new AcceptedAgentStatuses(this.rows, this.projection, this.sessionTabIndex)
     draft.titleRevision = this.titleRevision
     draft.sessionRevision = this.sessionRevision
+    draft.sessionTabCursor = this.sessionTabCursor
     draft.pending ??= new Map()
     draft.refreshes = keys
     return draft
@@ -100,6 +103,32 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
 
   wasMoved(key: string): boolean {
     return this.moved.has(key)
+  }
+
+  hasSessionTab(tabId: string): boolean {
+    return this.sessionTabIndex.hasTab(this.rows, this.pending, this.moved, tabId)
+  }
+
+  sessionKeysForTab(tabId: string): Iterable<string> {
+    return this.sessionTabIndex.keysForTab(this.rows, this.pending, this.moved, tabId)
+  }
+
+  sessionTabIds(): Iterable<string> {
+    return this.sessionTabIndex.tabIds(this.rows, this.pending)
+  }
+
+  /** Tabs whose live session identity or iteration order changed since `previous`; null means resync. */
+  sessionTabChangesSince(previous: AcceptedAgentStatuses): ReadonlySet<string> | null {
+    if (!this.sharesOwner(previous) || this.pending !== null || previous.pending !== null) {
+      return null
+    }
+    if (
+      this.sessionRevision === previous.sessionRevision &&
+      this.sessionTabCursor === previous.sessionTabCursor
+    ) {
+      return EMPTY_TAB_CHANGES
+    }
+    return this.sessionTabIndex.journal.since(previous.sessionTabCursor)
   }
 
   *keysForTab(tabId: string): IterableIterator<string> {
@@ -170,35 +199,28 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
       return NOOP_COMMIT
     }
     const changes = this.changes()
-    let titleRevision = this.titleRevision
-    let sessionRevision = this.sessionRevision
-    if (changes.length > 0) {
-      const sessionFact = (entry: AgentStatusEntry | undefined) =>
-        entry?.providerSession?.id
-          ? [entry.agentType, entry.paneKey, entry.tabId, entry.worktreeId, entry.providerSession]
-          : undefined
-      const fact = (entry: AgentStatusEntry | undefined) =>
-        entry && isAiVaultTitleAgent(entry.agentType) ? sessionFact(entry) : undefined
-      // A moved key changes iteration order, which picks between equal-priority panes of one tab.
-      const changedBy = (read: typeof fact) =>
-        changes.some(
-          (change) =>
-            !equal(read(change.previous), read(change.current)) ||
-            (this.moved.has(change.paneKey) && read(change.current) !== undefined)
-        )
-      titleRevision += Number(changedBy(fact))
-      sessionRevision += Number(changedBy(sessionFact))
-    }
+    const revisionDelta =
+      changes.length > 0
+        ? collectSessionRevisionChanges(changes, this.moved)
+        : { titleChanged: false, sessionChanged: false, changedTabs: null }
+    const titleRevision = this.titleRevision + Number(revisionDelta.titleChanged)
+    const sessionRevision = this.sessionRevision + Number(revisionDelta.sessionChanged)
+    const changedSessionTabs = revisionDelta.changedTabs
     return () => {
       this.titleRevision = titleRevision
       this.sessionRevision = sessionRevision
       for (const [key, value] of this.operations) {
+        this.sessionTabIndex.applyOperation(key, value)
         if (value === null) {
           this.rows.delete(key)
         } else {
           this.rows.set(key, value)
         }
       }
+      if (changedSessionTabs && changedSessionTabs.size > 0) {
+        this.sessionTabIndex.journal.publish(changedSessionTabs)
+      }
+      this.sessionTabCursor = this.sessionTabIndex.journal.cursor()
       this.pending = null
       if (this.operations.length > 0) {
         this.operations = []
@@ -211,11 +233,7 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
   }
 
   capture(): AcceptedAgentStatuses {
-    const captured = new AcceptedAgentStatuses(
-      new Map(this),
-      this.projection.capture(),
-      this.sleepingCount
-    )
+    const captured = new AcceptedAgentStatuses(new Map(this), this.projection.capture())
     captured.titleRevision = this.titleRevision
     captured.sessionRevision = this.sessionRevision
     return captured
@@ -269,12 +287,5 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
 export function acceptedAgentStatuses(
   rows: Iterable<readonly [string, AgentStatusEntry]> = []
 ): AcceptedAgentStatuses {
-  const accepted = new Map(rows)
-  let sleepingCount = 0
-  for (const row of accepted.values()) {
-    if (row.paneSleep) {
-      sleepingCount++
-    }
-  }
-  return new AcceptedAgentStatuses(accepted, undefined, sleepingCount)
+  return new AcceptedAgentStatuses(new Map(rows))
 }

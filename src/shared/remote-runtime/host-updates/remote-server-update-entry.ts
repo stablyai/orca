@@ -1,4 +1,5 @@
 import type {
+  RemoteServerUpdateInstallOptions,
   RemoteServerUpdateInstallResult,
   RemoteServerUpdaterSnapshot,
   RemoteServerUpdateSupport
@@ -39,6 +40,8 @@ export type RemoteServerUpdateEntry = {
   clientVersion?: string | null
   /** The restart the host accepted, so a client can wait for it again. */
   install?: RemoteServerUpdateInstallResult
+  /** True when a stale-runtime refusal requires a fresh check before retrying download. */
+  needsRecheck?: boolean
 }
 
 export type RemoteServerUpdateTransport = {
@@ -56,11 +59,16 @@ export type RemoteServerUpdateTransport = {
     options: UpdateCheckOptions
   ) => Promise<RemoteServerUpdaterSnapshot>
   download: (environmentId: string) => Promise<RemoteServerUpdaterSnapshot>
-  install: (environmentId: string) => Promise<RemoteServerUpdateInstallResult>
+  install: (
+    environmentId: string,
+    options?: RemoteServerUpdateInstallOptions
+  ) => Promise<RemoteServerUpdateInstallResult>
   wait: (milliseconds: number) => Promise<void>
   now?: () => number
   /** Words a failure for this client's UI; defaults to the raw error message. */
   describeError?: (error: unknown) => string
+  /** True when check/download/install already enforce entry.runtimeId at the transport layer. */
+  fencesRuntimeId?: boolean
 }
 
 /** A failure in the client's words, else the raw error message. */

@@ -57,6 +57,10 @@ export function previewErrorFromRefusal(error: RpcFailure['error']): MobileFileP
   return previewError(error.message || error.code)
 }
 
+export function isFileTooLargePreviewRefusal(error: RpcFailure['error']): boolean {
+  return `${error.code} ${error.message}`.toLowerCase().includes('file_too_large')
+}
+
 export function terminalArtifactPreviewChangedError(): MobileFilePreviewResult {
   return {
     status: 'error',
@@ -148,9 +152,10 @@ export function formatPreviewByteLength(
       size: byteLength.toLocaleString(intlLocale, { useGrouping: false })
     })
   }
-  if (byteLength < 1024 * 1024) {
+  const kilobytes = Math.round(byteLength / 1024)
+  if (kilobytes < 1024) {
     return t('files.filePreviewResponse.kilobytes', '{{size}} KB', {
-      size: Math.round(byteLength / 1024).toLocaleString(intlLocale, { useGrouping: false })
+      size: kilobytes.toLocaleString(intlLocale, { useGrouping: false })
     })
   }
   return t('files.filePreviewResponse.megabytes', '{{size}} MB', {

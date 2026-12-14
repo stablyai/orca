@@ -13,6 +13,7 @@ import {
   salvagingArray
 } from '../../validation/zod-salvage'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { botItemOwnerSchema, type BotItemOwner } from '../../bots/bot-item-owner'
 
 /** Resolve senders through the storing host's orchestration mailbox address (dispatch:<id> for federation), never a pane key. */
 export type AgentMessageSender = Readonly<{
@@ -31,6 +32,12 @@ export type AgentMessageSender = Readonly<{
   host?: string
   /** That bot's avatar as its own Orca stores it, for a bot this Orca's catalog doesn't hold. */
   botAvatar?: string
+  /** That bot's id on its own computer, for matching it in the viewer's multi-host bot catalog. */
+  botId?: string
+  /** That computer's installation id, paired with `botId` to resolve the bot across hosts. */
+  botHostId?: string
+  /** Set on teammate/shared-host peer mail so it never resolves against the owner's bot catalog. */
+  teammate?: true
 }>
 
 /** One orchestration message a notice points at: its record, and its sender's `senders` address. */
@@ -55,6 +62,8 @@ export type OrchestrationMailNotice = Readonly<{
   mailbox: string
   dispatchId: string | null
   messages: readonly OrchestrationMailMessage[]
+  /** Owning bot of Orca-authored item mail, distinct from transport `senders`. */
+  itemOwner?: BotItemOwner
 }>
 
 /** A Dispatch's task, sent as the assignee's turn: the records it joins back to while they exist. */
@@ -125,7 +134,8 @@ const mailNoticeSchema = lazyZodSchema(() =>
         from: z.string(),
         content: salvagedOptional('content', mailContentSchema)
       })
-    )
+    ),
+    itemOwner: salvagedOptional('itemOwner', botItemOwnerSchema)
   })
 )
 
@@ -152,6 +162,9 @@ const senderSchema = lazyZodSchema(() =>
     bot: salvagedOptional('bot', z.literal(true)),
     host: salvagedOptional('host', z.string().transform(agentMessageSenderName).pipe(z.string())),
     botAvatar: salvagedOptional('botAvatar', z.string().min(1).max(200)),
+    botId: salvagedOptional('botId', z.string().min(1).max(200)),
+    botHostId: salvagedOptional('botHostId', z.string().min(1).max(200)),
+    teammate: salvagedOptional('teammate', z.literal(true)),
     name: z.unknown().transform(agentMessageSenderName)
   })
 )

@@ -11,6 +11,7 @@ import {
   useProviderRuntimeSessionGeneration
 } from '@/runtime/hosts/observations/provider-runtime-context'
 import { recomputeOn } from '@/lib/recompute-on'
+import { appStoreActions } from '@/store/actions'
 
 export type JiraSourceConnection = {
   status: JiraConnectionStatus | null
@@ -50,7 +51,7 @@ export function useJiraSourceConnection(args: {
   enabled: boolean
   sourceContext: TaskSourceContext | null
 }): JiraSourceConnection {
-  const readJiraStatus = useAppStore((state) => state.readJiraStatus)
+  const readJiraStatus = appStoreActions.readJiraStatus
   const contextKey = useMemo(
     () => (args.sourceContext ? getTaskSourceCacheScope(args.sourceContext) : null),
     [args.sourceContext]

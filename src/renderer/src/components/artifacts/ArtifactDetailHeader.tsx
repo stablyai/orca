@@ -1,15 +1,12 @@
 import type { ReactNode } from 'react'
 import { Globe, X } from 'lucide-react'
 import type { ArtifactListItem } from '../../../../shared/artifacts/artifacts'
+import { formatBytesOneDecimal } from '../../../../shared/text/format-bytes'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { ArtifactActions } from './ArtifactActions'
-import {
-  formatArtifactExpiry,
-  formatArtifactUpdatedAt,
-  formatByteSize
-} from './artifact-display-labels'
+import { formatArtifactExpiry, formatArtifactUpdatedAt } from './artifact-display-labels'
 
 export function ArtifactDetailHeader({
   deleting,
@@ -56,7 +53,7 @@ export function ArtifactDetailHeader({
         </div>
         <p className="truncate text-[11px] text-muted-foreground">
           {formatArtifactUpdatedAt(item.artifact.updatedAt, t, intlLocale)} ·{' '}
-          {formatByteSize(item.artifact.byteSize)} ·{' '}
+          {formatBytesOneDecimal(item.artifact.byteSize)} ·{' '}
           {formatArtifactExpiry(item.artifact.expiresAt, t, intlLocale)}
         </p>
       </div>

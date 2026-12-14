@@ -9,6 +9,19 @@ import { DaemonServer } from '../../daemon/server/daemon-server'
 import { getDaemonSocketPath } from '../../daemon/launch/daemon-spawner'
 import { installProviderRelayRoute } from '../../provider-relay/provider-relay-route'
 import { BotToolRelay } from './bot-tool-relay'
+import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+
+// Windows relays only where the app made the daemon's relay folder (under userData) owner-only.
+const userData = mkdtempSync(join(tmpdir(), 'tool-relay-fronts-user-'))
+setAppEnvironment({
+  getPath: () => userData,
+  getAppPath: () => userData,
+  getVersion: () => '0.0.0',
+  isPackaged: () => false,
+  onWillQuit: () => {},
+  exit: () => {},
+  getAppMetrics: () => []
+})
 
 const cleanups: (() => Promise<void> | void)[] = []
 
@@ -73,7 +86,7 @@ async function servedFront(): Promise<number> {
   return Number(new URL(front!.origin).port)
 }
 
-describe.skipIf(process.platform === 'win32')('tool relay fronts', () => {
+describe('tool relay fronts', () => {
   it("a kept agent's request through the front reaches the relay's own checks", async () => {
     const port = await servedFront()
     // Sent before any app connection exists: held, then read only through the app's own one.

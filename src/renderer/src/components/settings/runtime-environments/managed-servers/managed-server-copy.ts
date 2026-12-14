@@ -1,7 +1,10 @@
-import type {
-  OrcadManagedPendingMigrationRow,
-  OrcadManagedRuntimeStatus
+import {
+  ORCAD_UPDATE_CHATS_RUNNING_CODE,
+  ORCAD_UPDATE_CHATS_UNCOUNTED_CODE,
+  type OrcadManagedPendingMigrationRow,
+  type OrcadManagedRuntimeStatus
 } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { countOrcadTerminals } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import type { OrcadMigrationBlocker } from '../../../../../../shared/orcad-migration/orcad-migration-preflight'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -55,7 +58,8 @@ export function terminalCensusLabel(
   terminals: OrcadManagedRuntimeStatus['terminals'],
   t: Translate = translate
 ): string {
-  if (terminals.liveSessions === null) {
+  const count = countOrcadTerminals(terminals)
+  if (count === null) {
     return t(
       'auto.components.settings.managedServers.terminals.unknown',
       'Running terminals: unknown'
@@ -64,7 +68,7 @@ export function terminalCensusLabel(
   return t(
     'auto.components.settings.managedServers.terminals.count',
     'Running terminals: {{count}}',
-    { count: terminals.liveSessions }
+    { count }
   )
 }
 
@@ -177,8 +181,8 @@ export function managedServerOutcomeLabel(
   const code = result.code ?? ''
   if (code === 'orcad_stop_active_environment') {
     return t(
-      'auto.components.settings.managedServers.outcome.defaultServer',
-      'Not done: this server is the default host for new projects. Choose another one under New projects open on before stopping it.'
+      'auto.components.settings.managedServers.outcome.defaultServerRowMenu',
+      'Not done: this server is the default host for new projects. Change the default from a server’s ⋯ menu before stopping it.'
     )
   }
   // Checked before verdicts: Stop reports a held host as unverifiable.
@@ -212,10 +216,22 @@ export function managedServerOutcomeLabel(
       'Not done: the new Orca server failed its startup check on this host, so Orca left the host as it was.'
     )
   }
+  if (code === ORCAD_UPDATE_CHATS_RUNNING_CODE) {
+    return t(
+      'auto.components.settings.managedServers.outcome.chatsRunning',
+      'Not done yet: chats are running on this host. Update when they finish.'
+    )
+  }
+  if (code === ORCAD_UPDATE_CHATS_UNCOUNTED_CODE) {
+    return t(
+      'auto.components.settings.managedServers.outcome.chatsUncounted',
+      'Not done yet: this host’s server can’t say whether chats are running, and updating would end them. Update when the host is idle.'
+    )
+  }
   if (result.verdict === 'live' || LIVE_TERMINAL_CODES.has(code)) {
     return t(
       'auto.components.settings.managedServers.outcome.live',
-      'Not done: terminals on this server are still running. Close them and try again.'
+      'Not done: terminals or kept chats on this server are still active. Close them and try again.'
     )
   }
   if (result.verdict === 'unverifiable' || UNVERIFIABLE_CODES.has(code)) {

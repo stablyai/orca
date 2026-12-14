@@ -6,7 +6,14 @@ import { useSharedNowSnapshot } from '../../../../hooks/use-now'
 import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
 
-export type MobileMessageTime = { label: (at: number) => string; full: (at: number) => string }
+export type MobileMessageTime = {
+  label: (at: number) => string
+  /** The label with today named too ("Today 2:56 PM"), for a line that stands alone. */
+  dayLabel: (at: number) => string
+  /** A status row's: the time today, else only the day. */
+  compact: (at: number) => string
+  full: (at: number) => string
+}
 
 /** Chat's time words: "2:56 PM" today, "Yesterday 2:56 PM", "Nov 14, 2:56 PM", then with the year.
  *  Re-renders only when the day changes. */
@@ -20,12 +27,30 @@ export function useMobileMessageTime(enabled = true): MobileMessageTime {
     const date = new Date(at)
     return Number.isNaN(date.getTime()) ? null : date
   }
+  const label = (at: number) => {
+    const date = valid(at)
+    return date
+      ? formatter.format(date, today.date, (time) =>
+          t('chat.messageTime.yesterday', 'Yesterday {{time}}', { time })
+        )
+      : ''
+  }
   return {
-    label: (at) => {
+    label,
+    dayLabel: (at) => {
+      const date = valid(at)
+      if (date === null || date.toDateString() !== today.date.toDateString()) {
+        return label(at)
+      }
+      return t('chat.messageTime.today', 'Today {{time}}', { time: label(at) })
+    },
+    compact: (at) => {
       const date = valid(at)
       return date
-        ? formatter.format(date, today.date, (time) =>
-            t('chat.messageTime.yesterday', 'Yesterday {{time}}', { time })
+        ? formatter.formatCompact(
+            date,
+            today.date,
+            t('settings.bots.memoryHistory.yesterday', 'Yesterday')
           )
         : ''
     },

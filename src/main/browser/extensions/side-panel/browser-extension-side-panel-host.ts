@@ -1,8 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import {
-  BROWSER_EXTENSION_SIDE_PANELS_CHANGED_CHANNEL,
-  type BrowserExtensionSidePanel
-} from '../../../../shared/browser/extensions/browser-extension-side-panel-types'
+import type { BrowserExtensionSidePanel } from '../../../../shared/browser/extensions/browser-extension-side-panel-types'
 import { getChromeExtensionOrigin } from '../../../../shared/browser/extensions/browser-extension-url'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { emitBrowserExtensionEvent } from '../api-runtime/browser-extension-api-host'
@@ -17,9 +14,13 @@ import {
   getBrowserExtensionSessionForProfile
 } from '../profile-sessions/browser-extension-session-loader'
 import { browserExtensionSourceProfileId } from '../profile-sessions/browser-extension-route-profiles'
-import { getBrowserExtensionMainWindow } from '../tabs-and-windows/browser-extension-window-model'
 import { listSidePanelTabsWithOwnOptions } from './browser-extension-side-panel-options'
 import { browserExtensionSidePanelWorkspaceForPage } from './browser-extension-side-panel-workspace'
+import {
+  broadcastSidePanelsByWindowOwner,
+  resolveSidePanelOwnerWindowKey,
+  resolveSidePanelWindowId
+} from './browser-extension-side-panel-routing'
 
 export type BrowserExtensionSidePanelRecord = {
   id: string
@@ -50,7 +51,7 @@ export function browserExtensionSidePanelUrl(panel: BrowserExtensionSidePanelRec
 
 function eventInfo(panel: BrowserExtensionSidePanelRecord): SidePanelEventInfo {
   return {
-    windowId: getBrowserExtensionMainWindow()?.id ?? -1,
+    windowId: resolveSidePanelWindowId(panel),
     ...(panel.tabId === null ? {} : { tabId: panel.tabId }),
     // Chrome reports the resource's path ("/panel.html"), without query or fragment.
     path: new URL(panel.path, 'chrome-extension://panel/').pathname
@@ -97,6 +98,14 @@ export function listBrowserExtensionSidePanels(): BrowserExtensionSidePanel[] {
   return [...panels.values()].map(describePanel)
 }
 
+export function listBrowserExtensionSidePanelsForWindow(
+  windowKey: string
+): BrowserExtensionSidePanel[] {
+  return [...panels.values()]
+    .filter((panel) => resolveSidePanelOwnerWindowKey(panel) === windowKey)
+    .map(describePanel)
+}
+
 let publishQueued = false
 
 /** One push per task: an open that replaces another panel changes the list twice. */
@@ -107,13 +116,7 @@ export function publishBrowserExtensionSidePanels(): void {
   publishQueued = true
   queueMicrotask(() => {
     publishQueued = false
-    const mainWindow = getBrowserExtensionMainWindow()
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send(
-        BROWSER_EXTENSION_SIDE_PANELS_CHANGED_CHANNEL,
-        listBrowserExtensionSidePanels()
-      )
-    }
+    broadcastSidePanelsByWindowOwner(panels.values(), describePanel)
   })
 }
 
