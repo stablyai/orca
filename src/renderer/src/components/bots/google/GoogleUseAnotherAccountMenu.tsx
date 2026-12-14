@@ -51,7 +51,7 @@ export function GoogleUseAnotherAccountMenu({
         {accounts?.map((email) => (
           <DropdownMenuItem
             key={email}
-            className="text-xs [overflow-wrap:anywhere]"
+            className="[overflow-wrap:anywhere]"
             onSelect={() => onUse?.(email)}
           >
             {email}

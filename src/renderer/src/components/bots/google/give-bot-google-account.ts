@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
 import { botHostTarget, type BotRef } from '@/lib/bot-hosts'
+import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
@@ -30,13 +31,15 @@ export async function giveBotGoogleAccount<
   /** A change landed between the read and the save: read again once and confirm on what it has now. */
   retried = false
 ): Promise<'widened' | 'had' | false> {
-  const bot = await readFresh(stale).catch((error: unknown) => {
+  const read = await readFresh(stale).catch((error: unknown) => {
     toast.error(botErrorMessage(error))
     return null
   })
-  if (!bot) {
+  if (!read) {
     return false
   }
+  // A host lists its own bots as `local`: the grant and its retry stay on the bot's own host.
+  const bot: T = { ...read, hostId: stale.hostId }
   const access = botGoogleAccess(bot)
   if (botMayUseGoogleAccount(access, email)) {
     return 'had'
@@ -62,5 +65,5 @@ export async function readFreshBot(bot: BotRef): Promise<Bot> {
     // Not shown as is: the card says its usual Try again.
     throw new Error('bot_not_listed')
   }
-  return fresh
+  return stampBotHost(bot.hostId, fresh)
 }

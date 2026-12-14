@@ -123,6 +123,39 @@ describe('giving an agent an account signed in or picked for it', () => {
   })
 })
 
+describe('granting for a bot on a paired server', () => {
+  it('keeps the bot on its own host, though the host lists it as local', async () => {
+    const remote: {
+      id: string
+      name: string
+      hostId: 'local' | 'runtime:server'
+      members: []
+      google: boolean
+      googleAccounts: string[]
+    } = {
+      id: 'scout',
+      name: 'Scout',
+      hostId: 'runtime:server',
+      members: [],
+      google: true,
+      googleAccounts: ['a@x.com']
+    }
+    // The server's own listing says local; a grant from it must not run on this computer.
+    const listed = async (): Promise<typeof remote> => ({ ...remote, hostId: 'local' })
+    const turnOn = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('googleAccountsChanged'))
+      .mockResolvedValueOnce(true)
+    await expect(giveBotGoogleAccount(remote, 'b@x.com', turnOn, listed, [])).resolves.toBe(
+      'widened'
+    )
+    expect(turnOn).toHaveBeenCalledTimes(2)
+    for (const [bot] of turnOn.mock.calls) {
+      expect(bot).toMatchObject({ hostId: 'runtime:server' })
+    }
+  })
+})
+
 describe('granting after a sign-in', () => {
   const stale: {
     id: string
@@ -207,6 +240,8 @@ describe('turning Google on for an agent', () => {
       saved = result.current(shared, ['a@x.com', 'b@x.com'], { on: true, accounts: ['a@x.com'] })
     })
     expect(setBotGoogle).not.toHaveBeenCalled()
+    // It names the account it would now reach.
+    expect(await screen.findByText('Let Scout use b@x.com?')).toBeTruthy()
     await userEvent.click(await screen.findByRole('button', { name: 'Allow' }))
     await act(async () => {
       await expect(saved).resolves.toBe(true)

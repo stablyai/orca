@@ -1,6 +1,6 @@
 // The Google Connect card: with an account already on the bot's host, use it (the host's default) or
 // use another account, through Google's account chooser or a new Google app set up in this chat.
-import { useContext, useRef } from 'react'
+import { useContext } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -10,7 +10,11 @@ import { BotAppBrandLogo } from '../bots/apps/BotAppBrandLogo'
 import { BOT_CONNECTORS } from '../bots/bot-connectors'
 import { useConnectorSetup } from '../bots/ConnectorSetupDialogs'
 import { botErrorMessage } from '../bots/bot-presentation'
-import { refreshGoogle, useGoogleHost } from '../bots/google/google-connect-client'
+import {
+  lastGoogleHostView,
+  refreshGoogle,
+  useGoogleHost
+} from '../bots/google/google-connect-client'
 import { tellGoogleConnected } from '../bots/google/google-connected-answer'
 import { googleSignInChoices } from '../bots/google/google-account-readiness'
 import { GoogleSignInWaiting } from '../bots/google/GoogleSignInWaiting'
@@ -39,6 +43,7 @@ import {
 import { googleOfferFace, googleOfferSignedInAnswer } from './google-offer-face'
 import { NativeChatBotKickoffContext } from './native-chat-bot-kickoff-view'
 import { useNativeChatViewGuard } from './pane/ownership/native-chat-view-memory'
+import { useRefocusAfterBusy } from './use-refocus-after-busy'
 
 export function NativeChatGoogleOfferCard({
   bot,
@@ -61,8 +66,12 @@ export function NativeChatGoogleOfferCard({
   const choices = googleSignInChoices(fallback)
   // The account this card connected, when it isn't the default; the bot is told to name it.
   const added = answering.sent?.[0] ?? null
-  const shown = added ?? defaultAccount
   const access = botGoogleAccess(bot)
+  // Only an account the bot can use names the card; one it can't is offered in the menu instead.
+  const shown =
+    [added, defaultAccount].find((email) => email && botMayUseGoogleAccount(access, email)) ??
+    bot.googleAccounts?.[0] ??
+    null
   const emails = google?.accounts.map((account) => account.email) ?? []
   // Signed in here, not the bot's yet; on choose the default is the main button instead.
   const others = (google?.accounts ?? [])
@@ -74,23 +83,20 @@ export function NativeChatGoogleOfferCard({
     )
     .map((account) => account.email)
   const [granting, setGranting] = useNativeChatViewGuard(`google-offer-grant:${messageId}`, false)
-  // A grant from choose takes away the focused button; the menu, which stays, takes focus.
-  const refocus = useRef(false)
-  const menuTrigger = (node: HTMLButtonElement | null): void => {
-    if (node && refocus.current && document.activeElement === document.body) {
-      refocus.current = false
-      node.focus()
-    }
-  }
+  // A grant takes away or disables the pressed control; the menu, which stays, takes focus after.
+  const refocus = useRefocusAfterBusy(granting)
 
   const turnOnThenTell = async (connected: { email: string }): Promise<void> => {
     const grant = await giveBotGoogleAccount(bot, connected.email, turnOn, readFreshBot, emails)
     if (!grant) {
       return
     }
-    refocus.current = face.kind !== 'connected'
-    // The sign-in can take minutes; compare with the default as it is now, not at the click.
-    const latest = await refreshGoogle(botTarget(bot))
+    refocus.arm()
+    // The sign-in can take minutes; compare with the default as it is now, not at the click. A widened
+    // grant has just read it again.
+    const target = botTarget(bot)
+    const latest =
+      (grant === 'widened' && lastGoogleHostView(target)) || (await refreshGoogle(target))
     const answer = googleOfferSignedInAnswer(connected.email, {
       added,
       grant,
@@ -160,7 +166,7 @@ export function NativeChatGoogleOfferCard({
       onSignIn={() => void signInThenTurnOn()}
       onNewApp={newApp}
       disabled={granting}
-      triggerRef={menuTrigger}
+      triggerRef={refocus.target}
     />
   )
   const footer = waiting ? undefined : face.kind === 'connected' ? (
@@ -215,7 +221,7 @@ export function NativeChatGoogleOfferCard({
       }
       heading={t('components.native-chat.connectorOffer.heading', 'Connect a service')}
       status={
-        <span role="status" aria-busy={granting}>
+        <span role="status">
           {granting ? (
             t('bots.google.turningOn', 'Turning on…')
           ) : face.kind === 'connected' ? (
@@ -230,7 +236,8 @@ export function NativeChatGoogleOfferCard({
           ? t('bots.google.account', 'Google · {{email}}', { email: shown })
           : label
       }
-      footer={footer}
+      // Busy on the controls, not the status, so Turning on… is still announced.
+      footer={footer ? <div aria-busy={granting}>{footer}</div> : undefined}
     >
       {face.kind === 'connected' ? (
         added &&

@@ -11,6 +11,7 @@ import {
 import { botErrorMessage, botFailureOf } from '../bot-presentation'
 import { setBotGoogle, type GoogleBotRead } from './set-bot-google'
 import type { BotOnHost } from '@/lib/bot-hosts'
+import { googleEmailKey } from '../../../../../shared/google/google-bot-accounts'
 
 /**
  * Turning Google on, or adding an account, lets everyone in the bot's Who can ask use it through the
@@ -34,19 +35,25 @@ export function useTurnOnBotGoogle(): TurnOnBotGoogle {
       const warning = googleWhoCanAskWarning(bot.name, botOtherAskers(bot))
       // The askers the warning named: the host keeps Google off if Who can ask changed meanwhile.
       const confirmedAskers = botAskerKeys(bot)
+      // Adding to a bot that has Google already names the account it would now reach.
+      const had = basedOn?.accounts?.map(googleEmailKey) ?? []
+      const adding = bot.google
+        ? accounts?.find((email) => !had.includes(googleEmailKey(email)))
+        : undefined
       if (
         warning &&
         !(await confirm({
           surface: 'security',
-          title: bot.google
-            ? translate('bots.google.addAccount.title', 'Let {{name}} use another account?', {
-                name: bot.name
+          title: adding
+            ? translate('bots.google.addAccount.title', 'Let {{name}} use {{email}}?', {
+                name: bot.name,
+                email: adding
               })
             : translate('bots.google.turnOn.title', 'Turn on Google for {{name}}?', {
                 name: bot.name
               }),
           description: warning,
-          confirmLabel: bot.google
+          confirmLabel: adding
             ? translate('bots.google.addAccount.confirm', 'Allow')
             : translate('bots.google.turnOn.confirm', 'Turn on'),
           confirmVariant: 'destructive'

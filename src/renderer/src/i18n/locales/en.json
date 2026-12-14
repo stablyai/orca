@@ -31836,7 +31836,7 @@
         "confirm": "Turn on"
       },
       "addAccount": {
-        "title": "Let {{name}} use another account?",
+        "title": "Let {{name}} use {{email}}?",
         "confirm": "Allow"
       },
       "turningOn": "Turning on…",
