@@ -39,10 +39,17 @@ function withDbTx<T>(dbPath: string, fn: (db: SyncDatabase) => T, reg?: OpenCode
     try {
       const res = fn(db)
       if (reg) {
-        if (!writeSecureFile(reg.path, reg.nextContent, { durable: true })) {
+        if (
+          !writeSecureFile(reg.path, reg.nextContent, {
+            durable: true,
+            ownerOnly: true,
+            onPublished: () => {
+              wroteReg = true
+            }
+          })
+        ) {
           throw new Error('Could not restrict account metadata permissions.')
         }
-        wroteReg = true
       }
       db.exec('COMMIT')
       return res
