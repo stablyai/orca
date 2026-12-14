@@ -65,6 +65,7 @@ export function eligibleAccountSwitchCut(
   }
   if (
     !entry ||
+    deps.ephemeralSession?.(id) === true ||
     cancelling(id, cut) ||
     !isUsageLimitChatOpen(store, id) ||
     cancelsCut(record.usageLimitContinueCancel, cut) ||
