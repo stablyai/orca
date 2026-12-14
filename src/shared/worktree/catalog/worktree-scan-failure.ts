@@ -2,6 +2,7 @@ export const WORKTREE_SCAN_FAILURE_KINDS = [
   'xcode-license',
   'developer-tools',
   'architecture-mismatch',
+  'repository-unavailable',
   'unknown'
 ] as const
 

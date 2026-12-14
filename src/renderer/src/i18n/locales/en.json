@@ -1,4 +1,24 @@
 {
+  "repoLocation": {
+    "busy": "Relinking…",
+    "change": "Change location…",
+    "confirm": "Change the location of {{name}}?",
+    "current": "Current folder",
+    "explain": "Orca will link your chats and tabs to the selected folder. Active terminals may close and agents may pause. No project files will move.",
+    "force": "Relink anyway",
+    "link": "Relink project",
+    "locate": "Locate folder…",
+    "mismatch": "This looks like a different repository",
+    "pickError": "Could not open the folder picker",
+    "saved": "Project location confirmed",
+    "selected": "Selected folder",
+    "stale": "The project changed. Select the folder again.",
+    "title": "Project location",
+    "trust": "I trust this folder and want to use it for this project.",
+    "unavailable": "Repository unavailable",
+    "unavailableName": "Repository unavailable for {{name}}",
+    "warning": "The Git remote or commit history differs. Check the selected folder before continuing."
+  },
   "queueBatch": {
     "changed": "The queue changed. Check the latest messages and try again.",
     "stopping": "Wait for the agent to stop before sending the queue.",

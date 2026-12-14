@@ -14,6 +14,7 @@ import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import type { SettingsSearchEntry } from '../../search/settings-search'
 import type { RepositoryPaneRepoUpdate } from '../repository-pane-repo-update'
 import { getRepositoryIconSectionId } from '../repository-settings-targets'
+import { RepositoryLocationRow } from '../RepositoryLocationRow'
 import { RepositoryIconPicker } from '../identity/RepositoryIconPicker'
 import { RepoSettingsDraftInput } from '../RepositorySettingsDraftInput'
 import { RepositoryJiraProjectSection } from '../RepositoryJiraProjectSection'
@@ -100,6 +101,7 @@ export function ProjectSettingsSubpageView(
                 className="h-9 text-sm"
               />
             </div>
+            <RepositoryLocationRow repo={repo} forceVisible={true} />
             <div
               data-settings-row=""
               className="space-y-2 py-3.5"

@@ -96,6 +96,7 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   AGENT_LAUNCH_SURFACE_UNAVAILABLE_CODE,
   ACCOUNTS_MANAGED_BY_DESKTOP_ERROR_CODE,
   'repo_relocation_incomplete',
+  'repo_identity_mismatch',
   'worktree_id_requires_full_path',
   // A workspace selector's choices ride in data; a plain Error('selector_ambiguous') keeps the bare code.
   'selector_ambiguous',

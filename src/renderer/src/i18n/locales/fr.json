@@ -1,4 +1,24 @@
 {
+  "repoLocation": {
+    "busy": "Association en cours…",
+    "change": "Changer l’emplacement…",
+    "confirm": "Changer l’emplacement de {{name}} ?",
+    "current": "Dossier actuel",
+    "explain": "Orca associera vos discussions et vos onglets au dossier sélectionné. Les terminaux actifs peuvent se fermer et les agents se mettre en pause. Aucun fichier du projet ne sera déplacé.",
+    "force": "Associer quand même",
+    "link": "Associer le projet",
+    "locate": "Localiser le dossier…",
+    "mismatch": "Ce dépôt semble différent",
+    "pickError": "Impossible d’ouvrir le sélecteur de dossier",
+    "saved": "Emplacement du projet confirmé",
+    "selected": "Dossier sélectionné",
+    "stale": "Le projet a changé. Sélectionnez à nouveau le dossier.",
+    "title": "Emplacement du projet",
+    "trust": "Je fais confiance à ce dossier et souhaite l’utiliser pour ce projet.",
+    "unavailable": "Dépôt indisponible",
+    "unavailableName": "Dépôt indisponible pour {{name}}",
+    "warning": "Le dépôt distant ou l’historique Git diffère. Vérifiez le dossier sélectionné avant de continuer."
+  },
   "agentLaunch": {
     "connectSsh": "Connectez-vous à l’hôte SSH de cet espace de travail, puis réessayez.",
     "sshUnavailable": "Le lancement dans un terminal est indisponible sur cet hôte SSH. Ouvrez un terminal dans l’espace de travail et démarrez-y l’agent.",

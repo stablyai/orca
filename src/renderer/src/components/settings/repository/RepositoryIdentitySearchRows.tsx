@@ -10,6 +10,7 @@ import type { SettingsSearchEntry } from '../search/settings-search'
 import { searchKeywords } from '../search/settings-search-keywords'
 import type { RepositoryPaneRepoUpdate } from './repository-pane-repo-update'
 import { getRepositoryIconSectionId } from './repository-settings-targets'
+import { RepositoryLocationRow } from './RepositoryLocationRow'
 import { RepositoryIconPicker } from './identity/RepositoryIconPicker'
 import { RepoSettingsDraftInput } from './RepositorySettingsDraftInput'
 import { RepositoryJiraProjectSection } from './RepositoryJiraProjectSection'
@@ -87,6 +88,7 @@ export function RepositoryIdentitySearchRows(
         />
       </SearchableSetting>
 
+      <RepositoryLocationRow repo={repo} forceVisible={forceVisible} />
       <SearchableSetting
         title={t('auto.components.settings.RepositoryPane.e856e61455', 'Project icon')}
         description={t(

@@ -20,6 +20,7 @@ import { PluginInstallTrustDialogHost } from '../components/plugins/dialogs/Plug
 import { TelemetryFirstLaunchSurface } from '../components/onboarding/telemetry/TelemetryFirstLaunchSurface'
 import { ZoomOverlay } from './chrome/ZoomOverlay'
 import { HistorySwipeIndicator } from './chrome/HistorySwipeIndicator'
+import { useRepoRelocation } from '../components/repo/relocation/repo-relocation'
 import { WslMoveDialogHost } from '../components/wsl-move/WslMoveDialog'
 import { AgentCliUpdateFailedDialogHost } from '../components/agent-cli-update/AgentCliUpdateFailedDialogHost'
 import { OrcaYamlTrustDialogHost } from '../components/sidebar/workspace-creation/hook-trust/OrcaYamlTrustDialogHost'
@@ -71,6 +72,10 @@ import {
   WorkspaceCleanupDialog
 } from './root-surfaces/app-root-lazy-surfaces'
 
+const RepoRelocationDialog = lazyWithRetry(
+  () => import('../components/repo/relocation/RepoRelocationDialog')
+)
+
 const WorkspaceCleanupSetupDialog = lazyWithRetry(
   () => import('../components/settings/workspace-cleanup/WorkspaceCleanupSetupDialog'),
   { reloadKey: 'workspace-cleanup-setup-dialog' }
@@ -98,6 +103,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
   usePrefetchAvatarCapability()
   useLocalAgentCliUpdateCheck()
   const activeView = useAppStore((s) => s.activeView)
+  const relocation = useRepoRelocation()
   const activeModal = useAppStore((s) => s.activeModal)
   // Subscribe only to consumed settings so unrelated preferences cannot rerender every overlay.
   const shouldMountDictation = useAppStore(
@@ -188,6 +194,11 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         ) : null}
         {/* Own store, not activeModal: another modal must never evict a running move. */}
         <WslMoveDialogHost />
+        {relocation ? (
+          <Suspense fallback={null}>
+            <RepoRelocationDialog {...relocation} />
+          </Suspense>
+        ) : null}
         {/* Opened by toast, SSH host row and terminal pane. */}
         {activeModal === 'node-dist-mirror' ? (
           <ModalBoundary boundaryId="modal.node-dist-mirror" resetKey>

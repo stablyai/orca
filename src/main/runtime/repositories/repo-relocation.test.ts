@@ -793,20 +793,23 @@ describe('repo.relocate', () => {
         path
       ).toMatchObject({ ok: false })
     }
-    for (const path of [nonRepo, subDir, linkedWt, repoB, otherRepoCopy]) {
+    for (const path of [nonRepo, subDir, linkedWt, repoB]) {
       expect(await call('repo.relocate', { repo: `id:${mainRepo.id}`, path }), path).toMatchObject({
         ok: false
       })
     }
     expect(
+      await call('repo.relocate', { repo: `id:${mainRepo.id}`, path: otherRepoCopy })
+    ).toMatchObject({ ok: false, error: { code: 'repo_identity_mismatch' } })
+    expect(
       await call('repo.relocate', { repo: `id:${localRepo.id}`, path: localOnlyB })
-    ).toMatchObject({ ok: false })
+    ).toMatchObject({ ok: false, error: { code: 'repo_identity_mismatch' } })
 
     await rename(localOnlyA, join(sandbox, 'gone'))
     const unverified = { repo: `id:${localRepo.id}`, path: localOnlyB }
     expect(await call('repo.relocate', unverified)).toMatchObject({
       ok: false,
-      error: { message: expect.stringContaining('--force') }
+      error: { code: 'repo_identity_mismatch', message: expect.stringContaining('--force') }
     })
     expect(await call('repo.relocate', { ...unverified, force: true })).toMatchObject({ ok: true })
     expect(

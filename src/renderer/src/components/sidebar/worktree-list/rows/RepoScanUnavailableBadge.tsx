@@ -1,6 +1,7 @@
 import React from 'react'
 import { Check, ChevronDown, ChevronUp, Copy, TriangleAlert } from 'lucide-react'
 import { useCopyFeedbackState } from '@/components/right-sidebar/source-control/notes/copy-feedback'
+import { canRelocateRepo, chooseRepoLocation } from '@/components/repo/relocation/repo-relocation'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -39,16 +40,20 @@ export function RepoScanUnavailableBadge({
   const returningFocusRef = React.useRef(false)
   const escapingRef = React.useRef(false)
   const detailsId = React.useId()
-  const title = t(
-    'auto.components.sidebar.RepoScanUnavailableIndicator.title',
-    'Worktree scan failed for {{value0}}',
-    { value0: repo.displayName }
-  )
+  const unavailable = failure.kind === 'repository-unavailable' && canRelocateRepo(repo)
+  const title = unavailable
+    ? t('repoLocation.unavailableName', 'Repository unavailable for {{name}}', {
+        name: repo.displayName
+      })
+    : t(
+        'auto.components.sidebar.RepoScanUnavailableIndicator.title',
+        'Worktree scan failed for {{value0}}',
+        { value0: repo.displayName }
+      )
   const retryLabel = t('auto.components.sidebar.RepoScanUnavailableIndicator.retry', 'Retry scan')
-  const cardTitle = t(
-    'auto.components.sidebar.RepoScanUnavailableIndicator.cardTitle',
-    "Couldn't scan worktrees"
-  )
+  const cardTitle = unavailable
+    ? t('repoLocation.unavailable', 'Repository unavailable')
+    : t('auto.components.sidebar.RepoScanUnavailableIndicator.cardTitle', "Couldn't scan worktrees")
   const { executionHostId, isLocalMac, kind: failureKind, reason } = failure
   const causeByKind: Partial<Record<WorktreeScanFailureKind, string>> = {
     'xcode-license': t(
@@ -64,7 +69,7 @@ export function RepoScanUnavailableBadge({
       "Git doesn't match this host's CPU."
     )
   }
-  const cause = causeByKind[failureKind]
+  const cause = unavailable ? repo.path : causeByKind[failureKind]
   const diagnosticText = [
     `Repository: ${repo.displayName}`,
     ...(isLocalMac
@@ -251,6 +256,18 @@ export function RepoScanUnavailableBadge({
               ) : null}
             </Button>
           </div>
+          {unavailable ? (
+            <Button
+              className="mt-2 w-full"
+              size="xs"
+              onClick={() => {
+                closeCard()
+                void chooseRepoLocation(repo)
+              }}
+            >
+              {t('repoLocation.locate', 'Locate folder…')}
+            </Button>
+          ) : null}
           {detailsOpen ? (
             <div id={detailsId} className="relative mt-2 rounded-md border border-border">
               <div className="max-h-24 overflow-auto p-1.5 pr-6 font-mono text-[11px] leading-[15px] wrap-anywhere text-muted-foreground scrollbar-sleek">

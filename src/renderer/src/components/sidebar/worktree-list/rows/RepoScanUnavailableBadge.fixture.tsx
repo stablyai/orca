@@ -153,3 +153,15 @@ export const copied = defineFixture({
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
 })
+
+export const unavailableRepository = defineFixture({
+  width: 320,
+  render: () => (
+    <SidebarSlice
+      name="sample-app"
+      failure={{ ...unknownFailure, kind: 'repository-unavailable' }}
+      width={320}
+    />
+  ),
+  interact: (frame) => openCard(frame, false)
+})

@@ -57,6 +57,10 @@ async function readHead(cwd: string): Promise<string | undefined> {
   }
 }
 
+class RepositoryIdentityMismatch extends Error {
+  readonly code = 'repo_identity_mismatch'
+}
+
 export async function assertSameGitRepository(
   repo: Repo,
   newPath: string,
@@ -72,12 +76,12 @@ export async function assertSameGitRepository(
   if (!force) {
     if (expectedRemote && probe) {
       if (probe.status === 'resolved' && probe.identity.canonicalKey !== expectedRemote) {
-        throw new Error(
+        throw new RepositoryIdentityMismatch(
           `Target repository remote (${probe.identity.canonicalKey}) does not match the current project (${expectedRemote}). Pass --force to relocate anyway.`
         )
       }
       if (probe.status === 'no-remote') {
-        throw new Error(
+        throw new RepositoryIdentityMismatch(
           `Target repository has no remote matching ${expectedRemote}. Pass --force to relocate anyway.`
         )
       }
@@ -94,7 +98,7 @@ export async function assertSameGitRepository(
     if (oldRoots && newRoots) {
       const sharesRoot = [...oldRoots].some((hash) => newRoots.has(hash))
       if (!sharesRoot) {
-        throw new Error(
+        throw new RepositoryIdentityMismatch(
           'Target repository does not share a root commit with the current project. Pass --force to relocate anyway.'
         )
       }
@@ -107,7 +111,7 @@ export async function assertSameGitRepository(
         readHead(newPath)
       ])
       if (!oldHead || oldHead !== newHead) {
-        throw new Error(
+        throw new RepositoryIdentityMismatch(
           'Cannot verify repository identity. Check the target repository and pass --force to relocate anyway.'
         )
       }

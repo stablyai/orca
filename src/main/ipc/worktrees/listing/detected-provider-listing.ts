@@ -289,11 +289,14 @@ export async function listDetectedWorktreesForCapturedRepo(
       `[worktrees] failed to list detected worktrees for repo "${repo.displayName}" (${repo.id}) at ${repo.path}`,
       err
     )
+    const unavailableRoot = isUnavailableWorktreeCatalogRoot(err)
     return metaFallback(
-      isUnavailableWorktreeCatalogRoot(err)
-        ? listUnavailableLocalWorktrees(store, repo, readRepoAllMeta())
-        : [],
-      { unavailableReason, failureKind }
+      unavailableRoot ? listUnavailableLocalWorktrees(store, repo, readRepoAllMeta()) : [],
+      {
+        unavailableReason,
+        failureKind:
+          unavailableRoot && failureKind === 'unknown' ? 'repository-unavailable' : failureKind
+      }
     )
   }
 }

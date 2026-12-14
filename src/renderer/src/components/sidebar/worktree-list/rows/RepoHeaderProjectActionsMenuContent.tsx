@@ -4,6 +4,7 @@ import {
   Eye,
   EyeOff,
   FolderInput,
+  FolderOpen,
   FolderTree,
   // `Shapes` is lucide-react's own export name; exempted in config/oxlint-anti-slop.json.
   Shapes,
@@ -21,6 +22,7 @@ import {
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getRepositoryIconSectionId } from '@/components/settings/repository/repository-settings-targets'
+import { canRelocateRepo, chooseRepoLocation } from '@/components/repo/relocation/repo-relocation'
 import { WslMoveProjectMenuItem } from '@/components/wsl-move/WslMoveProjectMenuItem'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type {
@@ -105,6 +107,12 @@ export function RepoHeaderProjectActionsMenuContent({
         <Shapes className="size-3.5" />
         {t('auto.components.sidebar.WorktreeList.e82d3589a1', 'Change Project Icon')}
       </DropdownMenuItem>
+      {canRelocateRepo(repo) ? (
+        <DropdownMenuItem onSelect={() => void chooseRepoLocation(repo)}>
+          <FolderOpen className="size-3.5" />
+          {t('repoLocation.change', 'Change location…')}
+        </DropdownMenuItem>
+      ) : null}
       {isGitRepoKind(repo) ? (
         <DropdownMenuItem onSelect={() => actions.onOpenWorktreeVisibility(repo)}>
           <Eye className="size-3.5" />
