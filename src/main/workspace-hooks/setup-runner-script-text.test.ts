@@ -401,13 +401,18 @@ describe('buildWindowsRunnerScript', () => {
 })
 
 describe.skipIf(process.platform === 'win32')('buildPosixRunnerScript', () => {
-  it.each(['-n', '-o noexec', '-euo pipefail'])('runs a script declared with bash %s', (flags) => {
-    const runner = buildPosixRunnerScript(`#!/bin/bash ${flags}\nexit 7 | cat\nexit 8`)
-    expect(spawnSync('bash', ['-c', runner]).status).toBe(flags.includes('pipefail') ? 7 : 8)
-  })
-
-  it.each(['-nu', '-uo noexec', '-nuo pipefail'])('keeps the other flags of bash %s', (flags) => {
-    const runner = buildPosixRunnerScript(`#!/bin/bash ${flags}\necho "$ORCA_UNSET_NAME"\nexit 0`)
-    expect(spawnSync('bash', ['-c', runner]).stderr.toString()).toContain('ORCA_UNSET_NAME')
+  it.each([
+    ['#!/bin/bash -n', 'echo first\nexit 7 | cat\nexit 8', 8],
+    ['#!/bin/bash -o noexec', 'echo first\nexit 7 | cat\nexit 8', 8],
+    ['#!/bin/bash -t', 'echo first\nexit 7 | cat\nexit 8', 8],
+    ['#!/bin/bash -o onecmd', 'echo first\nexit 7 | cat\nexit 8', 8],
+    ['#!/bin/bash -eno pipefail', 'exit 7 | cat\nexit 8', 7],
+    ['#!/bin/bash -nu', 'echo "$ORCA_UNSET_SHEBANG_TEST_VAR"\nexit 0', 1],
+    ['#!/bin/bash -euo noexec', 'echo "$ORCA_UNSET_SHEBANG_TEST_VAR"\nexit 0', 1],
+    ['#!/bin/bash -uto onecmd', 'echo "$ORCA_UNSET_SHEBANG_TEST_VAR"\nexit 0', 1],
+    ['#!/usr/bin/env python3 -u', 'echo "$ORCA_UNSET_SHEBANG_TEST_VAR"\nexit 0', 0]
+  ])('replays safe shebang options for %s', (shebang, body, expectedStatus) => {
+    const runner = buildPosixRunnerScript(`${shebang}\n${body}`)
+    expect(spawnSync('bash', ['-s'], { input: runner }).status).toBe(expectedStatus)
   })
 })

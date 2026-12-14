@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { buildPosixRunnerScript, buildWindowsRunnerScript } from './setup-runner-script-text'
 
-/** cmd /c ends the command line at the first line break, so a multi-line script runs from a .cmd file like setup's runner. */
+/** Wraps fail-fast POSIX hooks with `set -e` and runs multi-line Windows scripts from a `.cmd` file (cmd /c ends at the first line break). */
 export async function resolveHookCommand(
   script: string,
   { failFast }: { failFast: boolean } = { failFast: true }
