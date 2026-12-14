@@ -633,6 +633,33 @@ describe('Co-worker review regression invariants', () => {
     ])
   })
 
+  it('lists named Go struct fields in the outline and skips anonymous struct fields', async () => {
+    const goSrc = [
+      'package p',
+      'type Server struct {',
+      '  Name string `json:"name"`',
+      '  port int',
+      '  X, Y int',
+      '  io.Reader',
+      '}',
+      'func (s *Server) Start() {',
+      '  cases := []struct{ name string }{}',
+      '  _ = cases',
+      '}',
+      ''
+    ].join('\n')
+    const symbols = await findAllDefinitionsInText('go', goSrc)
+    expect(symbols.map((s) => `${s.name}:${s.kind}`)).toEqual([
+      'Server:struct',
+      'Name:property',
+      'port:property',
+      'X:property',
+      'Y:property',
+      'Start:method'
+    ])
+    expect(await findDefinitionsInText('go', goSrc, 'Name')).toEqual([])
+  })
+
   it('lists C++ and C# destructors in the document outline', async () => {
     const cppSrc = [
       'class Widget {',

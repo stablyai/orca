@@ -53,6 +53,7 @@ export const GO_DEFINITIONS = `
   (type_spec name: (type_identifier) @name)
   (const_spec name: (identifier) @name)
   (var_spec name: (identifier) @name)
+  (type_spec type: (struct_type (field_declaration_list (field_declaration name: (field_identifier) @outline_name))))
 `
 
 export const RUST_DEFINITIONS = `
