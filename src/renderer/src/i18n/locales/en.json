@@ -15055,7 +15055,7 @@
           "decisionFailed": "Could not save the permission decision. Try again.",
           "fullAccessWarning": "Full access: runs as a normal program and can read your files, use your saved logins and SSH keys, use the network, run other programs and control Orca, including your terminals and agents.",
           "uiWarning": "Runs the publisher's code inside Orca to draw its view. Orca shows what it can access and asks before enabling it.",
-          "agentSkillsWarning": "Gives the agents Orca launches its skills, instructions they may follow when they act for you"
+          "agentSkillsWarning": "Gives your agents its skills, instructions they may follow when they act for you. Orca puts them in the global skill folders of the agents it finds, so agents you start outside Orca get them too."
         },
         "PluginConsentProvenance": {
           "official": "Official",

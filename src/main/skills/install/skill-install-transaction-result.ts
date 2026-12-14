@@ -33,6 +33,29 @@ export function skillInstallConflictResult(
   }
 }
 
+/** A conflict when the caller requires its own receipt (`requiredReceiptPackageId`) and the
+ *  destination exists without one, or holds another package's. Run under the install lock. */
+export function skillInstallOwnerConflict(
+  input: LocalSkillInstallInput,
+  manifest: SkillPackageManifestV1,
+  previous: SkillInstallReceiptV1 | null,
+  state: SkillCanonicalState
+): SkillInstallResult | null {
+  const required = input.requiredReceiptPackageId
+  if (
+    required === undefined ||
+    (previous ? previous.packageId === required : state.kind === 'missing')
+  ) {
+    return null
+  }
+  return skillInstallConflictResult(
+    input.operationId,
+    manifest,
+    { kind: 'unowned' },
+    'skill-install-conflict-other-owner'
+  )
+}
+
 export function skillInstallFailureResult(
   input: LocalSkillInstallInput,
   manifest: SkillPackageManifestV1,

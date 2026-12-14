@@ -15029,7 +15029,7 @@
           "decisionFailed": "İzin kararı kaydedilemedi. Tekrar deneyin.",
           "fullAccessWarning": "Tam erişim: normal bir program gibi çalışır; dosyalarınızı okuyabilir, kayıtlı oturum bilgilerinizi ve SSH anahtarlarınızı kullanabilir, ağı kullanabilir, başka programlar çalıştırabilir ve terminalleriniz ile ajanlarınız dahil Orca'yı kontrol edebilir.",
           "uiWarning": "Görünümünü çizmek için yayıncının kodunu Orca içinde çalıştırır. Orca nelerin erişebileceğini gösterir ve etkinleştirmeden önce sorar.",
-          "agentSkillsWarning": "Orca'nın başlattığı ajanlara becerilerini verir; ajanların sizin adınıza çalışırken izleyebileceği talimatlar"
+          "agentSkillsWarning": "Ajanlarınıza becerilerini verir; ajanların sizin adınıza çalışırken izleyebileceği talimatlar. Orca bunları bulduğu ajanların genel beceri klasörlerine koyar, bu yüzden Orca dışında başlattığınız ajanlar da bunları alır."
         },
         "PluginConsentProvenance": {
           "official": "Resmi",

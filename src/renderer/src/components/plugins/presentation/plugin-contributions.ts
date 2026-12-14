@@ -169,7 +169,8 @@ export function summaryContributionSource(
     // Why no detail: install checks a summary's names, not its details, so a catalog's address or
     // command line could differ from what runs.
     mcpServers: of('mcpServers').map((item) => ({ name: item.name, detail: '' })),
-    skills: of('skills').map((item) => ({ name: item.name, detail: item.detail ?? '' }))
+    // Why no detail either: install doesn't check it, so a catalog could claim fewer agents.
+    skills: of('skills').map((item) => ({ name: item.name, detail: '' }))
   }
 }
 

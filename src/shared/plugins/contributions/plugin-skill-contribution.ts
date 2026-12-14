@@ -45,7 +45,7 @@ export const pluginSkillContributionSchema = lazyZodSchema(() =>
     .meta({
       id: 'SkillContribution',
       description:
-        'Agent skills Orca installs, under their own names, for the agents it launches on this host while the plugin is enabled.'
+        'Agent skills Orca installs, under their own names, in the global skill folders of the agents it finds on this host (so agents started outside Orca get them too) while the plugin is enabled.'
     })
 )
 

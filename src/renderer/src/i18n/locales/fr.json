@@ -14799,7 +14799,7 @@
           "decisionFailed": "Impossible d'enregistrer la décision d'autorisation. Réessayez.",
           "fullAccessWarning": "Accès complet : s’exécute comme un programme normal et peut lire vos fichiers, utiliser vos identifiants enregistrés et vos clés SSH, utiliser le réseau, lancer d’autres programmes et contrôler Orca, y compris vos terminaux et vos agents.",
           "uiWarning": "Exécute le code de l’éditeur dans Orca pour dessiner sa vue. Orca indique à quoi il peut accéder et demande avant de l’activer.",
-          "agentSkillsWarning": "Donne aux agents lancés par Orca ses skills, des instructions qu’ils peuvent suivre quand ils agissent pour vous"
+          "agentSkillsWarning": "Donne à vos agents ses skills, des instructions qu’ils peuvent suivre quand ils agissent pour vous. Orca les place dans les dossiers de skills globaux des agents qu’il trouve, donc les agents lancés en dehors d’Orca les reçoivent aussi."
         },
         "PluginConsentProvenance": {
           "official": "Officiel",

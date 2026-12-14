@@ -252,7 +252,7 @@ export const pluginContributesFields = {
   skills: contributionList(
     pluginSkillContributionSchema,
     PLUGIN_SKILL_LIMIT,
-    'Agent skills Orca installs for the agents it launches on this host while the plugin is enabled, and removes when it is disabled or uninstalled.',
+    'Agent skills Orca installs in the global skill folders of the agents it finds on this host (so agents started outside Orca get them too) while the plugin is enabled, and removes when it is disabled or uninstalled.',
     PLUGIN_SKILLS_SINCE
   )
 } satisfies Record<PluginContributionPoint, z.ZodType>

@@ -13,10 +13,12 @@ import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 export function hashDeclarativePluginContent(
   rootDir: string,
   manifest: PluginManifest,
-  isDev: boolean
+  isDev: boolean,
+  /** Receives each hashed file's sha256, keyed by its `/`-separated path, from the same read. */
+  fileDigests?: Map<string, string>
 ): Promise<PluginTreeHashResult> {
   if (!isDev) {
-    return hashPluginTree(rootDir)
+    return hashPluginTree(rootDir, { fileDigests })
   }
   const bound = [
     PLUGIN_MANIFEST_FILENAME,
@@ -24,6 +26,7 @@ export function hashDeclarativePluginContent(
   ]
   const lower = (path: string) => path.replaceAll('\\', '/').toLowerCase()
   return hashPluginTree(rootDir, {
+    fileDigests,
     devFolder: true,
     only: new Set(bound.map(lower)),
     onlyUnder: manifest.contributes.skills.map(({ path }) => lower(path))
@@ -31,15 +34,24 @@ export function hashDeclarativePluginContent(
 }
 
 /** Declarative bytes execute later, so every read must still match the content identity the
- *  user reviewed rather than a cached discovery-time snapshot. */
-export async function verifyDeclarativePluginContent(plugin: ValidDiscoveredPlugin): Promise<void> {
+ *  user reviewed rather than a cached discovery-time snapshot. `fileDigests` (optional) receives
+ *  the sha256 of each verified file, so a later copy can prove it holds exactly those bytes. */
+export async function verifyDeclarativePluginContent(
+  plugin: ValidDiscoveredPlugin,
+  fileDigests?: Map<string, string>
+): Promise<void> {
   if (!hasDeclarativePluginContributions(plugin.manifest)) {
     return
   }
   if (!plugin.consentContentHash) {
     throw new Error(`plugin ${plugin.pluginKey} has no declarative consent content identity`)
   }
-  const actual = await hashDeclarativePluginContent(plugin.rootDir, plugin.manifest, plugin.isDev)
+  const actual = await hashDeclarativePluginContent(
+    plugin.rootDir,
+    plugin.manifest,
+    plugin.isDev,
+    fileDigests
+  )
   if (!actual.ok) {
     throw new Error(`plugin ${plugin.pluginKey} declarative content is unreadable: ${actual.error}`)
   }

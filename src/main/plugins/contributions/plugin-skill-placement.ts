@@ -6,8 +6,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { SKILL_INSTALL_PROVIDERS } from '../../../shared/skills/installation/skill-install-providers'
 import type { SkillInstallResult } from '../../../shared/skills/installation/skill-install-contract'
+import type { SkillPackageManifestV1 } from '../../../shared/skills/packages/skill-package-manifest'
 import { PLUGIN_SKILL_SHARED_PROVIDER } from '../../../shared/plugins/contributions/plugin-skill-contribution'
 import { createSkillPackageArchive } from '../../skills/package-archive/skill-package-creation'
+import { isOsMetadataSkillEntryName } from '../../skills/package-archive/skill-package-identity'
 import { installSharedSkill } from '../../skills/install/skill-installation'
 import { canonicalRoot } from '../../skills/install/skill-install-paths'
 import { removeLocalSharedSkill } from '../../skills/managed-remove/skill-remove-transaction'
@@ -36,6 +38,39 @@ export type PluginSkillPlacement = PluginSkill & {
   pluginKey: string
   /** Changes whenever the reviewed bytes may have, so an update replaces the placed copy. */
   contentIdentity: string
+  /** The sha256 of each file the approval check read, keyed by its lowercased path in the skill. */
+  reviewedFiles: ReadonlyMap<string, string>
+}
+
+/** The files of `fileDigests` (a verified plugin's, keyed by plugin path) under `skillPath`. */
+export function reviewedSkillFiles(
+  fileDigests: ReadonlyMap<string, string>,
+  skillPath: string
+): Map<string, string> {
+  const prefix = `${skillPath.toLowerCase()}/`
+  const files = new Map<string, string>()
+  for (const [path, digest] of fileDigests) {
+    const lowered = path.toLowerCase()
+    if (lowered.startsWith(prefix)) {
+      files.set(lowered.slice(prefix.length), digest)
+    }
+  }
+  return files
+}
+
+// Why compare: the folder is read again to package it, after the approval check; only the bytes
+// that check read may be placed. Skill Sharing leaves OS metadata files out of a package.
+function packagesReviewedFiles(
+  manifest: SkillPackageManifestV1,
+  reviewed: ReadonlyMap<string, string>
+): boolean {
+  const expected = [...reviewed.keys()].filter(
+    (path) => !isOsMetadataSkillEntryName(path.split('/').at(-1) ?? path)
+  )
+  return (
+    manifest.files.length === expected.length &&
+    manifest.files.every((file) => reviewed.get(file.path.toLowerCase()) === file.sha256)
+  )
 }
 
 export type PluginSkillPlacementContext = {
@@ -59,6 +94,23 @@ export type PluginSkillPlacementResult = {
 
 const describe = (result: SkillInstallResult): string =>
   result.conflict?.kind ?? result.failure?.code ?? result.errorCategory ?? result.status
+
+/** A partial install or removal: the canonical copy changed, but some agent's folder did not. */
+function reportIncompletePlacements(
+  outcome: SkillInstallResult,
+  name: string,
+  pluginKey: string | undefined,
+  result: PluginSkillPlacementResult
+): void {
+  for (const placement of outcome.placements) {
+    const reason = `${placement.provider}: ${placement.failure?.code ?? placement.errorCategory ?? placement.status}`
+    if (placement.status === 'skipped') {
+      result.conflicts.push({ ...(pluginKey ? { pluginKey } : {}), name, reason })
+    } else if (placement.status === 'failed') {
+      result.errors.push(`${name}: ${reason}`)
+    }
+  }
+}
 
 function placementProviders(skill: PluginSkill, detected: readonly string[]): string[] {
   const wanted: readonly string[] | undefined = skill.providers
@@ -97,6 +149,10 @@ async function placeSkill(
       packageId,
       versionId
     })
+    if (!packagesReviewedFiles(created.manifest, skill.reviewedFiles)) {
+      result.errors.push(`${skill.name}: its files changed since they were reviewed`)
+      return
+    }
     const installed = await installSharedSkill({
       operationId: randomUUID(),
       archivePath: created.archivePath,
@@ -110,6 +166,8 @@ async function placeSkill(
       expectedPackageDigest: created.manifest.packageDigest,
       expectedPackageId: packageId,
       expectedVersionId: versionId,
+      // Why again under the installer's lock: another install may take the name after the check above.
+      requiredReceiptPackageId: packageId,
       conflictResolution: 'replace-unmodified',
       signal: context.signal
     })
@@ -121,8 +179,11 @@ async function placeSkill(
       })
     } else if (installed.status === 'failed' || installed.status === 'cancelled') {
       result.errors.push(`${skill.name}: ${describe(installed)}`)
-    } else if (installed.status !== 'unchanged') {
-      result.placed.push(skill.name)
+    } else {
+      if (installed.status !== 'unchanged') {
+        result.placed.push(skill.name)
+      }
+      reportIncompletePlacements(installed, skill.name, skill.pluginKey, result)
     }
   } finally {
     await rm(workDirectory, { recursive: true, force: true })
@@ -164,18 +225,26 @@ export async function placePluginSkills(
       continue
     }
     context.signal?.throwIfAborted()
-    const removed = await removeLocalSharedSkill({
-      operationId: randomUUID(),
-      canonicalPath,
-      stateDirectory,
-      allowedProviderRoots
-    })
-    if (removed.status === 'conflict') {
-      result.conflicts.push({ name: install.name, reason: describe(removed) })
-    } else if (removed.status === 'failed') {
-      result.errors.push(`${install.name}: ${describe(removed)}`)
-    } else {
-      result.removed.push(install.name)
+    // Why per skill: one that can't be removed must not keep the others from syncing.
+    try {
+      const removed = await removeLocalSharedSkill({
+        operationId: randomUUID(),
+        canonicalPath,
+        stateDirectory,
+        allowedProviderRoots,
+        // Why: another install may take the name between the receipt read above and the lock.
+        expectedReceiptPackageId: receipt.packageId
+      })
+      if (removed.status === 'conflict') {
+        result.conflicts.push({ name: install.name, reason: describe(removed) })
+      } else if (removed.status === 'failed') {
+        result.errors.push(`${install.name}: ${describe(removed)}`)
+      } else {
+        result.removed.push(install.name)
+        reportIncompletePlacements(removed, install.name, undefined, result)
+      }
+    } catch (error) {
+      result.errors.push(`${install.name}: ${String(error)}`)
     }
   }
   for (const skill of skills) {

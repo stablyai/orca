@@ -59,6 +59,8 @@ export type PluginTrust = {
   serversOnly: boolean
   /** Its only declarative contributions are skills for your agents. */
   skillsOnly: boolean
+  /** Known to add skills for your agents, alone or beside other contributions. */
+  skills: boolean
 }
 
 /** Contribution points a plugin is known to use; null when nothing verified says yet. */
@@ -123,7 +125,8 @@ export function pluginTrust({
     sidebarPanel: points?.has('panels') === true,
     recipesOnly: only('vmRecipes'),
     serversOnly: only('mcpServers'),
-    skillsOnly: only('skills')
+    skillsOnly: only('skills'),
+    skills: points?.has('skills') === true
   }
 }
 
@@ -135,7 +138,8 @@ const NOTHING_RUNS: PluginTrust = {
   sidebarPanel: false,
   recipesOnly: false,
   serversOnly: false,
-  skillsOnly: false
+  skillsOnly: false,
+  skills: false
 }
 
 /** An installed plugin's trust, from its manifest once read, else what its list entry shows. */

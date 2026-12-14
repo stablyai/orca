@@ -50,7 +50,7 @@
 - `settings` (SettingContribution[], since 1.4.246): Settings Orca shows under the plugin in Settings; code reads them with `settings.get` (`settings:own`). At most 64.
 - `statusBarItems` (StatusBarItemContribution[], since 1.4.248): Items in the status bar; pressing one runs its `command`, and a worker changes them with `statusBar.update`. With `main`, the worker runs for as long as the plugin is enabled. At most 8.
 - `mcpServers` (McpServerContribution[], since 1.4.276): MCP servers Orca offers to the agents it launches on this host, listed under From plugins in Settings → MCP servers. At most 16.
-- `skills` (SkillContribution[], since 1.4.310): Agent skills Orca installs for the agents it launches on this host while the plugin is enabled, and removes when it is disabled or uninstalled. At most 16.
+- `skills` (SkillContribution[], since 1.4.310): Agent skills Orca installs in the global skill folders of the agents it finds on this host (so agents started outside Orca get them too) while the plugin is enabled, and removes when it is disabled or uninstalled. At most 16.
 
 Reserved (must stay empty arrays): `agentHarnesses`, `taskSources`, `connections`, `sidebarCards`.
 
@@ -210,7 +210,7 @@ An MCP server Orca offers to the agents it launches, beside the user’s own.
 
 ## SkillContribution
 
-Agent skills Orca installs, under their own names, for the agents it launches on this host while the plugin is enabled.
+Agent skills Orca installs, under their own names, in the global skill folders of the agents it finds on this host (so agents started outside Orca get them too) while the plugin is enabled.
 
 - `path` (string, required, since 1.4.310): A skill folder holding `SKILL.md`, or a folder whose subfolders each hold one. Each `SKILL.md` needs `name` (the folder name) and `description` frontmatter.
 - `providers` (one of agent-skills, codex, claude, cursor, gemini, droid, continue, trae, grok, aug, muse, zcode, codebuddy, kiro, antigravity, openclaude, autohand, goose, crush, command-code, mistral-vibe, qwen-code, rovo, openclaw, devin, opencode, pi, amp, kilo, cline, kimi, copilot, opencode2, mimo-code, minimax-code, omp, prime-agent, qoder, qoder-cn, codebuff, freebuff, ante, jcode, dsh, reasonix[], since 1.4.310): Agents whose own skill folders also get these skills, when Orca finds them installed; `agent-skills` is the shared `.agents/skills` folder, which always gets them. Leave it out for every agent Orca finds.

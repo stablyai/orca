@@ -13968,7 +13968,7 @@
           "decisionFailed": "権限の選択を保存できませんでした。再試行してください。",
           "fullAccessWarning": "フルアクセス：通常のプログラムとして実行され、ファイルの読み取り、保存済みのログイン情報や SSH キーの使用、ネットワークの使用、他のプログラムの実行、ターミナルや Agent を含む Orca の操作ができます。",
           "uiWarning": "発行元のコードを Orca 内で実行してビューを描画します。Orca はアクセスできる対象を表示し、有効化の前に確認します。",
-          "agentSkillsWarning": "Orca が起動する Agent にスキルを提供します。Agent があなたの代わりに動くときに従う指示です"
+          "agentSkillsWarning": "Agent にスキルを提供します。Agent があなたの代わりに動くときに従う指示です。Orca は見つけた Agent のグローバルなスキルフォルダーに配置するため、Orca の外で起動した Agent も使えます。"
         },
         "PluginConsentProvenance": {
           "official": "公式",

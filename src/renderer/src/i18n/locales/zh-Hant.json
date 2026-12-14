@@ -15037,7 +15037,7 @@
           "decisionFailed": "無法儲存權限決定。請重試。",
           "fullAccessWarning": "完整存取：以一般程式執行，可以讀取你的檔案、使用你已儲存的登入資訊和 SSH 金鑰、使用網路、執行其他程式，並控制 Orca（包括你的終端機和代理程式）。",
           "uiWarning": "在 Orca 中執行發布者的程式碼來繪製其檢視畫面。Orca 會顯示它能存取什麼，並在啟用前徵求你的同意。",
-          "agentSkillsWarning": "為 Orca 啟動的代理程式提供其技能，即代理程式代你操作時可能遵循的指示"
+          "agentSkillsWarning": "為你的代理程式提供其技能，即代理程式代你操作時可能遵循的指示。Orca 會將技能放入找到的代理程式的全域技能資料夾，因此在 Orca 之外啟動的代理程式也能使用。"
         },
         "PluginConsentProvenance": {
           "official": "官方",
