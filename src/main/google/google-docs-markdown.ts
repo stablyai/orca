@@ -136,7 +136,7 @@ export function markdownToDocText(markdown: string): MarkdownText {
   }
   for (const line of lines) {
     if (/^\s*```/.test(line)) {
-      codeIndent = codeIndent ? null : new RegExp(`^ {0,${line.search(/[^ ]/)}}`)
+      codeIndent = codeIndent ? null : new RegExp(`^[ \t]{0,${line.search(/[^ \t]/)}}`)
       open = false
       continue
     }
