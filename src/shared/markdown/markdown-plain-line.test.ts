@@ -6,6 +6,34 @@ import { compactAgentStatusLine } from '../agent-status/presentation/agent-compa
 import { projectStructuredAgentSessionStatusSummary } from '../agent-session/view/structured-agent-session-projection'
 
 describe('markdownPreviewText', () => {
+  it.each([
+    ['继续叫 **Free...', '继续叫 Free...'],
+    ['这次**已经连接...', '这次已经连接...'],
+    ['时间是 **12 月 12 日 15:55...', '时间是 12 月 12 日 15:55...'],
+    ['**unclosed', 'unclosed'],
+    ['__unclosed', 'unclosed'],
+    ['~~unclosed', 'unclosed'],
+    ['`unclosed', 'unclosed'],
+    ['Cut here **...', 'Cut here ...'],
+    ['名字叫**「小助手...', '名字叫「小助手...'],
+    ['2**3; see __notes...', '2**3; see notes...'],
+    ['2 ** 3 and 2*3*4; see ~~draft...', '2 ** 3 and 2*3*4; see draft...'],
+    ['2 **3; see ~~draft...', '2 **3; see draft...'],
+    [
+      'user__id, snake_case, __dirname and __filename; see `more...',
+      'user__id, snake_case, __dirname and __filename; see more...'
+    ],
+    ['glob **.log; see `.env...', 'glob **.log; see .env...'],
+    ['Keep `**glob**` and \\*literal; see ~~more...', 'Keep **glob** and *literal; see more...']
+  ])('drops an unclosed Markdown opener in %s', (message, expected) => {
+    expect(markdownPreviewText(message)).toBe(expected)
+  })
+
+  it('drops an opener when the closing marker is beyond the preview scan limit', () => {
+    const message = `**${'x'.repeat(80)}**`
+    expect(markdownPreviewText(message, { maxLength: 1 })).toBe('x'.repeat(70))
+  })
+
   it('strips bold, italic, code ticks, links, headings, lists and tables while preserving code contents', () => {
     expect(markdownPreviewText('**Ready** to review')).toBe('Ready to review')
     expect(markdownPreviewText('Ready\u2028to review')).toBe('Ready to review')
