@@ -262,7 +262,13 @@ export default function AiVaultPanel({
     searchInputRef
   })
 
-  useAiVaultRefreshOnChatMoved(() => (searching ? search.retry() : void refresh({ force: true })))
+  // History re-reads even mid-search: clearing the query shows it without another refresh.
+  useAiVaultRefreshOnChatMoved(() => {
+    void refresh({ force: true })
+    if (searching) {
+      search.retry()
+    }
+  })
   const requestDelete = useAiVaultSessionDeleteAction({
     refresh,
     onDeleted: search.onDeleted
