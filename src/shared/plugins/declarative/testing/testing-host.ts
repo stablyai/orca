@@ -66,6 +66,13 @@ const DEFAULT_RESULTS: Record<string, unknown> = {
     hostId: params.hostId ?? 'local',
     hidden: params.hidden
   }),
+  'appearance.selectTheme': (params: { appThemeId: string; terminalThemeId?: string }) => ({
+    revision: '0'.repeat(64),
+    appThemeId: params.appThemeId,
+    terminalThemeId: params.terminalThemeId ?? null,
+    mode: 'dark',
+    delivery: 'selected'
+  }),
   'terminal.list': { terminals: [], truncated: false },
   'terminal.focus': { focused: true },
   'terminal.close': { closed: true },

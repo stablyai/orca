@@ -349,7 +349,7 @@
               "notifications:show"
             ]
           ],
-          "maxItems": 15,
+          "maxItems": 16,
           "type": "array",
           "items": {
             "type": "string",
@@ -365,6 +365,7 @@
               "secrets:own",
               "settings:own",
               "appearance:write",
+              "appearance:select",
               "workspace:create",
               "automation:read",
               "automation:write",

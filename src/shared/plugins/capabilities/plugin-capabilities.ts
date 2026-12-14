@@ -3,6 +3,7 @@ import { PLUGIN_ENUM_SINCE_KEY } from '../manifest/plugin-engine-floor-keys'
 import { PLUGIN_APPEARANCE_SINCE } from '../workers/plugin-host-api-appearance'
 import { PLUGIN_HOST_API_1_8_SINCE } from '../workers/plugin-host-api-1-8'
 import { PLUGIN_HOST_API_1_9_SINCE } from '../workers/plugin-host-api-1-9'
+import { PLUGIN_HOST_API_1_11_SINCE } from '../workers/plugin-host-api-1-11'
 import {
   pluginFieldDoc,
   PLUGIN_HOST_ACTIONS_SINCE,
@@ -25,6 +26,7 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'secrets:own',
   'settings:own',
   'appearance:write',
+  'appearance:select',
   'workspace:create',
   'automation:read',
   'automation:write',
@@ -46,6 +48,7 @@ export const PLUGIN_CAPABILITY_SINCE: Record<PluginCapabilityKind, string> = {
   'secrets:own': PLUGIN_MANIFEST_V2_SINCE,
   'settings:own': PLUGIN_SCHEMA_SINCE_V1,
   'appearance:write': PLUGIN_APPEARANCE_SINCE,
+  'appearance:select': PLUGIN_HOST_API_1_11_SINCE,
   'workspace:create': PLUGIN_HOST_API_1_8_SINCE,
   'automation:read': PLUGIN_HOST_API_1_8_SINCE,
   'automation:write': PLUGIN_HOST_API_1_8_SINCE,
@@ -90,6 +93,8 @@ export const PLUGIN_CAPABILITY_DESCRIPTIONS: Record<PluginCapabilityKind, string
   'secrets:own': "Store and read secrets in the plugin's own encrypted file",
   'settings:own': "Read and change the plugin's own settings",
   'appearance:write': 'Publish and select desktop application, editor and terminal colors',
+  'appearance:select':
+    'Switch desktop light or dark mode by selecting an app theme from your approved plugins, including its background image or video and optional terminal colors',
   'workspace:create':
     "Create workspaces (new Git branches and worktrees) in your projects, local and SSH; a project's setup script runs as its settings say",
   'automation:read':
