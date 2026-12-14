@@ -1,10 +1,14 @@
 // Sign-ins started from this window, by tool, as every surface showing them reads them: whether one
 // runs, how the last ended, and the one the bot's host runs for this window.
+import { useSyncExternalStore } from 'react'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import type {
   BotToolSignInAttemptView,
   BotToolSignInFailure
 } from '../../../../shared/bot-tool-sign-in'
-import { changed } from './bot-tools-revision'
+import type { BrowserOpenResult } from '@/lib/browser/navigation/browser-link-destination'
+import { changed, subscribe } from './bot-tools-revision'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 
 // Sign-ins started from this window, kept past the row or card that started them for the paste-back.
@@ -57,8 +61,36 @@ export type HostAttempt = {
   paste: boolean
   /** The page opened in this device's regular browser (paste or local loopback relay). */
   regularBrowser?: boolean
+  /** Set when the page opened in a local Orca browser tab, so a closing dialog can focus it. */
+  openedPage?: BrowserOpenResult
 }
 export const hostAttempts = new Map<string, HostAttempt>()
+
+export type BotToolHostSignInView = {
+  state: 'waiting' | 'finishing'
+  paste: boolean
+  /** Reopening the page uses this device's regular browser instead of the host's workspace browser. */
+  regularBrowser: boolean
+  /** The page, while it can be opened again. */
+  url: string | null
+  /** Set when the page opened in a local Orca browser tab, so a closing dialog can focus it. */
+  openedPage: BrowserOpenResult | null
+}
+
+/** How a host-run sign-in of the tool stands for this window; null when none is under way. */
+export function useBotToolHostSignIn(bot: BotRef, name: string): BotToolHostSignInView | null {
+  const attempt = useSyncExternalStore(subscribe, () => hostAttempts.get(startedKey(bot, name)))
+  if (!attempt || (attempt.view.state !== 'waiting' && attempt.view.state !== 'finishing')) {
+    return null
+  }
+  return {
+    state: attempt.view.state,
+    paste: attempt.paste,
+    regularBrowser: attempt.regularBrowser ?? attempt.paste,
+    url: attempt.view.state === 'waiting' ? attempt.view.authorizationUrl : null,
+    openedPage: attempt.openedPage ?? null
+  }
+}
 
 /** The tool's attempt, while `flowId` is still the newest from this window. */
 export function currentHostAttempt(key: string, flowId: string): HostAttempt | null {
@@ -93,7 +125,11 @@ export function end(
 
 /** A sign-in page, like the connectors' setup: the default browser, where the owner's accounts are. */
 export function openBotToolSignInPage(url: string): void {
-  void window.api.shell.openUrl(url)
+  void Promise.resolve(window.api.shell.openUrl(url)).catch(() => {
+    toast.error(
+      translate('bots.host.signIn.openBrowserFailed', 'Couldn’t open your browser. Try again.')
+    )
+  })
 }
 
 /** Forgets every sign-in this window started. */

@@ -50,10 +50,14 @@ it('only a question or handoff to another computer gets the note', () => {
   expect(['question', 'handoff', 'status'].map(sentRequestAwaitsWord)).toEqual([true, true, false])
 })
 
-it('receipts promise only the not-started notice', () => {
+it('receipts promise only the start-failure notice, and a stopped or closed chat waits for its next turn', () => {
   for (const note of [BOT_REQUEST_UNREAD_NOTE, BOT_REQUEST_UNREAD_NOTE_PAIRED]) {
     expect(note).toMatch(/^Delivered, not read yet: /)
-    expect(note).toContain("agent doesn't start for it")
+    expect(note).toContain('agent fails to start for it')
+    expect(note).toContain(
+      'if that chat is stopped or closed, the message arrives on its next turn'
+    )
+    expect(note).not.toContain("doesn't start for it")
     expect(note).not.toContain("doesn't take it")
   }
 })

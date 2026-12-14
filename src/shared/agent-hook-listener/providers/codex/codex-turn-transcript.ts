@@ -3,6 +3,7 @@ import { codexSubagentPathLabel } from './codex-agent-path'
 import { type JsonRecord, record } from './codex-rollout-jsonl-format'
 import { SAFE_THREAD_ID } from './codex-rollout-paths'
 
+/** The last report can trail a rejection by the request that went over, so a window this full counts as the spent one. */
 const NEARLY_SPENT_PERCENT = 90
 const SAFE_ERROR_CODE = /^[a-z][a-z0-9_]{0,63}$/
 
@@ -100,17 +101,28 @@ export function mergeCodexRolloutRateLimits(
       }
 }
 
+/** The windows a usage-limit rejection spent, from Codex's last report (resets in epoch seconds).
+ *  A window that reset at or before `resetBefore` cannot be the one that rejected. */
+export function codexSpentRateLimitWindows<T extends { usedPercent: number; resetsAt?: unknown }>(
+  windows: readonly T[],
+  resetBefore: number
+): T[] {
+  const live = windows.filter(
+    (w) => typeof w.resetsAt !== 'number' || w.resetsAt * 1000 > resetBefore
+  )
+  const fullest = Math.max(-1, ...live.map((w) => w.usedPercent))
+  const threshold = fullest >= 100 ? 100 : fullest >= NEARLY_SPENT_PERCENT ? fullest : Infinity
+  return live.filter((w) => w.usedPercent >= threshold)
+}
+
 export function codexRolloutRateLimitResetsAt(
   snapshot: CodexRolloutRateLimitsSnapshot | undefined,
   referenceNow: number
 ): number | undefined {
-  const live = [snapshot?.primary, snapshot?.secondary].filter(
-    (w): w is CodexRolloutRateLimitWindow =>
-      w != null && (typeof w.resetsAt !== 'number' || w.resetsAt * 1000 > referenceNow)
+  const spent = codexSpentRateLimitWindows(
+    [snapshot?.primary, snapshot?.secondary].filter((w) => w != null),
+    referenceNow
   )
-  const fullest = Math.max(-1, ...live.map((w) => w.usedPercent))
-  const threshold = fullest >= 100 ? 100 : fullest >= NEARLY_SPENT_PERCENT ? fullest : Infinity
-  const spent = live.filter((w) => w.usedPercent >= threshold)
   const resets = spent.flatMap((w) => (typeof w.resetsAt === 'number' ? [w.resetsAt * 1000] : []))
   return resets.length > 0 && resets.length === spent.length ? Math.max(...resets) : undefined
 }

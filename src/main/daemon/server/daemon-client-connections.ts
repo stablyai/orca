@@ -2,6 +2,7 @@ import { daemonHelloResizeModel } from '../protocol/daemon-history-replay-pty'
 import type { Socket } from 'node:net'
 import { StringDecoder } from 'node:string_decoder'
 import { isDaemonRequestFrame, isHelloFrame } from './daemon-client-frame-guards'
+import { canReleaseHostProcessKillOnCloseJob } from '../../windows/windows-pty-job'
 import type { DaemonFileLog } from '../observability/daemon-file-log'
 import type { DaemonStreamDataBatcher } from '../transport/stream/daemon-stream-data-batcher'
 import {
@@ -15,6 +16,7 @@ import {
 import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
 import type { DaemonToolRelayFront } from '../tool-relay-front/daemon-tool-relay-front'
 import type { HelloMessage } from '../protocol/daemon-hello-protocol'
+import type { ProviderRelayCapability } from '../protocol/daemon-provider-relay-protocol'
 import { answerAfterFence, retryableHelloRefusal } from './daemon-hello-fence'
 
 // Kernel probe timing can exceed this idle delay; producer-stall recovery has its own bound.
@@ -32,17 +34,13 @@ export type ConnectedDaemonClient = {
 type DaemonClientConnectionOptions = {
   token: string
   protocolVersion: number
-  identity: {
+  identity: Partial<Record<Exclude<ProviderRelayCapability, 'toolRelayFront'>, true>> & {
     launchNonce: string | null
     startedAtMs: number | null
     entryPath: string | null
     appVersion: string | null
     spawnerExecPath: string | null
     providerSpawn?: true
-    providerRelay?: true
-    providerRelayKeep?: true
-    providerRelayAcks?: true
-    providerRelayTypedDialogs?: true
     /** Advertised as `toolRelayFront`; its `tool-relay` connections are spliced into it. */
     toolRelayFront?: DaemonToolRelayFront
     /** Awaited, when it returns one, before this hello is answered; false turns the client away. */
@@ -181,6 +179,7 @@ export class DaemonClientConnections {
       ...(hello.role === 'stream' ? { streamFraming } : {})
     })
     const identity = this.options.identity
+    const windowsReleasableHostJob = canReleaseHostProcessKillOnCloseJob()
     socket.write(
       encodeNdjson({
         type: 'hello',
@@ -197,7 +196,9 @@ export class DaemonClientConnections {
                 ...(identity.providerRelayKeep ? { providerRelayKeep: true } : {}),
                 ...(identity.providerRelayAcks ? { providerRelayAcks: true } : {}),
                 ...(identity.providerRelayTypedDialogs ? { providerRelayTypedDialogs: true } : {}),
+                ...(identity.providerRelayUnendableCap ? { providerRelayUnendableCap: true } : {}),
                 ...(identity.toolRelayFront ? { toolRelayFront: true } : {}),
+                ...(windowsReleasableHostJob ? { windowsReleasableHostJob: true } : {}),
                 pid: process.pid,
                 startedAtMs: identity.startedAtMs,
                 launchNonce: identity.launchNonce,

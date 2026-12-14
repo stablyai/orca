@@ -28,7 +28,8 @@ import {
 } from '@/lib/monaco-languages/plugin-syntax-editor-options'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 import { wholeFileDiffTintClass } from '../monaco-view/whole-file-diff-tint'
-import { withoutBom } from '../monaco-view/diff-text-bom'
+import { diffModifiedModelText } from '../monaco-view/diff-model-file-text'
+import { diffSectionSavedContent } from './diff-section-types'
 import { monacoTypographyOptions } from '@/lib/editor/appearance/editor-typography'
 import type { EditorTypography } from '../../../../../../shared/editor/editor-typography'
 
@@ -111,11 +112,15 @@ export function DiffSectionBody({
   }, [diffWordWrap])
   useEffect(() => {
     const models = diffEditorRef.current?.getModel()
-    applyModelLanguage([models?.original, models?.modified], language)
-  }, [language])
+    applyModelLanguage([models?.original, models?.modified], language, section.path)
+  }, [language, section.path])
   const handleEditorMount: DiffOnMount = (diffEditor, monaco) => {
     diffEditorRef.current = diffEditor
-    applyModelLanguage([diffEditor.getModel()?.original, diffEditor.getModel()?.modified], language)
+    applyModelLanguage(
+      [diffEditor.getModel()?.original, diffEditor.getModel()?.modified],
+      language,
+      section.path
+    )
     const cleanupHorizontalWheelScroll = installDiffEditorHorizontalWheelScroll(diffEditor)
     const cleanupCursorReveal = installCombinedDiffCursorReveal(diffEditor)
     diffEditor.getModifiedEditor().onDidDispose(() => {
@@ -254,8 +259,12 @@ export function DiffSectionBody({
           className={wholeFileDiffTintClass(section.originalContent, section.modifiedContent)}
           language={language}
           original={section.originalContent}
-          modified={withoutBom(section.modifiedContent)}
+          modified={diffModifiedModelText(
+            diffSectionSavedContent(section),
+            section.modifiedContent
+          )}
           theme={monacoTheme}
+          loading={t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
           onMount={handleEditorMount}
           // The React wrapper may dispose models before widgets; retain them through teardown and dispose unattached models next tick.
           originalModelPath={`${modelPathBase}:original`}

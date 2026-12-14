@@ -131,12 +131,31 @@ async function readCodexStructuredInvocation(
 }
 
 /** The host compares this with the selection to move an idle chat to a newly picked account. */
-export function codexLaunchedAccountHome(launch: Pick<CodexStructuredLaunch, 'codexHome'>): {
+export function codexRunAccount(
+  launch: Pick<CodexStructuredLaunch, 'codexHome'>,
+  relay?: { readonly reattached: boolean; readonly rebuilt?: boolean }
+): {
   accountHome?: AgentSessionAccountHome
+  reattached?: true
 } {
+  const reattached = relay?.reattached === true || relay?.rebuilt === true
+  if (reattached) {
+    return { reattached: true }
+  }
   return launch.codexHome
     ? { accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, launch.codexHome) }
     : {}
+}
+
+export function withLaunchModel(
+  resolved: CodexStructuredLaunch,
+  options: Readonly<Record<string, string>> | undefined
+): CodexStructuredLaunch {
+  if (options === undefined) {
+    return resolved
+  }
+  const { model: _savedNextModel, ...settings } = resolved
+  return { ...settings, ...(options.model ? { model: options.model } : {}) }
 }
 
 /** Derive resume identity from the durable record and the account from the selection. */

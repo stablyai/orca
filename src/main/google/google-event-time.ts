@@ -60,12 +60,16 @@ export function validTimeZone(value: string | undefined): string | undefined {
     return undefined
   }
   try {
-    return new Intl.DateTimeFormat('en-US', { timeZone: value.trim() }).resolvedOptions().timeZone
+    const zone = new Intl.DateTimeFormat('en-US', { timeZone: value.trim() }).resolvedOptions()
+      .timeZone
+    // Intl also takes offsets like +05:30, but Google's timeZone field takes only IANA names.
+    if (!/^[+-]/.test(zone)) {
+      return zone
+    }
   } catch {
-    throw new GoogleToolError(
-      `"${value}" isn't a time zone; use an IANA name like America/New_York.`
-    )
+    // Intl throws for names it does not know.
   }
+  throw new GoogleToolError(`"${value}" isn't a time zone; use an IANA name like America/New_York.`)
 }
 
 /** Google's start and end for a time and a length or an end; all-day ends are days included. */

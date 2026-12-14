@@ -92,28 +92,32 @@ function writableRootsOf(response: unknown): string[] | null {
   return Array.isArray(roots) && roots.every((root) => typeof root === 'string') ? roots : null
 }
 
-/** Overrides replace Codex's list; merge readable user/project roots or leave configuration unchanged. */
+/** Overrides replace Codex's list; merge readable user/project roots or leave configuration unchanged.
+ *  `configRead` is the answer itself, for other setup that needs the same read. */
 async function writableRootsConfig(
   connection: CodexVisualsConnection,
   input: { cwd: string; folder: string },
   report: (message: string, error: unknown) => void
-): Promise<Record<string, unknown> | null> {
+): Promise<{ threadConfig: Record<string, unknown> | null; configRead?: unknown }> {
+  let configRead: unknown
   try {
-    const roots = writableRootsOf(
-      await connection.request(
-        'config/read',
-        { cwd: input.cwd },
-        { timeoutMs: CODEX_VISUALS_SETUP_BUDGET_MS }
-      )
+    configRead = await connection.request(
+      'config/read',
+      { cwd: input.cwd },
+      { timeoutMs: CODEX_VISUALS_SETUP_BUDGET_MS }
     )
-    if (!roots) {
-      report('codex config/read gave no readable writable roots', null)
-      return null
-    }
-    return { [WRITABLE_ROOTS_KEY]: [...new Set([...roots, input.folder])] }
   } catch (error) {
     report('codex config/read failed; the chat folder is not a writable root', error)
-    return null
+    return { threadConfig: null }
+  }
+  const roots = writableRootsOf(configRead)
+  if (!roots) {
+    report('codex config/read gave no readable writable roots', null)
+    return { threadConfig: null, configRead }
+  }
+  return {
+    threadConfig: { [WRITABLE_ROOTS_KEY]: [...new Set([...roots, input.folder])] },
+    configRead
   }
 }
 
@@ -128,7 +132,12 @@ export async function prepareCodexThreadSkills(
   connection: CodexVisualsConnection,
   launch: CodexSkillRootsLaunch,
   log?: { logger?: StructuredAgentSessionLogger; sessionId: string }
-): Promise<{ threadConfig: Record<string, unknown> | null; rootsTaken: boolean }> {
+): Promise<{
+  threadConfig: Record<string, unknown> | null
+  rootsTaken: boolean
+  /** The `config/read` answer for `launch.cwd`, when this setup made one. */
+  configRead?: unknown
+}> {
   const { visuals } = launch
   const roots = codexSkillRoots({
     ...(visuals ? { visualsSkillsRoot: visuals.skill.skillsRoot } : {}),
@@ -143,13 +152,13 @@ export async function prepareCodexThreadSkills(
       sessionId: log.sessionId,
       ...(error === null ? {} : { error })
     })
-  const [rootsTaken, threadConfig] = await Promise.all([
+  const [rootsTaken, writable] = await Promise.all([
     setSkillRoots(connection, roots, report),
     !visuals || launch.permissionPolicy?.sandbox === 'danger-full-access'
-      ? null
+      ? { threadConfig: null }
       : writableRootsConfig(connection, { cwd: launch.cwd, folder: visuals.folder }, report)
   ])
-  return { threadConfig, rootsTaken }
+  return { ...writable, rootsTaken }
 }
 
 /** Codex takes roots at thread open and rereads their contents; run setup after initialize and

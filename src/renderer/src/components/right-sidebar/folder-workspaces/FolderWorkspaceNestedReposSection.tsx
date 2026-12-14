@@ -15,9 +15,7 @@ export function FolderWorkspaceNestedReposSection({
   folderWorkspace,
   refreshTick
 }: FolderWorkspaceNestedReposSectionProps): React.JSX.Element | null {
-  const t = useTranslate()
   const [snapshot, setSnapshot] = useState<MultiRepoWorkspaceStatusSnapshot | null>(null)
-  const [collapsedByRoot, setCollapsedByRoot] = useState<Record<string, boolean>>({})
 
   const isLocalFolder =
     !folderWorkspace.connectionId &&
@@ -49,6 +47,16 @@ export function FolderWorkspaceNestedReposSection({
     return null
   }
 
+  return <RepositoryStatusList snapshot={snapshot} />
+}
+
+export function RepositoryStatusList({
+  snapshot
+}: {
+  snapshot: MultiRepoWorkspaceStatusSnapshot
+}): React.JSX.Element {
+  const t = useTranslate()
+  const [collapsedByRoot, setCollapsedByRoot] = useState<Record<string, boolean>>({})
   return (
     <div className="space-y-2">
       <div className="px-1 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -64,6 +72,7 @@ export function FolderWorkspaceNestedReposSection({
             className="overflow-hidden rounded-lg border border-border bg-card"
           >
             <button
+              aria-expanded={!isCollapsed}
               type="button"
               onClick={() =>
                 setCollapsedByRoot((prev) => ({ ...prev, [repo.rootPath]: !isCollapsed }))
@@ -83,13 +92,15 @@ export function FolderWorkspaceNestedReposSection({
                 </span>
               ) : null}
               <Badge variant="secondary" className="ml-auto shrink-0">
-                {repo.changes.length}
+                {repo.error
+                  ? t('sourceControl.multiRepo.unavailable', 'Unavailable')
+                  : repo.changes.length}
               </Badge>
             </button>
             {!isCollapsed ? (
               <div className="border-t border-border px-3 py-2">
                 {repo.error ? (
-                  <p className="text-2xs text-destructive">{repo.error}</p>
+                  <p className="text-2xs text-destructive wrap-anywhere">{repo.error}</p>
                 ) : repo.changes.length === 0 ? (
                   <p className="text-2xs text-muted-foreground">
                     {t('sourceControl.multiRepo.clean', 'Working tree clean')}

@@ -5,8 +5,26 @@ import {
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import { stderrIndicatesMissingAppServer } from './codex-app-server-capability-signal'
 import { CodexAppServerUnsupportedError } from './codex-app-server-session'
+import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
+import { withProviderSpawnAbsence } from '../../provider-process/provider-executable-missing'
+import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
+import { providerStderrDetail } from '../../provider-process/provider-stderr-tail'
+import type { CodexAppServerExit } from './codex-app-server-connection-types'
 
-const EXIT_DETAIL_MAX_CHARS = 400
+export function codexAppServerExitFacts(
+  managed: Pick<ManagedProviderProcess, 'child' | 'exitStatus'>,
+  expected: boolean,
+  endedBy: CodexAppServerExit['endedBy']
+): CodexAppServerExit {
+  const relayStop = managed.exitStatus?.relayStop
+  return {
+    expected,
+    ...(endedBy ? { endedBy } : {}),
+    code: managed.child.exitCode,
+    signal: managed.child.signalCode,
+    ...(relayStop ? { relayStop } : {})
+  }
+}
 
 /** The transport ended. Protocol failures are Orca refusing what Codex wrote, so not an exit. */
 export class CodexAppServerExitError extends Error {
@@ -21,11 +39,23 @@ export class CodexAppServerExitError extends Error {
 }
 
 export function buildCodexAppServerExitError(
-  stderrTail: string,
+  managed: ManagedProviderProcess,
   cause?: Error,
   protocolFailure = false
 ): Error {
-  const tail = stderrTail.trim().slice(0, EXIT_DETAIL_MAX_CHARS)
+  const error = describeCodexAppServerExit(managed.stderrTail(), cause, protocolFailure)
+  return withLostProviderOutcome(
+    withProviderSpawnAbsence(error, managed.spawnAbsence),
+    managed.child
+  )
+}
+
+function describeCodexAppServerExit(
+  stderrTail: string,
+  cause: Error | undefined,
+  protocolFailure: boolean
+): Error {
+  const tail = providerStderrDetail(stderrTail)
   // The tail is Codex's own stderr: a log, kept behind Details.
   const diagnostic = providerDiagnostic(tail, 'log')
   if (stderrIndicatesMissingAppServer(stderrTail)) {

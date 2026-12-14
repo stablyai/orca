@@ -49,12 +49,12 @@ export function ClientHostedBrowserUnavailableNotice({
     }
   }, [onOtherDesktop, runtimeEnvironmentId])
   const teammateName = useViewedTeammateName(worktreeId)
-  // A viewed teammate's page is on their computer, by design; the server never takes it back.
-  if (teammateName !== null && onOtherDesktop) {
+  // The page lives on another computer (a viewed teammate's, or ours behind a browserless server); say so.
+  if (onOtherDesktop && (teammateName !== null || !runtimeCanHostPage)) {
     return (
       <ClientHostedBrowserHostRowPane
         row={{ url: reopenUrl, hostAbsent: false, hostDeviceName: null }}
-        teammate={{ name: teammateName }}
+        teammate={teammateName === null ? undefined : { name: teammateName }}
       />
     )
   }

@@ -14,6 +14,7 @@ export function ChangesModeView({
   activeFile,
   dc,
   modifiedContent: workingTreeContent,
+  savedContent,
   hasEditBuffer,
   activeConflictEntry,
   resolvedLanguage,
@@ -26,6 +27,7 @@ export function ChangesModeView({
   activeFile: OpenFile
   dc: GitDiffResult | undefined
   modifiedContent: string
+  savedContent: string
   hasEditBuffer?: boolean
   activeConflictEntry: GitStatusEntry | null
   resolvedLanguage: string
@@ -88,6 +90,7 @@ export function ChangesModeView({
           originalModelKey={originalModelKey}
           originalContent={dc.originalContent}
           modifiedContent={modifiedContent}
+          savedContent={savedContent}
           largeDiffRenderLimit={dc.largeDiffRenderLimit}
           language={resolvedLanguage}
           filePath={activeFile.filePath}

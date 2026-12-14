@@ -1,7 +1,6 @@
 import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { CreateTerminalTabCommand } from '../../../../../../shared/rpc-contract/workspace-layout/workspace-layout-terminal-tab-params'
 import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
 import { makeWorktree } from '../../../slices/worktrees/worktree.test-fixture'
@@ -149,7 +148,7 @@ async function localWorkspaceWithTabs(tabIds: readonly string[]) {
   main = await drawTabsFromMain(store)
 }
 
-describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('anchored terminal tab creation', () => {
+describe('anchored terminal tab creation', () => {
   it('draws a new tab next to its anchor on the first render and sends afterTabId without moveTab', async () => {
     await localWorkspaceWithTabs(['t1', 't2', 't3'])
     const observedOrders: string[][] = []
