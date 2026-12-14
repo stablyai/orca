@@ -143,9 +143,11 @@ it('follows the ask, not the status: a partly answered ask still waits, an older
   await settle()
   const [older, newer] = container.querySelectorAll('[data-bot-needs-you]')
   // The older ask's row: the item's status and the open icon; only the newer ask's keeps Open.
-  expect(older?.querySelector('button')?.textContent).toBe('')
-  expect(older?.querySelector('button')?.getAttribute('aria-label')).toBe('Open')
-  expect(newer?.querySelector('button')?.textContent).toBe('Open')
+  expect(older?.getAttribute('role')).toBe('button')
+  expect(older?.textContent).not.toContain('Open')
+  expect(older?.querySelector('svg')).not.toBeNull()
+  expect(newer?.getAttribute('role')).toBe('button')
+  expect(newer?.textContent).toContain('Open')
 })
 
 it('decides by the status for a row whose note names no ask', async () => {
