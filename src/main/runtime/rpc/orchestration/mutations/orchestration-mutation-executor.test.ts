@@ -7,6 +7,10 @@ import {
   PANE_KEY,
   temporaryDirectories
 } from '../../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
+import { ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import type { OrchestrationSessionCaller } from '../../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcRequest } from '../../core'
 import { RpcDispatcher } from '../../dispatcher'
 import { TERMINAL_SEND_METHODS } from '../../methods/terminal/terminal-send-method'
@@ -16,6 +20,9 @@ import {
   getOrchestrationMutationExecutor,
   type DurableMutationInvocation
 } from './orchestration-mutation-executor'
+
+// sha256 of {"method":"agent.send","params":{id,text}} as an older host stored it.
+const OLDER_PAYLOAD_HASH = 'e3764fe00e4459d2865de96def475533715d076b22986e90d130cf85f8fce59e'
 
 async function livePrompt() {
   const db = createDatabase('orca-prompt-refusal-')
@@ -135,5 +142,70 @@ describe('terminal prompt refused before any write', () => {
     expect(mapDispatcherError(send(false), { runtimeId: 'rt' }, wakeFailure)).not.toHaveProperty(
       'error.data.effectsApplied'
     )
+  })
+})
+
+describe('agent.send receipts and the sending session', () => {
+  afterEach(() => {
+    for (const directory of temporaryDirectories.splice(0)) {
+      rmSync(directory, { recursive: true, force: true })
+    }
+  })
+
+  it('replays a receipt stored before sessions were hashed, and binds new ones to the session', async () => {
+    const db = createDatabase('orca-agent-send-receipt-')
+    const { runtime } = await createRuntime(db)
+    const executor = getOrchestrationMutationExecutor(runtime)
+    const sender = testOrcaSessionId('7a8b9c0d-1e2f-4a3b-9c4d-5e6f7a8b9c0d')
+    const session: OrchestrationSessionCaller = {
+      address: formatOrcaSessionAddress(sender),
+      terminalHandle: null,
+      paneKey: null,
+      orcaSessionId: sender,
+      sessionId: sender,
+      workspaceId: 'workspace-test'
+    }
+    const params = { id: 'orca_session_id:6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f', text: 'hi' }
+    const run = (requestId: string, replayOnly: boolean, caller?: OrchestrationSessionCaller) =>
+      executor.run(
+        {
+          id: 'send',
+          authToken: 'test-auth-token',
+          method: 'agent.send',
+          params,
+          orchestrationRequestId: requestId,
+          ...(replayOnly
+            ? { orchestrationContractVersion: ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION }
+            : {})
+        },
+        params,
+        () => ({ sent: !replayOnly }),
+        undefined,
+        caller
+      )
+    const older = '3540ecf3-47c3-4876-b825-81bf5d6b3595'
+    db.beginMutationReceipt({
+      callerFingerprint: db.getOrCreateLocalMutationCallerFingerprint(),
+      requestId: older,
+      method: 'agent.send',
+      payloadHash: OLDER_PAYLOAD_HASH
+    })
+    db.completeMutationReceipt({
+      callerFingerprint: db.getOrCreateLocalMutationCallerFingerprint(),
+      requestId: older,
+      method: 'agent.send',
+      payloadHash: OLDER_PAYLOAD_HASH,
+      receipt: '{"sent":true}'
+    })
+    await expect(run(older, true, session)).resolves.toEqual({
+      sent: true,
+      mutation: { requestId: older, replayed: true }
+    })
+
+    const bound = '9d1f0c52-6a7e-4b1c-8f0e-2b7c5a4d3e21'
+    await run(bound, false, session)
+    await expect(run(bound, true, session)).resolves.toMatchObject({ mutation: { replayed: true } })
+    await expect(run(bound, true)).rejects.toMatchObject({ code: 'request_mismatch' })
+    db.close()
   })
 })

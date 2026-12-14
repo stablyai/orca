@@ -9,6 +9,7 @@ import {
   type AgentSendCheckpoint
 } from '../../../shared/agent-conversations/agent-send-receipt-schema'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   isBareStructuredAgentSessionClearCommand,
@@ -20,6 +21,10 @@ import {
   requireInstalledStructuredHost,
   requireStructuredAgentAudience
 } from '../rpc/methods/structured-sessions/creation/structured-agent-session-gate'
+import {
+  mailboxAddressOf,
+  type OrchestrationEntryCaller
+} from '../orchestration/addressing/orchestration-caller-identity'
 import { resolveLineageRunningSession } from '../orchestration/addressing/session-lineage/structured-session-lineage'
 import { mintAgentSessionOperationId } from '../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { sendAgentTurn } from '../orchestration/turn-delivery/send-agent-turn'
@@ -45,6 +50,9 @@ export async function sendToAgentConversation(
       'This client sent `agent send` without a request ID, so Orca did not send it. Use the Orca CLI. Nothing was sent.'
     )
   }
+  // Why: an agent session or paired Orca is not the person at the composer; its send must not look like theirs.
+  const caller = ctx.orchestrationCaller
+  const source = caller ? { from: agentSendSource(ctx, caller) } : {}
   // A restart's pending send resumes its saved operation, so the chat replays it, never takes it twice.
   const resumed = readCheckpoint(ctx.pendingMutationCheckpoint)
   if (ctx.pendingMutationCheckpoint !== undefined && !resumed) {
@@ -70,12 +78,12 @@ export async function sendToAgentConversation(
     callerKey: agentSendCallerKey(mutation.callerFingerprint),
     admissionOnly: true,
     turn: {
-      body,
+      body: { ...body, ...source },
       operationId: target.chat.operationId,
       expectedRuntimeFence: target.chat.fence,
       expectedEpoch: target.chat.epoch,
       delivery: request.now ? 'now' : 'queue',
-      personsMessage: true
+      ...(caller ? {} : { personsMessage: true })
     }
   })
   if (outcome.kind === 'refused' && OUTCOME_UNKNOWN_REFUSALS.has(outcome.refusal.code)) {
@@ -97,6 +105,17 @@ export async function sendToAgentConversation(
   // Before anything else can fail: a later throw must not reopen an admitted send.
   record(result)
   return result
+}
+
+/** The sending agent as the sender of its message, named by the same code as mail senders. The
+ *  fingerprint leaves `from` out, so a live name that changes before a restart cannot fail a resume. */
+function agentSendSource(ctx: RpcContext, caller: OrchestrationEntryCaller): AgentMessageSource {
+  const address = mailboxAddressOf(caller)
+  return {
+    kind: 'agent',
+    senders: address === null ? [] : [ctx.runtime.orchestrationSenderNames.sender(address)],
+    orchestration: null
+  }
 }
 
 /** Chat refusals that leave open whether an earlier attempt was admitted. */
