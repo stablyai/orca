@@ -24,7 +24,7 @@ import {
   type PendingTelegramPrompt
 } from './telegram-bridge-delivery'
 import { TelegramTurnSlots } from './telegram-bridge-slots'
-import { prepareInboundTelegramMessage, type SaveTelegramFile } from './telegram-media'
+import { prepareInboundTelegramText } from './telegram-media'
 import {
   drainTelegramOutboxForBot,
   handleTelegramTurnEndReply,
@@ -42,8 +42,6 @@ export type TelegramBridgeDeps = {
   listConnectedBotIds: () => string[]
   getBotForTelegramId: (id: string) => Bot | null
   replyJournal?: () => ConnectorReplyJournal | null
-  /** Where a received file is saved for the turn; without one, files are named as not attached. */
-  saveFile?: SaveTelegramFile
   now?: () => number
   statusThrottleMs?: number
 }
@@ -120,16 +118,14 @@ export class TelegramBridge {
     }
     const { chatId, telegramBotId } = routed.target
     const noticeKey = `n:${chatId}:${routed.message.message_id}`
-    const { text, images } = await prepareInboundTelegramMessage({
+    const { text, images } = await prepareInboundTelegramText(
       client,
-      message: routed.message,
-      target: routed.target,
-      parts: [routed.contextBlock, routed.text],
-      agent: routed.bot.agent,
-      claimNotices: () => this.deps.stateStore.claimMessage(telegramBotId, noticeKey, this.now()),
-      saveFile: this.deps.saveFile,
-      ensureChat: () => this.deps.host().chat?.ensure()
-    })
+      routed.message,
+      routed.target,
+      [routed.contextBlock, routed.text],
+      () => this.deps.stateStore.claimMessage(telegramBotId, noticeKey, this.now()),
+      { agent: routed.bot.agent, ensureChat: () => this.deps.host().chat?.ensure() }
+    )
     if (!text) {
       return
     }

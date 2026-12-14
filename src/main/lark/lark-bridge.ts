@@ -129,21 +129,20 @@ export class LarkBridge {
     if (!seam || !client) {
       return
     }
-    let effectiveRouted = routed
+    let text = routed.text
     let images: string[] = []
     if (hasLarkMessageAttachments(routed.event.msgType, routed.event.content)) {
       const prepared = await prepareLarkInboundMessage({
         client,
         event: routed.event,
-        text: routed.text,
+        text,
         agent: routed.bot.agent,
         ensureChat: () => this.deps.host().chat?.ensure()
       })
       if (!prepared.text) {
         return
       }
-      effectiveRouted = prepared.text === routed.text ? routed : { ...routed, text: prepared.text }
-      images = prepared.images
+      ;({ text, images } = prepared)
     }
     this.startWatching()
     void client.addReaction(routed.event.messageId, ACK_REACTION_EMOJI).catch(() => undefined)
@@ -198,8 +197,8 @@ export class LarkBridge {
       {
         agent: routed.bot.agent,
         target: { kind: 'bot', botId: routed.bot.id },
-        prompt: effectiveRouted.text,
-        asker: buildConnectorAsker(effectiveRouted),
+        prompt: text,
+        asker: buildConnectorAsker(text === routed.text ? routed : { ...routed, text }),
         reply: { account: larkReplyAccount(routed.app.appId) },
         ...(images.length > 0 ? { images } : {})
       }

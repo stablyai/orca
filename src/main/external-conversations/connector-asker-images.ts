@@ -262,10 +262,3 @@ export async function collectAskerImages<R>(p: {
   }
   return paths
 }
-
-/** Each connector's own way to its images, by the conversation's source; `other` for the rest. */
-export function askerImagesBySource(
-  by: { other: AskerImages } & Partial<Record<string, AskerImages>>
-): AskerImages {
-  return (request) => (by[request.conversation.source] ?? by.other)(request)
-}

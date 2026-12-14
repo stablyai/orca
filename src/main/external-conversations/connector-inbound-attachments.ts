@@ -1,20 +1,16 @@
 // Shared inbound attachment pipeline: caps, magic-byte sniffing, single-write storage, prompt lines, and one notice.
 import { extname } from 'node:path'
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
-import type { ConnectorSource } from '../../shared/connectors/external-conversation-link'
 import {
-  detectImageFileExtension,
   detectImageFileSignature,
   type ImageFileSignature
 } from '../../shared/file-content/image-file-signature'
 import { getAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
-import { askerImageLimits, MAX_ASKER_IMAGE_BYTES, MAX_ASKER_IMAGES } from './connector-asker-images'
+import { askerImageLimits, MAX_ASKER_IMAGES } from './connector-asker-images'
 
 export const MAX_INBOUND_ATTACHMENTS = MAX_ASKER_IMAGES
 export const MAX_INBOUND_FILE_BYTES = 20 * 1024 * 1024
-export const MAX_INLINE_IMAGE_BYTES = MAX_ASKER_IMAGE_BYTES
-export const DEFAULT_INBOUND_ATTACHMENTS_BUDGET_MS = 60_000
-
+const INBOUND_ATTACHMENTS_BUDGET_MS = 60_000
 const downloadSlots = new PrioritySemaphore(4)
 
 export type InboundAttachmentKind = 'image' | 'file' | 'audio' | 'video' | 'unsupported'
@@ -25,12 +21,7 @@ export type InboundAttachmentItem = {
   sizeBytes?: number
   kind: InboundAttachmentKind
 }
-export type InboundAttachmentErrorKind =
-  | 'too_large'
-  | 'permission'
-  | 'unavailable'
-  | 'timeout'
-  | 'failed'
+export type InboundAttachmentErrorKind = 'too_large' | 'permission' | 'failed'
 
 export class InboundAttachmentError extends Error {
   constructor(
@@ -43,7 +34,6 @@ export class InboundAttachmentError extends Error {
 }
 
 export type PlatformAttachmentAdapter<TMessage = unknown> = {
-  readonly source: ConnectorSource
   listAttachments(message: TMessage): InboundAttachmentItem[]
   downloadAttachment(
     item: InboundAttachmentItem,
@@ -51,90 +41,119 @@ export type PlatformAttachmentAdapter<TMessage = unknown> = {
   ): Promise<Buffer>
 }
 
-export type SaveInboundAttachment = (name: string, bytes: Buffer) => Promise<string>
-export type ResolveInboundAttachmentsOptions = {
-  agent?: string
-  signal?: AbortSignal
-  budgetMs?: number
-  saveFile?: SaveInboundAttachment
-  ensureChat?: () => Promise<unknown> | undefined
-  maxFileBytes?: number
-}
-export type ResolvedInboundAttachments = {
-  promptLines: string[]
-  inlineImagePaths: string[]
-  notice: string | null
-}
-
 type FailureReason = InboundAttachmentErrorKind | 'empty' | 'storage'
 
-const NOT_ATTACHED_REASON: Record<FailureReason, string> = {
-  too_large: 'over the 20 MB limit',
-  empty: 'empty file',
-  permission: 'missing file permissions',
-  unavailable: 'file unavailable',
-  timeout: 'download timed out',
-  failed: 'could not be downloaded',
-  storage: 'could not be saved'
+const FAILURE_COPY: Record<FailureReason, { reason: string; notice: (name: string) => string }> = {
+  too_large: {
+    reason: 'over the 20 MB limit',
+    notice: (name) => `Skipped ${name} (over the 20 MB limit).`
+  },
+  empty: { reason: 'empty file', notice: (name) => `Skipped empty file ${name}.` },
+  permission: {
+    reason: 'missing file permissions',
+    notice: () => 'Could not read an attachment — check bot file permissions and retry.'
+  },
+  failed: {
+    reason: 'could not be downloaded',
+    notice: (name) => `Could not download ${name}; please resend it or paste its text.`
+  },
+  storage: {
+    reason: 'could not be saved',
+    notice: (name) => `Could not download ${name}; please resend it or paste its text.`
+  }
 }
 
-const noticeForFailure = (reason: FailureReason, name: string): string =>
-  reason === 'too_large'
-    ? `Skipped ${name} (over the 20 MB limit).`
-    : reason === 'empty'
-      ? `Skipped empty file ${name}.`
-      : reason === 'permission'
-        ? 'Could not read an attachment — check bot file permissions and retry.'
-        : reason === 'unavailable'
-          ? `Could not download ${name}; it is no longer available.`
-          : `Could not download ${name}; please resend it or paste its text.`
-
-const formatAbout = (name: string, mimeType?: string, sizeBytes?: number): string => {
-  const meta = [mimeType, sizeBytes !== undefined ? `${sizeBytes} bytes` : undefined].filter(
-    Boolean
-  )
+const formatAbout = (name: string, mime?: string, size?: number): string => {
+  const meta = [mime, size !== undefined ? `${size} bytes` : undefined].filter(Boolean)
   return meta.length > 0 ? `${name} (${meta.join(', ')})` : name
 }
 
-const storedFileName = (
-  name: string,
-  kind: InboundAttachmentKind,
-  bytes: Uint8Array,
-  sig: ImageFileSignature | null
-): string => {
-  if (sig) {
-    const ext = extname(name)
-    return `${(ext ? name.slice(0, -ext.length) : name) || 'image'}.${sig.extension}`
+const storedName = (name: string, sig: ImageFileSignature | null): string => {
+  if (!sig) {
+    return name
   }
-  const fallbackExt = kind === 'image' && !extname(name) ? detectImageFileExtension(bytes) : null
-  return fallbackExt ? `${name}.${fallbackExt}` : name
+  const ext = extname(name)
+  return `${(ext ? name.slice(0, -ext.length) : name) || 'image'}.${sig.extension}`
 }
 
-async function resolveSaveFn(
-  saveFile?: SaveInboundAttachment,
-  ensureChat?: () => Promise<unknown> | undefined
-): Promise<SaveInboundAttachment | null> {
-  if (saveFile) {
-    return saveFile
-  }
+async function resolveAttachmentStore(ensureChat?: () => Promise<unknown> | undefined) {
   let store = getAgentSessionAttachmentStore()
   if (!store && ensureChat) {
     await Promise.resolve(ensureChat()).catch(() => undefined)
     store = getAgentSessionAttachmentStore()
   }
-  return store ? (name, bytes) => store.storeFile(name, bytes) : null
+  return store
+}
+
+type StoreFile = (name: string, bytes: Buffer) => Promise<string>
+type ItemOutcome =
+  | { kind: 'unsupported' }
+  | { kind: 'failed'; reason: FailureReason; size?: number }
+  | { kind: 'saved'; fileName: string; path: string; size: number; sig: ImageFileSignature | null }
+
+async function fetchAndStore<TMessage>(
+  adapter: PlatformAttachmentAdapter<TMessage>,
+  item: InboundAttachmentItem,
+  displayName: string,
+  storeFile: StoreFile | null,
+  signal: AbortSignal
+): Promise<ItemOutcome> {
+  if (item.kind === 'unsupported') {
+    return { kind: 'unsupported' }
+  }
+  if (!item.key) {
+    return { kind: 'failed', reason: 'failed', size: item.sizeBytes }
+  }
+  if (item.sizeBytes !== undefined && item.sizeBytes > MAX_INBOUND_FILE_BYTES) {
+    return { kind: 'failed', reason: 'too_large', size: item.sizeBytes }
+  }
+  if (!storeFile) {
+    return { kind: 'failed', reason: 'storage', size: item.sizeBytes }
+  }
+  let release: (() => void) | undefined
+  try {
+    release = await downloadSlots.acquire(0, signal)
+    const bytes = await adapter.downloadAttachment(item, {
+      maxBytes: MAX_INBOUND_FILE_BYTES,
+      signal
+    })
+    if (bytes.byteLength === 0 || bytes.byteLength > MAX_INBOUND_FILE_BYTES) {
+      return {
+        kind: 'failed',
+        reason: bytes.byteLength === 0 ? 'empty' : 'too_large',
+        size: bytes.byteLength
+      }
+    }
+    // Only image/file items may become inline images; video/audio stay path-only files.
+    const sig =
+      item.kind === 'image' || item.kind === 'file' ? detectImageFileSignature(bytes) : null
+    const fileName = storedName(displayName, sig)
+    try {
+      const path = await storeFile(fileName, bytes)
+      return { kind: 'saved', fileName, path, size: bytes.byteLength, sig }
+    } catch {
+      return { kind: 'failed', reason: 'storage', size: bytes.byteLength }
+    }
+  } catch (error) {
+    return {
+      kind: 'failed',
+      reason: error instanceof InboundAttachmentError ? error.kind : 'failed',
+      size: item.sizeBytes
+    }
+  } finally {
+    release?.()
+  }
 }
 
 export async function resolveInboundAttachments<TMessage>(
   adapter: PlatformAttachmentAdapter<TMessage>,
   message: TMessage,
-  options: ResolveInboundAttachmentsOptions = {}
-): Promise<ResolvedInboundAttachments> {
+  options: { agent?: string; ensureChat?: () => Promise<unknown> | undefined } = {}
+): Promise<{ promptLines: string[]; inlineImagePaths: string[]; notice: string | null }> {
   const allItems = adapter.listAttachments(message)
   if (allItems.length === 0) {
     return { promptLines: [], inlineImagePaths: [], notice: null }
   }
-  const maxFileBytes = options.maxFileBytes ?? MAX_INBOUND_FILE_BYTES
   const limits = askerImageLimits(options.agent)
   let remainingInlineBytes = limits.maxTotalBytes
   const notices = new Set<string>()
@@ -144,117 +163,59 @@ export async function resolveInboundAttachments<TMessage>(
     )
   }
 
-  const prepared = allItems.slice(0, MAX_INBOUND_ATTACHMENTS).map((item) => {
-    const displayName =
+  const capped = allItems.slice(0, MAX_INBOUND_ATTACHMENTS).map((item) => ({
+    item,
+    name:
       item.name.replace(/[\p{Cc}\u2028\u2029[\]]+/gu, ' ').trim() ||
       (item.kind === 'image' ? 'image' : 'file')
-    const preFailure =
-      item.kind === 'unsupported'
-        ? ('unsupported' as const)
-        : !item.key
-          ? ('unavailable' as const)
-          : item.sizeBytes !== undefined && item.sizeBytes > maxFileBytes
-            ? ('too_large' as const)
-            : undefined
-    return { item, displayName, preFailure }
-  })
-
-  const save = prepared.some((e) => !e.preFailure)
-    ? await resolveSaveFn(options.saveFile, options.ensureChat)
-    : null
-  const timeout = AbortSignal.timeout(options.budgetMs ?? DEFAULT_INBOUND_ATTACHMENTS_BUDGET_MS)
-  const bounded = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
-
+  }))
+  const needsStore = capped.some(
+    ({ item }) =>
+      item.kind !== 'unsupported' &&
+      Boolean(item.key) &&
+      (item.sizeBytes === undefined || item.sizeBytes <= MAX_INBOUND_FILE_BYTES)
+  )
+  const store = needsStore ? await resolveAttachmentStore(options.ensureChat) : null
+  const storeFile: StoreFile | null = store ? (n, b) => store.storeFile(n, b) : null
+  const bounded = AbortSignal.timeout(INBOUND_ATTACHMENTS_BUDGET_MS)
   const outcomes = await Promise.all(
-    prepared.map(async ({ item, preFailure }) => {
-      if (preFailure) {
-        return { kind: 'pre' as const, reason: preFailure }
-      }
-      if (!save) {
-        return { kind: 'error' as const, reason: 'storage' as const }
-      }
-      let release: (() => void) | undefined
-      try {
-        release = await downloadSlots.acquire(0, bounded)
-        const bytes = await adapter.downloadAttachment(item, {
-          maxBytes: maxFileBytes,
-          signal: bounded
-        })
-        return { kind: 'ok' as const, bytes }
-      } catch (error) {
-        const isAbort =
-          bounded.aborted ||
-          (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError'))
-        const reason: InboundAttachmentErrorKind =
-          error instanceof InboundAttachmentError ? error.kind : isAbort ? 'timeout' : 'failed'
-        return { kind: 'error' as const, reason }
-      } finally {
-        release?.()
-      }
-    })
+    capped.map(({ item, name }) => fetchAndStore(adapter, item, name, storeFile, bounded))
   )
 
   const promptLines: string[] = []
   const inlineImagePaths: string[] = []
-  const fail = (reason: FailureReason, name: string, mime?: string, size?: number): void => {
-    notices.add(noticeForFailure(reason, name))
-    promptLines.push(
-      `[file: ${formatAbout(name, mime, size)}, not attached: ${NOT_ATTACHED_REASON[reason]}]`
-    )
-  }
-
-  for (let i = 0; i < prepared.length; i += 1) {
-    const { item, displayName } = prepared[i]!
-    const outcome = outcomes[i]!
-    if (outcome.kind === 'pre') {
-      if (outcome.reason === 'unsupported') {
-        notices.add(
-          'Skipped unsupported attachment (images, documents, audio, and video are supported).'
-        )
-      } else {
-        fail(outcome.reason, displayName, item.mimeType, item.sizeBytes)
-      }
-      continue
-    }
-    if (outcome.kind === 'error') {
-      fail(outcome.reason, displayName, item.mimeType, item.sizeBytes)
-      continue
-    }
-    const { bytes } = outcome
-    if (bytes.byteLength === 0 || bytes.byteLength > maxFileBytes) {
-      fail(
-        bytes.byteLength === 0 ? 'empty' : 'too_large',
-        displayName,
-        item.mimeType,
-        bytes.byteLength
+  for (let i = 0; i < capped.length; i += 1) {
+    const { item, name } = capped[i]!
+    const out = outcomes[i]!
+    if (out.kind === 'unsupported') {
+      notices.add(
+        'Skipped unsupported attachment (images, documents, audio, and video are supported).'
       )
       continue
     }
-    // Only image/file items may become inline images; video/audio stay path-only files.
-    const sig =
-      item.kind === 'image' || item.kind === 'file' ? detectImageFileSignature(bytes) : null
-    const inline =
-      sig !== null &&
-      bytes.byteLength <= limits.maxImageBytes &&
-      bytes.byteLength <= remainingInlineBytes
-    const fileName = storedFileName(displayName, item.kind, bytes, sig)
-    let savedPath: string
-    try {
-      savedPath = await save!(fileName, bytes)
-    } catch {
-      fail('storage', displayName, item.mimeType, bytes.byteLength)
+    if (out.kind === 'failed') {
+      const copy = FAILURE_COPY[out.reason]
+      notices.add(copy.notice(name))
+      promptLines.push(
+        `[file: ${formatAbout(name, item.mimeType, out.size)}, not attached: ${copy.reason}]`
+      )
       continue
     }
+    const inline =
+      out.sig !== null && out.size <= limits.maxImageBytes && out.size <= remainingInlineBytes
     if (inline) {
-      remainingInlineBytes -= bytes.byteLength
-      inlineImagePaths.push(savedPath)
+      remainingInlineBytes -= out.size
+      inlineImagePaths.push(out.path)
     }
-    const mime = sig?.mimeType ?? item.mimeType ?? 'application/octet-stream'
+    const mime =
+      out.sig?.mimeType ??
+      (item.kind === 'image'
+        ? 'application/octet-stream'
+        : (item.mimeType ?? 'application/octet-stream'))
     promptLines.push(
-      `[${inline ? 'image' : 'file'}: ${formatAbout(fileName, mime, bytes.byteLength)}, saved at ${savedPath}]`
+      `[${inline ? 'image' : 'file'}: ${formatAbout(out.fileName, mime, out.size)}, saved at ${out.path}]`
     )
   }
-
   return {
     promptLines,
     inlineImagePaths,

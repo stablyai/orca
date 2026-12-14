@@ -1,16 +1,29 @@
-// Telegram files reach the turn through the shared inbound attachment owner: single-write storage,
-// path lines, and structural inline images without re-parsing user text.
+// Telegram files reach the turn through the shared inbound attachment owner and real seam:
+// single-write storage, path lines, and structural image-ref blocks on both start and send.
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { makeTestBot } from '../bots/bot.test-fixture'
 import { collectAskerImages } from '../external-conversations/connector-asker-images'
 import { connectorTurnImages } from '../external-conversations/connector-turn-images'
+import type { ConversationChat } from '../external-conversations/external-conversation-chat'
+import type { DeliveryReceipts } from '../external-conversations/external-conversation-delivery-receipts'
+import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
+import type { ExternalConversationLinkStore } from '../external-conversations/external-conversation-links'
+import { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramBotApiClient } from './telegram-bot-api'
-import { prepareInboundTelegramMessage } from './telegram-media'
+import { TelegramBridge } from './telegram-bridge'
+import { prepareInboundTelegramText } from './telegram-media'
+import { TelegramRecentContext } from './telegram-recent-context'
+import { TelegramRouter } from './telegram-router'
+import { TelegramStateStore } from './telegram-state-store'
 
 const BOT_ID = '100001001'
 const TOKEN = [BOT_ID, `TEST_ONLY_scout_${'a'.repeat(20)}`].join(':')
@@ -34,22 +47,199 @@ describe('Telegram files for the turn', () => {
       () => fake.close(),
       () => rmSync(dir, { recursive: true, force: true })
     )
-    fake.registerBot(TOKEN, { id: Number(BOT_ID), is_bot: true, first_name: 'Scout' })
+    fake.registerBot(TOKEN, {
+      id: Number(BOT_ID),
+      is_bot: true,
+      first_name: 'Scout',
+      username: 'scout_bot'
+    })
     const store = new AgentSessionAttachmentStore(dir, { hasSession: () => true })
     const storeSpy = vi.spyOn(store, 'storeFile')
     setAgentSessionAttachmentStore(store)
     const client = new TelegramBotApiClient({ token: TOKEN, apiBaseUrl })
-    const receive = (message: Parameters<typeof prepareInboundTelegramMessage>[0]['message']) =>
-      prepareInboundTelegramMessage({
+    const receive = (message: Parameters<typeof prepareInboundTelegramText>[1]) =>
+      prepareInboundTelegramText(
         client,
         message,
-        target: { chatId: 5001, kind: 'dm' },
-        parts: [message.caption],
-        claimNotices: async () => true,
-        agent: 'claude'
-      })
-    return { fake, dir, storeSpy, receive }
+        { chatId: 5001, kind: 'dm' },
+        [message.caption],
+        async () => true,
+        { agent: 'claude' }
+      )
+    return { fake, dir, client, storeSpy, receive }
   }
+
+  it('delivers saved Telegram photos as image-ref blocks through the real seam on both start and send', async () => {
+    const { fake, dir, client, storeSpy } = await setup()
+    const stateDir = mkdtempSync(join(tmpdir(), 'telegram-seam-state-'))
+    cleanups.push(() => rmSync(stateDir, { recursive: true, force: true }))
+
+    const folderId = 'folder-scout'
+    const worktreeId = folderWorkspaceKey(folderId)
+    const sessionId = 'session-tg-dm-1'
+    const bot = makeTestBot({ id: 'bot-scout', name: 'Scout', folderWorkspaceId: folderId })
+
+    let folderRecord: { id: string; externalConversations?: ExternalConversationLink[] } = {
+      id: folderId,
+      externalConversations: []
+    }
+    const linkStore: ExternalConversationLinkStore = {
+      getWorktreeMeta: () => undefined,
+      setWorktreeMeta: () => {},
+      getRepos: () => [],
+      getAllWorktreeMeta: () => ({}),
+      getFolderWorkspaces: () => [folderRecord],
+      getFolderWorkspace: (id) => (id === folderId ? folderRecord : undefined),
+      updateFolderWorkspace: (id, patch) => {
+        folderRecord = id === folderId ? { ...folderRecord, ...patch } : folderRecord
+      }
+    }
+
+    const submittedTurns: AgentJournalMessageItem[] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test chat host captures the turn bodies sent through the real seam and sendAgentTurn.
+    const chat = {
+      deps: {
+        store: { getConversation: (id: string) => (id === sessionId ? { currentFence: 0 } : null) }
+      },
+      conversation: async () => ({ journal: { queuedMessages: { returned: async () => [] } } }),
+      send: async (
+        _caller: unknown,
+        input: { body?: AgentJournalMessageItem; beforeRun?: () => void }
+      ) => {
+        input.beforeRun?.()
+        if (input.body) {
+          submittedTurns.push(input.body)
+        }
+        return {
+          ok: true,
+          value: {
+            clientMessageId: `msg-${submittedTurns.length}`,
+            submission: {
+              dispatchState: 'accepted',
+              clientMessageId: `msg-${submittedTurns.length}`
+            }
+          }
+        }
+      },
+      waitForSendSettlement: async () => ({
+        dispatchState: 'accepted',
+        clientMessageId: `msg-${submittedTurns.length}`
+      }),
+      subscribeEvents: () => () => {},
+      subscribeTurnCompletions: () => () => {},
+      subscribeStatus: () => () => {},
+      publishedWork: () => ({ actionablePrompts: [] }),
+      isTurnRunning: () => false
+    } as unknown as ConversationChat
+
+    const host: ExternalConversationHost = {
+      chat: { current: () => chat, ensure: async () => chat, onChanged: () => () => {} },
+      bots: {
+        refusal: () => null,
+        open: async () => ({
+          worktreeId,
+          sessionId,
+          agent: 'claude',
+          bot: { kind: 'bot', botId: bot.id }
+        }),
+        workLinks: async () => []
+      }
+    }
+    const seam = new ExternalConversationSeam({
+      store: linkStore,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: in-memory pass-through receipts stub for unit test.
+      receipts: {
+        known: () => false,
+        run: (_k: unknown, _id: unknown, _m: unknown, _p: unknown, exec: () => Promise<unknown>) =>
+          exec()
+      } as unknown as DeliveryReceipts,
+      onWorkspaceRemoved: () => () => {},
+      readHookRow: () => null,
+      onAgentPaneChange: () => () => {},
+      askerImages: connectorTurnImages({ cloud: () => null })
+    })
+    const startSpy = vi.spyOn(seam, 'start')
+    const sendSpy = vi.spyOn(seam, 'send')
+    cleanups.push(() => seam.dispose('connectors_disabled'))
+
+    const stateStore = new TelegramStateStore(join(stateDir, 'state.json'))
+    const router = new TelegramRouter({
+      stateStore,
+      recentContext: new TelegramRecentContext(),
+      getBot: () => bot,
+      now: () => 1_700_000_000_000
+    })
+    const bridge = new TelegramBridge({
+      seam: () => seam,
+      host: () => host,
+      stateStore,
+      getClient: (id) => (id === BOT_ID ? client : null),
+      listConnectedBotIds: () => [BOT_ID],
+      getBotForTelegramId: () => bot,
+      now: () => 1_700_000_000_000
+    })
+    cleanups.push(() => bridge.stopWatching())
+
+    const cred = {
+      telegramBotId: BOT_ID,
+      botToken: TOKEN,
+      botUsername: 'scout_bot',
+      botName: 'Scout',
+      botId: bot.id,
+      ownerUserId: '5001',
+      updatedAt: '2026-12-09T00:00:00.000Z'
+    }
+    fake.addDownloadableFile(TOKEN, 'photo-start', 'photos/start.jpg', PNG)
+    fake.addDownloadableFile(TOKEN, 'photo-send', 'photos/send.jpg', PNG)
+
+    // 1) First DM photo goes through deliverLocalMessage -> seam.start -> ExternalConversationSeam.deliverToChat.
+    const first = await router.routeUpdate(cred, {
+      update_id: 1,
+      message: {
+        message_id: 20,
+        date: 1_700_000_000,
+        chat: { id: 5001, type: 'private' },
+        from: { id: 5001, is_bot: false, first_name: 'Maya' },
+        caption: 'first shot',
+        photo: [{ file_id: 'photo-start', file_unique_id: 'p20', width: 640, height: 480 }]
+      }
+    })
+    expect(first.kind).toBe('message')
+    if (first.kind === 'message') {
+      await bridge.dispatchInbound(first)
+    }
+
+    // 2) Follow-up DM photo goes through deliverLocalMessage -> seam.send on the linked chat.
+    const second = await router.routeUpdate(cred, {
+      update_id: 2,
+      message: {
+        message_id: 21,
+        date: 1_700_000_001,
+        chat: { id: 5001, type: 'private' },
+        from: { id: 5001, is_bot: false, first_name: 'Maya' },
+        caption: 'second shot',
+        photo: [{ file_id: 'photo-send', file_unique_id: 'p21', width: 640, height: 480 }]
+      }
+    })
+    expect(second.kind).toBe('message')
+    if (second.kind === 'message') {
+      await bridge.dispatchInbound(second)
+    }
+
+    expect(startSpy).toHaveBeenCalledTimes(1)
+    expect(sendSpy).toHaveBeenCalledTimes(1)
+    expect(submittedTurns).toHaveLength(2)
+    const startImages = submittedTurns[0]!.blocks.filter((b) => b.type === 'image-ref')
+    const sendImages = submittedTurns[1]!.blocks.filter((b) => b.type === 'image-ref')
+    expect(startImages).toHaveLength(1)
+    expect(sendImages).toHaveLength(1)
+    expect(startImages[0]!.path).toMatch(/photo-20\.png$/)
+    expect(sendImages[0]!.path).toMatch(/photo-21\.png$/)
+    expect(Uint8Array.from(readFileSync(startImages[0]!.path!))).toEqual(PNG)
+    expect(Uint8Array.from(readFileSync(sendImages[0]!.path!))).toEqual(PNG)
+    expect(storeSpy).toHaveBeenCalledTimes(2)
+    expect(readdirSync(dir)).toHaveLength(2)
+  })
 
   it('saves a PDF and a photo once each, lists their local paths, and hands the photo inline to the turn', async () => {
     const { fake, dir, storeSpy, receive } = await setup()
@@ -85,25 +275,6 @@ describe('Telegram files for the turn', () => {
     expect(pdfMatch).not.toBeNull()
     expect(Uint8Array.from(readFileSync(pdfMatch![1]!))).toEqual(PDF)
     expect(text).not.toContain(TOKEN)
-
-    // Single-write invariant: connectorTurnImages does NOT re-read or write Telegram images a second time.
-    const turnImages = connectorTurnImages({ cloud: () => null })
-    expect(
-      await turnImages({
-        botId: 'bot-scout',
-        conversation: { source: 'telegram', externalId: `telegram:${BOT_ID}:5001:dm` },
-        asker: {
-          userId: '5001',
-          name: 'Maya Lin',
-          role: 'owner',
-          place: { kind: 'direct_message', id: '@scout_bot' },
-          text,
-          context: []
-        },
-        agent: 'claude',
-        signal: new AbortController().signal
-      })
-    ).toEqual([])
     expect(storeSpy).toHaveBeenCalledTimes(2)
     expect(readdirSync(dir)).toHaveLength(2)
   })

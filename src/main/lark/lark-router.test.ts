@@ -51,7 +51,7 @@ describe('LarkRouter', () => {
       ]
     })
     const routed: LarkRoutedMessage[] = []
-    const notices: { appId: string; sender: string; text: string; kind?: string }[] = []
+    const notices: { appId: string; sender: string; text: string }[] = []
     const paired: { appId: string; ownerOpenId: string }[] = []
     const stops: { appId: string; externalId: string }[] = []
     let nowMs = 1_700_000_000_000
@@ -61,8 +61,8 @@ describe('LarkRouter', () => {
       getApp: (id) => apps.find((a) => a.appId === id) ?? null,
       getBot: (id) => (id === bot.id ? bot : null),
       onAuthorizedMessage: async (msg) => void routed.push(msg),
-      sendNotice: async (app, ev, text, kind) =>
-        void notices.push({ appId: app.appId, sender: ev.senderOpenId, text, kind }),
+      sendNotice: async (app, ev, text) =>
+        void notices.push({ appId: app.appId, sender: ev.senderOpenId, text }),
       onOwnerPaired: async (app, ownerOpenId) =>
         void paired.push({ appId: app.appId, ownerOpenId }),
       onStopRequested: async (appId, externalId) => {
@@ -142,8 +142,7 @@ describe('LarkRouter', () => {
       {
         appId: APP_A,
         sender: 'ou_stranger',
-        text: 'Only the owner or invited people can ask Scout.',
-        kind: 'unauthorized'
+        text: 'Only the owner or invited people can ask Scout.'
       }
     ])
   })

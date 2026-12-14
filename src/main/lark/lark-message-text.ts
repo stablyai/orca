@@ -98,8 +98,6 @@ export function extractLarkMessageText(
         Array.isArray(row) ? [postRowText(row, botMentionKeys)] : []
       )
       rawText = [title, ...rows].filter(Boolean).join('\n')
-    } else if (parsed && ('file_key' in parsed || 'image_key' in parsed)) {
-      return null
     }
   } catch {
     if (msgType === 'post') {

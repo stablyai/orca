@@ -281,26 +281,12 @@ export class LarkRouter {
     }
   }
 
-  private maybeSendUnauthorizedNotice(
+  private async maybeSendUnauthorizedNotice(
     app: LarkAppCredential,
     bot: Bot,
     event: LarkInboundMessageEvent
   ): Promise<void> {
-    return this.maybeSendNotice(
-      app,
-      event,
-      'unauthorized',
-      `Only the owner or invited people can ask ${bot.name}.`
-    )
-  }
-
-  private async maybeSendNotice(
-    app: LarkAppCredential,
-    event: LarkInboundMessageEvent,
-    kind: 'unauthorized' | 'unsupported',
-    text: string
-  ): Promise<void> {
-    const key = `${app.appId}:${event.chatId}:${event.senderOpenId}:${kind}`
+    const key = `${app.appId}:${event.chatId}:${event.senderOpenId}:unauthorized`
     const now = this.now()
     for (const [k, sentAt] of this.noticeCooldown) {
       if (now - sentAt >= NOTICE_COOLDOWN_MS) {
@@ -312,6 +298,6 @@ export class LarkRouter {
       return
     }
     this.noticeCooldown.set(key, now)
-    await this.deps.sendNotice(app, event, text, kind)
+    await this.deps.sendNotice(app, event, `Only the owner or invited people can ask ${bot.name}.`)
   }
 }

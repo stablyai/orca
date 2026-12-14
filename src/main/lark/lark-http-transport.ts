@@ -1,6 +1,5 @@
 // Authenticated fetch transport for Feishu/Lark Open APIs: token cache, 429 backoff, and error ring.
 import { larkEndpoints, type LarkRegion } from '../../shared/connector-bot-lark-contract'
-import { MAX_INBOUND_FILE_BYTES } from '../external-conversations/connector-inbound-attachments'
 import { mainSessionFetch } from '../network/main-session-fetch'
 import {
   asLarkNumber,
@@ -180,9 +179,8 @@ export class LarkHttpTransport {
 
   authedBinary(
     path: string,
-    options?: { maxBytes?: number; signal?: AbortSignal }
+    options: { maxBytes: number; signal?: AbortSignal }
   ): Promise<{ bytes: Buffer; contentType?: string }> {
-    const maxBytes = options?.maxBytes ?? MAX_INBOUND_FILE_BYTES
     return this.executeWithAuthRetry(async (token) => {
       const init: RequestInit = {
         method: 'GET',
@@ -193,7 +191,7 @@ export class LarkHttpTransport {
         path,
         init,
         async (response) => {
-          const result = await readLarkBinaryResponse(response, maxBytes)
+          const result = await readLarkBinaryResponse(response, options.maxBytes)
           if (!result.ok) {
             throw this.recordError(
               path,
@@ -204,9 +202,9 @@ export class LarkHttpTransport {
           }
           return { bytes: result.bytes, contentType: result.contentType }
         },
-        { signal: options?.signal, timeoutMs: Math.max(this.timeoutMs, BINARY_TIMEOUT_MS) }
+        { signal: options.signal, timeoutMs: Math.max(this.timeoutMs, BINARY_TIMEOUT_MS) }
       )
-    }, options?.signal)
+    })
   }
 
   private async fetchTenantAccessToken(): Promise<string> {
@@ -227,19 +225,12 @@ export class LarkHttpTransport {
     return token
   }
 
-  private async executeWithAuthRetry<T>(
-    work: (token: string) => Promise<T>,
-    signal?: AbortSignal
-  ): Promise<T> {
+  private async executeWithAuthRetry<T>(work: (token: string) => Promise<T>): Promise<T> {
     let tokenRefreshed = false
     for (let rateAttempt = 0; ; rateAttempt += 1) {
-      signal?.throwIfAborted()
       try {
         return await work(await this.getTenantAccessToken())
       } catch (error) {
-        if (signal?.aborted) {
-          throw error
-        }
         if (!tokenRefreshed && isLarkTokenExpiredError(error)) {
           this.tokenCache = null
           tokenRefreshed = true

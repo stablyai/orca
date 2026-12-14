@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { TELEGRAM_MAX_CAPTION_CHARS } from './telegram-format'
-import { prepareInboundTelegramMessage, sendReplyDocument } from './telegram-media'
+import { prepareInboundTelegramText, sendReplyDocument } from './telegram-media'
 
 function fakeClient() {
   const sendMessage = vi.fn(async () => ({ message_id: 1 }))
@@ -24,14 +24,13 @@ describe('telegram media', () => {
     const claimed = new Set<string>()
     const claimNotices = async () => !claimed.has('n') && Boolean(claimed.add('n'))
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      const { text } = await prepareInboundTelegramMessage({
+      const { text } = await prepareInboundTelegramText(
         client,
         message,
-        target: { chatId: 5001, kind: 'dm' },
-        parts: ['see attached'],
-        claimNotices,
-        saveFile: async () => '/never/saved'
-      })
+        { chatId: 5001, kind: 'dm' },
+        ['see attached'],
+        claimNotices
+      )
       expect(text).toBe(
         'see attached\n\n[file: file-10 (application/octet-stream, 26214400 bytes), not attached: over the 20 MB limit]'
       )
@@ -44,19 +43,18 @@ describe('telegram media', () => {
 
   it('skips a video over 20 MB with the oversized notice, without asking Telegram for it', async () => {
     const { client, sendMessage } = fakeClient()
-    const { text } = await prepareInboundTelegramMessage({
+    const { text } = await prepareInboundTelegramText(
       client,
-      message: {
+      {
         message_id: 11,
         date: 1_700_000_000,
         chat: { id: 5001, type: 'private' },
         video: { file_id: 'big-video', file_unique_id: 'v', file_size: 21 * 1024 * 1024 }
       },
-      target: { chatId: 5001, kind: 'dm' },
-      parts: [],
-      claimNotices: async () => true,
-      saveFile: async () => '/never/saved'
-    })
+      { chatId: 5001, kind: 'dm' },
+      [],
+      async () => true
+    )
     expect(text).toBe(
       '[file: video-11.mp4 (video/mp4, 22020096 bytes), not attached: over the 20 MB limit]'
     )
