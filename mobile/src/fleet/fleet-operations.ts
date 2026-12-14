@@ -6,7 +6,7 @@ import {
   HOST_TRUST_TIERS
 } from '../../../src/shared/orchestration/hosts/host-registry-contract'
 
-// The coordinator's own contract; only the outer shape is read here (see readFleetSnapshot).
+// The coordinator's own contract; parseFleetSnapshot reads its rows.
 export const fleetSnapshotRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'orchestration.fleet-snapshot',

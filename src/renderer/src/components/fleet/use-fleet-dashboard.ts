@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { z } from 'zod'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import { useTranslate } from '@/i18n/use-translate'
 import { toastQueuedMoveFailures } from './queued-move-failure-toast'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { FleetSnapshot } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import { parseFleetSnapshot } from '../../../../shared/orchestration/fleet-dashboard/fleet-snapshot-schema'
 
 const LOCAL: RuntimeClientTarget = { kind: 'local' }
 /** The error value for an answer this client cannot read; the page words it. */
@@ -14,23 +13,6 @@ export const FLEET_SNAPSHOT_UNREADABLE = 'unreadable'
 /** A burst of stream frames reads the snapshot once. */
 const READ_THROTTLE_MS = 1_000
 const RESUBSCRIBE_MS = 5_000
-
-const Sections = lazyZodSchema(() =>
-  z.object({
-    at: z.string(),
-    coordinator: z.object({ mode: z.string() }).passthrough(),
-    hosts: z.object({ items: z.array(z.unknown()) }).passthrough(),
-    pools: z.object({ items: z.array(z.unknown()) }).passthrough(),
-    projects: z.object({ items: z.array(z.unknown()) }).passthrough(),
-    events: z.object({ items: z.array(z.unknown()) }).passthrough()
-  })
-)
-
-/** The coordinator's own contract; only its outer shape is checked here. */
-export function readFleetSnapshot(value: unknown): FleetSnapshot | null {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the same Orca's fleetSnapshot answer, its sections checked as arrays above.
-  return Sections.safeParse(value).success ? (value as FleetSnapshot) : null
-}
 
 export type FleetDashboardState = {
   snapshot: FleetSnapshot | null
@@ -80,7 +62,7 @@ export function useFleetDashboard(
     do {
       again.current = false
       try {
-        const next = readFleetSnapshot(
+        const next = parseFleetSnapshot(
           await callRuntimeRpc(target, 'orchestration.fleetSnapshot', {})
         )
         if (alive.current) {

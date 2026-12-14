@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import * as z from 'zod'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import {
   FLEET_FEATURE_OFF_CODE,
   type FleetSnapshot
 } from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import { parseFleetSnapshot } from '../../../src/shared/orchestration/fleet-dashboard/fleet-snapshot-schema'
 import { RpcRefusedError } from '../transport/rpc/rpc-refused-error'
 import { fleetRefresh, fleetSnapshotRead } from './fleet-operations'
 
@@ -14,21 +14,6 @@ export const FLEET_FEATURE_OFF = FLEET_FEATURE_OFF_CODE
 /** A burst of stream frames reads the snapshot once. */
 const READ_THROTTLE_MS = 1_000
 const RESUBSCRIBE_MS = 5_000
-
-const Sections = z.object({
-  at: z.string(),
-  coordinator: z.object({ mode: z.string() }).passthrough(),
-  hosts: z.object({ items: z.array(z.unknown()) }).passthrough(),
-  pools: z.object({ items: z.array(z.unknown()) }).passthrough(),
-  projects: z.object({ items: z.array(z.unknown()) }).passthrough(),
-  events: z.object({ items: z.array(z.unknown()) }).passthrough()
-})
-
-/** The coordinator's own contract; only its outer shape is checked here. */
-function readFleetSnapshot(value: unknown): FleetSnapshot | null {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the paired coordinator's fleetSnapshot answer, its sections checked as arrays above.
-  return Sections.safeParse(value).success ? (value as FleetSnapshot) : null
-}
 
 export type MobileFleetState = {
   snapshot: FleetSnapshot | null
@@ -76,7 +61,7 @@ export function useMobileFleet(
     }
     reading.current = true
     try {
-      const next = readFleetSnapshot(
+      const next = parseFleetSnapshot(
         fleetSnapshotRead.interpret(await fleetSnapshotRead.request(client, {}))
       )
       if (alive.current) {

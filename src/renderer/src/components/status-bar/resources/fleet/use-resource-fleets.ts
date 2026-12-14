@@ -6,7 +6,7 @@ import {
   useAvailableFleetCoordinators,
   type FleetCoordinatorRef
 } from '../../../fleet/fleet-coordinators'
-import { readFleetSnapshot } from '../../../fleet/use-fleet-dashboard'
+import { parseFleetSnapshot } from '../../../../../../shared/orchestration/fleet-dashboard/fleet-snapshot-schema'
 
 // Light: re-read only while the popover is open.
 const FLEET_REFRESH_MS = 30_000
@@ -28,7 +28,7 @@ export function useResourceFleets(open: boolean): ResourceFleet[] {
       const answers = await Promise.all(
         coordinators.map(async (ref) => {
           try {
-            const snapshot = readFleetSnapshot(
+            const snapshot = parseFleetSnapshot(
               await callRuntimeRpc(ref.target, 'orchestration.fleetSnapshot', {})
             )
             return snapshot ? { ref, snapshot } : null
