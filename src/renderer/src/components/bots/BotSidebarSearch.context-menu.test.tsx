@@ -111,7 +111,7 @@ function setupSidebar(bots: Bot[], groups: BotGroup[] = [], sharing = false): Pr
   })
 }
 
-function renderAndSearch(query: string): HTMLInputElement {
+function renderAndSearch(query: string): HTMLElement {
   render(
     <ConfirmationDialogContext.Provider value={confirmSpy}>
       <TooltipProvider>
@@ -120,7 +120,7 @@ function renderAndSearch(query: string): HTMLInputElement {
     </ConfirmationDialogContext.Provider>
   )
   fireEvent.click(screen.getByRole('button', { name: 'Search bots' }))
-  const input = screen.getByRole('searchbox', { name: 'Search bots' }) as HTMLInputElement
+  const input = screen.getByRole('searchbox', { name: 'Search bots' })
   fireEvent.change(input, { target: { value: query } })
   return input
 }
