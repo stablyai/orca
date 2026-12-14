@@ -50,6 +50,7 @@
     "hermesProduct": "Hermes Agent",
     "kiloProduct": "Kilo CLI",
     "kimiProduct": "Kimi Code",
+    "machinesCount": "{{count}} machines",
     "machinesCount_one": "{{count}} machine",
     "machinesCount_other": "{{count}} machines",
     "mimoCodeProduct": "MiMo Code",
