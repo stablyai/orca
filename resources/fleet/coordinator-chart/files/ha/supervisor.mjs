@@ -37,8 +37,8 @@ function repeat(fn, ms) {
 
 const state = { role: 'standby', epoch: undefined, litestream: undefined, stopping: false, reconfiguring: false, config: undefined }
 
-/** orca runs in its own container (no token, no store keys); a lease file naming no time left stops it within
- *  half a second, and it can't send one more host call meanwhile. */
+/** orca runs in its own container (no token, no store keys); lease-fence.mjs there kills it within 200 ms of a
+ *  lease file naming no time left. */
 function revokeLeaseFile() {
   if (state.config && state.epoch !== undefined) {
     try {

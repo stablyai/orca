@@ -941,13 +941,89 @@ data:
       }
     }
     
+  lease-fence.mjs: |-
+    // The orca container's fence: orca may run only while the lease file the supervisor rewrites every 500 ms names this
+    // term with time left. `check` refuses a start without one; `watch` SIGKILLs orca's process group once it lapses.
+    // Usage: node lease-fence.mjs check <lease file> <epoch>
+    //        node lease-fence.mjs watch <lease file> <epoch> <pid>
+    import { readFileSync } from 'node:fs'
+    import { EXIT_SELF_FENCE } from './config.mjs'
+    
+    const POLL_MS = 200
+    
+    /** Why the lease no longer covers `epoch` now, or undefined while it does. */
+    function leaseLapsed(text, epoch, nowMs) {
+      let lease
+      try {
+        lease = JSON.parse(text)
+      } catch {
+        return 'lease file unreadable'
+      }
+      if (lease?.epoch !== epoch) {
+        return `lease file names term ${lease?.epoch}, not ${epoch}`
+      }
+      if (!(Number(lease.renewDeadlineUnixMs) > nowMs)) {
+        return 'renew deadline passed'
+      }
+      return undefined
+    }
+    
+    function lapsed(file, epoch) {
+      let text
+      try {
+        text = readFileSync(file, 'utf8')
+      } catch (error) {
+        return `lease file missing (${error.code ?? error.message})`
+      }
+      return leaseLapsed(text, epoch, Date.now())
+    }
+    
+    function killGroup(pid) {
+      for (const target of [-pid, pid]) {
+        try {
+          process.kill(target, 'SIGKILL')
+        } catch {
+          // Already gone, or not a group leader.
+        }
+      }
+    }
+    
+    function main([mode, file, rawEpoch, rawPid]) {
+      const epoch = Number(rawEpoch)
+      if (mode === 'check') {
+        const why = lapsed(file, epoch)
+        if (why) {
+          console.error(`orca-replica: refusing to start orca for term ${epoch}: ${why}`)
+          process.exit(EXIT_SELF_FENCE)
+        }
+        return
+      }
+      const pid = Number(rawPid)
+      setInterval(() => {
+        const why = lapsed(file, epoch)
+        if (why) {
+          console.error(`orca-replica: FENCE term ${epoch}: ${why}; killing orca`)
+          killGroup(pid)
+          process.exit(EXIT_SELF_FENCE)
+        }
+      }, POLL_MS)
+    }
+    
+    main(process.argv.slice(2))
+    
   orca-replica.sh: |-
     #!/bin/sh
     # Entry of the orca container of an HA replica. It holds no Kubernetes token and no replica-store keys: the
     # supervisor container restores user data and writes go.json for its term; this starts orca for that term and
-    # records how it ended. orca fences itself on the lease file the supervisor keeps current (ORCA_COORDINATOR_LEASE_FILE).
+    # records how it ended. The fence: orca starts only while the lease file the supervisor keeps current
+    # (ORCA_COORDINATOR_LEASE_FILE) names this term with time left, and lease-fence.mjs kills it once that lapses.
     set -u
     run=${ORCA_HA_RUN_DIR:-/run/orca-ha}
+    here=$(dirname "$0")
+    EXIT_SELF_FENCE=86
+    record() { # <code>: the supervisor reads how this term's orca ended (86: fenced).
+      printf '{"epoch":%s,"code":%s}\n' "$epoch" "$1" > "$run/exited-$epoch.json.tmp" && mv "$run/exited-$epoch.json.tmp" "$run/exited-$epoch.json"
+    }
     while :; do
       epoch=$(node -e 'try{const g=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));if(Number.isSafeInteger(g.epoch)&&g.epoch>=1)console.log(g.epoch)}catch{}' "$run/go.json")
       [ -n "$epoch" ] && [ ! -e "$run/exited-$epoch.json" ] && break
@@ -960,14 +1036,25 @@ data:
     export ORCA_COORDINATOR_STATUS_FILE="$run/status.json"
     export ORCA_HA_HANDOVER_FILE="$run/handed-over.json"
     export IDENTITY_WITNESS=off
+    if ! node "$here/lease-fence.mjs" check "$ORCA_COORDINATOR_LEASE_FILE" "$epoch"; then
+      record "$EXIT_SELF_FENCE"
+      exit "$EXIT_SELF_FENCE"
+    fi
     set -- ${ORCA_HA_ORCA_COMMAND:-/bin/sh /opt/orca-coordinator/scripts/start.sh}
+    # Its own process group, so the fence kills everything orca started.
+    command -v setsid >/dev/null 2>&1 && set -- setsid "$@"
     "$@" &
     child=$!
+    node "$here/lease-fence.mjs" watch "$ORCA_COORDINATOR_LEASE_FILE" "$epoch" "$child" &
+    watcher=$!
     trap 'kill -TERM "$child" 2>/dev/null' TERM INT
     wait "$child"; code=$?
     # A trap interrupts the first wait; wait again for the real exit status.
     kill -0 "$child" 2>/dev/null && { wait "$child"; code=$?; }
-    printf '{"epoch":%s,"code":%s}\n' "$epoch" "$code" > "$run/exited-$epoch.json.tmp" && mv "$run/exited-$epoch.json.tmp" "$run/exited-$epoch.json"
+    kill "$watcher" 2>/dev/null
+    # Ended with its lease gone: fenced, whatever signal it died of.
+    node "$here/lease-fence.mjs" check "$ORCA_COORDINATOR_LEASE_FILE" "$epoch" 2>/dev/null || code=$EXIT_SELF_FENCE
+    record "$code"
     echo "orca-replica: orca for term $epoch exited with $code"
     exit "$code"
     
@@ -1385,8 +1472,8 @@ data:
     
     const state = { role: 'standby', epoch: undefined, litestream: undefined, stopping: false, reconfiguring: false, config: undefined }
     
-    /** orca runs in its own container (no token, no store keys); a lease file naming no time left stops it within
-     *  half a second, and it can't send one more host call meanwhile. */
+    /** orca runs in its own container (no token, no store keys); lease-fence.mjs there kills it within 200 ms of a
+     *  lease file naming no time left. */
     function revokeLeaseFile() {
       if (state.config && state.epoch !== undefined) {
         try {
@@ -1986,7 +2073,7 @@ spec:
         app.kubernetes.io/instance: example
         app.kubernetes.io/component: coordinator
       annotations:
-        checksum/scripts: bc55d313b119607b529365b6b6d75555239f3090347f328f8e6bc6a2413ef4c4
+        checksum/scripts: 647ab5badeb1d2410c479cbabe0d36bbc65f196283306d001e9fcc0a3d9b4232
     spec:
       automountServiceAccountToken: false
       serviceAccountName: example
@@ -2130,7 +2217,7 @@ spec:
       - name: orca
         image: ghcr.io/example/orca-worker@sha256:0000000000000000000000000000000000000000000000000000000000000001
         imagePullPolicy: IfNotPresent
-        # No token, no store keys: starts for the term the supervisor names, exits when its lease runs out.
+        # No token, no store keys: starts for the term the supervisor names, killed when its lease file lapses (lease-fence.mjs).
         command: [/usr/bin/tini, --, /bin/sh, /opt/orca-ha/scripts/orca-replica.sh]
         ports:
         - {name: orca, containerPort: 6768}

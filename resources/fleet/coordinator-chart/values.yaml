@@ -44,6 +44,10 @@ ha:
   # Two replicas, Kubernetes Lease election (takeover in about 8 s), a stale leader fenced by its term.
   # Each replica keeps its own volume (local SQLite); Litestream ships the leader's databases to an
   # S3-compatible bucket that the next leader restores from. The store must support conditional writes.
+  # The fence: the supervisor rewrites /run/orca-ha/lease.json every 500 ms with a deadline at most 2.5 s ahead
+  # (never past the Lease's renew deadline). The orca container starts orca only while that file names its term
+  # with time left, and kills orca's process group once it lapses: a lost renewal, a supervisor crash or a
+  # partition stops the old leader before the Lease expires and another replica may lead.
   enabled: false
   replicas: 2
   litestreamImage: litestream/litestream:0.5.18@sha256:513bff62a88fc0c86c73d27333c41c54c89fe890a7c32a551600adff9309b11b

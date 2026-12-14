@@ -205,7 +205,7 @@ spec:
         image: {{ $image }}
         imagePullPolicy: {{ .Values.image.pullPolicy }}
         {{- if $ha }}
-        # No token, no store keys: starts for the term the supervisor names, exits when its lease runs out.
+        # No token, no store keys: starts for the term the supervisor names, killed when its lease file lapses (lease-fence.mjs).
         command: [/usr/bin/tini, --, /bin/sh, /opt/orca-ha/scripts/orca-replica.sh]
         {{- else }}
         command: [/usr/bin/tini, --, /bin/sh, /opt/orca-coordinator/scripts/start.sh]
