@@ -41,6 +41,7 @@ function createHiddenMountedSession(options?: { wsl?: boolean }) {
     transport,
     pane: stub({ id: 1, leafId: 'leaf-1' }),
     agentCompletionCoordinator: stub(),
+    predictiveEcho: undefined,
     manager: stub({ getPanes: () => [{}] }),
     deps: stub({
       tabId: 'tab-1',

@@ -30,8 +30,7 @@ export function useHarnessSwitcherEntries(
   const observation = useAgentMenuObservation(
     harnessSwitch.worktreeId ?? null,
     true,
-    worktreeTarget ?? fallbackTarget,
-    { wakeOnOpen: true }
+    worktreeTarget ?? fallbackTarget
   )
   const blocked = Boolean(harnessSwitch.unavailable)
   // Terminal-only agents (and locked-out agents when blocked) are dropped before inventory so they start no catalog reads.

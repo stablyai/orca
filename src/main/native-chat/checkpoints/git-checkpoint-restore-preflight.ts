@@ -72,13 +72,8 @@ export async function preflightRestoreTargets(input: {
 }): Promise<Map<string, ApprovedDirectorySnapshot>> {
   const approvedDirs = new Map<string, ApprovedDirectorySnapshot>()
   const collidingDirs: CollidingDirectory[] = []
-  const blockingFiles = new Map<string, BlockingAncestor>()
+  const possiblyBlockedPaths: string[] = []
   const seen = new Set<string>()
-  const findBlockingAncestor = createBlockingAncestorFinder(
-    input.topLevel,
-    input.wslDistro,
-    process.platform === 'win32' && !input.wslDistro
-  )
   for (const relPath of input.relPaths) {
     if (seen.has(relPath)) {
       continue
@@ -95,10 +90,7 @@ export async function preflightRestoreTargets(input: {
       const code = fsErrorCode(error)
       // Windows lstat reports a path under a file as ENOENT, never ENOTDIR.
       if (code === 'ENOTDIR' || (code === 'ENOENT' && process.platform === 'win32')) {
-        const blocking = await findBlockingAncestor(relPath)
-        if (blocking) {
-          blockingFiles.set(blocking.path, blocking)
-        }
+        possiblyBlockedPaths.push(relPath)
       }
       continue
     }
@@ -145,6 +137,19 @@ export async function preflightRestoreTargets(input: {
       liveAttrsGitArgs: input.liveAttrsGitArgs,
       syncLiveAttributes: input.syncLiveAttributes
     })
+  // Look up ancestors after the snapshot loop so the refusal sees their current kinds.
+  const findBlockingAncestor = createBlockingAncestorFinder(
+    input.topLevel,
+    input.wslDistro,
+    process.platform === 'win32' && !input.wslDistro
+  )
+  const blockingFiles = new Map<string, BlockingAncestor>()
+  for (const relPath of possiblyBlockedPaths) {
+    const blocking = await findBlockingAncestor(relPath)
+    if (blocking) {
+      blockingFiles.set(blocking.path, blocking)
+    }
+  }
   if (blockingFiles.size > 0) {
     const deletableAncestors = await refuseIgnoredBlockingAncestors(topTarget, [
       ...blockingFiles.values()

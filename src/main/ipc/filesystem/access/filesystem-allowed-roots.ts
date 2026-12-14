@@ -18,6 +18,7 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { hasRemoteFilesystemOwner } from './remote-filesystem-owner'
+import { getLocalTaskFolderRoots } from './local-task-folder-roots'
 
 type FolderScopeStore = Pick<RuntimeStore, 'getRepos'> &
   Partial<Pick<RuntimeStore, 'getProjectGroups' | 'getFolderWorkspaces'>>
@@ -145,19 +146,11 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<string[]> {
       })
       .map((member) => resolve(member.sourcePath!))
   )
-  const localTaskFolderRoots = Object.values(store.getAllWorktreeMeta?.() ?? {})
-    .filter(
-      (meta) =>
-        (!meta.hostId || meta.hostId === LOCAL_EXECUTION_HOST_ID) &&
-        Boolean(meta.taskFolderRoot) &&
-        isAbsolute(meta.taskFolderRoot!)
-    )
-    .map((meta) => resolve(meta.taskFolderRoot!))
   const roots = [
     ...localRepos.map((repo) => resolve(repo.path)),
     ...getLocalFolderScopeRoots(store, repos),
     ...localProjectMemberRoots,
-    ...localTaskFolderRoots
+    ...getLocalTaskFolderRoots(store)
   ]
   if (settings.workspaceDir) {
     if (localRepos.length === 0) {

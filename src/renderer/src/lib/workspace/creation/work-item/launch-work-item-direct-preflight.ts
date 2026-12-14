@@ -1,6 +1,8 @@
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { invalidTerminalArgsMessage } from './launch-work-item-direct-messages'
-import { planAgentCliArgsSuffix } from '../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import {
+  planAgentCliArgsSuffix,
+  resolveStartupShell
+} from '../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import type { AgentStartupShell } from '../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { readAgentLaunchPreferencesForWorkspace } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { useAppStore } from '@/store/index'
@@ -8,12 +10,7 @@ import {
   ensureDetectedAgentsForRepo,
   loadProjectLaunchContext
 } from '../../../agent-session/launch/inventory/agent-detection-target-inventory'
-import { CLIENT_PLATFORM } from '../new-workspace'
-import { getLocalRepoProjectExecutionRuntimeContext } from '../../../../runtime/hosts/preflight/local-preflight-context'
-import {
-  refineLocalLaunchPlatform,
-  resolveRepoExecutionHostPlatform
-} from '../../../../runtime/hosts/platform/execution-host-facts'
+import { resolveRepoExecutionHostLaunch } from '../../../agent-session/launch/new-tab/launch-agent-execution-context'
 import { isTuiAgentEnabled } from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { resolveDefaultAgentForWorkspace } from '../../../agent-session/launch/shortcuts/agent-tab-shortcuts'
 import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -210,21 +207,16 @@ export function prepareDirectLaunchContext(
   const { repo, target: repoOwnerTarget } = owner
 
   const repoConnectionId = repo.connectionId?.trim() || null
-  const repoProjectRuntime = repoConnectionId
-    ? undefined
-    : getLocalRepoProjectExecutionRuntimeContext(store, args.repoId, CLIENT_PLATFORM)
-  // Why: the agent runs on the repo's execution host, so its OS decides quoting, not this client's (#27971).
-  const repoLaunchFact = resolveRepoExecutionHostPlatform(
+  const { projectRuntime: repoProjectRuntime, launch: repoLaunch } = resolveRepoExecutionHostLaunch(
     store,
-    readRuntimeStatuses(),
     repo,
-    () => repoProjectRuntime
+    args.launchPlatform
   )
-  if (repoLaunchFact.kind === 'withheld') {
-    return { unavailable: repoLaunchFact }
+  if ('unavailable' in repoLaunch) {
+    return { unavailable: repoLaunch.unavailable }
   }
-  const repoLaunchHost = refineLocalLaunchPlatform(repoLaunchFact, args.launchPlatform)
-  const shell: AgentStartupShell = repoLaunchHost.platform === 'win32' ? 'powershell' : 'posix'
+  const repoLaunchHost = repoLaunch.host
+  const shell = resolveStartupShell(repoLaunchHost.platform, repoLaunch.shell)
   // Why: agent detection shells out and can be cold/slow. Start it now, but
   // don't let it serialize setup-policy resolution or git worktree creation.
   const projectContextPromise = loadProjectLaunchContext(repoOwnerTarget, args.repoId).then(

@@ -17,6 +17,7 @@ import { findFreshHostQuery, hostReadClient } from '../../query/host-read-client
 import { invalidateHostSettingsCache, readHostSettingsReply } from '../../query/host-settings-query'
 import { useHostSettingsChangeSignal } from '../../query/settings-change-signal'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { isSyntheticWorkspaceRoute } from '../synthetic-workspace-route'
 import {
   newTabSettingsRead,
   requestServerAgentPolicy,
@@ -154,6 +155,10 @@ export function useMobileAgentLaunchQueries(args: {
     () => ({
       ...detectedAgentsQuery,
       fetch: async (rc: RpcClient, qt: HostQueryTarget, qi: DetectionInput) => {
+        // Folder and floating detection never uses the cached repo rows.
+        if (!qt.worktree || isSyntheticWorkspaceRoute(qt.worktree)) {
+          return detectAgents(rc, qt, qi)
+        }
         const { entry, freshData } = findFreshHostQuery<HostRepoCatalog>(
           queryClient,
           hostQueryKey(hostId, hostRepoCatalogQuery.family, { exec: qt.exec }, NO_HOST_LIST_INPUT)

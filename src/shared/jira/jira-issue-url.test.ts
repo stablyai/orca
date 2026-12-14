@@ -102,7 +102,34 @@ describe('parseJiraIssueUrl', () => {
       'https://jira.example.com',
       '/issues'
     ],
-    [`${cloud}/jira/issues/10000?selectedIssue=ENG-42`, 'ENG-42', cloud, '']
+    [`${cloud}/jira/issues/10000?selectedIssue=ENG-42`, 'ENG-42', cloud, ''],
+    [`${cloud}/jira/servicedesk/projects/SD/queues/custom/1/SD-123`, 'SD-123', cloud, ''],
+    [
+      'https://jira.example.com/projects/SD/queues/custom/12/SD-123',
+      'SD-123',
+      'https://jira.example.com',
+      ''
+    ],
+    [
+      'https://jira.example.com/jira/projects/SD/queues/custom/12/sd-123/',
+      'SD-123',
+      'https://jira.example.com',
+      '/jira'
+    ],
+    [`${cloud}/servicedesk/customer/portal/10/HELPDESK-1`, 'HELPDESK-1', cloud, ''],
+    [
+      'https://jira.example.com/jira/servicedesk/customer/portal/2/SD-7/',
+      'SD-7',
+      'https://jira.example.com',
+      '/jira'
+    ],
+    [`${cloud}/jira/servicedesk/projects/SD/queues/issue/SD-123`, 'SD-123', cloud, ''],
+    [
+      'https://jira.example.com/projects/SD/queues/issue/SD-123',
+      'SD-123',
+      'https://jira.example.com',
+      ''
+    ]
   ])('reads the issue from the board or issue view link %s', (url, issueKey, origin, sitePath) => {
     expect(parseJiraIssueUrl(url)).toEqual({ issueKey, origin, sitePath })
   })
@@ -116,6 +143,12 @@ describe('parseJiraIssueUrl', () => {
     `${cloud}/jira/software/c/projects/ENG/issues`,
     `${cloud}/jira/software/c/projects/ENG/issues/ENG-42/extra`,
     `${cloud}/issues/?filter=10000`,
+    `${cloud}/jira/servicedesk/projects/SD/queues/custom/1`,
+    `${cloud}/jira/servicedesk/projects/SD/queues/custom/1/SD-123/extra`,
+    `${cloud}/jira/servicedesk/projects/SD/queues/custom/SD-123`,
+    `${cloud}/servicedesk/customer/portal/10`,
+    `${cloud}/servicedesk/customer/portal/10/HELPDESK-1/extra`,
+    `${cloud}/servicedesk/customer/portal/help/HELPDESK-1`,
     `${cloud}/issues/garbage?selectedIssue=ENG-42`,
     `${cloud}/issues/ENG-42/extra`,
     'https://example.com/issues/week-12',

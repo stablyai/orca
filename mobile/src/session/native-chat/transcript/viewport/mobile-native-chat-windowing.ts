@@ -10,15 +10,16 @@ import {
 } from './mobile-native-chat-reading-place'
 import {
   savedMobileNativeChatDrawn,
-  type MeasuredRowHeight,
   type MobileNativeChatDrawn
 } from './use-mobile-native-chat-place-keeper'
 import {
   estimatedRowHeight,
   fallbackRowHeight,
-  isTrustedRowHeight,
+  isTrustedMeasuredRow,
   observeMobileNativeChatResize,
-  rowDisclosureState,
+  resolvedRowState,
+  resolveRowIdentity,
+  setMeasuredRowHeight,
   sumBottomSpacerHeight,
   syncRowHeights,
   syncViewportWidth,
@@ -169,7 +170,7 @@ export function stepMobileNativeChatWindow(
     rows: readonly NativeChatMessage[]
     keys: readonly string[]
     indexOf: ReadonlyMap<string, number>
-    heights: Map<string, MeasuredRowHeight>
+    rowHeights: RowHeightsState
     resolveRow?: ResolveRowDisclosure
   },
   following: boolean,
@@ -177,8 +178,9 @@ export function stepMobileNativeChatWindow(
   resting: boolean,
   canCorrectMidScroll = false
 ): { nextFirst: number; nextLast: number; shouldFetchOlder: boolean } {
-  const { first: at, last: end, opening, rows, keys, indexOf: rowAt, heights, resolveRow } = cur
-  const rowState = (idx: number) => rowDisclosureState(resolveRow, idx, rows[idx])
+  const { first: at, last: end, opening, rows, keys, indexOf: rowAt, rowHeights, resolveRow } = cur
+  const { heights } = rowHeights
+  const resolverId = resolveRowIdentity(resolveRow)
   const total = keys.length
   if (s.clientHeight <= 0) {
     return { nextFirst: at, nextLast: end, shouldFetchOlder: false }
@@ -215,15 +217,16 @@ export function stepMobileNativeChatWindow(
         nextFirst = Math.max(at, opening)
         nextLast = total
       } else {
-        const fallback = fallbackRowHeight(heights)
+        const fallback = fallbackRowHeight(rowHeights)
         const topTarget = Math.max(0, -belowPx - s.clientHeight - drawAheadPx)
         let cursor = end
         let hitTop = false
         for (let acc = 0; cursor < total && acc < drawAheadPx - belowPx; cursor += 1) {
+          const measured = heights.get(keys[cursor]!)
           acc += estimatedRowHeight(
-            heights.get(keys[cursor]!),
+            measured,
             rows[cursor],
-            rowState(cursor),
+            resolvedRowState(measured, resolveRow, resolverId, cursor, rows[cursor]),
             () => fallback
           )
           if (!hitTop && acc >= topTarget) {
@@ -239,7 +242,10 @@ export function stepMobileNativeChatWindow(
     } else {
       // On Chromium (scroll writes keep momentum) mount within 1 screen and anchor synchronously; on WebKit defer untrusted rows to rest.
       const allowUntrusted = resting || (canCorrectMidScroll && belowScreens < 1)
-      if (allowUntrusted || isTrustedRowHeight(heights, keys[end]!, rows[end], rowState(end))) {
+      const isTrusted = (idx: number) =>
+        isTrustedMeasuredRow(heights, keys[idx]!, idx, rows[idx], resolveRow, resolverId)
+      const endTrusted = allowUntrusted ? undefined : isTrusted(end)
+      if (allowUntrusted || endTrusted) {
         let cursor = end
         for (
           let acc = 0, trusted = true;
@@ -250,7 +256,9 @@ export function stepMobileNativeChatWindow(
             : trusted && acc < drawAheadPx - belowPx);
           cursor += 1
         ) {
-          if (!isTrustedRowHeight(heights, keys[cursor]!, rows[cursor], rowState(cursor))) {
+          const rowTrusted =
+            cursor === end && endTrusted !== undefined ? endTrusted : isTrusted(cursor)
+          if (!rowTrusted) {
             trusted = false
             if (!allowUntrusted) {
               break
@@ -274,7 +282,13 @@ export function stepMobileNativeChatWindow(
       measureMobileNativeChatRowHeightsFrom(s, keys[candidate]!).forEach((height, k) => {
         const idx = rowAt.get(k)
         if (idx !== undefined && rows[idx]) {
-          heights.set(k, { height, item: rows[idx], state: rowState(idx) })
+          const state = resolvedRowState(heights.get(k), resolveRow, resolverId, idx, rows[idx])
+          setMeasuredRowHeight(
+            rowHeights,
+            k,
+            { height, item: rows[idx], state, resolvedWithId: resolverId, resolvedIndex: idx },
+            idx
+          )
         }
       })
       nextLast = candidate

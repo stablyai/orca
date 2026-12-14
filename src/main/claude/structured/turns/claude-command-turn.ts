@@ -105,14 +105,15 @@ export function absorbClaudeCommandFrame(
     usageLimits: Pick<ClaudeUsageLimits, 'assistant'>
     assistantFailures: Pick<ClaudeAssistantFailures, 'notice'>
   },
-  message: Record<string, unknown>
+  message: Record<string, unknown>,
+  at: number
 ): boolean {
   const { command } = turn
   if (!observeClaudeCommandFrame(command, message)) {
     return false
   }
   if (command && claudeCommandAnswers(command, message)) {
-    usageLimits.assistant(message, turn)
+    usageLimits.assistant(message, at, turn)
     command.notice ??= assistantFailures.notice(message)
   }
   return true

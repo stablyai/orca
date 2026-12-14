@@ -274,7 +274,7 @@ export function NotificationsPane({
             size="sm"
             disabled={!notificationSettings.enabled}
             onClick={() => void handleSendTestNotification()}
-            className="gap-2"
+            className="h-auto min-h-8 max-w-full whitespace-normal"
           >
             <BellRing className="size-3.5" />
             {t('auto.components.settings.NotificationsPane.f5b0498e1f', 'Send test notification')}

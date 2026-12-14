@@ -23,7 +23,7 @@ export function useRichMarkdownEditorInstance(params: EditorConfigParams): Edito
         extensions,
         ...createRichMarkdownEditorConfig(params)
       }),
-      // eslint-disable-next-line react-hooks/exhaustive-deps
+      // oxlint-disable-next-line react-hooks/exhaustive-deps, react/use-memo -- dynamic param bag intentionally forwarded to Tiptap option updates.
       Object.values(params)
     ),
     // Empty dependencies update Tiptap options without recreating the editor, preserving selection/history instead of reparsing content.

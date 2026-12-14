@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { win32 } from 'node:path'
+import { windowsPowerShellPath, windowsSystemRoot } from '@orca/process-host/windows-system-binary'
 import type {
   WindowsMobileFirewallRepairResult,
   WindowsMobileFirewallStatus,
@@ -121,7 +121,7 @@ function defaultEnvironment(): WindowsMobileFirewallEnvironment {
     // only after Electron confirms this is a packaged Windows build.
     isPackaged: false,
     executablePath: process.execPath,
-    systemRoot: process.env.SystemRoot
+    systemRoot: windowsSystemRoot()
   }
 }
 
@@ -235,8 +235,8 @@ function encodePowerShell(script: string): string {
   return Buffer.from(script, 'utf16le').toString('base64')
 }
 
-function getWindowsPowerShellPath(systemRoot = 'C:\\Windows'): string {
-  return win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+function getWindowsPowerShellPath(systemRoot?: string): string {
+  return windowsPowerShellPath(systemRoot?.trim() ? { SystemRoot: systemRoot } : process.env)
 }
 
 function getRunner(environment: WindowsMobileFirewallEnvironment): PowerShellRunner {

@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -39,6 +39,7 @@ async function guestHome(liveBefore: string | null, shims: Record<string, string
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     HOME: home,
+    AGY_UNIFIED_LOGIN: '1',
     PATH: `${shimDir}${delimiter}${process.env.PATH ?? ''}`,
     ORCA_TEST_PATH: process.env.PATH,
     ORCA_TEST_LIVE: live,
@@ -141,6 +142,61 @@ describe.skipIf(process.platform !== 'linux')('antigravity WSL credential write'
     await expect(guest.backend.write(NEW, OLD)).rejects.toMatchObject({ published: true })
     expect(await readFile(guest.live, 'utf8')).toBe(NEW)
     expect(await guest.files()).toEqual(['antigravity-oauth-token'])
+  })
+
+  it('moves a unified login into its own slot and publishes it by the session flag', async () => {
+    const guest = await guestHome(OLD)
+    const unified = JSON.stringify({ ...JSON.parse(NEW), unified: true })
+
+    await expect(guest.backend.write(unified, NEW)).rejects.toThrow(/changed during selection/)
+    expect(await guest.files()).toEqual(['antigravity-oauth-token'])
+
+    // A directory in the target slot's place never takes the login nor gets the flag.
+    const slotDir = join(guest.dir, 'antigravity-oauth-token-unified')
+    await mkdir(slotDir)
+    await expect(guest.backend.write(unified, OLD)).rejects.toThrow(/could not update/)
+    expect(await readdir(slotDir)).toEqual([])
+    expect((await guest.files()).sort()).toEqual([
+      'antigravity-oauth-token',
+      'antigravity-oauth-token-unified'
+    ])
+    expect((await guest.backend.read())?.contents).toBe(OLD)
+    await rm(slotDir, { recursive: true })
+
+    // A symlink in the target slot's place is rejected before staging and never overwritten.
+    await symlink(guest.live, slotDir)
+    await expect(guest.backend.write(unified, OLD)).rejects.toThrow(/could not update/)
+    expect((await guest.backend.read())?.contents).toBe(OLD)
+    await rm(slotDir)
+
+    await guest.backend.write(unified, OLD)
+    expect((await guest.files()).sort()).toEqual([
+      'antigravity-oauth-token',
+      'antigravity-oauth-token-unified',
+      'antigravity-oauth-token-unified-session'
+    ])
+    expect(await readFile(guest.live, 'utf8')).toBe(OLD)
+    expect((await guest.backend.read())?.contents).toBe(unified)
+
+    await guest.backend.write(NEW, unified)
+    expect((await guest.files()).sort()).toEqual([
+      'antigravity-oauth-token',
+      'antigravity-oauth-token-unified'
+    ])
+    expect((await guest.backend.read())?.contents).toBe(NEW)
+  })
+
+  it('rejects a cross-slot switch when agy rewrites the active source during staging', async () => {
+    const unified = JSON.stringify({ ...JSON.parse(NEW), unified: true })
+    const guest = await guestHome(OLD, {
+      ln: `"$real" "$@" || exit\nonce && agy\nexit 0`
+    })
+
+    const error = await guest.backend.write(unified, OLD).catch((caught: unknown) => caught)
+    expect(error).toMatchObject({ message: expect.stringMatching(/changed during selection/) })
+    expect(error).not.toMatchObject({ published: true })
+    expect(await readFile(guest.live, 'utf8')).toBe(AGY_LOGIN)
+    expect(await guest.files()).not.toContain('antigravity-oauth-token-unified-session')
   })
 
   it('never brings back the old login after publishing', async () => {
