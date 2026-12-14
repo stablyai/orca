@@ -31,6 +31,7 @@ import {
 } from './MobileBotItemCommentAttachments'
 import { MobileBotItemQuestionLines } from './MobileBotItemQuestionLines'
 import { MobileBotItemReplyQuote } from './MobileBotItemReplyQuote'
+import { MobileBotItemWorkLinks } from './MobileBotItemWorkLinks'
 import { useBotItemProse } from './bot-item-prose-scale'
 import { useMobileMessageTime } from '../../session/native-chat/transcript/messages/use-mobile-message-time'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -174,6 +175,7 @@ export function MobileBotItemCommentCard({
             asking={asking}
           />
         ) : null}
+        {waiting ? <MobileBotItemWorkLinks links={item.links} /> : null}
         {notice?.kind === 'sending' ? (
           <SendingNote key={notice.showAt} showAt={notice.showAt} />
         ) : null}

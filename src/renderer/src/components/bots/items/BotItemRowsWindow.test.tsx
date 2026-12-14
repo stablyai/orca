@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
 import { useLayoutEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import { BotItemRowsWindow } from './BotItemRowsWindow'
 import { useBotItemsViewport, type BotItemsViewport } from './bot-items-viewport'
+import { useBotRowCardKeyboard } from '../use-bot-row-card-keyboard'
+import { useBotRowCardPlacement } from '../use-bot-row-card-placement'
 
 afterEach(() => {
   cleanup()
@@ -22,16 +25,20 @@ function makeItems(count: number): BotItem[] {
   )
 }
 
+const plainRow = (item: BotItem): React.ReactNode => <div data-item={item.uid}>{item.title}</div>
+
 function WindowHarness({
   items,
   placed = null,
   scrollTop = 0,
-  viewportRef
+  viewportRef,
+  renderRow = plainRow
 }: {
   items: readonly BotItem[]
   placed?: ((item: BotItem) => boolean) | null
   scrollTop?: number
   viewportRef?: React.RefObject<BotItemsViewport | null>
+  renderRow?: (item: BotItem) => React.ReactNode
 }): React.JSX.Element {
   const scrollerRef = useRef<HTMLDivElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
@@ -56,7 +63,7 @@ function WindowHarness({
           placed={placed}
           viewport={viewport}
           label="Planned"
-          renderRow={(item) => <div data-item={item.uid}>{item.title}</div>}
+          renderRow={renderRow}
           backUid={null}
           onBackFocused={() => {}}
         />
@@ -135,4 +142,64 @@ it('settles without React #185 under subpixel DPI height snapping and still re-m
 
   const resizedFirstIndex = windowedIndexes()[0]!
   expect(resizedFirstIndex).toBeLessThan(initialFirstIndex)
+})
+
+/** A row with its hover card's real hooks, the card portaled out of the row as the hover card is. */
+function RowWithCard({ item }: { item: BotItem }): React.JSX.Element {
+  const card = useBotRowCardKeyboard(useBotRowCardPlacement())
+  return (
+    <>
+      <button type="button" {...card.trigger}>
+        {item.title}
+      </button>
+      {createPortal(
+        <div ref={card.content.ref} onFocus={card.content.onFocus} onBlur={card.content.onBlur}>
+          <button type="button">Link of item {item.number}</button>
+        </div>,
+        document.body
+      )}
+    </>
+  )
+}
+
+it('keeps a row drawn while focus is in its card, though it never passed the row', async () => {
+  let scrolled = 0
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: HTMLElement
+  ) {
+    if (this.dataset.testid === 'scroller') {
+      return new DOMRect(0, 0, 320, 200)
+    }
+    if (this.getAttribute('role') === 'grid') {
+      return new DOMRect(0, -scrolled, 320, 80 * 30)
+    }
+    return new DOMRect(0, 0, 320, 30)
+  })
+  const viewportRef: { current: BotItemsViewport | null } = { current: null }
+  const settle = async (): Promise<void> => {
+    await act(async () => {
+      await Promise.resolve()
+    })
+    act(() => viewportRef.current?.flush())
+  }
+  render(
+    <WindowHarness
+      items={makeItems(80)}
+      viewportRef={viewportRef}
+      renderRow={(item) =>
+        item.number === 4 ? <RowWithCard item={item} /> : <div>{item.title}</div>
+      }
+    />
+  )
+  await settle()
+  const link = screen.getByRole('button', { name: 'Link of item 4' })
+  act(() => link.focus())
+
+  scrolled = 1800
+  await settle()
+
+  const grid = screen.getByRole('grid', { name: 'Planned' })
+  expect(grid.querySelector('[data-bot-item-index="60"]')).not.toBeNull()
+  expect(grid.querySelector('[data-bot-item-index="3"]')).not.toBeNull()
+  expect(document.activeElement).toBe(link)
 })

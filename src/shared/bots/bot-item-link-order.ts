@@ -12,6 +12,12 @@ export function botItemLinkPreview(rows: readonly BotItemLinkRow[]): BotItemLink
   return rows.slice(0, BOT_ITEM_LINK_PREVIEW)
 }
 
+export function isOpenBotItemPrRow(row: BotItemLinkRow): boolean {
+  return (
+    row.kind === 'github' && row.type === 'pr' && (row.state === 'open' || row.state === 'draft')
+  )
+}
+
 /** Running workers, failed workers, open or draft PRs, then the remaining links. */
 function importance(row: BotItemLinkRow): number {
   if (row.kind === 'worker') {
@@ -23,11 +29,7 @@ function importance(row: BotItemLinkRow): number {
       return 1
     }
   }
-  if (
-    row.kind === 'github' &&
-    row.type === 'pr' &&
-    (row.state === 'open' || row.state === 'draft')
-  ) {
+  if (isOpenBotItemPrRow(row)) {
     return 2
   }
   return 3
