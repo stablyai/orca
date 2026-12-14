@@ -10,6 +10,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { claudeAccountSwitchCopy } from './account-switch-copy'
 import {
   announceHostMove,
+  announceLocalAskHostMove,
   announceRestart,
   dismissHostAskToast,
   warnSharedSessions,
@@ -262,7 +263,9 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
         })
       )
     }
-    return announceHostMove(hostMove, before, after, restartUnheld, toastId)
+    return policy === 'ask'
+      ? announceLocalAskHostMove(hostMove, before, after, restartUnheld, toastId)
+      : announceHostMove(hostMove, before, after, restartUnheld, toastId)
   }
   const listed = sessions.elsewhere.length + sessions.cantMove.length
   const review = listed > 0 ? () => openReview() : undefined
@@ -285,7 +288,7 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
     queueRestarts: queueClaudeRestarts
   })
   if (hostMove?.canRestart) {
-    announceHostMove(hostMove, before, after, restartUnheld, toastId)
+    announceHostMove({ ...hostMove, restarting: 0 }, before, after, restartUnheld, toastId)
   }
   return 'handled'
 }

@@ -32,6 +32,34 @@ export function announceHostMove(
   )
 }
 
+/** Local desktop Ask: silent when unheld idle panes move, still showing held and stranded notices. */
+export function announceLocalAskHostMove(
+  move: ClaudeHostRunningSessionsMove | undefined,
+  before: ClaudeAccountSnapshot,
+  after: ClaudeAccountSnapshot,
+  restart?: RestartHostSessions,
+  toastId?: string
+): 'show-confirmation' | 'handled' {
+  if (!move) {
+    return 'show-confirmation'
+  }
+  const previous = getClaudeAccountLabel(before.state, before.accountId)
+  const stranded = Math.max(0, move.notMoved - (move.canRestart ?? 0))
+  if (move.canRestart && restart) {
+    if (stranded > 0) {
+      warnStrandedSessions(stranded, previous)
+    }
+    return announceHostMove({ ...move, restarting: 0 }, before, after, restart, toastId)
+  }
+  if (move.restarting > 0) {
+    if (stranded > 0) {
+      warnStrandedSessions(stranded, previous)
+    }
+    return 'handled'
+  }
+  return announceHostMove(move, before, after, restart, toastId)
+}
+
 export function announceRestart(
   count: number,
   account: string,

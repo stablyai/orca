@@ -4,6 +4,11 @@ import {
   claudeOwningResumeFolder,
   type AskedClaudeMove
 } from './claude-host-account-switch'
+import {
+  isClaudePaneSafeForIdleSwitch,
+  type ClaudeIdleSwitchSafetyInput
+} from './claude-idle-switch-safety'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { ClaudeHostFolders } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 
 const hostState: ClaudeHostFolders = {
@@ -170,5 +175,174 @@ describe('claudeOwningResumeFolder', () => {
       kind: 'config-dir',
       configDir: '/opt/Own-Claude'
     })
+  })
+})
+
+describe('isClaudePaneSafeForIdleSwitch', () => {
+  const baseRow = (overrides: Partial<AgentStatusIpcPayload> = {}): AgentStatusIpcPayload => ({
+    paneKey: 'tab-1:leaf-1',
+    connectionId: null,
+    state: 'done',
+    prompt: 'fix bug',
+    agentType: 'claude',
+    terminalHandle: 'handle-1',
+    providerSession: { key: 'session_id', id: 'sess-1' },
+    receivedAt: 5000,
+    stateStartedAt: 5000,
+    turnStartedAt: 2000,
+    observation: {
+      origin: 'hook',
+      authorityId: 'auth-1',
+      incarnation: 1,
+      revision: 10,
+      observedAt: 5000,
+      kind: 'transition'
+    },
+    ...overrides
+  })
+
+  const baseInput = (
+    overrides: Partial<ClaudeIdleSwitchSafetyInput> = {}
+  ): ClaudeIdleSwitchSafetyInput => ({
+    row: baseRow(),
+    sessionId: 'sess-1',
+    terminalHandle: 'handle-1',
+    phase: 'done',
+    shownRemotely: false,
+    hasActiveDispatch: false,
+    lastDrivingInputAt: null,
+    heldMailNoticeAt: null,
+    processStartedAt: 1000,
+    hasComposerDraft: false,
+    screenHydrationPending: false,
+    ...overrides
+  })
+
+  it('allows a clean idle hook done row and rejects unproven, busy, or non-hook rows', () => {
+    expect(isClaudePaneSafeForIdleSwitch(baseInput())).toBe(true)
+    expect(isClaudePaneSafeForIdleSwitch(baseInput({ row: undefined }))).toBe(false)
+    expect(isClaudePaneSafeForIdleSwitch(baseInput({ row: baseRow({ state: 'working' }) }))).toBe(
+      false
+    )
+    expect(isClaudePaneSafeForIdleSwitch(baseInput({ phase: 'working' }))).toBe(false)
+    expect(
+      isClaudePaneSafeForIdleSwitch(
+        baseInput({
+          row: baseRow({
+            mainAgent: { state: 'done', outcome: 'cancellation', stateStartedAt: 5000 }
+          })
+        })
+      )
+    ).toBe(false)
+    expect(
+      isClaudePaneSafeForIdleSwitch(
+        baseInput({ row: baseRow({ mainAgent: { state: 'working', stateStartedAt: 4000 } }) })
+      )
+    ).toBe(false)
+    expect(
+      isClaudePaneSafeForIdleSwitch(baseInput({ row: baseRow({ executionHost: 'shared' }) }))
+    ).toBe(false)
+    expect(isClaudePaneSafeForIdleSwitch(baseInput({ row: baseRow({ isReplay: true }) }))).toBe(
+      false
+    )
+    expect(
+      isClaudePaneSafeForIdleSwitch(baseInput({ row: baseRow({ restoredUnconfirmed: true }) }))
+    ).toBe(false)
+    expect(
+      isClaudePaneSafeForIdleSwitch(
+        baseInput({
+          row: baseRow({
+            observation: {
+              origin: 'launch',
+              authorityId: 'auth-1',
+              incarnation: 1,
+              revision: 1,
+              observedAt: 5000,
+              kind: 'identity-only'
+            },
+            providerSessionOnly: true
+          })
+        })
+      )
+    ).toBe(false)
+    expect(
+      isClaudePaneSafeForIdleSwitch(
+        baseInput({ row: baseRow({ backgroundCommands: ['pnpm test'] }) })
+      )
+    ).toBe(false)
+    expect(
+      isClaudePaneSafeForIdleSwitch(
+        baseInput({ row: baseRow({ claudeTaskWakeupPending: 'notification' }) })
+      )
+    ).toBe(false)
+    expect(
+      isClaudePaneSafeForIdleSwitch(baseInput({ row: baseRow({ interactivePrompt: '{"q":1}' }) }))
+    ).toBe(false)
+    expect(
+      isClaudePaneSafeForIdleSwitch(
+        baseInput({
+          row: baseRow({
+            subagents: [{ id: 'sub-1', state: 'working', startedAt: 4000 }]
+          })
+        })
+      )
+    ).toBe(false)
+  })
+
+  it('accepts a hidden hook done row only when tied to the live handle and process', () => {
+    expect(
+      isClaudePaneSafeForIdleSwitch(baseInput({ row: baseRow({ providerSessionOnly: true }) }))
+    ).toBe(true)
+    expect(
+      isClaudePaneSafeForIdleSwitch(
+        baseInput({ row: baseRow({ providerSessionOnly: true, terminalHandle: 'other-handle' }) })
+      )
+    ).toBe(false)
+    expect(
+      isClaudePaneSafeForIdleSwitch(
+        baseInput({
+          row: baseRow({ providerSessionOnly: true, stateStartedAt: 900 }),
+          processStartedAt: 1000
+        })
+      )
+    ).toBe(false)
+  })
+
+  it('blocks unsettled dispatch, remote viewers, drafts, mid/post-turn input, and restoring screens', () => {
+    expect(isClaudePaneSafeForIdleSwitch(baseInput({ hasActiveDispatch: true }))).toBe(false)
+    expect(
+      isClaudePaneSafeForIdleSwitch(
+        baseInput({
+          row: baseRow({
+            orchestration: { taskId: 't1', dispatchId: 'd1', dispatchStatus: 'dispatched' }
+          })
+        })
+      )
+    ).toBe(false)
+    expect(
+      isClaudePaneSafeForIdleSwitch(
+        baseInput({
+          row: baseRow({
+            orchestration: { taskId: 't1', dispatchId: 'd1', dispatchStatus: 'completed' }
+          })
+        })
+      )
+    ).toBe(true)
+    expect(isClaudePaneSafeForIdleSwitch(baseInput({ shownRemotely: true }))).toBe(false)
+    expect(isClaudePaneSafeForIdleSwitch(baseInput({ hasComposerDraft: true }))).toBe(false)
+    expect(isClaudePaneSafeForIdleSwitch(baseInput({ lastDrivingInputAt: 1999 }))).toBe(true)
+    expect(isClaudePaneSafeForIdleSwitch(baseInput({ lastDrivingInputAt: 2000 }))).toBe(false)
+    expect(isClaudePaneSafeForIdleSwitch(baseInput({ lastDrivingInputAt: 5500 }))).toBe(false)
+    expect(isClaudePaneSafeForIdleSwitch(baseInput({ heldMailNoticeAt: 2000 }))).toBe(false)
+    expect(
+      isClaudePaneSafeForIdleSwitch(
+        baseInput({ row: baseRow({ turnStartedAt: undefined }), lastDrivingInputAt: 1500 })
+      )
+    ).toBe(false)
+    expect(
+      isClaudePaneSafeForIdleSwitch(
+        baseInput({ processStartedAt: null, screenHydrationPending: true })
+      )
+    ).toBe(false)
   })
 })

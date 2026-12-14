@@ -12,6 +12,10 @@ import type {
   ClaudeManagedAccount
 } from '../../../../shared/agent-accounts/managed-account-types'
 import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
+import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import { isClaudePaneOnAccount } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
+import { readAgentPaneForeground } from './agent-pane-foreground-read'
 
 /** The launch accounts a selection goes between, and whether it moves the host's own: a WSL lane
  *  keeps its own pointer, and the same account again moves nothing. */
@@ -117,6 +121,126 @@ export function claudeOwningResumeFolder(
   return account?.home && !account.needsSignIn
     ? { kind: 'config-dir', configDir: account.home }
     : undefined
+}
+
+export type HostClaudePane = {
+  pty: RuntimePtyWorktreeRecord
+  paneKey: string
+  session: AgentProviderSessionMetadata | null
+}
+
+export type HostClaudePaneRestart = HostClaudePane & {
+  session: AgentProviderSessionMetadata
+  /** Auto-restarted under Ask: requires verified idle safety right up to stop, no retry bypass. */
+  idleOnly?: true
+}
+
+export function isHostClaudePaneOnSelectedAccount(args: {
+  restarted: { accountId: string | null | undefined } | undefined
+  transcriptPath: string | undefined
+  saved: readonly ClaudeManagedAccount[]
+  host: ClaudeHostFolders & { activeAccountId: string | null }
+  platform: NodeJS.Platform
+}): boolean {
+  return isClaudePaneOnAccount(
+    resolveHostClaudePaneFolder(
+      args.restarted,
+      args.transcriptPath,
+      args.saved,
+      args.host,
+      args.platform
+    ),
+    claudeLaunchAccountId(args.host, args.host.activeAccountId),
+    args.host
+  )
+}
+
+export async function planHostClaudePaneMove(args: {
+  panes: readonly HostClaudePane[]
+  policy: 'ask' | 'restart'
+  fromAccountId: string | null
+  host: ClaudeHostFolders
+  saved: readonly ClaudeManagedAccount[]
+  isDesktopHost: boolean
+  heldPtyIds: ReadonlySet<string>
+  onlyPtyIds?: ReadonlySet<string>
+  restartedClaudePanes: ReadonlyMap<string, { accountId: string | null | undefined }>
+  ptyController: Parameters<typeof readAgentPaneForeground>[0]
+  isAgentTeamsPty: (ptyId: string) => boolean
+  restartRefusalBeforeStop: (pty: RuntimePtyWorktreeRecord) => string | null
+  isSafeForIdleSwitch: (pane: HostClaudePaneRestart) => boolean
+  getLiveHostAccounts: () => ClaudeHostFolders & { activeAccountId: string | null }
+  reservePane: (paneKey: string) => void
+}): Promise<{
+  restart: HostClaudePaneRestart[]
+  canRestartPtyIds: Set<string>
+  notMoved: number
+  canRestart: number
+}> {
+  const holders = countClaudeSessionHolders(args.panes)
+  const restart: HostClaudePaneRestart[] = []
+  const canRestartPtyIds = new Set<string>()
+  let notMoved = 0
+  let canRestart = 0
+  for (const pane of args.panes) {
+    if (args.onlyPtyIds && !args.onlyPtyIds.has(pane.pty.ptyId)) {
+      continue
+    }
+    const folder = resolveHostClaudePaneFolder(
+      args.restartedClaudePanes.get(pane.pty.ptyId),
+      pane.session?.transcriptPath,
+      args.saved,
+      args.host,
+      process.platform
+    )
+    const onOutgoing = isClaudePaneOnAccount(folder, args.fromAccountId, args.host)
+    // The renderer's rule: an unread folder or session may be on the outgoing account.
+    const mayBeOnOutgoing = !pane.session || !folder || onOutgoing
+    // A window that holds the pane moves it itself.
+    if (args.heldPtyIds.has(pane.pty.ptyId) || folder?.kind === 'own-folder' || !mayBeOnOutgoing) {
+      continue
+    }
+    const running = await readAgentPaneForeground(args.ptyController, pane.pty.ptyId, 'claude')
+    if (running === false) {
+      continue
+    }
+    if (
+      running !== true ||
+      !pane.session ||
+      !folder ||
+      args.isAgentTeamsPty(pane.pty.ptyId) ||
+      (holders.get(pane.session.id) ?? 0) > 1 ||
+      // A restart would refuse it: counted here, so the switch's toast says it stayed behind.
+      args.restartRefusalBeforeStop(pane.pty) !== null
+    ) {
+      notMoved += 1
+      continue
+    }
+    if (args.policy !== 'restart') {
+      const candidate: HostClaudePaneRestart = { ...pane, session: pane.session, idleOnly: true }
+      if (args.isDesktopHost && args.isSafeForIdleSwitch(candidate)) {
+        const currentHost = args.getLiveHostAccounts()
+        if (
+          !isClaudePaneOnAccount(
+            folder,
+            claudeLaunchAccountId(currentHost, currentHost.activeAccountId),
+            currentHost
+          )
+        ) {
+          restart.push(candidate)
+          args.reservePane(pane.paneKey)
+        }
+        continue
+      }
+      notMoved += 1
+      canRestart += 1
+      canRestartPtyIds.add(pane.pty.ptyId)
+      continue
+    }
+    restart.push({ ...pane, session: pane.session })
+    args.reservePane(pane.paneKey)
+  }
+  return { restart, canRestartPtyIds, notMoved, canRestart }
 }
 
 /** An answer restarts what its Ask left, unless a later switch moved the host off that account.
