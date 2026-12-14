@@ -13,11 +13,8 @@ import { useAppStore } from '@/store'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../ui/collapsible'
 import { getSettingsProjectNameSuffixes } from './settings-checkout-list'
 import type { SettingsProjectHostSelection } from './settings-project-list'
-import {
-  selectSettingsCheckoutHostLabel,
-  SettingsProjectNavRow,
-  type SettingsProjectNavSection
-} from './SettingsProjectNavRow'
+import { selectSettingsCheckoutHostLabel } from './use-settings-checkout-labels'
+import { SettingsProjectNavRow, type SettingsProjectNavSection } from './SettingsProjectNavRow'
 import {
   buildSettingsProjectGroupAncestors,
   getSettingsProjectNavPaddingStart,
@@ -113,6 +110,7 @@ type SettingsProjectGroupNavProps = {
   onToggleGroup: (groupId: string) => void
   activeSectionId: string
   activeCheckout?: ProjectHostSetup
+  revealRequestTick: number
   projectSuffixes: ReadonlyMap<string, string>
   navItemClassName: (active: boolean) => string
   onSelectSection: (sectionId: string, checkout?: SettingsProjectHostSelection) => void
@@ -265,6 +263,8 @@ export function SettingsProjectGroupNav({
             key={node.section.project?.selectionKey ?? node.section.id}
             section={node.section}
             depth={node.depth}
+            revealRequestTick={shared.revealRequestTick}
+            checkoutRepos={node.checkoutRepos}
             suffix={shared.projectSuffixes.get(node.section.id)}
             active={shared.activeSectionId === node.section.id}
             activeCheckout={

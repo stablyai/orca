@@ -1,3 +1,4 @@
+import { useSettingsCheckoutLabels } from '../navigation/use-settings-checkout-labels'
 import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll'
 import { useCallback, useEffect, useRef } from 'react'
 import type { SettingsNavGroup } from '@/components/settings/navigation/settings-navigation-types'
@@ -200,7 +201,7 @@ export function useSettingsNavigationActions(
 
 export type SettingsNavigationActions = ReturnType<typeof useSettingsNavigationActions>
 
-export function buildSettingsViewModel(
+export function useSettingsViewModel(
   model: Pick<
     SettingsStoreModel,
     | 'settingsSearchQuery'
@@ -249,6 +250,9 @@ export function buildSettingsViewModel(
         fallbackHostId
       )
     : undefined
+  const checkoutLabels = useSettingsCheckoutLabels(
+    activeProject && activeProject.setups.length > 1 ? activeProject.setups : undefined
+  )
   const isSectionMounted = (sectionId: string): boolean =>
     navigation.neededSectionIds.has(sectionId)
   const isFocusedShortcutsPane =
@@ -264,6 +268,7 @@ export function buildSettingsViewModel(
     projectTree: navigation.projectTree,
     activeProject,
     activeCheckout,
+    activeCheckoutLabel: activeCheckout && checkoutLabels.get(activeCheckout),
     isSectionMounted,
     isFocusedShortcutsPane,
     isFocusedSetupGuidePane,
@@ -271,4 +276,4 @@ export function buildSettingsViewModel(
   }
 }
 
-export type SettingsViewModel = ReturnType<typeof buildSettingsViewModel>
+export type SettingsViewModel = ReturnType<typeof useSettingsViewModel>

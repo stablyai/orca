@@ -1,3 +1,4 @@
+import { FolderGit2 } from 'lucide-react'
 import { ProjectGroupHooksSection } from '../repository/hooks/ProjectGroupHooksSection'
 import { RepoIconGlyph } from '../../repo/repo-icon'
 import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
@@ -97,6 +98,8 @@ export function renderProjectSettingsSections(
         if (!repo) {
           return null
         }
+        const checkout =
+          view.activeProject === settingsProject ? view.activeCheckoutLabel : undefined
         const repoHostIdentity = getRepoHostIdentity(repo)
         const repoHooksState = model.repoHooksMap[repoHostIdentity]
         const project = navigation.projectByRepoId.get(repo.id) ?? settingsProject.project
@@ -111,7 +114,7 @@ export function renderProjectSettingsSections(
               subPage
                 ? {
                     label: t('settings.breadcrumb.back', 'Back to {{label}}', {
-                      label: projectTitle
+                      label: checkout?.label ?? projectTitle
                     }),
                     onBack: () => model.setProjectSubPage(null)
                   }
@@ -122,17 +125,37 @@ export function renderProjectSettingsSections(
                 getProjectSubPageTitle(subPage, t)
               ) : (
                 <>
-                  <RepoIconGlyph
-                    repoIcon={repo.repoIcon}
-                    color={repo.badgeColor}
-                    className="size-6 shrink-0 text-muted-foreground"
-                    iconClassName="size-5"
-                  />
+                  {checkout ? (
+                    <FolderGit2 className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+                  ) : (
+                    <RepoIconGlyph
+                      repoIcon={repo.repoIcon}
+                      color={repo.badgeColor}
+                      className="size-6 shrink-0 text-muted-foreground"
+                      iconClassName="size-5"
+                    />
+                  )}
                   <span>{projectTitle}</span>
                 </>
               )
             }
-            description={formatProjectHeaderSummary(project, repo, t)}
+            description={
+              checkout ? (
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1" title={repo.path}>
+                  <RepoIconGlyph
+                    repoIcon={repo.repoIcon}
+                    color={repo.badgeColor}
+                    className="size-4 shrink-0"
+                    iconClassName="size-4"
+                  />
+                  <span className="font-medium text-foreground">{checkout.label}</span>
+                  {!checkout.includesHost && <span>{checkout.host}</span>}
+                  <span>· {formatProjectHeaderSummary(project, repo, t)}</span>
+                </span>
+              ) : (
+                formatProjectHeaderSummary(project, repo, t)
+              )
+            }
             searchEntries={navigation.getSectionSearchEntries(repoSectionId)}
           >
             {view.isSectionMounted(repoSectionId) ? (

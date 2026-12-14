@@ -367,6 +367,7 @@ export function SettingsSidebar({
                     onToggleGroup={toggleGroup}
                     activeSectionId={activeSectionId}
                     activeCheckout={resolvedActiveCheckout}
+                    revealRequestTick={revealRequestTick}
                     projectSuffixes={projectSuffixes}
                     navItemClassName={navItemClassName}
                     onSelectSection={onSelectSection}
