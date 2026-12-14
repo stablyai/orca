@@ -97,3 +97,26 @@ export function ensureRemoteDispatchRecord(
     )
   return writtenRow(getRemoteDispatch(db, identity.dispatchId), `Dispatch ${identity.dispatchId}`)
 }
+
+/** Only an explicit follow-up on the same link inherits the room request, not a helper. */
+export function inheritRemoteFollowUpRoomRequest(
+  db: OrchestrationDb,
+  dispatch: RemoteDispatchRow,
+  previousId: string | null | undefined
+): void {
+  if (
+    !previousId ||
+    getRemoteDispatch(db, previousId)?.conversation_id !== dispatch.conversation_id ||
+    !db.db
+      .prepare(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bot_group_worker_operations'"
+      )
+      .get()
+  ) {
+    return
+  }
+  const operation = db.botGroups.messages.getBotGroupWorkerOperation(previousId)
+  if (operation) {
+    db.botGroups.messages.bindBotGroupWorker(dispatch.dispatch_id, operation)
+  }
+}
