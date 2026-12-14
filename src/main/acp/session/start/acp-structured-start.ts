@@ -78,7 +78,8 @@ export async function startAcpStructuredSession(
         account?.spawned?.(connection, {
           sessionId,
           ...(accountKey === undefined ? {} : { key: accountKey }),
-          ...(login ? { prepared: login } : {})
+          ...(login ? { prepared: login } : {}),
+          env: launch.env
         })
         if (!connection.shared && !sharedServers && !attempt.signal.aborted) {
           unpooledLogins = ensureAcpUnpooledLoginTracker(
