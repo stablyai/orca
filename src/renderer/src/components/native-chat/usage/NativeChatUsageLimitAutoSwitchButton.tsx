@@ -33,9 +33,10 @@ export function UsageLimitAutoSwitchButton({
   }
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
-        <label className="flex h-6 min-w-0 cursor-pointer items-center gap-1.5 px-1.5 text-xs font-medium text-foreground select-none has-aria-disabled:cursor-not-allowed">
-          <span className="truncate">{t('accounts.directory.autoShort', 'Auto-switch')}</span>
+      <label className="flex h-6 min-w-0 cursor-pointer items-center gap-1.5 px-1.5 text-xs font-medium text-foreground select-none has-aria-disabled:cursor-not-allowed">
+        <span className="truncate">{t('accounts.directory.autoShort', 'Auto-switch')}</span>
+        {/* Keep the tooltip's open state from overriding the switch track's checked state. */}
+        <TooltipTrigger asChild data-state={on ? 'checked' : 'unchecked'}>
           <Switch
             size="compact"
             checked={on}
@@ -43,8 +44,8 @@ export function UsageLimitAutoSwitchButton({
             pending={saving ? 'saving' : undefined}
             onCheckedChange={busy ? undefined : toggle}
           />
-        </label>
-      </TooltipTrigger>
+        </TooltipTrigger>
+      </label>
       <TooltipContent side="top" sideOffset={4}>
         {t(
           'accounts.directory.auto',
