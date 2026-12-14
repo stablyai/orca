@@ -41,7 +41,6 @@ export function useBotItemCommentAttachments(
   const hostLabel = useBotHostLabel(bot.hostId)
   const environmentId = target?.runtimeEnvironmentId ?? null
   const hostNotice = useNativeChatHostOutageNotice(useNativeChatHostOutage(botTarget(bot)))
-  const outageText = hostNotice?.text ?? null
   const hostVerified = useBotHostVerified(bot.hostId)
   const hostTakesComments = useBotHostHas(
     bot.hostId,
@@ -57,9 +56,6 @@ export function useBotItemCommentAttachments(
   const itemTarget =
     environmentId === null || hostTakesStaging ? botItemAttachmentTarget(item.uid) : null
   const access = useMemo((): Omit<BotItemCommentAttachments, 'hostNotice'> => {
-    if (outageText !== null) {
-      return { session: null, blocked: outageText }
-    }
     if (!hostTakes) {
       const host = hostLabel ?? t('bots.items.comment.thisServer', 'This server')
       return {
@@ -94,18 +90,7 @@ export function useBotItemCommentAttachments(
       session: { sessionId: itemTarget ?? id, runtimeEnvironmentId: environmentId },
       blocked: null
     }
-  }, [
-    environmentId,
-    gone,
-    hostLabel,
-    hostTakes,
-    hostVerified,
-    id,
-    itemTarget,
-    outageText,
-    t,
-    target,
-    title
-  ])
-  return { ...access, hostNotice }
+  }, [environmentId, gone, hostLabel, hostTakes, hostVerified, id, itemTarget, t, target, title])
+  // An outage blocks new files but keeps the session that already-attached ones upload through.
+  return { ...access, blocked: hostNotice?.text ?? access.blocked, hostNotice }
 }

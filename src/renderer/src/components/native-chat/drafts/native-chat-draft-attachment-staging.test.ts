@@ -242,7 +242,19 @@ describe('native-chat staged remote uploads', () => {
         unreachable: true
       })
     )
-    expect(uploadMocks.upload).toHaveBeenCalledTimes(2)
+    // A file the host itself skipped stays failed even while the host is down.
+    uploadMocks.upload.mockResolvedValueOnce({
+      uploaded: [],
+      skipped: [{ sourcePath: '/tmp/missing.png', reason: 'missing' }],
+      failed: []
+    })
+    stageNativeChatDraftFile(scope, '/tmp/missing.png')
+    await startNativeChatStagedUploads(scope, OWNER, ['/tmp/missing.png'])
+    await vi.waitFor(() =>
+      expect(getNativeChatStagedUploadState('/tmp/missing.png')).toMatchObject({ status: 'failed' })
+    )
+    expect(getNativeChatStagedUploadState('/tmp/missing.png')).not.toHaveProperty('unreachable')
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(3)
 
     host.state = 'connected'
     uploadMocks.upload.mockReset().mockResolvedValue({
@@ -261,6 +273,7 @@ describe('native-chat staged remote uploads', () => {
     expect(uploadMocks.upload).toHaveBeenCalledTimes(1)
     expect(uploadMocks.upload.mock.calls[0]?.[0]).toEqual(['/tmp/dropped.png'])
     expect(getNativeChatStagedUploadState('/tmp/too-big.png')).toMatchObject({ status: 'failed' })
+    expect(getNativeChatStagedUploadState('/tmp/missing.png')).toMatchObject({ status: 'failed' })
     // Nothing waits on the host any more, so its watch is gone.
     expect(host.regained.get(OWNER.environmentId)?.size ?? 0).toBe(0)
   })

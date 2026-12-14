@@ -1,5 +1,4 @@
 // Uploads that failed while their host was down say so, and retry once contact with it returns.
-// native-chat-staged-uploads loads this lazily: it reads the store, which statically imports that module.
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'

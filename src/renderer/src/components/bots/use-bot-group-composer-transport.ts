@@ -19,7 +19,7 @@ import {
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { NativeChatStructuredComposerTransport } from '../native-chat/composer/submit/native-chat-structured-composer-transport'
-import { useNativeChatHostOutageSendBlockedReason } from '../native-chat/host-access/use-native-chat-host-send-gate'
+import { useNativeChatHostOutageTexts } from '../native-chat/host-access/use-native-chat-host-send-gate'
 import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '../native-chat/drafts/native-chat-draft-scope'
 import { botErrorText } from './bot-presentation'
 import type { BotGroupSession } from './BotGroupSessionReader'
@@ -151,10 +151,10 @@ export function useBotGroupComposerTransport(props: {
   // An unknown paired-host capability still blocks `images` until verified, but never blames host version.
   const hostTakesAttachments = runtimeEnvironmentId === null || remoteCapability === 'supported'
   const hostName = hostLabel ?? t('bots.items.comment.thisServer', 'This server')
-  // The room host's outage holds Send and says why nothing attaches.
-  const outageReason = useNativeChatHostOutageSendBlockedReason(target)
+  // The room host's outage holds Send, and its live row's words say why nothing attaches.
+  const { sendBlockedReason: outageReason, noticeText } = useNativeChatHostOutageTexts(target)
   const attachmentBlockedNotice =
-    outageReason ??
+    noticeText ??
     (remoteCapability === 'unsupported'
       ? t(
           'bots.groups.attachmentsHostTooOld',

@@ -69,8 +69,8 @@ export async function prepareNativeChatSessionAttachmentUpload(
       { timeoutMs: 15_000, expectedEnvironmentPairingRevision: owner.pairingRevision }
     )
   } catch {
-    // The chip says why instead of a raw transport error.
-    return { ok: false, notice: nativeChatStagedUploadHostUnreachableNotice(owner.environmentId) }
+    // Still a failure, never "too old"; the chip says why instead of a raw transport error.
+    throw new Error(nativeChatStagedUploadHostUnreachableNotice(owner.environmentId))
   }
   if (!status.capabilities?.includes(AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY)) {
     // The same words as any write a server too old for it refuses.

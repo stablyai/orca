@@ -7,6 +7,7 @@ import {
   type NativeChatHostPermissionGate
 } from './use-native-chat-host-permission-gate'
 import { useNativeChatHostOutage, type NativeChatHostOutage } from './use-native-chat-host-outage'
+import { useNativeChatHostOutageNotice } from './use-native-chat-host-outage-notice'
 
 /** Why Send waits on the chat's host: a stopped WSL distro only Start may boot, or a host that is reconnecting or offline. */
 export function nativeChatHostOutageSendBlockedReason(
@@ -30,11 +31,17 @@ export function nativeChatHostOutageSendBlockedReason(
       })
 }
 
-/** The outage text that holds Send on `target`'s host; null while it answers. */
-export function useNativeChatHostOutageSendBlockedReason(
-  target: RuntimeClientTarget | null
-): string | null {
-  return nativeChatHostOutageSendBlockedReason(useNativeChatHostOutage(target), useTranslate())
+/** `target`'s host outage as Send's hold reason and as its live row's words; null while it answers. */
+export function useNativeChatHostOutageTexts(target: RuntimeClientTarget | null): {
+  sendBlockedReason: string | null
+  noticeText: string | null
+} {
+  const outage = useNativeChatHostOutage(target)
+  const noticeText = useNativeChatHostOutageNotice(outage)?.text ?? null
+  return {
+    sendBlockedReason: nativeChatHostOutageSendBlockedReason(outage, useTranslate()),
+    noticeText
+  }
 }
 
 /** What holds Send on the chat's host: its permission check, or a host outage. */
