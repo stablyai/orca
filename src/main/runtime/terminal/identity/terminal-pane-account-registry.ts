@@ -128,14 +128,14 @@ function trimPending(): void {
   }
 }
 
-async function flushAsync(): Promise<void> {
+async function flushAsync(): Promise<boolean> {
   if (pending.size === 0) {
-    return
+    return true
   }
   await warmTerminalPaneAccounts()
   if (!cached) {
     // Non-ENOENT read error: never overwrite an unreadable registry with an empty base.
-    return
+    return false
   }
   const snapshot = [...pending.entries()]
   let changed = false
@@ -157,7 +157,7 @@ async function flushAsync(): Promise<void> {
         pending.delete(ptyId)
       }
     }
-    return
+    return true
   }
   const next = trimPanes({ version: 1, panes: nextPanes })
   const path = registryPath()
@@ -172,9 +172,11 @@ async function flushAsync(): Promise<void> {
         pending.delete(ptyId)
       }
     }
+    return true
   } catch (error) {
     console.warn('[terminal-pane-accounts] Failed to persist registry:', error)
     await rm(tmp, { force: true }).catch(() => {})
+    return false
   }
 }
 
@@ -182,10 +184,10 @@ function scheduleFlush(): void {
   if (flushInFlight) {
     return
   }
-  const run = flushAsync().finally(() => {
+  const run = flushAsync().then((flushed) => {
     if (flushInFlight === run) {
       flushInFlight = null
-      if (pending.size > 0 && cached !== null) {
+      if (flushed && pending.size > 0 && cached !== null) {
         scheduleFlush()
       }
     }
