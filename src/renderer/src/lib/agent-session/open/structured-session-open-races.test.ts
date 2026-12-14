@@ -22,7 +22,7 @@ import {
 } from './activate-ai-vault-structured-session'
 import { resumeAiVaultSessionHere } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-session-resume-here'
 import { readBotGroupsForOpen, refreshBotHostGroups } from '../../bot-group-list'
-import { openBotGroup } from '../../bot-group-catalog'
+import { openBotGroup, startBotGroupThread } from '../../bot-group-catalog'
 import { publishBotGroups } from '../../bot-group-catalog-snapshot'
 
 const rpc = vi.hoisted(() => vi.fn<(method: string) => Promise<unknown>>())
@@ -366,6 +366,50 @@ it('opens a saved thread by its id, keeps same-titled threads apart, and reuses 
   await openBotGroup(saved, 'b')
   expect(front()?.id).toBe(first?.id)
   expect(useAppStore.getState().unifiedTabsByWorktree[home]).toHaveLength(3)
+})
+
+it('deduplicates concurrent startBotGroupThread calls and concurrent openBotGroup calls to one tab each', async () => {
+  publishBotGroups([room])
+  const home = 'folder:research-home'
+  await Promise.all([openBotGroup(room), openBotGroup(room)])
+  await main!.settle()
+  expect(useAppStore.getState().unifiedTabsByWorktree[home]).toHaveLength(1)
+  expect(useAppStore.getState().unifiedTabsByWorktree[home]?.[0]?.entityId).toBe('research-room')
+
+  const createdThreadId = 'bot-group-thread-1'
+  const saved: BotGroup = {
+    ...room,
+    revision: 2,
+    threads: [
+      {
+        id: createdThreadId,
+        createdAt: 2,
+        members: [{ botId: 'researcher', sessionId: 'bot-group-member-thread-1' }]
+      }
+    ]
+  }
+  const newThreadRpc = Promise.withResolvers<{ group: BotGroup; threadId: string }>()
+  rpc.mockImplementation((method) => {
+    if (method === 'bots.groups.newThread') {
+      return newThreadRpc.promise
+    }
+    if (method === 'bots.groups.list') {
+      return Promise.resolve({ groups: [saved] })
+    }
+    return Promise.resolve({})
+  })
+
+  const firstStart = startBotGroupThread(room)
+  const secondStart = startBotGroupThread(room)
+  newThreadRpc.resolve({ group: saved, threadId: createdThreadId })
+  await Promise.all([firstStart, secondStart])
+  await main!.settle()
+
+  expect(rpc.mock.calls.filter(([method]) => method === 'bots.groups.newThread')).toHaveLength(1)
+  const roomTabs = useAppStore
+    .getState()
+    .unifiedTabsByWorktree[home]?.filter((tab) => tab.contentType === 'room')
+  expect(roomTabs?.map((tab) => tab.entityId)).toEqual(['research-room', createdThreadId])
 })
 
 it('refreshes a stale host catalog on a miss and opens the newly listed group thread', async () => {

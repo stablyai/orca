@@ -593,4 +593,50 @@ describe('layout command effects', () => {
       )
     ).toEqual({ ok: false, code: 'tab_not_found' })
   })
+
+  it('openRoomTab reuses an existing tab for the same botGroupId even under a new tabId', () => {
+    const { model, ctx } = setup()
+    const first = applyLayoutCommand(
+      model,
+      { type: 'openRoomTab', workspace: WS, tabId: 'tab-room-1', botGroupId: 'group-1' },
+      ctx
+    )
+    expect(first.ok).toBe(true)
+    if (!first.ok) {
+      return
+    }
+    expect(first.result.tabId).toBe('tab-room-1')
+
+    const duplicate = applyLayoutCommand(
+      first.model,
+      { type: 'openRoomTab', workspace: WS, tabId: 'tab-room-2', botGroupId: 'group-1' },
+      ctx
+    )
+    expect(duplicate.ok).toBe(true)
+    if (!duplicate.ok) {
+      return
+    }
+    expect(duplicate.result.tabId).toBe('tab-room-1')
+    expect(duplicate.model).toBe(first.model)
+    expect(duplicate.model.workspaces[WS]!.tabs.filter((tab) => tab.kind === 'room')).toHaveLength(
+      1
+    )
+
+    const thread = applyLayoutCommand(
+      duplicate.model,
+      {
+        type: 'openRoomTab',
+        workspace: WS,
+        tabId: 'tab-thread-1',
+        botGroupId: 'bot-group-thread-1'
+      },
+      ctx
+    )
+    expect(thread.ok).toBe(true)
+    if (!thread.ok) {
+      return
+    }
+    expect(thread.result.tabId).toBe('tab-thread-1')
+    expect(thread.model.workspaces[WS]!.tabs.filter((tab) => tab.kind === 'room')).toHaveLength(2)
+  })
 })

@@ -10,6 +10,7 @@ import { translate } from '@/i18n/i18n'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { openContentTabThroughLayoutOwner } from '@/runtime/workspace-layout/intents/layout-owner-content-tab-open'
+import { isEntityOpenPending } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../shared/identifiers/non-secure-context-uuid'
 import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
 import { cancelPendingChatOpen } from './agent-session/open/chat-open-intent'
@@ -42,15 +43,30 @@ export async function openBotGroup(group: BotGroup, threadId?: string): Promise<
   await openBotGroupRoom(group, threadId ?? group.id, botGroupRoomLabel(group, threadId))
 }
 
+const startingBotGroupThreads = new Map<string, Promise<void>>()
+
 /** A new thread in the group, opened in its own room tab beside the others. */
-export async function startBotGroupThread(group: BotGroup): Promise<void> {
-  const { group: saved, threadId } = await callBotGroupRpc<{ group: BotGroup; threadId: string }>(
-    group,
-    'bots.groups.newThread',
-    { groupId: group.id }
-  )
-  await refreshBotHostGroups(group.hostId)
-  await openBotGroupRoom(saved, threadId, botGroupRoomLabel(saved, threadId))
+export function startBotGroupThread(group: BotGroup): Promise<void> {
+  const key = `${group.hostId}:${group.id}`
+  const pending = startingBotGroupThreads.get(key)
+  if (pending) {
+    return pending
+  }
+  const run = (async () => {
+    const { group: saved, threadId } = await callBotGroupRpc<{ group: BotGroup; threadId: string }>(
+      group,
+      'bots.groups.newThread',
+      { groupId: group.id }
+    )
+    await refreshBotHostGroups(group.hostId)
+    await openBotGroupRoom(saved, threadId, botGroupRoomLabel(saved, threadId))
+  })().finally(() => {
+    if (startingBotGroupThreads.get(key) === run) {
+      startingBotGroupThreads.delete(key)
+    }
+  })
+  startingBotGroupThreads.set(key, run)
+  return run
 }
 
 /** A room whose home can't open; a blocked path has already shown its own notice. */
@@ -89,7 +105,8 @@ export async function openBotGroupRoom(
   // Group homes are not sidebar rows, so there is nothing to reveal.
   const outcome = activateAndRevealFolderWorkspaceWithOutcome(group.folderWorkspaceId, {
     executionHostId: group.hostId,
-    revealInSidebar: false
+    revealInSidebar: false,
+    providesInitialSurface: true
   })
   if ('refused' in outcome) {
     throw new BotGroupRoomUnavailableError(
@@ -109,6 +126,9 @@ export async function openBotGroupRoom(
   const existing = roomTab(state, group, roomId)
   if (existing) {
     showRoomTab(workspace, existing.id)
+    return true
+  }
+  if (isEntityOpenPending(workspace, roomId)) {
     return true
   }
   const drawHere = (tabId?: string): string =>

@@ -219,6 +219,13 @@ export function openRoomTab(
   if (drawn) {
     return drawn
   }
+  // One room, one tab: an open under another tab id shows the tab the room already has.
+  const shown = model.workspaces[command.workspace]?.tabs.find(
+    (tab) => tab.kind === 'room' && tab.entityId === command.botGroupId
+  )
+  if (shown) {
+    return applied(model, { tabId: shown.id })
+  }
   const tab = contentTab(context, {
     ...(command.tabId ? { id: command.tabId } : {}),
     ...(command.createdAt !== undefined ? { createdAt: command.createdAt } : {}),
