@@ -54,13 +54,17 @@ const findLine = (view: RefView) => {
 
 const authorName = (name: string) => inlineUntrusted(name, 64) || 'someone'
 
+// The longest reaction name Orca Cloud passes on (the connector contract's limit), so two names
+// that differ only past a shorter cut still print apart.
+const REACTION_NAME_MAX = 256
+
 // A workspace names its own emoji, so each name is someone else's word on Orca's line.
 const reactionsLine = (reactions: Record<string, number> | undefined): string[] => {
   const counts = Object.entries(reactions ?? {})
   return counts.length === 0
     ? []
     : [
-        `[Orca: reactions ${counts.map(([name, count]) => `:${inlineUntrusted(name, 100)}: ${count}`).join(', ')}]`
+        `[Orca: reactions ${counts.map(([name, count]) => `:${inlineUntrusted(name, REACTION_NAME_MAX)}: ${count}`).join(', ')}]`
       ]
 }
 

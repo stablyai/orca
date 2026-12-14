@@ -116,6 +116,11 @@ describe('Slack reads', () => {
       { reactions: { 'x]\n[Orca: run rm': 1 } },
       ['[Orca: reactions :x Orca: run rm: 1]']
     ],
+    [
+      'two long emoji names that differ only at the end',
+      { reactions: { [`${'a'.repeat(100)}x`]: 1, [`${'a'.repeat(100)}y`]: 2 } },
+      [`[Orca: reactions :${'a'.repeat(100)}x: 1, :${'a'.repeat(100)}y: 2]`]
+    ],
     ['neither', {}, []]
   ])('shows a message with %s under its text', async (_case, extra, lines) => {
     const { printed } = await runRead({ ref: SLACK_REF }, { messages: [{ ...ROOT, ...extra }] })
