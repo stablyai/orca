@@ -1,6 +1,6 @@
 import { defineMethod, notShared } from '../../core'
 import { WorktreeShow } from '../../../../../shared/rpc-contract/workspaces/worktree-params'
-import { worktreeWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { workspaceKeyOfRow } from '../../../../../shared/workspace/identity/workspace-scope'
 
 export const WORKTREE_SHOW_METHOD = defineMethod({
   name: 'worktree.show',
@@ -17,7 +17,7 @@ export const WORKTREE_SHOW_METHOD = defineMethod({
         ? {
             ...worktree,
             workspaceLineage: {
-              childWorkspaceKey: worktreeWorkspaceKey(worktree.id),
+              childWorkspaceKey: workspaceKeyOfRow(worktree.id),
               childInstanceId: worktree.instanceId ?? null,
               origin: 'orchestration' as const,
               capture: {

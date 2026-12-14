@@ -343,8 +343,19 @@ describe('explicit top-level placement from an agent home', () => {
 
     // worktree.show / worktree current projects orchestrationProvenance into workspaceLineage when no parent exists.
     const shownTop = (await callWorktreeShow(topRow)).worktree
-    expect(shownTop.workspaceLineage).toMatchObject(dispatch)
+    expect(shownTop.workspaceLineage).toMatchObject({ childWorkspaceKey: topKey, ...dispatch })
     expect('parentWorkspaceKey' in (shownTop.workspaceLineage ?? {})).toBe(false)
+
+    // Folder workspace rows already carry `folder:<id>` as their id; worktree.show preserves it as childWorkspaceKey.
+    const folderTopRow = makeWorktreeRow('folder:folder-top-level', {
+      orchestrationProvenance: dispatch
+    })
+    const shownFolderTop = (await callWorktreeShow(folderTopRow)).worktree
+    expect(shownFolderTop.workspaceLineage).toMatchObject({
+      childWorkspaceKey: 'folder:folder-top-level',
+      ...dispatch
+    })
+    expect('parentWorkspaceKey' in (shownFolderTop.workspaceLineage ?? {})).toBe(false)
 
     // worktree.show never mixes a synthesized same-store workspaceLineage with a crossStoreLineage parent.
     const crossStoreTopRow = makeWorktreeRow(topId, { orchestrationProvenance: dispatch })
