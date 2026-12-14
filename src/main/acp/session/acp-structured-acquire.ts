@@ -1,5 +1,6 @@
 // Publish and track the child before handshaking so startup cancellation can reach it.
 
+import { isLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { initializeAcpStructuredSession } from './start/acp-structured-handshake'
 import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { AgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
@@ -285,18 +286,26 @@ export async function acquireAcpStructuredSession(input: {
   }
   session = child
   childState.assertAcpStartingSession(child, input.abandoned)
+  const launchHome = spec.account.recordsLaunchHome ? spawnedLaunch.accountHome : undefined
+  const movedHome = spawnedLaunch.launchedAccountHome
+  const moved = movedHome ? { movedAccountHome: movedHome } : {}
+  const launchAccount: AgentSessionAcquisition['launchAccount'] = connection.kept
+    ? { kind: 'kept' }
+    : launchHome && !isLegacyAgentSessionAccountHome(launchHome)
+      ? {
+          kind: 'fresh',
+          route: launchHome.locator.kind === 'managed' ? 'managed' : 'system',
+          accountHome: launchHome,
+          ...(launchHome.locator.kind === 'managed'
+            ? { accountId: launchHome.locator.managedProfileId }
+            : {}),
+          ...moved
+        }
+      : launchHome
+        ? { kind: 'fresh', route: 'unknown', accountHome: launchHome, ...moved }
+        : { kind: 'untracked', ...moved }
   return {
-    acquisition: {
-      process,
-      acquisitionGeneration: generation,
-      ...(spec.account.recordsLaunchHome && spawnedLaunch.accountHome
-        ? { accountHome: spawnedLaunch.accountHome }
-        : {}),
-      // The chat keeps the home this launch moved it to.
-      ...(spawnedLaunch.launchedAccountHome
-        ? { movedAccountHome: spawnedLaunch.launchedAccountHome }
-        : {})
-    },
+    acquisition: { process, acquisitionGeneration: generation, launchAccount },
     session: child
   }
 }

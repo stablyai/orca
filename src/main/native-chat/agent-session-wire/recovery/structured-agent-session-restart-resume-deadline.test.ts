@@ -140,6 +140,7 @@ async function createRestartHarness(input: {
         mintedAtFence: fence,
         observedAt: now()
       },
+      launchAccount: { kind: 'untracked' },
       now: now()
     })
 
