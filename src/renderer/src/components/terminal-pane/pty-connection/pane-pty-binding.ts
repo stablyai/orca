@@ -3,7 +3,6 @@ import {
   onExplicitTerminalSelection
 } from '@/lib/workspace/activation/workspace-activation-signal'
 import type { IDisposable } from '@xterm/xterm'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { resolveTerminalPaneOwnerContext } from '../host-state/terminal-pane-owner-context'
 import type { HasPty } from './lifecycle/terminal-dead-session-reconcile'
 import { consumeRestartReplacement } from './spawn/restart-replacement-on-show'
@@ -57,9 +56,7 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
     consumeRestartReplacement(session)
     session.resumeDeferredSpawnOnReveal()
     session.mainPaneStartOnReveal?.()
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      session.transport.wakeForUse?.()
-    }
+    session.transport.wakeForUse?.()
   }
   session.reconcileIfSessionMissing = (
     hasPty: HasPty,

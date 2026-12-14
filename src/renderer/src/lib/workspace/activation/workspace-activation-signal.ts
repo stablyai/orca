@@ -33,8 +33,12 @@ export function onWorkspaceActivation(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-export function signalWorkspaceActivation(workspaceIdWithoutWake?: string): void {
+export function prepareWorkspaceActivation(workspaceIdWithoutWake?: string): void {
   passiveWorkspaceId = workspaceIdWithoutWake
+}
+
+export function signalWorkspaceActivation(workspaceIdWithoutWake?: string): void {
+  prepareWorkspaceActivation(workspaceIdWithoutWake)
   for (const listener of listeners) {
     listener()
   }

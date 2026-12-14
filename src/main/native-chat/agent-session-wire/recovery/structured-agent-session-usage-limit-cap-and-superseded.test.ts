@@ -144,13 +144,13 @@ describe('sendDueUsageLimitContinues live-agent cap', () => {
 
     activeCount -= 1
     await sendDueUsageLimitContinues({
-      due: [due[0]!],
+      due: [due[0]!, { ...due[0]!, id: 'cold-2' }, due[1]!],
       deps,
       send: async (id) => {
         sent.push(id)
       }
     })
-    expect(sent).toEqual(['live-1', 'cold-1'])
+    expect(sent).toEqual(['live-1', 'cold-1', 'live-1'])
   })
 })
 

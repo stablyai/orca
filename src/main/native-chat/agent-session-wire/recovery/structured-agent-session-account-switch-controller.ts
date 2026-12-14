@@ -14,6 +14,7 @@ import { sameAccountHome } from './structured-agent-session-usage-limit-relaunch
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
 import type {
   AutomaticAccountSwitchCut,
+  AutomaticSwitchAdapter,
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { createAutomaticSwitchNoteWriter } from '../structured-agent-session-orca-note'
@@ -24,6 +25,23 @@ import {
 
 import { trackChatAccountSwitchAttempt } from '../../../telemetry/automatic-account-switch-telemetry'
 import { takeDeferredSwitchCuts } from './structured-agent-session-switch-eligibility'
+
+/** One batch per adapter: agents that share an account pool (OpenCode and OpenCode 2) map to one
+ *  adapter, so their cuts are decided together and one limit can't rotate past another's choice. */
+export function switchBatches(
+  adapters: ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter>,
+  cuts: ReadonlyMap<AutomaticSwitchProvider, readonly AutomaticAccountSwitchCut[]>
+) {
+  const batches = new Map<AutomaticSwitchAdapter, AutomaticAccountSwitchCut[]>()
+  for (const [key, adapter] of adapters) {
+    batches.set(adapter, [...(batches.get(adapter) ?? []), ...(cuts.get(key) ?? [])])
+  }
+  return [...batches].map(([adapter, list]) => ({
+    provider: adapter.provider,
+    adapter,
+    cuts: list
+  }))
+}
 
 export function createAccountSwitchController(
   context: StructuredAgentSessionMutationContext,
@@ -65,14 +83,16 @@ export function createAccountSwitchController(
     }
     const pendingAtStart = verdicts.snapshotPending()
     const cuts = new Map<AutomaticSwitchProvider, AutomaticAccountSwitchCut[]>()
-    let acquireCommit: { provider: AutomaticSwitchProvider; signal: AbortSignal } | undefined
+    let acquireCommit:
+      | { id: string; provider: AutomaticSwitchProvider; signal?: AbortSignal }
+      | undefined
     const isCurrent = ({ id, record, cut }: AutomaticAccountSwitchCut) => {
       const live = record ? store.getRecord(id) : null
       return (
         record !== undefined &&
         active() &&
         !verdicts.cancelling(id, cut) &&
-        (acquireCommit?.provider !== record.provider || !acquireCommit.signal.aborted) &&
+        (acquireCommit?.provider !== record.provider || !acquireCommit.signal?.aborted) &&
         live !== null &&
         live.provider === record.provider &&
         live.location.executionHostId === record.location.executionHostId &&
@@ -94,6 +114,11 @@ export function createAccountSwitchController(
         live.options?.model === record.options?.model &&
         isUsageLimitChatOpen(store, id) &&
         !cancelsCut(live.usageLimitContinueCancel, cut) &&
+        !auto?.isSupersededRun?.(
+          id,
+          cut.turnEndedAt,
+          acquireCommit?.id === id ? 'refresh' : undefined
+        ) &&
         !auto?.isWorkspaceAsleep(live.location.workspaceId, live.location.executionHostId)
       )
     }
@@ -119,9 +144,9 @@ export function createAccountSwitchController(
         const deferredKeys = new Set<string>()
         const processedKeys = new Set<string>()
         let movedAny = false
-        for (const [provider, adapter] of adapters) {
+        for (const { provider, adapter, cuts: batch } of switchBatches(adapters, cuts)) {
           const currentAfter = adapter.after()
-          const candidates = (cuts.get(provider) ?? []).filter(
+          const candidates = batch.filter(
             (candidate) => candidate.cut.turnEndedAt > currentAfter && isCurrent(candidate)
           )
           if (!candidates.length || !active()) {
@@ -147,7 +172,7 @@ export function createAccountSwitchController(
               const guard = adapter.holdsAcquire
                 ? context.acquireAborts.begin(trigger.id)
                 : undefined
-              acquireCommit = guard ? { provider, signal: guard.signal } : undefined
+              acquireCommit = { id: trigger.id, provider, signal: guard?.signal }
               try {
                 const read = await (context.sessions.has(trigger.id)
                   ? readLoadedCut(trigger.id)

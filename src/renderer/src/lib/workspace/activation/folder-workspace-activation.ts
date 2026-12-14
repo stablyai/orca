@@ -1,29 +1,30 @@
 import { useAppStore } from '@/store/index'
-import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import { ensureFolderWorkspaceInitialTerminal } from './initial-surface/folder-workspace-initial-terminal'
-import { shouldAutoCreateInitialTerminal } from './initial-surface/initial-terminal'
-import { signalWorkspaceActivation } from './workspace-activation-signal'
-import { workspaceHasSleepingAgentSessions } from './worktree-agent-activation-gate'
-import { gateAndReseedEmptyWorkspace } from './worktree-activation-gated-empty-reseed'
-import { markVisited, readPreviousActive, recordShownTabFocus } from './worktree-activation-visit'
-import {
-  activationProvidesInitialSurface,
-  activationSeedsUserDefaultSurface
-} from './worktree-activation-surface-selection'
-import type {
-  FolderWorkspaceActivationOptions,
-  WorkspaceActivationOutcome
-} from './worktree-activation-outcome'
+import { workspaceHasSleepingAgentSessions } from '@/lib/workspace/activation/worktree-agent-activation-gate'
+import { resumeSleepingAgentSessionsForWorktree } from '@/lib/agent-session/resume/resume-sleeping-agent-session'
+import { shouldAutoCreateInitialTerminal } from '@/lib/workspace/activation/initial-surface/initial-terminal'
+import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { notifyBlockedFolderWorkspacePath } from '../paths/folder-workspace-path-status'
+import { blocksFolderWorkspaceActivation } from '../../../../../shared/folder-workspaces/folder-workspace-path-status'
 import {
   findFolderWorkspaceOwner,
   getRuntimeEnvironmentIdForFolderWorkspace
 } from '../ownership/folder-workspace-runtime-owner'
-import { notifyBlockedFolderWorkspacePath } from '../paths/folder-workspace-path-status'
-import { resumeSleepingAgentSessionsForWorktree } from '@/lib/agent-session/resume/resume-sleeping-agent-session'
-import { ensureWebRuntimeWorktreeTerminalAfterWake } from '@/runtime/hosted-terminals/restoration/web-runtime-worktree-terminal-after-wake'
-import { blocksFolderWorkspaceActivation } from '../../../../../shared/folder-workspaces/folder-workspace-path-status'
+import '../../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { ensureFolderWorkspaceInitialTerminal } from '@/lib/workspace/activation/initial-surface/folder-workspace-initial-terminal'
+import { ensureWebRuntimeWorktreeTerminalAfterWake } from '@/runtime/hosted-terminals/restoration/web-runtime-worktree-terminal-after-wake'
+import {
+  activationProvidesInitialSurface,
+  activationSeedsUserDefaultSurface
+} from './worktree-activation-surface-selection'
+import { gateAndReseedEmptyWorkspace } from './worktree-activation-gated-empty-reseed'
+import { markVisited, readPreviousActive, recordShownTabFocus } from './worktree-activation-visit'
+import { signalWorkspaceActivation } from './workspace-activation-signal'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import type {
+  FolderWorkspaceActivationOptions,
+  WorkspaceActivationOutcome
+} from '@/lib/workspace/activation/worktree-activation-outcome'
 
 const canInspectAgentActivationInventory = (): boolean =>
   typeof window !== 'undefined' &&
@@ -46,6 +47,9 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   if (!folderWorkspace) {
     return { refused: { reason: 'workspace-missing', failureNotified: false } }
   }
+  const folderWorkspaceHostId =
+    opts?.executionHostId ?? getFolderWorkspaceHostId(folderWorkspace, state.projectGroups)
+  const workspaceKey = folderWorkspaceKey(folderWorkspaceId)
   const runtimeEnvironmentId =
     opts && 'runtimeEnvironmentId' in opts
       ? (opts.runtimeEnvironmentId ?? null)
@@ -64,18 +68,22 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
     return { refused: { reason: 'path-blocked', failureNotified: !opts?.withoutAgentWake } }
   }
 
-  const workspaceKey = folderWorkspaceKey(folderWorkspaceId)
+  const previousActive = readPreviousActive(state)
+  if (
+    state.setActiveFolderWorkspace(folderWorkspaceId, opts?.executionHostId, {
+      ...(opts?.fromOwnerRouting ? { fromOwnerRouting: true } : {}),
+      withoutAgentWake: opts?.withoutAgentWake === true
+    }) === false
+  ) {
+    return {
+      refused: { reason: 'owned-by-other-window', failureNotified: !opts?.withoutAgentWake }
+    }
+  }
   signalWorkspaceActivation(opts?.withoutAgentWake ? workspaceKey : undefined)
   if (state.activeView !== 'terminal') {
     state.setActiveView('terminal')
   }
 
-  const previousActive = readPreviousActive(state)
-  if (opts?.withoutAgentWake) {
-    state.setActiveWorktree(workspaceKey, opts.executionHostId, { skipActivationSpawn: true })
-  } else {
-    state.setActiveFolderWorkspace(folderWorkspaceId, opts?.executionHostId)
-  }
   const providesInitialSurface = activationProvidesInitialSurface(opts)
   const seedUserDefaultSurface = activationSeedsUserDefaultSurface(opts)
   markVisited(state, workspaceKey, previousActive, opts?.executionHostId, opts?.navigationIntent)
@@ -121,8 +129,7 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   }
   if (opts?.revealInSidebar !== false) {
     state.revealWorktreeInSidebar(workspaceKey, {
-      executionHostId:
-        opts?.executionHostId ?? getFolderWorkspaceHostId(folderWorkspace, state.projectGroups),
+      executionHostId: folderWorkspaceHostId,
       ...(opts?.sidebarRevealBehavior ? { behavior: opts.sidebarRevealBehavior } : {})
     })
   }

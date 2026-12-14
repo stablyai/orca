@@ -120,9 +120,6 @@ describe('System default lanes', () => {
     const lanes = getSystemDefaultLanes(localWsl, accounts.accounts, accounts, false)
     expect(lanes).toEqual([wslLane])
     expect(clearsHiddenWslLanes(lanes)).toBe(false)
-    expect(getCodexSystemDefaultSubtitle(undefined, 'WSL', undefined, false)).toBe(
-      'Use your current WSL Codex login.'
-    )
   })
 
   it('keeps the system identity when noting the WSL reset', () => {

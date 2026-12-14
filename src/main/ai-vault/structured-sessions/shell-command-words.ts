@@ -106,7 +106,17 @@ const LAUNCHERS = new Set([
   'sudo',
   'nohup',
   'time',
+  'timeout',
+  'nice',
+  'ionice',
+  'chrt',
+  'taskset',
+  'stdbuf',
+  'setsid',
+  'flock',
   'npx',
+  'pnpx',
+  'pnx',
   'bunx',
   'wsl',
   'wsl.exe'
@@ -120,23 +130,86 @@ const WSL_VALUE_FLAGS = new Set([
   '--cd',
   '--shell-type'
 ])
+// Package runners launch the package named by their subcommand: `pnpm exec claude` runs claude.
+const LAUNCHER_SUBCOMMANDS = new Map<string, ReadonlySet<string>>([
+  ['npm', new Set(['exec', 'x'])],
+  ['pnpm', new Set(['dlx', 'exec'])],
+  ['pn', new Set(['dlx', 'exec'])],
+  ['yarn', new Set(['dlx', 'exec'])],
+  ['bun', new Set(['x'])]
+])
+// Package runners install the package named by `--package` before running the command after it;
+// npx, bunx and yarn dlx also take `-p`, which npm itself reads as `--parseable`.
+const LONG_PACKAGE_FLAGS = new Set(['--package'])
+const PACKAGE_FLAGS = new Set(['--package', '-p'])
 // Launcher options that take the next word: `env -u CODEX_HOME codex` runs codex.
 const LAUNCHER_VALUE_FLAGS = new Map<string, ReadonlySet<string>>([
   ['env', ENV_VALUE_FLAGS],
+  ['exec', new Set(['-a'])],
   ['sudo', new Set(['-u', '-g', '--user', '--group'])],
+  ['time', new Set(['-f', '--format', '-o', '--output'])],
+  ['timeout', new Set(['-s', '--signal', '-k', '--kill-after'])],
+  ['nice', new Set(['-n', '--adjustment'])],
+  ['ionice', new Set(['-c', '--class', '-n', '--classdata'])],
+  [
+    'chrt',
+    new Set([
+      '-T',
+      '--sched-runtime',
+      '-P',
+      '--sched-period',
+      '-D',
+      '--sched-deadline',
+      '-U',
+      '--clamp-min',
+      '-X',
+      '--clamp-max'
+    ])
+  ],
+  ['stdbuf', new Set(['-i', '--input', '-o', '--output', '-e', '--error'])],
+  [
+    'flock',
+    new Set([
+      '-w',
+      '--timeout',
+      '--wait',
+      '-E',
+      '--conflict-exit-code',
+      '-c',
+      '--command',
+      '--start',
+      '--length'
+    ])
+  ],
   ['wsl', WSL_VALUE_FLAGS],
-  ['wsl.exe', WSL_VALUE_FLAGS]
+  ['wsl.exe', WSL_VALUE_FLAGS],
+  ['npm', LONG_PACKAGE_FLAGS],
+  ['pnpm', LONG_PACKAGE_FLAGS],
+  ['pn', LONG_PACKAGE_FLAGS],
+  ['pnpx', LONG_PACKAGE_FLAGS],
+  ['pnx', LONG_PACKAGE_FLAGS],
+  ['npx', PACKAGE_FLAGS],
+  ['bunx', PACKAGE_FLAGS],
+  ['bun', PACKAGE_FLAGS],
+  ['yarn', PACKAGE_FLAGS]
 ])
+// `timeout`, `taskset` and `flock` take a duration, CPU mask or lock file before the command.
+const LAUNCHER_POSITIONAL_VALUES = new Map<string, number>([
+  ['timeout', 1],
+  ['taskset', 1],
+  ['flock', 1]
+])
+// `chrt -f 50 claude` takes a priority, but `chrt -o claude` runs claude without one.
+const CHRT_PRIORITY = /^\d+$/
 
 /** Skip environment assignments and known launchers to find the program; return -1 if absent. */
 export function commandProgramIndex(words: readonly string[]): number {
   let launcher = ''
   let launcherIndex = -1
+  let launcherValuesLeft = 0
+  let chrtPriorityPending = false
   for (let index = 0; index < words.length; index += 1) {
     const word = words[index]!
-    if (ASSIGNMENT.test(word)) {
-      continue
-    }
     // `wsl ~ ...` names the start directory, which wsl only accepts as its first argument.
     if (word === '~' && index === launcherIndex + 1 && launcher.startsWith('wsl')) {
       continue
@@ -147,14 +220,28 @@ export function commandProgramIndex(words: readonly string[]): number {
       }
       continue
     }
+    if (launcherValuesLeft > 0) {
+      launcherValuesLeft -= 1
+      continue
+    }
+    if (chrtPriorityPending && CHRT_PRIORITY.test(word)) {
+      chrtPriorityPending = false
+      continue
+    }
+    // After positionals, so `flock a=b claude` treats a=b as the lock file.
+    if (ASSIGNMENT.test(word)) {
+      continue
+    }
     const name = commandName(word)
-    if (name === 'pnpm' && words[index + 1] === 'dlx') {
+    if (LAUNCHER_SUBCOMMANDS.get(name)?.has(words[index + 1] ?? '')) {
       index += 1
     } else if (!LAUNCHERS.has(name)) {
       return index
     }
     launcher = name
     launcherIndex = index
+    launcherValuesLeft = LAUNCHER_POSITIONAL_VALUES.get(name) ?? 0
+    chrtPriorityPending = name === 'chrt'
   }
   return -1
 }

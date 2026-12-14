@@ -22,14 +22,67 @@ import { isPersonWorkspaceKey } from '../../../../../../shared/workspace/identit
 import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
 import { agentHomeHostId } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { resolveActivatedWorktreeSurface } from './active-worktree-surface'
-import { clearWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
-import { isPassiveWorkspaceActivation } from '@/lib/workspace/activation/workspace-activation-signal'
+import {
+  isPassiveWorkspaceActivation,
+  prepareWorkspaceActivation
+} from '@/lib/workspace/activation/workspace-activation-signal'
+import {
+  clearWorktreeSleepIntent,
+  hasWorktreeSleepIntent
+} from '@/lib/workspace/sleep/worktree-sleep-intent'
+import { isHostTerminalCurrentlySlept } from '@/components/terminal-pane/pty-transport/remote-runtime/attachment/host-slept-terminals'
+import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { paneKeyOf } from '../../../../../../shared/workspace-layout/workspace-layout-model'
+import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import type { AppState } from '../../../types'
+import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import {
+  isCurrentTabWindowWorkspace,
+  isWorkspaceOwnedByThisWindow,
+  routeWorkspaceSelectionToOwner
+} from '@/lib/workspace/ownership/window-ownership-client'
 import {
   pendingActivationTerminalPrepCancels,
   shouldDeferActivationTerminalPrep
 } from './activation-terminal-prep'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
+
+function isRemotePtyCurrentlySlept(ptyId: string | null | undefined): boolean {
+  const parsed = ptyId ? parseRemoteRuntimePtyId(ptyId) : null
+  return Boolean(
+    parsed?.environmentId && isHostTerminalCurrentlySlept(parsed.environmentId, parsed.handle)
+  )
+}
+
+function hasSleptWakeablePane(
+  state: AppState,
+  worktreeId: string,
+  wakeable: readonly TerminalTab[]
+): boolean {
+  if (hasWorktreeSleepIntent(worktreeId)) {
+    return true
+  }
+  for (const tab of wakeable) {
+    if (isRemotePtyCurrentlySlept(tab.ptyId)) {
+      return true
+    }
+    const layout = state.terminalLayoutsByTabId[tab.id]
+    if (Object.values(layout?.ptyIdsByLeafId ?? {}).some(isRemotePtyCurrentlySlept)) {
+      return true
+    }
+    for (const leafId of collectLeafIds(layout?.root)) {
+      const paneKey = paneKeyOf(tab.id, leafId)
+      if (
+        state.terminalPaneStartsByPaneKey[paneKey]?.status === 'sleeping' ||
+        Boolean(state.agentStatusByPaneKey.get(paneKey)?.paneSleep)
+      ) {
+        return true
+      }
+    }
+  }
+  return false
+}
 
 export function createSetActiveWorktree(
   set: WorktreeSliceSet,
@@ -44,6 +97,18 @@ export function createSetActiveWorktree(
             rows: selectFolderWorkspaces(get())
           })
         : null) ?? requestedExecutionHostId
+    if (worktreeId && options?.fromOwnerRouting !== true) {
+      const hostId =
+        executionHostId ?? findKnownWorktreeById(get(), worktreeId, executionHostId)?.hostId
+      if (
+        !isCurrentTabWindowWorkspace(worktreeId, hostId) &&
+        (options?.withoutAgentWake
+          ? !isWorkspaceOwnedByThisWindow(worktreeId, hostId)
+          : routeWorkspaceSelectionToOwner(worktreeId, hostId))
+      ) {
+        return false
+      }
+    }
     const stateTransition = options?.stateTransition?.(get())
     const createdTabIds = new Set(options?.createdTabIds)
     // A tab its caller just created is not asleep: its first bind is new work, not a wake.
@@ -53,6 +118,10 @@ export function createSetActiveWorktree(
         set(stateTransition.patch)
       }
       return false
+    }
+    // Store subscribers need the wake policy as soon as the accepted selection is published.
+    if (options?.withoutAgentWake !== undefined) {
+      prepareWorkspaceActivation(options.withoutAgentWake ? (worktreeId ?? undefined) : undefined)
     }
     if (!worktreeId) {
       cancelActiveWorktreeRemoval()
@@ -67,7 +136,6 @@ export function createSetActiveWorktree(
       moveFocusToRendererBeforeFocusedWebviewHidden()
     }
     let shouldPrepareTerminalTabs = false
-    let shouldTagTerminalTabs = false
     set((current) => {
       const transitioned = stateTransition ? { ...current, ...stateTransition.patch } : current
       const reconciliation = worktreeId
@@ -111,7 +179,10 @@ export function createSetActiveWorktree(
       )
 
       // Defer prep until input quiet. First activation tags even rehydrated PTYs to suppress click activity; bump generation only for dead tabs or remount kills live shells.
-      const skipSpawn = isPersonWorkspace || options?.skipActivationSpawn === true
+      const skipSpawn =
+        isPersonWorkspace ||
+        options?.skipActivationSpawn === true ||
+        options?.withoutAgentWake === true
       const tabs = skipSpawn ? [] : (s.tabsByWorktree[worktreeId ?? ''] ?? [])
       const wakeable = tabs.filter(isWakeable)
       const allDead =
@@ -127,7 +198,6 @@ export function createSetActiveWorktree(
       shouldPrepareTerminalTabs = Boolean(
         !skipSpawn && worktreeId && wakeable.length > 0 && shouldTagTabs && !allDead
       )
-      shouldTagTerminalTabs = shouldTagTabs
       const nextEverActivated = isFirstActivation
         ? new Set([...s.everActivatedWorktreeIds, worktreeId!])
         : s.everActivatedWorktreeIds
@@ -206,7 +276,8 @@ export function createSetActiveWorktree(
             return s
           }
           const allDead = wakeable.every((tab) => !tabHasLivePty(s.ptyIdsByTabId, tab.id))
-          if (!allDead && !shouldTagTerminalTabs) {
+          // Why: a workspace slept after activation must not remount and self-wake, while non-sleep deaths still recover.
+          if (allDead && hasSleptWakeablePane(s, worktreeId, wakeable)) {
             return s
           }
           return markWorktreeTabsForActivationSpawn(s, worktreeId, {

@@ -33,7 +33,7 @@ import { CURSOR_EVENTS, type CursorEvent } from './hook-events'
 import {
   getManagedCommand,
   getManagedScript,
-  getPosixManagedCommand,
+  getPosixShellManagedCommand,
   getWindowsPromptWrapperScript,
   getWindowsPromptWrapperScriptPath,
   hasStaleManagedCursorCommand,
@@ -52,6 +52,9 @@ function getManagedScriptFileName(): string {
 function getManagedScriptPath(): string {
   return getSharedManagedScriptPath(getManagedScriptFileName())
 }
+
+// Managed hooks on events outside this set are retired; strip them so upgrades stop invoking them.
+const MANAGED_CURSOR_EVENTS: ReadonlySet<string> = new Set(CURSOR_EVENTS)
 
 type ManagedEntryScan = { events: CursorEvent[]; outdated: boolean }
 
@@ -176,9 +179,7 @@ export class CursorHookService {
     }
 
     const nextHooks = { ...config.hooks }
-    const managedEvents = new Set<string>(CURSOR_EVENTS)
-    // Remove managed hooks from retired events so upgrades stop invoking them.
-    const strippedRetired = stripManagedCursorHookEntries(nextHooks, managedEvents)
+    const strippedRetired = stripManagedCursorHookEntries(nextHooks, MANAGED_CURSOR_EVENTS)
     let wroteEvent = false
 
     for (const eventName of events) {
@@ -236,9 +237,10 @@ export class CursorHookService {
       }
 
       const nextHooks = { ...config.hooks }
+      stripManagedCursorHookEntries(nextHooks, MANAGED_CURSOR_EVENTS)
 
       for (const eventName of CURSOR_EVENTS) {
-        const command = getPosixManagedCommand(remoteScriptPath, eventName)
+        const command = getPosixShellManagedCommand(remoteScriptPath, eventName)
         const current = Array.isArray(nextHooks[eventName]) ? nextHooks[eventName] : []
         // Remove both schema shapes so repeated installs converge on one entry.
         const cleaned = removeManagedCommands(current, isCursorManagedCommand)

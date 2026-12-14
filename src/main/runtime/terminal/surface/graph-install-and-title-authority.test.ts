@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toSshExecutionHostId,
@@ -73,62 +72,96 @@ function makeLeafRecord(tabId: string, leafId: string, ptyId: string | null): Ru
 }
 
 describe('switch-on graph installs and title authority', () => {
-  it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
-    'scopes session title authority and status membership across steady syncs, ownership flips, and renderer-owned changes',
-    async () => {
-      const { runtime } = setupLayoutOwnerRuntime()
-      runtime.attachWindow(1)
-      bindPaneFirst(runtime, {
-        worktreeId: WORKTREE_ID,
-        tabId: TAB_A,
-        leafId: LEAF_A,
-        ptyId: 'pty-a'
-      })
-      runtime.registerPty('pty-a', WORKTREE_ID, null, { tabId: TAB_A, leafId: LEAF_A })
+  it('scopes session title authority and status membership across steady syncs, ownership flips, and renderer-owned changes', async () => {
+    const { runtime } = setupLayoutOwnerRuntime()
+    runtime.attachWindow(1)
+    bindPaneFirst(runtime, {
+      worktreeId: WORKTREE_ID,
+      tabId: TAB_A,
+      leafId: LEAF_A,
+      ptyId: 'pty-a'
+    })
+    runtime.registerPty('pty-a', WORKTREE_ID, null, { tabId: TAB_A, leafId: LEAF_A })
 
-      const rendererSnapshot = (resolvesSessionTitle: boolean, version: number) => ({
-        worktree: RENDERER_WT,
-        publicationEpoch: 'gen-1',
-        snapshotVersion: version,
-        activeGroupId: 'grp-r',
-        activeTabId: `${TAB_R}::${LEAF_R}`,
-        activeTabType: 'terminal' as const,
-        tabs: [
-          {
-            id: `${TAB_R}::${LEAF_R}`,
-            type: 'terminal' as const,
-            parentTabId: TAB_R,
-            leafId: LEAF_R,
-            ptyId: 'pty-r',
-            title: 'Remote Shell',
-            isActive: true,
-            ...(resolvesSessionTitle ? { resolvesSessionTitle: true as const } : {})
-          }
-        ]
-      })
+    const rendererSnapshot = (resolvesSessionTitle: boolean, version: number) => ({
+      worktree: RENDERER_WT,
+      publicationEpoch: 'gen-1',
+      snapshotVersion: version,
+      activeGroupId: 'grp-r',
+      activeTabId: `${TAB_R}::${LEAF_R}`,
+      activeTabType: 'terminal' as const,
+      tabs: [
+        {
+          id: `${TAB_R}::${LEAF_R}`,
+          type: 'terminal' as const,
+          parentTabId: TAB_R,
+          leafId: LEAF_R,
+          ptyId: 'pty-r',
+          title: 'Remote Shell',
+          isActive: true,
+          ...(resolvesSessionTitle ? { resolvesSessionTitle: true as const } : {})
+        }
+      ]
+    })
 
-      // First graph transitions from not-ready to ready (full capture path).
-      await runtime.syncWindowGraph(1, {
-        tabs: [],
-        leaves: [],
-        mobileSessionTabs: [rendererSnapshot(true, 1)],
-        rendererGeneration: 'gen-1'
-      })
+    // First graph transitions from not-ready to ready (full capture path).
+    await runtime.syncWindowGraph(1, {
+      tabs: [],
+      leaves: [],
+      mobileSessionTabs: [rendererSnapshot(true, 1)],
+      rendererGeneration: 'gen-1'
+    })
+    await flushMicrotasks()
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test inspects protected runtime method.
+    const internal = runtime as unknown as {
+      captureSessionTitleAuthority: () => ReadonlyMap<string, ReadonlySet<string>>
+    }
+    expect(
+      internal.captureSessionTitleAuthority().get(RENDERER_WT)?.has(`${TAB_R}::${LEAF_R}`)
+    ).toBe(true)
+
+    const prevOracle = process.env.ORCA_LAYOUT_CACHE_ORACLE
+    // Without the oracle forcing a full recompute for verification, steady syncs must stay scoped.
+    const captureSpy = vi.spyOn(internal, 'captureSessionTitleAuthority')
+
+    // Steady-state unchanged sync: scoped path runs without scanning all workspaces.
+    await runtime.syncWindowGraph(1, {
+      tabs: [],
+      leaves: [],
+      mobileSessionTabs: [],
+      unchangedMobileSessionWorktrees: [RENDERER_WT],
+      rendererGeneration: 'gen-1'
+    })
+    if (prevOracle !== '1') {
+      expect(captureSpy).not.toHaveBeenCalled()
+    }
+
+    // Renderer-owned workspace stops resolving session title while main-owned workspace stays untouched.
+    const beforeRemote = runtime.mobileSessionTabsByWorktree.get(RENDERER_WT)
+    await runtime.syncWindowGraph(1, {
+      tabs: [],
+      leaves: [],
+      mobileSessionTabs: [rendererSnapshot(false, 2)],
+      rendererGeneration: 'gen-1'
+    })
+    if (prevOracle !== '1') {
+      expect(captureSpy).not.toHaveBeenCalled()
+    }
+    captureSpy.mockRestore()
+    expect(
+      internal.captureSessionTitleAuthority().get(RENDERER_WT)?.has(`${TAB_R}::${LEAF_R}`) ?? false
+    ).toBe(false)
+    expect(runtime.mobileSessionTabsByWorktree.get(RENDERER_WT)?.snapshotVersion).toBeGreaterThan(
+      beforeRemote!.snapshotVersion
+    )
+
+    // Ownership flip and non-main retirement under the full-recompute oracle.
+    process.env.ORCA_LAYOUT_CACHE_ORACLE = '1'
+    try {
+      // Close the last main-owned tab so WORKTREE_ID leaves ownedWorkspaces, then add a new one.
+      closeTabFirst(runtime, { worktreeId: WORKTREE_ID, tabId: TAB_A })
       await flushMicrotasks()
-
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test inspects protected runtime method.
-      const internal = runtime as unknown as {
-        captureSessionTitleAuthority: () => ReadonlyMap<string, ReadonlySet<string>>
-      }
-      expect(
-        internal.captureSessionTitleAuthority().get(RENDERER_WT)?.has(`${TAB_R}::${LEAF_R}`)
-      ).toBe(true)
-
-      const prevOracle = process.env.ORCA_LAYOUT_CACHE_ORACLE
-      // Without the oracle forcing a full recompute for verification, steady syncs must stay scoped.
-      const captureSpy = vi.spyOn(internal, 'captureSessionTitleAuthority')
-
-      // Steady-state unchanged sync: scoped path runs without scanning all workspaces.
       await runtime.syncWindowGraph(1, {
         tabs: [],
         leaves: [],
@@ -136,104 +169,7 @@ describe('switch-on graph installs and title authority', () => {
         unchangedMobileSessionWorktrees: [RENDERER_WT],
         rendererGeneration: 'gen-1'
       })
-      if (prevOracle !== '1') {
-        expect(captureSpy).not.toHaveBeenCalled()
-      }
 
-      // Renderer-owned workspace stops resolving session title while main-owned workspace stays untouched.
-      const beforeRemote = runtime.mobileSessionTabsByWorktree.get(RENDERER_WT)
-      await runtime.syncWindowGraph(1, {
-        tabs: [],
-        leaves: [],
-        mobileSessionTabs: [rendererSnapshot(false, 2)],
-        rendererGeneration: 'gen-1'
-      })
-      if (prevOracle !== '1') {
-        expect(captureSpy).not.toHaveBeenCalled()
-      }
-      captureSpy.mockRestore()
-      expect(
-        internal.captureSessionTitleAuthority().get(RENDERER_WT)?.has(`${TAB_R}::${LEAF_R}`) ??
-          false
-      ).toBe(false)
-      expect(runtime.mobileSessionTabsByWorktree.get(RENDERER_WT)?.snapshotVersion).toBeGreaterThan(
-        beforeRemote!.snapshotVersion
-      )
-
-      // Ownership flip and non-main retirement under the full-recompute oracle.
-      process.env.ORCA_LAYOUT_CACHE_ORACLE = '1'
-      try {
-        // Close the last main-owned tab so WORKTREE_ID leaves ownedWorkspaces, then add a new one.
-        closeTabFirst(runtime, { worktreeId: WORKTREE_ID, tabId: TAB_A })
-        await flushMicrotasks()
-        await runtime.syncWindowGraph(1, {
-          tabs: [],
-          leaves: [],
-          mobileSessionTabs: [],
-          unchangedMobileSessionWorktrees: [RENDERER_WT],
-          rendererGeneration: 'gen-1'
-        })
-
-        bindPaneFirst(runtime, {
-          worktreeId: WORKTREE_ID,
-          tabId: TAB_B,
-          leafId: LEAF_B,
-          ptyId: 'pty-b'
-        })
-        runtime.registerPty('pty-b', WORKTREE_ID, null, { tabId: TAB_B, leafId: LEAF_B })
-        await flushMicrotasks()
-        await runtime.syncWindowGraph(1, {
-          tabs: [],
-          leaves: [],
-          mobileSessionTabs: [],
-          unchangedMobileSessionWorktrees: [RENDERER_WT],
-          rendererGeneration: 'gen-1'
-        })
-        const listed = await runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)
-        expect(listed.tabs.map((t) => t.id)).toContain(`${TAB_B}::${LEAF_B}`)
-
-        // Omitting RENDERER_WT retires the non-main snapshot while preserving main-owned WORKTREE_ID.
-        await runtime.syncWindowGraph(1, {
-          tabs: [],
-          leaves: [],
-          mobileSessionTabs: [],
-          unchangedMobileSessionWorktrees: [],
-          rendererGeneration: 'gen-1'
-        })
-        expect(runtime.mobileSessionTabsByWorktree.has(RENDERER_WT)).toBe(false)
-        expect(runtime.mobileSessionTabsByWorktree.has(WORKTREE_ID)).toBe(true)
-      } finally {
-        if (prevOracle === undefined) {
-          delete process.env.ORCA_LAYOUT_CACHE_ORACLE
-        } else {
-          process.env.ORCA_LAYOUT_CACHE_ORACLE = prevOracle
-        }
-      }
-    }
-  )
-
-  it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
-    'drains pending rows in terminalRegistered and skips redundant republish on duplicate registerPty or queued microtask',
-    async () => {
-      const { runtime } = setupLayoutOwnerRuntime()
-      runtime.attachWindow(1)
-      registerBoundPty(runtime, 'pty-a', WORKTREE_ID, null, { tabId: TAB_A, leafId: LEAF_A })
-      await runtime.syncWindowGraph(1, {
-        tabs: [],
-        leaves: [],
-        mobileSessionTabs: [],
-        rendererGeneration: 'gen-1'
-      })
-      await flushMicrotasks()
-
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test spies on protected installWindowGraph.
-      const internal = runtime as unknown as {
-        installWindowGraph: (...args: unknown[]) => unknown
-        leaves: ReadonlyMap<string, RuntimeLeafRecord>
-      }
-      const installSpy = vi.spyOn(internal, 'installWindowGraph')
-
-      // Bind a new pane and register its PTY (like spawnInAdmittedPane + registerPersistedPtySpawn).
       bindPaneFirst(runtime, {
         worktreeId: WORKTREE_ID,
         tabId: TAB_B,
@@ -241,23 +177,79 @@ describe('switch-on graph installs and title authority', () => {
         ptyId: 'pty-b'
       })
       runtime.registerPty('pty-b', WORKTREE_ID, null, { tabId: TAB_B, leafId: LEAF_B })
-      expect(installSpy).toHaveBeenCalledTimes(1)
-      expect(internal.leaves.get(`${TAB_B}::${LEAF_B}`)?.ptyId).toBe('pty-b')
-
-      // A duplicate registerPty for the same already-bound PTY (like splitPaneInMain after spawn) must not reinstall.
-      runtime.registerPty('pty-b', WORKTREE_ID, null)
-      expect(installSpy).toHaveBeenCalledTimes(1)
-
-      // The queued microtask from onChanged / terminalChanged must also not trigger a second reinstall.
       await flushMicrotasks()
-      expect(installSpy).toHaveBeenCalledTimes(1)
-
-      // Held rows are up to date with the new pane.
+      await runtime.syncWindowGraph(1, {
+        tabs: [],
+        leaves: [],
+        mobileSessionTabs: [],
+        unchangedMobileSessionWorktrees: [RENDERER_WT],
+        rendererGeneration: 'gen-1'
+      })
       const listed = await runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)
       expect(listed.tabs.map((t) => t.id)).toContain(`${TAB_B}::${LEAF_B}`)
-      installSpy.mockRestore()
+
+      // Omitting RENDERER_WT retires the non-main snapshot while preserving main-owned WORKTREE_ID.
+      await runtime.syncWindowGraph(1, {
+        tabs: [],
+        leaves: [],
+        mobileSessionTabs: [],
+        unchangedMobileSessionWorktrees: [],
+        rendererGeneration: 'gen-1'
+      })
+      expect(runtime.mobileSessionTabsByWorktree.has(RENDERER_WT)).toBe(false)
+      expect(runtime.mobileSessionTabsByWorktree.has(WORKTREE_ID)).toBe(true)
+    } finally {
+      if (prevOracle === undefined) {
+        delete process.env.ORCA_LAYOUT_CACHE_ORACLE
+      } else {
+        process.env.ORCA_LAYOUT_CACHE_ORACLE = prevOracle
+      }
     }
-  )
+  })
+
+  it('drains pending rows in terminalRegistered and skips redundant republish on duplicate registerPty or queued microtask', async () => {
+    const { runtime } = setupLayoutOwnerRuntime()
+    runtime.attachWindow(1)
+    registerBoundPty(runtime, 'pty-a', WORKTREE_ID, null, { tabId: TAB_A, leafId: LEAF_A })
+    await runtime.syncWindowGraph(1, {
+      tabs: [],
+      leaves: [],
+      mobileSessionTabs: [],
+      rendererGeneration: 'gen-1'
+    })
+    await flushMicrotasks()
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test spies on protected installWindowGraph.
+    const internal = runtime as unknown as {
+      installWindowGraph: (...args: unknown[]) => unknown
+      leaves: ReadonlyMap<string, RuntimeLeafRecord>
+    }
+    const installSpy = vi.spyOn(internal, 'installWindowGraph')
+
+    // Bind a new pane and register its PTY (like spawnInAdmittedPane + registerPersistedPtySpawn).
+    bindPaneFirst(runtime, {
+      worktreeId: WORKTREE_ID,
+      tabId: TAB_B,
+      leafId: LEAF_B,
+      ptyId: 'pty-b'
+    })
+    runtime.registerPty('pty-b', WORKTREE_ID, null, { tabId: TAB_B, leafId: LEAF_B })
+    expect(installSpy).toHaveBeenCalledTimes(1)
+    expect(internal.leaves.get(`${TAB_B}::${LEAF_B}`)?.ptyId).toBe('pty-b')
+
+    // A duplicate registerPty for the same already-bound PTY (like splitPaneInMain after spawn) must not reinstall.
+    runtime.registerPty('pty-b', WORKTREE_ID, null)
+    expect(installSpy).toHaveBeenCalledTimes(1)
+
+    // The queued microtask from onChanged / terminalChanged must also not trigger a second reinstall.
+    await flushMicrotasks()
+    expect(installSpy).toHaveBeenCalledTimes(1)
+
+    // Held rows are up to date with the new pane.
+    const listed = await runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)
+    expect(listed.tabs.map((t) => t.id)).toContain(`${TAB_B}::${LEAF_B}`)
+    installSpy.mockRestore()
+  })
 
   it('keeps leaves Map identity and revision unchanged in replaceLeaves when leaves are identical, and reuses marked immutable tabs safely', () => {
     let retireCalls = 0
@@ -425,175 +417,169 @@ describe('switch-on graph installs and title authority', () => {
     }
   })
 
-  it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
-    'TerminalSurfaceIndex.invalidateRouting preserves cached surfaces when routes are unchanged and invalidates when a workspace route, host list, catalog, or listing token changes',
-    () => {
-      const stateListeners = new Set<(domains?: readonly string[]) => void>()
-      const session: WorkspaceSessionState = {
-        ...getDefaultWorkspaceSession(),
-        tabsByWorktree: {
-          [WORKTREE_ID]: [
-            {
-              id: TAB_A,
-              worktreeId: WORKTREE_ID,
-              title: 'Shell',
-              customTitle: null,
-              color: null,
-              ptyId: 'pty-a',
-              sortOrder: 0,
-              createdAt: 1
-            }
-          ]
-        },
-        terminalLayoutsByTabId: {
-          [TAB_A]: {
-            root: { type: 'leaf', leafId: LEAF_A },
-            activeLeafId: LEAF_A,
-            expandedLeafId: null,
-            ptyIdsByLeafId: { [LEAF_A]: 'pty-a' }
+  it('TerminalSurfaceIndex.invalidateRouting preserves cached surfaces when routes are unchanged and invalidates when a workspace route, host list, catalog, or listing token changes', () => {
+    const stateListeners = new Set<(domains?: readonly string[]) => void>()
+    const session: WorkspaceSessionState = {
+      ...getDefaultWorkspaceSession(),
+      tabsByWorktree: {
+        [WORKTREE_ID]: [
+          {
+            id: TAB_A,
+            worktreeId: WORKTREE_ID,
+            title: 'Shell',
+            customTitle: null,
+            color: null,
+            ptyId: 'pty-a',
+            sortOrder: 0,
+            createdAt: 1
           }
+        ]
+      },
+      terminalLayoutsByTabId: {
+        [TAB_A]: {
+          root: { type: 'leaf', leafId: LEAF_A },
+          activeLeafId: LEAF_A,
+          expandedLeafId: null,
+          ptyIdsByLeafId: { [LEAF_A]: 'pty-a' }
         }
       }
-
-      let home: ExecutionHostId | null = LOCAL_EXECUTION_HOST_ID
-      let listingToken: object = {}
-      let hostIds: ExecutionHostId[] = [LOCAL_EXECUTION_HOST_ID]
-      const store = {
-        getWorkspaceSession: () => session,
-        getWorkspaceSessionHostIds: (): ExecutionHostId[] => hostIds,
-        onStateWritten: (listener: (domains?: readonly string[]) => void) => {
-          stateListeners.add(listener)
-          return () => {
-            stateListeners.delete(listener)
-          }
-        }
-      }
-      const stream = new WorkspaceLayoutStream({
-        store: () => store,
-        homeHostId: () => home,
-        liveTitle: () => null,
-        paneStartFact: () => null,
-        routeListingToken: () => listingToken
-      })
-      const index = new TerminalSurfaceIndex({
-        reads: () => stream,
-        hostIds: () => hostIds,
-        homeHostId: () => home,
-        onStateWritten: (listener) => store.onStateWritten(listener),
-        routeListingToken: () => listingToken,
-        generatedTitlesEnabled: () => false,
-        onChanged: () => {}
-      })
-      index.start()
-      const first = index.surfaces()
-      expect(first.worktreeIds.has(WORKTREE_ID)).toBe(true)
-
-      // Unchanged route for affected worktree keeps routes clean and reuses the exact surfaces object.
-      expect(index.invalidateRouting([WORKTREE_ID])).toBe(false)
-      expect(index.surfaces()).toBe(first)
-
-      // Route change for affected worktree invalidates routing immediately.
-      home = null
-      expect(index.invalidateRouting([WORKTREE_ID])).toBe(true)
-      const movedOff = index.surfaces()
-      expect(movedOff.worktreeIds.has(WORKTREE_ID)).toBe(false)
-
-      // Catalog write via onStateWritten invalidates routing even without invalidateRouting.
-      home = LOCAL_EXECUTION_HOST_ID
-      for (const listener of stateListeners) {
-        listener(['repos'])
-      }
-      const movedBack = index.surfaces()
-      expect(movedBack.worktreeIds.has(WORKTREE_ID)).toBe(true)
-
-      // Host list change invalidates routing on scoped check.
-      hostIds = [LOCAL_EXECUTION_HOST_ID, toSshExecutionHostId('target-1')]
-      expect(index.invalidateRouting([WORKTREE_ID])).toBe(true)
-      hostIds = [LOCAL_EXECUTION_HOST_ID]
-      expect(index.surfaces().worktreeIds.has(WORKTREE_ID)).toBe(true)
-
-      // Listing token change invalidates routing on next surfaces() read.
-      home = null
-      listingToken = {}
-      expect(index.surfaces().worktreeIds.has(WORKTREE_ID)).toBe(false)
-      index.stop()
     }
-  )
 
-  it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
-    'scoped session title authority touches worktrees whose main ownership flips without a snapshot write',
-    async () => {
-      const { runtime } = setupLayoutOwnerRuntime()
-      runtime.attachWindow(1)
-      bindPaneFirst(runtime, {
-        worktreeId: WORKTREE_ID,
-        tabId: TAB_A,
-        leafId: LEAF_A,
-        ptyId: 'pty-a'
-      })
-      runtime.registerPty('pty-a', WORKTREE_ID, null, { tabId: TAB_A, leafId: LEAF_A })
-      await runtime.syncWindowGraph(1, {
-        tabs: [],
-        leaves: [],
-        mobileSessionTabs: [],
-        rendererGeneration: 'gen-1'
-      })
-      await flushMicrotasks()
-
-      // Ensure held main row resolves session titles (simulating an active session title surface).
-      const stored = runtime.mobileSessionTabsByWorktree.get(WORKTREE_ID)!
-      runtime.mobileSessionTabsByWorktree.set(WORKTREE_ID, {
-        ...stored,
-        tabs: stored.tabs.map((tab) =>
-          tab.type === 'terminal' ? { ...tab, resolvesSessionTitle: true } : tab
-        )
-      })
-
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test exercises protected title authority helper directly.
-      const internal = runtime as unknown as {
-        beginScopedSessionTitleAuthority: (
-          windowId: number,
-          rendererGeneration: string
-        ) => {
-          recordOwnershipChange: (prev: ReadonlySet<string>, next: ReadonlySet<string>) => void
-          republish: (alreadyChanged?: ReadonlySet<string>) => void
-        } | null
-        mainSurfaces: () => {
-          ownedWorkspaces: () => ReadonlySet<string>
-          terminalChanged: (worktreeIds?: Iterable<string>) => void
+    let home: ExecutionHostId | null = LOCAL_EXECUTION_HOST_ID
+    let listingToken: object = {}
+    let hostIds: ExecutionHostId[] = [LOCAL_EXECUTION_HOST_ID]
+    const store = {
+      getWorkspaceSession: () => session,
+      getWorkspaceSessionHostIds: (): ExecutionHostId[] => hostIds,
+      onStateWritten: (listener: (domains?: readonly string[]) => void) => {
+        stateListeners.add(listener)
+        return () => {
+          stateListeners.delete(listener)
         }
-        tryGetWorkspaceSessionHostIdForWorktree: (worktreeId: string) => ExecutionHostId | null
       }
-      const touchSpy = vi.spyOn(runtime, 'touchSessionTabList')
-      const routeSpy = vi.spyOn(internal, 'tryGetWorkspaceSessionHostIdForWorktree')
-
-      // Flip ownership off main without calling storeMobileSessionSnapshot (kills M2).
-      const ownedBefore = internal.mainSurfaces().ownedWorkspaces()
-      expect(ownedBefore.has(WORKTREE_ID)).toBe(true)
-      const scopedLeave = internal.beginScopedSessionTitleAuthority(1, 'gen-1')!
-      expect(scopedLeave).not.toBeNull()
-      routeSpy.mockReturnValue(null)
-      internal.mainSurfaces().terminalChanged([WORKTREE_ID])
-      const ownedAfterLeave = internal.mainSurfaces().ownedWorkspaces()
-      expect(ownedAfterLeave.has(WORKTREE_ID)).toBe(false)
-      scopedLeave.recordOwnershipChange(ownedBefore, ownedAfterLeave)
-      scopedLeave.republish()
-      expect(touchSpy).toHaveBeenCalledWith({ workspaceId: WORKTREE_ID, holder: undefined })
-
-      // Flip ownership back onto main without calling storeMobileSessionSnapshot.
-      touchSpy.mockClear()
-      const scopedEnter = internal.beginScopedSessionTitleAuthority(1, 'gen-1')!
-      routeSpy.mockReturnValue(LOCAL_EXECUTION_HOST_ID)
-      internal.mainSurfaces().terminalChanged([WORKTREE_ID])
-      const ownedAfterEnter = internal.mainSurfaces().ownedWorkspaces()
-      expect(ownedAfterEnter.has(WORKTREE_ID)).toBe(true)
-      scopedEnter.recordOwnershipChange(ownedAfterLeave, ownedAfterEnter)
-      scopedEnter.republish()
-      expect(touchSpy).toHaveBeenCalledWith({ workspaceId: WORKTREE_ID, holder: undefined })
-      routeSpy.mockRestore()
-      touchSpy.mockRestore()
     }
-  )
+    const stream = new WorkspaceLayoutStream({
+      store: () => store,
+      homeHostId: () => home,
+      liveTitle: () => null,
+      paneStartFact: () => null,
+      routeListingToken: () => listingToken
+    })
+    const index = new TerminalSurfaceIndex({
+      reads: () => stream,
+      hostIds: () => hostIds,
+      homeHostId: () => home,
+      onStateWritten: (listener) => store.onStateWritten(listener),
+      routeListingToken: () => listingToken,
+      generatedTitlesEnabled: () => false,
+      onChanged: () => {}
+    })
+    index.start()
+    const first = index.surfaces()
+    expect(first.worktreeIds.has(WORKTREE_ID)).toBe(true)
+
+    // Unchanged route for affected worktree keeps routes clean and reuses the exact surfaces object.
+    expect(index.invalidateRouting([WORKTREE_ID])).toBe(false)
+    expect(index.surfaces()).toBe(first)
+
+    // Route change for affected worktree invalidates routing immediately.
+    home = null
+    expect(index.invalidateRouting([WORKTREE_ID])).toBe(true)
+    const movedOff = index.surfaces()
+    expect(movedOff.worktreeIds.has(WORKTREE_ID)).toBe(false)
+
+    // Catalog write via onStateWritten invalidates routing even without invalidateRouting.
+    home = LOCAL_EXECUTION_HOST_ID
+    for (const listener of stateListeners) {
+      listener(['repos'])
+    }
+    const movedBack = index.surfaces()
+    expect(movedBack.worktreeIds.has(WORKTREE_ID)).toBe(true)
+
+    // Host list change invalidates routing on scoped check.
+    hostIds = [LOCAL_EXECUTION_HOST_ID, toSshExecutionHostId('target-1')]
+    expect(index.invalidateRouting([WORKTREE_ID])).toBe(true)
+    hostIds = [LOCAL_EXECUTION_HOST_ID]
+    expect(index.surfaces().worktreeIds.has(WORKTREE_ID)).toBe(true)
+
+    // Listing token change invalidates routing on next surfaces() read.
+    home = null
+    listingToken = {}
+    expect(index.surfaces().worktreeIds.has(WORKTREE_ID)).toBe(false)
+    index.stop()
+  })
+
+  it('scoped session title authority touches worktrees whose main ownership flips without a snapshot write', async () => {
+    const { runtime } = setupLayoutOwnerRuntime()
+    runtime.attachWindow(1)
+    bindPaneFirst(runtime, {
+      worktreeId: WORKTREE_ID,
+      tabId: TAB_A,
+      leafId: LEAF_A,
+      ptyId: 'pty-a'
+    })
+    runtime.registerPty('pty-a', WORKTREE_ID, null, { tabId: TAB_A, leafId: LEAF_A })
+    await runtime.syncWindowGraph(1, {
+      tabs: [],
+      leaves: [],
+      mobileSessionTabs: [],
+      rendererGeneration: 'gen-1'
+    })
+    await flushMicrotasks()
+
+    // Ensure held main row resolves session titles (simulating an active session title surface).
+    const stored = runtime.mobileSessionTabsByWorktree.get(WORKTREE_ID)!
+    runtime.mobileSessionTabsByWorktree.set(WORKTREE_ID, {
+      ...stored,
+      tabs: stored.tabs.map((tab) =>
+        tab.type === 'terminal' ? { ...tab, resolvesSessionTitle: true } : tab
+      )
+    })
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test exercises protected title authority helper directly.
+    const internal = runtime as unknown as {
+      beginScopedSessionTitleAuthority: (
+        windowId: number,
+        rendererGeneration: string
+      ) => {
+        recordOwnershipChange: (prev: ReadonlySet<string>, next: ReadonlySet<string>) => void
+        republish: (alreadyChanged?: ReadonlySet<string>) => void
+      } | null
+      mainSurfaces: () => {
+        ownedWorkspaces: () => ReadonlySet<string>
+        terminalChanged: (worktreeIds?: Iterable<string>) => void
+      }
+      tryGetWorkspaceSessionHostIdForWorktree: (worktreeId: string) => ExecutionHostId | null
+    }
+    const touchSpy = vi.spyOn(runtime, 'touchSessionTabList')
+    const routeSpy = vi.spyOn(internal, 'tryGetWorkspaceSessionHostIdForWorktree')
+
+    // Flip ownership off main without calling storeMobileSessionSnapshot (kills M2).
+    const ownedBefore = internal.mainSurfaces().ownedWorkspaces()
+    expect(ownedBefore.has(WORKTREE_ID)).toBe(true)
+    const scopedLeave = internal.beginScopedSessionTitleAuthority(1, 'gen-1')!
+    expect(scopedLeave).not.toBeNull()
+    routeSpy.mockReturnValue(null)
+    internal.mainSurfaces().terminalChanged([WORKTREE_ID])
+    const ownedAfterLeave = internal.mainSurfaces().ownedWorkspaces()
+    expect(ownedAfterLeave.has(WORKTREE_ID)).toBe(false)
+    scopedLeave.recordOwnershipChange(ownedBefore, ownedAfterLeave)
+    scopedLeave.republish()
+    expect(touchSpy).toHaveBeenCalledWith({ workspaceId: WORKTREE_ID, holder: undefined })
+
+    // Flip ownership back onto main without calling storeMobileSessionSnapshot.
+    touchSpy.mockClear()
+    const scopedEnter = internal.beginScopedSessionTitleAuthority(1, 'gen-1')!
+    routeSpy.mockReturnValue(LOCAL_EXECUTION_HOST_ID)
+    internal.mainSurfaces().terminalChanged([WORKTREE_ID])
+    const ownedAfterEnter = internal.mainSurfaces().ownedWorkspaces()
+    expect(ownedAfterEnter.has(WORKTREE_ID)).toBe(true)
+    scopedEnter.recordOwnershipChange(ownedAfterLeave, ownedAfterEnter)
+    scopedEnter.republish()
+    expect(touchSpy).toHaveBeenCalledWith({ workspaceId: WORKTREE_ID, holder: undefined })
+    routeSpy.mockRestore()
+    touchSpy.mockRestore()
+  })
 
   it('bumps stored snapshot version on graph-only visible changes without an incoming mobile frame', async () => {
     const { runtime } = setupLayoutOwnerRuntime()
