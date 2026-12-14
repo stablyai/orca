@@ -25,8 +25,11 @@ export function isSkillsFilterQueryTooLarge(
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
 }
 
+// Fold final sigma without composing, so a decomposed name still matches an ASCII prefix.
+const foldFinalSigma = (text: string): string => text.replaceAll('ς', 'σ')
+
 function normalize(value: string): string {
-  return value.trim().toLowerCase()
+  return foldFinalSigma(value.trim().toLowerCase())
 }
 
 // Keyed by the catalog's skill objects, so each name is composed once per load, not per keystroke.
@@ -35,7 +38,7 @@ const composedSkillNames = new WeakMap<DiscoveredSkill, string>()
 function composedSkillName(skill: DiscoveredSkill): string {
   let composed = composedSkillNames.get(skill)
   if (composed === undefined) {
-    composed = composeQuickOpenText(skill.name.toLowerCase())
+    composed = foldFinalSigma(composeQuickOpenText(skill.name.toLowerCase()))
     composedSkillNames.set(skill, composed)
   }
   return composed
@@ -63,16 +66,18 @@ export function filterSkills(
     if (!query) {
       return true
     }
-    const haystack = [
-      skill.name,
-      skill.description ?? '',
-      // Search what the row shows: the translated source label.
-      sourceLabels.get(skill.sourceLabel) ?? skill.sourceLabel,
-      skill.directoryPath,
-      skill.providers.join(' ')
-    ]
-      .join(' ')
-      .toLowerCase()
+    const haystack = foldFinalSigma(
+      [
+        skill.name,
+        skill.description ?? '',
+        // Search what the row shows: the translated source label.
+        sourceLabels.get(skill.sourceLabel) ?? skill.sourceLabel,
+        skill.directoryPath,
+        skill.providers.join(' ')
+      ]
+        .join(' ')
+        .toLowerCase()
+    )
     return (
       haystack.includes(query) ||
       (composedQuery !== null && composedSkillName(skill).includes(composedQuery))

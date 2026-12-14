@@ -23,6 +23,11 @@ describe('composedCommandFilter', () => {
     expect(composedCommandFilter(decomposed, 'cafe')).toBe(defaultFilter(decomposed, 'cafe'))
   })
 
+  it('finds a Greek name when its final sigma differs from the query', () => {
+    expect(composedCommandFilter('ΟΔΗΓΙΕΣ.md', 'ΟΔΗΓΙΕΣ')).toBeGreaterThan(0)
+    expect(composedCommandFilter('ΟΔΗΓΙΕΣ', 'οδηγιεσ')).toBeGreaterThan(0)
+  })
+
   it('keeps cmdk scores identical whenever the plain match hits', () => {
     const cases: [string, string, string[]?][] = [
       ['Sprint Board', 'SB'],

@@ -30,4 +30,14 @@ describe('filterSkills', () => {
     })
     expect(filtered.map((item) => item.id)).toEqual([decomposed.id, composed.id])
   })
+
+  it('finds a Greek name whose final sigma differs from the typed one', () => {
+    const greek = skill('ΟΔΗΓΙΕΣ', 'greek')
+    const filtered = filterSkills([greek, skill('review', 'review')], {
+      query: 'οδηγιεσ',
+      sourceKind: 'all',
+      agent: 'all'
+    })
+    expect(filtered.map((item) => item.id)).toEqual([greek.id])
+  })
 })

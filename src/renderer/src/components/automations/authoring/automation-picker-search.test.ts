@@ -27,6 +27,13 @@ describe('automation picker search', () => {
     expect(filterAutomationProjectBots(bots, 'cafe')).toEqual([bots[0]])
   })
 
+  it('matches a Greek name whose final sigma differs from the typed one', () => {
+    const worktrees = [{ displayName: 'ΟΔΗΓΙΕΣ' }, { displayName: 'other' }]
+    expect(names(filterWorkspaceComboboxOptions(worktrees, 'οδηγιεσ'))).toEqual(['ΟΔΗΓΙΕΣ'])
+    const bots = [{ name: 'ΟΔΗΓΙΕΣ' }, { name: 'other' }]
+    expect(filterAutomationProjectBots(bots, 'οδηγιεσ')).toEqual([bots[0]])
+  })
+
   it('keeps cmdk ranking, including its case-match preference, for an ASCII query', () => {
     const worktrees = [{ displayName: 'api-server' }, { displayName: 'API gateway' }]
     expect(names(filterWorkspaceComboboxOptions(worktrees, 'API'))).toEqual([
