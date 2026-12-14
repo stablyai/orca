@@ -3,7 +3,6 @@ import {
   OrcaCloudSecretsPane,
   OrcaCloudWorkspacesPane
 } from '../orca-cloud/OrcaCloudSettingsPanes'
-import { CloudConsoleLinkRow } from '../orca-cloud/CloudConsoleLinkRow'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -29,21 +28,7 @@ export function renderOrcaCloudSettingsSections(
     // Listed in the nav for team owners and admins only; without the entry there is no page.
     { id: 'cloud-workspaces', pane: <OrcaCloudWorkspacesPane />, navOnly: true },
     { id: 'cloud-secrets', pane: <OrcaCloudSecretsPane /> },
-    { id: 'cloud-environments', pane: <OrcaCloudEnvironmentsPane /> },
-    // Managed in the web console; the desktop keeps one row that opens it.
-    {
-      id: 'cloud-api-keys',
-      pane: (
-        <CloudConsoleLinkRow
-          section="api"
-          label={t('settings.cloudConsole.api.orcaKeysTitle', 'Orca API keys')}
-          description={t(
-            'settings.cloudConsole.api.description',
-            'Create and revoke keys, and disconnect apps.'
-          )}
-        />
-      )
-    }
+    { id: 'cloud-environments', pane: <OrcaCloudEnvironmentsPane /> }
   ]
   return (
     <>

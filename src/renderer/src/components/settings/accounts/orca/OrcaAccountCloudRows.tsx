@@ -6,6 +6,7 @@ import type { Translate } from '@/i18n/use-translate'
 import type { OrcaProfileAuthStatus } from '../../../../../../shared/orca-profiles/orca-profiles'
 import { AccountMfaRow } from './AccountMfaRow'
 import { AccountTeamAdminRow } from './AccountTeamAdminRow'
+import { AccountDeveloperAccessRow } from './AccountDeveloperAccessRow'
 import { GitHubIdentityRow } from './GitHubIdentityRow'
 
 /** The status line when the team now requires SSO; null leaves the line to the account pane. */
@@ -40,6 +41,8 @@ export function OrcaAccountCloudRows({
       <AccountMfaRow />
       {/* Team, billing and admin are managed in the web console; this row is the way there. */}
       <AccountTeamAdminRow />
+      {/* Orca API keys and connected apps, also managed in the web console (was its own page). */}
+      <AccountDeveloperAccessRow />
     </>
   )
 }

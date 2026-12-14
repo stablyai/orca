@@ -2714,14 +2714,15 @@
       "signInFailed": "Couldn’t sign you in to the console",
       "signInFailedDetail": "Your browser opened it anyway. Sign in there to continue.",
       "api": {
-        "description": "Create and revoke keys, and disconnect apps.",
-        "navDescription": "Keys for the Orca CLI and MCP clients, and the apps connected to your account. Managed in your browser.",
         "searchDescription": "Create and revoke Orca API keys and disconnect MCP apps in your browser.",
         "keywordApiKey": "api key",
         "keywordToken": "token",
         "keywordMcp": "mcp",
-        "keywordCli": "cli",
-        "orcaKeysTitle": "Orca API keys"
+        "keywordCli": "cli"
+      },
+      "developerAccess": {
+        "title": "Developer access",
+        "description": "API keys for the Orca CLI and MCP clients, and apps connected to your account. Opens in your browser."
       }
     },
     "mobile": {
