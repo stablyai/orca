@@ -35,7 +35,7 @@ const story: ShortcutStoryPreviewResult = {
 const NO_PREVIEWS = { githubRepo: null, githubRoutingAuthorityKey: null, webPreviews: null }
 
 const CONTENT =
-  'Picking this up: [the story](https://app.shortcut.com/acme/story/123456/login-redirect) and also SC-123456 in prose, plus `SC-123456` in code.'
+  'Picking this up: [the story](https://app.shortcut.com/acme/story/123456/login-redirect).'
 
 function Chat() {
   return (
@@ -69,13 +69,6 @@ export const linkConnected = defineFixture({
   },
   render: () => <Chat />,
   interact: (frame) => hoverFirst(frame, 'a[href*="shortcut.com"]')
-})
-
-export const bareIdConnected = defineFixture({
-  width: 640,
-  setup: linkConnected.setup,
-  render: () => <Chat />,
-  interact: (frame) => hoverFirst(frame, 'span.cursor-help')
 })
 
 export const linkNoToken = defineFixture({

@@ -12,7 +12,7 @@ const previews = createHoverPreviewCache<ShortcutStoryPreviewResult>({
 onShortcutTokenChange(() => previews.clear())
 
 export function shortcutPreviewKey(reference: ShortcutStoryReference): string {
-  return `${reference.workspaceSlug ?? '*'}:${reference.storyId}`
+  return `${reference.workspaceSlug}:${reference.storyId}`
 }
 
 export function readCachedShortcutPreview(

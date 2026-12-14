@@ -12,7 +12,11 @@ import {
   formatShortcutStoryId,
   type ShortcutStoryReference
 } from '../../../../../../shared/shortcut/shortcut-story-reference'
-import { loadShortcutPreview, readCachedShortcutPreview } from './native-chat-shortcut-link-preview'
+import {
+  loadShortcutPreview,
+  readCachedShortcutPreview,
+  shortcutPreviewKey
+} from './native-chat-shortcut-link-preview'
 import { ShortcutStoryCard } from './ShortcutStoryCard'
 import { useNativeChatHoverPreview } from './use-native-chat-hover-preview'
 
@@ -123,7 +127,7 @@ function ShortcutPeekContent({
 }): React.JSX.Element {
   const t = useTranslate()
   const { state, retry } = useNativeChatHoverPreview(
-    `${reference.workspaceSlug ?? '*'}:${reference.storyId}`,
+    shortcutPreviewKey(reference),
     () => readCachedShortcutPreview(reference),
     () => loadShortcutPreview(reference)
   )

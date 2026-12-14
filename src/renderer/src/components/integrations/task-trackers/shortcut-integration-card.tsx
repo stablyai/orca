@@ -89,7 +89,7 @@ export function ShortcutIntegrationCard(): React.JSX.Element {
       settingsSectionId={INTEGRATION_SETTING_TARGET_IDS.shortcut}
       description={t(
         'components.integrations.shortcut.description',
-        'Hover a Shortcut story link or SC-123 in chat to see its status. Read-only.'
+        'Hover a Shortcut story link in chat to see its status. Read-only.'
       )}
       checking={connected === null && !readFailed}
       statusTone={connected ? 'connected' : 'attention'}

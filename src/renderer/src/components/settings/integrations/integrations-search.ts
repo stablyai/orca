@@ -185,7 +185,7 @@ export const getIntegrationsPaneSearchEntries = createLocalizedCatalog(() => [
     ),
     description: translate(
       'components.settings.integrations.search.shortcutDescription',
-      'Connect Shortcut with an API token to preview story links and ids in chat.'
+      'Connect Shortcut with an API token to preview story links in chat.'
     ),
     keywords: [
       ...translateSearchKeyword(

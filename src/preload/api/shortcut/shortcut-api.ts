@@ -10,6 +10,6 @@ export type ShortcutApi = {
   disconnect: () => Promise<void>
   getStoryPreview: (args: {
     storyId: number
-    workspaceSlug: string | null
+    workspaceSlug: string
   }) => Promise<ShortcutStoryPreviewResult>
 }

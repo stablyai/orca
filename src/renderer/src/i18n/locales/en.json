@@ -26363,7 +26363,7 @@
       "integrations": {
         "search": {
           "shortcutTitle": "Shortcut integration",
-          "shortcutDescription": "Connect Shortcut with an API token to preview story links and ids in chat.",
+          "shortcutDescription": "Connect Shortcut with an API token to preview story links in chat.",
           "shortcutKeyword": "shortcut",
           "shortcutStoryKeyword": "story"
         }
@@ -26747,7 +26747,7 @@
         "invalidToken": "Shortcut did not accept this token.",
         "connectFailed": "Could not reach Shortcut.",
         "disconnectFailed": "Could not remove the saved Shortcut token.",
-        "description": "Hover a Shortcut story link or SC-123 in chat to see its status. Read-only.",
+        "description": "Hover a Shortcut story link in chat to see its status. Read-only.",
         "connected": "Connected",
         "statusFailed": "Status unavailable",
         "notConnected": "Not connected",
@@ -32212,6 +32212,7 @@
       "importedBefore": "{{bot}} came from this bot",
       "update": "Update {{bot}}",
       "copyMessage": "Copy message",
+      "copyFailed": "Failed to copy message",
       "dropHint": "Drop it here, or",
       "chooseFolder": "choose a folder…",
       "replyPlaceholder": "Paste its reply, if it wrote one",

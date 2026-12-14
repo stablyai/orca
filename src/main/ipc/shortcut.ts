@@ -21,9 +21,7 @@ function parseConnectArgs(value: unknown): string | null {
     : null
 }
 
-function parsePreviewArgs(
-  value: unknown
-): { storyId: number; workspaceSlug: string | null } | null {
+function parsePreviewArgs(value: unknown): { storyId: number; workspaceSlug: string } | null {
   if (!value || typeof value !== 'object' || !('storyId' in value)) {
     return null
   }
@@ -32,7 +30,7 @@ function parsePreviewArgs(
     return null
   }
   const slug = 'workspaceSlug' in value ? value.workspaceSlug : null
-  return { storyId, workspaceSlug: typeof slug === 'string' ? slug.toLowerCase() : null }
+  return typeof slug === 'string' && slug ? { storyId, workspaceSlug: slug.toLowerCase() } : null
 }
 
 export function registerShortcutHandlers(ipc: IpcHandleRegistrar = ipcMain): void {

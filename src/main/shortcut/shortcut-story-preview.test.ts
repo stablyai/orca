@@ -71,7 +71,7 @@ describe('getShortcutStoryPreview', () => {
   })
 
   it('maps the full story status', async () => {
-    const result = await getShortcutStoryPreview({ storyId: 123, workspaceSlug: null })
+    const result = await getShortcutStoryPreview({ storyId: 123, workspaceSlug: 'acme' })
     expect(result).toEqual({
       kind: 'story',
       story: {
@@ -110,11 +110,11 @@ describe('getShortcutStoryPreview', () => {
 
   it('reports a missing story and a rejected token', async () => {
     get.mockRejectedValueOnce(new ShortcutApiError(404))
-    expect(await getShortcutStoryPreview({ storyId: 1, workspaceSlug: null })).toEqual({
+    expect(await getShortcutStoryPreview({ storyId: 1, workspaceSlug: 'acme' })).toEqual({
       kind: 'not-found'
     })
     get.mockRejectedValueOnce(new ShortcutApiError(401))
-    expect(await getShortcutStoryPreview({ storyId: 1, workspaceSlug: null })).toEqual({
+    expect(await getShortcutStoryPreview({ storyId: 1, workspaceSlug: 'acme' })).toEqual({
       kind: 'auth-failed'
     })
   })

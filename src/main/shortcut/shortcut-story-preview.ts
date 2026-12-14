@@ -82,7 +82,7 @@ export async function disconnectShortcut(): Promise<void> {
 
 export async function getShortcutStoryPreview(args: {
   storyId: number
-  workspaceSlug: string | null
+  workspaceSlug: string
 }): Promise<ShortcutStoryPreviewResult> {
   let token: string | null
   try {
@@ -96,7 +96,7 @@ export async function getShortcutStoryPreview(args: {
   try {
     const story = await shortcutGet<RawStory>(token, `/api/v3/stories/${args.storyId}`)
     // Story ids are only unique per workspace, so a link to another workspace must not show this one's story.
-    if (args.workspaceSlug && storyWorkspaceSlug(story.app_url) !== args.workspaceSlug) {
+    if (storyWorkspaceSlug(story.app_url) !== args.workspaceSlug) {
       return { kind: 'other-workspace' }
     }
     const epicId = story.epic_id

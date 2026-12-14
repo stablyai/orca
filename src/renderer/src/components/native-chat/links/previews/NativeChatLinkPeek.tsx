@@ -78,7 +78,7 @@ export function NativeChatLinkPeek({
   )
 }
 
-export function LinkPeekCard({
+function LinkPeekCard({
   body,
   side,
   retryKey,

@@ -27,7 +27,7 @@ describe('Shortcut preview cache and connection state', () => {
 
   it('asks Shortcut once when the first status answer arrives during the first hover', async () => {
     const { preview, store, getStoryPreview } = await setup()
-    const reference = { storyId: 123, workspaceSlug: null }
+    const reference = { storyId: 123, workspaceSlug: 'acme' }
 
     const first = preview.loadShortcutPreview(reference)
     store.refreshShortcutConnection()
@@ -40,7 +40,7 @@ describe('Shortcut preview cache and connection state', () => {
 
   it('forgets every cached story when a token is saved or removed', async () => {
     const { preview, store } = await setup()
-    const reference = { storyId: 123, workspaceSlug: null }
+    const reference = { storyId: 123, workspaceSlug: 'acme' }
     await preview.loadShortcutPreview(reference)
     expect(preview.readCachedShortcutPreview(reference)).toEqual(story)
 
