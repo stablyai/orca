@@ -23,7 +23,7 @@ import {
   isTransientRipgrepSpawnError,
   ripgrepMissingCwdError
 } from '../../shared/ripgrep/ripgrep-process-availability'
-import { toWindowsWslPath } from '../../shared/file-access/wsl-paths'
+import { toWindowsWslNameChars, toWindowsWslPath } from '../../shared/file-access/wsl-paths'
 import { bundledRipgrepUnavailableError } from './bundled-ripgrep-path'
 import { spawnBundledRipgrep } from './bundled-ripgrep-spawn'
 import { stopBundledRipgrep } from './bundled-ripgrep-stop'
@@ -81,7 +81,7 @@ export function runBundledRipgrepTextSearch({
             ? null
             : path.startsWith('/')
               ? toWindowsWslPath(path, wslDistroForOutput)
-              : path
+              : toWindowsWslNameChars(path)
       : undefined
 
     const finish = (result: SearchResult | PromiseLike<SearchResult>): void => {

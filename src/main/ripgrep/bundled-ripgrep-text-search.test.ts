@@ -92,6 +92,23 @@ it('searches every folder named in the include, at any depth, and matches nothin
   ])
 })
 
+// WSL output routing picks the Linux rg, which only runs natively on a Linux host.
+it.skipIf(process.platform !== 'linux')(
+  'names a WSL hit for a:b.txt the way the share lists it, so the result opens',
+  async () => {
+    writeFileSync(join(root, 'a:b.txt'), 'needle\n')
+    const share = '\\\\wsl.localhost\\Ubuntu\\home\\me\\proj'
+    const result = await runBundledRipgrepTextSearch({
+      options: { query: 'needle', rootPath: share },
+      rootPath: root,
+      resultRootPath: share,
+      wslDistroForOutput: 'Ubuntu',
+      onSpawn: () => () => undefined
+    })
+    expect(result.files.map((file) => file.filePath)).toEqual([`${share}\\a\uF03Ab.txt`])
+  }
+)
+
 it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
   'skips unreadable files and folders but still fails for an unreadable root or a bad regex',
   async () => {

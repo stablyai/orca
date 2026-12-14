@@ -8,6 +8,7 @@ import {
 import { abortSignalReason } from '../concurrency/abort-signal-reason'
 import { markdownDocumentFromRelativePath, isMarkdownDocumentName } from './markdown-document-paths'
 import { joinSearchRoot } from '../file-search/text-search-paths'
+import { toWindowsWslNameChars } from '../file-access/wsl-paths'
 import {
   createMarkdownDocumentListingBudget,
   retainMarkdownDocument,
@@ -112,7 +113,11 @@ export function collectMarkdownDocuments(
         if (isMarkdownDocumentName(path)) {
           const document = markdownDocumentFromRelativePath(rootPath, path.slice(2))
           if (document) {
-            document.filePath = joinSearchRoot(rootPath, document.relativePath)
+            // Link text keeps the Linux name; only the path we open uses the share's spelling.
+            document.filePath = joinSearchRoot(
+              rootPath,
+              windowsOutput ? toWindowsWslNameChars(document.relativePath) : document.relativePath
+            )
             try {
               retainMarkdownDocument(budget, document)
               documents.push(document)
