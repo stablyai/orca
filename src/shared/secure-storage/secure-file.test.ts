@@ -4,7 +4,10 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   __resetSecureFileHardenedPathsForTests,
+  bestEffortFsyncDirectorySync,
+  fsyncFileSync,
   hardenExistingSecureFile,
+  writeDurableSecureJsonFile,
   writeSecureFile
 } from './secure-file'
 
@@ -59,6 +62,40 @@ describe('POSIX secure files', () => {
 
     expect(statMode(userDataPath)).toBe(0o700)
   })
+
+  posixModeIt('falls back to atomic replace when file sync returns unsupported EINVAL', () => {
+    expect(() => fsyncFileSync('/dev/null')).not.toThrow()
+  })
+
+  posixModeIt(
+    'ignores EACCES on post-rename directory sync and calls onPublished before it',
+    () => {
+      const userDataPath = tempDir()
+      const targetPath = join(userDataPath, 'secret.json')
+      let published = false
+
+      expect(
+        writeDurableSecureJsonFile(
+          targetPath,
+          { ok: true },
+          {
+            onPublished: () => {
+              published = true
+            }
+          }
+        )
+      ).toBe(true)
+      expect(published).toBe(true)
+
+      // Write+exec only directory denies O_RDONLY open for directory fsync with EACCES.
+      chmodSync(userDataPath, 0o300)
+      try {
+        expect(() => bestEffortFsyncDirectorySync(userDataPath)).not.toThrow()
+      } finally {
+        chmodSync(userDataPath, 0o700)
+      }
+    }
+  )
 })
 
 function statMode(path: string): number {

@@ -1,5 +1,6 @@
 import { readFileSync, statSync } from 'node:fs'
 import { writeDurableSecureJsonFile } from '../../../../../shared/secure-storage/secure-file'
+import { writeSecureFileAsync } from '../../../../../shared/secure-storage/secure-file-async-write'
 import type { DeviceEntry } from './device-entry'
 import { stripPlaintextTokensForDisk } from './device-token-hash'
 import { isMissingFileError, quarantineCorruptRegistry } from './device-registry-corruption'
@@ -106,6 +107,111 @@ export class DeviceRegistryWriter {
     next: readonly DeviceEntry[],
     options: { backupCorrupt?: boolean; onCorruptBackedUp?: () => void } = {}
   ): DeviceEntry[] {
+    this.recordRemovals(before, next)
+    let backedUpCorrupt = false
+    for (let attempt = 1; ; attempt++) {
+      const lastAttempt = attempt >= MAX_WRITE_ATTEMPTS
+      const prepared = this.prepareAttempt(before, next, lastAttempt, backedUpCorrupt, options)
+      if (prepared.kind === 'retry-torn') {
+        // Still being written by someone else; a torn read proves nothing, so wait and re-read.
+        sleepSync(TORN_READ_RETRY_MS)
+        continue
+      }
+      backedUpCorrupt = prepared.backedUpCorrupt
+      let unchanged = true
+      let published = false
+      try {
+        writeDurableSecureJsonFile(this.registryPath, prepared.persisted, {
+          // Check before the rename (and each Windows retry); never publish over a superseded snapshot.
+          shouldPublish: () => (unchanged = prepared.isUnchanged()),
+          onPublished: () => {
+            published = true
+          }
+        })
+      } catch (error) {
+        if (!published) {
+          throw error
+        }
+        console.error(
+          `[runtime] Device registry published at ${this.registryPath}, but post-rename sync failed:`,
+          error
+        )
+      }
+      if (unchanged) {
+        return prepared.persisted
+      }
+      if (lastAttempt) {
+        throw new Error(
+          `Device registry at ${this.registryPath} changed concurrently across ${MAX_WRITE_ATTEMPTS} save attempts.`
+        )
+      }
+    }
+  }
+
+  /** Async durable write for deferred flushes so slow file/directory sync stays off the event loop. */
+  async writeAsync(
+    before: readonly DeviceEntry[],
+    next: readonly DeviceEntry[],
+    options: {
+      backupCorrupt?: boolean
+      onCorruptBackedUp?: () => void
+      shouldStillPublish?: () => boolean
+    } = {}
+  ): Promise<DeviceEntry[] | null> {
+    this.recordRemovals(before, next)
+    let backedUpCorrupt = false
+    for (let attempt = 1; ; attempt++) {
+      if (options.shouldStillPublish && !options.shouldStillPublish()) {
+        return null
+      }
+      const lastAttempt = attempt >= MAX_WRITE_ATTEMPTS
+      const prepared = this.prepareAttempt(before, next, lastAttempt, backedUpCorrupt, options)
+      if (prepared.kind === 'retry-torn') {
+        await new Promise((resolve) => setTimeout(resolve, TORN_READ_RETRY_MS))
+        continue
+      }
+      backedUpCorrupt = prepared.backedUpCorrupt
+      let unchanged = true
+      let superseded = false
+      let published = false
+      try {
+        await writeSecureFileAsync(this.registryPath, JSON.stringify(prepared.persisted, null, 2), {
+          durable: true,
+          shouldPublish: () => {
+            if (options.shouldStillPublish && !options.shouldStillPublish()) {
+              superseded = true
+              return false
+            }
+            return (unchanged = prepared.isUnchanged())
+          },
+          onPublished: () => {
+            published = true
+          }
+        })
+      } catch (error) {
+        if (!published) {
+          throw error
+        }
+        console.error(
+          `[runtime] Device registry published at ${this.registryPath}, but post-rename sync failed:`,
+          error
+        )
+      }
+      if (superseded) {
+        return null
+      }
+      if (unchanged) {
+        return prepared.persisted
+      }
+      if (lastAttempt) {
+        throw new Error(
+          `Device registry at ${this.registryPath} changed concurrently across ${MAX_WRITE_ATTEMPTS} save attempts.`
+        )
+      }
+    }
+  }
+
+  private recordRemovals(before: readonly DeviceEntry[], next: readonly DeviceEntry[]): void {
     const saving = new Set(next.map((device) => device.deviceId))
     for (const { deviceId } of before) {
       if (!saving.has(deviceId)) {
@@ -114,51 +220,73 @@ export class DeviceRegistryWriter {
     }
     // Stat after our rename can't tell our write from one right after it; re-read once instead.
     this.readStamp = null
-    let backedUpCorrupt = false
-    for (let attempt = 1; ; attempt++) {
-      const lastAttempt = attempt >= MAX_WRITE_ATTEMPTS
-      const snapshot = readRawRegistry(this.registryPath)
-      const disk = readDeviceRegistryFile(this.registryPath)
-      if (
-        disk.corruptFilePending &&
-        !lastAttempt &&
-        snapshot !== readRawRegistry(this.registryPath)
-      ) {
-        // Still being written by someone else; a torn read proves nothing, so wait and re-read.
-        sleepSync(TORN_READ_RETRY_MS)
-        continue
-      }
-      if (options.backupCorrupt && !backedUpCorrupt) {
-        if (disk.unreadable) {
-          throw new Error(
-            `Cannot back up the corrupt device registry at ${this.registryPath}: the file is unreadable.`
-          )
-        }
-        if (disk.corruptFilePending) {
-          quarantineCorruptRegistry(this.registryPath)
-          backedUpCorrupt = true
-          options.onCorruptBackedUp?.()
-        }
-      }
-      const merged =
-        disk.unreadable || disk.corruptFilePending
-          ? [...next]
-          : mergeDeviceRegistrySave(before, next, disk, this.removedIds)
-      const persisted = merged.map(stripPlaintextTokensForDisk)
-      let unchanged = true
-      writeDurableSecureJsonFile(this.registryPath, persisted, {
-        // Check before the rename (and each Windows retry); never publish over a superseded snapshot.
-        shouldPublish: () => (unchanged = readRawRegistry(this.registryPath) === snapshot)
-      })
-      if (unchanged) {
-        return persisted
-      }
-      if (lastAttempt) {
+  }
+
+  private prepareAttempt(
+    before: readonly DeviceEntry[],
+    next: readonly DeviceEntry[],
+    lastAttempt: boolean,
+    backedUpCorrupt: boolean,
+    options: { backupCorrupt?: boolean; onCorruptBackedUp?: () => void }
+  ):
+    | { kind: 'retry-torn' }
+    | {
+        kind: 'ready'
+        persisted: DeviceEntry[]
+        backedUpCorrupt: boolean
+        isUnchanged: () => boolean
+      } {
+    const snapshot = readRawRegistry(this.registryPath)
+    const disk = readDeviceRegistryFile(this.registryPath)
+    if (
+      disk.corruptFilePending &&
+      !lastAttempt &&
+      snapshot !== readRawRegistry(this.registryPath)
+    ) {
+      return { kind: 'retry-torn' }
+    }
+    let nextBackedUp = backedUpCorrupt
+    if (options.backupCorrupt && !nextBackedUp) {
+      if (disk.unreadable) {
         throw new Error(
-          `Device registry at ${this.registryPath} changed concurrently across ${MAX_WRITE_ATTEMPTS} save attempts.`
+          `Cannot back up the corrupt device registry at ${this.registryPath}: the file is unreadable.`
         )
       }
+      if (disk.corruptFilePending) {
+        quarantineCorruptRegistry(this.registryPath)
+        nextBackedUp = true
+        options.onCorruptBackedUp?.()
+      }
     }
+    const merged =
+      disk.unreadable || disk.corruptFilePending
+        ? [...next]
+        : mergeDeviceRegistrySave(before, next, disk, this.removedIds)
+    return {
+      kind: 'ready',
+      persisted: merged.map(stripPlaintextTokensForDisk),
+      backedUpCorrupt: nextBackedUp,
+      isUnchanged: () => readRawRegistry(this.registryPath) === snapshot
+    }
+  }
+
+  mergeOverPublished(
+    before: readonly DeviceEntry[],
+    next: readonly DeviceEntry[],
+    published: readonly DeviceEntry[]
+  ): DeviceEntry[] {
+    return mergeDeviceRegistrySave(
+      before,
+      next,
+      {
+        devices: [...published],
+        unreadable: false,
+        doubtful: false,
+        lostRows: false,
+        corruptFilePending: false
+      },
+      this.removedIds
+    )
   }
 }
 

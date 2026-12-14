@@ -30,6 +30,9 @@ export class DeviceRegistryStore {
   protected pendingLastSeenFlush: NodeJS.Timeout | null = null
   /** First sightings and label refreshes must retry if a deferred flush fails transiently. */
   protected deferredRetryPending = false
+  /** Monotonic counters so an in-flight async flush never overwrites a newer sync save or sighting. */
+  protected saveGeneration = 0
+  protected memoryMutationGeneration = 0
   private readonly writer: DeviceRegistryWriter
   private onPairedDevicesChanged: ((change: PairedDevicesChange) => void) | null = null
   private pairedDevicesStructuralKey = ''
@@ -185,15 +188,50 @@ export class DeviceRegistryStore {
         this.corruptFilePending = false
       }
     })
+    this.saveGeneration++
+    this.memoryMutationGeneration++
     this.pruneSessionTokens(written)
     // Every save includes current timestamps and labels, making a pending deferred flush redundant.
     this.cancelPendingLastSeenFlush()
     this.deferredRetryPending = false
+    this.onRegistryCommitted(written)
     // Memory takes the write before listeners run, so a listener reads the devices it was told of.
     this.devices = written
     this.publishPairedDevicesChange(written)
     return written
   }
+
+  /** Async durable save for deferred bookkeeping; aborts cleanly if a sync save supersedes it. */
+  protected async saveDeferredAsync(): Promise<void> {
+    this.assertReadable()
+    const startSaveGen = this.saveGeneration
+    const startMemoryGen = this.memoryMutationGeneration
+    const snapshotDevices = this.devices
+    const written = await this.writer.writeAsync(snapshotDevices, snapshotDevices, {
+      backupCorrupt: this.corruptFilePending,
+      onCorruptBackedUp: () => {
+        this.corruptFilePending = false
+      },
+      shouldStillPublish: () => this.saveGeneration === startSaveGen
+    })
+    if (written === null || this.saveGeneration !== startSaveGen) {
+      return
+    }
+    this.saveGeneration++
+    const mergedDevices =
+      this.memoryMutationGeneration === startMemoryGen
+        ? written
+        : this.writer.mergeOverPublished(snapshotDevices, this.devices, written)
+    this.pruneSessionTokens(mergedDevices)
+    if (this.memoryMutationGeneration === startMemoryGen) {
+      this.deferredRetryPending = false
+    }
+    this.onRegistryCommitted(written)
+    this.devices = mergedDevices
+    this.publishPairedDevicesChange(mergedDevices)
+  }
+
+  protected onRegistryCommitted(_written: readonly DeviceEntry[]): void {}
 
   protected publishPairedDevicesChange(devices: readonly DeviceEntry[]): void {
     const structuralKey = pairedDevicesStructuralKeyOf(devices)

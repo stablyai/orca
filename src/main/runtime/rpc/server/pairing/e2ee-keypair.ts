@@ -73,14 +73,34 @@ export function loadOrCreateE2EEKeypair(userDataPath: string): E2EEKeypair {
 /** Atomically replaces any stored keypair with a fresh one. */
 export function writeNewE2EEKeypair(
   userDataPath: string,
-  write: (path: string, value: unknown) => boolean = writeDurableSecureJsonFile
+  write?: (path: string, value: unknown) => boolean
 ): E2EEKeypair {
   const keypair = nacl.box.keyPair()
   const publicKeyB64 = Buffer.from(keypair.publicKey).toString('base64')
   const secretKeyB64 = Buffer.from(keypair.secretKey).toString('base64')
 
   const data: KeypairFile = { v: KEYPAIR_VERSION, publicKeyB64, secretKeyB64 }
-  write(join(userDataPath, KEYPAIR_FILENAME), data)
+  const targetPath = join(userDataPath, KEYPAIR_FILENAME)
+  if (write) {
+    write(targetPath, data)
+  } else {
+    let published = false
+    try {
+      writeDurableSecureJsonFile(targetPath, data, {
+        onPublished: () => {
+          published = true
+        }
+      })
+    } catch (error) {
+      if (!published) {
+        throw error
+      }
+      console.error(
+        `[e2ee] Host keypair published at ${targetPath}, but post-rename sync failed:`,
+        error
+      )
+    }
+  }
 
   return { publicKey: keypair.publicKey, secretKey: keypair.secretKey, publicKeyB64 }
 }

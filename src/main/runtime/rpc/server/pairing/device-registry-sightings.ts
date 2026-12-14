@@ -16,7 +16,23 @@ const FIRST_SIGHTING_RETRY_MS = 60_000
 export class DeviceRegistrySightings extends DeviceRegistryStore {
   /** First sightings this session, kept even when their persist failed. */
   protected readonly seenDeviceIds = new Set<string>()
+  /** Primary first-pairing notifications still to deliver once after their sighting commits. */
   private readonly pendingFirstPairingNotifications = new Set<string>()
+  /** Primary first sightings not yet durably committed to disk by any save or background flush. */
+  private readonly uncommittedFirstSightings = new Set<string>()
+  private flushInFlight: Promise<void> | null = null
+
+  protected override onRegistryCommitted(written: readonly DeviceEntry[]): void {
+    // Base constructor may call load() -> save() before subclass fields initialize.
+    if (!this.uncommittedFirstSightings?.size) {
+      return
+    }
+    for (const device of written) {
+      if (device.lastSeenAt > 0) {
+        this.uncommittedFirstSightings.delete(device.deviceId)
+      }
+    }
+  }
 
   /** A paired client's offers only when `createdByDeviceId` is given; the owner's call sees every one. */
   listPendingDevices(scope: DeviceScope, createdByDeviceId?: string): DeviceEntry[] {
@@ -54,6 +70,7 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
     } catch (error) {
       // Keep the sighting in memory so any later save writes it, and retry until one lands.
       this.devices = this.devices.map((d) => (d.deviceId === deviceId ? sight(d) : d))
+      this.memoryMutationGeneration++
       this.deferredRetryPending = true
       this.scheduleLastSeenFlush(FIRST_SIGHTING_RETRY_MS)
       throw error
@@ -76,11 +93,13 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
       existing.parentDeviceId === undefined &&
       existing.forkedFrom === undefined &&
       existing.ephemeral !== true
-    if (existing.lastSeenAt === 0 || this.pendingFirstPairingNotifications.has(deviceId)) {
+    if (existing.lastSeenAt === 0 || this.uncommittedFirstSightings.has(deviceId)) {
       if (isPrimary) {
         this.pendingFirstPairingNotifications.add(deviceId)
+        this.uncommittedFirstSightings.add(deviceId)
       }
       this.updateLastSeen(deviceId, sourceClass, framing)
+      this.uncommittedFirstSightings.delete(deviceId)
       return this.pendingFirstPairingNotifications.delete(deviceId) ? existing : null
     }
     const seenAt = Date.now()
@@ -89,8 +108,9 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
         ? withDeviceSighting(seen(device, seenAt, sourceClass), seenAt, framing)
         : device
     )
+    this.memoryMutationGeneration++
     this.scheduleLastSeenFlush(LAST_SEEN_FLUSH_DELAY_MS)
-    return null
+    return this.pendingFirstPairingNotifications.delete(deviceId) ? existing : null
   }
 
   /** Upgrade a generic/date-based mobile label in memory and coalesce disk persistence with deferred sightings. */
@@ -103,6 +123,7 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
     this.devices = this.devices.map((device) =>
       device.deviceId === deviceId ? { ...device, name: nextName } : device
     )
+    this.memoryMutationGeneration++
     this.deferredRetryPending = true
     this.scheduleLastSeenFlush(LAST_SEEN_FLUSH_DELAY_MS)
     this.publishPairedDevicesChange(this.devices)
@@ -111,13 +132,46 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
 
   private scheduleLastSeenFlush(delayMs: number): void {
     if (!this.pendingLastSeenFlush) {
-      this.pendingLastSeenFlush = setTimeout(() => this.flushPendingLastSeen(), delayMs)
+      this.pendingLastSeenFlush = setTimeout(() => {
+        void this.flushPendingLastSeenAsync()
+      }, delayMs)
       this.pendingLastSeenFlush.unref?.()
     }
   }
 
-  flushPendingLastSeen(): void {
+  /** Runs deferred flushes off the event loop so slow disk/network sync never pauses active sockets. */
+  private async flushPendingLastSeenAsync(): Promise<void> {
     if (!this.pendingLastSeenFlush) {
+      return
+    }
+    this.cancelPendingLastSeenFlush()
+    if (this.flushInFlight) {
+      this.scheduleLastSeenFlush(LAST_SEEN_FLUSH_DELAY_MS)
+      return
+    }
+    const task = (async () => {
+      try {
+        await this.saveDeferredAsync()
+      } catch (error) {
+        console.error('[runtime] Failed to persist device lastSeen:', error)
+        if (this.deferredRetryPending) {
+          this.scheduleLastSeenFlush(FIRST_SIGHTING_RETRY_MS)
+        }
+      }
+    })()
+    this.flushInFlight = task
+    try {
+      await task
+    } finally {
+      if (this.flushInFlight === task) {
+        this.flushInFlight = null
+      }
+    }
+  }
+
+  /** Synchronous flush for explicit teardown/restart; supersedes any in-flight async flush. */
+  flushPendingLastSeen(): void {
+    if (!this.pendingLastSeenFlush && !this.flushInFlight) {
       return
     }
     this.cancelPendingLastSeenFlush()

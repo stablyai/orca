@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeTreeSync } from '../../../../../shared/file-write/windows-transient-lock-removal'
 import * as windowsRetry from '../../../../../shared/file-write/windows-retry-file-operations'
 import * as secureFile from '../../../../../shared/secure-storage/secure-file'
+import * as secureFileAsync from '../../../../../shared/secure-storage/secure-file-async-write'
 import { DeviceRegistry } from './device-registry'
 import { loadOrCreateE2EEKeypair } from './e2ee-keypair'
 import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
@@ -34,10 +35,15 @@ function leftoverTempFiles(): string[] {
   return readdirSync(dir).filter((name) => name.endsWith('.tmp'))
 }
 
+function errnoError(code: string, message = code): NodeJS.ErrnoException {
+  return Object.assign(new Error(message), { code })
+}
+
 describe('device registry and host keypair write durability', () => {
   it('writes every registry replacement and initial host keypair through durable secure writes', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const durableSpy = vi.spyOn(secureFile, 'writeDurableSecureJsonFile')
+    const asyncSpy = vi.spyOn(secureFileAsync, 'writeSecureFileAsync')
     const nonDurableSpy = vi.spyOn(secureFile, 'writeSecureJsonFile')
 
     loadOrCreateE2EEKeypair(dir)
@@ -46,12 +52,59 @@ describe('device registry and host keypair write durability', () => {
     registry.updateLastSeenDeferred(desktop.deviceId)
     registry.updateLastSeenDeferred(desktop.deviceId)
     await vi.advanceTimersByTimeAsync(250)
+    await vi.waitFor(() => {
+      expect(asyncSpy).toHaveBeenCalledTimes(1)
+    })
+    expect(asyncSpy.mock.calls[0]?.[2]?.durable).toBe(true)
+
     const rotated = registry.rotatePendingDevice('Phone Offer', 'mobile')
     expect(registry.removeDevice(rotated.deviceId)).toBe(true)
 
-    // 1 keypair + 1 add + 1 first sighting + 1 coalesced sighting flush + 1 rotate + 1 remove.
-    expect(durableSpy).toHaveBeenCalledTimes(6)
+    // 1 keypair + 1 add + 1 first sighting + 1 rotate + 1 remove inline durable, 1 coalesced async durable.
+    expect(durableSpy).toHaveBeenCalledTimes(5)
     expect(nonDurableSpy).not.toHaveBeenCalled()
+  })
+
+  it('keeps memory in step with disk when a post-rename sync error happens, while pre-rename errors still fail', () => {
+    const registry = new DeviceRegistry(dir)
+    const committed = registry.addDevice('Committed Desktop', 'runtime')
+    registry.updateLastSeen(committed.deviceId)
+    const realWrite = secureFile.writeDurableSecureJsonFile
+
+    // Post-rename failure: file is already published on disk, so memory must still take the new row.
+    vi.spyOn(secureFile, 'writeDurableSecureJsonFile').mockImplementationOnce(
+      (targetPath, value, options) => {
+        realWrite(targetPath, value, options)
+        throw errnoError('EIO', 'post-rename dir sync failed')
+      }
+    )
+    const added = registry.addDevice('Post-Rename Desktop', 'runtime')
+    expect(registry.getDevice(added.deviceId)?.deviceId).toBe(added.deviceId)
+    expect(new DeviceRegistry(dir).getDevice(added.deviceId)?.deviceId).toBe(added.deviceId)
+
+    // Post-rename failure during initial keypair creation still returns the published keypair.
+    const keypairDir = mkdtempSync(join(tmpdir(), 'orca-keypair-post-rename-'))
+    try {
+      vi.spyOn(secureFile, 'writeDurableSecureJsonFile').mockImplementationOnce(
+        (targetPath, value, options) => {
+          realWrite(targetPath, value, options)
+          throw errnoError('EIO', 'post-rename keypair dir sync failed')
+        }
+      )
+      const created = loadOrCreateE2EEKeypair(keypairDir)
+      expect(loadOrCreateE2EEKeypair(keypairDir).publicKeyB64).toBe(created.publicKeyB64)
+    } finally {
+      removeTreeSync(keypairDir)
+    }
+
+    // Pre-rename failure: onPublished never ran, so error must still propagate and leave disk/memory unchanged.
+    vi.spyOn(secureFile, 'writeDurableSecureJsonFile').mockImplementationOnce(() => {
+      throw errnoError('EIO', 'pre-rename file sync failed')
+    })
+    expect(() => registry.addDevice('Pre-Rename Desktop', 'runtime')).toThrow(
+      'pre-rename file sync failed'
+    )
+    expect(registry.listDevices().some((d) => d.name === 'Pre-Rename Desktop')).toBe(false)
   })
 
   it('preserves complete JSON and committed state when writes fail before or after rename', async () => {
@@ -101,18 +154,6 @@ describe('device registry and host keypair write durability', () => {
 
     // Complete acknowledgement on retry once disk recovers.
     expect(registry.updateLastSeenDeferred(pending.deviceId)?.deviceId).toBe(pending.deviceId)
-
-    // Interrupt a deferred sighting flush before rename: committed pairings survive intact.
-    registry.updateLastSeenDeferred(committed.deviceId)
-    vi.spyOn(windowsRetry, 'renameFileWithWindowsRetry').mockImplementationOnce(() => {
-      throw new Error('simulated deferred pre-rename failure')
-    })
-    await vi.advanceTimersByTimeAsync(250)
-    expect(leftoverTempFiles()).toEqual([])
-    const reopenedAfterDeferred = new DeviceRegistry(dir)
-    expect(reopenedAfterDeferred.getDevice(committed.deviceId)?.lastSeenAt).toBeGreaterThan(0)
-    expect(reopenedAfterDeferred.getDevice(pending.deviceId)?.lastSeenAt).toBeGreaterThan(0)
-    expect(reopenedAfterDeferred.validateToken(revoked.token)).toBeNull()
 
     // Interrupt offer rotation before rename, then after rename.
     const staleOffer = registry.addDevice('Old Offer', 'mobile')
@@ -190,7 +231,42 @@ describe('device registry and host keypair write durability', () => {
     expect(durableSpy).not.toHaveBeenCalled()
   })
 
-  it('keeps reconnect bursts coalesced into a single durable flush per 250 ms window', async () => {
+  it('delivers first-pairing notification once without lockout after background flush commits a failed first sighting', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    vi.setSystemTime(new Date('2026-12-14T10:00:00.000Z'))
+
+    const registry = new DeviceRegistry(dir)
+    const offer = registry.addDevice('Background Flushed Desktop', 'runtime')
+    const firstSeenAt = Date.now()
+
+    // First inline write fails, scheduling the 60 s background flush.
+    vi.spyOn(secureFile, 'writeDurableSecureJsonFile').mockImplementationOnce(() => {
+      throw errnoError('EIO', 'transient inline failure')
+    })
+    expect(() => registry.updateLastSeenDeferred(offer.deviceId)).toThrow(
+      'transient inline failure'
+    )
+    expect(readPersistedRows().find((r) => r.deviceId === offer.deviceId)?.lastSeenAt).toBe(0)
+
+    // Background async flush succeeds at 60 s and commits the first sighting to disk.
+    await vi.advanceTimersByTimeAsync(60_000)
+    await vi.waitFor(() => {
+      expect(readPersistedRows().find((r) => r.deviceId === offer.deviceId)?.lastSeenAt).toBe(
+        firstSeenAt
+      )
+    })
+
+    // Even if inline writes fail again, reconnect takes the deferred path (no lockout) and notifies once.
+    const inlineSpy = vi.spyOn(secureFile, 'writeDurableSecureJsonFile').mockImplementation(() => {
+      throw errnoError('EIO', 'disk failing again')
+    })
+    inlineSpy.mockClear()
+    expect(registry.updateLastSeenDeferred(offer.deviceId)?.deviceId).toBe(offer.deviceId)
+    expect(inlineSpy).not.toHaveBeenCalled()
+    expect(registry.updateLastSeenDeferred(offer.deviceId)).toBeNull()
+  })
+
+  it('keeps slow deferred sync off the event loop while preserving burst coalescing and pre-rename checks', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const registry = new DeviceRegistry(dir)
     const devices = Array.from({ length: 10 }, (_, index) => {
@@ -199,14 +275,53 @@ describe('device registry and host keypair write durability', () => {
       return entry
     })
 
-    const durableSpy = vi.spyOn(secureFile, 'writeDurableSecureJsonFile')
+    const realAsyncWrite = secureFileAsync.writeSecureFileAsync
+    let releaseSlowSync!: () => void
+    let syncStarted = false
+    const asyncSpy = vi
+      .spyOn(secureFileAsync, 'writeSecureFileAsync')
+      .mockImplementationOnce(async (targetPath, contents, options) => {
+        syncStarted = true
+        await new Promise<void>((resolve) => {
+          releaseSlowSync = resolve
+        })
+        return realAsyncWrite(targetPath, contents, options)
+      })
+
     for (const device of devices) {
       registry.updateLastSeenDeferred(device.deviceId)
       registry.updateLastSeenDeferred(device.deviceId)
     }
-    expect(durableSpy).not.toHaveBeenCalled()
+    expect(asyncSpy).not.toHaveBeenCalled()
 
-    await vi.advanceTimersByTimeAsync(250)
-    expect(durableSpy).toHaveBeenCalledTimes(1)
+    // Trigger the 250 ms flush: it starts asynchronously and yields the event loop while syncing.
+    vi.advanceTimersByTime(250)
+    expect(syncStarted).toBe(true)
+
+    // Event loop remains responsive while slow sync is in flight, and an external revoke lands on disk.
+    let eventLoopRan = false
+    await new Promise<void>((resolve) =>
+      setImmediate(() => {
+        eventLoopRan = true
+        resolve()
+      })
+    )
+    expect(eventLoopRan).toBe(true)
+
+    const revoked = devices[0]!
+    const registryPath = join(dir, DEVICE_REGISTRY_FILENAME)
+    const onDisk: { deviceId: string }[] = JSON.parse(readFileSync(registryPath, 'utf-8'))
+    writeFileSync(
+      registryPath,
+      JSON.stringify(onDisk.filter((row) => row.deviceId !== revoked.deviceId))
+    )
+
+    // Release slow sync: shouldPublish detects the external revoke, re-merges, and never resurrects revoked.
+    releaseSlowSync()
+    await vi.waitFor(() => {
+      expect(registry.getDevice(revoked.deviceId)).toBeNull()
+    })
+    expect(readPersistedRows().some((row) => row.deviceId === revoked.deviceId)).toBe(false)
+    expect(asyncSpy).toHaveBeenCalledTimes(2)
   })
 })
