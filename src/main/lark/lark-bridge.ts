@@ -13,7 +13,7 @@ import {
   openLarkGroupThread,
   type ActiveLarkTurnUi
 } from './lark-bridge-delivery'
-import { patchResolvedLarkPromptCard, postLarkPromptCard } from './lark-prompt-delivery'
+import { answerLarkPrompt, handleLarkPromptEvent, retireLarkPrompts } from './lark-prompt-delivery'
 import { buildStatusCard } from './lark-cards'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import { LarkReplyDrainer, larkReplyAccount } from './lark-reply-drainer'
@@ -207,31 +207,17 @@ export class LarkBridge {
     }
   }
 
-  async answerPrompt(
-    prompt: LarkPendingPrompt,
-    optionId: string,
-    actorOpenId: string
-  ): Promise<boolean> {
-    const seam = this.deps.seam()
-    const delivery = seam
-      ? await seam.answer(
-          this.deps.host(),
-          { source: 'lark', externalId: prompt.externalId },
-          prompt.promptId,
-          optionId
-        )
-      : null
-    if (delivery?.outcome !== 'accepted') {
-      return false
-    }
-    void patchResolvedLarkPromptCard(
-      this.deps.getClient(prompt.appId),
+  answerPrompt(prompt: LarkPendingPrompt, optionId: string, actorOpenId: string): Promise<boolean> {
+    return answerLarkPrompt({
+      seam: this.deps.seam(),
+      host: this.deps.host,
+      client: this.deps.getClient(prompt.appId),
+      router: this.deps.getRouter(),
+      resolveActorName: this.deps.resolveActorName,
       prompt,
       optionId,
-      actorOpenId,
-      this.deps.resolveActorName
-    )
-    return true
+      actorOpenId
+    })
   }
 
   async cancelConversation(appId: string, externalId: string): Promise<boolean> {
@@ -260,9 +246,28 @@ export class LarkBridge {
     const { externalId } = event.conversation
     const parsed = parseLarkConversationExternalId(externalId)
     const client = parsed ? this.deps.getClient(parsed.appId) : null
+    if (!parsed || !client) {
+      return
+    }
+    if (event.kind === 'prompt') {
+      await handleLarkPromptEvent({
+        client,
+        router: this.deps.getRouter(),
+        stateStore: this.deps.stateStore,
+        getBotNameForApp: this.deps.getBotNameForApp,
+        replyInThreadDisabled: this.replyInThreadDisabled,
+        appId: parsed.appId,
+        activeTarget: this.turns.get(externalId)?.[0],
+        event
+      })
+      return
+    }
+    if (event.kind === 'turn-ended') {
+      await retireLarkPrompts(client, this.deps.getRouter().takePendingPrompts(externalId))
+    }
     const queue = this.turns.get(externalId)
     const turn = queue?.[0]
-    if (!parsed || !client || !queue || !turn) {
+    if (!queue || !turn) {
       return
     }
     if (event.kind === 'activity') {
@@ -279,19 +284,6 @@ export class LarkBridge {
         stopValue: { action: 'stop', externalId }
       })
       await client.patchCardMessage(cardTurn.statusMessageId, card).catch(() => undefined)
-      return
-    }
-    if (event.kind === 'prompt' && !event.answered) {
-      const registered = await postLarkPromptCard(
-        client,
-        turn,
-        externalId,
-        event.prompt,
-        this.replyInThreadDisabled
-      )
-      if (registered) {
-        this.deps.getRouter().registerPendingPrompt(registered)
-      }
       return
     }
     if (event.kind === 'turn-ended') {
