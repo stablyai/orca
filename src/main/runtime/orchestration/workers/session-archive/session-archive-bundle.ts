@@ -7,7 +7,7 @@ import { offlineGitEnv } from '../../../../git/command-runner/git-environment/gi
 import { SESSION_ARCHIVE_BUNDLE_FILE } from './session-archive-manifest'
 import { captureWorktree, deleteRefs, git, gitOrNull, type PackedRepo } from './session-archive-git'
 
-const MAX_BUNDLE_BYTES = 500 * 1024 * 1024
+export const MAX_BUNDLE_BYTES = 500 * 1024 * 1024
 // Object sizes on disk only estimate a bundle's; this close to the cap the real bundle decides.
 const SIZE_ESTIMATE_MARGIN = 0.8
 const LS_REMOTE_TIMEOUT_MS = 15_000

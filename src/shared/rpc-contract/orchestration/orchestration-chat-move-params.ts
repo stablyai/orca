@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { folderNameSegment } from './orchestration-workspace-move-params'
 
 const archiveId = () => z.string().regex(/^[A-Za-z0-9_-]{1,128}$/)
 
@@ -26,7 +27,9 @@ export const ChatMoveParams = lazyZodSchema(() =>
     /** The project on the target; defaults to the chat's own project, by name. */
     repo: z.string().min(1).optional(),
     /** Move a chat in a turn: the turn is cut, and the agent resumes from where it stopped. */
-    force: z.boolean().optional()
+    force: z.boolean().optional(),
+    /** A workspace move's rebuilt worktree on the target, which the chat opens in. */
+    worktreeName: folderNameSegment().optional()
   })
 )
 
@@ -49,7 +52,9 @@ export const ChatArchiveRestoreParams = lazyZodSchema(() =>
     generation: z.number().int().nonnegative(),
     repo: z.string().min(1).optional(),
     name: z.string().min(1).max(512).optional(),
-    options: z.record(z.string(), z.string()).optional()
+    options: z.record(z.string(), z.string()).optional(),
+    /** A workspace move's rebuilt worktree on the target, which the chat opens in. */
+    worktreeName: folderNameSegment().optional()
   })
 )
 

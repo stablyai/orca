@@ -1126,7 +1126,7 @@
       "handOffToAgent": "To an agent",
       "handOffToBot": "To a bot",
       "moveToComputer": "Move to computer…",
-      "moveToComputerMessage": "The branch with its uncommitted files and the chat with its history move there; a running agent stops and resumes there. This workspace, its files and other terminals stay here."
+      "moveToComputerMessage": "The workspace moves there with its uncommitted files, its chats with their history and its terminals; the target is checked first. It is removed here once it opens there, and stays if anything fails."
     },
     "workspaceRenameSheet": {
       "title": "Rename Workspace",
@@ -3914,7 +3914,11 @@
       "moved": "Chat moved to {{name}}",
       "failed": "The chat was not moved: {{reason}}",
       "moveToHost": "Move to host…",
-      "pickHost": "Move this chat to"
+      "pickHost": "Move this chat to",
+      "workspaceMoving": "Moving the workspace to {{name}}…",
+      "workspaceMoved": "Workspace moved to {{name}}",
+      "workspaceFailed": "The workspace was not moved: {{reason}}",
+      "pickHostWorkspace": "Move this workspace to"
     },
     "terminalSelection": {
       "selectAll": "Select all"

@@ -4,12 +4,12 @@ import { copyPath } from '../../../../../shared/copy-path'
 import { encodeClaudeProjectPath } from '../../../../ai-vault/scanners/claude/claude-project-dir-encoding'
 import {
   SESSION_ARCHIVE_TRANSCRIPT_DIR,
-  type SessionArchiveManifest,
+  type ConversationArchiveManifest,
   type SessionArchiveTranscriptFile
 } from './session-archive-manifest'
 import { sha256File } from './session-archive-store'
 
-export type TranscriptRoot = SessionArchiveManifest['transcript']['root']
+export type TranscriptRoot = ConversationArchiveManifest['transcript']['root']
 
 /** Where this host's agents keep history: the shared stores every account home links into. */
 export type AgentHistoryRoots = { claudeProjects: string; codexSessions: string }
@@ -89,7 +89,7 @@ function transcriptRelative(root: TranscriptRoot, transcriptPath: string): strin
 export async function restoreTranscript(args: {
   turnDir: string
   roots: AgentHistoryRoots
-  manifest: SessionArchiveManifest
+  manifest: ConversationArchiveManifest
   targetCwd: string
 }): Promise<string> {
   const { transcript, files } = args.manifest

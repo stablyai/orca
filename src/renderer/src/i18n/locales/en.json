@@ -26706,10 +26706,7 @@
       },
       "hostMove": {
         "moveToComputer": "Move to computer…",
-        "folder": "A folder workspace has no branch to carry; only git workspaces move",
         "agentNotMovable": "Only a Claude or Codex agent with a conversation moves to another computer",
-        "noChat": "No Claude or Codex chat here: a workspace moves with its chat",
-        "manyChats": "{{count}} chats here: right-click the agent to move",
         "confirmTitle": "Move to {{name}}?",
         "confirmDescription": "“{{chat}}” and its workspace move to {{name}}.",
         "moves": "Moves",
@@ -26720,7 +26717,21 @@
         "stays": "Stays here",
         "staysWorkspace": "This workspace and its files; delete it once you no longer need it",
         "staysTabs": "Other terminals, editors and browser tabs; the chat’s own tab closes",
-        "confirm": "Move"
+        "confirm": "Move",
+        "movesFolder": "The folder’s files, except ignored and secret-looking ones, into the same project group there",
+        "movesChats": "{{count}} Claude or Codex chats with their full history, resumed there",
+        "movesTerminals": "Its terminals close here and open fresh there",
+        "afterwards": "Afterwards",
+        "removedFolder": "This workspace is removed here once it opens there; its folder stays on disk",
+        "removedWorktree": "This workspace is removed here once it opens there; its branch stays",
+        "keptOnFailure": "If the move or a chat fails, the workspace stays here as it is",
+        "workspaceDescription": "This workspace moves to {{name}}. {{name}} is checked first; if it cannot take the workspace, nothing moves.",
+        "folderChats": "Chats move only with git workspaces: close this folder's chats first",
+        "workspaceMoving": "Moving the workspace to {{name}}…",
+        "workspaceMovedBranch": "It is on branch {{branch}} there.",
+        "workspaceMovedChats": "{{count}} chats resumed there.",
+        "workspaceMoved": "Workspace moved to {{name}}",
+        "workspaceFailed": "The workspace was not moved: {{reason}}"
       }
     },
     "notes": {

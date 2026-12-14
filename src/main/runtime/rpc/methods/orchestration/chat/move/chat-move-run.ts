@@ -3,16 +3,13 @@ import { randomUUID } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import { getAppEnvironment } from '../../../../../../../shared/app-lifecycle/app-environment'
 
-/** The Run this Orca made for its chat moves, by id, so no other Run with that objective takes them. */
+/** The Run this Orca made for its chat (or workspace) moves, by id, so no other Run with that objective takes them. */
 export async function chatMoveRunId(
   exists: (runId: string) => boolean,
-  create: () => string
+  create: () => string,
+  fileName = 'chat-move-run.json'
 ): Promise<string> {
-  const file = join(
-    getAppEnvironment().getPath('userData'),
-    'session-archive',
-    'chat-move-run.json'
-  )
+  const file = join(getAppEnvironment().getPath('userData'), 'session-archive', fileName)
   const stored = await readRunId(file)
   if (stored && exists(stored)) {
     return stored

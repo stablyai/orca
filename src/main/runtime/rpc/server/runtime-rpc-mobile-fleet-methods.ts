@@ -43,9 +43,10 @@ const MOBILE_FLEET_RPC_METHODS = [
   'orchestration.joinablePoolUpdate',
   'orchestration.joinablePoolInstallCommand',
   'orchestration.joinablePoolUpgradeCommand',
-  // Move to computer: a workspace's or chat's one conversation to another paired computer.
+  // Move to computer: a whole workspace, or one chat, to another paired computer.
   'orchestration.workerMoveTargets',
   'orchestration.chatMove',
+  'orchestration.workspaceMove',
   // A chat's Workers sheet: move a worker, or start one (here or in a pool) as the chat.
   'orchestration.workerMove',
   'orchestration.chatWorkerStart'

@@ -181,7 +181,8 @@ async function runChatMove(
       generation: move.generation,
       ...(repo ? { repo } : {}),
       ...(sealed.name ? { name: sealed.name } : {}),
-      ...(sealed.options ? { options: sealed.options } : {})
+      ...(sealed.options ? { options: sealed.options } : {}),
+      ...(params.worktreeName ? { worktreeName: params.worktreeName } : {})
     }
     restoreSent = true
     const restored = await onHost<ChatRestoreReceipt>(runtime, to, {

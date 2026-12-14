@@ -41,7 +41,8 @@ export type WorkerTurnArchiveInput = {
   baseBranch: string | null
   repoSelector: string | null
   launch: SessionArchiveManifest['launch']
-  session: WorkerResumeSession
+  /** Null for a workspace move's own archive: the worktree alone, no conversation. */
+  session: WorkerResumeSession | null
   unsentMail: SessionArchiveManifest['unsentMail']
   /** False once the agent left the rest this turn was captured at; such a capture is torn. */
   stillAtFence: () => boolean
@@ -116,11 +117,12 @@ async function packTurnSafely(input: WorkerTurnArchiveInput): Promise<WorkerTurn
 
 async function packTurn(input: WorkerTurnArchiveInput): Promise<WorkerTurnArchiveResult> {
   const record = getSessionArchiveDispatch(input.db, input.dispatchId)
-  const root = transcriptRootForAgent(input.session.agent)
+  const { session } = input
+  const root = session ? transcriptRootForAgent(session.agent) : null
   if (!record) {
     return skipped('not_tracked')
   }
-  if (!root) {
+  if (session && !root) {
     return skipped('unsupported_agent')
   }
   if (record.state !== 'active') {
@@ -130,16 +132,19 @@ async function packTurn(input: WorkerTurnArchiveInput): Promise<WorkerTurnArchiv
   const dispatchDir = dispatchArchiveDir(archiveRoot, record.task_id, input.dispatchId)
   const staging = await beginTurn(dispatchDir)
   try {
-    const { providerSession } = input.session
+    const providerSession = session?.providerSession ?? null
     // Capture first, while the agent rests; the slow bundle and checksums follow.
     const repo = await captureWorktree(input.worktreePath, staging, input.baseBranch)
-    const transcript = await packTranscript({
-      staging,
-      root,
-      sessionId: providerSession.id,
-      transcriptPath: requireTranscriptPath(input.session),
-      roots: input.roots
-    })
+    const transcript =
+      session && providerSession && root
+        ? await packTranscript({
+            staging,
+            root,
+            sessionId: providerSession.id,
+            transcriptPath: requireTranscriptPath(session),
+            roots: input.roots
+          })
+        : null
     if (!input.stillAtFence()) {
       await abandonTurn(staging)
       return skipped('moved_on')
@@ -157,7 +162,7 @@ async function packTurn(input: WorkerTurnArchiveInput): Promise<WorkerTurnArchiv
     if (
       basis === null &&
       previous &&
-      sameTurnContent(previous.manifest, repo.tree, transcript.digest)
+      sameTurnContent(previous.manifest, repo.tree, transcript?.digest ?? null)
     ) {
       await abandonTurn(staging)
       return skipped('unchanged')
@@ -179,12 +184,13 @@ async function packTurn(input: WorkerTurnArchiveInput): Promise<WorkerTurnArchiv
       turn,
       packedAt: new Date().toISOString(),
       launch: input.launch,
-      providerSessionId: providerSession.id,
-      providerSessionKey: providerSession.key,
-      cwd: providerSession.cwd ?? input.worktreePath,
+      providerSessionId: providerSession?.id ?? null,
+      providerSessionKey: providerSession?.key ?? null,
+      cwd: providerSession?.cwd ?? input.worktreePath,
       repoSelector: input.repoSelector,
       repo: packed,
-      transcript: { root, files: transcript.files, digest: transcript.digest },
+      transcript:
+        transcript && root ? { root, files: transcript.files, digest: transcript.digest } : null,
       unsentMail: input.unsentMail,
       files: await checksumTurnFiles(staging)
     }
@@ -201,8 +207,12 @@ async function packTurn(input: WorkerTurnArchiveInput): Promise<WorkerTurnArchiv
   }
 }
 
-function sameTurnContent(previous: SessionArchiveManifest, tree: string, digest: string): boolean {
-  return previous.repo.tree === tree && previous.transcript.digest === digest
+function sameTurnContent(
+  previous: SessionArchiveManifest,
+  tree: string,
+  digest: string | null
+): boolean {
+  return previous.repo.tree === tree && (previous.transcript?.digest ?? null) === digest
 }
 
 function requireTranscriptPath(session: WorkerResumeSession): string {

@@ -30,7 +30,6 @@ import { isRemoteExecutionHostId } from '../../../src/shared/execution-host/exec
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
 import { useMobileChatMove } from '../session/chat-move/use-mobile-chat-move'
-import { workspaceChatMoveSource } from './workspace-actions/workspace-chat-move-source'
 
 // The sheet's one muted line: the project, then the branch when the name doesn't already say it.
 function workspaceSubjectLine(row: Worktree): string {
@@ -111,12 +110,15 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
   // The desktop coordinates the move, so only its own workspaces offer it.
   const chatMove = useMobileChatMove({
     client,
-    source: actionTarget && !actionServer.server ? workspaceChatMoveSource(actionTarget) : null,
+    source:
+      actionTarget && !actionServer.server
+        ? { kind: 'workspace', worktreeId: actionTarget.worktreeId }
+        : null,
     showToast: moveToast.showToast,
     label: t('hostScreen.hostScreenOverlays.moveToComputer', 'Move to computer…'),
     pickerMessage: t(
       'hostScreen.hostScreenOverlays.moveToComputerMessage',
-      'The branch with its uncommitted files and the chat with its history move there; a running agent stops and resumes there. This workspace, its files and other terminals stay here.'
+      'The workspace moves there with its uncommitted files, its chats with their history and its terminals; the target is checked first. It is removed here once it opens there, and stays if anything fails.'
     ),
     onMoved: () => void catalog.fetchWorktrees({ allowDuringModal: true })
   })

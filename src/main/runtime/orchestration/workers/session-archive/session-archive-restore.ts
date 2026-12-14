@@ -1,5 +1,6 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationError } from '../../orchestration-error'
+import { composeWorktreeId } from '../../../../../shared/worktree/id'
 import type { RuntimeRepoSelector } from '../../../workspaces/catalog/runtime-repo-selector'
 import {
   applySnapshot,
@@ -9,6 +10,7 @@ import {
 } from './session-archive-git'
 import {
   SESSION_ARCHIVE_BUNDLE_FILE,
+  type ConversationArchiveManifest,
   type SessionArchiveManifest
 } from './session-archive-manifest'
 import { dispatchArchiveDir, openSessionArchiveRoot, readLatestTurn } from './session-archive-store'
@@ -19,20 +21,19 @@ export type SessionArchiveRestoreRuntime = Pick<
   'createManagedWorktree' | 'showRepo'
 >
 
-export type RestoredSession = {
+export type RestoredWorktree = {
   worktreeId: string
   cwd: string
   branch: string
   manifest: SessionArchiveManifest
+}
+
+export type RestoredSession = RestoredWorktree & {
+  manifest: ConversationArchiveManifest
   transcriptPath: string
 }
 
-/**
- * Rebuilds a worker's place on this host from its newest whole archived turn: a new branch at the
- * archived head, a new worktree on it (setup runs on that tree), the uncommitted work laid back,
- * and the agent's transcript where this host's agent resumes it.
- */
-export async function restoreSessionArchive(args: {
+type RestoreArgs = {
   runtime: SessionArchiveRestoreRuntime
   userDataPath: string
   roots: AgentHistoryRoots
@@ -45,7 +46,63 @@ export async function restoreSessionArchive(args: {
   worktreeName: string
   /** Checked before anything is made here: this host can run the archived agent. */
   acceptsAgent: (agent: string) => boolean
-}): Promise<RestoredSession> {
+}
+
+/**
+ * Rebuilds a worker's place on this host from its newest whole archived turn: a new branch at the
+ * archived head, a new worktree on it (setup runs on that tree), the uncommitted work laid back,
+ * and the agent's transcript where this host's agent resumes it.
+ */
+export async function restoreSessionArchive(args: RestoreArgs): Promise<RestoredSession> {
+  const check = (manifest: SessionArchiveManifest) =>
+    conversationManifestOf(manifest, args.dispatchId)
+  return rebuildArchivedWorktree(args, check, async (latest) => {
+    const manifest = conversationManifestOf(latest.manifest, args.dispatchId)
+    const transcriptPath = await restoreTranscript({
+      turnDir: latest.dir,
+      roots: args.roots,
+      manifest,
+      targetCwd: latest.cwd
+    })
+    return { manifest, transcriptPath }
+  })
+}
+
+/**
+ * Rebuilds a moved workspace's worktree on this host from its archive, which carries no
+ * conversation: the branch at the archived head with the uncommitted work laid back.
+ */
+export function restoreWorkspaceArchive(
+  args: Omit<RestoreArgs, 'roots' | 'acceptsAgent'>
+): Promise<RestoredWorktree> {
+  return rebuildArchivedWorktree(
+    { ...args, acceptsAgent: () => true },
+    () => undefined,
+    async () => ({})
+  )
+}
+
+function conversationManifestOf(
+  manifest: SessionArchiveManifest,
+  dispatchId: string
+): ConversationArchiveManifest {
+  const { providerSessionId, providerSessionKey, transcript } = manifest
+  if (providerSessionId === null || providerSessionKey === null || transcript === null) {
+    throw new OrchestrationError(
+      'session_archive_missing',
+      `The archive of Dispatch ${dispatchId} carries no conversation to resume. No effects were applied.`,
+      { effectsApplied: false }
+    )
+  }
+  return { ...manifest, providerSessionId, providerSessionKey, transcript }
+}
+
+async function rebuildArchivedWorktree<Extra extends object>(
+  args: Omit<RestoreArgs, 'roots'>,
+  /** Refuses an archive this restore cannot use, before anything is made here. */
+  check: (manifest: SessionArchiveManifest) => unknown,
+  finish: (turn: { dir: string; cwd: string; manifest: SessionArchiveManifest }) => Promise<Extra>
+): Promise<RestoredWorktree & Extra> {
   const root = await openSessionArchiveRoot(args.userDataPath)
   const latest = await readLatestTurn(dispatchArchiveDir(root, args.taskId, args.dispatchId))
   if (!latest) {
@@ -57,6 +114,14 @@ export async function restoreSessionArchive(args: {
   }
   const { manifest, dir } = latest
   refuseForeignTurn(manifest, args)
+  if (manifest.workspace === 'folder') {
+    throw new OrchestrationError(
+      'session_archive_missing',
+      `The archive of Dispatch ${args.dispatchId} holds a folder, not a worktree. No effects were applied.`,
+      { effectsApplied: false }
+    )
+  }
+  check(manifest)
   if (!args.acceptsAgent(manifest.launch.agent)) {
     throw new OrchestrationError(
       'worker_agent_unavailable',
@@ -79,20 +144,15 @@ export async function restoreSessionArchive(args: {
     earlier?.branch ??
     (await prepareRestoreBranch(repo.path, dir, manifest.repo, args.worktreeName))
   const created = earlier
-    ? { worktree: { id: `${repo.id}::${earlier.path}`, path: earlier.path } }
+    ? { worktree: { id: composeWorktreeId(repo.id, earlier.path), path: earlier.path } }
     : await createOnBranch(args, repoSelector, branch, repo.path)
   const cwd = created.worktree.path
   try {
     if (!earlier?.dirty) {
       await applySnapshot(cwd, manifest.repo)
     }
-    const transcriptPath = await restoreTranscript({
-      turnDir: dir,
-      roots: args.roots,
-      manifest,
-      targetCwd: cwd
-    })
-    return { worktreeId: created.worktree.id, cwd, branch, manifest, transcriptPath }
+    const extra = await finish({ dir, cwd, manifest })
+    return { worktreeId: created.worktree.id, cwd, branch, manifest, ...extra }
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
     // The worktree holds the archived commits; it is named so a person can finish or remove it.
@@ -129,7 +189,7 @@ async function createOnBranch(
 }
 
 /** The turn must be the one asked for, under a generation not newer than this placement's, whole. */
-function refuseForeignTurn(
+export function refuseForeignTurn(
   manifest: SessionArchiveManifest,
   request: { taskId: string; dispatchId: string; generation: number }
 ): void {

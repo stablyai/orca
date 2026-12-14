@@ -969,6 +969,14 @@ import {
   WorkerTransferReceiveParams
 } from './orchestration/orchestration-worker-transfer-params'
 import {
+  WorkspaceArchiveRestoreParams,
+  WorkspaceArchiveSealParams,
+  WorkspaceArchiveSettleParams,
+  WorkspaceMoveDescribeParams,
+  WorkspaceMoveParams,
+  WorkspaceMovePrecheckParams
+} from './orchestration/orchestration-workspace-move-params'
+import {
   PairedServerAskDecideParams,
   PairedServerAskListParams,
   PairedServerServersParams,
@@ -2529,6 +2537,12 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.workerTransferPack': WorkerTransferPackParams,
   'orchestration.workerTransferRead': WorkerTransferReadParams,
   'orchestration.workerTransferReceive': WorkerTransferReceiveParams,
+  'orchestration.workspaceArchiveRestore': WorkspaceArchiveRestoreParams,
+  'orchestration.workspaceArchiveSeal': WorkspaceArchiveSealParams,
+  'orchestration.workspaceArchiveSettle': WorkspaceArchiveSettleParams,
+  'orchestration.workspaceMove': WorkspaceMoveParams,
+  'orchestration.workspaceMoveDescribe': WorkspaceMoveDescribeParams,
+  'orchestration.workspaceMovePrecheck': WorkspaceMovePrecheckParams,
   'pairedServerAsks.decide': PairedServerAskDecideParams,
   'pairedServerAsks.list': PairedServerAskListParams,
   'pairedServerAsks.servers': PairedServerServersParams,

@@ -5,10 +5,17 @@ import { gitExecFileAsync } from '../../../../git/command-runner/git-exec-file'
 import { SESSION_ARCHIVE_BUNDLE_FILE } from './session-archive-manifest'
 
 // Untracked files that look like credentials stay on the host, as a cloud handoff leaves them.
-const SECRET_GLOBS = ['**/.env', '**/.env.*', '**/*.pem', '**/*.key', '**/*.p12', '**/*.tfvars']
+export const SECRET_GLOBS = [
+  '**/.env',
+  '**/.env.*',
+  '**/*.pem',
+  '**/*.key',
+  '**/*.p12',
+  '**/*.tfvars'
+]
 const MAX_UNTRACKED_FILE_BYTES = 20 * 1024 * 1024
 // Git has no identity in a fresh pod; the snapshot commit never leaves the archive under it.
-const SNAPSHOT_IDENTITY = {
+export const SNAPSHOT_IDENTITY = {
   GIT_AUTHOR_NAME: 'Orca',
   GIT_AUTHOR_EMAIL: 'orca@localhost',
   GIT_COMMITTER_NAME: 'Orca',

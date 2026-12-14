@@ -10,10 +10,12 @@ import type { MobileSessionTab } from '../tabs/mobile-session-tabs'
 
 type MoveTarget = { id: string; name: string | null }
 
-/** What a move carries: a native chat, or a terminal pane running Claude or Codex. */
+/** What a move carries: a native chat, a terminal pane running Claude or Codex, or a whole
+ *  workspace with its chats and terminals. */
 export type MobileChatMoveSource =
   | { kind: 'chat'; sessionId: string }
   | { kind: 'terminal'; paneKey: string; worktreeId: string }
+  | { kind: 'workspace'; worktreeId: string }
 
 export function mobileTabChatMoveSource(tab: MobileSessionTab | null): MobileChatMoveSource | null {
   return tab?.type === 'agent-session' ? { kind: 'chat', sessionId: tab.sessionId } : null
@@ -22,6 +24,9 @@ export function mobileTabChatMoveSource(tab: MobileSessionTab | null): MobileCha
 function sourceKey(source: MobileChatMoveSource | null): string | null {
   if (!source) {
     return null
+  }
+  if (source.kind === 'workspace') {
+    return `workspace:${source.worktreeId}`
   }
   return source.kind === 'chat' ? `chat:${source.sessionId}` : `pane:${source.paneKey}`
 }
@@ -49,11 +54,26 @@ const chatMoveWrite = bindDeferredRpcOperation(
   })
 )
 
+const workspaceMoveWrite = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'orchestration.workspace-move',
+    method: 'orchestration.workspaceMove',
+    acceptance: 'object-result-or-null',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant(
+      'workspace-moved',
+      z.object({ moved: z.boolean(), warnings: z.array(z.string()) }).passthrough()
+    )
+  })
+)
+
 /** This host's own entry: the chat already runs here. */
 const HERE = 'here'
 const READ_OPTIONS = { timeoutMs: 5_000, budgetSpansConnect: true }
 // A move packs, copies and rebuilds a worktree: minutes, not seconds.
 const MOVE_OPTIONS = { timeoutMs: 600_000, failWhenDisconnected: true }
+// A workspace move also moves each of its chats after the rebuild.
+const WORKSPACE_MOVE_OPTIONS = { timeoutMs: 1_800_000, failWhenDisconnected: true }
 
 /**
  * "Move to host…" for a chat: the phone's host seals it, rebuilds its worktree on the chosen paired
@@ -99,25 +119,39 @@ export function useMobileChatMove(args: {
       return
     }
     const name = to.name ?? to.id
-    showToast(t('session.chatMove.moving', 'Moving the chat to {{name}}…', { name }))
+    const workspace = chat.kind === 'workspace'
+    const failed = (reason: string): string =>
+      workspace
+        ? t('session.chatMove.workspaceFailed', 'The workspace was not moved: {{reason}}', {
+            reason
+          })
+        : t('session.chatMove.failed', 'The chat was not moved: {{reason}}', { reason })
+    showToast(
+      workspace
+        ? t('session.chatMove.workspaceMoving', 'Moving the workspace to {{name}}…', { name })
+        : t('session.chatMove.moving', 'Moving the chat to {{name}}…', { name })
+    )
     try {
-      const reply = await chatMoveWrite.request(client, { source: chat, to: to.id }, MOVE_OPTIONS)
-      if (reply.ok) {
-        onMoved?.()
+      const reply =
+        chat.kind === 'workspace'
+          ? await workspaceMoveWrite.request(
+              client,
+              { worktree: chat.worktreeId, to: to.id },
+              WORKSPACE_MOVE_OPTIONS
+            )
+          : await chatMoveWrite.request(client, { source: chat, to: to.id }, MOVE_OPTIONS)
+      if (!reply.ok) {
+        showToast(failed(reply.error.message))
+        return
       }
-      showToast(
-        reply.ok
-          ? t('session.chatMove.moved', 'Chat moved to {{name}}', { name })
-          : t('session.chatMove.failed', 'The chat was not moved: {{reason}}', {
-              reason: reply.error.message
-            })
-      )
+      onMoved?.()
+      const moved = workspace
+        ? t('session.chatMove.workspaceMoved', 'Workspace moved to {{name}}', { name })
+        : t('session.chatMove.moved', 'Chat moved to {{name}}', { name })
+      const warnings = workspaceMoveWarnings(reply.result)
+      showToast(warnings.length > 0 ? `${moved}. ${warnings.join(' ')}` : moved)
     } catch (error) {
-      showToast(
-        t('session.chatMove.failed', 'The chat was not moved: {{reason}}', {
-          reason: error instanceof Error ? error.message : String(error)
-        })
-      )
+      showToast(failed(error instanceof Error ? error.message : String(error)))
     }
   }
   const actions: ActionSheetAction[] =
@@ -135,7 +169,11 @@ export function useMobileChatMove(args: {
   const sheet = (
     <ActionSheetModal
       visible={picking !== null}
-      title={t('session.chatMove.pickHost', 'Move this chat to')}
+      title={
+        picking?.kind === 'workspace'
+          ? t('session.chatMove.pickHostWorkspace', 'Move this workspace to')
+          : t('session.chatMove.pickHost', 'Move this chat to')
+      }
       message={pickerMessage}
       actions={(targets ?? []).map((target) => ({
         id: target.id,
@@ -153,4 +191,14 @@ export function useMobileChatMove(args: {
     />
   )
   return { actions, sheet }
+}
+
+function workspaceMoveWarnings(value: unknown): string[] {
+  if (!value || typeof value !== 'object' || !('warnings' in value)) {
+    return []
+  }
+  const warnings: unknown = value.warnings
+  return Array.isArray(warnings)
+    ? warnings.filter((warning): warning is string => typeof warning === 'string')
+    : []
 }

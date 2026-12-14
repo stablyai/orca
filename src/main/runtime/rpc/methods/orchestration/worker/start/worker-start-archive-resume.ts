@@ -18,7 +18,10 @@ import { OrchestrationError } from '../../../../../orchestration/orchestration-e
 import { restoreSessionArchive } from '../../../../../orchestration/workers/session-archive/session-archive-restore'
 import { transcriptReplay } from '../../../../../orchestration/workers/session-archive/session-archive-replay'
 import { agentHistoryRoots } from '../../../../../orchestration/workers/session-archive/worker-turn-archiving'
-import type { SessionArchiveManifest } from '../../../../../orchestration/workers/session-archive/session-archive-manifest'
+import type {
+  ConversationArchiveManifest,
+  SessionArchiveManifest
+} from '../../../../../orchestration/workers/session-archive/session-archive-manifest'
 import { reopenWorkerTerminal, type ReopenedWorker } from '../follow-up/worker-follow-up-placement'
 import type { WorkerStartInput } from './worker-start-input'
 
@@ -101,7 +104,10 @@ export async function withArchiveResume<T extends WorkerStartInput>(
  * flags the worker started with (its permission mode and model), so it runs as it did before.
  */
 export function resumedSessionOf(
-  manifest: Pick<SessionArchiveManifest, 'launch' | 'providerSessionKey' | 'providerSessionId'>,
+  manifest: Pick<
+    ConversationArchiveManifest,
+    'launch' | 'providerSessionKey' | 'providerSessionId'
+  >,
   restored: { cwd: string; transcriptPath: string },
   /** This host's own args for the archived agent: its permission policy. */
   hostArgs: (agent: TuiAgent) => string

@@ -60,7 +60,7 @@ export async function restoreChatHere(
     taskId: params.taskId,
     dispatchId: params.dispatchId,
     generation: params.generation,
-    worktreeName: `chat-${params.dispatchId.slice(-8)}`,
+    worktreeName: params.worktreeName ?? `chat-${params.dispatchId.slice(-8)}`,
     acceptsAgent: (agent) => agent === 'claude' || agent === 'codex'
   })
   const agent = restored.manifest.launch.agent

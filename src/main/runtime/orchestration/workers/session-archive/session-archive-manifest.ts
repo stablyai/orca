@@ -39,8 +39,11 @@ export const SessionArchiveManifest = lazyZodSchema(() => {
       /** The agent's own launch flags (permission mode, model); a resume elsewhere launches with them. */
       agentArgs: z.string().nullable().optional()
     }),
-    providerSessionId: z.string().min(1),
-    providerSessionKey: z.enum(['session_id', 'conversation_id']),
+    /** Null for a workspace move's own archive, which carries files and no conversation. */
+    providerSessionId: z.string().min(1).nullable(),
+    providerSessionKey: z.enum(['session_id', 'conversation_id']).nullable(),
+    /** What the archive rebuilds: a git worktree (absent: one), or a plain folder's files. */
+    workspace: z.enum(['worktree', 'folder']).optional(),
     cwd: z.string().min(1),
     /** The project selector the worker was started with; a target names it unless told otherwise. */
     repoSelector: z.string().min(1).nullable(),
@@ -65,19 +68,21 @@ export const SessionArchiveManifest = lazyZodSchema(() => {
       excluded: z.array(z.string()),
       uncarried: z.array(z.string())
     }),
-    transcript: z.object({
-      root: z.enum(['claude-projects', 'codex-sessions']),
-      /** sha256 of the transcript file: with the tree, tells an unchanged turn apart. */
-      digest: sha256,
-      files: z.array(
-        z.object({
-          /** Name in the archive's transcript folder. */
-          archived: pathSegment,
-          /** Path under the agent's history root with the cwd bucket removed (Claude) or kept (Codex, date-keyed). */
-          relative: relativePath
-        })
-      )
-    }),
+    transcript: z
+      .object({
+        root: z.enum(['claude-projects', 'codex-sessions']),
+        /** sha256 of the transcript file: with the tree, tells an unchanged turn apart. */
+        digest: sha256,
+        files: z.array(
+          z.object({
+            /** Name in the archive's transcript folder. */
+            archived: pathSegment,
+            /** Path under the agent's history root with the cwd bucket removed (Claude) or kept (Codex, date-keyed). */
+            relative: relativePath
+          })
+        )
+      })
+      .nullable(),
     /** Coordinator mail the worker had not taken when it was packed; ids dedupe on import. */
     unsentMail: z.array(z.object({ id: z.string(), subject: z.string(), body: z.string() })),
     files: z.array(
@@ -92,5 +97,13 @@ export const SessionArchiveManifest = lazyZodSchema(() => {
 })
 
 export type SessionArchiveManifest = z.infer<typeof SessionArchiveManifest>
-export type SessionArchiveTranscriptFile = SessionArchiveManifest['transcript']['files'][number]
+/** An archive that carries a conversation: every worker turn, and a chat move's. */
+export type ConversationArchiveManifest = SessionArchiveManifest & {
+  providerSessionId: string
+  providerSessionKey: NonNullable<SessionArchiveManifest['providerSessionKey']>
+  transcript: NonNullable<SessionArchiveManifest['transcript']>
+}
+export type SessionArchiveTranscriptFile = NonNullable<
+  SessionArchiveManifest['transcript']
+>['files'][number]
 export type SessionArchiveFile = SessionArchiveManifest['files'][number]
