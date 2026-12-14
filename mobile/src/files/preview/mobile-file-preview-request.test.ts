@@ -34,7 +34,10 @@ function createHtmlRpcClient(bytes: Uint8Array): MobileFilePreviewRpcSender {
       if (method === 'files.stat') {
         return { id: 's', ok: true, result: stat }
       }
-      const { offset, length } = params as { offset: number; length: number }
+      const { offset = 0, length = 0 } =
+        typeof params === 'object' && params !== null && 'offset' in params && 'length' in params
+          ? { offset: Number(params.offset), length: Number(params.length) }
+          : {}
       const slice = bytes.subarray(offset, offset + length)
       const eof = offset + slice.byteLength >= bytes.byteLength
       const contentBase64 = Buffer.from(slice).toString('base64')
