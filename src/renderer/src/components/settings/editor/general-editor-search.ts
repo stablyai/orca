@@ -177,6 +177,18 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.editor.IpynbViewer.3e4cbf15ea', 'Raw')
     ]
   }),
+  generalSetting(GENERAL_SETTING_ANCHORS.htmlView, {
+    title: translate('settings.general.htmlDefaultViewTitle', 'Default HTML view'),
+    description: translate(
+      'settings.general.htmlDefaultViewDesc',
+      'How HTML files open from the File Explorer. Preview shows the rendered page in the Orca Browser.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('settings.general.htmlDefaultViewKeywordHtml', 'html'),
+      ...translateSearchKeyword('settings.general.htmlDefaultViewKeywordPreview', 'preview'),
+      ...translateSearchKeyword('settings.general.htmlDefaultViewKeywordBrowser', 'browser')
+    ]
+  }),
   generalSetting(GENERAL_SETTING_ANCHORS.spellcheck, {
     title: translate(
       'auto.components.settings.general.search.8ad175042b',
