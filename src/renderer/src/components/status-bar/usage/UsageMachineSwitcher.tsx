@@ -6,6 +6,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../shared/quick-open/quick-open-path-search'
 import { appStoreActions } from '@/store/actions'
 import { normalizeUsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
 import {
@@ -130,14 +135,19 @@ function UsageMachinePickerContent({
   const options = useUsageMachineOptions(machine.pickedHostId, machine.followHostId)
   const listRef = useRef<HTMLDivElement>(null)
   const showSearch = options.length > SEARCH_THRESHOLD
-  const normalizedQuery = showSearch ? query.trim().toLowerCase() : ''
+  const searchQuery = useMemo(
+    () => toComposedSearchQuery(showSearch ? query.trim() : ''),
+    [showSearch, query]
+  )
 
   const filtered = useMemo(
     () =>
-      normalizedQuery
-        ? options.filter((option) => option.label.toLowerCase().includes(normalizedQuery))
+      searchQuery.lower
+        ? options.filter((option) =>
+            includesComposedSearchText(option.label.toLowerCase(), searchQuery)
+          )
         : options,
-    [options, normalizedQuery]
+    [options, searchQuery]
   )
   const totalItems = filtered.length + 1
   const clampedIndex = totalItems > 0 ? Math.min(focusedIndex, totalItems - 1) : -1
@@ -182,6 +192,9 @@ function UsageMachinePickerContent({
   }
 
   const handleKeyDown = (event: React.KeyboardEvent): void => {
+    if (isImeOwnedKeyboardEvent(event)) {
+      return
+    }
     const inSearchInput = event.target instanceof HTMLInputElement
     if (event.key === 'ArrowDown') {
       event.preventDefault()

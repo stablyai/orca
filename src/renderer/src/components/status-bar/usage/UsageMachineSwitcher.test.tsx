@@ -196,6 +196,61 @@ it('shows inline filter search for 20+ machines and narrows matching options', (
   expect(screen.getAllByRole('option').length).toBe(4)
 })
 
+it('ignores IME-owned keys in the machine filter so composition Enter does not switch machines', () => {
+  const originalSetUsageMachine = useAppStore.getState().setUsageMachine
+  const setUsageMachine = vi.fn()
+  const manyRemotes = Array.from({ length: 7 }, (_, i) => ({
+    id: `env-node-${i + 1}`,
+    name: `worker-node-${i + 1}`
+  }))
+  seedStore(manyRemotes)
+  useAppStore.setState({ setUsageMachine })
+  try {
+    renderPanel({
+      pickedHostId: null,
+      followHostId: toRuntimeExecutionHostId('env-node-1'),
+      followLabel: 'worker-node-1',
+      shownHostId: toRuntimeExecutionHostId('env-node-1'),
+      shownLabel: 'worker-node-1',
+      hasOtherMachines: true
+    })
+
+    fireEvent.click(document.querySelector<HTMLElement>('[data-usage-machine-trigger]')!)
+    const searchInput = screen.getByLabelText('Filter machines…')
+    fireEvent.keyDown(searchInput, { key: 'Enter', keyCode: 229 })
+
+    expect(setUsageMachine).not.toHaveBeenCalled()
+    expect(document.querySelector('[data-usage-machine-picker]')).not.toBeNull()
+  } finally {
+    useAppStore.setState({ setUsageMachine: originalSetUsageMachine })
+  }
+})
+
+it('matches decomposed machine names against composed filter text', () => {
+  const manyRemotes = Array.from({ length: 7 }, (_, i) => ({
+    id: `env-node-${i + 1}`,
+    name: i === 2 ? 'Café Studio' : `worker-node-${i + 1}`
+  }))
+  seedStore(manyRemotes)
+  renderPanel({
+    pickedHostId: null,
+    followHostId: toRuntimeExecutionHostId('env-node-1'),
+    followLabel: 'worker-node-1',
+    shownHostId: toRuntimeExecutionHostId('env-node-1'),
+    shownLabel: 'worker-node-1',
+    hasOtherMachines: true
+  })
+
+  fireEvent.click(document.querySelector<HTMLElement>('[data-usage-machine-trigger]')!)
+  fireEvent.change(screen.getByLabelText('Filter machines…'), {
+    target: { value: 'Café' }
+  })
+
+  const filtered = screen.getAllByRole('option')
+  expect(filtered.length).toBe(2)
+  expect(filtered[1].textContent).toContain('Café Studio')
+})
+
 it('keeps a disconnected active workspace host listed while pinned to Local', () => {
   const originalSetUsageMachine = useAppStore.getState().setUsageMachine
   const setUsageMachine = vi.fn()
