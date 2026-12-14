@@ -2,7 +2,6 @@ import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/c
 import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { clearAgentHookCompletionCoordinator } from '../../../components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 import { useAppStore } from '../../../store/index'
-import { removePaneKeys } from '../../../store/slices/agent-status/pane-authority/agent-status-pane-keyed-records'
 import type { PendingAgentStatusEvent } from './agent-status-bridge-types'
 import {
   createAgentStatusPaneRoutingIndex,
@@ -117,16 +116,11 @@ export function pruneMissingLocalRowsAfterReconnect(
   if (toRemove.length === 0) {
     return
   }
-  const removeSet = new Set(toRemove)
-  useAppStore.setState((s) => ({
-    agentStatusByPaneKey: removePaneKeys(s.agentStatusByPaneKey, removeSet),
-    agentLaunchConfigByPaneKey: removePaneKeys(s.agentLaunchConfigByPaneKey, removeSet),
-    acknowledgedAgentsByPaneKey: removePaneKeys(s.acknowledgedAgentsByPaneKey, removeSet),
-    activityClearedAtByPaneKey: removePaneKeys(s.activityClearedAtByPaneKey, removeSet),
-    manuallyUnreadTurnsByPaneKey: removePaneKeys(s.manuallyUnreadTurnsByPaneKey, removeSet),
-    agentStatusEpoch: s.agentStatusEpoch + 1,
-    sortEpoch: s.sortEpoch + 1
-  }))
+  store.transactAgentStatuses(() => {
+    for (const paneKey of toRemove) {
+      store.removeAgentStatus(paneKey)
+    }
+  })
 }
 
 export function loadMigrationUnsupportedSnapshotIfCurrent(isCurrent: () => boolean): void {
