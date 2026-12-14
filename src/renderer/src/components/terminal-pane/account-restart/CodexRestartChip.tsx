@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef } from 'react'
 import { RefreshCw } from 'lucide-react'
+import { Trans } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '../../../store/index'
+import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { shouldFocusMobileDriverAction } from '../mobile-driver/mobile-driver-overlay-focus'
 import { awaitsCodexRestartAnswer } from './codex-restart-notice-state'
@@ -121,9 +123,9 @@ function LoudRestartOverlay({
           onDismiss()
         }
       }}
-      className="absolute inset-0 z-50 flex items-center justify-center p-6 outline-none"
+      className="@container absolute inset-0 z-50 flex items-center justify-center px-3 py-6 outline-none"
     >
-      <div className="pointer-events-auto flex w-full max-w-[30rem] flex-col gap-3 rounded-lg border border-border bg-card p-6 pb-5 text-card-foreground shadow-xs">
+      <div className="pointer-events-auto flex w-full max-w-[30rem] flex-col gap-3 rounded-lg border border-border bg-card p-6 pb-5 text-card-foreground shadow-xs @max-[360px]:px-3">
         <div className="flex items-start gap-3">
           <div className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-muted">
             <RefreshCw className="size-5 text-foreground" aria-hidden="true" />
@@ -133,20 +135,48 @@ function LoudRestartOverlay({
               {t('auto.components.CodexRestartChip.d3e8a1f4b2', 'Account switched')}
             </div>
             <div id={titleId} className="text-base font-semibold leading-tight">
-              {t(
-                'auto.components.CodexRestartChip.a4c8e1b2f7',
-                'Codex is still signed in as {{value0}}',
-                { value0: restartNotice.previousAccountLabel }
-              )}
+              <Trans
+                i18n={i18n}
+                defaults={t(
+                  'auto.components.CodexRestartChip.a4c8e1b2f7',
+                  'Codex is still signed in as {{value0}}',
+                  { value0: '<account/>' }
+                )}
+                components={{
+                  account: (
+                    <span
+                      className="inline-block max-w-full truncate align-bottom"
+                      title={restartNotice.previousAccountLabel}
+                    >
+                      {restartNotice.previousAccountLabel}
+                    </span>
+                  )
+                }}
+              />
             </div>
           </div>
         </div>
         <div id={bodyId} className="text-sm leading-relaxed text-muted-foreground">
-          {t(
-            'auto.components.CodexRestartChip.9375620cc3',
-            'Restart this session to use {{value0}}. It stays on the previous account until you do.',
-            { value0: restartNotice.nextAccountLabel }
-          )}
+          <Trans
+            i18n={i18n}
+            defaults={t(
+              'auto.components.CodexRestartChip.9375620cc3',
+              'Restart to use {{value0}}',
+              {
+                value0: '<account/>'
+              }
+            )}
+            components={{
+              account: (
+                <span
+                  className="inline-block max-w-full truncate align-bottom"
+                  title={restartNotice.nextAccountLabel}
+                >
+                  {restartNotice.nextAccountLabel}
+                </span>
+              )
+            }}
+          />
         </div>
         <div className="mt-1 flex flex-wrap justify-end gap-2">
           <Button type="button" variant="outline" size="sm" onClick={onDismiss}>
