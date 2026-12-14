@@ -17,6 +17,12 @@ describe('composedCommandFilter', () => {
     expect(composedCommandFilter('42', 'Café', [decomposed])).toBeGreaterThan(0)
   })
 
+  it('finds an all-caps Greek name typed in lowercase', () => {
+    // Σ lowercases to final ς at the end of a word, but typing the lowercase word gives σ.
+    expect(defaultFilter('ΟΔΗΓΙΕΣ', 'οδηγιεσ')).toBe(0)
+    expect(composedCommandFilter('ΟΔΗΓΙΕΣ', 'οδηγιεσ')).toBeGreaterThan(0)
+  })
+
   it('still matches a decomposed name from an ASCII query', () => {
     const decomposed = 'Café Notes'.normalize('NFD')
     expect(composedCommandFilter(decomposed, 'cafe')).toBeGreaterThan(0)
