@@ -263,6 +263,33 @@ describe('forgetAgentCliUpdateHosts', () => {
     expect([...store.getState().agentCliUpdates.keys()]).toEqual([''])
   })
 
+  it("drops a removed machine's relayed WSL host's late answer and run result", async () => {
+    // The machine's own WSL host reaches this window only through it, so it went with it.
+    const relayed = 'relayed-wsl:left:wsl%3AUbuntu'
+    const answers: ((value: unknown) => void)[] = []
+    callRuntimeRpc.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+    const store = createTestStore()
+    store
+      .getState()
+      .setRuntimeEnvironments([
+        publicRuntimeEnvironment({ id: 'kept' }),
+        publicRuntimeEnvironment({ id: 'left' })
+      ])
+    store.setState({
+      agentCliUpdates: new Map([['', listed]]),
+      runtimeStatusByEnvironmentId: new Map([[relayed, hostStatus()]])
+    })
+    const late = store.getState().checkAgentCliUpdates(agentCliUpdateHostTarget(relayed))
+    const run = store.getState().runAgentCliUpdate(agentCliUpdateHostTarget(relayed), 'claude')
+    await vi.waitFor(() => expect(callRuntimeRpc).toHaveBeenCalledTimes(2))
+    store.getState().setRuntimeEnvironments([publicRuntimeEnvironment({ id: 'kept' })])
+    answers[0]({ updates: [stale] })
+    answers[1]({ ok: false, output: 'failed' })
+    await late
+    await run
+    expect([...store.getState().agentCliUpdates.keys()]).toEqual([''])
+  })
+
   it('asks a re-paired peer afresh and drops the old peer answer that arrives late', async () => {
     const answers: (() => void)[] = []
     callRuntimeRpc.mockImplementation(
