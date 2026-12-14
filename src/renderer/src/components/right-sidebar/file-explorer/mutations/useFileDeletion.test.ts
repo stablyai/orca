@@ -290,7 +290,10 @@ describe('Reopen Closed Tab after an explorer delete', () => {
     setSelectedPaths.mockClear()
   })
 
-  async function openDocument(relativePath: string): Promise<string> {
+  async function openDocument(
+    relativePath: string,
+    placementWorkspaceId?: string
+  ): Promise<string> {
     const filePath = join(root, relativePath)
     mkdirSync(join(filePath, '..'), { recursive: true })
     writeFileSync(filePath, '# doc\n')
@@ -303,7 +306,7 @@ describe('Reopen Closed Tab after an explorer delete', () => {
         language: 'markdown',
         mode: 'edit'
       },
-      { suppressActiveRuntimeFallback: true }
+      { suppressActiveRuntimeFallback: true, placementWorkspaceId }
     )
     await main.settle()
     return useAppStore.getState().openFiles.find((file) => file.filePath === filePath)!.id
@@ -356,6 +359,35 @@ describe('Reopen Closed Tab after an explorer delete', () => {
     await deleteFromExplorer('docs', true)
 
     expect(await reopenedPaths()).toEqual(['docs-old/n.md'])
+  })
+
+  it('drops a deleted file that a folder workspace also shows', async () => {
+    await openDocument('a.md')
+    await openDocument('a.md', 'folder:f1')
+    const shownIn = () =>
+      Object.entries(useAppStore.getState().unifiedTabsByWorktree).flatMap(([id, tabs]) =>
+        tabs.length > 0 ? [id] : []
+      )
+    expect(shownIn()).toEqual([worktreeId, 'folder:f1'])
+    await deleteFromExplorer('a.md', false)
+
+    expect(shownIn()).toEqual(['folder:f1'])
+    expect(await reopenedPaths()).toEqual([])
+  })
+
+  it('keeps the close order of the tabs that stay', async () => {
+    await closeTab(await openDocument('a.md'))
+    await closeTab(await openDocument('b.md'))
+    // A terminal was closed between the two.
+    useAppStore.setState({
+      recentlyClosedTabKindsByWorktree: { [worktreeId]: ['editor', 'terminal', 'editor'] }
+    })
+    await deleteFromExplorer('b.md', false)
+
+    expect(useAppStore.getState().recentlyClosedTabKindsByWorktree[worktreeId]).toEqual([
+      'terminal',
+      'editor'
+    ])
   })
 
   it('drops a restored file again once its delete is redone', async () => {

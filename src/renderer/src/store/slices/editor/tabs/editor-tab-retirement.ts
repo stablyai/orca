@@ -18,7 +18,8 @@ export function editorTabsRetirement(
   set: EditorSet,
   get: EditorGet,
   before: AppState,
-  tabs: readonly Tab[]
+  tabs: readonly Tab[],
+  opts?: { captureRecentlyClosed?: boolean }
 ) {
   const files = openFileIndex(before.openFiles)
   const positions = new Map<string, ReturnType<typeof createRecentlyClosedTabPositionIndex>>()
@@ -47,6 +48,7 @@ export function editorTabsRetirement(
       const counts = new Map<string, number>()
       for (const { tab, file, position } of closed) {
         if (
+          opts?.captureRecentlyClosed === false ||
           file.mode === 'markdown-preview' ||
           (file.isUntitled && !file.isDirty && !before.editorDrafts[file.id])
         ) {
