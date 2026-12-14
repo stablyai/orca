@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import { readRpcControlField } from '../../../../../../../shared/backend/backend-port-rpc-limits'
 import type { RpcContext } from '../../../../core'
 import { WorkerStartParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import {
@@ -23,7 +24,6 @@ import {
   serverHost,
   sourceHost,
   sourceName,
-  startRepoOf,
   MOVE_TO_HERE,
   takeMove,
   type MoveSource
@@ -36,7 +36,11 @@ import { noticeWorkerMoved } from './worker-move-notice'
 import { reattachAfterMove } from './worker-move-attachments'
 import { requireLostSource } from './worker-move-lost-source'
 import { requireOwnMove, takeOverStuckReplacement } from './worker-move-stuck-resume'
-import { requireMoveTarget, requireTargetProject } from './worker-move-target-check'
+import {
+  requireMoveTarget,
+  requireTargetProject,
+  resolveMoveRepo
+} from './worker-move-target-check'
 import { withMoveTargetRoom } from './worker-move-target-room'
 import { requireMoveCallerCoordinates } from './worker-move-caller'
 import { noteWorkerPlacedByMove, noteWorkerSuperseded } from './worker-superseded-hooks'
@@ -215,11 +219,12 @@ async function runMove(
     // A lost host cannot serve its archive: the target's or this Orca's shared copy stands in.
     const from = kind === 'resuming' ? null : sourceHost(runtime, source)
     const relayed = await relayTurnForMove(runtime, ref, from, to)
-    // Else the project its start named there; with none the target would use the caller's workspace.
-    const repo = params.repo ?? relayed?.repoSelector ?? startRepoOf(runtime, source) ?? undefined
+    const repo =
+      params.repo ??
+      (await resolveMoveRepo(runtime, source, relayed?.repoSelector, kind === 'moving'))
     if (kind === 'resuming') {
       // Checked before the start is pinned to this target, so the next candidate can take it.
-      await requireTargetProject(runtime, { ...params, repo }, source, target)
+      await requireTargetProject(runtime, params.to, repo, target)
     }
     // A move rolled back while it hung sends no start, and announces none it sent.
     requireOwnMove(setTaskMovePhase(db, source.taskId, move.generation, 'starting'), params)
@@ -231,7 +236,7 @@ async function runMove(
       noteWorkerPlacedByMove(db, {
         conversationId: to.link.conversation_id,
         dispatchId: moved,
-        branch: restoredBranchOf(receipt)
+        branch: readRpcControlField(receipt, 'restoredBranch')
       })
     }
     claimLease(
@@ -282,7 +287,6 @@ async function startOnTarget(
     retryOf: params.dispatch,
     // The target makes the worktree from the archive; new-top-level is what a server accepts first.
     worktree: 'new-top-level',
-    // A resume nobody typed names no project: the one the worker was started in.
     ...(params.repo ? { repo: params.repo } : {}),
     ...(targetName ? { on: targetName } : {}),
     // Without an archived turn the retry starts over from the Task.
@@ -310,20 +314,9 @@ async function startOnTarget(
     : startWorker(start, ctx)
 }
 
-function restoredBranchOf(receipt: unknown): string | null {
-  const branch =
-    receipt && typeof receipt === 'object' && 'restoredBranch' in receipt
-      ? receipt.restoredBranch
-      : null
-  return typeof branch === 'string' ? branch : null
-}
-
 function dispatchIdOf(receipt: unknown): string {
-  const id =
-    receipt && typeof receipt === 'object' && 'dispatchId' in receipt
-      ? receipt.dispatchId
-      : undefined
-  if (typeof id !== 'string' || id === '') {
+  const id = readRpcControlField(receipt, 'dispatchId')
+  if (!id) {
     throw new OrchestrationError(
       'operation_unknown',
       'The target answered without naming the worker it started; send the move again to reconcile it.'

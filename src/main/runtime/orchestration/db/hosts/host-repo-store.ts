@@ -20,7 +20,40 @@ CREATE TABLE IF NOT EXISTS host_task_repos (
   recorded_at      TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (task_id, environment_id)
 );
+CREATE TABLE IF NOT EXISTS host_repo_selectors (
+  environment_id   TEXT NOT NULL,
+  host_repo        TEXT NOT NULL,
+  portable_repo    TEXT NOT NULL,
+  PRIMARY KEY (environment_id, host_repo)
+);
 `
+
+export function recordHostRepoSelector(
+  db: OrchestrationDb,
+  environmentId: string,
+  hostRepo: string,
+  portableRepo: string
+): void {
+  db.db
+    .prepare(
+      `INSERT INTO host_repo_selectors (environment_id, host_repo, portable_repo) VALUES (?, ?, ?)
+       ON CONFLICT(environment_id, host_repo) DO UPDATE SET portable_repo = excluded.portable_repo`
+    )
+    .run(environmentId, hostRepo, portableRepo)
+}
+
+export function readHostRepoSelector(
+  db: OrchestrationDb,
+  environmentId: string,
+  hostRepo: string
+): string | null {
+  const row = db.db
+    .prepare(
+      'SELECT portable_repo FROM host_repo_selectors WHERE environment_id = ? AND host_repo = ?'
+    )
+    .get(environmentId, hostRepo)
+  return typeof row?.portable_repo === 'string' ? row.portable_repo : null
+}
 
 /** Host repo selectors compare case-insensitively, without a trailing slash or .git. */
 export function hostRepoKey(selector: string): string {
