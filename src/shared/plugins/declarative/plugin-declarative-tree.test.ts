@@ -2,6 +2,26 @@ import { describe, expect, it } from 'vitest'
 import { parsePluginDeclarativeTree } from './plugin-declarative-tree'
 
 describe('parsePluginDeclarativeTree placeholders', () => {
+  it('checks the byte budget when an unknown component follows a rejected prop', () => {
+    const text = Array.from({ length: 31 }, () => 'x'.repeat(16384))
+    text.push('x'.repeat(15958))
+    const tree = {
+      type: 'Stack',
+      children: [
+        { type: 'Text', children: text },
+        { type: 'Tree', props: { items: [] } },
+        { type: 'FutureWidget' }
+      ]
+    }
+    expect(parsePluginDeclarativeTree(tree).ok).toBe(true)
+
+    text[31] = 'x'.repeat(15972)
+    expect(parsePluginDeclarativeTree(tree)).toEqual({
+      ok: false,
+      error: 'tree.children.2: tree exceeds 524288 bytes'
+    })
+  })
+
   it('keeps safe reasons for refused known components apart from unknown components', () => {
     const items = Array.from({ length: 2001 }, (_, index) => ({
       key: `item-${index}`,
