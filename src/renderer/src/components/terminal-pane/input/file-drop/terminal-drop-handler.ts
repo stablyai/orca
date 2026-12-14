@@ -55,9 +55,7 @@ export async function handleInternalTerminalFileDrop({
   dropTarget,
   paneLeafId
 }: InternalArgs): Promise<InternalTerminalFileDropResult> {
-  const dragPaths = readWorkspaceFileDragPaths(dataTransfer, {
-    collapseDescendantsForMove: !altKey
-  })
+  const dragPaths = readWorkspaceFileDragPaths(dataTransfer)
   if (dragPaths.status === 'rejected') {
     toast.error(getTerminalInternalFileDropRejectionMessage(dragPaths.reason))
     return { status: 'rejected', reason: dragPaths.reason }
@@ -127,7 +125,12 @@ export async function handleInternalTerminalFileDrop({
   })
 
   let markdown: Awaited<ReturnType<ReturnType<typeof captureTerminalMarkdownDrop>>> | undefined
-  if (altKey && paths.some(isTerminalMarkdownDropPath)) {
+  if (
+    altKey &&
+    dragPaths.originalPathCount === 1 &&
+    paths.length === 1 &&
+    isTerminalMarkdownDropPath(paths[0]!)
+  ) {
     try {
       markdown = await captureTerminalMarkdownDrop({
         worktreeId,
@@ -151,6 +154,9 @@ export async function handleInternalTerminalFileDrop({
       return { status: 'cancelled', reason: 'target-stale', pathCount: 0 }
     }
     if (!previewResult) {
+      return { status: 'preview-handled' }
+    }
+    if (previewResult === 'preview-accepted' || previewResult === 'preview-refused') {
       return { status: 'preview-handled' }
     }
     terminalPaths =

@@ -25,6 +25,10 @@ import type {
 } from '../../../shared/file-content/local-log-tail-types'
 import type { SshMutationExpectation } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { LocalFileAccess } from '../../../shared/file-access/local-file-access'
+import type {
+  WorkspaceContainmentProof,
+  WorkspaceContainmentStatus
+} from '../../../shared/rpc-contract/filesystem/files-params'
 import type { RemoteFilePreviewAddress } from '../../../shared/file-preview/remote-file-preview-address'
 import type { FileBytesWritePrecondition } from '../../../shared/file-write/file-bytes-write'
 import type {
@@ -192,8 +196,17 @@ export type FilesystemApi = {
       filePath: string
       connectionId?: string
       access?: LocalFileAccess
+      workspaceId?: string
+      workspaceProof?: WorkspaceContainmentProof
       wakeWslDistro?: boolean
-    }) => Promise<{ size: number; isDirectory: boolean; isFile?: boolean; mtime: number }>
+    }) => Promise<{
+      size: number
+      isDirectory: boolean
+      isFile?: boolean
+      isInsideWorkspace?: boolean
+      workspaceProofStatus?: WorkspaceContainmentStatus
+      mtime: number
+    }>
     /** Local only: the first or deepest symlink below `rootPath` on the way to `path`, or null (the root watch can't see past one). */
     findSymlinkBelowRoot: (args: {
       rootPath: string

@@ -80,17 +80,29 @@ export function useTerminalPaneFileDropOwner(
         paneIsCurrent(managerRef.current, pane) &&
         paneTransportsRef.current.get(pane.id)?.isConnected()
       ),
-    captureDestination: (event) => {
+    captureDestination: (event, files) => {
       const manager = managerRef.current
       const paneTransports = paneTransportsRef.current
       if (!manager) {
         return undefined
+      }
+      let originalClientPath: string | undefined
+      if (files.length === 1) {
+        const fs = window.api?.fs
+        const getPathForFile = fs && 'getPathForFile' in fs ? fs.getPathForFile : undefined
+        try {
+          originalClientPath = getPathForFile?.(files[0]!) || undefined
+        } catch {
+          originalClientPath = undefined
+        }
       }
       return captureNativeTerminalFileDrop({
         ...args,
         manager,
         paneTransports,
         altKey: event.altKey,
+        originalSelectionCount: files.length,
+        originalClientPath,
         isPaneCurrent: () =>
           managerRef.current === manager &&
           paneTransportsRef.current === paneTransports &&

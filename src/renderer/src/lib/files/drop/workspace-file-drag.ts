@@ -33,7 +33,13 @@ export function isResolvedWorkspaceFileDragExecutionHost(
 export type WorkspaceFileDragRejectionReason = 'paths-too-large' | 'too-many-paths'
 
 export type WorkspaceFileDragPathsReadResult =
-  | { byteLength: number; pathCount: number; paths: string[]; status: 'accepted' }
+  | {
+      byteLength: number
+      pathCount: number
+      originalPathCount: number
+      paths: string[]
+      status: 'accepted'
+    }
   | {
       byteLength: number
       pathCount: number
@@ -236,7 +242,7 @@ export function readWorkspaceFileDragPaths(
   const multiPathData = dataTransfer.getData(WORKSPACE_FILE_PATHS_MIME)
   const data = multiPathData || dataTransfer.getData(WORKSPACE_FILE_PATH_MIME)
   if (!data) {
-    return { byteLength: 0, pathCount: 0, paths: [], status: 'accepted' }
+    return { byteLength: 0, pathCount: 0, originalPathCount: 0, paths: [], status: 'accepted' }
   }
 
   const rawMeasurement = measureUtf8ByteLength(data, { stopAfterBytes: maxPathBytes })
@@ -277,6 +283,7 @@ export function readWorkspaceFileDragPaths(
   return {
     byteLength: validation.byteLength,
     pathCount: paths.length,
+    originalPathCount: decodedPathResult.pathCount,
     paths,
     status: 'accepted'
   }

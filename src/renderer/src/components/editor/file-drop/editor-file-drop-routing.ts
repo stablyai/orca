@@ -12,7 +12,10 @@ import type { EditorFileDropContext } from './editor-file-drop-ownership'
 import type { MarkdownPreviewDrop } from './editor-file-drop-destination'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
-export type ClassifiedMarkdownDropFile = Pick<UserOpenedPathStat, 'escapesWorktree'> & {
+export type ClassifiedMarkdownDropFile = Pick<
+  UserOpenedPathStat,
+  'escapesWorktree' | 'isInsideWorkspace'
+> & {
   readonly filePath: string
 }
 
@@ -38,6 +41,7 @@ export type EditorFileDropIneligibleFallback =
 export type EditorFileDropOpenOptions = {
   readonly preclassifiedMarkdownFiles?: readonly ClassifiedMarkdownDropFile[]
   readonly onIneligible?: (fallback: EditorFileDropIneligibleFallback) => void
+  readonly onAccepted?: () => void
 }
 
 export function getRelativePathForEditorFileDrop(
@@ -75,7 +79,7 @@ export function getPreclassifiedMarkdownPreviewFile(
   worktreePath: string | undefined
 ): { filePath: string; relativePath: string } | null {
   const classified = files?.find((file) => file.filePath === filePath)
-  return classified
+  return classified?.isInsideWorkspace === true
     ? {
         filePath,
         relativePath: getRelativePathForEditorFileDrop(
@@ -89,7 +93,11 @@ export function getPreclassifiedMarkdownPreviewFile(
 
 export type MarkdownPreviewDropPreflightResult =
   | { status: 'ready'; previews: { filePath: string; relativePath: string }[] }
-  | { status: 'ineligible'; filePath: string; reason: 'directory' | 'not-file' | 'stat-failed' }
+  | {
+      status: 'ineligible'
+      filePath: string
+      reason: 'directory' | 'not-file' | 'outside-workspace' | 'stat-failed'
+    }
   | { status: 'stale' }
 
 export async function preflightMarkdownPreviewDropFiles({
@@ -122,7 +130,9 @@ export async function preflightMarkdownPreviewDropFiles({
       continue
     }
     try {
-      const stat = await statUserOpenedPath(context.fileContext, filePath)
+      const stat = await statUserOpenedPath(context.fileContext, filePath, {
+        requireWorkspaceContainment: true
+      })
       if (!isCurrent()) {
         return { status: 'stale' }
       }
@@ -131,6 +141,9 @@ export async function preflightMarkdownPreviewDropFiles({
       }
       if (stat.isFile !== true) {
         return { status: 'ineligible', filePath, reason: 'not-file' }
+      }
+      if (stat.isInsideWorkspace !== true) {
+        return { status: 'ineligible', filePath, reason: 'outside-workspace' }
       }
       previews.push({
         filePath,

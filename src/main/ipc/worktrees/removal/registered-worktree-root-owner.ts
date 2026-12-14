@@ -1,26 +1,35 @@
 import { resolve } from 'node:path'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { hasRemoteFilesystemOwner } from '../../filesystem/access/remote-filesystem-owner'
 
 export type RegisteredOwner = {
   repoId: string
+  executionHostId: ExecutionHostId
   listed: Set<string> | null
   /** The WSL distro whose Git produced `listed`; undefined is host Git. */
   listedWslDistro: string | undefined
   recovered: Set<string>
-  aliases: Set<string>
+  aliases: Map<string, Set<string>>
   revision: number
   dirty: boolean
 }
 
-export function createRegisteredOwner(repoId: string, revision: number): RegisteredOwner {
+export function createRegisteredOwner(
+  repoId: string,
+  executionHostId: ExecutionHostId,
+  revision: number
+): RegisteredOwner {
   return {
     repoId,
+    executionHostId,
     listed: null,
     listedWslDistro: undefined,
     recovered: new Set(),
-    aliases: new Set(),
+    aliases: new Map(),
     revision,
     dirty: true
   }

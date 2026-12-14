@@ -7,6 +7,10 @@ import type {
 } from '../../../shared/file-import/native-file-drop-preparation'
 import type { SshMutationExpectation } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { LocalFileAccess } from '../../../shared/file-access/local-file-access'
+import type {
+  FilesystemStatResult,
+  WorkspaceContainmentProof
+} from '../../../shared/rpc-contract/filesystem/files-params'
 import type { RemoteFilePreviewAddress } from '../../../shared/file-preview/remote-file-preview-address'
 import type { FileBytesWritePrecondition } from '../../../shared/file-write/file-bytes-write'
 import type {
@@ -193,9 +197,10 @@ export const fsApi = {
     filePath: string
     connectionId?: string
     access?: LocalFileAccess
+    workspaceId?: string
+    workspaceProof?: WorkspaceContainmentProof
     wakeWslDistro?: boolean
-  }): Promise<{ size: number; isDirectory: boolean; isFile?: boolean; mtime: number }> =>
-    ipcRenderer.invoke('fs:stat', args),
+  }): Promise<FilesystemStatResult> => ipcRenderer.invoke('fs:stat', args),
   findSymlinkBelowRoot: (args: {
     rootPath: string
     path: string

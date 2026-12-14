@@ -14,6 +14,30 @@ export function isWindowsAbsolutePathLike(value: string): boolean {
   )
 }
 
+/** Strict path identity for captured workspace proofs; do not fold case, dot segments, or Unicode forms. */
+export function areRuntimePathsIdenticalForWorkspaceProof(
+  capturedPath: string,
+  currentPath: string
+): boolean {
+  if (
+    !isAbsolutePathForWorkspaceProof(capturedPath) ||
+    !isAbsolutePathForWorkspaceProof(currentPath)
+  ) {
+    return false
+  }
+  if (capturedPath === currentPath) {
+    return true
+  }
+  if (!isWindowsAbsolutePathLike(capturedPath) || !isWindowsAbsolutePathLike(currentPath)) {
+    return false
+  }
+  return capturedPath.replace(/\\/g, '/') === currentPath.replace(/\\/g, '/')
+}
+
+function isAbsolutePathForWorkspaceProof(value: string): boolean {
+  return isWindowsAbsolutePathLike(value) || value.startsWith('/')
+}
+
 /** Git Bash/MSYS `/c/...` drive spelling as a native Windows path; other paths stay unchanged. */
 export function msysDrivePathToWindows(path: string): string {
   const match = path.match(/^\/([A-Za-z])(?:\/(.*))?$/)

@@ -96,6 +96,7 @@ export function captureEditorFileDropOpen(
           isCurrent,
           preclassifiedMarkdownFiles: options?.preclassifiedMarkdownFiles,
           onIneligible: options?.onIneligible,
+          onAccepted: options?.onAccepted,
           sourceContext
         })
       : Promise.resolve()

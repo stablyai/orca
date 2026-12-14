@@ -28,6 +28,7 @@ import { recordCrashBreadcrumb } from '../../../crash-reporting/breadcrumbs/cras
 import { buildReadDirErrorBreadcrumb, type ReadDirThrowSite } from './readdir-error-diagnostics'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { registerFilesystemChunkReadHandler } from './filesystem-chunk-read-handler'
+import { registerFilesystemStatHandler } from './filesystem-stat-handler'
 import { grantRemoteFilePreview, readLocalFilePreview } from '../../../media/media-preview-protocol'
 import { readPreviewGrantRange } from '../../../media/preview-grant-range-read'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
@@ -187,36 +188,7 @@ export function registerFilesystemReadHandlers(
     }
   )
 
-  ipc.handle(
-    'fs:stat',
-    async (
-      _event,
-      args: {
-        filePath: string
-        connectionId?: string
-        access?: LocalFileAccess
-        wakeWslDistro?: boolean
-      }
-    ): Promise<{ size: number; isDirectory: boolean; isFile?: boolean; mtime: number }> => {
-      if (args.connectionId) {
-        throw new SshHostNotServedError(args.connectionId)
-      }
-      return guardWslUncPathAccess(
-        args.filePath,
-        async () => {
-          const filePath = await resolveLocalFileRequestPath(args.filePath, args.access, store)
-          const stats = await statWithoutArchiveLock(windowsFsPath(filePath))
-          return {
-            size: stats.size,
-            isDirectory: stats.isDirectory(),
-            isFile: stats.isFile(),
-            mtime: stats.mtimeMs
-          }
-        },
-        { wake: args.wakeWslDistro === true }
-      )
-    }
-  )
+  registerFilesystemStatHandler(context, ipc)
 
   ipc.handle(
     'fs:findSymlinkBelowRoot',

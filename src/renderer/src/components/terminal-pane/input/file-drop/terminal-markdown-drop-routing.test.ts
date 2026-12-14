@@ -4,11 +4,14 @@ import type { writeTerminalDropPathsToCapturedTarget as writeTerminalDropPathsTo
 import type { EditorFileDropOpenOptions } from '@/components/editor/file-drop/editor-file-drop-routing'
 import type * as WorkspaceFileDragModule from '@/lib/files/drop/workspace-file-drag'
 import type * as TerminalDropShellModule from './terminal-drop-shell'
-import type * as TerminalNativeFileDropModule from './terminal-native-file-drop'
+import type * as NativeTerminalFileDropModule from './terminal-native-file-drop'
 type TerminalDropPathWriterArgs = Parameters<typeof writeTerminalDropPathsToCapturedTargetFn>[0]
 type TerminalDropPathWriterModule = {
   writeTerminalDropPathsToCapturedTarget: typeof writeTerminalDropPathsToCapturedTargetFn
 }
+type NativeTerminalFileDropArgs = Parameters<
+  typeof NativeTerminalFileDropModule.deliverNativeTerminalFileDrop
+>[0]
 
 const mocks = vi.hoisted(() => ({
   captureEditorFileDropContext: vi.fn(),
@@ -27,6 +30,7 @@ const mocks = vi.hoisted(() => ({
   openMarkdownPreview: vi.fn(),
   setActiveTabType: vi.fn(),
   deliverNativeTerminalFileDrop: vi.fn(),
+  actualDeliverNativeTerminalFileDrop: vi.fn(),
   importExternalPathsToRuntime: vi.fn(),
   isWorktreeUsingLocalWslRuntime: vi.fn(),
   canOpenEditorFileDrop: vi.fn(),
@@ -97,9 +101,11 @@ vi.mock('./terminal-drop-internal-rejection-message', () => ({
 vi.mock('./terminal-drop-local-wsl', () => ({
   isWorktreeUsingLocalWslRuntime: mocks.isWorktreeUsingLocalWslRuntime
 }))
-vi.mock('./terminal-native-file-drop', () => ({
-  deliverNativeTerminalFileDrop: mocks.deliverNativeTerminalFileDrop
-}))
+vi.mock('./terminal-native-file-drop', async (importOriginal) => {
+  const actual = await importOriginal<typeof NativeTerminalFileDropModule>()
+  mocks.actualDeliverNativeTerminalFileDrop.mockImplementation(actual.deliverNativeTerminalFileDrop)
+  return { deliverNativeTerminalFileDrop: mocks.deliverNativeTerminalFileDrop }
+})
 vi.mock('@/components/editor/file-drop/editor-dropped-file-open', () => ({
   captureEditorFileDropOpen: mocks.captureEditorFileDropOpen
 }))
@@ -110,7 +116,10 @@ vi.mock('@/components/editor/file-drop/editor-file-drop-ownership', () => ({
 }))
 
 import { handleInternalTerminalFileDrop } from './terminal-drop-handler'
-import { handleNativeTerminalFileDrop } from './terminal-native-file-drop-destination'
+import {
+  captureNativeTerminalFileDrop,
+  handleNativeTerminalFileDrop
+} from './terminal-native-file-drop-destination'
 import { openEditorFileDropPaths } from '@/components/editor/file-drop/editor-file-drop-path-opening'
 
 const sourceContext = {
@@ -141,10 +150,6 @@ function remoteMarkdownContext() {
     },
     worktreePath: 'C:/target'
   }
-}
-
-function importedResult(sourcePath: string, destPath: string, kind: 'file' | 'directory' = 'file') {
-  return { sourcePath, status: 'imported' as const, destPath, kind, renamed: false }
 }
 
 function useRemoteTerminalOwner() {
@@ -195,15 +200,38 @@ function nativeDropArgs(paths: string[], altKey = true) {
     pane: { id: 1, leafId: 'leaf-a' },
     paths,
     altKey,
+    originalSelectionCount: paths.length,
+    originalClientPath: paths.length === 1 ? paths[0] : undefined,
     isPaneCurrent: () => true
   }
+}
+
+function useActualNativeDelivery(ptyWrites: string[]): void {
+  mocks.deliverNativeTerminalFileDrop.mockImplementation((args: NativeTerminalFileDropArgs) =>
+    mocks.actualDeliverNativeTerminalFileDrop(args)
+  )
+  mocks.writeTerminalDropPathsToCapturedTarget.mockImplementation(
+    (args: TerminalDropPathWriterArgs) => mocks.actualWriteTerminalDropPathsToCapturedTarget(args)
+  )
+  terminalTransport.sendInputAccepted.mockImplementation((data: string) => {
+    ptyWrites.push(data)
+    return Promise.resolve(true)
+  })
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
   sourceContext.assertCurrent.mockReset()
   destinationOwner.assertCurrent.mockReset()
-  mocks.captureEditorFileDropContext.mockReturnValue(sourceContext)
+  mocks.captureEditorFileDropContext.mockImplementation((worktreeId: string) => ({
+    ...sourceContext,
+    fileContext: {
+      ...sourceContext.fileContext,
+      worktreeId,
+      worktreePath: 'C:/target'
+    },
+    worktreePath: 'C:/target'
+  }))
   mocks.captureEditorFileDropOpen.mockReturnValue(mocks.openPreview)
   mocks.readWorkspaceFileDragPaths.mockReturnValue({ status: 'ok', paths: [] })
   mocks.readWorkspaceFileDragSource.mockReturnValue({
@@ -234,7 +262,12 @@ beforeEach(() => {
     if (path.endsWith('/missing.md')) {
       throw new Error('ENOENT')
     }
-    return { isDirectory: false, isFile: true, escapesWorktree: false }
+    return {
+      isDirectory: false,
+      isFile: true,
+      isInsideWorkspace: true,
+      escapesWorktree: false
+    }
   })
 })
 
@@ -260,20 +293,25 @@ describe('terminal Markdown drop routing', () => {
     expect(mocks.captureEditorFileDropOpen).not.toHaveBeenCalled()
   })
 
-  it('previews a native uppercase Markdown batch in order after validating every path', async () => {
-    const paths = ['C:/source/first.MD', 'C:/source/second.MD']
+  it('previews one native uppercase Markdown file after positive workspace proof', async () => {
+    const paths = ['C:/source/readme.MD']
 
     await handleNativeTerminalFileDrop(nativeDropArgs(paths))
 
-    expect(mocks.statUserOpenedPath.mock.calls.map(([, path]) => path)).toEqual(paths)
+    expect(mocks.statUserOpenedPath).toHaveBeenCalledWith(
+      expect.objectContaining({ worktreeId: 'workspace-b' }),
+      paths[0],
+      { requireWorkspaceContainment: true }
+    )
     expect(mocks.deliverNativeTerminalFileDrop).not.toHaveBeenCalled()
     expect(mocks.openPreview).toHaveBeenCalledWith(paths, {
-      onIneligible: expect.any(Function)
+      onIneligible: expect.any(Function),
+      onAccepted: expect.any(Function)
     })
   })
 
-  it('delivers all original native paths when preview preparation reports ineligible', async () => {
-    const paths = ['C:/source/first.MD', 'C:/source/second.MD']
+  it('delivers the original native path once when preview preflight reports ineligible', async () => {
+    const paths = ['C:/source/readme.MD']
     mocks.openPreview.mockImplementation(async (_paths, options) => {
       options?.onIneligible?.({ kind: 'source-paths', paths, isCurrent: () => true })
     })
@@ -283,6 +321,125 @@ describe('terminal Markdown drop routing', () => {
     expect(mocks.openMarkdownPreview).not.toHaveBeenCalled()
     expect(mocks.deliverNativeTerminalFileDrop).toHaveBeenCalledTimes(1)
     expect(mocks.deliverNativeTerminalFileDrop.mock.calls[0]?.[0].dataPaths).toEqual(paths)
+  })
+
+  it('pastes the prepared path once when workspace proof rejects the Markdown preview', async () => {
+    const originalPath = 'C:/probe/readme.md'
+    const preparedPath = 'C:/prepared/readme.md'
+    const ptyWrites: string[] = []
+    useActualNativeDelivery(ptyWrites)
+    mocks.statUserOpenedPath.mockResolvedValue({ isDirectory: true, escapesWorktree: false })
+
+    await captureNativeTerminalFileDrop(nativeDropArgs([originalPath]))([preparedPath])
+
+    expect(mocks.statUserOpenedPath).toHaveBeenCalledWith(expect.anything(), originalPath, {
+      requireWorkspaceContainment: true
+    })
+    expect(mocks.deliverNativeTerminalFileDrop).toHaveBeenCalledTimes(1)
+    expect(mocks.deliverNativeTerminalFileDrop.mock.calls[0]?.[0].dataPaths).toEqual([preparedPath])
+    expect(ptyWrites).toHaveLength(1)
+    expect(ptyWrites[0]).toContain('prepared')
+    expect(ptyWrites[0]).not.toContain('probe')
+  })
+
+  it('uses the prepared fallback path when editor preflight rejects the original probe path', async () => {
+    const originalPath = 'C:/probe/readme.md'
+    const preparedPath = 'C:/prepared/readme.md'
+    const ptyWrites: string[] = []
+    useActualNativeDelivery(ptyWrites)
+    mocks.openPreview.mockImplementationOnce(async (_paths, options) => {
+      options?.onIneligible?.({
+        kind: 'source-paths',
+        paths: [originalPath],
+        isCurrent: () => true
+      })
+    })
+
+    await captureNativeTerminalFileDrop(nativeDropArgs([originalPath]))([preparedPath])
+
+    expect(mocks.deliverNativeTerminalFileDrop).toHaveBeenCalledTimes(1)
+    expect(mocks.deliverNativeTerminalFileDrop.mock.calls[0]?.[0].dataPaths).toEqual([preparedPath])
+    expect(ptyWrites).toHaveLength(1)
+    expect(ptyWrites[0]).toContain('prepared')
+    expect(ptyWrites[0]).not.toContain('probe')
+  })
+
+  it('pastes only already-imported paths from partial preview staging', async () => {
+    const ptyWrites: string[] = []
+    useActualNativeDelivery(ptyWrites)
+    const partialResults = [
+      {
+        sourcePath: 'C:/probe/readme.md',
+        status: 'imported',
+        destPath: 'C:/target/.orca/drops/readme.md',
+        kind: 'file',
+        renamed: false
+      },
+      { sourcePath: 'C:/probe/notes.md', status: 'failed', reason: 'source changed' }
+    ] as const
+    mocks.openPreview.mockImplementationOnce(async (_paths, options) => {
+      options?.onIneligible?.({
+        kind: 'staged-runtime-paths',
+        results: partialResults,
+        isCurrent: () => true
+      })
+    })
+
+    await handleNativeTerminalFileDrop(nativeDropArgs(['C:/probe/readme.md']))
+
+    expect(mocks.deliverNativeTerminalFileDrop).toHaveBeenCalledTimes(1)
+    expect(mocks.deliverNativeTerminalFileDrop.mock.calls[0]?.[0].alreadyImportedResults).toEqual(
+      partialResults
+    )
+    expect(mocks.stageClientFilesForAgent).not.toHaveBeenCalled()
+    expect(ptyWrites).toHaveLength(1)
+    expect(ptyWrites[0]).toContain('readme.md')
+  })
+
+  it('does not paste after workspace ownership changes during native WSL staging', async () => {
+    const ptyWrites: string[] = []
+    useActualNativeDelivery(ptyWrites)
+    let workspaceCurrent = true
+    sourceContext.assertCurrent.mockImplementation(() => {
+      if (!workspaceCurrent) {
+        throw new Error('workspace generation changed')
+      }
+    })
+    mocks.statUserOpenedPath.mockResolvedValue({ isDirectory: true, escapesWorktree: false })
+    mocks.resolveAgentStagingWorktreePath.mockReturnValue('\\\\wsl.localhost\\Ubuntu\\home\\target')
+    mocks.isWorktreeUsingLocalWslRuntime.mockReturnValue(true)
+    let finishStaging!: (result: {
+      resolvedPaths: string[]
+      skipped: never[]
+      failed: never[]
+    }) => void
+    const stagedPaths = new Promise<{
+      resolvedPaths: string[]
+      skipped: never[]
+      failed: never[]
+    }>((resolve) => {
+      finishStaging = resolve
+    })
+    const resolveDroppedPathsForAgent = vi.fn(() => stagedPaths)
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: { fs: { resolveDroppedPathsForAgent } }
+    })
+
+    const pending = captureNativeTerminalFileDrop(nativeDropArgs(['C:/probe/readme.md']))([
+      'C:/prepared/readme.md'
+    ])
+    await vi.waitFor(() => expect(resolveDroppedPathsForAgent).toHaveBeenCalledTimes(1))
+    workspaceCurrent = false
+    finishStaging({ resolvedPaths: ['/mnt/target/readme.md'], skipped: [], failed: [] })
+    await pending
+
+    expect(resolveDroppedPathsForAgent).toHaveBeenCalledWith({
+      paths: ['C:/prepared/readme.md'],
+      worktreePath: '\\\\wsl.localhost\\Ubuntu\\home\\target'
+    })
+    expect(ptyWrites).toHaveLength(0)
+    expect(mocks.writeTerminalDropPathsToCapturedTarget).not.toHaveBeenCalled()
   })
 
   it('opens all uppercase local Markdown paths in order after their stats pass', async () => {
@@ -305,6 +462,40 @@ describe('terminal Markdown drop routing', () => {
     expect(mocks.openMarkdownPreview.mock.calls.map(([file]) => file.filePath)).toEqual(paths)
   })
 
+  it('requires affirmative workspace proof before opening a local preview path', async () => {
+    const path = 'C:/outside/readme.MD'
+    const onIneligible = vi.fn()
+    mocks.statUserOpenedPath.mockResolvedValue({
+      isDirectory: false,
+      isFile: true,
+      isInsideWorkspace: false,
+      escapesWorktree: false
+    })
+
+    await openEditorFileDropPaths(
+      sourceContext,
+      {
+        worktreeId: 'workspace-a',
+        markdownPreview: {
+          runtimeEnvironmentId: null,
+          expectedExecutionHostId: 'local',
+          isCurrent: () => true
+        }
+      },
+      { paths: [path], clientLocalPaths: true, isCurrent: () => true, onIneligible }
+    )
+
+    expect(mocks.statUserOpenedPath).toHaveBeenCalledWith(sourceContext.fileContext, path, {
+      requireWorkspaceContainment: true
+    })
+    expect(onIneligible).toHaveBeenCalledWith({
+      kind: 'source-paths',
+      paths: [path],
+      isCurrent: expect.any(Function)
+    })
+    expect(mocks.openMarkdownPreview).not.toHaveBeenCalled()
+  })
+
   it.each([
     { name: 'fails', directory: false },
     { name: 'finds a directory', directory: true }
@@ -321,6 +512,7 @@ describe('terminal Markdown drop routing', () => {
         return {
           isDirectory: statCount === 2,
           isFile: statCount !== 2,
+          isInsideWorkspace: true,
           escapesWorktree: false
         }
       })
@@ -384,93 +576,92 @@ describe('terminal Markdown drop routing', () => {
     expect(mocks.openMarkdownPreview).not.toHaveBeenCalled()
   })
 
-  it('pastes only already-imported results once after a partial remote Markdown import', async () => {
-    const paths = [
-      'C:/source/first.md',
-      'C:/source/removed.md',
-      'C:/source/third.md',
-      'C:/source/folder.md'
-    ]
-    const results = [
-      importedResult(paths[0]!, 'C:\\target\\.orca\\drops\\first.md'),
-      { sourcePath: paths[1], status: 'failed' as const, reason: 'permission-denied' },
-      importedResult(paths[2]!, 'C:\\target\\.orca\\drops\\third.md'),
-      importedResult(paths[3]!, 'C:\\target\\.orca\\drops\\folder.md', 'directory')
-    ]
+  it('keeps remote native Markdown drops on ordinary staging without preview upload', async () => {
+    const paths = ['C:/source/readme.md']
     const remoteContext = remoteMarkdownContext()
     useRemoteTerminalOwner()
-    mocks.importExternalPathsToRuntime.mockResolvedValue({ results })
+    mocks.importExternalPathsToRuntime.mockRejectedValue(new Error('preview upload forbidden'))
     mocks.statUserOpenedPath.mockResolvedValue({
       isDirectory: false,
       isFile: true,
+      isInsideWorkspace: true,
       escapesWorktree: false
     })
     routeEditorOpenThroughPathOpener(remoteContext)
-    const actualNativeDrop = await vi.importActual<typeof TerminalNativeFileDropModule>(
-      './terminal-native-file-drop'
-    )
-    mocks.deliverNativeTerminalFileDrop.mockImplementation((args) =>
-      actualNativeDrop.deliverNativeTerminalFileDrop(args)
-    )
 
     await handleNativeTerminalFileDrop(nativeDropArgs(paths))
 
-    expect(mocks.importExternalPathsToRuntime).toHaveBeenCalledTimes(1)
+    expect(mocks.importExternalPathsToRuntime).not.toHaveBeenCalled()
+    expect(mocks.statUserOpenedPath).not.toHaveBeenCalled()
+    expect(mocks.stageClientFilesForAgent).not.toHaveBeenCalled()
     expect(mocks.deliverNativeTerminalFileDrop).toHaveBeenCalledTimes(1)
-    expect(mocks.stageClientFilesForAgent).not.toHaveBeenCalled()
-    expect(mocks.deliverNativeTerminalFileDrop.mock.calls[0]?.[0]).toMatchObject({
-      dataPaths: [],
-      alreadyImportedResults: results
-    })
-    expect(mocks.writeTerminalDropPathsToCapturedTarget).toHaveBeenCalledTimes(1)
-    expect(mocks.writeTerminalDropPathsToCapturedTarget.mock.calls[0]?.[0].paths).toEqual([
-      'C:\\target\\.orca\\drops\\first.md',
-      'C:\\target\\.orca\\drops\\third.md',
-      'C:\\target\\.orca\\drops\\folder.md'
-    ])
+    expect(mocks.deliverNativeTerminalFileDrop.mock.calls[0]?.[0].dataPaths).toEqual(paths)
     expect(mocks.openMarkdownPreview).not.toHaveBeenCalled()
-    expect(mocks.toastError).toHaveBeenCalledTimes(1)
   })
 
-  it('reports an ambiguous remote upload failure without retrying paths through the terminal', async () => {
-    const paths = ['C:/source/first.MD', 'C:/source/second.MD']
-    const remoteContext = remoteMarkdownContext()
+  it('surfaces ordinary remote staging failure without preview retry', async () => {
+    const paths = ['C:/source/readme.md']
     useRemoteTerminalOwner()
-    mocks.importExternalPathsToRuntime.mockRejectedValue(new Error('ambiguous import result'))
-    mocks.statUserOpenedPath.mockResolvedValue({
-      isDirectory: false,
-      isFile: true,
-      escapesWorktree: false
-    })
-    routeEditorOpenThroughPathOpener(remoteContext)
+    mocks.deliverNativeTerminalFileDrop.mockRejectedValue(new Error('ambiguous import result'))
 
     await handleNativeTerminalFileDrop(nativeDropArgs(paths))
 
-    expect(mocks.importExternalPathsToRuntime).toHaveBeenCalledTimes(1)
-    expect(mocks.stageClientFilesForAgent).not.toHaveBeenCalled()
-    expect(mocks.deliverNativeTerminalFileDrop).not.toHaveBeenCalled()
+    expect(mocks.importExternalPathsToRuntime).not.toHaveBeenCalled()
+    expect(mocks.deliverNativeTerminalFileDrop).toHaveBeenCalledTimes(1)
     expect(mocks.openMarkdownPreview).not.toHaveBeenCalled()
-    expect(mocks.toastError).toHaveBeenCalledWith('Failed to upload dropped files.')
+    expect(mocks.toastError).toHaveBeenCalled()
   })
 
-  it('reports a preview publication failure without pasting a second terminal fallback', async () => {
-    const paths = ['C:/source/first.MD', 'C:/source/second.MD']
+  it('surfaces a preview publication failure without terminal fallback', async () => {
+    const paths = ['C:/source/readme.MD']
     mocks.statUserOpenedPath.mockResolvedValue({
       isDirectory: false,
       isFile: true,
+      isInsideWorkspace: true,
       escapesWorktree: false
     })
-    mocks.openMarkdownPreview
-      .mockImplementationOnce(() => undefined)
-      .mockImplementationOnce(() => {
-        throw new Error('preview publication failed')
-      })
+    mocks.openMarkdownPreview.mockImplementationOnce(() => {
+      throw new Error('preview publication failed')
+    })
     routeEditorOpenThroughPathOpener(sourceContext)
 
     await handleNativeTerminalFileDrop(nativeDropArgs(paths))
 
-    expect(mocks.openMarkdownPreview).toHaveBeenCalledTimes(2)
+    expect(mocks.openMarkdownPreview).toHaveBeenCalledTimes(1)
     expect(mocks.toastError).toHaveBeenCalledWith(expect.stringContaining('Could not open'))
+    expect(mocks.deliverNativeTerminalFileDrop).not.toHaveBeenCalled()
+  })
+
+  it('does not fall back when the captured native preview target goes stale after await', async () => {
+    let stale = false
+    destinationOwner.assertCurrent.mockImplementation(() => {
+      if (stale) {
+        throw new Error('owner changed')
+      }
+    })
+    mocks.openPreview.mockImplementation(async () => {
+      stale = true
+      await Promise.resolve()
+    })
+
+    await handleNativeTerminalFileDrop(nativeDropArgs(['C:/source/readme.md']))
+
+    expect(mocks.openPreview).toHaveBeenCalledTimes(1)
+    expect(mocks.deliverNativeTerminalFileDrop).not.toHaveBeenCalled()
+  })
+
+  it('surfaces a refused preview without pasting to the terminal', async () => {
+    mocks.statUserOpenedPath.mockResolvedValue({
+      isDirectory: false,
+      isFile: true,
+      isInsideWorkspace: true,
+      escapesWorktree: false
+    })
+
+    await handleNativeTerminalFileDrop(nativeDropArgs(['C:/source/readme.md']))
+
+    expect(mocks.openPreview).toHaveBeenCalledTimes(1)
+    expect(mocks.toastError).toHaveBeenCalledWith('Could not open Markdown preview.')
     expect(mocks.deliverNativeTerminalFileDrop).not.toHaveBeenCalled()
   })
 

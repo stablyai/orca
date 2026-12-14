@@ -7,10 +7,13 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import { projectFolderLinkAccess, userNamedFileAccess } from './local-file-access'
 import { isPathInsideWorktree } from '../../../../../shared/terminal/links/terminal-links'
 import type { DirEntry } from '../../../../../shared/file-listing/directory-entry'
+import type { WorkspaceContainmentStatus } from '../../../../../shared/rpc-contract/filesystem/files-params'
 
 export type UserOpenedPathStat = {
   isDirectory: boolean
   isFile?: boolean
+  isInsideWorkspace?: boolean
+  workspaceProofStatus?: WorkspaceContainmentStatus | 'unsupported'
   /** The path sits in the project but resolves outside it, e.g. through a symlink. */
   escapesWorktree: boolean
 }
@@ -31,21 +34,38 @@ function isInsideLocalWorktree(context: RuntimeFileOperationArgs, filePath: stri
 /** Stat user-opened local paths inside the project boundary first. If only user-named access succeeds, open externally: symlinks can lead outside despite lexical containment. */
 export async function statUserOpenedPath(
   context: RuntimeFileOperationArgs,
-  filePath: string
+  filePath: string,
+  options: { requireWorkspaceContainment?: boolean } = {}
 ): Promise<UserOpenedPathStat> {
+  const statOptions = {
+    ...USER_ACT,
+    ...(options.requireWorkspaceContainment ? { requireWorkspaceContainment: true } : {})
+  }
   if (!isInsideLocalWorktree(context, filePath)) {
-    const stat = await statRuntimePath(context, filePath, userNamedFileAccess(), USER_ACT)
+    const stat = await statRuntimePath(context, filePath, userNamedFileAccess(), statOptions)
     return {
       isDirectory: stat.isDirectory,
       ...(stat.isFile === undefined ? {} : { isFile: stat.isFile }),
+      ...(stat.isInsideWorkspace === undefined
+        ? {}
+        : { isInsideWorkspace: stat.isInsideWorkspace }),
+      ...(stat.workspaceProofStatus === undefined
+        ? {}
+        : { workspaceProofStatus: stat.workspaceProofStatus }),
       escapesWorktree: false
     }
   }
   try {
-    const stat = await statRuntimePath(context, filePath, undefined, USER_ACT)
+    const stat = await statRuntimePath(context, filePath, undefined, statOptions)
     return {
       isDirectory: stat.isDirectory,
       ...(stat.isFile === undefined ? {} : { isFile: stat.isFile }),
+      ...(stat.isInsideWorkspace === undefined
+        ? {}
+        : { isInsideWorkspace: stat.isInsideWorkspace }),
+      ...(stat.workspaceProofStatus === undefined
+        ? {}
+        : { workspaceProofStatus: stat.workspaceProofStatus }),
       escapesWorktree: false
     }
   } catch (containedError) {
@@ -55,13 +75,19 @@ export async function statUserOpenedPath(
     }
     let stat: Awaited<ReturnType<typeof statRuntimePath>>
     try {
-      stat = await statRuntimePath(context, filePath, userNamedFileAccess(), USER_ACT)
+      stat = await statRuntimePath(context, filePath, userNamedFileAccess(), statOptions)
     } catch {
       throw containedError
     }
     return {
       isDirectory: stat.isDirectory,
       ...(stat.isFile === undefined ? {} : { isFile: stat.isFile }),
+      ...(stat.isInsideWorkspace === undefined
+        ? {}
+        : { isInsideWorkspace: stat.isInsideWorkspace }),
+      ...(stat.workspaceProofStatus === undefined
+        ? {}
+        : { workspaceProofStatus: stat.workspaceProofStatus }),
       escapesWorktree: true
     }
   }

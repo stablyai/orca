@@ -29,6 +29,7 @@ export async function openEditorFileDropPaths(
     isCurrent,
     preclassifiedMarkdownFiles,
     onIneligible,
+    onAccepted,
     sourceContext
   }: {
     readonly paths: readonly string[]
@@ -36,6 +37,7 @@ export async function openEditorFileDropPaths(
     readonly isCurrent: () => boolean
     readonly preclassifiedMarkdownFiles?: EditorFileDropOpenOptions['preclassifiedMarkdownFiles']
     readonly onIneligible?: EditorFileDropOpenOptions['onIneligible']
+    readonly onAccepted?: EditorFileDropOpenOptions['onAccepted']
     readonly sourceContext?: EditorFileDropContext
   }
 ): Promise<void> {
@@ -45,9 +47,9 @@ export async function openEditorFileDropPaths(
   const { worktreeId, groupId, markdownPreview } = destination
   const groupOptions = groupId ? { targetGroupId: groupId } : null
   const runtimeEnvironmentId = runtimeTargetEnvironmentId(fileContext.target)
-  const openPreview = (filePath: string, relativePath: string): void => {
+  const openPreview = (filePath: string, relativePath: string): boolean => {
     setActiveTabType('editor', worktreeId)
-    openMarkdownPreview(
+    return openMarkdownPreview(
       {
         filePath,
         relativePath,
@@ -60,6 +62,30 @@ export async function openEditorFileDropPaths(
         ...(markdownPreview ? { placementWorkspaceId: worktreeId } : {})
       }
     )
+  }
+  const reportPreviewFailure = (filePath: string): void => {
+    if (onAccepted) {
+      return
+    }
+    toast.error(
+      translate(
+        'auto.hooks.useGlobalFileDrop.workspaceOpenFailed',
+        'Could not open {{fileName}}. Open it from its source workspace and try again.',
+        { fileName: basename(filePath) }
+      )
+    )
+  }
+  const openPreviewForDrop = (filePath: string, relativePath: string): void => {
+    try {
+      if (!openPreview(filePath, relativePath)) {
+        reportPreviewFailure(filePath)
+        return
+      }
+    } catch {
+      reportPreviewFailure(filePath)
+      return
+    }
+    onAccepted?.()
   }
   if (clientLocalPaths && shouldUploadRemoteEditorFileDrop(fileContext.target, connectionId)) {
     if (!worktreePath) {
@@ -114,17 +140,7 @@ export async function openEditorFileDropPaths(
       }
       const maybeRelative = toWorktreeRelativePath(result.destPath, worktreePath)
       if (markdownPreview) {
-        try {
-          openPreview(result.destPath, maybeRelative ?? result.destPath)
-        } catch {
-          toast.error(
-            translate(
-              'auto.hooks.useGlobalFileDrop.workspaceOpenFailed',
-              'Could not open {{fileName}}. Open it from its source workspace and try again.',
-              { fileName: basename(result.destPath) }
-            )
-          )
-        }
+        openPreviewForDrop(result.destPath, maybeRelative ?? result.destPath)
         continue
       }
       setActiveTabType('editor', worktreeId)
@@ -181,17 +197,7 @@ export async function openEditorFileDropPaths(
       if (!isCurrent()) {
         return
       }
-      try {
-        openPreview(filePath, relativePath)
-      } catch {
-        toast.error(
-          translate(
-            'auto.hooks.useGlobalFileDrop.workspaceOpenFailed',
-            'Could not open {{fileName}}. Open it from its source workspace and try again.',
-            { fileName: basename(filePath) }
-          )
-        )
-      }
+      openPreviewForDrop(filePath, relativePath)
     }
     return
   }

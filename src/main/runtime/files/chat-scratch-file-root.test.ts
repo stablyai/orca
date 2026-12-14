@@ -1,7 +1,8 @@
+import { realpathSync } from 'node:fs'
 import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { invalidateAuthorizedRootsCache } from '../../ipc/worktrees/removal/registered-worktree-roots-cache'
@@ -46,6 +47,19 @@ afterEach(async () => {
 })
 
 describe('runtime file authorization for the floating workspace', () => {
+  it('does not block on synchronous home realpath during runtime path authorization', async () => {
+    const syncRealpath = vi.spyOn(realpathSync, 'native')
+    const store = storeWithFloatingCwd(project, [project])
+
+    try {
+      await expect(resolveRuntimeAuthorizedPath(join(project, 'index.html'), store)).resolves.toBe(
+        join(project, 'index.html')
+      )
+      expect(syncRealpath).not.toHaveBeenCalled()
+    } finally {
+      syncRealpath.mockRestore()
+    }
+  })
   it('authorizes files in a trusted floating cwd', async () => {
     const store = storeWithFloatingCwd(project, [project])
     await expect(resolveRuntimeAuthorizedPath(join(project, 'index.html'), store)).resolves.toBe(

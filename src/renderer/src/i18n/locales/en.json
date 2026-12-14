@@ -5834,6 +5834,8 @@
               }
             },
             "drop": {
+              "preview_refused": "Could not open Markdown preview.",
+              "workspace_preview_requires_update": "Update the workspace host to preview Markdown files dropped on the terminal.",
               "handler": {
                 "0c77693641": "Worktree not ready — try again in a moment.",
                 "ce8248b835": "Worktree path not available.",

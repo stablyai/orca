@@ -30,7 +30,7 @@ type OsFileDropContext<Destination> = {
 
 type OsFileDropOwnerOptions<Destination> = {
   canAccept?: boolean | ((event: DragEvent) => boolean)
-  captureDestination?: (event: DragEvent) => Destination
+  captureDestination?: (event: DragEvent, files: readonly File[]) => Destination
 } & (
   | {
       kind: 'files'
@@ -124,11 +124,11 @@ export function useOsFileDropOwner<Destination = undefined>(
         }
 
         const currentOptions = optionsRef.current
+        const files = Array.from(event.dataTransfer?.files ?? [])
         const context: OsFileDropContext<Destination> = { target: event.target }
         if (currentOptions.captureDestination) {
-          context.destination = currentOptions.captureDestination(event)
+          context.destination = currentOptions.captureDestination(event, files)
         }
-        const files = Array.from(event.dataTransfer?.files ?? [])
         if (currentOptions.kind === 'files') {
           currentOptions.onFiles(files, context)
           return

@@ -4,6 +4,8 @@ import type {
 } from '../../../shared/file-access/runtime-editor-file-open'
 import { listFilesystemMarkdownDocuments } from '../../providers/filesystem/markdown-listing'
 import type { MarkdownDocument } from '../../../shared/file-listing/file-document'
+import { areRuntimePathsIdenticalForWorkspaceProof } from '../../../shared/file-access/cross-platform-path'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import {
   validatePathExistenceBatch,
   type PathExistenceResult
@@ -20,16 +22,30 @@ import type { RuntimeNavigationTarget } from '../../../shared/remote-runtime/ses
 import { joinWorktreeRelativePath } from './paths/runtime-relative-paths'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
+  hasPositiveRegularFileMetadata,
+  isCanonicalFileOwnedByWorkspace,
+  isUnrelatedWslWorkspaceRoot,
+  type WorkspaceFileRoot
+} from '../../filesystem/local-file-io/workspace-file-proof'
+import { getRegisteredWorktreeRootPaths } from '../../ipc/worktrees/removal/registered-worktree-roots-cache'
+import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
+import {
   requireRuntimeFileProvider,
   resolveFileExplorerPath,
   resolveFileExplorerPaths
 } from './file-target'
 import {
+  getConnectionExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import type { FileStat } from '../../providers/filesystem/provider-contract'
 import { assertRuntimeReadWslDistroRunning } from '../integrations/git/runtime-wsl-background-read-gate'
+import type {
+  WorkspaceContainmentProof,
+  WorkspaceContainmentStatus
+} from '../../../shared/rpc-contract/filesystem/files-params'
 
 type RuntimeFileAccessHost = Pick<
   RuntimeFileCommandHost,
@@ -146,20 +162,121 @@ export class RuntimeFileAccess {
 
   async statRuntimeFile(
     worktreeSelector: string,
-    relativePath: string
+    relativePath: string,
+    verifyWorkspaceContainment = false,
+    workspaceProof?: WorkspaceContainmentProof
   ): Promise<{
     size: number
     isDirectory: boolean
     isFile?: boolean
+    isInsideWorkspace?: boolean
+    verifiedWorkspace?: WorkspaceContainmentProof
+    workspaceProofStatus?: WorkspaceContainmentStatus
     mtime: number
     ctime?: number
   }> {
     const target = await resolveFileExplorerPath(this.host, worktreeSelector, relativePath)
-    const fileStat = await requireRuntimeFileProvider(target, this.host).stat(target.path)
+    const provider = requireRuntimeFileProvider(target, this.host)
+    const workspaceProofMatchesTarget =
+      verifyWorkspaceContainment &&
+      workspaceProof !== undefined &&
+      workspaceProof.workspaceId === worktreeIdFromSelector(worktreeSelector) &&
+      workspaceProof.workspaceId === target.worktree.id &&
+      workspaceProof.executionHostId === target.executionHostId &&
+      workspaceProof.expectedRootPath !== undefined &&
+      workspaceProof.expectedFilePath !== undefined &&
+      areRuntimePathsIdenticalForWorkspaceProof(
+        workspaceProof.expectedRootPath,
+        target.worktree.path
+      ) &&
+      areRuntimePathsIdenticalForWorkspaceProof(workspaceProof.expectedFilePath, target.path) &&
+      (!target.worktree.hostId || target.worktree.hostId === target.executionHostId)
+    if (verifyWorkspaceContainment && workspaceProof && !workspaceProofMatchesTarget) {
+      return {
+        size: 0,
+        isDirectory: false,
+        isFile: false,
+        isInsideWorkspace: false,
+        workspaceProofStatus: 'stale',
+        mtime: 0
+      }
+    }
+    const fileStat = await provider.stat(target.path)
+    let isInsideWorkspace: boolean | undefined
+    let verifiedWorkspace: WorkspaceContainmentProof | undefined
+    let workspaceProofStatus: WorkspaceContainmentStatus | undefined
+    if (verifyWorkspaceContainment) {
+      isInsideWorkspace = false
+      if (!workspaceProof) {
+        workspaceProofStatus = 'unproven'
+      } else if (workspaceProofMatchesTarget) {
+        verifiedWorkspace = workspaceProof
+        workspaceProofStatus = 'verified'
+      } else {
+        workspaceProofStatus = 'stale'
+      }
+      if (
+        verifiedWorkspace &&
+        fileStat.type === 'file' &&
+        hasPositiveRegularFileMetadata({ isDirectory: false, isFile: fileStat.isFile }) &&
+        (!target.worktree.hostId || target.worktree.hostId === target.executionHostId)
+      ) {
+        try {
+          const rootStat = await provider.stat(target.worktree.path)
+          if (rootStat.type === 'directory') {
+            const store = this.host.requireStore()
+            const otherWorkspaceRoots: WorkspaceFileRoot[] = []
+            for (const folder of store.getFolderWorkspaces?.() ?? []) {
+              const group = store
+                .getProjectGroups?.()
+                ?.find((candidate) => candidate.id === folder.projectGroupId)
+              const hostId =
+                folder.executionHostId ??
+                group?.executionHostId ??
+                getConnectionExecutionHostId(folder.connectionId ?? group?.connectionId)
+              if (
+                hostId !== LOCAL_EXECUTION_HOST_ID ||
+                Boolean(folder.connectionId?.trim() || group?.connectionId?.trim()) ||
+                isUnrelatedWslWorkspaceRoot(folder.folderPath, target.worktree.path, target.path)
+              ) {
+                continue
+              }
+              const root = await resolveRuntimeAuthorizedPath(folder.folderPath, store).catch(
+                () => null
+              )
+              if (root) {
+                otherWorkspaceRoots.push({
+                  workspaceId: folderWorkspaceKey(folder.id),
+                  executionHostId: hostId,
+                  rootPath: root
+                })
+              }
+            }
+            for (const workspace of await getRegisteredWorktreeRootPaths(store)) {
+              otherWorkspaceRoots.push(workspace)
+            }
+            isInsideWorkspace = await isCanonicalFileOwnedByWorkspace(
+              target.path,
+              {
+                workspaceId: target.worktree.id,
+                executionHostId: target.executionHostId,
+                rootPath: target.worktree.path
+              },
+              otherWorkspaceRoots
+            )
+          }
+        } catch {
+          isInsideWorkspace = false
+        }
+      }
+    }
     return {
       size: fileStat.size,
       isDirectory: fileStat.type === 'directory',
       ...(fileStat.isFile === undefined ? {} : { isFile: fileStat.isFile }),
+      ...(isInsideWorkspace === undefined ? {} : { isInsideWorkspace }),
+      ...(verifiedWorkspace ? { verifiedWorkspace } : {}),
+      ...(workspaceProofStatus ? { workspaceProofStatus } : {}),
       mtime: fileStat.mtime,
       ...(fileStat.ctimeMs === undefined ? {} : { ctime: fileStat.ctimeMs })
     }
@@ -169,4 +286,9 @@ export class RuntimeFileAccess {
 function runtimeOwnerForTarget(target: { executionHostId: ExecutionHostId }): string | null {
   const host = parseExecutionHostId(target.executionHostId)
   return host?.kind === 'runtime' ? host.environmentId : null
+}
+
+function worktreeIdFromSelector(worktreeSelector: string): string | null {
+  const selector = worktreeSelector.trim()
+  return selector.startsWith('id:') ? selector.slice('id:'.length) || null : null
 }

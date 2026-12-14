@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  readWorkspaceFileDragPaths,
   WORKSPACE_FILE_DRAG_SOURCE_MIME,
   WORKSPACE_FILE_PATHS_MIME
 } from '@/lib/files/drop/workspace-file-drag'
@@ -8,7 +9,6 @@ import { handleInternalTerminalFileDrop } from './terminal-drop-handler'
 
 const mocks = vi.hoisted(() => ({
   captureEditorFileDropContext: vi.fn(),
-  captureEditorFileDropOpen: vi.fn(),
   captureTerminalDropTarget: vi.fn(),
   captureTerminalDropTransportOwner: vi.fn(),
   getConnectionId: vi.fn(),
@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
   resolveAgentStagingWorktreePath: vi.fn(),
   resolveInternalTerminalDropPane: vi.fn(),
   resolveTerminalDropTargetShell: vi.fn(),
-  openPreview: vi.fn(),
+  openMarkdownPreview: vi.fn(),
   statUserOpenedPath: vi.fn(),
   toastError: vi.fn(),
   writeTerminalDropPathsToCapturedTarget: vi.fn(),
@@ -38,8 +38,14 @@ vi.mock('@/components/editor/file-drop/editor-file-drop-ownership', () => ({
   canOpenEditorFileDrop: vi.fn(() => true),
   showOwnerChangedError: vi.fn()
 }))
-vi.mock('@/components/editor/file-drop/editor-dropped-file-open', () => ({
-  captureEditorFileDropOpen: mocks.captureEditorFileDropOpen
+vi.mock('@/store/index', () => ({
+  useAppStore: {
+    getState: () => ({
+      openFile: vi.fn(),
+      openMarkdownPreview: mocks.openMarkdownPreview,
+      setActiveTabType: vi.fn()
+    })
+  }
 }))
 vi.mock('@/lib/files/access/user-opened-local-path', () => ({
   statUserOpenedPath: mocks.statUserOpenedPath
@@ -79,6 +85,8 @@ vi.mock('./terminal-native-file-drop-destination', () => ({}))
 const sourceContext = {
   fileContext: {
     target: { kind: 'local' as const },
+    worktreeId: 'workspace-a',
+    worktreePath: 'C:/source',
     expectedExecutionHostId: 'local' as const,
     expectedSshTargetId: undefined,
     expectedSshConnectionGeneration: undefined
@@ -129,7 +137,13 @@ async function drop(paths: readonly string[], altKey: boolean) {
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.captureEditorFileDropContext.mockReturnValue(sourceContext)
-  mocks.captureEditorFileDropOpen.mockReturnValue(mocks.openPreview)
+  mocks.openMarkdownPreview.mockReturnValue(true)
+  mocks.statUserOpenedPath.mockResolvedValue({
+    isDirectory: false,
+    isFile: true,
+    isInsideWorkspace: true,
+    escapesWorktree: false
+  })
   mocks.captureTerminalDropTarget.mockReturnValue(dropTargetSnapshot)
   mocks.captureTerminalDropTransportOwner.mockReturnValue(destinationOwner)
   mocks.getConnectionId.mockReturnValue(null)
@@ -144,18 +158,68 @@ beforeEach(() => {
       pathsWritten: args.paths.length
     })
   )
-  mocks.openPreview.mockResolvedValue(undefined)
 })
 
 describe('handleInternalTerminalFileDrop with the workspace path decoder', () => {
-  it('preserves folder descendants on Alt drop without previewing the mixed batch', async () => {
+  it('records zero original paths for an empty payload', () => {
+    expect(readWorkspaceFileDragPaths({ getData: () => '' })).toMatchObject({
+      status: 'accepted',
+      pathCount: 0,
+      originalPathCount: 0,
+      paths: []
+    })
+  })
+
+  it('previews one positively proven workspace Markdown file through the editor boundary', async () => {
+    const path = 'C:/source/readme.md'
+
+    const result = await drop([path], true)
+
+    expect(result).toEqual({ status: 'preview-handled' })
+    expect(mocks.openMarkdownPreview).toHaveBeenCalledTimes(1)
+    expect(mocks.openMarkdownPreview.mock.calls[0]?.[0]).toMatchObject({
+      filePath: path,
+      relativePath: 'readme.md',
+      worktreeId: 'workspace-a',
+      language: 'markdown'
+    })
+    expect(mocks.writeTerminalDropPathsToCapturedTarget).not.toHaveBeenCalled()
+    expect(mocks.toastError).not.toHaveBeenCalled()
+  })
+
+  it('does not preview when duplicate paths hide a multi-file original selection', async () => {
+    const path = 'C:/source/readme.md'
+    const result = await drop([path, path], true)
+
+    expect(result).toEqual({ status: 'pasted', pathCount: 1 })
+    expect(mocks.writeTerminalDropPathsToCapturedTarget.mock.calls[0]?.[0].paths).toEqual([path])
+    expect(mocks.statUserOpenedPath).not.toHaveBeenCalled()
+    expect(mocks.openMarkdownPreview).not.toHaveBeenCalled()
+  })
+
+  it('reports a refused editor preview and does not write its path to the terminal', async () => {
+    const path = 'C:/source/readme.md'
+    mocks.openMarkdownPreview.mockReturnValue(false)
+
+    const result = await drop([path], true)
+
+    expect(result).toEqual({ status: 'preview-handled' })
+    expect(mocks.openMarkdownPreview).toHaveBeenCalledTimes(1)
+    expect(mocks.toastError).toHaveBeenCalledWith('Could not open Markdown preview.')
+    expect(mocks.writeTerminalDropPathsToCapturedTarget).not.toHaveBeenCalled()
+  })
+
+  it('preserves descendant collapsing on Alt drop when the original selection is ineligible', async () => {
     const paths = ['C:/source/folder', 'C:/source/folder/readme.md', 'C:/source/other.md']
 
     const result = await drop(paths, true)
 
-    expect(result).toEqual({ status: 'pasted', pathCount: 3 })
-    expect(mocks.writeTerminalDropPathsToCapturedTarget.mock.calls[0]?.[0].paths).toEqual(paths)
-    expect(mocks.openPreview).not.toHaveBeenCalled()
+    expect(result).toEqual({ status: 'pasted', pathCount: 2 })
+    expect(mocks.writeTerminalDropPathsToCapturedTarget.mock.calls[0]?.[0].paths).toEqual([
+      'C:/source/folder',
+      'C:/source/other.md'
+    ])
+    expect(mocks.openMarkdownPreview).not.toHaveBeenCalled()
   })
 
   it('keeps the existing descendant collapse on non-Alt drop', async () => {
@@ -168,6 +232,6 @@ describe('handleInternalTerminalFileDrop with the workspace path decoder', () =>
       'C:/source/folder',
       'C:/source/other.md'
     ])
-    expect(mocks.openPreview).not.toHaveBeenCalled()
+    expect(mocks.openMarkdownPreview).not.toHaveBeenCalled()
   })
 })

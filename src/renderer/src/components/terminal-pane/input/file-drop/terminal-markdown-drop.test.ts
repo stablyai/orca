@@ -143,7 +143,14 @@ beforeEach(() => {
   vi.clearAllMocks()
   sourceContext.assertCurrent.mockReset()
   destinationOwner.assertCurrent.mockReset()
-  mocks.captureEditorFileDropContext.mockReturnValue(sourceContext)
+  mocks.captureEditorFileDropContext.mockImplementation((worktreeId: string) => {
+    const worktreePath = worktreeId === 'workspace-b' ? 'C:/target' : 'C:/source'
+    return {
+      ...sourceContext,
+      fileContext: { ...sourceContext.fileContext, worktreeId, worktreePath },
+      worktreePath
+    }
+  })
   mocks.captureEditorFileDropOpen.mockReturnValue(mocks.openPreview)
   mocks.readWorkspaceFileDragPaths.mockReturnValue({ status: 'ok', paths: [] })
   mocks.readWorkspaceFileDragSource.mockReturnValue({
@@ -174,7 +181,12 @@ beforeEach(() => {
     if (path.endsWith('/missing.md')) {
       throw new Error('ENOENT')
     }
-    return { isDirectory: false, isFile: true, escapesWorktree: false }
+    return {
+      isDirectory: false,
+      isFile: true,
+      isInsideWorkspace: true,
+      escapesWorktree: false
+    }
   })
 })
 
@@ -265,89 +277,123 @@ describe('captureTerminalMarkdownDrop', () => {
     expect(mocks.openPreview).not.toHaveBeenCalled()
   })
 
-  it('falls back the complete internal batch when a Markdown-looking directory is dropped', async () => {
-    const paths = ['C:/source/first.md', 'C:/source/folder.md', 'C:/source/last.md']
+  it('falls back when the selected Markdown path is a directory', async () => {
+    const paths = ['C:/source/folder.md']
     const result = await captureTerminalMarkdownDrop({
-      worktreeId: 'workspace-b',
+      worktreeId: 'workspace-a',
       source: { workspaceId: 'workspace-a', executionHostId: 'local' },
       owner: destinationOwner,
       isPaneCurrent: () => true
     })(paths)
 
-    expect(mocks.statUserOpenedPath.mock.calls.map(([, path]) => path)).toEqual(paths.slice(0, 2))
+    expect(mocks.statUserOpenedPath).toHaveBeenCalledTimes(1)
     expect(result.terminalPaths).toEqual(paths)
     await result.openPreview()
     expect(mocks.openPreview).not.toHaveBeenCalled()
   })
 
-  it('routes a FIFO-shaped Markdown path and the full mixed batch to the terminal', async () => {
-    const paths = ['C:/source/first.md', 'C:/source/pipe.md', 'C:/source/last.md']
-    mocks.statUserOpenedPath.mockImplementation(async (_context: unknown, path: string) =>
-      path.endsWith('/pipe.md')
-        ? { isDirectory: false, isFile: false, escapesWorktree: false }
-        : { isDirectory: false, isFile: true, escapesWorktree: false }
-    )
+  it('falls back when the selected Markdown path is not a regular file', async () => {
+    const paths = ['C:/source/pipe.md']
+    mocks.statUserOpenedPath.mockResolvedValue({
+      isDirectory: false,
+      isFile: false,
+      isInsideWorkspace: true,
+      escapesWorktree: false
+    })
 
     const result = await captureTerminalMarkdownDrop({
-      worktreeId: 'workspace-b',
+      worktreeId: 'workspace-a',
       source: { workspaceId: 'workspace-a', executionHostId: 'local' },
       owner: destinationOwner,
       isPaneCurrent: () => true
     })(paths)
 
     expect(result.terminalPaths).toEqual(paths)
-    expect(mocks.statUserOpenedPath.mock.calls.map(([, path]) => path)).toEqual(paths.slice(0, 2))
+    expect(mocks.statUserOpenedPath).toHaveBeenCalledTimes(1)
     await result.openPreview()
     expect(mocks.openPreview).not.toHaveBeenCalled()
   })
 
-  it('routes a Markdown batch to the terminal when an older host omits isFile', async () => {
-    const paths = ['C:/source/first.md', 'C:/source/second.md']
+  it('routes a Markdown path to the terminal and explains when an older host omits proof', async () => {
+    const paths = ['C:/source/first.md']
     mocks.statUserOpenedPath.mockResolvedValue({ isDirectory: false, escapesWorktree: false })
 
     const result = await captureTerminalMarkdownDrop({
-      worktreeId: 'workspace-b',
+      worktreeId: 'workspace-a',
       source: { workspaceId: 'workspace-a', executionHostId: 'local' },
       owner: destinationOwner,
       isPaneCurrent: () => true
     })(paths)
 
     expect(result.terminalPaths).toEqual(paths)
+    await result.openPreview()
+    expect(mocks.openPreview).not.toHaveBeenCalled()
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      expect.stringContaining('Update the workspace host')
+    )
+  })
+
+  it('cancels a captured drop when the current host rejects its workspace proof as stale', async () => {
+    const paths = ['C:/source/first.md']
+    mocks.statUserOpenedPath.mockResolvedValue({
+      isDirectory: false,
+      isFile: true,
+      isInsideWorkspace: false,
+      workspaceProofStatus: 'stale',
+      escapesWorktree: false
+    })
+
+    const result = await captureTerminalMarkdownDrop({
+      worktreeId: 'workspace-a',
+      source: { workspaceId: 'workspace-a', executionHostId: 'local' },
+      owner: destinationOwner,
+      isPaneCurrent: () => true
+    })(paths)
+
+    expect(result.terminalPaths).toEqual([])
+    expect(result.fallbackPaths).toEqual([])
     await result.openPreview()
     expect(mocks.openPreview).not.toHaveBeenCalled()
   })
 
   it('falls back the complete internal batch when a Markdown stat fails', async () => {
-    const paths = ['C:/source/first.md', 'C:/source/missing.md', 'C:/source/last.md']
+    const paths = ['C:/source/missing.md']
     const result = await captureTerminalMarkdownDrop({
-      worktreeId: 'workspace-b',
+      worktreeId: 'workspace-a',
       source: { workspaceId: 'workspace-a', executionHostId: 'local' },
       owner: destinationOwner,
       isPaneCurrent: () => true
     })(paths)
 
-    expect(mocks.statUserOpenedPath.mock.calls.map(([, path]) => path)).toEqual(paths.slice(0, 2))
+    expect(mocks.statUserOpenedPath).toHaveBeenCalledTimes(1)
     expect(result.terminalPaths).toEqual(paths)
     await result.openPreview()
     expect(mocks.openPreview).not.toHaveBeenCalled()
   })
 
-  it('previews an uppercase internal Markdown batch in original order', async () => {
-    const paths = ['C:/source/first.MD', 'C:/source/second.MD']
+  it('previews one uppercase internal Markdown file after a workspace-scoped stat', async () => {
+    const paths = ['C:/source/first.MD']
     const source = { workspaceId: 'workspace-a', executionHostId: 'local' as const }
     const result = await captureTerminalMarkdownDrop({
-      worktreeId: 'workspace-b',
+      worktreeId: 'workspace-a',
       source,
       owner: destinationOwner,
       isPaneCurrent: () => true
     })(paths)
 
     expect(result.terminalPaths).toEqual([])
-    expect(mocks.statUserOpenedPath.mock.calls.map(([, path]) => path)).toEqual(paths)
+    expect(mocks.statUserOpenedPath.mock.calls.map(([, path, options]) => [path, options])).toEqual(
+      [[paths[0], { requireWorkspaceContainment: true }]]
+    )
     await result.openPreview()
     expect(mocks.openPreview).toHaveBeenCalledWith(paths, {
-      preclassifiedMarkdownFiles: paths.map((filePath) => ({ filePath, escapesWorktree: false })),
-      onIneligible: expect.any(Function)
+      preclassifiedMarkdownFiles: paths.map((filePath) => ({
+        filePath,
+        escapesWorktree: false,
+        isInsideWorkspace: true
+      })),
+      onIneligible: expect.any(Function),
+      onAccepted: expect.any(Function)
     })
   })
 
@@ -355,10 +401,10 @@ describe('captureTerminalMarkdownDrop', () => {
     sourceContext.assertCurrent.mockImplementation(() => {
       throw new Error('source host changed')
     })
-    const paths = ['C:/source/a.md', 'C:/source/b.md']
+    const paths = ['C:/source/a.md']
 
     const result = await captureTerminalMarkdownDrop({
-      worktreeId: 'workspace-b',
+      worktreeId: 'workspace-a',
       source: { workspaceId: 'workspace-a', executionHostId: 'local' },
       owner: destinationOwner,
       isPaneCurrent: () => true
@@ -390,7 +436,7 @@ describe('captureTerminalMarkdownDrop', () => {
     const paths = ['C:/source/a.md']
 
     const result = await captureTerminalMarkdownDrop({
-      worktreeId: 'workspace-b',
+      worktreeId: 'workspace-a',
       source: { workspaceId: 'workspace-a', executionHostId: 'ssh:host-a' },
       owner: sshDestinationOwner,
       isPaneCurrent: () => true
@@ -430,20 +476,63 @@ describe('captureTerminalMarkdownDrop', () => {
     expect(mocks.toastError).toHaveBeenCalledWith('Rejected')
   })
 
-  it('cancels the whole batch when the source turns stale after an earlier successful stat', async () => {
-    const paths = ['C:/source/first.md', 'C:/source/second.md']
+  it('cancels before fallback when the source turns stale after workspace proof', async () => {
+    const paths = ['C:/source/first.md']
     let sourceStale = false
     sourceContext.assertCurrent.mockImplementation(() => {
       if (sourceStale) {
         throw new Error('source host changed')
       }
     })
-    mocks.readWorkspaceFileDragPaths.mockReturnValue({ status: 'ok', paths })
-    mocks.statUserOpenedPath.mockImplementation(async (_context: unknown, path: string) => {
-      if (path.endsWith('second.md')) {
-        sourceStale = true
+    mocks.readWorkspaceFileDragPaths.mockReturnValue({
+      status: 'accepted',
+      pathCount: 1,
+      originalPathCount: 1,
+      paths
+    })
+    mocks.statUserOpenedPath.mockImplementation(async () => {
+      sourceStale = true
+      return {
+        isDirectory: false,
+        isFile: true,
+        isInsideWorkspace: true,
+        escapesWorktree: false
       }
-      return { isDirectory: false, isFile: true, escapesWorktree: false }
+    })
+
+    const result = await handleInternalTerminalFileDrop({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pane resolution is mocked and never reads the manager.
+      manager: {} as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: destination lookup is mocked and never reads the transport map.
+      paneTransports: new Map([[1, terminalTransport as never]]),
+      worktreeId: 'workspace-a',
+      tabId: 'tab-a',
+      cwd: 'C:/target',
+      dataTransfer: { getData: () => '' },
+      altKey: true
+    })
+
+    expect(result).toEqual({ status: 'cancelled', reason: 'target-stale', pathCount: 0 })
+    expect(mocks.statUserOpenedPath.mock.calls.map(([, path]) => path)).toEqual(paths)
+    expect(mocks.writeTerminalDropPathsToCapturedTarget).not.toHaveBeenCalled()
+    expect(mocks.openPreview).not.toHaveBeenCalled()
+  })
+  it('keeps an ineligible multi-path Markdown selection on the ordinary terminal path', async () => {
+    const paths = ['C:/source/a.md', 'C:/source/b.txt', 'C:/source/c.txt']
+    const ptyWrites: string[] = []
+    terminalTransport.sendInputAccepted.mockImplementation((data: string) => {
+      ptyWrites.push(data)
+      return Promise.resolve(true)
+    })
+    mocks.writeTerminalDropPathsToCapturedTarget.mockImplementation(
+      async (args: TerminalDropPathWriterArgs) =>
+        mocks.actualWriteTerminalDropPathsToCapturedTarget(args)
+    )
+    mocks.readWorkspaceFileDragPaths.mockReturnValue({
+      status: 'accepted',
+      pathCount: paths.length,
+      originalPathCount: paths.length,
+      paths
     })
 
     const result = await handleInternalTerminalFileDrop({
@@ -458,64 +547,12 @@ describe('captureTerminalMarkdownDrop', () => {
       altKey: true
     })
 
-    expect(result).toEqual({ status: 'cancelled', reason: 'target-stale', pathCount: 0 })
-    expect(mocks.statUserOpenedPath.mock.calls.map(([, path]) => path)).toEqual(paths.slice(0, 2))
-    expect(mocks.writeTerminalDropPathsToCapturedTarget).not.toHaveBeenCalled()
-    expect(mocks.openPreview).not.toHaveBeenCalled()
-  })
-  it('stops remaining terminal writes when the source turns stale during an accepted path', async () => {
-    let acceptFirstWrite!: (accepted: boolean) => void
-    const firstWriteAccepted = new Promise<boolean>((resolve) => {
-      acceptFirstWrite = resolve
-    })
-    const ptyWrites: string[] = []
-    terminalTransport.sendInputAccepted.mockImplementation((data: string) => {
-      ptyWrites.push(data)
-      return ptyWrites.length === 1 ? firstWriteAccepted : Promise.resolve(true)
-    })
-    let sourceStale = false
-    sourceContext.assertCurrent.mockImplementation(() => {
-      if (sourceStale) {
-        throw new Error('source host changed')
-      }
-    })
-    const paths = ['C:/source/a.md', 'C:/source/b.txt', 'C:/source/c.txt']
-    mocks.readWorkspaceFileDragPaths.mockReturnValue({ status: 'ok', paths })
-    mocks.writeTerminalDropPathsToCapturedTarget.mockImplementation(
-      async (args: TerminalDropPathWriterArgs) => {
-        return mocks.actualWriteTerminalDropPathsToCapturedTarget(args)
-      }
-    )
-    mocks.captureEditorFileDropOpen.mockImplementation(
-      (options: { markdownPreview?: { isCurrent?: () => boolean } }) => async () => {
-        if (options.markdownPreview?.isCurrent?.()) {
-          await mocks.openPreview()
-        }
-      }
-    )
-
-    const pendingDrop = handleInternalTerminalFileDrop({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pane resolution is mocked and never reads the manager.
-      manager: {} as never,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: destination lookup is mocked and never reads the transport map.
-      paneTransports: new Map([[1, terminalTransport as never]]),
-      worktreeId: 'workspace-b',
-      tabId: 'tab-a',
-      cwd: 'C:/target',
-      dataTransfer: { getData: () => '' },
-      altKey: true
-    })
-
-    await vi.waitFor(() => expect(ptyWrites).toHaveLength(1))
-    sourceStale = true
-    acceptFirstWrite(true)
-    const result = await pendingDrop
-
-    expect(ptyWrites).toHaveLength(1)
-    expect(ptyWrites[0]).toContain('a.md')
-    expect(ptyWrites[0]).not.toContain('b.txt')
-    expect(ptyWrites[0]).not.toContain('c.txt')
-    expect(result).toEqual({ status: 'cancelled', reason: 'target-stale', pathCount: 1 })
+    expect(result).toEqual({ status: 'pasted', pathCount: paths.length })
+    expect(ptyWrites).toHaveLength(paths.length)
+    expect(
+      ptyWrites.map((write) => paths.find((path) => write.includes(path.split('/').at(-1)!)))
+    ).toEqual(paths)
+    expect(mocks.statUserOpenedPath).not.toHaveBeenCalled()
     expect(mocks.openPreview).not.toHaveBeenCalled()
   })
 

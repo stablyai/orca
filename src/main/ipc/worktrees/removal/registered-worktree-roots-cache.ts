@@ -1,4 +1,6 @@
 import { resolve } from 'node:path'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import * as registeredRootPaths from './registered-worktree-root-paths'
 import {
   findRegisteredWorktreeRoot,
   hasDirtyRegisteredOwner,
@@ -79,7 +81,10 @@ function synchronizeOwners(store: RepoSource): Repo[] {
   }
   for (const [key, repo] of owners) {
     if (!registeredOwners.has(key)) {
-      registeredOwners.set(key, createRegisteredOwner(repo.id, ++revisionSequence))
+      registeredOwners.set(
+        key,
+        createRegisteredOwner(repo.id, getRepoExecutionHostId(repo), ++revisionSequence)
+      )
       changed = true
     }
   }
@@ -229,6 +234,11 @@ export async function ensureAuthorizedRootsCache(store: Store): Promise<void> {
   }
 }
 
+export const getRegisteredWorktreeRootPaths = registeredRootPaths.createRootPathReader(
+  registeredOwners,
+  ensureAuthorizedRootsCache
+)
+
 export async function resolveRegisteredWorktreePath(
   worktreePath: string,
   store: Store
@@ -267,7 +277,7 @@ function refreshRegisteredWorktreeRoots(): void {
     for (const root of owner.recovered) {
       registeredWorktreeRoots.add(root)
     }
-    for (const root of owner.aliases) {
+    for (const root of owner.aliases.keys()) {
       registeredWorktreeRoots.add(root)
     }
   }
@@ -275,12 +285,7 @@ function refreshRegisteredWorktreeRoots(): void {
 
 export function isRegisteredWorktreePath(targetPath: string, store: Store): boolean {
   synchronizeOwners(store)
-  for (const root of registeredWorktreeRoots) {
-    if (isDescendantOrEqual(targetPath, root)) {
-      return true
-    }
-  }
-  return false
+  return registeredRootPaths.isPathInsideRegisteredRoots(targetPath, registeredWorktreeRoots)
 }
 
 export async function isPathAllowedByCanonicalRegisteredRoot(
@@ -297,25 +302,18 @@ export async function isPathAllowedByCanonicalRegisteredRoot(
     return false
   }
   const generation = invalidationGeneration
-  const owners = [...registeredOwners.values()]
-    .filter(
-      (owner) =>
-        owner.listed?.has(textualRoot) ||
-        owner.recovered.has(textualRoot) ||
-        owner.aliases.has(textualRoot)
-    )
-    .map((owner) => ({ owner, revision: owner.revision }))
+  const owners = registeredRootPaths.getRegisteredRootOwnerMatches(registeredOwners, textualRoot)
   const canonicalRoot = await normalizeExistingPath(textualRoot)
   synchronizeOwners(store)
   if (generation !== invalidationGeneration || !isDescendantOrEqual(targetPath, canonicalRoot)) {
     return false
   }
   let allowed = false
-  for (const { owner, revision } of owners) {
+  for (const { owner, revision, workspaceId } of owners) {
     if (owner.revision !== revision) {
       continue
     }
-    owner.aliases.add(canonicalRoot)
+    registeredRootPaths.addRegisteredRootAlias(owner, canonicalRoot, workspaceId)
     allowed = true
   }
   if (allowed) {

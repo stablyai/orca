@@ -247,7 +247,12 @@ export const FILE_METHODS = [
     permission: 'workspace',
     params: FileTreePath,
     handler: async (params, { runtime }) =>
-      runtime.statRuntimeFile(params.worktree, params.relativePath)
+      runtime.statRuntimeFile(
+        params.worktree,
+        params.relativePath,
+        params.verifyWorkspaceContainment === true,
+        params.workspaceProof
+      )
   }),
   defineStreamingMethod({
     name: 'files.watch',

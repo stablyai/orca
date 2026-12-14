@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { captureEditorFileDropContext } from '@/components/editor/file-drop/editor-file-drop-ownership'
 import { captureEditorFileDropOpen } from '@/components/editor/file-drop/editor-dropped-file-open'
 import type {
@@ -16,6 +17,7 @@ import type { captureTerminalDropTransportOwner } from './terminal-drop-transpor
 import { terminalFileDropErrorMessage } from './terminal-native-file-drop-error'
 
 type TerminalDropOwner = NonNullable<ReturnType<typeof captureTerminalDropTransportOwner>>
+const hostsWithUnsupportedWorkspacePreviewProbe = new Set<string>()
 
 export function isTerminalMarkdownDropPath(path: string): boolean {
   return basename(path).toLowerCase().endsWith('.md')
@@ -53,6 +55,16 @@ function sourceContextMatchesDestination(
   )
 }
 
+function isNativeLocalOwner(owner: TerminalDropOwner | null): boolean {
+  return Boolean(
+    owner &&
+    owner.runtimeEnvironmentId === null &&
+    owner.expectedExecutionHostId === 'local' &&
+    (!('connectionId' in owner) || !owner.connectionId) &&
+    (!('expectedSshTargetId' in owner) || !owner.expectedSshTargetId)
+  )
+}
+
 function sourceContextIsCurrent(context: EditorFileDropContext): boolean {
   try {
     context.assertCurrent?.()
@@ -86,8 +98,18 @@ export function captureTerminalMarkdownDrop({
   readonly isPaneCurrent: () => boolean
 }) {
   const sourceContext = source ? captureEditorFileDropContext(source.workspaceId, true) : null
+  const destinationContext = source ? null : captureEditorFileDropContext(worktreeId, true)
+  const sourceWorkspaceMatchesDestination = Boolean(
+    source &&
+    source.workspaceId === worktreeId &&
+    sourceContext?.fileContext.worktreeId === worktreeId
+  )
+  const destinationWorkspaceMatches = Boolean(
+    destinationContext?.fileContext.worktreeId === worktreeId
+  )
   const canClassifySource = Boolean(
     source &&
+    sourceWorkspaceMatchesDestination &&
     sourceContext?.worktreePath &&
     owner &&
     sourceStampMatchesContext(source, sourceContext) &&
@@ -97,7 +119,23 @@ export function captureTerminalMarkdownDrop({
     if (!isPaneCurrent()) {
       return false
     }
-    if (!sourceRouteIsCurrent(source, sourceContext, canClassifySource)) {
+    if (sourceContext && !sourceContextIsCurrent(sourceContext)) {
+      return false
+    }
+    if (
+      source &&
+      sourceWorkspaceMatchesDestination &&
+      sourceContext &&
+      owner &&
+      (!sourceStampMatchesContext(source, sourceContext) ||
+        !sourceContextMatchesDestination(sourceContext, owner))
+    ) {
+      return false
+    }
+    if (source && canClassifySource && !sourceRouteIsCurrent(source, sourceContext, true)) {
+      return false
+    }
+    if (!source && destinationContext && !sourceContextIsCurrent(destinationContext)) {
       return false
     }
     try {
@@ -110,7 +148,9 @@ export function captureTerminalMarkdownDrop({
   }
   const open =
     owner &&
-    (source === undefined || Boolean(source && sourceContext && canClassifySource)) &&
+    (source
+      ? Boolean(sourceContext && canClassifySource)
+      : Boolean(destinationContext && destinationWorkspaceMatches && isNativeLocalOwner(owner))) &&
     captureEditorFileDropOpen(
       {
         worktreeId,
@@ -127,26 +167,34 @@ export function captureTerminalMarkdownDrop({
       source ?? undefined,
       source ? (sourceContext ?? undefined) : undefined
     )
-  const statContext: RuntimeFileOperationArgs = {
-    target: { kind: 'local' },
-    worktreeId: null,
-    worktreePath: null
-  }
+  const statContext: RuntimeFileOperationArgs | undefined =
+    sourceContext?.fileContext ?? destinationContext?.fileContext
 
-  return async (paths: string[]) => {
+  return async (paths: string[], fallbackPaths: string[] = paths) => {
     const cancelled = () => ({
       isCurrent,
+      fallbackPaths: [],
       terminalPaths: [],
       openPreview: async () => undefined
     })
     const terminalFallback = () => ({
       isCurrent,
-      terminalPaths: [...paths],
+      fallbackPaths: [...fallbackPaths],
+      terminalPaths: [...fallbackPaths],
       openPreview: async () => undefined
     })
 
     if (!isCurrent()) {
       return cancelled()
+    }
+    if (
+      (source && !sourceWorkspaceMatchesDestination) ||
+      (!source && (!destinationWorkspaceMatches || !isNativeLocalOwner(owner)))
+    ) {
+      return isCurrent() ? terminalFallback() : cancelled()
+    }
+    if (paths.length !== 1) {
+      return isCurrent() ? terminalFallback() : cancelled()
     }
     if (paths.some((path) => !isTerminalMarkdownDropPath(path))) {
       return isCurrent() ? terminalFallback() : cancelled()
@@ -158,17 +206,43 @@ export function captureTerminalMarkdownDrop({
         return cancelled()
       }
       try {
-        const context = sourceContext?.fileContext ?? statContext
-        const stat = await statUserOpenedPath(context, path)
+        if (!statContext?.worktreeId || !statContext.worktreePath) {
+          return isCurrent() ? terminalFallback() : cancelled()
+        }
+        const stat = await statUserOpenedPath(statContext, path, {
+          requireWorkspaceContainment: true
+        })
         if (!isCurrent()) {
           return cancelled()
         }
-        if (stat.isDirectory || stat.isFile !== true) {
+        if (stat.workspaceProofStatus === 'stale') {
+          return cancelled()
+        }
+        if (stat.isDirectory || stat.isFile === false || stat.isInsideWorkspace === false) {
+          return terminalFallback()
+        }
+        if (stat.isFile !== true || stat.isInsideWorkspace !== true) {
+          if (
+            stat.workspaceProofStatus === undefined ||
+            stat.workspaceProofStatus === 'unsupported'
+          ) {
+            const hostKey = `${owner?.expectedExecutionHostId ?? 'unknown'}:${owner?.runtimeEnvironmentId ?? ''}`
+            if (!hostsWithUnsupportedWorkspacePreviewProbe.has(hostKey)) {
+              hostsWithUnsupportedWorkspacePreviewProbe.add(hostKey)
+              toast.error(
+                translate(
+                  'auto.components.terminal.pane.terminal.drop.workspace_preview_requires_update',
+                  'Update the workspace host to preview Markdown files dropped on the terminal.'
+                )
+              )
+            }
+          }
           return terminalFallback()
         }
         preclassifiedMarkdownFiles.push({
           filePath: path,
-          escapesWorktree: stat.escapesWorktree
+          escapesWorktree: stat.escapesWorktree,
+          isInsideWorkspace: stat.isInsideWorkspace
         })
       } catch (error) {
         if (!isCurrent()) {
@@ -188,25 +262,44 @@ export function captureTerminalMarkdownDrop({
 
     return {
       isCurrent,
+      fallbackPaths: [...fallbackPaths],
       terminalPaths: [],
       openPreview: async () => {
         if (!isCurrent()) {
           return
         }
         let fallback: EditorFileDropIneligibleFallback | undefined
-        await open([...paths], {
-          ...(source !== undefined ? { preclassifiedMarkdownFiles } : {}),
-          onIneligible: (result) => {
-            fallback =
-              result ??
-              ({
-                kind: 'source-paths',
-                paths: [...paths],
-                isCurrent
-              } satisfies EditorFileDropIneligibleFallback)
-          }
-        })
-        return fallback
+        let previewAccepted = false
+        try {
+          await open([...paths], {
+            ...(source !== undefined ? { preclassifiedMarkdownFiles } : {}),
+            onAccepted: () => {
+              previewAccepted = true
+            },
+            onIneligible: (result) => {
+              fallback =
+                result ??
+                ({
+                  kind: 'source-paths',
+                  paths: [...paths],
+                  isCurrent
+                } satisfies EditorFileDropIneligibleFallback)
+            }
+          })
+        } catch (error) {
+          toast.error(terminalFileDropErrorMessage(error, 'drop'))
+          return previewAccepted ? 'preview-accepted' : 'preview-refused'
+        }
+        const result = fallback ?? (previewAccepted ? 'preview-accepted' : 'preview-refused')
+        if (result === 'preview-refused') {
+          toast.error(
+            translate(
+              'auto.components.terminal.pane.terminal.drop.preview_refused',
+              'Could not open Markdown preview.'
+            )
+          )
+        }
+        return result
       }
     }
   }

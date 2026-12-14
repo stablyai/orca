@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  areRuntimePathsIdenticalForWorkspaceProof,
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison,
   relativePathInsideRoot,
@@ -65,6 +66,18 @@ describe('isWslUncPathForLinuxMountedPath', () => {
 })
 
 describe('cross-platform path containment', () => {
+  it('compares captured proof paths without merging distinct Unicode names', () => {
+    expect(
+      areRuntimePathsIdenticalForWorkspaceProof(
+        '/workspace/caf\u00e9/note.md',
+        '/workspace/cafe\u0301/note.md'
+      )
+    ).toBe(false)
+    expect(
+      areRuntimePathsIdenticalForWorkspaceProof('C:/workspace/note.md', 'C:\\workspace\\note.md')
+    ).toBe(true)
+  })
+
   it('keeps POSIX sibling prefixes outside the root', () => {
     expect(isPathInsideOrEqual('/repo/app', '/repo/app')).toBe(true)
     expect(isPathInsideOrEqual('/repo/app', '/repo/app/src/index.ts')).toBe(true)

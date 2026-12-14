@@ -36,12 +36,9 @@ export function withSshMutationExpectation<T extends object>(
   expectedSshTargetId?: string
   expectedSshConnectionGeneration?: number
 } {
-  const sshTargetId = context.expectedSshTargetId ?? context.connectionId
   return {
     ...params,
-    expectedExecutionHostId:
-      context.expectedExecutionHostId ??
-      (sshTargetId ? `ssh:${encodeURIComponent(sshTargetId)}` : 'local'),
+    expectedExecutionHostId: getExpectedExecutionHostId(context),
     ...(context.expectedSshTargetId === undefined
       ? {}
       : { expectedSshTargetId: context.expectedSshTargetId }),
@@ -49,6 +46,16 @@ export function withSshMutationExpectation<T extends object>(
       ? {}
       : { expectedSshConnectionGeneration: context.expectedSshConnectionGeneration })
   }
+}
+
+export function getExpectedExecutionHostId(
+  context: RuntimeFileOperationArgs
+): 'local' | `ssh:${string}` {
+  const sshTargetId = context.expectedSshTargetId ?? context.connectionId
+  return (
+    context.expectedExecutionHostId ??
+    (sshTargetId ? `ssh:${encodeURIComponent(sshTargetId)}` : 'local')
+  )
 }
 
 export function getRuntimeFileReadScope(
@@ -115,6 +122,22 @@ export function getRemoteFileArgs(
     worktreeSelector: address.worktreeSelector,
     relativePath: address.relativePath
   }
+}
+
+export function getRemoteWorkspaceContainmentPaths(
+  context: RuntimeFileOperationArgs,
+  remoteArgs: { worktreeId: string; worktreeSelector: string },
+  absolutePath: string
+): { expectedRootPath: string; expectedFilePath: string } | null {
+  const expectedRootPath = context.worktreePath
+  if (
+    !expectedRootPath ||
+    remoteArgs.worktreeSelector !== toRuntimeWorktreeSelector(remoteArgs.worktreeId) ||
+    getRelativePathInsideWorktree(expectedRootPath, absolutePath) === null
+  ) {
+    return null
+  }
+  return { expectedRootPath, expectedFilePath: absolutePath }
 }
 
 export function hasRemoteRuntimeOwner(context: RuntimeFileOperationArgs): boolean {

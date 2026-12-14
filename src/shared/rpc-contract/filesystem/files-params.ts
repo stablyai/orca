@@ -89,8 +89,40 @@ export const DocPreviewFileRead = lazyZodSchema(() =>
   })
 )
 
+export const WorkspaceContainmentProof = lazyZodSchema(() =>
+  z.object({
+    workspaceId: z.string().min(1).max(512),
+    executionHostId: z.string().min(1).max(512),
+    expectedRootPath: z
+      .string()
+      .min(1)
+      .max(64 * 1024)
+      .optional(),
+    expectedFilePath: z
+      .string()
+      .min(1)
+      .max(64 * 1024)
+      .optional()
+  })
+)
+
+export type WorkspaceContainmentProof = z.infer<typeof WorkspaceContainmentProof>
+
+export type WorkspaceContainmentStatus = 'verified' | 'stale' | 'unproven'
+
+export type FilesystemStatResult = {
+  size: number
+  isDirectory: boolean
+  isFile?: boolean
+  isInsideWorkspace?: boolean
+  workspaceProofStatus?: WorkspaceContainmentStatus
+  mtime: number
+}
+
 export const FileTreePath = lazyZodSchema(() =>
   WorktreeSelector.extend({
+    verifyWorkspaceContainment: z.boolean().optional(),
+    workspaceProof: WorkspaceContainmentProof.optional(),
     followSymlinks: z.boolean().optional(),
     relativePath: z
       .unknown()

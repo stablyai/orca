@@ -22,6 +22,8 @@ export type NativeTerminalFileDropArgs = {
   pane: { id: number; leafId: string }
   paths: string[]
   readonly altKey?: boolean
+  readonly originalSelectionCount?: number
+  readonly originalClientPath?: string
   readonly isPaneCurrent?: () => boolean
 }
 
@@ -46,7 +48,18 @@ export async function handleNativeTerminalFileDrop(
 function captureNativeTerminalFileDropDestination(
   args: Omit<NativeTerminalFileDropArgs, 'paths'>
 ): (paths: string[], preparation?: { hadPreparationFailures?: boolean }) => Promise<void> {
-  const { manager, paneTransports, worktreeId, tabId, cwd, pane, altKey, isPaneCurrent } = args
+  const {
+    manager,
+    paneTransports,
+    worktreeId,
+    tabId,
+    cwd,
+    pane,
+    altKey,
+    originalSelectionCount,
+    originalClientPath,
+    isPaneCurrent
+  } = args
   const transport = paneTransports.get(pane.id)
   if (!transport) {
     return async () => undefined
@@ -73,9 +86,13 @@ function captureNativeTerminalFileDropDestination(
   const isCurrent = () =>
     (isPaneCurrent?.() ?? true) &&
     Boolean(getCurrentTerminalDropTransport(manager, paneTransports, dropTarget))
-  const prepareMarkdown = altKey
-    ? captureTerminalMarkdownDrop({ worktreeId, owner, isPaneCurrent: isCurrent })
-    : undefined
+  const prepareMarkdown =
+    altKey &&
+    originalSelectionCount === 1 &&
+    originalClientPath &&
+    /\.md$/i.test(originalClientPath)
+      ? captureTerminalMarkdownDrop({ worktreeId, owner, isPaneCurrent: isCurrent })
+      : undefined
   return async (paths, preparation) => {
     if (!paths.length || !isCurrent()) {
       return
@@ -84,10 +101,12 @@ function captureNativeTerminalFileDropDestination(
       owner?.assertCurrent()
       const deliverPaths = async (
         dataPaths: string[],
-        fallback?: EditorFileDropIneligibleFallback
+        fallback?: EditorFileDropIneligibleFallback,
+        markdownIsCurrent?: () => boolean
       ): Promise<void> => {
         const fallbackIsCurrent = fallback?.isCurrent ?? (() => true)
-        const deliveryIsCurrent = () => isCurrent() && fallbackIsCurrent()
+        const deliveryIsCurrent = () =>
+          isCurrent() && (markdownIsCurrent?.() ?? true) && fallbackIsCurrent()
         const importedResults =
           fallback?.kind === 'staged-runtime-paths' ? fallback.results : undefined
         if ((!dataPaths.length && !importedResults?.length) || !deliveryIsCurrent()) {
@@ -109,8 +128,8 @@ function captureNativeTerminalFileDropDestination(
             localWslDrop,
             assertCurrent: () => {
               owner?.assertCurrent()
-              if (fallback?.kind === 'source-paths' && !fallbackIsCurrent()) {
-                throw new Error('Drop source changed before terminal delivery')
+              if (!deliveryIsCurrent()) {
+                throw new Error('Drop target changed before terminal delivery')
               }
             },
             isCurrent: deliveryIsCurrent
@@ -123,19 +142,24 @@ function captureNativeTerminalFileDropDestination(
         await deliverPaths(paths)
         return
       }
-      const markdown = prepareMarkdown ? await prepareMarkdown(paths) : undefined
+      const markdown = prepareMarkdown
+        ? await prepareMarkdown([originalClientPath!], paths)
+        : undefined
       const terminalPaths = markdown?.terminalPaths ?? paths
       if (terminalPaths.length) {
-        await deliverPaths(terminalPaths)
+        await deliverPaths(terminalPaths, undefined, markdown?.isCurrent)
       } else if (markdown) {
         const previewResult = await markdown.openPreview()
         if (!markdown.isCurrent()) {
           return
         }
+        if (previewResult === 'preview-accepted' || previewResult === 'preview-refused') {
+          return
+        }
         if (previewResult?.kind === 'source-paths') {
-          await deliverPaths([...previewResult.paths], previewResult)
+          await deliverPaths([...markdown.fallbackPaths], previewResult, markdown.isCurrent)
         } else if (previewResult?.kind === 'staged-runtime-paths') {
-          await deliverPaths([], previewResult)
+          await deliverPaths([], previewResult, markdown.isCurrent)
         }
       }
     } catch (err) {

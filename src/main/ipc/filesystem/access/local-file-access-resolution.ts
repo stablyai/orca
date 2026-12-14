@@ -33,9 +33,10 @@ export async function resolveDesktopAuthorizedPath(
   store: RuntimeStore,
   options: ResolveAuthorizedPathOptions = {}
 ): Promise<string> {
+  const floating = await getFloatingWorkspaceFileRoots(store)
   return resolveAuthorizedPath(targetPath, store, {
     ...options,
-    ...getFloatingWorkspaceFileRoots(store)
+    ...floating
   })
 }
 
