@@ -208,3 +208,23 @@ export type NormalizedLocalHook = {
 
 export type ServerStatusLineListener = ((event: ClaudeStatusLineRateLimits) => void) | null
 export type ServerAgentStatusListener = ((payload: EnrichedAgentHookEventPayload) => void) | null
+
+export function stampReplayedHookTimestamp(
+  incoming: IncomingAgentHookEvent,
+  receivedAt: number | undefined
+): IncomingAgentHookEvent {
+  const mainAgent = incoming.payload.mainAgent
+  if (
+    !incoming.isReplay ||
+    !receivedAt ||
+    !Number.isFinite(receivedAt) ||
+    receivedAt <= 0 ||
+    !mainAgent
+  ) {
+    return incoming
+  }
+  return {
+    ...incoming,
+    payload: { ...incoming.payload, mainAgent: { ...mainAgent, stateStartedAt: receivedAt } }
+  }
+}

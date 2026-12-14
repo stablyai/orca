@@ -28,7 +28,12 @@ import {
   type ActiveTerminalOnward,
   type PendingTerminalOnward
 } from './terminal-usage-limit-onward'
-import { trackTerminalOutcome } from './terminal-outcome-tracking'
+import {
+  isTerminalOutcomeHandled,
+  markTerminalOutcomeUnhydrated,
+  trackTerminalOutcome,
+  type TerminalOutcomeEntry
+} from './terminal-outcome-tracking'
 
 export type { TerminalLimitSwitchOutcome, TerminalUsageLimitDeps }
 
@@ -41,10 +46,7 @@ const UNMOVED: TerminalLimitSwitchOutcome = { outcome: 'unmoved' }
 
 /** Event-driven terminal usage-limit trigger and spent-account turn-end mover. */
 export class TerminalUsageLimit {
-  private readonly outcomeByPane = new Map<
-    string,
-    { stateStartedAt: number; promise: Promise<TerminalLimitSwitchOutcome>; superseded?: true }
-  >()
+  private readonly outcomeByPane = new Map<string, TerminalOutcomeEntry>()
   private readonly settledOutcomeKeys = new Set<string>()
   private readonly pendingOnwardByPane = new Map<string, PendingTerminalOnward>()
   private readonly inFlightSwitchByProvider = new Map<
@@ -137,7 +139,7 @@ export class TerminalUsageLimit {
       !eligibleRow ||
       !adapter?.terminal ||
       (!limit && !hasCooling) ||
-      this.outcomeByPane.get(change.paneKey)?.stateStartedAt === eligibleRow.stateStartedAt
+      isTerminalOutcomeHandled(this.outcomeByPane.get(change.paneKey), eligibleRow)
     ) {
       return
     }
@@ -149,6 +151,14 @@ export class TerminalUsageLimit {
       this.handle(change.paneKey, eligibleRow, adapter, limit, now),
       limit !== null
     )
+  }
+
+  reconcileHydratedPane(paneKey: string): void {
+    const phase = this.deps.phaseOf(paneKey)
+    if (isAgentPaneIdlePhase(phase)) {
+      const workspace = { worktreeId: '', sshHostId: null }
+      this.observe({ kind: 'seeded', paneKey, workspace, phase, at: this.deps.now() })
+    }
   }
 
   awaitLimitSwitch(
@@ -184,9 +194,13 @@ export class TerminalUsageLimit {
     const pane = terminal.paneForKey
       ? terminal.paneForKey(paneKey)
       : ((await terminal.panes()).find((c) => c.paneKey === paneKey) ?? null)
-    const account = pane ? terminal.paneAccount(pane) : undefined
-    const onwardAccount = pane && resolveTerminalOnwardAccount(onward, adapter, pane, account)
-    if (!pane || account === undefined || (onward && !onwardAccount)) {
+    if (!pane) {
+      markTerminalOutcomeUnhydrated(this.outcomeByPane, paneKey, row.stateStartedAt)
+      return UNMOVED
+    }
+    const account = terminal.paneAccount(pane)
+    const onwardAccount = resolveTerminalOnwardAccount(onward, adapter, pane, account)
+    if (account === undefined || (onward && !onwardAccount)) {
       return UNMOVED
     }
     const mover = this.deps.paneMover()

@@ -8,6 +8,8 @@ import { registerPty } from '../../../memory/pty-registry'
 import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
+import { peekCodexPaneAccount } from '../../../codex/configuration/homes/codex-pane-account-registry'
+import { recordTerminalPaneAccount } from '../../../runtime/terminal/identity/terminal-pane-account-registry'
 import {
   codexReattachedHomeRouteField,
   recordCodexPaneAccountForSpawn
@@ -45,6 +47,9 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     { ...result, spawnRequestedAt: state.spawnRequestedAt },
     input.expectedSourceBinding
   )
+  if (result.isReattach === true && input.paneKey && !args.connectionId) {
+    runtime?.reconcileHydratedTerminalLimit?.(input.paneKey)
+  }
   input.spawnTiming?.log(result.id, {
     daemon: state.isDaemonHostSpawn,
     reattach: result.isReattach ?? false
@@ -58,6 +63,20 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     target: state.codexSelectionTarget,
     settings: deps.getSettings?.()
   })
+  if (result.isReattach !== true && input.paneKey && result.incarnationId) {
+    const codexRecord = peekCodexPaneAccount(result.id)
+    if (codexRecord?.selectionKey === 'host') {
+      const launchTokenHash = agentHookServer.getHydratedLaunchTokenHashForPaneKey(input.paneKey)
+      recordTerminalPaneAccount(result.id, {
+        provider: 'codex',
+        paneKey: input.paneKey,
+        incarnationId: result.incarnationId,
+        accountId: codexRecord.accountId,
+        ...(launchTokenHash ? { launchTokenHash } : {}),
+        ...(args.resumeProviderSession?.id ? { sessionId: args.resumeProviderSession.id } : {})
+      })
+    }
+  }
   recordTerminalMcpPaneForSpawn({
     ptyId: result.id,
     isReattach: result.isReattach === true,

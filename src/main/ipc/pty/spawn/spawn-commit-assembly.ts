@@ -7,6 +7,8 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import type { Store, PtyBindingSourceExpectation } from '../../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { PtyRegistrationClaim } from '../../../runtime/terminal/records/runtime-terminal-state-records'
+import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
+import { recordTerminalPaneAccount } from '../../../runtime/terminal/identity/terminal-pane-account-registry'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import { markNativeWindowsConptyPty } from '../../../runtime/terminal/output/terminal-model-query-authority'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
@@ -222,11 +224,23 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
     state.antigravityLaunchAccountId &&
     AGY_HOST_SELECTION.selectionRevision() === state.antigravityLaunchSelectionRevision
   ) {
+    const agySessionId = state.args.resumeProviderSession?.id ?? null
     runtime?.noteAntigravityTerminalLaunched?.(
       result.id,
       state.antigravityLaunchAccountId,
-      state.args.resumeProviderSession?.id ?? null
+      agySessionId
     )
+    if (input.paneKey && result.incarnationId) {
+      const launchTokenHash = agentHookServer.getHydratedLaunchTokenHashForPaneKey(input.paneKey)
+      recordTerminalPaneAccount(result.id, {
+        provider: 'antigravity',
+        paneKey: input.paneKey,
+        incarnationId: result.incarnationId,
+        accountId: state.antigravityLaunchAccountId,
+        ...(launchTokenHash ? { launchTokenHash } : {}),
+        ...(agySessionId ? { sessionId: agySessionId } : {})
+      })
+    }
   }
   return publishCommittedPtySpawn(input)
 }

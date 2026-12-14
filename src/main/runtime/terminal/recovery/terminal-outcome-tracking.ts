@@ -1,9 +1,41 @@
 import type { TerminalLimitSwitchOutcome } from './terminal-usage-limit-detect'
 
-type OutcomeByPane = Map<
-  string,
-  { stateStartedAt: number; promise: Promise<TerminalLimitSwitchOutcome>; superseded?: true }
->
+export type TerminalOutcomeEntry = {
+  stateStartedAt: number
+  turnEndedAt: number
+  promise: Promise<TerminalLimitSwitchOutcome>
+  superseded?: true
+  unhydrated?: true
+}
+
+type OutcomeByPane = Map<string, TerminalOutcomeEntry>
+
+export const terminalRowTurnEndedAt = (row: {
+  stateStartedAt: number
+  mainAgent?: { stateStartedAt?: number }
+}): number => row.mainAgent?.stateStartedAt ?? row.stateStartedAt
+
+export const isTerminalOutcomeHandled = (
+  entry: TerminalOutcomeEntry | undefined,
+  row: { stateStartedAt: number; mainAgent?: { stateStartedAt?: number } }
+): boolean =>
+  Boolean(
+    entry &&
+    !entry.unhydrated &&
+    (entry.stateStartedAt === row.stateStartedAt ||
+      entry.turnEndedAt === terminalRowTurnEndedAt(row))
+  )
+
+export function markTerminalOutcomeUnhydrated(
+  outcomeByPane: OutcomeByPane,
+  paneKey: string,
+  stateStartedAt: number
+): void {
+  const entry = outcomeByPane.get(paneKey)
+  if (entry?.stateStartedAt === stateStartedAt) {
+    entry.unhydrated = true
+  }
+}
 
 export function settleTerminalOutcomeKey(
   outcomeByPane: OutcomeByPane,
@@ -28,7 +60,7 @@ export function trackTerminalOutcome(
   outcomeByPane: OutcomeByPane,
   settledOutcomeKeys: Set<string>,
   paneKey: string,
-  row: { stateStartedAt: number },
+  row: { stateStartedAt: number; mainAgent?: { stateStartedAt?: number } },
   handled: Promise<TerminalLimitSwitchOutcome>,
   register: boolean
 ): void {
@@ -44,6 +76,10 @@ export function trackTerminalOutcome(
     })
   if (register) {
     settledOutcomeKeys.delete(paneKey)
-    outcomeByPane.set(paneKey, { stateStartedAt: row.stateStartedAt, promise })
+    outcomeByPane.set(paneKey, {
+      stateStartedAt: row.stateStartedAt,
+      turnEndedAt: terminalRowTurnEndedAt(row),
+      promise
+    })
   }
 }

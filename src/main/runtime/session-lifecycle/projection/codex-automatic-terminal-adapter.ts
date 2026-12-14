@@ -114,6 +114,13 @@ export function createCodexAutomaticTerminalAdapter(
       return isCodexResumePausedGoalPickerVisible(lines) ? '\x1b' : undefined
     },
     paneAccount: (pane) => {
+      const persisted = rt.persistedPaneAccounts?.match('codex', pane)
+      if (persisted?.matched) {
+        return persisted.accountId
+      }
+      if (persisted?.hasRecord) {
+        return undefined
+      }
       const record = rt.codexPaneAccount(pane.pty.ptyId)
       return record?.selectionKey === 'host' ? record.accountId : undefined
     },
