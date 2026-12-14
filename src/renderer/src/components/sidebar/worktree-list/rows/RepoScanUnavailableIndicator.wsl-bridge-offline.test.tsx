@@ -137,6 +137,15 @@ describe('a leftover bridge project', () => {
     expect(screen.getByRole('menuitem', { name: 'Remove from Orca…' })).toBeTruthy()
   })
 
+  it('with moves paused, says so and offers only Remove', async () => {
+    renderRepo({ offline: true, acceptsNewWork: false, wsl1: false })
+    await openMenu()
+    expect(await screen.findByRole('menuitem', { name: 'Remove from Orca…' })).toBeTruthy()
+    expect(screen.queryByRole('menuitem', { name: 'Move to Ubuntu host…' })).toBeNull()
+    expect(screen.getByText(/moves to WSL hosts are paused for now/)).toBeTruthy()
+    expect(screen.queryByText(/Move this project to the Ubuntu host/)).toBeNull()
+  })
+
   it('with the WSL hosts switch off, stays offline and offers Turn on before Move', async () => {
     renderRepo({ offline: true, settingOn: false, wsl1: false })
     await openMenu()
