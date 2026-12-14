@@ -469,6 +469,10 @@ describe('rich markdown linked images', () => {
       '[![CI](b.svg)](https://a.b/ci) [![npm](n.svg)](<https://a.b/my pkg> "Say \\"hi\\"")'
     ],
     [
+      '[![a](i.png)x](<https://a.b/a b> "Say \\"hi\\"")',
+      '[![a](i.png)](<https://a.b/a b> "Say \\"hi\\"")[x](<https://a.b/a b> "Say \\"hi\\"")'
+    ],
+    [
       '[text ![a](i.png)](https://a.b) plain',
       '[text](https://a.b) [![a](i.png)](https://a.b) plain'
     ]

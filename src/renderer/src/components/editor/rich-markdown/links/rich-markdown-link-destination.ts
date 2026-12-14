@@ -20,3 +20,11 @@ export function formatMarkdownDestination(href: string): string {
   const needsAngles = safe === '' || /[\s<>]/.test(safe) || !hasBalancedParens(safe)
   return needsAngles ? `<${safe.replace(/[<>]/g, '\\$&')}>` : safe
 }
+
+export function formatMarkdownLink(
+  label: string,
+  link: { href?: string | null; title?: string | null }
+): string {
+  const title = link.title ? ` "${link.title.replace(/["\\]/g, '\\$&')}"` : ''
+  return `[${label}](${formatMarkdownDestination(link.href ?? '')}${title})`
+}

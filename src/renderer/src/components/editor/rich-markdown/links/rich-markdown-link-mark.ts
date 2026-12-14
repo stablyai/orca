@@ -4,6 +4,7 @@ import {
   findProseUrlEnd,
   splitAtProseUrlTerminators
 } from '../../../../../../shared/text/prose-url-boundary'
+import { formatMarkdownLink } from './rich-markdown-link-destination'
 import { parseLinkMarkdown } from './rich-markdown-linked-image'
 
 function isFileUri(href: unknown): href is string {
@@ -40,6 +41,8 @@ export const RichMarkdownLink = Link.extend({
     }
   },
   parseMarkdown: parseLinkMarkdown,
+  renderMarkdown: (node, helpers) =>
+    formatMarkdownLink(helpers.renderChildren(node), node.attrs ?? {}),
   addPasteRules() {
     const rules = this.parent?.() ?? []
     for (const rule of rules) {
