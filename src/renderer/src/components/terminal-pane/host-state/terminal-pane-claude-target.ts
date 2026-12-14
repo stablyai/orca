@@ -1,6 +1,5 @@
 import { useAppStore } from '@/store/index'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { isWslShellName } from '../../../../../shared/shell/launch/local-windows-terminal-runtime'
 import { resolvePaneWslDistro } from './terminal-pane-wsl-distro'
 
 export type PaneClaudeTarget = { runtime: 'host' } | { runtime: 'wsl'; wslDistro: string }
@@ -23,10 +22,5 @@ export function paneClaudeTarget(tabId: string): PaneClaudeTarget | null {
     return null
   }
   const wslDistro = resolvePaneWslDistro(state, worktree.id, worktree.path)
-  if (wslDistro) {
-    return { runtime: 'wsl', wslDistro }
-  }
-  // Why: a folder with no project runtime can start a WSL shell from a Windows path; its distro is unknown here.
-  const shell = state.tabsByWorktree[tab.worktreeId]?.find((entry) => entry.id === tabId)
-  return isWslShellName(shell?.shellOverride) ? null : { runtime: 'host' }
+  return wslDistro ? { runtime: 'wsl', wslDistro } : { runtime: 'host' }
 }

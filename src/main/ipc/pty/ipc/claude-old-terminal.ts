@@ -7,6 +7,8 @@ import {
   CLAUDE_ACCOUNT_FUNCTION_DAEMON_PROTOCOL_VERSION,
   CLAUDE_ACCOUNT_FUNCTION_REVERTED_DAEMON_PROTOCOL_VERSION
 } from '../../../daemon/protocol/daemon-protocol-version'
+import { isWslShellName } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
+import { getPtyEffectiveShell } from '../../../runtime/terminal/output/terminal-model-query-authority'
 import { isTerminalOnLegacyDaemon } from '../../../daemon/providers/lifecycle/daemon-provider-state'
 
 // v42 shipped this function; only earlier protocols and the v43 revert lack it.
@@ -25,6 +27,10 @@ export function installPtyClaudeOldTerminalIpcHandler(deps: Deps): void {
     async (_event, args: { id: unknown; target?: unknown }): Promise<boolean> => {
       const target = paneTarget(args?.target)
       if (typeof args?.id !== 'string' || !target) {
+        return false
+      }
+      // A WSL shell opened on a Windows path arrives as a host target; its distro is unknown here.
+      if (target.runtime === 'host' && isWslShellName(getPtyEffectiveShell(args.id))) {
         return false
       }
       // Restored daemon IDs are not owned by the pre-swap provider.

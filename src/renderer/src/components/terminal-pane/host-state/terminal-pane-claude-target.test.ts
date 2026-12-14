@@ -3,7 +3,6 @@ import { useAppStore } from '@/store/index'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { paneClaudeTarget } from './terminal-pane-claude-target'
 
@@ -22,7 +21,6 @@ function terminalTab(entityId: string, worktreeId: string, executionHostId?: Exe
 function seed(tabs: Tab[], folderWorkspaces: FolderWorkspace[], worktrees: Worktree[] = []): void {
   useAppStore.setState({
     unifiedTabsByWorktree: Object.fromEntries(tabs.map((tab) => [tab.worktreeId, [tab]])),
-    tabsByWorktree: {},
     folderWorkspaces,
     projectGroups: [],
     repos: [],
@@ -50,15 +48,6 @@ describe('paneClaudeTarget', () => {
     expect(paneClaudeTarget('wsl')).toEqual({ runtime: 'wsl', wslDistro: 'Ubuntu' })
     expect(paneClaudeTarget('git')).toEqual({ runtime: 'host' })
     expect(paneClaudeTarget('closed')).toBeNull()
-
-    // A WSL shell opened on a Windows drive must not be judged by the Windows host's Claude.
-    useAppStore.setState({
-      tabsByWorktree: {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the lookup reads only these terminal fields.
-        'folder:posix': [{ id: 'posix', shellOverride: 'wsl.exe' } as TerminalTab]
-      }
-    })
-    expect(paneClaudeTarget('posix')).toBeNull()
   })
 
   it("reads the folder copy on the tab's host when two hosts share its id", () => {
