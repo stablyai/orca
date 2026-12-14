@@ -5807,7 +5807,7 @@
             "connectionLostBody": "서버와의 연결이 끊겼습니다. Orca가 자동으로 다시 시도하고 있으며, 연결이 복구되면 터미널이 재개됩니다.",
             "reattachingBody": "Orca가 이 터미널을 {{server}}에 자동으로 다시 연결하고 있습니다.",
             "serverReplacedTitle": "이 호스트에서 다른 Orca 서버가 실행 중입니다",
-            "serverReplacedBody": "Orca가 다른 SSH 사용자로 호스트에 연결하거나 서버가 다시 설치되어 다시 연결해도 이 터미널을 복원할 수 없습니다. 설정에서 이 서버를 삭제한 다음 SSH 호스트에 연결하여 현재 서버와 페어링하세요.",
+            "serverReplacedBody": "Orca가 다른 SSH 사용자로 호스트에 연결하거나 서버가 다시 설치되어 다시 연결해도 이 터미널을 복원할 수 없습니다. 설정에서 이 서버의 ‘잊기…’를 선택한 다음 SSH 호스트에 연결하여 현재 서버와 페어링하세요.",
             "serverReplacedButton": "서버 설정 열기"
           },
           "TerminalLinkActionPopover": {
@@ -6526,7 +6526,7 @@
             "a7517cccb6": "현재 Claude 사용량을 사용할 수 없습니다.",
             "e2c6a4f917": "Grok을 실행하여 새로고침",
             "d1b7f509ac": "Orca를 실행하는 컴퓨터의 터미널에서 grok을 실행하고 시작될 때까지 기다리세요. 메시지가 표시되면 로그인을 완료한 후 사용량 조회를 다시 시도하세요. 채팅 메시지를 보낼 필요는 없습니다.",
-            "f90b3d7a16": "새로고침하려면 Kimi를 실행하세요.",
+            "f90b3d7a16": "Kimi를 실행하여 새로고침",
             "a37e8c15d4": "Orca를 실행하는 컴퓨터의 터미널에서 kimi를 실행하고 시작될 때까지 기다린 후 사용량 조회를 다시 시도하세요.",
             "fbc80d8be2": "Zen 잔액",
             "c03c61f53f": "잔액",
@@ -6539,7 +6539,7 @@
             "87b5bda4d3_other": "크레딧 {{value0}} 사용 가능",
             "minimax": {
               "expired": {
-                "label": "로그인이 만료되었습니다",
+                "label": "로그인 만료",
                 "apiKey": "MiniMax API 키가 만료되었습니다. 설정에서 교체하세요.",
                 "cookie": "MiniMax 세션 쿠키가 만료되었습니다. 설정에서 교체하세요."
               }
@@ -6687,7 +6687,7 @@
             "runtime_unavailable_explanation": "원격 호스트가 아직 실행 중일 수 있습니다. Orca 런타임 연결만 사용할 수 없습니다.",
             "contact_note": "호스트가 아직 실행 중일 수 있습니다. Orca 연결만 사용할 수 없습니다.",
             "last_connected": "마지막 연결 {{value0}}",
-            "reconnect_attempt": "{{value0}} 시도",
+            "reconnect_attempt": "{{value0}}번째 시도",
             "access_revoked": "액세스 권한 해제됨",
             "access_revoked_summary": "이 서버가 이 컴퓨터의 액세스 권한을 해제했습니다.",
             "access_revoked_explanation": "다시 연결하려면 서버에서 받은 새 페어링 링크로 다시 페어링하세요.",
@@ -6700,7 +6700,7 @@
             "open_settings": "설정 열기…",
             "server_replaced": "다른 서버",
             "server_replaced_summary": "이 호스트에서 이 컴퓨터와 페어링한 서버와 다른 Orca 서버가 실행 중입니다",
-            "server_replaced_explanation": "Orca가 다른 SSH 사용자로 호스트에 연결하거나 서버가 다시 설치되었습니다. 설정 › 원격 Orca 서버에서 이 서버의 ⋯ 메뉴를 열고 삭제…를 선택한 다음 SSH 호스트에 연결하여 현재 서버와 페어링하세요."
+            "server_replaced_explanation": "Orca가 다른 SSH 사용자로 호스트에 연결하거나 서버가 다시 설치되었습니다. 설정 › 원격 Orca 서버에서 이 서버의 ⋯ 메뉴를 열고 잊기…를 선택한 다음 SSH 호스트에 연결하여 현재 서버와 페어링하세요."
           },
           "NativeChatResumeStatusSegment": {
             "resumingProgressLabel": "에이전트 재개 중 {{value0}}/{{value1}}",
@@ -10623,7 +10623,7 @@
           "repair": "다시 페어링…",
           "serverAccessRevoked": "액세스 권한 해제됨",
           "pairedTwice": "{{value0}}와(과) 같은 서버가 두 번 페어링되었습니다. 프로젝트를 편집하려면 하나를 제거하세요.",
-          "serverReplaced": "{{value0}}은(는) 이 컴퓨터와 페어링한 Orca 서버가 아닙니다. Orca가 다른 SSH 사용자로 연결하거나 서버가 다시 설치되었습니다. 여기서 ⋯ 메뉴를 열고 삭제…를 선택한 다음 SSH 호스트에 연결하여 현재 서버와 페어링하세요.",
+          "serverReplaced": "{{value0}}은(는) 이 컴퓨터와 페어링한 Orca 서버가 아닙니다. Orca가 다른 SSH 사용자로 연결하거나 서버가 다시 설치되었습니다. 여기서 ⋯ 메뉴를 열고 잊기…를 선택한 다음 SSH 호스트에 연결하여 현재 서버와 페어링하세요.",
           "6f303a89a3": "서버 전환",
           "4ae8a4a381": "서버 제거",
           "removeDefaultServerRowMenuDescription": "이 서버는 새 프로젝트의 기본 호스트입니다. 제거하기 전에 서버의 ⋯ 메뉴에서 기본 호스트를 변경하세요. 호스트의 기존 세션은 그대로 유지됩니다.",
@@ -17672,8 +17672,8 @@
           "cd4e5e816f": "주머니 속의 워크스페이스.",
           "a6cffbbb0b": "코드 생성",
           "e59a252eca": "코드 재생성",
-          "d0b52871ce": "휴대전화가 페어링되었습니다.",
-          "051978a785": "휴대전화가 페어링되었습니다.",
+          "d0b52871ce": "휴대폰이 페어링되었습니다.",
+          "051978a785": "휴대폰이 페어링되었습니다.",
           "pairingQrError": "이 페어링 코드를 QR 코드로 표시할 수 없습니다. 대신 Orca Mobile에 복사하세요.",
           "directAddressDisclosure": "로컬 연결",
           "directAddressHint": "선택 사항. 근처에 있을 때(같은 Wi‑Fi 또는 Tailscale) 휴대폰이 사용할 주소를 고르세요. 보통 Relay보다 빠릅니다. 외부에 있을 때는 여전히 Relay를 사용합니다.",
@@ -17836,15 +17836,15 @@
           "cliBadge": "CLI",
           "localBadge": "이 컴퓨터",
           "relayBadge": "릴레이",
-          "cliBody": "이 컴퓨터의 명령줄에서 생성되었습니다. 직접 <code>orca pair</code>를 실행하지 않았다면 취소하세요.",
+          "cliBody": "이 컴퓨터의 명령줄에서 생성되었습니다. 직접 <code>orca pair</code>를 실행하지 않았다면 액세스를 취소하세요.",
           "pairedLoopbackBody": "{{deviceName}}이(가) 이 컴퓨터에서 연결되었습니다. 예상한 연결이 아니라면 액세스를 취소하세요.",
           "pairedPublicBody": "{{deviceName}}이(가) 외부 네트워크에서 연결되었습니다. 예상한 연결이 아니라면 액세스를 취소하세요.",
           "pairedRelayBody": "{{deviceName}}이(가) Orca 릴레이를 통해 연결되었습니다.",
           "pairedLocalNetworkBody": "{{deviceName}}이(가) 로컬 네트워크에서 연결되었습니다.",
           "revokeError": "액세스를 취소하지 못했습니다. 설정을 열어 연결된 기기를 확인하세요.",
           "manage": "관리",
-          "revoking": "취소 중…",
-          "revoke": "취소",
+          "revoking": "액세스 취소 중…",
+          "revoke": "액세스 취소",
           "publicBadge": "외부 네트워크",
           "defaultDeviceName": "기기",
           "tailnetBadge": "Tailnet",
@@ -19716,10 +19716,10 @@
           },
           "BrowserMobileDriverOverlay": {
             "a6914ee43f": "제어권 가져오기",
-            "f4ecd61552": "이 탭은 휴대전화에서 제어되고 있습니다. 데스크톱에서 사용하려면 다시 가져가세요.",
+            "f4ecd61552": "이 탭은 휴대폰에서 제어되고 있습니다. 데스크톱에서 사용하려면 제어권을 가져오세요.",
             "d9768ec642": "브라우저 입력이 일시 중지되었습니다.",
             "20539eca03": "휴대폰에서 이 브라우저를 제어 중입니다.",
-            "7c31b0da94": "이 탭을 되돌릴 수 없습니다. 전화 세션을 확인한 후 다시 시도하세요."
+            "7c31b0da94": "이 탭의 제어권을 가져올 수 없습니다. 휴대폰 세션을 확인한 후 다시 시도하세요."
           },
           "BrowserPane": {
             "1ded0d3168": "스크린샷 복사",
@@ -19859,7 +19859,7 @@
             }
           },
           "download": {
-            "savedToRemote": "{{value2}}에 {{value1}}에 저장되었습니다."
+            "savedToRemote": "{{value2}}의 {{value1}}에 저장되었습니다."
           },
           "annotate": {
             "use": {
@@ -25712,10 +25712,10 @@
   "browser": {
     "googleCookieClear": {
       "signInKeyword": "로그인",
-      "unavailable": "선택한 호스트에서 이 프로필을 사용할 수 없습니다.",
+      "unavailable": "선택한 호스트에서는 이 프로필에 사용할 수 없습니다.",
       "action": "Google 쿠키 지우기…",
       "confirmTitle": "{{profile}}의 Google 쿠키를 지울까요?",
-      "confirmDescription": "이 프로필에서는 Orca 브라우저에서 Google 로그아웃됩니다. 다른 사이트는 로그인 상태로 유지됩니다.",
+      "confirmDescription": "이 Orca 브라우저 프로필에서는 Google에서 로그아웃됩니다. 다른 사이트는 로그인 상태로 유지됩니다.",
       "clear": "지우기",
       "cancel": "취소",
       "cleared": "{{profile}}의 Google 쿠키를 지웠습니다.",
@@ -25859,8 +25859,8 @@
       "selectionTooLargeToCopy": "선택 영역이 너무 커서 원격 호스트에서 스트리밍되는 페이지에서 복사할 수 없습니다."
     },
     "userAgentMigration": {
-      "degradedDescription": "이전 브라우저 ID 선택을 검사할 수 없습니다. 브라우저 설정에서 정리됨 또는 기본을 선택하세요. 변경 사항은 다시 시작한 후에 적용됩니다.",
-      "description": "프로필별 사용자 에이전트 설정이 제거되었습니다. 브라우저 설정에서 정리됨 또는 기본을 선택하세요. 변경 사항은 다시 시작한 후에 적용됩니다.",
+      "degradedDescription": "이전 브라우저 ID 선택을 검사할 수 없습니다. 브라우저 설정에서 정리됨 또는 네이티브를 선택하세요. 변경 사항은 다시 시작한 후에 적용됩니다.",
+      "description": "프로필별 사용자 에이전트 설정이 제거되었습니다. 브라우저 설정에서 정리됨 또는 네이티브를 선택하세요. 변경 사항은 다시 시작한 후에 적용됩니다.",
       "title": "브라우저 ID는 이제 앱 전체에 적용됩니다.",
       "openSettings": "설정 열기"
     },
