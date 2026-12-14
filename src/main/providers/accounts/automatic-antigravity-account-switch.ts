@@ -211,6 +211,7 @@ export async function switchAntigravityAfterLimit(
         const chosen = snapshot.backups.find((b) => b.account.id === candidate.accountId)
         const stillEligible = (at: number) =>
           current() &&
+          at < entryDeadlineAt &&
           (onward || resetAt > at) &&
           chosen &&
           isAgyCredentialSignedIn(chosen.parsed, at)

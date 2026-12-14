@@ -256,7 +256,7 @@ export async function switchAccountAfterLimit(
         handledIds,
         onward,
         deps,
-        current,
+        () => current() && deps.now() < deadlineAt,
         superseded
       )
       let [moved, settled] = [false, false]
