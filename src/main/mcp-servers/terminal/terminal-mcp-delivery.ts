@@ -13,6 +13,7 @@ import {
   quoteStartupArg,
   type AgentStartupShell
 } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import { withClaudeResumeFolderEnv } from '../../../shared/agent-launch/startup/claude-resume-folder'
 import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
 import { cmdShimmedCommand } from '../../bots/bot-tools-claude'
 import {
@@ -20,6 +21,7 @@ import {
   CLAUDE_MCP_CONFIG_FLAG,
   claudeCliFlagSupport
 } from '../../claude/cli-capabilities/claude-cli-flag-support'
+import { isClaudeSideloadingRefused } from '../../claude/configuration/claude-sideload-policy'
 import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
 import { RELAY_AUTHORIZATION } from './codex-terminal-mcp-args'
 import {
@@ -179,9 +181,10 @@ export function withArgs(
 
 export const NOT_PLAIN = 'its launch command isn’t a plain call of the CLI'
 
-/** The env the CLI will run with: process env overlaid by launch env, with `envToDelete` removed. */
+/** The env the CLI will run with: process env overlaid by launch env, with `envToDelete` removed,
+ *  then the resume folder its command gives `claude`. */
 export function effectiveLaunchEnv(
-  launch: Pick<TerminalMcpLaunch, 'env' | 'envToDelete'>
+  launch: Pick<TerminalMcpLaunch, 'env' | 'envToDelete' | 'command' | 'shell'>
 ): Record<string, string> {
   const base: Record<string, string> = {}
   for (const [key, value] of Object.entries(process.env)) {
@@ -204,7 +207,7 @@ export function effectiveLaunchEnv(
       }
     }
   }
-  return merged
+  return withClaudeResumeFolderEnv(merged, launch.command, launch.shell)
 }
 
 /** A skip unless the CLI meets `requirement`; agent-wide only when it's proven too old. */
@@ -234,6 +237,9 @@ export async function claudeRefusesMcpConfig(
     return false
   }
   const env = effectiveLaunchEnv(launch)
+  if (await isClaudeSideloadingRefused({ env })) {
+    return true
+  }
   const command = await resolveCommandOnLocalPath(executable, {
     env,
     ...(launch.cwd ? { cwd: launch.cwd } : {})

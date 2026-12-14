@@ -232,6 +232,95 @@ describe('mid-turn contextUsage throttling', () => {
     facts.dispose()
   })
 
+  function claudeMidTurn(written: string, version = '2.1.304') {
+    const tap = createTurnSink()
+    const turn = new ClaudeOpenTurn({
+      sink: tap.sink,
+      turnSuperseded: () => {},
+      endOpenWork: () => {}
+    })
+    const facts = new ClaudeContextFacts(turn, tap.sink)
+    const model = 'claude-opus-5-5'
+    const requests: { answer: (windowTokens: number, at: number) => void }[] = []
+    facts.subscribeReportRequests((target, askedAt) => {
+      requests.push({
+        answer: (windowTokens, at) =>
+          facts.recordReport(
+            target,
+            {
+              model,
+              usedTokens: 1_000,
+              windowTokens,
+              percentage: 0,
+              capturedAt: at,
+              categories: []
+            },
+            askedAt
+          )
+      })
+    })
+    const respond = (inputTokens: number, at: number, responseModel = model) => {
+      const frame = {
+        type: 'assistant',
+        message: { model: responseModel, usage: { input_tokens: inputTokens } }
+      }
+      facts.observe(frame, at)
+      facts.observeResponse(frame, at)
+    }
+    facts.modelWritten(written)
+    facts.observe({ type: 'system', subtype: 'init', model, claude_code_version: version }, 1_000)
+    turn.open({ turnId: 'turn-1', sessionId: 'claude', userItemId: 'u1', startedAt: 1_000 }, 1_000)
+    return { tap, facts, requests, respond }
+  }
+
+  it.each([
+    ['an older CLI', 'default', '2.1.303'],
+    ['a model with a window hint', 'claude-opus-5-5[1m]', '2.1.304']
+  ])('never asks %s for a window mid-turn', (_case, written, version) => {
+    const { facts, requests, respond } = claudeMidTurn(written, version)
+    respond(10_000, 2_000)
+    expect(requests).toHaveLength(0)
+    facts.dispose()
+  })
+
+  it('asks Claude once for the window a running turn lacks, keeping newer estimates', () => {
+    const { tap, facts, requests, respond } = claudeMidTurn('default')
+    respond(10_000, 2_000)
+    respond(100_000, 3_000)
+    expect(tap.selectedUsage()).toBeNull()
+    expect(requests).toHaveLength(1)
+
+    requests[0].answer(1_000_000, 4_000)
+    expect(tap.selectedUsage()).toMatchObject({
+      usedTokens: 100_000,
+      windowTokens: 1_000_000,
+      estimated: true
+    })
+    respond(120_000, 5_000)
+    expect(requests).toHaveLength(1)
+    expect(tap.selectedUsage()?.usedTokens).toBe(120_000)
+
+    // The model-change check, not the mid-turn ask, forgets the window and asks again.
+    respond(130_000, 6_000, 'claude-sonnet-5')
+    expect(tap.selectedUsage()).toBeNull()
+    expect(requests).toHaveLength(2)
+    requests[1].answer(200_000, 7_000)
+    respond(140_000, 8_000, 'claude-sonnet-5')
+    expect(tap.selectedUsage()).toMatchObject({ usedTokens: 140_000, windowTokens: 200_000 })
+    expect(requests).toHaveLength(2)
+    facts.dispose()
+  })
+
+  it('keeps the response model across a mid-turn report so a new root model hides the ring', () => {
+    const { tap, facts, requests, respond } = claudeMidTurn('default')
+    respond(10_000, 2_000)
+    requests[0].answer(1_000_000, 3_000)
+    respond(150_000, 4_000, 'claude-sonnet-5')
+    expect(tap.selectedUsage()).toBeNull()
+    expect(requests).toHaveLength(2)
+    facts.dispose()
+  })
+
   it('throttles Codex mid-turn tokenUsage turn-row rewrites and persists final usage on settle or dispose', () => {
     const tap = createTurnSink()
     let clock = 1_000

@@ -19,6 +19,7 @@ import {
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { searchKeywordTranslator } from '../search/settings-search-keywords'
+import { appStoreActions } from '@/store/actions'
 
 // Radix forbids empty item values; this one means "follow the Browser setting".
 const INHERIT_VALUE = '__browser_setting__'
@@ -26,7 +27,7 @@ const INHERIT_VALUE = '__browser_setting__'
 export function getRepositoryBrowserProfileSearchEntry(
   t: Translate = translate
 ): SettingsSearchEntry {
-  const keyword = searchKeywordTranslator(t)
+  const translateSearchKeyword = searchKeywordTranslator(t)
   return {
     title: t('components.RepositoryBrowserProfileSection.title', 'Browser profile'),
     description: t(
@@ -34,9 +35,18 @@ export function getRepositoryBrowserProfileSearchEntry(
       'New browser tabs in this project, including ones agents open, use this profile. Point several projects at one profile to share a sign-in.'
     ),
     keywords: [
-      ...keyword('components.RepositoryBrowserProfileSection.keywordProfile', 'browser profile'),
-      ...keyword('components.RepositoryBrowserProfileSection.keywordCookies', 'cookies'),
-      ...keyword('components.RepositoryBrowserProfileSection.keywordSignIn', 'sign in')
+      ...translateSearchKeyword(
+        'components.RepositoryBrowserProfileSection.keywordProfile',
+        'browser profile'
+      ),
+      ...translateSearchKeyword(
+        'components.RepositoryBrowserProfileSection.keywordCookies',
+        'cookies'
+      ),
+      ...translateSearchKeyword(
+        'components.RepositoryBrowserProfileSection.keywordSignIn',
+        'sign in'
+      )
     ]
   }
 }
@@ -60,7 +70,7 @@ export function RepositoryBrowserProfileSection({
   const [saving, setSaving] = useState(false)
   const profileHostId = getBrowserProfileHostId(getRepoExecutionHostId(repo))
   const profiles = useAppStore((s) => s.browserSessionProfilesByHostId[profileHostId])
-  const fetchProfiles = useAppStore((s) => s.fetchBrowserSessionProfiles)
+  const fetchProfiles = appStoreActions.fetchBrowserSessionProfiles
   const scopeSetting = useAppStore((s) => s.settings?.browserProfileScope ?? 'shared')
   // Why: the per-repo/workspace scopes apply only to pages on this desktop; a paired runtime uses its default.
   const scope = profileHostId === LOCAL_EXECUTION_HOST_ID ? scopeSetting : 'shared'
@@ -117,7 +127,11 @@ export function RepositoryBrowserProfileSection({
               .finally(() => setSaving(false))
           }}
         >
-          <SelectTrigger size="sm" className="w-full" aria-labelledby={selectLabelId}>
+          <SelectTrigger
+            size="sm"
+            className="h-auto! min-h-8 w-full text-left whitespace-normal wrap-anywhere"
+            aria-labelledby={selectLabelId}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

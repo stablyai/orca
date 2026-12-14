@@ -8,7 +8,10 @@ import { runDebuggerCommandWithTimeout } from './browser-screencast-debugger-com
 import { createBrowserScreencastFrameHandler } from './browser-screencast-cdp-events'
 import { createBrowserScreencastFramePacer } from './browser-screencast-frame-pacer'
 import { createBrowserScreencastMotionQuality } from './browser-screencast-motion-quality'
-import { createBrowserScreencastSnapshotCapture } from './browser-screencast-snapshot-capture'
+import {
+  createBrowserScreencastSnapshotCapture,
+  type CleanSnapshotOptions
+} from './browser-screencast-snapshot-capture'
 import type {
   BrowserScreencastFrameBudget,
   BrowserScreencastLane,
@@ -43,8 +46,8 @@ export type BrowserScreencastLaneController = {
   start: () => Promise<void>
   handleFrame: (params: unknown) => void
   scheduleNavigationFrameCapture: () => void
-  /** Sends a frame captured from now on, tagged with the mark. */
-  emitCleanFrame: (cleanMark: number) => Promise<void>
+  /** Sends a frame captured from now on, tagged with the mark. Resolves true once emitted. */
+  emitCleanFrame: (cleanMark: number, cleanOptions?: CleanSnapshotOptions) => Promise<boolean>
   /** The viewport changed: drop frames of the old layout and send the new one. */
   reemulate: () => Promise<void>
   setViewport: (viewport: BrowserScreencastViewport) => void
@@ -124,6 +127,7 @@ export function createBrowserScreencastLane(
     },
     isDuplicateRawLiveFrame: framePacer.isDuplicateRawLiveFrame,
     ackScreencastFrame: framePacer.ackFrame,
+    ackDuplicateScreencastFrame: framePacer.paceDuplicateAck,
     scheduleNavigationFrameCapture: (reason) => {
       if (reason === 'viewport-recovery') {
         deps.invalidateDeviceMetrics?.()
@@ -184,12 +188,28 @@ export function createBrowserScreencastLane(
     cdpSessionId,
     start: async () => {
       await startScreencast()
-      void enqueue(() => snapshotCapture.emitSnapshotFrame(true))
+      void enqueue(async () => {
+        await snapshotCapture.emitSnapshotFrame(true)
+      })
     },
     handleFrame,
     scheduleNavigationFrameCapture: () => snapshotCapture.scheduleNavigationFrameCapture(),
-    emitCleanFrame: (cleanMark) =>
-      enqueue(() => snapshotCapture.emitSnapshotFrame(false, undefined, cleanMark)),
+    emitCleanFrame: async (cleanMark, cleanOptions) => {
+      if (isClosed() || isStopping() || cleanOptions?.signal?.aborted) {
+        return false
+      }
+      let queued = false
+      await enqueue(async () => {
+        if (isClosed() || isStopping() || cleanOptions?.signal?.aborted) {
+          return
+        }
+        queued = await snapshotCapture.emitSnapshotFrame(false, undefined, cleanMark, cleanOptions)
+      })
+      if (!queued || isClosed() || isStopping() || cleanOptions?.signal?.aborted) {
+        return false
+      }
+      return framePacer.waitForCleanMark(cleanMark, cleanOptions?.signal)
+    },
     reemulate: async () => {
       if (isClosed() || isStopping()) {
         return

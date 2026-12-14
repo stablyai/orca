@@ -13,11 +13,14 @@ export const BOT_WSL_SETUP_STEPS: readonly BotWslSetupStage[] = [
 
 export type BotWslSetupStepState = 'done' | 'active' | 'pending'
 
-/** Steps before `stage` are done; no stage yet (or an older main that sends none) reads as the first. */
+/** Steps before `stage` are done. No stage yet (or an older main that sends none) reads as the
+ *  first step, except for a distro already running: main reports a boot only when it takes one. */
 export function botWslSetupStepStates(
-  stage: BotWslSetupStage | null
+  stage: BotWslSetupStage | null,
+  distroRunning = false
 ): { step: BotWslSetupStage; state: BotWslSetupStepState }[] {
-  const current = Math.max(0, stage ? BOT_WSL_SETUP_STEPS.indexOf(stage) : 0)
+  const first: BotWslSetupStage = distroRunning ? 'installing-server' : 'starting-distro'
+  const current = Math.max(0, BOT_WSL_SETUP_STEPS.indexOf(stage ?? first))
   return BOT_WSL_SETUP_STEPS.map((step, index) => ({
     step,
     state: index < current ? 'done' : index === current ? 'active' : 'pending'

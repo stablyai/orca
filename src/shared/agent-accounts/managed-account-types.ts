@@ -8,6 +8,8 @@ export type ManagedDataAccountSummary = {
   label: string
   integrations: string[]
   createdAt: number
+  /** Set when Orca saw a sign-in fail on this profile; cleared when it signs in again. */
+  signedOutAt?: number
 }
 
 export type ManagedDataAccountsState = {
@@ -28,6 +30,7 @@ export type CodexManagedAccount = {
   createdAt: number
   updatedAt: number
   lastAuthenticatedAt: number
+  signedOutAt?: number
 }
 
 export type CodexManagedAccountSummary = {
@@ -84,6 +87,7 @@ export type ClaudeManagedAccount = {
   createdAt: number
   updatedAt: number
   lastAuthenticatedAt: number
+  signedOutAt?: number
 }
 
 export type ClaudeManagedAccountSummary = {
@@ -122,6 +126,8 @@ export type ClaudeAccountSignIn = {
   wslDistro?: string | null
 }
 
+export type ClaudeSystemDefaultSignInIssue = 'missing' | 'expired'
+
 export type ClaudeRateLimitAccountsState = {
   accounts: ClaudeManagedAccountSummary[]
   activeAccountId: string | null
@@ -133,6 +139,8 @@ export type ClaudeRateLimitAccountsState = {
   systemDefaultHome?: string
   /** An older Orca's copy-based switching once wrote an account's login into System default. */
   systemDefaultMayBeCopied?: boolean
+  /** The host's System default Claude login is missing, expired, or refused as signed out. */
+  systemDefaultNeedsSignIn?: ClaudeSystemDefaultSignInIssue
 }
 
 /** A Claude switch made over runtime RPC, e.g. from the phone. */

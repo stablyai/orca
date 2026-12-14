@@ -18,6 +18,8 @@ export function useNewWorkspaceAgentSelection(args: {
   visible: boolean
   /** The form host's client when that host runs structured chats. */
   chatClient: RpcClient | null
+  /** Keeps the picked project once the user picks Chat or CLI, as the form's other controls do. */
+  lockWith: (onSelect: NewTabAgentSurfaceChoice['onSelect']) => NewTabAgentSurfaceChoice['onSelect']
   runtimeSettings: NewWorktreeRuntimeSettings | null
   detectedAgentIds: Set<string> | null
 }): {
@@ -74,7 +76,10 @@ export function useNewWorkspaceAgentSelection(args: {
   return {
     selectedAgent:
       resolution.selectedAgent.id === '__blank__' ? blankAgent : resolution.selectedAgent,
-    surfaceChoice,
+    surfaceChoice: surfaceChoice && {
+      ...surfaceChoice,
+      onSelect: args.lockWith(surfaceChoice.onSelect)
+    },
     nativeChatDefault:
       agentId === '__blank__' ? undefined : surfaces?.nativeChatDefaultFor(agentId),
     setSelectedAgent,

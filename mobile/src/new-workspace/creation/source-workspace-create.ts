@@ -20,6 +20,7 @@ import {
   type WorktreeCreateResult
 } from './worktree-create-retry'
 import type { WorktreeCreateAgentLaunch } from '../../session/agent-launch/agent-launch-request'
+import { seedMobileCreatedChatDraft } from '../../session/native-chat/composer/drafts/mobile-created-chat-draft'
 import type { WorktreeCreateIdempotencyProbe } from './worktree-create-idempotency-policy'
 import { getClientWorktreeCreateCandidate } from '../../../../src/shared/new-workspace/worktree-create-retry-policy'
 import type { SetupHooksCreateSource } from '../../../../src/shared/worktree/setup-hooks-create-source'
@@ -31,6 +32,7 @@ export type WorkspaceCreateAgentBundle = {
 
 export type CreateWorkspaceFromComposerArgs = {
   client: RpcClient
+  hostId?: string
   selection: MobileComposerCreateSelection
   targetRepoId: string
   setupDecision: WorkspaceCreateSetupDecision
@@ -120,25 +122,22 @@ function resolveComposerAgentLaunch(
   return agentId ? { agent: agentId, ...launch } : undefined
 }
 
-async function createWorkItemWorkspace(args: {
-  client: RpcClient
-  selection: Extract<MobileComposerCreateSelection, { kind: 'work-item' }>
-  targetRepoId: string
-  setupDecision: WorkspaceCreateSetupDecision
-  approvedSetupHash?: string
-  agent: WorkspaceCreateAgentBundle
-  workspaceName: string | undefined
-  nameIsAutoManaged?: boolean
-  note: string | undefined
-  worktreeCreateIdempotency: WorktreeCreateIdempotencyProbe
-  parent?: WorktreeCreateParent
-}): Promise<WorktreeCreateResult> {
+async function createWorkItemWorkspace(
+  args: CreateWorkspaceFromComposerArgs & {
+    selection: Extract<MobileComposerCreateSelection, { kind: 'work-item' }>
+  }
+): Promise<WorktreeCreateResult> {
   // The caller resolved the start point before showing its setup; creating from another could run unseen setup.
   const { client, selection, targetRepoId, setupDecision, agent, workspaceName, note } = args
-  const item = selection.item
-  const taskItem = toTaskItem(item, targetRepoId)
+  const taskItem = toTaskItem(selection.item, targetRepoId)
   const { baseBranch, compareBaseRef, pushTarget, branchNameOverride } = selection
-
+  const createdWithAgentId = agent.choice === 'blank' ? undefined : agent.choice
+  const draftUrl = taskItem.source.url?.trim() ?? ''
+  const agentLaunch = resolveComposerAgentLaunch(createdWithAgentId, {
+    // The Chat or CLI pick is left out: the sheet offers it only for blank and branch creates.
+    supported: args.launch.supported,
+    ...(draftUrl ? { prompt: { text: draftUrl, delivery: 'draft' as const } } : {})
+  })
   const params = buildTaskWorkspaceCreateParams({
     item: taskItem,
     targetRepoId,
@@ -153,33 +152,32 @@ async function createWorkItemWorkspace(args: {
     nameIsAutoManaged: args.nameIsAutoManaged
   })
   // Reuse the computed name for collision suffixes, matching blank-workspace creation.
-  const baseName = String(params.name)
-  // Keep linked work items on terminals: structured sessions cannot hold their unsent URL draft and would submit it as a turn.
-  return createWorktreeWithNameRetry({
+  const result = await createWorktreeWithNameRetry({
     parent: args.parent,
     approvedSetupHash: args.approvedSetupHash,
     client,
-    baseName,
+    baseName: String(params.name),
     worktreeCreateIdempotency: args.worktreeCreateIdempotency,
+    ...(params.branchNameOverride ? { maxAttempts: 1 } : {}),
+    ...(agentLaunch ? { agentLaunch } : {}),
     buildParams: (name) => ({ ...params, name })
   })
+  if (!('error' in result) && result.structuredTabId && draftUrl) {
+    await seedMobileCreatedChatDraft(
+      args.hostId,
+      result.worktreeId,
+      result.structuredTabId,
+      draftUrl
+    )
+  }
+  return result
 }
 
-async function createBranchWorkspace(args: {
-  client: RpcClient
-  selection: Extract<MobileComposerCreateSelection, { kind: 'branch' }>
-  targetRepoId: string
-  setupDecision: WorkspaceCreateSetupDecision
-  approvedSetupHash?: string
-  agent: WorkspaceCreateAgentBundle
-  workspaceName: string | undefined
-  nameIsAutoManaged?: boolean
-  note: string | undefined
-  worktreeCreateIdempotency: WorktreeCreateIdempotencyProbe
-  launch: Omit<WorktreeCreateAgentLaunch, 'agent'>
-  branchIntentSupported?: boolean | Promise<boolean>
-  parent?: WorktreeCreateParent
-}): Promise<WorktreeCreateResult> {
+async function createBranchWorkspace(
+  args: CreateWorkspaceFromComposerArgs & {
+    selection: Extract<MobileComposerCreateSelection, { kind: 'branch' }>
+  }
+): Promise<WorktreeCreateResult> {
   const {
     client,
     selection,
@@ -266,20 +264,11 @@ async function createBranchWorkspace(args: {
   })
 }
 
-async function createNewBranchWorkspace(args: {
-  client: RpcClient
-  selection: Extract<MobileComposerCreateSelection, { kind: 'new-branch' }>
-  targetRepoId: string
-  setupDecision: WorkspaceCreateSetupDecision
-  approvedSetupHash?: string
-  agent: WorkspaceCreateAgentBundle
-  workspaceName: string | undefined
-  nameIsAutoManaged?: boolean
-  note: string | undefined
-  worktreeCreateIdempotency: WorktreeCreateIdempotencyProbe
-  launch: Omit<WorktreeCreateAgentLaunch, 'agent'>
-  parent?: WorktreeCreateParent
-}): Promise<WorktreeCreateResult> {
+async function createNewBranchWorkspace(
+  args: CreateWorkspaceFromComposerArgs & {
+    selection: Extract<MobileComposerCreateSelection, { kind: 'new-branch' }>
+  }
+): Promise<WorktreeCreateResult> {
   const {
     client,
     selection,

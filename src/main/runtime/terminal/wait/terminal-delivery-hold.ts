@@ -1,5 +1,6 @@
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import { antigravityComposerHoldsDraft } from '../../../../shared/terminal/input/antigravity-composer'
+import { readOmpComposerDraft } from '../../../../shared/terminal/input/omp-composer'
 import { openCodeComposerHoldsDraft } from '../../../../shared/terminal/input/opencode-composer'
 import { piComposerHoldsDraft } from '../../../../shared/terminal/input/pi-composer'
 import {
@@ -8,14 +9,20 @@ import {
 } from '../../../../shared/terminal/input/terminal-composer-draft'
 import type { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
+import type { AntigravityDeliveryScreenHold } from './antigravity-mail-screen-guard'
 import { USER_INPUT_HOLD_CAP_MS } from './claude-open-dialog-hold'
 
 // Hold briefly after a live keystroke so notices never flush mid-word before the echo renders.
 const ACTIVE_TYPING_HOLD_MS = 1500
 
-export type PtyDeliveryHold = 'prompt' | 'draft' | 'restoring' | null
+export type PtyDeliveryHold = AntigravityDeliveryScreenHold | 'draft'
 
-// Why: OpenCode, Pi, and Antigravity use custom or ASCII `>` composers outside `❯`/`›`/`»`.
+export function isPtyActivelyTyping(facts: TerminalRunFactsRegister, ptyId: string): boolean {
+  const lastTypedAt = facts.readLastTypedInputAt(ptyId)
+  return lastTypedAt !== null && Date.now() - lastTypedAt < ACTIVE_TYPING_HOLD_MS
+}
+
+// Why: OpenCode, Pi, OMP, and Antigravity use custom or ASCII `>` composers outside `❯`/`›`/`»`.
 function hasComposerDraft(
   agent: TerminalAgent | null,
   context: TerminalCursorContext | null
@@ -29,6 +36,9 @@ function hasComposerDraft(
   if (context && agent === 'antigravity') {
     return antigravityComposerHoldsDraft(context)
   }
+  if (agent === 'omp') {
+    return !!(readOmpComposerDraft(context) ?? readTerminalComposerTypedText(context))
+  }
   return !!readTerminalComposerTypedText(context)
 }
 
@@ -36,21 +46,27 @@ function hasComposerDraft(
  *  Typed text only: an agent's dim prompt suggestion is not the user's draft (#38015). */
 export function evaluatePtyDeliveryHold(args: {
   ptyId: string
-  awaitingUserInput: boolean
+  awaitingUserInput?: boolean
+  screenHold?: AntigravityDeliveryScreenHold
   facts: TerminalRunFactsRegister
   state: RuntimeHeadlessTerminal | null
   hydrationPending: boolean
   agent: TerminalAgent | null
+  providerHasDraft?: boolean
 }): PtyDeliveryHold {
   if (args.awaitingUserInput) {
     return 'prompt'
   }
+  if (args.screenHold) {
+    return args.screenHold
+  }
   const { ptyId, facts, state } = args
-  const lastTypedAt = facts.readLastTypedInputAt(ptyId)
-  if (lastTypedAt !== null && Date.now() - lastTypedAt < ACTIVE_TYPING_HOLD_MS) {
+  if (isPtyActivelyTyping(facts, ptyId)) {
     return 'draft'
   }
-  const draft = !!state && hasComposerDraft(args.agent, state.emulator.getCursorLineContext())
+  const draft =
+    (!!state && hasComposerDraft(args.agent, state.emulator.getCursorLineContext())) ||
+    args.providerHasDraft === true
   const typedAt = facts.readLastDrivingInputAt(ptyId)
   const heldNoticeAt = facts.readHeldMailNoticeAt(ptyId)
   // A held mailbox notice is a draft Orca typed: no later notice is typed over it.
