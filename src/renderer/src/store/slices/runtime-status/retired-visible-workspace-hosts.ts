@@ -4,6 +4,11 @@ import { workspaceHostScopeForVisibleHosts } from '../../../../../shared/workspa
 import { isRemovedRuntimeHostId } from '../../host-catalog/removed-runtime-host-rows'
 import type { AppState } from '../../types'
 import type { VisibleWorkspaceHostIds } from '../../../../../shared/ui-chrome/ui-chrome-types'
+import {
+  botsHostFilterAfterPrune,
+  readBotsMenuListsHost,
+  type BotsMenuListsHost
+} from './retired-bots-host-filter'
 
 /** A saved host list without removed hosts; undefined when it names none. Left with no host, it
  *  falls back to all hosts (null), never to none. */
@@ -19,7 +24,8 @@ export function visibleHostIdsWithoutRemoved(
 }
 
 /** The Agents and Bots views' saved host filters, pruned the same way through their own setters
- *  (which persist them). */
+ *  (which persist them). A pruned Bots filter naming no host its menu lists falls back to All hosts;
+ *  Agents keeps Local, a real choice there. */
 export function pruneAgentsAndBotsHostFilters(
   state: Partial<
     Pick<
@@ -30,7 +36,9 @@ export function pruneAgentsAndBotsHostFilters(
       | 'setBotsVisibleHostIds'
     >
   >,
-  removedEnvironmentIds: ReadonlySet<string>
+  removedEnvironmentIds: ReadonlySet<string>,
+  // Read only when the Bots filter changed.
+  botsMenuListsHost: () => BotsMenuListsHost
 ): void {
   const agents = visibleHostIdsWithoutRemoved(
     state.agentsVisibleHostIds ?? null,
@@ -41,7 +49,7 @@ export function pruneAgentsAndBotsHostFilters(
   }
   const bots = visibleHostIdsWithoutRemoved(state.botsVisibleHostIds ?? null, removedEnvironmentIds)
   if (bots !== undefined) {
-    state.setBotsVisibleHostIds?.(bots)
+    state.setBotsVisibleHostIds?.(botsHostFilterAfterPrune(bots, botsMenuListsHost()))
   }
 }
 
@@ -76,7 +84,8 @@ export function hostFilterWithoutRetiredHosts(
 /** Every saved host filter (Sidebar, Agents, Bots) without the removed hosts. Removed only: a host
  *  re-paired under its id is still listed, and its entries still mean it. */
 export function pruneRemovedHostFilters(
-  get: () => Partial<HostFilterState> & Parameters<typeof pruneAgentsAndBotsHostFilters>[0],
+  get: () => Partial<HostFilterState & Pick<AppState, 'runtimeEnvironments'>> &
+    Parameters<typeof pruneAgentsAndBotsHostFilters>[0],
   set: (patch: HostFilterState) => void,
   removedEnvironmentIds: readonly string[]
 ): void {
@@ -85,5 +94,7 @@ export function pruneRemovedHostFilters(
   if (hostFilter) {
     set(hostFilter)
   }
-  pruneAgentsAndBotsHostFilters(get(), removed)
+  pruneAgentsAndBotsHostFilters(get(), removed, () =>
+    readBotsMenuListsHost(get().runtimeEnvironments ?? [])
+  )
 }
