@@ -18,7 +18,6 @@ import { observeWorker } from './worker-presence-report'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { redactFailure } from './worker-turn-stop-wording'
 import {
-  presenceReportId,
   sendWorkerReport,
   type WorkerTurnStopDispatch,
   type WorkerTurnStopReportDeps
@@ -35,9 +34,7 @@ import {
   runAntigravityNotFoundContinue
 } from './chat-worker-not-found-continue'
 import { readChatWorkerUsageLimitAfterSwitch } from './chat-worker-usage-limit-read'
-import { parsePayload } from './chat-worker-usage-limit-stall-report'
-import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
-import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+import { shouldSuppressRepeatFailureReport } from './chat-worker-repeat-report'
 import { observeWorkerEnd } from '../lifecycle/worker-exit-observation'
 
 type ChatWorkerDispatch = { dispatch: DispatchContextRow; from: string }
@@ -70,38 +67,6 @@ function movedOnSince(db: OrchestrationDb, dispatchId: string, seen: number | un
   return now !== null && now.generation !== seen && !now.fence?.startsWith(REQUEST_FENCE)
 }
 
-// A start that fails again with nothing new sent is the same news, however often the mailbox retries it.
-const REPEATABLE_START_FAILURES = new Set(['providerStartFailed', 'startFailed', 'restartFailed'])
-
-/** This Dispatch's latest mail to its coordinator is its escalation of this same failure kind, and the
- *  worker was sent nothing since: no new work met it. A stall reminder is no new cutoff. */
-function lastReportWasSameFailure(
-  db: OrchestrationDb,
-  dispatch: DispatchContextRow,
-  from: string,
-  failureKind: string
-): boolean {
-  const row = db.db
-    .prepare(
-      `SELECT id, sequence,
-         CASE WHEN json_valid(payload) THEN json_extract(payload, '$.failureKind') END AS kind,
-         CASE WHEN json_valid(payload) THEN json_extract(payload, '$.dispatchId') END AS dispatch
-         FROM messages WHERE to_handle = ? AND from_handle = ? ORDER BY sequence DESC LIMIT 1`
-    )
-    .get(dispatchReportMailbox(db, dispatch), from)
-  const cutoff =
-    row?.kind === failureKind && row.dispatch === dispatch.id
-      ? escalationSequence(db, dispatch.id, row)
-      : undefined
-  // A background task's wake is no new work.
-  const mailSql =
-    'SELECT 1 FROM messages WHERE to_handle = ? AND sequence > ? AND from_handle != ? LIMIT 1'
-  return (
-    cutoff !== undefined &&
-    !db.db.prepare(mailSql).get(`dispatch:${dispatch.id}`, cutoff, BACKGROUND_WAKE_SENDER)
-  )
-}
-
 /** Whether the chat's last agent run may still be running; `exited` only when proven ended. */
 export type ChatWorkerRunLiveness = (
   sessionId: string
@@ -116,22 +81,6 @@ export type ChatWorkerRestartFailure = {
   runLiveness: ChatWorkerRunLiveness
   /** Read again with no await before settling: an agent started meanwhile keeps its Dispatch. */
   idleNow: (sessionId: string) => boolean
-}
-
-/** A stall reminder is no new cutoff: mail since the escalation it followed up is still new work. */
-function escalationSequence(
-  db: OrchestrationDb,
-  dispatchId: string,
-  latest: { id?: unknown; sequence?: unknown }
-): number | undefined {
-  const row = typeof latest.id === 'string' ? db.getMessageById(latest.id) : null
-  if (parsePayload(row?.payload ?? null)?.stalledSince === undefined) {
-    return typeof latest.sequence === 'number' ? latest.sequence : undefined
-  }
-  const generation = readWorkerPresence(db, dispatchId)?.reportedGeneration
-  return generation == null
-    ? undefined
-    : db.getMessageById(presenceReportId(dispatchId, generation))?.sequence
 }
 
 /** Capture authority synchronously; notification bookkeeping never rejects a committed write. */
@@ -171,10 +120,13 @@ export async function escalateChatWorkerError(
     const text = redactFailure(error.text)
     const detail = error.detail && redactFailure(error.detail)
     const notFoundCandidate = isAntigravityNotFoundTurn(request, error)
-    const limit =
-      kind === 'usageLimitReached' && request.kind === 'turn'
-        ? await readChatWorkerUsageLimitAfterSwitch(request.sessionId, request.id)
-        : null
+    const usageLimitTurn = kind === 'usageLimitReached' && request.kind === 'turn'
+    if (usageLimitTurn && request.turn?.superseded.aborted) {
+      return
+    }
+    const limit = usageLimitTurn
+      ? await readChatWorkerUsageLimitAfterSwitch(request.sessionId, request.id)
+      : null
     if (limit === 'moved') {
       return
     }
@@ -292,8 +244,6 @@ export async function escalateChatWorkerError(
           continue
         }
       }
-      const repeatKind =
-        kind && (limit?.continues || REPEATABLE_START_FAILURES.has(kind)) ? kind : undefined
       const report = (target: WorkerTurnStopDispatch) =>
         observeWorker(
           db,
@@ -303,7 +253,13 @@ export async function escalateChatWorkerError(
             fence: `${REQUEST_FENCE}${request.sessionId}:${request.kind}:${request.id}`,
             legacyStopKey: `request:${request.kind}:${request.id}`,
             legacyReportId: chatWorkerErrorEscalationId(dispatch.id, request),
-            ...(repeatKind && lastReportWasSameFailure(db, dispatch, from, repeatKind)
+            ...(shouldSuppressRepeatFailureReport(
+              db,
+              dispatch,
+              from,
+              kind,
+              limit?.continues === true
+            )
               ? { unreported: true as const }
               : {}),
             rest: { from, reason: 'errored', lastOutput: undefined, requestError }
@@ -322,9 +278,27 @@ export async function escalateChatWorkerError(
         )
         continue
       }
-      report({ kind: 'local', dispatch })
-      if (limit?.continues) {
-        deps.usageLimitStall?.arm(dispatch.id)
+      const reportRest = () => {
+        report({ kind: 'local', dispatch })
+        if (limit?.continues) {
+          deps.usageLimitStall?.arm(dispatch.id)
+        }
+      }
+      if (usageLimitTurn && request.turn) {
+        // A newer turn can land while the usage-limit or account-switch read is pending.
+        settlements.push(
+          request.turn.runIfCurrent(() => {
+            if (
+              deps.getDb() === db &&
+              dispatchCurrent() &&
+              !db.isWorkerStopRequested(dispatch.id)
+            ) {
+              reportRest()
+            }
+          })
+        )
+      } else {
+        reportRest()
       }
     }
     await Promise.all(settlements)

@@ -8,6 +8,7 @@ import { AcpStructuredLane } from '../../../../acp/journal/acp-structured-lane'
 import { deferred } from '../../../../acp/process/testing/acp-scripted-agent.test-support'
 import { providerTimelineSink } from '../../../../native-chat/agent-session-timeline/provider-timeline-plan'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { StructuredAgentSessionRequestFailure } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { recordingStructuredAgentSessionLogger } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
 import {
   HOST_TEST_LOCATION,
@@ -30,6 +31,7 @@ import {
 } from '../../terminal-authority/structured-sessions/structured-worker-identity'
 import { createSessionWorkerLivenessReader } from '../lifecycle/session-worker-liveness'
 import { escalateChatWorkerError } from './chat-worker-error-escalation'
+import { readUsageLimitStall } from './chat-worker-usage-limit-stall-read'
 import {
   reportChatWorkerClosedByUser,
   reportChatWorkerProviderDeath
@@ -63,7 +65,14 @@ afterEach(async () => {
 
 async function startWorker({
   unavailableErrorRead = false,
-  autoContinue = { enabled: false }
+  autoContinue = { enabled: false },
+  mapFailure
+}: {
+  unavailableErrorRead?: boolean
+  autoContinue?: { enabled: boolean }
+  mapFailure?: (
+    failure: StructuredAgentSessionRequestFailure
+  ) => StructuredAgentSessionRequestFailure
 } = {}) {
   const database = new OrchestrationDb(':memory:')
   db = database
@@ -169,7 +178,7 @@ async function startWorker({
       onRequestFailure: (failure) => {
         const request = unavailableErrorRead
           ? { ...failure, read: () => Promise.reject(new Error('journal read unavailable')) }
-          : failure
+          : (mapFailure?.(failure) ?? failure)
         reports.push(escalateChatWorkerError(request, deps))
       },
       onIdleProviderDeath: (death) => reportChatWorkerProviderDeath(death, deps),
@@ -307,6 +316,7 @@ async function startWorker({
     finishAtUsageLimit,
     writePartialReply,
     readReports,
+    reportTasks: reports,
     reportExit,
     resume,
     lifetime,
@@ -437,6 +447,52 @@ it('escalates a usage limit once while Orca keeps continuing the worker, and aga
   expect(reports[1]).toMatchObject({ failureKind: 'usageLimitReached', resetsAt })
   expect(reports[1]).not.toHaveProperty('orcaContinues')
 })
+
+it.each([0, 1])(
+  'reports only the current usage-limit turn when read %i finishes first',
+  async (first) => {
+    const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    const ids: string[] = []
+    const worker = await startWorker({
+      autoContinue: { enabled: true },
+      mapFailure: (failure) => {
+        const gate = gates[ids.push(failure.id) - 1]!
+        return {
+          ...failure,
+          read: async () => {
+            await gate.promise
+            return failure.read()
+          }
+        }
+      }
+    })
+    const newestReset = NOW + 120_000
+    try {
+      await worker.finishAtUsageLimit()
+      await eventually(() => expect(ids).toHaveLength(1))
+      await worker.finishAtUsageLimit('later', { resetsAt: newestReset })
+      await eventually(() => expect(ids).toHaveLength(2))
+      gates[first]!.resolve()
+      await worker.reportTasks[first]
+    } finally {
+      gates.forEach((gate) => gate.resolve())
+    }
+
+    expect(await worker.readReports()).toMatchObject([
+      {
+        requestId: ids[1],
+        failureKind: 'usageLimitReached',
+        orcaContinues: true,
+        resetsAt: new Date(newestReset).toISOString()
+      }
+    ])
+    expect(readUsageLimitStall(worker.database, worker.dispatch.id)).toMatchObject({
+      turn: { sessionId: SESSION, turnItemId: ids[1] },
+      due: newestReset + USAGE_LIMIT_STALL_MARGIN_MS
+    })
+    expect(worker.armedStalls()).toBe(1)
+  }
+)
 
 // Invariant: a coordinator whose worker Orca promised to continue is woken again within a bounded
 // time if the hold never lifts, exactly once per limit, across a restart too.
