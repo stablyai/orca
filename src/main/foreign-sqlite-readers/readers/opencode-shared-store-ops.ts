@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, rmSync } from 'node:fs'
 import SyncDatabase from '../../sqlite/sync-database'
 import { tableExists } from '../../opencode-usage/schema-helpers'
 import { writeSecureFile } from '../../../shared/secure-storage/secure-file'
@@ -207,16 +207,27 @@ export async function runOpenCodeSharedStoreOp(
     if (!req.destDbPath) {
       return rows
     }
-    if (!writeSecureFile(req.destDbPath, '')) {
-      throw new Error('Could not restrict OpenCode credential file permissions.')
-    }
-    await db.backup(req.destDbPath)
-    requireRegularFile(req.destDbPath)
-    const snap = new SyncDatabase(req.destDbPath, { readonly: true, fileMustExist: true })
+    let created = false
     try {
-      return readValidatedOpenCodeCredentials(snap, req.allowConversations ?? true)
-    } finally {
-      snap.close()
+      created = true
+      if (!writeSecureFile(req.destDbPath, '')) {
+        throw new Error('Could not restrict OpenCode credential file permissions.')
+      }
+      await db.backup(req.destDbPath)
+      requireRegularFile(req.destDbPath)
+      const snap = new SyncDatabase(req.destDbPath, { readonly: true, fileMustExist: true })
+      try {
+        return readValidatedOpenCodeCredentials(snap, req.allowConversations ?? true)
+      } finally {
+        snap.close()
+      }
+    } catch (error) {
+      if (created) {
+        for (const p of [req.destDbPath, `${req.destDbPath}-wal`, `${req.destDbPath}-shm`]) {
+          rmSync(p, { force: true })
+        }
+      }
+      throw error
     }
   } finally {
     db.close()
