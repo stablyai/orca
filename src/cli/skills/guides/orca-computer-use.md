@@ -171,7 +171,8 @@ Start a closed app with `ORCA computer launch-app <app>`, not `open -a` or `Star
 `get-app-state` and actions request screenshots by default unless `--no-screenshot` is
 passed. A successful `--json` capture is normally saved at `result.screenshot.path`; if that
 path is absent, use the inline base64 `result.screenshot.data`. Pretty output prints the
-saved file's path.
+saved file's path; if it prints a byte count instead, the file could not be saved, so run
+the command again with `--json` and read `result.screenshot.data`.
 
 Use the tree for indexes/actions and the screenshot for visual confirmation; failed capture usually means hidden, minimized, off-screen, or permission-blocked.
 
