@@ -15,7 +15,6 @@ import { holdForStoppedWslDistro, wslRestoreStartArgs } from '../spawn/wsl-distr
 import { parseWslDistroHold } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../../../shared/terminal/daemon/newer-daemon-hold'
 import { PANE_NOT_LIVE_ERROR } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { holdInPlaceResumeUntilSettled } from '../startup/in-place-resume-hold'
 import { mainStartsPane, startMainPaneOnFirstView } from '../spawn/main-starts-pane'
 import { attachResumeCheck } from '../spawn/main-pane-resume-banner'
@@ -164,6 +163,7 @@ function connectDeferredSessionReattach(
     reopenPaneAfterMissingReattach(session, coldRestoreStartup, resumedAgent)
   const retrySameTarget = (extra?: ReattachOptions): Promise<HeldPaneReopenOutcome> =>
     connectDeferredSessionReattach(session, deferredReattachSessionId, { ...options, ...extra })
+  const retryHeldPane = (): Promise<boolean> => retrySameTarget().then(({ reopened }) => reopened)
 
   void Promise.resolve(reattachPromise)
     .catch(() => null)
@@ -210,22 +210,12 @@ function connectDeferredSessionReattach(
       }
       if (!result && paneOwnerChanged) {
         await abandonPendingSerializer()
-        armPaneOwnerRetry(
-          session,
-          outputCallbacks.generation,
-          () => retrySameTarget(),
-          coldRestoreStartup
-        )
+        armPaneOwnerRetry(session, outputCallbacks.generation, retryHeldPane, coldRestoreStartup)
         session.settlePaneAttachAttempt('failed')
         return NOT_REOPENED
       }
       if (!result && paneOwnerUnverified) {
-        armPaneOwnerRetry(
-          session,
-          outputCallbacks.generation,
-          () => retrySameTarget(),
-          coldRestoreStartup
-        )
+        armPaneOwnerRetry(session, outputCallbacks.generation, retryHeldPane, coldRestoreStartup)
         await abandonPendingSerializer()
         session.settlePaneAttachAttempt('failed')
         return NOT_REOPENED
@@ -279,12 +269,7 @@ function connectDeferredSessionReattach(
         message.includes(PANE_OWNER_CHANGED_ERROR)
       ) {
         outputCallbacks.callbacks.onError(message)
-        armPaneOwnerRetry(
-          session,
-          outputCallbacks.generation,
-          () => retrySameTarget(),
-          coldRestoreStartup
-        )
+        armPaneOwnerRetry(session, outputCallbacks.generation, retryHeldPane, coldRestoreStartup)
         session.settlePaneAttachAttempt('failed')
         return NOT_REOPENED
       }
@@ -306,9 +291,9 @@ function connectDeferredSessionReattach(
       session.mainStartAttach = null
     }
   })
-  // Switch point: main clears the gone terminal's binding before this reattach's fresh start.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    holdInPlaceResumeUntilSettled(session, coldRestoreStartup, outcome)
-  }
+  // Main clears the gone terminal's binding before this reattach's fresh start.
+
+  holdInPlaceResumeUntilSettled(session, coldRestoreStartup, outcome)
+
   return outcome
 }

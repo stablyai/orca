@@ -167,9 +167,10 @@ async function paneShellAlone(
   }
 }
 
-/** The shell alone holds the PTY, with no stopped job behind it. A daemon answers
- *  shell ownership from prompt marks, so POSIX reads the PTY's root shell from a fresh process
- *  table instead, local or daemon alike. Windows shells stop no jobs, so the host's job census
+/** The shell alone holds the PTY, with the pane's agent gone from beneath it. POSIX reads the
+ *  PTY's root shell from a fresh process table, local or daemon alike: only that read rules out
+ *  the pane's agent while tolerating other stopped jobs, and older daemons answer shell ownership
+ *  from prompt marks alone. Windows shells stop no jobs, so the host's job census
  *  finding no child beside a shell foreground suffices there. Never fall back to a foreground
  *  name, which a live unrecognized agent shares. */
 async function confirmShellAlone(

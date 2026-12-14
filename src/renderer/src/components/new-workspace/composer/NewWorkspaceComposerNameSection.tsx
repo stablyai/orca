@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useId } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import SmartWorkspaceNameField from '@/components/new-workspace/SmartWorkspaceNameField'
 import { cn } from '@/lib/class-names'
@@ -92,6 +92,7 @@ export function NewWorkspaceComposerNameSection({
   startFromResetHint
 }: NewWorkspaceComposerNameSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const inputId = useId()
   const showBaseRefPicker =
     Boolean(onBaseBranchChange) &&
     shouldShowComposerBaseRefPicker({
@@ -103,7 +104,10 @@ export function NewWorkspaceComposerNameSection({
   return (
     <div className="min-w-0 space-y-1" data-contextual-tour-target="workspace-creation-name">
       <div className="flex items-center justify-between gap-2">
-        <label className="min-w-0 truncate text-xs font-medium text-muted-foreground">
+        <label
+          htmlFor={inputId}
+          className="min-w-0 truncate text-xs font-medium text-muted-foreground"
+        >
           {selectedRepoIsGit
             ? t('auto.components.NewWorkspaceComposerCard.ac3748dcda', 'Create From')
             : t('auto.components.NewWorkspaceComposerCard.0ee17638fe', 'Workspace name')}{' '}
@@ -122,6 +126,7 @@ export function NewWorkspaceComposerNameSection({
         ) : null}
       </div>
       <SmartWorkspaceNameField
+        inputId={inputId}
         inputRef={nameInputRef}
         repos={eligibleRepos}
         selectedRepo={selectedRepo}
