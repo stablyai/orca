@@ -31,7 +31,7 @@ import { BotItemsReadFailed } from './items/BotItemsReadFailed'
 import { BotItemPane } from './items/BotItemPane'
 import { useBotItemOpenRequest } from './items/bot-item-open'
 import { botItemWalkReturnRow } from '../../../../shared/bots/bot-item-walk'
-import { useBotItemWalk } from './items/use-bot-item-walk'
+import { botItemWalkNeedsClosedPages, useBotItemWalk } from './items/use-bot-item-walk'
 import { useBotItemBackFocus } from './items/use-bot-item-back-focus'
 import { useBotGroupItems } from './use-bot-group-items'
 import type { BotNeedView } from './use-bot-now'
@@ -66,7 +66,9 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const [scope, setScopeState] = useState<BotGroupItemsScope>('group')
   const [botIds, setBotIds] = useState<readonly string[] | null>(null)
   const defaultNeedsYou = useAppStore((s) => s.settings?.botItemsNeedsYouOnly !== false)
-  const [pickedNeedsYou, setNeedsYouOnly] = useState<boolean | null>(null)
+  const [pickedNeedsYou, setNeedsYouOnly] = useState<boolean | null>(() =>
+    botItemWalkNeedsClosedPages(walkKey) ? false : null
+  )
   const needsYouOnly = pickedNeedsYou ?? defaultNeedsYou
   // Keyed on session IDs so new chat posts/previews do not recompute filters or lists.
   const groupChatIdsKey = botGroupSessionIds([group, ...(group.threads ?? [])]).join('\n')

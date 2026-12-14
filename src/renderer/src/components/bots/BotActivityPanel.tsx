@@ -56,7 +56,7 @@ import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from './items/bot
 import { botItemWalkReturnRow } from '../../../../shared/bots/bot-item-walk'
 import { useBotItems } from './items/use-bot-items'
 import { useBotItemsSeenMark, useMarkBotItemsOpened } from './items/use-bot-items-seen-mark'
-import { useBotItemWalk } from './items/use-bot-item-walk'
+import { botItemWalkNeedsClosedPages, useBotItemWalk } from './items/use-bot-item-walk'
 import { useBotItemBackFocus } from './items/use-bot-item-back-focus'
 import {
   botItemsShownReadState,
@@ -152,7 +152,9 @@ function BotActivityTab({
   const items = useBotItems(bot)
   const read = items.read
   const defaultNeedsYou = useAppStore((s) => s.settings?.botItemsNeedsYouOnly !== false)
-  const [pickedFilter, setFilterState] = useState<BotItemFilter | null>(null)
+  const [pickedFilter, setFilterState] = useState<BotItemFilter | null>(() =>
+    botItemWalkNeedsClosedPages(botRefKey(bot)) ? BOT_ITEM_NO_FILTER : null
+  )
   const filter = useMemo(
     () => pickedFilter ?? { ...BOT_ITEM_NO_FILTER, needsYou: defaultNeedsYou },
     [pickedFilter, defaultNeedsYou]
