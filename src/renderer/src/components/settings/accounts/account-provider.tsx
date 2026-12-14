@@ -94,17 +94,17 @@ export function AccountProvider({
   const empty = count === 0 && !query
   const add = directory.add(id) ?? headerAction
   const header = (
-    <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 @min-[596px]/providers:grid-cols-[10rem_minmax(0,1fr)_auto]">
+    <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 @min-[596px]/providers:grid-cols-[12rem_minmax(0,1fr)_auto]">
       <span className="min-w-0 truncate font-semibold text-settings-heading">{title}</span>
       <span
         className={cn(
-          'col-start-1 row-start-2 min-w-0 truncate text-settings-detail font-normal @min-[596px]/providers:col-start-2 @min-[596px]/providers:row-start-1',
+          'col-start-1 row-start-2 flex min-w-0 text-settings-detail font-normal @min-[596px]/providers:col-start-2 @min-[596px]/providers:row-start-1',
           usageOnly || (!current && !open) ? 'text-muted-foreground' : 'text-foreground'
         )}
       >
-        {!open && summary}
+        {!open && summary && <span className="truncate">{summary}</span>}
         {accounts && (
-          <span className="text-muted-foreground">
+          <span className="shrink-0 whitespace-pre text-muted-foreground">
             {!open && summary ? ' · ' : ''}
             {accounts}
           </span>

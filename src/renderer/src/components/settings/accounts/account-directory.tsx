@@ -116,16 +116,14 @@ export function AccountDirectory({
           : null
   const settings = (id: string) => {
     const provider = managed(id)
-    return provider && <ProviderSettings provider={provider} model={model} />
+    return provider ? <ProviderSettings provider={provider} model={model} /> : null
   }
   const add = (id: string) => {
     const provider = managed(id)
-    return (
-      provider &&
-      provider !== 'antigravity' && (
-        <AddAccountMenu provider={provider} model={model} reveal={revealAddition} />
-      )
-    )
+    // Antigravity brings its own add menu as the provider's headerAction.
+    return provider && provider !== 'antigravity' ? (
+      <AddAccountMenu provider={provider} model={model} reveal={revealAddition} />
+    ) : null
   }
   const searchingSettings = Boolean(model.searchQuery.trim())
   const filter = searchingSettings ? '' : query.trim()

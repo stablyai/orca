@@ -113,10 +113,11 @@ export function AccountCard({
         selectable && 'cursor-pointer can-hover:hover:bg-accent/50'
       )}
       onClick={(event) => {
-        const target = event.target as HTMLElement
+        const target = event.target
         // Row clicks switch; controls inside the row and portaled menus keep their own clicks.
         if (
           selectable &&
+          target instanceof Element &&
           event.currentTarget.contains(target) &&
           !target.closest('button,a,input')
         ) {

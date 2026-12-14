@@ -17,8 +17,15 @@ import {
 } from './account-card-usage'
 
 /** Names Claude and Codex usage windows once, above account rows whose cells skip their labels. */
-export function AccountUsageColumns(): React.JSX.Element {
+export function AccountUsageColumns({
+  readings
+}: {
+  readings: readonly (ProviderRateLimits | null)[]
+}): React.JSX.Element | null {
   const t = useTranslate()
+  if (!readings.some((reading) => reading?.weekly || reading?.session)) {
+    return null
+  }
   return (
     <div aria-hidden="true" className="@container">
       <div className="flex justify-end gap-3 pr-24 pb-1 text-xs text-muted-foreground @max-[460px]:hidden">

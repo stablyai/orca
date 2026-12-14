@@ -9,6 +9,7 @@ import { renderCodexAccountRow } from './accounts-pane-codex-account-row'
 import { AccountProvider, useAccountFilter } from '../account-provider'
 import { AccountRosterStatus } from '../account-roster-status'
 import { managedProviderSummary } from '../managed-provider-summary'
+import { getObservedAccountUsage } from '../../../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
 import { getCodexAccountRuntimeLabel } from '../scope/accounts-pane-runtime'
 import { getObservedCodexAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
@@ -155,7 +156,17 @@ function CodexAccounts({
           <AccountRosterStatus model={model} />
         ) : (
           <>
-            {(visibleCodexAccounts.length > 0 || summary.systemUsage) && <AccountUsageColumns />}
+            <AccountUsageColumns
+              readings={[
+                ...visibleCodexAccounts.map((account) =>
+                  getObservedAccountUsage(model.codexAccountUsage, {
+                    accountId: account.id,
+                    ...getProviderAccountRuntime(account)
+                  })
+                ),
+                summary.systemUsage
+              ]}
+            />
             <SavedAccountList
               {...orderedAccountList(
                 model.accountOrder,

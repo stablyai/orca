@@ -44,6 +44,7 @@ import {
 import { formatBlockedUsageReason } from '../../status-bar/usage/usage-blocked-reason'
 import { useResetCountdownClock } from '../../status-bar/usage/useResetCountdownClock'
 import { AccountRowActionButton } from './provider-account-list'
+import { usageColumnSlots } from './account-usage-slots'
 
 const MAX_TIMEOUT_MS = 2_147_483_647
 const RESET_WAKE_SLACK_MS = 50
@@ -205,6 +206,7 @@ export function AccountUsageSummary({
         ? [headline, scoped]
         : [headline]
   const blocked = getBlockedUsageWindows(limits)
+  const columns = usageColumnSlots(limits, windows, labeled)
   return (
     <span
       className={cn(
@@ -212,18 +214,26 @@ export function AccountUsageSummary({
         refreshing && 'motion-safe:animate-pulse'
       )}
     >
-      {windows.map((section) => (
-        <AccountLimit
-          key={
-            section === scoped ? 'scoped' : section.window === limits.weekly ? 'weekly' : 'primary'
-          }
-          limits={limits}
-          section={section}
-          display={display}
-          blocker={blocked.get(section.window)}
-          labeled={labeled}
-        />
-      ))}
+      {columns.slots.map((section) =>
+        section ? (
+          <AccountLimit
+            key={
+              section === scoped
+                ? 'scoped'
+                : section.window === limits.weekly
+                  ? 'weekly'
+                  : 'primary'
+            }
+            limits={limits}
+            section={section}
+            display={display}
+            blocker={blocked.get(section.window)}
+            labeled={columns.labeled}
+          />
+        ) : (
+          <span key="empty" aria-hidden="true" className="w-24 @max-[460px]:hidden" />
+        )
+      )}
     </span>
   )
 }

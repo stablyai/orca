@@ -14,6 +14,7 @@ import { AccountRosterStatus } from '../account-roster-status'
 import { managedProviderSummary } from '../managed-provider-summary'
 import { renderClaudeAccountRow } from './accounts-pane-claude-account-row'
 import { AccountCard } from '../account-card'
+import { getObservedAccountUsage } from '../../../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
 import { AccountUsageColumns } from '../account-usage-readout'
 import { AccountUsageDetails, AccountUsageSummary } from '../account-card-usage'
@@ -140,7 +141,17 @@ function ClaudeAccounts({
           <AccountRosterStatus model={model} />
         ) : (
           <>
-            {(visibleClaudeAccounts.length > 0 || summary.systemUsage) && <AccountUsageColumns />}
+            <AccountUsageColumns
+              readings={[
+                ...visibleClaudeAccounts.map((account) =>
+                  getObservedAccountUsage(model.claudeAccountUsage, {
+                    accountId: account.id,
+                    ...getProviderAccountRuntime(account)
+                  })
+                ),
+                summary.systemUsage
+              ]}
+            />
             <SavedAccountList
               {...orderedAccountList(
                 model.accountOrder,
