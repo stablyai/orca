@@ -3373,14 +3373,14 @@
       "reopenConfirmMessage": "#{{number}}을(를) 다시 엽니다.",
       "reopenConfirmTitle": "PR을 다시 여시겠습니까?",
       "unlinkButton": "연결 해제",
-      "mergeMrConfirmTitle": "MR을 병합할까요?",
-      "closeMrConfirmTitle": "MR을 닫을까요?",
-      "closeMrConfirmMessage": "!{{number}}이(가) 병합되지 않고 닫힙니다.",
-      "reopenMrConfirmTitle": "MR을 다시 열까요?",
-      "reopenMrConfirmMessage": "!{{number}}이(가) 다시 열립니다."
+      "mergeMrConfirmTitle": "MR을 병합하시겠습니까?",
+      "closeMrConfirmTitle": "MR을 닫으시겠습니까?",
+      "closeMrConfirmMessage": "병합하지 않고 !{{number}}을(를) 닫습니다.",
+      "reopenMrConfirmTitle": "MR을 다시 여시겠습니까?",
+      "reopenMrConfirmMessage": "!{{number}}을(를) 다시 엽니다."
     },
     "prActionsState": {
-      "behindHint": "병합하기 전에 브랜치 업데이트",
+      "behindHint": "병합하기 전에 브랜치를 업데이트하세요.",
       "behindLabel": "뒤처짐",
       "blockedHint": "GitHub에서 이 PR이 차단되었다고 보고합니다.",
       "blockedLabel": "차단됨",
@@ -3390,9 +3390,9 @@
       "checkingLabel": "확인 중",
       "checksPassedHint": "체크를 통과했습니다. 병합 전에 병합 가능 여부를 다시 확인합니다.",
       "checksPassedLabel": "체크 통과",
-      "closedHint": "이 PR이 종료되었습니다.",
+      "closedHint": "이 PR은 닫혔습니다.",
       "closedLabel": "닫힘",
-      "conflictsHint": "GitHub에서 병합 충돌이 보고됨",
+      "conflictsHint": "GitHub에서 병합 충돌이 보고되었습니다.",
       "conflictsLabel": "충돌",
       "draftHint": "이 PR은 아직 초안입니다.",
       "draftLabel": "초안",
@@ -3427,7 +3427,7 @@
       "stackBehind": "#{{number}}을(를) 업데이트해야 합니다.",
       "stackBlocked": "#{{number}}이(가) 차단되었습니다.",
       "stackChangesRequested": "#{{number}}에 변경 요청이 있습니다.",
-      "stackClosed": "#{{number}}이(가) 종료되었습니다.",
+      "stackClosed": "#{{number}}이(가) 닫혔습니다.",
       "stackConflicts": "#{{number}}에 병합 충돌이 있습니다.",
       "stackDraft": "#{{number}}은(는) 아직 초안입니다.",
       "stackReviewRequired": "#{{number}}은(는) 아직 리뷰 승인이 필요합니다."
@@ -3458,7 +3458,7 @@
       "stateDraft": "초안",
       "stateMerged": "병합됨",
       "stateOpen": "열림",
-      "unavailable": "검사를 사용할 수 없습니다."
+      "unavailable": "체크를 사용할 수 없습니다."
     },
     "prSidebarCreateEmptyState": {
       "branchRequired": "PR을 만들기 전에 브랜치를 체크아웃하세요.",
@@ -3475,8 +3475,8 @@
     },
     "prViewPanel": {
       "branchUnavailable": "현재 브랜치를 확인할 수 없습니다.",
-      "hostUnsupportedPanel": "앱 내 검토 세부 정보는 현재 GitHub 및 GitLab 원격 저장소에서 지원됩니다. 변경 사항에서 검토를 만들고 브라우저에서 여세요.",
-      "supportedRemoteRequired": "이 탭에서 검토 세부 정보를 표시하려면 GitHub 또는 GitLab 원격 저장소가 필요합니다. 지원되는 다른 호스트의 경우 변경 사항에서 검토를 만들고 브라우저에서 여세요."
+      "hostUnsupportedPanel": "앱 내 리뷰 세부 정보는 현재 GitHub 및 GitLab 원격 저장소에서 지원됩니다. 변경 사항에서 리뷰를 만들고 브라우저에서 여세요.",
+      "supportedRemoteRequired": "이 탭에서 리뷰 세부 정보를 표시하려면 GitHub 또는 GitLab 원격 저장소가 필요합니다. 지원되는 다른 호스트의 경우 변경 사항에서 리뷰를 만들고 브라우저에서 여세요."
     },
     "reviewerPickerDrawer": {
       "loadFailed": "사용자 목록을 불러오지 못했습니다.",
@@ -3518,7 +3518,7 @@
       "moreActionsMr": "MR 추가 작업",
       "unlinkMrConfirmTitle": "MR 연결을 해제할까요?",
       "unlinkMrConfirmMessage": "!{{number}}은(는) GitLab에 열린 상태로 유지되며 이 워크스페이스에서는 추적을 중지합니다.",
-      "createMergeRequest": "MR 만들기"
+      "createMergeRequest": "MR 생성"
     },
     "menu": {
       "refresh": "새로고침",
@@ -3590,7 +3590,7 @@
       "previewNoText": "코드 또는 이미지만",
       "showAll": "모두 보기",
       "commentOnPr": "#{{number}}에 댓글 달기…",
-      "allCount": "전체 {{count}}",
+      "allCount": "전체 {{count}}개",
       "noUnresolved": "미해결 스레드가 없습니다.",
       "hideBots": "봇 숨기기",
       "commentActions": "이 댓글 작업 더 보기",
@@ -5749,11 +5749,11 @@
       "loadLinearSubIssueFailed": "Linear 하위 이슈를 불러오지 못했습니다",
       "mergeFailed": "병합하지 못했습니다",
       "missingPrHeadSha": "PR head SHA 없이는 댓글을 달 수 없습니다.",
-      "refreshChecksFailed": "검사를 새로고침하지 못했습니다",
+      "refreshChecksFailed": "체크를 새로고침하지 못했습니다",
       "reopenThreadFailed": "스레드를 다시 열지 못했습니다",
       "replyFailed": "답글을 달지 못했습니다",
       "requestReviewersFailed": "리뷰어를 요청하지 못했습니다",
-      "rerunChecksFailed": "검사를 다시 실행하지 못했습니다",
+      "rerunChecksFailed": "체크를 다시 실행하지 못했습니다",
       "resolveThreadFailed": "스레드를 해결하지 못했습니다",
       "syncViewedStateFailed": "읽음 상태를 GitHub와 동기화하지 못했습니다.",
       "syncViewedStateUnavailable": "이 PR의 읽음 상태를 동기화할 수 없습니다.",
@@ -6218,21 +6218,21 @@
       "unknownHead": "알 수 없는 head",
       "base": "베이스",
       "closePullRequestTitle": "PR 닫기",
-      "closePrConfirm": "PR #{{number}}을(를) 닫을까요?",
+      "closePrConfirm": "PR #{{number}}을(를) 닫으시겠습니까?",
       "closePrLabel": "PR 닫기",
       "reopenPullRequestTitle": "PR 다시 열기",
-      "reopenPrConfirm": "PR #{{number}}을(를) 다시 열까요?",
+      "reopenPrConfirm": "PR #{{number}}을(를) 다시 여시겠습니까?",
       "reopenPrLabel": "PR 다시 열기",
       "closeMergeRequestTitle": "MR 닫기",
-      "closeMrConfirm": "MR #{{number}}을(를) 닫을까요?",
+      "closeMrConfirm": "MR #{{number}}을(를) 닫으시겠습니까?",
       "closeMrLabel": "MR 닫기",
       "reopenMergeRequestTitle": "MR 다시 열기",
-      "reopenMrConfirm": "MR #{{number}}을(를) 다시 열까요?",
+      "reopenMrConfirm": "MR #{{number}}을(를) 다시 여시겠습니까?",
       "reopenMrLabel": "MR 다시 열기",
       "closeIssueTitle": "이슈 닫기",
-      "closeIssueConfirm": "이슈 #{{number}}을(를) 닫을까요?",
+      "closeIssueConfirm": "이슈 #{{number}}을(를) 닫으시겠습니까?",
       "reopenIssueTitle": "이슈 다시 열기",
-      "reopenIssueConfirm": "이슈 #{{number}}을(를) 다시 열까요?"
+      "reopenIssueConfirm": "이슈 #{{number}}을(를) 다시 여시겠습니까?"
     },
     "jiraFilters": {
       "reported": "보고됨"
@@ -6760,11 +6760,11 @@
                   "893a999c8c": "변경 요청됨",
                   "01ab632a21": "해결되지 않은 스레드",
                   "bf628700f6": "파이프라인이 성공해야 합니다",
-                  "65c847ad1e": "검사 대기 중",
+                  "65c847ad1e": "체크 대기 중",
                   "382c70faeb": "뒤처짐",
                   "195917574e": "확인 중",
                   "4ecc0d90ee": "차단됨",
-                  "49ac4fec10": "검사 실패",
+                  "49ac4fec10": "체크 실패",
                   "04a3015a12": "병합 가능"
                 }
               }
