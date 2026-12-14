@@ -17,7 +17,7 @@ const MAX_DETAIL_LENGTH = 200
 
 // Transport text only reaches toasts/logs, so drop any URL query and userinfo
 // (the parts that could carry a secret) and bound its length.
-const URL_AUTHORITY_USERINFO = /[^\s/@]+(?::[^\s/@]*)?@/y
+const URL_AUTHORITY_USERINFO = /[^\s/@]+@/y
 
 // Scans each `://` once and walks back over only the unscanned scheme characters, so long hyphenated paths stay linear.
 function redactUserinfo(value: string): string {
