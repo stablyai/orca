@@ -2,7 +2,8 @@ import { botGroupRemoteKey, botGroupRoom } from '../../shared/bots/bot-group'
 import { structuredAgentSessionPayloadFingerprint } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
-import { requireStructuredHost } from './bot-chat-session'
+import { groupWorkSessionId } from './bot-group-private-work'
+import { closeBotSession, requireStructuredHost } from './bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import { recordTurnError } from './bot-group-delivery'
@@ -52,6 +53,22 @@ export function stopBotGroup(
     groups.changed(group.id)
     const host = await requireStructuredHost(groups.runtime)
     const stopped = previous.members.filter(stopping)
+    const background = groups.store
+      .pending()
+      .filter(
+        ({ message, turn }) =>
+          message.groupId === groupId &&
+          message.threadId === threadId &&
+          message.sequence <= sequence &&
+          turn.privateWork &&
+          stopping(turn)
+      )
+    for (const { turn } of background) {
+      const privateId = groupWorkSessionId(turn.operationId)
+      if (host.deps.store.getConversation(privateId)) {
+        await closeBotSession(groups.runtime, privateId)
+      }
+    }
     const cancelled = await Promise.all(
       stopped.map(({ sessionId }) =>
         host.cancel(

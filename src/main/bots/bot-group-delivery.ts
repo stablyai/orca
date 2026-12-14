@@ -19,12 +19,13 @@ import {
 import { hasAttachmentStoreReference } from './bot-attachment-images'
 import { admitBotGroupMessageAttachments, botGroupMessageSummary } from './bot-group-attachments'
 import { requireStructuredHost } from './bot-chat-session'
-import { assertBotRunWanted, botRunAdmission, type BotRunFields } from './bot-run-message-body'
+import { botRunAdmission, type BotRunFields } from './bot-run-message-body'
 import { requireGroupBots } from './bot-group-membership'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
-import { groupOperationTurn, isGroupTurnStopped } from './bot-group-stopped-turn'
+import { assertTurnActive, groupOperationTurn } from './bot-group-stopped-turn'
+import { deliverPrivateGroupWork } from './bot-group-private-work'
 import { botGroupTurnBody } from './bot-group-turn-body'
 import { deliverRemoteAsks } from './bot-group-remote'
 import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
@@ -110,7 +111,10 @@ export async function sendBotGroupMessage(
         text: input.text,
         ...(images.length > 0 ? { images } : {}),
         createdAt: Date.now(),
-        turns,
+        turns:
+          group.replyMode.kind === 'bot' && group.replyMode.privateWork
+            ? turns.map((turn) => ({ ...turn, privateWork: true as const }))
+            : turns,
         ...(remote ? { remoteAsks: remote.asks } : {})
       },
       contexts
@@ -173,22 +177,6 @@ export function assertGroupQueuedMessageAllowed(
   }
 }
 
-function assertTurnActive(
-  groups: BotGroupRuntime,
-  message: BotGroupMessage,
-  turn: BotGroupTurn,
-  run?: BotRunFields
-): void {
-  assertBotRunWanted(run)
-  if (isGroupTurnStopped(groups, message, turn)) {
-    throw new BotFailureError('groupTurnInactive')
-  }
-  const bot = groups.runtime.bots.list().find((bot) => bot.id === turn.botId)
-  if (!bot || bot.paused || !groups.runtime.bots.enabled()) {
-    throw new BotFailureError('groupBotUnavailable')
-  }
-}
-
 export function recordTurnError(
   groups: BotGroupRuntime,
   messageId: string,
@@ -227,6 +215,16 @@ export async function deliverTurn(
   groups.deliveries.add(turn.operationId)
   try {
     const host = await requireStructuredHost(groups.runtime)
+    if (turn.privateWork) {
+      const bot = groups.runtime.bots.list().find((candidate) => candidate.id === turn.botId)
+      if (!bot) {
+        throw new BotFailureError('groupBotUnavailable')
+      }
+      const active = () => assertTurnActive(groups, message, turn)
+      active()
+      await deliverPrivateGroupWork(groups, host, bot, message, turn, context, active)
+      return undefined
+    }
     if (await (await host.journalReads(turn.sessionId)).operationSent(turn.operationId)) {
       return undefined
     }
@@ -265,7 +263,12 @@ export async function deliverTurn(
     }
     return agentSessionSendBodyFingerprint(turn.sessionId, body)
   } catch (error) {
-    recordTurnError(groups, message.id, turn.operationId, error)
+    recordTurnError(
+      groups,
+      message.id,
+      turn.operationId,
+      turn.privateWork ? new Error('Background work could not return a result.') : error
+    )
     return undefined
   } finally {
     groups.store.delivered([turn.operationId])

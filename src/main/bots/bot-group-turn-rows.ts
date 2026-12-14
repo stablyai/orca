@@ -59,7 +59,7 @@ export async function readBotGroupTurnRows(
     return []
   }
   const turn = message.turns.find((candidate) => candidate.operationId === operationId)
-  if (!turn) {
+  if (!turn || turn.privateWork) {
     return []
   }
   if (turn.frozenItems) {
