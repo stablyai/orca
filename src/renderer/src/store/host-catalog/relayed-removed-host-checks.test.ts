@@ -10,6 +10,7 @@ import { selectWorkspaceStatusesForHost } from '../workspaces/status/host-worksp
 import { pruneRemovedRuntimeHostMetadata } from '../slices/worktrees/teardown/removed-runtime-host-metadata'
 import { dropWorktreeRowsForRemovedRuntimeEnvironments } from '../slices/worktrees/teardown/stale-runtime-worktree-rows'
 import { createTestStore } from '../testing/app-store-test-fixture'
+import { omitRuntimeHostedRecordEntries } from './removed-runtime-host-rows'
 
 const RELAYED = 'relayed-wsl:desk-pc:wsl%3AUbuntu'
 const REMOVED = new Set(['desk-pc'])
@@ -70,5 +71,20 @@ describe("a removed machine's relayed WSL host", () => {
       crossStoreLineageByEnvironmentId: new Map()
     })
     expect(view.has(RELAYED)).toBe(false)
+  })
+
+  it('loses its host-keyed records, not only the marks naming it', () => {
+    const relayedHost = toRuntimeExecutionHostId(RELAYED)
+    const survivor = toRuntimeExecutionHostId('laptop')
+    expect(omitRuntimeHostedRecordEntries({ [relayedHost]: 1, [survivor]: 2 }, REMOVED)).toEqual({
+      [survivor]: 2
+    })
+    const state = {
+      ...createTestStore().getState(),
+      clientHostedBrowserCloseIntentsByEnvironment: { [RELAYED]: [], laptop: [] }
+    }
+    expect(
+      pruneRemovedRuntimeHostMetadata(state, REMOVED)?.clientHostedBrowserCloseIntentsByEnvironment
+    ).toEqual({ laptop: [] })
   })
 })

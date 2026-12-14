@@ -58,9 +58,12 @@ export function pruneRemovedRuntimeHostMetadata(
         (hostId) => !isRemovedRuntimeHostId(hostId, removedEnvironmentIds)
       )
     : state.hydratedRuntimeSessionHostIds
+  // Keyed by environment id: a removed machine's relayed WSL hosts go with it.
   const clientHostedBrowserCloseIntentsByEnvironment = omitRecordKeys(
     state.clientHostedBrowserCloseIntentsByEnvironment,
-    removedEnvironmentIds
+    Object.keys(state.clientHostedBrowserCloseIntentsByEnvironment ?? {}).filter((environmentId) =>
+      isRemovedRuntimeEnvironmentId(environmentId, removedEnvironmentIds)
+    )
   )
   const patch: Partial<RuntimeHostMetadataState> = {
     ...(repoCatalogByHost !== state.repoCatalogByHost ? { repoCatalogByHost } : {}),

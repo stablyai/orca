@@ -6,6 +6,13 @@ import type { RelayedWslHostView } from '../../../../../shared/remote-runtime/re
 import type { WindowVisibilitySubscriptionSpec } from '../../rpc/subscriptions/window-visibility-subscription-parking'
 import { holdWhileRelayedHostAsleep } from './relayed-host-held-subscription'
 
+// Whether a person just acted on this host: the subscribe then carries their wake.
+const gesture = vi.hoisted(() => ({ active: false }))
+vi.mock('../../rpc/calls/runtime-rpc-background-read', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  hasRecentUserGestureFor: () => gesture.active
+}))
+
 const RELAYED = 'relayed-wsl:desk-pc:wsl%3AUbuntu'
 
 function setAsleep(idle: boolean): void {
@@ -51,6 +58,7 @@ async function flush(): Promise<void> {
 
 afterEach(() => {
   setRelayedWslHosts([])
+  gesture.active = false
 })
 
 describe('holdWhileRelayedHostAsleep', () => {
@@ -121,5 +129,29 @@ describe('holdWhileRelayedHostAsleep', () => {
 
     handle.unsubscribe()
     expect(inner.unsubscribe).toHaveBeenCalledTimes(1)
+  })
+
+  it("calls a person's subscribe through on a sleeping host, so its wake reaches it; holds a passive one", async () => {
+    setAsleep(true)
+    const { spec } = deferredSpec()
+    const held = holdWhileRelayedHostAsleep(RELAYED, spec).subscribe
+    void held(() => true, context())
+    await flush()
+    expect(spec.subscribe).not.toHaveBeenCalled()
+
+    gesture.active = true
+    void held(() => true, context())
+    await flush()
+    expect(spec.subscribe).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends nothing when released on the tick the host wakes', async () => {
+    setAsleep(true)
+    const { spec } = deferredSpec()
+    const handle = await holdWhileRelayedHostAsleep(RELAYED, spec).subscribe(() => true, context())
+    setAsleep(false)
+    handle.unsubscribe()
+    await flush()
+    expect(spec.subscribe).not.toHaveBeenCalled()
   })
 })

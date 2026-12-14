@@ -1,6 +1,5 @@
 import {
   parseExecutionHostId,
-  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { isRelayedThroughAny } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
@@ -58,15 +57,16 @@ export function omitRuntimeHostedRecordEntries<T>(
   if (!record) {
     return record
   }
-  let next = record
-  for (const environmentId of removedEnvironmentIds) {
-    const hostId = toRuntimeExecutionHostId(environmentId)
-    if (Object.hasOwn(next, hostId)) {
-      if (next === record) {
-        next = { ...record }
-      }
-      delete next[hostId]
-    }
+  // By key, so a removed machine's relayed WSL hosts go too, not only the ids removed outright.
+  const removedKeys = Object.keys(record).filter((hostId) =>
+    isRemovedRuntimeHostId(hostId, removedEnvironmentIds)
+  )
+  if (removedKeys.length === 0) {
+    return record
+  }
+  const next = { ...record }
+  for (const hostId of removedKeys) {
+    Reflect.deleteProperty(next, hostId)
   }
   return next
 }
