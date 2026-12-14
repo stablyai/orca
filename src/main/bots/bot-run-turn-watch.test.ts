@@ -40,6 +40,7 @@ import type {
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { watchBotTurnEnds } from './bot-run-turn-watch'
+import { turnFailed } from './bot-background-run'
 import { agentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../shared/agent-session/failures/agent-session-failure-words'
 import { structuredAgentSessionRefusalLine } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
@@ -459,6 +460,8 @@ it('a run whose turn was cut before recording an outcome ends interrupted, not u
     fingerprint
   })
   expect(ended).toEqual({ outcome: 'failure', message: '', interrupted: true })
+  // A cut turn never pushed a failure, so background runs don't count it as alerted.
+  expect(turnFailed(ended)).toBe(false)
 })
 
 it('a bot-run wake reads the operation window without tool output', async () => {
