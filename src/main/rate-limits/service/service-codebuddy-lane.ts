@@ -24,10 +24,19 @@ export abstract class RateLimitServiceCodebuddyLane extends RateLimitServiceFetc
    */
   private codebuddyRejectedCredentialFingerprint: string | null = null
 
+  private codebuddyLaneKick: Promise<void> | null = null
+
   // Kicked beside Antigravity's lane on every full fetch so a stale balance recovers without a poll.
   protected override fetchAll(options?: { force?: boolean; startedAt?: number }): Promise<void> {
-    void this.fetchCodebuddyOnly({ force: options?.force ?? false }).catch(() => {})
+    this.codebuddyLaneKick = this.fetchCodebuddyOnly({ force: options?.force ?? false }).catch(
+      () => {}
+    )
     return super.fetchAll(options)
+  }
+
+  /** Resolves when the most recent lane kick has settled (skip or applied) — an awaitable barrier. */
+  whenCodebuddyLaneSettles(): Promise<void> {
+    return this.codebuddyLaneKick ?? Promise.resolve()
   }
 
   /** Stop-path cancellation: in-flight reads abort and waiters resolve with the current snapshot. */
@@ -141,20 +150,18 @@ export abstract class RateLimitServiceCodebuddyLane extends RateLimitServiceFetc
       (value) => ({ status: 'fulfilled' as const, value }),
       (reason) => ({ status: 'rejected' as const, reason })
     )
-    // Cancellation is checked unconditionally first: stop (even after a disable→enable flip)
-    // and any gate abort — including a disable→enable transition, since an aborted gate stays
-    // aborted — always discard the result. Only a read that started enabled survives a disable.
+    // Stop cancellation is checked unconditionally first: stop (even after a disable→enable
+    // flip) always discards.
     if (stopSignal.aborted || this.codebuddyLaneStopped || this.publicationStopped) {
       return
     }
-    if (gateSignal.aborted) {
+    // A mid-read disable discards non-authorized reads: the gate aborted at that moment and an
+    // aborted gate stays aborted, so a disable→enable flip cannot smuggle the result through.
+    // Explicitly authorized (allowDisabled) reads publish by user request, disabled or not.
+    if (!allowDisabled && gateSignal.aborted) {
       return
     }
-    if (enabledAtStart && !this.isProviderUsageEnabled('codebuddy')) {
-      return
-    }
-    // A disable transition while the read was in flight keeps its disabled snapshot, forced or not.
-    if (!this.isProviderUsageEnabled('codebuddy')) {
+    if (!allowDisabled && enabledAtStart && !this.isProviderUsageEnabled('codebuddy')) {
       return
     }
     const codebuddy = settleSiblingProviderResult('codebuddy', settled)
