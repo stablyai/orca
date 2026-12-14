@@ -12,6 +12,7 @@ import type { BotGroupRuntime } from './bot-group-runtime'
 import { botGroupMessageSummary } from './bot-group-attachments'
 
 type GenerateThreadTitle = (shouldExecute: () => boolean) => Promise<string | null>
+type ThreadTitleEnabled = () => boolean
 
 // Keyed by the runtime's queue map, so each host's runtime has its own pending runs.
 const pendingRuns = new WeakMap<Map<string, Promise<void>>, Map<string, symbol>>()
@@ -68,23 +69,26 @@ export async function retitleBotGroupThread(
   threadId: string,
   seed: string,
   firstPrompt: string,
-  generate: GenerateThreadTitle = configuredThreadTitle(groups, groupId, firstPrompt)
+  generate: GenerateThreadTitle = configuredThreadTitle(groups, groupId, firstPrompt),
+  enabled: ThreadTitleEnabled = () =>
+    groups.runtime.requireStore().getSettings().nativeChatAutoName !== false
 ): Promise<void> {
   const key = `${groupId}:${threadId}`
   const run = Symbol(key)
   const runs = runsOf(groups)
   runs.set(key, run)
   const current = () => runs.get(key) === run
+  const canApply = () => current() && enabled()
   try {
-    const generated = await generate(current)
+    const generated = await generate(canApply)
     const title = generated ? cutBotGroupThreadTitle(generated) : ''
-    if (!title || !current()) {
+    if (!title || !canApply()) {
       return
     }
     await runKeyedSerializedOperation(groups.queues, groupId, async () => {
       const previous = groups.store.get(groupId)
       const thread = previous.threads?.find((entry) => entry.id === threadId)
-      if (!current() || thread?.title !== seed) {
+      if (!canApply() || thread?.title !== seed) {
         return
       }
       const group: BotGroup = {
@@ -150,7 +154,7 @@ function configuredThreadTitle(
       { firstPrompt },
       resolved.params,
       target,
-      () => shouldExecute() && runtime.requireStore().getSettings().nativeChatAutoName !== false
+      shouldExecute
     )
     if (!result.success && !result.canceled) {
       console.warn('[bot-groups] naming a thread failed', result.error)

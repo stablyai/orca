@@ -47,8 +47,17 @@ it('keeps an owner rename made while a generated thread title is pending, even t
   const generate = () => new Promise<string | null>((resolve) => answers.push(resolve))
   const title = (id: string) => store.get('room-1').threads?.find((t) => t.id === id)?.title
 
-  const renamed = retitleBotGroupThread(runtime, 'room-1', 'renamed', SEED, SEED, generate)
-  const untouched = retitleBotGroupThread(runtime, 'room-1', 'untouched', SEED, SEED, generate)
+  const enabled = () => true
+  const renamed = retitleBotGroupThread(runtime, 'room-1', 'renamed', SEED, SEED, generate, enabled)
+  const untouched = retitleBotGroupThread(
+    runtime,
+    'room-1',
+    'untouched',
+    SEED,
+    SEED,
+    generate,
+    enabled
+  )
   await renameBotGroupThread(runtime, { groupId: 'room-1', threadId: 'renamed', title: SEED })
   answers.forEach((answer) => answer('Pick up Orca issue'))
   await Promise.all([renamed, untouched])
@@ -56,6 +65,29 @@ it('keeps an owner rename made while a generated thread title is pending, even t
   expect(title('renamed')).toBe(SEED)
   expect(title('untouched')).toBe('Pick up Orca issue')
   expect(store.get('room-1').revision).toBe(1)
+})
+
+it('keeps the seed when automatic naming is disabled after generation starts', async () => {
+  const groups = createGroups(['thread'])
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: retitling reads only the store, queues, runs and notices.
+  const runtime = groups as unknown as BotGroupRuntime
+  const answer = Promise.withResolvers<string | null>()
+  let enabled = true
+  const pending = retitleBotGroupThread(
+    runtime,
+    'room-1',
+    'thread',
+    SEED,
+    SEED,
+    () => answer.promise,
+    () => enabled
+  )
+
+  enabled = false
+  answer.resolve('Pick up Orca issue')
+  await pending
+
+  expect(groups.store.get('room-1').threads?.[0]?.title).toBe(SEED)
 })
 
 it('does not fall back to the default agent when the naming agent is cleared during workspace lookup', async () => {
