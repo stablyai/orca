@@ -34,11 +34,21 @@ beforeEach(() => mocks.requireRunningWithoutStart.mockClear())
 describe('a phone-relayed request to a WSL host', () => {
   it('never wakes it when its client tagged the request a poll', async () => {
     await prepareManagedRuntimeRequest('/tmp', 'wsl-1', { ...PHONE, background: true }, 'repo.list')
-    expect(mocks.requireRunningWithoutStart).toHaveBeenCalledWith('wsl-1', 'never')
+    expect(mocks.requireRunningWithoutStart).toHaveBeenCalledWith('wsl-1', 'never', undefined)
   })
 
   it('keeps a person’s untagged call free to wake it', async () => {
     await prepareManagedRuntimeRequest('/tmp', 'wsl-1', PHONE, 'repo.list')
-    expect(mocks.requireRunningWithoutStart).toHaveBeenCalledWith('wsl-1', 'call')
+    expect(mocks.requireRunningWithoutStart).toHaveBeenCalledWith('wsl-1', 'call', undefined)
+  })
+
+  it('words a refusal for another computer when a paired desktop client asked', async () => {
+    await prepareManagedRuntimeRequest(
+      '/tmp',
+      'wsl-1',
+      { ...PHONE, audience: 'computer' },
+      'repo.list'
+    )
+    expect(mocks.requireRunningWithoutStart).toHaveBeenCalledWith('wsl-1', 'call', 'computer')
   })
 })

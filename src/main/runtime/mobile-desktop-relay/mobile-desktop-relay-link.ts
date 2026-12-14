@@ -21,6 +21,13 @@ export type OpenedRelayLink = {
   host: MobileDesktopRelayHost
 }
 
+/** Who a refusal on this link is worded for: a paired desktop/web client is another computer. */
+export function relayedClientAudience(
+  phone: Pick<RelayedPhone, 'delegatedScope'>
+): 'phone' | 'computer' {
+  return phone.delegatedScope === 'runtime' ? 'computer' : 'phone'
+}
+
 /** A phone, or (`delegatedScope: 'runtime'`) a paired desktop/web client relayed to a WSL host. */
 export type RelayedPhone = {
   delegatedScope?: 'runtime'
@@ -103,7 +110,8 @@ export class RelayLink {
       this.environmentId,
       openingMethod,
       this.abortController.signal,
-      background
+      background,
+      relayedClientAudience(this.phone)
     )
     this.abortController.signal.throwIfAborted()
     // Retired while preparing: only the re-pair this link's own open woke is allowed through.

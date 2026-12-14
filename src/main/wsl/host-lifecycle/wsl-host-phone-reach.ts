@@ -5,7 +5,8 @@ import {
   wslHostHiddenFromPhoneMessage,
   wslHostStoppedForPhoneMessage,
   wslHostUnavailableForPhoneMessage,
-  wslHostRunRefusal
+  wslHostRunRefusal,
+  type WslHostRelayAudience
 } from './wsl-host-add-admission'
 import { focusReachability } from './wsl-host-focus-reachability'
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
@@ -55,15 +56,16 @@ export function wslHostPhoneReach(host: {
 
 export function wslHostPhoneRefusal(
   reach: WslHostPhoneReach,
-  distro: string
+  distro: string,
+  audience: WslHostRelayAudience = 'phone'
 ): RemoteRuntimeClientError {
   return new RemoteRuntimeClientError(
     'remote_runtime_unavailable',
     reach === 'stopped'
-      ? wslHostStoppedForPhoneMessage(distro)
+      ? wslHostStoppedForPhoneMessage(distro, audience)
       : reach === 'hidden'
-        ? wslHostHiddenFromPhoneMessage(distro)
-        : wslHostUnavailableForPhoneMessage(distro)
+        ? wslHostHiddenFromPhoneMessage(distro, audience)
+        : wslHostUnavailableForPhoneMessage(distro, audience)
   )
 }
 
@@ -92,14 +94,16 @@ export class WslHostPhoneGate {
   /** A paired phone's call: serve a host that already runs, never start its distro for it. */
   async requireRunningWithoutStart(
     environmentId: string,
-    wake: PhoneWake = 'never'
+    wake: PhoneWake = 'never',
+    /** Who a refusal is worded for: a paired desktop/web client is not the phone. */
+    audience: WslHostRelayAudience = 'phone'
   ): Promise<void> {
     const record = (await this.host.records()).find(
       (entry) => entry.environmentId === environmentId
     )
     if (wslHostRunRefusal(this.host) || !record || record.pendingStop) {
       this.confirmedStops.delete(environmentId)
-      throw wslHostPhoneRefusal('hidden', record?.distro ?? environmentId)
+      throw wslHostPhoneRefusal('hidden', record?.distro ?? environmentId, audience)
     }
     if (wake === 'call') {
       // A phone's own call proves someone is there: its next screen's status read may wake again.
@@ -115,7 +119,7 @@ export class WslHostPhoneGate {
         return
       }
       // Asleep on purpose: no probe either, as a dial runs wsl.exe in a distro meant to stop.
-      throw wslHostPhoneRefusal('unavailable', record.distro)
+      throw wslHostPhoneRefusal('unavailable', record.distro, audience)
     }
     const before = this.statusOf(environmentId)
     // Why: no bridge in this process means nothing answers, so skip the running-list read.
@@ -135,7 +139,7 @@ export class WslHostPhoneGate {
       state: current?.state,
       confirmedStopped: this.isConfirmedStop(environmentId, current)
     })
-    throw wslHostPhoneRefusal(reach, record.distro)
+    throw wslHostPhoneRefusal(reach, record.distro, audience)
   }
 
   /** A phone opening a screen reads status first, but status also backs its reconnect probes:

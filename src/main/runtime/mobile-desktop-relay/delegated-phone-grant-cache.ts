@@ -170,7 +170,7 @@ export class DelegatedPhoneGrantCache {
       return Promise.reject(
         new RemoteRuntimeClientError(
           'remote_runtime_unavailable',
-          'This computer cannot read its paired phones right now.'
+          'The computer this server runs on cannot read its paired devices right now.'
         )
       )
     }

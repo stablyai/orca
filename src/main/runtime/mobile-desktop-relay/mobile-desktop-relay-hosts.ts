@@ -64,7 +64,9 @@ export type MobileDesktopRelayHosts = {
     openingMethod?: string,
     signal?: AbortSignal,
     /** Its client tagged the opening request a poll: it never wakes a WSL host Orca stopped idle. */
-    openingBackground?: boolean
+    openingBackground?: boolean,
+    /** Who a refusal is worded for: `computer` is a paired desktop/web client, not a phone. */
+    audience?: 'phone' | 'computer'
   ) => Promise<MobileDesktopRelayHost | null>
   /** Where a recipe VM behind this server stands, for a request that opens a workspace. */
   serverStateForOpening?: (
