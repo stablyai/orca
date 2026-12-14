@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { NeedsYouItem } from '../../../../shared/cloud-bots/cloud-bots-conversation-wire'
+import { translate as t } from '@/i18n/i18n'
+import type { OrcaOrgMember } from '../../../../shared/orca-profiles/orca-profiles'
 import { memberNamesById, needsYouTitle } from './cloud-bot-needs-you-title'
 
-// The fallback copy, as useTranslate renders it without a catalog.
-const t = ((_key: string, fallback: string, values?: Record<string, string>) =>
-  fallback.replace(/\{\{(\w+)\}\}/g, (_m, name: string) => values?.[name] ?? '')) as never
-
-const item = (patch: Partial<NeedsYouItem>): NeedsYouItem =>
-  ({
+function item(patch: Partial<NeedsYouItem>): NeedsYouItem {
+  return {
     kind: 'takeover_ended',
     botId: 'cb_0123456789abcdef01234567',
     runId: 'cbr_0123456789abcdef01234567',
@@ -16,13 +14,16 @@ const item = (patch: Partial<NeedsYouItem>): NeedsYouItem =>
     createdAt: 1,
     actions: [],
     ...patch
-  }) as NeedsYouItem
+  }
+}
+
+const MEMBERS: OrcaOrgMember[] = [
+  { userId: 'u_carol', email: 'carol@example.com', displayName: 'Carol Diaz', role: 'admin' },
+  { userId: 'u_dan', email: 'dan@example.com', displayName: '  ', role: 'member' }
+]
 
 describe('needsYouTitle', () => {
-  const names = memberNamesById([
-    { userId: 'u_carol', email: 'carol@example.com', displayName: 'Carol Diaz', role: 'admin' },
-    { userId: 'u_dan', email: 'dan@example.com', displayName: '  ', role: 'member' }
-  ] as never)
+  const names = memberNamesById(MEMBERS)
 
   it('names who handed the takeover back, from the roster, and says whether the work is kept', () => {
     expect(needsYouTitle(item({ byUserId: 'u_carol', keptWork: true }), names, t)).toBe(
