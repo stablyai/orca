@@ -158,7 +158,7 @@ describe('fetchKiroRateLimits', () => {
     vi.mocked(fetch).mockResolvedValue(
       jsonResponse(
         usageLimitsPayload(
-          { currentUsageWithPrecision: 1300, currentOveragesWithPrecision: 300 },
+          { currentUsageWithPrecision: 800, currentOveragesWithPrecision: 300 },
           'ENABLED'
         )
       )
@@ -166,7 +166,7 @@ describe('fetchKiroRateLimits', () => {
 
     const result = await fetchKiroRateLimits({ dbPath: 'unused', readCredentials: signedIn() })
 
-    expect(result.monthly?.usedPercent).toBe(100)
+    expect(result.monthly?.usedPercent).toBe(50)
     expect(result.extraUsage).toEqual({
       unit: 'credits',
       enabled: true,

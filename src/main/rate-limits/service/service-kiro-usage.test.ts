@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { RateLimitService } from './rate-limit-service'
 import { fetchActiveClaudeRateLimits } from '../providers/claude/claude-active-usage-fetch'
@@ -52,13 +52,15 @@ vi.mock('../../zcode/zcode-plan-api-key-store', () => ({
   clearZcodePlanApiKey: vi.fn()
 }))
 
+const NOW = Date.UTC(2026, 10, 2)
+
 function kiroReading(usedPercent: number, account: string): ProviderRateLimits {
   return {
     provider: 'kiro',
     session: null,
     weekly: null,
     monthly: { usedPercent, windowMinutes: 43_200, resetsAt: null, resetDescription: null },
-    updatedAt: Date.now(),
+    updatedAt: NOW,
     error: null,
     status: 'ok',
     usageMetadata: { source: 'oauth', authProvenance: account }
@@ -74,9 +76,14 @@ function kiroFailure(account: string): ProviderRateLimits {
 
 describe('RateLimitService Kiro usage', () => {
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW })
     resetRateLimitProviderMocks()
     vi.mocked(fetchActiveClaudeRateLimits).mockResolvedValue(okProvider('claude', 7))
     vi.mocked(fetchCodexRateLimits).mockResolvedValue(okProvider('codex', 20))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   it('does not call kiro-cli usage while the meter is hidden, and still settles the slot', async () => {
@@ -116,6 +123,38 @@ describe('RateLimitService Kiro usage', () => {
     const kiro = service.getState().kiro
     expect(kiro?.status).toBe('error')
     expect(kiro?.monthly?.usedPercent).toBe(34)
+  })
+
+  it('keeps an overage-only balance through a transient failure until its reset', async () => {
+    const service = new RateLimitService()
+    const resetsAt = NOW + 60_000
+    vi.mocked(fetchKiroRateLimits)
+      .mockResolvedValueOnce({
+        ...kiroReading(0, 'account-a'),
+        monthly: null,
+        extraUsage: {
+          unit: 'credits',
+          balance: 900,
+          enabled: true,
+          unlimited: false,
+          disabledReason: null,
+          resetsAt
+        }
+      })
+      .mockResolvedValueOnce(kiroFailure('account-a'))
+      .mockResolvedValueOnce(kiroFailure('account-a'))
+
+    await service.refresh()
+    await service.refresh()
+    expect(service.getState().kiro).toMatchObject({
+      status: 'error',
+      monthly: null,
+      extraUsage: { balance: 900 }
+    })
+
+    vi.setSystemTime(resetsAt)
+    await service.refresh()
+    expect(service.getState().kiro?.extraUsage ?? null).toBeNull()
   })
 
   it('drops the old reading when kiro-cli switched to another account', async () => {

@@ -18,7 +18,6 @@
 1 src/main/agent-hooks/installation/managed-agent-hook-controls.ts
 1 src/main/agent-hooks/installation/scripts/managed-hook-script-refresh.ts
 6 src/main/agent-hooks/installation/scripts/managed-hook-script-write.ts
-1 src/main/agent-hooks/server/server-opencode-binder.ts
 1 src/main/agent-hooks/server/server-runtime-env.ts
 1 src/main/agent-hooks/server/server-status-hook-lifecycle.ts
 1 src/main/agent-hooks/server/server-status-retries.ts
@@ -492,8 +491,6 @@
 5 src/main/filesystem/durable-file-write.ts
 2 src/main/filesystem/local-file-io/filesystem-path-containment.ts
 2 src/main/filesystem/rolling-file-backup.ts
-1 src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry-path.ts
-5 src/main/foreign-sqlite-readers/foreign-sqlite-reader-spawn.ts
 6 src/main/gemini/hook-service.ts
 1 src/main/git/command-runner/git-environment/git-ssh-policy-env.ts
 1 src/main/git/command-runner/git-exec-file-sync.ts
@@ -862,7 +859,6 @@
 1 src/main/opencode-usage/opencode-usage-provider.ts
 1 src/main/opencode-usage/store.ts
 1 src/main/opencode/accounts/opencode-go-api-key-store.ts
-1 src/main/opencode/acp/opencode-acp-connection.ts
 1 src/main/opencode/model-launch/opencode-launch-capabilities.ts
 1 src/main/opencode/model-launch/opencode-launch-model-context.ts
 2 src/main/opencode/opencode-private-server.ts
@@ -1130,7 +1126,7 @@
 5 src/main/rate-limits/providers/claude/claude-oauth-credentials.ts
 9 src/main/rate-limits/providers/codex/codex-fetcher.ts
 4 src/main/rate-limits/providers/codex/codex-rpc-rate-limit-probe.ts
-4 src/main/rate-limits/providers/cursor/cursor-auth.ts
+3 src/main/rate-limits/providers/cursor/cursor-auth.ts
 1 src/main/rate-limits/providers/cursor/cursor-fetcher.ts
 1 src/main/rate-limits/providers/gemini/gemini-oauth-sources.ts
 2 src/main/rate-limits/providers/gemini/gemini-usage-fetcher.ts
@@ -1155,7 +1151,7 @@
 2 src/main/runtime/agent-session/environment/structured-session-child-env.ts
 2 src/main/runtime/agent-session/installation/runtime-structured-agent-host.ts
 6 src/main/runtime/agent-session/installation/structured-agent-runtime-metadata.ts
-2 src/main/runtime/agent-session/installation/structured-agent-runtime-registrations.ts
+1 src/main/runtime/agent-session/installation/structured-agent-runtime-registrations.ts
 1 src/main/runtime/agent-session/installation/structured-agent-session-host-assembly.ts
 1 src/main/runtime/agent-session/installation/structured-agent-session-runtime-teardown.ts
 2 src/main/runtime/agent-session/installation/structured-agent-session-runtime.ts

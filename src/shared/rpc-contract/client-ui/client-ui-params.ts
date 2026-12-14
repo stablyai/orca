@@ -226,7 +226,8 @@ export const UiUpdateFields = z
             antigravity: z.string().optional(),
             cursor: z.string().optional(),
             zcode: z.string().optional(),
-            muse: z.string().optional()
+            muse: z.string().optional(),
+            kiro: z.string().optional()
           })
           .optional()
       })
