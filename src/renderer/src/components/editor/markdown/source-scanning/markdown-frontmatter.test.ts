@@ -68,3 +68,10 @@ it.each(['---\n---\n', '+++ \r\n+++\t\r\n'])('returns no content for adjacent fe
   expect(frontMatter).toEqual({ raw, body: '# Body\n' })
   expect(markdownFrontMatterInner(frontMatter)).toBe('')
 })
+
+it('closes an empty front matter block at its first fence, not at a later thematic break', () => {
+  expect(extractFrontMatter('---\n---\nVisible paragraph\n\n---\n\nLast paragraph\n')).toEqual({
+    raw: '---\n---\n',
+    body: 'Visible paragraph\n\n---\n\nLast paragraph\n'
+  })
+})
