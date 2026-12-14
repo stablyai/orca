@@ -189,7 +189,7 @@ export class ManagedDataAccountService {
     return fn(
       this.root,
       state,
-      existsSync,
+      this.hasPath,
       (p) => this.assertOwned(p),
       (id) => this.environmentForAccount(provider, id, state, { legacy: provider === 'devin' })
     )
@@ -216,7 +216,11 @@ export class ManagedDataAccountService {
     return {
       ...ocStore.accountDataEnv(provider, directory),
       ...(provider === 'devin' && !options?.legacy
-        ? { DEVIN_SESSIONS_DIR: ocStore.sharedDevinSessionsDir(this.root) }
+        ? {
+            DEVIN_SESSIONS_DIR: ocStore.ownedSharedDevinSessionsDir(this.root, this.hasPath, (p) =>
+              this.assertOwned(p)
+            )
+          }
         : {})
     }
   }
@@ -276,6 +280,8 @@ export class ManagedDataAccountService {
   }
 
   private notifyChanged = () => ocStore.notifyAccountListeners(this.listeners)
+
+  private hasPath = (path: string) => existsSync(path)
 
   private assertOwned(path: string): void {
     if (

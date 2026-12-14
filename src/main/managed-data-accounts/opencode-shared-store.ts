@@ -36,6 +36,17 @@ export type OpenCodeSharedStoreHost = {
 export const sharedOpenCodeDirectory = (r: string) => join(r, 'opencode', 'shared')
 export const sharedOpenCodeDataHome = (r: string) => join(r, 'opencode', 'shared', 'data')
 export const sharedDevinSessionsDir = (r: string) => join(r, 'devin', 'sessions')
+export function ownedSharedDevinSessionsDir(
+  root: string,
+  pathExists: (path: string) => boolean,
+  assertOwned: (path: string) => void
+): string {
+  const dir = sharedDevinSessionsDir(root)
+  if (pathExists(dir)) {
+    assertOwned(dir)
+  }
+  return dir
+}
 export const sharedOpenCodeDatabasePath = (r: string) =>
   join(r, 'opencode', 'shared', 'data', 'opencode', 'opencode.db')
 export const legacyOpenCodeDatabasePath = (r: string, id: string) =>

@@ -66,10 +66,25 @@ describe('Devin shared sessions folder and ACP continuation', () => {
       XDG_DATA_HOME: join(root, 'devin', idA.toLowerCase(), 'data'),
       DEVIN_SESSIONS_DIR: '/custom/devin'
     })
-    expect(await posix.prepare?.({ DEVIN_SESSIONS_DIR: sharedSessions })).toEqual({
+    expect(
+      await posix.prepare?.({
+        XDG_DATA_HOME: join(root, 'devin', idA.toLowerCase(), 'data'),
+        DEVIN_SESSIONS_DIR: '/custom/devin'
+      })
+    ).toEqual({
       key: idA,
       target: idA
     })
+
+    // Switching active account to B before prepare still attributes key to A (the actual env credentials).
+    await service.select('devin', idB)
+    expect(
+      await posix.prepare?.({ XDG_DATA_HOME: join(root, 'devin', idA.toLowerCase(), 'data') })
+    ).toEqual({
+      key: idA,
+      target: idB
+    })
+    await service.select('devin', idA)
 
     // Windows binding scopes APPDATA to the active account while sharing DEVIN_SESSIONS_DIR.
     const win = devinAcpAccountBinding(() => service, 'win32')
@@ -87,12 +102,20 @@ describe('Devin shared sessions folder and ACP continuation', () => {
       DEVIN_SESSIONS_DIR: sharedSessions
     })
 
-    // Old per-profile Devin home stays pinned to its original directory without DEVIN_SESSIONS_DIR.
+    // Old per-profile Devin home stays pinned and strips any inherited managed DEVIN_SESSIONS_DIR overlay.
     const legacyHome = {
       variable: 'XDG_DATA_HOME',
       path: join(root, 'devin', idA.toLowerCase(), 'data')
     }
-    expect(posix.environment(legacyHome, {})).toEqual({
+    expect(
+      posix.environment(legacyHome, {
+        XDG_DATA_HOME: join(root, 'devin', idB.toLowerCase(), 'data'),
+        DEVIN_SESSIONS_DIR: sharedSessions,
+        ORCA_DATA_ACCOUNT_PROVIDER: 'devin',
+        ORCA_DATA_ACCOUNT_DATA_HOME: join(root, 'devin', idB.toLowerCase(), 'data'),
+        ORCA_DATA_ACCOUNT_DEVIN_SESSIONS_DIR: sharedSessions
+      })
+    ).toEqual({
       XDG_DATA_HOME: join(root, 'devin', idA.toLowerCase(), 'data')
     })
 
