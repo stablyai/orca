@@ -95,7 +95,7 @@ export function TerminalInteractionSection({
           t
         )}
       >
-        <div className="space-y-3 py-3">
+        <div className="@container space-y-3 py-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-0.5">
               <Label>
@@ -124,7 +124,7 @@ export function TerminalInteractionSection({
               {t('auto.components.settings.TerminalPane.scrollSpeed.reset', 'Reset')}
             </Button>
           </div>
-          <div className="grid gap-3 md:grid-cols-3">
+          <div className="grid gap-3 @min-[540px]:grid-cols-3">
             <ScrollSpeedSlider
               label={t('auto.components.settings.TerminalPane.scrollSpeed.normal', 'Normal')}
               description={t(

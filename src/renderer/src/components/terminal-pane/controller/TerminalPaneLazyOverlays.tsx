@@ -144,10 +144,14 @@ export function TerminalPaneLazyOverlays({
                 onRestoreTerminalFocus={() => activePane.terminal.focus()}
                 onRetry={
                   isPaneOwnerRecoveryError(visibleTerminalError.error)
-                    ? () =>
-                        Promise.resolve(
-                          paneTransportsRef.current.get(activePane.id)?.retryRecovery?.() ?? false
+                    ? () => {
+                        const transport = paneTransportsRef.current.get(activePane.id)
+                        // Why the held pane's own retry: the card keeps "Retrying…" until it is known.
+                        return (
+                          transport?.retryPaneOwner?.() ??
+                          Promise.resolve(transport?.retryRecovery?.() ?? false)
                         )
+                      }
                     : undefined
                 }
                 onOpenNewTerminal={() => void openTerminalBesideTab(tabId)}

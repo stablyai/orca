@@ -1,4 +1,5 @@
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useId, useMemo, useRef, useState } from 'react'
+import { Label } from '../../ui/label'
 import { RotateCcw } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import {
@@ -54,6 +55,7 @@ export function TerminalPredictiveEchoSetting({
   updateSettings
 }: TerminalPredictiveEchoSettingProps): React.JSX.Element {
   const t = useTranslate()
+  const scopeId = useId()
   const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   const storeUpdateSettings = appStoreActions.updateSettings
@@ -249,11 +251,12 @@ export function TerminalPredictiveEchoSetting({
       >
         <div data-settings-row="">
           {showScopePicker && (
-            <div className="flex items-center justify-end gap-1.5 pt-2">
-              <span className="text-xs text-muted-foreground">
+            <div className="flex flex-wrap items-center justify-end gap-1.5 pt-2">
+              <Label htmlFor={scopeId} variant="settings">
                 {t('components.settings.TerminalPredictiveEcho.applyTo', 'Apply to')}
-              </span>
+              </Label>
               <HostCombobox
+                id={scopeId}
                 value={activeScope}
                 onChange={(next) => {
                   const choice = choices.find((candidate) => candidate.id === next)
