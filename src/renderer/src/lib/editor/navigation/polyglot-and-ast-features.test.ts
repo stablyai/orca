@@ -561,6 +561,25 @@ describe('Co-worker review regression invariants', () => {
     ])
   })
 
+  it('lists C++ and C# destructors in the document outline', async () => {
+    const cppSrc = [
+      'class Widget {',
+      ' public:',
+      '  ~Widget();',
+      '};',
+      'Widget::~Widget() {}',
+      ''
+    ].join('\n')
+    expect(
+      (await findAllDefinitionsInText('cpp', cppSrc)).map((s) => `${s.name}:${s.kind}`)
+    ).toEqual(['Widget:class', '~Widget:function', '~Widget:function'])
+
+    const csSrc = ['public class Store {', '  ~Store() {}', '}', ''].join('\n')
+    expect(
+      (await findAllDefinitionsInText('csharp', csSrc)).map((s) => `${s.name}:${s.kind}`)
+    ).toEqual(['Store:class', '~Store:method'])
+  })
+
   it('lists Java, C# and PHP class fields as properties', async () => {
     const javaSrc = [
       'public class Repo {',

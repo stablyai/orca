@@ -93,7 +93,7 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
   if (/enum/.test(parentType)) {
     return 'enum'
   }
-  if (/method|constructor/.test(parentType)) {
+  if (/method|constructor|destructor/.test(parentType)) {
     return 'method'
   }
   if (/function|macro/.test(parentType)) {
