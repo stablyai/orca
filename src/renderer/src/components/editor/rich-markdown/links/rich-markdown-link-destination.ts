@@ -11,12 +11,12 @@ function hasBalancedParens(value: string): boolean {
 }
 
 // Why: a bare CommonMark destination ends at whitespace, a control character or an unmatched ")", so those hrefs need the <...> form.
-// A backslash only escapes before ASCII punctuation or at the end, so only those are doubled; "C:\docs" stays as is.
+// A backslash only escapes before punctuation, a symbol or the end, so only those are doubled; "C:\docs" stays as is.
 export function formatMarkdownDestination(href: string): string {
   const safe = href
     .replace(/\r/g, '%0D')
     .replace(/\n/g, '%0A')
-    .replace(/\\(?=[!-/:-@[-`{-~]|$)/g, '\\\\')
+    .replace(/\\(?=[\p{P}\p{S}]|$)/gu, '\\\\')
   const needsAngles = safe === '' || /[\s\p{Cc}<>]/u.test(safe) || !hasBalancedParens(safe)
   return needsAngles ? `<${safe.replace(/[<>]/g, '\\$&')}>` : safe
 }
