@@ -28236,8 +28236,6 @@
       "description": "Les chats et agy dans le terminal partagent les comptes Google d'agy. Les chats peuvent aussi se connecter avec une clé API Gemini ou gcloud.",
       "descriptionWindows": "Les chats et agy dans le terminal partagent les comptes Google d'agy. Le changement s'applique aux identifiants agy par défaut de l'hôte. Les chats peuvent aussi se connecter avec une clé API Gemini ou gcloud.",
       "signInGoogle": "Se connecter avec Google",
-      "addAccount": "Ajouter un compte",
-      "addAccountInApp": "Connectez-vous à un autre compte Google. Les deux restent enregistrés ici pour passer de l'un à l'autre.",
       "chatCancelSignIn": "Annuler la connexion",
       "chatCopied": "Copié",
       "chatCopySignInLink": "Copier le lien de connexion",

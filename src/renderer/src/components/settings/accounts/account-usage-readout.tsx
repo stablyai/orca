@@ -28,7 +28,7 @@ export function AccountUsageColumns({
   }
   return (
     <div aria-hidden="true" className="@container">
-      <div className="flex justify-end gap-3 pr-24 pb-1 text-xs text-muted-foreground @max-[460px]:hidden">
+      <div className="flex justify-end gap-3 pr-10 pb-1 text-xs text-muted-foreground @max-[460px]:hidden">
         <span className="w-24">{t('auto.components.status.bar.tooltip.252c096536', 'Weekly')}</span>
         <span className="w-24">{formatWindowLabel(300)}</span>
       </div>

@@ -1,4 +1,4 @@
-import { AlertCircle, LogIn, RefreshCw, Save, UserPlus } from 'lucide-react'
+import { AlertCircle, LogIn, RefreshCw, Save } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { AntigravityAccountState } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { agyAccountSearchText, agyAccountView } from './antigravity-account-view'
@@ -103,14 +103,19 @@ export function AntigravityAgyAccountRows({
           'The native account changed. Select a saved account again before launching agy.'
         )
   const changedNote = <span className="text-status-warning-text">{changedText}</span>
-  // An expired login already offers Sign in again on its row; with no saved accounts the
-  // provider's empty-state Add account row is the add control.
+  // An expired login already offers Sign in again on its row. Add account itself lives in the
+  // provider footer, so this row only carries a failed sign-in or the CLI-only instructions.
   const addsAccount =
     !adc &&
     Boolean(state?.currentAccount) &&
-    Boolean(state?.accounts.length) &&
     !signingIn &&
     (currentExpiredAt === undefined || !signIn)
+  const addNote = signIn
+    ? signInAlert
+    : t(
+        'accounts.antigravity.addAccountHelp',
+        'To add an account, run /logout in agy, sign in again, then Save it here.'
+      )
   // An error about the current login shows on its card when there is one, else above the cards.
   const currentCard = Boolean(
     showCurrent &&
@@ -353,31 +358,9 @@ export function AntigravityAgyAccountRows({
         />
       ) : null}
       {cards}
-      {showSetup && addsAccount && (
-        <div data-settings-row="" className="flex flex-wrap items-center gap-3 py-3">
-          <p className="min-w-0 flex-1 basis-48 text-settings-detail text-muted-foreground">
-            {signIn
-              ? (signInAlert ??
-                t(
-                  'accounts.antigravity.addAccountInApp',
-                  'Sign in to another Google account. Both stay saved here to switch between.'
-                ))
-              : t(
-                  'accounts.antigravity.addAccountHelp',
-                  'To add an account, run /logout in agy, sign in again, then Save it here.'
-                )}
-          </p>
-          {signIn && (
-            <Button
-              size="toolbar"
-              variant="outline"
-              disabled={busy || signIn.signInDisabled}
-              onClick={signIn.addAccount}
-            >
-              <UserPlus />
-              {t('accounts.antigravity.addAccount', 'Add account')}
-            </Button>
-          )}
+      {showSetup && addsAccount && addNote && (
+        <div data-settings-row="" className="py-3 text-settings-detail text-muted-foreground">
+          {addNote}
         </div>
       )}
     </>

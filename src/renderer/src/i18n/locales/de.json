@@ -27940,8 +27940,6 @@
       "description": "Chats und agy im Terminal teilen sich die Google-Konten von agy. Chats können sich stattdessen mit einem Gemini-API-Schlüssel oder über gcloud anmelden.",
       "descriptionWindows": "Chats und agy im Terminal teilen sich die Google-Konten von agy. Ein Wechsel gilt für die standardmäßige agy-Anmeldung des Hosts. Chats können sich stattdessen mit einem Gemini-API-Schlüssel oder über gcloud anmelden.",
       "signInGoogle": "Mit Google anmelden",
-      "addAccount": "Konto hinzufügen",
-      "addAccountInApp": "Melde dich bei einem weiteren Google-Konto an. Beide bleiben hier gespeichert, sodass du zwischen ihnen wechseln kannst.",
       "chatCancelSignIn": "Anmeldung abbrechen",
       "chatCopied": "Kopiert",
       "chatCopySignInLink": "Anmeldelink kopieren",

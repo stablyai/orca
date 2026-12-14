@@ -27346,8 +27346,6 @@
       "description": "Los chats y agy en el terminal comparten las cuentas de Google de agy. Los chats pueden iniciar sesión con una clave de API de Gemini o con gcloud en su lugar.",
       "descriptionWindows": "Los chats y agy en el terminal comparten las cuentas de Google de agy. El cambio se aplica a la credencial predeterminada de agy del host. Los chats pueden iniciar sesión con una clave de API de Gemini o con gcloud en su lugar.",
       "signInGoogle": "Iniciar sesión con Google",
-      "addAccount": "Agregar cuenta",
-      "addAccountInApp": "Inicia sesión en otra cuenta de Google. Ambas se quedan guardadas aquí para cambiar entre ellas.",
       "chatCancelSignIn": "Cancelar el inicio de sesión",
       "chatCopied": "Copiado",
       "chatCopySignInLink": "Copiar el enlace de inicio de sesión",

@@ -27733,8 +27733,6 @@
       "description": "채팅과 터미널의 agy는 agy의 Google 계정을 함께 사용합니다. 채팅은 대신 Gemini API 키나 gcloud로 로그인할 수 있습니다.",
       "descriptionWindows": "채팅과 터미널의 agy는 agy의 Google 계정을 함께 사용합니다. 전환은 호스트의 기본 agy 자격 증명에 적용됩니다. 채팅은 대신 Gemini API 키나 gcloud로 로그인할 수 있습니다.",
       "signInGoogle": "Google로 로그인",
-      "addAccount": "계정 추가",
-      "addAccountInApp": "다른 Google 계정으로 로그인합니다. 두 계정 모두 여기에 저장되어 서로 전환할 수 있습니다.",
       "chatCancelSignIn": "로그인 취소",
       "chatCopied": "복사됨",
       "chatCopySignInLink": "로그인 링크 복사",

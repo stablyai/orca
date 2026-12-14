@@ -206,9 +206,14 @@ export function AccountCard({
             )}
           >
             {active ? (
-              <span aria-hidden="true" className="w-12 shrink-0 @max-[460px]:hidden" />
+              <span
+                aria-hidden="true"
+                className="w-12 shrink-0 @max-[460px]:hidden can-hover:min-[641px]:hidden"
+              />
             ) : onSelect ? (
-              <span className="flex w-12 shrink-0 justify-end transition-opacity can-hover:min-[641px]:opacity-0 can-hover:min-[641px]:group-hover/card:opacity-100 can-hover:min-[641px]:focus-within:opacity-100">
+              // Desktop shows Use as a pill over the row's right edge on hover, so rows at rest
+              // reserve only the … menu; touch and narrow screens keep it in the row.
+              <span className="flex w-12 shrink-0 justify-end transition-opacity can-hover:min-[641px]:absolute can-hover:min-[641px]:top-1/2 can-hover:min-[641px]:right-10 can-hover:min-[641px]:w-auto can-hover:min-[641px]:-translate-y-1/2 can-hover:min-[641px]:rounded-r-md can-hover:min-[641px]:bg-linear-to-r can-hover:min-[641px]:from-transparent can-hover:min-[641px]:via-accent can-hover:min-[641px]:via-40% can-hover:min-[641px]:to-accent can-hover:min-[641px]:pl-8 can-hover:min-[641px]:opacity-0 can-hover:min-[641px]:group-hover/card:opacity-100 can-hover:min-[641px]:focus-within:opacity-100">
                 <Button
                   type="button"
                   variant="ghost-muted"
