@@ -32,6 +32,7 @@ function makeTestHarness(opts: {
   records: Map<string, AgentSessionRecord>
   cuts: Map<string, HostUsageLimitCut>
   superseded: Set<string>
+  ephemeral?: Set<string>
   liveAgentCount?: () => number
   hasLiveAgent?: (id: string) => boolean
 }) {
@@ -43,6 +44,7 @@ function makeTestHarness(opts: {
     host: {
       logger: { warn: () => {}, error: () => {} },
       launchAccountHome: undefined,
+      ...(opts.ephemeral ? { ephemeralSession: (id) => opts.ephemeral!.has(id) } : {}),
       usageLimitAutoContinue: {
         isEnabled: () => true,
         isAccountSwitchingEnabled: () => false,
@@ -92,6 +94,11 @@ function makeTestHarness(opts: {
     withSwitchReset: (_id: string, cut: HostUsageLimitCut) => cut,
     schedulable: () => true,
     askForRelaunchRoom: () => {},
+    verdict: (_id: string, cut: HostUsageLimitCut & { resetsAt: number }) => ({
+      resetsAt: cut.resetsAt,
+      unknownReset: false,
+      awaitingRoom: false
+    }),
     ready: () => true
   } as unknown as UsageLimitAccountHolds
   return { deps, cold, holds, published }
@@ -256,5 +263,87 @@ describe('superseded scheduled automation sessions', () => {
         () => true
       )
     ).resolves.toBe('ended')
+  })
+
+  it('skips usage-limit auto-continue, readState, and disposition for ephemeral sessions', async () => {
+    const ephemeralId = 'ephemeral-look-1'
+    const normalId = 'normal-chat-1'
+    const cut: HostUsageLimitCut = {
+      turnItemId: 'turn-1',
+      resetsAt: RESET_AT,
+      turnEndedAt: RESET_AT - 1000,
+      chain: 0,
+      fence: 1
+    }
+    const records = new Map([
+      [ephemeralId, makeRecord(ephemeralId)],
+      [normalId, makeRecord(normalId)]
+    ])
+    const cuts = new Map([
+      [ephemeralId, cut],
+      [normalId, cut]
+    ])
+    const { deps, cold, holds } = makeTestHarness({
+      records,
+      cuts,
+      superseded: new Set(),
+      ephemeral: new Set([ephemeralId])
+    })
+
+    expect(usageLimitCutContinuable(deps.host, ephemeralId, cut)).toBe(false)
+    expect(usageLimitCutContinuable(deps.host, normalId, cut)).toBe(true)
+
+    const eligible = (
+      id: string,
+      candidate: HostUsageLimitCut
+    ): candidate is HostUsageLimitCut & { resetsAt: number; turnEndedAt: number } =>
+      usageLimitCutContinuable(deps.host, id, candidate) && candidate.resetsAt !== undefined
+    expect(
+      resolveUsageLimitReadState({
+        deps,
+        holds,
+        attempts: new Map(),
+        id: ephemeralId,
+        active: cut,
+        eligible
+      })
+    ).toBeUndefined()
+    expect(
+      resolveUsageLimitReadState({
+        deps,
+        holds,
+        attempts: new Map(),
+        id: normalId,
+        active: cut,
+        eligible
+      })?.state
+    ).toBe('scheduled')
+
+    await expect(
+      readUsageLimitCutDispositionForController(
+        ephemeralId,
+        'turn-1',
+        deps,
+        cold,
+        holds,
+        new Map(),
+        () => true
+      )
+    ).resolves.toBe('ended')
+
+    // Sweep must not call send (harness send throws on unexpected continue) for the ephemeral session.
+    await runUsageLimitContinueSweep({
+      deps,
+      holds,
+      cold,
+      attempts: new Map(),
+      candidates: [ephemeralId],
+      activeCut: (_sessionId, read) => read,
+      noteLimitedCut: () => {},
+      continuable: (sessionId, candidateCut) =>
+        usageLimitCutContinuable(deps.host, sessionId, candidateCut),
+      eligible,
+      publishScheduled: async () => {}
+    })
   })
 })

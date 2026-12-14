@@ -9,8 +9,10 @@ import {
 } from '../../window/app-window-registry'
 import { ownerOfTab, sendToAllFullWindows, sendToMainWindow } from '../../window/app-window-routing'
 import { mainProcessState as state } from '../main-process-state'
+import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../shared/backend/desktop-core-owner-switch'
 import { pickHostTurnEnd } from '../../../shared/agent-status/contracts/agent-status-types'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import { getWindowOwnershipReader } from '../../runtime/window-ownership/window-ownership-reader'
 import { cliWriterTopology } from '../../agent-hooks/server/cli-writer-topology'
 import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
 import * as windowTitleStatus from '../../window/window-title-status'
@@ -55,7 +57,7 @@ export function sendAgentStatusToFullWindows(
   const ws = worktreeId ? resolveAgentStatusWorkspace(worktreeId, connectionId) : null
   windowTitleStatus.notifyWindowTitleAgentStatusEvent(statusEvent, ws)
   const tabId = typeof statusEvent.tabId === 'string' ? statusEvent.tabId : null
-  const ownerKey = ws ? ownerOfTab(ws, tabId) : MAIN_WINDOW_KEY
+  const ownerKey = ws && getWindowOwnershipReader() ? ownerOfTab(ws, tabId) : MAIN_WINDOW_KEY
   const paneKey = typeof statusEvent.paneKey === 'string' ? statusEvent.paneKey : null
   const isRealStateChange =
     statusEvent.programStatusOnly !== true && statusEvent.identityOnly !== true
@@ -136,6 +138,10 @@ export function sendAgentStatusToFullWindows(
 export function installMainWindowAgentStatusListeners(
   options: ProcessAgentStatusListenerOptions
 ): void {
+  // Backend-owned desktop routes hook rows through backend-core-ipc-forwarding instead.
+  if (ORCA_DESKTOP_CORE_OWNER_IS_BACKEND && !state.isServeMode) {
+    return
+  }
   recordAgentStateCallback = options.onRecordAgentState
   agentHookServer.setListener((row) => {
     const {
