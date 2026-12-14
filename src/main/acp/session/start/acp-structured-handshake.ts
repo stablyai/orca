@@ -303,9 +303,8 @@ export async function initializeAcpStructuredSession(
   if (deferredPermission !== undefined) {
     deferAcpPermissionMode(child, deferredPermission, acpDeferredPermissionHooks(child, deps))
   }
-  if (takeover && resume) {
-    input.poisoned?.clear(resume.sessionId)
-  }
+  // oxfmt-ignore
+  if (takeover && resume) { input.poisoned?.clear(resume.sessionId) }
   spec.onAuthObserved?.(true, { ...launch, authSnapshot })
   return {
     link,
