@@ -14,6 +14,7 @@ import {
   type NativeChatAppearanceSettings
 } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { useAppStore } from '../../../../store/index'
+import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import {
   formatOptionalPrimaryShortcutLabel,
   formatPrimaryShortcutLabel
@@ -24,6 +25,10 @@ import { AppearanceChatWideWidthControl } from './AppearanceChatWideWidthControl
 import { ChatFontFamilySetting } from './ChatFontFamilySetting'
 import { Button } from '../../../ui/button'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import {
+  matchesSettingsSearchInSection,
+  useSettingsSectionSearchContext
+} from '../../section-layout/settings-section-search-context'
 import {
   NumberField,
   SettingsRow,
@@ -62,6 +67,13 @@ export function AppearanceChatSection({
   const widen = formatOptionalPrimaryShortcutLabel('chat.widen', keybindings)
   const narrow = formatOptionalPrimaryShortcutLabel('chat.narrow', keybindings)
   const entries = getChatAppearanceEntriesByKey({ increase, decrease, widen, narrow }, t)
+  const searchQuery = useAppStateValue((state) => state.settingsSearchQuery)
+  const sectionSearch = useSettingsSectionSearchContext()
+  const wideWidthMatches = matchesSettingsSearchInSection(
+    searchQuery,
+    { id: entries.wideWidth.targetSectionId, ...entries.wideWidth },
+    sectionSearch
+  )
   const update = (updates: NativeChatAppearanceSettings): void => {
     void writeNativeChatAppearance(
       (current) => normalizeNativeChatAppearanceSettings({ ...current, ...updates }),
@@ -140,7 +152,7 @@ export function AppearanceChatSection({
       <SearchableSetting
         id={entries.width.targetSectionId}
         {...entries.width}
-        forceVisible={forceVisiblePrimary}
+        forceVisible={forceVisiblePrimary || wideWidthMatches}
       >
         <SettingsRow
           label={entries.width.title}
