@@ -188,6 +188,15 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
         runtime?.rememberSavedTerminalLaunchResult?.(outcome.result.id, outcome.result)
       }
     }
+    // Read again: a refused launch drops its options with its command.
+    const launchSessionOptions = adapter.facts().launchSessionOptions
+    if (outcome.kind === 'committed' && !ctx.result.isReattach && launchSessionOptions) {
+      runtime?.terminalRunFacts?.noteLaunchSessionOptions(
+        ctx.result.id,
+        ctx.result.incarnationId ?? null,
+        launchSessionOptions
+      )
+    }
     finish(outcome)
     // Runtime hidden P2 follows the awaited prompt-intent wrapper and never an exited result.
     if (outcome.kind !== 'registration-exited') {
