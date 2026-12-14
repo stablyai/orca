@@ -1,7 +1,7 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
-  type ExecutionHostId
+  parseRoutableExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { projectGroupIdFromRepoId } from '../../../shared/folder-workspaces/folder-workspace-worktree'
 import type { ProjectMembershipInput } from '../../../shared/window-ownership/project-membership-roots'
@@ -143,11 +143,6 @@ export function workspacesInDiff(
   return [...set]
 }
 
-/** Main has no catalog for a paired server without layout.remoteClient.v1, so a miss there is not a removal. */
-function missingItemCode(ports: WindowOwnershipPorts, hostId: ExecutionHostId): ClaimRefusalCode {
-  return ports.layout.isOutdatedHost?.(hostId) ? 'host_outdated' : 'item_not_found'
-}
-
 export function validateWindowClaimRequest(
   claimsByWindow: ReadonlyMap<string, readonly WindowClaim[]>,
   ports: WindowOwnershipPorts,
@@ -199,7 +194,7 @@ export function validateWindowClaimRequest(
   if (normalized.kind === 'project') {
     return ports.catalog.hasProject(normalized.hostId, normalized.repoId)
       ? { ok: true, claim: normalized }
-      : { ok: false, code: missingItemCode(ports, normalized.hostId) }
+      : { ok: false, code: 'item_not_found' }
   }
   if (normalized.kind === 'bot') {
     const homeId = workspaceIdentityOf(normalized.hostId, normalized.homeWorkspaceKey)
@@ -248,8 +243,12 @@ export function validateWindowClaimRequest(
   const row = findWorkspaceRow
     ? findWorkspaceRow(normalized.hostId, normalized.workspaceKey)
     : ports.catalog.findWorkspaceRow(normalized.hostId, normalized.workspaceKey)
-  if (!row.exists) {
-    return { ok: false, code: missingItemCode(ports, normalized.hostId) }
+  // Main owns no catalog for a paired server, so a missing row there is not a removal (as for bots above).
+  if (
+    !row.exists &&
+    (row.isFloating || parseRoutableExecutionHostId(normalized.hostId)?.kind !== 'runtime')
+  ) {
+    return { ok: false, code: 'item_not_found' }
   }
   if (row.isArchived) {
     return { ok: false, code: 'workspace_archived' }

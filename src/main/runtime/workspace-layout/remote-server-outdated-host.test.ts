@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
+  UNRESOLVED_OWNER_HOST_ID,
   toRuntimeExecutionHostId,
-  toSshExecutionHostId
+  toSshExecutionHostId,
+  type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import { workspaceIdentityOf } from '../../../shared/window-ownership/window-claims'
@@ -12,6 +14,10 @@ import {
 } from '../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import { splitWorkspaceLayoutPort } from '../window-ownership/runtime-split-workspace-layout'
 import { WindowOwnershipService } from '../window-ownership/window-ownership'
+import {
+  createNoopWindowOwnershipPorts,
+  validateWindowClaimRequest
+} from '../window-ownership/window-ownership-validation'
 import {
   RemoteServerLayoutManager,
   type RemoteServerLayoutTransport
@@ -58,16 +64,23 @@ function managerFor(snapshot: RuntimeHostStatusSnapshot): RemoteServerLayoutMana
   return manager
 }
 
-/** Shipped builds give main no paired-server rows, so the catalog misses every remote workspace. */
-function ownershipFor(manager: RemoteServerLayoutManager): WindowOwnershipService {
+/** `mirrored`: main holds a legacy mirror of the workspace's layout, without the requested tab or group. */
+function ownershipFor(
+  manager: RemoteServerLayoutManager,
+  mirrored = false
+): WindowOwnershipService {
   const service = new WindowOwnershipService({})
   service.setPorts({
     layout: {
       publishOwnerChange: () => {},
+      isOutdatedHost: manager.isOutdatedHost,
       ...splitWorkspaceLayoutPort({
         ownership: service,
         sessionHostOf: () => LOCAL_EXECUTION_HOST_ID,
-        readPartition: () => null,
+        readPartition: () =>
+          mirrored
+            ? ({ layout: { workspaces: { [WS]: { groups: [], tabs: [] } } } } as never)
+            : null,
         remoteLayouts: () => manager,
         resolveWorkspace: (key) => workspaceIdentityOf(HOST_ID, key),
         apply: async () => ({ ok: false, code: 'workspace_not_found' })
@@ -91,57 +104,88 @@ describe('window moves on a paired server without layout.remoteClient.v1', () =>
     expect(outdated.isOutdatedHost(toRuntimeExecutionHostId('other-env'))).toBe(false)
   })
 
-  it('refuses a tab, group and workspace move with host_outdated instead of item_not_found', async () => {
-    const service = ownershipFor(managerFor(status([LAYOUT_INTENTS_RUNTIME_CAPABILITY])))
-    const opts = { cause: 'user' } as const
-    const refused = { ok: false, code: 'host_outdated' }
+  it.each([
+    ['no layout', false],
+    ['a mirrored layout missing the item', true]
+  ])(
+    'refuses a tab and group move with host_outdated when main has %s',
+    async (_name, mirrored) => {
+      const service = ownershipFor(
+        managerFor(status([LAYOUT_INTENTS_RUNTIME_CAPABILITY])),
+        mirrored
+      )
+      const opts = { cause: 'user' } as const
+      const refused = { ok: false, code: 'host_outdated' }
 
+      expect(
+        await service.groups.claimTab(
+          { kind: 'tab', hostId: HOST_ID, workspaceKey: WS, tabId: 'tab-1' },
+          'new-window',
+          opts
+        )
+      ).toEqual(refused)
+      expect(
+        await service.claim(
+          { kind: 'group', hostId: HOST_ID, workspaceKey: WS, groupId: 'g-1' },
+          'new-window',
+          opts
+        )
+      ).toEqual(refused)
+    }
+  )
+
+  it('keeps item_not_found for a tab on a current server', async () => {
+    const service = ownershipFor(managerFor(status(CURRENT)))
     expect(
       await service.groups.claimTab(
         { kind: 'tab', hostId: HOST_ID, workspaceKey: WS, tabId: 'tab-1' },
         'new-window',
-        opts
+        { cause: 'user' }
       )
-    ).toEqual(refused)
-    expect(
-      await service.claim(
-        { kind: 'group', hostId: HOST_ID, workspaceKey: WS, groupId: 'g-1' },
-        'new-window',
-        opts
-      )
-    ).toEqual(refused)
-    expect(
-      await service.claim({ kind: 'workspace', hostId: HOST_ID, workspaceKey: WS }, 'new-window', {
-        cause: 'user'
-      })
-    ).toEqual(refused)
+    ).toEqual({ ok: false, code: 'item_not_found' })
+  })
+})
+
+describe('a workspace window claim main has no catalog row for', () => {
+  // The noop catalog misses every workspace, as main does for a paired workspace it holds no row or layout for.
+  const ports = createNoopWindowOwnershipPorts()
+  const validate = (hostId: ExecutionHostId, lookup = ports) =>
+    validateWindowClaimRequest(
+      new Map(),
+      lookup,
+      { kind: 'workspace', hostId, workspaceKey: WS },
+      'new-window'
+    )
+
+  it('is accepted on a paired server, as a bot claim is', () => {
+    expect(validate(HOST_ID)).toEqual({
+      ok: true,
+      claim: { kind: 'workspace', hostId: HOST_ID, workspaceKey: WS }
+    })
   })
 
-  it('keeps item_not_found for a current server and for this computer', async () => {
-    const service = ownershipFor(managerFor(status(CURRENT)))
-    const opts = { cause: 'user' } as const
-    const gone = { ok: false, code: 'item_not_found' }
+  it('still honors a row main does hold: archived stays refused, instance id is stamped', () => {
+    const withRow = (row: { isArchived: boolean; instanceId?: string }) => ({
+      ...ports,
+      catalog: {
+        ...ports.catalog,
+        findWorkspaceRow: () => ({ exists: true, isFloating: false, ...row })
+      }
+    })
+    expect(validate(HOST_ID, withRow({ isArchived: true }))).toEqual({
+      ok: false,
+      code: 'workspace_archived'
+    })
+    expect(validate(HOST_ID, withRow({ isArchived: false, instanceId: 'inst-1' }))).toEqual({
+      ok: true,
+      claim: { kind: 'workspace', hostId: HOST_ID, workspaceKey: WS, instanceId: 'inst-1' }
+    })
+  })
 
-    expect(
-      await service.groups.claimTab(
-        { kind: 'tab', hostId: HOST_ID, workspaceKey: WS, tabId: 'tab-1' },
-        'new-window',
-        opts
-      )
-    ).toEqual(gone)
-    expect(
-      await service.claim(
-        { kind: 'workspace', hostId: HOST_ID, workspaceKey: WS },
-        'new-window',
-        opts
-      )
-    ).toEqual(gone)
-    expect(
-      await service.claim(
-        { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS },
-        'new-window',
-        opts
-      )
-    ).toEqual(gone)
+  it('is still refused on this computer, an SSH host, and for hosts that are not one', () => {
+    const gone = { ok: false, code: 'item_not_found' }
+    expect(validate(LOCAL_EXECUTION_HOST_ID)).toEqual(gone)
+    expect(validate(toSshExecutionHostId('box'))).toEqual(gone)
+    expect(validate(UNRESOLVED_OWNER_HOST_ID)).toEqual(gone)
   })
 })

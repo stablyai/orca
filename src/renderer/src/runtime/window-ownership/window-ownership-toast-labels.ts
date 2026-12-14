@@ -54,12 +54,6 @@ export function moveFailedMessage(notice: OwnershipMoveFailedNotice): string {
       'Archived workspaces cannot be opened in a new window'
     )
   }
-  if (notice.reason === 'host_outdated') {
-    return translate(
-      'sidebar.windowMenu.hostOutdated',
-      'Update Orca on this workspace’s server to open it in another window.'
-    )
-  }
   return translate('window.ownership.moveFailedTitle', 'Could not move workspace to window')
 }
 

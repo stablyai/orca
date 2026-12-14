@@ -339,7 +339,6 @@
       "busy": "Workspace is already moving between windows.",
       "archived": "Archived workspaces cannot be opened in a new window.",
       "notFound": "Workspace is no longer available.",
-      "hostOutdated": "Update Orca on this workspace’s server to open it in another window.",
       "failed": "Could not move workspace to window.",
       "projectOpenFailed": "Could not open project in a new window.",
       "moveBackFailed": "Could not move project back to main window.",

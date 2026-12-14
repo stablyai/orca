@@ -38,10 +38,6 @@ export function formatClaimRefusal(
     case 'item_not_found':
       return t('sidebar.windowMenu.notFound', 'Workspace is no longer available.')
     case 'host_outdated':
-      return t(
-        'sidebar.windowMenu.hostOutdated',
-        'Update Orca on this workspace’s server to open it in another window.'
-      )
     case 'group_unsupported':
     case 'folder_project_unsupported':
     case 'invalid_target':
