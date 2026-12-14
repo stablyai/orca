@@ -26,6 +26,7 @@ public static class OrcaShot {
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hWnd, IntPtr hdc, uint flags);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
   public static List<string[]> List() {
     var rows = new List<string[]>();
     EnumWindows((h, l) => {
@@ -61,6 +62,13 @@ public static class OrcaShot {
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 # Clear the desktop (runner console) so the Orca windows are the only thing on screen.
 try { (New-Object -ComObject Shell.Application).MinimizeAll() } catch { }
+# Runner VMs sometimes show a Windows 'System Properties' paging-file notice; close it so it is not in the recording.
+function Close-SystemNotices {
+  foreach ($w in @([OrcaShot]::List() | Where-Object { $_[2] -eq '1' -and $_[3] -eq 'System Properties' })) {
+    [void][OrcaShot]::PostMessageW([IntPtr][int64]$w[0], 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
+  }
+}
+Close-SystemNotices
 $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 $finishingShots = 0
 $screenErrors = 0
@@ -73,6 +81,7 @@ function Get-OrcaWindows {
 
 for ($frame = 1; $frame -le $MaxFrames; $frame++) {
   $stop = Test-Path -LiteralPath $StopFile
+  if ($frame % 10 -eq 0) { Close-SystemNotices }
   $wins = Get-OrcaWindows
   $finishing = $wins | Where-Object { $_[3] -eq 'Orca Setup' -or $_[3] -like 'Finishing update*' } | Select-Object -First 1
   $tag = if ($finishing) { '-finishing' } else { '' }
