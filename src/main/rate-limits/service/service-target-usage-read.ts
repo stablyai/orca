@@ -255,7 +255,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       return { reading: null }
     }
     const reading = await fetchCodexRateLimits({
-      codexHomePath: home.homePath,
+      ...this.codexProbeOptions(home.homePath),
       readingAccount: home.readingAccount,
       networkProxySettings: this.networkProxySettingsResolver?.(),
       signal: combinedSignal

@@ -156,7 +156,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
       return null
     }
     return fetchCodexRateLimits({
-      codexHomePath: home.managedHomePath,
+      ...this.codexProbeOptions(home.managedHomePath),
       readingAccount: account.readingAccount,
       ...(backendUsageOnly ? { backendUsageOnly: true } : {}),
       networkProxySettings: this.networkProxySettingsResolver?.(),

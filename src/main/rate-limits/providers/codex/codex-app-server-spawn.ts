@@ -17,14 +17,10 @@ import {
   resolveHiddenProbeCwd
 } from '../../../lib/hidden-probe-cwd'
 import { getMainHttpClient } from '../../../network/http-client'
-import {
-  buildConfiguredProxyEnv,
-  type NetworkProxySettings
-} from '../../../../shared/network/network-proxy'
+import { buildConfiguredProxyEnv } from '../../../../shared/network/network-proxy'
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
 import { resolveCodexCommandAsync } from '../../../codex-cli/command'
-// Import the pure helper directly so CLI-command mocks do not replace it.
-import { withCliRuntimeOnPath } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { withCliRuntimeOnPathAsync } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { terminateCodexProbeChild } from '../../../codex-cli/codex-probe-termination'
 import { spawnProcessOnWorkerThread } from '../../../worker-thread-child-process/worker-thread-child-process'
 import { resolveWslInteropSpawnCwd } from '../../../wsl/execution/wsl-interop-spawn-directory'
@@ -35,7 +31,10 @@ import {
   fetchCodexRateLimitsViaBackend,
   supplementCodexUsageWindows
 } from './codex-backend-usage-client'
-import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
+import type {
+  CodexProbeOptions,
+  CodexRateLimitFetchOptions
+} from './codex-rate-limit-fetch-options'
 import { abortedCodexRateLimitResult } from './codex-rate-limit-fetch-result'
 import { codexUnavailable } from './codex-rate-limit-unavailable'
 import { supplementCodexRateLimitResetCredits } from './codex-reset-credit-client'
@@ -118,10 +117,18 @@ const WSL_RPC_TIMEOUT_MS = 25_000
 const RPC_INIT_TIMEOUT_MS = 30_000
 const WSL_RPC_INIT_TIMEOUT_MS = 40_000
 
+async function hostCodexInvocation(
+  { resolveHostCommand, signal }: CodexRateLimitFetchOptions,
+  args: string[]
+) {
+  const override = await resolveHostCommand?.(signal)
+  return override
+    ? { command: override.command, args: [...override.prefixArgs, ...args] }
+    : { command: await resolveCodexCommandAsync({ signal }), args }
+}
+
 export async function runCodexAppServerProbe<T>(
-  options: {
-    codexHomePath?: string | null
-    networkProxySettings?: NetworkProxySettings
+  options: CodexProbeOptions & {
     envOverride?: NodeJS.ProcessEnv
     signal?: AbortSignal
     rpcTimeoutMs: number
@@ -141,21 +148,24 @@ export async function runCodexAppServerProbe<T>(
     ? ['-c', 'cli_auth_credentials_store=file', ...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
     : [...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
   const wslCodex = codexHomePath ? buildWslCodexCommand(codexHomePath, codexArgs) : null
-  const codexCommand = wslCodex ? 'codex' : await resolveCodexCommandAsync()
-  const env = withCliRuntimeOnPath(
+  const invocation = wslCodex ?? (await hostCodexInvocation(options, codexArgs))
+  const codexCommand = wslCodex ? 'codex' : invocation.command
+  const env = await withCliRuntimeOnPathAsync(
     codexCommand,
     options.envOverride ?? {
       ...(wslCodex ? processEnvWithoutCodexHome() : process.env),
       // WSL probes keep the guest's own proxy env; a Windows proxy address may not resolve there.
       ...(wslCodex ? {} : buildConfiguredProxyEnv(options.networkProxySettings)),
       ...(codexHomePath && !wslCodex ? { CODEX_HOME: codexHomePath } : {})
-    }
+    },
+    { signal: options.signal }
   )
   const runOnce = async (cwd: string | undefined) => {
+    options.signal?.throwIfAborted()
     let spawnError: Error | null = null
     const child = spawnProcessOnWorkerThread({
-      program: wslCodex ? wslCodex.command : codexCommand,
-      args: wslCodex ? wslCodex.args : codexArgs,
+      program: invocation.command,
+      args: invocation.args,
       cwd,
       env
     })

@@ -1,5 +1,9 @@
 import { RateLimitServiceResultPolicy } from './service-result-policy'
 import { withUsageReadingAccount } from '../providers/usage-reading-account'
+import type {
+  CodexHostCommandResolver,
+  CodexProbeOptions
+} from '../providers/codex/codex-rate-limit-fetch-options'
 import {
   isSystemDefaultClaudeAuth,
   type MiniMaxResolvedConfig,
@@ -51,6 +55,16 @@ function codexResetUsageVisible(
 }
 
 export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResultPolicy {
+  private resolveCodexHostCommand?: CodexHostCommandResolver
+
+  setCodexHostCommandResolver(resolver: CodexHostCommandResolver): void {
+    this.resolveCodexHostCommand = resolver
+  }
+
+  protected codexProbeOptions(codexHomePath: string | null): CodexProbeOptions {
+    return { codexHomePath, resolveHostCommand: this.resolveCodexHostCommand }
+  }
+
   protected async resolveCodexHome(target?: CodexAccountSelectionTarget): Promise<{
     skip: boolean
     homePath: string | null
@@ -176,7 +190,7 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
       try {
         const { fetchCodexRateLimits } = await import('../providers/codex/codex-fetcher')
         fresh = await fetchCodexRateLimits({
-          codexHomePath,
+          ...this.codexProbeOptions(codexHomePath),
           networkProxySettings: this.networkProxySettingsResolver?.(),
           signal: controller.signal
         })
