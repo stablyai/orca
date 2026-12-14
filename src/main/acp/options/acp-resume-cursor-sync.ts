@@ -34,7 +34,7 @@ export async function completeAcpHandshakeLink(
     launch: AcpStructuredLaunch
     connection: AcpStructuredConnection
     options: AcpStructuredOptions
-    acquire: { fence: number }
+    acquire: { fence: number; options?: Readonly<Record<string, string>> }
     deps: Pick<
       AcpStructuredSessionAdapterDeps,
       'optionWriteTimeoutMs' | 'now' | 'mintLinkId' | 'logger'

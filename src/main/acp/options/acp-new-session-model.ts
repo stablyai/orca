@@ -19,6 +19,7 @@ type AcpNewSessionModelInput = {
   launch: AcpStructuredLaunch
   connection: AcpStructuredConnection
   options: AcpStructuredOptions
+  acquire?: { options?: Readonly<Record<string, string>> }
   deps: Pick<AcpStructuredSessionAdapterDeps, 'logger'>
   signal: AbortSignal
 }
@@ -38,11 +39,12 @@ function isHandshakePassthroughError(
 }
 
 export async function restoreReplacementModel(
-  { launch, connection, options, signal }: AcpNewSessionModelInput,
+  { launch, connection, options, acquire, signal }: AcpNewSessionModelInput,
   backend: AcpConversationBackend,
   write: (key: 'model' | 'effort', value: string) => Promise<unknown>
 ): Promise<string | undefined> {
-  const { model: pinnedModel, effort: pinnedEffort } = launch.intendedOptions ?? {}
+  const { model: pinnedModel, effort: pinnedEffort } =
+    acquire?.options ?? launch.intendedOptions ?? {}
   const recorded = backend.recordedModel?.(launch.resume?.cursor)
   const raw = pinnedModel ?? recorded
   if (!raw) {
@@ -164,11 +166,12 @@ export function acpConfiguredSelection(
  *  ACP server leaves unapplied. Written as the session's default, never as the chat's pick, so the
  *  catalog learns it as the configured default; returns the concrete model it now runs, if moved. */
 export async function applyAcpConfiguredModel(
-  { launch, connection, options, deps, signal }: AcpNewSessionModelInput,
+  { launch, connection, options, acquire, deps, signal }: AcpNewSessionModelInput,
   available: readonly ModelInfo[] | undefined,
   bound: AcpOptionWriteBound
 ): Promise<string | undefined> {
-  const { spec, intendedOptions } = launch
+  const { spec } = launch
+  const intendedOptions = acquire?.options ?? launch.intendedOptions
   if (
     !spec.configuredModel ||
     launch.allowUserOverrides === false ||

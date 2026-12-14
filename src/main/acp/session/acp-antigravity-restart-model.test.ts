@@ -486,6 +486,39 @@ describe('Antigravity keeps chat model across session restarts', () => {
     expect(chat.headLink()?.replaces?.reason).toBe('mcp-servers-changed')
   })
 
+  it('honors a send model override when a saved pinned model is unlisted after mcp-servers-changed', async () => {
+    const chat = await createAntigravityRestartRig({
+      initialMcpNames: ['docs_11111111'],
+      openBehavior: (openIndex) => ({ includeNeon: openIndex === 0 })
+    })
+
+    // Save Neon on the chat record (so launch.intendedOptions holds Neon), then run Turn 1.
+    await chat.rig.store.replaceSessionOptions({
+      sessionId: HOST_TEST_SESSION,
+      fence: chat.rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence,
+      options: { model: 'gemini-4-neon', effort: 'high' },
+      now: HOST_TEST_NOW + 1
+    })
+    await chat.sendAndComplete('Turn 1 saved neon')
+    expect(chat.promptExecutions).toHaveLength(1)
+    expect(chat.promptExecutions[0]!.concreteModel).toBe('gemini-4-neon-high')
+
+    await chat.rig.host.close(HOST_TEST_SESSION, 'evict')
+    chat.setMcpNames([])
+
+    // Sending with an explicit listed override (Flash) must succeed instead of failing on saved Neon.
+    await chat.sendAndComplete('Turn 2 explicit flash override', {
+      model: 'gemini-3-flash',
+      effort: 'low'
+    })
+    expect(chat.promptExecutions).toHaveLength(2)
+    expect(chat.promptExecutions[1]!.concreteModel).toBe('gemini-3-flash-low')
+    expect(chat.headLink()?.replaces?.reason).toBe('mcp-servers-changed')
+    expect(JSON.parse(chat.headLink()?.handle.resumeCursor ?? '{}')).toMatchObject({
+      model: 'gemini-3-flash-low'
+    })
+  })
+
   it('2: keeps recorded model on an unpinned chat across restore-failed-catch-up', async () => {
     const chat = await createAntigravityRestartRig({
       openBehavior: (openIndex) =>
