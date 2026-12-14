@@ -27,11 +27,19 @@ const BINARY_PROBE_BYTES = 8192
 
 type FileStat = { size: number; mtime: number; ctime?: number }
 // Session tabs re-read on every visit; unchanged pages need not cross the link again. Holds at most the cap.
-const recentPages = new Map<string, { stat: FileStat; content: string }>()
+const recentPages = new Map<
+  string,
+  { client: MobileFilePreviewRpcSender; stat: FileStat; content: string }
+>()
 
-function rememberPage(key: string, stat: FileStat, content: string): void {
+function rememberPage(
+  key: string,
+  client: MobileFilePreviewRpcSender,
+  stat: FileStat,
+  content: string
+): void {
   recentPages.delete(key)
-  recentPages.set(key, { stat, content })
+  recentPages.set(key, { client, stat, content })
   let held = 0
   for (const page of recentPages.values()) {
     held += page.stat.size
@@ -114,7 +122,8 @@ export async function readMobileHtmlFileViaChunks(
         reuseCached(current) {
           stat = current
           const page = recentPages.get(key)
-          return page && sameStat(page.stat, current) ? page.content : null
+          // Worktree ids can repeat across hosts, so a page counts only for the client that read it.
+          return page?.client === client && sameStat(page.stat, current) ? page.content : null
         },
         onChunk(bytes) {
           // A terminal artifact was refused before any byte was seen, so check it is text here.
@@ -127,7 +136,7 @@ export async function readMobileHtmlFileViaChunks(
         refreshTerminalArtifactSource: options.refreshTerminalArtifactSource
       }
     )
-    rememberPage(key, stat, content)
+    rememberPage(key, client, stat, content)
     return { status: 'ready', content, byteLength: stat.size }
   } catch (error) {
     if (

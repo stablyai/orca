@@ -100,16 +100,23 @@ export async function resolveMobileFileTabDoc(
   const reply = await fileTabTextRead.request(client, { worktree, relativePath })
   const result = fileTabTextRead.interpret(reply)
   if (artifactKind === 'html') {
-    // Past one read's 512 KiB the page is cut off; read it whole, else keep the cut-off page.
-    const whole = result.truncated
-      ? await readMobileHtmlFileViaChunks(
-          client,
-          { worktreeId: request.worktreeId, relativePath },
-          { isCurrent: request.isCurrent }
-        ).catch(() => null)
-      : null
-    if (whole?.status === 'ready') {
-      return { status: 'ready', kind: 'html', content: whole.content }
+    if (result.truncated) {
+      const whole = await readMobileHtmlFileViaChunks(
+        client,
+        { worktreeId: request.worktreeId, relativePath },
+        { isCurrent: request.isCurrent }
+      ).catch(() => null)
+      if (whole?.status === 'ready') {
+        return { status: 'ready', kind: 'html', content: whole.content }
+      }
+      // A cut-off page renders blank or broken; show its source with the truncation note instead.
+      return {
+        status: 'ready',
+        kind: 'file',
+        content: result.content,
+        truncated: true,
+        byteLength: result.byteLength
+      }
     }
     return { status: 'ready', kind: 'html', content: result.content }
   }
