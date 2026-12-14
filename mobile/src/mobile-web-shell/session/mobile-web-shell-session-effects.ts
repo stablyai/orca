@@ -115,7 +115,7 @@ type FetchArgs = {
 async function fetchAndStage(
   args: FetchArgs,
   foreground: boolean,
-  land: (staged: StagedGeneration) => Promise<void>
+  land: (staged: StagedGeneration, signal: AbortSignal) => Promise<void>
 ): Promise<void> {
   const { client, store, hostKey, flow, send } = args
   const controller = new AbortController()
@@ -150,7 +150,7 @@ async function fetchAndStage(
       await store.abortStagedGeneration(staged).catch(() => undefined)
       return
     }
-    await land(staged)
+    await land(staged, controller.signal)
   } catch (error) {
     if (!controller.signal.aborted) {
       send({
@@ -171,13 +171,25 @@ export async function download(
     startedAt: number
   }
 ): Promise<void> {
-  const { client, store, flow, runtime, send } = args
+  const { client, store, hostKey, flow, runtime, send, opened } = args
   if (client === null) {
     send({ type: 'download-failed', flow, cause: NO_CONNECTION })
     return
   }
-  await fetchAndStage({ ...args, client }, true, async (staged) => {
-    const committed = await store.commitGeneration(staged)
+  // Skip restaging over an already-waiting build while another mounted page still holds the old build.
+  if (opened !== undefined && store.isDeferredForReaders(hostKey, opened.manifest.buildId)) {
+    send({ type: 'download-deferred', flow })
+    return
+  }
+  await fetchAndStage({ ...args, client }, true, async (staged, signal) => {
+    const committed = await store.activateStaged(staged)
+    if (signal.aborted) {
+      return
+    }
+    if (committed === null) {
+      send({ type: 'download-deferred', flow })
+      return
+    }
     send({
       type: 'activated',
       flow,
