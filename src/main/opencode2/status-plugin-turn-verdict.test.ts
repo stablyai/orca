@@ -32,15 +32,17 @@ it("a failed root's error rides the pane's Idle once when another root ends last
   const state = new Function(
     `${getStatusPluginRuntimeStateSource().join('\n')}\nreturn { turnErrorBySessionID, takeTurnError }`
   )() as {
-    turnErrorBySessionID: Map<string, Record<string, unknown>>
+    turnErrorBySessionID: Map<string, { sent: boolean; fields: Record<string, unknown> }>
     takeTurnError(sessionID: string): Record<string, unknown> | undefined
   }
   const quota = { root_state: 'done', root_turn_error_name: 'provider.quota' }
-  state.turnErrorBySessionID.set('a', quota)
+  state.turnErrorBySessionID.set('a', { sent: false, fields: quota })
   expect(state.takeTurnError('b')).toEqual(quota)
   expect(state.takeTurnError('b')).toBeUndefined()
-  state.turnErrorBySessionID.set('b', quota)
+  state.turnErrorBySessionID.set('c', { sent: false, fields: quota })
   // A root's own error stays until its next turn starts, so repeated Idles keep it.
-  expect(state.takeTurnError('b')).toEqual(quota)
-  expect(state.takeTurnError('b')).toEqual(quota)
+  expect(state.takeTurnError('c')).toEqual(quota)
+  expect(state.takeTurnError('c')).toEqual(quota)
+  // Once its own Idle carried it, a later clean root's Idle never repeats it.
+  expect(state.takeTurnError('d')).toBeUndefined()
 })
