@@ -52,9 +52,9 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
   protected abstract shouldPersistHeadlessMobileSessionActivation(
     ...args: Parameters<MobileSessionNavigation['shouldPersistHeadlessMobileSessionActivation']>
   ): ReturnType<MobileSessionNavigation['shouldPersistHeadlessMobileSessionActivation']>
-  protected abstract activateHeadlessMobileSessionSurfaceTab(
-    ...args: Parameters<MobileSessionNavigation['activateHeadlessMobileSessionSurfaceTab']>
-  ): ReturnType<MobileSessionNavigation['activateHeadlessMobileSessionSurfaceTab']>
+  protected abstract claimHostTabPick(
+    ...args: Parameters<MobileSessionNavigation['claimHostTabPick']>
+  ): ReturnType<MobileSessionNavigation['claimHostTabPick']>
   protected abstract activateHeadlessMobileSessionTerminalTab(
     ...args: Parameters<MobileSessionNavigation['activateHeadlessMobileSessionTerminalTab']>
   ): ReturnType<MobileSessionNavigation['activateHeadlessMobileSessionTerminalTab']>
@@ -167,6 +167,7 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
     const check = (sessionId?: string, actualWorktreeId = worktreeId) =>
       opts.beforeActivate?.({ sessionId, worktreeId: toWireWorkspaceId(actualWorktreeId) })
     check(tab.type === 'agent-session' ? tab.sessionId : undefined)
+    const saveHostPick = targetsHost ? this.claimHostTabPick(worktreeId) : null
     if (tab.type === 'terminal') {
       // Serve-created/restored tabs may lack renderer adoption; materialize locally even when phone-only navigation suppresses desktop focus.
       const automatic = isAutomaticTabActivation(opts.intent)
@@ -284,16 +285,14 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
         opts.clientNavigationId
       )
     }
-    // A window owns desktop order/group authority; without one the host records the pick itself,
-    // before a page start that a later pick could overtake.
-    const recordsPick = targetsHost && (!windowOwns(worktreeId) || !this.notifier?.focusEditorTab)
-    if (recordsPick) {
-      this.activateHeadlessMobileSessionSurfaceTab(worktreeId, snapshot!, tab)
-    }
+    // A start that fails saves no pick.
     if (tab.type === 'browser' && tab.browserPageId) {
       await this.serveBrowserTabs.start(worktreeId, tab.browserPageId)
     }
-    if (targetsHost && !recordsPick) {
+    // A window owns desktop order/group authority; without one the host records the pick itself.
+    if (targetsHost && (!windowOwns(worktreeId) || !this.notifier?.focusEditorTab)) {
+      saveHostPick?.(tab.id)
+    } else if (targetsHost) {
       this.notifier?.focusEditorTab?.(tab.id, worktreeId)
     }
     const current = await this.getMobileSessionTabsForWorktree(worktreeId, undefined, {

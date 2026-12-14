@@ -27,6 +27,7 @@ import {
   deriveClientSessionTabSelection,
   projectClientSessionTabSelection
 } from '../../client/navigation/client-session-tab-selection-projection'
+import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 import { buildHeadlessMobileSessionTabGroups } from '../../terminal/surface/mobile-session-layout-projection'
 import { resolveLocalStructuredSessionSnapshotKey } from '../../session-tabs/restoration/mobile-session-structured-alias-merge'
 
@@ -224,21 +225,33 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
     )
   }
 
-  /** Saves and publishes the host's pick of a chat, editor or browser tab when no window will. */
-  protected activateHeadlessMobileSessionSurfaceTab(
-    worktreeId: string,
-    snapshot: RuntimeMobileSessionTabsSnapshot,
-    activeTab: RuntimeMobileSessionSnapshotTab
-  ): void {
-    if (this.windowOwnsMobileSessionSelection(snapshot)) {
-      return
+  private readonly latestHostTabPicks = new Map<string, symbol>()
+
+  /** Claims the host's pick before any wait; the returned save of a chat, editor or browser tab is
+   *  dropped if a later request or change moved the host meanwhile. */
+  protected claimHostTabPick(worktreeId: string): (tabId: string) => void {
+    const pick = Symbol()
+    this.latestHostTabPicks.set(worktreeId, pick)
+    const shownBefore = this.mobileSessionTabsByWorktree.get(worktreeId)?.activeTabId
+    return (tabId) => {
+      const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
+      const tab = snapshot?.tabs.find((candidate) => candidate.id === tabId)
+      if (
+        !snapshot ||
+        !tab ||
+        this.latestHostTabPicks.get(worktreeId) !== pick ||
+        (snapshot.activeTabId !== shownBefore && snapshot.activeTabId !== tabId) ||
+        this.windowOwnsMobileSessionSelection(snapshot)
+      ) {
+        return
+      }
+      const next = selectMobileSessionTab(
+        { ...snapshot, snapshotVersion: snapshot.snapshotVersion + 1 },
+        tab
+      )
+      this.persistHeadlessActiveSessionTab(worktreeId, tab, next)
+      this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, next))
     }
-    const next = selectMobileSessionTab(
-      { ...snapshot, snapshotVersion: snapshot.snapshotVersion + 1 },
-      activeTab
-    )
-    this.persistHeadlessActiveSessionTab(worktreeId, activeTab, next)
-    this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, next))
   }
 
   protected activateHeadlessMobileSessionTerminalTab(
@@ -305,7 +318,8 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
       const group = session?.tabGroups?.[worktreeId]?.find(
         (candidate) => candidate.id === snapshot?.activeGroupId
       )
-      if (!this.hasAuthoritativeWindow() && successor && group?.activeTabId === null) {
+      const windowSaves = windowOwns(worktreeId) && this.hasAuthoritativeWindow()
+      if (!windowSaves && successor && group?.activeTabId === null) {
         this.persistHeadlessActiveSessionTab(worktreeId, successor, snapshot)
       }
     }
