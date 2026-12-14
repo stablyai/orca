@@ -238,15 +238,7 @@ export function SessionHistorySettingsPane({
               environment={entry.environment}
               details={detailsByEnvironmentId[entry.id]}
               {...(isWslHostRuntimeEnvironment(entry.environment)
-                ? {
-                    connection: {
-                      state: wslHostSessionSearchConnection(wslHostStatuses[entry.id]),
-                      offlineStatus: t(
-                        'sessionHistory.settings.wslHostNotRunning',
-                        'Not running. Start it to change session search.'
-                      )
-                    }
-                  }
+                ? { connection: wslHostSessionSearchConnection(wslHostStatuses[entry.id], t) }
                 : {})}
               refresh={refresh}
               onError={setError}

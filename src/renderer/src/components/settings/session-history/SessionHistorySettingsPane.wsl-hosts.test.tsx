@@ -54,13 +54,20 @@ const wslEnvironment: PublicKnownRuntimeEnvironment = {
   orcadDeployment: { kind: 'wsl', distro: 'Ubuntu', localPort: 1, remotePort: 1 }
 }
 
-function seedWslHost(state: WslHostConnectionState): void {
+/** null: main has not reported this host yet. */
+function seedWslHost(state: WslHostConnectionState | null): void {
   useAppStore.setState({
     runtimeEnvironments: [wslEnvironment],
-    wslHostStatuses: {
-      [WSL_ID]: { environmentId: WSL_ID, distro: 'Ubuntu', state, detail: null }
-    }
+    wslHostStatuses:
+      state === null
+        ? {}
+        : { [WSL_ID]: { environmentId: WSL_ID, distro: 'Ubuntu', state, detail: null } }
   })
+}
+
+/** Flush pending effects, so a status read the row would start has been issued. */
+async function settle(): Promise<void> {
+  await act(async () => {})
 }
 
 function renderPane() {
@@ -99,21 +106,41 @@ describe('SessionHistorySettingsPane WSL hosts', () => {
     await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('true'))
   })
 
-  it.each<WslHostConnectionState>(['distro-stopped', 'idle', 'closed'])(
-    'lists a %s WSL host without asking it anything, so the distro is not booted',
+  const NOT_RUNNING = 'Not running. Start it to change session search.'
+  // Failed, unverifiable or unreported is not proof the distro stopped, so the copy stays neutral.
+  const UNAVAILABLE = 'Not available right now.'
+  it.each<[WslHostConnectionState | null, string]>([
+    ['distro-stopped', NOT_RUNNING],
+    ['idle', NOT_RUNNING],
+    ['closed', UNAVAILABLE],
+    ['failed', UNAVAILABLE],
+    ['unverifiable', UNAVAILABLE],
+    [null, UNAVAILABLE]
+  ])('lists a %s WSL host without asking it anything (%s)', async (state, copy) => {
+    seedWslHost(state)
+    renderPane()
+
+    const toggle = await screen.findByRole('switch', SWITCH)
+    expect(toggle.hasAttribute('disabled')).toBe(true)
+    expect(screen.getByText(copy)).toBeTruthy()
+    // "Enable everywhere" offers only hosts that answered off; this one never does.
+    expect(screen.queryByRole('button', { name: 'Enable everywhere' })).toBeNull()
+    await settle()
+    expect(api.searchStatus).not.toHaveBeenCalledWith(WSL_HOST_ID)
+    expect(api.setSearchEnabled).not.toHaveBeenCalled()
+  })
+
+  it.each<WslHostConnectionState>(['connecting', 'reconnecting'])(
+    'shows a %s WSL host as checking and waits for it to be ready before asking',
     async (state) => {
       seedWslHost(state)
       renderPane()
 
       const toggle = await screen.findByRole('switch', SWITCH)
       expect(toggle.hasAttribute('disabled')).toBe(true)
-      expect(screen.getByText('Not running. Start it to change session search.')).toBeTruthy()
-      // "Enable everywhere" offers only hosts that answered off; a stopped one never does.
-      expect(screen.queryByRole('button', { name: 'Enable everywhere' })).toBeNull()
-      // Flush pending effects so a status read the row might start has been issued.
-      await act(async () => {})
+      expect(screen.getByText('Checking…')).toBeTruthy()
+      await settle()
       expect(api.searchStatus).not.toHaveBeenCalledWith(WSL_HOST_ID)
-      expect(api.setSearchEnabled).not.toHaveBeenCalled()
     }
   )
 })
