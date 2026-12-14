@@ -124,16 +124,18 @@ export async function patchResolvedLarkPromptCard(
 export async function retireLarkPrompts(
   client: LarkRestClient | null | undefined,
   prompts: readonly LarkPendingPrompt[],
-  answeredWith?: string
+  reason: { kind: 'answered'; answeredWith?: string } | { kind: 'closed' }
 ): Promise<void> {
   for (const prompt of prompts) {
-    const how = answeredWith
-      ? `${prompt.kind === 'approval' ? '' : 'Selected: '}${escapeLarkMarkdownInline(answeredWith)} in Orca`
-      : 'Answered in Orca'
-    const resolved = buildResolvedPromptCard({
-      title: prompt.title,
-      resolutionText: `✓ ${how}`
-    })
+    const resolutionText =
+      reason.kind === 'closed'
+        ? 'This prompt is no longer pending.'
+        : `✓ ${
+            reason.answeredWith
+              ? `${prompt.kind === 'approval' ? '' : 'Selected: '}${escapeLarkMarkdownInline(reason.answeredWith)} in Orca`
+              : 'Answered in Orca'
+          }`
+    const resolved = buildResolvedPromptCard({ title: prompt.title, resolutionText })
     await client?.patchCardMessage(prompt.openMessageId, resolved).catch((error: unknown) => {
       console.warn('[lark-bridge] failed to patch retired prompt card', {
         appId: prompt.appId,
@@ -144,34 +146,52 @@ export async function retireLarkPrompts(
   }
 }
 
-export async function handleLarkPromptEvent(input: {
+export async function handleLarkPromptSeamEvent(input: {
   client: LarkRestClient
   router: LarkRouter
   stateStore: LarkStateStore
   getBotNameForApp: (appId: string) => string
   replyInThreadDisabled: Set<string>
+  latestTurnAt: Map<string, number>
   appId: string
   activeTarget: LarkDeliveryTarget | undefined
-  event: Extract<ConversationEvent, { kind: 'prompt' }>
-}): Promise<void> {
-  const { client, router, appId, event } = input
+  event: ConversationEvent
+}): Promise<boolean> {
+  const { client, router, latestTurnAt, appId, event } = input
   const { externalId } = event.conversation
+  if (event.kind === 'turn-started') {
+    const prev = latestTurnAt.get(externalId)
+    if (prev === undefined || event.at > prev) {
+      latestTurnAt.set(externalId, event.at)
+    }
+    return true
+  }
+  if (event.kind === 'turn-ended') {
+    const latestTurn = latestTurnAt.get(externalId)
+    if (latestTurn === undefined || (event.turnId !== null && event.turnId >= latestTurn)) {
+      await retireLarkPrompts(client, router.takePendingPrompts(externalId), { kind: 'closed' })
+    }
+    return false
+  }
+  if (event.kind !== 'prompt') {
+    return false
+  }
   if (event.answered) {
     const open = router.takePendingPrompts(
       externalId,
       (entry) => entry.promptId === event.prompt.promptId
     )
-    await retireLarkPrompts(client, open, event.answeredWith)
-    return
+    await retireLarkPrompts(client, open, { kind: 'answered', answeredWith: event.answeredWith })
+    return true
   }
   if (router.hasPendingPrompt(externalId, event.prompt.promptId)) {
-    return
+    return true
   }
   const superseded = router.takePendingPrompts(
     externalId,
     (entry) => entry.promptId !== event.prompt.promptId
   )
-  await retireLarkPrompts(client, superseded)
+  await retireLarkPrompts(client, superseded, { kind: 'closed' })
   const target =
     input.activeTarget ??
     resolveLarkDeliveryTarget(input.stateStore, input.getBotNameForApp, appId, externalId)
@@ -187,6 +207,7 @@ export async function handleLarkPromptEvent(input: {
   if (registered) {
     router.registerPendingPrompt(registered)
   }
+  return true
 }
 
 export async function answerLarkPrompt(input: {

@@ -13,7 +13,7 @@ import {
   openLarkGroupThread,
   type ActiveLarkTurnUi
 } from './lark-bridge-delivery'
-import { answerLarkPrompt, handleLarkPromptEvent, retireLarkPrompts } from './lark-prompt-delivery'
+import { answerLarkPrompt, handleLarkPromptSeamEvent } from './lark-prompt-delivery'
 import { buildStatusCard } from './lark-cards'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import { LarkReplyDrainer, larkReplyAccount } from './lark-reply-drainer'
@@ -53,6 +53,7 @@ export class LarkBridge {
   private readonly now: () => number
   private readonly patchThrottleMs: number
   private readonly turns = new Map<string, ActiveLarkTurnUi[]>()
+  private readonly latestTurnAt = new Map<string, number>()
   private readonly replyInThreadDisabled = new Set<string>()
   private readonly drainer: LarkReplyDrainer
   private unwatch: (() => void) | null = null
@@ -92,14 +93,17 @@ export class LarkBridge {
     this.unwatch?.()
     this.unwatch = null
     this.turns.clear()
+    this.latestTurnAt.clear()
     this.drainer.stop()
   }
 
   clearApp(appId: string): void {
     const prefix = `${appId}:`
-    for (const key of this.turns.keys()) {
-      if (key.startsWith(prefix)) {
-        this.turns.delete(key)
+    for (const map of [this.turns, this.latestTurnAt]) {
+      for (const key of map.keys()) {
+        if (key.startsWith(prefix)) {
+          map.delete(key)
+        }
       }
     }
     for (const key of this.replyInThreadDisabled) {
@@ -249,21 +253,20 @@ export class LarkBridge {
     if (!parsed || !client) {
       return
     }
-    if (event.kind === 'prompt') {
-      await handleLarkPromptEvent({
+    if (
+      await handleLarkPromptSeamEvent({
         client,
         router: this.deps.getRouter(),
         stateStore: this.deps.stateStore,
         getBotNameForApp: this.deps.getBotNameForApp,
         replyInThreadDisabled: this.replyInThreadDisabled,
+        latestTurnAt: this.latestTurnAt,
         appId: parsed.appId,
         activeTarget: this.turns.get(externalId)?.[0],
         event
       })
+    ) {
       return
-    }
-    if (event.kind === 'turn-ended') {
-      await retireLarkPrompts(client, this.deps.getRouter().takePendingPrompts(externalId))
     }
     const queue = this.turns.get(externalId)
     const turn = queue?.[0]

@@ -329,21 +329,45 @@ describe('Lark prompt lifecycle', () => {
       (op) => op.kind === 'patch' && op.messageId === firstOp.messageId
     )!
     expect(JSON.parse(supPatch.content ?? '{}').header?.template).toBe('grey')
-    expect(supPatch.content).toContain('✓ Answered in Orca')
+    expect(supPatch.content).toContain('This prompt is no longer pending.')
+    expect(supPatch.content).not.toContain('Answered in Orca')
     expect(service.router.hasPendingPrompt(externalId, 'prompt_sup_1')).toBe(false)
 
-    // 3) Turn ended with no in-memory turn retires the remaining open prompt card.
+    // 3) Late turn-ended from turn N does NOT retire turn N+1's live approval; turn N+1's own end retires it.
     await vi.waitFor(() =>
       expect(server.ops.some((op) => op.content?.includes('Approve Write'))).toBe(true)
     )
     const secondOp = server.ops.find((op) => op.content?.includes('Approve Write'))!
+    fake.emit({ ...base, kind: 'turn-started', at: 100 })
+    fake.emit({ ...base, kind: 'turn-started', at: 200 })
     fake.emit({
       ...base,
       kind: 'turn-ended',
-      turnId: 1,
+      turnId: 100,
       stopReason: 'success',
       stateOnly: true,
-      at: 1_700_000_005_000
+      at: 210
+    })
+    fake.emit({
+      ...base,
+      kind: 'turn-ended',
+      turnId: null,
+      stopReason: 'success',
+      stateOnly: true,
+      at: 211
+    })
+    expect(service.router.hasPendingPrompt(externalId, 'prompt_sup_2')).toBe(true)
+    expect(
+      server.ops.some((op) => op.kind === 'patch' && op.messageId === secondOp.messageId)
+    ).toBe(false)
+
+    fake.emit({
+      ...base,
+      kind: 'turn-ended',
+      turnId: 200,
+      stopReason: 'cancellation',
+      stateOnly: true,
+      at: 220
     })
     await vi.waitFor(() =>
       expect(
@@ -354,7 +378,8 @@ describe('Lark prompt lifecycle', () => {
       (op) => op.kind === 'patch' && op.messageId === secondOp.messageId
     )!
     expect(JSON.parse(endPatch.content ?? '{}').header?.template).toBe('grey')
-    expect(endPatch.content).toContain('✓ Answered in Orca')
+    expect(endPatch.content).toContain('This prompt is no longer pending.')
+    expect(endPatch.content).not.toContain('Answered in Orca')
     expect(service.router.hasPendingPrompt(externalId, 'prompt_sup_2')).toBe(false)
 
     // 4) Stale click on an already-retired card returns existing toast + grey buttonless replacement card.
