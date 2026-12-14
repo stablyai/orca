@@ -82,7 +82,8 @@ export function hostBotChatItems(args: {
     })
     if (!chatView.open) {
       for (const branch of chatView.lines) {
-        if (branch.lines.some((line) => line.row.isActive)) {
+        const strayed = view.stray.some((stray) => stray.id === branch.id)
+        if (!strayed && branch.lines.some((line) => line.row.isActive)) {
           inFront.push(...lineItems(branch, view.notes.get(branch.id)))
         }
       }
