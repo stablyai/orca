@@ -59,7 +59,7 @@ export type TaskFolderRecord = {
   branchName: string
   members: TaskFolderMemberCheckout[]
   extraRoots: string[]
-  /** Loose top-level entries symlinked from a plain-folder anchor into taskRootPath. */
+  /** Slash-separated relative paths linked from a plain-folder anchor into taskRootPath. */
   linkedRootEntries?: string[]
   createdAt: number
   updatedAt: number
