@@ -309,7 +309,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     printResult(
       { ...page, result: { runs: page.result.runs, nextCursor: page.result.nextCursor ?? null } },
       json,
-      formatAutomationRunsPage
+      (value) => formatAutomationRunsPage(value, { automationId, limit })
     )
   }
 }

@@ -315,13 +315,7 @@ function formatAutomationRunPrecheck(run: AutomationRun): string {
   return output ? `${outcome}; ${output}` : outcome
 }
 
-export function formatAutomationRunsPage(result: {
-  runs: AutomationRun[]
-  nextCursor: string | null
-}): string {
-  const runs = formatAutomationRuns(result)
-  return result.nextCursor ? `${runs}\n\nNext page: --cursor ${result.nextCursor}` : runs
-}
+export { formatAutomationRunsPage } from './automation-runs-format'
 
 export function formatAutomationRuns(result: { runs: AutomationRun[] }): string {
   if (result.runs.length === 0) {
