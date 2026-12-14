@@ -79,7 +79,8 @@ export function prepareStructuredLaunchCreateMessage(
   }
   const { options: requested, selection } = structuredLaunchCreateOptions(
     state,
-    firstMessage !== undefined
+    firstMessage !== undefined,
+    profile !== undefined
   )
   const compatible =
     requested && state.selection.explicit && !optionsMode
@@ -126,7 +127,8 @@ function omitStructuredLaunchPermissionMode(state: StructuredLaunchState): void 
 /** The first turn uses held picks over the action's choices over the chat's shown selection. */
 function structuredLaunchCreateOptions(
   state: StructuredLaunchState,
-  firstMessage: boolean
+  firstMessage: boolean,
+  profile: boolean
 ): {
   options?: Readonly<Record<string, string>>
   selection?: Readonly<Record<string, string>>
@@ -138,10 +140,14 @@ function structuredLaunchCreateOptions(
   }
   const overlay = structuredLaunchOptionOverlay(state)
   const requested = structuredLaunchRequestedOptions({ ...state.selection, held: overlay })
+  // A profile names its own model and effort; with replace-model-selection the host would run the
+  // remembered ones over them. A model picked for this launch stays, as explicit input.
+  const { model: _model, effort: _effort, ...profileSeed } = intent.seedOptions ?? {}
+  const seedOptions = profile && intent.seedOptions ? profileSeed : intent.seedOptions
   const firstFrame = firstFrameOptionState(intent.agent, intent.target, {
     newLaunch: !intent.params.resumeFrom,
     worktree: intent.params.worktree,
-    seedsModel: intent.seedOptions?.model !== undefined
+    seedsModel: seedOptions?.model !== undefined
   })
   if (intent.params.resumeFrom) {
     holdStructuredLaunchCreatePicks(state)
@@ -163,7 +169,7 @@ function structuredLaunchCreateOptions(
   // Create has always carried options, so any host takes what the chat shows.
   const view = structuredAgentSessionOptionView(
     firstFrame,
-    intent.seedOptions,
+    seedOptions,
     { ...requested, ...overlay },
     state.selection.explicit
   )
