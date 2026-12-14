@@ -329,11 +329,11 @@ a status change so that two chats without terminals stay separate. For terminals
 `terminal.sendText` takes the terminal's `id` from `workspace.readContext`. The
 event's `paneKey` identifies a pane.
 
-`workspace.changed` delivers the current context when you subscribe and again when
-focus changes or terminals open, close or change names. Use the first event to load
-the list. To skip events from other workspaces, compare `workspaceListId` on
-`agent.status.changed` with `context.workspaceId` on `workspace.changed`. If either
-ID is missing, refresh the focused list.
+`workspace.changed` fires when you subscribe and again when focus changes or
+terminals open, close or change names. A slow workspace lookup can deliver an older
+event last. Use the event to trigger a fresh `workspace.readContext` call. Compare
+its `workspaceId` with `workspaceListId` on `agent.status.changed` to skip updates
+from other workspaces. If either ID is missing, refresh the focused list.
 
 ```ts
 import { atom, host, on, set } from 'orca'
@@ -342,21 +342,26 @@ const agents = atom<{ terminalId: string | null; title: string | null; state: st
 
 export function setup() {
   let workspaceId: string | undefined
+  let checkFocus = true
   let reading = false
-  let stale = false
+  let pending = false
 
   async function refresh() {
-    if (reading) {
-      stale = true
-      return
-    }
+    pending = true
+    if (reading) return
     reading = true
     try {
-      do {
-        stale = false
+      while (pending) {
+        if (checkFocus) {
+          checkFocus = false
+          const context = await host.call('workspace.readContext').catch(() => null)
+          if (checkFocus) continue
+          workspaceId = context?.workspaceId
+        }
+        pending = false
         const result = await host.call('agents.list').catch(() => null)
-        if (result && !stale) set(agents, result.agents)
-      } while (stale)
+        if (result && !pending) set(agents, result.agents)
+      }
     } finally {
       reading = false
     }
@@ -366,16 +371,18 @@ export function setup() {
     if (workspaceId && workspaceListId && workspaceListId !== workspaceId) return
     void refresh()
   })
-  on('workspace.changed', ({ context }) => {
-    if (!workspaceId || workspaceId !== context?.workspaceId) set(agents, [])
-    workspaceId = context?.workspaceId
+  on('workspace.changed', () => {
+    checkFocus = true
+    workspaceId = undefined
+    set(agents, [])
     void refresh()
   })
 }
 ```
 
-Events that arrive during a read trigger one more read. The example skips stale
-or failed results. In a panel, report failures and offer a retry.
+Status events during a list read trigger one more read. If the context read fails,
+the example still loads the focused list and skips ID filtering. In a panel,
+report failed reads and offer a retry.
 
 ### Custom editors
 
