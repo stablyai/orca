@@ -2,6 +2,11 @@ import { createElement, useContext, useEffect, useRef, useState, type ContextTyp
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { UNPUBLISHED_WORKTREE_PUBLICATION_EPOCH } from '../../../src/shared/remote-runtime/session-graph/runtime-session-contracts'
+import { makeTestBotItem } from '../../../src/shared/bots/bot-item.test-fixture'
+import {
+  createFakeRpcClient,
+  type SentRequest
+} from '../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { HostStatusGatesContext } from '../components/host-connection/host-protocol-gates-context'
 import type { HostStatusGates } from '../transport/connection/host-status-gates'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -15,6 +20,7 @@ import {
 import { PhoneConnectTripContext } from '../bots/connectors/use-phone-connect-trip'
 import { MobileSessionBotItemsHost } from './MobileSessionBotItemsHost'
 import { useMobileSessionBot } from './use-mobile-session-bot'
+import { makeBotScope, makeClient, makeRouteBot } from './mobile-session-bot.test-fixture'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import type { MobileSessionPanelRouteActionsModel } from './use-mobile-session-panel-route-actions'
 import type {
@@ -128,38 +134,6 @@ const STABLE_DICTATION_LIVE = {
   retry: () => {}
 }
 
-function makeRouteBot() {
-  return {
-    bot: {
-      id: 'bot-1',
-      name: 'Helper',
-      agent: 'claude' as const,
-      chatSessionId: 'chat-1',
-      paused: false
-    },
-    avatar: null,
-    needsYou: 0,
-    listStatus: null,
-    activity: null,
-    refresh: vi.fn()
-  }
-}
-
-function makeClient(sendRequest: RpcClient['sendRequest']): RpcClient {
-  return {
-    sendRequest,
-    subscribe: () => () => {},
-    updateTerminalSubscriptionViewport: () => {},
-    getState: () => 'connected',
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => null,
-    getLastInboundAt: () => null,
-    onStateChange: () => () => {},
-    notifyForeground: () => {},
-    close: () => {}
-  }
-}
-
 function makeBrowserTab(browserPageId: string, url: string): MobileBrowserTab {
   return {
     type: 'browser',
@@ -174,31 +148,6 @@ function makeBrowserTab(browserPageId: string, url: string): MobileBrowserTab {
     canGoForward: false,
     isActive: true
   }
-}
-
-function makeBotScope(overrides: {
-  worktreeId: string
-  handlePanelTap: ReturnType<typeof vi.fn>
-  setActivePanel?: ReturnType<typeof vi.fn>
-}): MobileSessionPanelRouteActionsModel {
-  const scope = {
-    hostId: 'host-1',
-    client: null,
-    connState: 'connected',
-    worktreeId: overrides.worktreeId,
-    isFolderWorkspaceRoute: true,
-    visibleTabs: [],
-    pendingSelectionRef: { current: null },
-    fetchSessionTabs: vi.fn(async () => {}),
-    showToast: vi.fn(),
-    showCreateTabDrawer: false,
-    canDockPanel: false,
-    activePanel: null,
-    setActivePanel: overrides.setActivePanel ?? vi.fn(),
-    handlePanelTap: overrides.handlePanelTap
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies every property read by useMobileSessionBot.
-  return scope as unknown as MobileSessionPanelRouteActionsModel
 }
 
 function makeHostController(overrides: {
@@ -341,6 +290,50 @@ describe('useMobileSessionBot cold intent & workspace reset (STA-21488 & STA-214
       r.update(createElement(Harness, { worktreeId: 'wt-B', publish: true }))
     })
     expect(handlePanelTap).not.toHaveBeenCalled()
+  })
+
+  it("drops an item link's reply that lands after leaving the chat or a newer tap", async () => {
+    const handlePanelTap = vi.fn()
+    const client = createFakeRpcClient()
+    let surface = 0
+    mockRouteBot = makeRouteBot()
+    const scope = makeBotScope({
+      worktreeId: 'wt-1',
+      handlePanelTap,
+      client,
+      getSendCompletionGeneration: () => surface
+    })
+    let openItemNumber: ReturnType<typeof useMobileSessionBot>['openItemNumber'] = null
+    function Harness() {
+      openItemNumber = useMobileSessionBot(scope).openItemNumber
+      usePublishBotItemsPage(botItemsPageKey('host-1', 'wt-1'), () => null)
+      return null
+    }
+    mount(createElement(Harness))
+    const tap = async (number: number): Promise<SentRequest> => {
+      await act(async () => {
+        void openItemNumber?.(number)
+        await Promise.resolve()
+      })
+      return client.requests.at(-1)!
+    }
+    const reply = (request: SentRequest, number: number) =>
+      act(async () => {
+        const item = makeTestBotItem(number, { owner: { botId: 'bot-1', name: 'Helper' } })
+        request.resolve({ id: '1', ok: true, result: { item, events: [] } })
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      })
+
+    const left = await tap(6)
+    surface += 1
+    await reply(left, 6)
+    const superseded = await tap(6)
+    const newer = await tap(8)
+    await reply(superseded, 6)
+    expect(handlePanelTap).not.toHaveBeenCalled()
+    expect(scope.showToast).not.toHaveBeenCalled()
+    await reply(newer, 8)
+    expect(handlePanelTap).toHaveBeenCalledTimes(1)
   })
 })
 

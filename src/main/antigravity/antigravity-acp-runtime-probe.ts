@@ -9,6 +9,7 @@ import { ORCA_ACP_CLIENT_INFO } from '../acp/launch/acp-client-info'
 import type { InitializeResponse } from '../acp/generated/acp-protocol.generated'
 import { runAgentModelCatalogSession } from '../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import { waitForProviderExitUntil } from '../provider-process/provider-process-exit-deadline'
+import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 
 // A close can return before agy's exit is seen; a check that answered still waits for that proof.
 const EXIT_PROOF_WAIT_MS = 5_000
@@ -27,7 +28,11 @@ type InitializeOutcome = {
   failure: unknown
 }
 
-type ProbeHome = { stateDirectory: string; sourceHome?: string }
+type ProbeHome = {
+  stateDirectory: string
+  sourceHome?: string
+  includeUserGatewayConfig?: boolean
+}
 
 type InitializeCheck = (
   connection: AcpAgentConnection,
@@ -45,7 +50,13 @@ async function initializeFromDisposableFolder(
   let connection: AcpAgentConnection | undefined
   const outcome: InitializeOutcome = { initialized: null, failed: false, failure: null }
   try {
-    const args = [...launch.args, ...(await agyDiscoveryHomeArgs(folder.path, home.sourceHome))]
+    const args = [
+      ...launch.args,
+      ...(await agyDiscoveryHomeArgs(folder.path, home.sourceHome, {
+        includeUserGatewayConfig: home.includeUserGatewayConfig,
+        env: resolveProviderChildEnv(launch, process.env)
+      }))
+    ]
     outcome.initialized = await runAgentModelCatalogSession(
       () => {
         connection = createAcpAgentConnection(

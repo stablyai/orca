@@ -9,6 +9,7 @@ import type {
   WorkspacePort,
   WorkspacePortPageProbeResult
 } from '../../../../../shared/workspace/ports/workspace-ports'
+import { appStoreActions } from '@/store/actions'
 
 export type BrowserNewTabServer = {
   port: WorkspacePort
@@ -43,8 +44,15 @@ function probePortPage(
     return Promise.resolve(null)
   }
   const key = probeKey(target, port)
+  const now = Date.now()
+  // Why: a stopped server's key (its pid) is never asked for again, so nothing else drops its favicon.
+  for (const [staleKey, entry] of probeCache) {
+    if (now - entry.probedAt >= PROBE_TTL_MS) {
+      probeCache.delete(staleKey)
+    }
+  }
   const cached = probeCache.get(key)
-  if (cached && Date.now() - cached.probedAt < PROBE_TTL_MS) {
+  if (cached) {
     return cached.result
   }
   const advertisedHttps = port.kind === 'workspace' && port.advertisedUrl?.startsWith('https:')
@@ -53,7 +61,7 @@ function probePortPage(
     port: port.port,
     protocol: advertisedHttps || port.protocol === 'https' ? 'https' : 'http'
   }).catch((): WorkspacePortPageProbeResult => ({ kind: 'not-page' }))
-  probeCache.set(key, { probedAt: Date.now(), result })
+  probeCache.set(key, { probedAt: now, result })
   return result
 }
 
@@ -74,7 +82,7 @@ export function useBrowserNewTabServers(
     () => [...getWorkspacePortsByWorktreeId(hostScan).values()].flat(),
     [hostScan]
   )
-  const replaceWorkspacePortScans = useAppStore((s) => s.replaceWorkspacePortScans)
+  const replaceWorkspacePortScans = appStoreActions.replaceWorkspacePortScans
   const [probes, setProbes] = useState<ReadonlyMap<string, WorkspacePortPageProbeResult | null>>(
     () => new Map()
   )

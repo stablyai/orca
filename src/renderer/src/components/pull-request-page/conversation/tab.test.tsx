@@ -41,7 +41,7 @@ function comment(id: number, author: string): PRComment {
   }
 }
 
-it('keeps another open reply and its text when an earlier reply finishes', async () => {
+function renderWithHeldSend(): () => void {
   let finishSend: () => void = () => {}
   vi.mocked(addIssueCommentForRepo).mockImplementation(
     () =>
@@ -75,6 +75,11 @@ it('keeps another open reply and its text when an earlier reply finishes', async
       </TooltipProvider>
     </ConfirmationDialogProvider>
   )
+  return () => finishSend()
+}
+
+it('keeps another open reply and its text when an earlier reply finishes', async () => {
+  const finishSend = renderWithHeldSend()
   const [replyToAnn, replyToBob] = screen.getAllByRole('button', { name: 'Reply to comment' })
 
   fireEvent.click(replyToAnn)
@@ -92,4 +97,23 @@ it('keeps another open reply and its text when an earlier reply finishes', async
 
   await act(async () => finishSend())
   expect(screen.getByPlaceholderText('Reply to @bob')).toHaveProperty('value', 'Draft for bob')
+})
+
+it('keeps text typed while its reply is sending', async () => {
+  const finishSend = renderWithHeldSend()
+  const [replyToAnn] = screen.getAllByRole('button', { name: 'Reply to comment' })
+
+  fireEvent.click(replyToAnn)
+  const annForm = screen.getByPlaceholderText('Reply to @ann')
+  fireEvent.change(annForm, { target: { value: 'Thanks ann' } })
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Reply' }))
+  })
+  fireEvent.change(annForm, { target: { value: 'Thanks ann, one more thing' } })
+
+  await act(async () => finishSend())
+  expect(screen.getByPlaceholderText('Reply to @ann')).toHaveProperty(
+    'value',
+    'Thanks ann, one more thing'
+  )
 })

@@ -27,6 +27,9 @@ import {
   transcriptFileStat
 } from './transcript-filesystem/wsl-transcript-fs-access'
 import { wslTranscriptFsRefusal } from './transcript-filesystem/wsl-transcript-fs-error'
+import { isZstdTranscriptPath } from './transcript-streaming/transcript-zstd-decompression'
+import { readZstdNativeChatTranscriptTailFile } from './transcript-streaming/transcript-zstd-tail-reader'
+import { HOST_COPY } from '../../shared/host-copy/host-copy'
 
 export const MAX_NATIVE_CHAT_TRANSCRIPT_RECORD_BYTES = 2 * 1024 * 1024
 
@@ -60,6 +63,17 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
   oversizedRecordCount?: number
 }> {
   signal?.throwIfAborted()
+  if (isZstdTranscriptPath(filePath)) {
+    return readZstdNativeChatTranscriptTailFile(filePath, limit, decode, {
+      includeTrailingLine,
+      endOffset,
+      decodeLifecycle,
+      signal,
+      onConsumedBoundary,
+      sourceOrder,
+      onDecodedLine
+    })
+  }
   const end = Math.min(
     (await transcriptFileStat(filePath, 'exact', signal)).size,
     endOffset ?? Number.MAX_SAFE_INTEGER
@@ -251,12 +265,13 @@ export async function readNativeChatTranscriptTail(
   const decode = nativeChatLineDecoderForAgent(args.agent)
   const decodeLifecycle = nativeChatTurnLifecycleDecoderForAgent(args.agent)
   if (!decode) {
-    return { error: 'Transcript unavailable' }
+    return { error: HOST_COPY.transcriptUnavailable }
   }
   let filePath: string | null
   try {
+    const opts = { ...args, includeCompressedCodex: args.includeCompressedCodex ?? true }
     filePath =
-      args.filePath ?? (await resolveSessionFilePath(args.agent, args.sessionId, args, signal))
+      args.filePath ?? (await resolveSessionFilePath(args.agent, args.sessionId, opts, signal))
   } catch (error) {
     signal?.throwIfAborted()
     // Gate refusal is unavailable, never proof of a missing transcript.
@@ -265,7 +280,7 @@ export async function readNativeChatTranscriptTail(
   signal?.throwIfAborted()
   // Session IDs can arrive before the first flush; missing paths stay retryable.
   if (!filePath) {
-    return { error: 'Transcript unavailable', notFound: true }
+    return { error: HOST_COPY.transcriptUnavailable, notFound: true }
   }
   try {
     const result = await readNativeChatTranscriptTailFile(

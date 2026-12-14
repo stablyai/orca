@@ -8,6 +8,7 @@ import type { ClaudeAccountSelectionTarget } from '../../claude-accounts/selecti
 import type { KimiHomeResolution } from '../../kimi/kimi-runtime-home'
 import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { CodexRateLimitHomeResolution } from '../../codex-accounts/runtime-home/runtime-home-service-types'
+import { claudeConfigFolderKey } from '../../../shared/agent-accounts/claude/claude-pane-account-folder'
 
 export type InactiveCodexHome =
   | { kind: 'ready'; managedHomePath: string; backendUsageOnly?: boolean }
@@ -20,6 +21,25 @@ export type InactiveCodexAccountInfo = {
   /** May be async: a WSL home is checked before a preview reads it. */
   resolveHome: () => InactiveCodexHome | Promise<InactiveCodexHome>
 }
+
+export type SwitchAccountCheckResult =
+  | { kind: 'ok'; reading: ProviderRateLimits }
+  | { kind: 'rejected'; signedOutAt: number }
+  | { kind: 'unchecked' }
+  | { kind: 'skipped' }
+
+export type SwitchAccountCheckEntry =
+  | {
+      status: 'in-flight'
+      lastAuthenticatedAt: number
+      promise: Promise<SwitchAccountCheckResult>
+    }
+  | {
+      status: 'settled'
+      lastAuthenticatedAt: number
+      result: SwitchAccountCheckResult
+      settledAt: number
+    }
 
 export type CodexHomePathResolver = (
   target?: CodexAccountSelectionTarget
@@ -66,9 +86,20 @@ export type ZcodePlanResolvedConfig = {
   error: string | null
 }
 
+export type DeepSeekRateLimitConfig = {
+  apiKey: string
+  source: 'saved' | 'env' | null
+}
+
+export type DeepSeekResolvedConfig = {
+  config: DeepSeekRateLimitConfig
+  error: string | null
+}
+
+export type GeminiCliOAuthEnabledResolver = () => boolean
 export type ClaudeOAuthUsageEnabledResolver = () => boolean
 export type MuseUsageEnabledResolver = () => boolean
-export type GatedUsageProvider = Exclude<ProviderRateLimits['provider'], 'kimi'>
+export type GatedUsageProvider = ProviderRateLimits['provider']
 export type ProviderUsagePolicy = 'enabled' | 'configured-only' | 'disabled'
 export type ProviderUsagePolicyContext = {
   hasPairedViewer: boolean
@@ -101,6 +132,7 @@ export const MAX_ACTIVE_FAILURE_STREAK = 8
 export const INDIVIDUALLY_REFRESHABLE_PROVIDERS: ReadonlySet<ActiveRateLimitProvider> = new Set([
   'claude',
   'codex',
+  'kimi',
   'grok',
   'antigravity'
 ])
@@ -118,14 +150,17 @@ export const DEFERRED_STARTUP_ACTIVE_REFRESH_MS = 1000
 export type InternalRateLimitState = {
   claude: ProviderRateLimits | null
   codex: ProviderRateLimits | null
+  gemini: ProviderRateLimits | null
   opencodeGo: ProviderRateLimits | null
   kimi: ProviderRateLimits | null
   minimax: ProviderRateLimits | null
   grok: ProviderRateLimits | null
   antigravity: ProviderRateLimits | null
   cursor: ProviderRateLimits | null
+  copilot: ProviderRateLimits | null
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
+  deepseek: ProviderRateLimits | null
 }
 
 export function normalizePollingInterval(ms: number): number {
@@ -151,7 +186,9 @@ export function toErrorMessage(error: unknown): string {
 }
 
 export function normalizeClaudeConfigDir(dir: string | null | undefined): string | null {
-  // Normalize Windows slashes for attribution while preserving Linux case sensitivity.
-  const trimmed = dir?.trim().replace(/\\/g, '/').replace(/\/+$/, '')
-  return trimmed || null
+  const trimmed = dir?.trim()
+  if (!trimmed) {
+    return null
+  }
+  return claudeConfigFolderKey(trimmed) || null
 }

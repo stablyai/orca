@@ -99,8 +99,12 @@ export function onUpdateManifest(
     hostStatus: gates.hostStatus,
     manifest
   })
-  return manifest.buildId === shown || verdict.kind === 'blocked'
-    ? step(session, {})
+  if (verdict.kind === 'blocked') {
+    return step(session, {})
+  }
+  // The host confirms the shown build is current, so an earlier failed update needs neither a notice nor a Troubleshoot record.
+  return manifest.buildId === shown
+    ? step(session, { updateNotice: null }, [{ kind: 'forget-update-failures' }])
     : step(session, { requestedBuildId: manifest.buildId }, [{ kind: 'stage-update' }])
 }
 

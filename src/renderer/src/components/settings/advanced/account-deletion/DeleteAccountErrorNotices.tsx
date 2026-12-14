@@ -63,10 +63,7 @@ export function AccountDeletionPreviewErrorNotice({
     reason === 'rate-limited' ? (
       t('settings.deleteAccount.error.rateLimitedDetail', 'Wait a minute and try again.')
     ) : reason === 'reconnect-required' ? (
-      t(
-        'settings.deleteAccount.error.expiredDetail',
-        'Sign in again to check your account. If you started a deletion, check your email.'
-      )
+      t('settings.deleteAccount.error.expiredDetail', 'Sign in again to check your account.')
     ) : (
       <Trans
         i18n={i18n}
@@ -121,7 +118,7 @@ export function AccountDeletionSubmitFailureNotice({
           <Trans
             i18n={i18n}
             i18nKey="settings.deleteAccount.error.afterFreezeDetail"
-            defaults="We’ve been notified. Check your email or contact <mail>help@stably.ai</mail>."
+            defaults="We’ve been notified. Contact <mail>help@stably.ai</mail> if you need help."
             components={{ mail: <SupportEmailLink /> }}
           />
         }
@@ -136,7 +133,7 @@ export function AccountDeletionSubmitFailureNotice({
           <Trans
             i18n={i18n}
             i18nKey="settings.deleteAccount.error.unknownOutcomeDetail"
-            defaults="Check your email or check again before retrying. Questions: <mail>help@stably.ai</mail>."
+            defaults="Check again before retrying. Questions: <mail>help@stably.ai</mail>."
             components={{ mail: <SupportEmailLink /> }}
           />
         }

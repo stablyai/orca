@@ -77,6 +77,8 @@ export type ProvisionalLaunchArgs = {
   deferPublication?: true
   /** Allow workspace reveal before host acquisition, when the launch has no session ID or owned chat tab yet. */
   beforeOpen?: (sessionId?: string) => boolean | void
+  /** Pure predicate rechecked after async host admission; false skips publishing the provisional tab. */
+  canOpenAdmitted?: () => boolean
   /** The published tab, or null when the layout owner refuses or the launch ends without a chat. */
   onTabOpenSettled?: (tabId: string | null, reason?: 'layout-refused') => void
   /** The terminal the host's "no" opens; a caller without one gets a new agent tab's. */
@@ -165,18 +167,20 @@ export function beginStructuredAgentSessionProvisionalLaunch(
       executionHostId: owner.executionHostId,
       target: owner.target,
       openAdmitted: (seedOptions) =>
-        open(
-          beginLocalProvisionalLaunch({
-            ...args,
-            target: {
-              ...args.target,
-              worktreeId,
-              executionHostId: owner.executionHostId,
-              ...(seedOptions ? { seedOptions } : {})
-            },
-            beforeOpen: undefined
-          })
-        ),
+        args.canOpenAdmitted?.() === false
+          ? open(null)
+          : open(
+              beginLocalProvisionalLaunch({
+                ...args,
+                target: {
+                  ...args.target,
+                  worktreeId,
+                  executionHostId: owner.executionHostId,
+                  ...(seedOptions ? { seedOptions } : {})
+                },
+                beforeOpen: undefined
+              })
+            ),
       onHostDeclined: (target) => openDeclinedTerminal(args, worktreeId, target),
       ...(args.declinedOpensCallerSurface ? { declinedOpensCallerSurface: true as const } : {}),
       ...(args.resumeWritersChecked ? { resumeWritersChecked: true as const } : {})

@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { useContext, useMemo } from 'react'
+import { NativeChatBotFindUnfoldedContext } from '../../viewport/find/native-chat-find-query'
 import { ListTodo, SquareTerminal } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -95,9 +96,10 @@ export function NativeChatAgentMessageCard(props: AgentMessageCardProps): React.
   const owner = useNativeChatVisualOwner()
   const worktreeId = owner?.worktreeId ?? runtimeContext?.worktreeId ?? null
   const target = owner?.target ?? runtimeContext?.target
+  const unfoldedForFind = useContext(NativeChatBotFindUnfoldedContext)
   const folded = useMemo(
-    () => foldedMailCard(message.blocks, from, message.shortened),
-    [message.blocks, from, message.shortened]
+    () => (unfoldedForFind ? null : foldedMailCard(message.blocks, from, message.shortened)),
+    [message.blocks, from, message.shortened, unfoldedForFind]
   )
   if (folded) {
     return (
@@ -140,6 +142,7 @@ function SingleAgentMessageCard({
   // Mail from several senders resolves each by its own address, as the sender names do.
   const senderDispatchId = shown.length > 1 ? undefined : dispatchId
   const canCopy = agentMessageCanCopy(text)
+  const unfoldedForFind = useContext(NativeChatBotFindUnfoldedContext)
   const merged = message.mergedEvents ?? []
   const hasImages = message.blocks.some((block) => block.type === 'image-ref')
   const expandable = canCopy || merged.length > 0 || hasImages
@@ -258,6 +261,7 @@ function SingleAgentMessageCard({
       }
       preview={preview.line}
       more={
+        (unfoldedForFind && canCopy) ||
         preview.more ||
         merged.length > 0 ||
         hasImages ||
@@ -290,6 +294,7 @@ function SingleAgentMessageCard({
             <NativeChatTextAttachments
               content={textAttachmentContent ?? text}
               structured={textAttachmentContent !== undefined}
+              hideTokens={false}
               runtimeContext={runtimeContext}
               renderText={() => (
                 <NativeChatMarkdown
@@ -356,6 +361,31 @@ function MergedAgentMessage({
 }
 
 const BOT_TILE = 'size-3.5 rounded-sm border-0 text-3xs'
+
+/** The mark an agent's message row draws for its sender, on its own: a bot fold row's newest sender. */
+export function NativeChatAgentMessageMark({
+  message,
+  from
+}: {
+  message: NativeChatMessage
+  from: AgentMessageSource
+}): React.JSX.Element {
+  const owner = useNativeChatVisualOwner()
+  const worktreeId = owner?.worktreeId ?? null
+  const worker = agentMessageSessionWorker(message, useNativeChatWorkers())
+  const sender = agentMessagePrimarySender(from)
+  const dispatchId = message.agentStartDispatchId ?? worker?.dispatchId
+  const view = useAgentMessageSenderView(sender, worktreeId, owner?.target, dispatchId)
+  return (
+    <AgentMessageAvatar
+      sender={sender}
+      dispatchId={dispatchId}
+      agentType={worker?.agent ?? view.agentType}
+      worktreeId={worktreeId}
+      target={owner?.target}
+    />
+  )
+}
 
 function AgentMessageAvatar({
   dispatchId,

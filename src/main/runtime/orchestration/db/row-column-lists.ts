@@ -82,7 +82,11 @@ export const DISPATCH_CONTEXT_COLUMNS = [
   'creator_turn_source',
   'origin_ref',
   'for_message_id',
-  'chat_lineage'
+  'chat_lineage',
+  'brief_fetched_at',
+  'brief_context',
+  'acts_for',
+  'starter_person'
 ] as const satisfies readonly (keyof DispatchContextRow)[]
 
 export const WORKER_DISPATCH_COLUMNS = [
@@ -219,7 +223,7 @@ export const REMOTE_DISPATCH_ATTACHMENT_COLUMN_LIST = selectColumns(
 )
 
 /** A projection naming every `Row` column; leaving one out fails compilation. */
-function everyColumnOf<Row>() {
+export function everyColumnOf<Row>() {
   return <const Columns extends readonly (keyof Row & string)[]>(
     columns: Columns & (Exclude<keyof Row, Columns[number]> extends never ? unknown : never)
   ): string => selectColumns(columns)

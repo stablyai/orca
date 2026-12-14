@@ -56,7 +56,8 @@ import {
   advanceAutomationNextRun as advanceAutomationNextRunOperation,
   advanceAutomationNextRuns as advanceAutomationNextRunsOperation,
   disableAutomations as disableAutomationsOperation,
-  getLatestAutomationOccurrence as getLatestAutomationOccurrenceOperation
+  getLatestAutomationOccurrence as getLatestAutomationOccurrenceOperation,
+  getAutomationScheduleSpreadMs as getAutomationScheduleSpreadMsOperation
 } from '../../scheduling-automations/automation-schedule-operations'
 import {
   assertAutomationOwnerFence as assertAutomationOwnerFenceOperation,
@@ -262,11 +263,13 @@ export class AutomationPersistence {
   }
 
   getLatestAutomationOccurrence(automation: Automation, now = Date.now()): number | null {
-    return getLatestAutomationOccurrenceOperation(
-      automation,
-      this[automationPersistenceContext].runtime.storageAuthority,
-      now
-    )
+    const { storageAuthority } = this[automationPersistenceContext].runtime
+    return getLatestAutomationOccurrenceOperation(automation, storageAuthority, now)
+  }
+
+  getAutomationScheduleSpreadMs(automation: Automation, occurrence: number): number {
+    const { storageAuthority } = this[automationPersistenceContext].runtime
+    return getAutomationScheduleSpreadMsOperation(automation, storageAuthority, occurrence)
   }
 }
 
@@ -296,8 +299,8 @@ export function getAutomationRunOperations(owner: AutomationPersistence): Automa
   const { runtime, flushBarriers, preferences } = owner[automationPersistenceContext]
   return {
     state: runtime.state,
-    flush: () => {
-      markAutomationDomains(owner)
+    flush: (options) => {
+      markAutomationDomains(owner, options?.touchedAutomations !== false)
       flushBarriers.flushTracked()
     },
     recordAutomationRunsDelta: (delta, prev, next) =>
@@ -321,12 +324,12 @@ export function getAutomationRunWorkspaceDisplayName(
   )
 }
 
-function markAutomationDomains(owner: AutomationPersistence): void {
-  const dirtyDomains = owner[automationPersistenceContext].runtime.dirtyProfileStateDomains
-  if (dirtyDomains !== null) {
-    dirtyDomains.add('automations')
-    dirtyDomains.add('automationRuns')
+function markAutomationDomains(owner: AutomationPersistence, touchedAutomations = true): void {
+  const dirty = owner[automationPersistenceContext].runtime.dirtyProfileStateDomains
+  if (touchedAutomations) {
+    dirty?.add('automations')
   }
+  dirty?.add('automationRuns')
 }
 
 function markAutomationDefinitionDomain(owner: AutomationPersistence): void {

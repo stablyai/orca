@@ -57,6 +57,8 @@ export type RuntimeTerminalVisualTerminalNode = {
   tabId: string
   leafId: string
   title: string | null
+  /** A user's name for this pane from the host's saved layout; absent when unset or the host predates it. */
+  paneTitle?: string
   connected: boolean
   active: boolean
 }

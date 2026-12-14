@@ -44,8 +44,6 @@ import {
   recordGrokSymlinkCleanup
 } from './grok-hook-symlink-cleanup-marker'
 
-export { getConfigPath as getGrokHookConfigPath }
-
 function getConfigPath(): string {
   // Use Grok's selected home and a dedicated managed file so unrelated user hook files stay untouched.
   return join(resolveGrokHomeDir(), 'hooks', 'orca-status.json')
@@ -146,7 +144,6 @@ export class GrokHookService {
         state: 'error',
         configPath,
         managedHooksPresent: false,
-        failureKind: snapshot.failureKind,
         detail: 'Could not parse Grok hook config'
       }
     }
@@ -174,10 +171,7 @@ export class GrokHookService {
     writeManagedScript(scriptPath, getGrokManagedScript())
     mkdirSync(dirname(configPath), { recursive: true })
     if (readGrokHookConfigRawSync(configPath) !== snapshot.raw) {
-      return {
-        ...notInstalledStatus(configPath, 'Grok hook config changed during installation'),
-        failureKind: 'race'
-      }
+      return notInstalledStatus(configPath, 'Grok hook config changed during installation')
     }
     const ownsWindowsHook = process.platform === 'win32'
     try {

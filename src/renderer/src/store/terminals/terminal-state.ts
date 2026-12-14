@@ -5,6 +5,7 @@ import type {
   TerminalTab
 } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type {
+  PaneLaunchStatus,
   PaneResumeOutcome,
   PaneStartStatus
 } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
@@ -56,6 +57,8 @@ export type TerminalState = {
   terminalPaneStartsByPaneKey: Record<string, TerminalPaneStart>
   /** Unsaved main-published agent resume outcome scoped to the named terminal. */
   terminalPaneResumeOutcomesByPaneKey: Record<string, TerminalPaneResumeOutcome>
+  /** Unsaved main-published launch status of a window tab's agent, scoped to the named terminal. */
+  terminalPaneLaunchStatusesByPaneKey: Record<string, TerminalPaneLaunchStatus>
   /** Local-only parked scrollback by tab/leaf; never upload, read via resolveLeafScrollbackBuffers (WorkspaceSessionState.localOnlyScrollbackByTabId). */
   localOnlyScrollbackByTabId: Record<string, Record<string, string>>
   recentQuickCommandIdByGroup: Record<string, string>
@@ -155,6 +158,8 @@ export type TerminalStoreGet = Parameters<StateCreator<AppState, [], [], AppStat
 
 export type TerminalPaneStart = { status: PaneStartStatus; reason?: string }
 /** `ptyGeneration` tells two starts under one terminal id apart (a daemon session id is reused). */
+export type TerminalPaneLaunchStatus = { ptyId: string; status: PaneLaunchStatus }
+
 export type TerminalPaneResumeOutcome = {
   ptyId: string
   ptyGeneration?: number

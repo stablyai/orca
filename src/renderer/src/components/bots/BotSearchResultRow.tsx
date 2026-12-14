@@ -1,8 +1,18 @@
-import React, { memo } from 'react'
-import { useWorktreeActivityStatus } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
+import React, { memo, useMemo, useState } from 'react'
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { useBotWorkspaceActivityStatus } from './use-bot-home-status'
 import { WORKTREE_CARD_SURFACE_CLASS_NAME } from '@/components/sidebar/workspace-card/surface/worktree-card-surface'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOffline } from '@/lib/bot-host-views'
+import {
+  WINDOW_MARKER_ROW_SURFACE_CLASS_NAME,
+  WindowMarkerBadge
+} from '@/components/window-ownership/WindowMarkerBadge'
+import {
+  getSidebarWorkspaceMarkerWindowKey,
+  useWindowOwnershipIndex
+} from '@/lib/workspace/ownership/window-ownership-index'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
@@ -24,10 +34,52 @@ import {
 } from './bot-avatar-status-badge'
 import { BotAvatar } from './BotAvatar'
 import { BotGroupFaces } from './BotGroupFaces'
+import { BotGroupContextMenuBody, BotRowContextMenuBody } from './BotRowContextMenu'
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
+import { BotTeamShareDialogHost } from './team-share/BotTeamShareDialogHost'
 
 export type BotSearchEntry =
   | { kind: 'bot'; id: string; bot: Bot; home: FolderWorkspace }
   | { kind: 'group'; id: string; group: BotGroup; home: FolderWorkspace }
+
+export type BotSearchResultMenuActions = {
+  onRename: (entryId: string) => void
+  onShareBot?: (botKey: string) => void
+  onManageGroupMembers: (group: BotGroup) => void
+}
+
+/** Owns search result menu callbacks and the Share dialog so it survives search dismissal. */
+export function useBotSearchMenuActions({
+  bots,
+  onRenameEntry,
+  onManageGroupMembers
+}: {
+  bots: readonly Bot[]
+  onRenameEntry: (entryId: string) => void
+  onManageGroupMembers: (group: BotGroup) => void
+}): { menuActions: BotSearchResultMenuActions; shareDialog: React.JSX.Element | null } {
+  const [sharingBotKey, setSharingBotKey] = useState<string | null>(null)
+  const sharingOffered = useTeamSharingOffered()
+  const sharingBot =
+    sharingOffered && sharingBotKey !== null
+      ? (bots.find((bot) => botSidebarEntryKey(bot) === sharingBotKey) ?? null)
+      : null
+  if (sharingBotKey !== null && sharingBot === null) {
+    setSharingBotKey(null)
+  }
+  const menuActions = useMemo<BotSearchResultMenuActions>(
+    () => ({
+      onRename: onRenameEntry,
+      onShareBot: sharingOffered ? setSharingBotKey : undefined,
+      onManageGroupMembers
+    }),
+    [onRenameEntry, sharingOffered, onManageGroupMembers]
+  )
+  const shareDialog = sharingBot ? (
+    <BotTeamShareDialogHost bot={sharingBot} onClose={() => setSharingBotKey(null)} />
+  ) : null
+  return { menuActions, shareDialog }
+}
 
 // Find's match color; contrast on both themes: dark text on a light tint, light text on a dim one.
 const MARK_CLASS = 'rounded-[2px] bg-search-match/45 text-foreground dark:bg-search-match/25'
@@ -59,27 +111,38 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
   match,
   purposeLine,
   botsById,
-  onSelect
+  onSelect,
+  menuActions
 }: {
   match: BotSearchMatch<BotSearchEntry>
   purposeLine: string | null
   botsById: ReadonlyMap<string, Bot>
   onSelect: (entry: BotSearchEntry) => void
+  menuActions: BotSearchResultMenuActions
 }): React.JSX.Element {
   const t = useTranslate()
+  const ownershipIndex = useWindowOwnershipIndex()
   const { entry, nameRanges, purpose } = match
+  const menuWindowKey = getSidebarWorkspaceMarkerWindowKey(
+    folderWorkspaceKey(entry.home.id),
+    entry.kind === 'bot' ? entry.bot.hostId : entry.group.hostId,
+    ownershipIndex
+  )
+  const markerWindowKey = entry.kind === 'bot' ? menuWindowKey : null
   const name = entry.kind === 'bot' ? entry.bot.name : entry.group.name
   const paused = entry.kind === 'bot' && entry.bot.paused
   const snippet = purpose ? botPurposeSnippet(purpose.text, purpose.ranges) : null
   const detail = snippet ? <Marked text={snippet.text} ranges={snippet.ranges} /> : purposeLine
-  return (
+  const trigger = (
     <button
       type="button"
       data-bot-search-result={entry.id}
+      data-bot-window-marker={markerWindowKey ?? undefined}
       className={cn(
         WORKTREE_CARD_SURFACE_CLASS_NAME,
         // shrink-0: the results scroll rather than squash rows when the split caps their height.
-        'worktree-sidebar-card-hover flex w-[calc(100%-0.25rem)] shrink-0 scroll-my-0.5 items-center pt-1.25 pb-1.5 pl-1.5 text-left',
+        markerWindowKey ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME : 'worktree-sidebar-card-hover',
+        'flex w-[calc(100%-0.25rem)] shrink-0 scroll-my-0.5 items-center pt-1.25 pb-1.5 pl-1.5 text-left',
         // Inset: the card reaches the scroller's edges, which would clip an outer ring.
         'focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset'
       )}
@@ -113,7 +176,11 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
       }}
     >
       {entry.kind === 'bot' ? (
-        <BotResultPicture bot={entry.bot} home={entry.home} />
+        <BotResultPicture
+          bot={entry.bot}
+          home={entry.home}
+          windowMarker={Boolean(markerWindowKey)}
+        />
       ) : (
         <span className="mr-2 shrink-0">
           <BotGroupFaces
@@ -125,13 +192,20 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
       )}
       <span className="flex min-w-0 flex-1 flex-col">
         {/* Paused reads in words and a muted color, not opacity, so its marks keep full contrast. */}
-        <span
-          className={cn(
-            'truncate text-[13px] leading-5',
-            paused ? 'text-muted-foreground' : 'text-foreground'
-          )}
-        >
-          <Marked text={name} ranges={nameRanges} />
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span
+            className={cn(
+              'min-w-0 truncate text-[13px] leading-5',
+              paused ? 'text-muted-foreground' : 'text-foreground'
+            )}
+          >
+            <Marked text={name} ranges={nameRanges} />
+          </span>
+          {markerWindowKey ? (
+            <span className="ml-auto flex shrink-0 items-center">
+              <WindowMarkerBadge windowKey={markerWindowKey} variant="icon" />
+            </span>
+          ) : null}
         </span>
         {paused || detail ? (
           <span className="truncate text-xs leading-4 text-muted-foreground">
@@ -143,17 +217,62 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
       </span>
     </button>
   )
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>{trigger}</ContextMenuTrigger>
+      <ContextMenuContent className={menuWindowKey ? 'w-56' : 'w-52'}>
+        {entry.kind === 'bot' ? (
+          <BotRowContextMenuBody
+            bot={entry.bot}
+            home={entry.home}
+            windowKey={menuWindowKey}
+            onRename={() => menuActions.onRename(entry.id)}
+            onShare={
+              menuActions.onShareBot
+                ? () => menuActions.onShareBot?.(botSidebarEntryKey(entry.bot))
+                : undefined
+            }
+          />
+        ) : (
+          <BotGroupContextMenuBody
+            group={entry.group}
+            home={entry.home}
+            windowKey={menuWindowKey}
+            onRename={() => menuActions.onRename(entry.id)}
+            onManageMembers={() => menuActions.onManageGroupMembers(entry.group)}
+          />
+        )}
+      </ContextMenuContent>
+    </ContextMenu>
+  )
 })
 
-function BotResultPicture({ bot, home }: { bot: Bot; home: FolderWorkspace }): React.JSX.Element {
+function BotResultPicture({
+  bot,
+  home,
+  windowMarker = false
+}: {
+  bot: Bot
+  home: FolderWorkspace
+  windowMarker?: boolean
+}): React.JSX.Element {
   const offline = useBotHostOffline(bot.hostId)
-  const status = foldBotStatus(useWorktreeActivityStatus(folderWorkspaceKey(home.id)), bot.paused)
+  const status = foldBotStatus(
+    useBotWorkspaceActivityStatus(folderWorkspaceKey(home.id)),
+    bot.paused
+  )
   const badge = {
     status: offline || status === 'inactive' ? null : status,
-    sleeping: useBotAvatarBadgeSleeping(folderWorkspaceKey(home.id), status)
+    sleeping: useBotAvatarBadgeSleeping(folderWorkspaceKey(home.id), status, bot.hostId)
   }
   return (
-    <span className={cn('relative mr-2 shrink-0', (bot.paused || offline) && 'opacity-60')}>
+    <span
+      data-window-marker-avatar={windowMarker ? '' : undefined}
+      className={cn(
+        'relative mr-2 shrink-0',
+        !windowMarker && (bot.paused || offline) && 'opacity-60'
+      )}
+    >
       <BotAvatar
         bot={bot}
         className="size-8 rounded-md text-sm"

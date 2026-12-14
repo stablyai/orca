@@ -11,6 +11,8 @@ import type {
 /** A structured chat's whole stored history, searched on its host; absent where Find stays on screen. */
 export type NativeChatHostFind = {
   search: (input: NativeChatFindInput, signal: AbortSignal) => Promise<NativeChatFindResult>
+  /** Whether the host folds quote variants and ς; drawn highlights must fold as the host counts. */
+  foldSearchVariants: boolean
   /** The rows the transcript draws now: the live tail, or an older window. */
   items: readonly AgentJournalRenderItem[]
   /** The live tail, whose settling messages refresh the count. */
@@ -68,6 +70,19 @@ export function nativeChatFindIsSettled(item: AgentJournalRenderItem): boolean {
         (block.type === 'background-task' && !isSettledBackgroundTaskState(block.state))
     )
   )
+}
+
+/** Changes only when a stored message settles: streaming words never ask the host again. */
+export function nativeChatFindSettledKey(items: readonly AgentJournalRenderItem[]): string {
+  let count = 0
+  let last = ''
+  for (const item of items) {
+    if (nativeChatFindIsSettled(item)) {
+      count++
+      last = `${item.itemId}:${item.revision}`
+    }
+  }
+  return `${count}:${last}`
 }
 
 /** Host matches and drawn-only matches (tool, reasoning, live text) in one order. */

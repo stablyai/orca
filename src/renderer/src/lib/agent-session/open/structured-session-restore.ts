@@ -18,6 +18,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
+import { answersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 
 export const STRUCTURED_SESSION_RESTORE_TIMEOUT_MS = 5_000
@@ -105,7 +106,11 @@ export async function revealStructuredSession(target: {
     const request = callRuntimeRpc<AgentSessionRevealReply>(
       host,
       'agentSession.reveal',
-      { sessionId: target.sessionId },
+      // A shared agent's host moves only the asking window, never its owner's.
+      {
+        sessionId: target.sessionId,
+        ...(answersAsTeammateDevice(host) && { navigation: 'caller' })
+      },
       {
         timeoutMs: STRUCTURED_SESSION_RESTORE_TIMEOUT_MS,
         admissionSignal: target.admissionSignal,

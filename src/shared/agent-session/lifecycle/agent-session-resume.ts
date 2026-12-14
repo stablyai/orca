@@ -17,6 +17,7 @@ export const RESUMABLE_TUI_AGENTS = [
   'qoder',
   'qoder-cn',
   'qwen-code',
+  'gemini',
   'antigravity',
   'opencode',
   'opencode2',
@@ -88,7 +89,7 @@ export function isPaneSleepRecord(record: Pick<SleepingAgentSessionRecord, 'orig
   return record.origin === undefined || record.origin === 'worktree-sleep'
 }
 
-/** Only host-wake sleep records count: live/quit panes restore themselves, and tab-open-only panes wait for their tab. */
+/** Only host-wake sleep records count: live/quit panes restore themselves, and done or tab-open-only panes wait for their tab. */
 export function hasSleptAgentToWake(
   records: Record<string, SleepingAgentSessionRecord> | undefined,
   worktreeId: string
@@ -97,6 +98,7 @@ export function hasSleptAgentToWake(
     (record) =>
       record.worktreeId === worktreeId &&
       isPaneSleepRecord(record) &&
+      record.state !== 'done' &&
       record.restoreOnTabOpenOnly !== true
   )
 }
@@ -210,6 +212,7 @@ export function extractAgentProviderSession(
       const id = readSessionId(payload, ['session_id'])
       return id ? withTranscriptPath({ key: 'session_id', id }, payload) : null
     }
+    case 'gemini':
     case 'droid':
     // Why: Kimi Code posts a Claude-shaped `session_id` (e.g. session_<uuid>).
     // falls through
@@ -295,6 +298,13 @@ export type SavedResumeDecision = {
   verdict: 'admitted' | 'chat-home' | 'chat-writing' | 'unverifiable'
 }
 
+/** Antigravity terminal opened on its current login because the selected account could not be restored. */
+export type AntigravityTerminalAccountNotice = {
+  selectedAccount?: string
+  actualAccount?: string
+  reason: string
+}
+
 /** Effective facts of a terminal launch; a refused shell carries no rejected agent metadata. */
 export type TerminalLaunchResult = {
   savedResumeDecision?: SavedResumeDecision
@@ -305,6 +315,7 @@ export type TerminalLaunchResult = {
   launchAgent?: TuiAgent
   launchToken?: string
   resumeProviderSession?: AgentProviderSessionMetadata
+  antigravityAccountNotice?: AntigravityTerminalAccountNotice
 }
 
 /** Runtime-only source shared by copies of one saved startup. Never persisted or sent to a host. */
@@ -326,6 +337,11 @@ export function terminalLaunchFacts(result: TerminalLaunchResult): TerminalLaunc
     ...(result.launchConfig ? { launchConfig: result.launchConfig } : {}),
     ...(result.launchAgent ? { launchAgent: result.launchAgent } : {}),
     ...(result.launchToken ? { launchToken: result.launchToken } : {}),
-    ...(result.resumeProviderSession ? { resumeProviderSession: result.resumeProviderSession } : {})
+    ...(result.resumeProviderSession
+      ? { resumeProviderSession: result.resumeProviderSession }
+      : {}),
+    ...(result.antigravityAccountNotice
+      ? { antigravityAccountNotice: result.antigravityAccountNotice }
+      : {})
   }
 }

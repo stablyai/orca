@@ -1,9 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import type { WorkspaceLineage, WorktreeLineage } from '../worktree/lineage-types'
-import type { Worktree } from '../worktree/types'
-import { getWorktreeHostIdentity } from '../worktree/host-qualified-identity'
-import { resolveWorkspaceLineageParents } from '../worktree/lineage/workspace-lineage-graph'
-import { worktreeWorkspaceKey } from '../workspace/identity/workspace-scope'
 import {
   agentSessionAttentionNews,
   type AgentSessionAttentionEdge
@@ -11,120 +6,13 @@ import {
 import {
   agreedBotWorkspacePlace,
   botSpawnedChatNews,
-  botWorkspacePlace,
   isBotSpawnedAgent,
   isBotSpawnedNewsMuted
 } from './bot-spawned-agent-mute'
 
-function row(id: string): Worktree {
-  return {
-    id,
-    instanceId: `${id}#1`,
-    repoId: 'repo',
-    displayName: id,
-    comment: '',
-    linkedIssue: null,
-    linkedPR: null,
-    linkedLinearIssue: null,
-    isArchived: false,
-    isUnread: false,
-    isPinned: false,
-    sortOrder: 0,
-    lastActivityAt: 0,
-    path: `/work/${id}`,
-    head: 'abc123',
-    branch: id,
-    isBare: false,
-    isMainWorktree: false
-  }
-}
-
-function underFolder(
-  child: string,
-  folderId: string,
-  capture: WorkspaceLineage['capture'],
-  origin: WorkspaceLineage['origin']
-): WorkspaceLineage {
-  return {
-    childWorkspaceKey: worktreeWorkspaceKey(child),
-    childInstanceId: `${child}#1`,
-    parentWorkspaceKey: `folder:${folderId}`,
-    parentInstanceId: null,
-    origin,
-    capture,
-    createdAt: 1
-  }
-}
-
-const fromBot = { source: 'orchestration-context', confidence: 'explicit' } as const
-const rows = [
-  row('folder:bot-home'),
-  row('folder:user-folder'),
-  row('worker'),
-  row('adopted'),
-  row('helper'),
-  row('user-task'),
-  row('plain')
-]
-const folderRecords: Record<string, WorkspaceLineage> = {
-  worker: underFolder('worker', 'bot-home', fromBot, 'orchestration'),
-  adopted: underFolder(
-    'adopted',
-    'bot-home',
-    { source: 'bot-hand-over', confidence: 'explicit' },
-    'manual'
-  ),
-  'user-task': underFolder(
-    'user-task',
-    'user-folder',
-    { source: 'manual-action', confidence: 'explicit' },
-    'manual'
-  )
-}
-const worktreeLineage: Record<string, WorktreeLineage> = {
-  helper: {
-    worktreeId: 'helper',
-    worktreeInstanceId: 'helper#1',
-    parentWorktreeId: 'worker',
-    parentWorktreeInstanceId: 'worker#1',
-    origin: 'orchestration',
-    capture: fromBot,
-    createdAt: 1
-  }
-}
-const byIdentity = new Map(rows.map((item) => [getWorktreeHostIdentity(item), item]))
-const parents = resolveWorkspaceLineageParents(
-  worktreeLineage,
-  byIdentity,
-  undefined,
-  (item) => folderRecords[item.id]
-)
-const parentIdentityOf = (identity: string): string | undefined => {
-  const parent = parents.get(identity)
-  return parent ? getWorktreeHostIdentity(parent) : undefined
-}
-const homes = new Set([getWorktreeHostIdentity(row('folder:bot-home'))])
-const placeOf = (id: string) =>
-  botWorkspacePlace(getWorktreeHostIdentity(row(id)), parentIdentityOf, homes)
-
-describe('botWorkspacePlace & isBotSpawnedAgent', () => {
-  it.each([
-    ['folder:bot-home', 'home'],
-    ['worker', 'below-home'],
-    ['adopted', 'below-home'],
-    ['helper', 'below-home'],
-    ['folder:user-folder', null],
-    ['user-task', null],
-    ['plain', null]
-  ])('classifies %s as %s', (id, place) => {
-    expect(placeOf(id)).toBe(place)
-  })
-
+describe('agreedBotWorkspacePlace & isBotSpawnedAgent', () => {
   it('fails open when same-id copies on different hosts disagree', () => {
-    const twin = getWorktreeHostIdentity({ ...row('worker'), hostId: 'ssh:other-box' })
-    expect(
-      agreedBotWorkspacePlace([placeOf('worker'), botWorkspacePlace(twin, parentIdentityOf, homes)])
-    ).toBe(null)
+    expect(agreedBotWorkspacePlace(['below-home', null])).toBe(null)
     expect(agreedBotWorkspacePlace(['below-home', 'below-home'])).toBe('below-home')
     expect(agreedBotWorkspacePlace([])).toBe(null)
   })

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import {
@@ -30,7 +30,36 @@ export function useWorkspaceHandToBot(args: {
   const [seed, setSeed] = useState<HandToBotSeed | null>(null)
   const [newBotFor, setNewBotFor] = useState<{ row: Worktree; goal: string } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [collapseEpoch, setCollapseEpoch] = useState(0)
+  const [wasHidden, setWasHidden] = useState(controller.hidden)
+  if (controller.hidden !== wasHidden) {
+    setWasHidden(controller.hidden)
+    if (controller.hidden) {
+      setCollapseEpoch((epoch) => epoch + 1)
+    }
+  }
+  if (controller.hidden) {
+    if (target !== null) {
+      setTarget(null)
+    }
+    if (seed !== null) {
+      setSeed(null)
+    }
+    if (newBotFor !== null) {
+      setNewBotFor(null)
+    }
+    if (busy) {
+      setBusy(false)
+    }
+  }
+  const collapseEpochRef = useRef(collapseEpoch)
   const afterNewBot = useRef<(() => void) | null>(null)
+  useLayoutEffect(() => {
+    collapseEpochRef.current = collapseEpoch
+    if (controller.hidden) {
+      afterNewBot.current = null
+    }
+  }, [collapseEpoch, controller.hidden])
   // A late failure reads the menu as it is then, not as it was when Create was tapped.
   const menuOpen = useRef(false)
   useEffect(() => {
@@ -95,9 +124,17 @@ export function useWorkspaceHandToBot(args: {
             : undefined
         }
         onClose={() => {
+          if (collapseEpochRef.current !== collapseEpoch) {
+            return
+          }
           if (newBotFor) {
             const { row, goal } = newBotFor
-            afterNewBot.current = () => reopen(row, { goal })
+            const epoch = collapseEpoch
+            afterNewBot.current = () => {
+              if (collapseEpochRef.current === epoch) {
+                reopen(row, { goal })
+              }
+            }
           }
           setNewBotFor(null)
         }}
@@ -111,8 +148,14 @@ export function useWorkspaceHandToBot(args: {
             return
           }
           const { row, goal } = newBotFor
-          setNewBotFor(null)
+          const epoch = collapseEpoch
           controller.newBot.created()
+          if (collapseEpochRef.current !== epoch) {
+            // Complete the submitted handover without touching a newer sheet or navigating.
+            void handWorkspaceToBot({ client, row, bot, chat: 'home', goal })
+            return
+          }
+          setNewBotFor(null)
           // The picker comes back with the reason only once this sheet has gone.
           let closed = false
           let failed: (() => void) | null = null
@@ -121,6 +164,9 @@ export function useWorkspaceHandToBot(args: {
             failed?.()
           }
           void handWorkspaceToBot({ client, row, bot, chat: 'home', goal }).then((outcome) => {
+            if (collapseEpochRef.current !== epoch) {
+              return
+            }
             if (outcome.ok) {
               openChat(bot, outcome.sessionId)
               return
@@ -128,7 +174,7 @@ export function useWorkspaceHandToBot(args: {
             const failure = handToBotFailureLine(outcome, handToBotName(row), bot.name)
             // Only over the list as it was: a menu or sheet opened meanwhile keeps the screen.
             failed = () => {
-              if (!menuOpen.current) {
+              if (collapseEpochRef.current === epoch && !menuOpen.current) {
                 reopen(row, { goal, made: { bot, failure } })
               }
             }
@@ -155,24 +201,39 @@ export function useWorkspaceHandToBot(args: {
     reset: () => {
       setTarget(null)
       setSeed(null)
+      setBusy(false)
     },
-    sheet: (row: Worktree, onClose: () => void) =>
-      handBots && client ? (
+    sheet: (row: Worktree, onClose: () => void) => {
+      const epoch = collapseEpoch
+      return handBots && client ? (
         <WorkspaceHandToBotSheet
           row={row}
           rows={state.worktrees}
           listing={handBots}
           client={client}
           seed={seed}
-          onBusy={setBusy}
-          onNewBot={(goal) => closeMenuThen(() => setNewBotFor({ row, goal }))}
+          onBusy={(nextBusy) => {
+            if (collapseEpochRef.current === epoch) {
+              setBusy(nextBusy)
+            }
+          }}
+          onNewBot={(goal) =>
+            closeMenuThen(() => {
+              if (collapseEpochRef.current === epoch) {
+                setNewBotFor({ row, goal })
+              }
+            })
+          }
           onHandedOver={(bot, sessionId) => {
-            onClose()
-            openChat(bot, sessionId)
+            if (collapseEpochRef.current === epoch) {
+              onClose()
+              openChat(bot, sessionId)
+            }
           }}
           onClose={onClose}
         />
-      ) : null,
+      ) : null
+    },
     newBotSheet
   }
 }

@@ -45,7 +45,7 @@ export function getOptionalGitLabLinkFlag(
   const trimmed = value.trim()
   if (/^https?:\/\//i.test(trimmed)) {
     const link = parseGitLabIssueOrMRLink(trimmed)
-    if (link?.type === kind && Number.isSafeInteger(link.number) && link.number > 0) {
+    if (link?.type === kind) {
       return link.number
     }
     throw new RuntimeClientError('invalid_argument', badValueMessage(name, kind))

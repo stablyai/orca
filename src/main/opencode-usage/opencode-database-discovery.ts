@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import {
   wslGatedReaddir,
   wslGatedStat
@@ -98,13 +99,26 @@ export function compareOpenCodeClaimPriority(left: string, right: string): numbe
   return left < right ? -1 : left > right ? 1 : 0
 }
 
+// OpenCode writes in WAL mode, so new turns can change only the -wal until a checkpoint. An empty
+// -wal holds no frames (our read-only open leaves one behind), so it counts as absent.
 export async function getProcessedDatabaseInfo(
   dbPath: string
 ): Promise<OpenCodeUsageProcessedDatabase> {
-  const dbStat = await stat(dbPath)
+  const [dbStat, walStat] = await Promise.all([
+    stat(dbPath),
+    stat(`${dbPath}-wal`).catch((error: unknown) => {
+      if (isDefinitiveAbsence(error)) {
+        return null
+      }
+      throw error
+    })
+  ])
+  const wal = walStat && walStat.size > 0 ? walStat : null
   return {
     path: dbPath,
     mtimeMs: dbStat.mtimeMs,
-    size: dbStat.size
+    size: dbStat.size,
+    walMtimeMs: wal?.mtimeMs ?? null,
+    walSize: wal?.size ?? null
   }
 }

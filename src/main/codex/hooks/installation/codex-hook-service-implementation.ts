@@ -14,10 +14,7 @@ import { installCodexHooksRemote } from './codex-hook-remote-install'
 import { getManagedScript } from '../definitions/codex-hook-script'
 import { readCurrentCodexHookStatus } from '../reconciliation/codex-hook-status'
 import { readEveryKnownCodexHookHashes } from '../../trust/hooks/codex-hook-hash-lookup'
-import {
-  reconcileCodexHooks,
-  resolveCodexHookStatusHome
-} from '../reconciliation/codex-hook-reconcile'
+import { reconcileCodexHooks } from '../reconciliation/codex-hook-reconcile'
 import { cleanupLegacyManagedHookRepresentations } from '../reconciliation/codex-hook-legacy-cleanup'
 import { removeStaleWslRuntimeManagedHookTrustEntries } from '../../trust/hooks/codex-hook-trust-cleanup'
 import { runExclusivelyForRuntimeAndSystemTrustConfig } from '../../trust/hooks/codex-hook-trust-queue'
@@ -219,12 +216,9 @@ export class CodexHookService {
     } catch (error) {
       console.warn('[codex-hook-service] could not write the Codex hook script:', error)
     }
-    const failure = await reconcileCodexHooks({ convertOlderForms: true })
+    await reconcileCodexHooks({ convertOlderForms: true })
     await cleanupLegacyManagedHookRepresentations()
-    const status = this.getStatus()
-    return failure && resolveCodexHookStatusHome().kind === 'real'
-      ? { ...status, ...failure, state: 'error' }
-      : status
+    return this.getStatus()
   }
 
   // Managed accounts pass their own CODEX_HOME; plain terminal launches skip waiting for Codex's answer.

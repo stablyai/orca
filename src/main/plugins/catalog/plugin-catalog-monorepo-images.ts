@@ -3,6 +3,7 @@ import {
   type PluginMarketplaceEntry
 } from '../../../shared/plugins/catalog/plugin-marketplace'
 import { catalogImagesFromManifest } from '../../../shared/plugins/images/plugin-manifest-catalog-images'
+import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import {
   catalogImageDigest,
   catalogImageHeader,
@@ -74,7 +75,7 @@ function parseManifest(bytes: Buffer, manifests?: WeakMap<Uint8Array, unknown>):
   }
   let manifest: unknown = null
   try {
-    manifest = JSON.parse(bytes.toString('utf8'))
+    manifest = parseJsonWithoutByteOrderMark(bytes.toString('utf8'))
   } catch {
     manifest = null
   }

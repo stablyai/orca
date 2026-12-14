@@ -5,7 +5,10 @@ import { cn } from '@/lib/class-names'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { DeleteWorktreeChangesFileList } from './DeleteWorktreeChangesFileList'
+import {
+  DeleteWorktreeChangesFileList,
+  deleteWorktreeUnsavedLossText
+} from './DeleteWorktreeChangesFileList'
 import { DeleteWorktreeLocalFilesList } from './DeleteWorktreeLocalFilesHint'
 import type {
   DeleteWorktreeChangeCheckState,
@@ -148,13 +151,9 @@ export function DeleteWorktreeLineageRow({
     if (uncommittedText) {
       statusSegments.push({ text: uncommittedText, tone: 'danger' })
     }
-    if (hasUnsaved) {
-      statusSegments.push({
-        text: t('worktree.delete.loss.unsavedShort', '{{count}} unsaved', {
-          count: row.unsaved.length
-        }),
-        tone: 'warning'
-      })
+    const unsavedLossText = hasUnsaved ? deleteWorktreeUnsavedLossText(row.unsaved.length, t) : null
+    if (unsavedLossText) {
+      statusSegments.push({ text: unsavedLossText, tone: 'warning' })
     }
     if (hasNotChecked) {
       statusSegments.push({

@@ -1,7 +1,6 @@
-import { shallow } from 'zustand/shallow'
+import { shallow, useShallow } from '@/store/shallow'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useEffect, useMemo, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../../../store/index'
 import { buildStatusMap } from '../../../../../shared/git/status/git-path-decoration'
 import '@/lib/workspace/ownership/connection-context'
@@ -37,6 +36,8 @@ import type { GitFileStatus } from '../../../../../shared/git/status/git-status-
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
+import type { TabPinOptions } from '@/store/slices/tabs/tabs-slice-contract'
+import { appStoreActions } from '@/store/actions'
 
 const isWindows = navigator.userAgent.includes('Windows')
 export const isMacOs = navigator.userAgent.includes('Mac')
@@ -69,8 +70,8 @@ export type TabBarRuntimeModel = {
   mobileEmulatorEnabled: boolean
   showMobileEmulatorIntroCallout: boolean
   unifiedTabs: readonly Tab[]
-  pinTab: (tabId: string) => void
-  unpinTab: (tabId: string) => void
+  pinTab: (tabId: string, opts?: TabPinOptions) => void
+  unpinTab: (tabId: string, opts?: TabPinOptions) => void
   defaultWindowsShell: string
   defaultWindowsPowerShellImplementation: ReturnType<
     typeof resolveWindowsPowerShellImplementationSetting
@@ -116,9 +117,11 @@ export function useTabBarRuntimeModel({
     return repo && isFolderRepo(repo) ? EMPTY_GIT_STATUS_ENTRIES : entries
   })
   const unifiedTabs = useAppStore((s) => s.unifiedTabsByWorktree[worktreeId] ?? EMPTY_UNIFIED_TABS)
-  const pinTab = useAppStore((s) => s.pinTab)
-  const unpinTab = useAppStore((s) => s.unpinTab)
-  const activeGroupIdForWorktree = useAppStore((s) => s.activeGroupIdByWorktree[worktreeId])
+  const pinTab = appStoreActions.pinTab
+  const unpinTab = appStoreActions.unpinTab
+  const activeGroupIdForWorktree = useAppStore((s) =>
+    groupId ? undefined : s.activeGroupIdByWorktree[worktreeId]
+  )
   const defaultWindowsShell = useAppStore(
     (s) => s.settings?.terminalWindowsShell ?? 'powershell.exe'
   )
@@ -262,7 +265,7 @@ export function useTabBarRuntimeModel({
       ] as const
     }, shallow)
   // Why: tab-wide launch/title hints are safe only before split; gate the view-mode toggle to the active leaf's agent.
-  const toggleTabViewMode = useAppStore((s) => s.toggleTabViewMode)
+  const toggleTabViewMode = appStoreActions.toggleTabViewMode
   // Why: every retained TabBar observes the same hot maps; one selector shares their projections.
   const { tabAgentTypesByTabId, nativeChatTabWideFallbackUnsafeTabsById } = useAppStore(
     useShallow(selectTabBarAgentProjections)
