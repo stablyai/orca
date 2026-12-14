@@ -29,7 +29,6 @@ import {
   readPendingCheckpoint,
   readPromptBindingPayloadHash,
   readTerminalPromptBindingHash,
-  replayStableCallerParams,
   shouldObserveCompletedMutation,
   stripMutationReplayNudge
 } from './orchestration-mutation-receipt'
@@ -87,16 +86,15 @@ export class OrchestrationMutationExecutor {
       }
       return await invoke()
     }
-    const { db, callerFingerprint } = await openMutationReceiptAccess(
+    const { db, callerFingerprint, basePayloadHash } = await openMutationReceiptAccess(
       this.runtime,
       request.method,
       params,
       requestId,
       requireExisting,
-      callerFingerprintOverride
+      callerFingerprintOverride,
+      caller
     )
-    const stableParams = replayStableCallerParams(this.runtime, params, caller, request.method)
-    const basePayloadHash = hashCanonical({ method: request.method, params: stableParams })
     const key = `${callerFingerprint}:${requestId}`
     const isPromptMutation = isTerminalPromptMutation(request.method, params)
     const existingPromptReceipt = isPromptMutation
