@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
-// Pre-upload verification helpers for Azure-signed Windows twin installers.
+// Pre-upload verification helpers for Azure-signed Windows x64 twin installers.
 // Checks packaged app-update.yml dual publishers, app.asar package.json signing marker,
-// PE architecture, exact electron-updater@6.8.12 CN matching, and R2 path isolation.
+// x64 PE architecture, exact builder-util-runtime DN CN matching, and R2 path isolation.
 
 import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -14,166 +14,20 @@ export const EXPECTED_BRIDGE_PUBLISHERS = ['SignPath Foundation', AZURE_EXPECTED
 const MAX_ASAR_BYTES = 250 * 1024 * 1024
 const STABLE_TAG_RE = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 const RUN_ID_RE = /^[0-9]+$/
+const X64_PE_MACHINE = 0x8664
+const X64_INSTALLER_FILENAME = 'orca-windows-setup.exe'
 
-const strictUtf8Decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
-
-function utf8SequenceLength(leadByte) {
-  if (leadByte < 0x80) {
-    return 1
-  }
-  if (leadByte >= 0xc2 && leadByte <= 0xdf) {
-    return 2
-  }
-  if (leadByte >= 0xe0 && leadByte <= 0xef) {
-    return 3
-  }
-  if (leadByte >= 0xf0 && leadByte <= 0xf4) {
-    return 4
-  }
-  return 0
-}
-
-function tryDecodeUtf8(bytes) {
-  try {
-    return strictUtf8Decoder.decode(bytes)
-  } catch {
-    return null
-  }
-}
-
-function decodeEscapedBytes(bytes) {
-  let result = ''
-  let i = 0
-  while (i < bytes.length) {
-    const length = utf8SequenceLength(bytes[i])
-    const decoded =
-      length === 0 || i + length > bytes.length
-        ? null
-        : tryDecodeUtf8(bytes.subarray(i, i + length))
-    if (decoded == null) {
-      result += String.fromCharCode(bytes[i])
-      i += 1
-    } else {
-      result += decoded
-      i += length
-    }
-  }
-  return result
-}
-
-/** Mirrored from builder-util-runtime@9.7.1 (used by electron-updater@6.8.12). */
-export function parseDistinguishedNameForUpdater(seq) {
-  if (typeof seq !== 'string') {
+export function parseDistinguishedNameForUpdater(subject) {
+  if (typeof subject !== 'string') {
     return new Map()
   }
-  let quoted = false
-  let key = null
-  let token = ''
-  let nextNonSpace = 0
-  const trimmed = seq.trim()
-  const result = new Map()
-  for (let i = 0; i <= trimmed.length; i += 1) {
-    if (i === trimmed.length) {
-      if (key !== null) {
-        result.set(key, token)
-      }
-      break
-    }
-    const ch = trimmed[i]
-    if (quoted) {
-      if (ch === '"') {
-        quoted = false
-        continue
-      }
-    } else {
-      if (ch === '"') {
-        quoted = true
-        continue
-      }
-      if (ch === '\\') {
-        const hexPairs = /^(?:\\[0-9a-fA-F]{2})+/.exec(trimmed.slice(i))
-        if (hexPairs == null) {
-          i += 1
-          token += trimmed[i] ?? ''
-        } else {
-          i += hexPairs[0].length - 1
-          token += decodeEscapedBytes(Buffer.from(hexPairs[0].replace(/\\/g, ''), 'hex'))
-        }
-        continue
-      }
-      if (key === null && ch === '=') {
-        key = token
-        token = ''
-        continue
-      }
-      if (ch === ',' || ch === ';' || ch === '+') {
-        if (key !== null) {
-          result.set(key, token)
-        }
-        key = null
-        token = ''
-        continue
-      }
-    }
-    if (ch === ' ' && !quoted) {
-      if (token.length === 0) {
-        continue
-      }
-      if (i > nextNonSpace) {
-        let j = i
-        while (trimmed[j] === ' ') {
-          j += 1
-        }
-        nextNonSpace = j
-      }
-      if (
-        nextNonSpace >= trimmed.length ||
-        trimmed[nextNonSpace] === ',' ||
-        trimmed[nextNonSpace] === ';' ||
-        (key === null && trimmed[nextNonSpace] === '=') ||
-        (key !== null && trimmed[nextNonSpace] === '+')
-      ) {
-        i = nextNonSpace - 1
-        continue
-      }
-    }
-    token += ch
-  }
-  return result
+  const { parseDn } = createRequire(import.meta.url)('builder-util-runtime')
+  return parseDn(subject)
 }
 
-export function verifyAzureSignatureRecord(
-  sig,
-  { label = 'binary', expectedCn = AZURE_EXPECTED_PUBLISHER_CN } = {}
-) {
-  const statusOk = sig?.status === 'Valid' || sig?.Status === 0 || sig?.Status === 'Valid'
-  if (!statusOk) {
-    throw new Error(
-      `${label}: Authenticode status is not Valid (got ${sig?.status ?? sig?.Status})`
-    )
-  }
-  const subject = sig?.signerSubject ?? sig?.SignerCertificate?.Subject ?? ''
-  const cn = parseDistinguishedNameForUpdater(subject).get('CN')
-  if (cn !== expectedCn) {
-    throw new Error(`${label}: signer CN mismatch (expected "${expectedCn}", got "${cn ?? ''}")`)
-  }
-  const hasTimestamp =
-    sig?.hasTimestamp === true ||
-    (sig?.TimeStamperCertificate != null && typeof sig.TimeStamperCertificate === 'object')
-  if (!hasTimestamp) {
-    throw new Error(`${label}: missing RFC 3161 TimeStamperCertificate`)
-  }
-  return { cn, subject }
-}
-
-function parseAppUpdateYaml(raw) {
-  const require = createRequire(import.meta.url)
-  const { parse } = require('yaml')
-  return parse(raw)
-}
-
-export function verifyAppUpdateYmlContent(rawYaml, { arch }) {
-  const parsed = parseAppUpdateYaml(rawYaml)
+export function verifyAppUpdateYmlContent(rawYaml) {
+  const { parse } = createRequire(import.meta.url)('yaml')
+  const parsed = parse(rawYaml)
   if (!parsed || typeof parsed !== 'object') {
     throw new Error('resources/app-update.yml is not a YAML object')
   }
@@ -183,11 +37,6 @@ export function verifyAppUpdateYmlContent(rawYaml, { arch }) {
   if (JSON.stringify(parsed.publisherName) !== JSON.stringify(EXPECTED_BRIDGE_PUBLISHERS)) {
     throw new Error(
       `resources/app-update.yml publisherName mismatch: expected ${JSON.stringify(EXPECTED_BRIDGE_PUBLISHERS)}, got ${JSON.stringify(parsed.publisherName)}`
-    )
-  }
-  if (arch === 'arm64' && parsed.channel !== 'latest-arm64') {
-    throw new Error(
-      `resources/app-update.yml arm64 channel mismatch: expected "latest-arm64", got "${parsed.channel}"`
     )
   }
   return parsed
@@ -210,7 +59,7 @@ export function verifyAsarPackageJson(pkg, { expectedVersion, expectedSigningPro
   return pkg
 }
 
-export function readPeMachineFromBuffer(buf, label = 'PE') {
+function readPeMachineFromBuffer(buf, label = 'Orca.exe') {
   if (!Buffer.isBuffer(buf) || buf.length < 64) {
     throw new Error(`${label}: file too small to be a PE binary`)
   }
@@ -227,31 +76,16 @@ export function readPeMachineFromBuffer(buf, label = 'PE') {
   return buf.readUInt16LE(peOffset + 4)
 }
 
-export function verifyPeMachine(buf, arch, label = 'Orca.exe') {
-  const machine = readPeMachineFromBuffer(buf, label)
-  const expected = arch === 'arm64' ? 0xaa64 : 0x8664
-  if (machine !== expected) {
-    throw new Error(
-      `${label}: PE machine mismatch for ${arch} (got 0x${machine.toString(16)}, expected 0x${expected.toString(16)})`
-    )
-  }
-  return machine
-}
-
 export function verifyExtractedAzureTwinPayload({
   extractDir,
-  arch,
   expectedVersion,
   expectedSigningProvider = 'azure'
 }) {
-  if (arch !== 'x64' && arch !== 'arm64') {
-    throw new Error(`Unsupported architecture "${arch}"; expected x64 or arm64`)
-  }
   const appUpdatePath = join(extractDir, 'resources', 'app-update.yml')
   if (!existsSync(appUpdatePath)) {
     throw new Error(`Missing ${appUpdatePath} in extracted payload`)
   }
-  const appUpdate = verifyAppUpdateYmlContent(readFileSync(appUpdatePath, 'utf8'), { arch })
+  const appUpdate = verifyAppUpdateYmlContent(readFileSync(appUpdatePath, 'utf8'))
 
   const asarPath = join(extractDir, 'resources', 'app.asar')
   if (!existsSync(asarPath)) {
@@ -261,7 +95,7 @@ export function verifyExtractedAzureTwinPayload({
   if (asarSize > MAX_ASAR_BYTES) {
     throw new Error(`app.asar unexpectedly large (${asarSize} bytes) — check build contamination`)
   }
-  // Use @electron/asar lazily so verify-cn and r2-keys stay dependency-free on minimal runners.
+  // Load @electron/asar lazily so r2-keys stays dependency-free on minimal runners.
   const { extractFile, listPackage } = createRequire(import.meta.url)('@electron/asar')
   const asarEntries = listPackage(asarPath).map((entry) =>
     entry.replace(/\\/g, '/').replace(/^\/+/, '')
@@ -286,28 +120,29 @@ export function verifyExtractedAzureTwinPayload({
   } finally {
     closeSync(peFd)
   }
-  const machine = verifyPeMachine(pePrefix, arch, 'Orca.exe')
+  const machine = readPeMachineFromBuffer(pePrefix, 'Orca.exe')
+  if (machine !== X64_PE_MACHINE) {
+    throw new Error(
+      `Orca.exe: PE machine mismatch for x64 (got 0x${machine.toString(16)}, expected 0x${X64_PE_MACHINE.toString(16)})`
+    )
+  }
   return { appUpdate, version: pkg.version, signingProvider: pkg.orcaSigningProvider, machine }
 }
 
 /**
- * Computes R2 object keys for Azure twin uploads while enforcing strict isolation from
+ * Computes R2 object keys for Azure x64 twin uploads while enforcing strict isolation from
  * SignPath installers and all updater manifests (latest*.yml / stable*.yml).
  */
-export function buildTwinR2Keys({ mode, tag, runId, arch }) {
-  if (arch !== 'x64' && arch !== 'arm64') {
-    throw new Error(`Unsupported architecture "${arch}"`)
-  }
-  const exeName = arch === 'arm64' ? 'orca-windows-setup-arm64.exe' : 'orca-windows-setup.exe'
+export function buildTwinR2Keys({ mode, tag, runId }) {
   let keys
   if (mode === 'release') {
     if (!STABLE_TAG_RE.test(String(tag ?? ''))) {
       throw new Error(`Refusing non-stable release tag "${tag}" for Azure twin R2 upload`)
     }
     keys = {
-      exeName,
-      versionedExeKey: `releases/${tag}/azure/${exeName}`,
-      latestExeKey: `latest/azure/${exeName}`,
+      exeName: X64_INSTALLER_FILENAME,
+      versionedExeKey: `releases/${tag}/azure/${X64_INSTALLER_FILENAME}`,
+      latestExeKey: `latest/azure/${X64_INSTALLER_FILENAME}`,
       versionedMetaKey: `releases/${tag}/azure/release.json`,
       latestMetaKey: 'latest/azure/release.json'
     }
@@ -316,8 +151,8 @@ export function buildTwinR2Keys({ mode, tag, runId, arch }) {
       throw new Error(`Invalid runId "${runId}" for Azure twin test R2 upload`)
     }
     keys = {
-      exeName,
-      versionedExeKey: `test/azure-twin/${runId}/${exeName}`,
+      exeName: X64_INSTALLER_FILENAME,
+      versionedExeKey: `test/azure-twin/${runId}/${X64_INSTALLER_FILENAME}`,
       latestExeKey: null,
       versionedMetaKey: `test/azure-twin/${runId}/metadata.json`,
       latestMetaKey: null
@@ -376,9 +211,9 @@ export function main(argv = process.argv.slice(2)) {
   const { positional, flags } = parseCliArgs(rest)
   if (command === 'verify-extracted') {
     const [extractDir] = positional
-    if (!extractDir || !flags.arch) {
+    if (!extractDir) {
       console.error(
-        'Usage: verify-windows-azure-twin.mjs verify-extracted <extractDir> --arch <x64|arm64> [--version <ver>] [--signing-provider <azure|skip>]'
+        'Usage: verify-windows-azure-twin.mjs verify-extracted <extractDir> [--version <ver>] [--signing-provider <azure|skip>]'
       )
       return 2
     }
@@ -386,12 +221,11 @@ export function main(argv = process.argv.slice(2)) {
       flags['signing-provider'] === 'skip' ? null : flags['signing-provider'] || 'azure'
     const result = verifyExtractedAzureTwinPayload({
       extractDir: resolve(extractDir),
-      arch: flags.arch,
       expectedVersion: flags.version || undefined,
       expectedSigningProvider
     })
     console.log(
-      `[verify-windows-azure-twin] OK: arch=${flags.arch} version=${result.version} ` +
+      `[verify-windows-azure-twin] OK: version=${result.version} ` +
         `signingProvider=${result.signingProvider ?? '<unmarked>'} pe=0x${result.machine.toString(16)} ` +
         `publishers=${JSON.stringify(result.appUpdate.publisherName)}`
     )
@@ -414,8 +248,7 @@ export function main(argv = process.argv.slice(2)) {
     const keys = buildTwinR2Keys({
       mode: flags.mode,
       tag: flags.tag,
-      runId: flags['run-id'],
-      arch: flags.arch
+      runId: flags['run-id']
     })
     console.log(JSON.stringify(keys))
     return 0

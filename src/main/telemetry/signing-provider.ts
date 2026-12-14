@@ -1,77 +1,83 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 
 export type WindowsSigningProvider = 'signpath' | 'azure' | 'unsigned'
 
-let cachedProvider: WindowsSigningProvider | null = null
-let pendingRead: Promise<WindowsSigningProvider> | null = null
+let memoizedRead: Promise<WindowsSigningProvider> | undefined
 
 export function parseWindowsSigningProvider(raw: unknown): WindowsSigningProvider {
-  if (raw === 'signpath' || raw === 'azure' || raw === 'unsigned') {
-    return raw
-  }
-  return 'unsigned'
+  return raw === 'signpath' || raw === 'azure' || raw === 'unsigned' ? raw : 'unsigned'
 }
 
-async function readMarkerFromAppPath(appPath: string | null): Promise<WindowsSigningProvider> {
+async function readMarker(appPath: string | null): Promise<WindowsSigningProvider> {
   if (!appPath) {
     return 'unsigned'
   }
   try {
-    const raw = await readFile(join(appPath, 'package.json'), 'utf8')
-    const parsed: unknown = JSON.parse(raw)
+    const parsed: unknown = JSON.parse(await readFile(join(appPath, 'package.json'), 'utf8'))
     if (parsed && typeof parsed === 'object' && 'orcaSigningProvider' in parsed) {
       return parseWindowsSigningProvider(parsed.orcaSigningProvider)
     }
   } catch {
-    // Missing or unreadable packaged metadata falls back to unsigned without impacting telemetry.
+    // Missing or unreadable packaged metadata falls back to unsigned.
   }
   return 'unsigned'
 }
 
-/** Asynchronously reads the build-time Windows signing provider stamped in app.asar/package.json. */
-export async function readWindowsSigningProvider(options?: {
+/** Memoised async read of the build-time Windows signing marker in app.asar/package.json. */
+export function readWindowsSigningProvider(options?: {
   platform?: NodeJS.Platform
   appPath?: string | null
 }): Promise<WindowsSigningProvider | undefined> {
   const platform = options?.platform ?? process.platform
   if (platform !== 'win32') {
-    return undefined
+    return Promise.resolve(undefined)
   }
   if (options && 'appPath' in options) {
-    return readMarkerFromAppPath(options.appPath ?? null)
+    return readMarker(options.appPath ?? null)
   }
-  if (cachedProvider !== null) {
-    return cachedProvider
-  }
-  if (!pendingRead) {
+  if (!memoizedRead) {
     const appEnv = hasAppEnvironment() ? getAppEnvironment() : null
     const appPath = typeof appEnv?.getAppPath === 'function' ? appEnv.getAppPath() : null
-    pendingRead = readMarkerFromAppPath(appPath).then((provider) => {
-      cachedProvider = provider
-      return provider
-    })
+    memoizedRead = readMarker(appPath)
   }
-  return pendingRead
+  return memoizedRead
 }
 
-export function warmWindowsSigningProvider(): void {
-  if (process.platform === 'win32' && cachedProvider === null && !pendingRead) {
-    void readWindowsSigningProvider()
-  }
-}
-
-export function getCachedWindowsSigningProvider(
+/** Strips renderer-supplied signing_provider off Windows so callers cannot spoof it. */
+export function stripNonWindowsSigningProvider(
+  props: Readonly<Record<string, unknown>>,
   platform: NodeJS.Platform = process.platform
-): WindowsSigningProvider | undefined {
-  if (platform !== 'win32') {
-    return undefined
+): Record<string, unknown> {
+  if (platform === 'win32' || !('signing_provider' in props)) {
+    return { ...props }
   }
-  return cachedProvider ?? undefined
+  const { signing_provider: _ignored, ...rest } = props
+  return rest
 }
 
-export function _resetWindowsSigningProviderCacheForTests(): void {
-  cachedProvider = null
-  pendingRead = null
+export function mergeAppOpenedProps(
+  callerProps: Readonly<Record<string, unknown>>,
+  settings: GlobalSettings
+): Record<string, unknown> {
+  return {
+    ...stripNonWindowsSigningProvider(callerProps),
+    agent_dashboard_enabled: settings.experimentalAgentDashboardPopout === true,
+    bun_aot_runtime_enabled: settings.experimentalBunAotRuntime === true,
+    automatic_account_switching: settings.automaticAccountSwitching === true
+  }
+}
+
+export function withAppOpenedSigningProvider(
+  emit: (extra: { signing_provider?: WindowsSigningProvider }) => void
+): void {
+  if (process.platform === 'win32') {
+    void readWindowsSigningProvider().then((provider) =>
+      emit(provider ? { signing_provider: provider } : {})
+    )
+    return
+  }
+  emit({})
 }

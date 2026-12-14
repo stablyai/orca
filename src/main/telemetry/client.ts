@@ -38,7 +38,7 @@ import {
   trackedDashboardActiveDays
 } from './agent-dashboard-active-days'
 import { commonPropsSchema, validate } from './validator'
-import { mergeAppOpenedProps, resetAppOpenedForSession, runAppOpenedOnce } from './app-opened-props'
+import { mergeAppOpenedProps, withAppOpenedSigningProvider } from './signing-provider'
 import { setRolloutInstallId } from '../updater/rollout/rollout-flags'
 
 export { shouldOptOutSdkAtInit } from './posthog-transport'
@@ -70,6 +70,9 @@ let stopObservingTeamCapabilities: (() => void) | null = null
 
 const telemetryAdmissionListeners = new Set<() => void>()
 
+// Banner resolution gates first app_opened; mark and emit atomically.
+let appOpenedTrackedThisSession = false
+
 export function initTelemetry(store: Store, scheduleStart: postHogStart.StartScheduler): void {
   // Retain Store even for contributor builds so opt-out persists.
   storeRef = store
@@ -79,7 +82,7 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
   resetEventSamplingForSession()
   shuttingDown = false
   // Reset banner/app-open gating each launch, not once per install.
-  resetAppOpenedForSession()
+  appOpenedTrackedThisSession = false
   trackedDashboardActiveDays.clear()
   protectedMilestones.bindSession(store, enqueueCapture, isTelemetryEnabled)
   postHogStart.resetStart()
@@ -328,11 +331,15 @@ export async function persistBannerAcknowledgeWithoutEmitting(): Promise<void> {
 }
 
 export function trackAppOpenedOnce(): void {
-  runAppOpenedOnce(() => {
-    // Repo count zero identifies the pre-repo cohort (onboarding-funnel-cohort-addendum.md).
-    const tracked = track('app_opened', { ...getCohortAtEmit() })
-    flushPickerAccepts(Date.now(), storeRef, track)
-    return tracked
+  if (appOpenedTrackedThisSession) {
+    return
+  }
+  withAppOpenedSigningProvider((signingProps) => {
+    if (!appOpenedTrackedThisSession) {
+      // Repo count zero identifies the pre-repo cohort (onboarding-funnel-cohort-addendum.md).
+      appOpenedTrackedThisSession = track('app_opened', { ...getCohortAtEmit(), ...signingProps })
+      flushPickerAccepts(Date.now(), storeRef, track)
+    }
   })
 }
 
