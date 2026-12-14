@@ -6,12 +6,14 @@ import { translate } from '@/i18n/i18n'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { openBotHomeTab, readBots } from '@/lib/bot-catalog'
 import type { Bot } from '../../../../shared/bot-types'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import {
   useNativeChatHarnessSwitch,
   type NativeChatHarnessSwitchControl
 } from '../native-chat/session/options/structured/use-native-chat-harness-switch'
 import { useConfirmBotHomeAgentSwitch } from './bot-home-chat-confirm'
+import { useBotForWorkspace } from './bot-workspace'
 
 /** Set in a bot's chat other than its Home Chat, where a switch leaves the bot's default alone. */
 export type BotChatSwitchScope = { botName: string; defaultAgent: string }
@@ -53,7 +55,6 @@ export function showChatOnlySwitchToast(
 
 /** The chat's harness switch: it asks first in the bot's Home Chat and notes it in the bot's other chats. */
 export function useBotChatHarnessSwitch(
-  bot: Bot | null,
   ownerWorktreeId: string | null | undefined,
   args: Parameters<typeof useNativeChatHarnessSwitch>[0]
 ): {
@@ -62,16 +63,13 @@ export function useBotChatHarnessSwitch(
 } {
   const control = useNativeChatHarnessSwitch(args)
   const { sessionId } = args
+  // The chat's own host: another host's bot can share its home id.
+  const bot = useBotForWorkspace(ownerWorktreeId ?? null, getRuntimeTargetHostId(args.target))
   const confirmHomeSwitch = useConfirmBotHomeAgentSwitch()
-  const inBotHome = bot !== null && !(ownerWorktreeId && isPersonWorkspaceKey(ownerWorktreeId))
-  // A teammate's own Home Chat never changes the bot's default, so it neither asks nor notes it.
-  const place = !inBotHome
-    ? null
-    : bot.chatSessionId === sessionId
-      ? bot.shareViewer
-        ? null
-        : 'home'
-      : 'other'
+  // A teammate's chats never change the bot's default, so they neither ask nor note it.
+  const ownersBot =
+    bot !== null && !bot.shareViewer && !(ownerWorktreeId && isPersonWorkspaceKey(ownerWorktreeId))
+  const place = !ownersBot ? null : bot.chatSessionId === sessionId ? 'home' : 'other'
   const botId = bot?.id
   const hostId = bot?.hostId
   const botName = bot?.name
@@ -105,7 +103,8 @@ export function useBotChatHarnessSwitch(
             : false
         }
         const saved = await switchTo(agent, options, modelLabel)
-        if (saved && botId && hostId) {
+        // Back on the bot's default, there is nothing to point out.
+        if (saved && botId && hostId && agent !== defaultAgent) {
           showChatOnlySwitchToast({ botId, hostId, botName, defaultAgent }, agent)
         }
         return saved

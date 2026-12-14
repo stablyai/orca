@@ -23,9 +23,10 @@ const toast = vi.hoisted(() =>
   )
 )
 const openBotHomeTab = vi.hoisted(() => vi.fn(async () => true))
-const bots = vi.hoisted((): { list: Bot[] } => ({ list: [] }))
+const bots = vi.hoisted((): { list: Bot[]; page: Bot | null } => ({ list: [], page: null }))
 vi.mock('sonner', () => ({ toast }))
 vi.mock('@/lib/bot-catalog', () => ({ openBotHomeTab, readBots: () => bots.list }))
+vi.mock('./bot-workspace', () => ({ useBotForWorkspace: () => bots.page }))
 vi.mock('../native-chat/session/options/structured/use-native-chat-harness-switch', () => ({
   useNativeChatHarnessSwitch: (): NativeChatHarnessSwitchControl => ({
     activeAgent: 'antigravity',
@@ -45,8 +46,8 @@ const bot = makeBot({
   chatSessionId: HOME
 })
 
-function useSwitch(sessionId: string, of: Bot = bot) {
-  return useBotChatHarnessSwitch(of, 'folder:fw-bot-builder', {
+function useSwitch(sessionId: string) {
+  return useBotChatHarnessSwitch('folder:fw-bot-builder', {
     sessionId,
     target: { kind: 'local' },
     activeAgent: 'antigravity',
@@ -61,6 +62,7 @@ const wrapper = ({ children }: { children: React.ReactNode }) => (
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   bots.list = [bot]
+  bots.page = bot
   const settings = { ...useAppStore.getState().settings!, skipBotAgentSwitchConfirm: false }
   useAppStore.setState({
     settings,
@@ -118,11 +120,12 @@ describe("switching the agent in a bot's Home Chat", () => {
     expect(switchTo).toHaveBeenCalledTimes(2)
   })
 
-  it('never asks for a model or effort change, or in a teammate’s Home Chat', async () => {
+  it('never asks for a model or effort change, and a teammate’s chats neither ask nor note', async () => {
     const own = renderHook(() => useSwitch(HOME), { wrapper })
     await act(() => own.result.current.harnessSwitch!.switchTo('antigravity', { effort: 'high' }))
     const shareViewer = { accountId: 'teammate', ownerName: 'Owner', teammates: [] }
-    const teammate = renderHook(() => useSwitch(HOME, { ...bot, shareViewer }), { wrapper })
+    bots.page = { ...bot, shareViewer }
+    const teammate = renderHook(() => useSwitch('side-session'), { wrapper })
     await act(() => teammate.result.current.harnessSwitch!.switchTo('claude'))
     expect(screen.queryByText(/Switch Bot Builder to /)).toBeNull()
     expect(switchTo).toHaveBeenCalledTimes(2)
