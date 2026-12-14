@@ -15,10 +15,36 @@ import type { StructuredAgentSessionRequestFailure } from '../native-chat/agent-
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { closeFinishedBotChat } from './bot-finished-chat-close'
+import { botHomeFolder } from './bot-home'
+import { linkBotOwnSkills } from './bot-own-skills'
 import { botOfSession } from './bot-session-tabs'
 import { createBotIdleItemChatRouter } from './bot-idle-item-chat'
 import { botSessionAgent } from './bot-preamble'
 import { noteBotGroupMemberReply } from './bot-group-latest'
+
+/**
+ * Windows Antigravity reads real copies of a bot's own skills instead of the skills/ link other
+ * agents get, so a skill the bot wrote during this turn reaches `.agents/skills/` only when a
+ * sync runs: turn end is that moment (the agent's next turn then reads the synced folder).
+ * Answers the sync it started, undefined when this bot takes no copies.
+ */
+export function syncCopiedOwnSkillsAfterTurn(
+  bot: Pick<Bot, 'id' | 'agent'>,
+  provider: string | undefined,
+  home: string,
+  platform: NodeJS.Platform = process.platform
+): Promise<void> | undefined {
+  if (platform !== 'win32') {
+    return undefined
+  }
+  const agent = botSessionAgent(bot.agent, provider)
+  if (agent !== 'antigravity') {
+    return undefined
+  }
+  return linkBotOwnSkills(home, { agent, platform }).catch((error: unknown) => {
+    console.warn("[bots] the bot's own skills could not be linked", bot.id, error)
+  })
+}
 
 /** A bot session's turn ended, its work too: settle the request it answered. */
 export function botTurnEnded(
@@ -35,6 +61,11 @@ export function botTurnEnded(
       if (bot) {
         void closeFinishedBotChat(runtime, bot.id, sessionId, 'task').catch((error: unknown) =>
           console.warn('[bots] could not close finished task chat', error)
+        )
+        void syncCopiedOwnSkillsAfterTurn(
+          bot,
+          readAgentSessionRecordStore()?.getRecord(sessionId)?.provider,
+          botHomeFolder(bot)
         )
       }
     })
