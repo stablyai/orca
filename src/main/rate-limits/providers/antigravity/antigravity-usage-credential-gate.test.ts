@@ -1,14 +1,17 @@
+import { spawnSync } from 'node:child_process'
 import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as nativeLinuxCredentials from '../../../antigravity/native-linux-credentials'
 import {
   agyCredentialPresence,
   type AgyCredentialPresence
 } from '../../../antigravity/agy-credential-presence'
 import { getProviderUsageErrorMessage } from '../../../../shared/agent-usage/status-copy/usage-error-copy'
+import type { WslResult } from '../../../wsl/execution/wsl-runner'
 import { fetchAntigravityRateLimits } from './antigravity-usage-fetcher'
+import { checkWslAntigravityUsageCredentials } from './antigravity-usage-credential-gate'
 
 vi.mock('../../../antigravity/native-file-credentials', () => ({
   antigravityUsesFileStoreAsync: vi.fn(async () => false)
@@ -72,6 +75,47 @@ it('skips spawning agy on Linux with missing secret-tool guidance (not locked-ke
   } finally {
     await rm(home, { recursive: true, force: true })
   }
+})
+
+describe.skipIf(process.platform === 'win32')('WSL usage credential gate slot resolution', () => {
+  let home: string
+  const root = () => path.join(home, '.gemini', 'antigravity-cli')
+  const write = (name: string) => writeFile(path.join(root(), name), '{}', { mode: 0o600 })
+  beforeEach(async () => {
+    home = await mkdtemp(path.join(tmpdir(), 'agy-wsl-gate-'))
+    await mkdir(root(), { recursive: true })
+  })
+  afterEach(async () => {
+    await rm(home, { recursive: true, force: true })
+  })
+
+  it('checks the login file the WSL guest flag selects and honors AGY_UNIFIED_LOGIN', async () => {
+    const check = (env: Record<string, string> = {}) =>
+      checkWslAntigravityUsageCredentials({
+        distro: 'Ubuntu',
+        wslLabel: 'WSL (Ubuntu)',
+        now: () => 0,
+        runWsl: async (spec): Promise<WslResult> => ({
+          code: spawnSync('sh', ['-c', spec.script ?? ''], { env: { HOME: home, ...env } }).status,
+          stdout: '',
+          stderr: '',
+          timedOut: false,
+          environmentResolved: true
+        })
+      })
+
+    await write('antigravity-oauth-token-unified')
+    expect((await check())?.usageMetadata?.failureKind).toBe('missing-credentials')
+
+    await write('antigravity-oauth-token-unified-session')
+    expect(await check()).toBeNull()
+
+    // With AGY_UNIFIED_LOGIN=0 reaching WSL, agy uses legacy even while the flag file exists.
+    await rm(path.join(root(), 'antigravity-oauth-token-unified'))
+    await write('antigravity-oauth-token')
+    expect((await check())?.usageMetadata?.failureKind).toBe('missing-credentials')
+    expect(await check({ AGY_UNIFIED_LOGIN: '0' })).toBeNull()
+  })
 })
 
 it.skipIf(process.platform === 'win32')(

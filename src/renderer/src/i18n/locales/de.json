@@ -14,7 +14,8 @@
       "versionUnreadable": "Orca konnte die OpenCode-Version nicht auslesen. Führe den konfigurierten OpenCode-Befehl mit --version aus, um die Ausgabe zu prüfen, oder lass die Modellauswahl weg."
     },
     "terminalPreparationFailed": "Das Terminal für {{value0}} konnte nicht geöffnet werden. Prüfe die Verbindung zum Arbeitsbereich und die Agenteneinstellungen und versuche es erneut.",
-    "terminalPromptFailed": "Orca hat ein Terminal für {{value0}} geöffnet, konnte aber deinen Prompt nicht übergeben. Sende den Prompt in diesem Terminal."
+    "terminalPromptFailed": "Orca hat ein Terminal für {{value0}} geöffnet, konnte aber deinen Prompt nicht übergeben. Sende den Prompt in diesem Terminal.",
+    "wakeHost": "Wecke diesen WSL-Host auf und versuche es erneut."
   },
   "csv": {
     "detectingDelimiter": "Trennzeichen wird erkannt…",
@@ -359,6 +360,14 @@
     "botWindow": {
       "offlineNotice": "Host ist offline. Aktionen sind erst nach Wiederverbindung verfügbar.",
       "offlineBot": "Offline-Bot"
+    },
+    "tabWindow": {
+      "deletedBotFallback": "Bot",
+      "unavailableWorkspaceFallback": "Arbeitsbereich",
+      "workspaceArchived": "Archiviert",
+      "botRemoved": "Bot gelöscht",
+      "botUnavailable": "Bot konnte nicht geladen werden",
+      "workspaceRemoved": "Quell-Arbeitsbereich entfernt"
     }
   },
   "app": {
@@ -933,7 +942,7 @@
       "elementCount": "{{count}} Elemente"
     },
     "signInImport": {
-      "title": "In {{browser}} bei {{site}} angemeldet?",
+      "title": "{{site}}-Anmeldung aus {{browser}} importieren?",
       "never": "Für diese Website nicht mehr fragen",
       "importing": "Wird importiert…",
       "retry": "Erneut versuchen",
@@ -943,7 +952,13 @@
       "importedCount_one": "{{countLabel}} Cookie von {{site}} aus {{browser}} importiert",
       "importedCount_other": "{{countLabel}} Cookies von {{site}} aus {{browser}} importiert",
       "settingLabel": "Import von Anmeldungen auf Anmeldeseiten vorschlagen",
-      "settingDescription": "Wenn sich eine Anmeldeseite öffnet und ein anderer Browser auf diesem Computer neuere Cookies für diese Website hat, wird angeboten, nur diese Website zu importieren."
+      "settingDescription": "Wenn sich eine Anmeldeseite öffnet und ein anderer Browser auf diesem Computer neuere Cookies für diese Website hat, wird angeboten, nur diese Website zu importieren.",
+      "bannerLabel": "Browser-Anmeldungsimport",
+      "dontAsk": "Nicht fragen",
+      "importAction": "Importieren",
+      "importFailed": "Anmeldung konnte nicht aus {{browser}} importiert werden.",
+      "showDetails": "Details anzeigen",
+      "hideDetails": "Details ausblenden"
     },
     "cookieRefresh": {
       "errors": {
@@ -4405,7 +4420,8 @@
         "relayedWslHostMachineOffline": "Orca ist nicht verbunden ({{machine}}). Stelle die Verbindung zu Orca auf dem genannten Computer wieder her und versuche es erneut.",
         "relayedWslHostNeedsUpdate": "Aktualisiere Orca auf diesem WSL-Host ({{machine}}), damit du von hier aus Agenten darauf starten kannst.",
         "relayedWslHostStopped": "Dieser WSL-Host ist angehalten. Starte ihn in Orca auf dem zugehörigen Computer ({{machine}}) und versuche es erneut.",
-        "relayedWslHostUnreachable": "Dieser WSL-Host ist von seinem Computer ({{machine}}) aus derzeit nicht erreichbar. Falls er angehalten ist, starte ihn in der Orca-App auf diesem Computer ({{machine}}) und versuche es erneut."
+        "relayedWslHostUnreachable": "Dieser WSL-Host ist von seinem Computer ({{machine}}) aus derzeit nicht erreichbar. Falls er angehalten ist, starte ihn in der Orca-App auf diesem Computer ({{machine}}) und versuche es erneut.",
+        "relayedWslHostAsleep": "{{distro}} auf {{machine}} ist im Ruhezustand. Wecke es auf, um fortzufahren."
       },
       "fileOwnerRuntimeTarget": {
         "unresolved": "Es konnte nicht geprüft werden, welchem Host diese Datei gehört. Öffne die Datei erneut und versuche es noch einmal."
@@ -7864,7 +7880,8 @@
             "machine": "Rechner",
             "currentWorkspace": "Aktueller Arbeitsbereich",
             "unreachable": "Nicht erreichbar",
-            "show": "Anzeigen"
+            "show": "Anzeigen",
+            "view": "Ansicht"
           }
         }
       },
@@ -15131,7 +15148,7 @@
           "manageKeys": "Schlüssel verwalten",
           "addAccess": "Zugang hinzufügen",
           "setupSkillTitle": "2. Den Agenten-Skill installieren",
-          "setupSkillBody": "Stellt Coding-Agenten /orca-linear zum Lesen, Aktualisieren und Einordnen von Tickets sowie zum Verknüpfen von Pull Requests oder Merge Requests bereit.",
+          "setupSkillBody": "Agenten nutzen /orca-linear, um Tickets einzuordnen, Updates zu posten und Pull Requests oder Merge Requests zu verknüpfen.",
           "setupVisibleTitle": "3. Linear in Aufgaben anzeigen",
           "setupVisibleBody": "Hält Linear in der Quellenauswahl unter Aufgaben und in den Verknüpfungen der Seitenleiste sichtbar.",
           "setupTitle": "Einrichtungscheckliste",
@@ -23142,7 +23159,9 @@
         "compactAfterSending": "Die vorherige Nachricht wird noch gesendet. Nach dem Senden /compact ausführen.",
         "pendingWork": "Vor der Verwendung dieses Befehls warten, bis ausstehende Arbeiten und Nachrichten abgeschlossen sind.",
         "pickDropsApprovals": "Dieser Agent kann vor dem Handeln nicht um Freigabe bitten, und dieser Chat fragt nach Freigaben, daher bleibt der Chat bei seinem Agenten.",
-        "pickUnavailable": "Dieser Agent ist auf dem Computer, auf dem der Chat läuft, nicht verfügbar. Der Chat bleibt beim bisherigen Agenten. Installiere ihn dort oder wähle einen anderen Agenten."
+        "pickUnavailable": "Dieser Agent ist auf dem Computer, auf dem der Chat läuft, nicht verfügbar. Der Chat bleibt beim bisherigen Agenten. Installiere ihn dort oder wähle einen anderen Agenten.",
+        "workerTaskOpen": "Dieser Chat hat noch eine offene Worker-Aufgabe.",
+        "waitForWorkerTask": "Versuche es erneut, nachdem diese Aufgabe abgeschlossen ist."
       },
       "taskList": {
         "title": "Aufgaben",
@@ -28041,7 +28060,8 @@
       "couldNotCheck": "Die anderen {{agent}}-Konten konnten nicht geprüft werden. Dieser Chat bleibt daher beim aktuellen Konto.",
       "historyCannotMove": "Das Kontingent von {{agent}} ist erschöpft, aber dieser Chat kann nicht auf einem anderen Konto fortgesetzt werden. Starte einen neuen Chat, um eines zu nutzen.",
       "onwardMoved": "Bei {{from}} bist du nicht angemeldet. Zu {{to}} gewechselt.",
-      "onwardStopped": "Bei {{from}} bist du nicht angemeldet, und kein anderes {{agent}}-Konto ist bereit. Melde dich bei {{from}} an, um fortzufahren."
+      "onwardStopped": "Bei {{from}} bist du nicht angemeldet, und kein anderes {{agent}}-Konto ist bereit. Melde dich bei {{from}} an, um fortzufahren.",
+      "staysOnProfile": "Dieser Chat bleibt bei {{from}}. Neue Chats verwenden {{to}}."
     },
     "automaticSwitch": {
       "saveFailed": "Automatischer Kontowechsel konnte nicht gespeichert werden",
@@ -32809,7 +32829,8 @@
       "starting": "Wird gestartet…",
       "notStarted": "Nicht gestartet",
       "renameThreadNeedsHostUpdate": "Aktualisiere Orca auf {{host}}, um Threads umzubenennen.",
-      "claimWindowFailed": "Diese Gruppe konnte diesem Fenster nicht hinzugefügt werden."
+      "claimWindowFailed": "Diese Gruppe konnte diesem Fenster nicht hinzugefügt werden.",
+      "attachmentsHostUnreachable": "{{host}} ist nicht erreichbar. Prüfe, ob der Host online und verbunden ist, und versuche es erneut."
     },
     "googleSetup": {
       "receipt": {
@@ -34670,9 +34691,7 @@
     "commandCopied": "Befehl kopiert",
     "commandNotCopied": "Befehl konnte nicht kopiert werden",
     "copyCommand": "Kopieren",
-    "manualHint": "In einem Terminal ausführen:",
     "noOutput": "Der Befehl hat nichts ausgegeben.",
-    "updateAll": "Alle aktualisieren",
     "thisComputer": "Dieser Computer",
     "statusUpdating": "CLIs werden aktualisiert",
     "statusCount_one": "{{count}} CLI-Update",
@@ -34701,7 +34720,6 @@
     "unreadAfterUpdate": "Orca konnte nach dem Update die Version von {{location}} nicht lesen.",
     "readsVersion": "Orca verwendet {{agent}} {{version}} aus {{location}}.",
     "readsBehindLatest": "Orca verwendet {{agent}} {{version}} aus {{location}}; die neueste Version ist {{latest}}.",
-    "sectionHeading": "CLIs",
     "failedStatus": "Fehlgeschlagen",
     "cliOnHost": "{{cli}} auf {{host}}",
     "openInstructions": "Update-Anleitung öffnen",
@@ -35108,13 +35126,10 @@
   },
   "sidebarPill": {
     "avail": "Orca-Update",
-    "cliDone": "{{product}} aktualisiert",
-    "cliMan": "Update für {{product}}",
     "details": "Details",
     "dl": "Download: {{p}} %",
     "orcaFail": "Orca-Update fehlgeschlagen",
     "prep": "Vorbereitung…",
-    "prog": "Aktualisierung {{c}}/{{n}}…",
     "ready": "Orca bereit",
     "readyTitle": "Orca v{{v}} bereit",
     "restart": "Neu starten"

@@ -14,7 +14,8 @@
       "versionUnreadable": "Orca가 OpenCode 버전을 읽을 수 없습니다. 설정된 OpenCode 명령을 --version으로 실행하여 출력을 확인하거나 모델 선택을 생략하세요."
     },
     "terminalPreparationFailed": "{{value0}}의 터미널을 열 수 없습니다. 워크스페이스 연결과 에이전트 설정을 확인한 후 다시 시도하세요.",
-    "terminalPromptFailed": "Orca가 {{value0}}의 터미널을 열었지만 프롬프트를 전달하지 못했습니다. 해당 터미널에서 프롬프트를 보내세요."
+    "terminalPromptFailed": "Orca가 {{value0}}의 터미널을 열었지만 프롬프트를 전달하지 못했습니다. 해당 터미널에서 프롬프트를 보내세요.",
+    "wakeHost": "이 WSL 호스트를 깨운 후 다시 시도하세요."
   },
   "app": {
     "saving": {
@@ -3383,7 +3384,8 @@
         "relayedWslHostMachineOffline": "Orca에 연결되어 있지 않습니다({{machine}}). 해당 컴퓨터의 Orca에 다시 연결한 후 다시 시도하세요.",
         "relayedWslHostNeedsUpdate": "여기서 이 WSL 호스트의 에이전트를 실행하려면 {{machine}}에 있는 이 WSL 호스트 안에서 Orca를 업데이트하세요.",
         "relayedWslHostStopped": "이 WSL 호스트가 중지되었습니다. {{machine}}의 Orca에서 이 호스트를 시작한 후 다시 시도하세요.",
-        "relayedWslHostUnreachable": "지금 {{machine}}에서 이 WSL 호스트에 연결할 수 없습니다. 호스트가 중지된 상태라면 {{machine}}의 Orca에서 시작한 후 다시 시도하세요."
+        "relayedWslHostUnreachable": "지금 {{machine}}에서 이 WSL 호스트에 연결할 수 없습니다. 호스트가 중지된 상태라면 {{machine}}의 Orca에서 시작한 후 다시 시도하세요.",
+        "relayedWslHostAsleep": "{{machine}}의 {{distro}}이(가) 절전 상태입니다. 계속하려면 깨우세요."
       },
       "fileOwnerRuntimeTarget": {
         "unresolved": "이 파일이 어느 호스트에 속하는지 확인하지 못했습니다. 파일을 다시 열고 다시 시도하세요."
@@ -14161,7 +14163,7 @@
           "manageKeys": "키 관리",
           "addAccess": "액세스 추가",
           "setupSkillTitle": "2. 에이전트 스킬 설치",
-          "setupSkillBody": "에이전트가 /orca-linear로 이슈 읽기, 업데이트, 분류, PR 또는 MR 첨부를 할 수 있게 합니다.",
+          "setupSkillBody": "에이전트가 /orca-linear로 이슈를 분류하고 업데이트를 게시하며 PR 또는 MR을 연결합니다.",
           "setupVisibleTitle": "3. 작업에 Linear 표시",
           "setupVisibleBody": "작업 소스 선택기와 사이드바 바로 가기에 Linear를 표시합니다.",
           "setupTitle": "설정 체크리스트",
@@ -26257,7 +26259,7 @@
     },
     "signInImport": {
       "bannerLabel": "브라우저 로그인 가져오기",
-      "title": "{{browser}}에서 {{site}}에 로그인되어 있나요?",
+      "title": "{{browser}}에서 {{site}} 로그인을 가져올까요?",
       "dontAsk": "묻지 않기",
       "never": "이 사이트는 묻지 않기",
       "importing": "가져오는 중…",
@@ -33075,7 +33077,8 @@
       "starting": "시작 중…",
       "notStarted": "시작하지 않음",
       "renameThreadNeedsHostUpdate": "스레드 이름을 바꾸려면 {{host}}의 Orca를 업데이트하세요.",
-      "claimWindowFailed": "이 그룹을 이 창에 추가할 수 없습니다."
+      "claimWindowFailed": "이 그룹을 이 창에 추가할 수 없습니다.",
+      "attachmentsHostUnreachable": "{{host}}에 연결할 수 없습니다. 온라인 상태이고 연결되어 있는지 확인한 후 다시 시도하세요."
     },
     "import": {
       "nudgeOne": "{{app}}에서 봇을 찾았습니다.",
@@ -34699,9 +34702,7 @@
     "commandCopied": "명령이 복사됨",
     "commandNotCopied": "명령을 복사할 수 없습니다",
     "copyCommand": "복사",
-    "manualHint": "터미널에서 실행:",
     "noOutput": "명령이 아무것도 출력하지 않았습니다.",
-    "updateAll": "모두 업데이트",
     "thisComputer": "이 컴퓨터",
     "statusUpdating": "CLI 업데이트 중",
     "statusCount_one": "CLI 업데이트 {{count}}개",
@@ -34730,7 +34731,6 @@
     "unreadAfterUpdate": "업데이트 후 Orca가 {{location}}의 버전을 읽지 못했습니다.",
     "readsVersion": "Orca는 {{location}}에서 {{agent}} {{version}}을(를) 읽습니다.",
     "readsBehindLatest": "Orca는 {{location}}에서 {{agent}} {{version}}을(를) 읽습니다. 최신 릴리스는 {{latest}}입니다.",
-    "sectionHeading": "CLI",
     "failedStatus": "실패",
     "cliOnHost": "{{host}}의 {{cli}}",
     "openInstructions": "업데이트 안내 열기",
@@ -35129,13 +35129,10 @@
   },
   "sidebarPill": {
     "avail": "Orca 업데이트",
-    "cliDone": "{{product}} 업데이트 완료",
-    "cliMan": "{{product}} 업데이트",
     "details": "세부 정보",
     "dl": "다운로드 중 {{p}}%",
     "orcaFail": "Orca 업데이트 실패",
     "prep": "준비 중…",
-    "prog": "업데이트 중 {{c}}/{{n}}…",
     "ready": "Orca 준비 완료",
     "readyTitle": "Orca v{{v}} 준비 완료",
     "restart": "다시 시작"

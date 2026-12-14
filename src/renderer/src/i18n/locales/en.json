@@ -7014,11 +7014,11 @@
         },
         "bar": {
           "BrowserTab": {
-            "6e0bc8f3a8": "Open In Browser",
+            "6e0bc8f3a8": "Open in browser",
             "1611a1324b": "Close",
-            "5d6e89891f": "Duplicate Tab",
-            "911542656f": "Pin Tab",
-            "c5aaee8c39": "Unpin Tab"
+            "5d6e89891f": "Duplicate",
+            "911542656f": "Pin",
+            "c5aaee8c39": "Unpin"
           },
           "EditorFileTab": {
             "3da7445c84": "Rename file {{value0}}"
@@ -7371,6 +7371,8 @@
             "a95969101f_other": "{{value0}} credits",
             "codexSignInSuccess": "Signed in to Codex",
             "codexSignInError": "Codex sign-in failed. Please try again.",
+            "codexSignInSuccessOnRuntime": "Signed in to Codex on {{runtime}}",
+            "codexSignInFailedOnRuntime": "Codex sign-in failed on {{runtime}}.",
             "cursorUsageMenu": "Cursor Usage",
             "hiddenUsageProviders": "Also: {{value0}}",
             "zcodeUsageMenu": "ZCode Usage",
@@ -15900,6 +15902,11 @@
           "checking": "Checking {{host}}…",
           "sealedElsewhereForgettable": "Saved by another Orca app on {{host}}, which this one cannot read. Change it in that app, or forget it here.",
           "unreadableKey": "Orca on {{host}} cannot read the saved key. Replace it or forget it.",
+          "checkingNoName": "Checking the remote server…",
+          "outdatedNoName": "Update Orca on the remote server to save this key there.",
+          "unreachableNoName": "Could not reach the remote server, so whether a key is saved there is unknown.",
+          "sealedElsewhereForgettableNoName": "Saved by another Orca app on the remote server, which this one cannot read. Change it in that app, or forget it here.",
+          "unreadableKeyNoName": "Orca on the remote server cannot read the saved key. Replace it or forget it.",
           "miniMaxApiKeyDescription": "Paste the API key from your MiniMax console → API keys. Stored on {{host}} and sent from there to the selected MiniMax endpoint for usage refreshes. The API key takes priority over the cookie."
         },
         "useUsageHostSettings": {
@@ -16670,6 +16677,7 @@
           "balanceDescription": "Live prepaid balance for the linked DeepSeek API account.",
           "keyDescription": "Paste an API key from platform.deepseek.com. Stored locally, encrypted when the OS supports it, and sent only to api.deepseek.com for balance checks.",
           "keyOnHostDescription": "Paste an API key from platform.deepseek.com. Stored on {{host}} and sent from there only to api.deepseek.com for balance checks.",
+          "keyOnHostDescriptionNoName": "Paste an API key from platform.deepseek.com. Stored on the remote server and sent from there only to api.deepseek.com for balance checks.",
           "keySaved": "DeepSeek API key saved.",
           "keySaveFailed": "DeepSeek API key update failed."
         },
@@ -25237,9 +25245,10 @@
           "scrollColorsRight": "Scroll colors right"
         },
         "BrowserTab": {
-          "closeOthers": "Close Others",
-          "muteTab": "Mute Tab",
-          "unmuteTab": "Unmute Tab"
+          "moveToSplit": "Move to split",
+          "closeOthers": "Close others",
+          "muteTab": "Mute",
+          "unmuteTab": "Unmute"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "Close Others"
@@ -29030,8 +29039,14 @@
       "finishPending": "An earlier move to the {{distro}} host is done there. Orca finishes it here when it restarts, or now with Check again.",
       "pathConflict": "Moving projects to the {{distro}} host is paused: {{path}} is already on the host as a different project. Remove one of them, then Check again.",
       "pathConflictUnnamed": "Moving projects to the {{distro}} host is paused: a project is already on the host as a different project. Remove one of them, then Check again.",
+      "autoLeftBehindNotice": "Some {{distro}} projects stay on this computer.",
       "autoMovedNotice": "Orca moved your {{distro}} projects to its WSL host while you were away.",
       "autoMovedNoticeDetail": "They open from the host now. The sidebar lists them under Moved to WSL hosts.",
+      "autoMovedNoticeSkipped_one": "{{count}} project stayed on this computer because its folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
+      "autoMovedNoticeSkipped_other": "{{count}} projects stayed on this computer because their folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
+      "autoMovedNoticeSkippedNamed_one": "{{count}} project stayed on this computer because its folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
+      "autoMovedNoticeSkippedNamed_other": "{{count}} projects stayed on this computer because their folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
+      "autoMovedNoticeSkippedNamesMore": "{{names}} and {{others}} more",
       "autoMovedNoticeOk": "OK",
       "autoStoppedNotice": "Orca stopped moving your {{distro}} projects on its own.",
       "autoStoppedNoticeDetail": "Check the {{distro}} host in Settings, then choose Check again."
@@ -34733,9 +34748,7 @@
     "commandCopied": "Command copied",
     "commandNotCopied": "Could not copy the command",
     "copyCommand": "Copy",
-    "manualHint": "Run in a terminal:",
     "noOutput": "The command printed nothing.",
-    "updateAll": "Update all",
     "thisComputer": "This computer",
     "statusUpdating": "Updating CLIs",
     "statusCount_one": "{{count}} CLI update",
@@ -34761,7 +34774,6 @@
     "toastFailedCount_other": "{{count}} updates failed",
     "toastClose": "Close",
     "queued": "Queued",
-    "sectionHeading": "CLIs",
     "failedStatus": "Failed",
     "cliOnHost": "{{cli}} on {{host}}",
     "unreadAfterUpdate": "Orca could not read the version of {{location}} after the update.",
@@ -34775,7 +34787,28 @@
     "modelSectionChannelLag": "Requires {{product}} {{version}}+ (channel v{{latest}})",
     "retry": "Retry",
     "waiting": "Waiting for team policy",
-    "managed": "Managed by your team"
+    "managed": "Managed by your team",
+    "allUpToDate": "All CLIs up to date",
+    "dismiss": "Dismiss",
+    "dismissShortcut": "Dismiss (Esc)",
+    "hideCommand": "Hide command",
+    "hideInstructions": "Hide instructions",
+    "machinesCount_one": "{{count}} machine",
+    "machinesCount_other": "{{count}} machines",
+    "popoverTitle": "CLI updates",
+    "retryFailedCount_one": "Retry failed ({{count}})",
+    "retryFailedCount_other": "Retry failed ({{count}})",
+    "runInTerminal": "Run in terminal",
+    "runInTerminalWithVersion": "Run in terminal ({{versions}})",
+    "showCommand": "Show command",
+    "showErrorDetails": "Show error details",
+    "showInstructions": "Show instructions",
+    "updateAllCount_one": "Update all ({{count}})",
+    "updateAllCount_other": "Update all ({{count}})",
+    "updateFailedFallback": "Update failed.",
+    "machinesCount": "{{count}} machines",
+    "retryFailedCount": "Retry failed ({{count}})",
+    "updateAllCount": "Update all ({{count}})"
   },
   "backgroundWorkerPaused": {
     "title": "Some background work paused after crashing repeatedly",
@@ -35191,13 +35224,10 @@
   },
   "sidebarPill": {
     "avail": "Orca update",
-    "cliDone": "{{product}} updated",
-    "cliMan": "{{product}} update",
     "details": "Details",
     "dl": "Downloading {{p}}%",
     "orcaFail": "Orca failed",
     "prep": "Preparing…",
-    "prog": "Updating {{c}}/{{n}}…",
     "ready": "Orca ready",
     "readyTitle": "Orca v{{v}} ready",
     "restart": "Restart"

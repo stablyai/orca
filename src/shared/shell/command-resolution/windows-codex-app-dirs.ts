@@ -31,7 +31,6 @@ export type CodexAppDiscoveryOptions = {
   env?: NodeJS.ProcessEnv
   arch?: string
   signal?: AbortSignal
-  now?: () => number
   regQuery?: WindowsRegQueryFn
   registryReader?: WindowsCodexAppRegistryReader | null
 }
@@ -54,9 +53,7 @@ async function filterRunnableDirs(dirs: readonly string[]): Promise<string[]> {
   return dirs.filter((_, index) => flags[index])
 }
 
-const windowsDirCache = createBoundedAsyncCache<string[]>(
-  (dirs) => dirs.length === 0 || hasWindowsCodexExe(dirs[0])
-)
+const windowsDirCache = createBoundedAsyncCache<string[]>()
 export const clearWindowsCodexAppDirCache = (): void => windowsDirCache.clear()
 
 function lookupContext(homePath: string, env: NodeJS.ProcessEnv) {
@@ -222,12 +219,18 @@ export async function readWindowsCodexAppBinDirectoriesAsync(
     const candidates = windowsCodexAppBinDirectoriesFromInstallLocations([...aliasLocs, ...regLocs])
     return useCache ? filterRunnableDirs(candidates) : candidates
   }
-  return useCache
-    ? [...(await windowsDirCache.getOrLoad(key, load, options.signal, options.now))]
-    : load()
+  return useCache ? [...(await windowsDirCache.getOrLoad(key, load, options.signal))] : load()
+}
+
+export const peekWindowsCodexAppBinDirectoriesCached = (
+  homePath: string = homedir(),
+  env: NodeJS.ProcessEnv = process.env
+): string[] | undefined => {
+  const cached = windowsDirCache.peekLastKnown(lookupContext(homePath, env).key)
+  return cached ? [...cached] : undefined
 }
 
 export const readWindowsCodexAppBinDirectoriesCached = (
   homePath: string = homedir(),
   env: NodeJS.ProcessEnv = process.env
-): string[] => [...(windowsDirCache.peekLastKnown(lookupContext(homePath, env).key) ?? [])]
+): string[] => peekWindowsCodexAppBinDirectoriesCached(homePath, env) ?? []

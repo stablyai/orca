@@ -4513,7 +4513,9 @@
       "waitForTurn": "Agent の応答が終わるまで待つか、Agent を停止してください。",
       "waitMoment": "しばらくお待ちください。",
       "pickDropsApprovals": "その Agent は実行前に承認を求められず、このチャットでは承認が必要なため、現在の Agent を使い続けます。",
-      "pickUnavailable": "このチャットを実行しているコンピューターでは選んだ Agent を利用できないため、現在の Agent を使い続けます。そのコンピューターにインストールするか、別の Agent を選んでください。"
+      "pickUnavailable": "このチャットを実行しているコンピューターでは選んだ Agent を利用できないため、現在の Agent を使い続けます。そのコンピューターにインストールするか、別の Agent を選んでください。",
+      "workerTaskOpen": "このチャットには実行中のワーカータスクが残っています。",
+      "waitForWorkerTask": "そのタスクが終わってからもう一度お試しください。"
     },
     "workerAutoClose": {
       "badge": "ワーカー",
@@ -5822,7 +5824,11 @@
       "backToFilter": "フィルターに戻る",
       "which": "対象",
       "show": "表示",
-      "whichAfterSearch": "対象（変更するには検索をクリア）"
+      "whichAfterSearch": "対象（変更するには検索をクリア）",
+      "gitlabInbox": "受信トレイのソース",
+      "gitlabInboxDefault": "デフォルトのチェックアウト",
+      "gitlabInboxScope": "選択したアカウントのすべての ToDo",
+      "gitlabInboxUnavailable": "利用不可"
     },
     "itemComments": {
       "noComments": "コメントはまだありません",
@@ -6172,7 +6178,8 @@
       "loadLinearContextFailed": "Linear コンテキストの読み込みに失敗しました",
       "loadMoreGitHubTasksFailed": "GitHub タスクの追加読み込みに失敗しました",
       "loadTasksFailed": "タスクの読み込みに失敗しました",
-      "updateIssueSourceFailed": "Issue ソースの更新に失敗しました"
+      "updateIssueSourceFailed": "Issue ソースの更新に失敗しました",
+      "gitlabInboxSourceUnavailable": "選択した受信トレイのソースは利用できません。"
     },
     "projectBoard": {
       "addProjectFailed": "プロジェクトの追加に失敗しました。",

@@ -22,7 +22,7 @@ import { scheduleCodexHookReconcile } from '../../../codex/hooks/reconciliation/
 import { buildConfiguredProxyEnv } from '../../../../shared/network/network-proxy'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { BuildPtyHostEnvOptions } from './types'
-import { stripInheritedOrcaCodexHomeOverride } from './codex-home'
+import { isCodexPtyLaunch, stripInheritedOrcaCodexHomeOverride } from './codex-home'
 import {
   clearPiAgentShadowEnv,
   exposePiManagedExtensionEnv,
@@ -309,7 +309,8 @@ export async function buildPtyHostEnv(
     resourcesPath: opts.resourcesPath
   })
   await appendAgentFallbackDirsToChildPath(baseEnv, process.platform, {
-    includeCodexAppFallback: !opts.isWsl
+    includeCodexAppFallback: !opts.isWsl,
+    discoverCodexAppFallback: !opts.isWsl && isCodexPtyLaunch(opts.launchAgent, launchCommandHint)
   })
 
   if (
