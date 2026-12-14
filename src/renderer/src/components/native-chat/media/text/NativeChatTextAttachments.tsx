@@ -80,7 +80,10 @@ function StructuredAttachmentScope({
     text?: string
     stagedScope?: string
   } | null>(null)
-  const expired = Boolean(selection?.stagedScope && !stagedPaths.has(selection.path))
+  const expired = Boolean(
+    selection?.stagedScope &&
+    (selection.stagedScope !== draftScopeKey || !stagedPaths.has(selection.path))
+  )
   // Only the preview retires when its chat hides, changes owner, or releases its staged file.
   if (selection && (selection.owner !== owner || !visible || expired)) {
     setSelection(null)
@@ -170,13 +173,15 @@ function AttachmentButton({
     setOpen(null)
   }
   const stored = staged || isChatAttachmentStorePath(path)
-  const openPreview = stored
-    ? opener
-      ? opener.canOpen(path)
-        ? () => opener.open(path)
-        : null
-      : () => setOpen(staged ? 'staged' : 'stored')
-    : null
+  const openPreview = staged
+    ? () => setOpen('staged')
+    : stored
+      ? opener
+        ? opener.canOpen(path)
+          ? () => opener.open(path)
+          : null
+        : () => setOpen('stored')
+      : null
   const openFile = !stored
     ? opener?.canOpen(path)
       ? () => opener.open(path)

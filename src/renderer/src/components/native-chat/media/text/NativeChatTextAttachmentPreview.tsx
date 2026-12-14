@@ -99,9 +99,16 @@ export function NativeChatTextAttachmentPreview({
 }) {
   const t = useTranslate()
   useUiLanguageRevision()
+  const stagedScope = stagedSource?.scope
+  const stagedPath = stagedSource?.path
   const read = useMemo(
-    () => createChatAttachmentReader(target, text, stagedSource),
-    [stagedSource, target, text]
+    () =>
+      createChatAttachmentReader(
+        target,
+        text,
+        stagedScope && stagedPath ? { scope: stagedScope, path: stagedPath } : undefined
+      ),
+    [stagedPath, stagedScope, target, text]
   )
   const { source, revision, busy, error, setError, setBusy, demand, retry } =
     useAttachmentTextPreview(path, read)

@@ -189,6 +189,8 @@ function FilePreviewDialog({
   // Closing the dialog cancels its reads, a Save's included.
   const [closed] = useState(() => new AbortController())
   useEffect(() => () => closed.abort(), [closed])
+  const stagedScope = stagedSource?.scope
+  const stagedPath = stagedSource?.path
   useEffect(() => {
     if (!viewable) {
       return
@@ -196,13 +198,15 @@ function FilePreviewDialog({
     const controller = new AbortController()
     let mediaUrl: string | null = null
     setState({ status: 'loading', bytes: 0, total: 0 })
+    const stableStagedSource =
+      stagedScope && stagedPath ? { scope: stagedScope, path: stagedPath } : undefined
     loadStoredAttachment(
       path,
       kind,
       target,
       controller.signal,
       (bytes, total) => !controller.signal.aborted && setState({ status: 'loading', bytes, total }),
-      stagedSource
+      stableStagedSource
     ).then(
       (loaded) => {
         mediaUrl = loaded.mediaUrl
@@ -224,7 +228,7 @@ function FilePreviewDialog({
         URL.revokeObjectURL(mediaUrl)
       }
     }
-  }, [attempt, kind, path, stagedSource, target, viewable])
+  }, [attempt, kind, path, stagedPath, stagedScope, target, viewable])
 
   const loaded = state.status === 'ready' ? state : null
   const save = (): void => {
