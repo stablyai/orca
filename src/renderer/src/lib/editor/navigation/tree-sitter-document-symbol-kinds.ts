@@ -132,6 +132,14 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
   if (parentType === 'annotation_type_declaration' || /interface|trait/.test(parentType)) {
     return 'interface'
   }
+  if (
+    parentType === 'enum_constant' ||
+    parentType === 'enum_member_declaration' ||
+    parentType === 'enum_case' ||
+    parentType === 'enum_variant'
+  ) {
+    return 'constant'
+  }
   if (/class/.test(parentType)) {
     return 'class'
   }
