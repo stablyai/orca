@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildUsageReadingSeriesKey } from '../rate-limits/usage-readings-types'
 import { buildUsageWindowTrend } from './usage-trend'
 import { computeUsageNextRefill } from './usage-details-view'
+import { computeBucketBurn, expandResets, interpolateUsedAt } from './usage-trend-interpolation'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const HOUR_MS = 60 * 60 * 1000
@@ -313,5 +314,37 @@ describe('buildUsageWindowTrend', () => {
       45
     )
     expect(trend.paceBuckets[0]?.pooledBurn).toBe(5)
+  })
+
+  it('treats a stored reset time that moves by seconds as the same window', () => {
+    const points = expandResets([
+      [NOW_MS - 10 * 60_000, 60, NOW_MS - 2_000],
+      [NOW_MS, 61, NOW_MS + 3_000]
+    ])
+    expect(computeBucketBurn(points, NOW_MS - HOUR_MS, NOW_MS)).toBe(1)
+  })
+
+  it('shows the saved post-reset reading at the reset timestamp', () => {
+    const points = expandResets([
+      [NOW_MS - HOUR_MS, 95, null],
+      [NOW_MS, 25, null],
+      [NOW_MS + HOUR_MS, 30, null]
+    ])
+    expect(interpolateUsedAt(points, NOW_MS)).toBe(25)
+  })
+
+  it('keeps a finished bucket burn when a later reading arrives', () => {
+    const before = expandResets([
+      [NOW_MS - 2 * HOUR_MS, 60, null],
+      [NOW_MS, 10, null]
+    ])
+    const after = expandResets([
+      [NOW_MS - 2 * HOUR_MS, 60, null],
+      [NOW_MS, 10, null],
+      [NOW_MS + HOUR_MS, 10, null]
+    ])
+    expect(computeBucketBurn(before, NOW_MS - DAY_MS, NOW_MS)).toBe(10)
+    expect(computeBucketBurn(after, NOW_MS - DAY_MS, NOW_MS)).toBe(10)
+    expect(computeBucketBurn(after, NOW_MS, NOW_MS + DAY_MS)).toBe(0)
   })
 })
