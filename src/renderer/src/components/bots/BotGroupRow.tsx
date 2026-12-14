@@ -20,13 +20,20 @@ import { botRowLineAge, BotHoverLatestLine, BotRowLineView } from './BotRowActiv
 import type { BotRowLine } from './bot-row-activity-line'
 import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
 import { botGroupRowLine } from '../../../../shared/bots/bot-sidebar-entries'
-import { BotSidebarRow } from './BotSidebarRow'
-import { botErrorMessage } from './bot-presentation'
+import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
+import { BotRowWindowMenuItems } from './BotRowContextMenu'
+import { BotMoveToFolderSubMenu } from './BotMoveToFolderSubMenu'
+import { botErrorMessage, botErrorText } from './bot-presentation'
 import { botGroupFaces } from '../../../../shared/bots/bot-group-face-layout'
 import { BotGroupFaces } from './BotGroupFaces'
 import { FOLD_TOGGLE_CLASS } from './BotChatRowControls'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
-import { BotMoveToFolderSubMenu } from './BotRowContextMenu'
+import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
+import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  getSidebarWorkspaceMarkerWindowKey,
+  useWindowOwnershipIndex
+} from '@/lib/workspace/ownership/window-ownership-index'
 
 const createBotGroupStatusSelector = () =>
   createAgentStatusEpochSelector((state: AppState, group: Pick<BotGroup, 'members' | 'threads'>) =>
@@ -45,7 +52,8 @@ export function BotGroupRow({
   onToggle,
   onDelete,
   dragHandle = false,
-  onNewFolder
+  onNewFolder,
+  selection
 }: {
   group: BotGroup
   home: FolderWorkspace
@@ -59,10 +67,17 @@ export function BotGroupRow({
   onDelete: () => void
   dragHandle?: boolean
   onNewFolder?: (entryKeys: readonly string[]) => void
+  selection?: BotSidebarRowSelection
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
   const workspaceId = folderWorkspaceKey(home.id)
+  const ownershipIndex = useWindowOwnershipIndex()
+  const windowMarkerKey = getSidebarWorkspaceMarkerWindowKey(
+    workspaceId,
+    group.hostId,
+    ownershipIndex
+  )
   const now = useNow(60_000)
   // Recompute only when agentStatusEpoch or group changes (turn/state updates and freshness ticks).
   const [selectGroupStatus] = useState(createBotGroupStatusSelector)
@@ -82,11 +97,15 @@ export function BotGroupRow({
         />
       }
       name={group.name}
+      windowBadge={
+        windowMarkerKey ? <WindowMarkerBadge windowKey={windowMarkerKey} variant="icon" /> : null
+      }
+      windowMarkerKey={windowMarkerKey}
       workspaceId={workspaceId}
       hostId={group.hostId}
       status={status}
       isUnread={home.isUnread}
-      isActive={isActive}
+      isActive={isActive && !windowMarkerKey}
       dragHandle={dragHandle}
       expanded={expanded}
       trailing={
@@ -115,9 +134,13 @@ export function BotGroupRow({
         )
       }
       onOpen={() => {
+        if (windowMarkerKey) {
+          void focusWindowByKey(windowMarkerKey).catch(() => {})
+          return
+        }
         void openBotGroup(group)
           .then(onOpen)
-          .catch((error: unknown) => toast.error(String(error)))
+          .catch((error: unknown) => toast.error(botErrorText(error)))
       }}
       onRename={async (name) => {
         try {
@@ -130,8 +153,10 @@ export function BotGroupRow({
           throw new Error(botErrorMessage(error))
         }
       }}
-      age={botRowLineAge(line, now, intlLocale)}
-      line={<BotRowLineView line={line} unread={home.isUnread} now={now} />}
+      age={windowMarkerKey ? null : botRowLineAge(line, now, intlLocale)}
+      line={
+        windowMarkerKey ? null : <BotRowLineView line={line} unread={home.isUnread} now={now} />
+      }
       hoverDetails={() => (
         <BotGroupHoverDetails
           group={group}
@@ -139,18 +164,31 @@ export function BotGroupRow({
           latest={<BotHoverLatestLine line={line} now={now} />}
         />
       )}
+      menuHeader={
+        windowMarkerKey ? (
+          <BotRowWindowMenuItems
+            bot={group}
+            home={home}
+            windowKey={windowMarkerKey}
+            offline={false}
+            allowPopOut={false}
+          />
+        ) : null
+      }
       menuItems={
         <>
           <ContextMenuItem onSelect={onManageMembers}>
             <Users className="size-3.5" />
             {t('bots.groups.manageMembersMenu', 'Manage members…')}
           </ContextMenuItem>
-          <BotMoveToFolderSubMenu
-            entryKeys={[botSidebarEntryKey(group)]}
-            currentEntryKey={botSidebarEntryKey(group)}
-            isGroup
-            onNewFolder={onNewFolder}
-          />
+          {onNewFolder ? (
+            <BotMoveToFolderSubMenu
+              entryKeys={[botSidebarEntryKey(group)]}
+              currentEntryKey={botSidebarEntryKey(group)}
+              isGroup
+              onNewFolder={onNewFolder}
+            />
+          ) : null}
         </>
       }
       menuFooter={
@@ -162,6 +200,8 @@ export function BotGroupRow({
           </ContextMenuItem>
         </>
       }
+      selection={selection}
+      onNewFolder={onNewFolder}
     />
   )
 }

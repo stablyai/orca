@@ -112,22 +112,26 @@ export function paneStartsWithFrames(
   return paneFactsWithFrames(current, keys, frames, shownByKey, START)
 }
 
-/** Shows the starts of the `changed` workspaces, and drops those of workspaces main stopped sending. */
-export function showFramePaneStarts(
-  store: { getState: () => AppState; setState: (patch: Partial<AppState>) => void },
+/** Returns the store patch for `changed` workspaces' pane starts/outcomes/launches; empty on no-op. */
+export function framePaneStartsPatch(
+  state: Pick<
+    AppState,
+    | 'terminalPaneStartsByPaneKey'
+    | 'terminalPaneResumeOutcomesByPaneKey'
+    | 'terminalPaneLaunchStatusesByPaneKey'
+  >,
   changed: readonly string[],
   cache: Readonly<Record<string, PublishedWorkspaceLayout | undefined>>,
   shown: FramePaneFactsShown
-): void {
+): Partial<AppState> {
   if (
     changed.length === 0 &&
     shown.starts.size === 0 &&
     shown.resumeOutcomes.size === 0 &&
     shown.launchStatuses.size === 0
   ) {
-    return
+    return {}
   }
-  const state = store.getState()
   const keysOf = (shownByKey: ShownByKey): readonly string[] => {
     if (shownByKey.size === 0) {
       return changed
@@ -159,11 +163,12 @@ export function showFramePaneStarts(
     shown.launchStatuses,
     LAUNCH_STATUS
   )
-  if (nextStarts !== starts || nextOutcomes !== outcomes || nextLaunches !== launches) {
-    store.setState({
-      ...(nextStarts !== starts ? { terminalPaneStartsByPaneKey: nextStarts } : {}),
-      ...(nextOutcomes !== outcomes ? { terminalPaneResumeOutcomesByPaneKey: nextOutcomes } : {}),
-      ...(nextLaunches !== launches ? { terminalPaneLaunchStatusesByPaneKey: nextLaunches } : {})
-    })
+  if (nextStarts === starts && nextOutcomes === outcomes && nextLaunches === launches) {
+    return {}
+  }
+  return {
+    ...(nextStarts !== starts ? { terminalPaneStartsByPaneKey: nextStarts } : {}),
+    ...(nextOutcomes !== outcomes ? { terminalPaneResumeOutcomesByPaneKey: nextOutcomes } : {}),
+    ...(nextLaunches !== launches ? { terminalPaneLaunchStatusesByPaneKey: nextLaunches } : {})
   }
 }

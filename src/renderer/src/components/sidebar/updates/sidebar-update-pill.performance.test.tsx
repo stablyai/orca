@@ -2,6 +2,7 @@
 import { Profiler } from 'react'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { writeAgentCliUpdateCardMemory } from '@/components/agent-cli-update/agent-cli-update-card-offer'
 import { useAppStore } from '@/store/index'
 import type { AgentCliUpdateHost } from '@/store/slices/runtime-host-updates/agent-cli-updates'
 import type { AppState } from '@/store/types'
@@ -21,10 +22,53 @@ const cli = (agent: (typeof AGENT_CLI_UPDATE_AGENTS)[number]) => ({
 describe('sidebar update pill performance', () => {
   afterEach(() => {
     cleanup()
+    vi.useRealTimers()
     window.localStorage.clear()
     useAppStore.setState(init, true)
     model.resetPillMemoryCache()
     vi.restoreAllMocks()
+  })
+
+  // #66391: a hidden pill scanned retained CLI hosts on every store publication.
+  it('skips retained run and offer probes on unrelated writes and resumes on map replacement', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(200_000_000)
+    writeAgentCliUpdateCardMemory({ closedAt: Date.now(), seen: ['\nclaude\n2'] })
+    const probes = { runs: 0, offers: 0 }
+    const host: AgentCliUpdateHost = {
+      runs: {
+        get claude() {
+          probes.runs++
+          return undefined
+        }
+      },
+      updates: [
+        {
+          ...cli('claude'),
+          get latestVersion() {
+            probes.offers++
+            return '2'
+          }
+        }
+      ]
+    }
+    const hosts = new Map([['', host]])
+    useAppStore.setState({ agentCliUpdates: hosts })
+    const { unmount } = render(<SidebarUpdatePillGate />)
+    const mounted = { ...probes }
+    expect(mounted.runs).toBeGreaterThan(0)
+    expect(mounted.offers).toBeGreaterThan(0)
+    for (let i = 0; i < 10; i++) {
+      act(() => useAppStore.setState({ sidebarWidth: 250 + i }))
+    }
+    expect(probes).toEqual(mounted)
+    act(() => useAppStore.setState({ agentCliUpdates: new Map(hosts) }))
+    expect(probes.runs).toBeGreaterThan(mounted.runs)
+    expect(probes.offers).toBeGreaterThan(mounted.offers)
+    unmount()
+    const detached = { ...probes }
+    useAppStore.setState({ agentCliUpdates: new Map(hosts) })
+    expect(probes).toEqual(detached)
   })
 
   it.each([12, 120])('0 gate re-renders on unrelated writes (%i hosts) and download ticks', (n) => {
@@ -74,10 +118,20 @@ describe('sidebar update pill performance', () => {
       runtimeEnvironments: cat(1)
     })
     let selRenders = 0
-    const Sub = () => (
-      selRenders++,
-      useAppStore((s) => model.selectHasSidebarUpdatePill(s)) ? <div /> : null
-    )
+    const Sub = () => {
+      selRenders++
+      const show = useAppStore((s) => {
+        const { updateStatus, dismissedUpdateVersion, updateUserInitiatedCycle } = s
+        const kind = model.classifyAppKind(
+          updateStatus,
+          dismissedUpdateVersion,
+          updateUserInitiatedCycle,
+          false
+        )
+        return model.selectHasSidebarUpdatePill(!!kind, s.agentCliUpdates)
+      })
+      return show ? <div /> : null
+    }
     render(<Sub />)
     const selBefore = selRenders
     for (let i = 2; i <= 50; i++) {

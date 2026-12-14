@@ -22,10 +22,8 @@ import {
 import { NativeChatComposer } from '../native-chat/composer/NativeChatComposer'
 import { NativeChatPaneFileDropSurface } from '../native-chat/attachments/intake/NativeChatPaneFileDropSurface'
 import { useBotGroupComposerRoom } from './use-bot-group-composer-room'
-import {
-  botGroupPendingPostMessage,
-  useBotGroupComposerTransport
-} from './use-bot-group-composer-transport'
+import { botGroupPendingPostMessage } from './bot-group-pending-post'
+import { useBotGroupComposerTransport } from './use-bot-group-composer-transport'
 import { useBotTranscriptFollow } from './use-bot-transcript-follow'
 import { NativeChatMentionNamesContext } from '../native-chat/native-chat-markdown-mentions'
 import { botGroupRoomTimeline } from '../../../../shared/bots/bot-group-room-order'
@@ -40,6 +38,7 @@ import { useBotGroupLinkContextFor, type BotGroupRoomLinks } from './use-bot-gro
 import { MessageRow } from '../native-chat/messages/rows/NativeChatMessageRow'
 import { BotGroupSessionReader, useBotGroupSessions } from './BotGroupSessionReader'
 import { BotGroupTurn } from './BotGroupTurn'
+import { botErrorText } from './bot-presentation'
 import { BotGroupRemoteAsk } from './BotGroupRemoteAsk'
 import { BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
@@ -135,7 +134,7 @@ export function BotGroupChat({
     return [...bySession.values()]
   }, [group, bots, messages])
   const roomScope = `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`
-  const { room, mentionNames, recipientId } = useBotGroupComposerRoom(
+  const { room, mentionNames, recipientId, localBots } = useBotGroupComposerRoom(
     roomScope,
     group,
     bots,
@@ -173,7 +172,7 @@ export function BotGroupChat({
   const ownerRowList = useMemo(() => [...ownerRows.values()], [ownerRows])
   useBotGroupTranscriptRows(rows, 'room', ownerRowList)
   const follow = useBotTranscriptFollow({
-    messageCopyText: rows.messageCopyText,
+    rows,
     itemCount: messages.reduce(
       (count, message) =>
         count +
@@ -228,7 +227,7 @@ export function BotGroupChat({
             }
           }
         })
-        .catch((error: unknown) => toast.error(String(error)))
+        .catch((error: unknown) => toast.error(botErrorText(error)))
     },
     [group, threadId]
   )
@@ -259,6 +258,7 @@ export function BotGroupChat({
       roomId,
       threadId,
       group,
+      bots: localBots,
       chosen,
       onSent,
       onError: setError,

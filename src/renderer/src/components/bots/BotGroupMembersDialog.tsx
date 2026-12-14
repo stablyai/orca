@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useBots } from '@/lib/bot-catalog'
 import { refreshBotGroups } from '@/lib/bot-group-list'
+import { openCreatedBotGroup } from './bot-create-open'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import type { Bot } from '../../../../shared/bot-types'
@@ -41,19 +42,22 @@ import {
 } from '../../../../shared/bots/bot-group-pick'
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { openCreatedBotGroup } from './bot-group-placement'
 
 export function BotGroupMembersDialog({
   group,
   initialMembers,
+  availableBots,
   onClose
 }: {
   group?: BotGroup
   initialMembers?: readonly Bot[]
+  /** Scopes selectable bots to one window when creating a group inside a popped-out bot window. */
+  availableBots?: readonly Bot[]
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const listedBots = useBots()
+  const allListedBots = useBots()
+  const listedBots = availableBots ?? allListedBots
   // A room on this computer can also hold bots on paired computers; a paired server's room holds
   // only that server's bots. A paired web window's bots all live on its one server.
   const canMix = !isPairedWebClientWindow() && (!group || group.hostId === LOCAL_EXECUTION_HOST_ID)
@@ -68,11 +72,16 @@ export function BotGroupMembersDialog({
     [allBots]
   )
   const savedKeys = useMemo(() => (group ? groupMemberKeys(group) : []), [group])
+  const seedMembers = availableBots
+    ? initialMembers?.filter((bot) =>
+        availableBots.some((available) => botRefKey(available) === botRefKey(bot))
+      )
+    : initialMembers
   const [name, setName] = useState(
-    () => group?.name ?? suggestGroupName(initialMembers?.map((bot) => bot.name) ?? []) ?? ''
+    () => group?.name ?? suggestGroupName(seedMembers?.map((bot) => bot.name) ?? []) ?? ''
   )
   // In pick order, by host-qualified key: the picture and the suggested name follow it.
-  const [selected, setSelected] = useState(() => initialMembers?.map(botRefKey) ?? savedKeys)
+  const [selected, setSelected] = useState(() => seedMembers?.map(botRefKey) ?? savedKeys)
   const [query, setQuery] = useState('')
   const [filterUsed, setFilterUsed] = useState(false)
   const [popped, setPopped] = useState<string | null>(null)

@@ -1,3 +1,5 @@
+import { isPairingLocalCollapsedGroup } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
+
 type FoldChange = { token: symbol; from?: symbol; keys?: readonly string[] }
 const changes = new WeakMap<ReadonlySet<string>, FoldChange>()
 
@@ -30,6 +32,10 @@ export function toggleCollapsedGroupSet(previous: ReadonlySet<string>, key: stri
     next.add(key)
   }
   return recordCollapsedGroupChanges(previous, next, [key])
+}
+
+export function pairingLocalGroupFolds(groups: ReadonlySet<string>): string[] {
+  return [...groups].filter(isPairingLocalCollapsedGroup)
 }
 
 export function changedCollapsedGroupKeys(

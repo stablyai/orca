@@ -1,66 +1,94 @@
-import { useCallback, useEffect, useMemo, type MouseEvent } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import type React from 'react'
 import { useListMultiSelection } from '@/lib/list-interaction/use-list-multi-selection'
-import type {
-  BotSidebarEntryRow,
-  BotSidebarTreeRow
-} from '../../../../shared/bots/bot-sidebar-folder-rows'
-import type { getHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
+import type { Bot } from '../../../../shared/bot-types'
+import type { BotGroup } from '../../../../shared/bots/bot-group'
+import type { BotSidebarEntry as BotSidebarListEntry } from '../../../../shared/bots/bot-sidebar-entries'
+import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 
-type SidebarEntry = ReturnType<typeof getHostKeyedBotSidebarEntries>[number]
+export type BotSidebarSelectionEntry = BotSidebarListEntry<Bot, BotGroup, FolderWorkspace>
 
-function getRowKey({ id }: BotSidebarEntryRow<SidebarEntry>): string {
-  return id
+export type BotSidebarRowSelection = {
+  readonly isMultiSelected: boolean
+  readonly isBatchSelection: boolean
+  readonly onSelectionGesture: (
+    event: Pick<React.MouseEvent, 'metaKey' | 'ctrlKey' | 'shiftKey'>
+  ) => boolean
+  readonly onContextMenuSelect: () => readonly BotSidebarSelectionEntry[]
+  readonly onClearSelection: () => void
 }
 
-export function useBotSidebarSelection(
-  treeRows: readonly BotSidebarTreeRow<SidebarEntry>[],
-  getListScope: () => HTMLElement | null,
-  searchOpen: boolean
-) {
-  const selectableRows = useMemo(
+const getBotEntryKey = (entry: BotSidebarSelectionEntry): string => entry.id
+
+/** Multi-selection state for the Bots sidebar, scoped independently from Projects. */
+export function useBotSidebarSelection({
+  entries,
+  activeWorkspaceId,
+  activeGroupId,
+  getListScope,
+  searchOpen
+}: {
+  readonly entries: readonly BotSidebarSelectionEntry[]
+  readonly activeWorkspaceId: string | null
+  readonly activeGroupId: string | null
+  readonly getListScope: () => HTMLElement | null
+  readonly searchOpen: boolean
+}) {
+  const activeEntryId = useMemo(
     () =>
-      treeRows.filter(
-        (row): row is BotSidebarEntryRow<SidebarEntry> =>
-          row.kind === 'entry' && row.entry.kind === 'bot'
-      ),
-    [treeRows]
+      entries.find((entry) =>
+        entry.kind === 'group'
+          ? activeGroupId === entry.id
+          : activeWorkspaceId === folderWorkspaceKey(entry.home.id)
+      )?.id ?? null,
+    [entries, activeGroupId, activeWorkspaceId]
   )
-  const { selectedKeys, clearSelection, selectForContextMenu, updateSelectionForGesture } =
-    useListMultiSelection({ items: selectableRows, getKey: getRowKey, getScope: getListScope })
-  const selectedEntryKeys = useMemo(() => [...selectedKeys], [selectedKeys])
-  useEffect(() => {
-    if (searchOpen) {
+
+  const selection = useListMultiSelection({
+    items: entries,
+    getKey: getBotEntryKey,
+    getScope: getListScope
+  })
+
+  const {
+    selectedKeys,
+    selectedItems: selectedEntries,
+    clearSelection,
+    updateSelectionForGesture,
+    selectForContextMenu
+  } = selection
+
+  const previousActiveRef = useRef<string | null>(activeEntryId)
+  useLayoutEffect(() => {
+    const previous = previousActiveRef.current
+    previousActiveRef.current = activeEntryId
+    if (
+      searchOpen ||
+      (previous !== activeEntryId &&
+        selectedEntries.length === 1 &&
+        selectedEntries[0]?.id === previous)
+    ) {
       clearSelection()
     }
-  }, [searchOpen, clearSelection])
-  const handleSelectionGesture = useCallback(
-    (event: MouseEvent<HTMLElement>, entryKey: string) => {
-      const row = selectableRows.find((candidate) => candidate.id === entryKey)
-      if (!row) {
-        return
-      }
-      if (updateSelectionForGesture(event, row)) {
-        event.preventDefault()
-        event.stopPropagation()
-      } else if (selectedKeys.size > 0) {
-        clearSelection(row)
-      }
-    },
-    [selectableRows, updateSelectionForGesture, clearSelection, selectedKeys.size]
+  }, [activeEntryId, selectedEntries, clearSelection, searchOpen])
+
+  const selectionForEntry = useCallback(
+    (entry: BotSidebarSelectionEntry): BotSidebarRowSelection => ({
+      isMultiSelected: selectedKeys.has(entry.id),
+      isBatchSelection: selectedKeys.size > 1,
+      onSelectionGesture: (event) => updateSelectionForGesture(event, entry),
+      onContextMenuSelect: () => selectForContextMenu(entry),
+      onClearSelection: clearSelection
+    }),
+    [selectedKeys, updateSelectionForGesture, selectForContextMenu, clearSelection]
   )
-  const handleSelectionContextMenu = useCallback(
-    (entryKey: string) => {
-      const row = selectableRows.find((candidate) => candidate.id === entryKey)
-      if (row) {
-        selectForContextMenu(row)
-      }
-    },
-    [selectableRows, selectForContextMenu]
+  const selectedEntryKeys = useMemo(
+    () =>
+      selectedEntries.every((entry) => entry.kind === 'bot')
+        ? selectedEntries.map(getBotEntryKey)
+        : [],
+    [selectedEntries]
   )
-  return {
-    selectedEntryKeys,
-    multiselectable: selectableRows.length > 1,
-    handleSelectionGesture,
-    handleSelectionContextMenu
-  }
+  return { selectedEntryKeys, selectionForEntry }
 }

@@ -1,17 +1,17 @@
 import React from 'react'
 import {
+  AppWindow,
   Bell,
   BellMinus,
   BellOff,
   BellRing,
-  Check,
   Copy,
-  FolderInput,
-  FolderPlus,
+  LogIn,
   Pause,
   Pencil,
   Play,
   Settings,
+  SquareArrowOutUpRight,
   Trash2,
   UserPlus,
   X
@@ -20,32 +20,126 @@ import { toast } from 'sonner'
 import {
   ContextMenuContent,
   ContextMenuItem,
-  ContextMenuLabel,
-  ContextMenuSeparator,
-  ContextMenuSub,
-  ContextMenuSubContent,
-  ContextMenuSubTrigger
+  ContextMenuSeparator
 } from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot } from '@/lib/bot-catalog'
 import { useBotHostOffline } from '@/lib/bot-host-views'
+import {
+  claimWindowItem,
+  focusWindowByKey,
+  isMainWindow,
+  releaseWindowItem
+} from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  getSidebarWorkspaceMarkerWindowKey,
+  useWindowOwnershipIndex
+} from '@/lib/workspace/ownership/window-ownership-index'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
 import { canRemoveBotGroupMember, type BotGroup } from '../../../../shared/bots/bot-group'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import {
-  getBotSidebarFolderPlacement,
-  indexBotSidebarFolders,
-  listBotSidebarFolders
-} from '../../../../shared/bots/bot-sidebar-folders'
+import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { formatBotClaimRefusal } from '@/runtime/window-ownership/window-ownership-toast-labels'
 import { botErrorMessage } from './bot-presentation'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { openBotSettings } from './bot-settings-open'
-import { moveBotSidebarEntriesToFolder } from './unfold-bot-sidebar-folders'
+import { BotMoveToFolderSubMenu } from './BotMoveToFolderSubMenu'
 import { useDeleteBot } from './use-delete-bot'
 import { appStoreActions } from '@/store/actions'
+
+export function BotRowWindowMenuItems({
+  bot,
+  home,
+  windowKey,
+  offline,
+  allowPopOut = true
+}: {
+  bot: Pick<Bot, 'id' | 'hostId'>
+  home: FolderWorkspace
+  windowKey: string | null
+  offline: boolean
+  allowPopOut?: boolean
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const supportsWindows =
+    typeof window !== 'undefined' &&
+    Boolean(window.api?.ownership) &&
+    typeof window.api?.runtime?.call === 'function'
+  if (!supportsWindows) {
+    return null
+  }
+  const homeWorkspaceKey = folderWorkspaceKey(home.id)
+
+  if (windowKey) {
+    const handleShowWindow = (): void => {
+      void focusWindowByKey(windowKey).catch((error: unknown) => {
+        console.warn('[ownership] Focus bot window failed:', error)
+      })
+    }
+    const handleMoveBack = (): void => {
+      void releaseWindowItem(windowKey).catch((error: unknown) => {
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : t('bots.windowMenu.moveBackFailed', 'Could not move bot back to main window.')
+        )
+      })
+    }
+    return (
+      <>
+        <ContextMenuItem onSelect={handleShowWindow}>
+          <AppWindow className="size-3.5" />
+          {t('sidebar.windowMenu.showWindow', 'Show Window')}
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={handleMoveBack}>
+          <LogIn className="size-3.5 rotate-180" />
+          {t('bots.windowMenu.moveBackToMainWindow', 'Move back to main window')}
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+      </>
+    )
+  }
+
+  if (!allowPopOut || !isMainWindow()) {
+    return null
+  }
+
+  const handleOpenInNewWindow = (): void => {
+    const claim: BotWindowClaim = {
+      kind: 'bot',
+      hostId: bot.hostId,
+      homeWorkspaceKey,
+      botId: bot.id
+    }
+    void claimWindowItem(claim, 'new-window')
+      .then((result) => {
+        // commit_failed already raised ownership:moveFailed and its error toast.
+        if (!result.ok && result.code !== 'commit_failed') {
+          toast.error(formatBotClaimRefusal(result.code, t))
+        }
+      })
+      .catch((error: unknown) => {
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : t('bots.windowMenu.failed', 'Could not open bot in a new window.')
+        )
+      })
+  }
+
+  return (
+    <>
+      <ContextMenuItem disabled={offline} onSelect={handleOpenInNewWindow}>
+        <SquareArrowOutUpRight className="size-3.5" />
+        {t('sidebar.windowMenu.openInNewWindow', 'Open in New Window')}
+      </ContextMenuItem>
+      <ContextMenuSeparator />
+    </>
+  )
+}
 
 export function BotSidebarRowMenuContent({
   workspaceId,
@@ -53,22 +147,27 @@ export function BotSidebarRowMenuContent({
   isUnread,
   actionsDisabled = false,
   onRename,
+  menuHeader = null,
   menuItems,
-  menuFooter
+  menuFooter,
+  menuClassName = 'w-52'
 }: {
   workspaceId: string
   hostId: ExecutionHostId
   isUnread: boolean
   actionsDisabled?: boolean
   onRename: () => void
+  menuHeader?: React.ReactNode
   menuItems: React.ReactNode
   menuFooter: React.ReactNode
+  menuClassName?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const setWorkspaceUnreadByUser = appStoreActions.setWorkspaceUnreadByUser
   const toggleUnread = (): void => setWorkspaceUnreadByUser(workspaceId, !isUnread, hostId)
   return (
-    <ContextMenuContent className="w-52">
+    <ContextMenuContent className={menuClassName}>
+      {menuHeader}
       <ContextMenuItem disabled={actionsDisabled} onSelect={onRename}>
         <Pencil className="size-3.5" />
         {t('bots.row.rename', 'Rename')}
@@ -88,7 +187,7 @@ export function BotRowMenuItems({
   bot,
   home,
   offline,
-  selectedEntryKeys,
+  hideFolderMenu = false,
   onNewFolder,
   onShare,
   linkGroup,
@@ -97,7 +196,7 @@ export function BotRowMenuItems({
   bot: Bot
   home: FolderWorkspace
   offline: boolean
-  selectedEntryKeys?: readonly string[]
+  hideFolderMenu?: boolean
   onNewFolder?: (entryKeys: readonly string[]) => void
   onShare?: () => void
   linkGroup?: BotGroup
@@ -105,10 +204,6 @@ export function BotRowMenuItems({
 }): React.JSX.Element {
   const t = useTranslate()
   const entryKey = botSidebarEntryKey(bot)
-  const moveKeys =
-    selectedEntryKeys && selectedEntryKeys.length > 1 && selectedEntryKeys.includes(entryKey)
-      ? selectedEntryKeys
-      : [entryKey]
   const run = (work: Promise<unknown>): void => {
     work.catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
@@ -131,12 +226,14 @@ export function BotRowMenuItems({
         {bot.paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
         {bot.paused ? t('bots.row.resume', 'Resume bot') : t('bots.row.pause', 'Pause bot')}
       </ContextMenuItem>
-      <BotMoveToFolderSubMenu
-        entryKeys={moveKeys}
-        currentEntryKey={moveKeys.length === 1 ? entryKey : undefined}
-        onNewFolder={onNewFolder}
-        disabled={offline}
-      />
+      {hideFolderMenu ? null : (
+        <BotMoveToFolderSubMenu
+          entryKeys={[entryKey]}
+          currentEntryKey={entryKey}
+          onNewFolder={onNewFolder}
+          disabled={offline}
+        />
+      )}
       {linkGroup && onRemoveLink ? (
         <BotGroupLinkRemoveMenuItem
           group={linkGroup}
@@ -190,84 +287,6 @@ export function BotGroupLinkRemoveMenuItem({
   )
 }
 
-/** Projects' "Move to group" shape: pick a destination directly, or name a new folder first. */
-export function BotMoveToFolderSubMenu({
-  entryKeys,
-  currentEntryKey,
-  onNewFolder,
-  isGroup = false,
-  disabled = false
-}: {
-  entryKeys: readonly string[]
-  currentEntryKey?: string
-  onNewFolder?: (entryKeys: readonly string[]) => void
-  isGroup?: boolean
-  disabled?: boolean
-}): React.JSX.Element {
-  const t = useTranslate()
-  const { folders, placements } = useAppStore((s) => s.botSidebarFolders)
-  const foldersById = indexBotSidebarFolders(folders)
-  const current =
-    currentEntryKey === undefined
-      ? undefined
-      : getBotSidebarFolderPlacement(placements[currentEntryKey], foldersById)
-  const destinations = listBotSidebarFolders(folders)
-  const move = (folderId: string | null | undefined): void => {
-    void moveBotSidebarEntriesToFolder(entryKeys, folderId).catch((error: unknown) =>
-      toast.error(botErrorMessage(error))
-    )
-  }
-  return (
-    <ContextMenuSub>
-      <ContextMenuSubTrigger disabled={disabled}>
-        <FolderInput className="size-3.5" />
-        {entryKeys.length > 1
-          ? t('bots.folders.moveBotsToFolder', 'Move {{count}} bots to folder', {
-              count: entryKeys.length
-            })
-          : t('bots.folders.moveToFolder', 'Move to folder')}
-      </ContextMenuSubTrigger>
-      <ContextMenuSubContent className="w-52">
-        <ContextMenuLabel>{t('bots.folders.moveToFolder', 'Move to folder')}</ContextMenuLabel>
-        {isGroup ? (
-          <ContextMenuItem onSelect={() => move(null)}>
-            {current === null ? <Check className="size-3.5" /> : <span className="size-3.5" />}
-            {t('bots.folders.root', 'Top level')}
-          </ContextMenuItem>
-        ) : (
-          <>
-            <ContextMenuItem onSelect={() => move(undefined)}>
-              {current === undefined ? (
-                <Check className="size-3.5" />
-              ) : (
-                <span className="size-3.5" />
-              )}
-              {t('bots.folders.defaultLocation', 'Default location')}
-            </ContextMenuItem>
-            <ContextMenuItem onSelect={() => move(null)}>
-              {current === null ? <Check className="size-3.5" /> : <span className="size-3.5" />}
-              {t('bots.folders.root', 'Top level')}
-            </ContextMenuItem>
-          </>
-        )}
-        {destinations.map(({ folder, depth }) => (
-          <ContextMenuItem key={folder.id} onSelect={() => move(folder.id)} textValue={folder.name}>
-            {current === folder.id ? <Check className="size-3.5" /> : <span className="size-3.5" />}
-            <span className="truncate" style={{ paddingInlineStart: `min(${depth * 10}px, 40%)` }}>
-              {folder.name}
-            </span>
-          </ContextMenuItem>
-        ))}
-        <ContextMenuSeparator />
-        <ContextMenuItem onSelect={() => onNewFolder?.(entryKeys)} disabled={!onNewFolder}>
-          <FolderPlus className="size-3.5" />
-          {t('bots.folders.newFolder', 'New folder…')}
-        </ContextMenuItem>
-      </ContextMenuSubContent>
-    </ContextMenuSub>
-  )
-}
-
 export function BotRowMenuFooter({
   bot,
   offline
@@ -296,15 +315,19 @@ export function BotRowMenuFooter({
 export function BotRowContextMenuContent({
   bot,
   home,
-  onRename
+  onRename,
+  hideFolderMenu
 }: {
   bot: Bot
   home: FolderWorkspace
   onRename: () => void
+  hideFolderMenu: boolean
 }): React.JSX.Element {
   const offline = useBotHostOffline(bot.hostId)
   const workspaceId = folderWorkspaceKey(home.id)
   const isUnread = home.isUnread && !offline
+  const ownershipIndex = useWindowOwnershipIndex()
+  const windowKey = getSidebarWorkspaceMarkerWindowKey(workspaceId, bot.hostId, ownershipIndex)
   return (
     <BotSidebarRowMenuContent
       workspaceId={workspaceId}
@@ -312,7 +335,13 @@ export function BotRowContextMenuContent({
       isUnread={isUnread}
       actionsDisabled={offline}
       onRename={onRename}
-      menuItems={<BotRowMenuItems bot={bot} home={home} offline={offline} />}
+      menuHeader={
+        <BotRowWindowMenuItems bot={bot} home={home} windowKey={windowKey} offline={offline} />
+      }
+      menuClassName={windowKey ? 'w-56' : 'w-52'}
+      menuItems={
+        <BotRowMenuItems bot={bot} home={home} offline={offline} hideFolderMenu={hideFolderMenu} />
+      }
       menuFooter={<BotRowMenuFooter bot={bot} offline={offline} />}
     />
   )

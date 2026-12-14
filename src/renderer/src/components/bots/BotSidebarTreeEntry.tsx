@@ -23,6 +23,8 @@ import type { BotSidebarFolderSummary } from './bot-sidebar-folder-summary'
 import type { BotSidebarBodyLocation } from '../../../../shared/bots/bot-sidebar-body-location'
 import { BotGroupLinkRemoveMenuItem } from './BotRowContextMenu'
 import { canRevealBotSidebarEntry, revealBotSidebarRow } from './reveal-bot-sidebar-row'
+import type { BotWindowEntryWorkersHandler } from './bot-window-scope'
+import type { BotSidebarRowSelection } from './use-bot-sidebar-selection'
 
 type TreeRow = BotSidebarTreeRow<Entry<Bot, BotGroup, FolderWorkspace>>
 
@@ -43,10 +45,11 @@ export function BotSidebarTreeEntry({
   pendingRenameKey,
   onRenameConsumed,
   folderSummaries,
-  selectedEntryKeys,
-  onSelectionGesture,
-  onSelectionContextMenu,
+  selection,
   onNewFolder,
+  alwaysExpanded,
+  ignoreSleepingWorkers,
+  onShortcutWorkersChange,
   folderDrag,
   dropTarget,
   bodyLocationByBotKey
@@ -67,10 +70,11 @@ export function BotSidebarTreeEntry({
   pendingRenameKey: string | null
   onRenameConsumed: (id: string) => void
   folderSummaries: ReadonlyMap<string, BotSidebarFolderSummary>
-  selectedEntryKeys: readonly string[]
-  onSelectionGesture: (event: React.MouseEvent<HTMLElement>, entryKey: string) => void
-  onSelectionContextMenu: (entryKey: string) => void
-  onNewFolder: (entryKeys: readonly string[]) => void
+  selection?: BotSidebarRowSelection
+  onNewFolder?: (entryKeys: readonly string[]) => void
+  alwaysExpanded: boolean
+  ignoreSleepingWorkers: boolean
+  onShortcutWorkersChange?: BotWindowEntryWorkersHandler
   folderDrag?: BotSidebarEntryDrag
   dropTarget?: boolean
   bodyLocationByBotKey: ReadonlyMap<string, BotSidebarBodyLocation>
@@ -181,8 +185,9 @@ export function BotSidebarTreeEntry({
             expanded={row.expanded}
             onToggle={() => onToggleGroup(entry.id)}
             onDelete={() => onDeleteGroup(group)}
-            dragHandle={drag !== undefined}
+            dragHandle={drag?.onPointerDown !== undefined}
             onNewFolder={onNewFolder}
+            selection={selection}
           />
         </BotSidebarDragFrame>
       </div>
@@ -190,11 +195,7 @@ export function BotSidebarTreeEntry({
   }
   const linkGroup = row.parentId ? groupsByKey.get(row.parentId) : undefined
   return (
-    <div
-      style={style}
-      onClickCapture={(event) => onSelectionGesture(event, entry.id)}
-      onContextMenuCapture={() => onSelectionContextMenu(entry.id)}
-    >
+    <div style={style}>
       <BotSidebarEntry
         bot={entry.bot}
         home={entry.home}
@@ -202,8 +203,10 @@ export function BotSidebarTreeEntry({
         onOpen={onOpen}
         drag={drag}
         dropTarget={dropTarget}
-        selected={selectedEntryKeys.includes(entry.id)}
-        selectedEntryKeys={selectedEntryKeys}
+        selection={selection}
+        alwaysExpanded={alwaysExpanded}
+        ignoreSleepingWorkers={ignoreSleepingWorkers}
+        onShortcutWorkersChange={onShortcutWorkersChange}
         beginRename={pendingRenameKey === entry.id}
         onBeginRenameConsumed={() => onRenameConsumed(entry.id)}
         onNewFolder={onNewFolder}

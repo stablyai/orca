@@ -28,7 +28,7 @@ export type OrcaCloudTeamFeatureFlag =
 export function getGoverningTeamCapabilities(
   capabilities: OrcaCloudCapabilities | undefined
 ): OrcaCloudCapabilities | undefined {
-  return capabilities?.flags[ORCA_CLOUD_TEAM_SETTINGS] === true &&
+  return capabilities?.flags?.[ORCA_CLOUD_TEAM_SETTINGS] === true &&
     capabilities.teamPolicy?.orgIds?.length
     ? capabilities
     : undefined

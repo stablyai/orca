@@ -63,8 +63,13 @@ export async function moveBotSidebarEntriesToFolder(
 
 export function unfoldBotSidebarEntry(
   entryKey: string,
-  additionalKeys: Iterable<string> = [BOTS_GROUP_KEY]
+  additionalKeys: Iterable<string> = [BOTS_GROUP_KEY],
+  includeFolders = true
 ): void {
+  if (!includeFolders) {
+    unfoldKeys([...additionalKeys])
+    return
+  }
   const state = useAppStore.getState()
   const { folders, placements } = state.botSidebarFolders
   const placement = getBotSidebarFolderPlacement(
