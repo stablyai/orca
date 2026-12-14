@@ -1,23 +1,23 @@
 import { randomUUID } from 'node:crypto'
 import {
   chmod,
+  lstat,
   readdir,
   readFile,
   realpath,
-  rmdir,
   rm,
+  rmdir,
   stat,
-  unlink,
-  writeFile
+  unlink
 } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseTree, type ParseError } from 'jsonc-parser'
 import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
-import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
 import { openCodeTuiPluginDirName } from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
 import { splitByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { renameDurable, writeTempFileDurable } from '../../filesystem/durable-file-write'
 import {
   findActiveJsonNode,
   removeJsonNode
@@ -100,20 +100,22 @@ async function readTextOrNull(path: string): Promise<string | null> {
   }
 }
 
-// Replace through a symlink so a dotfile-managed config keeps its link and mode.
-async function replaceTuiConfigAtomically(configPath: string, contents: string): Promise<void> {
-  const target = await realpath(configPath).catch(() => configPath)
-  const mode = await stat(target).then(
-    (stats) => stats.mode & 0o777,
-    () => undefined
-  )
-  const tmpPath = `${target}.${process.pid}.${randomUUID()}.tmp`
+// A complete, fsynced sibling is renamed over the config; writing in place truncates it first.
+async function replaceTuiConfig(configPath: string, contents: string): Promise<void> {
+  // A dotfile symlink stays: its file is replaced, as on install.
+  const target = (await lstat(configPath)).isSymbolicLink()
+    ? await realpath(configPath)
+    : configPath
+  // Like the hooks.json writer: no creation mode on Windows, where it only sets read-only.
+  const mode = process.platform === 'win32' ? undefined : (await stat(target)).mode & 0o7777
+  const tmpPath = join(dirname(target), `.${basename(target)}.${process.pid}.${randomUUID()}.tmp`)
   try {
-    await writeFile(tmpPath, contents, { encoding: 'utf8', mode })
+    await writeTempFileDurable(tmpPath, contents, mode)
     if (mode !== undefined) {
+      // The umask narrows a creation mode.
       await chmod(tmpPath, mode)
     }
-    await renameFileWithWindowsRetryAsync(tmpPath, target)
+    await renameDurable(tmpPath, target)
   } finally {
     await rm(tmpPath, { force: true }).catch(() => {})
   }
@@ -145,16 +147,19 @@ async function unregisterOpenCodeTuiEntry(tuiEntry: string): Promise<void> {
       }
     }
     if (next !== text) {
-      // Atomic like registration: a failed publish must not truncate the user's TUI config.
-      await replaceTuiConfigAtomically(configPath, bom + next)
+      await replaceTuiConfig(configPath, bom + next)
     }
   }
 }
 
 async function removeFile(path: string): Promise<void> {
-  await unlink(path)
-  if (path.endsWith(`${join('-tui', 'tui.js')}`)) {
+  const isTuiEntry = path.endsWith(`${join('-tui', 'tui.js')}`)
+  // Config first: if its rewrite fails, tui.js stays so the listed plugin loads and a retry finds it.
+  if (isTuiEntry) {
     await unregisterOpenCodeTuiEntry(path)
+  }
+  await unlink(path)
+  if (isTuiEntry) {
     const dir = dirname(path)
     if ((await readdir(dir)).length === 0) {
       await rmdir(dir)
