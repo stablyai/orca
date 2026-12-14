@@ -19,10 +19,10 @@ import { setWindowOwnershipReader } from '../../runtime/window-ownership/window-
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import {
   clearClosedMainWorkingBaselineForPane,
-  mainWindowAgentStatusFanout,
   resetClosedMainEffectDelegateForTests,
   sendAgentStatusToFullWindows
 } from './main-window-agent-status'
+import { mainWindowAgentStatusFanout } from '../../agent-hooks/window/agent-status-fanout-batcher'
 
 let nextWebContentsId = 500
 

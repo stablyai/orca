@@ -23,7 +23,7 @@ import { stopTccPromptNotice } from '../../macos-permissions/macos-tcc-prompt-no
 import { installWindowAllClosedHandler } from './window-all-closed-quit-handler'
 import { mainProcessState as state } from '../main-process-state'
 import { clearExpectedRendererReload } from '../main-window/main-window-lifecycle-flags'
-import { mainWindowAgentStatusFanout } from '../main-window/main-window-agent-status'
+import { mainWindowAgentStatusFanout } from '../../agent-hooks/window/agent-status-fanout-batcher'
 import { isDevParentShutdownRequested } from '../configure-process'
 import { fenceDesktopCore } from '../../core-desktop/desktop-core-quit-fence'
 import { appWindowList } from '../../window/window-list/app-window-list-coordinator'

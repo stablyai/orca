@@ -110,3 +110,6 @@ export function createAgentStatusFanoutBatcher(
 ): AgentStatusFanoutBatcher {
   return new AgentStatusFanoutBatcher(options)
 }
+
+// Process-wide window fanout; lives here so quit can dispose it without loading window routing.
+export const mainWindowAgentStatusFanout = createAgentStatusFanoutBatcher()

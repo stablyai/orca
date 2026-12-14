@@ -9,7 +9,7 @@ import {
   mainWindowWebContents
 } from '../../window/app-window-registry'
 import { ownerOfTab, sendToAllFullWindows } from '../../window/app-window-routing'
-import { createAgentStatusFanoutBatcher } from '../../agent-hooks/window/agent-status-fanout-batcher'
+import { mainWindowAgentStatusFanout } from '../../agent-hooks/window/agent-status-fanout-batcher'
 import { mainProcessState as state } from '../main-process-state'
 import { pickHostTurnEnd } from '../../../shared/agent-status/contracts/agent-status-types'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
@@ -40,7 +40,6 @@ export type ProcessAgentStatusListenerOptions = {
 }
 
 let recordAgentStateCallback: ProcessAgentStatusListenerOptions['onRecordAgentState'] | null = null
-export const mainWindowAgentStatusFanout = createAgentStatusFanoutBatcher()
 
 function resolveAgentStatusWorkspace(worktreeId: string, connectionId: string | null | undefined) {
   const hint = { connectionId }
