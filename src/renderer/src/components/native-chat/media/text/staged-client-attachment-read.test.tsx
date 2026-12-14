@@ -17,8 +17,10 @@ import {
 import { structuredAgentSessionDraftScopeKey } from '../../drafts/native-chat-draft-scope'
 import { NativeChatLinkClickContext } from '../../links/actions/native-chat-link-click-context'
 import { NativeChatMarkdownImageOwnerContext } from '../images/native-chat-markdown-image-owner'
+import { NativeChatImageViewer } from '../images/NativeChatImageAttachments'
 import { NativeChatImageTile } from '../images/NativeChatImageTile'
 import { isStagedTranscriptImage } from '../images/transcript-image-source'
+import { NativeChatAttachmentPreview } from '../files/NativeChatAttachmentPreview'
 import { NativeChatUserMessageRow } from '../../messages/rows/NativeChatUserMessageRow'
 import { createChatAttachmentReader } from './native-chat-text-attachment-read'
 
@@ -245,5 +247,56 @@ describe('scoped pending attachment preview routing', () => {
     stageNativeChatDraftFile(SCOPE_A, extlessPath)
     renderRow('msg-settled-1', `@${extlessPath}`)
     expect(screen.queryByRole('button', { name: /Makefile/ })).toBeNull()
+  })
+
+  it('hides Annotate in the viewer toolbar for client-local staged images while keeping Fit', async () => {
+    const [token] = holdBrowserAttachmentFiles([
+      new File(['<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>'], 'shot.svg', {
+        type: 'image/svg+xml'
+      })
+    ])
+    stageNativeChatDraftFile(SCOPE_A, token)
+    render(
+      <TooltipProvider>
+        <NativeChatImageViewer
+          blocks={[{ type: 'image-ref', path: token, alt: 'shot.png' }]}
+          index={0}
+          onIndexChange={() => {}}
+          runtimeContext={REMOTE_CONTEXT}
+          stagedScope={SCOPE_A}
+        />
+      </TooltipProvider>
+    )
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy())
+    expect(screen.queryByRole('button', { name: /Annotate/i })).toBeNull()
+    expect(screen.getByRole('button', { name: /Fit|Zoom/i })).toBeTruthy()
+  })
+
+  it('keeps Save enabled on over-budget client-local previews while hiding Retry', async () => {
+    const movPath = '/Users/demo/demo-recording.mov'
+    stageNativeChatDraftFile(SCOPE_A, movPath)
+    vi.mocked(window.api.fs.readFileChunk).mockResolvedValue({
+      contentBase64: '',
+      bytesRead: 0,
+      eof: false,
+      size: AGENT_SESSION_ATTACHMENT_MAX_BYTES + 1,
+      mtime: 1000,
+      ctime: 900
+    })
+    render(
+      <TooltipProvider>
+        <NativeChatAttachmentPreview
+          path={movPath}
+          stagedScope={SCOPE_A}
+          target={REMOTE_TARGET}
+          runtimeContext={REMOTE_CONTEXT}
+          onClose={() => {}}
+        />
+      </TooltipProvider>
+    )
+    await waitFor(() => expect(screen.getByText('This file is too large to preview.')).toBeTruthy())
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+    const saveButton = screen.getByRole('button', { name: /Save/i })
+    expect(saveButton.hasAttribute('disabled')).toBe(false)
   })
 })

@@ -141,7 +141,8 @@ export function NativeChatImageViewer({
       source={notesSource(block, effectiveContext)}
       opener={opener ?? NO_OPENER}
       // Web images would need a cross-origin read to draw, so they are view-only.
-      annotatable={opener !== undefined && !read.external}
+      annotatable={opener !== undefined && !read.external && !stagedNow}
+      annotateHidden={stagedNow}
       offset={notesOffset}
       startAnnotating={startAnnotating}
       onPrevious={step(-1)}

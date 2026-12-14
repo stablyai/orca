@@ -56,10 +56,11 @@ async function readBlobChunk(
   blob: Blob,
   snapshot: string,
   { offset, length, expectedSnapshot }: Parameters<AttachmentTextRead>[0],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  maxBytes = AGENT_SESSION_ATTACHMENT_MAX_BYTES
 ) {
   signal?.throwIfAborted()
-  if (blob.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
+  if (blob.size > maxBytes) {
     throw new AttachmentOverSizeLimitError('This file is too large to preview.')
   }
   if (expectedSnapshot && expectedSnapshot !== snapshot) {
@@ -76,7 +77,10 @@ async function readBlobChunk(
   }
 }
 
-function createStagedChatAttachmentReader(stagedScope: string): AttachmentTextRead {
+function createStagedChatAttachmentReader(
+  stagedScope: string,
+  maxBytes = AGENT_SESSION_ATTACHMENT_MAX_BYTES
+): AttachmentTextRead {
   let boundPath: string | undefined
   const assertCurrent = (path = boundPath) => {
     if (path && !isNativeChatStagedFileInScope(stagedScope, path)) {
@@ -100,7 +104,8 @@ function createStagedChatAttachmentReader(stagedScope: string): AttachmentTextRe
           file,
           metadataSnapshot(file.size, file.lastModified),
           request,
-          signal
+          signal,
+          maxBytes
         )
         assertCurrent(request.path)
         return chunk
@@ -131,7 +136,7 @@ function createStagedChatAttachmentReader(stagedScope: string): AttachmentTextRe
               })
         signal?.throwIfAborted()
         assertCurrent(request.path)
-        if (meta.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
+        if (meta.size > maxBytes) {
           throw new AttachmentOverSizeLimitError('This file is too large to preview.')
         }
         const snapshot = metadataSnapshot(meta.size, meta.mtime, meta.ctime)
@@ -167,14 +172,15 @@ function createStagedChatAttachmentReader(stagedScope: string): AttachmentTextRe
 export function createChatAttachmentReader(
   target: RuntimeClientTarget | null,
   text?: string,
-  stagedScope?: string
+  stagedScope?: string,
+  maxBytes = AGENT_SESSION_ATTACHMENT_MAX_BYTES
 ): AttachmentTextRead {
   if (text !== undefined) {
     const blob = new Blob([text])
-    return (request, signal) => readBlobChunk(blob, '0'.repeat(64), request, signal)
+    return (request, signal) => readBlobChunk(blob, '0'.repeat(64), request, signal, maxBytes)
   }
   if (stagedScope) {
-    return createStagedChatAttachmentReader(stagedScope)
+    return createStagedChatAttachmentReader(stagedScope, maxBytes)
   }
   if (!target) {
     return async () => {

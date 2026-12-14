@@ -82,7 +82,7 @@ async function* storedRanges(
   onProgress: (bytes: number, total: number) => void = () => {},
   stagedScope?: string
 ): AsyncGenerator<string> {
-  const read = createChatAttachmentReader(target, undefined, stagedScope)
+  const read = createChatAttachmentReader(target, undefined, stagedScope, maxBytes)
   for await (const range of attachmentBase64Ranges(
     (request) => read(request, signal),
     path,
@@ -224,6 +224,10 @@ function FilePreviewDialog({
   }, [attempt, kind, path, stagedScope, target, viewable])
 
   const loaded = state.status === 'ready' ? state : null
+  const canSaveOverBudgetClientFile =
+    Boolean(stagedScope) &&
+    state.status === 'error' &&
+    state.error instanceof AttachmentOverSizeLimitError
   const save = (): void => {
     setSaveError('')
     setSaving(true)
@@ -237,7 +241,9 @@ function FilePreviewDialog({
         : storedRanges(
             path,
             target,
-            AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+            canSaveOverBudgetClientFile
+              ? Number.MAX_SAFE_INTEGER
+              : AGENT_SESSION_ATTACHMENT_MAX_BYTES,
             signal,
             undefined,
             stagedScope
@@ -294,7 +300,7 @@ function FilePreviewDialog({
           title={name}
           save={{
             onSave: save,
-            disabled: saving || (viewable && !loaded),
+            disabled: saving || (viewable && !loaded && !canSaveOverBudgetClientFile),
             saving
           }}
           menu={menu}
