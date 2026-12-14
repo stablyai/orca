@@ -96,10 +96,15 @@ export async function createRuntimeFolderWorktree(args: {
   const materializedTaskFolder = await maybeMaterializePlainFolderTaskFolder({
     store: deps.store,
     repo,
-    settings,
+    settings: {
+      ...settings,
+      refreshLocalBaseRefOnWorktreeCreate:
+        request.refreshLocalBaseRefOnWorktreeCreate ?? settings.refreshLocalBaseRefOnWorktreeCreate
+    },
     requestedName: request.branchNameOverride || resolvedFolderDisplayName || request.name,
     baseBranch: request.baseBranch,
     memberBaseBranches: request.memberBaseBranches,
+    selectedGitMemberIds: request.selectedGitMemberIds,
     fallbackId: instanceId
   })
   const meta = await persistWithTaskFolderRollback(materializedTaskFolder, () =>

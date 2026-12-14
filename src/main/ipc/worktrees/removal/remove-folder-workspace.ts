@@ -21,7 +21,10 @@ import {
   gateFolderWorkspaceRemovalOnArchiveHook,
   removeFolderWorkspaceRunnerFiles
 } from '../../../workspaces/removal/folder-workspace-archive-hook'
-import { readWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
+import {
+  hostWorktreeTargetForRepo,
+  readWorktreeMetaForRepo
+} from '../../../persistence/host-qualified-worktree-meta'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
@@ -99,7 +102,12 @@ export async function removeFolderWorkspace(
         members: existingMeta.taskFolderMembers,
         anchorCheckoutPath: '',
         force: args.force,
-        deleteBranch: existingMeta.preserveBranchOnDelete !== true
+        deleteBranch: existingMeta.preserveBranchOnDelete !== true,
+        onRemainingMembers: (taskFolderMembers) => {
+          store.setWorktreeMeta(hostWorktreeTargetForRepo(args.worktreeId, repo), {
+            taskFolderMembers
+          })
+        }
       })
     }
     await withWorktreeRemoveStageSpan('metadata_purge', 'folder', async () => {

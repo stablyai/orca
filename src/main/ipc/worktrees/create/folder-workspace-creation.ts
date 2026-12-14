@@ -38,6 +38,7 @@ export async function createFolderWorkspace(
     requestedName: args.branchNameOverride || displayNameRequest.value || args.name,
     baseBranch: args.baseBranch,
     memberBaseBranches: args.memberBaseBranches,
+    selectedGitMemberIds: args.selectedGitMemberIds,
     fallbackId: instanceId
   })
   let meta: ReturnType<Store['setWorktreeMeta']>

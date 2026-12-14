@@ -35,7 +35,9 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
   request: RuntimeManagedWorktreeCreateArgs
   repo: Repo
   store: RuntimeStore
-  settings: Parameters<typeof getWorktreeCreationLayout>[1]
+  settings: Parameters<typeof getWorktreeCreationLayout>[1] & {
+    refreshLocalBaseRefOnWorktreeCreate?: boolean
+  }
   created: GitWorktreeInfo
   remoteTrackingBase: RemoteTrackingBase | null
   sparseDirectories: string[]
@@ -85,6 +87,8 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
         taskRootPath: args.taskFolderRootPath,
         anchorCheckoutPath: created.path,
         branchName,
+        checkoutExistingBranch,
+        refreshRemoteBase: settings.refreshLocalBaseRefOnWorktreeCreate,
         memberBaseBranches: request.memberBaseBranches
       })
     } catch (error) {

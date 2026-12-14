@@ -28,6 +28,21 @@ describe('multi-repo Source Control & nested .git discovery', () => {
     }
   })
 
+  it('retains both rename paths without consuming the following porcelain record', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-task-rename-'))
+    tempDirs.push(root)
+    const member = path.join(root, 'member')
+    await initGitRepo(member, 'main', 'old name.txt')
+    await execFileAsync('git', ['mv', 'old name.txt', 'new name.txt'], { cwd: member })
+    await fs.writeFile(path.join(member, 'extra.txt'), 'extra')
+
+    const status = await collectMultiRepoWorkspaceStatus({ workspaceRoot: root })
+    expect(status.repositories[0]?.changes).toMatchObject([
+      { path: 'new name.txt', oldPath: 'old name.txt', indexStatus: 'R' },
+      { path: 'extra.txt', untracked: true }
+    ])
+  })
+
   it('discovers nested repos + linked worktrees, skips node_modules & ignored paths, and aggregates status', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-multirepo-sc-'))
     tempDirs.push(root)
