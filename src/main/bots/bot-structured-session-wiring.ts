@@ -63,8 +63,8 @@ export function botStructuredSessionWiring(
       getBots?: () => readonly Bot[]
       getRepos: () => readonly Repo[]
     } & BotProjectRuntimeEnvStore
-    /** First-run setup's end, each bot's MEMORY.md, and owner composer-switch default sync. */
-    bots: Pick<BotController, 'endFirstRun' | 'memory' | 'setHome' | 'update'>
+    /** First-run setup's end, each bot's MEMORY.md, and owner Home Chat composer-switch default sync. */
+    bots: Pick<BotController, 'endFirstRun' | 'memory' | 'setHome'>
     /** The bot's chats as a turn end reads them. */
     chats: BotChatJournal
     /** Which worker a turn's conversation handed its code work to. */

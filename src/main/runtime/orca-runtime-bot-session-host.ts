@@ -1,6 +1,5 @@
 import { botGroupSessionMembershipCurrent } from '../bots/bot-group-session-access'
 import type { BotAgent } from '../../shared/bot-types'
-import { readBotConversationActsFor } from '../bots/bot-conversation-acts-for'
 import { createChatOrcaSessionIdResolver } from './orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrcaRuntimeService } from './orca-runtime'
 import { sessionRepliesInSlack } from '../external-conversations/external-conversation-links'
@@ -60,12 +59,6 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         botsAtInstall: this.store?.getBots?.() ?? [],
         bots: this.bots,
         rootOfSession: (sessionId) => createChatOrcaSessionIdResolver()(sessionId),
-        readConversationActsFor: (root) =>
-          readBotConversationActsFor(
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this abstract base is only ever instantiated as OrcaRuntimeService, its sole concrete subclass.
-            this as unknown as OrcaRuntimeService,
-            root
-          ),
         chats: botChatJournal(),
         work: this.botWork,
         lookAround: this.lookAround,

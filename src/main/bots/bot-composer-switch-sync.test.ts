@@ -17,7 +17,6 @@ import { makeTestBot } from './bot.test-fixture'
 import { createQueuedMessageTestRig } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { HOST_TEST_LOCATION } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
-import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { chatPaneKey } from '../external-conversations/external-conversation-chat'
 import { HOST_CLOCK } from '../external-conversations/external-conversation-host'
@@ -68,7 +67,6 @@ async function createBotHarness(initial: Bot) {
     slackIconsRoot: () => join(botsRoot, 'icons'),
     filesystem: localBotHomeFilesystem
   })
-  const actsForByRoot = new Map<string, Pick<BotConversationActsFor, 'actsFor' | 'listHolder'>>()
   const rootBySession = new Map<string, string>()
   const wiring = botStructuredSessionWiring({
     store: () => store,
@@ -88,14 +86,12 @@ async function createBotHarness(initial: Bot) {
       lookTurnIsQuiet: () => false
     },
     turnReplied: () => {},
-    rootOfSession: (id) => rootBySession.get(id) ?? id,
-    readConversationActsFor: (root) => actsForByRoot.get(root)
+    rootOfSession: (id) => rootBySession.get(id) ?? id
   })
   return {
     botsRoot,
     bots,
     wiring,
-    actsForByRoot,
     rootBySession,
     agentChangedCalls,
     bot: () => savedBot
@@ -190,7 +186,7 @@ describe('bot composer harness switch default sync', () => {
     }
   })
 
-  it('syncs bot.agent and bot.launch on owner side chat switch without rewriting chatAgent', async () => {
+  it('syncs bot.agent, bot.launch, and chatAgent on /clear descendant of owner Home Chat', async () => {
     const initial = makeTestBot({
       id: 'bot-1',
       agent: 'claude',
@@ -200,22 +196,66 @@ describe('bot composer harness switch default sync', () => {
       chatAgent: 'claude'
     })
     const env = await createBotHarness(initial)
-    const record = switchRecord({
-      sessionId: 'owner-side-chat',
-      provider: 'codex',
-      options: { model: 'gpt-5.4' },
-      location: { workspaceId: folderWorkspaceKey(initial.folderWorkspaceId) }
-    })
-
-    await env.wiring.onProviderSwitched(record, 'claude')
+    env.rootBySession.set('owner-home-cleared', 'owner-home')
+    await env.wiring.onProviderSwitched(
+      switchRecord({
+        sessionId: 'owner-home-cleared',
+        provider: 'codex',
+        options: { model: 'gpt-5.4' },
+        location: { workspaceId: folderWorkspaceKey(initial.folderWorkspaceId) }
+      }),
+      'claude'
+    )
     expect(env.bot().agent).toBe('codex')
+    expect(env.bot().chatAgent).toBe('codex')
     expect(env.bot().launch).toEqual({ model: 'gpt-5.4' })
-    // Owner Home Chat's recorded agent stays 'claude' (never falsely rewritten).
-    expect(env.bot().chatAgent).toBe('claude')
     expect(env.agentChangedCalls).toHaveLength(1)
   })
 
-  it('does not overwrite bot.agent or bot.launch for teammate Home Chat or non-owner shared chat', async () => {
+  it('does not update bot.agent, bot.launch, or chatAgent on owner side chat or owner Slack thread switch', async () => {
+    const initial = makeTestBot({
+      id: 'bot-1',
+      agent: 'claude',
+      launch: { model: 'claude-opus-4-6' },
+      folderWorkspaceId: 'home-bot-1',
+      chatSessionId: 'owner-home',
+      chatAgent: 'claude'
+    })
+    const env = await createBotHarness(initial)
+    const workspaceId = folderWorkspaceKey(initial.folderWorkspaceId)
+
+    // Owner side chat switch only switches that chat; bot defaults stay unchanged.
+    await env.wiring.onProviderSwitched(
+      switchRecord({
+        sessionId: 'owner-side-chat',
+        provider: 'codex',
+        options: { model: 'gpt-5.4' },
+        location: { workspaceId }
+      }),
+      'claude'
+    )
+    expect(env.bot().agent).toBe('claude')
+    expect(env.bot().launch).toEqual({ model: 'claude-opus-4-6' })
+    expect(env.bot().chatAgent).toBe('claude')
+    expect(env.agentChangedCalls).toHaveLength(0)
+
+    // Owner Slack thread switch only switches that thread; bot defaults stay unchanged.
+    await env.wiring.onProviderSwitched(
+      switchRecord({
+        sessionId: 'owner-slack-thread',
+        provider: 'codex',
+        options: { model: 'gpt-5.4' },
+        location: { workspaceId }
+      }),
+      'claude'
+    )
+    expect(env.bot().agent).toBe('claude')
+    expect(env.bot().launch).toEqual({ model: 'claude-opus-4-6' })
+    expect(env.bot().chatAgent).toBe('claude')
+    expect(env.agentChangedCalls).toHaveLength(0)
+  })
+
+  it('does not overwrite bot.agent or bot.launch for teammate Home Chat or teammate targetSelection on owner Home Chat', async () => {
     const initial = makeTestBot({
       id: 'bot-1',
       agent: 'claude',
@@ -251,23 +291,6 @@ describe('bot composer harness switch default sync', () => {
     )
     expect(env.bot().agent).toBe('claude')
     expect(env.bot().launch).toEqual({ model: 'claude-opus-4-6' })
-    expect(env.agentChangedCalls).toHaveLength(0)
-
-    // Non-owner Slack thread / member shared chat switch
-    env.actsForByRoot.set('member-thread', {
-      actsFor: [
-        { kind: 'person', source: 'slack', userId: 'U99', workspaceId: 'T1', role: 'member' }
-      ]
-    })
-    await env.wiring.onProviderSwitched(
-      switchRecord({
-        sessionId: 'member-thread',
-        provider: 'codex',
-        location: { workspaceId }
-      }),
-      'claude'
-    )
-    expect(env.bot().agent).toBe('claude')
     expect(env.agentChangedCalls).toHaveLength(0)
 
     // Teammate /clear continuation of Home Chat does not mutate bot defaults
