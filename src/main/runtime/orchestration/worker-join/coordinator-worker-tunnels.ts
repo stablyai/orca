@@ -13,6 +13,7 @@ import {
   type HelloPayloadValue
 } from './worker-tunnel-handshake'
 import { RemoteRuntimeServerHeartbeat } from '../../rpc/transports/websocket/remote-runtime-server-heartbeat'
+import { coordinatorEpoch } from './coordinator-term'
 
 const HELLO_TIMEOUT_MS = 10_000
 const HEARTBEAT_MS = 30_000
@@ -121,7 +122,9 @@ export class CoordinatorWorkerTunnels {
       ws.close(4003, 'refused')
       return
     }
-    ws.send(sealReply(secretKey, hello.workerKey, challenge, { t: 'accepted' }))
+    const epoch = coordinatorEpoch()
+    const term = epoch === undefined ? {} : { epoch }
+    ws.send(sealReply(secretKey, hello.workerKey, challenge, { t: 'accepted', ...term }))
     let detach: (() => void) | null = null
     const admission = await this.coordinator
       .admit(hello.payload, (tunnelId) => {
@@ -150,7 +153,8 @@ export class CoordinatorWorkerTunnels {
       sealReply(secretKey, hello.workerKey, challenge, {
         t: 'welcome',
         environmentId: admission.environmentId,
-        ...(admission.credential ? { credential: admission.credential } : {})
+        ...(admission.credential ? { credential: admission.credential } : {}),
+        ...term
       })
     )
   }

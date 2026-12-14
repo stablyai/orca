@@ -79,11 +79,17 @@ export const ReplyPayload = lazyZodSchema(() =>
       challenge: z.string(),
       t: z.literal('welcome'),
       environmentId: z.string().min(1).max(256),
-      credential: z.string().max(128).optional()
+      credential: z.string().max(128).optional(),
+      epoch: z.number().int().min(1).optional()
     }),
     z.object({ challenge: z.string(), t: z.literal('refused'), code: z.string().max(64) }),
-    // Proves the coordinator holds the pinned key before the worker serves any stream.
-    z.object({ challenge: z.string(), t: z.literal('accepted') })
+    // Proves the coordinator holds the pinned key before the worker serves any stream; `epoch` is
+    // its term (absent in plain mode), checked before any stream too.
+    z.object({
+      challenge: z.string(),
+      t: z.literal('accepted'),
+      epoch: z.number().int().min(1).optional()
+    })
   ])
 )
 export type ReplyPayloadValue = z.infer<typeof ReplyPayload>

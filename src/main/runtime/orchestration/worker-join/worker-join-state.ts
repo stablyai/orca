@@ -25,7 +25,9 @@ const JoinedState = lazyZodSchema(() =>
     credential: z.string().min(1),
     joinedAt: z.string(),
     /** The coordinator's own paired device here: every other paired device is pruned on each welcome. */
-    coordinatorDeviceId: z.string().min(1).optional()
+    coordinatorDeviceId: z.string().min(1).optional(),
+    /** The highest coordinator term seen; a coordinator of a lower one is refused. */
+    coordinatorEpoch: z.number().int().min(1).optional()
   })
 )
 export type WorkerJoinedState = z.infer<typeof JoinedState>

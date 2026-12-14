@@ -55,11 +55,15 @@ export class WorkerTunnelClient {
   private stopped = false
   private addressIndex = 0
   private coordinatorDeviceId: string | null = null
+  private highestEpoch: number | undefined
+  private epochWrite: Promise<void> = Promise.resolve()
 
   constructor(
     private target: WorkerTunnelTarget,
     private readonly deps: WorkerTunnelDeps
-  ) {}
+  ) {
+    this.highestEpoch = target.mode === 'resume' ? target.state.coordinatorEpoch : undefined
+  }
 
   start(): void {
     this.stopped = false
@@ -128,6 +132,10 @@ export class WorkerTunnelClient {
         return
       }
       const reply = openReply(this.coordinator().publicKeyB64, helloKey, challenge, text)
+      if (reply && reply.t !== 'refused' && !this.acceptsTerm(reply.epoch)) {
+        ws.terminate()
+        return
+      }
       if (reply?.t === 'accepted') {
         // Joins pair through the tunnel before the welcome; streams only once the pinned key answered.
         mux ??= new TunnelMux(
@@ -143,6 +151,29 @@ export class WorkerTunnelClient {
       this.scheduleReconnect()
     })
     ws.on('error', () => ws.terminate())
+  }
+
+  /** False for a coordinator of a lower term than one seen (a fenced HA ex-leader); no term
+   *  (plain mode) is always accepted. */
+  private acceptsTerm(epoch: number | undefined): boolean {
+    if (epoch === undefined) {
+      return true
+    }
+    if (this.highestEpoch !== undefined && epoch < this.highestEpoch) {
+      this.log(`Refusing coordinator term ${epoch}: term ${this.highestEpoch} already served here.`)
+      return false
+    }
+    if (epoch !== this.highestEpoch) {
+      this.highestEpoch = epoch
+      if (this.target.mode === 'resume') {
+        const state = { ...this.target.state, coordinatorEpoch: epoch }
+        this.target = { mode: 'resume', state }
+        this.epochWrite = writeWorkerJoinedState(this.deps.host.userDataPath, state).catch(() =>
+          this.log('Could not record the coordinator term.')
+        )
+      }
+    }
+    return true
   }
 
   private async sendHello(ws: WebSocket, challenge: string): Promise<Uint8Array> {
@@ -203,7 +234,8 @@ export class WorkerTunnelClient {
           environmentId: reply.environmentId,
           credential: reply.credential,
           joinedAt: new Date().toISOString(),
-          ...(this.coordinatorDeviceId ? { coordinatorDeviceId: this.coordinatorDeviceId } : {})
+          ...(this.coordinatorDeviceId ? { coordinatorDeviceId: this.coordinatorDeviceId } : {}),
+          ...(this.highestEpoch !== undefined ? { coordinatorEpoch: this.highestEpoch } : {})
         }
         await writeWorkerJoinedState(this.deps.host.userDataPath, state)
         this.target = { mode: 'resume', state }
@@ -227,6 +259,7 @@ export class WorkerTunnelClient {
     if (final) {
       if (this.target.mode === 'resume') {
         // The coordinator removed this worker; it is an ordinary server again, or joins anew.
+        await this.epochWrite
         await clearWorkerJoinedState(this.deps.host.userDataPath)
         const link = (await this.deps.rejoinLink?.()) ?? null
         if (link) {
