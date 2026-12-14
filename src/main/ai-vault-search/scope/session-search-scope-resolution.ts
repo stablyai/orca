@@ -138,7 +138,7 @@ function addGroupFolderPaths(
     return
   }
   // Collect each member's id copies once; resolving against the whole catalog rescans it per member.
-  const copiesById = new Map(folders.map((folder) => [folder.id, [] as typeof folders]))
+  const copiesById = new Map<string, typeof folders>(folders.map((folder) => [folder.id, []]))
   for (const row of state.folderWorkspaces) {
     copiesById.get(row.id)?.push(row)
   }

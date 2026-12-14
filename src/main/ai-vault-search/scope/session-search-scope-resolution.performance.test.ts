@@ -13,14 +13,14 @@ const OTHERS = 300
 // #67619: a Project query in a folder group reads the folder catalog a fixed number of times, not once per member.
 it('resolves a folder group Project scope without rescanning the folder catalog per member', () => {
   let idReads = 0
-  const row = (id: string, projectGroupId: string, folderPath: string): FolderRow =>
-    Object.defineProperty({ projectGroupId, folderPath } as FolderRow, 'id', {
-      enumerable: true,
-      get: () => {
-        idReads += 1
-        return id
-      }
-    })
+  const row = (id: string, projectGroupId: string, folderPath: string): FolderRow => ({
+    projectGroupId,
+    folderPath,
+    get id() {
+      idReads += 1
+      return id
+    }
+  })
   const folderWorkspaces = [
     ...Array.from({ length: MEMBERS }, (_, i) => row(`member-${i}`, 'group-1', `/work/f-${i}`)),
     row('nested', 'group-1', '/work/f-1/packages/app'),
