@@ -40,7 +40,8 @@ export type NotificationDeliveryDependencies = {
   deliverNative: (
     request: NotificationDispatchRequest,
     options: ReturnType<typeof buildNotificationOptions>,
-    settings: NotificationSettings
+    settings: NotificationSettings,
+    canDisplay: () => boolean
   ) => NotificationDispatchResult | Promise<NotificationDispatchResult>
   platform: NodeJS.Platform
   now: () => number
@@ -92,7 +93,10 @@ export function createNotificationDeliveryService(
       }
       return result
     }
-    const result = deps.deliverNative(request, options, settings)
+    const canDisplay = () =>
+      reservation?.isCurrent() !== false &&
+      (request.viewedPrompt ? !deps.promptWasSettled?.(request) : !deps.wasRead?.(request))
+    const result = deps.deliverNative(request, options, settings, canDisplay)
     return result instanceof Promise ? result.then(recordIfDelivered) : recordIfDelivered(result)
   }
 

@@ -7,7 +7,6 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { NotificationDeliveryDependencies } from '../../notifications/notification-delivery-service'
 import { translateMain } from '../../i18n/main-i18n'
-import type { createAnnouncedNotificationRegistry } from '../../notifications/announced-notification-registry'
 import {
   automationLabelForNotification,
   botForDesktopNotification
@@ -53,13 +52,9 @@ function readNotificationAvatar(
 export function createDesktopNotificationDelivery(
   store: Pick<Store, 'getAutomationRunsSnapshot'>,
   runtime: OrcaRuntimeService | undefined,
-  botLookup: Pick<BotLookupIndex<Bot>, 'byHome'>,
-  announced: Pick<
-    ReturnType<typeof createAnnouncedNotificationRegistry>,
-    'wasRead' | 'promptWasSettled'
-  >
+  botLookup: Pick<BotLookupIndex<Bot>, 'byHome'>
 ): NotificationDeliveryDependencies['deliverNative'] {
-  return (args, notificationOptions, settings) => {
+  return (args, notificationOptions, settings, canDisplay) => {
     const bot = botForDesktopNotification(
       args,
       () => resolveNotificationWorkspace(args, runtime),
@@ -80,7 +75,7 @@ export function createDesktopNotificationDelivery(
     return pendingAvatar
       .catch(() => null)
       .then((icon): NotificationDispatchResult | Promise<NotificationDispatchResult> => {
-        if (args.viewedPrompt ? announced.promptWasSettled(args) : announced.wasRead(args)) {
+        if (!canDisplay()) {
           return { delivered: false, reason: 'already-read' }
         }
         const withIcon = icon && !icon.isEmpty() ? { ...options, icon } : options
