@@ -168,7 +168,7 @@
 2 src/main/daemon/history/restoration/history-reader.ts
 1 src/main/daemon/history/restoration/terminal-history-legacy-scrollback-restore.ts
 1 src/main/daemon/history/storage/history-manager.ts
-3 src/main/daemon/history/storage/terminal-history-metadata.ts
+2 src/main/daemon/history/storage/terminal-history-metadata.ts
 8 src/main/daemon/history/storage/terminal-history-recovery-quarantine.ts
 1 src/main/daemon/history/storage/terminal-history-session-files.ts
 1 src/main/daemon/launch/daemon-bundle-staleness.ts

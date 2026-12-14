@@ -1,6 +1,7 @@
-import { existsSync, promises as fsPromises, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, promises as fsPromises, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
+import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { getHistorySessionDirName } from './history-paths'
 import { isValidTerminalHistorySize } from '../restoration/terminal-history-dimensions'
 import {
@@ -10,7 +11,6 @@ import {
 import { TERMINAL_HISTORY_META_MAX_BYTES } from './terminal-history-file-limits'
 import {
   PRIVATE_FILE_MODE,
-  tightenPathMode,
   tightenPathModeAsync
 } from '../../endpoint/publication/daemon-private-file-modes'
 
@@ -118,9 +118,7 @@ const latestSyncMetaByDir = new Map<string, SessionMeta>()
 
 export function writeTerminalHistoryMeta(dir: string, meta: SessionMeta): void {
   const metaPath = join(dir, 'meta.json')
-  writeFileSync(metaPath, JSON.stringify(meta, null, 2), { mode: PRIVATE_FILE_MODE })
-  // Creation modes do not tighten existing files from older daemons.
-  tightenPathMode(metaPath, PRIVATE_FILE_MODE)
+  writeFileAtomically(metaPath, JSON.stringify(meta, null, 2), { mode: PRIVATE_FILE_MODE })
   if (probedCwdQueueByDir.has(dir)) {
     syncMetaWriteVersionByDir.set(dir, (syncMetaWriteVersionByDir.get(dir) ?? 0) + 1)
     latestSyncMetaByDir.set(dir, { ...meta })

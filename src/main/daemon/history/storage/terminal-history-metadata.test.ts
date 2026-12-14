@@ -1,4 +1,5 @@
 import { mkdtempSync, promises as fsPromises, readdirSync, readFileSync, rmSync } from 'node:fs'
+import * as fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -29,6 +30,32 @@ afterEach(() => {
 })
 
 describe('terminal-history-metadata concurrent sync and async writes', () => {
+  it('preserves readable metadata when a sync temp write fails after writing partial bytes', () => {
+    const dir = createTempDir()
+    const metaPath = join(dir, 'meta.json')
+    const initial = newTerminalHistoryMeta({ cwd: '/tmp/work', cols: 120, rows: 40 }, null)
+    writeTerminalHistoryMeta(dir, initial)
+    const original = readFileSync(metaPath, 'utf-8')
+    const actualWriteFileSync = fs.writeFileSync
+    const writeSpy = vi.spyOn(fs, 'writeFileSync').mockImplementation((path, data, options) => {
+      if (String(path).startsWith(`${metaPath}.`) && String(path).endsWith('.tmp')) {
+        actualWriteFileSync(path, '{"cwd":', options)
+        throw Object.assign(new Error('disk full'), { code: 'ENOSPC' })
+      }
+      return actualWriteFileSync(path, data, options)
+    })
+
+    try {
+      expect(() => updateTerminalHistoryMeta(dir, { cwd: '/tmp/updated' })).toThrow('disk full')
+    } finally {
+      writeSpy.mockRestore()
+    }
+
+    expect(readFileSync(metaPath, 'utf-8')).toBe(original)
+    expect(JSON.parse(original)).toMatchObject({ cwd: '/tmp/work' })
+    expect(readdirSync(dir)).toEqual(['meta.json'])
+  })
+
   it('never corrupts meta.json or loses reopen fields when async resize-model stamping overlaps sync updates', async () => {
     const dir = createTempDir()
     const metaPath = join(dir, 'meta.json')
