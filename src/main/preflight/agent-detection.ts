@@ -145,7 +145,8 @@ export type RefreshAgentsResult = {
 /** Refresh login-shell PATH so newly installed CLIs appear without restarting Orca. */
 export async function refreshShellPathAndDetectAgents(
   context?: PreflightRuntimeContext,
-  options?: InstalledAgentDetectionOptions
+  options?: InstalledAgentDetectionOptions,
+  force: boolean | 'if-idle' = true
 ): Promise<RefreshAgentsResult> {
   const wslTarget = getPreflightWslTarget(context)
   if (wslTarget) {
@@ -161,7 +162,7 @@ export async function refreshShellPathAndDetectAgents(
     }
   }
 
-  const hydration = await hydrateShellPath({ force: true })
+  const hydration = await hydrateShellPath({ force })
   const added = hydration.ok ? mergePathSegments(hydration.segments) : []
   const agents = await detectInstalledAgents(context, options)
   return {

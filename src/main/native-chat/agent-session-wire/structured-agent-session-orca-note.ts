@@ -124,13 +124,20 @@ export function createAutomaticSwitchNoteWriter(
             }
           }
         }
-        for (const { cut, reason, onwardFrom, onwardReason, hop } of result.skippedReasons ?? []) {
+        for (const {
+          cut,
+          reason,
+          onwardFrom,
+          onwardReason,
+          hop,
+          profiles
+        } of result.skippedReasons ?? []) {
           if (canWriteReason(cut)) {
             const text = onwardFrom
               ? automaticAccountSwitchOnwardStoppedText(onwardFrom, label, onwardReason, reason)
-              : automaticAccountSwitchReasonText(reason, label)
+              : automaticAccountSwitchReasonText(reason, label, profiles)
             const wrote = await write(cut.id, cut.cut, text, hop)
-            if (onwardFrom) {
+            if (onwardFrom || reason === 'stays-on-profile') {
               const key = noteKey(cut.id, cut.cut, hop)
               if (wrote) {
                 pendingMoved.delete(key)
@@ -149,13 +156,13 @@ export function createAutomaticSwitchNoteWriter(
       }
       // A cut still waiting has no reason yet, so the sweep must not back off from it.
       let ok = !result.deferred?.length
-      for (const { cut, reason, onwardFrom, onwardReason, hop } of result.reasons) {
+      for (const { cut, reason, onwardFrom, onwardReason, hop, profiles } of result.reasons) {
         if (canWriteReason(cut)) {
           const text = onwardFrom
             ? automaticAccountSwitchOnwardStoppedText(onwardFrom, label, onwardReason, reason)
-            : automaticAccountSwitchReasonText(reason, label)
+            : automaticAccountSwitchReasonText(reason, label, profiles)
           const wrote = await write(cut.id, cut.cut, text, hop)
-          if (onwardFrom) {
+          if (onwardFrom || reason === 'stays-on-profile') {
             const key = noteKey(cut.id, cut.cut, hop)
             if (wrote) {
               pendingMoved.delete(key)
