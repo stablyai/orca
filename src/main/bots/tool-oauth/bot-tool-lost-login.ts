@@ -7,6 +7,7 @@ import { BoundedMap } from '../../../shared/collections/bounded-map'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
 import {
+  botToolCredentialsReader,
   botToolCredentialsTransaction,
   type BotToolCredentialsReader
 } from '../bot-tool-credentials'
@@ -16,6 +17,7 @@ import { announceBotToolSignInChanged } from '../bot-tool-sign-in-changed'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
 import { BotToolSignInError, discoveryOptions, now } from './bot-tool-oauth'
 import { signedOutOAuthRecord } from './bot-tool-oauth-record'
+import { syncPrivateAuthTrust } from './bot-tool-oauth-trust'
 import { isSecureOAuthEndpoint } from './secure-oauth-fetch'
 
 export type BotToolLostLogin = 'missing' | 'unreadable'
@@ -231,19 +233,37 @@ export async function adoptLostBotToolSignIn(
     if (!currentTool || currentTool.url !== url) {
       return undefined
     }
-    return commitBotToolOAuthAsync(
+    let adoptedTrust = currentTool.allowPrivateAuthServer
+    const committed = await commitBotToolOAuthAsync(
       folder,
       credentialId,
       (current) =>
-        current
-          ? undefined
-          : {
-              url,
-              grant: 0,
-              record: signedOutOAuthRecord(url, currentTool.allowPrivateAuthServer)
-            },
+        current ? undefined : { url, grant: 0, record: signedOutOAuthRecord(url, adoptedTrust) },
       { replaceUnreadable: lost === 'unreadable' }
     )
+    if (!committed) {
+      return committed
+    }
+    // Another Orca sharing this folder is outside this transaction: it may have saved (and tried
+    // to sync a credential that did not exist yet) while this committed. Put the record back in
+    // step with the tool as it stands now; a save landing after this re-read syncs it itself,
+    // because the entry exists by then.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const now = await botToolAuthOf(folder, credentialId)
+      if (!now || now.url !== url || now.allowPrivateAuthServer === adoptedTrust) {
+        break
+      }
+      adoptedTrust = now.allowPrivateAuthServer
+      const synced = syncPrivateAuthTrust(
+        folder,
+        { credential: credentialId, allowPrivateAuthServer: adoptedTrust },
+        botToolCredentialsReader(folder)
+      )
+      if (synced) {
+        break
+      }
+    }
+    return committed
   })
   return Boolean(adopted)
 }

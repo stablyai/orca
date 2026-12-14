@@ -5,6 +5,7 @@ import {
   commitBotToolOAuth,
   type BotToolCredentialsReader
 } from '../bot-tool-credentials'
+import { botToolTrustRowsOf } from '../bot-tools-path'
 import { withPrivateAuthTrust } from './bot-tool-oauth-record'
 
 const SYNC_ATTEMPTS = 3
@@ -46,13 +47,18 @@ export function syncPrivateAuthTrust(
   return false
 }
 
-/** Every row's copy in step, refusing the save while any still disagrees after its retries. */
+/**
+ * Every row's copy in step, refusing the save while any still disagrees after its retries. Rows
+ * are re-read from the tools file as it stands now when it can be read: another Orca sharing this
+ * folder may have saved since `rows` were read, and its completed save wins over this one's.
+ */
 export function syncPrivateAuthTrustsOrThrow(
   folder: string,
   rows: readonly { credential?: unknown; allowPrivateAuthServer?: unknown }[],
   reader: BotToolCredentialsReader
 ): void {
-  const synced = rows.map((row) => syncPrivateAuthTrust(folder, row, reader))
+  const currentRows = botToolTrustRowsOf(folder) ?? rows
+  const synced = currentRows.map((row) => syncPrivateAuthTrust(folder, row, reader))
   if (!synced.every(Boolean)) {
     throw new Error('The bot’s tool credentials changed in another Orca. Try again.')
   }
