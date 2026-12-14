@@ -88,13 +88,14 @@ describe('PR 4 usage keys and Devin static transfer', () => {
     expect(projected.usageKeys).toEqual({ minimaxApiKey: 'fake-mm-key' })
     expect(projected.devin).toEqual({
       accounts: [
-        { id: ID_ACTIVE, label: 'Work Devin', paused: true, windsurfApiKey: 'fake-devin-active' }
+        { id: ID_ACTIVE, label: 'Work Devin', paused: true, windsurfApiKey: 'fake-devin-active' },
+        { id: ID_INACTIVE, label: 'Inactive Devin', paused: false }
       ],
       selectedIndex: 0
     })
     expect(JSON.stringify(projected)).not.toMatch(/canary-extra-toml|cookie-canary-secret/)
 
-    // Signed-out active Devin profile is never read.
+    // Signed-out active Devin profile is projected metadata-only (key never read).
     await svc.runRosterOp(async ({ persist }) =>
       persist('devin', {
         accounts: [
@@ -113,7 +114,10 @@ describe('PR 4 usage keys and Devin static transfer', () => {
       devinService: svc,
       sections: { devin: true }
     })
-    expect(signedOut.devin).toBeUndefined()
+    expect(signedOut.devin).toEqual({
+      accounts: [{ id: ID_ACTIVE, label: 'Work Devin', paused: false }],
+      selectedIndex: 0
+    })
 
     // Intermediate symlink (`data` -> outside dir) is rejected.
     const badRoot = makeRoot()

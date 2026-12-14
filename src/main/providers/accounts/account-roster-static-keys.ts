@@ -5,16 +5,23 @@ import type {
   AccountRosterProviderResult,
   AccountRosterRowOutcome,
   DevinRosterImportRow,
-  UsageKeyImportOutcome,
   UsageKeysImportParams
 } from '../../../shared/rpc-contract/accounts/account-roster-import-params'
 import { writeSecureFile } from '../../../shared/secure-storage/secure-file'
+import { isPendingManagedDataAccount } from '../../managed-data-accounts/managed-data-account-state'
 import type { ManagedDataAccountService } from '../../managed-data-accounts/service'
-import { readMiniMaxApiKey, saveMiniMaxApiKeyIfAbsent } from '../../minimax/minimax-api-key-store'
+import { readMiniMaxApiKey } from '../../minimax/minimax-api-key-store'
+import { readZcodePlanApiKey } from '../../zcode/zcode-plan-api-key-store'
 import {
-  readZcodePlanApiKey,
-  saveZcodePlanApiKeyIfAbsent
-} from '../../zcode/zcode-plan-api-key-store'
+  assertNoSymlinkDir,
+  isProvenUnregisteredDataAccount
+} from './account-roster-opencode-projection'
+
+export {
+  createHostUsageKeySlots,
+  importUsageKeysV1,
+  type StaticUsageKeySlot
+} from './account-roster-usage-keys'
 
 const MAX_TOML_BYTES = 16 * 1024 * 1024
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -91,27 +98,29 @@ export async function projectUsageKeysAndDevinV1(deps: {
     const devinService = deps.devinService
     devin = await devinService.runRosterOp(async ({ root, assertOwned }) => {
       const state = devinService.list('devin')
-      const activeId = state.activeAccountId?.toLowerCase()
-      const active = activeId
-        ? state.accounts.find((a) => a.id.toLowerCase() === activeId && !a.signedOutAt)
-        : undefined
-      if (!active) {
+      if (state.accounts.length === 0) {
         return undefined
       }
-      const id = active.id.toLowerCase()
-      const dir = join(root, 'devin', id)
-      if (!orNullOnEnoent(() => (assertOwned(dir), true))) {
-        return undefined
+      const activeId = state.activeAccountId?.toLowerCase() ?? null
+      const rows: DevinRosterImportRow[] = []
+      let selectedIndex: number | null = null
+      for (const account of state.accounts) {
+        const id = account.id.toLowerCase()
+        const isActive = activeId === id
+        let key: string | null = null
+        if (isActive && !account.signedOutAt && !isPendingManagedDataAccount(account)) {
+          const dir = join(root, 'devin', id)
+          if (orNullOnEnoent(() => (assertOwned(dir), true))) {
+            key = readActiveDevinKey(dir)
+          }
+        }
+        if (isActive) {
+          selectedIndex = rows.length
+        }
+        const paused = Array.from(deps.pausedDevinIds ?? []).some((p) => p.toLowerCase() === id)
+        rows.push({ id, label: account.label, paused, ...(key ? { windsurfApiKey: key } : {}) })
       }
-      const key = readActiveDevinKey(dir)
-      if (!key) {
-        return undefined
-      }
-      const paused = Array.from(deps.pausedDevinIds ?? []).some((p) => p.toLowerCase() === id)
-      return {
-        accounts: [{ id, label: active.label, paused, windsurfApiKey: key }],
-        selectedIndex: 0
-      }
+      return { accounts: rows, selectedIndex }
     })
   }
   return {
@@ -120,68 +129,8 @@ export async function projectUsageKeysAndDevinV1(deps: {
   }
 }
 
-export type StaticUsageKeySlot = {
-  saveIfAbsent: (
-    apiKey: string
-  ) => Promise<{ status: 'added' | 'occupied'; protection: string | null }>
-  invalidateCache: () => void
-}
-
-export const createHostUsageKeySlots = (rateLimits: {
-  invalidateMiniMaxCredentialState: () => void
-  invalidateZcodeCredentialState: () => void
-}): { minimax: StaticUsageKeySlot; zcodePlan: StaticUsageKeySlot } => ({
-  minimax: {
-    saveIfAbsent: saveMiniMaxApiKeyIfAbsent,
-    invalidateCache: () => rateLimits.invalidateMiniMaxCredentialState()
-  },
-  zcodePlan: {
-    saveIfAbsent: saveZcodePlanApiKeyIfAbsent,
-    invalidateCache: () => rateLimits.invalidateZcodeCredentialState()
-  }
-})
-
-/** Create-only serialized import of MiniMax and Z.AI API keys without triggering usage refreshes. */
-export async function importUsageKeysV1(
-  usageKeys: UsageKeysImportParams,
-  deps: { hasUsagePoller: boolean; minimax?: StaticUsageKeySlot; zcodePlan?: StaticUsageKeySlot }
-): Promise<{ minimax?: UsageKeyImportOutcome; zcodePlan?: UsageKeyImportOutcome }> {
-  const run = async (
-    apiKey: string | null | undefined,
-    slot: StaticUsageKeySlot | undefined
-  ): Promise<UsageKeyImportOutcome | undefined> => {
-    if (!apiKey) {
-      return undefined
-    }
-    if (!deps.hasUsagePoller || !slot) {
-      return { status: 'skipped', reason: 'noUsagePoller' }
-    }
-    try {
-      const res = await slot.saveIfAbsent(apiKey)
-      if (res.status === 'occupied') {
-        return { status: 'kept', protection: res.protection, reason: 'occupied' }
-      }
-      slot.invalidateCache()
-      return { status: 'added', protection: res.protection }
-    } catch {
-      return { status: 'failed', reason: 'providerFailed' }
-    }
-  }
-  const minimax = await run(usageKeys.minimaxApiKey, deps.minimax)
-  const zcodePlan = await run(usageKeys.zcodePlanApiKey, deps.zcodePlan)
-  return { ...(minimax ? { minimax } : {}), ...(zcodePlan ? { zcodePlan } : {}) }
-}
-
-function isProvenUnregistered(
-  service: Pick<ManagedDataAccountService, 'list'>,
-  id: string
-): boolean {
-  try {
-    return !service.list('devin').accounts.some((a) => a.id.toLowerCase() === id)
-  } catch (error) {
-    return (error as NodeJS.ErrnoException)?.code === 'ENOENT'
-  }
-}
+const isDevUnreg = (s: Pick<ManagedDataAccountService, 'list'>, id: string) =>
+  isProvenUnregisteredDataAccount(s, 'devin', id)
 
 /** Create-only serialized import of static Devin API-key profiles into isolated managed-data directories. */
 export async function importDevinStaticProfilesV1(
@@ -199,25 +148,28 @@ export async function importDevinStaticProfilesV1(
     const accounts = [...state.accounts]
     const seen = new Map<string, string | null>()
     const createdDirs: { id: string; dir: string }[] = []
+    const filledPendingDirs: string[] = []
     const outcomes: AccountRosterRowOutcome[] = []
     const push = (
       index: number,
       targetAccountId: string | null,
       status: AccountRosterRowOutcome['status'],
-      reason?: AccountRosterRowOutcome['reason']
+      reason?: AccountRosterRowOutcome['reason'],
+      needsSignIn = false
     ) =>
       outcomes.push({
         provider: 'devin',
         index,
         targetAccountId,
         status,
-        needsSignIn: false,
+        needsSignIn,
         ...(reason ? { reason } : {})
       })
 
     const providerDir = join(root, 'devin')
     mkdirSync(providerDir, { recursive: true, mode: 0o700 })
     assertOwned(providerDir)
+    let changed = false
 
     for (let index = 0; index < section.accounts.length; index += 1) {
       const row = section.accounts[index]
@@ -230,17 +182,29 @@ export async function importDevinStaticProfilesV1(
         push(index, seen.get(id) ?? null, 'skipped', 'duplicateInSource')
         continue
       }
-      if (accounts.some((a) => a.id.toLowerCase() === id)) {
+      const existingIdx = accounts.findIndex((a) => a.id.toLowerCase() === id)
+      const fillingPending =
+        existingIdx !== -1 && isPendingManagedDataAccount(accounts[existingIdx])
+      const key = row.windsurfApiKey?.trim() || null
+      if (existingIdx !== -1 && !fillingPending) {
         seen.set(id, id)
         push(index, id, 'kept')
         continue
       }
-      if (accounts.some((a) => a.label.trim().toLowerCase() === row.label.trim().toLowerCase())) {
+      if (fillingPending && !key) {
+        seen.set(id, id)
+        push(index, id, 'kept', undefined, true)
+        continue
+      }
+      if (
+        !fillingPending &&
+        accounts.some((a) => a.label.trim().toLowerCase() === row.label.trim().toLowerCase())
+      ) {
         seen.set(id, null)
         push(index, null, 'skipped', 'ambiguousLabel')
         continue
       }
-      if (accounts.length >= 64) {
+      if (!fillingPending && accounts.length >= 64) {
         seen.set(id, null)
         push(index, null, 'skipped', 'capacityReached')
         continue
@@ -249,34 +213,56 @@ export async function importDevinStaticProfilesV1(
       let created = false
       let owned = false
       try {
-        mkdirSync(dir, { mode: 0o700 })
-        created = true
+        if (!fillingPending) {
+          mkdirSync(dir, { mode: 0o700 })
+          created = true
+        }
         assertOwned(dir)
         owned = true
-        const toml = `${stringify({ windsurf_api_key: row.windsurfApiKey.trim() }).trimEnd()}\n`
-        if (
-          !writeSecureFile(join(dir, 'data', 'devin', 'credentials.toml'), toml, {
-            ownerOnly: true,
-            durable: true
-          })
-        ) {
-          throw new Error('Could not restrict Devin credential permissions.')
+        if (key) {
+          assertNoSymlinkDir(dir, 'data')
+          assertNoSymlinkDir(dir, join('data', 'devin'))
+          const toml = `${stringify({ windsurf_api_key: key }).trimEnd()}\n`
+          if (
+            !writeSecureFile(join(dir, 'data', 'devin', 'credentials.toml'), toml, {
+              ownerOnly: true,
+              durable: true
+            })
+          ) {
+            throw new Error('Could not restrict Devin credential permissions.')
+          }
         }
-        if (row.paused) {
+        if (row.paused && !fillingPending) {
           deps.applyPause?.(id)
         }
-        accounts.push({ id, label: row.label.trim(), integrations: ['devin'], createdAt: now() })
-        createdDirs.push({ id, dir })
+        const ts = now()
+        if (fillingPending) {
+          const { signedOutAt: _drop, ...rest } = accounts[existingIdx]
+          accounts[existingIdx] = { ...rest, integrations: ['devin'] }
+          filledPendingDirs.push(dir)
+        } else {
+          accounts.push({
+            id,
+            label: row.label.trim(),
+            integrations: key ? ['devin'] : [],
+            createdAt: ts,
+            ...(key ? {} : { signedOutAt: ts })
+          })
+          createdDirs.push({ id, dir })
+        }
+        changed = true
         seen.set(id, id)
-        push(index, id, 'added')
+        push(index, id, 'added', undefined, !key)
       } catch (error) {
-        if (!created && (error as NodeJS.ErrnoException)?.code === 'EEXIST') {
+        if (!created && !fillingPending && (error as NodeJS.ErrnoException)?.code === 'EEXIST') {
           seen.set(id, null)
           push(index, null, 'skipped', 'unownedPath')
           continue
         }
-        if (created && owned && isProvenUnregistered(deps.service, id)) {
+        if (created && owned && isDevUnreg(deps.service, id)) {
           rmSync(dir, { recursive: true, force: true })
+        } else if (fillingPending && owned) {
+          rmSync(join(dir, 'data'), { recursive: true, force: true })
         }
         seen.set(id, null)
         push(index, null, 'failed', 'providerFailed')
@@ -285,19 +271,26 @@ export async function importDevinStaticProfilesV1(
 
     let nextActive = state.activeAccountId
     if (wasEmpty && nextActive === null && typeof section.selectedIndex === 'number') {
-      const picked = outcomes[section.selectedIndex]?.targetAccountId
-      if (picked && accounts.some((a) => a.id === picked)) {
-        nextActive = picked
+      const out = outcomes[section.selectedIndex]
+      if (
+        out?.targetAccountId &&
+        !out.needsSignIn &&
+        accounts.some((a) => a.id === out.targetAccountId)
+      ) {
+        nextActive = out.targetAccountId
       }
     }
-    if (createdDirs.length > 0) {
+    if (changed) {
       try {
         persist('devin', { accounts, activeAccountId: nextActive })
       } catch {
         for (const item of createdDirs) {
-          if (isProvenUnregistered(deps.service, item.id)) {
+          if (isDevUnreg(deps.service, item.id)) {
             rmSync(item.dir, { recursive: true, force: true })
           }
+        }
+        for (const dir of filledPendingDirs) {
+          rmSync(join(dir, 'data'), { recursive: true, force: true })
         }
         outcomes.length = 0
         for (let i = 0; i < section.accounts.length; i += 1) {

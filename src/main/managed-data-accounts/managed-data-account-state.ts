@@ -17,6 +17,12 @@ export type ManagedDataImportHost = {
   ) => ManagedDataAccountsState
 }
 
+export function isPendingManagedDataAccount(
+  account: Pick<ManagedDataAccountsState['accounts'][number], 'integrations' | 'signedOutAt'>
+): boolean {
+  return account.integrations.length === 0 && typeof account.signedOutAt === 'number'
+}
+
 export function assertManagedDataPathOwned(root: string, path: string): void {
   if (
     lstatSync(root).isSymbolicLink() ||
