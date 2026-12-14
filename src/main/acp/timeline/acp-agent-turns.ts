@@ -123,7 +123,13 @@ export class AcpAgentTurns {
     if (!this.dialect.reactiveWakeups) {
       return []
     }
-    const wakeSettled = wakeTurn ? this.settleWakePinned(turn, ending.at, join) : []
+    const wakeIds = [
+      ...new Set([
+        ...(wakeTurn ? this.backgroundTasks.wakePinnedUnconfirmed(turn) : []),
+        ...this.backgroundTasks.wakePinnedExited(turn)
+      ])
+    ]
+    const wakeSettled = this.settleWakeTaskIds(wakeIds, ending.at, join)
     const liveInTurn = nextTurn !== undefined && this.dialect.inTurnBackgroundExecute === true
     const { events, tasks } = this.tools.background(
       turn,
@@ -140,10 +146,23 @@ export class AcpAgentTurns {
     at: number,
     join: ProviderTimelineJoin
   ): ProviderTimelineEvent[] {
-    // OpenCode v2 sends no per-shell completion notice (anomalyco/opencode#67647); settle on wake end.
-    const updates = this.backgroundTasks
-      .wakePinnedUnconfirmed(turn)
-      .map((taskId) => ({ taskId, state: 'unverifiable' as const, settledAt: at }))
+    return this.settleWakeTaskIds(this.backgroundTasks.wakePinnedUnconfirmed(turn), at, join)
+  }
+
+  private settleWakeTaskIds(
+    taskIds: readonly string[],
+    at: number,
+    join: ProviderTimelineJoin
+  ): ProviderTimelineEvent[] {
+    // OpenCode v2 sends no per-shell completion notice (anomalyco/opencode#67647); settle on wake end or exited pid.
+    if (taskIds.length === 0) {
+      return []
+    }
+    const updates = taskIds.map((taskId) => ({
+      taskId,
+      state: 'unverifiable' as const,
+      settledAt: at
+    }))
     for (const settled of updates) {
       this.tools.backgrounded.settleExternal(settled)
     }

@@ -45,7 +45,11 @@ const shellUpdate = (
 })
 
 function createHarness(dialect = OPENCODE_DIALECT) {
-  const translator = new AcpTimelineTranslator({ sessionId: SESSION, dialect })
+  const translator = new AcpTimelineTranslator({
+    sessionId: SESSION,
+    dialect,
+    isPidAlive: (pid) => pid === 123 || pid === process.pid
+  })
   const childWork = new AcpLiveChildWork(
     () => ({ subagents: false, backgroundTasks: false }),
     (taskId) => translator.backgroundTasks.hidesFromChildWork(taskId)
@@ -449,5 +453,34 @@ describe('OpenCode background shell tasks', () => {
       'wake-task': [['sh_1']],
       subagent: []
     })
+  })
+
+  it('settles wake-pinned shells at turn end when their tracked pid has already exited', () => {
+    const h = createHarness()
+    h.translator.openPrompt('msg-1', 100)
+    startCall(h, 'call_exited', { shellID: 'sh_exited', pid: 999_999_999 }, 110)
+    expect(
+      h.taskBlocks(
+        shellUpdate('call_exited', { status: 'running', shellID: 'sh_exited', pid: 999_999_999 }),
+        120
+      )
+    ).toMatchObject([{ taskId: 'sh_exited', state: 'working' }])
+
+    startCall(h, 'call_alive', { shellID: 'sh_alive', pid: process.pid }, 130)
+    expect(
+      h.taskBlocks(
+        shellUpdate('call_alive', { status: 'running', shellID: 'sh_alive', pid: process.pid }),
+        140
+      )
+    ).toMatchObject([{ taskId: 'sh_alive', state: 'working' }])
+
+    const endEvents = h.apply(
+      h.translator.promptResult('msg-1', { stopReason: 'end_turn' }, 200),
+      200
+    )
+    expect(h.blocks(endEvents)).toMatchObject([
+      { taskId: 'sh_exited', state: 'unverifiable', settledAt: 200 }
+    ])
+    expect(h.translator.backgroundTasks.runningIds).toEqual(['sh_alive'])
   })
 })

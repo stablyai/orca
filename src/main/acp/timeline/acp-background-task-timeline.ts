@@ -15,11 +15,21 @@ import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { acpBackgroundTaskRemovedEvidence } from './acp-background-task-child-work'
 import type { AcpToolTimeline } from './acp-tool-timeline'
 
+function defaultIsPidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (err) {
+    return (err as NodeJS.ErrnoException)?.code !== 'ESRCH'
+  }
+}
+
 /** Retain running snapshots and bounded settled labels; the assembler owns durable placement. */
 export class AcpBackgroundTaskTimeline {
   private readonly running = new Map<string, NativeChatBackgroundTaskBlock>()
   /** Tasks pinned from receipts without completion notices: taskId -> last turn confirming it. */
   private readonly wakePinned = new Map<string, string | undefined>()
+  private readonly wakePinnedPids = new Map<string, number>()
   private readonly settled = new BoundedMap<string, NativeChatBackgroundTaskBlock>({
     maxEntries: 128,
     maxBytes: 1024 * 1024,
@@ -27,7 +37,10 @@ export class AcpBackgroundTaskTimeline {
   })
   private readonly pendingRemovals: AgentChildWorkEvidence[] = []
 
-  constructor(private readonly tools: Pick<AcpToolTimeline, 'join' | 'backgrounded'>) {}
+  constructor(
+    private readonly tools: Pick<AcpToolTimeline, 'join' | 'backgrounded'>,
+    private readonly isPidAlive: (pid: number) => boolean = defaultIsPidAlive
+  ) {}
 
   hasTask(taskId: string): boolean {
     return this.running.has(taskId) || this.settled.peek(taskId) !== undefined
@@ -50,9 +63,23 @@ export class AcpBackgroundTaskTimeline {
       .map(([id]) => id)
   }
 
+  /** Wake-pinned tasks confirmed in `turn` whose tracked OS process has already exited. */
+  wakePinnedExited(turn: string): string[] {
+    return [...this.wakePinned.entries()]
+      .filter(([id, confirmedTurn]) => {
+        if (!this.running.has(id) || confirmedTurn !== turn) {
+          return false
+        }
+        const pid = this.wakePinnedPids.get(id)
+        return pid !== undefined && !this.isPidAlive(pid)
+      })
+      .map(([id]) => id)
+  }
+
   clear(): void {
     this.running.clear()
     this.wakePinned.clear()
+    this.wakePinnedPids.clear()
     this.settled.clear()
     this.pendingRemovals.length = 0
   }
@@ -123,7 +150,7 @@ export class AcpBackgroundTaskTimeline {
     join: ProviderTimelineJoin
   ): ProviderTimelineEvent[] {
     return updates.flatMap((update) => {
-      const { fallbackLabel, fallbackKind, knownOnly, wakePinned, ...fields } = update
+      const { fallbackLabel, fallbackKind, knownOnly, wakePinned, pid, ...fields } = update
       const aliased = this.tools.backgrounded.alias(update.taskId)
       const taskId = aliased ?? update.taskId
       const previous = this.running.get(taskId) ?? this.settled.get(taskId)
@@ -157,6 +184,7 @@ export class AcpBackgroundTaskTimeline {
       if (settled) {
         this.running.delete(block.taskId)
         this.wakePinned.delete(block.taskId)
+        this.wakePinnedPids.delete(block.taskId)
         this.settled.set(block.taskId, block)
         if (aliased !== undefined) {
           this.tools.backgrounded.settleExternal({ ...fields, taskId })
@@ -165,6 +193,9 @@ export class AcpBackgroundTaskTimeline {
         this.settled.delete(block.taskId)
         if (wakePinned) {
           this.wakePinned.set(block.taskId, join.turn)
+          if (pid !== undefined) {
+            this.wakePinnedPids.set(block.taskId, pid)
+          }
         }
         this.running.set(block.taskId, block)
       }

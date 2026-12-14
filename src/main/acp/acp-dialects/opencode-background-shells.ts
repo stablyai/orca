@@ -11,6 +11,7 @@ const backgroundShellSchema = lazyZodSchema(() =>
       .looseObject({
         status: z.string().optional().catch(undefined),
         shellID: z.string().trim().min(1).optional().catch(undefined),
+        pid: z.number().int().positive().optional().catch(undefined),
         exit: z.number().int().nullable().optional().catch(undefined),
         killed: z.boolean().optional().catch(undefined)
       })
@@ -122,6 +123,7 @@ export function opencodeToolBackgroundTasks(
         kind: 'command',
         parentToolUseId: update.toolCallId,
         wakePinned: true,
+        ...(metadata.pid === undefined ? {} : { pid: metadata.pid }),
         ...(label ? { fallbackLabel: label } : {}),
         ...(at === undefined ? {} : { startedAt: at })
       }

@@ -42,6 +42,7 @@ export type AcpTimelineTranslatorOptions = {
   /** Number every turn's messages: a relayed agent's rows outlive the acquisition, and its
    *  replay rewrites the rows it saved. */
   numbersMessages?: boolean
+  isPidAlive?: (pid: number) => boolean
 }
 
 /** Consume frames once; callers retry returned events. State lasts only for this provider child. */
@@ -77,7 +78,7 @@ export class AcpTimelineTranslator {
     const activeTurn = () => this.prompts.current?.turn ?? this.activeTurn
     this.failures = new AcpTurnFailures(sessionId, this.dialect, agentName, activeTurn)
     const tools = this.ownership.tools
-    this.backgroundTasks = new AcpBackgroundTaskTimeline(tools)
+    this.backgroundTasks = new AcpBackgroundTaskTimeline(tools, options.isPidAlive)
     this.prompts = new AcpPromptTurns(sessionId, this.dialect, agentName)
     this.children = new AcpChildSessions(sessionId, this.dialect, this.subagents, tools)
     this.agentTurns = new AcpAgentTurns(this.dialect, tools, this.backgroundTasks)
