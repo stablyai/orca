@@ -22,10 +22,12 @@ const APP_SECOND: BotLarkApp = {
   botName: 'Scout Two'
 }
 
-/** Shots are taken in English, whatever this computer's language is. */
-function englishShots(): void {
-  const settings = useAppStore.getState().settings
-  useAppStore.setState({ settings: settings ? { ...settings, uiLanguage: 'en' } : settings })
+/** Shots fix the UI language, whatever this computer's is, so the same shot can be retaken. */
+function shotsIn(locale: 'en' | 'zh'): () => void {
+  return () => {
+    const settings = useAppStore.getState().settings
+    useAppStore.setState({ settings: settings ? { ...settings, uiLanguage: locale } : settings })
+  }
 }
 
 const INVENTED_BOT: Bot = {
@@ -190,7 +192,7 @@ const TWO_APPS: Bot = { ...INVENTED_BOT, larkApps: [APP_RECORD, APP_SECOND] }
 export const preferredApp = defineFixture({
   width: 440,
   setup: () => {
-    englishShots()
+    shotsIn('en')()
     stubTwoLarkApps()
   },
   render: () => (
@@ -207,7 +209,7 @@ export const preferredApp = defineFixture({
 export const preferredElsewhere = defineFixture({
   width: 440,
   setup: () => {
-    englishShots()
+    shotsIn('en')()
     stubTwoLarkApps()
   },
   render: () => (
@@ -224,7 +226,7 @@ export const preferredElsewhere = defineFixture({
 export const noPreferredApp = defineFixture({
   width: 440,
   setup: () => {
-    englishShots()
+    shotsIn('en')()
     stubTwoLarkApps()
   },
   render: () => (
@@ -237,7 +239,7 @@ export const noPreferredApp = defineFixture({
 export const preferredAppGone = defineFixture({
   width: 440,
   setup: () => {
-    englishShots()
+    shotsIn('en')()
     stubLarkHost({
       ...APP_RECORD,
       botId: INVENTED_BOT.id,
@@ -252,6 +254,99 @@ export const preferredAppGone = defineFixture({
         app={APP_RECORD}
         defaultOpen
       />
+    </Frame>
+  )
+})
+
+/** A lone app already sends: nothing to choose (English), and the same in Chinese. */
+export const onlyApp = defineFixture({
+  width: 440,
+  setup: () => {
+    shotsIn('en')()
+    stubLarkHost({
+      ...APP_RECORD,
+      botId: INVENTED_BOT.id,
+      groupMsgStatus: 'active',
+      wsState: 'connected'
+    })
+  },
+  render: () => (
+    <Frame>
+      <BotLarkCard bot={{ ...INVENTED_BOT, larkApps: [APP_RECORD] }} app={APP_RECORD} defaultOpen />
+    </Frame>
+  )
+})
+
+export const zhPreferredApp = defineFixture({
+  width: 440,
+  setup: () => {
+    shotsIn('zh')()
+    stubTwoLarkApps()
+  },
+  render: () => (
+    <Frame>
+      <BotLarkCard
+        bot={{ ...TWO_APPS, preferredLarkAppId: APP_RECORD.appId }}
+        app={APP_RECORD}
+        defaultOpen
+      />
+    </Frame>
+  )
+})
+
+export const zhPreferredElsewhere = defineFixture({
+  width: 440,
+  setup: () => {
+    shotsIn('zh')()
+    stubTwoLarkApps()
+  },
+  render: () => (
+    <Frame>
+      <BotLarkCard
+        bot={{ ...TWO_APPS, preferredLarkAppId: APP_SECOND.appId }}
+        app={APP_RECORD}
+        defaultOpen
+      />
+    </Frame>
+  )
+})
+
+export const zhPreferredAppGone = defineFixture({
+  width: 440,
+  setup: () => {
+    shotsIn('zh')()
+    stubLarkHost({
+      ...APP_RECORD,
+      botId: INVENTED_BOT.id,
+      groupMsgStatus: 'active',
+      wsState: 'connected'
+    })
+  },
+  render: () => (
+    <Frame>
+      <BotLarkCard
+        bot={{ ...INVENTED_BOT, preferredLarkAppId: 'cli_cccccccccccccccc' }}
+        app={APP_RECORD}
+        defaultOpen
+      />
+    </Frame>
+  )
+})
+
+export const zhOnlyApp = defineFixture({
+  width: 440,
+  setup: () => {
+    shotsIn('zh')()
+    stubLarkHost({
+      ...APP_RECORD,
+      botId: INVENTED_BOT.id,
+      groupMsgStatus: 'active',
+      wsState: 'connected'
+    })
+  },
+  render: () => (
+    <Frame>
+      <BotLarkCard bot={{ ...INVENTED_BOT, larkApps: [APP_RECORD] }} app={APP_RECORD} defaultOpen />
     </Frame>
   )
 })

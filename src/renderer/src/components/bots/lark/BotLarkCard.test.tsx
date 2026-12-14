@@ -283,6 +283,23 @@ describe('BotLarkCard status states and credential update', () => {
       expect(screen.queryByTestId('lark-preferred-badge')).toBeNull()
     })
 
+    it('says a lone app already sends, with nothing to choose', async () => {
+      await openCard({ ...BOT, larkApps: [APP] })
+      const other = screen.getByTestId('lark-preferred-other').textContent ?? ''
+      expect(other).toMatch(/Only one Feishu \/ Lark app is connected/)
+      expect(screen.queryByRole('button', { name: 'Make preferred' })).toBeNull()
+      expect(screen.queryByTestId('lark-preferred-badge')).toBeNull()
+    })
+
+    it('keeps the “choose another” warning when the preferred app is gone and one app remains', async () => {
+      await openCard({ ...BOT, larkApps: [APP], preferredLarkAppId: 'cli_cccccccccccccccc' })
+      const other = screen.getByTestId('lark-preferred-other').textContent ?? ''
+      expect(other).toMatch(/no longer connected/)
+      // Not the single-app shortcut: the choice must be made again.
+      expect(other).not.toMatch(/Only one Feishu/)
+      expect(screen.getByRole('button', { name: 'Make preferred' })).toBeTruthy()
+    })
+
     it('says the preferred app is gone instead of quietly posting through this one', async () => {
       await openCard({
         ...BOT,

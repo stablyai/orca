@@ -29917,6 +29917,15 @@
       "resultsToThreadNeedsEvents": "事件所在的话题（需事件触发且每次新建对话）",
       "resultsToThreadUnsupported": "事件所在的话题（Orca Cloud 尚不支持）",
       "resultsToNone": "不发送",
+      "resultsToFeishu": "你的飞书私信",
+      "resultsToFeishuNeedsFeishu": "你的飞书私信（先连接飞书 / Lark）",
+      "resultsToFeishuApp": "你的飞书私信 · {{app}}",
+      "resultsToFeishuNeedsApp": "你的飞书私信（未设首选应用）",
+      "resultsToFeishuAppGone": "你的飞书私信（首选应用已断开）",
+      "resultsToFeishuSends": "通过 {{app}} 发送。",
+      "resultsToFeishuSendsPreferred": "通过 {{app}} 发送——这是该机器人的首选应用。",
+      "resultsToFeishuChooseApp": "请在“设置 → 机器人 → 连接器”为 {{bot}} 选择首选飞书 / Lark 应用，以确定用哪个应用发送。",
+      "resultsToFeishuAppGoneHint": "首选飞书 / Lark 应用已断开，无法投递。请在“设置 → 机器人 → 连接器”为 {{bot}} 重新选择首选应用。",
       "channelPlaceholder": "#频道名或 Slack 链接",
       "channelLabel": "频道",
       "prompt": "它要做什么？",
@@ -32850,6 +32859,7 @@
       "resultsToChat": "结果发送到聊天",
       "resultsToThread": "结果发送到事件所在的话题",
       "resultsNowhere": "结果不发送",
+      "resultsToFeishu": "结果发送到你的飞书私信",
       "resultsToPlace": "结果发送到 {{place}}",
       "hostOffline": "{{bot}} 的电脑已离线",
       "hostNeedsUpdate": "你的 Orca 需要更新，{{bot}} 才能执行此操作",
@@ -32891,6 +32901,7 @@
         "unverifiableDetail": "无法连接到 {{bot}} 的电脑",
         "run": "运行 #{{number}}",
         "chat": "聊天",
+        "feishu": "你的飞书私信",
         "runIn": "运行 #{{number}}（{{place}}）"
       },
       "where": {
@@ -34259,6 +34270,18 @@
         "disconnectedRetrying": "已断开，正在重试",
         "credentialsUnreadableDetail": "无法读取 {{host}} 上已保存的 {{service}} 凭据。它们可能是由另一个 Orca 副本保存的。重新设置会替换此处所有智能体已保存的 {{service}} 应用。",
         "hostStartFailedDetail": "无法在 {{host}} 上启动 {{service}}。请检查文件权限或重启 Orca。"
+      },
+      "preferred": {
+        "title": "主动消息",
+        "thisApp": "本应用：{{name}}",
+        "isPreferred": "首选：定时结果与 orca feishu post 都通过这个应用发送。",
+        "usesOther": "定时结果与 orca feishu post 通过 {{name}} 发送。",
+        "missing": "首选应用（{{appId}}）已断开连接，请在下方重新选择。",
+        "noneYet": "还没有首选应用：选一个，定时结果与 orca feishu post 才知道用哪个应用发送。",
+        "onlyApp": "只连接了一个飞书 / Lark 应用，定时结果与 orca feishu post 都由这个应用发送。",
+        "makePreferred": "设为首选",
+        "saved": "已保存首选的飞书 / Lark 应用。",
+        "saveFailed": "保存首选应用失败，请重试。"
       }
     },
     "toolOauth": {

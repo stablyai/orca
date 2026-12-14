@@ -65,8 +65,13 @@ export function AutomationBotTargetFields({
   const feishuAppLabel = feishuApp
     ? feishuApp.botName?.trim() || feishuApp.tenantName?.trim() || botName
     : null
-  const feishuPreferred = Boolean(bot?.preferredLarkAppId) && feishuChoice?.ok === true
-  const feishuNeedsChoice = feishuChoice?.ok === false && feishuChoice.refusal === 'app_ambiguous'
+  const feishuPreferred = feishuChoice?.ok === true && feishuChoice.via === 'preferred'
+  const feishuRefusal = feishuChoice?.ok === false ? feishuChoice.refusal : null
+  // No preferred app, or a preferred one that is gone: the destination cannot be delivered to, so a
+  // new task may not pick it. A task already saved on it keeps showing it, with the reason.
+  const feishuNeedsChoice = feishuRefusal === 'app_ambiguous'
+  const feishuStale = feishuRefusal === 'preferred_app_unavailable'
+  const feishuBlocked = feishuNeedsChoice || feishuStale
   const posted = typeof target.resultsTo === 'object' ? target.resultsTo : null
   // A place someone types; the Feishu DM is the bot's paired owner, never named.
   const namedPlace = posted && (choice === 'channel' || choice === 'linear') ? posted : null
@@ -157,30 +162,35 @@ export function AutomationBotTargetFields({
             {/* A proactive DM goes through the bot's own Feishu / Lark app, and only to its owner. */}
             <SelectItem
               value="feishu"
-              disabled={(!hasFeishu || feishuNeedsChoice) && choice !== 'feishu'}
+              disabled={(!hasFeishu || feishuBlocked) && choice !== 'feishu'}
             >
               {!hasFeishu
                 ? t(
                     'automations.botTarget.resultsToFeishuNeedsFeishu',
                     'Your Feishu DM (connect Feishu / Lark first)'
                   )
-                : feishuNeedsChoice
+                : feishuStale
                   ? t(
-                      'automations.botTarget.resultsToFeishuNeedsApp',
-                      'Your Feishu DM (no preferred app)'
+                      'automations.botTarget.resultsToFeishuAppGone',
+                      'Your Feishu DM (app disconnected)'
                     )
-                  : feishuAppLabel
-                    ? t('automations.botTarget.resultsToFeishuApp', 'Your Feishu DM · {{app}}', {
-                        app: feishuAppLabel
-                      })
-                    : t('automations.botTarget.resultsToFeishu', 'Your Feishu DM')}
+                  : feishuNeedsChoice
+                    ? t(
+                        'automations.botTarget.resultsToFeishuNeedsApp',
+                        'Your Feishu DM (no preferred app)'
+                      )
+                    : feishuAppLabel
+                      ? t('automations.botTarget.resultsToFeishuApp', 'Your Feishu DM · {{app}}', {
+                          app: feishuAppLabel
+                        })
+                      : t('automations.botTarget.resultsToFeishu', 'Your Feishu DM')}
             </SelectItem>
             <SelectItem value="none">
               {t('automations.botTarget.resultsToNone', 'Nowhere')}
             </SelectItem>
           </SelectContent>
         </Select>
-        {choice === 'feishu' && (feishuApp || feishuNeedsChoice) ? (
+        {choice === 'feishu' && (feishuApp || feishuBlocked) ? (
           <p className="text-xs leading-5 text-muted-foreground" data-testid="feishu-app-hint">
             {feishuApp
               ? t(
@@ -191,6 +201,28 @@ export function AutomationBotTargetFields({
                     ? 'Sends through {{app}} — this bot’s preferred app.'
                     : 'Sends through {{app}}.',
                   { app: larkProactiveAppName(feishuApp, botName) }
+                )
+              : feishuStale
+                ? t(
+                    'automations.botTarget.resultsToFeishuAppGoneHint',
+                    'The preferred Feishu / Lark app is disconnected, so this can’t be posted. Choose a preferred app for {{bot}} in Settings, Bots, Connectors.',
+                    { bot: botName }
+                  )
+                : t(
+                    'automations.botTarget.resultsToFeishuChooseApp',
+                    'Choose a preferred Feishu / Lark app for {{bot}} in Settings, Bots, Connectors, so this knows which app sends.',
+                    { bot: botName }
+                  )}
+          </p>
+        ) : feishuBlocked && hasFeishu ? (
+          // No app to send with, and this task is not on that destination yet: say so before a person
+          // picks it, and where the setting lives.
+          <p className="text-xs leading-5 text-muted-foreground" data-testid="feishu-app-hint">
+            {feishuStale
+              ? t(
+                  'automations.botTarget.resultsToFeishuAppGoneHint',
+                  'The preferred Feishu / Lark app is disconnected, so this can’t be posted. Choose a preferred app for {{bot}} in Settings, Bots, Connectors.',
+                  { bot: botName }
                 )
               : t(
                   'automations.botTarget.resultsToFeishuChooseApp',

@@ -30034,6 +30034,8 @@
       "resultsToFeishuNeedsFeishu": "Your Feishu DM (connect Feishu / Lark first)",
       "resultsToFeishuApp": "Your Feishu DM · {{app}}",
       "resultsToFeishuNeedsApp": "Your Feishu DM (no preferred app)",
+      "resultsToFeishuAppGone": "Your Feishu DM (app disconnected)",
+      "resultsToFeishuAppGoneHint": "The preferred Feishu / Lark app is disconnected, so this can’t be posted. Choose a preferred app for {{bot}} in Settings, Bots, Connectors.",
       "resultsToFeishuSends": "Sends through {{app}}.",
       "resultsToFeishuSendsPreferred": "Sends through {{app}} — this bot’s preferred app.",
       "resultsToFeishuChooseApp": "Choose a preferred Feishu / Lark app for {{bot}} in Settings, Bots, Connectors, so this knows which app sends.",
@@ -34334,6 +34336,7 @@
         "isPreferred": "Preferred: scheduled results and orca feishu post go through this app.",
         "usesOther": "Scheduled results and orca feishu post go through {{name}}.",
         "missing": "The preferred app ({{appId}}) is no longer connected. Choose a preferred app below.",
+        "onlyApp": "Only one Feishu / Lark app is connected, so this app sends scheduled results and orca feishu post.",
         "noneYet": "No preferred app yet: choose one so scheduled results and orca feishu post know which app sends them.",
         "makePreferred": "Make preferred"
       }

@@ -5,12 +5,22 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot } from '@/lib/bot-catalog'
-import type { Bot, BotLarkApp } from '../../../../../shared/bot-types'
+import { botLarkApps, type Bot, type BotLarkApp } from '../../../../../shared/bot-types'
 import {
   larkProactiveAppName,
   preferredLarkApp
 } from '../../../../../shared/lark/lark-proactive-app'
 import { BotConnectorSection } from '../bot-connector-people'
+
+/** Saves the preference; returns the failure instead of throwing so the component stays bailout-free. */
+async function savePreferred(bot: Bot, appId: string): Promise<Error | null> {
+  try {
+    await updateBot(bot, { preferredLarkAppId: appId })
+    return null
+  } catch (error: unknown) {
+    return error instanceof Error ? error : new Error(String(error))
+  }
+}
 
 export function BotLarkPreferredApp({
   bot,
@@ -21,24 +31,26 @@ export function BotLarkPreferredApp({
 }): React.JSX.Element {
   const t = useTranslate()
   const [saving, setSaving] = useState(false)
+  const apps = botLarkApps(bot)
   const preferred = preferredLarkApp(bot)
   const isPreferred = bot.preferredLarkAppId === app.appId
   const preferredGone = Boolean(bot.preferredLarkAppId) && preferred === null
   const otherPreferred = preferred && preferred.appId !== app.appId ? preferred : null
+  // One app and no choice made: this app is what sends, so there is nothing to choose or make.
+  const noChoiceNeeded = apps.length === 1 && !bot.preferredLarkAppId
 
   const makePreferred = async (): Promise<void> => {
     setSaving(true)
-    try {
-      await updateBot(bot, { preferredLarkAppId: app.appId })
-      toast.success(t('bots.lark.preferred.saved', 'Preferred Feishu / Lark app saved.'))
-    } catch (error: unknown) {
+    const failure = await savePreferred(bot, app.appId)
+    setSaving(false)
+    if (failure) {
       toast.error(
         t('bots.lark.preferred.saveFailed', 'Could not save the preferred app. Try again.')
       )
-      console.warn('[bots] saving the preferred Feishu / Lark app failed', error)
-    } finally {
-      setSaving(false)
+      console.warn('[bots] saving the preferred Feishu / Lark app failed', failure)
+      return
     }
+    toast.success(t('bots.lark.preferred.saved', 'Preferred Feishu / Lark app saved.'))
   }
 
   return (
@@ -73,13 +85,18 @@ export function BotLarkPreferredApp({
                     'The preferred app ({{appId}}) is no longer connected. Choose a preferred app below.',
                     { appId: bot.preferredLarkAppId ?? '' }
                   )
-                : t(
-                    'bots.lark.preferred.noneYet',
-                    'No preferred app yet: choose one so scheduled results and orca feishu post know which app sends them.'
-                  )}
+                : noChoiceNeeded
+                  ? t(
+                      'bots.lark.preferred.onlyApp',
+                      'Only one Feishu / Lark app is connected, so this app sends scheduled results and orca feishu post.'
+                    )
+                  : t(
+                      'bots.lark.preferred.noneYet',
+                      'No preferred app yet: choose one so scheduled results and orca feishu post know which app sends them.'
+                    )}
           </p>
         )}
-        {isPreferred ? null : (
+        {isPreferred || noChoiceNeeded ? null : (
           <Button
             size="xs"
             variant="outline"

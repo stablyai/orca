@@ -6677,6 +6677,7 @@
       "resultsToChannel": "频道",
       "resultsToLinear": "Linear 议题",
       "resultsToNone": "不发送",
+      "resultsToFeishuOption": "飞书私信",
       "channelPlaceholder": "#频道名或 Slack 链接",
       "channelLabel": "频道",
       "linearIssuePlaceholder": "议题编号（例如 ENG-123）或 Linear 链接",
@@ -8261,6 +8262,7 @@
       "resumed": "Webhook 已恢复",
       "paused": "Webhook 已暂停",
       "resultsToChat": "结果发送到聊天",
+      "resultsToFeishu": "结果发送到你的飞书私信",
       "resultsToThread": "结果发送到事件所在的话题",
       "resultsNowhere": "结果不发送",
       "resultsToPlace": "结果发送到 {{place}}",
@@ -8288,6 +8290,7 @@
       "calls": {
         "run": "运行 #{{number}}",
         "chat": "聊天",
+        "feishu": "你的飞书私信",
         "runIn": "运行 #{{number}}（{{place}}）",
         "refused": "已拒绝 ×{{count}}",
         "refusedDetail": "密钥或签名错误 · 未保留任何内容",
