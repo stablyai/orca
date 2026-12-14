@@ -55,7 +55,7 @@ export function MobileBotHomeRow({
   pairedHostId: string | null
   onPress: (previewPaneKey?: string) => void
   onLongPress?: () => void
-  /** Opens the bot's settings from the row's gear. */
+  /** Opens the bot's settings from the row's "…". */
   onSettings?: () => void
   onToggle?: () => void
 }) {
@@ -293,7 +293,7 @@ export function MobileBotRowView({
   disabled?: boolean
   onPress: () => void
   onLongPress?: () => void
-  /** Draws the gear at the row's end: the bot's settings without opening its chat first. */
+  /** Draws the "…" after the name: the bot's settings without opening its chat first. */
   onSettings?: () => void
   titleTrailing?: React.ReactNode
   /** Right after the title, e.g. a shared agent's people mark. */
@@ -357,6 +357,9 @@ export function MobileBotRowView({
                 </>
               ) : null}
               {titleTrailing}
+              {onSettings ? (
+                <MobileBotRowSettingsButton label={settingsLabel} onPress={onSettings} />
+              ) : null}
             </View>
             <View style={styles.activity}>
               {previewLeading}
@@ -373,9 +376,6 @@ export function MobileBotRowView({
               {age ? <Text style={styles.age}>{age}</Text> : null}
             </View>
           </View>
-          {onSettings ? (
-            <MobileBotRowSettingsButton label={settingsLabel} onPress={onSettings} />
-          ) : null}
         </MotionView>
       )}
     </Pressable>
