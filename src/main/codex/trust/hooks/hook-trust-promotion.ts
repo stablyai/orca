@@ -1,9 +1,8 @@
 import {
   readObservedFileSync as readFileSync,
-  observedExistsSync as existsSync,
-  observeFilePublication
+  observedExistsSync as existsSync
 } from '../../../filesystem/file-content-observation'
-import { writeFileSync } from 'node:fs'
+import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { assertGuardedFileCurrent } from '../../../filesystem/concurrent-file-edit-guard'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
@@ -124,12 +123,8 @@ export function snapshotCodexRuntimeHookTrustProvenance(
     }
     const file: HookTrustProvenanceFile = { version: 2, entries }
     const serialized = `${JSON.stringify(file, null, 2)}\n`
-    assertGuardedFileCurrent(getProvenancePath(runtimeHomePath))
-    writeFileSync(getProvenancePath(runtimeHomePath), serialized, {
-      encoding: 'utf-8',
-      mode: 0o600
-    })
-    observeFilePublication(getProvenancePath(runtimeHomePath), serialized)
+    // A partial write would leave provenance unreadable, which blocks every later snapshot.
+    writeFileAtomically(getProvenancePath(runtimeHomePath), serialized, { mode: 0o600 })
     return true
   } catch (error) {
     console.warn('[codex-hook-promotion] failed to snapshot hook trust provenance', error)
