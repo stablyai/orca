@@ -6,11 +6,7 @@ import type { WorktreeLineage } from '../worktree/lineage-types'
 import type { SidebarLineageParentIdentities } from './lineage/worktree-lineage-projection'
 import type { WorkspaceStatusDefinition, Worktree } from '../worktree/types'
 import type { ExecutionHostId } from '../execution-host/execution-host'
-import {
-  NO_HIDDEN_PROJECTS,
-  withoutHiddenFilterRepoIds,
-  type HiddenProjects
-} from '../project/catalog/hidden-projects'
+import type { HiddenProjects } from '../project/catalog/hidden-projects'
 import { ALL_GROUP_KEY, PINNED_GROUP_KEY } from './sections/group-keys'
 import { appendOrderedGroups, type SectionAppendContext } from './sections/group-sections'
 
@@ -111,11 +107,6 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
     defaultHostId,
     pinnedDisplayPolicy
   } = inputs
-  const filterRepoIds = withoutHiddenFilterRepoIds(
-    inputs.filterRepoIds,
-    inputs.hiddenProjects ?? NO_HIDDEN_PROJECTS
-  )
-  const hideEmptyGroups = groupBy === 'repo' && projectGroups.length > 0 && filterRepoIds.length > 0
   const projectIndex = buildProjectGroupingIndex(projectGrouping)
   const repoOf = repoOfWorktree ?? ((worktree: Worktree) => repoMap.get(worktree.repoId))
   let pendingByRepo = EMPTY_PENDING_BY_REPO
@@ -133,8 +124,9 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
 
   const projectGroupPaths = getProjectGroupOccurrencePaths(projectGroups)
   // Folder rows are occurrences too, so a folder parent nests its children like any other row.
-  const { folders, placedRows, lineageChildren, renderableFolderWorkspaces } =
+  const { filterRepoIds, folders, placedRows, lineageChildren, renderableFolderWorkspaces } =
     getSidebarPlacement(inputs)
+  const hideEmptyGroups = groupBy === 'repo' && projectGroups.length > 0 && filterRepoIds.length > 0
   const occurrencePlan = buildWorktreeOccurrencePlan({
     rows: placedRows,
     identityOf: getWorktreeHostIdentity,

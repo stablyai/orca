@@ -5,7 +5,8 @@ import {
   type IpcMainInvokeEvent,
   type WebContents
 } from 'electron'
-import { translateMain } from '../i18n/main-i18n'
+import { mainI18n, translateMain } from '../i18n/main-i18n'
+import { fullAppWindows } from '../window/app-window-registry'
 
 // A 3×5 numeral stays legible on the taskbar's 16px overlay, including at 100% scaling.
 const digits = [
@@ -33,6 +34,16 @@ export function registerUnreadTaskbarBadgeHandler(
       setUnreadTaskbarBadgeCount(window, count)
     }
   })
+  if (process.platform === 'win32') {
+    mainI18n.on('languageChanged', () => {
+      for (const { window } of fullAppWindows()) {
+        const count = applied.get(window)?.count
+        if (count) {
+          setUnreadTaskbarBadgeCount(window, count)
+        }
+      }
+    })
+  }
 }
 
 export function setUnreadTaskbarBadgeCount(window: BrowserWindow, count: number): void {
