@@ -1,7 +1,5 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { parse as parseYaml } from 'yaml'
-import { z } from 'zod'
 import type { CatalogModel } from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import {
   MCODE_DEFAULT_MODEL_ID,
@@ -9,52 +7,12 @@ import {
 } from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-mcode'
 import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import { resolveMcodeDataDir } from '../../shared/agent-launch/environment/mcode-data-dir'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { MCODE_DIALECT } from '../acp/acp-dialects/mcode-dialect'
 import type { AcpModelConfigInput } from '../acp/discovery/acp-model-discovery-policy'
 import type { ModelInfo } from '../acp/generated/acp-protocol.generated'
 import { acpModelMenuModels } from '../acp/options/acp-model-menu'
-
-// mcode reads a field only when it has the type it expects.
-const optional = <T extends z.ZodType>(schema: T) => schema.optional().catch(undefined)
-
-const modelSchema = lazyZodSchema(() =>
-  z.looseObject({
-    name: optional(z.string()),
-    enabled: optional(z.boolean()),
-    variants: optional(z.record(z.string(), z.unknown())),
-    thinking: optional(
-      z.looseObject({
-        effortOptions: optional(z.array(z.string())),
-        defaultEffort: optional(z.string())
-      })
-    ),
-    thinking_config: optional(
-      z.looseObject({ mode: optional(z.string()), default_value: optional(z.string()) })
-    )
-  })
-)
-const providerSchema = lazyZodSchema(() =>
-  z.looseObject({
-    models: optional(z.record(z.string(), modelSchema)),
-    model_order: optional(z.array(z.string())),
-    enabled: optional(z.boolean()),
-    withdrawn: optional(z.boolean()),
-    options: optional(z.looseObject({ baseURL: optional(z.string()) }))
-  })
-)
-const configSchema = lazyZodSchema(() =>
-  z.looseObject({
-    defaultModel: optional(z.string()),
-    defaultModelVariant: optional(z.string()),
-    provider: optional(z.record(z.string(), providerSchema)),
-    custom_provider: optional(z.record(z.string(), providerSchema))
-  })
-)
-
-type McodeConfig = z.infer<typeof configSchema>
-type McodeConfigModel = z.infer<typeof modelSchema>
-type McodeConfigProvider = z.infer<typeof providerSchema>
+import { parseMcodeConfig } from './mcode-config-schema'
+import type { McodeConfig, McodeConfigModel, McodeConfigProvider } from './mcode-config-schema'
 
 const OFFICIAL_PROVIDER = 'minimax'
 const CUSTOM_PROVIDER_PREFIX = 'custom_provider:'
@@ -73,6 +31,8 @@ type McodeModel = {
   thinking?: (typeof THINKING_MODES)[number]
   /** Whether a thinking switch thinks until a pick says otherwise. */
   thinksByDefault?: boolean
+  /** The thinking variant mcode starts the model on, before whether it thinks by default. */
+  defaultVariant?: string
   effortOptions: string[]
   defaultEffort?: string
 }
@@ -101,7 +61,9 @@ function configModel(
       )
     ],
     thinking: configThinking(model, custom),
-    thinksByDefault: model.thinking_config?.default_value === 'true',
+    thinksByDefault:
+      (model.thinking_config?.default_value ?? model.thinking_config?.defaultValue) === 'true',
+    defaultVariant: model.defaultVariant,
     effortOptions: model.thinking?.effortOptions ?? [],
     defaultEffort: model.thinking?.defaultEffort
   }
@@ -284,14 +246,12 @@ function pickerRows(entries: readonly ModelInfo[]): AgentSessionModelOption[] {
 }
 
 /** The effort a default thinking switch starts on, as mcode resolves it: the variant `defaultModelVariant`
- *  names, else whether the model thinks by default. */
+ *  names, else the model's own `defaultVariant`, else whether the model thinks by default. */
 function switchDefaultEffort(model: McodeModel, stated: string | undefined): 'on' | 'off' {
-  const variant =
-    stated !== undefined && THINKING_VARIANTS.has(stated)
-      ? stated
-      : model.thinksByDefault
-        ? 'thinking'
-        : ''
+  const named = [stated, model.defaultVariant].find(
+    (name) => name !== undefined && THINKING_VARIANTS.has(name)
+  )
+  const variant = named ?? (model.thinksByDefault ? 'thinking' : '')
   return variant === 'thinking' ? 'on' : 'off'
 }
 
@@ -319,19 +279,6 @@ export function mcodeConfigModelCatalog(config: McodeConfig | null): AgentSessio
           ...(effort ? { defaultEffort: effort, declaredDefaultEffort: effort } : {})
         }
   )
-}
-
-/** mcode treats an unreadable config as none. */
-export function parseMcodeConfig(content: string | null): McodeConfig | null {
-  let document: unknown = null
-  try {
-    document = content === null ? null : parseYaml(content)
-  } catch {
-    // A parse error quotes the file, which can hold credentials.
-    return null
-  }
-  const parsed = configSchema.safeParse(document)
-  return parsed.success ? parsed.data : null
 }
 
 /** `config.yaml` of the account home a chat launches on. */

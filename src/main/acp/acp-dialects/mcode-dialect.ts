@@ -37,6 +37,15 @@ function thinkingSwitches(models: readonly AcpListedModelChoice[]): ReadonlySet<
   return new Set([...on].filter((family) => off.has(family)))
 }
 
+/** Whether an id is a thinking switch's own: its family, or one of the pair. Another variant of the family is not. */
+function isThinkingSwitch(id: string, switches: ReadonlySet<string>): boolean {
+  const family = mcodeFamily(id)
+  return (
+    switches.has(family) &&
+    (id === family || id === `${family}#thinking` || id === `${family}#${THINKING_OFF}`)
+  )
+}
+
 /** A shipped model's catalog name, or mcode's own; mcode names a MiniMax model without the
  *  `MiniMax` prefix and a thinking row with a `· thinking` suffix. */
 function mcodeModelLabel(family: string, name: string): string {
@@ -75,7 +84,8 @@ const MCODE_MODEL_VARIANT_FAMILIES: AcpModelVariantFamilies = {
     const collapsed = new Map<string, AcpListedModelChoice>()
     for (const model of models) {
       const family = mcodeFamily(model.id)
-      const id = switches.has(family) ? family : model.id
+      // mcode lists every variant; only the thinking pair is one switch.
+      const id = isThinkingSwitch(model.id, switches) ? family : model.id
       // The picker lists model names only.
       if (!collapsed.has(id)) {
         collapsed.set(id, { id, label: mcodeModelLabel(family, model.label) })
@@ -95,7 +105,9 @@ const MCODE_MODEL_VARIANT_FAMILIES: AcpModelVariantFamilies = {
         : null
   },
   resolveModelId: (family, effort, rawModels, currentRawModel) => {
-    if (!thinkingSwitches(rawModels).has(family)) {
+    const switches = thinkingSwitches(rawModels)
+    // Another variant of the family is no switch; its id is written as it is.
+    if (family !== mcodeFamily(family) || !switches.has(family)) {
       return null
     }
     if (effort !== undefined) {
@@ -103,13 +115,15 @@ const MCODE_MODEL_VARIANT_FAMILIES: AcpModelVariantFamilies = {
         ? `${family}#${effort === 'off' ? THINKING_OFF : 'thinking'}`
         : null
     }
-    // A running variant of the family stays, so picking its row does not drop the switch.
-    return currentRawModel && mcodeFamily(currentRawModel) === family
+    // A running variant of the switch stays, so picking its row does not drop the switch.
+    return currentRawModel && isThinkingSwitch(currentRawModel, switches)
       ? currentRawModel
       : `${family}#thinking`
   },
   efforts: (family, rawModels) =>
-    thinkingSwitches(rawModels).has(family) ? THINKING_EFFORTS : undefined
+    family === mcodeFamily(family) && thinkingSwitches(rawModels).has(family)
+      ? THINKING_EFFORTS
+      : undefined
 }
 
 const modelMetaSchema = lazyZodSchema(() =>

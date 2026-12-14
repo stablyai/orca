@@ -7,7 +7,8 @@ import { createAcpModelCatalogProbe } from '../acp/discovery/acp-model-catalog-p
 import type { ModelInfo } from '../acp/generated/acp-protocol.generated'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
 import { acpModelMenuModels } from '../acp/options/acp-model-menu'
-import { mcodeConfigModelCatalog, parseMcodeConfig } from './mcode-model-catalog'
+import { mcodeConfigModelCatalog } from './mcode-model-catalog'
+import { parseMcodeConfig } from './mcode-config-schema'
 
 const M4 = 'minimax/MiniMax-M4'
 const FLASH = 'minimax/MiniMax-M3.1-Flash'
@@ -150,15 +151,23 @@ it("starts a default thinking switch on the effort mcode's own default names", (
     ).toEqual([M3, 'off', 'off'])
   }
   // A model the config restates keeps only the default it states.
-  const restated = (thinking: string) => `
+  const restated = (thinking: string, model = '') => `
 defaultModel: minimax/MiniMax-M3
 provider:
   minimax:
     models:
-      MiniMax-M3: { thinking_config: { mode: switchable${thinking} }, variants: { thinking: {}, none-thinking: {} } }
+      MiniMax-M3: { ${model}thinking_config: { mode: switchable${thinking} }, variants: { thinking: {}, none-thinking: {} } }
 `
   expect(starts(restated(''))).toEqual([M3, 'off', 'off'])
   expect(starts(restated(', default_value: "true"'))).toEqual([M3, 'on', 'on'])
+  // mcode reads `defaultValue` as `default_value`, and a model's own `defaultVariant` before either.
+  const own = 'defaultVariant: none-thinking, '
+  expect(starts(restated(', defaultValue: "true"'))).toEqual([M3, 'on', 'on'])
+  expect(starts(restated(', default_value: "true"', own))).toEqual([M3, 'off', 'off'])
+  // The variant mcode's config names still outranks the model's.
+  expect(
+    starts(`defaultModelVariant: thinking${restated(', default_value: "true"', own)}`)
+  ).toEqual([M3, 'on', 'on'])
 })
 
 // `mcode acp` 0.8.4: the `session/new` list for the shipped models.

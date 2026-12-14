@@ -29,7 +29,11 @@ const AVAILABLE = [
   listed(`${M3}#thinking`, 'M3 · thinking', CAN_THINK)
 ]
 
-function start(current: string, origin: 'new' | 'loaded') {
+function start(
+  current: string,
+  origin: 'new' | 'loaded',
+  available: readonly ModelInfo[] = AVAILABLE
+) {
   const writes: { configId: string; value: string }[] = []
   let running = current
   let effort = current.includes('#') ? undefined : 'default'
@@ -41,7 +45,7 @@ function start(current: string, origin: 'new' | 'loaded') {
       category: 'model',
       type: 'select',
       currentValue: running,
-      options: AVAILABLE.map(({ modelId, name }) => ({ value: modelId, name }))
+      options: available.map(({ modelId, name }) => ({ value: modelId, name }))
     }
     if (!effort) {
       return [model]
@@ -59,7 +63,7 @@ function start(current: string, origin: 'new' | 'loaded') {
   const options = new AcpStructuredOptions(MCODE_DIALECT)
   options.adoptSession(
     {
-      models: { currentModelId: current, availableModels: AVAILABLE },
+      models: { currentModelId: current, availableModels: [...available] },
       configOptions: configOptions()
     },
     origin
@@ -133,4 +137,31 @@ it('writes a thinking switch as the variant it names, and a send after a pick wr
   const reopened = start(`${M3}#none-thinking`, 'loaded')
   await reopened.run({ model: M3, effort: 'off' })
   expect(reopened.writes).toEqual([])
+})
+
+it('keeps a variant beside a thinking pair as its own row, and writes its id as it is', async () => {
+  // mcode lists every variant of a model; only the thinking pair is one switch.
+  const FOO = 'custom_provider:gateway/foo'
+  const { options, run, writes } = start(`${FOO}#slow`, 'new', [
+    listed(`${FOO}#none-thinking`, 'Foo', CAN_THINK),
+    listed(`${FOO}#thinking`, 'Foo · thinking', CAN_THINK),
+    listed(`${FOO}#slow`, 'Foo · slow', {})
+  ])
+  expect(
+    options
+      .read()
+      .models.map((model) => [model.id, model.label, model.efforts.map(({ value }) => value)])
+  ).toEqual([
+    [FOO, 'Foo', ['off', 'on']],
+    [`${FOO}#slow`, 'Foo · slow', []]
+  ])
+  expect(options.read().current).toMatchObject({ model: `${FOO}#slow` })
+
+  // Picking the switch from `#slow` names a thinking variant; it does not keep `#slow`.
+  await run({ model: FOO, effort: 'on' })
+  expect(writes).toEqual([{ configId: 'model', value: `${FOO}#thinking` }])
+
+  writes.length = 0
+  await run({ model: `${FOO}#slow` })
+  expect(writes).toEqual([{ configId: 'model', value: `${FOO}#slow` }])
 })
