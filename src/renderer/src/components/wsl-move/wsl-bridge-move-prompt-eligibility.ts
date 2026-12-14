@@ -13,6 +13,10 @@ import {
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMoveHostPathConflicts } from '../../../../shared/wsl-move/wsl-move-host-path-conflicts'
 import {
+  toWslDistroUncPath,
+  type WslMappedDrive
+} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
@@ -106,19 +110,44 @@ export function wslBridgeProjectCount(catalog: WslBridgeCatalog, distro: string)
  * host's rows) or that another project of the move names first: the move never takes those.
  */
 export function wslBridgeMovableProjectCount(
-  catalog: WslBridgeCatalog,
+  bridgeCatalog: WslBridgeCatalog,
   distro: string,
-  hostIds: ReadonlySet<string>
+  hostIds: ReadonlySet<string>,
+  /** Drives mapped into a distro: a project saved under one counts by its share path. */
+  mappedDrives: readonly WslMappedDrive[] = []
 ): number {
+  const catalog: WslBridgeCatalog =
+    mappedDrives.length === 0
+      ? bridgeCatalog
+      : {
+          ...bridgeCatalog,
+          repos: bridgeCatalog.repos.map((repo) => ({
+            ...repo,
+            path: toWslDistroUncPath(repo.path, mappedDrives)
+          })),
+          folders: bridgeCatalog.folders.map((folder) => ({
+            ...folder,
+            folderPath: toWslDistroUncPath(folder.folderPath, mappedDrives)
+          }))
+        }
   const candidates = wslMoveCatalogCandidates(catalog, distro)
   const hostRepos = catalog.repos.filter(
     (repo) => repo.executionHostId && hostIds.has(repo.executionHostId) && !repo.connectionId
   )
   // A repo the host holds under its own id is held, as in the planner: the move takes nothing.
   const heldIds = new Set(hostRepos.map((repo) => repo.id))
+  // A mapped-drive repo can be on the legacy split list (it holds drive-letter repos), but the
+  // planner moves it like any other, so the list only filters repos saved under their share path.
+  const viaMappedDrive = new Set(
+    bridgeCatalog.repos
+      .filter((repo) => toWslDistroUncPath(repo.path, mappedDrives) !== repo.path)
+      .map((repo) => repo.id)
+  )
   const movable = new Set(
     candidates.repoIds.filter(
-      (id) => !isWslDriveLegacyGitRepo(catalog.settings, id) && !heldIds.has(id)
+      (id) =>
+        (viaMappedDrive.has(id) || !isWslDriveLegacyGitRepo(catalog.settings, id)) &&
+        !heldIds.has(id)
     )
   )
   const conflicts = wslMoveHostPathConflicts(

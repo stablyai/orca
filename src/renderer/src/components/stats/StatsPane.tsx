@@ -207,7 +207,7 @@ function StatsPaneContent({
       ) : null}
 
       <div className="space-y-4">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-sm font-semibold text-foreground">
             {t('auto.components.stats.StatsPane.c79f073d4c', 'Usage Analytics')}
           </h3>
