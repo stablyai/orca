@@ -37,8 +37,42 @@ function NeedsYouRow({
       : live.status === 'needs_you')
   const openLabel = t('components.native-chat.needsYou.open', 'Open')
   const openItem = home ? () => openBotItem(home, item.uid, ownerBotId) : null
+  const handleRowClick = openItem
+    ? (event: React.MouseEvent<HTMLDivElement>): void => {
+        if (event.defaultPrevented) {
+          return
+        }
+        if (
+          event.target instanceof Element &&
+          event.target.closest('button, a, input, select, textarea, [role="button"]')
+        ) {
+          return
+        }
+        const selection = window.getSelection()
+        if (selection && selection.toString().length > 0) {
+          const row = event.currentTarget
+          const anchor = selection.anchorNode
+          const focus = selection.focusNode
+          if (
+            (anchor instanceof Node && row.contains(anchor)) ||
+            (focus instanceof Node && row.contains(focus))
+          ) {
+            return
+          }
+        }
+        openItem()
+      }
+    : undefined
   return (
-    <div data-bot-needs-you="" className="flex items-center gap-2 py-1">
+    <div
+      data-bot-needs-you=""
+      className={cn(
+        'flex items-center gap-2 py-1',
+        openItem &&
+          'group/needs-you -mx-1.5 cursor-pointer rounded-md px-1.5 hover:bg-accent/20 has-[:focus-visible]:bg-accent/20'
+      )}
+      onClick={handleRowClick}
+    >
       {waiting ? (
         <span className="shrink-0 rounded-full bg-agent-question/[0.12] px-1.5 py-px text-xs font-medium text-agent-question-text dark:text-agent-question">
           {t('components.native-chat.needsYou.tag', 'Needs you')}
@@ -54,7 +88,13 @@ function NeedsYouRow({
         title={item.question}
         className={cn(
           'min-w-0 grow truncate text-sm',
-          waiting ? 'text-chat-foreground-strong' : 'text-chat-foreground'
+          waiting
+            ? 'text-chat-foreground-strong'
+            : cn(
+                'text-chat-foreground',
+                openItem &&
+                  'group-hover/needs-you:text-chat-foreground-strong group-has-[:focus-visible]/needs-you:text-chat-foreground-strong'
+              )
         )}
       >
         {botItemQuestionLine(item.question) || item.question}
