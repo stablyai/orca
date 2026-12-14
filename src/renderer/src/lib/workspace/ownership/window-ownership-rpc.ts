@@ -17,8 +17,6 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 
 const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 
-export const MENU_WINDOW_DESTINATIONS_TIMEOUT_MS = 250
-
 /** Fast path when only Main is open and the item cannot be a bot home or folder project group. */
 export function resolveImmediateSingleWindowMoveDestinations(
   item: WindowClaim,
@@ -61,34 +59,14 @@ export function resolveImmediateSingleWindowMoveDestinations(
 }
 
 export async function fetchWindowMoveDestinations(
-  item: WindowClaim,
-  options?: { readonly timeoutMs?: number }
+  item: WindowClaim
 ): Promise<WindowMoveDestinationsResult | null> {
   if (typeof window === 'undefined' || !window.api?.runtime?.call) {
     return null
   }
-  const rpcPromise = callRuntimeRpc<WindowMoveDestinationsResult>(
-    LOCAL_TARGET,
-    'window.destinations',
-    { item }
-  )
-  const timeoutMs = options?.timeoutMs
-  if (timeoutMs === undefined || timeoutMs <= 0) {
-    return await rpcPromise
-  }
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const timeoutPromise = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), timeoutMs)
+  return await callRuntimeRpc<WindowMoveDestinationsResult>(LOCAL_TARGET, 'window.destinations', {
+    item
   })
-  try {
-    return await Promise.race([rpcPromise, timeoutPromise])
-  } finally {
-    if (timer !== undefined) {
-      clearTimeout(timer)
-    }
-    // Swallow any late rejection after the timeout wins so the menu never emits an unhandled rejection.
-    void rpcPromise.catch(() => {})
-  }
 }
 
 export async function claimWindowItem(

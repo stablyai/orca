@@ -61,7 +61,6 @@ export {
 }
 
 export {
-  MENU_WINDOW_DESTINATIONS_TIMEOUT_MS,
   claimWindowItem,
   claimWindowItems,
   fetchWindowMoveDestinations,
