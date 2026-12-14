@@ -31,6 +31,11 @@ import { getDefaultWslDistro } from '../../../wsl/discovery/distro-catalog'
 import { LazyWslCodexAccountHistoryLaunches } from '../../../codex/history/shared-store/lazy-wsl-codex-account-history'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
+import { isPendingManagedHostCodexHome } from '../../credentials/managed-codex-auth-readiness'
+import {
+  CODEX_ACCOUNT_NEEDS_SIGN_IN_MESSAGE,
+  isPendingManagedAccount
+} from '../../../../shared/agent-accounts/pending-managed-account'
 import { CodexRuntimeHomeSync } from '../runtime-home-service-sync'
 import type { CodexHomeLaunchOptions } from '../runtime-home-service-types'
 
@@ -52,30 +57,29 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
       settings.codexManagedAccounts,
       normalizeCodexRuntimeSelection(settings).host
     )
-    if (!account || this.getWslManagedHomePath(account)) {
+    if (!account || this.getWslManagedHomePath(account) || isPendingManagedAccount(account)) {
       return null
     }
     return account
   }
 
   protected getManagedAccountHomesForSessionDiscovery(): string[] {
-    const settings = this.store.getSettings()
     const homes: string[] = []
     let hostAccountsRootMissing: boolean | undefined
-    for (const account of settings.codexManagedAccounts) {
+    for (const account of this.store
+      .getSettings()
+      .codexManagedAccounts.filter((a) => !isPendingManagedAccount(a))) {
       const wslHome = this.getWslManagedHomePath(account)
       if (wslHome) {
         homes.push(wslHome)
         continue
       }
-      // A missing accounts root makes per-account ownership reads and warnings unnecessary.
       hostAccountsRootMissing ??= this.isManagedAccountsRootDefinitivelyAbsent()
-      if (hostAccountsRootMissing) {
-        continue
-      }
-      const trustedHome = this.getTrustedSelfContainedManagedHomePath(account)
-      if (trustedHome) {
-        homes.push(trustedHome)
+      const trusted = hostAccountsRootMissing
+        ? null
+        : this.getTrustedSelfContainedManagedHomePath(account)
+      if (trusted) {
+        homes.push(trusted)
       }
     }
     return homes
@@ -92,18 +96,13 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
   }
 
   protected getManagedHostAccountHomesForSessionDiscovery(): string[] {
-    const settings = this.store.getSettings()
-    const homes: string[] = []
-    for (const account of settings.codexManagedAccounts) {
-      if (this.getWslManagedHomePath(account)) {
-        continue
-      }
-      const trustedHome = this.getTrustedSelfContainedManagedHomePath(account)
-      if (trustedHome) {
-        homes.push(trustedHome)
-      }
-    }
-    return homes
+    return this.store
+      .getSettings()
+      .codexManagedAccounts.filter(
+        (account) => !this.getWslManagedHomePath(account) && !isPendingManagedAccount(account)
+      )
+      .map((account) => this.getTrustedSelfContainedManagedHomePath(account))
+      .filter((home): home is string => Boolean(home))
   }
 
   protected prepareSelfContainedManagedHomeForLaunch(
@@ -178,13 +177,16 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
    * shares: provenance chose this home for a transcript that unsharing would move out of reach.
    */
   async prepareAccountHistoryForPinnedHome(home: string): Promise<void> {
-    if (!isCodexHistorySharedAcrossAccounts(this.store.getSettings())) {
-      return
+    const settings = this.store.getSettings()
+    if (isPendingManagedHostCodexHome(home, settings)) {
+      throw new Error(CODEX_ACCOUNT_NEEDS_SIGN_IN_MESSAGE)
     }
     const key = normalizeRuntimePathForComparison(home)
-    const accountHome = this.getManagedHostAccountHomesForSessionDiscovery().find(
-      (candidate) => normalizeRuntimePathForComparison(candidate) === key
-    )
+    const accountHome = isCodexHistorySharedAcrossAccounts(settings)
+      ? this.getManagedHostAccountHomesForSessionDiscovery().find(
+          (candidate) => normalizeRuntimePathForComparison(candidate) === key
+        )
+      : undefined
     if (accountHome) {
       await this.prepareAccountHistory(accountHome, { forLaunch: true })
     }
@@ -231,11 +233,7 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     )
   }
 
-  protected resolveSelfContainedManagedHomeAsync(
-    account: CodexManagedAccount
-  ): Promise<
-    { kind: 'owned'; homePath: string } | { kind: 'untrusted' } | { kind: 'indeterminate' }
-  > {
+  protected resolveSelfContainedManagedHomeAsync(account: CodexManagedAccount) {
     return resolveSelfContainedManagedHomeAsync(account, this.getManagedAccountsRoot())
   }
 

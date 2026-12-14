@@ -32,6 +32,10 @@ import {
   type CodexAccountSelectionTarget
 } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
+import {
+  CODEX_ACCOUNT_NEEDS_SIGN_IN_MESSAGE,
+  isPendingManagedAccount
+} from '../../../shared/agent-accounts/pending-managed-account'
 
 type CodexAccountSelectionDependencies = {
   store: Store
@@ -57,6 +61,20 @@ export class CodexAccountSelection {
     this.normalizeActiveSelection()
     this.adoptManagedHomeIdentities()
     return this.snapshot()
+  }
+
+  metadataSnapshot(): CodexRateLimitAccountsState {
+    const settings = this.dependencies.store.getSettings()
+    const selection = normalizeCodexRuntimeSelection(settings)
+    return {
+      accounts: settings.codexManagedAccounts
+        .map((account) =>
+          toCodexManagedAccountSummary(account, settings.managedAccountDisplayNames)
+        )
+        .sort((a, b) => b.updatedAt - a.updatedAt),
+      activeAccountId: selection.host,
+      activeAccountIdsByRuntime: selection
+    }
   }
 
   async snapshot(): Promise<CodexRateLimitAccountsState> {
@@ -172,6 +190,9 @@ export class CodexAccountSelection {
       ) {
         throw new Error('That Codex account belongs to a different runtime.')
       }
+      if (isPendingManagedAccount(account)) {
+        throw new Error(CODEX_ACCOUNT_NEEDS_SIGN_IN_MESSAGE)
+      }
       if (beforeCommit) {
         const identity = this.dependencies.readIdentityFromHostHome(
           account.managedHomePath,
@@ -233,6 +254,9 @@ export class CodexAccountSelection {
     const settings = this.dependencies.store.getSettings()
     let changed = false
     const accounts = settings.codexManagedAccounts.map((account) => {
+      if (isPendingManagedAccount(account)) {
+        return account
+      }
       // WSL homes are read over UNC, which can block when the distro is stopped.
       if (account.managedHomeRuntime === 'wsl' || parseWslUncPath(account.managedHomePath)) {
         return account

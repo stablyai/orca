@@ -46,6 +46,8 @@ export type CodexManagedAccountSummary = {
   createdAt: number
   updatedAt: number
   lastAuthenticatedAt: number
+  /** This account has never completed sign-in on this host and needs a sign-in before use. */
+  needsSignIn?: true
 }
 
 /** Read-only identity of real ~/.codex for system-default (activeAccountId:null) display/attribution; this path never writes it. */

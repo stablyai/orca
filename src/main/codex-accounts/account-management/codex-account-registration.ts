@@ -14,6 +14,8 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import type { CodexRuntimeHomeService } from '../runtime-home-service'
 import type { CodexAuthIdentity as ResolvedCodexIdentity } from '../credentials/codex-auth-identity'
+import { isPendingManagedAccount } from '../../../shared/agent-accounts/pending-managed-account'
+import { reauthenticatePendingCodexAccount } from '../../providers/accounts/pending-account-registration'
 import type {
   CodexAccountAddTarget,
   CodexAccountReauthenticateOptions,
@@ -105,6 +107,15 @@ export class CodexAccountRegistration {
     login: (managedHomePath: string) => Promise<void> = this.dependencies.login
   ): Promise<CodexRateLimitAccountsState> {
     const account = this.dependencies.selection.requireAccount(accountId)
+    if (isPendingManagedAccount(account)) {
+      return reauthenticatePendingCodexAccount({
+        account,
+        login,
+        loginThroughStagingHome: (home, id, runLogin, validate) =>
+          this.loginThroughStagingHome(home, id, runLogin, validate),
+        deps: this.dependencies
+      })
+    }
     const managedHomePath =
       await this.dependencies.managedHomePaths.ensureForReauthentication(account)
     const accountTarget = getCodexSelectionTargetForAccount(account)
@@ -169,7 +180,8 @@ export class CodexAccountRegistration {
   private async loginThroughStagingHome(
     managedHomePath: string,
     accountId: string,
-    login: (managedHomePath: string) => Promise<void>
+    login: (managedHomePath: string) => Promise<void>,
+    validateSourceAuth?: (sourceAuthContents: string) => void
   ): Promise<void> {
     const stagingHomePath = join(managedHomePath, REAUTH_STAGING_DIR_NAME)
     removeStagingHome(stagingHomePath)
@@ -187,7 +199,8 @@ export class CodexAccountRegistration {
       await this.dependencies.managedHomes.importAuthFromHome(
         stagingHomePath,
         managedHomePath,
-        accountId
+        accountId,
+        validateSourceAuth
       )
     } finally {
       try {

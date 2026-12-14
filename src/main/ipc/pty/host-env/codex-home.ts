@@ -2,8 +2,10 @@ import { normalizeRuntimePathForComparison } from '../../../../shared/file-acces
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import {
   isCodexHomeAuthReadyForLaunch,
+  isPendingManagedHostCodexHome,
   waitForManagedCodexAuthReady
 } from '../../../codex-accounts/credentials/managed-codex-auth-readiness'
+import { CODEX_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../../../shared/agent-accounts/pending-managed-account'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import {
   forgetCodexPaneAccount,
@@ -108,15 +110,30 @@ export function resolveCodexHomeAfterManagedAuthReadiness(
   args: ManagedCodexAuthResolutionArgs
 ): string | null | Promise<string | null> {
   const selectedCodexHomePath = args.selectedCodexHomePath
+  const settings = args.getSettings()
+  if (
+    args.target.runtime === 'host' &&
+    args.requiredCodexHomePath &&
+    isPendingManagedHostCodexHome(args.requiredCodexHomePath, settings)
+  ) {
+    throw new Error(CODEX_ACCOUNT_NEEDS_SIGN_IN_MESSAGE)
+  }
   if (
     args.requiredCodexHomePath &&
     !codexHomePathsEqual(selectedCodexHomePath, args.requiredCodexHomePath)
   ) {
     throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
   }
+  if (
+    args.target.runtime === 'host' &&
+    selectedCodexHomePath &&
+    isPendingManagedHostCodexHome(selectedCodexHomePath, settings)
+  ) {
+    throw new Error(CODEX_ACCOUNT_NEEDS_SIGN_IN_MESSAGE)
+  }
   const readiness = waitForManagedCodexAuthReady({
     codexHomePath: selectedCodexHomePath,
-    settings: args.getSettings(),
+    settings,
     target: args.target
   })
   return readiness

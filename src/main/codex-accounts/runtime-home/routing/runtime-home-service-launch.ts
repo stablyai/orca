@@ -10,6 +10,7 @@ import {
 import { syncSystemConfigIntoManagedCodexHome } from '../../../codex/configuration/settings/codex-config-mirror'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { normalizeCodexRuntimeSelection } from '../../account-management/runtime-selection'
+import { isPendingManagedAccount } from '../../../../shared/agent-accounts/pending-managed-account'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { hasCustomCodexHomeOverrideForLaunch } from '../../../codex/configuration/homes/codex-real-home-path'
 import {
@@ -31,9 +32,12 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       normalizeCodexRuntimeSelection(settings).host
     )
     // WSL selection must not make cold-start reconciliation treat host auth as previously managed.
-    this.lastSyncedAccountId = this.getWslManagedHomePath(activeAccount)
-      ? null
-      : normalizeCodexRuntimeSelection(settings).host
+    this.lastSyncedAccountId =
+      !activeAccount ||
+      this.getWslManagedHomePath(activeAccount) ||
+      isPendingManagedAccount(activeAccount)
+        ? null
+        : normalizeCodexRuntimeSelection(settings).host
   }
 
   /** Prepare the launch home without waiting for background history bridging. */

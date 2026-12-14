@@ -1,13 +1,17 @@
 import type {
   ClaudeAccountSignIn,
   ClaudeManagedAccount,
-  ClaudeRateLimitAccountsState
+  ClaudeRateLimitAccountsState,
+  CodexManagedAccount,
+  CodexRateLimitAccountsState
 } from '../../../shared/agent-accounts/managed-account-types'
 import {
   assertPendingClaudeLoginMatches,
   buildClaudeMetadataSnapshot,
   isPendingManagedAccount,
   isSamePendingClaudeExpectation,
+  isSamePendingCodexExpectation,
+  parseAndVerifyPendingCodexAuth,
   PendingAccountSignInError
 } from '../../../shared/agent-accounts/pending-managed-account'
 import {
@@ -26,6 +30,19 @@ import type {
   ClaudeAccountStore,
   ClaudeAccountUsage
 } from '../../claude-accounts/selection/claude-account-selection'
+import { isCodexSubscriptionAuth } from '../../codex-accounts/credentials/codex-account-identity'
+import {
+  readCodexAuthIdentity,
+  type CodexAuthIdentity
+} from '../../codex-accounts/credentials/codex-auth-identity'
+import { hasStoredCodexSubscription } from '../../codex-accounts/credentials/managed-codex-auth-readiness'
+import type { CodexAccountSelection } from '../../codex-accounts/account-management/codex-account-selection'
+import type { CodexConfigMirror } from '../../codex-accounts/managed-homes/codex-config-mirror'
+import type { CodexManagedHomeLifecycle } from '../../codex-accounts/managed-homes/codex-managed-home-lifecycle'
+import type { CodexManagedHomePath } from '../../codex-accounts/managed-homes/codex-managed-home-path'
+import type { CodexRuntimeHomeService } from '../../codex-accounts/runtime-home-service'
+import type { Store } from '../../persistence/loading-store/store'
+import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 
 export type PendingClaudeSignInContext = { expected: ClaudeManagedAccount; attempt: number }
 
@@ -141,4 +158,72 @@ export async function finishPendingClaudeRegistration(args: {
     await cleanupOnFailure()
     throw error
   }
+}
+
+export async function reauthenticatePendingCodexAccount(args: {
+  account: CodexManagedAccount
+  login: (managedHomePath: string) => Promise<void>
+  loginThroughStagingHome: (
+    managedHomePath: string,
+    accountId: string,
+    login: (managedHomePath: string) => Promise<void>,
+    validateSourceAuth?: (sourceAuthContents: string) => void
+  ) => Promise<void>
+  deps: {
+    store: Store
+    rateLimits: RateLimitService
+    runtimeHome: CodexRuntimeHomeService
+    selection: CodexAccountSelection
+    configMirror: CodexConfigMirror
+    managedHomePaths: CodexManagedHomePath
+    managedHomes: CodexManagedHomeLifecycle
+  }
+}): Promise<CodexRateLimitAccountsState> {
+  const { account, login, loginThroughStagingHome, deps } = args
+  const managedHomePath = await deps.managedHomePaths.ensureForReauthentication(account)
+  await deps.managedHomes.clearAuth(managedHomePath, account.id)
+  await deps.configMirror.safeSyncIntoManagedHome(managedHomePath, undefined, account.id)
+  let verifiedIdentity: CodexAuthIdentity | null = null
+  const currentPending = () =>
+    deps.store.getSettings().codexManagedAccounts.find((e) => e.id === account.id)
+  await loginThroughStagingHome(managedHomePath, account.id, login, (sourceAuthContents) => {
+    const identity = parseAndVerifyPendingCodexAuth(
+      account,
+      sourceAuthContents,
+      isCodexSubscriptionAuth,
+      hasStoredCodexSubscription,
+      readCodexAuthIdentity
+    )
+    if (!isSamePendingCodexExpectation(account, currentPending())) {
+      throw unverified(CHANGED_MSG)
+    }
+    verifiedIdentity = identity
+  })
+  const settings = deps.store.getSettings()
+  if (!verifiedIdentity || !isSamePendingCodexExpectation(account, currentPending())) {
+    await deps.managedHomes.clearAuth(managedHomePath, account.id).catch(() => {})
+    throw unverified(CHANGED_MSG)
+  }
+  const verified = verifiedIdentity as CodexAuthIdentity
+  const now = Date.now()
+  deps.selection.saveSettings({
+    codexManagedAccounts: settings.codexManagedAccounts.map((entry) => {
+      if (entry.id !== account.id) {
+        return entry
+      }
+      const { signedOutAt: _cleared, ...rest } = entry
+      return {
+        ...rest,
+        email: verified.email!,
+        providerAccountId: verified.providerAccountId ?? entry.providerAccountId ?? null,
+        workspaceLabel: verified.workspaceLabel ?? entry.workspaceLabel ?? null,
+        workspaceAccountId: verified.workspaceAccountId ?? entry.workspaceAccountId ?? null,
+        updatedAt: now,
+        lastAuthenticatedAt: now
+      }
+    })
+  })
+  deps.runtimeHome.clearLastWrittenAuthJson(account.id)
+  deps.rateLimits.evictInactiveCodexCache(account.id)
+  return deps.selection.metadataSnapshot()
 }

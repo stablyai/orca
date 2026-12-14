@@ -8,6 +8,7 @@ import type {
   CodexManagedAccountSummary
 } from '../../../shared/agent-accounts/managed-account-types'
 import type { CodexResetCreditExpectedScope } from '../../../shared/agent-accounts/codex/codex-reset-credit-scope'
+import { isPendingManagedAccount } from '../../../shared/agent-accounts/pending-managed-account'
 import type {
   CodexRateLimitResetOutcome,
   RateLimitState
@@ -78,6 +79,7 @@ export function toCodexManagedAccountSummary(
     workspaceAccountId: account.workspaceAccountId ?? null,
     createdAt: account.createdAt,
     updatedAt: account.updatedAt,
-    lastAuthenticatedAt: account.lastAuthenticatedAt
+    lastAuthenticatedAt: account.lastAuthenticatedAt,
+    ...(isPendingManagedAccount(account) ? { needsSignIn: true as const } : {})
   }
 }

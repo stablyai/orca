@@ -3,6 +3,7 @@ import type {
   CodexManagedAccount,
   CodexManagedAccountRuntimeSelection
 } from '../../../shared/agent-accounts/managed-account-types'
+import { isPendingManagedAccount } from '../../../shared/agent-accounts/pending-managed-account'
 // Share lane keys so renderer switch guards agree with launch routing.
 import {
   getWslSelectionKey,
@@ -104,7 +105,12 @@ export function pruneInvalidCodexRuntimeSelection(
         : null
   }
   return {
-    host: hostAccount && hostAccount.managedHomeRuntime !== 'wsl' ? selection.host : null,
+    host:
+      hostAccount &&
+      hostAccount.managedHomeRuntime !== 'wsl' &&
+      !isPendingManagedAccount(hostAccount)
+        ? selection.host
+        : null,
     wsl: nextWsl
   }
 }

@@ -1,5 +1,6 @@
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../shared/agent-accounts/host-system-default-usage'
 import type { CodexManagedAccount } from '../../shared/agent-accounts/managed-account-types'
+import { isPendingManagedAccount } from '../../shared/agent-accounts/pending-managed-account'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { normalizeCodexRuntimeSelection } from '../codex-accounts/account-management/runtime-selection'
 import { getSystemCodexHomePath } from '../codex/configuration/homes/codex-home-paths'
@@ -32,7 +33,7 @@ export function resolveInactiveCodexAccounts(
   const selection = normalizeCodexRuntimeSelection(settings)
   const activeIds = new Set([selection.host, ...Object.values(selection.wsl)].filter(Boolean))
   const inactive = settings.codexManagedAccounts
-    .filter((account) => !activeIds.has(account.id))
+    .filter((account) => !activeIds.has(account.id) && !isPendingManagedAccount(account))
     .map((account) => ({
       id: account.id,
       ...(account.managedHomeRuntime === 'wsl'

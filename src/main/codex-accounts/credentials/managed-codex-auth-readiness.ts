@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
+import { isPendingManagedAccount } from '../../../shared/agent-accounts/pending-managed-account'
 import { isCodexSubscriptionAuth } from './codex-account-identity'
 
 const AUTH_READY_TIMEOUT_MS = 1_500
@@ -38,6 +39,13 @@ export function waitForManagedCodexAuthReady(args: {
   settings: GlobalSettings | undefined
   target: CodexAccountSelectionTarget
 }): Promise<boolean> | undefined {
+  if (
+    args.target.runtime === 'host' &&
+    args.codexHomePath &&
+    isPendingManagedHostCodexHome(args.codexHomePath, args.settings)
+  ) {
+    return Promise.resolve(false)
+  }
   if (isCodexHomeAuthReadyForLaunch(args)) {
     return
   }
@@ -49,11 +57,32 @@ export function isCodexHomeAuthReadyForLaunch(args: {
   settings: GlobalSettings | undefined
   target: CodexAccountSelectionTarget
 }): boolean {
+  if (
+    args.target.runtime === 'host' &&
+    args.codexHomePath &&
+    isPendingManagedHostCodexHome(args.codexHomePath, args.settings)
+  ) {
+    return false
+  }
   return (
     args.target.runtime !== 'host' ||
     !args.codexHomePath ||
     !isManagedHostCodexHome(args.codexHomePath, args.settings) ||
     hasStoredCodexCredential(join(args.codexHomePath, 'auth.json'))
+  )
+}
+
+export function isPendingManagedHostCodexHome(
+  codexHomePath: string,
+  settings: GlobalSettings | undefined
+): boolean {
+  const expected = normalizeRuntimePathForComparison(codexHomePath)
+  return (
+    settings?.codexManagedAccounts?.some(
+      (account) =>
+        isPendingManagedAccount(account) &&
+        normalizeRuntimePathForComparison(account.managedHomePath) === expected
+    ) === true
   )
 }
 
