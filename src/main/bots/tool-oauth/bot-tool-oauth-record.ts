@@ -58,3 +58,8 @@ export function signedOutOAuthRecord(
 ): BotToolOAuthRecord {
   return withPrivateAuthTrust({ resource: url }, allowPrivateAuthServer === true)
 }
+
+/** A sign-in entry as first committed: signed out, at grant 0. */
+export function signedOutOAuthEntry(url: string, allowPrivateAuthServer?: boolean) {
+  return { url, grant: 0, record: signedOutOAuthRecord(url, allowPrivateAuthServer) }
+}

@@ -250,6 +250,19 @@ describe('an edited tool', () => {
     expect(readBotToolOAuth(folder, id)?.record).not.toHaveProperty('allowPrivateAuthServer')
   })
 
+  it('refuses a save where tools sharing a sign-in disagree on private sign-in trust', async () => {
+    const { folder, id } = await signedInNotion(true)
+
+    await expect(
+      changeBotToolServers(folder, (servers) => [
+        ...servers,
+        { name: 'second', url: notion.url, credential: id }
+      ])
+    ).rejects.toThrow('Tools sharing a sign-in disagree on allowing a private sign-in server')
+
+    expect((await readBotToolServers(folder)).map((server) => server.name)).toEqual(['notion'])
+  })
+
   it('keeps its Orca sign-in when a save adding a header row is refused', async () => {
     const { folder, home, id, tokens } = await signedInNotion()
     const { version } = await readBotToolDetails(folder, 'notion')

@@ -47,6 +47,29 @@ export function syncPrivateAuthTrust(
   return false
 }
 
+type TrustRow = { credential?: unknown; allowPrivateAuthServer?: unknown }
+
+/**
+ * One credential id can hold one sign-in record, so tools sharing it must agree on the trust: a
+ * disagreement can't be synced either way, and the save that would create it is refused instead.
+ */
+export function assertConsistentPrivateAuthTrust(rows: readonly TrustRow[]): void {
+  const trustedByCredential = new Map<string, boolean>()
+  for (const row of rows) {
+    if (typeof row.credential !== 'string') {
+      continue
+    }
+    const trusted = row.allowPrivateAuthServer === true
+    const known = trustedByCredential.get(row.credential)
+    if (known !== undefined && known !== trusted) {
+      throw new Error(
+        'Tools sharing a sign-in disagree on allowing a private sign-in server. Turn the switch off on one of them.'
+      )
+    }
+    trustedByCredential.set(row.credential, trusted)
+  }
+}
+
 /**
  * Every row's copy in step, refusing the save while any still disagrees after its retries. Rows
  * are re-read from the tools file as it stands now when it can be read: another Orca sharing this
@@ -58,6 +81,7 @@ export function syncPrivateAuthTrustsOrThrow(
   reader: BotToolCredentialsReader
 ): void {
   const currentRows = botToolTrustRowsOf(folder) ?? rows
+  assertConsistentPrivateAuthTrust(currentRows)
   const synced = currentRows.map((row) => syncPrivateAuthTrust(folder, row, reader))
   if (!synced.every(Boolean)) {
     throw new Error('The bot’s tool credentials changed in another Orca. Try again.')

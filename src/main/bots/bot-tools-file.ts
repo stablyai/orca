@@ -29,8 +29,11 @@ import {
   type BotToolCredentialsReader
 } from './bot-tool-credentials'
 import { readBotToolCredentialsReader } from './bot-tool-credentials-async'
-import { signedOutOAuthRecord } from './tool-oauth/bot-tool-oauth-record'
-import { syncPrivateAuthTrustsOrThrow } from './tool-oauth/bot-tool-oauth-trust'
+import { signedOutOAuthEntry } from './tool-oauth/bot-tool-oauth-record'
+import {
+  assertConsistentPrivateAuthTrust,
+  syncPrivateAuthTrustsOrThrow
+} from './tool-oauth/bot-tool-oauth-trust'
 import { knownLostBotToolLogins, type BotToolLostLoginFix } from './tool-oauth/bot-tool-lost-login'
 
 /** A credential saved with a tools change: saved or sourced headers, or a new Orca sign-in. */
@@ -129,6 +132,7 @@ function writeServers(
     syncPrivateAuthTrustsOrThrow(folder, stored, saved)
     return
   }
+  assertConsistentPrivateAuthTrust(stored)
   const replaced = new Map(
     [...added.keys()].flatMap((id) => {
       const values = saved.credential(id)
@@ -153,11 +157,7 @@ function writeServers(
   let written: boolean
   try {
     for (const [id, signIn] of signIns) {
-      const next = {
-        url: signIn.url,
-        grant: 0,
-        record: signedOutOAuthRecord(signIn.url, signIn.allowPrivateAuthServer)
-      }
+      const next = signedOutOAuthEntry(signIn.url, signIn.allowPrivateAuthServer)
       const entry = commitBotToolOAuth(folder, id, (current) => (current ? undefined : next))
       if (!entry) {
         throw new Error('The bot’s tool credentials changed in another Orca. Try again.')
