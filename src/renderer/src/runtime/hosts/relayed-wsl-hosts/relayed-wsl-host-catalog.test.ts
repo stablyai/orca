@@ -92,6 +92,43 @@ it('tells a catalog load’s list read from one asked for because something chan
   expect(fresh).toEqual([false, true, false, true])
 })
 
+it('drops a removed machine’s hosts at once, and a list read sent before its removal keeps them gone', async () => {
+  const beforeRemoval = Promise.withResolvers<RelayedWslHostMachine[]>()
+  const answers: Promise<RelayedWslHostMachine[]>[] = [
+    Promise.resolve([
+      { pairedEnvironmentId: 'win', hosts: [view('win', 'Ubuntu')] },
+      { pairedEnvironmentId: 'pc', hosts: [view('pc', 'Debian')] }
+    ]),
+    beforeRemoval.promise,
+    // Paired again under the same id: a read sent since lists its hosts again.
+    Promise.resolve([
+      { pairedEnvironmentId: 'win', hosts: [view('win', 'Ubuntu')] },
+      { pairedEnvironmentId: 'pc', hosts: [view('pc', 'Debian')] }
+    ])
+  ]
+  const published: { distros: string[]; answered: readonly string[]; machineId?: string }[] = []
+  const catalog = new RelayedWslHostCatalog(
+    () => answers.shift()!,
+    (views, answered, _listed, machineId) =>
+      published.push({ distros: views.map((host) => host.distro), answered, machineId })
+  )
+  await catalog.refresh()
+  const sentBeforeRemoval = catalog.refresh()
+
+  catalog.forget('win')
+  // Published under the removed machine's id, so no other machine's host status is read for it.
+  expect(published.at(-1)).toEqual({ distros: ['Debian'], answered: ['pc'], machineId: 'win' })
+
+  beforeRemoval.resolve([
+    { pairedEnvironmentId: 'win', hosts: [view('win', 'Ubuntu')] },
+    { pairedEnvironmentId: 'pc', hosts: [view('pc', 'Debian')] }
+  ])
+  expect((await sentBeforeRemoval).map((host) => host.distro)).toEqual(['Debian'])
+  expect(published.at(-1)?.answered).toEqual(['pc'])
+
+  expect((await catalog.refresh()).map((host) => host.distro).sort()).toEqual(['Debian', 'Ubuntu'])
+})
+
 describe('RelayVouchWatch', () => {
   it('reloads when a machine first vouches, not while the same ones keep vouching', () => {
     const watch = new RelayVouchWatch()
