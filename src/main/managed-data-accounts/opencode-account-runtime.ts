@@ -24,9 +24,13 @@ type SharedHistoryService = Pick<ManagedDataAccountService, 'list' | 'onChanged'
   Partial<Pick<ManagedDataAccountService, 'snapshot'>>
 
 const MAX_SHARED_HISTORY = 64
+const sharedHistoryByService = new WeakMap<
+  SharedHistoryService,
+  { entries: { at: number; accountId: string | null }[] }
+>()
 
-/** Tracks active shared OpenCode login transitions so a failure is charged to the login active when
- *  that request ran, not the account recorded when the session originally launched. */
+/** Tracks active shared OpenCode login transitions per service so chat and terminal adapters share
+ *  one timeline and charge each failure to the login active when that request ran. */
 export function createSharedOpenCodeAccountHistory(
   getService: () => SharedHistoryService,
   now: () => number
@@ -34,10 +38,6 @@ export function createSharedOpenCodeAccountHistory(
   sync(): void
   activeAt(at: number): string | null
 } {
-  let watched: SharedHistoryService | undefined
-  let unwatch: (() => void) | undefined
-  let entries: { at: number; accountId: string | null }[] = []
-
   const readActive = (svc: SharedHistoryService): string | null => {
     const state = svc.snapshot ? svc.snapshot('opencode') : svc.list('opencode')
     const active = state.accounts.find((a) => a.id === state.activeAccountId)
@@ -45,30 +45,31 @@ export function createSharedOpenCodeAccountHistory(
     return id && isSharedOpenCodeAccount(active) ? id : null
   }
 
-  const record = (svc: SharedHistoryService, at: number) => {
-    const accountId = readActive(svc)
-    if (entries.length === 0 || entries.at(-1)?.accountId !== accountId) {
-      entries.push({ at, accountId })
-      if (entries.length > MAX_SHARED_HISTORY) {
-        entries = entries.slice(-MAX_SHARED_HISTORY)
-      }
+  const ensure = (svc: SharedHistoryService) => {
+    let history = sharedHistoryByService.get(svc)
+    if (!history) {
+      const created = { entries: [{ at: -Infinity, accountId: readActive(svc) }] }
+      sharedHistoryByService.set(svc, created)
+      svc.onChanged(() => {
+        const accountId = readActive(svc)
+        if (created.entries.at(-1)?.accountId !== accountId) {
+          created.entries.push({ at: now(), accountId })
+          if (created.entries.length > MAX_SHARED_HISTORY) {
+            created.entries = created.entries.slice(-MAX_SHARED_HISTORY)
+          }
+        }
+      })
+      history = created
     }
-  }
-
-  const sync = () => {
-    const svc = getService()
-    if (svc !== watched) {
-      unwatch?.()
-      watched = svc
-      entries = [{ at: -Infinity, accountId: readActive(svc) }]
-      unwatch = svc.onChanged(() => record(svc, now()))
-    }
+    return history
   }
 
   return {
-    sync,
+    sync() {
+      ensure(getService())
+    },
     activeAt(at: number): string | null {
-      sync()
+      const { entries } = ensure(getService())
       // Strict `<` so a switch triggered at `now === turnEndedAt` never re-attributes that failure.
       for (let i = entries.length - 1; i >= 0; i--) {
         if (entries[i].at < at) {
