@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { recomputeOn } from '../../../hooks/recompute-on'
 import type { AgentSessionTargetSelectionResult } from '../../../../../src/shared/agent-session/agent-session-wire'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { structuredTargetSelectionsEqual } from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
@@ -80,9 +81,9 @@ export function useMobileStructuredHarnessSwitch(
   const lastHostRef = useRef<{ scope: string; target: SavedTarget } | null>(null)
   const live = { args, draftKey, switchProvider, stagedSupported, unavailableReason }
   const liveRef = useRef(live)
-  void hostRev
-  const savedHost =
+  const savedHost = recomputeOn([hostRev], () =>
     lastHostRef.current?.scope === sessionKey ? lastHostRef.current.target : undefined
+  )
   const hostLabel = sameModel(savedHost, hostStaged ?? undefined)
     ? savedHost?.modelLabel
     : undefined
@@ -101,7 +102,6 @@ export function useMobileStructuredHarnessSwitch(
       saveHost(sessionKey, hostDraft)
     }
   })
-
   useEffect(() => {
     seqRef.current += 1
     return () => void (seqRef.current += 1)
