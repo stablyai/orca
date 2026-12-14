@@ -33,10 +33,8 @@ export async function launchCreatedWorktreeInWindow(args: {
   readonly creationHostId?: ExecutionHostId
   readonly shouldActivateOnCompletion: boolean
   readonly crossWindowHandoff?: {
-    readonly heldChatAttachments?: readonly {
-      readonly path: string
-      readonly connectionId?: string
-    }[]
+    readonly hasPendingChatInput?: boolean
+    readonly heldChatAttachments?: OwnershipWorktreeCreationLaunchPayload['heldChatAttachments']
     readonly heldChatSkills?: OwnershipWorktreeCreationLaunchPayload['heldChatSkills']
     readonly stagedAttachmentPaths?: readonly string[]
   }
@@ -177,7 +175,8 @@ export async function launchCreatedWorktreeInWindow(args: {
     startupAgent: result.worktree.createdWithAgent ?? undefined,
     backendSpawned,
     hostPlannedStartup: result.hostPlannedStartup === true,
-    focusOnCompletion: shouldActivateOnCompletion
+    focusOnCompletion: shouldActivateOnCompletion,
+    ...(crossWindowHandoff ? { skipRemovePending: true } : {})
   })
   return { ok: true }
 }
@@ -253,6 +252,7 @@ export async function launchCreatedWorktreeFromCrossWindowPayload(
     creationHostId: hostId,
     shouldActivateOnCompletion: false,
     crossWindowHandoff: {
+      hasPendingChatInput: payload.hasPendingChatInput,
       heldChatAttachments: payload.heldChatAttachments,
       heldChatSkills: payload.heldChatSkills,
       stagedAttachmentPaths: payload.stagedAttachmentPaths
