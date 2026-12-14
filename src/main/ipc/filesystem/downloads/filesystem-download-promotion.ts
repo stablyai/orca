@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { link, open, rename, rm, stat, type FileHandle } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { runProcess } from '@orca/process-host'
 import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-containment'
 
@@ -11,6 +12,25 @@ export function decodeDownloadedFileContent(content: string, encoding: 'utf8' | 
 export function createSiblingTransferPath(destinationPath: string, suffix: string): string {
   // Keep staging beside destination so promotion rename stays on one volume.
   return join(dirname(destinationPath), `.${randomUUID()}.${suffix}`)
+}
+
+/** Clears the Finder hidden flag macOS iCloud FileProvider puts on the staged dot-file; rename keeps it. */
+export async function clearDarwinHiddenFlag(
+  filePath: string,
+  platform: NodeJS.Platform = process.platform
+): Promise<void> {
+  if (platform !== 'darwin') {
+    return
+  }
+  try {
+    await runProcess({
+      program: '/usr/bin/chflags',
+      args: ['nohidden', filePath],
+      maxOutputBytes: 8192
+    })
+  } catch {
+    // The file is saved; a refused clear only leaves it hidden in Finder.
+  }
 }
 
 export async function cleanupLocalTransferPath(filePath: string | null): Promise<void> {
@@ -57,6 +77,7 @@ export async function promoteDownloadedFile(
   if (!destinationExisted) {
     await assertDestinationStillUnclaimed(destinationPath)
     await rename(tempPath, destinationPath)
+    await clearDarwinHiddenFlag(destinationPath)
     return
   }
 
@@ -67,9 +88,11 @@ export async function promoteDownloadedFile(
     backupCreated = true
     await rename(tempPath, destinationPath)
     await cleanupLocalTransferPath(backupPath)
+    await clearDarwinHiddenFlag(destinationPath)
   } catch (error) {
     if (backupCreated) {
       await rename(backupPath, destinationPath).catch(() => {})
+      await clearDarwinHiddenFlag(destinationPath)
     }
     throw error
   }
@@ -98,6 +121,7 @@ export async function promoteDownloadedFileWithoutOverwrite(
     try {
       await (hardLinks ? link(tempPath, target) : copyIntoNewFile(tempPath, target))
       await cleanupLocalTransferPath(tempPath)
+      await clearDarwinHiddenFlag(target)
       return target
     } catch (error) {
       const code = errnoCodeOrUnknown(error)
