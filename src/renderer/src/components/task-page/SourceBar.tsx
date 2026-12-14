@@ -14,6 +14,7 @@ import {
   SelectItem
 } from '@/components/ui/select'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { getJiraSiteLabel } from '../../../../shared/jira/jira-site-label'
 export function TaskPageSourceBar({
   model
 }: {
@@ -29,6 +30,7 @@ export function TaskPageSourceBar({
     linearWorkspaces,
     selectedLinearWorkspaceId,
     jiraSites,
+    selectedJiraSite,
     selectedJiraSiteId,
     visibleSourceOptions,
     taskSource,
@@ -183,6 +185,7 @@ export function TaskPageSourceBar({
                 size="xs"
                 aria-label={t('auto.components.TaskPage.jiraSiteLabel', 'Jira site')}
                 className="max-w-55 min-w-0"
+                title={selectedJiraSite ? getJiraSiteLabel(selectedJiraSite) : undefined}
               >
                 <SelectValue />
               </SelectTrigger>
@@ -192,7 +195,7 @@ export function TaskPageSourceBar({
                 </SelectItem>
                 {jiraSites.map((site) => (
                   <SelectItem key={site.id} value={site.id}>
-                    {site.displayName}
+                    {getJiraSiteLabel(site)}
                   </SelectItem>
                 ))}
               </SelectContent>
