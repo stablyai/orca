@@ -15,12 +15,11 @@ import {
   type TelegramRoutedMessage
 } from './telegram-addressing'
 import type { TelegramBotApiClient } from './telegram-bot-api'
+import { clearTelegramTurns, handleTelegramPrompt } from './telegram-prompt-lifecycle'
 import {
   buildStopKeyboard,
   deliverTelegramAnswer,
-  postTelegramPrompt,
   resolveTelegramCallback,
-  retireTelegramPrompt,
   telegramReplyAccount,
   type PendingTelegramPrompt
 } from './telegram-bridge-delivery'
@@ -50,6 +49,7 @@ export type TelegramBridgeDeps = {
 export class TelegramBridge {
   private readonly slots: TelegramTurnSlots
   private readonly prompts = new Map<string, PendingTelegramPrompt>()
+  private readonly turns = new Map<string, number>()
   private readonly draining = new Map<string, Promise<void>>()
   // A wake during a drain: that drain reads again once it finishes, so a reply filled after its read
   // is not left owed.
@@ -85,6 +85,7 @@ export class TelegramBridge {
   clearBot(id?: string): void {
     this.slots.clearBot(id)
     this.progress.clearBot(id)
+    clearTelegramTurns(this.turns, id)
     for (const [botId, timer] of this.retryTimers.entries()) {
       if (!id || botId === id) {
         clearTimeout(timer)
@@ -264,6 +265,20 @@ export class TelegramBridge {
     if (!target || (!client && event.kind !== 'turn-ended')) {
       return
     }
+    if (
+      client &&
+      (await handleTelegramPrompt(
+        client,
+        target,
+        externalId,
+        this.prompts,
+        this.turns,
+        this.deps.stateStore,
+        event
+      ))
+    ) {
+      return
+    }
     if (event.kind === 'activity' && client) {
       const head = this.slots.turns.get(externalId)?.[0]
       const now = this.now()
@@ -280,19 +295,6 @@ export class TelegramBridge {
             replyMarkup: buildStopKeyboard(head.shortTurnId)
           })
           .catch(() => undefined)
-      }
-    } else if (event.kind === 'prompt' && client && event.answered) {
-      await retireTelegramPrompt(client, this.prompts, {
-        externalId,
-        promptId: event.prompt.promptId,
-        answeredWith: event.answeredWith
-      })
-    } else if (event.kind === 'prompt' && client) {
-      const posted = await postTelegramPrompt(client, target, externalId, event.prompt)
-      if (posted) {
-        this.prompts.set(posted.token, posted.entry)
-        const { messageId } = posted.entry
-        await this.deps.stateStore.addMessageToThread(target.telegramBotId, externalId, messageId)
       }
     } else if (event.kind === 'turn-ended') {
       await handleTelegramTurnEndReply({

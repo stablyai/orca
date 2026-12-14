@@ -167,6 +167,10 @@ export async function resolveTelegramCallback(params: {
     .catch(() => undefined)
   if (result?.outcome !== 'accepted') {
     prompts.set(cb.token, pending)
+    if (result?.outcome === 'refused' && result.reason === 'prompt_not_pending') {
+      const match = { externalId: pending.externalId, promptId: pending.promptId, closed: true }
+      await retireTelegramPrompt(client, prompts, match)
+    }
     return
   }
   const verb = pending.isApproval ? opt.label : `Selected: ${opt.label}`
@@ -185,23 +189,28 @@ export async function resolveTelegramCallback(params: {
 export async function retireTelegramPrompt(
   client: TelegramBotApiClient,
   prompts: Map<string, PendingTelegramPrompt>,
-  answered: { externalId: string; promptId: string; answeredWith?: string }
+  answered: { externalId: string; promptId?: string; answeredWith?: string; closed?: boolean }
 ): Promise<void> {
   for (const [token, entry] of prompts) {
-    if (entry.externalId !== answered.externalId || entry.promptId !== answered.promptId) {
+    if (
+      entry.externalId !== answered.externalId ||
+      (answered.promptId && entry.promptId !== answered.promptId)
+    ) {
       continue
     }
     prompts.delete(token)
-    const how = answered.answeredWith
-      ? `${entry.isApproval ? '' : 'Selected: '}${answered.answeredWith} in Orca`
-      : 'Answered in Orca'
+    const how = answered.closed
+      ? 'This prompt is no longer pending.'
+      : `✓ ${
+          answered.answeredWith
+            ? `${entry.isApproval ? '' : 'Selected: '}${answered.answeredWith} in Orca`
+            : 'Answered in Orca'
+        }`
     await client
       .editMessageText({
         chatId: entry.chatId,
         messageId: entry.messageId,
-        text: `${escapeTelegramHtml(entry.promptText)}
-
-✓ ${escapeTelegramHtml(how)}`,
+        text: `${escapeTelegramHtml(entry.promptText)}\n\n${escapeTelegramHtml(how)}`,
         parseMode: 'HTML'
       })
       .catch(() => undefined)
