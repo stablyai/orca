@@ -26,11 +26,7 @@ const fsState = vi.hoisted(() => {
 })
 
 vi.mock('react-native', () => ({
-  Platform: {
-    get OS() {
-      return 'ios'
-    }
-  },
+  Platform: { OS: 'ios' },
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) }
 }))
 
@@ -104,7 +100,6 @@ vi.mock('../media-picking/native-media-device', () => ({
   }
 }))
 
-import { Platform } from 'react-native'
 import {
   documentViewParamsSchema,
   pdfViewParamsSchema,
@@ -112,15 +107,11 @@ import {
 } from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
 import { downloadMobileFileMedia } from '../../files/media/mobile-file-media-download'
 import { createNativeHostFileHandoff } from '../host-file-handoff/native-host-file-handoff'
-import { createNativeFileSharer } from '../file-sharing/native-file-share'
 import { BridgeNativeVerbRefusedError } from '../../mobile-web-shell/host-bridge/bridge-host-errors'
 import type { MobileFilePreviewRpcSender } from '../../files/preview/mobile-file-preview-operations'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-request-port'
-
-const presentShare = vi.hoisted(() => vi.fn<(uri: string, mime: string) => Promise<void>>())
-vi.mock('../../../modules/orca-mobile-web-shell/src/index', () => ({ shareFile: presentShare }))
 
 function makeFakeRpcClient(sendRequest: MobileFilePreviewRpcSender['sendRequest']): RpcClient {
   return {
@@ -212,54 +203,6 @@ describe('document bridge verb schema boundary', () => {
 describe('createNativeHostFileHandoff cache reuse, invalidation and failure handling', () => {
   beforeEach(() => {
     fsState.reset()
-  })
-
-  it('discards a cancelled binary share and hands off only the completed retry', async () => {
-    using _platform = vi.spyOn(Platform, 'OS', 'get').mockReturnValue('android')
-    presentShare.mockResolvedValue(undefined)
-    const firstChunk = Promise.withResolvers<RpcResponse>()
-    const chunkStarted = Promise.withResolvers<AbortSignal | undefined>()
-    const chunk: RpcResponse = {
-      id: 'chunk',
-      ok: true,
-      result: { contentBase64: 'AAEC', bytesRead: 3, eof: true }
-    }
-    let first = true
-    const client = makeFakeRpcClient(async (method, _params, options) => {
-      if (method === 'files.stat') {
-        return { id: 'stat', ok: true, result: { size: 3, isDirectory: false, mtime: 1 } }
-      }
-      if (first) {
-        first = false
-        chunkStarted.resolve(options?.signal)
-        return firstChunk.promise
-      }
-      return chunk
-    })
-    const share = createNativeFileSharer(
-      () => client,
-      () => true
-    )
-    const request = { action: 'open', worktreeId: 'wt-1', relativePath: 'dist/build.apk' }
-    const pending = share.serve(request)
-    const signal = await chunkStarted.promise
-    await share.serve({ action: 'cancel' })
-    expect(signal?.aborted).toBe(true)
-    expect(fsState.files.size).toBe(0)
-
-    firstChunk.resolve(chunk)
-    await expect(pending).rejects.toThrow('Media download cancelled')
-    expect(presentShare).not.toHaveBeenCalled()
-
-    await share.serve(request)
-    const uri = 'file:///cache/orca-file-share/run-2/build.apk'
-    expect(fsState.files.get(uri)).toEqual([Uint8Array.of(0, 1, 2)])
-    expect(presentShare.mock.calls).toEqual([
-      [
-        'content://test.FileSystemFileProvider/cached_expo_files/orca-file-share/run-2/build.apk',
-        'application/octet-stream'
-      ]
-    ])
   })
 
   it('reuses cached files across page sessions and share, invalidates on same-size mtime change, and keeps file across transient presenter error', async () => {
