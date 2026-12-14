@@ -1,5 +1,8 @@
+// @orca-isolated-worker -- stubs ORCA_SAFE_MODE; safe mode is cached per module instance.
 import { describe, expect, it, vi } from 'vitest'
 import type { Store } from '../../persistence/loading-store/store'
+import { assertPluginSystemEnabled } from '../development/plugin-dev-folders'
+import { assertPluginSystemEnabled as assertDevPluginSystemEnabled } from '../development/plugin-dev-event-emit'
 import type { PluginService } from '../plugin-service'
 import { applyPluginConsent, applyPluginEnablement } from './plugin-enablement'
 
@@ -27,5 +30,12 @@ describe('plugin choices in safe mode', () => {
     ).rejects.toThrow(/safe mode/)
     expect(updateSettings).not.toHaveBeenCalled()
     expect(pluginService.findValidPlugin).not.toHaveBeenCalled()
+  })
+
+  it('refuses plugin CLI writes such as install and names safe mode', () => {
+    const service = { options: { isPluginSystemEnabled: () => false } }
+    for (const assertEnabled of [assertPluginSystemEnabled, assertDevPluginSystemEnabled]) {
+      expect(() => assertEnabled(service)).toThrow(/safe mode/)
+    }
   })
 })
