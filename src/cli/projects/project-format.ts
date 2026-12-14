@@ -35,7 +35,12 @@ export function formatProjectGroupList(result: { groups: ProjectGroup[] }): stri
 export function formatFolderWorkspaceCreateResult(result: FolderWorkspaceCreateResult): string {
   const { folderWorkspace, warning } = result
   const created = `Created folder workspace ${folderWorkspace.name} (folder:${folderWorkspace.id}) at ${folderWorkspace.folderPath}`
-  return warning ? `${created}\nWarning: ${warning}` : created
+  return warning ? `${created}\nWarning: ${withoutSetupFlagHint(warning)}` : created
+}
+
+// `folder-workspace create` has no --setup flag, so drop the runtime's worktree-create hint.
+function withoutSetupFlagHint(warning: string): string {
+  return warning.replace(/(?:;| or) pass --setup run(?: to run it)?/g, '')
 }
 
 export function formatProjectHostSetupList(result: { setups: ProjectHostSetup[] }): string {
