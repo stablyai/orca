@@ -1,9 +1,12 @@
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { expect, it } from 'vitest'
-import { agentModelCatalogInputStamp } from './agent-model-catalog-input-stamp'
+import {
+  agentExecutableStamp,
+  agentModelCatalogInputStamp
+} from './agent-model-catalog-input-stamp'
 
 it('invalidates the catalog stamp when the runnable CLI behind a same-named directory changes', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-catalog-path-'))
@@ -269,7 +272,8 @@ it('invalidates the stamp when a wrapped binary, JS stub runtime, or owning pack
       env: {},
       inspectInstallPackage: true
     })
-    await writeFile(pkgJson, '{"version":"1.10.1"}')
+    const beforeExec = await agentExecutableStamp({ command: cmdShim, cwd: root, env: {} })
+    await writeFile(pkgJson, '{"version":"1.10.10"}')
     const afterCmdUpgrade = await agentModelCatalogInputStamp({
       command: cmdShim,
       cwd: root,
@@ -277,6 +281,14 @@ it('invalidates the stamp when a wrapped binary, JS stub runtime, or owning pack
       inspectInstallPackage: true
     })
     expect(afterCmdUpgrade).not.toBe(beforeCmdUpgrade)
+    const afterExec = await agentExecutableStamp({ command: cmdShim, cwd: root, env: {} })
+    expect([beforeExec !== null, afterExec !== null, afterExec !== beforeExec]).toEqual([
+      true,
+      true,
+      true
+    ])
+    await unlink(cmdShim)
+    expect(await agentExecutableStamp({ command: cmdShim, cwd: root, env: {} })).toBeNull()
   } finally {
     await rm(root, { recursive: true, force: true })
   }
