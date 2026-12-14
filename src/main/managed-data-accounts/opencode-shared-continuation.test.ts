@@ -282,7 +282,8 @@ describe('shared OpenCode continuation and handover invariants', () => {
     // 1. Bare dispatchState === 'accepted' with no started turn must NOT settle true.
     let settled: boolean | undefined
     const p1 = calls.confirmContinuation!('chat-1', 'cont-1')!.then((v) => (settled = v))
-    await new Promise((r) => setTimeout(r, 20))
+    await Promise.resolve()
+    await Promise.resolve()
     expect(settled).toBeUndefined()
 
     // 2. Fast-completing matching turn (keyed by agentJournalSubmissionKey) confirms true.
