@@ -20,7 +20,6 @@ import type { TuiAgentDetectionRuntime } from '../../shared/agent-launch/catalog
 import { extractExecutableToken } from '../../shared/agent-launch/installation/managed-agent-command-token'
 import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
 import { readInstalledManagedAgents } from './managed-agent-detection'
-import { clearVersionManagerShimCache } from '../../shared/shell/command-resolution/version-manager-shims'
 
 export type InstalledAgentDetectionOptions = {
   /** Agents disabled in Settings → Agents. Background callers skip probing them entirely. */
@@ -112,7 +111,9 @@ export async function detectInstalledAgents(
   options?: InstalledAgentDetectionOptions
 ): Promise<string[]> {
   if (options?.clearShimCache) {
-    clearVersionManagerShimCache()
+    ;(
+      await import('../../shared/shell/command-resolution/version-manager-shims.js')
+    ).clearVersionManagerShimCache()
   }
   const runtime = getPreflightWslTarget(context) ? 'wsl' : process.platform
   const commands = activeDetectionCommands(options)

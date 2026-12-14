@@ -26,7 +26,6 @@ import { structuredChatUnavailableOnPlatform } from '../../../../shared/agent-se
 import { chatProgramInstalled } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { normalizePathEntry } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { withCliCommandLookupPass } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
-import { isActiveVersionManagerShimCandidate } from '../../../../shared/shell/command-resolution/version-manager-shims'
 import { hasExplicitTuiLaunchCommand } from '../../../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { managedAgentCommandFor } from '../../../managed-agent-cli/managed-agent-cli-registry'
@@ -107,6 +106,8 @@ async function observeChatProgram(
     const { command, env } = await chatProgram.resolve(shellEnv, settings)
     const { delimiter, isAbsolute } = process.platform === 'win32' ? win32 : posix
     if (isAbsolute(command)) {
+      const { isActiveVersionManagerShimCandidate } =
+        await import('../../../../shared/shell/command-resolution/version-manager-shims')
       if (
         await isActiveVersionManagerShimCandidate(command, {
           env,

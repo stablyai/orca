@@ -2,13 +2,7 @@ import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quo
 import path from 'node:path'
 import { buildPosixFallbackPathPrelude } from '../../../shared/shell/command-resolution/posix-version-manager-bin-dirs'
 import { buildPosixCommandPathLookupScript } from '../../../shared/shell/command-resolution/posix-command-path-lookup'
-import {
-  getVersionManagerShimRoots,
-  isActiveVersionManagerShimCandidate,
-  NO_SHIM_AUTO_INSTALL_ENV,
-  SHIM_ENV_KEYS,
-  type ShimProbeRunner
-} from '../../../shared/shell/command-resolution/version-manager-shims'
+import type { ShimProbeRunner } from '../../../shared/shell/command-resolution/version-manager-shims'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 
 const WSL_AGENT_DETECTION_TIMEOUT_MS = 10000
@@ -35,7 +29,8 @@ export async function detectWslCommandsOnPath(
     // Skip Windows mounts while walking so an interop binary cannot hide a later guest install (#9725).
     { skipWindowsMountDirs: true }
   )
-  const envEmitLines = SHIM_ENV_KEYS.map(
+  const shims = await import('../../../shared/shell/command-resolution/version-manager-shims.js')
+  const envEmitLines = shims.SHIM_ENV_KEYS.map(
     (key) => `[ -n "\$${key}" ] && printf '${WSL_AGENT_ENV_PREFIX}${key}=%s\\n' "\$${key}"`
   )
   // Newlines keep the loop valid in every POSIX shell used here.
@@ -71,7 +66,7 @@ export async function detectWslCommandsOnPath(
     const { pairs, guestEnv } = parseWslDetectedCommands(result.stdout)
     const cwd =
       options.cwd && path.posix.isAbsolute(options.cwd) ? options.cwd : (guestEnv.HOME ?? '/')
-    const roots = getVersionManagerShimRoots('linux', guestEnv, guestEnv.HOME ?? '')
+    const roots = shims.getVersionManagerShimRoots('linux', guestEnv, guestEnv.HOME ?? '')
     const rootByDir = new Map(roots.map((r) => [r.key, r]))
     const queries = new Map<string, readonly string[]>()
     for (const p of pairs.values()) {
@@ -99,7 +94,8 @@ export async function detectWslCommandsOnPath(
     }
     const batch = await runWslBatchedShimQueries(
       (payload, timeoutMs) => runWsl(payload, timeoutMs, cwd),
-      queries
+      queries,
+      shims.NO_SHIM_AUTO_INSTALL_ENV
     )
     const empty = { code: 1, stdout: '', stderr: '', timedOut: false }
     const runner: ShimProbeRunner = async (s) =>
@@ -116,7 +112,7 @@ export async function detectWslCommandsOnPath(
     }
     const active = await Promise.all(
       [...pairs].map(async ([c, p]) =>
-        (await isActiveVersionManagerShimCandidate(p, opts)) ? c : ''
+        (await shims.isActiveVersionManagerShimCandidate(p, opts)) ? c : ''
       )
     )
     return new Set(active.filter(Boolean))
@@ -127,11 +123,12 @@ export async function detectWslCommandsOnPath(
 
 async function runWslBatchedShimQueries(
   runWsl: (script: string, timeoutMs: number) => ReturnType<typeof runWslProcess>,
-  queries: ReadonlyMap<string, readonly string[]>
+  queries: ReadonlyMap<string, readonly string[]>,
+  noAutoInstallEnv: Readonly<Record<string, string>>
 ) {
   const results = new Map<string, Awaited<ReturnType<ShimProbeRunner>>>()
   const keys = [...queries.keys()]
-  const envLines = Object.entries(NO_SHIM_AUTO_INSTALL_ENV).map(
+  const envLines = Object.entries(noAutoInstallEnv).map(
     ([k, v]) => `export ${k}=${quotePosixShell(v)}`
   )
   const queryLines = [...queries.values()].map((argv, i) => {

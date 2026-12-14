@@ -1,6 +1,5 @@
 import { homedir } from 'node:os'
 import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
-import { detectWslCommandsOnPath } from '../ipc/preflight/preflight-wsl-agent-detection'
 import { detectCommandsInInstallDirs } from '../../shared/agent-launch/installation/local-agent-install-dir-detection'
 import {
   getPreflightWslTarget,
@@ -13,11 +12,6 @@ import {
 import { buildLocalPreflightEnv } from '../ipc/preflight/preflight-local-env'
 import { readGuestWindowsDriveMounts } from '../wsl/filesystem/wsl-guest-windows-drive-path'
 import { hasPathSeparatorToken } from '../../shared/agent-launch/installation/managed-agent-command-token'
-import {
-  hasVersionManagerShimDirectory,
-  isActiveVersionManagerShimCandidate,
-  readEnvValue
-} from '../../shared/shell/command-resolution/version-manager-shims'
 
 export async function detectAgentCommandsOnHost(
   commands: readonly string[],
@@ -34,6 +28,8 @@ export async function detectAgentCommandsOnHost(
   const context = options.context
   const wslTarget = getPreflightWslTarget(context)
   if (wslTarget) {
+    const { detectWslCommandsOnPath } =
+      await import('../ipc/preflight/preflight-wsl-agent-detection.js')
     return detectWslCommandsOnPath(wslTarget, commands, { cwd: options.cwd })
   }
   const envOptions = options.useCachedPathOnly ? { useCachedWindowsPathOnly: true } : undefined
@@ -41,11 +37,12 @@ export async function detectAgentCommandsOnHost(
   const localEnv = buildLocalPreflightEnv(undefined, envOptions)
   const effectiveEnv = localEnv ?? process.env
   const cwd = options.cwd ?? homedir()
-  const pathDirs = (readEnvValue(effectiveEnv, 'PATH', isWin) ?? '').split(isWin ? ';' : ':')
+  const shims = await import('../../shared/shell/command-resolution/version-manager-shims.js')
+  const pathDirs = (shims.readEnvValue(effectiveEnv, 'PATH', isWin) ?? '').split(isWin ? ';' : ':')
   let onPathCommands = new Set<string>()
   const blockedOnPath = new Set<string>()
   if (
-    hasVersionManagerShimDirectory(pathDirs, { env: effectiveEnv }) ||
+    shims.hasVersionManagerShimDirectory(pathDirs, { env: effectiveEnv }) ||
     commands.some(hasPathSeparatorToken)
   ) {
     const firstHits = new Map<string, { dirIndex: number; candidate: string }>()
@@ -70,7 +67,7 @@ export async function detectAgentCommandsOnHost(
     const shimOpts = { env: localEnv, cwd, useCachedOnly: Boolean(options.useCachedPathOnly) }
     await Promise.all(
       [...firstHits].map(async ([cmd, { candidate }]) => {
-        ;((await isActiveVersionManagerShimCandidate(candidate, shimOpts))
+        ;((await shims.isActiveVersionManagerShimCandidate(candidate, shimOpts))
           ? onPathCommands
           : blockedOnPath
         ).add(cmd)

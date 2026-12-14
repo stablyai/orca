@@ -2,7 +2,6 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 import { cliCommandsLookup } from '../../shell/command-resolution/node-cli-command-resolution'
 import { runCliFsReadsAsync } from '../../shell/command-resolution/cli-fs-reads'
-import { isActiveVersionManagerShimCandidate } from '../../shell/command-resolution/version-manager-shims'
 
 // Why: detection may precede shell-PATH hydration, but the fallback stays bounded. Its reads are
 // async so a host's agent check never blocks the process it runs in.
@@ -30,8 +29,10 @@ export async function detectCommandsInInstallDirs(
       }),
       {
         ...(options?.useCachedCodexAppDirs ? { useCachedCodexAppDirs: true } : {}),
-        validateRunnable: (candidatePath) =>
-          isActiveVersionManagerShimCandidate(candidatePath, {
+        validateRunnable: async (candidatePath) =>
+          (
+            await import('../../shell/command-resolution/version-manager-shims.js')
+          ).isActiveVersionManagerShimCandidate(candidatePath, {
             env,
             cwd,
             ...(options?.useCachedCodexAppDirs ? { useCachedOnly: true } : {})

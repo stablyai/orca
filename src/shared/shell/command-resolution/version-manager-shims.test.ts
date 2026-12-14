@@ -244,6 +244,7 @@ describe('version-manager-shims', () => {
     const env = { HOME: home, PATH: binDir }
     let inFlight = 0
     let maxInFlight = 0
+    let completed = 0
     const pending: PromiseWithResolvers<void>[] = []
     const runner: ShimProbeRunner = async () => {
       maxInFlight = Math.max(maxInFlight, ++inFlight)
@@ -251,6 +252,7 @@ describe('version-manager-shims', () => {
       pending.push(gate)
       await gate.promise
       inFlight -= 1
+      completed += 1
       return { code: 126, stdout: '', stderr: 'No version is set', timedOut: false }
     }
     const batchPromise = Promise.all(
@@ -258,14 +260,11 @@ describe('version-manager-shims', () => {
     )
     await vi.waitFor(() => expect(pending.length).toBe(4))
     expect(maxInFlight).toBe(4)
-    while (pending.length > 0) {
-      pending.shift()!.resolve()
-      await Promise.resolve()
-    }
     await vi.waitFor(() => {
       while (pending.length > 0) {
         pending.shift()!.resolve()
       }
+      expect(completed).toBe(shims.length)
       expect(inFlight).toBe(0)
     })
     expect((await batchPromise).every((v) => !v)).toBe(true)
