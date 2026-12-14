@@ -3,10 +3,10 @@ import type { LocalSymbolImport } from './import-path-resolver'
 export const NAMED_REEXPORT_PATTERN =
   /^[^\S\r\n]*export\s+(?:type\s+)?\{([^};]{0,2048})\}\s*from\s*['"]([^'"\n]{1,512})['"]/gm
 const ALIAS_EXPORT_PATTERN = /^([$\w]+)\s+as\s+([$\w]+)$/
-// Same-length blanking keeps specifier offsets aligned with the cursor.
-const SCRIPT_COMMENT_PATTERN = /\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*/g
 // Covers realistic re-exports (body capped at 2048, specifier at 512); a longer one is missed and falls back.
 const MAX_REEXPORT_STATEMENT_CHARS = 4096
+// After these a `/` starts a regex literal, not a comment.
+const REGEX_PRECEDERS = '(,=:[!&|?{};+-*%<>~^'
 
 /** Parses one comment-free `export { ... } from` item: `name`, `type name`, or `source as exported`. */
 export function parseNamedReexportItem(
@@ -20,6 +20,57 @@ export function parseNamedReexportItem(
   return alias
     ? { sourceName: alias[1], exportedName: alias[2] }
     : { sourceName: item, exportedName: item }
+}
+
+/** Advances past a quoted literal or regex literal starting at `start`. */
+function skipLiteral(text: string, start: number, isRegex: boolean): number {
+  const quote = isRegex ? '/' : text[start]
+  let inClass = false
+  for (let i = start + 1; i < text.length; i += 1) {
+    const ch = text[i]
+    if (isRegex) {
+      inClass = ch === '[' || (inClass && ch !== ']')
+    }
+    if (ch === '\\') {
+      i += 1
+    } else if (ch === quote && !inClass) {
+      return i + 1
+    } else if (ch === '\n' && (isRegex || quote !== '`')) {
+      return i
+    }
+  }
+  return text.length
+}
+
+/** Blanks comments with spaces (newlines kept) so tokens match while cursor offsets stay aligned. */
+function maskScriptComments(text: string): string {
+  const chars = text.split('')
+  let last = ''
+  let i = 0
+  while (i < chars.length) {
+    const ch = chars[i]
+    const next = chars[i + 1]
+    if (ch === '/' && (next === '/' || next === '*')) {
+      const end = next === '/' ? text.indexOf('\n', i) : text.indexOf('*/', i + 2)
+      const stop = end === -1 ? text.length : next === '/' ? end : end + 2
+      chars.splice(i, stop - i, ...text.slice(i, stop).replace(/[^\n\r]/g, ' '))
+      i = stop
+      continue
+    }
+    if (ch === "'" || ch === '"' || ch === '`') {
+      i = skipLiteral(text, i, false)
+      last = ch
+      continue
+    }
+    if (ch === '/' && (last === '' || REGEX_PRECEDERS.includes(last))) {
+      i = skipLiteral(text, i, true)
+      last = '/'
+      continue
+    }
+    last = ch.trim() ? ch : last
+    i += 1
+  }
+  return chars.join('')
 }
 
 function toLocalReexportImport(specifier: string, importedName: string): LocalSymbolImport {
@@ -52,14 +103,15 @@ export function findNamedReexportAtCursor(
   // Statements begin at a line start, so the window opens at the first one in range.
   const windowStart = searchFrom === 0 ? 0 : sourceText.indexOf('\n', searchFrom - 1) + 1
   const scanText = sourceText.slice(windowStart, cursor + MAX_REEXPORT_STATEMENT_CHARS)
-  for (const match of scanText.matchAll(NAMED_REEXPORT_PATTERN)) {
+  const maskedText = maskScriptComments(scanText)
+  for (const match of maskedText.matchAll(NAMED_REEXPORT_PATTERN)) {
     const start = windowStart + match.index
     if (start > cursor) {
       break
     }
     // Monaco reports the word at its right edge too, so the statement end counts as inside.
     if (cursor <= start + match[0].length) {
-      const body = match[1].replace(SCRIPT_COMMENT_PATTERN, (comment) => ' '.repeat(comment.length))
+      const body = match[1]
       const cursorInBody = cursor - start - (match[0].indexOf('{') + 1)
       let itemStart = 0
       for (const rawItem of body.split(',')) {
