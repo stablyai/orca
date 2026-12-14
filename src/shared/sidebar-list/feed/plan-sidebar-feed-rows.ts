@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: feed planner keeps filter, group, and nest wiring together so host/project-window scope stays one behavior surface. */
 import {
   ALL_EXECUTION_HOSTS_SCOPE,
   normalizeExecutionHostOrder,
@@ -10,6 +11,8 @@ import type { ProjectSectionModel } from '../sections/project-section-grouping'
 import type { Repo } from '../../repository/repo-types'
 import type { ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
 import { isWorkspaceOwnedBySomeoneElse } from '../../workspace-view/workspace-creator-visibility'
+import { filterFeedPendingCreationsForGroupFilter } from './pending-creation-feed-filter'
+import { indexFeedWorktrees } from './index-feed-worktrees'
 import type { WorkspaceRowFilters } from '../../workspace-view/workspace-row-filters'
 import type { WorkspaceSortBy as SortBy } from '../../workspace-view/workspace-row-sort'
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
@@ -20,6 +23,7 @@ import {
 } from '../../project/catalog/hidden-projects'
 import {
   buildFeedHostOptions,
+  createHostMatchingRepoOf,
   feedPairedDeviceIdsByEnvironment,
   feedWorktreeHostId,
   type SidebarFeedIndex
@@ -28,13 +32,14 @@ import type { WorkspaceStatusDefinition, Worktree } from '../../worktree/types'
 import type { WorktreeLineage } from '../../worktree/lineage-types'
 import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
 import { getEmptyProjectPlaceholderRepoIds } from '../catalog/empty-project-placeholder-repos'
-import { filterReposForVisibleHosts, getVisibleSidebarHostIdSet } from '../hosts/host-filtering'
+import { getVisibleSidebarHostIdSet } from '../hosts/host-filtering'
 import { orderHostSectionOptions } from '../hosts/host-section-order'
 import type { HostSectionOption, HostSectionRow } from '../hosts/host-section-rows'
 import type { PinnedWorktreeDisplayPolicy, Row, WorktreeGroupBy } from '../row-types'
 import type { SidebarFeedWindowExtras } from '../sidebar-feed-extras'
 import type { SidebarFeedDomains } from './sidebar-feed-domains'
 import { planSidebarRows } from '../sidebar-row-plan'
+import { sidebarFeedVisibleCatalog } from './sidebar-feed-visible-scope'
 import {
   selectVisibleSidebarWorktrees,
   withoutBotListedWorktrees
@@ -113,23 +118,7 @@ export function planSidebarFeedRows(
   const { defaultHostId, groupBy } = view
   const { workspaces, worktrees: allWorktrees, folderWorkspaces, repoMap } = index
   const byIdentity = new Map(workspaces.map((entry) => [entry.identity, entry]))
-  const worktreeMap = new Map<string, Worktree>()
-  const ancestorByIdentity = new Map<string, Worktree>()
-  const worktreesByRepo: Record<string, Worktree[]> = {}
-  for (const worktree of allWorktrees) {
-    if (!worktreeMap.has(worktree.id)) {
-      worktreeMap.set(worktree.id, worktree)
-    }
-    if (!worktree.isArchived) {
-      ancestorByIdentity.set(getWorktreeHostIdentity(worktree), worktree)
-    }
-    const repoWorktrees = worktreesByRepo[worktree.repoId]
-    if (repoWorktrees) {
-      repoWorktrees.push(worktree)
-    } else {
-      worktreesByRepo[worktree.repoId] = [worktree]
-    }
-  }
+  const { worktreeMap, ancestorByIdentity, worktreesByRepo } = indexFeedWorktrees(allWorktrees)
   // Each row carries its own edge (sidebar-feed-worktrees.ts); an id-keyed map would keep one host's.
   const lineageById = NO_LINEAGE_MAP
   const retained = new Set(domains.retention?.retainedIds)
@@ -161,6 +150,7 @@ export function planSidebarFeedRows(
   })
   const resolveWorktreeHostId = (worktree: Worktree): ExecutionHostId =>
     feedWorktreeHostId(index, worktree, defaultHostId) ?? defaultHostId
+  const hostMatchingRepoOf = createHostMatchingRepoOf(repos, repoMap)
 
   const visibleWorktrees = selectVisibleSidebarWorktrees({
     rows: ownershipFilter.filterWorktrees(
@@ -188,6 +178,10 @@ export function planSidebarFeedRows(
       isCliCreated: (worktree) => factsOf(worktree)?.cliCreated === true,
       isDetachedHead: (worktree) => factsOf(worktree)?.detachedHead === true,
       isMainWorktree: (worktree) => worktree.isMainWorktree,
+      projectGroupId: (worktree) => {
+        const repo = hostMatchingRepoOf(worktree)
+        return repo ? (repo.projectGroupId ?? null) : undefined
+      },
       isSleeping: (worktree) => {
         if (ownershipFilter.isWorktreeForeignOwned(worktree, resolveWorktreeHostId(worktree))) {
           return false
@@ -209,34 +203,54 @@ export function planSidebarFeedRows(
     view.visibleWorkspaceHostIds,
     view.workspaceHostScope
   )
-  const visibleRepos = ownershipFilter.filterRepos(
-    projectWindowScope
-      ? filterReposForProjectWindow(repos, projectWindowScope)
-      : filterReposForVisibleHosts(repos, visibleHostIdSet, defaultHostId),
-    defaultHostId
-  )
-  const folderScope = resolveFeedFolderScope({
-    projectWindowScope,
-    folderWorkspaces,
-    projectGroups,
-    botListedWorktreeIdentities: extras.botListedWorktreeIdentities,
-    visibleHostIdSet,
-    defaultHostId,
-    hideWorkspacesFromOtherDevices: view.filters.hideWorkspacesFromOtherDevices,
-    pairedDeviceIdsByEnvironment
-  })
-  const visibleFolderWorkspaces = ownershipFilter.filterFolders(folderScope.visibleFolderWorkspaces)
-  const { visibleProjectGroups } = folderScope
+  const filterProjectGroupIds = view.filters.filterProjectGroupIds ?? []
+  let visibleRepos: readonly Repo[]
+  let visibleFolderWorkspaces: readonly FolderWorkspace[]
+  let visibleProjectGroups: readonly ProjectGroup[]
+  if (projectWindowScope) {
+    const folderScope = resolveFeedFolderScope({
+      projectWindowScope,
+      folderWorkspaces,
+      projectGroups,
+      botListedWorktreeIdentities: extras.botListedWorktreeIdentities,
+      visibleHostIdSet,
+      defaultHostId,
+      hideWorkspacesFromOtherDevices: view.filters.hideWorkspacesFromOtherDevices,
+      pairedDeviceIdsByEnvironment
+    })
+    visibleRepos = ownershipFilter.filterRepos(
+      filterReposForProjectWindow(repos, projectWindowScope),
+      defaultHostId
+    )
+    visibleFolderWorkspaces = ownershipFilter.filterFolders(folderScope.visibleFolderWorkspaces)
+    visibleProjectGroups = folderScope.visibleProjectGroups
+  } else {
+    const catalogVisible = sidebarFeedVisibleCatalog({
+      repos,
+      projectGroups,
+      folderWorkspaces,
+      visibleWorkspaceHostIds: view.visibleWorkspaceHostIds,
+      workspaceHostScope: view.workspaceHostScope,
+      defaultHostId,
+      hideWorkspacesFromOtherDevices: view.filters.hideWorkspacesFromOtherDevices,
+      pairedDeviceIdsByEnvironment,
+      botListedWorktreeIdentities: extras.botListedWorktreeIdentities,
+      filterProjectGroupIds
+    })
+    visibleRepos = ownershipFilter.filterRepos(catalogVisible.repos, defaultHostId)
+    visibleFolderWorkspaces = ownershipFilter.filterFolders(catalogVisible.folderWorkspaces)
+    visibleProjectGroups = catalogVisible.projectGroups
+  }
   const listed = new Set(workspaces.map((entry) => entry.worktree.id))
-  const pendingCreations =
-    projectWindowScope?.kind === 'pending'
-      ? []
-      : [...domains.creations].flatMap(([creationId, creation]) =>
-          (creation.worktreeId !== undefined && listed.has(creation.worktreeId)) ||
-          (projectWindowScope?.kind === 'project' && creation.repoId !== projectWindowScope.repoId)
-            ? []
-            : [{ creationId, repoId: creation.repoId }]
-        )
+  const pendingCreations = filterFeedPendingCreationsForGroupFilter({
+    creations: domains.creations,
+    listedWorktreeIds: listed,
+    projectWindowScope,
+    filterProjectGroupIds,
+    defaultHostId,
+    repoMap,
+    repoOf: hostMatchingRepoOf
+  })
   const hostOptions = buildFeedHostOptions(domains, repos, view)
   const placeholderRepoIds = projectWindowScope
     ? new Set<string>()
