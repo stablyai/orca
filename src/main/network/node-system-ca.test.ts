@@ -44,14 +44,21 @@ describe('enableNodeSystemCaCertificates', () => {
     expect(setDefaultCACertificates).not.toHaveBeenCalled()
   })
 
-  it('skips when --use-system-ca or --use-openssl-ca is set in execArgv or NODE_OPTIONS', () => {
+  it('skips when an explicit Node CA flag is set in execArgv or NODE_OPTIONS', () => {
     const getCACertificates = vi.fn(() => ['CERT-A'])
     const setDefaultCACertificates = vi.fn()
     const cases = [
       { env: {}, execArgv: ['--use-system-ca'] },
+      { env: {}, execArgv: ['--no-use-system-ca'] },
       { env: {}, execArgv: ['--use-openssl-ca'] },
+      { env: {}, execArgv: ['--use-bundled-ca'] },
+      { env: {}, execArgv: ['--use_openssl_ca'] },
       { env: { NODE_OPTIONS: '--max-old-space-size=4096 --use-system-ca' }, execArgv: [] },
-      { env: { NODE_OPTIONS: '  --use-openssl-ca\t--trace-warnings ' }, execArgv: [] }
+      { env: { NODE_OPTIONS: '  --use-openssl-ca\t--trace-warnings ' }, execArgv: [] },
+      { env: { NODE_OPTIONS: '--no-use-system-ca' }, execArgv: [] },
+      { env: { NODE_OPTIONS: '--use-bundled-ca' }, execArgv: [] },
+      { env: { NODE_OPTIONS: '"--use-openssl-ca"' }, execArgv: [] },
+      { env: { NODE_OPTIONS: '--use_system_ca' }, execArgv: [] }
     ]
 
     for (const testCase of cases) {

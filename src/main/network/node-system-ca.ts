@@ -1,7 +1,12 @@
 import process from 'node:process'
 import * as tls from 'node:tls'
 
-const CA_CLI_FLAGS = new Set(['--use-system-ca', '--use-openssl-ca'])
+const CA_CLI_FLAGS = new Set([
+  '--use-system-ca',
+  '--no-use-system-ca',
+  '--use-openssl-ca',
+  '--use-bundled-ca'
+])
 
 type NodeSystemCaTlsApi = {
   getCACertificates?: (type: 'default' | 'system') => readonly string[]
@@ -15,8 +20,13 @@ export type EnableNodeSystemCaOptions = {
   warn?: (message: string, error: unknown) => void
 }
 
+function isCaCliFlag(token: string): boolean {
+  // Node accepts `_` interchangeably with `-` in CLI flags and strips outer double quotes in NODE_OPTIONS.
+  return CA_CLI_FLAGS.has(token.replaceAll('_', '-'))
+}
+
 function hasExplicitCaFlag(execArgv: readonly string[], nodeOptions: string | undefined): boolean {
-  if (execArgv.some((arg) => CA_CLI_FLAGS.has(arg))) {
+  if (execArgv.some(isCaCliFlag)) {
     return true
   }
   if (!nodeOptions) {
@@ -25,7 +35,7 @@ function hasExplicitCaFlag(execArgv: readonly string[], nodeOptions: string | un
   return nodeOptions
     .trim()
     .split(/\s+/)
-    .some((token) => CA_CLI_FLAGS.has(token))
+    .some((token) => isCaCliFlag(token.replace(/^"(.*)"$/, '$1')))
 }
 
 /** Merge OS trust-store CAs into Node's default CA list unless opted out or already configured. */
