@@ -13,6 +13,7 @@ import {
 } from '../../agent/launch-menu/agent-menu-row-presentation'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import {
+  agentMenuRowSupportsChat,
   orderAgentLaunchPickerAgents,
   type NewTabAgentMenuRow
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
@@ -20,7 +21,7 @@ import { normalizeMatchQuery, tokenizeMatchValue } from './query-token-match'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { Translate } from '@/i18n/use-translate'
 import type { ActiveOption } from './tab-create-entry-active-option'
-import type { Bot, BotAgent } from '../../../../../shared/bot-types'
+import { isBotAgent, type Bot, type BotAgent } from '../../../../../shared/bot-types'
 
 export type TabAgentLaunchOption = {
   agent: TuiAgent
@@ -37,9 +38,6 @@ export type TabAgentLaunchOption = {
   /** In a bot's home: a side chat with that bot on `agent`, not a bare agent. */
   botChat?: { bot: Bot; agent: BotAgent }
 }
-
-/** Ids of a bot home's chat results; a pinned one that drops out keeps Enter from moving on. */
-export const BOT_CHAT_OPTION_ID_PREFIX = 'bot-chat:'
 
 function normalizeAgentAlias(value: string): string {
   return value.trim().toLowerCase()
@@ -153,6 +151,31 @@ export function buildAgentPickerLaunchOptions(
         })
       : []
   })
+}
+
+/** A side chat is a chat: its result is the agent's chat row, or why it has none. A chat-capable
+ *  CLI row is still a chat here, so a connecting terminal never holds it back. */
+function botChatResultRow(entry: AgentPickerEntry): NewTabAgentMenuRow | undefined {
+  const chat = entry.rows.find(agentMenuRowSupportsChat)
+  return chat
+    ? { kind: 'chat', agent: chat.agent, executionHostId: chat.executionHostId }
+    : entry.rows.find((row) => row.kind === 'chat-unavailable')
+}
+
+/** A bot home's side chats as search results, found as agents are in other workspaces. A side chat
+ *  takes only an agent, so its results open no model setup (no `pickerEntry`). */
+export function buildBotChatLaunchOptions(
+  bot: Bot,
+  entries: readonly AgentPickerEntry[],
+  commandOverrides?: Partial<Record<TuiAgent, string>>,
+  t?: Translate
+): TabAgentLaunchOption[] {
+  return buildAgentPickerLaunchOptions(entries, commandOverrides, t, botChatResultRow).flatMap(
+    (option) =>
+      isBotAgent(option.agent)
+        ? [{ ...option, pickerEntry: undefined, botChat: { bot, agent: option.agent } }]
+        : []
+  )
 }
 
 // Require exact aliases or token prefixes; substring hits would outrank files and hijack the omnibox.

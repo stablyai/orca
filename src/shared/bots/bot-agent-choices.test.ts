@@ -58,13 +58,15 @@ describe('hostNewChatAgents', () => {
   })
 })
 
-it('keeps a bot chat agent’s CLI row, so the + menu reads readiness as the workspace’s', () => {
+it('keeps a CLI row beside a chat or a CLI too old for chat, never beside no chat here', () => {
   const rows: NewTabAgentMenuRow[] = [
     { kind: 'chat-unavailable', agent: 'cursor', reason: 'too-old' },
+    { kind: 'chat-unavailable', agent: 'gemini', reason: 'not-on-host' },
     { kind: 'cli', agent: 'cursor' },
+    { kind: 'cli', agent: 'gemini' },
     { kind: 'chat', agent: 'grok', setup: true }
   ]
-  expect(botChatRows(rows)).toEqual(rows.slice(0, 2))
+  expect(botChatRows(rows)).toEqual([rows[0], rows[1], rows[2]])
 })
 
 describe('botAgentChoices', () => {

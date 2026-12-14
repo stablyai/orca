@@ -62,7 +62,8 @@ const rows: NewTabAgentMenuRow[] = [
   { kind: 'chat-unavailable', agent: 'cursor', reason: 'not-on-host' },
   { kind: 'chat-unavailable', agent: 'copilot', reason: 'too-old' },
   { kind: 'cli', agent: 'opencode', chat: true },
-  { kind: 'cli', agent: 'copilot' }
+  { kind: 'cli', agent: 'copilot' },
+  { kind: 'cli', agent: 'cursor' }
 ]
 const model: NewTabAgentMenuModel = {
   state: 'settled',

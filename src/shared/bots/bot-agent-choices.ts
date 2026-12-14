@@ -42,10 +42,16 @@ function botAgentOnHost(
 }
 
 /** The host's agent rows a bot chat can run: its agents with a chat, or a reason they have none.
- *  A chat that installs its agent first is left out, as a bot never starts one; CLI rows stay so
- *  readiness reads as in the workspace's + menu. */
+ *  A chat that installs its agent first is left out, as a bot never starts one. An agent's CLI row
+ *  stays only beside a chat or a CLI too old for chat, so a working CLI keeps that agent listed as
+ *  in the workspace's + menu while one with no chat here waits for a search. */
 export function botChatRows(rows: readonly NewTabAgentMenuRow[]): NewTabAgentMenuRow[] {
   const installFirst = (row: NewTabAgentMenuRow) => row.kind === 'chat' && row.setup === true
+  const noChat = new Set(
+    rows.flatMap((row) =>
+      row.kind === 'chat-unavailable' && row.reason !== 'too-old' ? [row.agent] : []
+    )
+  )
   const chats = new Set(
     rows
       .filter(
@@ -54,7 +60,13 @@ export function botChatRows(rows: readonly NewTabAgentMenuRow[]): NewTabAgentMen
       )
       .map((row) => row.agent)
   )
-  return rows.filter((row) => isBotAgent(row.agent) && chats.has(row.agent) && !installFirst(row))
+  return rows.filter(
+    (row) =>
+      isBotAgent(row.agent) &&
+      chats.has(row.agent) &&
+      !installFirst(row) &&
+      !(row.kind === 'cli' && !row.chat && noChat.has(row.agent))
+  )
 }
 
 /** Every agent a bot chat can run on a settled host or says why not, in catalog order: what its

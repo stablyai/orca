@@ -6,14 +6,11 @@ import {
   type AgentPickerInventorySource
 } from '../../agent/agent-picker-inventory-source'
 import { useBotNewChatLaunch } from '../../bots/use-bot-new-chat-launch'
-import { isBotAgent, type Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '../../../../../shared/bot-types'
 import type { AgentPickerEntry } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import {
-  agentMenuRowSupportsChat,
-  type NewTabAgentMenuRow
-} from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
-import {
   buildAgentPickerLaunchOptions,
+  buildBotChatLaunchOptions,
   type TabAgentLaunchOption
 } from './tab-agent-launch-options'
 import TabBarCreateEntry from './TabBarCreateEntry'
@@ -64,14 +61,8 @@ function BotChatPickerEntry({
 }): React.JSX.Element {
   const t = useTranslate()
   const { startSideChat } = useBotNewChatLaunch(bot, props.worktreeId)
-  // A side chat takes only an agent, so its results open no model setup (no `pickerEntry`).
   const agentOptions = useMemo(
-    () =>
-      buildAgentPickerLaunchOptions(entries, overrides, t, botChatResultRow).flatMap((option) =>
-        isBotAgent(option.agent)
-          ? [{ ...option, pickerEntry: undefined, botChat: { bot, agent: option.agent } }]
-          : []
-      ),
+    () => buildBotChatLaunchOptions(bot, entries, overrides, t),
     [bot, entries, overrides, t]
   )
   const launch = (option: TabAgentLaunchOption): boolean | void | Promise<boolean> => {
@@ -82,12 +73,4 @@ function BotChatPickerEntry({
     return true
   }
   return <TabBarCreateEntry {...props} agentOptions={agentOptions} onLaunchAgentOption={launch} />
-}
-
-/** A side chat is a chat: its result is the agent's chat row, or why it has none. */
-function botChatResultRow(entry: AgentPickerEntry): NewTabAgentMenuRow | undefined {
-  return (
-    entry.rows.find(agentMenuRowSupportsChat) ??
-    entry.rows.find((row) => row.kind === 'chat-unavailable')
-  )
 }
