@@ -8,7 +8,6 @@ import { killAllPty } from '../ipc/pty/provider/kill-all'
 import * as daemon from '../daemon/providers/lifecycle/daemon-provider-state'
 import { beginSshShutdown } from '../ipc/ssh/ssh-shutdown-drain'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
-import { mainWindowAgentStatusFanout } from '../startup/main-window/main-window-agent-status'
 import { botToolRelay } from '../bots/tool-relay/bot-tool-relay'
 import { disposeLoadedWslHookRelays } from '../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
 import { stopStructuredAgentSessionRuntime } from '../runtime/agent-session/installation/structured-agent-session-runtime'
@@ -163,7 +162,6 @@ export function beginDesktopCoreShutdown(
   core.uninstallRepoMaintenanceIdleGate = null
   // Chat teardown reads background work afterward; clearing status loses subagent/command-only resume offers.
   agentHookServer.stop({ keepStatus: true })
-  mainWindowAgentStatusFanout.dispose()
   botToolRelay.close()
   const grokHookCleanup = cleanUpGrokHooksOnWindows()
   // Dispose relay timers and wsl.exe children explicitly rather than rely on pipe teardown.

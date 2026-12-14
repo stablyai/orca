@@ -12,9 +12,10 @@ function createFakeTarget(options?: { throwOnSend?: boolean }): AgentStatusFanou
   destroyed: boolean
   sent: SentFrame[]
 } {
+  const sent: SentFrame[] = []
   const target = {
     destroyed: false,
-    sent: [] as SentFrame[],
+    sent,
     isDestroyed: () => target.destroyed,
     send: (channel: string, payload: unknown) => {
       if (options?.throwOnSend) {
