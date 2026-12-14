@@ -16865,6 +16865,10 @@
               "pending": "Syncing…",
               "branch": "Sync Branch"
             },
+            "force_push": {
+              "pending": "Force pushing…",
+              "branch": "Force Push"
+            },
             "430f1a62d4": "Could not resolve the selected thread on the host.",
             "updateReactionFailed": "Failed to update reaction.",
             "gitlabMoreActions": "More MR actions",
@@ -17607,6 +17611,10 @@
                 "needs_sync": {
                   "title": "Branch needs to sync",
                   "body": "Sync this branch with its upstream before creating a {{reviewLabel}}."
+                },
+                "needs_force_push": {
+                  "title": "Branch needs force push",
+                  "body": "Review the diverged branches, then force push before creating a {{reviewLabel}}."
                 },
                 "auth_required": {
                   "title": "Connect {{provider}}",
@@ -27309,6 +27317,7 @@
         "sync": "Sync stopped with merge conflicts. Resolve them in Source Control, then commit the merge.",
         "pull": "Pull stopped with merge conflicts. Resolve them in Source Control, then commit the merge."
       },
+      "syncRequiresReview": "Sync stopped. Review the diverged branches before pushing.",
       "syncRemoteMoved": "Sync failed — remote moved while syncing. Try again.",
       "forcePushRejected": "Force push rejected — remote changed since last fetch. Fetch first, then try again.",
       "pushRejected": "Push rejected — remote has changes. Pull first, then try again.",
@@ -29162,7 +29171,9 @@
       "copyCommand": "Copy {{command}}",
       "move": "Move to {{distro}} host…",
       "remove": "Remove from Orca…",
-      "refusal": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca."
+      "refusal": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.",
+      "folderTurnOnWhy": "Orca no longer opens WSL folders from Windows. Turn on WSL hosts, then move these folder workspaces to the {{distro}} host to keep using them, or remove them from Orca. Your files stay where they are.",
+      "turnOnWhy": "Orca no longer opens WSL projects from Windows. Turn on WSL hosts, then move this project to the {{distro}} host to keep using it, or remove it from Orca. Your files stay where they are."
     },
     "undo": {
       "spawnFenced": "This project is moving back to this computer; its terminals start here."
