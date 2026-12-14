@@ -76,7 +76,7 @@ export function getNativeChatSplitQuickActions(): CmdJQuickAction[] {
       title: recent,
       description: translate(
         'workspaceChatSplit.openRecentDescription',
-        'Keep visible chats and fill up to four panes from recent workspaces.'
+        'Keep the active chat or workspace split and add recent chats, up to four in total.'
       ),
       icon: Grid2X2,
       verbKeywords: [

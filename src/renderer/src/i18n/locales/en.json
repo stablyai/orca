@@ -17,7 +17,7 @@
     "openRecent": "Open recent chats in a grid",
     "recentKeywords": "chat grid",
     "recentChats": "recent chats",
-    "openRecentDescription": "Keep visible chats and fill up to four panes from recent workspaces.",
+    "openRecentDescription": "Keep the active chat or workspace split and add recent chats, up to four in total.",
     "noRecent": "No other recent chats are available for this grid.",
     "visible": "In split",
     "visibleLabel": "Chat visible in split view",

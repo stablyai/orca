@@ -71,6 +71,7 @@ export function useWorktreeJumpPaletteQuickActions({
   activeGroupIdByWorktree,
   groupsByWorktree,
   unifiedTabsByWorktree,
+  structuredChatSleptAtByPaneKey,
   isLoading,
   switchableWorktreesForRows,
   settings,
@@ -200,6 +201,7 @@ export function useWorktreeJumpPaletteQuickActions({
           activeGroupIdByWorktree,
           groupsByWorktree,
           unifiedTabsByWorktree,
+          structuredChatSleptAtByPaneKey,
           isLoading,
           settings?.activeRuntimeEnvironmentId,
           runtimeStatusByEnvironmentId
@@ -246,6 +248,7 @@ export function useWorktreeJumpPaletteQuickActions({
       activeGroupIdByWorktree,
       groupsByWorktree,
       unifiedTabsByWorktree,
+      structuredChatSleptAtByPaneKey,
       isLoading,
       settings?.activeRuntimeEnvironmentId,
       runtimeStatusByEnvironmentId

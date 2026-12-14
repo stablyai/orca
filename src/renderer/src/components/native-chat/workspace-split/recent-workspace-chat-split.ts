@@ -80,17 +80,18 @@ export function recentWorkspaceChatSplit(
 
   const pinned = split?.panes ?? [active]
   const ids = new Set(pinned.map((pane) => pane.worktreeId))
-  const projects = new Set<string>()
+  const visibleProjects = new Set<string>()
   for (const pane of pinned) {
     const project = eligibleProject(state, pane)
     if (!project) {
       return null
     }
-    projects.add(project)
+    visibleProjects.add(project)
   }
   const room = RECENT_CHAT_LIMIT - pinned.length
-  const preferred: WorkspaceChatSplitPane[] = []
-  const remaining: WorkspaceChatSplitPane[] = []
+  const firstByProject = new Map<string, WorkspaceChatSplitPane>()
+  const otherChats: WorkspaceChatSplitPane[] = []
+  const visibleProjectChats: WorkspaceChatSplitPane[] = []
   for (const row of recent) {
     if (ids.has(row.id)) {
       continue
@@ -111,17 +112,22 @@ export function recentWorkspaceChatSplit(
       continue
     }
     ids.add(row.id)
-    if (!projects.has(project)) {
-      preferred.push(chat)
-      projects.add(project)
-      if (preferred.length === room) {
+    if (!visibleProjects.has(project) && !firstByProject.has(project)) {
+      firstByProject.set(project, chat)
+      if (firstByProject.size === room) {
         break
       }
-    } else if (remaining.length < room) {
-      remaining.push(chat)
+    } else {
+      const fallback = visibleProjects.has(project) ? visibleProjectChats : otherChats
+      if (fallback.length < room) {
+        fallback.push(chat)
+      }
     }
   }
-  const additions = preferred.concat(remaining).slice(0, room)
+  const additions = [...firstByProject.values(), ...otherChats, ...visibleProjectChats].slice(
+    0,
+    room
+  )
   if (!additions.length) {
     return null
   }
