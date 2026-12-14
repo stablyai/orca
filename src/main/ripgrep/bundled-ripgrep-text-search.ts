@@ -1,4 +1,5 @@
 import type { ChildProcess } from 'node:child_process'
+import { realpath } from 'node:fs/promises'
 import type { SearchOptions, SearchResult } from '../../shared/file-search/code-search-types'
 import { RipgrepSearchDiagnostics } from '../../shared/ripgrep/ripgrep-search-diagnostics'
 import { SearchSubprocessLineAccumulator } from '../../shared/process-streams/search-subprocess-lines'
@@ -14,6 +15,8 @@ import {
   ingestRgJsonLine,
   SEARCH_TIMEOUT_MS
 } from '../../shared/file-search/text-search'
+import { singleIncludeFolderSegments } from '../../shared/file-search/text-search-glob-patterns'
+import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import {
   absorbPendingRipgrepSpawnError,
   classifySynchronousRipgrepSpawnFailure,
@@ -35,7 +38,20 @@ const POSIX_UNOPENABLE_PATH_OS_ERRORS: ReadonlySet<number> = new Set([1, 2, 13])
 
 function ignoreCompletedSearchTerminationError(): void {}
 
-export function runBundledRipgrepTextSearch({
+// Why: rg lets an include --glob override .gitignore, so `app/**` would also search app/node_modules; a path argument does not.
+// rg follows a link named as a path, so only a real folder inside the root qualifies.
+async function includedFolderTarget(
+  rootPath: string,
+  includePattern: string | undefined
+): Promise<string | null> {
+  const segments = singleIncludeFolderSegments(includePattern ?? '')
+  const realRoot = segments && (await realpath(rootPath).catch(() => null))
+  return realRoot && (await realFolderUnderRoot(rootPath, realRoot, segments)) === 'real'
+    ? segments.join('/')
+    : null
+}
+
+export async function runBundledRipgrepTextSearch({
   options,
   rootPath,
   resultRootPath,
@@ -57,8 +73,12 @@ export function runBundledRipgrepTextSearch({
     1,
     Math.min(options.maxResults ?? DEFAULT_SEARCH_MAX_RESULTS, DEFAULT_SEARCH_MAX_RESULTS)
   )
+  const folder = await includedFolderTarget(rootPath, options.includePattern)
+  throwIfSignalAborted(signal)
   return new Promise<SearchResult>((resolvePromise, rejectPromise) => {
-    const rgArgs = buildRgArgs(options.query, '.', options)
+    const rgArgs = folder
+      ? buildRgArgs(options.query, folder, { ...options, includePattern: undefined })
+      : buildRgArgs(options.query, '.', options)
 
     const acc = createAccumulator()
     const lines = new SearchSubprocessLineAccumulator(undefined, 'discard')
