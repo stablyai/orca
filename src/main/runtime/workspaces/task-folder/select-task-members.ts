@@ -1,3 +1,4 @@
+import type { TaskFolderMemberModes } from '../../../../shared/project/task-folder/task-folder-types'
 import type { ProjectMember } from '../../../../shared/project/project-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
@@ -6,7 +7,8 @@ import { normalizeRuntimePathForComparison } from '../../../../shared/file-acces
 export function selectTaskMembers(
   repo: Repo,
   members: readonly ProjectMember[] | undefined,
-  selectedIds?: readonly string[]
+  selectedIds?: readonly string[],
+  modes?: TaskFolderMemberModes
 ): readonly ProjectMember[] | undefined {
   if (selectedIds === undefined) {
     return members
@@ -30,6 +32,9 @@ export function selectTaskMembers(
       member.repoId === repo.id ||
       (member.sourcePath && normalizeRuntimePathForComparison(member.sourcePath) === anchorPath)
     ) {
+      if (modes?.[member.id] === 'exclude') {
+        return true
+      }
       throw new Error('The initial repository is required for this workspace.')
     }
     return false

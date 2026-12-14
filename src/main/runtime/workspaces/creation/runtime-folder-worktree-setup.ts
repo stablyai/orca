@@ -1,3 +1,5 @@
+import { resolveTrustedCompanionSetupSteps } from '../task-folder/companion-setup-script'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { isRepoOnCatalogHost } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -38,7 +40,8 @@ export async function prepareFolderWorktreeSetup(args: {
     wslUserAct?: true
   }
   repo: Repo
-  worktree: Pick<Worktree, 'id' | 'path' | 'displayName'>
+  worktree: Pick<Worktree, 'id' | 'path' | 'displayName' | 'taskFolderMembers'>
+  getRegisteredMemberRepo?: (id: string) => Repo | undefined
   settings: ReturnType<RuntimeStore['getSettings']>
   runtimeTarget: () => { wslDistro?: string } | undefined
   shouldUseSetupRunner: boolean
@@ -53,7 +56,19 @@ export async function prepareFolderWorktreeSetup(args: {
     return { warning: "Setup did not run because the folder's WSL distro isn't running." }
   }
   try {
+    const companionSetup =
+      !isFolderRepo(repo) && worktree.taskFolderMembers
+        ? await resolveTrustedCompanionSetupSteps({
+            anchorRepo: repo,
+            anchorCheckoutPath: worktree.path,
+            members: worktree.taskFolderMembers,
+            setupDecision: resolveRuntimeSetupDecision(request),
+            approved: request,
+            getRegisteredMemberRepo: args.getRegisteredMemberRepo
+          })
+        : undefined
     return await prepareRuntimeLocalWorktreeSetup({
+      companionSetup,
       request: args.request,
       repo,
       worktreePath: worktree.path,

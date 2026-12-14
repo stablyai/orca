@@ -3,6 +3,10 @@ import type {
   SetupDecision,
   SetupTrustMismatch
 } from '../../../../shared/worktree/create-types'
+import {
+  buildChainedTaskFolderSetupScript,
+  type ResolveCompanionSetupResult
+} from '../task-folder/companion-setup-script'
 import type { WorkspaceHookOwner } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { loadHooksAsync, runHook } from '../../../workspace-hooks/hooks'
 import {
@@ -37,6 +41,7 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
     RuntimeManagedWorktreeCreateArgs,
     'runHooks' | 'setupDecision' | 'approvedSetupHash' | 'approvedSetupHashes'
   >
+  companionSetup?: ResolveCompanionSetupResult
   repo: WorkspaceHookOwner
   worktreePath: string
   settings: ReturnType<RuntimeStore['getSettings']>
@@ -60,14 +65,20 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
   let setup: CreateWorktreeResult['setup']
   const yamlHooks = scopeHooksToRepoKind(repo, await loadHooksAsync(worktreePath))
   // One parse feeds both the trust check and the runner, so approved bytes are the bytes that run.
-  const hooks = getEffectiveHooksFromConfig(repo, yamlHooks)
+  const hooks = args.companionSetup
+    ? {
+        scripts: {
+          setup: buildChainedTaskFolderSetupScript({
+            anchorScript: undefined,
+            companionSteps: args.companionSetup.steps
+          })
+        }
+      }
+    : getEffectiveHooksFromConfig(repo, yamlHooks)
   const effectiveDecision = resolveRuntimeSetupDecision(request)
-  const setupTrustMismatch = checkCreatedWorktreeSetupTrust(
-    repo,
-    yamlHooks,
-    effectiveDecision,
-    request
-  )
+  const setupTrustMismatch =
+    checkCreatedWorktreeSetupTrust(repo, yamlHooks, effectiveDecision, request) ??
+    args.companionSetup?.untrustedMismatch
   const lacksFolderApproval =
     isFolderRepo(repo) &&
     folderSharedSetupLacksApproval(repo, yamlHooks, effectiveDecision, request)
@@ -107,7 +118,8 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
       try {
         setup = await createSetupRunnerScript(
           repo,
-          worktreePath,
+          // A skipped anchor has no gitdir. Keep the runner in a developed checkout.
+          args.companionSetup?.steps[0]?.checkoutPath ?? worktreePath,
           hooks.scripts.setup,
           args.runtimeTarget,
           resolveSetupRunnerShell(settings),
@@ -116,7 +128,7 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
         )
       } catch (error) {
         console.error(`[hooks] Failed to prepare setup runner for ${worktreePath}:`, error)
-        if (isFolderRepo(repo)) {
+        if (isFolderRepo(repo) || args.companionSetup) {
           const failed = `Setup did not run: Orca could not write its setup file in ${worktreePath}.`
           warning = warning ? `${warning} Also ${failed}` : failed
         }

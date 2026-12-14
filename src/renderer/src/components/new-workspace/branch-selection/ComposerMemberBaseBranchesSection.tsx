@@ -2,7 +2,13 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { ChevronDown, ChevronRight, GitBranch } from 'lucide-react'
 import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
 import type { ProjectMember } from '../../../../../shared/project/project-types'
-import { Checkbox } from '@/components/ui/checkbox'
+import {
+  Select,
+  SelectTrigger,
+  SelectContent,
+  SelectItem,
+  SelectValue
+} from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
@@ -70,7 +76,7 @@ export function ComposerMemberBaseBranchesSection({
     [repos, repoId, executionHostId]
   )
 
-  const { gitMembers, anchor } = useMemo(() => {
+  const { gitMembers } = useMemo(() => {
     if (!resolvedProject?.members) {
       return { gitMembers: [], anchor: undefined }
     }
@@ -112,10 +118,12 @@ export function ComposerMemberBaseBranchesSection({
     anchorRepo &&
     getRepoExecutionHostId(anchorRepo) === LOCAL_EXECUTION_HOST_ID &&
     gitMembers.length > 1
-  const selected = new Set(drafts.selectedGitMemberIds ?? gitMembers.map((member) => member.id))
+  const modes = selectable ? drafts.memberModes : undefined
+  const selected = new Set(gitMembers.filter((m) => modes?.[m.id] !== 'exclude').map((m) => m.id))
   const included = gitMembers.filter((member) => selected.has(member.id))
   const overrideCount = included.filter((member) => drafts.memberBaseBranches?.[member.id]).length
   const count = included.length
+  const developed = included.filter((m) => modes?.[m.id] !== 'reference').length
   return (
     <div className="rounded-lg border border-border bg-muted/20">
       <Button
@@ -163,38 +171,51 @@ export function ComposerMemberBaseBranchesSection({
         <div className="max-h-56 space-y-1.5 overflow-y-auto border-t px-2.5 py-2 scrollbar-sleek">
           {gitMembers.map((member) => {
             const checked = selected.has(member.id)
-            const required = member === anchor || (checked && count === 1)
+            const mode = modes?.[member.id] ?? 'worktree'
+            const required = mode === 'worktree' && developed === 1
             return (
               <div key={member.id} className="flex items-center justify-between gap-2">
-                <label className="flex min-w-0 flex-1 items-center gap-2 text-xs font-medium">
-                  {selectable && (
-                    <Checkbox
-                      aria-label={t('newWorkspace.memberBaseBranches.include', 'Include {{name}}', {
+                <span
+                  className={
+                    checked
+                      ? 'min-w-0 flex-1 truncate text-xs font-medium'
+                      : 'min-w-0 flex-1 truncate text-xs text-muted-foreground'
+                  }
+                  title={member.sourcePath ?? member.displayName}
+                >
+                  {member.displayName}
+                </span>
+                {selectable && (
+                  <Select
+                    value={mode}
+                    onValueChange={(value) => {
+                      if (value === 'worktree' || value === 'reference' || value === 'exclude') {
+                        setComposerGitMembers(activeProjectId, member.id, value)
+                      }
+                    }}
+                  >
+                    <SelectTrigger
+                      size="xs"
+                      className="w-28 shrink-0"
+                      aria-label={t('newWorkspace.memberBaseBranches.modeFor', 'Use {{name}} as', {
                         name: member.displayName
                       })}
-                      checked={checked}
-                      disabled={required}
-                      onCheckedChange={(value) => {
-                        const next = new Set(selected)
-                        if (value === true) {
-                          next.add(member.id)
-                        } else {
-                          next.delete(member.id)
-                        }
-                        setComposerGitMembers(
-                          activeProjectId,
-                          gitMembers.filter((entry) => next.has(entry.id)).map((entry) => entry.id)
-                        )
-                      }}
-                    />
-                  )}
-                  <span
-                    className={checked ? 'truncate' : 'truncate text-muted-foreground'}
-                    title={member.sourcePath ?? member.displayName}
-                  >
-                    {member.displayName}
-                  </span>
-                </label>
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="worktree">
+                        {t('newWorkspace.memberBaseBranches.develop', 'Develop')}
+                      </SelectItem>
+                      <SelectItem value="reference" disabled={required}>
+                        {t('newWorkspace.memberBaseBranches.reference', 'Reference')}
+                      </SelectItem>
+                      <SelectItem value="exclude" disabled={required}>
+                        {t('newWorkspace.memberBaseBranches.exclude', 'Exclude')}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                )}
                 <Input
                   type="text"
                   density="compact"

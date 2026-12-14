@@ -250,7 +250,7 @@ export async function listDetectedWorktreesForCapturedRepo(
             catalogVersion: localWorktreeCatalogVersionAt(scan.generation),
             ...(workspaceMetadata ? { workspaceMetadata } : {}),
             worktrees: projectPendingWorktreeRemovals(
-              detected,
+              [...detected, ...buildFolderDetectedWorktrees(store, liveRepo)],
               (worktree) => worktree.id,
               true,
               pendingAtScan

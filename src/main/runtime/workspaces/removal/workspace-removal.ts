@@ -130,7 +130,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           cleanupHostId,
           removalHostId,
           repo,
-          force,
+          options,
           archive: { runHooks, allowFailedArchiveHook },
           beforeCallerStop: options.beforeCallerStop
         })

@@ -17,7 +17,12 @@ import { workspaceSourceSchema } from '../../../../shared/telemetry/schemas/tele
 import type { WorkspaceSource } from '../../../../shared/workspace/creation/workspace-source'
 
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { createLocalWorktree, notifyWorktreesChanged } from '../worktree-remote'
+import {
+  createLocalWorktree,
+  notifyWorktreesChanged,
+  resolveCreateParent,
+  recordWorkspaceLineageForCreatedWorktree
+} from '../worktree-remote'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import { track } from '../../../telemetry/client'
 import { classifyWorkspaceCreateError } from '../creation/workspace-create-error-classifier'
@@ -39,6 +44,7 @@ import { OWNERSHIP_CREATED_ELSEWHERE_CHANNEL } from '../../../../shared/window-o
 import { MAIN_WINDOW_KEY } from '../../../../shared/window-ownership/window-claims'
 import { windowOfSender } from '../../../window/app-window-registry'
 import { ownerOf, sendToSenderWindow } from '../../../window/app-window-routing'
+import { shouldCreateFolderWorkspace } from '../../../runtime/workspaces/task-folder/project-worktree-member-plan'
 
 export function registerWorktreeCreateHandlers(
   context: WorktreeIpcContext,
@@ -106,13 +112,14 @@ export function registerWorktreeCreateHandlers(
           const createArgs = await applyWorkspaceCreatePluginHook(args, repo)
 
           let result: CreateWorktreeResult
+          const createFolder = shouldCreateFolderWorkspace(store, repo, createArgs)
           // Keep failure telemetry in the handler so rejected creates retain their stage.
           const telemetry = beginWorkspaceCreateTelemetry({
             source: args.telemetrySource,
             entryPoint: 'app',
             repoPath: repo.path,
             fromExistingBranch: typeof args.baseBranch === 'string' && args.baseBranch.length > 0,
-            isFolder: isFolderRepo(repo)
+            isFolder: createFolder
           })
           const creation = runtime.workspaceLifecycle?.openCreate({
             creationId: args.creationId,
@@ -121,9 +128,24 @@ export function registerWorktreeCreateHandlers(
           })
           try {
             // Track operational failures; malformed IPC rejected above is outside the creation funnel.
-            if (isFolderRepo(repo)) {
-              // Folder creation registers metadata; its setup prep checks ownership itself.
+            if (createFolder) {
+              const skipAnchor = !isFolderRepo(repo)
+              const parent = skipAnchor
+                ? await resolveCreateParent(createArgs, repo, runtime)
+                : undefined
               result = await createFolderWorkspace(createArgs, repo, store)
+              if (skipAnchor) {
+                result = {
+                  ...result,
+                  ...recordWorkspaceLineageForCreatedWorktree(
+                    store,
+                    createArgs,
+                    result.worktree,
+                    result.worktree.createdAt ?? Date.now(),
+                    parent
+                  )
+                }
+              }
             } else {
               // Resolve executionHostId-only SSH ownership before any local Git operation.
               const createRoute = requireWorktreeCreateRoute(repo)
@@ -154,7 +176,7 @@ export function registerWorktreeCreateHandlers(
 
           telemetry.succeeded(result.timing, result.worktree)
 
-          if (isFolderRepo(repo)) {
+          if (createFolder) {
             notifyWorktreesChanged(mainWindow, repo.id)
           }
 

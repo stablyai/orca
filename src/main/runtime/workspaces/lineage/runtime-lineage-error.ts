@@ -1,3 +1,5 @@
+import type { RuntimeManagedWorktreeCreateArgs } from '../creation/runtime-managed-worktree-create-types'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { WorkspaceSelectorAmbiguousError } from '../catalog/workspace-selector-candidates'
 import { WorktreeIdRequiresFullPathError } from './worktree-id-requires-full-path-error'
 
@@ -37,4 +39,25 @@ export function explicitParentError(error: unknown): RuntimeLineageError {
       : 'Parent selector was not found.',
     { nextSteps: PARENT_NOT_FOUND_NEXT_STEPS }
   )
+}
+
+export function assertFolderParent(lineage: RuntimeManagedWorktreeCreateArgs['lineage']): void {
+  if (lineage?.crossStoreParent && !lineage.crossStoreParentInferredFrom) {
+    throw new RuntimeLineageError(
+      'LINEAGE_PARENT_CONTEXT_CONFLICT',
+      "A folder workspace can't have a parent on another machine yet."
+    )
+  }
+}
+
+export async function handleCreateLineageError(error: unknown, folder: boolean, agent?: TuiAgent) {
+  if (folder) {
+    return { kind: 'none' as const, warnings: [], botOwner: undefined }
+  }
+  if (error instanceof RuntimeLineageError && error.code === LINEAGE_PARENT_AMBIGUOUS) {
+    const { formatAmbiguousCwdParentMessage } =
+      await import('./runtime-worktree-lineage-resolution')
+    throw new RuntimeLineageError(error.code, formatAmbiguousCwdParentMessage(agent))
+  }
+  throw error
 }

@@ -186,8 +186,9 @@ export function projectRepoWorktreeRows(
   ownedMeta?: ReadonlyMap<string, WorktreeMeta | undefined>
 ): RepoWorktreeRow[] {
   const { store } = deps
-  if (isFolderRepo(repo)) {
-    return deps.listFolderWorkspaces(repo, repoOwnerCount).map((worktree) => ({
+  const folderRows = deps
+    .listFolderWorkspaces(repo, repoOwnerCount)
+    .map((worktree): RepoWorktreeRow => ({
       ...worktree,
       hostId: worktree.hostId ?? getRepoExecutionHostId(repo),
       parentWorktreeId: null,
@@ -203,6 +204,8 @@ export function projectRepoWorktreeRows(
       displayName: worktree.displayName,
       comment: worktree.comment
     }))
+  if (isFolderRepo(repo)) {
+    return folderRows
   }
   const expectedHostId = getRepoExecutionHostId(repo)
   const repoKey = worktreeRowMemoRepoKey(repo)
@@ -247,9 +250,9 @@ export function projectRepoWorktreeRows(
       : build()
   })
   if (expectedHostId !== LOCAL_EXECUTION_HOST_ID || !scan) {
-    return rows
+    return rows.concat(folderRows)
   }
-  return projectCachedWorktreeRemovals(repo.id, scan, rows, (row) => row.id)
+  return projectCachedWorktreeRemovals(repo.id, scan, rows.concat(folderRows), (row) => row.id)
 }
 
 /** Resolution owns durable identity stamping; memory projection never calls this wrapper. */

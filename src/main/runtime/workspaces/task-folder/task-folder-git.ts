@@ -9,7 +9,7 @@ import { removeSymlinkOrJunction } from './task-folder-symlink'
 import { refuseWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
 
 export type TaskFolderRollbackItem = {
-  kind: 'git' | 'folder'
+  kind: 'git' | 'folder' | 'reference'
   sourcePath: string
   checkoutPath: string
   createdBranch?: string
@@ -22,7 +22,9 @@ export async function rollbackTaskFolderItems(
   const normalizedRoot = taskRootPath ? path.resolve(taskRootPath) : null
   for (const item of items.toReversed()) {
     try {
-      if (item.kind === 'folder') {
+      if (item.kind === 'reference') {
+        await fs.rm(item.checkoutPath, { recursive: true, force: true })
+      } else if (item.kind === 'folder') {
         await removeSymlinkOrJunction(item.checkoutPath)
       } else {
         await runTaskFolderGit(item.sourcePath, [
@@ -150,7 +152,9 @@ type MemberBase = {
   onWarning?: (warning: string) => void
 }
 
-async function resolveTaskFolderMemberBaseRef(args: MemberBase): Promise<string | undefined> {
+export async function resolveTaskFolderMemberBaseRef(
+  args: MemberBase
+): Promise<string | undefined> {
   const rawRemote = args.memberDefaultRemote?.trim()
   const remote = assertSafeGitArg(rawRemote || 'origin', 'remote')
   const expand = (ref: string | undefined): string[] => {

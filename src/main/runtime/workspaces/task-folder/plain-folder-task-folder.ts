@@ -13,6 +13,7 @@ import type {
 } from './project-worktree-companion-members'
 import { linkLooseFiles } from './link-loose-files'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
+import { materializeTaskFolderReference } from './task-folder-reference'
 
 function pathsOverlap(left: string, right: string): boolean {
   const a = left.toLowerCase()
@@ -52,6 +53,7 @@ export function resolvePlainFolderMemberRelativePath(
 
 type MaterializedRollbackItem =
   | { kind: 'git'; sourcePath: string; checkoutPath: string; createdBranch?: string }
+  | { kind: 'reference'; checkoutPath: string }
   | { kind: 'symlink'; targetPath: string }
 
 async function rollbackMaterialized(
@@ -60,7 +62,9 @@ async function rollbackMaterialized(
 ): Promise<void> {
   for (const item of items.toReversed()) {
     try {
-      if (item.kind === 'symlink') {
+      if (item.kind === 'reference') {
+        await fs.rm(item.checkoutPath, { recursive: true, force: true })
+      } else if (item.kind === 'symlink') {
         await removeSymlinkOrJunction(item.targetPath)
       } else {
         await runTaskFolderGit(item.sourcePath, [
@@ -113,14 +117,33 @@ export async function materializePlainFolderTaskFolder(args: {
   await fs.mkdir(taskRootPath, { recursive: true })
 
   try {
-    for (const companion of plan.companions) {
+    const sourceIsPlainFolder = plan.anchor.kind === 'folder'
+    const candidates = sourceIsPlainFolder ? plan.companions : [plan.anchor, ...plan.companions]
+    for (const companion of candidates) {
       const relativePath = resolvePlainFolderMemberRelativePath(
         plan.anchor.sourcePath,
         companion,
         usedRelativePaths
       )
+      if (companion.mode === 'exclude') {
+        continue
+      }
       const checkoutPath = path.join(taskRootPath, ...relativePath.split('/'))
       await fs.mkdir(path.dirname(checkoutPath), { recursive: true })
+
+      if (companion.mode === 'reference') {
+        members.push(
+          await materializeTaskFolderReference(
+            companion,
+            checkoutPath,
+            relativePath,
+            memberBaseBranches?.[companion.memberId] ??
+              (companion === plan.anchor ? baseBranch : undefined)
+          )
+        )
+        rollbacks.push({ kind: 'reference', checkoutPath })
+        continue
+      }
 
       if (companion.kind === 'folder') {
         try {
@@ -157,7 +180,7 @@ export async function materializePlainFolderTaskFolder(args: {
         memberDefaultRemote: companion.defaultRemote,
         refreshRemoteBase: args.refreshRemoteBase,
         onWarning: (warning) => warnings.push(warning),
-        requestedBaseBranch: baseBranch,
+        requestedBaseBranch: sourceIsPlainFolder ? baseBranch : undefined,
         checkoutPath,
         branchName
       })
@@ -192,11 +215,9 @@ export async function materializePlainFolderTaskFolder(args: {
       })
     }
 
-    const linkedRootEntries = await linkLooseFiles(
-      plan.anchor.sourcePath,
-      taskRootPath,
-      usedRelativePaths
-    )
+    const linkedRootEntries = sourceIsPlainFolder
+      ? await linkLooseFiles(plan.anchor.sourcePath, taskRootPath, usedRelativePaths)
+      : []
 
     const now = Date.now()
     const record: TaskFolderRecord = {

@@ -19,6 +19,7 @@ import {
 } from '../../../git/worktrees/removal/missing-worktree-registration-removal'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { isTaskFolderGitDirty, runTaskFolderGit } from './task-folder-git'
+import { removeTaskFolderReference } from './task-folder-reference'
 import {
   assertPathContainedWithoutIntermediateSymlinks,
   assertRealTaskFolderRoot,
@@ -168,7 +169,9 @@ export async function cleanupCompanionMembersForWorktree(args: {
       continue
     }
     try {
-      if (member.kind === 'folder') {
+      if (member.kind === 'reference') {
+        await removeTaskFolderReference(rootIdentity, member)
+      } else if (member.kind === 'folder') {
         if (
           rootIdentity &&
           path.resolve(member.checkoutPath) !== path.resolve(member.sourcePath) &&

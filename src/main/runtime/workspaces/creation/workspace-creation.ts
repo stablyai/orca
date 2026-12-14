@@ -1,14 +1,14 @@
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type {
   WorktreeLineageInput,
   WorktreeLineageResolution
 } from '../lineage/runtime-worktree-lineage-resolution'
-import { RuntimeLineageError, LINEAGE_PARENT_AMBIGUOUS } from '../lineage/runtime-lineage-error'
+import { handleCreateLineageError } from '../lineage/runtime-lineage-error'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { OrcaRuntimeWithGroupFolderSetup } from './runtime-group-folder-setup-host'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
 import type { Worktree } from '../../../../shared/worktree/types'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { ExecutionHostNotDispatchableError } from '../../../providers/execution-host-provider-dispatch'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import type { PreparationRearmHolder } from '../../../workspaces/creation/preparation/worktree-create-preparation'
@@ -21,6 +21,7 @@ import { getRepoExecutionHostId } from '../../../../shared/execution-host/execut
 import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
 import { extendOrcaWorktreeSettle } from '../../../ipc/worktrees/listing/orca-worktree-mutation-echo'
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
+import { shouldCreateFolderWorkspace } from '../task-folder/project-worktree-member-plan'
 
 export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWithGroupFolderSetup {
   abstract resolveLineageForWorktreeCreate(
@@ -121,15 +122,21 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       args.lineage || args.comment ? { ...args.lineage, comment: args.comment } : undefined
     // Match IPC routing: executionHostId-only SSH repos must not create locally.
     const createRoute = resolveWorktreeCreateRoute(repo)
-    if (isFolderRepo(repo)) {
-      const botOwner =
-        args.botOwner ??
-        (await this.resolveLineageForWorktreeCreate(lineageInput, repo).catch(() => undefined))
-          ?.botOwner
+    const lineageResolution = await this.resolveLineageForWorktreeCreate(lineageInput, repo).catch(
+      (error: unknown) =>
+        handleCreateLineageError(
+          error,
+          isFolderRepo(repo),
+          args.startupAgent ?? args.createdWithAgent
+        )
+    )
+    const stampedBotOwner = args.botOwner ?? lineageResolution.botOwner
+    const stampedArgs = stampedBotOwner ? { ...args, botOwner: stampedBotOwner } : args
+    if (shouldCreateFolderWorkspace(store, repo, args)) {
       events.begin(repo.path, { isFolder: true })
-      // A folder workspace is a registration, not a filesystem create, so it is host-agnostic.
-      return (await import('./runtime-folder-worktree-create')).createRuntimeFolderWorktree({
-        request: botOwner ? { ...args, botOwner } : args,
+      const { createRuntimeFolderWorktree } = await import('./runtime-folder-worktree-create')
+      const result = await createRuntimeFolderWorktree({
+        request: stampedArgs,
         repo,
         startup: startup.effectiveStartup,
         startupFollowup: startup.effectiveStartupFollowup,
@@ -151,22 +158,14 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
           }
         }
       })
-    }
-    const lineageResolution = await this.resolveLineageForWorktreeCreate(lineageInput, repo).catch(
-      async (error: unknown) => {
-        if (error instanceof RuntimeLineageError && error.code === LINEAGE_PARENT_AMBIGUOUS) {
-          const { formatAmbiguousCwdParentMessage } =
-            await import('../lineage/runtime-worktree-lineage-resolution')
-          throw new RuntimeLineageError(
-            error.code,
-            formatAmbiguousCwdParentMessage(args.startupAgent ?? args.createdWithAgent)
-          )
+      if (!isFolderRepo(repo) && lineageInput) {
+        return {
+          ...result,
+          ...this.recordCreatedWorktreeLineage(result.worktree, lineageResolution)
         }
-        throw error
       }
-    )
-    const stampedBotOwner = args.botOwner ?? lineageResolution.botOwner
-    const stampedArgs = stampedBotOwner ? { ...args, botOwner: stampedBotOwner } : args
+      return result
+    }
     if (createRoute.kind === 'runtime') {
       throw new ExecutionHostNotDispatchableError(createRoute.hostId)
     }

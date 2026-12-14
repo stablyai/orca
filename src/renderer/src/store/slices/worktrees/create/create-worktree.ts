@@ -21,6 +21,7 @@ import { runtimeTargetSupportsCapability } from '../../../../runtime/rpc/compati
 import { runtimeTargetForRepoOwner } from '@/lib/workspace/ownership/repo-runtime-owner'
 import {
   WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY,
+  WORKTREE_MEMBER_MODES_RUNTIME_CAPABILITY,
   WORKTREE_OPEN_EXISTING_BRANCH_RUNTIME_CAPABILITY,
   WORKTREE_OPEN_EXISTING_BRANCH_V2_RUNTIME_CAPABILITY,
   WORKTREE_OPEN_EXISTING_BRANCH_V2_REQUEST_RUNTIME_CAPABILITY
@@ -118,6 +119,13 @@ export function createCreateWorktree(
         requestedHostId: options?.executionHostId,
         resolveOwnHostId: () => repoHostId(get(), repoId)
       })
+      if (options?.memberModes && target.kind === 'environment') {
+        await assertRuntimeEnvironmentCapability(
+          target.environmentId,
+          WORKTREE_MEMBER_MODES_RUNTIME_CAPABILITY,
+          'Update the workspace host to choose which repositories participate'
+        )
+      }
       if (options?.branchIntent === 'create-exact') {
         if (options.provisionedRoot) {
           throw new Error('An exact-name create cannot adopt a provisioned root.')

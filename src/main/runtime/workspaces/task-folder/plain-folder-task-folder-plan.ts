@@ -1,13 +1,16 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
+import type {
+  TaskFolderMemberCheckout,
+  TaskFolderMemberModes
+} from '../../../../shared/project/task-folder/task-folder-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
-  computeWorkspaceRoot,
+  computeWorktreePath,
   getWorktreePathSettings
 } from '../../../ipc/worktrees/paths/worktree-logic'
 import {
@@ -42,7 +45,6 @@ export async function resolvePlainFolderTaskRootPath(args: {
   fallbackId: string
 }): Promise<{ taskRootPath: string; branchName: string }> {
   const pathSettings = getWorktreePathSettings(args.repo, args.settings)
-  const workspaceRoot = computeWorkspaceRoot(args.repo.path, pathSettings)
   const shortId = args.fallbackId.replaceAll(/[^a-zA-Z0-9]/g, '').slice(0, 8) || 'task'
   const fallbackName = `workspace-${shortId}`
   const baseBranchName =
@@ -61,8 +63,9 @@ export async function resolvePlainFolderTaskRootPath(args: {
       process.platform
     ) || fallbackName
 
+  let candidate = computeWorktreePath(baseSegment, args.repo.path, pathSettings)
+  const workspaceRoot = path.dirname(candidate)
   await fs.mkdir(workspaceRoot, { recursive: true })
-  let candidate = path.join(workspaceRoot, baseSegment)
   let branchName = baseBranchName
   let suffix = 2
   while (true) {
@@ -97,6 +100,7 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
   baseBranch?: string
   memberBaseBranches?: Record<string, string>
   selectedGitMemberIds?: string[]
+  memberModes?: TaskFolderMemberModes
   fallbackId: string
 }): Promise<{
   taskFolderId: string
@@ -105,6 +109,9 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
   members: TaskFolderMemberCheckout[]
 } | null> {
   if (getRepoExecutionHostId(args.repo) !== LOCAL_EXECUTION_HOST_ID) {
+    if (args.memberModes) {
+      throw new Error('Choose repositories on the host that owns the multi-repo project.')
+    }
     return null
   }
   const plan = resolveProjectPrimaryMembersForWorktree(args.store, args.repo, args)

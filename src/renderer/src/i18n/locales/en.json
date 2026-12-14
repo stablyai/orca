@@ -27017,12 +27017,15 @@
   },
   "newWorkspace": {
     "memberBaseBranches": {
+      "modeFor": "Use {{name}} as",
+      "develop": "Develop",
+      "reference": "Reference",
+      "exclude": "Exclude",
       "title": "Member base branches ({{count}})",
       "overrideCount": "{{count}} overridden",
       "usingDefaults": "Project defaults",
       "memberInputAria": "Base branch for {{name}}",
       "choose": "Repos",
-      "include": "Include {{name}}",
       "selected_other": "{{count}} of {{total}}",
       "selected_one": "{{count}} of {{total}}",
       "selected": "{{count}} of {{total}}"

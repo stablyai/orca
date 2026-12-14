@@ -39,6 +39,7 @@ export async function createFolderWorkspace(
     baseBranch: args.baseBranch,
     memberBaseBranches: args.memberBaseBranches,
     selectedGitMemberIds: args.selectedGitMemberIds,
+    memberModes: args.memberModes,
     fallbackId: instanceId
   })
   let meta: ReturnType<Store['setWorktreeMeta']>
@@ -123,6 +124,7 @@ export async function createFolderWorkspace(
     worktree,
     settings: store.getSettings(),
     runtimeTarget: () => getLocalProjectWorktreeGitOptions(store, repo),
+    getRegisteredMemberRepo: (id) => store.getRepo(id),
     shouldUseSetupRunner: true
   })
   const setup = isPreparedFolderSetup(prepared) ? prepared : undefined

@@ -91,9 +91,14 @@ export async function removeFolderWorkspace(
         localProvider: getLocalPtyProvider(),
         onPtyStopped: clearProviderPtyState,
         // PTY inventories cannot see structured sessions; close them before forgetting the workspace.
+        requirePhysicalStop: Boolean(existingMeta?.taskFolderRoot),
+        allowUnverifiedStop: args.allowUnverifiedPtyStop,
         closeStructuredSessions: teardownStops('folder-removal', 'structured-chat'),
         ...(externalHost ? { includeProviderInventory: false, includeLocalRegistry: false } : {})
       }).catch((err) => {
+        if (existingMeta?.taskFolderRoot) {
+          throw err
+        }
         console.warn(`[worktree-teardown] failed for ${args.worktreeId}:`, err)
       })
     })

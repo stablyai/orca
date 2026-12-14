@@ -92,6 +92,7 @@ export async function executeWorktreeCreation(
           ...(preparedRequest.branchIntent ? { branchIntent: preparedRequest.branchIntent } : {}),
           memberBaseBranches: preparedRequest.memberBaseBranches,
           selectedGitMemberIds: preparedRequest.selectedGitMemberIds,
+          memberModes: preparedRequest.memberModes,
           ...(hostAgentLaunch ? { hostAgentLaunch } : {}),
           ...worktreeCreationAgentLaunchOptions(preparedRequest),
           executionHostId: creationHostId,

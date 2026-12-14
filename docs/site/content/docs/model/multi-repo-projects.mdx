@@ -18,11 +18,17 @@ When you create a new workspace in a Multi-Repo Project, Orca materializes a **T
 
 - **Plain-folder-rooted projects** create a fresh task directory (for example `checkout-flow/`) with aligned member worktrees (`checkout-flow/api`, `checkout-flow/web`, `checkout-flow/infra`) and link regular files such as `AGENTS.md` from the parent and intermediate directories. Orca also links files inside small ordinary directories such as `docs/` at creation. **Writing through a file link changes the original.** Deleting the link or creating a new file in the task leaves the parent directory unchanged.
 - Automatic discovery skips symlinks, nested checkouts, task folders, Orca metadata and large directories (a scan budget of 4,096 entries including directory visits per subtree). Add a folder explicitly to share a live directory. Changes inside that shared directory, including deletions, affect the original.
-- **Git-rooted projects** create the anchor worktree plus companion worktrees for each additional selected repository and symlinks for non-Git folder members.
+- **Git-rooted projects** create worktrees for selected repositories and symlinks for non-Git folder members.
 - Agents and terminals open at the shared task root so they can read, search, and edit across every member repository in one session.
 - Before deleting a task, commit or stash changes in **each** checkout, including new files. Deletion removes the task worktrees and links. Shared files and the original repositories stay on disk.
 
 Membership changes apply to new tasks. Older task folders may still contain links to repositories you left out. Check where those links point before editing files. If a checkout was moved, return the original directory to its recorded path and refresh Source Control to preserve staged work.
+
+### Choose the repositories for a workspace
+
+Expand **Repos** in **New workspace** to choose a mode for each Git member. **Develop** creates a worktree and is the default. **Reference** adds a copy of committed files for reading and searching, with no Git worktree or task branch. **Exclude** leaves that repository out of the task folder.
+
+A Git anchor can also be a reference or be excluded. The workspace stays under the same project, and agents open at the task folder root. Keep at least one repository in **Develop** mode.
 
 ## Per-member remotes & base branches
 
@@ -35,7 +41,7 @@ The member remote determines where to look for the base. Git push settings deter
 
 ## Unified Source Control & PR rollup
 
-For any local multi-repo Task Folder, the right-sidebar **Source Control** panel shows all member repositories together:
+For a multi-repo Task Folder, the right-sidebar **Source Control** panel shows the repositories included in **Develop** mode.
 
 - Filter across **All repos** or focus an individual member repository.
 - Review each diff and uncheck files or repositories you want to leave out. If any included repository has staged changes, the batch commits only staged changes. To select individual files, first unstage the changes or exclude the repositories with staged changes.

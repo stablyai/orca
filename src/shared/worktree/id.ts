@@ -127,6 +127,15 @@ export function isFolderWorkspaceInstanceId(worktreeId: string): boolean {
   return FOLDER_WORKSPACE_INSTANCE_SUFFIX.test(worktreeId)
 }
 
+export function usesFolderWorkspaceRegistration(repo: Repo, worktreeId: string): boolean {
+  return (
+    isFolderRepo(repo) ||
+    (isFolderWorkspaceInstanceId(worktreeId) &&
+      worktreeId.slice(0, worktreeId.lastIndexOf(FOLDER_WORKSPACE_INSTANCE_SEPARATOR)) ===
+        getRepoMainWorktreeId(repo))
+  )
+}
+
 /** Folder-project workspaces on one directory differ only by instance suffix; they share the repo and cwd. */
 export function worktreeIdsShareCheckout(left: string, right: string): boolean {
   return worktreeIdsEqual(checkoutWorktreeId(left), checkoutWorktreeId(right))

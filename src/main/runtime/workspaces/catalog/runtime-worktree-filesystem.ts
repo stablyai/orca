@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR } from '../../../../shared/worktree/id'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type {
   DetectedWorktree,
   DetectedWorktreeListResult,
@@ -56,7 +57,8 @@ function runtimeFolderWorkspaceRows(
   const expectedHostId = getRepoExecutionHostId(repo)
   // A project a WSL move is taking still lists, without stamping identities it lacks.
   const canWrite = stamp && !isWslMoveRepoBlocked(repo)
-  const ids: string[] = [rootId]
+  const folderRepo = isFolderRepo(repo)
+  const ids: string[] = folderRepo ? [rootId] : []
   const indexed = getIndexedFolderWorkspaceInstanceIds(allMeta, rootId)
   if (indexed) {
     for (let i = 0; i < indexed.length; i += 1) {
@@ -77,8 +79,11 @@ function runtimeFolderWorkspaceRows(
       }
     }
   }
-  return ids.map((worktreeId) => {
+  return ids.flatMap((worktreeId) => {
     const existing = getRepoOwnedWorktreeMeta(repo, worktreeId, allMeta, repoOwnerCount)
+    if (!folderRepo && !existing?.taskFolderRoot) {
+      return []
+    }
     const meta: Partial<WorktreeMeta> = existing?.instanceId
       ? existing
       : canWrite && (existing || repoOwnerCount === 1)
@@ -87,10 +92,12 @@ function runtimeFolderWorkspaceRows(
             ...(existing ? {} : { displayName: repo.displayName, lastActivityAt: Date.now() })
           })
         : (existing ?? {})
-    return {
-      ...mergeRuntimeFolderWorkspace(repo, worktreeId, meta),
-      hostId: repoOwnerCount === 1 ? (meta.hostId ?? expectedHostId) : expectedHostId
-    }
+    return [
+      {
+        ...mergeRuntimeFolderWorkspace(repo, worktreeId, meta),
+        hostId: repoOwnerCount === 1 ? (meta.hostId ?? expectedHostId) : expectedHostId
+      }
+    ]
   })
 }
 
