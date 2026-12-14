@@ -54,7 +54,7 @@ export const storedFailureFact = lazyZodSchema(() =>
   AgentSessionFailureFactSchema.extend({
     account: text,
     refusal: storedRefusalReference.optional(),
-    attachment: z.object({ reason: z.string(), limit: count }).optional(),
+    attachment: z.object({ reason: z.string(), limit: count, subject: text }).optional(),
     retry: z
       .object({ error: text, status: count, cause: text, attempt: count, maxRetries: count })
       .optional(),

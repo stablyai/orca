@@ -131,8 +131,8 @@ export async function acpAttachedFileBlocks(
       ? new AcpPromptContentError(agentSessionFailureFact('attachmentUnreadable'))
       : attachmentProblem(
           problem.reason === 'tooLarge'
-            ? { reason: 'tooLarge', limit: problem.limit }
-            : { reason: 'totalTooLarge', limit: ACP_PROMPT_TOTAL_IMAGE_MAX_BYTES }
+            ? { reason: 'tooLarge', limit: problem.limit, subject: 'file' }
+            : { reason: 'totalTooLarge', limit: ACP_PROMPT_TOTAL_IMAGE_MAX_BYTES, subject: 'file' }
         )
   }
 }

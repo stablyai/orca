@@ -35,6 +35,18 @@ export const ATTACHMENT_FAILURE_PIECES = {
       COPY.attachmentTotalMoreThan,
       values
     ),
+  attachmentFileLargerThan: (values) =>
+    translate(
+      'components.native-chat.failureWords.attachmentFileLargerThan',
+      COPY.attachmentFileLargerThan,
+      values
+    ),
+  attachmentsTotalMoreThan: (values) =>
+    translate(
+      'components.native-chat.failureWords.attachmentsTotalMoreThan',
+      COPY.attachmentsTotalMoreThan,
+      values
+    ),
   attachmentUnsupportedType: (values) =>
     translate(
       'components.native-chat.failureWords.attachmentUnsupportedType',

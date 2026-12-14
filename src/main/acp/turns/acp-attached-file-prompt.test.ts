@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { CUSTOM_ACP_LAUNCH_SPEC } from '../../custom-acp/custom-acp-launch-spec'
 import { acpDispatchPrompt } from './acp-prompt-content'
+import { readAttachmentProblem } from '../../../shared/agent-session/failures/agent-session-failure-details'
 
 let dir: string
 let workspace: string
@@ -72,12 +73,13 @@ it('refuses the message when an attached file is over the per-attachment limit',
   const path = join(dir, 'big.txt')
   writeFileSync(path, Buffer.alloc(20 * 1024 * 1024 + 1, 0x61))
   const refused = await prompt(message([path]))
+  const attachment = { reason: 'tooLarge', limit: 20 * 1024 * 1024, subject: 'file' }
   expect(refused).toMatchObject({
-    rejection: {
-      kind: 'attachmentInvalid',
-      attachment: { reason: 'tooLarge', limit: 20 * 1024 * 1024 }
-    }
+    reason: 'A file on this message is larger than 20 MB, so the message was not sent.',
+    rejection: { kind: 'attachmentInvalid', attachment }
   })
+  // The renderer reads the problem back off the wire; a lost subject would say "An image".
+  expect(readAttachmentProblem(attachment)).toEqual(attachment)
 })
 
 it('refuses the message when an attached file cannot be read', async () => {
