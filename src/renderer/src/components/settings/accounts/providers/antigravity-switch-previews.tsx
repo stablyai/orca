@@ -17,9 +17,7 @@ export function AntigravitySwitchPreviewSection({
   readings: ReadonlyMap<string, ProviderRateLimits>
   pausedAccounts: AccountsPanePaused
 }): React.JSX.Element | null {
-  const available = Boolean(
-    state.automaticSwitchSkipped && !state.agyAdcAuth && !state.agyUnifiedLogin
-  )
+  const available = Boolean(state.automaticSwitchSkipped && !state.agyAdcAuth)
   const cooldowns = useAppStore((s) =>
     available ? s.settings?.accountCooldowns?.antigravity : undefined
   )

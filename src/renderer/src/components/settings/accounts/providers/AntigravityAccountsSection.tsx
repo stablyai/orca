@@ -382,7 +382,7 @@ export function AntigravityAccountsSection({
         }}
         pause={chats ? pausedAccounts : undefined}
         showSwitchPreview={ownerKind === 'local'}
-        signIn={signInControls}
+        {...(signInControls ? { signIn: signInControls } : {})}
       />
       {chatsHere ? (
         <div hidden={!showSetup}>
