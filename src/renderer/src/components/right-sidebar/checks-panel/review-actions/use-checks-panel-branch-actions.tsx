@@ -2,6 +2,8 @@ import { useCallback, useState } from 'react'
 
 import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { useAppStore } from '@/store'
+import { useConfirmForcePush } from '../../source-control/sync/use-confirm-force-push'
 
 type ChecksPanelBranchActionsInput = Pick<
   ChecksPanelControllerState,
@@ -37,6 +39,7 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
     syncBranch
   } = model
   const [isForcePushingBranch, setIsForcePushingBranch] = useState(false)
+  const confirmForcePush = useConfirmForcePush()
   const pushBeforeCreatePullRequest = useCallback(async (): Promise<boolean> => {
     if (!activeWorktreeId || !activeWorktree?.path) {
       return false
@@ -174,6 +177,10 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
     ) {
       return
     }
+    const { upstreamName } = useAppStore.getState().remoteStatusesByWorktree[activeWorktreeId] ?? {}
+    if (!(await confirmForcePush(activeWorktree.pushTarget, upstreamName))) {
+      return
+    }
     const connectionId = activeConnectionId ?? undefined
     setIsForcePushingBranch(true)
     await runWithFinally(
@@ -207,6 +214,7 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
     activeWorktree,
     activeWorktreeId,
     activeConnectionId,
+    confirmForcePush,
     fetchUpstreamStatus,
     isForcePushingBranch,
     isRemoteOperationActive,

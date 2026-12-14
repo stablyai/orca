@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
+import { createElement, type ReactNode } from 'react'
 import { cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useAppStore } from '@/store'
 import { getWorktreeOperationStore } from '../panel/worktree-operation-store'
 import { useSourceControlRemoteActionRunner } from './use-remote-action-runner'
 
@@ -11,43 +14,56 @@ vi.mock('./remote-refresh', () => ({
 
 const MARKER = { branch: 'feature', upstreamOid: 'upstream-1', state: 'done' as const }
 
+const initialSettings = useAppStore.getState().settings
+
 afterEach(() => {
   cleanup()
+  useAppStore.setState({ settings: initialSettings })
 })
 
 function renderRunner(
   worktreeId: string,
-  actions: { pushBranch?: () => Promise<void>; rebaseFromBase?: () => Promise<unknown> }
+  actions: {
+    pushBranch?: (...args: unknown[]) => Promise<void>
+    rebaseFromBase?: () => Promise<unknown>
+    handleCommit?: () => Promise<boolean>
+    remoteStatus?: unknown
+  },
+  confirm: (options: unknown) => Promise<boolean> = vi.fn(async () => true)
 ) {
   const operationStore = getWorktreeOperationStore(worktreeId, 'local', 'instance-1')
   operationStore.setState({ orcaRebase: MARKER })
   const noop = vi.fn(async () => {})
-  const { result } = renderHook(() =>
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double; every field is stubbed, but vi.fn stubs are looser than the store action signatures.
-    useSourceControlRemoteActionRunner({
-      activeRepoTarget: { kind: 'local' },
-      activeWorktree: null,
-      activeWorktreeId: worktreeId,
-      branchName: 'feature',
-      effectiveBaseRef: 'origin/main',
-      fastForwardBranch: noop,
-      fetchBranch: noop,
-      grouped: { staged: [], unstaged: [], untracked: [] },
-      handleCommit: vi.fn(async () => true),
-      operationStore,
-      pullBranch: noop,
-      pushBranch: actions.pushBranch ?? noop,
-      rebaseFromBase: actions.rebaseFromBase ?? noop,
-      refreshActiveGitStatusAfterMutation: noop,
-      refreshBranchCompareRef: { current: noop },
-      refreshGitHistoryRef: { current: noop },
-      remoteStatus: undefined,
-      remoteStatusForActions: undefined,
-      syncBranch: noop,
-      worktreePath: `/repo/${worktreeId}`
-    } as unknown as Parameters<typeof useSourceControlRemoteActionRunner>[0])
+  const wrapper = ({ children }: { children: ReactNode }) =>
+    createElement(ConfirmationDialogContext.Provider, { value: confirm }, children)
+  const { result } = renderHook(
+    () =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double; every field is stubbed, but vi.fn stubs are looser than the store action signatures.
+      useSourceControlRemoteActionRunner({
+        activeRepoTarget: { kind: 'local' },
+        activeWorktree: null,
+        activeWorktreeId: worktreeId,
+        branchName: 'feature',
+        effectiveBaseRef: 'origin/main',
+        fastForwardBranch: noop,
+        fetchBranch: noop,
+        grouped: { staged: [], unstaged: [], untracked: [] },
+        handleCommit: actions.handleCommit ?? vi.fn(async () => true),
+        operationStore,
+        pullBranch: noop,
+        pushBranch: actions.pushBranch ?? noop,
+        rebaseFromBase: actions.rebaseFromBase ?? noop,
+        refreshActiveGitStatusAfterMutation: noop,
+        refreshBranchCompareRef: { current: noop },
+        refreshGitHistoryRef: { current: noop },
+        remoteStatus: actions.remoteStatus,
+        remoteStatusForActions: undefined,
+        syncBranch: noop,
+        worktreePath: `/repo/${worktreeId}`
+      } as unknown as Parameters<typeof useSourceControlRemoteActionRunner>[0]),
+    { wrapper }
   )
-  return { operationStore, runRemoteAction: result.current.runRemoteAction }
+  return { operationStore, ...result.current }
 }
 
 it('keeps the post-rebase marker when the push is rejected, and retires it once one lands', async () => {
@@ -72,4 +88,57 @@ it("leaves the active worktree's marker alone when the rebase targets another wo
     target: { target: { kind: 'local' }, worktreeId: 'wt-other', worktreePath: '/repo/wt-other' }
   })
   expect(operationStore.getState().orcaRebase).toEqual(MARKER)
+})
+
+it('Force Push asks first; Cancel leaves the remote and panel alone and keeps the commit', async () => {
+  const pushBranch = vi.fn(async (..._args: unknown[]) => {})
+  const handleCommit = vi.fn(async () => true)
+  const confirm = vi.fn(async (_options: unknown) => false)
+  const { operationStore, runRemoteAction, runCompoundCommitAction } = renderRunner(
+    'wt-force-cancel',
+    {
+      pushBranch,
+      handleCommit,
+      // Patch-equivalent divergence makes Commit & Push take the lease-force path.
+      remoteStatus: {
+        hasUpstream: true,
+        upstreamName: 'origin/topic',
+        ahead: 1,
+        behind: 1,
+        behindCommitsArePatchEquivalent: true
+      }
+    },
+    confirm
+  )
+  const sequence = operationStore.getState().remoteActionSequence
+
+  await expect(runRemoteAction('force_push')).resolves.toEqual({ status: 'cancelled' })
+  await runCompoundCommitAction('push')
+
+  expect(confirm).toHaveBeenCalledTimes(2)
+  expect(confirm.mock.calls[0][0]).toMatchObject({
+    title: 'Force Push',
+    description: 'This can overwrite other people’s commits on origin/topic.',
+    confirmVariant: 'destructive'
+  })
+  expect(confirm.mock.calls[0][0]).toHaveProperty('dontAskAgain.onConfirmed')
+  expect(handleCommit).toHaveBeenCalledTimes(1)
+  expect(pushBranch).not.toHaveBeenCalled()
+  expect(operationStore.getState().remoteActionSequence).toBe(sequence)
+  expect(operationStore.getState().orcaRebase).toEqual(MARKER)
+})
+
+it('Force Push runs with lease once confirmed, and skips the dialog after Don’t ask again', async () => {
+  const pushBranch = vi.fn(async (..._args: unknown[]) => {})
+  const confirm = vi.fn(async (_options: unknown) => true)
+  const { runRemoteAction } = renderRunner('wt-force-confirm', { pushBranch }, confirm)
+
+  await expect(runRemoteAction('force_push')).resolves.toEqual({ status: 'ok' })
+  expect(pushBranch.mock.calls[0][5]).toMatchObject({ forceWithLease: true })
+
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the read field matters here.
+  useAppStore.setState({ settings: { skipForcePushConfirm: true } as never })
+  await expect(runRemoteAction('force_push')).resolves.toEqual({ status: 'ok' })
+  expect(confirm).toHaveBeenCalledTimes(1)
+  expect(pushBranch).toHaveBeenCalledTimes(2)
 })
