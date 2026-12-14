@@ -80,7 +80,7 @@ export async function readNewWorktreeRuntimeCapabilities(
         structuredChat:
           capabilities.includes(STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY) &&
           agentLaunch !== false &&
-          agentLaunch.reportsSetupTrustMismatch
+          agentLaunch.reportsSetupTrustMismatch === true
       }
     } catch (error) {
       if (!isLogicalClientCutoverError(error) || migrationRetry >= STATUS_CUTOVER_MAX_RETRIES) {
