@@ -21,6 +21,7 @@ import { databaseSameSite, deriveUrl, type ValidatedCookie } from './browser-coo
 import type { DetectedBrowser } from './browser-cookie-source-profiles'
 import { diag } from '../browser-cookie-import-diagnostics'
 import { isMacPrivacyDenial } from './browser-cookie-macos-privacy-denial'
+import { errnoCode } from './firefox-profiles-ini'
 
 type FirefoxRow = Record<string, unknown> & {
   name: string | null
@@ -78,7 +79,12 @@ export async function importCookiesFromFirefox(
   } catch (err) {
     // A lock outlasting the retries only orphans the temp dir.
     await removeTree(tmpDir).catch(() => {})
-    const code = isMacPrivacyDenial(err) ? 'macFullDiskAccess' : 'databaseCopyFailed'
+    const errCode = errnoCode(err)
+    const code = isMacPrivacyDenial(err)
+      ? 'macFullDiskAccess'
+      : errCode === 'ENOENT' || errCode === 'ENOTDIR'
+        ? 'databaseNotFound'
+        : 'databaseCopyFailed'
     return browserCookieImportFailure(code, { browser: 'Firefox' })
   }
 
