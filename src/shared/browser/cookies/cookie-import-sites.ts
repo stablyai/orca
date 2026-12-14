@@ -1,4 +1,5 @@
 import { parse as parseDomain } from 'tldts'
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { normalizeCookieDomain } from './cookie-domain-normalization'
 
 // Private suffixes keep tenants such as foo.github.io and bar.github.io apart.
@@ -65,7 +66,7 @@ export function parseCookieImportSites(
         ? cookieImportSite(entry)
         : null
     if (!site) {
-      const label = String(entry).slice(0, 64)
+      const label = sliceAtCodeUnitLimit(String(entry), 64)
       return { ok: false, reason: `"${label}" isn't a site Orca can import.` }
     }
     sites.add(site)
