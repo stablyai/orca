@@ -2,10 +2,11 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { FileWriteDiskConflict } from '../../../../src/shared/file-write/file-write-disk-precondition'
 import { translate } from '../../i18n/mobile-i18n'
 import { editorTextOfFileText, fileTextOfEditorText } from './mobile-file-preview-line-endings'
-import { exceedsMobileSingleReadLimit } from './mobile-file-preview-editability'
 import type { MobileFilePreviewRpcSender } from './mobile-file-preview-operations'
-import type { MobileFilePreviewSource } from './mobile-file-preview-request'
-import { saveMobileTerminalArtifactPreview } from './mobile-terminal-artifact-save'
+import {
+  saveMobileTerminalArtifactPreview,
+  type MobileFilePreviewSource
+} from './mobile-file-preview-request'
 import { saveErrorMessageFromPreviewResult } from './mobile-file-preview-response'
 import {
   readMobileWorktreeFileBaseline,
@@ -87,18 +88,12 @@ export function useMobileFilePreviewSave(target: SaveTarget) {
       ) {
         return
       }
-      const fileText = fileTextOfEditorText(draft, savedFileText)
-      if (exceedsMobileSingleReadLimit(fileText)) {
-        setSaveError(
-          translate('files.filePreviewScreen.tooLargeToSave', 'Too large to save from your phone')
-        )
-        return
-      }
       savingRef.current = true
       const saveRevision = ++saveRevisionRef.current
       const isCurrentSave = () => saveRevisionRef.current === saveRevision
       setSaving(true)
       setSaveError('')
+      const fileText = fileTextOfEditorText(draft, savedFileText)
       try {
         let outcome: MobileWorktreeFileSaveResult
         if (source.source === 'terminalArtifact') {

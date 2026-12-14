@@ -35,6 +35,8 @@ export type MobileFileTabDocRequest = {
   diffSource?: 'staged' | 'unstaged' | 'branch' | 'commit'
   oldPath?: string
   ignoreTrimWhitespace?: boolean
+  /** Stops a long chunked HTML read once the tab is re-read. */
+  isCurrent?: () => boolean
 }
 
 export async function resolveMobileFileTabDoc(
@@ -99,21 +101,20 @@ export async function resolveMobileFileTabDoc(
   const result = fileTabTextRead.interpret(reply)
   if (artifactKind === 'html') {
     if (result.truncated) {
-      const chunked = await readMobileHtmlFileViaChunks(client, {
-        worktreeId: request.worktreeId,
-        relativePath
-      })
-      if (chunked.status === 'ready') {
-        return { status: 'ready', kind: 'html', content: chunked.content }
+      const whole = await readMobileHtmlFileViaChunks(
+        client,
+        { worktreeId: request.worktreeId, relativePath },
+        { isCurrent: request.isCurrent }
+      )
+      if (whole.status === 'ready') {
+        return { status: 'ready', kind: 'html', content: whole.content }
       }
-      if (chunked.status === 'empty') {
-        return { status: 'ready', kind: 'html', content: '' }
-      }
+      // A cut-off page renders broken; show the source with its truncation note instead.
       return {
         status: 'ready',
         kind: 'file',
         content: result.content,
-        truncated: result.truncated,
+        truncated: true,
         byteLength: result.byteLength
       }
     }

@@ -153,7 +153,8 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
           relativePath: tab.relativePath,
           diffSource: tab.diffSource,
           ...(tab.oldPath ? { oldPath: tab.oldPath } : {}),
-          ignoreTrimWhitespace: shouldIgnoreTrimWhitespace(diffShowWhitespace)
+          ignoreTrimWhitespace: shouldIgnoreTrimWhitespace(diffShowWhitespace),
+          isCurrent: () => documentReadIsCurrent(fileReadSeqRef.current, tab.id, seq)
         })
         publish(doc)
       } catch (err) {
