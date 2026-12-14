@@ -22068,6 +22068,7 @@
         "autoPermissionUnavailable": "このコンピューターまたはアカウントでは、{{agent}} は「代わりに承認」を提供していません。別の権限を選択してから、メッセージをもう一度送信してください。",
         "conversationOpenElsewhere": "別の Codex ウィンドウ、ターミナル、またはチャットでこの会話が開かれています。そちらを閉じてから、もう一度お試しください。",
         "sessionBackendChanged": "Antigravity のサインイン状態が変わったため、このチャットは以前のメッセージを含む新しい会話で続行します。",
+        "sessionReplacedForMcpServers": "保存された会話の MCP サーバー設定が古くなっている可能性があるため、このチャットは以前のメッセージを引き継いで新しい会話で続行します。",
         "sessionRestoredWithHistory": "{{agent}} は以前のセッションを再開できなかったため、このチャットは以前のメッセージを含む新しい会話で続行します。",
         "agentSwitchUnavailable": "このチャットを実行しているコンピューターでは {{targetAgent}} を利用できないため、引き続き {{agent}} を使用します。そのコンピューターに {{targetAgent}} をインストールするか、別の Agent を選んでください。",
         "agentSwitchNoAccount": "ここでは {{targetAgent}} にサインインしていないため、切り替えられませんでした。{{targetAgent}} にサインインしてから、このメッセージを再送信してください。このチャットでは引き続き {{agent}} を使用します。",
