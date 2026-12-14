@@ -14,6 +14,8 @@ export type AutomationBotResultsTo =
   | 'chat'
   | ({ channel: string } & ResultPlace)
   | ({ linearIssue: string } & ResultPlace)
+  /** The bot's paired owner's Feishu / Lark DM; nothing leaves from an unpaired app. */
+  | 'feishu'
   | 'none'
   | 'thread'
 

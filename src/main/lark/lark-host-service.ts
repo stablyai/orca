@@ -12,6 +12,8 @@ import {
   type LarkAppCredential
 } from './lark-credential-store'
 import { LarkRestClient } from './lark-rest-client'
+import { larkOwnerDmSession } from './lark-mirror'
+import { postToBotOwner, type LarkOwnerPostInput } from './lark-owner-dm'
 import { LarkRouter } from './lark-router'
 import { LarkStateStore } from './lark-state-store'
 import { larkConnectorOn } from './lark-switch'
@@ -28,8 +30,8 @@ export class LarkHostService {
   readonly wsManager: LarkWsManager
   readonly router: LarkRouter
   readonly bridge: LarkBridge
-  private readonly deps: LarkHostServiceDeps
-  private readonly isEnabled: () => boolean
+  readonly deps: LarkHostServiceDeps
+  readonly isEnabled: () => boolean
   private readonly appsCache = new Map<string, LarkAppCredential>()
   private readonly clients = new Map<string, LarkRestClient>()
   private readonly connectRetryTimers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -228,6 +230,18 @@ export class LarkHostService {
     return this.deps.domainOverride
   }
   getRestClient = (appId: string): LarkRestClient | null => this.clients.get(appId) ?? null
+
+  /** Posts to the bot's paired owner's DM, proven now; nothing goes to a member's DM or a group. */
+  postToBotOwner(input: LarkOwnerPostInput) {
+    return postToBotOwner(this, input)
+  }
+
+  /** Whether a run's own conversation is the bot's owner DM, where the mirror already posts its reply. */
+  ownerDmSession(sessionId: string): boolean {
+    const ownerOpenIdOf = (appId: string): string | null =>
+      this.appsCache.get(appId)?.ownerOpenId ?? null
+    return larkOwnerDmSession(this.deps.seam, ownerOpenIdOf, sessionId)
+  }
 
   async updateAppMetadata(
     appId: string,

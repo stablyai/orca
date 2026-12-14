@@ -130,6 +130,10 @@ function parseResultsTo(raw: string | undefined): AutomationBotResultsTo | undef
   if (raw === undefined || raw === 'chat' || raw === 'none' || raw === 'thread') {
     return raw
   }
+  // `feishu:owner` names the one destination this can reach, the paired owner's DM.
+  if (raw === 'feishu' || raw === 'feishu:owner') {
+    return 'feishu'
+  }
   const [kind, ...rest] = raw.split(':')
   const place = rest.join(':').trim()
   // An id or key in its one spelling; the host looks a #name, link or ref up.
@@ -141,7 +145,7 @@ function parseResultsTo(raw: string | undefined): AutomationBotResultsTo | undef
   }
   throw new RuntimeClientError(
     'invalid_argument',
-    '--results-to must be chat, thread, none, channel:<channel> or linear:<issue>'
+    '--results-to must be chat, thread, none, channel:<channel>, linear:<issue> or feishu'
   )
 }
 

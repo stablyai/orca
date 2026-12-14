@@ -13,6 +13,57 @@ export const LarkGroupMsgStatusSchema = lazyZodSchema(() => z.enum(LARK_GROUP_MS
 
 export const BOT_LARK_OFF = 'lark_off'
 
+/** Why a proactive post to the owner's DM sent nothing; the words live in the CLI. */
+export const LARK_OWNER_DM_REFUSALS = [
+  'connector_off',
+  'bot_not_found',
+  'no_feishu_app',
+  'app_not_found',
+  'app_ambiguous',
+  'empty_text',
+  'not_paired',
+  'not_owner',
+  'not_owner_dm',
+  'send_failed'
+] as const
+export type LarkOwnerDmPostRefusal = (typeof LARK_OWNER_DM_REFUSALS)[number]
+
+/** Where a proactive post to the bot's paired owner went, or why it refused. */
+export type LarkOwnerDmPostResult =
+  | { ok: true; appId: string; chatId?: string }
+  | { ok: false; refusal: LarkOwnerDmPostRefusal; appIds?: string[]; error?: string }
+
+/** A refusal in words: what was true, and what to do instead. */
+export function larkOwnerDmRefusalLine(
+  result: Extract<LarkOwnerDmPostResult, { ok: false }>,
+  named = 'that destination'
+): string {
+  const apps = result.appIds?.length ? ` (${result.appIds.join(', ')})` : ''
+  switch (result.refusal) {
+    case 'connector_off':
+      return 'Feishu / Lark is off on this computer, so nothing was posted.'
+    case 'bot_not_found':
+      return "This chat's bot is gone, so nothing was posted to Feishu."
+    case 'no_feishu_app':
+      return "This bot isn't connected to Feishu / Lark, so nothing was posted. Connect an app to it in Orca first."
+    case 'app_not_found':
+      return `This bot has no Feishu / Lark app${apps} by that id; nothing was posted.`
+    case 'app_ambiguous':
+      return `This bot has more than one Feishu / Lark app${apps}; name the one to post with --app, and nothing was posted.`
+    case 'empty_text':
+      return 'The text is empty, so nothing was posted.'
+    case 'not_paired':
+      return "This bot has no paired owner yet, so nothing was posted to Feishu. Message the app from the owner's Feishu account and send the pairing code Orca shows."
+    case 'not_owner':
+      return `Only this bot's paired owner gets a proactive message: ${named} isn't them, so nothing was posted.`
+    case 'not_owner_dm':
+      return "That DM is no longer proven to be the paired owner's, so nothing was posted. Re-pair the app in Orca and try again."
+    case 'send_failed':
+      // No "nothing was posted": a long answer posts its summary card before the file step fails.
+      return `Feishu didn't accept the message${result.error ? `: ${result.error}` : '.'}`
+  }
+}
+
 /** The SDK's own App ID check: its WebSocket client silently never starts for any other shape. */
 export const LARK_APP_ID_PATTERN = /^cli_[0-9a-fA-F]{16}$/
 

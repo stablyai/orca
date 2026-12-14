@@ -12,10 +12,6 @@ import {
   type ConnectorTurnFor
 } from '../../shared/connectors/connector-cloud-contract'
 import { botTurnFor } from './bot-turn-for'
-import {
-  formatOrcaSessionAddress,
-  isOrcaSessionId
-} from '../../shared/agent-session/identity/orca-session-address'
 import { capAnswer } from '../connector-cloud/connector-snapshot'
 import type { ConnectorResult } from '../connector-cloud/connector-cloud-request'
 import type { ConnectorBotPostBody } from '../connector-cloud/connector-replies'
@@ -38,6 +34,12 @@ import { structuredAgentSessionRefusalLine } from '../../shared/agent-session/re
 import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
 import { ANSWERED_TOGETHER_NOTICE } from '../../shared/automations/history/automation-run-answered-together'
 import * as resultNote from './bot-run-result-note'
+import { runSender } from './bot-run-result-sender'
+import {
+  deliverFeishuResult,
+  runtimeFeishuResult,
+  type FeishuResultDelivery
+} from './bot-run-result-feishu'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 import { automationHome } from './bot-conversation-acts-for'
 import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
@@ -59,7 +61,8 @@ import {
 export type BotRunCompletion = Awaited<NonNullable<AutomationLaunch['completion']>>
 
 export type BotRunDeliveryDependencies = BotOwnerNoticeDeps &
-  resultNote.BotRunNoteDependencies & {
+  resultNote.BotRunNoteDependencies &
+  FeishuResultDelivery & {
     sendToChat(bot: Bot, home: BotHomeOf, text: string, from: AgentMessageSource): Promise<unknown>
     /** Null when Orca Cloud is not connected. */
     postAsBot(
@@ -72,6 +75,8 @@ export type BotRunDeliveryDependencies = BotOwnerNoticeDeps &
     signInServer?(): OrcaSignInServer
     /** An Orca note in the run's own conversation, where its result shows. */
     noteToRun(sessionId: string, noteId: string, text: string): Promise<unknown>
+    /** The run's own conversation is the bot's owner DM, where the mirror already posts its reply. */
+    runsInOwnerDm?(sessionId: string): boolean
     /** The bot's words in an event's thread through the run's own cloud conversation, linking no
      *  chat; null when Orca Cloud is not connected. */
     replyInThread(
@@ -95,26 +100,6 @@ export type BotRunResult = {
   /** The conversation the run went to. */
   sessionId: string
   ended: BotTurnEnd
-}
-
-/** The run's conversation as the Chat shows the sender of its result. */
-function runSender(sessionId: string, name: string): AgentMessageSource {
-  return {
-    kind: 'agent',
-    senders: isOrcaSessionId(sessionId)
-      ? [
-          {
-            party: {
-              address: formatOrcaSessionAddress(sessionId),
-              terminalHandle: null,
-              orcaSessionId: sessionId
-            },
-            name
-          }
-        ]
-      : [],
-    orchestration: null
-  }
 }
 
 const COPY = {
@@ -203,7 +188,6 @@ export async function deliverBotRunResult(
     await noteNotices(deps, result, posted.value.notices)
     return completed
   }
-  // A run in the Chat already left its result there; one linked to its event's thread posts it there.
   if (
     !message ||
     resultsTo === 'none' ||
@@ -211,6 +195,20 @@ export async function deliverBotRunResult(
     (resultsTo === 'chat' && target.runsIn === 'chat')
   ) {
     return completed
+  }
+  // A proactive DM to the bot's paired owner: the host proves the destination, or says why not.
+  if (resultsTo === 'feishu') {
+    // The run happened in the owner DM itself: the mirror posts its turn end there already.
+    if (deps.runsInOwnerDm?.(result.sessionId)) {
+      return completed
+    }
+    const error = await deliverFeishuResult(deps, {
+      bot,
+      sessionId: result.sessionId,
+      runId: result.run.id,
+      message
+    })
+    return error ? { ...completed, error } : completed
   }
   if (resultNote.takesNote(target)) {
     return { ...completed, ...(await resultNote.leave(deps, result, 'finished', message)) }
@@ -314,6 +312,8 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
               { kind: 'status', text }
             ),
           replyInThread: resultNote.runtimeReplyInThread(runtime),
+          runsInOwnerDm: (sessionId) => runtime.larkHost?.ownerDmSession(sessionId) ?? false,
+          ...runtimeFeishuResult(runtime),
           // The host delivers the run's own result: no request to verify.
           turnForOf: (sessionId) => botTurnFor(runtime, sessionId, 'host'),
           ...runtimeBotOwnerNotice(runtime)

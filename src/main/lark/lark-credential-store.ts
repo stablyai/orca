@@ -27,6 +27,7 @@ const LarkAppCredentialSchema = lazyZodSchema(() =>
     region: LarkRegionSchema,
     botId: z.string().min(1),
     ownerOpenId: z.string().min(1).optional(),
+    ownerChatId: z.string().min(1).optional(),
     ownerName: z.string().optional(),
     tenantName: z.string().optional(),
     botOpenId: z.string().min(1).optional(),
@@ -50,6 +51,9 @@ export type LarkAppCredential = {
   region: LarkRegion
   botId: string
   ownerOpenId?: string
+  /** The owner's p2p chat, learned only where ownership is established: the pairing DM or a send
+   *  proven to reach the owner. Absent on apps paired before it existed (send by open_id then). */
+  ownerChatId?: string
   ownerName?: string
   tenantName?: string
   botOpenId?: string

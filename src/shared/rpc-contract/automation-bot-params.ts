@@ -26,6 +26,7 @@ export const AutomationBotTarget = lazyZodSchema(() => {
       z.literal('chat'),
       z.literal('none'),
       z.literal('thread'),
+      z.literal('feishu'),
       // An id or key, or a link or #name the host looks up; ref and label as the host saved them.
       z.object({ channel: requiredString('Missing channel'), ...ResultPlaceRef }),
       z.object({ linearIssue: requiredString('Missing Linear issue'), ...ResultPlaceRef })

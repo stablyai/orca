@@ -30,6 +30,9 @@ export function webhookResultsTo(resultsTo: AutomationBotResultsTo): string {
   if (resultsTo === 'none') {
     return translate('bots.webhooks.resultsNowhere', 'results not sent')
   }
+  if (resultsTo === 'feishu') {
+    return translate('bots.webhooks.resultsToFeishu', 'results to your Feishu DM')
+  }
   return translate('bots.webhooks.resultsToPlace', 'results to {{place}}', {
     place: botResultsPlace(resultsTo)
   })

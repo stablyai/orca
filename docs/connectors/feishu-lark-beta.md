@@ -43,6 +43,25 @@ Open **Connectors → Add → Feishu / Lark** and choose your region. Feishu set
 4. **Who can ask:** Have an uninvited teammate `@mention` the app (expect one plain-text decline per hour, no thread). Add them under **Who can ask** in Orca and confirm their next mention succeeds.
 5. **Long replies:** Trigger a response larger than 24 KB and confirm Orca posts a summary card plus a `reply.md` file attachment.
 6. **Sleep / reconnect:** Sleep your computer for a few minutes and wake it; verify WebSocket reconnects automatically with no duplicate replies.
+7. **Proactive DM:** From the app's bot chat, run `orca feishu post @owner --text 'hello from me'`; the message arrives as a card in the owner's DM (not a member's or a group), and replying to it continues that chat. Then create an automation with `--results-to feishu` and confirm its next result arrives there.
+
+### Proactive messages from your bot
+
+A paired app's owner does not have to speak first. The bot can start a message in its own DM with the
+owner, and an automation can put its result there:
+
+- **From a bot's chat or automation run:** `orca feishu post @owner --text '<text>'` (or
+  `--text-file <path>`). `--app <app id>` picks the app when the bot has more than one.
+- **From an automation:** `orca automations create --bot <name> --results-to feishu ...` (or
+  `feishu:owner`). The run's final message is posted to that DM; `automations show` prints
+  `results to: your Feishu DM`.
+
+The destination is always the owner identity on the app's credential — the same trusted owner the
+DM reply path uses. A member's DM and a group are refused, and the refusal is said in the run and
+logged, so nothing leaves Orca by default. When your app was paired before this feature, the first
+proactive post goes by the owner's `open_id` (the same DM thread, with no behavior change); the chat
+id Lark returns is kept for that owner afterwards. The owner's reply continues the same Orca chat when
+that DM already has one. There is no settings switch to add or turn on.
 
 ### Exporting Redacted Diagnostics
 
@@ -74,6 +93,15 @@ Secrets (`App Secret`, tokens), message contents, usernames, and chat/org names 
 4. 如需手动配置，可点击 **Set up manually**：在开发者后台创建自建应用、导入权限 JSON，将 `App ID` 与 `App Secret` 粘贴到 Orca 并点击 **Connect**；随后按弹窗中的 **Finish in Feishu** 步骤，以「长连接」方式订阅 `im.message.receive_v1` 与 `card.action.trigger`，发布版本，并在私聊中发送弹窗显示的 `pair <code>` 消息完成绑定。
 
 > Lark（国际版）目前仅支持上述手动配置，不提供扫码创建。
+
+### 让机器人主动给你发消息
+
+绑定了主人的应用不必等主人先说话。机器人可以在与主人的私聊里主动发一条消息，自动化也能把结果发到这里：
+
+- **在机器人的对话或自动化运行里：** `orca feishu post @owner --text '<文本>'`（或用 `--text-file <路径>`）；一个机器人有多个应用时用 `--app <app id>` 指定。
+- **在自动化里：** `orca automations create --bot <名称> --results-to feishu ...`（也可写 `feishu:owner`）。这次运行的最后一条消息会发到这个私聊；`automations show` 会显示 `results to: your Feishu DM`。
+
+目的地只可能是应用凭据上记录的主人身份（与私聊回复用的是同一个主人校验）：同事的私聊和群聊一律拒绝，拒绝原因会写进这次运行并记日志，默认不会发出任何消息。如果应用是在此功能之前完成绑定的，第一条主动消息会用主人的 `open_id` 发到同一个私聊（行为不变）；之后会记住 Lark 返回的会话 id。主人直接回复这条消息时，会继续同一个 Orca 对话（该私聊已经绑定时）。没有需要新增或打开的设置开关。
 
 ### 反馈问题与导出脱敏诊断信息
 

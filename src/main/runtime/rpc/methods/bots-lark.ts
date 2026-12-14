@@ -1,10 +1,8 @@
 // Host RPC methods for local Feishu/Lark setup, approval checks, people lookup, and disconnect.
 import {
-  BOT_LARK_OFF,
   LARK_APP_ID_PATTERN,
   type ConnectorLarkAppStatus,
   type ConnectorLarkCheckApprovalResult,
-  type ConnectorLarkDiagnosticsResult,
   type ConnectorLarkManualConnectResult,
   type ConnectorLarkPeopleResult,
   type ConnectorLarkQrPollResult,
@@ -20,15 +18,7 @@ import {
   BotLarkQrSession,
   BotLarkStartQr
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
-import { createLocalConnectorRpc } from '../../../connector-cloud/local-connector-host-rpc'
-import { larkConnectorOn } from '../../../lark/lark-switch'
-import {
-  LarkCredentialStore,
-  type LarkAppCredentialInput
-} from '../../../lark/lark-credential-store'
-import { buildLarkDiagnosticsBundle } from '../../../lark/lark-diagnostics'
 import { LarkRestClient } from '../../../lark/lark-rest-client'
-import type { LarkHostService } from '../../../lark/lark-host-service'
 import { listLarkCandidatePeople } from '../../../lark/lark-people-directory'
 import { botLarkApps } from '../../../../shared/bot-types'
 import {
@@ -38,19 +28,10 @@ import {
   startLarkQrSession,
   toLarkAppStatus
 } from '../../../lark/lark-setup-service'
-import type { RpcContext } from '../core'
 import { defineMethod } from '../core'
-
-const ok = <T>(value: T): ConnectorLarkResult<T> => ({ ok: true, value })
-const fail = <T>(error: string): ConnectorLarkResult<T> => ({ ok: false, error })
-
-const larkRpc = createLocalConnectorRpc<RpcContext, LarkHostService, LarkAppCredentialInput>({
-  offError: BOT_LARK_OFF,
-  isEnabled: larkConnectorOn,
-  getHost: (ctx) => ctx.runtime.larkHost,
-  getLifecycle: (ctx) => ctx.runtime.larkHostLifecycle,
-  overwriteCredentials: (filePath, cred) => new LarkCredentialStore(filePath).overwriteWithApp(cred)
-})
+import { BOT_LARK_DIAGNOSTICS_METHODS } from './bots-lark-diagnostics'
+import { BOT_LARK_POST_OWNER_METHODS } from './bots-lark-post-owner'
+import { fail, larkRpc, ok } from './bots-lark-rpc'
 
 export const BOT_LARK_METHODS = [
   defineMethod({
@@ -136,6 +117,11 @@ export const BOT_LARK_METHODS = [
         if (!LARK_APP_ID_PATTERN.test(params.appId)) {
           return ok({ status: 'auth_error', error: 'invalid_credentials' })
         }
+        // A recovery host re-adds the app; keep the owner's chat learned for it, not the bot record's.
+        const existingOwnerChatId =
+          existingApp && host
+            ? (await host.credentialStore.getApp(existingApp.appId))?.ownerChatId
+            : undefined
         try {
           const res = await saveAndConnectLarkApp(
             host,
@@ -145,6 +131,7 @@ export const BOT_LARK_METHODS = [
               ...(!host && existingApp
                 ? {
                     ownerOpenId: existingApp.ownerOpenId,
+                    ...(existingOwnerChatId ? { ownerChatId: existingOwnerChatId } : {}),
                     ownerName: existingApp.ownerName,
                     tenantName: existingApp.tenantName
                   }
@@ -274,31 +261,6 @@ export const BOT_LARK_METHODS = [
         return ok(undefined)
       })
   }),
-  defineMethod({
-    name: 'bots.lark.exportDiagnostics',
-    permission: 'accounts-admin',
-    share: 'not-shared',
-    params: BotLarkAppId,
-    handler: ({ appId }, ctx): Promise<ConnectorLarkResult<ConnectorLarkDiagnosticsResult>> =>
-      larkRpc.withHost(ctx, async (host) => {
-        const app = (await host.listAppStates()).find((entry) => entry.appId === appId)
-        if (!app) {
-          return fail('app_not_found')
-        }
-        return ok({
-          json: JSON.stringify(
-            buildLarkDiagnosticsBundle({
-              region: app.region,
-              appId: app.appId,
-              wsState: app.wsState,
-              wsHistory: app.wsHistory,
-              apiErrors: app.apiErrors,
-              groupMsgStatus: app.groupMsgStatus
-            }),
-            null,
-            2
-          )
-        })
-      })
-  })
+  ...BOT_LARK_POST_OWNER_METHODS,
+  ...BOT_LARK_DIAGNOSTICS_METHODS
 ]

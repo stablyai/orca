@@ -10,6 +10,9 @@ export type FakeLarkAppConfig = {
   groupMsgMissing?: boolean
   replyInThreadUnsupported?: boolean
   recalledMessageIds?: string[]
+  /** Chat ids the bot cannot post to, and the Lark code each answers (230034 invalid receive_id,
+   *  230002 bot not in the chat, 230001 generic parameter error, …). */
+  chatSendCodes?: Record<string, number>
   reactionError?: { httpStatus: number; code: number; msg: string }
   chats?: { chatId: string; name: string; members: { openId: string; name: string }[] }[]
 }
@@ -33,6 +36,8 @@ export type RecordedMessageOp = {
   kind: 'send' | 'reply' | 'patch' | 'delete'
   messageId: string
   targetId?: string
+  /** A send's receive_id_type (open_id addresses the p2p chat that id belongs to). */
+  receiveIdType?: string
   msgType?: string
   content?: string
   replyInThread?: boolean
@@ -88,7 +93,8 @@ export function handleFakeLarkHttp(
   body: string,
   res: ServerResponse
 ): void {
-  const path = new URL(req.url ?? '/', state.baseUrl).pathname
+  const url = new URL(req.url ?? '/', state.baseUrl)
+  const path = url.pathname
   if (path === '/callback/ws/endpoint' && req.method === 'POST') {
     const data = readFakeRecord(body)
     const appId = str(data.AppID) ?? ''
@@ -152,13 +158,22 @@ export function handleFakeLarkHttp(
   }
   if (path === '/open-apis/im/v1/messages' && req.method === 'POST') {
     const data = readFakeRecord(body)
+    const receiveId = str(data.receive_id) ?? ''
+    const receiveIdType = url.searchParams.get('receive_id_type') ?? 'chat_id'
+    // A bot sends to a user's open_id only into that user's p2p chat, which Lark names for them.
+    const chatId = receiveIdType === 'open_id' ? `oc_p2p_${receiveId}` : receiveId
+    const refusedCode = app.chatSendCodes?.[chatId]
+    if (refusedCode !== undefined) {
+      sendJson(res, 400, { code: refusedCode, msg: 'send refused for this chat' })
+      return
+    }
     const uuid = str(data.uuid)
     // Lark dedups a repeated uuid server-side: a retry/re-run returns the first card, not a second.
     const prior = uuid ? state.ops.find((op) => op.kind === 'send' && op.uuid === uuid) : undefined
     if (prior) {
       sendJson(res, 200, {
         code: 0,
-        data: { message_id: prior.messageId, chat_id: data.receive_id }
+        data: { message_id: prior.messageId, chat_id: chatId }
       })
       return
     }
@@ -166,12 +181,13 @@ export function handleFakeLarkHttp(
     state.ops.push({
       kind: 'send',
       messageId,
-      targetId: str(data.receive_id),
+      targetId: receiveId,
+      receiveIdType,
       msgType: str(data.msg_type),
       content: str(data.content),
       uuid
     })
-    sendJson(res, 200, { code: 0, data: { message_id: messageId, chat_id: data.receive_id } })
+    sendJson(res, 200, { code: 0, data: { message_id: messageId, chat_id: chatId } })
     return
   }
   const replyMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/reply$/.exec(path)

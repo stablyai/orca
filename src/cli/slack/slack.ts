@@ -19,9 +19,11 @@ import { parseLinearIssueInput } from '../../shared/linear/links'
 const ACT_TIMEOUT_MS = 180_000
 
 // The host words its own refusals; this is the one it can't: no bot chat here.
+export const notABotSessionLine = (command: string): string =>
+  `This isn't a bot's chat. \`orca ${command}\` acts as a bot: run it from a bot's chat or one of its automation runs.`
+
 const HOST_REFUSALS: Readonly<Record<string, string>> = {
-  not_a_bot_session:
-    "This isn't a bot's chat. `orca slack` acts as a bot: run it from a bot's chat or one of its automation runs."
+  not_a_bot_session: notABotSessionLine('slack')
 }
 
 // GitHub and Linear are the owner's, through their own tools; only Slack is the bot's.

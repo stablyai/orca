@@ -198,6 +198,10 @@ export function botPackageRole(part: BotPackagePart): string {
 export function botPackageResults(
   resultsTo: AutomationBotResultsTo
 ): (typeof BOT_PACKAGE_EVENT_RESULTS)[number] {
+  if (resultsTo === 'feishu') {
+    // The recipient has no owner DM of the exporter's; the copy's results stay in its Chat.
+    return 'chat'
+  }
   if (typeof resultsTo === 'string') {
     return resultsTo
   }

@@ -14,6 +14,7 @@ import { classifyProbeError } from './lark-probe-error'
 
 export {
   isLarkAuthError,
+  isLarkChatGoneError,
   isLarkPermissionPendingError,
   isLarkTokenExpiredError,
   LarkApiError

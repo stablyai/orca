@@ -54,6 +54,9 @@ function resultsPlace(resultsTo: AutomationBotResultsTo | undefined): string {
   if (resultsTo === 'none') {
     return translate('automations.botTarget.resultsToNone', 'Nowhere')
   }
+  if (resultsTo === 'feishu') {
+    return translate('automations.botTarget.resultsToFeishu', 'Your Feishu DM')
+  }
   return botResultsPlace(resultsTo)
 }
 

@@ -60,6 +60,7 @@ export async function completeLarkOwnerPairing(
     app.appId,
     {
       ownerOpenId,
+      ownerChatId: chatId,
       ...(probe && probe.status !== 'auth_error'
         ? {
             groupMsgStatus: probe.groupMsgStatus,

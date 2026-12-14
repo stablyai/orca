@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
 import type { AutomationBotTarget } from '../../../../../shared/automations/automation-definition'
-import type { Bot } from '../../../../../shared/bot-types'
+import { botLarkApps, type Bot } from '../../../../../shared/bot-types'
 import { AUTOMATION_EDITOR_SECTION_LABEL_CLASS, Field } from '../automation-page-parts'
 import { botResultsPlace } from '../../../../../shared/automation-bot-target'
 import {
@@ -24,7 +24,7 @@ import { botTargetChatTitle } from './automation-bot-runs-in-chat'
 
 type AutomationBotTargetFieldsProps = {
   target: AutomationBotTarget
-  bot: Pick<Bot, 'name' | 'slack' | 'linear'> | null
+  bot: Pick<Bot, 'name' | 'slack' | 'linear' | 'larkApps'> | null
   /** Only Slack, GitHub or Linear events start it, so each run has a thread to answer in. */
   hasEventThread: boolean
   /** This computer's Orca Cloud binds an event's run to its thread. */
@@ -50,7 +50,10 @@ export function AutomationBotTargetFields({
   const botName = bot?.name ?? ''
   const chatLabel = t('automations.botTarget.chat', "{{name}}'s Chat", { name: botName })
   const choice = botResultsToChoice(target.resultsTo)
+  const hasFeishu = bot ? botLarkApps(bot).length > 0 : false
   const posted = typeof target.resultsTo === 'object' ? target.resultsTo : null
+  // A place someone types; the Feishu DM is the bot's paired owner, never named.
+  const namedPlace = posted && (choice === 'channel' || choice === 'linear') ? posted : null
   const reactId = useId()
   const runsInLabel = t('automations.botTarget.runsIn', 'Runs in')
   const resultsToLabel = t('automations.botTarget.resultsTo', 'Send results to')
@@ -135,14 +138,23 @@ export function AutomationBotTargetFields({
                     'A Linear issue (connect Linear first)'
                   )}
             </SelectItem>
+            {/* A proactive DM goes through the bot's own Feishu / Lark app, and only to its owner. */}
+            <SelectItem value="feishu" disabled={!hasFeishu && choice !== 'feishu'}>
+              {hasFeishu
+                ? t('automations.botTarget.resultsToFeishu', 'Your Feishu DM')
+                : t(
+                    'automations.botTarget.resultsToFeishuNeedsFeishu',
+                    'Your Feishu DM (connect Feishu / Lark first)'
+                  )}
+            </SelectItem>
             <SelectItem value="none">
               {t('automations.botTarget.resultsToNone', 'Nowhere')}
             </SelectItem>
           </SelectContent>
         </Select>
-        {posted ? (
+        {namedPlace ? (
           <Input
-            value={botResultsPlace(posted)}
+            value={botResultsPlace(namedPlace)}
             placeholder={
               choice === 'channel'
                 ? t('automations.botTarget.channelPlaceholder', '#channel or a Slack link')
@@ -157,7 +169,10 @@ export function AutomationBotTargetFields({
                 : t('automations.botTarget.linearIssueLabel', 'Linear issue')
             }
             onChange={(event) =>
-              onChange({ ...target, resultsTo: withBotResultsPlace(posted, event.target.value) })
+              onChange({
+                ...target,
+                resultsTo: withBotResultsPlace(namedPlace, event.target.value)
+              })
             }
           />
         ) : null}

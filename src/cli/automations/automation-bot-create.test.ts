@@ -49,7 +49,7 @@ describe('getBotTargetFlags', () => {
         { dtstart: 0 }
       )
     ).rejects.toThrow(
-      '--results-to must be chat, thread, none, channel:<channel> or linear:<issue>'
+      '--results-to must be chat, thread, none, channel:<channel>, linear:<issue> or feishu'
     )
 
     expect(call).not.toHaveBeenCalled()
@@ -74,5 +74,29 @@ describe('getBotTargetFlags', () => {
     )
 
     expect(resolved?.target).toEqual({ botId: 'bot-1', runsIn: 'new', resultsTo: 'chat' })
+  })
+
+  it('takes --results-to feishu:owner as the paired owner’s DM', async () => {
+    const call = vi.fn(async () => ({
+      result: {
+        bots: [{ id: 'bot-1', name: 'ops-bot', agent: 'claude' }],
+        webhooks: false,
+        threadReplies: false
+      }
+    }))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: getBotTargetFlags only calls client.call.
+    const client = { call } as unknown as RuntimeClient
+
+    const resolved = await getBotTargetFlags(
+      new Map<string, string | boolean>([
+        ['bot', 'ops-bot'],
+        ['results-to', 'feishu:owner']
+      ]),
+      client,
+      undefined,
+      { dtstart: 0 }
+    )
+
+    expect(resolved?.target.resultsTo).toBe('feishu')
   })
 })

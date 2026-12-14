@@ -92,6 +92,15 @@ export const BotLarkConnectManual = lazyZodSchema(() =>
 export const BotLarkAppId = lazyZodSchema(() => z.object({ appId: Id }))
 export const BotLarkPeople = lazyZodSchema(() => z.object({ appId: Id, query: Query }))
 export const BotLarkDisconnect = lazyZodSchema(() => z.object({ botId: Id, appId: Id }))
+/** `orca feishu post`: the bot's paired owner's DM, proven on the host; `to` only names them. */
+export const BotLarkPostOwner = lazyZodSchema(() =>
+  z.object({
+    callerSessionId: Id,
+    text: z.string().trim().min(1).max(200_000),
+    to: z.string().trim().max(200).optional(),
+    appId: Id.optional()
+  })
+)
 
 const Source = lazyZodSchema(() => z.enum(CONNECTOR_CONNECT_SOURCES))
 /** `switchAccount` is "Not you?", which lets the person pick another account. `addAccess` (GitHub):

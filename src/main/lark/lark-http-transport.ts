@@ -61,6 +61,15 @@ export const isLarkTransientError = (error: unknown): boolean =>
   error.httpStatus === 408 ||
   isLarkRateLimitError(error)
 
+// Sending needs a chat the bot can still post in. 230034 is an invalid receive_id, 232009 a
+// dissolved chat, 230002 a bot no longer in the chat (Lark's im/v1/message/create error table);
+// 230001 is the generic "invalid request parameter" and says nothing about the chat.
+const CHAT_GONE_CODES = new Set([230002, 230034, 232009])
+
+/** A stored chat id Lark no longer accepts, so the caller can forget it and address the owner instead. */
+export const isLarkChatGoneError = (error: unknown): boolean =>
+  error instanceof LarkApiError && error.code !== null && CHAT_GONE_CODES.has(error.code)
+
 export const isLarkAuthErrorCode = (code: number): boolean => AUTH_ERROR_CODES.has(code)
 
 export const isLarkAuthError = (error: unknown): boolean =>

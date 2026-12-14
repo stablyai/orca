@@ -162,7 +162,7 @@ export function resolveLarkDmTarget(
 /** The bound link proven to be the owner's DM at the moment of posting: it is the owner's DM link for
  *  this exact conversation, and its opener's id still matches the credential's trusted owner. Null when
  *  it cannot be proven (a member's DM, an unpaired app, a link with no opener, or a rebound chat). */
-function ownerDmLink(
+export function larkOwnerDmLink(
   deps: {
     seam: () => ExternalConversationSeam | null
     getOwnerOpenId: (appId: string) => string | null
@@ -199,6 +199,22 @@ function endedByBoundChat(
   return chat?.worktreeId === event.worktreeId && link.paneKey === event.paneKey
 }
 
+/** Whether a run's own conversation is the bot's owner DM: the mirror posts its turn end there, so a
+ *  proactive post to that same DM would be a second card. */
+export function larkOwnerDmSession(
+  seam: () => ExternalConversationSeam | null,
+  getOwnerOpenId: (appId: string) => string | null,
+  sessionId: string
+): boolean {
+  const externalId = seam()?.linkForSession(sessionId)?.externalId
+  const parsed = externalId ? parseLarkConversationExternalId(externalId) : null
+  return (
+    !!parsed &&
+    !!externalId &&
+    larkOwnerDmLink({ seam, getOwnerOpenId }, parsed.appId, externalId) !== null
+  )
+}
+
 /** A mirrored turn's reply to the owner DM: the stable uuid makes a retry or restart re-run a
  *  no-op, and a group thread (no DM target) is left alone. Any other event is a no-op. */
 export async function deliverLarkMirrorTurn(
@@ -228,7 +244,7 @@ export async function deliverLarkMirrorTurn(
   }
   // The destination must be the owner's DM, proven now from the trusted owner identity — never a
   // member's DM that displaced the owner's link on the bot's shared Chat.
-  const link = ownerDmLink(deps, parsed.appId, externalId)
+  const link = larkOwnerDmLink(deps, parsed.appId, externalId)
   if (!link) {
     console.warn('[lark-bridge] mirrored turn refused: DM is not the owner’s', {
       appId: parsed.appId,

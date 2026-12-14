@@ -30030,6 +30030,8 @@
       "resultsToThreadNeedsEvents": "The event's thread (only events, new conversation)",
       "resultsToThreadUnsupported": "The event's thread (Orca Cloud doesn't support this yet)",
       "resultsToNone": "Nowhere",
+      "resultsToFeishu": "Your Feishu DM",
+      "resultsToFeishuNeedsFeishu": "Your Feishu DM (connect Feishu / Lark first)",
       "channelPlaceholder": "#channel or a Slack link",
       "channelLabel": "Channel",
       "prompt": "What should it do?",
@@ -31511,6 +31513,7 @@
       "copiedKey": "Key copied",
       "copyFailed": "Couldn’t copy. Try again.",
       "resultsToChat": "results to Chat",
+      "resultsToFeishu": "results to your Feishu DM",
       "resultsToThread": "results to the event's thread",
       "resultsNowhere": "results not sent",
       "resultsToPlace": "results to {{place}}",
@@ -31555,6 +31558,7 @@
         "unverifiableDetail": "{{bot}}’s computer can’t be reached",
         "run": "run #{{number}}",
         "chat": "Chat",
+        "feishu": "your Feishu DM",
         "runIn": "run #{{number}} in {{place}}"
       },
       "where": {

@@ -12,8 +12,12 @@ import { LarkHostService } from '../../../lark/lark-host-service'
 import { LarkRestClient } from '../../../lark/lark-rest-client'
 import { LarkStateStore } from '../../../lark/lark-state-store'
 import type { RpcContext } from '../core'
+import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { BotLarkPostOwner } from '../../../../shared/rpc-contract/bots-connector-setup-params'
 import { ORCA_CLOUD_LARK_CONNECTOR_FLAG } from '../../../../shared/orca-profiles/orca-cloud-capabilities'
 import { createDefaultLocalOrcaProfile } from '../../../../shared/orca-profiles/orca-profiles'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   initializeActiveTeamProfile,
   observeActiveTeamSession
@@ -24,6 +28,17 @@ const APP_ID = 'cli_a1b2c3d4e5f60001'
 const APP_ID_QR = 'cli_a1b2c3d4e5f60002'
 const APP_SECRET = 'sec_never_leak_9999'
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
+/** A chat in the bot's home: how `bots.lark.postOwner` recognises the caller's chat as a bot's. */
+const BOT_CHAT = 'sess-bot-scout-home'
+
+function installBotChatSessions(): void {
+  const store = {
+    getConversation: (sessionId: string) =>
+      sessionId === BOT_CHAT ? { location: { workspaceId: folderWorkspaceKey('ws-scout') } } : null
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: botOfSession reads only deps.store.getConversation(id).location.workspaceId.
+  setStructuredAgentSessionHost({ deps: { store } } as unknown as StructuredAgentSessionHost)
+}
 
 async function callMethod<T>(name: string, params: unknown, ctx: RpcContext): Promise<T> {
   const method = BOT_LARK_METHODS.find((m) => m.name === name)
@@ -102,6 +117,7 @@ describe('BOT_LARK_METHODS', () => {
       runtime: {
         larkHost: host,
         bots: {
+          assertEnabled: () => {},
           list: () => bots,
           update: async (id: string, updater: (saved: Bot) => Partial<Bot>) => {
             bots = bots.map((b) => (b.id === id ? { ...b, ...updater(b) } : b))
@@ -134,6 +150,7 @@ describe('BOT_LARK_METHODS', () => {
   }
 
   afterEach(async () => {
+    setStructuredAgentSessionHost(null)
     if (previousSecretStore) {
       Object.defineProperty(globalThis, SECRET_STORE_SLOT, previousSecretStore)
     } else {
@@ -208,6 +225,7 @@ describe('BOT_LARK_METHODS', () => {
       capabilities: { flags: { [ORCA_CLOUD_LARK_CONNECTOR_FLAG]: false }, refreshedAt: 1 }
     })
     try {
+      installBotChatSessions()
       const sampleParams: Record<string, unknown> = {
         'bots.lark.state': null,
         'bots.lark.startQr': { botId: 'bot-scout', region: 'feishu' },
@@ -223,16 +241,71 @@ describe('BOT_LARK_METHODS', () => {
         'bots.lark.checkApproval': { appId: APP_ID },
         'bots.lark.people': { appId: APP_ID, query: '' },
         'bots.lark.disconnect': { botId: 'bot-scout', appId: APP_ID },
-        'bots.lark.exportDiagnostics': { appId: APP_ID }
+        'bots.lark.exportDiagnostics': { appId: APP_ID },
+        'bots.lark.postOwner': {
+          callerSessionId: BOT_CHAT,
+          text: 'nightly check is green',
+          to: '@owner'
+        }
       }
-      expect(BOT_LARK_METHODS).toHaveLength(10)
+      // Every method states the input it takes: a new one that skips this map fails here.
+      expect(Object.keys(sampleParams).sort()).toEqual(BOT_LARK_METHODS.map((m) => m.name).sort())
       for (const method of BOT_LARK_METHODS) {
         const res = await callMethod(method.name, sampleParams[method.name], ctx)
-        expect(res, method.name).toEqual({ ok: false, error: BOT_LARK_OFF })
+        // The proactive post answers the connector switch in its own result shape; the rest use lark_off.
+        expect(res, method.name).toEqual(
+          method.name === 'bots.lark.postOwner'
+            ? { ok: false, refusal: 'connector_off' }
+            : { ok: false, error: BOT_LARK_OFF }
+        )
       }
     } finally {
       observeActiveTeamSession('/orca', profile.id, undefined)
     }
+  })
+
+  it('posts to the paired owner only from a bot chat on this host, never from another chat or a paired device', async () => {
+    installBotChatSessions()
+    const post = vi
+      .spyOn(host, 'postToBotOwner')
+      .mockResolvedValue({ ok: true, appId: APP_ID, chatId: 'oc_dm_ada' })
+    expect(
+      await callMethod(
+        'bots.lark.postOwner',
+        { callerSessionId: BOT_CHAT, text: 'nightly check is green', to: '@owner', appId: APP_ID },
+        ctx
+      )
+    ).toEqual({ ok: true, appId: APP_ID, chatId: 'oc_dm_ada' })
+    expect(post).toHaveBeenCalledWith({
+      botId: 'bot-scout',
+      text: 'nightly check is green',
+      to: '@owner',
+      appId: APP_ID
+    })
+
+    // A chat outside a bot's home, and a paired device (whose session ids name chats on another host).
+    await expect(
+      callMethod('bots.lark.postOwner', { callerSessionId: 'sess-elsewhere', text: 'hello' }, ctx)
+    ).rejects.toThrow("Run this from a bot's chat.")
+    await expect(
+      callMethod(
+        'bots.lark.postOwner',
+        { callerSessionId: BOT_CHAT, text: 'hello' },
+        { ...ctx, pairedDeviceId: 'device-phone' }
+      )
+    ).rejects.toThrow("Run this from a bot's chat.")
+    expect(post).toHaveBeenCalledTimes(1)
+
+    // The caller chat and non-empty text are required; the destination and app are named only when given.
+    const method = BOT_LARK_METHODS.find((entry) => entry.name === 'bots.lark.postOwner')
+    expect(method?.share).toBe('not-shared')
+    expect(BotLarkPostOwner.safeParse({ text: 'hello' }).success).toBe(false)
+    expect(BotLarkPostOwner.safeParse({ callerSessionId: BOT_CHAT, text: '   ' }).success).toBe(
+      false
+    )
+    expect(BotLarkPostOwner.safeParse({ callerSessionId: BOT_CHAT, text: 'hello' }).success).toBe(
+      true
+    )
   })
 
   it('runs startQr, pollQr (pending -> domain_switched -> save retry -> connected) and cancelQr', async () => {

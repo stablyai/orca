@@ -12,6 +12,8 @@ export type LarkDeliveryTarget = {
   chatId: string
   replyToMessageId?: string
   isGroup: boolean
+  /** The paired owner's open_id, when the DM's chat is not known yet: Lark opens the same p2p chat. */
+  ownerOpenId?: string
 }
 
 export type ActiveLarkTurnUi = LarkDeliveryTarget & {
@@ -39,6 +41,15 @@ export function buildConnectorAsker(routed: LarkRoutedMessage): ConnectorAsker {
 }
 
 const chatKey = (appId: string, chatId: string): string => `${appId}:${chatId}`
+
+/** A long answer whose summary card already posted and whose file step failed. The chat itself
+ *  answered, so a caller must not read this as a bad chat id and post the whole answer again. */
+export class LarkPartialAnswerError extends Error {
+  constructor(readonly reason: unknown) {
+    super(reason instanceof Error ? reason.message : String(reason))
+    this.name = 'LarkPartialAnswerError'
+  }
+}
 
 const isReplyInThreadRejection = (error: unknown): boolean =>
   error instanceof LarkApiError &&
@@ -83,7 +94,17 @@ export async function deliverLarkMessage(
   msgType: 'interactive' | 'file' | 'text',
   content: Record<string, unknown>,
   options: { replyInThreadDisabled?: Set<string>; uuid?: string } = {}
-): Promise<{ messageId: string }> {
+): Promise<{ messageId: string; chatId?: string }> {
+  // An owner DM whose chat id is not known yet: the owner's open_id addresses the same p2p chat.
+  if (target.ownerOpenId && !target.chatId) {
+    return client.sendMessage({
+      receiveIdType: 'open_id',
+      receiveId: target.ownerOpenId,
+      msgType,
+      content,
+      uuid: options.uuid
+    })
+  }
   const replyToMessageId = target.replyToMessageId
   if (!target.isGroup || !replyToMessageId) {
     return client.sendMessage({
@@ -153,34 +174,39 @@ export async function deliverLarkAnswer(
   markdown: string,
   footerText: string,
   options: { replyInThreadDisabled: Set<string>; uuid?: string }
-): Promise<void> {
+): Promise<{ chatId?: string }> {
   const delivery = prepareAnswerDelivery({ markdown, footerText })
   if (delivery.mode === 'card') {
-    await deliverLarkMessage(client, target, 'interactive', delivery.card, options)
-    return
+    return deliverLarkMessage(client, target, 'interactive', delivery.card, options)
   }
-  await deliverLarkMessage(client, target, 'interactive', delivery.summaryCard, {
+  const summary = await deliverLarkMessage(client, target, 'interactive', delivery.summaryCard, {
     replyInThreadDisabled: options.replyInThreadDisabled,
     uuid: options.uuid ? `${options.uuid}:card` : undefined
   })
-  const uploaded = await client.uploadFile({
-    fileName: delivery.fileName,
-    fileType: 'stream',
-    bytes: delivery.fileBytes
-  })
-  if (!uploaded.fileKey) {
-    throw new Error('Lark file upload returned no file key')
-  }
-  await deliverLarkMessage(
-    client,
-    target,
-    'file',
-    { file_key: uploaded.fileKey },
-    {
-      replyInThreadDisabled: options.replyInThreadDisabled,
-      uuid: options.uuid ? `${options.uuid}:file` : undefined
+  try {
+    const uploaded = await client.uploadFile({
+      fileName: delivery.fileName,
+      fileType: 'stream',
+      bytes: delivery.fileBytes
+    })
+    if (!uploaded.fileKey) {
+      throw new Error('Lark file upload returned no file key')
     }
-  )
+    await deliverLarkMessage(
+      client,
+      target,
+      'file',
+      { file_key: uploaded.fileKey },
+      {
+        replyInThreadDisabled: options.replyInThreadDisabled,
+        uuid: options.uuid ? `${options.uuid}:file` : undefined
+      }
+    )
+  } catch (error) {
+    // The card is in the chat already: a failure past this point must not look like a bad chat id.
+    throw new LarkPartialAnswerError(error)
+  }
+  return summary
 }
 
 export function notifyLarkDispatchFailed(

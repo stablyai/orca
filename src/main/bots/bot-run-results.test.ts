@@ -42,3 +42,48 @@ describe('a run answered together with another message', () => {
     expect(saved).toBe(true)
   })
 })
+
+describe('a run whose result goes to the owner’s Feishu DM', () => {
+  const result = (sessionId: string): BotRunResult =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deliverBotRunResult reads only these fields.
+    ({
+      automation: { id: 'auto-1', name: 'Nightly check', dtstart: 1 },
+      run: { id: 'run-1', trigger: 'scheduled' },
+      bot: { id: 'bot-scout', name: 'Scout', agent: 'claude' },
+      target: { runsIn: 'chat', resultsTo: 'feishu', letBotReact: false },
+      sessionId,
+      ended: { outcome: 'success', message: 'All green.' }
+    }) as BotRunResult
+
+  it('skips the proactive post when the run happened in that DM, which the mirror answers', async () => {
+    let posted = 0
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the deps this branch reads.
+    const deps = {
+      runsInOwnerDm: (sessionId: string) => sessionId === 'chat-owner-dm',
+      postToFeishuOwner: async () => {
+        posted += 1
+        return { ok: true }
+      }
+    } as unknown as BotRunDeliveryDependencies
+
+    const completion = await deliverBotRunResult(deps, result('chat-owner-dm'))
+    expect(completion.error).toBeUndefined()
+    expect(posted).toBe(0)
+  })
+
+  it('posts it anywhere else', async () => {
+    let posted = 0
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the deps this branch reads.
+    const deps = {
+      runsInOwnerDm: (sessionId: string) => sessionId === 'chat-owner-dm',
+      postToFeishuOwner: async () => {
+        posted += 1
+        return { ok: true }
+      }
+    } as unknown as BotRunDeliveryDependencies
+
+    const completion = await deliverBotRunResult(deps, result('chat-elsewhere'))
+    expect(completion.error).toBeUndefined()
+    expect(posted).toBe(1)
+  })
+})

@@ -16,6 +16,8 @@ import {
   type LarkRegistrationSession
 } from './lark-register-client'
 import { LarkRestClient } from './lark-rest-client'
+import { keptOwnerChatId } from './lark-owner-dm'
+import { larkAppRecordUpdate } from './lark-app-record'
 
 type UpdateBotRecord = (
   botId: string,
@@ -206,6 +208,7 @@ export async function saveAndConnectLarkApp(
     appSecret: string
     region: LarkRegion
     ownerOpenId?: string
+    ownerChatId?: string
     ownerName?: string
     tenantName?: string
     replaceAppId?: string
@@ -254,6 +257,13 @@ export async function saveAndConnectLarkApp(
     region: input.region,
     botId: input.botId,
     ownerOpenId,
+    ownerChatId: keptOwnerChatId({
+      requested: input.ownerChatId,
+      sameInstallation,
+      previousOwnerOpenId: existing?.ownerOpenId,
+      ownerOpenId,
+      existing
+    }),
     ownerName,
     tenantName,
     botOpenId: probe.botOpenId,
@@ -284,19 +294,7 @@ export async function saveAndConnectLarkApp(
     signal?.throwIfAborted()
   }
   const saved = storedMatches ? stored : await host.credentialStore.saveApp(credInput)
-  await updateBotRecord(input.botId, (existing) => ({
-    larkApps: [
-      ...(existing.larkApps ?? []).filter((entry) => entry.appId !== saved.appId),
-      {
-        appId: saved.appId,
-        region: saved.region,
-        ...(saved.botName ? { botName: saved.botName } : {}),
-        ...(saved.tenantName ? { tenantName: saved.tenantName } : {}),
-        ...(saved.ownerOpenId ? { ownerOpenId: saved.ownerOpenId } : {}),
-        ...(saved.ownerName ? { ownerName: saved.ownerName } : {})
-      }
-    ]
-  }))
+  await updateBotRecord(input.botId, larkAppRecordUpdate(saved))
   await host.connectAppWithRetry(saved)
   const pairingCode = !ownerOpenId ? host.router.ensurePairingCode(saved.appId) : undefined
   const states = await host.listAppStates(input.botId)

@@ -66,6 +66,10 @@ export function formatAutomationResultsTo(
     const closed = inChat ? closedChatText(inChat, thisChat, false, home) : ''
     return `results to: none (it stays in the run's conversation)${closed}`
   }
+  if (resultsTo === 'feishu') {
+    const closed = inChat ? closedChatText(inChat, thisChat, true, home) : ''
+    return `results to: your Feishu DM${closed}`
+  }
   if (!inChat) {
     return `results to: ${home}`
   }
