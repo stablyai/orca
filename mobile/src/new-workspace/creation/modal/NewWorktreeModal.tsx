@@ -125,7 +125,8 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const hostPlatform = repoServer ? desktopPlatform : repoRuntime.hostPlatform
   const selectedRepoConnectionId = group ? null : (selectedRepo?.connectionId ?? null)
   const executionTarget = useNewWorkspaceExecutionTarget({
-    client,
+    ...formHost,
+    hostId,
     connectionId: selectedRepoConnectionId,
     repoId: group ? undefined : selectedRepo?.id,
     ready: group != null || repoCatalog.selectionSettled,
@@ -175,7 +176,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const agentSelection = useNewWorkspaceAgentSelection({
     visible,
     runtimeSettings: runtime.runtimeSettings,
-    detectedAgentIds: executionTarget.detectedAgentIds
+    detection: executionTarget.agentDetection
   })
   const retiredNamesRefreshKey = useMemo(
     () => buildRetiredWorktreeNamesRefreshKey(existingWorktreePaths),
@@ -196,7 +197,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     setAgentOverridden: agentSelection.setAgentOverridden,
     runtimeSettings: runtime.runtimeSettings,
     setRuntimeSettings: runtime.setRuntimeSettings,
-    detectedAgentIds: executionTarget.detectedAgentIds,
+    detectedAgentIds: executionTarget.agentDetection.ids,
     sshGate: executionTarget.sshGate,
     composer,
     note,
@@ -283,6 +284,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const needsSetupChoice = Boolean(setupScript.setupCommand) && setupScript.setupRunPolicy === 'ask'
   const canCreate =
     selectedRepo != null &&
+    agentSelection.canCreateWithAgent &&
     !createSubmit.creating &&
     !executionTarget.sshGate.requiresConnection &&
     (!needsSetupChoice || setupScript.setupDecisionChoice != null)
@@ -343,6 +345,9 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         sshGate={executionTarget.sshGate}
         composer={composer}
         selectedAgent={agentSelection.selectedAgent}
+        agentDetectionNotice={
+          agentSelection.picker.selectedId ? undefined : agentSelection.picker.notice
+        }
         showAdvanced={showOptions}
         note={note}
         setupCommand={setupScript.setupCommand}
@@ -392,8 +397,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         groupPickerItems={groupPick.options}
         selectedProjectId={groupPick.pickedName ? groupPick.selectedOptionId : selectedProjectId}
         runTargetPickerItems={runTargetPickerItems}
-        pickerAgentOptions={agentSelection.pickerAgentOptions}
-        selectedAgent={agentSelection.selectedAgent}
+        agentPicker={agentSelection.picker}
         setupTrustPrompt={createSubmit.setupTrustPrompt}
         creating={createSubmit.creating}
         onSourceRepoChange={(repo) => selectRepo(repo, false)}
@@ -407,10 +411,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
           composer.handleClearSmartNameSelection()
           groupPick.pick(picked)
         }}
-        onAgentChange={lockWith((agent) => {
-          agentSelection.setAgentOverridden(true)
-          agentSelection.setSelectedAgent(agent)
-        })}
+        onAgentChange={lockWith(agentSelection.selectAgent)}
         onTransitionToForm={() => navigation.transitionDrawer('form')}
         onApproveSetupTrust={(alwaysTrust) => void createSubmit.approveSetupTrust(alwaysTrust)}
         onSkipSetupTrust={createSubmit.skipSetupTrust}
