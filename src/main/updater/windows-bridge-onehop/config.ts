@@ -32,6 +32,9 @@ export const WINDOWS_BRIDGE_ONEHOP_CHECK_TIMEOUT_MS = 15_000
 /** Give up on download if no progress bytes arrive for this long (stall / no-progress timeout). */
 export const WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_STALL_TIMEOUT_MS = 30_000
 
+/** Cap for post-download hash + Authenticode verification once all bytes have transferred. */
+export const WINDOWS_BRIDGE_ONEHOP_VERIFY_TIMEOUT_MS = 2 * 60_000
+
 /** Hard overall ceiling for download + signature verification even if bytes keep trickling in. */
 export const WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_MAX_DURATION_MS = 10 * 60_000
 
@@ -121,17 +124,18 @@ export function createDownloadProgressTracker(): (progress: {
   return (progress) => {
     const hasKnownTotal =
       typeof progress.total === 'number' && Number.isFinite(progress.total) && progress.total > 0
+    const hasTransferred =
+      typeof progress.transferred === 'number' && Number.isFinite(progress.transferred)
+    // Only mark complete when total > 0 and transferred >= total; electron-updater's differential
+    // _flush() emits { total: 0, transferred: 0, percent: 100 } before falling back to full download.
     const isComplete =
-      (hasKnownTotal &&
-        typeof progress.transferred === 'number' &&
-        Number.isFinite(progress.transferred) &&
-        progress.transferred >= (progress.total ?? 0)) ||
-      (Number.isFinite(progress.percent) && progress.percent >= 100)
+      hasKnownTotal && hasTransferred && (progress.transferred ?? 0) >= (progress.total ?? 0)
 
     let changed = false
-    if (typeof progress.transferred === 'number' && Number.isFinite(progress.transferred)) {
-      if (progress.transferred !== lastTransferred) {
-        lastTransferred = progress.transferred
+    if (hasTransferred) {
+      const transferred = progress.transferred ?? 0
+      if (transferred !== lastTransferred && (transferred > 0 || lastTransferred !== null)) {
+        lastTransferred = transferred
         changed = true
       }
     } else if (Number.isFinite(progress.percent) && progress.percent !== lastPercent) {
@@ -175,6 +179,7 @@ export type OneHopRunnerDeps<
   ) => void
   checkTimeoutMs?: number
   downloadStallTimeoutMs?: number
+  verifyTimeoutMs?: number
   downloadMaxDurationMs?: number
   checkWindowDelayMs?: number
   installHandoffTimeoutMs?: number

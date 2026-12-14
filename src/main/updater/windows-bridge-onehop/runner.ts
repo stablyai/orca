@@ -9,6 +9,7 @@ import {
   WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_MAX_DURATION_MS,
   WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_STALL_TIMEOUT_MS,
   WINDOWS_BRIDGE_ONEHOP_INSTALL_HANDOFF_TIMEOUT_MS,
+  WINDOWS_BRIDGE_ONEHOP_VERIFY_TIMEOUT_MS,
   type OneHopRunnerDeps
 } from './config'
 import type { FinishingUpdateWindowHandle } from './finishing-window'
@@ -31,6 +32,7 @@ export async function runWindowsBridgeOneHop<
   const checkTimeoutMs = deps.checkTimeoutMs ?? WINDOWS_BRIDGE_ONEHOP_CHECK_TIMEOUT_MS
   const downloadStallTimeoutMs =
     deps.downloadStallTimeoutMs ?? WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_STALL_TIMEOUT_MS
+  const verifyTimeoutMs = deps.verifyTimeoutMs ?? WINDOWS_BRIDGE_ONEHOP_VERIFY_TIMEOUT_MS
   const downloadMaxDurationMs =
     deps.downloadMaxDurationMs ?? WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_MAX_DURATION_MS
   const checkWindowDelayMs = deps.checkWindowDelayMs ?? WINDOWS_BRIDGE_ONEHOP_CHECK_WINDOW_DELAY_MS
@@ -228,6 +230,7 @@ export async function runWindowsBridgeOneHop<
     armCeilingTimer(downloadMaxDurationMs)
     ensureFinishingWindow('Downloading update, please wait...', null)
     const trackDownloadProgress = createDownloadProgressTracker()
+    let inVerifyPhase = false
     const progressHandler = (progress: {
       percent: number
       total?: number
@@ -238,9 +241,12 @@ export async function runWindowsBridgeOneHop<
       }
       const transition = trackDownloadProgress(progress)
       if (transition === 'complete') {
-        clearTimeout(phaseTimer ?? undefined)
-        phaseTimer = null
+        if (!inVerifyPhase) {
+          inVerifyPhase = true
+          armPhaseTimer(verifyTimeoutMs)
+        }
       } else if (transition === 'progressed') {
+        inVerifyPhase = false
         armPhaseTimer(downloadStallTimeoutMs)
       }
       if (Number.isFinite(progress.percent)) {
