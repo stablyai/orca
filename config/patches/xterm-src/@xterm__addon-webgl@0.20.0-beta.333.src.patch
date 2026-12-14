@@ -410,10 +410,18 @@ index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..594d5e58b8b3725c4cde66e599fdc37d
  
    public setDimensions(dimensions: IRenderDimensions): void {
 diff --git a/src/RectangleRenderer.ts b/src/RectangleRenderer.ts
-index eebfda3b3df9b4c8cefcc6a64692053ed5eaeefa..5d0e86b0b0fc42ab5ac8a58aad4a51870389fdf7 100644
+index eebfda3b3df9b4c8cefcc6a64692053ed5eaeefa..6402bd4e3797ae4235e10d141c63c926d2bda249 100644
 --- a/src/RectangleRenderer.ts
 +++ b/src/RectangleRenderer.ts
-@@ -147,7 +147,14 @@ export class RectangleRenderer extends Disposable {
+@@ -83,6 +83,7 @@ export class RectangleRenderer extends Disposable {
+   private _bgFloat!: Float32Array;
+   private _cursorFloat!: Float32Array;
+ 
++  private _backgroundsValid = false;
+   private _vertices: Vertices = new Vertices();
+   private _verticesCursor: Vertices = new Vertices();
+ 
+@@ -147,7 +148,14 @@ export class RectangleRenderer extends Disposable {
      }));
    }
  
@@ -429,7 +437,7 @@ index eebfda3b3df9b4c8cefcc6a64692053ed5eaeefa..5d0e86b0b0fc42ab5ac8a58aad4a5187
      this._renderVertices(this._vertices);
    }
  
-@@ -155,8 +162,14 @@ export class RectangleRenderer extends Disposable {
+@@ -155,8 +163,14 @@ export class RectangleRenderer extends Disposable {
      this._renderVertices(this._verticesCursor);
    }
  
@@ -446,7 +454,7 @@ index eebfda3b3df9b4c8cefcc6a64692053ed5eaeefa..5d0e86b0b0fc42ab5ac8a58aad4a5187
  
      gl.useProgram(this._program);
  
-@@ -164,10 +177,12 @@ export class RectangleRenderer extends Disposable {
+@@ -164,10 +178,12 @@ export class RectangleRenderer extends Disposable {
  
      gl.uniformMatrix4fv(this._projectionLocation, false, PROJECTION_MATRIX);
  
@@ -463,7 +471,58 @@ index eebfda3b3df9b4c8cefcc6a64692053ed5eaeefa..5d0e86b0b0fc42ab5ac8a58aad4a5187
    }
  
    public handleResize(): void {
-@@ -226,7 +241,9 @@ export class RectangleRenderer extends Disposable {
+@@ -196,12 +212,38 @@ export class RectangleRenderer extends Disposable {
+     );
+   }
+ 
+-  public updateBackgrounds(model: IRenderModel): void {
++  public invalidateBackgrounds(): void {
++    this._backgroundsValid = false;
++  }
++
++  private _firstRectangleAt(row: number): number {
++    // Rectangle zero clears the viewport. The remaining positions are sorted, normalized Float32 values.
++    const y = Math.fround(row / this._terminal.rows);
++    let low = 1;
++    let high = this._vertices.count;
++    while (low < high) {
++      const mid = (low + high) >>> 1;
++      if (this._vertices.attributes[mid * INDICES_PER_RECTANGLE + 1] < y) {
++        low = mid + 1;
++      } else {
++        high = mid;
++      }
++    }
++    return low;
++  }
++
++  public updateBackgrounds(model: IRenderModel, first: number, last: number): void {
+     const terminal = this._terminal;
+     const vertices = this._vertices;
+ 
+-    // Declare variable ahead of time to avoid garbage collection
+-    let rectangleCount = 1;
++    if (!this._backgroundsValid) {
++      first = 0;
++      last = terminal.rows - 1;
++    }
++    let rectangleCount = first === 0 ? 1 : this._firstRectangleAt(first);
++    const suffix = last === terminal.rows - 1 ? vertices.count : this._firstRectangleAt(last + 1);
++    // If the edit shifts later rectangles, rebuild the suffix in the same pass.
++    let end = last;
+     let y: number;
+     let x: number;
+     let currentStartX: number;
+@@ -214,7 +256,7 @@ export class RectangleRenderer extends Disposable {
+     let inverse: boolean;
+     let offset: number;
+ 
+-    for (y = 0; y < terminal.rows; y++) {
++    for (y = first; y <= end; y++) {
+       currentStartX = -1;
+       currentBg = 0;
+       currentFg = 0;
+@@ -226,7 +268,9 @@ export class RectangleRenderer extends Disposable {
          inverse = !!(fg & FgFlags.INVERSE);
          if (bg !== currentBg || (fg !== currentFg && (currentInverse || inverse))) {
            // A rectangle needs to be drawn if going from non-default to another color
@@ -474,7 +533,7 @@ index eebfda3b3df9b4c8cefcc6a64692053ed5eaeefa..5d0e86b0b0fc42ab5ac8a58aad4a5187
              offset = rectangleCount++ * INDICES_PER_RECTANGLE;
              this._updateRectangle(vertices, offset, currentFg, currentBg, currentStartX, x, y);
            }
-@@ -237,7 +254,7 @@ export class RectangleRenderer extends Disposable {
+@@ -237,11 +281,18 @@ export class RectangleRenderer extends Disposable {
          }
        }
        // Finish rectangle if it's still going
@@ -483,6 +542,17 @@ index eebfda3b3df9b4c8cefcc6a64692053ed5eaeefa..5d0e86b0b0fc42ab5ac8a58aad4a5187
          offset = rectangleCount++ * INDICES_PER_RECTANGLE;
          this._updateRectangle(vertices, offset, currentFg, currentBg, currentStartX, terminal.cols, y);
        }
++      if (y === last && suffix < vertices.count) {
++        if (rectangleCount === suffix) {
++          return;
++        }
++        end = terminal.rows - 1;
++      }
+     }
++    this._backgroundsValid = true;
+     vertices.count = rectangleCount;
+   }
+ 
 diff --git a/src/TextureAtlas.ts b/src/TextureAtlas.ts
 index bad0be5dade246bc3b0003265e18e8991eb58e9e..0cde4f4d8f037eedaf3d7a58c6c8790efa5e5e73 100644
 --- a/src/TextureAtlas.ts
@@ -1061,7 +1131,7 @@ index bfd6fd76cebe8f55dce7bfad5406d4f7cd184320..dc31998bae93ad3efa7bb134bb8a506e
    /**
     * Incremented whenever cached glyph texture page mappings may be stale, such as after atlas page
 diff --git a/src/WebglRenderer.ts b/src/WebglRenderer.ts
-index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..625baaf8bab6c77fd4dcdbb4bdeb182f52ad59db 100644
+index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..932920f4bb31020956f76eb8201300125768b985 100644
 --- a/src/WebglRenderer.ts
 +++ b/src/WebglRenderer.ts
 @@ -130,6 +130,9 @@ export class WebglRenderer extends Disposable implements IRenderer {
@@ -1083,7 +1153,15 @@ index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..625baaf8bab6c77fd4dcdbb4bdeb182f
      this._glyphRenderer.value?.setAtlas(this._charAtlas);
    }
  
-@@ -393,21 +396,39 @@ export class WebglRenderer extends Disposable implements IRenderer {
+@@ -338,6 +341,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
+    */
+   private _clearModel(clearGlyphRenderer: boolean): void {
+     this._model.clear();
++    this._rectangleRenderer.value?.invalidateBackgrounds();
+     if (clearGlyphRenderer) {
+       this._glyphRenderer.value?.clear();
+     }
+@@ -393,21 +397,39 @@ export class WebglRenderer extends Disposable implements IRenderer {
        this._updateModel(start, end);
      }
  
@@ -1132,7 +1210,7 @@ index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..625baaf8bab6c77fd4dcdbb4bdeb182f
      this._glyphRenderer.value.render(this._model);
      if (!this._cursorBlinkStateManager.value || this._cursorBlinkStateManager.value.isCursorVisible) {
        this._rectangleRenderer.value.renderCursor();
-@@ -463,24 +484,31 @@ export class WebglRenderer extends Disposable implements IRenderer {
+@@ -463,24 +485,31 @@ export class WebglRenderer extends Disposable implements IRenderer {
        !this._coreService.isCursorHidden &&
        (!this._cursorBlinkStateManager.value || this._cursorBlinkStateManager.value.isCursorVisible);
      this._model.cursor = undefined;
@@ -1167,7 +1245,7 @@ index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..625baaf8bab6c77fd4dcdbb4bdeb182f
        isCursorRow = cursorY === row;
        skipJoinedCheckUntilX = 0;
        joinedRanges = this._characterJoinerService.getJoinedCharacters(row);
-@@ -575,7 +603,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
+@@ -575,7 +604,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
          }
  
          if (code !== NULL_CELL_CODE) {
@@ -1176,7 +1254,7 @@ index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..625baaf8bab6c77fd4dcdbb4bdeb182f
          }
  
          // Nothing has changed, no updates needed
-@@ -586,7 +614,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
+@@ -586,7 +615,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
            continue;
          }
  
@@ -1185,7 +1263,7 @@ index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..625baaf8bab6c77fd4dcdbb4bdeb182f
  
          // Flag combined chars with a bit mask so they're easily identifiable
          if (chars.length > 1) {
-@@ -616,9 +644,43 @@ export class WebglRenderer extends Disposable implements IRenderer {
+@@ -616,10 +645,44 @@ export class WebglRenderer extends Disposable implements IRenderer {
            x--; // Go back to the previous update cell for next iteration
          }
        }
@@ -1203,6 +1281,7 @@ index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..625baaf8bab6c77fd4dcdbb4bdeb182f
        this._setRowBlinkState(y, rowHasBlinkingCells);
      }
 -    if (modelUpdated) {
+-      this._rectangleRenderer.value!.updateBackgrounds(this._model);
 +    // Orca: partial-row refreshes that omit viewportRelativeCursorY previously left _model.cursor
 +    // undefined and wiped bar/underline/outline cursor vertices on updateCursor().
 +    if (
@@ -1227,9 +1306,10 @@ index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..625baaf8bab6c77fd4dcdbb4bdeb182f
 +    }
 +    if (lastChangedRow !== -1) {
 +      this._glyphRenderer.value!.markRowsDirty(firstChangedRow, lastChangedRow, gapStart, gapEnd);
-       this._rectangleRenderer.value!.updateBackgrounds(this._model);
++      this._rectangleRenderer.value!.updateBackgrounds(this._model, firstChangedRow, lastChangedRow);
      }
      this._rectangleRenderer.value!.updateCursor(this._model);
+     this._updateTextBlinkState();
 diff --git a/src/WebglUtils.ts b/src/WebglUtils.ts
 index 9944c6bd34157a52806851be8d48beb615949959..51e12e0ea9fb9eca3320ef2817cfb77b8164aa22 100644
 --- a/src/WebglUtils.ts
