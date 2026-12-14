@@ -1,3 +1,7 @@
+import {
+  hoveredRichMarkdownHistory,
+  subscribeRichMarkdownHistory
+} from '@/components/editor/rich-markdown/viewport/rich-markdown-history'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { cn } from '@/lib/class-names'
@@ -43,9 +47,10 @@ function getAppHistoryAvailability(state = useAppStore.getState()): HistorySwipe
   if (selectWorktreeCreationSurfaceShown(state) || !canNavigateWorktreeHistory(state)) {
     return { back: false, forward: false }
   }
+  const history = hoveredRichMarkdownHistory()
   return {
-    back: canGoBackWorktreeHistory(state),
-    forward: canGoForwardWorktreeHistory(state)
+    back: canGoBackWorktreeHistory(state) || !!history?.canNavigate('back'),
+    forward: canGoForwardWorktreeHistory(state) || !!history?.canNavigate('forward')
   }
 }
 
@@ -106,6 +111,7 @@ function MacHistorySwipeIndicator(): React.JSX.Element | null {
       window.api.ui.setHistorySwipeAvailability(next)
     }
     sync()
+    const unsubscribeHistory = subscribeRichMarkdownHistory(sync)
     const unsubscribeStore = useAppStore.subscribe((state, prev) => {
       if (didAvailabilityInputsChange(state, prev)) {
         sync(state)
@@ -134,6 +140,7 @@ function MacHistorySwipeIndicator(): React.JSX.Element | null {
     })
     return () => {
       clearHideTimer()
+      unsubscribeHistory()
       unsubscribeStore()
       unsubscribe()
     }

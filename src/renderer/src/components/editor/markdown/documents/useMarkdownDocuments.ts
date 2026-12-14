@@ -1,3 +1,4 @@
+import { captureRichMarkdownLink } from '../../rich-markdown/viewport/rich-markdown-history'
 import { toast } from 'sonner'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
@@ -209,31 +210,29 @@ export function useMarkdownDocuments(
         return
       }
 
-      if (options.anchor || activeFile.mode === 'markdown-preview' || viewMode === 'preview') {
-        // Preserve the reading surface; fragments only choose a heading within it.
-        openMarkdownPreview(
-          {
-            filePath: document.filePath,
-            relativePath: document.relativePath,
-            worktreeId,
-            language: 'markdown',
-            runtimeEnvironmentId: acquisition.provenance.generation.route.runtimeEnvironmentId,
-            operationProvenance: acquisition.provenance
-          },
-          { anchor: options.anchor }
-        )
-        return
-      }
-
-      openFile({
+      const file = {
         filePath: document.filePath,
         relativePath: document.relativePath,
         worktreeId,
         language: 'markdown',
         runtimeEnvironmentId: acquisition.provenance.generation.route.runtimeEnvironmentId,
-        operationProvenance: acquisition.provenance,
-        mode: 'edit'
-      })
+        operationProvenance: acquisition.provenance
+      }
+      if (
+        (options.anchor && viewMode !== 'rich') ||
+        activeFile.mode === 'markdown-preview' ||
+        viewMode === 'preview'
+      ) {
+        openMarkdownPreview(file, { anchor: options.anchor })
+        return
+      }
+
+      const record = viewMode === 'rich' ? captureRichMarkdownLink(activeFile.id) : undefined
+      const fileId = openFile({ ...file, mode: 'edit' })
+      record?.(fileId)
+      if (options.anchor) {
+        appStoreActions.setPendingMarkdownAnchor({ fileId, anchor: options.anchor })
+      }
     },
     [
       activeFile,

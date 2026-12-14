@@ -1,6 +1,8 @@
 import type { Editor, EditorEvents } from '@tiptap/core'
 import type { EditorView } from '@tiptap/pm/view'
 
+import { RichMarkdownHistory } from './rich-markdown-history'
+
 type Scroll = () => void
 type Handoff = { source: EventTarget | null; top: number; left: number; id: number }
 const owners = new WeakMap<HTMLElement, RichMarkdownViewport>()
@@ -29,7 +31,8 @@ export function richMarkdownViewport(container: HTMLElement) {
 
 export function scrollRichMarkdownElementIntoView(
   element: HTMLElement,
-  options: ScrollIntoViewOptions
+  options: ScrollIntoViewOptions,
+  recordJump = true
 ): void {
   let container = element.parentElement
   while (container && !owners.has(container)) {
@@ -43,6 +46,9 @@ export function scrollRichMarkdownElementIntoView(
   const viewport = richMarkdownViewport(scrollContainer)
   viewport.scroll(() => {
     if (viewport.current() && scrollContainer.contains(element)) {
+      if (recordJump) {
+        owners.get(scrollContainer)?.history.recordJump()
+      }
       element.scrollIntoView(options)
     }
   })
@@ -55,12 +61,15 @@ export function handleRichMarkdownViewportReveal(view: EditorView, reason?: stri
 export function attachRichMarkdownViewport(
   editor: Editor,
   root: HTMLElement,
-  container: HTMLElement
+  container: HTMLElement,
+  tabId: string,
+  cacheKey: string
 ): () => void {
-  return new RichMarkdownViewport(editor, root, container).retire
+  return new RichMarkdownViewport(editor, root, container, tabId, cacheKey).retire
 }
 
 class RichMarkdownViewport {
+  readonly history: RichMarkdownHistory
   private active = true
   private pending: Handoff | null = null
   private methodDepth = 0
@@ -76,7 +85,9 @@ class RichMarkdownViewport {
   constructor(
     private editor: Editor,
     private root: HTMLElement,
-    private container: HTMLElement
+    private container: HTMLElement,
+    tabId: string,
+    cacheKey: string
   ) {
     this.view = editor.view
     this.dom = this.view.dom
@@ -98,6 +109,9 @@ class RichMarkdownViewport {
     })
     owners.set(container, this)
     views.set(this.view, this)
+    this.history = new RichMarkdownHistory(tabId, cacheKey, root, container, (top) => {
+      this.scroll(() => container.scrollTo({ top, behavior: 'instant' }))
+    })
     this.channel.port1.onmessage = (event: MessageEvent<number>) => {
       if (this.pending?.id === event.data) {
         this.pending = null
@@ -214,6 +228,7 @@ class RichMarkdownViewport {
   }
 
   retire = (): void => {
+    this.history.dispose()
     this.active = false
     this.pending = null
     if (owners.get(this.container) === this) {
