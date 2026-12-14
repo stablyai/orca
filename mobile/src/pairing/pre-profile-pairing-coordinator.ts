@@ -118,10 +118,21 @@ export function startPreProfilePairing(args: {
     clients.clear()
   }
 
-  timer = setTimeout(() => {
-    timedOut = true
-    dispose()
-  }, args.timeoutMs)
+  // Re-armed by every pairing stage: a slow relay dial must not consume the commit's budget.
+  const armDeadline = (): void => {
+    if (disposed) {
+      return
+    }
+    if (timer) {
+      clearTimeout(timer)
+    }
+    timer = setTimeout(() => {
+      timedOut = true
+      dispose()
+    }, args.timeoutMs)
+  }
+
+  armDeadline()
 
   let savedJournalId: string | null = null
   const result = runPairing(
@@ -130,6 +141,7 @@ export function startPreProfilePairing(args: {
     dependencies,
     clients,
     () => disposed,
+    armDeadline,
     (journalId) => {
       savedJournalId = journalId
     }
@@ -169,6 +181,7 @@ async function runPairing(
   dependencies: Dependencies,
   clients: Set<PairingCandidateClient>,
   isDisposed: () => boolean,
+  onProgress: () => void,
   onJournalSaved: (journalId: string) => void
 ): Promise<{ hostId: string }> {
   assertMobilePairingOffer(offer)
@@ -242,6 +255,7 @@ async function runPairing(
   }
   const winner = await racePairingWithLastResort(candidates, direct.lastResort, isDisposed)
   log('success', 'Pairing path selected', `winner: ${winner.path}`)
+  onProgress()
   assertPairingActive(isDisposed)
 
   if (!journal) {
@@ -254,6 +268,7 @@ async function runPairing(
       status: winner.status,
       log,
       isDisposed,
+      onProgress,
       dependencies
     })
   }
@@ -271,6 +286,7 @@ async function runPairing(
     reqId: journal.metadata.installReqId,
     newResumeTokenHash: journal.metadata.pendingResumeTokenHash
   })
+  onProgress()
   if (isPairingRelayRpcUnavailable(provision)) {
     if (winner.path !== 'direct') {
       throw new Error('relay pairing RPC unavailable after relay path authentication')
@@ -287,6 +303,7 @@ async function runPairing(
       journalId: journal.metadata.journalId,
       log,
       isDisposed,
+      onProgress,
       dependencies
     })
   }
@@ -294,6 +311,7 @@ async function runPairing(
   const endpointsReply = await relayPairingEndpointsRead.request(winner.client, {
     installReqId: journal.metadata.installReqId
   })
+  onProgress()
   const endpoints = relayPairingEndpointsRead.interpret(endpointsReply)
   assertCommittedInstall(endpoints.installStatus, installed)
   if (!endpoints.relay) {
@@ -310,6 +328,7 @@ async function runPairing(
     status: winner.status,
     log,
     isDisposed,
+    onProgress,
     dependencies
   })
 }
