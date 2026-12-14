@@ -1,4 +1,6 @@
-import React, { memo } from 'react'
+import React, { memo, useMemo, useState } from 'react'
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotWorkspaceActivityStatus } from './use-bot-home-status'
 import { WORKTREE_CARD_SURFACE_CLASS_NAME } from '@/components/sidebar/workspace-card/surface/worktree-card-surface'
 import { useTranslate } from '@/i18n/use-translate'
@@ -8,7 +10,7 @@ import {
   WindowMarkerBadge
 } from '@/components/window-ownership/WindowMarkerBadge'
 import {
-  getWorkspaceMarkerWindowKey,
+  getSidebarWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
 } from '@/lib/workspace/ownership/window-ownership-index'
 import { cn } from '@/lib/class-names'
@@ -32,10 +34,45 @@ import {
 } from './bot-avatar-status-badge'
 import { BotAvatar } from './BotAvatar'
 import { BotGroupFaces } from './BotGroupFaces'
+import { BotGroupContextMenuBody, BotRowContextMenuBody } from './BotRowContextMenu'
+import { BotTeamShareDialogHost } from './team-share/BotTeamShareDialogHost'
 
 export type BotSearchEntry =
   | { kind: 'bot'; id: string; bot: Bot; home: FolderWorkspace }
   | { kind: 'group'; id: string; group: BotGroup; home: FolderWorkspace }
+
+export type BotSearchResultMenuActions = {
+  onRename: (entryId: string) => void
+  onShareBot?: (bot: Bot) => void
+  onManageGroupMembers: (group: BotGroup) => void
+}
+
+/** Owns search result menu callbacks and the Share dialog so it survives search dismissal. */
+export function useBotSearchMenuActions({
+  onRenameEntry,
+  onManageGroupMembers
+}: {
+  onRenameEntry: (entryId: string) => void
+  onManageGroupMembers: (group: BotGroup) => void
+}): { menuActions: BotSearchResultMenuActions; shareDialog: React.JSX.Element | null } {
+  const [sharingBot, setSharingBot] = useState<Bot | null>(null)
+  const sharingOffered = useTeamSharingOffered()
+  if (!sharingOffered && sharingBot !== null) {
+    setSharingBot(null)
+  }
+  const menuActions = useMemo<BotSearchResultMenuActions>(
+    () => ({
+      onRename: onRenameEntry,
+      onShareBot: sharingOffered ? setSharingBot : undefined,
+      onManageGroupMembers
+    }),
+    [onRenameEntry, sharingOffered, onManageGroupMembers]
+  )
+  const shareDialog = sharingBot ? (
+    <BotTeamShareDialogHost bot={sharingBot} onClose={() => setSharingBot(null)} />
+  ) : null
+  return { menuActions, shareDialog }
+}
 
 // Find's match color; contrast on both themes: dark text on a light tint, light text on a dim one.
 const MARK_CLASS = 'rounded-[2px] bg-search-match/45 text-foreground dark:bg-search-match/25'
@@ -67,29 +104,29 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
   match,
   purposeLine,
   botsById,
-  onSelect
+  onSelect,
+  menuActions
 }: {
   match: BotSearchMatch<BotSearchEntry>
   purposeLine: string | null
   botsById: ReadonlyMap<string, Bot>
   onSelect: (entry: BotSearchEntry) => void
+  menuActions: BotSearchResultMenuActions
 }): React.JSX.Element {
   const t = useTranslate()
   const ownershipIndex = useWindowOwnershipIndex()
   const { entry, nameRanges, purpose } = match
-  const markerWindowKey =
-    entry.kind === 'bot'
-      ? getWorkspaceMarkerWindowKey(
-          folderWorkspaceKey(entry.home.id),
-          entry.bot.hostId,
-          ownershipIndex
-        )
-      : null
+  const menuWindowKey = getSidebarWorkspaceMarkerWindowKey(
+    folderWorkspaceKey(entry.home.id),
+    entry.kind === 'bot' ? entry.bot.hostId : entry.group.hostId,
+    ownershipIndex
+  )
+  const markerWindowKey = entry.kind === 'bot' ? menuWindowKey : null
   const name = entry.kind === 'bot' ? entry.bot.name : entry.group.name
   const paused = entry.kind === 'bot' && entry.bot.paused
   const snippet = purpose ? botPurposeSnippet(purpose.text, purpose.ranges) : null
   const detail = snippet ? <Marked text={snippet.text} ranges={snippet.ranges} /> : purposeLine
-  return (
+  const trigger = (
     <button
       type="button"
       data-bot-search-result={entry.id}
@@ -172,6 +209,30 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
         ) : null}
       </span>
     </button>
+  )
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>{trigger}</ContextMenuTrigger>
+      <ContextMenuContent className={menuWindowKey ? 'w-56' : 'w-52'}>
+        {entry.kind === 'bot' ? (
+          <BotRowContextMenuBody
+            bot={entry.bot}
+            home={entry.home}
+            windowKey={menuWindowKey}
+            onRename={() => menuActions.onRename(entry.id)}
+            onShare={menuActions.onShareBot ? () => menuActions.onShareBot?.(entry.bot) : undefined}
+          />
+        ) : (
+          <BotGroupContextMenuBody
+            group={entry.group}
+            home={entry.home}
+            windowKey={menuWindowKey}
+            onRename={() => menuActions.onRename(entry.id)}
+            onManageMembers={() => menuActions.onManageGroupMembers(entry.group)}
+          />
+        )}
+      </ContextMenuContent>
+    </ContextMenu>
   )
 })
 
