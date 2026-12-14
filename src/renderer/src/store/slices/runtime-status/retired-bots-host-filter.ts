@@ -24,7 +24,7 @@ export type BotsMenuListsHost = (hostId: ExecutionHostId) => boolean
 export function readBotsMenuListsHost(
   environments: readonly ManagedOrcadEnvironmentSummary[]
 ): BotsMenuListsHost {
-  const running = new Set(
+  const running = new Set<ExecutionHostId>(
     [...readBots(), ...readBotGroups()]
       .map((owner) => owner.hostId)
       .filter((hostId) => !isSharedBotHost(hostId))
