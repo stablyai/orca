@@ -76,9 +76,11 @@ export function getBotProjectDisabledSkills(
 /** Resolves a bot session's project envVars. Never seals owner secrets into long-lived bot processes. */
 export async function resolveBotSessionEnv(
   bot: Pick<Bot, 'id' | 'projectId' | 'projectSecretGrants' | 'skillProjects'> | null,
-  store: BotProjectRuntimeEnvStore | undefined
+  store: BotProjectRuntimeEnvStore | undefined,
+  provider: string
 ): Promise<Record<string, string>> {
-  if (!bot?.projectId) {
+  // Match Gateway discovery: project variables must not redirect the CLI or supply secrets.
+  if (provider === 'openclaw' || !bot?.projectId) {
     return {}
   }
   const resolved = await resolveBotProjectRuntimeEnv({

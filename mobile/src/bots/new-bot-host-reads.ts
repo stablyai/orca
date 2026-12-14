@@ -1,5 +1,6 @@
 // What New bot asks the chosen computer: its agent choices, and its Orca account.
 import * as z from 'zod'
+import { GatewayAgentId } from '../../../src/shared/bots/bot-record-schemas'
 import {
   forgetSettledBotOfferRead,
   sharedBotOfferRead,
@@ -15,6 +16,21 @@ import {
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
+
+const gatewayAgentRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bots.openclaw.agents',
+    method: 'bots.openclaw.agents',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('openclaw-agents', z.looseObject({ agents: z.array(GatewayAgentId) }))
+  })
+)
+
+export async function readGatewayAgents(client: RpcClient): Promise<string[]> {
+  const { agents } = gatewayAgentRead.interpret(await gatewayAgentRead.request(client))
+  return [...new Set(agents)]
+}
 
 const botAgentChoicesRead = bindDeferredRpcOperation(
   defineRpcOperation({

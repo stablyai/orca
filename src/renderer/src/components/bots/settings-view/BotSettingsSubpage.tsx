@@ -51,7 +51,13 @@ export function BotSettingsSubpage({
 }): React.ReactNode {
   switch (place.page) {
     case 'agent':
-      return <BotAgentSettings bot={bot} update={update} />
+      return (
+        <BotAgentSettings
+          key={JSON.stringify([bot.hostId, bot.id, bot.agent, bot.gatewayAgent])}
+          bot={bot}
+          update={update}
+        />
+      )
     case 'permissions':
       return <BotPermissionSettings bot={bot} update={update} />
     case 'computer':

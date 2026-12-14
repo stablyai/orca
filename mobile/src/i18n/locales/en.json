@@ -8999,7 +8999,15 @@
     "memoryHistory": {
       "tidyUp": "Tidy-up"
     },
-    "newAgentChatUnavailable": "Unavailable"
+    "newAgentChatUnavailable": "Unavailable",
+    "openclaw": {
+      "agent": "OpenClaw agent",
+      "workspace": "Uses this agent’s Gateway workspace, model, tools and permissions, not the selected project. The agent is fixed for this bot.",
+      "discoveryFailed": "Couldn’t load OpenClaw agents. Check the Gateway connection and try again.",
+      "empty": "No OpenClaw agents found on this host",
+      "loading": "Finding OpenClaw agents…",
+      "choose": "Choose an OpenClaw agent"
+    }
   },
   "mobileWebShell": {
     "terminalDirectionPad": {

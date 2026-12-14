@@ -48,6 +48,8 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
   AcpVisualsLaunchFields &
   contract.AcpSessionStoreLaunchFields & {
     spec: contract.AcpLaunchSpec
+    botTarget?: string | null
+    promptContext?: string
     antigravityChatAuth?: AntigravityChatAuthConfig
     args: string[]
     cwd: string
@@ -85,19 +87,7 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
     accountHome?: AgentSessionAccountHome
     /** The home this launch moved the chat to, which the chat keeps from now on. */
     launchedAccountHome?: AgentSessionAccountHome
-    resume: {
-      sessionId: string
-      key: string
-      cursor?: string
-      /** True when the head provider handle was adopted from external history (`origin === 'adopted'`). */
-      adopted?: true
-      /** True when the chat journal durably recorded this provider session as poisoned. */
-      poisoned?: boolean
-      /** A chat-created session with no exchanged turn may never have been saved. */
-      mayBeUnsaved: () => Promise<boolean>
-      /** The writer decides which lost conversations still need warning rows. */
-      lossKeys: readonly { key: string; reason: string }[]
-    } | null
+    resume: contract.AcpLaunchResume
   }
 
 export type AcpStructuredLaunchPartDeps = {
@@ -188,6 +178,9 @@ export function acpStructuredLaunchPart(
   deps: AcpStructuredLaunchPartDeps
 ): StructuredAgentLaunchPartResolver<AcpStructuredLaunch> {
   return withAcpToolFreeFolder(deps, async (basis, identity) => {
+    if (agentSpec.providerManagedTools && (basis.readOnly || basis.toolFree)) {
+      throw new Error('This provider cannot enforce read-only or tool-free sessions.')
+    }
     const { record } = basis
     const movedHome = await homeBeforeFirstTurn(agentSpec, record, basis, deps.dataDirectory)
     const accountHome = movedHome ?? record.accountHome
@@ -284,6 +277,10 @@ export function acpStructuredLaunchPart(
     return {
       launch: {
         spec: effectiveSpec,
+        ...(effectiveSpec.resolveSessionMeta && {
+          botTarget: basis.botTarget?.() ?? (tools.botId ? null : undefined)
+        }),
+        ...(instructions?.promptContext && { promptContext: instructions.promptContext }),
         sessionId: identity.sessionId,
         dataDirectory: deps.dataDirectory,
         ...(antigravityChatAuth ? { antigravityChatAuth } : {}),

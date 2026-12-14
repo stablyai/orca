@@ -273,9 +273,10 @@ export async function buildBotBoundProjectInstructions(
 export async function appendBotBoundProjectInstructions(
   base: string | null,
   bot: Pick<Bot, 'projectId'> | null,
-  store: BotProjectRuntimeEnvStore | undefined
+  store: BotProjectRuntimeEnvStore | undefined,
+  provider: string
 ): Promise<string | null> {
-  if (!base || !bot?.projectId) {
+  if (provider === 'openclaw' || !base || !bot?.projectId) {
     return base
   }
   const projectBlock = await buildBotBoundProjectInstructions(bot, store)

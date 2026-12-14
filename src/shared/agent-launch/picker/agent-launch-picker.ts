@@ -46,6 +46,7 @@ export type AgentPickerKeptDefaultPermission =
       badgeLabel: string
     }
 export type AgentPickerEntry = {
+  managedSetupHint?: string
   textGeneration?: TextActionPickerCatalog
   agent: TuiAgent
   label: string

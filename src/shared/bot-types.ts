@@ -56,9 +56,9 @@ export function isBotAgent(agent: string): agent is BotAgent {
   return BOT_AGENTS.some((entry) => entry === agent)
 }
 
-/** Memory upkeep runs tool-free, so every bot agent runs it; Look around is `lookAroundSupported`. */
+/** Gateway-backed ACP cannot enforce the tool-free boundary memory upkeep requires. */
 export function tidyUpSupported(agent: string): boolean {
-  return isBotAgent(agent)
+  return agent !== 'openclaw' && isBotAgent(agent)
 }
 
 export const UNNAMED_BOT_NAME = 'New bot'

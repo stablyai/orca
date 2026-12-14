@@ -44,6 +44,8 @@ export type StructuredAgentLaunchSources = {
   logger?: Pick<StructuredAgentSessionLogger, 'warn'>
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   prepareVisuals?: PrepareNativeChatVisuals
+  /** A Gateway agent ID pins routing; null refuses a bot launch; undefined allows default routing. */
+  resolveBotTarget?: (record: AgentSessionRecord) => string | null | undefined
   /** Standing instructions the agent's own system prompt carries for this session; null adds none. */
   resolveInstructions?: (
     record: AgentSessionRecord,
@@ -80,6 +82,7 @@ export type StructuredAgentLaunchSources = {
 export type StructuredAgentLaunchBasis = {
   /** Exists, belongs to this agent, runs on this host, and pins what this agent drives. */
   record: AgentSessionRecord
+  botTarget?: () => string | null | undefined
   launchDirectory(): Promise<string>
   baseEnvironment(): Promise<Record<string, string>>
   /** The user's overlay for this agent; empty when none. */
@@ -193,6 +196,7 @@ async function composedPart<L>(
   const toolFree = toolFreeSession(readOnly)
   const basis: StructuredAgentLaunchBasis = {
     record,
+    botTarget: () => sources.resolveBotTarget?.(record),
     launchDirectory,
     baseEnvironment: () => environments.base(),
     launchEnv,
@@ -338,16 +342,11 @@ export function structuredAgentLaunchSources(
       ? { prepareSelectedCodexHomeForChat: deps.prepareSelectedCodexHomeForChat }
       : {}),
     logger: deps.logger,
-    ...(deps.resolveAgentCommandSettings
-      ? { resolveCommandSettings: deps.resolveAgentCommandSettings }
-      : {}),
-    ...(deps.resolveSessionInstructions
-      ? { resolveInstructions: deps.resolveSessionInstructions }
-      : {}),
+    resolveCommandSettings: deps.resolveAgentCommandSettings,
+    resolveBotTarget: deps.resolveBotTarget,
+    resolveInstructions: deps.resolveSessionInstructions,
     ...(deps.readOnlySession ? { readOnlySession: deps.readOnlySession } : {}),
-    ...(deps.resolveSessionToolServers
-      ? { resolveToolServers: deps.resolveSessionToolServers }
-      : {}),
+    resolveToolServers: deps.resolveSessionToolServers,
     ...(deps.prepareSessionLaunch ? { prepareLaunch: deps.prepareSessionLaunch } : {}),
     ...(deps.resolveSessionLinkedSkills
       ? { resolveLinkedSkills: deps.resolveSessionLinkedSkills }

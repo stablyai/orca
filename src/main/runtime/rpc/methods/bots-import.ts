@@ -1,5 +1,6 @@
 // Bringing a bot over from another app: the bots other apps keep on this host, and the plan and summary
 // cards the new bot puts in its chat (`orca bot import plan|done`).
+import { listBotGatewayAgents } from './bots-gateway-binding'
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { botImportDoneBody, botImportPlanBody } from '../../../../shared/bots/bot-import-cards'
@@ -50,6 +51,16 @@ async function writeCard(sessionId: string, body: AgentJournalPlainStatusItem, k
 }
 
 export const BOT_IMPORT_METHODS = [
+  defineMethod({
+    name: 'bots.openclaw.agents',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotImportSources,
+    handler: async (_params, context) => {
+      context.runtime.bots.assertEnabled()
+      return { agents: await listBotGatewayAgents(context) }
+    }
+  }),
   defineMethod({
     name: 'bots.import.sources',
     permission: 'workspace',

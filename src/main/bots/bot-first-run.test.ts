@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentJournalTypedBy } from '../../shared/agent-session/journal/agent-journal-typed-by'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { Bot } from '../../shared/bot-types'
@@ -54,7 +54,8 @@ function pairedDesktop(accountId: string): AgentJournalTypedBy {
  *  Its end is never told: a worker it started still holds it. */
 async function rulesAfterReplyBy(
   typedBy: AgentJournalTypedBy | undefined,
-  shares?: Bot['shares']
+  shares?: Bot['shares'],
+  snapshot = false
 ): Promise<boolean> {
   let bot: Pick<Bot, 'firstRun' | 'chatSessionId' | 'shares'> = {
     firstRun: true,
@@ -70,22 +71,31 @@ async function rulesAfterReplyBy(
       }
     )
   )
-  context.launched(
-    CHAT,
-    'bot-1',
-    directory,
-    { soul: '# Bot\n', memory: '# Memory\n' },
-    true,
-    { block: '', name: 'Bot', delivered: true, rebuilt: false, recorded: null },
-    false
-  )
+  if (snapshot) {
+    context.snapshotLaunched?.(CHAT, 'bot-1')
+  } else {
+    context.launched(
+      CHAT,
+      'bot-1',
+      directory,
+      { soul: '# Bot\n', memory: '# Memory\n' },
+      true,
+      { block: '', name: 'Bot', delivered: true, rebuilt: false, recorded: null },
+      false
+    )
+  }
   const message: AgentJournalMessageItem = {
     kind: 'message',
     role: 'user',
     blocks: [{ type: 'text', text: 'Watch the deploys' }],
     ...(typedBy ? { typedBy } : {})
   }
-  expect((await context.plan(CHAT, message, undefined))?.text).toContain(BOT_FIRST_RUN_RULES)
+  const plan = await context.plan(CHAT, message, undefined)
+  if (snapshot) {
+    expect(plan).toBeNull()
+  } else {
+    expect(plan?.text).toContain(BOT_FIRST_RUN_RULES)
+  }
   context.turnReplied?.(CHAT, 'turn-1', async () => ({
     items: [
       { itemId: 'u1', revision: 1, sequence: 1, observedAt: 1, body: message },
@@ -99,9 +109,17 @@ async function rulesAfterReplyBy(
     ],
     openerIds: new Map()
   }))
+  if (snapshot) {
+    await vi.waitFor(() => expect(bot.firstRun).toBeUndefined())
+    return Boolean(bot.firstRun)
+  }
   const next = await context.plan(CHAT, message, undefined)
   return next?.text?.includes(BOT_FIRST_RUN_RULES) ?? false
 }
+
+it('ends first run for a snapshot-only owner reply without sending home instructions', async () => {
+  expect(await rulesAfterReplyBy(undefined, undefined, true)).toBe(false)
+})
 
 it('ends once the owner reply is final, with a worker still holding the turn', async () => {
   expect(await rulesAfterReplyBy(undefined)).toBe(false)

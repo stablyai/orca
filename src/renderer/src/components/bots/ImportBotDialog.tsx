@@ -116,7 +116,13 @@ export function ImportBotDialog({
   const ready =
     !notOnServer && Boolean(trimmedName) && (exporting ? exportPaths !== null : pick !== null)
   // Enter and the Create button share this, so neither creates before the agents are known.
-  const canCreate = ready && !creating && !intake.reading && !blocked && choices.length > 0
+  const canCreate =
+    (agentSetup.setup.agent !== 'openclaw' || !!agentSetup.setup.gatewayAgent) &&
+    ready &&
+    !creating &&
+    !intake.reading &&
+    !blocked &&
+    choices.length > 0
 
   const close = (): void => {
     setPicked(null)

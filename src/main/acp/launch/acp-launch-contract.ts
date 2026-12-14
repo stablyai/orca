@@ -1,3 +1,4 @@
+import type { ResolveSessionMeta } from './acp-session-meta'
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AcpHistoryTurnIdentity } from '../history/acp-history-replay'
@@ -128,6 +129,7 @@ export type AcpLaunchAccount = {
 export type AcpKeptLaunch = 'running' | 'only'
 
 export type AcpLaunchSpec = {
+  providerManagedTools?: true
   agent: TuiAgent
   command: string
   /** The terminal agent's Command setting may name a different program than this chat server. */
@@ -294,12 +296,7 @@ export type AcpLaunchSpec = {
   /** Extra ACP session metadata required by this provider's protocol implementation. */
   sessionMeta?: Readonly<Record<string, unknown>>
   /** Conversation-only configuration, resolved again when a process reopens its session. */
-  resolveSessionMeta?(input: {
-    initialized: acpProtocol.InitializeResponse
-    cwd: string
-    env: Readonly<Record<string, string>>
-    signal?: AbortSignal
-  }): Promise<Readonly<Record<string, unknown>> | undefined>
+  resolveSessionMeta?: ResolveSessionMeta
   launchGate?: AcpLaunchGate
   /** For an agent whose saved accounts swap one login inside one home, so the home can't tell
    *  which account a child launched on. */
@@ -444,3 +441,5 @@ export const ACP_HOST_BACKEND_SETTING_KEYS = ['antigravityChatAuth'] as const
 export type AcpHostBackendSettings = Partial<
   Pick<GlobalSettings, (typeof ACP_HOST_BACKEND_SETTING_KEYS)[number]>
 >
+
+export type { AcpLaunchResume } from './acp-session-meta'

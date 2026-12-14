@@ -46,7 +46,7 @@ export function acpStructuredAgentDefinition(spec: AcpLaunchSpec): StructuredAge
         spec.dialect.sessionSteering || spec.dialect.promptSteers || spec.dialect.steerCommand
           ? 'inject'
           : 'queue',
-      approvalEnforcement: 'orca'
+      approvalEnforcement: spec.providerManagedTools ? 'provider' : 'orca'
     },
     ...(managedRuntime && { managedRuntime: () => managedRuntime.pin() !== null }),
     ...(isManagedAgentCli(agent) && { managedRuntime: () => managedAgentCli(agent).available() }),

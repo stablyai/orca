@@ -41,6 +41,7 @@ import {
 import type { BotPermissionIntent } from './use-bot-agent-setup'
 
 export type BotAgentSetup = {
+  gatewayAgent?: string
   agent: BotAgent
   launch?: BotLaunch
   permissionMode?: AgentChatPermissionMode
@@ -146,6 +147,12 @@ function useBotAgentPickerEntries(
       }
       const projected: AgentPickerEntry = {
         ...entry,
+        ...(entry.agent === 'openclaw' && {
+          managedSetupHint: t(
+            'bots.openclaw.managed',
+            'OpenClaw manages the model, tools and permissions. Choose the Gateway agent in the bot form.'
+          )
+        }),
         catalog: keptSetupCatalog(entry.agent, entry.catalog),
         surfaces: ['chat'],
         defaultSurface: 'chat',

@@ -7,6 +7,7 @@ import {
   type NewTabAgentMenuRow
 } from '../agent-launch/picker/agent-launch-picker-rows'
 import { BOT_AGENTS, BOT_NEW_AGENT_PRIORITY, type Bot, type BotAgent } from '../bot-types'
+import { canStartBotConversation } from './bot-conversation-agent'
 
 /** What these choices read of a host's agent menu; `detectedIds` is null when the check failed. */
 export type BotAgentMenuModel =
@@ -68,17 +69,21 @@ function ownAgentFirst<Reason, Agent extends string>(
 }
 
 /** The bot's own agent first, then every other agent enabled here; each unavailable one says why,
- *  as agent rows do. With none enabled, the bot's own agent as it stands here, so the list is never
- *  empty. None while the menu is still learning the host. */
+ *  as agent rows do. With none enabled, the bot's own agent as it stands here, unless it lacks a binding. None while the menu is still learning the host. */
 export function botNewChatAgents(
-  bot: Pick<Bot, 'agent'>,
+  bot: Pick<Bot, 'agent' | 'gatewayAgent'>,
   model: BotAgentMenuModel
 ): BotNewChatAgent[] {
   if (model.state === 'loading') {
     return []
   }
-  const enabled = ownAgentFirst(bot.agent, hostNewChatAgents(model))
-  return enabled.length > 0 ? enabled : [botAgentOnHost(bot.agent, model)]
+  const enabled = ownAgentFirst(
+    bot.agent,
+    hostNewChatAgents(model).filter(({ agent }) => canStartBotConversation(bot, agent))
+  )
+  return enabled.length > 0 || !canStartBotConversation(bot, bot.agent)
+    ? enabled
+    : [botAgentOnHost(bot.agent, model)]
 }
 
 /** What an agent's home offers to start from its + menu, beside New Home Chat (every person's own). A
@@ -92,7 +97,7 @@ export type BotHomeOffers = {
 }
 
 export function botHomeOffers(
-  bot: Pick<Bot, 'agent'>,
+  bot: Pick<Bot, 'agent' | 'gatewayAgent'>,
   model: BotAgentMenuModel,
   shared: { ownerAgents: readonly BotNewChatAgent[] | null } | null
 ): BotHomeOffers {
@@ -104,13 +109,18 @@ export function botHomeOffers(
 
 /** A bot's side chats on a host whose + menu answered from another client (a teammate's Orca, a
  *  phone): the host's `hostNewChatAgents`, the bot's own agent first; that agent alone until the
- *  host answers, or when it lists none. */
+ *  host answers, or when it lists none, if eligible. */
 export function hostBotSideChatAgents<Reason, Agent extends string>(
-  bot: { agent: Agent },
+  bot: { agent: Agent; gatewayAgent?: unknown },
   hostAgents: readonly BotNewChatAgent<Reason, Agent>[] | null
 ): BotNewChatAgent<Reason, Agent>[] {
-  const listed = ownAgentFirst(bot.agent, hostAgents ?? [])
-  return listed.length > 0 ? listed : [{ agent: bot.agent }]
+  const listed = ownAgentFirst(
+    bot.agent,
+    (hostAgents ?? []).filter(({ agent }) => canStartBotConversation(bot, agent))
+  )
+  return listed.length > 0 || !canStartBotConversation(bot, bot.agent)
+    ? listed
+    : [{ agent: bot.agent }]
 }
 
 /** The agents a bot can be set to here: the installed ones, and `current` always; empty while the
