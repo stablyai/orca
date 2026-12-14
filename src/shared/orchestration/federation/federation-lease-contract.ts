@@ -11,7 +11,7 @@ export type FederationServerLeaseState = 'live' | 'suspect' | 'away' | 'left' | 
 export type FederationAwayReason = 'owner' | 'pool_suspended' | 'laptop_silent' | 'notice'
 
 /** restarted: the server answers as a new incarnation and no longer runs this worker (resume in place).
- *  lost: its server is lost, or was replaced by a different peer. */
+ *  lost: its server or the pod incarnation that ran it is gone. */
 export type FederationDispatchLeaseState = 'live' | 'suspect' | 'restarted' | 'lost'
 
 export type FederationDispatchKind = 'federated' | 'remote_owned'
@@ -86,6 +86,7 @@ export type FederationDispatchLease = {
   changedAt: string
   reason:
     | FederationLostReason
+    | 'pool_pod_recreated'
     | 'server_restarted'
     | 'server_resumed'
     | 'server_silent'

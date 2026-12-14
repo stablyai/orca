@@ -45,7 +45,8 @@ export function stepDispatchLease(
   /** False when the server answering is not the one the dispatch was started on: no renewal. */
   peerMatches = true,
   /** When the dispatch was made; its lease row may be written after the loss, so changedAt is not it. */
-  dispatchCreatedAt?: string | null
+  dispatchCreatedAt?: string | null,
+  poolPod = false
 ): DispatchStep {
   const resolution = prev.resolution?.kind ?? null
   const settledByConsumer = resolution !== null && resolution !== 'resumed'
@@ -108,7 +109,16 @@ export function stepDispatchLease(
   if (resolution === 'replaced' && now - (Date.parse(prev.changedAt) || 0) >= ZOMBIE_REPEAT_MS) {
     return move(seen, 'dispatch_zombie_seen')
   }
-  // Before the lost check: a deleted pod recreated on the same volume answers as a new host, its agent gone.
+  const heldForWake = serverLease.wakeHolds.some((hold) => hold.dispatchId === prev.dispatchId)
+  if (prev.state === 'lost' && prev.reason === 'pool_pod_recreated' && !heldForWake) {
+    return { lease: prev, event: null, changed: false }
+  }
+  if (poolPod && prev.kind === 'remote_owned' && ranUnderOlderHost && !heldForWake) {
+    return move(
+      { ...seen, state: 'lost', reason: 'pool_pod_recreated', evidence: null },
+      prev.state === 'lost' ? null : 'dispatch_lost'
+    )
+  }
   if (ranUnderOlderHost && prev.state !== 'restarted') {
     return move(
       {

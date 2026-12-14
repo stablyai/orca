@@ -87,6 +87,39 @@ describe('federation lease transitions', () => {
     expect(step.event).toBe('dispatch_restarted')
   })
 
+  it('keeps a pool worker lost after its pod is recreated on the same volume', () => {
+    const server = liveServer()
+    const runtimeRestart = stepServerLease(
+      server,
+      input({ outcome: { ...answered('boot-a'), runtimeId: 'rt-2' } })
+    )
+    expect(
+      stepDispatchLease(dispatch(), runtimeRestart, T0, true, undefined, true).lease.state
+    ).toBe('live')
+    const returning = stepServerLease(server, input({ outcome: answered('boot-b') }))
+    const step = stepDispatchLease(dispatch(), returning, T0, true, undefined, true)
+    expect(step.lease.state).toBe('lost')
+    expect(step.event).toBe('dispatch_lost')
+
+    const reattached = stepServerLease(
+      server,
+      input({
+        outcome: {
+          ...answered('boot-b'),
+          wakeHolds: [{ dispatchId: 'd-1', wokeAt: '2026-11-30T10:00:00Z' }]
+        }
+      })
+    )
+    expect(stepDispatchLease(dispatch(), reattached, T0, true, undefined, true).event).toBe(
+      'dispatch_restarted'
+    )
+
+    const renewed = stepServerLease(returning.lease, input({ outcome: answered('boot-b') }))
+    const next = stepDispatchLease(step.lease, renewed, T0 + 1_000, true, undefined, true)
+    expect(next.lease.state).toBe('lost')
+    expect(next.event).toBeNull()
+  })
+
   it('judges a server loss by when the dispatch was made, not when its lease row was written', () => {
     // A ci-pool pod deleted at 10:00:00.500; the monitor writes the lease row for its work later.
     const lost = stepServerLease(

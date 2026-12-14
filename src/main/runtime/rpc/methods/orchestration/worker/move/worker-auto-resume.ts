@@ -145,9 +145,11 @@ export class WorkerAutoResume {
     }
     const timer = this.deps.setTimer(() => {
       this.pending.delete(dispatchId)
-      // Back within the grace: nothing moves.
+      // An ordinary wake within the grace leaves the worker in place.
       if (serverLeaseStates(this.deps.runtime).get(environmentId) === 'away') {
         void this.resume(event, { away: true })
+      } else if (stillLost(this.deps.runtime, dispatchId)) {
+        this.schedule(event)
       }
     }, graceMs)
     this.pending.set(dispatchId, timer)

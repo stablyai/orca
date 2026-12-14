@@ -4,6 +4,7 @@ import type {
   FederationLeaseEvidence
 } from '../../../../../shared/orchestration/federation/federation-lease-contract'
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { getJoinedWorker } from '../../worker-join/joined-worker-store'
 import {
   ensureDispatchLease,
   readDispatchLease,
@@ -67,6 +68,11 @@ export function commitServerProbe(
   if (answeredBy !== null && work.some((facts) => !peerMatches(facts.peerFingerprint))) {
     step.lease = { ...step.lease, condition: 'peer_changed' }
   }
+  const joinedWorker =
+    work.length > 0 && commit.outcome.kind === 'answered' && commit.outcome.hostIncarnation !== null
+      ? getJoinedWorker(db, commit.environmentId)
+      : null
+  const poolPod = joinedWorker?.state === 'joined' && joinedWorker.pool !== null
   writeServerLease(db, step.lease)
   const at = new Date(commit.now).toISOString()
   const dispatchEvents: FederationLeaseEvent[] = []
@@ -81,7 +87,8 @@ export function commitServerProbe(
       step,
       commit.now,
       peerMatches(facts.peerFingerprint),
-      facts.createdAt
+      facts.createdAt,
+      poolPod
     )
     const renewalDue =
       commit.now - (Date.parse(stored.lastSeenAt ?? '') || 0) >= RENEWAL_WRITE_INTERVAL_MS ||
