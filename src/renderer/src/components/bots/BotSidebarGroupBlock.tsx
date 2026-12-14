@@ -22,6 +22,8 @@ export function BotSidebarGroupBlock({
   renderBot,
   drag,
   dropTarget,
+  beginRename,
+  onBeginRenameConsumed,
   selection,
   onOpen,
   onManageMembers,
@@ -35,6 +37,8 @@ export function BotSidebarGroupBlock({
   renderBot: (member: GroupRow['members'][number], index: number) => React.JSX.Element
   drag: BotSidebarEntryDrag | undefined
   dropTarget: boolean
+  beginRename: boolean
+  onBeginRenameConsumed: () => void
   selection: BotSidebarRowSelection
   onOpen: () => void
   onManageMembers: () => void
@@ -54,6 +58,8 @@ export function BotSidebarGroupBlock({
           onDelete={onDelete}
           dragHandle={drag !== undefined}
           dropTarget={dropTarget}
+          beginRename={beginRename}
+          onBeginRenameConsumed={onBeginRenameConsumed}
           selection={selection}
           fold={
             row.members.length > 0

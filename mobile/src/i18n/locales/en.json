@@ -287,6 +287,7 @@
       "updateStepsServiceManager": "Update it with its package manager or service manager.",
       "updateStepsSourceCheckout": "Update it from its source checkout.",
       "updateStepsServer": "Update Orca on the server, then restart it.",
+      "updateStepsServerOld": "This server is on an older version that doesn't support cross-machine updates. Update it once on the server itself, then you can update it from here.",
       "orcaVersion": "Orca version",
       "computerNotFound": "This computer isn’t on this phone.",
       "computerRemoved": "This computer was removed.",
@@ -9565,7 +9566,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "{{count}} idle",
       "offlineTitle": "{{desktop}} is offline",
       "offlineMessage": "Reconnect it to open this agent.",
       "actions": "Actions for {{title}}",
@@ -9580,7 +9580,17 @@
       "pairComputer": "Pair a computer to see its agents here.",
       "noComputerTitle": "No computer connected",
       "noComputerBody": "Agents show up here once a computer connects.",
-      "loading": "Loading agents…"
+      "loading": "Loading agents…",
+      "showMore": "Show {{shown}} more",
+      "remaining": "{{left}} remaining",
+      "showMoreWorkspaces_one": "Show {{count}} more workspace",
+      "showMoreWorkspaces_other": "Show {{count}} more workspaces",
+      "showMoreProjects_one": "Show {{count}} more project",
+      "showMoreProjects_other": "Show {{count}} more projects",
+      "showMoreAgents_one": "Show {{count}} more agent",
+      "showMoreAgents_other": "Show {{count}} more agents",
+      "showMoreComputers_one": "Show {{count}} more computer",
+      "showMoreComputers_other": "Show {{count}} more computers"
     },
     "actions": {
       "offlineHint": "Its desktop is offline.",
@@ -9621,7 +9631,11 @@
       "offlineSeenJustNow": "Offline · seen just now",
       "seenAgo": "Seen {{ago}} ago",
       "seenJustNow": "Seen just now",
-      "clear": "Clear"
+      "clear": "Clear",
+      "idle": "Idle",
+      "results": "Results",
+      "needYouCount_one": "{{count}} needs you",
+      "needYouCount_other": "{{count}} need you"
     },
     "swipe": {
       "read": "Read",

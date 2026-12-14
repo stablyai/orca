@@ -2970,7 +2970,8 @@
       "computerRemoved": "Bu sunucu bu telefondan kaldırıldı.",
       "couldNotLoad": "Sunucu yüklenemedi.",
       "couldNotSave": "Sunucu kaydedilemedi.",
-      "save": "Kaydet"
+      "save": "Kaydet",
+      "updateStepsServerOld": "Bu sunucu, makineler arası güncellemeleri desteklemeyen daha eski bir sürümde. Bir kez doğrudan sunucuda güncelleyin, ardından buradan güncelleyebilirsiniz."
     },
     "updates": {
       "cliFailedTitle": "{{product}} güncellenemedi",
@@ -9571,7 +9572,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "{{count}} boşta",
       "offlineTitle": "{{desktop}} çevrimdışı",
       "offlineMessage": "Bu ajanı açmak için bilgisayarı yeniden bağlayın.",
       "actions": "{{title}} için işlemler",
@@ -9627,7 +9627,8 @@
       "offlineSeenJustNow": "Çevrimdışı · az önce görüldü",
       "seenAgo": "{{ago}} önce görüldü",
       "seenJustNow": "Az önce görüldü",
-      "clear": "Temizle"
+      "clear": "Temizle",
+      "results": "Sonuçlar"
     },
     "swipe": {
       "read": "Okundu",

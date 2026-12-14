@@ -218,6 +218,17 @@ type RemoteStatusDecision =
   | { readonly kind: 'activate'; readonly identity: string }
   | { readonly kind: 'reconnect'; readonly ready: boolean }
 
+/** A verified paired server without layout.remoteClient.v1: main holds neither its layouts nor its catalog. */
+export function lacksRemoteClientCapability(
+  snapshot: RuntimeHostStatusSnapshot | null | undefined
+): boolean {
+  return (
+    snapshot?.verification === 'verified' &&
+    !snapshot.retired &&
+    !hasRemoteClientCapability(snapshot)
+  )
+}
+
 export function classifyRemoteStatusDecision(
   snapshot: RuntimeHostStatusSnapshot,
   isPureClient: boolean,

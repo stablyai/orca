@@ -130,7 +130,7 @@ export function SidebarBotsSection({
     unfoldGroupFor,
     enabled: showSearch
   })
-  const searchOpen = search.open
+  const { open: searchOpen, endForReveal } = search
   // Only the saved order can be dragged, as for workspaces.
   const draggable =
     useAppStore((s) => s.botSidebarView.sortBy === 'manual') &&
@@ -159,7 +159,7 @@ export function SidebarBotsSection({
   const singleBotExpanded =
     windowScoped && savedEntries.length === 1 && unresolvedClaims.length === 0
   const reveal = useBotsSidebarReveal(listRef, listShown, savedEntries, (entryKey) => {
-    search.endForReveal()
+    endForReveal()
     unfoldGroupFor(entryKey)
   })
   // Previous/Next workspace reaches the bot rows on screen, and a held key previews them as in Projects.
@@ -168,15 +168,16 @@ export function SidebarBotsSection({
     activeBotMatchWorkspaceId,
     visibleEntries
   )
-  const handleRenameFromPreview = useCallback(
+  const handleRenameEntry = useCallback(
     (entryKey: string) => {
+      endForReveal()
       unfoldGroupFor(entryKey)
       setPendingRenameKey(entryKey)
       if (useAppStore.getState().collapsedGroups.has(BOTS_GROUP_KEY)) {
         toggleCollapsedGroup(BOTS_GROUP_KEY)
       }
     },
-    [toggleCollapsedGroup, unfoldGroupFor]
+    [endForReveal, toggleCollapsedGroup, unfoldGroupFor]
   )
   if (pendingRenameKey !== null && !entries.some((entry) => entry.id === pendingRenameKey)) {
     setPendingRenameKey(null)
@@ -186,6 +187,10 @@ export function SidebarBotsSection({
       botSidebarVirtualScrollers.get(listRef.current)?.(pendingRenameKey)
     }
   }, [pendingRenameKey, collapsed])
+  const renameFor = (entryKey: string) => ({
+    beginRename: pendingRenameKey === entryKey,
+    onBeginRenameConsumed: () => setPendingRenameKey((key) => (key === entryKey ? null : key))
+  })
   const renderBot = (
     entry: Extract<BotSidebarSelectionEntry, { kind: 'bot' }>,
     memberIndex?: number
@@ -200,8 +205,7 @@ export function SidebarBotsSection({
       alwaysExpanded={singleBotExpanded}
       ignoreSleepingWorkers={tabScoped}
       onShortcutWorkersChange={onShortcutWorkersChange}
-      beginRename={pendingRenameKey === entry.id}
-      onBeginRenameConsumed={() => setPendingRenameKey((c) => (c === entry.id ? null : c))}
+      {...renameFor(entry.id)}
       selection={selectionForEntry(entry)}
     />
   )
@@ -241,7 +245,7 @@ export function SidebarBotsSection({
           searchOpen={searchOpen}
           facts={facts}
           onOpenBot={onOpenBot}
-          onRenameBot={handleRenameFromPreview}
+          onRenameBot={handleRenameEntry}
           hasEntries={hasEntries}
           savedEntries={savedEntries}
           searchButtonRef={search.buttonRef}
@@ -257,16 +261,14 @@ export function SidebarBotsSection({
       ) : null}
       {!collapsed && offlineStripDown ? <BotWindowOfflineStrip down={offlineStripDown} /> : null}
       <BotSidebarSearchHost
-        open={searchOpen}
-        regionRef={search.regionRef}
+        search={search}
         fillHeight={windowScoped}
         panel={{
           entries,
           allEntries: savedEntries,
           bots,
-          onSelect: search.select,
-          onSupersede: search.supersede,
-          onCancel: search.cancel
+          onRenameEntry: handleRenameEntry,
+          onManageGroupMembers: setEditingGroup
         }}
       >
         <BotsRevealProvider value={reveal}>
@@ -315,6 +317,7 @@ export function SidebarBotsSection({
                           renderBot={renderBot}
                           drag={drag.dragFor(row)}
                           dropTarget={drag.targetId === row.id}
+                          {...renameFor(row.id)}
                           selection={selectionForEntry(row)}
                           onOpen={onOpenBot}
                           onManageMembers={() => setEditingGroup(row.group)}

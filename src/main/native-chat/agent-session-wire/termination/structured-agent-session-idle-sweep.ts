@@ -58,6 +58,8 @@ export type StructuredAgentSessionChildWorkReads = {
   currentWork: () => Promise<JournalWorkAnswer<'child-work'> | null>
   /** Provider evidence; bounded stores may have refused a record. */
   childWorkOpen: () => boolean
+  /** Open non-agent child work (background commands, monitors, workflows) that runs without model calls. */
+  nonAgentChildWorkOpen?: () => boolean
   /** Orchestration dispatch custody; omitted when only live child-process work blocks eviction. */
   hasOpenDispatch?: () => boolean
   providerHoldsDispatch: () => boolean

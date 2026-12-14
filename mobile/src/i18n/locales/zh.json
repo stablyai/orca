@@ -2966,7 +2966,8 @@
       "computerRemoved": "此主机已从这部手机上移除",
       "couldNotLoad": "加载主机失败",
       "couldNotSave": "保存主机失败",
-      "save": "保存"
+      "save": "保存",
+      "updateStepsServerOld": "此服务器运行的是较旧版本，不支持跨设备更新。请在服务器本机更新一次，之后即可从此处更新。"
     },
     "updates": {
       "cliFailedTitle": "{{product}} 更新失败",
@@ -9551,7 +9552,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "{{count}} 个空闲",
       "offlineTitle": "{{desktop}} 已离线",
       "offlineMessage": "重新连接后即可打开此智能体",
       "actions": "{{title}} 的操作",
@@ -9607,7 +9607,8 @@
       "offlineSeenJustNow": "离线 · 刚刚在线",
       "seenAgo": "{{ago}}前在线",
       "seenJustNow": "刚刚在线",
-      "clear": "清除"
+      "clear": "清除",
+      "results": "结果"
     },
     "swipe": {
       "read": "已读",

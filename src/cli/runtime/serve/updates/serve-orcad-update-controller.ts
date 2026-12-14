@@ -3,7 +3,13 @@
  * settled.
  */
 import type { ChildProcess } from 'node:child_process'
+import { spawnProcess } from '@orca/process-host'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
+import {
+  createLocalOrcadHostTransport,
+  getRemoteHostPlatform
+} from '../../../../main/managed-server/orcad-serve-update-runtime'
+import { redactingSpawn, shouldRedactSupervisedStdout } from '../startup/serve-pairing-redaction'
 import { serveSignalExitError } from '../startup/serve-signal-exit-diagnostic'
 import { supervisedStopSignal } from '../supervision/serve-supervised-stop'
 import { standbyDelayMs } from '../supervision/serve-supervisor-brake'
@@ -12,6 +18,7 @@ import { stopServeChildAndWait } from './serve-orcad-candidate-launch'
 import type { ServeChildExit } from './serve-orcad-pending-intent'
 import { reexecSupervisorIntoSlot } from './serve-orcad-slot-reexec'
 import {
+  readBaseTarballManifest,
   selectSupervisedOrcadBoot,
   type ResolvedActiveOrcadSlot,
   type SupervisedOrcadBootBlocked
@@ -218,4 +225,29 @@ async function superviseAdopted(
   })
   handoff.release()
   return supervised
+}
+
+/** Composes the update controller for a Linux server tarball; returns null for every other install. */
+export async function createSupervisedOrcadUpdateForLaunch(
+  options: Omit<CutoverOptions, 'exit' | 'log' | 'conn' | 'host' | 'spawnChild'> & {
+    arch: 'x64' | 'arm64'
+    serve: (
+      slot: ResolvedActiveOrcadSlot | null,
+      onChild: (child: ChildProcess) => void
+    ) => Promise<number>
+  }
+): Promise<SupervisedOrcadUpdate | null> {
+  const base = await readBaseTarballManifest(options.appRoot)
+  if (!base || base.runtime === 'standalone-bun') {
+    return null
+  }
+  const spawnChild = shouldRedactSupervisedStdout(true)
+    ? redactingSpawn(spawnProcess)
+    : spawnProcess
+  return createSupervisedOrcadUpdate({
+    ...options,
+    conn: createLocalOrcadHostTransport(),
+    host: getRemoteHostPlatform(`linux-${options.arch}`),
+    spawnChild
+  })
 }

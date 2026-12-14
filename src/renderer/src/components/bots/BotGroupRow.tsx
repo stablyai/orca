@@ -63,6 +63,8 @@ export function BotGroupRow({
   dragHandle = false,
   dropTarget = false,
   fold = null,
+  beginRename = false,
+  onBeginRenameConsumed,
   selection
 }: {
   group: BotGroup
@@ -77,6 +79,8 @@ export function BotGroupRow({
   /** A dragged bot is over the row and would join the group on drop. */
   dropTarget?: boolean
   fold?: BotGroupRowFold | null
+  beginRename?: boolean
+  onBeginRenameConsumed?: () => void
   selection?: BotSidebarRowSelection
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
@@ -122,6 +126,8 @@ export function BotGroupRow({
       expanded={fold ? fold.open : undefined}
       dragHandle={dragHandle}
       dropTarget={dropTarget}
+      beginRename={beginRename}
+      onBeginRenameConsumed={onBeginRenameConsumed}
       onOpen={() => {
         if (windowMarkerKey) {
           void focusWindowByKey(windowMarkerKey).catch(() => {})
