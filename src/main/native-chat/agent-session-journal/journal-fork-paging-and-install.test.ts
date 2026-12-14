@@ -317,13 +317,19 @@ it('applyJournalForkStagePage omits empty auxiliary and clears completed auxilia
         ownerFence: 1
       }
     ]
-    const boundary = applyJournalForkStagePage(
-      db,
-      root,
-      plain.next,
-      { kind: 'fork-stage-page', token: 'tok-1', ordinal: 2, items },
-      BASE_TIME
-    )
+    const nowSpy = vi.spyOn(performance, 'now').mockReturnValue(0)
+    let boundary: ReturnType<typeof applyJournalForkStagePage>
+    try {
+      boundary = applyJournalForkStagePage(
+        db,
+        root,
+        plain.next,
+        { kind: 'fork-stage-page', token: 'tok-1', ordinal: 2, items },
+        BASE_TIME
+      )
+    } finally {
+      nowSpy.mockRestore()
+    }
     expect(boundary.accepted).toBe(63)
     expect(boundary.auxiliary).toBe(false)
     expect(boundary.next.auxiliary).toBeUndefined()
@@ -339,7 +345,7 @@ it('applyJournalForkStagePage omits empty auxiliary and clears completed auxilia
   }
 })
 
-it('SqlAgentSessionJournal adopts forkInstalled.epoch without sessionEpoch, but queries it on epoch-replace', async () => {
+it('SqlAgentSessionJournal persists the right physical epoch across fork install, child writes, reopen, and epoch-replace', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-fork-epoch-'))
   roots.push(root)
   const store = await openTestAgentSessionRecordStore(root)
@@ -417,14 +423,46 @@ it('SqlAgentSessionJournal adopts forkInstalled.epoch without sessionEpoch, but 
     return { target, targetRecord, installation, receipt }
   }
 
-  const sessionEpochSpy = vi.spyOn(database, 'sessionEpoch')
   const plain = await stageInto('chat-epoch-plain', '4')
   const plainCommit = await plain.target.write({ kind: 'fork-install' }, () => ({
     receipt: plain.receipt,
     forkInstall: plain.installation
   }))
-  expect(plain.target.physicalCursor().epoch).toBe(plainCommit.forkInstalled!.epoch)
-  expect(sessionEpochSpy).not.toHaveBeenCalled()
+  const plainEpoch = plainCommit.forkInstalled!.epoch
+  expect(plain.target.physicalCursor().epoch).toBe(plainEpoch)
+  await plain.target.appendItem(
+    { provider: 'claude', sessionId: 'chat-epoch-plain', uuid: 'after-fork-1' },
+    {
+      kind: 'message',
+      role: 'assistant',
+      state: 'completed',
+      blocks: [{ type: 'text', text: 'after-fork' }]
+    },
+    {
+      fence: plain.targetRecord.lease.runtimeFence,
+      ownerFence: plain.targetRecord.lease.runtimeFence,
+      turnScope: AGENT_JOURNAL_THREAD_SCOPE
+    }
+  )
+  await plain.target.close()
+  const reopenedPlain = await SqlAgentSessionJournal.open({
+    database,
+    identity: {
+      sessionId: 'chat-epoch-plain',
+      workspaceId: WORKSPACE_ID,
+      hostId: 'local',
+      agent: 'claude',
+      providerHandle: claudeProviderHandle('provider-4', null)
+    },
+    now: () => BASE_TIME
+  })
+  openJournals.push(reopenedPlain)
+  expect(reopenedPlain.physicalCursor().epoch).toBe(plainEpoch)
+  const plainHistory = await reopenedPlain.history({ direction: 'tail', limit: 10 })
+  expect(plainHistory.result.ok).toBe(true)
+  if (plainHistory.result.ok) {
+    expect(plainHistory.result.page.items.length).toBe(2)
+  }
 
   const firstMsg = await stageInto('chat-epoch-send', '5')
   const sendCommit = await firstMsg.target.write(
@@ -444,14 +482,18 @@ it('SqlAgentSessionJournal adopts forkInstalled.epoch without sessionEpoch, but 
     () => ({ receipt: firstMsg.receipt, forkInstall: firstMsg.installation })
   )
   expect(firstMsg.target.physicalCursor().epoch).toBe(sendCommit.forkInstalled!.epoch)
-  expect(sessionEpochSpy).not.toHaveBeenCalled()
+  expect(await firstMsg.target.reads.submission('first-1')).toBeDefined()
 
-  await plain.target.write({
+  await reopenedPlain.write({
     kind: 'epoch-replace',
     reason: 'legacy_import',
     fence: plain.targetRecord.lease.runtimeFence,
     items: []
   })
-  expect(sessionEpochSpy).toHaveBeenCalledTimes(1)
-  expect(sessionEpochSpy).toHaveBeenCalledWith('chat-epoch-plain')
+  expect(reopenedPlain.physicalCursor().epoch).toBe(await database.sessionEpoch('chat-epoch-plain'))
+  const replacedHistory = await reopenedPlain.history({ direction: 'tail', limit: 10 })
+  expect(replacedHistory.result.ok).toBe(true)
+  if (replacedHistory.result.ok) {
+    expect(replacedHistory.result.page.items.length).toBe(0)
+  }
 })
