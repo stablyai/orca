@@ -47,3 +47,31 @@ export const empty = defineFixture({
     </div>
   )
 })
+
+/** G-43: an admin handed back the caller's takeover; the item names them from the team roster. */
+export const takeoverHandedBack = defineFixture({
+  width: 560,
+  render: () => (
+    <div className="p-4">
+      <CloudBotNeedsYouList
+        items={[
+          {
+            kind: 'takeover_ended',
+            botId: BOT,
+            runId: 'cbr_0123456789abcdef01234567',
+            taskKey: 'fix-tests',
+            title: 'A teammate handed fix-tests back to the bot, ending your takeover.',
+            createdAt: FIXTURE_NOW - 120_000,
+            byUserId: 'u_carol',
+            keptWork: true,
+            actions: []
+          }
+        ]}
+        handlers={handlers}
+        botNames={new Map([[BOT, 'Payments bot']])}
+        memberNames={new Map([['u_carol', 'Carol Diaz']])}
+        now={FIXTURE_NOW}
+      />
+    </div>
+  )
+})

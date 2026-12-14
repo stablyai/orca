@@ -8,6 +8,9 @@ import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { useNow } from '@/lib/window-activity/use-now'
+import { useAppStore } from '@/store'
+import { useOrgRoster } from '../billing/team/use-org-roster'
+import { memberNamesById, needsYouTitle } from './cloud-bot-needs-you-title'
 import type { NeedsYouItem } from '../../../../shared/cloud-bots/cloud-bots-conversation-wire'
 import {
   cloudBotMergeBlockerCopy,
@@ -139,12 +142,14 @@ function Item({
   item,
   handlers,
   botName,
-  now
+  now,
+  names
 }: {
   item: NeedsYouItem
   handlers: CloudBotNeedsYouHandlers
   botName?: string
   now: number
+  names: ReadonlyMap<string, string>
 }): React.JSX.Element {
   const t = useTranslate()
   const locale = useIntlLocale()
@@ -175,7 +180,7 @@ function Item({
       ) : (
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1 pt-0.5">
-            <p className="text-sm">{item.title}</p>
+            <p className="text-sm">{needsYouTitle(item, names, t)}</p>
             {blockers ? <p className="text-xs text-muted-foreground">{blockers}</p> : null}
           </div>
           <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
@@ -217,15 +222,25 @@ export function CloudBotNeedsYouList({
   items,
   handlers,
   botNames,
-  now: pinnedNow
+  now: pinnedNow,
+  memberNames
 }: {
   items: readonly NeedsYouItem[]
   handlers: CloudBotNeedsYouHandlers
   botNames?: ReadonlyMap<string, string>
   /** Fixtures pin the clock. */
   now?: number
+  /** Fixtures pass names; otherwise the active team's roster. */
+  memberNames?: ReadonlyMap<string, string>
 }): React.JSX.Element {
   const t = useTranslate()
+  const orgId = useAppStore((s) => s.orcaProfileAuthStatus?.cloud?.activeOrgId ?? null)
+  const roster = useOrgRoster(memberNames ? null : orgId)
+  const names =
+    memberNames ??
+    (roster.result?.status === 'ok'
+      ? memberNamesById(roster.result.roster.members)
+      : new Map<string, string>())
   const clock = useNow(60_000, pinnedNow === undefined)
   const now = pinnedNow ?? clock
   const heading: Record<CloudBotNeedsYouGroup, string> = {
@@ -256,6 +271,7 @@ export function CloudBotNeedsYouList({
                   handlers={handlers}
                   botName={botNames?.get(item.botId)}
                   now={now}
+                  names={names}
                 />
               ))}
             </ul>

@@ -241,6 +241,12 @@ export const NeedsYouItem = z.looseObject({
       unpushedCommits: z.number().int().nonnegative().nullable().optional()
     })
     .optional(),
+  /**
+   * `takeover_ended` after someone else handed the caller's takeover back (G-43): who did, for the client
+   * to name (titles never carry an id), and whether the caller's unpushed work stays on the old worktree.
+   */
+  byUserId: UserId.nullable().optional(),
+  keptWork: z.boolean().optional(),
   /** What the caller may do here, as the server decided (for example `answer`, `approve`, `check_again`). */
   actions: z.array(z.string())
 })
