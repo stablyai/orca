@@ -89,9 +89,10 @@ async function requestStart(
   startToken: symbol
 ): Promise<KernelStartResult | null> {
   try {
-    const environment =
-      store.getState().environments[binding.filePath] ??
-      (await discoverEnvironment(binding, rootPath, startToken))
+    const { environments } = store.getState()
+    const environment = Object.hasOwn(environments, binding.filePath)
+      ? environments[binding.filePath]
+      : await discoverEnvironment(binding, rootPath, startToken)
     if (environment && 'status' in environment) {
       return environment
     }
