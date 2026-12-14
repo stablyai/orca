@@ -472,6 +472,7 @@ describe('rich markdown linked images', () => {
       '[![a](i.png)x](<https://a.b/a b> "Say \\"hi\\"")',
       '[![a](i.png)](<https://a.b/a b> "Say \\"hi\\"")[x](<https://a.b/a b> "Say \\"hi\\"")'
     ],
+    ['[![a](i.png)](<a\u0001b>)', '[![a](i.png)](<a\u0001b>)'],
     [
       '[text ![a](i.png)](https://a.b) plain',
       '[text](https://a.b) [![a](i.png)](https://a.b) plain'
