@@ -1,4 +1,14 @@
-import { chmod, lstat, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -153,6 +163,45 @@ describe('antigravity-inactive-account-usage', () => {
       expect(result.refreshedCredentials).toBe(newCred)
     }
     await expect(lstat(privateHome)).rejects.toThrow()
+  })
+
+  it('probes a unified business account from its own flagged slot and reads its refresh back from there', async () => {
+    const oldCred = makeCredential({ auth_method: 'business', unified: true })
+    const newCred = makeCredential({
+      auth_method: 'business',
+      unified: true,
+      token: { access_token: 'access-fresh', refresh_token: 'refresh-1' }
+    })
+    let files: string[] = []
+    let unifiedLogin: string | undefined = 'unread'
+    const run: HostAntigravityRunner['run'] = async (_args, _timeoutMs, opts) => {
+      const cliDir = join(opts?.env?.HOME ?? '', '.gemini', 'antigravity-cli')
+      files = (await readdir(cliDir)).sort()
+      unifiedLogin = opts?.env?.AGY_UNIFIED_LOGIN
+      await writeFile(join(cliDir, 'antigravity-oauth-token-unified'), newCred, { mode: 0o600 })
+      return probeResult(VALID_USAGE_STDOUT)
+    }
+    const account = { id: 'acct-unified', credentials: oldCred }
+    const options = { usageRootDir: usageRoot, now: () => 1_700_000_000_000 }
+
+    // An agy without unified sign-in would find no login in the legacy file it reads.
+    const older = makeRunner(run, '1.5.29')
+    expect(await fetchInactiveAntigravityAccountUsage(account, older, options)).toEqual({
+      kind: 'skipped'
+    })
+    expect(files).toEqual([])
+
+    const runner = makeRunner(run, '1.5.30')
+    runner.env.AGY_UNIFIED_LOGIN = '0'
+    const result = await fetchInactiveAntigravityAccountUsage(account, runner, options)
+
+    expect(files).toEqual([
+      'antigravity-oauth-token-unified',
+      'antigravity-oauth-token-unified-session',
+      'installation_id'
+    ])
+    expect(unifiedLogin).toBeUndefined()
+    expect(result).toMatchObject({ kind: 'ok', refreshedCredentials: newCred })
   })
 
   it('obeys R4: skips non-Google credentials without spawning and flags interactive sign-in stderr', async () => {

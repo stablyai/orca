@@ -129,7 +129,7 @@ export function resolveQualifiedIndexedFolderWorkspace<W extends FolderHostWorks
   if (!result) {
     const copies = cache.rows.get(folderWorkspaceId)
     result = resolveQualifiedFolderWorkspaceResult(
-      { ...state, folderWorkspaces: copies ?? [] },
+      { repos: state.repos, projectGroups: state.projectGroups, folderWorkspaces: copies ?? [] },
       folderWorkspaceId,
       executionHostId,
       copies && state.projectGroups ? folderGroupIndex(state.projectGroups) : undefined
