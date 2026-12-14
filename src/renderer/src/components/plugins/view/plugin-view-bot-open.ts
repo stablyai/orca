@@ -10,7 +10,10 @@ import {
   readBotHostState,
   readHostBots
 } from '@/lib/bot-catalog-snapshot'
-import { canonicalExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  canonicalExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import { isSharedBotPlaceholder } from '@/lib/shared-bot-placeholder'
 
 /** A plugin worker's `bot.open`, run in this window. */
@@ -72,10 +75,11 @@ export async function openBotHomeFromRequest(
   if (hostId !== undefined && !listedHosts.includes(hostId)) {
     return fail(requestId, 'host_not_found', `No connected host is named ${hostId}.`)
   }
-  const currentHosts = (): readonly string[] => (hostId === undefined ? readBotHostIds() : [hostId])
+  const currentHosts = (): readonly ExecutionHostId[] =>
+    hostId === undefined ? readBotHostIds() : [hostId]
   const resolveTarget = (
-    hosts: readonly string[]
-  ): { target: string } | { reply: PluginViewReply } => {
+    hosts: readonly ExecutionHostId[]
+  ): { target: ExecutionHostId } | { reply: PluginViewReply } => {
     if (hostId !== undefined) {
       return { target: hostId }
     }

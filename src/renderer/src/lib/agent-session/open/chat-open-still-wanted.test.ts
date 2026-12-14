@@ -166,7 +166,9 @@ describe('a thread-chat open still waiting on its host', () => {
   it('cancels an open with a caller current when the user switches workspace before reveal', async () => {
     useAppStore.setState({ activeWorktreeId: BOT_PAGE, activeView: 'terminal' })
     const locateStarted = Promise.withResolvers<void>()
-    const locate = Promise.withResolvers<unknown>()
+    const locate = Promise.withResolvers<{
+      location: { kind: 'chat'; sessionId: string; worktreeId: string }
+    }>()
     const reveal = vi.fn(async () => ({
       worktreeId: BOT_PAGE,
       sessionId: THREAD_CHAT.sessionId
