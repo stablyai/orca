@@ -1,3 +1,4 @@
+import { useCallback, useSyncExternalStore } from 'react'
 import { AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY } from '../../../../../shared/agent-session/agent-session-attachment-upload-pipeline'
 import { isAgentSessionAttachmentStorePath } from '../../../../../shared/agent-session/agent-session-attachments'
 import {
@@ -12,7 +13,52 @@ const envQueues = new Map<
 >()
 export const restoredDraftPaths = new Map<string, Set<string>>()
 export const restoredHeldPaths = new Map<string, Set<string>>()
+const EMPTY_STAGED_PATHS: ReadonlySet<string> = new Set()
 const stagedPathCounts = new Map<string, number>()
+const stagedScopePaths = new Map<string, ReadonlySet<string>>()
+const scopeListeners = new Map<string, Set<() => void>>()
+
+export function syncStagedScopePaths(scope: string, paths?: ReadonlySet<string>): void {
+  void (paths?.size ? stagedScopePaths.set(scope, new Set(paths)) : stagedScopePaths.delete(scope))
+  scopeListeners.get(scope)?.forEach((listener) => listener())
+}
+
+export const isNativeChatStagedFileInScope = (s: string | null | undefined, p: string): boolean =>
+  Boolean(s && stagedScopePaths.get(s)?.has(p))
+
+export function useNativeChatStagedScopePaths(
+  scope: string | null | undefined
+): ReadonlySet<string> {
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      if (!scope) {
+        return () => {}
+      }
+      const listeners = scopeListeners.get(scope) ?? new Set<() => void>()
+      scopeListeners.set(scope, listeners)
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+        if (!listeners.size) {
+          scopeListeners.delete(scope)
+        }
+      }
+    },
+    [scope]
+  )
+  const snapshot = useCallback(
+    () => (scope ? (stagedScopePaths.get(scope) ?? EMPTY_STAGED_PATHS) : EMPTY_STAGED_PATHS),
+    [scope]
+  )
+  return useSyncExternalStore(subscribe, snapshot, () => EMPTY_STAGED_PATHS)
+}
+
+export function useIsNativeChatStagedFileInScope(
+  scope: string | null | undefined,
+  path: string
+): boolean {
+  return useNativeChatStagedScopePaths(scope).has(path)
+}
 
 export const adjustTrackedPath = (paths: Set<string>, p: string, add: boolean): void => {
   if (!(add ? !paths.has(p) : paths.delete(p))) {

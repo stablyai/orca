@@ -13,7 +13,10 @@ import {
   NativeChatUploadPendingDisc,
   NativeChatUploadProgressRing
 } from '../../files/NativeChatUploadProgressRing'
-import { isNativeChatStagedUploadPath } from '../../drafts/native-chat-draft-attachment-staging'
+import {
+  isNativeChatStagedUploadPath,
+  useIsNativeChatStagedFileInScope
+} from '../../drafts/native-chat-draft-attachment-staging'
 import {
   retryNativeChatStagedUpload,
   uploadProgressPercent,
@@ -190,11 +193,12 @@ function NativeChatImageThumbnail({
   const uploadState = useNativeChatStagedUploadState(attachment.path || undefined)
   const uploadProgress = uploadProgressPercent(uploadState)
   const uploadFailed = uploadState?.status === 'failed'
+  const stagedInScope = useIsNativeChatStagedFileInScope(notesScopeKey, attachment.path)
   // A stored attachment is a path on the paired server, read back through that server.
   const readEnvironmentId =
     hostEnvironmentId &&
     isAgentSessionAttachmentStorePath(attachment.path) &&
-    !isNativeChatStagedUploadPath(attachment.path)
+    !(notesScopeKey ? stagedInScope : isNativeChatStagedUploadPath(attachment.path))
       ? hostEnvironmentId
       : undefined
   const expectedEnvironmentPairingRevision = useAppStore((state) => {

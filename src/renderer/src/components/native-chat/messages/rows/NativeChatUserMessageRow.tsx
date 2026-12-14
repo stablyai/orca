@@ -35,6 +35,8 @@ import { NativeChatConnectorNoAccessNote } from '../../NativeChatConnectorNoAcce
 import { nativeChatHostDetailText } from '../notices/native-chat-host-detail-text'
 import { NativeChatDetailsDisclosure } from '../diagnostics/NativeChatProviderDetails'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
+import { NativeChatMarkdownImageOwnerContext } from '../../media/images/native-chat-markdown-image-owner'
+import { structuredAgentSessionDraftScopeKey } from '../../drafts/native-chat-draft-scope'
 import type { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 
 const USER_META_REVEAL =
@@ -96,9 +98,15 @@ export function NativeChatUserMessageRow({
   // Agent-authored input belongs to the turn but uses a left-aligned sender row instead of the person’s bubble.
   const from = message.from
   const sending = deliveryNotice?.sending === true
+  const temporary = isNativeChatTemporaryUserMessage(message)
+  const imageOwner = useContext(NativeChatMarkdownImageOwnerContext)
+  const stagedScope =
+    temporary && imageOwner?.sessionId
+      ? structuredAgentSessionDraftScopeKey(imageOwner.sessionId)
+      : null
   // Only the transcript's own message keeps its id: a pending send or launch prompt loses it on
   // settling, with or without a delivery notice, and so does a sending or not-sent row.
-  const replyable = deliveryNotice === undefined && !isNativeChatTemporaryUserMessage(message)
+  const replyable = deliveryNotice === undefined && !temporary
   const slackPost = useNativeChatSlackMirrorPost(message.id)
   const typist = useOtherPersonTypist(message.typist)
   // A bot request's answer shows on its card, not as a mailbox pointer.
@@ -169,6 +177,7 @@ export function NativeChatUserMessageRow({
               <NativeChatImageAttachments
                 blocks={prose}
                 runtimeContext={runtimeContext}
+                stagedScope={stagedScope}
                 enablePreview={runtimeContext !== undefined}
               />
               {replyQuote ? <NativeChatReplyQuoteChip quote={replyQuote} /> : null}
@@ -178,6 +187,7 @@ export function NativeChatUserMessageRow({
                 drawnMarkdown={drawn}
                 structuredAttachments={structuredAttachments}
                 runtimeContext={runtimeContext}
+                stagedScope={stagedScope}
                 onRefolded={onRefolded}
               />
             </>
@@ -185,6 +195,7 @@ export function NativeChatUserMessageRow({
             <NativeChatImageAttachments
               blocks={prose}
               runtimeContext={runtimeContext}
+              stagedScope={stagedScope}
               enablePreview={runtimeContext !== undefined}
             />
           )}
