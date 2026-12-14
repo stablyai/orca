@@ -7,6 +7,7 @@ import { refuse } from './credential-gateway-access'
 import { emitGatewayPush } from './credential-gateway-push-events'
 import { basicAuthorization, type ForgeCredential } from './credential-gateway-git-credentials'
 import { credentialGatewayEnv } from './credential-gateway-env'
+import { isolatedGitEnv } from './credential-gateway-git-env'
 import { hooked, hookMirror } from './credential-gateway-git-mirror-hook'
 
 /** Mirrors never grow past this; a push beyond it is refused with that reason. */
@@ -32,7 +33,7 @@ export type MirrorPush = {
 export type MirrorGit = typeof git
 
 /** git with the forge's login in its env (never its arguments), no prompts, no user config. */
-function git(
+async function git(
   args: string[],
   options: {
     credential?: ForgeCredential
@@ -46,10 +47,7 @@ function git(
     config.push(['http.extraHeader', `Authorization: ${basicAuthorization(options.credential)}`])
   }
   const env: Record<string, string> = {
-    PATH: process.env.PATH ?? '/usr/bin:/bin',
-    HOME: process.env.HOME ?? '/',
-    GIT_TERMINAL_PROMPT: '0',
-    GIT_CONFIG_NOSYSTEM: '1',
+    ...(await isolatedGitEnv()),
     GIT_CONFIG_COUNT: String(config.length),
     ...options.env
   }
