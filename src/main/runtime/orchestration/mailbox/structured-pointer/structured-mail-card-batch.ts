@@ -14,9 +14,9 @@ import {
 } from './structured-mail-card-admission'
 import { startItemReads } from './structured-mail-report-items'
 
-/** Item mail and mail with images go as their own card, as the chat shows them. */
+/** Mail with images goes as its own card so its image attachments stay on that card. */
 function solo(message: MessageRow): boolean {
-  return message.from_handle === BOT_ITEM_MAIL_SENDER || botItemMailImageBlocks(message).length > 0
+  return botItemMailImageBlocks(message).length > 0
 }
 
 /** Mail already offered whole is only pointed at: it folds with its own kind. */
@@ -24,15 +24,23 @@ function offered(message: MessageRow): boolean {
   return message.whole_offer_operation_id != null
 }
 
+/** Item mail folds only with other non-image item mail so its item-owner badge and reply note stay intact. */
+function sameFoldGroup(a: MessageRow, b: MessageRow): boolean {
+  return (
+    offered(a) === offered(b) &&
+    (a.from_handle === BOT_ITEM_MAIL_SENDER) === (b.from_handle === BOT_ITEM_MAIL_SENDER)
+  )
+}
+
 /** What the batch's first card can carry: up to the first message that goes as its own card or is
- *  of the other offered kind. */
+ *  of a different fold group. */
 function firstFoldable(batch: readonly MessageRow[]): readonly MessageRow[] {
   const head = batch[0]!
   if (solo(head)) {
     return [head]
   }
   const end = batch.findIndex(
-    (message, index) => index > 0 && (solo(message) || offered(message) !== offered(head))
+    (message, index) => index > 0 && (solo(message) || !sameFoldGroup(message, head))
   )
   return end === -1 ? batch : batch.slice(0, end)
 }
@@ -105,11 +113,13 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
         await settled(batch.slice(at + 1, urgent === -1 ? batch.length : urgent))
       } else if (fold && !holdMode && isFyi(head)) {
         // Behind an FYI, wait for the guidance of what may fold: up to the first message that needs
-        // action, and never past one that goes as its own card.
-        const solos = batch.findIndex((message, index) => index > at && solo(message))
+        // action, and never past one that goes in another card.
+        const boundary = batch.findIndex(
+          (message, index) => index > at && (solo(message) || !sameFoldGroup(message, head))
+        )
         const action = batch.findIndex((message, index) => index > at && !isFyi(message))
         const through = Math.min(
-          solos === -1 ? batch.length : solos,
+          boundary === -1 ? batch.length : boundary,
           action === -1 ? batch.length : action + 1
         )
         await settled(batch.slice(at + 1, through))
@@ -120,7 +130,7 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
         fold &&
         end < batch.length &&
         !solo(batch[end]!) &&
-        offered(batch[end]!) === offered(head) &&
+        sameFoldGroup(batch[end]!, head) &&
         ready(batch[end]!.id)
       ) {
         end++
