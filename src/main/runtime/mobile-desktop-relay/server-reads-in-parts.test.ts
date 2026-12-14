@@ -516,7 +516,12 @@ describe('ServerReadsInParts', () => {
     const firstResult = expect(firstQueued).rejects.toThrow()
     const secondResult = expect(secondQueued).rejects.toThrow()
 
+    // Let the first queued read enter waitForFloor before retiring the server.
+    await vi.advanceTimersByTimeAsync(0)
+    expect(vi.getTimerCount()).toBe(1)
+
     reads.forgetAllBut(new Set())
+    expect(vi.getTimerCount()).toBe(0)
     await vi.advanceTimersByTimeAsync(0)
     await firstResult
     await secondResult
