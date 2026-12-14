@@ -29,6 +29,10 @@ vi.mock('./RepositoryBrowserProfileSection', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   RepositoryBrowserProfileSection: () => null
 }))
+vi.mock('./claude-account/RepositoryClaudeAccountSection', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  RepositoryClaudeAccountSection: () => null
+}))
 vi.mock('./identity/RepositoryIconPicker', () => ({ RepositoryIconPicker: () => null }))
 vi.mock('./RepositorySettingsDraftInput', () => ({ RepoSettingsDraftInput: () => null }))
 

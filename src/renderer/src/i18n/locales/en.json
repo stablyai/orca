@@ -15437,7 +15437,9 @@
           "groupLabel": "Default for the projects in {{group}}",
           "followSelection": "Follow the selected account",
           "missingAccount": "Removed account",
-          "saveFailed": "Could not save the Claude account for this project."
+          "saveFailed": "Could not save the Claude account for this project.",
+          "keywordClaude": "claude",
+          "keywordClaudeAccount": "claude account"
         },
         "RepositoryGitHubAccountSection": {
           "unsupported": "This runtime’s GitHub CLI is too old for account binding (needs gh ≥ 2.40).",

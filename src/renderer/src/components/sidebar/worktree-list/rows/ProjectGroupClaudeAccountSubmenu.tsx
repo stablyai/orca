@@ -10,6 +10,7 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
 import { ClaudeIcon } from '@/components/status-bar/accounts/provider-icons'
 import { getTightestUsageSection } from '@/components/status-bar/usage/usage-headline-sections'
@@ -39,8 +40,8 @@ export function ProjectGroupClaudeAccountSubmenu({
   const display = normalizeUsagePercentageDisplay(
     useAppStore((state) => state.usagePercentageDisplay)
   )
-  const updateProjectGroup = useAppStore((state) => state.updateProjectGroup)
-  const fetchInactiveUsage = useAppStore((state) => state.fetchInactiveClaudeAccountUsage)
+  const updateProjectGroup = appStoreActions.updateProjectGroup
+  const fetchInactiveUsage = appStoreActions.fetchInactiveClaudeAccountUsage
   if (!account) {
     return null
   }
