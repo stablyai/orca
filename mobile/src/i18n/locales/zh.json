@@ -5695,7 +5695,7 @@
       "loadingLabels": "正在加载标签…",
       "noAssignableUsers": "未找到此仓库中可指派的用户",
       "noLabels": "此仓库没有标签",
-      "none": "没有任何",
+      "none": "无",
       "removeLabels": "移除标签，以英文逗号分隔",
       "removeUsernames": "移除用户名，以英文逗号分隔",
       "saveTitle": "保存标题",
