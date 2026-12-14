@@ -14,7 +14,8 @@
       "versionUnreadable": "Orca가 OpenCode 버전을 읽을 수 없습니다. 설정된 OpenCode 명령을 --version으로 실행하여 출력을 확인하거나 모델 선택을 생략하세요."
     },
     "terminalPreparationFailed": "{{value0}}의 터미널을 열 수 없습니다. 워크스페이스 연결과 에이전트 설정을 확인한 후 다시 시도하세요.",
-    "terminalPromptFailed": "Orca가 {{value0}}의 터미널을 열었지만 프롬프트를 전달하지 못했습니다. 해당 터미널에서 프롬프트를 보내세요."
+    "terminalPromptFailed": "Orca가 {{value0}}의 터미널을 열었지만 프롬프트를 전달하지 못했습니다. 해당 터미널에서 프롬프트를 보내세요.",
+    "wakeHost": "이 WSL 호스트를 깨운 후 다시 시도하세요."
   },
   "app": {
     "saving": {
@@ -1781,7 +1782,8 @@
         "all": "모든 워크스페이스",
         "none": "워크스페이스 없음",
         "allBut": "{{names}} 제외 전체",
-        "only": "{{names}}만"
+        "only": "{{names}}만",
+        "botsHint": "봇은 각 봇의 도구 설정에서 “{{setting}}”도 켜야 합니다."
       },
       "catalog": {
         "noMatch": "“{{query}}”와(과) 일치하는 서버가 없습니다.",
@@ -3382,7 +3384,8 @@
         "relayedWslHostMachineOffline": "Orca에 연결되어 있지 않습니다({{machine}}). 해당 컴퓨터의 Orca에 다시 연결한 후 다시 시도하세요.",
         "relayedWslHostNeedsUpdate": "여기서 이 WSL 호스트의 에이전트를 실행하려면 {{machine}}에 있는 이 WSL 호스트 안에서 Orca를 업데이트하세요.",
         "relayedWslHostStopped": "이 WSL 호스트가 중지되었습니다. {{machine}}의 Orca에서 이 호스트를 시작한 후 다시 시도하세요.",
-        "relayedWslHostUnreachable": "지금 {{machine}}에서 이 WSL 호스트에 연결할 수 없습니다. 호스트가 중지된 상태라면 {{machine}}의 Orca에서 시작한 후 다시 시도하세요."
+        "relayedWslHostUnreachable": "지금 {{machine}}에서 이 WSL 호스트에 연결할 수 없습니다. 호스트가 중지된 상태라면 {{machine}}의 Orca에서 시작한 후 다시 시도하세요.",
+        "relayedWslHostAsleep": "{{machine}}의 {{distro}}이(가) 절전 상태입니다. 계속하려면 깨우세요."
       },
       "fileOwnerRuntimeTarget": {
         "unresolved": "이 파일이 어느 호스트에 속하는지 확인하지 못했습니다. 파일을 다시 열고 다시 시도하세요."
@@ -3729,7 +3732,7 @@
         "titleOne": "macOS에서 파일 접근 확인 창이 방금 표시되었습니다",
         "titleMany": "macOS에서 파일 접근 확인 창이 {{count}}번 표시되었습니다",
         "subtitle": "전체 디스크 접근 권한을 허용하면 이 창이 표시되지 않습니다.",
-        "enable": "전체 디스크 접근 켜기",
+        "enable": "전체 디스크 접근 권한 켜기",
         "close": "닫기",
         "dismiss": "다시 표시하지 않기"
       },
@@ -3738,7 +3741,7 @@
       },
       "useMacTccAttributionSeveredNotice": {
         "title": "macOS 권한이 Orca 터미널에 도달하지 못할 수 있습니다.",
-        "description": "실행 중인 Orca 터미널은 이전 Orca 설치에서 시작된 데몬에 의해 호스팅됩니다. macOS는 Orca의 접근성, 자동화 또는 보호된 파일 권한을 적용하지 않을 수 있습니다. 액세스를 복원하려면 세션 관리에서 데몬을 다시 시작하세요. 그러면 실행 중인 모든 Orca 터미널이 닫힙니다.",
+        "description": "실행 중인 Orca 터미널은 이전 Orca 설치에서 시작된 데몬에 의해 호스팅됩니다. macOS는 Orca의 손쉬운 사용, 자동화 또는 보호된 파일 권한을 적용하지 않을 수 있습니다. 액세스를 복원하려면 세션 관리에서 데몬을 다시 시작하세요. 그러면 실행 중인 모든 Orca 터미널이 닫힙니다.",
         "openManageSessions": "세션 관리 열기",
         "dismiss": "닫기",
         "folderAccessTitle": "터미널이 {{folder}}을(를) 읽을 수 없습니다.",
@@ -5612,6 +5615,9 @@
             "retry": "다시 시도",
             "retrying": "다시 시도 중…",
             "retryUnavailable": "다시 시도했지만 아직 연결하지 못했습니다. 잠시 후 다시 시도하세요.",
+            "ownerUnaskedDaemon": "이전 터미널 서비스가 아직 이 터미널을 실행 중일 수 있어 Orca가 두 번째 사본을 시작하지 않았습니다. 다시 연결하려면 Orca를 종료한 후 다시 여세요.",
+            "retryStillHeld": "아직 보류 중입니다. Orca를 종료한 후 다시 여세요.",
+            "retryRunningElsewhere": "이 에이전트 세션은 이미 다른 탭에서 실행 중입니다.",
             "openNewTerminal": "새 터미널 열기",
             "ownerUnknown": "Orca가 이 터미널의 소유자를 확인할 수 없습니다.",
             "42b283ecfc": "호스트가 저장된 세션을 확인할 수 없어 Orca가 이 터미널을 안전하게 다시 연결할 수 없습니다. Orca는 저장된 세션을 변경하지 않고 그대로 두었습니다. 지금 다시 연결하려면 다시 시도를 클릭하세요. 그래도 다시 연결할 수 없으면 새 터미널을 여세요.",
@@ -6311,6 +6317,8 @@
             "a95969101f_other": "크레딧 {{value0}}",
             "codexSignInSuccess": "Codex에 로그인했습니다",
             "codexSignInError": "Codex 로그인에 실패했습니다. 다시 시도해 주세요.",
+            "codexSignInSuccessOnRuntime": "{{runtime}}에서 Codex에 로그인했습니다",
+            "codexSignInFailedOnRuntime": "{{runtime}}에서 Codex 로그인에 실패했습니다.",
             "cursorUsageMenu": "Cursor 사용량",
             "hiddenUsageProviders": "그 외: {{value0}}",
             "zcodeUsageMenu": "ZCode 사용량",
@@ -6829,7 +6837,8 @@
             "machine": "컴퓨터",
             "currentWorkspace": "현재 워크스페이스",
             "unreachable": "연결할 수 없음",
-            "show": "표시"
+            "show": "표시",
+            "view": "보기"
           }
         }
       },
@@ -9724,7 +9733,7 @@
           "0c9a33f468": "에이전트가 시각적 상태를 검사할 수 있도록 앱 창을 캡처합니다.",
           "07bbe4c4cb": "스크린샷",
           "4d03dec2d0": "앱 인터페이스 트리를 읽고 요청된 작업을 수행합니다.",
-          "6b5a2cd3a5": "접근성",
+          "6b5a2cd3a5": "손쉬운 사용",
           "6b17602073": "액세스 재설정",
           "506f2acf7a": "액세스 재설정 중...",
           "statusGranted": "허용됨",
@@ -9750,7 +9759,7 @@
           "7ca17b62c8": "Orca가 실행하는 에이전트가 다른 앱의 데이터를 읽으면, macOS는 터미널 명령을 실행하는 프로세스인 Orca를 표시합니다. 이러한 요청을 줄이려면 Orca에 이 권한을 허용하세요. 그런 다음 Orca를 종료했다가 다시 여세요.",
           "c566bca278": "전체 디스크 접근 권한",
           "9f35980756": "키 입력 주입, 창 제어 및 UI 자동화 도구입니다.",
-          "5b2f22ca2d": "접근성",
+          "5b2f22ca2d": "손쉬운 사용",
           "0639db5496": "스크린샷, 시각적 자동화, UI 검사 도구.",
           "550cfa3750": "웹캠 캡처 및 카메라 기반 로컬 테스트 앱.",
           "e5b5f3d6b9": "카메라",
@@ -9766,7 +9775,7 @@
           "statusEntitled": "자격 있음",
           "statusCheckManually": "수동으로 확인",
           "localNetworkPromptCheck": "macOS 프롬프트 확인",
-          "localNetworkPromptGuidance": "메시지가 나타나면 허용을 선택하세요. 메시지가 나타나지 않으면 시스템 설정을 열고 개인 정보 보호 및 보안 → 로컬 네트워크에서 Orca를 활성화하세요.",
+          "localNetworkPromptGuidance": "메시지가 나타나면 허용을 선택하세요. 메시지가 나타나지 않으면 시스템 설정을 열고 개인정보 보호 및 보안 → 로컬 네트워크에서 Orca를 활성화하세요.",
           "localNetworkOpenSettings": "시스템 설정 열기",
           "openSettingsFailed": "시스템 설정을 열 수 없습니다.",
           "localNetworkOpenSystemSettings": "시스템 설정 열기",
@@ -11255,7 +11264,7 @@
           "118b3c2dee": "토글",
           "ad5d036ecc": "마이크 권한을 요청할 수 없습니다. 음성 받아쓰기가 활성화되지 않았습니다.",
           "f9a9cf6928": "음성 받아쓰기를 활성화하려면 마이크 권한이 필요합니다.",
-          "1eac933202": "macOS 개인 정보 보호 및 보안을 열었습니다. 액세스 권한을 부여한 후 받아쓰기를 다시 활성화하세요.",
+          "1eac933202": "macOS 개인정보 보호 및 보안을 열었습니다. 액세스 권한을 부여한 후 받아쓰기를 다시 활성화하세요.",
           "cd9fe37556": "마이크 권한이 부여되었습니다.",
           "6fa734ed95": "{{value0}} 삭제",
           "openAiKeyName": "OpenAI 전사 키",
@@ -11910,7 +11919,7 @@
               "798be54d7e": "오토메이션",
               "e27f8bafbf": "스크린샷",
               "26c1290d83": "화면 녹화",
-              "82f01c2d2c": "접근성",
+              "82f01c2d2c": "손쉬운 사용 접근성",
               "fefb452f5b": "컴퓨터 사용",
               "9210db582b": "요청 시 에이전트가 스크린샷을 검사하고 로컬 앱을 작동할 수 있도록 허용합니다.",
               "c3c3d70b5e": "컴퓨터 사용"
@@ -11935,11 +11944,11 @@
               "4438f81bfa": "문서",
               "c10e36cbd1": "전체 디스크 액세스",
               "05ab708ee5": "보호된 프로젝트 및 워크트리 파일 액세스를 위해 macOS 개인정보 보호 창을 엽니다.",
-              "bbf543a3a1": "전체 디스크 액세스",
+              "bbf543a3a1": "전체 디스크 접근 권한",
               "7f145a3984": "창",
               "5610022e1e": "자동화",
               "0a467b750e": "스크린샷",
-              "08f8039ca9": "접근성",
+              "08f8039ca9": "손쉬운 사용 접근성",
               "3cd51d18a1": "화면 녹화",
               "2e5d98ab56": "스크린샷, 화면 검사, 키 입력 및 창 자동화를 허용합니다.",
               "00e954319e": "Whisper",
@@ -11957,7 +11966,7 @@
               "2270ccff3f": "개인정보 보호",
               "a98aa11a9c": "권한",
               "bc8ac95310": "터미널에서 실행되는 개발자 도구에 대한 macOS 권한입니다.",
-              "70ffdc218d": "화면 녹화 및 접근성",
+              "70ffdc218d": "화면 녹화 및 손쉬운 사용",
               "16490ec4cd": "마이크 및 카메라",
               "ad085fa291": "개발자 권한"
             }
@@ -13794,7 +13803,6 @@
         "LinearAgentSkillPane": {
           "title": "Linear",
           "description": "Orca에서 Linear 이슈를 탐색하고 연결된 워크스페이스를 시작하며 /orca-linear로 에이전트가 이슈를 업데이트할 수 있습니다.",
-          "skillTitle": "Linear 스킬",
           "howToUse": "프롬프트 예시",
           "howToUseDescription": "카드를 클릭해 프롬프트를 복사하세요. 스킬을 설치한 후 Linear에 연결된 워크트리에서 사용하세요.",
           "manageConnectionHint": "연결된 Linear 워크스페이스와 API 키는 다음에서 확인할 수 있습니다.",
@@ -14160,7 +14168,7 @@
           "manageKeys": "키 관리",
           "addAccess": "액세스 추가",
           "setupSkillTitle": "2. 에이전트 스킬 설치",
-          "setupSkillBody": "에이전트가 /orca-linear로 이슈 읽기, 업데이트, 분류, PR 또는 MR 첨부를 할 수 있게 합니다.",
+          "setupSkillBody": "에이전트가 /orca-linear로 이슈를 분류하고 업데이트를 게시하며 PR 또는 MR을 연결합니다.",
           "setupVisibleTitle": "3. 작업에 Linear 표시",
           "setupVisibleBody": "작업 소스 선택기와 사이드바 바로 가기에 Linear를 표시합니다.",
           "setupTitle": "설정 체크리스트",
@@ -14359,11 +14367,11 @@
           "noMicrophoneFound": "마이크를 찾을 수 없습니다. 하나를 연결한 후 다시 시도해 보세요.",
           "openFailedDetail": "마이크를 열 수 없습니다. {{value0}}",
           "openFailed": "마이크를 열 수 없습니다.",
-          "openedSystemSettings": "macOS 개인 정보 보호 및 보안을 열었습니다. 마이크 액세스 권한을 부여한 후 다시 시도하세요.",
+          "openedSystemSettings": "macOS 개인정보 보호 및 보안을 열었습니다. 마이크 액세스 권한을 부여한 후 다시 시도하세요.",
           "permissionDenied": "마이크 접근이 차단되었습니다. 시스템 설정에서 이를 부여한 후 다시 시도하세요."
         },
         "TerminalTccAttributionNotice": {
-          "body": "터미널 데몬이 더 이상 존재하지 않는 Orca 설치에서 시작되어 macOS가 해당 명령을 Orca에 귀속시킬 수 없습니다. 접근성 및 자동화 권한이 알림 없이 무시됩니다(osascript 오류 -25211). 데몬을 다시 시작하면 이 문제가 해결되지만, 실행 중인 터미널 세션은 닫힙니다.",
+          "body": "터미널 데몬이 더 이상 존재하지 않는 Orca 설치에서 시작되어 macOS가 해당 명령을 Orca에 귀속시킬 수 없습니다. 손쉬운 사용 및 자동화 권한이 알림 없이 무시됩니다(osascript 오류 -25211). 데몬을 다시 시작하면 이 문제가 해결되지만, 실행 중인 터미널 세션은 닫힙니다.",
           "title": "macOS 권한 허용이 터미널에 적용되지 않습니다",
           "63b8513f1e": "세션 관리 열기"
         },
@@ -18264,12 +18272,12 @@
             "bbb3f1e404": "확인 중",
             "48d87edcd2": "허용됨",
             "6db9a69f4e": "권장",
-            "fa809e8ada": "macOS 개인 정보 보호 및 보안을 열었습니다",
+            "fa809e8ada": "macOS 개인정보 보호 및 보안을 열었습니다",
             "bfa3402305": "권한을 요청할 수 없습니다",
-            "c566bca278": "전체 디스크 액세스",
+            "c566bca278": "전체 디스크 접근 권한",
             "0d6efe9cf4": "프로젝트나 워크트리가 보호된 폴더에 있는 경우 macOS에서 권장됩니다.",
             "dac08ec03e": "여는 중...",
-            "6e3d62b816": "전체 디스크 액세스 열기"
+            "6e3d62b816": "전체 디스크 접근 권한 열기"
           },
           "FeatureWallTourSurface": {
             "reopenHint": "도움말 > Orca 둘러보기에서 언제든지 다시 열 수 있습니다.",
@@ -22072,6 +22080,8 @@
         "recordFailed": "Orca가 이 내용을 채팅 기록에 저장하지 못했습니다.",
         "attachmentExpired": "이 첨부 파일이 만료되었습니다.",
         "reattachFile": "제거한 후 다시 첨부하세요.",
+        "workerTaskOpen": "이 채팅에 아직 열려 있는 워커 작업이 있습니다.",
+        "waitForWorkerTask": "해당 작업이 끝난 후 다시 시도하세요.",
         "reattachFiles": "제거한 후 다시 첨부하세요.",
         "mailOwnerUnconfirmed": "Orca가 이 메시지가 여전히 이 채팅을 대상으로 하는지 확인할 수 없습니다.",
         "conversationCleared": "이 대화는 지워졌습니다.",
@@ -25944,10 +25954,10 @@
         "importFailed": "{{browser}}에서 쿠키를 가져오지 못했습니다.",
         "importFailedTryClosing": "{{browser}}에서 쿠키를 가져오지 못했습니다. 먼저 {{browser}} 브라우저를 닫아 보세요.",
         "importFailedWithLog": "{{browser}}에서 쿠키를 가져오지 못했습니다: {{detail}}. 자세한 내용은 {{logPath}}에 기록되었습니다.",
-        "safariFullDiskAccess": "macOS에서 Safari 쿠키에 대한 접근을 거부했습니다. 시스템 설정 → 개인 정보 보호 및 보안 → 전체 디스크 접근 권한에서 Orca에 전체 디스크 접근 권한을 부여하세요.",
+        "safariFullDiskAccess": "macOS에서 Safari 쿠키에 대한 접근을 거부했습니다. 시스템 설정 → 개인정보 보호 및 보안 → 전체 디스크 접근 권한에서 Orca에 전체 디스크 접근 권한을 부여하세요.",
         "connectionEnded": "가져오는 동안 이 서버와의 연결이 끊어졌습니다. 다시 연결한 후 재시도하세요.",
         "serverRepaired": "가져오는 동안 이 서버가 다시 페어링되었습니다. 다시 시도하세요.",
-        "macFullDiskAccess": "macOS가 {{browser}} 쿠키 접근을 거부했습니다. 시스템 설정 → 개인정보 보호 및 보안 → 전체 디스크 접근에서 Orca에 접근을 허용한 후 Orca를 다시 시작하세요.",
+        "macFullDiskAccess": "macOS가 {{browser}} 쿠키 접근을 거부했습니다. 시스템 설정 → 개인정보 보호 및 보안 → 전체 디스크 접근 권한에서 Orca에 접근을 허용한 후 Orca를 다시 시작하세요.",
         "sshHostDisconnected": "이 페이지는 더 이상 SSH 호스트를 통해 연결되어 있지 않습니다. 다시 연결한 후 다시 시도하세요.",
         "pageChanged": "가져오는 동안 이 페이지가 닫혔거나 프로필이 변경되었습니다. 다시 시도하세요.",
         "noCookiesForSites": "{{sites}}의 쿠키를 찾을 수 없습니다.",
@@ -26254,12 +26264,16 @@
       "elementCount": "요소 {{count}}개"
     },
     "signInImport": {
-      "title": "{{browser}}에서 {{site}}에 로그인되어 있나요?",
-      "detail": "{{browser}}({{profile}})에서 {{site}} 쿠키를 가져와 여기서 그 로그인을 사용하세요. 다른 사이트는 그대로입니다.",
+      "bannerLabel": "브라우저 로그인 가져오기",
+      "title": "{{browser}}에서 {{site}} 로그인을 가져올까요?",
+      "dontAsk": "묻지 않기",
       "never": "이 사이트는 묻지 않기",
       "importing": "가져오는 중…",
       "retry": "다시 시도",
-      "import": "{{browser}}에서 가져오기",
+      "importAction": "가져오기",
+      "importFailed": "{{browser}}에서 로그인 정보를 가져오지 못했습니다.",
+      "showDetails": "세부 정보 표시",
+      "hideDetails": "세부 정보 숨기기",
       "notNow": "나중에",
       "imported_other": "{{browser}}에서 {{site}} 쿠키 {{count}}개를 가져왔습니다",
       "importedCount_other": "{{browser}}에서 {{site}} 쿠키 {{countLabel}}개를 가져왔습니다",
@@ -26625,7 +26639,6 @@
       "showHostWindow": "{{host}} (창 표시)",
       "moveHostBackToMain": "{{host}} (기본 창으로 되돌리기)",
       "floatingTerminal": "플로팅 터미널",
-      "destinationsFailed": "창 작업을 불러올 수 없습니다.",
       "busy": "워크스페이스가 이미 창 간에 이동 중입니다.",
       "archived": "보관된 워크스페이스는 새 창에서 열 수 없습니다.",
       "notFound": "워크스페이스를 더 이상 사용할 수 없습니다.",
@@ -26644,6 +26657,14 @@
     "botWindow": {
       "offlineNotice": "호스트가 오프라인 상태입니다. 다시 연결될 때까지 작업을 수행할 수 없습니다.",
       "offlineBot": "오프라인 봇"
+    },
+    "tabWindow": {
+      "deletedBotFallback": "봇",
+      "unavailableWorkspaceFallback": "워크스페이스",
+      "workspaceArchived": "보관됨",
+      "botRemoved": "봇 삭제됨",
+      "botUnavailable": "봇을 불러올 수 없음",
+      "workspaceRemoved": "원본 워크스페이스 제거됨"
     }
   },
   "editor": {
@@ -27651,7 +27672,6 @@
       "loginNow": "현재 agy 로그인",
       "signedInUnread": "agy에 로그인되어 있습니다",
       "unreadDetail": "어떤 계정인지 보려면 계정을 표시하세요. macOS가 키체인 접근 허용을 요청할 수 있습니다.",
-      "unifiedLoginDetail": "계정을 변경하려면 터미널에서 agy login을 실행하세요.",
       "showAccount": "계정 표시",
       "agyCli": "agy CLI",
       "agyUpdateAvailable": "v{{installed}} · v{{latest}} 사용 가능",
@@ -27844,6 +27864,7 @@
       "notSignedIn": "{{agent}}의 사용량이 소진되었습니다. Orca가 전환하려면 다른 계정에 다시 로그인해야 합니다.",
       "couldNotCheck": "다른 {{agent}} 계정을 확인하지 못해 이 채팅은 현재 계정을 계속 사용합니다.",
       "historyCannotMove": "{{agent}}의 사용량이 소진되었지만 이 채팅은 다른 계정에서 계속할 수 없습니다. 다른 계정을 사용하려면 새 채팅을 시작하세요.",
+      "staysOnProfile": "이 채팅은 {{from}}을(를) 계속 사용합니다. 새 채팅은 {{to}}을(를) 사용합니다.",
       "onwardMoved": "{{from}}에 로그인되어 있지 않습니다. {{to}}(으)로 전환했습니다.",
       "onwardStopped": "{{from}}에 로그인되어 있지 않고 준비된 다른 {{agent}} 계정도 없습니다. 계속하려면 {{from}}에 로그인하세요."
     },
@@ -31580,7 +31601,7 @@
         "title": "로그인하여 연결",
         "note": "브라우저에서 Google 로그인 페이지가 열립니다. Google 로그인 정보는 이 컴퓨터에 남습니다.",
         "warning": "이 앱은 내가 직접 만든 새 앱이라 Google에서 경고를 표시합니다. 고급을 선택한 다음 ‘Orca(으)로 이동’을 선택하고, 다음 화면에서 모든 항목을 체크하세요.",
-        "noteOnHost": "{{host}}용 Orca 브라우저에서 Google 로그인 페이지가 열립니다. Google 로그인 정보는 {{host}}에 남습니다."
+        "noteOnHost": "브라우저에서 Google 로그인 페이지가 열립니다. Google 로그인 정보는 {{host}}에 남습니다."
       },
       "connected": {
         "heading": "Google 연결됨",
@@ -33060,7 +33081,8 @@
       "starting": "시작 중…",
       "notStarted": "시작하지 않음",
       "renameThreadNeedsHostUpdate": "스레드 이름을 바꾸려면 {{host}}의 Orca를 업데이트하세요.",
-      "claimWindowFailed": "이 그룹을 이 창에 추가할 수 없습니다."
+      "claimWindowFailed": "이 그룹을 이 창에 추가할 수 없습니다.",
+      "attachmentsHostUnreachable": "{{host}}에 연결할 수 없습니다. 온라인 상태이고 연결되어 있는지 확인한 후 다시 시도하세요."
     },
     "import": {
       "nudgeOne": "{{app}}에서 봇을 찾았습니다.",
@@ -33404,8 +33426,6 @@
       "createBotToConnect": "연결하려면 {{host}}에서 봇을 만드세요.",
       "botWorkspaceUnavailable": "현재 여기서 이 에이전트의 워크스페이스를 사용할 수 없어 해당 워크스페이스에서 페이지를 열 수 없습니다.",
       "signIn": {
-        "waitingFirst": "{{host}}용 Orca 브라우저에서 {{host}}이(가) 사용할 Orca 계정으로 로그인하세요. 페이지에 {{code}}이(가) 표시되는지 확인하세요.",
-        "waiting": "{{host}}용 Orca 브라우저에서 승인하세요. 페이지에 {{code}}이(가) 표시되는지 확인하세요.",
         "copied": "링크를 복사했습니다.",
         "copyLink": "링크 복사",
         "cancel": "취소",
@@ -34686,9 +34706,7 @@
     "commandCopied": "명령이 복사됨",
     "commandNotCopied": "명령을 복사할 수 없습니다",
     "copyCommand": "복사",
-    "manualHint": "터미널에서 실행:",
     "noOutput": "명령이 아무것도 출력하지 않았습니다.",
-    "updateAll": "모두 업데이트",
     "thisComputer": "이 컴퓨터",
     "statusUpdating": "CLI 업데이트 중",
     "statusCount_one": "CLI 업데이트 {{count}}개",
@@ -34717,7 +34735,6 @@
     "unreadAfterUpdate": "업데이트 후 Orca가 {{location}}의 버전을 읽지 못했습니다.",
     "readsVersion": "Orca는 {{location}}에서 {{agent}} {{version}}을(를) 읽습니다.",
     "readsBehindLatest": "Orca는 {{location}}에서 {{agent}} {{version}}을(를) 읽습니다. 최신 릴리스는 {{latest}}입니다.",
-    "sectionHeading": "CLI",
     "failedStatus": "실패",
     "cliOnHost": "{{host}}의 {{cli}}",
     "openInstructions": "업데이트 안내 열기",
@@ -35116,13 +35133,10 @@
   },
   "sidebarPill": {
     "avail": "Orca 업데이트",
-    "cliDone": "{{product}} 업데이트 완료",
-    "cliMan": "{{product}} 업데이트",
     "details": "세부 정보",
     "dl": "다운로드 중 {{p}}%",
     "orcaFail": "Orca 업데이트 실패",
     "prep": "준비 중…",
-    "prog": "업데이트 중 {{c}}/{{n}}…",
     "ready": "Orca 준비 완료",
     "readyTitle": "Orca v{{v}} 준비 완료",
     "restart": "다시 시작"

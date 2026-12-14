@@ -108,16 +108,53 @@ export function desktopEditorEntityId(
   environmentId: string
 ): string {
   const filePath =
-    layout.editorFiles.find(
-      (candidate) =>
-        ownedEditorFileId(candidate.filePath, layout.worktreeId, candidate.runtimeEnvironmentId) ===
-        entityId
-    )?.filePath ??
+    (entityId.startsWith('editor:')
+      ? layout.editorFiles.find(
+          (candidate) =>
+            ownedEditorFileId(
+              candidate.filePath,
+              layout.worktreeId,
+              candidate.runtimeEnvironmentId
+            ) === entityId
+        )?.filePath
+      : undefined) ??
     // Why only the path: every desktop record of a server file is owned by that server, whichever server record a bare path names.
     (layout.editorFiles.some((candidate) => candidate.filePath === entityId) ? entityId : null)
   return filePath === null
     ? entityId
     : ownedEditorFileId(filePath, layout.worktreeId, environmentId)
+}
+
+/** Pre-index a server layout's editor files once so translating all tabs stays O(tabs + files). */
+export function createDesktopEditorEntityIdResolver(
+  layout: PublishedWorkspaceLayout,
+  environmentId: string
+): (entityId: string) => string {
+  const barePaths = new Set(layout.editorFiles.map((candidate) => candidate.filePath))
+  let byOwnedId: Map<string, string> | null = null
+  return (entityId: string): string => {
+    let filePath: string | null = null
+    if (entityId.startsWith('editor:')) {
+      if (!byOwnedId) {
+        byOwnedId = new Map()
+        for (const candidate of layout.editorFiles) {
+          const owned = ownedEditorFileId(
+            candidate.filePath,
+            layout.worktreeId,
+            candidate.runtimeEnvironmentId
+          )
+          if (!byOwnedId.has(owned)) {
+            byOwnedId.set(owned, candidate.filePath)
+          }
+        }
+      }
+      filePath = byOwnedId.get(entityId) ?? null
+    }
+    filePath ??= barePaths.has(entityId) ? entityId : null
+    return filePath === null
+      ? entityId
+      : ownedEditorFileId(filePath, layout.worktreeId, environmentId)
+  }
 }
 
 /** A desktop editor view's file as its server knows it: owned by no environment. */
@@ -150,6 +187,9 @@ export function serverEditorFileId(
   worktreeId: string,
   files: readonly Pick<PublishedEditorFile, 'filePath' | 'runtimeEnvironmentId'>[]
 ): string {
+  if (!fileId.startsWith('editor:')) {
+    return fileId
+  }
   const file = files.find(
     (candidate) =>
       ownedEditorFileId(candidate.filePath, worktreeId, candidate.runtimeEnvironmentId) === fileId
@@ -191,7 +231,8 @@ function desktopTab(
   layout: PublishedWorkspaceLayout,
   host: ExecutionHostId,
   environmentId: string,
-  awaitsHandle: AwaitsServerPaneHandle
+  awaitsHandle: AwaitsServerPaneHandle,
+  resolveEditorEntityId: (entityId: string) => string
 ): PublishedTab {
   const terminal = tabIdRule(tab.kind) === 'terminal'
   return {
@@ -201,7 +242,7 @@ function desktopTab(
     entityId: terminal
       ? toWebTerminalSurfaceTabId(tab.entityId)
       : tab.kind === 'editor'
-        ? desktopEditorEntityId(tab.entityId, layout, environmentId)
+        ? resolveEditorEntityId(tab.entityId)
         : tab.kind === 'diff'
           ? reownedDiffEditorFileId(tab.entityId, layout.worktreeId, environmentId)
           : tab.entityId,
@@ -244,10 +285,13 @@ export function serverLayoutForDesktop(
     const entityId = terminalEntityByTabId.get(id)
     return entityId === undefined ? id : toWebTerminalSurfaceTabId(entityId)
   }
+  const resolveEditorEntityId = createDesktopEditorEntityIdResolver(known, environmentId)
   return {
     ...known,
     groups: known.groups.map((group) => ({ ...group, tabIds: group.tabIds.map(tabId) })),
-    tabs: known.tabs.map((tab) => desktopTab(tab, known, host, environmentId, awaitsHandle)),
+    tabs: known.tabs.map((tab) =>
+      desktopTab(tab, known, host, environmentId, awaitsHandle, resolveEditorEntityId)
+    ),
     editorFiles: known.editorFiles.map((file) => desktopEditorFile(file, environmentId)),
     browserTabs: known.browserTabs
   }
