@@ -173,7 +173,7 @@ export function releaseWslMovesForNewHostNow(
             ? { environmentId: host.environmentId, holding: await host.readHolding() }
             : null
         },
-        runningState: () => readWslDistroRunningState(distro, { startedAfter: Date.now() }),
+        runningState: () => readWslDistroRunningState(distro, { startedAfter: performance.now() }),
         now: Date.now,
         sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
       }),

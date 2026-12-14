@@ -7,10 +7,12 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { GroupHeaderRow } from '../../../../../../shared/sidebar-list/row-types'
 import { renderWorktreeSectionHeaderRow } from './SectionHeader'
+import { useAppStore } from '@/store'
 import type { SectionHeaderRowContext } from './section-header-row-context'
 
 afterEach(() => {
   cleanup()
+  useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
 function makeHeaderDrag(): SectionHeaderRowContext['headerDrag'] {
@@ -189,6 +191,37 @@ describe('renderWorktreeSectionHeaderRow', () => {
     fireEvent.dragLeave(headerButton!)
     expect(onWorkspacePinDragOver).toHaveBeenCalledTimes(1)
     expect(onWorkspacePinDragLeave).toHaveBeenCalledTimes(1)
+  })
+
+  it("shows a bridge folder group's offline state on its header once the bridge is offline", () => {
+    const row: GroupHeaderRow = {
+      type: 'header',
+      key: 'group:g1',
+      label: 'notes',
+      count: 1,
+      icon: { kind: 'project' },
+      projectGroup: {
+        id: 'g1',
+        name: 'notes',
+        parentPath: '\\\\wsl.localhost\\Ubuntu\\home\\me\\notes',
+        parentGroupId: null,
+        createdFrom: 'folder-scan',
+        tabOrder: 0,
+        isCollapsed: false,
+        color: null,
+        createdAt: 0,
+        updatedAt: 0
+      }
+    }
+    const offlineIndicator = (offline: boolean): Element | null => {
+      useAppStore.setState({ wslBridgeOffline: offline })
+      const { container, unmount } = renderHeader({ row })
+      const found = container.querySelector('[data-repo-wsl-bridge-offline]')
+      unmount()
+      return found
+    }
+    expect(offlineIndicator(false)).toBeNull()
+    expect(offlineIndicator(true)).not.toBeNull()
   })
 
   it('keeps the repo header chevron inside trailing header actions', () => {

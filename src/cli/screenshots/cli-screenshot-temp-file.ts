@@ -9,8 +9,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { toLinuxPath } from '../../shared/file-access/wsl-paths'
-import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
+import { toWslCallerPath } from '../hosts/wsl-caller-distro'
 
 const SCREENSHOT_TTL_MS = 24 * 60 * 60 * 1000
 const SCREENSHOT_CLEANUP_INTERVAL_MS = 60 * 60 * 1000
@@ -32,8 +31,22 @@ export function writeCliScreenshotTempFile(
   writeFileSync(path, Buffer.from(data, 'base64'), { mode: 0o600 })
   return {
     // A WSL shell opens the Windows temp file through its drive mount, not as C:\...
-    path: getWslCallerDistro() ? toLinuxPath(path) : path,
+    path: toWslCallerPath(path),
     expiresAt: new Date(Date.now() + SCREENSHOT_TTL_MS).toISOString()
+  }
+}
+
+/** Removes expired screenshots when a command saves none, so the last capture is not kept until the next one. */
+export function removeExpiredCliScreenshots(dir: CliScreenshotTempDir): void {
+  const outputDir = process.env[dir.envVar] || join(tmpdir(), dir.dirName)
+  try {
+    const stat = lstatSync(outputDir)
+    const owned = typeof process.getuid !== 'function' || stat.uid === process.getuid()
+    if (stat.isDirectory() && !stat.isSymbolicLink() && owned) {
+      cleanupExpiredScreenshots(outputDir)
+    }
+  } catch {
+    // No screenshot directory yet, or it cannot be read: nothing to remove.
   }
 }
 

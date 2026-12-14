@@ -27,6 +27,7 @@ import type { AgentMessageSource } from '../../../../../shared/agent-session/jou
 import * as mailCustody from '../structured-mail/structured-mail-custody'
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
 import { readReportItems } from './structured-mail-report-items'
+import type { StructuredMailStartRetry } from '../structured-mail/structured-mail-start-retry'
 import { restoredMailNeedsRunningAgent } from './restored-mail-admission'
 
 export type StructuredMailAdmitStep = 'next' | 'park' | 'split'
@@ -36,6 +37,15 @@ export type StructuredMailCardAdmission<TWaiter extends OrchestrationMessageWait
   authority: mailCustody.StructuredMailAuthority
   replyFollowUp: StructuredMailFollowUp
   redeliver: (mailboxHandle: string) => void
+  invalidate?: (mailboxHandle: string) => void
+  startRetry?: Pick<StructuredMailStartRetry, 'scheduleRefused' | 'clearDeadline' | 'forget'>
+  /** The chat's queue took this card to wait its turn. */
+  onQueued?: (
+    mailboxHandle: string,
+    sessionId: string,
+    operationId: string,
+    card: readonly MessageRow[]
+  ) => void
 }
 
 function isResend(
@@ -46,7 +56,9 @@ function isResend(
 
 /** One card for these messages, each with its own reservation, under the card's one operation id once
  *  the chat has it.
- *  `again`: rows of an earlier card, made again. 'split' when they don't fit one card.
+ *  `again`: rows of an earlier card, made again. 'split' when they don't fit one card, unless
+ *  `fitPrefix` lets the card carry only the oldest messages that fit: `cache.fitted` says how many.
+ *  `attempted` hears the messages the card carries, before they are reserved.
  *  A session whose agent is not running needs nothing first: an accepted send starts it. */
 export async function admitStructuredMailCard<TWaiter extends OrchestrationMessageWaiter>(
   ctx: StructuredMailCardAdmission<TWaiter>,
@@ -55,7 +67,8 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   target: StructuredPointerTarget,
   input: readonly MessageRow[] | readonly mailCustody.StructuredMailResend[],
   senderSnapshot: SenderSnapshotResolver,
-  admissionCache?: StructuredMailAdmissionCache
+  admissionCache?: StructuredMailAdmissionCache,
+  options?: { fitPrefix?: boolean; attempted?: (message: MessageRow) => void }
 ): Promise<StructuredMailAdmitStep> {
   const sessionId = target.sessionId
   const again = isResend(input) ? input : null
@@ -82,6 +95,9 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
           retry(id, mailboxHandle, false)
         }
       }
+    }
+    if (!ctx.deps.host.mailHeld?.(sessionId) && !restoredMailNeedsRunningAgent(mailboxHandle)) {
+      ctx.startRetry?.scheduleRefused(mailboxHandle, sessionId)
     }
     return 'park'
   }
@@ -110,16 +126,21 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
       message.whole_offer_operation_id !==
         again?.find(({ row }) => row.message_id === message.id)?.row.operation_id
   )
-  const { body, whole, splitSources } = structuredMailCardBody({
-    ...render,
-    members: current.map((message, index) => ({
-      message,
-      followUp: ctx.replyFollowUp(db, message, sessionId),
-      reportItem: reportItems[index],
-      itemOwner: ctx.deps.itemOwner?.(message) ?? null,
-      offered: offered[index]!
-    }))
-  })
+  const prepared = current.map((message, index) => ({
+    message,
+    followUp: ctx.replyFollowUp(db, message, sessionId),
+    reportItem: reportItems[index],
+    itemOwner: ctx.deps.itemOwner?.(message) ?? null,
+    offered: offered[index]!
+  }))
+  let take = prepared.length
+  let built = structuredMailCardBody({ ...render, members: prepared })
+  // Too large for one card: the oldest half, until it fits. One message always fits, as a pointer.
+  while (!built.body && built.splitReason === 'size' && options?.fitPrefix && !again) {
+    take = Math.ceil(take / 2)
+    built = structuredMailCardBody({ ...render, members: prepared.slice(0, take) })
+  }
+  const { body, whole, splitSources } = built
   if (!body) {
     if (splitSources) {
       cache.split = {
@@ -158,6 +179,9 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     }
     return step
   }
+  cache.fitted = take
+  const card = members.slice(0, take)
+  card.forEach((message) => options?.attempted?.(message))
   const renew = !again || again.some((one) => one.renew)
   const operationId = renew
     ? structuredMailCardIdOf(mintAgentSessionOperationId(Date.now()))
@@ -168,7 +192,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   // each later message holds its own id: a build that resends each message alone sends each once.
   let attempts: StructuredMailSendRow[] = []
   let escalationIds: Set<string> | undefined
-  for (const [index, message] of members.entries()) {
+  for (const [index, message] of card.entries()) {
     const attempt: StructuredMailSendRow = {
       mailbox_handle: mailboxHandle,
       message_id: message.id,
@@ -186,12 +210,12 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
       }
     }
   }
-  if (attempts.length !== members.length) {
+  if (attempts.length !== card.length) {
     // Another pass holds part of it: give back what this one took; the next pass decides again.
     attempts.forEach((attempt) => db.releaseStructuredMailSend(attempt))
     return 'next'
   }
-  const ids = members.map((message) => message.id)
+  const ids = card.map((message) => message.id)
   // The host's last answer, set inside its own check: a holder, so the read after the send sees it.
   const last: { owed: QueuedMessageOwed } = { owed: 'owed' }
   let admitted = false
@@ -200,6 +224,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
       return
     }
     admitted = true
+    ctx.startRetry?.clearDeadline(mailboxHandle)
     attempts = db.moveStructuredMailSends(attempts, operationId)
     if (escalationIds) {
       db.markAsDelivered([...escalationIds], mailboxHandle)
@@ -226,7 +251,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
         !shouldReleaseOrchestrationPointer(
           ctx.deps.getDb(),
           mailboxHandle,
-          members,
+          card,
           ctx.deps.getMessageWaiters(mailboxHandle)
         )
       )
@@ -256,18 +281,23 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
           db.releaseStructuredMailSend(attempt)
         }
       }
+      if (!ctx.deps.host.mailHeld?.(sessionId) && !restoredMailNeedsRunningAgent(mailboxHandle)) {
+        ctx.startRetry?.scheduleRefused(mailboxHandle, sessionId)
+      }
       return 'park'
     }
     case 'obsolete':
       attempts.forEach((attempt) => db.releaseStructuredMailSend(attempt))
       // A waiter or check took part of a folded card: the rest goes again on a fresh pass.
-      if (last.owed === 'stale' || members.length > 1) {
+      if (last.owed === 'stale' || card.length > 1) {
         // Custody moved during the send: its owner now, a terminal included, is told.
         queueMicrotask(() => ctx.redeliver(mailboxHandle))
       }
       return last.owed === 'unavailable' ? 'park' : 'next'
     case 'queued':
       markAdmitted()
+      cache.queued = true
+      ctx.onQueued?.(mailboxHandle, sessionId, operationId, card)
       return 'next'
     case 'sent':
       markAdmitted()
@@ -275,6 +305,9 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
       if (outcome.state === 'accepted' || outcome.state === 'unknown') {
         // One observation of the card answers for every message on it.
         const observed = await mailCustody.observeStructuredMailAttempt(ctx.deps.host, attempts[0]!)
+        if (observed.state.kind === 'accepted') {
+          ctx.startRetry?.forget(mailboxHandle)
+        }
         for (const attempt of attempts) {
           // A send's own answer in doubt points at the mail, as a settling pass would.
           const settled = mailCustody.settleStructuredMailAttempt(
@@ -288,6 +321,9 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
             queueMicrotask(() => ctx.redeliver(mailboxHandle))
           }
         }
+      }
+      if (outcome.state === 'rejected') {
+        ctx.invalidate?.(mailboxHandle)
       }
       // Pending or rejected: the record decides on a later pass.
       return 'next'

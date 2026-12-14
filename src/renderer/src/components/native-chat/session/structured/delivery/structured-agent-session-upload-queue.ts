@@ -1,12 +1,14 @@
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   findStructuredAgentSessionPendingSend,
-  structuredAgentSessionHasUploadWaitingSend,
   structuredAgentSessionSendOut,
   updateStructuredAgentSessionPendingSend
 } from './structured-agent-session-pending-sends'
 import type { StructuredAgentSessionSendInput } from './structured-agent-session-send-slot'
 import type { StructuredAgentSessionSendOutcome } from './structured-agent-session-send-runtime'
+
+/** Fail an upload attempt if zero byte progress arrives for this long. */
+export const UPLOAD_STALL_TIMEOUT_MS = 30_000
 
 const sessionSendChains = new Map<string, Promise<void>>()
 
@@ -16,8 +18,7 @@ export function shouldChainStructuredAgentSessionSend(
   return Boolean(
     input.prepareAttachments ||
     sessionSendChains.has(input.sessionId) ||
-    structuredAgentSessionSendOut(input.sessionId) ||
-    structuredAgentSessionHasUploadWaitingSend(input.sessionId)
+    structuredAgentSessionSendOut(input.sessionId)
   )
 }
 
@@ -52,71 +53,160 @@ export type ChainedSendReservation = {
   send: (target: RuntimeClientTarget) => unknown
 }
 
-/** Chain a send behind any earlier in-flight or upload-waiting send so host dispatch preserves FIFO order. */
+export type ChainedSendControls = {
+  retry?: () => void
+  cancel?: (reason: 'dismiss' | 'stop' | 'drop') => void
+}
+
+/** Chain active RPC dispatches in FIFO order; uploads wait only for their own files before joining. */
 export function enqueueChainedSend(
   input: StructuredAgentSessionSendInput & { target: RuntimeClientTarget },
   reservation: ChainedSendReservation,
-  registerRetry: (retry: () => void) => void
+  registerControls: (controls: ChainedSendControls) => void
 ): void {
   input.onCreated?.(reservation.clientMessageId)
   reservation.legacy()
-  const predecessor = sessionSendChains.get(input.sessionId) ?? Promise.resolve()
-  const tail = Promise.all([predecessor, reservation.outcome]).then(() => undefined)
-  sessionSendChains.set(input.sessionId, tail)
-  void tail.finally(() => {
-    if (sessionSendChains.get(input.sessionId) === tail) {
-      sessionSendChains.delete(input.sessionId)
+
+  if (!input.prepareAttachments) {
+    const predecessor = claimStructuredAgentSessionSendChain(input.sessionId, reservation.outcome)
+    void (predecessor ?? Promise.resolve()).then(() => {
+      if (!reservation.active()) {
+        return
+      }
+      reservation.send(input.target)
+    })
+    return
+  }
+
+  const prepareAttachments = input.prepareAttachments
+  let attemptId = 0
+  let activeAbort: AbortController | null = null
+  let stallTimer: ReturnType<typeof setTimeout> | null = null
+
+  const clearTimer = (): void => {
+    if (stallTimer !== null) {
+      clearTimeout(stallTimer)
+      stallTimer = null
     }
+  }
+
+  const clearAttempt = (reason?: string): void => {
+    clearTimer()
+    if (activeAbort) {
+      const abort = activeAbort
+      activeAbort = null
+      abort.abort(reason)
+    }
+  }
+
+  void reservation.outcome.finally(() => {
+    attemptId += 1
+    clearAttempt('drop')
   })
 
   const runAttempt = (): void => {
-    const preparedPromise = input.prepareAttachments
-      ? input.prepareAttachments(input, reservation.active).then((prepared) => {
-          if (!reservation.active()) {
-            return false
-          }
-          return reservation.prepare({ ...prepared, skills: input.skills })
-        })
-      : Promise.resolve(true)
-    void preparedPromise.then(
-      async (ready) => {
-        if (!ready) {
+    clearAttempt('retry')
+    const currentAttempt = ++attemptId
+    const attemptAbort = new AbortController()
+    activeAbort = attemptAbort
+    let ended = false
+
+    const resetStallTimer = (): void => {
+      clearTimer()
+      stallTimer = setTimeout(() => {
+        if (currentAttempt !== attemptId || ended || !reservation.active()) {
           return
         }
+        ended = true
+        stallTimer = null
+        if (activeAbort === attemptAbort) {
+          activeAbort = null
+        }
+        attemptAbort.abort('stalled')
+        updateStructuredAgentSessionPendingSend(input.sessionId, reservation.clientMessageId, {
+          uploadState: 'failed',
+          uploadFailureReason: 'stalled'
+        })
+      }, UPLOAD_STALL_TIMEOUT_MS)
+    }
+
+    resetStallTimer()
+
+    void prepareAttachments(input, reservation.active, {
+      onProgress: () => {
+        if (currentAttempt === attemptId && !ended && reservation.active()) {
+          resetStallTimer()
+        }
+      },
+      signal: attemptAbort.signal
+    }).then(
+      async (prepared) => {
+        if (currentAttempt !== attemptId || ended || !reservation.active()) {
+          return
+        }
+        ended = true
+        clearTimer()
+        if (activeAbort === attemptAbort) {
+          activeAbort = null
+        }
+        const predecessor = claimStructuredAgentSessionSendChain(
+          input.sessionId,
+          reservation.outcome
+        )
         await predecessor
         if (!reservation.active()) {
           return
         }
-        if (input.prepareAttachments) {
-          updateStructuredAgentSessionPendingSend(input.sessionId, reservation.clientMessageId, {
-            uploadState: undefined
-          })
-        }
-        reservation.send(input.target)
-      },
-      () => {
-        if (!reservation.active()) {
+        if (!reservation.prepare({ ...prepared, skills: input.skills })) {
           return
         }
         updateStructuredAgentSessionPendingSend(input.sessionId, reservation.clientMessageId, {
-          uploadState: 'failed'
+          uploadState: undefined,
+          uploadFailureReason: undefined
+        })
+        reservation.send(input.target)
+      },
+      () => {
+        if (currentAttempt !== attemptId || ended || !reservation.active()) {
+          return
+        }
+        ended = true
+        attemptId += 1
+        clearTimer()
+        if (activeAbort === attemptAbort) {
+          activeAbort = null
+        }
+        if (!attemptAbort.signal.aborted) {
+          attemptAbort.abort('failed')
+        }
+        updateStructuredAgentSessionPendingSend(input.sessionId, reservation.clientMessageId, {
+          uploadState: 'failed',
+          uploadFailureReason: undefined
         })
       }
     )
   }
 
-  registerRetry(() => {
-    const current = findStructuredAgentSessionPendingSend(
-      input.sessionId,
-      reservation.clientMessageId
-    )
-    if (!current || current.uploadState !== 'failed') {
-      return
+  registerControls({
+    retry: () => {
+      const current = findStructuredAgentSessionPendingSend(
+        input.sessionId,
+        reservation.clientMessageId
+      )
+      if (!current || current.uploadState !== 'failed') {
+        return
+      }
+      updateStructuredAgentSessionPendingSend(input.sessionId, reservation.clientMessageId, {
+        uploadState: 'uploading',
+        uploadFailureReason: undefined
+      })
+      runAttempt()
+    },
+    cancel: (reason) => {
+      attemptId += 1
+      clearAttempt(reason)
     }
-    updateStructuredAgentSessionPendingSend(input.sessionId, reservation.clientMessageId, {
-      uploadState: 'uploading'
-    })
-    runAttempt()
   })
+
   runAttempt()
 }

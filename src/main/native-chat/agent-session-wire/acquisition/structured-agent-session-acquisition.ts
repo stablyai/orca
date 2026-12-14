@@ -123,6 +123,7 @@ export async function acquireOwner(
       ...(acquired.link ? { link: acquired.link } : {}),
       ...(acquired.accountHome ? { launchedAccountHome: acquired.accountHome } : {}),
       ...(launchedAccountId ? { launchedAccountId } : {}),
+      ...(acquired.reattached ? { reattached: true as const } : {}),
       ...(acquired.movedAccountHome ? { movedAccountHome: acquired.movedAccountHome } : {}),
       ...(acquired.accountRecipe
         ? {
@@ -144,11 +145,16 @@ export async function acquireOwner(
         input.telemetryCaller ?? (() => input.callerKey)
       )
     }
+    const accountHome = acquired.reattached
+      ? proved.launchedAccount?.accountHome
+      : acquired.accountHome
+    // Reattached children keep their launch account, not the selection resolved at reattach.
+    const accountKey = acquired.reattached ? undefined : acquired.accountKey
     return {
       record: proved,
       acquisitionGeneration: acquired.acquisitionGeneration,
-      ...(acquired.accountHome ? { accountHome: acquired.accountHome } : {}),
-      ...(acquired.accountKey !== undefined ? { accountKey: acquired.accountKey } : {})
+      ...(accountHome ? { accountHome } : {}),
+      ...(accountKey !== undefined ? { accountKey } : {})
     }
   } catch (error) {
     if (isAgentSessionPreSpawnError(error)) {

@@ -28,12 +28,14 @@ export class WslBridgePtyPresence {
     this.notify(key)
   }
 
-  noteExited(ptyId: string): void {
+  noteExited(ptyId: string): boolean {
     const key = this.distroByPty.get(ptyId)
     if (key !== undefined) {
       this.distroByPty.delete(ptyId)
       this.notify(key)
+      return true
     }
+    return false
   }
 
   count(distro: string): number {

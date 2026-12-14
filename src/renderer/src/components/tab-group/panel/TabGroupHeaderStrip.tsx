@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { useAppStore } from '../../../store/index'
 import TabBar from '../../tab-bar/TabBar'
 import { TabGroupStripActions } from './TabGroupStripActions'
+import { TabWindowStripChips } from './TabWindowStripChips'
 import { useTabGroupWorkspaceModel } from '../workspace-model/useTabGroupWorkspaceModel'
 import { closeTerminalTab } from '../../terminal/tab-lifecycle/terminal-tab-actions'
 import { resolveGroupTabFromVisibleId } from '../workspace-model/tab-group-visible-id'
@@ -24,10 +25,13 @@ type TabGroupHeaderStripProps = {
   isFocused: boolean
   hasSplitGroups: boolean
   isTopEdge?: boolean
+  isShellTopStrip?: boolean
   /** Overrides the right titlebar reserve for hosts that draw their own window chrome. */
   reservedRightWidth?: number
   reserveClosedExplorerToggleSpace: boolean
   reserveCollapsedSidebarHeaderSpace: boolean
+  leading?: React.ReactNode
+  trailing?: React.ReactNode
   hoveredTabInsertion: HoveredTabInsertion | null
 }
 
@@ -43,9 +47,12 @@ export function TabGroupHeaderStrip({
   isFocused,
   hasSplitGroups,
   isTopEdge = true,
+  isShellTopStrip = false,
   reservedRightWidth,
   reserveClosedExplorerToggleSpace,
   reserveCollapsedSidebarHeaderSpace,
+  leading,
+  trailing,
   hoveredTabInsertion
 }: TabGroupHeaderStripProps): React.JSX.Element {
   const rightSidebarOpen = useAppStore((state) => state.rightSidebarOpen)
@@ -88,6 +95,7 @@ export function TabGroupHeaderStrip({
     <div
       className={`flex shrink-0 items-stretch border-b border-sidebar-border ${isTopEdge ? 'h-(--app-header-height)' : 'h-(--split-tab-strip-height)'}`}
       data-tab-group-strip-id={groupId}
+      data-shell-top-strip={isShellTopStrip ? '' : undefined}
       data-worktree-id={worktreeId}
       onPointerDownCapture={holdTabStripPointerGesture}
     >
@@ -101,13 +109,14 @@ export function TabGroupHeaderStrip({
           }}
         />
       ) : null}
+      {leading}
       <div
-        className="flex min-w-0 flex-1 items-stretch pr-1"
+        className="flex min-w-0 flex-1 items-stretch overflow-hidden pr-1"
         data-terminal-focus-release-surface="true"
       >
         {/* Why: the tab-strip container excludes reserved spacers, so width rules see only shared room. */}
-        <div className="@container/tab-strip group/tab-strip-row flex h-pill min-w-0 flex-1 items-stretch self-center">
-          <div className="min-w-10 flex-1 h-full">
+        <div className="@container/tab-strip group/tab-strip-row flex h-pill min-w-0 flex-1 items-stretch self-center overflow-hidden">
+          <div className="min-w-0 flex-1 h-full overflow-hidden">
             <TabBar
               tabs={terminalTabs}
               activeTabId={
@@ -214,6 +223,7 @@ export function TabGroupHeaderStrip({
               hoveredTabInsertion={hoveredTabInsertion}
             />
           </div>
+          <TabWindowStripChips worktreeId={worktreeId} groupId={groupId} />
           {/* Why: preserve a window-drag handle in narrow strips without clipping controls. */}
           {reserveRightTitlebarSpace ? (
             <div className="workspace-tab-drag-handle w-10 min-w-0 @max-[203px]/tab-strip:hidden group-has-[[data-pinned-home-with-strip]]/tab-strip-row:@max-[243px]/tab-strip:hidden" />
@@ -236,6 +246,7 @@ export function TabGroupHeaderStrip({
           <div className="shrink-0" style={RIGHT_TITLEBAR_SPACER_STYLE} />
         ) : null}
       </div>
+      {trailing}
     </div>
   )
 }

@@ -43,6 +43,25 @@ it('preserves JSONC comments and trailing commas through install and removal', (
   expect(claudeAgentViewChord(removed)).toBeUndefined()
 })
 
+it('installs into a keybindings.json saved with a UTF-8 BOM and keeps the BOM', () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-agent-view-'))
+  roots.push(root)
+  const path = join(root, 'keybindings.json')
+  const withoutBom = JSON.stringify({
+    bindings: [{ context: 'Chat', bindings: { 'ctrl+a': 'user:action' } }]
+  })
+  writeFileSync(path, String.fromCharCode(0xfeff) + withoutBom)
+  expect(installClaudeAgentView(join(root, 'settings.json'))).toBe(true)
+  const installed = readFileSync(path, 'utf8')
+  expect(installed.charCodeAt(0)).toBe(0xfeff)
+  expect(claudeAgentViewChord(installed)).toBe('ctrl+alt+g')
+  removeClaudeAgentView(join(root, 'settings.json'))
+  const removed = readFileSync(path, 'utf8')
+  expect(removed.charCodeAt(0)).toBe(0xfeff)
+  expect(parse(removed).bindings[0].bindings['ctrl+a']).toBe('user:action')
+  expect(claudeAgentViewChord(removed)).toBeUndefined()
+})
+
 it('never overwrites an unowned skill and removes only its own installation', () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-agent-view-'))
   roots.push(root)

@@ -67,9 +67,12 @@ export function cleanupTerminalPaneMount(args: {
     window.clearTimeout(timer)
   }
   refs.selectionCaptureTimersRef.current.clear()
+  disposeAll(refs.osc52DisposablesRef.current)
+  disposeAll(refs.osc7DisposablesRef.current)
   disposeAll(refs.mouseHideDisposablesRef.current)
   disposeAll(refs.imeCompositionDisposablesRef.current)
   disposeAll(refs.imeNativeTextForwarderDisposablesRef.current)
+  refs.restoredViewportBlankingPanesRef.current.clear()
 
   captureParkedTerminalPaneCandidates(
     tabId,

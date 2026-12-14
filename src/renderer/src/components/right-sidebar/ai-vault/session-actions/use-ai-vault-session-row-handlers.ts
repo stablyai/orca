@@ -1,18 +1,25 @@
-import { toast } from 'sonner'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { translate } from '@/i18n/i18n'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { useLatestHandler } from '@/lib/use-latest-handler'
+import { copyAiVaultClipboardText } from './ai-vault-session-clipboard'
 import { openAiVaultSessionLogInOrca } from './ai-vault-session-log-open'
 import { revealAiVaultSessionPath } from './ai-vault-session-path-actions'
 
-async function copyText(text: string, label: string): Promise<void> {
-  await window.api.ui.writeClipboardText(text)
-  toast.success(
-    translate('auto.components.right.sidebar.AiVaultPanel.valueCopied', '{{value0}} copied', {
-      value0: label
-    })
-  )
+function copyText(text: string, label: string): Promise<void> {
+  return copyAiVaultClipboardText({
+    text,
+    successMessage: translate(
+      'auto.components.right.sidebar.AiVaultPanel.valueCopied',
+      '{{value0}} copied',
+      { value0: label }
+    ),
+    failureMessage: translate(
+      'auto.components.right.sidebar.SourceControl.c06193ef57',
+      'Failed to copy {{value0}}',
+      { value0: label }
+    )
+  })
 }
 
 const staticRowHandlers = {
