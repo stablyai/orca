@@ -19,7 +19,7 @@ const source = {
 
 describe('agent model routes', () => {
   const agentModelRoutes = routesFromLiveModels([
-    { source, models: ['qwen4-35b-a3b-4bit', 'bad; rm -rf ~', '$(id)'] }
+    { source, models: [{ id: 'qwen4-35b-a3b-4bit' }, { id: 'bad; rm -rf ~' }, { id: '$(id)' }] }
   ])
   const settings = { agentModelRoutes, agentCmdOverrides: { claude: '/usr/bin/claude-custom' } }
 
@@ -28,7 +28,7 @@ describe('agent model routes', () => {
       pi: [
         {
           model: 'rapid-mlx/qwen4-35b-a3b-4bit',
-          label: 'qwen4-35b-a3b-4bit · Rapid-MLX',
+          label: 'Qwen4 35B A3B · Rapid-MLX',
           command: '/opt/local-agent pi qwen4-35b-a3b-4bit',
           served: 'qwen4-35b-a3b-4bit'
         }
@@ -36,7 +36,7 @@ describe('agent model routes', () => {
       claude: [
         {
           model: 'qwen4-35b-a3b-4bit',
-          label: 'qwen4-35b-a3b-4bit · Rapid-MLX',
+          label: 'Qwen4 35B A3B · Rapid-MLX',
           command: '/opt/local-agent claude qwen4-35b-a3b-4bit'
         }
       ]
@@ -51,7 +51,7 @@ describe('agent model routes', () => {
       { ...source, env: { HERMES_HOME: '/h/profiles/rapid', 'BAD NAME': 'x', N: 1 } }
     ])
     const saved = normalizeAgentModelRoutes(
-      routesFromLiveModels([{ source: withEnv!, models: ['m'] }])
+      routesFromLiveModels([{ source: withEnv!, models: [{ id: 'm' }] }])
     )
     expect(saved.claude?.[0]?.env).toEqual({ HERMES_HOME: '/h/profiles/rapid' })
   })

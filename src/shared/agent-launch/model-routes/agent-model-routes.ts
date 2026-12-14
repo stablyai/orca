@@ -1,6 +1,7 @@
 import { isTuiAgent } from '../catalog/tui-agent-config'
 import type { TuiAgent } from '../catalog/tui-agent'
 import type { AgentSessionModelCatalogResult } from '../../agent-session/agent-session-model-catalog-wire'
+import { agentModelRouteNames, type AgentModelRouteLiveModel } from './agent-model-route-labels'
 
 /** A model an agent reaches through its own launch command (a local server's wrapper, say). */
 export type AgentModelRoute = {
@@ -12,6 +13,8 @@ export type AgentModelRoute = {
   /** Launch env the wrapper really runs with (a Hermes profile's HERMES_HOME), so Orca's own
    *  bookkeeping for the chat, such as where its tools find their identity, uses the same folder. */
   env?: Record<string, string>
+  /** Other ids the server lists for this same model; the agent's own listing of them is hidden. */
+  shadows?: string[]
 }
 
 // Pi picks models as `provider/id`; the source id is the provider its wrapper config names.
@@ -29,6 +32,8 @@ export type AgentModelRouteSource = {
   agents: TuiAgent[]
   command: string
   env?: Record<string, string>
+  /** Menu names by model id or path, for models the derived names get wrong. */
+  labels?: Record<string, string>
 }
 
 export type AgentModelRouteSettings = {
@@ -47,6 +52,7 @@ type RouteFields = {
   command?: unknown
   served?: unknown
   env?: unknown
+  shadows?: unknown
 }
 type SourceFields = { [K in keyof AgentModelRouteSource]?: unknown }
 
@@ -59,14 +65,26 @@ function text(value: unknown): string {
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
 
-function routeEnv(value: unknown): { env?: Record<string, string> } {
+function stringMap(value: unknown, keyPattern: RegExp): Record<string, string> | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return {}
+    return undefined
   }
   const entries = Object.entries(value).filter(
-    (entry): entry is [string, string] => ENV_NAME.test(entry[0]) && typeof entry[1] === 'string'
+    (entry): entry is [string, string] => keyPattern.test(entry[0]) && typeof entry[1] === 'string'
   )
-  return entries.length ? { env: Object.fromEntries(entries) } : {}
+  return entries.length ? Object.fromEntries(entries) : undefined
+}
+
+function routeEnv(value: unknown): { env?: Record<string, string> } {
+  const env = stringMap(value, ENV_NAME)
+  return env ? { env } : {}
+}
+
+function routeShadows(value: unknown): { shadows?: string[] } {
+  const shadows = Array.isArray(value)
+    ? value.filter((id): id is string => typeof id === 'string' && ROUTABLE_MODEL_ID.test(id))
+    : []
+  return shadows.length ? { shadows } : {}
 }
 
 export function normalizeAgentModelRoutes(value: unknown): AgentModelRoutes {
@@ -89,7 +107,8 @@ export function normalizeAgentModelRoutes(value: unknown): AgentModelRoutes {
               label: text(route?.label) || model,
               command,
               ...(served ? { served } : {}),
-              ...routeEnv(route?.env)
+              ...routeEnv(route?.env),
+              ...routeShadows(route?.shadows)
             }
           ]
         : []
@@ -114,6 +133,7 @@ export function normalizeAgentModelRouteSources(value: unknown): AgentModelRoute
       return []
     }
     const apiKeyFile = text(source?.apiKeyFile)
+    const labels = stringMap(source?.labels, ROUTABLE_MODEL_ID)
     return [
       {
         id,
@@ -122,7 +142,8 @@ export function normalizeAgentModelRouteSources(value: unknown): AgentModelRoute
         ...(apiKeyFile ? { apiKeyFile } : {}),
         agents,
         command,
-        ...routeEnv(source?.env)
+        ...routeEnv(source?.env),
+        ...(labels ? { labels } : {})
       }
     ]
   })
@@ -130,27 +151,36 @@ export function normalizeAgentModelRouteSources(value: unknown): AgentModelRoute
 
 /** Each source's live models, offered under each of its agents; the first source to name a model wins. */
 export function routesFromLiveModels(
-  live: readonly { source: AgentModelRouteSource; models: readonly string[] }[]
+  live: readonly { source: AgentModelRouteSource; models: readonly AgentModelRouteLiveModel[] }[]
 ): AgentModelRoutes {
   const routes: AgentModelRoutes = {}
   for (const { source, models } of live) {
+    const names = agentModelRouteNames(models, source.labels)
     for (const agent of source.agents) {
       const list = (routes[agent] ??= [])
-      for (const served of models) {
+      for (const { id: served, shadows } of models) {
         const model = PROVIDER_QUALIFIED_AGENTS.has(agent) ? `${source.id}/${served}` : served
         if (ROUTABLE_MODEL_ID.test(model) && !list.some((route) => route.model === model)) {
           list.push({
             model,
-            label: `${served} · ${source.label}`,
+            label: `${names.get(served) ?? served} · ${source.label}`,
             command: source.command.replaceAll('{agent}', agent).replaceAll('{model}', served),
             ...(model !== served ? { served } : {}),
-            ...(source.env ? { env: { ...source.env } } : {})
+            ...(source.env ? { env: { ...source.env } } : {}),
+            ...routeShadows(shadows)
           })
         }
       }
     }
   }
   return routes
+}
+
+/** A listed id naming a shadowed model directly or under a provider prefix (`custom:<name>:<id>`). */
+function namesShadow(id: string, shadows: readonly string[]): boolean {
+  return shadows.some(
+    (shadow) => id === shadow || id.endsWith(`:${shadow}`) || id.endsWith(`/${shadow}`)
+  )
 }
 
 export function agentModelRoute(
@@ -220,7 +250,11 @@ export function withAgentModelRouteModels(
   if (!routes?.length) {
     return catalog
   }
-  const listed = catalog.origin === 'unknown' ? [] : catalog.models
+  const shadows = routes.flatMap((route) => route.shadows ?? [])
+  const listed =
+    catalog.origin === 'unknown'
+      ? []
+      : catalog.models.filter((model) => !namesShadow(model.id, shadows))
   const extra = routes
     .filter((route) => !listed.some((model) => model.id === route.model))
     .map((route) => ({ id: route.model, label: route.label, isDefault: false, efforts: [] }))

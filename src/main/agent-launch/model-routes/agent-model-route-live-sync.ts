@@ -8,6 +8,7 @@ import {
   type AgentModelRouteSource,
   type AgentModelRoutes
 } from '../../../shared/agent-launch/model-routes/agent-model-routes'
+import type { AgentModelRouteLiveModel } from '../../../shared/agent-launch/model-routes/agent-model-route-labels'
 
 const LIVE_TTL_MS = 15_000
 const FETCH_TIMEOUT_MS = 2_500
@@ -35,29 +36,99 @@ async function getJson<T>(url: string, headers: Record<string, string>): Promise
   return body
 }
 
-type ResidencyModel = { id?: unknown; aliases?: unknown; state?: unknown }
+type ResidencyModel = { id?: unknown; model_path?: unknown; aliases?: unknown; state?: unknown }
+type ListedModel = {
+  id?: unknown
+  speculative_decoding?: { method?: unknown; runtime_state?: unknown } | null
+  [field: string]: unknown
+}
 
-/** A server's loaded models, by the short alias it serves each under where it names one. */
-async function liveModels(source: AgentModelRouteSource): Promise<string[]> {
-  const headers = await authHeader(source)
-  const residency = await getJson<{ models?: ResidencyModel[] }>(
-    `${source.baseUrl}/v1/models/residency`,
-    headers
-  ).catch(() => null)
+function str(value: unknown): string | undefined {
+  return typeof value === 'string' && value ? value : undefined
+}
+
+function runsMtp(model: ListedModel | undefined): boolean {
+  const spec = model?.speculative_decoding
+  return spec?.method === 'mtp' && spec.runtime_state === 'active'
+}
+
+/** Listed entries alike in every field but the id are one model under two names; the
+ *  path-shaped id (`org/name`) is the one shadowed. */
+function shadowsByLikeness(listed: readonly ListedModel[]): AgentModelRouteLiveModel[] {
+  const fingerprint = ({ id: _id, created: _created, ...rest }: ListedModel) => JSON.stringify(rest)
+  const models = listed.flatMap((model) => (str(model.id) ? [model] : []))
+  const shadowed = new Set(
+    models
+      .filter(
+        (model) =>
+          String(model.id).includes('/') &&
+          models.some(
+            (other) => !String(other.id).includes('/') && fingerprint(other) === fingerprint(model)
+          )
+      )
+      .map((model) => String(model.id))
+  )
+  return models
+    .filter((model) => !shadowed.has(String(model.id)))
+    .map((model) => {
+      const id = String(model.id)
+      const shadows = models
+        .filter(
+          (other) => shadowed.has(String(other.id)) && fingerprint(other) === fingerprint(model)
+        )
+        .map((other) => String(other.id))
+      return {
+        id,
+        ...(runsMtp(model) ? { mtp: true } : {}),
+        ...(shadows.length ? { shadows, path: shadows[0] } : {})
+      }
+    })
+}
+
+/** What `/v1/models/residency` and `/v1/models` say is loaded, one entry per model, named by its
+ *  alias; without the model list the answer would relabel routes, so it counts as unreached. */
+export function liveModelsFromAnswers(
+  residency: { models?: ResidencyModel[] } | null,
+  listed: { data?: ListedModel[] } | null
+): AgentModelRouteLiveModel[] {
+  if (!listed) {
+    throw new Error('the server listed no models')
+  }
+  const data = Array.isArray(listed.data) ? listed.data : []
   if (Array.isArray(residency?.models)) {
-    return residency.models.flatMap((model) => {
-      const alias = Array.isArray(model.aliases)
-        ? model.aliases.find((a) => typeof a === 'string')
-        : undefined
-      const id = typeof alias === 'string' ? alias : model.id
-      return typeof id === 'string' && model.state !== 'evicted' ? [id] : []
+    return residency.models.flatMap((model): AgentModelRouteLiveModel[] => {
+      const canonical = str(model.id)
+      const aliases = Array.isArray(model.aliases) ? model.aliases.flatMap((a) => str(a) ?? []) : []
+      const id = aliases[0] ?? canonical
+      if (!id || model.state === 'evicted') {
+        return []
+      }
+      const names = [canonical, ...aliases].filter((name): name is string => !!name)
+      const shadows = names.filter((name) => name !== id)
+      const path = str(model.model_path)
+      return [
+        {
+          id,
+          ...(path ? { path } : {}),
+          ...(runsMtp(data.find((entry) => names.includes(String(entry.id)))) ? { mtp: true } : {}),
+          ...(shadows.length ? { shadows } : {})
+        }
+      ]
     })
   }
-  const listed = await getJson<{ data?: { id?: unknown }[] }>(
-    `${source.baseUrl}/v1/models`,
-    headers
-  )
-  return (listed.data ?? []).flatMap((model) => (typeof model.id === 'string' ? [model.id] : []))
+  return shadowsByLikeness(data)
+}
+
+/** A server's loaded models, by the short alias it serves each under where it names one. */
+async function liveModels(source: AgentModelRouteSource): Promise<AgentModelRouteLiveModel[]> {
+  const headers = await authHeader(source)
+  const [residency, listed] = await Promise.all([
+    getJson<{ models?: ResidencyModel[] }>(`${source.baseUrl}/v1/models/residency`, headers).catch(
+      () => null
+    ),
+    getJson<{ data?: ListedModel[] }>(`${source.baseUrl}/v1/models`, headers).catch(() => null)
+  ])
+  return liveModelsFromAnswers(residency, listed)
 }
 
 /** Keeps `agentModelRoutes` in step with the sources' live lists; a source that is down lists nothing
@@ -97,7 +168,7 @@ export function createAgentModelRouteLiveSync(deps: LiveSyncDeps) {
     if (JSON.stringify(next) !== JSON.stringify(saved)) {
       deps.saveRoutes(next)
     }
-    live = new Set(reached.flatMap((answer) => answer.models))
+    live = new Set(reached.flatMap((answer) => answer.models.map((model) => model.id)))
     checkedAt = Date.now()
     return live
   }
