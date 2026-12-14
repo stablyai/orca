@@ -10,7 +10,7 @@ import type {
 } from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelayPendingRequests } from './provider-relay-pending-requests'
 import { ProviderRelayCut, type ProviderRelayAckOptions } from './provider-relay-cut'
-import { providerRelayStopFlags, type ProviderRelayStop } from './provider-relay-detached-cap'
+import { providerRelayExit, type ProviderRelayStop } from './provider-relay-detached-cap'
 import { ProviderRelaySpool } from './provider-relay-spool'
 import { ProviderRelayAttachment, type ProviderRelayStream } from './provider-relay-attachment'
 import { ProviderRelayInput } from './provider-relay-input'
@@ -85,12 +85,7 @@ export class ProviderRelay {
     })
     options.managed.child.stdin.on('error', ignoreProviderTransportError)
     options.managed.onExit((exit) => {
-      this.exitStatus = {
-        code: exit.code,
-        signal: exit.signal,
-        ...(this.failure ? { error: this.failure } : {}),
-        ...providerRelayStopFlags(this.stoppedBy)
-      }
+      this.exitStatus = providerRelayExit(exit, this.failure, this.stoppedBy)
       this.pending.clear()
       this.idleStopPolicy.disarm()
       // A processless or lost-outcome exit may never end stdout; it has nothing more to say.
