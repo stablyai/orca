@@ -11,6 +11,7 @@ type Drag = {
   axis: Axis
   index: number
   offset: number
+  start: number
   position: number
 }
 
@@ -150,8 +151,9 @@ export function WorkspaceChatSplitGrid({
             document.addEventListener('visibilitychange', cancelWhenHidden)
             releaseDrag.current = cleanup
             const rect = handle.getBoundingClientRect()
-            const offset = column ? event.clientX - rect.left : event.clientY - rect.top
-            setDrag({ pointerId: event.pointerId, axis, index, position, offset })
+            const start = column ? event.clientX : event.clientY
+            const offset = start - (column ? rect.left : rect.top)
+            setDrag({ pointerId, axis, index, position, offset, start })
           }}
           onPointerMove={(event) => {
             if (active && event.pointerId === drag.pointerId) {
@@ -164,7 +166,10 @@ export function WorkspaceChatSplitGrid({
           }}
           onPointerUp={(event) => {
             if (active && event.pointerId === drag.pointerId) {
-              commit(pointerPosition(event, drag.offset))
+              // A fractional track can round to a different ratio even when the pointer did not move.
+              if ((column ? event.clientX : event.clientY) !== drag.start) {
+                commit(pointerPosition(event, drag.offset))
+              }
               stopDrag()
             }
           }}
