@@ -47,6 +47,9 @@ export function prepareAcpStructuredLaunch(
   return prepareAcpLaunch(resolveLaunch, closedBeforeSpawn)
 }
 
+const joinRelease = (prev?: () => Promise<void>, extra?: () => void) =>
+  extra ? async () => (extra(), await prev?.()) : prev
+
 /** Prepares the backend the launch resolved to, which the chat's account home pins. */
 export async function prepareAcpLaunch<
   Launch extends StoreLaunchBase & {
@@ -65,6 +68,7 @@ export async function prepareAcpLaunch<
   const preparationFailure = preparationFailureFor(closedBeforeSpawn)
   const launch = await resolve().catch(preparationFailure)
   const { spec } = launch
+  let preparedRelease: (() => void) | undefined
   try {
     closedBeforeSpawn()
     let kept = launch.kept
@@ -97,12 +101,14 @@ export async function prepareAcpLaunch<
         return { ...next, kept: 'only' }
       }
       if (preparedAccount) {
-        next = { ...next, preparedAccount }
+        preparedRelease = preparedAccount.release
+        next = { ...next, preparedAccount, release: joinRelease(next.release, preparedRelease) }
       }
     }
     return await applyAcpSessionStore(next, closedBeforeSpawn, preparationFailure)
   } catch (error) {
     // Nothing has spawned yet, so a failure from here on removes the launch's own files at once.
+    preparedRelease?.()
     void launch.release?.().catch(() => undefined)
     throw error
   }
@@ -222,7 +228,12 @@ export async function currentAcpLaunchAccount<
       ).catch(failBeforeSpawn)
       closedBeforeSpawn()
       if (again) {
-        next = { ...next, preparedAccount: again }
+        next.preparedAccount?.release?.()
+        next = {
+          ...next,
+          preparedAccount: again,
+          release: joinRelease(next.release, again.release)
+        }
       }
     }
     if (needsStoreRefresh) {

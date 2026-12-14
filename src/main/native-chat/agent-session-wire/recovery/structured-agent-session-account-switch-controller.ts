@@ -14,7 +14,6 @@ import { sameAccountHome } from './structured-agent-session-usage-limit-relaunch
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
 import type {
   AutomaticAccountSwitchCut,
-  AutomaticAccountSwitchResult,
   AutomaticSwitchAdapter,
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
@@ -58,10 +57,6 @@ export function createAccountSwitchController(
   const UNCHANGED_SKIP_MS = 300_000
   const FAILURE_SKIP_MS = 60_000
   const skipped = new Map<AutomaticSwitchProvider, { stamp: string; until: number }>()
-  const deferredNotes = new Map<
-    string,
-    { result: Extract<AutomaticAccountSwitchResult, AutomaticAccountSwitchCut>; label: string }
-  >()
   const verdicts = createAccountSwitchVerdicts(context, reobserveTurnEnd, warn, readLoadedCut)
   const notes = createAutomaticSwitchNoteWriter(host, (id) => isUsageLimitChatOpen(store, id), warn)
   const begin = (
@@ -229,9 +224,10 @@ export function createAccountSwitchController(
             if (active()) {
               if (isSharedOpenCodeAccountHome(moved.home)) {
                 for (const cut of movedList) {
-                  deferredNotes.set(`${cut.id}\0${cut.cut.turnItemId}`, {
-                    result: { ...moved, handled: [cut] },
-                    label: adapter.label
+                  verdicts.setSwitchedConfirmed(cut.id, cut.cut, () => {
+                    void notes
+                      .writeResult({ ...moved, handled: [cut] }, adapter.label, () => false)
+                      .catch(warn)
                   })
                 }
                 if (moved.skippedReasons?.length) {
@@ -258,47 +254,5 @@ export function createAccountSwitchController(
       }
     }
   }
-  const pruneNotes = (keep: (id: string) => boolean) =>
-    [...deferredNotes.keys()].forEach(
-      (k) => !keep(k.slice(0, k.indexOf('\0'))) && deferredNotes.delete(k)
-    )
-  return {
-    ...verdicts,
-    releaseSwitched: (...args: Parameters<typeof verdicts.releaseSwitched>) => {
-      pruneNotes((k) => k !== args[0])
-      return verdicts.releaseSwitched(...args)
-    },
-    releaseSwitchedExcept: (...args: Parameters<typeof verdicts.releaseSwitchedExcept>) => {
-      const [id, cut] = args
-      if (cut === null && [...deferredNotes.keys()].some((k) => k.startsWith(`${id}\0`))) {
-        return Promise.resolve()
-      }
-      if (cut === null) {
-        pruneNotes((k) => k !== id)
-      }
-      return verdicts.releaseSwitchedExcept(id, cut)
-    },
-    retain: (shown: ReadonlySet<string>) => {
-      pruneNotes((id) => shown.has(id))
-      verdicts.retain(shown)
-    },
-    confirmContinued: (...args: Parameters<typeof verdicts.confirmContinued>) => {
-      verdicts.confirmContinued(...args)
-      const key = `${args[0]}\0${args[1].turnItemId}`
-      const pending = deferredNotes.get(key)
-      if (pending) {
-        deferredNotes.delete(key)
-        void notes.writeResult(pending.result, pending.label, () => false).catch(warn)
-      }
-    },
-    failSwitched: (...args: Parameters<typeof verdicts.failSwitched>) => {
-      deferredNotes.delete(`${args[0]}\0${args[1].turnItemId}`)
-      return verdicts.failSwitched(...args)
-    },
-    clear: () => {
-      deferredNotes.clear()
-      verdicts.clear()
-    },
-    begin
-  }
+  return { ...verdicts, begin }
 }

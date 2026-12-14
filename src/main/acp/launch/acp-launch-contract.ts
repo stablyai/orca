@@ -57,7 +57,7 @@ export type {
 export type AcpPreparedLogin = { key: string; target: string; failure?: string }
 /** `foreign`: the launch runs on another home or credential store than the login saved accounts
  *  swap, so none names its login and no switch moves it. */
-export type AcpPreparedAccount = AcpPreparedLogin | { foreign: true }
+export type AcpPreparedAccount = (AcpPreparedLogin | { foreign: true }) & { release?: () => void }
 
 export type AcpSharedServerRetireScope =
   | 'direct'
@@ -105,17 +105,17 @@ export type AcpLaunchAccount = {
   /** What a running child should match: the selection, or null while moving to it is known to fail. */
   target(): string | null
   /** False for a launch that signs in some other way (a key, gcloud), which no saved account names. */
-  usedBy?(launch: { antigravityChatAuth?: AntigravityChatAuthConfig }): boolean
+  usedBy?(launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth' | 'accountHome'>): boolean
   /** Billing/auth identity stored on `launchedAccount.accountId` for usage-limit attribution. */
   launchedId?(
-    launch: { antigravityChatAuth?: AntigravityChatAuthConfig; spec: AcpLaunchSpec },
+    launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth' | 'accountHome' | 'spec'>,
     accountKey: string | undefined
   ): string | undefined
   /** A chat's process spawned on `key` (none: on a login no saved account names); `prepared` when
    *  its preparation said so. */
   spawned?(
     process: { onExit(listener: () => void): void },
-    chat: { sessionId: string; key?: string; prepared?: AcpPreparedLogin; env?: NodeJS.ProcessEnv }
+    chat: { sessionId: string; key?: string; prepared?: AcpPreparedLogin }
   ): void
   /** Monotonic revision for out-of-band direct logins when no saved account is selected. */
   directLoginRevision?(): number

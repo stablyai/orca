@@ -1,4 +1,4 @@
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { GROK_ACP_DIALECT } from '../acp-dialects/grok-dialect'
 import { OMP_ACP_DIALECT } from '../acp-dialects/omp-dialect'
 import { OPENCODE_REACTIVE_ACP_DIALECT } from '../acp-dialects/opencode-dialect'
@@ -6,14 +6,9 @@ import { directoryAccountBinding } from './acp-account-binding'
 import { openCodeAcpAccountBinding } from '../../opencode/accounts/opencode-structured-account-home'
 import {
   activeSharedOpenCodeAccountId,
-  cachedActiveSharedOpenCodeAccountId,
-  claimOpenCodeProfileProcess,
-  hasSharedOpenCodeHome,
   noteOpenCodeAuthObserved
 } from '../../managed-data-accounts/opencode-account-runtime'
-import { profileOfDataHome } from '../../managed-data-accounts/profile-sign-in-marks'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { getManagedDataAccountService } from '../../managed-data-accounts/service'
+import { isSharedOpenCodeAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { scrubOpenCodeAcpEnvironment } from '../../opencode/acp/opencode-acp-environment'
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
 import { agentCliMinimumVersion } from '../../agent-launch/preflight/agent-cli-minimum-version'
@@ -120,31 +115,12 @@ function openCodeLaunchSpec(
     loginCommand: agentSessionSetupFor(row.agent)?.loginCommand ?? [],
     account: openCodeAcpAccountBinding(),
     launchAccount: {
-      atLaunch: async () => {
-        const state = await getManagedDataAccountService().ensureSharedOpenCodeReady()
-        return activeSharedOpenCodeAccountId(state) ?? ''
-      },
-      current: () => cachedActiveSharedOpenCodeAccountId(),
-      target: () => cachedActiveSharedOpenCodeAccountId(),
-      usedBy: (launch) => hasSharedOpenCodeHome(launch),
-      launchedId: (launch, key) => (key && hasSharedOpenCodeHome(launch) ? key : undefined),
-      spawned: (proc, chat) => {
-        if (chat.key) {
-          proc.onExit(claimOpenCodeProfileProcess(chat.key, 'shared'))
-          return
-        }
-        if (chat.env?.XDG_DATA_HOME) {
-          try {
-            const root = resolve(getAppEnvironment().getPath('userData'), 'managed-data-accounts')
-            const legacyId = profileOfDataHome('opencode', chat.env.XDG_DATA_HOME, root)
-            if (legacyId) {
-              proc.onExit(claimOpenCodeProfileProcess(legacyId, 'legacy'))
-            }
-          } catch {
-            // Ignore outside app environment.
-          }
-        }
-      }
+      atLaunch: async () => activeSharedOpenCodeAccountId() ?? '',
+      current: () => activeSharedOpenCodeAccountId(),
+      target: () => activeSharedOpenCodeAccountId(),
+      usedBy: (launch) => isSharedOpenCodeAccountHome(launch.accountHome),
+      launchedId: (launch, key) =>
+        key && isSharedOpenCodeAccountHome(launch.accountHome) ? key : undefined
     },
     onAuthObserved: (signedIn, launch) => {
       const prep = 'preparedAccount' in launch ? launch.preparedAccount : undefined
