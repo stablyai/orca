@@ -48,9 +48,10 @@ function readRemainder(compositionView: HTMLElement): string | null {
 
 describe('xterm IME composition remainder overlay', () => {
   beforeEach(() => {
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-      measureText: () => ({ width: 10 })
-    } as unknown as CanvasRenderingContext2D)
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: happy-dom has no canvas; xterm only calls measureText on this stub.
+      { measureText: () => ({ width: 10 }) } as unknown as CanvasRenderingContext2D
+    )
   })
 
   afterEach(() => {
@@ -115,7 +116,7 @@ describe('xterm IME composition remainder overlay', () => {
     terminal.dispose()
   })
 
-  it('preserves mid-line text after a fake-caret background on a space in the alternate buffer', async () => {
+  it('preserves mid-line text after a lone fake-caret background but excludes a same-bg gutter into a sidebar', async () => {
     const { terminal, textarea, compositionView } = openTerminal(80, 10)
     await writeTerminal(
       terminal,
@@ -123,8 +124,65 @@ describe('xterm IME composition remainder overlay', () => {
     )
 
     startPreedit(textarea, '가')
-
     expect(readRemainder(compositionView)).toBe('  하세요')
+    dispatchCompositionEvent(textarea, 'compositionend', '')
+
+    // Cursor on a trailing space that shares the preceding text's background must still stop at the sidebar bg change.
+    await writeTerminal(
+      terminal,
+      '\x1b[2J\x1b[1;1H\x1b[48;2;30;30;30mabc \x1b[48;2;10;10;10m SIDE\x1b[0m\x1b[1;4H'
+    )
+    startPreedit(textarea, '가')
+    expect(readRemainder(compositionView)).toBeNull()
+    terminal.dispose()
+  })
+
+  it('clamps alternate-buffer overlay width at detected fixed boundaries without clipping normal buffers', async () => {
+    // CharSizeService measures 32 'W' glyphs via offsetWidth / 32 -> 10px cell width.
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return this.classList.contains('xterm-char-measure-element') ? 320 : 0
+    })
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return this.classList.contains('xterm-char-measure-element') ? 20 : 0
+    })
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      if (this.classList.contains('xterm-composition-preedit')) {
+        return new DOMRect(0, 0, 20, 20)
+      }
+      return new DOMRect(0, 0, 0, 0)
+    })
+    const { terminal, textarea, compositionView } = openTerminal(20, 10)
+
+    // Alt buffer `abcd│SIDE` at col 0 with 2-cell (20px) preedit: clips at col 4 (40px) before `│`.
+    await writeTerminal(terminal, '\x1b[?1049h\x1b[1;1Habcd│SIDE\x1b[1;1H')
+    startPreedit(textarea, '가')
+    expect(readRemainder(compositionView)).toBe('abcd')
+    expect(compositionView.style.maxWidth).toBe('40px')
+    expect(
+      compositionView.querySelector<HTMLElement>('.xterm-composition-remainder')?.style.display
+    ).toBe('')
+    dispatchCompositionEvent(textarea, 'compositionend', '')
+
+    // Alt buffer `a│SIDE` at col 0: 1-cell (10px) field cannot fit 20px preedit + remainder; hide remainder without slicing preedit.
+    await writeTerminal(terminal, '\x1b[2J\x1b[1;1Ha│SIDE\x1b[1;1H')
+    startPreedit(textarea, '가')
+    expect(
+      compositionView.querySelector<HTMLElement>('.xterm-composition-remainder')?.style.display
+    ).toBe('none')
+    expect(compositionView.style.maxWidth).toBe('200px')
+    dispatchCompositionEvent(textarea, 'compositionend', '')
+
+    // Normal buffer keeps terminal-edge maxWidth (20 cols * 10px = 200px).
+    await writeTerminal(terminal, '\x1b[?1049l\x1b[2J\x1b[1;1Habcd│SIDE\x1b[1;1H')
+    startPreedit(textarea, '가')
+    expect(readRemainder(compositionView)).toBe('abcd')
+    expect(compositionView.style.maxWidth).toBe('200px')
     terminal.dispose()
   })
 
