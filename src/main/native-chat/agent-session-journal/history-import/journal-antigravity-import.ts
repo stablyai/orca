@@ -1,4 +1,5 @@
 import { stat } from 'node:fs/promises'
+import { groupAntigravityReplacementItemsByTurn } from '../../../antigravity/antigravity-imported-turn-record'
 import { antigravityConversationIdFromTranscriptPath } from '../../../ai-vault/scanners/antigravity/session-scanner-antigravity-paths'
 import { decodeAntigravityTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-antigravity'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
@@ -71,7 +72,10 @@ export async function prepareAntigravityImport(
     limits,
     retainedBytes
   })
-  if (cachePrepared && !signal?.aborted && stamp && result.ok && result.items.length > 0) {
+  const prepared: RecordIdImportResult = result.ok
+    ? { ...result, items: groupAntigravityReplacementItemsByTurn(sessionId, result.items) }
+    : result
+  if (cachePrepared && !signal?.aborted && stamp && prepared.ok && prepared.items.length > 0) {
     dropPrepared(key)
     for (const oldest of preparedImports.keys()) {
       if (preparedImports.size < 4) {
@@ -81,7 +85,7 @@ export async function prepareAntigravityImport(
     }
     const timer = setTimeout(() => preparedImports.delete(key), 60_000)
     timer.unref?.()
-    preparedImports.set(key, { items: result.items, stamp, limits, retainedBytes, timer })
+    preparedImports.set(key, { items: prepared.items, stamp, limits, retainedBytes, timer })
   }
-  return result
+  return prepared
 }

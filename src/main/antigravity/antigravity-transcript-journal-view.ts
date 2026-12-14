@@ -17,6 +17,7 @@ import {
   buildAntigravityJournalTurns,
   type CompactRootJournalItem
 } from './antigravity-transcript-journal-turns'
+import { antigravityLegacyRecordKind } from './antigravity-imported-turn-record'
 import {
   digestAntigravityText,
   extractAntigravityMessageText
@@ -139,12 +140,13 @@ export async function readAntigravityJournalView(input: {
               return
             }
             const parsedId = parseAgentJournalItemKey(item.itemId)
-            const ownLegacyStep =
-              parsedId?.provider === 'legacy' &&
-              parsedId.agent === 'antigravity' &&
-              parsedId.sessionId === input.providerSessionId &&
-              parsedId.recordId.startsWith('step:')
-            if (ownLegacyStep && body.kind === 'message') {
+            const legacyKind = antigravityLegacyRecordKind(parsedId, input.providerSessionId)
+            const ownLegacyStep = legacyKind === 'step'
+            const ownLegacyTurn = legacyKind === 'turn'
+            if (
+              (ownLegacyStep && body.kind === 'message') ||
+              (ownLegacyTurn && body.kind === 'turn')
+            ) {
               keptStepRevisions.set(item.itemId, {
                 revision: item.revision,
                 bodyDigest: digestAntigravityText(JSON.stringify(body))
@@ -160,6 +162,7 @@ export async function readAntigravityJournalView(input: {
                 turnId: turn.turnId,
                 ...(turn.userItemId ? { userItemId: turn.userItemId } : {}),
                 commandTurn: isStructuredAgentSessionCommandTurnId(turn.turnId),
+                ...(ownLegacyTurn ? { importedTurn: true as const } : {}),
                 ownership: classifyAntigravityTurnOwnership(turn.turnId, parsedId, namespacePrefix)
               })
               return

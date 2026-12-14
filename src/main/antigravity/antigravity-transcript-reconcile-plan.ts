@@ -13,6 +13,7 @@ import {
   type HistoryCatchUpBatchEntry,
   type HistoryCatchUpPlan
 } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
+import { buildAntigravityReconcileInsertMutations } from './antigravity-imported-turn-record'
 import { createHistoryCatchUpBatches } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
 import type { StructuredAgentSessionHistoryJournal } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import type { JournalPreviewKind } from '../native-chat/agent-session-journal/journal-preview-item-projection'
@@ -244,10 +245,11 @@ export async function planAntigravityReconcileBatches(input: {
 
     // Plan group 2: append post-rewind or externally-continued transcript steps in order.
     if (matchedPrefix < transcriptTurns.length) {
-      const stepsToInsert = transcriptTurns
-        .slice(matchedPrefix)
-        .flatMap((turn) => (turn.user ? [turn.user, ...turn.assistants] : turn.assistants))
-      if (stepsToInsert.length > 0) {
+      const entriesToInsert = buildAntigravityReconcileInsertMutations(
+        input.providerSessionId,
+        transcriptTurns.slice(matchedPrefix)
+      )
+      if (entriesToInsert.length > 0) {
         const insertBatches = createHistoryCatchUpBatches(() => {})
         const hasKeptRows =
           baseline.hasRows &&
@@ -257,7 +259,7 @@ export async function planAntigravityReconcileBatches(input: {
         if (hasKeptRows) {
           const dividerIdentity = legacyId(
             input.sessionId,
-            continuedOutsideRecordId(stepsToInsert[0]!.recordId)
+            continuedOutsideRecordId(entriesToInsert[0]!.mutation.identity.recordId)
           )
           const dividerKey = agentJournalItemKey(dividerIdentity)
           if (tombstonedKeys.has(dividerKey) || !(await history.reads.item(dividerKey))) {
@@ -270,23 +272,13 @@ export async function planAntigravityReconcileBatches(input: {
             })
           }
         }
-        for (const step of stepsToInsert) {
+        for (const { mutation, bodyDigest } of entriesToInsert) {
           check()
-          const identity = legacyId(input.providerSessionId, step.recordId)
-          const key = agentJournalItemKey(identity)
+          const key = agentJournalItemKey(mutation.identity)
           const kept = !tombstonedKeys.has(key) ? baseline.keptStepRevisions.get(key) : undefined
-          const mutation = {
-            kind: 'item' as const,
-            identity,
-            body: step.body,
-            turnScope: AGENT_JOURNAL_THREAD_SCOPE,
-            ownerFence: 0,
-            ...(step.observedAt !== undefined ? { observedAt: step.observedAt } : {}),
-            ...(step.role === 'user' ? { echoOf: null } : {})
-          }
           if (!kept) {
             insertBatches.push(mutation)
-          } else if (kept.bodyDigest !== step.bodyDigest) {
+          } else if (kept.bodyDigest !== bodyDigest) {
             insertBatches.revise(mutation, { canonicalItemId: key, revision: kept.revision })
           }
           await insertBatches.pause()
