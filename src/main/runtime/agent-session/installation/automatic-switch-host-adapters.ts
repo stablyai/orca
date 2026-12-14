@@ -249,7 +249,6 @@ export function createHostAutomaticSwitchAdapters(
     })
 
   // OpenCode and OpenCode 2 share one profile pool, so one adapter decides both, terminals included.
-  // Devin's Stop names no failure, so its terminals have no limit to start a switch from.
   const openCode = dataAdapter(
     'opencode',
     'OpenCode',

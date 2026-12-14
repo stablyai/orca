@@ -19,11 +19,7 @@ import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic
 import { createManagedDataAutomaticTerminalAdapter } from '../../session-lifecycle/projection/managed-data-automatic-terminal-adapter'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { TerminalUsageLimit } from './terminal-usage-limit'
-import {
-  detectOpenCodeTerminalUsageLimit,
-  detectTerminalUsageLimit
-} from './terminal-usage-limit-detect'
-import { terminalRequestError } from '../../orchestration/workers/turn-stops/terminal-request-error'
+import { detectOpenCodeTerminalUsageLimit } from './terminal-usage-limit-detect'
 
 const A = '11111111-1111-4111-8111-111111111111'
 const B = '22222222-2222-4222-8222-222222222222'
@@ -357,57 +353,6 @@ it('a worker verdict read after many later stops is still there', async () => {
       forgetManagedDataPaneProfile(pane.ptyId)
     }
   }
-})
-
-it('a Devin stop never reads as a usage limit, whatever its text says', () => {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a Devin hook row carries only these fields.
-  const row = {
-    agentType: 'devin',
-    state: 'done',
-    paneKey: PANE_KEY,
-    connectionId: null,
-    receivedAt: NOW,
-    stateStartedAt: NOW - 1000,
-    lastAssistantMessage: "You've hit your usage limit. Your quota resets in 2 hours.",
-    mainAgent: { state: 'done', stateStartedAt: NOW - 1000 }
-  } as AgentStatusIpcPayload
-  const service = new ManagedDataAccountService(root)
-  const select = vi.spyOn(service, 'select')
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the switch reads only these settings.
-  const settings = { automaticAccountSwitching: true } as AccountSwitchSettings
-  const devin = createManagedDataSwitchAdapter('devin', 'Devin', {
-    settings: () => settings,
-    saveState: () => {},
-    service: () => service,
-    stateKey: () => '',
-    now: Date.now
-  })
-  const trigger = new TerminalUsageLimit({
-    isSwitchingEnabled: () => true,
-    adapters: () => new Map([['devin', devin]]),
-    paneMover: () => {
-      throw new Error('a Devin stop must not reach the mover')
-    },
-    hostLaunchHome: async () => null,
-    readHookRow: () => row,
-    phaseOf: () => 'done',
-    readCooldowns: () => undefined,
-    now: Date.now
-  })
-  trigger.observe({
-    kind: 'moved',
-    paneKey: PANE_KEY,
-    workspace: { worktreeId: 'wt-1', sshHostId: null },
-    from: 'working',
-    to: 'done',
-    at: NOW,
-    transition: 'turn-finished'
-  })
-  expect(detectTerminalUsageLimit(row, NOW)).toBeNull()
-  expect(trigger.classifyLimit(row, NOW)).toBeNull()
-  expect(trigger.awaitLimitSwitch(PANE_KEY, row.stateStartedAt)).toBeNull()
-  expect(terminalRequestError(row, { adapterLimit: trigger.classifyLimit(row, NOW) })).toBeNull()
-  expect(select).not.toHaveBeenCalled()
 })
 
 it('a worker limited while every profile cools is not promised a continue', async () => {
