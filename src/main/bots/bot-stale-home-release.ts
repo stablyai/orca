@@ -6,6 +6,7 @@ import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import { botHomeKey } from '../../shared/bots/bot-home-of'
 import { retiredBotHomeOf } from './bot-home-agent-binding'
+import { readdressUnreadItemMail } from './bot-chat-replacement'
 import { runtimeBotChats } from './bot-chat-session'
 
 type ClearLineage = Parameters<typeof createChatOrcaSessionIdResolver>[0]
@@ -35,8 +36,10 @@ export async function releaseArmedStaleHome(sessionId: string): Promise<boolean>
   }
   try {
     return await releaseStaleBotHome(armed, sessionId)
-  } catch {
-    return false
+  } catch (error) {
+    // Unreadable binding: a turn here could spend the provider the bot already left.
+    console.warn('[bots] could not verify which agent a Home runs before mail', error)
+    return true
   }
 }
 
@@ -57,6 +60,10 @@ export async function releaseStaleBotHome(
   if (!retired) {
     return false
   }
+  // Pause lets the running turn finish and holds mail until resume. Replacing would close that Home.
+  if (bot.paused) {
+    return true
+  }
   const key = `${bot.id}:${botHomeKey(retired)}`
   if (rotating.has(key)) {
     return true
@@ -64,6 +71,9 @@ export async function releaseStaleBotHome(
   rotating.add(key)
   try {
     const next = await runtimeBotChats(runtime).ensure(bot.id, retired)
+    // Runs move with the Home. A direct item message has no Run, so point it at the new Home and
+    // drop the old delivery stamp: it has not reached that Home yet.
+    readdressUnreadItemMail(runtime.getOrchestrationDb(), sessionId, next)
     runtime.redriveStructuredSessionMail(next)
     return true
   } catch (error) {

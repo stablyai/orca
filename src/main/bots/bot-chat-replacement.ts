@@ -12,6 +12,14 @@ import {
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { retireChatRuns } from '../runtime/orchestration/db/runs/retired-coordinator-runs'
 import { findLinkForSession } from '../external-conversations/external-conversation-links'
+import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
+import {
+  formatOrcaSessionAddress,
+  isOrcaSessionId
+} from '../../shared/agent-session/identity/orca-session-address'
+import { ORCHESTRATION_UNBOUND_RUN_ID } from '../../shared/orchestration/orchestration-rpc-contract'
+import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { runLifecycleWriteTransaction } from '../runtime/orchestration/db/lifecycle-write-transaction-runner'
 import { handOverBotChatToHome } from './bot-side-chat-handover'
 
 type Closed = Pick<StructuredAgentSessionCloseOutcome, 'stopped' | 'reason'>
@@ -27,6 +35,52 @@ export async function closeReplacedBotChat(
   return close(sessionId, { runtime, skipBotHandover: true })
 }
 
+/** Unread item mail has no Run, so a Home replacement leaves it addressed to the chat that stopped.
+ *  Point it at the new Home and clear the delivery stamp: the old chat's reserve is not delivery. */
+export function readdressUnreadItemMail(
+  db: OrchestrationDb,
+  fromSessionId: string,
+  toSessionId: string
+): void {
+  if (
+    !isOrcaSessionId(fromSessionId) ||
+    !isOrcaSessionId(toSessionId) ||
+    fromSessionId === toSessionId
+  ) {
+    return
+  }
+  const from = formatOrcaSessionAddress(fromSessionId)
+  const to = formatOrcaSessionAddress(toSessionId)
+  const ids = db.db
+    .prepare(
+      `SELECT id FROM messages INDEXED BY idx_messages_unread_current_inbox
+        WHERE to_handle = ? AND read = 0 AND delivery_contract = 'current_delivery'
+          AND from_handle = ? AND type = 'status' AND run_id = ?`
+    )
+    .all(from, BOT_ITEM_MAIL_SENDER, ORCHESTRATION_UNBOUND_RUN_ID)
+    .flatMap((row) => (typeof row.id === 'string' ? [row.id] : []))
+  if (ids.length === 0) {
+    return
+  }
+  const listed = JSON.stringify(ids)
+  runLifecycleWriteTransaction(db.db, 'readdress_item_mail', () => {
+    db.db
+      .prepare(
+        `DELETE FROM structured_mail_sends WHERE message_id IN (SELECT value FROM json_each(?))`
+      )
+      .run(listed)
+    db.db
+      .prepare(
+        `UPDATE messages
+            SET to_handle = ?, delivered_at = NULL, pointer_enter_pending = 0,
+                pointer_pty_id = NULL, pointer_process_incarnation = NULL,
+                whole_offer_operation_id = NULL
+          WHERE to_handle = ? AND read = 0 AND id IN (SELECT value FROM json_each(?))`
+      )
+      .run(to, from, listed)
+  })
+}
+
 export async function handOverReplacedBotChatRuns(
   runtime: OrcaRuntimeService,
   bot: Bot,
@@ -36,6 +90,10 @@ export async function handOverReplacedBotChatRuns(
 ): Promise<void> {
   if (!replacedSessionId || replacedSessionId === nextSessionId) {
     return
+  }
+  const db = runtime.getExistingOrchestrationDb?.() ?? null
+  if (db) {
+    readdressUnreadItemMail(db, replacedSessionId, nextSessionId)
   }
   const chatTitle =
     readAgentSessionRecordStore()?.getRecord(replacedSessionId)?.conversationName ?? null

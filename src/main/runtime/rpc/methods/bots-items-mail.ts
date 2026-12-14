@@ -6,7 +6,13 @@ import { botItemEventId, type BotItemActor } from '../../../../shared/bots/bot-i
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../shared/bots/bot-item-note-runs'
 import { nativeChatBotNoteAskedItems } from '../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../shared/bots/bot-item-mail-sender'
-import { botMailSession, botMailSessionStillCurrent } from '../../../bots/bot-mail-chat'
+import {
+  botMailSession,
+  botMailSessionStillCurrent,
+  retiredHomeForMail
+} from '../../../bots/bot-mail-chat'
+import { pausedBotChatHoldsMail } from '../../../bots/bot-paused-mail'
+import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
 import { ownerCommentAttachmentBody } from '../../../bots/bot-item-comment-attachment-body'
 import { takeAdmittedCommentClaim } from '../../../bots/bot-item-comment-admitted-claims'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -147,7 +153,28 @@ export async function sendBotItemMail(
 ): Promise<boolean> {
   const db = runtime.getOrchestrationDb()
   const id = botItemMailId(owed.id)
-  if (db.getMessageById(id) || notedSelfEchoes.get(db)?.has(owed.id)) {
+  if (notedSelfEchoes.get(db)?.has(owed.id)) {
+    return true
+  }
+  const existing = db.getMessageById(id)
+  if (existing) {
+    const owner = runtime.bots.list().find((entry) => entry.id === owed.ownerBotId)
+    const addressed = parseOrcaSessionAddress(existing.to_handle)
+    // A row already with the chat that takes mail is delivered. One still naming the Home the bot
+    // left is not, until replacement points it at the new Home.
+    if (!owner || !addressed || !retiredHomeForMail(owner, owed.chatId, addressed)) {
+      return true
+    }
+    if (owner.paused && pausedBotChatHoldsMail(runtime, addressed)) {
+      return true
+    }
+    const sessionId = await botMailSession(runtime, owner, owed.chatId)
+    const to = `orca_session_id:${sessionId}`
+    if (db.getMessageById(id)?.to_handle !== to) {
+      return false
+    }
+    // The row moved onto the new Home. Wake that mailbox; the old delivery stamp was cleared.
+    runtime.notifyMessageArrived?.(to, 'status')
     return true
   }
   const mail = botItemChangeMail(owed.changes)

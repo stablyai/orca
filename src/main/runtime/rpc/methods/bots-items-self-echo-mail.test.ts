@@ -89,6 +89,7 @@ async function createRig() {
         const title = chatTitles.get(sessionId)
         const record = agentSessionRecordFixture({
           sessionId,
+          provider: 'codex',
           ...(title ? { conversationName: title } : {}),
           location: { workspaceId }
         })
@@ -131,6 +132,7 @@ async function createRig() {
             const entry = records.get(HOME)!
             const updated = agentSessionRecordFixture({
               sessionId: HOME,
+              provider: 'codex',
               conversationName: 'Home Chat',
               providerContextBoundary: {
                 operationId: 'context-rotated',

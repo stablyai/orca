@@ -12,11 +12,16 @@ import { handOverBotChatToHome, isBotHandoverSuppressed } from './bot-side-chat-
 import { botHomeOfChat } from './bot-conversation-acts-for'
 import { retiredBotHomeOf } from './bot-home-agent-binding'
 import { indexedBotHomeRoot } from './bot-stale-home-release'
+import { pausedBotChatHoldsMail } from './bot-paused-mail'
 import { botHome, type BotHomeOf } from '../../shared/bots/bot-home-of'
 
 /** A reachable chat that is a Home the bot's agent no longer runs. Mail replaces that Home instead
  *  of starting another turn on the previous provider. */
-function retiredHomeForMail(bot: Bot, chatId: string, liveSessionId: string): BotHomeOf | null {
+export function retiredHomeForMail(
+  bot: Bot,
+  chatId: string,
+  liveSessionId: string
+): BotHomeOf | null {
   const store = readAgentSessionRecordStore()
   const record = store?.getRecord(liveSessionId) ?? null
   const rootOf = indexedBotHomeRoot(store)
@@ -36,6 +41,10 @@ export async function botMailSession(
 ): Promise<string> {
   const original = await botChatTakingMail(runtime, bot, chatId)
   if (original) {
+    // Held mail waits on the running Home. Replacing it would close a turn pause is letting finish.
+    if (bot.paused && pausedBotChatHoldsMail(runtime, original.sessionId)) {
+      return original.sessionId
+    }
     const retired = retiredHomeForMail(bot, chatId, original.sessionId)
     if (!retired) {
       return original.sessionId
