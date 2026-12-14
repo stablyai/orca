@@ -16,6 +16,7 @@ import { isAgentChatPermissionChoice } from '../../shared/agent-launch/permissio
 import type { BotHomeSave } from './bot-controller-store'
 import { carryQueuedMessages } from './bot-chat-queued-carry'
 import type { BotChatDependencies, BotChatHost } from './bot-chat-session'
+import { botHomeRetiredByAgentChange } from './bot-home-agent-binding'
 import { botHomeRootOf, nameNewHome } from './bot-home-chat-name'
 
 function followedModeOf(mode: string | undefined): BotHomeSave['followedMode'] {
@@ -235,17 +236,11 @@ export function botHomeLifecycle(
   const open = (host: BotChatHost, bot: Bot, of: BotHomeOf): Promise<string> | string => {
     const home = botHome(bot, of)
     const record = home ? host.deps.store.getConversation(home) : null
-    if (!record) {
+    if (!record || botHomeRetiredByAgentChange(bot, of, record)) {
       return replace(host, bot, of)
     }
-    const switchedInChat = record.providerSwitchedAtFence !== undefined
-    const recordedAgent = botHomeAgent(bot, of)
-    if (recordedAgent === bot.agent && (record.provider === bot.agent || switchedInChat)) {
+    if (botHomeAgent(bot, of) === bot.agent) {
       return record.sessionId
-    }
-    const legacySwitchedInChat = recordedAgent === undefined && switchedInChat
-    if (record.provider !== bot.agent && !legacySwitchedInChat) {
-      return replace(host, bot, of)
     }
     return deps.bots.setHome(bot.id, of, { sessionId: record.sessionId, agent: bot.agent }).then(
       () => record.sessionId,

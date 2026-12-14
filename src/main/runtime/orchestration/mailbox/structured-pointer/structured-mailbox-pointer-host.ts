@@ -31,6 +31,7 @@ import { observeMailSend, waitingMailCard } from './structured-mail-card-reads'
 import type { JournalPublication } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-conversations'
 import { readAgentJournalTurn } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { isAgentSessionContextClear } from '../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
+import { releaseArmedStaleHome } from '../../../../bots/bot-stale-home-release'
 
 /** Names the dispatch a nudge belongs to on the operation row it writes. */
 export function structuredPointerCallerKey(dispatchId: string): string {
@@ -256,6 +257,10 @@ export function createStructuredMailboxPointerHost(
     },
 
     async send(input) {
+      // Replacing a Home the bot no longer runs must not start a turn on the previous provider.
+      if (await releaseArmedStaleHome(input.sessionId)) {
+        return { kind: 'refused' }
+      }
       const host = getStructuredAgentSessionHost()
       if (!host) {
         return { kind: 'unattached' }

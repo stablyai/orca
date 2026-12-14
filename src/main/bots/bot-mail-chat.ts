@@ -10,10 +10,25 @@ import { botChatTakingMail, botChatTakingMailNow } from '../runtime/rpc/methods/
 import { runtimeBotChats } from './bot-chat-session'
 import { handOverBotChatToHome, isBotHandoverSuppressed } from './bot-side-chat-handover'
 import { botHomeOfChat } from './bot-conversation-acts-for'
-import { botHome } from '../../shared/bots/bot-home-of'
+import { retiredBotHomeOf } from './bot-home-agent-binding'
+import { indexedBotHomeRoot } from './bot-stale-home-release'
+import { botHome, type BotHomeOf } from '../../shared/bots/bot-home-of'
+
+/** A reachable chat that is a Home the bot's agent no longer runs. Mail replaces that Home instead
+ *  of starting another turn on the previous provider. */
+function retiredHomeForMail(bot: Bot, chatId: string, liveSessionId: string): BotHomeOf | null {
+  const store = readAgentSessionRecordStore()
+  const record = store?.getRecord(liveSessionId) ?? null
+  const rootOf = indexedBotHomeRoot(store)
+  return (
+    retiredBotHomeOf(bot, chatId, record, rootOf) ??
+    retiredBotHomeOf(bot, liveSessionId, record, rootOf)
+  )
+}
 
 /** The session mail for `chatId` reaches; its person's Home Chat once that chat takes none (a room
- *  deleted or left, a chat closed), so item changes and worker reports are never left without a reader. */
+ *  deleted or left, a chat closed), so item changes and worker reports are never left without a reader.
+ *  A Home still bound to the provider the bot left is replaced first, the same as its next open. */
 export async function botMailSession(
   runtime: OrcaRuntimeService,
   bot: Bot,
@@ -21,7 +36,11 @@ export async function botMailSession(
 ): Promise<string> {
   const original = await botChatTakingMail(runtime, bot, chatId)
   if (original) {
-    return original.sessionId
+    const retired = retiredHomeForMail(bot, chatId, original.sessionId)
+    if (!retired) {
+      return original.sessionId
+    }
+    return botHomeMailSession(runtime, bot, retired)
   }
   return botHomeMailSession(runtime, bot, botHomeOfChat(runtime, bot, chatId))
 }
