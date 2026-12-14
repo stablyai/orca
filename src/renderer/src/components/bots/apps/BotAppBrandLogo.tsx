@@ -34,6 +34,7 @@ import { DiscordIcon } from '../../icons/DiscordIcon'
 import { GitHubIcon } from '../../icons/GitHubIcon'
 import { GoogleIcon } from '../../icons/GoogleIcon'
 import { LarkIcon } from '../../icons/LarkIcon'
+import { WeComIcon } from '../../icons/WeComIcon'
 import { SlackIcon } from '../../icons/SlackIcon'
 import { LinearIcon } from '../../icons/LinearIcon'
 import { TelegramIcon } from '../../icons/TelegramIcon'
@@ -59,6 +60,7 @@ const BRANDS: Readonly<Record<string, BotAppBrand>> = {
   telegram: { logo: telegramLogo, Icon: TelegramIcon },
   imessage: { logo: imessageLogo },
   lark: { logo: larkLogo, Icon: LarkIcon },
+  wecom: { Icon: WeComIcon },
   google: { logo: googleLogo, Icon: GoogleIcon },
   linear: { Icon: LinearIcon },
   github: { Icon: GitHubIcon },

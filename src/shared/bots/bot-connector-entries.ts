@@ -9,9 +9,11 @@ import {
   botMembersFrom,
   botSlackApps,
   botTelegramBots,
+  botWeComBots,
   type Bot,
   type BotDiscordServer,
   type BotLarkApp,
+  type BotWeComLink,
   type BotLinear,
   type BotTelegramLink
 } from '../bot-types'
@@ -61,6 +63,7 @@ type UntitledEntry<Connection, Tool extends AppTool> = { key: string; needsOwner
   | { kind: 'imessage'; imessage: IMessageCard }
   | { kind: 'telegram'; telegram: BotTelegramLink }
   | { kind: 'lark'; lark: BotLarkApp }
+  | { kind: 'wecom'; wecom: BotWeComLink }
   | {
       kind: 'github'
       /** None: GitHub as a whole, until it is linked and installed. */ installation?: ConnectorGitHubInstallation
@@ -122,6 +125,7 @@ type ConnectorBot = Pick<
   | 'discordServers'
   | 'telegramBots'
   | 'larkApps'
+  | 'wecomBots'
   | 'members'
   | 'github'
   | 'google'
@@ -242,6 +246,17 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
         place: app.tenantName ?? null,
         hints: [app.botName, app.appId]
       }
+    )
+  }
+  for (const entry of botWeComBots(bot)) {
+    add(
+      {
+        kind: 'wecom',
+        key: `wecom:${entry.wecomBotId}`,
+        wecom: entry,
+        needsOwner: !entry.ownerWecomUserId
+      },
+      { service: 'WeCom', hints: [entry.botName, entry.wecomBotId] }
     )
   }
   if (bot.github) {
