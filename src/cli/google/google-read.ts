@@ -14,6 +14,7 @@ import {
   getOptionalNonNegativeIntegerFlag,
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
@@ -39,19 +40,20 @@ export const GOOGLE_READ_HANDLERS: Record<string, CommandHandler> = {
       ...(page ? { pageToken: page } : {}),
       ...(limit !== undefined ? { limit } : {})
     })
-    printResult(result, json, (view) => formatGmailSearch(view, query))
+    printResult(result, json, (view) => formatGmailSearch(view, query, limit))
   },
   'gmail read': async ({ flags, client, json, cwd }) => {
     const download = getOptionalStringFlag(flags, 'download')
     if (download) {
       refuseForwardedShell()
+      const out = getPresentStringFlag(flags, 'out')
       const result = await callGoogle<GmailAttachment & { data: string }>(
         client,
         'google.gmail.attachment',
         { ...googleCallParams(flags), ref: download }
       )
       const { data: _data, ...file } = result.result
-      const savedTo = await saveDownload(cwd, getOptionalStringFlag(flags, 'out'), {
+      const savedTo = await saveDownload(cwd, out, {
         id: file.ref.replaceAll(':', '-'),
         name: file.name,
         data: result.result.data

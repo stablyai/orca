@@ -4,6 +4,8 @@ import {
   claudeLaunchAccountId,
   type ClaudeHostFolders
 } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
+import { nextAutomaticAccountSwitchState } from '../../../../shared/settings/host-owned-settings'
+import { hostCooldownAccountKey } from '../../../providers/accounts/next-account-resolution'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import { agyCooldownKey } from '../../../antigravity/agy-quota-group'
@@ -49,8 +51,10 @@ export type AutomaticTerminalRuntime = {
             | 'activeClaudeManagedAccountId'
             | 'activeClaudeManagedAccountIdsByRuntime'
             | 'claudeManagedAccounts'
+            | 'accountCooldowns'
           >
         >
+        updateSettings?(patch: Pick<GlobalSettings, 'accountCooldowns'>): void
       }
     | undefined
   isReattachedPty(pty: RuntimePtyWorktreeRecord): boolean
@@ -125,6 +129,26 @@ export function createClaudeAutomaticTerminalAdapter(
     agents: ['claude'],
     resumes: true,
     limit: detectClaudeTerminalUsageLimit,
+    noteOffHostLimit: (accountId, resetAt, now) => {
+      const store = rt.store()
+      if (!store?.updateSettings) {
+        return
+      }
+      const settings = store.getSettings()
+      const key = hostCooldownAccountKey('claude', accountId)
+      if ((settings.accountCooldowns?.claude?.[key] ?? 0) >= resetAt) {
+        return
+      }
+      const { accountCooldowns } = nextAutomaticAccountSwitchState(
+        settings,
+        'claude',
+        key,
+        resetAt,
+        [],
+        now
+      )
+      store.updateSettings({ accountCooldowns })
+    },
     hostAccount: () => {
       const host = getSnapshot()
       return claudeLaunchAccountId(host, host.activeAccountId)

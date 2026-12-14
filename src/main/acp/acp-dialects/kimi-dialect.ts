@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import { acpPermissionPresentation } from '../requests/acp-timeline-requests'
@@ -82,7 +83,9 @@ function approvalRequest(method: string, params: unknown): AcpRequestPresentatio
         : undefined
     )
     .find(Boolean)
-  return action ? acpPermissionPresentation(params, action.slice(0, ACTION_MAX_CHARS)) : undefined
+  return action
+    ? acpPermissionPresentation(params, sliceAtCodeUnitLimit(action, ACTION_MAX_CHARS))
+    : undefined
 }
 
 export const KIMI_ACP_DIALECT: AcpDialect = {
