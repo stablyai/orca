@@ -128,7 +128,7 @@ export function IpynbKernelToolbar({
       .listPythonEnvironments({ filePath, rootPath, runWorkspaceInterpreters: kernel.trusted })
       .then((found) => {
         if (current) {
-          setEnvironments(found)
+          setEnvironments('status' in found ? null : found)
         }
       })
     return () => {

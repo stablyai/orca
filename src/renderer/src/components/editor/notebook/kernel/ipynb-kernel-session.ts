@@ -5,6 +5,7 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type {
   CreateVenvResult,
   KernelStartResult,
+  MissingNotebookPath,
   PythonEnvironment
 } from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
 import { observeNotebookKernels } from './ipynb-kernel-lifetime'
@@ -66,12 +67,15 @@ async function discoverEnvironment(
   binding: NotebookBinding,
   rootPath: string | null,
   startToken: symbol
-): Promise<PythonEnvironment | undefined> {
+): Promise<PythonEnvironment | MissingNotebookPath | undefined> {
   const found = await window.api.notebook.listPythonEnvironments({
     filePath: binding.filePath,
     rootPath,
     runWorkspaceInterpreters: true
   })
+  if ('status' in found) {
+    return found
+  }
   const recommended = found.workspace[0] ?? found.path[0]
   if (recommended && isCurrentStart(binding, startToken)) {
     setEnvironment(binding.filePath, recommended)
@@ -88,6 +92,9 @@ async function requestStart(
     const environment =
       store.getState().environments[binding.filePath] ??
       (await discoverEnvironment(binding, rootPath, startToken))
+    if (environment && 'status' in environment) {
+      return environment
+    }
     return environment && isCurrentStart(binding, startToken)
       ? await window.api.notebook.startKernel({
           kernelId: binding.kernelId,
@@ -113,8 +120,8 @@ async function start(filePath: string, rootPath: string | null = null): Promise<
   let result = await requestStart(binding, rootPath, startToken)
   // A rename can take away the path while main is still opening it.
   if (
-    result?.status === 'failed' &&
-    binding.filePath !== filePath &&
+    result?.status === 'missing-notebook' &&
+    result.filePath !== binding.filePath &&
     isCurrentStart(binding, startToken)
   ) {
     result = await requestStart(binding, rootPath, startToken)
@@ -123,6 +130,14 @@ async function start(filePath: string, rootPath: string | null = null): Promise<
     return
   }
   const currentPath = binding.filePath
+  if (result?.status === 'cancelled') {
+    updateSession(currentPath, (session) => ({
+      ...stopRuns(session),
+      status: session.status === 'dead' ? 'dead' : 'off',
+      setup: null
+    }))
+    return
+  }
   if (!result) {
     failQueue(
       currentPath,

@@ -38,7 +38,7 @@ import type {
   KernelFrameEvent,
   KernelStartResult,
   PythonEnvironment,
-  PythonEnvironments
+  PythonEnvironmentLookup
 } from '../../../shared/editor/notebooks/notebook-kernel-types'
 import type {
   AgentSessionAttachmentPathUploadResult,
@@ -294,7 +294,7 @@ export type FilesystemApi = {
       rootPath: string | null
       /** False until the notebook is trusted: workspace envs are then listed without running them. */
       runWorkspaceInterpreters: boolean
-    }) => Promise<PythonEnvironments>
+    }) => Promise<PythonEnvironmentLookup>
     describePython: (args: { path: string }) => Promise<PythonEnvironment | null>
     startKernel: (args: {
       kernelId: string

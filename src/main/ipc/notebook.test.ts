@@ -69,12 +69,35 @@ describe('notebook:startKernel', () => {
     ).resolves.toEqual({ status: 'ready' })
     releaseOlderPath(notebookPath)
 
-    await expect(older).resolves.toMatchObject({ status: 'failed' })
+    await expect(older).resolves.toEqual({ status: 'cancelled' })
     expect(startNotebookKernel).toHaveBeenCalledTimes(1)
     expect(startNotebookKernel).toHaveBeenCalledWith(
       expect.objectContaining({ python: '/envs/b/bin/python' })
     )
     expect(newer.shutdown).not.toHaveBeenCalled()
+  })
+
+  it('reports the missing notebook path before environment lookup or kernel launch', async () => {
+    const filePath = join(tmpdir(), 'moved-notebook.ipynb')
+    const { listeners, event } = registerHandlers()
+    const missing = Object.assign(new Error('Notebook file is missing'), { code: 'ENOENT' })
+    resolveUserNamedRegularFile.mockRejectedValueOnce(missing).mockRejectedValueOnce(missing)
+    const result = { status: 'missing-notebook', filePath, detail: missing.message }
+
+    await expect(
+      listeners.get('notebook:listPythonEnvironments')?.(event, {
+        filePath,
+        rootPath: tmpdir(),
+        runWorkspaceInterpreters: true
+      })
+    ).resolves.toEqual(result)
+    await expect(
+      listeners.get('notebook:startKernel')?.(event, {
+        filePath,
+        kernelId: 'kernel',
+        python: 'python3'
+      })
+    ).resolves.toEqual(result)
   })
 
   it('lets a workspace removal stop the kernel and tells the window it is gone', async () => {

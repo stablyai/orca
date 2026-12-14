@@ -138,20 +138,39 @@ it('shows the venv creation reason without Electron’s IPC wrapper', async () =
   expect(getSession(filePath).setup?.error).toBe('Path is not authorized')
 })
 
+const tab = (path: string): OpenFile => ({
+  id: path,
+  filePath: path,
+  relativePath: path.slice('/project/'.length),
+  worktreeId: 'project',
+  mode: 'edit',
+  language: 'notebook',
+  isDirty: false
+})
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The lifecycle only reads openFiles; this test fixes ownership to a local workspace.
+const snapshot = (...paths: string[]): AppState => ({ openFiles: paths.map(tab) }) as AppState
+
+function renameOpenNotebook(beforePath: string, afterPath: string): void {
+  const before = snapshot(beforePath)
+  const renamed = snapshot(afterPath)
+  handOffRenamedNotebookKernels(before, [
+    {
+      oldFileId: beforePath,
+      oldFilePath: beforePath,
+      newFileId: afterPath,
+      newFilePath: afterPath,
+      newRelativePath: afterPath.slice('/project/'.length),
+      newLanguage: 'notebook'
+    }
+  ])
+  for (const listener of storeListeners) {
+    listener(renamed, before)
+  }
+}
+
 it('keeps queued cells and live output with a renamed notebook when the old name is reused', async () => {
   const beforePath = '/project/rename-running.ipynb'
   const afterPath = '/project/results.ipynb'
-  const tab = (path: string): OpenFile => ({
-    id: path,
-    filePath: path,
-    relativePath: path.slice('/project/'.length),
-    worktreeId: 'project',
-    mode: 'edit',
-    language: 'notebook',
-    isDirty: false
-  })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The lifecycle only reads openFiles; this test fixes ownership to a local workspace.
-  const snapshot = (...paths: string[]): AppState => ({ openFiles: paths.map(tab) }) as AppState
   startKernel.mockResolvedValue({ status: 'ready' })
   trustNotebook(beforePath)
   setEnvironment(beforePath, { path: '/envs/analysis/bin/python', name: 'analysis' })
@@ -164,21 +183,7 @@ it('keeps queued cells and live output with a renamed notebook when the old name
     null
   )
   const original = notebookBinding(beforePath)!
-  const before = snapshot(beforePath)
-  const renamed = snapshot(afterPath)
-  handOffRenamedNotebookKernels(before, [
-    {
-      oldFileId: beforePath,
-      oldFilePath: beforePath,
-      newFileId: afterPath,
-      newFilePath: afterPath,
-      newRelativePath: 'results.ipynb',
-      newLanguage: 'notebook'
-    }
-  ])
-  for (const listener of storeListeners) {
-    listener(renamed, before)
-  }
+  renameOpenNotebook(beforePath, afterPath)
 
   expect(getSession(beforePath).trusted).toBe(false)
   trustNotebook(beforePath)
@@ -191,6 +196,8 @@ it('keeps queued cells and live output with a renamed notebook when the old name
     }
   }
   emit({ type: 'done', status: 'ok', execution_count: 1 })
+  const queuedExecution = execute.mock.lastCall?.[0]
+  expect(queuedExecution).toEqual({ kernelId: original.kernelId, code: 'print(value)' })
   emit({ type: 'stream', content: { name: 'stdout', text: '42\n' } })
   emit({ type: 'done', status: 'ok', execution_count: 2 })
   expect(getSession(afterPath).runs.second).toMatchObject({
@@ -206,3 +213,49 @@ it('keeps queued cells and live output with a renamed notebook when the old name
   expect(shutdownKernel).toHaveBeenCalledWith({ kernelId: original.kernelId })
   expect(notebookBinding(beforePath)).toBe(replacement)
 })
+
+it.each(['cancelled', 'failed', 'missing-notebook'] as const)(
+  'only retries a missing path after rename during startup (%s)',
+  async (status) => {
+    const beforePath = `/project/${status}.ipynb`
+    const afterPath = `/project/${status}-renamed.ipynb`
+    let finishStart: (result: KernelStartResult) => void = () => {}
+    startKernel.mockReset()
+    startKernel
+      .mockImplementationOnce(
+        () =>
+          new Promise<KernelStartResult>((resolve) => {
+            finishStart = resolve
+          })
+      )
+      .mockResolvedValueOnce({ status: 'ready' })
+    trustNotebook(beforePath)
+    setEnvironment(beforePath, { path: '/envs/analysis/bin/python', name: 'analysis' })
+    const starting = runCells(beforePath, [{ key: 'cell', code: 'print(42)' }], null)
+    renameOpenNotebook(beforePath, afterPath)
+
+    finishStart(
+      status === 'missing-notebook'
+        ? { status, filePath: beforePath, detail: 'File was moved' }
+        : status === 'failed'
+          ? { status, detail: 'Python could not start' }
+          : { status }
+    )
+    await starting
+
+    if (status === 'missing-notebook') {
+      expect(getSession(afterPath).status).toBe('ready')
+      expect(getSession(afterPath).runs.cell.finishedAt).toBeNull()
+      expect(startKernel).toHaveBeenCalledTimes(2)
+      expect(startKernel).toHaveBeenLastCalledWith({
+        filePath: afterPath,
+        kernelId: notebookBinding(afterPath)!.kernelId,
+        python: '/envs/analysis/bin/python'
+      })
+    } else {
+      expect(getSession(afterPath).status).toBe('off')
+      expect(getSession(afterPath).queue).toEqual([])
+      expect(startKernel).toHaveBeenCalledTimes(1)
+    }
+  }
+)
