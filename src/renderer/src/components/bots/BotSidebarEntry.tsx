@@ -1,11 +1,9 @@
 import React, { useEffect, useMemo } from 'react'
 import { ChevronDown, GitBranch } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
-import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
 import type { Bot } from '../../../../shared/bot-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
@@ -19,6 +17,7 @@ import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '@/components/sidebar/worktree-
 import { BotRow } from './BotRow'
 import type { BotSidebarRowSelection } from './BotSidebarRow'
 import { BotSidebarChats } from './BotSidebarChats'
+import { BotSidebarWorkerLines } from './BotSidebarWorkerLines'
 import { botListsUnderRow } from '../../../../shared/bots/bot-sidebar-tree'
 import type { BotLineLive } from '../../../../shared/bots/bot-sidebar-chat-groups'
 import { useBotOwnChatTree } from './use-bot-chat-tree'
@@ -42,10 +41,8 @@ import {
 } from './bot-window-scope'
 import { appStoreActions } from '@/store/actions'
 
-// The bot row's status lane and gap, so a line's status glyph lands under the bot's avatar.
-export const BOT_WORKSPACE_LINE_INDENT = 19
-// The new card style's wider lane; the line itself is always a Compact card.
-const BOT_WORKSPACE_LINE_INDENT_NEW_CARD_STYLE = 27
+// Centres a chat's glyph under the picture: re-derive if BOT_SIDEBAR_ROW_CLASS_NAME's padding or the size-8 avatar changes.
+export const BOT_WORKSPACE_LINE_INDENT = 16
 
 /** A bot's row with the workspaces its workers made, one Compact line each under the bot's avatar. */
 /** The Bots section's reorder, which measures each entry, workspaces included, by these attributes. */
@@ -96,7 +93,6 @@ export function BotSidebarEntry({
   const foldedInStore = useAppStore((s) => s.collapsedGroups.has(groupKey))
   const folded = alwaysExpanded ? false : foldedInStore
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
-  const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
   const { ordered, workspaces, lineageChildrenByParentIdentity, activeLine } =
     useBotSidebarEntryWorkspaces(bot, home, ignoreSleepingWorkers)
   // The fold lists every worker; its counts are the viewer's own work alone.
@@ -166,11 +162,7 @@ export function BotSidebarEntry({
             'flex flex-col gap-1 pt-1 pb-2 transition-opacity duration-200 empty:hidden',
             bot.paused && 'opacity-60'
           )}
-          style={{
-            marginLeft: newCardStyle
-              ? BOT_WORKSPACE_LINE_INDENT_NEW_CARD_STYLE
-              : BOT_WORKSPACE_LINE_INDENT
-          }}
+          style={{ marginLeft: BOT_WORKSPACE_LINE_INDENT }}
         >
           <BotSidebarList
             bot={bot}
@@ -298,10 +290,9 @@ export function BotSidebarList({
           </span>
         </div>
       )}
-      <AttachedWorktreeCards
+      <BotSidebarWorkerLines
         roots={shown}
         lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
-        compactLine
         lineOwnerHostId={bot.hostId}
         onOpen={onOpen}
       />

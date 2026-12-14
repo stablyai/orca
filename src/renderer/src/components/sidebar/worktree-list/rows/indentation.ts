@@ -18,6 +18,9 @@ export const LINEAGE_NESTED_ROW_SURFACE_INSET = 0
 export const LINEAGE_CHILDREN_INLINE_OFFSET =
   LINEAGE_IMMEDIATE_PARENT_STEP - FLUSH_CARD_MIN_CONTENT_INSET
 export const LEGACY_STATUS_LANE_CENTER = 8
+// A root compact line's status dot centre, from the row's left edge.
+export const COMPACT_LINE_STATUS_CENTER =
+  WORKTREE_CARD_SURFACE_LEFT_INSET + FLUSH_CARD_MIN_CONTENT_INSET + LEGACY_STATUS_LANE_CENTER
 // Why: header icon+gap (22) vs. card margin+border+legacy lane+gap (23) minus pullback lands the title on the header label.
 const GROUPED_CARD_TITLE_HEADER_LABEL_OFFSET = 3
 export const PROJECT_GROUP_HEADER_BASE_PADDING = 10

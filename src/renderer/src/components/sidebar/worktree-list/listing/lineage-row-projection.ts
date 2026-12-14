@@ -19,7 +19,8 @@ import {
   NEW_CARD_MIN_CONTENT_INSET,
   WORKTREE_CARD_SURFACE_LEFT_INSET,
   LINEAGE_CHILDREN_INLINE_OFFSET,
-  LEGACY_STATUS_LANE_CENTER
+  LEGACY_STATUS_LANE_CENTER,
+  COMPACT_LINE_STATUS_CENTER
 } from '../rows/indentation'
 
 export type LineageRowFrame = {
@@ -54,8 +55,6 @@ const NEW_STYLE_GUIDE_OFFSET = 8
 const LEGACY_GUIDE_OFFSET = LINEAGE_CHILDREN_INLINE_OFFSET - LEGACY_STATUS_LANE_CENTER
 // Why: ends the elbow on the child card's left border (ml-1 margin + 1px border).
 const BRANCH_END_INSET = WORKTREE_CARD_SURFACE_LEFT_INSET
-// Why: a compact line has no branch icon, so its tick runs to its own status glyph; CSS trims it by the glyph's ink.
-const COMPACT_TICK_END = BRANCH_END_INSET + FLUSH_CARD_MIN_CONTENT_INSET + LEGACY_STATUS_LANE_CENTER
 
 export type LineageRowProjection = ReturnType<typeof buildLineageRowProjection>
 
@@ -177,7 +176,8 @@ export function buildLineageRowProjection(
       if (parent !== null) {
         branch = {
           x: guideX(index),
-          to: frame.left + (compactLine ? COMPACT_TICK_END : BRANCH_END_INSET),
+          // Why: a compact line has no branch icon, so its tick runs to its status glyph; CSS trims by its ink.
+          to: frame.left + (compactLine ? COMPACT_LINE_STATUS_CENTER : BRANCH_END_INSET),
           last: frame.end === frames[parent].end
         }
         // Why: this runs for every row before virtualization, so extend the parent's shared rail list

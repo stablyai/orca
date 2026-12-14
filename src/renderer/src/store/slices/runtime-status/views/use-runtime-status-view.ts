@@ -45,6 +45,20 @@ export function useRuntimeHostDisconnected(environmentId: string | null) {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }
 
+/** Whether the host's full connection state is `connected`; checking, reconnecting and unavailable are not. */
+export function useRuntimeHostConfirmedConnected(environmentId: string | null) {
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      runtimeStatusSubscriptions.subscribeConnection(environmentId, listener),
+    [environmentId]
+  )
+  const getSnapshot = useCallback(
+    () => runtimeStatusSubscriptions.getConnectionSnapshot(environmentId) === 'connected',
+    [environmentId]
+  )
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+}
+
 /** Every host's status; wakes on host status changes only. */
 export function useRuntimeStatusByEnvironmentId(): ReturnType<typeof readStatuses> {
   return useSyncExternalStore(
