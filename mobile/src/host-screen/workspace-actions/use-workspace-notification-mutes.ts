@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ConnectionState } from '../../transport/connection/connection-state'
+import { isMobileMethodUnavailableError } from '../../transport/rpc/mobile-method-unavailable'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   workspaceNotificationMuteSet,
@@ -68,7 +69,10 @@ export function useWorkspaceNotificationMutes(args: {
             return
           }
           // Fall back to read-modify-write only on older hosts without ui.setWorkspaceNotificationMuted.
-          if (atomicReply.ok || atomicReply.error.code !== 'method_not_found') {
+          if (
+            atomicReply.ok ||
+            !isMobileMethodUnavailableError(atomicReply.error.code, atomicReply.error.message)
+          ) {
             return
           }
           const fresh = await readMutes(client)
