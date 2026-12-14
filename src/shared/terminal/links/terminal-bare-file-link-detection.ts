@@ -12,7 +12,7 @@ import type { ParsedTerminalFileLink, TerminalFileLinkReadings } from './termina
 // Match VS Code separators except colon, which belongs to the existing line/column suffix parser.
 const WORD_TOKEN_REGEX = /[^\s()[\]{}'",;<>|`]+/g
 
-const BARE_FILENAME_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9._+-]*$/
+const BARE_FILENAME_PATTERN = /^\.?[A-Za-z0-9_][A-Za-z0-9._+-]*$/
 const BARE_LOCATION_BEFORE_CONTENT = /^([^:]+:\d+(?::\d+)?):/
 const BARE_LINE_BEFORE_DOT_COLUMN = /^([^:]+):\d+(?=\.)/
 const LS_MARK_AFTER_FILENAME = /[A-Za-z0-9][*@]$/
