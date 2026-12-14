@@ -108,7 +108,7 @@ describe('getUpstreamStatus exact twin-diff proof', () => {
     expect((await getUpstreamStatus(work)).behindCommitsArePatchEquivalent).toBe(false)
   })
 
-  it('accepts exact CRLF rebased twins while rejecting CRLF vs LF differences on changed lines', async () => {
+  it('accepts exact CRLF rebased twins across shifted hunk lines while rejecting CRLF vs LF differences', async () => {
     const seed = 'one\r\ntwo\r\nthree\r\nfour\r\nfive\r\nsix\r\n'
     await commitFile(work, 'crlf.txt', seed)
     git(work, ['branch', 'base'])
@@ -116,7 +116,7 @@ describe('getUpstreamStatus exact twin-diff proof', () => {
     git(work, ['push', '-q', 'origin', 'topic'])
     const pushedTip = git(work, ['rev-parse', 'HEAD'])
     git(work, ['checkout', '-q', 'base'])
-    await commitFile(work, 'crlf.txt', seed.replace('one', 'ONE'))
+    await commitFile(work, 'crlf.txt', `zero\r\n${seed.replace('one', 'ONE')}`)
     git(work, ['checkout', '-q', 'topic'])
     git(work, ['rebase', '-q', 'base'])
     expect(await getUpstreamStatus(work)).toEqual({
@@ -127,7 +127,10 @@ describe('getUpstreamStatus exact twin-diff proof', () => {
       behindCommitsArePatchEquivalent: true,
       upstreamOid: pushedTip
     })
-    await writeFile(join(work, 'crlf.txt'), 'ONE\r\ntwo\r\nthree\r\nfour\r\nfive\r\nname = "A B"\n')
+    await writeFile(
+      join(work, 'crlf.txt'),
+      'zero\r\nONE\r\ntwo\r\nthree\r\nfour\r\nfive\r\nname = "A B"\n'
+    )
     git(work, ['add', 'crlf.txt'])
     git(work, ['commit', '-q', '--amend', '--no-edit'])
     expect((await getUpstreamStatus(work)).behindCommitsArePatchEquivalent).toBe(false)

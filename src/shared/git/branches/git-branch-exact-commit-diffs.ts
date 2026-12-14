@@ -14,9 +14,11 @@ export type ExactCommitDiffExec = (
 
 // Anchor on LF (not `/m`, which also treats bare CR as a line terminator and could split mid-line).
 const COMMIT_HEADER_LINE = /(?<=^|\n)commit ([0-9a-f]{40}|[0-9a-f]{64})(?=\n|$)/g
-// Why: the same edit at another place prints the same lines, so only a hunk's line range tells them apart.
-// The text after the range is the nearest heading above the hunk, which other commits may reword.
+// Why: branch cleanup keeps hunk line ranges so the same edit at another place cannot vouch for a branch;
+// only the heading after the range is dropped because other commits may reword it.
 const HUNK_HEADING_OR_BLANK_LINE = /(?<=^|\n)(?:(@@ [^@\n]* @@)[^\n]*|\n)/g
+// Why: upstream rebase detection allows hunks shifted by earlier edits on the new base.
+const HUNK_HEADER_OR_BLANK_LINE = /(?<=^|\n)(?:@@ [^\n]*|)\n/g
 // Why: patch-id skips `\ No newline` markers; after a context line one only says both sides lack it.
 const NO_NEWLINE_MARKER_AFTER_CONTEXT = /(?<=^|\n)( [^\n]*)\n\\ [^\n]*/g
 // Why: context stripped of whitespace as patch-id does, so diffs only match within one patch-id group.
@@ -52,21 +54,26 @@ const DIFF_LOG_ARGS = [
   '--stdin'
 ]
 
-function normalizeDiffSlice(slice: string): string {
-  return slice
+function normalizeDiffSlice(slice: string, keepHunkRanges: boolean): string {
+  const withoutIndex = slice
     .replace(NO_NEWLINE_MARKER_AFTER_CONTEXT, '$1')
     .replace(TEXT_INDEX_LINE, '')
-    .replace(HUNK_HEADING_OR_BLANK_LINE, '$1')
-    .replace(CONTEXT_LINE_WITH_WHITESPACE, (line) => ` ${line.replace(PATCH_ID_WHITESPACE, '')}`)
+  const withoutHunkHeading = keepHunkRanges
+    ? withoutIndex.replace(HUNK_HEADING_OR_BLANK_LINE, '$1')
+    : withoutIndex.replace(HUNK_HEADER_OR_BLANK_LINE, '')
+  return withoutHunkHeading.replace(
+    CONTEXT_LINE_WITH_WHITESPACE,
+    (line) => ` ${line.replace(PATCH_ID_WHITESPACE, '')}`
+  )
 }
 
-async function normalizeCommitDiff(diff: string): Promise<string> {
+async function normalizeCommitDiff(diff: string, keepHunkRanges: boolean): Promise<string> {
   const normalized: string[] = []
   for (let start = 0; start < diff.length;) {
     SLICE_END_BEFORE_CHANGED_LINE.lastIndex = start + NORMALIZE_SLICE_CHARS
     const sliceEnd = SLICE_END_BEFORE_CHANGED_LINE.exec(diff)
     const end = sliceEnd ? sliceEnd.index + 1 : diff.length
-    normalized.push(normalizeDiffSlice(diff.slice(start, end)))
+    normalized.push(normalizeDiffSlice(diff.slice(start, end), keepHunkRanges))
     start = end
     await yieldToEventLoop()
   }
@@ -80,21 +87,21 @@ async function yieldAfterEachSliceOfCommits(at: number): Promise<void> {
   }
 }
 
-/** Each listed commit's diff without hunk headings and context whitespace, keyed by commit OID. */
+/** Each listed commit's diff without hunk headings (or headers) and context whitespace, keyed by commit OID. */
 async function readNormalizedCommitDiffs(
   runGit: ExactCommitDiffExec,
   commitOids: string[],
-  swallowErrors: boolean
+  options: { swallowErrors: boolean; keepHunkRanges: boolean }
 ): Promise<Map<string, string> | null> {
-  const options: ExactCommitDiffExecOptions = {
+  const execOptions: ExactCommitDiffExecOptions = {
     stdin: `${commitOids.join('\n')}\n`,
     encoding: 'latin1'
   }
   // latin1 keeps one char per byte; UTF-8 decoding would collapse distinct invalid bytes to U+FFFD.
   // Only the runner's maxBuffer bounds the listing; overflow fails the read closed.
-  const stdout = swallowErrors
-    ? await readOptionalGitRawStdout(runGit, DIFF_LOG_ARGS, options)
-    : (await runGit(DIFF_LOG_ARGS, options)).stdout || null
+  const stdout = options.swallowErrors
+    ? await readOptionalGitRawStdout(runGit, DIFF_LOG_ARGS, execOptions)
+    : (await runGit(DIFF_LOG_ARGS, execOptions)).stdout || null
   if (stdout === null) {
     return null
   }
@@ -104,13 +111,19 @@ async function readNormalizedCommitDiffs(
     if (pending) {
       diffs.set(
         pending.oid,
-        await normalizeCommitDiff(stdout.slice(pending.diffStart, header.index))
+        await normalizeCommitDiff(
+          stdout.slice(pending.diffStart, header.index),
+          options.keepHunkRanges
+        )
       )
     }
     pending = { oid: header[1] ?? '', diffStart: header.index + header[0].length }
   }
   if (pending) {
-    diffs.set(pending.oid, await normalizeCommitDiff(stdout.slice(pending.diffStart)))
+    diffs.set(
+      pending.oid,
+      await normalizeCommitDiff(stdout.slice(pending.diffStart), options.keepHunkRanges)
+    )
   }
   return diffs
 }
@@ -171,7 +184,7 @@ export async function analyzeExactDiffTwins(
   const [rightOnlyResult, diffs] = await Promise.all([
     // `--left-right` prints `=` in place of the side for matched commits; this walk computes no patch-ids.
     runGit(['rev-list', `${leftOid}..${rightOid}`]),
-    readNormalizedCommitDiffs(runGit, equivalent, false)
+    readNormalizedCommitDiffs(runGit, equivalent, { swallowErrors: false, keepHunkRanges: false })
   ])
   const rightOnly = rightOnlyResult.stdout.trim()
   if (!rightOnly) {
@@ -242,7 +255,10 @@ export async function branchOnlyCommitsLandExactly(
   if (twins.length < branchCommits.length) {
     return false
   }
-  const diffs = await readNormalizedCommitDiffs(runGit, [...branchCommits, ...twins], true)
+  const diffs = await readNormalizedCommitDiffs(runGit, [...branchCommits, ...twins], {
+    swallowErrors: true,
+    keepHunkRanges: true
+  })
   if (!diffs) {
     return false
   }
