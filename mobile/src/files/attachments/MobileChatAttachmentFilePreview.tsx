@@ -44,13 +44,10 @@ import {
   filePreviewForPath,
   isRasterImagePath
 } from '../../../../src/shared/file-preview/file-preview-kind'
-import {
-  nativeChatAttachmentPreviewKind,
-  type NativeChatAttachmentPreviewKind
-} from '../../../../src/shared/native-chat/attachments/native-chat-attachment-preview-kind'
+import type { NativeChatAttachmentPreviewKind } from '../../../../src/shared/native-chat/attachments/native-chat-attachment-preview-kind'
 import { MobileChatAttachmentPreview } from './MobileChatAttachmentPreview'
-import { MobileChatAttachmentMarkdownPreview } from './MobileChatAttachmentMarkdownPreview'
-import { isMarkdownPath } from '../explorer/file-tree'
+import { MobileChatAttachmentDocumentPreview } from './MobileChatAttachmentDocumentPreview'
+import { mobileChatAttachmentPreviewKind } from './mobile-chat-attachment-document-read'
 import { chatTextAttachmentName } from '../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 import { decodeCanonicalBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 
@@ -63,10 +60,9 @@ type State =
 
 export function MobileChatAttachmentRoute({ params }: { params: MobileFilePreviewRouteParams }) {
   const path = params.absolutePath ?? ''
-  const kind = nativeChatAttachmentPreviewKind(path)
-  // Markdown attachments render as prose with a Preview/Source switch and workspace-resolved file links.
-  if (kind === 'text' && isMarkdownPath(path)) {
-    return <MobileChatAttachmentMarkdownPreview params={params} />
+  const kind = mobileChatAttachmentPreviewKind(path)
+  if (kind === 'markdown' || kind === 'html') {
+    return <MobileChatAttachmentDocumentPreview params={params} kind={kind} />
   }
   // React Native's Image draws no SVG, so its markup reads as text; an image whose size can't be
   // checked before decoding (AVIF) gets the no-preview state.

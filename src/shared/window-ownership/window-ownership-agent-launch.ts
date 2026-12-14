@@ -94,24 +94,24 @@ export type OwnershipWorktreeCreationLaunchPayload = {
   readonly heldChatSkills?: readonly AgentJournalSkillRef[]
   readonly hasPendingChatInput?: boolean
   readonly stagedAttachmentPaths?: readonly string[]
+  readonly composerDraft?: OwnershipWorktreeCreationComposerDraft
+  readonly queuedChatMessages?: readonly OwnershipWorktreeCreationQueuedChatMessage[]
+  readonly inputStagedAttachmentPaths?: readonly string[]
   readonly ephemeralVmRecipe?: boolean
   readonly isPairedHost?: boolean
 }
 
-export type OwnershipWorktreeCreationInputSyncPayload = {
-  readonly kind: 'worktree-creation-input-sync'
+export type OwnershipWorktreeCreationPreparePayload = {
+  readonly kind: 'worktree-creation-prepare'
   readonly creationId: string
   readonly repoId: string
-  readonly composerDraft?: OwnershipWorktreeCreationComposerDraft
-  readonly newMessages?: readonly OwnershipWorktreeCreationQueuedChatMessage[]
-  readonly stagedAttachmentPaths?: readonly string[]
 }
 
 export type OwnershipAgentLaunchPayload =
   | OwnershipWorkItemDirectLaunchPayload
   | OwnershipSessionForkLaunchPayload
+  | OwnershipWorktreeCreationPreparePayload
   | OwnershipWorktreeCreationLaunchPayload
-  | OwnershipWorktreeCreationInputSyncPayload
 
 export type OwnershipAgentLaunchRequest = {
   readonly requestId: string
@@ -185,8 +185,8 @@ function isOwnershipAgentLaunchRequest(raw: unknown): raw is OwnershipAgentLaunc
   return (
     kind === 'work-item-direct' ||
     kind === 'session-fork' ||
-    kind === 'worktree-creation' ||
-    kind === 'worktree-creation-input-sync'
+    kind === 'worktree-creation-prepare' ||
+    kind === 'worktree-creation'
   )
 }
 

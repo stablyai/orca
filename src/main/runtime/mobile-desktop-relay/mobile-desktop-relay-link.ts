@@ -13,6 +13,7 @@ import type { MobileDesktopRelayHost, MobileDesktopRelayHosts } from './mobile-d
 import type { RelayAntigravityCapabilityCache } from './relay-antigravity-generation'
 import { PendingRelayedGenerationRegistry } from './relay-generation-cancellation'
 import { RelayedPhoneReplies } from './relayed-phone-frames'
+import { RELAYED_WSL_WAKE_BUDGET_MS } from '../../../shared/remote-runtime/relay/relayed-wsl-wake-budget'
 
 export type OpenedRelayLink = {
   socket: RemoteRuntimePassthroughSocket
@@ -50,8 +51,10 @@ export class RelayLink {
     readonly environmentId: string,
     readonly phone: RelayedPhone,
     allocateStreamId: () => number,
-    open: (link: RelayLink) => Promise<OpenedRelayLink>
+    open: (link: RelayLink) => Promise<OpenedRelayLink>,
+    openBudgetMs = PHONE_RELAY_OPEN_BUDGET_MS
   ) {
+    this.setup = relaySetupDeadline(openBudgetMs)
     this.replies = new RelayedPhoneReplies(allocateStreamId)
     this.opened = open(this)
     this.opened.then(
@@ -71,9 +74,9 @@ export class RelayLink {
   private retiredWhilePreparing = false
   /** Preparing for a request its client tagged a poll: that open never wakes an idle WSL host. */
   private preparingBackground = false
-  /** One deadline for the whole open, from the link's first request: preparation (with any hold),
-   *  grant sync and the socket. */
-  readonly setup = relaySetupDeadline(PHONE_RELAY_OPEN_BUDGET_MS)
+  /** One deadline for the whole open, from the link's first request: preparation (with any hold,
+   *  or a wake of the host), grant sync and the socket. */
+  readonly setup: ReturnType<typeof relaySetupDeadline>
 
   /** Its server was retired (re-paired, removed, disconnected). A paired link ends now; one still
    *  preparing may be waiting on a wake that re-pairs the server, and decides once its
@@ -156,6 +159,20 @@ export class RelayLink {
     )
     return false
   }
+}
+
+/**
+ * The open budget for a link a request opens. A paired desktop's person call may wake an idle WSL
+ * host, which outlasts a phone's budget; that desktop waits for it (RELAYED_WSL_WAKE_BUDGET_MS).
+ * A phone keeps its own deadline, and a poll never starts the host, so it keeps it too (E9).
+ */
+export function relayLinkOpenBudgetMs(
+  phone: Pick<RelayedPhone, 'delegatedScope'>,
+  background: boolean
+): number {
+  return phone.delegatedScope === 'runtime' && !background
+    ? RELAYED_WSL_WAKE_BUDGET_MS
+    : PHONE_RELAY_OPEN_BUDGET_MS
 }
 
 export function relayedPhoneKey(phone: Pick<RelayedPhone, 'deviceId' | 'phoneKey'>): string {

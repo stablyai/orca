@@ -24,8 +24,8 @@ export {
   type OwnershipWorkItemDirectLaunchPayload,
   type OwnershipWorktreeCreationComposerDraft,
   type OwnershipWorktreeCreationComposerDraftImage,
-  type OwnershipWorktreeCreationInputSyncPayload,
   type OwnershipWorktreeCreationLaunchPayload,
+  type OwnershipWorktreeCreationPreparePayload,
   type OwnershipWorktreeCreationQueuedChatMessage
 } from './window-ownership-agent-launch'
 

@@ -240,14 +240,12 @@ export class TerminalUsageLimit {
           }
           break
         }
-        if (
-          !(
-            Number.isFinite(after) &&
-            turnEndedAt > after &&
-            turnEndedAt <= now &&
-            cutCooldownResetAt({ resetsAt: limit.resetsAt, turnEndedAt }, now) > now
-          )
-        ) {
+        if (!(
+          Number.isFinite(after) &&
+          turnEndedAt > after &&
+          turnEndedAt <= now &&
+          cutCooldownResetAt({ resetsAt: limit.resetsAt, turnEndedAt }, now) > now
+        )) {
           return UNMOVED
         }
         const isCurrent = () =>
