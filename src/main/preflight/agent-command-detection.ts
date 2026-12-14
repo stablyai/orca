@@ -38,7 +38,9 @@ export async function detectAgentCommandsOnHost(
   const effectiveEnv = localEnv ?? process.env
   const cwd = options.cwd ?? homedir()
   const shims = await import('../../shared/shell/command-resolution/version-manager-shims.js')
-  const pathDirs = (shims.readEnvValue(effectiveEnv, 'PATH', isWin) ?? '').split(isWin ? ';' : ':')
+  const pathDirs = (shims.readEnvValue(effectiveEnv, 'PATH', isWin) ?? '')
+    .split(isWin ? ';' : ':')
+    .flatMap((d) => [d, d.trim()])
   let onPathCommands = new Set<string>()
   const blockedOnPath = new Set<string>()
   const isExplicitPath = (c: string) => (isWin ? hasPathSeparatorToken(c) : c.includes('/'))

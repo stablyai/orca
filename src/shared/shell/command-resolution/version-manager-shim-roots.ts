@@ -28,7 +28,7 @@ export const DEFINITIVE_INACTIVE_RE: Record<VersionManagerKind, RegExp> = {
   proto: /not installed|not configured|no version|failed to locate|unable to find/i
 }
 const HEAD_RE: Record<Exclude<VersionManagerKind, 'proto'>, RegExp> = {
-  mise: /\bmise(?:\.exe)?\s+exec\b|#.*mise\s+shim/i,
+  mise: /\bmise(?:\.exe)?\s+(?:exec|x)\b|mise(?:\s+generated)?\s+shim/i,
   asdf: /\basdf\s+exec\b|asdf-plugin:/i,
   nodenv: /\bnodenv\b|NODENV_ROOT/i,
   pyenv: /\bpyenv\b|PYENV_ROOT/i,
