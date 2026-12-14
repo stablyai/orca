@@ -28165,6 +28165,7 @@
     "directory": {
       "active": "Etkin",
       "addProvider": "{{provider}} hesabı ekle",
+      "auto": "Kullanım sınırına ulaşıldığında sonraki uygun hesabı dene.",
       "autoShort": "Otomatik geçiş",
       "busy": "Hesap güncellemesinin tamamlanmasını bekleyin.",
       "checkWsl": "WSL kullanılabilirliği denetleniyor…",

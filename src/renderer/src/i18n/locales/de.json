@@ -28162,6 +28162,7 @@
     "directory": {
       "active": "Aktiv",
       "addProvider": "{{provider}}-Konto hinzufügen",
+      "auto": "Das nächste berechtigte Konto verwenden, wenn ein Nutzungslimit erreicht wird.",
       "autoShort": "Auto-Wechsel",
       "busy": "Warte, bis die Kontoaktualisierung abgeschlossen ist.",
       "checkWsl": "WSL-Verfügbarkeit wird geprüft…",

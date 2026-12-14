@@ -28165,6 +28165,7 @@
     "directory": {
       "active": "使用中",
       "addProvider": "新增 {{provider}} 帳戶",
+      "auto": "達到用量上限時嘗試下一個符合條件的帳戶。",
       "autoShort": "自動切換",
       "busy": "請等待帳戶更新完成。",
       "checkWsl": "正在檢查 WSL 可用性…",

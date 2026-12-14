@@ -27868,6 +27868,7 @@
       "refresh": "Refresh Claude and Codex usage",
       "more": "More providers",
       "order": "Drag saved accounts into priority order. Paused accounts stay available for manual switching.",
+      "auto": "Try the next eligible account when a usage limit is reached.",
       "autoSameProvider": "Try the next eligible account for the same provider when a usage limit is reached.",
       "switch": "Switch",
       "details": "Details",

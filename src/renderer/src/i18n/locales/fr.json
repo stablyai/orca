@@ -28473,6 +28473,7 @@
     "directory": {
       "active": "Actif",
       "addProvider": "Ajouter un compte {{provider}}",
+      "auto": "Essayer le compte éligible suivant lorsqu’une limite d’utilisation est atteinte.",
       "autoShort": "Basculement auto",
       "busy": "Attendez la fin de la mise à jour du compte.",
       "checkWsl": "Vérification de la disponibilité de WSL…",
