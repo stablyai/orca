@@ -55,8 +55,10 @@ function folderMetaWriter(
 export function listFolderWorkspaces(store: Store, repo: Repo): Worktree[] {
   const writeMeta = folderMetaWriter(store, repo)
   const rootId = getFolderWorkspaceRootId(repo)
-  const allMeta = store.getAllWorktreeMeta()
+  const hostId = getRepoExecutionHostId(repo)
+  const allMeta = readAllWorktreeMetaForHost(store, hostId, repo.id)
   const folderRepo = isFolderRepo(repo)
+  const multipleOwners = store.getRepos().filter((candidate) => candidate.id === repo.id).length > 1
   const ids: string[] = folderRepo ? [rootId] : []
   const indexed = getIndexedFolderWorkspaceInstanceIds(allMeta, rootId)
   if (indexed) {
@@ -73,7 +75,16 @@ export function listFolderWorkspaces(store: Store, repo: Repo): Worktree[] {
   }
 
   return ids
-    .filter((worktreeId) => folderRepo || Boolean(allMeta[worktreeId]?.taskFolderRoot))
+    .filter((id) => {
+      if (id === rootId) {
+        return true
+      }
+      const meta = allMeta[id]
+      return (
+        (folderRepo || Boolean(meta?.taskFolderRoot)) &&
+        (!multipleOwners || meta?.hostId === hostId)
+      )
+    })
     .map((worktreeId) => {
       const existing = allMeta[worktreeId]
       const ownershipUpdates = getProjectHostSetupMetaUpdates(store, repo, existing)

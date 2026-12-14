@@ -38,6 +38,7 @@ export async function createFolderWorkspace(
     requestedName: args.branchNameOverride || displayNameRequest.value || args.name,
     baseBranch: args.baseBranch,
     memberBaseBranches: args.memberBaseBranches,
+    selectedGitMemberIds: args.selectedGitMemberIds,
     memberModes: args.memberModes,
     fallbackId: instanceId
   })
@@ -123,13 +124,17 @@ export async function createFolderWorkspace(
     worktree,
     settings: store.getSettings(),
     runtimeTarget: () => getLocalProjectWorktreeGitOptions(store, repo),
+    getRegisteredMemberRepo: (id) => store.getRepo(id),
     shouldUseSetupRunner: true
   })
   const setup = isPreparedFolderSetup(prepared) ? prepared : undefined
+  const warning = [prepared?.warning, materializedTaskFolder?.staleBaseWarning]
+    .filter(Boolean)
+    .join(' ')
   return {
     worktree,
     ...(setup?.setup ? { setup: setup.setup } : {}),
     ...(setup?.setupTrustMismatch ? { setupTrustMismatch: setup.setupTrustMismatch } : {}),
-    ...(prepared?.warning ? { warning: prepared.warning } : {})
+    ...(warning ? { warning } : {})
   }
 }

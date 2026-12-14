@@ -106,6 +106,7 @@ export type CreateWorktreeArgs = {
   baseBranch?: string
   /** Optional per-member base branch overrides for multi-repo TaskFolders, keyed by ProjectMember.id. */
   memberBaseBranches?: Record<string, string>
+  selectedGitMemberIds?: string[]
   /** Per-workspace participation overrides, keyed by ProjectMember.id. */
   memberModes?: TaskFolderMemberModes
   /** Source Control compare target when it differs from the checkout start point. */

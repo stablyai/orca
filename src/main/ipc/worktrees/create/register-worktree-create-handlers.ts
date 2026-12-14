@@ -17,7 +17,12 @@ import { workspaceSourceSchema } from '../../../../shared/telemetry/schemas/tele
 import type { WorkspaceSource } from '../../../../shared/workspace/creation/workspace-source'
 
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { createLocalWorktree, notifyWorktreesChanged } from '../worktree-remote'
+import {
+  createLocalWorktree,
+  notifyWorktreesChanged,
+  resolveCreateParent,
+  recordWorkspaceLineageForCreatedWorktree
+} from '../worktree-remote'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import { track } from '../../../telemetry/client'
 import { classifyWorkspaceCreateError } from '../creation/workspace-create-error-classifier'
@@ -124,8 +129,23 @@ export function registerWorktreeCreateHandlers(
           try {
             // Track operational failures; malformed IPC rejected above is outside the creation funnel.
             if (createFolder) {
-              // Folder creation registers metadata; its setup prep checks ownership itself.
+              const skipAnchor = !isFolderRepo(repo)
+              const parent = skipAnchor
+                ? await resolveCreateParent(createArgs, repo, runtime)
+                : undefined
               result = await createFolderWorkspace(createArgs, repo, store)
+              if (skipAnchor) {
+                result = {
+                  ...result,
+                  ...recordWorkspaceLineageForCreatedWorktree(
+                    store,
+                    createArgs,
+                    result.worktree,
+                    result.worktree.createdAt ?? Date.now(),
+                    parent
+                  )
+                }
+              }
             } else {
               // Resolve executionHostId-only SSH ownership before any local Git operation.
               const createRoute = requireWorktreeCreateRoute(repo)

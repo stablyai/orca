@@ -1,3 +1,4 @@
+import { selectTaskMembers } from './select-task-members'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
@@ -64,21 +65,25 @@ type ProjectMemberStore = {
 export function resolveProjectPrimaryMembersForWorktree(
   store: ProjectMemberStore,
   repo: Repo,
-  memberModes?: TaskFolderMemberModes
+  {
+    memberModes,
+    selectedGitMemberIds
+  }: { memberModes?: TaskFolderMemberModes; selectedGitMemberIds?: readonly string[] } = {}
 ): ProjectMultiMemberWorktreePlan | null {
   const anchorHostId = getRepoExecutionHostId(repo)
   const setup = store
     .getProjectHostSetups?.()
     .find((entry) => entry.repoId === repo.id && (!entry.hostId || entry.hostId === anchorHostId))
   const project = setup && store.getProjects?.().find((entry) => entry.id === setup.projectId)
+  const members = selectTaskMembers(repo, project?.members, selectedGitMemberIds, memberModes)
   const folderAnchor = isFolderRepo(repo)
-  if (!project?.members || (!folderAnchor && project.members.length <= 1)) {
+  if (!project || !members || (!folderAnchor && members.length <= 1 && !selectedGitMemberIds)) {
     if (memberModes) {
       throw new Error('Repository selection requires a multi-repo project.')
     }
     return null
   }
-  if (folderAnchor && !project.members.some((member) => member.kind === 'git')) {
+  if (folderAnchor && !members.some((member) => member.kind === 'git')) {
     return null
   }
 
@@ -86,7 +91,18 @@ export function resolveProjectPrimaryMembersForWorktree(
   let anchorIndex = -1
 
   const normalizedRepoPath = normalizeRuntimePathForComparison(repo.path)
-  for (const member of project.members) {
+  for (const member of members) {
+    if (
+      member.kind === 'git' &&
+      memberModes?.[member.id] === 'exclude' &&
+      member.repoId !== repo.id &&
+      !(
+        member.sourcePath &&
+        normalizeRuntimePathForComparison(member.sourcePath) === normalizedRepoPath
+      )
+    ) {
+      continue
+    }
     const linkedRepo = member.repoId
       ? (store
           .getRepos?.()
@@ -157,7 +173,7 @@ export function resolveProjectPrimaryMembersForWorktree(
   ) {
     throw new Error('Select at least one project repository for development.')
   }
-  if (companions.length === 0) {
+  if (companions.length === 0 && !selectedGitMemberIds && !memberModes) {
     return null
   }
   if (folderAnchor && !companions.some((companion) => companion.kind === 'git')) {
@@ -172,7 +188,7 @@ export function shouldCreateFolderWorkspace(
   repo: Repo,
   request: Pick<
     CreateWorktreeArgs,
-    'memberModes' | 'branchIntent' | 'sparseCheckout' | 'pushTarget'
+    'memberModes' | 'selectedGitMemberIds' | 'branchIntent' | 'sparseCheckout' | 'pushTarget'
   >
 ): boolean {
   if (isFolderRepo(repo)) {
@@ -181,11 +197,12 @@ export function shouldCreateFolderWorkspace(
   if (!request.memberModes) {
     return false
   }
-  const plan = resolveProjectPrimaryMembersForWorktree(store, repo, request.memberModes)
+  const plan = resolveProjectPrimaryMembersForWorktree(store, repo, request)
   const skip = plan?.anchor.mode === 'reference' || plan?.anchor.mode === 'exclude'
   if (
     skip &&
-    (request.branchIntent?.startsWith('open-existing') ||
+    (request.branchIntent === 'create-exact' ||
+      request.branchIntent?.startsWith('open-existing') ||
       request.sparseCheckout ||
       request.pushTarget)
   ) {

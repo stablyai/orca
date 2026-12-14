@@ -10,7 +10,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
-  computeWorkspaceRoot,
+  computeWorktreePath,
   getWorktreePathSettings
 } from '../../../ipc/worktrees/paths/worktree-logic'
 import {
@@ -24,7 +24,9 @@ import { resolveProjectPrimaryMembersForWorktree } from './project-worktree-comp
 import { materializePlainFolderTaskFolder } from './plain-folder-task-folder'
 import { cleanupCompanionMembersForWorktree } from './project-worktree-companion-cleanup'
 
-type WorktreePathSettingsInput = Parameters<typeof getWorktreePathSettings>[1]
+type WorktreePathSettingsInput = Parameters<typeof getWorktreePathSettings>[1] & {
+  refreshLocalBaseRefOnWorktreeCreate?: boolean
+}
 
 // Why: ext4 caps a folder or ref file name at 255 UTF-8 bytes; this leaves room for a `-N` suffix and Git's `.lock`.
 const MAX_TASK_NAME_SEGMENT_BYTES = 240
@@ -43,7 +45,6 @@ export async function resolvePlainFolderTaskRootPath(args: {
   fallbackId: string
 }): Promise<{ taskRootPath: string; branchName: string }> {
   const pathSettings = getWorktreePathSettings(args.repo, args.settings)
-  const workspaceRoot = computeWorkspaceRoot(args.repo.path, pathSettings)
   const shortId = args.fallbackId.replaceAll(/[^a-zA-Z0-9]/g, '').slice(0, 8) || 'task'
   const fallbackName = `workspace-${shortId}`
   const baseBranchName =
@@ -62,8 +63,9 @@ export async function resolvePlainFolderTaskRootPath(args: {
       process.platform
     ) || fallbackName
 
+  let candidate = computeWorktreePath(baseSegment, args.repo.path, pathSettings)
+  const workspaceRoot = path.dirname(candidate)
   await fs.mkdir(workspaceRoot, { recursive: true })
-  let candidate = path.join(workspaceRoot, baseSegment)
   let branchName = baseBranchName
   let suffix = 2
   while (true) {
@@ -97,10 +99,12 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
   requestedName?: string
   baseBranch?: string
   memberBaseBranches?: Record<string, string>
+  selectedGitMemberIds?: string[]
   memberModes?: TaskFolderMemberModes
   fallbackId: string
 }): Promise<{
   taskFolderId: string
+  staleBaseWarning?: string
   taskFolderRoot: string
   members: TaskFolderMemberCheckout[]
 } | null> {
@@ -110,7 +114,7 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
     }
     return null
   }
-  const plan = resolveProjectPrimaryMembersForWorktree(args.store, args.repo, args.memberModes)
+  const plan = resolveProjectPrimaryMembersForWorktree(args.store, args.repo, args)
   if (!plan) {
     return null
   }
@@ -125,6 +129,7 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
     taskRootPath,
     branchName,
     baseBranch: args.baseBranch,
+    refreshRemoteBase: args.settings.refreshLocalBaseRefOnWorktreeCreate,
     memberBaseBranches: args.memberBaseBranches
   })
 }

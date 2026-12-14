@@ -1,6 +1,7 @@
 import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import { readableWslDistroHoldText } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
-import { RuntimeLineageError } from '../lineage/runtime-lineage-error'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import { assertFolderParent } from '../lineage/runtime-lineage-error'
 import { paneIdentity } from '../../terminal/identity/runtime-terminal-pane-identity'
 import { shouldSeedWorktreePrimaryTerminal } from '../../../../shared/worktree/creation/worktree-first-surface'
 import { randomUUID } from 'node:crypto'
@@ -75,14 +76,12 @@ export async function createRuntimeFolderWorktree(args: {
   deps: RuntimeFolderWorktreeCreateDeps
 }): Promise<CreateWorktreeResult> {
   const { request, repo, deps } = args
-  if (request.lineage?.crossStoreParent && !request.lineage.crossStoreParentInferredFrom) {
-    throw new RuntimeLineageError(
-      'LINEAGE_PARENT_CONTEXT_CONFLICT',
-      "A folder workspace can't have a parent on another machine yet."
-    )
+  if (isFolderRepo(repo)) {
+    assertFolderParent(request.lineage)
   }
   const now = Date.now()
   const settings = deps.store.getSettings()
+  const nestWorkspaces = request.nestWorkspaces ?? settings.nestWorkspaces
   const instanceId = randomUUID()
   const worktreeId = getRuntimeFolderWorkspaceInstanceId(repo, instanceId)
   const displayNameRequest = resolveWorktreeCreateDisplayNameRequest(
@@ -96,10 +95,16 @@ export async function createRuntimeFolderWorktree(args: {
   const materializedTaskFolder = await maybeMaterializePlainFolderTaskFolder({
     store: deps.store,
     repo,
-    settings,
+    settings: {
+      ...settings,
+      nestWorkspaces,
+      refreshLocalBaseRefOnWorktreeCreate:
+        request.refreshLocalBaseRefOnWorktreeCreate ?? settings.refreshLocalBaseRefOnWorktreeCreate
+    },
     requestedName: request.branchNameOverride || resolvedFolderDisplayName || request.name,
     baseBranch: request.baseBranch,
     memberBaseBranches: request.memberBaseBranches,
+    selectedGitMemberIds: request.selectedGitMemberIds,
     memberModes: request.memberModes,
     fallbackId: instanceId
   })
@@ -115,10 +120,7 @@ export async function createRuntimeFolderWorktree(args: {
       createdAt: now,
       orcaCreatedAt: now,
       orcaCreationSource: 'runtime',
-      orcaCreationWorkspaceLayout: {
-        path: settings.workspaceDir,
-        nestWorkspaces: settings.nestWorkspaces
-      },
+      orcaCreationWorkspaceLayout: { path: settings.workspaceDir, nestWorkspaces },
       automationProvenance: request.automationProvenance,
       cliProvenance: request.cliProvenance,
       botOwner: request.botOwner,
@@ -174,26 +176,33 @@ export async function createRuntimeFolderWorktree(args: {
         worktree,
         settings,
         runtimeTarget: deps.setup.runtimeTarget,
+        getRegisteredMemberRepo: (id) => deps.store.getRepo(id),
         shouldUseSetupRunner: deps.setup.shouldUseSetupRunner
       })
     : undefined
   const preparedSetup = isPreparedFolderSetup(setupResult) ? setupResult : undefined
+  const warnings = (message?: string) => {
+    const warning = [message, materializedTaskFolder?.staleBaseWarning].filter(Boolean).join(' ')
+    return warning ? { warning } : {}
+  }
   if (preparedSetup?.setup && deps.setup) {
+    const terminals = await startRuntimeFolderWorktreeSetupTerminals({
+      request,
+      repo,
+      worktree,
+      prepared: preparedSetup,
+      startup: args.startup,
+      startupFollowup: args.startupFollowup,
+      startupLaunchRuntime: args.startupLaunchRuntime,
+      createdWithAgent: args.createdWithAgent,
+      promisedAgentChat: args.promisedAgentChat,
+      draftPaste: args.draftPaste,
+      terminals: deps.terminals
+    })
     return {
       worktree: folderCreateResultWorktree(worktree),
-      ...(await startRuntimeFolderWorktreeSetupTerminals({
-        request,
-        repo,
-        worktree,
-        prepared: preparedSetup,
-        startup: args.startup,
-        startupFollowup: args.startupFollowup,
-        startupLaunchRuntime: args.startupLaunchRuntime,
-        createdWithAgent: args.createdWithAgent,
-        promisedAgentChat: args.promisedAgentChat,
-        draftPaste: args.draftPaste,
-        terminals: deps.terminals
-      }))
+      ...terminals,
+      ...warnings(terminals.warning)
     }
   }
   const shouldActivate = request.activate === true || request.runHooks === true
@@ -294,6 +303,6 @@ export async function createRuntimeFolderWorktree(args: {
     ...(preparedSetup?.setupTrustMismatch
       ? { setupTrustMismatch: preparedSetup.setupTrustMismatch }
       : {}),
-    ...(warning ? { warning } : {})
+    ...warnings(warning)
   }
 }

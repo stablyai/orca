@@ -71,8 +71,11 @@ export async function removeTaskFolderReference(
   root: TaskFolderRootIdentity | null,
   member: TaskFolderMemberCheckout
 ): Promise<void> {
-  if (!root || !(await assertPathContainedWithoutIntermediateSymlinks(root, member.checkoutPath))) {
+  if (!root) {
     return
+  }
+  if (!(await assertPathContainedWithoutIntermediateSymlinks(root, member.checkoutPath))) {
+    throw new Error(`Cannot safely remove reference ${member.displayName}`)
   }
   const stat = await fs.lstat(member.checkoutPath).catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') {

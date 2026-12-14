@@ -5954,9 +5954,9 @@
           "BrowserTab": {
             "6e0bc8f3a8": "브라우저에서 열기",
             "1611a1324b": "닫기",
-            "5d6e89891f": "탭 복제",
-            "911542656f": "탭 고정",
-            "c5aaee8c39": "탭 고정 해제"
+            "5d6e89891f": "복제",
+            "911542656f": "고정",
+            "c5aaee8c39": "고정 해제"
           },
           "EditorFileTab": {
             "3da7445c84": "파일 이름 바꾸기 {{value0}}"
@@ -6839,11 +6839,11 @@
             "view": "보기"
           },
           "UsageMachineSwitcher": {
-            "activeBadge": "Active",
-            "filterPlaceholder": "Filter machines…",
-            "localActive": "Local · Active",
-            "localBadge": "Local",
-            "noMachines": "No matching machines"
+            "activeBadge": "활성",
+            "filterPlaceholder": "컴퓨터 필터링…",
+            "localActive": "로컬 · 활성",
+            "localBadge": "로컬",
+            "noMachines": "일치하는 컴퓨터 없음"
           }
         }
       },
@@ -24214,8 +24214,9 @@
         },
         "BrowserTab": {
           "closeOthers": "다른 탭 닫기",
-          "muteTab": "탭 음소거",
-          "unmuteTab": "탭 음소거 해제"
+          "muteTab": "음소거",
+          "unmuteTab": "음소거 해제",
+          "moveToSplit": "분할로 이동"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "다른 탭 닫기"
@@ -26999,19 +27000,12 @@
       "prCountSummary": "PR {{open}}/{{total}}",
       "prPopoverTitle": "PR",
       "refreshPrs": "PR 새로고침",
-      "createPrShort": "PR 만들기",
       "noPr": "PR 없음",
       "prRefreshFailed": "PR 상태를 새로고침하지 못했습니다.",
-      "committed": "{{name}}에 커밋했습니다({{hash}}).",
-      "pushed": "{{name}}에서 {{remote}}의 {{branch}} 브랜치로 푸시했습니다.",
       "batchCommitted": "커밋 완료 ({{summary}})",
       "batchPushed": "푸시 완료 ({{repos}})",
-      "batchCommitStaged": "스테이징된 변경 커밋 ({{count}})",
-      "batchStageAllAndCommit": "모두 스테이징 후 커밋 ({{count}})",
-      "commitStaged": "스테이징된 변경 커밋",
       "commit": "커밋",
       "batchCommit": "커밋 ({{count}})",
-      "stageAllAndCommit": "모두 스테이징 후 커밋",
       "commitPlaceholder": "커밋 메시지",
       "batchPushPr": "푸시 및 PR ({{count}})",
       "includedSummary": "저장소 {{total}}개 중 {{included}}개 포함",
@@ -29871,7 +29865,8 @@
       "autoMovedNoticeSkippedNamesMore": "{{names}} 외 {{others}}개",
       "autoMovedNoticeOk": "확인",
       "autoStoppedNotice": "Orca가 {{distro}} 프로젝트의 자동 이동을 중지했습니다.",
-      "autoStoppedNoticeDetail": "설정에서 {{distro}} 호스트를 확인한 다음 다시 확인을 선택하세요."
+      "autoStoppedNoticeDetail": "설정에서 {{distro}} 호스트를 확인한 다음 다시 확인을 선택하세요.",
+      "autoLeftBehindNotice": "일부 {{distro}} 프로젝트가 이 컴퓨터에 남아 있습니다."
     },
     "bridgePrompt": {
       "label": "프로젝트를 {{distro}} 호스트로 이동",
@@ -35186,7 +35181,8 @@
       "computerNeedsUpdate": "여기에서 열려면 이 WSL 호스트가 실행 중인 컴퓨터의 Orca를 업데이트해야 합니다.",
       "computerNotConnected": "이 WSL 호스트가 실행 중인 컴퓨터가 연결되어 있지 않습니다. 다시 연결한 후 시도하세요.",
       "updateFromHostComputer": "이 WSL 호스트가 실행 중인 컴퓨터의 Orca에서 업데이트하세요.",
-      "machineCantReach": "지금은 {{machine}}에서 이 WSL 호스트에 연결할 수 없습니다. 중지되어 있다면 {{machine}}의 Orca에서 시작한 후 다시 시도하세요."
+      "machineCantReach": "지금은 {{machine}}에서 이 WSL 호스트에 연결할 수 없습니다. 중지되어 있다면 {{machine}}의 Orca에서 시작한 후 다시 시도하세요.",
+      "stillStarting": "{{machine}}의 WSL 호스트가 아직 시작 중입니다. 잠시 후 다시 시도하세요."
     }
   },
   "sidebarPill": {

@@ -3,12 +3,14 @@ import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { teardownStops } from './owned-session-teardown-policy'
 
 export type FolderWorkspacePtyTeardownDeps = {
+  requirePhysicalStop?: boolean
+  allowUnverifiedStop?: boolean
   runtime: WorktreeTeardownRuntime
   getLocalProvider: () => IPtyProvider | null
   onPtyStopped: ((ptyId: string) => void) | null
 }
 
-/** Removal must proceed even when PTY teardown is stuck or its host is unreachable. */
+/** Only metadata-only removal can ignore teardown failures. */
 export async function teardownFolderWorkspacePtys(
   deps: FolderWorkspacePtyTeardownDeps,
   worktreeId: string,
@@ -16,10 +18,15 @@ export async function teardownFolderWorkspacePtys(
 ): Promise<void> {
   const ptyProvider = deps.getLocalProvider()
   if (!ptyProvider) {
+    if (deps.requirePhysicalStop && !deps.allowUnverifiedStop) {
+      throw new Error('Cannot verify that workspace terminals have stopped.')
+    }
     return
   }
   await killAllProcessesForWorktree(worktreeId, {
     runtime: deps.runtime,
+    requirePhysicalStop: deps.requirePhysicalStop,
+    allowUnverifiedStop: deps.allowUnverifiedStop,
     resolvedWorktreeId: worktreeId,
     ...(connectionId ? { resolvedConnectionId: connectionId } : {}),
     localProvider: ptyProvider,
@@ -28,6 +35,9 @@ export async function teardownFolderWorkspacePtys(
     closeStructuredSessions: teardownStops('folder-removal', 'structured-chat'),
     ...(connectionId ? { includeProviderInventory: false, includeLocalRegistry: false } : {})
   }).catch((error) => {
+    if (deps.requirePhysicalStop) {
+      throw error
+    }
     console.warn(`[worktree-teardown] failed for ${worktreeId}:`, error)
   })
 }

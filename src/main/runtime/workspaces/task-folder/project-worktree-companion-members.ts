@@ -1,7 +1,6 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import type {
   TaskFolderMemberCheckout,
   TaskFolderRecord
@@ -12,14 +11,12 @@ import {
   readWorktreeIncludeFromOrcaYaml
 } from './task-folder-include-copy'
 import {
-  assertSafeGitArg,
-  resolveTaskFolderMemberBaseRef,
+  addTaskFolderGitMember,
   rollbackTaskFolderItems,
   runTaskFolderGit,
-  taskFolderBranchExists,
   type TaskFolderRollbackItem
 } from './task-folder-git'
-import { trackSameNameRemoteBase } from '../../../git/worktrees/creation/worktree-add'
+import { linkNestedCompanion } from './link-nested-companion'
 import { materializeTaskFolderReference } from './task-folder-reference'
 import type { ProjectMultiMemberWorktreePlan } from './project-worktree-member-plan'
 
@@ -35,12 +32,15 @@ export async function materializeCompanionMembersForWorktree(args: {
   anchorCheckoutPath: string
   branchName: string
   memberBaseBranches?: Record<string, string>
+  refreshRemoteBase?: boolean
 }): Promise<{
   taskFolderId: string
+  staleBaseWarning?: string
   taskFolderRoot: string
   members: TaskFolderMemberCheckout[]
 }> {
   const { plan, taskRootPath, anchorCheckoutPath, branchName, memberBaseBranches } = args
+  const warnings: string[] = []
   const taskFolderId = crypto.randomUUID()
   const members: TaskFolderMemberCheckout[] = [
     {
@@ -106,41 +106,31 @@ export async function materializeCompanionMembersForWorktree(args: {
         continue
       }
 
-      const safeBranchName = assertSafeGitArg(branchName, 'branch')
-      const existingBranch = await taskFolderBranchExists(companion.sourcePath, safeBranchName)
-      const resolvedBase = existingBranch
-        ? undefined
-        : await resolveTaskFolderMemberBaseRef({
-            repoPath: companion.sourcePath,
-            memberDisplayName: companion.displayName,
-            memberOverrideBase: memberBaseBranches?.[companion.memberId],
-            memberDefaultBase: companion.defaultBaseBranch,
-            memberDefaultRemote: companion.defaultRemote
-          })
-      // Like the anchor, inherit no upstream except a same-name remote base (tracked below).
-      const newBranchArgs = ['--no-track', '-b', safeBranchName, '--end-of-options', checkoutPath]
-      const addArgs = existingBranch
-        ? ['worktree', 'add', '--end-of-options', checkoutPath, safeBranchName]
-        : ['worktree', 'add', ...newBranchArgs, ...(resolvedBase ? [resolvedBase] : [])]
-      await runTaskFolderGit(companion.sourcePath, addArgs)
+      await addTaskFolderGitMember({
+        repoPath: companion.sourcePath,
+        memberDisplayName: companion.displayName,
+        memberOverrideBase: memberBaseBranches?.[companion.memberId],
+        memberDefaultBase: companion.defaultBaseBranch,
+        memberDefaultRemote: companion.defaultRemote,
+        refreshRemoteBase: args.refreshRemoteBase,
+        onWarning: (warning) => warnings.push(warning),
+        checkoutPath,
+        branchName
+      })
       rollbacks.push({
         kind: 'git',
         sourcePath: companion.sourcePath,
         checkoutPath,
-        ...(!existingBranch ? { createdBranch: branchName } : {})
+        createdBranch: branchName
       })
-      if (resolvedBase) {
-        const wslDistro = parseWslUncPath(checkoutPath)?.distro
-        await trackSameNameRemoteBase(
-          checkoutPath,
-          safeBranchName,
-          resolvedBase,
-          `refs/remotes/${resolvedBase}`,
-          wslDistro ? { wslDistro } : {}
-        )
-      }
 
       await copyCompanionIncludedFiles(companion.sourcePath, checkoutPath)
+      await linkNestedCompanion(
+        plan.anchor.sourcePath,
+        anchorCheckoutPath,
+        companion.sourcePath,
+        checkoutPath
+      )
 
       const rawGitDir = (
         await runTaskFolderGit(checkoutPath, ['rev-parse', '--git-dir']).catch(() => '')
@@ -160,7 +150,7 @@ export async function materializeCompanionMembersForWorktree(args: {
         branch: branchName,
         ...(gitdirPath ? { gitdirPath } : {}),
         ...(gitMarkerInode ? { gitMarkerInode, gitMarkerIdentityOrigin: 'creation' as const } : {}),
-        branchCreatedByOrca: !existingBranch
+        branchCreatedByOrca: true
       })
     }
 
@@ -180,7 +170,12 @@ export async function materializeCompanionMembersForWorktree(args: {
       JSON.stringify(record, null, 2),
       'utf8'
     )
-    return { taskFolderId, taskFolderRoot: taskRootPath, members }
+    return {
+      ...(warnings.length ? { staleBaseWarning: warnings.join(' ') } : {}),
+      taskFolderId,
+      taskFolderRoot: taskRootPath,
+      members
+    }
   } catch (error) {
     await rollbackTaskFolderItems(rollbacks, taskRootPath)
     throw error

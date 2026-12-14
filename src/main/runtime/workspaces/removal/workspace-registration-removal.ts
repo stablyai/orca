@@ -14,7 +14,10 @@ import {
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
-import { readWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
+import {
+  hostWorktreeTargetForRepo,
+  readWorktreeMetaForRepo
+} from '../../../persistence/host-qualified-worktree-meta'
 import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
@@ -55,7 +58,7 @@ export async function removeOrphanOrFolderWorktree({
   cleanupHostId,
   removalHostId,
   repo,
-  force = false,
+  options: { force = false, deleteBranch, allowUnverifiedPtyStop } = {},
   archive,
   beforeCallerStop
 }: {
@@ -65,7 +68,7 @@ export async function removeOrphanOrFolderWorktree({
   cleanupHostId?: ExecutionHostId
   removalHostId?: ExecutionHostId
   repo?: Repo
-  force?: boolean
+  options?: { force?: boolean; deleteBranch?: boolean; allowUnverifiedPtyStop?: boolean }
   /** Same opt-in as worktree removal: archive runs only when the caller asked for hooks. */
   archive: { runHooks: boolean; allowFailedArchiveHook: boolean }
   /** Replies to a caller inside the target after every refusal, just before the PTY teardown. */
@@ -149,6 +152,7 @@ export async function removeOrphanOrFolderWorktree({
   }
   // Archive failure must refuse before watcher, PTY or metadata teardown (#19334).
   const archiveHookOverride = await gateFolderWorkspaceRemovalOnArchiveHook({
+    store,
     repo,
     worktreeId: removalTarget.id,
     displayName: existingMeta?.displayName ?? repo.displayName,
@@ -183,6 +187,8 @@ export async function removeOrphanOrFolderWorktree({
     await teardownFolderWorkspacePtys(
       {
         runtime,
+        requirePhysicalStop: Boolean(existingMeta?.taskFolderRoot),
+        allowUnverifiedStop: allowUnverifiedPtyStop,
         getLocalProvider: () => runtime.getLocalProvider(),
         onPtyStopped: runtime.onPtyStopped
       },
@@ -195,7 +201,12 @@ export async function removeOrphanOrFolderWorktree({
         members: existingMeta.taskFolderMembers,
         anchorCheckoutPath: '',
         force,
-        deleteBranch: existingMeta.preserveBranchOnDelete !== true
+        deleteBranch: deleteBranch ?? existingMeta.preserveBranchOnDelete !== true,
+        onRemainingMembers: (taskFolderMembers) => {
+          store.setWorktreeMeta(hostWorktreeTargetForRepo(removalTarget.id, repo), {
+            taskFolderMembers
+          })
+        }
       })
     }
     await runtime.removeWorktreeMetadataAndHistory(store, removalTarget.id, removalHostId)

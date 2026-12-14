@@ -1,11 +1,17 @@
+import type { Project } from '../../../../../shared/project/project-types'
 import type {
   TaskFolderMemberMode,
   TaskFolderMemberModes
 } from '../../../../../shared/project/task-folder/task-folder-types'
+type MemberDraft = {
+  memberModes?: TaskFolderMemberModes
+  memberBaseBranches?: Record<string, string>
+  selectedGitMemberIds?: string[]
+}
 
-const overridesByProjectId = new Map<string, Record<string, string>>()
-const modesByProjectId = new Map<string, TaskFolderMemberModes>()
+const drafts = new Map<string, MemberDraft>()
 const listeners = new Set<() => void>()
+const EMPTY_DRAFT: MemberDraft = Object.freeze({})
 
 function emitChange(): void {
   for (const listener of listeners) {
@@ -20,68 +26,8 @@ export function subscribeComposerMemberBaseBranches(listener: () => void): () =>
   }
 }
 
-const EMPTY_OVERRIDES: Readonly<Record<string, string>> = Object.freeze({})
-export const EMPTY_MEMBER_MODES: Readonly<TaskFolderMemberModes> = Object.freeze({})
-
-export function getComposerMemberModes(
-  projectId: string | null | undefined
-): TaskFolderMemberModes | undefined {
-  return projectId ? modesByProjectId.get(projectId) : undefined
-}
-
-export function getComposerMemberOptions(projectId: string | null | undefined) {
-  return {
-    memberBaseBranches: getComposerMemberBaseBranches(projectId),
-    memberModes: getComposerMemberModes(projectId)
-  }
-}
-
-export function setComposerMemberMode(
-  projectId: string,
-  memberId: string,
-  mode: TaskFolderMemberMode
-): void {
-  const next = { ...modesByProjectId.get(projectId) }
-  if (mode === 'worktree') {
-    delete next[memberId]
-  } else {
-    next[memberId] = mode
-  }
-  if (Object.keys(next).length === 0) {
-    modesByProjectId.delete(projectId)
-  } else {
-    modesByProjectId.set(projectId, next)
-  }
-  emitChange()
-}
-
-export function getComposerMemberBaseBranchesSnapshot(
-  projectId: string | null | undefined
-): Readonly<Record<string, string>> {
-  if (!projectId) {
-    return EMPTY_OVERRIDES
-  }
-  return overridesByProjectId.get(projectId) ?? EMPTY_OVERRIDES
-}
-
-export function getComposerMemberBaseBranches(
-  projectId: string | null | undefined
-): Record<string, string> | undefined {
-  if (!projectId) {
-    return undefined
-  }
-  const entries = overridesByProjectId.get(projectId)
-  if (!entries) {
-    return undefined
-  }
-  const cleaned: Record<string, string> = {}
-  for (const [memberId, value] of Object.entries(entries)) {
-    const trimmed = value.trim()
-    if (trimmed) {
-      cleaned[memberId] = trimmed
-    }
-  }
-  return Object.keys(cleaned).length > 0 ? cleaned : undefined
+export function getComposerMemberDraft(projectId: string | null | undefined): MemberDraft {
+  return (projectId && drafts.get(projectId)) || EMPTY_DRAFT
 }
 
 export function setComposerMemberBaseBranch(
@@ -89,31 +35,61 @@ export function setComposerMemberBaseBranch(
   memberId: string,
   value: string
 ): void {
-  const existing = overridesByProjectId.get(projectId) ?? {}
-  const next = { ...existing }
-  const trimmed = value.trim()
-  if (trimmed) {
-    next[memberId] = trimmed
+  const current = getComposerMemberDraft(projectId)
+  const next = { ...current.memberBaseBranches }
+  if (value.trim()) {
+    next[memberId] = value.trim()
   } else {
     delete next[memberId]
   }
-  if (Object.keys(next).length === 0) {
-    overridesByProjectId.delete(projectId)
-  } else {
-    overridesByProjectId.set(projectId, next)
+  drafts.set(projectId, { ...current, memberBaseBranches: next })
+  emitChange()
+}
+
+export function getSubmittedMemberDraft(
+  projectId: string | null | undefined,
+  projects: readonly Project[]
+): MemberDraft {
+  const { memberBaseBranches, memberModes } = getComposerMemberDraft(projectId)
+  const members = projects.find((project) => project.id === projectId)?.members
+  const git = members?.filter((member) => member.kind === 'git') ?? []
+  if (git.length < 2 || !memberModes) {
+    return { memberBaseBranches }
   }
+  const modes: TaskFolderMemberModes = {}
+  const selectedGitMemberIds: string[] = []
+  for (const member of git) {
+    const mode = memberModes[member.id]
+    if (mode && mode !== 'worktree') {
+      modes[member.id] = mode
+    }
+    if (mode !== 'exclude') {
+      selectedGitMemberIds.push(member.id)
+    }
+  }
+  return Object.keys(modes).length
+    ? { memberBaseBranches, memberModes: modes, selectedGitMemberIds }
+    : { memberBaseBranches }
+}
+export function setComposerGitMembers(
+  projectId: string,
+  memberId: string,
+  mode: TaskFolderMemberMode
+): void {
+  const current = getComposerMemberDraft(projectId)
+  drafts.set(projectId, { ...current, memberModes: { ...current.memberModes, [memberId]: mode } })
   emitChange()
 }
 
 export function clearComposerMemberBaseBranches(projectId: string | null | undefined): void {
-  if (projectId && overridesByProjectId.delete(projectId)) {
+  if (projectId && drafts.delete(projectId)) {
     emitChange()
   }
 }
 
 export function clearAllComposerMemberBaseBranches(): void {
-  if (overridesByProjectId.size > 0) {
-    overridesByProjectId.clear()
+  if (drafts.size > 0) {
+    drafts.clear()
     emitChange()
   }
 }

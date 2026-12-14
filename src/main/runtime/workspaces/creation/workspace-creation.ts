@@ -1,8 +1,9 @@
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type {
   WorktreeLineageInput,
   WorktreeLineageResolution
 } from '../lineage/runtime-worktree-lineage-resolution'
-import { RuntimeLineageError, LINEAGE_PARENT_AMBIGUOUS } from '../lineage/runtime-lineage-error'
+import { handleCreateLineageError } from '../lineage/runtime-lineage-error'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { OrcaRuntimeWithGroupFolderSetup } from './runtime-group-folder-setup-host'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
@@ -121,15 +122,21 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       args.lineage || args.comment ? { ...args.lineage, comment: args.comment } : undefined
     // Match IPC routing: executionHostId-only SSH repos must not create locally.
     const createRoute = resolveWorktreeCreateRoute(repo)
+    const lineageResolution = await this.resolveLineageForWorktreeCreate(lineageInput, repo).catch(
+      (error: unknown) =>
+        handleCreateLineageError(
+          error,
+          isFolderRepo(repo),
+          args.startupAgent ?? args.createdWithAgent
+        )
+    )
+    const stampedBotOwner = args.botOwner ?? lineageResolution.botOwner
+    const stampedArgs = stampedBotOwner ? { ...args, botOwner: stampedBotOwner } : args
     if (shouldCreateFolderWorkspace(store, repo, args)) {
-      const botOwner =
-        args.botOwner ??
-        (await this.resolveLineageForWorktreeCreate(lineageInput, repo).catch(() => undefined))
-          ?.botOwner
       events.begin(repo.path, { isFolder: true })
-      // A folder workspace is a registration, not a filesystem create, so it is host-agnostic.
-      return (await import('./runtime-folder-worktree-create')).createRuntimeFolderWorktree({
-        request: botOwner ? { ...args, botOwner } : args,
+      const { createRuntimeFolderWorktree } = await import('./runtime-folder-worktree-create')
+      const result = await createRuntimeFolderWorktree({
+        request: stampedArgs,
         repo,
         startup: startup.effectiveStartup,
         startupFollowup: startup.effectiveStartupFollowup,
@@ -151,22 +158,14 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
           }
         }
       })
-    }
-    const lineageResolution = await this.resolveLineageForWorktreeCreate(lineageInput, repo).catch(
-      async (error: unknown) => {
-        if (error instanceof RuntimeLineageError && error.code === LINEAGE_PARENT_AMBIGUOUS) {
-          const { formatAmbiguousCwdParentMessage } =
-            await import('../lineage/runtime-worktree-lineage-resolution')
-          throw new RuntimeLineageError(
-            error.code,
-            formatAmbiguousCwdParentMessage(args.startupAgent ?? args.createdWithAgent)
-          )
+      if (!isFolderRepo(repo) && lineageInput) {
+        return {
+          ...result,
+          ...this.recordCreatedWorktreeLineage(result.worktree, lineageResolution)
         }
-        throw error
       }
-    )
-    const stampedBotOwner = args.botOwner ?? lineageResolution.botOwner
-    const stampedArgs = stampedBotOwner ? { ...args, botOwner: stampedBotOwner } : args
+      return result
+    }
     if (createRoute.kind === 'runtime') {
       throw new ExecutionHostNotDispatchableError(createRoute.hostId)
     }

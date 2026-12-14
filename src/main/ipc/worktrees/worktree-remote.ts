@@ -15,7 +15,7 @@ import {
   materializeCompanionMembersForWorktree,
   resolveProjectPrimaryMembersForWorktree
 } from '../../runtime/workspaces/task-folder/project-worktree-companion-members'
-import { qualifyRefWithRemote } from '../../runtime/workspaces/task-folder/task-folder-git'
+import { taskFolderAnchorBases } from '../../runtime/workspaces/task-folder/task-folder-git'
 import {
   buildChainedTaskFolderSetupScript,
   resolveTrustedCompanionSetupSteps
@@ -1053,6 +1053,23 @@ export function createLocalWorktree(
     })
 }
 
+export async function resolveCreateParent(
+  args: CreateWorktreeArgs,
+  repo: Repo,
+  runtime: OrcaRuntimeService
+) {
+  // Why: no await without a ref, so the common create keeps its synchronous probe start.
+  if (args.crossStoreParent !== undefined) {
+    await assertCreatableCrossStoreParent(runtime, args.crossStoreParent)
+  }
+  // A task id in the note names the parent here, as it does for every other create path.
+  return args.comment && !args.parentWorkspace && !args.crossStoreParent
+    ? await runtime
+        .resolveLineageForWorktreeCreate({ comment: args.comment }, repo)
+        .catch(() => undefined)
+    : undefined
+}
+
 async function performLocalWorktreeCreate(
   args: CreateWorktreeArgsWithSystemProvenance,
   repo: Repo,
@@ -1064,16 +1081,9 @@ async function performLocalWorktreeCreate(
   pathClaim: WorktreeCreatePathClaim,
   onWorkspaceCreated?: (worktreeId: string) => void
 ): Promise<CreateWorktreeResult> {
-  // Why: no await without a ref, so the common create keeps its synchronous probe start.
-  if (args.crossStoreParent !== undefined) {
-    await assertCreatableCrossStoreParent(runtime, args.crossStoreParent)
-  }
-  // A task id in the note names the parent here, as it does for every other create path.
   const noteLineage =
-    args.comment && !args.parentWorkspace && !args.crossStoreParent
-      ? await runtime
-          .resolveLineageForWorktreeCreate({ comment: args.comment }, repo)
-          .catch(() => undefined)
+    args.crossStoreParent !== undefined || args.comment
+      ? await resolveCreateParent(args, repo, runtime)
       : undefined
   const settings = store.getSettings()
   const worktreePathSettings = getWorktreePathSettings(
@@ -1117,19 +1127,11 @@ async function performLocalWorktreeCreate(
     !args.branchNameOverride && settings.branchPrefix === 'git-username'
       ? resolveLocalGitUsername(repo.path)
       : Promise.resolve('')
-  const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo, args.memberModes)
-  const anchorOverrideBase = anchorMemberPlan
-    ? qualifyRefWithRemote(
-        args.memberBaseBranches?.[anchorMemberPlan.anchor.memberId],
-        anchorMemberPlan.anchor.defaultRemote
-      )
-    : undefined
-  const anchorDefaultBase = anchorMemberPlan
-    ? qualifyRefWithRemote(
-        anchorMemberPlan.anchor.defaultBaseBranch,
-        anchorMemberPlan.anchor.defaultRemote
-      )
-    : undefined
+  const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo, args)
+  const { anchorOverrideBase, anchorDefaultBase } = taskFolderAnchorBases(
+    anchorMemberPlan?.anchor,
+    args.memberBaseBranches
+  )
   const resolvedTrackingBaseProbes = new Map<string, RemoteTrackingBase>()
   const baseBranchPromise = resolveWorktreeCreateBase({
     requestedBaseBranch: anchorOverrideBase ?? args.baseBranch,
@@ -1748,7 +1750,8 @@ async function performLocalWorktreeCreate(
       await legacyFetchPromise
     })
   }
-  const multiMemberPlan = anchorMemberPlan
+  const materializationPlan = resolveProjectPrimaryMembersForWorktree(store, repo, args)
+  const multiMemberPlan = materializationPlan?.companions.length ? materializationPlan : null
   const taskFolderRootPath = multiMemberPlan ? worktreePath : undefined
   if (multiMemberPlan && taskFolderRootPath) {
     worktreePath = joinPath(taskFolderRootPath, multiMemberPlan.anchor.segment)
@@ -1923,6 +1926,7 @@ async function performLocalWorktreeCreate(
         taskRootPath: taskFolderRootPath,
         anchorCheckoutPath: created.path,
         branchName,
+        refreshRemoteBase: settings.refreshLocalBaseRefOnWorktreeCreate,
         memberBaseBranches: args.memberBaseBranches
       })
     } catch (error) {
@@ -2218,6 +2222,7 @@ async function performLocalWorktreeCreate(
   )
   const createWarning = [
     staleBaseWarning,
+    materializedTaskFolder?.staleBaseWarning,
     includeCopyWarning,
     addResult.upstreamWarning,
     stagedStartup.warning
