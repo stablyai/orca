@@ -150,11 +150,11 @@ describe('DelegatedPhoneGrantCache revocation reach', () => {
     )
   })
 
-  it('tells any relayed client, phone or computer, the host computer cannot read its devices', async () => {
+  it('refuses with the phone’s text when this desktop cannot read its own device list', async () => {
     const desktop = relayingDesktop()
     desktop.setPhones(null)
     await expect(desktop.launch().cache.get(host, 'kept')).rejects.toThrow(
-      /^The computer this server runs on cannot read its paired devices right now\.$/
+      /^This computer cannot read its paired phones right now\.$/
     )
   })
 

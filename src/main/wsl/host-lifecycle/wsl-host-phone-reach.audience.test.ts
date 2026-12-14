@@ -11,10 +11,11 @@ vi.mock('../../ipc/runtime-environments/status/runtime-environment-contact-loss'
 
 let next = 0
 
-function gateFor(removing = false) {
+function gateFor(removing = false, state?: 'distro-stopped') {
   const environmentId = `wsl-audience-${++next}`
   const gate = new WslHostPhoneGate({
-    statuses: () => [],
+    // The host's last status: a stopped distro is told as stopped, anything else as unavailable.
+    statuses: () => (state ? [{ environmentId, state }] : []),
     records: () => [
       {
         environmentId,
@@ -49,6 +50,21 @@ describe('a relayed WSL host refusal', () => {
     ).rejects.toMatchObject({ code: 'remote_runtime_unavailable', message: ON_DESKTOP.unavailable })
   })
 
+  it('tells a desktop client a host starting or reconnecting is unavailable from this computer', async () => {
+    // Not idle-stopped: the gate's general refusal, after its reachability read.
+    const { environmentId, gate } = gateFor()
+    await expect(
+      gate.requireRunningWithoutStart(environmentId, 'call', 'computer')
+    ).rejects.toMatchObject({ code: 'remote_runtime_unavailable', message: ON_DESKTOP.unavailable })
+  })
+
+  it('tells a desktop client a host found stopped to start it on the computer it runs on', async () => {
+    const { environmentId, gate } = gateFor(false, 'distro-stopped')
+    await expect(
+      gate.requireRunningWithoutStart(environmentId, 'call', 'computer')
+    ).rejects.toMatchObject({ message: ON_DESKTOP.stopped })
+  })
+
   it('tells a desktop client a host being removed is off on the computer it runs on', async () => {
     const { environmentId, gate } = gateFor(true)
     await expect(
@@ -72,6 +88,9 @@ describe('a relayed WSL host refusal', () => {
       message:
         'The WSL host Ubuntu isn’t available from your phone right now. On your computer, click Start if it’s stopped; otherwise open one of its projects to connect it.'
     })
+    expect(wslHostPhoneRefusal('hidden', 'Ubuntu').message).toBe(
+      'The WSL host Ubuntu is turned off or being removed on your computer.'
+    )
     expect(wslHostPhoneRefusal('stopped', 'Ubuntu').message).toBe(
       'The WSL host Ubuntu is stopped. To start it, click Start or open a new terminal in one of its projects on your computer.'
     )

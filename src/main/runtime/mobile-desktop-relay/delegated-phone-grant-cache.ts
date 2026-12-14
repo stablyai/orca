@@ -1,3 +1,4 @@
+import type { RelayedClientAudience } from '../../../shared/remote-runtime/relay/relayed-client-audience'
 import {
   DELEGATED_MOBILE_DEVICE_SYNC_MAX_PHONES,
   type DelegatedPhone
@@ -22,6 +23,20 @@ export type ListRelayedPhones = (environmentId: string) => readonly DelegatedPho
 
 /** Each server's delegated phone grants, synced once per fence and shared by racing phones.
  *  A phone dropped here reaches every server that may hold it: now if in contact, else on return. */
+/** This relaying desktop's own device list could not be read, so no grant can be synced. */
+export class UnreadableRelayedDevicesError extends RemoteRuntimeClientError {
+  constructor(message: string) {
+    super('remote_runtime_unavailable', message)
+  }
+}
+
+/** The list that can't be read is the relaying desktop's, never the server's. */
+export function unreadableRelayedDevicesMessage(audience: RelayedClientAudience): string {
+  return audience === 'computer'
+    ? 'The computer relaying this connection cannot read its paired devices right now.'
+    : 'This computer cannot read its paired phones right now.'
+}
+
 export class DelegatedPhoneGrantCache {
   private readonly entries = new Map<string, GrantsEntry>()
   // Last contact per server; unknown until its first status.
@@ -168,10 +183,7 @@ export class DelegatedPhoneGrantCache {
     const phones = this.listPhones(host.environmentId)
     if (!phones) {
       return Promise.reject(
-        new RemoteRuntimeClientError(
-          'remote_runtime_unavailable',
-          'The computer this server runs on cannot read its paired devices right now.'
-        )
+        new UnreadableRelayedDevicesError(unreadableRelayedDevicesMessage('phone'))
       )
     }
     const { environmentId } = host
