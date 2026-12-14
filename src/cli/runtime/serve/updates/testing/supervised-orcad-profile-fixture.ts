@@ -235,8 +235,10 @@ const whenUnstalled = (run) => { const armed = join(root, 'candidate-armed'); fs
   const poll = setInterval(() => { if (!fs.existsSync(armed)) { clearInterval(poll); run() } }, 20) };
 // Like a real candidate, it is admitted to the profile only once the supervisor's reservation has ended.
 const whenAdmitted = (run) => { const reserved = join(fs.realpathSync(root), '.profile-state-access', 'maintenance');
+  // The reservation directory can be removed between checks; a missing one means admitted, as in the product.
+  const reservedEntries = () => { try { return fs.readdirSync(reserved).length } catch (e) { if (e.code === 'ENOENT') return 0; throw e } };
   const until = Date.now() + 5000; const poll = setInterval(() => {
-    if (!fs.existsSync(reserved) || fs.readdirSync(reserved).length === 0) { clearInterval(poll); run() }
+    if (reservedEntries() === 0) { clearInterval(poll); run() }
     else if (Date.now() > until) process.exit(9) }, 20) };
 process.on('message', (m) => {
   if (m.txn !== txn) return;
