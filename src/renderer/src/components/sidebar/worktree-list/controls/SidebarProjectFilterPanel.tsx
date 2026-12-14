@@ -78,7 +78,7 @@ export function SidebarProjectFilterPanel({
   const [highlightedKey, setHighlightedKey] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
   const searchLabel =
-    selectedRepos.length > 0
+    selectedEntries.length > 0
       ? t('auto.components.sidebar.SidebarRepositoryFilterSection.5a273fbfce', 'Add project...')
       : t('auto.components.sidebar.SidebarRepositoryFilterSection.83a820fa71', 'Filter projects...')
 
@@ -143,17 +143,7 @@ export function SidebarProjectFilterPanel({
       />
       <CommandInput
         ref={inputRef}
-        placeholder={
-          selectedEntries.length > 0
-            ? t(
-                'auto.components.sidebar.SidebarRepositoryFilterSection.5a273fbfce',
-                'Add project...'
-              )
-            : t(
-                'auto.components.sidebar.SidebarRepositoryFilterSection.83a820fa71',
-                'Filter projects...'
-              )
-        }
+        placeholder={searchLabel}
         aria-label={searchLabel}
         value={query}
         onValueChange={setQuery}
