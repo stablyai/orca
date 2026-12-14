@@ -1,7 +1,11 @@
 // The one test for "this tab is the agent's Home": placement, locks and pin rules all ask it.
 import type { Bot } from '../bot-types'
 import type { Tab } from '../workspace-layout/tab-groups/tab-types'
-import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../execution-host/execution-host'
+import {
+  isRemoteExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../execution-host/execution-host'
 import { workspaceHomeSessionId, workspaceMatchesHostedChatTab } from './workspace-agent-resolution'
 import { isPersonWorkspaceKey } from '../workspace/identity/person-workspace-key'
 import { folderWorkspaceKey } from '../workspace/identity/workspace-scope'
@@ -64,6 +68,17 @@ export function isBotSideChatTab(
     workspaceHomeSessionId(bot, tab.worktreeId) != null &&
     isHostedBotChatTab(tab, bot, hostlessAreLocal) &&
     !isBotHomeTab(tab, bot)
+  )
+}
+
+/** A side chat held on another host, which refuses clients' side-chat pins; one this window holds pins like any chat. */
+export function isPinRefusedSideChatTab(
+  tab: HostedChatTab,
+  bot: HostedBotHome | null,
+  hostlessAreLocal?: HostlessChatsAreLocal
+): boolean {
+  return (
+    isRemoteExecutionHostId(tab.executionHostId) && isBotSideChatTab(tab, bot, hostlessAreLocal)
   )
 }
 
