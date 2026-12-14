@@ -9,6 +9,7 @@ import {
 import { EditorRevealFlash } from './editor-reveal/EditorRevealFlash'
 import { PaneCard } from './panel/PaneCard'
 
+const TurnDiffPanel = lazy(() => import('../native-chat/tools/diffs/TurnDiffPanel'))
 const EditorPanel = lazy(() => import('../editor/EditorPanel'))
 
 // Keep recently visited worktree editors warm for 60s so rapid A<->B switching is 0ms with
@@ -43,6 +44,9 @@ export function TabGroupEditorSlot({
   attachEditorFileDropOwner
 }: TabGroupEditorSlotProps): React.JSX.Element | null {
   const t = useTranslate()
+  const turnPatches = useAppStore(
+    (s) => s.openFiles.find((file) => file.id === activeFileId)?.turnPatches
+  )
   const [parked, setParked] = useState(!isVisible)
 
   if (isVisible && parked) {
@@ -81,13 +85,17 @@ export function TabGroupEditorSlot({
             </div>
           }
         >
-          <EditorPanel
-            activeFileId={activeFileId}
-            activeViewStateId={activeViewStateId}
-            isVisible={isVisible}
-            isCmdSaveOwner={isFocused}
-            markdownAnnotationsEnabled={markdownAnnotationsEnabled}
-          />
+          {turnPatches ? (
+            <TurnDiffPanel key={activeFileId} patches={turnPatches} />
+          ) : (
+            <EditorPanel
+              activeFileId={activeFileId}
+              activeViewStateId={activeViewStateId}
+              isVisible={isVisible}
+              isCmdSaveOwner={isFocused}
+              markdownAnnotationsEnabled={markdownAnnotationsEnabled}
+            />
+          )}
         </Suspense>
         <EditorRevealFlash viewStateId={activeViewStateId} />
       </PaneCard>

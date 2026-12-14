@@ -97,6 +97,7 @@ export function pickAdjacentLinkOpenGroupId(input: {
   layout: TabGroupLayoutNode
   groups: readonly Pick<TabGroup, 'id'>[]
   sourceGroupId: string
+  rightOnly?: boolean
   facts?: ReadonlyMap<string, { hasMatchingDestination: boolean; showsDestinationSurface: boolean }>
 }): string | null {
   const leaves = projectLayoutLeaves(input.layout)
@@ -111,11 +112,15 @@ export function pickAdjacentLinkOpenGroupId(input: {
     if (!liveGroups.has(leaf.groupId)) {
       continue
     }
+    const neighbor = leaf.groupId === source.groupId ? null : findNeighbor(source.rect, leaf.rect)
+    if (input.rightOnly && neighbor?.side !== 'right') {
+      continue
+    }
     const facts = input.facts?.get(leaf.groupId)
     const rank = rankCandidate(
       {
         id: leaf.groupId,
-        neighbor: leaf.groupId === source.groupId ? null : findNeighbor(source.rect, leaf.rect),
+        neighbor,
         hasMatchingDestination: facts?.hasMatchingDestination ?? false,
         showsDestinationSurface: facts?.showsDestinationSurface ?? false,
         layoutOrder: leaf.layoutOrder

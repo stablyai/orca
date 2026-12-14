@@ -7,6 +7,7 @@ export type EditorOpenLinkIntent = {
   /** The source tab's owning host at capture; null when the tab carries none. */
   hostId: ExecutionHostId | null
   /** Set only for "Open in new tab"; otherwise follow the source tab's current group. */
+  rightOnly?: boolean
   targetGroupId?: string
 }
 

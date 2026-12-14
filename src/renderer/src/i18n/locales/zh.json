@@ -24569,6 +24569,8 @@
         "openedPullRequestsCopy": "在回复下方显示每轮创建的拉取请求及其标题和行数",
         "openedPullRequestsSearchCard": "拉取请求卡片",
         "turnActivityTitle": "回合活动",
+        "openTurnDiffTitle": "从聊天打开双栏差异视图",
+        "openTurnDiffCopy": "点击回复下方的变更文件，在聊天右侧对比本轮修改前后的代码。关闭时打开文件的当前版本。",
         "turnDiffsTitle": "每轮更改",
         "turnDiffsCopy": "在回复下方显示每轮更改的文件及其行数",
         "turnDiffsSearchChangedFiles": "已更改文件",

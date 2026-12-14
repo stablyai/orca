@@ -28,6 +28,21 @@ export const getChatTurnActivityEntriesByKey = createLocalizedCatalog(
           ...translateSearchKeyword('components.settings.nativeChat.turnDiffsSearchEdits', 'edits')
         ]
       },
+      openTurnDiff: {
+        targetSectionId: 'chat-open-turn-diff-to-side',
+        title: translate(
+          'components.settings.nativeChat.openTurnDiffTitle',
+          'Open side-by-side diffs from chat'
+        ),
+        description: translate(
+          'components.settings.nativeChat.openTurnDiffCopy',
+          'Click a changed file below a reply to review that turn’s edits to the right of chat. When off, the current file opens.'
+        ),
+        keywords: translateSearchKeyword(
+          'components.settings.nativeChat.turnDiffsSearchChangedFiles',
+          'changed files'
+        )
+      },
       openedPullRequests: {
         targetSectionId: NATIVE_CHAT_OPENED_PULL_REQUESTS_SETTING_SECTION_ID,
         title: translate(

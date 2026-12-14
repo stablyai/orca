@@ -15,6 +15,7 @@ export function getDefaultNativeChatSettings() {
     nativeChatOpenedPullRequests: true,
     nativeChatScrollToLatestOnSend: true,
     nativeChatTurnDiffSummary: true,
+    nativeChatOpenTurnDiffToSide: false,
     nativeChatInheritShellEnvironment: true,
     nativeChatShellEnvironmentVariables: [],
     nativeChatSessionOptions: {},
