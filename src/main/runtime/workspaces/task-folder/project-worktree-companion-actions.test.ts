@@ -2,13 +2,32 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { getCompanionFileDiff, pushCompanionMember } from './project-worktree-companion-actions'
+import type * as TaskFolderGit from './task-folder-git'
+
+const forgeRemote = vi.hoisted(() => {
+  const state: { url: string | null } = { url: null }
+  return state
+})
+
+// Why: pushes go to a local bare repository, so the forge URL is reported in its place.
+vi.mock('./task-folder-git', async (importOriginal) => {
+  const actual = await importOriginal<typeof TaskFolderGit>()
+  return {
+    ...actual,
+    runTaskFolderGit: (cwd: string, args: readonly string[]) =>
+      forgeRemote.url !== null && args[0] === 'remote' && args[1] === 'get-url'
+        ? Promise.resolve(`${forgeRemote.url}\n`)
+        : actual.runTaskFolderGit(cwd, args)
+  }
+})
 
 const tempDirs: string[] = []
 
 afterEach(async () => {
+  forgeRemote.url = null
   for (const dir of tempDirs.splice(0)) {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined)
   }
@@ -146,4 +165,41 @@ it.each([
   expect(gitOutput(root, 'rev-parse', '--symbolic-full-name', 'release@{upstream}')).toBe(
     'refs/remotes/origin/release\n'
   )
+})
+
+it.each([
+  {
+    name: 'a GitLab group named _git',
+    remoteUrl: 'https://gitlab.example.com/platform/_git/web.git',
+    expected:
+      'https://gitlab.example.com/platform/_git/web/-/merge_requests/new?merge_request[source_branch]=release'
+  },
+  {
+    name: 'a Bitbucket path containing _git',
+    remoteUrl: 'https://bitbucket.example.com/scm/_git/web.git',
+    expected: 'https://bitbucket.example.com/scm/_git/web/pull-requests/new?source=release'
+  },
+  {
+    name: 'an Azure DevOps SSH remote',
+    remoteUrl: 'git@ssh.dev.azure.com:v3/contoso/Fabrikam/web',
+    expected: 'https://dev.azure.com/contoso/Fabrikam/_git/web/pullrequestcreate?sourceRef=release'
+  }
+])('opens the create-PR page for $name', async ({ remoteUrl, expected }) => {
+  const parent = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-push-')))
+  tempDirs.push(parent)
+  const remote = path.join(parent, 'remote.git')
+  const root = path.join(parent, 'web')
+  git(parent, 'init', '-q', '--bare', remote)
+  git(parent, 'init', '-q', '-b', 'release', root)
+  git(root, 'commit', '-q', '--allow-empty', '-m', 'init')
+  git(root, 'remote', 'add', 'origin', remote)
+  forgeRemote.url = remoteUrl
+
+  const result = await pushCompanionMember({
+    store: companionStore(root),
+    worktreeId: 'task-ws',
+    memberRootPath: root
+  })
+
+  expect(result.compareUrl).toBe(expected)
 })
