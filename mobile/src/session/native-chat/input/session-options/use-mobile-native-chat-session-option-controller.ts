@@ -19,14 +19,17 @@ import {
   type MobileNativeChatSessionOptionsController
 } from './use-mobile-native-chat-session-options'
 
+function isAuthoritativeListing(catalog: AgentSessionOptionCatalog | null): boolean {
+  return catalog?.listModels !== undefined && catalog.discoveredModelsAreAuthoritative === true
+}
+
 function supportsMobileModelDiscovery(
   agent: string | null,
   catalog: AgentSessionOptionCatalog | null
 ): boolean {
   return (
     catalog?.listModels !== undefined &&
-    (catalog.discoveredModelsAreAuthoritative === true ||
-      (agent !== null && optionCatalogAgent(agent) === 'claude'))
+    (isAuthoritativeListing(catalog) || (agent !== null && optionCatalogAgent(agent) === 'claude'))
   )
 }
 
@@ -86,18 +89,20 @@ export function useMobileNativeChatSessionOptionController(args: {
   }, [activeSessionTabId, isTabChatView, toggleTabChatView])
 
   const client = args.client ?? null
+  const catalog = agent ? getAgentSessionOptionCatalog(agent) : null
   const { models: discoveredModels, demand: demandModelCatalog } =
     useMobileNativeChatModelDiscovery({
       client,
       agent,
       hostId,
       worktreeId,
-      // Fetch host models for authoritative catalogs and Claude (host caches Claude via agent-model-catalog.db / host cache).
+      // Subscribe to cached host models and allow picker demand; only authoritative catalogs (e.g. OMP) fetch on mount.
       enabled:
         !activeChatStructured &&
         activeSessionTabId !== null &&
         agent !== null &&
-        supportsMobileModelDiscovery(agent, getAgentSessionOptionCatalog(agent))
+        supportsMobileModelDiscovery(agent, catalog),
+      eager: isAuthoritativeListing(catalog)
     })
   const sessionOptions = useMobileNativeChatSessionOptions({
     discoveredModels,
