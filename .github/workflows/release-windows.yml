@@ -2,8 +2,9 @@ name: Release Windows
 
 # Builds the unsigned Windows x64 installer for a published release, attaches it (with latest.yml,
 # which Windows Check for Updates reads) to the GitHub release, and mirrors it to
-# get.topolabs.app. Runs after release-local (release event) and after
-# release-on-main (workflow_call; releases created with GITHUB_TOKEN fire no release event).
+# get.topolabs.app. Runs after a manual release (release event) and after release-on-main
+# (workflow_call, passing the tag directly; releases created with GITHUB_TOKEN fire no release
+# event, so release-on-main cannot rely on the event above to publish Windows for it).
 
 on:
   release:
@@ -44,12 +45,15 @@ jobs:
       TOPO_BACKGROUND_LAUNCH: '1'
       NODE_OPTIONS: --max-old-space-size=4096
       TAG: ${{ inputs.tag || github.event.release.tag_name }}
-      DRY_RUN: ${{ (inputs.mode == 'dry-run' || github.event_name == 'push') && '1' || '' }}
+      # Only an explicit workflow_dispatch dry-run keeps the installer off the release; every
+      # workflow_call from release-on-main carries a real tag and must publish for real, since
+      # that is the only path that ever runs for an automatic release (see header comment).
+      DRY_RUN: ${{ (inputs.mode == 'dry-run') && '1' || '' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
         with:
-          ref: ${{ (inputs.mode == 'dry-run' || github.event_name == 'push') && github.sha || inputs.tag || github.event.release.tag_name }}
+          ref: ${{ (inputs.mode == 'dry-run') && github.sha || inputs.tag || github.event.release.tag_name }}
           persist-credentials: false
 
       - name: Resolve the version
