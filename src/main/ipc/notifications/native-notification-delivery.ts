@@ -19,6 +19,10 @@ import {
 } from './native-notification-lifecycle'
 import { recordNotificationDeliveryOutcome } from './notification-permission-probe'
 import {
+  resolveNotificationWorkspace,
+  type NotificationWorkspaceRuntime
+} from './notification-owner-routing'
+import {
   openNotificationClickRoute,
   resolveNotificationClickRoute
 } from './notification-click-route'
@@ -31,7 +35,8 @@ import {
 export function deliverNativeNotification(
   args: NotificationDispatchRequest,
   notificationOptions: ReturnType<typeof buildNotificationOptions>,
-  settings: NotificationSettings
+  settings: NotificationSettings,
+  runtime?: NotificationWorkspaceRuntime
 ): NotificationDispatchResult | Promise<NotificationDispatchResult> {
   if (getEffectiveNotificationSoundId(settings) !== 'system') {
     notificationOptions.silent = true
@@ -94,15 +99,16 @@ export function deliverNativeNotification(
     args.worktreeId && sharedNotificationShareId
       ? scopeSharedFolderWorkspaceKey(sharedNotificationShareId, args.worktreeId)
       : args.worktreeId
+  const workspaceIdentity = resolveNotificationWorkspace(args, runtime)
   const clickRoute = resolveNotificationClickRoute(
     worktreeId,
     args.paneKey,
     args.surface === 'agent-session'
   )
-  if (clickRoute) {
+  if (clickRoute && workspaceIdentity) {
     clickHandler = () => {
       release()
-      openNotificationClickRoute(clickRoute)
+      openNotificationClickRoute(clickRoute, workspaceIdentity)
     }
     notification.on('click', clickHandler)
   }

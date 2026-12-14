@@ -73,8 +73,8 @@ function Elapsed({
   )
 }
 
-/** One subagent as a status row: the agent mark with a spinner while it works and a red ✕ when it
- *  failed, then its name. Opens to what it is doing or its result. */
+/** One subagent as a status row: the agent mark with a static working dot while it works and a red ✕
+ *  when it failed, then its name. Opens to what it is doing or its result. */
 function SubagentRow({
   agent,
   groupId,
@@ -95,6 +95,7 @@ function SubagentRow({
       testID="subagent-row"
       icon={<Bot size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />}
       badge={state === 'working' ? 'running' : state === 'failed' ? 'failed' : null}
+      staticWorkingBadge
       label={agent.label}
       timestamp={agent.startedAt ?? null}
       disclosureKey={`subagent:${groupId}:${agent.id}`}
@@ -159,6 +160,7 @@ export function MobileNativeChatSubagentGroup({
       badge={
         working ? 'running' : (alertState ?? header.verdictState) === 'failed' ? 'failed' : null
       }
+      staticWorkingBadge
       label={[headline, summary, header.tokens].filter(Boolean).join(', ')}
       disclosureKey={`subagent-roster:${block.groupId}`}
       fontScale={fontScale}

@@ -1,3 +1,4 @@
+import { antigravityChatBillingSource } from '@/components/provider-accounts/antigravity-chat-billing-words'
 import type {
   ProviderRateLimits,
   RateLimitWindow
@@ -265,7 +266,8 @@ export function ProviderPanel({
           </div>
         )}
         <div className={mutedClass}>
-          {formatRateLimitUserFacingError(p.error, t) ||
+          {antigravityChatBillingSource(p.usageMetadata?.chatBilledMethod, t)?.detail ||
+            formatRateLimitUserFacingError(p.error, t) ||
             t('auto.components.status.bar.tooltip.1292d4f2ee', 'Unavailable')}
         </div>
       </div>

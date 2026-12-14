@@ -1,14 +1,22 @@
-import { resolveFolderWorkspaceHost } from '../../../../../shared/folder-workspaces/folder-workspace-execution-host'
+import { resolveFolderWorkspaceRowHost } from '../../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import type {
   FolderWorkspaceHost,
   FolderWorkspaceHostState,
   FolderWorkspaceHostState as FolderWorkspaceConnectionState
 } from '../../../../../shared/folder-workspaces/folder-workspace-execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+
+/** `groupHostId` is the host of the folder's own group row, absent while that row is missing or duplicated. */
+type ResolvedFolderWorkspaceHost = FolderWorkspaceHost & { groupHostId?: ExecutionHostId }
 
 type ConnectionsByRepos = WeakMap<
   FolderWorkspaceHostState['repos'],
-  Map<string, FolderWorkspaceHost>
+  Map<string, ResolvedFolderWorkspaceHost>
 >
 // Retained folder tab strips read on every store write; host inference needs only these catalogs.
 const folderConnections = new WeakMap<
@@ -16,13 +24,26 @@ const folderConnections = new WeakMap<
   WeakMap<FolderWorkspaceHostState['projectGroups'], ConnectionsByRepos>
 >()
 
+function resolveFolderWorkspaceHostWithGroup(
+  state: FolderWorkspaceConnectionState,
+  folderWorkspaceId: string
+): ResolvedFolderWorkspaceHost {
+  const rows = selectFolderWorkspaces(state).filter((entry) => entry.id === folderWorkspaceId)
+  if (rows.length !== 1) {
+    return { kind: rows.length === 0 ? 'missing' : 'ambiguous' }
+  }
+  const groups = state.projectGroups.filter((group) => group.id === rows[0].projectGroupId)
+  const host = resolveFolderWorkspaceRowHost(state, rows[0], groups)
+  return groups.length === 1 ? { ...host, groupHostId: getRepoExecutionHostId(groups[0]) } : host
+}
+
 function readFolderWorkspaceHost(
   state: FolderWorkspaceConnectionState,
   folderWorkspaceId: string
-): FolderWorkspaceHost {
+): ResolvedFolderWorkspaceHost {
   const folders = selectFolderWorkspaces(state)
   if (!folders || !state.projectGroups || !state.repos) {
-    return resolveFolderWorkspaceHost(state, folderWorkspaceId)
+    return resolveFolderWorkspaceHostWithGroup(state, folderWorkspaceId)
   }
   let byGroups = folderConnections.get(folders)
   if (!byGroups) {
@@ -43,7 +64,7 @@ function readFolderWorkspaceHost(
   if (cached) {
     return cached
   }
-  const host = resolveFolderWorkspaceHost(state, folderWorkspaceId)
+  const host = resolveFolderWorkspaceHostWithGroup(state, folderWorkspaceId)
   // Missing IDs are unbounded; keep only answers for this immutable catalog's folders.
   if (host.kind !== 'missing') {
     byFolderId.set(folderWorkspaceId, host)
@@ -51,12 +72,7 @@ function readFolderWorkspaceHost(
   return host
 }
 
-/** Legacy tri-state view of the shared resolution: `undefined` = gone or ambiguous. */
-export function getFolderWorkspaceConnectionId(
-  state: FolderWorkspaceConnectionState,
-  folderWorkspaceId: string
-): string | null | undefined {
-  const host = readFolderWorkspaceHost(state, folderWorkspaceId)
+function getHostConnectionId(host: FolderWorkspaceHost): string | null | undefined {
   switch (host.kind) {
     case 'ssh':
       return host.targetId
@@ -69,4 +85,24 @@ export function getFolderWorkspaceConnectionId(
     case 'ambiguous':
       return undefined
   }
+}
+
+/** Legacy tri-state view of the shared resolution: `undefined` = gone or ambiguous. */
+export function getFolderWorkspaceConnectionId(
+  state: FolderWorkspaceConnectionState,
+  folderWorkspaceId: string
+): string | null | undefined {
+  return getHostConnectionId(readFolderWorkspaceHost(state, folderWorkspaceId))
+}
+
+/** Agent-status ownership: a folder fetch can stamp local before its owning group reaches the renderer, so local needs a known-local group. */
+export function getFolderWorkspaceStatusConnectionId(
+  state: FolderWorkspaceConnectionState,
+  folderWorkspaceId: string
+): string | null | undefined {
+  const host = readFolderWorkspaceHost(state, folderWorkspaceId)
+  if (host.kind === 'local' && host.groupHostId !== LOCAL_EXECUTION_HOST_ID) {
+    return undefined
+  }
+  return getHostConnectionId(host)
 }

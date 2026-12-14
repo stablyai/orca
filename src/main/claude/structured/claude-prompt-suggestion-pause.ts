@@ -1,6 +1,6 @@
 import type { ClaudeControlSurface } from '../sdk-transport/claude-agent-sdk-control-requests'
 
-/** Present only when the launch enabled suggestions; `paused` is what this process was last told. */
+/** Present when the setting and CLI allow suggestions; `paused` is what this process was last told. */
 export type ClaudePromptSuggestionPause = { ready: boolean; paused: boolean }
 
 /** A new process generates until told otherwise. */
@@ -13,7 +13,7 @@ type ClaudePausableSession = {
   promptSuggestionPause?: ClaudePromptSuggestionPause
 }
 
-/** Generate only while a reader shows suggestions; a refused or lost request leaves it as it was. */
+/** Asks for suggestions only while a reader shows them; through 2.1.346 the CLI accepts a pause and still generates. */
 export function syncClaudePromptSuggestionPause(
   session: ClaudePausableSession,
   wanted: boolean

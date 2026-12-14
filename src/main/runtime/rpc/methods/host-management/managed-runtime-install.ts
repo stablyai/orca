@@ -24,6 +24,7 @@ import { defineMethod, defineStreamingMethod } from '../../core'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
+  installedManagedAgentCommand,
   isManagedAgentCli,
   MANAGED_AGENT_CLI_IDS,
   managedAgentCli,
@@ -31,6 +32,7 @@ import {
   rememberManagedAgentRelease,
   type ManagedAgentCliId
 } from '../../../../managed-agent-cli/managed-agent-cli-registry'
+import { isCodexAppFallback } from '../../../../../shared/shell/command-resolution/codex-app-launcher'
 import { createRevisionClock, type RevisionClock } from '../../../events/revisioned-state'
 import { streamManagedRuntimeInstall } from './managed-runtime-install-stream'
 import { noteManagedReleasesRead, provideManagedAgentDetection } from './managed-copy-detection'
@@ -183,7 +185,18 @@ function agentCliInstallation(
     const homePath = env.HOME ?? env.USERPROFILE ?? homedir()
     const dirs = spec?.installDirectories({ env, homePath }) ?? []
     const found = await findHostProgram(spec?.command ?? agent, env, dirs)
-    return found !== null && !isPathInsideOrEqual(managedRuntime.root(dataDirectory), found)
+    if (found === null || isPathInsideOrEqual(managedRuntime.root(dataDirectory), found)) {
+      return false
+    }
+    // Keep an existing Orca-managed Codex active ahead of the desktop-app fallback.
+    if (
+      agent === 'codex' &&
+      isCodexAppFallback(found, env.PATH ?? env.Path) &&
+      installedManagedAgentCommand(agent) !== null
+    ) {
+      return false
+    }
+    return true
   }
   return new ManagedRuntimeInstallation(agent, managedRuntime, {
     dataDirectory,

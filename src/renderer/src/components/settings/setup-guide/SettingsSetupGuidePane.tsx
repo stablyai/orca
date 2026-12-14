@@ -27,7 +27,7 @@ export function SettingsSetupGuidePane(): React.JSX.Element {
   }
 
   return (
-    <div className="h-[min(740px,calc(100vh-14rem))] min-h-[540px] px-7 py-6">
+    <div className="h-[min(740px,calc(100vh-14rem))] min-h-[540px] @container/guide">
       <FeatureWallSetupChecklist
         layout="embedded"
         activeStep={activeStep}

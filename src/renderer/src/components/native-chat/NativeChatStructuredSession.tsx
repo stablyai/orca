@@ -160,6 +160,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     sessionId: props.sessionId,
     target: props.target,
     activeAgent,
+    fence: controller.fence,
+    stagedTargetSelection: hostExecution.stagedTargetSelection,
     turnRunning: controller.turnId !== null,
     bot: chatBot ? { id: chatBot.id, hostId: chatBot.hostId } : null,
     allowProviderSwitch: Boolean(chatBot || pageBot),

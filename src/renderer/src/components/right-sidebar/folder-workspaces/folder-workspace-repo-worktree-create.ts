@@ -172,13 +172,12 @@ async function createWhileStillInFolder(
       return
     }
     toast.error(
-      error instanceof Error && error.message
-        ? error.message
-        : translate(
-            'auto.components.rightSidebar.FolderWorkspaceEmptyState.createFailed',
-            'Could not create a worktree in {{repo}}.',
-            { repo: repo.displayName }
-          )
+      readIpcErrorDetail(error) ||
+        translate(
+          'auto.components.rightSidebar.FolderWorkspaceEmptyState.createFailed',
+          'Could not create a worktree in {{repo}}.',
+          { repo: repo.displayName }
+        )
     )
   }
 }

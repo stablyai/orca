@@ -145,10 +145,10 @@ export async function sendQueuedStructuredAgentMessage(
       }
       const picksOtherAgent = queuedPick.queuedCardPicksOtherAgent(context, record, row)
       const pickRefusal = picksOtherAgent
-        ? queuedPick.queuedSendPickRefusal(caller, record, row, work)
+        ? await queuedPick.queuedSendPickRefusal(context, caller, ctx.sessionId, row, work)
         : null
       if (pickRefusal) {
-        return invalid(pickRefusal)
+        return { ok: false, refusal: pickRefusal }
       }
       if (
         await queuedPick.queuedSendWaits(context, ctx.sessionId, record, work, row, picksOtherAgent)

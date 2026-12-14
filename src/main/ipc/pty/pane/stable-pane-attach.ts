@@ -8,17 +8,18 @@ import {
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { keepAbsentPaneBindingForSwap, releaseAbsentPaneOwner } from './absent-pane-owner'
 import { excludeReplacedPaneOwner } from './replaced-pane-owner'
+import { mayUnaskedDaemonOwnMissedPane } from './unasked-daemon-pane-owner'
 import { PANE_NOT_LIVE_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+import { PANE_OWNER_UNASKED_DAEMON_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
 import type { StablePaneOwner, StablePaneSpawnContext } from './stable-owner'
 import { TerminalKilledError } from '../../../daemon/providers/adapter/daemon-pty-lifecycle-errors'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 
 /**
  * Layout-owner build: main's restart stops the pane's terminal, then starts the pane before that
  * exit lands; the killed terminal is gone, not a live owner to attach.
  */
 function stoppedBeforeItsExit(error: unknown): boolean {
-  return ORCA_LAYOUT_OWNER_IS_MAIN && error instanceof TerminalKilledError
+  return error instanceof TerminalKilledError
 }
 
 type StablePaneAttachAttempt =
@@ -69,6 +70,11 @@ export async function attemptStablePaneAttach(
     if (!(error instanceof SessionNotFoundError || stoppedBeforeItsExit(error))) {
       throw error
     }
+    // Adapters answer only for their own generations; one no adapter asked may still run this pane.
+    const unaskedMayOwn =
+      error instanceof SessionNotFoundError &&
+      !args.attachOnlyView &&
+      (await mayUnaskedDaemonOwnMissedPane(provider))
     const ownerBeforeRetire = args.resolveOwner?.()
     if (ownerBeforeRetire && !isSameStablePaneOwner(ownerBeforeRetire, owner)) {
       return { lostTo: ownerBeforeRetire }
@@ -76,6 +82,10 @@ export async function attemptStablePaneAttach(
     if (args.attachOnlyView) {
       // Main-started views reuse the bound ID and its terminal history.
       throw new Error(PANE_NOT_LIVE_ERROR)
+    }
+    // Hold rather than start a second copy; a vanished owner keeps its existing outcome.
+    if (unaskedMayOwn && ownerBeforeRetire !== null) {
+      throw new Error(PANE_OWNER_UNASKED_DAEMON_ERROR)
     }
     // The adoption holds the pane's reservation, so its fresh bind can swap the dead binding.
     const kept = args.keepAbsentBinding ? keepAbsentPaneBindingForSwap(args, owner) : null

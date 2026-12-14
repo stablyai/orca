@@ -67,9 +67,7 @@ describe('listScopedExternalAutomationManagers', () => {
       externalAutomationScopes(entries)
     )
 
-    expect(failures.map((failure) => failure.message)).toEqual([
-      "Error invoking remote method 'automations:listExternalManagerForOwner': Error: ssh: connect timed out"
-    ])
+    expect(failures.map((failure) => failure.message)).toEqual(['ssh: connect timed out'])
     expect(externalAutomationUncheckedHosts(failures, entries).map((host) => host.label)).toEqual([
       'flaky'
     ])

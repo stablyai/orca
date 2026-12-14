@@ -50,7 +50,7 @@ export async function startBrowserScreencast(
   const dbg = webContents.debugger
   let debuggerLease: ElectronDebuggerLease | null = null
   try {
-    debuggerLease = acquireElectronDebugger(webContents)
+    debuggerLease = acquireElectronDebugger(webContents, { screencast: true })
   } catch {
     throw new BrowserError(
       'browser_error',
