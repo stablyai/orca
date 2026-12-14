@@ -258,7 +258,7 @@ function LoudRestartOverlay({
       ref={rootRef}
       role="dialog"
       data-overlay-focus-scope="parent"
-      // Allow programmatic focus while keeping Tab navigation on Keep old / Restart / Restart all.
+      // Allow programmatic focus while keeping Tab navigation on Keep old / Restart all / Restart.
       tabIndex={-1}
       aria-live="assertive"
       aria-labelledby={titleId}
@@ -327,34 +327,28 @@ function LoudRestartOverlay({
               >
                 {t('terminal.codexRestart.keepOld', 'Keep old')}
               </Button>
-              {eligibleCount >= 2 ? (
-                <>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={checkingBulk}
-                    onClick={handleRestartCurrent}
-                  >
-                    {t('auto.components.CodexRestartChip.c72a5fb234', 'Restart')}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="default"
-                    size="sm"
-                    disabled={checkingBulk}
-                    onClick={handleRequestRestartAll}
-                  >
-                    {t('terminal.codexRestart.restartAllCount', 'Restart all ({{count}})', {
-                      count: eligibleCount
-                    })}
-                  </Button>
-                </>
-              ) : (
-                <Button type="button" variant="default" size="sm" onClick={handleRestartCurrent}>
-                  {t('auto.components.CodexRestartChip.c72a5fb234', 'Restart')}
+              {eligibleCount >= 2 && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={checkingBulk}
+                  onClick={handleRequestRestartAll}
+                >
+                  {t('terminal.codexRestart.restartAllCount', 'Restart all ({{count}})', {
+                    count: eligibleCount
+                  })}
                 </Button>
               )}
+              <Button
+                type="button"
+                variant="default"
+                size="sm"
+                disabled={checkingBulk}
+                onClick={handleRestartCurrent}
+              >
+                {t('auto.components.CodexRestartChip.c72a5fb234', 'Restart')}
+              </Button>
             </div>
           </>
         )}
