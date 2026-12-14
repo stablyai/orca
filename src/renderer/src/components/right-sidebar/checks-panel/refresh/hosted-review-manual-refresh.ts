@@ -75,6 +75,7 @@ export function refreshHostedReviewForClick(
     repoId: repo.id,
     repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
     branch,
+    currentHeadOid: model.activeWorktree?.head ?? null,
     admissionTier: 'interactive',
     userRefresh: true,
     linkedGitHubPR: model.linkedPR,

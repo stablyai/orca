@@ -1,3 +1,4 @@
+import type { PtyMainBufferSnapshot } from '../../../shared/terminal/replay/pty-main-buffer-snapshot'
 import type { TerminalColdRestore } from '../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { RuntimeTerminalAttention } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { PaintedRestorePane } from '../../../shared/terminal/replay/painted-restore-ack'
@@ -45,6 +46,7 @@ import type {
 } from '../../../shared/terminal/pty/lifecycle/pane-attach-reply'
 import type { TerminalPanePlacement } from '../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
 import type { AgentPaneLaunchRequest } from '../../../shared/agent-launch/contracts/agent-pane-launch-request'
+import type { SessionOptionValue } from '../../../shared/native-chat/input/native-chat-session-options'
 
 export const ptySessionControlApi = {
   spawn: (opts: {
@@ -77,6 +79,7 @@ export const ptySessionControlApi = {
     spawnIntent?: SpawnIntent
     wslPassiveRestore?: true
     agentLaunch?: AgentPaneLaunchRequest
+    launchSessionOptions?: Record<string, SessionOptionValue>
     telemetry?: { agent_kind: AgentKind; launch_source: LaunchSource; request_kind: RequestKind }
   }): Promise<{
     id: string
@@ -104,6 +107,7 @@ export const ptySessionControlApi = {
     refusedResume?: TerminalLaunchResult['refusedResume']
     launchToken?: string
     resumeProviderSession?: TerminalLaunchResult['resumeProviderSession']
+    antigravityAccountNotice?: TerminalLaunchResult['antigravityAccountNotice']
     shellReadyArmed?: boolean
     effectiveShellOverride?: string
   }> => ipcRenderer.invoke('pty:spawn', opts),
@@ -237,21 +241,8 @@ export const ptySessionControlApi = {
   getMainBufferSnapshot: (
     id: string,
     opts?: { scrollbackRows?: number }
-  ): Promise<{
-    data: string
-    frameRestoreAnsi?: string
-    cols: number
-    rows: number
-    cwd?: string | null
-    seq?: number
-    pendingDeliveryStartSeq?: number
-    source?: 'headless' | 'renderer'
-    alternateScreen?: boolean
-    scrollbackAnsi?: string
-    pendingEscapeTailAnsi?: string
-    kittyKeyboardFlags?: number
-    terminalOwner?: 'shell'
-  } | null> => ipcRenderer.invoke('pty:getMainBufferSnapshot', { id, opts }),
+  ): Promise<PtyMainBufferSnapshot | null> =>
+    ipcRenderer.invoke('pty:getMainBufferSnapshot', { id, opts }),
   getRendererDeliveryDebugSnapshot: (): Promise<{
     pendingPtyCount: number
     pendingChars: number

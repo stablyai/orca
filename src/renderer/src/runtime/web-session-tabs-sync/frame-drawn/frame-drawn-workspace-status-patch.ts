@@ -7,6 +7,7 @@ import {
 } from '../agent-status/agent-status-primitives'
 import { collectCollidingRetractionPaneKeys } from '../agent-status/retraction-pane-ownership'
 import { adoptFrameDrawnClientHostedBrowserHandles } from './frame-drawn-desktop-browser-handles'
+import { buildFrameDrawnWorkspaceFollowPatch } from './frame-drawn-workspace-follow'
 import { isWebSessionTabsWorktreeRemovalFrame } from '../tracking/session-tabs-inventory-absence'
 import type { WebSessionTabsBatchContext, WebSessionTabsSyncState } from '../state'
 import { writableWebSessionTabsRecord } from '../snapshots/state-equality-core'
@@ -16,7 +17,7 @@ import {
   isTerminalSurfaceTab
 } from '../tab-projection/terminal-surfaces'
 
-/** Apply status/unread and newly created client-page handles only; layout frames own tabs, layout, bindings and focus. */
+/** Apply status/unread, client-page handles, and explicit follow navigation; layout frames own tabs, layout, bindings, and ordinary focus. */
 export function buildFrameDrawnWorkspaceStatusPatch(
   state: WebSessionTabsSyncState,
   snapshot: RuntimeMobileSessionTabsResult,
@@ -117,7 +118,8 @@ export function buildFrameDrawnWorkspaceStatusPatch(
     ...remirroredClosedTabLiftPatch,
     ...(nextUnreadTerminalTabs !== state.unreadTerminalTabs
       ? { unreadTerminalTabs: nextUnreadTerminalTabs }
-      : {})
+      : {}),
+    ...buildFrameDrawnWorkspaceFollowPatch(state, snapshot, environmentId, worktreeId)
   }
   return Object.keys(patch).length === 0 ? state : patch
 }

@@ -1,9 +1,13 @@
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { CLAUDE_INJECTED_CONFIG_DIR_ENV } from '../../../shared/agent-accounts/claude/claude-profile-routing'
+import {
+  CLAUDE_INJECTED_CONFIG_DIR_ENV,
+  CLAUDE_PROFILE_POINTER_ENV,
+  CLAUDE_USER_CONFIG_DIR_ENV
+} from '../../../shared/agent-accounts/claude/claude-profile-routing'
 import { tokenizeStartupCommand } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { changeBotToolEntries } from '../../bots/bot-tools-file'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
@@ -22,9 +26,11 @@ const TOKEN = 'relay-token-4f1c'
 const SECRET = 'postgres://app:hunter2@db/prod'
 const relay = { grant: async () => ({ origin: 'http://127.0.0.1:4100', token: TOKEN }) }
 let launcher = ''
+let isolatedClaudeDir = ''
 
 beforeEach(() => {
   const userData = tempDir('mcp-terminal-user-data-')
+  isolatedClaudeDir = tempDir('mcp-terminal-claude-')
   launcher = join(tempDir('mcp-terminal-cli-'), 'orca')
   writeFileSync(launcher, '#!/bin/sh\n')
   setAppEnvironment({
@@ -105,8 +111,12 @@ async function teammateSplitEnv(
 const launch = (agent: TuiAgent, command: string): TerminalMcpLaunchInput => ({
   launchAgent: agent,
   command,
-  env: { PATH: '/usr/bin:/bin', OPENCODE_CONFIG_CONTENT: '{"keep":true}' },
-  envToDelete: ['SOME_KEY'],
+  env: {
+    PATH: '/usr/bin:/bin',
+    CLAUDE_CONFIG_DIR: isolatedClaudeDir,
+    OPENCODE_CONFIG_CONTENT: '{"keep":true}'
+  },
+  envToDelete: ['SOME_KEY', CLAUDE_PROFILE_POINTER_ENV, CLAUDE_USER_CONFIG_DIR_ENV],
   shell: 'posix',
   cwd: undefined,
   worktreeId: 'repo-1::/r',
@@ -358,5 +368,84 @@ describe('the host list in an agent terminal', () => {
     expect(command).toMatch(/^cd '\/work\/sub dir' && claude '--mcp-config=[^']+' --resume sess-1$/)
     expect(pane?.fingerprint).toEqual(expect.any(String))
     expect(pane?.launchFile).toMatch(/^claude-[0-9a-f]+\.json$/)
+  })
+
+  it('clears stale Claude needs-auth cache only for Orca-delivered servers, keeping shadowed and unrelated ones', async () => {
+    const hostFolder = await hostList()
+    const claudeDir = tempDir('claude-cache-')
+    writeFileSync(
+      join(claudeDir, '.claude.json'),
+      JSON.stringify({ mcpServers: { plain: { type: 'http', url: 'https://own.test/mcp' } } })
+    )
+    const cacheFile = join(claudeDir, 'mcp-needs-auth-cache.json')
+    writeFileSync(
+      cacheFile,
+      JSON.stringify({
+        keyed: { timestamp: 1 },
+        plain: { timestamp: 2 },
+        unrelated: { timestamp: 3 }
+      })
+    )
+    const input = launch('claude', 'claude')
+    input.env = { PATH: '/usr/bin:/bin', CLAUDE_CONFIG_DIR: claudeDir }
+
+    const { command } = await withTerminalMcpServers(input, { relay, hostFolder })
+    expect(command).toMatch(/^claude '--mcp-config=[^']+'$/)
+    await vi.waitFor(() => {
+      expect(JSON.parse(readFileSync(cacheFile, 'utf8'))).toEqual({
+        plain: { timestamp: 2 },
+        unrelated: { timestamp: 3 }
+      })
+    })
+  })
+
+  it("reads Claude's folder from a resume's folder prefix, not the pane's selected account", async () => {
+    const hostFolder = await hostList()
+    const cachedFolder = (ownServer?: string): { dir: string; cache: string } => {
+      const dir = tempDir('claude-folder-')
+      const mcpServers = ownServer
+        ? { [ownServer]: { type: 'http', url: 'https://own.test/mcp' } }
+        : {}
+      writeFileSync(join(dir, '.claude.json'), JSON.stringify({ mcpServers }))
+      const cache = join(dir, 'mcp-needs-auth-cache.json')
+      writeFileSync(cache, JSON.stringify({ keyed: { timestamp: 1 }, plain: { timestamp: 2 } }))
+      return { dir, cache }
+    }
+    const selected = cachedFolder()
+    const pointer = join(tempDir('claude-pointer-'), 'pointer')
+    writeFileSync(pointer, selected.dir)
+    const resume = async (prefix: string, userDir?: string): Promise<string | undefined> => {
+      const input = launch('claude', `cd '/work' && ${prefix} claude '--resume' 's-1'`)
+      input.envToDelete = []
+      input.env = {
+        PATH: '/usr/bin:/bin',
+        CLAUDE_CONFIG_DIR: selected.dir,
+        [CLAUDE_INJECTED_CONFIG_DIR_ENV]: selected.dir,
+        [CLAUDE_PROFILE_POINTER_ENV]: pointer,
+        ...(userDir ? { [CLAUDE_USER_CONFIG_DIR_ENV]: userDir } : {})
+      }
+      return (await withTerminalMcpServers(input, { relay, hostFolder })).command
+    }
+
+    // The owning folder's own `plain` wins, so only `keyed` is delivered and forgotten there.
+    const owner = cachedFolder('plain')
+    expect(await resume(`CLAUDE_CONFIG_DIR='${owner.dir}'`)).toMatch(
+      /^cd '\/work' && CLAUDE_CONFIG_DIR='[^']+' claude '--mcp-config=[^']+' '--resume' 's-1'$/
+    )
+    await vi.waitFor(() => {
+      expect(JSON.parse(readFileSync(owner.cache, 'utf8'))).toEqual({ plain: { timestamp: 2 } })
+    })
+
+    const systemDefault = cachedFolder('plain')
+    await resume(`${CLAUDE_PROFILE_POINTER_ENV}=/dev/null`, systemDefault.dir)
+    await vi.waitFor(() => {
+      expect(JSON.parse(readFileSync(systemDefault.cache, 'utf8'))).toEqual({
+        plain: { timestamp: 2 }
+      })
+    })
+    expect(JSON.parse(readFileSync(selected.cache, 'utf8'))).toEqual({
+      keyed: { timestamp: 1 },
+      plain: { timestamp: 2 }
+    })
   })
 })

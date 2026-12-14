@@ -244,6 +244,7 @@ export async function loadGitHistoryFromExecutor(
         'log',
         '--no-show-signature',
         '--no-color',
+        '--encoding=UTF-8',
         `--format=${GIT_HISTORY_COMMIT_FORMAT}`,
         '-z',
         '--topo-order',

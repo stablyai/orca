@@ -98,12 +98,12 @@ describe('automations --prompt', () => {
     )
   })
 
-  it('rejects a whitespace-only --prompt on edit', async () => {
+  it.each(['', ' \t\n'])('rejects a blank --prompt %j on edit', async (prompt) => {
     const client = new RuntimeClient('/unused', undefined, null, null, 'orca')
     vi.spyOn(client, 'call').mockRejectedValue(new Error('Unexpected runtime call'))
     const flags = new Map([
       ['id', 'automation'],
-      ['prompt', ' \t\n']
+      ['prompt', prompt]
     ])
 
     await expect(
@@ -134,5 +134,26 @@ describe('automations create --base-branch', () => {
 
     const createCall = call.mock.calls.find(([method]) => method === 'automation.create')
     expect(createCall?.[1]).toHaveProperty('baseBranch', expected)
+  })
+})
+
+describe('automations runs', () => {
+  it.each([
+    ['id', 'Missing value for --id'],
+    ['cursor', 'Missing value for --cursor'],
+    ['limit', 'Missing value for --limit.']
+  ])('rejects an empty --%s before reading any runs', async (option, message) => {
+    const client = new RuntimeClient('/unused', undefined, null, null, 'orca')
+    const call = vi.spyOn(client, 'call').mockRejectedValue(new Error('Unexpected runtime call'))
+
+    await expect(
+      AUTOMATION_HANDLERS['automations runs']({
+        flags: new Map([[option, '']]),
+        client,
+        cwd: '/unused',
+        json: true
+      })
+    ).rejects.toMatchObject({ code: 'invalid_argument', message })
+    expect(call).not.toHaveBeenCalled()
   })
 })

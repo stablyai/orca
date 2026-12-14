@@ -28,10 +28,67 @@ export function rejectsSingleDollarOpen(next: string | undefined): boolean {
   return isMathDelimiterSpace(next)
 }
 
-/** `$` and a number ending here is a price (`$5 or`, `$10;`, `$5?`), while `$5+2$` stays math. */
-export function endsDollarAmount(next: string | undefined): boolean {
-  return isMathDelimiterSpace(next) || (next !== undefined && '!):;?'.includes(next))
+/** A number ending at a space or `!):;?` (`$5 or`) is a price unless the body is TeX with no bare word. */
+export function isDollarAmount(body: string): boolean {
+  if (!/^[0-9][0-9.,]*[ \t\r\n!):;?]/.test(body)) {
+    return false
+  }
+  if (!/\\[a-zA-Z]|[\^_]/.test(body)) {
+    return true
+  }
+  const hasBareWord = dollarAmountWordScanner()
+  for (const char of body) {
+    if (hasBareWord(char)) {
+      return true
+    }
+  }
+  return false
 }
+
+/** Takes a `$` body one character at a time and returns true once it starts with an amount and has
+ *  a run of 3+ letters outside TeX commands and brace groups (an unclosed `{` runs to the end). */
+export function dollarAmountWordScanner(): (char: string) => boolean {
+  let lead: 'start' | 'number' | 'amount' | 'notAmount' = 'start'
+  let braces = 0
+  let command: 'none' | 'escape' | 'name' = 'none'
+  let letters = 0
+  return (char) => {
+    const code = char.charCodeAt(0)
+    if (lead !== 'amount') {
+      if (lead === 'start') {
+        lead = isDigit(code) ? 'number' : 'notAmount'
+      } else if (lead === 'number' && !isDigit(code) && char !== '.' && char !== ',') {
+        lead = isMathDelimiterSpace(char) || '!):;?'.includes(char) ? 'amount' : 'notAmount'
+      }
+      return false
+    }
+    if (command === 'escape') {
+      command = isAsciiLetter(code) ? 'name' : 'none'
+      return false
+    }
+    if (command === 'name') {
+      if (isAsciiLetter(code)) {
+        return false
+      }
+      command = 'none'
+    }
+    if (char === '\\') {
+      command = 'escape'
+    } else if (char === '{') {
+      braces++
+    } else if (char === '}' && braces > 0) {
+      braces--
+    } else if (braces === 0 && (isAsciiLetter(code) || (code > 127 && /\p{L}/u.test(char)))) {
+      letters++
+      return letters >= 3
+    }
+    letters = 0
+    return false
+  }
+}
+
+const isDigit = (code: number): boolean => code >= 48 && code <= 57
+const isAsciiLetter = (code: number): boolean => (code | 32) >= 97 && (code | 32) <= 122
 
 /** A single `$` closer after whitespace (`$5 + tax $`) or before a digit (`$3$4`) is no closer, so
  *  the opener stays text. Shell variables and prices (`$HOME and $PATH`) stay as written. */

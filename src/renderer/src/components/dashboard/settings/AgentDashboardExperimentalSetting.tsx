@@ -49,7 +49,12 @@ export function AgentDashboardExperimentalSetting({
             'auto.components.settings.ExperimentalPane.agentDashboard.toggleLabel',
             'Toggle Agent Dashboard'
           )}
-          onCheckedChange={() => updateSettings({ experimentalAgentDashboardPopout: !enabled })}
+          onCheckedChange={() =>
+            updateSettings({
+              experimentalAgentDashboardPopout: !enabled,
+              experimentalAgentDashboardEverEnabled: true
+            })
+          }
         />
       </div>
       {enabled && canOpenAgentDashboardPopout() ? (

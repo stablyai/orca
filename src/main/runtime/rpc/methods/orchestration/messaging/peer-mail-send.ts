@@ -1,6 +1,10 @@
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import type { OrchestrationEntryCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { prepareGroupPeerMailBinding } from '../../../../../bots/bot-group-peer-mail-binding'
+import {
+  sessionCallerOf,
+  type OrchestrationEntryCaller
+} from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { OrchestrationCompatibilityCallerAuthority } from '../../../../orchestration/terminal-authority/orchestration-compatibility-authority'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import {
@@ -67,6 +71,10 @@ export async function sendPeerMail(args: {
     )
   }
   const caller = peerMailLocalCaller({ ...args, from: params.from })
+  const bindGroupPeerMail = prepareGroupPeerMailBinding(
+    runtime,
+    sessionCallerOf(args.orchestrationCaller)?.sessionId
+  )
   const toBot =
     parseBotAddress(to) !== null || params.chat !== undefined || params.item !== undefined
   const server = await requirePeerMailServer(runtime, params.on, toBot, type)
@@ -95,6 +103,7 @@ export async function sendPeerMail(args: {
         ]
       : []
   const db = runtime.getOrchestrationDb()
+  await bindGroupPeerMail(id)
   if (type === 'question') {
     // Kept until its answer or notice comes back, so an unpair can tell the asker none will;
     // recorded first, so an answer pulled before delivery returns still settles it.

@@ -80,6 +80,25 @@ describe('sidebar and tab labels for brief-pointer prompts and legacy saved prom
     )
   })
 
+  it('recognizes brief-pointer prompts carrying a same-line trailing hint for sidebar and tab titles', () => {
+    const hinted = `${buildWindowsDispatchBriefPointer('ctx_7a1e3c9b4d2f', 'orca')} On Windows, re-run with escalated permissions.`
+    expect(getOrcaDispatchBriefPointerDispatchId(hinted)).toBe('ctx_7a1e3c9b4d2f')
+    expect(isOrcaDispatchPrompt(hinted)).toBe(true)
+    const compacted = compactDispatchPromptForStatus(
+      hinted,
+      AGENT_STATUS_MAX_FIELD_LENGTH,
+      normalizeSingleLine
+    )
+    expect(compacted).not.toBeNull()
+    expect(getOrcaDispatchBriefPointerDispatchId(compacted!)).toBe('ctx_7a1e3c9b4d2f')
+    expect(getAgentRowPrimaryText({ prompt: compacted!, orchestration: makeOrchestration() })).toBe(
+      'Fix Windows worker delivery'
+    )
+    expect(
+      generatedTabTitleForStatus({ prompt: compacted!, orchestration: makeOrchestration() }, {})
+    ).toEqual({ title: 'Fix Windows worker delivery', replaceExisting: true })
+  })
+
   it('preserves --dispatch <id> when compacting pointer prompts wrapped in pasted_content tags', () => {
     const pointer = buildWindowsDispatchBriefPointer('ctx_7a1e3c9b4d2f', 'orca')
     const wrapped = `${'<pasted_content id="1"> '.repeat(6)}${pointer}</pasted_content>`

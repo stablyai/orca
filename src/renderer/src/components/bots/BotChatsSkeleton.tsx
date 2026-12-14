@@ -8,9 +8,8 @@ export function BotChatsSkeleton({ toolbar = false }: { toolbar?: boolean }): Re
       <span className="sr-only">{t('bots.chats.loading', 'Loading chats…')}</span>
       <div aria-hidden="true">
         {toolbar ? (
-          <div className="flex items-center gap-1.5 px-0.5 pb-2">
-            <div className="h-7 min-w-0 flex-1 rounded-md bg-muted/60" />
-            <div className="h-7 w-20 shrink-0 rounded-md bg-muted/60 @max-[240px]:w-7" />
+          <div className="px-0.5 pb-2">
+            <div className="h-7 w-full rounded-md bg-muted/60" />
           </div>
         ) : null}
         {['w-24', 'w-32', 'w-20'].map((titleWidth) => (

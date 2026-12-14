@@ -12,6 +12,7 @@ async function callRuntimeEnvironmentOnce(args: {
   method: string
   params: unknown
   timeoutMs?: number
+  responseTimeoutMs?: number
   signal?: AbortSignal
   expectedEnvironmentPairingRevision?: number
   expectedEnvironmentRuntimeId?: string
@@ -32,7 +33,8 @@ async function callRuntimeEnvironmentOnce(args: {
       args.expectedEnvironmentPairingRevision,
       args.expectedEnvironmentRuntimeId,
       args.background,
-      args.wake
+      args.wake,
+      args.responseTimeoutMs
     )
   }
   return window.api.runtimeEnvironments.call({
@@ -40,6 +42,7 @@ async function callRuntimeEnvironmentOnce(args: {
     method: args.method,
     params: args.params,
     timeoutMs: args.timeoutMs,
+    ...(args.responseTimeoutMs !== undefined ? { responseTimeoutMs: args.responseTimeoutMs } : {}),
     expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision,
     expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId,
     ...(args.background ? { background: true } : {}),

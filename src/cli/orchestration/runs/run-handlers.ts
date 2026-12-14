@@ -2,15 +2,13 @@ import { abbreviateOrchestrationText } from '../../../shared/orchestration/orche
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { printOrchestrationResult } from '../agent-view'
-import {
-  getOptionalPositiveIntegerFlag,
-  getOptionalStringFlag,
-  getRequiredStringFlag
-} from '../../arguments/flags'
+import { getPresentStringFlag, getRequiredStringFlag } from '../../arguments/flags'
+import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { ORCHESTRATION_RUN_PAGE_LIMIT } from '../../../shared/orchestration/orchestration-run-pagination'
 import type { RunRemovedWork } from '../../../shared/orchestration/orchestration-removed-work'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { formatRemovedWorkListing, formatRunRemovedWorkLine } from './removed-work-format'
+import { followUpServerFlag } from '../../hosts/remote-server-selection'
 import { resolveCoordinatorTerminalHandle } from '../identity/terminal-identity'
 import { withReceiptNext } from '../receipt-next-text'
 import {
@@ -87,9 +85,9 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
     }>('orchestration.runList', {
       // A 100-Run first page costs an agent thousands of tokens; --full keeps today's page.
       limit:
-        getOptionalPositiveIntegerFlag(flags, 'limit') ??
+        getOptionalPositiveIntegerValueFlag(flags, 'limit') ??
         (flags.has('full') ? ORCHESTRATION_RUN_PAGE_LIMIT : RUN_LIST_DEFAULT_LIMIT),
-      cursor: getOptionalStringFlag(flags, 'cursor')
+      cursor: getPresentStringFlag(flags, 'cursor')
     })
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, {
@@ -118,7 +116,7 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
   },
 
   'orchestration run-show': async ({ flags, client, json }) => {
-    const cursor = getOptionalStringFlag(flags, 'cursor')
+    const cursor = getPresentStringFlag(flags, 'cursor')
     const removed = flags.has('removed') || cursor !== undefined
     const result = await client.call<{
       run: {
@@ -134,22 +132,23 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
       ...(removed ? { removed: true } : {}),
       ...(cursor ? { cursor } : {})
     })
+    const serverFlag = followUpServerFlag(flags)
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, {
         fields: (r) => ({ ...runFields(r.run), removedWork: r.removedWork }),
         text: (_, r) =>
           removed
-            ? formatRemovedWorkListing(r.run.id, r.removedWork, cursor)
-            : `${r.run.id}${r.run.legacy ? ' [legacy, inspect only]' : ''} ${r.run.objective}${formatRunRemovedWorkLine(r.run.id, r.removedWork)}`
+            ? formatRemovedWorkListing(r.run.id, r.removedWork, cursor, serverFlag)
+            : `${r.run.id}${r.run.legacy ? ' [legacy, inspect only]' : ''} ${r.run.objective}${formatRunRemovedWorkLine(r.run.id, r.removedWork, serverFlag)}`
       })
       return
     }
     printResult(result, json, (r) =>
       removed
-        ? formatRemovedWorkListing(r.run.id, r.removedWork, cursor)
+        ? formatRemovedWorkListing(r.run.id, r.removedWork, cursor, serverFlag)
         : `${r.run.id}${r.run.legacy ? ' [legacy, inspect only]' : ''} ${r.run.objective}\n` +
           `consumer generation ${r.run.consumer_generation}; created ${r.run.created_at}` +
-          `${formatRunRemovedWorkLine(r.run.id, r.removedWork)}`
+          `${formatRunRemovedWorkLine(r.run.id, r.removedWork, serverFlag)}`
     )
   }
 }

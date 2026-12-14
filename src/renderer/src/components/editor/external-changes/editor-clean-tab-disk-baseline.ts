@@ -1,7 +1,7 @@
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { isEditorContentUnchanged } from '../model-lifetime/buffer-text/editor-content-dirty-state'
+import { isEditorContentAtBaseline } from '../model-lifetime/buffer-text/editor-content-dirty-state'
 import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
 import type { FileContent } from '../loading/editor-panel-content-types'
 import {
@@ -16,17 +16,17 @@ import { notifyEditorFileCacheStale } from '../autosave/editor-autosave'
 function clearDraftUnlessWhitespaceOnly(
   state: AppState,
   tab: OpenFile,
-  diskContent: string,
+  disk: FileContent,
   diskSignature: string
 ): void {
   const draft = state.editorDrafts[tab.id]
   if (
     draft !== undefined &&
-    draft !== diskContent &&
     // Any disk change, even whitespace, outranks a preserved draft based on older bytes.
     tab.lastKnownDiskSignature === diskSignature &&
     tab.language === 'markdown' &&
-    isEditorContentUnchanged(draft, diskContent, true)
+    !isEditorContentAtBaseline(draft, disk, false) &&
+    isEditorContentAtBaseline(draft, disk, true)
   ) {
     return
   }
@@ -64,9 +64,9 @@ export function stampCleanTabDiskBaseline(
     }
     const moved = setEditorDiskBaseline(state, id, diskSignature)
     // Clean-model drafts are stale except Markdown trailing-whitespace differences against this exact disk version.
-    clearDraftUnlessWhitespaceOnly(state, loadedFile, result.content, diskSignature)
+    clearDraftUnlessWhitespaceOnly(state, loadedFile, result, diskSignature)
     for (const tab of moved) {
-      clearDraftUnlessWhitespaceOnly(state, tab, result.content, diskSignature)
+      clearDraftUnlessWhitespaceOnly(state, tab, result, diskSignature)
       notifyEditorFileCacheStale(tab.id)
     }
   } catch (err) {

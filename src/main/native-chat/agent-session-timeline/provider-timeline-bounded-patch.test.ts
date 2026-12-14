@@ -63,4 +63,14 @@ describe('boundedPatch', () => {
       expect(applyPatch(before, patch)).toBe(after)
     }
   })
+
+  it('writes a new file as the whole-file hunk an edit from empty gets, under a /dev/null side', () => {
+    const hunk = (patch: string): string => patch.slice(patch.indexOf('@@'))
+    for (const text of [numbered(3), `${numbered(3)}tail`, numbered(2000), numbered(20000)]) {
+      const patch = boundedPatch('notes.txt', null, text)
+      expect(patch.startsWith('--- /dev/null\n+++ notes.txt\n@@ -0,0 +1,')).toBe(true)
+      expect(hunk(patch)).toBe(hunk(boundedPatch('notes.txt', '', text)))
+      expect(applyPatch('', patch)).toBe(text)
+    }
+  })
 })

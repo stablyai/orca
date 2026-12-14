@@ -63,9 +63,12 @@ export type HeldWorker = {
   /** Today's outcome for this worker: its Dispatch fails and its coordinator hears it was lost. */
   fail: () => void
   /** The pane being started again in place, and the process it lost. */
+  skipContinue?: boolean
   inPlace?: { paneKey: string; lostIncarnation: string | null; timer: { cancel: () => void } }
   /** Offered to a person: its pane's new process takes the Dispatch, but nothing asks it to go on. */
   offered?: true
+  /** Replaced in place (account switch, MCP restart): does not enter startup-recovery's `resumed` set. */
+  replaced?: true
   /** A person's Resume waiting on this worker: told whether its agent came back. */
   settled?: (resumed: boolean) => void
   /** That Resume's answer, which a repeat Resume shares. */
@@ -74,18 +77,59 @@ export type HeldWorker = {
 
 export abstract class RestartResumeHolds {
   protected readonly held = new Map<string, HeldWorker>()
+  protected readonly heldByPaneKey = new Map<string, Set<string>>()
   private readonly reopening = new Set<string>()
   /** Dispatches this start resumed: the restart's own stop report leaves them to their new terminal. */
   protected readonly resumed = new Set<string>()
+
+  /** Marks an already-held in-place worker on `paneKey` so `continueResumedWorker` does not double-prompt. */
+  skipContinueForHeldPane(paneKey: string): void {
+    for (const worker of this.held.values()) {
+      if (worker.inPlace?.paneKey === paneKey) {
+        worker.skipContinue = true
+      }
+    }
+  }
+
+  reportRestingPane(paneKey: string): void {
+    void this.deps.reportResting(paneKey)
+  }
   private reopensRunning = 0
   private readonly reopenQueue: (() => void)[] = []
 
   constructor(protected readonly deps: TerminalWorkerRestartResumeDeps) {}
 
+  protected indexInPlaceHold(dispatchId: string, paneKey: string): void {
+    let ids = this.heldByPaneKey.get(paneKey)
+    if (!ids) {
+      ids = new Set()
+      this.heldByPaneKey.set(paneKey, ids)
+    }
+    ids.add(dispatchId)
+  }
+
+  protected removeHeld(dispatchId: string): HeldWorker | undefined {
+    const worker = this.held.get(dispatchId)
+    if (!worker) {
+      return undefined
+    }
+    this.held.delete(dispatchId)
+    const paneKey = worker.inPlace?.paneKey
+    if (paneKey) {
+      const ids = this.heldByPaneKey.get(paneKey)
+      if (ids) {
+        ids.delete(dispatchId)
+        if (ids.size === 0) {
+          this.heldByPaneKey.delete(paneKey)
+        }
+      }
+    }
+    return worker
+  }
+
   /** A person dismissed this worker: no resume of it settles later. */
   forget(dispatchId: string): void {
-    const worker = this.held.get(dispatchId)
-    this.held.delete(dispatchId)
+    const worker = this.removeHeld(dispatchId)
     worker?.inPlace?.timer.cancel()
     worker?.settled?.(false)
   }
@@ -190,20 +234,28 @@ export abstract class RestartResumeHolds {
     }
     // A Dispatch its coordinator settled meanwhile keeps that outcome.
     if (rebind && !rebindRestartedWorkerTerminal(db, { dispatchId, handle, ...authority })) {
-      this.held.delete(dispatchId)
+      this.removeHeld(dispatchId)
       worker.settled?.(false)
       if (!worker.inPlace) {
         await this.deps.closeTerminal(handle).catch(() => undefined)
       }
       return false
     }
-    this.held.delete(dispatchId)
+    this.removeHeld(dispatchId)
     // Still offered: the person's Resume decides whether it goes on.
     if (worker.offered) {
       return true
     }
-    this.resumed.add(dispatchId)
+    if (!worker.replaced) {
+      this.resumed.add(dispatchId)
+    }
     worker.settled?.(true)
+    if (worker.skipContinue) {
+      if (worker.claim.presence !== 'working') {
+        this.deps.decideHeldRest(dispatchId)
+      }
+      return true
+    }
     // A worker at rest or at a prompt was waiting already; only a cut turn is asked to go on.
     if (worker.claim.presence !== 'working') {
       // The restart's own pass skipped it while resuming: a report a wait held back goes out now.
@@ -221,11 +273,10 @@ export abstract class RestartResumeHolds {
   }
 
   protected giveUp(dispatchId: string): void {
-    const worker = this.held.get(dispatchId)
+    const worker = this.removeHeld(dispatchId)
     if (!worker) {
       return
     }
-    this.held.delete(dispatchId)
     worker.inPlace?.timer.cancel()
     worker.settled?.(false)
     console.warn('[orchestration] a terminal worker was not resumed after a restart', {

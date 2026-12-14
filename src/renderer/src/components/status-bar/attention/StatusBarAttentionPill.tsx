@@ -6,7 +6,6 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { agentCliUpdateHostTarget } from '@/store/slices/runtime-host-updates/agent-cli-updates'
 import { agentCliUpdateStartable } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
-import { requestSkillFreshnessUpdateDialog } from '../../skills/freshness/skill-freshness-update-dialog'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { runAgentCliUpdateRow, type AgentCliUpdateGroup } from '../updates/AgentCliUpdateList'
 import {
@@ -21,6 +20,7 @@ import {
   type AttentionPopoverActions
 } from './StatusBarAttentionPopover'
 import { useStatusBarAttention, type AttentionHost } from './use-status-bar-attention'
+import { openAttentionUpdate } from './attention-open-update'
 import type { RestartContinueAdmission } from '../../native-chat-recovery/offers/native-chat-restart-action-turn'
 
 function headlineIcon(headline: AttentionHeadline): React.ReactNode {
@@ -145,6 +145,7 @@ export type StatusBarAttentionHandlers = Readonly<{
   onOpenUpdate: (id: AttentionUpdateId) => void
   onUpdateCli: AttentionPopoverActions['onUpdateCli']
   onUpdateAllClis: () => void
+  onRetryFailedClis?: () => void
 }>
 
 export type HostAdmission = Readonly<{ key: string; admission: RestartContinueAdmission }>
@@ -242,7 +243,9 @@ function OpenablePill({
     onOpenUpdate: closing(handlers.onOpenUpdate),
     // Updating a CLI keeps the list open, as its own popover did, so progress stays in view.
     onUpdateCli: handlers.onUpdateCli,
-    onUpdateAllClis: handlers.onUpdateAllClis
+    onUpdateAllClis: handlers.onUpdateAllClis,
+    onRetryFailedClis: handlers.onRetryFailedClis,
+    onDismiss: () => setPopoverOpen(false)
   }
   const aria = attentionPillAria(headline, dot, t)
   const tooltip =
@@ -278,7 +281,7 @@ function OpenablePill({
                   <span
                     aria-hidden
                     data-attention-dot=""
-                    className="pointer-events-none absolute -end-0.5 -top-0.5 size-1.5 rounded-full bg-status-warning-text ring-1 ring-[var(--bg-titlebar,var(--card))]"
+                    className="pointer-events-none absolute -end-0.5 -top-0.5 size-1.5 rounded-full bg-status-warning-text ring-1 ring-background"
                   />
                 ) : null}
               </span>
@@ -311,12 +314,14 @@ function OpenablePill({
           }
         }}
         {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
+        tone="panel"
+        wheelScroll
         side="top"
         align="end"
         sideOffset={6}
         aria-label={t('statusBar.attention.popoverLabel', 'Agents and updates')}
         // Hidden, not closed, under a dialog it opened, so the dialog is never covered.
-        className={`w-80 max-w-[calc(100vw-1rem)] ${modalOpen ? 'invisible' : ''}`}
+        className={`w-[360px] max-w-[calc(100vw-1rem)] ${modalOpen ? 'invisible' : ''}`}
       >
         {/* Why a wrapper: the popover owns its own styling; the scroll box lives inside it. */}
         <div className="max-h-[min(32rem,var(--radix-popover-content-available-height))] overflow-y-auto scrollbar-sleek">
@@ -352,17 +357,6 @@ export function StatusBarAttentionPillPresenter({
   ) : null
 }
 
-function openUpdate(id: AttentionUpdateId): void {
-  const state = useAppStore.getState()
-  if (id === 'app') {
-    state.setUpdateCardCollapsed(false)
-  } else if (id === 'servers') {
-    state.setRemoteServerUpdateDialogOpen(true)
-  } else {
-    requestSkillFreshnessUpdateDialog()
-  }
-}
-
 function startHost(
   host: AttentionHost | undefined,
   pick: (summary: AttentionHost['summary']) => readonly string[]
@@ -396,12 +390,18 @@ export function attentionHandlers(
           key: host.key,
           admission: startHost(host, (summary) => summary.pendingIds)
         })),
-    onOpenUpdate: openUpdate,
+    onOpenUpdate: (id) => openAttentionUpdate(id),
     onUpdateCli: runAgentCliUpdateRow,
     onUpdateAllClis: () => {
       cliGroups
         .flatMap((group) => group.rows)
-        .filter(agentCliUpdateStartable)
+        .filter((row) => agentCliUpdateStartable(row) && row.run?.phase !== 'failed')
+        .forEach(runAgentCliUpdateRow)
+    },
+    onRetryFailedClis: () => {
+      cliGroups
+        .flatMap((group) => group.rows)
+        .filter((row) => row.run?.phase === 'failed')
         .forEach(runAgentCliUpdateRow)
     }
   }

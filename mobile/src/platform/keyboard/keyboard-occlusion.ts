@@ -96,6 +96,11 @@ export function currentSoftKeyboardHeight(): number {
   return Keyboard.metrics()?.height ?? 0
 }
 
+// Native keyboard events always report a height; the web sibling returns null when zoom hides it.
+export function measuredSoftKeyboardHeight(): number | null {
+  return currentSoftKeyboardHeight()
+}
+
 export function useKeyboardOcclusion(): number {
   return useSoftKeyboard().height
 }

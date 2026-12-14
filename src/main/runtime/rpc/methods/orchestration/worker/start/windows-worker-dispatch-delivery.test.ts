@@ -172,7 +172,7 @@ describe('Windows worker dispatch brief pointer launch and delivery', () => {
       return runtime
     }
 
-    // Fresh native Windows launch for codex (packaged build -> orca, dev build -> orca-dev)
+    // Fresh native Windows launch for claude (packaged build -> orca, dev build -> orca-dev)
     vi.spyOn(appEnvironment, 'hasAppEnvironment').mockReturnValue(true)
     vi.spyOn(appEnvironment, 'getAppEnvironment').mockReturnValue({
       ...appEnvironment.getAppEnvironment(),
@@ -182,7 +182,7 @@ describe('Windows worker dispatch brief pointer launch and delivery', () => {
       resolveWindowsWorkerStartupPrompt({
         runtime: baseRuntime(),
         dispatchId: DISPATCH_ID,
-        agent: 'codex',
+        agent: 'claude',
         mode: TERMINAL_MODE,
         reusesTerminal: false,
         retainedChat: false,
@@ -197,7 +197,7 @@ describe('Windows worker dispatch brief pointer launch and delivery', () => {
       resolveWindowsWorkerStartupPrompt({
         runtime: baseRuntime(),
         dispatchId: DISPATCH_ID,
-        agent: 'codex',
+        agent: 'claude',
         mode: TERMINAL_MODE,
         reusesTerminal: false,
         retainedChat: false,
@@ -207,6 +207,22 @@ describe('Windows worker dispatch brief pointer launch and delivery', () => {
         platform: 'win32'
       })
     ).resolves.toBe(EXPECTED_DEV_POINTER)
+
+    // Codex launches bare and receives the pointer via paste: its startup color-query reply would interrupt an argv-started turn
+    await expect(
+      resolveWindowsWorkerStartupPrompt({
+        runtime: baseRuntime(),
+        dispatchId: DISPATCH_ID,
+        agent: 'codex',
+        mode: TERMINAL_MODE,
+        reusesTerminal: false,
+        retainedChat: false,
+        resolvedWorktree: { id: 'repo_1::C:\\Users\\alice\\repo', repoId: 'repo_1' },
+        creationTarget: undefined,
+        devMode: false,
+        platform: 'win32'
+      })
+    ).resolves.toBeUndefined()
 
     // stdin-after-start agent (muse) launches bare and receives pointer via paste
     await expect(
@@ -229,7 +245,7 @@ describe('Windows worker dispatch brief pointer launch and delivery', () => {
       resolveWindowsWorkerStartupPrompt({
         runtime: baseRuntime(),
         dispatchId: DISPATCH_ID,
-        agent: 'codex',
+        agent: 'claude',
         mode: TERMINAL_MODE,
         reusesTerminal: true,
         retainedChat: false,
@@ -246,7 +262,7 @@ describe('Windows worker dispatch brief pointer launch and delivery', () => {
         resolveWindowsWorkerStartupPrompt({
           runtime: baseRuntime(),
           dispatchId: DISPATCH_ID,
-          agent: 'codex',
+          agent: 'claude',
           mode: TERMINAL_MODE,
           reusesTerminal: false,
           retainedChat: false,
@@ -263,7 +279,7 @@ describe('Windows worker dispatch brief pointer launch and delivery', () => {
       resolveWindowsWorkerStartupPrompt({
         runtime: baseRuntime({ worktreePath: '\\\\wsl$\\Ubuntu\\home\\alice\\repo' }),
         dispatchId: DISPATCH_ID,
-        agent: 'codex',
+        agent: 'claude',
         mode: TERMINAL_MODE,
         reusesTerminal: false,
         retainedChat: false,
@@ -282,7 +298,7 @@ describe('Windows worker dispatch brief pointer launch and delivery', () => {
       resolveWindowsWorkerStartupPrompt({
         runtime: baseRuntime({ terminalWindowsShell: 'wsl.exe' }),
         dispatchId: DISPATCH_ID,
-        agent: 'codex',
+        agent: 'claude',
         mode: TERMINAL_MODE,
         reusesTerminal: false,
         retainedChat: false,
@@ -298,7 +314,7 @@ describe('Windows worker dispatch brief pointer launch and delivery', () => {
       resolveWindowsWorkerStartupPrompt({
         runtime: baseRuntime({ connectionId: 'ssh_1' }),
         dispatchId: DISPATCH_ID,
-        agent: 'codex',
+        agent: 'claude',
         mode: TERMINAL_MODE,
         reusesTerminal: false,
         retainedChat: false,
@@ -425,7 +441,7 @@ describe('Windows worker dispatch brief pointer launch and delivery', () => {
       maxDepth: 4,
       taskSpec: 'Verify fresh launch arg delivery',
       taskRunId: run.id,
-      startOptions: { agent: 'codex' },
+      startOptions: { agent: 'claude' },
       runtimeEpoch: 'epoch_1'
     })
     const { task, dispatch } = started
@@ -463,7 +479,7 @@ describe('Windows worker dispatch brief pointer launch and delivery', () => {
       db,
       dispatchId: dispatch.id,
       handle: 'term_worker',
-      agent: 'codex',
+      agent: 'claude',
       requestId: 'req_carried'
     })
     const effects: WorkerEffect[] = []
@@ -479,12 +495,12 @@ describe('Windows worker dispatch brief pointer launch and delivery', () => {
       coordinatorHandle: 'term_coord',
       devMode: false,
       requestId: 'req_carried',
-      agent: 'codex',
-      launchedAgent: 'codex',
+      agent: 'claude',
+      launchedAgent: 'claude',
       startupPromptCarried: true,
       carriedPromptDelivery: carried.promptDelivery(),
       setupReceipt: EXISTING_WORKTREE_SETUP,
-      launchReceipt: createWorkerLaunchReceipt({ agent: 'codex' }),
+      launchReceipt: createWorkerLaunchReceipt({ agent: 'claude' }),
       mode: TERMINAL_MODE,
       timeoutMs: 10_000,
       readinessDeadline: FIXED_TEST_TIME_MS + 10_000,
@@ -508,7 +524,7 @@ describe('Windows worker dispatch brief pointer launch and delivery', () => {
     vi.useFakeTimers()
     vi.setSystemTime(FIXED_TEST_TIME_MS)
 
-    const createCarriedFixture = (agent: 'pi' | 'codex') => {
+    const createCarriedFixture = (agent: 'pi' | 'claude') => {
       const db = new OrchestrationDb(':memory:')
       openDbs.push(db)
       const run = db.createRun({
@@ -693,45 +709,45 @@ describe('Windows worker dispatch brief pointer launch and delivery', () => {
     })
     expect(piHung.db.getWorkerDispatch(piHung.dispatch.id)?.last_error).toContain('10 min')
 
-    // 3. Hook agent (Codex): mid-turn Codex never reaches tui-idle, yet real observeTerminalAgentPrompt settles immediately on working hook.
-    const codexReady = createCarriedFixture('codex')
-    const codexReadyPromise = codexReady.runHandOver()
+    // 3. Hook agent (Claude): mid-turn Claude never reaches tui-idle, yet real observeTerminalAgentPrompt settles immediately on working hook.
+    const claudeReady = createCarriedFixture('claude')
+    const claudeReadyPromise = claudeReady.runHandOver()
     await vi.advanceTimersByTimeAsync(100)
-    codexReady.setHookWorking()
+    claudeReady.setHookWorking()
     await vi.advanceTimersByTimeAsync(100)
-    expect(await codexReadyPromise).toMatchObject({ state: 'ready', turnStart: 'observed' })
-    expect(codexReady.sendSpy).not.toHaveBeenCalled()
+    expect(await claudeReadyPromise).toMatchObject({ state: 'ready', turnStart: 'observed' })
+    expect(claudeReady.sendSpy).not.toHaveBeenCalled()
 
-    // 4. Hook agent (Codex) that never starts a turn or fetches brief: never ready at spawn, enters awaiting_agent, then fails at 10 min.
-    const codexHung = createCarriedFixture('codex')
-    const codexHungPromise = codexHung.runHandOver()
+    // 4. Hook agent (Claude) that never starts a turn or fetches brief: never ready at spawn, enters awaiting_agent, then fails at 10 min.
+    const claudeHung = createCarriedFixture('claude')
+    const claudeHungPromise = claudeHung.runHandOver()
     await vi.advanceTimersByTimeAsync(10_000)
-    expect(await codexHungPromise).toMatchObject({ state: 'starting', stage: 'awaiting_agent' })
+    expect(await claudeHungPromise).toMatchObject({ state: 'starting', stage: 'awaiting_agent' })
     await vi.advanceTimersByTimeAsync(10 * 60_000)
-    expect(codexHung.db.getWorkerDispatch(codexHung.dispatch.id)).toMatchObject({
+    expect(claudeHung.db.getWorkerDispatch(claudeHung.dispatch.id)).toMatchObject({
       state: 'failed',
       stage: 'agent_readiness'
     })
-    expect(codexHung.db.getWorkerDispatch(codexHung.dispatch.id)?.last_error).toContain('10 min')
+    expect(claudeHung.db.getWorkerDispatch(claudeHung.dispatch.id)?.last_error).toContain('10 min')
 
-    // 5. Hook agent (Codex) where brief fetch wins before turn-start poll: releases the carried registration so a later hook-only send still observes its turn start.
-    const codexBriefWins = createCarriedFixture('codex')
-    const codexBriefPromise = codexBriefWins.runHandOver()
-    codexBriefWins.db.recordDispatchBriefFetched(codexBriefWins.dispatch.id)
-    expect(await codexBriefPromise).toMatchObject({ state: 'ready', turnStart: 'observed' })
+    // 5. Hook agent (Claude) where brief fetch wins before turn-start poll: releases the carried registration so a later hook-only send still observes its turn start.
+    const claudeBriefWins = createCarriedFixture('claude')
+    const claudeBriefPromise = claudeBriefWins.runHandOver()
+    claudeBriefWins.db.recordDispatchBriefFetched(claudeBriefWins.dispatch.id)
+    expect(await claudeBriefPromise).toMatchObject({ state: 'ready', turnStart: 'observed' })
 
-    const followUpPrompt = codexBriefWins.runtime.registerCarriedLaunchPromptDelivery(
+    const followUpPrompt = claudeBriefWins.runtime.registerCarriedLaunchPromptDelivery(
       'term_worker',
-      'codex',
+      'claude',
       'req_followup_after_brief'
     )
     expect(followUpPrompt).toBeDefined()
-    const observeFollowUp = codexBriefWins.runtime.observeTerminalAgentPrompt(
+    const observeFollowUp = claudeBriefWins.runtime.observeTerminalAgentPrompt(
       'term_worker',
       followUpPrompt!,
       1_000
     )
-    codexBriefWins.setHookOnlyWorking()
+    claudeBriefWins.setHookOnlyWorking()
     await vi.advanceTimersByTimeAsync(100)
     expect(await observeFollowUp).toMatchObject({
       requestId: 'req_followup_after_brief',

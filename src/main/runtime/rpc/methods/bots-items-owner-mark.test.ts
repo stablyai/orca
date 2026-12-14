@@ -8,7 +8,7 @@ import {
 } from '../../../../shared/bots/bot-item-activity-marks'
 import type { BotItemStatus } from '../../../../shared/bots/bot-items'
 import { BotItemsStore } from '../../../bots/bot-items-store'
-import { ProducerRevision } from '../../sidebar-inputs/producer-revision'
+import { BotItemWriteRevisions } from '../../../bots/bot-item-write-revisions'
 import type { RpcContext } from '../core'
 import {
   BOT_ITEM_MARK_FACTS_TIMEOUT_MS,
@@ -44,7 +44,7 @@ let readAnswer: { kind: 'rows' } | { kind: 'fails' } | { kind: 'held'; until: Pr
 let reads: number
 /** What the bot write waits on first: the controller's other writes queued ahead of it. */
 let beforeUpdate: (() => Promise<void>) | null
-let itemsHost: { store: () => unknown; itemWrites: ProducerRevision }
+let itemsHost: { store: () => unknown; itemWrites: BotItemWriteRevisions }
 
 function fact(uid: string, othersLast: number, overrides: Partial<Facts> = {}): Facts {
   return {
@@ -59,7 +59,7 @@ function fact(uid: string, othersLast: number, overrides: Partial<Facts> = {}): 
 
 /** The owner writes an item, as the items host sends it: counted before it reaches the store. */
 function writeItem(item: Facts): void {
-  itemsHost.itemWrites.bump()
+  itemsHost.itemWrites.sent('set', [item.uid])
   items.set(item.uid, item)
 }
 
@@ -80,7 +80,7 @@ function itemsHostFake(): typeof itemsHost {
       return rows
     }
   }
-  return { store: () => store, itemWrites: new ProducerRevision() }
+  return { store: () => store, itemWrites: new BotItemWriteRevisions() }
 }
 
 function context(): RpcContext {
@@ -130,7 +130,7 @@ afterEach(() => {
 })
 
 it("drops a gone item's marks and a passed unread, keeping what still decides a row", async () => {
-  items.set('asking', fact('asking', 5))
+  items.set('asking', fact('asking', 5, { lastActivityAt: NOW - 6 * 86_400_000 }))
   items.set('moved', fact('moved', 9))
   items.set('answered', fact('answered', 7, { status: 'working' }))
   // Marked read again at the same event after a clear: as it was before, and still current.
@@ -175,6 +175,21 @@ it('keeps an unread mark on an item another device un-snoozed, which a stale win
   hostMarks = { x: { unread: 6 }, y: { unread: 6 } }
   await mark.handler({ botId: BOT, marks: {}, prune: ['x', 'y'] }, context())
   expect(hostMarks).toEqual({ x: { unread: 6 } })
+})
+
+it('keeps cleared rows hidden when old unread items fill the mark cap', async () => {
+  const unread = Array.from(
+    { length: BOT_ITEM_ACTIVITY_MARKS_PER_BOT - 1 },
+    (_, index) => [`unread-${index}`, { unread: 5 }] as const
+  )
+  hostMarks = { oldClear: { cleared: 3 }, ...Object.fromEntries(unread) }
+
+  await mark.handler({ botId: BOT, marks: { newClear: { cleared: 6 } } }, context())
+
+  expect(hostMarks.oldClear).toEqual({ cleared: 3 })
+  expect(hostMarks.newClear).toEqual({ cleared: 6 })
+  expect(hostMarks['unread-0']).toBeUndefined()
+  expect(Object.keys(hostMarks)).toHaveLength(BOT_ITEM_ACTIVITY_MARKS_PER_BOT)
 })
 
 it("keeps a read the bot's cursor covers while its item still needs you", async () => {

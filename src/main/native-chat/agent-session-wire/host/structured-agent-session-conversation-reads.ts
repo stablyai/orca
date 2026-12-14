@@ -1,3 +1,4 @@
+import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
 import { agentSessionLeaseOwnerVerdict } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { holdStructuredMailSources } from '../observations/structured-agent-session-mail-sources'
 import {
@@ -5,7 +6,9 @@ import {
   structuredAgentSessionCatalogScopeOwned
 } from '../options/structured-agent-session-catalog-reads'
 import { revealStructuredAgentSession } from './structured-agent-session-reveal'
+import { refreshOpenStructuredAgentSessionAtRestHistory } from './structured-agent-session-at-rest-history-refresh'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
+import type { AgentSessionSubscribeInput } from '../publication/subscribers/agent-session-subscribe-input'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAttentionRead } from '../../../../shared/agent-session/view/agent-session-attention'
@@ -38,10 +41,13 @@ type ReadContext = {
   sessions: Map<string, StructuredAgentSessionHostSession>
   serialize: <T>(id: string, task: () => Promise<T>) => Promise<T>
   seal: (id: string) => void
-  readCommands: StructuredAgentSessionClientDelivery['readCommandsSettled']
+  clientDelivery: Pick<
+    StructuredAgentSessionClientDelivery,
+    'readCommandsSettled' | 'subscribers' | 'readChildWork' | 'backgroundWork'
+  >
   conversation: (id: string) => Promise<StructuredAgentSessionHostSession>
   publishStatus: (id: string) => void
-  runtimeState: Pick<StructuredAgentSessionHostRuntimeState, 'startFlights'>
+  runtimeState: Pick<StructuredAgentSessionHostRuntimeState, 'startFlights' | 'currentEventSink'>
 }
 
 /** Readers share the conversation owner; inventory never founds a journal or prepares a provider. */
@@ -75,6 +81,18 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       )
     }
   }))
+  const refreshOpenAtRest = (sessionId: string): Promise<void> => {
+    const { deps, sessions, runtimeState } = context()
+    return refreshOpenStructuredAgentSessionAtRestHistory(
+      { deps, sessions, isStarting: (sid) => runtimeState.startFlights.has(sid) },
+      sessionId
+    )
+  }
+  const openForReveal = async (sessionId: string): Promise<StructuredAgentSessionHostSession> => {
+    const opened = await context().conversation(sessionId)
+    await refreshOpenAtRest(sessionId)
+    return opened
+  }
   const journalOf = async (id: string) => (await context().conversation(id)).journal
   return {
     currentWorkAtRest: async (sessionId: string) => {
@@ -91,7 +109,7 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     /** Opened at rest; pending prompts wait only while the conversation can answer them. */
     agentReadPage: async (sessionId: string, limit: number): Promise<AgentReadJournalPage> => {
       const journal = await journalOf(sessionId)
-      const { deps, sessions } = context()
+      const { deps, sessions, runtimeState } = context()
       const work = await hostStructuredAgentSessionCurrentWork(
         { store: deps.store, sessions },
         sessionId
@@ -100,7 +118,8 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       const page = await readAgentJournalPage(
         journal,
         { sessionId, limit },
-        (itemId) => actionable?.has(itemId) ?? true
+        (itemId) => actionable?.has(itemId) ?? true,
+        (readers) => runtimeState.currentEventSink(sessionId)?.liveText(readers) ?? []
       )
       const record = deps.store.getRecord(sessionId)
       const session = sessions.get(sessionId)
@@ -191,14 +210,19 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
         messageId
       ),
     readCommands: (id: string, commandsOnRequest = false) =>
-      context().readCommands(id, commandsOnRequest),
+      context().clientDelivery.readCommandsSettled(id, commandsOnRequest),
     supportsCreate: (location: AgentSessionExecutionLocation, agent: string) =>
       providerSupport.adapterSupportsCreate(context().deps.adapter, location, agent),
     knownAgentIds: () => providerSupport.knownAgentIds(context().deps),
-    revealSession: (id: string) => {
-      const { deps, conversation } = context()
-      return revealStructuredAgentSession(deps, id, conversation)
+    subscribe: async (
+      input: AgentSessionSubscribeInput,
+      background: { subscribe: (input: AgentSessionSubscribeInput) => Promise<() => void> }
+    ): Promise<() => void> => {
+      const unsubscribe = await background.subscribe(input)
+      void refreshOpenAtRest(input.sessionId)
+      return unsubscribe
     },
+    revealSession: (id: string) => revealStructuredAgentSession(context().deps, id, openForReveal),
     sessionAgent: (id: string) => context().deps.store.getConversation(id)?.provider ?? null,
     /** After an out-of-turn options write, so an open tab re-reads the chat's options. */
     publishStatus: (id: string) => context().publishStatus(id),
@@ -221,6 +245,19 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     agentStarting: (id: string): boolean => {
       const { runtimeState, sessions } = context()
       return runtimeState.startFlights.has(id) || sessions.get(id)?.child?.phase === 'starting'
+    },
+    hasRunningAgent: (agent: string): boolean => {
+      const { runtimeState, sessions, deps } = context()
+      const matches = (id: string) => {
+        const provider = deps.store.getConversation(id)?.provider
+        return !provider || optionCatalogAgent(provider) === optionCatalogAgent(agent)
+      }
+      for (const [id, session] of sessions) {
+        if (session.child && matches(id)) {
+          return true
+        }
+      }
+      return runtimeState.startFlights.startingSessionIds().some(matches)
     },
     /** Its agent is attached, or a start is under way. */
     agentRunning: (id: string): boolean => {
@@ -257,6 +294,13 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     },
     /** A cancelled start's provider work, including releasing what it acquired, has ended. */
     startAttemptsEnded: (id: string) => context().runtimeState.startFlights.attemptsEnded(id),
-    onSessionsHeld: (listener: () => void) => context().deps.store.onHeldChange(listener)
+    onSessionsHeld: (listener: () => void) => context().deps.store.onHeldChange(listener),
+    subscriberCount: (id: string) => context().clientDelivery.subscribers.subscriberCount(id),
+    readChildWork: (id: string) => context().clientDelivery.readChildWork(id),
+    readBackgroundWork: (id: string) => context().clientDelivery.backgroundWork.read(id),
+    subscribeBackgroundWork: (
+      fn: Parameters<StructuredAgentSessionClientDelivery['backgroundWork']['subscribe']>[0],
+      id?: string
+    ) => context().clientDelivery.backgroundWork.subscribe(fn, id)
   }
 }

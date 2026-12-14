@@ -11,7 +11,10 @@ import {
   sameAiVaultSessionTitle
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-title'
 import type { AppState } from '@/store/types'
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  runtimeHostStatusEntry,
+  type RuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
   readRecordChanges,
   readTabMapChanges
@@ -31,7 +34,9 @@ function runtimeHasCapability(
   capability: string
 ): boolean {
   return Boolean(
-    lastVerifiedRuntimeStatus(statuses.get(environmentId))?.capabilities?.includes(capability)
+    lastVerifiedRuntimeStatus(
+      runtimeHostStatusEntry(statuses, environmentId)
+    )?.capabilities?.includes(capability)
   )
 }
 

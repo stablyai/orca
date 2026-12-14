@@ -1,6 +1,7 @@
 import { useEffect, type RefObject } from 'react'
 import { useAppStore } from '@/store/index'
 import { matchesPendingEditorFocusRequest } from './pending-editor-focus-request'
+import { appStoreActions } from '@/store/actions'
 
 export type ViewerFocusPane = { file: { id: string; worktreeId: string }; viewStateId: string }
 
@@ -22,7 +23,7 @@ export function useViewerPendingFocus(
       ? s.pendingEditorFocusRequest
       : null
   )
-  const consumeEditorFocusRequest = useAppStore((s) => s.consumeEditorFocusRequest)
+  const consumeEditorFocusRequest = appStoreActions.consumeEditorFocusRequest
 
   useEffect(() => {
     if (!request) {
