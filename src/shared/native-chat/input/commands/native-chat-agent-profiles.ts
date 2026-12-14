@@ -159,7 +159,8 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     keepsScannedSkills: true,
     expandsSlashCommandsFromText: true
   },
-  // Orca knows no Qoder CN skill folders yet; live sessions report their own commands.
+  // Orca knows no Qoder skill folders yet; live sessions report their own commands.
+  qoder: null,
   'qoder-cn': null
 }
 

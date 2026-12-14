@@ -133,6 +133,12 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     installCommand: 'npm install -g @deepseek-ai/dsh'
   },
   {
+    agent: 'qoder',
+    loginCommand: ['qodercli', 'login'],
+    installCommand: 'curl -fsSL https://qoder.com/install | bash',
+    windowsInstallScript: 'https://qoder.com/install.ps1'
+  },
+  {
     agent: 'qoder-cn',
     loginCommand: ['qoderclicn'],
     slashCommand: '/login',
