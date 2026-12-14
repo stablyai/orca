@@ -14,7 +14,7 @@ import {
 export async function requestAntigravitySelect(
   client: RpcClient,
   accountId: string,
-  /** The host keeps running agy; older hosts reject the field. */
+  /** The host applies its running-work rule without asking; older hosts reject the field. */
   headless = false
 ): Promise<AntigravityAccountState> {
   return selectAntigravityAccount.interpret(
@@ -70,7 +70,8 @@ export type AntigravityChatAccounts = {
 
 export function antigravityChatAccounts(
   client: RpcClient,
-  sessionId: string
+  sessionId: string,
+  headless = false
 ): AntigravityChatAccounts {
   return {
     list: async () =>
@@ -85,7 +86,7 @@ export function antigravityChatAccounts(
         { sessionId }
       )
       return options.canSwitchAntigravityAccount === true
-        ? requestAntigravitySelect(client, accountId)
+        ? requestAntigravitySelect(client, accountId, headless)
         : null
     }
   }

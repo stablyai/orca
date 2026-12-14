@@ -201,9 +201,9 @@ export function useMobileNativeChatUsageLimit(
   const agyAccounts = useMemo(
     () =>
       client && sessionId && hostSupport?.phoneProviderAccountSwitch === true
-        ? antigravityChatAccounts(client, sessionId)
+        ? antigravityChatAccounts(client, sessionId, hostSupport.manualAccountSwitch === true)
         : null,
-    [client, sessionId, hostSupport?.phoneProviderAccountSwitch]
+    [client, sessionId, hostSupport?.phoneProviderAccountSwitch, hostSupport?.manualAccountSwitch]
   )
   return useMemo(() => {
     if (turnItemId === null) {
