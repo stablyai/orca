@@ -49,9 +49,60 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 {{- .Values.networkPolicy.coordinatorCIDR -}}
 {{- else if regexMatch "^[0-9]{1,3}(\\.[0-9]{1,3}){3}$" .Values.coordinator.address -}}
 {{- printf "%s/32" .Values.coordinator.address -}}
+{{- else if contains ":" .Values.coordinator.address -}}
+{{- printf "%s/128" .Values.coordinator.address -}}
 {{- else -}}
-{{- fail "networkPolicy.coordinatorCIDR is required when coordinator.address is not an IPv4 address" -}}
+{{- fail "networkPolicy.coordinatorCIDR is required when coordinator.address is not an IP address" -}}
 {{- end -}}
+{{- end -}}
+
+{{/* Egress of every pool pod under the NetworkPolicy: coordinator, DNS, public internet, gateway, extras. */}}
+{{- define "orca-worker-pool.egressRules" -}}
+- to:
+    - ipBlock:
+        cidr: {{ include "orca-worker-pool.coordinatorCIDR" . }}
+  ports:
+    - protocol: TCP
+      port: {{ .Values.coordinator.port }}
+- to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: {{ .Values.networkPolicy.dns.namespace }}
+      podSelector:
+        matchLabels:
+          {{- toYaml .Values.networkPolicy.dns.podLabels | nindent 10 }}
+  ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
+{{- if .Values.networkPolicy.allowPublicEgress }}
+# Private, carrier-grade NAT and link-local (cloud metadata) ranges stay closed.
+- to:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+        except:
+          - 10.0.0.0/8
+          - 172.16.0.0/12
+          - 192.168.0.0/16
+          - 100.64.0.0/10
+          - 169.254.0.0/16
+{{- end }}
+{{- with .Values.networkPolicy.credentialGateway }}
+{{- if .cidr }}
+- to:
+    - ipBlock:
+        cidr: {{ .cidr }}
+  ports:
+    - protocol: TCP
+      port: {{ required "networkPolicy.credentialGateway.port is required with its cidr" (.port | int | default nil) }}
+{{- end }}
+{{- end }}
+{{- range .Values.networkPolicy.extraEgressCIDRs }}
+- to:
+    - ipBlock:
+        cidr: {{ . }}
+{{- end }}
 {{- end -}}
 
 {{- define "orca-worker-pool.probe" -}}

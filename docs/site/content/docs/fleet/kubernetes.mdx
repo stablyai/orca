@@ -118,13 +118,16 @@ The chart sets a PodDisruptionBudget (`maxUnavailable: 1`), so node drains take 
 
 ## Network policy
 
-The chart can add a NetworkPolicy (`networkPolicy.enabled: true`). By default it allows DNS, the coordinator (`coordinator.address/32`) and public egress except private ranges, because agents call model, git and package hosts. On demand, also allow the Kubernetes API for the manager:
+The chart adds a NetworkPolicy by default. Worker pods may reach DNS, the coordinator (`coordinator.address/32`) and public addresses, because agents call model, git and package hosts. Private ranges and the cloud metadata endpoint (`169.254.169.254`) stay closed, so agent code cannot reach other in-cluster services or the node's cloud credentials. Your cluster's network plugin must enforce NetworkPolicy for this to hold.
+
+On demand, the manager runs no agents and is left without a policy unless you name the Kubernetes API address. It then gets the same rules plus the API:
 
 ```yaml
 networkPolicy:
-  enabled: true
   apiServerCIDR: <API server address>/32
 ```
+
+To opt out, set `networkPolicy.enabled: false`.
 
 To let pods reach only the coordinator, set `allowPublicEgress: false` and route model, git and npm traffic through the [credential gateway](/docs/fleet/trust-and-logins#credential-gateway). Add `extraEgressCIDRs` for anything else they must reach.
 

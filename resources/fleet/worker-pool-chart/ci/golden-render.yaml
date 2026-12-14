@@ -11,10 +11,13 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: orca-worker-pool-0.1.0
 spec:
+  # The pods that run agents; the on-demand manager has its own policy below.
   podSelector:
     matchLabels:
       app.kubernetes.io/name: orca-worker
       app.kubernetes.io/instance: example
+    matchExpressions:
+      - {key: app.kubernetes.io/component, operator: NotIn, values: [manager]}
   # Members dial out; nothing dials in.
   policyTypes:
     - Ingress
@@ -38,6 +41,7 @@ spec:
           port: 53
         - protocol: TCP
           port: 53
+    # Private, carrier-grade NAT and link-local (cloud metadata) ranges stay closed.
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0
@@ -56,7 +60,6 @@ spec:
     - to:
         - ipBlock:
             cidr: 10.0.1.0/24
-
 ---
 # Source: orca-worker-pool/templates/pdb.yaml
 apiVersion: policy/v1
@@ -76,7 +79,6 @@ spec:
     matchLabels:
       app.kubernetes.io/name: orca-worker
       app.kubernetes.io/instance: example
-
 ---
 # Source: orca-worker-pool/templates/serviceaccount.yaml
 apiVersion: v1
@@ -90,7 +92,6 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: orca-worker-pool-0.1.0
 automountServiceAccountToken: false
-
 ---
 # Source: orca-worker-pool/templates/statefulset.yaml
 apiVersion: apps/v1

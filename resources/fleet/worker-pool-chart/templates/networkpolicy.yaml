@@ -6,66 +6,27 @@ metadata:
   labels:
     {{- include "orca-worker-pool.labels" . | nindent 4 }}
 spec:
+  # The pods that run agents; the on-demand manager has its own policy below.
   podSelector:
     matchLabels:
       {{- include "orca-worker-pool.selectorLabels" . | nindent 6 }}
+    matchExpressions:
+      - {key: app.kubernetes.io/component, operator: NotIn, values: [manager]}
   # Members dial out; nothing dials in.
   policyTypes:
     - Ingress
     - Egress
   egress:
-    - to:
-        - ipBlock:
-            cidr: {{ include "orca-worker-pool.coordinatorCIDR" . }}
-      ports:
-        - protocol: TCP
-          port: {{ .Values.coordinator.port }}
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: {{ .Values.networkPolicy.dns.namespace }}
-          podSelector:
-            matchLabels:
-              {{- toYaml .Values.networkPolicy.dns.podLabels | nindent 14 }}
-      ports:
-        - protocol: UDP
-          port: 53
-        - protocol: TCP
-          port: 53
-    {{- if .Values.networkPolicy.allowPublicEgress }}
-    - to:
-        - ipBlock:
-            cidr: 0.0.0.0/0
-            except:
-              - 10.0.0.0/8
-              - 172.16.0.0/12
-              - 192.168.0.0/16
-              - 100.64.0.0/10
-              - 169.254.0.0/16
-    {{- end }}
-    {{- with .Values.networkPolicy.credentialGateway }}
-    {{- if .cidr }}
-    - to:
-        - ipBlock:
-            cidr: {{ .cidr }}
-      ports:
-        - protocol: TCP
-          port: {{ required "networkPolicy.credentialGateway.port is required with its cidr" (.port | int | default nil) }}
-    {{- end }}
-    {{- end }}
-    {{- range .Values.networkPolicy.extraEgressCIDRs }}
-    - to:
-        - ipBlock:
-            cidr: {{ . }}
-    {{- end }}
+    {{- include "orca-worker-pool.egressRules" . | nindent 4 }}
 {{- end }}
-{{- if and .Values.networkPolicy.enabled (eq .Values.mode "on-demand") }}
+{{- if and .Values.networkPolicy.enabled (eq .Values.mode "on-demand") .Values.networkPolicy.apiServerCIDR }}
 ---
-# The manager also calls the Kubernetes API to make and remove the pool's pods.
+# The manager runs no agents; it also calls the Kubernetes API to make and remove the pool's pods. Without
+# networkPolicy.apiServerCIDR it has no policy (it could not reach the API).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ printf "%s-manager-api" (include "orca-worker-pool.fullname" .) | trunc 63 | trimSuffix "-" }}
+  name: {{ printf "%s-manager" (include "orca-worker-pool.fullname" .) | trunc 63 | trimSuffix "-" }}
   labels:
     {{- include "orca-worker-pool.labels" . | nindent 4 }}
 spec:
@@ -74,11 +35,13 @@ spec:
       {{- include "orca-worker-pool.selectorLabels" . | nindent 6 }}
       app.kubernetes.io/component: manager
   policyTypes:
+    - Ingress
     - Egress
   egress:
+    {{- include "orca-worker-pool.egressRules" . | nindent 4 }}
     - to:
         - ipBlock:
-            cidr: {{ required "networkPolicy.apiServerCIDR is required for an on-demand pool with a NetworkPolicy" .Values.networkPolicy.apiServerCIDR }}
+            cidr: {{ .Values.networkPolicy.apiServerCIDR }}
       ports:
         - protocol: TCP
           port: {{ .Values.networkPolicy.apiServerPort }}

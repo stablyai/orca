@@ -110,9 +110,11 @@ podDisruptionBudget:
 # A pod resumes its orchestration workers once after it is recreated on its volume.
 resumeWorkOnRestart: true
 
+# On by default: agents run arbitrary code, so pods reach only the coordinator, DNS and public addresses,
+# never private ranges or the cloud metadata endpoint (169.254.169.254). enabled: false opts out.
 networkPolicy:
-  enabled: false
-  # Defaults to coordinator.address/32 when that is an IPv4 address.
+  enabled: true
+  # Defaults to coordinator.address/32 (/128 for IPv6).
   coordinatorCIDR: ""
   dns:
     namespace: kube-system
@@ -127,7 +129,8 @@ networkPolicy:
   credentialGateway:
     cidr: ""
     port: 0
-  # on-demand: the manager calls the Kubernetes API, usually on a private address; e.g. 10.96.0.1/32.
+  # on-demand: the manager calls the Kubernetes API, usually on a private address; e.g. 10.96.0.1/32. Set it to
+  # put the manager under a policy too; empty leaves the manager (which runs no agents) unrestricted.
   apiServerCIDR: ""
   apiServerPort: 443
 
