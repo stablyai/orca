@@ -29,20 +29,15 @@ export class ManagedDataAccountService {
       (contents) => ocState.managedDataAccountStateSchema.parse(JSON.parse(contents)),
       removeDirectory
     )
-    for (const provider of ['opencode', 'devin'] as const) {
-      void this.mutate(async () => {
-        const state = this.list(provider)
-        if (!state.accounts.length && !(await ocStore.pathExistsAsync(root))) {
-          return
-        }
+    void this.mutate(async () => {
+      const entries = (['opencode', 'devin'] as const).map((p) => [p, this.list(p)] as const)
+      for (const [provider, state] of entries) {
         await this.profileRemoval.retry(provider, new Set(state.accounts.map((a) => a.id)), state)
         await ocState.reconcileSharedOpenCodeStartup(this.ocCallbacks(), provider, state)
-      }).catch(() => {
-        console.warn(
-          '[managed-data-accounts] Could not read accounts for private directory cleanup.'
-        )
-      })
-    }
+      }
+    }).catch(() => {
+      console.warn('[managed-data-accounts] Could not read accounts for private directory cleanup.')
+    })
   }
 
   list(provider: ManagedDataAccountProvider): ManagedDataAccountsState {
