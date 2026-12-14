@@ -17,6 +17,7 @@ import { useAppStore } from '../../../../store/index'
 import { formatPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import { AppearanceChatContrastControls } from './AppearanceChatContrastControls'
+import { AppearanceChatWideWidthControl } from './AppearanceChatWideWidthControl'
 import { ChatFontFamilySetting } from './ChatFontFamilySetting'
 import { Button } from '../../../ui/button'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
@@ -55,7 +56,9 @@ export function AppearanceChatSection({
   const keybindings = useAppStore((state) => state.keybindings)
   const increase = formatPrimaryShortcutLabel('zoom.in', keybindings)
   const decrease = formatPrimaryShortcutLabel('zoom.out', keybindings)
-  const entries = getChatAppearanceEntriesByKey({ increase, decrease }, t)
+  const widen = formatPrimaryShortcutLabel('chat.widen', keybindings)
+  const narrow = formatPrimaryShortcutLabel('chat.narrow', keybindings)
+  const entries = getChatAppearanceEntriesByKey({ increase, decrease, widen, narrow }, t)
   const update = (updates: NativeChatAppearanceSettings): void => {
     void writeNativeChatAppearance(
       (current) => normalizeNativeChatAppearanceSettings({ ...current, ...updates }),
@@ -149,6 +152,13 @@ export function AppearanceChatSection({
           }
         />
       </SearchableSetting>
+      <AppearanceChatWideWidthControl
+        appearance={appearance}
+        entry={entries.wideWidth}
+        shortcuts={{ widen, narrow }}
+        onChange={update}
+        forceVisible={forceVisiblePrimary}
+      />
       <SearchableSetting
         id={entries.reset.targetSectionId}
         {...entries.reset}

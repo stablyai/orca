@@ -1339,6 +1339,13 @@
         "lineHeightKeywordLeading": "интерлиньяж",
         "width": "Ширина",
         "widthDescription": "Максимальная ширина сообщений и поля ввода в широкой панели.",
+        "wideWidth": "Ширина для «Широкая»",
+        "wideWidthDescription": "Максимальная ширина при выборе режима «Широкая». Сочетания {{widen}} / {{narrow}} в чате тоже меняют её.",
+        "wideWidthDisabledHint": "Выберите «Широкая» выше или используйте {{widen}} / {{narrow}} в чате.",
+        "wideWidthDisabledTooltip": "Установите «Ширина» в режим «Широкая», чтобы настроить максимальную ширину.",
+        "wideWidthKeywordMaxWidth": "максимальная ширина",
+        "wideWidthKeywordColumnWidth": "ширина столбца",
+        "wideWidthKeywordCustomWidth": "пользовательская ширина",
         "resetAppearance": "Сбросить оформление чата",
         "resetDescription": "Восстановить значения по умолчанию для настроек выше.",
         "resetKeyword": "сброс",
@@ -30121,6 +30128,8 @@
   "keybindings": {
     "title": {
       "chatFind": "Найти в чате",
+      "chatWiden": "Расширить чат",
+      "chatNarrow": "Сузить чат",
       "editorFind": "Найти в редакторе",
       "editorReplace": "Заменить в редакторе",
       "editorToggleChangesView": "Включить или выключить просмотр изменений",
