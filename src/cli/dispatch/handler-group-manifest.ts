@@ -239,6 +239,16 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('../speech/speech.js')).SPEECH_HANDLERS
   },
   {
+    name: 'speech-read-aloud-server',
+    keys: [
+      'speech read-aloud-server status',
+      'speech read-aloud-server set',
+      'speech read-aloud-server clear'
+    ],
+    load: async () =>
+      (await import('../speech/speech-read-aloud-server.js')).SPEECH_READ_ALOUD_SERVER_HANDLERS
+  },
+  {
     name: 'introspection',
     keys: ['agent-context'],
     load: async () =>
