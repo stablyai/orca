@@ -266,7 +266,7 @@ describe('web global UI shortcuts', () => {
       ).toBe(false)
       expect(paletteCalls).toHaveBeenCalledTimes(1)
 
-      // Cross-tab storage updates refresh cached policy without writing back to storage.
+      // A delayed cross-tab storage event carrying a stale newValue reads current storage without writing back.
       setItemSpy.mockClear()
       window.dispatchEvent(
         new StorageEvent('storage', {
@@ -274,6 +274,18 @@ describe('web global UI shortcuts', () => {
           newValue: JSON.stringify({ terminalShortcutPolicy: 'orca-first' })
         })
       )
+      expect(setItemSpy).not.toHaveBeenCalled()
+      expect(
+        dispatchKey('keydown', { key: 'k', code: 'KeyK', metaKey: true }).defaultPrevented
+      ).toBe(false)
+
+      // When current storage reflects another tab's write, the storage event refreshes cached policy without writing back.
+      window.localStorage.setItem(
+        SETTINGS_STORAGE_KEY,
+        JSON.stringify({ terminalShortcutPolicy: 'orca-first' })
+      )
+      setItemSpy.mockClear()
+      window.dispatchEvent(new StorageEvent('storage', { key: SETTINGS_STORAGE_KEY }))
       expect(setItemSpy).not.toHaveBeenCalled()
       expect(
         dispatchKey('keydown', { key: 'k', code: 'KeyK', metaKey: true }).defaultPrevented

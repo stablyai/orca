@@ -256,8 +256,8 @@ export function createWebUiGlobalShortcuts(
       }
     })
     const onSettingsStorage = (event: StorageEvent): void => {
-      if (event.key === SETTINGS_STORAGE_KEY) {
-        cachedSettings = readStoredWebShortcutSettings(event.newValue)
+      if (event.key === SETTINGS_STORAGE_KEY || event.key === null) {
+        cachedSettings = readStoredWebShortcutSettings()
       }
     }
 

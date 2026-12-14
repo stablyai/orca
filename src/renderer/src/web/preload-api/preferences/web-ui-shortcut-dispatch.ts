@@ -92,11 +92,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** Pure read-only settings snapshot for shortcuts; never triggers load-time migration writes. */
-export function readStoredWebShortcutSettings(
-  rawOverride?: string | null
-): WebShortcutSettingsSnapshot {
-  const raw =
-    rawOverride !== undefined ? rawOverride : window.localStorage.getItem(SETTINGS_STORAGE_KEY)
+export function readStoredWebShortcutSettings(): WebShortcutSettingsSnapshot {
+  const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY)
   if (!raw) {
     return { terminalShortcutPolicy: 'orca-first', voice: undefined }
   }
