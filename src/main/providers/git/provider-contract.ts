@@ -11,6 +11,7 @@ import type {
   GitForkSyncExpectedUpstream,
   GitForkSyncResult
 } from '../../../shared/git/remotes/git-fork-sync'
+import type { GitUpstreamDivergedProbeMode } from '../../../shared/git/remotes/git-upstream-status'
 import type {
   GitAbortOperationRequest,
   ContinueRebaseAction,
@@ -116,7 +117,11 @@ export type IGitProvider = {
     options?: { admissionTier?: GitAdmissionTier }
   ): Promise<GitBranchCompareResult>
   getCommitCompare(worktreePath: string, commitId: string): Promise<GitCommitCompareResult>
-  getUpstreamStatus(worktreePath: string, pushTarget?: GitPushTarget): Promise<GitUpstreamStatus>
+  getUpstreamStatus(
+    worktreePath: string,
+    pushTarget?: GitPushTarget,
+    options?: { divergedProbeMode?: GitUpstreamDivergedProbeMode }
+  ): Promise<GitUpstreamStatus>
   pushBranch(
     worktreePath: string,
     publish?: boolean,

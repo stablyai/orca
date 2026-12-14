@@ -38,6 +38,7 @@ import type { TerminalViewAttributes } from '../../../shared/terminal/protocol/q
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { TerminalPanePlacement } from '../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
 import type { AgentPaneLaunchRequest } from '../../../shared/agent-launch/contracts/agent-pane-launch-request'
+import type { SessionOptionValue } from '../../../shared/native-chat/input/native-chat-session-options'
 import type { PtyManagementApi } from './pty-management-api'
 import type { PtyPaneAttachApi } from './pty-pane-attach-api'
 import type { PtyStreamEventsApi } from './pty-stream-events-api'
@@ -88,6 +89,8 @@ export type PtyApi = PtyPaneAttachApi &
       // A restore no user act asked for; main holds it for a stopped WSL distro. Older mains ignore it.
       wslPassiveRestore?: true
       agentLaunch?: AgentPaneLaunchRequest
+      // The options `command` applies; older mains ignore it.
+      launchSessionOptions?: Record<string, SessionOptionValue>
       // Main emits agent_started only after a successful spawn.
       telemetry?: { agent_kind: AgentKind; launch_source: LaunchSource; request_kind: RequestKind }
     }) => Promise<

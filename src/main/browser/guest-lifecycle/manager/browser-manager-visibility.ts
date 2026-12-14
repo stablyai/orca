@@ -19,7 +19,7 @@ import { printForBrowserViewer } from '../prompts/browser-print-viewers'
 import {
   clearStreamedBrowserClipboardCreditForCaller,
   clearStreamedBrowserClipboardCreditOnAgentWithdraw
-} from '../input/browser-streamed-clipboard-capture'
+} from '../input/browser-streamed-clipboard-rpc'
 
 export abstract class BrowserManagerVisibility extends BrowserManagerState {
   protected readonly capturePaintHolds = new Map<Electron.WebContents, Map<string, number>>()

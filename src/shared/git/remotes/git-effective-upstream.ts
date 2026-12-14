@@ -240,7 +240,11 @@ export async function getGitUpstreamStatusForUpstreamName(
     behind: counts.behind,
     ...(diverged
       ? {
-          behindCommitsArePatchEquivalent: diverged.behindCommitsArePatchEquivalent,
+          ...(diverged.behindCommitsArePatchEquivalent !== undefined
+            ? { behindCommitsArePatchEquivalent: diverged.behindCommitsArePatchEquivalent }
+            : {}),
+          ...(diverged.hasPatchIdCollision ? { hasPatchIdCollision: true } : {}),
+          ...(diverged.headOid ? { headOid: diverged.headOid } : {}),
           ...(diverged.upstreamOid ? { upstreamOid: diverged.upstreamOid } : {})
         }
       : {})

@@ -842,20 +842,16 @@ describe('LarkHostService + LarkBridge', () => {
       ).toBe(true)
     )
 
-    // No stale slot remains: a prompt emitted after that single turn-ended must not post.
+    // No stale slot remains: a turn-ended emitted after that single turn-ended must not post.
     fake.emit({
-      kind: 'prompt',
+      kind: 'turn-ended',
       conversation: { source: 'lark', externalId },
       worktreeId: 'folder:scout',
       paneKey: 'pane:1',
-      prompt: {
-        promptId: 'prompt_stale',
-        kind: 'approval',
-        tool: 'Bash',
-        summary: 'stale-slot-leak',
-        options: [{ id: 'allow', label: 'Allow' }],
-        raisedBy: 'conversation'
-      }
+      turnId: 2,
+      stopReason: 'success',
+      lastAssistantMessage: 'stale-slot-leak',
+      at: 1_700_000_011_000
     })
     // Drain the event loop with a sentinel message on another chat.
     await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {

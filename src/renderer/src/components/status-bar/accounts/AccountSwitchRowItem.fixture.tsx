@@ -13,7 +13,7 @@ import { InlineUsageBars } from '../usage/InlineProviderUsage'
 function accountRows(
   provider: 'codex' | 'claude',
   width = 520,
-  language: 'en' | 'ru' = 'en',
+  language: 'en' | 'ru' | 'ko' = 'en',
   overrides: Partial<ProviderRateLimits> = {}
 ) {
   const limits: ProviderRateLimits = {
@@ -81,6 +81,7 @@ export const narrowCodex = accountRows('codex', 336)
 export const narrowClaude = accountRows('claude', 336)
 export const russianCodex = accountRows('codex', 390, 'ru')
 export const russianClaude = accountRows('claude', 390, 'ru')
+export const koreanClaude = accountRows('claude', 390, 'ko')
 
 // A spent weekly blocks the 5h until it resets; the hover reason is printed since titles never paint.
 export const claudeWeeklySpent = defineFixture({

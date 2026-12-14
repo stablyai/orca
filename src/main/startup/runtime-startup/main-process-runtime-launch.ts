@@ -25,6 +25,7 @@ import {
   installMainProcessConnectorCloud
 } from '../cloud-startup/main-process-connector-startup'
 import { mainProcessState as state } from '../main-process-state'
+import { abortMainProcessQuit } from '../quit/main-process-quit'
 import { mainWindowWebContents } from '../../window/app-window-registry'
 import { sendToAllFullWindows, sendToMainWindow } from '../../window/app-window-routing'
 import { appWindowList } from '../../window/window-list/app-window-list-coordinator'
@@ -260,6 +261,7 @@ export async function initializeMainProcessRuntimeLaunch(
       runtime,
       nativeSettings: state.nativeSettings,
       isQuitting: () => state.isQuitting,
+      onQuitAborted: abortMainProcessQuit,
       getKeybindings: () => state.core.keybindings?.getOverrides()
     })
     // Subscribe synchronously and start the async read off the primary window's critical path.

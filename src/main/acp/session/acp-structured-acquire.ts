@@ -150,7 +150,7 @@ export async function acquireAcpStructuredSession(input: {
           event.kind === 'known' &&
           event.notification.update.sessionUpdate === 'available_commands_update'
         ) {
-          events?.publish()
+          events?.publish({ activity: false })
         }
       }
       if (childState.isAcpReadySession(session) && !session.ended && event.kind === 'known') {
@@ -229,6 +229,9 @@ export async function acquireAcpStructuredSession(input: {
     acquisitionGeneration: generation,
     spec,
     cwd: launch.cwd,
+    ...(spawnedLaunch.visualsScratchFolder
+      ? { visualsScratchFolder: spawnedLaunch.visualsScratchFolder }
+      : {}),
     ...launchPermission,
     connection,
     lane: null,
@@ -286,6 +289,9 @@ export async function acquireAcpStructuredSession(input: {
     acquisition: {
       process,
       acquisitionGeneration: generation,
+      ...(spec.account.recordsLaunchHome && spawnedLaunch.accountHome
+        ? { accountHome: spawnedLaunch.accountHome }
+        : {}),
       // The chat keeps the home this launch moved it to.
       ...(spawnedLaunch.launchedAccountHome
         ? { movedAccountHome: spawnedLaunch.launchedAccountHome }

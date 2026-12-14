@@ -253,9 +253,23 @@ export async function openRelayedCodexAppServer(
           relayAs.only === 'reattach' ? true : undefined
         )
       : undefined
+  const settleReplayForOutgrown = relayed.reattached
+    ? async (): Promise<boolean> => {
+        if (relayed.child.replayAcked()) {
+          return true
+        }
+        await settleRelayedReplay(relayed.child)
+        return relayed.child.replayAcked()
+      }
+    : undefined
   return {
     ...relayed,
-    connectionRelay: codexConnectionRelay(relayed, !relayAs.markers, launchOutgrown)
+    connectionRelay: codexConnectionRelay(
+      relayed,
+      !relayAs.markers,
+      launchOutgrown,
+      settleReplayForOutgrown
+    )
   }
 }
 
@@ -273,7 +287,10 @@ export function codexConnectionRelay(
     keep?: () => Promise<void>
   },
   ownServer = true,
-  launchOutgrown?: NonNullable<CodexAppServerConnection['relay']>['launchOutgrown']
+  launchOutgrown?: NonNullable<CodexAppServerConnection['relay']>['launchOutgrown'],
+  settleReplayForOutgrown?: NonNullable<
+    CodexAppServerConnection['relay']
+  >['settleReplayForOutgrown']
 ): NonNullable<CodexAppServerConnection['relay']> {
   const { child, reattached, keep } = relayed
   return {
@@ -282,6 +299,7 @@ export function codexConnectionRelay(
     ownServer,
     ...(keep ? { keep } : {}),
     ...(launchOutgrown ? { launchOutgrown } : {}),
+    ...(settleReplayForOutgrown ? { settleReplayForOutgrown } : {}),
     releaseOutput: () => child.releaseOutput(),
     handedOff: () => child.handedOff,
     outcomeLost: () => child.outcomeLost === true,

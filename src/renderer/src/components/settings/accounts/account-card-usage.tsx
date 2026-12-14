@@ -5,7 +5,10 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { getUsageWindowSections } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import {
+  getProviderDisplayName,
+  getUsageWindowSections
+} from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { useAppStore } from '../../../store/index'
@@ -18,6 +21,7 @@ import {
 import { CodexResetActionButton } from '../../status-bar/accounts/CodexResetCredits'
 import { canOfferReset, needsUsageRefresh } from '../../status-bar/usage/usage-row-actions'
 import {
+  getTopScopedSection,
   getUsageHeadlineSection,
   shortUsageLabel,
   type UsageSection,
@@ -165,24 +169,30 @@ export function AccountUsageSummary({
       </span>
     )
   }
+  // Antigravity shows its Gemini pool and its Claude/GPT pool, as Claude and Codex show two windows.
+  const scoped = limits.provider === 'antigravity' ? getTopScopedSection(limits, t) : null
   const windows =
-    limits.weekly && limits.session
+    limits.weekly && limits.session && !scoped
       ? [
           { window: limits.weekly, label: '' },
           { window: limits.session, label: '' }
         ]
-      : [headline]
+      : scoped
+        ? [headline, scoped]
+        : [headline]
   const blocked = getBlockedUsageWindows(limits)
   return (
     <span
       className={cn(
-        'inline-flex w-48 max-w-full min-w-0 flex-col gap-1 text-xs tabular-nums @max-[340px]/providers:w-full',
+        'inline-grid w-48 max-w-full min-w-0 grid-cols-[minmax(2.75rem,auto)_minmax(1rem,1fr)_minmax(4rem,auto)] gap-x-1.5 gap-y-1 text-xs tabular-nums @max-[340px]/providers:w-full',
         refreshing && 'motion-safe:animate-pulse'
       )}
     >
       {windows.map((section) => (
         <AccountLimit
-          key={section.window === limits.weekly ? 'weekly' : 'primary'}
+          key={
+            section === scoped ? 'scoped' : section.window === limits.weekly ? 'weekly' : 'primary'
+          }
           limits={limits}
           section={section}
           display={display}
@@ -224,7 +234,7 @@ function AccountLimit({
   return (
     <span
       className={cn(
-        'grid min-w-0 grid-cols-[minmax(2.75rem,auto)_minmax(1rem,1fr)_minmax(4rem,auto)] items-center gap-1.5 text-left',
+        'col-span-3 grid min-w-0 grid-cols-subgrid items-center text-left',
         blocker && 'opacity-50'
       )}
       title={blockedReason ?? undefined}
@@ -269,7 +279,7 @@ export function AccountCardUsage({
   reset,
   t = translate
 }: {
-  provider: 'claude' | 'codex'
+  provider: 'claude' | 'codex' | 'antigravity'
   reading: ProviderRateLimits | null
   isRefreshing: boolean
   onRefresh?: () => void
@@ -325,7 +335,7 @@ export function AccountCardUsage({
   const refreshLabel = t(
     'auto.components.status.bar.UsageRosterPanel.refreshProvider',
     'Refresh {{provider}} usage',
-    { provider: provider === 'claude' ? 'Claude' : 'Codex' }
+    { provider: getProviderDisplayName(provider) }
   )
 
   return (
