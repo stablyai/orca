@@ -19,7 +19,7 @@ import { defineOrchestrationMethod } from '../../access/orchestration-method-acc
 import { startWorker } from '../worker-start-method'
 import {
   describeSource,
-  movesInFlight,
+  trackMoveInFlight,
   serverHost,
   sourceHost,
   sourceName,
@@ -34,6 +34,7 @@ import { ARCHIVE_HERE, relayTurnForMove, type RelayedTurn } from './session-arch
 import { noticeWorkerMoved } from './worker-move-notice'
 import { reattachAfterMove } from './worker-move-attachments'
 import { requireLostSource } from './worker-move-lost-source'
+import { requireOwnMove, takeOverStuckReplacement } from './worker-move-stuck-resume'
 import { requireMoveTarget, requireTargetProject } from './worker-move-target-check'
 import { withMoveTargetRoom } from './worker-move-target-room'
 import { requireMoveCallerCoordinates } from './worker-move-caller'
@@ -63,6 +64,7 @@ export const ORCHESTRATION_WORKER_MOVE_METHODS = [
       const params = { ...declared, from: declared.from ?? ownerMoveCaller(ctx, declared.dispatch) }
       if (params.lost) {
         await requireLostSource(ctx, params.dispatch)
+        await takeOverStuckReplacement(ctx.runtime, params)
         return moveWorker(params, ctx, 'resuming')
       }
       // A worker in a turn is queued for the turn's end (Fleet on), unless --force cuts the turn.
@@ -136,11 +138,11 @@ export async function moveWorker(
   await requireMoveTarget(runtime, params, source, target, kind === 'moving')
   return withMoveTargetRoom(runtime, target, kind === 'moving', async () => {
     const move = takeMove(runtime, source, params.dispatch, kind, targetKey)
-    movesInFlight.add(source.taskId)
+    const done = trackMoveInFlight(source.taskId)
     try {
       return await runMove(acting, params, kind, { source, target, move })
     } finally {
-      movesInFlight.delete(source.taskId)
+      done()
     }
   })
 }
@@ -217,11 +219,12 @@ async function runMove(
       const repo = params.repo ?? relayed?.repoSelector ?? undefined
       await requireTargetProject(runtime, { ...params, repo }, source, target)
     }
-    setTaskMovePhase(db, source.taskId, move.generation, 'starting')
+    // A move rolled back while it hung sends no start, and announces none it sent.
+    requireOwnMove(setTaskMovePhase(db, source.taskId, move.generation, 'starting'), params)
     starting = true
     const receipt = await startOnTarget(ctx, params, move, target?.name, relayed)
     const moved = dispatchIdOf(receipt)
-    finishTaskMove(db, source.taskId, move.generation, moved)
+    requireOwnMove(finishTaskMove(db, source.taskId, move.generation, moved), params)
     if (to.kind === 'server') {
       noteWorkerPlacedByMove(db, {
         conversationId: to.link.conversation_id,

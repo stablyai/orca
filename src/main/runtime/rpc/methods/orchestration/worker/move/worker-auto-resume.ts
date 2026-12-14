@@ -13,6 +13,7 @@ import {
   takeResumeRefusal
 } from './resume-candidates'
 import { noticeResumeGaveUp } from './worker-move-notice'
+import { replaceWithinDeadline } from './worker-move-stuck-resume'
 import { parkedPoolPods } from '../../../../../orchestration/worker-join/pool-manager/parked-pool-pods'
 import { isFleetRunDispatch } from '../../../../../../automations/fleet/automation-fleet-dispatches'
 import {
@@ -193,17 +194,11 @@ export class WorkerAutoResume {
     console.info('[orchestration] resuming a lost worker', event.dispatchId, { candidates })
     for (const target of candidates) {
       try {
-        // Loaded on use: the move pulls in the whole start path.
-        const { moveWorker } = await import('./worker-move')
-        await moveWorker(
-          {
-            dispatch: event.dispatchId,
-            to: target,
-            from: moveCallerForTask(runtime, event.taskId, AUTO_RESUME_CALLER)
-          },
-          { runtime },
-          'resuming'
-        )
+        await replaceWithinDeadline(runtime, this.deps.setTimer, {
+          dispatchId: event.dispatchId,
+          target,
+          from: moveCallerForTask(runtime, event.taskId, AUTO_RESUME_CALLER)
+        })
         this.tries.delete(event.dispatchId)
         return
       } catch (error) {

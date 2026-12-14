@@ -1173,6 +1173,7 @@
 1 src/main/runtime/rpc/methods/orchestration/messaging/reply-method.ts # one savepoint around orchestration DB writes that were already synchronous, so an answer or notice and its mail commit together
 1 src/main/runtime/rpc/methods/orchestration/runs/runs.ts
 2 src/main/runtime/rpc/methods/orchestration/worker/move/worker-move-plan.ts # once per worker move: the Task's move claim and its Run's server link, the same orchestration.db writes a remote start makes
+1 src/main/runtime/rpc/methods/orchestration/worker/move/worker-move-stuck-resume.ts # once per stuck re-placement rolled back: frees its reservation, the same orchestration.db write a refused remote start makes
 1 src/main/runtime/rpc/methods/terminal/session-terminal-scrollback.ts
 5 src/main/runtime/rpc/server/network-source-policy-store.ts
 3 src/main/runtime/rpc/server/pairing/bot-share-device-store.ts # startup load hardens and sets aside a corrupt file once; per share change writeSecureFileAsync keeps only its renameSync

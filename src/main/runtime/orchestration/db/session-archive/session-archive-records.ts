@@ -198,13 +198,15 @@ export function setTaskMovePhase(
   taskId: string,
   generation: number,
   phase: TaskMovePhase
-): void {
-  db.db
-    .prepare(
-      `UPDATE task_move_generations SET phase = ?, updated_at = datetime('now')
-        WHERE task_id = ? AND generation = ? AND state IN ('moving', 'resuming')`
-    )
-    .run(phase, taskId, generation)
+): boolean {
+  return (
+    db.db
+      .prepare(
+        `UPDATE task_move_generations SET phase = ?, updated_at = datetime('now')
+          WHERE task_id = ? AND generation = ? AND state IN ('moving', 'resuming')`
+      )
+      .run(phase, taskId, generation).changes > 0
+  )
 }
 
 /** The move landed: the new attempt is the Task's current one. */
@@ -213,15 +215,17 @@ export function finishTaskMove(
   taskId: string,
   generation: number,
   toDispatchId: string
-): void {
-  db.db
-    .prepare(
-      `UPDATE task_move_generations
-          SET current_dispatch_id = ?, state = 'idle', phase = NULL, next_attempt_at = NULL,
-              updated_at = datetime('now')
-        WHERE task_id = ? AND generation = ? AND state IN ('moving', 'resuming')`
-    )
-    .run(toDispatchId, taskId, generation)
+): boolean {
+  return (
+    db.db
+      .prepare(
+        `UPDATE task_move_generations
+            SET current_dispatch_id = ?, state = 'idle', phase = NULL, next_attempt_at = NULL,
+                updated_at = datetime('now')
+          WHERE task_id = ? AND generation = ? AND state IN ('moving', 'resuming')`
+      )
+      .run(toDispatchId, taskId, generation).changes > 0
+  )
 }
 
 /** A move this process is not running (its coordinator restarted mid-move) is taken up as failed. */
@@ -254,6 +258,31 @@ export function failTaskMove(
         WHERE task_id = ? AND generation = ? AND state IN ('moving', 'resuming')`
     )
     .run(error, retryAt, taskId, generation)
+}
+
+/**
+ * Rolls a re-placement that never settled back to sealed, retargetable, under a new generation and
+ * operation: the stuck try can no longer finish it, and the next move sends a start of its own.
+ */
+export function rollBackTaskMove(
+  db: OrchestrationDb,
+  taskId: string,
+  generation: number,
+  operationId: string | null
+): boolean {
+  return (
+    db.db
+      .prepare(
+        `UPDATE task_move_generations
+            SET generation = generation + 1, state = 'failed', phase = 'sealed', target = NULL,
+                operation_id = ?, request_key = ?, next_attempt_at = NULL,
+                last_error = 'Its start never answered; it was rolled back.',
+                updated_at = datetime('now')
+          WHERE task_id = ? AND generation = ? AND operation_id IS ?
+            AND phase IN ('sealed', 'starting') AND state IN ('moving', 'resuming', 'failed')`
+      )
+      .run(randomUUID(), randomUUID(), taskId, generation, operationId).changes > 0
+  )
 }
 
 /** A move or resume holds the Task and carries this attempt off its host. */

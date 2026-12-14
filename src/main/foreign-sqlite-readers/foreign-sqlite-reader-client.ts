@@ -52,40 +52,10 @@ import {
   type OpenCodePromptFailureQuery,
   type OpenCodePromptFailureResult
 } from './opencode-prompt-failure-result'
+import { DEFAULT_IDLE_TEARDOWN_MS, READ_TIMEOUT_MS } from './foreign-sqlite-reader-timing'
 
 // Foreign SQLite opens can block on WAL rebuilds; isolate each reader so slow databases cannot stall main or peers.
 
-const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
-  // Allow margin beyond observed 4–6s WAL-index rebuilds.
-  cursorProfile: 10_000,
-  openCodeBinderSessions: 60_000,
-  openCodePromptFailure: 2_000,
-  // Same WAL-rebuild margin as Cursor; the usage poll waits on this read.
-  openCodeGoCredential: 10_000,
-  codexStateThreadInfo: 10_000,
-  codexThreadGoalStatus: 2_000,
-  // Lists the home and sessions/ besides the SQLite open; a WSL home crosses a busy 9P.
-  codexStateDbBackfill: 20_000,
-  codexStateDbIndexedThreads: 20_000,
-  // Browser History DBs can be large; allow extra time for WAL snapshot + query.
-  browserHistory: 20_000,
-  // Detects every browser profile and snapshots each cookie database.
-  browserSiteCookieSource: 20_000
-}
-// Keep workers alive across nearby reads without pinning an idle isolate permanently.
-const DEFAULT_IDLE_TEARDOWN_MS: Record<ForeignSqliteReaderKind, number> = {
-  cursorProfile: 30_000,
-  // Unchanged binder polls skip the worker via file stats, so 30s covers active bursts.
-  openCodeBinderSessions: 30_000,
-  openCodePromptFailure: 30_000,
-  openCodeGoCredential: 30_000,
-  codexStateThreadInfo: 30_000,
-  codexThreadGoalStatus: 30_000,
-  codexStateDbBackfill: 30_000,
-  codexStateDbIndexedThreads: 30_000,
-  browserHistory: 30_000,
-  browserSiteCookieSource: 30_000
-}
 export class ForeignSqliteReaderClient {
   private readonly cursorProfile: ForeignSqliteReaderLane<CursorDesktopProfileReadResult>
   private readonly openCodeBinderSessions: ForeignSqliteReaderLane<BinderSessionRow[]>
@@ -98,6 +68,7 @@ export class ForeignSqliteReaderClient {
   private readonly codexStateDbBackfillHost: ForeignSqliteReaderLane<CodexStateDbBackfillRead>
   private readonly codexStateDbIndexedThreadsWsl: ForeignSqliteReaderLane<CodexStateDbIndexedThreadsResult>
   private readonly codexStateDbIndexedThreadsHost: ForeignSqliteReaderLane<CodexStateDbIndexedThreadsResult>
+  private readonly codexThreadProviderAdopt: ForeignSqliteReaderLane<boolean>
   private readonly browserHistory: ForeignSqliteReaderLane<BrowserHistorySqliteReadResult>
   private readonly browserSiteCookieSource: ForeignSqliteReaderLane<SiteCookieSourceRead>
   private indexedThreadsSeq = 0
@@ -169,6 +140,12 @@ export class ForeignSqliteReaderClient {
       )
     this.codexStateDbIndexedThreadsWsl = indexedThreadsLane()
     this.codexStateDbIndexedThreadsHost = indexedThreadsLane()
+    this.codexThreadProviderAdopt = new ForeignSqliteReaderLane(
+      'codexThreadProviderAdopt',
+      (value: unknown) => (typeof value === 'boolean' ? value : null),
+      () => false,
+      settings('codexThreadProviderAdopt')
+    )
     this.browserHistory = new ForeignSqliteReaderLane(
       'browserHistory',
       parseBrowserHistoryReadResult,
@@ -224,6 +201,7 @@ export class ForeignSqliteReaderClient {
     this.codexStateDbBackfillHost.dispose()
     this.codexStateDbIndexedThreadsWsl.dispose()
     this.codexStateDbIndexedThreadsHost.dispose()
+    this.codexThreadProviderAdopt.dispose()
     this.browserHistory.dispose()
     this.browserSiteCookieSource.dispose()
   }
@@ -267,6 +245,19 @@ export class ForeignSqliteReaderClient {
     return lane
       .readWithStatus(key, (id) => ({ id, kind: 'codexStateDbBackfill', ...request }))
       .then((result) => (result.ok ? result.value : null))
+  }
+
+  /** False when no row changed, or the worker did not answer. */
+  adoptCodexThreadProvider(request: {
+    codexHomePath: string
+    sqliteHomeEnv: string | null
+    threadId: string
+  }): Promise<boolean> {
+    return this.codexThreadProviderAdopt.read(JSON.stringify(request), (id) => ({
+      id,
+      kind: 'codexThreadProviderAdopt',
+      ...request
+    }))
   }
 
   /** Null when the worker did not answer (timeout, crash). */

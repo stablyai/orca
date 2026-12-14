@@ -27,8 +27,21 @@ export type MoveSource = {
   conversationId: string | null
 }
 
-/** Tasks this process is moving now; a row left moving by a restarted process is reclaimed. */
-export const movesInFlight = new Set<string>()
+/** Tasks this process is moving now, each under its move's token; a row left moving by a restarted
+ *  process is reclaimed. */
+const movesInFlight = new Map<string, symbol>()
+
+/** Marks the Task moving here until the returned call; a re-placement rolled back while it hung
+ *  does not clear the move that took over. */
+export function trackMoveInFlight(taskId: string): () => void {
+  const token = Symbol(taskId)
+  movesInFlight.set(taskId, token)
+  return () => {
+    if (movesInFlight.get(taskId) === token) {
+      movesInFlight.delete(taskId)
+    }
+  }
+}
 
 /** Begins this move, or takes up the failed one of the same Dispatch where it stopped. */
 export function takeMove(

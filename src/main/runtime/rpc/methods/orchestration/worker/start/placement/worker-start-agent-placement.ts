@@ -20,6 +20,7 @@ import { workerSurfaceFactory, type WorkerStructuredSession } from './worker-sur
 import type { ReopenedWorker, WorkerFollowUp } from '../../follow-up/worker-follow-up-placement'
 import { archivedResumeSpec, reopenArchivedWorker } from '../worker-start-archive-resume'
 import { trustMovedWorkerFolder } from '../moved-worker-folder-trust'
+import { adoptMovedCodexThread } from '../moved-codex-thread-provider'
 import {
   joinWorkerStartWarnings,
   structuredWorkerLaunchReceipt,
@@ -122,6 +123,12 @@ async function placeWorkerAgentInWorktree(
   if (existing && args.params.archivedResume) {
     await trustMovedWorkerFolder({
       agent: args.params.archivedResume.session.agent,
+      worktreeId: existing.id,
+      accountEnv: args.launch.accountEnv,
+      store: args.runtime.requireStore()
+    })
+    await adoptMovedCodexThread({
+      session: args.params.archivedResume.session,
       worktreeId: existing.id,
       accountEnv: args.launch.accountEnv,
       store: args.runtime.requireStore()

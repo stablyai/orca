@@ -162,6 +162,16 @@ export function readCodexStateDbIndexedThreadsFromWorker(request: {
   return sharedClient.readCodexStateDbIndexedThreads(request)
 }
 
+/** Sets a moved Codex thread's provider to the home's own, in the worker: an open can wait on a
+ *  WAL rebuild or a busy writer. */
+export function adoptCodexThreadProviderInWorker(request: {
+  codexHomePath: string
+  sqliteHomeEnv: string | null
+  threadId: string
+}): Promise<boolean> {
+  return sharedClient.adoptCodexThreadProvider(request)
+}
+
 export function readForeignBrowserHistory(
   dbPath: string,
   format: BrowserHistorySqliteFormat
