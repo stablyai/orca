@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import { spawnProcess } from '@orca/process-host'
-import { WINDOWS_ANTIGRAVITY_JSON_POST_SCRIPT } from './windows-hook-json-post'
+import { WINDOWS_ANTIGRAVITY_JSON_POST_SCRIPT } from '../agent-hooks/installation/scripts/windows-hook-json-post'
 
 const directory = mkdtempSync(join(tmpdir(), 'orca-agy-json-post-'))
 const script = join(directory, 'hook.cjs')

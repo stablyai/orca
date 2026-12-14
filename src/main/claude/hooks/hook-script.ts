@@ -1,6 +1,8 @@
 import { buildHookProcessCapture } from '../../agent-hooks/installation/scripts/hook-process-capture'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import { buildWindowsAgentHookCurlPostCommand } from '../../agent-hooks/installation/commands/windows-agent-hook-post-command'
+import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from '../../agent-hooks/installation/commands/windows-native-hook-executable'
+import { WINDOWS_CODEBUDDY_POST_FILE } from '../../agent-hooks/installation/scripts/windows-hook-json-post'
 import {
   buildPosixAgentHookPostCommand,
   buildPosixHookMetadataCacheLines
@@ -34,6 +36,9 @@ import {
   buildPosixClaudeBackgroundJobGuardLines
 } from '../../agent-hooks/installation/scripts/claude-background-job-guard'
 
+// Matches HANDLED_EXIT_CODE in native/windows-agent-hook/src/main.rs.
+const CODEBUDDY_NATIVE_HANDLED_EXIT_CODE = 17
+
 export function getManagedScript(
   target: 'local' | 'posix' = 'local',
   options: {
@@ -43,10 +48,47 @@ export function getManagedScript(
     skipWhenCursorImportsClaude?: boolean
     // Only Claude Code itself reads PreToolUse decisions; compatible CLIs keep print-then-post.
     decidesPreToolUse?: boolean
+    windowsRuntimePath?: string
   } = {}
 ): string {
   const source = options.source ?? 'claude'
   if (target === 'local' && process.platform === 'win32') {
+    if (source === 'codebuddy') {
+      const runtimePath = (options.windowsRuntimePath ?? process.execPath).replaceAll('%', '%%')
+      const needsUtf8 = /[\u0080-\uffff]/.test(runtimePath)
+      return [
+        '@echo off',
+        'setlocal DisableDelayedExpansion',
+        'echo {}',
+        WINDOWS_CLAUDE_BACKGROUND_JOB_GUARD,
+        `if exist "%~dp0${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME}" (`,
+        `  "%~dp0${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME}" codebuddy >nul 2>nul`,
+        `  if errorlevel ${CODEBUDDY_NATIVE_HANDLED_EXIT_CODE} if not errorlevel ${CODEBUDDY_NATIVE_HANDLED_EXIT_CODE + 1} exit /b 0`,
+        '  if not errorlevel 0 exit /b 0',
+        ')',
+        ...buildWindowsScrubSafeEnvRestoreLines(),
+        WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
+        ...buildWindowsHookEnvironmentGuardLines(),
+        'set "ELECTRON_RUN_AS_NODE=1"',
+        'set "BUN_BE_BUN=1"',
+        'set "BUN_OPTIONS="',
+        // Keep Bun from loading repository configuration for this managed helper.
+        'pushd "%~dp0" >nul 2>nul || exit /b 0',
+        // Decode the UTF-8 runtime path without leaving a shared console on a different code page.
+        ...(needsUtf8
+          ? [
+              'set "orca_code_page="',
+              `for /f "tokens=2 delims=:." %%c in ('chcp') do set /a orca_code_page=%%c >nul 2>nul`,
+              'chcp 65001 >nul 2>nul'
+            ]
+          : []),
+        `"${runtimePath}" "%~dp0${WINDOWS_CODEBUDDY_POST_FILE}" >nul 2>nul`,
+        ...(needsUtf8 ? ['if defined orca_code_page chcp %orca_code_page% >nul 2>nul'] : []),
+        'popd >nul 2>nul',
+        'exit /b 0',
+        ''
+      ].join('\r\n')
+    }
     return [
       '@echo off',
       'setlocal DisableDelayedExpansion',

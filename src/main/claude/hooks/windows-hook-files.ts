@@ -4,6 +4,7 @@ import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener
 import { writeManagedScript } from '../../agent-hooks/installation/scripts/managed-hook-script-write'
 import { getLockedExecutableAsidePath } from '../../agent-hooks/installation/scripts/locked-executable-rename'
 import {
+  refreshManagedScriptIfPresent,
   restoreManagedScript,
   scriptStillExists
 } from '../../agent-hooks/installation/scripts/managed-hook-script-refresh'
@@ -17,6 +18,10 @@ import {
 } from '../../agent-hooks/installation/commands/windows-native-hook-executable'
 import { publishBundledWindowsNativeHookExecutable } from '../../agent-hooks/installation/scripts/windows-native-hook-publish'
 import { WINDOWS_CLAUDE_BACKGROUND_JOB_GUARD } from '../../agent-hooks/installation/scripts/claude-background-job-guard'
+import {
+  WINDOWS_CODEBUDDY_JSON_POST_SCRIPT,
+  WINDOWS_CODEBUDDY_POST_FILE
+} from '../../agent-hooks/installation/scripts/windows-hook-json-post'
 
 const PAYLOAD_FILE_NAME = 'claude-hook-impl.cmd'
 
@@ -54,20 +59,34 @@ export function getWindowsClaudeHookFileStatus(
   entryPath: string,
   exeRegistered: boolean
 ): AgentHookInstallStatus {
+  const codebuddy = status.agent === 'codebuddy'
+  const companionPath = codebuddy
+    ? join(dirname(entryPath), WINDOWS_CODEBUDDY_POST_FILE)
+    : getWindowsClaudeHookPayloadPath(entryPath)
   if (
     status.state === 'installed' &&
     (!existsSync(entryPath) ||
-      !existsSync(getWindowsClaudeHookPayloadPath(entryPath)) ||
+      !existsSync(companionPath) ||
       (exeRegistered && !existsSync(getWindowsClaudeHookExecutablePath(entryPath))))
   ) {
-    return { ...status, state: 'partial', detail: 'Managed Claude hook script is missing' }
+    const agent = codebuddy ? 'CodeBuddy' : 'Claude'
+    return { ...status, state: 'partial', detail: `Managed ${agent} hook script is missing` }
   }
   return status
 }
 
-export function installWindowsClaudeHookFiles(entryPath: string, payload: string): void {
-  writeManagedScript(getWindowsClaudeHookPayloadPath(entryPath), payload)
-  writeManagedScript(entryPath, getWindowsClaudeHookEntry())
+export function installWindowsClaudeHookFiles(
+  entryPath: string,
+  payload: string,
+  codebuddy: boolean
+): void {
+  writeManagedScript(
+    codebuddy
+      ? join(dirname(entryPath), WINDOWS_CODEBUDDY_POST_FILE)
+      : getWindowsClaudeHookPayloadPath(entryPath),
+    codebuddy ? WINDOWS_CODEBUDDY_JSON_POST_SCRIPT : payload
+  )
+  writeManagedScript(entryPath, codebuddy ? payload : getWindowsClaudeHookEntry())
 }
 
 export function getWindowsClaudeHookEntry(): string {
@@ -104,4 +123,21 @@ export async function refreshWindowsClaudeHookFiles(
   // Publish payload first so a failed migration preserves the old single-file hook.
   await restoreManagedScript(getWindowsClaudeHookPayloadPath(entryPath), payload)
   await restoreManagedScript(entryPath, getWindowsClaudeHookEntry())
+}
+
+export async function refreshWindowsCodeBuddyHookFile(
+  entryPath: string,
+  payload: string
+): Promise<void> {
+  if (!(await scriptStillExists(entryPath))) {
+    return
+  }
+  await publishBundledWindowsNativeHookExecutable(getWindowsClaudeHookExecutablePath(entryPath), {
+    createMissing: true
+  })
+  await restoreManagedScript(
+    join(dirname(entryPath), WINDOWS_CODEBUDDY_POST_FILE),
+    WINDOWS_CODEBUDDY_JSON_POST_SCRIPT
+  )
+  await refreshManagedScriptIfPresent(entryPath, payload)
 }
