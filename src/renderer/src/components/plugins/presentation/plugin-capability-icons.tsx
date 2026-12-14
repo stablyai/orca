@@ -36,6 +36,7 @@ const CAPABILITY_ICONS: Record<string, LucideIcon> = {
   'secrets:own': KeyRound,
   'settings:own': Settings2,
   'appearance:write': Palette,
+  'appearance:select': Palette,
   'automation:read': Workflow,
   'automation:write': Workflow,
   'history:read': History
@@ -62,6 +63,7 @@ const AREA_OF: Record<string, PluginAccessArea | 'appearance' | 'notifications' 
   'automation:write': 'automations',
   'history:read': 'history',
   'appearance:write': 'appearance',
+  'appearance:select': 'appearance',
   'notifications:show': 'notifications',
   'storage:own': 'data',
   'secrets:own': 'data',
