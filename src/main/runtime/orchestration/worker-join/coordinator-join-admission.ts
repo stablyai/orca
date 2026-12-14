@@ -13,7 +13,7 @@ import {
 } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { WORKER_JOIN_ERROR_CODES as CODES } from '../../../../shared/orchestration/worker-join/worker-join-methods'
 import { writeHostSettings } from '../db/hosts/host-registry-store'
-import { ensureHostLeases } from '../hosts/host-liveness-hooks'
+import { ensureHostLeases, leaseJoinedPoolPods } from '../hosts/host-liveness-hooks'
 import { checkJoinLink, releaseJoinLink, consumeJoinLink } from './join-link-store'
 import {
   activeMemberByInstallation,
@@ -228,6 +228,7 @@ async function pairJoin(
       server.peerFingerprint
     )
     ensureHostLeases(runtime)
+    leaseJoinedPoolPods(runtime)
     retireReplacedMembers(runtime, replaced)
     return { ok: true, tunnelId, environmentId, credential }
   } catch (error) {

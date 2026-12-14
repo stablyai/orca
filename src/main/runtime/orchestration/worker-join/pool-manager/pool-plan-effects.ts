@@ -50,10 +50,20 @@ export function freeVolumes(result: PoolManagerSyncResult): string[] {
   return (result.volumes ?? []).filter((v) => !used.has(v))
 }
 
+/** Free kept volumes a new pod takes, those of a known member (its host comes back) first. */
+export function reusableVolumes(
+  result: PoolManagerSyncResult,
+  members: ReadonlyMap<string, PoolPodMember>,
+  barred: ReadonlySet<string> = new Set()
+): string[] {
+  const free = freeVolumes(result).filter((v) => !barred.has(v))
+  return [...free.filter((v) => members.has(v)), ...free.filter((v) => !members.has(v))]
+}
+
 /**
- * Volumes to delete now: those no member will come back to (its host was removed); with
- * onRetire: delete, every volume whose pod goes or is gone; with reuse, free volumes beyond the
- * pool's max pods (none of which a waiting start or this plan's new pods take).
+ * Volumes to delete now. onRetire: delete, every free volume and every volume whose pod goes.
+ * reuse: free volumes of hosts the owner removed, and spare ones beyond the pool's max pods (none
+ * of which a waiting start or this plan's new pods take); never one a new pod may still take.
  */
 export function volumesToDelete(input: {
   result: PoolManagerSyncResult
@@ -61,22 +71,36 @@ export function volumesToDelete(input: {
   plan: PoolPlan
   demands: readonly PoolDemand[]
   maxPods: number
+  /** Free volumes of hosts the owner removed. */
+  removed?: ReadonlySet<string>
 }): string[] {
   const { result, members, plan, demands, maxPods } = input
+  const removed = input.removed ?? new Set<string>()
   const free = freeVolumes(result)
   const wanted = new Set([
     ...demands.flatMap((d) => (d.volume ? [d.volume] : [])),
     ...plan.create.flatMap((c) => (c.volume && c.volume !== 'new' ? [c.volume] : []))
   ])
-  const orphans = free.filter((v) => !members.has(v) && !wanted.has(v))
   if (result.chart.volumeRetire === 'delete') {
     const going = new Set(plan.delete.map((d) => d.name))
     const leaving = result.pods.flatMap((p) => (p.volume && going.has(p.name) ? [p.volume] : []))
     return [...new Set([...free.filter((v) => !wanted.has(v)), ...leaving])]
   }
-  const spare = free.filter((v) => !wanted.has(v) && !orphans.includes(v))
-  const kept = (result.volumes ?? []).length - orphans.length
-  return [...orphans, ...spare.slice(0, Math.max(0, kept - maxPods))]
+  const purged = free.filter((v) => removed.has(v) && !wanted.has(v))
+  const spare = reusableVolumes(result, members, removed)
+    .filter((v) => !wanted.has(v))
+    .toReversed()
+  const kept = (result.volumes ?? []).length - purged.length
+  return [...purged, ...spare.slice(0, Math.max(0, kept - maxPods))]
+}
+
+/** Free volumes named after a host the owner removed (its pairing name is `<pod>-<4 hex>`). */
+export function ownerRemovedVolumes(
+  result: PoolManagerSyncResult,
+  removedNames: readonly string[]
+): Set<string> {
+  const names = new Set(removedNames.map((n) => n.replace(/-[0-9a-f]{4}$/, '')))
+  return new Set(freeVolumes(result).filter((v) => names.has(v) || removedNames.includes(v)))
 }
 
 /** A deleted pod on temporary disk never comes back: its host is retired once the pod is gone. */

@@ -6,6 +6,7 @@ import {
 import type { PoolManagerSyncResult } from '../../../../../shared/orchestration/worker-join/pool-manager-contract'
 import { podlessMembers, retireDeletedPods, type ControllerRuntime } from './pool-plan-effects'
 import { noteParkedPods } from './parked-pool-pods'
+import { leaseJoinedPoolPods } from '../../hosts/host-liveness-hooks'
 
 /**
  * Members whose pod is gone and whose volume is gone too (deleted, or never had one) cannot come
@@ -64,7 +65,8 @@ async function prunePodlessMembers(
 
 /**
  * After a sync: members of deleted pods that cannot come back are retired (at once without kept
- * volumes, after the grace period once pod and volume are gone); the rest wait parked.
+ * volumes, after the grace period once pod and volume are gone); the rest wait parked. Ready
+ * pods are leased.
  */
 export async function settleMembers(
   runtime: ControllerRuntime,
@@ -88,4 +90,6 @@ export async function settleMembers(
     pool,
     reuse ? podlessMembers(result, envByName).filter((id) => !pruned.has(id)) : []
   )
+  // A ready pod is leased now, also one back on its kept volume (no longer parked).
+  leaseJoinedPoolPods(runtime)
 }

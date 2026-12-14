@@ -84,10 +84,11 @@ export class FederationLeaseMonitor {
     return this.deps.now?.() ?? Date.now()
   }
 
-  ensure(): void {
-    if (this.running) {
-      this.rearm = true
-    } else if (!this.timer) {
+  /** now: cuts a pending wait short (a server that just joined is leased at once). */
+  ensure(now = false): void {
+    this.rearm ||= this.running
+    if (!this.running && (!this.timer || now)) {
+      clearTimeout(this.timer ?? undefined)
       this.schedule(0)
     }
   }
@@ -285,7 +286,7 @@ export class FederationLeaseMonitor {
     if (idleDue) {
       this.lastIdleProbeAt = this.now()
     }
-    addQuietServers(db, this.providers.poolAwayIds(), servers, idleDue)
+    addQuietServers(db, this.providers, servers, idleDue)
     await mapWithConcurrency([...servers], PROBE_CONCURRENCY, async ([environmentId, name]) => {
       const timeoutMs = this.deps.config.probeTimeoutMs
       const away = this.providers.awayFor(environmentId)

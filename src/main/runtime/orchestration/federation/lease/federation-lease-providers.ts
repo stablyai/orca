@@ -6,6 +6,7 @@ export class FederationLeaseProviders {
   private readonly away = new Set<() => ReadonlyMap<string, FederationAwayReason>>()
   private readonly evidenceScopes = new Set<() => ReadonlySet<string>>()
   private readonly busyServers = new Set<() => ReadonlySet<string>>()
+  private readonly joinedServers = new Set<() => ReadonlySet<string>>()
 
   registerAway(provider: () => ReadonlyMap<string, FederationAwayReason>): () => void {
     this.away.add(provider)
@@ -22,13 +23,17 @@ export class FederationLeaseProviders {
   }
 
   busyServerIds(): Set<string> {
-    const ids = new Set<string>()
-    for (const provider of this.busyServers) {
-      for (const id of readSafely(() => provider()) ?? []) {
-        ids.add(id)
-      }
-    }
-    return ids
+    return idsOf(this.busyServers)
+  }
+
+  /** Servers that joined and answer (a new pool pod): leased from their join, before any work. */
+  registerJoinedServers(provider: () => ReadonlySet<string>): () => void {
+    this.joinedServers.add(provider)
+    return () => this.joinedServers.delete(provider)
+  }
+
+  joinedServerIds(): Set<string> {
+    return idsOf(this.joinedServers)
   }
 
   /** Evidence is asked only for hosts in a registered scope or matching the name pattern, never by default. */
@@ -68,6 +73,16 @@ export class FederationLeaseProviders {
     }
     return [...this.evidenceScopes].some((scope) => readSafely(() => scope().has(environmentId)))
   }
+}
+
+function idsOf(providers: ReadonlySet<() => ReadonlySet<string>>): Set<string> {
+  const ids = new Set<string>()
+  for (const provider of providers) {
+    for (const id of readSafely(() => provider()) ?? []) {
+      ids.add(id)
+    }
+  }
+  return ids
 }
 
 function readSafely<T>(read: () => T): T | undefined {

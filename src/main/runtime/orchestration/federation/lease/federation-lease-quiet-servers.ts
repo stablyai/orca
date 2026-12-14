@@ -1,5 +1,6 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { listServerLeases, readServerLease } from '../../db/federation/federation-lease-store'
+import type { FederationLeaseProviders } from './federation-lease-providers'
 
 /** A server judged suspect or lost is probed until it answers, work or not, so a host that came
  *  back is usable again instead of staying lost for want of a probe. */
@@ -16,14 +17,20 @@ export function addDoubtedServers(db: OrchestrationDb, servers: Map<string, stri
 
 /** Adds to `servers` the hosts without work that still need a probe: a pool member suspended or
  *  parked is written away at once (it is not dialled), never left live; one its pool no longer holds
- *  is dialled until it answers; and when `idleDue`, every live or away host, so one that went away is
- *  found and one that answers is seen. */
+ *  is dialled until it answers; a joined one with no lease yet is leased now, before any work; and
+ *  when `idleDue`, every live or away host, so one that went away is found and one that answers is seen. */
 export function addQuietServers(
   db: OrchestrationDb,
-  poolAway: ReadonlySet<string>,
+  providers: Pick<FederationLeaseProviders, 'poolAwayIds' | 'joinedServerIds'>,
   servers: Map<string, string | null>,
   idleDue: boolean
 ): void {
+  const poolAway = providers.poolAwayIds()
+  for (const environmentId of providers.joinedServerIds()) {
+    if (!servers.has(environmentId) && !readServerLease(db, environmentId)) {
+      servers.set(environmentId, null)
+    }
+  }
   for (const environmentId of poolAway) {
     const lease = readServerLease(db, environmentId)
     if (!servers.has(environmentId) && lease?.state !== 'away' && lease?.state !== 'left') {

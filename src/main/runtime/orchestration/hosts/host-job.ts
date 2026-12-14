@@ -140,10 +140,20 @@ async function placeJob(
     const { release } = await named(server.environmentId, server.name)
     return { ...serverTarget(server), name: server.name, release }
   }
-  // No pool member has the worktree: any member (or a pod the pool makes) takes the job and clones it.
+  // A pool pod without the worktree takes the job too when it can clone it; only that pod is seeded.
   const seed = await poolJobSeed(runtime, selector, worktree, repo, (env) =>
     hasWorktree(runtime, env, worktree)
   )
+  const lacking = new Set<string>()
+  const accepts = async (env: string) => {
+    if (await hasWorktree(runtime, env, worktree)) {
+      return true
+    }
+    if (seed) {
+      lacking.add(env)
+    }
+    return seed !== null
+  }
   const { pin, release } = await placeBySelector(runtime, {
     selector,
     weight,
@@ -151,7 +161,7 @@ async function placeJob(
     locality: {},
     agent: null,
     key: wait.key,
-    accepts: seed ? async () => true : (env) => hasWorktree(runtime, env, worktree),
+    accepts,
     waitMs: wait.queueMs
   })
   if (pin.environmentId === COORDINATOR_HOST_ID) {
@@ -159,7 +169,12 @@ async function placeJob(
   }
   try {
     const server = await checkStartTarget(runtime, pin.environmentId, { pin })
-    return { ...serverTarget(server), name: server.name, release, ...(seed ? { seed } : {}) }
+    return {
+      ...serverTarget(server),
+      name: server.name,
+      release,
+      ...(seed && lacking.has(pin.environmentId) ? { seed } : {})
+    }
   } catch (error) {
     release()
     throw error

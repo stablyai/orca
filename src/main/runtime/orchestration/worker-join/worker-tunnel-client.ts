@@ -43,6 +43,8 @@ export type WorkerTunnelDeps = {
   installationId: () => Promise<string>
   instanceName?: string
   log?: (message: string) => void
+  /** Joins again when the coordinator forgot it (a new pod on a pruned member's volume). */
+  rejoinLink?: () => Promise<WorkerJoinLink | null>
 }
 
 /** Keeps this worker's one tunnel to its coordinator open: join once, then resume on every reconnect. */
@@ -223,11 +225,18 @@ export class WorkerTunnelClient {
         ? reply.code === CODES.linkInvalid
         : FINAL_JOIN_REFUSALS.has(reply.code)
     if (final) {
-      this.stopped = true
       if (this.target.mode === 'resume') {
-        // The coordinator removed this worker; it is an ordinary server again.
+        // The coordinator removed this worker; it is an ordinary server again, or joins anew.
         await clearWorkerJoinedState(this.deps.host.userDataPath)
+        const link = (await this.deps.rejoinLink?.()) ?? null
+        if (link) {
+          this.target = { mode: 'join', link }
+          this.log(`The coordinator no longer knows this worker (${reply.code}); joining again.`)
+          ws.close()
+          return
+        }
       }
+      this.stopped = true
       this.log(`The coordinator refused this worker (${reply.code}); not retrying.`)
     } else {
       this.log(`The coordinator refused this worker for now (${reply.code}); retrying.`)

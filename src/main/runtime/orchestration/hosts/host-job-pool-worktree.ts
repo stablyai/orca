@@ -35,10 +35,32 @@ export function poolRepoCheckout(
   return null
 }
 
+/** How a pod of the pool clones the job's worktree, or why none can. */
+function seedOrWhy(
+  db: OrchestrationDb,
+  pool: string,
+  worktree: string,
+  hostRepo: string | undefined
+): PoolJobSeed | string {
+  const path = worktree.startsWith('path:') ? worktree.slice('path:'.length) : null
+  if (!path || !posix.isAbsolute(path) || posix.normalize(path) !== path || path === '/') {
+    return 'A pod clones the job’s repo only into --worktree path:<absolute path>; or run the job with --with <dispatch> in a worker that has it.'
+  }
+  if (!hostRepo) {
+    return 'Pass --repo <host repo> so the pod clones it through the credential gateway.'
+  }
+  const checkout = poolRepoCheckout(db, pool, hostRepo)
+  if (!checkout) {
+    return `Link ${hostRepo} on a member of the pool first (orca orchestration host-repo-link --host <member> --host-repo ${hostRepo} --repo <repo here>), so the credential gateway serves its git.`
+  }
+  return { pool, hostRepo, checkout, path }
+}
+
 /**
- * A job on an on-demand pool needs a member with its worktree. When no connected member has it,
- * the pod that takes the job clones the job's repo there first; refused at once when it cannot
- * (no --repo, no `path:` worktree, or the repo is linked on no member of the pool). Null: place as usual.
+ * A job on an on-demand pool needs a member with its worktree; a pod without it clones the job's
+ * repo there first, so a new pod takes the job like one that has it. Refused at once when no
+ * connected member has it and no pod can clone it (no --repo, no `path:` worktree, or the repo is
+ * linked on no member of the pool). Null: place as usual, on members that have it.
  */
 export async function poolJobSeed(
   runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
@@ -52,6 +74,10 @@ export async function poolJobSeed(
     return null
   }
   const db = runtime.getOrchestrationDb()
+  const seed = seedOrWhy(db, pool.name, worktree, hostRepo)
+  if (typeof seed !== 'string') {
+    return seed
+  }
   const members = activePoolMembers(db, pool.name).filter(
     (w) => !isPoolManagerHost(db, w.environmentId) && isConnected(w)
   )
@@ -59,27 +85,9 @@ export async function poolJobSeed(
   if (found.some(Boolean)) {
     return null
   }
-  const refuse = (how: string): never => {
-    throw new OrchestrationError(
-      'placement_refused',
-      `No connected member of pool ${pool.name} has worktree ${worktree}, and a pod begins without it. ${how} No effects were applied.`,
-      { effectsApplied: false }
-    )
-  }
-  const path = worktree.startsWith('path:') ? worktree.slice('path:'.length) : null
-  if (!path || !posix.isAbsolute(path) || posix.normalize(path) !== path || path === '/') {
-    return refuse(
-      'A pod clones the job’s repo only into --worktree path:<absolute path>; or run the job with --with <dispatch> in a worker that has it.'
-    )
-  }
-  if (!hostRepo) {
-    return refuse('Pass --repo <host repo> so the pod clones it through the credential gateway.')
-  }
-  const checkout = poolRepoCheckout(db, pool.name, hostRepo)
-  if (!checkout) {
-    return refuse(
-      `Link ${hostRepo} on a member of the pool first (orca orchestration host-repo-link --host <member> --host-repo ${hostRepo} --repo <repo here>), so the credential gateway serves its git.`
-    )
-  }
-  return { pool: pool.name, hostRepo, checkout, path }
+  throw new OrchestrationError(
+    'placement_refused',
+    `No connected member of pool ${pool.name} has worktree ${worktree}, and a pod begins without it. ${seed} No effects were applied.`,
+    { effectsApplied: false }
+  )
 }

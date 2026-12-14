@@ -180,3 +180,15 @@ export function removedHostName(db: OrchestrationDb, environmentId: string): str
     .get(environmentId)
   return typeof row?.name === 'string' && row.name ? row.name : null
 }
+
+/** Names the pool's hosts had when the owner removed them (their pods' disks are not handed on). */
+export function ownerRemovedHostNames(db: OrchestrationDb, pool: string): string[] {
+  return db.db
+    .prepare(
+      `SELECT json_extract(details, '$.name') AS name FROM fleet_events
+       WHERE kind = 'host_removed' AND pool = ? AND json_valid(details)
+         AND json_extract(details, '$.reason') = 'owner'`
+    )
+    .all(pool)
+    .flatMap((row) => (typeof row.name === 'string' && row.name ? [row.name] : []))
+}

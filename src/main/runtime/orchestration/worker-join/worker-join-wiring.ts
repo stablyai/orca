@@ -15,6 +15,7 @@ import { readJoinFileLink, readWorkerJoinedState } from './worker-join-state'
 import { WorkerTunnelClient, type WorkerTunnelTarget } from './worker-tunnel-client'
 import { setWorkerRole } from './worker-role'
 import { startOnDemandPools } from './pool-manager/on-demand-pool-controller'
+import { podJoinToken } from './pool-manager/pool-manager-role'
 
 let client: WorkerTunnelClient | null = null
 
@@ -70,12 +71,23 @@ async function workerTarget(host: WorkerJoinHost): Promise<WorkerTunnelTarget | 
   return link ? { mode: 'join', link } : null
 }
 
+/** A pool pod with its own one-time token joins with the join file again when its kept volume
+ *  holds the state of a member the coordinator removed. */
+async function podRejoinLink(): Promise<WorkerJoinLink | null> {
+  if (!(await podJoinToken())) {
+    return null
+  }
+  const link = await readJoinFileLink()
+  return link && !hasPublicAddress(link) ? link : null
+}
+
 function startClient(host: WorkerJoinHost, target: WorkerTunnelTarget): void {
   client?.stop()
   setWorkerRole(true)
   client = new WorkerTunnelClient(target, {
     host,
-    installationId: () => loadOrCreateHostInstallationId(host.userDataPath)
+    installationId: () => loadOrCreateHostInstallationId(host.userDataPath),
+    rejoinLink: podRejoinLink
   })
   client.start()
 }
