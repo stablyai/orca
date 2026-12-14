@@ -220,17 +220,8 @@ export async function trySameProtocolDaemonHandover(params: {
  * into the already-running current-protocol daemon and retires the legacy daemon cleanly.
  */
 export async function tryCrossProtocolDaemonHandover(params: {
-  legacy: {
-    protocolVersion: number
-    socketPath: string
-    tokenPath: string
-    pidPath: string
-  }
-  current: {
-    protocolVersion: number
-    socketPath: string
-    tokenPath: string
-  }
+  legacy: { protocolVersion: number; socketPath: string; tokenPath: string; pidPath: string }
+  current: { protocolVersion: number; socketPath: string; tokenPath: string }
 }): Promise<boolean> {
   const declineReason = await liveHandoverDeclineReason('cross-protocol', {
     runtimeDir: dirname(params.legacy.tokenPath),
@@ -305,7 +296,13 @@ export async function tryCrossProtocolDaemonHandover(params: {
     return true
   } catch (error) {
     await abortExportedHandover(legacyClient, exportedBundlePath, keepExportedBundle)
-    trackHandover('fallback_node', classifyHandoverFailureDetail(error, stage))
+    const detail = classifyHandoverFailureDetail(error, stage)
+    // Pre-claim private_host_active from older targets lacking canImportHandover (or a TOCTOU race) is an expected decline.
+    if (stage === 'import' && !keepExportedBundle && detail === 'private_host_active') {
+      logKeepingRunningDaemon(describeHandoverDeclineReason('private_host_active'))
+      return false
+    }
+    trackHandover('fallback_node', detail)
     console.warn(
       `[daemon] Cross-protocol live handover v${params.legacy.protocolVersion} -> v${params.current.protocolVersion} skipped:`,
       error
