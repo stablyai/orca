@@ -21,17 +21,29 @@ import {
 } from '../../../shared/execution-host/execution-host'
 
 let offline = false
+// While on from a rollout: whether Stage 2 still moves for this install. Stage 2 only narrows during
+// a run, so once this says no, offline latches off for the run (fails safe, never back on).
+let stillAllowed: (() => boolean) | null = null
 let projectRoots: (() => readonly string[]) | null = null
 let cachedRoots: { at: number; keys: readonly string[] } | null = null
 // Coalesces catalog walks: a burst of refusals (a scan, a status poll) reads the catalog once.
 const ROOTS_TTL_MS = 2_000
 
-export function noteWslBridgeOffline(on: boolean): void {
+/** `whileAllowed`: asked on each use; the first no turns offline off for the rest of the run. */
+export function noteWslBridgeOffline(
+  on: boolean,
+  whileAllowed: (() => boolean) | null = null
+): void {
   offline = on
+  stillAllowed = on ? whileAllowed : null
 }
 
 /** This run's answer; always off away from Windows, where no bridge exists. */
 export function wslBridgeOffline(): boolean {
+  if (offline && stillAllowed && !stillAllowed()) {
+    offline = false
+    stillAllowed = null
+  }
   return offline && process.platform === 'win32'
 }
 
@@ -84,6 +96,7 @@ export function runAsWslBridgeMove<T>(work: () => Promise<T>): Promise<T> {
 
 export function resetWslBridgeOfflineForTests(): void {
   offline = false
+  stillAllowed = null
   projectRoots = null
   cachedRoots = null
 }

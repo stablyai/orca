@@ -45,6 +45,7 @@ vi.mock('../../window/app-window-routing', () => ({
 vi.mock('../../wsl/host-lifecycle/wsl-host-gate', () => ({
   wslHostsGateOpen: () => state.gateOpen,
   wslHostsOptedIn: () => state.gateOpen,
+  wslMoveAutoStartsEnabled: () => state.gateOpen,
   wslHostsAcceptNewWork: () => state.gateOpen
 }))
 
