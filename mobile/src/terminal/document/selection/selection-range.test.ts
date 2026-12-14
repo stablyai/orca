@@ -4,8 +4,8 @@ import { createTerminalDocumentScope } from '../document-scope'
 import type { TerminalDocumentTerminal } from '../document-terminal-shape'
 import { seedWordSelection } from './selection-range'
 
-async function pressedSelection(output: string, col: number, row: number) {
-  const term = new Terminal({ cols: 10, rows: 6, allowProposedApi: true })
+async function pressedSelection(output: string, col: number, row: number, size = {}) {
+  const term = new Terminal({ cols: 10, rows: 6, allowProposedApi: true, ...size })
   await new Promise<void>((done) => term.write(output, done))
   const scope = createTerminalDocumentScope({
     postToHost: () => {},
@@ -25,6 +25,14 @@ it.each([
   expect(await pressedSelection('see https://example.com/a/b now\r\nnext', col, row)).toMatchObject(
     { anchor: { col: 4, row: 0 }, focus: { col: 6, row: 2 } }
   )
+})
+
+it('stops at the first and last kept row when one long word fills the scrollback', async () => {
+  const size = { cols: 4, rows: 2, scrollback: 1 }
+  expect(await pressedSelection('a'.repeat(16), 1, 1, size)).toMatchObject({
+    anchor: { col: 0, row: 0 },
+    focus: { col: 3, row: 2 }
+  })
 })
 
 it('stops at the row edge when the next row is a new line', async () => {

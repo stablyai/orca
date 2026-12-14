@@ -75,8 +75,9 @@ function wordCellRange(
   if (!buffer || pressed === ' ') {
     return range
   }
-  // As in xterm, a word that reaches the row's edge goes on over the wrapped rows.
-  while (start === 0 && buffer.getLine(range.start.row)?.isWrapped) {
+  // As in xterm, a word that reaches the row's edge goes on over the wrapped rows. getLine wraps
+  // around on a full buffer, so stay inside the kept rows.
+  while (start === 0 && range.start.row > 0 && buffer.getLine(range.start.row)?.isWrapped) {
     const above = unitsOf(buffer.getLine(range.start.row - 1))
     if (!above?.length || !joins(above[above.length - 1])) {
       break
@@ -88,7 +89,11 @@ function wordCellRange(
     range.start = { col: above[start].start, row: range.start.row - 1 }
   }
   let atRowEnd = end === units.length - 1
-  while (atRowEnd && buffer.getLine(range.end.row + 1)?.isWrapped) {
+  while (
+    atRowEnd &&
+    range.end.row + 1 < buffer.length &&
+    buffer.getLine(range.end.row + 1)?.isWrapped
+  ) {
     const below = unitsOf(buffer.getLine(range.end.row + 1))
     if (!below?.length || !joins(below[0])) {
       break
