@@ -40,6 +40,8 @@ export function openBotItemFile(input: {
   toast: (message: string) => void
   /** Closes a sheet once the preview is up; a page stays under it, for Back. */
   onRequestClose?: () => void
+  /** Whether the item is still in front when the host answers an absolute link. */
+  current: () => boolean
 }): void {
   const { path, router, client, hostId, executionHost, worktreeId, t, toast, onRequestClose } =
     input
@@ -97,7 +99,7 @@ export function openBotItemFile(input: {
     ...readListedHostBots(hostBotsKey(hostId, executionHost)).map(botHomeWorktreeId)
   ])
   void resolveBotFolderFile(client, worktreeId, filePath, botFolders).then((found) => {
-    if (tap !== latestTap) {
+    if (tap !== latestTap || !input.current()) {
       return
     }
     if (found.kind === 'file') {

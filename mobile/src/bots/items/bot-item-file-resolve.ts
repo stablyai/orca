@@ -39,15 +39,15 @@ export async function resolveBotFolderFile(
   if (typeof worktree !== 'string' || typeof relativePath !== 'string') {
     return { kind: 'outside' }
   }
-  if (!botFolders.has(worktree)) {
-    return { kind: 'otherWorkspace' }
-  }
   if (exists !== true) {
     return { kind: 'missing' }
   }
-  return isDirectory === true || !relativePath
-    ? { kind: 'directory' }
-    : { kind: 'file', worktreeId: worktree, relativePath }
+  if (isDirectory === true || !relativePath) {
+    return { kind: 'directory' }
+  }
+  return botFolders.has(worktree)
+    ? { kind: 'file', worktreeId: worktree, relativePath }
+    : { kind: 'otherWorkspace' }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -21,7 +21,8 @@ function open(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the opener only calls t(key, fallback, vars).
     t: ((_key: string, fallback: string) => fallback) as never,
     toast: (message) => toasts.push(message),
-    onRequestClose: () => {}
+    onRequestClose: () => {},
+    current: () => true
   })
   return { pushed, toasts }
 }
