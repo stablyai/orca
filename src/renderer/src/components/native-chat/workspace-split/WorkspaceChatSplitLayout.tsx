@@ -1,5 +1,5 @@
 import { useCallback, type CSSProperties } from 'react'
-import { Columns2, Grid2X2, RotateCcw, Rows2, X } from 'lucide-react'
+import { Columns2, Grid2X2, Maximize2, Minimize2, RotateCcw, Rows2, X } from 'lucide-react'
 import { WorkspaceChatSplitGrid } from './WorkspaceChatSplitGrid'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -21,7 +21,13 @@ import {
   removeWorkspaceChatSplitPane
 } from './workspace-chat-split-actions'
 
-function WorkspaceChatSplitPane({ entry }: { entry: ShownNativeChatSurfaceEntry }) {
+function WorkspaceChatSplitPane({
+  entry,
+  split
+}: {
+  entry: ShownNativeChatSurfaceEntry
+  split: WorkspaceChatSplit
+}) {
   const t = useTranslate()
   const workspaceName = useAppStore((state) => {
     const workspace = state.getKnownWorktreeById(
@@ -42,6 +48,10 @@ function WorkspaceChatSplitPane({ entry }: { entry: ShownNativeChatSurfaceEntry 
     return host ? selectExecutionHostDisplayLabel(state, host.id, { t }) : ''
   })
   const anchorId = entry.anchorGroupId!
+  const ExpandIcon = split.expanded ? Minimize2 : Maximize2
+  const expandLabel = split.expanded
+    ? t('workspaceChatSplit.restore', 'Restore split layout')
+    : t('workspaceChatSplit.expand', 'Expand chat')
   const removeLabel = t('workspaceChatSplit.remove', 'Remove chat from split view')
   const setBodyRef = useCallback(
     (node: HTMLDivElement | null) => (node ? registerTabGroupBody(anchorId, node) : undefined),
@@ -75,6 +85,28 @@ function WorkspaceChatSplitPane({ entry }: { entry: ShownNativeChatSurfaceEntry 
             </span>
           </span>
         </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={expandLabel}
+              onClick={() => {
+                focusWorkspaceChatSplitPane(entry)
+                if (useWorkspaceChatSplitStore.getState().split === split) {
+                  useWorkspaceChatSplitStore.setState({
+                    split: { ...split, expanded: !split.expanded }
+                  })
+                }
+              }}
+            >
+              <ExpandIcon />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top" sideOffset={4}>
+            {expandLabel}
+          </TooltipContent>
+        </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -133,13 +165,15 @@ export function WorkspaceChatSplitLayout({
           <Tooltip key={layout}>
             <TooltipTrigger asChild>
               <Button
-                variant={split.layout === layout ? 'secondary' : 'ghost'}
+                variant={!split.expanded && split.layout === layout ? 'secondary' : 'ghost'}
                 size="icon-xs"
                 aria-label={label}
-                aria-pressed={split.layout === layout}
+                aria-pressed={!split.expanded && split.layout === layout}
                 onClick={() => {
                   if (layout !== split.layout) {
                     useWorkspaceChatSplitStore.setState({ split: { panes: split.panes, layout } })
+                  } else if (split.expanded) {
+                    useWorkspaceChatSplitStore.setState({ split: { ...split, expanded: false } })
                   }
                 }}
               >
@@ -157,7 +191,7 @@ export function WorkspaceChatSplitLayout({
               variant="ghost"
               size="icon-xs"
               aria-label={resetLabel}
-              disabled={!split.dividers}
+              disabled={split.expanded || !split.dividers}
               onClick={() =>
                 useWorkspaceChatSplitStore.setState({
                   split: { panes: split.panes, layout: split.layout }
@@ -188,9 +222,11 @@ export function WorkspaceChatSplitLayout({
         </Tooltip>
       </div>
       <WorkspaceChatSplitGrid key={`${split.layout}:${entries.length}`} split={split}>
-        {entries.map((entry) => (
-          <WorkspaceChatSplitPane key={entry.anchorGroupId} entry={entry} />
-        ))}
+        {entries.map((entry) =>
+          entry.isActive ? (
+            <WorkspaceChatSplitPane key={entry.anchorGroupId} entry={entry} split={split} />
+          ) : null
+        )}
       </WorkspaceChatSplitGrid>
     </div>
   )

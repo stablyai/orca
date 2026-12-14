@@ -22,11 +22,10 @@ export const WorkspaceChatSplitBadge = memo(function WorkspaceChatSplitBadge({
   const split = useWorkspaceChatSplitStore((state) => state.split)
   const ownership = useWindowOwnershipSnapshot()
   const selectVisible = useMemo(() => {
-    const included = split?.panes.some(
-      (pane) => pane.worktreeId === worktreeId && pane.owner === owner
-    )
+    const index =
+      split?.panes.findIndex((pane) => pane.worktreeId === worktreeId && pane.owner === owner) ?? -1
     const selectEntries = createWorkspaceChatSplitSelector(split, ownership)
-    return (state: AppState) => Boolean(included && selectEntries(state))
+    return (state: AppState) => index >= 0 && selectEntries(state)?.[index]?.isActive === true
   }, [split, worktreeId, owner, ownership])
   const visible = useAppStore(selectVisible)
   if (!visible) {

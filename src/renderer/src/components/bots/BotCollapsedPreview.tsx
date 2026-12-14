@@ -274,7 +274,8 @@ export function BotCollapsedPreview({
               const isCurrent = index === currentIndex
               const workspaceId = folderWorkspaceKey(fact.home.id)
               const inSplit = entries?.some(
-                (entry) => entry.worktreeId === workspaceId && entry.owner === fact.bot.hostId
+                (pane) =>
+                  pane.isActive && pane.worktreeId === workspaceId && pane.owner === fact.bot.hostId
               )
               const name = label(fact, t)
               const cardOpen = key === openCardKey && openMenuKey === null

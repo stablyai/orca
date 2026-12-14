@@ -1,5 +1,8 @@
 {
   "workspaceChatSplit": {
+    "expand": "대화 확대",
+    "restore": "분할 배치 복원",
+    "resetDivider": "이 분할선을 초기화하려면 더블 클릭하거나 Enter 키를 누르세요",
     "resizeColumn": "대화 {{number}}열 너비 조절",
     "resizeRow": "대화 {{number}}행 높이 조절",
     "reset": "대화 크기 초기화",

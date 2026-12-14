@@ -44,6 +44,15 @@ export function WorkspaceChatSplitGrid({
     setDrag(null)
   }, [])
   useEffect(() => () => releaseDrag.current?.(), [])
+  // Keyboard expansion can remove the captured divider before pointerup.
+  const trackCapturedDivider = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!node && releaseDrag.current) {
+        stopDrag()
+      }
+    },
+    [stopDrag]
+  )
   const count = split.panes.length
   const columns =
     split.layout === 'horizontal'
@@ -100,7 +109,13 @@ export function WorkspaceChatSplitGrid({
         <div
           key={`${axis}-${split.panes[column ? index : index * columns]!.worktreeId}`}
           role="separator"
+          ref={active ? trackCapturedDivider : undefined}
           tabIndex={0}
+          aria-description={t(
+            'workspaceChatSplit.resetDivider',
+            'Double-click or press Enter to reset this divider'
+          )}
+          onDoubleClick={() => commit(equal)}
           aria-label={
             column
               ? t('workspaceChatSplit.resizeColumn', 'Resize chat column {{number}}', {
@@ -204,7 +219,8 @@ export function WorkspaceChatSplitGrid({
               [column ? 'ArrowLeft' : 'ArrowUp']: position - step,
               [column ? 'ArrowRight' : 'ArrowDown']: position + step,
               Home: min,
-              End: max
+              End: max,
+              Enter: equal
             }
             const target = targets[event.key]
             if (typeof target !== 'number') {
@@ -224,12 +240,18 @@ export function WorkspaceChatSplitGrid({
 
   return (
     <div
-      className="relative grid min-h-0 flex-1 gap-px bg-border"
-      style={{ gridTemplateColumns: template(x), gridTemplateRows: template(y) }}
+      className={
+        split.expanded ? 'flex min-h-0 flex-1' : 'relative grid min-h-0 flex-1 gap-px bg-border'
+      }
+      style={
+        split.expanded
+          ? undefined
+          : { gridTemplateColumns: template(x), gridTemplateRows: template(y) }
+      }
     >
       {children}
-      {dividers('columns', x)}
-      {dividers('rows', y)}
+      {!split.expanded && dividers('columns', x)}
+      {!split.expanded && dividers('rows', y)}
     </div>
   )
 }

@@ -25,6 +25,7 @@ export type WorkspaceChatSplitPane = {
 export type WorkspaceChatSplit = {
   panes: readonly WorkspaceChatSplitPane[]
   layout: 'horizontal' | 'vertical' | 'grid'
+  expanded?: boolean
   dividers?: Partial<Record<'columns' | 'rows', readonly number[]>>
 }
 
@@ -116,7 +117,7 @@ export function createWorkspaceChatSplitSelector(
         groupId: tab.groupId,
         anchorGroupId: `workspace-chat-split:${JSON.stringify([pane.owner, pane.worktreeId, pane.tabId])}`,
         owner: pane.owner,
-        isActive: true,
+        isActive: !split.expanded || activeId === pane.worktreeId,
         isFocusedGroup: activeId === pane.worktreeId,
         preparingHandoff: false,
         hasSplitGroups: true,

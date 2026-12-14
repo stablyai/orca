@@ -14,6 +14,9 @@
     "incomplete": "The full queue must be loaded to send all messages."
   },
   "workspaceChatSplit": {
+    "expand": "Expand chat",
+    "restore": "Restore split layout",
+    "resetDivider": "Double-click or press Enter to reset this divider",
     "resizeColumn": "Resize chat column {{number}}",
     "resizeRow": "Resize chat row {{number}}",
     "reset": "Reset chat sizes",
