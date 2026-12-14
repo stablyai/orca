@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -241,6 +241,53 @@ describe('a pinned terminal whose startup files export the user’s own folder',
       })
       expect(result.stderr).toBe('')
       expect(outputLines(result.stdout)).toEqual([homeA])
+    })
+  }
+})
+
+// An MSYS env.exe orphans claude.exe from the pane's process tree (#66274).
+describe('a pinned terminal in Git Bash or MSYS zsh', () => {
+  for (const { name, fn, path } of posixShells.filter(
+    (shell) => shell.fn && shell.name !== 'fish'
+  )) {
+    it.skipIf(!path)(`${name} execs claude without env unless the login token is readonly`, () => {
+      const root = makeRoot()
+      const bin = join(root, 'bin')
+      mkdirSync(bin)
+      const envCalls = join(root, 'env-calls')
+      writeFileSync(
+        join(bin, 'env'),
+        `#!/bin/sh\nprintf "env\\n" >> "${envCalls}"\nexec "${resolvePosixTool('env')}" "$@"\n`
+      )
+      writeFileSync(
+        join(bin, 'claude'),
+        '#!/bin/sh\nprintf "%s|%s\\n" "${CLAUDE_CONFIG_DIR-<unset>}" "${CLAUDE_CODE_OAUTH_TOKEN-<none>}"\n'
+      )
+      chmodSync(join(bin, 'env'), 0o755)
+      chmodSync(join(bin, 'claude'), 0o755)
+      const [homeA, homeB] = ['a', 'b'].map((home) => join(root, `claude-${home}`))
+      const pointer = join(root, 'selected-host')
+      writeFileSync(pointer, homeB)
+      const run = (startup: string): string[] => {
+        writeFileSync(envCalls, '')
+        const result = spawnSync(path!, ['-c', ['OSTYPE=msys', fn, startup, 'claude'].join('\n')], {
+          env: pinnedEnv(
+            pointer,
+            homeB,
+            { kind: 'config-dir', configDir: homeA },
+            { HOME: root, PATH: posixPath(bin) }
+          ),
+          encoding: 'utf8'
+        })
+        expect(result.stderr).toBe('')
+        return [...outputLines(result.stdout), ...outputLines(readFileSync(envCalls, 'utf8'))]
+      }
+      const exportToken = 'export CLAUDE_CODE_OAUTH_TOKEN=startup-token'
+      expect(run(exportToken)).toEqual([`${homeA}|<none>`])
+      expect(run(`${exportToken}; readonly CLAUDE_CODE_OAUTH_TOKEN`)).toEqual([
+        `${homeA}|<none>`,
+        'env'
+      ])
     })
   }
 })

@@ -45,8 +45,12 @@ if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && 
     fi
     if [ -n "\${${CLAUDE_PINNED_CONFIG_DIR_ENV}:-}" ]; then
       __orca_claude_hook_plugin "$${CLAUDE_PINNED_CONFIG_DIR_ENV}"
-      ( unset -f env 2>/dev/null || :; [ -z "$__orca_claude_plugins" ] || export CLAUDE_CODE_PLUGIN_DIRS="$__orca_claude_plugins"
-        exec env -u CLAUDE_CODE_OAUTH_TOKEN -u ORCA_CLAUDE_INJECTED_CONFIG_DIR CLAUDE_CONFIG_DIR="$${CLAUDE_PINNED_CONFIG_DIR_ENV}" claude "$@" ); return
+      ( [ -z "$__orca_claude_plugins" ] || export CLAUDE_CODE_PLUGIN_DIRS="$__orca_claude_plugins"
+        case "\${OSTYPE:-}" in msys*|cygwin*) [ -z "\${ZSH_VERSION:-}" ] || setopt posix_builtins
+          command unset CLAUDE_CODE_OAUTH_TOKEN ORCA_CLAUDE_INJECTED_CONFIG_DIR 2>/dev/null &&
+            command export CLAUDE_CONFIG_DIR="$${CLAUDE_PINNED_CONFIG_DIR_ENV}" 2>/dev/null &&
+            { unset -f claude; exec claude "$@"; } ;; esac
+        unset -f env 2>/dev/null || :; exec env -u CLAUDE_CODE_OAUTH_TOKEN -u ORCA_CLAUDE_INJECTED_CONFIG_DIR CLAUDE_CONFIG_DIR="$${CLAUDE_PINNED_CONFIG_DIR_ENV}" claude "$@" ); return
     fi
     if [ -z "$__orca_claude_pointer" ]; then
       __orca_claude_hook_plugin "\${CLAUDE_CONFIG_DIR:-}"
