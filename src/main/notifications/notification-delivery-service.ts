@@ -30,6 +30,7 @@ export type NotificationDeliveryDependencies = {
   readNotificationSettings: () => NotificationSettings
   findActiveWindow: (request?: NotificationDispatchRequest) => BrowserWindow | null
   isWindowVisible: (window: BrowserWindow | null) => boolean
+  isAppFocused: () => boolean
   setTrayAttention: (attention: boolean) => void
   isNotificationSupported: () => boolean
   dispatchMobileNotification: OrcaRuntimeService['dispatchMobileNotification'] | null
@@ -131,7 +132,7 @@ export function createNotificationDeliveryService(
       }
       // Desktop gates must not suppress tray attention.
       if (request.source === 'agent-task-complete' || request.source === 'terminal-bell') {
-        if (!deps.isWindowVisible(deps.findActiveWindow(request))) {
+        if (!deps.isWindowVisible(deps.findActiveWindow(request)) || !deps.isAppFocused()) {
           deps.setTrayAttention(true)
         }
       }
