@@ -510,6 +510,33 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
       'f:property'
     ])
   })
+
+  it('lists Rust struct fields as outline-only properties', async () => {
+    const src = [
+      'pub struct Config {',
+      '    pub name: String,',
+      '    count: usize,',
+      '    items: Vec<String>,',
+      '}',
+      '',
+      'impl Config {',
+      '    fn save(&self) {}',
+      '}',
+      '',
+      'enum E { V { hidden: u8 } }',
+      ''
+    ].join('\n')
+    const symbols = await findAllDefinitionsInText('rust', src)
+    expect(symbols.map((s) => `${s.name}:${s.kind}`)).toEqual([
+      'Config:struct',
+      'name:property',
+      'count:property',
+      'items:property',
+      'save:method',
+      'E:enum'
+    ])
+    expect(symbols.filter((s) => s.kind === 'property').every((s) => s.outlineOnly)).toBe(true)
+  })
 })
 
 describe('Honest Definition-Signature Hover & Markdown injection safety', () => {
