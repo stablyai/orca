@@ -22,6 +22,7 @@ import {
   canHandOverWindowsSource,
   checkCanImportHandover,
   rebindCanonicalEndpoint,
+  reportHandoverSucceeded,
   requestHandoverImport,
   retireLegacyHandoverSource,
   sameProtocolIncumbentDeclineReason,
@@ -196,11 +197,7 @@ export async function trySameProtocolDaemonHandover(params: {
     rebound = true
     await cleanupStaging()
     stagedClient.disconnect()
-    trackHandover('handover_succeeded')
-    const { importedCount, failedCount } = importOutcome
-    console.warn(
-      `[daemon] Live handover completed (${importedCount} session${importedCount === 1 ? '' : 's'} transferred cleanly to updated daemon${failedCount > 0 ? `, ${failedCount} failed` : ''})`
-    )
+    reportHandoverSucceeded(importOutcome)
     return stagedHandle
   } catch (error) {
     // Ambiguous ack recovery: finish retiring incumbent and rebind if staged already adopted sessions.
@@ -300,11 +297,10 @@ export async function tryCrossProtocolDaemonHandover(params: {
     }
     exportedBundlePath = null
     await retireLegacyHandoverSource(legacyClient, params.legacy)
-    trackHandover('handover_succeeded')
-    const { importedCount, failedCount } = importOutcome
-    console.warn(
-      `[daemon] Cross-protocol live handover v${params.legacy.protocolVersion} -> v${params.current.protocolVersion} completed (${importedCount} session${importedCount === 1 ? '' : 's'} migrated${failedCount > 0 ? `, ${failedCount} failed` : ''})`
-    )
+    reportHandoverSucceeded(importOutcome, {
+      fromVersion: params.legacy.protocolVersion,
+      toVersion: params.current.protocolVersion
+    })
     return true
   } catch (error) {
     await abortExportedHandover(legacyClient, exportedBundlePath, keepExportedBundle)
