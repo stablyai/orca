@@ -3,6 +3,8 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { NativeChatSubscriptionFrame } from '../../../../../../../preload/api/native-chat/native-chat-api'
 import type { NativeChatMessage } from '../../../../../../../shared/native-chat/native-chat-types'
+import { boundJournalKeyComponent } from '../../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentSessionHostStatusBody } from '../../../../../../../shared/agent-session/view/agent-session-host-status-rows'
 import { useNativeChatLiveSession } from './use-native-chat-live-session'
 
 afterEach(() => {
@@ -121,6 +123,41 @@ it('fills a held oversized system placeholder when an updated row fits again', (
   expect(result.current.messages).toMatchObject([
     { id: 'reply', role: 'assistant', blocks: [{ type: 'text', text: 'reply that fits' }] }
   ])
+})
+
+it('applies an in-place oversized update to a fitting OpenCode row with a long id', () => {
+  const publish = stubStream()
+  const { result } = renderHook(() =>
+    useNativeChatLiveSession({ paneKey: 'tab:leaf', agent: 'opencode', sessionId: 'session' })
+  )
+  const longId = `opencode-${'m'.repeat(1_500)}`
+  const initial = row(longId, 'short', 7)
+  const { text, presentation } = agentSessionHostStatusBody('history-item-too-large')
+  const oversized: NativeChatMessage = {
+    id: boundJournalKeyComponent(longId),
+    role: initial.role,
+    blocks: [{ type: 'text', text, presentation }],
+    timestamp: initial.timestamp,
+    source: initial.source,
+    transcriptOffset: initial.transcriptOffset
+  }
+
+  act(() => publish({ type: 'snapshot', messages: [initial], hasMore: false }))
+  expect(result.current.messages).toEqual([initial])
+
+  act(() => publish({ type: 'updated', messages: [oversized] }))
+  expect(result.current.messages).toMatchObject([
+    {
+      id: longId,
+      role: 'assistant',
+      blocks: [{ type: 'text', presentation: 'history-item-too-large' }]
+    }
+  ])
+  expect(JSON.stringify(result.current.messages)).not.toContain('short')
+
+  const shrunk = { ...initial, blocks: [{ type: 'text' as const, text: 'fits again' }] }
+  act(() => publish({ type: 'updated', messages: [shrunk] }))
+  expect(result.current.messages).toEqual([shrunk])
 })
 
 it('expands a collapsed oversized placeholder when an updated split row fits again', () => {

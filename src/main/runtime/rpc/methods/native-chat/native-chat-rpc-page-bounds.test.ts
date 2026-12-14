@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import { boundJournalKeyComponent } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { HISTORY_PAGE_CONTENT_BUDGET_BYTES } from '../../../../native-chat/agent-session-wire/publication/history/agent-session-history-page-bounds'
 import {
   boundNativeChatRpcPageByBytes,
   nativeChatRpcAppendBatches,
@@ -90,5 +92,38 @@ describe('nativeChatRpcAppendBatches', () => {
       expect(Buffer.byteLength(JSON.stringify(batch))).toBeLessThanOrEqual(BUDGET_BYTES)
       expect(JSON.stringify(batch)).not.toContain(hugeId)
     }
+  })
+
+  it('keeps a fitting long OpenCode id stable when it becomes oversized in place', () => {
+    const longId = `opencode-${'m'.repeat(1_500)}`
+    const fitting = row(longId, 'assistant', 'short', 7)
+    const page = boundNativeChatRpcPageByBytes(
+      [fitting],
+      false,
+      0,
+      HISTORY_PAGE_CONTENT_BUDGET_BYTES
+    )
+    expect(page.messages).toEqual([fitting])
+
+    const grown = row(longId, 'assistant', 'x'.repeat(HISTORY_PAGE_CONTENT_BUDGET_BYTES), 7)
+    const batches = nativeChatRpcStreamBatches([grown], HISTORY_PAGE_CONTENT_BUDGET_BYTES, true)
+    expect(batches.flat()).toMatchObject([
+      {
+        id: boundJournalKeyComponent(longId),
+        role: 'assistant',
+        blocks: [{ type: 'text', presentation: 'history-item-too-large' }]
+      }
+    ])
+    for (const batch of batches) {
+      expect(Buffer.byteLength(JSON.stringify(batch))).toBeLessThanOrEqual(
+        HISTORY_PAGE_CONTENT_BUDGET_BYTES
+      )
+      expect(JSON.stringify(batch)).not.toContain('x'.repeat(1_024))
+    }
+
+    const shrunk = row(longId, 'assistant', 'fits again', 7)
+    expect(nativeChatRpcStreamBatches([shrunk], HISTORY_PAGE_CONTENT_BUDGET_BYTES, true)).toEqual([
+      [shrunk]
+    ])
   })
 })

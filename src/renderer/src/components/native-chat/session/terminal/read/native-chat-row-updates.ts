@@ -1,6 +1,7 @@
 import type { NativeChatMessage } from '../../../../../../../shared/native-chat/native-chat-types'
 import {
   isNativeChatOversizedPlaceholder,
+  nativeChatBoundedMessageId,
   nativeChatRowMatchesOversizedPlaceholder
 } from '../../../../../../../shared/native-chat/transcript/messages/native-chat-oversized-placeholder'
 import { boundNativeChatWindow } from '../../../../../../../shared/native-chat/transcript/streaming/native-chat-merge'
@@ -45,35 +46,63 @@ export function mergeBoundedRowUpdates(
   }
   const baseIds = new Set<string>()
   const placeholders: NativeChatMessage[] = []
+  const boundedIds = new Map<string, NativeChatMessage>()
+  const rememberHeld = (message: NativeChatMessage): void => {
+    const boundedId = nativeChatBoundedMessageId(message)
+    if (boundedId !== message.id && !boundedIds.has(boundedId)) {
+      boundedIds.set(boundedId, message)
+    }
+  }
   for (const message of baseMessages) {
     baseIds.add(message.id)
+    rememberHeld(message)
     if (isNativeChatOversizedPlaceholder(message)) {
       placeholders.push(message)
     }
   }
   for (const message of liveMessages) {
+    rememberHeld(message)
     if (isNativeChatOversizedPlaceholder(message)) {
       placeholders.push(message)
     }
   }
-  const isHeld = (message: NativeChatMessage): boolean =>
-    liveIndexById.has(message.id) ||
-    baseIds.has(message.id) ||
-    placeholders.some((placeholder) =>
-      nativeChatRowMatchesOversizedPlaceholder(placeholder, message)
-    )
+  const resolveHeld = (
+    message: NativeChatMessage
+  ): { id: string; message: NativeChatMessage } | null => {
+    if (
+      liveIndexById.has(message.id) ||
+      baseIds.has(message.id) ||
+      placeholders.some((placeholder) =>
+        nativeChatRowMatchesOversizedPlaceholder(placeholder, message)
+      )
+    ) {
+      return { id: message.id, message }
+    }
+    const holder = boundedIds.get(message.id)
+    if (
+      holder &&
+      holder.role === message.role &&
+      (holder.transcriptOffset === undefined ||
+        message.transcriptOffset === undefined ||
+        holder.transcriptOffset === message.transcriptOffset)
+    ) {
+      return { id: holder.id, message: { ...message, id: holder.id } }
+    }
+    return null
+  }
   let changed = false
   const next = new Map<string, NativeChatMessage>()
   for (const [id, message] of current) {
-    if (isHeld(message)) {
+    if (resolveHeld(message)) {
       next.set(id, message)
     } else {
       changed = true
     }
   }
   for (const message of incoming) {
-    if (isHeld(message)) {
-      next.set(message.id, message)
+    const resolved = resolveHeld(message)
+    if (resolved) {
+      next.set(resolved.id, resolved.message)
       changed = true
     }
   }

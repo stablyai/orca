@@ -20,6 +20,11 @@ export function nativeChatBoundedSemanticRowId(message: NativeChatMessage): stri
   return boundJournalKeyComponent(nativeChatSemanticRowId(message))
 }
 
+/** Bounded projected id used by in-place placeholders so long row ids fit the wire budget. */
+export function nativeChatBoundedMessageId(message: NativeChatMessage): string {
+  return boundJournalKeyComponent(message.id)
+}
+
 /** Whether an updated row belongs to the provider row a collapsed placeholder stands for. */
 export function nativeChatRowMatchesOversizedPlaceholder(
   placeholder: NativeChatMessage,

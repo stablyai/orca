@@ -3,15 +3,17 @@ import {
   type NativeChatMessage
 } from '../../../../../shared/native-chat/native-chat-types'
 import { agentSessionHostStatusBody } from '../../../../../shared/agent-session/view/agent-session-host-status-rows'
-import { boundJournalKeyComponent } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { nativeChatBoundedSemanticRowId } from '../../../../../shared/native-chat/transcript/messages/native-chat-oversized-placeholder'
+import {
+  nativeChatBoundedMessageId,
+  nativeChatBoundedSemanticRowId
+} from '../../../../../shared/native-chat/transcript/messages/native-chat-oversized-placeholder'
 import type { NativeChatTranscriptAgent } from '../../../../../shared/native-chat/native-chat-agent-support'
 import { HISTORY_PAGE_CONTENT_BUDGET_BYTES } from '../../../../native-chat/agent-session-wire/publication/history/agent-session-history-page-bounds'
 
 function oversizedRow(message: NativeChatMessage, inPlace = false): NativeChatMessage {
   const { text, presentation } = agentSessionHostStatusBody('history-item-too-large')
   return {
-    id: inPlace ? boundJournalKeyComponent(message.id) : nativeChatBoundedSemanticRowId(message),
+    id: inPlace ? nativeChatBoundedMessageId(message) : nativeChatBoundedSemanticRowId(message),
     role: inPlace ? message.role : 'system',
     blocks: [{ type: 'text', text, presentation }],
     timestamp: message.timestamp,
