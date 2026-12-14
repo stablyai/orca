@@ -80,7 +80,9 @@ export function peerMailSenderSnapshot(
 }
 
 function opensThere(address: string | undefined): address is string {
-  return Boolean(address && (parseOrcaSessionAddress(address) !== null || isTerminalHandle(address)))
+  return Boolean(
+    address && (parseOrcaSessionAddress(address) !== null || isTerminalHandle(address))
+  )
 }
 
 const EMOJI = /^\p{Extended_Pictographic}/u

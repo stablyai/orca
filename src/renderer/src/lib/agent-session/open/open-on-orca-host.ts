@@ -5,10 +5,8 @@ import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime
 import { runtimeTargetForInstallation } from '@/runtime/hosts/selection/runtime-target-for-installation'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { showChatOpenUnavailable } from './chat-open-failure-toast'
-import {
-  structuredSessionOpenFeedbackText,
-  type StructuredSessionOpenFeedback
-} from './activate-ai-vault-structured-session'
+import type { StructuredSessionOpenFeedback } from './activate-ai-vault-structured-session'
+import { structuredSessionOpenFeedbackText } from './structured-session-open-feedback-text'
 import { openOrchestrationDispatch } from './open-agent-message-sender'
 
 // A link that is gone or cannot open here says so in a short notice, not as an error.

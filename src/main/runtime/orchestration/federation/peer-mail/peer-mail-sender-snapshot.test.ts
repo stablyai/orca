@@ -160,7 +160,10 @@ describe('peerMailSenderSnapshot origin', () => {
   it("keeps the sender's chat or terminal on another Orca, on its verified host", () => {
     const own = { ownInstallationId: 'install-b' }
     expect(originOf(CHAT, 'install-a', own)).toEqual({ hostId: 'install-a', address: CHAT })
-    expect(originOf('term_a1', 'install-a', own)).toEqual({ hostId: 'install-a', address: 'term_a1' })
+    expect(originOf('term_a1', 'install-a', own)).toEqual({
+      hostId: 'install-a',
+      address: 'term_a1'
+    })
     expect(originOf(CHAT, 'install-x', { ...own, verifiedHostId: 'install-a' })).toEqual({
       hostId: 'install-a',
       address: CHAT
