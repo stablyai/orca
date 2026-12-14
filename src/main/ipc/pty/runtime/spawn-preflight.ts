@@ -174,6 +174,7 @@ export async function prepareRuntimePtySpawn(
     // The distro may stop after the hold read: a background start's prep must not wake it (E9).
     wslPassiveRestore: args.wslUserAct !== true,
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
+    agentRunsOnThisHost: !args.connectionId,
     provider: ctx.provider,
     deps:
       codexAccountRestart && 'prepared' in codexAccountRestart

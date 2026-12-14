@@ -18,6 +18,7 @@ import {
 import type { CodexSessionResumePreparation } from '../../../codex/history/resume/codex-session-resume-home'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { isSafePtySessionId } from '../../../daemon/sessions/pty-session-id'
+import { assertCodexProfileFileForLaunch } from './codex-profile-launch-check'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { stampWslOrchestrationCompatibilityHost } from '../../../pty/shell-startup/wsl-orca-env'
 import { getRuntimeSourceStamp } from '../../../runtime/hosts/platform-probe/host-descriptor'
@@ -94,6 +95,8 @@ type PtySpawnHostEnvArgs = {
   resumeOnSelectedAccount: boolean
   /** Host accepts empty IDs without host env; window rejects them. */
   emptySessionIdSkipsHostEnv: boolean
+  /** False when the agent runs on an SSH host, whose Codex home this host cannot check. */
+  agentRunsOnThisHost: boolean
   /** A restore no user act asked for (#35813): its prep must not start a stopped WSL distro. */
   wslPassiveRestore?: boolean
   requestedAgentTeamsPath: string | undefined
@@ -176,6 +179,10 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
         )
     })
     selectedCodexHomePath = resolution instanceof Promise ? await resolution : resolution
+  }
+  // shortcut: a WSL Codex reads its distro's home, which this host does not check yet.
+  if (launchesCodex && !args.preAdopted && args.agentRunsOnThisHost && target.runtime !== 'wsl') {
+    await assertCodexProfileFileForLaunch({ launchCommand, selectedCodexHomePath, env: baseEnv })
   }
   // Its pending check reads the home's state DB, which starts a stopped distro's UNC home (E9).
   if (
