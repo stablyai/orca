@@ -54,7 +54,7 @@ describe('agent-status-ipc-bridge backend reconnect recovery', () => {
     try {
       await Promise.resolve()
       expect(getSnapshot).toHaveBeenCalledTimes(1)
-      const now = Date.now()
+      const now = 1_700_000_000_000
       const s = useAppStore.getState()
       const timing = { updatedAt: now, stateStartedAt: now }
       const base = { state: 'working' as const, agentType: 'claude' as const, prompt: '' }
