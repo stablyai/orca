@@ -16,7 +16,10 @@ import {
 } from './native-chat-temporary-folder.ts'
 import { scanTemporaryGeneratedCandidates } from './native-chat-temporary-generated-candidates.ts'
 import { temporaryGeneratedOutputs } from './native-chat-temporary-generated-outputs.ts'
-import { publishTemporaryScanEntry } from './native-chat-temporary-scan-budget.ts'
+import {
+  publishTemporaryScanEntry,
+  rotateTemporaryFolders
+} from './native-chat-temporary-scan-budget.ts'
 import { nativeChatScratchRootFor } from './native-chat-scratch-folder.ts'
 
 const GIT_DIRECTORY = '.git'
@@ -118,6 +121,9 @@ export async function* scanChatTemporaryStorage(
   // List folders first: each was created after its chat record, so the later roster includes it.
   const held = chats.length > 0 ? (listHeld?.() ?? null) : null
   const seen = new Set<string>()
+  if (options.ageCursor) {
+    rotateTemporaryFolders(chats, options.ageCursor.agedAfter)
+  }
   for (const chat of chats) {
     await budget.check()
     if (isStopped()) {
@@ -134,6 +140,9 @@ export async function* scanChatTemporaryStorage(
     const folder = join(root, chat.name)
     if (!(await ownsFolder(folder, chat.name, options))) {
       continue
+    }
+    if (options.ageCursor) {
+      options.ageCursor.agedAfter = chat.name
     }
     const sessionAllowed = options.generatedOnly
       ? Boolean(options.canRemoveGeneratedOutput)

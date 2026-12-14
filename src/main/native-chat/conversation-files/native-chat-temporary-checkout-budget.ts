@@ -70,6 +70,14 @@ export async function reclaimTemporaryCheckouts(
       return result
     }
     try {
+      // Skip new copies before the host-wide dependency census. Archive inspection checks every file again.
+      const marker = await lstat(join(path, '.git'))
+      if (
+        Math.max(marker.mtimeMs, marker.ctimeMs) >
+        (options.now ?? Date.now()) - (options.generatedIdleMs ?? 60 * 60_000)
+      ) {
+        continue
+      }
       if ((await options.canRemoveCheckout?.(key, path, path)) !== true) {
         throw new Error('Checkout is active or its activity cannot be verified')
       }

@@ -28,7 +28,15 @@ No agent-count limit is imposed. macOS/Linux use local process evidence; Windows
 executing host's existing activity authority when local evidence is unavailable. Unknown
 activity in the standalone command prevents deletion.
 
-The pressure pass first removes only Git-proven ignored and untracked generated directories
+Below both limits, automatic sweeps also check idle chats. A retained chat's copies and
+generated output must age for seven days or the longer configured retention period.
+A chat confirmed absent from the roster uses the one-hour threshold. Closing a tab
+does not by itself remove its chat record. Missing activity or roster evidence prevents
+this additional cleanup. The sweep checks again after parking and restores the entry
+if the chat became active or changed ownership. Both scans resume in folder-name order
+so a slow first directory cannot permanently exclude later chats.
+
+The recovery pass first removes only Git-proven ignored and untracked generated directories
 at recognized package roots. It then archives eligible whole clones or linked worktrees,
 including dirty and unpublished work, before removing them. Recovery lives in private profile state,
 outside agent-writable scratch/temporary directories:

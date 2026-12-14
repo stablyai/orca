@@ -1,3 +1,4 @@
+import { rotateTemporaryFolders } from './native-chat-temporary-scan-budget'
 import { maintainTemporaryRecoveryArchives } from './native-chat-temporary-archive-maintenance'
 import {
   reclaimTemporaryCheckouts,
@@ -10,6 +11,7 @@ import { inspectAgentStorage } from './agent-storage-overview'
 import type { TemporaryCheckoutCursor } from './native-chat-temporary-checkouts'
 import { chatTemporaryRoot, ownedByOrca, CHAT_FOLDER_NAME } from './native-chat-temporary-folder'
 import {
+  CHAT_TEMPORARY_RETENTION_MS,
   inspectChatTemporaryStorage,
   inspectChatTemporaryParks,
   sweepChatTemporaryStorage,
@@ -33,6 +35,7 @@ type TemporaryBudgetChat = {
 }
 
 export type ChatTemporaryBudgetCursor = {
+  agedAfter?: string
   after?: string
   checkouts: Map<string, TemporaryCheckoutCursor>
   clones?: Map<string, TemporaryCheckoutCursor>
@@ -61,6 +64,32 @@ export type ChatTemporaryBudgetOptions = ChatTemporaryOptions & {
   isStopped?: () => boolean
   maxRunMs?: number
   cursor?: ChatTemporaryBudgetCursor
+}
+
+function inactiveChatOptions(
+  options: ChatTemporaryBudgetOptions,
+  key: string,
+  idleMs: number,
+  retained: boolean | undefined
+): ChatTemporaryBudgetOptions | null {
+  if (retained === undefined || !options.canRemoveSession || !options.reclaimCheckouts) {
+    return null
+  }
+  const idle = async (path: string) =>
+    (await options.canRemoveSession?.(key, path)) === true &&
+    options.listHeld?.()?.has(key) === retained
+  return {
+    ...options,
+    generatedIdleMs: retained
+      ? Math.max(idleMs, options.retentionMs ?? CHAT_TEMPORARY_RETENTION_MS)
+      : idleMs,
+    canRemoveCheckout: async (session, original, current) =>
+      (await idle(current)) &&
+      (await options.canRemoveCheckout?.(session, original, current)) === true,
+    canRemoveGeneratedOutput: async (session, checkout, output) =>
+      (await idle(output)) &&
+      (await options.canRemoveGeneratedOutput?.(session, checkout, output)) === true
+  }
 }
 
 export async function reclaimChatTemporaryBudget(
@@ -133,11 +162,9 @@ export async function reclaimChatTemporaryBudget(
       options.onIncomplete?.()
     }
   }
-  const listed = (await readdir(root, { withFileTypes: true })).sort((first, second) =>
-    first.name.localeCompare(second.name)
-  )
-  const after = listed.findIndex((entry) => entry.name === options.cursor?.after) + 1
-  const folders = [...listed.slice(after), ...listed.slice(0, after)]
+  const folders = await readdir(root, { withFileTypes: true })
+  rotateTemporaryFolders(folders, options.cursor?.after)
+  const held = options.reclaimCheckouts ? options.listHeld?.() : null
   for (const entry of folders) {
     options.signal?.throwIfAborted()
     if (isStopped()) {
@@ -179,11 +206,18 @@ export async function reclaimChatTemporaryBudget(
       heldCheckouts: []
     }
     result.chats.push(chat)
-    if (!pressure) {
+    if (!pressure && usage.entries.length <= 1) {
+      continue
+    }
+    const policy = pressure
+      ? options
+      : inactiveChatOptions(options, entry.name, idleMs, held?.has(entry.name))
+    if (!policy) {
       continue
     }
     const scoped: ChatTemporaryOptions = {
-      ...options,
+      ...policy,
+      listHeld: undefined,
       scope: 'temporary',
       sessionKeys: new Set([entry.name]),
       generatedOnly: true,
@@ -192,7 +226,7 @@ export async function reclaimChatTemporaryBudget(
       checkoutCursor: options.cursor?.checkouts,
       discardGeneratedOutputs: true,
       expireGitSandboxes: false,
-      retentionMs: idleMs,
+      retentionMs: policy.generatedIdleMs ?? idleMs,
       onReclaimed: (path) => {
         chat.paths.push(path)
         options.onReclaimed?.(path)
@@ -214,7 +248,7 @@ export async function reclaimChatTemporaryBudget(
         options.cursor.clones = new Map()
       }
       const checkouts = await reclaimTemporaryCheckouts(stateDirectory, entry.name, {
-        ...options,
+        ...policy,
         stopSelecting: isStopped
       })
       chat.checkoutPaths = checkouts.paths

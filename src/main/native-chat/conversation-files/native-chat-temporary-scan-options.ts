@@ -17,6 +17,7 @@ export type ChatTemporaryEntry = {
 }
 
 export type ChatTemporaryOptions = {
+  ageCursor?: { agedAfter?: string }
   now?: number
   signal?: AbortSignal
   onIncomplete?: () => void

@@ -117,13 +117,15 @@ export async function sweepNativeChatTemporaryFolders(
   signal?: AbortSignal
 ): Promise<NativeChatVisualsSweepResult> {
   const expiry = deps.temporaryGitExpiry?.() ?? { expireGitSandboxes: false }
+  const listHeld = () => {
+    const held = deps.listHeldSessionIds()
+    return held && new Set(held.map(nativeChatScratchFolderName))
+  }
   const aged = await sweepChatTemporaryStorage(
     deps.stateDirectory,
     {
-      listHeld: () => {
-        const held = deps.listHeldSessionIds()
-        return held && new Set(held.map(nativeChatScratchFolderName))
-      },
+      ageCursor: budgetCursor,
+      listHeld,
       recentUntil,
       ...expiry,
       expireGitSandboxes: false,
@@ -141,6 +143,9 @@ export async function sweepNativeChatTemporaryFolders(
   const reclaimed = await reclaimChatTemporaryBudget(deps.stateDirectory, {
     apply: true,
     reclaimCheckouts: true,
+    listHeld,
+    retentionMs: expiry.retentionMs,
+    canRemoveSession: (key, path) => deps.canRemoveSession?.(key, path) ?? null,
     publishedRepositories: deps.protectedTemporaryPaths?.(),
     signal,
     runGit: runTemporaryStorageGit,

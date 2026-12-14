@@ -3,6 +3,16 @@ import { lstat } from 'node:fs/promises'
 import { setImmediate } from 'node:timers/promises'
 import { openDirectory } from '../../../shared/open-directory.ts'
 
+export function rotateTemporaryFolders(entries: Dirent[], after?: string): void {
+  entries.sort((a, b) => a.name.localeCompare(b.name))
+  if (after) {
+    const next = entries.findIndex((entry) => entry.name.localeCompare(after) > 0)
+    if (next > 0) {
+      entries.push(...entries.splice(0, next))
+    }
+  }
+}
+
 export type TemporaryScanBudget = {
   check: () => Promise<void>
   incomplete: () => void
