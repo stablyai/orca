@@ -158,6 +158,12 @@ describe('telegram-format', () => {
     )
   })
 
+  it('removes the list indentation from a code block nested in a list item', () => {
+    expect(
+      markdownToTelegramHtml('1. Add the helper:\n   ```py\n   def f():\n       return 1\n   ```')
+    ).toBe('1. Add the helper:\n<pre><code class="language-py">def f():\n    return 1</code></pre>')
+  })
+
   it('parses multi-backtick inline code spans per CommonMark rules', () => {
     expect(markdownToTelegramHtml('Use `` `foo` `` or ``a`b`` here')).toBe(
       'Use <code>`foo`</code> or <code>a`b</code> here'
