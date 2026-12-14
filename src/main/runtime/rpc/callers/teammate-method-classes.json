@@ -1355,31 +1355,18 @@
     "worktree.resolveCallerParent"
   ],
   "hostWindow": {
-    "refused": [
-      "terminal.reveal"
-    ],
+    "refused": ["terminal.reveal"],
     "conditional": {
-      "activatesOnlyForCaller": [
-        "worktree.create"
-      ],
-      "callerNavigation": [
-        "agentSession.reveal",
-        "worktree.activate"
-      ],
-      "clientPlacement": [
-        "browser.tabCreate"
-      ],
+      "activatesOnlyForCaller": ["worktree.create"],
+      "callerNavigation": ["agentSession.reveal", "worktree.activate"],
+      "clientPlacement": ["browser.tabCreate"],
       "ownClientPage": [
         "browser.clientPage.initializationAction",
         "browser.clipboardRead",
         "browser.clipboardWrite"
       ],
-      "unfocusedInOwnList": [
-        "browser.tabSwitch"
-      ],
-      "namedTerminal": [
-        "terminal.split"
-      ],
+      "unfocusedInOwnList": ["browser.tabSwitch"],
+      "namedTerminal": ["terminal.split"],
       "ownOrShownHostPage": [
         "browser.addWordToDictionary",
         "browser.back",
@@ -2051,14 +2038,8 @@
       "terminal.createAgentSession",
       "terminal.ensureAgentSession"
     ],
-    "hostList": [
-      "session.tabs.closeLifecycle",
-      "terminal.adoptOrphans",
-      "worktree.sleep"
-    ],
-    "none": [
-      "session.tabs.terminalShellChoices"
-    ]
+    "hostList": ["session.tabs.closeLifecycle", "terminal.adoptOrphans", "worktree.sleep"],
+    "none": ["session.tabs.terminalShellChoices"]
   },
   "viewOwnerWindow": {
     "ownFacts": [
@@ -2074,9 +2055,7 @@
       "ui.get",
       "workspacePorts.probePage"
     ],
-    "quietStreams": [
-      "agentSession.subscribeTurnCompletions"
-    ]
+    "quietStreams": ["agentSession.subscribeTurnCompletions"]
   },
   "accountWide": [
     "bots.composio.removeKey",

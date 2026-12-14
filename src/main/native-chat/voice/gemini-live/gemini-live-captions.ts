@@ -1,10 +1,7 @@
 // Accumulates live Gemini input/output transcripts and persists finalized turns to the chat journal.
 
 import type { AgentSessionGeminiLiveEvent } from '../../../../shared/agent-session/gemini-live-voice'
-import {
-  persistGeminiLiveVoiceTranscript,
-  type GeminiLiveContextHost
-} from './gemini-live-context'
+import { persistGeminiLiveVoiceTranscript, type GeminiLiveContextHost } from './gemini-live-context'
 
 const MAX_CAPTION_CHARS = 2_000
 

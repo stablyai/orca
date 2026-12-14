@@ -41,7 +41,10 @@ export function GeminiLiveApiKeyDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            {t('components.settings.voice.codexVoiceMode.geminiKeyDialogTitle', 'Gemini Live API key')}
+            {t(
+              'components.settings.voice.codexVoiceMode.geminiKeyDialogTitle',
+              'Gemini Live API key'
+            )}
           </DialogTitle>
           <DialogDescription>
             {t(

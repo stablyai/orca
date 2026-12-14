@@ -182,9 +182,12 @@ export class GeminiLiveVoiceCall implements NativeChatVoiceCallHandle {
               return
             }
             this.pendingAudio += 1
-            void this.deps.sendAudio(pcmBase64)
+            void this.deps
+              .sendAudio(pcmBase64)
               .catch(() => this.end({ kind: 'connection-lost' }))
-              .finally(() => { this.pendingAudio -= 1 })
+              .finally(() => {
+                this.pendingAudio -= 1
+              })
           }
         },
         onTrackEnded: () => this.end({ kind: 'microphone-lost' })

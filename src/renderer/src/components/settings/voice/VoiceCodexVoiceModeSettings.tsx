@@ -323,7 +323,10 @@ export function VoiceCodexVoiceModeSettings({
                   >
                     {geminiKeyConfigured
                       ? t('components.settings.voice.codexVoiceMode.geminiKeyUpdate', 'Update key')
-                      : t('components.settings.voice.codexVoiceMode.geminiKeyConfigure', 'Configure')}
+                      : t(
+                          'components.settings.voice.codexVoiceMode.geminiKeyConfigure',
+                          'Configure'
+                        )}
                   </Button>
                 </div>
               }

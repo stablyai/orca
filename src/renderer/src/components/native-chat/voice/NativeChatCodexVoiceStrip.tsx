@@ -88,7 +88,10 @@ function failureText(
       )
     case 'provider-error':
       return isGemini
-        ? t('components.native-chat.voice.failure.geminiProviderError', 'Gemini Live voice mode failed.')
+        ? t(
+            'components.native-chat.voice.failure.geminiProviderError',
+            'Gemini Live voice mode failed.'
+          )
         : t('components.native-chat.voice.failure.providerError', 'Codex Voice mode failed.')
   }
 }

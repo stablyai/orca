@@ -20,10 +20,7 @@ export type NativeChatVoiceCaption = {
   text: string
 }
 
-export type NativeChatVoiceDelegationIndicator =
-  | 'working'
-  | 'awaiting-approval'
-  | 'awaiting-answer'
+export type NativeChatVoiceDelegationIndicator = 'working' | 'awaiting-approval' | 'awaiting-answer'
 
 export type NativeChatVoiceCallState = {
   engine?: LiveVoiceEngine

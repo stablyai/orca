@@ -181,13 +181,15 @@ export function useNativeChatCodexVoice(args: {
               onClose
             ),
           sendAudio: async (pcmBase64) => {
-            const {accepted} = await sendStructuredAgentSessionGeminiLiveInput(callTarget, {
+            const { accepted } = await sendStructuredAgentSessionGeminiLiveInput(callTarget, {
               sessionId,
               callId,
               kind: 'audio',
               pcmBase64
             })
-            if (!accepted) { throw new Error('Voice host stopped accepting audio') }
+            if (!accepted) {
+              throw new Error('Voice host stopped accepting audio')
+            }
           },
           sendAudioStreamEnd: async () => {
             await sendStructuredAgentSessionGeminiLiveInput(callTarget, {
