@@ -1,6 +1,5 @@
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { findLegacyNumericSleepingRecord } from '../../../../shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   makePaneKey,
   parseLegacyNumericPaneKey
@@ -73,9 +72,6 @@ export function findPaneSleepingRecord(
     }
   }
   // Multi-leaf numeric slots are only authoritative when main owns the layout; never guess surviving split numbers on window-owned builds.
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return null
-  }
   const leafIds = collectLeafIdsInReplayCreationOrder(layout?.root)
   const slotIndex = leafIds.indexOf(pane.leafId)
   if (slotIndex !== -1) {

@@ -53,6 +53,7 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     'continuationSuperseded',
     'promptPending',
     'backgroundTasksRunning',
+    'workerTaskOpen',
     'messagesUnsettled',
     /** The chat's queued messages hold too much text to show on every client. */
     'queueTooLarge',

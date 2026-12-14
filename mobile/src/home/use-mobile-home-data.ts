@@ -98,7 +98,7 @@ export function useMobileHomeData() {
   )
 
   // A hidden Home reads nothing; coming back reads what went stale meanwhile.
-  const worktreeInfo = useHomeWorktreeInfo(homeHosts, isLive, homeFocused)
+  const worktreeInfo = useHomeWorktreeInfo(homeHosts, isLive, homeFocused, hostStates)
   const statsQueries = useMemo(
     () => homeHosts.map((host) => homeQueryOptions(homeStatsQuery, host)),
     [homeHosts]

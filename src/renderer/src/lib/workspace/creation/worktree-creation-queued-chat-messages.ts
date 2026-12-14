@@ -39,11 +39,11 @@ export type PendingCreationQueuedChatDelivery = {
   release: () => void
   /** The first message's images, as its send takes them. */
   heldAttachments: StructuredAgentSessionAttachment[] | undefined
-  /** Starts delivery to the chat this tab opened; it outlives the launch that calls it. */
+  /** Starts delivery to the chat this tab opened; resolves true once all messages recorded. */
   deliverToTab: (
     tabId: string | null,
     firstMessage: Promise<{ delivered: boolean }> | undefined
-  ) => void
+  ) => Promise<boolean>
   /** Sends them in order right after the first message; what the chat does not take goes to its composer. */
   deliver: (args: {
     sessionId: string
@@ -55,7 +55,7 @@ export type PendingCreationQueuedChatDelivery = {
     isLive: () => boolean
     /** Leave to write the chat's draft, taken while its tab is open; removing its workspace revokes it. */
     draftClaim?: DraftSubmission
-  }) => Promise<void>
+  }) => Promise<boolean>
 }
 
 function sendAttachments(
@@ -108,13 +108,21 @@ export function capturePendingCreationQueuedChatMessages(
     deliverToTab: (tabId, firstMessage) => {
       if (tabId === null) {
         // No chat opened: the pending creation keeps the messages and their files for Retry.
-        return
+        return Promise.resolve(false)
       }
       const state = useAppStore.getState()
       const tab = state.getTab(tabId)
       if (tab?.contentType !== 'agent-session' || inputs.length === 0) {
         delivery.release()
-        return
+        if (tab?.contentType !== 'agent-session') {
+          return Promise.resolve(false)
+        }
+        return (
+          firstMessage?.then(
+            ({ delivered }) => delivered,
+            () => false
+          ) ?? Promise.resolve(true)
+        )
       }
       const target = structuredAgentSessionTargetForTab(state, tab)
       // The tab's own host, not the active route: the same workspace id can be open on two hosts.
@@ -124,7 +132,7 @@ export function capturePendingCreationQueuedChatMessages(
         structuredAgentSessionDraftScopeKey(tab.entityId),
         executionHostId ? { workspaceId: tab.worktreeId, executionHostId } : undefined
       )
-      void delivery
+      return delivery
         .deliver({
           sessionId: tab.entityId,
           target: target ?? { kind: 'local' },
@@ -143,9 +151,10 @@ export function capturePendingCreationQueuedChatMessages(
           isLive: () => useAppStore.getState().getTab(tab.id) !== null,
           draftClaim
         })
-        .catch((error: unknown) =>
+        .catch((error: unknown) => {
           console.error('worktree create: queued messages were not delivered', error)
-        )
+          return false
+        })
     },
     release: () => inputs.forEach((input) => input.files.release()),
     deliver: async ({ sessionId, target, joinsTurn, firstMessage, isLive, draftClaim }) => {
@@ -174,7 +183,7 @@ export function capturePendingCreationQueuedChatMessages(
       }
       try {
         if (inputs.length === 0) {
-          return
+          return true
         }
         const first = await firstMessage.catch(() => false)
         if (!isLive()) {
@@ -182,11 +191,11 @@ export function capturePendingCreationQueuedChatMessages(
           if (first) {
             handBack(inputs)
           }
-          return
+          return false
         }
         if (!first) {
           handBack(inputs)
-          return
+          return false
         }
         // Written before the agent started, they belong to its opening turn: a plain send joins that
         // turn now. An agent that would cancel its turn for it gets them queued behind it instead;
@@ -207,18 +216,19 @@ export function capturePendingCreationQueuedChatMessages(
           )
           if (sent === 'closed') {
             handBack(inputs.slice(index))
-            return
+            return false
           }
           const outcome = sent === null ? null : await sent.outcome
           if (outcome === 'dropped') {
-            return
+            return false
           }
           if (outcome !== 'recorded') {
             // A returned send already put its own message back; one never sent goes back here.
             handBack(inputs.slice(sent === null ? index : index + 1))
-            return
+            return false
           }
         }
+        return true
       } finally {
         // Whatever came back is the composer's now; a lease kept here would pin its files.
         delivery.release()
