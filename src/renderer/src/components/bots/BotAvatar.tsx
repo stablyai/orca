@@ -1,5 +1,6 @@
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { cn } from '@/lib/class-names'
+import './bot-avatar.css'
 import type { Bot } from '../../../../shared/bot-types'
 import { useBotAvatarLook } from './bot-avatar-image'
 import type { BotOnHost } from '@/lib/bot-hosts'
@@ -87,6 +88,8 @@ export function BotAvatarTile({
     >
       {src ? (
         <img src={src} alt="" draggable={false} className="size-full object-cover" />
+      ) : typeof fallback === 'string' ? (
+        <span data-bot-avatar-glyph>{fallback}</span>
       ) : (
         fallback
       )}
