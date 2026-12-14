@@ -1568,6 +1568,7 @@
       "allow": "허용",
       "deny": "거부",
       "allowForSession": "이 세션에서 허용",
+      "alwaysAllow": "항상 허용",
       "stop": "중지",
       "yes": "예",
       "no": "아니요",

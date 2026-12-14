@@ -15,12 +15,33 @@ import { boundJournalPromptBody } from '../../../native-chat/agent-session-journ
 import { claudeRecord, claudeText } from './claude-structured-item-translation'
 import { encodeClaudeQuestionOptionId } from './claude-structured-prompt-replies'
 import type { ClaudePendingPrompt } from '../permissions/claude-prompt-registry'
+import { claudeSavedPermissionSummary } from '../permissions/claude-saved-permissions'
 
-const APPROVAL_OPTIONS: readonly AgentJournalPromptOption[] = [
+const ALLOW_OPTIONS: readonly AgentJournalPromptOption[] = [
   { id: 'allow', label: 'Allow', intent: 'allow_once' },
-  { id: 'allowForSession', label: 'Allow for this session', intent: 'allow_always' },
-  { id: 'deny', label: 'Deny', intent: 'reject_once' }
+  { id: 'allowForSession', label: 'Allow for this session', intent: 'allow_always' }
 ]
+
+const DENY_OPTION: AgentJournalPromptOption = { id: 'deny', label: 'Deny', intent: 'reject_once' }
+
+/** Allow, Allow for this session, Always allow when Claude suggested a rule it can save, and Deny. */
+function approvalOptions(prompt: ClaudePendingPrompt): AgentJournalPromptOption[] {
+  const saved = claudeSavedPermissionSummary(prompt.suggestions)
+  return [
+    ...ALLOW_OPTIONS.map((option) => ({ ...option })),
+    ...(saved
+      ? [
+          {
+            id: 'allowAlways',
+            label: 'Always allow',
+            intent: 'allow_always' as const,
+            description: saved
+          }
+        ]
+      : []),
+    { ...DENY_OPTION }
+  ]
+}
 
 const PLAN_APPROVAL_OPTIONS: readonly AgentJournalPromptOption[] = [
   { id: 'allow', label: 'Approve plan', intent: 'allow_once' },
@@ -63,9 +84,9 @@ export function claudeApprovalItem(prompt: ClaudePendingPrompt): AgentJournalApp
     // Claude's deny carries a message, so the person's words reach the asking agent as its reason.
     declineFeedback: true,
     detail: detail || null,
-    options: (planSubject ? PLAN_APPROVAL_OPTIONS : APPROVAL_OPTIONS).map((option) => ({
-      ...option
-    })),
+    options: planSubject
+      ? PLAN_APPROVAL_OPTIONS.map((option) => ({ ...option }))
+      : approvalOptions(prompt),
     resolution: { ...PENDING }
   })
 }

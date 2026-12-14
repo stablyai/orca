@@ -23848,6 +23848,7 @@
           "deniedUnnamed": "Denied <tool>{{tool}}</tool>"
         },
         "allowForSession": "Allow for this session",
+        "alwaysAllow": "Always allow",
         "stop": "Stop",
         "yes": "Yes",
         "no": "No",

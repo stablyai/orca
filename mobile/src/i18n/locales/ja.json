@@ -1568,6 +1568,7 @@
       "allow": "許可",
       "deny": "拒否",
       "allowForSession": "このセッションで許可",
+      "alwaysAllow": "常に許可",
       "stop": "停止",
       "yes": "はい",
       "no": "いいえ",

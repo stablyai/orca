@@ -23490,6 +23490,7 @@
           "deniedUnnamed": "<tool>{{tool}}</tool> refusé"
         },
         "allowForSession": "Autoriser pour cette session",
+        "alwaysAllow": "Toujours autoriser",
         "stop": "Arrêter",
         "yes": "Oui",
         "no": "Non",

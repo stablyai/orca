@@ -1572,6 +1572,7 @@
       "allow": "Zulassen",
       "deny": "Ablehnen",
       "allowForSession": "Für diese Sitzung zulassen",
+      "alwaysAllow": "Immer zulassen",
       "stop": "Stoppen",
       "yes": "Ja",
       "no": "Nein",

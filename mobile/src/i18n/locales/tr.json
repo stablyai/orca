@@ -1572,6 +1572,7 @@
       "allow": "İzin ver",
       "deny": "Reddet",
       "allowForSession": "Bu oturum için izin ver",
+      "alwaysAllow": "Her zaman izin ver",
       "stop": "Durdur",
       "yes": "Evet",
       "no": "Hayır",
