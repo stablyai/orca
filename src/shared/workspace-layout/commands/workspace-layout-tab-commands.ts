@@ -186,7 +186,8 @@ function recordClosedTerminalTabs(
 
 export function setTabProps(
   model: WorkspaceLayoutModel,
-  command: CommandOf<'setTabProps'>
+  command: CommandOf<'setTabProps'>,
+  context?: Pick<LayoutContext, 'leadChatOf'>
 ): Applied {
   const workspace = model.workspaces[command.workspace]!
   const tab = findTab(workspace, command.tabId)
@@ -210,12 +211,19 @@ export function setTabProps(
     tabs: workspace.tabs.map((entry) => (entry.id === tab.id ? next : entry))
   }
   if (command.isPinned !== undefined && command.isPinned !== (tab.isPinned === true)) {
-    // Pinning moves the tab to the edge of the pinned run, as the tab bar does.
+    // Pinning moves the tab to the edge of the pinned run, as the tab bar does; a bot's Home stays first.
+    const leadChat = context?.leadChatOf?.(command.workspace)
+    const lead = leadChat
+      ? updated.tabs.find((entry) => entry.kind === 'agent-session' && entry.entityId === leadChat)
+      : undefined
     updated = {
       ...updated,
       groups: updated.groups.map((group) =>
         group.tabOrder.includes(tab.id)
-          ? { ...group, tabOrder: partitionPinnedTabOrder(group.tabOrder, updated.tabs, tab.id) }
+          ? {
+              ...group,
+              tabOrder: partitionPinnedTabOrder(group.tabOrder, updated.tabs, tab.id, lead?.id)
+            }
           : group
       )
     }

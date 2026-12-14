@@ -57,23 +57,41 @@
       "prCountSummary": "{{open}}/{{total}} PRs",
       "prPopoverTitle": "Pull requests",
       "refreshPrs": "Atualizar pull requests",
-      "createPrShort": "Criar PR",
       "noPr": "Sem PR",
       "prRefreshFailed": "Não foi possível atualizar o status dos pull requests.",
-      "committed": "Commit em {{name}} ({{hash}})",
-      "pushed": "Push de {{name}} para {{remote}} ({{branch}})",
       "batchCommitted": "Commit realizado em {{summary}}",
       "batchPushed": "Push realizado em {{repos}}",
-      "batchCommitStaged": "Fazer commit em staging ({{count}})",
-      "batchStageAllAndCommit": "Preparar tudo e fazer commit ({{count}})",
-      "commitStaged": "Fazer commit em staging",
       "commit": "Commit",
       "batchCommit": "Commit ({{count}})",
-      "stageAllAndCommit": "Preparar tudo e fazer commit",
       "commitPlaceholder": "Mensagem de commit",
       "batchPushPr": "Push e PR ({{count}})",
       "includedSummary": "{{included}} de {{total}} repositórios incluídos",
-      "includeAll": "Incluir todos"
+      "includeAll": "Incluir todos",
+      "unavailable": "Indisponível",
+      "projectOverview": "Checkouts originais",
+      "projectHint": "Visualização somente leitura. Crie um espaço de trabalho para trabalhar em branches separadas.",
+      "createWorkspace": "Criar espaço de trabalho",
+      "missingMember": "{{name}} está indisponível",
+      "loadingOverview": "Verificando repositórios…",
+      "detachedHead": "HEAD destacado",
+      "includeFile": "Incluir {{path}} no commit",
+      "changedDraft": "Os arquivos ou branches mudaram. Revise a seleção antes de fazer commit.",
+      "reviewed": "Confirmar seleção",
+      "selectedCount_one": "{{count}} arquivo selecionado",
+      "selectedCount_many": "{{count}} arquivos selecionados",
+      "selectedCount_other": "{{count}} arquivos selecionados",
+      "upgradeActions": "Atualize o Orca no host para fazer commit e push com segurança.",
+      "unavailableWarning": "Atualize ou exclua os repositórios indisponíveis para continuar.",
+      "detached": "Faça checkout de uma branch antes de fazer commit ou push.",
+      "hasConflicts": "Resolva os conflitos de mesclagem antes de fazer commit ou push.",
+      "mixedBranches": "As branches são diferentes. Selecione um repositório ou alinhe as branches para continuar.",
+      "missingCheckout": "Restaure o checkout original em {{path}} e atualize.",
+      "stagedCount": "{{count}} apenas em stage",
+      "stagedCount_one": "{{count}} apenas em stage",
+      "stagedCount_many": "{{count}} apenas em stage",
+      "stagedCount_other": "{{count}} apenas em stage",
+      "unavailableDiff": "Arquivo ou checkout indisponível. Restaure-o ou atualize a lista de repositórios.",
+      "retryDiff": "Tentar diff novamente"
     },
     "sectionAgentStarted": "Iniciado em {{value0}}",
     "unlinkedPr": {
@@ -339,6 +357,7 @@
         "sync": "A sincronização foi interrompida por conflitos de merge. Resolva-os no Controle de versão e depois faça commit do merge.",
         "pull": "O pull foi interrompido por conflitos de merge. Resolva-os no Controle de versão e depois faça commit do merge."
       },
+      "syncRequiresReview": "Sincronização interrompida. Revise as branches divergentes antes de fazer push.",
       "syncRemoteMoved": "A sincronização falhou — o remoto mudou durante a sincronização. Tente novamente.",
       "forcePushRejected": "Force push rejeitado — o remoto mudou desde o último fetch. Faça fetch primeiro e tente novamente.",
       "pushRejected": "Push rejeitado — o remoto tem alterações. Faça pull primeiro e tente novamente.",
@@ -1294,6 +1313,8 @@
       "openInSidebarCopy": "Digite o que você lembra, ou peça a um agente: “encontre a sessão em que corrigimos o timeout de login.”",
       "open": "Abrir",
       "enableOnAll": "Ativar em todos os computadores",
+      "wslHostNotRunning": "Não está em execução. Inicie-o para alterar a busca de sessões.",
+      "wslHostUnavailable": "Não disponível no momento.",
       "computersConsent": "Cada computador mantém seu próprio índice pesquisável das conversas de agentes. Clientes pareados e autenticados podem receber resultados de busca."
     },
     "dialog": {
@@ -3947,9 +3968,10 @@
         "failedCount": "{{value0}} com falha",
         "failed": "Falhou",
         "retryAll": "Repetir todos",
-        "manualHelp": "Atualização manual de {{name}}",
         "updateAllNarrow": "Tudo",
-        "retryAllNarrow": "Repetir"
+        "retryAllNarrow": "Repetir",
+        "manualHelpIcon": "Sobre a atualização manual",
+        "howToUpdate": "Como atualizar"
       },
       "status": {
         "browserBlockGuidance": "Encerre o processo do navegador (PID {{pids}}) e tente de novo. O servidor dele continua em execução.",
@@ -5593,12 +5615,13 @@
         }
       },
       "claudeAgentRowView": {
-        "subagentNavigationSetup": "Ative a navegação de subagentes do Claude em Configurações → Agentes e depois inicie o Claude 2.1.300+ no Orca. Verifique se o keybindings.json ainda associa Ctrl+Alt+G, H ou V a command:orca-agent-view.",
+        "subagentNavigationSetup": "Ative a navegação de subagentes do Claude CLI em Configurações → Agentes e depois inicie o Claude 2.1.300+ no Orca. Verifique se o keybindings.json ainda associa Ctrl+Alt+G, H ou V a command:orca-agent-view.",
         "permissionPrompt": "Responda à solicitação de permissão do Claude antes de trocar de agente.",
         "openParentConversation": "Abrir conversa principal",
         "parentViewFailed": "Claude não conseguiu abrir a conversa principal. Tente novamente no painel Claude.",
         "childViewFailed": "Claude não conseguiu abrir este agente. Tente novamente no painel Claude.",
-        "parentNavigationSetup": "Claude não conseguiu abrir a conversa principal. Ative a navegação de subagentes em Configurações → Agentes e reinicie o Claude neste painel."
+        "parentNavigationSetup": "Claude não conseguiu abrir a conversa principal. Ative a navegação de subagentes em Configurações → Agentes e reinicie o Claude neste painel.",
+        "subagentNavigationPolicyBlocked": "A política do Claude da sua organização bloqueia plugins, portanto o Orca não pode abrir subagentes pela barra lateral."
       },
       "dropFailureReason": {
         "tooLarge": "Grande demais para enviar a este host.",
@@ -6741,11 +6764,11 @@
             "view": "Exibição"
           },
           "UsageMachineSwitcher": {
-            "activeBadge": "Active",
-            "filterPlaceholder": "Filter machines…",
-            "localActive": "Local · Active",
+            "activeBadge": "Ativa",
+            "filterPlaceholder": "Filtrar máquinas…",
+            "localActive": "Local · Ativa",
             "localBadge": "Local",
-            "noMachines": "No matching machines"
+            "noMachines": "Nenhuma máquina correspondente"
           }
         }
       },
@@ -7027,6 +7050,26 @@
               "713c4a2f92": "Escolha o shell padrão para novos painéis de terminal no Windows.",
               "6efd8b2174": "Versão do PowerShell",
               "94792c10ac": "Shell Padrão"
+            }
+          },
+          "history": {
+            "scopeTitle": "Salvar o histórico do shell por espaço de trabalho",
+            "scopeDescription": "Desative para usar o histórico habitual do shell. As alterações valem para novas sessões de Bash, zsh e fish no macOS, Linux e WSL.",
+            "search": {
+              "shell": "shell",
+              "history": "histórico",
+              "workspace": "espaço de trabalho",
+              "worktree": "worktree",
+              "reverseSearch": "busca reversa",
+              "autosuggestions": "sugestões automáticas",
+              "shared": "compartilhado",
+              "isolated": "isolado",
+              "arrowUp": "seta para cima",
+              "ctrlR": "Ctrl+R",
+              "histfile": "HISTFILE",
+              "zsh": "zsh",
+              "bash": "bash",
+              "fish": "fish"
             }
           }
         },
@@ -10924,17 +10967,18 @@
           "restarting": "Reiniciando…",
           "updated": "Atualizado",
           "failed": "Falha na atualização",
-          "nodeServerHelp": "As atualizações remotas estão desativadas: este servidor executa o Orca sem o atualizador integrado, como faz o servidor Node do Orca (orcad). Instale a versão mais nova do Orca no servidor e reinicie o orca serve.",
-          "updaterNotStartedHelp": "As atualizações remotas estão desativadas: o Orca neste servidor não iniciou o atualizador. Reinicie o Orca no servidor e verifique novamente, ou atualize-o lá.",
-          "headlessServeHelp": "As atualizações remotas estão desativadas: este servidor executa orca serve sem um supervisor de atualização, então não consegue reiniciar em uma nova versão. Atualize o Orca no servidor e reinicie o serviço.",
-          "systemPackageHelp": "As atualizações remotas estão desativadas: o Orca neste servidor foi instalado por um pacote do sistema ou outro instalador que precisa atualizá-lo. Atualize-o da mesma forma que foi instalado, por exemplo com apt ou dnf para um .deb ou .rpm.",
-          "disabledByHostPolicyHelp": "As atualizações remotas estão desativadas. O administrador deste servidor desativou as atualizações do Orca.",
-          "devBuildHelp": "As atualizações remotas estão desativadas: este servidor executa uma versão de desenvolvimento. Atualize-a a partir do checkout do código-fonte.",
-          "legacyHelp": "Atualize este servidor manualmente uma vez para habilitar atualizações remotas.",
+          "nodeServerHelp": "Instale a versão mais nova do Orca no servidor e reinicie o orca serve.",
+          "updaterNotStartedHelp": "O Orca neste servidor não iniciou o atualizador. Reinicie o Orca no servidor e verifique novamente, ou atualize-o lá.",
+          "headlessServeHelp": "Este servidor executa orca serve sem um supervisor de atualização. Atualize o Orca no servidor e reinicie o serviço.",
+          "systemPackageHelp": "Atualize o Orca no servidor com o gerenciador de pacotes dele, por exemplo apt ou dnf para um .deb ou .rpm.",
+          "disabledByHostPolicyHelp": "O administrador deste servidor desativou as atualizações do Orca.",
+          "devBuildHelp": "Este servidor executa uma versão de desenvolvimento. Atualize-a a partir do checkout do código-fonte.",
+          "legacyHelp": "Atualize o Orca no host do servidor.",
           "managedOverSshRowMenuHelp": "Este cliente de desktop atualiza o servidor via SSH. Em “Servidores Orca Remotos”, selecione “Atualizar Orca neste host” no menu ⋯ do servidor.",
           "olderThanClient": "Mais antigo que este app",
-          "pinnedUpdateUnsupportedHelp": "As atualizações remotas estão desativadas: este servidor é antigo demais para aplicar a política de atualização da sua equipe. Atualize o Orca no servidor manualmente uma vez para habilitar as atualizações automáticas.",
-          "updatesDisabledByPolicyHelp": "As atualizações remotas estão desativadas: sua equipe desativou as atualizações do Orca."
+          "pinnedUpdateUnsupportedHelp": "Este servidor é antigo demais para aplicar a política de atualização da sua equipe. Atualize o Orca uma vez no servidor para habilitar as atualizações automáticas.",
+          "updatesDisabledByPolicyHelp": "Sua equipe desativou as atualizações do Orca.",
+          "oldOrcadUpdateHelp": "Este servidor está em uma versão mais antiga que não oferece suporte a atualizações entre máquinas. Atualize-o uma vez no próprio servidor e depois você poderá atualizá-lo daqui."
         },
         "BrowserProfileRow": {
           "8e636cae25": "Perfil \"{{value0}}\" removido.",
@@ -12231,7 +12275,11 @@
           "keyStoredOnHostHelp": "Armazenada em {{host}} e enviada de lá apenas ao site selecionado para atualizar o uso. Tem prioridade sobre o login da CLI do ZCode.",
           "usingCliOnHostHelp": "O Orca lê o Coding Plan selecionado no armazenamento de credenciais da CLI do ZCode em {{host}}. Salve uma chave de API abaixo para vincular o plano lá.",
           "notConfiguredOnHostHelp": "Salve a chave de API do plano abaixo ou entre com a CLI do ZCode em {{host}}.",
-          "keyOnHostDescription": "Cole a chave de API da página API Keys do console selecionado. Armazenada em {{host}} e enviada de lá apenas a esse site para atualizar o uso."
+          "keyOnHostDescription": "Cole a chave de API da página API Keys do console selecionado. Armazenada em {{host}} e enviada de lá apenas a esse site para atualizar o uso.",
+          "keyStoredOnHostHelpNoName": "Armazenada no servidor remoto e enviada de lá apenas ao site selecionado para atualizar o uso. Tem prioridade sobre o login da CLI do ZCode.",
+          "usingCliOnHostHelpNoName": "O Orca lê o Coding Plan selecionado no armazenamento de credenciais da CLI do ZCode no servidor remoto. Salve uma chave de API abaixo para vincular o plano lá.",
+          "notConfiguredOnHostHelpNoName": "Salve a chave de API do plano abaixo ou entre com a CLI do ZCode no servidor remoto.",
+          "keyOnHostDescriptionNoName": "Cole a chave de API da página API Keys do console selecionado. Armazenada no servidor remoto e enviada de lá apenas a esse site para atualizar o uso."
         },
         "deltaMove": {
           "action": "Mover os novos projetos…",
@@ -12338,10 +12386,16 @@
           "unreachableNoName": "Não foi possível acessar o servidor remoto, então não se sabe se há uma chave salva lá.",
           "sealedElsewhereForgettableNoName": "Salva por outro aplicativo Orca no servidor remoto, que este não consegue ler. Altere-a naquele aplicativo ou esqueça-a aqui.",
           "unreadableKeyNoName": "O Orca no servidor remoto não consegue ler a chave salva. Substitua-a ou esqueça-a.",
-          "miniMaxApiKeyDescription": "Cole a chave de API do seu console MiniMax → API keys. Armazenada em {{host}} e enviada de lá ao endpoint MiniMax selecionado para atualizar o uso. A chave de API tem prioridade sobre o cookie."
+          "miniMaxApiKeyDescription": "Cole a chave de API do seu console MiniMax → API keys. Armazenada em {{host}} e enviada de lá ao endpoint MiniMax selecionado para atualizar o uso. A chave de API tem prioridade sobre o cookie.",
+          "storedOnHostNoName": "Armazenada no servidor remoto",
+          "miniMaxStorageNoName": "Armazenada no servidor remoto e enviada de lá ao endpoint MiniMax selecionado para atualizar o uso.",
+          "cookieNeedsDesktopNoName": "O servidor remoto não tem um aplicativo Orca para desktop de onde enviar um cookie de sessão. Salve uma chave de API.",
+          "cookieNeedsDesktopLocal": "Cookies de sessão só podem ser enviados pelo aplicativo Orca para desktop. Salve uma chave de API.",
+          "miniMaxApiKeyDescriptionNoName": "Cole a chave de API do seu console MiniMax → API keys. Armazenada no servidor remoto e enviada de lá ao endpoint MiniMax selecionado para atualizar o uso. A chave de API tem prioridade sobre o cookie."
         },
         "useUsageHostSettings": {
-          "updateFailed": "Não foi possível atualizar a configuração em {{host}}."
+          "updateFailed": "Não foi possível atualizar a configuração em {{host}}.",
+          "updateFailedNoName": "Não foi possível atualizar a configuração no servidor remoto."
         },
         "nodeDistMirrorDialog": {
           "action": "Usar um espelho do Node.js…",
@@ -12780,15 +12834,19 @@
           "manualDeleteWarning": "Faça isso somente se nenhuma outra máquina que compartilhe esta pasta pessoal executar o Orca com este perfil."
         },
         "claudeSubagentNavigation": {
-          "title": "Navegação de subagentes do Claude",
-          "description": "Abra subagentes do Claude pela barra lateral. Adiciona um atalho ao keybindings.json do Claude e carrega um mod do Orca em novos painéis do Orca. Requer Claude 2.1.300+ e hooks de status. Desativar remove o atalho do Orca; atalhos que você excluir continuam excluídos.",
+          "title": "Navegação de subagentes do Claude CLI",
+          "description": "Clique em um subagente do Claude CLI na barra lateral para abri-lo no terminal. Usa um pequeno plugin do Orca apenas em terminais do Claude CLI. Desative para parar de carregá-lo.",
           "search": {
             "subagent": "subagente",
             "navigation": "navegação",
             "plugin": "plugin",
             "mod": "mod",
             "shortcut": "atalho"
-          }
+          },
+          "helpLabel": "Sobre o plugin do Claude",
+          "helpTooltip": "Para abrir subagentes pela barra lateral, o Orca carrega um pequeno plugin local em novos terminais do Claude CLI e adiciona um atalho aos atalhos de teclado do Claude. Requer Claude 2.1.300+ e hooks de status do agente; atalhos que você excluir continuam excluídos.",
+          "policyTitle": "Ignorado automaticamente.",
+          "policyBody": "A política do Claude da sua organização bloqueia plugins, portanto o Claude CLI inicia normalmente sem ele."
         },
         "PluginUpdateReview": {
           "title": "Revisar a atualização de {{value0}}",
@@ -13705,6 +13763,10 @@
                   "title": "A branch precisa sincronizar",
                   "body": "Sincronize esta branch com seu upstream antes de criar um(a) {{reviewLabel}}."
                 },
+                "needs_force_push": {
+                  "title": "A branch precisa de force push",
+                  "body": "Revise as branches divergentes e faça force push antes de criar {{reviewLabel}}."
+                },
                 "auth_required": {
                   "title": "Conectar {{provider}}",
                   "body": "{{provider}} precisa estar conectado neste ambiente antes que o Orca possa criar um(a) {{reviewLabel}}."
@@ -14178,6 +14240,10 @@
             "sync": {
               "pending": "Sincronizando…",
               "branch": "Sincronizar Branch"
+            },
+            "force_push": {
+              "pending": "Fazendo force push…",
+              "branch": "Force Push"
             },
             "430f1a62d4": "Não foi possível resolver a thread selecionada no host.",
             "updateReactionFailed": "Falha ao atualizar a reação.",
@@ -18799,7 +18865,9 @@
           "linearViewNotFound": "A visualização do Linear salva não foi encontrada.",
           "linearViewRestoreFailed": "Falha ao restaurar a visualização do Linear salva."
         },
-        "gitlabLoadFailed": "Não foi possível carregar itens de trabalho do GitLab. Atualize para tentar novamente."
+        "gitlabLoadFailed": "Não foi possível carregar itens de trabalho do GitLab. Atualize para tentar novamente.",
+        "gitlabSearchIssues": "Buscar issues do GitLab ou #123",
+        "gitlabSearchMrs": "Buscar merge requests do GitLab"
       },
       "feature": {
         "wall": {
@@ -20333,7 +20401,9 @@
             "reattachingBody": "O Orca está reconectando este terminal a {{server}} automaticamente.",
             "serverReplacedTitle": "Este host executa outro servidor Orca",
             "serverReplacedBody": "O Orca se conecta ao host como outro usuário SSH ou o servidor foi reinstalado, por isso a reconexão não pode restaurar este terminal. Esqueça este servidor em Configurações e conecte o host SSH para parear com o servidor atual.",
-            "serverReplacedButton": "Abrir configurações do servidor"
+            "serverReplacedButton": "Abrir configurações do servidor",
+            "terminalNotFoundTitle": "Terminal não encontrado em {{server}}",
+            "terminalNotFoundBody": "O Orca reconectará quando ele voltar. Reconecte para tentar agora."
           },
           "TerminalPane": {
             "ac112e9036": "Remover título",
@@ -21030,9 +21100,9 @@
           "BrowserTab": {
             "6e0bc8f3a8": "Abrir no Navegador",
             "1611a1324b": "Fechar",
-            "5d6e89891f": "Duplicar Aba",
-            "911542656f": "Fixar Aba",
-            "c5aaee8c39": "Desafixar Aba"
+            "5d6e89891f": "Duplicar",
+            "911542656f": "Fixar",
+            "c5aaee8c39": "Desafixar"
           },
           "QuickLaunchButton": {
             "hostChecking": "Verificando este host…",
@@ -25015,6 +25085,7 @@
         "autoPermissionUnavailable": "{{agent}} não oferece Aprovar por mim neste computador ou nesta conta. Escolha outra permissão e envie sua mensagem novamente.",
         "conversationOpenElsewhere": "Outra janela, terminal ou chat do Codex está com esta conversa aberta. Feche-a lá e tente novamente.",
         "sessionBackendChanged": "O login do Antigravity mudou, então este chat continua em uma nova conversa que inclui as mensagens anteriores.",
+        "sessionReplacedForMcpServers": "A configuração dos servidores MCP da conversa salva pode estar desatualizada, por isso este chat continua em uma nova conversa com as mensagens anteriores.",
         "sessionRestoredWithHistory": "{{agent}} não conseguiu reabrir a sessão anterior, então este chat continua em uma nova conversa que inclui as mensagens anteriores.",
         "agentSwitchUnavailable": "{{targetAgent}} não está disponível no computador que executa este chat, então este chat continua com {{agent}}. Instale {{targetAgent}} lá ou escolha outro agente.",
         "agentSwitchNoAccount": "Não foi possível trocar para {{targetAgent}}: ele não está conectado aqui. Entre em {{targetAgent}} e envie esta mensagem novamente. Este chat continua com {{agent}}.",
@@ -26512,8 +26583,9 @@
         },
         "BrowserTab": {
           "closeOthers": "Fechar Outras",
-          "muteTab": "Silenciar Aba",
-          "unmuteTab": "Reativar Som da Aba"
+          "muteTab": "Silenciar",
+          "unmuteTab": "Reativar som",
+          "moveToSplit": "Mover para divisão"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "Fechar Outras"
@@ -28795,7 +28867,11 @@
       },
       "notCheckedCount": "{{count}} sem verificação",
       "notDeletedChildrenChanged": "Espaço de trabalho não excluído: seus espaços de trabalho filhos mudaram enquanto isso estava aberto. Tente novamente.",
-      "notDeletedChildrenUpdateFailed": "Espaço de trabalho não excluído: não foi possível atualizar seus espaços de trabalho filhos. Tente novamente."
+      "notDeletedChildrenUpdateFailed": "Espaço de trabalho não excluído: não foi possível atualizar seus espaços de trabalho filhos. Tente novamente.",
+      "taskBatchDescription": "Remove estes espaços de trabalho do Orca e exclui seus worktrees Git, incluindo arquivos ignorados. Os repositórios originais e as pastas vinculadas são mantidos.",
+      "taskDescription": "Exclui do disco todos os worktrees deste espaço de trabalho, incluindo arquivos ignorados. Os repositórios originais e as pastas vinculadas são mantidos.",
+      "taskChanges": "Faça commit ou stash das alterações em cada repositório antes de excluir.",
+      "taskUnavailable": "O Orca não conseguiu verificar todos os repositórios. Restaure os checkouts ausentes em seus caminhos originais e tente novamente."
     },
     "archiveTrust": {
       "deletedApproveTitle": "Aprovar o script de arquivamento de {{repo}}?",
@@ -30312,7 +30388,15 @@
       "autoMovedNoticeDetail": "Eles agora abrem a partir do host. A barra lateral os lista em Movidos para hosts WSL.",
       "autoMovedNoticeOk": "OK",
       "autoStoppedNotice": "O Orca parou de mover seus projetos do {{distro}} por conta própria.",
-      "autoStoppedNoticeDetail": "Verifique o host {{distro}} em Configurações e escolha Verificar novamente."
+      "autoStoppedNoticeDetail": "Verifique o host {{distro}} em Configurações e escolha Verificar novamente.",
+      "autoLeftBehindNotice": "Alguns projetos do {{distro}} permanecem neste computador.",
+      "autoMovedNoticeSkipped_one": "{{count}} projeto permaneceu neste computador porque a pasta dele já é um projeto no host WSL. Remova a cópia de que você não precisa. Para manter a cópia deste computador, remova primeiro o projeto no host {{distro}} e depois use Mover projetos nesse host em Configurações.",
+      "autoMovedNoticeSkipped_many": "{{count}} projetos permaneceram neste computador porque a pasta deles já é um projeto no host WSL. Remova a cópia de que você não precisa. Para manter a cópia deste computador, remova primeiro o projeto no host {{distro}} e depois use Mover projetos nesse host em Configurações.",
+      "autoMovedNoticeSkipped_other": "{{count}} projetos permaneceram neste computador porque a pasta deles já é um projeto no host WSL. Remova a cópia de que você não precisa. Para manter a cópia deste computador, remova primeiro o projeto no host {{distro}} e depois use Mover projetos nesse host em Configurações.",
+      "autoMovedNoticeSkippedNamed_one": "{{count}} projeto permaneceu neste computador porque a pasta dele já é um projeto no host WSL: {{names}}. Remova a cópia de que você não precisa. Para manter a cópia deste computador, remova primeiro o projeto no host {{distro}} e depois use Mover projetos nesse host em Configurações.",
+      "autoMovedNoticeSkippedNamed_many": "{{count}} projetos permaneceram neste computador porque a pasta deles já é um projeto no host WSL: {{names}}. Remova a cópia de que você não precisa. Para manter a cópia deste computador, remova primeiro o projeto no host {{distro}} e depois use Mover projetos nesse host em Configurações.",
+      "autoMovedNoticeSkippedNamed_other": "{{count}} projetos permaneceram neste computador porque a pasta deles já é um projeto no host WSL: {{names}}. Remova a cópia de que você não precisa. Para manter a cópia deste computador, remova primeiro o projeto no host {{distro}} e depois use Mover projetos nesse host em Configurações.",
+      "autoMovedNoticeSkippedNamesMore": "{{names}} e mais {{others}}"
     },
     "bridgePrompt": {
       "label": "Mover projetos para o host {{distro}}",
@@ -33099,6 +33183,7 @@
       "back": "Voltar",
       "update": "Atualizar {{bot}}",
       "copyMessage": "Copiar mensagem",
+      "copyFailed": "Falha ao copiar a mensagem",
       "dropHint": "Solte aqui, ou",
       "chooseFolder": "escolher uma pasta…",
       "replyPlaceholder": "Cole a resposta dele, se tiver escrito uma",
@@ -35187,6 +35272,9 @@
       "featureOff": "Desativado",
       "turnOn": "Desativado. Mostre-o para ativá-lo novamente.",
       "moreOptions": "Mais opções"
+    },
+    "createEntry": {
+      "outsideGit": "Criar fora do Git"
     }
   },
   "emulatorPane": {
@@ -35348,7 +35436,31 @@
     "modelSectionRequires": "Requer {{product}} {{version}}+",
     "modelSectionSwitchTarget": "Alternar para {{target}}",
     "modelSectionChannelLag": "Requer {{product}} {{version}}+ (canal v{{latest}})",
-    "retry": "Tentar novamente"
+    "retry": "Tentar novamente",
+    "allUpToDate": "Todas as CLIs estão atualizadas",
+    "dismiss": "Dispensar",
+    "dismissShortcut": "Dispensar (Esc)",
+    "hideCommand": "Ocultar comando",
+    "hideInstructions": "Ocultar instruções",
+    "machinesCount": "{{count}} máquinas",
+    "machinesCount_one": "{{count}} máquina",
+    "machinesCount_many": "{{count}} máquinas",
+    "machinesCount_other": "{{count}} máquinas",
+    "popoverTitle": "Atualizações de CLI",
+    "retryFailedCount": "Tentar falhas novamente ({{count}})",
+    "retryFailedCount_one": "Tentar falha novamente ({{count}})",
+    "retryFailedCount_many": "Tentar falhas novamente ({{count}})",
+    "retryFailedCount_other": "Tentar falhas novamente ({{count}})",
+    "runInTerminal": "Executar no terminal",
+    "runInTerminalWithVersion": "Executar no terminal ({{versions}})",
+    "showCommand": "Mostrar comando",
+    "showErrorDetails": "Mostrar detalhes do erro",
+    "showInstructions": "Mostrar instruções",
+    "updateAllCount": "Atualizar tudo ({{count}})",
+    "updateAllCount_one": "Atualizar tudo ({{count}})",
+    "updateAllCount_many": "Atualizar tudo ({{count}})",
+    "updateAllCount_other": "Atualizar tudo ({{count}})",
+    "updateFailedFallback": "Falha na atualização."
   },
   "backgroundWorkerPaused": {
     "title": "Alguns trabalhos em segundo plano foram pausados após falhas repetidas",
@@ -35562,6 +35674,8 @@
       "unavailableOnPage": "Não disponível nesta página"
     },
     "usage": {
+      "blockedUntilReset": "Bloqueado até o limite {{window}} ser redefinido em {{duration}}",
+      "blockedUntilResetUnknown": "Bloqueado até o limite {{window}} ser redefinido",
       "cursorModelsPool": "Modelos do Cursor"
     }
   },
@@ -35639,7 +35753,13 @@
       "title": "Branches base dos membros ({{count}})",
       "overrideCount": "{{count}} sobrescrita(s)",
       "usingDefaults": "Padrões do projeto",
-      "memberInputAria": "Branch base para {{name}}"
+      "memberInputAria": "Branch base para {{name}}",
+      "choose": "Repos",
+      "include": "Incluir {{name}}",
+      "selected": "{{count}} de {{total}}",
+      "selected_one": "{{count}} de {{total}}",
+      "selected_many": "{{count}} de {{total}}",
+      "selected_other": "{{count}} de {{total}}"
     }
   },
   "orchestration": {
@@ -35751,7 +35871,8 @@
       "computerNeedsUpdate": "O computador em que este host WSL é executado precisa de uma atualização do Orca para abri-lo a partir daqui.",
       "computerNotConnected": "O computador em que este host WSL é executado não está conectado. Reconecte-se a ele e tente novamente.",
       "updateFromHostComputer": "Atualize este host WSL pelo Orca no computador em que ele é executado.",
-      "machineCantReach": "{{machine}} não consegue acessar este host WSL no momento. Se estiver parado, inicie-o no Orca em {{machine}} e tente novamente."
+      "machineCantReach": "{{machine}} não consegue acessar este host WSL no momento. Se estiver parado, inicie-o no Orca em {{machine}} e tente novamente.",
+      "stillStarting": "O host WSL em {{machine}} ainda está iniciando. Tente novamente em instantes."
     }
   },
   "installedBundleReplaced": {
@@ -35830,7 +35951,8 @@
     "moveBackFailed": "Não foi possível mover as abas de volta.",
     "chip_one": "{{count}} aba em {{window}}",
     "chip_many": "{{count}} abas em {{window}}",
-    "chip_other": "{{count}} abas em {{window}}"
+    "chip_other": "{{count}} abas em {{window}}",
+    "hostOutdated": "Atualize o Orca no servidor deste espaço de trabalho para mover suas abas entre janelas."
   },
   "agentOptions": {
     "modelDescription": {
