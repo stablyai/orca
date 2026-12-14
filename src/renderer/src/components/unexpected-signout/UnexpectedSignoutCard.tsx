@@ -124,10 +124,7 @@ export function UnexpectedSignoutCard(): React.JSX.Element | null {
     if (preview) {
       setPreviewDismissed(true)
     } else if (signoutEventId !== null) {
-      dismissForEvent(signoutEventId)
       setShownEvent({ eventId: signoutEventId, phase: 'closed' })
-    } else if (shownEvent !== null) {
-      setShownEvent({ eventId: shownEvent.eventId, phase: 'closed' })
     }
   }
 

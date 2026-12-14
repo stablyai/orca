@@ -26,14 +26,6 @@ function profileInitial(name: string): string {
   return (name.match(/[A-Za-z0-9]/)?.[0] ?? 'C').toUpperCase()
 }
 
-function omitUnexpectedSignoutEventId(cloud: OrcaProfileCloudSummary): OrcaProfileCloudSummary {
-  if (cloud.unexpectedSignoutEventId === undefined) {
-    return cloud
-  }
-  const { unexpectedSignoutEventId: _ignored, ...rest } = cloud
-  return rest
-}
-
 function withAgentCliLock(
   profileId: string,
   cloud: OrcaProfileCloudSummary,
@@ -113,7 +105,7 @@ export function createCloudLinkedOrcaProfileRecord(
     createdAt: now,
     updatedAt: now,
     lastOpenedAt: now,
-    cloud: withAgentCliLock(id, omitUnexpectedSignoutEventId(cloud), args.capabilities)
+    cloud: withAgentCliLock(id, cloud, args.capabilities)
   }
   const nextIndex = {
     ...index,
@@ -141,7 +133,7 @@ export function linkOrcaProfileToCloud(
     throw new Error('unknown_orca_profile')
   }
   const existing = current.cloud
-  const target = cloud ? omitUnexpectedSignoutEventId(cloud) : existing
+  const target = cloud ?? existing
   if (!target) {
     return index
   }
