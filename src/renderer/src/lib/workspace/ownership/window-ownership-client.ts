@@ -203,7 +203,10 @@ export function hasWindowOwnershipSnapshotHydrated(): boolean {
 
 export const getWindowMoveDestinations = (
   item: WindowClaim,
-  options?: Pick<ResolveWindowMoveDestinationsOptions, 'isBotHome' | 'enclosingProjectWindow'>
+  options?: Pick<
+    ResolveWindowMoveDestinationsOptions,
+    'isBotHome' | 'enclosingProjectWindow' | 'describeWindow'
+  >
 ): WindowMoveDestinationsResult | null =>
   resolveWindowMoveDestinationsFromSnapshot(item, currentSnapshot, {
     hasDesktopWindowRpc:

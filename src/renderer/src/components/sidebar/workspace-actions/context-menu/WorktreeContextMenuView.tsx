@@ -9,6 +9,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
+  type WindowClaims,
   type WorkspaceWindowClaim
 } from '../../../../../../shared/window-ownership/window-claims'
 import type { WindowMoveDestinationsResult } from '../../../../../../shared/window-ownership/window-ownership-contracts'
@@ -111,10 +112,11 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
       return
     }
 
+    const state = useAppStore.getState()
     const hostId =
       normalizeExecutionHostId(worktree.hostId) ??
       (repo ? getRepoExecutionHostId(repo) : null) ??
-      getResolvedExecutionHostIdForWorktree(useAppStore.getState(), worktree.id) ??
+      getResolvedExecutionHostIdForWorktree(state, worktree.id) ??
       LOCAL_EXECUTION_HOST_ID
     const workspaceClaim: WorkspaceWindowClaim = {
       kind: 'workspace',
@@ -130,10 +132,35 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
       repo && projectOwnerKey !== MAIN_WINDOW_KEY
         ? { windowKey: projectOwnerKey, label: repo.displayName }
         : null
+    const describeWindow = (entry: WindowClaims): string | null => {
+      const primary = entry.claims[0]
+      if (!primary) {
+        return null
+      }
+      if (primary.kind === 'project') {
+        const ownerRepo = state.repos.find(
+          (candidate) =>
+            candidate.id === primary.repoId && getRepoExecutionHostId(candidate) === primary.hostId
+        )
+        return ownerRepo?.displayName ?? null
+      }
+      if (primary.kind === 'workspace') {
+        const ownerWorktree = state.getKnownWorktreeById(primary.workspaceKey, primary.hostId)
+        return ownerWorktree?.displayName || null
+      }
+      if (primary.kind === 'bot') {
+        return readHostBots(primary.hostId).find((bot) => bot.id === primary.botId)?.name ?? null
+      }
+      return null
+    }
 
     setOpenedWorkspaceClaim(workspaceClaim)
     setWindowDestinations(
-      getWindowMoveDestinations(workspaceClaim, { isBotHome, enclosingProjectWindow })
+      getWindowMoveDestinations(workspaceClaim, {
+        isBotHome,
+        enclosingProjectWindow,
+        describeWindow
+      })
     )
     setMenuOpenState(true)
   }

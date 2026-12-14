@@ -117,26 +117,6 @@ describe('resolveWindowMoveDestinationsFromSnapshot', () => {
       ]
     })
 
-    // Sole workspace pop-out whose enclosing project owns a project window releases to that project window.
-    expect(
-      resolveWindowMoveDestinationsFromSnapshot(soleWs, snapshot, {
-        ...HYDRATED,
-        enclosingProjectWindow: { windowKey: 'win-proj', label: 'beta-api' }
-      })
-    ).toEqual({
-      currentOwnerWindowKey: 'win-sole',
-      canOpenInNewWindow: false,
-      destinations: [
-        {
-          kind: 'project',
-          windowKey: 'win-proj',
-          label: 'beta-api',
-          action: 'release',
-          releaseWindowKey: 'win-sole'
-        }
-      ]
-    })
-
     // Multi-workspace set window: can both open in its own window and release back to Main.
     expect(resolveWindowMoveDestinationsFromSnapshot(setWs1, snapshot, HYDRATED)).toEqual({
       currentOwnerWindowKey: 'win-set',
@@ -146,6 +126,26 @@ describe('resolveWindowMoveDestinationsFromSnapshot', () => {
           kind: 'main',
           windowKey: MAIN_WINDOW_KEY,
           label: 'Main Window',
+          action: 'release',
+          releaseWindowKey: 'win-set'
+        }
+      ]
+    })
+
+    // Mixed set without a shared parentWindowKey falls back to this item's enclosing project window.
+    expect(
+      resolveWindowMoveDestinationsFromSnapshot(setWs1, snapshot, {
+        ...HYDRATED,
+        enclosingProjectWindow: { windowKey: 'win-proj', label: 'beta-api' }
+      })
+    ).toEqual({
+      currentOwnerWindowKey: 'win-set',
+      canOpenInNewWindow: true,
+      destinations: [
+        {
+          kind: 'project',
+          windowKey: 'win-proj',
+          label: 'beta-api',
           action: 'release',
           releaseWindowKey: 'win-set'
         }
@@ -170,6 +170,147 @@ describe('resolveWindowMoveDestinationsFromSnapshot', () => {
           label: 'Main Window',
           action: 'release',
           releaseWindowKey: 'win-proj'
+        }
+      ]
+    })
+  })
+
+  it('uses snapshot parentWindowKey to target parent project, workspace, or bot windows', () => {
+    const poppedProject = projClaim('repo-b')
+    const nestedInProjectWs = wsClaim('repo-b::/tmp/b-nested')
+    const parentWs = wsClaim('repo-a::/tmp/parent')
+    const childWs = wsClaim('repo-c::/tmp/cross-project-child')
+    const botHomeKey = folderWorkspaceKey('bot-home-1')
+    const botWorkerWs = wsClaim('repo-a::/tmp/bot-worker')
+
+    const snapshot: WindowOwnershipSnapshot = {
+      claims: [
+        { windowKey: 'win-proj', windowNumber: 2, claims: [poppedProject] },
+        {
+          windowKey: 'win-nested-proj',
+          windowNumber: 3,
+          claims: [nestedInProjectWs],
+          parentWindowKey: 'win-proj'
+        },
+        { windowKey: 'win-parent-ws', windowNumber: 4, claims: [parentWs] },
+        {
+          windowKey: 'win-child-ws',
+          windowNumber: 5,
+          claims: [childWs],
+          parentWindowKey: 'win-parent-ws'
+        },
+        {
+          windowKey: 'win-bot',
+          windowNumber: 6,
+          claims: [
+            {
+              kind: 'bot',
+              hostId: LOCAL_EXECUTION_HOST_ID,
+              homeWorkspaceKey: botHomeKey,
+              botId: 'bot-1'
+            }
+          ]
+        },
+        {
+          windowKey: 'win-bot-worker',
+          windowNumber: 7,
+          claims: [botWorkerWs],
+          parentWindowKey: 'win-bot'
+        }
+      ],
+      ownerByWorkspace: {
+        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, nestedInProjectWs.workspaceKey)]:
+          'win-nested-proj',
+        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, parentWs.workspaceKey)]: 'win-parent-ws',
+        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, childWs.workspaceKey)]: 'win-child-ws',
+        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, botWorkerWs.workspaceKey)]: 'win-bot-worker'
+      }
+    }
+
+    const describeWindow = (entry: (typeof snapshot.claims)[number]): string | null => {
+      const primary = entry.claims[0]
+      if (primary?.kind === 'project') {
+        return 'beta-api'
+      }
+      if (primary?.kind === 'workspace') {
+        return 'parent-ws'
+      }
+      if (primary?.kind === 'bot') {
+        return 'Helper Bot'
+      }
+      return null
+    }
+
+    expect(
+      resolveWindowMoveDestinationsFromSnapshot(nestedInProjectWs, snapshot, {
+        ...HYDRATED,
+        describeWindow
+      })
+    ).toEqual({
+      currentOwnerWindowKey: 'win-nested-proj',
+      canOpenInNewWindow: false,
+      destinations: [
+        {
+          kind: 'project',
+          windowKey: 'win-proj',
+          label: 'beta-api',
+          action: 'release',
+          releaseWindowKey: 'win-nested-proj'
+        }
+      ]
+    })
+
+    expect(
+      resolveWindowMoveDestinationsFromSnapshot(childWs, snapshot, {
+        ...HYDRATED,
+        describeWindow
+      })
+    ).toEqual({
+      currentOwnerWindowKey: 'win-child-ws',
+      canOpenInNewWindow: false,
+      destinations: [
+        {
+          kind: 'workspace',
+          windowKey: 'win-parent-ws',
+          label: 'parent-ws',
+          action: 'release',
+          releaseWindowKey: 'win-child-ws'
+        }
+      ]
+    })
+
+    expect(
+      resolveWindowMoveDestinationsFromSnapshot(botWorkerWs, snapshot, {
+        ...HYDRATED,
+        describeWindow
+      })
+    ).toEqual({
+      currentOwnerWindowKey: 'win-bot-worker',
+      canOpenInNewWindow: false,
+      destinations: [
+        {
+          kind: 'bot',
+          windowKey: 'win-bot',
+          label: 'Helper Bot',
+          action: 'release',
+          releaseWindowKey: 'win-bot-worker'
+        }
+      ]
+    })
+
+    // Without describeWindow, falls back to the window's stable display number ("Window 2").
+    expect(
+      resolveWindowMoveDestinationsFromSnapshot(nestedInProjectWs, snapshot, HYDRATED)
+    ).toEqual({
+      currentOwnerWindowKey: 'win-nested-proj',
+      canOpenInNewWindow: false,
+      destinations: [
+        {
+          kind: 'project',
+          windowKey: 'win-proj',
+          label: 'Window 2',
+          action: 'release',
+          releaseWindowKey: 'win-nested-proj'
         }
       ]
     })

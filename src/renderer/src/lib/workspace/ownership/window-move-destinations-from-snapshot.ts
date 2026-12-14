@@ -2,8 +2,10 @@ import { translate } from '@/i18n/i18n'
 import { projectGroupIdFromRepoId } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import {
   MAIN_WINDOW_KEY,
+  isNonFloatingWindowClaim,
   workspaceIdentityOf,
   type WindowClaim,
+  type WindowClaims,
   type WindowOwnershipSnapshot
 } from '../../../../../shared/window-ownership/window-claims'
 import type {
@@ -11,6 +13,7 @@ import type {
   WindowMoveDestinationsResult
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { formatWindowLabel } from './window-label'
 
 export type ResolveWindowMoveDestinationsOptions = {
   readonly hasDesktopWindowRpc: boolean
@@ -20,6 +23,77 @@ export type ResolveWindowMoveDestinationsOptions = {
     readonly windowKey: string
     readonly label: string
   } | null
+  readonly describeWindow?: (entry: WindowClaims) => string | null
+}
+
+function formatPeerClaimsTitle(baseTitle: string, claims: readonly WindowClaim[]): string {
+  const firstKind = claims[0]?.kind
+  if (firstKind !== 'workspace' && firstKind !== 'bot') {
+    return baseTitle
+  }
+  let peerCount = 0
+  for (const claim of claims) {
+    if (claim.kind === firstKind && isNonFloatingWindowClaim(claim)) {
+      peerCount += 1
+    }
+  }
+  return peerCount > 1 ? `${baseTitle} +${peerCount - 1}` : baseTitle
+}
+
+function resolveReleaseDestination(
+  directEntry: WindowClaims,
+  snapshot: WindowOwnershipSnapshot,
+  options: ResolveWindowMoveDestinationsOptions
+): WindowMoveDestination {
+  const parentKey = directEntry.parentWindowKey
+  if (parentKey && parentKey !== MAIN_WINDOW_KEY && parentKey !== directEntry.windowKey) {
+    const parentEntry = snapshot.claims.find((entry) => entry.windowKey === parentKey)
+    const targetPrimary = parentEntry?.claims[0]
+    if (
+      parentEntry &&
+      (targetPrimary?.kind === 'project' ||
+        targetPrimary?.kind === 'bot' ||
+        targetPrimary?.kind === 'workspace')
+    ) {
+      const described = options.describeWindow?.(parentEntry)?.trim()
+      const label = described
+        ? formatPeerClaimsTitle(described, parentEntry.claims)
+        : formatWindowLabel(parentKey, snapshot)
+      return {
+        kind: targetPrimary.kind,
+        windowKey: parentKey,
+        label,
+        action: 'release',
+        releaseWindowKey: directEntry.windowKey
+      }
+    }
+  }
+
+  // Mixed sets lack a single shared parentWindowKey; fall back to this item's enclosing project window.
+  if (directEntry.claims.length > 1) {
+    const enclosing = options.enclosingProjectWindow
+    if (
+      enclosing &&
+      enclosing.windowKey !== MAIN_WINDOW_KEY &&
+      enclosing.windowKey !== directEntry.windowKey
+    ) {
+      return {
+        kind: 'project',
+        windowKey: enclosing.windowKey,
+        label: enclosing.label,
+        action: 'release',
+        releaseWindowKey: directEntry.windowKey
+      }
+    }
+  }
+
+  return {
+    kind: 'main',
+    windowKey: MAIN_WINDOW_KEY,
+    label: translate('sidebar.windowMenu.mainWindow', 'Main Window'),
+    action: 'release',
+    releaseWindowKey: directEntry.windowKey
+  }
 }
 
 /**
@@ -61,31 +135,10 @@ export function resolveWindowMoveDestinationsFromSnapshot(
       )
     )
     const alreadySoleClaimOfOwnWindow = Boolean(directEntry && directEntry.claims.length === 1)
-    const destinations: WindowMoveDestination[] = []
-    if (directEntry && directEntry.windowKey !== MAIN_WINDOW_KEY) {
-      const enclosing = options.enclosingProjectWindow
-      if (
-        enclosing &&
-        enclosing.windowKey !== MAIN_WINDOW_KEY &&
-        enclosing.windowKey !== directEntry.windowKey
-      ) {
-        destinations.push({
-          kind: 'project',
-          windowKey: enclosing.windowKey,
-          label: enclosing.label,
-          action: 'release',
-          releaseWindowKey: directEntry.windowKey
-        })
-      } else {
-        destinations.push({
-          kind: 'main',
-          windowKey: MAIN_WINDOW_KEY,
-          label: translate('sidebar.windowMenu.mainWindow', 'Main Window'),
-          action: 'release',
-          releaseWindowKey: directEntry.windowKey
-        })
-      }
-    }
+    const destinations: WindowMoveDestination[] =
+      directEntry && directEntry.windowKey !== MAIN_WINDOW_KEY
+        ? [resolveReleaseDestination(directEntry, snapshot, options)]
+        : []
 
     return {
       currentOwnerWindowKey,
