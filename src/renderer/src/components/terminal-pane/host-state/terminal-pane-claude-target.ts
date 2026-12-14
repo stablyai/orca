@@ -16,7 +16,8 @@ export function paneClaudeTarget(tabId: string): PaneClaudeTarget | null {
   if (tab.worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
     return { runtime: 'host' }
   }
-  const worktree = state.allWorktrees().find((candidate) => candidate.id === tab.worktreeId)
+  // Why not allWorktrees(): it omits folder workspaces, whose id can repeat across hosts.
+  const worktree = state.getKnownWorktreeById(tab.worktreeId, tab.executionHostId)
   if (!worktree) {
     return null
   }
