@@ -28,7 +28,7 @@ export function classifyGlabError(stderr: string): ClassifiedError {
   return classified('unknown', 'issueUpdateFailed', trimmed)
 }
 
-type ListedItems = 'issues' | 'merge requests'
+type ListedItems = 'issues' | 'merge requests' | 'todos'
 
 // A bare "401" would also match a port or host in the request URL of a network failure.
 const REJECTED_TOKEN = /http 401\b|\b401 unauthorized\b|invalid_token|token is expired/
