@@ -222,6 +222,11 @@ export async function migrateStaleMemoriesLinks(args: {
         await renameFileWithWindowsRetryAsync(mergeDir, targetDir)
       } else if (targetStat.isDirectory()) {
         await mergeMissingTree(mergeDir, targetDir, true)
+      } else {
+        complete = false
+        onWarning(
+          new Error(`Cannot recover ${entryName} while ${targetName} is not a real directory`)
+        )
       }
     } catch (error) {
       complete = false

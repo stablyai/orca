@@ -1,5 +1,5 @@
 import { constants } from 'node:fs'
-import { copyFile, mkdir, readlink, realpath, rmdir, stat, unlink } from 'node:fs/promises'
+import { copyFile, link, mkdir, readlink, realpath, rmdir, stat, unlink } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
@@ -26,8 +26,19 @@ function realpathOr(path: string, fallback: string): Promise<string> {
   })
 }
 
+const HARD_LINK_UNSUPPORTED = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'EMLINK', 'EXDEV'])
+
+function errorCode(error: unknown): string {
+  return typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    typeof error.code === 'string'
+    ? error.code
+    : ''
+}
+
 function isErrorCode(error: unknown, code: string): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === code
+  return errorCode(error) === code
 }
 
 /** Classifies a memories entry when it is a store-pointing link (`live` or `dangling`), else false. */
@@ -105,14 +116,36 @@ export async function mergeMissingTree(
       }
     } else if (entry.isFile() && !existing) {
       try {
-        await copyFile(source, destination, constants.COPYFILE_EXCL)
+        // Hard-linking publishes the file atomically and fails with EEXIST on a racing writer.
+        await link(source, destination)
       } catch (error) {
-        if (!isErrorCode(error, 'EEXIST')) {
+        if (isErrorCode(error, 'EEXIST')) {
+          continue
+        }
+        if (!HARD_LINK_UNSUPPORTED.has(errorCode(error))) {
           throw error
         }
-        continue
+        try {
+          await copyFile(source, destination, constants.COPYFILE_EXCL)
+        } catch (copyError) {
+          if (isErrorCode(copyError, 'EEXIST')) {
+            continue
+          }
+          throw copyError
+        }
       }
       if (removeMoved) {
+        await unlink(source)
+      }
+    } else if (removeMoved && entry.isFile() && existing?.isFile()) {
+      const sourceStat = await lstatIfPresent(source)
+      if (
+        sourceStat?.isFile() &&
+        sourceStat.dev === existing.dev &&
+        sourceStat.ino === existing.ino &&
+        sourceStat.ino !== 0n
+      ) {
+        // Previous pass linked this file and stopped before unlinking the legacy name.
         await unlink(source)
       }
     }

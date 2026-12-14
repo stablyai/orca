@@ -198,6 +198,17 @@ describe('shareCodexAccountHistory', () => {
     expect(readFileSync(join(f.account, 'memories_v2', 'MEMORY.md'), 'utf8')).toBe('v2 pending\n')
     expect(existsSync(join(f.account, 'memories_v2.orca-profile-merge'))).toBe(false)
     expect(f.warnings).toEqual([])
+
+    // Case 3: blocked target (file at memories_v3) keeps user file untouched and reports incomplete.
+    writeFileSync(join(f.account, 'memories_v3'), 'user file\n')
+    mkdirSync(join(f.account, 'memories_v3.orca-profile-merge'), { recursive: true })
+    writeFileSync(join(f.account, 'memories_v3.orca-profile-merge', 'MEMORY.md'), 'pending v3\n')
+    expect(await f.share()).toBe('incomplete')
+    expect(readFileSync(join(f.account, 'memories_v3'), 'utf8')).toBe('user file\n')
+    expect(
+      readFileSync(join(f.account, 'memories_v3.orca-profile-merge', 'MEMORY.md'), 'utf8')
+    ).toBe('pending v3\n')
+    expect(f.warnings.length).toBeGreaterThan(0)
   })
 
   it('recovers interrupted memories migrations and leaves failed passes retryable', async () => {
