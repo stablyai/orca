@@ -13,7 +13,6 @@ import type {
   StructuredAgentSessionHistory,
   StructuredAgentTranscriptImport
 } from '../../native-chat/conversation-adoption/structured-agent-cli-conversations'
-import type { AcpSharedServerRetireScope } from './acp-shared-server-retire-scope'
 
 import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import type { AcpSignInWatch } from '../process/acp-agent-connection'
@@ -60,10 +59,33 @@ export type AcpPreparedLogin = { key: string; target: string; failure?: string }
  *  swap, so none names its login and no switch moves it. */
 export type AcpPreparedAccount = AcpPreparedLogin | { foreign: true }
 
-export {
-  matchesSharedServerRetireIdentity,
-  type AcpSharedServerRetireScope
-} from './acp-shared-server-retire-scope'
+export type AcpSharedServerRetireScope =
+  | 'direct'
+  | 'all'
+  | 'auth'
+  | { accountKey: string }
+  | { exceptAccountKey: string }
+
+/** Whether a process login identity falls under a login-invalidation retirement scope. */
+export function matchesSharedServerRetireIdentity(
+  accountKey: string | undefined,
+  hasLoginRevision: boolean,
+  scope: AcpSharedServerRetireScope
+): boolean {
+  if (scope === 'auth') {
+    return true
+  }
+  if (scope === 'direct') {
+    return hasLoginRevision
+  }
+  if (scope === 'all') {
+    return accountKey !== undefined || hasLoginRevision
+  }
+  if ('accountKey' in scope) {
+    return accountKey === scope.accountKey
+  }
+  return (accountKey !== undefined || hasLoginRevision) && accountKey !== scope.exceptAccountKey
+}
 
 export type AcpSharedServerArgsResolver = (input: {
   command: string
@@ -300,8 +322,6 @@ export type AcpLaunchSpec = {
   prepareSessionStore?(input: {
     sessionId: string
     dataDirectory: string
-    /** Where the launch's own account preparation left the login, when it prepared one. */
-    preparedAccount?: AcpPreparedAccount
     accountHome?: AgentSessionAccountHome
     env: Readonly<Record<string, string>>
     antigravityChatAuth?: AntigravityChatAuthConfig

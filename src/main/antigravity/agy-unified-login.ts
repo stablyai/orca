@@ -6,25 +6,23 @@
 
 import { randomUUID } from 'node:crypto'
 import { chmod, lstat, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import type { AgyLoginStoreSnapshot } from './agy-login-store-snapshot'
 import {
   antigravityUsesFileStoreAsync,
   readAntigravityCredentialFile
 } from './native-file-credentials'
 import { readAntigravityKeyringFallback } from './native-credential-backend'
-import { AGY_UNIFIED_SESSION_FLAG } from './agy-unified-session'
-import { AGY_HOST_SELECTION } from './agy-account-selection'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { getAntigravityWindowsHome } from './native-windows-credentials'
+import {
+  ANTIGRAVITY_UNIFIED_SESSION_FILE,
+  ANTIGRAVITY_UNIFIED_TOKEN_FILE,
+  antigravityUnifiedLoginEnabled
+} from './native-credential-slot'
 
-const AGY_LEGACY_LOGIN_FILE = 'antigravity-oauth-token'
-export const AGY_UNIFIED_LOGIN_FILE = 'antigravity-oauth-token-unified'
-export const AGY_UNIFIED_SESSION_MARKER = AGY_UNIFIED_SESSION_FLAG
 /** The token first, so an agy that finds the marker also finds the token beside it. */
 export const AGY_UNIFIED_LOGIN_FILES: readonly string[] = [
-  AGY_UNIFIED_LOGIN_FILE,
-  AGY_UNIFIED_SESSION_MARKER
+  ANTIGRAVITY_UNIFIED_TOKEN_FILE,
+  ANTIGRAVITY_UNIFIED_SESSION_FILE
 ]
 
 const readOrNull = (path: string): Promise<Buffer | null> =>
@@ -34,13 +32,6 @@ const readOrNull = (path: string): Promise<Buffer | null> =>
     }
     throw error
   })
-
-/** False only for a path that is certainly missing. */
-const mayExist = (path: string): Promise<boolean> =>
-  stat(path).then(
-    () => true,
-    (error: NodeJS.ErrnoException) => error.code !== 'ENOENT'
-  )
 
 /** Copies one file in, written aside and renamed so an agy reading it never sees half a file. */
 async function writeCopy(file: string, contents: Buffer): Promise<void> {
@@ -59,27 +50,28 @@ async function writeCopy(file: string, contents: Buffer): Promise<void> {
   }
 }
 
-/** How a copy treats the session marker. On a file-store host a marker without its token reads to
- *  agy as an active unified session it can't sign in with, so it is copied only beside the unified
- *  token: `withToken` copies it as the source has it (beside a legacy token too, where agy itself
- *  ignores the legacy login for the unified one); `legacyWins` drops it beside a legacy token Orca
- *  restored for a selected saved account, which the marker would make agy ignore. `alone`: copied
+/** How a copy treats the session marker. On a file-store host a copy holds exactly what agy's own
+ *  home holds (a saved-account restore there flips the marker with the token it writes), except
+ *  that a marker without its token reads to agy as an active unified session it can't sign in
+ *  with, so `withToken` copies it only beside the unified token. `alone`: copied
  *  whenever present, from an Orca home a macOS keychain host already staged (the marker stands for
  *  the keychain's unified login there). `skip`: never touched, where `syncAgyUnifiedSessionFlag`
  *  keeps it. */
-export type AgyUnifiedMarkerRule = 'withToken' | 'legacyWins' | 'alone' | 'skip'
+export type AgyUnifiedMarkerRule = 'withToken' | 'alone' | 'skip'
 
-/** Whether agy keeps its login in files in `userHome` for a launch with `env`, so a unified token
- *  file there is its login (the same store choice credential presence makes). Elsewhere agy keeps
- *  its unified login in the OS store, and a unified file, as a Mac keeps after agy's hour on its
- *  files following a keyring timeout, is stale: it is never copied, watched or counted. */
+/** Whether agy keeps its login in files in `userHome` for a launch with `env` and reads the unified
+ *  slot at all (`AGY_UNIFIED_LOGIN=0` turns it off), so a unified token file there is its login
+ *  (the same store choice credential presence makes). Elsewhere agy keeps its unified login in the
+ *  OS store, and a unified file, as a Mac keeps after agy's hour on its files following a keyring
+ *  timeout, is stale: it is never copied, watched or counted. */
 export async function agyKeepsUnifiedLoginInFile(
   userHome: string,
   env: NodeJS.ProcessEnv
 ): Promise<boolean> {
   return (
-    (await readAntigravityKeyringFallback(userHome)) === 'active' ||
-    (await antigravityUsesFileStoreAsync(env))
+    antigravityUnifiedLoginEnabled(env) &&
+    ((await readAntigravityKeyringFallback(userHome)) === 'active' ||
+      (await antigravityUsesFileStoreAsync(env)))
   )
 }
 
@@ -101,41 +93,10 @@ async function readAgyUnifiedLoginSources(
   if (token !== null && token.length === 0) {
     return 'rewriting'
   }
-  if (
-    (marker === 'withToken' || marker === 'legacyWins') &&
-    (token === null ||
-      (marker === 'legacyWins' && (await mayExist(join(sourceDir, AGY_LEGACY_LOGIN_FILE)))))
-  ) {
+  if (marker === 'withToken' && token === null) {
     sources[1] = null
   }
   return sources
-}
-
-/** How a file-store copy from agy's own login in `userHome` treats the marker: `legacyWins` where a
- *  saved account is selected, as Orca restored it there as the legacy token. `savedAccount` is the
- *  launch's own answer, from restoring the selected account just before; without one, the
- *  selection of the host this process runs agy on, whose vault it was read from (a WSL distro or
- *  SSH host runs its own runtime with its own), and only for a copy from that host's agy home. */
-export async function agyOwnLoginMarkerRule(
-  userHome: string,
-  savedAccount?: boolean
-): Promise<'withToken' | 'legacyWins'> {
-  if (savedAccount !== undefined) {
-    return savedAccount ? 'legacyWins' : 'withToken'
-  }
-  let hostHome: string
-  try {
-    hostHome =
-      process.platform === 'win32'
-        ? getAntigravityWindowsHome(process.env)
-        : getAppEnvironment().getPath('home')
-  } catch {
-    return 'withToken'
-  }
-  if (resolve(hostHome) !== resolve(userHome)) {
-    return 'withToken'
-  }
-  return (await AGY_HOST_SELECTION.atLaunch().catch(() => '')) !== '' ? 'legacyWins' : 'withToken'
 }
 
 /** Writes the files `sources` holds into `folder`, each private (0600), the token first. */
@@ -175,7 +136,7 @@ export async function syncAgyUnifiedLogin(
   folder: string,
   sourceDir: string,
   google: boolean,
-  marker: 'withToken' | 'legacyWins' | 'skip'
+  marker: 'withToken' | 'skip'
 ): Promise<boolean> {
   try {
     const sources = google
@@ -212,11 +173,11 @@ export async function syncAgyUnifiedLogin(
 async function readAgyUnifiedLoginFingerprint(
   dir: string
 ): Promise<{ fingerprint: string; marker: boolean } | null> {
-  const token = await stat(join(dir, AGY_UNIFIED_LOGIN_FILE)).catch(() => null)
+  const token = await stat(join(dir, ANTIGRAVITY_UNIFIED_TOKEN_FILE)).catch(() => null)
   if (!token) {
     return null
   }
-  const marker = await stat(join(dir, AGY_UNIFIED_SESSION_MARKER)).then(
+  const marker = await stat(join(dir, ANTIGRAVITY_UNIFIED_SESSION_FILE)).then(
     () => true,
     () => false
   )
@@ -245,7 +206,7 @@ export async function withAgyUnifiedLogin(
   if (!unified.marker) {
     return legacy
   }
-  const raw = await readAntigravityCredentialFile(join(dir, AGY_UNIFIED_LOGIN_FILE)).catch(
+  const raw = await readAntigravityCredentialFile(join(dir, ANTIGRAVITY_UNIFIED_TOKEN_FILE)).catch(
     () => null
   )
   // A unified token in a format Orca can't attribute still counts as a stored login.

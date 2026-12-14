@@ -30,7 +30,6 @@ type StoreLaunchBase = AcpSessionMigrationLaunch & {
     conversationBackend?: AcpLaunchSpec['conversationBackend']
   }
   accountHome?: AcpStructuredLaunch['accountHome']
-  preparedAccount?: AcpStructuredLaunch['preparedAccount']
   kept?: AcpKeptLaunch
 }
 
@@ -126,7 +125,6 @@ async function applyAcpSessionStore<Launch extends StoreLaunchBase>(
   const store = await prepareSessionStore({
     sessionId: launch.sessionId,
     dataDirectory: launch.dataDirectory,
-    preparedAccount: launch.preparedAccount,
     accountHome: launch.accountHome,
     env: launch.env,
     antigravityChatAuth: launch.antigravityChatAuth,

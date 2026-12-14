@@ -25,12 +25,9 @@ import {
 import { providerStartupFailureFact } from '../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import type { AgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 
-// The test homes have no selected OS account to restore unless a test says so.
-const restored = vi.hoisted((): { login: { key: string; target: string } | undefined } => ({
-  login: undefined
-}))
+// The test homes have no selected OS account to restore.
 vi.mock('./native-account-launch', () => ({
-  restoreSelectedAntigravityAccount: async () => restored.login
+  restoreSelectedAntigravityAccount: async () => undefined
 }))
 
 // By default no key is saved in Orca's store.
@@ -45,7 +42,6 @@ const { AcpListingRefused } = await import('../acp/discovery/acp-listing-account
 
 const folders: string[] = []
 afterEach(() => {
-  restored.login = undefined
   folders.splice(0).forEach((path) => rmSync(path, { recursive: true, force: true }))
 })
 
@@ -172,27 +168,6 @@ it("gives a Google method agy's login file and every other method none", async (
   await antigravityAgyOrcaAccount.prepare!(env, { method: 'gemini-api-key' })
   expect(existsSync(copy)).toBe(false)
   expect(readFileSync(login, 'utf8')).toBe('{"refresh_token":"r"}')
-})
-
-it("follows the launch's saved-account restore in the chat home's unified flag", async () => {
-  const flagged = async (target: string) => {
-    const home = folder()
-    const user = folder()
-    const agyDir = join(user, '.gemini', 'antigravity-cli')
-    mkdirSync(agyDir, { recursive: true })
-    // Saved account B restored as the legacy token beside an `agy login` session.
-    writeFileSync(join(agyDir, 'antigravity-oauth-token'), '{"refresh_token":"b"}')
-    writeFileSync(join(agyDir, 'antigravity-oauth-token-unified'), 'unified')
-    writeFileSync(join(agyDir, 'antigravity-oauth-token-unified-session'), '')
-    restored.login = { key: target, target }
-    const env = { GEMINI_HOME: home, HOME: user, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' }
-    await antigravityAgyOrcaAccount.prepare!(env, parsed({ method: 'oauth-personal' }))
-    const copy = join(home, 'antigravity-acp')
-    expect(readFileSync(join(copy, 'antigravity-oauth-token-unified'), 'utf8')).toBe('unified')
-    return existsSync(join(copy, 'antigravity-oauth-token-unified-session'))
-  }
-  expect(await flagged('acct-b')).toBe(false)
-  expect(await flagged('')).toBe(true)
 })
 
 it("brings the user's ~/.gemini rules and skills to agy's layout in the home", async () => {

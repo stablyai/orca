@@ -93,24 +93,6 @@ describe.skipIf(process.platform !== 'linux')('antigravity WSL credential write'
     expect(await guest.files()).toEqual(['antigravity-oauth-token'])
   })
 
-  it.each([
-    { when: 'over a login', liveBefore: OLD },
-    { when: 'into an empty home', liveBefore: null }
-  ])('drops an `agy login` session flag when publishing a login $when', async ({ liveBefore }) => {
-    // A saved account selected from Windows for this distro, which also has an `agy login` session.
-    const guest = await guestHome(liveBefore)
-    const unified = join(guest.dir, 'antigravity-oauth-token-unified')
-    await writeFile(unified, 'unified-login', { mode: 0o600 })
-    await writeFile(join(guest.dir, 'antigravity-oauth-token-unified-session'), '')
-
-    await guest.backend.write(NEW, liveBefore)
-    expect(await readFile(guest.live, 'utf8')).toBe(NEW)
-    expect((await guest.files()).sort()).toEqual([
-      'antigravity-oauth-token',
-      'antigravity-oauth-token-unified'
-    ])
-  })
-
   it('never publishes a login cut off on stdin', async () => {
     const guest = await guestHome(OLD)
     guest.cutStdin()

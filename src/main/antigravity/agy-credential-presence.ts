@@ -21,7 +21,12 @@ import { hasAntigravityWindowsCredential } from './native-windows-credentials'
 import { publishStrandedAgyLoginFromSlots } from './agy-stranded-login'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { AGY_UNIFIED_KEYCHAIN_TARGET, AGY_UNIFIED_SESSION_FLAG } from './agy-unified-session'
-import { AGY_UNIFIED_LOGIN_FILE } from './agy-unified-login'
+import {
+  ANTIGRAVITY_LEGACY_TOKEN_FILE,
+  ANTIGRAVITY_UNIFIED_SESSION_FILE,
+  ANTIGRAVITY_UNIFIED_TOKEN_FILE,
+  antigravityUnifiedLoginEnabled
+} from './native-credential-slot'
 
 /** `locked`: the keyring can't be read without unlocking it, or Orca can't tell, so asking agy
  *  could prompt. `keyring-tool-missing`: Linux Secret Service is unlocked, `secret-tool` is absent,
@@ -92,18 +97,19 @@ async function readPresence(
     return 'present'
   }
   const tokenDir = join(homePath, '.gemini', 'antigravity-cli')
-  const tokenPath = join(tokenDir, 'antigravity-oauth-token')
-  // Newer agy on a file-store host may keep its login only as the unified token. Elsewhere agy keeps
-  // its unified login in the OS store, so a unified file there is stale and counts for nothing
-  // (on macOS it would otherwise claim the logins a chat's agy stranded in its slot).
-  const unifiedPath = join(tokenDir, AGY_UNIFIED_LOGIN_FILE)
+  const tokenPath = join(tokenDir, ANTIGRAVITY_LEGACY_TOKEN_FILE)
+  // Newer agy on a file-store host may keep its login only as the unified token, unless
+  // `AGY_UNIFIED_LOGIN=0` has it ignore that slot. Elsewhere agy keeps its unified login in the OS
+  // store, so a unified file there is stale and counts for nothing (on macOS it would otherwise
+  // claim the logins a chat's agy stranded in its slot).
+  const unifiedPath = join(tokenDir, ANTIGRAVITY_UNIFIED_TOKEN_FILE)
   let countsUnified = false
   // The unified token counts only with its session flag, without which agy can't sign in from it.
   const hasTokenFile = async () =>
     (await exists(tokenPath)) ||
     (countsUnified &&
       (await exists(unifiedPath)) &&
-      (await exists(join(tokenDir, AGY_UNIFIED_SESSION_FLAG))))
+      (await exists(join(tokenDir, ANTIGRAVITY_UNIFIED_SESSION_FILE))))
   const tokenFile = async (): Promise<AgyCredentialPresence> => {
     if (await hasTokenFile()) {
       return 'present'
@@ -136,7 +142,7 @@ async function readPresence(
       : envInput
   // The same store choice agy's credential backends make, including its hour after a keyring timeout.
   if (keyringFallback === 'active' || (await antigravityUsesFileStoreAsync(env))) {
-    countsUnified = true
+    countsUnified = antigravityUnifiedLoginEnabled(env)
     return tokenFile()
   }
   if (process.platform === 'darwin') {
