@@ -4,6 +4,7 @@ import { Button } from '../../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 const EXAMPLE_PROMPTS: string[] = [
   'Using Orca CLI, open https://github.com/notifications and click the first unread pull request.',
@@ -21,9 +22,8 @@ async function handleCopyText(text: string, label: string): Promise<void> {
     )
   } catch (error) {
     toast.error(
-      error instanceof Error
-        ? error.message
-        : translate('auto.components.settings.BrowserUseExamples.5ec620ccc4', 'Failed to copy.')
+      readIpcErrorDetail(error) ??
+        translate('auto.components.settings.BrowserUseExamples.5ec620ccc4', 'Failed to copy.')
     )
   }
 }

@@ -11,6 +11,7 @@ import {
 import { ORCA_CLI_ORCHESTRATION_SKILL_INSTALL_COMMAND } from '@/lib/skills/installation/agent-feature-install-commands'
 import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export function CliSkillSetupTerminal(): React.JSX.Element {
   const t = useTranslate()
@@ -36,12 +37,11 @@ export function CliSkillSetupTerminal(): React.JSX.Element {
       )
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.feature.tips.CliSkillSetupTerminal.6ff813fc1d',
-              'Failed to copy skill command.'
-            )
+        readIpcErrorDetail(error) ??
+          t(
+            'auto.components.feature.tips.CliSkillSetupTerminal.6ff813fc1d',
+            'Failed to copy skill command.'
+          )
       )
     }
   }
