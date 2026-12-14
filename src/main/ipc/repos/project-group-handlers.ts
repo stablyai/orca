@@ -33,6 +33,10 @@ import {
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import type { activeNestedRepoScans, runNestedRepoScanForIpc } from './nested-repo-scan-ipc'
 import { runtimeVisibleProjectGroups } from '../../runtime/workspaces/catalog/runtime-visible-catalog'
+import {
+  projectMemberCount,
+  trackMultiRepoProjectChanged
+} from '../../telemetry/multi-repo-project-telemetry'
 
 type NestedRepoScanIpcModule = {
   activeNestedRepoScans: typeof activeNestedRepoScans
@@ -179,9 +183,20 @@ export function registerProjectGroupHandlers(
       if (hasLocalFolderWorkspaces) {
         await runtime.assertAgentSessionStoreWritable()
       }
+      const beforeCounts = new Map(
+        store.getProjects().map((entry) => [entry.id, projectMemberCount(entry)])
+      )
       const result = store.upgradeProjectGroupToMultiRepoProject({ groupId: args.groupId })
       if (!result.upgraded) {
         return result
+      }
+      if (result.projectId) {
+        const upgradedProject = store.getProjects().find((entry) => entry.id === result.projectId)
+        trackMultiRepoProjectChanged(
+          'group_upgraded',
+          beforeCounts.get(result.projectId) ?? 0,
+          projectMemberCount(upgradedProject)
+        )
       }
       let sessionRekeyFailed = false
       try {

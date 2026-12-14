@@ -1,7 +1,7 @@
 import { AlertCircle, LogIn, RefreshCw, Save, UserPlus } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { AntigravityAccountState } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
-import { agyAccountSearchText, agyAccountView, usesUnifiedLogin } from './antigravity-account-view'
+import { agyAccountSearchText, agyAccountView } from './antigravity-account-view'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { Button } from '../../../ui/button'
@@ -176,15 +176,7 @@ export function AntigravityAgyAccountRows({
     )
   }
   // A running sign-in takes the current login's place; its panel sits under the header.
-  if (showCurrent && !signingIn && usesUnifiedLogin(state)) {
-    cards.push(
-      <AntigravityAgySignedInCard
-        key="current"
-        error={currentError}
-        note={changed ? changedNote : null}
-      />
-    )
-  } else if (showCurrent && !adc && !signingIn && state && !state.currentAccount) {
+  if (showCurrent && !adc && !signingIn && state && !state.currentAccount) {
     cards.push(
       <AccountCard
         key="signed-out"
@@ -320,6 +312,7 @@ export function AntigravityAgyAccountRows({
               drifted={Boolean(launchesUse)}
               selecting={selectingId === account.id}
               limits={readings.get(account.id)}
+              unreadStatus={view.unreadStatus(account.id)}
               paused={pause?.isPaused('antigravity', account.id) === true}
               onTogglePause={pause && (() => pause.toggle('antigravity', account.id))}
               adc={adc}
@@ -331,7 +324,7 @@ export function AntigravityAgyAccountRows({
               busy={busy}
               rename={rename}
               signInAgain={
-                !adc && !usesUnifiedLogin(state) && signIn
+                !adc && signIn
                   ? { disabled: signIn.signInDisabled, onClick: signIn.addAccount }
                   : undefined
               }

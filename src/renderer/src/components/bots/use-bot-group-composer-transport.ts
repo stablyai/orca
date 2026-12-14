@@ -19,6 +19,7 @@ import {
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { NativeChatStructuredComposerTransport } from '../native-chat/composer/submit/native-chat-structured-composer-transport'
+import { useNativeChatHostOutageTexts } from '../native-chat/host-access/use-native-chat-host-send-gate'
 import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '../native-chat/drafts/native-chat-draft-scope'
 import { botErrorText } from './bot-presentation'
 import type { BotGroupSession } from './BotGroupSessionReader'
@@ -144,26 +145,46 @@ export function useBotGroupComposerTransport(props: {
   const hostLabel = useBotHostLabel(group?.hostId ?? 'local')
   const remoteCapability = useStructuredAgentSessionHostCapabilityState(
     runtimeEnvironmentId !== null ? target : null,
-    BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY
+    BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY,
+    true
   )
-  // An unknown paired-host capability is treated as unsupported so older servers never see `images`.
+  // An unknown paired-host capability still blocks `images` until verified, but never blames host version.
   const hostTakesAttachments = runtimeEnvironmentId === null || remoteCapability === 'supported'
-  const hostTooOldNotice = t(
-    'bots.groups.attachmentsHostTooOld',
-    '{{host}} needs an update to attach files in group chats.',
-    { host: hostLabel ?? t('bots.items.comment.thisServer', 'This server') }
-  )
+  const hostName = hostLabel ?? t('bots.items.comment.thisServer', 'This server')
+  // The room host's outage holds Send, and its live row's words say why nothing attaches.
+  const { sendBlockedReason: outageReason, noticeText } = useNativeChatHostOutageTexts(target)
+  const attachmentBlockedNotice =
+    noticeText ??
+    (remoteCapability === 'unsupported'
+      ? t(
+          'bots.groups.attachmentsHostTooOld',
+          '{{host}} needs an update to attach files in group chats.',
+          { host: hostName }
+        )
+      : t(
+          'bots.groups.attachmentsHostUnreachable',
+          "Can't reach {{host}}. Check that it's online and connected, then try again.",
+          { host: hostName }
+        ))
   // Pick a stable member session so typing `@Bot` never changes the composer target mid-upload.
   const uploadSessionId = group?.members[0]?.sessionId ?? null
   const acceptsImages = Boolean(group && hostTakesAttachments && uploadSessionId)
   const sendOut = pendingPost !== null
+  const sendBlockedReason =
+    outageReason ??
+    (sendOut
+      ? t(
+          'components.native-chat.composer.sendingPreviousMessage',
+          'Sending your previous message…'
+        )
+      : null)
 
   const transport: NativeChatStructuredComposerTransport = {
     runtime: runtimeEnvironmentId ? 'remote' : 'local',
     sessionId: uploadSessionId ?? `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`,
     runtimeEnvironmentId,
     ...(runtimeEnvironmentId !== null && !hostTakesAttachments
-      ? { sessionPending: true, sessionPendingNotice: hostTooOldNotice }
+      ? { sessionPending: true, sessionPendingNotice: attachmentBlockedNotice }
       : {}),
     capturePresentation: chosen?.capturePresentation ?? (() => () => true),
     addressReply: (text, botId) => {
@@ -177,21 +198,14 @@ export function useBotGroupComposerTransport(props: {
     optionsSurface: chosen?.optionSurface ?? NO_OPTIONS,
     optionSnapshot: chosen?.optionSnapshot ?? [],
     sendOut,
-    ...(sendOut
-      ? {
-          sendBlockedReason: t(
-            'components.native-chat.composer.sendingPreviousMessage',
-            'Sending your previous message…'
-          )
-        }
-      : {}),
+    ...(sendBlockedReason !== null ? { sendBlockedReason } : {}),
     send: async (text, attachments, request) => {
       if (!group || activeRef.current !== null) {
         suppressNextSyntheticErrorRef.current = false
         return false
       }
       if (attachments.length > 0 && !hostTakesAttachments) {
-        onError(hostTooOldNotice)
+        onError(attachmentBlockedNotice)
         suppressNextSyntheticErrorRef.current = true
         return false
       }

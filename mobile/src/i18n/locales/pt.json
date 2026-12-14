@@ -3045,7 +3045,8 @@
       "computerRemoved": "Este host foi removido deste celular.",
       "couldNotLoad": "Falha ao carregar o host.",
       "couldNotSave": "Falha ao salvar o host.",
-      "save": "Salvar"
+      "save": "Salvar",
+      "updateStepsServerOld": "Este servidor está em uma versão mais antiga que não oferece suporte a atualizações entre máquinas. Atualize-o uma vez no próprio servidor e depois você poderá atualizá-lo daqui."
     },
     "updates": {
       "cliFailedTitle": "Falha ao atualizar {{product}}",
@@ -4079,6 +4080,7 @@
       "notSignedIn": "{{agent}} não está conectado à conta.",
       "previousExitUnverifiable": "Não foi possível parar a instância anterior de {{agent}}.",
       "sessionBackendChanged": "O login do Antigravity agora é diferente, então este chat continua em uma nova conversa que inclui as mensagens anteriores.",
+      "sessionReplacedForMcpServers": "A configuração dos servidores MCP da conversa salva pode estar desatualizada, por isso este chat continua em uma nova conversa com as mensagens anteriores.",
       "sessionRestoredWithHistory": "{{agent}} não conseguiu reabrir a sessão anterior, então este chat continua em uma nova conversa que inclui as mensagens anteriores.",
       "providerExitedAnswer": "{{agent}} parou, por isso sua resposta não foi enviada. Envie uma mensagem para continuar.",
       "providerExitedRejection": "{{agent}} parou antes de esta mensagem ser enviada.",
@@ -4641,7 +4643,9 @@
       "waitMoment": "Aguarde um momento.",
       "mailOwnerUnconfirmed": "Orca não conseguiu confirmar se esta mensagem ainda se destina a este chat.",
       "pickDropsApprovals": "Esse agente não pode pedir aprovação antes de agir, e este chat pede aprovação, então o chat permanece no agente atual.",
-      "pickUnavailable": "Esse agente não está disponível no computador que executa este chat, então o chat permanece no agente atual. Instale-o lá ou escolha outro agente."
+      "pickUnavailable": "Esse agente não está disponível no computador que executa este chat, então o chat permanece no agente atual. Instale-o lá ou escolha outro agente.",
+      "workerTaskOpen": "Este chat ainda tem uma tarefa de worker aberta.",
+      "waitForWorkerTask": "Tente novamente após a conclusão dessa tarefa."
     },
     "workerAutoClose": {
       "badge": "Worker",
@@ -6239,7 +6243,11 @@
       "backToFilter": "Voltar ao filtro",
       "which": "Quais",
       "show": "Mostrar",
-      "whichAfterSearch": "Quais (limpe a busca para alterar)"
+      "whichAfterSearch": "Quais (limpe a busca para alterar)",
+      "gitlabInbox": "Origem da caixa de entrada",
+      "gitlabInboxDefault": "Checkout padrão",
+      "gitlabInboxScope": "Todas as pendências da conta selecionada",
+      "gitlabInboxUnavailable": "Indisponível"
     },
     "itemComments": {
       "noComments": "Ainda não há comentários",
@@ -6338,7 +6346,8 @@
       "loadLinearContextFailed": "Falha ao carregar contexto do Linear",
       "loadMoreGitHubTasksFailed": "Falha ao carregar mais tarefas do GitHub",
       "loadTasksFailed": "Falha ao carregar tarefas",
-      "updateIssueSourceFailed": "Falha ao atualizar origem das issues"
+      "updateIssueSourceFailed": "Falha ao atualizar origem das issues",
+      "gitlabInboxSourceUnavailable": "A origem da caixa de entrada selecionada não está disponível."
     },
     "projectBoard": {
       "addProjectFailed": "Falha ao adicionar projeto.",
@@ -6741,6 +6750,7 @@
       "copyRunId": "Copiar ID da execução",
       "copyFailed": "Não foi possível copiar",
       "searchRuns": "Buscar execuções",
+      "searchAutomations": "Buscar automações",
       "filter": "Filtro",
       "filterActive": "Filtro, ativos: {{count}}",
       "reset": "Redefinir",
@@ -7139,7 +7149,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "Ociosos: {{count}}",
       "offlineTitle": "{{desktop}} está offline",
       "offlineMessage": "Reconecte-o para abrir este agente.",
       "actions": "Ações para {{title}}",
@@ -7196,7 +7205,8 @@
       "offlineSeenJustNow": "Offline · visto agora mesmo",
       "seenAgo": "Visto há {{ago}}",
       "seenJustNow": "Visto agora mesmo",
-      "clear": "Limpar"
+      "clear": "Limpar",
+      "results": "Resultados"
     },
     "swipe": {
       "read": "Lido",
@@ -9932,6 +9942,7 @@
     "allWorkspaces": "Todos os espaços de trabalho",
     "includingLater": "Incluindo os adicionados depois",
     "appliesToNewNote": "As alterações valem para novas sessões.",
+    "workspacesBotsHint": "Para bots, ative também “{{setting}}” nas configurações de Ferramentas de cada bot.",
     "allAgents": "Todos os agentes",
     "agentsOf": "{{on}} de {{total}}",
     "workspacesAll": "Todos",

@@ -9,7 +9,7 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { HostScopedRepoKey } from '../../../../../../shared/repository/repo-host-identity'
-import { gitLabTaskRepoSelector } from '../use-task-page-gitlab-loading'
+import { gitLabTaskRepoSelector } from '../gitlab-task-repo-selector'
 import { pickGitLabIssueTargetRepo } from './gitlab-issue-target-repo'
 
 type GitLabIssueCreationInput = Pick<
