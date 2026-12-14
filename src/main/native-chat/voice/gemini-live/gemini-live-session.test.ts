@@ -2,7 +2,11 @@ import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 import WebSocket from 'ws'
 import type { AgentSessionGeminiLiveEvent } from '../../../../shared/agent-session/gemini-live-voice'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalMessageItem,
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { GeminiLiveVoiceRegistry } from './gemini-live-registry'
@@ -12,11 +16,11 @@ import { DELEGATE_TO_CHAT_AGENT_TOOL_NAME } from './gemini-live-protocol'
 class FakeGeminiSocket extends EventEmitter implements GeminiLiveSocketLike {
   readyState: number = WebSocket.CONNECTING
   bufferedAmount = 0
-  readonly sent: Record<string, unknown>[] = []
+  readonly sent: unknown[] = []
   closed = false
 
   send(data: string): void {
-    this.sent.push(JSON.parse(data) as Record<string, unknown>)
+    this.sent.push(JSON.parse(data))
   }
 
   close(): void {
@@ -40,7 +44,7 @@ async function flush(): Promise<void> {
 
 function createFakeHost(sessionId = 'session-1') {
   let turnItems: AgentJournalRenderItem[] = []
-  let submissions: Record<string, unknown>[] = []
+  let submissions: AgentJournalSubmission[] = []
   let pendingPrompt: { turnItemId: string; itemId: string; kind: 'approval' | 'question' } | null =
     null
   const completionListeners = new Set<(event: unknown) => void>()
@@ -48,7 +52,7 @@ function createFakeHost(sessionId = 'session-1') {
   const sendCalls: { clientMessageId: string; text: string }[] = []
   const cancelCalls: { turnId?: string }[] = []
 
-  const host = {
+  const fakeHost = {
     deps: {
       store: {
         getConversation: (id: string) =>
@@ -61,6 +65,10 @@ function createFakeHost(sessionId = 'session-1') {
       page: {
         items: [
           {
+            itemId: 'hist-1',
+            revision: 1,
+            sequence: 1,
+            observedAt: 1,
             body: {
               kind: 'message',
               role: 'user',
@@ -68,6 +76,10 @@ function createFakeHost(sessionId = 'session-1') {
             }
           },
           {
+            itemId: 'hist-2',
+            revision: 1,
+            sequence: 2,
+            observedAt: 2,
             agentId: 'helper',
             body: {
               kind: 'message',
@@ -86,27 +98,35 @@ function createFakeHost(sessionId = 'session-1') {
     send: vi.fn(
       async (
         _caller: unknown,
-        params: { envelope: { clientOperationId: string }; body: { blocks: { text: string }[] } }
+        params: { envelope: { clientOperationId: string }; body: AgentJournalMessageItem }
       ) => {
         const id = params.envelope.clientOperationId
-        const text = params.body.blocks[0]?.text ?? ''
+        const firstBlock = params.body.blocks[0]
+        const text = firstBlock?.type === 'text' ? firstBlock.text : ''
         sendCalls.push({ clientMessageId: id, text })
-        const fingerprint = agentSessionSendBodyFingerprint(sessionId, params.body as never)
+        const fingerprint = agentSessionSendBodyFingerprint(sessionId, params.body)
         submissions = [
           ...submissions,
           {
             clientMessageId: id,
+            fence: 3,
             dispatchState: 'accepted',
-            payloadFingerprint: fingerprint
+            payloadFingerprint: fingerprint,
+            providerItemId: null,
+            reason: null,
+            submittedAt: 1,
+            resolvedAt: 1
           }
         ]
         turnItems = [
           ...turnItems,
           {
             itemId: agentJournalSubmissionKey(id),
+            revision: 1,
             sequence: turnItems.length + 1,
+            observedAt: turnItems.length + 1,
             body: params.body
-          } as unknown as AgentJournalRenderItem
+          }
         ]
         return { ok: true, value: { clientMessageId: id, commandFingerprint: 'fp-cmd' } }
       }
@@ -134,7 +154,7 @@ function createFakeHost(sessionId = 'session-1') {
           : []
     }),
     journalReads: async () => ({
-      queue: async () => ({ kind: 'get', card: null }),
+      queue: async () => ({ kind: 'get' as const, card: null }),
       operationWindow: async () => ({
         snapshot: {
           cursor: { epoch: 'epoch-1', sequence: turnItems.length },
@@ -143,7 +163,9 @@ function createFakeHost(sessionId = 'session-1') {
         }
       })
     })
-  } as unknown as GeminiLiveHost
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fake implements every GeminiLiveHost method exercised by this test while delegation correlation runs real production code
+  const host: GeminiLiveHost = fakeHost as never
 
   const setTurnState = (opts: {
     turnItemId: string
@@ -161,18 +183,22 @@ function createFakeHost(sessionId = 'session-1') {
     if (opts.assistantText) {
       base.push({
         itemId: `${opts.turnItemId}:reply`,
+        revision: 1,
         sequence: base.length + 1,
+        observedAt: base.length + 1,
         turnScope: { kind: 'turn', turnItemId: opts.turnItemId },
         body: {
           kind: 'message',
           role: 'assistant',
           blocks: [{ type: 'text', text: opts.assistantText }]
         }
-      } as unknown as AgentJournalRenderItem)
+      })
     }
     base.push({
       itemId: opts.turnItemId,
+      revision: 1,
       sequence: base.length + 1,
+      observedAt: base.length + 1,
       turnScope: { kind: 'turn', turnItemId: opts.turnItemId },
       body: {
         kind: 'turn',
@@ -181,7 +207,7 @@ function createFakeHost(sessionId = 'session-1') {
         ...(opts.outcome ? { outcome: opts.outcome } : {}),
         userItemId: agentJournalSubmissionKey(opts.userMessageId)
       }
-    } as unknown as AgentJournalRenderItem)
+    })
     turnItems = base
     for (const emit of completionListeners) {
       emit({

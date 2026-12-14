@@ -27259,9 +27259,7 @@
         "codexVoiceMode": {
           "title": "Modo de Voz",
           "description": "Converse em voz alta em um chat nativo. Separado do ditado.",
-          "serviceLabel": "Serviço",
           "serviceDescription": "Voz nativa do Codex na OpenAI, com o seu login do Codex.",
-          "serviceValue": "Codex · OpenAI",
           "voiceLabel": "Voz",
           "voiceDescription": "Da sua conversa mais recente do Codex. Ouça no Modo de Voz.",
           "voicesUnlisted": "Envie uma mensagem numa conversa do Codex e liste as vozes de novo.",

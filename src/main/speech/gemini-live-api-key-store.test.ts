@@ -55,7 +55,9 @@ it('uses the async desktop seal and never falls back to a cached key after delet
     decryptStringAsync: decrypt
   })
   await saveGeminiLiveApiKey('fixture')
-  expect(await readFile(join(home, '.orca', 'gemini-live-api-key.enc'))).toEqual(ciphertext)
+  const actual = await readFile(join(home, '.orca', 'gemini-live-api-key.enc'))
+  expect(actual.length).toBe(ciphertext.length)
+  expect(actual.equals(ciphertext)).toBe(true)
   expect(await getGeminiLiveApiKeyProtection()).toBe('sealed')
   expect(decrypt).not.toHaveBeenCalled()
   expect(await readGeminiLiveApiKey()).toBe('fixture')

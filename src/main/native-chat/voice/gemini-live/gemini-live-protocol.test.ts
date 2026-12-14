@@ -21,18 +21,18 @@ describe('Gemini Live wire protocol builders and parsers', () => {
         { role: 'assistant', text: 'All green.' }
       ]
     })
-    const setup = payload.setup as Record<string, unknown>
+    const { setup } = payload
     expect(setup.model).toBe('models/gemini-4-live')
     expect(setup.inputAudioTranscription).toEqual({})
     expect(setup.outputAudioTranscription).toEqual({})
-    const tools = setup.tools as { functionDeclarations: Record<string, unknown>[] }[]
+    const { tools } = setup
     expect(tools).toHaveLength(1)
     expect(tools[0].functionDeclarations).toHaveLength(1)
     expect(tools[0].functionDeclarations[0]).toMatchObject({
       name: DELEGATE_TO_CHAT_AGENT_TOOL_NAME,
       behavior: 'NON_BLOCKING'
     })
-    const instruction = (setup.systemInstruction as { parts: { text: string }[] }).parts[0].text
+    const instruction = setup.systemInstruction.parts[0].text
     expect(instruction).toContain('Check the build')
     expect(instruction).toContain('All green.')
     expect(instruction).toContain('do not have direct shell')
@@ -117,20 +117,26 @@ describe('Gemini Live wire protocol builders and parsers', () => {
   })
 
   it('compacts recent root user, assistant, and voice transcript rows while skipping tool dumps', () => {
-    const items = [
+    const items: AgentJournalRenderItem[] = [
       {
         itemId: 'i1',
+        revision: 1,
         sequence: 1,
+        observedAt: 1,
         body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'First question' }] }
       },
       {
         itemId: 'i2',
+        revision: 1,
         sequence: 2,
+        observedAt: 2,
         body: { kind: 'status', text: 'Tool log noise' }
       },
       {
         itemId: 'i3',
+        revision: 1,
         sequence: 3,
+        observedAt: 3,
         body: {
           kind: 'status',
           text: 'Spoken follow-up',
@@ -139,14 +145,16 @@ describe('Gemini Live wire protocol builders and parsers', () => {
       },
       {
         itemId: 'i4',
+        revision: 1,
         sequence: 4,
+        observedAt: 4,
         body: {
           kind: 'message',
           role: 'assistant',
           blocks: [{ type: 'text', text: 'Concise answer' }]
         }
       }
-    ] as unknown as AgentJournalRenderItem[]
+    ]
 
     expect(compactGeminiLiveHistory(items)).toEqual([
       { role: 'user', text: 'First question' },

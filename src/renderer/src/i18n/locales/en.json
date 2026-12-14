@@ -25969,9 +25969,7 @@
         "codexVoiceMode": {
           "title": "Voice mode",
           "description": "Talk out loud in a native chat. Separate from dictation.",
-          "serviceLabel": "Service",
           "serviceDescription": "Codex's native OpenAI voice, using your Codex sign-in.",
-          "serviceValue": "Codex · OpenAI",
           "voiceLabel": "Voice",
           "voiceDescription": "From your latest Codex chat. Start Voice mode to hear it.",
           "voicesUnlisted": "Send a message in a Codex chat, then list voices again.",

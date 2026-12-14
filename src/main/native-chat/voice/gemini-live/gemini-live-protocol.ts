@@ -67,7 +67,7 @@ export function buildGeminiLiveSetupMessage(options: {
   agentLabel: string
   voice?: GeminiLiveVoiceName
   history: readonly GeminiLiveContextEntry[]
-}): Record<string, unknown> {
+}) {
   const voiceName = options.voice ?? GEMINI_LIVE_DEFAULT_VOICE
   return {
     setup: {

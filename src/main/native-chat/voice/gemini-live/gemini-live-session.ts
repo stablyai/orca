@@ -258,7 +258,7 @@ export class ActiveGeminiLiveCall {
     })
   }
 
-  private sendJson(payload: Record<string, unknown>): void {
+  private sendJson(payload: object): void {
     if (this.ended || !this.socket || this.socket.readyState !== WebSocket.OPEN) {
       return
     }
