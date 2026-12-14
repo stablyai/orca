@@ -188,7 +188,7 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
     console.warn('[claude-account-switch] session scan failed:', error)
     return null
   })
-  const hostMove = withReaskedHostMove(ownerKey, await unheld)
+  const hostMove = withReaskedHostMove(ownerKey, await unheld, after)
   if (generation !== switchGeneration) {
     return 'handled'
   }

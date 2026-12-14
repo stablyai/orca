@@ -210,9 +210,12 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
 
   /** An idle move refused at its stop joins the latest switch's Ask, which the window shows again. */
   private reaskClaudePane(ptyId: string, { change, hostSwitch }: ClaudeIdleMove): void {
-    // A later switch or answer owns the Ask now; this pane's account may no longer be the one it left.
+    // A later switch or answer owns the Ask now (a desktop selects before it hands panes over).
+    const host = this.accounts.getClaudeAccountsSnapshot()
     if (
       hostSwitch !== this.claudeHostSwitches ||
+      claudeLaunchAccountId(host, host.activeAccountId) !==
+        claudeLaunchAccountId(change.after.state, change.after.accountId) ||
       this.store?.getSettings().claudeAccountSwitchRunningSessions === 'keep'
     ) {
       return

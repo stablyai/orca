@@ -7,7 +7,7 @@ import { moveUnheldClaudeSessions } from './claude-account-switch-unheld-session
 // The Ask a host leaves open after a switch: one toast per host, replaced by each later switch.
 const hostAskGenerationByOwner = new Map<string, number>()
 /** The host's latest re-ask per owner, which a slower switch reply must not shrink. */
-const reaskedHostMoveByOwner = new Map<string, ClaudeHostRunningSessionsMove>()
+const reaskedHostMoveByOwner = new Map<string, ClaudeHostAskNotice>()
 
 export function hostOwnerKey(owner: RuntimeClientTarget): string {
   return owner.kind === 'local' ? 'local' : `environment:${owner.environmentId}`
@@ -30,9 +30,10 @@ export function isCurrentHostAsk(ownerKey: string, generation: number | undefine
 }
 
 /** The host kept a terminal it meant to move unasked: offer its open Ask's Restart, as after the switch. */
-export function reaskUnheldClaudeSessions({ change, move }: ClaudeHostAskNotice): void {
+export function reaskUnheldClaudeSessions(notice: ClaudeHostAskNotice): void {
+  const { change, move } = notice
   const ownerKey = hostOwnerKey({ kind: 'local' })
-  reaskedHostMoveByOwner.set(ownerKey, move)
+  reaskedHostMoveByOwner.set(ownerKey, notice)
   const generation = hostAskGenerationByOwner.get(ownerKey)
   const restart = () =>
     isCurrentHostAsk(ownerKey, generation)
@@ -49,11 +50,20 @@ export function reaskUnheldClaudeSessions({ change, move }: ClaudeHostAskNotice)
 /** The switch's reply counts its Ask as planned; a re-ask since then may have grown it. */
 export function withReaskedHostMove(
   ownerKey: string,
-  move: ClaudeHostRunningSessionsMove | undefined
+  move: ClaudeHostRunningSessionsMove | undefined,
+  after: { accountId: string | null }
 ): ClaudeHostRunningSessionsMove | undefined {
-  const reasked = reaskedHostMoveByOwner.get(ownerKey)
+  const notice = reaskedHostMoveByOwner.get(ownerKey)
+  const reasked = notice?.move
   const planned = move?.canRestart ?? 0
-  if (!reasked?.canRestart || reasked.canRestart <= planned) {
+  // Only this switch's own Ask: an earlier switch's late re-ask names another askId or account.
+  if (
+    !notice ||
+    !reasked?.canRestart ||
+    reasked.canRestart <= planned ||
+    notice.change.after.accountId !== after.accountId ||
+    (move?.askId !== undefined && move.askId !== reasked.askId)
+  ) {
     return move
   }
   return {
