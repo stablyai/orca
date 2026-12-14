@@ -127,7 +127,11 @@ export function RepositoryBrowserProfileSection({
               .finally(() => setSaving(false))
           }}
         >
-          <SelectTrigger size="sm" className="w-full" aria-labelledby={selectLabelId}>
+          <SelectTrigger
+            size="sm"
+            className="h-auto! min-h-8 w-full text-left whitespace-normal wrap-anywhere"
+            aria-labelledby={selectLabelId}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

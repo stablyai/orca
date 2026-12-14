@@ -55,6 +55,8 @@ export type RuntimeStatusStoreState = RuntimeStatusSlice &
       | 'forgetAgentCliUpdateHosts'
       | 'forgetRemoteServerUpdates'
       | 'clearHostWorkspaceStatuses'
+      | 'visibleWorkspaceHostIds'
+      | 'workspaceHostScope'
       | 'pairedTerminalTabCloseIntentsByEnvironment'
       | 'recordPairedTerminalTabCloseIntent'
       | 'clearPairedTerminalTabCloseIntents'

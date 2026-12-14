@@ -62,17 +62,26 @@ export function renderMcpServersSettingsSection(
   t: Translate = translate
 ): React.JSX.Element {
   const { model, navigation, view } = context
+  const unavailablePage = !model.settingsHostScope.available ? model.mcpServerSubPage : null
   return (
     <SettingsSection
       id="mcp-servers"
-      title={t('settings.mcpServers.title', 'MCP servers')}
+      title={unavailablePage?.title ?? t('settings.mcpServers.title', 'MCP servers')}
+      back={
+        unavailablePage
+          ? {
+              label: t('settings.mcpServers.backToList', 'Back to MCP servers'),
+              onBack: () => model.setMcpServerSubPage(null)
+            }
+          : undefined
+      }
       description={t(
         'settings.mcpServers.description',
         'Servers your agents can use. Changes apply to new sessions.'
       )}
       searchEntries={navigation.getSectionSearchEntries('mcp-servers')}
       // A server's page draws its own header: its logo, name and address.
-      hideHeader={model.mcpServerSubPage !== null}
+      hideHeader={model.settingsHostScope.available && model.mcpServerSubPage !== null}
     >
       {!view.isSectionMounted('mcp-servers') ? null : !model.settingsHostScope.available ? (
         <SettingsHostScopeUnavailableNotice />
@@ -100,6 +109,7 @@ export function renderAccountsSettingsSection(
   return (
     <SettingsSection
       id="accounts"
+      hideHeader={model.settingsHostScope.available}
       title={t('auto.components.settings.Settings.4198aae333', 'AI provider accounts')}
       description={t(
         'auto.components.settings.Settings.21f09426ea',

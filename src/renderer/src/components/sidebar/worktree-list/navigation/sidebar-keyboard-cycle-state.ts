@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getActiveSidebarWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
 import {
@@ -24,7 +25,11 @@ export function selectSidebarCycleOrigin(
 export function selectSidebarBotsShown(
   state: Pick<AppState, 'sidebarBody' | 'settings' | 'orcaProfileAuthStatus'>
 ): boolean {
-  return (state.sidebarBody ?? 'workspaces') !== 'agents' && selectBotsEnabled(state)
+  return (
+    !isSecondaryAppWindow() &&
+    (state.sidebarBody ?? 'workspaces') !== 'agents' &&
+    selectBotsEnabled(state)
+  )
 }
 
 export function readSidebarCycleOrigin(
