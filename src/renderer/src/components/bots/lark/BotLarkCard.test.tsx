@@ -60,11 +60,13 @@ const BOT: Bot = {
 
 describe('BotLarkCard status states and credential update', () => {
   let liveApp: ConnectorLarkAppStatus
+  let stateError: string | null = null
   const connectManualSpy = vi.fn()
   const originalApi = window.api
 
   beforeEach(() => {
     connectManualSpy.mockReset()
+    stateError = null
     liveApp = {
       ...APP,
       botId: BOT.id,
@@ -75,10 +77,13 @@ describe('BotLarkCard status states and credential update', () => {
       runtime: {
         call: async ({ method, params }: { method: string; params?: unknown }) => {
           if (method === 'bots.lark.state') {
-            return { ok: true, result: { ok: true, value: { apps: [liveApp] } } }
+            return stateError
+              ? { ok: true, result: { ok: false, error: stateError } }
+              : { ok: true, result: { ok: true, value: { apps: [liveApp] } } }
           }
           if (method === 'bots.lark.connectManual') {
             connectManualSpy(params)
+            stateError = null
             liveApp = { ...liveApp, wsState: 'connected', wsFailureReason: undefined }
             return { ok: true, result: { ok: true, value: { status: 'connected', app: liveApp } } }
           }
@@ -199,5 +204,29 @@ describe('BotLarkCard status states and credential update', () => {
     await screen.findByText('pair 922855')
     const headerStatus = screen.getAllByText('Pairing needed')[0]
     expect(headerStatus?.querySelector('.bg-status-warning')).toBeTruthy()
+  })
+
+  it('shows the unreadable-credentials callout on startup decrypt failure and clears it after re-saving', async () => {
+    stateError = 'credentials_unreadable'
+    await refreshBotLark(BOT.hostId)
+
+    const rowKey = botConnectorRowKey(BOT, `lark:${APP.appId}`)
+    renderCard(rowKey)
+
+    await screen.findByText(/Couldn’t read the saved Feishu credentials on Maya's MacBook/i)
+    expect(
+      screen.getByText(/Setting it up again replaces saved Feishu apps for all agents here/i)
+    ).toBeTruthy()
+    const updateBtn = screen.getByRole('button', { name: 'Update credentials' })
+    fireEvent.click(updateBtn)
+
+    await screen.findByRole('heading', { name: 'Update Feishu credentials' })
+    fireEvent.change(screen.getByLabelText('App Secret'), { target: { value: 'sec_recovered_1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save & reconnect' }))
+
+    await screen.findByRole('heading', { name: "Maya's agent is in Feishu" })
+    await waitFor(() =>
+      expect(screen.queryByText(/Couldn’t read the saved Feishu credentials/i)).toBeNull()
+    )
   })
 })

@@ -341,7 +341,6 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
 
   protected readonly workspaceSessions = new RuntimeWorkspaceSessionController({
     getStore: () => this.store,
-    resolveFolderConnectionId: (workspace) => this.resolveFolderWorkspaceConnectionId(workspace),
     hasRuntimeOwnedPtyCandidate: (...args) =>
       this.workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate(...args),
     collectRecentExpiredSshLeaseTabIdsByWorktree: () =>

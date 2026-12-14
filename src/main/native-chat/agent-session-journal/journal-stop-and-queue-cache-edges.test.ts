@@ -497,6 +497,63 @@ describe('journal stop cache and waiting-card gate edge transitions', () => {
     expect(cached.stopReason).toBe('user-stop')
   })
 
+  async function startTurn(
+    journal: SqlAgentSessionJournal,
+    sessionId: string,
+    fence: number,
+    name: string
+  ) {
+    const body = {
+      kind: 'message' as const,
+      role: 'user' as const,
+      blocks: [{ type: 'text' as const, text: `${name} prompt` }]
+    }
+    await journal.appendSubmission({
+      clientMessageId: `msg-${name}`,
+      fence,
+      origin: 'client',
+      handoverRecorded: true,
+      body,
+      payloadFingerprint: agentSessionSendBodyFingerprint(sessionId, body)
+    })
+    await journal.resolveDispatch({
+      clientMessageId: `msg-${name}`,
+      fence,
+      state: 'accepted',
+      providerIdentity: { provider: 'claude', sessionId, uuid: `prov-${name}` }
+    })
+    await journal.appendItem(
+      { provider: 'claude', sessionId, uuid: `turn-${name}` },
+      { kind: 'turn', turnId: `turn-${name}`, state: 'running', userItemId: `orca:msg-${name}` },
+      { fence, ownerFence: fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+  }
+
+  it('keeps a steer waiting at Stop out of the turn the next send starts', async () => {
+    const sessionId = 'chat-stop-steer-next'
+    const { record, journal, clock } = await openFreshJournal('stop-steer-next', sessionId)
+    const fence = record.lease.runtimeFence
+    await startTurn(journal, sessionId, fence, 'running')
+    await journal.queuedMessages.insert({
+      messageId: 'steer-answer',
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'sim' }] },
+      deliveryMode: 'steer'
+    })
+    clock.tick()
+    await journal.acceptStop({
+      event: { reason: 'user-stop', turnId: 'turn-running' },
+      fence,
+      liveTurnId: 'turn-running'
+    })
+
+    clock.tick()
+    await startTurn(journal, sessionId, fence, 'next')
+
+    expect(await journal.queuedMessages.nextInputCard(true, true)).toBeNull()
+    const card = (await journal.queuedMessages.list()).find((c) => c.messageId === 'steer-answer')
+    expect(card).toMatchObject({ state: 'waiting', deliveryMode: 'queue' })
+  })
+
   it('matches full recompute across crash recovery (pending-unknown and hold-unsent, live and at reopen)', async () => {
     const runRecovery = async (mode: 'cached' | 'uncached') => {
       const sessionId = `chat-recovery-${mode}`

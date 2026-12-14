@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import {
   geometryOf,
@@ -9,7 +9,13 @@ import {
 import { useNativeChatReaderScrollInput } from '../native-chat/viewport/scroll/native-chat-reader-scroll-input'
 import { useNativeChatToolRunScroll } from '../native-chat/viewport/scroll/native-chat-transcript-scroll-context'
 import { useNativeChatTranscriptScroll } from '../native-chat/viewport/scroll/use-native-chat-transcript-scroll'
+import {
+  announceNativeChatMessagesChanged,
+  useNativeChatMessageRevealAnswer,
+  type NativeChatRevealMessage
+} from '../native-chat/composer/reply/native-chat-reply-context'
 import { useBotTranscriptReaderAnchor } from './use-bot-transcript-reader-anchor'
+import type { BotGroupTranscriptRows } from './bot-group-transcript-rows'
 
 function noop(): void {}
 
@@ -20,15 +26,17 @@ function noCopyText(): null {
 /** Native chat's follow policy on an unwindowed bot list (a room's transcript, an item's activity):
  * every scroll write is marked as Orca's own. */
 export function useBotTranscriptFollow({
-  messageCopyText,
+  rows,
   preserveReaderOnViewportResize = false,
+  disableReaderAnchor = false,
   ...input
 }: {
   itemCount: number
   isWorking: boolean
   isVisible: boolean
   preserveReaderOnViewportResize?: boolean
-  messageCopyText?: (messageId: string) => string | null
+  disableReaderAnchor?: boolean
+  rows?: BotGroupTranscriptRows
 }) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
@@ -112,7 +120,8 @@ export function useBotTranscriptFollow({
     scrollRef,
     contentRef,
     readerAtEnd: scroll.readerAtEnd,
-    scrollTo
+    scrollTo,
+    enabled: !disableReaderAnchor
   })
   const followScroll = scroll.onScroll
   const onScroll = useCallback(
@@ -127,14 +136,35 @@ export function useBotTranscriptFollow({
     onLeaveEnd: scroll.readerLeavesEnd,
     onScrollGesture: scroll.forwardedGesture
   })
+  // Group transcripts render every loaded row, so a reply can jump directly to its original.
+  const { scrollMessageToTop } = scroll
+  const revealMessage = useCallback(
+    ({ messageId }: NativeChatRevealMessage, probe: boolean) => {
+      const row = contentRef.current?.querySelector<HTMLElement>(
+        `[data-native-chat-message-id="${CSS.escape(messageId)}"]`
+      )
+      if (row && !probe) {
+        scrollMessageToTop(row)
+      }
+      return row ? messageId : null
+    },
+    [scrollMessageToTop]
+  )
+  useNativeChatMessageRevealAnswer(scrollRef, rows ? revealMessage : null)
+  // A message drawn or gone makes a reply ask again whether its original is here.
+  useEffect(
+    () => rows?.subscribe(() => announceNativeChatMessagesChanged(scrollRef.current)),
+    [rows]
+  )
   const transcriptRef = useMemo(
     () => ({
       current: {
         revealFindMatch: reader.revealFindMatch,
-        messageCopyText: messageCopyText ?? noCopyText
+        messageCopyText: rows?.messageCopyText ?? noCopyText,
+        messageReplyBot: rows?.messageReplyBot
       }
     }),
-    [reader.revealFindMatch, messageCopyText]
+    [reader.revealFindMatch, rows]
   )
   return {
     scrollRef,
@@ -143,9 +173,11 @@ export function useBotTranscriptFollow({
     toolRunScroll,
     showJump: scroll.showJump,
     jumpToLatest: scroll.scrollToBottom,
+    readerAtEnd: scroll.readerAtEnd,
     leaveEnd: scroll.readerLeavesEnd,
     forwardedGesture: reader.forwardedGesture,
     transcriptRef,
-    scrollMessageToTop: scroll.scrollMessageToTop
+    scrollMessageToTop,
+    programmaticScrollMarks: marks
   }
 }

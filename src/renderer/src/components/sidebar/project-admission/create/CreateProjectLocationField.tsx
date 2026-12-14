@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { Folder, FolderOpen, Pencil } from 'lucide-react'
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -83,15 +84,17 @@ export function CreateProjectLocationField({
   onBrowseServer
 }: CreateProjectLocationFieldProps): React.JSX.Element {
   const t = useTranslate()
+  const locationLabelId = useId()
   return (
     <div className="space-y-1">
-      <span className="text-[11px] font-medium text-muted-foreground block">
+      <span id={locationLabelId} className="text-[11px] font-medium text-muted-foreground block">
         {t('auto.components.sidebar.CreateProjectLocationField.134e37f711', 'Location')}
       </span>
 
       {manualParentEntry ? (
         <div className="flex gap-2">
           <Input
+            aria-labelledby={locationLabelId}
             value={createParent}
             onChange={(e) => onParentChange(e.target.value)}
             placeholder={t(

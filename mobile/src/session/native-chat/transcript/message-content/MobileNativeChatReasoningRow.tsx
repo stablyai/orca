@@ -18,7 +18,8 @@ import { MobileNativeChatLongPressContent } from './MobileNativeChatLongPressCon
 import {
   chatRowType,
   scaledTranscriptGlyphSize,
-  stylesSheet
+  stylesSheet,
+  TRANSCRIPT_CHEVRON_SIZE
 } from '../messages/mobile-native-chat-message-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
@@ -91,7 +92,11 @@ export function MobileNativeChatReasoningRow({
           {headline}
         </Text>
         <View style={expanded ? styles.reasoningCaretOpen : undefined}>
-          <ChevronRight size={16 * fontScale} color={colors.textMuted} strokeWidth={2} />
+          <ChevronRight
+            size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
+            color={colors.textMuted}
+            strokeWidth={2}
+          />
         </View>
       </Pressable>
       {expanded ? (

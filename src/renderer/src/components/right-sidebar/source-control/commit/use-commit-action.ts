@@ -1,9 +1,12 @@
 import { GIT_GRAPH_REFRESH_EVENT } from '@/lib/source-control/graph/git-graph-refresh-event'
+import { hostCopyCodedText } from '@/lib/host-copy/host-copy-text'
+import type { GitCommitOutcome } from '../../../../../../shared/host-copy/host-copy'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { requireGitOwnerTarget } from '../sync/worktree-git-owner-target'
 import { translate } from '@/i18n/i18n'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   commitRuntimeGit,
   completeRuntimeGitMerge
@@ -97,7 +100,12 @@ export function useSourceControlCommitAction({
               message
             )
             if (!commitResult.success) {
-              operationStore.setState({ commitError: commitResult.error ?? 'Commit failed' })
+              operationStore.setState({
+                commitError: hostCopyCodedText(
+                  commitResult.errorCode,
+                  commitResult.error ?? 'Commit failed'
+                )
+              })
               return false
             }
 
@@ -125,7 +133,7 @@ export function useSourceControlCommitAction({
             return true
           } catch (error) {
             operationStore.setState({
-              commitError: error instanceof Error ? error.message : 'Commit failed'
+              commitError: readIpcErrorDetail(error) ?? 'Commit failed'
             })
             return false
           }
@@ -161,7 +169,7 @@ export function useSourceControlCommitAction({
       return
     }
     operationStore.setState({ isCommitting: true })
-    const result = await runWithFinally<{ success: boolean; error?: string }>(
+    const result = await runWithFinally<GitCommitOutcome>(
       async () => {
         try {
           return await completeRuntimeGitMerge({
@@ -171,7 +179,7 @@ export function useSourceControlCommitAction({
             connectionId: sourceControlConnectionId(scope, activeWorktreeId)
           })
         } catch (error) {
-          return { success: false, error: error instanceof Error ? error.message : undefined }
+          return { success: false, error: readIpcErrorDetail(error) }
         }
       },
       () => {
@@ -186,7 +194,7 @@ export function useSourceControlCommitAction({
           'auto.components.right.sidebar.source.control.commit.completeMergeFailed',
           'Complete merge failed'
         ),
-        { description: result.error }
+        { description: result.error && hostCopyCodedText(result.errorCode, result.error) }
       )
       return
     }
