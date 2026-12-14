@@ -47,7 +47,11 @@ describe('update blocked marker', () => {
     expect(reportUpdateBlockedMarker(markerPath, record)).toBe(true)
     expect(record).toHaveBeenCalledWith(
       'update_blocked_by_process',
-      { pid: 9, image: 'C:\\Program Files\\Orca\\José.exe' },
+      {
+        pid: 9,
+        imagePath: 'C:\\Program Files\\Orca\\José.exe',
+        imageName: 'José.exe'
+      },
       expect.objectContaining({ level: 'warn' })
     )
   })
@@ -56,13 +60,17 @@ describe('update blocked marker', () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-update-blocked-'))
     dirs.push(dir)
     const markerPath = join(dir, 'update-blocked.txt')
-    writeFileSync(markerPath, 'pid=7\nimage=C:\\Orca\\Orca.exe\n')
+    writeFileSync(markerPath, 'pid=7\nimage=C:\\Users\\Jane Doe\\Orca\\Orca.exe\n')
     const record = vi.fn()
 
     expect(reportUpdateBlockedMarker(markerPath, record)).toBe(true)
     expect(record).toHaveBeenCalledWith(
       'update_blocked_by_process',
-      { pid: 7, image: 'C:\\Orca\\Orca.exe' },
+      {
+        pid: 7,
+        imagePath: 'C:\\Users\\Jane Doe\\Orca\\Orca.exe',
+        imageName: 'Orca.exe'
+      },
       expect.objectContaining({ level: 'warn' })
     )
     expect(reportUpdateBlockedMarker(markerPath, record)).toBe(false)

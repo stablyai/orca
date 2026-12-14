@@ -52,9 +52,16 @@ export function reportUpdateBlockedMarker(
   } catch {
     return false
   }
+  // The full image rides the path-classified `imagePath` field: generic string redaction stops
+  // an unquoted path at its first space and would leak the rest of a profile path.
+  const imageName = marker.image?.split(/[\\/]/).findLast((part) => part.length > 0)
   record(
     'update_blocked_by_process',
-    { ...marker },
+    {
+      pid: marker.pid,
+      ...(marker.image ? { imagePath: marker.image } : {}),
+      ...(imageName ? { imageName } : {})
+    },
     {
       level: 'warn',
       message:
