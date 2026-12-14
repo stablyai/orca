@@ -193,6 +193,12 @@ describe('rich markdown round trip', () => {
     expect(getMarkdownRichModeUnsupportedReason(htmlMarkdown)).toBeNull()
   })
 
+  it('keeps HTML inside a multi-backtick code span from disabling rich mode', () => {
+    const markdown = `${'word '.repeat(11_000)}\n\nUse \`\` \`<div>\` \`\` to show a tag.\n`
+    expect(markdown.length).toBeGreaterThan(50_000)
+    expect(getMarkdownRichModeUnsupportedReason(markdown)).toBeNull()
+  })
+
   it('ends an inline code span search at a fence line', () => {
     const markdown =
       'Press ` to open the console:\n```js\nconst s = `hi ${x}`\n```\n\n<div>y</div>\n\nUse List<T> `a<b>`.\n'

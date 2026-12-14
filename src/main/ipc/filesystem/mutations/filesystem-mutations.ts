@@ -40,6 +40,7 @@ import {
 import { streamExternalFileToRuntime } from '../../runtime-transfers/runtime-upload-file-stream'
 import { abortWhenRendererGone } from '../../renderer-requests/renderer-lifetime-abort'
 import { sweepAbandonedRuntimeUploadTempPath } from '../../runtime-transfers/runtime-upload-temp-sweep'
+import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 
@@ -235,7 +236,9 @@ export function registerFilesystemMutationHandlers(
       try {
         request = {
           ...args,
-          environmentId: (await resolveEnvironment(userDataPath, args.environmentId)).id
+          environmentId: parseRelayedWslHostEnvironmentId(args.environmentId)
+            ? args.environmentId
+            : (await resolveEnvironment(userDataPath, args.environmentId)).id
         }
         lifetime.signal.throwIfAborted()
         return await streamExternalFileToRuntime({

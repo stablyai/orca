@@ -68,9 +68,13 @@ function step(
 }
 
 function at(stop: SidebarCycleStop): { id: string; host: ExecutionHostId } {
-  return stop.section === 'bots'
-    ? { id: stop.entry.worktreeId, host: stop.entry.executionHostId }
-    : { id: stop.row.worktree.id, host: LOCAL }
+  if (stop.section === 'bots') {
+    return { id: stop.entry.worktreeId, host: stop.entry.executionHostId }
+  }
+  if (stop.section === 'project-window') {
+    throw new Error(`unexpected project-window stop ${stop.windowKey}`)
+  }
+  return { id: stop.row.worktree.id, host: LOCAL }
 }
 
 /** Where repeated presses land, as `host/id`, until one returns to the start (at most 10). */

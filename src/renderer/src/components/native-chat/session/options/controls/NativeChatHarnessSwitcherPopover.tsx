@@ -196,12 +196,12 @@ function HarnessSwitcherBody({
   )
   const displayedAgent = paneAgent ?? openingAgent ?? activeAgent
   useEffect(() => {
-    if (target && displayedAgent !== activeAgent && isAgentCliUpdateAgent(displayedAgent)) {
+    if (target && isAgentCliUpdateAgent(displayedAgent)) {
       void useAppStore
         .getState()
         .checkAgentCliUpdatesOnOpen(target, { agents: [displayedAgent], refreshModelList: true })
     }
-  }, [target, displayedAgent, activeAgent])
+  }, [target, displayedAgent])
   const displayedEntry = chatEntries.find((entry) => entry.agent === displayedAgent)
   const displayedOwnerKey = displayedEntry?.ownerKey
   const onDisplayedCliUpdated = useCallback(() => {

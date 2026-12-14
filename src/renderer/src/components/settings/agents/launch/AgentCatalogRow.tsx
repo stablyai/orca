@@ -130,7 +130,10 @@ export function AgentCatalogRow({
     <div
       ref={rowRef}
       data-agent-opens-as={opensAs ? '' : undefined}
-      className={cn('py-3', !isDetected && !opensAs?.cliMissing && 'opacity-70')}
+      className={cn(
+        '@container/agent-row py-3',
+        !isDetected && !opensAs?.cliMissing && 'opacity-70'
+      )}
     >
       {/* Clicking the row's empty space expands it; its controls and the name button handle their own clicks. */}
       <div
@@ -282,7 +285,7 @@ export function AgentCatalogRow({
         </div>
       </div>
       {cmdOpen && (
-        <div id={panelId} ref={panelRef} className="mt-3 space-y-3 pl-10">
+        <div id={panelId} ref={panelRef} className="mt-3 space-y-3 @sm/agent-row:pl-10">
           {chatRuntime}
           {!launchChoiceEditor && permissionChoice && (
             <div ref={permissionRef}>

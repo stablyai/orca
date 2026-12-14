@@ -26,6 +26,11 @@ export type TaskPageGitHubDuplicateValidationError = Extract<
 
 type TranslateDuplicateError = (key: string, fallback: string) => string
 
+/** Issues are written as `#123`, so a pasted or typed reference drops its leading hash. */
+function withoutIssueHash(value: string): string {
+  return value.trim().replace(/^#/, '')
+}
+
 export function buildTaskPageGitHubCloseUpdate(
   action: TaskPageGitHubCloseAction
 ): GitHubIssueUpdate {
@@ -40,7 +45,7 @@ export function validateTaskPageGitHubDuplicateTarget(
   value: string,
   currentIssueNumber: number
 ): TaskPageGitHubDuplicateValidation {
-  const trimmed = value.trim()
+  const trimmed = withoutIssueHash(value)
   if (!trimmed) {
     return { ok: false, reason: 'missing' }
   }
@@ -90,7 +95,7 @@ export function getTaskPageGitHubDuplicateCandidates(
   currentIssueNumber: number,
   query: string
 ): GitHubWorkItem[] {
-  const trimmed = query.trim()
+  const trimmed = withoutIssueHash(query)
   const searchQuery = trimmed ? toComposedSearchQuery(trimmed) : null
   return items.filter((candidate) => {
     if (candidate.type !== 'issue' || candidate.number === currentIssueNumber) {

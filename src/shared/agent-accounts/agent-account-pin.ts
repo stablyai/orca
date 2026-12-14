@@ -130,6 +130,22 @@ export function assignAgentAccountPins(record: AgentAccountPins, updates: object
   }
 }
 
+/** Takes a write's pin clears in place: null clears the record's pin, and null or undefined is
+ *  dropped from the write so it leaves the record alone. */
+export function takeAgentAccountPinClears(
+  record: AgentAccountPins,
+  updates: AgentAccountPinUpdates
+): void {
+  for (const field of REPO_AGENT_ACCOUNT_FIELDS) {
+    if (field in updates && updates[field] == null) {
+      if (updates[field] === null) {
+        delete record[field]
+      }
+      delete updates[field]
+    }
+  }
+}
+
 /** True when a host answered a pin write without saving it, as an older one does. */
 export function agentAccountPinsDropped(
   sent: AgentAccountPinUpdates,

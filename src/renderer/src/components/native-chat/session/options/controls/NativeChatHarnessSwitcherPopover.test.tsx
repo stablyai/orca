@@ -163,7 +163,9 @@ function Harness({
   unavailable,
   target,
   defaultOpen = true,
-  refuseSwitch = false
+  refuseSwitch = false,
+  demandModelCatalog,
+  checkCliUpdate
 }: {
   onSwitch?: (agent: string, options?: Readonly<Record<string, string>>) => void
   onSwitchWithLabel?: (
@@ -179,12 +181,16 @@ function Harness({
   target?: NativeChatHarnessSwitchControl['target']
   defaultOpen?: boolean
   refuseSwitch?: boolean
+  demandModelCatalog?: () => void
+  checkCliUpdate?: () => void
 }) {
   const [pick, setPick] = useState(initialPick)
   const [targetModelLabel, setTargetModelLabel] = useState<string | undefined>(undefined)
   const surface: SessionOptionsSurface = {
     getSnapshot: () => snapshot,
     subscribe: () => () => {},
+    ...(demandModelCatalog ? { demandModelCatalog } : {}),
+    ...(checkCliUpdate ? { checkCliUpdate } : {}),
     setOption: async (id, value) => (onSet(id, value), { ok: true, snapshot }),
     invokeAction: async () => ({ ok: true, snapshot })
   }
@@ -762,6 +768,9 @@ it('resolves CLI updates per displayed pane, uses selectedAgent initially, suppr
   const origCheck = useAppStore.getState().checkAgentCliUpdatesOnOpen
   const runAgentCliUpdate = vi.fn().mockResolvedValue(true)
   const checkOnOpen = vi.fn().mockResolvedValue(undefined)
+  const demandModelCatalog = vi.fn()
+  const checkActiveCliUpdate = vi.fn()
+  const scoped = (agent: string) => [localTarget, { agents: [agent], refreshModelList: true }]
   const update = {
     agent: 'codex' as const,
     installedVersion: '0.172.0',
@@ -784,6 +793,8 @@ it('resolves CLI updates per displayed pane, uses selectedAgent initially, suppr
           entry('claude', 'Claude', { ownerKey: 'owner-1' }),
           entry('codex', 'Codex', { ownerKey: 'owner-1' })
         ]}
+        demandModelCatalog={demandModelCatalog}
+        checkCliUpdate={checkActiveCliUpdate}
       />
     )
     const prompt = document.querySelector('[data-cli-update-prompt="codex"]')!
@@ -793,11 +804,12 @@ it('resolves CLI updates per displayed pane, uses selectedAgent initially, suppr
     )
     // Placed inside the right-hand model CommandList (above the Effort footer, never spanning the rail).
     expect(document.querySelector('[cmdk-list]')?.contains(prompt)).toBe(true)
-    expect(checkOnOpen).toHaveBeenCalledWith(localTarget, {
-      agents: ['codex'],
-      refreshModelList: true
-    })
+    // Opening on the kept Codex pick asks for Codex alone; the hidden active Claude waits for its pane.
+    expect(demandModelCatalog).toHaveBeenCalledTimes(1)
+    expect(checkActiveCliUpdate).not.toHaveBeenCalled()
+    expect(checkOnOpen.mock.calls).toEqual([scoped('codex')])
     await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Claude' })))
+    expect(checkOnOpen.mock.calls).toEqual([scoped('codex'), scoped('claude')])
     expect(document.querySelector('[data-cli-update-prompt]')).toBeNull()
     await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
     await act(async () => fireEvent.change(search(), { target: { value: 'gpt-6.3' } }))
@@ -822,21 +834,24 @@ it('resolves CLI updates per displayed pane, uses selectedAgent initially, suppr
       />
     )
     expect(document.querySelector('[data-cli-update-prompt]')).toBeNull()
-    expect(checkOnOpen).not.toHaveBeenCalled()
+    expect(checkOnOpen.mock.calls).toEqual([scoped('claude')])
     // Browsing to Codex from an active Claude pane requests a scoped check for Codex.
     cleanup()
+    checkOnOpen.mockClear()
     render(
       <Harness
         target={localTarget}
         entries={[entry('claude', 'Claude'), entry('codex', 'Codex')]}
       />
     )
-    expect(checkOnOpen).not.toHaveBeenCalled()
+    expect(checkOnOpen.mock.calls).toEqual([scoped('claude')])
     await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
-    expect(checkOnOpen).toHaveBeenCalledWith(localTarget, {
-      agents: ['codex'],
-      refreshModelList: true
-    })
+    expect(checkOnOpen.mock.calls).toEqual([scoped('claude'), scoped('codex')])
+    // Without the agent switcher, the picker asks for the chat's own agent itself.
+    cleanup()
+    release.on = false
+    render(<Harness checkCliUpdate={checkActiveCliUpdate} />)
+    expect(checkActiveCliUpdate).toHaveBeenCalledTimes(1)
   } finally {
     useAppStore.setState({ runAgentCliUpdate: origRun, checkAgentCliUpdatesOnOpen: origCheck })
   }

@@ -33,6 +33,10 @@ import {
   createClaudeAutomaticTerminalAdapter,
   type AutomaticTerminalRuntime
 } from '../../session-lifecycle/projection/automatic-terminal-adapters'
+import { createManagedDataSwitchAdapter } from '../../../managed-data-accounts/automatic-managed-data-account-switch'
+import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
+import { onProfileSignIn } from '../../../managed-data-accounts/profile-sign-in-marks'
+import type { ManagedDataAccountProvider } from '../../../../shared/agent-accounts/managed-account-types'
 import {
   createCodexAutomaticTerminalAdapter,
   type CodexAutomaticTerminalRuntime
@@ -227,9 +231,34 @@ export function createHostAutomaticSwitchAdapters(
     }
   }
 
-  return new Map(
-    [managedAdapter('claude', 'Claude'), managedAdapter('codex', 'Codex'), antigravityAdapter].map(
-      (adapter) => [adapter.provider, adapter]
-    )
-  )
+  const dataAdapter = (provider: ManagedDataAccountProvider, label: string) =>
+    createManagedDataSwitchAdapter(provider, label, {
+      settings: deps.settings,
+      saveState: (patch) => deps.requireStore().updateSettings?.(patch),
+      service: getManagedDataAccountService,
+      stateKey: (now, extra) => deps.stateKey(provider, now, extra),
+      now: Date.now
+    })
+
+  // OpenCode and OpenCode 2 share one profile pool, so one adapter decides both.
+  const openCode = dataAdapter('opencode', 'OpenCode')
+  const devin = dataAdapter('devin', 'Devin')
+  onProfileSignIn((provider, id, signedIn) => {
+    const adapter = provider === 'opencode' ? openCode : devin
+    if (signedIn) {
+      adapter.signedIn(id)
+    } else {
+      void adapter.hopAfterSignOut(id).catch(() => {})
+    }
+  })
+  return new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
+    ...[
+      managedAdapter('claude', 'Claude'),
+      managedAdapter('codex', 'Codex'),
+      antigravityAdapter
+    ].map((adapter) => [adapter.provider, adapter] as const),
+    ['opencode', openCode],
+    ['opencode2', openCode],
+    ['devin', devin]
+  ])
 }

@@ -1,4 +1,4 @@
-import { REPO_AGENT_ACCOUNT_FIELDS } from '../../../shared/agent-accounts/agent-account-pin'
+import { takeAgentAccountPinClears } from '../../../shared/agent-accounts/agent-account-pin'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
@@ -22,7 +22,7 @@ export type RepoUpdateMutationOperations = {
     Partial<Pick<PersistedState, 'settings'>>
   bumpLocalWorktreeScanGeneration: (repoId: string) => void
   syncProjectHostSetupCompatibilityState: () => void
-  scheduleSave: () => void
+  scheduleSave: (options?: { preservesRoutingCatalog?: boolean }) => void
   hydrateRepo: (repo: Repo) => Repo
 }
 
@@ -81,8 +81,8 @@ export class RepoUpdatePersistenceOperations {
     this.operations.syncProjectHostSetupCompatibilityState()
   }
 
-  private scheduleSave(): void {
-    this.operations.scheduleSave()
+  private scheduleSave(options?: { preservesRoutingCatalog?: boolean }): void {
+    this.operations.scheduleSave(options)
   }
 
   private hydrateRepo(repo: Repo): Repo {
@@ -147,6 +147,8 @@ export class RepoUpdatePersistenceOperations {
       repo.hadGitWorktreeCatalog = true
     }
     const previousGhAccount = repo.ghAccount
+    const previousExecutionHostId = getRepoExecutionHostId(repo)
+    const previousKind = repo.kind
     const sanitizedUpdates = sanitizeRepoUpdatesForPersistence(updates)
     if (
       'executionHostId' in updates &&
@@ -215,14 +217,7 @@ export class RepoUpdatePersistenceOperations {
       delete sanitizedUpdates.ghAccount
     }
     // Null clears a pin; undefined leaves it, so it must not reach the assign below either.
-    for (const field of REPO_AGENT_ACCOUNT_FIELDS) {
-      if (field in sanitizedUpdates && sanitizedUpdates[field] == null) {
-        if (sanitizedUpdates[field] === null) {
-          delete repo[field]
-        }
-        delete sanitizedUpdates[field]
-      }
-    }
+    takeAgentAccountPinClears(repo, sanitizedUpdates)
     if ('worktreeBasePath' in sanitizedUpdates && sanitizedUpdates.worktreeBasePath === undefined) {
       delete repo.worktreeBasePath
       delete sanitizedUpdates.worktreeBasePath
@@ -308,9 +303,11 @@ export class RepoUpdatePersistenceOperations {
       }
     }
     Object.assign(repo, sanitizedUpdates)
+    const preservesRoutingCatalog =
+      getRepoExecutionHostId(repo) === previousExecutionHostId && repo.kind === previousKind
     this.bumpLocalWorktreeScanGeneration(repo.id)
     this.syncProjectHostSetupCompatibilityState()
-    this.scheduleSave()
+    this.scheduleSave(preservesRoutingCatalog ? { preservesRoutingCatalog: true } : undefined)
     return this.hydrateRepo(repo)
   }
 }

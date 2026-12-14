@@ -114,7 +114,7 @@ export function BrowserSitePermissionsSetting(): React.JSX.Element {
   const selectedProfile =
     profiles.length > 1 ? profiles.find((profile) => profile.id === profileId) : undefined
   const selectedProfileLabel = selectedProfile
-    ? translateBrowserSessionProfileLabel(selectedProfile.label, selectedProfile.id)
+    ? translateBrowserSessionProfileLabel(selectedProfile.label, selectedProfile.id, t)
     : undefined
 
   // Startup may load server profiles; this computer’s permissions need local profiles explicitly.
@@ -187,7 +187,7 @@ export function BrowserSitePermissionsSetting(): React.JSX.Element {
             <SelectContent align="end">
               {profiles.map((profile) => (
                 <SelectItem key={profile.id} value={profile.id}>
-                  {translateBrowserSessionProfileLabel(profile.label, profile.id)}
+                  {translateBrowserSessionProfileLabel(profile.label, profile.id, t)}
                 </SelectItem>
               ))}
             </SelectContent>
