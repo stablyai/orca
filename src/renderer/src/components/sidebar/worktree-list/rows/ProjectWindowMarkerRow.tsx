@@ -17,6 +17,8 @@ import {
   WindowMarkerBadge
 } from '@/components/window-ownership/WindowMarkerBadge'
 import { useTranslate } from '@/i18n/use-translate'
+import { preventSecondaryMenuSelection } from '@/components/ui/prevent-secondary-menu-selection'
+import { isMacUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { cn } from '@/lib/class-names'
 import {
   focusWindowByKey,
@@ -42,6 +44,13 @@ type ProjectAggregateCounts = {
   readonly failed: number
   readonly working: number
   readonly done: number
+}
+
+export function isMacControlClick(
+  event: Pick<React.MouseEvent, 'ctrlKey' | 'metaKey'>,
+  isMac: boolean
+): boolean {
+  return isMac && event.ctrlKey && !event.metaKey
 }
 
 function readAggregateStatusSliceInputs(state: AppState): readonly unknown[] {
@@ -273,7 +282,13 @@ export const ProjectWindowMarkerRowView = React.memo(function ProjectWindowMarke
             WINDOW_MARKER_ROW_SURFACE_CLASS_NAME
           )}
           style={{ paddingLeft: Math.max(8, paddingLeft - 4) }}
-          onClick={handleFocusWindow}
+          onPointerDown={preventSecondaryMenuSelection}
+          onClick={(event) => {
+            if (isMacControlClick(event, isMacUserAgent())) {
+              return
+            }
+            handleFocusWindow()
+          }}
           onKeyDown={(event) => {
             if (event.key === 'Enter' || event.key === ' ') {
               event.preventDefault()
