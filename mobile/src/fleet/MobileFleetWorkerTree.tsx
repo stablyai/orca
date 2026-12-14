@@ -180,6 +180,7 @@ export function MobileFleetWorkerTree({
                   noResourcesText(t, entry.host),
                   computerUseText(t, entry.host)
                 ])}
+                fullWidthDetail
                 detail={<FleetHostBars host={entry.host} at={snapshot.at} />}
                 value={fleetHostStateLabel(t, entry.host)}
                 valueColor={fleetStateColor(colors, entry.host)}
@@ -267,6 +268,7 @@ function WorkerPart({
                   ? t('fleet.join.workers.offline', 'not connected')
                   : null
               ])}
+              fullWidthDetail
               detail={<FleetHostBars host={entry.host} at={at} />}
               value={fleetHostStateLabel(t, entry.host)}
               valueColor={fleetStateColor(colors, entry.host)}

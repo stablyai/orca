@@ -50,7 +50,7 @@ export function formatPercent(percent: number | null): string {
 }
 
 /** One labeled bar per metric: the percentage on the right, the detail line under the bar.
- *  `compact` tightens it for a list row beside a status; its detail wraps rather than cut. */
+ *  `compact` tightens it for a list row; its detail wraps rather than cut. */
 export function MobileHostMetricBars({
   metrics,
   compact = false
