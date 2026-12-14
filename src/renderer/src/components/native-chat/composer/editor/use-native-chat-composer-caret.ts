@@ -26,11 +26,11 @@ export function useNativeChatComposerCaret(
     (next: number | ((previous: number) => number)) =>
       setScoped((prev) => ({
         scope: scopeKey,
-        caret: prev.scope === scopeKey ? prev.caret : 0,
+        caret: prev.scope === scopeKey ? prev.caret : draftLength,
         suggestion:
           typeof next === 'function' ? next(prev.scope === scopeKey ? prev.suggestion : 0) : next
       })),
-    [scopeKey]
+    [scopeKey, draftLength]
   )
   return { caret, setCaret, activeSuggestion, setActiveSuggestion }
 }
