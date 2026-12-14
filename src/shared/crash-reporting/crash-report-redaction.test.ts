@@ -65,6 +65,39 @@ it.each([
   expect(sanitizeCrashReportString(once)).toBe(once)
 })
 
+it('redacts local file:// URLs whole, whose path the bare-path rules leave untouched', () => {
+  const input =
+    'load file:///home/alice/secret.txt and file://server/share/bob/x failed; keep https://example.com/a/b'
+  const once = sanitizeCrashReportString(input)
+  expect(once).toBe('load [redacted-path] and [redacted-path] failed; keep https://example.com/a/b')
+  expect(sanitizeCrashReportString(once)).toBe(once)
+})
+
+it.each([
+  {
+    name: 'macOS bundle',
+    installPrefix: 'file:///Users/alice/Applications/Orca.app/Contents/Resources'
+  },
+  { name: 'Linux AppImage mount', installPrefix: 'file:///tmp/.mount_OrcaAb12Cd/resources' }
+])(
+  'keeps the in-bundle path of a packaged renderer frame ($name) but redacts user file:// URLs',
+  ({ installPrefix }) => {
+    const input = `TypeError: x is undefined\n    at Wn (${installPrefix}/app.asar/out/renderer/assets/index-B7xQ2kLp.js:40:123)\n    reading file:///home/alice/notes/secret.md from ${installPrefix}/app.asar/out/renderer/index.html#/home/alice`
+    const once = sanitizeCrashReportString(input, 4_000)
+    expect(once).toBe(
+      'TypeError: x is undefined\n    at Wn ([redacted-path]app.asar/out/renderer/assets/index-B7xQ2kLp.js:40:123)\n    reading [redacted-path] from [redacted-path]'
+    )
+    expect(sanitizeCrashReportString(once, 4_000)).toBe(once)
+  }
+)
+
+it('redacts a user file:// URL whose path contains /app.asar/out/ but is no Orca bundle path', () => {
+  const input = 'open file:///home/alice/app.asar/out/My%20Notes/secret.md failed'
+  const once = sanitizeCrashReportString(input)
+  expect(once).toBe('open [redacted-path] failed')
+  expect(sanitizeCrashReportString(once)).toBe(once)
+})
+
 it('caps without splitting an emoji that straddles the limit', () => {
   const sanitized = sanitizeCrashReportString(`${'a'.repeat(239)}\u{1F600}tail`)
 

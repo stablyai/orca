@@ -22,8 +22,11 @@ export const QUOTED_FORWARD_SLASH_WSL_PATH_SOURCE =
 export const UNQUOTED_FORWARD_SLASH_WSL_PATH_SOURCE =
   /(?<![A-Za-z0-9._/-])\/\/wsl(?:\$|\.localhost)?[\\/](?:\\ |[^\s"'`<>)])*/.source
 
+// The bare-path rules never match a file URL's path, which follows `//`.
+export const FILE_URL_PATH_SOURCE = /file:\/\/[^\s"'`<>)]+/.source
+
 const SERVER_PATH_PATTERNS = [
-  /file:\/\/[^\s"'`<>)]+/gi,
+  new RegExp(FILE_URL_PATH_SOURCE, 'gi'),
   /(["'`])(?:\/[A-Za-z0-9._-]+\/|~[\\/])(?:(?!\1)[^<>\n\r])+\1/gi,
   new RegExp(QUOTED_FORWARD_SLASH_WSL_PATH_SOURCE, 'gi'),
   /(["'`])[A-Za-z]:[\\/](?:(?!\1)[^<>\n\r])+\1/gi,
