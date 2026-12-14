@@ -16,12 +16,17 @@ import { wslMoveOrchestratorLine } from './wsl-move-orchestrator-copy'
 const NOTICE_ID = 'wsl-move-auto-notice:'
 /** The notices this window shows, by toast id, so one main cleared is taken down too. */
 const shown = new Set<string>()
-/** A shown notice lists a repo this window had no name for yet (its lists load after it). */
-let missingNames = false
+/** Repos a shown notice lists that this window had no name for (its lists may load after it). */
+const unnamed = new Set<string>()
 
-/** Whether a shown notice would name more repos once this window's lists change. */
-export function wslAutoMoveNoticesMissNames(): boolean {
-  return missingNames
+/** Whether a repo a shown notice could not name has a name now: only then is it redrawn. */
+export function wslAutoMoveNoticesGainNames(nameOf: WslAutoMoveNoticeRepoName): boolean {
+  for (const id of unnamed) {
+    if (nameOf(id) !== undefined) {
+      return true
+    }
+  }
+  return false
 }
 
 function seen(distro: string): void {
@@ -135,14 +140,18 @@ export function showWslAutoMoveNotices(
   nameOf: WslAutoMoveNoticeRepoName = () => undefined
 ): void {
   const current = new Set<string>()
-  missingNames = false
+  unnamed.clear()
   for (const record of records) {
     const notice = wslMoveVisibleNotice(record)
     if (!notice) {
       continue
     }
-    if (notice.kind === 'moved' && notice.skipped?.some(({ id }) => nameOf(id) === undefined)) {
-      missingNames = true
+    if (notice.kind === 'moved') {
+      for (const { id } of notice.skipped ?? []) {
+        if (nameOf(id) === undefined) {
+          unnamed.add(id)
+        }
+      }
     }
     const { distro } = record
     const id = `${NOTICE_ID}${distro.toLowerCase()}`
