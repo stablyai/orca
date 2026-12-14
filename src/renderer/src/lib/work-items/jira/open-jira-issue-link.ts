@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { beginLinkOpenRequest, subscribeLinkOpenRequests } from '@/lib/links/link-open-request'
+import { captureBrowserLinkReveal } from '@/lib/browser/navigation/browser-link-reveal'
 import { useAppStore } from '@/store'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import {
@@ -15,27 +16,51 @@ import { normalizeTaskSourceContext } from '../../../../../shared/work-items/tas
 const ACCOUNT_BACKED_PROJECT_ID = 'account-backed-task-source'
 const PENDING_TOAST_DELAY_MS = 300
 
+export type OpenJiraIssueLinkOptions = {
+  /** Says whether this click is still the latest one. A caller that tracks its own click passes it,
+   *  usually from `beginLinkOpenRequest`; otherwise this starts a link-open request. */
+  isCurrentRequest?: () => boolean
+  /** The click's own `canReveal`, when it has one. The guard `fallback` receives keeps it. */
+  canReveal?: () => boolean
+  /** Runs right after the issue opened in Tasks. */
+  onOpened?: () => void
+}
+
 /** Opens a clicked Jira issue address in Tasks; when it is not a connected site's issue or the read
- *  fails, `fallback` opens it where the click would have gone anyway. `isCurrentRequest` says whether
- *  this click is still the latest one. A caller that tracks its own click passes it, usually from
- *  `beginLinkOpenRequest`; otherwise this starts a link-open request. A click that a newer request
+ *  fails, `fallback` opens it where the click would have gone anyway. A click that a newer request
  *  replaced opens nothing, neither in Tasks nor through `fallback`, and drops its loading toast.
  *  Every entry point that calls `beginLinkOpenRequest` replaces it. A click that goes straight to a
  *  browser through `openAppHttpLink` does not, because that function starts no request. Only the main
  *  window opens Tasks with an issue: `openTaskPage` in another window sends the main window to its
- *  Tasks list and drops the issue, so a click in another window always takes `fallback`. */
+ *  Tasks list and drops the issue, so a click in another window always takes `fallback`.
+ *  The read takes time, so the person can move to another workspace before `fallback` opens a browser
+ *  page. `fallback` gets a reveal guard captured here, before the read, and a browser opened with it
+ *  does not select the clicked workspace after that move. */
 export async function openJiraIssueLinkInTasks(
   url: string,
-  fallback: () => void,
-  isCurrentRequest?: () => boolean
+  fallback: (canReveal: () => boolean) => void,
+  options: OpenJiraIssueLinkOptions = {}
 ): Promise<void> {
-  const isCurrent = isCurrentRequest ?? beginLinkOpenRequest()
-  if (!(await openInTasks(url, isCurrent)) && isCurrent()) {
-    fallback()
+  const isCurrent = options.isCurrentRequest ?? beginLinkOpenRequest()
+  const reveal = captureBrowserLinkReveal(
+    () => useAppStore.getState(),
+    useAppStore.subscribe,
+    options.canReveal
+  )
+  try {
+    if (!(await openInTasks(url, isCurrent, options.onOpened)) && isCurrent()) {
+      fallback(reveal.canReveal)
+    }
+  } finally {
+    reveal.dispose()
   }
 }
 
-async function openInTasks(url: string, isCurrentRequest: () => boolean): Promise<boolean> {
+async function openInTasks(
+  url: string,
+  isCurrentRequest: () => boolean,
+  onOpened?: () => void
+): Promise<boolean> {
   if (!isMainWindow()) {
     return false
   }
@@ -98,6 +123,7 @@ async function openInTasks(url: string, isCurrentRequest: () => boolean): Promis
         },
         { recordTasksInteraction: false }
       )
+      onOpened?.()
       return true
     }
     // No connection or another site is the normal browser case; a failed read or an ambiguous account is not.

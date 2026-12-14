@@ -110,6 +110,8 @@ export function dashboardPreviewHttpActions(
       forceDestination: destination ?? current.destinations.primary,
       ...(explicitBrowser ? { explicitBrowser: true } : {}),
       ...(inSourceGroup ? { openInSourceGroup: true } : {}),
+      // A Jira issue opened in Tasks covers the preview as a browser page does, so it closes too.
+      onOpenedInTasks: onForegroundOpen,
       onBrowserOpenComplete: ({ pageId, background }) => {
         if (!pageId || background || !onForegroundOpen) {
           return

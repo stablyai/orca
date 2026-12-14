@@ -29,6 +29,8 @@ export type OpenHttpLinkOptions = {
   sourceOwner?: HttpLinkSourceOwner
   linkContext?: BrowserLinkOpenContext
   onBrowserOpenComplete?: (result: HttpLinkBrowserCompletion) => void
+  /** Runs right after a Jira issue address opened in Tasks, so the surface the click came from can close as it does when a browser page opens. Not for a click a newer request replaced, a failed read, or a window other than the main one. */
+  onOpenedInTasks?: () => void
 }
 
 export type HttpLinkBrowserCompletion = { pageId: string | null; background: boolean }
@@ -178,6 +180,7 @@ export type HttpLinkRoutingPreferenceRequester = (
 
 export type RoutedHttpLinkOptions = {
   onBrowserOpenComplete?: (result: HttpLinkBrowserCompletion) => void
+  onOpenedInTasks?: () => void
   worktreeId: string
   sourceTabId?: string | null
   openInSourceGroup?: boolean
@@ -203,6 +206,10 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
   const linkContext = deps.sourceTabId ? { linkIntent, isCurrentRequest } : undefined
   // Why: the clicked link's owner beats the global active runtime for both local and remote routes.
   const sourceOwner = deps.sourceOwner ?? { kind: 'local' }
+  const completion = {
+    ...(deps.onBrowserOpenComplete ? { onBrowserOpenComplete: deps.onBrowserOpenComplete } : {}),
+    ...(deps.onOpenedInTasks ? { onOpenedInTasks: deps.onOpenedInTasks } : {})
+  }
   if (deps.forceDestination) {
     openHttpLink(url, {
       ...(linkContext ? { linkContext } : {}),
@@ -212,7 +219,7 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
       forceInApp: deps.forceDestination === 'orca',
       forceSystemBrowser: deps.forceDestination === 'system',
       sourceOwner,
-      ...(deps.onBrowserOpenComplete ? { onBrowserOpenComplete: deps.onBrowserOpenComplete } : {})
+      ...completion
     })
     return
   }
@@ -224,7 +231,7 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
       worktreeId: deps.worktreeId,
       modifierHeld: true,
       sourceOwner,
-      ...(deps.onBrowserOpenComplete ? { onBrowserOpenComplete: deps.onBrowserOpenComplete } : {})
+      ...completion
     })
     return
   }
@@ -238,7 +245,7 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
       allowRemoteInApp: true,
       worktreeId: deps.worktreeId,
       sourceOwner,
-      ...(deps.onBrowserOpenComplete ? { onBrowserOpenComplete: deps.onBrowserOpenComplete } : {})
+      ...completion
     })
     return
   }
@@ -252,7 +259,7 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
         worktreeId: deps.worktreeId,
         forceSystemBrowser: !openInOrca,
         sourceOwner,
-        ...(deps.onBrowserOpenComplete ? { onBrowserOpenComplete: deps.onBrowserOpenComplete } : {})
+        ...completion
       })
     })
     .catch(() => {
@@ -262,7 +269,7 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
         worktreeId: deps.worktreeId,
         forceSystemBrowser: true,
         sourceOwner,
-        ...(deps.onBrowserOpenComplete ? { onBrowserOpenComplete: deps.onBrowserOpenComplete } : {})
+        ...completion
       })
     })
 }
