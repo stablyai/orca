@@ -109,31 +109,37 @@ export function armStreamedBrowserClipboardFrame(
   } catch {}
 }
 
-/** Arms live eligible frames once before viewer input, skipping subtree walks once armed. */
+/**
+ * Arms live eligible frames once before viewer input, skipping subtree walks once armed.
+ * Returns a round trip that settles after the focused frame handles a fresh enable.
+ */
 export function ensureStreamedBrowserClipboardArmed(
   guest: WebContents,
   watchLifecycle: (guest: WebContents) => void
-): void {
+): Promise<unknown> | undefined {
   try {
     if (guest.isDestroyed()) {
-      return
+      return undefined
     }
   } catch {
-    return
+    return undefined
   }
   const id = guest.id
   if (armedGuests.has(id) && !guestsNeedingResweep.has(id)) {
-    return
+    return undefined
   }
   let frames: WebFrameMain[]
+  let focused: WebFrameMain
   try {
     frames = guest.mainFrame.framesInSubtree
+    focused = guest.focusedFrame ?? guest.mainFrame
   } catch {
-    return
+    return undefined
   }
   watchLifecycle(guest)
   armedGuests.set(id, guest)
   guestsNeedingResweep.delete(id)
+  let handled: Promise<unknown> | undefined
   for (const frame of frames) {
     try {
       if (frame.isDestroyed() || sentClipboardFrames.has(frame)) {
@@ -144,6 +150,11 @@ export function ensureStreamedBrowserClipboardArmed(
       }
       frame.send(STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL, true)
       sentClipboardFrames.add(frame)
+      if (frame === focused) {
+        // Frame IPC and script requests share one ordered channel, so this lands after the enable.
+        handled = frame.executeJavaScript('0').catch(() => undefined)
+      }
     } catch {}
   }
+  return handled
 }

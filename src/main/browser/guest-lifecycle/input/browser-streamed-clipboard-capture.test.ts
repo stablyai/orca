@@ -9,7 +9,10 @@ import {
   handleStreamedBrowserClipboardIpc,
   STREAMED_BROWSER_CLIPBOARD_CREDIT_WINDOW_MS
 } from './browser-streamed-clipboard-capture'
-import { runWithViewerClipboardCapture } from './browser-streamed-clipboard-rpc'
+import {
+  armViewerClipboardCapture,
+  runWithViewerClipboardCapture
+} from './browser-streamed-clipboard-rpc'
 import {
   setBrowserClipboardFrameResolver,
   setBrowserClipboardServerPageCheck,
@@ -246,6 +249,44 @@ describe('streamed browser clipboard capture boundaries', () => {
     } finally {
       setBrowserClipboardFrameResolver(null)
       setBrowserClipboardServerPageCheck(null)
+      guest.emit('destroyed')
+    }
+  })
+
+  it('returns a focused-frame round trip behind a cold enable so the first key cannot outrun the bridge', async () => {
+    const log: string[] = []
+    const makeFrame = (name: string, url: string) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies WebFrameMain fields read by clipboard arming.
+      ({
+        url,
+        isDestroyed: () => false,
+        send: (_channel: string, enabled: unknown) => log.push(`${name}:send:${enabled}`),
+        executeJavaScript: (code: string) => {
+          log.push(`${name}:eval:${code}`)
+          return Promise.reject(new Error('frame gone'))
+        }
+      }) as unknown as WebFrameMain
+    const main = makeFrame('main', 'https://example.com')
+    const focused = makeFrame('sub', 'https://example.com/sub')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies id, isDestroyed, frame tree, and EventEmitter methods.
+    const guest = Object.assign(new EventEmitter(), {
+      id: 1005,
+      isDestroyed: () => false,
+      mainFrame: Object.assign(main, { framesInSubtree: [main, focused] }),
+      focusedFrame: focused
+    }) as unknown as WebContents & EventEmitter
+    const stop = addBrowserClipboardViewer(guest.id, { pairedDeviceId: 'v1', write: () => {} })
+    try {
+      const cold = armViewerClipboardCapture(guest, true)
+      expect(cold).toBeInstanceOf(Promise)
+      // A frame that dies mid round trip still lets the key proceed.
+      await expect(cold).resolves.toBeUndefined()
+      expect(log).toEqual(['main:send:true', 'sub:send:true', 'sub:eval:0'])
+      // Armed guests keep the constant-time path with no round trip.
+      expect(armViewerClipboardCapture(guest, true)).toBeUndefined()
+      expect(log).toHaveLength(3)
+    } finally {
+      stop()
       guest.emit('destroyed')
     }
   })
