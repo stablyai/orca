@@ -27,8 +27,10 @@ import type {
 } from './plugin-host-api'
 import type { PluginHostListEntry } from '../../../shared/plugins/plugin-list-entry'
 import type { PreloadApi } from '../../api-types'
+import { PLUGIN_SAFE_MODE_PRELOAD_ARG } from '../../../shared/plugins/plugin-safe-mode'
 
 export const pluginsApi = {
+  safeMode: process.argv.includes(PLUGIN_SAFE_MODE_PRELOAD_ARG),
   list: (): Promise<PluginHostListEntry[]> => ipcRenderer.invoke('plugins:list'),
   listLanguagePacks: () => ipcRenderer.invoke('plugins:listLanguagePacks'),
   listThemes: () => ipcRenderer.invoke('plugins:listThemes'),

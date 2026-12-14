@@ -23,6 +23,7 @@ import type { BotToolEntry } from '../bots/tools/bot-tool-entry-extras'
 import { mcpHostListFolder } from './mcp-host-list-folder'
 import { sharedIds, type McpLaunchServers } from './mcp-shared-process-servers'
 import { isFileMissing } from '../../shared/errors/errno-code'
+import { launchableEntries } from './mcp-plugin-server-mark'
 
 // An entry whose workspaces Orca can't read is on nowhere, never everywhere.
 const NO_WORKSPACES: McpServerWorkspaces = { later: false, on: [], off: [] }
@@ -190,7 +191,7 @@ async function launchEntries(
 ): Promise<LaunchEntries> {
   // Read only: a launch never writes the list, even to give an entry edited outside Orca its id.
   const snapshot = await read(folder)
-  const all = botToolEntries(snapshot)
+  const all = launchableEntries(botToolEntries(snapshot))
   return { snapshot, all, on: all.filter(({ extras }) => isOnForLaunch(extras, agent, workspace)) }
 }
 
