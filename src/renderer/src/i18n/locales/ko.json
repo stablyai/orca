@@ -30708,6 +30708,7 @@
       "mentionOwnChats": "내 다른 채팅",
       "mentionLabelChat": "멘션된 봇: {{name}}, 채팅"
     },
+    "newChatWithAgent": "{{name}}과(와) 새 채팅 · {{agent}}",
     "agentSwitch": {
       "title": "{{name}}을(를) {{agent}}(으)로 전환할까요?",
       "description": "{{name}}의 홈 채팅이 {{agent}}에서 새로 시작됩니다. 현재 대화는 기록에 남습니다.",

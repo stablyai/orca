@@ -18,7 +18,6 @@ import { endTeammateView, viewTeammateWorkspace } from '@/runtime/teammate-view/
 import { teammateViewOwner } from '../../../../shared/workspace/identity/teammate-view-owner-name'
 import TabBar from '../tab-bar/TabBar'
 import { TabBarAgentPickerEntry } from '../tab-bar/create-entry/TabBarAgentPickerEntry'
-import { botSideChatEntries } from './BotNewChatMenuItems'
 import { findPinnedHomeTabId } from '../tab-bar/model/pinned-home-tab'
 import type { TabBarItem } from '../tab-bar/model/tab-bar-item-model'
 import { canCloseChatPane } from '../native-chat/pane/actions/use-structured-chat-pane-actions'
@@ -63,7 +62,6 @@ const HOME = folderWorkspaceKey(FOLDER_ID)
 const AGENT_ID = 'agent-1'
 const MATE_ACCOUNT_ID = 'acct-mate'
 const MATE = { accountId: MATE_ACCOUNT_ID, name: 'Maya' }
-const LOADING_MENU = { state: 'loading', placeholderCount: 0 } as const
 const VIEW = personWorkspaceKey({
   folderWorkspaceId: FOLDER_ID,
   botId: AGENT_ID,
@@ -607,7 +605,9 @@ describe('workspace-scoped agent resolution', () => {
       // Open TabBar's + menu and click the first side-chat agent -> reaches view environment, never owner's local host.
       fireEvent.pointerDown(bar.getByRole('button', { name: 'New tab' }))
       // TabBarNewTabMenuContent is lazy-loaded on first open; cold Vitest transform under CI load can exceed 1s.
-      fireEvent.click(await bar.findByRole('menuitem', { name: /^Claude$/ }, { timeout: 10_000 }))
+      fireEvent.click(
+        await bar.findByRole('menuitem', { name: /Claude Code/i }, { timeout: 10_000 })
+      )
       await vi.waitFor(() =>
         expect(envCalls).toContainEqual({
           selector: VIEW_ENV_ID,
@@ -619,8 +619,6 @@ describe('workspace-scoped agent resolution', () => {
 
       // 2. Real TabBarAgentPickerEntry rendered for K: search-launched side chats route to the view environment.
       const envCountBeforeSidePicker = envCalls.length
-      const ownerAgents = agents.map((agent) => ({ agent }))
-      const sideChatEntries = botSideChatEntries(agentInView, LOADING_MENU, { ownerAgents })
       const picker = render(
         <TooltipProvider>
           <ConfirmationDialogProvider>
@@ -635,7 +633,7 @@ describe('workspace-scoped agent resolution', () => {
               excludedTabId={null}
               menuOpen
               menuOptions={[]}
-              botHome={{ bot: agentInView, entries: sideChatEntries }}
+              botHome={{ bot: agentInView, agents: [{ agent: 'claude' }, { agent: 'codex' }] }}
               onOpenDefaultTerminal={() => {}}
               onOpenEntry={async () => {}}
               onSelectMenuOption={() => {}}

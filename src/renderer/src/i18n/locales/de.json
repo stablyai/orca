@@ -30554,6 +30554,7 @@
       "mentionOwnChats": "Deine anderen Chats",
       "mentionLabelChat": "Erwähnter Bot: {{name}}, Chat"
     },
+    "newChatWithAgent": "Neuer Chat mit {{name}} · {{agent}}",
     "agentSwitch": {
       "title": "{{name}} zu {{agent}} wechseln?",
       "description": "Der Home-Chat von {{name}} beginnt neu mit {{agent}}. Die aktuelle Unterhaltung bleibt im Verlauf.",

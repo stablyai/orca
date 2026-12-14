@@ -31268,6 +31268,7 @@
       "mentionOwnChats": "Vos autres chats",
       "mentionLabelChat": "Bot mentionné : {{name}}, chat"
     },
+    "newChatWithAgent": "Nouveau chat avec {{name}} · {{agent}}",
     "agentSwitch": {
       "title": "Passer {{name}} à {{agent}} ?",
       "description": "Le Home Chat de {{name}} repart de zéro avec {{agent}}. La conversation actuelle reste dans l’historique.",

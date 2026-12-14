@@ -268,7 +268,7 @@ it('gives a teammate tab search, offering the owner’s agents rather than this 
   expect(await menu.view.findByRole('option', { name: /^Codex\b.*Ivy/ })).toBeTruthy()
   menu.search('Claude')
   await vi.waitFor(() =>
-    expect(menu.view.queryByRole('option', { name: /^Claude\b.*Ivy/ })).toBeNull()
+    expect(menu.view.queryByRole('option', { name: /^Claude Code\b.*Ivy/ })).toBeNull()
   )
 })
 

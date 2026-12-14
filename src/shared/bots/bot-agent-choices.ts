@@ -6,7 +6,14 @@ import {
   type ChatUnavailableReason,
   type NewTabAgentMenuRow
 } from '../agent-launch/picker/agent-launch-picker-rows'
-import { BOT_AGENTS, BOT_NEW_AGENT_PRIORITY, isBotAgent, type BotAgent } from '../bot-types'
+import { listAgentMenuRows } from '../agent-launch/picker/agent-launch-picker-listing'
+import {
+  BOT_AGENTS,
+  BOT_NEW_AGENT_PRIORITY,
+  isBotAgent,
+  type Bot,
+  type BotAgent
+} from '../bot-types'
 
 /** What these choices read of a host's agent menu; `detectedIds` is null when the check failed. */
 export type BotAgentMenuModel =
@@ -43,8 +50,7 @@ function botAgentOnHost(
 
 /** The host's agent rows a bot chat can run: its agents with a chat, or a reason they have none.
  *  A chat that installs its agent first is left out, as a bot never starts one. An agent's CLI row
- *  stays only beside a chat or a CLI too old for chat, so a working CLI keeps that agent listed as
- *  in the workspace's + menu while one with no chat here waits for a search. */
+ *  stays only beside a chat or a CLI too old for chat, so the + menu's listing reads it the same. */
 export function botChatRows(rows: readonly NewTabAgentMenuRow[]): NewTabAgentMenuRow[] {
   const installFirst = (row: NewTabAgentMenuRow) => row.kind === 'chat' && row.setup === true
   const noChat = new Set(
@@ -70,14 +76,76 @@ export function botChatRows(rows: readonly NewTabAgentMenuRow[]): NewTabAgentMen
 }
 
 /** Every agent a bot chat can run on a settled host or says why not, in catalog order: what its
- *  + menu offers for a new chat, as a phone or a teammate's Orca reads it. */
+ *  + menu finds for a new chat, before any bot's own agent is put first. */
 export function hostNewChatAgents(
   model: Extract<BotAgentMenuModel, { state: 'settled' }>
 ): BotNewChatAgent[] {
-  const rows = botChatRows(model.rows)
+  return chatAgentsIn(botChatRows(model.rows), model)
+}
+
+function chatAgentsIn(
+  rows: readonly NewTabAgentMenuRow[],
+  model: Extract<BotAgentMenuModel, { state: 'settled' }>
+): BotNewChatAgent[] {
   return BOT_AGENTS.filter((agent) => rows.some((row) => row.agent === agent))
     .map((agent) => botAgentOnHost(agent, model))
     .filter((entry) => entry.unavailable !== 'not-installed')
+}
+
+function ownAgentFirst<Reason, Agent extends string>(
+  agent: Agent,
+  entries: readonly BotNewChatAgent<Reason, Agent>[]
+): BotNewChatAgent<Reason, Agent>[] {
+  return [
+    ...entries.filter((entry) => entry.agent === agent),
+    ...entries.filter((entry) => entry.agent !== agent)
+  ]
+}
+
+/** The bot's own agent first, then the others its + menu lists as the workspace + menu does (only
+ *  agents that start as the host is now, all of them when none does, every one for a `search`);
+ *  each unavailable one says why. With none, the bot's own agent as it stands here, so the list is
+ *  never empty. None while the menu is still learning the host. */
+export function botNewChatAgents(
+  bot: Pick<Bot, 'agent'>,
+  model: BotAgentMenuModel,
+  search = false
+): BotNewChatAgent[] {
+  if (model.state === 'loading') {
+    return []
+  }
+  const rows = botChatRows(model.rows)
+  const listed = search ? rows : listAgentMenuRows(rows, '', bot.agent)
+  const enabled = ownAgentFirst(bot.agent, chatAgentsIn(listed, model))
+  return enabled.length > 0 ? enabled : [botAgentOnHost(bot.agent, model)]
+}
+
+/** What an agent's home offers to start from its + menu, beside New Home Chat (every person's own). A
+ *  shared agent's chats run on its owner's computer, so it offers the agents its owner's menu does
+ *  (`ownerAgents`, its own alone until that answers). A teammate's terminals, pages and files open
+ *  in their own workspace on that computer, and its simulator streams to their own tab, so
+ *  `'teammate'` offers the owner's tabs except agent settings (this computer's). */
+export type BotHomeOffers = {
+  agents: BotNewChatAgent[]
+  /** What typing an agent's name finds: every agent, as in the workspace + menu's search. */
+  searchAgents: BotNewChatAgent[]
+  workspaceTabs: 'all' | 'teammate'
+}
+
+export function botHomeOffers(
+  bot: Pick<Bot, 'agent'>,
+  model: BotAgentMenuModel,
+  shared: { ownerAgents: readonly BotNewChatAgent[] | null } | null
+): BotHomeOffers {
+  if (!shared) {
+    return {
+      agents: botNewChatAgents(bot, model),
+      searchAgents: botNewChatAgents(bot, model, true),
+      workspaceTabs: 'all'
+    }
+  }
+  const agents = hostBotSideChatAgents(bot, shared.ownerAgents)
+  return { agents, searchAgents: agents, workspaceTabs: 'teammate' }
 }
 
 /** A bot's side chats on a host whose + menu answered from another client (a teammate's Orca, a
@@ -87,26 +155,8 @@ export function hostBotSideChatAgents<Reason, Agent extends string>(
   bot: { agent: Agent },
   hostAgents: readonly BotNewChatAgent<Reason, Agent>[] | null
 ): BotNewChatAgent<Reason, Agent>[] {
-  const listed = [
-    ...(hostAgents ?? []).filter((entry) => entry.agent === bot.agent),
-    ...(hostAgents ?? []).filter((entry) => entry.agent !== bot.agent)
-  ]
+  const listed = ownAgentFirst(bot.agent, hostAgents ?? [])
   return listed.length > 0 ? listed : [{ agent: bot.agent }]
-}
-
-/** A host's answered side-chat agents as its agent rows, for a client that only has that answer. A
- *  CLI too old for chat still works there, so it keeps its CLI row as `botChatRows` does. */
-export function hostNewChatRows(agents: readonly BotNewChatAgent[]): NewTabAgentMenuRow[] {
-  return agents.flatMap(({ agent, unavailable }): NewTabAgentMenuRow[] =>
-    !unavailable
-      ? [{ kind: 'chat', agent }]
-      : unavailable === 'too-old'
-        ? [
-            { kind: 'chat-unavailable', agent, reason: unavailable },
-            { kind: 'cli', agent }
-          ]
-        : [{ kind: 'chat-unavailable', agent, reason: unavailable }]
-  )
 }
 
 /** The agents a bot can be set to here: the installed ones, and `current` always; empty while the
