@@ -32,6 +32,7 @@ import {
   assertCodexAutomaticResumeOwnerEligible,
   isCodexHostAccountBlocked,
   resolveCodexHostHomeOwner,
+  resolveEligibleSelectedCodexTarget,
   type CodexResumeBlockedSelectionInput
 } from './codex-resume-account-eligibility'
 
@@ -128,11 +129,12 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       args.providerSession.transcriptPath,
       resolveOrcaManagedCodexHomePath()
     )
+    const observations = () => deps.getRateLimits?.()?.cachedAccountUsage('codex', true)
     const isBlocked = (accountId: string | null | undefined, settings: GlobalSettings) =>
       isCodexHostAccountBlocked({
         accountId,
         settings,
-        observations: deps.getRateLimits?.()?.cachedAccountUsage('codex', true),
+        observations: observations(),
         now: (deps.now ?? Date.now)()
       })
     const isHomeBlocked = (home: string | null, settings: GlobalSettings | undefined): boolean =>
@@ -146,7 +148,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
         systemCodexHomePath: systemHomePath,
         expectedSelectedAccountId,
         settings: deps.getSettings(),
-        observations: deps.getRateLimits?.()?.cachedAccountUsage('codex', true),
+        observations: observations(),
         now: (deps.now ?? Date.now)()
       })
     const preparation = await prepareCodexSessionResume({
@@ -214,29 +216,22 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
           }
         }
         if (effectiveUseSelectedAccount && automaticSwitching) {
-          let current = deps.getSettings()
-          if (!current) {
-            throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
-          }
-          let targetOwner = resolveCodexHostHomeOwner(targetHome, systemHomePath, current)
-          if (!args.useSelectedAccount && !args.accountRestart && isBlocked(targetOwner, current)) {
-            await deps.advanceBlockedSelection?.({
-              transcriptPath: sessionSource.transcriptPath,
-              activeHome: targetHome,
-              sourceHome: sessionSource.homePath
-            })
-            current = deps.getSettings()
-            selectedAccountCodexHome =
-              runtimeHome.resolveSelectedHostAccountCodexHomePathForResume()
-            targetHome = selectedAccountCodexHome ?? systemHomePath
-            targetOwner = current
-              ? resolveCodexHostHomeOwner(targetHome, systemHomePath, current)
-              : undefined
-          }
-          if (!current || targetOwner === undefined || isBlocked(targetOwner, current)) {
-            throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
-          }
-          expectedSelectedAccountId = targetOwner
+          const resolved = await resolveEligibleSelectedCodexTarget({
+            sourceHome: sessionSource.homePath,
+            transcriptPath: sessionSource.transcriptPath,
+            initialTargetHome: targetHome,
+            systemHomePath,
+            canAdvance: !args.accountRestart,
+            getSettings: deps.getSettings,
+            resolveSelectedHome: () =>
+              runtimeHome.resolveSelectedHostAccountCodexHomePathForResume(),
+            observations,
+            advanceBlockedSelection: deps.advanceBlockedSelection,
+            now: () => (deps.now ?? Date.now)()
+          })
+          selectedAccountCodexHome = resolved.selectedAccountCodexHome
+          targetHome = resolved.targetHome
+          expectedSelectedAccountId = resolved.owner
           requireEligibleAutomaticAccount = true
         }
         let migrated = { useRealCodexHome: false }
@@ -289,14 +284,15 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
         return resumeHome
       }
     })
+    if (
+      preparation.outcome === 'fresh' &&
+      automaticSwitching &&
+      args.useSelectedAccount === true &&
+      (preparation.claimedCodexProvenance || !args.providerSession.transcriptPath)
+    ) {
+      throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
+    }
     if (preparation.outcome === 'fresh') {
-      if (
-        automaticSwitching &&
-        !preserveSourceHome &&
-        (preparation.claimedCodexProvenance || !args.providerSession.transcriptPath)
-      ) {
-        throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
-      }
       return preparation
     }
     return {

@@ -15,7 +15,6 @@ import {
   awaitWslAgentPluginGuestReadiness,
   loadWslHookRelayManager
 } from '../../../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
-import { setCodexResumeDispatchValidator } from '../../../codex/history/resume/codex-resume-account-eligibility'
 import type { CodexSessionResumePreparation } from '../../../codex/history/resume/codex-session-resume-home'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { isSafePtySessionId } from '../../../daemon/sessions/pty-session-id'
@@ -71,6 +70,7 @@ export type PtySpawnHostEnv = {
   codexResumeHomeSelected: boolean
   skipCodexHomeEnv: boolean
   stripInheritedOrcaCodexHome: boolean
+  validateCodexResumeDispatch?: () => void
 }
 
 type PtySpawnHostEnvArgs = {
@@ -85,6 +85,8 @@ type PtySpawnHostEnvArgs = {
   codexSelectionTarget: CodexAccountSelectionTarget
   /** An adopted stable pane launches nothing, so it gets no launch prep. */
   preAdopted: boolean
+  /** A reattach/attach-only request targeting a potentially live daemon PTY skips resume migration. */
+  reattachCandidate?: boolean
   isDaemonHostSpawn: boolean
   sessionId: string | undefined
   /** Only a launch whose caller named no session waits on a managed Codex login. */
@@ -125,7 +127,8 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
 
 async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<PtySpawnHostEnv> {
   const { deps, codexSelectionTarget: target } = args
-  const codexResumePreparation = args.preAdopted
+  const skipResumePrep = args.preAdopted || args.reattachCandidate === true
+  const codexResumePreparation = skipResumePrep
     ? null
     : deps.prepareCodexResumeHome({
         launchAgent: args.launchAgent,
@@ -178,14 +181,12 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     })
     selectedCodexHomePath = resolution instanceof Promise ? await resolution : resolution
   }
-  if (!args.preAdopted && args.resumeProviderSession) {
-    const validate = codexResumeHome?.validateDispatch
+  let validateCodexResumeDispatch: (() => void) | undefined
+  if (!skipResumePrep && codexResumeHome?.validateDispatch) {
+    const validate = codexResumeHome.validateDispatch
     const boundHome = selectedCodexHomePath
-    validate?.(boundHome)
-    setCodexResumeDispatchValidator(
-      args.resumeProviderSession,
-      validate ? () => validate(boundHome) : null
-    )
+    validate(boundHome)
+    validateCodexResumeDispatch = () => validate(boundHome)
   }
   // Its pending check reads the home's state DB, which starts a stopped distro's UNC home (E9).
   if (
@@ -218,7 +219,8 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
         selectedCodexHomePath,
         skipCodexHomeEnv,
         settings: ptySettings
-      })
+      }),
+    ...(validateCodexResumeDispatch ? { validateCodexResumeDispatch } : {})
   }
   const sessionId = args.sessionId
   if (

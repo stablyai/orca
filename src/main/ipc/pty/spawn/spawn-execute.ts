@@ -27,7 +27,6 @@ import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-
 import type { PtySpawnOperationState, PtySpawnExecutionFacts } from './spawn-operation-state'
 import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import { attachViewWithoutOwner } from '../pane/attach-only-view'
-import { validateCodexResumeDispatch } from '../../../codex/history/resume/codex-resume-account-eligibility'
 import { noteLocalWslTerminalSpawn } from './spawn-wsl-distro-notes'
 
 export async function executePtySpawn(
@@ -95,7 +94,7 @@ export async function executePtySpawn(
         throw new Error('client_disconnected')
       }
       if (!facts.attachOnlyView && ctx.spawnOptions.attachOnly !== true) {
-        validateCodexResumeDispatch(args.resumeProviderSession)
+        ctx.validateCodexResumeDispatch?.()
       }
       facts.beforeProviderSpawn?.()
     }
@@ -163,6 +162,7 @@ export async function executePtySpawn(
         // The claim has unwound; the refused shell must never become its agent owner.
         await chooseFresh(error.admission)
         suppressSavedResumeLaunch(args, ctx.spawnOptions)
+        ctx.validateCodexResumeDispatch = undefined
         facts.suppressRefusedLaunch?.()
         delete args.agentSessionEnsure
         delete ctx.spawnOptions.agentSessionEnsure

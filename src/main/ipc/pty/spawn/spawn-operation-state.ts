@@ -56,6 +56,7 @@ export type PtySpawnOperationState = Pick<
   replacedPaneOwner?: ReplacedPaneOwner | null
   paneSpawnOperation?: PaneSpawnOperation
   spawnTiming?: PtySpawnTiming
+  validateCodexResumeDispatch?: () => void
 }
 
 export type PtySpawnExecutionFacts = {

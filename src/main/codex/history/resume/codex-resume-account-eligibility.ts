@@ -1,12 +1,16 @@
-import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { subscriptionSpentUntil } from '../../../../shared/agent-accounts/next-account-in-order'
 import { switchDestinationBlock } from '../../../../shared/agent-accounts/switch-destination'
 import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { usageSignedOutAt } from '../../../../shared/agent-usage/rate-limits/usage-sign-out'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
 import { isCodexHistorySharedAcrossAccounts } from '../../../codex-accounts/runtime-home/routing/codex-history-sharing'
+import {
+  getOrcaManagedCodexHomePath,
+  getSystemCodexHomePath
+} from '../../configuration/homes/codex-home-paths'
 import { resolveCodexPaneLaunchAccount } from '../../configuration/homes/codex-pane-launch-account'
 import { CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE } from '../../../ipc/pty/host-env/codex-home'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
@@ -31,27 +35,6 @@ type CodexResumeEligibilitySettings = Partial<
     | 'pausedAccounts'
   >
 >
-
-const codexResumeDispatchValidators = new WeakMap<AgentProviderSessionMetadata, () => void>()
-
-export function setCodexResumeDispatchValidator(
-  providerSession: AgentProviderSessionMetadata,
-  validate: (() => void) | null
-): void {
-  if (validate) {
-    codexResumeDispatchValidators.set(providerSession, validate)
-  } else {
-    codexResumeDispatchValidators.delete(providerSession)
-  }
-}
-
-export function validateCodexResumeDispatch(
-  providerSession: AgentProviderSessionMetadata | undefined
-): void {
-  if (providerSession) {
-    codexResumeDispatchValidators.get(providerSession)?.()
-  }
-}
 
 export function isCodexHostAccountBlocked(args: {
   accountId: string | null | undefined
@@ -93,6 +76,13 @@ export function resolveCodexHostHomeOwner(
   systemCodexHomePath: string,
   settings: GlobalSettings
 ): string | null | undefined {
+  if (
+    launchCodexHomePath &&
+    normalizeRuntimePathForComparison(launchCodexHomePath) ===
+      normalizeRuntimePathForComparison(getOrcaManagedCodexHomePath())
+  ) {
+    return hostSelectionId('codex', settings)
+  }
   return resolveCodexPaneLaunchAccount({
     pinnedByResume: true,
     launchCodexHomePath,
@@ -131,6 +121,56 @@ export function assertCodexAutomaticResumeOwnerEligible(args: {
   ) {
     throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
   }
+}
+
+export async function resolveEligibleSelectedCodexTarget(args: {
+  sourceHome: string
+  transcriptPath: string
+  initialTargetHome: string
+  systemHomePath: string
+  canAdvance: boolean
+  getSettings: () => GlobalSettings | undefined
+  resolveSelectedHome: () => string | null
+  observations: () => ReturnType<RateLimitService['cachedAccountUsage']> | undefined
+  advanceBlockedSelection?: (input: CodexResumeBlockedSelectionInput) => Promise<boolean>
+  now: () => number
+}): Promise<{ selectedAccountCodexHome: string | null; targetHome: string; owner: string | null }> {
+  let targetHome = args.initialTargetHome
+  let selectedAccountCodexHome: string | null =
+    targetHome === args.systemHomePath ? null : targetHome
+  let current = args.getSettings()
+  let owner = current
+    ? resolveCodexHostHomeOwner(targetHome, args.systemHomePath, current)
+    : undefined
+  const blocked = (id: string | null | undefined, settings: GlobalSettings) =>
+    isCodexHostAccountBlocked({
+      accountId: id,
+      settings,
+      observations: args.observations(),
+      now: args.now()
+    })
+  if (args.canAdvance && (!current || blocked(owner, current))) {
+    await args.advanceBlockedSelection?.({
+      transcriptPath: args.transcriptPath,
+      activeHome: targetHome,
+      sourceHome: args.sourceHome
+    })
+    current = args.getSettings()
+    selectedAccountCodexHome = args.resolveSelectedHome()
+    targetHome = selectedAccountCodexHome ?? args.systemHomePath
+    owner = current
+      ? resolveCodexHostHomeOwner(targetHome, args.systemHomePath, current)
+      : undefined
+  }
+  if (
+    !current ||
+    !isCodexHistorySharedAcrossAccounts(current) ||
+    owner === undefined ||
+    blocked(owner, current)
+  ) {
+    throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
+  }
+  return { selectedAccountCodexHome, targetHome, owner }
 }
 
 export async function runAdvanceBlockedCodexSelectionForResume(
@@ -193,6 +233,11 @@ export async function runAdvanceBlockedCodexSelectionForResume(
     const sameSettings = () =>
       sameAutomaticSwitchSettings('codex', settings, deps.settings(), MANAGED_ACCOUNT_LANES.codex)
     const isStillCurrent = () => selection.accountMutationIdle() && sameSettings()
+    const activeHome =
+      currentId === null
+        ? getSystemCodexHomePath()
+        : (settings.codexManagedAccounts?.find((a) => a.id === currentId)?.managedHomePath ??
+          input.activeHome)
     const next = await withTimeoutResult(
       resolveNextHostAccountLogged({
         provider: 'codex',
@@ -200,7 +245,7 @@ export async function runAdvanceBlockedCodexSelectionForResume(
         observations,
         cooldowns: settings.accountCooldowns?.codex,
         launchEnv: { ...process.env, ...deps.structuredAgentLaunchEnv(settings) },
-        activeAccount: { id: currentId, home: input.activeHome },
+        activeAccount: { id: currentId, home: activeHome },
         affectedChats: [
           {
             accountHome: { variable: 'CODEX_HOME', path: input.sourceHome },

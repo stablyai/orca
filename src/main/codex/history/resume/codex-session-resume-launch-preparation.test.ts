@@ -11,7 +11,11 @@ import { CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE } from '../../../ipc/pty/host-env
 import { prepareCodexResumeHome } from '../../../ipc/pty/host-env/codex-resume'
 import { prepareWindowsCodexAccountRestart } from '../../../ipc/pty/host-env/codex-restart-runtime'
 import { createCodexSessionResumeLaunchPreparation } from './codex-session-resume-launch-preparation'
-import { isCodexHostAccountBlocked } from './codex-resume-account-eligibility'
+import {
+  isCodexHostAccountBlocked,
+  resolveCodexHostHomeOwner
+} from './codex-resume-account-eligibility'
+import { getOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
 
 const THREAD_ID = '00000000-0000-4000-8000-000000001490'
 const DAY_REL = join('2026', '12', '14', `rollout-2026-12-14T00-00-00-${THREAD_ID}.jsonl`)
@@ -238,6 +242,60 @@ describe('R1490 real-start Codex resume routing', () => {
       })
     ).rejects.toThrow(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
     await expect(stat(join(env.homeB, 'sessions', DAY_REL))).rejects.toThrow()
+
+    // Turning sharing off mid-await while advancing blocked selection refuses without copying.
+    env.setSettings({
+      codexShareHistoryAcrossAccounts: true,
+      pausedAccounts: {},
+      accountCooldowns: { codex: { 'acc-b': NOW + 60_000 } }
+    })
+    const midTogglePrep = createCodexSessionResumeLaunchPreparation({
+      getRuntimeHome: () => env.runtimeHome,
+      getSettings: env.getSettings,
+      advanceBlockedSelection: async () => {
+        env.setSettings({
+          codexShareHistoryAcrossAccounts: false,
+          activeCodexManagedAccountId: 'acc-c',
+          activeCodexManagedAccountIdsByRuntime: { host: 'acc-c', wsl: {} }
+        })
+        return true
+      },
+      now: () => NOW
+    })
+    await expect(
+      midTogglePrep.prepareCodexSessionResumeForLaunch({
+        providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: env.rolloutA },
+        target: { runtime: 'host' }
+      })
+    ).rejects.toThrow(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
+    await expect(stat(join(env.homeC, 'sessions', DAY_REL))).rejects.toThrow()
+
+    // Missing rollout on ordinary open falls back to fresh; explicit account move refuses.
+    const missingPath = join(env.homeA, 'sessions', '2026', '12', '14', 'rollout-missing.jsonl')
+    env.setSettings({
+      codexShareHistoryAcrossAccounts: true,
+      accountCooldowns: {},
+      activeCodexManagedAccountId: 'acc-b',
+      activeCodexManagedAccountIdsByRuntime: { host: 'acc-b', wsl: {} }
+    })
+    expect(
+      await prepareCodexSessionResumeForLaunch({
+        providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: missingPath },
+        target: { runtime: 'host' }
+      })
+    ).toEqual({ outcome: 'fresh', claimedCodexProvenance: true })
+    await expect(
+      prepareCodexSessionResumeForLaunch({
+        providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: missingPath },
+        target: { runtime: 'host' },
+        useSelectedAccount: true
+      })
+    ).rejects.toThrow(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
+
+    // Legacy shared runtime home resolves owner from selected host account, not unknown.
+    expect(
+      resolveCodexHostHomeOwner(getOrcaManagedCodexHomePath(), env.systemHome, env.getSettings())
+    ).toBe('acc-b')
   })
 
   it('catches selection drift in validateDispatch, rejects divergent target history, preserves automatic-off and WSL bypass', async () => {
