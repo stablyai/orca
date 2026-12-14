@@ -128,7 +128,8 @@ export function encodeRawMarkdownHtmlForRichEditor(
   codec: RichMarkdownEditorCodec,
   options: RawMarkdownHtmlEncodeOptions = {}
 ): string {
-  return encodeMarkdownSource(normalizeMarkdownReferenceLinks(content), codec, options)
+  const normalized = normalizeMarkdownReferenceLinks(content, codec.marked.Lexer)
+  return encodeMarkdownSource(normalized, codec, options)
 }
 
 /** Encode without reference inlining, recording where each envelope ends in both strings. */
