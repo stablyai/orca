@@ -17,7 +17,7 @@ import {
   structuredChatTabBySessionId,
   structuredChatWorkspacesBySessionId
 } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
-import { useStructuredConversationName } from '@/runtime/native-chat/naming/structured-conversation-name'
+import { useStructuredChatNaming } from '@/runtime/native-chat/naming/structured-conversation-name'
 import {
   structuredAgentSessionOwnerForTab,
   structuredAgentSessionOwnerInputs,
@@ -38,7 +38,8 @@ import {
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import type { Bot } from '../../../../../../shared/bot-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { normalizeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { useCrossHostSenderBot } from './use-cross-host-sender-bot'
 
 export function unnamedSenderLabel(t: Translate = translate): string {
   return t('components.native-chat.agentMessage.unnamedSender', 'an agent')
@@ -115,14 +116,7 @@ export function agentMessageSenderOwner(
       : null
 }
 
-type LabelSource = {
-  host: string | null
-  tab?: Tab
-  sessionId?: string
-  worktreeId: string | null
-  /** The other Orca's host, so a bot home is that host's bot and never a local one. */
-  botHost?: ExecutionHostId
-}
+type LabelSource = { host: string | null; tab?: Tab; sessionId?: string; worktreeId: string | null }
 const NO_ROWS: readonly [] = []
 
 /** The chat a label names its sender by; the same object until its host, tab or session moves. */
@@ -176,7 +170,7 @@ function originSourceSelector(
 ): (state: AppState) => LabelSource {
   let previous: LabelSource = { host: null, worktreeId: null }
   let hostInputs: unknown[] = []
-  let host: ExecutionHostId | null = null
+  let host: string | null = null
   return (state) => {
     const inputs = [state.ownLineageInstallationId, state.removedRuntimeEnvironmentIds]
     if (inputs.some((value, index) => value !== hostInputs[index])) {
@@ -189,7 +183,7 @@ function originSourceSelector(
       previous = {
         host,
         tab,
-        ...(host ? { sessionId, botHost: host } : {}),
+        ...(host ? { sessionId } : {}),
         worktreeId: tab?.worktreeId ?? null
       }
     }
@@ -218,7 +212,8 @@ function useAgentMessageSenderChat(
   dispatchId?: string
 ): LabelSource {
   const { address, orcaSessionId, terminalHandle } = sender?.party ?? {}
-  const originHost = sender?.origin?.hostId
+  // A bot sender resolves on its own host through useCrossHostSenderBot.
+  const originHost = sender?.bot ? undefined : sender?.origin?.hostId
   const originSession = sender?.origin ? parseOrcaSessionAddress(sender.origin.address) : null
   const statuses = useOriginHostStatuses(Boolean(originHost && originSession))
   const stableTarget = useStableSenderTarget(target)
@@ -254,7 +249,12 @@ function useAgentMessageSenderChat(
   return useLeasedSenderSelector(NO_ROWS, select)
 }
 
-/** The bot whose home the sender's chat is in; null for any other sender. */
+function useSenderChatBot(chat: LabelSource): Bot | null {
+  const hostId = normalizeExecutionHostId(chat.host)
+  return useBotForWorkspace(hostId ? chat.worktreeId : null, hostId ?? undefined)
+}
+
+/** The bot whose home the sender's chat is in, or its paired host's bot for cross-machine bot mail; null for any other sender. */
 export function useAgentMessageSenderBot(
   sender: AgentMessageSender | undefined,
   chatWorktreeId: string | null,
@@ -262,7 +262,18 @@ export function useAgentMessageSenderBot(
   dispatchId?: string
 ): Bot | null {
   const chat = useAgentMessageSenderChat(sender, chatWorktreeId, target, dispatchId)
-  return useBotForWorkspace(chat.worktreeId, chat.botHost)
+  const localBot = useSenderChatBot(chat)
+  const receivingHostId = normalizeExecutionHostId(
+    chat.host ?? (target ? executionHostIdForStructuredTarget(target) : null)
+  )
+  const needsCrossHost =
+    localBot === null &&
+    receivingHostId !== null &&
+    sender?.bot === true &&
+    !sender.teammate &&
+    Boolean(sender.botHostId || sender.botId || sender.host)
+  const crossHostBot = useCrossHostSenderBot(sender, receivingHostId, needsCrossHost)
+  return localBot ?? crossHostBot
 }
 
 /** Live chat names follow the sender's chat on the receiving chat's host; CLI names stay as recorded. */
@@ -273,19 +284,20 @@ export function useAgentMessageSenderName(
   dispatchId?: string
 ): string | null {
   const chat = useAgentMessageSenderChat(sender, chatWorktreeId, target, dispatchId)
-  const bot = useBotForWorkspace(chat.worktreeId, chat.botHost)
-  const conversationName = useStructuredConversationName(chat.host, chat.sessionId)
+  const bot = useSenderChatBot(chat)
+  const chatNaming = useStructuredChatNaming(chat.host, chat.sessionId)
   if (!sender) {
     return null
   }
   return resolveAgentMessageSenderName({
     localChat: Boolean(chat.sessionId),
-    // A paired server's bot is not in this computer's catalog; its host's saved name says so.
+    // Keep the sender's saved name when its host's catalog has no matching bot.
     botName:
       agentMessageSavedName(bot ?? undefined) ??
       (sender.bot ? agentMessageSavedName(sender) : null),
     customLabel: chat.tab?.customLabel,
-    conversationName,
+    conversationName: chatNaming.name,
+    conversationNameSource: chatNaming.userNamed ? 'user' : undefined,
     snapshotName: sender.name,
     tabLabel: chat.tab?.label,
     address: sender.party.address

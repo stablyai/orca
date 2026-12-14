@@ -172,6 +172,12 @@ function createTestAdapter(input: {
   const accountHome = hostAccountHome(join(input.home, '.gemini'))
   const spec = {
     ...ANTIGRAVITY_LAUNCH_SPEC,
+    sharedServer: true as const,
+    sharedToolProcess: {
+      publishSessionEnv: async () => async () => undefined,
+      sessionEnvGap: async () => null
+    },
+    prepareSessionStore: undefined,
     launchGate: input.gate,
     account: { ...ANTIGRAVITY_LAUNCH_SPEC.account, prepare: async () => undefined },
     launchAccount: {
@@ -418,6 +424,7 @@ describe('STA-22445: unproven session/close retires shared ACP root and frees re
       spawned: Promise.resolve(),
       closed: false,
       loginInvalidated: false,
+      authRetired: false,
       exited: false,
       hasActiveLeases: false,
       spawnAbsence: null,

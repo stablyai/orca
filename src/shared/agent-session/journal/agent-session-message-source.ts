@@ -32,6 +32,12 @@ export type AgentMessageSender = Readonly<{
   host?: string
   /** That bot's avatar as its own Orca stores it, for a bot this Orca's catalog doesn't hold. */
   botAvatar?: string
+  /** That bot's id on its own computer, for matching it in the viewer's multi-host bot catalog. */
+  botId?: string
+  /** That computer's installation id, paired with `botId` to resolve the bot across hosts. */
+  botHostId?: string
+  /** Set on teammate/shared-host peer mail so it never resolves against the owner's bot catalog. */
+  teammate?: true
   /** Where the sender runs on that computer: its Orca's installation id and the sender's address there. */
   origin?: Readonly<{ hostId: string; address: string }>
 }>
@@ -158,9 +164,12 @@ const senderSchema = lazyZodSchema(() =>
     bot: salvagedOptional('bot', z.literal(true)),
     host: salvagedOptional('host', z.string().transform(agentMessageSenderName).pipe(z.string())),
     botAvatar: salvagedOptional('botAvatar', z.string().min(1).max(200)),
+    botId: salvagedOptional('botId', z.string().min(1).max(200)),
+    botHostId: salvagedOptional('botHostId', z.string().min(1).max(200)),
+    teammate: salvagedOptional('teammate', z.literal(true)),
     origin: salvagedOptional(
       'origin',
-      z.object({ hostId: z.string().min(1).max(500), address: z.string().min(1).max(500) })
+      z.object({ hostId: z.string().min(1).max(200), address: z.string().min(1).max(500) })
     ),
     name: z.unknown().transform(agentMessageSenderName)
   })

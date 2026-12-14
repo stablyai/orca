@@ -36,9 +36,10 @@ function SetupSteps({
   const t = useTranslate()
   const name = state.distro.name
   const stage = state.phase === 'finding-agents' ? 'finding-agents' : state.stage
+  const steps = botWslSetupStepStates(stage, state.distro.state === 'running')
   return (
     <ol className="mt-2 space-y-1 text-xs" aria-live="polite">
-      {botWslSetupStepStates(stage).map(({ step, state: stepState }) => (
+      {steps.map(({ step, state: stepState }) => (
         <li
           key={step}
           className={cn(

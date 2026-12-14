@@ -23,6 +23,9 @@ import type { WorkspaceScope } from './rewind-checkpoint-workspace-scope'
 import { RewindCheckpointService } from './rewind-checkpoint-service'
 import type { RewindCheckpointStorage } from './rewind-checkpoint-schema'
 import { beginSubmissionHandover } from '../agent-session-wire/delivery/structured-agent-session-handover'
+import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
+
+installRealWorkerThreadChildProcesses()
 
 type ScopeProbeOverride = (
   cwd: string,

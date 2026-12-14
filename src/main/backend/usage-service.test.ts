@@ -11,12 +11,14 @@ import {
   botRunClaudeUsageState
 } from '../claude-usage/claude-usage-automation-attribution.test-fixture'
 import { createTestUsageStoreHost } from '../usage/usage-store-host-test-fixture'
+import { ClaudeUsageStore } from '../claude-usage/store'
 import { createUsageService } from './usage-service'
 
 const dirs: string[] = []
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.restoreAllMocks()
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -50,4 +52,26 @@ it("keeps a chat run's provider session id through the automation usage request"
     providerSessionId: BOT_CLAUDE_SESSION_ID,
     totalTokens: 1500
   })
+})
+
+it('answers no spend when tracking is turned off while the spend read scans', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-usage-service-'))
+  dirs.push(dir)
+  writeFileSync(
+    join(dir, 'orca-claude-usage.json'),
+    serializeClaudeUsageReport(botRunClaudeUsageState())
+  )
+  const refresh = ClaudeUsageStore.prototype.refresh
+  vi.spyOn(ClaudeUsageStore.prototype, 'refresh').mockImplementation(async function (
+    this: ClaudeUsageStore,
+    force
+  ) {
+    const state = await refresh.call(this, force)
+    await this.setEnabled(false)
+    return state
+  })
+  const service = createUsageService(createTestUsageStoreHost({ userDataPath: dir }))
+
+  expect(await service.invoke('claudeUsage:getApiSpend', undefined, false)).toBeNull()
+  await service.stop()
 })

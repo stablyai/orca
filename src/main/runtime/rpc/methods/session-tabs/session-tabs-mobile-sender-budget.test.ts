@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   MOBILE_BRIDGE_MAX_FRAME_BYTES,
-  MOBILE_BRIDGE_MAX_REPLY_BYTES
+  MOBILE_BRIDGE_MAX_REPLY_BYTES,
+  MOBILE_BRIDGE_STREAM_EVENT_PAYLOAD_BUDGET_BYTES
 } from '../../../../../shared/mobile-bridge/mobile-bridge-frame-bytes'
 import type {
   AgentSenderAssociation,
@@ -27,7 +28,6 @@ import { SESSION_TAB_METHODS } from './session-tabs'
 import { subscribeSessionTabsInventory } from './session-tabs-inventory'
 import {
   budgetSenderSnapshots,
-  MOBILE_SESSION_TABS_STREAM_FRAME_BUDGET_BYTES,
   stripAgentSenderAssociations
 } from './session-tabs-mobile-sender-budget'
 
@@ -708,7 +708,7 @@ describe('mobile session.tabs agentSenderAssociations frame budget', () => {
       tabs: [{ ...termTab, title: '' }]
     }
     const padLength =
-      MOBILE_SESSION_TABS_STREAM_FRAME_BUDGET_BYTES -
+      MOBILE_BRIDGE_STREAM_EVENT_PAYLOAD_BUDGET_BYTES -
       Buffer.byteLength(JSON.stringify({ type: 'snapshot', ...bareEmpty }), 'utf8') -
       20
     const crowded: RuntimeMobileSessionTabsResult = {

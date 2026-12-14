@@ -167,8 +167,8 @@ describe('runtime binary channels', () => {
     expect(channel.sendBinary(new Uint8Array(8 * 1024 * 1024 - 8))).toBe(false)
     channel.sendBinary(new Uint8Array(MAX_HOST_CHANNEL_PAYLOAD_BYTES))
     expect(sent).toHaveLength(1)
-    // E2EE v2 seals a binary frame with 82 bytes; the client takes up to 8 MiB + 64.
-    expect(sent[0] + 82).toBeLessThanOrEqual(8 * 1024 * 1024 + 64)
+    // E2EE v2 seals a binary frame with 82 bytes and must fit Relay's 8 MiB frame limit.
+    expect(sent[0] + 82).toBeLessThanOrEqual(8 * 1024 * 1024)
   })
 
   it('encodes only valid channel numbers and decodes only well-formed frames', () => {

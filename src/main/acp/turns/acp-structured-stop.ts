@@ -41,7 +41,7 @@ export function interruptAcpTurn(
   if (!acpTurnInFlight(session) && session.prompts.size === 0) {
     return
   }
-  session.prompts.withdrawAll()
+  session.prompts.withdrawAll(reason === 'close' ? 'agentEnded' : 'turnEnded')
   void session.connection.cancel().catch(() => undefined)
   session.lane.agentTurn.end('cancelled', reason)
 }

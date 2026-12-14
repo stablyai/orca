@@ -150,7 +150,6 @@ export function BrowserPageToolbar({
 
   return (
     <BrowserChromeToolbar
-      closeTabOwner={{ worktreeId, browserPageId }}
       showTourAnchors
       controls={{
         canGoBack: canGoBack || Boolean(convertedFrom),
@@ -224,6 +223,8 @@ export function BrowserPageToolbar({
           loadFailed={loadFailed}
         />
       }
+      reloadLabel={reloadButtonLabel}
+      reloadShowsStop={reloadButtonLabelKind === 'stop'}
       reloadControl={
         <BrowserReloadControl
           menuOpen={reloadMenuOpen}

@@ -21,6 +21,7 @@ export type MarkdownLinkTarget =
       relativePath: string
       line?: number
       column?: number
+      anchor?: string
     }
   | {
       kind: 'file'
@@ -29,6 +30,7 @@ export type MarkdownLinkTarget =
       relativePath?: string
       line?: number
       column?: number
+      anchor?: string
     }
 
 const MARKDOWN_EXTENSIONS = new Set(['.md', '.mdx', '.markdown'])
@@ -72,6 +74,10 @@ function extractTrailingLineCol(path: string): { path: string; line?: number; co
     line: Number(match[1]),
     column: match[2] ? Number(match[2]) : undefined
   }
+}
+
+function hasEmptyBasename(path: string): boolean {
+  return path === '' || path.endsWith('/') || path.endsWith('\\') || /^[A-Za-z]:$/.test(path)
 }
 
 function resolveRelativeToSource(rawHref: string, sourceFilePath: string): URL | null {
@@ -124,8 +130,13 @@ export function resolveMarkdownLinkTarget(
   const hashParsed = parseLineHashFragment(resolved.hash)
   // Why: a #L fragment wins for line/column, but a trailing :line suffix must still leave the path.
   const { path: pathForClassification, ...trailing } = extractTrailingLineCol(rawAbsolutePath)
+  if (trailing.line !== undefined && hasEmptyBasename(pathForClassification)) {
+    return null
+  }
   const line = hashParsed?.line ?? trailing.line
   const column = hashParsed ? (hashParsed.column ?? undefined) : trailing.column
+  // Why: a heading fragment such as #install; a #L line fragment is already in line/column.
+  const anchor = hashParsed || resolved.hash.length < 2 ? undefined : resolved.hash.slice(1)
 
   if (
     worktreeRoot !== null &&
@@ -138,7 +149,8 @@ export function resolveMarkdownLinkTarget(
       absolutePath: pathForClassification,
       relativePath,
       line,
-      column
+      column,
+      anchor
     }
   }
 
@@ -157,7 +169,8 @@ export function resolveMarkdownLinkTarget(
     absolutePath: pathForClassification,
     relativePath,
     line,
-    column
+    column,
+    anchor
   }
 }
 

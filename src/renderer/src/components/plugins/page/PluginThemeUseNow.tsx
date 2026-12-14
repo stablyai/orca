@@ -16,6 +16,7 @@ import {
   terminalThemeUpdate
 } from '../state/plugin-theme-apply'
 import { PluginThemeSwatch } from './PluginThemeSwatch'
+import { appStoreActions } from '@/store/actions'
 
 type Chip = {
   key: string
@@ -41,7 +42,7 @@ export function PluginThemeUseNow({
   const terminalThemes = usePluginTerminalThemes()
   const terminals = terminalThemes.filter((theme) => theme.pluginKey === pluginKey)
   const settings = useAppStore((state) => state.settings)
-  const updateSettingsOrThrow = useAppStore((state) => state.updateSettingsOrThrow)
+  const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
   const dark = useSettingsDarkTheme()
   if (themes.length + icons.length + terminals.length === 0 || !settings) {
     return <>{fallback}</>

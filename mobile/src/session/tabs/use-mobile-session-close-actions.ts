@@ -6,54 +6,22 @@ import {
 } from './pending-session-selection'
 import { sessionTabClose } from './mobile-session-tab-write-operations'
 import { createClosingTerminalTab } from './closing-terminal-tab-handles'
-import {
-  sessionTerminalClose,
-  sessionTerminalRename
-} from '../../terminal/session/mobile-session-terminal-operations'
+import { sessionTerminalClose } from '../../terminal/session/mobile-session-terminal-operations'
 import type { MobileSessionTab } from './mobile-session-tabs'
 import type { TerminalRecord as Terminal } from '../../terminal/session/inventory/mobile-terminal-records'
 import type { MobileSessionContentCreateActionsModel } from '../use-mobile-session-content-create-actions'
 import { mobileNativeChatScopeKey } from '../native-chat/conversation/mobile-native-chat-scope-key'
 import { closeMobileNativeChatTabDraft } from '../native-chat/composer/drafts/mobile-native-chat-draft-store'
-import {
-  defineHostMutation,
-  useHostMutation,
-  type HostMutationPhase
-} from '../../query/host-mutation'
-import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { useHostMutation, type HostMutationPhase } from '../../query/host-mutation'
 import { translate } from '../../i18n/mobile-i18n'
-import { callAgentSession } from '../native-chat/agent-session/mobile-structured-agent-session-rpc'
+import {
+  captureChatRenameBaseline,
+  chatRename,
+  terminalRename
+} from './mobile-session-rename-mutations'
+import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
+import { AGENT_SESSION_RENAME_EXPECTED_NAME_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { normalizeAgentSessionConversationName } from '../../../../src/shared/agent-session/conversation-naming/agent-session-conversation-name'
-
-async function sendTerminalRename(
-  client: RpcClient,
-  vars: { terminal: string; title: string }
-): Promise<void> {
-  const reply = await sessionTerminalRename.request(client, vars)
-  if (!reply.ok) {
-    throw new Error(reply.error.message)
-  }
-}
-
-const terminalRename = defineHostMutation({
-  offline: 'draft',
-  send: sendTerminalRename,
-  // Renaming is idempotent, so a lost reply is settled by sending the same title again.
-  confirm: sendTerminalRename
-})
-
-async function sendChatRename(
-  client: RpcClient,
-  vars: { sessionId: string; name: string }
-): Promise<void> {
-  await callAgentSession(client, 'agentSession.rename', vars)
-}
-
-const chatRename = defineHostMutation({
-  offline: 'draft',
-  send: sendChatRename,
-  confirm: sendChatRename
-})
 
 /** The tab to open when `closing` goes: the first one to its right outside `closingTogether`, else to its left. */
 export function mobileSessionCloseLanding(
@@ -106,6 +74,9 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
   } = scope
   const terminalRenameWrite = useHostMutation(terminalRename, { hostId, client })
   const chatRenameWrite = useHostMutation(chatRename, { hostId, client })
+  const supportsExpectedChatRename = useOptionalRouteCapability(
+    AGENT_SESSION_RENAME_EXPECTED_NAME_RUNTIME_CAPABILITY
+  )
   // A refused or lost close keeps the tab, so say so rather than leave the tap unanswered.
   function showCloseFailed(code?: string) {
     showToast(
@@ -136,8 +107,20 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
           translate('session.useCloseActions.chatNameEmpty', "A chat name can't be empty")
         )
       }
-      await chatRenameWrite.mutate({ sessionId: target.sessionId, name }, { onPhase })
-      scheduleDelayedAction(() => void fetchSessionTabs(), 300)
+      try {
+        await chatRenameWrite.mutate(
+          {
+            sessionId: target.sessionId,
+            worktreeId,
+            name,
+            ...captureChatRenameBaseline(client, target.sessionId),
+            supportsExpectedName: supportsExpectedChatRename
+          },
+          { onPhase }
+        )
+      } finally {
+        scheduleDelayedAction(() => void fetchSessionTabs(), 300)
+      }
     } else {
       await terminalRenameWrite.mutate({ terminal: target.handle, title }, { onPhase })
       setTerminals((prev) => {
@@ -181,7 +164,7 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
             : withoutPendingHandle(pendingSelectionRef.current)
           setActiveHandle(replacement?.handle ?? null)
           if (replacement) {
-            subscribeToTerminal(replacement.handle)
+            subscribeToTerminal(replacement.handle, { intent: 'user' })
           }
         }
       }

@@ -36,6 +36,7 @@ function unreachableConnector(): WslHostConnector & { stopCalls: number } {
   const connector: WslHostConnector & { stopCalls: number } = {
     stopCalls: 0,
     listDistros: unused,
+    startForAdd: unused,
     readOrcadPublicKey: unused,
     connect: unused,
     get: () => null,

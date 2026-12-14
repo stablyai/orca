@@ -26,4 +26,40 @@ describe.runIf(process.platform === 'win32')('custom editor command through cmd.
       removeTreeSync(root)
     }
   })
+
+  it('preserves percent variables, ampersands, and trailing backslashes across cmd.exe', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-editor-launch-'))
+    try {
+      const captureScript = join(root, 'capture.js')
+      writeFileSync(
+        captureScript,
+        "require('node:fs').writeFileSync(process.argv[2], JSON.stringify(process.argv.slice(3)))"
+      )
+      const shim = join(root, 'editor.cmd')
+      writeFileSync(shim, `@echo off\r\n"${process.execPath}" "${captureScript}" %*\r\n`)
+
+      const targets = [
+        join(root, '%USERNAME% project'),
+        join(root, 'R&D %TEMP% 100%'),
+        `${join(root, 'John Smith')}\\`
+      ]
+      for (const target of targets) {
+        mkdirSync(target.replace(/\\$/, ''), { recursive: true })
+      }
+
+      for (const [index, target] of targets.entries()) {
+        const output = join(root, `argv-${index}.json`)
+        await launchExternalEditor(
+          resolveExternalEditorLaunchSpec(`"${shim}" "${output}" --flag`, target)
+        )
+
+        await vi.waitFor(
+          () => expect(JSON.parse(readFileSync(output, 'utf8'))).toEqual(['--flag', target]),
+          { timeout: 10_000 }
+        )
+      }
+    } finally {
+      removeTreeSync(root)
+    }
+  })
 })

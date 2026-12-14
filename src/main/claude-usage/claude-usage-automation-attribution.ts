@@ -4,8 +4,10 @@ import type { ClaudeUsagePersistedState } from './types'
 import { estimateCostUsd } from './claude-model-pricing'
 import { addBillableTokens, NO_TOKENS, type ClaudeBillableTokens } from './claude-billable-tokens'
 import { shouldForceAutomationUsageScan } from '../usage/provider-lifecycle/automation-usage-scan-forcing'
-
-const AUTOMATION_ATTRIBUTION_WINDOW_MS = 5 * 60_000
+import {
+  isRunWorktreeEntry,
+  matchAutomationUsageSessions
+} from '../usage/provider-lifecycle/automation-usage-session-match'
 
 type ClaudeUsageStateAccess = {
   getState: () => ClaudeUsagePersistedState
@@ -13,11 +15,43 @@ type ClaudeUsageStateAccess = {
   isScanning: () => boolean
 }
 
+export type AutomationRunUsageOptions = {
+  signal?: AbortSignal
+  retryDelaysMs?: readonly number[]
+  now?: () => number
+}
+
+const DEFAULT_RETRY_DELAYS_MS = [1_000, 2_000, 4_000] as const
+const RECENT_RUN_RETRY_WINDOW_MS = 30_000
+
+function waitWithAbort(delayMs: number, signal?: AbortSignal): Promise<boolean> {
+  if (signal?.aborted) {
+    return Promise.resolve(false)
+  }
+  if (delayMs <= 0) {
+    return Promise.resolve(true)
+  }
+  return new Promise((resolve) => {
+    const onAbort = (): void => {
+      clearTimeout(timer)
+      resolve(false)
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve(true)
+    }, delayMs)
+    timer.unref?.()
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
 export async function resolveAutomationRunUsage(
   input: AutomationUsageInput,
-  access: ClaudeUsageStateAccess
+  access: ClaudeUsageStateAccess,
+  options: AutomationRunUsageOptions = {}
 ): Promise<AutomationRunUsage> {
-  const collectedAt = Date.now()
+  const now = options.now ?? Date.now
+  const collectedAt = now()
   const unavailable = (
     unavailableReason: AutomationRunUsage['unavailableReason'],
     unavailableMessage: string
@@ -35,7 +69,7 @@ export async function resolveAutomationRunUsage(
     estimatedCostSource: null,
     providerSessionId: null,
     attribution: null,
-    collectedAt,
+    collectedAt: now(),
     unavailableReason,
     unavailableMessage
   })
@@ -59,27 +93,67 @@ export async function resolveAutomationRunUsage(
     return unavailable('scan_failed', scanState.lastScanError)
   }
 
-  const startedAt = input.startedAt
-  const windowStart = startedAt - AUTOMATION_ATTRIBUTION_WINDOW_MS
-  const windowEnd = input.completedAt + AUTOMATION_ATTRIBUTION_WINDOW_MS
-  const candidates = access.getState().sessions.filter((session) => {
-    const first = new Date(session.firstTimestamp).getTime()
-    const last = new Date(session.lastTimestamp).getTime()
-    if (!Number.isFinite(first) || !Number.isFinite(last)) {
-      return false
+  const matchInput = {
+    ...input,
+    providerSessionId,
+    startedAt: input.startedAt,
+    completedAt: input.completedAt
+  }
+  let { candidates } = matchAutomationUsageSessions(access.getState().sessions, matchInput)
+
+  // Claude CLI can flush its session JSONL a few seconds after the turn completes (#30337).
+  const canRetryForFlush =
+    candidates.length === 0 &&
+    collectedAt - input.completedAt <= RECENT_RUN_RETRY_WINDOW_MS &&
+    !(
+      providerSessionId &&
+      access.getState().sessions.some((session) => session.sessionId === providerSessionId)
+    )
+  if (canRetryForFlush) {
+    // Worktree fallback during retries must not pick up a newer run that started after completedAt.
+    const matchRetryCandidates = (): typeof candidates => {
+      const matched = matchAutomationUsageSessions(
+        access.getState().sessions,
+        matchInput
+      ).candidates
+      if (providerSessionId) {
+        return matched
+      }
+      return matched.filter((session) => {
+        const firstMs = Date.parse(session.firstTimestamp)
+        return !Number.isFinite(firstMs) || firstMs <= matchInput.completedAt
+      })
     }
-    // Why: a reused chat's session predates follow-up runs and holds their earlier turns' usage.
-    if (providerSessionId) {
-      return session.sessionId === providerSessionId && first >= startedAt && last <= windowEnd
+    for (const delayMs of options.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS) {
+      if (!(await waitWithAbort(delayMs, options.signal))) {
+        break
+      }
+      if (!access.getState().scanState.enabled) {
+        return unavailable('usage_not_enabled', 'Claude usage tracking is not enabled.')
+      }
+      // Rematch before forcing a global scan: another concurrent scan may have already populated it.
+      candidates = matchRetryCandidates()
+      if (
+        candidates.length > 0 ||
+        (providerSessionId &&
+          access.getState().sessions.some((session) => session.sessionId === providerSessionId))
+      ) {
+        break
+      }
+      const retryScan = await access.refresh(true)
+      if (retryScan.lastScanError) {
+        return unavailable('scan_failed', retryScan.lastScanError)
+      }
+      candidates = matchRetryCandidates()
+      if (
+        candidates.length > 0 ||
+        (providerSessionId &&
+          access.getState().sessions.some((session) => session.sessionId === providerSessionId))
+      ) {
+        break
+      }
     }
-    if (session.sessionId === input.terminalSessionId) {
-      return true
-    }
-    if (first < windowStart || first > windowEnd || last > windowEnd) {
-      return false
-    }
-    return session.locationBreakdown.some((entry) => entry.worktreeId === input.worktreeId)
-  })
+  }
 
   if (candidates.length === 0) {
     return unavailable('no_matching_session', 'No Claude usage session matched this run.')
@@ -92,8 +166,8 @@ export async function resolveAutomationRunUsage(
   }
 
   const session = candidates[0]
-  const scopedLocations = session.locationBreakdown.filter(
-    (entry) => input.worktreeId !== null && entry.worktreeId === input.worktreeId
+  const scopedLocations = session.locationBreakdown.filter((entry) =>
+    isRunWorktreeEntry(input.worktreeId, entry)
   )
   const locations = scopedLocations.length > 0 ? scopedLocations : session.locationBreakdown
   const totals = locations.reduce<ClaudeBillableTokens>(addBillableTokens, NO_TOKENS)
@@ -114,7 +188,7 @@ export async function resolveAutomationRunUsage(
     estimatedCostSource: estimatedCostUsd === null ? null : 'api_equivalent',
     providerSessionId: session.sessionId,
     attribution: 'provider_session_time_window',
-    collectedAt,
+    collectedAt: now(),
     unavailableReason: null,
     unavailableMessage: null
   }

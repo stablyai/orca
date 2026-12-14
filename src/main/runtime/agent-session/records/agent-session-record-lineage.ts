@@ -1,3 +1,4 @@
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type Database from '../../../sqlite/sync-database'
 import { clearSuccessor } from './agent-session-sender-identity-revision'
 import type { AgentSessionStoreState } from './agent-session-store-state'
@@ -136,14 +137,23 @@ function addClearPredecessor(
 export function collectClearPredecessors() {
   const readable = new Map<string, Set<string>>()
   const unreadable = new Map<string, string>()
+  const localFolderWorkspaceIds = new Set<string>()
   return {
     add(state: AgentSessionStoreState, id: string) {
-      addClearPredecessor(readable, id, clearSuccessor(state.records.get(id)))
+      const record = state.records.get(id)
+      addClearPredecessor(readable, id, clearSuccessor(record))
+      if (
+        record?.location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
+        record.location.workspaceId.startsWith('folder:')
+      ) {
+        localFolderWorkspaceIds.add(record.location.workspaceId)
+      }
       const successor = clearSuccessor(state.unreadableRecords.get(id)?.conversation)
       if (successor !== null) {
         unreadable.set(id, successor)
       }
     },
+    localFolderWorkspaceIds,
     finish() {
       for (const [id, successor] of unreadable) {
         addClearPredecessor(readable, id, successor)

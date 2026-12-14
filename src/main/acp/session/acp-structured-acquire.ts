@@ -30,6 +30,7 @@ import {
   reportAcpReadySessionUpdate,
   routeAcpSessionEvent
 } from '../timeline/acp-session-event-routing'
+import { AcpSessionTitleTracker } from '../timeline/acp-session-title'
 import type { AcpStructuredSessionAdapterDeps } from './acp-structured-session-adapter-deps'
 import type { AcpStructuredTurnsDeps } from '../turns/acp-turn-dispatch-contract'
 import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
@@ -84,31 +85,38 @@ export async function acquireAcpStructuredSession(input: {
   // Use a slot so closure writes do not conflict with control-flow narrowing.
   const slot = new AcpSessionLaneSlot()
   const options = new AcpStructuredOptions(spec.dialect)
+  const titleTracker = new AcpSessionTitleTracker()
   const prompts = new AcpStructuredPrompts(
     () => slot.lane,
     () => childState.isAcpReadySession(session) && session.turns?.acceptsRequests === true
   )
   const whenLane = (deliver: () => void): void => slot.whenReady(deliver)
-  const { connection, relayed, sharedTools, launchPermission, releaseSpawnWindow } =
-    await spawnAcpStructuredConnection({
-      deps,
-      acquire,
-      run,
-      launch,
-      sessionId,
-      now,
-      abandoned: input.abandoned,
-      closedBeforeSpawn,
-      slot,
-      whenLane,
-      options,
-      prompts,
-      getSession: () => session,
-      onConnectionLost: input.onConnectionLost,
-      onExit: input.onExit,
-      track: input.track,
-      ...(input.sharedServers ? { sharedServers: input.sharedServers } : {})
-    })
+  const {
+    connection,
+    launch: spawnedLaunch,
+    relayed,
+    sharedTools,
+    launchPermission,
+    releaseSpawnWindow
+  } = await spawnAcpStructuredConnection({
+    deps,
+    acquire,
+    run,
+    launch,
+    sessionId,
+    now,
+    abandoned: input.abandoned,
+    closedBeforeSpawn,
+    slot,
+    whenLane,
+    options,
+    prompts,
+    getSession: () => session,
+    onConnectionLost: input.onConnectionLost,
+    onExit: input.onExit,
+    track: input.track,
+    ...(input.sharedServers ? { sharedServers: input.sharedServers } : {})
+  })
   stopAtToolWork(launch, connection, (reason) => input.interrupt(sessionId, reason))
   connection.subscribe((event: AcpSessionEvent) =>
     whenLane(() => {
@@ -124,12 +132,25 @@ export async function acquireAcpStructuredSession(input: {
             acpNotificationEnvelopeSchema.safeParse(event.notification).data?._meta?.isReplay ===
             true
           slot.observeChildUpdate(event.notification.update, isReplay)
+          const providerSessionId = slot.lane.translator.providerSessionId
+          if (!session?.ended && event.notification.sessionId === providerSessionId) {
+            titleTracker.observeUpdate({
+              sessionId,
+              providerSessionId,
+              update: event.notification.update,
+              live: childState.isAcpReadySession(session) && !slot.reattaching && !isReplay,
+              resumed: session?.resumed === true,
+              requestedRename: session?.turns?.requestedRename(options.readCommands()) ?? null,
+              providerTitle: deps.providerTitle,
+              onTitleChanged: deps.onTitleChanged
+            })
+          }
         }
         if (
           event.kind === 'known' &&
           event.notification.update.sessionUpdate === 'available_commands_update'
         ) {
-          events?.publish()
+          events?.publish({ activity: false })
         }
       }
       if (childState.isAcpReadySession(session) && !session.ended && event.kind === 'known') {
@@ -154,8 +175,15 @@ export async function acquireAcpStructuredSession(input: {
       agent: spec.agent,
       agentName,
       generation,
-      ...(relayed ? { requestGeneration: `relay:${relayed.child.relayId}` } : {}),
-      onAgentTurnEnded: relayed?.turns.agentTurnEnded,
+      ...((relayed?.child.relayId ?? connection.relayId)
+        ? { requestGeneration: `relay:${relayed?.child.relayId ?? connection.relayId}` }
+        : {}),
+      onAgentTurnEnded: relayed?.turns.agentTurnEnded ?? connection.onAgentTurnEnded,
+      onSessionLost: (error) => {
+        if (session && !childState.acpKeepsSessionAfterLoss(session, error)) {
+          input.onConnectionLost(session, error)
+        }
+      },
       providerSessionId,
       dialect: spec.dialect,
       now,
@@ -171,7 +199,7 @@ export async function acquireAcpStructuredSession(input: {
         )
     })
     slot.open({
-      launch,
+      launch: spawnedLaunch,
       lane,
       providerSessionId,
       attaching,
@@ -213,13 +241,14 @@ export async function acquireAcpStructuredSession(input: {
     ended: false,
     exitObservedAt: null,
     releaseSpawnWindow,
-    open: (signal) =>
+    open: (signal, openOptions) =>
       initializeAcpStructuredSession({
         acquire: run,
         signal,
+        allowAutoFallback: openOptions?.allowAutoFallback,
         deps,
         generation,
-        launch,
+        launch: spawnedLaunch,
         connection,
         options,
         prompts,
@@ -257,8 +286,13 @@ export async function acquireAcpStructuredSession(input: {
     acquisition: {
       process,
       acquisitionGeneration: generation,
+      ...(spec.account.recordsLaunchHome && spawnedLaunch.accountHome
+        ? { accountHome: spawnedLaunch.accountHome }
+        : {}),
       // The chat keeps the home this launch moved it to.
-      ...(launch.launchedAccountHome ? { movedAccountHome: launch.launchedAccountHome } : {})
+      ...(spawnedLaunch.launchedAccountHome
+        ? { movedAccountHome: spawnedLaunch.launchedAccountHome }
+        : {})
     },
     session: child
   }

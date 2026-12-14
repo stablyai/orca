@@ -12,6 +12,7 @@ import type {
 } from '../../../shared/connector-bot-slack-contract'
 import type { ConnectorLinearState } from '../../../shared/connector-bot-linear-contract'
 import type { ConnectorGitHubState } from '../../../shared/connector-bot-github-contract'
+import type { ConnectorDiscordState } from '../../../shared/connector-bot-discord-contract'
 import type {
   GoogleAccountView,
   GoogleStatusView
@@ -104,6 +105,43 @@ export function botShareGitHubState(
         installation.repositories?.map((repository) => ({ fullName: repository.fullName })) ?? null
     })),
     defaultBotId: onlyShared(state.defaultBotId, sharedBotId)
+  }
+}
+
+export function botShareDiscordState(
+  state: ConnectorDiscordState,
+  sharedBotId: string
+): ConnectorDiscordState {
+  return {
+    allowed: false,
+    canInstall: false,
+    accounts: state.accounts.map((account) => ({
+      userId: account.userId,
+      username: account.username,
+      displayName: account.displayName,
+      ...(account.defaultBotId !== undefined
+        ? { defaultBotId: onlyShared(account.defaultBotId, sharedBotId) }
+        : {})
+    })),
+    defaultBotId: onlyShared(state.defaultBotId, sharedBotId),
+    guilds: state.guilds.map((guild) => ({
+      guildId: guild.guildId,
+      name: guild.name,
+      installed: guild.installed,
+      joined: guild.joined,
+      defaultBotId: onlyShared(guild.defaultBotId, sharedBotId),
+      ...(guild.defaultBotByUserId
+        ? {
+            defaultBotByUserId: Object.fromEntries(
+              Object.entries(guild.defaultBotByUserId).map(([userId, botId]) => [
+                userId,
+                onlyShared(botId, sharedBotId)
+              ])
+            )
+          }
+        : {}),
+      connectedAt: guild.connectedAt
+    }))
   }
 }
 

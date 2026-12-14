@@ -4,17 +4,61 @@ import type { PeerMailSender } from '../../../../../shared/rpc-contract/orchestr
 import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { isTerminalHandle } from '../../../../../shared/terminal/terminal-handle-prefix'
 
+export type PeerMailSenderSnapshotInput = Omit<PeerMailSender, 'bot'> & {
+  bot?: Omit<NonNullable<PeerMailSender['bot']>, 'id'> & { id?: string }
+}
+
+/** Strips bot and host identity before snapshotting teammate mail so it can never match an owner's bot. */
+export function stripPeerMailSenderBotIdentity(
+  sender: PeerMailSender | undefined
+): PeerMailSenderSnapshotInput | undefined {
+  if (!sender) {
+    return undefined
+  }
+  const { hostId: _hostId, bot, ...rest } = sender
+  return {
+    ...rest,
+    ...(bot ? { bot: { name: bot.name, avatar: bot.avatar } } : {})
+  }
+}
+
+export type PeerMailSenderSnapshotOptions = {
+  /** Receiving host's own installation id; required before persisting `botHostId`. */
+  ownInstallationId?: string | null
+  /** Verified installation id of the authenticated paired server (overrides wire `hostId`). */
+  verifiedHostId?: string | null
+  /** True for teammate or shared-host mail: strips bot/host identity and marks `teammate: true`. */
+  teammate?: boolean
+}
+
+const MAX_STRUCTURED_ID_LENGTH = 200
+
+function boundedId(value: string | null | undefined): string | undefined {
+  const trimmed = value?.trim()
+  return trimmed && trimmed.length <= MAX_STRUCTURED_ID_LENGTH ? trimmed : undefined
+}
+
 /** The card's sender for mail from a paired Orca, kept on the message: its label is the party, named by
  *  what that Orca sent. A click opens only through a host this window already has. */
 export function peerMailSenderSnapshot(
   label: string,
-  sender: PeerMailSender | undefined,
-  ownInstallationId: string | undefined
+  sender: PeerMailSenderSnapshotInput | undefined,
+  options?: PeerMailSenderSnapshotOptions
 ): string | undefined {
   if (!sender) {
     return undefined
   }
   const host = agentMessageSenderName(sender.computer)
+  const teammate = options?.teammate === true
+  const ownId = boundedId(options?.ownInstallationId)
+  const resolvedHostId = teammate
+    ? undefined
+    : (boundedId(options?.verifiedHostId) ?? boundedId(sender.hostId))
+  // Fail closed when a peer claims this host's own installationId: drop both botHostId and botId.
+  const selfClaimed = Boolean(ownId && resolvedHostId && resolvedHostId === ownId)
+  const botId = !teammate && !selfClaimed && sender.bot ? boundedId(sender.bot.id) : undefined
+  const botHostId =
+    !teammate && !selfClaimed && sender.bot && ownId && resolvedHostId ? resolvedHostId : undefined
   return JSON.stringify({
     version: 1,
     sender: {
@@ -23,26 +67,20 @@ export function peerMailSenderSnapshot(
       ...(sender.agent ? { agent: sender.agent } : {}),
       ...(sender.bot ? { bot: true } : {}),
       ...(portableAvatar(sender.bot?.avatar) ? { botAvatar: sender.bot?.avatar } : {}),
+      ...(botId ? { botId } : {}),
+      ...(botHostId ? { botHostId } : {}),
+      ...(teammate ? { teammate: true } : {}),
       ...(host ? { host } : {}),
-      ...peerMailOrigin(sender, ownInstallationId)
+      // Only another Orca's chat or terminal: a peer can point a click at nothing of this Orca.
+      ...(!selfClaimed && ownId && resolvedHostId && opensThere(sender.address)
+        ? { origin: { hostId: resolvedHostId, address: sender.address } }
+        : {})
     }
   })
 }
 
-/** Where the sender opens. A peer can name no chat of this Orca, and only a chat or terminal address.
- *  shortcut: a peer can still claim another Orca's id; upgrade when the pairing records the peer's id. */
-function peerMailOrigin(
-  sender: PeerMailSender,
-  ownInstallationId: string | undefined
-): { origin: { hostId: string; address: string } } | null {
-  const { address, hostId } = sender
-  return address &&
-    hostId &&
-    ownInstallationId &&
-    hostId !== ownInstallationId &&
-    (parseOrcaSessionAddress(address) !== null || isTerminalHandle(address))
-    ? { origin: { hostId, address } }
-    : null
+function opensThere(address: string | undefined): address is string {
+  return Boolean(address && (parseOrcaSessionAddress(address) !== null || isTerminalHandle(address)))
 }
 
 const EMOJI = /^\p{Extended_Pictographic}/u

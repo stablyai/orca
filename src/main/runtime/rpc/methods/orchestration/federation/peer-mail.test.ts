@@ -33,6 +33,7 @@ import { OrcaRuntimeRpcServer } from '../../../server/runtime-rpc'
 import { STATUS_METHODS } from '../../host-management/status'
 import { readAnswerSenderSnapshot } from '../../../../../../shared/agent-session/journal/answer-sender-snapshot'
 import { TERMINAL_QUERY_METHODS } from '../../terminal/terminal-query-methods'
+import { publishHostDescriptor } from '../../../../hosts/platform-probe/host-descriptor'
 
 // Retries run at once so a recovering pull loop is observable without waiting out its backoff.
 vi.mock(
@@ -556,7 +557,7 @@ describe('agent mail between paired Orca servers', () => {
         name,
         agent: 'claude'
       })
-      vi.spyOn(side.runtime, 'readStoreInstallationId').mockResolvedValue(`install-${name}`)
+      publishHostDescriptor(side.runtime.getRuntimeId(), { installationId: `install-${name}` })
     }
     const send = ORCHESTRATION_METHODS.find((method) => method.name === 'orchestration.send')!
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.

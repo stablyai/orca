@@ -1,4 +1,4 @@
-import { startAgentSessionCommandMenuQuery } from '../../../../../../src/shared/agent-session/requests/agent-session-command-menu-query'
+import { createSettledAgentSessionCommandMenu } from '../../../../../../src/shared/agent-session/requests/agent-session-command-menu-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import * as z from 'zod'
@@ -30,7 +30,9 @@ const sessionCommandsSchema = z.looseObject({
         kindUnspecified: z.literal(true).optional(),
         description: z.string().optional(),
         argumentHint: z.string().optional(),
-        path: z.string().optional()
+        path: z.string().optional(),
+        unavailableReason: z.string().optional(),
+        mcp: z.literal(true).optional()
       })
     )
     .optional()
@@ -64,7 +66,7 @@ const sessionCommandsQuery = defineHostQuery({
   staleTime: 60_000
 })
 
-// Bounded phone frames omit commands; reread on menu open for newly installed skills.
+// Bounded phone frames omit commands; settled menu reads cache briefly across clean `/` reopens until commandsChanged or TTL expiry.
 export function useMobileStructuredSessionCommands(args: {
   client: RpcClient | null
   hostId: string | null
@@ -74,12 +76,13 @@ export function useMobileStructuredSessionCommands(args: {
 }): {
   commands: readonly AgentSessionSlashCommand[] | undefined
   refresh: () => void
+  onMenuOpen?: () => void
   setMenuOpen: (open: boolean) => void
   invalidate: () => void
 } {
   const { client, hostId, sessionId, enabled, commandsOnRequest = false } = args
-  const [menuOpen, setMenuOpen] = useState(false)
-  const query = useRef<ReturnType<typeof startAgentSessionCommandMenuQuery> | null>(null)
+  const menu = useRef<ReturnType<typeof createSettledAgentSessionCommandMenu> | null>(null)
+  const menuOpen = useRef(false)
   const [reported, setReported] = useState<Reported | null>(null)
   const exec = useWorkspaceExecutionHost() ?? 'local'
   const reads = !!hostId && !!sessionId && enabled && !commandsOnRequest
@@ -103,10 +106,10 @@ export function useMobileStructuredSessionCommands(args: {
   )
 
   useEffect(() => {
-    if (!commandsOnRequest || !menuOpen || !enabled || !client || !hostId || !sessionId) {
+    if (!commandsOnRequest || !enabled || !client || !hostId || !sessionId) {
       return
     }
-    const owned = startAgentSessionCommandMenuQuery(
+    const owned = createSettledAgentSessionCommandMenu(
       async () => {
         const reply = await sessionCommandsRead.request(
           client,
@@ -137,14 +140,26 @@ export function useMobileStructuredSessionCommands(args: {
         }
       }
     )
-    query.current = owned
+    menu.current = owned
+    if (menuOpen.current) {
+      owned.setOpen(true)
+    }
     return () => {
-      query.current = null
+      menu.current = null
       owned.dispose()
     }
-  }, [client, commandsOnRequest, enabled, hostId, menuOpen, sessionId])
-  const invalidate = useCallback(() => query.current?.invalidate(), [])
+  }, [client, commandsOnRequest, enabled, hostId, sessionId])
+
+  const setMenuOpen = useCallback((open: boolean) => {
+    menuOpen.current = open
+    menu.current?.setOpen(open)
+  }, [])
+  const invalidate = useCallback(() => menu.current?.invalidate(), [])
   const refresh = useCallback(() => {
+    if (commandsOnRequest) {
+      menu.current?.invalidate()
+      return
+    }
     // Read state from the client: reading it off the result would re-render the chat on every fetch.
     // A disabled query is skipped, so a read queued behind one in flight never runs against a gone host.
     const filters = { queryKey: commandsKey, exact: true }
@@ -155,7 +170,7 @@ export function useMobileStructuredSessionCommands(args: {
           .refetchQueries(filters, { cancelRefetch: false })
           .then(() => queryClient.refetchQueries(filters, { cancelRefetch: false }))
       : queryClient.refetchQueries(filters))
-  }, [queryClient, commandsKey])
+  }, [commandsKey, commandsOnRequest, queryClient])
 
   return {
     // A menu-read answer outlives the capability flag, which resets while a reconnect re-probes the host.
@@ -166,6 +181,7 @@ export function useMobileStructuredSessionCommands(args: {
           ? (published ?? undefined)
           : undefined,
     refresh,
+    onMenuOpen: commandsOnRequest ? undefined : refresh,
     setMenuOpen,
     invalidate
   }

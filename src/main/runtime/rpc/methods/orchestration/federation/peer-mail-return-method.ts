@@ -3,8 +3,12 @@ import {
   PeerMailRelayPayload,
   PeerMailReturnParams
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
-import { isClientEnvironment } from '../../../../orchestration/federation/client-asks/client-ask-environment'
+import {
+  clientEnvironmentParts,
+  isClientEnvironment
+} from '../../../../orchestration/federation/client-asks/client-ask-environment'
 import { storePeerReply } from '../../../../orchestration/federation/peer-mail/peer-reply-store'
+import { workspaceTeammateOf } from '../../../../../bots/team-share/agent-workspace-tracker'
 import { requireRuntimePairing } from './peer-mail-methods'
 
 /** A paired computer hands back the replies and notices its agents owe asks from this Orca's agents,
@@ -15,11 +19,9 @@ export const ORCHESTRATION_PEER_MAIL_RETURN_METHOD = defineOrchestrationMethod({
   permission: 'workspace',
   share: 'not-shared',
   params: PeerMailReturnParams,
-  handler: async (params, ctx) => {
+  handler: (params, ctx) => {
     const peerFingerprint = requireRuntimePairing(ctx)
     const { runtime } = ctx
-    // An unknown identity drops the sender's link, not the reply.
-    const own = await runtime.readStoreInstallationId().catch(() => undefined)
     const db = runtime.getOrchestrationDb()
     const through = new Map<string, number>()
     const gone = new Set<string>()
@@ -37,7 +39,14 @@ export const ORCHESTRATION_PEER_MAIL_RETURN_METHOD = defineOrchestrationMethod({
       }
       const payload = PeerMailRelayPayload.safeParse(safeJson(item.payload))
       if (payload.success) {
-        const stored = storePeerReply(runtime, db, conversation, item.messageId, payload.data, own)
+        const stripBotIdentity = workspaceTeammateOf(ctx) !== null
+        const stored = storePeerReply(runtime, db, conversation, item.messageId, payload.data, {
+          verifiedHostId:
+            !stripBotIdentity && conversation.environment_id
+              ? clientEnvironmentParts(conversation.environment_id)?.installationId
+              : undefined,
+          stripBotIdentity
+        })
         if (stored) {
           returned = true
           runtime.notifyMessageArrived(stored.to_handle, stored.type)

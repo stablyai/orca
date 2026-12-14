@@ -28,8 +28,6 @@ const PullParams = lazyZodSchema(() => z.record(z.string(), z.unknown()))
 // The asker is a chat on the server; Docs is a bot on this computer.
 export const ASKER = `orca_session_id:${RANGER_THREAD}`
 export const DOCS_HOME = `orca_session_id:${DOCS_CHAT}`
-export const BLOCKED =
-  "Alice's Mac doesn't let agents on Build Box message its bots. The owner can turn it on in Settings → Bots → Messages from other computers."
 
 type Side = { db: OrchestrationDb; runtime: OrcaRuntimeService; dispatcher: RpcDispatcher }
 
@@ -98,8 +96,6 @@ export function usePairedServerRig() {
     vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
     vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
     vi.spyOn(runtime, 'listAutomationRuns').mockReturnValue([])
-    // Each side is its own Orca; the real read goes to disk and outlives a test's database.
-    vi.spyOn(runtime, 'readStoreInstallationId').mockResolvedValue(`install_${name}`)
     runtime.setOrchestrationDb(db)
     return {
       db,

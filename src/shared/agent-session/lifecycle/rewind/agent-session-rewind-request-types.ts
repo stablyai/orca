@@ -61,7 +61,7 @@ export type AgentSessionRewindInput = {
   /** Captures the issuing view visit; the returned check says whether it still shows. */
   capturePresentation: () => () => boolean
   /** Puts the discarded message back after whatever is typed; absent where there is no composer. */
-  returnToComposer?: (itemId: string, blocks: AgentJournalMessageItem['blocks']) => void
+  returnToComposer?: (itemId: string, message: AgentJournalMessageItem) => void
   /** Called once the discarded message is back in the composer. */
   onMessageReturned?: () => void
   /** Whether the view is shown, and so reading; absent means shown. */

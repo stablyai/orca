@@ -1,6 +1,14 @@
+import { isSafeGitRefName } from '../../../shared/git/status/git-status-upstream-ref'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
-import type { LocalGitExecOptions } from '../../git/refs/resolution/repo-default-base-ref'
 import { withRepositoryGitCause } from '../../git/repository-git-cause'
+import {
+  gitExecOptions,
+  type LocalGitExecOptions
+} from '../../git/refs/resolution/repo-default-base-ref'
+import {
+  readSignedCachedRemoteNames,
+  rememberSignedRemoteNames
+} from '../../git/remotes/remote-name-listing'
 import type { RemoteTrackingBase } from './runtime-remote-fetch-controller'
 
 export async function resolveRemoteTrackingBase(
@@ -15,20 +23,42 @@ export async function resolveRemoteTrackingBase(
   const shortBaseBranch = baseBranch.startsWith(remoteRefPrefix)
     ? baseBranch.slice(remoteRefPrefix.length)
     : baseBranch
-  if (shortBaseBranch.indexOf('/') <= 0 || shortBaseBranch.endsWith('/')) {
+  if (
+    shortBaseBranch.indexOf('/') <= 0 ||
+    shortBaseBranch.endsWith('/') ||
+    !isSafeGitRefName(`${remoteRefPrefix}${shortBaseBranch}`)
+  ) {
     return null
   }
   try {
-    const { stdout } = await withRepositoryGitCause(
+    const listingOptions = {
+      ...(gitOptions.wslDistro ? { wslDistro: gitOptions.wslDistro } : {}),
+      ...(gitOptions.admissionTier ? { admissionTier: gitOptions.admissionTier } : {})
+    }
+    const { remotes: cached, configSignature } = await readSignedCachedRemoteNames(
       repoPath,
-      gitOptions,
-      { family: 'refs', reason: 'remote-probe', cache: 'uncached' },
-      () => gitExecFileAsync(['remote'], { cwd: repoPath, ...gitOptions })
+      listingOptions
     )
-    const remote = stdout
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
+    let remotes: string[]
+    if (cached !== null) {
+      remotes = cached
+    } else {
+      if (gitOptions.canStart && !gitOptions.canStart()) {
+        return null
+      }
+      const { stdout } = await withRepositoryGitCause(
+        repoPath,
+        gitOptions,
+        { family: 'refs', reason: 'remote-probe', cache: 'miss' },
+        () => gitExecFileAsync(['remote'], gitExecOptions(repoPath, gitOptions))
+      )
+      remotes = stdout
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+      await rememberSignedRemoteNames(repoPath, remotes, configSignature, listingOptions)
+    }
+    const remote = remotes
       .filter((candidate) => shortBaseBranch.startsWith(`${candidate}/`))
       .sort((a, b) => b.length - a.length)[0]
     if (!remote) {
