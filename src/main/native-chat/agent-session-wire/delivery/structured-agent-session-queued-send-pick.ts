@@ -149,7 +149,7 @@ export async function queuedSendAllPickRefusal(
 /** A manual Send's options: a pick's own, filtered for its agent, when Send switches to it;
  *  otherwise the card's turn options, as the queue reads them. A returned card's Retry takes the
  *  session's model and effort together, since a stale effort may not fit the new model. */
-function queuedSendOptions(
+export function queuedSendOptions(
   context: StructuredAgentSessionMutationContext,
   record: AgentSessionRecord | null,
   row: QueuedMessageRow,

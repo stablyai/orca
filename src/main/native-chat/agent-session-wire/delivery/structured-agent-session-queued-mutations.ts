@@ -27,8 +27,8 @@ import {
 import type { CommandReceiptResult } from '../../agent-session-journal/writing/command-receipt-schema'
 import { structuredQueueHold } from './structured-agent-session-queued-gate'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
+import * as steerAhead from './structured-agent-session-queued-steer-ahead'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { admitQueuedMessage } from './structured-agent-session-queued-mail'
 import { resumeStructuredQueue } from './structured-agent-session-queued-pause'
 import {
   mutateStructuredAgentSession,
@@ -163,19 +163,14 @@ export async function sendQueuedStructuredAgentMessage(
       }
       const submissionId = operationId
       try {
-        const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)
-        await ctx.journal.appendSubmission(
-          {
-            clientMessageId: submissionId,
-            origin: 'client',
-            payloadFingerprint: row.fingerprint,
-            body: row.body,
-            ...(prepared.options ? { options: prepared.options } : {}),
-            ...(prepared.targetSelection ? { targetSelection: prepared.targetSelection } : {}),
-            fence: ctx.fence,
-            handoverRecorded: true
-          },
-          { messageId, expect: row.state, ...(owed && { owed }) },
+        await steerAhead.handOverSteersAheadOfSend(context, ctx, record, work, row)
+        await steerAhead.handOverQueuedCard(
+          context,
+          ctx,
+          row,
+          row.state,
+          submissionId,
+          prepared,
           ctx.operationReceipt
         )
       } catch (error) {
