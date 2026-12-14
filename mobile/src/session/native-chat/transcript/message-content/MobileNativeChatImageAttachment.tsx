@@ -114,12 +114,22 @@ function ImageAttachmentContent({
   }, [hostReadFailed, imageSource])
   const uri = renderable ?? read?.uri
   const label = block.alt?.trim() || t('chat.nativeChatProse.attachedImage', 'Attached image')
+  // Never the host's path (another person's folders on a shared agent): the desktop's label.
+  const placeholder = `🖼 ${block.path ? mobileNativeChatImageLabel(block, t) : label}`
   if (hostPath && !read) {
-    return <View style={styles.imageThumb} accessibilityLabel={label} />
+    if (round === 0) {
+      return <View style={styles.imageThumb} accessibilityLabel={label} />
+    }
+    // A retry keeps the row's place and says it is working; the read can wait up to 15 s.
+    const loading = t('chat.nativeChatProse.imageLoading', 'Loading image…')
+    return (
+      <View accessible accessibilityLabel={`${label}. ${loading}`}>
+        <Text style={[styles.imageRef, { fontSize: TEXT_SIZE * fontScale }]}>{placeholder}</Text>
+        <Text style={styles.imageRetry}>{loading}</Text>
+      </View>
+    )
   }
   if (!uri) {
-    // Never the host's path (another person's folders on a shared agent): the desktop's label.
-    const placeholder = `🖼 ${block.path ? mobileNativeChatImageLabel(block, t) : label}`
     const retry = hostPath
       ? () => setRound((value) => value + 1)
       : failedDirect
