@@ -1,5 +1,6 @@
 import { useContext, useMemo } from 'react'
 import { queuedMessageCardLine } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
+import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 import type { MobileNativeChatOfflineQueue as Queue } from '../../composer/delivery/use-mobile-native-chat-offline-sends'
@@ -10,9 +11,11 @@ const PAUSED = { reason: 'failed' } as const
 
 /** Messages sent while the desktop was out, drawn as today's queued box: they go when it's back. */
 export function MobileNativeChatOfflineQueue({
-  queue
+  queue,
+  agent
 }: {
   queue: Queue
+  agent?: string | null
 }): React.JSX.Element | null {
   const t = useMobileTranslation()
   const { hostName } = useContext(MobileNativeChatNoticeContext)
@@ -23,6 +26,13 @@ export function MobileNativeChatOfflineQueue({
   const cards = useMemo(
     () =>
       sends.map((send, position): MobileQueuedMessageCard => {
+        const prior = sends
+          .slice(0, position)
+          .reduce<string | undefined>((a, p) => p.targetSelection?.agent ?? a, agent ?? undefined)
+        const switchesTo =
+          send.targetSelection?.agent && send.targetSelection.agent !== prior
+            ? send.targetSelection.agent
+            : undefined
         const behindPaused = sends.slice(0, position).some((ahead) => ahead.paused)
         const images = send.images.map((image) => ({
           type: 'image-ref' as const,
@@ -34,20 +44,25 @@ export function MobileNativeChatOfflineQueue({
             ? t('chat.offlineQueue.failed', "Couldn't send — tap Send to retry")
             : send.paused === 'closed'
               ? t('chat.offlineQueue.closed', 'Not sent before Orca closed')
-              : offline
-                ? hostName
-                  ? t('chat.offlineQueue.waitingFor', 'Sends when {{host}} is back', {
-                      host: hostName
-                    })
-                  : t('chat.offlineQueue.waiting', 'Sends when the desktop is back')
-                : behindPaused
-                  ? t('chat.offlineQueue.behind', 'Waiting — a message ahead needs attention')
-                  : null
+              : switchesTo
+                ? t('session.queuedMessageCardRow.switchesTo', 'Switches to {{agent}}', {
+                    agent: mobileTuiAgentLabel(switchesTo)
+                  })
+                : offline
+                  ? hostName
+                    ? t('chat.offlineQueue.waitingFor', 'Sends when {{host}} is back', {
+                        host: hostName
+                      })
+                    : t('chat.offlineQueue.waiting', 'Sends when the desktop is back')
+                  : behindPaused
+                    ? t('chat.offlineQueue.behind', 'Waiting — a message ahead needs attention')
+                    : null
         return {
           messageId: send.id,
           position,
           text: send.text,
           ...(images.length > 0 ? { images } : {}),
+          ...(switchesTo ? { switchesTo } : {}),
           state: 'waiting',
           hold: send.paused ? 'paused' : 'turn',
           // Its own Send can't reach the desktop yet.
@@ -59,7 +74,7 @@ export function MobileNativeChatOfflineQueue({
           caption
         }
       }),
-    [hostName, offline, ready, sends, t]
+    [agent, hostName, offline, ready, sends, t]
   )
   if (cards.length === 0) {
     return null

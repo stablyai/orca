@@ -318,7 +318,7 @@ export function MobileNativeChatView({
       <MobileNativeChatSendErrorBanner message={banner} onDismiss={onDismissSendError} />
       <MobileNativeChatQueueAbovePromptContext value={promptShown}>
         {trayContent}
-        <MobileNativeChatOfflineQueue queue={offlineQueue} />
+        <MobileNativeChatOfflineQueue queue={offlineQueue} agent={agent} />
       </MobileNativeChatQueueAbovePromptContext>
       {workerApproval.card}
       <MobileNativeChatPromptCard
