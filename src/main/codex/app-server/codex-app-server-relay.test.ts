@@ -36,6 +36,8 @@ describe('codexRelayKeepFor launchNote round-trip', () => {
 
     const sameTools = codexKeptLaunchOutgrown(fakeReattachedChild(launchNote), toolsKey)
     expect(await sameTools(false, async () => false)).toBeUndefined()
+    expect(await sameTools(false, async () => true, true)).toBe(false)
+    expect(await sameTools(false, async () => false, true)).toBe(true)
 
     const changedTools = codexKeptLaunchOutgrown(fakeReattachedChild(launchNote), 'other-key')
     expect(await changedTools(false, async () => false)).toBe(true)

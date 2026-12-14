@@ -152,6 +152,7 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   /** CODEX_HOME this app-server launched under. */
   codexHome?: string | null
   connection: CodexAppServerConnection
+  externalLoginChanged?: () => Promise<boolean>
   ended: boolean
   /** First observed child exit survives rejected settlement admission. */
   exitObservedAt?: number
