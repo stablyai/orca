@@ -156,7 +156,9 @@ export function validateNewTabEntryRelativePath(
     )
   }
 
-  if (segments.some((segment) => segment === '.' || segment === '..')) {
+  // Why: either slash still marks `.`, `..` and `~`, so a typed `.\dir\file` keeps opening dir/file.
+  const parts = trimmed.split(/[\\/]/)
+  if (parts.some((part) => part === '.' || part === '..')) {
     throw new Error(
       t(
         'auto.components.tab.bar.tabCreateEntryPath.filePathsCannotContainDotSegments',
@@ -164,7 +166,7 @@ export function validateNewTabEntryRelativePath(
       )
     )
   }
-  if (segments.some((segment) => segment === '~')) {
+  if (parts.some((part) => part === '~')) {
     throw new Error(
       t(
         'auto.components.tab.bar.tabCreateEntryPath.filePathsCannotContainTildeSegments',
