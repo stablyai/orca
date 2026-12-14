@@ -8,6 +8,7 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import { workspaceIdentityOf } from '../../../shared/window-ownership/window-claims'
+import type { LoadedWorkspaceLayoutRead } from '../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import {
   LAYOUT_INTENTS_RUNTIME_CAPABILITY,
   LAYOUT_REMOTE_CLIENT_CAPABILITY
@@ -64,6 +65,20 @@ function managerFor(snapshot: RuntimeHostStatusSnapshot): RemoteServerLayoutMana
   return manager
 }
 
+const MIRRORED_PARTITION: LoadedWorkspaceLayoutRead = {
+  layout: { hostId: HOST_ID, workspaces: { [WS]: { worktreeId: WS, groups: [], tabs: [] } } },
+  desktopView: {
+    activeRepoId: null,
+    activeWorktreeId: null,
+    activeTabId: null,
+    groups: {},
+    lastFocusedAt: {},
+    panes: {},
+    editorDrafts: {}
+  },
+  facts: { tabLabels: {}, terminalRows: {}, scrollback: {}, browserTabs: {} }
+}
+
 /** `mirrored`: main holds a legacy mirror of the workspace's layout, without the requested tab or group. */
 function ownershipFor(
   manager: RemoteServerLayoutManager,
@@ -77,10 +92,7 @@ function ownershipFor(
       ...splitWorkspaceLayoutPort({
         ownership: service,
         sessionHostOf: () => LOCAL_EXECUTION_HOST_ID,
-        readPartition: () =>
-          mirrored
-            ? ({ layout: { workspaces: { [WS]: { groups: [], tabs: [] } } } } as never)
-            : null,
+        readPartition: () => (mirrored ? MIRRORED_PARTITION : null),
         remoteLayouts: () => manager,
         resolveWorkspace: (key) => workspaceIdentityOf(HOST_ID, key),
         apply: async () => ({ ok: false, code: 'workspace_not_found' })
