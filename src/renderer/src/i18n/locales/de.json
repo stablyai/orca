@@ -2909,7 +2909,6 @@
         "failedCount": "{{value0}} fehlgeschlagen",
         "failed": "Fehlgeschlagen",
         "retryAll": "Alle wiederholen",
-        "manualHelp": "Manuelles Update für {{name}}",
         "updateAllNarrow": "Alle",
         "retryAllNarrow": "Wiederholen"
       },
@@ -15838,7 +15837,11 @@
           "keyStoredOnHostHelp": "Auf {{host}} gespeichert und von dort nur zur Aktualisierung der Nutzung an die ausgewählte Website gesendet. Hat Vorrang vor der ZCode-CLI-Anmeldung.",
           "usingCliOnHostHelp": "Orca liest den ausgewählten Coding Plan aus der Zugangsdatenablage der ZCode-CLI auf {{host}}. Unten einen API-Schlüssel speichern, um den Tarif stattdessen dort zu verknüpfen.",
           "notConfiguredOnHostHelp": "Unten den API-Schlüssel des Tarifs speichern oder auf {{host}} mit der ZCode-CLI anmelden.",
-          "keyOnHostDescription": "Den API-Schlüssel von der Seite „API Keys“ der ausgewählten Konsole einfügen. Er wird auf {{host}} gespeichert und von dort nur zur Aktualisierung der Nutzung an diese Website gesendet."
+          "keyOnHostDescription": "Den API-Schlüssel von der Seite „API Keys“ der ausgewählten Konsole einfügen. Er wird auf {{host}} gespeichert und von dort nur zur Aktualisierung der Nutzung an diese Website gesendet.",
+          "keyStoredOnHostHelpNoName": "Auf dem entfernten Server gespeichert und von dort nur zur Aktualisierung der Nutzung an die ausgewählte Website gesendet. Hat Vorrang vor der ZCode-CLI-Anmeldung.",
+          "usingCliOnHostHelpNoName": "Orca liest den ausgewählten Coding Plan aus der Zugangsdatenablage der ZCode-CLI auf dem entfernten Server. Unten einen API-Schlüssel speichern, um den Tarif stattdessen dort zu verknüpfen.",
+          "notConfiguredOnHostHelpNoName": "Unten den API-Schlüssel des Tarifs speichern oder auf dem entfernten Server mit der ZCode-CLI anmelden.",
+          "keyOnHostDescriptionNoName": "Den API-Schlüssel von der Seite „API Keys“ der ausgewählten Konsole einfügen. Er wird auf dem entfernten Server gespeichert und von dort nur zur Aktualisierung der Nutzung an diese Website gesendet."
         },
         "deltaMove": {
           "action": "Neue Projekte verschieben…",
@@ -15944,10 +15947,16 @@
           "unreachableNoName": "Der entfernte Server konnte nicht erreicht werden. Daher ist unbekannt, ob dort ein Schlüssel gespeichert ist.",
           "sealedElsewhereForgettableNoName": "Von einer anderen Orca-App auf dem entfernten Server gespeichert und für diese App nicht lesbar. In jener App ändern oder hier vergessen.",
           "unreadableKeyNoName": "Orca auf dem entfernten Server kann den gespeicherten Schlüssel nicht lesen. Den Schlüssel ersetzen oder entfernen.",
-          "miniMaxApiKeyDescription": "Den API-Schlüssel aus der MiniMax-Konsole → API keys einfügen. Er wird auf {{host}} gespeichert und von dort zur Aktualisierung der Nutzung an den ausgewählten MiniMax-Endpunkt gesendet. Der API-Schlüssel hat Vorrang vor dem Cookie."
+          "miniMaxApiKeyDescription": "Den API-Schlüssel aus der MiniMax-Konsole → API keys einfügen. Er wird auf {{host}} gespeichert und von dort zur Aktualisierung der Nutzung an den ausgewählten MiniMax-Endpunkt gesendet. Der API-Schlüssel hat Vorrang vor dem Cookie.",
+          "storedOnHostNoName": "Auf dem entfernten Server gespeichert",
+          "miniMaxStorageNoName": "Auf dem entfernten Server gespeichert und von dort zur Aktualisierung der Nutzung an den ausgewählten MiniMax-Endpunkt gesendet.",
+          "cookieNeedsDesktopNoName": "Auf dem entfernten Server gibt es keine Orca-Desktop-App, die einen Sitzungs-Cookie senden könnte. Stattdessen einen API-Schlüssel speichern.",
+          "cookieNeedsDesktopLocal": "Sitzungs-Cookies können nur aus der Orca-Desktop-App gesendet werden. Stattdessen einen API-Schlüssel speichern.",
+          "miniMaxApiKeyDescriptionNoName": "Den API-Schlüssel aus der MiniMax-Konsole → API keys einfügen. Er wird auf dem entfernten Server gespeichert und von dort zur Aktualisierung der Nutzung an den ausgewählten MiniMax-Endpunkt gesendet. Der API-Schlüssel hat Vorrang vor dem Cookie."
         },
         "useUsageHostSettings": {
-          "updateFailed": "Die Einstellung auf {{host}} konnte nicht aktualisiert werden."
+          "updateFailed": "Die Einstellung auf {{host}} konnte nicht aktualisiert werden.",
+          "updateFailedNoName": "Die Einstellung auf dem entfernten Server konnte nicht aktualisiert werden."
         },
         "nodeDistMirrorDialog": {
           "action": "Node.js-Spiegelserver verwenden…",

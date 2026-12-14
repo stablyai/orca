@@ -98,7 +98,7 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
   if (/class/.test(parentType)) {
     return 'class'
   }
-  if (/(?:^|_)struct|record/.test(parentType)) {
+  if (/(?:^|_)(?:struct|union)|record/.test(parentType)) {
     return 'struct'
   }
   if (/enum/.test(parentType)) {

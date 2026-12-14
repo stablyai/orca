@@ -2926,7 +2926,8 @@
         "retryAll": "Retry all",
         "updateAllNarrow": "Update all",
         "retryAllNarrow": "Retry all",
-        "manualHelp": "Manual update for {{name}}",
+        "manualHelpIcon": "About manual update",
+        "howToUpdate": "How to update",
         "updatingCount": "{{value0}} updating",
         "failedCount": "{{value0}} failed",
         "failed": "Failed"
@@ -5889,7 +5890,9 @@
           "linearViewNotFound": "Saved Linear view was not found.",
           "linearViewRestoreFailed": "Failed to restore saved Linear view."
         },
-        "shownCount_one": "{{count}} shown"
+        "shownCount_one": "{{count}} shown",
+        "gitlabSearchIssues": "Search GitLab issues or #123",
+        "gitlabSearchMrs": "Search GitLab merge requests"
       },
       "Terminal": {
         "73768427cf": "Close",
@@ -14937,7 +14940,7 @@
           "updated": "Updated",
           "failed": "Update failed",
           "nodeServerHelp": "Install the newer Orca release on the server, then restart orca serve.",
-          "oldOrcadUpdateHelp": "Update {{name}} once on the server. After that you can update it from here.",
+          "oldOrcadUpdateHelp": "This server is on an older version that doesn't support cross-machine updates. Update it once on the server itself, then you can update it from here.",
           "updaterNotStartedHelp": "Orca on this server has not started its updater. Restart Orca there and check again, or update it on the server.",
           "headlessServeHelp": "This server runs orca serve without an update supervisor. Update Orca on the server, then restart its service.",
           "systemPackageHelp": "Update Orca on the server with its package manager, for example apt or dnf for a .deb or .rpm.",

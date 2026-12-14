@@ -2909,7 +2909,6 @@
         "failedCount": "{{value0}} 個失敗",
         "failed": "失敗",
         "retryAll": "全部重試",
-        "manualHelp": "手動更新 {{name}}",
         "updateAllNarrow": "全部更新",
         "retryAllNarrow": "全部重試"
       },
@@ -15841,7 +15840,11 @@
           "keyStoredOnHostHelp": "儲存在 {{host}} 上，僅會從該主機傳送至所選網站以重新整理用量，並優先於 ZCode CLI 的登入狀態使用。",
           "usingCliOnHostHelp": "Orca 會從 {{host}} 上的 ZCode CLI 憑證儲存區讀取所選的 Coding Plan。也可在下方儲存 API 金鑰，改以此方式在該主機上連結方案。",
           "notConfiguredOnHostHelp": "在下方儲存方案的 API 金鑰，或在 {{host}} 上使用 ZCode CLI 登入。",
-          "keyOnHostDescription": "貼上所選主控台「API 金鑰」頁面中的 API 金鑰。儲存在 {{host}} 上，僅會從該主機傳送至該網站以重新整理用量。"
+          "keyOnHostDescription": "貼上所選主控台「API 金鑰」頁面中的 API 金鑰。儲存在 {{host}} 上，僅會從該主機傳送至該網站以重新整理用量。",
+          "keyStoredOnHostHelpNoName": "儲存在遠端伺服器上，僅會從該伺服器傳送至所選網站以重新整理用量，並優先於 ZCode CLI 的登入狀態使用。",
+          "usingCliOnHostHelpNoName": "Orca 會從遠端伺服器上的 ZCode CLI 憑證儲存區讀取所選的 Coding Plan。也可在下方儲存 API 金鑰，改以此方式在該伺服器上連結方案。",
+          "notConfiguredOnHostHelpNoName": "在下方儲存方案的 API 金鑰，或在遠端伺服器上使用 ZCode CLI 登入。",
+          "keyOnHostDescriptionNoName": "貼上所選主控台「API 金鑰」頁面中的 API 金鑰。儲存在遠端伺服器上，僅會從該伺服器傳送至該網站以重新整理用量。"
         },
         "deltaMove": {
           "action": "遷移新專案…",
@@ -15947,10 +15950,16 @@
           "unreachableNoName": "無法連線至遠端伺服器，因此無法確認該伺服器是否已儲存金鑰。",
           "sealedElsewhereForgettableNoName": "由遠端伺服器上的另一個 Orca 應用程式儲存，目前的應用程式無法讀取。請在該應用程式中變更，或在此移除。",
           "unreadableKeyNoName": "遠端伺服器上的 Orca 無法讀取已儲存的金鑰。請更換或移除此金鑰。",
-          "miniMaxApiKeyDescription": "請貼上 MiniMax 主控台 → API keys 中的 API 金鑰。金鑰會儲存在 {{host}}，更新用量時會從該主機傳送至所選的 MiniMax 端點。API 金鑰的優先順序高於 Cookie。"
+          "miniMaxApiKeyDescription": "請貼上 MiniMax 主控台 → API keys 中的 API 金鑰。金鑰會儲存在 {{host}}，更新用量時會從該主機傳送至所選的 MiniMax 端點。API 金鑰的優先順序高於 Cookie。",
+          "storedOnHostNoName": "已儲存在遠端伺服器上",
+          "miniMaxStorageNoName": "儲存在遠端伺服器上，更新用量時會從該伺服器傳送至所選的 MiniMax 端點。",
+          "cookieNeedsDesktopNoName": "遠端伺服器上沒有可傳送工作階段 Cookie 的 Orca 桌面應用程式。請改為儲存 API 金鑰。",
+          "cookieNeedsDesktopLocal": "工作階段 Cookie 只能從 Orca 桌面應用程式傳送。請改為儲存 API 金鑰。",
+          "miniMaxApiKeyDescriptionNoName": "請貼上 MiniMax 主控台 → API keys 中的 API 金鑰。金鑰會儲存在遠端伺服器上，更新用量時會從該伺服器傳送至所選的 MiniMax 端點。API 金鑰的優先順序高於 Cookie。"
         },
         "useUsageHostSettings": {
-          "updateFailed": "無法更新 {{host}} 上的設定。"
+          "updateFailed": "無法更新 {{host}} 上的設定。",
+          "updateFailedNoName": "無法更新遠端伺服器上的設定。"
         },
         "nodeDistMirrorDialog": {
           "action": "使用 Node.js 鏡像站…",
