@@ -133,6 +133,7 @@ it('keeps relay replay outside the writes in this acquisition while exact receip
       })
   )
   const receive = codexAcquisitionNotificationHandler({
+    observeRealtime: undefined,
     acquisition,
     sessionId: 'chat',
     dispatchEchoes: echoes,

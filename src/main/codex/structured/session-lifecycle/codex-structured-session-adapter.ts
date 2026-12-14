@@ -44,7 +44,7 @@ import { openCodexStart } from './codex-structured-start-verdict'
 import { CodexComposerPredictions } from '../turns/codex-composer-predictions'
 import { codexHoldsLiveProviderProcess } from './codex-live-provider-process'
 import { prepareCodexSessionDelete } from './codex-structured-session-close'
-import { codexRewindsForgettingVoice } from './codex-structured-rewind-voice'
+import { codexRewindsForgettingVoice as bindRewind } from './codex-structured-rewind-voice'
 import { CodexRealtimeVoice } from '../realtime/codex-realtime-voice'
 
 export class CodexStructuredSessionAdapter implements SessionAdapter {
@@ -267,16 +267,8 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
 
   awaitStoppedRequestEnd = requestEndWait.codexStoppedRequestEndWait(this.sessions)
 
-  rewindSupport: NonNullable<SessionAdapter['rewindSupport']> = (sessionId) =>
-    this.sessions.get(sessionId)?.historyMode === 'legacy'
-      ? { supported: false, reason: 'history-not-paginated' }
-      : { supported: true }
-
-  private readonly rewinds = codexRewindsForgettingVoice(
-    this.sessions,
-    this.voice,
-    () => this.deps.requestTimeoutMs
-  )
+  private readonly rewinds = bindRewind(this.sessions, this.voice, () => this.deps.requestTimeoutMs)
+  rewindSupport = this.rewinds.support
   prepareRewind: NonNullable<SessionAdapter['prepareRewind']> = this.rewinds.prepare
   rewind: NonNullable<SessionAdapter['rewind']> = this.rewinds.rewind
   recoverRewind: NonNullable<SessionAdapter['recoverRewind']> = this.rewinds.recover
@@ -302,8 +294,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     )
   }
 
-  startVoiceConversation: NonNullable<SessionAdapter['startVoiceConversation']> =
-    this.rewinds.startVoice
+  startVoiceConversation = this.rewinds.startVoice
   listVoiceConversationVoices = (sessionId: string) =>
     this.voice.listVoices(this.sessions.get(sessionId))
   confirmIdle = (sessionId: string) => this.voice.confirmIdle(sessionId)

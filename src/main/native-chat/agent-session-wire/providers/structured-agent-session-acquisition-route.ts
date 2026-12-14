@@ -168,3 +168,26 @@ export function acknowledgeSessionRouteRelease(
     routes.delete(sessionId)
   }
 }
+
+/** A resting chat has no live child and cannot service a voice attempt here. */
+export function routeVoiceConversation(
+  owner: StructuredAgentSessionAdapter | null,
+  input: Parameters<NonNullable<StructuredAgentSessionAdapter['startVoiceConversation']>>[0]
+) {
+  if (!owner?.startVoiceConversation) {
+    input.emit({ type: 'refused', reason: owner ? 'unsupported' : 'not-running' })
+    return { stop: () => {} }
+  }
+  return owner.startVoiceConversation(input)
+}
+
+export function routeReadOptions(
+  owner: StructuredAgentSessionAdapter,
+  input: Parameters<NonNullable<StructuredAgentSessionAdapter['readOptions']>>[0]
+) {
+  const reader = owner.readOptions
+  if (!reader) {
+    throw new Error(`structured session ${input.sessionId} does not report options`)
+  }
+  return reader(input)
+}

@@ -99,7 +99,7 @@ it('falls back to the newest turns, oldest first, when Codex cannot list the tim
       }
     },
     notify: () => {},
-    respond: () => {},
+    respond: () => true,
     respondWithError: () => {},
     close: async () => true
   } satisfies CodexAppServerConnection

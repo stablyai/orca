@@ -78,6 +78,7 @@ export function codexTurn(
       })
   }
   const receive = codexAcquisitionNotificationHandler({
+    observeRealtime: undefined,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these frames read no acquisition settings.
     acquisition: {} as never,
     sessionId: 'chat-1',

@@ -38,7 +38,7 @@ export function fakeCodex(routes: Record<string, Route> = {}): {
         return route ? route(params) : {}
       },
       notify: () => {},
-      respond: () => {},
+      respond: () => true,
       respondWithError: () => {},
       close: async () => {
         if (!connection.closed) {

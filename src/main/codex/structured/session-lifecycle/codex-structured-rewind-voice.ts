@@ -7,7 +7,7 @@ import { recoverCodexRewindAtStart } from './codex-structured-start-verdict'
 type Adapter = Required<
   Pick<
     StructuredAgentSessionAdapter,
-    'prepareRewind' | 'rewind' | 'recoverRewind' | 'startVoiceConversation'
+    'rewindSupport' | 'prepareRewind' | 'rewind' | 'recoverRewind' | 'startVoiceConversation'
   >
 >
 
@@ -18,6 +18,7 @@ export function codexRewindsForgettingVoice(
   voice: Pick<CodexRealtimeVoice, 'forget' | 'start'>,
   timeoutMs: () => number | undefined
 ): {
+  support: Adapter['rewindSupport']
   prepare: Adapter['prepareRewind']
   rewind: Adapter['rewind']
   recover: Adapter['recoverRewind']
@@ -44,6 +45,10 @@ export function codexRewindsForgettingVoice(
     }
   }
   return {
+    support: (id) =>
+      sessions.get(id)?.historyMode === 'legacy'
+        ? { supported: false, reason: 'history-not-paginated' }
+        : { supported: true },
     // A refused preflight changes nothing, so the call and what it heard stay.
     prepare: async (input) => {
       const admission = await prepareCodexRewind(

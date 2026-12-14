@@ -43,7 +43,7 @@ function fakeConnection(
       return method === 'thread/timeline/list' ? timeline() : {}
     },
     notify: () => {},
-    respond: () => {},
+    respond: () => true,
     respondWithError: () => {},
     close: async () => true
   } satisfies CodexAppServerConnection

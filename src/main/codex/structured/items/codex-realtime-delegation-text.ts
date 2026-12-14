@@ -1,3 +1,5 @@
+import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
+
 // Codex's voice model hands speech to the thread wrapped in <realtime_delegation> (codex-rs
 // core/src/context/realtime_delegation.rs), and Codex's contextual-fragment filter does not hide it.
 // The parsing follows the Codex TUI's realtime_delegation_input.
@@ -24,4 +26,18 @@ export function codexRealtimeDelegationInput(text: string): string | null {
     .replaceAll('&lt;', '<')
     .replaceAll('&gt;', '>')
     .replaceAll('&amp;', '&')
+}
+
+export function restoreVoiceRequest(
+  itemType: string,
+  blocks: NativeChatBlock[]
+): NativeChatBlock[] {
+  const only = blocks.length === 1 ? blocks[0] : undefined
+  // Live hand-offs never become user rows (those come from Orca's sends); restored ones read as the
+  // request the voice model handed over, not as XML.
+  const handedOff =
+    itemType === 'userMessage' && only?.type === 'text'
+      ? codexRealtimeDelegationInput(only.text)
+      : null
+  return handedOff === null ? blocks : [{ type: 'text', text: handedOff }]
 }
