@@ -1,10 +1,6 @@
-import { OrcaRuntimeWithRestartAgentPaneInPlace } from './restart-agent-pane-in-place'
+import { OrcaRuntimeWithClaudePaneEvidence, type ClaudePane } from './claude-pane-evidence'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
-import {
-  normalizeAgentProviderSession,
-  type AgentProviderSessionMetadata
-} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import {
   claudeLaunchAccountId,
   isClaudePaneOnAccount,
@@ -25,26 +21,19 @@ import type {
 } from '../../../../shared/agent-accounts/managed-account-types'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 
-type ClaudePane = {
-  pty: RuntimePtyWorktreeRecord
-  paneKey: string
-  session: AgentProviderSessionMetadata | null
+type ClaudePaneRestart = ClaudePane & {
+  session: AgentProviderSessionMetadata
+  /** Moved under Ask only because it was idle: it must still be idle when stopped. */
+  whileIdle?: true
 }
-type ClaudePaneRestart = ClaudePane & { session: AgentProviderSessionMetadata }
 
 /** The host moves its own running Claude terminals when its account switches: all of them on a host
  *  with no window (serve, orcad), and on a desktop the ones its window doesn't hold. */
-export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRuntimeWithRestartAgentPaneInPlace {
+export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRuntimeWithClaudePaneEvidence {
   private claudePanePlans: Promise<unknown> = Promise.resolve()
   private claudePaneRestarts: Promise<unknown> = Promise.resolve()
   /** Panes queued or mid-restart; their new terminal takes whatever account is selected then. */
   private readonly restartingClaudePanes = new Set<string>()
-  /** Panes this host restarted, until their own status row names the conversation again. */
-  protected readonly restartedClaudePanes = new Map<
-    string,
-    /** `undefined`: switches kept landing while it restarted, so its account is unknown. */
-    { session: AgentProviderSessionMetadata; accountId: string | null | undefined }
-  >()
   /** Bumped by every switch, so a restart can tell its spawn may have read another selection. */
   protected claudeSelectionEpoch = 0
   /** The last switch that left panes running under Ask, for its answer to restart them. */
@@ -111,7 +100,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     onlyPtyIds?: ReadonlySet<string>
   ): Promise<
     | {
-        summary: ClaudeHostRunningSessionsMove
+        summary: ClaudeHostRunningSessionsMove | undefined
         restart: ClaudePaneRestart[]
       }
     | undefined
@@ -166,14 +155,20 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
         notMoved += 1
         continue
       }
+      // A desktop's idle unheld pane moves under Ask like the window's own idle panes; a busy one waits for an answer.
+      const whileIdle =
+        policy === 'ask' &&
+        this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID &&
+        onOutgoing &&
+        this.claudePaneIdleForAsk(pane.pty, pane.session.id)
       // Nobody here can answer Ask, and a restart stops a turn mid-work: only an explicit choice does that.
-      if (policy !== 'restart') {
+      if (policy !== 'restart' && !whileIdle) {
         notMoved += 1
         canRestart += 1
         canRestartPtyIds.add(pane.pty.ptyId)
         continue
       }
-      restart.push({ ...pane, session: pane.session })
+      restart.push({ ...pane, session: pane.session, ...(whileIdle && { whileIdle }) })
       this.restartingClaudePanes.add(pane.paneKey)
     }
     let askId: string | undefined
@@ -181,8 +176,10 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
       askId = String(hostSwitch)
       this.askedClaudeMove = { change, askId, ptyIds: canRestartPtyIds }
     }
-    const summary = buildClaudeHostMoveSummary(restart.length, notMoved, canRestart, askId)
-    return summary ? { summary, restart } : undefined
+    // Idle moves under Ask are silent: only an explicit restart reports its count.
+    const restarting = restart.filter((pane) => !pane.whileIdle).length
+    const summary = buildClaudeHostMoveSummary(restarting, notMoved, canRestart, askId)
+    return summary || restart.length > 0 ? { summary, restart } : undefined
   }
 
   /** This host's own live terminals with Claude evidence: a status row, a saved record or the launch. */
@@ -201,41 +198,11 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     return panes
   }
 
-  protected claudePaneOf(pty: RuntimePtyWorktreeRecord): ClaudePane | null {
-    const recorded = this.paneOfPty(pty).paneKey
-    // SSH relay, other servers' and WSL terminals keep their own logins.
-    if (pty.connectionId !== null || isRemoteRuntimePtyId(pty.ptyId) || pty.isWsl || !recorded) {
-      return null
-    }
-    const row = this.getAgentStatusRowsForPane(recorded).find(
-      (candidate) => candidate.agentType === 'claude'
-    )
-    if (row?.structuredHost) {
-      return null
-    }
-    const record = this.getWorkspaceSessionForWorktree(pty.worktreeId)
-      ?.sleepingAgentSessionsByPaneKey?.[recorded]
-    const savedSession = record?.agent === 'claude' ? record.providerSession : undefined
-    const rowSession = normalizeAgentProviderSession(row?.providerSession)
-    // A launch-seeded row repeats the resumed session's old transcript; only a hook names the new folder.
-    if (rowSession && !row?.providerSessionOnly) {
-      this.restartedClaudePanes.delete(pty.ptyId)
-    }
-    const session =
-      this.restartedClaudePanes.get(pty.ptyId)?.session ??
-      rowSession ??
-      normalizeAgentProviderSession(savedSession)
-    if (!row && !session && pty.launchAgent !== 'claude' && pty.foregroundAgent !== 'claude') {
-      return null
-    }
-    return { pty, paneKey: `${pty.worktreeId}\0${recorded}`, session: session ?? null }
-  }
-
   private async restartClaudePanes(panes: readonly ClaudePaneRestart[]): Promise<void> {
-    for (const { pty, paneKey, session } of panes) {
+    for (const { pty, paneKey, session, whileIdle } of panes) {
       let requeued = false
       try {
-        requeued = await this.restartClaudePaneOnSelectedAccount(pty, paneKey, session)
+        requeued = await this.restartClaudePaneOnSelectedAccount(pty, paneKey, session, whileIdle)
       } catch (error) {
         console.warn('[runtime] could not move a running Claude terminal', {
           ptyId: pty.ptyId,
@@ -294,7 +261,8 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
   private async restartClaudePaneOnSelectedAccount(
     pty: RuntimePtyWorktreeRecord,
     paneKey: string,
-    session: AgentProviderSessionMetadata
+    session: AgentProviderSessionMetadata,
+    whileIdle?: true
   ): Promise<boolean> {
     let ptyId = pty.ptyId
     for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -302,8 +270,10 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
       const restarting = ptyId
       const result = await this.restartAgentPaneInPlace(
         restarting,
-        { agent: 'claude', providerSession: session },
-        () => this.claudePaneStillMoves(restarting, session, attempt > 0)
+        { agent: 'claude', providerSession: session, ...(whileIdle && { alreadyAtRest: true }) },
+        () => this.claudePaneStillMoves(restarting, session, attempt > 0 && !whileIdle),
+        // Typing, a new turn or a viewer that arrived during the awaits keeps it where it is.
+        (current) => !whileIdle || this.claudePaneIdleForAsk(current, session.id)
       )
       if (!result.ok) {
         // After a stop (create_failed) the pane shows a failed start; a view or Start resumes it.
@@ -331,7 +301,9 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
       return false
     }
     this.claudePaneRestarts = this.claudePaneRestarts.then(() =>
-      this.restartClaudePanes([{ pty: replaced, paneKey, session }])
+      this.restartClaudePanes([
+        { pty: replaced, paneKey, session, ...(whileIdle && { whileIdle }) }
+      ])
     )
     return true
   }
