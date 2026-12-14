@@ -9,7 +9,7 @@ import type { CrashReportBreadcrumbData } from '../../../shared/crash-reporting/
 import type { BotItemNumberOpen } from '@/components/bots/items/bot-item-open'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 
-export type BotDeepLinkOutcomeLog = 'opened' | 'missing' | 'cancelled' | 'failed'
+export type BotDeepLinkOutcomeLog = 'opened' | 'routed' | 'missing' | 'cancelled' | 'failed'
 
 export function logBotDeepLinkReceived(detail: CrashReportBreadcrumbData): void {
   recordRendererCrashBreadcrumb('bot_deep_link_received', detail)

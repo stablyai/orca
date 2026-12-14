@@ -38,7 +38,7 @@ function openBotLink(outcome: BotDeepLinkOutcome): void {
     if (
       bot &&
       routeBotOpen(bot, { kind: 'chat', sessionId, ...(itemId ? { itemId } : {}) }, (ok) =>
-        logBotDeepLinkOutcome('chat', ok ? 'opened' : 'failed', { sessionId })
+        logBotDeepLinkOutcome('chat', ok ? 'routed' : 'failed', { sessionId })
       )
     ) {
       return

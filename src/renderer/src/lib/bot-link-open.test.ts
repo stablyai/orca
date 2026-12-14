@@ -173,8 +173,8 @@ describe('bot deep-link open reliability', () => {
     expect(mocks.callRuntimeRpc).not.toHaveBeenCalledWith(
       expect.anything(),
       'bots.list',
-      expect.anything(),
-      expect.anything()
+      undefined,
+      expect.any(Object)
     )
     expect(mocks.openBotHome).toHaveBeenCalledWith(expect.objectContaining({ id: localBot.id }))
     expect(mocks.setRightSidebarTab).toHaveBeenCalledWith('bot-activity')
@@ -188,9 +188,38 @@ describe('bot deep-link open reliability', () => {
     expect(mocks.callRuntimeRpc).not.toHaveBeenCalledWith(
       expect.anything(),
       'bots.list',
-      expect.anything(),
-      expect.anything()
+      undefined,
+      expect.any(Object)
     )
+  })
+
+  it('refreshes the host once when a cached bot item was reassigned to an uncached owner bot', async () => {
+    const oldBot = makeBot('bot-old-1')
+    const newOwnerBot = makeBot('bot-new-2')
+    publishBots([oldBot], { threadReplies: true, webhooks: false }, LOCAL_EXECUTION_HOST_ID)
+
+    mocks.callRuntimeRpc.mockImplementation((_target: unknown, method: string) => {
+      if (method === 'bots.items.owner.show') {
+        return Promise.resolve({
+          item: { uid: 'uid-55', number: 55, owner: { botId: newOwnerBot.id } }
+        })
+      }
+      return Promise.resolve({ bots: [oldBot, newOwnerBot] })
+    })
+
+    await openBotLinkItem(oldBot.id, 55)
+
+    expect(mocks.callRuntimeRpc).toHaveBeenCalledWith(
+      { kind: 'local' },
+      'bots.list',
+      undefined,
+      expect.any(Object)
+    )
+    expect(mocks.openBotHome).toHaveBeenCalledWith(expect.objectContaining({ id: newOwnerBot.id }))
+    expect(
+      hasPendingBotItemOpenRequest({ hostId: LOCAL_EXECUTION_HOST_ID, id: newOwnerBot.id })
+    ).toBe(true)
+    expect(mocks.toastInfo).not.toHaveBeenCalled()
   })
 
   it('supersedes a stuck open on re-click of the same link without opening twice', async () => {

@@ -146,7 +146,7 @@ async function resolveBotLinkHome(
   link?: { conversation: LinkConversation; signal: AbortSignal; navigate: BotThreadNavigate }
 ): Promise<BotDeepLinkOutcomeLog | null> {
   const resolution = await resolveBotLinkCachedOrRefresh(botId, link?.signal)
-  if (!resolution) {
+  if (!resolution || link?.signal.aborted) {
     return 'cancelled'
   }
   switch (resolution.kind) {
@@ -183,7 +183,7 @@ async function resolveBotLinkHome(
       }
       if (
         routeBotOpen(bot, { kind: 'chat', sessionId }, (ok) =>
-          logBotDeepLinkOutcome('home', ok ? 'opened' : 'failed', { botId })
+          logBotDeepLinkOutcome('home', ok ? 'routed' : 'failed', { botId })
         )
       ) {
         return null
@@ -246,7 +246,7 @@ export function openBotLinkItem(botId: string, number: number): Promise<void> {
     [botId, 'item', number],
     async (signal, openPage) => {
       const resolution = await resolveBotLinkCachedOrRefresh(botId, signal)
-      if (!resolution) {
+      if (!resolution || signal.aborted) {
         return log('cancelled')
       }
       if (resolution.kind === 'missing') {
@@ -264,7 +264,7 @@ export function openBotLinkItem(botId: string, number: number): Promise<void> {
       }
       const { bot } = resolution.match
       if (
-        routeBotOpen(bot, { kind: 'itemNumber', number }, (ok) => log(ok ? 'opened' : 'failed'))
+        routeBotOpen(bot, { kind: 'itemNumber', number }, (ok) => log(ok ? 'routed' : 'failed'))
       ) {
         return
       }
