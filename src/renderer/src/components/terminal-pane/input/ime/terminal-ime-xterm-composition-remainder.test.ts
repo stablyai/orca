@@ -217,4 +217,39 @@ describe('xterm IME composition remainder overlay', () => {
     expect(readRemainder(compositionView)).toBe('hi')
     terminal.dispose()
   })
+
+  it('skips remainder rebuilds when sidebar cells past an alternate-buffer boundary tick, but rebuilds on border or editable edits', async () => {
+    const { terminal, textarea, compositionView } = openTerminal(60, 10)
+    await writeTerminal(terminal, '\x1b[?1049h\x1b[1;1Habcd│ ⠋\x1b[1;1H')
+    startPreedit(textarea, '가')
+
+    const remainder = compositionView.querySelector<HTMLElement>('.xterm-composition-remainder')
+    expect(remainder?.textContent).toBe('abcd')
+    if (!remainder) {
+      throw new Error('expected composition remainder element')
+    }
+
+    // Sentinel style detects whether _renderCompositionRemainder runs on subsequent updates.
+    remainder.style.fontWeight = '300'
+
+    // Mutating and extending sidebar cells strictly right of `│` must hit the bounded cache key.
+    await writeTerminal(terminal, '\x1b[1;6H ⠙ 12.9K (1%)\x1b[1;1H')
+    dispatchCompositionEvent(textarea, 'compositionupdate', '간')
+    expect(remainder.style.fontWeight).toBe('300')
+    expect(remainder.textContent).toBe('abcd')
+
+    // Mutating an editable cell left of `│` invalidates the bounded key and rebuilds.
+    await writeTerminal(terminal, '\x1b[1;3HX\x1b[1;1H')
+    dispatchCompositionEvent(textarea, 'compositionupdate', '강')
+    expect(remainder.style.fontWeight).toBe('normal')
+    expect(remainder.textContent).toBe('abXd')
+
+    // Removing the border `│` itself invalidates and extends the remainder past the old boundary.
+    remainder.style.fontWeight = '300'
+    await writeTerminal(terminal, '\x1b[1;5H_\x1b[1;1H')
+    dispatchCompositionEvent(textarea, 'compositionupdate', '가')
+    expect(remainder.style.fontWeight).toBe('normal')
+    expect(remainder.textContent).toBe('abXd_ ⠙ 12.9K (1%)')
+    terminal.dispose()
+  })
 })
