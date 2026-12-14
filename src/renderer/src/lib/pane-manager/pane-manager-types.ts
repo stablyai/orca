@@ -73,6 +73,8 @@ export type PaneManagerOptions = {
   ) => void
   withHoverFocus?: (focus: () => void) => void
   onLayoutChanged?: () => void
+  /** Wraps a pane's removal from the split tree, before the remaining panes are fitted. */
+  restructureWhileUnzoomed?: (restructure: () => void) => void
   // Temporarily bypass Electron webview pointers during pane drags or webviews steal the stream.
   onPaneDragActiveChange?: (active: boolean) => void
   resolveExternalPaneDropTarget?: PaneExternalDropResolver

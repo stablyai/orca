@@ -17,6 +17,10 @@ import {
   readRemoteTopodManagedStopTarget
 } from './topod-managed-remote-stop'
 import { stopIncumbentBehindTerminalBarrier } from './topod-rollback-terminal-barrier'
+import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
+
+const stopTranslate = () => getRuntimeDesktopSurface().translateNotification ?? englishTranslate
 
 export type TopodIdleRestartStop =
   | { state: 'retired'; version: string }
@@ -42,10 +46,16 @@ export async function stopIdleTopodForRestart(
   return await withTopodActivationLock(
     slot,
     (lock) => recountThenStop(slot, lock, counts),
-    (): TopodIdleRestartStop => ({
-      state: 'kept',
-      reason: 'An update, rollback or recovery holds this host; try again when it finishes.'
-    })
+    (): TopodIdleRestartStop => {
+      const translate = stopTranslate()
+      return {
+        state: 'kept',
+        reason: translate(
+          'settings.recoverServer.errors.busy',
+          'An update, rollback or recovery holds this host; try again when it finishes.'
+        )
+      }
+    }
   )
 }
 
@@ -58,7 +68,14 @@ async function recountThenStop(
   // Check the slot under the lock before asking that same runtime for a fence.
   const active = (await readTopodActivationRecord(slot)).active
   if (!active) {
-    return { state: 'kept', reason: 'This host has no activated Topo server.' }
+    const translate = stopTranslate()
+    return {
+      state: 'kept',
+      reason: translate(
+        'settings.recoverServer.errors.noActivatedServer',
+        'This host has no activated Topo server.'
+      )
+    }
   }
   const target = await readRemoteTopodManagedStopTarget(slot, active)
   if (target.state === 'refused') {
@@ -77,16 +94,23 @@ async function recountThenStop(
           liveRelays: census.liveRelays
         }
       }
+      const translate = stopTranslate()
       const otherWork =
         counts.refuseOtherWork?.(census) ??
         ((census.chatSessions ?? 0) > 0
-          ? 'Chats are running on this server. Close them before restarting it.'
+          ? translate(
+              'settings.recoverServer.errors.chatsRunning',
+              'Chats are running on this server. Close them before restarting it.'
+            )
           : target.fencedManagedStop && census.chatSessions !== 0
-            ? 'Topo could not verify that the server has no running chats. Retry when the host answers.'
+            ? translate(
+                'settings.recoverServer.errors.unverifiedRunningChats',
+                'Topo could not verify that the server has no running chats. Retry when the host answers.'
+              )
             : null)
       return otherWork === null ? null : { state: 'kept', reason: otherWork }
     },
-    stale: (): TopodIdleRestartStop => STALE_COUNT,
+    stale: (): TopodIdleRestartStop => staleCountResult(),
     stop: (stillFenced, deadline) =>
       stopRetiringIdleDaemon(
         slot,
@@ -103,9 +127,15 @@ async function recountThenStop(
   return 'refused' in fenced ? fenced.refused : fenced.stopped
 }
 
-const STALE_COUNT: TopodIdleRestartStop = {
-  state: 'kept',
-  reason: 'The terminal count went stale before the stop. Restart again.'
+function staleCountResult(): TopodIdleRestartStop {
+  const translate = stopTranslate()
+  return {
+    state: 'kept',
+    reason: translate(
+      'settings.recoverServer.errors.terminalCountStale',
+      'The terminal count went stale before the stop. Restart again.'
+    )
+  }
 }
 
 async function stopRetiringIdleDaemon(
@@ -118,14 +148,17 @@ async function stopRetiringIdleDaemon(
   switch (barrier.state) {
     case 'retired':
       return { state: 'retired', version: request.version }
-    case 'unproven':
+    case 'unproven': {
+      const translate = stopTranslate()
       return {
         state: 'daemon-kept',
         version: request.version,
-        reason:
-          'This host’s Topo server restarted, but its terminal daemon kept running because a terminal ' +
-          'was open at the stop, so terminals may still lack local network access.'
+        reason: translate(
+          'settings.recoverServer.errors.daemonKeptRunning',
+          'This host’s Topo server restarted, but its terminal daemon kept running because a terminal was open at the stop, so terminals may still lack local network access.'
+        )
       }
+    }
     case 'unsettled':
       // Recovery must retain the fence while topod may still be stopping.
       lock.retain()

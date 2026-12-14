@@ -171,6 +171,7 @@ export function planSidebarFeedRows(
     },
     worktreeLineageById: lineageById,
     lineageParentIdentities: index.lineageParentIdentities,
+    isFolderProjectAnchor: hiddenProjects.isFolderProjectAnchor,
     filterRepoIds: view.filters.filterRepoIds,
     preserveLineageParentOrder: view.sortBy === 'manual',
     forcedVisibleWorktreeIds: extras.forcedVisibleWorktreeIds

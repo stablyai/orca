@@ -223,8 +223,8 @@ importers:
         specifier: ^6.0.3
         version: 6.0.3
       diff:
-        specifier: 8.0.4
-        version: 8.0.4
+        specifier: 9.0.0
+        version: 9.0.0
       dompurify:
         specifier: 3.5.1
         version: 3.5.1

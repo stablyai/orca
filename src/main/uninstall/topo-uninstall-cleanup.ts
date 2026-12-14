@@ -34,6 +34,15 @@ import {
   serviceEntry,
   terminalDaemonEntry
 } from './topo-uninstall-background-processes'
+import {
+  commandStillRegisteredDetail,
+  disableHooksFailedDetail,
+  hooksStillPresentDetail,
+  hostNotConnectedDetail,
+  otherBuildUsesHooksDetail,
+  otherBuildUsesScriptsDetail,
+  stillUsedByAgentsDetail
+} from './topo-uninstall-detail-copy'
 import { topoUninstallErrorText as errorText } from './topo-uninstall-error-text'
 
 /** What the desktop app supplies to the cleanup. */
@@ -47,7 +56,7 @@ export type TopoUninstallHost = {
   disableAgentStatusHooks: () => Promise<void>
   /** Where agents' launch settings run them, so hooks installed there are removed too. */
   launchSettings?: AgentLaunchProfileSettings
-  /** Null when this host cannot read the `orca` command registration. */
+  /** Null when this host cannot read the `topo` command registration. */
   getCliStatus: () => Promise<CliInstallStatus | null>
   removeCli: () => Promise<CliInstallStatus>
   listHosts: () => Promise<TopoUninstallHostEntry[]>
@@ -125,7 +134,7 @@ function registryOutcome(
     return { state: 'removed', detail: null }
   }
   if (status.state === 'error' || status.managedHooksPresent) {
-    return { state: 'error', detail: status.detail ?? 'Topo hooks are still in this file.' }
+    return { state: 'error', detail: status.detail ?? hooksStillPresentDetail() }
   }
   return { state: 'removed', detail: null }
 }
@@ -145,12 +154,12 @@ async function runAgentHooks(
     plan.agents.map((entry) => (pending.includes(entry) ? { ...entry, ...outcome(entry) } : entry))
   const otherBuild = plan.otherTopoBuildName
   if (otherBuild) {
-    return update(() => ({ state: 'kept-shared', detail: `${otherBuild} still uses these hooks.` }))
+    return update(() => ({ state: 'kept-shared', detail: otherBuildUsesHooksDetail(otherBuild) }))
   }
   try {
     await host.disableAgentStatusHooks()
   } catch (error) {
-    const detail = `Could not turn off agent status hooks: ${errorText(error)}`
+    const detail = disableHooksFailedDetail(errorText(error))
     return update(() => ({ state: 'error', detail }))
   }
   const pluginRemovals = new Map<string, PluginHookRemoval>(
@@ -200,7 +209,7 @@ async function runCliCommand(
   try {
     const status = await host.removeCli()
     return isTopoOwnedCli(status)
-      ? { ...entry, state: 'error', detail: status.detail ?? 'The command is still registered.' }
+      ? { ...entry, state: 'error', detail: status.detail ?? commandStillRegisteredDetail() }
       : { ...entry, state: 'removed', detail: null }
   } catch (error) {
     return { ...entry, state: 'error', detail: errorText(error) }
@@ -216,7 +225,11 @@ async function runHookScripts(
     return entry
   }
   if (plan.otherTopoBuildName) {
-    return { ...entry, state: 'kept-shared', detail: `${plan.otherTopoBuildName} still uses them.` }
+    return {
+      ...entry,
+      state: 'kept-shared',
+      detail: otherBuildUsesScriptsDetail(plan.otherTopoBuildName)
+    }
   }
   // Hook entries left in an agent's config still call these scripts on every event.
   const stillHooked = plan.agents.filter(
@@ -224,7 +237,7 @@ async function runHookScripts(
   )
   if (stillHooked.length > 0) {
     const names = stillHooked.map((agent) => agent.agent).join(', ')
-    return { ...entry, state: 'kept-shared', detail: `Still used by ${names}.` }
+    return { ...entry, state: 'kept-shared', detail: stillUsedByAgentsDetail(names) }
   }
   try {
     const dir = join(host.homeDir, '.topo', 'agent-hooks')
@@ -252,7 +265,7 @@ async function runSshHosts(
     }
     // A Retry targets the host, so try it even if it was offline when the plan was built.
     if (!entry.connected && only === null) {
-      results.push({ ...entry, state: 'needs-user', detail: 'Not connected.' })
+      results.push({ ...entry, state: 'needs-user', detail: hostNotConnectedDetail() })
       continue
     }
     try {

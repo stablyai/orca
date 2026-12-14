@@ -3,6 +3,7 @@ import {
   hostDictationErrorMessage
 } from '../../../src/shared/speech/dictation/host-dictation-error-messages'
 import { translate, type Translate } from '../i18n/mobile-i18n'
+import { MOBILE_DICTATION_CONNECTION_SLOW_ERROR_MESSAGE } from '../hooks/mobile-dictation-pending-audio-budget'
 import type { UnvalidatedRpcRequestPort } from '../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'
@@ -76,6 +77,12 @@ export function dictationFailureMessage(
       'dictation.setup.inUseNeedsUpdate',
       'Dictation is already in use on another device. {{update}} to dictate from both.',
       { update: hostUpdate }
+    )
+  }
+  if (message === MOBILE_DICTATION_CONNECTION_SLOW_ERROR_MESSAGE) {
+    return t(
+      'dictation.setup.connectionTooSlow',
+      'Connection is too slow for voice dictation. Try again when the connection improves.'
     )
   }
   const fallback = hostDictationErrorMessage(message)

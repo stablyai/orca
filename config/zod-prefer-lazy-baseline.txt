@@ -12,7 +12,7 @@
 2 src/main/plugins/catalog/plugin-marketplace-store.ts
 1 src/main/plugins/workers/host-api/plugin-host-method-bindings.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/stop/worker-stop-remote-receipt.ts
-28 src/shared/agent-session/journal/agent-session-journal-schemas.ts
+23 src/shared/agent-session/journal/agent-session-journal-schemas.ts
 1 src/shared/attachment-text/attachment-text-source.ts
 2 src/shared/bots/bot-chat-tree-schema.ts
 1 src/shared/bots/bot-proposal.ts

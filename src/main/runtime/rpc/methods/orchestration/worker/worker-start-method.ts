@@ -9,12 +9,7 @@ import { startLocalWorker } from './start/local-worker-start'
 import type { WorkerFollowUp } from './follow-up/worker-follow-up-placement'
 import { withWorkerStartNext } from '../receipt-next'
 import { resolveOrchestrationCaller } from '../runs/run-scope'
-import {
-  assertHelperStartScope,
-  assertPeerWorkerPlacement,
-  resolveWorkerStartRun,
-  qualifyLiveWorkerFollowUp
-} from './start/admission/worker-start-authority'
+import * as wsAuthority from './start/admission/worker-start-authority'
 import { parseTaskDeps } from './start/admission/task-deps-argument'
 import { assertBotWorkerRoom } from './start/admission/worker-start-bot-limit'
 import { WorkerStartParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
@@ -203,7 +198,7 @@ export async function prepareWorkerStart(
   // A paired Topo's new-child nests under its own workspace, named by the parent it sends.
   // A retry without --worktree may inherit the retried Dispatch's workspace below.
   if (params.worktree !== undefined || !params.retryOf) {
-    assertPeerWorkerPlacement(orchestrationCaller, followUp, params, placement)
+    wsAuthority.assertPeerWorkerPlacement(orchestrationCaller, followUp, params, placement)
   }
   const db = runtime.getOrchestrationDb()
   const coordinator = resolveOrchestrationCaller(runtime, {
@@ -217,7 +212,7 @@ export async function prepareWorkerStart(
   }
   const taskDeps = parseTaskDeps(params.deps)
   const qualified = followUp
-    ? qualifyLiveWorkerFollowUp(
+    ? wsAuthority.qualifyLiveWorkerFollowUp(
         runtime,
         coordinator,
         params.from,
@@ -228,7 +223,7 @@ export async function prepareWorkerStart(
     : undefined
   const { bindRun, helperCreator } = qualified
     ? { bindRun: () => ({ run: qualified.run, created: false }), helperCreator: qualified.creator }
-    : resolveWorkerStartRun(runtime, {
+    : wsAuthority.resolveWorkerStartRun(runtime, {
         coordinator,
         from: params.from,
         callerSession: orchestrationCaller,
@@ -259,7 +254,7 @@ export async function prepareWorkerStart(
     )
   }
   if (helperCreator && !followUp) {
-    assertHelperStartScope(db, helperCreator, {
+    wsAuthority.assertHelperStartScope(db, helperCreator, {
       task: existingTask,
       params,
       ...(followUp ? { followUp } : {})
@@ -283,18 +278,25 @@ export async function prepareWorkerStart(
         )
       }
     })
-    const { delivery, worktreeId, reopen, retainedChat, earlierWork, ...launchPlacement } =
-      placement
+    const {
+      delivery,
+      worktreeId,
+      reopen,
+      reopensTerminal,
+      retainedChat,
+      earlierWork,
+      ...launchPlacement
+    } = placement
     const spec = [params.spec, delivery === 'started_fresh' ? earlierWork : undefined]
       .filter(Boolean)
       .join('\n\n')
     params = { ...params, worktree: `id:${worktreeId}`, ...launchPlacement, spec }
-    followUp = { ...followUp, reopen, retainedChat, earlierWork }
+    followUp = { ...followUp, reopen, reopensTerminal, retainedChat, earlierWork }
     await assertWorkerStartTaskSpecWithinPromptBudget(spec)
   } else {
     params = await withRetryWorkerLaunchDefaults(runtime, db, existingTask?.id, params)
     if (params.worktree === undefined && params.retryOf) {
-      assertPeerWorkerPlacement(orchestrationCaller, followUp, params, 'current')
+      wsAuthority.assertPeerWorkerPlacement(orchestrationCaller, followUp, params, 'current')
     }
   }
   return {

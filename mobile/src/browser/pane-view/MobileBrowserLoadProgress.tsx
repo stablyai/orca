@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native'
-import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { radii } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 // Match desktop progress: delay fast loads, ease toward 90%, finish on real stop.
@@ -44,7 +44,7 @@ export function MobileBrowserLoadProgress({
   // Why: native stopAnimation answers asynchronously, so a newer load or unmount voids its callback.
   const generationRef = useRef(0)
   // Unknown counts as reduced, the same as LoadingSpinner.
-  const reducedMotion = useReducedMotionEnabled() !== false
+  const reducedMotion = useReduceMotion()
 
   useEffect(() => {
     const running = runningRef.current

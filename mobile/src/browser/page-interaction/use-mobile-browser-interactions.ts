@@ -6,6 +6,7 @@ import {
   type Dispatch,
   type SetStateAction
 } from 'react'
+import { translate } from '../../i18n/mobile-i18n'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type {
   BrowserFrameGeometry,
@@ -134,7 +135,7 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
           return
         }
         void latestRef.current.sendPointerClick(point, 'right')
-        latestRef.current.onToast('Right click')
+        latestRef.current.onToast(translate('browser.interactions.rightClick', 'Right click'))
       },
       onWheel: (local, screenDx, screenDy, gestureId) => {
         // Clamp wheel anchor to the frame so captured drags keep scrolling past letterbox edges.

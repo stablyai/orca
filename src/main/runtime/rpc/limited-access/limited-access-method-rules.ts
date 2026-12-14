@@ -200,6 +200,10 @@ export const LIMITED_ACCESS_METHOD_RULES: ReadonlyMap<string, LimitedAccessRule>
   ['agentSession.earlierOperations', ownsAgentSession],
   ['agentSession.find', ownsAgentSession],
   ['agentSession.liveTextShown', ownsAgentSession],
+  ['agentSession.mcpAppDocument', ownsAgentSession],
+  ['agentSession.mcpAppCallTool', ownsAgentSession],
+  ['agentSession.mcpAppSetModelContext', ownsAgentSession],
+  ['agentSession.mcpAppReadResource', ownsAgentSession],
 
   ['orchestration.federationAttachStart', startsFederatedWorker],
   ['orchestration.federationPull', 'federation'],

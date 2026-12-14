@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
+import { isBrowserSignInImportRunning } from '../assemble-chrome/feedback/browser-sign-in-import-offer-state'
 import type {
   BrowserPermissionDeniedEvent,
   BrowserPopupEvent
@@ -8,17 +9,23 @@ import type {
 
 export type BrowserResourceNotice =
   | { kind: 'text'; text: string }
-  | { kind: 'cookies-imported'; count: number }
+  | {
+      kind: 'cookies-imported'
+      count: number
+      /** Set when the page's sign-in suggestion imported one site and already reloaded. */
+      fromSignIn?: { site: string; browserLabel: string }
+    }
   | { kind: 'permission-denied'; event: BrowserPermissionDeniedEvent }
   | { kind: 'popup'; event: BrowserPopupEvent }
 
 export function useBrowserPageResourceNotices(browserTabId: string): {
   resourceNotice: BrowserResourceNotice | null
-  setResourceNotice: (notice: string | null) => void
+  setResourceNotice: (notice: string | BrowserResourceNotice | null) => void
 } {
   const [resourceNotice, setNotice] = useState<BrowserResourceNotice | null>(null)
   const setResourceNotice = useCallback(
-    (notice: string | null) => setNotice(notice === null ? null : { kind: 'text', text: notice }),
+    (notice: string | BrowserResourceNotice | null) =>
+      setNotice(typeof notice === 'string' ? { kind: 'text', text: notice } : notice),
     []
   )
   const browserSessionImportState = useAppStore((s) => s.browserSessionImportState)
@@ -26,6 +33,10 @@ export function useBrowserPageResourceNotices(browserTabId: string): {
 
   useEffect(() => {
     if (!browserSessionImportState) {
+      return
+    }
+    if (isBrowserSignInImportRunning()) {
+      clearBrowserSessionImportState()
       return
     }
     if (browserSessionImportState.status === 'success' && browserSessionImportState.summary) {

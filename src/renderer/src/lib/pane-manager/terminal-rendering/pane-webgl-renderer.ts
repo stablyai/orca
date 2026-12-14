@@ -307,7 +307,8 @@ export function attachWebgl(pane: ManagedPaneInternal): void {
           return hiddenSurface === null || canReleaseHiddenWorktreeWebglBacking(hiddenSurface)
         },
         (devicePixelSize) => restoreReleasedPaneWebglCanvas(pane, devicePixelSize),
-        () => shrinkHiddenWebglAtlasTextures(addon)
+        () => shrinkHiddenWebglAtlasTextures(addon),
+        pane.terminal
       )
     }
     refreshTerminalAfterWebglAttach(pane)

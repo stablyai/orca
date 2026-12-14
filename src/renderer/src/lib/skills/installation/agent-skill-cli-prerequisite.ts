@@ -8,10 +8,6 @@ type EnsureTopoCliAvailableOptions = {
   registrationPromptDelayMs?: number
 }
 
-export const CLI_PREREQUISITE_REGISTRATION_TOAST = 'Topo needs to register its CLI on PATH.'
-export const CLI_PREREQUISITE_REGISTRATION_TOAST_DESCRIPTION =
-  'Approve the system prompt so skill setup can use the Topo CLI command.'
-
 export function isTopoCliAvailableOnPath(status: CliInstallStatus | null | undefined): boolean {
   return status?.state === 'installed' && status.pathConfigured === true
 }
@@ -58,9 +54,18 @@ export async function ensureTopoCliAvailableForAgentSkillTerminal({
 }
 
 async function showTopoCliRegistrationPromptToast(delayMs = 700): Promise<void> {
-  toast.message(CLI_PREREQUISITE_REGISTRATION_TOAST, {
-    description: CLI_PREREQUISITE_REGISTRATION_TOAST_DESCRIPTION
-  })
+  toast.message(
+    translate(
+      'auto.lib.agentSkillCliPrerequisite.registrationToastTitle',
+      'Topo needs to register its CLI on PATH.'
+    ),
+    {
+      description: translate(
+        'auto.lib.agentSkillCliPrerequisite.registrationToastDescription',
+        'Approve the system prompt so skill setup can use the Topo CLI command.'
+      )
+    }
+  )
   await delay(delayMs)
 }
 

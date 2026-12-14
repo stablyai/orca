@@ -172,11 +172,13 @@ const IDLE_PROMPT_AFTER_FAILURE: Record<string, string> = {
   fish: `function fish_prompt; printf 'PR%sMPT> ' O; end; false`
 }
 
-const STOP_A_JOB: Record<string, string> = {
-  bash: 'sleep 60 & kill -STOP $!',
-  sh: 'sleep 60 & kill -STOP $!',
-  zsh: 'sleep 60 & kill -STOP $!',
-  fish: 'sleep 60 &; kill -STOP $last_pid'
+// A SIGSTOP that lands before the child has exec'd sleep can be lost (it keeps running), so each
+// `jobs` poll stops it again, which is a no-op once it is stopped.
+const STOP_THE_JOB: Record<string, string> = {
+  bash: 'kill -STOP $!',
+  sh: 'kill -STOP $!',
+  zsh: 'kill -STOP $!',
+  fish: 'kill -STOP $last_pid'
 }
 const STOPPED_JOB_STATE: Record<string, string> = {
   bash: 'Stopped',
@@ -237,9 +239,18 @@ describe.each(SHELLS)('%s in a WSL bridge pane', (shell) => {
     'refuses `exit 7` with a stopped job as without the hook, and reports nothing',
     async () => {
       const pane = startShell(shell, true)
-      pane.write(STOP_A_JOB[shell])
-      pane.write('jobs')
-      await pane.printed(STOPPED_JOB_STATE[shell])
+      pane.write('sleep 60 &')
+      for (
+        let attempt = 0;
+        pane.isRunning() &&
+        !(pane.output().split('JOBS<').pop() ?? '').includes(STOPPED_JOB_STATE[shell]);
+        attempt++
+      ) {
+        pane.write(
+          `${STOP_THE_JOB[shell]}; printf 'JO%sS<' B; jobs; printf '>DO%s${attempt}\\n' NE`
+        )
+        await pane.printed(`>DONE${attempt}`)
+      }
       // zsh exits without the warning when the previous command was `jobs`.
       pane.write('true')
       pane.write('exit 7')

@@ -353,7 +353,7 @@ export function NativeChatSessionOptionRows({
           <NativeChatEffortChipPlaceholder kind="fast" />
           <NativeChatEffortChipPlaceholder kind="ultracode" />
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center justify-end gap-1.5">
           {effortRows.map((descriptor) => (
             <Fragment key={`${descriptor.id}:ultracode`}>
               {renderEffort(descriptor, 'ultracode')}

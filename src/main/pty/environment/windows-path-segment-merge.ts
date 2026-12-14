@@ -1,7 +1,9 @@
+import { homedir } from 'node:os'
 import {
   expandWindowsEnvironmentVariables,
   expandWindowsPathEnvironmentVariables
 } from '../../../shared/shell/launch/windows-environment-expansion'
+import { getWindowsAppendOnlySeedDirectories } from '../../../shared/shell/command-resolution/windows-append-only-seed-dirs'
 
 export function resolvePathEnvKey(
   env: NodeJS.ProcessEnv | Record<string, string | undefined>,
@@ -75,7 +77,17 @@ export function mergeWindowsPathSegments(
   const injected = dedupeSegments(
     currentSegments.filter((segment) => !persistedKeys.has(normalizeSegmentKey(segment)))
   )
-  const merged = [...injected, ...persisted].join(pathDelimiter)
+  // Why: append-only seeds must not outrank the user PATH on re-merge either (#64287).
+  const appendOnlyKeys = new Set(
+    getWindowsAppendOnlySeedDirectories(homedir()).map(normalizeSegmentKey)
+  )
+  const isAppendOnly = (segment: string): boolean =>
+    appendOnlyKeys.has(normalizeSegmentKey(segment))
+  const merged = [
+    ...injected.filter((segment) => !isAppendOnly(segment)),
+    ...persisted,
+    ...injected.filter(isAppendOnly)
+  ].join(pathDelimiter)
 
   if (merged !== currentPath) {
     env[pathKey] = merged

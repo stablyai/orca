@@ -17,7 +17,8 @@ import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { probeBranchUpstream, type GitExec } from '../../git/worktrees/checkout/branch-rename'
 import { resolveGitRouteForHost } from '../../providers/execution-host-provider-dispatch'
-import { guardWslUncPathAccess } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { guardWslUncPathAccess, runAsWslUserAct } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { readBranchChangesForNaming } from './first-work-branch-changes'
 import { runFirstWorkRename, type FirstWorkBranchRenameDeps } from './first-work-branch-rename'
 import { clearFirstWorkAutomaticPause } from './first-work-generation-backoff'
@@ -78,18 +79,33 @@ export async function retryFirstWorkRename(
   if (running) {
     return running.promise
   }
-  return startFirstWorkAttempt(
-    worktreeId,
-    incarnation,
-    (attempt) =>
-      runFirstWorkRename(
+  // The click is a user act on the workspace's distro: its generation may start a stopped distro.
+  return runAsWslUserAct(
+    retryWslDistros(worktreeId, deps),
+    () =>
+      startFirstWorkAttempt(
         worktreeId,
-        lookupSource(worktreeId, incarnation, attempt, deps),
-        deps,
-        attempt
-      ),
-    deps
-  ).promise
+        incarnation,
+        (attempt) =>
+          runFirstWorkRename(
+            worktreeId,
+            lookupSource(worktreeId, incarnation, attempt, deps),
+            deps,
+            attempt
+          ),
+        deps
+      ).promise
+  )
+}
+
+/** The runtime's distro and a WSL-share path's, either of which the click's generation may start. */
+function retryWslDistros(worktreeId: string, deps: FirstWorkRetryDeps): (string | null)[] {
+  const runtime = deps.getGenerationRuntime(worktreeId)
+  const path =
+    parseWorkspaceKey(worktreeId)?.type === 'folder'
+      ? deps.getFolderWorkspacePath?.(worktreeId)
+      : splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
+  return [runtime.kind === 'wsl' ? runtime.distro : null, path ? wslDistroForCommand(path) : null]
 }
 
 function lookupSource(

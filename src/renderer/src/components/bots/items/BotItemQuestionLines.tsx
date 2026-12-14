@@ -39,6 +39,7 @@ export function BotItemQuestionLines({
   shape,
   askId,
   heldScope,
+  boxScope,
   waiting,
   answers = NO_ANSWERS,
   byOrder,
@@ -51,6 +52,8 @@ export function BotItemQuestionLines({
   askId: string
   /** Where this ask's held answers live on this device, for an ask of several questions. */
   heldScope?: string
+  /** The item's comment box draft scope, so held answers retain and release staged files. */
+  boxScope?: string
   /** The item waits on this question now. */
   waiting: boolean
   /** Per line, the owner comment that answered it. */
@@ -68,7 +71,11 @@ export function BotItemQuestionLines({
   const steps = actions?.steps?.askId === askId ? actions.steps : null
   const several = shape.decisions.length > 1
   // Answers held for an ask the agent no longer waits on (it asked again): its draft, until sent.
-  const stored = useBotItemHeldAnswers(heldScope ?? NO_HELD_SCOPE, shape)
+  const stored = useBotItemHeldAnswers(
+    heldScope ?? NO_HELD_SCOPE,
+    shape,
+    heldScope ? boxScope : undefined
+  )
   // Its sends on their way: shown on their lines until the host's read has them.
   const sent = actions?.sent?.get(askId) ?? null
   const lines = shape.decisions.map((_, index) => {

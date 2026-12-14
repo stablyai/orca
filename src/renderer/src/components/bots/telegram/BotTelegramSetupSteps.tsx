@@ -4,6 +4,7 @@ import { ExternalLink, Loader2 } from 'lucide-react'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { TelegramIcon } from '@/components/icons/TelegramIcon'
 import { Button } from '@/components/ui/button'
+import { ButtonGroup } from '@/components/ui/button-group'
 import { DialogFooter } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -120,17 +121,11 @@ export function TelegramQrStep(p: {
           </Button>
         </div>
       </div>
-      <DialogFooter>
+      <DialogFooter className="sm:justify-between">
         <Button type="button" variant="ghost" onClick={p.onClose}>
           {t('bots.telegram.setup.close', 'Close')}
         </Button>
-        <div className="inline-flex items-center gap-1.5">
-          <CopyTextButton
-            text={activeLink}
-            label={t('bots.telegram.setup.copyLink', 'Copy link')}
-            variant="outline"
-            size="icon"
-          />
+        <ButtonGroup>
           <Button
             type="button"
             variant="outline"
@@ -140,7 +135,13 @@ export function TelegramQrStep(p: {
             {t('bots.telegram.setup.openTelegram', 'Open in Telegram')}
             <ExternalLink className="size-3.5" />
           </Button>
-        </div>
+          <CopyTextButton
+            text={activeLink}
+            label={t('bots.telegram.setup.copyLink', 'Copy link')}
+            variant="outline"
+            size="icon"
+          />
+        </ButtonGroup>
       </DialogFooter>
     </>
   )

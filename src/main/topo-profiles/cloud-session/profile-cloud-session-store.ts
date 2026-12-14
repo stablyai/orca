@@ -1,6 +1,8 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { getSecretStore } from '../../../shared/secure-storage/secret-store'
 import {
   TopoCloudSessionStorageRefusedError,
@@ -205,17 +207,24 @@ export function readTopoCloudSession(
     }
     return result
   } catch (error) {
+    const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
     if (isUnreadableError(error)) {
       return {
         status: 'unreadable',
         persistence: 'none',
-        error: 'Cannot read the saved Topo account session: the read failed.'
+        error: translate(
+          'topoProfiles.session.errors.readFailed',
+          'Cannot read the saved Topo account session: the read failed.'
+        )
       }
     }
     return {
       status: 'decrypt-failed',
       persistence: 'none',
-      error: 'Could not decrypt saved Topo account session.'
+      error: translate(
+        'topoProfiles.session.errors.decryptFailed',
+        'Could not decrypt saved Topo account session.'
+      )
     }
   }
 }

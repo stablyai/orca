@@ -52,7 +52,7 @@ export function MobileBotGroupRemoteAsk({
     return (
       <View style={messageStyles.row}>
         <MobileNativeChatEventRow
-          icon={<MobileBotAvatar avatar={identity.avatar} size={14} />}
+          icon={<MobileBotAvatar avatar={identity.avatar} size={24} />}
           label={`${ask.name} · ${status}`}
           details={detail ? <Text style={[styles.label, metaScale]}>{detail}</Text> : null}
           disclosureKey={`group-remote-ask:${ask.requestId}`}

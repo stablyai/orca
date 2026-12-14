@@ -136,7 +136,8 @@ export class BotItemsEdits extends BotItemsReads {
             ...images,
             ...(changes.ask && changes.askedInConversation
               ? { askedInConversation: changes.askedInConversation }
-              : {})
+              : {}),
+            ...(changes.ask && changes.chatQuestion ? { chatQuestion: changes.chatQuestion } : {})
           }
         : undefined
     // Asking again while already Needs you is a new question, and Waiting on something new a new wait;

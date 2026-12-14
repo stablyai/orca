@@ -46,6 +46,20 @@ function invalid(message: string): RuntimeClientError {
   return new RuntimeClientError('invalid_argument', message)
 }
 
+function tokensOf(spec: string): RegExpMatchArray[] {
+  const tokens = [...spec.matchAll(TOKEN)]
+  for (const token of tokens) {
+    if (token.index > 0 && !/\s/.test(spec[token.index - 1])) {
+      throw invalid(`--on "${spec}" needs whitespace between filters.`)
+    }
+    // An unfinished quoted value must not fall through to the bare-word alternative.
+    if (token[3] && /^[a-z-]+="/.test(token[3])) {
+      throw invalid(`--on "${spec}" needs a closing double quote for its filter value.`)
+    }
+  }
+  return tokens
+}
+
 const EVENTS: Pick<AutomationConnectorEventTrigger, 'source' | 'event'>[] = [
   ...AUTOMATION_EVENT_KINDS.slack.map((event) => ({ source: 'slack' as const, event })),
   ...AUTOMATION_EVENT_KINDS.github.map((event) => ({ source: 'github' as const, event })),
@@ -121,7 +135,7 @@ export function formatAutomationEventTrigger(trigger: AutomationEventTrigger): s
 }
 
 export function parseAutomationEventTrigger(spec: string): AutomationEventTrigger {
-  const [head, ...rest] = [...spec.matchAll(TOKEN)]
+  const [head, ...rest] = tokensOf(spec)
   if (!head || head[3] === undefined) {
     throw invalid(`--on needs an event such as slack.mentioned, not "${spec}".`)
   }

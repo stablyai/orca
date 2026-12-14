@@ -274,8 +274,7 @@ async function runUnopenedKeptDelete(
 ): Promise<boolean> {
   if (server.exited) {
     await server.afterReap()
-    // A lost relay or a hand-back to its daemon reads as an exited tree, but the server may run on.
-    if (server.keep.exitUnobserved || server.workloadVerdict() !== 'exited') {
+    if (server.workloadVerdict() !== 'exited') {
       return false
     }
     server.keep.partEnded(input.sessionId, input.workload)

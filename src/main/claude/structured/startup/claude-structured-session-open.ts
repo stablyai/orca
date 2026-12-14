@@ -180,6 +180,7 @@ async function openStartingClaudeSession(
             claudeConfigDir: session.initialization.claudeConfigDir,
             cwd: session.initialization.cwd,
             sink: events,
+            externalAuth: () => session.usesExternalAuth === true,
             signal,
             assertCurrent: () => {
               current()

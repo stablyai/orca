@@ -98,3 +98,14 @@ export function parseSnapshot(raw: string): LarkStateSnapshot | 'corrupt' | 'new
   const version = typeof json === 'object' && json !== null && 'version' in json ? json.version : 0
   return typeof version === 'number' && version > 1 ? 'newer' : 'corrupt'
 }
+
+export function deleteForApp(map: Map<string, { appId: string }>, appId: string): boolean {
+  let changed = false
+  for (const [key, entry] of map) {
+    if (entry.appId === appId) {
+      map.delete(key)
+      changed = true
+    }
+  }
+  return changed
+}

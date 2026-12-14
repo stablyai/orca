@@ -49,7 +49,7 @@ export async function sendUsageLimitContinue(args: {
   id: string
   cut: UsageLimitContinueSendCut
   onAccepted?: () => void
-  onTerminalFailure?: () => Promise<void> | void
+  onTerminalFailure?: (reason: 'superseded' | 'failed') => Promise<void> | void
 }): Promise<void> {
   const { deps, holds, cold, attempts, eligible, id, cut, onAccepted, onTerminalFailure } = args
   // Earlier sends take time; moved sources resolve again, once per new witness for every chat.
@@ -60,7 +60,7 @@ export async function sendUsageLimitContinue(args: {
   const binding = holds.attributionBinding(id)
   if (binding?.runtimeFence === undefined || !holds.bindingHolds(id, deps.host, binding)) {
     if (!(await deferUnchangedCut(deps, cold, attempts, id, cut, deps.now()))) {
-      await onTerminalFailure?.()
+      await onTerminalFailure?.('superseded')
     }
     return
   }
@@ -108,18 +108,18 @@ export async function sendUsageLimitContinue(args: {
     }
     if (result.refusal.details?.reason === 'continuationSuperseded') {
       if (!(await deferUnchangedCut(deps, cold, attempts, id, cut, at))) {
-        await onTerminalFailure?.()
+        await onTerminalFailure?.('superseded')
       }
       return
     }
     attempts.set(id, attempt)
     if (attempt.count >= 5) {
-      await onTerminalFailure?.()
+      await onTerminalFailure?.('failed')
     }
   } catch (error) {
     if (error instanceof RestartContinuationSupersededError) {
       if (!(await deferUnchangedCut(deps, cold, attempts, id, cut, at))) {
-        await onTerminalFailure?.()
+        await onTerminalFailure?.('superseded')
       }
       return
     }
@@ -133,7 +133,7 @@ export async function sendUsageLimitContinue(args: {
       error
     })
     if (nextAttempt.unconfirmed || nextAttempt.count >= 5) {
-      await onTerminalFailure?.()
+      await onTerminalFailure?.('failed')
     }
   }
   deps.publish(id)

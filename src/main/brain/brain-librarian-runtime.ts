@@ -71,9 +71,14 @@ export async function runBrainLibrarian(
   }
   const cwd = join(tmpdir(), LIBRARIAN_FOLDER)
   await mkdir(cwd, { recursive: true })
-  const target = await resolveGenerationTarget(cwd, resolved.params.agentId, {
-    getAgentEnvResolvers: () => runtime.getCommitMessageAgentEnvironmentResolvers()
-  })
+  const target = await resolveGenerationTarget(
+    { worktreeId: 'brain-librarian', cwd },
+    resolved.params.agentId,
+    {
+      getAgentEnvResolvers: () => runtime.getCommitMessageAgentEnvironmentResolvers(),
+      getGenerationRuntime: () => ({ kind: 'host' })
+    }
+  )
   if (!target) {
     return { status: 'failed', reason: `could not prepare ${resolved.params.agentId}` }
   }

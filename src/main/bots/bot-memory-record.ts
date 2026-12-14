@@ -6,6 +6,7 @@ import {
   applyBotMemoryChange,
   type BotMemoryChange,
   botMemoryChange,
+  type BotMemoryLine,
   botMemoryFactKeys,
   botMemoryLineKey,
   dropBotMemoryFact,
@@ -22,23 +23,54 @@ import {
 } from './bot-memory-history'
 
 const REWRITE_ATTEMPTS = 3
+/** Lines a bot's removals are remembered for; the oldest goes first. */
+const REMOVALS_KEPT = 256
 const NO_CHANGE: BotMemoryChange = { added: [], removed: [] }
 
 /** Null: not known yet, so a turn end takes everything in the file as new. `version` counts the
- *  record's changes; `writers` holds the last one each chat made ('' for any other writer). */
+ *  record's changes; `writers` holds the last one each chat made ('' for any other writer);
+ *  `removedAt` the version each line (see removalKey) was last taken out by a change. */
 type Recorded = {
   text: string | null
   settled: Promise<unknown>
   version: number
   writers: Map<string, number>
+  removedAt: Map<string, number>
 }
 
 const unknownRecord = (text: string | null): Recorded => ({
   text,
   settled: Promise.resolve(),
   version: 0,
-  writers: new Map()
+  writers: new Map(),
+  removedAt: new Map()
 })
+
+/** A line as written, spacing aside: a copy read before its removal holds it so, where a fact
+ *  written again since (dated anew, say) differs. */
+const removalKey = (line: string): string => line.replace(/\s+/g, ' ').trim()
+
+/** The record as `text`, a new version written by `writer`. */
+function commit(entry: Recorded, text: string | null, writer: string): void {
+  entry.text = text
+  entry.version += 1
+  entry.writers.set(writer, entry.version)
+}
+
+/** Notes `lines` as taken out at the record's version. */
+function noteRemoved({ removedAt, version }: Recorded, lines: readonly BotMemoryLine[]): void {
+  for (const { line } of lines) {
+    const key = removalKey(line)
+    removedAt.delete(key)
+    removedAt.set(key, version)
+  }
+  for (const key of removedAt.keys()) {
+    if (removedAt.size <= REMOVALS_KEPT) {
+      break
+    }
+    removedAt.delete(key)
+  }
+}
 
 export type BotMemoryRecord = ReturnType<typeof createBotMemoryRecord>
 
@@ -65,9 +97,7 @@ export function createBotMemoryRecord(
     const run = recorded.settled.then(async () => {
       const text = await step(recorded.text)
       if (text !== undefined && text !== recorded.text) {
-        recorded.text = text
-        recorded.version += 1
-        recorded.writers.set(by ?? '', recorded.version)
+        commit(recorded, text, by ?? '')
       }
     })
     recorded.settled = run.catch(() => {})
@@ -98,6 +128,7 @@ export function createBotMemoryRecord(
     signal?.throwIfAborted()
     const path = join(folder, 'MEMORY.md')
     let made = NO_CHANGE
+    const writer = by.kind === 'bot' ? by.sessionId : undefined
     const pending = after(
       botId,
       async (text) => {
@@ -112,19 +143,27 @@ export function createBotMemoryRecord(
           const next = applyBotMemoryChange(base, asked)
           const recorded = text === null ? next : applyBotMemoryChange(text, asked)
           unreadable = current === null
-          await beforeWrite?.(botMemoryChange(base, next))
+          const fromFile = botMemoryChange(base, next)
+          await beforeWrite?.(fromFile)
           signal?.throwIfAborted()
           const wrote =
             current === null
               ? await fs.writeText(path, next, { exclusive: true })
               : next === current || (await fs.replaceText(path, current, next))
           if (wrote) {
-            made = mergeBotMemoryChanges(
-              botMemoryChange(base, next),
-              text === null ? NO_CHANGE : botMemoryChange(text, recorded)
-            )
-            if (bots.get(botId) === owner) {
+            const fromRecord = text === null ? NO_CHANGE : botMemoryChange(text, recorded)
+            made = mergeBotMemoryChanges(fromFile, fromRecord)
+            if (owner && bots.get(botId) === owner) {
               noted(botId, by, made)
+              // Both wordings, where the file's and the record's differ (a source tag dropped).
+              const removed = [...fromFile.removed, ...fromRecord.removed]
+              if (removed.length > 0) {
+                // A version of its own, though the record's text stays (a line only the file
+                // had, or a launch read that landed it meanwhile): a turn starting after it may
+                // add the line again.
+                commit(owner, recorded, writer ?? '')
+                noteRemoved(owner, removed)
+              }
             }
             return recorded
           }
@@ -135,7 +174,7 @@ export function createBotMemoryRecord(
             : 'MEMORY.md kept changing; try again.'
         )
       },
-      by.kind === 'bot' ? by.sessionId : undefined
+      writer
     )
     const owner = bots.get(botId)
     await pending
@@ -160,6 +199,17 @@ export function createBotMemoryRecord(
       [...(bots.get(botId)?.writers ?? [])].some(
         ([writer, last]) => writer !== sessionId && last > version
       ),
+    /** Of `lines`, those a change took out after `version`: back only because a chat rewrote
+     *  the file from a copy it read before. Not one whose fact another of `lines` states anew
+     *  (dated again, say): a fact leaves the file whole, so that line would go too. */
+    removedSince: (botId: string, version: number, lines: readonly string[]): string[] => {
+      const removedAt = bots.get(botId)?.removedAt
+      const factOf = (line: string) => botMemoryLineKey({ line, after: null })
+      const back = lines.filter((line) => (removedAt?.get(removalKey(line)) ?? 0) > version)
+      const backSet = new Set(back)
+      const anew = new Set(lines.filter((line) => !backSet.has(line)).map(factOf))
+      return back.filter((line) => !anew.has(factOf(line)))
+    },
     after,
     change,
     noted,
@@ -197,6 +247,8 @@ export function createBotMemoryRecord(
         const later = new Set(
           rows
             .slice(0, index)
+            // Orca holding the record against a write (a line put back or kept out) is no change.
+            .filter(({ by }) => by.kind !== 'kept')
             .flatMap(({ change: { added, removed } }) =>
               [...added, ...removed].map(botMemoryLineKey)
             )
@@ -236,7 +288,8 @@ export async function tagBotMemoryFile(
   before: string,
   /** Read only when the file has a fact `before` lacks: the only line a label marks. */
   label: () => Promise<string | null>,
-  /** Of the lines the file has that `before` lacks, those to take back out (see readdGuard). */
+  /** Of the lines the file has that `before` lacks, those to take back out (see readdGuard);
+   *  absent while the record doesn't know the file, when every line reads as new. */
   keepOut?: (added: string[]) => Promise<string[]>
 ): Promise<{ text: string; kept: BotMemoryChange } | null> {
   const path = join(folder, 'MEMORY.md')
@@ -248,11 +301,7 @@ export async function tagBotMemoryFile(
     const lost = botMemoryChange(before, current).removed
     const restored = applyBotMemoryChange(current, { added: lost, removed: [] })
     const fresh = botMemoryChange(before, restored).added
-    // Before the record knew the file, every line reads as new: nothing to keep out then.
-    const out =
-      keepOut && before !== '' && fresh.length > 0
-        ? await keepOut(fresh.map(({ line }) => line))
-        : []
+    const out = keepOut && fresh.length > 0 ? await keepOut(fresh.map(({ line }) => line)) : []
     const kept = applyBotMemoryChange(restored, {
       added: [],
       removed: out.map((line) => ({ line, after: null }))

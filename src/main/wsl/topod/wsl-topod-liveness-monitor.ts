@@ -70,6 +70,14 @@ export async function probeTopodPort(
   return entry.watch?.proving() ? 'ready' : attach(connection)
 }
 
+/** What a liveness tick's running read needs to know about why it runs and what still proves topod. */
+export function livenessRunningTarget(
+  entry: Supervised,
+  trigger: Trigger
+): Parameters<WslTopodLivenessDependencies['readRunning']>[0] {
+  return { distro: entry.distro, trigger, watchProving: entry.watch?.proving() === true }
+}
+
 /** While no watch proves topod (no desktop socket open), a full verify runs this often instead. */
 export const WSL_TOPOD_IDLE_VERIFY_MS = 30_000
 

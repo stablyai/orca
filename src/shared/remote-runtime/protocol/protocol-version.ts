@@ -111,8 +111,3 @@ export const RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
   ] as const)()
 
 export type RuntimeCapability = (typeof RUNTIME_CAPABILITIES)[number] | (string & {})
-
-// COMPAT(mobileProtocolAliases): added 2026-05-15 for mobile builds that
-// still read desktop/mobile names; remove once mobile reads runtime names.
-export const DESKTOP_PROTOCOL_VERSION = RUNTIME_PROTOCOL_VERSION
-export const MIN_COMPATIBLE_MOBILE_VERSION = MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION

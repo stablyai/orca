@@ -129,6 +129,7 @@ export class DaemonServer {
       this.preparations.cancelForClient(clientId)
       if (dropTransfers) {
         this.historySeedTransfers.clearOwner(clientId)
+        this.handover.onClientDisconnected(clientId)
       }
       this.streamDataBatcher.clear(clientId)
       if (detach) {
@@ -287,7 +288,6 @@ export class DaemonServer {
     clientId: string,
     request: DaemonRequest
   ): Promise<void> {
-    const client = this.connections.get(clientId)
     return answerDaemonControlRequest(
       socket,
       request,
@@ -298,8 +298,8 @@ export class DaemonServer {
           this.terminalPolicyNonce,
           this.providerWork.acceptsProviderWork
         ) ??
-        answerProviderRequest(request, client, socket, this.providerWork) ??
-        answerProviderRelayRequest(request, client, socket, this.relays) ??
+        answerProviderRequest(request, this.connections.get(clientId), socket, this.providerWork) ??
+        answerProviderRelayRequest(request, this.connections.get(clientId), socket, this.relays) ??
         answerAutomaticWorkRequest(request, this.automaticWork, this.endpoint) ??
         this.handover.answer(request, clientId, this.handoverCtx) ??
         this.requestRouter.route(clientId, request),

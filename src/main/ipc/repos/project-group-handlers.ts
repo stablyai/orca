@@ -37,7 +37,13 @@ let nestedRepoScanModulePromise: Promise<NestedRepoScanIpcModule> | null = null
 
 function loadNestedRepoScanModule(): Promise<NestedRepoScanIpcModule> {
   if (!nestedRepoScanModulePromise) {
-    nestedRepoScanModulePromise = import('./nested-repo-scan-ipc')
+    const pending = import('./nested-repo-scan-ipc').catch((error: unknown) => {
+      if (nestedRepoScanModulePromise === pending) {
+        nestedRepoScanModulePromise = null
+      }
+      throw error
+    })
+    nestedRepoScanModulePromise = pending
   }
   return nestedRepoScanModulePromise
 }

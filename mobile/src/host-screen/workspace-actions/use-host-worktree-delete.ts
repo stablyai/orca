@@ -1,6 +1,19 @@
 import { useCallback, useRef, useState } from 'react'
 import type { PersistedTrustedTopoHooks } from '../../../../src/shared/workspace-setup/topo-yaml-hook-types'
 import { ARCHIVE_HOOK_FAILED_REMOVAL_CODE } from '../../../../src/shared/worktree/removal/archive-hook-removal-gate'
+import { translate } from '../../i18n/mobile-i18n'
+
+export function removeHostErrorMessage(unavailable: boolean): string {
+  return unavailable
+    ? translate(
+        'host.removalRefusal.useAppHostList',
+        'Remove this host from the host list in the Topo app.'
+      )
+    : translate(
+        'hostScreen.worktreeActions.removeHostFailed',
+        'Could not remove host. Please try again.'
+      )
+}
 import type { TopoHookTrustPrompt } from '../../components/hook-trust/TopoHookTrustDrawer'
 import { persistTopoHookTrustApproval } from '../../new-workspace/creation/setup-hook-trust'
 import { triggerError, triggerMediumImpact } from '../../platform/haptics/haptics'
@@ -210,7 +223,14 @@ export function useHostWorktreeDelete(args: {
         })
       } catch (error) {
         restoreRow(request.item)
-        setActionError(error instanceof Error ? error.message : 'Failed to trust archive script.')
+        setActionError(
+          error instanceof Error
+            ? error.message
+            : translate(
+                'hostScreen.worktreeDelete.trustArchiveScriptFailed',
+                'Failed to trust archive script.'
+              )
+        )
         return
       }
       await removeWorktree(

@@ -1,4 +1,6 @@
 import { getSecretStore, type SecretStore } from '../../../shared/secure-storage/secret-store'
+import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { allowsPlaintextTopoCloudSession } from '../cloud-auth/profile-cloud-auth-config'
 import type { TopoCloudSession, TopoCloudSessionReadResult } from './profile-cloud-session-store'
 import type { TopoCloudOrgSummary } from '../../../shared/topo-profiles/topo-profiles'
@@ -78,9 +80,17 @@ function isTopoCloudOrganizations(value: unknown): value is TopoCloudOrgSummary[
 }
 
 export function decodeStoredTopoCloudSession(contents: string): TopoCloudSessionReadResult {
+  const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
   const parsed: unknown = JSON.parse(contents)
   if (!isObject(parsed) || parsed.version !== 1) {
-    return { status: 'decrypt-failed', persistence: 'none', error: 'Unsupported session format.' }
+    return {
+      status: 'decrypt-failed',
+      persistence: 'none',
+      error: translate(
+        'topoProfiles.session.errors.unsupportedFormat',
+        'Unsupported session format.'
+      )
+    }
   }
   if (parsed.format === 'electron-safe-storage-v1' || parsed.format === 'topod-host-key-v1') {
     const secrets = getSecretStore()
@@ -90,32 +100,66 @@ export function decodeStoredTopoCloudSession(contents: string): TopoCloudSession
         persistence: 'none',
         error:
           parsed.format === 'topod-host-key-v1'
-            ? "This Topo account sign-in was saved by Topo's headless server. Sign in again here."
-            : 'This Topo account sign-in was saved by the Topo app. Sign in again on this server.'
+            ? translate(
+                'topoProfiles.session.errors.savedByHeadlessServer',
+                "This Topo account sign-in was saved by Topo's headless server. Sign in again here."
+              )
+            : translate(
+                'topoProfiles.session.errors.savedByDesktopApp',
+                'This Topo account sign-in was saved by the Topo app. Sign in again on this server.'
+              )
       }
     }
     if (!secrets.isEncryptionAvailable()) {
       return {
         status: 'decrypt-failed',
         persistence: 'none',
-        error: 'OS-backed encryption is unavailable.'
+        error: translate(
+          'topoProfiles.session.errors.osEncryptionUnavailable',
+          'OS-backed encryption is unavailable.'
+        )
       }
     }
     if (typeof parsed.ciphertext !== 'string') {
-      return { status: 'decrypt-failed', persistence: 'none', error: 'Invalid saved session.' }
+      return {
+        status: 'decrypt-failed',
+        persistence: 'none',
+        error: translate(
+          'topoProfiles.session.errors.invalidSavedSession',
+          'Invalid saved session.'
+        )
+      }
     }
     const decrypted = secrets.decryptString(Buffer.from(parsed.ciphertext, 'base64'))
     const session: unknown = JSON.parse(decrypted)
     if (!isTopoCloudSession(session)) {
-      return { status: 'decrypt-failed', persistence: 'none', error: 'Invalid saved session.' }
+      return {
+        status: 'decrypt-failed',
+        persistence: 'none',
+        error: translate(
+          'topoProfiles.session.errors.invalidSavedSession',
+          'Invalid saved session.'
+        )
+      }
     }
     return { status: 'found', session, persistence: 'encrypted' }
   }
   if (parsed.format === 'dev-plaintext-v1' && allowsPlaintextTopoCloudSession()) {
     if (!isTopoCloudSession(parsed.session)) {
-      return { status: 'decrypt-failed', persistence: 'none', error: 'Invalid saved session.' }
+      return {
+        status: 'decrypt-failed',
+        persistence: 'none',
+        error: translate(
+          'topoProfiles.session.errors.invalidSavedSession',
+          'Invalid saved session.'
+        )
+      }
     }
     return { status: 'found', session: parsed.session, persistence: 'dev-plaintext' }
   }
-  return { status: 'decrypt-failed', persistence: 'none', error: 'Unsafe session format.' }
+  return {
+    status: 'decrypt-failed',
+    persistence: 'none',
+    error: translate('topoProfiles.session.errors.unsafeFormat', 'Unsafe session format.')
+  }
 }

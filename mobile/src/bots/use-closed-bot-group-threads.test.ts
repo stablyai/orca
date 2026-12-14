@@ -5,10 +5,11 @@ import {
   parseClosedBotGroupThreads,
   serializeClosedBotGroupThreads
 } from './closed-bot-group-threads-codec'
-import {
-  createClosedBotGroupThreadsStore,
-  type ClosedBotGroupThreadsStorage
-} from './closed-bot-group-threads-store'
+import { createClosedBotGroupThreadsStore } from './closed-bot-group-threads-store'
+import type {
+  ClosedBotGroupThreadsBackend,
+  ClosedBotGroupThreadsReadResult
+} from './closed-bot-group-threads-backend'
 
 function memoryStorage(initial: Record<string, string> = {}, deferReads = false) {
   const data = new Map(Object.entries(initial))
@@ -17,25 +18,30 @@ function memoryStorage(initial: Record<string, string> = {}, deferReads = false)
     reject: (e: Error) => void
   }[] = []
   let writes = 0
-  const storage: ClosedBotGroupThreadsStorage = {
-    getItem: (key) =>
+  const toResult = (raw: string | null): ClosedBotGroupThreadsReadResult => ({
+    ok: true,
+    record: parseClosedBotGroupThreads(raw),
+    hasStoredRow: raw !== null
+  })
+  const backend: ClosedBotGroupThreadsBackend = {
+    read: (key) =>
       deferReads
         ? new Promise((resolve, reject) => {
-            reads.push({ resolve, reject })
+            reads.push({ resolve: (v) => resolve(toResult(v)), reject })
           })
-        : Promise.resolve(data.get(key) ?? null),
-    setItem: (key, value) => {
+        : Promise.resolve(toResult(data.get(key) ?? null)),
+    write: (key, record, activeScope) => {
       writes += 1
-      data.set(key, value)
-      return Promise.resolve()
-    },
-    removeItem: (key) => {
-      writes += 1
-      data.delete(key)
-      return Promise.resolve()
+      const serialized = serializeClosedBotGroupThreads(record, activeScope)
+      if (serialized === null) {
+        data.delete(key)
+      } else {
+        data.set(key, serialized)
+      }
+      return Promise.resolve(true)
     }
   }
-  return { storage, data, reads, writeCount: () => writes }
+  return { backend, data, reads, writeCount: () => writes }
 }
 
 describe('closed bot group threads codec', () => {
@@ -107,7 +113,7 @@ describe('closed bot group threads shared store', () => {
   it('persists pre-load closes after unmount on a successful read and skips writes on rejected reads', async () => {
     const key = 'topo:closedBotGroupThreads:host-1:group-1'
     const backing = memoryStorage({ [key]: JSON.stringify({ local: ['t-0'] }) }, true)
-    const store = createClosedBotGroupThreadsStore(backing.storage)
+    const store = createClosedBotGroupThreadsStore(backing.backend)
 
     let notifications = 0
     const unsubscribe = store.subscribe(key, () => {
@@ -145,7 +151,7 @@ describe('closed bot group threads shared store', () => {
   it('preserves a pre-load close that follows an initial-route open and reopens otherwise', async () => {
     const key = 'topo:closedBotGroupThreads:host-1:group-3'
     const backing = memoryStorage({ [key]: JSON.stringify({ local: ['t-1', 't-2'] }) }, true)
-    const store = createClosedBotGroupThreadsStore(backing.storage)
+    const store = createClosedBotGroupThreadsStore(backing.backend)
 
     const unsub = store.subscribe(key, () => {})
     await Promise.resolve()
@@ -163,7 +169,7 @@ describe('closed bot group threads shared store', () => {
   it('shares state and serializes writes across mounted subscribers without losing closes', async () => {
     const key = 'topo:closedBotGroupThreads:host-1:group-1'
     const backing = memoryStorage()
-    const store = createClosedBotGroupThreadsStore(backing.storage)
+    const store = createClosedBotGroupThreadsStore(backing.backend)
 
     const unsubFirst = store.subscribe(key, () => {})
     const unsubSecond = store.subscribe(key, () => {})

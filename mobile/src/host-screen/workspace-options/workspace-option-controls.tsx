@@ -53,7 +53,7 @@ function checklistValue(
   t: Translate
 ): string {
   const count = checkedLabels.length
-  const summary = summarizeChecklist(checkedLabels, total, allLabel)
+  const summary = summarizeChecklist(checkedLabels, total, allLabel, t)
   return count === 0 && count < total
     ? t('hostScreen.workspaceOptionControls.none', 'None')
     : count > 1 && count < total

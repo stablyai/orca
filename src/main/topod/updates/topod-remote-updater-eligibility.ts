@@ -9,7 +9,12 @@ import {
   parseTopodServerTarballManifest,
   type TopodPendingActivationIntent
 } from '../../../shared/remote-runtime/serve-supervisor/topod-supervised-update-handoff'
-import type { UpdateStatus } from '../../../shared/updater/update-status-types'
+import type {
+  RemoteServerUpdateInstallOptions,
+  RemoteServerUpdateInstallResult,
+  RemoteServerUpdaterSnapshot
+} from '../../../shared/remote-runtime/host-catalog/remote-server-update'
+import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/update-status-types'
 import type { listLiveDaemonGenerations } from '../../daemon/launch/daemon-generation-liveness'
 import {
   durableWriteTempPath,
@@ -107,6 +112,27 @@ export async function classifyStandaloneTopodInstall(
   return 'none'
 }
 
+export type TopodRemoteUpdaterController = {
+  getSnapshot: (runtimeId: string) => RemoteServerUpdaterSnapshot
+  check: (runtimeId: string, options?: UpdateCheckOptions) => RemoteServerUpdaterSnapshot
+  download: (runtimeId: string) => RemoteServerUpdaterSnapshot
+  install: (
+    runtimeId: string,
+    options?: RemoteServerUpdateInstallOptions
+  ) => Promise<RemoteServerUpdateInstallResult>
+  close: () => Promise<void>
+}
+
+export function requireTopodUpdatePin(version: string | undefined): string {
+  const pin = version?.trim()
+  if (!pin) {
+    throw new Error(
+      'This server update must come from a desktop that holds the team update policy.'
+    )
+  }
+  return pin
+}
+
 export type TopodRemoteUpdaterSetupOptions = {
   userDataPath: string
   installRoot: string
@@ -121,6 +147,7 @@ export type TopodRemoteUpdaterSetupOptions = {
   collectTerminalCensus?: () => Promise<TopodTerminalCensus>
   listDaemonGenerations?: typeof listLiveDaemonGenerations
   writeIntent?: typeof writePendingTopodActivationIntent
+  fetch?: (input: string, init?: RequestInit) => Promise<Response>
   /** Lets the install reply leave before the stop begins. */
   shutdownDelayMs?: number
 }

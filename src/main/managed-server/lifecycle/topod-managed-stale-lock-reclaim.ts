@@ -27,6 +27,7 @@ import { isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command
 import { wakeStoppedManagedTopod } from './topod-managed-wake'
 import { TOPOD_LOCK_FILE_NAME } from '../../topod/instance-lock/topod-instance-lock'
 import { errorMessage } from '../../../shared/errors/error-message'
+import { translateMain } from '../../i18n/main-i18n'
 
 const ReclaimStatusSchema = lazyZodSchema(() =>
   z.enum(['none', 'eligible', 'refused', 'reclaimed'])
@@ -74,7 +75,12 @@ export async function runManagedTopodStaleLockReclaim(
     async ({ environment, deployment }) => {
       const context = await resolveLinkedTopodContext(environment, deployment)
       if (context.host.os !== 'linux') {
-        return unsupported('This host’s Topo server has no stale-lock recovery.')
+        return unsupported(
+          translateMain(
+            'settings.recoverServer.errors.noStaleLockRecovery',
+            'This host’s Topo server has no stale-lock recovery.'
+          )
+        )
       }
       const slot = managedTopodSlot(context, deployment.remotePort)
       // Serialize reclamation with launch so wake cannot race lock removal.
@@ -83,7 +89,10 @@ export async function runManagedTopodStaleLockReclaim(
         () => runOnActiveSlot(slot, request),
         (): SlotReclaim => ({
           status: 'busy',
-          message: 'An update, rollback or recovery holds this host; try again when it finishes.'
+          message: translateMain(
+            'settings.recoverServer.errors.busy',
+            'An update, rollback or recovery holds this host; try again when it finishes.'
+          )
         })
       )
       if (ran.status === 'unsupported') {
@@ -124,13 +133,21 @@ async function restartAfterReclaim(
     if (wake.outcome !== 'started' && wake.outcome !== 'serving') {
       return wake.outcome === 'recovery-refused'
         ? wake.reason
-        : `The lock was cleared, but this host’s Topo server did not start (${wake.outcome}); reconnect to start it.`
+        : translateMain(
+            'settings.recoverServer.errors.clearedButDidNotStartOutcome',
+            'The lock was cleared, but this host’s Topo server did not start ({{outcome}}); reconnect to start it.',
+            { outcome: wake.outcome }
+          )
     }
     await followLaunchedServerPort(userDataPath, environmentId)
     return null
   } catch (error) {
     // Still return a result so callers can reconnect and clear stale notes.
-    return `The lock was cleared, but this host’s Topo server did not start: ${errorMessage(error)}`
+    return translateMain(
+      'settings.recoverServer.errors.clearedButDidNotStartDetail',
+      'The lock was cleared, but this host’s Topo server did not start: {{detail}}',
+      { detail: errorMessage(error) }
+    )
   }
 }
 
@@ -141,7 +158,13 @@ async function runOnActiveSlot(
   // Another client may change the active slot while this one waits for the lock.
   const active = (await readTopodActivationRecord(slot)).active
   if (!active) {
-    return { status: 'unsupported', message: 'This host has no activated Topo server.' }
+    return {
+      status: 'unsupported',
+      message: translateMain(
+        'settings.recoverServer.errors.noActivatedServer',
+        'This host has no activated Topo server.'
+      )
+    }
   }
   const slotDir = topodSlotDir(slot, active)
   const standalone = joinRemotePath(slot.host, slotDir, 'topod')
@@ -174,12 +197,20 @@ async function runOnActiveSlot(
   }
   const lines = output.split('\n').map((line) => line.trim())
   if (lines.includes(RECLAIM_UNSUPPORTED_SENTINEL)) {
-    return unsupported('This host’s Topo server predates the stale-lock recovery.')
+    return unsupported(
+      translateMain(
+        'settings.recoverServer.errors.predatesRecovery',
+        'This host’s Topo server predates the stale-lock recovery.'
+      )
+    )
   }
   if (lines.includes(RECLAIM_UNPINNED_SENTINEL)) {
     return {
       status: 'unpinned',
-      message: 'This host’s Topo server is too old for Topo to clear the lock from here.'
+      message: translateMain(
+        'settings.recoverServer.errors.serverTooOld',
+        'This host’s Topo server is too old for Topo to clear the lock from here.'
+      )
     }
   }
   const answer = parseReclaimAnswer(output)
@@ -187,7 +218,10 @@ async function runOnActiveSlot(
     ? { status: 'answered', answer }
     : {
         status: 'no-answer',
-        message: 'This host’s Topo server gave no answer Topo understands to the stale-lock check.'
+        message: translateMain(
+          'settings.recoverServer.errors.unreadableAnswer',
+          'This host’s Topo server gave no answer Topo understands to the stale-lock check.'
+        )
       }
 }
 

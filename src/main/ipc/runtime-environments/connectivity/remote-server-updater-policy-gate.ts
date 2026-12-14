@@ -217,11 +217,9 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
   }
   if (resolved.kind === 'not-ready' || resolved.kind === 'unavailable') {
     const code = resolved.kind === 'not-ready' ? 'releaseNotReady' : 'updateServerUnreachable'
-    return snap(method, hostStatus, {
-      state: 'error',
-      ...updaterCodedMessage(code),
-      userInitiated: true
-    })
+    const coded =
+      (resolved.kind === 'unavailable' && resolved.codedFailure) || updaterCodedMessage(code)
+    return snap(method, hostStatus, { state: 'error', ...coded, userInitiated: true })
   }
   return {
     kind: 'forward',

@@ -32,7 +32,7 @@ jobs:
         env:
           TOPO_UNIT_SELECTION_MODE: shadow
           TOPO_PULL_REQUEST_DRAFT: ${{ github.event.pull_request.draft }}
-          TOPO_UNIT_FULL_SHARD_COUNT: ${{ vars.TOPO_UNIT_FULL_SHARD_COUNT || '24' }}
+          TOPO_UNIT_FULL_SHARD_COUNT: ${{ vars.TOPO_UNIT_FULL_SHARD_COUNT || '32' }}
         run: node config/scripts/ci/unit-selection/ci-unit-plan.mjs
       - uses: actions/download-artifact@v8
         with:

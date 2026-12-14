@@ -20,13 +20,13 @@ import {
   BotLarkStartQr
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
 import { larkConnectorOn } from '../../../lark/lark-switch'
+import { buildLarkDiagnosticsBundle } from '../../../lark/lark-diagnostics'
 import { LarkRestClient } from '../../../lark/lark-rest-client'
 import type { LarkHostService } from '../../../lark/lark-host-service'
 import { listLarkCandidatePeople } from '../../../lark/lark-people-directory'
 import { botLarkApps } from '../../../../shared/bot-types'
 import {
   cancelLarkQrSession,
-  clearLarkPairingCode,
   pollLarkQrSession,
   saveAndConnectLarkApp,
   startLarkQrSession,
@@ -148,7 +148,7 @@ export const BOT_LARK_METHODS = [
         if (!cred?.ownerOpenId) {
           return ok({ paired: false })
         }
-        clearLarkPairingCode(appId)
+        host.router.clearPairingCode(appId)
         return ok({ paired: true, ownerOpenId: cred.ownerOpenId })
       })
   }),
@@ -194,7 +194,7 @@ export const BOT_LARK_METHODS = [
         if (cred && cred.botId !== botId) {
           return fail('app_not_found')
         }
-        clearLarkPairingCode(appId)
+        host.router.clearPairingCode(appId)
         await host.disconnectApp(appId, { deleteCredentials: true })
         await ctx.runtime.bots
           .update(botId, (saved) => ({
@@ -220,19 +220,16 @@ export const BOT_LARK_METHODS = [
         if (!app) {
           return fail('app_not_found')
         }
-        const masked =
-          app.appId.length > 8 ? `${app.appId.slice(0, 4)}****${app.appId.slice(-4)}` : 'cli_****'
         return ok({
           json: JSON.stringify(
-            {
+            buildLarkDiagnosticsBundle({
               region: app.region,
-              platform: process.platform,
-              appId: masked,
+              appId: app.appId,
               wsState: app.wsState,
               wsHistory: app.wsHistory,
               apiErrors: app.apiErrors,
-              groupMsgStatus: app.groupMsgStatus ?? 'unknown'
-            },
+              groupMsgStatus: app.groupMsgStatus
+            }),
             null,
             2
           )

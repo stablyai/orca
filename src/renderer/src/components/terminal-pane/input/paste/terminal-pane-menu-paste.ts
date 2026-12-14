@@ -22,6 +22,7 @@ import { resolveTerminalInputHostPlatform } from '../terminal-input-host-platfor
 import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
 import { recordRecentTerminalImage } from '../recent-terminal-images'
 import { requestNativePasteForUnreadWindowsClipboard } from './terminal-unread-clipboard-native-paste'
+import { translate } from '@/i18n/i18n'
 
 export type TerminalPaneMenuPasteContext = {
   managerRef: React.RefObject<PaneManager | null>
@@ -139,11 +140,16 @@ export const pasteTerminalPaneMenuClipboard = async (
     }),
     pasteText: (text, options) =>
       executeTerminalPaneMenuPasteText(context, pane, source, text, options),
-    onTextPasteError: () =>
-      onPasteError('Paste failed: clipboard text is too large for a safe terminal paste.'),
+    onTextPasteError: () => onPasteError(formatTerminalPasteExecutionError('payload-too-large')),
     onImagePasteError: (error) => {
       const detail = error instanceof Error ? error.message : String(error)
-      onPasteError(`Image paste failed: ${detail}`)
+      onPasteError(
+        translate(
+          'auto.components.terminal.pane.pasteErrors.imagePasteFailed',
+          'Image paste failed: {{detail}}',
+          { detail }
+        )
+      )
     }
   })
   if (result.status !== 'pasted') {

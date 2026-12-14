@@ -115,6 +115,10 @@ const {
   verifyStaticAppImagePackage
 } = require('./scripts/desktop-distribution/appimage/static-appimage-package-contract.cjs')
 const {
+  appImageServeLauncherFpmArgs,
+  writeAppImageServeLauncher
+} = require('./scripts/desktop-distribution/appimage/appimage-serve-launcher.cjs')
+const {
   appImageNodeRuntimeFpmArgs,
   placeAppImageNodeRuntime,
   verifyAppImageNodeRuntimeServesPty
@@ -604,6 +608,7 @@ module.exports = {
     // FpmTarget replaces this with deb/rpm while building those artifacts from the shared app tree.
     if (context.electronPlatformName === 'linux') {
       writeFileSync(join(resourcesDir, 'package-type'), 'AppImage')
+      writeAppImageServeLauncher(context)
     }
     if (context.electronPlatformName === 'darwin') {
       applyMacHelperFolderUsageDescriptions(
@@ -1027,11 +1032,13 @@ module.exports = {
     format: 'ULFO'
   },
   linux: {
-    // shared-mime-info already maps md/markdown: advertise handler only, leaving mimeapps.list defaults intact.
-    // Omit mdx because Ubuntu 24.04 maps it to application/x-genesis-32x-rom; claiming it would need a glob override.
-    mimeTypes: ['text/markdown', 'text/csv', 'text/tab-separated-values'],
+    // No document MIME types: registering a handler for a subtype no other app claims (like text/markdown on stock GNOME)
+    // makes Topo the double-click default because GLib picks the first registered handler before parent-type defaults (#33916).
+    // The topo:// scheme still registers via `protocols`.
     // Linux packages and binaries are named topo-ide.
     executableName: 'topo-ide',
+    // Keep the desktop filename aligned with Electron's Wayland app_id and X11 WM_CLASS (#29171).
+    syncDesktopName: true,
     // Use icns to generate hicolor sizes; some Linux docks ignore a lone 1024px PNG.
     icon: 'resources/build/icon.icns',
     desktop: {
@@ -1069,6 +1076,10 @@ module.exports = {
         from: 'native/computer-use-linux/runtime.py',
         to: 'computer-use-linux/runtime.py'
       },
+      {
+        from: 'native/linux-launcher-badge/launcher-badge.py',
+        to: 'linux-launcher-badge/launcher-badge.py'
+      },
       featureWallResources
     ],
     // Keep local artifacts aligned with the release pipeline.
@@ -1097,7 +1108,7 @@ module.exports = {
     afterInstall: 'resources/linux/packaging/after-install.sh',
     afterRemove: 'resources/linux/packaging/after-remove.sh',
     // Why: only an AppImage's files can vanish under a running daemon (see appimage-node-runtime.cjs).
-    fpm: appImageNodeRuntimeFpmArgs
+    fpm: [...appImageNodeRuntimeFpmArgs, ...appImageServeLauncherFpmArgs]
   },
   rpm: {
     packageName: 'topo-ide',
@@ -1118,7 +1129,11 @@ module.exports = {
     // Why: only an AppImage's files can vanish under a running daemon (see appimage-node-runtime.cjs).
     // Why: Electron's prebuilt ELFs share build-ids with every app on the same Electron version, so
     // rpmbuild's /usr/lib/.build-id links conflict with those apps' RPMs (e.g. Slack) on install.
-    fpm: [...appImageNodeRuntimeFpmArgs, '--rpm-rpmbuild-define=_build_id_links none']
+    fpm: [
+      ...appImageNodeRuntimeFpmArgs,
+      ...appImageServeLauncherFpmArgs,
+      '--rpm-rpmbuild-define=_build_id_links none'
+    ]
   },
   beforeBuild: electronBuilderNativeRebuild,
   // Dual-arch builds need target node-pty rebuilds or Intel Macs get arm64 binaries and posix_spawnp failure.

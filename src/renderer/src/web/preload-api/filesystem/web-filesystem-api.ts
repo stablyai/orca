@@ -86,9 +86,6 @@ export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
     downloadFile: async () => {
       throw new Error('Remote file download is unavailable in paired web clients.')
     },
-    downloadFolder: async () => {
-      throw new Error('Remote folder download is unavailable in paired web clients.')
-    },
     saveDownloadedFile: async () => {
       throw new Error('Remote file download is unavailable in paired web clients.')
     },
@@ -240,11 +237,9 @@ export function captureWebFileMutationSession(): {
     params?: unknown,
     timeoutMs?: number
   ): Promise<TResult> => {
-    const response = await callBoundRuntimeEnvelope<TResult>(method, params, timeoutMs)
-    if (!response.ok) {
-      throw new Error(response.error.message)
-    }
-    return response.result as TResult
+    return unwrapRuntimeRpcResult(
+      await callBoundRuntimeEnvelope<TResult>(method, params, timeoutMs)
+    )
   }
   return {
     resolveFilePath: (filePath) =>

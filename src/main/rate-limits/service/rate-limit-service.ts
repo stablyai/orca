@@ -36,8 +36,13 @@ import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-a
 import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import type { AccountStreamUsage } from './service-publication'
+import { withCodexUsageRetry } from '../providers/codex/codex-usage-refresh-retry'
 
 export class RateLimitService extends RateLimitServiceTargetUsageRead {
+  /** A person's Codex refresh: a held Codex login it checks may send once more. */
+  refreshCodexForUser = (target?: CodexAccountSelectionTarget): Promise<RateLimitState> =>
+    withCodexUsageRetry(() => this.refreshCodexForTarget(target, true))
+
   private lastOwnerReturnAt = Number.NEGATIVE_INFINITY
 
   refreshOnOwnerReturn(): Promise<void> {
@@ -123,11 +128,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.inactiveClaudeAccountsGeneration += 1
     this.inactiveClaudeCache.clear()
     this.inactiveClaudeFetching.clear()
-    for (const key of this.switchAccountChecks.keys()) {
-      if (key.startsWith('claude:')) {
-        this.switchAccountChecks.delete(key)
-      }
-    }
+    this.clearSwitchAccountChecks('claude:')
     this.lastInactiveClaudeFetchAt = 0
     this.lastClaudeCheckCompletedAt = null
     this.activeFailureStreakByProvider.claude = 0
@@ -163,6 +164,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.antigravityFetchGeneration += 1
     this.antigravitySnapshotGeneration += 1
     this.antigravityAccounts = []
+    this.clearSwitchAccountChecks('antigravity:')
     this.activeFailureStreakByProvider.antigravity = 0
     this.providerUsageGate.clearSuspendedReading('antigravity')
     const nextAntigravity = this.isProviderUsageEnabled('antigravity')

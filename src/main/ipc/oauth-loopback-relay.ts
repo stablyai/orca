@@ -15,10 +15,12 @@ import {
   type HeldLoopbackReturn,
   type LoopbackBindHost
 } from '../topo-profiles/cloud-auth/loopback-callback'
+import { topoCallbackReceivedPage } from '../topo-profiles/cloud-auth/profile-cloud-callback-page'
 import {
-  topoCallbackOutcome,
-  topoCallbackReceivedPage
-} from '../topo-profiles/cloud-auth/profile-cloud-callback-page'
+  oauthLoopbackHoldPendingHtml,
+  oauthLoopbackOutcomeHtml,
+  oauthLoopbackStrayMessage
+} from './oauth-loopback-relay-pages'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abort'
 
@@ -104,20 +106,6 @@ function isValidCallbackQuery(
   return a.length === b.length && timingSafeEqual(a, b)
 }
 
-const outcomeHtml = ({ ok, heading, line }: OauthLoopbackOutcome): string =>
-  topoCallbackOutcome({
-    ok,
-    heading: heading ?? (ok ? 'Signed in' : 'Couldn’t sign in'),
-    line:
-      line ?? (ok ? 'You can close this tab and return to Topo.' : 'Return to Topo and try again.')
-  })
-
-const HOLD_PENDING_HTML = topoCallbackOutcome({
-  ok: null,
-  heading: 'Finishing in Topo',
-  line: 'Return to Topo to check whether sign-in completed.'
-})
-
 export function createOauthLoopbackRelay(holdMs = HOLD_MS) {
   const entries = new Map<string, ListenerEntry>()
 
@@ -202,11 +190,15 @@ export function createOauthLoopbackRelay(holdMs = HOLD_MS) {
       timeoutMs,
       signal: controller.signal,
       errors: RELAY_ERRORS,
-      hold: { received: topoCallbackReceivedPage(), pending: HOLD_PENDING_HTML, ms: holdMs },
+      hold: {
+        received: topoCallbackReceivedPage(),
+        pending: oauthLoopbackHoldPendingHtml(),
+        ms: holdMs
+      },
       read: (url) =>
         isValidCallbackQuery(url.searchParams, entry.armed, entry.expectedState)
           ? { kind: 'accept', value: { query: url.search.slice(1), rawSearch: url.search } }
-          : { kind: 'stray', message: 'Nothing to finish here. Return to Topo.' },
+          : { kind: 'stray', message: oauthLoopbackStrayMessage() },
       onListening: (port) => {
         boundPort = port
         opened.resolve(port)
@@ -251,7 +243,7 @@ export function createOauthLoopbackRelay(holdMs = HOLD_MS) {
       return
     }
     if (outcome && entry.held) {
-      entry.held.answer(outcomeHtml(outcome))
+      entry.held.answer(oauthLoopbackOutcomeHtml(outcome))
     } else {
       entry.controller.abort()
     }

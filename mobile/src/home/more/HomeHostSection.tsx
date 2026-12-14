@@ -49,7 +49,7 @@ export function HomeHostSection(
   const hostTitle = useHostDisplay(host).title
   const { client } = useHostClient(host?.id)
   const state = host ? (props.hostStates[host.id] ?? 'disconnected') : null
-  const options = useMemo(() => hostPickerOptions([...props.hosts]), [props.hosts])
+  const options = useMemo(() => hostPickerOptions(t, [...props.hosts]), [props.hosts, t])
   const { computer, picker } = useHomeTabComputer({
     label: hostTitle,
     state,

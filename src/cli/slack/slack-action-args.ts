@@ -4,8 +4,8 @@ import type { ConnectorActionArgs } from '../../shared/connector-action-contract
 import type { HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalPositiveIntegerFlag,
-  getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentNonBlankStringFlag,
   getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -126,8 +126,8 @@ export async function actionArgs(
       }
     case 'read': {
       const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
-      const before = getOptionalStringFlag(flags, 'before')
-      const download = getOptionalStringFlag(flags, 'download')
+      const before = getPresentNonBlankStringFlag(flags, 'before')
+      const download = getPresentNonBlankStringFlag(flags, 'download')
       if (download) {
         refuseForwardedShell()
       }
@@ -192,8 +192,8 @@ export async function actionArgs(
     case 'check':
       return flags.get('join') === true ? { join: true } : {}
     case 'find': {
-      const workspace = getOptionalStringFlag(flags, 'workspace')
-      const text = getOptionalStringFlag(flags, 'search')
+      const workspace = getPresentNonBlankStringFlag(flags, 'workspace')
+      const text = getPresentNonBlankStringFlag(flags, 'search')
       const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
       return {
         ...(workspace ? { workspace } : {}),

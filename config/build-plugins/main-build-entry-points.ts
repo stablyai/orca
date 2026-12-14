@@ -91,6 +91,10 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   'cdp-screenshot-stitch-worker-entry': resolve(
     'src/main/browser/cdp/commands/cdp-screenshot-stitch-worker-entry.ts'
   ),
+  // Copies and reads another browser's cookie store to list its sites.
+  'browser-cookie-source-sites-worker-entry': resolve(
+    'src/main/browser/cookies/sources/source-sites/browser-cookie-source-sites-worker-entry.ts'
+  ),
   // Why: a first account setup can merge a large history tree with sync fs calls.
   'claude-profile-setup-worker-entry': resolve(
     'src/main/claude-accounts/profiles/setup/claude-profile-setup-worker-entry.ts'

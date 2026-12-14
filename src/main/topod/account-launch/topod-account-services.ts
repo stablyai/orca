@@ -20,7 +20,10 @@ import { resolveHostAgentBaseEnvironment } from '../../runtime/agent-session/env
 import { isWslHostTopodProcess } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 
-type StructuredLaunchInput = { launchEnv: NodeJS.ProcessEnv }
+type StructuredLaunchInput = {
+  launchEnv: NodeJS.ProcessEnv
+  pollWindowsSandboxMarker?: boolean
+}
 
 type TopodAccountServices = {
   prepareCodexHome: ReturnType<typeof createCodexRuntimeHomeLaunchPreparation>
@@ -89,9 +92,13 @@ export function createTopodAccountServices(args: {
         ? null
         : resumeLaunch.prepareCodexSessionResumeForLaunch(resumeArgs),
     runtimeDeps: {
-      prepareCodexStructuredLaunch: async ({ launchEnv }) =>
+      prepareCodexStructuredLaunch: async ({ launchEnv, pollWindowsSandboxMarker }) =>
         (await clientCodexHomes.selectLaunchHome(undefined, launchEnv)) ??
-        prepareCodexHome(undefined, launchEnv),
+        prepareCodexHome(
+          undefined,
+          launchEnv,
+          pollWindowsSandboxMarker === undefined ? undefined : { pollWindowsSandboxMarker }
+        ),
       resolveCodexStructuredLaunchHome: ({ launchEnv }) =>
         clientCodexHomes.readLaunchHome(launchEnv) ??
         codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnly(launchEnv),

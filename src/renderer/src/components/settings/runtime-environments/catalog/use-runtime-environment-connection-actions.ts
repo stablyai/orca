@@ -63,7 +63,13 @@ export function useRuntimeEnvironmentConnectionActions({
       }
       return true
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to disconnect server.'
+      const message =
+        error instanceof Error
+          ? error.message
+          : t(
+              'auto.components.settings.RuntimeEnvironmentsPane.actionErrors.disconnectFailed',
+              'Failed to disconnect server.'
+            )
       if (mountedRef.current) {
         setSwitchError(message)
         toast.error(message)
@@ -130,7 +136,13 @@ export function useRuntimeEnvironmentConnectionActions({
       }
       return true
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to connect server.'
+      const message =
+        error instanceof Error
+          ? error.message
+          : t(
+              'auto.components.settings.RuntimeEnvironmentsPane.actionErrors.connectFailed',
+              'Failed to connect server.'
+            )
       const remoteControl = extractRuntimeTransportDiagnostics(error)
       await useAppStore.getState().readRuntimeHostStatusSnapshots()
       if (mountedRef.current) {
@@ -178,11 +190,22 @@ export function useRuntimeEnvironmentConnectionActions({
         return true
       }
       if (mountedRef.current) {
-        setSwitchError('Could not switch servers. Fix the issue and try again.')
+        setSwitchError(
+          t(
+            'auto.components.settings.RuntimeEnvironmentsPane.actionErrors.switchBlocked',
+            'Could not switch servers. Fix the issue and try again.'
+          )
+        )
       }
       return false
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to switch servers.'
+      const message =
+        error instanceof Error
+          ? error.message
+          : t(
+              'auto.components.settings.RuntimeEnvironmentsPane.actionErrors.switchFailed',
+              'Failed to switch servers.'
+            )
       if (mountedRef.current) {
         setSwitchError(message)
         toast.error(message)

@@ -73,12 +73,13 @@ function bot(
     write: (name: string, text: string) => files.set(join(FOLDER, name), text),
     started: () => launch([]),
     resumed: () => launch([{ nativeId: 'c1' }]),
-    /** `taken: false`: the agent died before it took the turn. */
-    send: async (taken = true, turnKind = kind) => {
+    /** `taken: false`: the agent died before it took the turn. `held`: the record's rules receipt,
+     *  which a rewind drops. */
+    send: async (taken = true, turnKind = kind, held?: string | null) => {
       const plan =
         turnKind === 'person'
-          ? await context.plan('s1', HELLO)
-          : ((await context.launchUpdate?.('s1', MAIL)) ?? null)
+          ? await context.plan('s1', HELLO, held)
+          : ((await context.launchUpdate?.('s1', MAIL, held)) ?? null)
       if (taken) {
         plan?.given(TAKEN)
       }
@@ -124,6 +125,42 @@ it.each(['person', 'mail'] as const)(
   }
 )
 
+it.each(['person', 'mail'] as const)(
+  'a topic edited while the agent was stopped is named on the first %s turn after the resume',
+  async (kind) => {
+    const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays', kind)
+    chat.write('memory/deploys.md', 'Freeze on Fridays.')
+    await chat.started()
+    await chat.turn()
+
+    await chat.resumed()
+    expect((await chat.send())?.text).not.toContain('memory/deploys.md')
+
+    chat.write('memory/deploys.md', 'Freeze on Thursdays.')
+    await chat.resumed()
+    const sent = await chat.send()
+    expect(sent?.text).toContain('memory/deploys.md')
+    expect(sent?.note && botContextNoteOf(sent.note)?.changed).toEqual(['memory'])
+  }
+)
+
+it.each(['person', 'mail'] as const)(
+  'after /clear, the fresh %s turn is not told of topic edits from before it',
+  async (kind) => {
+    const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays', kind)
+    chat.write('memory/deploys.md', 'Freeze on Fridays.')
+    await chat.started()
+    await chat.turn()
+
+    chat.write('memory/deploys.md', 'Freeze on Thursdays.')
+    // /clear, a provider switch and a portable rewind each start a fresh conversation.
+    await chat.started()
+    const sent = await chat.send()
+    expect(sent?.text ?? '').not.toContain('memory/deploys.md')
+    expect(sent?.note).toBeUndefined()
+  }
+)
+
 it('after a resume, whichever turn comes first resends the files, and only once', async () => {
   const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays')
   await chat.started()
@@ -166,3 +203,21 @@ it('a mail turn has the unanswered-question note but never reads the other chats
   expect((await chat.send(true, 'person'))?.text).toContain(note.text)
   expect(recentChats).toHaveBeenCalledOnce()
 })
+
+it.each(['person', 'mail'] as const)(
+  'after a rewind in place past a SOUL.md update, the next %s turn sends the files again',
+  async (kind) => {
+    const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays', kind)
+    await chat.started()
+    await chat.turn()
+    chat.write('SOUL.md', 'Be brief. And kind.')
+    expect(await chat.turn()).toEqual({ soulSent: true, named: ['soul'] })
+
+    // A Codex rewind reverts the live thread and drops the record's rules receipt; no relaunch.
+    const sent = await chat.send(true, kind, null)
+    expect(sent?.text).toContain('Be brief. And kind.')
+    expect(sent?.text).toContain('- 2026-11-01 ships on Fridays')
+    expect(sent?.note).toBeUndefined()
+    expect(await chat.turn()).toEqual({ soulSent: false, named: [] })
+  }
+)

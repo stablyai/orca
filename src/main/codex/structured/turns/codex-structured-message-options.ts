@@ -119,9 +119,13 @@ export async function prepareCodexMessageDispatch(
 
 export function turnInputFor(
   host: CodexTurnHost,
-  body: AgentJournalMessageItem
+  body: AgentJournalMessageItem,
+  /** Leads the person's words, as the first text Codex reads. */
+  mcpAppContext?: string
 ): Record<string, unknown>[] {
-  const input: Record<string, unknown>[] = []
+  const input: Record<string, unknown>[] = mcpAppContext
+    ? [{ type: 'text', text: mcpAppContext }]
+    : []
   let text = ''
   for (const block of body.blocks as NativeChatBlock[]) {
     if (block.type === 'text' && block.text.length > 0) {

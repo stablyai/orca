@@ -3,6 +3,7 @@ import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime
 import type { TopoUninstallHostEntry } from '../../shared/uninstall/topo-uninstall-types'
 import { callRuntimeEnvironment } from '../ipc/runtime-environments/requests/runtime-environment-transport-routing'
 import { getRuntimeEnvironmentStatus } from '../ipc/runtime-environments/status/runtime-environment-status-probe'
+import { translateMain } from '../i18n/main-i18n'
 
 const STATUS_PROBE_TIMEOUT_MS = 4_000
 // The host removes every agent's hooks before it answers.
@@ -30,7 +31,9 @@ export async function listTopoUninstallSshHosts(
         label: environment.name,
         connected,
         state: connected ? 'present' : 'needs-user',
-        detail: connected ? null : 'Not connected.'
+        detail: connected
+          ? null
+          : translateMain('settings.uninstall.host.notConnected', 'Not connected.')
       } satisfies TopoUninstallHostEntry
     })
   )

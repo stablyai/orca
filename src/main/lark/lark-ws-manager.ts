@@ -1,8 +1,8 @@
-// Manages 1 outbound WebSocket Long Connection per Feishu/Lark Custom App via @larksuiteoapi/node-sdk.
-import * as Lark from '@larksuiteoapi/node-sdk'
+// Manages 1 outbound WebSocket Long Connection per Feishu/Lark Custom App via LarkWsClient.
 import { larkEndpoints, type LarkRegion } from '../../shared/connector-bot-lark-contract'
 import { larkConnectorOn } from './lark-switch'
 import type { LarkStateStore } from './lark-state-store'
+import { LarkWsClient } from './lark-ws-client'
 import {
   decodeBotChatEvent,
   decodeCardActionEvent,
@@ -63,17 +63,9 @@ export type LarkWsManagerOptions = {
 
 type ManagedApp = {
   config: LarkWsAppConfig
-  client: Lark.WSClient
+  client: LarkWsClient
   state: LarkWsConnectionState
   history: LarkWsHistoryEntry[]
-}
-
-const SILENT_SDK_LOGGER = {
-  error: () => {},
-  warn: () => {},
-  info: () => {},
-  debug: () => {},
-  trace: () => {}
 }
 
 export class LarkWsManager {
@@ -109,8 +101,7 @@ export class LarkWsManager {
     const history = this.historyByApp.get(config.appId) ?? []
     this.historyByApp.set(config.appId, history)
 
-    const domain =
-      config.domainOverride ?? (config.region === 'lark' ? Lark.Domain.Lark : Lark.Domain.Feishu)
+    const domain = config.domainOverride ?? larkEndpoints(config.region).openApiBaseUrl
 
     const recordState = (next: LarkWsConnectionState, detail?: string): void => {
       const current = this.apps.get(config.appId)
@@ -126,13 +117,10 @@ export class LarkWsManager {
       this.handlers.onStateChange?.(config.appId, next, detail)
     }
 
-    const client = new Lark.WSClient({
+    const client = new LarkWsClient({
       appId: config.appId,
       appSecret: config.appSecret,
       domain,
-      autoReconnect: true,
-      loggerLevel: Lark.LoggerLevel.error,
-      logger: SILENT_SDK_LOGGER,
       onReady: () => recordState('connected'),
       onReconnecting: () => recordState('reconnecting'),
       onReconnected: () => recordState('connected', 'reconnected'),
@@ -141,17 +129,14 @@ export class LarkWsManager {
         this.restartAfterFailure(config, client)
       },
       handshakeTimeoutMs: HANDSHAKE_TIMEOUT_MS,
-      wsConfig: { pingTimeout: PING_TIMEOUT_SEC }
+      pingTimeoutSec: PING_TIMEOUT_SEC
     })
 
     const managed: ManagedApp = { config, client, state: 'connecting', history }
     this.apps.set(config.appId, managed)
     recordState('connecting', larkEndpoints(config.region).openApiBaseUrl)
 
-    const eventDispatcher = new Lark.EventDispatcher({
-      loggerLevel: Lark.LoggerLevel.error,
-      logger: SILENT_SDK_LOGGER
-    }).register({
+    client.start({
       'im.message.receive_v1': (raw: unknown) => {
         const decoded = decodeInboundMessageEvent(config.appId, raw)
         if (!decoded) {
@@ -192,8 +177,6 @@ export class LarkWsManager {
         }
       }
     })
-
-    await client.start({ eventDispatcher })
     return true
   }
 
@@ -211,7 +194,7 @@ export class LarkWsManager {
       existing.history.shift()
     }
     try {
-      existing.client.close({ force: true })
+      existing.client.close()
     } catch {
       // Best-effort close on torn-down socket.
     }
@@ -236,7 +219,7 @@ export class LarkWsManager {
     return [...this.apps.keys()]
   }
 
-  private restartAfterFailure(config: LarkWsAppConfig, client: Lark.WSClient): void {
+  private restartAfterFailure(config: LarkWsAppConfig, client: LarkWsClient): void {
     clearTimeout(this.restartTimers.get(config.appId))
     const timer = setTimeout(() => {
       this.restartTimers.delete(config.appId)

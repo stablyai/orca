@@ -185,7 +185,13 @@ export function useKeybindingActionEditor() {
       if (mountedRef.current) {
         setErrors((prev) => ({
           ...prev,
-          [actionId]: error instanceof Error ? error.message : 'Failed to save shortcut.'
+          [actionId]:
+            error instanceof Error
+              ? error.message
+              : t(
+                  'auto.components.settings.ShortcutsPane.errors.saveFailed',
+                  'Failed to save shortcut.'
+                )
         }))
       }
       return false

@@ -4,6 +4,7 @@ import { BarChart3 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { NoticeCloseButton } from '@/components/ui/notice-close-button'
 import { useTranslate } from '@/i18n/use-translate'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 
 const SHOW_DELAY_MS = 1_800
 const ANCHOR_GAP_PX = 10
@@ -94,7 +95,7 @@ export function StatusBarUsageChangeNoticeCard({
     }
     const onKeyDown = (event: KeyboardEvent): void => {
       // Why: an Escape already consumed by a menu, dialog or the chat composer must not dismiss this for good.
-      if (event.key === 'Escape' && !event.defaultPrevented) {
+      if (event.key === 'Escape' && !event.defaultPrevented && !isImeOwnedKeyboardEvent(event)) {
         event.preventDefault()
         dismiss()
       }

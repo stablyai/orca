@@ -4,6 +4,7 @@ import { resolveNativeChatVisualsSkillLocation } from '../../../native-chat/conv
 import { withSupportedCodexCli } from '../../../codex/structured/launch/codex-cli-installation-error'
 import { codexStructuredLaunchPart } from '../../../codex/structured/launch/codex-structured-launch-resolution'
 import { claudeStructuredLaunchPart } from '../../../claude/structured/launch/claude-structured-launch-resolution'
+import { withClaudeWorkspaceTrust } from '../../../claude/structured/launch/claude-structured-workspace-trust'
 import { claudeNamingInvocation } from '../../../claude/conversation-naming/claude-naming-invocation'
 import { createClaudeCommandCatalogProbe } from '../../../claude/command-catalog/claude-command-catalog-probe'
 import { CodexStructuredSessionAdapter } from '../../../codex/structured/session-lifecycle/codex-structured-session-adapter'
@@ -32,11 +33,7 @@ import {
   claudeLaunchEnvOverlay,
   claudeListingDeps
 } from '../model-catalog/structured-agent-model-catalog-discovery'
-import {
-  composeStructuredLaunch,
-  composeStructuredLaunchRead,
-  structuredAgentLaunchSources
-} from '../launch/structured-agent-launch-composition'
+import * as launch from '../launch/structured-agent-launch-composition'
 import {
   STRUCTURED_AGENT_RUNTIME_CATALOG,
   type StructuredAgentRuntimeCatalogEntry
@@ -77,9 +74,9 @@ function createCodexAdapter(context: StructuredAgentAdapterContext): StructuredA
       skillRoots: codexAtRestSkillRoots(deps)
     }),
     resolveLaunch: withSupportedCodexCli(
-      composeStructuredLaunch(
+      launch.composeStructuredLaunch(
         CODEX_STRUCTURED_AGENT,
-        structuredAgentLaunchSources(context),
+        launch.structuredAgentLaunchSources(context),
         codexStructuredLaunchPart({
           resolveLaunchArgs: () => deps.resolveLaunchArgs('codex'),
           savedSession: savedProviderTurns(context),
@@ -143,32 +140,35 @@ function createClaudeAdapter(
     store,
     ...(deps.bindClaudeRateLimits ? { bindAccountRateLimits: deps.bindClaudeRateLimits } : {}),
     namingInputs: claudeNamingInvocation(
-      structuredAgentLaunchSources(context),
+      launch.structuredAgentLaunchSources(context),
       () => deps.resolveLaunchArgs('claude'),
       deps.resolveClaudeCommand
     ),
     resolveWorkspacePath: deps.resolveWorkspacePath,
     ...(resolveAccountHome ? { resolveAccountHome: () => resolveAccountHome('claude') } : {}),
-    resolveLaunch: composeStructuredLaunch(
+    resolveLaunch: launch.composeStructuredLaunch(
       CLAUDE_STRUCTURED_AGENT,
-      structuredAgentLaunchSources(context),
-      claudeStructuredLaunchPart({
-        resolveLaunchArgs: () => deps.resolveLaunchArgs('claude'),
-        ...(deps.resolveClaudeCommand ? { resolveCommand: deps.resolveClaudeCommand } : {}),
-        resolveAuthPolicy: deps.resolveClaudeAuthPolicy,
-        attachmentDirectory: agentSessionAttachmentStoreRoot(deps.stateDirectory),
-        ...(deps.claudeCliFlags ? { cliFlags: deps.claudeCliFlags } : {}),
-        ...(deps.nativeChatPromptSuggestions
-          ? { promptSuggestions: deps.nativeChatPromptSuggestions }
-          : {}),
-        ...(deps.resolveClaudeTopoMcp ? { resolveTopoMcp: deps.resolveClaudeTopoMcp } : {}),
-        ...(deps.resolveChatInstructions
-          ? { resolveSystemAppend: deps.resolveChatInstructions }
-          : {}),
-        ...(deps.resolveBrainInstructions
-          ? { resolveBrainAppend: deps.resolveBrainInstructions }
-          : {})
-      })
+      launch.structuredAgentLaunchSources(context),
+      withClaudeWorkspaceTrust(
+        claudeStructuredLaunchPart({
+          resolveLaunchArgs: () => deps.resolveLaunchArgs('claude'),
+          ...(deps.resolveClaudeCommand ? { resolveCommand: deps.resolveClaudeCommand } : {}),
+          resolveAuthPolicy: deps.resolveClaudeAuthPolicy,
+          attachmentDirectory: agentSessionAttachmentStoreRoot(deps.stateDirectory),
+          ...(deps.claudeCliFlags ? { cliFlags: deps.claudeCliFlags } : {}),
+          ...(deps.nativeChatPromptSuggestions
+            ? { promptSuggestions: deps.nativeChatPromptSuggestions }
+            : {}),
+          ...(deps.resolveClaudeTopoMcp ? { resolveTopoMcp: deps.resolveClaudeTopoMcp } : {}),
+          ...(deps.resolveChatInstructions
+            ? { resolveSystemAppend: deps.resolveChatInstructions }
+            : {}),
+          ...(deps.resolveBrainInstructions
+            ? { resolveBrainAppend: deps.resolveBrainInstructions }
+            : {})
+        }),
+        deps.workspaceTrust
+      )
     ),
     ...(deps.resolveClaudeCommand ? { resolveClaudeCommand: deps.resolveClaudeCommand } : {}),
     ...(deps.claudeCliFlags ? { claudeCliFlags: deps.claudeCliFlags } : {}),
@@ -198,7 +198,7 @@ function createAcpAdapter(
     const { deps, followUps } = context
     const savedSession = savedProviderTurns(context)
     const definition = acpStructuredAgentDefinition(spec)
-    const sources = structuredAgentLaunchSources(context)
+    const sources = launch.structuredAgentLaunchSources(context)
     const part = acpStructuredLaunchPart(spec, {
       savedSession,
       ...deps.acpLaunchCommand,
@@ -235,8 +235,8 @@ function createAcpAdapter(
             })
           }
         : {}),
-      resolveLaunch: composeStructuredLaunch(definition, sources, part),
-      readLaunch: composeStructuredLaunchRead(definition, sources, part),
+      resolveLaunch: launch.composeStructuredLaunch(definition, sources, part),
+      readLaunch: launch.composeStructuredLaunchRead(definition, sources, part),
       dataDirectory: deps.stateDirectory,
       resolveLaunchArgs: () => deps.resolveLaunchArgs(spec.agent),
       connect:

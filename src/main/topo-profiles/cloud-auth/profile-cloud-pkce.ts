@@ -1,4 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import type { TopoCloudAuthConfig } from './profile-cloud-auth-config'
 import { getActiveManagedPolicy } from '../managed-policy/managed-policy-state'
 import { serveHeldLoopbackCallback } from './loopback-callback'
@@ -84,7 +86,11 @@ export function beginTopoCloudPkceFlow(
       failed: 'topo_cloud_auth_callback_failed'
     },
     read: (url) => {
-      const invalid = { kind: 'stray', message: 'Invalid Topo sign-in response.' } as const
+      const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+      const invalid = {
+        kind: 'stray',
+        message: translate('auth.callback.invalidOrcaResponse', 'Invalid Topo sign-in response.')
+      } as const
       // Stray loopback probes must not cancel the user’s login.
       if (url.searchParams.get('state') !== state) {
         return invalid
@@ -94,8 +100,11 @@ export function beginTopoCloudPkceFlow(
         return {
           kind: 'reject',
           message: cancelled
-            ? 'Topo sign-in was cancelled.'
-            : 'Topo sign-in failed. Return to Topo and try again.',
+            ? translate('auth.callback.orcaCancelledMessage', 'Topo sign-in was cancelled.')
+            : translate(
+                'auth.callback.orcaFailedTryAgain',
+                'Topo sign-in failed. Return to Topo and try again.'
+              ),
           error: new Error(cancelled ? 'topo_cloud_auth_denied' : 'topo_cloud_auth_callback_failed')
         }
       }

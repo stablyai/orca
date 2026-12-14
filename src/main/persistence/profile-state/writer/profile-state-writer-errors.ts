@@ -97,7 +97,8 @@ export function decodeProfileStateWriterError(data: ProfileStateWriterErrorData)
     if (
       data.code === 'unreadable' ||
       data.code === 'identity-mismatch' ||
-      data.code === 'invalid-profile-id'
+      data.code === 'invalid-profile-id' ||
+      data.code === 'wal-shm-unsupported'
     ) {
       return new ProfileStateDatabaseOpenError(
         data.code,

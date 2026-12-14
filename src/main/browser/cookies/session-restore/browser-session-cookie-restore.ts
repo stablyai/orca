@@ -24,7 +24,7 @@ import {
 } from './browser-session-cookie-scopes'
 import {
   canSealSessionCookies,
-  readSessionCookieSnapshot,
+  readSessionCookieSnapshotState,
   snapshotPath,
   writeSessionCookieSnapshot
 } from './browser-session-cookie-snapshot-file'
@@ -100,9 +100,10 @@ async function runRestoreSnapshotTargets(
     prepared.map(async ({ label, filePath, target, tracker, priorRemoval }) => {
       // A retirement still removing the file finishes first, so this reads nothing it removed.
       await priorRemoval
-      const snapshot = await readSessionCookieSnapshot(filePath)
-      const saved = snapshot ?? []
+      const snapshot = await readSessionCookieSnapshotState(filePath)
+      const saved = snapshot?.cookies ?? []
       tracker.saved = groupByScope(saved, cdpCookieScopeKey)
+      tracker.alternates = snapshot?.alternates ?? []
       tracker.savedFile = snapshot === null ? 'unread' : 'same'
       if (snapshot === null) {
         // Nothing is saved over it this launch, so changes seen so far have nowhere to go.
@@ -166,10 +167,12 @@ async function runRestoreSnapshotTargets(
 /** Writes the file, then records what it holds: a failed write must leave the next save something to write. */
 export async function writeTrackedSnapshot(
   tracker: SessionCookieTracker,
-  cookies: CdpCookie[]
+  cookies: CdpCookie[],
+  alternates: readonly string[] = tracker.alternates
 ): Promise<void> {
-  await writeSessionCookieSnapshot(tracker.filePath, cookies)
+  await writeSessionCookieSnapshot(tracker.filePath, cookies, alternates)
   tracker.saved = groupByScope(cookies, cdpCookieScopeKey)
+  tracker.alternates = [...alternates]
   tracker.savedFile = 'same'
 }
 
@@ -193,7 +196,7 @@ export function scheduleSave(tracker: SessionCookieTracker): void {
   }
 }
 
-async function saveSessionCookies(tracker: SessionCookieTracker): Promise<void> {
+export async function saveSessionCookies(tracker: SessionCookieTracker): Promise<void> {
   tracker.timer = null
   if (tracker.savedFile === 'unread') {
     return
@@ -332,7 +335,11 @@ async function flushTrackerOnQuit(tracker: SessionCookieTracker): Promise<void> 
   })
   // Checked after the read: a jar retired meanwhile has its file gone or going.
   const current = trackers.get(tracker.filePath) === tracker
-  if (current && (cookies.length === 0 || canSealSessionCookies())) {
+  if (
+    current &&
+    (cookies.length > 0 || tracker.saved.size > 0 || tracker.savedFile !== 'same') &&
+    (cookies.length === 0 || canSealSessionCookies())
+  ) {
     // Tracked, so a clear queued after quit edits what quit wrote, not what it replaced.
     await writeTrackedSnapshot(tracker, cookies)
   }

@@ -39,7 +39,15 @@ it.each(['plan', 'launchUpdate'] as const)(
       undefined,
       runtime.botSessions.unansweredQuestionNote
     )
-    context.launched('home', 'scout', 'scout', { soul: null, memory: null }, true, HELD_BOT_RULES)
+    context.launched(
+      'home',
+      'scout',
+      'scout',
+      { soul: null, memory: null },
+      true,
+      HELD_BOT_RULES,
+      false
+    )
     context.linkedSkillsLaunched('home', 'Updated project skills', false)
     const reply = botMessageBody('ship it')
     const fifth = await context[route]?.('home', reply)

@@ -210,8 +210,8 @@ export async function startWorkerFollowUp(args: {
             ...placement,
             ...(reopen
               ? {
-                  reopen: async (dispatchId: string) => {
-                    const reopened = await reopen(dispatchId)
+                  reopen: async (dispatchId, launchPreferences) => {
+                    const reopened = await reopen(dispatchId, launchPreferences)
                     freshInstead = reopened === null
                     return reopened
                   }

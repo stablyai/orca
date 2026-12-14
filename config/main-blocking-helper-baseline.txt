@@ -77,7 +77,6 @@
 1 src/main/automations/dispatch/precheck-local-env.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
 1 src/main/automations/external-managers/external-manager-discovery.ts
 1 src/main/automations/external-managers/scoped-external-automations.ts
-1 src/main/automations/launch/automation-run-setup-skip.ts
 1 src/main/avatar-generation/avatar-generation-ipc.ts # per Generate click: the agent env prep commit-message generation shares; its sync read is a shell rc lookup for GROK_HOME only when it is unset
 5 src/main/backend/backend-entry.ts
 2 src/main/backend/backend-runtime-host.ts # one-shot backend utility startup via activateBackendRuntime + acquireProfileStateRuntimeAdmission
@@ -129,13 +128,14 @@
 1 src/main/browser/cookies/chromium/scan-source-rows.ts
 1 src/main/browser/cookies/imports/import-cookie-file.ts
 4 src/main/browser/cookies/imports/import-validated-cookies.ts
-2 src/main/browser/cookies/route-partition/browser-route-partition-cookie-import.ts # browser cookie source detection moved here from the import IPC and client-route import
+1 src/main/browser/cookies/route-partition/browser-route-partition-cookie-import.ts # browser cookie source detection moved here from the import IPC and client-route import
 1 src/main/browser/cookies/session-restore/browser-session-cookie-restore.ts
 1 src/main/browser/cookies/session-restore/browser-session-cookie-snapshot-file.ts
 3 src/main/browser/cookies/sources/browser-cookie-detection.ts
 4 src/main/browser/cookies/sources/browser-cookie-firefox-import.ts
 5 src/main/browser/cookies/sources/browser-cookie-key.ts
 5 src/main/browser/cookies/sources/browser-cookie-safari-import.ts
+1 src/main/browser/cookies/sources/resolve-cookie-import-browser.ts # one-shot per browser-import attempt: detectInstalledBrowserByFamily reads the profile dir once to confirm the browser is installed
 6 src/main/browser/cookies/staging/browser-cookie-staged-import.ts
 16 src/main/browser/cookies/staging/browser-session-cookie-staging.ts
 3 src/main/browser/extensions/api-runtime/browser-extension-worker-shim-source.ts
@@ -219,8 +219,8 @@
 4 src/main/cli/installation/cli-install-location.ts
 5 src/main/cli/launchers/linux-bare-topo-dispatcher.ts
 14 src/main/cli/launchers/linux-terminal-topo-cli-shim.ts
-1 src/main/cli/launchers/topo-cli-child-path.ts
 1 src/main/cli/launchers/this-app-topo-cli-launcher.ts # resolves this app's CLI launcher once per data folder per run (the Linux packaged shim check), for the MCP agent-file and terminal entries
+1 src/main/cli/launchers/topo-cli-child-path.ts
 1 src/main/cli/wsl/wsl-cli-installer.ts
 1 src/main/cli/wsl/wsl-cli-registration-reconciliation.ts
 6 src/main/cli/wsl/wsl-cli-registration-registry.ts
@@ -261,7 +261,7 @@
 1 src/main/codex/codex-conversation-copy.ts
 2 src/main/codex/configuration/agent-state-file-reader.ts
 1 src/main/codex/configuration/codex-path-observation.ts
-22 src/main/codex/configuration/homes/codex-home-paths.ts
+23 src/main/codex/configuration/homes/codex-home-paths.ts # +1: observeResolvedPathEntry now also statSyncs this path once during the same one-shot home-prep pass
 1 src/main/codex/configuration/homes/codex-managed-home-resource-copy-marker.ts
 3 src/main/codex/configuration/homes/codex-managed-home-rules.ts
 12 src/main/codex/configuration/homes/codex-pane-account-registry.ts
@@ -408,7 +408,7 @@
 2 src/main/daemon/permissions/daemon-tcc-attribution.ts
 11 src/main/daemon/process-scopes/daemon-cgroup-scope.ts
 1 src/main/daemon/process-scopes/daemon-rttime-limit.ts
-3 src/main/daemon/process-scopes/terminal-scopes-runtime.ts
+2 src/main/daemon/process-scopes/terminal-scopes-runtime.ts
 2 src/main/daemon/process-scopes/terminal-scopes.ts
 1 src/main/daemon/provider-relay/lazy-relay-daemon-host.ts # one-shot lazy relay daemon launch when primary PTY host is Rust
 3 src/main/daemon/provider-relay/provider-relay-windows-jobs.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check), in the daemon
@@ -423,7 +423,7 @@
 1 src/main/daemon/providers/routing/daemon-legacy-adapters.ts
 8 src/main/daemon/providers/routing/daemon-newer-protocol-hold.ts
 1 src/main/daemon/providers/wsl/daemon-wsl-bridge-boot-identity.ts
-2 src/main/daemon/pty-subprocess/native-pty-spawn.ts
+1 src/main/daemon/pty-subprocess/native-pty-spawn.ts
 5 src/main/daemon/pty-subprocess/pty-subprocess.ts
 5 src/main/daemon/pty-subprocess/shell-launch-plan.ts # daemon PTY child: pwsh file checks replace the removed pwsh -Version launch probe
 3 src/main/daemon/pty-subprocess/spawn-file-child-processes.ts
@@ -499,7 +499,7 @@
 1 src/main/git/command-runner/process-capture/wsl-process-group-termination.ts
 23 src/main/git/repositories/discovery/repo-detection.ts # main-checkout root lookup moved here from local-repo-registration.ts, which dropped to 1
 16 src/main/git/repositories/discovery/repo-git-marker-scan.ts
-3 src/main/git/worktrees/content-paths/worktree-shared-directories.ts
+2 src/main/git/worktrees/content-paths/worktree-shared-directories.ts
 1 src/main/github/gh-device-login.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
 17 src/main/github/pr-watch/pr-head-evaluation.ts
 3 src/main/github/pr-watch/pr-pending-actions.ts
@@ -550,10 +550,10 @@
 2 src/main/ipc/custom-app-icon.ts
 22 src/main/ipc/diagnostics.ts
 1 src/main/ipc/emulator/emulator-video-stream.ts
-5 src/main/ipc/ephemeral-vm/ephemeral-vm-provision-handler.ts # split out of ephemeral-vm.ts; runs only on invoked provisions, never at boot
-6 src/main/ipc/ephemeral-vm/ephemeral-vm-recipe-context.ts
+4 src/main/ipc/ephemeral-vm/ephemeral-vm-provision-handler.ts # split out of ephemeral-vm.ts; runs only on invoked provisions, never at boot
+1 src/main/ipc/ephemeral-vm/ephemeral-vm-recipe-context.ts
 7 src/main/ipc/ephemeral-vm/ephemeral-vm-runtime-handlers.ts
-7 src/main/ipc/ephemeral-vm/ephemeral-vm.ts
+4 src/main/ipc/ephemeral-vm/ephemeral-vm.ts
 2 src/main/ipc/ephemeral-vm/lazy-ephemeral-vm-handlers.ts # one-shot startup reconcile (only when VM state files exist) and first-invoke handler load; nothing blocks an empty boot
 15 src/main/ipc/filesystem/access/filesystem-auth.ts
 20 src/main/ipc/filesystem/access/local-file-access-resolution.ts
@@ -570,10 +570,10 @@
 1 src/main/ipc/filesystem/source-control/filesystem-git-commit-generation-handlers.ts
 4 src/main/ipc/filesystem/source-control/filesystem-git-diff-handlers.ts
 1 src/main/ipc/filesystem/source-control/filesystem-git-history-handlers.ts
-8 src/main/ipc/filesystem/source-control/filesystem-git-index-handlers.ts
+7 src/main/ipc/filesystem/source-control/filesystem-git-index-handlers.ts
 1 src/main/ipc/filesystem/source-control/filesystem-git-model-discovery-handlers.ts
 1 src/main/ipc/filesystem/source-control/filesystem-git-pull-request-generation-handlers.ts
-6 src/main/ipc/filesystem/source-control/filesystem-git-status-handlers.ts
+5 src/main/ipc/filesystem/source-control/filesystem-git-status-handlers.ts
 2 src/main/ipc/filesystem/source-control/filesystem-source-control-ai-targets.ts
 2 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch.ts
 1 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-slot.ts
@@ -584,11 +584,10 @@
 1 src/main/ipc/filesystem/watchers/filesystem-watcher-wsl.ts
 1 src/main/ipc/filesystem/watchers/wsl-watcher-spawn.ts
 6 src/main/ipc/harness/register-harness-handlers.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
-2 src/main/ipc/hooks/register-worktree-hook-file-handlers.ts
+1 src/main/ipc/hooks/register-worktree-hook-file-handlers.ts
 1 src/main/ipc/linear/register-handlers.ts
 2 src/main/ipc/mcp/register-topo-mcp-handlers.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
 7 src/main/ipc/notebook.ts
-4 src/main/ipc/topo-uninstall.ts
 3 src/main/ipc/plugins/plugin-management-ipc.ts # moved from plugins.ts for lazy IPC loading
 1 src/main/ipc/plugins/plugins.ts # lazy loader references registerPluginManagementHandlers
 3 src/main/ipc/preflight/preflight-command-exec.ts
@@ -630,36 +629,32 @@
 1 src/main/ipc/runtime-environments/catalog/runtime-environment-removed-transports.ts # one statSync in watchRuntimeEnvironmentRegistry when headless serve installs its registry watch at startup
 2 src/main/ipc/runtime-environments/connections/paired-desktop-account-declaration.ts
 1 src/main/ipc/runtime-environments/managed-topod/managed-topod-actions.ts
-1 src/main/ipc/runtime-environments/managed-topod/topod-runtime-lifecycle-handlers.ts
 1 src/main/ipc/runtime-environments/managed-topod/runtime-environment-recipe-vm-wake.ts
+1 src/main/ipc/runtime-environments/managed-topod/topod-runtime-lifecycle-handlers.ts
 1 src/main/ipc/runtime-environments/mobile-relay/runtime-environment-mobile-relay-hosts.ts
 1 src/main/ipc/runtime-environments/runtime-environments.ts
 1 src/main/ipc/settings/lazy-settings-import-and-app-icon-ipc.ts # app-icon charge moved from settings.ts; the module imports on first invoke, so existsSync never runs at boot
 2 src/main/ipc/settings/settings.ts
 3 src/main/ipc/shell/shell.ts
-4 src/main/ipc/source-control/hosted-review.ts
+2 src/main/ipc/source-control/hosted-review.ts
 2 src/main/ipc/ssh/ssh-connection-handlers.ts
 2 src/main/ipc/ssh/ssh-host-server-on-connect-wiring.ts
 2 src/main/ipc/ssh/ssh-target-crud-handlers.ts
 1 src/main/ipc/ssh/ssh.ts
-1 src/main/ipc/workspace-cleanup/workspace-cleanup-git-evidence.ts
+4 src/main/ipc/topo-uninstall.ts
 1 src/main/ipc/workspace-cleanup/workspace-cleanup-worktree-listing.ts
 1 src/main/ipc/worktrees.ts
-3 src/main/ipc/worktrees/create/register-worktree-create-handlers.ts
+2 src/main/ipc/worktrees/create/register-worktree-create-handlers.ts
 3 src/main/ipc/worktrees/floating-workspace-directory.ts
 1 src/main/ipc/worktrees/listing/detected-provider-listing.ts
 3 src/main/ipc/worktrees/listing/detected-worktree-scan-cache.ts
 11 src/main/ipc/worktrees/listing/folder-repo-git-upgrade.ts
 1 src/main/ipc/worktrees/listing/ssh-worktree-fallback.ts
-2 src/main/ipc/worktrees/removal/execute-worktree-removal.ts
-1 src/main/ipc/worktrees/removal/register-worktree-removal-handlers.ts
 1 src/main/ipc/worktrees/removal/registered-worktree-root-match.ts
 1 src/main/ipc/worktrees/removal/registered-worktree-root-probes.ts
 3 src/main/ipc/worktrees/removal/registered-worktree-roots-cache.ts
-1 src/main/ipc/worktrees/removal/remove-folder-workspace.ts
-1 src/main/ipc/worktrees/removal/remove-registered-local-worktree.ts
 1 src/main/ipc/worktrees/removal/worktree-removal-ownership.ts
-5 src/main/ipc/worktrees/worktree-remote.ts
+2 src/main/ipc/worktrees/worktree-remote.ts
 1 src/main/ipc/wsl/wsl-drive-project-handlers.ts
 4 src/main/ipc/wsl/wsl-drive-unc-conversion-handlers.ts
 2 src/main/ipc/wsl/wsl-host-automation-wake-wiring.ts
@@ -802,114 +797,6 @@
 2 src/main/opencode/transcripts/opencode-transcript-import.ts
 8 src/main/persistence/importing-orca-user-data/orca-database-snapshot.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
 5 src/main/persistence/importing-orca-user-data/orca-user-data-import.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
-2 src/main/power/fan-control-service-instance.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
-2 src/main/remote-desktop/remote-desktop-credential-store.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
-1 src/main/runtime/mobile-cloud-relay/relay-artifact-store-token.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
-6 src/main/runtime/rpc/methods/harness/harness-flows.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
-1 src/main/runtime/rpc/methods/harness/harness.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
-2 src/main/runtime/rpc/server/pairing/device-approval-policy-store.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
-1 src/main/runtime/rpc/server/pairing/device-registry.ts # Topo device-approval policy read predates this upstream ratchet (re-sync grandfather)
-2 src/main/runtime/rpc/server/runtime-rpc-device-approvals.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
-2 src/main/startup/orca-user-data-import-startup.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
-7 src/main/topo-profiles/catalog/other-profile-workspace-catalog.ts
-2 src/main/topo-profiles/catalog/profile-project-presence.ts
-3 src/main/topo-profiles/cloud-auth/account-deletion-service.ts # click-time account deletion reads the profile index once
-11 src/main/topo-profiles/cloud-auth/profile-artifact-cloud-cleanup.ts
-1 src/main/topo-profiles/cloud-auth/profile-cloud-auth-status.ts
-3 src/main/topo-profiles/cloud-auth/profile-cloud-capability-refresh.ts
-3 src/main/topo-profiles/cloud-auth/profile-cloud-code-sign-in.ts
-11 src/main/topo-profiles/cloud-auth/profile-cloud-dev-service.ts
-19 src/main/topo-profiles/cloud-auth/profile-cloud-index.ts
-30 src/main/topo-profiles/cloud-auth/profile-cloud-service.ts
-1 src/main/topo-profiles/cloud-console/cloud-console-link.ts # click-time console link reads the profile index once
-5 src/main/topo-profiles/cloud-org/profile-cloud-org-members-service.ts
-2 src/main/topo-profiles/cloud-org/profile-cloud-org-selection.ts
-9 src/main/topo-profiles/cloud-session/profile-cloud-session-commit.ts
-21 src/main/topo-profiles/cloud-session/profile-cloud-session-owner.ts
-6 src/main/topo-profiles/cloud-session/profile-cloud-session-refresh.ts
-6 src/main/topo-profiles/cloud-session/profile-cloud-session-store.ts
-10 src/main/topo-profiles/topo-account-service.ts # +1 openConsole, +2 accountDeletionPreview/Start: click-time actions read the profile index once
-1 src/main/topo-profiles/profile-account-user-id.ts
-21 src/main/topo-profiles/profile-index-store.ts # writeRollingFileBackup replaces copyFileSync (main-sync-fs 12 -> 11)
-1 src/main/topo-profiles/profile-storage-paths.ts
-6 src/main/topo-profiles/project-transfer/profile-active-transfer.ts
-2 src/main/topo-profiles/project-transfer/profile-project-domain-move-intent.ts
-10 src/main/topo-profiles/project-transfer/profile-project-domain-state.ts
-13 src/main/topo-profiles/project-transfer/profile-project-move-intent.ts
-2 src/main/topo-profiles/project-transfer/profile-project-move-record.ts
-15 src/main/topo-profiles/project-transfer/profile-project-state-file.ts
-2 src/main/topo-profiles/project-transfer/profile-project-transfer-migration.ts
-13 src/main/topo-profiles/project-transfer/profile-project-transfer.ts
-2 src/main/topo-profiles/storage/new-profile-state.ts
-3 src/main/topo-profiles/storage/profile-legacy-state-import.ts
-3 src/main/topod/account-launch/topod-account-services.ts
-4 src/main/topod/account-launch/topod-codex-account-homes.ts
-4 src/main/topod/account-launch/topod-host-account-launch-env-store.ts
-2 src/main/topod/account-launch/topod-wsl-host-claude-profile-refresh.ts
-3 src/main/topod/artifact-slots/topod-artifact-cache-retention.ts
-1 src/main/topod/artifact-slots/topod-artifact-identity.ts
-1 src/main/topod/artifact-slots/topod-artifact-materializer.ts
-3 src/main/topod/artifact-slots/topod-daemon-slot-pins.ts
-2 src/main/topod/browser-providers/electron/electron-serve-browser-process.ts
-1 src/main/topod/browser-providers/electron/electron-sidecar-profile.ts
-3 src/main/topod/browser-providers/topod-browser-provider.ts
-1 src/main/topod/browser-providers/topod-browser-startup.ts
-1 src/main/topod/browser-providers/topod-sidecar-runtime-client.ts
-7 src/main/topod/credentials/topod-plaintext-credential-migration.ts
-7 src/main/topod/credentials/topod-secret-key-record.ts
-13 src/main/topod/credentials/topod-secret-key-resolution.ts # one-shot topod startup: adopts the pre-machine-id key record once
-2 src/main/topod/credentials/topod-secret-store-startup.ts
-3 src/main/topod/credentials/topod-secret-store.ts
-3 src/main/topod/daemon/topod-daemon-supervision.ts
-7 src/main/topod/diagnostics/topod-health.ts
-1 src/main/topod/diagnostics/topod-observability.ts
-2 src/main/topod/host-lifecycle/idle-exit/topod-idle-stop-record.ts
-10 src/main/topod/host-lifecycle/idle-exit/topod-managed-idle-exit-host.ts
-8 src/main/topod/host-lifecycle/managed-stop/topod-completed-stop-receipt.ts
-1 src/main/topod/host-lifecycle/managed-stop/topod-managed-stop-admission.ts
-3 src/main/topod/host-lifecycle/managed-stop/topod-managed-stop-cancellation.ts
-8 src/main/topod/host-lifecycle/managed-stop/topod-managed-stop-command.ts
-14 src/main/topod/host-lifecycle/managed-stop/topod-managed-stop-completion.ts
-3 src/main/topod/host-lifecycle/managed-stop/topod-managed-stop-decision.ts
-4 src/main/topod/host-lifecycle/managed-stop/topod-managed-stop-request.ts
-3 src/main/topod/host-lifecycle/managed-stop/topod-stop-request-listener.ts
-5 src/main/topod/host-lifecycle/topod-lifecycle.ts
-3 src/main/topod/host-runtime/topod-entry.ts
-5 src/main/topod/host-runtime/topod-host-adapters.ts
-2 src/main/topod/host-runtime/topod-runtime-rpc.ts
-2 src/main/topod/host-runtime/topod-session-scanner-idle.ts
-1 src/main/topod/host-runtime/topod-speech-services.ts
-2 src/main/topod/host-runtime/topod-wsl-host-login-environment.ts
-1 src/main/topod/instance-lock/topod-data-root-privacy.ts
-2 src/main/topod/instance-lock/topod-instance-lock-hold.ts # journal legacy retirement: <=2 reads of the small (64 KiB-capped) profile lock file per attempt; attempts back off 1m->1h and stop once retired or refused
-14 src/main/topod/instance-lock/topod-instance-lock-reclaim.ts
-1 src/main/topod/instance-lock/topod-instance-lock-record.ts
-20 src/main/topod/instance-lock/topod-instance-lock.ts
-1 src/main/topod/instance-lock/topod-lock-clone-machine.ts
-2 src/main/topod/instance-lock/topod-lock-holder-locality.ts
-7 src/main/topod/instance-lock/topod-process-start-time.ts
-14 src/main/topod/instance-lock/topod-stale-lock-reclaim.ts
-1 src/main/topod/instance-lock/topod-wsl-holder-release.ts
-2 src/main/topod/launcher.ts
-10 src/main/topod/main.ts # +1 one-shot: `--topod-native-preflight` prints one report and exits; the same node-pty check ran before behind a dynamic import this ratchet could not see
-1 src/main/topod/migration/topod-migration-destination-capabilities.ts
-3 src/main/topod/migration/topod-migration-wsl-destination.ts
-2 src/main/topod/native-runtime/node-pty-prebuilt-slot.ts
-2 src/main/topod/native-runtime/node-pty-precondition.ts
-4 src/main/topod/native-runtime/topod-native-preflight.ts # +1 one-shot: evaluateTopodNativePreflightReport is the `--topod-native-preflight` probe process's node-pty fallback, moved here from main.ts
-9 src/main/topod/native-runtime/topod-runtime-native-preflight.ts
-1 src/main/topod/topod-connector.ts
-2 src/main/topod/profile-state/topod-host-identity-reset.ts
-3 src/main/topod/profile-state/topod-profile-state-startup.ts
-6 src/main/topod/runtime-launch/topod-bundled-runtime.ts
-10 src/main/topod/runtime-launch/topod-profile-preflight.ts # disposable preflight child only: a staging preflight records the startup qualification around its full check
-2 src/main/topod/runtime-launch/topod-startup-qualification.ts # disposable preflight child only: the key is taken before and after the full check
-3 src/main/topod/runtime-launch/windows-breakaway-launcher.ts
-6 src/main/topod/serve-startup/topod-cli-launcher.ts
-3 src/main/topod/serve-startup/topod-command-startup.ts
-2 src/main/topod/serve-startup/topod-ws-port-policy.ts
-4 src/main/topod/updates/topod-remote-updater-staging.ts # user-started update staging and its collector only, never startup or a poll: charged for installTopodBundle (held-fence token file) and the per-generation daemon probes
-1 src/main/topod/updates/topod-terminal-restart-safety.ts # user-started update install only, never startup or a poll: the per-generation daemon probe before the server stops
 8 src/main/persistence/loading-store/profile-loading/loaded-state-parsing.ts
 2 src/main/persistence/loading-store/profile-loading/prepare-loaded-terminal-settings.ts
 1 src/main/persistence/loading-store/project-catalog/repo-lifecycle-operations.ts
@@ -925,7 +812,6 @@
 1 src/main/persistence/migrating-topod-catalog/catalog-commit/topod-staged-automation-run-history.ts
 6 src/main/persistence/migrating-topod-catalog/cutover-journals/migration-journal-directory.ts
 1 src/main/persistence/migrating-topod-catalog/cutover-journals/topod-migration-cutover-journal.ts
-21 src/main/persistence/migrating-topod-catalog/topod-catalog-import.ts
 2 src/main/persistence/migrating-topod-catalog/source/catalog/topod-source-export.ts
 1 src/main/persistence/migrating-topod-catalog/source/scrollback/topod-source-scrollback-cleanup.ts
 5 src/main/persistence/migrating-topod-catalog/source/scrollback/topod-source-scrollback-retention.ts
@@ -935,6 +821,7 @@
 16 src/main/persistence/migrating-topod-catalog/terminal-history/topod-shell-history-installer.ts
 8 src/main/persistence/migrating-topod-catalog/terminal-history/topod-terminal-history-installer.ts
 3 src/main/persistence/migrating-topod-catalog/terminal-history/topod-terminal-restore-hint-store.ts
+21 src/main/persistence/migrating-topod-catalog/topod-catalog-import.ts
 1 src/main/persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal.ts
 1 src/main/persistence/moving-wsl-projects/cutover-recovery/wsl-move-owed-host-aborts.ts
 1 src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite-registry.ts
@@ -1016,6 +903,7 @@
 8 src/main/ports/local-workspace-platform-port-scanner.ts # Linux socket listing runs in the port-scan worker; the only sync call is the worker client's one existsSync per lazy worker spawn
 1 src/main/ports/local-workspace-port-scanner.ts
 1 src/main/ports/port-scan-command-client.ts
+2 src/main/power/fan-control-service-instance.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
 3 src/main/preflight/agent-command-detection.ts
 1 src/main/preflight/agent-detection.ts
 1 src/main/preflight/installed-agent-detection.ts
@@ -1065,7 +953,8 @@
 2 src/main/qoder/workspace-trust.ts
 3 src/main/qwen-code/workspace-trust.ts # Qwen fresh-launch trust (#43989): sync read-modify-write like qoder/workspace-trust.ts so concurrent launches and the sync Qwen hook install cannot lose entries
 1 src/main/rate-limits/providers/antigravity/antigravity-usage-fetcher.ts # Restored opt-in WSL usage probe calls runWslProcess (which resolves wsl.exe via wsl-executable-path.ts)
-10 src/main/rate-limits/providers/codex/codex-fetcher.ts # app-server-first consume and System default share existing Codex app-server probe helpers
+3 src/main/rate-limits/providers/codex/codex-app-server-spawn.ts # one-shot per Codex app-server spawn: resolveHiddenProbeCwd (mkdir), resolveWslInteropSpawnCwd (stat) and withCliRuntimeOnPath (stat) each run once while preparing the launch
+4 src/main/rate-limits/providers/codex/codex-fetcher.ts # app-server-first consume and System default share existing Codex app-server probe helpers
 3 src/main/rate-limits/providers/codex/codex-rpc-rate-limit-probe.ts
 1 src/main/rate-limits/providers/copilot/copilot-wsl-usage.ts # WSL host Copilot usage read calls runWslProcess; its only sync call is the once-cached wsl.exe path probe
 1 src/main/rate-limits/providers/muse/muse-usage-fetcher.ts
@@ -1073,13 +962,10 @@
 1 src/main/rate-limits/providers/opencode-go/opencode-go-usage-source-selection.ts
 4 src/main/rate-limits/providers/zcode/zcode-usage-credentials.ts
 2 src/main/rate-limits/providers/zcode/zcode-usage-fetcher.ts
-1 src/main/rate-limits/service/service-account-refresh.ts # one-shot Use reset click now calls app-server-first consumeCodexRateLimitResetCredit
-1 src/main/rate-limits/service/service-fetch-targets.ts
 1 src/main/rate-limits/service/service-full-cycle-application.ts
 1 src/main/rate-limits/service/service-full-cycle-preparation.ts
-1 src/main/rate-limits/service/service-inactive-accounts.ts
 1 src/main/rate-limits/service/service-state.ts
-1 src/main/rate-limits/service/service-target-usage-read.ts # the same sync Codex state-db read the poller already does, reached only when the WSL HTTP read fails; bounded by the renderer TTL and Retry-After
+2 src/main/remote-desktop/remote-desktop-credential-store.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
 2 src/main/remote-policies/release-asset-policy-live-update.ts
 4 src/main/ripgrep/bundled-ripgrep-path.ts
 1 src/main/ripgrep/bundled-ripgrep-spawn.ts
@@ -1100,7 +986,7 @@
 8 src/main/runtime/agent-session/records/agent-session-runtime-end-record.ts
 2 src/main/runtime/agent-session/records/agent-session-store-transactions.ts
 1 src/main/runtime/agent-session/records/local-agent-session-record-store-startup-open.ts
-2 src/main/runtime/browser/commands/browser-profiles.ts
+1 src/main/runtime/browser/commands/browser-profiles.ts
 1 src/main/runtime/client/settings/runtime-client-settings.ts
 3 src/main/runtime/construction/desktop-workspace-services.ts
 2 src/main/runtime/files/chat-scratch-file-root.ts
@@ -1121,8 +1007,7 @@
 1 src/main/runtime/mobile-cloud-relay/desktop-relay-service.ts
 2 src/main/runtime/mobile-cloud-relay/pairing/relay-revoke-outbox.ts
 4 src/main/runtime/mobile-cloud-relay/region-selection/relay-region-preference.ts
-2 src/main/runtime/topo-runtime-bots.ts
-1 src/main/runtime/topo-runtime.ts
+1 src/main/runtime/mobile-cloud-relay/relay-artifact-store-token.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
 1 src/main/runtime/orchestration/crew/orchestration-projection-debt.ts # scoped revision and the existing TEMP debt share a read
 16 src/main/runtime/orchestration/db/attach-orchestration-db-methods.ts
 17 src/main/runtime/orchestration/db/cache-revisions/orchestration-cache-revisions.ts # one-time install and scoped cache reads, with the moved TEMP debt query needed separately only on fallback
@@ -1192,11 +1077,9 @@
 1 src/main/runtime/orchestration/workers/turn-stops/worker-turn-failure-settlement.ts # one savepoint per worker turn that ended on an unrecoverable provider failure, around orchestration DB writes that were already synchronous, so the settlement and its mail commit together
 1 src/main/runtime/orchestration/workers/turn-stops/worker-turn-stop-report.ts # one savepoint per real worker presence change, around orchestration DB writes that were already synchronous, so the report and its record commit together
 2 src/main/runtime/push/push-unregister-outbox.ts
-1 src/main/runtime/repositories/folder-workspace-deletion.ts
 2 src/main/runtime/repositories/runtime-nested-repo-import.ts
 1 src/main/runtime/repositories/runtime-project-host-setup-controller.ts
-3 src/main/runtime/repositories/runtime-repository-hooks-commands.ts
-2 src/main/runtime/repositories/runtime-repository-issue-command.ts
+1 src/main/runtime/repositories/runtime-repository-issue-command.ts
 2 src/main/runtime/repositories/runtime-repository-registration-controller.ts
 1 src/main/runtime/repositories/runtime-repository-settings-controller.ts
 2 src/main/runtime/rpc/dispatcher.ts
@@ -1207,13 +1090,14 @@
 1 src/main/runtime/rpc/methods/browser/browser-identity-rpc.ts
 15 src/main/runtime/rpc/methods/computer/computer.ts
 1 src/main/runtime/rpc/methods/google-files.ts
+6 src/main/runtime/rpc/methods/harness/harness-flows.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
+1 src/main/runtime/rpc/methods/harness/harness.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
 1 src/main/runtime/rpc/methods/host-management/environment-doctor.ts
 1 src/main/runtime/rpc/methods/host-management/host-capabilities.ts
 1 src/main/runtime/rpc/methods/host-management/managed-runtime-install.ts
 2 src/main/runtime/rpc/methods/mcp-servers-send.ts # the host MCP list reuses the bot tools file and its synchronous credential store, read per user action as bots-tools.ts does
 1 src/main/runtime/rpc/methods/mcp-servers-sign-in.ts # the host MCP list reuses the bot tools file and its synchronous credential store, read per user action as bots-tools.ts does
 2 src/main/runtime/rpc/methods/mcp-servers.ts # the host MCP list reuses the bot tools file and its synchronous credential store, read per user action as bots-tools.ts does
-1 src/main/runtime/rpc/methods/topod/topod-migration.ts
 1 src/main/runtime/rpc/methods/orchestration/messaging/bot-request-outcome.ts # one savepoint per dropped question, around orchestration DB writes that were already synchronous, so the read and its take commit together
 2 src/main/runtime/rpc/methods/orchestration/messaging/bot-request-sender-notice.ts # one savepoint around orchestration DB writes that were already synchronous, so an answer or notice and its mail commit together
 1 src/main/runtime/rpc/methods/orchestration/messaging/check-mail-reconciliation.ts
@@ -1221,14 +1105,17 @@
 1 src/main/runtime/rpc/methods/orchestration/messaging/reply-method.ts # one savepoint around orchestration DB writes that were already synchronous, so an answer or notice and its mail commit together
 1 src/main/runtime/rpc/methods/orchestration/runs/runs.ts
 1 src/main/runtime/rpc/methods/terminal/session-terminal-scrollback.ts
-1 src/main/runtime/rpc/methods/workspaces/worktree.ts
+1 src/main/runtime/rpc/methods/topod/topod-migration.ts
 5 src/main/runtime/rpc/server/network-source-policy-store.ts
 3 src/main/runtime/rpc/server/pairing/bot-share-device-store.ts # startup load hardens and sets aside a corrupt file once; per share change writeSecureFileAsync keeps only its renameSync
+2 src/main/runtime/rpc/server/pairing/device-approval-policy-store.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
 11 src/main/runtime/rpc/server/pairing/device-registry-disk-merge.ts
 2 src/main/runtime/rpc/server/pairing/device-registry-file-read.ts
+1 src/main/runtime/rpc/server/pairing/device-registry.ts # Topo device-approval policy read predates this upstream ratchet (re-sync grandfather)
 3 src/main/runtime/rpc/server/pairing/e2ee-keypair.ts
 3 src/main/runtime/rpc/server/runtime-metadata.ts
 2 src/main/runtime/rpc/server/runtime-rpc-binary-routing.ts
+2 src/main/runtime/rpc/server/runtime-rpc-device-approvals.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
 8 src/main/runtime/rpc/server/runtime-rpc-lifecycle.ts
 1 src/main/runtime/rpc/server/runtime-rpc-network-exposure.ts
 1 src/main/runtime/rpc/server/runtime-rpc-request-admission.ts
@@ -1254,15 +1141,11 @@
 1 src/main/runtime/terminal/launch/wsl-host-windows-drive-guard.ts
 1 src/main/runtime/terminal/output/tail/terminal-history-last-output.ts
 2 src/main/runtime/terminal/output/terminal-kitty-file-read.ts
+2 src/main/runtime/topo-runtime-bots.ts
+1 src/main/runtime/topo-runtime.ts
 1 src/main/runtime/workspaces/catalog/workspace-repo-scan-refresh.ts
-2 src/main/runtime/workspaces/creation/created-worktree-approved-setup.ts
-1 src/main/runtime/workspaces/creation/runtime-folder-worktree-setup.ts
-1 src/main/runtime/workspaces/creation/runtime-group-folder-setup.ts
-2 src/main/runtime/workspaces/creation/runtime-local-worktree-create.ts
-1 src/main/runtime/workspaces/creation/runtime-local-worktree-materialization.ts
-3 src/main/runtime/workspaces/creation/runtime-local-worktree-setup.ts
-4 src/main/runtime/workspaces/removal/runtime-registered-local-worktree-removal.ts
-1 src/main/runtime/workspaces/removal/workspace-registration-removal.ts
+1 src/main/runtime/workspaces/creation/created-worktree-approved-setup.ts
+1 src/main/runtime/workspaces/creation/runtime-local-worktree-setup.ts
 1 src/main/runtime/workspaces/workspace-removal-target.ts
 1 src/main/server/serve-pairing-readiness.ts
 2 src/main/skills/cloud/skill-cloud-auth.ts
@@ -1344,6 +1227,7 @@
 1 src/main/startup/native-setting-subscriptions.ts # HTTP/1 marker write moved here from main-process-ready-foundation.ts (settings change only)
 3 src/main/startup/network-compatibility/http1-compatibility-marker.ts
 9 src/main/startup/network-compatibility/http1-compatibility-profile-state.ts
+2 src/main/startup/orca-user-data-import-startup.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
 1 src/main/startup/plugin-startup/main-process-plugin-rpc.ts
 3 src/main/startup/plugin-startup/main-process-plugins.ts
 2 src/main/startup/profile-startup/desktop-profile-instance-lock.ts
@@ -1384,6 +1268,105 @@
 4 src/main/text-generation/models/commit-message-model-discovery.ts
 1 src/main/text-generation/policies/source-control-read-only-policy.ts
 1 src/main/text-generation/requests/jira-issue-summary-requests.ts
+7 src/main/topo-profiles/catalog/other-profile-workspace-catalog.ts
+2 src/main/topo-profiles/catalog/profile-project-presence.ts
+3 src/main/topo-profiles/cloud-auth/account-deletion-service.ts # click-time account deletion reads the profile index once
+11 src/main/topo-profiles/cloud-auth/profile-artifact-cloud-cleanup.ts
+1 src/main/topo-profiles/cloud-auth/profile-cloud-auth-status.ts
+3 src/main/topo-profiles/cloud-auth/profile-cloud-capability-refresh.ts
+3 src/main/topo-profiles/cloud-auth/profile-cloud-code-sign-in.ts
+11 src/main/topo-profiles/cloud-auth/profile-cloud-dev-service.ts
+19 src/main/topo-profiles/cloud-auth/profile-cloud-index.ts
+30 src/main/topo-profiles/cloud-auth/profile-cloud-service.ts
+1 src/main/topo-profiles/cloud-console/cloud-console-link.ts # click-time console link reads the profile index once
+5 src/main/topo-profiles/cloud-org/profile-cloud-org-members-service.ts
+2 src/main/topo-profiles/cloud-org/profile-cloud-org-selection.ts
+9 src/main/topo-profiles/cloud-session/profile-cloud-session-commit.ts
+21 src/main/topo-profiles/cloud-session/profile-cloud-session-owner.ts
+6 src/main/topo-profiles/cloud-session/profile-cloud-session-refresh.ts
+6 src/main/topo-profiles/cloud-session/profile-cloud-session-store.ts
+1 src/main/topo-profiles/profile-account-user-id.ts
+21 src/main/topo-profiles/profile-index-store.ts # writeRollingFileBackup replaces copyFileSync (main-sync-fs 12 -> 11)
+1 src/main/topo-profiles/profile-storage-paths.ts
+6 src/main/topo-profiles/project-transfer/profile-active-transfer.ts
+2 src/main/topo-profiles/project-transfer/profile-project-domain-move-intent.ts
+10 src/main/topo-profiles/project-transfer/profile-project-domain-state.ts
+13 src/main/topo-profiles/project-transfer/profile-project-move-intent.ts
+2 src/main/topo-profiles/project-transfer/profile-project-move-record.ts
+15 src/main/topo-profiles/project-transfer/profile-project-state-file.ts
+2 src/main/topo-profiles/project-transfer/profile-project-transfer-migration.ts
+13 src/main/topo-profiles/project-transfer/profile-project-transfer.ts
+2 src/main/topo-profiles/storage/new-profile-state.ts
+3 src/main/topo-profiles/storage/profile-legacy-state-import.ts
+10 src/main/topo-profiles/topo-account-service.ts # +1 openConsole, +2 accountDeletionPreview/Start: click-time actions read the profile index once
+3 src/main/topod/account-launch/topod-account-services.ts
+4 src/main/topod/account-launch/topod-codex-account-homes.ts
+4 src/main/topod/account-launch/topod-host-account-launch-env-store.ts
+2 src/main/topod/account-launch/topod-wsl-host-claude-profile-refresh.ts
+3 src/main/topod/artifact-slots/topod-artifact-cache-retention.ts
+1 src/main/topod/artifact-slots/topod-artifact-identity.ts
+1 src/main/topod/artifact-slots/topod-artifact-materializer.ts
+3 src/main/topod/artifact-slots/topod-daemon-slot-pins.ts
+2 src/main/topod/browser-providers/electron/electron-serve-browser-process.ts
+1 src/main/topod/browser-providers/electron/electron-sidecar-profile.ts
+3 src/main/topod/browser-providers/topod-browser-provider.ts
+1 src/main/topod/browser-providers/topod-browser-startup.ts
+1 src/main/topod/browser-providers/topod-sidecar-runtime-client.ts
+7 src/main/topod/credentials/topod-plaintext-credential-migration.ts
+7 src/main/topod/credentials/topod-secret-key-record.ts
+13 src/main/topod/credentials/topod-secret-key-resolution.ts # one-shot topod startup: adopts the pre-machine-id key record once
+2 src/main/topod/credentials/topod-secret-store-startup.ts
+3 src/main/topod/credentials/topod-secret-store.ts
+3 src/main/topod/daemon/topod-daemon-supervision.ts
+7 src/main/topod/diagnostics/topod-health.ts
+1 src/main/topod/diagnostics/topod-observability.ts
+2 src/main/topod/host-lifecycle/idle-exit/topod-idle-stop-record.ts
+10 src/main/topod/host-lifecycle/idle-exit/topod-managed-idle-exit-host.ts
+8 src/main/topod/host-lifecycle/managed-stop/topod-completed-stop-receipt.ts
+1 src/main/topod/host-lifecycle/managed-stop/topod-managed-stop-admission.ts
+3 src/main/topod/host-lifecycle/managed-stop/topod-managed-stop-cancellation.ts
+8 src/main/topod/host-lifecycle/managed-stop/topod-managed-stop-command.ts
+14 src/main/topod/host-lifecycle/managed-stop/topod-managed-stop-completion.ts
+3 src/main/topod/host-lifecycle/managed-stop/topod-managed-stop-decision.ts
+4 src/main/topod/host-lifecycle/managed-stop/topod-managed-stop-request.ts
+3 src/main/topod/host-lifecycle/managed-stop/topod-stop-request-listener.ts
+5 src/main/topod/host-lifecycle/topod-lifecycle.ts
+3 src/main/topod/host-runtime/topod-entry.ts
+5 src/main/topod/host-runtime/topod-host-adapters.ts
+2 src/main/topod/host-runtime/topod-runtime-rpc.ts
+2 src/main/topod/host-runtime/topod-session-scanner-idle.ts
+1 src/main/topod/host-runtime/topod-speech-services.ts
+2 src/main/topod/host-runtime/topod-wsl-host-login-environment.ts
+1 src/main/topod/instance-lock/topod-data-root-privacy.ts
+2 src/main/topod/instance-lock/topod-instance-lock-hold.ts # journal legacy retirement: <=2 reads of the small (64 KiB-capped) profile lock file per attempt; attempts back off 1m->1h and stop once retired or refused
+14 src/main/topod/instance-lock/topod-instance-lock-reclaim.ts
+1 src/main/topod/instance-lock/topod-instance-lock-record.ts
+20 src/main/topod/instance-lock/topod-instance-lock.ts
+1 src/main/topod/instance-lock/topod-lock-clone-machine.ts
+2 src/main/topod/instance-lock/topod-lock-holder-locality.ts
+7 src/main/topod/instance-lock/topod-process-start-time.ts
+14 src/main/topod/instance-lock/topod-stale-lock-reclaim.ts
+1 src/main/topod/instance-lock/topod-wsl-holder-release.ts
+2 src/main/topod/launcher.ts
+10 src/main/topod/main.ts # +1 one-shot: `--topod-native-preflight` prints one report and exits; the same node-pty check ran before behind a dynamic import this ratchet could not see
+1 src/main/topod/migration/topod-migration-destination-capabilities.ts
+3 src/main/topod/migration/topod-migration-wsl-destination.ts
+2 src/main/topod/native-runtime/node-pty-prebuilt-slot.ts
+2 src/main/topod/native-runtime/node-pty-precondition.ts
+4 src/main/topod/native-runtime/topod-native-preflight.ts # +1 one-shot: evaluateTopodNativePreflightReport is the `--topod-native-preflight` probe process's node-pty fallback, moved here from main.ts
+9 src/main/topod/native-runtime/topod-runtime-native-preflight.ts
+2 src/main/topod/profile-state/topod-host-identity-reset.ts
+3 src/main/topod/profile-state/topod-profile-state-startup.ts
+6 src/main/topod/runtime-launch/topod-bundled-runtime.ts
+10 src/main/topod/runtime-launch/topod-profile-preflight.ts # disposable preflight child only: a staging preflight records the startup qualification around its full check
+2 src/main/topod/runtime-launch/topod-startup-qualification.ts # disposable preflight child only: the key is taken before and after the full check
+3 src/main/topod/runtime-launch/windows-breakaway-launcher.ts
+6 src/main/topod/serve-startup/topod-cli-launcher.ts
+3 src/main/topod/serve-startup/topod-command-startup.ts
+2 src/main/topod/serve-startup/topod-ws-port-policy.ts
+1 src/main/topod/topod-connector.ts
+4 src/main/topod/updates/topod-remote-updater-staging.ts # user-started update staging and its collector only, never startup or a poll: charged for installTopodBundle (held-fence token file) and the per-generation daemon probes
+1 src/main/topod/updates/topod-terminal-restart-safety.ts # user-started update install only, never startup or a poll: the per-generation daemon probe before the server stops
 1 src/main/tray/system-tray.ts
 2 src/main/updater/lifecycle/main-window-updater.ts
 1 src/main/updater/lifecycle/updater-check-state.ts
@@ -1422,8 +1405,8 @@
 2 src/main/worker-threads/forked-child-entry-path.ts
 2 src/main/worker-threads/worker-send-ledger.ts
 2 src/main/workspace-hooks/hook-topo-cli-env.ts
-5 src/main/workspace-hooks/hooks.ts
-5 src/main/workspace-hooks/issue-command-file.ts
+4 src/main/workspace-hooks/hooks.ts
+4 src/main/workspace-hooks/issue-command-file.ts
 1 src/main/workspace-hooks/worktree-runner-script.ts
 8 src/main/workspaces/catalog/folder-repo-git-conversion.ts
 1 src/main/workspaces/catalog/folder-upgrade-worktree-path.ts
@@ -1437,7 +1420,6 @@
 1 src/main/workspaces/execution-host/local-project-runtime-pty-options.ts
 1 src/main/workspaces/execution-host/local-project-runtime-resolution.ts
 4 src/main/workspaces/execution-host/project-runtime-git-router.ts
-2 src/main/workspaces/removal/folder-workspace-archive-hook.ts
 1 src/main/workspaces/removal/retirement/worktree-retirement-discovery.ts
 1 src/main/workspaces/removal/worktree-removal-process-cleanup.ts
 1 src/main/workspaces/space-analysis/workspace-space-analysis.ts

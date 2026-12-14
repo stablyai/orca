@@ -65,4 +65,19 @@ describe('buildNotificationOptions', () => {
     }
     expect(build(fail).body).not.toContain('ignored')
   })
+
+  it('drops bot quiet markers only on bot replies and preserves non-bot replies', () => {
+    expect(build({ agentBotSession: true, agentLastAssistantMessage: 'NO_REPLY' }).body).toBe(
+      'Claude finished.'
+    )
+    expect(build({ agentBotSession: true, agentLastAssistantMessage: '**NO_REPLY**' }).body).toBe(
+      'Claude finished.'
+    )
+    expect(
+      build({ agentBotSession: true, agentLastAssistantMessage: 'Checked logs.\n\nNO_REPLY' }).body
+    ).toBe('Checked logs.')
+    expect(build({ agentLastAssistantMessage: 'Set the flag. `NO_REPLY`' }).body).toBe(
+      'Set the flag. NO_REPLY'
+    )
+  })
 })

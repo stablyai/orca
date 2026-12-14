@@ -23,13 +23,11 @@ export function isTopodExecutableArtifact(filename: string): boolean {
   )
 }
 
-export function topodBunRuntimeFilename(target: string): string {
-  return isWindowsTarget(target) ? TOPOD_WINDOWS_BUN_RUNTIME_FILENAME : TOPOD_BUN_RUNTIME_FILENAME
-}
+export const topodBunRuntimeFilename = (target: string): string =>
+  isWindowsTarget(target) ? TOPOD_WINDOWS_BUN_RUNTIME_FILENAME : TOPOD_BUN_RUNTIME_FILENAME
 
-function isWindowsTarget(target: string): boolean {
-  return target === 'win32' || target.startsWith('win32-')
-}
+const isWindowsTarget = (target: string): boolean =>
+  target === 'win32' || target.startsWith('win32-')
 
 /** A Node slot's server target (e.g. linux-x64-musl); `.build-target` would mark it as Bun. */
 export const TOPOD_SERVER_TARGET_FILENAME = '.server-target'
@@ -294,6 +292,8 @@ export const TOPOD_ARTIFACTS: readonly TopodArtifact[] = [
   { filename: 'stt-worker.js' },
   // Reads a Drive PDF's text off the event loop for `topo drive read`.
   { filename: 'google-pdf-text-worker-entry.js' },
+  // Lists sites with cookies in a source browser profile off the event loop.
+  { filename: 'browser-cookie-source-sites-worker-entry.js' },
   // The forked computer sidecar finds platform runtimes beside itself (#31777).
   { filename: TOPOD_COMPUTER_SIDECAR_ENTRY },
   ...TOPOD_COMPUTER_USE_RUNTIME_ARTIFACTS.map((filename) => ({ filename })),
@@ -376,15 +376,16 @@ export function topodArtifactFilenames(
 
 /** Files shared by every template target; the rest live under `targets/<target>/`. */
 export function topodTemplateCommonFilenames(mobileWebAssets: readonly string[]): string[] {
-  const filenames = TOPOD_ARTIFACTS.filter(
-    (artifact) =>
-      !artifact.optional &&
-      artifact.filename !== TOPOD_SERVER_TARGET_FILENAME &&
-      artifact.filename !== TOPOD_NODE_RUNTIME_MARKER_FILENAME &&
-      artifact.filename !== TOPOD_PARCEL_WATCHER_NATIVE
-  ).map((artifact) => artifact.filename)
-  filenames.push(...mobileWebAssets)
-  return filenames
+  return [
+    ...TOPOD_ARTIFACTS.filter(
+      (artifact) =>
+        !artifact.optional &&
+        artifact.filename !== TOPOD_SERVER_TARGET_FILENAME &&
+        artifact.filename !== TOPOD_NODE_RUNTIME_MARKER_FILENAME &&
+        artifact.filename !== TOPOD_PARCEL_WATCHER_NATIVE
+    ).map((artifact) => artifact.filename),
+    ...mobileWebAssets
+  ]
 }
 
 /** Files stored under the template's `targets/<target>/`, at their slot-relative paths. */

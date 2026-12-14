@@ -156,7 +156,8 @@ export function decideWithdrawal(
       what: 'request-withdrawn',
       resolution: {
         kind: 'request-withdrawn',
-        request: providerTimelineRequest(input.context, event.request)
+        request: providerTimelineRequest(input.context, event.request),
+        ...(event.cause ? { cause: event.cause } : {})
       }
     },
     commit: (next) => next.items.delete(key)

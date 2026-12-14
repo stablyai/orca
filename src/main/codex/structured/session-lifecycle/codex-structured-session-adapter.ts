@@ -1,3 +1,4 @@
+import { createCodexMcpApps } from '../mcp-apps/codex-mcp-apps'
 import { copyCodexConversation } from '../../codex-conversation-copy'
 import { readCodexSessionAccountUsage } from './codex-session-account-usage'
 import { manageCodexSessionMcp } from './codex-session-mcp'
@@ -31,7 +32,10 @@ import { createCodexStructuredNotificationRetry } from './codex-structured-notif
 import { acquireCodexStructuredSession } from '../acquisition/codex-structured-session-acquire'
 import * as requestEndWait from '../turns/codex-request-end-wait'
 import { changeCodexThreadGoalWithSettings } from '../threads/codex-structured-thread-goal'
-import { startCodexTerminalStopProbe } from '../background-work/codex-background-terminals'
+import {
+  settleCodexUnprovenCommands,
+  startCodexTerminalStopProbe
+} from '../background-work/codex-background-terminals'
 import * as backgroundStops from '../background-work/codex-background-task-stops'
 import * as prompts from '../prompts/codex-structured-prompt-ownership'
 import { renameCodexProviderSession } from './codex-provider-session-rename'
@@ -85,6 +89,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     (id) => this.acquisitions.get(id) !== undefined
   )
   approveAutoReviewDenial = approveCodexAutoReviewDenial(this.sessions)
+  readonly mcpApps = createCodexMcpApps(this.sessions)
 
   supportsLocation = supportsCodexStructuredLocation
 
@@ -174,6 +179,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       // After the journal and the parent's republished row, never ahead of either.
       session.backgroundTasks.publishChildWork()
       startCodexTerminalStopProbe(this.sessions, event.sessionId, session, this.deps)
+      settleCodexUnprovenCommands(this.sessions, event.sessionId, session, this.deps)
       this.predictions.observe(session, event)
     }
     requestEndWait.settleCodexRequestEndWaiters(session)

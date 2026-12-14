@@ -15,6 +15,8 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
 import { formatBotChats, type BotChatsResult } from './bot-chats-format'
 import { topoCloudNeedsSignIn } from '../../shared/bots/host-topo-sign-in'
+import { formatBotAsks, type BotAsksResult } from './bot-asks-format'
+import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 
 export function formatBot(bot: Bot): string {
   return `${bot.name} (${bot.agent}${bot.paused ? ', paused' : ''})  id: ${bot.id}`
@@ -121,6 +123,11 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       ...(flags.has('all') ? { all: true } : {})
     })
     printResult(result, json, (value) => formatBotChats(value))
+  },
+  'bot asks': async ({ client, json }) => {
+    const botToken = readInjectedBotToken()
+    const result = await callBots<BotAsksResult>(client, 'bots.asks', botToken ? { botToken } : {})
+    printResult(result, json, (value) => formatBotAsks(value))
   },
   'bot chats open': async ({ flags, client, json }) => {
     const chatId = getOptionalStringFlag(flags, 'chat')

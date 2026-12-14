@@ -24,9 +24,13 @@ on:
         type: string
         default: windows-inner-binaries-zip
 
+concurrency:
+  group: windows-signing-rehearsal
+  cancel-in-progress: false
+
 jobs:
   quota-gate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
       - name: Require explicit SignPath quota confirmation
@@ -79,11 +83,7 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
-          check-latest: true
-          cache: pnpm
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            mobile/pnpm-lock.yaml
+          package-manager-cache: false
 
       # Electron and builder releases fix what this downloads; the lockfile churns far more often.
       - name: Resolve electron-builder download versions

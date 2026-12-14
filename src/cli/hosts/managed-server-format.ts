@@ -1,5 +1,6 @@
 import type { TopodManagedRuntimeStatus } from '../../shared/remote-runtime/topod-lifecycle/topod-managed-runtime'
 import { countTopodTerminals } from '../../shared/remote-runtime/topod-lifecycle/topod-terminal-census'
+import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 
 function count(value: number | null): string {
   return value === null ? 'unverifiable' : String(value)
@@ -13,7 +14,7 @@ export function formatManagedServerStatus(status: TopodManagedRuntimeStatus): st
   ]
   if (status.recovery) {
     lines.push(
-      `Interrupted ${status.recovery.operation} of ${status.recovery.version} (${status.recovery.phase}); run \`topo environment recover\`.`
+      `Interrupted ${status.recovery.operation} of ${status.recovery.version} (${status.recovery.phase}); run \`${resolveInvokedCliCommand()} environment recover\`.`
     )
   }
   if (status.migration) {
@@ -26,7 +27,7 @@ export function formatManagedServerStatus(status: TopodManagedRuntimeStatus): st
   }
   if (status.availableUpdate) {
     lines.push(
-      `Update available: ${status.availableUpdate}; run \`topo environment update --environment ${status.environmentId}\`.`
+      `Update available: ${status.availableUpdate}; run \`${resolveInvokedCliCommand()} environment update --environment ${status.environmentId}\`.`
     )
   }
   return lines.join('\n')

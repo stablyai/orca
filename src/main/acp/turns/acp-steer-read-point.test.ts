@@ -106,6 +106,21 @@ describe('the tool calls a read point remembers', () => {
     expect(point.observe(text('Reading it.'))).toBe(true)
   })
 
+  it('a usage report with no output since the last closes no step', () => {
+    const point = new AcpSteerReadPoint()
+    point.promptStarted()
+    // A session's first prompt reports usage before it runs: the step in progress still predates.
+    point.observe(usage)
+    point.steerSent(true)
+    point.observe(thought('Working.'))
+    expect(point.reached).toBe(false)
+    point.observe(usage)
+    // After the wait, another report with nothing new neither releases the steer nor moves it.
+    expect(point.observe(usage)).toBe(false)
+    expect(point.reached).toBe(false)
+    expect(point.observe(thought('Reading it.'))).toBe(true)
+  })
+
   it('a steer sent right after the text is read at once', () => {
     const point = new AcpSteerReadPoint()
     point.promptStarted()

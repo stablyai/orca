@@ -11,7 +11,7 @@ import {
   CONNECTOR_REPLY_UNAVAILABLE
 } from '../../shared/rpc-contract/connectors/connector-params'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getRepeatedStringFlag } from '../arguments/flags'
+import { getOptionalStringFlag, getPresentNonBlankRepeatedStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { readReplyNotes } from './bot-reply-notes'
@@ -212,7 +212,7 @@ export const BOT_REPLY_HANDLERS: Record<string, CommandHandler> = {
     const caller = replyCaller()
     const text = await readMessageText(flags, cwd, false)
     const emoji = getOptionalStringFlag(flags, 'react')
-    const paths = getRepeatedStringFlag(flags, 'file')
+    const paths = getPresentNonBlankRepeatedStringFlag(flags, 'file')
     if (paths.length > CONNECTOR_REPLY_MAX_FILES) {
       throw new RuntimeClientError(
         'invalid_argument',

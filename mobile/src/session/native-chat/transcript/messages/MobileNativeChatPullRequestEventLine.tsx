@@ -13,6 +13,7 @@ import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styl
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
+  EVENT_GLYPH_SIZE,
   MobileNativeChatEventName,
   MobileNativeChatEventRow,
   mobileNativeChatEventRowType
@@ -45,7 +46,7 @@ export function MobileNativeChatPullRequestEventLine({
   const pullRequestName = event ? `${event.repo}#${event.number}` : ''
   return (
     <MobileNativeChatEventRow
-      icon={<GitPullRequest size={14} color={colors.textMuted} strokeWidth={2} />}
+      icon={<GitPullRequest size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />}
       badge={failing ? 'failed' : null}
       label={event ? `${lead} ${pullRequestName}` : block.text}
       timestamp={block.ciResultAt ?? timestamp}

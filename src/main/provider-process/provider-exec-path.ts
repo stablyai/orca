@@ -14,7 +14,12 @@ export function resolveProviderExecPath(platform: NodeJS.Platform = process.plat
   if (process.resourcesPath) {
     return platform === 'darwin'
       ? join(process.resourcesPath, '..', 'MacOS', 'topo-provider-exec')
-      : join(process.resourcesPath, 'bin', 'topo-provider-exec')
+      : packagedLinuxProviderExecPath()
   }
   return join(app.getAppPath(), 'bin', 'topo-provider-exec')
+}
+
+/** Needs no AppEnvironment, so it also works during preflight in a packaged Linux build. */
+export function packagedLinuxProviderExecPath(): string {
+  return join(process.resourcesPath, 'bin', 'topo-provider-exec')
 }

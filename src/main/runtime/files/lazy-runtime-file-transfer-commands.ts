@@ -30,19 +30,19 @@ export class LazyRuntimeTerminalArtifacts implements RuntimeTerminalArtifactsSur
       return Promise.resolve(this.instance)
     }
     if (!this.loading) {
-      const pending = import('../terminal/artifacts/terminal-artifacts').then(
-        ({ RuntimeTerminalArtifacts: Ctor }) => {
+      const pending = import('../terminal/artifacts/terminal-artifacts')
+        .then(({ RuntimeTerminalArtifacts: Ctor }) => {
           const created = new Ctor(this.host)
           this.instance = created
           return created
-        }
-      )
-      this.loading = pending.catch((error: unknown) => {
-        if (this.loading === pending) {
-          this.loading = null
-        }
-        throw error
-      })
+        })
+        .catch((error: unknown) => {
+          if (this.loading === pending) {
+            this.loading = null
+          }
+          throw error
+        })
+      this.loading = pending
     }
     return this.loading
   }
@@ -96,19 +96,19 @@ export class LazyRuntimeStagedFileSaves implements RuntimeStagedFileSavesSurface
       return Promise.resolve(this.instance)
     }
     if (!this.loading) {
-      const pending = import('./staged-file-save-commands').then(
-        ({ RuntimeStagedFileSaves: Ctor }) => {
+      const pending = import('./staged-file-save-commands')
+        .then(({ RuntimeStagedFileSaves: Ctor }) => {
           const created = new Ctor(this.host)
           this.instance = created
           return created
-        }
-      )
-      this.loading = pending.catch((error: unknown) => {
-        if (this.loading === pending) {
-          this.loading = null
-        }
-        throw error
-      })
+        })
+        .catch((error: unknown) => {
+          if (this.loading === pending) {
+            this.loading = null
+          }
+          throw error
+        })
+      this.loading = pending
     }
     return this.loading
   }
@@ -169,15 +169,15 @@ export class LazyRuntimeTerminalPathResolver implements RuntimeTerminalPathResol
 
   private load(): Promise<RuntimeTerminalPathResolver> {
     if (!this.loading) {
-      const pending = import('../terminal/terminal-path-resolver').then(
-        ({ RuntimeTerminalPathResolver: Ctor }) => new Ctor(this.host, this.artifacts)
-      )
-      this.loading = pending.catch((error: unknown) => {
-        if (this.loading === pending) {
-          this.loading = null
-        }
-        throw error
-      })
+      const pending = import('../terminal/terminal-path-resolver')
+        .then(({ RuntimeTerminalPathResolver: Ctor }) => new Ctor(this.host, this.artifacts))
+        .catch((error: unknown) => {
+          if (this.loading === pending) {
+            this.loading = null
+          }
+          throw error
+        })
+      this.loading = pending
     }
     return this.loading
   }

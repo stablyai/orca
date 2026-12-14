@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useMemo, useState, type RefObject } from 'react'
+import { Suspense, useCallback, useMemo, useState, type RefObject } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { Check, Plus, Settings, X } from 'lucide-react'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
@@ -19,8 +20,9 @@ import {
 } from '@/components/ui/command'
 import { useComposerHostedAddProject } from '@/components/new-workspace/project-selection/use-composer-hosted-add-project'
 
-const HostedAddRepoDialog = lazy(
-  () => import('@/components/sidebar/project-admission/dialog/AddRepoDialog')
+const HostedAddRepoDialog = lazyWithRetry(
+  () => import('@/components/sidebar/project-admission/dialog/AddRepoDialog'),
+  { reloadKey: 'bot-hosted-add-repo-dialog' }
 )
 
 const skipGroupImport = (): boolean => false

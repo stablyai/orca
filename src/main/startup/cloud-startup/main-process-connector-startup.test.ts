@@ -171,7 +171,10 @@ vi.mock('../../ipc/browser/desktop-browser-bridge-reconcile', () => ({
 }))
 vi.mock('../../tray/system-tray', () => ({ destroySystemTray: () => {} }))
 vi.mock('../../tray/mac-menu-bar-tray', () => ({ waitForMacMenuBarRetirement: async () => {} }))
-vi.mock('../../dock/unread-badge', () => ({ setUnreadDockBadgeCount: () => {} }))
+vi.mock('../../dock/unread-badge', () => ({
+  setUnreadDockBadgeCount: () => {},
+  disposeUnreadDockBadge: () => {}
+}))
 vi.mock('../../macos-permissions/macos-tcc-prompt-notice', () => ({
   stopTccPromptNotice: () => {}
 }))

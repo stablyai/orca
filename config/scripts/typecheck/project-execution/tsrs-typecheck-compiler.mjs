@@ -33,6 +33,7 @@ export function resolveTsrsTypecheckCommand(config, root) {
     program: process.execPath,
     args: [
       launcher,
+      '--fast',
       '--noEmit',
       '-p',
       config,

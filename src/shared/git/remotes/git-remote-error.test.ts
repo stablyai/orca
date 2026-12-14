@@ -42,6 +42,24 @@ describe('stripCredentialsFromMessage', () => {
 })
 
 describe('normalizeGitErrorMessage', () => {
+  it.each(['\n', '\r\n'])(
+    'keeps the configured ref when pull cannot fetch its upstream (%j)',
+    (eol) => {
+      const error = new Error(
+        [
+          'Command failed: git pull',
+          "Your configuration specifies to merge with the ref 'refs/heads/feature'",
+          'from the remote, but no such ref was fetched.',
+          ''
+        ].join(eol)
+      )
+
+      expect(normalizeGitErrorMessage(error, 'pull')).toBe(
+        "Your configuration specifies to merge with the ref 'refs/heads/feature' from the remote, but no such ref was fetched."
+      )
+    }
+  )
+
   it.each([
     'https://user:sec\x1b[1 qret@example.com/repo.git',
     'https://sec\x1b]8;;https://example.org\x07ret\x1b]8;;\x07@example.com/repo.git'

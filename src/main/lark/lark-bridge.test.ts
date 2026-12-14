@@ -26,6 +26,19 @@ const APP_SCOUT = 'cli_a1b2c3d4e5f60001'
 const APP_PIP = 'cli_a1b2c3d4e5f60002'
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
 
+const groupMention = (messageId: string, chatId: string, thread = {}) => ({
+  sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
+  message: {
+    ...thread,
+    message_id: messageId,
+    chat_id: chatId,
+    chat_type: 'group',
+    message_type: 'text',
+    content: JSON.stringify({ text: '@_user_1 run check' }),
+    mentions: [{ key: '@_user_1', id: { open_id: 'ou_bot_scout' }, name: 'Scout' }]
+  }
+})
+
 type RecordedStart = {
   externalId: string
   botId: string
@@ -195,7 +208,9 @@ describe('LarkHostService + LarkBridge', () => {
     }
   })
 
-  async function createHarness(options: { replyInThreadUnsupported?: boolean } = {}) {
+  async function createHarness(
+    options: { replyInThreadUnsupported?: boolean; recalledMessageIds?: string[] } = {}
+  ) {
     const dir = mkdtempSync(join(tmpdir(), 'lark-bridge-test-'))
     dirs.push(dir)
 
@@ -205,7 +220,8 @@ describe('LarkHostService + LarkBridge', () => {
       appSecret: 'sec_scout_1',
       botOpenId: 'ou_bot_scout',
       botName: 'Scout',
-      replyInThreadUnsupported: options.replyInThreadUnsupported
+      replyInThreadUnsupported: options.replyInThreadUnsupported,
+      recalledMessageIds: options.recalledMessageIds
     })
     server.registerApp({
       appId: APP_PIP,
@@ -650,17 +666,8 @@ describe('LarkHostService + LarkBridge', () => {
       replyInThreadUnsupported: true
     })
 
-    await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
-      sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
-      message: {
-        message_id: 'om_plain_root',
-        chat_id: 'oc_no_threads',
-        chat_type: 'group',
-        message_type: 'text',
-        content: JSON.stringify({ text: '@_user_1 run check' }),
-        mentions: [{ key: '@_user_1', id: { open_id: 'ou_bot_scout' }, name: 'Scout' }]
-      }
-    })
+    const mention = groupMention('om_plain_root', 'oc_no_threads')
+    await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', mention)
     await vi.waitFor(() => expect(fake.starts).toHaveLength(1))
     expect(warnSpy).toHaveBeenCalledWith(
       expect.stringContaining('reply_in_thread rejected'),
@@ -692,6 +699,34 @@ describe('LarkHostService + LarkBridge', () => {
     )
     const answerOp = server.ops.find((op) => op.content?.includes('Plain reply answer delivered.'))
     expect(answerOp?.replyInThread).toBe(false)
+  })
+
+  it('keeps threads on for the chat when a reply fails because its root message was recalled', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const recalledMessageIds = ['om_recalled_root']
+    const { server, fake } = await createHarness({ recalledMessageIds })
+    const mention = (messageId: string, thread = {}) =>
+      server.pushEvent(APP_SCOUT, 'im.message.receive_v1', groupMention(messageId, 'oc_ok', thread))
+    const threaded = (messageId: string) =>
+      server.ops.find((op) => op.kind === 'reply' && op.targetId === messageId)?.replyInThread
+
+    // Opening a thread on a root recalled before the bot replied.
+    await mention('om_recalled_root')
+    await vi.waitFor(() =>
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('handler'), expect.anything())
+    )
+    await mention('om_live_root')
+    await vi.waitFor(() => expect(fake.starts).toHaveLength(1))
+    expect(threaded('om_live_root')).toBe(true)
+
+    // Replying in a thread whose root was recalled after it opened.
+    recalledMessageIds.push('om_live_root')
+    await mention('om_follow_up', { root_id: 'om_live_root', thread_id: 'omt_om_live_root' })
+    await vi.waitFor(() => expect(fake.sends).toHaveLength(1))
+
+    await mention('om_next_root')
+    await vi.waitFor(() => expect(fake.starts).toHaveLength(2))
+    expect(threaded('om_next_root')).toBe(true)
   })
 
   it('closes sockets unconditionally on bot delete even if credential delete throws, and isolates connect failures across apps', async () => {

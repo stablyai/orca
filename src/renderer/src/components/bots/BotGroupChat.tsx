@@ -35,7 +35,7 @@ import { useNativeChatSurface } from '../native-chat/use-native-chat-surface'
 import { NativeChatSurface, NativeChatSurfaceFindBar } from '../native-chat/NativeChatSurface'
 import { useBotGroupLinkContextFor, type BotGroupRoomLinks } from './use-bot-group-room-links'
 import { MessageRow } from '../native-chat/messages/rows/NativeChatMessageRow'
-import { BotGroupSessionReader, type BotGroupSession } from './BotGroupSessionReader'
+import { BotGroupSessionReader, useBotGroupSessions } from './BotGroupSessionReader'
 import { BotGroupTurn } from './BotGroupTurn'
 import { BotGroupRemoteAsk } from './BotGroupRemoteAsk'
 import { BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
@@ -80,23 +80,7 @@ export function BotGroupChat({
   const bots = useBots()
 
   const [error, setError] = useState<string | null>(null)
-  const [sessions, setSessions] = useState<ReadonlyMap<string, BotGroupSession>>(() => new Map())
-  const report = useCallback(
-    (sessionId: string, session: BotGroupSession | null) =>
-      setSessions((current) => {
-        if (session ? current.get(sessionId) === session : !current.has(sessionId)) {
-          return current
-        }
-        const next = new Map(current)
-        if (session) {
-          next.set(sessionId, session)
-        } else {
-          next.delete(sessionId)
-        }
-        return next
-      }),
-    []
-  )
+  const { sessions, report } = useBotGroupSessions()
   const { data, apply, loadEarlier } = useBotGroupTranscript(
     place?.group,
     threadId,

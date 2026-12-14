@@ -7,7 +7,12 @@ import {
 } from '../../../../../../shared/terminal-themes/terminal-theme-selection'
 import { IpynbMarkdownCell } from '../cells/IpynbCellEditor'
 import { IpynbHtmlOutput } from './IpynbHtmlOutput'
-import { ipynbImageDataUri, ipynbMimeValueText, ipynbOutputItemText } from './ipynb-mime-value'
+import {
+  ipynbImageDataUri,
+  ipynbMimeValueText,
+  ipynbOutputItemText,
+  isRenderableMime
+} from './ipynb-mime-value'
 import { parseAnsiSegments } from './ipynb-ansi'
 import type { AnsiColor } from './ipynb-ansi'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
@@ -37,15 +42,6 @@ const ANSI_PALETTE_KEYS = [
 const ANSI_PALETTES = {
   dark: ANSI_PALETTE_KEYS.map((key) => getTheme(DEFAULT_TERMINAL_THEME_DARK)?.[key]),
   light: ANSI_PALETTE_KEYS.map((key) => getTheme(DEFAULT_TERMINAL_THEME_LIGHT)?.[key])
-}
-
-function isRenderableMime(mime: string): boolean {
-  return (
-    mime.startsWith('image/') ||
-    mime.startsWith('text/') ||
-    mime === 'application/json' ||
-    mime.endsWith('+json')
-  )
 }
 
 function AnsiText({ text }: { text: string }): React.JSX.Element {

@@ -1,5 +1,7 @@
 import type { MobileRelayAuthStatus } from '../../../shared/mobile-relay-availability'
 import type { TopoProfileAuthStatus } from '../../../shared/topo-profiles/topo-profiles'
+import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { evaluateManagedAuthGate } from '../../../shared/topo-profiles/topo-managed-auth-gate'
 import type { ActiveTopoProfileState } from '../profile-index-store'
 import { getManagedPolicyState } from '../managed-policy/managed-policy-state'
@@ -57,13 +59,17 @@ function cloudAuthStatus(
     })
   }
   if (session.status === 'found' && !sessionBelongsToProfile(session.session, cloud)) {
+    const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
     return withManagedGate({
       activeProfileId: active.profile.id,
       configured,
       state: 'reconnect-required',
       persistence: 'none',
       cloud,
-      credentialError: 'The saved sign-in belongs to a different Topo account. Sign in again.'
+      credentialError: translate(
+        'topoProfiles.auth.errors.differentAccount',
+        'The saved sign-in belongs to a different Topo account. Sign in again.'
+      )
     })
   }
   if (session.status === 'found') {

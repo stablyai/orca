@@ -58,7 +58,9 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'wsl_move_orchestrator',
   'wsl_move_undo',
   'wsl_move_host_health',
-  'wsl_usage_snapshot'
+  'wsl_usage_snapshot',
+  'automatic_account_switch_attempt',
+  'automatic_account_switch_continued'
 ])
 
 /** Only an existing user's first notice opt-out uses first_launch_banner; derive before writing consent. */

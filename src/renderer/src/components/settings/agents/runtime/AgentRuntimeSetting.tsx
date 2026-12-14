@@ -24,10 +24,10 @@ type AgentRuntimeSettingProps = {
 const EMPTY_WSL_DISTROS: string[] = []
 const NO_DISTRO_VALUE = '__select_wsl_distro__'
 
-function getHostRuntimeLabel(): string {
+function getHostRuntimeLabel(t: Translate = translate): string {
   return typeof navigator !== 'undefined' && navigator.userAgent.includes('Windows')
     ? 'Windows'
-    : 'This device'
+    : t('settings.browser.clientHostedRemote.optionDevice', 'This device')
 }
 
 export function AgentRuntimeSetting({
@@ -77,7 +77,7 @@ export function AgentRuntimeSetting({
             options={[
               {
                 value: 'windows-host',
-                label: getHostRuntimeLabel()
+                label: getHostRuntimeLabel(t)
               },
               {
                 value: 'wsl',

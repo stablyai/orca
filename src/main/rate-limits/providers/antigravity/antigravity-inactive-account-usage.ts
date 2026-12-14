@@ -49,8 +49,27 @@ export type InactiveAntigravityReadResult =
   | { kind: 'ok'; limits: ProviderRateLimits; refreshedCredentials: string | null }
   | { kind: 'sign-in-hold'; refreshedCredentials: string | null }
   | { kind: 'unsupported-runtime' }
-  | { kind: 'skipped' }
+  | { kind: 'skipped'; probed?: true }
   | { kind: 'error'; refreshedCredentials: string | null }
+
+export const toInactiveAntigravityRecordInput = (
+  account: { id: string; credentials: string },
+  outcome: InactiveAntigravityReadResult | null
+) =>
+  outcome &&
+  outcome.kind !== 'skipped' &&
+  outcome.kind !== 'unsupported-runtime' &&
+  outcome.kind !== 'sign-in-hold' &&
+  (outcome.kind === 'ok' || outcome.refreshedCredentials)
+    ? {
+        accountId: account.id,
+        originalCredentials: account.credentials,
+        refreshedCredentials: outcome.refreshedCredentials,
+        limits: outcome.kind === 'ok' ? outcome.limits : null
+      }
+    : null
+
+const activeInactiveAntigravityHomeNames = new Set<string>()
 
 /** Only Google OAuth credentials carry Antigravity account quota; skip API-key/gcloud logins. */
 export function isEligibleInactiveAntigravityCredential(credentials: string): boolean {
@@ -90,7 +109,9 @@ export async function sweepStaleInactiveAntigravityHomes(usageRootDir?: string):
   const root = usageRootPath(usageRootDir)
   const entries = await readdir(root).catch(() => [])
   await Promise.all(
-    entries.map((n) => rm(join(root, n), { recursive: true, force: true }).catch(() => {}))
+    entries
+      .filter((n) => !activeInactiveAntigravityHomeNames.has(n))
+      .map((n) => rm(join(root, n), { recursive: true, force: true }).catch(() => {}))
   )
 }
 
@@ -159,9 +180,11 @@ export async function fetchInactiveAntigravityAccountUsage(
   const now = options.now ?? Date.now
   const root = usageRootPath(options.usageRootDir)
   const safeId = createHash('sha256').update(account.id).digest('hex').slice(0, 16)
-  const privateHome = join(root, `${safeId}-${randomUUID()}`)
+  const dirName = `${safeId}-${randomUUID()}`
+  const privateHome = join(root, dirName)
   const cliDir = join(privateHome, ...ANTIGRAVITY_CLI_DATA_SUBPATH)
   const tokenPath = join(cliDir, ANTIGRAVITY_TOKEN_FILE)
+  activeInactiveAntigravityHomeNames.add(dirName)
 
   try {
     await mkdir(cliDir, { recursive: true, mode: 0o700 })
@@ -188,7 +211,7 @@ export async function fetchInactiveAntigravityAccountUsage(
       return { kind: 'unsupported-runtime' }
     }
     if (options.signal?.aborted) {
-      return { kind: 'skipped' }
+      return { kind: 'skipped', probed: true }
     }
     if (
       !reading &&
@@ -212,5 +235,6 @@ export async function fetchInactiveAntigravityAccountUsage(
     }
   } finally {
     await rm(privateHome, { recursive: true, force: true }).catch(() => {})
+    activeInactiveAntigravityHomeNames.delete(dirName)
   }
 }

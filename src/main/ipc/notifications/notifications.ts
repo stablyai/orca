@@ -2,14 +2,14 @@ import { BrowserWindow, Notification, app, ipcMain, powerMonitor } from 'electro
 import { readDesktopAwayState } from '../../notifications/desktop-away-state'
 import { closeDesktopNotification } from '../../notifications/desktop-notification'
 import type { Store } from '../../persistence/loading-store/store'
-import type {
-  NotificationAttentionAcknowledgement,
-  NotificationDismissResult,
-  NotificationDispatchRequest,
-  NotificationDispatchResult,
-  StructuredNotificationRead
+import {
+  isNotificationAttentionAcknowledgement,
+  type NotificationAttentionAcknowledgement,
+  type NotificationDismissResult,
+  type NotificationDispatchRequest,
+  type NotificationDispatchResult,
+  type StructuredNotificationRead
 } from '../../../shared/notifications/notification-settings-types'
-import { isNotificationAttentionAcknowledgement } from '../../../shared/notifications/notification-settings-types'
 import type { TopoRuntimeService } from '../../runtime/topo-runtime'
 import { setTrayAttention } from '../../tray/system-tray'
 import { requestDockAttention } from '../../dock/dock-attention'
@@ -22,6 +22,7 @@ import {
   type AnnouncedNotification
 } from '../../notifications/announced-notification-registry'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
+import { isBotSessionNotification } from './notification-bot-session-detection'
 import { isStructuredAttentionRead } from '../../../shared/agent-session/view/agent-session-attention'
 import { isAgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
 
@@ -180,16 +181,19 @@ export function registerNotificationHandlers(store: Store, runtime?: TopoRuntime
         import('./notification-authorization-status'),
         import('./notification-permission-probe'),
         import('./native-notification-delivery'),
-        import('../../external-conversations/external-conversation-links')
+        import('../../external-conversations/external-conversation-links'),
+        import('../../../shared/bots/bot-lookup-index')
       ]).then(
         ([
           { createNotificationDeliveryService: createService },
           { readNotificationAuthorizationStatus },
           { recordNotificationDeliveryOutcome, getLastObservedDeliveryOutcome },
           { deliverNativeNotification },
-          { sessionRepliesInSlack }
-        ]) =>
-          createService({
+          { sessionRepliesInSlack },
+          { createBotLookupIndex }
+        ]) => {
+          const botLookup = createBotLookupIndex(() => store.getBots())
+          return createService({
             readNotificationSettings: () => store.getSettings().notifications,
             findActiveWindow,
             isWindowVisible: isMainWindowVisible,
@@ -213,6 +217,7 @@ export function registerNotificationHandlers(store: Store, runtime?: TopoRuntime
                 dock: app.dock
               })
             },
+            isBotSession: (request) => isBotSessionNotification(request, botLookup),
             reserveNative: (request) => {
               if (!request.notificationId || (!request.paneKey && !request.worktreeId)) {
                 return undefined
@@ -249,6 +254,7 @@ export function registerNotificationHandlers(store: Store, runtime?: TopoRuntime
               }
             }
           })
+        }
       )
     }
     return deliveryServicePromise

@@ -3,20 +3,38 @@ const timeFormat: Intl.DateTimeFormatOptions = {
   minute: '2-digit'
 }
 
-function createNativeChatMessageTimeFormatter(locale: string | undefined, timeZone: string) {
-  const time = new Intl.DateTimeFormat(locale, { ...timeFormat, timeZone })
+function createNativeChatMessageTimeFormatter(
+  locale: string | undefined,
+  timeZone: string | undefined
+) {
+  let tzOption: Pick<Intl.DateTimeFormatOptions, 'timeZone'> = timeZone ? { timeZone } : {}
+  let time: Intl.DateTimeFormat
+  try {
+    time = new Intl.DateTimeFormat(locale, { ...timeFormat, ...tzOption })
+  } catch (error) {
+    // Broken/missing OS tzdata (e.g. Linux /etc/localtime) can yield 'Etc/Unknown' from resolvedOptions().
+    if (!(error instanceof RangeError) || !tzOption.timeZone) {
+      throw error
+    }
+    tzOption = {}
+    time = new Intl.DateTimeFormat(locale, timeFormat)
+  }
   const dateOptions: Intl.DateTimeFormatOptions = {
     ...timeFormat,
-    timeZone,
+    ...tzOption,
     month: 'short',
     day: 'numeric'
   }
   const dateTime = new Intl.DateTimeFormat(locale, dateOptions)
   const dateTimeWithYear = new Intl.DateTimeFormat(locale, { ...dateOptions, year: 'numeric' })
-  const full = new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeStyle: 'long', timeZone })
-  const day = new Intl.DateTimeFormat(locale, { timeZone, month: 'short', day: 'numeric' })
+  const full = new Intl.DateTimeFormat(locale, {
+    dateStyle: 'full',
+    timeStyle: 'long',
+    ...tzOption
+  })
+  const day = new Intl.DateTimeFormat(locale, { ...tzOption, month: 'short', day: 'numeric' })
   const dayWithYear = new Intl.DateTimeFormat(locale, {
-    timeZone,
+    ...tzOption,
     year: 'numeric',
     month: 'short',
     day: 'numeric'
@@ -76,13 +94,13 @@ export function getNativeChatMessageDay(now: number): NativeChatMessageDay {
 
 let cached: {
   locale: string | undefined
-  timeZone: string
+  timeZone: string | undefined
   formatter: ReturnType<typeof createNativeChatMessageTimeFormatter>
 } | null = null
 
 export function getNativeChatMessageTimeFormatter(
   locale?: string,
-  { timeZone } = getNativeChatMessageDay(Date.now())
+  { timeZone }: Partial<NativeChatMessageDay> = getNativeChatMessageDay(Date.now())
 ) {
   if (!cached || cached.locale !== locale || cached.timeZone !== timeZone) {
     cached = {

@@ -22,6 +22,8 @@ import { execTopodRemote } from '../install/topod-remote-runtime-control'
 import { collectManagedTerminalCensus } from './topod-terminal-census-client'
 import { updateTerminalCounts } from '../activation/topod-fenced-stop'
 import { stopIdleTopodForRestart } from './topod-idle-restart-stop'
+import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 
 export async function readManagedTopodLaunchSshSession(
   userDataPath: string,
@@ -69,7 +71,14 @@ export async function restartManagedTopodEnvironment(
     async ({ environment, deployment }) => {
       const context = await resolveLinkedTopodContext(environment, deployment)
       if (!context.activationRecord.active) {
-        return { outcome: 'not-restarted', reason: 'This host has no activated Topo server.' }
+        const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+        return {
+          outcome: 'not-restarted',
+          reason: translate(
+            'settings.recoverServer.errors.noActivatedServer',
+            'This host has no activated Topo server.'
+          )
+        }
       }
       const counts = updateTerminalCounts((options) =>
         collectManagedTerminalCensus(
@@ -104,12 +113,17 @@ export async function restartManagedTopodEnvironment(
       // Wake even when daemon retirement failed: the stopped server cannot serve clients.
       const wake = await wakeStoppedManagedTopod(slot)
       if (wake.outcome !== 'started' && wake.outcome !== 'serving') {
+        const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
         return {
           outcome: 'not-restarted',
           reason:
             wake.outcome === 'recovery-refused'
               ? wake.reason
-              : `This host’s Topo server stopped but did not start again (${wake.outcome}); reconnect to start it.`
+              : translate(
+                  'settings.recoverServer.errors.stoppedButDidNotStart',
+                  'This host’s Topo server stopped but did not start again ({{outcome}}); reconnect to start it.',
+                  { outcome: wake.outcome }
+                )
         }
       }
       // Restart may bind a different port than the existing forward.
@@ -126,13 +140,13 @@ export async function restartManagedTopodEnvironment(
         )
       )
       if (session === 'exited') {
+        const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
         return {
           outcome: 'not-restarted',
-          reason:
-            'This host’s Topo server restarted, but its terminals still belong to an SSH session ' +
-            'that has ended: its terminal daemon was still running, or this connection opens a ' +
-            'new SSH session for each command. Turn on SSH connection reuse for this host if ' +
-            'it is off, then restart again.'
+          reason: translate(
+            'settings.recoverServer.errors.restartedEndedSshSession',
+            'This host’s Topo server restarted, but its terminals still belong to an SSH session that has ended: its terminal daemon was still running, or this connection opens a new SSH session for each command. Turn on SSH connection reuse for this host if it is off, then restart again.'
+          )
         }
       }
       return { outcome: 'restarted', environmentId: environment.id }

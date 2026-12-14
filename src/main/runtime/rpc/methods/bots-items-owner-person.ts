@@ -79,8 +79,12 @@ export function assertItemsOfBot(
 
 /** The caller's own seen mark on the bot: the owner's, or the teammate / paired account's. */
 export function itemsSeenOf(context: RpcContext, bot: Bot | undefined): number {
-  const viewer = itemsViewerOf(context)
-  return (viewer !== BOT_ITEM_OWNER_VIEWER ? bot?.itemsSeenBy?.[viewer] : bot?.itemsSeen) ?? 0
+  return itemsSeenForViewer(itemsViewerOf(context), bot) ?? 0
+}
+
+/** The viewer's own seen mark on the bot; undefined before they saw anything. */
+export function itemsSeenForViewer(viewer: string, bot: Bot | undefined): number | undefined {
+  return viewer === BOT_ITEM_OWNER_VIEWER ? bot?.itemsSeen : bot?.itemsSeenBy?.[viewer]
 }
 
 /** Moves the caller's own seen mark up to `latest`; the mark as saved. */

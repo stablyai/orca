@@ -16,14 +16,15 @@ export type LarkSetupStep =
       expired: boolean
       error: string | null
     }
-  | { kind: 'connected'; region: LarkRegion; app: ConnectorLarkAppStatus }
+  | { kind: 'connected'; region: LarkRegion; app: ConnectorLarkAppStatus; error: string | null }
   | { kind: 'pending-admin'; region: LarkRegion; app: ConnectorLarkAppStatus; error: string | null }
   | { kind: 'manual'; region: LarkRegion; error: string | null }
   | {
-      kind: 'pairing'
+      kind: 'manual-finish'
       region: LarkRegion
       app: ConnectorLarkAppStatus
-      pairingCode: string
+      connectedAt: number
+      pairingCode?: string
       error: string | null
     }
 
@@ -35,11 +36,30 @@ export type LarkSetupEvent =
   | { type: 'qr_failed'; error: string }
   | { type: 'connected'; app: ConnectorLarkAppStatus }
   | { type: 'pending_admin'; app: ConnectorLarkAppStatus }
-  | { type: 'pairing_needed'; app: ConnectorLarkAppStatus; pairingCode: string }
+  | {
+      type: 'manual_connected'
+      app: ConnectorLarkAppStatus
+      connectedAt: number
+      pairingCode?: string
+    }
+  | { type: 'manual_pairing_code_updated'; pairingCode?: string }
   | { type: 'open_manual' }
   | { type: 'open_region' }
   | { type: 'not_you' }
+  | { type: 'reset' }
   | { type: 'error'; error: string }
+
+export const LARK_SETUP_ERR = {
+  invalidCredentials: 'invalid_credentials',
+  denied: 'denied',
+  generic: 'generic'
+} as const
+
+// Lark international one-click creation is broken upstream (larksuite/cli#2873, #2949).
+export const LARK_INTERNATIONAL_QR_ENABLED = false
+
+export const larkRegionSupportsQr = (region: LarkRegion): boolean =>
+  region === 'feishu' || LARK_INTERNATIONAL_QR_ENABLED
 
 export const INITIAL_LARK_SETUP_STEP: LarkSetupStep = {
   kind: 'region',
@@ -70,29 +90,36 @@ export function reduceLarkSetupStep(state: LarkSetupStep, event: LarkSetupEvent)
         ? { ...state, error: event.error }
         : { kind: 'region', region: state.region, error: event.error }
     case 'connected':
-      return { kind: 'connected', region: event.app.region, app: event.app }
+      return { kind: 'connected', region: event.app.region, app: event.app, error: null }
     case 'pending_admin':
       return { kind: 'pending-admin', region: event.app.region, app: event.app, error: null }
-    case 'pairing_needed':
+    case 'manual_connected':
       return {
-        kind: 'pairing',
+        kind: 'manual-finish',
         region: event.app.region,
         app: event.app,
-        pairingCode: event.pairingCode,
+        connectedAt: event.connectedAt,
+        ...(event.pairingCode ? { pairingCode: event.pairingCode } : {}),
         error: null
       }
+    case 'manual_pairing_code_updated':
+      return state.kind === 'manual-finish'
+        ? {
+            ...state,
+            ...(event.pairingCode ? { pairingCode: event.pairingCode } : { pairingCode: undefined })
+          }
+        : state
     case 'open_manual':
       return { kind: 'manual', region: state.region, error: null }
     case 'open_region':
     case 'not_you':
       return { kind: 'region', region: state.region, error: null }
+    case 'reset':
+      return INITIAL_LARK_SETUP_STEP
     case 'error':
-      return state.kind === 'connected' ? state : { ...state, error: event.error }
+      return { ...state, error: event.error }
   }
 }
-
-export const larkRegionApiHost = (region: LarkRegion): string =>
-  region === 'feishu' ? 'open.feishu.cn' : 'open.larksuite.com'
 
 export const larkDeveloperConsoleUrl = (region: LarkRegion): string =>
   `${larkEndpoints(region).openApiBaseUrl}/app`
@@ -109,7 +136,4 @@ export const larkOpenAppUrl = (region: LarkRegion): string =>
 export const larkManualPermissionsJson = (): string =>
   JSON.stringify({ scopes: { tenant: [...LARK_SETUP_TENANT_SCOPES] } })
 
-export function formatLarkCountdown(remainingMs: number): string {
-  const totalSec = Math.max(0, Math.ceil(remainingMs / 1_000))
-  return `${Math.floor(totalSec / 60)}:${String(totalSec % 60).padStart(2, '0')}`
-}
+export const formatLarkPairingCommand = (code: string): string => `pair ${code}`

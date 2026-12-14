@@ -3,14 +3,16 @@ import type { BotHomeFiles } from './bot-preamble'
 import type { BotLaunchedRules } from './bot-turn-rules-update'
 
 export type BotTurnContext = StructuredAgentSessionTurnContext & {
-  /** The session's agent started; `delivered` when its instructions carried these files. */
+  /** The session's agent started; `delivered` when its instructions carried these files, `resumed`
+   *  when it carries on its earlier conversation. */
   launched: (
     sessionId: string,
     botId: string,
     folder: string,
     files: BotHomeFiles,
     delivered: boolean,
-    rules: BotLaunchedRules
+    rules: BotLaunchedRules,
+    resumed: boolean
   ) => void
   /** The launch's linked-skills section; `delivered` when its instructions carried it. */
   linkedSkillsLaunched: (sessionId: string, section: string | null, delivered: boolean) => void

@@ -70,9 +70,9 @@ export function useOpenTabSearch({
   const entries = useMemo(
     () =>
       state && agentState
-        ? buildOpenTabSearchEntries(state, agentState, chatNames, excludedTabId)
+        ? buildOpenTabSearchEntries(state, agentState, chatNames, excludedTabId, t)
         : null,
-    [agentState, chatNames, excludedTabId, state]
+    [agentState, chatNames, excludedTabId, state, t]
   )
   const deferredQuery = useDeferredValue(query)
   const evaluationSnapshot = useMemo(

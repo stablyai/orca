@@ -5,6 +5,7 @@ import {
   AgentSessionPromptUnavailableError
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
+import type { ProviderTimelineWithdrawalCause } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { JsonlRpcRecord } from '../../jsonl-rpc/peer'
 import { piRpcDialogPresentation, type PiRpcDialogPresentation } from './rpc-extension-dialogs'
 import { PiRpcBackgroundWork } from './background-work/rpc-background-work'
@@ -63,7 +64,7 @@ export class PiRpcDialogCallbacks {
 
   /** The child exited: its dialogs and any probe awaiting an answer can never be answered. */
   close(): void {
-    this.cancelAll()
+    this.cancelAll('agentEnded')
     this.backgroundWork.end()
     let hadLive = false
     for (const roster of this.childWork) {
@@ -188,9 +189,10 @@ export class PiRpcDialogCallbacks {
     }
   }
 
-  cancelAll(): void {
+  /** No `cause` when Orca cannot yet tell why the dialogs end: they record `aborted`. */
+  cancelAll(cause?: ProviderTimelineWithdrawalCause): void {
     for (const [key, callback] of this.pending) {
-      this.lane.apply([{ type: 'request.withdrawn', request: key }])
+      this.lane.apply([{ type: 'request.withdrawn', request: key, ...(cause ? { cause } : {}) }])
       void this.send({
         type: 'extension_ui_response',
         id: callback.presentation.id,

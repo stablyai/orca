@@ -7,6 +7,11 @@ import { getEffectiveBrowserMemorySaverHours } from '../../../../shared/browser/
 import { formatBytes } from '../../../../shared/text/format-bytes'
 import { getDeleteTopoChatsSearchEntry } from '../settings/agents/behavior/delete-agent-history-search'
 import { getSettingsTitleTargetId } from '../settings/section-layout/settings-target-highlight'
+import type { OldTopoChatsPreview } from '../../../../shared/workspace-cleanup/old-topo-chats'
+import {
+  hasEnabledGeneralWorkspaceCleanupRule,
+  normalizeWorkspaceCleanupRules
+} from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { recordPerfNoticeShown, snoozePerfNotice } from './perf-notice-ledger'
 import { setPerfNoticeOff } from './perf-notice-opt-out'
 
@@ -14,11 +19,12 @@ export type PerfNotice =
   | { id: 'hidden-browser-tabs'; count: number; hours: number }
   | { id: 'disk-almost-full'; freeBytes: number }
   | { id: 'topo-chat-history'; bytes: number }
+  | ({ id: 'old-topo-chats' } & OldTopoChatsPreview)
 
 type Copy = {
   title: string
   description: string
-  action?: { label: React.ReactNode; onClick: () => void }
+  action?: { label: React.ReactNode; onClick: (event: React.MouseEvent<HTMLButtonElement>) => void }
 }
 
 /** The hours Memory Saver will use once on, so the copy matches what the button does. */
@@ -63,7 +69,10 @@ function copyFor(notice: PerfNotice): Copy {
               .updateSettings({ browserGuestWorktreeRetentionBudget: true })
         }
       }
-    case 'disk-almost-full':
+    case 'disk-almost-full': {
+      const rules = normalizeWorkspaceCleanupRules(
+        useAppStore.getState().settings?.workspaceCleanupPolicy
+      )
       return {
         title: translate('perfNotices.disk.title', 'Your disk is almost full'),
         description: translate(
@@ -72,10 +81,13 @@ function copyFor(notice: PerfNotice): Copy {
           { size: formatBytes(notice.freeBytes) }
         ),
         action: {
-          label: translate('perfNotices.disk.reviewWorkspaces', 'Review workspaces'),
-          onClick: () => useAppStore.getState().openModal('workspace-cleanup')
+          label: hasEnabledGeneralWorkspaceCleanupRule(rules)
+            ? translate('perfNotices.disk.reviewAutoCleanup', 'Review auto-cleanup')
+            : translate('perfNotices.disk.turnOnAutoCleanup', 'Turn on auto-cleanup'),
+          onClick: () => useAppStore.getState().openModal('workspace-cleanup-setup')
         }
       }
+    }
     case 'topo-chat-history':
       return {
         title: translate('perfNotices.topoChatHistory.title', 'Free up space from old chats'),
@@ -104,10 +116,33 @@ function copyFor(notice: PerfNotice): Copy {
           }
         }
       }
+    case 'old-topo-chats':
+      return {
+        title: translate(
+          'perfNotices.oldTopoChats.deletedWorkspacesTitle',
+          'You have about {{size}} of chats from deleted workspaces',
+          { size: formatBytes(notice.bytes) }
+        ),
+        description: translate(
+          'perfNotices.oldTopoChats.deletedWorkspacesDescription',
+          'Free up space by removing them.'
+        ),
+        action: {
+          label: translate('perfNotices.oldTopoChats.freeUpSpace', 'Free up space'),
+          onClick: (event) => {
+            event.preventDefault()
+            useAppStore.getState().openModal('delete-old-topo-chats', {
+              previewId: notice.previewId,
+              chats: notice.chats,
+              bytes: notice.bytes
+            })
+          }
+        }
+      }
   }
 }
 
-function perfNoticeToastId(id: PerfNotice['id']): string {
+export function perfNoticeToastId(id: PerfNotice['id']): string {
   return `perf-notice-${id}`
 }
 
@@ -123,10 +158,13 @@ export function showPerfNotice(notice: PerfNotice, now: number): void {
     duration: Infinity,
     classNames: TRAILING_ACTIONS_CLASS_NAMES,
     action: copy.action,
-    cancel: {
-      label: translate('perfNotices.dontShowAgain', "Don't show again"),
-      onClick: () => setPerfNoticeOff(id, true)
-    },
+    cancel:
+      id === 'old-topo-chats' || id === 'disk-almost-full'
+        ? undefined
+        : {
+            label: translate('perfNotices.dontShowAgain', "Don't show again"),
+            onClick: () => setPerfNoticeOff(id, true)
+          },
     // Why: the close button is "not now": the notice stays quiet for its snooze window.
     onDismiss: () => snoozePerfNotice(id, Date.now())
   })

@@ -10,7 +10,7 @@ export type WslGuestIdentity = {
   topod: string | null
 }
 
-const SECTION = '--orca-identity--'
+const SECTION = '--topo-identity--'
 const IDENTITY_TIMEOUT_MS = 10_000
 
 /** One exec, so a classification never mixes two distro incarnations. */

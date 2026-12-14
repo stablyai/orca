@@ -10,6 +10,7 @@ import {
 } from './claude-full-access-policy'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { claudeReadOnlyAskRefusal } from '../../claude-structured-read-only-options'
+import { CLAUDE_AGENT_ENDED_ABORT } from '../../claude-agent-ended-abort'
 
 export type ClaudeLiveFullAccess = {
   /** The chat's latest pick (from its pick sequencer); Full access watches stdout from here on. */
@@ -95,7 +96,8 @@ export function buildClaudePermissionCallbacks(deps: ClaudePermissionCallbackDep
           deps.emit({
             type: 'prompt-cancelled',
             sessionId: deps.sessionId,
-            promptKey: prompt.promptKey
+            promptKey: prompt.promptKey,
+            ...(options.signal.reason === CLAUDE_AGENT_ENDED_ABORT ? { agentEnded: true } : {})
           })
           // Null tells the SDK to write no response to the cancelled request.
           settle(null)

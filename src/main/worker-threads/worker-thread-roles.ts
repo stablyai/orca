@@ -10,6 +10,7 @@ export type WorkerThreadRole =
   | 'topo-codex-project-trust'
   | 'topo-codex-rollout-references'
   | 'topo-command-path-directory'
+  | 'topo-cookie-source-sites'
   | 'topo-environment-store'
   | 'topo-foreign-sqlite-reader'
   | 'topo-github-cache-writer'

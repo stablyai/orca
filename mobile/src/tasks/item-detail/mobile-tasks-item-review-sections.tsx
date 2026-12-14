@@ -112,17 +112,17 @@ export function renderMobileTasksItemReviewPanel(model: ConnectionPresentationMo
       <SectionHeader
         title={t('tasks.itemReviewSections.reviewersTitle', 'Reviewers')}
         trailing={
-          detailPayload.provider === 'github' ? getGitHubReviewSummary(detailPayload) : undefined
+          detailPayload.provider === 'github' ? getGitHubReviewSummary(detailPayload, t) : undefined
         }
       />
       <View style={styles.itemSectionBody}>
         {detailPayload.provider === 'github' ? (
-          getGitHubReviewerRows(detailPayload).length === 0 ? (
+          getGitHubReviewerRows(detailPayload, t).length === 0 ? (
             <Text style={styles.detailMuted}>
               {t('tasks.itemReviewSections.noReviewersRequested', 'No reviewers requested.')}
             </Text>
           ) : (
-            getGitHubReviewerRows(detailPayload).map((reviewer) => (
+            getGitHubReviewerRows(detailPayload, t).map((reviewer) => (
               <View key={reviewer.login} style={styles.reviewerRow}>
                 <View style={styles.reviewerAvatar}>
                   <Text style={styles.reviewerAvatarText}>

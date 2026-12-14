@@ -10,9 +10,10 @@ afterEach(() => {
 })
 
 async function runRmAgainstKeptHost(kept: RuntimeWorktreeRemoveResult, json: boolean) {
-  // Run outside any Topo terminal so the own-terminal refusal makes no lookups.
+  // Run outside any Topo terminal or chat so the caller lookup makes no requests.
   vi.stubEnv('TOPO_TERMINAL_HANDLE', '')
   vi.stubEnv('TOPO_PANE_KEY', '')
+  vi.stubEnv('TOPO_AGENT_SESSION_ID', '')
   vi.spyOn(RuntimeClient.prototype, 'call').mockImplementation(async (method) => {
     const result =
       method === 'worktree.show'

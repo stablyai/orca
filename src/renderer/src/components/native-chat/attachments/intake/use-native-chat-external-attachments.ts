@@ -1,5 +1,5 @@
 import { captureNativeChatEditDraftDestination } from '../../drafts/native-chat-composer-draft-memory'
-import { structuredAgentSessionIdOfDraftScope } from '../../drafts/native-chat-draft-scope'
+import { nativeChatDraftScopeSupportsStagedRemoteUploads } from '../../drafts/native-chat-draft-scope'
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import { NATIVE_FILE_DROP_MAX_PATHS } from '../../../../../../shared/file-import/native-file-drop'
@@ -179,7 +179,7 @@ export function useNativeChatExternalAttachments({
       const stagedRemote =
         owner.kind === 'runtime-session' &&
         draftScopeKey !== undefined &&
-        structuredAgentSessionIdOfDraftScope(draftScopeKey) !== null
+        nativeChatDraftScopeSupportsStagedRemoteUploads(draftScopeKey)
       const run = (picked: NativeChatReservedAttachment[]): Promise<void> =>
         attachConvertingImages(picked, {
           destination:

@@ -388,6 +388,12 @@ export function BrowserPane({
               onSelectHost={selectBrowserSessionHost}
               onSelectDefaultProfile={() => setDefaultBrowserSessionProfileId(null)}
               onSelectProfile={setDefaultBrowserSessionProfileId}
+              suggestSignInImport={settings.browserSuggestSignInImport !== false}
+              onToggleSuggestSignInImport={() =>
+                updateSettings({
+                  browserSuggestSignInImport: settings.browserSuggestSignInImport === false
+                })
+              }
             />
           ) : null}
 

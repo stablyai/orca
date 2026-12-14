@@ -81,14 +81,14 @@ export function useBotItemQuestionSteps(
   const shape = waiting?.shape ?? NO_ASK
   // One question, or one in prose: the box names it until its × closes.
   const oneLine = waiting ? null : botItemWaitingLine(item, events)
+  const boxScope = botItemCommentDraftScope(bot, item.uid)
   const heldScope = botItemHeldAnswersScope(bot, item.uid, askId)
-  const { held, hold } = useBotItemHeldAnswers(heldScope, shape)
+  const { held, hold } = useBotItemHeldAnswers(heldScope, shape, boxScope)
   const sent = botItemSentAnswers(pending)
   const sending = (waiting && sent.get(askId)) || null
   const skipping = pending.find(
     (entry) => entry.intent?.askId === askId && !entry.failed && entry.skipped?.length
   )?.skipped
-  const boxScope = botItemCommentDraftScope(bot, item.uid)
   const subscribeBox = useCallback(
     (listener: () => void) => subscribeToNativeChatComposerDraft(boxScope, listener),
     [boxScope]

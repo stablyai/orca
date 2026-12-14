@@ -24,6 +24,15 @@ describe('--on trigger specs', () => {
     })
   })
 
+  it('rejects unfinished or unseparated quoted filters instead of saving a different rule', () => {
+    expect(() => parseAutomationEventTrigger('github.ci_failed contains="deploy')).toThrow(
+      'needs a closing double quote'
+    )
+    expect(() =>
+      parseAutomationEventTrigger('gmail.new_email subject="deploy"label=INBOX')
+    ).toThrow('needs whitespace between filters')
+  })
+
   it('formats a trigger back to the spec it was read from', () => {
     const trigger = parseAutomationEventTrigger('slack.message subject=T:C:1 contains="a b"')
     expect(formatAutomationEventTrigger(trigger)).toBe('slack.message contains="a b" subject=T:C:1')

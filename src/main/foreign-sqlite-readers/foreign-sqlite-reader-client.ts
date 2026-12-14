@@ -19,6 +19,11 @@ import {
   type BrowserHistorySqliteReadResult
 } from './browser-history-result'
 import {
+  parseSiteCookieSourceRead,
+  siteCookieSourceReadFailure,
+  type SiteCookieSourceRead
+} from './browser-site-cookie-source-result'
+import {
   cursorProfileReadFailure,
   parseCursorProfileReadResult,
   type CursorDesktopProfileReadResult
@@ -63,7 +68,9 @@ const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   codexStateDbBackfill: 20_000,
   codexStateDbIndexedThreads: 20_000,
   // Browser History DBs can be large; allow extra time for WAL snapshot + query.
-  browserHistory: 20_000
+  browserHistory: 20_000,
+  // Detects every browser profile and snapshots each cookie database.
+  browserSiteCookieSource: 20_000
 }
 // Keep workers alive across nearby reads without pinning an idle isolate permanently.
 const DEFAULT_IDLE_TEARDOWN_MS: Record<ForeignSqliteReaderKind, number> = {
@@ -76,7 +83,8 @@ const DEFAULT_IDLE_TEARDOWN_MS: Record<ForeignSqliteReaderKind, number> = {
   codexThreadGoalStatus: 30_000,
   codexStateDbBackfill: 30_000,
   codexStateDbIndexedThreads: 30_000,
-  browserHistory: 30_000
+  browserHistory: 30_000,
+  browserSiteCookieSource: 30_000
 }
 export class ForeignSqliteReaderClient {
   private readonly cursorProfile: ForeignSqliteReaderLane<CursorDesktopProfileReadResult>
@@ -91,6 +99,7 @@ export class ForeignSqliteReaderClient {
   private readonly codexStateDbIndexedThreadsWsl: ForeignSqliteReaderLane<CodexStateDbIndexedThreadsResult>
   private readonly codexStateDbIndexedThreadsHost: ForeignSqliteReaderLane<CodexStateDbIndexedThreadsResult>
   private readonly browserHistory: ForeignSqliteReaderLane<BrowserHistorySqliteReadResult>
+  private readonly browserSiteCookieSource: ForeignSqliteReaderLane<SiteCookieSourceRead>
   private indexedThreadsSeq = 0
 
   constructor(options: {
@@ -166,6 +175,12 @@ export class ForeignSqliteReaderClient {
       browserHistoryReadFailure,
       settings('browserHistory')
     )
+    this.browserSiteCookieSource = new ForeignSqliteReaderLane(
+      'browserSiteCookieSource',
+      parseSiteCookieSourceRead,
+      siteCookieSourceReadFailure,
+      settings('browserSiteCookieSource')
+    )
   }
 
   readCursorProfile(dbPath: string): Promise<CursorDesktopProfileReadResult> {
@@ -210,6 +225,7 @@ export class ForeignSqliteReaderClient {
     this.codexStateDbIndexedThreadsWsl.dispose()
     this.codexStateDbIndexedThreadsHost.dispose()
     this.browserHistory.dispose()
+    this.browserSiteCookieSource.dispose()
   }
 
   readCodexStateThreadInfo(dbPath: string, threadId: string): Promise<CodexStateThreadInfo> {
@@ -299,5 +315,17 @@ export class ForeignSqliteReaderClient {
       dbPath,
       format
     }))
+  }
+
+  /** Null when the worker could not answer, so callers don't remember a failure as "no source". */
+  readBrowserSiteCookieSource(site: string, nowMs: number): Promise<SiteCookieSourceRead | null> {
+    return this.browserSiteCookieSource
+      .readWithStatus(`${site}\u0000${nowMs}`, (id) => ({
+        id,
+        kind: 'browserSiteCookieSource',
+        site,
+        nowMs
+      }))
+      .then((result) => (result.ok ? result.value : null))
   }
 }

@@ -69,3 +69,12 @@ describe('buildSaveIssueRequest --description', () => {
     ).rejects.toThrow('Use either --description or --body, not both')
   })
 })
+
+describe('buildSaveIssueRequest blank nullable flags', () => {
+  it.each(['parent-id', 'project', 'assignee'])(
+    'rejects an empty --%s instead of reading it as omitted',
+    async (flag) => {
+      await expect(build([[flag, '']])).rejects.toThrow(`Missing value for --${flag}`)
+    }
+  )
+})

@@ -274,6 +274,11 @@ export function createAcpModelCatalogProbe(
               },
               run
             )
+            // The listed default replaces one an earlier chat recorded.
+            if (listing.listingNamesConfiguredModel) {
+              const named = models.find((model) => model.isDefault)?.id
+              configured = named ? { model: named } : {}
+            }
           }
         } catch (error) {
           throw gate.stopped(error)

@@ -1,4 +1,3 @@
-import { homedir } from 'node:os'
 import { join, posix } from 'node:path'
 import type { CliFsReads } from './cli-fs-reads'
 
@@ -43,12 +42,4 @@ export function* fnmDefaultAliasDirectories(
     }
   }
   return directories
-}
-
-/** Windows fnm default only backfills a missing node; leading PATH would shadow an inherited system/nvm-windows/`fnm use` Node. */
-export function isWindowsFnmDefaultAliasDir(path: string): boolean {
-  return (
-    process.platform === 'win32' &&
-    getFnmPathSeedDirectories(process.platform, homedir()).includes(path)
-  )
 }

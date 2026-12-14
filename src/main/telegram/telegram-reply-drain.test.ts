@@ -17,8 +17,11 @@ import type { ExternalConversationSeam } from '../external-conversations/externa
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramBridge, telegramReplyAccount } from './telegram-bridge'
-import type { TurnSlot } from './telegram-bridge-slots'
+import { TelegramTurnSlots, type TurnSlot } from './telegram-bridge-slots'
+import { prepareInboundTelegramText } from './telegram-media'
+import { TelegramRecentContext } from './telegram-recent-context'
 import { drainTelegramOutboxForBot, TelegramAnswerProgress } from './telegram-reply-drain'
+import { TelegramRouter } from './telegram-router'
 import { TelegramStateStore } from './telegram-state-store'
 
 const BOT_ID = '100001001'
@@ -50,7 +53,8 @@ function row(
   answerDeliveryId: string,
   prose: string,
   externalId = DM,
-  outcome: JournalConnectorReplyOutcome = 'answered'
+  outcome: JournalConnectorReplyOutcome = 'answered',
+  toolsRan?: true
 ): JournalConnectorReplyRow {
   return {
     account: telegramReplyAccount(BOT_ID),
@@ -60,7 +64,7 @@ function row(
     epoch: 'e-1',
     messageId: `m-${deliveryId}`,
     queued: false,
-    fill: { answerDeliveryId, outcome, prose, filledAt: NOW }
+    fill: { answerDeliveryId, outcome, prose, ...(toolsRan ? { toolsRan } : {}), filledAt: NOW }
   }
 }
 
@@ -183,7 +187,7 @@ describe('Telegram reply drain', () => {
     const h = await harness()
     const slots: TurnSlot[] = [10, 11].map((replyToMessageId) => ({
       shortTurnId: `t${replyToMessageId}`,
-      target: { telegramBotId: BOT_ID, chatId: 500001, kind: 'dm' },
+      target: { telegramBotId: BOT_ID, chatId: -100500, kind: 'chain', rootMessageId: 40 },
       replyToMessageId,
       lastEditedAt: NOW,
       startedAt: NOW,
@@ -196,13 +200,164 @@ describe('Telegram reply drain', () => {
       errorCode: 502,
       description: 'Bad Gateway'
     })
-    const m = memoryJournal([row('d-1', 'a-1', 'First answer')])
+    const m = memoryJournal([row('d-1', 'a-1', 'First answer', GROUP)])
     await drain(h, m.journal, { progress, finishSlot })
     expect(m.sentIds).toEqual([])
     await drain(h, m.journal, { progress, finishSlot })
     expect(h.posts().map((p) => p.replyTo)).toEqual([10, 10])
     expect(slots.map((s) => s.replyToMessageId)).toEqual([11])
     expect(m.sentIds).toEqual(['d-1'])
+  })
+
+  it('never quotes in DMs (chunks, reply.md, status, follow-ups, notices, restarts) while keeping group quotes unchanged', async () => {
+    const h = await harness()
+    const dmTarget = { telegramBotId: BOT_ID, chatId: 500001, kind: 'dm' as const }
+    const dmTopicId = `telegram:${BOT_ID}:500001:topic:7`
+    const groupTarget = {
+      telegramBotId: BOT_ID,
+      chatId: -100500,
+      kind: 'chain' as const,
+      rootMessageId: 40
+    }
+    const slots = new TelegramTurnSlots(h.stateStore, () => NOW)
+    cleanups.push(() => slots.clearBot())
+    const finishSlot = (id: string, count: number) => slots.finishOldest(h.client, id, count)
+
+    // User sends two DM messages before the first answer arrives; neither status nor answers quote.
+    await slots.open(h.client, dmTarget, DM, 10)
+    await slots.open(h.client, dmTarget, DM, 11)
+    const para = (tag: string) => `${tag} ${'word '.repeat(700)}`.trim()
+    const multiChunk = [para('one'), para('two')].join('\n\n')
+    const longDoc = 'Long report line.\n\n'.repeat(700)
+    const dmJournal = memoryJournal([
+      row('d-dm-1', 'a-dm-1', multiChunk, DM),
+      row('d-dm-2', 'a-dm-2', longDoc, DM),
+      // Stored/restarted replies with no active slot (plain DM and private-chat topic).
+      row('d-dm-3', 'a-dm-3', 'After restart', DM),
+      row('d-dm-4', 'a-dm-4', 'Topic after restart', dmTopicId)
+    ])
+    await drain(h, dmJournal.journal, { finishSlot })
+
+    // Media skip notice and unauthorized notice in a DM also omit reply_parameters.
+    await prepareInboundTelegramText(
+      h.client,
+      {
+        message_id: 12,
+        date: Math.floor(NOW / 1000),
+        chat: { id: 500001, type: 'private' },
+        document: { file_id: 'big', file_unique_id: 'u', file_size: 25 * 1024 * 1024 }
+      },
+      dmTarget,
+      ['check'],
+      async () => true,
+      async () => '/unused'
+    )
+    const router = new TelegramRouter({
+      stateStore: h.stateStore,
+      recentContext: new TelegramRecentContext(),
+      getBot: () => bot,
+      now: () => NOW
+    })
+    const cred = {
+      telegramBotId: BOT_ID,
+      botToken: TOKEN,
+      botUsername: 'scout_bot',
+      botName: 'Scout',
+      botId: bot.id,
+      ownerUserId: '500001',
+      updatedAt: '2026-12-09T00:00:00.000Z'
+    }
+    const dmUnauth = await router.routeUpdate(cred, {
+      update_id: 1,
+      message: {
+        message_id: 13,
+        date: Math.floor(NOW / 1000),
+        chat: { id: 600002, type: 'private' },
+        from: { id: 600002, is_bot: false, first_name: 'Stranger' },
+        text: 'hi'
+      }
+    })
+    expect(dmUnauth.kind).toBe('notice')
+    if (dmUnauth.kind === 'notice') {
+      await h.client.sendMessage(dmUnauth)
+    }
+
+    const dmCalls = h.fake.recordedCalls.filter(
+      (c) => c.method === 'sendMessage' || c.method === 'sendDocument'
+    )
+    expect(dmCalls.length).toBeGreaterThanOrEqual(8)
+    for (const call of dmCalls) {
+      if (call.method === 'sendDocument') {
+        expect(call.rawBody ?? '').not.toContain('reply_parameters')
+      } else {
+        expect(call.body.reply_parameters).toBeUndefined()
+      }
+    }
+    const topicCall = dmCalls.find(
+      (c) => c.method === 'sendMessage' && String(c.body.text ?? '').includes('Topic after restart')
+    )
+    expect(topicCall?.body.message_thread_id).toBe(7)
+
+    // Group: status, first chunk only, reply.md, restarted chain fallback, and notices keep quotes.
+    const beforeGroup = h.fake.recordedCalls.length
+    await slots.open(h.client, groupTarget, GROUP, 55)
+    await slots.open(h.client, groupTarget, GROUP, 56)
+    const groupJournal = memoryJournal([
+      row('d-g-1', 'a-g-1', multiChunk, GROUP),
+      row('d-g-2', 'a-g-2', longDoc, GROUP),
+      row('d-g-3', 'a-g-3', 'Restarted group chain reply', GROUP)
+    ])
+    await drain(h, groupJournal.journal, { finishSlot })
+    await prepareInboundTelegramText(
+      h.client,
+      {
+        message_id: 57,
+        date: Math.floor(NOW / 1000),
+        chat: { id: -100500, type: 'supergroup' },
+        document: { file_id: 'big2', file_unique_id: 'u2', file_size: 25 * 1024 * 1024 }
+      },
+      groupTarget,
+      ['check'],
+      async () => true,
+      async () => '/unused'
+    )
+    const groupUnauth = await router.routeUpdate(cred, {
+      update_id: 2,
+      message: {
+        message_id: 58,
+        date: Math.floor(NOW / 1000),
+        chat: { id: -100500, type: 'supergroup', title: 'Ops' },
+        from: { id: 600002, is_bot: false, first_name: 'Stranger' },
+        text: '@scout_bot hi'
+      }
+    })
+    expect(groupUnauth.kind).toBe('notice')
+    if (groupUnauth.kind === 'notice') {
+      await h.client.sendMessage(groupUnauth)
+    }
+
+    const groupCalls = h.fake.recordedCalls
+      .slice(beforeGroup)
+      .filter((c) => c.method === 'sendMessage' || c.method === 'sendDocument')
+    const groupSummary = groupCalls.map((c) =>
+      c.method === 'sendDocument'
+        ? { method: c.method, hasReply56: (c.rawBody ?? '').includes('"message_id":56') }
+        : {
+            method: c.method,
+            text: String(c.body.text ?? '').slice(0, 14),
+            replyTo: replyTarget(c.body.reply_parameters)
+          }
+    )
+    expect(groupSummary).toEqual([
+      { method: 'sendMessage', text: 'Working on it…', replyTo: 55 },
+      { method: 'sendMessage', text: 'Working on it…', replyTo: 56 },
+      { method: 'sendMessage', text: 'one word word ', replyTo: 55 },
+      { method: 'sendMessage', text: 'two word word ', replyTo: undefined },
+      { method: 'sendDocument', hasReply56: true },
+      { method: 'sendMessage', text: 'Restarted grou', replyTo: 40 },
+      { method: 'sendMessage', text: 'Telegram limit', replyTo: 57 },
+      { method: 'sendMessage', text: 'Only the owner', replyTo: 58 }
+    ])
   })
 
   it('resumes a long answer at the first chunk Telegram did not take', async () => {
@@ -226,6 +381,7 @@ describe('Telegram reply drain', () => {
     await drain(h, m.journal, { progress })
     const starts = h.posts().map((p) => p.text.split(' ')[0])
     expect(starts).toEqual(['alpha', 'bravo', 'charlie'])
+    expect(h.posts().every((p) => p.replyTo === undefined)).toBe(true)
     expect(m.sentIds).toEqual(['d-1'])
   })
 
@@ -235,6 +391,20 @@ describe('Telegram reply drain', () => {
     await drain(h, m.journal)
     expect(h.posts()).toEqual([])
     expect(m.sentIds).toEqual(['d-1'])
+  })
+
+  it('warns that actions may have run when a no_answer turn ran tools', async () => {
+    const h = await harness()
+    const m = memoryJournal([
+      row('d-1', 'a-1', '', DM, 'no_answer', true),
+      row('d-2', 'a-2', '', DM, 'no_answer')
+    ])
+    await drain(h, m.journal)
+    expect(h.posts().map((p) => p.text)).toEqual([
+      'I finished without writing a reply. Ask again if you still need one. I may have already taken some actions, so check before asking again.',
+      'I finished without writing a reply. Ask again if you still need one.'
+    ])
+    expect(m.sentIds).toEqual(['d-1', 'd-2'])
   })
 
   it('reads again after a running drain when a reply is filled meanwhile', async () => {

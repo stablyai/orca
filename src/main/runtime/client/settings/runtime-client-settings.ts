@@ -97,6 +97,8 @@ export class RuntimeClientSettingsController {
       claudeSubagentNavigationEnabled: settings.claudeSubagentNavigationEnabled !== false,
       // Mobile honors this Copy option; absence from older hosts means on (#19770).
       terminalCopyTrimsGutter: settings.terminalCopyTrimsGutter !== false,
+      // Mobile honors Scroll to Bottom on Input; absence from older hosts means on.
+      terminalScrollOnUserInput: settings.terminalScrollOnUserInput !== false,
       // Phones size their terminal scrollback and word selection the way this desktop's terminals do.
       terminalScrollbackRows: normalizeDesktopTerminalScrollbackRows(
         settings.terminalScrollbackRows

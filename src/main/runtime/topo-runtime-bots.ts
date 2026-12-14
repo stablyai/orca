@@ -11,16 +11,13 @@ import { BotChangeNotices } from '../bots/bot-change-notices'
 import { deleteAutomationsOfBot } from '../bots/bot-automations-removal'
 import { syncBotAutomationAgents } from '../bots/bot-automation-agent-sync'
 import { BotController } from '../bots/bot-controller'
-import {
-  BotLookAroundStore,
-  lookAroundFileIo,
-  lookAroundStoreFile
-} from '../bots/bot-look-around-store'
+import * as botLookAroundStore from '../bots/bot-look-around-store'
 import { botsRootFolder, localBotHomeFilesystem } from '../bots/bot-home'
 import type { RuntimeAutomationUpdateInput } from './integrations/automations/runtime-automation-run-context'
 import { createBotVersions } from '../bots/bot-versions'
 import { createBotVersionsStore } from '../bots/bot-versions-store'
 import { journaledItemsNotice } from '../bots/bot-memory-journal-runtime'
+import { botMemoryEditorSave } from '../bots/bot-memory-editor-save'
 import { hostSalvageStore } from '../bots/bot-memory-salvage-store'
 import type { BotSharePicksStore } from '../bots/sharing/bot-share-picks-store'
 import type { BotShareDownloadPolicy } from '../bots/sharing/bot-share-receive'
@@ -45,11 +42,7 @@ import { runtimeBotWorkerNotices } from '../bots/runtime-bot-worker-notices'
 import { botItemOfReport } from '../bots/bot-item-report-fact'
 import { botItemOwnerOfMail } from '../bots/bot-item-owner-admission'
 import { UnsettledBotSessions } from '../bots/bot-unsettled-sessions'
-import {
-  diffProjectBoundBotMcpScopes,
-  snapshotProjectBoundBotMcpScopes,
-  type ProjectBoundBotMcpScopesSnapshot
-} from '../bots/bot-project-session-context'
+import * as botProjectSessionContext from '../bots/bot-project-session-context'
 
 export abstract class TopoRuntimeWithBots extends TopoRuntimeWithBotTeamShare {
   /** Set at construction (topod: as its account installs); a profile switch publishes another
@@ -72,8 +65,18 @@ export abstract class TopoRuntimeWithBots extends TopoRuntimeWithBotTeamShare {
   larkHost: LarkHostService | null = null
 
   private readonly botWriteListeners = new Set<() => void>()
-  private lastProjectBoundBotMcpScopes: ProjectBoundBotMcpScopesSnapshot | null = null
+  private lastProjectBoundBotMcpScopes: botProjectSessionContext.ProjectBoundBotMcpScopesSnapshot | null =
+    null
   readonly unsettledBotSessions = new UnsettledBotSessions()
+
+  override beforeEditorSave(path: string): Promise<((saved: string) => void) | null> {
+    return botMemoryEditorSave(path, {
+      bots: () => this.bots.list(),
+      botsRoot: botsRootFolder,
+      fs: localBotHomeFilesystem,
+      record: this.bots.memory
+    })
+  }
 
   /** Every bot record save or removal on this host, for its own readers (webhooks, avatars, the
    *  connector's hello); clients hear `botsChanged`. */
@@ -194,8 +197,10 @@ export abstract class TopoRuntimeWithBots extends TopoRuntimeWithBotTeamShare {
   })
 
   /** Each bot's looks and Up next, on this host. */
-  readonly lookAround = new BotLookAroundStore(
-    lookAroundFileIo(() => lookAroundStoreFile(getProfileUserDataPath())),
+  readonly lookAround = new botLookAroundStore.BotLookAroundStore(
+    botLookAroundStore.lookAroundFileIo(() =>
+      botLookAroundStore.lookAroundStoreFile(getProfileUserDataPath())
+    ),
     (runSessions) => {
       // A look or tidy-up marks its run's chat as no chat of the bot's.
       this.botChatTreeIndex?.lookAroundChanged(runSessions)
@@ -308,7 +313,7 @@ export abstract class TopoRuntimeWithBots extends TopoRuntimeWithBotTeamShare {
       this.lastProjectBoundBotMcpScopes = null
       return
     }
-    this.lastProjectBoundBotMcpScopes = snapshotProjectBoundBotMcpScopes(
+    this.lastProjectBoundBotMcpScopes = botProjectSessionContext.snapshotProjectBoundBotMcpScopes(
       this.bots.list(),
       this.store ?? undefined
     )
@@ -320,11 +325,12 @@ export abstract class TopoRuntimeWithBots extends TopoRuntimeWithBotTeamShare {
       this.lastProjectBoundBotMcpScopes = null
       return
     }
-    const next = snapshotProjectBoundBotMcpScopes(this.bots.list(), this.store ?? undefined)
-    const { changedBotIds, homeKeysChanged } = diffProjectBoundBotMcpScopes(
-      this.lastProjectBoundBotMcpScopes,
-      next
+    const next = botProjectSessionContext.snapshotProjectBoundBotMcpScopes(
+      this.bots.list(),
+      this.store ?? undefined
     )
+    const { changedBotIds, homeKeysChanged } =
+      botProjectSessionContext.diffProjectBoundBotMcpScopes(this.lastProjectBoundBotMcpScopes, next)
     this.lastProjectBoundBotMcpScopes = next
     if (homeKeysChanged) {
       this.notifyMcpServersChanged()

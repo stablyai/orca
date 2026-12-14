@@ -32,7 +32,7 @@ CREATE INDEX IF NOT EXISTS idx_paired_server_allowances_environment
 CREATE TABLE IF NOT EXISTS paired_server_access (
   server_key             TEXT PRIMARY KEY,
   environment_id         TEXT NOT NULL,
-  -- 'dismissed': a person chose Not now or turned it off; no row: the first ask asks once.
+  -- 'dismissed': switch turned off (ask each time); no row also asks each time.
   state                  TEXT NOT NULL CHECK(state IN ('allowed', 'dismissed')),
   updated_at             TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -81,7 +81,7 @@ export type PairedServerAccessState = 'allowed' | 'dismissed'
 
 export type PairedServerAccess = { state: PairedServerAccessState; environmentId: string }
 
-/** A person's choice about one server: allowed, dismissed, or none yet (a first ask asks once). */
+/** A person's choice about one server: allowed (always allow), or dismissed/null (ask each time). */
 export function getPairedServerAccess(
   db: OrchestrationDb,
   serverKey: string
@@ -197,10 +197,21 @@ export function admitPairedServerCard(db: OrchestrationDb, messageId: string): b
   )
 }
 
+/** Switch turned off: an undelivered auto-admitted ask returns to waiting behind a prompt. */
+export function reholdPairedServerAsk(db: OrchestrationDb, messageId: string): boolean {
+  return (
+    db.db
+      .prepare(
+        `UPDATE paired_server_asks SET state = 'card' WHERE message_id = ? AND state = 'admit'`
+      )
+      .run(messageId).changes > 0
+  )
+}
+
 export function dropPairedServerAsk(
   db: OrchestrationDb,
   messageId: string,
-  onlyState?: 'card'
+  onlyState?: 'card' | 'admit'
 ): boolean {
   return (
     db.db

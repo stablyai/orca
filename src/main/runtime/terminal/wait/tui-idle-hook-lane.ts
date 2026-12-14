@@ -1,6 +1,8 @@
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { RuntimeTerminalWaitBlockedReason } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { tuiAgentArgsBypassPermissions } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
+import type { AgentStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { hookAuthority } from '../../agent-state-rules/agent-state-rules-engine'
 import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { terminalHostConnectionMatches } from '../../orchestration/workers/transcripts/worker-provider-session'
@@ -49,6 +51,8 @@ export type TuiIdleHookTurnRead = {
   connectionId?: string | null
   wslDistro?: string | null
   launchToken?: string | null
+  /** Launched agent CLI args, used to recognize auto-approved bypass-mode permission hooks. */
+  launchArgs?: string
   titleObservedAtEpochMs?: number | null
   hasExplicitIdleTitle?: boolean
   /** When the PTY respawned: every row from before it is the previous process's. */
@@ -66,10 +70,56 @@ export type TuiIdleHookTurnRead = {
   ): RuntimeTerminalWaitBlockedReason | null
 }
 
+const STARTUP_SHELLS: readonly AgentStartupShell[] = ['posix', 'powershell', 'cmd']
+
+function isAutoApprovedAntigravityPermissionRow(
+  agent: TuiAgent,
+  row: Pick<AgentStatusIpcPayload, 'state' | 'toolName'>,
+  launchArgs: string | undefined
+): boolean {
+  return (
+    agent === 'antigravity' &&
+    row.state === 'waiting' &&
+    row.toolName === 'ask_permission' &&
+    Boolean(launchArgs) &&
+    STARTUP_SHELLS.every((shell) => tuiAgentArgsBypassPermissions('antigravity', launchArgs, shell))
+  )
+}
+
+export type HookTurnRowRead = Pick<
+  TuiIdleHookTurnRead,
+  'agent' | 'handles' | 'paneKeys' | 'hookRows' | 'launchToken' | 'launchArgs' | 'respawnedAt'
+>
+
+function selectCurrentHookRow(read: HookTurnRowRead): AgentStatusIpcPayload | null {
+  const row = selectFreshExplicitAgentStatusRow(read)
+  if (
+    !row ||
+    row.agentType !== read.agent ||
+    row.receivedAt < (read.respawnedAt ?? -1) ||
+    (read.launchToken && row.launchToken && row.launchToken !== read.launchToken) ||
+    // Antigravity OSC 7501 blocked:auth belongs to tui-idle's sign-in grace lane, not prompt waits.
+    (read.agent === 'antigravity' && row.state === 'blocked' && row.programStatus?.kind === 'auth')
+  ) {
+    return null
+  }
+  return row
+}
+
+/** Hook-only check (no tail-text scan) for an open permission/interactive-prompt wait on this incarnation. */
+export function hasFreshHookPermissionState(read: HookTurnRowRead): boolean {
+  const row = selectCurrentHookRow(read)
+  return (
+    row !== null &&
+    !isAutoApprovedAntigravityPermissionRow(read.agent, row, read.launchArgs) &&
+    hookLeadTurnState(row) === 'permission'
+  )
+}
+
 /** Read the freshest pane/handle-joined hook row for this agent and process; unjoinable, stale or foreign rows leave other lanes to decide. */
 export function readTuiIdleHookTurn(read: TuiIdleHookTurnRead): TuiIdleHookTurn | null {
-  const row = selectFreshExplicitAgentStatusRow(read)
-  if (!row || row.agentType !== read.agent || row.receivedAt < (read.respawnedAt ?? -1)) {
+  const row = selectCurrentHookRow(read)
+  if (!row || isAutoApprovedAntigravityPermissionRow(read.agent, row, read.launchArgs)) {
     return null
   }
   const state = hookLeadTurnState(row)
@@ -136,8 +186,15 @@ export function evaluateHookTurn(
     return null
   }
   const turn = readHookTurn()
-  // Why only a done for `turn-end`: an end that posts nothing leaves the row working forever.
-  if (authority === 'turn-end' && turn?.state !== 'done') {
+  // Why turn-end defaults to done-only: Codex/DSH approvals may be auto-reviewed or answered
+  // without a hook, and an unposted turn end leaves any turn-end agent working forever.
+  // Antigravity's PreToolUse feedback tools and OSC 7501 blocks clear symmetrically on PostToolUse/Stop.
+  const preserveTurnEndPermission = agent === 'antigravity'
+  if (
+    authority === 'turn-end' &&
+    turn?.state !== 'done' &&
+    !(preserveTurnEndPermission && turn?.state === 'permission')
+  ) {
     return null
   }
   if (turn?.blockedReason) {

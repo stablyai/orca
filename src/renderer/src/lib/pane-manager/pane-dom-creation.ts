@@ -9,6 +9,7 @@ import {
   type ITerminalOptions
 } from '@xterm/xterm'
 
+import { translate } from '@/i18n/i18n'
 import { createWrappedTerminalHttpLinkProvider } from '../../components/terminal-pane/links/http/wrapped-terminal-http-link-provider'
 import { TERMINAL_HTTP_URL_REGEX } from '../../../../shared/terminal/links/terminal-http-url-extraction'
 import type { TerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -63,6 +64,9 @@ export function createPaneDOM(
     windowOptions: { ...userOpts.windowOptions, ...PANE_TERMINAL_WINDOW_OPTIONS }
   }
 
+  if (Terminal.strings) {
+    Terminal.strings.promptLabel = translate('terminal.inputAriaLabel', 'Terminal input')
+  }
   const terminal = new Terminal(terminalOpts)
   // Contain every provider’s synchronous provideLinks errors, including pathological web-links RangeError, before they reach window.onerror and terminate the renderer.
   installGuardedLinkProviderRegistration(terminal)

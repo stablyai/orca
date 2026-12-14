@@ -75,7 +75,7 @@ export type AgentLaunchSetupPanelProps = {
   effortDefault?: boolean
   /** Row and search bar density; `switcher` matches the in-chat switcher mock. */
   density?: 'model' | 'switcher'
-  /** Switcher pane showing an agent other than the committed one: suppress ✓ and the option footer. */
+  /** Switcher pane showing an agent other than the committed one: suppress ✓ until a model is picked. */
   browsing?: boolean
   /** Rail tabs and search agent rows only browse; empty settled catalogs offer a default row. */
   browseOnTab?: boolean
@@ -168,8 +168,8 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
       />
     )
   }
-  // Hidden while browsing another agent or searching in the launch picker; the switcher keeps its effort footer fixed.
-  const optionRows = !browsing && installed && (isSwitcher || !searching) ? state.optionRows : []
+  // Hidden while searching in the launch picker; the switcher keeps its effort footer fixed.
+  const optionRows = installed && (isSwitcher || !searching) ? state.optionRows : []
   const searchInput = (
     <AgentLaunchSetupSearchInput
       {...{ entry, catalogPending, searching }}
@@ -370,7 +370,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
         <>
           <AgentLaunchSetupSelectFooter
             {...{ entry, draft, optionRows, currentModel, installed, searching, disabled }}
-            {...{ browsing, density, onEdit: editDraft }}
+            {...{ density, onEdit: editDraft }}
             effortSlot={isSwitcher ? null : props.effortSlot}
           >
             {props.children}

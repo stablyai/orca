@@ -98,6 +98,7 @@ export type ConnectorLarkAppStatus = {
   groupMsgStatus?: LarkGroupMsgStatus
   wsState: 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'failed'
   pairingCode?: string
+  lastInboundMessageAt?: number
 }
 
 export type ConnectorLarkState = {

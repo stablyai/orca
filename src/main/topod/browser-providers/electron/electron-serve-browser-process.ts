@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { BrowserError } from '../../../browser/browser-error'
+import { prepareSidecarAgentCookieApproval } from './electron-sidecar-cookie-approval'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
 import type { RuntimeBrowserCommands } from '../../../runtime/browser/commands/browser-commands'
 import type { RuntimeMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
@@ -216,6 +217,19 @@ export class ElectronServeBrowserProcess {
     const requestedIndex = typeof original.index === 'number' ? original.index : undefined
     let targetPage: ElectronSidecarPage | undefined
     let rpcMethod = electronSidecarRuntimeMethodName(method)
+    // An older sidecar would drop `sites` and import every site; its own method makes it refuse.
+    if (method === 'browserProfileImportFromBrowser' && Array.isArray(original.sites)) {
+      rpcMethod = 'browser.profileImportSitesFromBrowser'
+    }
+    const cookieApproval = prepareSidecarAgentCookieApproval({
+      method,
+      original,
+      params,
+      capabilities: this.sidecarCapabilities,
+      tabs: this.tabs,
+      worktreeId
+    })
+    targetPage = cookieApproval.targetPage
     if (method === 'browserTabCreate' && requestedPageId) {
       const existing = this.tabs.find(requestedPageId)
       if (existing) {
@@ -256,7 +270,9 @@ export class ElectronServeBrowserProcess {
         metadata,
         rpcMethod,
         params,
-        method === 'browserWait' ? browserWaitRequestTimeoutMs(params.timeout) : undefined
+        method === 'browserWait'
+          ? browserWaitRequestTimeoutMs(params.timeout)
+          : cookieApproval.timeoutMs
       )
     } catch (error) {
       if (

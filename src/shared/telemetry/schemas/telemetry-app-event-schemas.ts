@@ -32,6 +32,7 @@ export const appOpenedSchema = lazyZodSchema(() =>
       nth_repo_added: nthRepoAddedSchema,
       agent_dashboard_enabled: z.boolean().optional(),
       bun_aot_runtime_enabled: z.boolean().optional(),
+      automatic_account_switching: z.boolean().optional(),
       // Accept retired sampling fields from older callers; current builds no longer emit them.
       tab_close_sampled: z.boolean().optional(),
       tab_close_sample_rate: z.literal(0.1).optional()

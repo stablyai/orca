@@ -326,6 +326,16 @@ describe('BOT_LARK_METHODS', () => {
     await vi.waitFor(() => expect(wsSpy).toHaveBeenCalledTimes(2))
 
     stateStore.recordSeenPerson(APP_ID, 'ou_daniel', 'Daniel Cho', 1_700_000_000_000)
+    stateStore.markMessageSeen(APP_ID, 'om_first_inbound', 1_700_000_005_000)
+    const stateRes = await callMethod<{
+      ok: boolean
+      value?: { apps: { appId: string; lastInboundMessageAt?: number }[] }
+    }>('bots.lark.state', null, ctx)
+    expect(stateRes.ok).toBe(true)
+    expect(stateRes.value?.apps.find((entry) => entry.appId === APP_ID)?.lastInboundMessageAt).toBe(
+      1_700_000_005_000
+    )
+
     vi.spyOn(LarkRestClient.prototype, 'listChats').mockResolvedValue({ items: [], hasMore: false })
     const peopleRes = await callMethod('bots.lark.people', { appId: APP_ID, query: 'dan' }, ctx)
     expect(peopleRes).toEqual({
@@ -388,5 +398,44 @@ describe('BOT_LARK_METHODS', () => {
     expect(
       await callMethod('bots.lark.disconnect', { botId: 'bot-scout', appId: APP_ID_QR }, ctx)
     ).toEqual({ ok: true, value: undefined })
+  })
+
+  it('auto-mints a live pairing code when unpaired and re-mints if the router code clears', async () => {
+    process.env.ORCA_TEST_LARK_CONNECTOR = '1'
+    await host.start()
+
+    vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockResolvedValue({
+      status: 'connected',
+      groupMsgStatus: 'active',
+      botOpenId: 'ou_bot_scout',
+      botName: 'Scout'
+    })
+    vi.spyOn(LarkRestClient.prototype, 'getApplicationCreator').mockResolvedValue(null)
+    vi.spyOn(LarkRestClient.prototype, 'authedGet').mockResolvedValue({})
+    vi.spyOn(host.wsManager, 'connectApp').mockResolvedValue(true)
+
+    const connected = await callMethod<{
+      ok: boolean
+      value?: { status: string; pairingCode?: string }
+    }>(
+      'bots.lark.connectManual',
+      { botId: 'bot-scout', region: 'lark', appId: APP_ID, appSecret: APP_SECRET },
+      ctx
+    )
+    expect(connected.ok).toBe(true)
+    expect(connected.value?.status).toBe('pairing_needed')
+    const initialCode = connected.value?.pairingCode
+    expect(initialCode).toMatch(/^\d{6}$/)
+    expect(host.router.getActivePairingCode(APP_ID)).toBe(initialCode)
+
+    // Simulating expiry/restart clearing router memory: bots.lark.state mints a fresh active code.
+    host.router.clearPairingCode(APP_ID)
+    const refreshed = await callMethod<{
+      ok: boolean
+      value?: { apps: { appId: string; pairingCode?: string }[] }
+    }>('bots.lark.state', null, ctx)
+    const liveCode = refreshed.value?.apps.find((entry) => entry.appId === APP_ID)?.pairingCode
+    expect(liveCode).toMatch(/^\d{6}$/)
+    expect(host.router.getActivePairingCode(APP_ID)).toBe(liveCode)
   })
 })

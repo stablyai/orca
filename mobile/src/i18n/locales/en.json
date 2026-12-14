@@ -289,7 +289,6 @@
       "updateStepsServiceManager": "Update it with its package manager or service manager.",
       "updateStepsSourceCheckout": "Update it from its source checkout.",
       "updateStepsServer": "Update Topo on the server, then restart it.",
-      "topoVersion": "Topo version",
       "computerNotFound": "This computer isn’t on this phone.",
       "computerRemoved": "This computer was removed.",
       "couldNotLoad": "Couldn’t load this computer.",
@@ -297,7 +296,8 @@
       "editComputer": "Edit computer",
       "save": "Save",
       "removeComputer": "Remove computer",
-      "updateStepsDesktop": "On the computer, open Topo and check for updates."
+      "updateStepsDesktop": "On the computer, open Topo and check for updates.",
+      "topoVersion": "Topo version"
     },
     "updates": {
       "cliFailedTitle": "{{product}} update failed",
@@ -322,13 +322,11 @@
       "updatingTo": "Updating to {{version}}…",
       "hide": "Hide",
       "version": "Version",
-      "updateTopo": "Update Topo",
       "restarting": "Restarting Topo on {{host}}…",
       "notBack": "{{host}} hasn’t come back",
       "mayStillInstall": "It may still be installing.",
       "checkAgain": "Check again",
       "couldntUpdate": "Couldn’t update",
-      "restartTopo": "Restart Topo",
       "downloading": "Downloading",
       "percent": "{{percent}}%",
       "download": "Download",
@@ -357,13 +355,21 @@
       "serverUpdatedTo": "{{server}} updated to {{version}}",
       "sshTerminal": "SSH terminal",
       "updateComputerFirst": "Update {{computer}} first",
-      "updateInstructions": "Update instructions:"
+      "updateInstructions": "Update instructions:",
+      "updateTopo": "Update Topo",
+      "restartTopo": "Restart Topo"
     },
     "updateNotice": {
       "toast": "Needs a newer Topo on {{host}}",
       "update": "Update",
       "howToUpdate": "How to update",
       "title": "Update Topo on {{host}}"
+    },
+    "removalRefusal": {
+      "useAppHostList": "Remove this host from the host list in the Topo app."
+    },
+    "routeNotice": {
+      "worktreeMissing": "That workspace no longer exists on this host."
     }
   },
   "app": {
@@ -461,16 +467,16 @@
       "predictiveEcho": "Predictive local echo",
       "predictiveEchoStyle": "Predicted text style"
     },
+    "pairing": {
+      "connectTimedOut": "Your computer didn’t answer in {{seconds}} seconds.",
+      "codeExpired": "This code expired or was already used. Show a new one on your computer."
+    },
     "pairApproval": {
       "title": "Waiting for approval",
       "description": "Your desktop requires approval for new devices. Approve this phone there and check that it shows this code:",
       "hint": "Pairing continues once approved. The request expires after 10 minutes.",
       "denied": "Your desktop denied this phone. Show a new pairing code on your desktop to try again.",
       "expired": "Nobody approved this phone within 10 minutes. Show a new pairing code on your desktop and scan again."
-    },
-    "pairing": {
-      "connectTimedOut": "Your computer didn’t answer in {{seconds}} seconds.",
-      "codeExpired": "This code expired or was already used. Show a new one on your computer."
     }
   },
   "appMove": {
@@ -619,7 +625,8 @@
       "agentSessionHistory": "Agent history"
     },
     "resume": {
-      "hostConnectionChanged": "Host connection changed. Retry resume."
+      "hostConnectionChanged": "Host connection changed. Retry resume.",
+      "metadataFailed": "Unable to load workspace metadata."
     },
     "interrupted": {
       "failed": "Couldn't resume the interrupted chats.",
@@ -811,7 +818,8 @@
       "deleteFailed": "Failed to delete model",
       "updateFailed": "Failed to update dictation settings",
       "cloudModelNeedsKey": "Needs an OpenAI key",
-      "inUseNeedsUpdate": "Dictation is already in use on another device. {{update}} to dictate from both."
+      "inUseNeedsUpdate": "Dictation is already in use on another device. {{update}} to dictate from both.",
+      "connectionTooSlow": "Connection is too slow for voice dictation. Try again when the connection improves."
     },
     "controls": {
       "start": "Dictate",
@@ -918,8 +926,8 @@
       "scheduled": "Scheduled",
       "toggleFailed": "Couldn’t update {{name}}",
       "pairComputer": "Pair a computer to view and run automations.",
-      "needsNewerTopo": "Automations need a newer version.",
-      "loading": "Loading automations…"
+      "loading": "Loading automations…",
+      "needsNewerTopo": "Automations need a newer version."
     },
     "tabs": {
       "automations": "Automations",
@@ -965,17 +973,23 @@
         "items_other": "{{count}} items"
       },
       "pairComputer": "Pair a computer to see its bots here.",
-      "needsNewerTopo": "Bots need a newer version.",
       "search": "Search bots",
       "filterNeedsYou": "Needs you only",
       "filterPaused": "Paused",
       "filterPausedLabel": "Show paused bots",
       "clearSearchAndFilters": "Clear search and filters",
       "newGroupOn": "New group on",
-      "new": "New bot or group"
+      "new": "New bot or group",
+      "needsNewerTopo": "Bots need a newer version."
     },
     "computers": {
       "pairComputer": "Pair a computer"
+    },
+    "hostCard": {
+      "activeCount": "{{count}} active",
+      "workspaceCount_one": "{{count}} workspace",
+      "workspaceCount_other": "{{count}} workspaces",
+      "workspaceListUnavailable": "Workspace list unavailable"
     },
     "workflows": {
       "yourTurn": "Your turn",
@@ -1114,9 +1128,9 @@
       "tasks": "Tasks",
       "moreActions": "More actions",
       "automations": "Automations",
-      "remoteDesktop": "Remote desktop",
       "sharedLinks": "Shared links",
-      "mcpServers": "MCP servers"
+      "mcpServers": "MCP servers",
+      "remoteDesktop": "Remote desktop"
     },
     "deleteConfirm": {
       "changes_one": "{{count}} uncommitted change",
@@ -1258,6 +1272,15 @@
       "thisServer": "this server",
       "keepReachable": "Keep {{server}} reachable",
       "evenWhenAsleep": "Even when {{desktop}} sleeps"
+    },
+    "viewSettings": {
+      "desktopRejected": "The desktop did not take that change."
+    },
+    "worktreeActions": {
+      "removeHostFailed": "Could not remove host. Please try again."
+    },
+    "worktreeDelete": {
+      "trustArchiveScriptFailed": "Failed to trust archive script."
     }
   },
   "webShell": {
@@ -1313,9 +1336,9 @@
       "pullRequest": "Pull Request",
       "workspace": "Workspace",
       "automations": "Automations",
-      "remoteDesktop": "Remote desktop",
       "mcpServers": "MCP servers",
-      "editComputer": "Edit computer"
+      "editComputer": "Edit computer",
+      "remoteDesktop": "Remote desktop"
     }
   },
   "notifications": {
@@ -1730,8 +1753,8 @@
       "loadingProjects": "Loading projects…",
       "newWorkspace": "New workspace",
       "create": "Create",
-      "branchChoiceNeedsNewerTopo": "Choosing a branch needs a newer version.",
-      "noProjectsYet": "No projects yet"
+      "noProjectsYet": "No projects yet",
+      "branchChoiceNeedsNewerTopo": "Choosing a branch needs a newer version."
     },
     "newWorktreeModal": {
       "remoteRepository": "Remote repository"
@@ -1856,9 +1879,9 @@
       "child": "Child",
       "children_one": "{{count}} child",
       "children_other": "{{count}} children",
+      "unsavedName": "Unsaved name: {{name}}",
       "delegates_one": "{{count}} delegate",
       "delegates_other": "{{count}} delegates",
-      "unsavedName": "Unsaved name: {{name}}",
       "hiddenInProject": "Hidden in {{repo}}",
       "inferred": "inferred"
     },
@@ -2071,7 +2094,8 @@
         "mcpManage": "Manage MCP servers",
         "model": "Choose the model",
         "effort": "Choose reasoning effort",
-        "planSwitch": "Switch to Plan mode"
+        "planSwitch": "Switch to Plan mode",
+        "buildSwitch": "Switch to Build mode"
       },
       "steer": {
         "notAnswered": "Not answered",
@@ -2560,7 +2584,9 @@
       "checking": "Checking desktop browser streaming support.",
       "pageUnavailable": "Browser page is not available yet.",
       "timedOut": "Browser stream timed out.",
-      "stopped": "Stream stopped"
+      "stopped": "Stream stopped",
+      "dialogTitle": "Browser dialog",
+      "failed": "Browser stream failed."
     },
     "loadFailure": {
       "retry": "Retry",
@@ -2574,7 +2600,8 @@
       "certificateChallengeExpired": "This certificate approval expired. Retry the page to request a new one.",
       "certificateChallengeChanged": "The certificate request changed. Retry the page and review the new warning.",
       "certificateProceedFailed": "Topo could not approve this certificate request. Retry the page and try again.",
-      "certificateChallengeUnavailable": "This certificate request is no longer available. Retry the page to request a new one."
+      "certificateChallengeUnavailable": "This certificate request is no longer available. Retry the page to request a new one.",
+      "thisAddress": "this address"
     },
     "pagePrompt": {
       "downloadStarted": "Downloading to {{path}} on the host",
@@ -2609,7 +2636,17 @@
       "openLinkAnonymous": "A page in the browser wants to open another app on this device.",
       "openLink": "Open link",
       "username": "Username",
-      "password": "Password"
+      "password": "Password",
+      "cookieImportTitleSingle": "An agent wants your {{site}} sign-in",
+      "cookieImportTitleMany": "An agent wants sign-ins for {{count}} sites",
+      "cookieImportDescription": "Import {{sites}} cookies from {{source}} into this profile. Other sites aren't touched.",
+      "cookieRefreshDescription": "Refresh {{sites}} cookies from {{source}} into this profile. Other sites aren't touched.",
+      "dontAllow": "Don't allow",
+      "import": "Import",
+      "refresh": "Refresh"
+    },
+    "interactions": {
+      "rightClick": "Right click"
     }
   },
   "files": {
@@ -2637,9 +2674,9 @@
       "loadFailed": "Unable to load media",
       "downloading": "Downloading {{bytes}} of {{total}}",
       "loading": "Loading media...",
-      "needsNewerTopo": "Previewing media needs a newer version.",
       "updateRequired": "Update Topo Mobile to play media in this workspace",
-      "unsupportedCodec": "Unable to play this media file. Its codec may not be supported on this device."
+      "unsupportedCodec": "Unable to play this media file. Its codec may not be supported on this device.",
+      "needsNewerTopo": "Previewing media needs a newer version."
     },
     "filePreviewBody": {
       "emptyFile": "Empty file",
@@ -2696,18 +2733,18 @@
       "updateRequired": "Update Topo Mobile to open PDFs",
       "opening": "Opening PDF...",
       "open": "Open PDF",
-      "needsNewerTopo": "Opening PDFs needs a newer version.",
-      "noViewer": "No app on this phone can open PDFs"
+      "noViewer": "No app on this phone can open PDFs",
+      "needsNewerTopo": "Opening PDFs needs a newer version."
     },
     "documentPreview": {
       "openFailed": "Unable to open this document",
       "updateRequired": "Update Topo Mobile to open Office documents",
       "opening": "Opening document...",
       "open": "Open document",
-      "needsNewerTopo": "Opening Office documents needs a newer version.",
       "noViewer": "No app on this phone can open this document",
       "tooLarge": "Files larger than 256 MB can’t be opened on the phone",
-      "attachmentNeedsUpdate": "Update Topo Mobile to open chat attachments in another app."
+      "attachmentNeedsUpdate": "Update Topo Mobile to open chat attachments in another app.",
+      "needsNewerTopo": "Opening Office documents needs a newer version."
     },
     "fileExplorerRow": {
       "loading": "Loading…",
@@ -2806,6 +2843,10 @@
       "timedOutHost": "Timed out waiting for the host",
       "notFound": "File not found on host: {{path}}",
       "directory": "Cannot open directory: {{path}}"
+    },
+    "mediaPreview": {
+      "noPlayableMedia": "This file has no playable media",
+      "tooLarge": "Files larger than {{max}} MB cannot be previewed on mobile"
     }
   },
   "session": {
@@ -2891,8 +2932,8 @@
     },
     "contentRow": {
       "dismissCreationWarning": "Dismiss workspace creation warning",
-      "setupNeedsNewerTopo": "Setup was approved. Running it here needs a newer version.",
-      "dismissSetupUpdateNotice": "Dismiss update notice"
+      "dismissSetupUpdateNotice": "Dismiss update notice",
+      "setupNeedsNewerTopo": "Setup was approved. Running it here needs a newer version."
     },
     "diffLineRow": {
       "diffLineLabel": "{{title}} diff line {{line}}",
@@ -3188,7 +3229,8 @@
     "quickCommandLaunch": {
       "editBeforeRunning": "Edit this quick command before running it",
       "defaultLabel": "Quick command",
-      "runFailed": "Couldn't run {{label}}"
+      "runFailed": "Couldn't run {{label}}",
+      "inserted": "{{label}} inserted"
     },
     "routeHelpers": {
       "connecting": "Connecting",
@@ -3565,10 +3607,6 @@
       "diskFull": "The disk on the computer running this chat is full.",
       "freeDiskSpace": "Free up space on that disk, then try again.",
       "savedInOtherFolder": "This conversation was saved in another folder.",
-      "savedByNewerTopo": "Chats were saved by a newer Topo.",
-      "updateTopoToKeepUsing": "Update Topo to keep using them.",
-      "chatSavedByNewerTopo": "This chat was saved by a newer Topo.",
-      "updateTopoToOpenChat": "Update Topo to open it.",
       "unsupported": "This needs a newer Topo on the computer running this chat. Update Topo there, then try again.",
       "notAvailable": "This isn't available in this chat.",
       "cannotRunHere": "Topo can't run this agent in a chat here.",
@@ -3623,7 +3661,11 @@
       "chatNotFound": "Topo can't find this chat.",
       "startNewChat": "Start a new chat to continue.",
       "tryAgain": "Try again.",
-      "requestLimit": "Topo hit a request limit."
+      "requestLimit": "Topo hit a request limit.",
+      "savedByNewerTopo": "Chats were saved by a newer Topo.",
+      "updateTopoToKeepUsing": "Update Topo to keep using them.",
+      "chatSavedByNewerTopo": "This chat was saved by a newer Topo.",
+      "updateTopoToOpenChat": "Update Topo to open it."
     },
     "workerAutoClose": {
       "keepOpen": "Keep open",
@@ -3706,9 +3748,9 @@
       "outsideWorkspace": "This file is outside the workspace. Open it on desktop to view it."
     },
     "linkActionSheet": {
-      "openInTopo": "Open in Topo browser",
       "openInBrowser": "Open in system browser",
-      "copyLink": "Copy link"
+      "copyLink": "Copy link",
+      "openInTopo": "Open in Topo browser"
     },
     "usePrTextAction": {
       "updateFailed": "Failed to update pull request."
@@ -3769,9 +3811,6 @@
       "default": "Default",
       "workspaceDefault": "Workspace default"
     },
-    "topoCommands": {
-      "desktopOnly": "Available in the desktop app"
-    },
     "terminalInputActions": {
       "attach": "Attach a photo or file"
     },
@@ -3829,6 +3868,26 @@
       "multilineTrailingBreak": "Ends with a line break, which may press Enter.",
       "multilineConfirmAction": "Send anyway",
       "unbracketedBlocked": "Not sent — review multiline entry before sending"
+    },
+    "agentLaunch": {
+      "reservationTaken": "Couldn't start the agent. Try again.",
+      "startFailed": "Couldn't start the agent.",
+      "tabClosed": "The agent's tab was closed, so the agent was stopped.",
+      "unconfirmed": "Couldn't confirm the agent started. Check the workspace before trying again."
+    },
+    "chatForkFeedback": {
+      "anchorChanged": "Select a tab and try again.",
+      "desktopTabHidden": "{{agentName}} opened in a CLI, but its desktop tab could not be shown. Check open tabs on the host before retrying.",
+      "mayHaveOpened": "{{agentName}} may have opened. Reconnect and check open tabs on the host before retrying.",
+      "openFailed": "Could not open {{agentName}} in a new CLI. Check the chat and host settings, then try again.",
+      "openFailedWithGuidance": "Could not open {{agentName}} in a new CLI. {{guidance}}",
+      "reconnectCheckTabs": "Reconnect and check open tabs on the host before retrying.",
+      "runtimeIncompatible": "Open the chat in a native workspace on its host and try again.",
+      "runtimeRepairRequired": "Review Project Runtime settings on the host and restore native Windows execution for this chat, then try again.",
+      "sourceUnavailable": "Check that the chat has a saved conversation and review the agent's command and settings on the host, then try again."
+    },
+    "topoCommands": {
+      "desktopOnly": "Available in the desktop app"
     }
   },
   "chat": {
@@ -3928,7 +3987,15 @@
       "deleteMessage": "Delete message",
       "queuedCount_one": "{{count}} queued message",
       "queuedCount_other": "{{count}} queued messages",
-      "foldNeedsAttention": "{{more}}, a message needs attention"
+      "foldNeedsAttention": "{{more}}, a message needs attention",
+      "alreadySent": "This message was already sent.",
+      "alreadySentInComposer": "Already sent — your text is still in the composer.",
+      "cannotEdit": "This message can't be edited.",
+      "editInChatBox": "Your edit is in the chat box.",
+      "queueChangedMove": "This queue changed. Try moving the message again.",
+      "reconnectToEdit": "Reconnect to edit.",
+      "sendFailedWaitForAgent": "Couldn't send — tap Send to retry once the agent finishes",
+      "stoppedBeforeSent": "Stopped before it was sent"
     },
     "offlineQueue": {
       "failed": "Couldn't send — tap Send to retry",
@@ -4169,16 +4236,6 @@
       "antigravityOutdated": "Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run \"agy update\", then start a new chat.",
       "antigravityUpdated": "Antigravity CLI updated. Start a new chat to use the new version."
     },
-    "topoStop": {
-      "update": "Topo on {{machine}} restarted for an update while this response was in progress.",
-      "quit": "Topo on {{machine}} was closed while this response was in progress.",
-      "crash": "Topo on {{machine}} stopped unexpectedly while this response was in progress.",
-      "reboot": "{{machine}} restarted while this response was in progress.",
-      "rebootUnnamed": "The remote server restarted while this response was in progress.",
-      "remote": "Topo on {{machine}} stopped while this response was in progress.",
-      "canContinue": "You can continue in this conversation.",
-      "unnamedServer": "the remote server"
-    },
     "interruptedContinue": {
       "failed": "Couldn't continue this chat. Try again, or send a message.",
       "explanation": "Continue, and the agent first checks whether its last step finished."
@@ -4190,7 +4247,11 @@
       "notConnected": "Topo couldn't reconnect this chat after the restart, so it didn't ask the agent to continue."
     },
     "sendError": {
-      "dismiss": "Dismiss"
+      "dismiss": "Dismiss",
+      "deliveryUnconfirmed": "Delivery unconfirmed — check chat before retrying",
+      "deliveryUnconfirmedRestored": "Not confirmed. Restored to the box.",
+      "notSentDisconnected": "Message not sent (disconnected)",
+      "skillFileLimit": "Message not sent. Keep at most {{max}} selected skill files and try again."
     },
     "toolActivity": {
       "count_one": "{{count}} tool call",
@@ -4551,8 +4612,8 @@
       "pasteHint": "When the browser lands on a page that won't load, copy its address and paste it here.",
       "manage": "Manage MCP servers",
       "stillFailing": "Still failing after reconnecting.",
-      "needsNewerTopo": "Update Topo on {{host}} to manage MCP servers here.",
-      "pasteHintCopyLink": "The browser couldn't open automatically. Tap Copy link, open it in your browser, then paste the final address back here."
+      "pasteHintCopyLink": "The browser couldn't open automatically. Tap Copy link, open it in your browser, then paste the final address back here.",
+      "needsNewerTopo": "Update Topo on {{host}} to manage MCP servers here."
     },
     "selectionQuote": {
       "action": "Quote",
@@ -4923,12 +4984,12 @@
     "pairedServerAsk": {
       "title": "{{from}} wants to message {{to}} on this computer",
       "once": "Allow once",
+      "alwaysAllow": "Always allow",
       "always": "Always allow {{server}}",
       "deny": "Deny",
       "thisServer": "this server",
       "onThisServer": "this server",
       "serverAccess": "Let agents on {{server}} message bots here?",
-      "allow": "Allow",
       "notNow": "Not now"
     },
     "sharedHeld": {
@@ -4948,6 +5009,38 @@
       "hostUpdateFeature": "Attachment previews need a newer version.",
       "loading": "Loading attachment…",
       "markdownTruncated": "Showing first {{loaded}} of {{total}}. Tap Source for the rest."
+    },
+    "agentSession": {
+      "launchFailed": "Could not open {{agent}} chat.",
+      "launchUnconfirmed": "The {{agent}} chat result could not be confirmed."
+    },
+    "fileAttachment": {
+      "attachFailed": "Couldn't attach that file",
+      "uploadFailed": "Couldn't upload {{name}}"
+    },
+    "promptSend": {
+      "answerInTerminalView": "Answer this question in terminal view",
+      "answerNotSent": "Answer not sent",
+      "answerNotSentCheckChat": "Answer not sent — check chat before retrying",
+      "answerNotSentDisconnected": "Answer not sent (disconnected)",
+      "answerPartlySent": "Answer partly sent — check chat before retrying",
+      "answerUnconfirmed": "Answer unconfirmed — check chat before retrying",
+      "cancelNotSent": "Cancel not sent",
+      "cancelNotSentDisconnected": "Cancel not sent (disconnected)",
+      "cancelUnconfirmed": "Cancel unconfirmed — check chat before retrying",
+      "responseNotSent": "Response not sent",
+      "responseNotSentDisconnected": "Response not sent (disconnected)",
+      "responseUnconfirmed": "Response unconfirmed — check chat before retrying"
+    },
+    "topoStop": {
+      "update": "Topo on {{machine}} restarted for an update while this response was in progress.",
+      "quit": "Topo on {{machine}} was closed while this response was in progress.",
+      "crash": "Topo on {{machine}} stopped unexpectedly while this response was in progress.",
+      "reboot": "{{machine}} restarted while this response was in progress.",
+      "rebootUnnamed": "The remote server restarted while this response was in progress.",
+      "remote": "Topo on {{machine}} stopped while this response was in progress.",
+      "canContinue": "You can continue in this conversation.",
+      "unnamedServer": "the remote server"
     }
   },
   "sourceControl": {
@@ -5014,7 +5107,8 @@
       "unsupportedPullRequests": "Creating pull requests is not supported for this repo.",
       "existingReview": "A {{reviewLabel}} already exists for this branch.",
       "forkHeadUnsupported": "Creating a {{reviewLabel}} from this fork is not supported.",
-      "baseNotOnRemote": "Push the base branch before creating a {{reviewLabel}}."
+      "baseNotOnRemote": "Push the base branch before creating a {{reviewLabel}}.",
+      "emptyDescription": "No pull request description generated"
     },
     "hostedReviewCreate": {
       "pushSucceeded": "Push succeeded, but {{shortLabel}} creation failed: {{error}}"
@@ -5247,7 +5341,8 @@
       "sectionTitle": "Committed on Branch"
     },
     "commitMessageAi": {
-      "generateFailed": "Failed to generate commit message"
+      "generateFailed": "Failed to generate commit message",
+      "emptyMessage": "No commit message generated"
     },
     "gitHistory": {
       "justNow": "just now",
@@ -5509,6 +5604,17 @@
       "unstageAll": "Unstage all",
       "onThisBranch": "On this branch {{count}}",
       "versusBase": "vs {{base}}"
+    },
+    "diff": {
+      "truncatedPreview": "... diff truncated for mobile preview ..."
+    },
+    "reviewErrors": {
+      "failedToLoadJobLog": "Failed to load job log",
+      "requestFailed": "Request failed",
+      "unableToLoadPrDetails": "Unable to load pull request details.",
+      "connectionChanged": "The Topo server connection changed. Try again.",
+      "targetCheckTimedOut": "Timed out confirming the executing Topo server.",
+      "desktopUpdateRequired": "Update Topo desktop to edit this item or load its repository options."
     }
   },
   "newWorkspace": {
@@ -5528,7 +5634,19 @@
     "groupProjects_one": "Group · {{count}} project",
     "groupProjects_other": "Group · {{count}} projects",
     "groupSetupSkipped": "Setup didn’t run because this group’s setup isn’t approved on that computer yet.",
-    "groupCreateUnconfirmed": "The computer didn’t say which workspace it made. Check your workspaces before creating another."
+    "groupCreateUnconfirmed": "The computer didn’t say which workspace it made. Check your workspaces before creating another.",
+    "errors": {
+      "connectBeforeCreate": "Connect {{repo}} before creating a workspace.",
+      "sshConnectFailed": "Failed to connect to SSH repository.",
+      "sshStateReadFailed": "Failed to read SSH connection state.",
+      "chooseSetupScript": "Choose whether to run the setup script.",
+      "projectUnavailableOnHost": "This item's project isn't available on this host.",
+      "searchFailed": "Search failed",
+      "selectedAgentDisabled": "Selected agent is disabled. Choose an enabled agent before creating."
+    },
+    "projectTargets": {
+      "hostsConfigured": "{{count}} hosts configured"
+    }
   },
   "tasks": {
     "legacySurface": {
@@ -5650,7 +5768,37 @@
       "changeStatus": "Change status",
       "copyLink": "Copy link",
       "startWorkspace": "Start workspace",
-      "moreActions": "More actions"
+      "moreActions": "More actions",
+      "addCommentFailed": "Failed to add comment",
+      "addLinearCommentFailed": "Failed to add Linear comment",
+      "addReviewCommentFailed": "Failed to add review comment",
+      "copyLinkFailed": "Failed to copy link",
+      "copyTextFailed": "Failed to copy text",
+      "createLinearSubIssueFailed": "Failed to create Linear sub-issue",
+      "createSubIssueFailed": "Failed to create sub-issue",
+      "githubMergeConflicts": "GitHub reports merge conflicts. Open in GitHub to continue.",
+      "linearSubIssueNotFound": "Sub-issue not found",
+      "loadAssigneesFailed": "Failed to load assignees",
+      "loadFileContentsFailed": "Failed to load file contents",
+      "loadFileContentsUnavailable": "Unable to load file contents for this pull request.",
+      "loadLabelsFailed": "Failed to load labels",
+      "loadLinearSubIssueFailed": "Failed to load Linear sub-issue",
+      "mergeFailed": "Failed to merge",
+      "missingPrHeadSha": "Unable to comment without the PR head SHA.",
+      "refreshChecksFailed": "Failed to refresh checks",
+      "reopenThreadFailed": "Failed to reopen thread",
+      "replyFailed": "Failed to reply",
+      "requestReviewersFailed": "Failed to request reviewers",
+      "rerunChecksFailed": "Failed to rerun checks",
+      "resolveThreadFailed": "Failed to resolve thread",
+      "syncViewedStateFailed": "Failed to sync viewed state with GitHub.",
+      "syncViewedStateUnavailable": "Unable to sync viewed state for this pull request.",
+      "updateGitHubIssueFailed": "Failed to update GitHub issue",
+      "updateGitHubPullRequestFailed": "Failed to update GitHub pull request",
+      "updateGitLabItemFailed": "Failed to update GitLab item",
+      "updateLinearIssueFailed": "Failed to update Linear issue",
+      "updateReviewThreadFailed": "Failed to update review thread",
+      "updateViewedStateFailed": "Failed to update viewed state"
     },
     "itemDetailContent": {
       "description": "Description",
@@ -5781,7 +5929,6 @@
       "reply": "Reply"
     },
     "projectDetailDrawer": {
-      "repositoryNotInTopo": "Repository not in Topo",
       "addRepositoryFromDesktop": "{{repository}} is not added to Topo. Add this repository from the desktop app, then refresh mobile Tasks.",
       "openInGitHub": "Open in GitHub",
       "copyRepository": "Copy repository",
@@ -5804,9 +5951,10 @@
       "closeItem": "Close item",
       "mergePullRequest": "Merge pull request",
       "mergeRepositoryRequirement": "Merge requires this repository in Topo.",
-      "notInTopo": "Not in Topo",
       "cloneTo": "Clone to {{host}}",
-      "chooseItsFolder": "Choose its folder…"
+      "chooseItsFolder": "Choose its folder…",
+      "repositoryNotInTopo": "Repository not in Topo",
+      "notInTopo": "Not in Topo"
     },
     "projectFieldEditors": {
       "projectFields": "Project fields",
@@ -6075,15 +6223,97 @@
       "storageHint": "Your token is stored on this host, encrypted where its OS supports it.",
       "createToken": "Create an API token",
       "failed": "Connection failed",
-      "serverNeedsUpdate": "This server needs a Topo update first. Connect Jira in Topo desktop instead."
+      "serverNeedsUpdate": "This server needs a Topo update first. Connect Jira in Topo desktop instead.",
+      "updateHost": "Update Topo on this host to browse Jira on mobile."
     },
     "github": {
-      "needsNewerTopo": "Editing GitHub items needs a newer version.",
-      "repositoryServer": "the server running this repository"
+      "repositoryServer": "the server running this repository",
+      "needsNewerTopo": "Editing GitHub items needs a newer version."
     },
     "trackerAccount": {
       "destinationChanged": "The computer saving this account changed. Reopen setup to confirm the new destination.",
       "destinationUnconfirmed": "Couldn't confirm which computer saves this account. Reconnect, then try again."
+    },
+    "commentSend": {
+      "failed": "Not sent. Try sending it again.",
+      "unconfirmed": "Not confirmed. Check the thread before sending again."
+    },
+    "itemDetail": {
+      "loadFailed": "Failed to load details",
+      "notFound": "Details not found"
+    },
+    "listErrors": {
+      "connectJiraFailed": "Failed to connect Jira",
+      "connectLinearFailed": "Failed to connect Linear",
+      "createLinearIssueFailed": "Failed to create Linear issue",
+      "createProviderIssueFailed": "Failed to create {{provider}} issue",
+      "createTaskFailed": "Failed to create task",
+      "loadGitLabTasksFailed": "Failed to load GitLab tasks",
+      "loadGitHubTasksFailed": "Failed to load GitHub tasks",
+      "loadLinearContextFailed": "Failed to load Linear context",
+      "loadMoreGitHubTasksFailed": "Failed to load more GitHub tasks",
+      "loadTasksFailed": "Failed to load tasks",
+      "updateIssueSourceFailed": "Failed to update issue source"
+    },
+    "projectBoard": {
+      "addProjectFailed": "Failed to add project.",
+      "addRepoBeforeCreateWorkspace": "Add the project item repository to Topo before creating a workspace.",
+      "commentNotDeletableOnMobile": "This project comment cannot be deleted from mobile.",
+      "commentNotEditableOnMobile": "This project comment cannot be edited from mobile.",
+      "deleteCommentFailed": "Failed to delete comment",
+      "editCommentFailed": "Failed to edit comment",
+      "expectedProjectUrlOrOwnerNumber": "Expected a project URL or owner/number.",
+      "issueTypeNotEditableOnMobile": "This project issue type cannot be edited from mobile.",
+      "itemNotEditableOnMobile": "This project item cannot be edited from mobile.",
+      "loadIssueTypesFailed": "Failed to load issue types",
+      "loadProjectViewFailed": "Failed to load project view",
+      "mergePullRequestFailed": "Failed to merge pull request",
+      "noSupportedViews": "This project has no supported views.",
+      "selectProjectFailed": "Failed to select project",
+      "updateGitHubItemFailed": "Failed to update GitHub item",
+      "updateGitHubStatusFailed": "Failed to update GitHub status",
+      "updateIssueTypeFailed": "Failed to update issue type",
+      "updateItemFailed": "Failed to update item",
+      "updateProjectFieldFailed": "Failed to update project field",
+      "updateStatusFailed": "Failed to update status"
+    },
+    "workspaceCreationErrors": {
+      "loadSparsePresetsFailed": "Failed to load sparse presets.",
+      "saveSparsePresetFailed": "Failed to save sparse preset.",
+      "searchBranchesFailed": "Failed to search branches."
+    },
+    "hostedReview": {
+      "priorityUrgent": "Urgent",
+      "noReviewers": "No reviewers",
+      "unknownHead": "unknown head",
+      "base": "base",
+      "closePullRequestTitle": "Close Pull Request",
+      "closePrConfirm": "Close PR #{{number}}?",
+      "closePrLabel": "Close PR",
+      "reopenPullRequestTitle": "Reopen Pull Request",
+      "reopenPrConfirm": "Reopen PR #{{number}}?",
+      "reopenPrLabel": "Reopen PR",
+      "closeMergeRequestTitle": "Close Merge Request",
+      "closeMrConfirm": "Close MR #{{number}}?",
+      "closeMrLabel": "Close MR",
+      "reopenMergeRequestTitle": "Reopen Merge Request",
+      "reopenMrConfirm": "Reopen MR #{{number}}?",
+      "reopenMrLabel": "Reopen MR",
+      "closeIssueTitle": "Close Issue",
+      "closeIssueConfirm": "Close Issue #{{number}}?",
+      "reopenIssueTitle": "Reopen Issue",
+      "reopenIssueConfirm": "Reopen Issue #{{number}}?"
+    },
+    "jiraFilters": {
+      "reported": "Reported"
+    },
+    "repositories": {
+      "count_one": "{{count}} repository",
+      "count_other": "{{count}} repositories",
+      "partialLoadFailed_one": "{{failed}} of {{count}} repository failed to load.",
+      "partialLoadFailed_other": "{{failed}} of {{count}} repositories failed to load.",
+      "localHooks": "local hooks",
+      "repositoryHooks": "repository hooks"
     }
   },
   "terminal": {
@@ -6128,8 +6358,12 @@
     }
   },
   "bots": {
+    "sharedAgents": {
+      "ownerOffline": "{{ownerName}}’s computer is offline",
+      "unshared": "This agent is no longer shared.",
+      "notSent": "Not sent; try again."
+    },
     "link": {
-      "updateTopo": "Update Topo",
       "openRequestFailed": "Couldn’t open request",
       "botNotFound": "Bot not found",
       "openOn": "Open {{name}} On",
@@ -6153,10 +6387,11 @@
       "unreachableSingle": "Couldn’t reach {{name}}. Make sure Topo is running there, then try again.",
       "workspaceUnavailable": "This chat’s workspace is no longer available on {{name}}.",
       "workspaceUnavailableUnnamed": "This chat’s workspace is no longer available on your computer.",
-      "needsNewerTopo": "Opening this link needs a newer version.",
       "itemNotOpened": "Can’t open this",
       "itemNotOwner": "This work is tracked in its owner’s Topo. Only the agent’s owner can open it.",
-      "itemMissing": "That item isn’t on this computer."
+      "itemMissing": "That item isn’t on this computer.",
+      "updateTopo": "Update Topo",
+      "needsNewerTopo": "Opening this link needs a newer version."
     },
     "activity": {
       "loading": "Loading activity…",
@@ -6221,7 +6456,6 @@
       "signedOut": "Signed out of Topo",
       "computerFoot": "Its connectors, tools and files live on {{host}}.",
       "computerDetail": "Runs this bot’s chats, tools and automations",
-      "topoAccount": "Topo account",
       "folder": "Folder",
       "copyPath": "Copy path",
       "pathCopied": "Path copied",
@@ -6247,7 +6481,8 @@
       "memoryFiles_other": "{{count}} files",
       "none": "None",
       "readFailed": "Couldn’t load",
-      "usingChatDefault": "Using your chat default."
+      "usingChatDefault": "Using your chat default.",
+      "topoAccount": "Topo account"
     },
     "saveFailed": "Couldn’t save",
     "sheet": {
@@ -6360,9 +6595,9 @@
       "botsOffOn": "Bots are off on {{host}}",
       "updateDesktopFirst": "Update Topo on {{host}} first",
       "checking": "Checking…",
-      "longerPurposeNeedsNewerTopo": "What it’s for is over 200 characters. Shorten it, or update for longer ones.",
       "agentAsked": "{{bot}} asked for {{agent}}.",
-      "agentAskedUnavailableOn": "{{bot}} asked for {{agent}}, which {{computer}} can’t run."
+      "agentAskedUnavailableOn": "{{bot}} asked for {{agent}}, which {{computer}} can’t run.",
+      "longerPurposeNeedsNewerTopo": "What it’s for is over 200 characters. Shorten it, or update for longer ones."
     },
     "connectorOffer": {
       "connected": "Connected",
@@ -6470,15 +6705,14 @@
       "starting": "Starting…",
       "peerReadReplyFrom": "{{reader}} read the reply from {{peer}}",
       "stopValue": "Stop {{value0}}",
-      "peerNeedsNewerTopo": "Adding its bots to a group needs a newer version.",
       "stoppedBeforeReply": "Stopped before replying",
-      "noReply": "Ended without a reply"
+      "noReply": "Ended without a reply",
+      "peerNeedsNewerTopo": "Adding its bots to a group needs a newer version."
     },
     "templates": {
       "title": "Bot templates",
       "blank": "Blank bot",
       "blankLine": "Tell it what it’s for in its first chat.",
-      "byTopo": "{{category}} · by Topo",
       "useTemplate": "Use template…",
       "backToTemplates": "Back to templates",
       "firstChat": "What it does first",
@@ -6890,7 +7124,8 @@
             "action": "Prep note"
           }
         }
-      }
+      },
+      "byTopo": "{{category}} · by Topo"
     },
     "tidyUp": {
       "nowRunning": "Already tidying.",
@@ -6934,7 +7169,6 @@
       "showPausedAction": "Show paused"
     },
     "list": {
-      "updateTopoOn": "Update Topo on {{host}}",
       "cantReach": "Can’t reach {{host}}. Its bots show when it’s back.",
       "noBotsYet": "No bots yet.",
       "offline": "Offline",
@@ -6945,7 +7179,8 @@
       "showMoreBots_one": "Show {{count}} more bot",
       "showMoreBots_other": "Show {{count}} more bots",
       "paused": "Paused",
-      "pausedSummary": "{{title}}, {{count}} bots, {{attention}} need you"
+      "pausedSummary": "{{title}}, {{count}} bots, {{attention}} need you",
+      "updateTopoOn": "Update Topo on {{host}}"
     },
     "chats": {
       "replying": "Replying…",
@@ -7789,8 +8024,8 @@
       "valueNew": "New value",
       "valueSaved": "Saved",
       "hostMcpServers": "Your MCP servers",
-      "signInNeedsNewerTopo": "Signing in to apps needs a newer version.",
-      "lostLogin": "Saved sign-in or key is missing"
+      "lostLogin": "Saved sign-in or key is missing",
+      "signInNeedsNewerTopo": "Signing in to apps needs a newer version."
     },
     "handToBot": {
       "title": "Hand {{name}} to a bot",
@@ -7915,13 +8150,13 @@
       "postAs": {
         "title": "Post as",
         "changeOn": "Change it on {{host}}",
-        "topoUser": "Topo user",
-        "viaTopo": "{{name}} (via Topo)",
         "sample": "Ship it after that",
         "linePlain": "When you reply to a Slack thread from Topo, it posts as {{name}}.",
         "approve": "Approve in Slack",
         "waitingOn": "Switching to {{name}} needs {{installer}} to approve in Slack.",
-        "waiting": "Switching to {{name}} needs approval in Slack."
+        "waiting": "Switching to {{name}} needs approval in Slack.",
+        "topoUser": "Topo user",
+        "viaTopo": "{{name}} (via Topo)"
       },
       "token": {
         "open": "Get config token",
@@ -8490,8 +8725,8 @@
         "self": "Self hosted",
         "selfNote": "Your own Google app.",
         "topo": "Topo hosted",
-        "topoNote": "Sign in with Google.",
-        "soon": "Soon"
+        "soon": "Soon",
+        "topoNote": "Sign in with Google."
       },
       "importFromTeam": "Import a setup file from your team",
       "service": {
@@ -8678,7 +8913,8 @@
     },
     "memoryHistory": {
       "tidyUp": "Tidy-up"
-    }
+    },
+    "newAgentChatUnavailable": "Unavailable"
   },
   "mobileWebShell": {
     "terminalDirectionPad": {
@@ -8690,6 +8926,10 @@
     },
     "terminalKeyRail": {
       "ctrlC": "Ctrl+C"
+    },
+    "bridge": {
+      "envelopeUngranted": "this app version cannot send extra request fields; update the Topo app",
+      "requestOversized": "This action sends too much at once to reach Topo. Try it on fewer files."
     }
   },
   "automations": {
@@ -8792,30 +9032,6 @@
       "discardChangesMessage": "Unsaved edits to this automation will be lost.",
       "discard": "Discard",
       "keepEditing": "Keep editing",
-      "openSessionToAnswer": "Open session to answer",
-      "waitingForInput": "Needs your input",
-      "waitingQuestion": "The agent asked a question and is waiting for your answer.",
-      "waitingApproval": "The agent is waiting for you to approve an action.",
-      "waitingHooksReview": "The agent is waiting for you to review new or changed hooks.",
-      "waitingPrompt": "The agent is waiting for your input.",
-      "steps": "Steps",
-      "stepsEditOnDesktop": "Edit workflow steps in Topo on desktop.",
-      "stepApproval": "Approval",
-      "stepAgent": "Agent",
-      "resumeRun": "Resume",
-      "cancelRun": "Cancel run",
-      "paused": "Paused",
-      "cancelled": "Cancelled",
-      "waitingWorkflowApproval": "The workflow is waiting for you to choose how to continue.",
-      "stepPending": "Not started",
-      "stepRunning": "Running",
-      "stepWaiting": "Waiting for you",
-      "stepCompleted": "Done",
-      "stepFailed": "Failed",
-      "stepCancelled": "Stopped",
-      "stepAnswered": "Answered: {{choice}}",
-      "stepNumber": "Step {{n}}",
-      "stepApprovalSummary": "Approval: {{choices}}",
       "on": "On",
       "repeats": "Repeats",
       "once": "Once",
@@ -8865,6 +9081,30 @@
       "reset": "Reset",
       "done": "Done",
       "noMatchingRuns": "No matching runs",
+      "openSessionToAnswer": "Open session to answer",
+      "waitingForInput": "Needs your input",
+      "waitingQuestion": "The agent asked a question and is waiting for your answer.",
+      "waitingApproval": "The agent is waiting for you to approve an action.",
+      "waitingHooksReview": "The agent is waiting for you to review new or changed hooks.",
+      "waitingPrompt": "The agent is waiting for your input.",
+      "steps": "Steps",
+      "stepsEditOnDesktop": "Edit workflow steps in Topo on desktop.",
+      "stepApproval": "Approval",
+      "stepAgent": "Agent",
+      "resumeRun": "Resume",
+      "cancelRun": "Cancel run",
+      "paused": "Paused",
+      "cancelled": "Cancelled",
+      "waitingWorkflowApproval": "The workflow is waiting for you to choose how to continue.",
+      "stepPending": "Not started",
+      "stepRunning": "Running",
+      "stepWaiting": "Waiting for you",
+      "stepCompleted": "Done",
+      "stepFailed": "Failed",
+      "stepCancelled": "Stopped",
+      "stepAnswered": "Answered: {{choice}}",
+      "stepNumber": "Step {{n}}",
+      "stepApprovalSummary": "Approval: {{choices}}",
       "needsNewerTopo": "Needed to run automations here",
       "agentVerificationNeedsNewerTopo": "Checking this project’s agents needs a newer version."
     },
@@ -8904,7 +9144,6 @@
       "agentNoCompletion": "Automation agent did not report completion.",
       "agentInterrupted": "The agent was interrupted before it finished this run.",
       "watchTimedOut": "Topo stopped watching this run after 6h without a completion signal.",
-      "inputWaitTimedOut": "The agent waited for your input longer than this automation allows, so Topo stopped watching the run. Open its session to answer, or raise the wait timeout.",
       "projectSetupState": {
         "notSetUp": "The project is not set up on the selected automation host.",
         "settingUp": "The project is still being set up on the selected automation host.",
@@ -8923,7 +9162,8 @@
       "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",
       "chatDidNotTakeRun": "The agent's chat did not take this run within {{seconds}} s.",
       "terminalDidNotStart": "The agent's terminal did not start within {{seconds}} s.",
-      "runCancelled": "Cancelled before Topo saw it finish."
+      "runCancelled": "Cancelled before Topo saw it finish.",
+      "inputWaitTimedOut": "The agent waited for your input longer than this automation allows, so Topo stopped watching the run. Open its session to answer, or raise the wait timeout."
     },
     "botTarget": {
       "fieldLabel": "Bot or project",
@@ -9350,8 +9590,6 @@
     "signIn": "Sign in",
     "projectsOnly": "{{projects}} only",
     "moreFor": "More for {{name}}",
-    "moveToTopo": "Move to Topo",
-    "copyToTopo": "Copy to Topo",
     "signInAgain": "Sign in again",
     "signOut": "Sign out",
     "workspaces": "Workspaces",
@@ -9425,7 +9663,9 @@
     "restarted_other": "Restarted {{count}} sessions",
     "workspacesCount_one": "{{count}} workspace",
     "workspacesCount_other": "{{count}} workspaces",
-    "unreadableHttp": "Saved sign-in or key can’t be opened. Sign in again, or re-enter its headers below."
+    "unreadableHttp": "Saved sign-in or key can’t be opened. Sign in again, or re-enter its headers below.",
+    "moveToTopo": "Move to Topo",
+    "copyToTopo": "Copy to Topo"
   },
   "hostFolders": {
     "chooseFolderTitle": "Choose a folder",
@@ -9486,6 +9726,11 @@
       "openInBrowser": "Open in browser",
       "copied": "Copied URL",
       "copyUrl": "Copy image URL"
+    }
+  },
+  "hosts": {
+    "endpointLabel": {
+      "unknown": "Unknown endpoint"
     }
   },
   "remoteDesktop": {

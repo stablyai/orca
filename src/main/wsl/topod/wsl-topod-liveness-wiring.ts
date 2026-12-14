@@ -15,12 +15,12 @@ import {
   deferUntilWslDistroRunning,
   readSettledConfirmedRunningWslDistros
 } from '../discovery/wsl-background-distro-gate'
+import { readWslTopodLivenessRunning } from './wsl-topod-liveness-running-read'
 import type { WslDistroHolder } from '../discovery/wsl-distro-holder-types'
 import { readWslGuestIdentity } from '../execution/wsl-guest-process-identity'
 import type { WslTopodConnection } from './wsl-topod-connection-types'
 import type { WslTopodConnectionManager } from './wsl-topod-connection'
 import { defaultWslTopodEnvironmentId } from './wsl-topod-deploy'
-import { EXIT_SETTLE_MS } from './wsl-topod-liveness-evidence'
 import { requireConfirmedRunning } from './wsl-topod-connection-errors'
 import { WslTopodLivenessSupervisor } from './wsl-topod-liveness-supervisor'
 import { createWslTopodHostTransport } from './wsl-topod-host-transport'
@@ -49,14 +49,7 @@ export function createWslTopodLivenessSupervisor(options: {
 }): WslTopodLivenessSupervisor {
   return new WslTopodLivenessSupervisor({
     manager: options.manager,
-    readRunning: ({ distro, exitedAt, probedAfter }) => {
-      const settled =
-        exitedAt === null || exitedAt === undefined ? undefined : exitedAt + EXIT_SETTLE_MS
-      return readSettledConfirmedRunningWslDistros(
-        distro,
-        probedAfter === undefined ? settled : Math.max(settled ?? -Infinity, probedAfter)
-      )
-    },
+    readRunning: readWslTopodLivenessRunning,
     readIdentity: (distro, topodPid) => readWslGuestIdentity(transportFor(distro), topodPid),
     openWatch: (connection) =>
       probeThenWatchWslTopodBridges(

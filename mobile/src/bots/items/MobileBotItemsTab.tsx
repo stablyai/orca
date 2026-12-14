@@ -36,6 +36,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileBotSettingsOffline } from '../MobileBotSettingsOffline'
 import type { PhoneBot } from '../host-bots-operations'
 import { MobileBotItemsAllClear } from './MobileBotItemsAllClear'
 import { MobileBotItemRow } from './MobileBotItemRow'
@@ -280,8 +281,13 @@ export function MobileBotItemsTab({
   return (
     <>
       {heldStreams}
-      {failed ? <ReadFailed onRetry={items.retry} /> : null}
-      <View style={failed ? styles.dimmed : undefined}>{body}</View>
+      {/* A kept list while the host is out: its rows are off, and this says why. */}
+      {!online ? (
+        <MobileBotSettingsOffline hostName={hostName} client={client} online={online} />
+      ) : failed ? (
+        <ReadFailed onRetry={items.retry} />
+      ) : null}
+      <View style={failed || !online ? styles.dimmed : undefined}>{body}</View>
       {below}
     </>
   )

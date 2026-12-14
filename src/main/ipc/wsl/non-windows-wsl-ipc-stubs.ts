@@ -4,7 +4,6 @@ const NON_WINDOWS_EMPTY_ARRAY_CHANNELS = [
   'wslMove:listPendingRendererRewrites',
   'wslMove:listUnfinished',
   'wslMoveOrchestrator:list',
-  'wslDriveUnc:lastOutcomes',
   'wslDriveUnc:listPendingRendererRewrites',
   'wslDriveProject:mappedDrives'
 ] as const

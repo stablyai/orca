@@ -4,6 +4,9 @@ export const QuickOpen = lazy(() => import('../../components/file-actions/quick-
 export const WorkspaceCleanupDialog = lazy(
   () => import('../../components/workspace-cleanup/WorkspaceCleanupDialog')
 )
+export const DeleteOldTopoChatsDialog = lazy(
+  () => import('../../components/perf-notices/DeleteOldTopoChatsDialog')
+)
 export const StatusBar = lazy(() =>
   import('../../components/status-bar/StatusBar').then((module) => ({ default: module.StatusBar }))
 )

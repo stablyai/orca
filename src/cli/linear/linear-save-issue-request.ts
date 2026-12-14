@@ -57,7 +57,7 @@ function getNullableStringFlag(
   flags: Map<string, string | boolean>,
   name: string
 ): string | null | undefined {
-  const value = getOptionalStringFlag(flags, name)
+  const value = getPresentStringFlag(flags, name)
   return value === 'null' ? null : value
 }
 

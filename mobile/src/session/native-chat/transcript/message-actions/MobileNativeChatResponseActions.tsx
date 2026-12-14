@@ -4,13 +4,18 @@ import { Ellipsis } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
   MobileSourceCopyButton,
-  paddedIconButton
+  REPLY_ACTION_GLYPH_SIZE,
+  replyActionButton
 } from '../../../../components/code-presentation/MobileSourceCopyButton'
-import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
+import { pressedStyle } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
+import {
+  TRANSCRIPT_GLYPH_SLOT,
+  TRANSCRIPT_TEXT_INDENT
+} from '../messages/mobile-native-chat-message-styles'
 
 /** Copy, then ⋯ for the rest (time, select, fork), under an agent's reply. */
 export function MobileNativeChatResponseActions({
@@ -30,26 +35,26 @@ export function MobileNativeChatResponseActions({
         <MobileSourceCopyButton
           key={message.id}
           text={copyText}
-          padded
+          onIconColumn
           accessibilityLabel={t('chat.message.copyMessage', 'Copy message')}
         />
       ) : null}
       <Pressable
-        style={({ pressed }) => [paddedIconButton, pressed && pressedStyle]}
+        style={({ pressed }) => [replyActionButton, pressed && pressedStyle]}
         accessibilityRole="button"
         accessibilityLabel={t('chat.message.moreActions', 'More actions')}
         onPress={() => openActions(message, 'press')}
       >
-        <Ellipsis size={16} color={colors.textMuted} />
+        <Ellipsis size={REPLY_ACTION_GLYPH_SIZE} color={colors.textMuted} />
       </Pressable>
     </View>
   )
 }
 
 const stylesSheet = themedStyleSheet(() => ({
-  // 32 pt boxes 12 apart: their 44 pt targets meet without overlapping.
+  // 24 pt slots 10 apart, the first on the icon column; their 44 pt targets overlap by 10, split evenly.
   actions: {
     flexDirection: 'row',
-    gap: spacing.md
+    gap: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT
   }
 }))
