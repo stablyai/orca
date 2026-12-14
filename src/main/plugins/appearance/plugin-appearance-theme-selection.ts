@@ -28,7 +28,7 @@ function find<T extends { id: string; pluginKey: string }>(
   return entry
 }
 
-/** Settings for selecting installed static themes; runtime overlays are intentionally absent. */
+/** Settings for selecting installed static themes; runtime overlays cannot be selected. */
 export function preparePluginThemeSelection(
   input: PluginHostParams<'appearance.selectTheme'>,
   themes: PluginInstalledThemes,
@@ -58,7 +58,7 @@ export function preparePluginThemeSelection(
   return {
     mode: app.base,
     settings: input.terminalThemeId
-      ? withTerminalPluginPalettes(settings, update, themes.terminal.staticList())
+      ? withTerminalPluginPalettes(settings, update, themes.terminal.list())
       : update
   }
 }
