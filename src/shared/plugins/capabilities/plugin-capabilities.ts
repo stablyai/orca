@@ -86,7 +86,7 @@ export const PLUGIN_CAPABILITY_DESCRIPTIONS: Record<PluginCapabilityKind, string
   'agent:read': 'Get notified when agent status changes',
   'agent:launch': 'Start and resume agents in your workspaces, local and SSH',
   'agent:control':
-    "Clear or compact your chat agents' conversations, as /clear and /compact do, when they are not busy",
+    "Clear your chat agents' conversations when they are idle, and compact them, as /clear and /compact do; a working chat queues a compact behind its turn",
   'terminal:send':
     'Open terminals, close the ones it opened or that are in your focused workspace, and type and run commands in your terminals, local and SSH',
   'terminal:read': 'Read the output of your terminals, local and SSH',
