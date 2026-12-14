@@ -41,7 +41,7 @@ export function BrowserPageContextMenu({
   /** Overrides what the system browser opens, e.g. an SSH host's localhost through its port forward. */
   externalUrl?: (url: string) => string | null
   /** Opens what externalUrl returned, e.g. through the forward it names. */
-  openExternal?: (url: string) => void
+  openExternal?: (url: string, browserId?: string) => void
 }): React.JSX.Element | null {
   const [contextMenu, setContextMenu] = useState<BrowserPageContextMenuState | null>(null)
   const contextMenuRef = useRef<HTMLDivElement>(null)

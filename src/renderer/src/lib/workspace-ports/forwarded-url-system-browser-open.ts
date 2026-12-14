@@ -13,12 +13,14 @@ import { isEligibleLocalCertificateHost } from '../../../../shared/browser/navig
 export async function openForwardedUrlInSystemBrowser(
   url: string,
   forward: PortForwardEntry,
-  forwardKind: ForwardedUrlOpenRequest['forwardKind']
+  forwardKind: ForwardedUrlOpenRequest['forwardKind'],
+  /** Installed browser picked for this link; absent uses the configured default. */
+  browserId?: string
 ): Promise<string | null> {
   const open = window.api.shell.openForwardedUrl
   try {
     if (!open) {
-      return (await openSystemHttpLinkReportingOutcome(url)) ? url : null
+      return (await openSystemHttpLinkReportingOutcome(url, browserId)) ? url : null
     }
     const result = await open({
       url,
@@ -27,7 +29,8 @@ export async function openForwardedUrlInSystemBrowser(
       forwardId: forward.id,
       localPort: forward.localPort,
       remoteHost: forward.remoteHost,
-      remotePort: forward.remotePort
+      remotePort: forward.remotePort,
+      ...(browserId ? { browserId } : {})
     })
     if (!result.opened) {
       showBrowserOpenFailure(null)
@@ -61,7 +64,8 @@ export async function openForwardedUrlInSystemBrowser(
  *  judged as getSshRoutedOpenableExternalUrl judged it, so only URLs it mapped to a forward match. */
 export function openSshRoutedUrlInSystemBrowser(
   url: string,
-  forwards: readonly PortForwardEntry[]
+  forwards: readonly PortForwardEntry[],
+  browserId?: string
 ): void {
   let parsed: URL
   try {
@@ -74,8 +78,8 @@ export function openSshRoutedUrlInSystemBrowser(
     ? forwards.find((entry) => entry.localPort === port)
     : undefined
   if (forward) {
-    void openForwardedUrlInSystemBrowser(url, forward, 'ssh')
+    void openForwardedUrlInSystemBrowser(url, forward, 'ssh', browserId)
   } else {
-    void openSystemHttpLink(url)
+    void openSystemHttpLink(url, browserId)
   }
 }

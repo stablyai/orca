@@ -36,6 +36,8 @@ import { localFileUriPath, resolveOwnedPathTarget } from './shell-owned-path-tar
 import { inspectLinkedFile } from './linked-file-inspection'
 import { registerShellPathExistenceHandlers } from './shell-path-existence-handlers'
 import { registerShellUncConfirmationHandler } from './shell-unc-confirmation-handler'
+import { openExternalUrl } from '../../external-browsers/open-external-url'
+import type { InstalledBrowser } from '../../../shared/shell/opening/external-browser-types'
 
 const REPO_ICON_IMAGE_MIME_TYPES: Record<string, string> = {
   '.png': 'image/png'
@@ -172,20 +174,18 @@ export function registerShellHandlers(
 
   registerForwardedUrlOpenHandler(ipc)
 
-  ipc.handle('shell:openUrl', (_event, rawUrl: string) => {
-    let parsed: URL
-    try {
-      parsed = new URL(rawUrl)
-    } catch {
-      return
-    }
+  ipc.handle('shell:openUrl', (_event, rawUrl: string, browserId?: unknown) =>
+    openExternalUrl(rawUrl, typeof browserId === 'string' ? { browserId } : {})
+  )
 
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-      return
+  ipc.handle(
+    'shell:listBrowsers',
+    async (_event, options?: { forceRefresh?: boolean }): Promise<InstalledBrowser[]> => {
+      const { listInstalledBrowsers } =
+        await import('../../external-browsers/installed-browser-catalog')
+      return listInstalledBrowsers({ forceRefresh: options?.forceRefresh === true })
     }
-
-    return shell.openExternal(parsed.toString())
-  })
+  )
 
   ipc.handle(
     'shell:openFilePath',

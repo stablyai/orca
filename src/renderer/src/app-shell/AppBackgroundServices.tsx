@@ -1,4 +1,4 @@
-import { Suspense } from 'react'
+import { Suspense, useEffect } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { AgentHibernationGate } from '../lib/agent-session/hibernation/AgentHibernationGate'
 import { AiVaultTabTitleSyncGate } from '../lib/agent-session/history/title-sync/AiVaultTabTitleSyncGate'
@@ -8,6 +8,7 @@ import { SavedHostScopeWidenGate } from '../components/sidebar/worktree-list/lis
 import { MacosTccPromptNoticeHost } from '../hooks/MacosTccPromptNoticeHost'
 import { RemoteHostBrowserControlNoticeHost } from '../components/browser-pane/remote-host-control/RemoteHostBrowserControlNoticeHost'
 import { useAppStore } from '../store/index'
+import { appStoreActions } from '../store/actions'
 import { ActiveWorkspaceSyncGate } from './ActiveWorkspaceSyncGate'
 import { StructuredAgentSessionAttentionBridge } from '../components/native-chat/session/attention/StructuredAgentSessionAttentionBridge'
 import { StructuredAgentSessionStatusBridge } from '../components/native-chat/session/status/StructuredAgentSessionStatusBridge'
@@ -36,6 +37,12 @@ export function AppBackgroundServices(): React.JSX.Element {
   const { hasPairedDevice } = usePairedMobileDevices({ enabled: canPublishAgentList })
   // A Slack-linked bot's colored or dressed mascot is drawn here, from the bots list once anything loads it.
   useBotSlackIcons()
+  // Detect browsers after startup settles; link labels and menus read the cached list.
+  useEffect(() => {
+    if (workspaceSessionReady) {
+      void appStoreActions.loadInstalledBrowsers()
+    }
+  }, [workspaceSessionReady])
 
   return (
     <>

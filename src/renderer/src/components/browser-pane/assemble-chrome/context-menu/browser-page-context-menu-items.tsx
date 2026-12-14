@@ -13,6 +13,12 @@ import {
 import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 import type { BrowserPageContextMenuState } from '../../describe-page/browser-page-types'
 import { BrowserPageExtensionMenuItems } from '../extensions/browser-page-extension-menu-items'
+import {
+  configuredExternalBrowserName,
+  openSystemHttpLink
+} from '@/lib/browser/navigation/http-link-routing'
+import { useLinkMenuInstalledBrowsers } from '@/components/link-actions/ExternalLinkMenuItems'
+import type { InstalledBrowser } from '../../../../../../shared/shell/opening/external-browser-types'
 
 // Programmatic menu focus represents keyboard navigation, so use focus rather than focus-visible.
 const MENU_ITEM_CLASS =
@@ -40,8 +46,8 @@ export type BrowserPageContextMenuActions = {
   openInNewTab: (url: string, activate: boolean) => void
   /** The address the OS browser should open, or null to leave the item out. */
   externalUrl: (url: string) => string | null
-  /** Opens what externalUrl returned; the OS browser as is when left out. */
-  openExternal?: (url: string) => void
+  /** Opens what externalUrl returned, in `browserId` when picked; the OS browser as is when left out. */
+  openExternal?: (url: string, browserId?: string) => void
   /** Left out where the page's downloads, pixels or DevTools are not on this machine. */
   saveImage?: (url: string) => void
   copyImage?: () => void
@@ -74,8 +80,12 @@ function buildMenuSections(
     canGoForward,
     actions,
     onClose,
-    searchEngine
-  }: BrowserPageContextMenuItemsProps & { searchEngine: SearchEngine },
+    searchEngine,
+    installedBrowsers
+  }: BrowserPageContextMenuItemsProps & {
+    searchEngine: SearchEngine
+    installedBrowsers: readonly InstalledBrowser[]
+  },
   t: Translate = translate
 ): MenuItem[][] {
   const { editable, image, linkUrl, pageUrl } = menu
@@ -102,11 +112,18 @@ function buildMenuSections(
       actions.edit(command)
     }
   })
-  const externalItem = (label: string, url: string): MenuItem[] => {
+  const externalItem = (label: string, url: string, browserId?: string): MenuItem[] => {
     const targetUrl = actions.externalUrl(url)
-    const open = actions.openExternal ?? ((target: string) => void window.api.shell.openUrl(target))
-    return targetUrl ? [item(label, () => open(targetUrl))] : []
+    const open =
+      actions.openExternal ??
+      ((target: string, picked?: string) => void openSystemHttpLink(target, picked))
+    return targetUrl ? [item(label, () => open(targetUrl, browserId))] : []
   }
+  const openLinkInLabel = (browser: string): string =>
+    t('auto.components.browser.pane.BrowserPane.openLinkInBrowser', 'Open Link In {{browser}}', {
+      browser
+    })
+  const configuredBrowser = configuredExternalBrowserName()
   const { replaceMisspelling, addWordToDictionary, saveImage, copyImage, inspect } = actions
 
   const sections: MenuItem[][] = []
@@ -169,8 +186,17 @@ function buildMenuSections(
         () => actions.openInNewTab(linkUrl, false)
       ),
       ...externalItem(
-        t('auto.components.browser.pane.BrowserPane.8ce4f6b12e', 'Open Link In Default Browser'),
+        configuredBrowser
+          ? openLinkInLabel(configuredBrowser)
+          : t(
+              'auto.components.browser.pane.BrowserPane.8ce4f6b12e',
+              'Open Link In Default Browser'
+            ),
         linkUrl
+      ),
+      // Chromium lists each installed browser as its own row.
+      ...installedBrowsers.flatMap((browser) =>
+        externalItem(openLinkInLabel(browser.name), linkUrl, browser.id)
       ),
       item(
         t('auto.components.browser.pane.BrowserPane.efb0e8f7f3', 'Copy Link Address'),
@@ -283,7 +309,8 @@ export function BrowserPageContextMenuItems(
 ): React.JSX.Element {
   const t = useTranslate()
   const searchEngine = useAppStore((s) => s.browserDefaultSearchEngine) ?? DEFAULT_SEARCH_ENGINE
-  const sections = buildMenuSections({ ...props, searchEngine }, t)
+  const installedBrowsers = useLinkMenuInstalledBrowsers()
+  const sections = buildMenuSections({ ...props, searchEngine, installedBrowsers }, t)
   const { extensionMenu } = props.menu
   return (
     <>

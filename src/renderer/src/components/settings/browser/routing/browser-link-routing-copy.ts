@@ -16,12 +16,26 @@ export function getBrowserLinkRoutingShortcutLabel(
 export function getBrowserLinkRoutingDescription(
   platform: { isMac: boolean },
   modifierInverts = false,
-  t: Translate = translate
+  t: Translate = translate,
+  externalBrowserName: string | null = null
 ): string {
+  if (modifierInverts && externalBrowserName) {
+    return t(
+      'auto.components.settings.BrowserLinkRoutingSetting.descriptionBaseNamedBrowser',
+      'Open http(s) links from anywhere in Orca in its built-in browser. Sign-in pages still open outside Orca.'
+    )
+  }
   if (modifierInverts) {
     return t(
       'auto.components.settings.BrowserLinkRoutingSetting.descriptionBase',
       'Open http(s) links from anywhere in Orca in its built-in browser. Sign-in pages still open in your system browser.'
+    )
+  }
+  if (externalBrowserName) {
+    return t(
+      'auto.components.settings.BrowserLinkRoutingSetting.descriptionNamedBrowser',
+      'Open http(s) links from anywhere in Orca in its built-in browser. Sign-in pages open outside Orca, and {{shortcut}} always uses {{browser}}.',
+      { shortcut: getBrowserLinkRoutingShortcutLabel(platform, t), browser: externalBrowserName }
     )
   }
   return t(
@@ -34,8 +48,16 @@ export function getBrowserLinkRoutingDescription(
 /** Share destination copy with search, which indexes the alternate title because its routing mode is fixed to false. */
 export function getLinkRoutingModifierTitle(
   openLinksInApp: boolean,
-  t: Translate = translate
+  t: Translate = translate,
+  externalBrowserName: string | null = null
 ): string {
+  if (openLinksInApp && externalBrowserName) {
+    return t(
+      'auto.components.settings.BrowserLinkRoutingModifierSetting.titleNamedBrowser',
+      'Hold Shift to open in {{browser}}',
+      { browser: externalBrowserName }
+    )
+  }
   return openLinksInApp
     ? t(
         'auto.components.settings.BrowserLinkRoutingModifierSetting.titleSystem',
@@ -51,14 +73,30 @@ export function getLinkRoutingModifierTitle(
 export function getLinkRoutingModifierDescription(
   {
     openLinksInApp,
-    isMac
+    isMac,
+    externalBrowserName = null
   }: {
     openLinksInApp: boolean
     isMac: boolean
+    /** Installed browser external opens use; null means the OS default. */
+    externalBrowserName?: string | null
   },
   t: Translate = translate
 ): string {
   const chord = isMac ? '⇧⌘' : 'Shift+Ctrl'
+  if (externalBrowserName) {
+    return openLinksInApp
+      ? t(
+          'auto.components.settings.BrowserLinkRoutingModifierSetting.descriptionNamedBrowserFromOrca',
+          'Links open in Orca, so {{chord}}+click sends one to {{browser}} instead.',
+          { chord, browser: externalBrowserName }
+        )
+      : t(
+          'auto.components.settings.BrowserLinkRoutingModifierSetting.descriptionOrcaFromNamedBrowser',
+          "Links open in {{browser}}. When enabled, {{chord}}+click opens one in Orca's built-in browser instead.",
+          { chord, browser: externalBrowserName }
+        )
+  }
   return openLinksInApp
     ? t(
         'auto.components.settings.BrowserLinkRoutingModifierSetting.descriptionSystem',

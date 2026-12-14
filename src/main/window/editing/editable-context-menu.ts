@@ -210,10 +210,16 @@ export function readContextMenuSpelling(
 export function buildEditableContextMenuTemplate(
   params: Electron.ContextMenuParams,
   webContents: EditableContextMenuWebContents,
-  options?: { tableTarget?: RichMarkdownContextMenuTableTarget | null; plainText?: boolean }
+  options?: {
+    tableTarget?: RichMarkdownContextMenuTableTarget | null
+    plainText?: boolean
+    /** Its menu section, built by the caller that loaded it, goes above the editing items. */
+    linkSection?: Electron.MenuItemConstructorOptions[]
+  }
 ): Electron.MenuItemConstructorOptions[] {
   if (!params.isEditable) {
-    return []
+    // A non-editable rich-editor link, such as a citation, still gets its link section.
+    return options?.linkSection?.filter((item) => item.type !== 'separator') ?? []
   }
 
   const { suggestions, misspelledWord } = readContextMenuSpelling(params)
@@ -248,7 +254,9 @@ export function buildEditableContextMenuTemplate(
       : buildNativeEditMenuTemplate(params, webContents))
   )
 
-  return template
+  return isRichMarkdownSurface && options?.linkSection
+    ? [...options.linkSection, ...template]
+    : template
 }
 
 export function parseRichMarkdownContextMenuTableTarget(

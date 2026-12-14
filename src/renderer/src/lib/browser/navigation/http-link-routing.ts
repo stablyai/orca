@@ -35,6 +35,10 @@ import { opensLinksAsTab } from '../../../../../shared/browser/navigation/browse
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { OpenHttpLinkOptions, WorkspaceHttpLinkBrowserOpener } from './http-link-destinations'
 import { settleHttpLinkBrowserOpen } from './http-link-browser-completion'
+import {
+  resolveInstalledBrowserName,
+  type InstalledBrowser
+} from '../../../../../shared/shell/opening/external-browser-types'
 
 export type HttpLinkSourceOwner =
   | { kind: 'local' }
@@ -55,8 +59,10 @@ export type HttpLinkStoreState = HttpLinkBrowserTabState & {
       | 'openLinksInAppModifierInverts'
       | 'activeRuntimeEnvironmentId'
       | 'localhostWorktreeLabelsEnabled'
+      | 'externalBrowserId'
     >
   > | null
+  installedBrowsers?: readonly InstalledBrowser[] | null
   setActiveWorktree: (worktreeId: string, executionHostId?: ExecutionHostId) => void
   activeWorktreeId?: string | null
   activeWorkspaceExecutionHostId?: ExecutionHostId | null
@@ -129,16 +135,28 @@ export function canHttpLinkOpenInSourceGroup(
   return state ? canOpenLinkInSourceGroup(state, workspaceId, sourceTabId) : false
 }
 
-/** The one renderer route to the system browser for an address already resolved for it. */
-export async function openSystemHttpLink(url: string): Promise<void> {
-  await openSystemHttpLinkReportingOutcome(url)
+/** The configured external browser's name, or null when links use the OS default. */
+export function configuredExternalBrowserName(): string | null {
+  const state = storeAccessor?.()
+  return resolveInstalledBrowserName(state?.settings?.externalBrowserId, state?.installedBrowsers)
+}
+
+/** The one renderer route to the system browser for an address already resolved for it.
+ *  `browserId` picks an installed browser; without it main uses the configured default. */
+export async function openSystemHttpLink(url: string, browserId?: string): Promise<void> {
+  await openSystemHttpLinkReportingOutcome(url, browserId)
 }
 
 /** openSystemHttpLink for a caller that reports success: false when the launch failed, which it
  *  has already reported. */
-export async function openSystemHttpLinkReportingOutcome(url: string): Promise<boolean> {
+export async function openSystemHttpLinkReportingOutcome(
+  url: string,
+  browserId?: string
+): Promise<boolean> {
+  // Only a picked browser travels, so the OS-default call keeps its one-argument form.
+  const args: [url: string, browserId?: string] = browserId ? [url, browserId] : [url]
   try {
-    await window.api.shell.openUrl(url)
+    await window.api.shell.openUrl(...args)
     return true
   } catch {
     showBrowserOpenFailure(null)
@@ -171,7 +189,8 @@ function executeHttpLink(
   if (opts.linkContext?.isCurrentRequest?.() === false) {
     return 'none'
   }
-  const { worktreeId, allowRemoteInApp, forceSystemBrowser, forceInApp, sourceOwner } = opts
+  const { worktreeId, allowRemoteInApp, forceSystemBrowser, forceInApp, sourceOwner, browserId } =
+    opts
   if (sourceOwner?.kind === 'unknown') {
     return 'none'
   }
@@ -290,32 +309,11 @@ function executeHttpLink(
   if (localhostRoute) {
     void openLabeledLocalhostLink(url, localhostRoute, (labeledUrl) => {
       if (opts.linkContext?.isCurrentRequest?.() !== false) {
-        void openSystemHttpLink(labeledUrl)
+        void openSystemHttpLink(labeledUrl, browserId)
       }
     })
   } else {
-    openOwnedSystemHttpLink(url, effectiveSourceOwner, worktreeId, openSystemHttpLink)
+    openOwnedSystemHttpLink(url, effectiveSourceOwner, worktreeId, openSystemHttpLink, browserId)
   }
   return 'system-browser'
-}
-
-export async function resolveLocalhostHttpLinkDisplayUrl(
-  url: string,
-  sourceOwner?: HttpLinkSourceOwner
-): Promise<string | null> {
-  const state = storeAccessor?.()
-  if (!state) {
-    return null
-  }
-  // Resolve hover and click through the same route so remote loopback cannot borrow a local workspace label.
-  const localhostRoute = localhostLabelRouteForHttpLink(url, state, sourceOwner)
-  if (!localhostRoute) {
-    return null
-  }
-  try {
-    const result = await window.api.localhostWorktreeLabels.register(localhostRoute)
-    return result.url
-  } catch {
-    return null
-  }
 }

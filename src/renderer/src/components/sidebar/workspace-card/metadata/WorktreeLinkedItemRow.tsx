@@ -97,6 +97,8 @@ export function WorktreeLinkedItemRow({
             variant="ghost"
             size="icon-xs"
             aria-label={t('workspace.links.openItem', 'Open {{label}}', { label })}
+            data-orca-external-url={item.url}
+            data-orca-link-worktree-id={workspace?.id}
             onClick={(event) =>
               openAppHttpLink(item.url ?? '', { worktreeId: workspace?.id, event })
             }

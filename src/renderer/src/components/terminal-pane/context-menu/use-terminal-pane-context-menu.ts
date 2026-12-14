@@ -10,6 +10,7 @@ import { createTerminalPaneMenuQuickCommand } from '../quick-commands/create-ter
 import { createTerminalPaneMenuTitleActions } from '../titles/create-terminal-pane-menu-title-actions'
 import { useCallback, useRef } from 'react'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
+import type { ExternalLinkMenuTarget } from '@/components/link-actions/external-link-menu-model'
 import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 import { useTerminalPaneSplitActions } from '../layout/split/use-terminal-pane-split-actions'
 import { useTerminalContextMenuTrigger } from './use-terminal-context-menu-trigger'
@@ -20,6 +21,7 @@ type TerminalMenuState = {
   open: boolean
   setOpen: React.Dispatch<React.SetStateAction<boolean>>
   point: { x: number; y: number }
+  linkTarget: ExternalLinkMenuTarget | null
   menuOpenedAtRef: React.RefObject<number>
   paneCount: number
   menuPaneId: number | null
@@ -101,6 +103,7 @@ export function useTerminalPaneContextMenu({
     open,
     setOpen,
     point,
+    linkTarget,
     menuOpenedAtRef,
     onContextMenuCapture,
     onMouseDownCapture,
@@ -109,6 +112,8 @@ export function useTerminalPaneContextMenu({
     managerRef,
     containerRef,
     contextPaneIdRef,
+    paneTransportsRef,
+    worktreeId,
     rightClickToPaste,
     pasteResolvedPane
   })
@@ -206,6 +211,7 @@ export function useTerminalPaneContextMenu({
     open,
     setOpen,
     point,
+    linkTarget,
     menuOpenedAtRef,
     paneCount,
     menuPaneId,

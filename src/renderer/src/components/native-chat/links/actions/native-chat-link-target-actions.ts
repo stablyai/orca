@@ -1,6 +1,7 @@
 import {
   buildHttpLinkActions,
   httpLinkActionDestinationsFor,
+  openRoutedHttpLink,
   type HttpLinkActionDestinations
 } from '@/lib/browser/navigation/http-link-destinations'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
@@ -69,11 +70,16 @@ export function nativeChatFileLinkActions(
   )
 }
 
+export type NativeChatLinkActions = FileLinkActions & {
+  /** Opens a web link in a picked installed browser; absent where routing cannot open it. */
+  openInBrowser?: (browserId: string) => void
+}
+
 export function nativeChatLinkActions(
   href: string,
   context: NativeChatFileLinkContext | null,
   t?: Translate
-): FileLinkActions | null {
+): NativeChatLinkActions | null {
   if (!context) {
     return null
   }
@@ -90,9 +96,22 @@ export function nativeChatLinkActions(
     context.worktreeId,
     route.url
   )
+  const { sourceOwner } = routing
   return {
     destination: route.url,
     kind: 'url',
+    // Routing refuses an unknown owner, so its browser rows would do nothing.
+    ...(sourceOwner.kind === 'unknown'
+      ? {}
+      : {
+          openInBrowser: (browserId: string) =>
+            openRoutedHttpLink(route.url, {
+              worktreeId: context.worktreeId,
+              sourceOwner,
+              forceDestination: 'system',
+              browserId
+            })
+        }),
     ...buildHttpLinkActions(
       routing.destinations,
       (destination) =>

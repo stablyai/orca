@@ -32,6 +32,7 @@ import { registerNotificationHandlers } from '../notifications/notifications'
 import { setAgentBrowserBridgeRef, registerBrowserHandlers } from '../browser/browser'
 import { registerSessionHandlers } from '../session'
 import { registerSettingsHandlers } from '../settings/settings'
+import { setExternalBrowserSettingsReader } from '../../external-browsers/open-external-url'
 import { installFloatingWorkspaceKeybindingSync } from '../../keybindings/floating-workspace-keybinding-sync'
 import {
   registerLazySkillDeleteIpcHandlers,
@@ -135,6 +136,7 @@ export async function registerCoreHandlers(
     registerStatsHandlers(stats)
     registerNotificationHandlers(store, runtime)
     registerSettingsHandlers(store, agentAwakeService)
+    setExternalBrowserSettingsReader(() => store.getSettings())
     registerAgentCliAutoUpdate(runtime)
     registerDesktopReceipts(runtime)
     registerLazySkillsHandlers(store, runtime)

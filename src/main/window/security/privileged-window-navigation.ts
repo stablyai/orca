@@ -1,5 +1,7 @@
 import { shell, type WebContents } from 'electron'
 import { normalizeExternalBrowserUrl } from '../../../shared/browser/navigation/browser-url'
+import { openExternalUrl } from '../../external-browsers/open-external-url'
+import { parseHttpUrl } from '../../../shared/shell/opening/external-browser-types'
 import { isRendererDocumentNavigation } from './renderer-document-navigation'
 
 // Allow only Orca's plain support address (no query string, headers, or other recipients).
@@ -13,12 +15,17 @@ export function normalizePrivilegedExternalUrl(rawUrl: string): string | null {
   return normalizeExternalBrowserUrl(rawUrl)
 }
 
+// Web links follow the configured browser; the support mailto stays with the OS handler.
+function openPrivilegedExternalUrl(externalUrl: string): void {
+  void (parseHttpUrl(externalUrl) ? openExternalUrl(externalUrl) : shell.openExternal(externalUrl))
+}
+
 /** Keep remote documents from inheriting an Orca window's privileged preload. */
 export function installPrivilegedWindowNavigationPolicy(contents: WebContents): void {
   contents.setWindowOpenHandler(({ url }) => {
     const externalUrl = normalizePrivilegedExternalUrl(url)
     if (externalUrl) {
-      void shell.openExternal(externalUrl)
+      openPrivilegedExternalUrl(externalUrl)
     }
     return { action: 'deny' }
   })
@@ -30,7 +37,7 @@ export function installPrivilegedWindowNavigationPolicy(contents: WebContents): 
     }
     const externalUrl = normalizePrivilegedExternalUrl(url)
     if (externalUrl) {
-      void shell.openExternal(externalUrl)
+      openPrivilegedExternalUrl(externalUrl)
     }
     event.preventDefault()
   })

@@ -35,6 +35,7 @@ import {
   recordHostModelCatalogSnapshot,
   resetHostModelCatalogSnapshotsForTests
 } from '../../native-chat/model-catalogs/host-model-catalog-snapshots'
+import { SYSTEM_DEFAULT_BROWSER_ID } from '../../../../../shared/shell/opening/external-browser-types'
 
 const openUrl = vi.fn<() => Promise<void>>()
 let seq = 0
@@ -71,13 +72,13 @@ it('skips shell.openUrl only on local desktop when the host opened the browser',
   expect(openUrl).not.toHaveBeenCalled()
 
   await startWaiting(local)
-  expect(openUrl).toHaveBeenCalledExactlyOnceWith(URL)
+  expect(openUrl).toHaveBeenCalledExactlyOnceWith(URL, SYSTEM_DEFAULT_BROWSER_ID)
 
   await startWaiting(remote, { hostOpenedBrowser: true })
-  expect(openUrl).toHaveBeenCalledExactlyOnceWith(URL)
+  expect(openUrl).toHaveBeenCalledExactlyOnceWith(URL, SYSTEM_DEFAULT_BROWSER_ID)
 
   await startWaiting(local, { hostOpenedBrowser: true, webClient: true })
-  expect(openUrl).toHaveBeenCalledExactlyOnceWith(URL)
+  expect(openUrl).toHaveBeenCalledExactlyOnceWith(URL, SYSTEM_DEFAULT_BROWSER_ID)
 })
 
 it('bumps authVersion and forgets cached Antigravity catalogs on settled sign-in or auth change only', async () => {

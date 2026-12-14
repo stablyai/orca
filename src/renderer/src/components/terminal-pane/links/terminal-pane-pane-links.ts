@@ -42,6 +42,7 @@ import {
   setPrimarySelectionText
 } from '@/lib/clipboard/primary-selection/primary-selection'
 import { formatTerminalUrlTooltip } from './terminal-url-tooltip'
+import { setHoveredTerminalOscLink } from './terminal-osc-link-hover'
 import { terminalSelectionExceedsPrimaryLimit } from '../input/selection/terminal-primary-selection-limit'
 import { seedStartupSessionRestoredBanner } from '../session-restore/session-restored-banner-pane-state'
 
@@ -219,7 +220,8 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
         pane.terminal.clearSelection()
       }
     },
-    hover: (_event, text) => {
+    hover: (_event, text, range) => {
+      setHoveredTerminalOscLink(pane.terminal, { uri: text, range })
       refreshLocalHostnameForLink(text)
       oscTooltipHoverToken += 1
       const hoverToken = oscTooltipHoverToken
@@ -235,6 +237,7 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
       )
     },
     leave: () => {
+      setHoveredTerminalOscLink(pane.terminal, null)
       oscTooltipHoverToken += 1
       pane.linkTooltip.style.display = 'none'
     }

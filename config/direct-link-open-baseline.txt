@@ -9,7 +9,6 @@
 1 src/renderer/src/components/bots/composio/composio-client.ts
 1 src/renderer/src/components/bots/google/google-connect-client.ts
 1 src/renderer/src/components/browser-pane/assemble-chrome/browser-page-viewport-overlays.tsx
-1 src/renderer/src/components/browser-pane/assemble-chrome/context-menu/browser-page-context-menu-items.tsx
 1 src/renderer/src/components/browser-pane/navigate/client-hosted-browser-load-failure.tsx
 1 src/renderer/src/components/browser-pane/stream-remote/remote-browser-page-viewport.tsx
 1 src/renderer/src/components/integrations/source-control/bitbucket-credentials-dialog.tsx

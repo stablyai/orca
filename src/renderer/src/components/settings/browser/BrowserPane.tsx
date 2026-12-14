@@ -5,7 +5,6 @@ import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/v
 import { useAppStore } from '../../../store/index'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { getCachedBrowserPaneSearchEntries } from './browser-pane-search'
-import { getBrowserLinkRoutingDescription } from './routing/browser-link-routing-copy'
 import { getBrowserUsePaneSearchEntries } from './use/browser-use-search'
 import { BrowserHomePageSetting } from './BrowserHomePageSetting'
 import { BrowserDefaultZoomSetting } from './BrowserDefaultZoomSetting'
@@ -137,11 +136,6 @@ export function BrowserPane({
     matchesSettingsSearch(searchQuery, [getBrowserMemorySaverSearchEntry()])
   const showBrowserUse = matchesSettingsSearch(searchQuery, getBrowserUsePaneSearchEntries())
   const isMac = isMacUserAgent()
-  const linkRoutingDescription = getBrowserLinkRoutingDescription(
-    { isMac },
-    settings.openLinksInAppModifierInverts === true,
-    t
-  )
   const hostLabelOverrides = useMemo(() => getHostDisplayLabelOverrides(settings), [settings])
   const browserSessionHostOptions = useMemo(
     () =>
@@ -302,7 +296,6 @@ export function BrowserPane({
           {showLinkRouting ? (
             <BrowserLinkRoutingSetting
               settings={settings}
-              linkRoutingDescription={linkRoutingDescription}
               isMac={isMac}
               updateSettings={updateSettings}
             />

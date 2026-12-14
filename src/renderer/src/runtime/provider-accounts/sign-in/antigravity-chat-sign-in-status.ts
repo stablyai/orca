@@ -6,6 +6,7 @@ import type {
   AntigravityChatSignInStatus
 } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { SYSTEM_DEFAULT_BROWSER_ID } from '../../../../../shared/shell/opening/external-browser-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { onRuntimeEnvironmentsRetired } from '../../rpc/environment-revisions/runtime-environment-revision'
 import { forgetHostModelCatalogSnapshots } from '../../native-chat/model-catalogs/host-model-catalog-snapshots'
@@ -162,7 +163,8 @@ function openStartedLinks(): void {
       if (local.owner.kind === 'local' && !isWebClientLocation() && flow.hostOpenedBrowser) {
         continue
       }
-      void window.api.shell.openUrl(flow.url).catch(() => {
+      // Sign-in stays in the OS default browser, where the user's account session lives.
+      void window.api.shell.openUrl(flow.url, SYSTEM_DEFAULT_BROWSER_ID).catch(() => {
         if (flowOf(local.owner)?.flowId === flowId) {
           note(local, { openFailed: true })
         }

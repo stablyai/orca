@@ -11,6 +11,8 @@ import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import { forwardedUrlForRemoteUrl } from '@/lib/workspace-ports/workspace-port-urls'
 import type { PortForwardEntry } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import { browserFileUrlToAbsolutePath } from './browser-artifact-upload'
+import { openSshRoutedUrlInSystemBrowser } from '@/lib/workspace-ports/forwarded-url-system-browser-open'
+import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import type { BrowserTabPageState } from './browser-page-types'
 
 /** A blank tab shows an empty bar, so typing never merges into placeholder text. */
@@ -55,12 +57,17 @@ export function getSshRoutedOpenableExternalUrl(
 
 export function createBrowserPageExternalOpeners(
   sshRouted: boolean,
-  sshPortForwards: readonly PortForwardEntry[],
-  openExternalUrl: (url: string) => void
+  sshPortForwards: readonly PortForwardEntry[]
 ): {
   sshRoutedExternalUrl: ((url: string) => string | null) | undefined
   resolveOpenExternal: (url: string) => (() => void) | null
+  /** Opens in `browserId` when picked; an SSH-routed page's localhost goes through its forward. */
+  openExternalUrl: (url: string, browserId?: string) => void
 } {
+  const openExternalUrl = (url: string, browserId?: string): void =>
+    sshRouted
+      ? openSshRoutedUrlInSystemBrowser(url, sshPortForwards, browserId)
+      : void openSystemHttpLink(url, browserId)
   const sshRoutedExternalUrl = sshRouted
     ? (url: string) => getSshRoutedOpenableExternalUrl(url, sshPortForwards)
     : undefined
@@ -68,7 +75,7 @@ export function createBrowserPageExternalOpeners(
     const resolved = (sshRoutedExternalUrl ?? getOpenableExternalUrl)(url)
     return resolved ? () => openExternalUrl(resolved) : null
   }
-  return { sshRoutedExternalUrl, resolveOpenExternal }
+  return { sshRoutedExternalUrl, resolveOpenExternal, openExternalUrl }
 }
 
 export function retryBrowserTabLoad(

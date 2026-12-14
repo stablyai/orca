@@ -24,6 +24,8 @@ export type OpenAppHttpLinkOptions = {
   forceInApp?: boolean
   /** Explicit destination override when a surface bypasses the link setting. */
   destination?: 'orca' | 'system'
+  /** Installed browser for an explicit system open; absent uses the configured default. */
+  browserId?: string
   /** The link comes from this computer (a plugin), so it stays off remote workspace browsers. */
   localSource?: boolean
 }
@@ -53,7 +55,8 @@ export function openAppHttpLink(
     return openOwnedHttpLink(url, {
       worktreeId: host?.worktreeId ?? null,
       sourceOwner: host?.owner ?? LOCAL_OWNER,
-      forceSystemBrowser: true
+      forceSystemBrowser: true,
+      ...(options.browserId ? { browserId: options.browserId } : {})
     })
   }
   if (options.destination === 'orca') {
@@ -76,6 +79,25 @@ export function openAppHttpLink(
 
 const LOCAL_OWNER: HttpLinkSourceOwner = { kind: 'local' }
 
+/** Whether openAppHttpLink's 'orca' destination has a workspace browser to open in. */
+export function canOpenAppHttpLinkInOrca(worktreeId?: string | null): boolean {
+  const state = appStateAccessor?.()
+  const hostWorktreeId = worktreeId || state?.activeWorktreeId
+  return Boolean(state && hostWorktreeId && resolveBrowserHost(state, hostWorktreeId, false))
+}
+
+/** Whether a workspace's browser can host a link from this owner. */
+export function canWorkspaceBrowserHostLink(
+  state: AppState,
+  worktreeId: string,
+  owner: HttpLinkSourceOwner
+): boolean {
+  return owner.kind === 'local'
+    ? getWorkspaceClientCreationActionPolicy(state, worktreeId)['managed-browser'].state ===
+        'enabled'
+    : canOpenRemoteLinkInWorkspaceBrowser(state, worktreeId, owner)
+}
+
 /** The workspace's browser hosts the link under its own owner; without one, the system browser does. */
 function resolveBrowserHost(
   state: AppState,
@@ -88,12 +110,7 @@ function resolveBrowserHost(
   if (localSource && owner.kind !== 'local') {
     return null
   }
-  const canHost =
-    owner.kind === 'local'
-      ? getWorkspaceClientCreationActionPolicy(state, worktreeId)['managed-browser'].state ===
-        'enabled'
-      : canOpenRemoteLinkInWorkspaceBrowser(state, worktreeId, owner)
-  return canHost ? { worktreeId, owner } : null
+  return canWorkspaceBrowserHostLink(state, worktreeId, owner) ? { worktreeId, owner } : null
 }
 
 type AppHttpLinkAnchorClick = AppHttpLinkClick &

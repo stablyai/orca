@@ -157,6 +157,7 @@ export function GitHubItemDialogIssueHeader({
                 <Button
                   variant="ghost"
                   size="icon-sm"
+                  data-orca-external-url={workItem.url}
                   onClick={(event) => openAppHttpLink(workItem.url, { event })}
                   aria-label={t('auto.components.GitHubItemDialog.3fdf777817', 'Open on GitHub')}
                 >

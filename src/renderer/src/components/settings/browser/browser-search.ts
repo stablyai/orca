@@ -114,7 +114,21 @@ export function getBrowserPaneSearchEntries(
         platform.isMac ? 'cmd' : 'ctrl',
         ...translateSearchKeyword('auto.components.settings.browser.search.68d1db8929', 'markdown'),
         ...translateSearchKeyword('auto.components.settings.browser.search.8dd4805991', 'file'),
-        ...translateSearchKeyword('auto.components.settings.browser.search.a7a07d5415', 'editor')
+        ...translateSearchKeyword('auto.components.settings.browser.search.a7a07d5415', 'editor'),
+        ...translateSearchKeyword(
+          'auto.components.settings.browser.search.linkRouting.defaultBrowser',
+          'default browser'
+        ),
+        ...translateSearchKeyword('auto.components.settings.browser.search.75a0d435b7', 'chrome'),
+        ...translateSearchKeyword('auto.components.settings.browser.search.533a253deb', 'edge'),
+        ...translateSearchKeyword(
+          'auto.components.settings.browser.search.linkRouting.firefox',
+          'firefox'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.browser.search.linkRouting.safari',
+          'safari'
+        )
       ]
     },
     {

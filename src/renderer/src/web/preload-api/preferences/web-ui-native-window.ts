@@ -25,6 +25,7 @@ export function createWebUiNativeWindowApi() {
     syncWindowChrome: () => {},
     setMarkdownEditorFocused: () => {},
     setRichMarkdownContextMenuTarget: () => {},
+    setRichMarkdownContextMenuLinkTarget: () => {},
     markPlainTextContextMenuTarget: () => {},
     setTerminalInputFocused: () => {},
     setFloatingFocus: () => {},

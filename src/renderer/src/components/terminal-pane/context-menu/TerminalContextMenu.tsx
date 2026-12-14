@@ -42,12 +42,16 @@ import { TerminalQuickCommandsSubmenu } from '../quick-commands/TerminalQuickCom
 import { AddToChatSubmenu } from '../../native-chat/selection-quotes/AddToChatMenu'
 import type { TerminalPaneAgentIdCopy } from './terminal-pane-context-menu-types'
 import { CopyOrcaIdMenuItem } from '../../native-chat/pane/actions/NativeChatCopyOrcaSessionIdMenuItem'
+import { ExternalLinkMenuItems } from '@/components/link-actions/ExternalLinkMenuItems'
+import type { ExternalLinkMenuTarget } from '@/components/link-actions/external-link-menu-model'
 
 type TerminalContextMenuProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   menuPoint: { x: number; y: number }
   menuOpenedAtRef: React.RefObject<number>
+  /** The web link under the pointer when the menu opened; null off a link. */
+  linkTarget: ExternalLinkMenuTarget | null
   canClosePane: boolean
   closePaneLabel: string
   canExpandPane: boolean
@@ -156,6 +160,7 @@ export default function TerminalContextMenu(props: TerminalContextMenuProps): Re
 // Build menu rows only when Radix mounts the open content, after terminal activation.
 function TerminalContextMenuItems({
   onOpenChange,
+  linkTarget,
   canClosePane,
   closePaneLabel,
   canExpandPane,
@@ -221,6 +226,12 @@ function TerminalContextMenuItems({
   const showClearPaneTitleShortcut = shortcuts.clearPaneTitle !== 'Unassigned'
   return (
     <>
+      {linkTarget ? (
+        <>
+          <ExternalLinkMenuItems target={linkTarget} />
+          <DropdownMenuSeparator />
+        </>
+      ) : null}
       <DropdownMenuItem onSelect={onCopy}>
         <Copy />
         {t('auto.components.terminal.pane.TerminalContextMenu.f3eeb1de13', 'Copy')}

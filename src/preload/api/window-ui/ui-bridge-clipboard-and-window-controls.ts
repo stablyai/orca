@@ -5,8 +5,10 @@ import { ipcRenderer, webFrame } from 'electron'
 import {
   richMarkdownContextMenuCommandChannel,
   richMarkdownContextMenuTargetChannel,
+  richMarkdownContextMenuLinkTargetChannel,
   plainTextContextMenuTargetChannel,
   type RichMarkdownContextMenuCommandPayload,
+  type RichMarkdownContextMenuLinkTarget,
   type RichMarkdownContextMenuTableTarget
 } from '../../../shared/editor/markdown/rich-markdown-context-menu'
 import type { RuntimeNavigationTarget } from '../../../shared/remote-runtime/session-graph/runtime-navigation'
@@ -190,6 +192,11 @@ export const uiClipboardAndWindowControlsApi = {
   },
   setRichMarkdownContextMenuTarget: (target: RichMarkdownContextMenuTableTarget | null): void => {
     ipcRenderer.send(richMarkdownContextMenuTargetChannel, target)
+  },
+  setRichMarkdownContextMenuLinkTarget: (
+    target: RichMarkdownContextMenuLinkTarget | null
+  ): void => {
+    ipcRenderer.send(richMarkdownContextMenuLinkTargetChannel, target)
   },
   markPlainTextContextMenuTarget: (): void => {
     ipcRenderer.send(plainTextContextMenuTargetChannel)

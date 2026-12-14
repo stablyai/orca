@@ -9,6 +9,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
 import { CrashReportDialog } from '../components/crash-report/CrashReportDialog'
 import { MarkdownTemplatePicker } from '../components/editor/markdown/documents/MarkdownTemplatePicker'
+import { GlobalExternalLinkContextMenu } from '../components/link-actions/GlobalExternalLinkContextMenu'
 import RecentTabSwitcher from '../components/tab-bar/recent-switcher/RecentTabSwitcher'
 import { SkillFreshnessUpdateDialogHost } from '../components/skills/freshness/SkillFreshnessUpdateDialogHost'
 import { StarNagAgentValueMomentObserver } from '../components/star-nag/StarNagAgentValueMomentObserver'
@@ -319,6 +320,9 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
           </ModalBoundary>
         </Suspense>
       ) : null}
+      <OverlayBoundary boundaryId="overlay.external-link-menu">
+        <GlobalExternalLinkContextMenu />
+      </OverlayBoundary>
       <ModalBoundary boundaryId="modal.markdown-template-picker" resetKey={activeModal}>
         <MarkdownTemplatePicker />
       </ModalBoundary>

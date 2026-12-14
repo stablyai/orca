@@ -4106,7 +4106,8 @@
             "otherMachine": "Couldn't forward port {{port}}: this workspace doesn't run on {{host}} itself.",
             "useSshPorts": "Couldn't forward port {{port}} from {{host}}. Forward it in Ports, then try again.",
             "restoredMoved": "Forwarded port {{port}} from {{host}} to localhost:{{localPort}}",
-            "restoredMovedReason": "localhost:{{previousPort}} is in use on this computer."
+            "restoredMovedReason": "localhost:{{previousPort}} is in use on this computer.",
+            "openedAddress": "Opened {{address}}."
           },
           "forwardedUrl": {
             "openedIpv4": "Opened 127.0.0.1:{{port}} instead of localhost",
@@ -12979,7 +12980,12 @@
             "5a70844e54": "Default search engine",
             "f1da035bcb": "Session & cookies",
             "f6de9e25a0": "Default zoom",
-            "1c2aff8f82": "Default home page"
+            "1c2aff8f82": "Default home page",
+            "linkRouting": {
+              "defaultBrowser": "default browser",
+              "firefox": "firefox",
+              "safari": "safari"
+            }
           },
           "use": {
             "search": {
@@ -14956,13 +14962,21 @@
           "description": "Open http(s) links from anywhere in Orca in its built-in browser. Sign-in pages and {{shortcut}} always use your system browser.",
           "descriptionBase": "Open http(s) links from anywhere in Orca in its built-in browser. Sign-in pages still open in your system browser.",
           "shortcutMac": "⇧⌘-click",
-          "shortcutOther": "Shift+Ctrl+click"
+          "shortcutOther": "Shift+Ctrl+click",
+          "loadingBrowsers": "Loading browsers…",
+          "systemDefaultBrowser": "System default browser",
+          "unavailableBrowser": "Unavailable browser (using system default)",
+          "descriptionNamedBrowser": "Open http(s) links from anywhere in Orca in its built-in browser. Sign-in pages open outside Orca, and {{shortcut}} always uses {{browser}}.",
+          "descriptionBaseNamedBrowser": "Open http(s) links from anywhere in Orca in its built-in browser. Sign-in pages still open outside Orca."
         },
         "BrowserLinkRoutingModifierSetting": {
           "titleSystem": "Hold Shift to open in your web browser",
           "titleOrca": "Hold Shift to open in Orca",
           "descriptionSystem": "Links open in Orca, so {{chord}}+click sends one to your system browser instead.",
-          "descriptionOrca": "Links open in your system browser. When enabled, {{chord}}+click opens one in Orca's built-in browser instead."
+          "descriptionOrca": "Links open in your system browser. When enabled, {{chord}}+click opens one in Orca's built-in browser instead.",
+          "titleNamedBrowser": "Hold Shift to open in {{browser}}",
+          "descriptionNamedBrowserFromOrca": "Links open in Orca, so {{chord}}+click sends one to {{browser}} instead.",
+          "descriptionOrcaFromNamedBrowser": "Links open in {{browser}}. When enabled, {{chord}}+click opens one in Orca's built-in browser instead."
         },
         "BrowserLinkRoutingBackgroundSetting": {
           "title": "Open links in the background",
@@ -20916,7 +20930,8 @@
             "devToolsClose": "Close DevTools",
             "e852e20cea": "Copied — press S to screenshot, or select another element",
             "074f0ed10b": "{{value0}} annotation ready. Select another element or copy all feedback.",
-            "a2164a6e5a": "{{value0}} annotations ready. Select another element or copy all feedback."
+            "a2164a6e5a": "{{value0}} annotations ready. Select another element or copy all feedback.",
+            "openLinkInBrowser": "Open Link In {{browser}}"
           },
           "BrowserToolbarMenu": {
             "429ef481f9": "Cancel",
@@ -26728,6 +26743,10 @@
       "web": {
         "pairFromTerminal": "To pair a phone with this server, open a terminal and run `orca pair --mobile`."
       }
+    },
+    "linkActions": {
+      "openInBrowser": "Open in {{browser}}",
+      "openInSubmenu": "Open in"
     }
   },
   "dashboardPopout": {

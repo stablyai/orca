@@ -8,6 +8,7 @@ import type {
 import type { TitleBarOverlayColors } from '../../../shared/app-lifecycle/windows/title-bar-overlay-colors'
 import type {
   RichMarkdownContextMenuCommandPayload,
+  RichMarkdownContextMenuLinkTarget,
   RichMarkdownContextMenuTableTarget
 } from '../../../shared/editor/markdown/rich-markdown-context-menu'
 
@@ -73,6 +74,7 @@ export type UiWindowApi = {
   syncWindowChrome: (zoomFactor: number, colors?: TitleBarOverlayColors) => void
   setMarkdownEditorFocused: (focused: boolean) => void
   setRichMarkdownContextMenuTarget: (target: RichMarkdownContextMenuTableTarget | null) => void
+  setRichMarkdownContextMenuLinkTarget: (target: RichMarkdownContextMenuLinkTarget | null) => void
   markPlainTextContextMenuTarget: () => void
   setTerminalInputFocused: (focused: boolean) => void
   setFloatingFocus: (state: { panelFocused: boolean; terminalFocused: boolean }) => void

@@ -1,6 +1,7 @@
-import { ipcMain, shell } from 'electron'
+import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { systemBrowserUrlForForward } from '../../ports/forwarded-url-system-browser'
+import { openExternalUrl } from '../../external-browsers/open-external-url'
 import {
   isForwardedUrlOpenRequest,
   type ForwardedUrlOpenResult
@@ -18,7 +19,7 @@ export function registerForwardedUrlOpenHandler(ipc: IpcHandleRegistrar = ipcMai
         return { opened: false }
       }
       const url = target.url.toString()
-      await shell.openExternal(url)
+      await openExternalUrl(url, request.browserId ? { browserId: request.browserId } : {})
       return { opened: true, url, movedToIpv4: target.movedToIpv4 }
     }
   )

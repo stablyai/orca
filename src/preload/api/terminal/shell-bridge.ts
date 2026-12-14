@@ -14,6 +14,7 @@ import type {
   ForwardedUrlOpenRequest,
   ForwardedUrlOpenResult
 } from '../../../shared/workspace/ports/forwarded-url-open'
+import type { InstalledBrowser } from '../../../shared/shell/opening/external-browser-types'
 
 export const shellApi = {
   openPath: (path: string, ownerHostId: ExecutionHostId): Promise<void> =>
@@ -30,7 +31,11 @@ export const shellApi = {
   ): Promise<ShellOpenExternalEditorResult> =>
     ipcRenderer.invoke('shell:openInExternalEditor', request),
 
-  openUrl: (url: string): Promise<void> => ipcRenderer.invoke('shell:openUrl', url),
+  openUrl: (url: string, browserId?: string): Promise<void> =>
+    ipcRenderer.invoke('shell:openUrl', url, browserId),
+
+  listBrowsers: (options?: { forceRefresh?: boolean }): Promise<InstalledBrowser[]> =>
+    ipcRenderer.invoke('shell:listBrowsers', options),
 
   openForwardedUrl: (request: ForwardedUrlOpenRequest): Promise<ForwardedUrlOpenResult> =>
     ipcRenderer.invoke('shell:openForwardedUrl', request),

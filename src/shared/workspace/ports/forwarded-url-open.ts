@@ -9,6 +9,8 @@ export type ForwardedUrlOpenRequest = {
   localPort: number
   remoteHost: string
   remotePort: number
+  /** Installed browser picked for this link; absent uses the configured default. */
+  browserId?: string
 }
 
 export type ForwardedUrlOpenResult =
@@ -32,6 +34,9 @@ export function isForwardedUrlOpenRequest(value: unknown): value is ForwardedUrl
     'remoteHost' in value &&
     typeof value.remoteHost === 'string' &&
     'remotePort' in value &&
-    Number.isInteger(value.remotePort)
+    Number.isInteger(value.remotePort) &&
+    (!('browserId' in value) ||
+      value.browserId === undefined ||
+      typeof value.browserId === 'string')
   )
 }

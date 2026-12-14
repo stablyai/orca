@@ -11,6 +11,7 @@ import { useEditorScrollRestore } from '../viewport/useEditorScrollRestore'
 import { useRichMarkdownViewport } from '../viewport/useRichMarkdownViewport'
 import { useModifierHeldClass } from '../viewport/useModifierHeldClass'
 import { useRichMarkdownTableOfContents } from '../viewport/use-rich-markdown-table-of-contents'
+import { useRichMarkdownLinkContextMenu } from '../links/use-rich-markdown-link-context-menu'
 import { RichMarkdownEditorSurface } from './RichMarkdownEditorSurface'
 import { useRichMarkdownEditorInstance } from './useRichMarkdownEditorInstance'
 import { useRichMarkdownMenuController } from '../commands/useRichMarkdownMenuController'
@@ -21,6 +22,7 @@ import { useRichMarkdownReviewController } from '../review/useRichMarkdownReview
 import { useRichMarkdownReviewEditorEffects } from '../review/useRichMarkdownReviewEditorEffects'
 import {
   isRichMarkdownContextCommandTarget,
+  isRichMarkdownLinkContextCommand,
   isRichMarkdownTableContextCommand,
   runRichMarkdownContextCommand
 } from '../commands/rich-markdown-context-command-routing'
@@ -295,12 +297,15 @@ export default function RichMarkdownEditor({
     onBubblePointerLeave
   } = useLinkBubble(editor, rootRef, linkBubble, isEditingLink, setLinkBubble, setIsEditingLink)
 
+  useRichMarkdownLinkContextMenu(editor, htmlSuperscriptLinkContext)
+
   useEffect(() => {
     return window.api.ui.onRichMarkdownContextCommand((payload) => {
       const ed = editorRef.current
       if (
         !ed ||
         isRichMarkdownTableContextCommand(payload.command) ||
+        isRichMarkdownLinkContextCommand(payload.command) ||
         !isRichMarkdownContextCommandTarget(payload, rootRef.current)
       ) {
         return

@@ -12,6 +12,7 @@ import type {
   ForwardedUrlOpenRequest,
   ForwardedUrlOpenResult
 } from '../../../shared/workspace/ports/forwarded-url-open'
+import type { InstalledBrowser } from '../../../shared/shell/opening/external-browser-types'
 
 export type ShellApi = {
   /** Every OS open names the path's owner; main refuses anything not owned by this computer. */
@@ -23,7 +24,10 @@ export type ShellApi = {
   openInExternalEditor: (
     request: ShellOpenExternalEditorRequest
   ) => Promise<ShellOpenExternalEditorResult>
-  openUrl: (url: string) => Promise<void>
+  /** Without browserId, main opens the configured default browser. */
+  openUrl: (url: string, browserId?: string) => Promise<void>
+  /** Desktop only: the installed browsers a link can open in. */
+  listBrowsers?: (options?: { forceRefresh?: boolean }) => Promise<InstalledBrowser[]>
   /** Desktop only: opens a forward's local URL, choosing 127.0.0.1 when another app holds [::1]. */
   openForwardedUrl?: (request: ForwardedUrlOpenRequest) => Promise<ForwardedUrlOpenResult>
   openFilePath: (

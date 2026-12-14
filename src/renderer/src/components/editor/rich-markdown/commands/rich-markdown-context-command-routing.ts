@@ -20,6 +20,13 @@ export function isRichMarkdownTableContextCommand(
   )
 }
 
+/** Link commands open the right-clicked link; useRichMarkdownLinkContextMenu runs them. */
+export function isRichMarkdownLinkContextCommand(
+  command: RichMarkdownContextMenuCommandPayload['command']
+): boolean {
+  return command === 'open-link-in-orca-browser' || command === 'open-link-externally'
+}
+
 export function runRichMarkdownContextCommand({
   payload,
   editor,

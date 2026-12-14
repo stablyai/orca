@@ -249,6 +249,7 @@ function JiraIssueRow({
               <Button
                 variant="ghost"
                 size="icon-xs"
+                data-orca-external-url={issue.url}
                 onClick={(event) => {
                   event.stopPropagation()
                   openAppHttpLink(issue.url, { event })

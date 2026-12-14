@@ -42,8 +42,6 @@ import { useBrowserPageWebviewUrlSync } from '../navigate/use-browser-page-webvi
 import { useBrowserPageZoomFeedback } from '../host-guest/viewport/use-browser-page-zoom-feedback'
 import { useBrowserPageViewportScrollReporting } from '../host-guest/viewport/use-browser-page-viewport-scroll-reporting'
 import { BrowserPageDevToolsDock } from '../devtools-dock/BrowserDevToolsDock'
-import { openSshRoutedUrlInSystemBrowser } from '@/lib/workspace-ports/forwarded-url-system-browser-open'
-import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { useBrowserPageViewportSizeFeedback } from '../host-guest/viewport/use-browser-page-viewport-size-feedback'
 import { useHasFixedPageViewport } from '../host-guest/viewport/browser-page-agent-viewport'
 
@@ -290,13 +288,8 @@ export function BrowserPagePane({
   // An SSH-routed page's localhost is the SSH host's; the system browser reaches it only through a forward.
   const sshRouted = Boolean(sessionPartition?.startsWith('persist:orca-browser-v1-'))
   const sshPortForwards = useSshRoutedPagePortForwards(worktreeId, sshRouted)
-  const openExternalUrl = (url: string): void =>
-    sshRouted ? openSshRoutedUrlInSystemBrowser(url, sshPortForwards) : void openSystemHttpLink(url)
-  const { sshRoutedExternalUrl, resolveOpenExternal } = createBrowserPageExternalOpeners(
-    sshRouted,
-    sshPortForwards,
-    openExternalUrl
-  )
+  const { sshRoutedExternalUrl, resolveOpenExternal, openExternalUrl } =
+    createBrowserPageExternalOpeners(sshRouted, sshPortForwards)
   const currentBrowserUrl = toDisplayUrl(liveBrowserUrl)
   // A file: page in this webview is always this machine's file, even in an SSH workspace.
   const shareableArtifactFile = getShareableBrowserArtifactFile(currentBrowserUrl)

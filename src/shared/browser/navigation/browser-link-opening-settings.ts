@@ -5,6 +5,8 @@ export type BrowserLinkOpeningSettings = {
   openLinksInAppInBackground?: boolean
   /** Split opens a link's browser tab beside its pane, tab in its group; optional for profiles saved before it existed. */
   openLinksInAppPlacement?: BrowserLinkOpenAs
+  /** Installed browser for external opens; null or absent uses the OS default browser. */
+  externalBrowserId?: string | null
 }
 
 /** Explicit group targets stay strict; this only replaces automatic split-beside placement. */

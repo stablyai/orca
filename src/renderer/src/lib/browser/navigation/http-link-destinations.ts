@@ -4,7 +4,8 @@ import { translate } from '@/i18n/i18n'
 import {
   openHttpLink,
   captureHttpLinkIntent,
-  canHttpLinkOpenInSourceGroup
+  canHttpLinkOpenInSourceGroup,
+  configuredExternalBrowserName
 } from '@/lib/browser/navigation/http-link-routing'
 import { isRemoteLoopbackHttpLink } from '@/lib/browser/navigation/http-link-localhost-route'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
@@ -20,6 +21,8 @@ export type OpenHttpLinkOptions = {
   allowClientBrowserFallback?: boolean
   /** Unconditional: always use the system browser regardless of settings. */
   forceSystemBrowser?: boolean
+  /** Installed browser for an external open; absent uses the configured external default. */
+  browserId?: string
   /** Unconditional for local sources: open inside Orca regardless of settings. */
   forceInApp?: boolean
   /** The Shift escape-hatch modifier was held; resolveModifierRouting decides what it means. */
@@ -100,9 +103,13 @@ export function httpLinkDestinationLabel(
   destination: HttpLinkDestination,
   t: Translate = translate
 ): string {
-  return destination === 'orca'
-    ? t('auto.components.terminal.pane.TerminalLinkActionPopover.orcaBrowser', 'Orca Browser')
-    : t('auto.components.terminal.pane.TerminalLinkActionPopover.systemBrowser', 'System Browser')
+  if (destination === 'orca') {
+    return t('auto.components.terminal.pane.TerminalLinkActionPopover.orcaBrowser', 'Orca Browser')
+  }
+  return (
+    configuredExternalBrowserName() ??
+    t('auto.components.terminal.pane.TerminalLinkActionPopover.systemBrowser', 'System Browser')
+  )
 }
 
 export function buildHttpLinkActions(
@@ -171,6 +178,8 @@ export type RoutedHttpLinkOptions = {
   sourceOwner?: HttpLinkSourceOwner
   modifierHeld?: boolean
   forceDestination?: HttpLinkDestination
+  /** Installed browser for a forced system open; absent uses the configured external default. */
+  browserId?: string
   requestOpenLinksInAppPreference?: HttpLinkRoutingPreferenceRequester
 }
 
@@ -195,6 +204,7 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
       worktreeId: deps.worktreeId,
       forceInApp: deps.forceDestination === 'orca',
       forceSystemBrowser: deps.forceDestination === 'system',
+      ...(deps.browserId ? { browserId: deps.browserId } : {}),
       sourceOwner,
       ...(deps.onBrowserOpenComplete ? { onBrowserOpenComplete: deps.onBrowserOpenComplete } : {})
     })

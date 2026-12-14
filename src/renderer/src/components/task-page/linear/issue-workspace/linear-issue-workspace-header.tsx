@@ -100,6 +100,7 @@ export function LinearIssueWorkspaceHeader({
               type="button"
               variant="ghost"
               size="icon-sm"
+              data-orca-external-url={issue.url}
               onClick={(event) => openAppHttpLink(issue.url, { event })}
               aria-label={t('auto.components.LinearIssueWorkspace.openOnLinear', 'Open on Linear')}
             >

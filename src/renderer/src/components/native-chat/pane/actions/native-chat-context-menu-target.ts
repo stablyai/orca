@@ -1,7 +1,9 @@
-import type { FileLinkActions } from '@/components/terminal-pane/links/files/terminal-file-link-actions'
 import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
 import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-file-link-context'
-import { nativeChatLinkActions } from '../../links/actions/native-chat-link-target-actions'
+import {
+  nativeChatLinkActions,
+  type NativeChatLinkActions
+} from '../../links/actions/native-chat-link-target-actions'
 import { readNativeChatQuotableSelection } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
 import type { NativeChatReplySource } from '../../composer/reply/native-chat-reply-context'
@@ -9,7 +11,7 @@ import type { NativeChatReplySource } from '../../composer/reply/native-chat-rep
 export type NativeChatContextMenuTarget = {
   /** The selection the "Add to chat" offer would quote. */
   quoteText: string | null
-  link: FileLinkActions | null
+  link: NativeChatLinkActions | null
   codeText: string | null
   messageText: string | null
   rewindItemId: string | null

@@ -54,6 +54,7 @@ export function FolderWorkspacePrChecksRow({
   )
   return (
     <div
+      data-orca-link-worktree-id={row.worktree.id}
       className={cn(
         'group rounded-md border border-transparent',
         expanded ? 'border-border bg-card' : 'hover:bg-accent'
@@ -103,9 +104,10 @@ export function FolderWorkspacePrChecksRow({
                 type="button"
                 className="rounded p-1 text-muted-foreground opacity-80 hover:bg-accent hover:text-foreground group-hover:opacity-100"
                 aria-label={openExternalLabel}
+                data-orca-external-url={row.reviewUrl}
                 onClick={(event) => {
                   event.stopPropagation()
-                  openAppHttpLink(row.reviewUrl!, { event })
+                  openAppHttpLink(row.reviewUrl!, { event, worktreeId: row.worktree.id })
                 }}
                 onKeyDown={(event) => event.stopPropagation()}
               >

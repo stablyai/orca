@@ -52,25 +52,27 @@ export function openOwnedSystemHttpLink(
   url: string,
   sourceOwner: HttpLinkSourceOwner | undefined,
   worktreeId: string | null | undefined,
-  openSystem: (url: string) => Promise<void>
+  openSystem: (url: string, browserId?: string) => Promise<void>,
+  browserId?: string
 ): void {
   if (
     (sourceOwner?.kind !== 'runtime' && sourceOwner?.kind !== 'ssh') ||
     !isLoopbackBrowserUrl(url)
   ) {
-    void openSystem(url)
+    void openSystem(url, browserId)
     return
   }
   // Loaded on demand: the opener reads the store, which imports link routing.
   void import('@/lib/workspace-ports/server-port-forward-open')
     .then(({ openServerLoopbackInSystemBrowser, openSshLoopbackInSystemBrowser }) =>
       sourceOwner.kind === 'ssh'
-        ? openSshLoopbackInSystemBrowser(url, sourceOwner.connectionId)
+        ? openSshLoopbackInSystemBrowser(url, sourceOwner.connectionId, browserId)
         : openServerLoopbackInSystemBrowser(
             url,
             sourceOwner.runtimeEnvironmentId,
             worktreeId,
-            sourceOwner.executionHostId
+            sourceOwner.executionHostId,
+            browserId
           )
     )
     .catch((error: unknown) => console.error('Failed to open the server port:', error))
@@ -175,4 +177,25 @@ function findWorktreeById(
     }
   }
   return null
+}
+
+export async function resolveLocalhostHttpLinkDisplayUrl(
+  url: string,
+  state: HttpLinkStoreState | undefined,
+  sourceOwner?: HttpLinkSourceOwner
+): Promise<string | null> {
+  if (!state) {
+    return null
+  }
+  // Resolve hover and click through the same route so remote loopback cannot borrow a local workspace label.
+  const localhostRoute = localhostLabelRouteForHttpLink(url, state, sourceOwner)
+  if (!localhostRoute) {
+    return null
+  }
+  try {
+    const result = await window.api.localhostWorktreeLabels.register(localhostRoute)
+    return result.url
+  } catch {
+    return null
+  }
 }

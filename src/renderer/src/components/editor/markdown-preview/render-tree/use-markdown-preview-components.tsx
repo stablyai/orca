@@ -41,6 +41,7 @@ import { MarkdownGitHubCallout } from '@/components/comment-markdown/markdown-gi
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { readGitHubCalloutKind } from '../../../../../../shared/github/markdown/github-callouts'
 import { useTranslate } from '@/i18n/use-translate'
+import { encodeLinkSourceOwner } from '@/components/link-actions/link-source-attributes'
 
 function hasMermaidCodeClass(value: unknown): boolean {
   return typeof value === 'string' && /language-mermaid/.test(value)
@@ -321,6 +322,9 @@ export function useMarkdownPreviewComponents({
             {...props}
             href={href}
             className={className}
+            // Right-click menus route by the document's owner, as left-click does.
+            data-orca-link-owner={encodeLinkSourceOwner(sourceOwner)}
+            data-orca-link-worktree-id={sourceRoutingWorktreeId ?? undefined}
             onMouseDown={isMiddleClickable ? preventMiddleButtonDefault : undefined}
             onMouseUp={isMiddleClickable ? preventMiddleButtonDefault : undefined}
             onAuxClick={

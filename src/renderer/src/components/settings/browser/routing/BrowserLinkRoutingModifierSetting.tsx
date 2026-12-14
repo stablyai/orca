@@ -7,6 +7,7 @@ import {
 } from './browser-link-routing-copy'
 import { getBrowserPaneSettingKeywords } from '../browser-pane-search'
 import { useTranslate } from '../../../../i18n/use-translate'
+import { useConfiguredExternalBrowserName } from './use-configured-external-browser'
 
 type BrowserLinkRoutingModifierSettingProps = {
   settings: Pick<GlobalSettings, 'openLinksInApp' | 'openLinksInAppModifierInverts'>
@@ -20,9 +21,13 @@ export function BrowserLinkRoutingModifierSetting({
   updateSettings
 }: BrowserLinkRoutingModifierSettingProps): React.JSX.Element {
   const t = useTranslate()
+  const externalBrowserName = useConfiguredExternalBrowserName()
   const openLinksInApp = settings.openLinksInApp === true
-  const title = getLinkRoutingModifierTitle(openLinksInApp, t)
-  const description = getLinkRoutingModifierDescription({ openLinksInApp, isMac }, t)
+  const title = getLinkRoutingModifierTitle(openLinksInApp, t, externalBrowserName)
+  const description = getLinkRoutingModifierDescription(
+    { openLinksInApp, isMac, externalBrowserName },
+    t
+  )
 
   return (
     <SearchableSetting

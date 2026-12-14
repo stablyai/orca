@@ -122,6 +122,7 @@ export function PullRequestPageHeader({
                 type="button"
                 variant="outline"
                 size="toolbar"
+                data-orca-external-url={reviewUrl}
                 onClick={(event) => openAppHttpLink(reviewUrl, { event, destination: 'system' })}
                 aria-label={reviewOnGitHubLabel}
               >

@@ -239,6 +239,7 @@ export function GitLabItemDialogView({
                 <Button
                   variant="outline"
                   size="sm"
+                  data-orca-external-url={item.url}
                   onClick={(event) => openAppHttpLink(item.url, { event })}
                   className="gap-1.5"
                 >
