@@ -115,7 +115,7 @@ export type AcpLaunchAccount = {
    *  its preparation said so. */
   spawned?(
     process: { onExit(listener: () => void): void },
-    chat: { sessionId: string; key?: string; prepared?: AcpPreparedLogin }
+    chat: { sessionId: string; key?: string; prepared?: AcpPreparedLogin; env?: NodeJS.ProcessEnv }
   ): void
   /** Monotonic revision for out-of-band direct logins when no saved account is selected. */
   directLoginRevision?(): number

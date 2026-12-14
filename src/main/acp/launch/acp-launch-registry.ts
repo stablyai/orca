@@ -138,11 +138,10 @@ function openCodeLaunchSpec(
           proc.onExit(claimOpenCodeProfileProcess(chat.key, 'shared'))
           return
         }
-        const env = (proc as { spec?: { env?: Readonly<Record<string, string>> } }).spec?.env
-        if (env?.XDG_DATA_HOME) {
+        if (chat.env?.XDG_DATA_HOME) {
           try {
             const root = resolve(getAppEnvironment().getPath('userData'), 'managed-data-accounts')
-            const legacyId = profileOfDataHome('opencode', env.XDG_DATA_HOME, root)
+            const legacyId = profileOfDataHome('opencode', chat.env.XDG_DATA_HOME, root)
             if (legacyId) {
               proc.onExit(claimOpenCodeProfileProcess(legacyId, 'legacy'))
             }
