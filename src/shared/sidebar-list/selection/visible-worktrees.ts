@@ -11,6 +11,7 @@ import {
   type WorkspaceRowFactReader,
   type WorkspaceRowFilters
 } from '../../workspace-view/workspace-row-filters'
+import { rowMatchesProjectGroupFilter } from '../../workspace-view/project-group-filter'
 import {
   getSidebarLineageParentsByIdentity,
   type SidebarLineageParentIdentities
@@ -94,6 +95,10 @@ export function selectVisibleSidebarWorktrees({
     }
   }
 
+  // Repository and group filters are hard boundaries; ordinary filters may retain ancestors.
+  const matchesGroupFilter = (worktree: Worktree): boolean =>
+    rowMatchesProjectGroupFilter(facts.projectGroupId(worktree), filters.filterProjectGroupIds)
+
   // Append unranked/new rows until the next sortEpoch. Manual placement follows the parent, even if a hidden child ranks higher.
   if (injectLineageAncestors !== false && preserveLineageParentOrder) {
     all = addVisibleLineageAncestors(
@@ -101,7 +106,8 @@ export function selectVisibleSidebarWorktrees({
       ancestorByIdentity,
       worktreeLineageById,
       selectedRepoIds,
-      lineageParentIdentities
+      lineageParentIdentities,
+      matchesGroupFilter
     )
   }
   all = sortWorktreesByRank(all, rankOf)
@@ -113,7 +119,8 @@ export function selectVisibleSidebarWorktrees({
         ancestorByIdentity,
         worktreeLineageById,
         selectedRepoIds,
-        lineageParentIdentities
+        lineageParentIdentities,
+        matchesGroupFilter
       )
 }
 
@@ -253,7 +260,8 @@ function addVisibleLineageAncestors(
   ancestorByIdentity: ReadonlyMap<string, Worktree>,
   lineageById: Record<string, WorktreeLineage>,
   selectedRepoIds: ReadonlySet<string> | null,
-  lineageParentIdentities: SidebarLineageParentIdentities | undefined
+  lineageParentIdentities: SidebarLineageParentIdentities | undefined,
+  matchesGroupFilter: (worktree: Worktree) => boolean
 ): Worktree[] {
   const result: Worktree[] = []
   const included = new Set<string>()
@@ -288,8 +296,12 @@ function addVisibleLineageAncestors(
       return
     }
     const parent = parentByIdentity.get(identity)
-    // Repository filters are hard boundaries; ordinary filters may retain ancestors.
-    if (parent && (!selectedRepoIds || selectedRepoIds.has(parent.repoId))) {
+    // Repository and group filters are hard boundaries; ordinary filters may retain ancestors.
+    if (
+      parent &&
+      (!selectedRepoIds || selectedRepoIds.has(parent.repoId)) &&
+      matchesGroupFilter(parent)
+    ) {
       if (visiting.has(identity)) {
         return
       }
