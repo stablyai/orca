@@ -51,16 +51,19 @@ export async function detectWslCommandsOnPath(
     'done'
   ].join('\n')
 
-  try {
-    // Use cached login PATH without shell startup banners.
-    const result = await runWslProcess({
+  const runWsl = (payload: string, timeoutMs: number, cwd?: string) =>
+    runWslProcess({
       distro: wslTarget.distro,
       loginPath: 'preferred',
-      script,
-      // POSIX `command -v` loop; declared because the payload is opaque here.
+      cwd,
+      script: payload,
       shell: 'sh',
-      timeoutMs: WSL_AGENT_DETECTION_TIMEOUT_MS
+      timeoutMs
     })
+
+  try {
+    // Use cached login PATH without shell startup banners.
+    const result = await runWsl(script, WSL_AGENT_DETECTION_TIMEOUT_MS)
     // Timeout/nonzero results may contain partial stdout, not a complete inventory.
     if (result.timedOut || result.code !== 0) {
       return new Set()
@@ -94,7 +97,10 @@ export async function detectWslCommandsOnPath(
     if (queries.size === 0) {
       return new Set(pairs.keys())
     }
-    const batch = await runWslBatchedShimQueries(wslTarget.distro, cwd, queries)
+    const batch = await runWslBatchedShimQueries(
+      (payload, timeoutMs) => runWsl(payload, timeoutMs, cwd),
+      queries
+    )
     const empty = { code: 1, stdout: '', stderr: '', timedOut: false }
     const runner: ShimProbeRunner = async (s) =>
       batch.get(`${s.program}\0${s.args.join('\0')}`) ?? empty
@@ -120,8 +126,7 @@ export async function detectWslCommandsOnPath(
 }
 
 async function runWslBatchedShimQueries(
-  distro: string | undefined,
-  cwd: string,
+  runWsl: (script: string, timeoutMs: number) => ReturnType<typeof runWslProcess>,
   queries: ReadonlyMap<string, readonly string[]>
 ) {
   const results = new Map<string, Awaited<ReturnType<ShimProbeRunner>>>()
@@ -135,14 +140,7 @@ async function runWslBatchedShimQueries(
     return `if command -v ${q} >/dev/null 2>&1; then _o=$(${cmd} 2>&1); _r=$?; else _o=__ORCA_MGR_MISSING__; _r=127; fi\nprintf '__ORCA_SHIM_RES__${i}\\t%s\\t%s\\n' "$_r" "$(printf '%s' "$_o" | tr '\\n\\r' '\\037 ')"`
   })
   const script = [buildPosixFallbackPathPrelude(), ...envLines, ...queryLines].join('\n')
-  const res = await runWslProcess({
-    distro,
-    loginPath: 'preferred',
-    cwd,
-    script,
-    shell: 'sh',
-    timeoutMs: 3500
-  }).catch(() => null)
+  const res = await runWsl(script, 3500).catch(() => null)
   for (const line of res && !res.timedOut ? res.stdout.split(/\r?\n/) : []) {
     if (!line.startsWith('__ORCA_SHIM_RES__')) {
       continue

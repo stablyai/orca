@@ -39,6 +39,7 @@ export const SHIM_ENV_KEYS =
   'PATH PATHEXT HOME USERPROFILE LOCALAPPDATA XDG_DATA_HOME XDG_CONFIG_HOME MISE_SHIMS_DIR MISE_DATA_DIR MISE_CONFIG_DIR MISE_GLOBAL_CONFIG_FILE MISE_ENV MISE_SHIMS_FALLBACK_TO_INSTALLED ASDF_DATA_DIR ASDF_DIR ASDF_DEFAULT_TOOL_VERSIONS_FILENAME VOLTA_HOME PROTO_HOME NODENV_ROOT NODENV_VERSION PYENV_ROOT PYENV_VERSION PYENV_HOME PYENV'.split(
     ' '
   )
+const isManager = (s: string): s is VersionManagerKind => s in DEFINITIVE_INACTIVE_RE
 const POSIX_SPECS =
   'mise:MISE_SHIMS_DIR: mise:MISE_DATA_DIR:shims mise:XDG_DATA_HOME:mise/shims mise:HOME:.local/share/mise/shims mise:HOME:.mise/shims asdf:ASDF_DATA_DIR:shims asdf:HOME:.asdf/shims volta:VOLTA_HOME:bin volta:HOME:.volta/bin proto:PROTO_HOME:shims proto:HOME:.proto/shims nodenv:NODENV_ROOT:shims nodenv:HOME:.nodenv/shims pyenv:PYENV_ROOT:shims pyenv:HOME:.pyenv/shims'.split(
     ' '
@@ -52,27 +53,19 @@ export const readEnvValue = (env: NodeJS.ProcessEnv, key: string, isWin: boolean
   env[key] !== undefined || !isWin
     ? env[key]
     : Object.entries(env).find(([k]) => k.toLowerCase() === key.toLowerCase())?.[1]
-
 export const normalizeShimDir = (dir: string, isWin: boolean): string => {
-  const s = isWin
-    ? dir
-        .trim()
-        .replace(/^"(.*)"$/, '$1')
-        .trim()
-    : dir.trim()
+  const s = (isWin ? dir.trim().replace(/^"(.*)"$/, '$1') : dir).trim()
   const norm = (isWin ? path.win32 : path.posix)
     .normalize(s)
     .replace(isWin ? /(?<!^[A-Za-z]:)[\\/]+$/ : /(?<!^)\/+$/, '')
   return isWin ? norm.toLowerCase() : norm
 }
-
 export const isTruthyEnvFlag = (v?: string) => Boolean(v && /^(?:1|true|yes)$/i.test(v.trim()))
 export const nonEmptyLines = (t: string) =>
   t
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean)
-
 export const resolveShimHome = (
   env: NodeJS.ProcessEnv,
   isWin: boolean,
@@ -83,7 +76,6 @@ export const resolveShimHome = (
   readEnvValue(env, 'HOME', isWin) ??
   (isWin ? readEnvValue(env, 'USERPROFILE', true) : undefined) ??
   (noOs ? '' : homedir())
-
 export function stripExeSuffix(name: string, isWin: boolean, env: NodeJS.ProcessEnv): string {
   if (!isWin) {
     return name
@@ -105,10 +97,10 @@ export function getVersionManagerShimRoots(
   const api = isWin ? path.win32 : path.posix
   const byKey = new Map<string, ShimRoot>()
   for (const spec of isWin ? [...POSIX_SPECS, ...WIN_SPECS] : POSIX_SPECS) {
-    const [manager, src, sub] = spec.split(':') as [VersionManagerKind, string, string]
+    const [manager, src, sub] = spec.split(':')
     const base =
       src === 'HOME' ? home : readEnvValue(env, src === 'LAD' ? 'LOCALAPPDATA' : src, isWin)
-    if (base?.trim()) {
+    if (isManager(manager) && base?.trim()) {
       const dir = sub ? api.join(base, ...sub.split('/')) : base
       const key = normalizeShimDir(dir, isWin)
       if (!byKey.has(key)) {

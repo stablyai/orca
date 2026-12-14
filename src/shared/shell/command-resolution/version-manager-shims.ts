@@ -1,5 +1,4 @@
 import path from 'node:path'
-import { runProcess } from '@orca/process-host'
 import { waitForPromiseWithSignal } from '../../concurrency/abort-signal-reason'
 import { isRunnableCommandAsync } from './cli-fs-reads'
 import * as sr from './version-manager-shim-roots'
@@ -46,8 +45,12 @@ const waiters: (() => void)[] = []
 export const clearVersionManagerShimCache = (): void => buckets.clear()
 const isBad = (res: Awaited<ReturnType<ShimProbeRunner>> | null): res is null =>
   !res || res.timedOut || Boolean(res.outputTruncated)
-const defaultRunner: ShimProbeRunner = (spec) =>
-  runProcess({ ...spec, killOnOutputLimit: true, terminationBarrier: true })
+const defaultRunner: ShimProbeRunner = async (spec) =>
+  (await import('@orca/process-host')).runProcess({
+    ...spec,
+    killOnOutputLimit: true,
+    terminationBarrier: true
+  })
 async function runBoundedProbe(
   runner: ShimProbeRunner,
   spec: { program: string; args: readonly string[]; cwd: string; env: NodeJS.ProcessEnv },

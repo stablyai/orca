@@ -244,19 +244,31 @@ describe('version-manager-shims', () => {
     const env = { HOME: home, PATH: binDir }
     let inFlight = 0
     let maxInFlight = 0
+    const pending: PromiseWithResolvers<void>[] = []
     const runner: ShimProbeRunner = async () => {
       maxInFlight = Math.max(maxInFlight, ++inFlight)
-      await new Promise((r) => setTimeout(r, 20))
+      const gate = Promise.withResolvers<void>()
+      pending.push(gate)
+      await gate.promise
       inFlight -= 1
       return { code: 126, stdout: '', stderr: 'No version is set', timedOut: false }
     }
-    expect(
-      (
-        await Promise.all(
-          shims.map((p) => isActiveVersionManagerShimCandidate(p, { env, cwd: home, runner }))
-        )
-      ).every((v) => !v)
-    ).toBe(true)
+    const batchPromise = Promise.all(
+      shims.map((p) => isActiveVersionManagerShimCandidate(p, { env, cwd: home, runner }))
+    )
+    await vi.waitFor(() => expect(pending.length).toBe(4))
+    expect(maxInFlight).toBe(4)
+    while (pending.length > 0) {
+      pending.shift()!.resolve()
+      await Promise.resolve()
+    }
+    await vi.waitFor(() => {
+      while (pending.length > 0) {
+        pending.shift()!.resolve()
+      }
+      expect(inFlight).toBe(0)
+    })
+    expect((await batchPromise).every((v) => !v)).toBe(true)
     expect(maxInFlight).toBeLessThanOrEqual(4)
 
     clearVersionManagerShimCache()
@@ -268,8 +280,10 @@ describe('version-manager-shims', () => {
       signal: ac.signal
     })
     const live = isActiveVersionManagerShimCandidate(shims[0], { env, cwd: home, runner })
+    await vi.waitFor(() => expect(pending.length).toBe(1))
     ac.abort(new Error('cancelled'))
     await expect(cancelled).rejects.toThrow('cancelled')
+    pending.shift()!.resolve()
     expect(await live).toBe(false)
 
     // Windows quoted PATH entries and lowercase `path` env keys.
