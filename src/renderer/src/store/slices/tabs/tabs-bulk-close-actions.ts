@@ -29,7 +29,10 @@ export function createTabsBulkCloseActions(
       )
       const retire = editorTabsRetirement(set, get, before, tabs, opts)
       for (const tab of tabs) {
-        get().closeUnifiedTab(tab.id, { editorRetirementHandled: true })
+        get().closeUnifiedTab(tab.id, {
+          editorRetirementHandled: true,
+          ...(opts?.captureRecentlyClosed === false ? { recordClose: 'cleanup' } : {})
+        })
       }
       const retireAfterAnswers = (): void => {
         const pending = tabs.filter((tab) => isPendingTab(tab.id)).map((tab) => tab.id)
