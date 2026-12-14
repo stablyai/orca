@@ -256,4 +256,41 @@ describe('Orca cloud auth code exchange transport failures', () => {
     expect(requestError.errorCode).toBe('invalid_grant')
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
+
+  it('keeps a request error when a non-OK response loses its error body', async () => {
+    const response = new Response('stream that dies mid-body', {
+      status: 401,
+      headers: { 'content-type': 'application/json' }
+    })
+    Object.defineProperty(response, 'text', {
+      value: vi.fn(async () => {
+        throw new TypeError('terminated')
+      })
+    })
+    fetchMock.mockResolvedValue(response)
+
+    const thrown = await exchangeOrcaCloudAuthCode(configFor(), {
+      code: 'c',
+      codeVerifier: 'v',
+      nonce: 'n',
+      redirectUri: 'http://127.0.0.1:4100/auth/callback',
+      state: 's',
+      localProfileId: 'local-default'
+    }).catch((caught: unknown) => caught)
+
+    expect(thrown).toBeInstanceOf(OrcaCloudRequestError)
+    expect(thrown).toMatchObject({ statusCode: 401 })
+  })
+
+  it('redacts userinfo and queries in a URL with a long hyphenated path', () => {
+    const url = `https://user:secret-password@host.test/${'a-'.repeat(20000)}?token=abc`
+    const detail = toOrcaCloudTransportError(
+      new TypeError(`Request cannot be constructed from ${url}`)
+    ).detail
+    expect(detail).not.toContain('secret-password')
+    expect(detail).not.toContain('token=abc')
+    expect(toOrcaCloudTransportError(new Error('x https://u:p@h.test/p')).detail).toBe(
+      'x https://[redacted]@h.test/p'
+    )
+  })
 })

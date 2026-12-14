@@ -17,9 +17,35 @@ const MAX_DETAIL_LENGTH = 200
 
 // Transport text only reaches toasts/logs, so drop any URL query and userinfo
 // (the parts that could carry a secret) and bound its length.
+const URL_AUTHORITY_USERINFO = /[^\s/@]+(?::[^\s/@]*)?@/y
+
+// Scans each `://` once and walks back over only the unscanned scheme characters, so long hyphenated paths stay linear.
+function redactUserinfo(value: string): string {
+  let out = ''
+  let from = 0
+  for (let sep = value.indexOf('://'); sep !== -1; sep = value.indexOf('://', from)) {
+    let start = sep
+    while (start > from && /[a-z0-9+.-]/i.test(value[start - 1])) {
+      start -= 1
+    }
+    while (start < sep && !/[a-z]/i.test(value[start])) {
+      start += 1
+    }
+    URL_AUTHORITY_USERINFO.lastIndex = sep + 3
+    const userinfo = start < sep ? URL_AUTHORITY_USERINFO.exec(value) : null
+    if (userinfo) {
+      out += `${value.slice(from, sep)}://[redacted]@`
+      from = sep + 3 + userinfo[0].length
+    } else {
+      out += value.slice(from, sep + 3)
+      from = sep + 3
+    }
+  }
+  return out + value.slice(from)
+}
+
 function sanitizeDetail(value: string): string {
-  return value
-    .replace(/\b([a-z][a-z0-9+.-]*):\/\/[^\s/@]+(?::[^\s/@]*)?@/gi, '$1://[redacted]@')
+  return redactUserinfo(value)
     .split(/\s+/)
     .map((token) => (token.includes('?') ? '[url]' : token))
     .join(' ')

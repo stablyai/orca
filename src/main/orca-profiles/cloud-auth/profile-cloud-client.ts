@@ -15,6 +15,7 @@ import type { OrcaCloudSession } from '../cloud-session/profile-cloud-session-st
 import type { OrcaCloudSessionExchangeResponse } from '../cloud-session/profile-cloud-session-exchange'
 import { readWakeToken, wakeTokenRequest } from './profile-cloud-refresh-wake-token'
 import { throwOrcaCloudTransportError } from './profile-cloud-transport'
+import { cloudErrorCodeFromBody } from './cloud-error-code'
 
 type ExchangeCodeArgs = OrcaCloudAuthorizationCode & {
   localProfileId: string
@@ -187,18 +188,6 @@ export function isAmbiguousCloudRequestFailure(error: unknown): boolean {
   return !(error instanceof OrcaCloudRequestError)
 }
 
-// Proxies, CDNs and gateways answer with HTML; only the auth server's JSON carries a verdict.
-function cloudErrorCodeFromBody(bodyText: string): string | undefined {
-  try {
-    const body: unknown = JSON.parse(bodyText)
-    return body && typeof body === 'object' && 'error' in body && typeof body.error === 'string'
-      ? body.error
-      : undefined
-  } catch {
-    return undefined
-  }
-}
-
 async function postJson<T>(url: string, body: unknown, options?: PostJsonOptions): Promise<T> {
   const response = await mainSessionFetch(url, {
     method: 'POST',
@@ -220,7 +209,10 @@ async function postJson<T>(url: string, body: unknown, options?: PostJsonOptions
   }
   // A connection can die after headers arrive, so read the body as transport too;
   // JSON parsing below stays separate so malformed bodies are not misclassified.
-  const bodyText = await response.text().catch(throwOrcaCloudTransportError)
+  // A non-OK status is already a known rejection, so a lost error body must not turn it into transport.
+  const bodyText = await response
+    .text()
+    .catch((error: unknown) => (response.ok ? throwOrcaCloudTransportError(error) : ''))
   if (!response.ok) {
     throw new OrcaCloudRequestError(response.status, cloudErrorCodeFromBody(bodyText))
   }
