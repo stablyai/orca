@@ -22,6 +22,7 @@ export type RemoteOwnedRuntime = Pick<
   | 'readMachineName'
   | 'getRuntimeId'
   | 'notifyMessageArrived'
+  | 'getFederationLeases'
 > &
   Partial<Pick<OrcaRuntimeService, 'coordinatorApprovalsEnabled'>>
 

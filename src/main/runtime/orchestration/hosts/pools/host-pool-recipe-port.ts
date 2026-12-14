@@ -4,8 +4,8 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 /** What pool steps need of the runtime: its DB and its paired servers. */
 export type PoolRuntime = Pick<
   OrcaRuntimeService,
-  'getOrchestrationDb' | 'resolveOrchestrationWorkerServer'
-> & { getFederationLeases?: () => unknown }
+  'getOrchestrationDb' | 'resolveOrchestrationWorkerServer' | 'getFederationLeases'
+>
 
 /** The recipe has no room now (its create or resume exited 75); not a failure of the member. */
 export class PoolCapacityError extends Error {}

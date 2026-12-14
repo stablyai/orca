@@ -13,8 +13,11 @@ import { closePodHosts } from './pool-pod-closing'
 
 export type ControllerRuntime = Pick<
   OrcaRuntimeService,
-  'getOrchestrationDb' | 'callOrchestrationWorkerServer' | 'resolveOrchestrationWorkerServer'
-> & { getFederationLeases?: () => unknown }
+  | 'getOrchestrationDb'
+  | 'callOrchestrationWorkerServer'
+  | 'resolveOrchestrationWorkerServer'
+  | 'getFederationLeases'
+>
 
 export function podStates(
   result: PoolManagerSyncResult,

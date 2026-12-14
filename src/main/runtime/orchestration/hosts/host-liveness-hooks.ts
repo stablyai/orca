@@ -1,57 +1,16 @@
+import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { listOpenHostJobs } from '../db/hosts/host-job-store'
 import { listPoolMembers } from '../db/hosts/host-pool-store'
 import { parkedPoolPods } from '../worker-join/pool-manager/parked-pool-pods'
-import { deleteServerLease, readServerLease } from '../db/federation/federation-lease-store'
+import { readServerLease } from '../db/federation/federation-lease-store'
 import { listJoinedWorkers } from '../worker-join/joined-worker-store'
 import { isConnected } from '../worker-join/pool-manager/pool-pod-members'
 import { isPoolManagerHost } from '../worker-join/pool-manager/pool-manager-hosts'
 import { COORDINATOR_HOST_ID } from '../../../../shared/orchestration/hosts/host-registry-contract'
 
-/** A runtime that may carry the liveness lease monitor (absent in builds without it). */
-export type LivenessRuntime = {
-  getOrchestrationDb(): OrchestrationDb
-  getFederationLeases?: () => unknown
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
-/** The registration and wake calls placement uses on the lease monitor, as this build has them. */
-type LeaseHooks = {
-  registerBusyServers?: (provider: () => ReadonlySet<string>) => void
-  registerEvidenceScope?: (provider: () => ReadonlySet<string>) => void
-  registerJoinedServers?: (provider: () => ReadonlySet<string>) => void
-  registerAwayProvider?: (provider: () => ReadonlyMap<string, 'pool_suspended'>) => void
-  ensure?: (now?: boolean) => void
-}
-
-/** A method of `owner` bound to it, when it has one by that name. */
-function bound<T>(owner: unknown, name: string): ((arg: T) => void) | undefined {
-  if (!isRecord(owner)) {
-    return undefined
-  }
-  const fn = owner[name]
-  return typeof fn === 'function' ? (arg: T) => void fn.call(owner, arg) : undefined
-}
-
-function leaseHooks(runtime: LivenessRuntime): LeaseHooks {
-  const monitor = monitorOf(runtime)
-  const providers = isRecord(monitor) ? monitor.providers : undefined
-  const ensure = bound<boolean>(monitor, 'ensure')
-  return {
-    registerBusyServers: bound(providers, 'registerBusyServers'),
-    registerEvidenceScope: bound(providers, 'registerEvidenceScope'),
-    registerJoinedServers: bound(providers, 'registerJoinedServers'),
-    registerAwayProvider: bound(monitor, 'registerAwayProvider'),
-    ensure: ensure && ((now = false) => ensure(now))
-  }
-}
-
-function monitorOf(runtime: LivenessRuntime): unknown {
-  return typeof runtime.getFederationLeases === 'function' ? runtime.getFederationLeases() : null
-}
+/** A runtime with its liveness lease monitor. */
+export type LivenessRuntime = Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'getFederationLeases'>
 
 const hooked = new WeakSet<object>()
 
@@ -65,11 +24,8 @@ export function installHostLivenessHooks(runtime: LivenessRuntime): void {
   if (hooked.has(runtime)) {
     return
   }
-  const hooks = leaseHooks(runtime)
-  if (!hooks.registerBusyServers && !hooks.registerAwayProvider && !hooks.registerEvidenceScope) {
-    return
-  }
   hooked.add(runtime)
+  const monitor = runtime.getFederationLeases()
   const db = () => runtime.getOrchestrationDb()
   const busy = (): ReadonlySet<string> =>
     new Set(
@@ -82,10 +38,10 @@ export function installHostLivenessHooks(runtime: LivenessRuntime): void {
   // Pool members are the servers the recipe's evidence (e.g. their pods) can speak for.
   const evidenceScope = (): ReadonlySet<string> =>
     new Set(listPoolMembers(db()).flatMap((member) => member.environmentId ?? []))
-  hooks.registerBusyServers?.(busy)
-  hooks.registerJoinedServers?.(() => joinedPoolPods(db()))
-  hooks.registerAwayProvider?.(away)
-  hooks.registerEvidenceScope?.(evidenceScope)
+  monitor.providers.registerBusyServers(busy)
+  monitor.providers.registerJoinedServers(() => joinedPoolPods(db()))
+  monitor.registerAwayProvider(away)
+  monitor.providers.registerEvidenceScope(evidenceScope)
 }
 
 /** Suspended on purpose by its pool, or parked: not dialled, and never lost by its silence. */
@@ -116,29 +72,21 @@ const SLEEPING: ReadonlySet<string> = new Set(['suspending', 'suspended', 'resum
 
 /** A retired host leaves liveness for good: the monitor drops its lease and never probes it again. */
 export function forgetHostLease(runtime: LivenessRuntime, environmentId: string): void {
-  const forget = bound<string>(monitorOf(runtime), 'forgetServer')
-  if (forget) {
-    forget(environmentId)
-  } else {
-    deleteServerLease(runtime.getOrchestrationDb(), environmentId)
-  }
+  runtime.getFederationLeases().forgetServer(environmentId)
 }
 
 /** Liveness probes this host now (e.g. its pod reconnected, maybe recreated), so its lease's
  *  incarnation is current at once rather than at the next idle probe. */
 export function recheckHostLease(runtime: LivenessRuntime, environmentId: string): void {
-  const monitor = monitorOf(runtime)
-  const recheck = bound<string>(isRecord(monitor) ? monitor.providers : undefined, 'recheck')
-  if (recheck) {
-    recheck(environmentId)
-    leaseHooks(runtime).ensure?.(true)
-  }
+  const monitor = runtime.getFederationLeases()
+  monitor.providers.recheck(environmentId)
+  monitor.ensure(true)
 }
 
 /** Starts liveness's probe loop now (e.g. a job just started on a server it was not watching). */
 export function ensureHostLeases(runtime: LivenessRuntime): void {
   installHostLivenessHooks(runtime)
-  leaseHooks(runtime).ensure?.()
+  runtime.getFederationLeases().ensure()
 }
 
 /** A pool pod joined, or came back on its kept volume: liveness leases it now, not at its next idle
@@ -158,6 +106,6 @@ export function leaseJoinedPoolPods(runtime: LivenessRuntime): void {
       )
     })
   ) {
-    leaseHooks(runtime).ensure?.(true)
+    runtime.getFederationLeases().ensure(true)
   }
 }

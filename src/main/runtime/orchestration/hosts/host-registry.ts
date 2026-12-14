@@ -9,7 +9,7 @@ import {
   type HostLogin
 } from '../../../../shared/orchestration/hosts/host-registry-contract'
 import type { PlacementCandidate } from '../../../../shared/orchestration/hosts/host-placement'
-import { readHostLeaseStates } from './host-lease-states'
+import { readHostLeaseStates, type LeaseSourceRuntime } from './host-lease-states'
 import { hostFactsAreFresh, probeHostFacts, type HostFactsRuntime } from './host-facts'
 import { readHostLogins } from './host-logins'
 import { rememberPairing } from './credential-gateway/gateway-git-mapping'
@@ -30,7 +30,8 @@ export type HostRegistryRuntime = HostFactsRuntime & {
   /** Names this runtime to its updater, which knows the running version. */
   getRuntimeId?(): string
 } & FleetSwitchHost &
-  WorkerFleetHost
+  WorkerFleetHost &
+  LeaseSourceRuntime
 
 /** never: the stored facts only; stale: ask hosts whose facts are old; always: ask every host. */
 export type FactsRefresh = 'never' | 'stale' | 'always'

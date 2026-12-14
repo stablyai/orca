@@ -15,8 +15,11 @@ import { credentialGatewayEnv } from '../../../../credential-gateway/credential-
 
 type IssuerRuntime = Pick<
   OrcaRuntimeService,
-  'getOrchestrationDb' | 'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
-> & { getFederationLeases?: () => unknown }
+  | 'getOrchestrationDb'
+  | 'resolveOrchestrationWorkerServer'
+  | 'callOrchestrationWorkerServer'
+  | 'getFederationLeases'
+>
 
 export type GatewayCertOutcome =
   | { ok: true; notAfter: string; renewed: boolean }

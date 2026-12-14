@@ -44,6 +44,7 @@ export function remoteAskNotices(
     | 'readMachineName'
     | 'getRuntimeId'
     | 'notifyMessageArrived'
+    | 'getFederationLeases'
   >,
   taker: string
 ): QuestionNoticeWriter {
