@@ -138,6 +138,12 @@ describe('claudeTranscriptPathIn', () => {
     expect(
       claudeTranscriptPathIn('C:\\Users\\Me\\a\\projects\\ws\\s.jsonl', 'C:\\Users\\Me\\b')
     ).toBe('C:\\Users\\Me\\b\\projects\\ws\\s.jsonl')
+    expect(
+      claudeTranscriptPathIn('C:\\Users\\Me\\a\\projects\\ws\\s.jsonl', 'C:\\Users\\Me\\b\\')
+    ).toBe('C:\\Users\\Me\\b\\projects\\ws\\s.jsonl')
+    expect(claudeTranscriptPathIn('/managed/a/projects/ws/s.jsonl', '/tmp/claude\\')).toBe(
+      '/tmp/claude\\/projects/ws/s.jsonl'
+    )
     expect(claudeTranscriptPathIn('/tmp/s.jsonl', '/home/me/.claude')).toBeUndefined()
     expect(claudeTranscriptPathIn(undefined, '/home/me/.claude')).toBeUndefined()
   })

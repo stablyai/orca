@@ -62,8 +62,10 @@ export function claudeTranscriptPathIn(
   configDir: string
 ): string | undefined {
   const transcriptConfigDir = claudeTranscriptConfigDir(transcriptPath)
+  // A POSIX folder name may end in a literal backslash; only a Windows folder ends in a separator.
+  const folder = configDir.replace(isWindowsAbsolutePathLike(configDir) ? /[\\/]+$/ : /\/+$/, '')
   return transcriptPath && transcriptConfigDir
-    ? configDir.replace(/[\\/]+$/, '') + transcriptPath.slice(transcriptConfigDir.length)
+    ? folder + transcriptPath.slice(transcriptConfigDir.length)
     : undefined
 }
 
