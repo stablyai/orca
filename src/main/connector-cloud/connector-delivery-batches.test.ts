@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
-import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { dispatchDelivery } from './connector-deliveries'
 import { connectorDeliveryUnits } from './connector-delivery-batches'
+import { fakeMachine, fakeSeam } from './fake-connector-seam.test-fixture'
 
 const conversation = { source: 'slack', externalId: 'T1:C1:1800000000.000100:U0BOT' }
 const send = (deliveryId: string, seq: number, extra: Record<string, unknown> = {}) => ({
@@ -67,25 +66,16 @@ describe('connectorDeliveryUnits', () => {
   })
 
   it('fails closed as unsupported for item_answer without calling chat seam or mute handlers', async () => {
-    const start = vi.fn()
-    const sendFn = vi.fn()
-    const answer = vi.fn()
-    const cancel = vi.fn()
+    const fake = fakeSeam()
+    const startSpy = vi.spyOn(fake.seam, 'start')
+    const sendSpy = vi.spyOn(fake.seam, 'send')
+    const answerSpy = vi.spyOn(fake.seam, 'answer')
+    const cancelSpy = vi.spyOn(fake.seam, 'cancel')
     const threadMute = vi.fn()
-    const seam = {
-      start,
-      send: sendFn,
-      answer,
-      cancel,
-      receipts: {
-        known: vi.fn(() => false),
-        heldByMute: vi.fn(() => null)
-      }
-    } as unknown as ExternalConversationSeam
-    const host = {} as ExternalConversationHost
+    const host = fakeMachine(() => null).conversationHost()
 
     const dispatched = dispatchDelivery(
-      seam,
+      fake.seam,
       host,
       { runTrigger: vi.fn(), threadMute },
       itemAnswer('ia-1', 1),
@@ -94,10 +84,10 @@ describe('connectorDeliveryUnits', () => {
     expect(dispatched).not.toBeNull()
     expect(dispatched?.received).toBe(false)
     await expect(dispatched?.done).resolves.toEqual({ outcome: 'unsupported' })
-    expect(start).not.toHaveBeenCalled()
-    expect(sendFn).not.toHaveBeenCalled()
-    expect(answer).not.toHaveBeenCalled()
-    expect(cancel).not.toHaveBeenCalled()
+    expect(startSpy).not.toHaveBeenCalled()
+    expect(sendSpy).not.toHaveBeenCalled()
+    expect(answerSpy).not.toHaveBeenCalled()
+    expect(cancelSpy).not.toHaveBeenCalled()
     expect(threadMute).not.toHaveBeenCalled()
   })
 })

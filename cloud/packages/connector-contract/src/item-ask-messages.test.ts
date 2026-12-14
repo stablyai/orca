@@ -28,10 +28,10 @@ function maxOpenSyncRequest() {
     content: {
       mode: 'structured' as const,
       questions: Array.from({ length: CONNECTOR_ITEM_ASK_LIMITS.maxQuestions }, (_, q) => ({
-        prompt: `q${q}-` + 'p'.repeat(CONNECTOR_ITEM_ASK_LIMITS.maxPromptChars - 3),
+        prompt: `q${q}-${'p'.repeat(CONNECTOR_ITEM_ASK_LIMITS.maxPromptChars - 3)}`,
         headLength: CONNECTOR_ITEM_ASK_LIMITS.maxPromptChars,
         options: Array.from({ length: CONNECTOR_ITEM_ASK_LIMITS.maxOptions }, (_, o) => ({
-          label: `o${o}-` + 'l'.repeat(CONNECTOR_ITEM_ASK_LIMITS.maxOptionLabelChars - 3),
+          label: `o${o}-${'l'.repeat(CONNECTOR_ITEM_ASK_LIMITS.maxOptionLabelChars - 3)}`,
           detail: 'd'.repeat(CONNECTOR_ITEM_ASK_LIMITS.maxOptionDetailChars),
           rawLabelLength: CONNECTOR_ITEM_ASK_LIMITS.maxOptionLabelChars
         })),

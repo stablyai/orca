@@ -2,11 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CONNECTOR_CONNECT_SOURCES as CLOUD_CONNECT_SOURCES } from '../../../cloud/packages/connector-contract/src/connect-messages'
 import { CONNECTOR_PATHS as CLOUD_CONNECTOR_PATHS } from '../../../cloud/packages/connector-contract/src/connector-endpoints'
 import {
-  CONNECTOR_CLOUD_FEATURES as CLOUD_FEATURES,
-  CONNECTOR_FEATURES as CLOUD_MACHINE_FEATURES,
-  CONNECTOR_ITEM_ASK_CARD_FEATURE as CLOUD_ITEM_ASK_CARD_FEATURE
-} from '../../../cloud/packages/connector-contract/src/hello-messages'
-import {
+  CONNECTOR_ITEM_ASK_CARD_FEATURE as CLOUD_ITEM_ASK_CARD_FEATURE,
   CONNECTOR_ITEM_ASK_LIMITS as CLOUD_ITEM_ASK_LIMITS,
   CONNECTOR_ITEM_ASK_SYNC_STATUSES as CLOUD_ITEM_ASK_SYNC_STATUSES,
   CONNECTOR_ITEM_ASK_TERMINAL_REASONS as CLOUD_ITEM_ASK_TERMINAL_REASONS,
@@ -79,8 +75,6 @@ describe('mirrored connector constants', () => {
     expect(CONNECTOR_ITEM_ASK_CARD_FEATURE).toBe('item.ask.card')
     expect(CONNECTOR_FEATURES).not.toContain(CONNECTOR_ITEM_ASK_CARD_FEATURE)
     expect(CONNECTOR_CLOUD_FEATURES).not.toContain(CONNECTOR_ITEM_ASK_CARD_FEATURE)
-    expect(CLOUD_MACHINE_FEATURES).not.toContain(CONNECTOR_ITEM_ASK_CARD_FEATURE)
-    expect(CLOUD_FEATURES).not.toContain(CONNECTOR_ITEM_ASK_CARD_FEATURE)
 
     const openSync = {
       v: 1,

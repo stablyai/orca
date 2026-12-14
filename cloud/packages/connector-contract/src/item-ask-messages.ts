@@ -5,6 +5,10 @@ import { ViaAccountSchema } from './share-messages.js'
 // Host-only item-ask sync and typed item_answer delivery contract (Item #1470).
 // Used only when both peers advertise CONNECTOR_ITEM_ASK_CARD_FEATURE.
 
+// Both peers list this once the host-only item-ask sync and typed item_answer delivery are active.
+// Kept out of CONNECTOR_FEATURES and CONNECTOR_CLOUD_FEATURES until activation.
+export const CONNECTOR_ITEM_ASK_CARD_FEATURE = 'item.ask.card'
+
 export const CONNECTOR_ITEM_ASK_LIMITS = {
   maxQuestions: 5,
   maxOptions: 8,
