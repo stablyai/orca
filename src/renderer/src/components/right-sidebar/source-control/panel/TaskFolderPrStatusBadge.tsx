@@ -118,7 +118,8 @@ function ReviewSummary({
   targets: readonly MemberPrTarget[]
 }): React.JSX.Element {
   const t = useTranslate()
-  const [results, setResults] = useState<ReadonlyMap<string, HostedReviewInfo | null | 'failed'>>()
+  const [results, setResults] =
+    useState<ReadonlyMap<string, { review: HostedReviewInfo | null; failed: boolean }>>()
   const [refreshing, setRefreshing] = useState(false)
   const [generation, refresh] = useState(0)
   const loadReviews = useEffectEvent(async (force: boolean) => {
@@ -143,7 +144,18 @@ function ReviewSummary({
     let cancelled = false
     void loadReviews(generation > 0).then((rows) => {
       if (!cancelled) {
-        setResults(new Map<string, HostedReviewInfo | null | 'failed'>(rows))
+        setResults(
+          (previous) =>
+            new Map(
+              rows.map(([root, result]) => [
+                root,
+                {
+                  failed: result === 'failed',
+                  review: result === 'failed' ? (previous?.get(root)?.review ?? null) : result
+                }
+              ])
+            )
+        )
         setRefreshing(false)
       }
     })
@@ -156,8 +168,8 @@ function ReviewSummary({
     const result = results?.get(entry.rootPath)
     return {
       ...entry,
-      failed: result === 'failed',
-      review: result === 'failed' ? null : (result ?? null)
+      failed: result?.failed ?? false,
+      review: result?.review ?? null
     }
   })
   const failed = entries.some((entry) => entry.failed)
@@ -240,7 +252,7 @@ function ReviewSummary({
               </div>
               {!results ? (
                 <Loader2 className="size-3 motion-safe:animate-spin" />
-              ) : entry.failed ? (
+              ) : entry.failed && (!entry.review || entry.review.state === 'closed') ? (
                 <span className="text-2xs text-status-warning-text">{unavailable}</span>
               ) : entry.review && entry.review.state !== 'closed' ? (
                 <Button
@@ -255,7 +267,14 @@ function ReviewSummary({
 
                   title={entry.review.title}
                 >
-                  <CheckStatusIcon status={entry.review.status} />
+                  {entry.failed ? (
+                    <AlertCircle
+                      className="size-3 text-status-warning-text"
+                      aria-label={unavailable}
+                    />
+                  ) : (
+                    <CheckStatusIcon status={entry.review.status} />
+                  )}
                   <span className="font-mono">#{entry.review.number}</span>
                   <ExternalLink className="size-2.5 opacity-75" />
                 </Button>

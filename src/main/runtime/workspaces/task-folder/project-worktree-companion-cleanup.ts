@@ -267,15 +267,6 @@ export async function cleanupCompanionMembersForWorktree(args: {
   }
 
   if (failedMembers.length > 0) {
-    // Retried removals only retain failed checkouts, so prune empty parents of completed ones now.
-    await cleanupLinkedRootEntriesAndEmptyParents(
-      rootIdentity,
-      args.taskFolderRoot,
-      [],
-      targetMembers
-        .filter((member) => !remainingMembers.includes(member))
-        .map((member) => member.checkoutPath)
-    )
     args.onRemainingMembers?.(remainingMembers)
     if (rootIdentity) {
       try {
@@ -287,6 +278,15 @@ export async function cleanupCompanionMembersForWorktree(args: {
         // Keep existing manifest intact on write failure.
       }
     }
+    // Retried removals only retain failed checkouts, so prune empty parents of completed ones now.
+    await cleanupLinkedRootEntriesAndEmptyParents(
+      rootIdentity,
+      args.taskFolderRoot,
+      [],
+      targetMembers
+        .filter((member) => !remainingMembers.includes(member))
+        .map((member) => member.checkoutPath)
+    ).catch(() => undefined)
     throw new Error(
       `Failed to remove companion checkouts: ${failedMembers.join(', ')}. Retry removal to clean up remaining members.`
     )

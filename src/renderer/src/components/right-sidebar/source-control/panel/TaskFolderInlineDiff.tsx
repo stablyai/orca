@@ -1,3 +1,4 @@
+import { inlineDiffText } from './task-folder-inline-diff-text'
 import { memo, useCallback, useEffect, useState } from 'react'
 import { LoaderCircle } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -48,15 +49,7 @@ export const TaskFolderInlineDiff = memo(function TaskFolderInlineDiff({
     void getTaskFolderMemberDiff(route, { memberRootPath: root, filePath, untracked }).then(
       (result) => {
         if (!disposed) {
-          // Suppress repeated path and blob headers, preserving rename, mode and hunk context.
-          setText(
-            (untracked ? result.diff.split('\n').slice(2).join('\n') : result.diff)
-              .replace(
-                /^(?:diff --git .*|index [0-9a-f]+\.\.[0-9a-f]+.*|--- .*\n\+\+\+ .*(?=\n@@))\n/gm,
-                ''
-              )
-              .replace(/\n$/, '')
-          )
+          setText(inlineDiffText(result.diff, filePath, untracked))
         }
       },
       (error) => {
