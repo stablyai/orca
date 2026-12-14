@@ -25,10 +25,12 @@ export const STATE_ALLOWLIST = [
   'profiles/*/browser-host-client-identity.json'
 ]
 
-function matches(pattern, path) {
+/** `prefix`: path is a directory on the way to a match (fewer segments than the pattern). */
+function matches(pattern, path, prefix = false) {
   const want = pattern.split('/')
   const have = path.split(sep)
-  return want.length === have.length && want.every((part, i) => part === '*' || part === have[i])
+  const lengthOk = prefix ? have.length < want.length : have.length === want.length
+  return lengthOk && have.every((part, i) => want[i] === '*' || want[i] === part)
 }
 
 /** Secret data keys allow [-._a-zA-Z0-9]; '/' becomes '..' (never part of an allowlisted name). */
@@ -43,7 +45,7 @@ export function pathOf(key) {
 /** Allowlisted regular files under root, as { relativePath: base64 }. Symlinks (identity from Secrets) skipped. */
 export async function collectStateFiles(root) {
   const files = {}
-  async function walk(dir, depth) {
+  async function walk(dir) {
     let entries
     try {
       entries = await readdir(dir, { withFileTypes: true })
@@ -53,14 +55,14 @@ export async function collectStateFiles(root) {
     for (const entry of entries) {
       const path = join(dir, entry.name)
       const rel = relative(root, path)
-      if (entry.isDirectory() && depth < 1 && STATE_ALLOWLIST.some((p) => p.startsWith(`${entry.name}/`))) {
-        await walk(path, depth + 1)
+      if (entry.isDirectory() && STATE_ALLOWLIST.some((p) => matches(p, rel, true))) {
+        await walk(path)
       } else if (entry.isFile() && STATE_ALLOWLIST.some((p) => matches(p, rel))) {
         files[rel] = (await readFile(path)).toString('base64')
       }
     }
   }
-  await walk(root, 0)
+  await walk(root)
   const bytes = Object.values(files).reduce((sum, value) => sum + value.length, 0)
   if (bytes > MAX_STATE_BYTES) {
     throw new Error(`Handed-over state is ${bytes} bytes, over the ${MAX_STATE_BYTES} limit of one Secret.`)

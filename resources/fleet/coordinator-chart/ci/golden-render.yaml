@@ -12,7 +12,6 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: orca-coordinator-0.1.0
 automountServiceAccountToken: false
-
 ---
 # Source: orca-coordinator/templates/access.yaml
 # Pairing identity, filled by the keys container on first start. Kept on uninstall: a new one would
@@ -29,7 +28,6 @@ metadata:
   annotations:
     helm.sh/resource-policy: keep
 type: Opaque
-
 ---
 # Source: orca-coordinator/templates/access.yaml
 apiVersion: v1
@@ -44,7 +42,6 @@ metadata:
   annotations:
     helm.sh/resource-policy: keep
 type: Opaque
-
 ---
 # Source: orca-coordinator/templates/access.yaml
 # HA's term and state hand-over; kept so a later single coordinator still sees which terms HA used.
@@ -60,7 +57,6 @@ metadata:
   annotations:
     helm.sh/resource-policy: keep
 type: Opaque
-
 ---
 # Source: orca-coordinator/templates/scripts.yaml
 apiVersion: v1
@@ -418,8 +414,6 @@ data:
       }
       console.log(`term-guard: term ${epoch} is above every term used here (${used || 'none'})`)
     }
-    
-
 ---
 # Source: orca-coordinator/templates/access.yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -446,7 +440,6 @@ rules:
   resources: [leases]
   resourceNames: [example-leader]
   verbs: [get]
-
 ---
 # Source: orca-coordinator/templates/access.yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -466,7 +459,6 @@ roleRef:
   kind: Role
   name: example
   apiGroup: rbac.authorization.k8s.io
-
 ---
 # Source: orca-coordinator/templates/service.yaml
 # One address for desktops, phones, the CLI and hosts. Single coordinator: the selector picks its pod.
@@ -492,7 +484,6 @@ spec:
     port: 6768
     targetPort: orca
     protocol: TCP
-
 ---
 # Source: orca-coordinator/templates/service.yaml
 apiVersion: v1
@@ -514,7 +505,6 @@ spec:
   - name: orca
     port: 6768
     targetPort: orca
-
 ---
 # Source: orca-coordinator/templates/statefulset.yaml
 # One StatefulSet for both modes, so turning HA on is a `helm upgrade` (same volume template): replica 0
@@ -707,7 +697,6 @@ spec:
       resources:
         requests:
           storage: 20Gi
-
 ---
 # Source: orca-coordinator/templates/access.yaml
 apiVersion: coordination.k8s.io/v1
