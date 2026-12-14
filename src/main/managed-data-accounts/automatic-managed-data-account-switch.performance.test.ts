@@ -92,8 +92,8 @@ it.skipIf(process.platform === 'win32')(
       commitAtCut: (_cut, run) => run()
     })
 
-    // One read for the pass, two inside the selection itself; none per chat or per profile.
-    expect(counts.list).toBe(3)
+    // One read for the pass, one inside the selection itself; none per chat or per profile.
+    expect(counts.list).toBe(2)
     expect(counts.environmentForAccount).toBe(PROFILES)
   }
 )
