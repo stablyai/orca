@@ -87,7 +87,7 @@ export function mergeSnapshotAndSessions(
         cpu: s.cpu,
         memory: s.memory,
         hasLocalSamples: true,
-        ...(readOnly ? { readOnly: true } : {})
+        ...(readOnly || daemonSession?.heldByOtherWindow ? { readOnly: true } : {})
       }
     })
     groups.appendNewRow({
@@ -230,7 +230,8 @@ export function mergeSnapshotAndSessions(
       tabId,
       cpu: null,
       memory: null,
-      hasLocalSamples: false
+      hasLocalSamples: false,
+      ...(session.heldByOtherWindow ? { readOnly: true } : {})
     })
   }
 
