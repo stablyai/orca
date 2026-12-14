@@ -149,7 +149,7 @@ describe('BrowserTabContextMenu', () => {
     ])
   })
 
-  it('disables Close when pinned, Close others when only one tab, and Open in browser when URL is blank', () => {
+  it('keeps Close enabled when pinned, and disables Close others when only one tab and Open in browser when URL is blank', () => {
     renderOpenMenu({
       tab: makeBrowserTab({ url: 'about:blank' }),
       isPinned: true,
@@ -158,7 +158,7 @@ describe('BrowserTabContextMenu', () => {
     const items = readMenuChildren().filter((e) => e.kind === 'item')
     const byLabel = Object.fromEntries(items.map((item) => [item.label, item.disabled]))
 
-    expect(byLabel['Close']).toBe(true)
+    expect(byLabel['Close']).toBe(false)
     expect(byLabel['Close others']).toBe(true)
     expect(byLabel['Open in browser']).toBe(true)
     expect(byLabel['Unpin']).toBe(false)

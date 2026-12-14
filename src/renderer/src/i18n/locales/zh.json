@@ -5960,9 +5960,9 @@
           "BrowserTab": {
             "6e0bc8f3a8": "在浏览器中打开",
             "1611a1324b": "关闭",
-            "5d6e89891f": "复制选项卡",
-            "911542656f": "固定标签",
-            "c5aaee8c39": "取消固定标签"
+            "5d6e89891f": "复制",
+            "911542656f": "固定",
+            "c5aaee8c39": "取消固定"
           },
           "EditorFileTab": {
             "3da7445c84": "重命名文件 {{value0}}"
@@ -13124,6 +13124,26 @@
               "713c4a2f92": "为 Windows 上的新终端窗格选择默认 Shell",
               "6efd8b2174": "PowerShell版本",
               "94792c10ac": "默认 Shell"
+            }
+          },
+          "history": {
+            "scopeTitle": "按工作区保存 Shell 历史记录",
+            "scopeDescription": "关闭后使用 Shell 原有的历史记录。更改将应用于 macOS、Linux 和 WSL 上新开的 Bash、zsh 和 fish 会话。",
+            "search": {
+              "shell": "Shell",
+              "history": "历史记录",
+              "workspace": "工作区",
+              "worktree": "工作树",
+              "reverseSearch": "反向搜索",
+              "autosuggestions": "自动建议",
+              "shared": "共享",
+              "isolated": "隔离",
+              "arrowUp": "上箭头键",
+              "ctrlR": "Ctrl+R",
+              "histfile": "HISTFILE",
+              "zsh": "zsh",
+              "bash": "bash",
+              "fish": "fish"
             }
           }
         },
@@ -21928,6 +21948,7 @@
         "autoPermissionUnavailable": "{{agent}} 在这台电脑或此账户上不提供“替我批准”。请选择其他权限，然后重新发送消息。",
         "conversationOpenElsewhere": "另一个 Codex 窗口、终端或聊天正在打开此对话。请先在那里关闭后再重试。",
         "sessionBackendChanged": "Antigravity 的登录方式已改变，因此此聊天将在一个包含之前消息的新对话中继续。",
+        "sessionReplacedForMcpServers": "此聊天保存的对话可能使用了过时的 MCP 服务器配置，因此聊天会在新对话中继续，并保留之前的消息。",
         "sessionRestoredWithHistory": "{{agent}} 无法重新打开之前的会话，因此此聊天将在一个包含之前消息的新对话中继续。",
         "agentSwitchUnavailable": "运行此聊天的电脑无法使用 {{targetAgent}}，因此聊天将继续使用 {{agent}}。请在该电脑上安装 {{targetAgent}} 或选择其他智能体。",
         "agentSwitchNoAccount": "此处尚未登录 {{targetAgent}}，无法切换。请登录 {{targetAgent}} 后重新发送这条消息。此聊天仍使用 {{agent}}。",
@@ -24080,8 +24101,9 @@
         },
         "BrowserTab": {
           "closeOthers": "关闭其他",
-          "muteTab": "静音标签",
-          "unmuteTab": "取消静音标签"
+          "muteTab": "静音",
+          "unmuteTab": "取消静音",
+          "moveToSplit": "移至拆分"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "关闭其他"
@@ -26988,19 +27010,12 @@
       "prCountSummary": "{{open}}/{{total}} 个 PR",
       "prPopoverTitle": "拉取请求",
       "refreshPrs": "刷新拉取请求",
-      "createPrShort": "创建 PR",
       "noPr": "无 PR",
       "prRefreshFailed": "无法刷新拉取请求状态。",
-      "committed": "已提交 {{name}}（{{hash}}）",
-      "pushed": "已将 {{name}} 推送到 {{remote}}（{{branch}}）",
       "batchCommitted": "已提交 {{summary}}",
       "batchPushed": "已推送 {{repos}}",
-      "batchCommitStaged": "提交已暂存（{{count}}）",
-      "batchStageAllAndCommit": "全部暂存并提交（{{count}}）",
-      "commitStaged": "提交已暂存",
       "commit": "提交",
       "batchCommit": "提交（{{count}}）",
-      "stageAllAndCommit": "全部暂存并提交",
       "commitPlaceholder": "提交消息",
       "batchPushPr": "推送与 PR ({{count}})",
       "includedSummary": "已包含 {{included}} / {{total}} 个仓库",
@@ -29775,7 +29790,13 @@
       "autoMovedNoticeDetail": "它们现在会从该主机打开。侧边栏会将它们列在“已移至 WSL 主机”下。",
       "autoMovedNoticeOk": "确定",
       "autoStoppedNotice": "Orca 已停止自动移动你的 {{distro}} 项目。",
-      "autoStoppedNoticeDetail": "请在“设置”中检查 {{distro}} 主机，然后选择“重新检查”。"
+      "autoStoppedNoticeDetail": "请在“设置”中检查 {{distro}} 主机，然后选择“重新检查”。",
+      "autoLeftBehindNotice": "部分 {{distro}} 项目留在此电脑上。",
+      "autoMovedNoticeSkipped_one": "{{count}} 个项目留在此电脑上，因为其文件夹已是 WSL 主机上的项目。请移除不需要的副本。如果要保留此电脑上的副本，请先在 {{distro}} 主机上移除该项目，然后在设置中对该主机使用“移动项目”。",
+      "autoMovedNoticeSkipped_other": "{{count}} 个项目留在此电脑上，因为其文件夹已是 WSL 主机上的项目。请移除不需要的副本。如果要保留此电脑上的副本，请先在 {{distro}} 主机上移除该项目，然后在设置中对该主机使用“移动项目”。",
+      "autoMovedNoticeSkippedNamed_one": "{{count}} 个项目留在此电脑上，因为其文件夹已是 WSL 主机上的项目：{{names}}。请移除不需要的副本。如果要保留此电脑上的副本，请先在 {{distro}} 主机上移除该项目，然后在设置中对该主机使用“移动项目”。",
+      "autoMovedNoticeSkippedNamed_other": "{{count}} 个项目留在此电脑上，因为其文件夹已是 WSL 主机上的项目：{{names}}。请移除不需要的副本。如果要保留此电脑上的副本，请先在 {{distro}} 主机上移除该项目，然后在设置中对该主机使用“移动项目”。",
+      "autoMovedNoticeSkippedNamesMore": "{{names}} 及其他 {{others}} 个"
     },
     "bridgePrompt": {
       "label": "将项目移至 {{distro}} 主机",
@@ -34757,7 +34778,28 @@
     "modelSectionRequires": "需要 {{product}} {{version}}+",
     "modelSectionSwitchTarget": "切换到 {{target}}",
     "modelSectionChannelLag": "需要 {{product}} {{version}}+（通道 v{{latest}}）",
-    "retry": "重试"
+    "retry": "重试",
+    "allUpToDate": "所有 CLI 均为最新",
+    "dismiss": "关闭",
+    "dismissShortcut": "关闭 (Esc)",
+    "hideCommand": "隐藏命令",
+    "hideInstructions": "隐藏说明",
+    "machinesCount": "{{count}} 台计算机",
+    "machinesCount_one": "{{count}} 台计算机",
+    "machinesCount_other": "{{count}} 台计算机",
+    "popoverTitle": "CLI 更新",
+    "retryFailedCount": "重试失败项 ({{count}})",
+    "retryFailedCount_one": "重试失败项 ({{count}})",
+    "retryFailedCount_other": "重试失败项 ({{count}})",
+    "runInTerminal": "在终端中运行",
+    "runInTerminalWithVersion": "在终端中运行 ({{versions}})",
+    "showCommand": "显示命令",
+    "showErrorDetails": "显示错误详情",
+    "showInstructions": "显示说明",
+    "updateAllCount": "全部更新 ({{count}})",
+    "updateAllCount_one": "全部更新 ({{count}})",
+    "updateAllCount_other": "全部更新 ({{count}})",
+    "updateFailedFallback": "更新失败。"
   },
   "backgroundWorkerPaused": {
     "title": "部分后台任务因反复崩溃已暂停",
@@ -35151,7 +35193,8 @@
       "computerNeedsUpdate": "运行此 WSL 主机的电脑需要更新 Orca 才能从此处打开。",
       "computerNotConnected": "运行此 WSL 主机的电脑未连接。请重新连接后重试。",
       "updateFromHostComputer": "请在运行此 WSL 主机的电脑上通过 Orca 更新它。",
-      "machineCantReach": "{{machine}} 目前无法访问此 WSL 主机。如果它已停止，请在 {{machine}} 的 Orca 中启动它，然后重试。"
+      "machineCantReach": "{{machine}} 目前无法访问此 WSL 主机。如果它已停止，请在 {{machine}} 的 Orca 中启动它，然后重试。",
+      "stillStarting": "{{machine}} 上的 WSL 主机仍在启动。请稍后重试。"
     }
   },
   "fleet": {

@@ -81,7 +81,8 @@ export default function SortableTab({
   fork
 }: SortableTabProps): React.JSX.Element {
   const t = useTranslate()
-  const canClose = closable && !isPinned
+  // Middle-click never closes a pinned tab; its × and menu Close ask first.
+  const middleClickCloses = closable && !isPinned
   const naming = useNativeChatNamingFailure(namingFailure)
   // A chat's status and unread rows name it by its conversation's pane address.
   const statusTabId = nativeChat ? chatPaneAddressTabId(nativeChat.sessionId) : tab.id
@@ -229,7 +230,7 @@ export default function SortableTab({
         if (e.button === 1) {
           e.preventDefault()
           e.stopPropagation()
-          if (!canClose) {
+          if (!middleClickCloses) {
             return
           }
           onClose(tab.id)
@@ -298,10 +299,11 @@ export default function SortableTab({
           <Minimize2 className="w-3 h-3" />
         </button>
       )}
-      {!isEditing && canClose && (
+      {!isEditing && closable && (
         <SortableTabCloseButton
           tabTitle={fork?.markedTitle ?? tabTitle}
           isActive={isActive}
+          isPinned={isPinned}
           onClose={() => onClose(tab.id)}
         />
       )}

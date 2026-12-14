@@ -6681,9 +6681,9 @@
           "BrowserTab": {
             "6e0bc8f3a8": "Ouvrir dans le navigateur",
             "1611a1324b": "Fermer",
-            "5d6e89891f": "Dupliquer l'onglet",
-            "911542656f": "Épingler l'onglet",
-            "c5aaee8c39": "Détacher l'onglet"
+            "5d6e89891f": "Dupliquer",
+            "911542656f": "Épingler",
+            "c5aaee8c39": "Désépingler"
           },
           "EditorFileTab": {
             "3da7445c84": "Renommer le fichier {{value0}}"
@@ -7602,10 +7602,10 @@
           },
           "UsageMachineSwitcher": {
             "activeBadge": "Active",
-            "filterPlaceholder": "Filter machines…",
-            "localActive": "Local · Active",
-            "localBadge": "Local",
-            "noMachines": "No matching machines"
+            "filterPlaceholder": "Filtrer les machines…",
+            "localActive": "Locale · Active",
+            "localBadge": "Locale",
+            "noMachines": "Aucune machine correspondante"
           }
         }
       },
@@ -14018,6 +14018,26 @@
               "713c4a2f92": "Choisissez le shell par défaut pour les nouveaux volets de terminal sous Windows.",
               "6efd8b2174": "Version de PowerShell",
               "94792c10ac": "Shell par défaut"
+            }
+          },
+          "history": {
+            "scopeTitle": "Enregistrer l’historique du shell par espace de travail",
+            "scopeDescription": "Désactivez cette option pour utiliser l’historique habituel de votre shell. Les modifications s’appliquent aux nouvelles sessions Bash, zsh et fish sous macOS, Linux et WSL.",
+            "search": {
+              "shell": "shell",
+              "history": "historique",
+              "workspace": "espace de travail",
+              "worktree": "worktree",
+              "reverseSearch": "recherche inversée",
+              "autosuggestions": "suggestions automatiques",
+              "shared": "partagé",
+              "isolated": "isolé",
+              "arrowUp": "Flèche haut",
+              "ctrlR": "Ctrl+R",
+              "histfile": "HISTFILE",
+              "zsh": "zsh",
+              "bash": "bash",
+              "fish": "fish"
             }
           }
         },
@@ -22901,6 +22921,7 @@
         "autoPermissionUnavailable": "{{agent}} ne propose pas « Approuver pour moi » sur cet ordinateur ou ce compte. Choisissez une autre autorisation, puis renvoyez votre message.",
         "conversationOpenElsewhere": "Une autre fenêtre, un autre terminal ou un autre chat Codex maintient cette conversation ouverte. Fermez-la là-bas et réessayez.",
         "sessionBackendChanged": "Antigravity est désormais connecté différemment ; ce chat se poursuit donc dans une nouvelle conversation qui inclut ses messages précédents.",
+        "sessionReplacedForMcpServers": "Comme la configuration des serveurs MCP de la conversation enregistrée est peut-être obsolète, ce chat se poursuit dans une nouvelle conversation avec les messages précédents.",
         "sessionRestoredWithHistory": "{{agent}} n’a pas pu rouvrir sa session précédente ; ce chat se poursuit donc dans une nouvelle conversation qui inclut ses messages précédents.",
         "agentSwitchUnavailable": "{{targetAgent}} n’est pas disponible sur l’ordinateur qui exécute ce chat ; ce chat reste donc sur {{agent}}. Installez {{targetAgent}} là-bas ou choisissez un autre agent.",
         "agentSwitchNoAccount": "Impossible de passer à {{targetAgent}} : il n’est pas connecté ici. Connectez-vous à {{targetAgent}}, puis renvoyez ce message. Ce chat reste sur {{agent}}.",
@@ -25113,8 +25134,9 @@
         },
         "BrowserTab": {
           "closeOthers": "Fermer les autres",
-          "muteTab": "Couper le son de l'onglet",
-          "unmuteTab": "Réactiver le son de l'onglet"
+          "muteTab": "Couper le son",
+          "unmuteTab": "Réactiver le son",
+          "moveToSplit": "Déplacer vers la scission"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "Fermer les autres"
@@ -27468,19 +27490,12 @@
       "prCountSummary": "{{open}}/{{total}} PR",
       "prPopoverTitle": "Pull requests",
       "refreshPrs": "Actualiser les pull requests",
-      "createPrShort": "Créer une PR",
       "noPr": "Aucune PR",
       "prRefreshFailed": "Impossible d’actualiser l’état des pull requests.",
-      "committed": "{{name}} commité ({{hash}})",
-      "pushed": "{{name}} poussé vers {{remote}} ({{branch}})",
       "batchCommitted": "{{summary}} commité",
       "batchPushed": "{{repos}} poussé(s)",
-      "batchCommitStaged": "Commiter les fichiers indexés ({{count}})",
-      "batchStageAllAndCommit": "Tout indexer et commiter ({{count}})",
-      "commitStaged": "Commiter les fichiers indexés",
       "commit": "Commiter",
       "batchCommit": "Commiter ({{count}})",
-      "stageAllAndCommit": "Tout indexer et commiter",
       "commitPlaceholder": "Message de commit",
       "batchPushPr": "Push & PR ({{count}})",
       "includedSummary": "{{included}} dépôts sur {{total}} inclus",
@@ -30398,7 +30413,15 @@
       "autoMovedNoticeDetail": "Ils s'ouvrent désormais depuis l'hôte. La barre latérale les affiche sous Déplacés vers des hôtes WSL.",
       "autoMovedNoticeOk": "OK",
       "autoStoppedNotice": "Orca a cessé de déplacer vos projets {{distro}} de lui-même.",
-      "autoStoppedNoticeDetail": "Vérifiez l'hôte {{distro}} dans les réglages, puis sélectionnez Revérifier."
+      "autoStoppedNoticeDetail": "Vérifiez l'hôte {{distro}} dans les réglages, puis sélectionnez Revérifier.",
+      "autoLeftBehindNotice": "Certains projets {{distro}} restent sur cet ordinateur.",
+      "autoMovedNoticeSkipped_one": "{{count}} projet est resté sur cet ordinateur car son dossier existe déjà en tant que projet sur l’hôte WSL. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
+      "autoMovedNoticeSkipped_many": "{{count}} projets sont restés sur cet ordinateur car leur dossier existe déjà en tant que projet sur l’hôte WSL. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
+      "autoMovedNoticeSkipped_other": "{{count}} projets sont restés sur cet ordinateur car leur dossier existe déjà en tant que projet sur l’hôte WSL. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
+      "autoMovedNoticeSkippedNamed_one": "{{count}} projet est resté sur cet ordinateur car son dossier existe déjà en tant que projet sur l’hôte WSL : {{names}}. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
+      "autoMovedNoticeSkippedNamed_many": "{{count}} projets sont restés sur cet ordinateur car leur dossier existe déjà en tant que projet sur l’hôte WSL : {{names}}. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
+      "autoMovedNoticeSkippedNamed_other": "{{count}} projets sont restés sur cet ordinateur car leur dossier existe déjà en tant que projet sur l’hôte WSL : {{names}}. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
+      "autoMovedNoticeSkippedNamesMore": "{{names}} et {{others}} autres"
     },
     "bridgePrompt": {
       "label": "Déplacer les projets vers l'hôte {{distro}}",
@@ -35355,7 +35378,31 @@
     "modelSectionRequires": "Nécessite {{product}} {{version}}+",
     "modelSectionSwitchTarget": "Passer à {{target}}",
     "modelSectionChannelLag": "Nécessite {{product}} {{version}}+ (canal v{{latest}})",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "allUpToDate": "Toutes les CLI sont à jour",
+    "dismiss": "Ignorer",
+    "dismissShortcut": "Ignorer (Échap)",
+    "hideCommand": "Masquer la commande",
+    "hideInstructions": "Masquer les instructions",
+    "machinesCount": "{{count}} machines",
+    "machinesCount_one": "{{count}} machine",
+    "machinesCount_many": "{{count}} machines",
+    "machinesCount_other": "{{count}} machines",
+    "popoverTitle": "Mises à jour CLI",
+    "retryFailedCount": "Réessayer les échecs ({{count}})",
+    "retryFailedCount_one": "Réessayer l’échec ({{count}})",
+    "retryFailedCount_many": "Réessayer les échecs ({{count}})",
+    "retryFailedCount_other": "Réessayer les échecs ({{count}})",
+    "runInTerminal": "Exécuter dans le terminal",
+    "runInTerminalWithVersion": "Exécuter dans le terminal ({{versions}})",
+    "showCommand": "Afficher la commande",
+    "showErrorDetails": "Afficher les détails de l’erreur",
+    "showInstructions": "Afficher les instructions",
+    "updateAllCount": "Tout mettre à jour ({{count}})",
+    "updateAllCount_one": "Tout mettre à jour ({{count}})",
+    "updateAllCount_many": "Tout mettre à jour ({{count}})",
+    "updateAllCount_other": "Tout mettre à jour ({{count}})",
+    "updateFailedFallback": "Échec de la mise à jour."
   },
   "backgroundWorkerPaused": {
     "title": "Certaines tâches d'arrière-plan sont en pause après des plantages répétés",
@@ -35769,7 +35816,8 @@
       "computerNeedsUpdate": "L'ordinateur sur lequel cet hôte WSL s'exécute nécessite une mise à jour d'Orca pour l'ouvrir depuis ici.",
       "computerNotConnected": "L'ordinateur sur lequel cet hôte WSL s'exécute n'est pas connecté. Reconnectez-vous à lui, puis réessayez.",
       "updateFromHostComputer": "Mettez à jour cet hôte WSL depuis Orca sur l'ordinateur où il s'exécute.",
-      "machineCantReach": "{{machine}} ne peut pas joindre cet hôte WSL pour le moment. S'il est arrêté, démarrez-le dans Orca sur {{machine}}, puis réessayez."
+      "machineCantReach": "{{machine}} ne peut pas joindre cet hôte WSL pour le moment. S'il est arrêté, démarrez-le dans Orca sur {{machine}}, puis réessayez.",
+      "stillStarting": "L'hôte WSL sur {{machine}} est encore en cours de démarrage. Réessayez dans un instant."
     }
   },
   "fleet": {

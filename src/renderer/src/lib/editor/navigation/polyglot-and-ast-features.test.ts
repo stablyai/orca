@@ -608,6 +608,31 @@ describe('Co-worker review regression invariants', () => {
     ])
   })
 
+  it('lists and resolves Ruby classes and modules declared with a namespace path', async () => {
+    const rbSrc = [
+      'class Admin::UsersController < ApplicationController',
+      '  def index',
+      '  end',
+      'end',
+      'module Billing::Gateways::Stripe',
+      'end',
+      'class ::TopLevel',
+      'end',
+      ''
+    ].join('\n')
+    const symbols = await findAllDefinitionsInText('ruby', rbSrc)
+    expect(symbols.map((s) => `${s.name}:${s.kind}:${s.line}`)).toEqual([
+      'UsersController:class:1',
+      'index:method:2',
+      'Stripe:module:5',
+      'TopLevel:class:7'
+    ])
+    expect(symbols[0]).toMatchObject({ column: 14, rangeStartLine: 1, rangeEndLine: 4 })
+    expect(await findDefinitionsInText('ruby', rbSrc, 'UsersController')).toEqual([
+      { line: 1, column: 14, endLine: 1, endColumn: 29 }
+    ])
+  })
+
   it('lists C++ and C# destructors in the document outline', async () => {
     const cppSrc = [
       'class Widget {',
@@ -625,6 +650,46 @@ describe('Co-worker review regression invariants', () => {
     expect(
       (await findAllDefinitionsInText('csharp', csSrc)).map((s) => `${s.name}:${s.kind}`)
     ).toEqual(['Store:class', '~Store:method'])
+  })
+
+  it('lists and resolves Java interface constants and C# events', async () => {
+    const javaSrc = [
+      'public interface Config {',
+      '  int MAX_RETRIES = 3;',
+      '  String NAME = "a", ALIAS = "b";',
+      '  void run();',
+      '}',
+      ''
+    ].join('\n')
+    expect(
+      (await findAllDefinitionsInText('java', javaSrc)).map((s) => `${s.name}:${s.kind}`)
+    ).toEqual([
+      'Config:interface',
+      'MAX_RETRIES:property',
+      'NAME:property',
+      'ALIAS:property',
+      'run:method'
+    ])
+    expect(await findDefinitionsInText('java', javaSrc, 'MAX_RETRIES')).toEqual([
+      { line: 2, column: 7, endLine: 2, endColumn: 18 }
+    ])
+
+    const csSrc = [
+      'public class Bus {',
+      '  public event EventHandler Changed;',
+      '  public event EventHandler Closed { add {} remove {} }',
+      '}',
+      ''
+    ].join('\n')
+    expect(
+      (await findAllDefinitionsInText('csharp', csSrc)).map((s) => `${s.name}:${s.kind}`)
+    ).toEqual(['Bus:class', 'Changed:property', 'Closed:property'])
+    expect(await findDefinitionsInText('csharp', csSrc, 'Changed')).toEqual([
+      { line: 2, column: 29, endLine: 2, endColumn: 36 }
+    ])
+    expect(await findDefinitionsInText('csharp', csSrc, 'Closed')).toEqual([
+      { line: 3, column: 29, endLine: 3, endColumn: 35 }
+    ])
   })
 
   it('lists Java, C# and PHP class fields as properties', async () => {

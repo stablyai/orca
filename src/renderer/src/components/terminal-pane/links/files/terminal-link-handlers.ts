@@ -16,6 +16,7 @@ import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-des
 import {
   fileLinkTargetExists,
   mayCheckFileLinkTargetUnprompted,
+  repoRootFileLinkHost,
   resolveFileLinkTarget
 } from './terminal-file-link-target'
 import {
@@ -173,12 +174,18 @@ export function createFilePathLinkProvider(
         buffer,
         bufferLineNumber
       ).flatMap((logicalLine) => {
-        const { links, guesses } = extractTerminalFileLinkReadings(logicalLine.text, windowsHost)
+        const { links, guesses, repoRootGuesses } = extractTerminalFileLinkReadings(
+          logicalLine.text,
+          windowsHost
+        )
         // Why guesses too: every reading below is shown only once the host finds its file.
-        return [...links, ...guesses].flatMap((parsed) => {
+        return [
+          ...[...links, ...guesses].map((parsed) => ({ parsed, fromRepoRoot: false })),
+          ...repoRootGuesses.map((parsed) => ({ parsed, fromRepoRoot: true }))
+        ].flatMap(({ parsed, fromRepoRoot }) => {
           const range = rangeForParsedFileLink(logicalLine, parsed.startIndex, parsed.endIndex)
           return range && range.start.y <= bufferLineNumber && range.end.y >= bufferLineNumber
-            ? [{ logicalLine, parsed, range }]
+            ? [{ logicalLine, parsed, range, fromRepoRoot }]
             : []
         })
       })
@@ -189,11 +196,15 @@ export function createFilePathLinkProvider(
 
       const pathExists = createTerminalPathExistenceBatch()
       const linkHost = paneFileLinkHost(deps, paneId, cwd)
+      const repoRootHost = rowLinks.some(({ fromRepoRoot }) => fromRepoRoot)
+        ? repoRootFileLinkHost(linkHost)
+        : null
       const terminalHandle = deps.getRuntimeTerminalHandleForPane?.(paneId) ?? null
       // A rejected wrapped-path guess must not hide verified sibling paths.
       void Promise.allSettled(
-        rowLinks.map(async ({ logicalLine, parsed, range }): Promise<ProvidedFileLink | null> => {
-          const target = resolveFileLinkTarget(parsed, linkHost)
+        rowLinks.map(async ({ logicalLine, parsed, range, fromRepoRoot }) => {
+          const resolveHost = fromRepoRoot ? repoRootHost : linkHost
+          const target = resolveHost && resolveFileLinkTarget(parsed, resolveHost)
           if (!target || !mayCheckFileLinkTargetUnprompted(target, linkHost)) {
             return null
           }

@@ -194,7 +194,7 @@ export function SidebarBotsSection({
   // Search shows the list in place and nothing drags while it is open. Its toggle lives only in the
   // unfolded header, so a search always starts unfolded.
   const search = useBotSidebarSearch({ listRef, savedEntries, onOpenBot, enabled: showSearch })
-  const searchOpen = search.open
+  const { open: searchOpen, endForReveal } = search
   // Only the saved order can be dragged, as for workspaces.
   const draggable = useAppStore((s) => s.botSidebarView.sortBy === 'manual') && !searchOpen
   // The first-bot card (whose Skip turns bots off) waits until every host has answered this session
@@ -223,14 +223,15 @@ export function SidebarBotsSection({
   // Previous/Next workspace reaches the bot rows on screen, and a held key previews them as in Projects.
   useBotsKeyboardCyclePublication({ entries, listRef, listShown, onOpenBot })
   const { keyboardPreview, isActiveHome } = useBotsActiveHome(activeBotMatchWorkspaceId, entries)
-  const handleRenameFromPreview = useCallback(
+  const handleRenameEntry = useCallback(
     (entryKey: string) => {
+      endForReveal()
       setPendingRenameKey(entryKey)
       if (useAppStore.getState().collapsedGroups.has(BOTS_GROUP_KEY)) {
         toggleCollapsedGroup(BOTS_GROUP_KEY)
       }
     },
-    [toggleCollapsedGroup]
+    [endForReveal, toggleCollapsedGroup]
   )
   if (pendingRenameKey !== null && !entries.some((entry) => entry.id === pendingRenameKey)) {
     setPendingRenameKey(null)
@@ -276,7 +277,7 @@ export function SidebarBotsSection({
           searchOpen={searchOpen}
           facts={facts}
           onOpenBot={onOpenBot}
-          onRenameBot={handleRenameFromPreview}
+          onRenameBot={handleRenameEntry}
           hasEntries={hasEntries}
           savedEntries={savedEntries}
           searchButtonRef={search.buttonRef}
@@ -292,16 +293,14 @@ export function SidebarBotsSection({
       ) : null}
       {!collapsed && offlineStripDown ? <BotWindowOfflineStrip down={offlineStripDown} /> : null}
       <BotSidebarSearchHost
-        open={searchOpen}
-        regionRef={search.regionRef}
+        search={search}
         fillHeight={windowScoped}
         panel={{
           entries,
           allEntries: savedEntries,
           bots,
-          onSelect: search.select,
-          onSupersede: search.supersede,
-          onCancel: search.cancel
+          onRenameEntry: handleRenameEntry,
+          onManageGroupMembers: setEditingGroup
         }}
       >
         <BotsRevealProvider value={reveal}>
@@ -348,6 +347,11 @@ export function SidebarBotsSection({
                           }
                         : undefined
                       const entrySelection = selectionForEntry(entry)
+                      const rename = {
+                        beginRename: pendingRenameKey === entry.id,
+                        onBeginRenameConsumed: () =>
+                          setPendingRenameKey((c) => (c === entry.id ? null : c))
+                      }
                       return entry.kind === 'group' ? (
                         <BotSidebarDragFrame id={entry.id} drag={entryDrag}>
                           <BotGroupRow
@@ -359,6 +363,7 @@ export function SidebarBotsSection({
                             onManageMembers={() => setEditingGroup(entry.group)}
                             onDelete={() => void deleteGroup(entry.group)}
                             dragHandle={draggable}
+                            {...rename}
                             selection={entrySelection}
                           />
                         </BotSidebarDragFrame>
@@ -372,10 +377,7 @@ export function SidebarBotsSection({
                           alwaysExpanded={singleBotExpanded}
                           ignoreSleepingWorkers={tabScoped}
                           onShortcutWorkersChange={onShortcutWorkersChange}
-                          beginRename={pendingRenameKey === entry.id}
-                          onBeginRenameConsumed={() =>
-                            setPendingRenameKey((c) => (c === entry.id ? null : c))
-                          }
+                          {...rename}
                           selection={entrySelection}
                         />
                       )
