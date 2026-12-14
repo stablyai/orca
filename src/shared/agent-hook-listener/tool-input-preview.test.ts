@@ -51,4 +51,12 @@ describe('deriveToolInputPreview', () => {
     ).toBe('Fallback question?')
     expect(deriveToolInputPreview('AskUserQuestion', { questions: [] })).toBeUndefined()
   })
+
+  it('previews skill tools by the skill name', () => {
+    expect(deriveToolInputPreview('Skill', { skill: 'code-review', args: 'main' })).toBe(
+      'code-review'
+    )
+    expect(deriveToolInputPreview('skill', { skill: 'code-review' })).toBe('code-review')
+    expect(deriveToolInputPreview('activate_skill', { name: 'code-review' })).toBe('code-review')
+  })
 })
