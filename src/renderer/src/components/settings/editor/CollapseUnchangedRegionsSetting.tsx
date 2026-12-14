@@ -47,9 +47,9 @@ export function CollapseUnchangedRegionsSetting({
       title={title}
       description={description}
       keywords={KEYWORDS}
-      className="flex items-center justify-between gap-4 py-3"
+      className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
     >
-      <div className="min-w-0 flex-1 space-y-0.5">
+      <div className="min-w-0 grow basis-44 space-y-0.5">
         <Label>{title}</Label>
         <p className="text-xs text-muted-foreground">{description}</p>
       </div>

@@ -138,6 +138,8 @@ export function registerProjectWorkspaceHandlers(mainWindow: BrowserWindow, stor
         worktreeId: string
         memberRootPath: string
         message: string
+        selectedPaths?: string[]
+        expectedStatus?: string
         stageAllIfIndexEmpty?: boolean
       }
     ): Promise<{ commitHash: string; committedStagedOnly: boolean }> => {
@@ -149,7 +151,7 @@ export function registerProjectWorkspaceHandlers(mainWindow: BrowserWindow, stor
     'projects:pushCompanionMember',
     (
       _event,
-      args: { worktreeId: string; memberRootPath: string }
+      args: { worktreeId: string; memberRootPath: string; expectedStatus?: string }
     ): Promise<{ branch: string; remote: string; compareUrl: string | null }> => {
       return pushCompanionMember({ store, ...args })
     }

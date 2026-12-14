@@ -111,7 +111,12 @@ function cappedUntrusted(label: string, text: string, hint: string): string {
 
 export const accountFlag = (account: string) => ` --account ${quoteCliCommandArgument(account)}`
 
-export function formatGmailSearch(view: GmailSearchView, query: string): string {
+export function pageFlags(token: string, account: string, limit?: number): string {
+  const size = limit === undefined ? '' : ` --limit ${limit}`
+  return `--page ${quoteCliCommandArgument(token)}${size}${accountFlag(account)}`
+}
+
+export function formatGmailSearch(view: GmailSearchView, query: string, limit?: number): string {
   if (view.threads.length === 0) {
     return `No mail for ${view.account} matches ${JSON.stringify(query)}.`
   }
@@ -133,7 +138,7 @@ export function formatGmailSearch(view: GmailSearchView, query: string): string 
     ),
     ...(view.nextPageToken
       ? [
-          `Next page: ${resolveInvokedCliCommand()} gmail search ${quoteCliCommandArgument(query)} --page ${quoteCliCommandArgument(view.nextPageToken)}${accountFlag(view.account)}`
+          `Next page: ${resolveInvokedCliCommand()} gmail search ${quoteCliCommandArgument(query)} ${pageFlags(view.nextPageToken, view.account, limit)}`
         ]
       : [])
   ].join('\n')
@@ -194,7 +199,7 @@ export function formatCalendarList(view: CalendarListView): string {
     `\`${resolveInvokedCliCommand()} calendar get <ref>\` shows one in full.`,
     ...(view.nextPageToken
       ? [
-          `Next page: ${resolveInvokedCliCommand()} calendar list --calendar ${quoteCliCommandArgument(view.calendar.id)} --from ${quoteCliCommandArgument(view.from)} --to ${quoteCliCommandArgument(view.to)} --page ${quoteCliCommandArgument(view.nextPageToken)}${accountFlag(view.account)}`
+          `Next page: ${resolveInvokedCliCommand()} calendar list --calendar ${quoteCliCommandArgument(view.calendar.id)} --from ${quoteCliCommandArgument(view.from)} --to ${quoteCliCommandArgument(view.to)} ${pageFlags(view.nextPageToken, view.account)}`
         ]
       : [])
   ].join('\n')
