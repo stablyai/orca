@@ -22,6 +22,13 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   if (current.type === 'qualified_identifier' && current.parent?.type === 'function_declarator') {
     current = current.parent
   }
+  // Go embedded fields (`pkg.Base`, `Base[T]`) name the field via a `qualified_type`/`generic_type` wrapper.
+  if (
+    (current.type === 'qualified_type' || current.type === 'generic_type') &&
+    current.parent?.type === 'field_declaration'
+  ) {
+    current = current.parent
+  }
   // Ruby namespaced declarations (`class Admin::UsersController`) name their `class`/`module` via a `scope_resolution`.
   const scopeOwner = current.type === 'scope_resolution' ? current.parent : null
   if (scopeOwner?.type === 'class' || scopeOwner?.type === 'module') {
