@@ -28,7 +28,10 @@ function escapeCellPipes(markdown: string, htmlSuperscriptLinks: boolean): strin
       continue
     }
     const atom = matchRawMarkdownAtomAt(markdown, i, atomScan)
-    if (atom) {
+    if (atom?.kind === 'link-destination') {
+      // No envelope hides it, so its pipes are escaped like plain text.
+      i = atom.end - 1
+    } else if (atom) {
       result += escapePlainCellPipes(markdown.slice(plainStart, i)) + markdown.slice(i, atom.end)
       plainStart = atom.end
       i = atom.end - 1
