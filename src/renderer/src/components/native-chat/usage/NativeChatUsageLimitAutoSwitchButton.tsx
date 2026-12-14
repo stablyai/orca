@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
@@ -34,21 +34,16 @@ export function UsageLimitAutoSwitchButton({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button
-          type="button"
-          variant="outline-strong"
-          size="xs"
-          className="max-w-full"
-          aria-pressed={on}
-          aria-disabled={busy || undefined}
-          aria-busy={saving || undefined}
-          onClick={busy ? undefined : toggle}
-        >
-          {on && <span className="size-1.5 shrink-0 rounded-full bg-foreground" aria-hidden />}
-          <span className="max-w-full truncate">
-            {t('accounts.directory.autoShort', 'Auto-switch')}
-          </span>
-        </Button>
+        <label className="flex h-6 min-w-0 cursor-pointer items-center gap-1.5 px-1.5 text-xs font-medium text-foreground select-none has-aria-disabled:cursor-not-allowed">
+          <span className="truncate">{t('accounts.directory.autoShort', 'Auto-switch')}</span>
+          <Switch
+            size="compact"
+            checked={on}
+            aria-disabled={busy || undefined}
+            pending={saving ? 'saving' : undefined}
+            onCheckedChange={busy ? undefined : toggle}
+          />
+        </label>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>
         {t(
