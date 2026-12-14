@@ -185,6 +185,7 @@ export async function startSavedRuntimeEnvironments(
 ): Promise<void> {
   stopPreferenceWatch?.()
   removedServers?.stop()
+  const seen = new Set<string>()
   // Settings' Remove invalidates its own server; a CLI or script removal only rewrites the
   // registry, and the server's sockets would otherwise redial until restart (#20995).
   const reconciler = createRemovedRuntimeEnvironmentReconciler({
@@ -193,7 +194,11 @@ export async function startSavedRuntimeEnvironments(
     load: async () => void (await keptSharedHostEnvironmentIds()),
     readKnown: () => readKnownRuntimeHostIds(getUserDataPath()),
     listHeldIds: listHeldEnvironmentIds,
-    retire: invalidateRuntimeEnvironmentTransport
+    retire: (environmentId) => {
+      // Its owner goes with it, so a same-id re-add the next pass lists counts as new.
+      seen.delete(environmentId)
+      return invalidateRuntimeEnvironmentTransport(environmentId)
+    }
   })
   removedServers = reconciler
   retireRemovedHosts = () => retireStateOfRemovedEnvironments(store)
@@ -212,7 +217,6 @@ export async function startSavedRuntimeEnvironments(
     connectRequested: (environmentId) =>
       forgetManagedOrcadAutomaticFailures(getUserDataPath(), environmentId)
   })
-  const seen = new Set<string>()
   const launchReady = (async () => {
     await hostInitialization
     await holdLaunchReconnectOptOuts(store.getSshTargets?.() ?? [])
