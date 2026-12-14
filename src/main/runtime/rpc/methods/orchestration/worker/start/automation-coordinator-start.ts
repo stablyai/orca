@@ -63,3 +63,11 @@ export function workerStartNext(
 ): unknown {
   return withAutomationWait(params, ctx, withWorkerStartNext(receipt))
 }
+
+/** The automation address when a headless coordinator, not an Orca pane, is starting the worker. */
+export function headlessAutomationCaller(
+  from: string,
+  caller: OrchestrationEntryCaller | undefined
+): string | undefined {
+  return !caller && isAutomationCoordinatorAddress(from) ? from : undefined
+}
