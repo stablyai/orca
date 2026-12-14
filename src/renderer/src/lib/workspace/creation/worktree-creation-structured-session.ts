@@ -12,7 +12,7 @@ import { beginStructuredAgentSessionProvisionalLaunch } from '@/lib/agent-sessio
 import '@/components/native-chat/composer/focus/use-native-chat-composer-reveal-focus'
 import { handOffWorktreeCreationChatDraft } from '@/lib/workspace/creation/worktree-creation-chat-draft-handoff'
 import {
-  registerCrossWindowWorktreeChatHandoffSession,
+  applyCrossWindowWorktreeChatHandoffInput,
   resolveStructuredSessionHandoffSource,
   type WorktreeCreationCrossWindowHandoff
 } from '@/lib/workspace/creation/worktree-creation-cross-window-input-sync'
@@ -230,14 +230,12 @@ export async function launchStructuredWorktreeSession(
         return { ...settled, cancelled: true, activation, primaryTabId }
       }
       chatOpened = primaryTabId !== null
-      const deliveryDone = queued.deliverToTab(primaryTabId, launch.promptDeliveryResult)
-      registerCrossWindowWorktreeChatHandoffSession(
-        args.creationId,
+      void queued.deliverToTab(primaryTabId, launch.promptDeliveryResult)
+      applyCrossWindowWorktreeChatHandoffInput(
         primaryTabId,
         agent,
         handoff,
-        Boolean(plan.prompt?.trim() || promptAttachments?.length || promptSkills?.length),
-        deliveryDone
+        launch.promptDeliveryResult
       )
       reached =
         chatOpened ||
