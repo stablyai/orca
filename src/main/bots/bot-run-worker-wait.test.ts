@@ -22,6 +22,11 @@ import {
   readConnectorWorkerCandidates,
   sqliteUtcDateTime
 } from '../runtime/orchestration/db/connector-workers/connector-worker-candidates'
+import {
+  botRunResultPlaceText,
+  chatMailPlace,
+  registerSettlingBotRunPlace
+} from '../external-conversations/external-conversation-links'
 import { resolveRunBackgroundWork } from './bot-run-background-work'
 import { watchBotTurnEnds, type BotRunWorkersSnapshot } from './bot-run-turn-watch'
 
@@ -115,7 +120,19 @@ describe('STA-26075 PR 2b settle rule, attribution, alerts and restart continuat
       })
     ).toMatchObject({ waiting: true, workers: null })
 
+    // Pending/accepted mail submission holds before its wake turn opens (no Turn 1 race).
     const wakeOpener = agentJournalSubmissionKey('mail-1')
+    expect(
+      resolveRunBackgroundWork(
+        {
+          submissions: [sub('run-msg'), sub('mail-1')],
+          items: [...base.items, mailRow(wakeOpener, 'msg-done')]
+        },
+        sent,
+        { ...st, workerActivity: 'none', matchedMailMessageIds: new Set(['msg-done']) }
+      )
+    ).toMatchObject({ waiting: true, turnItemId: 'turn-1' })
+
     const t2: AgentJournalTurnLifecycle = {
       turnId: 't2',
       state: 'completed',
@@ -140,6 +157,29 @@ describe('STA-26075 PR 2b settle rule, attribution, alerts and restart continuat
         matchedMailMessageIds: new Set(['msg-done'])
       })
     ).toEqual({ outcome: 'success', message: 'Review complete.' })
+    // Reactive background-task wake rooted at a mail-wake turn (Turn 2) joins the chain.
+    const t3: AgentJournalTurnLifecycle = {
+      turnId: 't3',
+      state: 'completed',
+      outcome: 'success',
+      originTurnItemId: 'turn-2',
+      startedAt: 7_000,
+      completedAt: 8_000
+    }
+    expect(
+      resolveRunBackgroundWork(
+        {
+          submissions: withWake.submissions,
+          items: [
+            ...withWake.items,
+            turnRow('turn-3', t3),
+            replyRow('a-3', 'turn-3', 'Nested task done.')
+          ]
+        },
+        sent,
+        { ...st, workerActivity: 'none', matchedMailMessageIds: new Set(['msg-done']) }
+      )
+    ).toEqual({ outcome: 'success', message: 'Nested task done.' })
     expect(
       resolveRunBackgroundWork(
         { submissions: withWake.submissions, items: withWake.items.slice(0, -1) },
@@ -399,5 +439,55 @@ describe('STA-26075 PR 2b settle rule, attribution, alerts and restart continuat
       type: 'turn.open',
       originTurn: 'prompt:msg-1'
     })
+    // Thread-linked chat falls through to settlingBotRunPlaces when worker mail is not a connector report.
+    const release = registerSettlingBotRunPlace(
+      SESSION_ID,
+      botRunResultPlaceText('new', 'thread', { source: 'slack', externalId: 'T1' })
+    )
+    try {
+      const store = {
+        getRepos: () => [],
+        getAllWorktreeMeta: () => ({
+          ws1: {
+            externalConversations: [
+              {
+                source: 'slack',
+                externalId: 'T1',
+                sessionId: SESSION_ID,
+                agent: 'claude',
+                paneKey: 'p1',
+                createdAt: 1
+              }
+            ]
+          }
+        }),
+        getWorktreeMeta: () => undefined,
+        setWorktreeMeta: () => {},
+        getFolderWorkspaces: () => []
+      }
+      const workerFrom = {
+        kind: 'agent' as const,
+        senders: [
+          {
+            party: { address: 'dispatch:d-1', terminalHandle: null, orcaSessionId: null },
+            name: 'W',
+            relation: 'worker' as const
+          }
+        ],
+        orchestration: {
+          message: 'mail-notice' as const,
+          mailbox: 'run:r1',
+          dispatchId: null,
+          messages: [{ messageId: 'm1', runId: 'r1', from: 'dispatch:d-1' }]
+        }
+      }
+      expect(chatMailPlace(store, SESSION_ID, workerFrom)).toEqual({
+        place: 'the Slack conversation that woke you',
+        answersThere: true,
+        runResult: true
+      })
+    } finally {
+      release()
+    }
   })
 })

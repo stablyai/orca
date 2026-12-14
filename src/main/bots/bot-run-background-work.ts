@@ -167,30 +167,39 @@ export function resolveRunBackgroundWork(
   })
   const openerOf = (id: string, t: AgentJournalTurnLifecycle) =>
     userItems.get(t.userItemId ?? '') ?? userItems.get(openerByTurn.get(id) ?? '')
+  const isRunMailBody = (body: AgentJournalItemBody) =>
+    state.matchedMailMessageIds.size > 0 &&
+    body.kind === 'message' &&
+    Boolean(
+      orchestrationMailNotice(body.from)?.messages.some((m) =>
+        state.matchedMailMessageIds.has(m.messageId)
+      )
+    )
   const isCut = (t: AgentJournalTurnLifecycle) =>
     t.state === 'interrupted' && !readAgentJournalTurnOutcome(t)
+  const sentIdx = indexById.get(sent.itemId) ?? -1
   const chain: { itemId: string; turn: AgentJournalTurnLifecycle }[] = [sent]
+  const chainIds = new Set([sent.itemId])
+  const openedOpeners = new Set(sent.turn.userItemId ? [sent.turn.userItemId] : [])
   let cut = isCut(sent.turn)
-  for (const item of items.slice(Math.max(0, (indexById.get(sent.itemId) ?? -1) + 1))) {
+  for (const item of items.slice(Math.max(0, sentIdx + 1))) {
     const turn = isRootAgentJournalItem(item) ? readAgentJournalTurn(item.body) : null
     if (!turn) {
       continue
     }
     const opener = openerOf(item.itemId, turn)
-    const mailWake =
-      state.matchedMailMessageIds.size > 0 &&
-      opener?.body.kind === 'message' &&
-      Boolean(
-        orchestrationMailNotice(opener.body.from)?.messages.some((m) =>
-          state.matchedMailMessageIds.has(m.messageId)
-        )
-      )
     if (
-      (turn.originTurnItemId === sent.itemId && !steered.has(item.itemId)) ||
-      mailWake ||
+      (turn.originTurnItemId !== undefined &&
+        chainIds.has(turn.originTurnItemId) &&
+        !steered.has(item.itemId)) ||
+      (opener !== undefined && isRunMailBody(opener.body)) ||
       (cut && opener !== undefined && isRestartContinuationBody(opener.body))
     ) {
       chain.push({ itemId: item.itemId, turn })
+      chainIds.add(item.itemId)
+      if (turn.userItemId) {
+        openedOpeners.add(turn.userItemId)
+      }
       cut = isCut(turn)
     } else {
       cut = false
@@ -198,6 +207,19 @@ export function resolveRunBackgroundWork(
   }
   const last = chain.at(-1)!
   const lastIdx = indexById.get(last.itemId) ?? -1
+  const isUnopened = (s: AgentJournalSnapshot['submissions'][number]) =>
+    s.dispatchState === 'pending' || (s.dispatchState === 'accepted' && !s.answeredInTurn)
+  const pendingMail = journal.submissions.some((s) => {
+    const key = agentJournalSubmissionKey(s.clientMessageId)
+    const opener = userItems.get(key)
+    return (
+      isUnopened(s) &&
+      !openedOpeners.has(key) &&
+      (indexById.get(key) ?? -1) > sentIdx &&
+      opener !== undefined &&
+      isRunMailBody(opener.body)
+    )
+  })
   const pendingCont =
     cut &&
     (state.queuedContinuation === true ||
@@ -205,8 +227,7 @@ export function resolveRunBackgroundWork(
         const key = agentJournalSubmissionKey(s.clientMessageId)
         const opener = userItems.get(key)
         return (
-          (s.dispatchState === 'pending' ||
-            (s.dispatchState === 'accepted' && !s.answeredInTurn)) &&
+          isUnopened(s) &&
           (indexById.get(key) ?? -1) > lastIdx &&
           opener !== undefined &&
           isRestartContinuationBody(opener.body)
@@ -219,6 +240,7 @@ export function resolveRunBackgroundWork(
       : null
   if (
     chain.some((e) => e.turn.state === 'running') ||
+    pendingMail ||
     pendingCont ||
     state.hasUnreadOrQueuedMail ||
     state.backgroundBlocking ||

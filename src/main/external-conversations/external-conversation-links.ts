@@ -157,18 +157,21 @@ export function chatMailPlace(
   from: AgentMessageSource
 ): ChatMailPlace | null {
   const linked = findLinkForSession(store, sessionId)
-  if (linked && linked.link.bot?.kind !== 'bot-chat') {
-    const mail = { kind: 'message' as const, role: 'user' as const, blocks: [], from }
-    return { place: conversationPlaceText(linked.link), answersThere: isConversationReport(mail) }
+  const linkedPlace =
+    linked && linked.link.bot?.kind !== 'bot-chat'
+      ? {
+          place: conversationPlaceText(linked.link),
+          answersThere: isConversationReport({ kind: 'message', role: 'user', blocks: [], from })
+        }
+      : null
+  if (linkedPlace?.answersThere) {
+    return linkedPlace
   }
   const place = settlingBotRunPlaces.get(sessionId)?.at(-1)
-  if (!place) {
-    return null
+  if (place && orchestrationMailNotice(from) && from.senders.some((s) => s.relation === 'worker')) {
+    return { place, answersThere: true, runResult: true }
   }
-  const notice = orchestrationMailNotice(from)
-  return notice && from.senders.some((sender) => sender.relation === 'worker')
-    ? { place, answersThere: true, runResult: true }
-    : null
+  return linkedPlace
 }
 
 export function findConversationChat(
