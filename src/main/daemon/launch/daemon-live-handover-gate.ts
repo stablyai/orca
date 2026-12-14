@@ -30,7 +30,7 @@ async function readPidFromRecord(pidPath: string): Promise<number | null> {
 }
 
 export async function liveHandoverDeclineReason(
-  kind: 'same-protocol' | 'cross-protocol',
+  _kind: 'same-protocol' | 'cross-protocol',
   options?: {
     platform?: NodeJS.Platform
     runtimeDir?: string
@@ -39,9 +39,6 @@ export async function liveHandoverDeclineReason(
   }
 ): Promise<string | null> {
   const platform = options?.platform ?? process.platform
-  if (kind === 'same-protocol') {
-    return 'same-protocol live handover is temporarily disabled while per-platform takeover is rolled out'
-  }
   if (platform === 'linux') {
     if (!options?.runtimeDir) {
       return 'could not locate the running terminal host; keeping the running daemon so open terminals stay alive'
@@ -99,6 +96,9 @@ export function describeHandoverDeclineReason(reason: string | undefined): strin
   }
   if (reason === 'spawns_in_flight') {
     return 'target daemon has terminal spawns in flight'
+  }
+  if (reason === 'other_clients_connected') {
+    return 'another client is still connected to the running daemon'
   }
   return reason || 'incumbent declined handover'
 }

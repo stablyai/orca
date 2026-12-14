@@ -122,6 +122,21 @@ async function resolveSlot(
   }
 }
 
+/** True when a strictly newer manual base tarball outranks the committed active slot. */
+export function baseOutranksActiveSlot(
+  base: OrcadServerTarballManifest | null,
+  record: Pick<OrcadActivationRecord, 'active' | 'activeAppVersion'>
+): boolean {
+  return (
+    base !== null &&
+    record.active !== null &&
+    record.activeAppVersion !== undefined &&
+    isValidAppVersion(record.activeAppVersion) &&
+    isValidAppVersion(base.appVersion) &&
+    compareAppVersions(record.activeAppVersion, base.appVersion) < 0
+  )
+}
+
 /** Reconciles a journal or fence before anything reads the record; only an undo to the base hashes it. */
 async function recoverInterruptedActivation(
   options: BootOptions,
@@ -130,11 +145,16 @@ async function recoverInterruptedActivation(
   const baseDir = join(options.appRoot, 'orcad')
   const recovery = await recoverInterruptedOrcadActivation({
     ...supervisedOrcadRecoveryOptions(options),
-    fallbackIncumbent: async () => ({
-      version: base.orcadVersion,
-      remoteDir: baseDir,
-      buildHash: await readRemoteOrcadBuildHash(options, baseDir)
-    })
+    fallbackIncumbent: async (recordBefore) => {
+      if (recordBefore.active && !baseOutranksActiveSlot(base, recordBefore)) {
+        return null
+      }
+      return {
+        version: base.orcadVersion,
+        remoteDir: baseDir,
+        buildHash: await readRemoteOrcadBuildHash(options, baseDir)
+      }
+    }
   })
   if (recovery.outcome === 'none') {
     return null
@@ -258,12 +278,7 @@ export async function selectSupervisedOrcadBoot(
   }
   const activeApp = record.activeAppVersion
   // Only a provably newer manual tarball outranks a committed slot.
-  if (
-    activeApp &&
-    isValidAppVersion(activeApp) &&
-    isValidAppVersion(base.appVersion) &&
-    compareAppVersions(activeApp, base.appVersion) < 0
-  ) {
+  if (baseOutranksActiveSlot(base, record)) {
     options.log?.(
       `[serve] Base tarball ${base.appVersion} is newer than active slot ${activeApp}; booting the base tarball.`
     )

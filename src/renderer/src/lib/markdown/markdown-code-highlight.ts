@@ -61,7 +61,8 @@ function normalizeLanguage(language: string | null | undefined): string | null {
   if (!language) {
     return null
   }
-  const normalized = language.trim().toLowerCase()
+  const trimmed = language.trim().toLowerCase()
+  const normalized = trimmed === 'ets' || trimmed === 'arkts' ? 'typescript' : trimmed
   if (
     PLAIN_LANGUAGES.has(normalized) ||
     // Why: ansi tokens drop escape bytes, so spans cannot be sliced from the source.
