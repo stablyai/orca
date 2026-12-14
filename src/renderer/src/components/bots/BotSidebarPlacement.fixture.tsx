@@ -6,7 +6,7 @@ import { makeStructuredChatTab } from '@/store/slices/tabs/tab-group.test-fixtur
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { environment, status } from '../sidebar/worktree-list/listing/host-status-test-fixtures'
 import { syncBotHostListing } from '@/lib/bot-host-listing'
-import { stampBotHost } from '@/lib/bot-catalog-snapshot'
+import { publishBots, stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import {
@@ -18,6 +18,8 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import { BotSidebarEntry } from './BotSidebarEntry'
+import { SidebarBotsSection } from './SidebarBotsSection'
+import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../shared/bots/bot-sidebar-view'
 import { chat } from './bot-sidebar-entry-fixture'
 
 const server = environment('sample')
@@ -35,14 +37,21 @@ function listHost(live: boolean) {
   )
 }
 
-const storedBot = makeTestBot()
+const storedBot = { ...makeTestBot(), hasChatWorkspaceLinks: true }
 const bot = stampBotHost('runtime:sample', storedBot)
 const home = makeFolderWorkspace({ id: bot.folderWorkspaceId, executionHostId: bot.hostId })
+const peer = makeTestBot({ id: 'planner', name: 'Planner', folderWorkspaceId: 'planner-home' })
+const peerHome = makeFolderWorkspace({
+  id: peer.folderWorkspaceId,
+  isUnread: true,
+  lastActivityAt: 20
+})
 const side = chat('sample-notes', 'Notebook', 'side', {}, { tab: true })
 const workspace = makeWorktree({
   id: 'catalog::/catalog/notes',
   repoId: 'catalog',
   instanceId: 'notes-instance',
+  lastActivityAt: 30,
   hostId: bot.hostId
 })
 const link = { chatId: side.chatId, workspaceId: workspace.id, instanceId: 'notes-instance' }
@@ -65,15 +74,39 @@ async function waitForFold(frame: HTMLElement, state: 'working' | 'idle' | 'offl
   throw new Error(`The folded row did not reach ${state}`)
 }
 
-function foldedPlacement(transition: 'reconnect' | 'close' | 'visibility') {
+async function waitForSectionOrder(frame: HTMLElement, expected: string[]) {
+  let actual: (string | null)[] = []
+  for (let attempt = 0; attempt < 60; attempt++) {
+    actual = [...frame.querySelectorAll('[data-bot-sidebar-entry]')].map((row) =>
+      row.getAttribute('data-bot-sidebar-entry')
+    )
+    if (JSON.stringify(actual) === JSON.stringify(expected)) {
+      return
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  throw new Error(`Expected sidebar order ${expected.join(', ')}, saw ${actual.join(', ')}`)
+}
+
+function foldedPlacement(transition: 'reconnect' | 'close' | 'visibility' | 'section') {
   let closed = false
   let linked = true
+  const listedBots = [storedBot]
   return defineFixture({
     width: 260,
     store: {
       runtimeEnvironments: [server],
       runtimeStatusByEnvironmentId: new Map([[server.id, online]]),
-      folderWorkspaces: [home],
+      folderWorkspaces: transition === 'section' ? [home, peerHome] : [home],
+      ...(transition === 'section'
+        ? {
+            botSidebarView: {
+              ...DEFAULT_BOT_SIDEBAR_VIEW,
+              sortBy: 'recent' as const,
+              hideSleepingBots: true
+            }
+          }
+        : {}),
       collapsedGroups: new Set([getLineageGroupKey(folderWorkspaceKey(home.id))]),
       worktreesByRepo: { catalog: [workspace] },
       agentStatusByPaneKey: acceptedAgentStatuses([
@@ -105,13 +138,17 @@ function foldedPlacement(transition: 'reconnect' | 'close' | 'visibility') {
     setup() {
       closed = false
       linked = true
+      listedBots[0] = storedBot
       replaceRuntimeEnvironmentRevisions([server])
-      stubBots([])
+      stubBots(transition === 'section' ? [peer] : [])
       listHost(true)
       if (transition === 'reconnect') {
         listHost(false)
       }
-      stubServerBots({ [server.id]: [storedBot] })
+      stubServerBots({ [server.id]: listedBots })
+      if (transition === 'section') {
+        publishBots([storedBot], { threadReplies: false, webhooks: undefined }, bot.hostId)
+      }
       const api = window.api.runtimeEnvironments
       const call = api.call.bind(api)
       Reflect.set(window.api, 'runtimeEnvironments', {
@@ -131,10 +168,27 @@ function foldedPlacement(transition: 'reconnect' | 'close' | 'visibility') {
     },
     render: () => (
       <ConfirmationDialogProvider>
-        <BotSidebarEntry bot={bot} home={home} isActive={false} onOpen={() => {}} />
+        {transition === 'section' ? (
+          <SidebarBotsSection onOpenBot={() => {}} />
+        ) : (
+          <BotSidebarEntry bot={bot} home={home} isActive={false} onOpen={() => {}} />
+        )}
       </ConfirmationDialogProvider>
     ),
     async interact(frame) {
+      if (transition === 'section') {
+        const order = [`${bot.hostId}/${bot.id}`, `local/${peer.id}`]
+        await waitForSectionOrder(frame, order)
+        linked = false
+        listedBots[0] = { ...storedBot, hasChatWorkspaceLinks: false }
+        emitBotsChangedWindowEvent(bot.hostId, { botIds: [bot.id], kinds: ['workspaceLinks'] })
+        await waitForSectionOrder(frame, [`local/${peer.id}`])
+        linked = true
+        listedBots[0] = storedBot
+        emitBotsChangedWindowEvent(bot.hostId, { botIds: [bot.id], kinds: ['workspaceLinks'] })
+        await waitForSectionOrder(frame, order)
+        return
+      }
       if (transition === 'reconnect') {
         await waitForFold(frame, 'offline')
         listHost(true)
@@ -169,3 +223,4 @@ function foldedPlacement(transition: 'reconnect' | 'close' | 'visibility') {
 export const reconnected = foldedPlacement('reconnect')
 export const closedSideChat = foldedPlacement('close')
 export const restoredWorkspace = foldedPlacement('visibility')
+export const linkedSectionActivity = foldedPlacement('section')

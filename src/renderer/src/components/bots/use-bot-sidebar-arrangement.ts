@@ -22,7 +22,10 @@ import {
   useBotWorkerWorkspaceStatuses
 } from './use-bot-worker-statuses'
 import { useBotsStatusWorkers } from '@/lib/bot-own-work'
-import type { BotRef } from '@/lib/bot-hosts'
+import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { sidebarWorkspacePlacement } from './bot-sidebar-workspace-placement'
+import { useBotSectionWorkspaceLinks } from './use-bot-section-workspace-links'
 import { useOrderHeldWhileEngaged } from '@/components/sidebar/worktree-list/listing/use-order-hold'
 import { getBotWorkerWorktrees } from '../../../../shared/bots/bot-homes'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
@@ -69,6 +72,8 @@ export function useBotHomeWorkers(
 ): BotHomeWorkersEntry[] {
   const childrenByParent = useAppStoreWithHostStatuses(selectSidebarChildrenByParentIdentity)
   const stampedRows = useAppStore(selectStampedBotWorktrees)
+  const links = useBotSectionWorkspaceLinks(homes)
+  const catalog = useAppStore((s) => (links.size ? selectWorktreesByRepo(s) : undefined))
   const installationKey = useAppStoreWithHostStatuses((s, statuses) =>
     homes
       .map(({ bot }) => (bot ? (selectBotStoreInstallationId(s, statuses, bot.hostId) ?? '') : ''))
@@ -83,6 +88,13 @@ export function useBotHomeWorkers(
           childrenByParent,
           bot
             ? {
+                linkedRoots: sidebarWorkspacePlacement(
+                  bot.hostId,
+                  links.get(botRefKey(bot)),
+                  catalog,
+                  childrenByParent,
+                  {}
+                ).roots,
                 rows: stampedRows,
                 owner: {
                   botId: bot.id,
@@ -93,7 +105,7 @@ export function useBotHomeWorkers(
             : undefined
         ).childWorktrees
     )
-  }, [homes, childrenByParent, stampedRows, installationKey])
+  }, [homes, childrenByParent, stampedRows, installationKey, links, catalog])
   const statusInputs = useMemo(
     () => homes.map(({ bot }, index) => ({ bot, workers: workersByHome[index]! })),
     [homes, workersByHome]

@@ -168,7 +168,12 @@ function readWhenNeedsYouGoesStale(hostId: ExecutionHostId, state: HostRefresh):
 }
 
 /** The changes the bot list itself shows. */
-const BOT_LIST_KINDS: readonly BotChangeKind[] = ['bot', 'automations', 'settings']
+const BOT_LIST_KINDS: readonly BotChangeKind[] = [
+  'bot',
+  'automations',
+  'settings',
+  'workspaceLinks'
+]
 
 /** Re-reads a host's list on its notices. An items notice carries the host's Needs you counts, so it
  *  reads nothing; an older host's, or a shared agent's (whose counts are the owner's), reads the list. */
