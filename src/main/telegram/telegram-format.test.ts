@@ -64,6 +64,12 @@ describe('telegram-format', () => {
     expect(stripTelegramHtml(html)).toContain('const ok = a < b && c > d')
   })
 
+  it('renders + bullet lists like the other CommonMark markers', () => {
+    expect(markdownToTelegramHtml('+ one\n+ two\n  + nested')).toBe('• one\n• two\n  • nested')
+    // A leading plus that is not a list marker stays literal.
+    expect(markdownToTelegramHtml('+1 50% done')).toBe('+1 50% done')
+  })
+
   it('keeps emphasis delimiters that do not touch text literal', () => {
     const literal = '2 * 3 * 4, *.ts and *.tsx, 2 ** 3 ** 2, a ~~ b ~~ c, _ and _'
     expect(markdownToTelegramHtml(literal)).toBe(literal)
