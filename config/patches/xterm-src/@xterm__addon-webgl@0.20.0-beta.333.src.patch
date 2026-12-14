@@ -270,7 +270,7 @@ index eebfda3b3df9b4c8cefcc6a64692053ed5eaeefa..941287373a07652e440f7a2ded9f871d
          this._updateRectangle(vertices, offset, currentFg, currentBg, currentStartX, terminal.cols, y);
        }
 diff --git a/src/TextureAtlas.ts b/src/TextureAtlas.ts
-index bad0be5dade246bc3b0003265e18e8991eb58e9e..ced8475e10de8f90d5e73a0b5492c2941faceffd 100644
+index bad0be5dade246bc3b0003265e18e8991eb58e9e..edb1b7c39b524b97e37368aea40ccf34e9411e77 100644
 --- a/src/TextureAtlas.ts
 +++ b/src/TextureAtlas.ts
 @@ -3,6 +3,7 @@
@@ -281,6 +281,15 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..ced8475e10de8f90d5e73a0b5492c294
  import { IColorContrastCache } from 'browser/Types';
  import { DIM_OPACITY, TEXT_BASELINE } from './Constants';
  import { tryDrawCustomGlyph } from './customGlyphs/CustomGlyphRasterizer';
+@@ -13,7 +14,7 @@ import { FourKeyMap } from 'common/MultiKeyMap';
+ import { IdleTaskQueue } from 'common/TaskQueue';
+ import { IColor } from 'common/Types';
+ import { AttributeData } from 'common/buffer/AttributeData';
+-import { Attributes, DEFAULT_COLOR, DEFAULT_EXT, UnderlineStyle } from 'common/buffer/Constants';
++import { Attributes, DEFAULT_COLOR, DEFAULT_EXT, FgFlags, UnderlineStyle } from 'common/buffer/Constants';
+ import { ILogService, IUnicodeService } from 'common/services/Services';
+ import { Emitter } from 'common/Event';
+ 
 @@ -42,7 +43,9 @@ const enum Constants {
     * is enforced to ensure uploading the texture still finishes in a reasonable amount of time. A
     * 4096 squared image takes up 16MB of GPU memory.
@@ -467,7 +476,21 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..ced8475e10de8f90d5e73a0b5492c294
      }
      this._pages.length = 0;
      this._activePages.length = 0;
-@@ -468,6 +537,36 @@ export class TextureAtlas implements ITextureAtlas {
+@@ -301,6 +370,13 @@ export class TextureAtlas implements ITextureAtlas {
+     restrictToCellHeight: boolean,
+     domContainer: HTMLElement | undefined
+   ): IRasterizedGlyph {
++    if (fg & FgFlags.INVISIBLE) {
++      // Preserve scratch width for later joined glyphs without saving canvas state or caching invisible colors.
++      if (typeof key === 'string') {
++        this._ensureCanvasWidth(key.length);
++      }
++      return NULL_RASTERIZED_GLYPH;
++    }
+     $glyph = cacheMap.get(key, bg, fg, ext);
+     if (!$glyph) {
+       $glyph = this._drawToCache(key, bg, fg, ext, restrictToCellHeight, domContainer);
+@@ -468,6 +544,47 @@ export class TextureAtlas implements ITextureAtlas {
      return this._config.colors.contrastCache;
    }
  
@@ -501,10 +524,48 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..ced8475e10de8f90d5e73a0b5492c294
 +    }
 +  }
 +
++  private _ensureCanvasWidth(length: number): number {
++    // Allow 1 cell width per character, with a minimum of 2 (CJK), plus some padding. This is used
++    // to draw the glyph to the canvas as well as to restrict the bounding box search to ensure
++    // giant ligatures (eg. =====>) don't impact overall performance.
++    const allowedWidth = Math.min(this._config.deviceCellWidth * Math.max(length, 2) + TMP_CANVAS_GLYPH_PADDING * 2, this._config.deviceMaxTextureSize);
++    if (this._tmpCanvas.width < allowedWidth) {
++      this._tmpCanvas.width = allowedWidth;
++    }
++    return allowedWidth;
++  }
++
    private _drawToCache(codeOrChars: number | string, bg: number, fg: number, ext: number, restrictToCellHeight: boolean, domContainer: HTMLElement | undefined): IRasterizedGlyph {
      const chars = typeof codeOrChars === 'number' ? String.fromCharCode(codeOrChars) : codeOrChars;
  
-@@ -527,18 +626,21 @@ export class TextureAtlas implements ITextureAtlas {
+@@ -482,13 +599,7 @@ export class TextureAtlas implements ITextureAtlas {
+       domContainer.append(this._tmpCanvas);
+     }
+ 
+-    // Allow 1 cell width per character, with a minimum of 2 (CJK), plus some padding. This is used
+-    // to draw the glyph to the canvas as well as to restrict the bounding box search to ensure
+-    // giant ligatures (eg. =====>) don't impact overall performance.
+-    const allowedWidth = Math.min(this._config.deviceCellWidth * Math.max(chars.length, 2) + TMP_CANVAS_GLYPH_PADDING * 2, this._config.deviceMaxTextureSize);
+-    if (this._tmpCanvas.width < allowedWidth) {
+-      this._tmpCanvas.width = allowedWidth;
+-    }
++    const allowedWidth = this._ensureCanvasWidth(chars.length);
+     // Include line height when drawing glyphs
+     const allowedHeight = Math.min(this._config.deviceCellHeight + TMP_CANVAS_GLYPH_PADDING * 4, this._textureSize);
+     if (this._tmpCanvas.height < allowedHeight) {
+@@ -500,11 +611,6 @@ export class TextureAtlas implements ITextureAtlas {
+     this._workAttributeData.bg = bg;
+     this._workAttributeData.extended.ext = ext;
+ 
+-    const invisible = !!this._workAttributeData.isInvisible();
+-    if (invisible) {
+-      return NULL_RASTERIZED_GLYPH;
+-    }
+-
+     const bold = !!this._workAttributeData.isBold();
+     const inverse = !!this._workAttributeData.isInverse();
+     const dim = !!this._workAttributeData.isDim();
+@@ -527,18 +633,21 @@ export class TextureAtlas implements ITextureAtlas {
  
      // draw the background
      const backgroundColor = this._getBackgroundColor(bgColorMode, bgColor, inverse, dim);
@@ -533,7 +594,7 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..ced8475e10de8f90d5e73a0b5492c294
      this._tmpCtx.textBaseline = TEXT_BASELINE;
  
      const powerlineGlyph = chars.length === 1 && isPowerlineGlyph(chars.charCodeAt(0));
-@@ -751,7 +853,7 @@ export class TextureAtlas implements ITextureAtlas {
+@@ -751,7 +860,7 @@ export class TextureAtlas implements ITextureAtlas {
          for (let offset = 1; offset <= 5; offset++) {
            this._tmpCtx.save();
            this._tmpCtx.fillStyle = backgroundColor.css;
@@ -542,7 +603,7 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..ced8475e10de8f90d5e73a0b5492c294
            this._tmpCtx.restore();
            this._tmpCtx.fillText(chars, padding, padding + this._config.deviceCharHeight - offset);
            isBeyondCellBounds = clearColor(this._tmpCtx.getImageData(padding, padding, this._config.deviceCellWidth, this._config.deviceCellHeight), backgroundColor, foregroundColor, enableClearThresholdCheck);
-@@ -776,11 +878,7 @@ export class TextureAtlas implements ITextureAtlas {
+@@ -776,11 +885,7 @@ export class TextureAtlas implements ITextureAtlas {
  
      this._tmpCtx.restore();
  
@@ -555,7 +616,7 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..ced8475e10de8f90d5e73a0b5492c294
  
      // Clear out the background color and determine if the glyph is empty.
      let isEmpty: boolean;
-@@ -801,6 +899,12 @@ export class TextureAtlas implements ITextureAtlas {
+@@ -801,6 +906,12 @@ export class TextureAtlas implements ITextureAtlas {
      let activePage: AtlasPage;
      let activeRow: ICharAtlasActiveRow;
      while (true) {
@@ -568,7 +629,7 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..ced8475e10de8f90d5e73a0b5492c294
        // If there are no active pages (the last smallest 4 were merged), create a new one
        if (this._activePages.length === 0) {
          const newPage = this._createNewPage();
-@@ -835,31 +939,6 @@ export class TextureAtlas implements ITextureAtlas {
+@@ -835,31 +946,6 @@ export class TextureAtlas implements ITextureAtlas {
          }
        }
  
@@ -600,7 +661,7 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..ced8475e10de8f90d5e73a0b5492c294
        // Create a new page if too much vertical space would be wasted or there is not enough room
        // left in the page. The previous active row will become fixed in the process as it now has a
        // fixed height
-@@ -983,10 +1062,11 @@ export class TextureAtlas implements ITextureAtlas {
+@@ -983,10 +1069,11 @@ export class TextureAtlas implements ITextureAtlas {
      boundingBox.top = 0;
      const height = restrictedGlyph ? this._config.deviceCellHeight : this._tmpCanvas.height;
      const width = restrictedGlyph ? this._config.deviceCellWidth : allowedWidth;
@@ -613,7 +674,7 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..ced8475e10de8f90d5e73a0b5492c294
          if (imageData.data[alphaOffset] !== 0) {
            boundingBox.top = y;
            found = true;
-@@ -1001,7 +1081,7 @@ export class TextureAtlas implements ITextureAtlas {
+@@ -1001,7 +1088,7 @@ export class TextureAtlas implements ITextureAtlas {
      found = false;
      for (let x = 0; x < padding + width; x++) {
        for (let y = 0; y < height; y++) {
@@ -622,7 +683,7 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..ced8475e10de8f90d5e73a0b5492c294
          if (imageData.data[alphaOffset] !== 0) {
            boundingBox.left = x;
            found = true;
-@@ -1016,7 +1096,7 @@ export class TextureAtlas implements ITextureAtlas {
+@@ -1016,7 +1103,7 @@ export class TextureAtlas implements ITextureAtlas {
      found = false;
      for (let x = padding + width - 1; x >= padding; x--) {
        for (let y = 0; y < height; y++) {
@@ -631,7 +692,7 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..ced8475e10de8f90d5e73a0b5492c294
          if (imageData.data[alphaOffset] !== 0) {
            boundingBox.right = x;
            found = true;
-@@ -1031,7 +1111,7 @@ export class TextureAtlas implements ITextureAtlas {
+@@ -1031,7 +1118,7 @@ export class TextureAtlas implements ITextureAtlas {
      found = false;
      for (let y = height - 1; y >= 0; y--) {
        for (let x = 0; x < width; x++) {
@@ -640,7 +701,7 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..ced8475e10de8f90d5e73a0b5492c294
          if (imageData.data[alphaOffset] !== 0) {
            boundingBox.bottom = y;
            found = true;
-@@ -1084,6 +1164,8 @@ class AtlasPage {
+@@ -1084,6 +1171,8 @@ class AtlasPage {
     */
    public static nextVersion: number = 0;
    public version = ++AtlasPage.nextVersion;
@@ -649,7 +710,7 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..ced8475e10de8f90d5e73a0b5492c294
  
    // Texture atlas current positioning data. The texture packing strategy used is to fill from
    // left-to-right and top-to-bottom. When the glyph being written is less than half of the current
-@@ -1104,10 +1186,11 @@ class AtlasPage {
+@@ -1104,10 +1193,11 @@ class AtlasPage {
  
    constructor(
      document: Document,
@@ -663,7 +724,7 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..ced8475e10de8f90d5e73a0b5492c294
      // The canvas needs alpha because we use clearColor to convert the background color to alpha.
      // It might also contain some characters with transparent backgrounds if allowTransparency is
      // set.
-@@ -1136,6 +1219,12 @@ class AtlasPage {
+@@ -1136,6 +1226,12 @@ class AtlasPage {
      }
    }
  
@@ -676,7 +737,7 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..ced8475e10de8f90d5e73a0b5492c294
    public clear(): void {
      this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
      this._glyphs.length = 0;
-@@ -1145,6 +1234,7 @@ class AtlasPage {
+@@ -1145,6 +1241,7 @@ class AtlasPage {
      this.currentRow.height = 0;
      this.fixedRows.length = 0;
      this.version = ++AtlasPage.nextVersion;
