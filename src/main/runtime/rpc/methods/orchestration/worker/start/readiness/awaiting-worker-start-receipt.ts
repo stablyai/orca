@@ -9,7 +9,6 @@ import {
   type AwaitingWorkerStart
 } from './worker-start-background-readiness'
 import { SETUP_WAIT_GATE_MAX_MS } from '../../../../../../../../shared/agent-launch/startup/setup-wait-output-gate'
-import { automationAwaitReports } from '../../../receipt-next'
 import { WORKER_AWAITING_AGENT_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 
 /** Leaves the start waiting on its agent in the background and returns the caller's receipt: the
@@ -23,7 +22,7 @@ export async function continueWorkerStartInBackground(
     timeoutMs: number
     effects: WorkerEffect[]
     warning?: string
-    /** A headless coordinator: Orca cannot wake it, and a retry must name it rather than guess a pane. */
+    /** A headless coordinator, which a retry must name rather than guess a pane. */
     automationCaller?: string
   }
 ): Promise<unknown> {
@@ -40,10 +39,8 @@ export async function continueWorkerStartInBackground(
     awaited.readyBy === null || args.waitForStructuredSetup
       ? null
       : new Date(awaited.readyBy).toISOString()
-  const from = args.automationCaller ? ` --from ${args.automationCaller}` : ''
-  const wait = args.automationCaller
-    ? ` ${automationAwaitReports(args.automationCaller, args.runId)}`
-    : ''
+  // Names the caller and its Run, so the retry neither guesses a pane nor lands in a newer Run.
+  const from = args.automationCaller ? ` --from ${args.automationCaller} --run ${args.runId}` : ''
   const by = readyBy ? `by ${readyBy}` : `within ${deadlineText()} of Setup ending`
   return {
     runId: args.runId,
@@ -66,7 +63,7 @@ export async function continueWorkerStartInBackground(
       `orca terminal read --terminal ${screenHandle} --screen`,
       `orca orchestration worker-stop --dispatch ${dispatchId} --json`
     ],
-    next: `${startingNext()}${wait}`
+    next: startingNext()
   }
 
   function startingNext(): string {
