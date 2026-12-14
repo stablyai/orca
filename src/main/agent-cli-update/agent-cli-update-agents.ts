@@ -198,10 +198,11 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
     plan: () => ({ runnable: false, command: 'npm install -g @augmentcode/auggie@latest' })
   },
   // `kilo` upgrades the way it was installed, as OpenCode 1.x does.
-  kilo: { latest: () => npm('@kilocode/cli'), plan: selfUpdate('upgrade') },
+  kilo: { silentDownload: true, latest: () => npm('@kilocode/cli'), plan: selfUpdate('upgrade') },
   // `mimo upgrade` doesn't recognize a Homebrew install and waits on an "Install anyways?" prompt
   // without a terminal.
   'mimo-code': {
+    silentDownload: true,
     latest: () => npm('@mimo-ai/cli'),
     plan: (_installed, realPath) =>
       packageManagerPlan(homebrewUpgradeCommand('mimo-code', realPath)) ?? {
