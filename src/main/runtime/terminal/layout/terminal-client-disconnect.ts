@@ -8,7 +8,7 @@ export abstract class OrcaRuntimeWithOnClientDisconnected extends OrcaRuntimeWit
     inner: Map<string, { clientId: string; lastActedAt: number }>
   ): { clientId: string; lastActedAt: number } | null
   protected abstract setDriver(ptyId: string, next: RuntimeTerminalDriverState): void
-  abstract applyRemoteDesktopLayout(ptyId: string): Promise<boolean>
+  abstract applyRemoteDesktopLayout(ptyId: string, takeBack?: boolean): Promise<boolean>
   protected abstract getAutoRestoreFitMs(): number | null
 
   declare revokeTerminalFileGrantsForClient: RuntimeFileCommandSurface['revokeTerminalFileGrantsForClient']
@@ -41,7 +41,7 @@ export abstract class OrcaRuntimeWithOnClientDisconnected extends OrcaRuntimeWit
       // Indefinite hold retains phone dimensions until explicit Restore (docs/mobile-fit-hold.md).
       if (this.remoteDesktopFloor.hasViewers(ptyId)) {
         this.setDriver(ptyId, { kind: 'idle' })
-        void this.applyRemoteDesktopLayout(ptyId)
+        void this.applyRemoteDesktopLayout(ptyId, this.getAutoRestoreFitMs() != null)
         continue
       } else if (cur?.kind === 'phone' && this.getAutoRestoreFitMs() != null) {
         if (this.remoteDesktopFloor.hasHostReclaimTarget(ptyId)) {
@@ -86,7 +86,7 @@ export abstract class OrcaRuntimeWithOnClientDisconnected extends OrcaRuntimeWit
       // Why: Indefinite hold gate — see soft-leaver branch above.
       if (this.remoteDesktopFloor.hasViewers(ptyId)) {
         this.setDriver(ptyId, { kind: 'idle' })
-        void this.applyRemoteDesktopLayout(ptyId)
+        void this.applyRemoteDesktopLayout(ptyId, this.getAutoRestoreFitMs() != null)
         continue
       } else if (cur?.kind === 'phone' && this.getAutoRestoreFitMs() != null) {
         if (this.remoteDesktopFloor.hasHostReclaimTarget(ptyId)) {
