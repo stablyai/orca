@@ -1,3 +1,5 @@
+import { watchWorkerTabs } from '../../../../orchestration/dock/worker-tab-activity'
+import { isPersonCaller } from '../../orchestration/access/worker-approval-access'
 import { SHARE_SCOPED } from '../../../../../../shared/bots/bot-share-rpc-methods'
 // `agentSession.subscribeStatus` — every structured session's projected status on one stream.
 //
@@ -72,78 +74,127 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
       }
       const host = requireHost(ctx)
       const subscriptionId = structuredAgentSessionStatusSubscriptionId(ctx)
-      let dispose = (): void => {}
-      const stream = bindStructuredAgentSessionStream(ctx, subscriptionId, () => dispose())
+      let stopStatus: (() => void) | undefined
+      let workers: ReturnType<typeof watchWorkerTabs> | undefined
+      let teammate: Awaited<ReturnType<typeof openTeammateChatFilter>> = null
+      const stream = bindStructuredAgentSessionStream(ctx, subscriptionId, () => {
+        workers?.close()
+        stopStatus?.()
+        teammate?.dispose()
+      })
       if (stream.isClosed()) {
         return
       }
       // A workspace teammate's stream carries the agent's workspaces' chats; any other teammate's,
       // only their own chats on the shared bot.
-      const teammate = await openTeammateChatFilter(ctx)
-      const listed =
-        teammate?.listed ??
-        botShareScopedView(ctx)?.['agentSession.subscribeStatus'] ??
-        (() => true)
-      const mobile = ctx.clientKind === 'mobile'
-      const project = (session: AgentSessionStatusSummary): AgentSessionStatusSummary => {
-        const base = mobile ? projectMobileStatusSummary(session) : session
-        return ctx.runtime.bots !== undefined &&
-          runsForBot(ctx.runtime.bots, session.sessionId, host)
-          ? { ...base, keepRunningOnClose: true }
-          : base
-      }
-      const stopStatus = host.subscribeStatus({
-        id: subscriptionId,
-        readsAgent: (agent) => clientReadsStructuredSessionAgent(ctx, agent),
-        emit: (event) => {
-          if (event.type === 'snapshot') {
-            const visible = event.sessions.filter(
-              (session) =>
-                clientReadsStructuredSessionAgent(ctx, session.agent) && listed(session.sessionId)
-            )
-            emit({
-              ...event,
-              ...(event.conversationNames
-                ? {
-                    conversationNames: event.conversationNames.filter((note) => {
-                      const record = host.deps.store.getConversation(note.sessionId)
-                      return (
-                        record &&
-                        clientReadsStructuredSessionAgent(ctx, record.provider) &&
-                        listed(note.sessionId)
-                      )
-                    })
-                  }
-                : {}),
-              ...(event.namingActiveSessionIds
-                ? {
-                    namingActiveSessionIds: event.namingActiveSessionIds.filter((sessionId) => {
-                      const record = host.deps.store.getConversation(sessionId)
-                      return (
-                        record &&
-                        clientReadsStructuredSessionAgent(ctx, record.provider) &&
-                        listed(sessionId)
-                      )
-                    })
-                  }
-                : {}),
-              sessions: visible.map(project)
-            })
-          } else if (
-            event.type !== 'status' ||
-            (clientReadsStructuredSessionAgent(ctx, event.session.agent) &&
-              listed(event.session.sessionId))
-          ) {
-            emit(event.type === 'status' ? { ...event, session: project(event.session) } : event)
-          }
+      try {
+        teammate = await openTeammateChatFilter(ctx)
+        if (stream.isClosed()) {
+          teammate?.dispose()
+          return
         }
-      })
-      dispose = () => {
-        stopStatus()
-        teammate?.dispose()
-      }
-      if (stream.isClosed()) {
-        dispose()
+        const listed =
+          teammate?.listed ??
+          botShareScopedView(ctx)?.['agentSession.subscribeStatus'] ??
+          (() => true)
+        const mobile = ctx.clientKind === 'mobile'
+        // Dock data is not shared with teammates, plugins or forwarded agent calls.
+        workers =
+          !mobile &&
+          isPersonCaller(ctx) &&
+          !ctx.plugin &&
+          ctx.callerScope?.kind !== 'bot-share' &&
+          !ctx.orchestrationCaller &&
+          !teammate
+            ? watchWorkerTabs(ctx.runtime, (id) => {
+                const session = host.readStatusSummary(id)
+                if (!session) {
+                  workers?.remove([id])
+                  return
+                }
+                if (
+                  !stream.isClosed() &&
+                  listed(id) &&
+                  clientReadsStructuredSessionAgent(ctx, session.agent)
+                ) {
+                  emit({ type: 'status', session: project(session) })
+                }
+              })
+            : undefined
+        const project = (session: AgentSessionStatusSummary): AgentSessionStatusSummary => {
+          const workerTabActivity = workers?.activity(session.sessionId)
+          const base = mobile
+            ? projectMobileStatusSummary(session)
+            : workerTabActivity
+              ? { ...session, workerTabActivity }
+              : session
+          return ctx.runtime.bots !== undefined &&
+            runsForBot(ctx.runtime.bots, session.sessionId, host)
+            ? { ...base, keepRunningOnClose: true }
+            : base
+        }
+        stopStatus = host.subscribeStatus({
+          id: subscriptionId,
+          readsAgent: (agent) => clientReadsStructuredSessionAgent(ctx, agent),
+          emit: (event) => {
+            if (stream.isClosed()) {
+              return
+            }
+            if (event.type === 'snapshot') {
+              const visible = event.sessions.filter(
+                (session) =>
+                  clientReadsStructuredSessionAgent(ctx, session.agent) && listed(session.sessionId)
+              )
+              workers?.add(visible.map((session) => session.sessionId))
+              emit({
+                ...event,
+                ...(event.conversationNames
+                  ? {
+                      conversationNames: event.conversationNames.filter((note) => {
+                        const record = host.deps.store.getConversation(note.sessionId)
+                        return (
+                          record &&
+                          clientReadsStructuredSessionAgent(ctx, record.provider) &&
+                          listed(note.sessionId)
+                        )
+                      })
+                    }
+                  : {}),
+                ...(event.namingActiveSessionIds
+                  ? {
+                      namingActiveSessionIds: event.namingActiveSessionIds.filter((sessionId) => {
+                        const record = host.deps.store.getConversation(sessionId)
+                        return (
+                          record &&
+                          clientReadsStructuredSessionAgent(ctx, record.provider) &&
+                          listed(sessionId)
+                        )
+                      })
+                    }
+                  : {}),
+                sessions: visible.map(project)
+              })
+            } else if (
+              event.type !== 'status' ||
+              (clientReadsStructuredSessionAgent(ctx, event.session.agent) &&
+                listed(event.session.sessionId))
+            ) {
+              if (event.type === 'status') {
+                workers?.add([event.session.sessionId])
+              } else if (event.type === 'removed') {
+                workers?.remove(event.sessionIds)
+              }
+              emit(event.type === 'status' ? { ...event, session: project(event.session) } : event)
+            }
+          }
+        })
+        // The initial snapshot may synchronously close the stream before subscribeStatus returns.
+        if (stream.isClosed()) {
+          stopStatus?.()
+        }
+      } catch (error) {
+        stream.close()
+        throw error
       }
     }
   })

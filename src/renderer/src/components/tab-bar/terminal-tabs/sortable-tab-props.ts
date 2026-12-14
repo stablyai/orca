@@ -1,3 +1,4 @@
+import type { AgentSessionStatusSummary } from '../../../../../shared/agent-session/agent-session-wire'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
 import type { TabDragItemData } from '../../tab-group/drag/tab-drag-data'
@@ -43,6 +44,7 @@ export type SortableTabProps = {
   onToggleViewMode?: () => void
   canSplitTerminal?: boolean
   nativeChat?: NativeChatTabSession
+  workerActivity?: AgentSessionStatusSummary['workerTabActivity'] | null
   /** A native chat whose generated name failed, unless the user named the tab. */
   namingFailure?: StructuredChatTabNamingFailure | null
   /** False for a tab that stays open, such as a bot's Home; it also cannot be pinned or renamed. */

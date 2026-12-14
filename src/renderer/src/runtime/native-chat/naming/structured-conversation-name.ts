@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo } from 'react'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { isAgentSessionConversationName } from '../../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
 import type {
+  AgentSessionStatusSummary,
   AgentSessionNamingError,
   AgentSessionConversationName
 } from '../../../../../shared/agent-session/agent-session-wire'
@@ -119,6 +120,25 @@ function useStructuredSessionSummaryField<T>(
         : null,
     () => null
   )
+}
+
+// A retained summary from a disconnected host cannot attest that its workers still run.
+export function useStructuredChatTabWorkerActivity(
+  tab: Pick<Tab, 'entityId' | 'worktreeId' | 'executionHostId'> | undefined
+): AgentSessionStatusSummary['workerTabActivity'] | null {
+  const owner = useAppStateValue((state) =>
+    tab ? structuredAgentSessionOwnerForTab(state, tab) : null
+  )
+  const id = tab?.entityId
+  return useStructuredSessionSummaryField(owner, id, (_, feed) => {
+    if (!id || feed.getSessionObservation(id) !== 'live') {
+      return null
+    }
+    const value = feed.getSnapshot().get(id)?.workerTabActivity
+    return value === 'running' || value === 'needs-you' || value === 'running-and-needs-you'
+      ? value
+      : null
+  })
 }
 
 /** The saved name for the chat an open tab shows, from the host recorded on that tab. */

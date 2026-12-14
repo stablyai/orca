@@ -13,6 +13,7 @@ import { resolveTerminalItemTab, type TabBarItem } from './tab-bar-item-model'
 import { getTabDragLabel } from './tab-bar-item-label'
 import type { TabBarItemActions } from './use-tab-bar-item-actions'
 import {
+  useStructuredChatTabWorkerActivity,
   useStructuredChatTabNaming,
   useStructuredChatTabNamingFailure
 } from '@/runtime/native-chat/naming/structured-conversation-name'
@@ -126,16 +127,11 @@ function TabBarItemRow({
           : item.type === 'simulator' && liveTabLabel !== item.data.label
             ? { ...item, data: { ...item.data, label: liveTabLabel } }
             : item
-  const chatNaming = useStructuredChatTabNaming(
-    item.type === 'agent-session' ? item.data : undefined
-  )
-  const namingFailure = useStructuredChatTabNamingFailure(
-    item.type === 'agent-session' ? item.data : undefined
-  )
-  const bot = useBotForChatTab(
-    worktreeId,
-    item.type === 'agent-session' ? item.data.executionHostId : undefined
-  )
+  const sessionTab = item.type === 'agent-session' ? item.data : undefined
+  const workerActivity = useStructuredChatTabWorkerActivity(sessionTab)
+  const chatNaming = useStructuredChatTabNaming(sessionTab)
+  const namingFailure = useStructuredChatTabNamingFailure(sessionTab)
+  const bot = useBotForChatTab(worktreeId, sessionTab?.executionHostId)
   // `bot` is the tab's own host's, or for a tab saved without a host the local bot once this app's
   // records own the workspace; the session then names its Home, as the close command tests it.
   const isBotChat = item.type === 'agent-session' && isBotHomeTab(item.data, bot)
@@ -277,6 +273,7 @@ function TabBarItemRow({
         onToggleExpand={() => {}}
         canSplitTerminal={false}
         nativeChat={nativeChat}
+        workerActivity={workerActivity}
         // A tab the user named does not show the generated name, so neither does its failure.
         namingFailure={customLabel || chatNaming.userNamed ? null : namingFailure}
         fork={fork}

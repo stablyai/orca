@@ -10,7 +10,10 @@ import { workerDockSourceOfSession } from '../dock/worker-dock-source'
 import { readCrewApprovals } from './crew-query'
 import { CrewReadModel } from './crew-read-model'
 import { readCrewRuntimeInputs, watchCrewRuntimeSources } from './crew-runtime-watch'
-import { subscribeWorkerApprovals } from './worker-approval-stream'
+import {
+  subscribeWorkerApprovals,
+  type WorkerApprovalStreamSources
+} from './worker-approval-stream'
 
 const crewReadModels = new WeakMap<OrcaRuntimeWithCrewOperations, CrewReadModel>()
 
@@ -52,31 +55,35 @@ export function subscribeOrchestrationWorkerApprovals(
   party: string,
   emit: (frame: OrchestrationWorkerApprovalsFrame) => void
 ): () => void {
+  return subscribeWorkerApprovals(workerApprovalSources(runtime, party), emit)
+}
+
+export function workerApprovalSources(
+  runtime: OrcaRuntimeWithCrewOperations,
+  party: string
+): WorkerApprovalStreamSources {
   const host = runtime.getCrewReadModelHost()
   const parsed = parseOrcaSessionAddress(party)
-  return subscribeWorkerApprovals(
-    {
-      mailboxes: () => {
-        const db = host.getOrchestrationDb()
-        // Workers address a cleared chat (a bot's Home Chat) at its /clear root.
-        const orcaSessionId = parsed && workerDockSourceOfSession(parsed)
-        return db && orcaSessionId && isOrcaSessionId(orcaSessionId)
-          ? [
-              ...new Set([party, formatOrcaSessionAddress(orcaSessionId)]),
-              ...db
-                .runsBoundToCoordinator({ orcaSessionId, paneKey: null, terminalHandle: null })
-                .map((run) => `run:${run.id}`)
-            ]
-          : []
-      },
-      approvals: (mailboxes) => {
-        const db = host.getOrchestrationDb()
-        return db ? readCrewApprovals(db, mailboxes) : []
-      },
-      workers: () => getCrewReadModel(runtime).read(party).sections.managing,
-      // Terminal identity notices (every agent status or title change) say nothing about approvals.
-      watch: host.orchestrationDbChanges.subscribe
+  return {
+    mailboxes: () => {
+      const db = host.getOrchestrationDb()
+      // Workers address a cleared chat (a bot's Home Chat) at its /clear root.
+      const orcaSessionId = parsed && workerDockSourceOfSession(parsed)
+      return db && orcaSessionId && isOrcaSessionId(orcaSessionId)
+        ? [
+            ...new Set([party, formatOrcaSessionAddress(orcaSessionId)]),
+            ...db
+              .runsBoundToCoordinator({ orcaSessionId, paneKey: null, terminalHandle: null })
+              .map((run) => `run:${run.id}`)
+          ]
+        : []
     },
-    emit
-  )
+    approvals: (mailboxes) => {
+      const db = host.getOrchestrationDb()
+      return db ? readCrewApprovals(db, mailboxes) : []
+    },
+    workers: () => getCrewReadModel(runtime).read(party).sections.managing,
+    // Terminal identity notices (every agent status or title change) say nothing about approvals.
+    watch: host.orchestrationDbChanges.subscribe
+  }
 }

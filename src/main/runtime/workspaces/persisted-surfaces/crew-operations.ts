@@ -23,8 +23,28 @@ export type RuntimeCrewReadModelHost = {
   onClientEvent: (listener: (event: RuntimeClientEvent) => void) => () => void
 }
 
+type DockSourceListener = (db: OrchestrationDb | null, sources?: readonly string[]) => void
+
 export abstract class OrcaRuntimeWithCrewOperations extends OrcaRuntimeWithWebhookOperations {
   abstract readonly agentTransitions: Pick<AgentTransitionDetector, 'subscribe'>
+
+  declare private dockSourceListeners?: Set<DockSourceListener>
+
+  watchWorkerDockSources(listener: DockSourceListener): () => void {
+    const listeners = (this.dockSourceListeners ??= new Set())
+    listeners.add(listener)
+    return () => listeners.delete(listener)
+  }
+
+  private notifyDockSources(db: OrchestrationDb | null, sources?: readonly string[]): void {
+    this.dockSourceListeners?.forEach((listener) => {
+      try {
+        listener(db, sources)
+      } catch (error) {
+        console.warn('[orchestration] notifying chat tabs failed', error)
+      }
+    })
+  }
 
   private unwatchCrewDb: (() => void) | undefined
   // Not a field initializer: a base constructor can bind the database before this class's fields run.
@@ -53,7 +73,9 @@ export abstract class OrcaRuntimeWithCrewOperations extends OrcaRuntimeWithWebho
             return
           }
           const host = getStructuredAgentSessionHost()
-          for (const source of db.workerDockSources.changedSources()) {
+          const sources = db.workerDockSources.changedSources()
+          this.notifyDockSources(db, sources)
+          for (const source of sources) {
             if (closed) {
               return
             }
@@ -102,6 +124,7 @@ export abstract class OrcaRuntimeWithCrewOperations extends OrcaRuntimeWithWebho
       unwatchDb()
       unwatchBackfill()
       if (notify) {
+        this.notifyDockSources(null)
         // Invalidate any retained CrewReadModel host so it cannot query a closed SQLite handle.
         this.orchestrationDbChanges.notify()
         this.crewChanges.notify()
@@ -109,6 +132,8 @@ export abstract class OrcaRuntimeWithCrewOperations extends OrcaRuntimeWithWebho
     }
     const unwatchClose = db.onClose(() => teardown(true))
     this.unwatchCrewDb = () => teardown(false)
+    // A replacement can already contain live workers without a single new write.
+    this.notifyDockSources(db)
     this.orchestrationDbChanges.notify()
     this.crewChanges.notify()
     publishSources()

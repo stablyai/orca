@@ -308,6 +308,8 @@ export type AgentSessionStatusSummary = {
   launchDirectory?: string
   /** Closing this chat's tab only hides it and leaves the agent running (a bot's home chat). Absent from older hosts. */
   keepRunningOnClose?: true
+  /** Desktop tab decoration only. A dispatched worker does not hold the coordinator's turn open. */
+  workerTabActivity?: 'running' | 'needs-you' | 'running-and-needs-you'
   updatedAt: number
   /** Date the lead status by its own lifecycle edge, never updatedAt (child rows change it). Missing/older-host dates leave readers tracking time themselves. */
   statusStartedAt?: number

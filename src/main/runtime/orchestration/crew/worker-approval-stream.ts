@@ -1,3 +1,4 @@
+import type { readCrewApprovals } from './crew-query'
 import type { CrewInvalidation } from './crew-changes'
 import type {
   OrchestrationCrewRow,
@@ -9,7 +10,7 @@ export type WorkerApprovalStreamSources = {
   /** The mailboxes the party's workers report to; re-read only when topology changes. */
   mailboxes: () => string[]
   /** The approval rows in those mailboxes, compared to tell whether anything changed. */
-  approvals: (mailboxes: string[]) => unknown[]
+  approvals: (mailboxes: string[]) => ReturnType<typeof readCrewApprovals>
   /** The party's workers, each with its approvals; read only once the approval rows changed. */
   workers: () => readonly OrchestrationCrewRow[]
   watch: (wake: (facets: CrewInvalidation) => void) => () => void
@@ -20,6 +21,21 @@ export type WorkerApprovalStreamSources = {
 export function subscribeWorkerApprovals(
   sources: WorkerApprovalStreamSources,
   emit: (frame: OrchestrationWorkerApprovalsFrame) => void
+): () => void {
+  return subscribeWorkerApprovalReports(sources, (rows) => {
+    const entries = rows.length ? approvalEntries(sources.workers()) : []
+    emit({ type: 'begin' })
+    for (const entry of entries) {
+      emit({ type: 'approval', entry })
+    }
+    emit({ type: 'complete' })
+  })
+}
+
+/** Tab status only needs validated reports, not the crew's display rows. */
+export function subscribeWorkerApprovalReports(
+  sources: Omit<WorkerApprovalStreamSources, 'workers'>,
+  deliver: (rows: ReturnType<typeof readCrewApprovals>) => void
 ): () => void {
   let alive = true
   let queued = false
@@ -32,7 +48,6 @@ export function subscribeWorkerApprovals(
     if (!alive) {
       return
     }
-    let entries: OrchestrationWorkerApprovalEntry[]
     try {
       mailboxes ??= new Set(sources.mailboxes())
       const key = [...mailboxes].join('\n')
@@ -49,20 +64,14 @@ export function subscribeWorkerApprovals(
         return
       }
       previous = serialized
-      entries = rows.length ? approvalEntries(sources.workers()) : []
+      deliver(rows)
     } catch {
       // Read again on the next change rather than show a partial list.
       mailboxes = undefined
       mailed = true
       previous = undefined
       readMailboxes = undefined
-      return
     }
-    emit({ type: 'begin' })
-    for (const entry of entries) {
-      emit({ type: 'approval', entry })
-    }
-    emit({ type: 'complete' })
   }
   const unwatch = sources.watch((facets) => {
     const addressed = facets.has('traffic') ? facets.trafficAddresses : undefined
