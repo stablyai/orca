@@ -102,7 +102,7 @@ Kubernetes RBAC cannot limit pod creation to particular names or contents. The m
 
 - `--set namespace.create=true` makes the chart render the namespace with the restricted Pod Security labels. Use it instead of `--create-namespace`. The namespace is kept on uninstall because it holds the pool's volumes.
 - On Kubernetes 1.30 and later, `--set manager.admissionPolicy.enabled=true` adds a ValidatingAdmissionPolicy. It lets the manager's account change only this pool's objects and create only:
-  - worker pods built from the chart's template: service account, image and volumes
+  - worker pods built from the chart's template: service account, image, command and arguments, the pod's and each container's `securityContext` (non-root, no privilege escalation, all capabilities dropped, none added), and each volume with its full source as rendered. `hostPath` volumes are always refused, so `extraVolumes` cannot use them with the policy on.
   - new empty volumes
   - its pods' token Secrets
 
@@ -132,12 +132,15 @@ The chart sets a PodDisruptionBudget (`maxUnavailable: 1`), so node drains take 
 
 The chart adds a NetworkPolicy by default. Worker pods may reach DNS, the coordinator (`coordinator.address/32`) and public addresses, because agents call model, git and package hosts. Private ranges and the cloud metadata endpoint (`169.254.169.254`) stay closed, so agent code cannot reach other in-cluster services or the node's cloud credentials. Your cluster's network plugin must enforce NetworkPolicy for this to hold.
 
-On demand, the manager runs no agents and is left without a policy unless you name the Kubernetes API address. It then gets the same rules plus the API:
+On demand, the manager runs no agents and gets its own policy that refuses all ingress. Its egress stays open unless you name the Kubernetes API endpoint, because a NetworkPolicy cannot select the API server and its address differs per cluster. With the endpoint set, the manager gets the members' rules plus the API:
 
 ```yaml
 networkPolicy:
-  apiServerCIDR: <API server address>/32
+  apiServerCIDR: <API server endpoint address>/32
+  apiServerPort: 443 # 6443 on kubeadm clusters
 ```
+
+Use the endpoint address and port (`kubectl get endpoints kubernetes -n default`), not the `kubernetes` Service's cluster IP: most network plugins check egress after the Service address is translated.
 
 To opt out, set `networkPolicy.enabled: false`.
 

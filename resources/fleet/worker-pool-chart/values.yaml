@@ -30,8 +30,9 @@ replicas: 1
 # volume and new Secret in the namespace: give the pool its own namespace (namespace.create).
 manager:
   # A ValidatingAdmissionPolicy (Kubernetes 1.30+) that lets the manager's account touch only this pool's
-  # objects and create only worker pods from this chart's template (service account, image, volumes), new
-  # empty volumes and its pods' token Secrets. Cluster-scoped: installing it needs cluster-wide rights.
+  # objects and create only worker pods from this chart's template (service account, image, command, args,
+  # securityContext, every volume source as rendered, never hostPath), new empty volumes and its pods' token
+  # Secrets. extraVolumes may not use hostPath with it. Cluster-scoped: installing it needs cluster-wide rights.
   admissionPolicy:
     enabled: false
   # It runs a full Orca server (about 500 MiB at rest): 512Mi fails its start every time.
@@ -140,8 +141,9 @@ networkPolicy:
   credentialGateway:
     cidr: ""
     port: 0
-  # on-demand: the manager calls the Kubernetes API, usually on a private address; e.g. 10.96.0.1/32. Set it to
-  # put the manager under a policy too; empty leaves the manager (which runs no agents) unrestricted.
+  # on-demand: the manager's policy always denies ingress. It calls the Kubernetes API, usually on a private address
+  # a NetworkPolicy cannot name: set its endpoint (e.g. 10.0.0.5/32, and apiServerPort 6443 on kubeadm) to also
+  # limit the manager's egress to the rules above plus the API. Empty leaves the manager's (agent-free) egress open.
   apiServerCIDR: ""
   apiServerPort: 443
 

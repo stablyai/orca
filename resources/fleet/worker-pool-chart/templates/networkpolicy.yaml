@@ -19,10 +19,10 @@ spec:
   egress:
     {{- include "orca-worker-pool.egressRules" . | nindent 4 }}
 {{- end }}
-{{- if and .Values.networkPolicy.enabled (eq .Values.mode "on-demand") .Values.networkPolicy.apiServerCIDR }}
+{{- if and .Values.networkPolicy.enabled (eq .Values.mode "on-demand") }}
 ---
-# The manager runs no agents; it also calls the Kubernetes API to make and remove the pool's pods. Without
-# networkPolicy.apiServerCIDR it has no policy (it could not reach the API).
+# The manager runs no agents and nothing dials it. It calls the Kubernetes API, whose address a NetworkPolicy
+# cannot name: its egress is limited (the members' rules plus the API) only with networkPolicy.apiServerCIDR.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -36,6 +36,7 @@ spec:
       app.kubernetes.io/component: manager
   policyTypes:
     - Ingress
+    {{- if .Values.networkPolicy.apiServerCIDR }}
     - Egress
   egress:
     {{- include "orca-worker-pool.egressRules" . | nindent 4 }}
@@ -45,4 +46,5 @@ spec:
       ports:
         - protocol: TCP
           port: {{ .Values.networkPolicy.apiServerPort }}
+    {{- end }}
 {{- end }}

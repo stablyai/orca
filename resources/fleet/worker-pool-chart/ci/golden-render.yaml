@@ -253,7 +253,8 @@ spec:
         - name: join
           secret:
             secretName: example-join
-            defaultMode: 0400
+            # 0400 in decimal: the manager reads this template as YAML 1.2, where 0400 is four hundred.
+            defaultMode: 256
             items:
               - key: link
                 path: link

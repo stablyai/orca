@@ -261,7 +261,8 @@ volumes:
   - name: join
     secret:
       secretName: {{ include "orca-worker-pool.joinSecret" . }}
-      defaultMode: 0400
+      # 0400 in decimal: the manager reads this template as YAML 1.2, where 0400 is four hundred.
+      defaultMode: 256
       items:
         - key: {{ .Values.join.key }}
           path: {{ .Values.join.key }}
@@ -284,4 +285,36 @@ volumes:
 {{- define "orca-worker-pool.memoryMib" -}}
 {{- $q := toString . -}}
 {{- if hasSuffix "Gi" $q -}}{{- mul (trimSuffix "Gi" $q | atoi) 1024 -}}{{- else -}}{{- trimSuffix "Mi" $q | atoi -}}{{- end -}}
+{{- end -}}
+
+{{/* CEL that holds when <path> has every field of <value> (a rendered template part) with equal values and
+lists of equal length; Kubernetes defaults may fill fields the template leaves out. Args: list path value. */}}
+{{- define "orca-worker-pool.celMatch" -}}
+{{- $path := index . 0 -}}
+{{- $value := index . 1 -}}
+{{- if kindIs "map" $value -}}
+{{- $terms := list -}}
+{{- range $key := keys $value | sortAlpha -}}
+{{- $field := printf "%s.%s" $path $key -}}
+{{- $item := index $value $key -}}
+{{- if kindIs "invalid" $item -}}
+{{- $terms = append $terms (printf "!has(%s)" $field) -}}
+{{- else -}}
+{{- $terms = append $terms (printf "has(%s) && %s" $field (include "orca-worker-pool.celMatch" (list $field $item))) -}}
+{{- end -}}
+{{- end -}}
+{{- if $terms }}({{ join " && " $terms }}){{ else }}true{{ end -}}
+{{- else if kindIs "slice" $value -}}
+{{- $terms := list (printf "size(%s) == %d" $path (len $value)) -}}
+{{- range $i, $item := $value -}}
+{{- $terms = append $terms (include "orca-worker-pool.celMatch" (list (printf "%s[%d]" $path $i) $item)) -}}
+{{- end -}}
+({{ join " && " $terms }})
+{{- else if kindIs "string" $value -}}
+{{ $path }} == '{{ $value | replace "\\" "\\\\" | replace "'" "\\'" | replace "\n" "\\n" }}'
+{{- else if kindIs "bool" $value -}}
+{{ $path }} == {{ $value }}
+{{- else -}}
+{{ $path }} == {{ int64 $value }}
+{{- end -}}
 {{- end -}}
