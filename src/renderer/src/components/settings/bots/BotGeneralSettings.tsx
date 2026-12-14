@@ -1,5 +1,5 @@
 // A bot's general settings, one subpage each: its agent and model, and its permissions.
-import { useContext } from 'react'
+import { useContext, useState } from 'react'
 import { Check, Settings } from 'lucide-react'
 import { toast } from 'sonner'
 import { PermissionDefaultBadge } from '@/components/agent/launch-settings/AgentPermissionChoiceItems'
@@ -41,6 +41,7 @@ import {
   chatAsksNoApprovals,
   savedChatPermissionMode
 } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import { OpenClawAgentPicker } from '@/components/bots/OpenClawAgentPicker'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
@@ -53,24 +54,46 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
   const t = useTranslate()
   const menu = useBotAgentMenu(bot.hostId, true, bot.agent)
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
-  const defaultModelHint = useBotSettingsModel(bot, worktreeId)
+  const [pending, setPending] = useState<BotAgentSetup>()
+  const [saving, setSaving] = useState(false)
+  const disabled = useContext(SettingsControlsOffContext) || saving
+  const shown = pending ?? bot
+  const defaultModelHint = useBotSettingsModel({ ...shown, hostId: bot.hostId }, worktreeId)
   const confirmAgentSwitch = useConfirmBotAgentSwitch()
-  // The permission has its own subpage; the picker sets the agent and what it runs on.
-  const setAgentSetup = async ({ agent, launch }: BotAgentSetup): Promise<void> => {
-    if (agent === bot.agent) {
+  const setAgentSetup = async (setup: BotAgentSetup): Promise<void> => {
+    if (disabled) {
+      return
+    }
+    const { agent, launch } = setup
+    const gatewayAgent = agent === 'openclaw' ? (bot.gatewayAgent ?? setup.gatewayAgent) : undefined
+    if (agent === 'openclaw' && !gatewayAgent) {
+      setPending(setup)
+      return
+    }
+    setPending(undefined)
+    const switching = agent !== bot.agent
+    const binding = gatewayAgent && !bot.gatewayAgent
+    if (!switching && !binding) {
       if (JSON.stringify(launch) !== JSON.stringify(bot.launch)) {
         await update({ launch: launch ?? null })
       }
       return
     }
-    if (
-      !(await confirmAgentSwitch(bot, agent)) ||
-      !(await update({ agent, launch: launch ?? null }))
-    ) {
-      return
+    const save = async () => {
+      if (switching && !(await confirmAgentSwitch(bot, agent))) {
+        return
+      }
+      const saved = await update({
+        agent,
+        launch: launch ?? null,
+        ...(gatewayAgent ? { gatewayAgent } : {})
+      })
+      if (saved && switching) {
+        await openBotChat(saved).catch((error: unknown) => toast.error(botErrorMessage(error)))
+      }
     }
-    // The Home Chat starts fresh now, not on its next message, so its tab already runs the new agent.
-    await openBotChat(bot).catch((error: unknown) => toast.error(botErrorMessage(error)))
+    setSaving(true)
+    await save().finally(() => setSaving(false))
   }
   return (
     <SettingsInsetGroup>
@@ -87,13 +110,25 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
         <BotAgentLaunchPicker
           model={menu.model}
           choices={menu.choices}
-          value={{ agent: bot.agent, launch: bot.launch, permissionMode: bot.permissionMode }}
+          disabled={disabled}
+          value={{ agent: shown.agent, launch: shown.launch, permissionMode: shown.permissionMode }}
           worktreeId={worktreeId}
           defaultModelHint={defaultModelHint}
           withPermission={false}
           variant="switcher"
           onChange={(setup) => void setAgentSetup(setup)}
         />
+        {shown.agent === 'openclaw' && (
+          <OpenClawAgentPicker
+            hostId={bot.hostId}
+            value={bot.gatewayAgent}
+            fixed={!!bot.gatewayAgent}
+            disabled={disabled}
+            onChoose={(gatewayAgent) =>
+              void setAgentSetup({ agent: 'openclaw', launch: shown.launch, gatewayAgent })
+            }
+          />
+        )}
       </div>
     </SettingsInsetGroup>
   )

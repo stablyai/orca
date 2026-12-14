@@ -7,6 +7,7 @@ import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
 import {
   botAgentChoices,
   botHomeOffers,
+  hostBotSideChatAgents,
   botAgentsNotRunnable,
   botNewChatAgents,
   newBotAgent,
@@ -20,6 +21,25 @@ const settled = (
 ): BotAgentMenuModel => ({ state: 'settled', rows, detection: { detectedIds } })
 
 describe('botNewChatAgents', () => {
+  it('filters installed OpenClaw locally and remotely unless this bot has an active binding', () => {
+    const model = settled([{ kind: 'chat', agent: 'openclaw' }])
+    const bot = { agent: 'claude' } as const
+    const dormant = { ...bot, gatewayAgent: 'saved' }
+    const bound = { agent: 'openclaw', gatewayAgent: 'saved' } as const
+    expect(botNewChatAgents(dormant, model)).toEqual([
+      { agent: 'claude', unavailable: 'not-installed' }
+    ])
+    expect(hostBotSideChatAgents(dormant, [{ agent: 'openclaw' }])).toEqual([{ agent: 'claude' }])
+    expect(botNewChatAgents(bot, model)).toEqual([
+      { agent: 'claude', unavailable: 'not-installed' }
+    ])
+    expect(botNewChatAgents(bound, model)).toEqual([{ agent: 'openclaw' }])
+    expect(hostBotSideChatAgents(bot, [{ agent: 'openclaw' }])).toEqual([{ agent: 'claude' }])
+    expect(hostBotSideChatAgents(bound, [{ agent: 'openclaw' }])).toEqual([{ agent: 'openclaw' }])
+    expect(hostBotSideChatAgents({ agent: 'openclaw' }, null)).toEqual([])
+    expect(botNewChatAgents({ agent: 'openclaw' }, model)).toEqual([])
+  })
+
   it('lists nothing while the menu is still learning the host', () => {
     expect(botNewChatAgents({ agent: 'claude' }, { state: 'loading' })).toEqual([])
   })

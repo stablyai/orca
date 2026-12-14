@@ -4,11 +4,11 @@ import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer-modal-host'
 import { MessageBox } from '../components/composer-input/MessageBox'
 import { TextField } from '../components/composer-input/TextField'
-import { ListGroup, ListRow } from '../components/list/ListGroup'
+import { ListGroup } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerError, triggerSuccess } from '../platform/haptics/haptics'
-import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
+import { SettingsNote } from '../settings/settings-screen-frame'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -20,11 +20,12 @@ import {
 } from '../../../src/shared/bots/bot-proposal'
 import { botTemplate } from '../../../src/shared/bots/bot-templates'
 import { botTemplateWord } from '../../../src/shared/bots/bot-template-text'
+import { useMobileOpenClawPicker } from './MobileOpenClawPicker'
 import { MobileBotTemplatesSheet } from './MobileBotTemplatesSheet'
 import { MobileBotImportSheet, type BotImportFrom } from './MobileBotImportSheet'
 import { MobileBotShareReceiveSheet } from './sharing/MobileBotShareReceiveSheet'
 import { useBotImportSources } from './bot-import-host-reads'
-import { botImportNudge } from '../../../src/shared/bots/bot-import'
+import { MobileNewBotSources } from './MobileNewBotSources'
 import { BOT_NAME_MAX_LENGTH, type BotAgent } from '../../../src/shared/bot-types'
 import { botCreate } from './bot-sheet-operations'
 import type { ListedBot, PhoneBot } from './host-bots-operations'
@@ -108,9 +109,9 @@ function NewBotForm(props: NewBotSheetProps) {
   const [proposal, setProposal] = useState<{ value: BotProposal; origin: string } | null>(
     seed ? { value: seed.proposal, origin: seed.origin } : null
   )
-  const [picking, setPicking] = useState<'template' | 'computer' | 'agent' | null>(null)
+  const [picking, setPicking] = useState<'template' | 'computer' | 'agent' | 'gateway' | null>(null)
   // While the computer makes the bot the form stays as it is, as the desktop dialog does.
-  const pick = (next: 'template' | 'computer' | 'agent') => {
+  const pick = (next: 'template' | 'computer' | 'agent' | 'gateway') => {
     if (!creating) {
       setPicking(next)
     }
@@ -130,7 +131,6 @@ function NewBotForm(props: NewBotSheetProps) {
   const answer = useNewBotAgentChoices(client)
   const choices = answer?.agents ?? null
   const importRead = useBotImportSources(seed ? null : client)
-  const nudge = importRead.status === 'ready' ? botImportNudge(importRead.sources) : null
   // The kept agent moves to the computer's default (else by rank) when it lacks it, as does none
   // kept; until it answers, the kept one shows.
   const kept = keptAgent(picked, seed, answer)
@@ -144,7 +144,20 @@ function NewBotForm(props: NewBotSheetProps) {
   const trimmed = name.trim()
   const template = botTemplate(proposal?.value.templateId)
   // Until the computer says which agents it has, or when it has none, it makes no bot, as the desktop's New bot.
-  const agentsReady = client !== null && choices !== null && choices.length > 0
+  const needsGateway = agent === 'openclaw' && !!choices?.includes(agent)
+  const gateway = useMobileOpenClawPicker(
+    props.visible && needsGateway ? client : null,
+    computerId,
+    picking === 'gateway',
+    () => pick('gateway'),
+    () => setPicking(null)
+  )
+  if (picking === 'gateway' && (!client || !needsGateway)) {
+    setPicking(null)
+  }
+  const gatewayAgent = gateway.selected
+  const agentsReady =
+    client !== null && !!choices?.includes(agent) && (!needsGateway || !!gatewayAgent)
   const ready = trimmed.length > 0 && agentsReady
 
   // An import names its bot on its own page.
@@ -162,7 +175,13 @@ function NewBotForm(props: NewBotSheetProps) {
         await botCreate.request(
           client,
           imported
-            ? { name: imported.name, agent, avatar, importFrom: imported.importFrom }
+            ? {
+                name: imported.name,
+                agent,
+                avatar,
+                importFrom: imported.importFrom,
+                ...(gatewayAgent ? { gatewayAgent } : {})
+              }
             : {
                 // A workspace with no note or branch words seeds no purpose: a plain bot, as on the desktop.
                 ...(made.purpose.trim()
@@ -175,6 +194,7 @@ function NewBotForm(props: NewBotSheetProps) {
                     })
                   : { name: trimmed, agent }),
                 avatar,
+                ...(gatewayAgent ? { gatewayAgent } : {}),
                 ...(seed?.takingOver ? { takingOver: true as const } : {})
               }
         )
@@ -225,7 +245,8 @@ function NewBotForm(props: NewBotSheetProps) {
       agent={choices?.length === 0 ? null : agent}
       loading={client !== null && choices === null}
       onPick={() => pick('agent')}
-    />
+    />,
+    ...(needsGateway && client ? [gateway.row] : [])
   ]
   const note = newBotComputerNote(t, {
     host: computer?.label ?? '',
@@ -233,11 +254,17 @@ function NewBotForm(props: NewBotSheetProps) {
     otherAccount,
     noAgents: choices?.length === 0
   })
-  const pickerNote = note ? <SettingsNote>{note}</SettingsNote> : null
+  const pickerNote = (
+    <>
+      {note ? <SettingsNote>{note}</SettingsNote> : null}
+      {needsGateway && client ? gateway.note : null}
+    </>
+  )
 
   return (
     // iOS cannot present over a closing sibling Modal; the form and its pickers share one.
     <BottomDrawerModalHost>
+      {gateway.sheet}
       <MobileBotTemplatesSheet
         visible={props.visible && picking === 'template'}
         botNames={
@@ -303,6 +330,7 @@ function NewBotForm(props: NewBotSheetProps) {
           client={client}
           bots={computer ? props.botsOn(computer.id) : []}
           agent={agent}
+          gatewayAgent={gatewayAgent}
           pickerRows={pickerRows}
           pickerNote={pickerNote}
           ready={agentsReady}
@@ -379,50 +407,18 @@ function NewBotForm(props: NewBotSheetProps) {
         <NewBotPurposeUpdateNotice computer={computer} refusedBy={purposeRefusedBy} />
         {error ? <SettingsNote error>{error}</SettingsNote> : null}
         {proposal ? null : (
-          <SettingsSection>
-            <ListRow
-              key="template"
-              title={t('bots.new.fromTemplate', 'Use template')}
-              navigates
-              onPress={() => pick('template')}
-            />
-            {/* Only a computer that lists other apps' bots takes `importFrom`; an older one drops it. */}
-            {importRead.status !== 'ready' ? null : (
-              <ListRow
-                key="import"
-                title={t('bots.import.title', 'Import from another app')}
-                {...(nudge
-                  ? {
-                      subtitle:
-                        nudge.count === 1
-                          ? t('bots.import.nudgeOne', 'We found a bot in {{app}}.', {
-                              app: nudge.label
-                            })
-                          : t('bots.import.nudgeMany', 'We found {{count}} bots in {{app}}.', {
-                              count: nudge.count,
-                              app: nudge.label
-                            })
-                    }
-                  : {})}
-                navigates
-                onPress={() => {
-                  if (!creating) {
-                    setError(null)
-                    setImporting(true)
-                  }
-                }}
-              />
-            )}
-            {props.onOpenBot && !seed ? (
-              <ListRow
-                key="link"
-                title={t('bots.share.receive.fromLink', 'From a link')}
-                navigates
-                busy={creating}
-                onPress={() => setReceiving(true)}
-              />
-            ) : null}
-          </SettingsSection>
+          <MobileNewBotSources
+            read={importRead}
+            creating={creating}
+            onTemplate={() => pick('template')}
+            onImport={() => {
+              if (!creating) {
+                setError(null)
+                setImporting(true)
+              }
+            }}
+            onLink={props.onOpenBot && !seed ? () => setReceiving(true) : null}
+          />
         )}
       </BottomDrawer>
     </BottomDrawerModalHost>

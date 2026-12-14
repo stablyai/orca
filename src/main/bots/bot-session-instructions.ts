@@ -1,4 +1,7 @@
 // A bot session's launch instructions, recorded in its turn context as what its agent was given.
+import { join } from 'node:path'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { openClawBotSnapshot } from '../openclaw/openclaw-bot-snapshot'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { Bot } from '../../shared/bot-types'
 import { botRulesBlock, botSessionPreamble } from './bot-preamble'
@@ -30,7 +33,7 @@ type BotSessionLaunch = Pick<
 
 /** A bot session's preamble, read from the folder it runs in, recorded as what its agent has. */
 export async function botSessionInstructions(
-  context: Pick<BotTurnContext, 'launched' | 'linkedSkillsLaunched'>,
+  context: Pick<BotTurnContext, 'launched' | 'linkedSkillsLaunched' | 'snapshotLaunched'>,
   bots: readonly (Pick<Bot, 'id' | 'name' | 'agent' | 'folderWorkspaceId'> &
     Partial<Pick<Bot, 'skillProjects'>>)[],
   record: BotSessionLaunch,
@@ -39,6 +42,18 @@ export async function botSessionInstructions(
   linkedSkills: string | null = null,
   fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem
 ): Promise<string | null> {
+  // Registering the home with turn context would also send first-run writes and later file updates.
+  if (record.provider === 'openclaw') {
+    const bot = bots.find(
+      (entry) => folderWorkspaceKey(entry.folderWorkspaceId) === record.location.workspaceId
+    )
+    if (bot?.agent !== 'openclaw') {
+      return null
+    }
+    const soul = await fs.readText(join(launchDirectory, 'SOUL.md'))
+    context.snapshotLaunched?.(record.sessionId, bot.id)
+    return openClawBotSnapshot(bot.name, soul)
+  }
   let neverLinked = false
   const preamble = await botSessionPreamble(
     bots,

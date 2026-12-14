@@ -2,7 +2,10 @@
 import { act, renderHook } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import type { BotAgent } from '../../../../shared/bot-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { useBotAgentSetup } from './use-bot-agent-setup'
 import type { BotAgentMenu } from './use-bot-agent-choices'
 
@@ -96,4 +99,24 @@ it('marks any agent pick dirty, until reset, so leaving confirms the discard', (
   expect(result.current.dirty).toBe(false)
   act(() => result.current.chatDefault.onChoose())
   expect(result.current.dirty).toBe(true)
+})
+
+it('requires a fresh Gateway selection after leaving and returning to a host', () => {
+  const menu: Pick<BotAgentMenu, 'choices' | 'defaultAgent'> = {
+    choices: ['openclaw'],
+    defaultAgent: 'openclaw'
+  }
+  const initialProps: { hostId: ExecutionHostId } = { hostId: LOCAL_EXECUTION_HOST_ID }
+  const { result, rerender } = renderHook(
+    ({ hostId }: { hostId: ExecutionHostId }) =>
+      useBotAgentSetup(menu, hostId, { agent: 'openclaw', gatewayAgent: 'from-card' }),
+    { initialProps }
+  )
+  expect(result.current.setup.gatewayAgent).toBeUndefined()
+  act(() => result.current.setSetup({ agent: 'openclaw', gatewayAgent: 'main' }))
+  expect(result.current.setup.gatewayAgent).toBe('main')
+  rerender({ hostId: 'runtime:other' })
+  expect(result.current.setup.gatewayAgent).toBeUndefined()
+  rerender({ hostId: LOCAL_EXECUTION_HOST_ID })
+  expect(result.current.setup.gatewayAgent).toBeUndefined()
 })

@@ -1,3 +1,5 @@
+import type { InitializeResponse } from '../generated/acp-protocol.generated'
+import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -52,3 +54,47 @@ export function acpSessionOpenFields(
       : {})
   }
 }
+
+export type ResolveSessionMeta = (input: {
+  sessionId: string
+  botTarget?: string | null
+  command: string
+  prefixArgs: readonly string[]
+  initialized: InitializeResponse
+  cwd: string
+  env: Readonly<Record<string, string>>
+  signal?: AbortSignal
+}) => Promise<Readonly<Record<string, unknown>> | undefined>
+
+export function resolveAcpSessionMeta(
+  launch: AcpStructuredLaunch,
+  sessionId: string,
+  initialized: InitializeResponse,
+  signal?: AbortSignal
+) {
+  const { command, prefixArgs, cwd, env, botTarget } = launch
+  return launch.spec.resolveSessionMeta?.({
+    sessionId,
+    botTarget,
+    command,
+    prefixArgs,
+    initialized,
+    cwd,
+    env,
+    signal
+  })
+}
+
+export type AcpLaunchResume = {
+  sessionId: string
+  key: string
+  cursor?: string
+  /** True when the head provider handle was adopted from external history (`origin === 'adopted'`). */
+  adopted?: true
+  /** True when the chat journal durably recorded this provider session as poisoned. */
+  poisoned?: boolean
+  /** A chat-created session with no exchanged turn may never have been saved. */
+  mayBeUnsaved: () => Promise<boolean>
+  /** The writer decides which lost conversations still need warning rows. */
+  lossKeys: readonly { key: string; reason: string }[]
+} | null

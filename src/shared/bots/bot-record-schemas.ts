@@ -29,6 +29,7 @@ export const BOT_NEW_AGENT_PRIORITY: readonly BotAgent[] = BOT_AGENTS.flatMap((a
   agent === 'antigravity' ? [] : agent === 'pi' ? [agent, 'antigravity' as const] : [agent]
 )
 
+export const GatewayAgentId = lazyZodSchema(() => z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/))
 export const BOT_NAME_MAX_LENGTH = 64
 export const BOT_HANDED_PAIRED_WORKSPACES_MAX = 50
 export const BOT_MAX_MEMBERS = 200
@@ -161,6 +162,7 @@ export const BotSchema = lazyZodSchema(() =>
     /** The bot's home folder workspace, in the hidden Bots project group. */
     folderWorkspaceId: z.string().min(1),
     agent: z.enum(BOT_AGENTS),
+    gatewayAgent: GatewayAgentId.optional(),
     avatar: z.string().nullable(),
     /** The mascot's tile color; absent or null, its own sky blue. Older hosts drop it. */
     avatarColor: BotAvatarColorSchema.nullable().optional().catch(undefined),

@@ -14,6 +14,7 @@ export type AcpStructuredChild = Pick<
   | 'sessionId'
   | 'fence'
   | 'acquisitionGeneration'
+  | 'promptContext'
   | 'spec'
   | 'cwd'
   | 'permissionModes'

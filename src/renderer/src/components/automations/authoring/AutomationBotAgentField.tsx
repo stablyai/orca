@@ -6,6 +6,7 @@ import { launchModelLabel } from '@/components/agent/agent-launch-model-label'
 import { useTranslate } from '@/i18n/use-translate'
 import type { AutomationBotTarget } from '../../../../../shared/automations/automation-definition'
 import type { Bot } from '../../../../../shared/bot-types'
+import { canStartBotConversation } from '../../../../../shared/bots/bot-conversation-agent'
 import { botAutomationSetup } from '../../../../../shared/bots/bot-agent-setup'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { AUTOMATION_EDITOR_SECTION_LABEL_CLASS, Field } from '../automation-page-parts'
@@ -22,7 +23,7 @@ export function AutomationBotAgentField({
   onChange
 }: {
   target: AutomationBotTarget
-  bot: Pick<Bot, 'name' | 'agent' | 'launch' | 'hostId' | 'folderWorkspaceId'>
+  bot: Pick<Bot, 'name' | 'agent' | 'launch' | 'hostId' | 'folderWorkspaceId' | 'gatewayAgent'>
   onChange: (target: AutomationBotTarget) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -37,7 +38,7 @@ export function AutomationBotAgentField({
     >
       <BotAgentLaunchPicker
         model={menu.model}
-        choices={menu.choices}
+        choices={menu.choices.filter((agent) => canStartBotConversation(bot, agent))}
         value={{ agent: setup.agent, ...(setup.launch ? { launch: setup.launch } : {}) }}
         worktreeId={folderWorkspaceKey(bot.folderWorkspaceId)}
         withPermission={false}

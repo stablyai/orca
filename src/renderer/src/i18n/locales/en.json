@@ -34378,6 +34378,15 @@
       "ownerPlaceholder": "+1 415 555 0123 or maya@example.com",
       "invalidOwner": "Enter an email or a phone number with + and the country code.",
       "sameOwner": "Use a different address from the accounts on this Mac."
+    },
+    "openclaw": {
+      "loading": "Finding OpenClaw agents…",
+      "choose": "Choose an OpenClaw agent",
+      "empty": "No OpenClaw agents found on this host",
+      "agent": "OpenClaw agent",
+      "workspace": "Uses this agent’s Gateway workspace, model, tools and permissions, not the selected project. The agent is fixed for this bot.",
+      "managed": "OpenClaw manages the model, tools and permissions. Choose the Gateway agent in the bot form.",
+      "discoveryFailed": "Couldn’t load OpenClaw agents. Check the Gateway connection and try again."
     }
   },
   "plugins": {

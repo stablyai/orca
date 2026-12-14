@@ -5,7 +5,7 @@ import type {
   ProjectRuntimeContextStore,
   ResolveProjectRuntimeContextArgs
 } from '../runtime/project-context/project-runtime-context-resolver'
-import { resolveBotProjectRuntimeEnv } from './bot-project-runtime-env'
+import { resolveBotProjectRuntimeEnv, resolveBotSessionEnv } from './bot-project-runtime-env'
 
 const sampleProject: Project = {
   id: 'proj_bot',
@@ -122,4 +122,11 @@ describe('resolveBotProjectRuntimeEnv', () => {
       })
     ).rejects.toThrow(/UNBOUND_SECRET/)
   })
+})
+
+it('keeps project variables out of Gateway launches without changing other agents', async () => {
+  const bot = { id: 'bot', projectId: sampleProject.id }
+  const store = makeStore()
+  expect(await resolveBotSessionEnv(bot, store, 'codex')).toMatchObject({ APP_ENV: 'staging' })
+  expect(await resolveBotSessionEnv(bot, store, 'openclaw')).toEqual({})
 })

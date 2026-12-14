@@ -1,4 +1,5 @@
 // A running bot chat hears of outside memory changes and receipts its own committed writes.
+import { BoundedMap } from '../../shared/collections/bounded-map'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import {
   type BotMemoryTopics,
@@ -69,6 +70,7 @@ export function createBotTurnContext(
 ): BotTurnContext {
   const readTopics = (folder: string): Promise<BotMemoryTopics> => readBotMemoryTopics(fs, folder)
   // Per session, in memory: after a host restart, `launched` says what the relaunched agent read.
+  const snapshotBots = new BoundedMap<string, string>({ maxEntries: 2_000 })
   const given = new Map<string, Given>()
   const turnEnd = createBotTurnEndWait(given, turnEndWaitMs)
   const firstRunEnd = createBotTurnEndWait(given, turnEndWaitMs)
@@ -96,7 +98,14 @@ export function createBotTurnContext(
     return withBotRulesUpdate(known, held, plan, (orcaRules) => update(sessionId, { orcaRules }))
   }
   return {
+    snapshotLaunched: (sessionId, botId) => {
+      given.delete(sessionId)
+      if (firstRun.active(botId, sessionId)) {
+        snapshotBots.set(sessionId, botId)
+      }
+    },
     launched: (sessionId, botId, folder, files, delivered, orcaRules, resumed) => {
+      snapshotBots.delete(sessionId)
       if (!resumed) {
         turnEnd.clear(sessionId)
         firstRunEnd.clear(sessionId)
@@ -216,8 +225,8 @@ export function createBotTurnContext(
     handedOver: (sessionId) =>
       update(sessionId, { memoryAtStart: null, topicsAtStart: null, receiptAtStart: null }),
     turnReplied: (sessionId, turnId, readItems) => {
-      const entry = given.get(sessionId)
-      const done = entry ? firstRun.turnReplied(entry.botId, sessionId, turnId, readItems) : null
+      const botId = given.get(sessionId)?.botId ?? snapshotBots.get(sessionId)
+      const done = botId ? firstRun.turnReplied(botId, sessionId, turnId, readItems) : null
       if (done) {
         firstRunEnd.track(sessionId, done)
       }

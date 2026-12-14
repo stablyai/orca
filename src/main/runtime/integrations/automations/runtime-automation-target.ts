@@ -3,6 +3,7 @@ import type {
   AutomationBotTarget,
   AutomationWorkspaceMode
 } from '../../../../shared/automations/automation-definition'
+import { assertBotConversationAgent } from '../../../../shared/bots/bot-conversation-agent'
 import type { Bot } from '../../../../shared/bot-types'
 import { quotePosixDoubleQuotedUnlessPlain } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { assertHostBotsEnabled } from '../../../bots/bot-team-policy'
@@ -147,12 +148,16 @@ type BotOwnedSettings = {
  *  continues a chat, which stays on that chat's agent. */
 export function botAutomationAgent(
   target: AutomationBotTarget | undefined,
-  bot: Pick<Bot, 'agent' | 'launch'>
+  bot: Pick<Bot, 'agent' | 'launch' | 'gatewayAgent'>
 ): Bot['agent'] {
   if (target?.agentSetup && target.runsIn !== 'new') {
     throw new Error(chatRunAgentSetupRefusal())
   }
-  return target ? botAutomationSetup(target, bot).agent : bot.agent
+  const agent = target ? botAutomationSetup(target, bot).agent : bot.agent
+  if (target?.runsIn === 'new') {
+    assertBotConversationAgent(bot, agent)
+  }
+  return agent
 }
 
 /** The bot supplies the agent, session and place to run, so these would be saved but never used. */

@@ -14,7 +14,7 @@ import type { AcpStructuredSession } from './acp-structured-session-contract'
 import * as msgOptions from '../turns/acp-message-execution-options'
 import * as stop from '../turns/acp-structured-stop'
 import { acpSteerCommand } from '../turns/acp-pending-steers'
-import { acpDispatchPrompt } from '../turns/acp-prompt-content'
+import { acpDispatchPrompt, withLaunchContext } from '../turns/acp-prompt-content'
 import * as adapterDeps from './acp-structured-session-adapter-deps'
 import { readAcpLiveOptions } from '../options/acp-live-options'
 import * as perm from '../options/acp-deferred-permission-mode'
@@ -132,11 +132,12 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     if (!Array.isArray(prompt)) {
       return { state: 'rejected', ...prompt }
     }
+    const { turns } = session
     const { sessionId, fence, signal } = input
     const isCurrent = () =>
       this.children.sessions.get(sessionId) === session &&
       session.journalClosed === null &&
-      (!session.closeRequested || session.turns.steerCancel.is('recycling'))
+      (!session.closeRequested || turns.steerCancel.is('recycling'))
     if (!isCurrent()) {
       // Attachment reads may outlive the child; this send never reached it.
       return rejectedAcpDispatch(session)
@@ -150,11 +151,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         (key, value) => this.setOption({ sessionId, fence, key, value, signal }),
         () => isCurrent() && !session.closeRequested,
         signal,
-        msgOptions.mailModelCommand(
-          fallback.command,
-          mail && session.turns.steersMail,
-          session.turns
-        ),
+        msgOptions.mailModelCommand(fallback.command, mail && turns.steersMail, turns),
         input.admitFreshInput
           ? () => this.children.claimStaleModelRecycle(sessionId, input.clientMessageId)
           : undefined
@@ -162,7 +159,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       if (!prepared.applied) {
         return rejectedAcpDispatch(session)
       }
-      if (!session.turns.steerCancel.is('recycling')) {
+      if (!turns.steerCancel.is('recycling')) {
         await acpControlsSettled(session, signal)
         // A mode picked before this send (or deferred mid-turn) must reach the agent before the prompt does.
         await perm.flushDeferredAcpPermissionMode(session, this.writeBound(session, signal))
@@ -172,16 +169,17 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       input.signal?.throwIfAborted()
       const commit = fallback.admitting(() => {
         msgOptions.assertAcpConfirmedModel(session, prepared.confirmedModel)
-        session.turns.dispatch(
+        turns.dispatch(
           {
             clientMessageId: input.clientMessageId,
-            prompt,
+            prompt: withLaunchContext(prompt, session.promptContext),
             requestedAt: input.requestedAt ?? this.now(),
             steerCommand: acpSteerCommand(session, input.body),
             ...msgOptions.acpTurnModelGuard(session, prepared.confirmedModel)
           },
           mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
         )
+        delete session.promptContext
       })
       return admitAcpDispatch(session, input.admitFreshInput, isCurrent, commit, signal)
     })

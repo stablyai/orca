@@ -264,6 +264,8 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
             onClose={props.onClose}
           />
         )
+      ) : pane.managedSetupHint ? (
+        railPane.frame(<p className="p-3 text-sm text-muted-foreground">{pane.managedSetupHint}</p>)
       ) : (
         // Why keyed: each agent's pane owns its own kept setup and search.
         <AgentLaunchPickerPane

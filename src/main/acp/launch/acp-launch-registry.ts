@@ -1,3 +1,4 @@
+import { OPENCLAW_LAUNCH_SPEC } from '../../openclaw/openclaw-acp-launch-spec'
 import { join } from 'node:path'
 import { GROK_ACP_DIALECT } from '../acp-dialects/grok-dialect'
 import { OMP_ACP_DIALECT } from '../acp-dialects/omp-dialect'
@@ -216,7 +217,8 @@ export const ACP_LAUNCH_SPECS: readonly AcpLaunchSpec[] = [
   DEVIN_LAUNCH_SPEC,
   CODEBUDDY_LAUNCH_SPEC,
   DSH_LAUNCH_SPEC,
-  QODER_CN_LAUNCH_SPEC
+  QODER_CN_LAUNCH_SPEC,
+  OPENCLAW_LAUNCH_SPEC
 ]
 
 export function acpLaunchSpecFor(agent: string): AcpLaunchSpec | null {

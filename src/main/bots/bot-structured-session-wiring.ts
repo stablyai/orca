@@ -86,6 +86,7 @@ export function botStructuredSessionWiring(deps: {
 }): Required<
   Pick<
     StructuredAgentSessionRuntimeDeps,
+    | 'resolveBotTarget'
     | 'resolveSessionInstructions'
     | 'resolveSessionEnv'
     | 'resolveSessionToolServers'
@@ -102,7 +103,7 @@ export function botStructuredSessionWiring(deps: {
   >
 > {
   const lookup = createBotLookupIndex(() => deps.store().getBots?.() ?? [])
-  const botById = (botId: string): Bot | undefined => lookup.byId(botId)
+
   /** The projects & disabled skills each session's launch scanned, so a later change is detected. */
   const launchScans = new Map<
     string,
@@ -113,33 +114,33 @@ export function botStructuredSessionWiring(deps: {
   const launchedTools = createSessionLaunchedToolsStore()
   const launchedBotIds = new BoundedMap<string, string>({ maxEntries: 2_000 })
   const botKey = (id: string): string | undefined => {
-    const bot = botById(launchedBotIds.get(id) ?? '')
+    const bot = lookup.byId(launchedBotIds.get(id) ?? '')
     return bot ? getBotMcpWorkspaceKey(bot, deps.store()) : undefined
   }
   /** Chats whose agent loaded the bot's folder and rereads it: a change needs only the names. */
   const liveSkills = new Set<string>()
   const turnContext = createBotTurnContext(
     localBotHomeFilesystem,
-    botFirstRun(botById, (botId) => deps.bots.endFirstRun(botId)),
+    botFirstRun(lookup.byId, (botId) => deps.bots.endFirstRun(botId)),
     deps.chats,
     (sessionId, message) => deps.work.turnNote(sessionId, message),
     deps.bots.memory,
     {
       projects: (botId) => {
-        const bot = botById(botId)
+        const bot = lookup.byId(botId)
         const ids = bot ? mergeBotEffectiveSkillRepoIds(bot, deps.store()) : []
         return ids.length > 0 ? ids : null
       },
       launchScanned: (sessionId) => launchScans.get(sessionId)?.ids ?? null,
       disabledSkills: (id) => {
-        const bot = botById(id)
+        const bot = lookup.byId(id)
         return bot ? getBotProjectDisabledSkills(bot, deps.store()) : undefined
       },
       launchDisabledSkills: (sessionId) => launchScans.get(sessionId)?.disabled,
       listed: async (botId, projects, sessionId) => {
         const store = deps.store()
         const repos = store.getRepos()
-        const bot = botById(botId)
+        const bot = lookup.byId(botId)
         const disabled = bot ? getBotProjectDisabledSkills(bot, store) : undefined
         if (!liveSkills.has(sessionId)) {
           const linked = await linkedSkillListing(projects, repos, disabled)
@@ -157,7 +158,7 @@ export function botStructuredSessionWiring(deps: {
     },
     deps.recentChats,
     deps.unansweredQuestionNote,
-    (botId) => botById(botId)?.name ?? null
+    (botId) => lookup.byId(botId)?.name ?? null
   )
   // The host's bots at install move their saved values out now, not when each next launches.
   const scrub = deps.scrubToolSecrets
@@ -189,12 +190,19 @@ export function botStructuredSessionWiring(deps: {
     return { linked, ids, disabled }
   }
   const mentions = createBotSessionMentions({
-    botById,
+    botById: lookup.byId,
     botChats: deps.botChats,
     pairedBotRosters: deps.pairedBotRosters,
     clientName: deps.clientName
   })
   return {
+    resolveBotTarget: (record) => {
+      const bot = botOfRecord(record)
+      if (!bot) {
+        return undefined
+      }
+      return bot.agent === record.provider ? (bot.gatewayAgent ?? null) : null
+    },
     resolveSessionInstructions: async (record, launchDirectory, linkedSkills, eachStart) => {
       const bot = botOfRecord(record)
       const base = await botSessionInstructions(
@@ -204,9 +212,10 @@ export function botStructuredSessionWiring(deps: {
         launchDirectory,
         linkedSkills
       )
-      return appendBotBoundProjectInstructions(base, bot, deps.store())
+      return appendBotBoundProjectInstructions(base, bot, deps.store(), record.provider)
     },
-    resolveSessionEnv: (record) => resolveBotSessionEnv(botOfRecord(record), deps.store()),
+    resolveSessionEnv: (chat) =>
+      resolveBotSessionEnv(botOfRecord(chat), deps.store(), chat.provider),
     // The agent turned its roots down after launch: its next turn gets the list.
     reportSessionLinkedSkills: (sessionId, linkedSkills) => {
       // Later links reach it as a list with paths; an empty folder left it nothing to resend.

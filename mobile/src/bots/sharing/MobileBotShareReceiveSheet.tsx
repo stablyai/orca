@@ -52,6 +52,7 @@ export function MobileBotShareReceiveSheet(props: {
   /** The bots on that computer: a link one was made from offers it first, and names stay free. */
   bots: readonly ListedBot[]
   agent: BotAgent
+  gatewayAgent: string | undefined
   /** Runs on and Agent, as New bot's rows, and the note under them. */
   pickerRows: readonly ReactElement[]
   pickerNote: ReactNode
@@ -258,6 +259,7 @@ export function MobileBotShareReceiveSheet(props: {
           client={client}
           bots={props.bots}
           agent={props.agent}
+          gatewayAgent={props.gatewayAgent}
           pickerRows={props.pickerRows}
           pickerNote={props.pickerNote}
           ready={props.ready}
@@ -293,6 +295,7 @@ function ReviewSteps(props: {
   client: RpcClient | null
   bots: readonly ListedBot[]
   agent: BotAgent
+  gatewayAgent: string | undefined
   pickerRows: readonly ReactElement[]
   pickerNote: ReactNode
   ready: boolean
@@ -323,6 +326,7 @@ function ReviewSteps(props: {
         client={props.client}
         bots={props.bots}
         agent={props.agent}
+        gatewayAgent={props.gatewayAgent}
         pickerRows={props.pickerRows}
         pickerNote={props.pickerNote}
         ready={props.ready}

@@ -6,6 +6,8 @@ import type { BotHomeFiles } from './bot-preamble'
 import type { BotLaunchedRules } from './bot-turn-rules-update'
 
 export type BotTurnContext = StructuredAgentSessionTurnContext & {
+  /** Track the first reply without enabling home-file updates. */
+  snapshotLaunched?: (sessionId: string, botId: string) => void
   /** The session's agent started; `delivered` when its instructions carried these files, `resumed`
    *  when it carries on its earlier conversation. */
   launched: (

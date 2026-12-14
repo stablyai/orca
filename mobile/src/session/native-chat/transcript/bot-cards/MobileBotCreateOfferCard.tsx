@@ -226,6 +226,10 @@ function MobileSameHostBotOfferCard({
     if (!client || !agent) {
       return
     }
+    if (agent === 'openclaw') {
+      edit()
+      return
+    }
     setBusy(true)
     setError(null)
     // The host makes one bot per card, however many devices press.

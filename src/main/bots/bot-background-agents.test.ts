@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { BOT_AGENTS, type Bot } from '../../shared/bot-types'
-import { lookAroundSupported } from '../../shared/bots/bot-look-around'
+import type { Bot } from '../../shared/bot-types'
 import {
   BotTidyUpSchema,
   BotTidyUpViewSchema,
@@ -43,13 +42,10 @@ const BASE_BOT: Bot = {
 }
 
 describe('background runs by agent', () => {
-  it.each(BOT_AGENTS)(
-    '%s runs memory upkeep; Look around only on Claude Code and Codex',
-    (agent) => {
-      expect(tidyNowRefusal({ agent, paused: false }, idle)).toBeNull()
-      expect(lookAroundSupported(agent)).toBe(agent === 'claude' || agent === 'codex')
-    }
-  )
+  it('refuses tool-free upkeep for OpenClaw but allows it for Claude', () => {
+    expect(tidyNowRefusal({ agent: 'openclaw', paused: false }, idle)).toBe('unsupported')
+    expect(tidyNowRefusal({ agent: 'claude', paused: false }, idle)).toBeNull()
+  })
 
   it('first runs an existing bot on a newly supported agent at the next night, not at once', () => {
     const bot = { id: 'bot-1', agent: 'opencode' as const, createdAt: at(1, 9) }

@@ -32,7 +32,7 @@ import type { AcpStructuredLane } from '../../journal/acp-structured-lane'
 import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'
 import type { AcpStructuredOptions } from '../../options/acp-structured-options'
 import type { AcpStructuredPrompts } from '../../requests/acp-structured-prompts'
-import { acpSessionOpenFields } from '../../launch/acp-session-meta'
+import { acpSessionOpenFields, resolveAcpSessionMeta } from '../../launch/acp-session-meta'
 import { withAcpSessionOpen } from '../../launch/acp-instructions'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
@@ -101,7 +101,7 @@ export async function initializeAcpStructuredSession(
     )
   }
   options.adoptInitialize(initialized)
-  const meta = await spec.resolveSessionMeta?.({ initialized, cwd, env, signal: input.signal })
+  const meta = await resolveAcpSessionMeta(launch, sessionId, initialized, input.signal)
   assertStarting()
   // Choose authentication using the execution host's launch environment.
   const authMethodId =

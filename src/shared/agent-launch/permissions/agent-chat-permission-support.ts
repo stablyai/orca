@@ -56,7 +56,8 @@ export const NATIVE_CHAT_AGENTS = [
   'devin',
   'codebuddy',
   'dsh',
-  'qoder-cn'
+  'qoder-cn',
+  'openclaw'
 ] as const
 
 export type NativeChatAgent = (typeof NATIVE_CHAT_AGENTS)[number]
@@ -65,6 +66,7 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
   NativeChatAgent,
   AgentChatPermissionModeSupport | null
 > = {
+  openclaw: null,
   claude: CLAUDE_CHAT_PERMISSION_MODES,
   codex: CODEX_CHAT_PERMISSION_MODES,
   grok: ACP_CHAT_PERMISSION_MODES,

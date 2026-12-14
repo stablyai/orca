@@ -318,3 +318,7 @@ export async function acpDispatchPrompt(
     throw error
   }
 }
+
+export function withLaunchContext(prompt: ContentBlock[], context?: string): ContentBlock[] {
+  return context ? [{ type: 'text', text: `${context}\n\n` }, ...prompt] : prompt
+}

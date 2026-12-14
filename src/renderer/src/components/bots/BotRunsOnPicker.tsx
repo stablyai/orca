@@ -1,5 +1,6 @@
 // Where a new bot runs: Computer and Agent side by side, in New bot and Import from another app.
 import React, { useEffect, useId, useRef } from 'react'
+import { OpenClawAgentPicker } from './OpenClawAgentPicker'
 import { Label } from '@/components/ui/label'
 import { botCreateDefaultUnavailableHint } from './bot-create-default-host'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -218,6 +219,15 @@ export function BotRunsOnPicker({
   return (
     <div className="space-y-2">
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">{controls}</div>
+      {setup.agent === 'openclaw' && (
+        <OpenClawAgentPicker
+          key={host.hostId}
+          hostId={host.hostId}
+          value={setup.gatewayAgent}
+          disabled={disabled}
+          onChoose={(gatewayAgent) => onSetupChange({ ...setup, gatewayAgent })}
+        />
+      )}
       <BotWslSetupCard
         state={setupState}
         onCancel={wslSetup.cancel}

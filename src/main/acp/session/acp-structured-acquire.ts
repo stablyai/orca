@@ -228,6 +228,7 @@ export async function acquireAcpStructuredSession(input: {
     fence: acquire.fence,
     acquisitionGeneration: generation,
     spec,
+    promptContext: launch.promptContext,
     cwd: launch.cwd,
     ...launchPermission,
     connection,

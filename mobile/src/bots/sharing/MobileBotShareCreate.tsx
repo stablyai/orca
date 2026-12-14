@@ -60,6 +60,7 @@ export function MobileBotShareCreate(props: {
   client: RpcClient | null
   bots: readonly ListedBot[]
   agent: BotAgent
+  gatewayAgent: string | undefined
   pickerRows: readonly ReactElement[]
   pickerNote: ReactNode
   ready: boolean
@@ -109,7 +110,10 @@ export function MobileBotShareCreate(props: {
         await botCreate.request(props.client, {
           name: trimmed,
           agent: props.agent,
-          ...(permission === 'chats' ? {} : { permissionMode: permission }),
+          ...(props.gatewayAgent ? { gatewayAgent: props.gatewayAgent } : {}),
+          ...(props.agent === 'openclaw' || permission === 'chats'
+            ? {}
+            : { permissionMode: permission }),
           ...(picked ? { avatar: picked } : {}),
           fromShare: { reviewId: review.reviewId, toolIds: props.toolIds }
         })
@@ -205,12 +209,14 @@ export function MobileBotShareCreate(props: {
           style={groupFieldStyles.line}
         />
         {props.pickerRows}
-        <DrillRow
-          key="permissions"
-          label={t('bots.settings.permissions', 'Permissions')}
-          value={options.find((option) => option.id === permission)?.label ?? ''}
-          onPress={() => props.setPermissionsOpen(true)}
-        />
+        {props.agent === 'openclaw' ? null : (
+          <DrillRow
+            key="permissions"
+            label={t('bots.settings.permissions', 'Permissions')}
+            value={options.find((option) => option.id === permission)?.label ?? ''}
+            onPress={() => props.setPermissionsOpen(true)}
+          />
+        )}
       </ListGroup>
       {props.pickerNote}
       {error ? <SettingsNote error>{error}</SettingsNote> : null}

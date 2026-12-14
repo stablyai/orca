@@ -17,6 +17,7 @@ export type AcpStructuredSession = {
   sessionId: string
   fence: number
   acquisitionGeneration: string
+  promptContext?: string
   spec: AcpLaunchSpec
   /** The session's folder on the agent's host. */
   cwd: string

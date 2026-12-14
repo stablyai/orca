@@ -22,6 +22,8 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 
 /** What a launch adds so the agent's own system prompt carries the instructions. */
 export type AcpInstructionsLaunch = {
+  /** Client context, not a system override, for Gateway-backed ACP providers. */
+  promptContext?: string
   /** After the agent's own arguments. */
   args?: string[]
   env?: Record<string, string>

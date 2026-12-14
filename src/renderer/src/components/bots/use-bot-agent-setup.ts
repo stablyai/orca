@@ -73,7 +73,7 @@ function nextIntent(
 export function useBotAgentSetup(
   { choices, defaultAgent }: Pick<BotAgentMenu, 'choices' | 'defaultAgent'>,
   hostId: ExecutionHostId,
-  initialSetup?: Pick<BotAgentSetup, 'agent' | 'launch'>,
+  initialSetup?: BotAgentSetup,
   keptPermission?: AgentChatPermissionMode,
   /** The agents this computer runs as it is now: an initial agent it would only install first
    *  isn't picked at first (the owner can still pick it). */
@@ -87,12 +87,22 @@ export function useBotAgentSetup(
   const fallback = newBotAgent(choices, defaultAgent)
   const chatDefaultAgent = fallback ?? defaultAgent ?? 'claude'
   const ownPick = picked === 'chat-default' || picked?.hostId === hostId
+  // Returning to a host requires a fresh Gateway choice, even if its agent IDs look the same.
+  if (
+    picked &&
+    picked !== 'chat-default' &&
+    picked.hostId !== hostId &&
+    picked.setup.gatewayAgent
+  ) {
+    setPicked(null)
+  }
+  const { gatewayAgent: _target, ...initialChoices } = initialSetup ?? {}
   const initialAgent = initialSetup?.agent
   const initialHere =
     initialAgent &&
     (choices.length === 0 ||
       (choices.includes(initialAgent) && (!runnable || runnable.includes(initialAgent))))
-      ? initialSetup
+      ? { ...initialChoices, agent: initialAgent }
       : undefined
   const own: BotAgentSetup =
     picked === 'chat-default'

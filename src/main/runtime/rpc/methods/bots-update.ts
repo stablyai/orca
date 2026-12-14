@@ -1,5 +1,10 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
 import type { BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
+import {
+  listBotGatewayAgents,
+  requireGatewayOwner,
+  requireGatewayTarget
+} from './bots-gateway-binding'
 import { ownerOnly } from './bots-caller-gates'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
@@ -74,13 +79,38 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       'Only the owner can change connector bindings through bots.update.'
     )
   }
+  // Discovery is asynchronous; compare against the actual saved binding inside the queue.
+  const agents =
+    u.agent === 'openclaw' || u.gatewayAgent !== undefined
+      ? await listBotGatewayAgents(context)
+      : []
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
   const bot = await context.runtime.bots.update(params.botId, (current) => {
+    const nextAgent = u.agent ?? current.agent
+    const switching =
+      current.agent !== nextAgent && (current.agent === 'openclaw' || nextAgent === 'openclaw')
+    if (switching || u.gatewayAgent !== undefined) {
+      requireGatewayOwner(context)
+    }
+    if (
+      u.gatewayAgent !== undefined &&
+      (nextAgent !== 'openclaw' ||
+        (current.gatewayAgent && current.gatewayAgent !== u.gatewayAgent))
+    ) {
+      throw new InvalidArgumentError('Create a separate bot to use a different OpenClaw agent.')
+    }
+    if (nextAgent === 'openclaw' && (switching || u.gatewayAgent !== undefined)) {
+      requireGatewayTarget(u.gatewayAgent ?? current.gatewayAgent, agents)
+    }
     prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
-    const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)
+    const normalized = normalizeBotProjectUpdate(current.projectId, { ...u })
     projectChanged =
       params.updates.projectId !== undefined && current.projectId !== normalized.projectId
+    // An explicitly undefined optional field must not erase a retained identity.
+    if (normalized.gatewayAgent === undefined) {
+      delete normalized.gatewayAgent
+    }
     return normalized
   })
   const launchChanged =
