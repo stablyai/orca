@@ -205,6 +205,26 @@ describe('cron minute steps with a fixed hour across DST (#59253)', () => {
     expect(runsBetween(schedule, window[0], window[1], zone, dtstart)).toEqual(runs)
   })
 
+  it.each(['*/30 23 * * *', '0,30 23 * * *'])(
+    '%s keeps both runs that the Nuuk gap moves past midnight',
+    (schedule) => {
+      expect(
+        runsBetween(
+          schedule,
+          '2026-03-28T12:00:00Z',
+          '2026-03-30T12:00:00Z',
+          'America/Nuuk',
+          dtstart
+        )
+      ).toEqual([
+        '2026-03-29T01:00:00.000Z',
+        '2026-03-29T01:30:00.000Z',
+        '2026-03-30T00:00:00.000Z',
+        '2026-03-30T00:30:00.000Z'
+      ])
+    }
+  )
+
   it('keeps interval schedules on real elapsed time through the same transitions', () => {
     expect(
       runsBetween('*/15 * * * *', '2026-11-01T05:40:00Z', '2026-11-01T06:20:00Z', newYork, dtstart)

@@ -35,7 +35,7 @@ export type ParsedCron = {
   daysOfWeek: Set<number>
   dayOfMonthRestricted: boolean
   dayOfWeekRestricted: boolean
-  /** Names wall-clock moments (a non-`*` hour and a minute set that is not every minute), so DST must not skip or repeat them. */
+  /** Names wall-clock moments (a non-`*` hour, and a minute field that is non-`*` or not every minute), so DST must not skip or repeat them. */
   fixedTime: boolean
 }
 

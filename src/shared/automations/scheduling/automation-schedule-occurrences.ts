@@ -34,7 +34,9 @@ function scanDayCandidates(
   let day = calendar.startOfDay(anchor)
   for (let i = 0; i < days; i += 1) {
     let nearest: number | null = null
-    for (const candidate of timesOn(day)) {
+    // Why: a spring-forward gap can move a late time past midnight, into the day of the anchor.
+    const shifted = i === 0 && direction === 1 ? timesOn(calendar.addDays(day, -1)) : []
+    for (const candidate of [...shifted, ...timesOn(day)]) {
       const inRange = direction === 1 ? candidate > anchor : candidate <= anchor
       if (inRange && (nearest === null || (candidate - nearest) * direction < 0)) {
         nearest = candidate
