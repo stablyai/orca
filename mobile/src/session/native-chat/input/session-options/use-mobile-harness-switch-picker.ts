@@ -13,6 +13,7 @@ import type {
   SessionOptionValue
 } from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
 import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
+import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
   useHostTargetModelChoices,
   type HostModelChoices
@@ -68,8 +69,9 @@ export function buildTargetSessionOptions(args: {
   pendingSwitch: MobileStructuredHarnessSwitch['pendingSwitch']
   host: HostModelChoices | null
   disabled: boolean
+  modelRowLabel?: string
 }): { descriptors: SessionOptionDescriptor[]; modelLabel: string | undefined } {
-  const { pendingSwitch: p, host, disabled } = args
+  const { pendingSwitch: p, host, disabled, modelRowLabel } = args
   const entry = p && host ? targetEntry(p.agent, host.catalog) : null
   if (!p || !entry) {
     return { descriptors: [], modelLabel: p?.modelLabel }
@@ -83,7 +85,7 @@ export function buildTargetSessionOptions(args: {
       ? [
           {
             id: 'model',
-            label: 'Model',
+            label: modelRowLabel ?? '',
             category: 'model',
             transport: 'agent-session',
             settable: models.length > 0 && !disabled,
@@ -205,6 +207,8 @@ export function useMobileHarnessSwitchPicker(args: {
   sheetOpen: boolean
 }): MobileHarnessSwitchPickerData {
   const { harnessSwitch, context, sheetOpen } = args
+  const t = useMobileTranslation()
+  const modelRowLabel = t('chat.sessionOptionCopy.model', 'Model')
   const { client, hostId, worktreeId, connected, hostCapabilities } = context
   const { activeAgent, selectedAgent, pendingSwitch, unavailableReason } = harnessSwitch
   const canQuery = Boolean(activeAgent && client && connected && sheetOpen)
@@ -216,11 +220,7 @@ export function useMobileHarnessSwitchPicker(args: {
     enabled: canQuery,
     observeLoaded: sheetOpen
   })
-  const {
-    rows: registered,
-    failed: registeredFailed,
-    retry: retryRegistered
-  } = useMobileRegisteredAgentsState(client, canQuery)
+  const registered = useMobileRegisteredAgentsState(client, canQuery)
 
   const agents = useMemo<MobileHarnessSwitchAgentOption[]>(() => {
     const rows: MobileHarnessSwitchAgentOption[] = []
@@ -231,8 +231,8 @@ export function useMobileHarnessSwitchPicker(args: {
         rows.push({ agent, label: label ?? mobileTuiAgentLabel(agent) })
       }
     }
-    if (registered && detection.data?.kind === 'detected' && settings.data) {
-      const chatAgents = new Set(registered.map((r) => r.agent))
+    if (registered.rows && detection.data?.kind === 'detected' && settings.data) {
+      const chatAgents = new Set(registered.rows.map((r) => r.agent))
       for (const opt of newTabAgentOptionsFrom(
         settings.data.settings,
         detection.data.detectedAgents
@@ -250,30 +250,26 @@ export function useMobileHarnessSwitchPicker(args: {
       add(selectedAgent)
     }
     return rows
-  }, [activeAgent, detection.data, registered, selectedAgent, settings.data])
+  }, [activeAgent, detection.data, registered.rows, selectedAgent, settings.data])
 
   const targetAgent =
     pendingSwitch && unavailableReason === null && pendingSwitch.agent !== activeAgent
       ? pendingSwitch.agent
       : null
-  const worktree = harnessSwitchTargetWorktree(worktreeId)
   const host = useHostTargetModelChoices(client, connected, {
     agent: targetAgent,
-    worktree,
+    worktree: harnessSwitchTargetWorktree(worktreeId),
     scopeKey: `${hostId}\n${worktreeId}\n${targetAgent ?? ''}`,
     pickedModel: pendingSwitch?.model,
     supportsEffortDiscovery:
       hostCapabilities?.includes(AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY) === true
   })
+  const disabled = unavailableReason !== null || harnessSwitch.switching
   const { descriptors: targetDescriptors, modelLabel: targetModelLabel } = useMemo(
-    () =>
-      buildTargetSessionOptions({
-        pendingSwitch,
-        host,
-        disabled: unavailableReason !== null || harnessSwitch.switching
-      }),
-    [harnessSwitch.switching, host, pendingSwitch, unavailableReason]
+    () => buildTargetSessionOptions({ pendingSwitch, host, disabled, modelRowLabel }),
+    [disabled, host, modelRowLabel, pendingSwitch]
   )
+  const retryRegistered = registered.retry
   const retryInventory = useCallback(() => {
     void detection.refetch()
     void settings.refetch()
@@ -281,15 +277,16 @@ export function useMobileHarnessSwitchPicker(args: {
   }, [detection, retryRegistered, settings])
   const setTargetOption = useCallback(
     async (id: string, value: SessionOptionValue) => {
-      const patch = buildTargetSwitchPatch({ harnessSwitch, host, descriptorId: id, value })
-      return patch ? harnessSwitch.switchTo(patch.agent, patch.options, patch.modelLabel) : false
+      const p = buildTargetSwitchPatch({ harnessSwitch, host, descriptorId: id, value })
+      const perm = harnessSwitch.pickedTargetSelection?.permissionMode
+      return p ? harnessSwitch.switchTo(p.agent, p.options, p.modelLabel, perm) : false
     },
     [harnessSwitch, host]
   )
   const inventoryFailed =
     canQuery &&
     unavailableReason === null &&
-    (detection.isError || settings.isError || registeredFailed)
+    (detection.isError || settings.isError || registered.failed)
   return useMemo(
     () => ({
       agents,

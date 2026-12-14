@@ -20,62 +20,67 @@ export function MobileNativeChatOfflineQueue({
   const t = useMobileTranslation()
   const { hostName } = useContext(MobileNativeChatNoticeContext)
   const { ready } = queue
-  // A message on its way leaves the box; it comes back paused only if it didn't go.
-  const sends = useMemo(() => queue.sends.filter((send) => !send.sending), [queue.sends])
   const { offline } = queue.composerLock
-  const cards = useMemo(
-    () =>
-      sends.map((send, position): MobileQueuedMessageCard => {
-        const prior = sends
-          .slice(0, position)
-          .reduce<string | undefined>((a, p) => p.targetSelection?.agent ?? a, agent ?? undefined)
-        const switchesTo =
-          send.targetSelection?.agent && send.targetSelection.agent !== prior
-            ? send.targetSelection.agent
-            : undefined
-        const behindPaused = sends.slice(0, position).some((ahead) => ahead.paused)
-        const images = send.images.map((image) => ({
-          type: 'image-ref' as const,
-          path: image.path
-        }))
-        const line = queuedMessageCardLine({ text: send.text, images })
-        const caption =
-          send.paused === 'failed'
-            ? t('chat.offlineQueue.failed', "Couldn't send — tap Send to retry")
-            : send.paused === 'closed'
-              ? t('chat.offlineQueue.closed', 'Not sent before Orca closed')
-              : behindPaused
-                ? t('chat.offlineQueue.behind', 'Waiting — a message ahead needs attention')
-                : switchesTo
-                  ? t('session.queuedMessageCardRow.switchesTo', 'Switches to {{agent}}', {
-                      agent: mobileTuiAgentLabel(switchesTo)
-                    })
-                  : offline
-                    ? hostName
-                      ? t('chat.offlineQueue.waitingFor', 'Sends when {{host}} is back', {
-                          host: hostName
-                        })
-                      : t('chat.offlineQueue.waiting', 'Sends when the desktop is back')
-                    : null
-        return {
-          messageId: send.id,
-          position,
-          text: send.text,
-          ...(images.length > 0 ? { images } : {}),
-          ...(switchesTo ? { switchesTo } : {}),
-          state: 'waiting',
-          hold: send.paused ? 'paused' : 'turn',
-          // Its own Send can't reach the desktop yet.
-          ...(ready ? {} : { waitsForAgent: true as const }),
-          // A goal can't be taken back into the composer as a goal, so it offers no Edit.
-          ...(send.goal ? { command: true as const } : {}),
-          line: line.trim() ? line : send.files.map((file) => file.name).join(', '),
-          needsAttention: send.paused === 'failed',
-          caption
-        }
-      }),
-    [agent, hostName, offline, ready, sends, t]
-  )
+  const cards = useMemo(() => {
+    let prior = agent ?? undefined
+    let pausedAhead = false
+    const built: MobileQueuedMessageCard[] = []
+    for (const send of queue.sends) {
+      const switchesTo =
+        send.targetSelection?.agent && send.targetSelection.agent !== prior
+          ? send.targetSelection.agent
+          : undefined
+      prior = send.targetSelection?.agent ?? prior
+      const behindPaused = pausedAhead
+      if (send.paused) {
+        pausedAhead = true
+      }
+      // A message on its way leaves the box; it comes back paused only if it didn't go.
+      if (send.sending) {
+        continue
+      }
+      const images = send.images.map((image) => ({
+        type: 'image-ref' as const,
+        path: image.path
+      }))
+      const line = queuedMessageCardLine({ text: send.text, images })
+      const caption =
+        send.paused === 'failed'
+          ? t('chat.offlineQueue.failed', "Couldn't send — tap Send to retry")
+          : send.paused === 'closed'
+            ? t('chat.offlineQueue.closed', 'Not sent before Orca closed')
+            : behindPaused
+              ? t('chat.offlineQueue.behind', 'Waiting — a message ahead needs attention')
+              : switchesTo
+                ? t('session.queuedMessageCardRow.switchesTo', 'Switches to {{agent}}', {
+                    agent: mobileTuiAgentLabel(switchesTo)
+                  })
+                : offline
+                  ? hostName
+                    ? t('chat.offlineQueue.waitingFor', 'Sends when {{host}} is back', {
+                        host: hostName
+                      })
+                    : t('chat.offlineQueue.waiting', 'Sends when the desktop is back')
+                  : null
+      built.push({
+        messageId: send.id,
+        position: built.length,
+        text: send.text,
+        ...(images.length > 0 ? { images } : {}),
+        ...(switchesTo ? { switchesTo } : {}),
+        state: 'waiting',
+        hold: send.paused ? 'paused' : 'turn',
+        // Its own Send can't reach the desktop yet.
+        ...(ready ? {} : { waitsForAgent: true as const }),
+        // A goal can't be taken back into the composer as a goal, so it offers no Edit.
+        ...(send.goal ? { command: true as const } : {}),
+        line: line.trim() ? line : send.files.map((file) => file.name).join(', '),
+        needsAttention: send.paused === 'failed',
+        caption
+      })
+    }
+    return built
+  }, [agent, hostName, offline, queue.sends, ready, t])
   if (cards.length === 0) {
     return null
   }
@@ -87,7 +92,7 @@ export function MobileNativeChatOfflineQueue({
       onClearAll={queue.remove}
       clearable
       onEdit={queue.edit}
-      pause={sends.some((send) => send.paused) ? PAUSED : null}
+      pause={cards.some((card) => card.hold === 'paused') ? PAUSED : null}
       onResume={queue.resume}
     />
   )
