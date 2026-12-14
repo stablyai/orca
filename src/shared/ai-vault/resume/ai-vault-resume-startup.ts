@@ -1,6 +1,7 @@
 // Share desktop/mobile saved-conversation startups using host platform, actual shell and launch settings.
 
 import { isAntigravityReferenceSession } from '../../agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { agentForksByTranscriptReference } from '../../agent-launch/startup/agent-resume-argv'
 import type { AiVaultSession } from '../contracts/ai-vault-types'
 import {
   buildAiVaultResumeCommand,
@@ -129,7 +130,11 @@ export function buildAiVaultLocalResumeStartup(
   const startupCwd = !embedCwd && session.cwd ? { cwd: session.cwd } : {}
   if (isAntigravityReferenceSession(session)) {
     const reference = buildAntigravityReferenceStartup({
-      session: { sessionId: session.sessionId, filePath: resumeFilePath },
+      session: {
+        sessionId: session.sessionId,
+        filePath: resumeFilePath,
+        executionHostId: session.executionHostId
+      },
       cwd,
       platform,
       shell: liveShell,
@@ -224,9 +229,28 @@ export function buildAiVaultForkStartup(
 ): AiVaultResumeStartup | null {
   const { session, settings } = args
   const { platform, codexHome, liveShell } = args.host
+  const resumeFilePath = normalizeAiVaultResumeFilePath(session.filePath?.trim(), platform)
+  if (agentForksByTranscriptReference(session.agent)) {
+    if (!resumeFilePath || !isResumableTuiAgent(session.agent)) {
+      return null
+    }
+    const reference = buildAntigravityReferenceStartup({
+      session: {
+        sessionId: session.sessionId,
+        filePath: resumeFilePath,
+        executionHostId: session.executionHostId
+      },
+      cwd: null,
+      platform,
+      shell: liveShell,
+      commandOverride: args.commandOverride,
+      settings
+    })
+    return reference ? { ...reference, ...(session.cwd ? { cwd: session.cwd } : {}) } : null
+  }
   const providerSession = getAiVaultAgentProviderSession({
     ...session,
-    filePath: normalizeAiVaultResumeFilePath(session.filePath, platform)
+    filePath: resumeFilePath
   })
   if (!providerSession || !isResumableTuiAgent(session.agent)) {
     return null

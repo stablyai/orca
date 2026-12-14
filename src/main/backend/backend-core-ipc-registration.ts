@@ -108,6 +108,10 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
         getAdditionalCodexHomePaths: services.getAdditionalCodexHomePaths,
         getFolderWorkspacePathsById,
         prepareSessionResume: (args) => runtime.prepareAiVaultSessionResume(args),
+        resolveChatForkTerminalLaunchRuntime: ({ workspaceId, agent }) =>
+          runtime.resolveStructuredChatCliForkLaunchRuntime(workspaceId, agent, {
+            desktopPlainFolderSpawn: true
+          }),
         getActiveRuntimeAiVaultHostInfos: () =>
           scanner.getSavedRuntimeAiVaultHostInfos(userDataPath),
         scanRuntimeAiVaultSessions: (envId, args, scanOptions) =>

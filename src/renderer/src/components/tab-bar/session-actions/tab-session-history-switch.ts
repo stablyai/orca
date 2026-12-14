@@ -41,6 +41,7 @@ import {
 } from '../../right-sidebar/ai-vault/scanning/ai-vault-session-list-request'
 import { resolveAiVaultPanelSessionListRequest } from '../../right-sidebar/ai-vault/scanning/ai-vault-panel-session-list-request'
 import { resolveAiVaultHostScopeDefaults } from '../../right-sidebar/ai-vault/scope/ai-vault-host-scope'
+import { isAiVaultLocalCliForkBlockedByWsl } from '@/lib/agent-session/resume/history/ai-vault-session-fork-startup'
 import { getAiVaultResumeWorkspaceExecutionHostId } from '@/lib/agent-session/resume/history/ai-vault-resume-target'
 import '../../right-sidebar/ai-vault/scanning/ai-vault-session-refresh'
 import { claimAiVaultForcedRescan } from '../../right-sidebar/ai-vault/scanning/ai-vault-forced-rescan-budget'
@@ -150,17 +151,24 @@ export function resolveNativeChatCliForkIdentity(
   args: { tab: Pick<TerminalTab, 'id' | 'worktreeId'>; nativeChat: NativeChatTabSession }
 ): NativeChatCliForkIdentity | null {
   const { nativeChat, tab } = args
-  if (
-    !nativeChat.agent ||
-    !agentForksConversations(nativeChat.agent) ||
-    !resolveAiVaultTargetWorkspacePath(state, tab.worktreeId)
-  ) {
+  const targetWorkspacePath = resolveAiVaultTargetWorkspacePath(state, tab.worktreeId)
+  if (!nativeChat.agent || !agentForksConversations(nativeChat.agent) || !targetWorkspacePath) {
     return null
   }
   const executionHostScope = resolveAiVaultHostScopeDefaults(
     getAiVaultResumeWorkspaceExecutionHostId(state, tab.worktreeId),
     tab.worktreeId
   ).defaultExecutionHostScope
+  if (
+    isAiVaultLocalCliForkBlockedByWsl({
+      agent: nativeChat.agent,
+      state,
+      workspaceId: tab.worktreeId,
+      sessionFilePath: null
+    })
+  ) {
+    return null
+  }
   return canHostOfferTabSessionMove(executionHostScope)
     ? { workspaceId: tab.worktreeId, sessionId: nativeChat.sessionId, executionHostScope }
     : null
