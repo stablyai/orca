@@ -43,9 +43,11 @@ export function SettingsHeader({
   return (
     <header
       className={cn(
-        '@container/header flex h-12 shrink-0 items-center gap-2 border-b px-4 text-[13px] transition-colors',
+        '@container/header relative flex h-12 shrink-0 items-center gap-2 px-4 pb-px text-[13px]',
+        // Fade just the hairline so scrolling doesn't rasterize the entire header tile.
+        'after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-border after:transition-opacity after:will-change-[opacity] motion-reduce:after:transition-none',
         navigationToggle && 'px-3',
-        scrolled ? 'border-border' : 'border-transparent'
+        !scrolled && 'after:opacity-0'
       )}
     >
       {navigationToggle}
