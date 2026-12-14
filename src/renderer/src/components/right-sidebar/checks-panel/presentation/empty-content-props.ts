@@ -85,6 +85,9 @@ export type ChecksPanelEmptyContentModel = Pick<
     | 'stackParentReview'
   > &
   Pick<ChecksPanelCreateReviewState, 'handleCreatePullRequest'> &
-  Pick<ChecksPanelBranchActionsState, 'handlePublishBranch' | 'handleSyncBranch'> &
+  Pick<
+    ChecksPanelBranchActionsState,
+    'handlePublishBranch' | 'handleSyncBranch' | 'handleForcePushBranch' | 'isForcePushingBranch'
+  > &
   Pick<ChecksPanelRefreshState, 'handleRefresh' | 'manualRefreshError'> &
   Pick<ChecksPanelCheckAndReviewActionsState, 'handleLinkSuppressedPullRequest'>

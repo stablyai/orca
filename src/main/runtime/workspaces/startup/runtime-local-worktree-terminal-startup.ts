@@ -124,6 +124,9 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
         ...(setup && startup ? { claudeAgentTeamsSourceCommand: startup.command } : {}),
         env: sequencedStartup.env,
         ...(sequencedStartup.launchConfig ? { launchConfig: sequencedStartup.launchConfig } : {}),
+        ...(sequencedStartup.sessionOptions
+          ? { appliedSessionOptions: sequencedStartup.sessionOptions }
+          : {}),
         ...(args.createdWithAgent ? { launchAgent: args.createdWithAgent } : {}),
         ...(args.startupClaudeAccountId ? { claudeAccountId: args.startupClaudeAccountId } : {}),
         ...(launchRuntime instanceof Error

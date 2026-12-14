@@ -1,3 +1,4 @@
+import type { TaskFolderMemberCheckout } from '../../../../../shared/project/task-folder/task-folder-types'
 import {
   getPreparedQuickOpenFiles,
   isQuickOpenQueryTooLarge
@@ -23,9 +24,9 @@ import {
   validateNewTabEntryRelativePath
 } from './tab-create-entry-path-validation'
 import { classifyExplicitUrl, classifyHostUrl } from './tab-create-entry-url-classification'
-import { htmlFilePathFromUrl } from '../../../../../shared/file-links/html-file-url'
 
 export type TabEntryOptionsContext = {
+  taskMembers?: readonly TaskFolderMemberCheckout[]
   allowAbsolutePaths?: boolean
   localPlatform?: TabEntryLocalPlatform
   searchEngine?: SearchEngine
@@ -44,9 +45,9 @@ export type TabEntryClassification =
   | ExistingFileMatch
   | { kind: 'host-url'; url: string }
   | { kind: 'search'; engine: SearchEngine; query: string }
-  | { kind: 'new-file'; relativePath: string }
+  | { kind: 'new-file'; relativePath: string; outsideGit?: boolean }
   | { kind: 'absolute-file'; filePath: string }
-  | { kind: 'html-file-url'; filePath: string }
+  | { kind: 'file-url'; filePath: string; hash?: string }
   | { kind: 'blocked'; message: string }
 
 export type TabEntryActionClassification = Exclude<
@@ -65,8 +66,9 @@ function tabEntryActionOptionId(classification: TabEntryActionClassification): s
     case 'new-file':
       return `${classification.kind}:${classification.relativePath}`
     case 'absolute-file':
-    case 'html-file-url':
       return `${classification.kind}:${classification.filePath}`
+    case 'file-url':
+      return `${classification.kind}:${classification.filePath}${classification.hash ?? ''}`
     case 'explicit-url':
     case 'host-url':
       return `${classification.kind}:${classification.url}`
@@ -170,11 +172,6 @@ export function getTabEntryOptions(
     return [emptyOption(t)]
   }
 
-  const htmlFilePath = htmlFilePathFromUrl(trimmed)
-  if (htmlFilePath) {
-    return toOptions([{ kind: 'html-file-url', filePath: htmlFilePath }], limit)
-  }
-
   if (isTabEntryAbsolutePathLike(trimmed)) {
     if (!context.allowAbsolutePaths) {
       return [
@@ -200,7 +197,15 @@ export function getTabEntryOptions(
   let newFile: TabEntryActionClassification | null = null
   let pathError: unknown = null
   try {
-    newFile = { kind: 'new-file', relativePath: validateNewTabEntryRelativePath(trimmed, t) }
+    const relativePath = validateNewTabEntryRelativePath(trimmed, t)
+    const outsideGit =
+      context.taskMembers &&
+      !context.taskMembers.some(
+        (member) =>
+          member.kind === 'git' &&
+          relativePath.startsWith(`${member.relativePath.replaceAll('\\', '/')}/`)
+      )
+    newFile = { kind: 'new-file', relativePath, ...(outsideGit ? { outsideGit: true } : {}) }
   } catch (error) {
     pathError = error
   }

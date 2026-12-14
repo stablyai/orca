@@ -39,6 +39,7 @@ export function retainedStructuredAgentSessionWork(
       }),
     childWork: () => source.readChildWork(id),
     childWorkOpen: () => source.childWorkOpen(id),
+    nonAgentChildWorkOpen: () => source.childWorkOpen(id, 'non-agent'),
     // Durable orchestration dispatch custody survives idle-child eviction, so only live child work blocks replacement.
     providerHoldsDispatch: () =>
       deps.adapter.holdsDispatch?.(id) === true ||
@@ -139,6 +140,18 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
         return kept === 'pending'
           ? false
           : (kept ?? (await launchTools?.changed(sessionId)) === true)
+      },
+      launchCliOutdated: async () => {
+        if (session?.child?.phase !== 'ready') {
+          return false
+        }
+        const outdated = await deps.adapter.requiresCliUpgradeRestart?.(
+          sessionId,
+          session.child.fence,
+          () => structuredAgentSessionChildOwesWork(input.retainedWork(sessionId, continuingId))
+        )
+        // Pending: reattached replay is not acked yet; fresh-input admission waits for it.
+        return outdated === true
       },
       logger: deps.logger,
       ...(committed && session

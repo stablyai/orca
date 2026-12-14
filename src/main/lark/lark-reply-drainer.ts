@@ -8,10 +8,10 @@ import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-o
 import {
   deliverLarkAnswer,
   deliverLarkMessage,
-  type LarkDeliveryTarget
+  resolveLarkDeliveryTarget
 } from './lark-bridge-delivery'
 import { buildNoteCard } from './lark-cards'
-import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
+import { larkReplyAccount } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
 
@@ -182,7 +182,12 @@ export class LarkReplyDrainer {
     if (markdown === null) {
       return
     }
-    const target = this.resolveTarget(appId, externalId)
+    const target = resolveLarkDeliveryTarget(
+      this.deps.stateStore,
+      this.deps.getBotNameForApp,
+      appId,
+      externalId
+    )
     if (!target) {
       return
     }
@@ -201,24 +206,6 @@ export class LarkReplyDrainer {
       replyInThreadDisabled: this.deps.replyInThreadDisabled,
       uuid: answerDeliveryId
     })
-  }
-
-  private resolveTarget(appId: string, externalId: string): LarkDeliveryTarget | null {
-    const parsed = parseLarkConversationExternalId(externalId)
-    if (!parsed || parsed.appId !== appId) {
-      return null
-    }
-    const botName = this.deps.getBotNameForApp(appId)
-    const thread = this.deps.stateStore.findThread(appId, { threadId: parsed.containerId })
-    return thread
-      ? {
-          appId,
-          botName,
-          chatId: thread.chatId,
-          replyToMessageId: thread.rootMessageId,
-          isGroup: true
-        }
-      : { appId, botName, chatId: parsed.containerId, isGroup: false }
   }
 
   private scheduleRetry(appId: string): void {

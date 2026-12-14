@@ -1,6 +1,7 @@
-import type {
-  WorktreeLineageInput,
-  WorktreeLineageResolution
+import {
+  withLineageProvenance,
+  type WorktreeLineageInput,
+  type WorktreeLineageResolution
 } from '../lineage/runtime-worktree-lineage-resolution'
 import { RuntimeLineageError, LINEAGE_PARENT_AMBIGUOUS } from '../lineage/runtime-lineage-error'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -132,14 +133,14 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
           : startup.startupLaunchRuntime?.pty
     })
     if (isFolderRepo(repo)) {
-      const botOwner =
-        args.botOwner ??
-        (await this.resolveLineageForWorktreeCreate(lineageInput, repo).catch(() => undefined))
-          ?.botOwner
+      const folderLineage =
+        !args.botOwner || (!args.orchestrationProvenance && lineageInput?.orchestrationContext)
+          ? await this.resolveLineageForWorktreeCreate(lineageInput, repo).catch(() => undefined)
+          : undefined
       events.begin(repo.path, { isFolder: true })
       // A folder workspace is a registration, not a filesystem create, so it is host-agnostic.
       return (await import('./runtime-folder-worktree-create')).createRuntimeFolderWorktree({
-        request: botOwner ? { ...args, botOwner } : args,
+        request: withLineageProvenance(args, folderLineage),
         startupClaudeAccountId,
         repo,
         startup: startup.effectiveStartup,
@@ -176,8 +177,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
         throw error
       }
     )
-    const stampedBotOwner = args.botOwner ?? lineageResolution.botOwner
-    const stampedArgs = stampedBotOwner ? { ...args, botOwner: stampedBotOwner } : args
+    const stampedArgs = withLineageProvenance(args, lineageResolution)
     if (createRoute.kind === 'runtime') {
       throw new ExecutionHostNotDispatchableError(createRoute.hostId)
     }

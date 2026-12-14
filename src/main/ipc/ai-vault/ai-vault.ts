@@ -286,7 +286,7 @@ export function registerAiVaultHandlers(
       }
     }
   )
-  registerAiVaultResumeHandler(options, ipc)
+  registerAiVaultResumeHandler(options, ipc, invalidateAiVaultHostLegCache)
   ipc.handle(
     'aiVault:listSubagentSessions',
     (_event, args?: AiVaultSubagentListArgs): Promise<AiVaultSubagentListResult> =>
@@ -295,7 +295,7 @@ export function registerAiVaultHandlers(
   ipc.handle('aiVault:getFirstUserPrompt', (_event, args?: AiVaultFirstUserPromptArgs) =>
     handleAiVaultGetFirstUserPrompt(args)
   )
-  registerAiVaultDeleteHandler({ ...aiVaultDeleteDeps, removePath: options.removePath }, ipc)
+  registerAiVaultDeleteHandler(aiVaultDeleteDeps, ipc, options)
   registerAiVaultScanProgressBroadcast(
     ipc,
     options.broadcastScanProgress ?? (() => {}),

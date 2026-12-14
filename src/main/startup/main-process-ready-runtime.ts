@@ -3,6 +3,7 @@ import { app, nativeTheme, shell, webContents } from 'electron'
 import { seedClaudePinnedPtyRegistry } from '../claude-accounts/claude-pty-account-registries-startup'
 import { performance } from 'node:perf_hooks'
 import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
+import { prepareBunAotRuntimeForBoot, startBunAotRuntimeLifecycle } from '../ipc/bun-aot-runtime'
 import { shouldLoadRealtimeSchedulingGuard } from './linux-runtime/linux-rttime-limit'
 import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
 import { setAgentBrowserBridgeRef } from '../ipc/browser/browser'
@@ -289,6 +290,8 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
     await refuseRealtimeSchedulingUnderZeroRtTime()
   }
   await codexRolloutReady
+  // Resolve installed Bun AOT binary before composeDesktopCore spawns the usage backend or daemons.
+  await prepareBunAotRuntimeForBoot(store)
   await composeDesktopCore(state.core, {
     store,
     paths: {
@@ -299,6 +302,8 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
     native: desktopCoreNative(store),
     registerCleanup: (cleanup) => app.once('will-quit', cleanup)
   })
+  // Start Bun AOT boot telemetry, pruning, update pre-staging, and self-heal on both desktop and serve.
+  await startBunAotRuntimeLifecycle(store)
   // Offer a restart once the bundle on disk stops matching this process, before a lazy chunk fails.
   startInstalledBundleReplacedWatch(WORKTREE_TRASH_SWEEP_FALLBACK_MS)
 }

@@ -66,13 +66,6 @@ const exists = (path: string): Promise<boolean> =>
     () => false
   )
 
-export async function agyCredentialPresenceWithSlot(
-  homePath: string,
-  options: AgyCredentialPresenceOptions = {}
-): Promise<{ presence: AgyCredentialPresence; unified: boolean }> {
-  return { presence: await agyCredentialPresence(homePath, options), unified: false }
-}
-
 export async function agyCredentialPresence(
   homePath: string,
   options: AgyCredentialPresenceOptions = {}

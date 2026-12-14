@@ -62,6 +62,8 @@ export type TerminalCreateOptions = {
    *  `agentArgs`, so not part of `callerSuppliedLaunch`. */
   accountEnv?: Record<string, string>
   sessionOptions?: Readonly<Record<string, SessionOptionValue>>
+  /** Options the planned launch command applies; set by the launch planner. */
+  appliedSessionOptions?: Readonly<Record<string, SessionOptionValue>>
   launchPreferences?: AgentLaunchPreferences
   /**
    * `--account`: a managed host Claude account id this launch must run on. Background-lane only,

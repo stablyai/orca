@@ -20,6 +20,8 @@ export type AcpStructuredSession = {
   spec: AcpLaunchSpec
   /** The session's folder on the agent's host. */
   cwd: string
+  /** This chat's own inline visuals scratch folder on the agent's host, when visuals are enabled. */
+  visualsScratchFolder?: string
   /** Session modes this launch reports as Orca's permission modes. */
   permissionModes: Readonly<Partial<Record<AgentChatPermissionMode, string>>> | undefined
   /** The chat's permission choice this agent applies now; a pick moves it once applied. */
