@@ -158,18 +158,18 @@
    open bottom tucked cleanly behind the rounded top corners of the card in front. */
 [data-native-chat-composer-tray-stack]:has([data-composer-tray-row]):has(
     + :is(
-      [data-native-chat-composer-scope],
-      [data-native-chat-dock-contents]:not([hidden]):has(> [data-native-chat-composer-scope])
-    ):not(:has(ul[aria-live]:not(:empty)))
+      [data-native-chat-composer-scope]:not([data-composer-has-notices]),
+      [data-native-chat-composer-dock-sibling]:not([hidden])
+    )
   ) {
   padding-bottom: 0;
 }
 
 [data-native-chat-composer-tray-stack]:has([data-composer-tray-row]):has(
     + :is(
-      [data-native-chat-composer-scope],
-      [data-native-chat-dock-contents]:not([hidden]):has(> [data-native-chat-composer-scope])
-    ):not(:has(ul[aria-live]:not(:empty)))
+      [data-native-chat-composer-scope]:not([data-composer-has-notices]),
+      [data-native-chat-composer-dock-sibling]:not([hidden])
+    )
   )
   [data-native-chat-composer-tray-column] {
   padding-inline: 0.5rem;
@@ -177,9 +177,9 @@
 
 [data-native-chat-composer-tray-stack]:has([data-composer-tray-row]):has(
     + :is(
-      [data-native-chat-composer-scope],
-      [data-native-chat-dock-contents]:not([hidden]):has(> [data-native-chat-composer-scope])
-    ):not(:has(ul[aria-live]:not(:empty)))
+      [data-native-chat-composer-scope]:not([data-composer-has-notices]),
+      [data-native-chat-composer-dock-sibling]:not([hidden])
+    )
   )
   [data-native-chat-composer-tray-frame] {
   border-bottom-width: 0;
@@ -191,33 +191,33 @@
 
 [data-native-chat-composer-tray-stack]:has([data-composer-tray-row])
   + :is(
-    [data-native-chat-composer-scope],
-    [data-native-chat-dock-contents]:not([hidden]):has(> [data-native-chat-composer-scope])
-  ):not(:has(ul[aria-live]:not(:empty))),
+    [data-native-chat-composer-scope]:not([data-composer-has-notices]),
+    [data-native-chat-composer-dock-sibling]:not([hidden])
+  ),
 [data-native-chat-composer-tray-stack]:has([data-composer-tray-row])
-  + [data-native-chat-dock-contents]:not([hidden]):not(:has(ul[aria-live]:not(:empty)))
-  > [data-native-chat-composer-scope] {
+  + [data-native-chat-composer-dock-sibling]:not([hidden])
+  > [data-native-chat-composer-scope]:not([data-composer-has-notices]) {
   position: relative;
   z-index: 1;
 }
 
 [data-native-chat-composer-tray-stack]:has([data-composer-tray-row])
   + :is(
-    [data-native-chat-composer-scope],
-    [data-native-chat-dock-contents]:not([hidden]):has(> [data-native-chat-composer-scope])
-  ):not(:has(ul[aria-live]:not(:empty)))
+    [data-native-chat-composer-scope]:not([data-composer-has-notices]),
+    [data-native-chat-composer-dock-sibling]:not([hidden])
+  )
   [data-composer-field] {
   background-color: transparent;
 }
 
 [data-native-chat-composer-tray-stack]:has([data-composer-tray-row])
   + :is(
-    [data-native-chat-composer-scope],
-    [data-native-chat-dock-contents]:not([hidden]):has(> [data-native-chat-composer-scope])
-  ):not(:has(ul[aria-live]:not(:empty)))
+    [data-native-chat-composer-scope]:not([data-composer-has-notices]),
+    [data-native-chat-composer-dock-sibling]:not([hidden])
+  )
   .native-chat-composer-gutter,
 [data-native-chat-composer-tray-stack]:has([data-composer-tray-row])
-  + [data-native-chat-composer-scope='fixture'] {
+  + [data-native-chat-composer-scope='fixture']:not([data-composer-has-notices]) {
   padding-top: 0;
 }
 

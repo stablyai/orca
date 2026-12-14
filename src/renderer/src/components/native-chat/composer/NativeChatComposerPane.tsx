@@ -366,17 +366,15 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     const workspaceFooter =
       editSession || launchPrompt ? undefined : <NativeChatComposerDetails {...workspace} />
     return (
-      <div ref={root} data-native-chat-composer-scope={draftScopeKey}>
+      <div
+        ref={root}
+        data-native-chat-composer-scope={draftScopeKey}
+        data-composer-has-notices={mentions.notices.length > 0 ? '' : undefined}
+      >
         <NativeChatComposerRoomProvider mentions={mentions}>
           <NativeChatComposerField
-            draftScopeKey={draftScopeKey}
+            {...{ draftScopeKey, textareaRef, sideChat, draft, disabled, hasPty, canSend }}
             positionTarget={editSession ? undefined : terminalTabId}
-            textareaRef={textareaRef}
-            sideChat={sideChat}
-            draft={draft}
-            disabled={disabled}
-            hasPty={hasPty}
-            canSend={canSend}
             placeholderHint={unavailableHint}
             idleHint={afterStop ? undefined : mentions.hint}
             autocomplete={mentions.autocomplete}

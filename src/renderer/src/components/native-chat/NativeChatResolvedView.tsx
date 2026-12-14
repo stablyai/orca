@@ -342,6 +342,7 @@ export function NativeChatResolvedView({
           {/* Honor mobile PTY ownership; retain the hidden composer’s state but detach its ref from typing, paste and focus routes. */}
           <div
             data-native-chat-dock-contents
+            data-native-chat-composer-dock-sibling=""
             hidden={shownPromptCard !== null}
             className="contents"
           >

@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -256,4 +258,38 @@ it('clears dock-animating and invalidates fit via fallback timer when a row unmo
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('uses no invalid nested :has() selectors in native-chat-appearance.css', () => {
+  const css = readFileSync(
+    resolve(import.meta.dirname, '../../appearance/native-chat-appearance.css'),
+    'utf8'
+  )
+  const stripped = css.replace(/\/\*[\s\S]*?\*\//g, '')
+  let nestedHas = false
+  let i = 0
+  while (i < stripped.length) {
+    if (stripped.startsWith(':has(', i)) {
+      let depth = 1
+      i += 5
+      while (i < stripped.length && depth > 0) {
+        if (stripped.startsWith(':has(', i)) {
+          nestedHas = true
+          break
+        }
+        if (stripped[i] === '(') {
+          depth += 1
+        } else if (stripped[i] === ')') {
+          depth -= 1
+        }
+        i += 1
+      }
+      if (nestedHas) {
+        break
+      }
+    } else {
+      i += 1
+    }
+  }
+  expect(nestedHas).toBe(false)
 })

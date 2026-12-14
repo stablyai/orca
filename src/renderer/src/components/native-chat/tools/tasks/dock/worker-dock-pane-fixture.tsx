@@ -305,7 +305,7 @@ export function workerDockFixturePane(
             ) : null}
           </NativeChatComposerTrayStack>
           {prompt && more.promptReplacesComposer ? null : more.composer ? (
-            <div data-native-chat-composer-scope="fixture">{more.composer}</div>
+            more.composer
           ) : (
             <div
               data-native-chat-composer-scope="fixture"
