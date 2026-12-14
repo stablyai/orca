@@ -1,3 +1,8 @@
+import { isMobileFileCall } from '../rpc/callers/active-call'
+import {
+  isPathInsideOrEqual,
+  normalizeRuntimePathForComparison
+} from '../../../shared/file-access/cross-platform-path'
 import type { OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree } from '../terminal/launch/terminal-workspace-scope'
 import type { OrcaRuntimeWithTransitionGraphReloadToTerminalState } from '../session-graph/session-graph-authority'
 import type { ResolvedWorktree } from './catalog/runtime-worktree-path-identity'
@@ -91,9 +96,28 @@ export abstract class RuntimeWorkspaceFileTargets extends RuntimeMarkdownTabOper
       }
     }
 
-    return this.runtimeFileTargetForWorktree(
+    const target = this.runtimeFileTargetForWorktree(
       await this.resolveGitWorktreeSelector(worktreeSelector)
     )
+    const { worktree } = target
+    // Phone tabs and the file explorer share paths relative to the task, including sibling checkouts.
+    const root = worktree.taskFolderRoot
+    if (
+      isMobileFileCall() &&
+      target.executionHostId === LOCAL_EXECUTION_HOST_ID &&
+      root &&
+      root !== worktree.path &&
+      isPathInsideOrEqual(root, worktree.path) &&
+      worktree.taskFolderMembers?.some(
+        (member) =>
+          member.checkoutPath &&
+          normalizeRuntimePathForComparison(member.checkoutPath) ===
+            normalizeRuntimePathForComparison(worktree.path)
+      )
+    ) {
+      return { ...target, worktree: { ...worktree, path: root } }
+    }
+    return target
   }
 
   protected runtimeFileTargetForWorktree(worktree: ResolvedWorktree): {

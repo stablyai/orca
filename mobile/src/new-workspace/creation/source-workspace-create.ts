@@ -45,6 +45,7 @@ export type CreateWorkspaceFromComposerArgs = {
   worktreeCreateIdempotency: WorktreeCreateIdempotencyProbe
   agentLaunchSupported: WorktreeCreateAgentLaunch['supported']
   branchIntentSupported?: boolean | Promise<boolean>
+  repoChoices?: import('./workspace-create-params').RepoChoices
   parent?: WorktreeCreateParent
 }
 
@@ -155,6 +156,7 @@ async function createWorkItemWorkspace(
   })
   // Reuse the computed name for collision suffixes, matching blank-workspace creation.
   const result = await createWorktreeWithNameRetry({
+    repoChoices: args.repoChoices,
     parent: args.parent,
     approvedSetupHash: args.approvedSetupHash,
     client,
@@ -209,6 +211,7 @@ async function createBranchWorkspace(
       fallback: selection.localBranchName
     })
     return createWorktreeWithNameRetry({
+      repoChoices: args.repoChoices,
       parent: args.parent,
       approvedSetupHash: args.approvedSetupHash,
       client,
@@ -237,6 +240,7 @@ async function createBranchWorkspace(
     fallback: selection.branchNameOverride || selection.localBranchName
   })
   return createWorktreeWithNameRetry({
+    repoChoices: args.repoChoices,
     parent: args.parent,
     approvedSetupHash: args.approvedSetupHash,
     client,
@@ -287,6 +291,7 @@ async function createNewBranchWorkspace(
   const comment = note?.trim()
   // Preserve typed git branch names, including slashes; sanitize only the folder, and retry suffixes against the branch name.
   return createWorktreeWithNameRetry({
+    repoChoices: args.repoChoices,
     parent: args.parent,
     approvedSetupHash: args.approvedSetupHash,
     client,

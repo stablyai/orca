@@ -1,0 +1,224 @@
+import { useState } from 'react'
+import { ActivityIndicator, View, Text, TextInput } from 'react-native'
+import { useQuery } from '@tanstack/react-query'
+import * as z from 'zod'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../../src/shared/execution-host/execution-host'
+import { normalizeRuntimePathForComparison } from '../../../../../src/shared/file-access/cross-platform-path'
+import { ListGroup, ListRow } from '../../../components/list/ListGroup'
+import { MobileSwitch } from '../../../components/controls/MobileSwitch'
+import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { spacing, type, radii } from '../../../theme/mobile-theme'
+import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import type { MobileWorkspaceRepo } from './new-worktree-modal-types'
+import type { RepoChoices } from '../workspace-create-params'
+
+const setups = z.object({
+  setups: z.array(
+    z.object({ repoId: z.string(), projectId: z.string(), hostId: z.string().nullish() })
+  )
+})
+const catalog = z.object({
+  projects: z.array(
+    z.object({
+      id: z.string(),
+
+      members: z
+        .array(
+          z.object({
+            id: z.string(),
+            displayName: z.string(),
+            kind: z.string(),
+            sourcePath: z.string().optional(),
+            repoId: z.string().optional(),
+            defaultBaseBranch: z.string().optional()
+          })
+        )
+        .optional()
+    })
+  )
+})
+type Choice = { included: boolean; base: string }
+type Choices = Map<string, Choice>
+
+export function useWorkspaceRepos(
+  client: RpcClient | null,
+  hostId: string | undefined,
+  repo: MobileWorkspaceRepo | null,
+  hasSource: boolean
+) {
+  const [edits, setEdits] = useState<{ scope: string; choices: Choices }>()
+  const exec = repo ? getRepoExecutionHostId(repo) : null
+  const queryKey = ['create-repos', hostId, exec, repo?.id]
+  const query = useQuery({
+    queryKey,
+    enabled: !!client && !!repo,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    gcTime: 0,
+    queryFn: async () => {
+      if (!client || !repo) {
+        return []
+      }
+      const [reply, host] = await Promise.all([
+        client.sendRequest('project.list', { deferInlineIcons: true }),
+        client.sendRequest('projectHostSetup.list', {})
+      ])
+      if (!host.ok) {
+        throw new Error(host.error.message)
+      }
+      const matches = setups
+        .parse(host.result)
+        .setups.filter(
+          (row) => row.repoId === repo.id && (!row.hostId || row.hostId === LOCAL_EXECUTION_HOST_ID)
+        )
+      const setup = matches.find((row) => row.hostId === LOCAL_EXECUTION_HOST_ID) ?? matches[0]
+      if (!reply.ok) {
+        throw new Error(reply.error.message)
+      }
+      const project = catalog.parse(reply.result).projects.find((p) => p.id === setup?.projectId)
+      const git = project?.members?.filter((m) => m.kind === 'git') ?? []
+      if (!git.length || (repo.kind !== 'folder' && git.length === 1)) {
+        return []
+      }
+      const sorted = git
+        .map((m) => ({
+          ...m,
+          anchor:
+            m.repoId === repo.id ||
+            (!!m.sourcePath &&
+              normalizeRuntimePathForComparison(m.sourcePath) ===
+                normalizeRuntimePathForComparison(repo.path))
+        }))
+        .sort((a, b) => Number(b.anchor) - Number(a.anchor))
+      return repo.kind === 'folder' || sorted[0]?.anchor ? sorted : []
+    }
+  })
+  const members = repo ? (query.data ?? []) : []
+  const scope = JSON.stringify([queryKey, members.map((m) => [m.id, m.anchor])])
+  const choices = scope === edits?.scope ? edits.choices : new Map<string, Choice>()
+  const rows = members.map((m) => ({
+    ...m,
+    ...(choices.get(m.id) ?? { included: true, base: '' })
+  }))
+  const picked = rows.filter((m) => m.included)
+  const params: RepoChoices | undefined = rows.length
+    ? {
+        selectedGitMemberIds: picked.map((m) => m.id),
+        memberBaseBranches: Object.fromEntries(
+          picked
+            .filter((m) => m.base.trim() && !(m.anchor && hasSource))
+            .map((m) => [m.id, m.base.trim()])
+        )
+      }
+    : undefined
+  function edit(id: string, choice: Choice) {
+    setEdits({ scope, choices: new Map(choices).set(id, choice) })
+  }
+  return {
+    hasSource,
+    rows,
+    params,
+    edit,
+    pending: query.isLoading,
+    error: query.isError && !query.data,
+    retry: query.refetch
+  }
+}
+
+export function WorkspaceRepoPicker({
+  selection
+}: {
+  selection: ReturnType<typeof useWorkspaceRepos>
+}) {
+  const t = useMobileTranslation()
+  const colors = useMobileColors()
+  const { rows, edit, params, hasSource } = selection
+  if (selection.pending) {
+    return <ActivityIndicator />
+  }
+  if (selection.error) {
+    return (
+      <ListRow
+        wrapTitle
+        title={t('workspaceRepos.load', 'Could not load repos. Creating uses project defaults.')}
+        value={t('workspaceRepos.retry', 'Retry')}
+        onPress={() => void selection.retry()}
+      />
+    )
+  }
+  if (!rows.length) {
+    return null
+  }
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <Text style={{ ...type.sectionHeader, color: colors.textSecondary }}>
+        {t('workspaceRepos.title', 'Repos')}
+      </Text>
+      <ListGroup>
+        {rows.map((m) => {
+          const required = m.anchor || (m.included && params?.selectedGitMemberIds?.length === 1)
+          return (
+            <ListRow
+              key={m.id}
+              title={m.displayName}
+              accessory={
+                m.anchor ? undefined : (
+                  <MobileSwitch
+                    disabled={required}
+                    accessibilityLabel={m.displayName}
+                    value={m.included}
+                    onValueChange={(included) => edit(m.id, { included, base: m.base })}
+                  />
+                )
+              }
+              detail={
+                m.included && !(m.anchor && hasSource) ? (
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: spacing.sm,
+                      marginTop: spacing.xs
+                    }}
+                  >
+                    <Text style={{ ...type.rowSubtitle, color: colors.textSecondary }}>
+                      {t('workspaceRepos.baseLabel', 'Base')}
+                    </Text>
+                    <TextInput
+                      accessibilityLabel={t('workspaceRepos.base', 'Base branch for {{repo}}', {
+                        repo: m.displayName
+                      })}
+                      value={m.base}
+                      placeholder={
+                        m.defaultBaseBranch || t('workspaceRepos.default', 'Default branch')
+                      }
+                      placeholderTextColor={colors.textMuted}
+                      maxLength={256}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      onChangeText={(base) => edit(m.id, { included: true, base })}
+                      style={{
+                        ...type.rowSubtitle,
+                        flex: 1,
+                        backgroundColor: colors.translucentFill,
+                        borderRadius: radii.control,
+                        paddingHorizontal: spacing.md,
+                        color: colors.textPrimary,
+                        paddingVertical: spacing.sm
+                      }}
+                    />
+                  </View>
+                ) : undefined
+              }
+            />
+          )
+        })}
+      </ListGroup>
+    </View>
+  )
+}

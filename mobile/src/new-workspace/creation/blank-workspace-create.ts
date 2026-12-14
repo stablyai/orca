@@ -22,6 +22,7 @@ export async function createBlankWorkspace(args: {
   nameWasGenerated: boolean
   worktreeCreateIdempotency: WorktreeCreateIdempotencyProbe
   agentLaunchSupported: WorktreeCreateAgentLaunch['supported']
+  repoChoices?: import('./workspace-create-params').RepoChoices
   parent?: WorktreeCreateParent
 }): Promise<WorktreeCreateResult> {
   const agentLaunch: WorktreeCreateAgentLaunch | undefined = args.createdWithAgentId
@@ -31,6 +32,7 @@ export async function createBlankWorkspace(args: {
     client: args.client,
     baseName: args.baseName,
     nameWasGenerated: args.nameWasGenerated,
+    repoChoices: args.repoChoices,
     parent: args.parent,
     approvedSetupHash: args.approvedSetupHash,
     worktreeCreateIdempotency: args.worktreeCreateIdempotency,

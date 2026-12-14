@@ -48,6 +48,7 @@ export function NewWorktreeFormSheet(props: {
   addFlow: AddProjectFlow<undefined> | null
   /** Set when this computer takes new projects from the phone: the empty state offers the ways. */
   onAddProject: ((way: AddProjectWay) => void) | null
+  repoPicker?: React.ReactNode
   project: Selection | null
   runTarget: (Selection & { hostId: string }) | null
   projectBadgeColor: string | null
@@ -164,6 +165,7 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
             onOpenRunTarget={props.onOpenRunTarget}
           />
 
+          {props.repoPicker}
           {props.selectedRepoConnectionId ? (
             <NewWorkspaceSshConnectionField
               repoName={props.selectedRepoName}

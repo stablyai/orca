@@ -1,3 +1,4 @@
+import { MOBILE_TASK_FILE_METHODS } from './server/runtime-rpc-mobile-method-routing'
 import { afterRequestWrites } from '../../persistence/request-write-scope'
 import {
   isStreamingMethod,
@@ -292,7 +293,10 @@ export class RpcDispatcher {
               })
             ),
           request.orchestrationCompatibilityEvidence?.agentSessionId,
-          context.deviceSelf?.clientInstanceId()
+          context.deviceSelf?.clientInstanceId(),
+          context.clientKind === 'mobile' &&
+            context.clientCapabilities?.includes('mobile.task-folders.v1') === true &&
+            MOBILE_TASK_FILE_METHODS.has(request.method)
         )
       }
     )
