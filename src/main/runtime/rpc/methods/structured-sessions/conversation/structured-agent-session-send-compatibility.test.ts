@@ -1,4 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import {
+  PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY,
+  STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY
+} from '../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from '../../../../../../shared/agent-session/requests/agent-session-current-requests-capability'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -22,6 +26,28 @@ const CURRENT_PHONE = {
     ...STRUCTURED_MOBILE_CLIENT.clientCapabilities,
     AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY
   ]
+}
+
+const PI_CAPABLE_PHONE = {
+  ...CURRENT_PHONE,
+  clientCapabilities: [
+    ...CURRENT_PHONE.clientCapabilities,
+    STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
+    PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY
+  ]
+}
+
+const CAPABILITY_MISSING = {
+  ok: false,
+  error: {
+    message: 'structured_agent_session_unsupported',
+    data: {
+      refusal: {
+        code: 'structured_agent_session_unsupported',
+        details: { reason: 'clientCapabilityMissing' }
+      }
+    }
+  }
 }
 
 const pendingSubmission: AgentJournalSubmission = {
@@ -55,6 +81,26 @@ function installStartingAgentHost() {
   return waitForSendSettlement
 }
 
+function installStagedPiSwitchHost() {
+  const host = hostStub()
+  const send = vi.fn(async () => ({
+    ok: true,
+    replayed: false,
+    fence: 1,
+    cursor: { epoch: 'epoch-a', sequence: 2 },
+    value: { clientMessageId: OPERATION, submission: pendingSubmission }
+  }))
+  Object.assign(host, { sessionAgent: () => 'codex', send })
+  Object.assign(host.deps.store, {
+    getRecord: () => ({
+      provider: 'codex',
+      stagedTargetSelection: { agent: 'pi' }
+    })
+  })
+  setStructuredAgentSessionHost(host)
+  return send
+}
+
 afterEach(clearStructuredHostStub)
 
 it('answers a current phone with the pending receipt while the agent is still starting', async () => {
@@ -79,4 +125,35 @@ it.each([
 
   await vi.waitFor(() => expect(waitForSendSettlement).toHaveBeenCalled())
   expect(reply).not.toHaveBeenCalled()
+})
+
+it('refuses a client without Pi capability when the session has a staged switch to Pi', async () => {
+  const send = installStagedPiSwitchHost()
+
+  await expect(call('agentSession.send', sendParams(), CURRENT_PHONE)).resolves.toMatchObject(
+    CAPABILITY_MISSING
+  )
+  expect(send).not.toHaveBeenCalled()
+})
+
+it('allows a Pi-capable client to send on a session with a staged switch to Pi', async () => {
+  const send = installStagedPiSwitchHost()
+
+  await expect(call('agentSession.send', sendParams(), PI_CAPABLE_PHONE)).resolves.toMatchObject({
+    ok: true
+  })
+  expect(send).toHaveBeenCalledOnce()
+})
+
+it('does not block a usage-limit continuation that does not inherit the staged Pi switch', async () => {
+  const send = installStagedPiSwitchHost()
+
+  await expect(
+    call(
+      'agentSession.send',
+      { ...sendParams(), usageLimitContinuationOfTurnItemId: 'turn-1' },
+      CURRENT_PHONE
+    )
+  ).resolves.toMatchObject({ ok: true })
+  expect(send).toHaveBeenCalledOnce()
 })

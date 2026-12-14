@@ -6,6 +6,7 @@ import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from '../../../../..
 import { agentSessionSendSubmission } from '../../../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../../../../../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
+import { resolveAdmittedTargetSelection } from '../../../../../native-chat/agent-session-wire/operations/structured-agent-session-target-selection'
 import type { RpcContext } from '../../../core'
 import {
   requireStructuredAgentAudience,
@@ -29,9 +30,15 @@ export async function sendStructuredAgentSessionForClient(
     throw new Error('Send through the group conversation to preserve its audience and provenance.')
   }
   const host = requireStructuredSessionHost(context, params.envelope.sessionId)
-  // A pick names the agent the chat will run next, so this client must be able to use it.
-  if (params.targetSelection && isAgentSessionProviderSwitchReleased()) {
-    requireStructuredAgentAudience(context, params.targetSelection.agent)
+  // Explicit or staged picks name the next agent, so this client must be able to use it.
+  if (isAgentSessionProviderSwitchReleased()) {
+    const { targetSelection } = resolveAdmittedTargetSelection(
+      params,
+      host.deps.store.getRecord(params.envelope.sessionId)
+    )
+    if (targetSelection) {
+      requireStructuredAgentAudience(context, targetSelection.agent)
+    }
   }
   // Person provenance lets undelivered text recover as an ordinary queued card.
   const typedBy = typedByOf(context)
