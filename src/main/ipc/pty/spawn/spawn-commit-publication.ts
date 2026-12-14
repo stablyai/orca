@@ -5,6 +5,8 @@ import {
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { clearMigrationUnsupportedPtysForPaneKey } from '../../../agent-hooks/observations/migration-unsupported-pty-state'
 import { registerPty } from '../../../memory/pty-registry'
+import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import {
   codexReattachedHomeRouteField,
@@ -142,6 +144,16 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     resumeArgvDropped: input.resumeArgvDropped,
     result
   })
+  const boundTarget = spawnWorktreeTarget(
+    input.registration.worktreeId ?? undefined,
+    args.connectionId
+  )
+  if (boundTarget) {
+    runtime?.windowOwnership?.bindPty(
+      result.id,
+      workspaceIdentityOf(boundTarget.hostId, boundTarget.id)
+    )
+  }
   // Inventory cannot infer background/reattached PTYs from mounted views.
   deps.sendPtySpawnedToRenderer(result.id)
   deps.options?.onCodexHomePtySpawned?.({

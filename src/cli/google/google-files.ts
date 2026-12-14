@@ -131,7 +131,7 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
       ...(query ? [quoteCliCommandArgument(query)] : []),
       ...(inFolder ? [`--in ${quoteCliCommandArgument(inFolder)}`] : [])
     ]
-    printResult(result, json, (view) => formatDriveList(view, again.join(' ')))
+    printResult(result, json, (view) => formatDriveList(view, again.join(' '), limit))
   },
   'drive list': async ({ flags, client, json }) => {
     const folder = getRequiredStringFlag(flags, 'folder')
@@ -146,7 +146,8 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, (view) =>
       formatDriveList(
         view,
-        `${resolveInvokedCliCommand()} drive list ${quoteCliCommandArgument(folder)}`
+        `${resolveInvokedCliCommand()} drive list ${quoteCliCommandArgument(folder)}`,
+        limit
       )
     )
   },
@@ -155,12 +156,13 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
     const download = flags.get('download')
     if (download !== undefined) {
       refuseForwardedShell()
+      const out = getPresentStringFlag(flags, 'out')
       const result = await callGoogle<DriveDownload>(client, 'google.drive.download', {
         ...googleCallParams(flags),
         ref: typeof download === 'string' ? download : getRequiredStringFlag(flags, 'ref')
       })
       const { data, ...file } = result.result
-      const savedTo = await saveDownload(cwd, getOptionalStringFlag(flags, 'out'), {
+      const savedTo = await saveDownload(cwd, out, {
         id: file.file.id,
         name: file.name,
         data

@@ -1,13 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { FolderOpen } from 'lucide-react'
 import { floatingWorkspaceUnavailableReason } from '@/components/floating-terminal/workspace/floating-workspace-availability'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { FloatingTerminalTriggerLocation } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
-import { ToggleGroup, ToggleGroupItem } from '../../ui/toggle-group'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import {
+  SettingsRow,
+  SettingsSegmentedControl,
+  SettingsSwitchRow
+} from '../form-controls/SettingsFormControls'
 import { getFloatingWorkspaceSearchEntries } from './floating-workspace-search'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { useAppStore } from '../../../store/index'
@@ -44,6 +47,7 @@ export function FloatingWorkspacePane({
   // Pass the component's translator so a language change re-renders the reason.
   const unavailableReason = floatingWorkspaceUnavailableReason(t)
   const [resolvedFloatingWorkspacePath, setResolvedFloatingWorkspacePath] = useState('')
+  const directoryInputId = useId()
 
   useEffect(() => {
     let cancelled = false
@@ -80,7 +84,8 @@ export function FloatingWorkspacePane({
     resolvedFloatingWorkspacePath
   })
 
-  if (!matchesSettingsSearch(searchQuery, getFloatingWorkspaceSearchEntries({ includeBrowser }))) {
+  const searchEntries = getFloatingWorkspaceSearchEntries({ includeBrowser })
+  if (!matchesSettingsSearch(searchQuery, searchEntries)) {
     return null
   }
 
@@ -92,17 +97,7 @@ export function FloatingWorkspacePane({
           'auto.components.settings.FloatingWorkspacePane.37df688d6f',
           'Enable the floating workspace and choose where new tabs start.'
         )}
-        keywords={[
-          'floating workspace',
-          'floating terminal',
-          'terminal',
-          ...(includeBrowser ? ['browser'] : []),
-          'markdown',
-          'note',
-          'global',
-          'quick panel',
-          'launch directory'
-        ]}
+        keywords={searchEntries[0]?.keywords}
         className="divide-y divide-border"
       >
         <SettingsSwitchRow
@@ -133,6 +128,7 @@ export function FloatingWorkspacePane({
 
         <SettingsRow
           alignTop
+          htmlFor={directoryInputId}
           label={t(
             'auto.components.settings.FloatingWorkspacePane.7cedc178d6',
             'Terminal directory'
@@ -144,6 +140,7 @@ export function FloatingWorkspacePane({
           control={
             <div className="flex w-72 max-w-full gap-2">
               <Input
+                id={directoryInputId}
                 value={directoryInputValue}
                 readOnly
                 placeholder="~"
@@ -175,26 +172,33 @@ export function FloatingWorkspacePane({
             'The keyboard shortcut works regardless of where the toggle is shown.'
           )}
           control={
-            <ToggleGroup
-              type="single"
+            <SettingsSegmentedControl<FloatingTerminalTriggerLocation>
+              ariaLabel={t(
+                'auto.components.settings.FloatingWorkspacePane.b9c2a85346',
+                'Toggle button location'
+              )}
               value={settings.floatingTerminalTriggerLocation ?? 'floating-button'}
-              onValueChange={(value) => {
-                if (!value) {
-                  return
-                }
-                updateSettings({
-                  floatingTerminalTriggerLocation: value as FloatingTerminalTriggerLocation
-                })
+              onChange={(floatingTerminalTriggerLocation) => {
+                updateSettings({ floatingTerminalTriggerLocation })
                 useAppStore.getState().recordFeatureInteraction('floating-workspace')
               }}
-            >
-              <ToggleGroupItem value="floating-button">
-                {t('auto.components.settings.FloatingWorkspacePane.73ac917638', 'Floating button')}
-              </ToggleGroupItem>
-              <ToggleGroupItem value="status-bar">
-                {t('auto.components.settings.FloatingWorkspacePane.dd7eb9270a', 'Status bar')}
-              </ToggleGroupItem>
-            </ToggleGroup>
+              options={[
+                {
+                  value: 'floating-button',
+                  label: t(
+                    'auto.components.settings.FloatingWorkspacePane.73ac917638',
+                    'Floating button'
+                  )
+                },
+                {
+                  value: 'status-bar',
+                  label: t(
+                    'auto.components.settings.FloatingWorkspacePane.dd7eb9270a',
+                    'Status bar'
+                  )
+                }
+              ]}
+            />
           }
         />
       </SearchableSetting>

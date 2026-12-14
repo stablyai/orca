@@ -156,12 +156,10 @@ export async function tryCloseRuntimeBrowserEngineTab(
   await runtime
     .browserTabClose({ worktree: `id:${worktreeId}`, page: browserPageId })
     .catch((error: unknown) => {
-      if (
-        !(
-          error instanceof BrowserError &&
-          (error.code === 'browser_tab_not_found' || error.code === 'browser_tab_closed')
-        )
-      ) {
+      if (!(
+        error instanceof BrowserError &&
+        (error.code === 'browser_tab_not_found' || error.code === 'browser_tab_closed')
+      )) {
         throw error
       }
     })

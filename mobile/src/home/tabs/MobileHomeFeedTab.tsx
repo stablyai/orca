@@ -25,11 +25,7 @@ import type { HomeBotRow } from '../bots/home-bot-rows'
 import { MobileHomeTasksSection } from '../MobileHomeTasksSection'
 import type { MobileHomeData } from '../use-mobile-home-data'
 import { HOME_EASE_OUT } from './home-tabs'
-import {
-  MobileHomeTabHeader,
-  MobileHomeTabTitle,
-  useMobileHomeTabTitle
-} from './MobileHomeTabHeader'
+import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 /** Home's first tab: bots, agents that need you or are working, the computers, and Tasks. */
@@ -55,8 +51,7 @@ export function MobileHomeFeedTab(props: {
   const { data } = props
   const [refreshing, setRefreshing] = useState(false)
   const animate = useFeedMotion(props.active)
-  // Pull to refresh needs the fold settled after the scroll, not snapped.
-  const tabTitle = useMobileHomeTabTitle({ refreshable: true })
+  const tabTitle = useMobileHomeTabTitle()
   const title = t('home.tabs.feed', 'Feed')
   // Settings lives here only, so it shows on every Feed state, pairing and loading included.
   const header = (
@@ -72,21 +67,14 @@ export function MobileHomeFeedTab(props: {
       }
     />
   )
-  const pageTitle = <MobileHomeTabTitle title={title} tabTitle={tabTitle} />
   // Keychain reads can outlast the splash; show the title instead of a blank frame.
   if (!data.homeListsReady) {
-    return (
-      <>
-        {header}
-        {pageTitle}
-      </>
-    )
+    return header
   }
   if (data.hostCatalog.length === 0) {
     return (
       <>
         {header}
-        {pageTitle}
         <MobileHomeEmptyState
           contentMaxWidth={contentMaxWidth}
           isWideLayout={isWideLayout}
@@ -121,7 +109,6 @@ export function MobileHomeFeedTab(props: {
           />
         }
       >
-        {pageTitle}
         <FeedMotionContext value={animate}>
           <FeedSection>
             <MobileHomeAppMoveBanner />
@@ -141,7 +128,6 @@ export function MobileHomeFeedTab(props: {
                 rows={data.activeAgents}
                 expected={data.activeRowsExpected}
                 hosts={data.sortedHosts}
-                now={data.agentList.now}
                 handlers={props.agentHandlers}
                 first={!hasBots}
                 onSeeAll={props.onSeeAllAgents}
