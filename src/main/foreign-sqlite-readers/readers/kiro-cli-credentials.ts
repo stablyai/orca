@@ -41,21 +41,25 @@ export function readKiroCliCredentials(dbPath: string): KiroCliCredentialsReadRe
     const tokenText = rowValueAsText(
       db.prepare('SELECT value FROM auth_kv WHERE key = ?').get(TOKEN_KEY)
     )
-    const profileText = rowValueAsText(
-      db.prepare('SELECT value FROM state WHERE key = ?').get(PROFILE_KEY)
-    )
     // A logged-out kiro-cli removes its token row; that is "not signed in", not a read failure.
-    if (tokenText === null || profileText === null) {
+    if (tokenText === null) {
       return { status: 'missing' }
     }
     const token = tokenSchema.parse(JSON.parse(tokenText))
-    const profile = profileSchema.parse(JSON.parse(profileText))
+    const profileRow = db.prepare('SELECT value FROM state WHERE key = ?').get(PROFILE_KEY)
+    const profileText = rowValueAsText(profileRow)
+    // Builder ID는 프로필 행이 없을 수 있지만, 저장된 행이 손상된 경우에는 조회를 중단한다.
+    if (profileRow !== undefined && profileText === null) {
+      return kiroCliCredentialsReadFailure()
+    }
+    const profileArn =
+      profileText === null ? null : profileSchema.parse(JSON.parse(profileText)).arn
     return {
       status: 'ok',
       credentials: {
         accessToken: token.access_token,
         expiresAt: token.expires_at ?? null,
-        profileArn: profile.arn
+        profileArn
       }
     }
   } catch {

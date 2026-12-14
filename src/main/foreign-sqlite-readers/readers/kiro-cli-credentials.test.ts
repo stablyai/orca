@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import SyncDatabase from '../../sqlite/sync-database'
+import { parseKiroCliCredentialsReadResult } from '../kiro-cli-credentials-result'
 import { readKiroCliCredentials } from './kiro-cli-credentials'
 
 let dir = ''
@@ -66,6 +67,23 @@ describe('readKiroCliCredentials', () => {
       }
     })
     expect(JSON.stringify(result)).not.toContain('fake-refresh')
+  })
+
+  it('keeps a token-only login across the worker boundary', () => {
+    const path = join(dir, 'data.sqlite3')
+    writeKiroDb(path, { token: TOKEN })
+
+    expect(parseKiroCliCredentialsReadResult(readKiroCliCredentials(path))).toMatchObject({
+      status: 'ok',
+      credentials: { accessToken: 'fake-access', profileArn: null }
+    })
+  })
+
+  it.each(['', '{}'])('rejects a malformed stored profile %j', (profile) => {
+    const path = join(dir, 'data.sqlite3')
+    writeKiroDb(path, { token: TOKEN, profile })
+
+    expect(readKiroCliCredentials(path).status).toBe('error')
   })
 
   it('reads a token stored as bytes', () => {

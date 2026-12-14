@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { KiroCliCredentialsReadResult } from '../../../foreign-sqlite-readers/kiro-cli-credentials-result'
+import type {
+  KiroCliCredentials,
+  KiroCliCredentialsReadResult
+} from '../../../foreign-sqlite-readers/kiro-cli-credentials-result'
 import { fetchKiroRateLimits, resolveKiroCliDatabasePath } from './kiro-usage-fetcher'
 
 // The reader is injected so no test can open the developer's real kiro-cli database.
@@ -14,7 +17,7 @@ const RESET_SECONDS = Date.parse('2026-12-01T00:00:00.000Z') / 1000
 const PROFILE_ARN = 'arn:aws:codewhisperer:us-east-1:111122223333:profile/FAKEPROFILE'
 
 function signedIn(
-  overrides: Partial<{ accessToken: string; expiresAt: string | null; profileArn: string }> = {}
+  overrides: Partial<KiroCliCredentials> = {}
 ): (dbPath: string) => Promise<KiroCliCredentialsReadResult> {
   return async () => ({
     status: 'ok',
@@ -133,6 +136,22 @@ describe('fetchKiroRateLimits', () => {
     // The renderer gets a per-process hash, never the ARN itself.
     expect(result.usageMetadata?.authProvenance).toMatch(/^[0-9a-f]{64}$/)
     expect(JSON.stringify(result)).not.toContain('111122223333')
+  })
+
+  it('requests usage without a profile and isolates readings by login', async () => {
+    vi.mocked(fetch).mockImplementation(async () => jsonResponse(usageLimitsPayload()))
+    const read = (accessToken: string) =>
+      fetchKiroRateLimits({ readCredentials: signedIn({ accessToken, profileArn: null }) })
+
+    const first = await read('fake-first')
+    expect(first.monthly?.usedPercent).toBe(25)
+    const [url, init] = vi.mocked(fetch).mock.calls[0]
+    expect(url).toBe('https://codewhisperer.us-east-1.amazonaws.com/')
+    expect(init?.body).toBe('{}')
+    const identity = first.usageMetadata?.authProvenance
+    expect(identity).toMatch(/^[0-9a-f]{64}$/)
+    expect((await read('fake-first')).usageMetadata?.authProvenance).toBe(identity)
+    expect((await read('fake-second')).usageMetadata?.authProvenance).not.toBe(identity)
   })
 
   it('keeps overage out of plan usage and reports the remaining overage credits', async () => {

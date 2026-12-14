@@ -5,7 +5,7 @@ export type KiroCliCredentials = {
   accessToken: string
   /** kiro-cli's ISO expiry, or null when it stored none. */
   expiresAt: string | null
-  profileArn: string
+  profileArn: string | null
 }
 
 export type KiroCliCredentialsReadResult =
@@ -25,7 +25,7 @@ const resultSchema = z.discriminatedUnion('status', [
     credentials: z.object({
       accessToken: z.string().min(1),
       expiresAt: z.string().nullable(),
-      profileArn: z.string().min(1)
+      profileArn: z.string().min(1).nullable()
     })
   })
 ])

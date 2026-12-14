@@ -219,16 +219,16 @@ export async function fetchKiroRateLimits(
     return snapshot('error', read.error, 'keychain-unavailable')
   }
   const { accessToken, expiresAt, profileArn } = read.credentials
-  // An account is its profile ARN; the HMAC keeps that identifier out of the renderer.
+  // 프로필이 없으면 토큰이 바뀔 때 이전 로그인에서 읽은 사용량을 재사용하지 않는다.
   const authProvenance = createHmac('sha256', CREDENTIAL_IDENTITY_KEY)
-    .update(profileArn)
+    .update(profileArn ?? `token:${accessToken}`)
     .digest('hex')
   const expiresAtMs = expiresAt ? Date.parse(expiresAt) : Number.NaN
   const isTokenExpired = Number.isFinite(expiresAtMs) && expiresAtMs <= Date.now()
   if (isTokenExpired) {
     return needsKiroCliRefresh(authProvenance)
   }
-  const region = readProfileRegion(profileArn)
+  const region = profileArn === null ? 'us-east-1' : readProfileRegion(profileArn)
   const endpoint = region ? USAGE_ENDPOINTS[region] : undefined
   if (!endpoint) {
     return snapshot(
@@ -250,7 +250,7 @@ export async function fetchKiroRateLimits(
         'X-Amz-Target': 'AmazonCodeWhispererService.GetUsageLimits',
         Authorization: `Bearer ${accessToken}`
       },
-      body: JSON.stringify({ profileArn }),
+      body: JSON.stringify(profileArn === null ? {} : { profileArn }),
       signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
     })
   } catch (error) {
