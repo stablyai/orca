@@ -39,6 +39,19 @@ export function canHandOverWindowsSource(
   return platform !== 'win32' || client.getDaemonIdentity()?.windowsReleasableHostJob === true
 }
 
+export function sameProtocolIncumbentDeclineReason(
+  client: Pick<DaemonClient, 'getDaemonIdentity'>,
+  expectedIncumbentPid?: number
+): string | null {
+  if (
+    expectedIncumbentPid !== undefined &&
+    client.getDaemonIdentity()?.pid !== expectedIncumbentPid
+  ) {
+    return 'endpoint is already owned by a replacement daemon'
+  }
+  return canHandOverWindowsSource(client) ? null : 'windows_host_job_unreleasable'
+}
+
 export async function checkCanImportHandover(
   client: Pick<DaemonClient, 'request'>
 ): Promise<CanImportHandoverResult> {
@@ -54,6 +67,18 @@ export async function checkCanImportHandover(
 
 export function removePathsBestEffort(paths: readonly string[]): Promise<void[]> {
   return Promise.all(paths.map((p) => rm(p, { force: true }).catch(() => {})))
+}
+
+export async function retireLegacyHandoverSource(
+  legacyClient: Pick<DaemonClient, 'request'>,
+  legacy: { pidPath: string; tokenPath: string; socketPath: string }
+): Promise<void> {
+  await legacyClient.request('completeHandoverRetirement', undefined, 5_000).catch(() => {})
+  await removePathsBestEffort([
+    legacy.pidPath,
+    legacy.tokenPath,
+    ...(process.platform !== 'win32' && dirname(legacy.socketPath) ? [legacy.socketPath] : [])
+  ])
 }
 
 export type HandoverImportOutcome =
@@ -218,4 +243,23 @@ export async function recoverAmbiguousSameProtocolHandover(params: {
   params.stagedClient.disconnect()
   trackHandover('handover_succeeded')
   return true
+}
+
+export async function tryRecoverAmbiguousSameProtocolHandover(
+  params: Parameters<typeof recoverAmbiguousSameProtocolHandover>[0] & {
+    exportedBundlePath: string | null
+  }
+): Promise<boolean> {
+  const recoveredBundleDir = params.exportedBundlePath ? dirname(params.exportedBundlePath) : null
+  try {
+    if (await recoverAmbiguousSameProtocolHandover(params)) {
+      if (recoveredBundleDir) {
+        await pruneStaleHandoverBundles(recoveredBundleDir)
+      }
+      return true
+    }
+  } catch (recoveryError) {
+    console.error('[daemon] Same-protocol handover recovery rebind failed:', recoveryError)
+  }
+  return false
 }
