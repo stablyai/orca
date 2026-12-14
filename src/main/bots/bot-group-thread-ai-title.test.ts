@@ -67,8 +67,10 @@ it('keeps an owner rename made while a generated thread title is pending, even t
   expect(store.get('room-1').revision).toBe(1)
 })
 
-it('keeps the seed when automatic naming is disabled after generation starts', async () => {
+it('keeps the seed when automatic naming is disabled while the title write is queued', async () => {
   const groups = createGroups(['thread'])
+  const queueGate = Promise.withResolvers<void>()
+  groups.queues.set('room-1', queueGate.promise)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: retitling reads only the store, queues, runs and notices.
   const runtime = groups as unknown as BotGroupRuntime
   const answer = Promise.withResolvers<string | null>()
@@ -83,8 +85,10 @@ it('keeps the seed when automatic naming is disabled after generation starts', a
     () => enabled
   )
 
-  enabled = false
   answer.resolve('Pick up Orca issue')
+  await vi.waitFor(() => expect(groups.queues.get('room-1')).not.toBe(queueGate.promise))
+  enabled = false
+  queueGate.resolve()
   await pending
 
   expect(groups.store.get('room-1').threads?.[0]?.title).toBe(SEED)
