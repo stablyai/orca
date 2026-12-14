@@ -8,7 +8,7 @@ import {
   toRuntimeWorktreeRelativePath,
   type DocPreviewGrant
 } from './doc-preview-grant-registry'
-import { docPreviewReadIntent, type DocPreviewReadIntent } from './doc-preview-read-intent'
+import type { DocPreviewReadIntent } from './doc-preview-read-intent'
 import type { RuntimeDocPreviewReadParams } from './doc-preview-runtime-read-contract'
 import { remoteFileRequest } from '../../../shared/file-access/remote-file-locator'
 import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
@@ -63,7 +63,8 @@ export async function readDocPreviewGrantedFile(
 /** Called only after the page grant has authorized this path. The host still checks its file grant. */
 export async function readDocPreviewTerminalFile(
   grant: DocPreviewGrant,
-  absolutePath: string
+  absolutePath: string,
+  intent: DocPreviewReadIntent
 ): Promise<DocPreviewTerminalRead> {
   const owner = grant.owner
   const root = getRuntimeEnvironmentRegistryRoot()
@@ -83,7 +84,7 @@ export async function readDocPreviewTerminalFile(
       TIMEOUT_MS,
       revision,
       undefined,
-      docPreviewReadIntent(grant)
+      intent
     )
     if (!response.ok) {
       throw new Error(response.error.message)

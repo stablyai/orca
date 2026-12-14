@@ -17,7 +17,7 @@ import {
   type GrantedRemoteFilePreviewAddress
 } from '../../media/remote-file-preview-reader'
 import type { DocPreviewGrant } from './doc-preview-grant-registry'
-import { docPreviewReadIntent } from './doc-preview-read-intent'
+import type { DocPreviewReadIntent } from './doc-preview-read-intent'
 import {
   RUNTIME_TOO_LARGE_ERROR,
   assertGrantLive,
@@ -31,10 +31,10 @@ import {
 export async function openGrantedDocPreviewMedia(
   grant: DocPreviewGrant,
   address: GrantedRemoteFilePreviewAddress,
-  request: DocPreviewMediaRequest
+  request: DocPreviewMediaRequest,
+  intent: DocPreviewReadIntent
 ): Promise<DocPreviewMediaSource> {
   const { signal, close } = mediaReadLifetime(request)
-  const intent = docPreviewReadIntent(grant)
   const { size } = await statRemotePreviewFile(address, signal, intent)
   // Why: hosts that stat granted files can still lack their range reads; fail here, not mid-body.
   if (size > 0) {
@@ -55,10 +55,10 @@ export async function readGrantedDocPreviewFileInChunks(
   grant: DocPreviewGrant,
   grantedFile: GrantedRemoteFilePreviewAddress,
   signal: AbortSignal,
-  streamHtml: boolean
+  streamHtml: boolean,
+  intent: DocPreviewReadIntent
 ): Promise<PagedDocPreviewFile> {
   assertGrantLive(grant)
-  const intent = docPreviewReadIntent(grant)
   try {
     const { size } = await statRemotePreviewFile(grantedFile, signal, intent)
     const mimeType = docPreviewBinaryMimeType(grantedFile.absolutePath)

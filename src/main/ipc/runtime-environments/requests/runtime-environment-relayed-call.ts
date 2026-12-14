@@ -52,8 +52,9 @@ export function callRelayedRuntimeEnvironment(
       }
     })
   }
-  // A poll or a preflight read is no use of the host; only a call nobody tagged, or a person's,
-  // may wake it. A caller's own background tag wins over its wake.
+  // A poll or a preflight read never wakes the host. A call tagged wake (a person's) does; an
+  // untagged one wakes only a host not listed idle, and is passive while the machine lists it
+  // idle. A caller's own background tag wins over its wake.
   const background =
     options?.background === true ||
     options?.preparation?.background === true ||

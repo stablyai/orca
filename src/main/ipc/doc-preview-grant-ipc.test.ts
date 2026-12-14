@@ -1,6 +1,6 @@
 // A doc preview minted at launch restore, or mounted without a click, read with wake and so woke
-// an idle relayed WSL host. The grant now carries whether a person opened it, and its reads wake
-// a relayed host only then; other hosts keep waking as before.
+// an idle relayed WSL host. The grant now carries whether a person opened it, and only its entry
+// load wakes a relayed host, once; other hosts keep waking as before.
 import { describe, expect, it, vi } from 'vitest'
 import { DOC_PREVIEW_MINT_GRANT_CHANNEL } from '../../shared/document-preview/doc-preview-scheme'
 import { toRelayedWslHostEnvironmentId } from '../../shared/remote-runtime/relay/relayed-wsl-host-id'
@@ -16,7 +16,8 @@ vi.mock('./browser/browser-renderer-trust', () => ({ isTrustedBrowserRenderer: (
 const { registerDocPreviewGrantHandlers } = await import('./doc-preview-grant-ipc')
 const { getDocPreviewGrant } =
   await import('../browser/document-preview/doc-preview-grant-registry')
-const { docPreviewReadIntent } = await import('../browser/document-preview/doc-preview-read-intent')
+const { takeDocPreviewReadIntent } =
+  await import('../browser/document-preview/doc-preview-read-intent')
 
 const handlers = new Map<string, IpcHandleListener>()
 registerDocPreviewGrantHandlers({ handle: (channel, listener) => handlers.set(channel, listener) })
@@ -49,13 +50,20 @@ const relayedId = toRelayedWslHostEnvironmentId({
 })
 
 describe('doc preview grant wake', () => {
-  it('lets a relayed host’s reads wake only for a grant a person opened', () => {
-    expect(docPreviewReadIntent(mint(relayedId, true))).toEqual({ wake: true })
-    expect(docPreviewReadIntent(mint(relayedId, false))).toEqual({ background: true })
-    expect(docPreviewReadIntent(mint(relayedId))).toEqual({ background: true })
+  it('wakes a relayed host only for the entry load of a grant a person opened, once', () => {
+    const opened = mint(relayedId, true)
+    // A subresource before the entry, then the entry: only the entry carries the open.
+    expect(takeDocPreviewReadIntent(opened, 'docs/style.css')).toEqual({})
+    expect(takeDocPreviewReadIntent(opened, 'docs/a.md')).toEqual({ wake: true })
+    // A page's timer, auto-refresh or location.reload() re-reads the entry later: untagged.
+    expect(takeDocPreviewReadIntent(opened, 'docs/a.md')).toEqual({})
+    expect(takeDocPreviewReadIntent(mint(relayedId, false), 'docs/a.md')).toEqual({})
+    expect(takeDocPreviewReadIntent(mint(relayedId), 'docs/a.md')).toEqual({})
   })
 
   it('keeps waking any other host, as before', () => {
-    expect(docPreviewReadIntent(mint('server-1'))).toEqual({ wake: true })
+    const grant = mint('server-1')
+    expect(takeDocPreviewReadIntent(grant, 'docs/a.md')).toEqual({ wake: true })
+    expect(takeDocPreviewReadIntent(grant, 'docs/a.md')).toEqual({ wake: true })
   })
 })

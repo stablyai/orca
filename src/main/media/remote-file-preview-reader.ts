@@ -24,7 +24,7 @@ export type GrantedRemoteFilePreviewAddress = Extract<RemoteFilePreviewAddress, 
 export type RemotePreviewFileSnapshot = { size: number; mtime: number; ctime?: number }
 
 /** Whether a read may wake an idle host; untagged reads keep the routing's default. */
-export type RemotePreviewCallIntent = { wake: true } | { background: true }
+export type RemotePreviewCallIntent = { wake?: true; background?: true }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null

@@ -24,8 +24,9 @@ export type DocPreviewGrant = {
   entryRelativePath: string
   /** Stable tool target across grant replacements for the same preview page. */
   browserPageId: string
-  /** Minted from a person's gesture, so its reads may wake an idle relayed WSL host. */
-  wake: boolean
+  /** Minted from a person's gesture and not yet loaded: its entry load may wake an idle relayed
+   *  WSL host, once (doc-preview-read-intent.ts). */
+  openWakePending: boolean
 }
 
 const grantsById = new Map<string, DocPreviewGrant>()
@@ -69,7 +70,7 @@ export function mintDocPreviewGrant(params: {
     authorizedRoots: [],
     entryRelativePath: params.entryRelativePath.replace(/\\/g, '/'),
     browserPageId: params.browserPageId,
-    wake: params.wake === true
+    openWakePending: params.wake === true
   }
   grantsById.set(grant.id, grant)
   return grant

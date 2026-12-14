@@ -8,7 +8,7 @@ import {
 import { callRuntimeEnvironment } from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
 import { getRuntimeEnvironmentRegistryRoot } from '../../ipc/runtime-environments/catalog/runtime-environment-registry-root'
 import { getDocPreviewGrant, type DocPreviewGrant } from './doc-preview-grant-registry'
-import { docPreviewReadIntent, type DocPreviewReadIntent } from './doc-preview-read-intent'
+import type { DocPreviewReadIntent } from './doc-preview-read-intent'
 import type { RuntimeDocPreviewReadParams } from './doc-preview-runtime-read-contract'
 
 const DOC_PREVIEW_CHUNK_TIMEOUT_MS = 15_000
@@ -108,7 +108,8 @@ export async function openWorkspaceDocPreviewMedia(
   grant: DocPreviewGrant,
   environmentId: string,
   params: RuntimeDocPreviewReadParams,
-  request: DocPreviewMediaRequest
+  request: DocPreviewMediaRequest,
+  intent: DocPreviewReadIntent
 ): Promise<DocPreviewMediaSource | null> {
   const { firstRead } = request
   const lifetime = mediaReadLifetime(request)
@@ -116,7 +117,7 @@ export async function openWorkspaceDocPreviewMedia(
     readRuntimeDocPreviewChunk(environmentId, params, offset, length, {
       media: true,
       signal: lifetime.signal,
-      intent: docPreviewReadIntent(grant)
+      intent
     })
   // Why: the first chunk carries size and type, so the response's first page costs no extra round trip.
   const first = await read(firstRead.offset, firstRead.length)
@@ -203,14 +204,15 @@ export async function readRuntimeDocPreviewFileInChunks(
   environmentId: string,
   params: RuntimeDocPreviewReadParams,
   signal: AbortSignal,
-  streamHtml: boolean
+  streamHtml: boolean,
+  intent: DocPreviewReadIntent
 ): Promise<PagedDocPreviewFile> {
   const fetchChunk = (offset: number, signal: AbortSignal): Promise<DocPreviewFileChunk> => {
     assertGrantLive(grant)
     return readRuntimeDocPreviewChunk(environmentId, params, offset, DOC_PREVIEW_CHUNK_BYTES, {
       signal,
       streamHtml,
-      intent: docPreviewReadIntent(grant)
+      intent
     })
   }
   const first = await fetchChunk(0, signal)

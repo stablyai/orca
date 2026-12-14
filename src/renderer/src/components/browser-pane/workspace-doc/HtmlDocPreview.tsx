@@ -15,6 +15,7 @@ import { attachDocPreviewWebview } from './doc-preview-webview-attach'
 import { setBrowserGuestVisible } from '../host-guest/browser-guest-activity'
 import {
   buildDocPreviewGrantRequest,
+  docPreviewReloadRemints,
   ensureDocPreviewGrant,
   releaseDocPreviewGrant,
   type DocPreviewGrantHandle
@@ -317,12 +318,12 @@ export function HtmlDocPreview({
   }, [previewId])
 
   const handleReload = useCallback(() => {
-    if (failureReason !== null || state === 'unavailable') {
-      handleHardReload()
-      return
+    // A relayed WSL host's grant wakes only for its open, so Reload re-mints from the click (E9).
+    if (failureReason === null && state !== 'unavailable' && !docPreviewReloadRemints(previewId)) {
+      return reloadRef.current?.()
     }
-    reloadRef.current?.()
-  }, [failureReason, handleHardReload, state])
+    handleHardReload()
+  }, [failureReason, handleHardReload, previewId, state])
 
   const notices = docPreviewNotices(isUnavailable, downloadBlocked, assetFailures, t)
   const handleOpenSource = (): void => openDocPreviewSource(previewDocument)
