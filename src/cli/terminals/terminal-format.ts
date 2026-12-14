@@ -24,6 +24,7 @@ import type {
 } from '../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeTerminalCreate } from '../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { RuntimeTerminalSend } from '../../shared/terminal/runtime/runtime-terminal-send-contract'
+import { chatSessionForTabId } from '../tab-reference/copied-tab-reference'
 
 export function formatTerminalList(
   result: WithAnnotatedHostScope<RuntimeTerminalListResult>
@@ -251,10 +252,12 @@ export function formatTerminalSplit(result: { split: RuntimeTerminalSplit }): st
 }
 
 export function formatTerminalFocus(result: { focus: RuntimeTerminalFocus }): string {
+  const chat = chatSessionForTabId(result.focus.handle)
+  const target = chat ? `chat ${chat}` : `terminal ${result.focus.handle}`
   if (result.focus.navigated === false) {
-    return `Focus request for terminal ${result.focus.handle} was not confirmed.`
+    return `Focus request for ${target} was not confirmed.`
   }
-  return `Requested focus for terminal ${result.focus.handle}.`
+  return `Requested focus for ${target}.`
 }
 
 /** "PTY killed." is a claim of observed death, so only a confirmed kill earns it. */
