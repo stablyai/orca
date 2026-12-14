@@ -102,16 +102,18 @@ export function useNativeChatViewportInset({
   isVisible: boolean
 }): void {
   useLayoutEffect(() => {
-    const wrapper = viewportRef.current
-    const pane = wrapper?.closest<HTMLElement>('[data-native-chat-root]') ?? null
     if (!enabled) {
-      wrapper?.style.removeProperty(NATIVE_CHAT_VIEWPORT_BOTTOM_INSET_VAR)
-      pane?.style.removeProperty(NATIVE_CHAT_SCROLLBAR_TRACK_RESERVE_VAR)
+      return
+    }
+    const wrapper = viewportRef.current
+    const dockTranscript = wrapper?.closest<HTMLElement>(`[${NATIVE_CHAT_DOCK_TRANSCRIPT_ATTR}]`)
+    const pane = dockTranscript?.closest<HTMLElement>('[data-native-chat-root]') ?? null
+    if (!wrapper || !dockTranscript || !pane) {
       return
     }
     return () => {
-      wrapper?.style.removeProperty(NATIVE_CHAT_VIEWPORT_BOTTOM_INSET_VAR)
-      pane?.style.removeProperty(NATIVE_CHAT_SCROLLBAR_TRACK_RESERVE_VAR)
+      wrapper.style.removeProperty(NATIVE_CHAT_VIEWPORT_BOTTOM_INSET_VAR)
+      pane.style.removeProperty(NATIVE_CHAT_SCROLLBAR_TRACK_RESERVE_VAR)
     }
   }, [enabled, viewportRef])
 
@@ -134,30 +136,43 @@ export function useNativeChatViewportInset({
     let lastTrackReserve: string | null = null
 
     const measure = (): void => {
+      // Batch all DOM layout reads before any style writes to avoid forced synchronous layout.
       const paneRect = pane.getBoundingClientRect()
       const wrapperRect = wrapper.getBoundingClientRect()
       if (paneRect.height <= 0 || wrapperRect.height <= 0) {
         return
       }
-      const scale = pane.offsetHeight > 0 ? paneRect.height / pane.offsetHeight : 1
-      const divisor = scale > 0.01 ? scale : 1
-      const inset = Math.max(0, Math.round((paneRect.bottom - wrapperRect.bottom) / divisor))
-      if (inset !== lastInset) {
-        lastInset = inset
-        wrapper.style.setProperty(NATIVE_CHAT_VIEWPORT_BOTTOM_INSET_VAR, `${inset}px`)
-      }
+      const paneOffsetHeight = pane.offsetHeight
       const paneWidth = Math.round(paneRect.width)
+      let nextReserve: string | null = null
       if (paneWidth !== lastPaneWidth) {
-        lastPaneWidth = paneWidth
         const scroller = scrollRef.current
         const classicTrack = scroller
           ? Math.max(0, Math.ceil((scroller.offsetWidth - scroller.clientWidth) / 2))
           : 0
-        const reserve =
+        nextReserve =
           classicTrack > 0 ? `max(${classicTrack}px, ${OVERLAY_TRACK_MIN})` : OVERLAY_TRACK_MIN
-        if (reserve !== lastTrackReserve) {
-          lastTrackReserve = reserve
-          pane.style.setProperty(NATIVE_CHAT_SCROLLBAR_TRACK_RESERVE_VAR, reserve)
+      }
+
+      const scale = paneOffsetHeight > 0 ? paneRect.height / paneOffsetHeight : 1
+      const divisor = scale > 0.01 ? scale : 1
+      const inset = Math.max(0, Math.round((paneRect.bottom - wrapperRect.bottom) / divisor))
+      if (inset !== lastInset) {
+        lastInset = inset
+        const insetValue = `${inset}px`
+        if (wrapper.style.getPropertyValue(NATIVE_CHAT_VIEWPORT_BOTTOM_INSET_VAR) !== insetValue) {
+          wrapper.style.setProperty(NATIVE_CHAT_VIEWPORT_BOTTOM_INSET_VAR, insetValue)
+        }
+      }
+      if (nextReserve !== null) {
+        lastPaneWidth = paneWidth
+        if (nextReserve !== lastTrackReserve) {
+          lastTrackReserve = nextReserve
+          if (
+            pane.style.getPropertyValue(NATIVE_CHAT_SCROLLBAR_TRACK_RESERVE_VAR) !== nextReserve
+          ) {
+            pane.style.setProperty(NATIVE_CHAT_SCROLLBAR_TRACK_RESERVE_VAR, nextReserve)
+          }
         }
       }
     }

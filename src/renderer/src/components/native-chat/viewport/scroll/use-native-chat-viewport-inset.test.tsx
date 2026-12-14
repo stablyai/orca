@@ -193,6 +193,120 @@ describe('useNativeChatViewportInset', () => {
     expect(FakeResizeObserver.instances).toHaveLength(0)
     expect(viewport.style.getPropertyValue(NATIVE_CHAT_VIEWPORT_BOTTOM_INSET_VAR)).toBe('')
   })
+
+  it('does not clobber the main pane track reserve when a nested disabled viewport (subagent sheet) mounts and unmounts', () => {
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+
+    function SubagentSheetViewport() {
+      const viewportRef = useRef<HTMLDivElement | null>(null)
+      const scrollRef = useRef<HTMLDivElement | null>(null)
+      useNativeChatViewportInset({ viewportRef, scrollRef, enabled: false, isVisible: true })
+      return (
+        <div ref={viewportRef}>
+          <div ref={scrollRef} data-native-chat-scroll="" />
+        </div>
+      )
+    }
+
+    function PaneWithOptionalSheet({ showSheet }: { showSheet: boolean }) {
+      const viewportRef = useRef<HTMLDivElement | null>(null)
+      const scrollRef = useRef<HTMLDivElement | null>(null)
+      useNativeChatViewportInset({ viewportRef, scrollRef, enabled: true, isVisible: true })
+      return (
+        <div data-native-chat-root="true">
+          <div data-native-chat-dock-transcript="">
+            <div ref={viewportRef} data-native-chat-viewport="">
+              <div ref={scrollRef} data-native-chat-scroll="" />
+            </div>
+          </div>
+          <div data-native-chat-dock="" />
+          {showSheet ? <SubagentSheetViewport /> : null}
+        </div>
+      )
+    }
+
+    const { container, rerender } = render(<PaneWithOptionalSheet showSheet={false} />)
+    const pane = container.querySelector<HTMLElement>('[data-native-chat-root]')!
+    const viewport = container.querySelector<HTMLElement>('[data-native-chat-viewport]')!
+    const scroller = container.querySelector<HTMLElement>('[data-native-chat-scroll]')!
+
+    setBox(pane, { top: 0, bottom: 700, width: 800 })
+    setBox(viewport, { top: 0, bottom: 560, width: 800 })
+    Object.defineProperty(scroller, 'offsetWidth', { configurable: true, value: 800 })
+    Object.defineProperty(scroller, 'clientWidth', { configurable: true, value: 776 })
+
+    const observer = FakeResizeObserver.instances[0]!
+    act(() => {
+      observer.trigger([pane, viewport])
+    })
+    expect(pane.style.getPropertyValue(NATIVE_CHAT_SCROLLBAR_TRACK_RESERVE_VAR)).toBe(
+      'max(12px, calc(var(--spacing) * 3))'
+    )
+
+    // Mounting and unmounting a disabled subagent sheet inside the same pane must leave track reserve intact.
+    rerender(<PaneWithOptionalSheet showSheet />)
+    expect(pane.style.getPropertyValue(NATIVE_CHAT_SCROLLBAR_TRACK_RESERVE_VAR)).toBe(
+      'max(12px, calc(var(--spacing) * 3))'
+    )
+    rerender(<PaneWithOptionalSheet showSheet={false} />)
+    expect(pane.style.getPropertyValue(NATIVE_CHAT_SCROLLBAR_TRACK_RESERVE_VAR)).toBe(
+      'max(12px, calc(var(--spacing) * 3))'
+    )
+  })
+
+  it('batches all layout reads before any style.setProperty writes and skips redundant writes on re-show', () => {
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+
+    const { container, rerender } = render(<TestPane enabled isVisible />)
+    const pane = container.querySelector<HTMLElement>('[data-native-chat-root]')!
+    const viewport = container.querySelector<HTMLElement>('[data-native-chat-viewport]')!
+    const scroller = container.querySelector<HTMLElement>('[data-native-chat-scroll]')!
+
+    const events: string[] = []
+    setBox(pane, { top: 0, bottom: 700, width: 800 })
+    setBox(viewport, { top: 0, bottom: 560, width: 800 })
+    Object.defineProperty(scroller, 'offsetWidth', {
+      configurable: true,
+      get: () => {
+        events.push('read:offsetWidth')
+        return 800
+      }
+    })
+    Object.defineProperty(scroller, 'clientWidth', {
+      configurable: true,
+      get: () => {
+        events.push('read:clientWidth')
+        return 776
+      }
+    })
+    const originalViewportSet = viewport.style.setProperty.bind(viewport.style)
+    vi.spyOn(viewport.style, 'setProperty').mockImplementation((name, value) => {
+      events.push(`write:viewport:${name}`)
+      originalViewportSet(name, value)
+    })
+    const originalPaneSet = pane.style.setProperty.bind(pane.style)
+    vi.spyOn(pane.style, 'setProperty').mockImplementation((name, value) => {
+      events.push(`write:pane:${name}`)
+      originalPaneSet(name, value)
+    })
+
+    const observer = FakeResizeObserver.instances[0]!
+    act(() => {
+      observer.trigger([pane, viewport])
+    })
+
+    const firstWriteIndex = events.findIndex((entry) => entry.startsWith('write:'))
+    const lastReadIndex = events.findLastIndex((entry) => entry.startsWith('read:'))
+    expect(firstWriteIndex).toBeGreaterThan(-1)
+    expect(lastReadIndex).toBeGreaterThan(-1)
+    expect(lastReadIndex).toBeLessThan(firstWriteIndex)
+
+    // Hiding and re-showing with unchanged geometry must perform zero redundant style writes.
+    events.length = 0
+    rerender(<TestPane enabled isVisible={false} />)
+    rerender(<TestPane enabled isVisible />)
+    expect(events.filter((entry) => entry.startsWith('write:'))).toEqual([])
+  })
 })
 
 describe('full-height scrollbar geometry invariants', () => {
