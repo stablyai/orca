@@ -114,7 +114,8 @@ async function relaunchedChat(reset: number | null = RESET) {
     await ready()
     expect(store.getRecord(SESSION)?.launchedAccount).toEqual({
       fence: fence(),
-      accountHome: accountHome()
+      accountHome: accountHome(),
+      route: 'unknown'
     })
     expect(fence()).toBeGreaterThan(previous)
   }
