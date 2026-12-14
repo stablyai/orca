@@ -14658,7 +14658,11 @@
           "keyStoredOnHostHelp": "{{host}} に保存され、使用量の更新時にそこから選択したサイトにのみ送信されます。ZCode CLI のサインインより優先されます。",
           "usingCliOnHostHelp": "Orca は {{host}} の ZCode CLI 認証情報ストアから選択した Coding Plan を読み取ります。そこでプランを紐付けるには、下で API キーを保存してください。",
           "notConfiguredOnHostHelp": "下でプランの API キーを保存するか、{{host}} で ZCode CLI にサインインしてください。",
-          "keyOnHostDescription": "選択したコンソールの API Keys ページから API キーを貼り付けてください。{{host}} に保存され、使用量の更新時にそこからそのサイトにのみ送信されます。"
+          "keyOnHostDescription": "選択したコンソールの API Keys ページから API キーを貼り付けてください。{{host}} に保存され、使用量の更新時にそこからそのサイトにのみ送信されます。",
+          "keyStoredOnHostHelpNoName": "リモートサーバーに保存され、使用量の更新時にそこから選択したサイトにのみ送信されます。ZCode CLI のサインインより優先されます。",
+          "usingCliOnHostHelpNoName": "Orca はリモートサーバーの ZCode CLI 認証情報ストアから選択した Coding Plan を読み取ります。そこでプランを紐付けるには、下で API キーを保存してください。",
+          "notConfiguredOnHostHelpNoName": "下でプランの API キーを保存するか、リモートサーバーで ZCode CLI にサインインしてください。",
+          "keyOnHostDescriptionNoName": "選択したコンソールの API Keys ページから API キーを貼り付けてください。リモートサーバーに保存され、使用量の更新時にそこからそのサイトにのみ送信されます。"
         },
         "sshManagedHostRemove": {
           "descriptionServerHost": "Orca は {{label}} で実行されています。「リモート Orca サーバー」で {{label}} の ⋯ メニューを開き、「停止…」を選択してホストから Orca を削除してください。ホストが存在しない場合は「忘れる…」を選択してください。その後、この SSH ホストを削除できます。",
@@ -14939,10 +14943,16 @@
           "unreachableNoName": "リモートサーバーに接続できないため、キーが保存されているかどうかは不明です。",
           "sealedElsewhereForgettableNoName": "リモートサーバーの別の Orca アプリで保存されており、このアプリでは読み取れません。そのアプリで変更するか、ここで削除してください。",
           "unreadableKeyNoName": "リモートサーバーの Orca は保存済みのキーを読み取れません。置き換えるか削除してください。",
-          "miniMaxApiKeyDescription": "MiniMax コンソールの API keys から API キーを貼り付けてください。{{host}} に保存され、使用量の更新時にそこから選択した MiniMax エンドポイントへ送信されます。API キーは Cookie より優先されます。"
+          "miniMaxApiKeyDescription": "MiniMax コンソールの API keys から API キーを貼り付けてください。{{host}} に保存され、使用量の更新時にそこから選択した MiniMax エンドポイントへ送信されます。API キーは Cookie より優先されます。",
+          "storedOnHostNoName": "リモートサーバーに保存済み",
+          "miniMaxStorageNoName": "リモートサーバーに保存され、使用量の更新時にそこから選択した MiniMax エンドポイントへ送信されます。",
+          "cookieNeedsDesktopNoName": "リモートサーバーにはセッション Cookie を送信する Orca デスクトップアプリがありません。代わりに API キーを保存してください。",
+          "cookieNeedsDesktopLocal": "セッション Cookie は Orca デスクトップアプリからのみ送信できます。代わりに API キーを保存してください。",
+          "miniMaxApiKeyDescriptionNoName": "MiniMax コンソールの API keys から API キーを貼り付けてください。リモートサーバーに保存され、使用量の更新時にそこから選択した MiniMax エンドポイントへ送信されます。API キーは Cookie より優先されます。"
         },
         "useUsageHostSettings": {
-          "updateFailed": "{{host}} の設定を更新できませんでした。"
+          "updateFailed": "{{host}} の設定を更新できませんでした。",
+          "updateFailedNoName": "リモートサーバーの設定を更新できませんでした。"
         },
         "nodeDistMirrorDialog": {
           "action": "Node.js のミラーを使う…",

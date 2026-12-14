@@ -14822,7 +14822,11 @@
           "keyStoredOnHostHelp": "Guardada en {{host}} y enviada desde allí solo al sitio seleccionado para actualizar el uso. Tiene prioridad sobre el inicio de sesión de la CLI de ZCode.",
           "usingCliOnHostHelp": "Orca lee el Coding Plan seleccionado del almacén de credenciales de la CLI de ZCode en {{host}}. Guarda una clave de API abajo para vincular el plan allí.",
           "notConfiguredOnHostHelp": "Guarda la clave de API del plan abajo o inicia sesión con la CLI de ZCode en {{host}}.",
-          "keyOnHostDescription": "Pega la clave de API desde la página API Keys de la consola seleccionada. Se guarda en {{host}} y se envía desde allí solo a ese sitio para actualizar el uso."
+          "keyOnHostDescription": "Pega la clave de API desde la página API Keys de la consola seleccionada. Se guarda en {{host}} y se envía desde allí solo a ese sitio para actualizar el uso.",
+          "keyStoredOnHostHelpNoName": "Guardada en el servidor remoto y enviada desde allí solo al sitio seleccionado para actualizar el uso. Tiene prioridad sobre el inicio de sesión de la CLI de ZCode.",
+          "usingCliOnHostHelpNoName": "Orca lee el Coding Plan seleccionado del almacén de credenciales de la CLI de ZCode en el servidor remoto. Guarda una clave de API abajo para vincular el plan allí.",
+          "notConfiguredOnHostHelpNoName": "Guarda la clave de API del plan abajo o inicia sesión con la CLI de ZCode en el servidor remoto.",
+          "keyOnHostDescriptionNoName": "Pega la clave de API desde la página API Keys de la consola seleccionada. Se guarda en el servidor remoto y se envía desde allí solo a ese sitio para actualizar el uso."
         },
         "VoiceMicrophoneSetting": {
           "label": "Micrófono",
@@ -15159,10 +15163,16 @@
           "unreachableNoName": "No se pudo conectar con el servidor remoto, así que no se sabe si hay una clave guardada allí.",
           "sealedElsewhereForgettableNoName": "Guardada por otra app de Orca en el servidor remoto, que esta no puede leer. Cámbiala en esa app u olvídala aquí.",
           "unreadableKeyNoName": "Orca en el servidor remoto no puede leer la clave guardada. Reemplázala u olvídala.",
-          "miniMaxApiKeyDescription": "Pega la clave de API desde tu consola de MiniMax → API keys. Se guarda en {{host}} y se envía desde allí al endpoint de MiniMax seleccionado para actualizar el uso. La clave de API tiene prioridad sobre la cookie."
+          "miniMaxApiKeyDescription": "Pega la clave de API desde tu consola de MiniMax → API keys. Se guarda en {{host}} y se envía desde allí al endpoint de MiniMax seleccionado para actualizar el uso. La clave de API tiene prioridad sobre la cookie.",
+          "storedOnHostNoName": "Guardada en el servidor remoto",
+          "miniMaxStorageNoName": "Guardada en el servidor remoto y enviada desde allí al endpoint de MiniMax seleccionado para actualizar el uso.",
+          "cookieNeedsDesktopNoName": "El servidor remoto no tiene la app de escritorio de Orca para enviar una cookie de sesión. Guarda una clave de API en su lugar.",
+          "cookieNeedsDesktopLocal": "Las cookies de sesión solo se pueden enviar desde la app de escritorio de Orca. Guarda una clave de API en su lugar.",
+          "miniMaxApiKeyDescriptionNoName": "Pega la clave de API desde tu consola de MiniMax → API keys. Se guarda en el servidor remoto y se envía desde allí al endpoint de MiniMax seleccionado para actualizar el uso. La clave de API tiene prioridad sobre la cookie."
         },
         "useUsageHostSettings": {
-          "updateFailed": "No se pudo actualizar el ajuste en {{host}}."
+          "updateFailed": "No se pudo actualizar el ajuste en {{host}}.",
+          "updateFailedNoName": "No se pudo actualizar el ajuste en el servidor remoto."
         },
         "nodeDistMirrorDialog": {
           "action": "Usar un mirror de Node.js…",
