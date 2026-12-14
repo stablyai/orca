@@ -1,6 +1,5 @@
-import { lstatSync, rmSync, writeFileSync } from 'node:fs'
 import { lstat, rm, writeFile } from 'node:fs/promises'
-import { readHooksJsonWithRaw } from '../agent-hooks/installation/configuration/hooks-json-read'
+import { replaceLocalFileBytesIfUnchanged } from '../filesystem/local-file-io/local-disk-bytes-replace'
 import type { HooksConfig } from '../agent-hooks/installation/configuration/hook-config-schema'
 import { hasErrorCode } from '../daemon/endpoint/identity/daemon-process-inspection'
 import { isOrcaOwnedRemnant, removeManagedGrokHookEntries } from './grok-hook-config-cleanup'
@@ -30,25 +29,7 @@ function warnUnlessMissing(error: unknown): void {
   }
 }
 
-export function removeGrokHookBackupEntries(configPath: string): void {
-  const backup = `${configPath}.bak`
-  try {
-    if (lstatSync(backup).isSymbolicLink()) {
-      return
-    }
-    const snapshot = readHooksJsonWithRaw(backup)
-    const action = backupAction(snapshot.config, snapshot.raw)
-    if (action?.kind === 'delete') {
-      rmSync(backup, { force: true })
-    } else if (action?.kind === 'rewrite') {
-      writeFileSync(backup, action.contents)
-    }
-  } catch (error) {
-    warnUnlessMissing(error)
-  }
-}
-
-/** The quit path's variant: no synchronous fs calls. */
+/** Shared by both removal paths: no synchronous fs calls. */
 export async function removeGrokHookBackupEntriesAsync(configPath: string): Promise<void> {
   const backup = `${configPath}.bak`
   try {
@@ -60,7 +41,12 @@ export async function removeGrokHookBackupEntriesAsync(configPath: string): Prom
     if (action?.kind === 'delete') {
       await rm(backup, { force: true })
     } else if (action?.kind === 'rewrite') {
-      await writeFile(backup, action.contents)
+      // Swap in a complete copy, so a failed write keeps the previous recoverable backup.
+      await replaceLocalFileBytesIfUnchanged(
+        backup,
+        (tempPath) => writeFile(tempPath, action.contents, 'utf8'),
+        {}
+      )
     }
   } catch (error) {
     warnUnlessMissing(error)
