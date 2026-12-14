@@ -18,6 +18,7 @@ export type WorkspaceActivationOutcome =
       refused:
         | { reason: 'workspace-missing'; failureNotified: false }
         | { reason: 'path-blocked'; failureNotified: true }
+        | { reason: 'owned-by-other-window'; failureNotified: true }
     }
 
 export type WorkspaceRevealOptions = WorktreeActivationSurfaceSelection & {
@@ -25,6 +26,8 @@ export type WorkspaceRevealOptions = WorktreeActivationSurfaceSelection & {
   sidebarRevealBehavior?: PendingSidebarWorktreeReveal['behavior']
   revealInSidebar?: boolean
   showWorkspaceList?: boolean
+  /** Main already routed this activation to the owning window; skip renderer ownership re-routing (F7). */
+  fromOwnerRouting?: boolean
 }
 
 export type FolderWorkspaceActivationOptions = WorkspaceRevealOptions & {

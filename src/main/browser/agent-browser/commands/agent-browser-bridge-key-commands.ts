@@ -21,11 +21,13 @@ import type { GuestSessionCdpSender } from '../../cdp/input/guest-frame-input-se
 import { assertExpectedPageUrlForStep } from '../../cdp/input/browser-expected-page-url'
 import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import { AgentBrowserBridgeCaptureCommands } from './agent-browser-bridge-capture-commands'
+import { clearStreamedBrowserClipboardCredit } from '../../guest-lifecycle/input/browser-streamed-clipboard-capture'
 import {
-  clearStreamedBrowserClipboardCredit,
+  armViewerClipboardCapture,
+  runPreparedViewerClipboardCapture,
   runWithViewerClipboardCapture,
   type StreamedBrowserClipboardCaptureOption
-} from '../../guest-lifecycle/input/browser-streamed-clipboard-capture'
+} from '../../guest-lifecycle/input/browser-streamed-clipboard-rpc'
 
 // Bounds the events a typed run holds and how long it keeps the main loop busy.
 const MAX_KEY_EVENTS_PER_RUN = 512
@@ -118,6 +120,7 @@ export abstract class AgentBrowserBridgeKeyCommands extends AgentBrowserBridgeCa
     let releaseDebugger = (): void => {}
     try {
       releaseDebugger = acquireElectronDebugger(wc).release
+      armViewerClipboardCapture(wc, captureClipboard)
       await this.waitForPagePaint(wc, target.webContentsId)
       const send: GuestSessionCdpSender = (method, params, sessionId) =>
         sendGuestCdpCommand(wc, method, params, sessionId)
@@ -130,7 +133,7 @@ export abstract class AgentBrowserBridgeKeyCommands extends AgentBrowserBridgeCa
           run = []
         }
       }
-      const captureResult = await runWithViewerClipboardCapture<{ clipboardText?: string }>(
+      const captureResult = await runPreparedViewerClipboardCapture<{ clipboardText?: string }>(
         wc,
         captureClipboard,
         async () => {
