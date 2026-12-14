@@ -209,6 +209,15 @@ export async function commitProviderSwitchOnRecord(
     context.publish(sessionId, session.journal)
   }
   context.publishWorkChanged(sessionId)
+  try {
+    context.deps.onProviderSwitched?.(sessionId, updated.provider)
+  } catch (error) {
+    context.deps.logger.warn('provider switched listener failed', {
+      scope: 'provider-switch',
+      sessionId,
+      error
+    })
+  }
   return updated
 }
 

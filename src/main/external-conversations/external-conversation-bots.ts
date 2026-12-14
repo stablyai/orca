@@ -8,6 +8,7 @@ import type {
   ExternalConversationBot,
   ExternalConversationLink
 } from '../../shared/connectors/external-conversation-link'
+import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { linkedChat, type LinkableChat } from './external-conversation-chat-delivery'
 import { findLink, type ExternalConversationLinkStore } from './external-conversation-links'
 import type { Bot } from '../../shared/bot-types'
@@ -30,6 +31,8 @@ export type ConversationBots = {
   open(target: ExternalConversationBot, opener: ConversationOpener): Promise<LinkableChat>
   /** The pull requests a bot conversation's work opened. */
   workLinks(link: ExternalConversationLink): Promise<ConnectorWorkLink[]>
+  /** The bot's current agent and effective launch options, for switching an existing thread chat in place. */
+  targetSelection?(botId: string): StructuredAgentSessionTargetSelection | null
   /** Records a choice press on an item's Needs-you Slack card; null when the press isn't one. */
   pressItemAsk?(input: {
     botId: string
@@ -82,7 +85,11 @@ export async function botChatFor(
     }
   }
   if (bot.kind === 'bot' && linked && linked.link.bot?.kind !== 'bot-chat') {
-    return linkedChat(linked.workspace.worktreeId, linked.link)
+    const targetSelection = bots.targetSelection?.(bot.botId)
+    return {
+      ...linkedChat(linked.workspace.worktreeId, linked.link),
+      ...(targetSelection ? { targetSelection } : {})
+    }
   }
   return { ...(await bots.open(bot, { key, ...message })), bot }
 }

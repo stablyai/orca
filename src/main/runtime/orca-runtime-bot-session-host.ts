@@ -10,6 +10,7 @@ import { botChatJournal } from '../bots/bot-chat-reads'
 import { noteBotHomePermissionPicked } from '../bots/bot-home-permission-sync'
 import type { RuntimeStore } from './construction/runtime-store-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
+import type { StructuredAgentId } from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { isStructuredAttentionMuted } from './agent-session/lifecycle/structured-agent-session-mobile-attention'
 import { readHostBotWorkspacePlace } from '../bots/bot-workspace-place'
 import { loadedBotGroupHomeFolderIds } from '../bots/bot-group-runtime'
@@ -73,6 +74,8 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
         this.assertStructuredQueuedMessageAllowed(sessionId, messageId),
       onMessageAdmitted: (message: AdmittedMessage) => this.onChatMessageAdmitted(message),
+      onProviderSwitched: (sessionId: string, provider: StructuredAgentId) =>
+        this.onChatProviderSwitched(sessionId, provider),
       onPermissionPicked: (sessionId: string, callerKey: string) =>
         noteBotHomePermissionPicked(this.bots, sessionId, callerKey),
       teammateListsChat: (sessionId: string, workspaceId: string) =>
@@ -88,6 +91,7 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
   }
 
   abstract onChatMessageAdmitted(message: AdmittedMessage): void
+  abstract onChatProviderSwitched(sessionId: string, provider: StructuredAgentId): void
 
   abstract isWorkspaceNotificationMuted(workspaceId: string): boolean
 

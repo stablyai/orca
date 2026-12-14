@@ -5,7 +5,7 @@ import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/str
 import { conversationOwnsTurn } from './external-conversation-chat-turns'
 import { opensConversationReport } from './external-conversation-turn-opener'
 import { readLinks, type ExternalConversationLinkStore } from './external-conversation-links'
-import { writeLinkFact } from './external-conversation-link-writes'
+import { syncBotThreadLinkAgent, writeLinkFact } from './external-conversation-link-writes'
 import type { ConversationKey } from './external-conversation-types'
 
 type LastTurnDeps = { store: ExternalConversationLinkStore; onLinked?: () => void }
@@ -18,6 +18,20 @@ export function recordLastTurn(
   workspace: AgentPaneWorkspace
 ): void {
   if (writeLinkFact(deps.store, key, { lastTurn }, workspace)) {
+    deps.onLinked?.()
+  }
+}
+
+export function recordDeliveredTurn(
+  deps: LastTurnDeps,
+  key: ConversationKey,
+  chat: { worktreeId: string; sessionId: string },
+  provider: string | undefined
+): void {
+  const workspace = { worktreeId: chat.worktreeId, sshHostId: null }
+  const turn = writeLinkFact(deps.store, key, { lastTurn: 'conversation' }, workspace)
+  const agent = syncBotThreadLinkAgent(deps.store, chat.sessionId, provider)
+  if (turn || agent) {
     deps.onLinked?.()
   }
 }

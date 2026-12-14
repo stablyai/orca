@@ -6,6 +6,7 @@ import type { ExternalConversationLink } from '../../shared/connectors/external-
 import { connectorAskerPrompt, connectorPlainMessages } from '../../shared/connector-asker-prompt'
 import { CHAT_GONE_REFUSAL } from '../../shared/connectors/connector-cloud-contract'
 import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent-turn'
 import { refusalOf } from './external-conversation-chain'
 import { storedConnectorAsker } from '../../shared/connector-message-asker'
@@ -34,6 +35,7 @@ export async function deliverToChat(
     admitted?: () => (() => void) | void
     deliveryId?: string
     images?: readonly string[]
+    targetSelection?: StructuredAgentSessionTargetSelection
   }
 ): Promise<Delivery> {
   if (!chat) {
@@ -107,6 +109,23 @@ export async function deliverToChat(
 // Reads of the carried cards before the message goes alone: each retry follows a person's change.
 const CARRY_READS = 3
 
+function botSwitchTargetSelection(
+  chat: ConversationChat,
+  link: ExternalConversationLink,
+  requested: StructuredAgentSessionTargetSelection | undefined
+): StructuredAgentSessionTargetSelection | undefined {
+  if (!requested || link.bot?.kind !== 'bot') {
+    return undefined
+  }
+  const record = chat.deps.store.getRecord?.(link.sessionId)
+  return record &&
+    record.provider !== requested.agent &&
+    record.providerSwitchedAtFence === undefined &&
+    record.stagedTargetSelection === undefined
+    ? requested
+    : undefined
+}
+
 function sendConnectorTurn(
   chat: ConversationChat,
   link: ExternalConversationLink,
@@ -126,6 +145,7 @@ function sendConnectorTurn(
   const carriedIds = [...carried.deliveryIds, ...(delivery.reply?.carried ?? [])]
   const directedSlack = [...(carried.directedSlack ?? []), ...(delivery.reply?.directedSlack ?? [])]
   const fence = chat.deps.store.getConversation(link.sessionId)?.currentFence ?? 0
+  const targetSelection = botSwitchTargetSelection(chat, link, delivery.targetSelection)
   return sendAgentTurn({
     kind: 'structured-session',
     host: chat,
@@ -176,6 +196,7 @@ function sendConnectorTurn(
       operationId: createStructuredAgentSessionOperationId(randomUUID),
       expectedRuntimeFence: fence,
       delivery: 'now',
+      ...(targetSelection ? { targetSelection } : {}),
       personsMessage: true,
       // Runs synchronously at admission, so a disable cannot interleave before the send.
       beforeRun: () => {
