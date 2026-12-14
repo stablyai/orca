@@ -159,7 +159,7 @@ export function botChatSessions(deps: BotChatDependencies) {
       const sessionId = await runKeyedSerializedOperation(queues, key, () => replace(host, bot, of))
       const next = await shown(host, bot, of, sessionId)
       if (seed) {
-        await admitBotChatSeed(host, botId, next, seed)
+        await admitBotChatSeed(host, botId, next, seed, retiring)
       }
       return next
     })

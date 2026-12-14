@@ -26,10 +26,17 @@ export async function admitBotChatSeed(
   host: BotChatHost,
   botId: string,
   sessionId: string,
-  seed: string
+  seed: string,
+  replaced: string | null
 ): Promise<void> {
   const { admitting, admission } = admittingHost(host)
-  const delivered = deliver(host, admitting, botId, sessionId, botNewChatSeedMessage(seed))
+  const delivered = deliver(
+    host,
+    admitting,
+    botId,
+    sessionId,
+    botNewChatSeedMessage(seed, replaced)
+  )
   delivered.catch((error: unknown) => {
     console.error('[bots] the new Home Chat did not take its handoff:', error)
   })

@@ -566,6 +566,7 @@ describe('a Home Chat for each person', () => {
 
   it('starts a new Home from its handoff, ahead of mail sent while it resets', async () => {
     const { chats, host } = await setup()
+    const replaced = await chats.ensure('bot-1', 'owner')
     const sent: { sessionId: string; body: string }[] = []
     const send = host.send.bind(host)
     host.send = async (caller, params) => {
@@ -579,6 +580,7 @@ describe('a Home Chat for each person', () => {
     await vi.waitFor(() => expect(sent).toHaveLength(2))
     expect(sent.map((entry) => entry.sessionId)).toEqual([next, next])
     expect(sent[0].body).toContain('Open: the PR 12 review.')
+    expect(sent[0].body).toContain(`orca bot chats open ${replaced}`)
     expect(sent[1].body).toContain('A worker report')
   })
 
