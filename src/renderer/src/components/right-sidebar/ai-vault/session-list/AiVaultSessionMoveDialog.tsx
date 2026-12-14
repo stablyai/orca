@@ -13,6 +13,7 @@ import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-c
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { notifyAiVaultChatMoved } from '../scanning/ai-vault-chat-moved'
+import { worktreeMoveWslDistro } from './ai-vault-move-destination-distro'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { moveOrcaChatToWorkspace } from '@/lib/agent-session/chat-move/orca-chat-move'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
@@ -47,6 +48,9 @@ export function AiVaultSessionMoveDialog({
   const repoMap = useRepoMap()
   const folderWorkspaces = useAppStore(selectFolderWorkspaces)
   const projectGroups = useAppStore((s) => s.projectGroups)
+  // A worktree's distro comes from its project's runtime, so a change there re-filters the list.
+  const projects = useAppStore((s) => s.projects)
+  const settings = useAppStore((s) => s.settings)
   // oxlint-disable-next-line app-store-performance/no-whole-hot-map-selector -- the picker orders every project by its last visit
   const lastVisitedAtByWorktreeId = useAppStore((s) => s.lastVisitedAtByWorktreeId)
   const options = useMemo((): MoveOption[] => {
@@ -54,13 +58,13 @@ export function AiVaultSessionMoveDialog({
       (hostId ?? LOCAL_EXECUTION_HOST_ID) === session.executionHostId
     // The host refuses another WSL distro (or native vs WSL), so it is never offered.
     const chatDistro = session.accountWslDistro?.toLowerCase() ?? null
-    const inChatDistro = (path: string): boolean =>
-      (parseWslUncPath(path)?.distro.toLowerCase() ?? null) === chatDistro
+    const inChatDistro = (distro: string | null | undefined): boolean =>
+      distro !== undefined && (distro?.toLowerCase() ?? null) === chatDistro
     const fromWorktrees = worktrees
       .filter(
         (worktree) =>
           onChatHost(worktree.hostId) &&
-          inChatDistro(worktree.path) &&
+          inChatDistro(worktreeMoveWslDistro({ projects, settings }, worktree.id)) &&
           !worktree.isArchived &&
           !isFloatingWorkspaceId(worktree.id)
       )
@@ -80,7 +84,7 @@ export function AiVaultSessionMoveDialog({
       .filter(
         (workspace) =>
           onChatHost(getFolderWorkspaceHostId(workspace, projectGroups)) &&
-          inChatDistro(workspace.folderPath) &&
+          inChatDistro(parseWslUncPath(workspace.folderPath)?.distro ?? null) &&
           !workspace.isArchived
       )
       .map((workspace) => ({
@@ -104,9 +108,11 @@ export function AiVaultSessionMoveDialog({
     lastVisitedAtByWorktreeId,
     folderWorkspaces,
     projectGroups,
+    projects,
     repoMap,
     session.accountWslDistro,
     session.executionHostId,
+    settings,
     worktrees
   ])
   const move = (option: MoveOption): void => {

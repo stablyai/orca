@@ -15,6 +15,7 @@ import {
   keptProviderRelay,
   providerRelayRunLiveness
 } from '../../provider-relay/app-provider-relays'
+import { inDestinationLifecycleOrder } from './chat-move-destination-order'
 
 const MOVABLE_PROVIDERS: ReadonlySet<string> = new Set(['claude', 'codex'])
 
@@ -119,26 +120,33 @@ export async function moveOrcaChat(
     if (fromWorkspaceIds.size === 0) {
       return { outcome: 'unchanged', workspaceId: target.workspaceId }
     }
-    // A destination removed while the checks above awaited must not receive the chat.
-    const still = await runtime.resolveChatMoveLocation(worktreeSelector).catch(() => null)
-    if (still?.workspaceId !== target.workspaceId) {
-      return refused('unavailable')
-    }
-    const chatMove = { sessionIds, at: Date.now() }
-    const moved = await host.deps.store.rekeyWorkspaceLocations(
-      [...fromWorkspaceIds].map((fromWorkspaceId) => ({
-        fromWorkspaceId,
-        toWorkspaceId: target.workspaceId,
-        toWorkspaceKind: target.workspaceKind,
-        executionHostId: target.executionHostId,
-        toWslDistro: target.wslDistro,
-        chatMove
-      }))
+    const committed = await inDestinationLifecycleOrder(
+      runtime.workspaceLifecycle,
+      target,
+      async (): Promise<OrcaChatMoveResult> => {
+        // A destination removed while the checks above awaited must not receive the chat.
+        const still = await runtime.resolveChatMoveLocation(worktreeSelector).catch(() => null)
+        if (still?.workspaceId !== target.workspaceId) {
+          return refused('unavailable')
+        }
+        const chatMove = { sessionIds, at: Date.now() }
+        const moved = await host.deps.store.rekeyWorkspaceLocations(
+          [...fromWorkspaceIds].map((fromWorkspaceId) => ({
+            fromWorkspaceId,
+            toWorkspaceId: target.workspaceId,
+            toWorkspaceKind: target.workspaceKind,
+            executionHostId: target.executionHostId,
+            toWslDistro: target.wslDistro,
+            chatMove
+          }))
+        )
+        if (moved.length > 0) {
+          // Lists and phones read the status feed, which still files the chat under the old workspace.
+          host.tabs.rekeyWorkspaceLocations(moved)
+        }
+        return { outcome: 'moved', workspaceId: target.workspaceId, sessionIds: moved }
+      }
     )
-    if (moved.length > 0) {
-      // Lists and phones read the status feed, which still files the chat under the old workspace.
-      host.tabs.rekeyWorkspaceLocations(moved)
-    }
-    return { outcome: 'moved', workspaceId: target.workspaceId, sessionIds: moved }
+    return committed ?? refused('unavailable')
   })
 }
