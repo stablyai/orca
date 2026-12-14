@@ -12,7 +12,10 @@ import { isPendingManagedDataAccount } from '../../managed-data-accounts/managed
 import type { ManagedDataAccountService } from '../../managed-data-accounts/service'
 import { readMiniMaxApiKey } from '../../minimax/minimax-api-key-store'
 import { readZcodePlanApiKey } from '../../zcode/zcode-plan-api-key-store'
-import { isProvenUnregisteredDataAccount } from './account-roster-opencode-projection'
+import {
+  assertNoSymlinkDir,
+  isProvenUnregisteredDataAccount
+} from './account-roster-opencode-projection'
 
 export {
   createHostUsageKeySlots,
@@ -145,6 +148,7 @@ export async function importDevinStaticProfilesV1(
     const accounts = [...state.accounts]
     const seen = new Map<string, string | null>()
     const createdDirs: { id: string; dir: string }[] = []
+    const filledPendingDirs: string[] = []
     const outcomes: AccountRosterRowOutcome[] = []
     const push = (
       index: number,
@@ -216,6 +220,8 @@ export async function importDevinStaticProfilesV1(
         assertOwned(dir)
         owned = true
         if (key) {
+          assertNoSymlinkDir(dir, 'data')
+          assertNoSymlinkDir(dir, join('data', 'devin'))
           const toml = `${stringify({ windsurf_api_key: key }).trimEnd()}\n`
           if (
             !writeSecureFile(join(dir, 'data', 'devin', 'credentials.toml'), toml, {
@@ -233,6 +239,7 @@ export async function importDevinStaticProfilesV1(
         if (fillingPending) {
           const { signedOutAt: _drop, ...rest } = accounts[existingIdx]
           accounts[existingIdx] = { ...rest, integrations: ['devin'] }
+          filledPendingDirs.push(dir)
         } else {
           accounts.push({
             id,
@@ -281,6 +288,9 @@ export async function importDevinStaticProfilesV1(
           if (isDevUnreg(deps.service, item.id)) {
             rmSync(item.dir, { recursive: true, force: true })
           }
+        }
+        for (const dir of filledPendingDirs) {
+          rmSync(join(dir, 'data'), { recursive: true, force: true })
         }
         outcomes.length = 0
         for (let i = 0; i < section.accounts.length; i += 1) {
